@@ -6,13 +6,6 @@ obj/
 *.cache
 .vs/
 
-# Native C++ / Rust build artifacts
-samples/native-rust/target/
-samples/native-cpp/*.exe
-samples/native-cpp/*.obj
-samples/native-cpp/*.pdb
-samples/native-cpp/build/
-
 # Downloaded third-party sample assets & frame dumps
 assets/
 *.ppm

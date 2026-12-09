@@ -1,7 +1,7 @@
 # ADR-0005: Cross-Platform COM-Inspired Native AOT ABI
 
 ## Status
-Accepted
+Archived (Validated at commit `c8219fb`, removed from active tree to eliminate ABI maintenance tax during early engine & platform bringup; `<IsAotCompatible>true</IsAotCompatible>` is retained across all engine assemblies.)
 
 ## Context
 Aibou's vision includes language-neutral consumption: native C++ and Rust applications must be able to embed and drive the **exact same engine implementation** via a stable binary ABI without a separate native rewrite, runtime CLR hosting boilerplate, or fragile C++ ABI coupling.

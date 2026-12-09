@@ -1,23 +1,21 @@
 # Aibou: A Modern Managed Game Engine
 
-Aibou explores the feasibility of a general-purpose, AAA-capable game engine written primarily in modern C# and .NET 11 — combining Unreal-class systems architecture, XNA-like developer ergonomics, ASP.NET Core-inspired composability, and a COM-inspired binary ABI for native consumption via Native AOT.
+Aibou is a general-purpose, managed-first game engine written in modern C# and .NET 11 with full Native AOT compatibility (`<IsAotCompatible>true</IsAotCompatible>`).
 
 ## Solution Structure
 
 | Project | Role |
 |---|---|
 | `src/Aibou.Abstractions` | Lean, zero-dependency cross-subsystem contracts and spatial primitives (`IDeformationProvider`, `DeformationHandle`, `DeformationFrameData`, `Color4`, `BoundingBox`, `BoundingSphere`, `Transform`). |
-| `src/Aibou.Core` | ASP.NET Core-inspired hosting/DI (`AibouHostBuilder`), static memory provisioning (`LinearArena`, `UnmanagedPool<T>`, `FixedRingQueue<T>`, `MemoryBudgetTracker`), and zero-alloc `FrameProfiler`. |
+| `src/Aibou.Core` | Hosting/DI (`AibouHostBuilder`), static memory provisioning (`LinearArena`, `UnmanagedPool<T>`, `FixedRingQueue<T>`, `MemoryBudgetTracker`), and zero-alloc `FrameProfiler`. |
 | `src/Aibou.Rhi` | Backend-independent Rendering Hardware Interface contracts (explicit barriers, Graphics/Compute/Transfer queues, bindless descriptor indices, indirect execution, RT/MeshShader capability tiers, DXC shader compiler). |
-| `src/Aibou.Rhi.D3D12` | Direct3D 12 backend using `TerraFX.Interop.Windows` + `dxc.exe` with hardware adapter selection, WARP fallback, GPU timestamp queries, and bindless SRV heap. |
+| `src/Aibou.Rhi.D3D12` | Direct3D 12 backend using `TerraFX.Interop.Windows` + `dxc.exe` with hardware adapter selection, software fallback, GPU timestamp queries, and bindless SRV heap. |
 | `src/Aibou.Content` | Decoupled asset & content pipeline: typed `AssetHandle<T>`, async loading, LRU eviction, `.aiboubin` binary codec, LOD + meshlet preprocessing, and Native AOT-safe glTF 2.0 + VRM 1.0 importers. |
 | `src/Aibou.Animation` | Independent skeletal & morph-target animation subsystem (zero renderer dependency) exposing double-buffered prev/curr poses via `IDeformationProvider`. |
 | `src/Aibou.Rendering` | Extensible zero-alloc `RenderGraph` with automatic barrier synthesis, PBR + VRM 1.0 MToon shading, shadows, motion vectors, ACES HDR post-processing, and conventional LOD selection. |
-| `src/Aibou.Interop.Native` | Single-implementation Native AOT shared library (`Aibou.Interop.Native.dll`) exposing a COM-inspired vtable ABI (`include/aibou_abi.h`). |
-| `samples/Aibou.Samples.ReferenceApp` | Managed C# reference application using only public APIs (glTF 2.0 PBR, VRM 1.0 MToon + animation + expressions, custom `IRenderPass`, custom `IContentProvider`, async streaming, LOD selection, GC stress harness). |
-| `samples/native-rust` | Idiomatic safe Rust RAII consumer driving `Aibou.Interop.Native.dll`. |
-| `samples/native-cpp` | Idiomatic C++20 `AibouPtr<T>` RAII consumer driving `Aibou.Interop.Native.dll`. |
-| `tests/Aibou.Tests` | xUnit test suite including a 0-byte steady-state managed allocation regression test on D3D12. |
+| `src/Aibou.World` | Optional World subsystem with generational `EntityId`, contiguous `TransformStorage`, unmanaged sparse-set `ComponentTable<T>`, phase-scheduled `IWorldSystem`, and `Actor`/`IEntityBehavior` facades. |
+| `samples/Aibou.Samples.ReferenceApp` | Managed C# reference application (headless benchmark + live interactive Direct3D 12 Win32 window rendering VRM 1.0 avatars). |
+| `tests/Aibou.Tests` | xUnit test suite including 0-byte steady-state allocation regression tests and a 100,000-entity simulation benchmark. |
 
 ## Architecture & Evaluation Deliverables
 
@@ -44,9 +42,6 @@ dotnet run --project samples\Aibou.Samples.ReferenceApp\Aibou.Samples.ReferenceA
 # Run GC stress benchmark (2 MiB/frame gameplay churn)
 dotnet run --project samples\Aibou.Samples.ReferenceApp\Aibou.Samples.ReferenceApp.csproj -c Release -- --frames 360 --gc-stress
 
-# Publish Native AOT shared DLL (inside MSVC developer prompt)
-dotnet publish src\Aibou.Interop.Native\Aibou.Interop.Native.csproj -c Release -r win-arm64 -p:IlcUseEnvironmentalTools=true
-
-# Run Rust native consumer against Aibou.Interop.Native.dll
-cargo run --manifest-path samples\native-rust\Cargo.toml --release
+# Run live Direct3D 12 window rendering a VRM 1.0 avatar
+dotnet run --project samples\Aibou.Samples.ReferenceApp -c Release -- --window --vrm assets\Seed-san.vrm
 ```
