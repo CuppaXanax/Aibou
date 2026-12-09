@@ -1,0 +1,19 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Aibou.Abstractions/Aibou.Abstractions.csproj" />
+    <Project Path="src/Aibou.Core/Aibou.Core.csproj" />
+    <Project Path="src/Aibou.Rhi/Aibou.Rhi.csproj" />
+    <Project Path="src/Aibou.Rhi.D3D12/Aibou.Rhi.D3D12.csproj" />
+    <Project Path="src/Aibou.Content/Aibou.Content.csproj" />
+    <Project Path="src/Aibou.Animation/Aibou.Animation.csproj" />
+    <Project Path="src/Aibou.Rendering/Aibou.Rendering.csproj" />
+    <Project Path="src/Aibou.World/Aibou.World.csproj" />
+    <Project Path="src/Aibou.Interop.Native/Aibou.Interop.Native.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/Aibou.Samples.ReferenceApp/Aibou.Samples.ReferenceApp.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Aibou.Tests/Aibou.Tests.csproj" />
+  </Folder>
+</Solution>

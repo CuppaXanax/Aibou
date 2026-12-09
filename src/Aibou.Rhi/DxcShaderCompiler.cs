@@ -1,0 +1,108 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace Aibou.Rhi;
+
+/// <summary>
+/// Compiles HLSL to DXIL using dxc.exe (from Vulkan SDK or Windows SDK) with deterministic
+/// permutation hashing and disk caching.
+/// </summary>
+public sealed class DxcShaderCompiler : IShaderCompiler
+{
+    private readonly string _dxcPath;
+    private readonly string _cacheDir;
+
+    public DxcShaderCompiler(string? dxcPath = null, string? cacheDirectory = null)
+    {
+        _dxcPath = dxcPath ?? ResolveDxcPath();
+        _cacheDir = cacheDirectory ?? Path.Combine(Path.GetTempPath(), "aibou-shader-cache");
+        Directory.CreateDirectory(_cacheDir);
+    }
+
+    private static string ResolveDxcPath()
+    {
+        string? vulkanSdk = Environment.GetEnvironmentVariable("VULKAN_SDK");
+        if (!string.IsNullOrEmpty(vulkanSdk))
+        {
+            string candidate = Path.Combine(vulkanSdk, "Bin", "dxc.exe");
+            if (File.Exists(candidate)) return candidate;
+        }
+        return "dxc.exe";
+    }
+
+    public ShaderCompileResult Compile(ShaderCompileRequest request)
+    {
+        string profilePrefix = request.Stage switch
+        {
+            ShaderStage.Vertex => "vs",
+            ShaderStage.Pixel => "ps",
+            ShaderStage.Compute => "cs",
+            ShaderStage.Mesh => "ms",
+            ShaderStage.Amplification => "as",
+            _ => throw new ArgumentOutOfRangeException(nameof(request))
+        };
+        string target = $"{profilePrefix}_{request.TargetProfile}";
+
+        string key = ComputePermutationKey(request, target);
+        string cacheFile = Path.Combine(_cacheDir, $"{request.Name}_{key}.dxil");
+        if (File.Exists(cacheFile))
+        {
+            return new ShaderCompileResult(File.ReadAllBytes(cacheFile), key, FromCache: true);
+        }
+
+        string tempSrc = Path.Combine(_cacheDir, $"{request.Name}_{key}.hlsl");
+        File.WriteAllText(tempSrc, request.HlslSource, Encoding.UTF8);
+
+        var args = new StringBuilder();
+        args.Append($"-T {target} -E {request.EntryPoint} -Fo \"{cacheFile}\" ");
+        if (request.Defines is not null)
+        {
+            foreach (var kv in request.Defines)
+            {
+                args.Append(string.IsNullOrEmpty(kv.Value) ? $"-D {kv.Key} " : $"-D {kv.Key}={kv.Value} ");
+            }
+        }
+        args.Append($"\"{tempSrc}\"");
+
+        var psi = new ProcessStartInfo
+        {
+            FileName = _dxcPath,
+            Arguments = args.ToString(),
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+
+        using var proc = Process.Start(psi) ?? throw new InvalidOperationException($"Failed to launch DXC at '{_dxcPath}'.");
+        string stdout = proc.StandardOutput.ReadToEnd();
+        string stderr = proc.StandardError.ReadToEnd();
+        proc.WaitForExit();
+
+        try { File.Delete(tempSrc); } catch { /* ignore cleanup failure */ }
+
+        if (proc.ExitCode != 0 || !File.Exists(cacheFile))
+        {
+            throw new InvalidOperationException($"DXC shader compilation failed for '{request.Name}' ({request.EntryPoint}/{target}):\n{stderr}\n{stdout}");
+        }
+
+        return new ShaderCompileResult(File.ReadAllBytes(cacheFile), key, FromCache: false);
+    }
+
+    private static string ComputePermutationKey(ShaderCompileRequest req, string target)
+    {
+        var sb = new StringBuilder();
+        sb.Append(req.EntryPoint).Append('|').Append(target).Append('|');
+        if (req.Defines is not null)
+        {
+            foreach (var kv in req.Defines.OrderBy(k => k.Key, StringComparer.Ordinal))
+            {
+                sb.Append(kv.Key).Append('=').Append(kv.Value).Append(';');
+            }
+        }
+        sb.Append('|').Append(req.HlslSource);
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString()));
+        return Convert.ToHexString(hash, 0, 8);
+    }
+}

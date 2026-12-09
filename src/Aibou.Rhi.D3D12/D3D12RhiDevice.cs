@@ -1,0 +1,1364 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using Aibou.Core.Memory;
+using TerraFX.Interop.DirectX;
+using TerraFX.Interop.Windows;
+using static TerraFX.Interop.DirectX.D3D_FEATURE_LEVEL;
+using static TerraFX.Interop.DirectX.D3D_PRIMITIVE_TOPOLOGY;
+using static TerraFX.Interop.DirectX.D3D_ROOT_SIGNATURE_VERSION;
+using static TerraFX.Interop.DirectX.D3D12_COMMAND_LIST_TYPE;
+using static TerraFX.Interop.DirectX.D3D12_COMPARISON_FUNC;
+using static TerraFX.Interop.DirectX.D3D12_CPU_PAGE_PROPERTY;
+using static TerraFX.Interop.DirectX.D3D12_CULL_MODE;
+using static TerraFX.Interop.DirectX.D3D12_DEPTH_WRITE_MASK;
+using static TerraFX.Interop.DirectX.D3D12_DESCRIPTOR_HEAP_FLAGS;
+using static TerraFX.Interop.DirectX.D3D12_DESCRIPTOR_HEAP_TYPE;
+using static TerraFX.Interop.DirectX.D3D12_DESCRIPTOR_RANGE_TYPE;
+using static TerraFX.Interop.DirectX.D3D12_FEATURE;
+using static TerraFX.Interop.DirectX.D3D12_FENCE_FLAGS;
+using static TerraFX.Interop.DirectX.D3D12_FILL_MODE;
+using static TerraFX.Interop.DirectX.D3D12_FILTER;
+using static TerraFX.Interop.DirectX.D3D12_HEAP_FLAGS;
+using static TerraFX.Interop.DirectX.D3D12_HEAP_TYPE;
+using static TerraFX.Interop.DirectX.D3D12_INDIRECT_ARGUMENT_TYPE;
+using static TerraFX.Interop.DirectX.D3D12_INPUT_CLASSIFICATION;
+using static TerraFX.Interop.DirectX.D3D12_MEMORY_POOL;
+using static TerraFX.Interop.DirectX.D3D12_PRIMITIVE_TOPOLOGY_TYPE;
+using static TerraFX.Interop.DirectX.D3D12_QUERY_HEAP_TYPE;
+using static TerraFX.Interop.DirectX.D3D12_QUERY_TYPE;
+using static TerraFX.Interop.DirectX.D3D12_RESOURCE_DIMENSION;
+using static TerraFX.Interop.DirectX.D3D12_RESOURCE_FLAGS;
+using static TerraFX.Interop.DirectX.D3D12_RESOURCE_STATES;
+using static TerraFX.Interop.DirectX.D3D12_ROOT_PARAMETER_TYPE;
+using static TerraFX.Interop.DirectX.D3D12_ROOT_SIGNATURE_FLAGS;
+using static TerraFX.Interop.DirectX.D3D12_SHADER_VISIBILITY;
+using static TerraFX.Interop.DirectX.D3D12_SRV_DIMENSION;
+using static TerraFX.Interop.DirectX.D3D12_TEXTURE_ADDRESS_MODE;
+using static TerraFX.Interop.DirectX.D3D12_TEXTURE_COPY_TYPE;
+using static TerraFX.Interop.DirectX.D3D12_TEXTURE_LAYOUT;
+using static TerraFX.Interop.DirectX.DXGI_ADAPTER_FLAG;
+using static TerraFX.Interop.DirectX.DXGI_FORMAT;
+using static TerraFX.Interop.DirectX.DXGI_SWAP_EFFECT;
+
+namespace Aibou.Rhi.D3D12;
+
+public sealed unsafe class D3D12RhiDevice : IRhiDevice
+{
+    private const int MaxBuffers = 2048;
+    private const int MaxTextures = 1024;
+    private const int MaxPipelines = 256;
+    private const uint MaxBindlessDescriptors = 4096;
+    private const uint MaxRtvDescriptors = 256;
+    private const uint MaxDsvDescriptors = 64;
+
+    private readonly MemoryBudgetTracker? _budgets;
+    private IDXGIFactory4* _factory;
+    private ID3D12Device* _device;
+    private ID3D12CommandQueue* _graphicsQueue;
+    private ID3D12CommandQueue* _computeQueue;
+    private ID3D12CommandQueue* _copyQueue;
+
+    private ID3D12Fence* _fence;
+    private HANDLE _fenceEvent;
+    private ulong _fenceValue;
+    private readonly ulong[] _frameFenceValues = new ulong[3];
+
+    private readonly ID3D12CommandAllocator*[] _graphicsAllocators = new ID3D12CommandAllocator*[3];
+    private readonly ID3D12CommandAllocator*[] _computeAllocators = new ID3D12CommandAllocator*[3];
+    private readonly ID3D12CommandAllocator*[] _copyAllocators = new ID3D12CommandAllocator*[3];
+
+    private D3D12CommandList _graphicsCmdList = null!;
+    private D3D12CommandList _computeCmdList = null!;
+    private D3D12CommandList _copyCmdList = null!;
+
+    internal ID3D12RootSignature* RootSignature;
+    internal ID3D12DescriptorHeap* ShaderVisibleSrvHeap;
+    private ID3D12DescriptorHeap* _rtvHeap;
+    private ID3D12DescriptorHeap* _dsvHeap;
+    private uint _srvDescriptorSize;
+    private uint _rtvDescriptorSize;
+    private uint _dsvDescriptorSize;
+
+    private uint _nextBindlessIndex;
+    private int _nextRtvIndex;
+    private int _nextDsvIndex;
+
+    internal ID3D12CommandSignature* DrawIndexedIndirectSignature;
+    internal ID3D12CommandSignature* DispatchIndirectSignature;
+
+    private ID3D12QueryHeap* _timestampQueryHeap;
+    private ID3D12Resource* _timestampReadbackBuffer;
+    private ulong _gpuTimestampFrequency;
+
+    private IDXGISwapChain3* _swapChain;
+    private readonly RhiTextureHandle[] _swapChainTextures = new RhiTextureHandle[3];
+    private RhiTextureHandle _offscreenBackBuffer;
+    private uint _backBufferWidth;
+    private uint _backBufferHeight;
+
+    private readonly BufferEntry[] _buffers = new BufferEntry[MaxBuffers];
+    private readonly TextureEntry[] _textures = new TextureEntry[MaxTextures];
+    private readonly PipelineEntry[] _pipelines = new PipelineEntry[MaxPipelines];
+    private uint _nextBufferHandle = 1;
+    private uint _nextTextureHandle = 1;
+    private uint _nextPipelineHandle = 1;
+
+    private ulong _currentFrameIndex;
+    private int _frameSlot;
+    private bool _disposed;
+
+    public string BackendName => "Direct3D 12";
+    public RhiDeviceCapabilities Capabilities { get; }
+    public ulong CurrentFrameIndex => _currentFrameIndex;
+    public int FrameLatency => 3;
+    public bool HasSwapChain => _swapChain != null;
+    public double LastGpuFrameTimeMs { get; private set; }
+
+    public D3D12RhiDevice(D3D12RhiOptions options, MemoryBudgetTracker? budgets = null)
+    {
+        _budgets = budgets;
+        _backBufferWidth = options.InitialWidth;
+        _backBufferHeight = options.InitialHeight;
+
+        if (options.EnableDebugLayer)
+        {
+            ID3D12Debug* debug = null;
+            Guid debugGuid = typeof(ID3D12Debug).GUID;
+            if (DirectX.D3D12GetDebugInterface(&debugGuid, (void**)&debug) >= 0 && debug != null)
+            {
+                debug->EnableDebugLayer();
+                debug->Release();
+            }
+        }
+
+        Guid factoryGuid = typeof(IDXGIFactory4).GUID;
+        uint factoryFlags = options.EnableDebugLayer ? DXGI.DXGI_CREATE_FACTORY_DEBUG : 0u;
+        IDXGIFactory4* factory = null;
+        int hr = DirectX.CreateDXGIFactory2(factoryFlags, &factoryGuid, (void**)&factory);
+        if (hr < 0 && factoryFlags != 0)
+        {
+            hr = DirectX.CreateDXGIFactory2(0, &factoryGuid, (void**)&factory);
+        }
+        Marshal.ThrowExceptionForHR(hr);
+        _factory = factory;
+
+        Capabilities = InitializeDeviceAndCapabilities(options.AdapterPreference);
+        InitializeQueuesAndSync();
+        InitializeDescriptorHeapsAndRootSignature();
+        InitializeCommandListsAndIndirectSignatures();
+        InitializeTimestampQueries();
+
+        if (options.WindowHandle != nint.Zero)
+        {
+            ConfigureSwapChain(options.WindowHandle, options.InitialWidth, options.InitialHeight);
+        }
+        else
+        {
+            CreateOffscreenBackBuffer(options.InitialWidth, options.InitialHeight);
+        }
+    }
+
+    private RhiDeviceCapabilities InitializeDeviceAndCapabilities(RhiAdapterPreference adapterPreference)
+    {
+        bool preferSoftware = adapterPreference == RhiAdapterPreference.Software;
+        IDXGIAdapter1* selectedAdapter = null;
+        DXGI_ADAPTER_DESC1 selectedDesc = default;
+        Guid deviceGuid = typeof(ID3D12Device).GUID;
+        ID3D12Device* dev = null;
+
+        if (!preferSoftware)
+        {
+            for (uint i = 0; ; i++)
+            {
+                IDXGIAdapter1* adapter = null;
+                if (_factory->EnumAdapters1(i, &adapter) == DXGI.DXGI_ERROR_NOT_FOUND)
+                    break;
+
+                DXGI_ADAPTER_DESC1 desc;
+                adapter->GetDesc1(&desc);
+                if ((desc.Flags & (uint)DXGI_ADAPTER_FLAG_SOFTWARE) != 0)
+                {
+                    adapter->Release();
+                    continue;
+                }
+
+                if (DirectX.D3D12CreateDevice((IUnknown*)adapter, D3D_FEATURE_LEVEL_12_0, &deviceGuid, (void**)&dev) >= 0)
+                {
+                    selectedAdapter = adapter;
+                    selectedDesc = desc;
+                    break;
+                }
+                adapter->Release();
+            }
+        }
+
+        if (dev == null)
+        {
+            Guid adapterGuid = typeof(IDXGIAdapter1).GUID;
+            IDXGIAdapter1* warp = null;
+            Marshal.ThrowExceptionForHR(_factory->EnumWarpAdapter(&adapterGuid, (void**)&warp));
+            warp->GetDesc1(&selectedDesc);
+            Marshal.ThrowExceptionForHR(DirectX.D3D12CreateDevice((IUnknown*)warp, D3D_FEATURE_LEVEL_12_0, &deviceGuid, (void**)&dev));
+            selectedAdapter = warp;
+        }
+
+        _device = dev;
+        string adapterName = new string(&selectedDesc.Description.e0).TrimEnd('\0');
+        ulong vram = (ulong)selectedDesc.DedicatedVideoMemory;
+        bool isSoft = (selectedDesc.Flags & (uint)DXGI_ADAPTER_FLAG_SOFTWARE) != 0;
+        if (selectedAdapter != null) selectedAdapter->Release();
+
+        D3D12_FEATURE_DATA_SHADER_MODEL sm = new() { HighestShaderModel = D3D_SHADER_MODEL.D3D_SHADER_MODEL_6_6 };
+        int smMajor = 6, smMinor = 0;
+        if (_device->CheckFeatureSupport(D3D12_FEATURE_SHADER_MODEL, &sm, (uint)sizeof(D3D12_FEATURE_DATA_SHADER_MODEL)) >= 0)
+        {
+            smMajor = ((int)sm.HighestShaderModel >> 4) & 0xF;
+            smMinor = (int)sm.HighestShaderModel & 0xF;
+        }
+
+        D3D12_FEATURE_DATA_D3D12_OPTIONS opt0 = default;
+        _device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &opt0, (uint)sizeof(D3D12_FEATURE_DATA_D3D12_OPTIONS));
+
+        D3D12_FEATURE_DATA_D3D12_OPTIONS5 opt5 = default;
+        _device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS5, &opt5, (uint)sizeof(D3D12_FEATURE_DATA_D3D12_OPTIONS5));
+
+        D3D12_FEATURE_DATA_D3D12_OPTIONS7 opt7 = default;
+        _device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS7, &opt7, (uint)sizeof(D3D12_FEATURE_DATA_D3D12_OPTIONS7));
+
+        D3D12_FEATURE_DATA_D3D12_OPTIONS1 opt1 = default;
+        _device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS1, &opt1, (uint)sizeof(D3D12_FEATURE_DATA_D3D12_OPTIONS1));
+
+        return new RhiDeviceCapabilities(
+            adapterName,
+            vram,
+            isSoft,
+            smMajor,
+            smMinor,
+            (int)opt0.ResourceBindingTier,
+            (int)opt7.MeshShaderTier,
+            (int)opt5.RaytracingTier,
+            SupportsIndirectDraw: true,
+            SupportsWaveOps: opt1.WaveOps != 0);
+    }
+
+    private void InitializeQueuesAndSync()
+    {
+        ID3D12CommandQueue* CreateQueue(D3D12_COMMAND_LIST_TYPE type)
+        {
+            Guid queueGuid = typeof(ID3D12CommandQueue).GUID;
+            var desc = new D3D12_COMMAND_QUEUE_DESC { Type = type };
+            ID3D12CommandQueue* q = null;
+            Marshal.ThrowExceptionForHR(_device->CreateCommandQueue(&desc, &queueGuid, (void**)&q));
+            return q;
+        }
+
+        _graphicsQueue = CreateQueue(D3D12_COMMAND_LIST_TYPE_DIRECT);
+        _computeQueue = CreateQueue(D3D12_COMMAND_LIST_TYPE_COMPUTE);
+        _copyQueue = CreateQueue(D3D12_COMMAND_LIST_TYPE_COPY);
+
+        Guid fenceGuid = typeof(ID3D12Fence).GUID;
+        ID3D12Fence* fence = null;
+        Marshal.ThrowExceptionForHR(_device->CreateFence(0, D3D12_FENCE_FLAG_NONE, &fenceGuid, (void**)&fence));
+        _fence = fence;
+        _fenceEvent = Windows.CreateEventW(null, BOOL.FALSE, BOOL.FALSE, null);
+    }
+
+    private void InitializeDescriptorHeapsAndRootSignature()
+    {
+        Guid heapGuid = typeof(ID3D12DescriptorHeap).GUID;
+
+        var srvDesc = new D3D12_DESCRIPTOR_HEAP_DESC
+        {
+            Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
+            NumDescriptors = MaxBindlessDescriptors,
+            Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE
+        };
+        ID3D12DescriptorHeap* srvHeap = null;
+        Marshal.ThrowExceptionForHR(_device->CreateDescriptorHeap(&srvDesc, &heapGuid, (void**)&srvHeap));
+        ShaderVisibleSrvHeap = srvHeap;
+        _srvDescriptorSize = _device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+
+        var rtvDesc = new D3D12_DESCRIPTOR_HEAP_DESC
+        {
+            Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV,
+            NumDescriptors = MaxRtvDescriptors,
+            Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE
+        };
+        ID3D12DescriptorHeap* rtvHeap = null;
+        Marshal.ThrowExceptionForHR(_device->CreateDescriptorHeap(&rtvDesc, &heapGuid, (void**)&rtvHeap));
+        _rtvHeap = rtvHeap;
+        _rtvDescriptorSize = _device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
+
+        var dsvDesc = new D3D12_DESCRIPTOR_HEAP_DESC
+        {
+            Type = D3D12_DESCRIPTOR_HEAP_TYPE_DSV,
+            NumDescriptors = MaxDsvDescriptors,
+            Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE
+        };
+        ID3D12DescriptorHeap* dsvHeap = null;
+        Marshal.ThrowExceptionForHR(_device->CreateDescriptorHeap(&dsvDesc, &heapGuid, (void**)&dsvHeap));
+        _dsvHeap = dsvHeap;
+        _dsvDescriptorSize = _device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
+
+        // Bindless-ready root signature:
+        // Slot 0: 32 x 32-bit root constants (b0, space0)
+        // Slot 1: Root CBV (b1, space0) - Frame/Camera/Lights
+        // Slot 2: Root SRV (t0, space0) - StructuredBuffer (Bones / Instances)
+        // Slot 3: Root SRV (t1, space0) - Secondary StructuredBuffer (Prev Bones / Morphs)
+        // Slot 4: Descriptor table (t0..t4095, space1) - Bindless SRV heap
+        D3D12_DESCRIPTOR_RANGE bindlessRange = new()
+        {
+            RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV,
+            NumDescriptors = MaxBindlessDescriptors,
+            BaseShaderRegister = 0,
+            RegisterSpace = 1,
+            OffsetInDescriptorsFromTableStart = 0
+        };
+
+        D3D12_ROOT_PARAMETER* rootParams = stackalloc D3D12_ROOT_PARAMETER[5];
+        rootParams[0] = new D3D12_ROOT_PARAMETER
+        {
+            ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS,
+            ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL,
+            Constants = new D3D12_ROOT_CONSTANTS { ShaderRegister = 0, RegisterSpace = 0, Num32BitValues = 32 }
+        };
+        rootParams[1] = new D3D12_ROOT_PARAMETER
+        {
+            ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV,
+            ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL,
+            Descriptor = new D3D12_ROOT_DESCRIPTOR { ShaderRegister = 1, RegisterSpace = 0 }
+        };
+        rootParams[2] = new D3D12_ROOT_PARAMETER
+        {
+            ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV,
+            ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL,
+            Descriptor = new D3D12_ROOT_DESCRIPTOR { ShaderRegister = 0, RegisterSpace = 0 }
+        };
+        rootParams[3] = new D3D12_ROOT_PARAMETER
+        {
+            ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV,
+            ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL,
+            Descriptor = new D3D12_ROOT_DESCRIPTOR { ShaderRegister = 1, RegisterSpace = 0 }
+        };
+        rootParams[4] = new D3D12_ROOT_PARAMETER
+        {
+            ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
+            ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL,
+            DescriptorTable = new D3D12_ROOT_DESCRIPTOR_TABLE { NumDescriptorRanges = 1, pDescriptorRanges = &bindlessRange }
+        };
+
+        D3D12_STATIC_SAMPLER_DESC* samplers = stackalloc D3D12_STATIC_SAMPLER_DESC[2];
+        samplers[0] = new D3D12_STATIC_SAMPLER_DESC
+        {
+            Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR,
+            AddressU = D3D12_TEXTURE_ADDRESS_MODE_WRAP,
+            AddressV = D3D12_TEXTURE_ADDRESS_MODE_WRAP,
+            AddressW = D3D12_TEXTURE_ADDRESS_MODE_WRAP,
+            ComparisonFunc = D3D12_COMPARISON_FUNC_NEVER,
+            MaxLOD = float.MaxValue,
+            ShaderRegister = 0,
+            RegisterSpace = 0,
+            ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL
+        };
+        samplers[1] = new D3D12_STATIC_SAMPLER_DESC
+        {
+            Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR,
+            AddressU = D3D12_TEXTURE_ADDRESS_MODE_CLAMP,
+            AddressV = D3D12_TEXTURE_ADDRESS_MODE_CLAMP,
+            AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP,
+            ComparisonFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL,
+            MaxLOD = float.MaxValue,
+            ShaderRegister = 1,
+            RegisterSpace = 0,
+            ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL
+        };
+
+        var rootDesc = new D3D12_ROOT_SIGNATURE_DESC
+        {
+            NumParameters = 5,
+            pParameters = rootParams,
+            NumStaticSamplers = 2,
+            pStaticSamplers = samplers,
+            Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT
+        };
+
+        ID3DBlob* blob = null;
+        ID3DBlob* errorBlob = null;
+        int hr = DirectX.D3D12SerializeRootSignature(&rootDesc, D3D_ROOT_SIGNATURE_VERSION_1, &blob, &errorBlob);
+        if (hr < 0)
+        {
+            string err = errorBlob != null ? Marshal.PtrToStringAnsi((nint)errorBlob->GetBufferPointer()) ?? "" : "";
+            if (errorBlob != null) errorBlob->Release();
+            throw new InvalidOperationException($"Failed to serialize D3D12 root signature: {err}");
+        }
+
+        Guid rsGuid = typeof(ID3D12RootSignature).GUID;
+        ID3D12RootSignature* rs = null;
+        hr = _device->CreateRootSignature(0, blob->GetBufferPointer(), blob->GetBufferSize(), &rsGuid, (void**)&rs);
+        blob->Release();
+        Marshal.ThrowExceptionForHR(hr);
+        RootSignature = rs;
+    }
+
+    private void InitializeCommandListsAndIndirectSignatures()
+    {
+        Guid allocGuid = typeof(ID3D12CommandAllocator).GUID;
+        Guid listGuid = typeof(ID3D12GraphicsCommandList).GUID;
+
+        for (int i = 0; i < FrameLatency; i++)
+        {
+            ID3D12CommandAllocator* ga = null, ca = null, xa = null;
+            Marshal.ThrowExceptionForHR(_device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, &allocGuid, (void**)&ga));
+            Marshal.ThrowExceptionForHR(_device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_COMPUTE, &allocGuid, (void**)&ca));
+            Marshal.ThrowExceptionForHR(_device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_COPY, &allocGuid, (void**)&xa));
+            _graphicsAllocators[i] = ga;
+            _computeAllocators[i] = ca;
+            _copyAllocators[i] = xa;
+        }
+
+        ID3D12GraphicsCommandList* CreateClosedList(D3D12_COMMAND_LIST_TYPE type, ID3D12CommandAllocator* alloc)
+        {
+            Guid listGuidLocal = typeof(ID3D12GraphicsCommandList).GUID;
+            ID3D12GraphicsCommandList* list = null;
+            Marshal.ThrowExceptionForHR(_device->CreateCommandList(0, type, alloc, null, &listGuidLocal, (void**)&list));
+            list->Close();
+            return list;
+        }
+
+        _graphicsCmdList = new D3D12CommandList(this, RhiQueueType.Graphics, CreateClosedList(D3D12_COMMAND_LIST_TYPE_DIRECT, _graphicsAllocators[0]));
+        _computeCmdList = new D3D12CommandList(this, RhiQueueType.Compute, CreateClosedList(D3D12_COMMAND_LIST_TYPE_COMPUTE, _computeAllocators[0]));
+        _copyCmdList = new D3D12CommandList(this, RhiQueueType.Transfer, CreateClosedList(D3D12_COMMAND_LIST_TYPE_COPY, _copyAllocators[0]));
+
+        Guid sigGuid = typeof(ID3D12CommandSignature).GUID;
+        var drawArg = new D3D12_INDIRECT_ARGUMENT_DESC { Type = D3D12_INDIRECT_ARGUMENT_TYPE_DRAW_INDEXED };
+        var drawSigDesc = new D3D12_COMMAND_SIGNATURE_DESC
+        {
+            ByteStride = (uint)sizeof(D3D12_DRAW_INDEXED_ARGUMENTS),
+            NumArgumentDescs = 1,
+            pArgumentDescs = &drawArg
+        };
+        ID3D12CommandSignature* drawSig = null;
+        Marshal.ThrowExceptionForHR(_device->CreateCommandSignature(&drawSigDesc, null, &sigGuid, (void**)&drawSig));
+        DrawIndexedIndirectSignature = drawSig;
+
+        var dispatchArg = new D3D12_INDIRECT_ARGUMENT_DESC { Type = D3D12_INDIRECT_ARGUMENT_TYPE_DISPATCH };
+        var dispatchSigDesc = new D3D12_COMMAND_SIGNATURE_DESC
+        {
+            ByteStride = (uint)sizeof(D3D12_DISPATCH_ARGUMENTS),
+            NumArgumentDescs = 1,
+            pArgumentDescs = &dispatchArg
+        };
+        ID3D12CommandSignature* dispSig = null;
+        Marshal.ThrowExceptionForHR(_device->CreateCommandSignature(&dispatchSigDesc, null, &sigGuid, (void**)&dispSig));
+        DispatchIndirectSignature = dispSig;
+    }
+
+    private void InitializeTimestampQueries()
+    {
+        ulong freq = 0;
+        if (_graphicsQueue->GetTimestampFrequency(&freq) < 0 || freq == 0) return;
+        _gpuTimestampFrequency = freq;
+
+        var qDesc = new D3D12_QUERY_HEAP_DESC
+        {
+            Type = D3D12_QUERY_HEAP_TYPE_TIMESTAMP,
+            Count = 2 * (uint)FrameLatency
+        };
+        Guid qGuid = typeof(ID3D12QueryHeap).GUID;
+        ID3D12QueryHeap* qh = null;
+        if (_device->CreateQueryHeap(&qDesc, &qGuid, (void**)&qh) >= 0)
+        {
+            _timestampQueryHeap = qh;
+            _timestampReadbackBuffer = CreateRawBufferResource((ulong)(2 * FrameLatency * sizeof(ulong)), D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_FLAG_NONE);
+        }
+    }
+
+    private void CreateOffscreenBackBuffer(uint width, uint height)
+    {
+        if (_offscreenBackBuffer.IsValid) DestroyTexture(_offscreenBackBuffer);
+        _offscreenBackBuffer = CreateTexture(new RhiTextureDesc(
+            width, height,
+            RhiFormat.R8G8B8A8_UNorm,
+            RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource | RhiTextureUsage.CopySrc,
+            DebugName: "OffscreenBackBuffer"));
+    }
+
+    public void ConfigureSwapChain(nint windowHandle, uint width, uint height)
+    {
+        WaitIdle();
+        _backBufferWidth = width;
+        _backBufferHeight = height;
+
+        if (windowHandle == nint.Zero)
+        {
+            CreateOffscreenBackBuffer(width, height);
+            return;
+        }
+
+        if (_swapChain != null)
+        {
+            for (int i = 0; i < FrameLatency; i++)
+            {
+                if (_swapChainTextures[i].IsValid) DestroyTexture(_swapChainTextures[i]);
+                _swapChainTextures[i] = RhiTextureHandle.Invalid;
+            }
+            _swapChain->Release();
+            _swapChain = null;
+        }
+
+        var scDesc = new DXGI_SWAP_CHAIN_DESC1
+        {
+            Width = width,
+            Height = height,
+            Format = DXGI_FORMAT_R8G8B8A8_UNORM,
+            SampleDesc = new DXGI_SAMPLE_DESC { Count = 1, Quality = 0 },
+            BufferUsage = DXGI.DXGI_USAGE_RENDER_TARGET_OUTPUT,
+            BufferCount = (uint)FrameLatency,
+            SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD
+        };
+
+        IDXGISwapChain1* sc1 = null;
+        Marshal.ThrowExceptionForHR(_factory->CreateSwapChainForHwnd(
+            (IUnknown*)_graphicsQueue,
+            (HWND)windowHandle,
+            &scDesc, null, null, &sc1));
+
+        Guid sc3Guid = typeof(IDXGISwapChain3).GUID;
+        IDXGISwapChain3* sc3 = null;
+        Marshal.ThrowExceptionForHR(sc1->QueryInterface(&sc3Guid, (void**)&sc3));
+        sc1->Release();
+        _swapChain = sc3;
+
+        Guid resGuid = typeof(ID3D12Resource).GUID;
+        for (uint i = 0; i < FrameLatency; i++)
+        {
+            ID3D12Resource* bb = null;
+            Marshal.ThrowExceptionForHR(_swapChain->GetBuffer(i, &resGuid, (void**)&bb));
+            int rtvIdx = _nextRtvIndex++;
+            var rtvHandle = GetRtvCpuHandle(rtvIdx);
+            _device->CreateRenderTargetView(bb, null, rtvHandle);
+
+            uint id = _nextTextureHandle++;
+            _textures[id] = new TextureEntry
+            {
+                Resource = bb,
+                Width = width,
+                Height = height,
+                Format = RhiFormat.R8G8B8A8_UNorm,
+                Usage = RhiTextureUsage.RenderTarget | RhiTextureUsage.CopySrc,
+                RtvIndex = rtvIdx,
+                DsvIndex = -1,
+                BindlessIndex = BindlessDescriptorIndex.Invalid,
+                IsSwapChainBackBuffer = true,
+                Active = true
+            };
+            _swapChainTextures[i] = new RhiTextureHandle(id);
+        }
+    }
+
+    public RhiTextureHandle GetBackBufferTexture()
+    {
+        if (_swapChain != null)
+        {
+            uint idx = _swapChain->GetCurrentBackBufferIndex();
+            return _swapChainTextures[idx];
+        }
+        return _offscreenBackBuffer;
+    }
+
+    public void Present(bool vsync = true)
+    {
+        if (_swapChain != null)
+        {
+            _swapChain->Present(vsync ? 1u : 0u, 0u);
+        }
+    }
+
+    private ID3D12Resource* CreateRawBufferResource(ulong sizeBytes, D3D12_HEAP_TYPE heapType, D3D12_RESOURCE_STATES initialState, D3D12_RESOURCE_FLAGS flags)
+    {
+        var heapProps = new D3D12_HEAP_PROPERTIES
+        {
+            Type = heapType,
+            CPUPageProperty = D3D12_CPU_PAGE_PROPERTY_UNKNOWN,
+            MemoryPoolPreference = D3D12_MEMORY_POOL_UNKNOWN
+        };
+        var resDesc = new D3D12_RESOURCE_DESC
+        {
+            Dimension = D3D12_RESOURCE_DIMENSION_BUFFER,
+            Width = System.Math.Max(256UL, sizeBytes),
+            Height = 1,
+            DepthOrArraySize = 1,
+            MipLevels = 1,
+            Format = DXGI_FORMAT_UNKNOWN,
+            SampleDesc = new DXGI_SAMPLE_DESC { Count = 1, Quality = 0 },
+            Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
+            Flags = flags
+        };
+        Guid resGuid = typeof(ID3D12Resource).GUID;
+        ID3D12Resource* res = null;
+        Marshal.ThrowExceptionForHR(_device->CreateCommittedResource(&heapProps, D3D12_HEAP_FLAG_NONE, &resDesc, initialState, null, &resGuid, (void**)&res));
+        return res;
+    }
+
+    public RhiBufferHandle CreateBuffer(in RhiBufferDesc desc)
+    {
+        uint id = _nextBufferHandle++;
+        if (id >= MaxBuffers) throw new InvalidOperationException("D3D12 buffer table exhausted.");
+
+        ulong alignedSize = (desc.Usage & RhiBufferUsage.Constant) != 0
+            ? (desc.SizeBytes + 255UL) & ~255UL
+            : System.Math.Max(16UL, desc.SizeBytes);
+
+        D3D12_HEAP_TYPE heapType = desc.HeapType switch
+        {
+            RhiHeapType.Upload => D3D12_HEAP_TYPE_UPLOAD,
+            RhiHeapType.Readback => D3D12_HEAP_TYPE_READBACK,
+            _ => D3D12_HEAP_TYPE_DEFAULT
+        };
+
+        D3D12_RESOURCE_STATES initialState = heapType switch
+        {
+            D3D12_HEAP_TYPE_UPLOAD => D3D12_RESOURCE_STATE_GENERIC_READ,
+            D3D12_HEAP_TYPE_READBACK => D3D12_RESOURCE_STATE_COPY_DEST,
+            _ => D3D12_RESOURCE_STATE_COMMON
+        };
+
+        D3D12_RESOURCE_FLAGS flags = (desc.Usage & RhiBufferUsage.UnorderedAccess) != 0
+            ? D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS
+            : D3D12_RESOURCE_FLAG_NONE;
+
+        ID3D12Resource* res = CreateRawBufferResource(alignedSize, heapType, initialState, flags);
+        BindlessDescriptorIndex bindless = BindlessDescriptorIndex.Invalid;
+
+        if ((desc.Usage & RhiBufferUsage.ShaderResource) != 0 && desc.StructureStrideBytes > 0)
+        {
+            uint slot = _nextBindlessIndex++;
+            var srvDesc = new D3D12_SHADER_RESOURCE_VIEW_DESC
+            {
+                Format = DXGI_FORMAT_UNKNOWN,
+                ViewDimension = D3D12_SRV_DIMENSION_BUFFER,
+                Shader4ComponentMapping = TerraFX.Interop.DirectX.D3D12.D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
+                Buffer = new D3D12_BUFFER_SRV
+                {
+                    FirstElement = 0,
+                    NumElements = (uint)(desc.SizeBytes / desc.StructureStrideBytes),
+                    StructureByteStride = desc.StructureStrideBytes
+                }
+            };
+            _device->CreateShaderResourceView(res, &srvDesc, GetSrvCpuHandle(slot));
+            bindless = new BindlessDescriptorIndex(slot);
+        }
+
+        _buffers[id] = new BufferEntry
+        {
+            Resource = res,
+            SizeBytes = alignedSize,
+            HeapType = desc.HeapType,
+            Usage = desc.Usage,
+            BindlessIndex = bindless,
+            Active = true
+        };
+
+        _budgets?.RecordAllocation(
+            desc.HeapType == RhiHeapType.Upload ? MemoryDomain.GpuUpload : MemoryDomain.GpuResident,
+            (long)alignedSize);
+
+        return new RhiBufferHandle(id);
+    }
+
+    public void DestroyBuffer(RhiBufferHandle handle)
+    {
+        if (!handle.IsValid || handle.Value >= MaxBuffers) return;
+        ref var entry = ref _buffers[handle.Value];
+        if (!entry.Active) return;
+        if (entry.Resource != null)
+        {
+            entry.Resource->Release();
+            entry.Resource = null;
+        }
+        _budgets?.RecordRelease(
+            entry.HeapType == RhiHeapType.Upload ? MemoryDomain.GpuUpload : MemoryDomain.GpuResident,
+            (long)entry.SizeBytes);
+        entry.Active = false;
+    }
+
+    public void UploadBufferData<T>(RhiBufferHandle handle, ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) where T : unmanaged
+    {
+        if (data.IsEmpty) return;
+        ref var entry = ref _buffers[handle.Value];
+        ulong byteCount = (ulong)(data.Length * sizeof(T));
+
+        if (entry.HeapType == RhiHeapType.Upload)
+        {
+            void* mapped = null;
+            var readRange = new D3D12_RANGE { Begin = 0, End = 0 };
+            Marshal.ThrowExceptionForHR(entry.Resource->Map(0, &readRange, &mapped));
+            fixed (T* src = data)
+            {
+                Buffer.MemoryCopy(src, (byte*)mapped + dstOffsetBytes, (long)(entry.SizeBytes - dstOffsetBytes), (long)byteCount);
+            }
+            entry.Resource->Unmap(0, null);
+        }
+        else
+        {
+            UploadBufferDataStaged(entry.Resource, data, dstOffsetBytes, byteCount);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void UploadBufferDataStaged<T>(ID3D12Resource* dstRes, ReadOnlySpan<T> data, ulong dstOffsetBytes, ulong byteCount) where T : unmanaged
+    {
+        ID3D12Resource* staging = CreateRawBufferResource(byteCount, D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_STATE_GENERIC_READ, D3D12_RESOURCE_FLAG_NONE);
+        void* mapped = null;
+        var readRange = new D3D12_RANGE { Begin = 0, End = 0 };
+        Marshal.ThrowExceptionForHR(staging->Map(0, &readRange, &mapped));
+        fixed (T* src = data)
+        {
+            Buffer.MemoryCopy(src, mapped, (long)byteCount, (long)byteCount);
+        }
+        staging->Unmap(0, null);
+
+        ExecuteImmediateUpload(cmd =>
+        {
+            cmd->CopyBufferRegion(dstRes, dstOffsetBytes, staging, 0, byteCount);
+        });
+        staging->Release();
+    }
+
+    public RhiTextureHandle CreateTexture(in RhiTextureDesc desc)
+    {
+        uint id = _nextTextureHandle++;
+        if (id >= MaxTextures) throw new InvalidOperationException("D3D12 texture table exhausted.");
+
+        DXGI_FORMAT dxgiFormat = ToDxgiFormat(desc.Format);
+        D3D12_RESOURCE_FLAGS flags = D3D12_RESOURCE_FLAG_NONE;
+        if ((desc.Usage & RhiTextureUsage.RenderTarget) != 0) flags |= D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+        if ((desc.Usage & RhiTextureUsage.DepthStencil) != 0) flags |= D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
+        if ((desc.Usage & RhiTextureUsage.UnorderedAccess) != 0) flags |= D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+
+        D3D12_RESOURCE_STATES initialState = (desc.Usage & RhiTextureUsage.DepthStencil) != 0
+            ? D3D12_RESOURCE_STATE_DEPTH_WRITE
+            : (desc.Usage & RhiTextureUsage.RenderTarget) != 0
+                ? D3D12_RESOURCE_STATE_RENDER_TARGET
+                : D3D12_RESOURCE_STATE_COMMON;
+
+        var heapProps = new D3D12_HEAP_PROPERTIES { Type = D3D12_HEAP_TYPE_DEFAULT };
+        var resDesc = new D3D12_RESOURCE_DESC
+        {
+            Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D,
+            Width = desc.Width,
+            Height = desc.Height,
+            DepthOrArraySize = (ushort)desc.ArraySize,
+            MipLevels = (ushort)desc.MipLevels,
+            Format = dxgiFormat,
+            SampleDesc = new DXGI_SAMPLE_DESC { Count = 1, Quality = 0 },
+            Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN,
+            Flags = flags
+        };
+
+        D3D12_CLEAR_VALUE clearVal = default;
+        D3D12_CLEAR_VALUE* pClear = null;
+        if ((desc.Usage & RhiTextureUsage.DepthStencil) != 0)
+        {
+            clearVal.Format = dxgiFormat;
+            clearVal.DepthStencil = new D3D12_DEPTH_STENCIL_VALUE { Depth = 1.0f, Stencil = 0 };
+            pClear = &clearVal;
+        }
+        else if ((desc.Usage & RhiTextureUsage.RenderTarget) != 0)
+        {
+            clearVal.Format = dxgiFormat;
+            clearVal.Color[0] = 0f; clearVal.Color[1] = 0f; clearVal.Color[2] = 0f; clearVal.Color[3] = 1f;
+            pClear = &clearVal;
+        }
+
+        Guid resGuid = typeof(ID3D12Resource).GUID;
+        ID3D12Resource* res = null;
+        Marshal.ThrowExceptionForHR(_device->CreateCommittedResource(&heapProps, D3D12_HEAP_FLAG_NONE, &resDesc, initialState, pClear, &resGuid, (void**)&res));
+
+        int rtvIdx = -1;
+        if ((desc.Usage & RhiTextureUsage.RenderTarget) != 0)
+        {
+            rtvIdx = _nextRtvIndex++;
+            _device->CreateRenderTargetView(res, null, GetRtvCpuHandle(rtvIdx));
+        }
+
+        int dsvIdx = -1;
+        if ((desc.Usage & RhiTextureUsage.DepthStencil) != 0)
+        {
+            dsvIdx = _nextDsvIndex++;
+            var dsvDesc = new D3D12_DEPTH_STENCIL_VIEW_DESC
+            {
+                Format = dxgiFormat,
+                ViewDimension = D3D12_DSV_DIMENSION.D3D12_DSV_DIMENSION_TEXTURE2D
+            };
+            _device->CreateDepthStencilView(res, &dsvDesc, GetDsvCpuHandle(dsvIdx));
+        }
+
+        BindlessDescriptorIndex bindless = BindlessDescriptorIndex.Invalid;
+        if ((desc.Usage & RhiTextureUsage.ShaderResource) != 0 && (desc.Usage & RhiTextureUsage.DepthStencil) == 0)
+        {
+            uint slot = _nextBindlessIndex++;
+            var srvDesc = new D3D12_SHADER_RESOURCE_VIEW_DESC
+            {
+                Format = dxgiFormat,
+                ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D,
+                Shader4ComponentMapping = TerraFX.Interop.DirectX.D3D12.D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
+                Texture2D = new D3D12_TEX2D_SRV { MipLevels = desc.MipLevels }
+            };
+            _device->CreateShaderResourceView(res, &srvDesc, GetSrvCpuHandle(slot));
+            bindless = new BindlessDescriptorIndex(slot);
+        }
+
+        _textures[id] = new TextureEntry
+        {
+            Resource = res,
+            Width = desc.Width,
+            Height = desc.Height,
+            Format = desc.Format,
+            Usage = desc.Usage,
+            RtvIndex = rtvIdx,
+            DsvIndex = dsvIdx,
+            BindlessIndex = bindless,
+            Active = true
+        };
+
+        _budgets?.RecordAllocation(MemoryDomain.GpuResident, (long)desc.Width * desc.Height * 4);
+        return new RhiTextureHandle(id);
+    }
+
+    public void DestroyTexture(RhiTextureHandle handle)
+    {
+        if (!handle.IsValid || handle.Value >= MaxTextures) return;
+        ref var entry = ref _textures[handle.Value];
+        if (!entry.Active) return;
+        if (entry.Resource != null)
+        {
+            entry.Resource->Release();
+            entry.Resource = null;
+        }
+        _budgets?.RecordRelease(MemoryDomain.GpuResident, (long)entry.Width * entry.Height * 4);
+        entry.Active = false;
+    }
+
+    public void UploadTexture2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height)
+    {
+        ref var entry = ref _textures[handle.Value];
+        uint rowPitch = ((width * 4u) + 255u) & ~255u;
+        ulong uploadSize = (ulong)rowPitch * height;
+
+        ID3D12Resource* staging = CreateRawBufferResource(uploadSize, D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_STATE_GENERIC_READ, D3D12_RESOURCE_FLAG_NONE);
+        void* mapped = null;
+        var readRange = new D3D12_RANGE { Begin = 0, End = 0 };
+        Marshal.ThrowExceptionForHR(staging->Map(0, &readRange, &mapped));
+        fixed (byte* src = rgbaPixels)
+        {
+            for (uint y = 0; y < height; y++)
+            {
+                Buffer.MemoryCopy(src + y * width * 4, (byte*)mapped + y * rowPitch, rowPitch, width * 4);
+            }
+        }
+        staging->Unmap(0, null);
+
+        ID3D12Resource* texRes = entry.Resource;
+        DXGI_FORMAT texFmt = ToDxgiFormat(entry.Format);
+        ExecuteImmediateUpload(cmd =>
+        {
+            var toCopy = new D3D12_RESOURCE_BARRIER
+            {
+                Type = D3D12_RESOURCE_BARRIER_TYPE.D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
+                Transition = new D3D12_RESOURCE_TRANSITION_BARRIER
+                {
+                    pResource = texRes,
+                    Subresource = TerraFX.Interop.DirectX.D3D12.D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+                    StateBefore = D3D12_RESOURCE_STATE_COMMON,
+                    StateAfter = D3D12_RESOURCE_STATE_COPY_DEST
+                }
+            };
+            cmd->ResourceBarrier(1, &toCopy);
+
+            var dstLoc = new D3D12_TEXTURE_COPY_LOCATION
+            {
+                pResource = texRes,
+                Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
+                SubresourceIndex = 0
+            };
+            var srcLoc = new D3D12_TEXTURE_COPY_LOCATION
+            {
+                pResource = staging,
+                Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
+                PlacedFootprint = new D3D12_PLACED_SUBRESOURCE_FOOTPRINT
+                {
+                    Offset = 0,
+                    Footprint = new D3D12_SUBRESOURCE_FOOTPRINT
+                    {
+                        Format = texFmt,
+                        Width = width,
+                        Height = height,
+                        Depth = 1,
+                        RowPitch = rowPitch
+                    }
+                }
+            };
+            cmd->CopyTextureRegion(&dstLoc, 0, 0, 0, &srcLoc, null);
+
+            var toSrv = toCopy;
+            toSrv.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST;
+            toSrv.Transition.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+            cmd->ResourceBarrier(1, &toSrv);
+        });
+
+        staging->Release();
+    }
+
+    public RhiPipelineHandle CreateGraphicsPipeline(RhiGraphicsPipelineDesc desc)
+    {
+        uint id = _nextPipelineHandle++;
+        if (id >= MaxPipelines) throw new InvalidOperationException("D3D12 pipeline table exhausted.");
+
+        int elemCount = desc.VertexLayout.Length;
+        D3D12_INPUT_ELEMENT_DESC* inputElems = stackalloc D3D12_INPUT_ELEMENT_DESC[System.Math.Max(1, elemCount)];
+        nint* semanticPtrs = stackalloc nint[System.Math.Max(1, elemCount)];
+        try
+        {
+            for (int i = 0; i < elemCount; i++)
+            {
+                semanticPtrs[i] = Marshal.StringToHGlobalAnsi(desc.VertexLayout[i].SemanticName);
+                inputElems[i] = new D3D12_INPUT_ELEMENT_DESC
+                {
+                    SemanticName = (sbyte*)semanticPtrs[i],
+                    SemanticIndex = desc.VertexLayout[i].SemanticIndex,
+                    Format = desc.VertexLayout[i].Format switch
+                    {
+                        RhiVertexFormat.Float2 => DXGI_FORMAT_R32G32_FLOAT,
+                        RhiVertexFormat.Float3 => DXGI_FORMAT_R32G32B32_FLOAT,
+                        RhiVertexFormat.Float4 => DXGI_FORMAT_R32G32B32A32_FLOAT,
+                        RhiVertexFormat.UInt4 => DXGI_FORMAT_R32G32B32A32_UINT,
+                        _ => DXGI_FORMAT_R32G32B32_FLOAT
+                    },
+                    InputSlot = 0,
+                    AlignedByteOffset = desc.VertexLayout[i].OffsetBytes,
+                    InputSlotClass = D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA
+                };
+            }
+
+            fixed (byte* vsPtr = desc.VertexShaderBytecode.Span)
+            fixed (byte* psPtr = desc.PixelShaderBytecode.Span)
+            {
+                var psoDesc = new D3D12_GRAPHICS_PIPELINE_STATE_DESC
+                {
+                    pRootSignature = RootSignature,
+                    VS = new D3D12_SHADER_BYTECODE { pShaderBytecode = vsPtr, BytecodeLength = (nuint)desc.VertexShaderBytecode.Length },
+                    PS = new D3D12_SHADER_BYTECODE { pShaderBytecode = psPtr, BytecodeLength = (nuint)desc.PixelShaderBytecode.Length },
+                    InputLayout = new D3D12_INPUT_LAYOUT_DESC
+                    {
+                        pInputElementDescs = elemCount > 0 ? inputElems : null,
+                        NumElements = (uint)elemCount
+                    },
+                    RasterizerState = new D3D12_RASTERIZER_DESC
+                    {
+                        FillMode = D3D12_FILL_MODE_SOLID,
+                        CullMode = desc.CullMode switch
+                        {
+                            RhiCullMode.None => D3D12_CULL_MODE_NONE,
+                            RhiCullMode.Front => D3D12_CULL_MODE_FRONT,
+                            _ => D3D12_CULL_MODE_BACK
+                        },
+                        DepthClipEnable = BOOL.TRUE
+                    },
+                    BlendState = CreateBlendDesc(desc.BlendMode),
+                    DepthStencilState = new D3D12_DEPTH_STENCIL_DESC
+                    {
+                        DepthEnable = desc.DepthMode != RhiDepthMode.Disabled ? BOOL.TRUE : BOOL.FALSE,
+                        DepthWriteMask = desc.DepthMode == RhiDepthMode.ReadWriteLessEqual ? D3D12_DEPTH_WRITE_MASK_ALL : D3D12_DEPTH_WRITE_MASK_ZERO,
+                        DepthFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL
+                    },
+                    SampleMask = uint.MaxValue,
+                    PrimitiveTopologyType = desc.Topology == RhiPrimitiveTopology.LineList
+                        ? D3D12_PRIMITIVE_TOPOLOGY_TYPE_LINE
+                        : D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE,
+                    NumRenderTargets = (uint)desc.ColorTargetFormats.Length,
+                    DSVFormat = desc.DepthMode != RhiDepthMode.Disabled ? ToDxgiFormat(desc.DepthTargetFormat) : DXGI_FORMAT_UNKNOWN,
+                    SampleDesc = new DXGI_SAMPLE_DESC { Count = 1, Quality = 0 }
+                };
+
+                for (int i = 0; i < desc.ColorTargetFormats.Length && i < 8; i++)
+                {
+                    psoDesc.RTVFormats[i] = ToDxgiFormat(desc.ColorTargetFormats[i]);
+                }
+
+                Guid psoGuid = typeof(ID3D12PipelineState).GUID;
+                ID3D12PipelineState* pso = null;
+                Marshal.ThrowExceptionForHR(_device->CreateGraphicsPipelineState(&psoDesc, &psoGuid, (void**)&pso));
+
+                _pipelines[id] = new PipelineEntry
+                {
+                    Pso = pso,
+                    IsCompute = false,
+                    Topology = desc.Topology == RhiPrimitiveTopology.LineList
+                        ? D3D_PRIMITIVE_TOPOLOGY_LINELIST
+                        : D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST,
+                    Active = true
+                };
+            }
+        }
+        finally
+        {
+            for (int i = 0; i < elemCount; i++)
+            {
+                if (semanticPtrs[i] != nint.Zero) Marshal.FreeHGlobal(semanticPtrs[i]);
+            }
+        }
+
+        return new RhiPipelineHandle(id);
+    }
+
+    public RhiPipelineHandle CreateComputePipeline(RhiComputePipelineDesc desc)
+    {
+        uint id = _nextPipelineHandle++;
+        fixed (byte* csPtr = desc.ComputeShaderBytecode.Span)
+        {
+            var psoDesc = new D3D12_COMPUTE_PIPELINE_STATE_DESC
+            {
+                pRootSignature = RootSignature,
+                CS = new D3D12_SHADER_BYTECODE { pShaderBytecode = csPtr, BytecodeLength = (nuint)desc.ComputeShaderBytecode.Length }
+            };
+            Guid psoGuid = typeof(ID3D12PipelineState).GUID;
+            ID3D12PipelineState* pso = null;
+            Marshal.ThrowExceptionForHR(_device->CreateComputePipelineState(&psoDesc, &psoGuid, (void**)&pso));
+            _pipelines[id] = new PipelineEntry { Pso = pso, IsCompute = true, Active = true };
+        }
+        return new RhiPipelineHandle(id);
+    }
+
+    public void DestroyPipeline(RhiPipelineHandle handle)
+    {
+        if (!handle.IsValid || handle.Value >= MaxPipelines) return;
+        ref var entry = ref _pipelines[handle.Value];
+        if (!entry.Active) return;
+        if (entry.Pso != null) { entry.Pso->Release(); entry.Pso = null; }
+        entry.Active = false;
+    }
+
+    public BindlessDescriptorIndex GetBindlessIndex(RhiBufferHandle handle) => _buffers[handle.Value].BindlessIndex;
+    public BindlessDescriptorIndex GetBindlessIndex(RhiTextureHandle handle) => _textures[handle.Value].BindlessIndex;
+
+    public void BeginFrame()
+    {
+        _currentFrameIndex++;
+        _frameSlot = (int)(_currentFrameIndex % (ulong)FrameLatency);
+
+        ulong waitVal = _frameFenceValues[_frameSlot];
+        if (waitVal != 0 && _fence->GetCompletedValue() < waitVal)
+        {
+            Marshal.ThrowExceptionForHR(_fence->SetEventOnCompletion(waitVal, _fenceEvent));
+            Windows.WaitForSingleObject(_fenceEvent, Windows.INFINITE);
+        }
+
+        // Read back completed GPU timestamp for this slot if available.
+        if (_timestampQueryHeap != null && _timestampReadbackBuffer != null && _currentFrameIndex > (ulong)FrameLatency)
+        {
+            void* mapped = null;
+            var range = new D3D12_RANGE { Begin = (nuint)(_frameSlot * 2 * sizeof(ulong)), End = (nuint)((_frameSlot * 2 + 2) * sizeof(ulong)) };
+            if (_timestampReadbackBuffer->Map(0, &range, &mapped) >= 0)
+            {
+                ulong* ts = (ulong*)mapped + (_frameSlot * 2);
+                if (ts[1] > ts[0] && _gpuTimestampFrequency > 0)
+                {
+                    LastGpuFrameTimeMs = (ts[1] - ts[0]) * 1000.0 / _gpuTimestampFrequency;
+                }
+                var empty = new D3D12_RANGE { Begin = 0, End = 0 };
+                _timestampReadbackBuffer->Unmap(0, &empty);
+            }
+        }
+
+        Marshal.ThrowExceptionForHR(_graphicsAllocators[_frameSlot]->Reset());
+        Marshal.ThrowExceptionForHR(_computeAllocators[_frameSlot]->Reset());
+        Marshal.ThrowExceptionForHR(_copyAllocators[_frameSlot]->Reset());
+    }
+
+    public IRhiCommandList AcquireCommandList(RhiQueueType queueType = RhiQueueType.Graphics)
+    {
+        switch (queueType)
+        {
+            case RhiQueueType.Compute:
+                _computeCmdList.Reset(_computeAllocators[_frameSlot]);
+                return _computeCmdList;
+            case RhiQueueType.Transfer:
+                _copyCmdList.Reset(_copyAllocators[_frameSlot]);
+                return _copyCmdList;
+            default:
+                _graphicsCmdList.Reset(_graphicsAllocators[_frameSlot]);
+                if (_timestampQueryHeap != null)
+                {
+                    _graphicsCmdList.Native->EndQuery(_timestampQueryHeap, D3D12_QUERY_TYPE_TIMESTAMP, (uint)(_frameSlot * 2));
+                }
+                return _graphicsCmdList;
+        }
+    }
+
+    public void Submit(IRhiCommandList commandList)
+    {
+        var d3dList = (D3D12CommandList)commandList;
+        if (d3dList.QueueType == RhiQueueType.Graphics && _timestampQueryHeap != null && _timestampReadbackBuffer != null)
+        {
+            uint endIdx = (uint)(_frameSlot * 2 + 1);
+            d3dList.Native->EndQuery(_timestampQueryHeap, D3D12_QUERY_TYPE_TIMESTAMP, endIdx);
+            d3dList.Native->ResolveQueryData(
+                _timestampQueryHeap,
+                D3D12_QUERY_TYPE_TIMESTAMP,
+                (uint)(_frameSlot * 2),
+                2,
+                _timestampReadbackBuffer,
+                (ulong)(_frameSlot * 2 * sizeof(ulong)));
+        }
+
+        d3dList.Close();
+        ID3D12CommandList* raw = (ID3D12CommandList*)d3dList.Native;
+        ID3D12CommandQueue* queue = d3dList.QueueType switch
+        {
+            RhiQueueType.Compute => _computeQueue,
+            RhiQueueType.Transfer => _copyQueue,
+            _ => _graphicsQueue
+        };
+        queue->ExecuteCommandLists(1, &raw);
+    }
+
+    public void EndFrame()
+    {
+        ulong signalValue = ++_fenceValue;
+        Marshal.ThrowExceptionForHR(_graphicsQueue->Signal(_fence, signalValue));
+        _frameFenceValues[_frameSlot] = signalValue;
+    }
+
+    public void WaitIdle()
+    {
+        ulong signalValue = ++_fenceValue;
+        Marshal.ThrowExceptionForHR(_graphicsQueue->Signal(_fence, signalValue));
+        if (_fence->GetCompletedValue() < signalValue)
+        {
+            Marshal.ThrowExceptionForHR(_fence->SetEventOnCompletion(signalValue, _fenceEvent));
+            Windows.WaitForSingleObject(_fenceEvent, Windows.INFINITE);
+        }
+    }
+
+    public bool TryReadbackTexture2D(RhiTextureHandle texture, Span<byte> destinationRgba, out uint width, out uint height)
+    {
+        ref var entry = ref _textures[texture.Value];
+        width = entry.Width;
+        height = entry.Height;
+        uint rowPitch = ((width * 4u) + 255u) & ~255u;
+        ulong totalSize = (ulong)rowPitch * height;
+        if ((uint)destinationRgba.Length < width * height * 4) return false;
+
+        WaitIdle();
+        ID3D12Resource* readback = CreateRawBufferResource(totalSize, D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_FLAG_NONE);
+
+        ID3D12Resource* srcRes = entry.Resource;
+        DXGI_FORMAT srcFmt = ToDxgiFormat(entry.Format);
+        uint w = width;
+        uint h = height;
+        ExecuteImmediateUpload(cmd =>
+        {
+            var toCopy = new D3D12_RESOURCE_BARRIER
+            {
+                Type = D3D12_RESOURCE_BARRIER_TYPE.D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
+                Transition = new D3D12_RESOURCE_TRANSITION_BARRIER
+                {
+                    pResource = srcRes,
+                    Subresource = TerraFX.Interop.DirectX.D3D12.D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+                    StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET,
+                    StateAfter = D3D12_RESOURCE_STATE_COPY_SOURCE
+                }
+            };
+            cmd->ResourceBarrier(1, &toCopy);
+
+            var srcLoc = new D3D12_TEXTURE_COPY_LOCATION
+            {
+                pResource = srcRes,
+                Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
+                SubresourceIndex = 0
+            };
+            var dstLoc = new D3D12_TEXTURE_COPY_LOCATION
+            {
+                pResource = readback,
+                Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
+                PlacedFootprint = new D3D12_PLACED_SUBRESOURCE_FOOTPRINT
+                {
+                    Offset = 0,
+                    Footprint = new D3D12_SUBRESOURCE_FOOTPRINT
+                    {
+                        Format = srcFmt,
+                        Width = w,
+                        Height = h,
+                        Depth = 1,
+                        RowPitch = rowPitch
+                    }
+                }
+            };
+            cmd->CopyTextureRegion(&dstLoc, 0, 0, 0, &srcLoc, null);
+
+            var backToRt = toCopy;
+            backToRt.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_SOURCE;
+            backToRt.Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
+            cmd->ResourceBarrier(1, &backToRt);
+        });
+
+        void* mapped = null;
+        Marshal.ThrowExceptionForHR(readback->Map(0, null, &mapped));
+        fixed (byte* dst = destinationRgba)
+        {
+            for (uint y = 0; y < height; y++)
+            {
+                Buffer.MemoryCopy((byte*)mapped + y * rowPitch, dst + y * width * 4, width * 4, width * 4);
+            }
+        }
+        var empty = new D3D12_RANGE { Begin = 0, End = 0 };
+        readback->Unmap(0, &empty);
+        readback->Release();
+        return true;
+    }
+
+    private unsafe delegate void ImmediateRecordCallback(ID3D12GraphicsCommandList* cmd);
+
+    private void ExecuteImmediateUpload(ImmediateRecordCallback record)
+    {
+        Guid allocGuid = typeof(ID3D12CommandAllocator).GUID;
+        Guid listGuid = typeof(ID3D12GraphicsCommandList).GUID;
+        ID3D12CommandAllocator* alloc = null;
+        ID3D12GraphicsCommandList* list = null;
+        Marshal.ThrowExceptionForHR(_device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, &allocGuid, (void**)&alloc));
+        Marshal.ThrowExceptionForHR(_device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, alloc, null, &listGuid, (void**)&list));
+        record(list);
+        Marshal.ThrowExceptionForHR(list->Close());
+        ID3D12CommandList* raw = (ID3D12CommandList*)list;
+        _graphicsQueue->ExecuteCommandLists(1, &raw);
+        WaitIdle();
+        list->Release();
+        alloc->Release();
+    }
+
+    internal ID3D12Resource* GetBufferResource(RhiBufferHandle h) => _buffers[h.Value].Resource;
+    internal ref readonly BufferEntry GetBufferInfo(RhiBufferHandle h) => ref _buffers[h.Value];
+    internal ulong GetBufferGpuAddress(RhiBufferHandle h) => _buffers[h.Value].Resource->GetGPUVirtualAddress();
+    internal ID3D12Resource* GetTextureResource(RhiTextureHandle h) => _textures[h.Value].Resource;
+    internal D3D12_CPU_DESCRIPTOR_HANDLE GetRtvHandle(RhiTextureHandle h) => GetRtvCpuHandle(_textures[h.Value].RtvIndex);
+    internal D3D12_CPU_DESCRIPTOR_HANDLE GetDsvHandle(RhiTextureHandle h) => GetDsvCpuHandle(_textures[h.Value].DsvIndex);
+    internal ref readonly PipelineEntry GetPipeline(RhiPipelineHandle h) => ref _pipelines[h.Value];
+
+    private D3D12_CPU_DESCRIPTOR_HANDLE GetSrvCpuHandle(uint index)
+    {
+        var start = ShaderVisibleSrvHeap->GetCPUDescriptorHandleForHeapStart();
+        return new D3D12_CPU_DESCRIPTOR_HANDLE { ptr = start.ptr + index * _srvDescriptorSize };
+    }
+
+    private D3D12_CPU_DESCRIPTOR_HANDLE GetRtvCpuHandle(int index)
+    {
+        var start = _rtvHeap->GetCPUDescriptorHandleForHeapStart();
+        return new D3D12_CPU_DESCRIPTOR_HANDLE { ptr = start.ptr + (nuint)(index * (int)_rtvDescriptorSize) };
+    }
+
+    private D3D12_CPU_DESCRIPTOR_HANDLE GetDsvCpuHandle(int index)
+    {
+        var start = _dsvHeap->GetCPUDescriptorHandleForHeapStart();
+        return new D3D12_CPU_DESCRIPTOR_HANDLE { ptr = start.ptr + (nuint)(index * (int)_dsvDescriptorSize) };
+    }
+
+    private static D3D12_BLEND_DESC CreateBlendDesc(RhiBlendMode mode)
+    {
+        var desc = new D3D12_BLEND_DESC();
+        ref var rt = ref desc.RenderTarget[0];
+        rt.RenderTargetWriteMask = (byte)D3D12_COLOR_WRITE_ENABLE.D3D12_COLOR_WRITE_ENABLE_ALL;
+        if (mode == RhiBlendMode.AlphaBlend)
+        {
+            rt.BlendEnable = BOOL.TRUE;
+            rt.SrcBlend = D3D12_BLEND.D3D12_BLEND_SRC_ALPHA;
+            rt.DestBlend = D3D12_BLEND.D3D12_BLEND_INV_SRC_ALPHA;
+            rt.BlendOp = D3D12_BLEND_OP.D3D12_BLEND_OP_ADD;
+            rt.SrcBlendAlpha = D3D12_BLEND.D3D12_BLEND_ONE;
+            rt.DestBlendAlpha = D3D12_BLEND.D3D12_BLEND_INV_SRC_ALPHA;
+            rt.BlendOpAlpha = D3D12_BLEND_OP.D3D12_BLEND_OP_ADD;
+        }
+        else if (mode == RhiBlendMode.Additive)
+        {
+            rt.BlendEnable = BOOL.TRUE;
+            rt.SrcBlend = D3D12_BLEND.D3D12_BLEND_ONE;
+            rt.DestBlend = D3D12_BLEND.D3D12_BLEND_ONE;
+            rt.BlendOp = D3D12_BLEND_OP.D3D12_BLEND_OP_ADD;
+            rt.SrcBlendAlpha = D3D12_BLEND.D3D12_BLEND_ONE;
+            rt.DestBlendAlpha = D3D12_BLEND.D3D12_BLEND_ONE;
+            rt.BlendOpAlpha = D3D12_BLEND_OP.D3D12_BLEND_OP_ADD;
+        }
+        return desc;
+    }
+
+    internal static D3D12_RESOURCE_STATES ToD3D12State(RhiResourceState state) => state switch
+    {
+        RhiResourceState.VertexAndConstantBuffer => D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER,
+        RhiResourceState.IndexBuffer => D3D12_RESOURCE_STATE_INDEX_BUFFER,
+        RhiResourceState.RenderTarget => D3D12_RESOURCE_STATE_RENDER_TARGET,
+        RhiResourceState.UnorderedAccess => D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+        RhiResourceState.DepthWrite => D3D12_RESOURCE_STATE_DEPTH_WRITE,
+        RhiResourceState.DepthRead => D3D12_RESOURCE_STATE_DEPTH_READ,
+        RhiResourceState.ShaderResource => D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+        RhiResourceState.IndirectArgument => D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT,
+        RhiResourceState.CopyDest => D3D12_RESOURCE_STATE_COPY_DEST,
+        RhiResourceState.CopySource => D3D12_RESOURCE_STATE_COPY_SOURCE,
+        RhiResourceState.Present => D3D12_RESOURCE_STATE_PRESENT,
+        _ => D3D12_RESOURCE_STATE_COMMON
+    };
+
+    internal static DXGI_FORMAT ToDxgiFormat(RhiFormat fmt) => fmt switch
+    {
+        RhiFormat.R8G8B8A8_UNorm => DXGI_FORMAT_R8G8B8A8_UNORM,
+        RhiFormat.R8G8B8A8_UNorm_Srgb => DXGI_FORMAT_R8G8B8A8_UNORM_SRGB,
+        RhiFormat.B8G8R8A8_UNorm => DXGI_FORMAT_B8G8R8A8_UNORM,
+        RhiFormat.R16G16B16A16_Float => DXGI_FORMAT_R16G16B16A16_FLOAT,
+        RhiFormat.R16G16_Float => DXGI_FORMAT_R16G16_FLOAT,
+        RhiFormat.R32G32B32A32_Float => DXGI_FORMAT_R32G32B32A32_FLOAT,
+        RhiFormat.R32_Float => DXGI_FORMAT_R32_FLOAT,
+        RhiFormat.D32_Float => DXGI_FORMAT_D32_FLOAT,
+        RhiFormat.D24_UNorm_S8_UInt => DXGI_FORMAT_D24_UNORM_S8_UINT,
+        RhiFormat.R16_UInt => DXGI_FORMAT_R16_UINT,
+        RhiFormat.R32_UInt => DXGI_FORMAT_R32_UINT,
+        _ => DXGI_FORMAT_UNKNOWN
+    };
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        WaitIdle();
+
+        for (int i = 0; i < MaxBuffers; i++) if (_buffers[i].Active) DestroyBuffer(new RhiBufferHandle((uint)i));
+        for (int i = 0; i < MaxTextures; i++) if (_textures[i].Active) DestroyTexture(new RhiTextureHandle((uint)i));
+        for (int i = 0; i < MaxPipelines; i++) if (_pipelines[i].Active) DestroyPipeline(new RhiPipelineHandle((uint)i));
+
+        if (_timestampReadbackBuffer != null) _timestampReadbackBuffer->Release();
+        if (_timestampQueryHeap != null) _timestampQueryHeap->Release();
+        if (DrawIndexedIndirectSignature != null) DrawIndexedIndirectSignature->Release();
+        if (DispatchIndirectSignature != null) DispatchIndirectSignature->Release();
+        if (_graphicsCmdList?.Native != null) _graphicsCmdList.Native->Release();
+        if (_computeCmdList?.Native != null) _computeCmdList.Native->Release();
+        if (_copyCmdList?.Native != null) _copyCmdList.Native->Release();
+
+        for (int i = 0; i < FrameLatency; i++)
+        {
+            if (_graphicsAllocators[i] != null) _graphicsAllocators[i]->Release();
+            if (_computeAllocators[i] != null) _computeAllocators[i]->Release();
+            if (_copyAllocators[i] != null) _copyAllocators[i]->Release();
+        }
+
+        if (_swapChain != null) _swapChain->Release();
+        if (ShaderVisibleSrvHeap != null) ShaderVisibleSrvHeap->Release();
+        if (_rtvHeap != null) _rtvHeap->Release();
+        if (_dsvHeap != null) _dsvHeap->Release();
+        if (RootSignature != null) RootSignature->Release();
+        if (_fence != null) _fence->Release();
+        if (_fenceEvent != HANDLE.NULL) Windows.CloseHandle(_fenceEvent);
+        if (_graphicsQueue != null) _graphicsQueue->Release();
+        if (_computeQueue != null) _computeQueue->Release();
+        if (_copyQueue != null) _copyQueue->Release();
+        if (_device != null) _device->Release();
+        if (_factory != null) _factory->Release();
+    }
+}

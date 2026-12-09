@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Aibou.Rhi</AssemblyName>
+    <RootNamespace>Aibou.Rhi</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Aibou.Core\Aibou.Core.csproj" />
+  </ItemGroup>
+</Project>

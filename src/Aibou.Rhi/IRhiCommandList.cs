@@ -1,0 +1,30 @@
+using Aibou.Core.Math;
+
+namespace Aibou.Rhi;
+
+public interface IRhiCommandList
+{
+    RhiQueueType QueueType { get; }
+
+    void ResourceBarrier(ReadOnlySpan<RhiResourceBarrier> barriers);
+    void SetRenderTargets(ReadOnlySpan<RhiTextureHandle> colorTargets, RhiTextureHandle depthTarget = default);
+    void ClearRenderTarget(RhiTextureHandle target, Color4 color);
+    void ClearDepthStencil(RhiTextureHandle target, float depth = 1.0f, byte stencil = 0);
+    void SetViewport(in RhiViewport viewport);
+    void SetScissor(in RhiScissorRect scissor);
+    void SetPipeline(RhiPipelineHandle pipeline);
+    void SetRootConstants(uint rootSlot, ReadOnlySpan<uint> values);
+    void SetConstantBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0);
+    void SetShaderResourceBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0);
+    void SetVertexBuffer(uint slot, RhiBufferHandle buffer, uint strideBytes, uint offsetBytes = 0);
+    void SetIndexBuffer(RhiBufferHandle buffer, RhiFormat format = RhiFormat.R32_UInt, uint offsetBytes = 0);
+
+    void DrawIndexedInstanced(uint indexCount, uint instanceCount = 1, uint startIndex = 0, int baseVertex = 0, uint startInstance = 0);
+    void DrawInstanced(uint vertexCount, uint instanceCount = 1, uint startVertex = 0, uint startInstance = 0);
+    void DrawIndexedIndirect(RhiBufferHandle argsBuffer, uint maxCommandCount, uint argsOffsetBytes = 0);
+    void Dispatch(uint groupCountX, uint groupCountY, uint groupCountZ);
+    void DispatchIndirect(RhiBufferHandle argsBuffer, uint argsOffsetBytes = 0);
+
+    void CopyBuffer(RhiBufferHandle dst, ulong dstOffset, RhiBufferHandle src, ulong srcOffset, ulong sizeBytes);
+    void CopyTexture(RhiTextureHandle dst, RhiTextureHandle src);
+}

@@ -1,0 +1,253 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using Aibou.Core.Math;
+using TerraFX.Interop.DirectX;
+using TerraFX.Interop.Windows;
+using static TerraFX.Interop.DirectX.D3D12_RESOURCE_BARRIER_TYPE;
+using static TerraFX.Interop.DirectX.D3D12_RESOURCE_BARRIER_FLAGS;
+using static TerraFX.Interop.DirectX.D3D12_CLEAR_FLAGS;
+
+namespace Aibou.Rhi.D3D12;
+
+internal sealed unsafe class D3D12CommandList : IRhiCommandList
+{
+    private readonly D3D12RhiDevice _device;
+    internal ID3D12GraphicsCommandList* Native;
+    internal bool IsOpen;
+    private bool _isComputePipeline;
+
+    public RhiQueueType QueueType { get; }
+
+    public D3D12CommandList(D3D12RhiDevice device, RhiQueueType queueType, ID3D12GraphicsCommandList* native)
+    {
+        _device = device;
+        QueueType = queueType;
+        Native = native;
+    }
+
+    public void Reset(ID3D12CommandAllocator* allocator)
+    {
+        int hr = Native->Reset(allocator, null);
+        Marshal.ThrowExceptionForHR(hr);
+        IsOpen = true;
+        _isComputePipeline = false;
+
+        if (QueueType != RhiQueueType.Transfer)
+        {
+            ID3D12DescriptorHeap* heap = _device.ShaderVisibleSrvHeap;
+            Native->SetDescriptorHeaps(1, &heap);
+            if (QueueType == RhiQueueType.Graphics)
+            {
+                Native->SetGraphicsRootSignature(_device.RootSignature);
+                Native->SetGraphicsRootDescriptorTable(4, _device.ShaderVisibleSrvHeap->GetGPUDescriptorHandleForHeapStart());
+            }
+            else
+            {
+                Native->SetComputeRootSignature(_device.RootSignature);
+                Native->SetComputeRootDescriptorTable(4, _device.ShaderVisibleSrvHeap->GetGPUDescriptorHandleForHeapStart());
+            }
+        }
+    }
+
+    public void Close()
+    {
+        if (!IsOpen) return;
+        int hr = Native->Close();
+        Marshal.ThrowExceptionForHR(hr);
+        IsOpen = false;
+    }
+
+    public void ResourceBarrier(ReadOnlySpan<RhiResourceBarrier> barriers)
+    {
+        if (barriers.IsEmpty) return;
+        int count = barriers.Length;
+        D3D12_RESOURCE_BARRIER* nativeBarriers = stackalloc D3D12_RESOURCE_BARRIER[count];
+        int valid = 0;
+
+        for (int i = 0; i < count; i++)
+        {
+            ref readonly var b = ref barriers[i];
+            if (b.Before == b.After) continue;
+
+            ID3D12Resource* res = b.Texture.IsValid
+                ? _device.GetTextureResource(b.Texture)
+                : _device.GetBufferResource(b.Buffer);
+
+            if (res == null) continue;
+
+            nativeBarriers[valid] = new D3D12_RESOURCE_BARRIER
+            {
+                Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
+                Flags = D3D12_RESOURCE_BARRIER_FLAG_NONE,
+                Transition = new D3D12_RESOURCE_TRANSITION_BARRIER
+                {
+                    pResource = res,
+                    Subresource = TerraFX.Interop.DirectX.D3D12.D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+                    StateBefore = D3D12RhiDevice.ToD3D12State(b.Before),
+                    StateAfter = D3D12RhiDevice.ToD3D12State(b.After)
+                }
+            };
+            valid++;
+        }
+
+        if (valid > 0)
+        {
+            Native->ResourceBarrier((uint)valid, nativeBarriers);
+        }
+    }
+
+    public void SetRenderTargets(ReadOnlySpan<RhiTextureHandle> colorTargets, RhiTextureHandle depthTarget = default)
+    {
+        D3D12_CPU_DESCRIPTOR_HANDLE* rtvs = stackalloc D3D12_CPU_DESCRIPTOR_HANDLE[8];
+        uint count = (uint)System.Math.Min(colorTargets.Length, 8);
+        for (int i = 0; i < count; i++)
+        {
+            rtvs[i] = _device.GetRtvHandle(colorTargets[i]);
+        }
+
+        if (depthTarget.IsValid)
+        {
+            var dsv = _device.GetDsvHandle(depthTarget);
+            Native->OMSetRenderTargets(count, count > 0 ? rtvs : null, BOOL.FALSE, &dsv);
+        }
+        else
+        {
+            Native->OMSetRenderTargets(count, count > 0 ? rtvs : null, BOOL.FALSE, null);
+        }
+    }
+
+    public void ClearRenderTarget(RhiTextureHandle target, Color4 color)
+    {
+        var rtv = _device.GetRtvHandle(target);
+        float* rgba = stackalloc float[4] { color.R, color.G, color.B, color.A };
+        Native->ClearRenderTargetView(rtv, rgba, 0, null);
+    }
+
+    public void ClearDepthStencil(RhiTextureHandle target, float depth = 1f, byte stencil = 0)
+    {
+        var dsv = _device.GetDsvHandle(target);
+        Native->ClearDepthStencilView(dsv, D3D12_CLEAR_FLAG_DEPTH, depth, stencil, 0, null);
+    }
+
+    public void SetViewport(in RhiViewport viewport)
+    {
+        var vp = new D3D12_VIEWPORT
+        {
+            TopLeftX = viewport.X,
+            TopLeftY = viewport.Y,
+            Width = viewport.Width,
+            Height = viewport.Height,
+            MinDepth = viewport.MinDepth,
+            MaxDepth = viewport.MaxDepth
+        };
+        Native->RSSetViewports(1, &vp);
+    }
+
+    public void SetScissor(in RhiScissorRect scissor)
+    {
+        var rect = new RECT
+        {
+            left = scissor.Left,
+            top = scissor.Top,
+            right = scissor.Right,
+            bottom = scissor.Bottom
+        };
+        Native->RSSetScissorRects(1, &rect);
+    }
+
+    public void SetPipeline(RhiPipelineHandle pipeline)
+    {
+        var entry = _device.GetPipeline(pipeline);
+        Native->SetPipelineState(entry.Pso);
+        _isComputePipeline = entry.IsCompute;
+        if (!_isComputePipeline)
+        {
+            Native->IASetPrimitiveTopology(entry.Topology);
+        }
+    }
+
+    public void SetRootConstants(uint rootSlot, ReadOnlySpan<uint> values)
+    {
+        if (values.IsEmpty) return;
+        fixed (uint* ptr = values)
+        {
+            if (_isComputePipeline || QueueType == RhiQueueType.Compute)
+                Native->SetComputeRoot32BitConstants(rootSlot, (uint)values.Length, ptr, 0);
+            else
+                Native->SetGraphicsRoot32BitConstants(rootSlot, (uint)values.Length, ptr, 0);
+        }
+    }
+
+    public void SetConstantBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0)
+    {
+        ulong gpuAddr = _device.GetBufferGpuAddress(buffer) + offsetBytes;
+        if (_isComputePipeline || QueueType == RhiQueueType.Compute)
+            Native->SetComputeRootConstantBufferView(rootSlot, gpuAddr);
+        else
+            Native->SetGraphicsRootConstantBufferView(rootSlot, gpuAddr);
+    }
+
+    public void SetShaderResourceBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0)
+    {
+        ulong gpuAddr = _device.GetBufferGpuAddress(buffer) + offsetBytes;
+        if (_isComputePipeline || QueueType == RhiQueueType.Compute)
+            Native->SetComputeRootShaderResourceView(rootSlot, gpuAddr);
+        else
+            Native->SetGraphicsRootShaderResourceView(rootSlot, gpuAddr);
+    }
+
+    public void SetVertexBuffer(uint slot, RhiBufferHandle buffer, uint strideBytes, uint offsetBytes = 0)
+    {
+        var info = _device.GetBufferInfo(buffer);
+        var vbv = new D3D12_VERTEX_BUFFER_VIEW
+        {
+            BufferLocation = info.Resource->GetGPUVirtualAddress() + offsetBytes,
+            SizeInBytes = (uint)(info.SizeBytes - offsetBytes),
+            StrideInBytes = strideBytes
+        };
+        Native->IASetVertexBuffers(slot, 1, &vbv);
+    }
+
+    public void SetIndexBuffer(RhiBufferHandle buffer, RhiFormat format = RhiFormat.R32_UInt, uint offsetBytes = 0)
+    {
+        var info = _device.GetBufferInfo(buffer);
+        var ibv = new D3D12_INDEX_BUFFER_VIEW
+        {
+            BufferLocation = info.Resource->GetGPUVirtualAddress() + offsetBytes,
+            SizeInBytes = (uint)(info.SizeBytes - offsetBytes),
+            Format = D3D12RhiDevice.ToDxgiFormat(format)
+        };
+        Native->IASetIndexBuffer(&ibv);
+    }
+
+    public void DrawIndexedInstanced(uint indexCount, uint instanceCount = 1, uint startIndex = 0, int baseVertex = 0, uint startInstance = 0)
+        => Native->DrawIndexedInstanced(indexCount, instanceCount, startIndex, baseVertex, startInstance);
+
+    public void DrawInstanced(uint vertexCount, uint instanceCount = 1, uint startVertex = 0, uint startInstance = 0)
+        => Native->DrawInstanced(vertexCount, instanceCount, startVertex, startInstance);
+
+    public void DrawIndexedIndirect(RhiBufferHandle argsBuffer, uint maxCommandCount, uint argsOffsetBytes = 0)
+    {
+        ID3D12Resource* res = _device.GetBufferResource(argsBuffer);
+        Native->ExecuteIndirect(_device.DrawIndexedIndirectSignature, maxCommandCount, res, argsOffsetBytes, null, 0);
+    }
+
+    public void Dispatch(uint groupCountX, uint groupCountY, uint groupCountZ)
+        => Native->Dispatch(groupCountX, groupCountY, groupCountZ);
+
+    public void DispatchIndirect(RhiBufferHandle argsBuffer, uint argsOffsetBytes = 0)
+    {
+        ID3D12Resource* res = _device.GetBufferResource(argsBuffer);
+        Native->ExecuteIndirect(_device.DispatchIndirectSignature, 1, res, argsOffsetBytes, null, 0);
+    }
+
+    public void CopyBuffer(RhiBufferHandle dst, ulong dstOffset, RhiBufferHandle src, ulong srcOffset, ulong sizeBytes)
+    {
+        Native->CopyBufferRegion(_device.GetBufferResource(dst), dstOffset, _device.GetBufferResource(src), srcOffset, sizeBytes);
+    }
+
+    public void CopyTexture(RhiTextureHandle dst, RhiTextureHandle src)
+    {
+        Native->CopyResource(_device.GetTextureResource(dst), _device.GetTextureResource(src));
+    }
+}
