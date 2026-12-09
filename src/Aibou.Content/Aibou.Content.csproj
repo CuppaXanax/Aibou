@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Aibou.Content</AssemblyName>
+    <RootNamespace>Aibou.Content</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="StbImageSharp" Version="2.30.15" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Aibou.Core\Aibou.Core.csproj" />
+  </ItemGroup>
+</Project>

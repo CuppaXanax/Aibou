@@ -1,0 +1,27 @@
+using System.Numerics;
+using Aibou.Abstractions;
+using Aibou.Animation;
+using Aibou.Content;
+using Aibou.Content.Assets;
+using Aibou.Rendering;
+
+namespace Aibou.World.Components;
+
+/// <summary>
+/// Drives RenderScene.SunLight from an Actor component.
+/// </summary>
+public sealed class DirectionalLightComponent : ActorComponent
+{
+    public Vector3 Direction { get; set; } = Vector3.Normalize(new Vector3(-0.35f, -0.55f, -0.75f));
+    public Vector3 Color { get; set; } = new(1.0f, 0.96f, 0.90f);
+    public float Intensity { get; set; } = 2.4f;
+
+    public override void OnSyncToEngine()
+    {
+        if (World.Renderer is null) return;
+        ref var light = ref World.Renderer.Scene.SunLight;
+        light.Direction = Direction;
+        light.Color = Color;
+        light.Intensity = Intensity;
+    }
+}

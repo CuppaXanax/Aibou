@@ -1,0 +1,23 @@
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using Aibou.Abstractions;
+using Aibou.Content;
+using Aibou.Content.Assets;
+using Aibou.Core;
+using Aibou.Core.Hosting;
+using Aibou.Core.Math;
+using Aibou.Rendering.RenderGraph;
+using Aibou.Rendering.Shaders;
+using Aibou.Rhi;
+
+namespace Aibou.Rendering;
+
+internal struct GpuMeshRecord
+{
+    public RhiBufferHandle VertexBuffer;
+    public RhiBufferHandle IndexBuffer;
+    public uint VertexCount;
+    public uint IndexCount;
+    public bool Uploaded;
+}

@@ -1,0 +1,140 @@
+using System.Numerics;
+using Aibou.Content.Assets;
+using Aibou.Core.Math;
+
+namespace Aibou.Content;
+
+/// <summary>
+/// Preprocesses imported geometry into conventional LOD chains and meshlet clusters
+/// (establishing data compatibility for future Nanite-class virtualized geometry).
+/// </summary>
+public static class GeometryPreprocessor
+{
+    public const int MaxMeshletTriangles = 124;
+
+    public static AibouMesh BuildLodsAndMeshlets(
+        string name,
+        AibouVertex[] vertices,
+        uint[] lod0Indices,
+        AibouMorphTarget[]? morphTargets = null)
+    {
+        var bounds = BoundingBox.Empty;
+        for (int i = 0; i < vertices.Length; i++)
+        {
+            bounds.Encapsulate(vertices[i].Position);
+        }
+
+        // Build LOD0, LOD1 (~50% triangles), LOD2 (~25% triangles) concatenated into a single index buffer
+        // so GPU-driven indirect draws and LOD switching require zero buffer rebinding.
+        uint[] lod1Indices = DecimateIndices(lod0Indices, strideTriangles: 2);
+        uint[] lod2Indices = DecimateIndices(lod0Indices, strideTriangles: 4);
+
+        var combinedIndices = new uint[lod0Indices.Length + lod1Indices.Length + lod2Indices.Length];
+        uint offset0 = 0;
+        Array.Copy(lod0Indices, 0, combinedIndices, (int)offset0, lod0Indices.Length);
+
+        uint offset1 = (uint)lod0Indices.Length;
+        Array.Copy(lod1Indices, 0, combinedIndices, (int)offset1, lod1Indices.Length);
+
+        uint offset2 = offset1 + (uint)lod1Indices.Length;
+        Array.Copy(lod2Indices, 0, combinedIndices, (int)offset2, lod2Indices.Length);
+
+        var lods = new MeshLod[]
+        {
+            new()
+            {
+                LodIndex = 0,
+                MaxScreenSpaceError = 1.0f,
+                IndexOffset = offset0,
+                IndexCount = (uint)lod0Indices.Length,
+                Meshlets = BuildMeshlets(vertices, lod0Indices, offset0, parentError: 0f)
+            },
+            new()
+            {
+                LodIndex = 1,
+                MaxScreenSpaceError = 4.0f,
+                IndexOffset = offset1,
+                IndexCount = (uint)lod1Indices.Length,
+                Meshlets = BuildMeshlets(vertices, lod1Indices, offset1, parentError: 2.0f)
+            },
+            new()
+            {
+                LodIndex = 2,
+                MaxScreenSpaceError = 12.0f,
+                IndexOffset = offset2,
+                IndexCount = (uint)lod2Indices.Length,
+                Meshlets = BuildMeshlets(vertices, lod2Indices, offset2, parentError: 8.0f)
+            }
+        };
+
+        return new AibouMesh
+        {
+            Name = name,
+            Vertices = vertices,
+            Indices = combinedIndices,
+            Lods = lods,
+            Bounds = bounds,
+            MorphTargets = morphTargets ?? []
+        };
+    }
+
+    private static uint[] DecimateIndices(uint[] src, int strideTriangles)
+    {
+        int triCount = src.Length / 3;
+        if (triCount <= 4) return (uint[])src.Clone();
+
+        var result = new List<uint>(src.Length / strideTriangles + 3);
+        for (int t = 0; t < triCount; t += strideTriangles)
+        {
+            int b = t * 3;
+            result.Add(src[b]);
+            result.Add(src[b + 1]);
+            result.Add(src[b + 2]);
+        }
+        return result.ToArray();
+    }
+
+    private static MeshletCluster[] BuildMeshlets(AibouVertex[] vertices, uint[] indices, uint baseIndexOffset, float parentError)
+    {
+        int triCount = indices.Length / 3;
+        if (triCount == 0) return [];
+
+        int clusterCount = (triCount + MaxMeshletTriangles - 1) / MaxMeshletTriangles;
+        var clusters = new MeshletCluster[clusterCount];
+
+        for (int c = 0; c < clusterCount; c++)
+        {
+            int startTri = c * MaxMeshletTriangles;
+            int countTri = System.Math.Min(MaxMeshletTriangles, triCount - startTri);
+
+            var box = BoundingBox.Empty;
+            Vector3 avgNormal = Vector3.Zero;
+            for (int t = 0; t < countTri; t++)
+            {
+                int iBase = (startTri + t) * 3;
+                var v0 = vertices[indices[iBase]];
+                var v1 = vertices[indices[iBase + 1]];
+                var v2 = vertices[indices[iBase + 2]];
+                box.Encapsulate(v0.Position);
+                box.Encapsulate(v1.Position);
+                box.Encapsulate(v2.Position);
+                avgNormal += v0.Normal + v1.Normal + v2.Normal;
+            }
+
+            Vector3 coneAxis = avgNormal.LengthSquared() > 1e-6f ? Vector3.Normalize(avgNormal) : Vector3.UnitY;
+            clusters[c] = new MeshletCluster
+            {
+                VertexOffset = 0,
+                TriangleOffset = baseIndexOffset + (uint)(startTri * 3),
+                VertexCount = (uint)System.Math.Min(64, countTri * 3),
+                TriangleCount = (uint)countTri,
+                Bounds = box.ToBoundingSphere(),
+                ConeAxis = coneAxis,
+                ConeCutoff = -1.0f, // Conservative cutoff until offline normal-cone tightening
+                ParentError = parentError
+            };
+        }
+
+        return clusters;
+    }
+}

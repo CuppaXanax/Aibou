@@ -1,0 +1,294 @@
+using System.Numerics;
+using Aibou.Abstractions;
+using Aibou.Content;
+using Aibou.Content.Assets;
+using Aibou.Core;
+using Aibou.Core.Hosting;
+using Aibou.Core.Math;
+
+namespace Aibou.Animation;
+
+/// <summary>
+/// Independent reference animation subsystem.
+/// Evaluates skeletal poses, keyframe interpolation, cross-fade blending, and morph targets
+/// with zero steady-state managed allocations and zero dependency on rendering.
+/// </summary>
+public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
+{
+    private const int MaxInstances = 256;
+    private readonly IContentManager _content;
+    private readonly AnimationInstanceState[] _instances = new AnimationInstanceState[MaxInstances];
+    private int _activeCount;
+
+    public string Name => "Aibou.Animation";
+    public int ExecutionOrder => -10; // Runs before rendering
+    public int ActiveInstanceCount => _activeCount;
+
+    public AnimationSubsystem(IContentManager content)
+    {
+        _content = content;
+        for (int i = 0; i < MaxInstances; i++)
+        {
+            _instances[i] = new AnimationInstanceState();
+        }
+    }
+
+    public void Initialize(IAibouServiceProvider services) { }
+    public void Shutdown() { }
+
+    public DeformationHandle CreateInstance(AssetHandle<AibouSkeleton> skeletonHandle, int morphTargetCount = 0, float baseBoundRadius = 1.0f)
+    {
+        if (!_content.TryGetSkeleton(skeletonHandle, out var skeleton) || skeleton is null)
+            throw new InvalidOperationException($"Skeleton handle {skeletonHandle} not found.");
+
+        for (int i = 1; i < MaxInstances; i++)
+        {
+            if (!_instances[i].Active)
+            {
+                _instances[i].InitializeIdentity(skeleton, morphTargetCount, baseBoundRadius);
+                EvaluateSkinning(_instances[i], copyToPrevious: true);
+                _activeCount++;
+                return new DeformationHandle((uint)i);
+            }
+        }
+        throw new InvalidOperationException("Animation instance pool exhausted.");
+    }
+
+    public void DestroyInstance(DeformationHandle handle)
+    {
+        if (!handle.IsValid || handle.Value >= MaxInstances) return;
+        if (_instances[handle.Value].Active)
+        {
+            _instances[handle.Value].Active = false;
+            _activeCount--;
+        }
+    }
+
+    public void PlayClip(DeformationHandle handle, AssetHandle<AibouAnimationClip> clipHandle, bool loop = true, float blendDurationSeconds = 0.0f)
+    {
+        if (!handle.IsValid || handle.Value >= MaxInstances) return;
+        var inst = _instances[handle.Value];
+        if (!inst.Active) return;
+
+        if (!_content.TryGetAnimationClip(clipHandle, out var clip) || clip is null) return;
+
+        if (blendDurationSeconds > 0f && inst.CurrentClip is not null)
+        {
+            inst.BlendFromClip = inst.CurrentClip;
+            inst.BlendFromTime = inst.CurrentTime;
+            inst.BlendElapsed = 0f;
+            inst.BlendDuration = blendDurationSeconds;
+        }
+        else
+        {
+            inst.BlendFromClip = null;
+            inst.BlendDuration = 0f;
+        }
+
+        inst.CurrentClip = clip;
+        inst.CurrentTime = 0f;
+        inst.Loop = loop;
+    }
+
+    public void SetMorphWeightOverride(DeformationHandle handle, int morphIndex, float weight)
+    {
+        if (!handle.IsValid || handle.Value >= MaxInstances) return;
+        var inst = _instances[handle.Value];
+        if (!inst.Active || morphIndex < 0 || morphIndex >= AnimationInstanceState.MaxMorphs) return;
+        inst.MorphOverrides[morphIndex] = System.Math.Clamp(weight, 0f, 1f);
+        inst.HasMorphOverride[morphIndex] = true;
+    }
+
+    public void ClearMorphOverrides(DeformationHandle handle)
+    {
+        if (!handle.IsValid || handle.Value >= MaxInstances) return;
+        var inst = _instances[handle.Value];
+        if (!inst.Active) return;
+        Array.Clear(inst.HasMorphOverride);
+    }
+
+    public void Tick(FrameContext context)
+    {
+        float dt = (float)context.DeltaTimeSeconds;
+        for (int i = 1; i < MaxInstances; i++)
+        {
+            var inst = _instances[i];
+            if (!inst.Active) continue;
+
+            // Preserve previous frame pose for temporal rendering / motion vectors
+            Array.Copy(inst.CurrentSkinMatrices, inst.PreviousSkinMatrices, inst.BoneCount);
+            if (inst.MorphCount > 0)
+            {
+                Array.Copy(inst.CurrentMorphWeights, inst.PreviousMorphWeights, inst.MorphCount);
+            }
+
+            // Reset to rest pose
+            for (int b = 0; b < inst.BoneCount; b++)
+            {
+                inst.LocalTransforms[b] = inst.Skeleton.Joints[b].RestLocalTransform;
+            }
+            Array.Clear(inst.CurrentMorphWeights, 0, inst.MorphCount);
+
+            if (inst.CurrentClip is not null)
+            {
+                inst.CurrentTime += dt;
+                if (inst.Loop && inst.CurrentClip.DurationSeconds > 0f)
+                {
+                    inst.CurrentTime %= inst.CurrentClip.DurationSeconds;
+                }
+                else
+                {
+                    inst.CurrentTime = System.Math.Min(inst.CurrentTime, inst.CurrentClip.DurationSeconds);
+                }
+
+                SampleClip(inst.CurrentClip, inst.CurrentTime, inst.LocalTransforms, inst.CurrentMorphWeights, inst.BoneCount, inst.MorphCount);
+
+                // Cross-fade blending if active
+                if (inst.BlendFromClip is not null && inst.BlendDuration > 0f)
+                {
+                    inst.BlendElapsed += dt;
+                    float alpha = System.Math.Clamp(inst.BlendElapsed / inst.BlendDuration, 0f, 1f);
+                    if (alpha >= 1f)
+                    {
+                        inst.BlendFromClip = null;
+                    }
+                    else
+                    {
+                        for (int b = 0; b < inst.BoneCount; b++)
+                            inst.BlendLocalTransforms[b] = inst.Skeleton.Joints[b].RestLocalTransform;
+
+                        inst.BlendFromTime = (inst.BlendFromTime + dt) % System.Math.Max(0.001f, inst.BlendFromClip.DurationSeconds);
+                        SampleClip(inst.BlendFromClip, inst.BlendFromTime, inst.BlendLocalTransforms, Span<float>.Empty, inst.BoneCount, 0);
+
+                        for (int b = 0; b < inst.BoneCount; b++)
+                        {
+                            inst.LocalTransforms[b] = new Transform(
+                                Vector3.Lerp(inst.BlendLocalTransforms[b].Position, inst.LocalTransforms[b].Position, alpha),
+                                Quaternion.Slerp(inst.BlendLocalTransforms[b].Rotation, inst.LocalTransforms[b].Rotation, alpha),
+                                Vector3.Lerp(inst.BlendLocalTransforms[b].Scale, inst.LocalTransforms[b].Scale, alpha));
+                        }
+                    }
+                }
+            }
+
+            // Apply explicit facial expression / morph overrides
+            for (int m = 0; m < inst.MorphCount; m++)
+            {
+                if (inst.HasMorphOverride[m])
+                {
+                    inst.CurrentMorphWeights[m] = inst.MorphOverrides[m];
+                }
+            }
+
+            EvaluateSkinning(inst, copyToPrevious: false);
+            inst.PoseVersion++;
+        }
+    }
+
+    private static void SampleClip(
+        AibouAnimationClip clip,
+        float time,
+        Span<Transform> targetLocal,
+        Span<float> targetMorphs,
+        int boneCount,
+        int morphCount)
+    {
+        for (int c = 0; c < clip.JointChannels.Length; c++)
+        {
+            var ch = clip.JointChannels[c];
+            if (ch.JointIndex < 0 || ch.JointIndex >= boneCount || ch.Times.Length == 0) continue;
+
+            FindKeyframes(ch.Times, time, out int k0, out int k1, out float t);
+            ref Transform tr = ref targetLocal[ch.JointIndex];
+
+            if (ch.Translations is not null && ch.Translations.Length > k1)
+                tr.Position = Vector3.Lerp(ch.Translations[k0], ch.Translations[k1], t);
+            if (ch.Rotations is not null && ch.Rotations.Length > k1)
+                tr.Rotation = Quaternion.Slerp(ch.Rotations[k0], ch.Rotations[k1], t);
+            if (ch.Scales is not null && ch.Scales.Length > k1)
+                tr.Scale = Vector3.Lerp(ch.Scales[k0], ch.Scales[k1], t);
+        }
+
+        if (!targetMorphs.IsEmpty)
+        {
+            for (int c = 0; c < clip.MorphChannels.Length; c++)
+            {
+                var ch = clip.MorphChannels[c];
+                if (ch.MorphTargetIndex < 0 || ch.MorphTargetIndex >= morphCount || ch.Times.Length == 0) continue;
+                FindKeyframes(ch.Times, time, out int k0, out int k1, out float t);
+                targetMorphs[ch.MorphTargetIndex] = ch.Weights[k0] + (ch.Weights[k1] - ch.Weights[k0]) * t;
+            }
+        }
+    }
+
+    private static void FindKeyframes(float[] times, float time, out int k0, out int k1, out float t)
+    {
+        if (times.Length == 1 || time <= times[0])
+        {
+            k0 = k1 = 0;
+            t = 0f;
+            return;
+        }
+        if (time >= times[^1])
+        {
+            k0 = k1 = times.Length - 1;
+            t = 0f;
+            return;
+        }
+
+        for (int i = 0; i < times.Length - 1; i++)
+        {
+            if (time >= times[i] && time <= times[i + 1])
+            {
+                k0 = i;
+                k1 = i + 1;
+                float span = times[k1] - times[k0];
+                t = span > 1e-6f ? (time - times[k0]) / span : 0f;
+                return;
+            }
+        }
+        k0 = k1 = times.Length - 1;
+        t = 0f;
+    }
+
+    private static void EvaluateSkinning(AnimationInstanceState inst, bool copyToPrevious)
+    {
+        for (int i = 0; i < inst.BoneCount; i++)
+        {
+            Matrix4x4 local = inst.LocalTransforms[i].ToMatrix();
+            int parent = inst.Skeleton.Joints[i].ParentIndex;
+            Matrix4x4 world = (parent >= 0 && parent < i)
+                ? local * inst.WorldMatrices[parent]
+                : local;
+
+            inst.WorldMatrices[i] = world;
+            inst.CurrentSkinMatrices[i] = inst.Skeleton.Joints[i].InverseBindMatrix * world;
+        }
+
+        if (copyToPrevious)
+        {
+            Array.Copy(inst.CurrentSkinMatrices, inst.PreviousSkinMatrices, inst.BoneCount);
+        }
+    }
+
+    public bool TryGetDeformation(DeformationHandle handle, out DeformationFrameData data)
+    {
+        if (!handle.IsValid || handle.Value >= MaxInstances || !_instances[handle.Value].Active)
+        {
+            data = default;
+            return false;
+        }
+
+        var inst = _instances[handle.Value];
+        data = new DeformationFrameData(
+            inst.CurrentSkinMatrices.AsSpan(0, inst.BoneCount),
+            inst.PreviousSkinMatrices.AsSpan(0, inst.BoneCount),
+            inst.CurrentMorphWeights.AsSpan(0, inst.MorphCount),
+            inst.PreviousMorphWeights.AsSpan(0, inst.MorphCount),
+            new BoundingSphere(Vector3.Zero, inst.BaseBoundRadius * 1.25f),
+            inst.PoseVersion);
+        return true;
+    }
+
+    public void Dispose() { }
+}
