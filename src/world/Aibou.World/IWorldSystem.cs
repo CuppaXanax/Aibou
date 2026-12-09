@@ -6,5 +6,6 @@ namespace Aibou.World;
 public interface IWorldSystem
 {
     TickPhase Phase { get; }
+    SystemAccessDescriptor? Access => null;
     void Execute(World world, float deltaTime);
 }

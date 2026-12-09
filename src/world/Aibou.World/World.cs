@@ -2,6 +2,7 @@ using Aibou.Animation;
 using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Core.Hosting;
+using Aibou.Core.Jobs;
 using Aibou.Core.Math;
 using Aibou.Rendering;
 using Aibou.World.Components;
@@ -22,6 +23,17 @@ public sealed class World : IEngineSubsystem
     private readonly List<IWorldSystem> _fixedPhysicsSystems = [];
     private readonly List<IWorldSystem> _postPhysicsSystems = [];
     private readonly List<IWorldSystem> _renderSyncSystems = [];
+
+    private IWorldSystem[][] _prePhysicsWaves = [];
+    private IWorldSystem[][] _fixedPhysicsWaves = [];
+    private IWorldSystem[][] _postPhysicsWaves = [];
+    private IWorldSystem[][] _renderSyncWaves = [];
+    private bool _wavesDirty = true;
+
+    private IWorldSystem[]? _activeWave;
+    private float _activeWaveDt;
+    private readonly JobRangeDelegate _waveRunner;
+    private JobScheduler? _jobScheduler;
 
     private readonly List<Actor> _actors = [];
     private readonly Dictionary<int, Actor> _entityActors = new();
@@ -47,6 +59,7 @@ public sealed class World : IEngineSubsystem
     {
         _maxEntities = maxEntities;
         Transforms = new TransformStorage(maxEntities);
+        _waveRunner = ExecuteWaveRange;
     }
 
     public void Initialize(IAibouServiceProvider services)
@@ -54,6 +67,7 @@ public sealed class World : IEngineSubsystem
         Services = services;
         Renderer = services.GetService<RendererSubsystem>();
         Animation = services.GetService<IAnimationSystem>();
+        _jobScheduler = services.GetService<JobScheduler>();
 
         if (Renderer is not null)
         {
@@ -136,6 +150,7 @@ public sealed class World : IEngineSubsystem
             case TickPhase.PostPhysics: _postPhysicsSystems.Add(system); break;
             case TickPhase.RenderSync: _renderSyncSystems.Add(system); break;
         }
+        _wavesDirty = true;
     }
 
     public void Despawn(EntityId id)
@@ -146,35 +161,69 @@ public sealed class World : IEngineSubsystem
 
     public void Tick(FrameContext context)
     {
+        if (_wavesDirty)
+        {
+            _prePhysicsWaves = SystemWavePlanner.BuildWaves(_prePhysicsSystems);
+            _fixedPhysicsWaves = SystemWavePlanner.BuildWaves(_fixedPhysicsSystems);
+            _postPhysicsWaves = SystemWavePlanner.BuildWaves(_postPhysicsSystems);
+            _renderSyncWaves = SystemWavePlanner.BuildWaves(_renderSyncSystems);
+            _wavesDirty = false;
+        }
+
         float dt = IsPaused ? 0f : (float)context.DeltaTimeSeconds * TimeScale;
 
-        RunSystems(_prePhysicsSystems, dt);
+        RunWaves(_prePhysicsWaves, dt);
         for (int i = 0; i < _actors.Count; i++)
         {
             _actors[i].OnTick(dt);
         }
 
-        if (dt > 0f && _fixedPhysicsSystems.Count > 0 && FixedTimestep > 0f)
+        if (dt > 0f && _fixedPhysicsWaves.Length > 0 && FixedTimestep > 0f)
         {
             _fixedAccumulator = System.Math.Min(_fixedAccumulator + dt, FixedTimestep * 4f);
             while (_fixedAccumulator >= FixedTimestep)
             {
-                RunSystems(_fixedPhysicsSystems, FixedTimestep);
+                RunWaves(_fixedPhysicsWaves, FixedTimestep);
                 _fixedAccumulator -= FixedTimestep;
             }
         }
 
-        RunSystems(_postPhysicsSystems, dt);
+        RunWaves(_postPhysicsWaves, dt);
         Transforms.PropagateWorldMatrices();
-        RunSystems(_renderSyncSystems, dt);
+        RunWaves(_renderSyncWaves, dt);
         FlushPendingDespawns();
     }
 
-    private void RunSystems(List<IWorldSystem> systems, float dt)
+    private void RunWaves(IWorldSystem[][] waves, float dt)
     {
-        for (int i = 0; i < systems.Count; i++)
+        for (int w = 0; w < waves.Length; w++)
         {
-            systems[i].Execute(this, dt);
+            var wave = waves[w];
+            if (wave.Length == 1 || _jobScheduler is null)
+            {
+                for (int i = 0; i < wave.Length; i++)
+                {
+                    wave[i].Execute(this, dt);
+                }
+            }
+            else
+            {
+                _activeWave = wave;
+                _activeWaveDt = dt;
+                _jobScheduler.DispatchParallelFor(wave.Length, batchSize: 1, _waveRunner, adaptiveInlineThreshold: 2);
+                _activeWave = null;
+            }
+        }
+    }
+
+    private void ExecuteWaveRange(int startInclusive, int endExclusive, int _)
+    {
+        var wave = _activeWave;
+        if (wave is null) return;
+        float dt = _activeWaveDt;
+        for (int i = startInclusive; i < endExclusive; i++)
+        {
+            wave[i].Execute(this, dt);
         }
     }
 

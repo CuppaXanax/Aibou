@@ -1,3 +1,4 @@
+using Aibou.Core.Jobs;
 using Aibou.Core.Memory;
 
 namespace Aibou.Core.Hosting;
@@ -7,6 +8,8 @@ public sealed class AibouHostBuilder : IAibouServiceCollection
     private readonly Dictionary<Type, List<Func<IAibouServiceProvider, object>>> _factories = new();
     private readonly List<Func<IAibouServiceProvider, IEngineSubsystem>> _subsystemFactories = new();
     private readonly List<Func<IAibouServiceProvider, IFrameMiddleware>> _middlewareFactories = new();
+    private readonly List<IAibouPlugin> _plugins = new();
+    private readonly HashSet<string> _pluginNames = new(StringComparer.OrdinalIgnoreCase);
     private nuint _frameArenaBytes = 8 * 1024 * 1024; // 8 MiB default per-frame transient arena
 
     public static AibouHostBuilder Create() => new();
@@ -14,6 +17,27 @@ public sealed class AibouHostBuilder : IAibouServiceCollection
     public AibouHostBuilder ConfigureFrameArena(nuint capacityBytes)
     {
         _frameArenaBytes = capacityBytes;
+        return this;
+    }
+
+    public AibouHostBuilder AddJobScheduler(int? workerCount = null)
+    {
+        AddSingleton(_ => new JobScheduler(workerCount));
+        return this;
+    }
+
+    public AibouHostBuilder UsePlugin<TPlugin>() where TPlugin : class, IAibouPlugin, new() =>
+        UsePlugin(new TPlugin());
+
+    public AibouHostBuilder UsePlugin(IAibouPlugin plugin)
+    {
+        ArgumentNullException.ThrowIfNull(plugin);
+        if (!_pluginNames.Add(plugin.Name))
+        {
+            return this; // Idempotent: ignore duplicate plugin registration
+        }
+        _plugins.Add(plugin);
+        plugin.Configure(this);
         return this;
     }
 
@@ -69,6 +93,7 @@ public sealed class AibouHostBuilder : IAibouServiceCollection
     {
         var budgets = new MemoryBudgetTracker();
         AddSingleton(budgets);
+        AddSingleton<IReadOnlyList<IAibouPlugin>>(_plugins.AsReadOnly());
 
         var sp = new AibouServiceProvider(_factories);
 
