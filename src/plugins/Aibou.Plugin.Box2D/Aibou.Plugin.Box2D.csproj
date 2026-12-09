@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Aibou.Plugin.Box2D</AssemblyName>
+    <RootNamespace>Aibou.Plugin.Box2D</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Box2D.NET" Version="3.1.654" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\core\Aibou.Core\Aibou.Core.csproj" />
+    <ProjectReference Include="..\..\world\Aibou.World\Aibou.World.csproj" />
+    <ProjectReference Include="..\..\world\Aibou.Physics\Aibou.Physics.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Aibou.Plugin.Jolt</AssemblyName>
+    <RootNamespace>Aibou.Plugin.Jolt</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="JoltPhysicsSharp" Version="2.30.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\core\Aibou.Core\Aibou.Core.csproj" />
+    <ProjectReference Include="..\..\world\Aibou.World\Aibou.World.csproj" />
+    <ProjectReference Include="..\..\world\Aibou.Physics\Aibou.Physics.csproj" />
+  </ItemGroup>
+</Project>

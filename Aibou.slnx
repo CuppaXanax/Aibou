@@ -13,6 +13,11 @@
   <Folder Name="/src/world/">
     <Project Path="src/world/Aibou.World/Aibou.World.csproj" />
     <Project Path="src/world/Aibou.Animation/Aibou.Animation.csproj" />
+    <Project Path="src/world/Aibou.Physics/Aibou.Physics.csproj" />
+  </Folder>
+  <Folder Name="/src/plugins/">
+    <Project Path="src/plugins/Aibou.Plugin.Jolt/Aibou.Plugin.Jolt.csproj" />
+    <Project Path="src/plugins/Aibou.Plugin.Box2D/Aibou.Plugin.Box2D.csproj" />
   </Folder>
   <Folder Name="/src/platforms/">
     <Project Path="src/platforms/Aibou.Platform/Aibou.Platform.csproj" />
