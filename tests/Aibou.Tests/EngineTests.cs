@@ -1,0 +1,187 @@
+using System.Numerics;
+using Aibou.Animation;
+using Aibou.Content;
+using Aibou.Content.Assets;
+using Aibou.Content.Importers;
+using Aibou.Content.Serialization;
+using Aibou.Core.Diagnostics;
+using Aibou.Core.Hosting;
+using Aibou.Core.Memory;
+using Aibou.Rendering;
+using Aibou.Rhi;
+using Aibou.Rhi.D3D12;
+using Aibou.World;
+using Aibou.World.Components;
+using Xunit;
+
+namespace Aibou.Tests;
+
+public sealed class EngineTests
+{
+    [Fact]
+    public void LinearArena_AllocatesAndResetsWithZeroLeak()
+    {
+        var tracker = new MemoryBudgetTracker();
+        using (var arena = new LinearArena(64 * 1024, 64, tracker))
+        {
+            var span = arena.Allocate<Matrix4x4>(16, zeroInit: true);
+            Assert.Equal(16, span.Length);
+            Assert.True(arena.UsedBytes >= 16 * 64);
+
+            arena.Reset();
+            Assert.Equal((nuint)0, arena.UsedBytes);
+            Assert.True(arena.HighWaterMarkBytes >= 16 * 64);
+        }
+        Assert.Equal(0, tracker.GetStats(MemoryDomain.UnmanagedArena).CurrentBytes);
+    }
+
+    [Fact]
+    public void UnmanagedPool_RejectsStaleGenerationalHandles()
+    {
+        using var pool = new UnmanagedPool<Vector4>(8);
+        var h1 = pool.Allocate(new Vector4(1, 2, 3, 4));
+        Assert.True(pool.IsValid(h1));
+        Assert.Equal(new Vector4(1, 2, 3, 4), pool.GetRef(h1));
+
+        Assert.True(pool.Free(h1));
+        Assert.False(pool.IsValid(h1));
+
+        var h2 = pool.Allocate(new Vector4(5, 6, 7, 8));
+        Assert.Equal(h1.Index, h2.Index);
+        Assert.NotEqual(h1.Generation, h2.Generation);
+        Assert.False(pool.IsValid(h1));
+        Assert.True(pool.IsValid(h2));
+    }
+
+    [Fact]
+    public void FixedRingQueue_EnforcesCapacityAndFifoOrder()
+    {
+        var q = new FixedRingQueue<int>(4);
+        Assert.True(q.TryEnqueue(10));
+        Assert.True(q.TryEnqueue(20));
+        Assert.True(q.TryEnqueue(30));
+        Assert.True(q.TryEnqueue(40));
+        Assert.False(q.TryEnqueue(50));
+
+        Assert.True(q.TryDequeue(out int a) && a == 10);
+        Assert.True(q.TryDequeue(out int b) && b == 20);
+        Assert.True(q.TryEnqueue(50));
+        Assert.Equal(3, q.Count);
+    }
+
+    [Fact]
+    public async Task GltfAndVrmImporters_ProduceDecoupledRuntimeAssetsWithLodsAndMeshlets()
+    {
+        var importer = new GltfVrmAssetImporter();
+
+        using var pbrStream = new MemoryStream(SampleAssetGenerator.GeneratePbrGltf2Glb());
+        var pbrPkg = await importer.ImportModelAsync("test.glb", pbrStream);
+        Assert.Single(pbrPkg.Meshes);
+        Assert.Equal(3, pbrPkg.Meshes[0].Lods.Length);
+        Assert.NotEmpty(pbrPkg.Meshes[0].Lods[0].Meshlets);
+        Assert.Equal(MaterialShadingModel.PbrMetallicRoughness, pbrPkg.Materials[0].ShadingModel);
+
+        // Verify .aiboubin binary cooking round-trip
+        using var cooked = new MemoryStream();
+        AibouBinaryCodec.WriteMesh(cooked, pbrPkg.Meshes[0]);
+        cooked.Position = 0;
+        AibouMesh decoded = AibouBinaryCodec.ReadMesh(cooked);
+        Assert.Equal(pbrPkg.Meshes[0].Vertices.Length, decoded.Vertices.Length);
+        Assert.Equal(pbrPkg.Meshes[0].Lods.Length, decoded.Lods.Length);
+
+        using var vrmStream = new MemoryStream(SampleAssetGenerator.GenerateVrm1HumanoidAvatar());
+        var vrmPkg = await importer.ImportModelAsync("avatar.vrm", vrmStream);
+        Assert.Equal(MaterialShadingModel.MToon, vrmPkg.Materials[0].ShadingModel);
+        Assert.NotNull(vrmPkg.Skeleton);
+        Assert.Equal(4, vrmPkg.Skeleton!.Joints.Length);
+        Assert.True(vrmPkg.ExpressionMorphMap.ContainsKey("happy"));
+        Assert.Single(vrmPkg.Animations);
+    }
+
+    [Fact]
+    public async Task EndToEnd_D3D12RenderGraph_ZeroSteadyStateManagedAllocations()
+    {
+        var profiler = new FrameProfiler(256);
+        using IAibouHost host = AibouHostBuilder.Create()
+            .UseD3D12Rhi(o => { o.InitialWidth = 320; o.InitialHeight = 180; })
+            .AddContentSystem()
+            .AddContentProvider(_ => new InMemoryTestProvider())
+            .AddAnimationSystem()
+            .AddRenderer(o => { o.Width = 320; o.Height = 180; })
+            .UseFrameMiddleware(_ => new FrameProfilerMiddleware(profiler))
+            .Build();
+
+        host.Start();
+        var content = host.Services.GetRequiredService<IContentManager>();
+        var anim = host.Services.GetRequiredService<IAnimationSystem>();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+
+        var vrmHandle = await content.LoadModelAsync("mem://avatar.vrm");
+        Assert.True(content.TryGetModel(vrmHandle, out var vrm) && vrm is not null);
+        var defHandle = anim.CreateInstance(vrm!.Skeleton, morphTargetCount: 3);
+        anim.PlayClip(defHandle, vrm.Animations[0], loop: true);
+        renderer.Scene.AddInstance(vrm.Meshes[0], vrm.Materials[0], Matrix4x4.Identity, defHandle);
+
+        // Warmup frames (uploads GPU buffers, settles JIT)
+        host.RunFrames(20);
+        profiler.Reset();
+
+        // Steady-state measurement: 60 frames must allocate 0 managed bytes!
+        host.RunFrames(60);
+        var summary = profiler.ComputeSummary(warmupFramesToSkip: 0);
+        Assert.Equal(0, summary.TotalManagedAllocatedBytes);
+        Assert.Equal(0, summary.TotalGen0Collections);
+    }
+
+    [Fact]
+    public async Task HybridWorld_PropagatesHierarchyAndSyncsWithZeroSteadyStateAllocations()
+    {
+        var profiler = new FrameProfiler(128);
+        using IAibouHost host = AibouHostBuilder.Create()
+            .UseD3D12Rhi(o => { o.InitialWidth = 320; o.InitialHeight = 180; })
+            .AddContentSystem()
+            .AddContentProvider(_ => new InMemoryTestProvider())
+            .AddAnimationSystem()
+            .AddRenderer(o => { o.Width = 320; o.Height = 180; })
+            .AddWorld()
+            .UseFrameMiddleware(_ => new FrameProfilerMiddleware(profiler))
+            .Build();
+
+        host.Start();
+        var content = host.Services.GetRequiredService<IContentManager>();
+        var world = host.Services.GetRequiredService<Aibou.World.World>();
+
+        var modelHandle = await content.LoadModelAsync("mem://avatar.vrm");
+        var root = world.SpawnActor("Root");
+        root.Position = new Vector3(2f, 0f, 0f);
+
+        var child = world.SpawnActor("AvatarChild");
+        child.SetParent(root);
+        child.Position = new Vector3(0f, 1.5f, 0f);
+        var animComp = child.AddComponent<AnimatorComponent>();
+        animComp.BindModel(modelHandle);
+        var modelComp = child.AddComponent<ModelComponent>();
+        modelComp.SetModel(modelHandle);
+
+        host.RunFrames(15);
+        Assert.Equal(new Vector3(2f, 1.5f, 0f), child.WorldMatrix.Translation);
+
+        profiler.Reset();
+        host.RunFrames(60);
+        var summary = profiler.ComputeSummary(warmupFramesToSkip: 0);
+        Assert.Equal(0, summary.TotalManagedAllocatedBytes);
+        Assert.Equal(0, summary.TotalGen0Collections);
+
+        child.Destroy();
+        host.Tick(1.0 / 60.0);
+        Assert.Equal(1, world.ActorCount);
+    }
+
+    private sealed class InMemoryTestProvider : IContentProvider
+    {
+        public string Name => "InMemoryTest";
+        public bool CanHandle(string uri) => uri.StartsWith("mem://", StringComparison.OrdinalIgnoreCase);
+        public Task<Stream> OpenReadAsync(string uri, CancellationToken cancellationToken = default) =>
+            Task.FromResult<Stream>(new MemoryStream(SampleAssetGenerator.GenerateVrm1HumanoidAvatar(), writable: false));
+    }
+}
