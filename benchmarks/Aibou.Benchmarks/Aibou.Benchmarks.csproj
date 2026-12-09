@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Aibou.Benchmarks</AssemblyName>
+    <RootNamespace>Aibou.Benchmarks</RootNamespace>
+    <IsAotCompatible>false</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" Version="0.14.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Aibou.Abstractions\Aibou.Abstractions.csproj" />
+    <ProjectReference Include="..\..\src\Aibou.Core\Aibou.Core.csproj" />
+    <ProjectReference Include="..\..\src\Aibou.World\Aibou.World.csproj" />
+  </ItemGroup>
+</Project>

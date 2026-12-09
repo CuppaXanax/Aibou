@@ -7,6 +7,7 @@ using Aibou.Content.Assets;
 using Aibou.Core;
 using Aibou.Core.Hosting;
 using Aibou.Core.Math;
+using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
@@ -403,90 +404,5 @@ public sealed class RendererSubsystem : IEngineSubsystem
         if (_shadowPipeline.IsValid) _device.DestroyPipeline(_shadowPipeline);
         if (_mainPipeline.IsValid) _device.DestroyPipeline(_mainPipeline);
         if (_postPipeline.IsValid) _device.DestroyPipeline(_postPipeline);
-    }
-
-    private sealed class ShadowMapPass(uint size) : IRenderPass
-    {
-        private RenderGraphResourceId _shadowDepth;
-        public string Name => "ShadowMapPass";
-        public RenderPassStage Stage => RenderPassStage.Shadow;
-
-        public void Setup(RenderGraphBuilder builder)
-        {
-            _shadowDepth = builder.DeclareTransientTexture("ShadowMap", new RhiTextureDesc(
-                size, size, RhiFormat.D32_Float, RhiTextureUsage.DepthStencil, DebugName: "ShadowMap"));
-            builder.UseTexture(_shadowDepth, RhiResourceState.DepthWrite);
-        }
-
-        public void Execute(RenderGraphContext ctx)
-        {
-            var depth = ctx.GetTexture(_shadowDepth);
-            ctx.CommandList.SetRenderTargets(ReadOnlySpan<RhiTextureHandle>.Empty, depth);
-            ctx.CommandList.ClearDepthStencil(depth);
-            ctx.CommandList.SetViewport(new RhiViewport(0, 0, size, size));
-            ctx.CommandList.SetScissor(new RhiScissorRect(0, 0, (int)size, (int)size));
-            ctx.Renderer.ExecuteSceneDraws(ctx, shadowOnly: true);
-        }
-    }
-
-    private sealed class MainGeometryPass(uint width, uint height) : IRenderPass
-    {
-        private RenderGraphResourceId _hdrColor;
-        private RenderGraphResourceId _motionVectors;
-        private RenderGraphResourceId _sceneDepth;
-        public string Name => "MainGeometryPass";
-        public RenderPassStage Stage => RenderPassStage.Geometry;
-
-        public void Setup(RenderGraphBuilder builder)
-        {
-            _hdrColor = builder.DeclareTransientTexture("HdrColor", new RhiTextureDesc(
-                width, height, RhiFormat.R16G16B16A16_Float, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "HdrColor"));
-            _motionVectors = builder.DeclareTransientTexture("MotionVectors", new RhiTextureDesc(
-                width, height, RhiFormat.R16G16_Float, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "MotionVectors"));
-            _sceneDepth = builder.DeclareTransientTexture("SceneDepth", new RhiTextureDesc(
-                width, height, RhiFormat.D32_Float, RhiTextureUsage.DepthStencil, DebugName: "SceneDepth"));
-
-            builder.UseTexture(_hdrColor, RhiResourceState.RenderTarget);
-            builder.UseTexture(_motionVectors, RhiResourceState.RenderTarget);
-            builder.UseTexture(_sceneDepth, RhiResourceState.DepthWrite);
-        }
-
-        public void Execute(RenderGraphContext ctx)
-        {
-            var hdr = ctx.GetTexture(_hdrColor);
-            var mv = ctx.GetTexture(_motionVectors);
-            var depth = ctx.GetTexture(_sceneDepth);
-            uint w = ctx.Renderer.Options.Width;
-            uint h = ctx.Renderer.Options.Height;
-
-            ctx.Renderer.SetMainRenderTargets(ctx.CommandList, hdr, mv, depth);
-            ctx.CommandList.ClearRenderTarget(hdr, Color4.CornflowerBlue);
-            ctx.CommandList.ClearRenderTarget(mv, Color4.Transparent);
-            ctx.CommandList.ClearDepthStencil(depth);
-            ctx.CommandList.SetViewport(new RhiViewport(0, 0, w, h));
-            ctx.CommandList.SetScissor(new RhiScissorRect(0, 0, (int)w, (int)h));
-            ctx.Renderer.ExecuteSceneDraws(ctx, shadowOnly: false);
-        }
-    }
-
-    private sealed class PostProcessPass : IRenderPass
-    {
-        private RenderGraphResourceId _hdrColor;
-        private RenderGraphResourceId _backBuffer;
-        public string Name => "PostProcessPass";
-        public RenderPassStage Stage => RenderPassStage.PostProcess;
-
-        public void Setup(RenderGraphBuilder builder)
-        {
-            _hdrColor = builder.FindTexture("HdrColor");
-            _backBuffer = builder.FindTexture("BackBuffer");
-            builder.UseTexture(_hdrColor, RhiResourceState.ShaderResource);
-            builder.UseTexture(_backBuffer, RhiResourceState.RenderTarget);
-        }
-
-        public void Execute(RenderGraphContext ctx)
-        {
-            ctx.Renderer.ExecutePostProcess(ctx, ctx.GetTexture(_hdrColor), ctx.GetTexture(_backBuffer));
-        }
     }
 }

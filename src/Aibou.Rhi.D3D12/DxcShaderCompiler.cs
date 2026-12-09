@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace Aibou.Rhi;
+namespace Aibou.Rhi.D3D12;
 
 /// <summary>
 /// Compiles HLSL shaders to DXIL bytecode using <c>dxc.exe</c> with deterministic permutation hashing and on-disk caching.

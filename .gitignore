@@ -9,3 +9,7 @@ obj/
 # Downloaded third-party sample assets & frame dumps
 assets/
 *.ppm
+
+# Benchmark & code coverage outputs
+BenchmarkDotNet.Artifacts/
+TestResults/
