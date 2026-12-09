@@ -8,7 +8,7 @@ using Aibou.Rendering;
 namespace Aibou.World.Components;
 
 /// <summary>
-/// Drives RenderScene.SunLight from an Actor component.
+/// Synchronizes the primary directional light in <see cref="RenderScene"/> from the owning entity.
 /// </summary>
 public sealed class DirectionalLightComponent : IEntityBehavior
 {

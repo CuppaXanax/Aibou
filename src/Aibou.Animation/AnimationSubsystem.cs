@@ -9,9 +9,7 @@ using Aibou.Core.Math;
 namespace Aibou.Animation;
 
 /// <summary>
-/// Independent reference animation subsystem.
-/// Evaluates skeletal poses, keyframe interpolation, cross-fade blending, and morph targets
-/// with zero steady-state managed allocations and zero dependency on rendering.
+/// Evaluates skeletal hierarchies, keyframe interpolation, cross-fade pose blending, and morph-target weights each frame without steady-state managed allocations.
 /// </summary>
 public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
 {

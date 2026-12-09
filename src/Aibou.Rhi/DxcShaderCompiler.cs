@@ -5,8 +5,7 @@ using System.Text;
 namespace Aibou.Rhi;
 
 /// <summary>
-/// Compiles HLSL to DXIL using dxc.exe (from Vulkan SDK or Windows SDK) with deterministic
-/// permutation hashing and disk caching.
+/// Compiles HLSL shaders to DXIL bytecode using <c>dxc.exe</c> with deterministic permutation hashing and on-disk caching.
 /// </summary>
 public sealed class DxcShaderCompiler : IShaderCompiler
 {

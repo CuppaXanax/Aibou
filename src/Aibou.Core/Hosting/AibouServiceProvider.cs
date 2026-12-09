@@ -3,7 +3,7 @@ using Aibou.Core.Memory;
 namespace Aibou.Core.Hosting;
 
 /// <summary>
-/// Cold-path AOT-safe service container: resolves everything during Build(), zero lookups on hot paths.
+/// Resolves registered engine services during host initialization so per-frame execution performs no container lookups or reflection.
 /// </summary>
 internal sealed class AibouServiceProvider : IAibouServiceProvider
 {

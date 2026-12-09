@@ -8,7 +8,7 @@ using Aibou.Rendering;
 namespace Aibou.World.Components;
 
 /// <summary>
-/// Drives RenderScene.Camera from an Actor's world position and target.
+/// Synchronizes the primary <see cref="RenderScene.Camera"/> from the owning entity's world position and target point.
 /// </summary>
 public sealed class CameraComponent : IEntityBehavior
 {

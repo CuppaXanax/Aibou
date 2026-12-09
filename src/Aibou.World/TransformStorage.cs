@@ -5,7 +5,7 @@ using Aibou.Core.Math;
 namespace Aibou.World;
 
 /// <summary>
-/// Statically provisioned, data-oriented backing store for actor transforms and hierarchy.
+/// Provides statically provisioned, contiguous storage for entity transforms and parent-child hierarchies.
 /// </summary>
 public sealed class TransformStorage
 {
@@ -96,8 +96,7 @@ public sealed class TransformStorage
     }
 
     /// <summary>
-    /// Updates PreviousWorldMatrix and propagates parent->child world matrices across all active nodes.
-    /// Zero managed allocations.
+    /// Captures each active entity's previous world matrix and recomputes current world matrices across the transform hierarchy without managed allocations.
     /// </summary>
     public void PropagateWorldMatrices()
     {

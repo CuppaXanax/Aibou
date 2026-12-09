@@ -3,7 +3,7 @@ using Aibou.Core.Math;
 namespace Aibou.Rhi;
 
 /// <summary>
-/// Optional capability interface for hardware-accelerated ray tracing (DXR / VK_KHR_ray_tracing).
+/// Defines optional device operations for creating and managing hardware ray-tracing acceleration structures.
 /// </summary>
 public interface IRhiRayTracingCapability
 {

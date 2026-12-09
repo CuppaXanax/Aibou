@@ -3,7 +3,7 @@ using Aibou.Core.Memory;
 namespace Aibou.Core.Hosting;
 
 /// <summary>
-/// Explicit, replaceable, independently testable engine subsystem contract.
+/// Defines a replaceable engine subsystem with explicit startup, per-frame tick, and shutdown lifecycle hooks.
 /// </summary>
 public interface IEngineSubsystem : IDisposable
 {

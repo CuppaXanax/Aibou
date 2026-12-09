@@ -5,8 +5,7 @@ using Aibou.Core.Math;
 namespace Aibou.Content;
 
 /// <summary>
-/// Preprocesses imported geometry into conventional LOD chains and meshlet clusters
-/// (establishing data compatibility for future Nanite-class virtualized geometry).
+/// Preprocesses imported triangle meshes into level-of-detail (LOD) index ranges and bounded meshlet clusters.
 /// </summary>
 public static class GeometryPreprocessor
 {

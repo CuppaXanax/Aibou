@@ -3,8 +3,8 @@ using Aibou.Core.Memory;
 namespace Aibou.Core.Hosting;
 
 /// <summary>
-/// Per-frame mutable context passed through compiled middleware and subsystem pipelines.
-/// Pre-allocated once by AibouHost and reused every frame (0 managed allocations).
+/// Carries per-frame timing, cancellation state, and the transient <see cref="LinearArena"/> through the host execution pipeline.
+/// Allocated once at startup and reused every frame without managed allocations.
 /// </summary>
 public sealed class FrameContext
 {

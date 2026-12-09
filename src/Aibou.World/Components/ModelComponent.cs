@@ -8,8 +8,7 @@ using Aibou.Rendering;
 namespace Aibou.World.Components;
 
 /// <summary>
-/// Binds an AibouModel (all primitives + materials) to RenderScene and automatically syncs
-/// the owning Actor's contiguous TransformNode world matrix every frame with zero allocations.
+/// Binds an <see cref="AibouModel"/> and its submesh primitives to <see cref="RenderScene"/>, synchronizing the entity's resolved world matrix each frame without managed allocations.
 /// </summary>
 public sealed class ModelComponent : IEntityBehavior
 {

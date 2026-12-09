@@ -1,8 +1,8 @@
 namespace Aibou.World;
 
 /// <summary>
-/// Universal generational 32-bit Entity handle (24-bit slot index up to 16.7M entities + 8-bit generation).
-/// Blittable and zero-allocation; crosses the Native AOT ABI directly.
+/// Represents a 32-bit generational entity identifier packing a 24-bit slot index and an 8-bit generation counter.
+/// This value type is blittable and safe to pass across native ABI boundaries.
 /// </summary>
 public readonly struct EntityId : IEquatable<EntityId>
 {

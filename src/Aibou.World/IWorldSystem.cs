@@ -1,7 +1,7 @@
 namespace Aibou.World;
 
 /// <summary>
-/// Composable, phase-scheduled DOD system operating over World tables (Gear 1).
+/// Defines a phase-scheduled simulation system that operates in batch over <see cref="World"/> component tables and transforms.
 /// </summary>
 public interface IWorldSystem
 {

@@ -4,8 +4,7 @@ using Aibou.Core.Math;
 namespace Aibou.Abstractions;
 
 /// <summary>
-/// Explicit contract consumed by the renderer (and future RT BLAS refitters) to obtain
-/// current and previous frame pose/morph data without owning animation state.
+/// Supplies evaluated current-frame and previous-frame skinning matrices, morph weights, and local bounds for active deformation handles.
 /// </summary>
 public interface IDeformationProvider
 {

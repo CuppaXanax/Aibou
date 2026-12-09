@@ -3,8 +3,8 @@ using System.Numerics;
 namespace Aibou.World;
 
 /// <summary>
-/// Zero-allocation value-type handle view over (World, EntityId).
-/// Provides ergonomic C# access to both DOD ComponentTable&lt;T&gt; data and managed IEntityBehavior attachments.
+/// Provides a lightweight, non-allocating handle to an entity within a <see cref="World"/>.
+/// Exposes transform properties, unmanaged component table access, and managed behavior attachment for the referenced <see cref="EntityId"/>.
 /// </summary>
 public readonly struct Entity : IEquatable<Entity>
 {
@@ -57,13 +57,13 @@ public readonly struct Entity : IEquatable<Entity>
     public void SetParent(Entity parent) => World.Transforms.SetParent(Id, parent.IsAlive ? parent.Id : EntityId.Invalid);
     public void ClearParent() => World.Transforms.SetParent(Id, EntityId.Invalid);
 
-    // Gear 1: Unmanaged DOD sparse-set component access
+    // Unmanaged sparse-set component access
     public void Set<T>(in T value) where T : unmanaged => World.Table<T>().Set(Id, value);
     public bool Has<T>() where T : unmanaged => World.Table<T>().Has(Id);
     public ref T GetRef<T>() where T : unmanaged => ref World.Table<T>().GetRef(Id);
     public bool Remove<T>() where T : unmanaged => World.Table<T>().Remove(Id);
 
-    // Gear 2: Idiomatic C# behavior attachments
+    // Managed behavior attachments
     public T AddBehavior<T>() where T : class, IEntityBehavior, new() => World.AddBehavior<T>(Id);
     public T AddBehavior<T>(T behavior) where T : class, IEntityBehavior => World.AddBehavior(Id, behavior);
     public T? GetBehavior<T>() where T : class, IEntityBehavior => World.GetBehavior<T>(Id);

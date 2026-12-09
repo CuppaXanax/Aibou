@@ -3,9 +3,8 @@ using System.Runtime.CompilerServices;
 namespace Aibou.World;
 
 /// <summary>
-/// High-throughput unmanaged sparse-set component table (Gear 1 — "Brrrrr").
-/// Stores components densely in contiguous arrays for zero-GC Span&lt;T&gt; iteration
-/// with O(1) lookup, insertion, and swap-and-pop removal.
+/// Stores unmanaged component data in a dense, contiguous array indexed by a sparse entity lookup table.
+/// Supports O(1) insertion, lookup, and swap-and-pop removal, and exposes direct <see cref="Span{T}"/> access for cache-friendly batch processing without managed allocations.
 /// </summary>
 public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
 {

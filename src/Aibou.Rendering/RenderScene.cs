@@ -7,8 +7,7 @@ using Aibou.Core;
 namespace Aibou.Rendering;
 
 /// <summary>
-/// Gameplay-agnostic flat render scene. Holds fixed-capacity instance slots so
-/// games can feed it from any architecture (ECS, OOP, data-oriented, or native ABI).
+/// Stores active renderable mesh instances, camera state, and scene lighting in fixed-capacity storage decoupled from any gameplay object model.
 /// </summary>
 public sealed class RenderScene
 {

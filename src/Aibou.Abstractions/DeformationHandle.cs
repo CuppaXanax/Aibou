@@ -4,9 +4,7 @@ using Aibou.Core.Math;
 namespace Aibou.Abstractions;
 
 /// <summary>
-/// Opaque handle referencing an active deformation/animation instance.
-/// Lives in Aibou.Abstractions so Aibou.Animation, Aibou.Rendering, and future
-/// gameplay systems share contracts without depending on each other's implementations.
+/// Identifies an active skeletal or morph-target deformation instance across animation and rendering subsystems.
 /// </summary>
 public readonly record struct DeformationHandle(uint Value)
 {

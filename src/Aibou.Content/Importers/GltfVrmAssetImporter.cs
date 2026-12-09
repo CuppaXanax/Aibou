@@ -9,9 +9,7 @@ using StbImageSharp;
 namespace Aibou.Content.Importers;
 
 /// <summary>
-/// Native AOT-safe binary GLB importer supporting glTF 2.0 PBR metallic-roughness
-/// and VRM 1.0 (VRMC_vrm humanoid/expressions + VRMC_materials_mtoon).
-/// Translates source assets into canonical Aibou runtime types.
+/// Imports binary glTF 2.0 (<c>.glb</c>) and VRM 1.0 (<c>.vrm</c>) assets into runtime <see cref="AibouModelPackage"/> data, including PBR and MToon materials, embedded textures, skeletons, sparse morph targets, and animation clips.
 /// </summary>
 public sealed class GltfVrmAssetImporter : IAssetImporter
 {

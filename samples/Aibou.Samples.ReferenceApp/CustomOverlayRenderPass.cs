@@ -4,8 +4,7 @@ using Aibou.Rhi;
 namespace Aibou.Samples.ReferenceApp;
 
 /// <summary>
-/// Independently implemented custom Render Graph pass registered by the application
-/// without modifying Aibou.Rendering.
+/// Demonstrates an application-defined <see cref="IRenderPass"/> executed during <see cref="RenderPassStage.Overlay"/>.
 /// </summary>
 public sealed class CustomOverlayRenderPass : IRenderPass
 {

@@ -3,9 +3,8 @@ using System.Numerics;
 namespace Aibou.World;
 
 /// <summary>
-/// Optional UE5/Unity-style ergonomic Actor facade over a kernel Entity (Gear 2).
-/// Holds zero duplicated transform state — all spatial & component data lives in World's
-/// contiguous TransformStorage and ComponentTable&lt;T&gt; stores.
+/// Provides an object-oriented gameplay facade bound to an <see cref="World.Entity"/>.
+/// All transform and component state is stored in the owning <see cref="World"/>; this type holds no duplicate spatial data.
 /// </summary>
 public class Actor : IEntityBehavior
 {

@@ -3,9 +3,7 @@ using Aibou.Rhi;
 namespace Aibou.Rendering.RenderGraph;
 
 /// <summary>
-/// Extensible, zero-steady-state-allocation Render Graph.
-/// Tracks resource dependencies, pools transient GPU textures across frames,
-/// synthesizes explicit RHI barriers, and executes built-in + user-authored passes.
+/// Schedules built-in and application-defined render passes each frame, pooling transient GPU textures and inserting explicit resource state barriers without steady-state managed allocations.
 /// </summary>
 public sealed class RenderGraph : IDisposable
 {

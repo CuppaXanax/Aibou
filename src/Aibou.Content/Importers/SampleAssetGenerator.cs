@@ -5,10 +5,7 @@ using System.Text;
 namespace Aibou.Content.Importers;
 
 /// <summary>
-/// Generates spec-compliant binary glTF 2.0 (.glb) PBR assets and VRM 1.0 (.vrm) humanoid
-/// avatars (with VRMC_vrm, VRMC_materials_mtoon, skeletal animation, and facial expression
-/// morph targets) so the reference application and test suite are 100% self-contained and
-/// exercise the real binary importers.
+/// Generates synthetic glTF 2.0 (<c>.glb</c>) and VRM 1.0 (<c>.vrm</c>) binary assets in memory for testing and sample applications.
 /// </summary>
 public static class SampleAssetGenerator
 {

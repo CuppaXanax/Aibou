@@ -8,7 +8,7 @@ using Aibou.Rendering;
 namespace Aibou.World.Components;
 
 /// <summary>
-/// Wraps Aibou.Animation's DeformationHandle on an Actor for skeletal playback and VRM expressions.
+/// Manages an animation instance for an entity, exposing skeletal clip playback and morph-target expression overrides.
 /// </summary>
 public sealed class AnimatorComponent : IEntityBehavior
 {

@@ -5,8 +5,7 @@ using Aibou.Core.Math;
 namespace Aibou.World;
 
 /// <summary>
-/// Contiguous, cache-friendly transform record stored in WorldStorage.
-/// Propagated in a flat array pass with zero steady-state managed allocations.
+/// Represents a single entity's local transform, resolved world matrices, and parent link within <see cref="TransformStorage"/>.
 /// </summary>
 public struct TransformNode
 {

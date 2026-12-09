@@ -6,11 +6,8 @@ using Aibou.Rendering;
 namespace Aibou.World;
 
 /// <summary>
-/// Dual-Gear NT Executive World subsystem:
-/// - Object Manager: generational EntityId handles, contiguous TransformStorage, deferred despawn
-/// - Gear 1 ("Brrrrr"): unmanaged ComponentTable&lt;T&gt; sparse sets + phase-scheduled IWorldSystem
-/// - Gear 2 (Ergonomic): idiomatic C# IEntityBehavior attachments + optional AActor-style Actor facade
-/// - Phase Scheduler: PrePhysics -> FixedPhysics (accumulator) -> PostPhysics -> Transforms -> RenderSync
+/// Manages entity lifetimes, spatial hierarchies, typed component tables, attached behaviors, and deterministic simulation tick phases.
+/// Each frame executes in order: <see cref="TickPhase.PrePhysics"/>, fixed-timestep <see cref="TickPhase.FixedPhysics"/>, <see cref="TickPhase.PostPhysics"/>, world-matrix propagation, <see cref="TickPhase.RenderSync"/>, and deferred entity destruction.
 /// </summary>
 public sealed class World : IEngineSubsystem
 {
@@ -149,7 +146,7 @@ public sealed class World : IEngineSubsystem
     {
         float dt = IsPaused ? 0f : (float)context.DeltaTimeSeconds * TimeScale;
 
-        // 1. PrePhysics systems + Gear-2 behavior ticks
+        // 1. PrePhysics systems and attached behavior ticks
         RunSystems(_prePhysicsSystems, dt);
         for (int i = 0; i < _behaviors.Count; i++)
         {

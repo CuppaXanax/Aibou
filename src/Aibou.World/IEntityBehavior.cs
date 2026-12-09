@@ -1,7 +1,7 @@
 namespace Aibou.World;
 
 /// <summary>
-/// Idiomatic C# stateful behavior attached to an EntityId (Gear 2).
+/// Defines a managed behavior attached to an entity to receive lifecycle and per-frame update callbacks.
 /// </summary>
 public interface IEntityBehavior
 {

@@ -4,8 +4,7 @@ using Aibou.Content.Importers;
 namespace Aibou.Samples.ReferenceApp;
 
 /// <summary>
-/// Independently implemented content provider registered by the application
-/// without modifying Aibou.Content. Serves procedural glTF 2.0 assets asynchronously.
+/// Provides an application-defined <see cref="IContentProvider"/> that serves procedurally generated glTF 2.0 assets asynchronously.
 /// </summary>
 public sealed class ProceduralAssetContentProvider : IContentProvider
 {

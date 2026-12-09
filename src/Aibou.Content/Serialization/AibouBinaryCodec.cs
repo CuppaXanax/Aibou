@@ -6,8 +6,7 @@ using Aibou.Core.Math;
 namespace Aibou.Content.Serialization;
 
 /// <summary>
-/// Versioned binary codec (.aiboubin) proving offline cooking and decoupling of runtime
-/// engine formats from source glTF/VRM files.
+/// Reads and writes versioned binary runtime mesh assets (<c>.aiboubin</c>) for offline asset cooking and fast runtime loading.
 /// </summary>
 public static class AibouBinaryCodec
 {

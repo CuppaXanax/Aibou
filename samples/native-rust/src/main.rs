@@ -83,7 +83,7 @@ extern "system" {
     fn GetProcAddress(h_module: *mut c_void, lp_proc_name: *const u8) -> *mut c_void;
 }
 
-/// Idiomatic safe Rust RAII wrapper around the COM-inspired IAibouEngine ABI.
+/// Safe Rust RAII wrapper around the reference-counted IAibouEngine binary ABI.
 struct AibouEngine {
     raw: *mut IAibouEngine,
 }
