@@ -21,38 +21,35 @@ public readonly struct Entity : IEquatable<Entity>
 
     public Vector3 Position
     {
-        get => World.Transforms.GetNodeRef(Id).Local.Position;
+        get => World.Transforms.GetPositionRef(Id.SlotIndex);
         set
         {
-            ref var n = ref World.Transforms.GetNodeRef(Id);
-            n.Local.Position = value;
-            n.Dirty = true;
+            World.Transforms.GetPositionRef(Id.SlotIndex) = value;
+            World.Transforms.MarkDirty(Id.SlotIndex);
         }
     }
 
     public Quaternion Rotation
     {
-        get => World.Transforms.GetNodeRef(Id).Local.Rotation;
+        get => World.Transforms.GetRotationRef(Id.SlotIndex);
         set
         {
-            ref var n = ref World.Transforms.GetNodeRef(Id);
-            n.Local.Rotation = value;
-            n.Dirty = true;
+            World.Transforms.GetRotationRef(Id.SlotIndex) = value;
+            World.Transforms.MarkDirty(Id.SlotIndex);
         }
     }
 
     public Vector3 Scale
     {
-        get => World.Transforms.GetNodeRef(Id).Local.Scale;
+        get => World.Transforms.GetScaleRef(Id.SlotIndex);
         set
         {
-            ref var n = ref World.Transforms.GetNodeRef(Id);
-            n.Local.Scale = value;
-            n.Dirty = true;
+            World.Transforms.GetScaleRef(Id.SlotIndex) = value;
+            World.Transforms.MarkDirty(Id.SlotIndex);
         }
     }
 
-    public Matrix4x4 WorldMatrix => World.Transforms.GetNodeRef(Id).WorldMatrix;
+    public Matrix4x4 WorldMatrix => World.Transforms.GetWorldMatrix(Id.SlotIndex);
 
     public void SetParent(Entity parent) => World.Transforms.SetParent(Id, parent.IsAlive ? parent.Id : EntityId.Invalid);
     public void ClearParent() => World.Transforms.SetParent(Id, EntityId.Invalid);

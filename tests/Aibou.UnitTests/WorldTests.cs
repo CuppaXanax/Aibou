@@ -24,11 +24,10 @@ public sealed class WorldTests
             var entities = table.Entities;
             var transforms = world.Transforms;
 
+            var positions = transforms.Positions;
             for (int i = 0; i < velocities.Length; i++)
             {
-                ref var node = ref transforms.GetNodeBySlotRef(entities[i].SlotIndex);
-                node.Local.Position += velocities[i].Linear * dt;
-                node.Dirty = true;
+                positions[entities[i].SlotIndex] += velocities[i].Linear * dt;
             }
         }
     }

@@ -72,13 +72,10 @@ public class EngineBenchmarks
         var transforms = _world.Transforms;
         const float dt = 1.0f / 60.0f;
 
+        var positions = transforms.Positions;
         for (int i = 0; i < velocities.Length; i++)
         {
-            ref var node = ref transforms.GetNodeBySlotRef(entities[i].SlotIndex);
-            node.Local.Position += velocities[i].Linear * dt;
-            node.Dirty = true;
+            positions[entities[i].SlotIndex] += velocities[i].Linear * dt;
         }
-
-        transforms.PropagateWorldMatrices();
     }
 }

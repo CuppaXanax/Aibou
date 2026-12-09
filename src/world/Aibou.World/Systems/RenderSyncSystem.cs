@@ -29,9 +29,8 @@ public sealed class RenderSyncSystem : IWorldSystem
         for (int i = 0; i < camValues.Length; i++)
         {
             if (camValues[i].IsPrimary == 0) continue;
-            ref readonly var node = ref transforms.GetNodeBySlotRef(camEntities[i].SlotIndex);
             ref var cam = ref renderer.Scene.Camera;
-            cam.Position = node.WorldMatrix.Translation;
+            cam.Position = transforms.GetWorldMatrix(camEntities[i].SlotIndex).Translation;
             cam.Target = camValues[i].LookAtTarget;
             cam.FovYRadians = camValues[i].FovYRadians;
             break;
@@ -58,7 +57,7 @@ public sealed class RenderSyncSystem : IWorldSystem
         {
             ref var m = ref modelValues[i];
             EntityId id = modelEntities[i];
-            Matrix4x4 worldMatrix = transforms.GetNodeBySlotRef(id.SlotIndex).WorldMatrix;
+            Matrix4x4 worldMatrix = transforms.GetWorldMatrix(id.SlotIndex);
 
             if (m.BindingSlot < 0)
             {

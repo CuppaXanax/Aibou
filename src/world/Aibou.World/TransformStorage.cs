@@ -5,29 +5,54 @@ using Aibou.Core.Math;
 namespace Aibou.World;
 
 /// <summary>
-/// Provides statically provisioned, contiguous storage for entity transforms and parent-child hierarchies.
+/// Provides statically provisioned Structure-of-Arrays (SoA) storage for entity transforms and parent-child hierarchies.
+/// Separates hot simulation columns (positions, rotations, scales) from derived world matrices so non-rendered or static entities avoid unnecessary memory traffic.
 /// </summary>
 public sealed class TransformStorage
 {
-    private readonly TransformNode[] _nodes;
+    private const byte FlagActive = 1 << 0;
+    private const byte FlagDirty = 1 << 1;
+
+    private readonly Vector3[] _positions;
+    private readonly Quaternion[] _rotations;
+    private readonly Vector3[] _scales;
+    private readonly int[] _parentSlots;
+    private readonly byte[] _flags;
     private readonly byte[] _generations;
     private readonly int[] _freeList;
+
+    // Derived transform columns materialized selectively on demand
+    private Matrix4x4[]? _worldMatrices;
+    private Matrix4x4[]? _previousWorldMatrices;
+
     private int _freeCount;
     private int _highWaterSlot;
 
-    public int Capacity => _nodes.Length;
-    public int ActiveCount => _nodes.Length - _freeCount;
+    public int Capacity => _positions.Length;
+    public int ActiveCount => _positions.Length - _freeCount;
+    public int HighWaterSlot => _highWaterSlot;
+
+    public Span<Vector3> Positions => _positions.AsSpan(0, _highWaterSlot);
+    public Span<Quaternion> Rotations => _rotations.AsSpan(0, _highWaterSlot);
+    public Span<Vector3> Scales => _scales.AsSpan(0, _highWaterSlot);
 
     public TransformStorage(int capacity = 4096)
     {
-        _nodes = new TransformNode[capacity];
+        _positions = new Vector3[capacity];
+        _rotations = new Quaternion[capacity];
+        _scales = new Vector3[capacity];
+        _parentSlots = new int[capacity];
+        _flags = new byte[capacity];
         _generations = new byte[capacity];
         _freeList = new int[capacity];
+
         for (int i = 0; i < capacity; i++)
         {
             _generations[i] = 1;
             _freeList[i] = capacity - 1 - i;
-            _nodes[i].ParentSlot = -1;
+            _parentSlots[i] = -1;
+            _rotations[i] = Quaternion.Identity;
+            _scales[i] = Vector3.One;
         }
         _freeCount = capacity;
         _highWaterSlot = 0;
@@ -36,33 +61,35 @@ public sealed class TransformStorage
     public EntityId Allocate(in Transform initialLocal)
     {
         if (_freeCount == 0)
-            throw new InvalidOperationException($"TransformStorage capacity ({_nodes.Length}) exhausted.");
+            throw new InvalidOperationException($"TransformStorage capacity ({_positions.Length}) exhausted.");
 
         int slot = _freeList[--_freeCount];
         byte gen = _generations[slot];
-        Matrix4x4 m = initialLocal.ToMatrix();
-        _nodes[slot] = new TransformNode
-        {
-            Local = initialLocal,
-            WorldMatrix = m,
-            PreviousWorldMatrix = m,
-            ParentSlot = -1,
-            Dirty = true,
-            Active = true
-        };
+        _positions[slot] = initialLocal.Position;
+        _rotations[slot] = initialLocal.Rotation;
+        _scales[slot] = initialLocal.Scale;
+        _parentSlots[slot] = -1;
+        _flags[slot] = FlagActive | FlagDirty;
+
         if (slot + 1 > _highWaterSlot) _highWaterSlot = slot + 1;
         return new EntityId(slot, gen);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool IsValid(EntityId id) =>
-        id.IsValid && id.SlotIndex < _nodes.Length && _generations[id.SlotIndex] == id.Generation && _nodes[id.SlotIndex].Active;
+        id.IsValid && id.SlotIndex < _positions.Length && _generations[id.SlotIndex] == id.Generation && (_flags[id.SlotIndex] & FlagActive) != 0;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ref TransformNode GetNodeRef(EntityId id) => ref _nodes[id.SlotIndex];
+    public ref Vector3 GetPositionRef(int slotIndex) => ref _positions[slotIndex];
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ref TransformNode GetNodeBySlotRef(int slotIndex) => ref _nodes[slotIndex];
+    public ref Quaternion GetRotationRef(int slotIndex) => ref _rotations[slotIndex];
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ref Vector3 GetScaleRef(int slotIndex) => ref _scales[slotIndex];
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void MarkDirty(int slotIndex) => _flags[slotIndex] |= FlagDirty;
 
     public void SetParent(EntityId child, EntityId parent)
     {
@@ -70,25 +97,24 @@ public sealed class TransformStorage
         int parentSlot = parent.IsValid && IsValid(parent) && parent.SlotIndex != child.SlotIndex
             ? parent.SlotIndex
             : -1;
-        _nodes[child.SlotIndex].ParentSlot = parentSlot;
-        _nodes[child.SlotIndex].Dirty = true;
+        _parentSlots[child.SlotIndex] = parentSlot;
+        _flags[child.SlotIndex] |= FlagDirty;
     }
 
     public void Free(EntityId id)
     {
         if (!IsValid(id)) return;
         int slot = id.SlotIndex;
-        // Detach any direct children cleanly
         for (int i = 0; i < _highWaterSlot; i++)
         {
-            if (_nodes[i].Active && _nodes[i].ParentSlot == slot)
+            if ((_flags[i] & FlagActive) != 0 && _parentSlots[i] == slot)
             {
-                _nodes[i].ParentSlot = -1;
-                _nodes[i].Dirty = true;
+                _parentSlots[i] = -1;
+                _flags[i] |= FlagDirty;
             }
         }
-        _nodes[slot].Active = false;
-        _nodes[slot].ParentSlot = -1;
+        _flags[slot] = 0;
+        _parentSlots[slot] = -1;
         byte nextGen = (byte)(_generations[slot] + 1);
         if (nextGen == 0) nextGen = 1;
         _generations[slot] = nextGen;
@@ -96,37 +122,79 @@ public sealed class TransformStorage
     }
 
     /// <summary>
-    /// Captures each active entity's previous world matrix and recomputes current world matrices across the transform hierarchy without managed allocations.
+    /// Ensures derived world matrix storage is allocated for entities that require materialized matrices.
+    /// </summary>
+    public void EnsureWorldMatricesAllocated(bool includePreviousMatrices = false)
+    {
+        _worldMatrices ??= new Matrix4x4[_positions.Length];
+        if (includePreviousMatrices)
+        {
+            _previousWorldMatrices ??= new Matrix4x4[_positions.Length];
+        }
+    }
+
+    /// <summary>
+    /// Computes or returns the resolved world matrix for the specified entity slot.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Matrix4x4 GetWorldMatrix(int slotIndex)
+    {
+        if (_worldMatrices is not null && (_flags[slotIndex] & FlagDirty) == 0 && _parentSlots[slotIndex] < 0)
+        {
+            return _worldMatrices[slotIndex];
+        }
+        return ComputeWorldMatrix(slotIndex, depth: 0);
+    }
+
+    /// <summary>
+    /// Recomputes derived world matrices for dirty or parented entities when matrix storage has been materialized.
+    /// Performs zero managed allocations.
     /// </summary>
     public void PropagateWorldMatrices()
     {
+        var worldMats = _worldMatrices;
+        if (worldMats is null) return;
+
+        var prevMats = _previousWorldMatrices;
         int limit = _highWaterSlot;
+
         for (int i = 0; i < limit; i++)
         {
-            ref var node = ref _nodes[i];
-            if (!node.Active) continue;
-            node.PreviousWorldMatrix = node.WorldMatrix;
-            if (node.ParentSlot < 0)
+            byte f = _flags[i];
+            if ((f & FlagActive) == 0) continue;
+
+            if (prevMats is not null)
             {
-                if (node.Dirty)
+                prevMats[i] = worldMats[i];
+            }
+
+            if (_parentSlots[i] < 0)
+            {
+                if ((f & FlagDirty) != 0)
                 {
-                    node.WorldMatrix = node.Local.ToMatrix();
-                    node.Dirty = false;
+                    worldMats[i] = ComposeLocalMatrix(i);
+                    _flags[i] = (byte)(f & ~FlagDirty);
                 }
             }
             else
             {
-                node.WorldMatrix = ComputeWorldMatrix(i, depth: 0);
-                node.Dirty = false;
+                worldMats[i] = ComputeWorldMatrix(i, depth: 0);
+                _flags[i] = (byte)(f & ~FlagDirty);
             }
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private Matrix4x4 ComposeLocalMatrix(int slot) =>
+        Matrix4x4.CreateScale(_scales[slot]) *
+        Matrix4x4.CreateFromQuaternion(_rotations[slot]) *
+        Matrix4x4.CreateTranslation(_positions[slot]);
+
     private Matrix4x4 ComputeWorldMatrix(int slot, int depth)
     {
-        ref var node = ref _nodes[slot];
-        Matrix4x4 local = node.Local.ToMatrix();
-        if (node.ParentSlot < 0 || depth > 32) return local;
-        return local * ComputeWorldMatrix(node.ParentSlot, depth + 1);
+        Matrix4x4 local = ComposeLocalMatrix(slot);
+        int parent = _parentSlots[slot];
+        if (parent < 0 || depth > 32) return local;
+        return local * ComputeWorldMatrix(parent, depth + 1);
     }
 }

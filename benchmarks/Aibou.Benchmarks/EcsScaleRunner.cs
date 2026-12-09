@@ -68,15 +68,11 @@ public static class EcsScaleRunner
     {
         var vels = velTable.Values;
         var ents = velTable.Entities;
-        var transforms = world.Transforms;
+        var positions = world.Transforms.Positions;
 
         for (int i = 0; i < vels.Length; i++)
         {
-            ref var node = ref transforms.GetNodeBySlotRef(ents[i].SlotIndex);
-            node.Local.Position += vels[i].Linear * dt;
-            node.PreviousWorldMatrix = node.WorldMatrix;
-            node.WorldMatrix = node.Local.ToMatrix();
-            node.Dirty = false;
+            positions[ents[i].SlotIndex] += vels[i].Linear * dt;
         }
     }
 
@@ -92,13 +88,10 @@ public static class EcsScaleRunner
             int end = System.Math.Min(start + chunk, total);
             var vels = velTable.Values;
             var ents = velTable.Entities;
+            var positions = transforms.Positions;
             for (int i = start; i < end; i++)
             {
-                ref var node = ref transforms.GetNodeBySlotRef(ents[i].SlotIndex);
-                node.Local.Position += vels[i].Linear * dt;
-                node.PreviousWorldMatrix = node.WorldMatrix;
-                node.WorldMatrix = node.Local.ToMatrix();
-                node.Dirty = false;
+                positions[ents[i].SlotIndex] += vels[i].Linear * dt;
             }
         });
     }
