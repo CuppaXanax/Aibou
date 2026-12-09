@@ -1,0 +1,61 @@
+using Aibou.Animation;
+using Aibou.Content;
+using Aibou.Content.Importers;
+using Aibou.Core.Diagnostics;
+using Aibou.Core.Hosting;
+using Xunit;
+
+namespace Aibou.UnitTests;
+
+public sealed class AnimationTests
+{
+    [Fact]
+    public async Task AnimationSubsystem_EvaluatesDoubleBufferedPosesBlendingAndZeroAllocTick()
+    {
+        var profiler = new FrameProfiler(128);
+        using var host = AibouHostBuilder.Create()
+            .AddContentSystem()
+            .AddContentProvider(_ => new VrmMemoryProvider())
+            .AddAnimationSystem()
+            .UseFrameMiddleware(_ => new FrameProfilerMiddleware(profiler))
+            .Build();
+
+        host.Start();
+        var content = host.Services.GetRequiredService<IContentManager>();
+        var anim = host.Services.GetRequiredService<IAnimationSystem>();
+
+        var modelHandle = await content.LoadModelAsync("mem://avatar.vrm");
+        Assert.True(content.TryGetModel(modelHandle, out var model) && model is not null);
+
+        var handle = anim.CreateInstance(model!.Skeleton, morphTargetCount: 3);
+        anim.PlayClip(handle, model.Animations[0], loop: true);
+        anim.SetMorphWeightOverride(handle, 0, 0.85f);
+
+        host.RunFrames(25, 1.0 / 60.0);
+        Assert.True(anim.TryGetDeformation(handle, out var data));
+        Assert.Equal(4, data.CurrentBoneMatrices.Length);
+        Assert.Equal(4, data.PreviousBoneMatrices.Length);
+        Assert.Equal(0.85f, data.CurrentMorphWeights[0], precision: 3);
+
+        // Trigger cross-fade blend onto same clip and verify zero steady-state allocations
+        anim.PlayClip(handle, model.Animations[0], loop: true, blendDurationSeconds: 0.25f);
+        profiler.Reset();
+        host.RunFrames(30, 1.0 / 60.0);
+
+        var summary = profiler.ComputeSummary(warmupFramesToSkip: 0);
+        Assert.Equal(0, summary.TotalManagedAllocatedBytes);
+
+        anim.ClearMorphOverrides(handle);
+        anim.DestroyInstance(handle);
+        Assert.Equal(0, anim.ActiveInstanceCount);
+        Assert.False(anim.TryGetDeformation(handle, out _));
+    }
+
+    private sealed class VrmMemoryProvider : IContentProvider
+    {
+        public string Name => "VrmMem";
+        public bool CanHandle(string uri) => uri.StartsWith("mem://", StringComparison.OrdinalIgnoreCase);
+        public Task<Stream> OpenReadAsync(string uri, CancellationToken cancellationToken = default) =>
+            Task.FromResult<Stream>(new MemoryStream(SampleAssetGenerator.GenerateVrm1HumanoidAvatar(), writable: false));
+    }
+}

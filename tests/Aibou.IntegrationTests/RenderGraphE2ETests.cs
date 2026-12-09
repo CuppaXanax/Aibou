@@ -1,0 +1,62 @@
+using Aibou.Core.Diagnostics;
+using Aibou.Core.Hosting;
+using Aibou.Core.Math;
+using Aibou.Rendering;
+using Aibou.Rendering.RenderGraph;
+using Aibou.Rhi;
+using Aibou.Rhi.D3D12;
+using Xunit;
+
+namespace Aibou.IntegrationTests;
+
+public sealed class RenderGraphE2ETests
+{
+    private sealed class SolidColor2DPass(Color4 clearColor) : IRenderPass
+    {
+        private RenderGraphResourceId _backBuffer;
+        public string Name => "SolidColor2DPass";
+        public RenderPassStage Stage => RenderPassStage.Geometry;
+
+        public void Setup(RenderGraphBuilder builder)
+        {
+            _backBuffer = builder.FindTexture("BackBuffer");
+            builder.UseTexture(_backBuffer, RhiResourceState.RenderTarget);
+        }
+
+        public void Execute(RenderGraphContext context)
+        {
+            context.CommandList.ClearRenderTarget(context.GetTexture(_backBuffer), clearColor);
+        }
+    }
+
+    [Fact]
+    public void BareRenderGraph_Custom2DPass_RendersExactPixelsWithZero3DOverheadAndZeroAllocations()
+    {
+        var profiler = new FrameProfiler(128);
+        using IAibouHost host = AibouHostBuilder.Create()
+            .UseD3D12Rhi(o => { o.InitialWidth = 128; o.InitialHeight = 128; })
+            .AddRenderGraph(o => { o.Width = 128; o.Height = 128; })
+            .AddRenderPass(_ => new SolidColor2DPass(new Color4(0.0f, 1.0f, 0.5f, 1.0f)))
+            .UseFrameMiddleware(_ => new FrameProfilerMiddleware(profiler))
+            .Build();
+
+        host.Start();
+        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+
+        Assert.Equal(1, renderer.RenderGraphPassesCount);
+
+        host.RunFrames(35);
+        profiler.Reset();
+        host.RunFrames(30);
+
+        var summary = profiler.ComputeSummary(warmupFramesToSkip: 0);
+        Assert.Equal(0, summary.TotalManagedAllocatedBytes);
+
+        byte[] rgba = new byte[128 * 128 * 4];
+        Assert.True(rhi.TryReadbackTexture2D(rhi.GetBackBufferTexture(), rgba, out uint w, out uint h));
+        Assert.Equal(128u, w);
+        Assert.Equal(128u, h);
+        Assert.True(rgba[0] <= 2 && rgba[1] >= 253 && rgba[2] >= 125 && rgba[2] <= 130);
+    }
+}

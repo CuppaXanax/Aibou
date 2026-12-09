@@ -22,7 +22,8 @@
     <Project Path="samples/Aibou.Samples.ReferenceApp/Aibou.Samples.ReferenceApp.csproj" />
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/Aibou.Tests/Aibou.Tests.csproj" />
+    <Project Path="tests/Aibou.UnitTests/Aibou.UnitTests.csproj" />
+    <Project Path="tests/Aibou.IntegrationTests/Aibou.IntegrationTests.csproj" />
   </Folder>
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/Aibou.Benchmarks/Aibou.Benchmarks.csproj" />

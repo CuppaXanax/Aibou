@@ -1,0 +1,73 @@
+using System.Runtime.Versioning;
+using Aibou.Content;
+using Aibou.Core.Hosting;
+using Aibou.Rendering;
+using Aibou.Rhi;
+using Aibou.Rhi.D3D12;
+using Xunit;
+
+[assembly: SupportedOSPlatform("windows10.0")]
+
+namespace Aibou.IntegrationTests;
+
+public sealed class D3D12RhiIntegrationTests
+{
+    [Fact]
+    public void D3D12Rhi_DeferredDeletionResizeAndShaderReload_WorkCleanly()
+    {
+        using IAibouHost host = AibouHostBuilder.Create()
+            .UseD3D12Rhi(o => { o.InitialWidth = 320; o.InitialHeight = 180; })
+            .AddContentSystem()
+            .AddStandard3DRenderer(o => { o.Width = 320; o.Height = 180; })
+            .Build();
+
+        host.Start();
+        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+
+        host.RunFrames(3);
+
+        // Verify fence-retired deferred deletion enqueues and retires after GPU frames complete
+        var tempBuf = rhi.CreateBuffer(new RhiBufferDesc(1024, RhiBufferUsage.Vertex | RhiBufferUsage.CopyDst));
+        rhi.DestroyBuffer(tempBuf);
+        Assert.True(rhi.PendingDeferredReleases >= 1);
+
+        host.RunFrames(4);
+        Assert.Equal(0, rhi.PendingDeferredReleases);
+
+        // Verify live resize + shader reload work cleanly without crashing
+        renderer.Resize(480, 270);
+        renderer.ReloadShaders();
+        host.RunFrames(4);
+        Assert.Equal(0, rhi.PendingDeferredReleases);
+
+        byte[] readback = new byte[480 * 270 * 4];
+        Assert.True(rhi.TryReadbackTexture2D(rhi.GetBackBufferTexture(), readback, out uint rw, out uint rh));
+        Assert.Equal(480u, rw);
+        Assert.Equal(270u, rh);
+    }
+
+    [Fact]
+    public void D3D12Rhi_SoftwareAdapterPreference_InitializesAndRenders()
+    {
+        using IAibouHost host = AibouHostBuilder.Create()
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = 160;
+                o.InitialHeight = 90;
+                o.AdapterPreference = RhiAdapterPreference.Software;
+            })
+            .AddRenderGraph(o => { o.Width = 160; o.Height = 90; })
+            .Build();
+
+        host.Start();
+        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        Assert.True(rhi.Capabilities.IsSoftwareAdapter);
+
+        host.RunFrames(3);
+        byte[] pixels = new byte[160 * 90 * 4];
+        Assert.True(rhi.TryReadbackTexture2D(rhi.GetBackBufferTexture(), pixels, out uint w, out uint h));
+        Assert.Equal(160u, w);
+        Assert.Equal(90u, h);
+    }
+}
