@@ -1,111 +1,65 @@
 using System.Numerics;
-using Aibou.Core.Math;
 
 namespace Aibou.World;
 
 /// <summary>
-/// Ergonomic C# gameplay actor facade backed by contiguous TransformStorage slots.
+/// Optional UE5/Unity-style ergonomic Actor facade over a kernel Entity (Gear 2).
+/// Holds zero duplicated transform state — all spatial & component data lives in World's
+/// contiguous TransformStorage and ComponentTable&lt;T&gt; stores.
 /// </summary>
-public class Actor
+public class Actor : IEntityBehavior
 {
-    private readonly List<ActorComponent> _components = [];
+    private Entity _entity;
 
-    public ActorId Id { get; internal set; }
+    public Entity Entity
+    {
+        get => _entity;
+        set => _entity = value;
+    }
+    public EntityId Id => _entity.Id;
+    public World World => _entity.World;
     public string Name { get; set; } = string.Empty;
-    public World World { get; internal set; } = null!;
-    public bool IsDestroyed { get; internal set; }
+    public bool IsAlive => _entity.IsAlive;
+
+    protected internal Actor() { }
 
     public Vector3 Position
     {
-        get => World.Transforms.GetNodeRef(Id).Local.Position;
-        set
-        {
-            ref var n = ref World.Transforms.GetNodeRef(Id);
-            n.Local.Position = value;
-            n.Dirty = true;
-        }
+        get => _entity.Position;
+        set => _entity.Position = value;
     }
 
     public Quaternion Rotation
     {
-        get => World.Transforms.GetNodeRef(Id).Local.Rotation;
-        set
-        {
-            ref var n = ref World.Transforms.GetNodeRef(Id);
-            n.Local.Rotation = value;
-            n.Dirty = true;
-        }
+        get => _entity.Rotation;
+        set => _entity.Rotation = value;
     }
 
     public Vector3 Scale
     {
-        get => World.Transforms.GetNodeRef(Id).Local.Scale;
-        set
-        {
-            ref var n = ref World.Transforms.GetNodeRef(Id);
-            n.Local.Scale = value;
-            n.Dirty = true;
-        }
+        get => _entity.Scale;
+        set => _entity.Scale = value;
     }
 
-    public Matrix4x4 WorldMatrix => World.Transforms.GetNodeRef(Id).WorldMatrix;
+    public Matrix4x4 WorldMatrix => Entity.WorldMatrix;
 
-    public void SetParent(Actor? parent) => World.Transforms.SetParent(Id, parent is not null ? parent.Id : ActorId.Invalid);
+    public void SetParent(Actor? parent) => Entity.SetParent(parent is not null ? parent.Entity : default);
+    public void SetParent(Entity parent) => Entity.SetParent(parent);
 
-    public T AddComponent<T>() where T : ActorComponent, new()
-    {
-        var comp = new T { Owner = this, World = World };
-        _components.Add(comp);
-        comp.OnAttach();
-        return comp;
-    }
+    public T AddComponent<T>() where T : class, IEntityBehavior, new() => Entity.AddBehavior<T>();
+    public T AddComponent<T>(T component) where T : class, IEntityBehavior => Entity.AddBehavior(component);
+    public T? GetComponent<T>() where T : class, IEntityBehavior => Entity.GetBehavior<T>();
 
-    public T AddComponent<T>(T component) where T : ActorComponent
-    {
-        component.Owner = this;
-        component.World = World;
-        _components.Add(component);
-        component.OnAttach();
-        return component;
-    }
+    public void SetData<T>(in T value) where T : unmanaged => Entity.Set(value);
+    public ref T GetDataRef<T>() where T : unmanaged => ref Entity.GetRef<T>();
 
-    public T? GetComponent<T>() where T : ActorComponent
-    {
-        for (int i = 0; i < _components.Count; i++)
-        {
-            if (_components[i] is T match) return match;
-        }
-        return null;
-    }
-
-    public void Destroy() => World.Destroy(this);
+    public void Destroy() => Entity.Destroy();
 
     public virtual void OnSpawn() { }
     public virtual void OnTick(float deltaTime) { }
     public virtual void OnDestroy() { }
 
-    internal void TickComponents(float deltaTime)
-    {
-        for (int i = 0; i < _components.Count; i++)
-        {
-            _components[i].OnTick(deltaTime);
-        }
-    }
-
-    internal void SyncComponentsToEngine()
-    {
-        for (int i = 0; i < _components.Count; i++)
-        {
-            _components[i].OnSyncToEngine();
-        }
-    }
-
-    internal void DetachAllComponents()
-    {
-        for (int i = _components.Count - 1; i >= 0; i--)
-        {
-            _components[i].OnDetach();
-        }
-        _components.Clear();
-    }
+    void IEntityBehavior.OnAttach() => OnSpawn();
+    void IEntityBehavior.OnTick(float deltaTime) => OnTick(deltaTime);
+    void IEntityBehavior.OnDetach() => OnDestroy();
 }

@@ -1,0 +1,111 @@
+using System.Runtime.CompilerServices;
+
+namespace Aibou.World;
+
+/// <summary>
+/// High-throughput unmanaged sparse-set component table (Gear 1 — "Brrrrr").
+/// Stores components densely in contiguous arrays for zero-GC Span&lt;T&gt; iteration
+/// with O(1) lookup, insertion, and swap-and-pop removal.
+/// </summary>
+public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
+{
+    private readonly int[] _sparse;
+    private EntityId[] _denseEntities;
+    private T[] _denseValues;
+    private int _count;
+
+    public int Count => _count;
+    public Span<T> Values => _denseValues.AsSpan(0, _count);
+    public ReadOnlySpan<EntityId> Entities => _denseEntities.AsSpan(0, _count);
+
+    public ComponentTable(int maxEntities, int initialDenseCapacity = 1024)
+    {
+        _sparse = new int[maxEntities];
+        Array.Fill(_sparse, -1);
+        int cap = System.Math.Min(maxEntities, System.Math.Max(16, initialDenseCapacity));
+        _denseEntities = new EntityId[cap];
+        _denseValues = new T[cap];
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool Has(EntityId id)
+    {
+        int slot = id.SlotIndex;
+        if ((uint)slot >= (uint)_sparse.Length) return false;
+        int denseIdx = _sparse[slot];
+        return denseIdx >= 0 && _denseEntities[denseIdx] == id;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ref T GetRef(EntityId id)
+    {
+        int denseIdx = _sparse[id.SlotIndex];
+        if (denseIdx < 0 || _denseEntities[denseIdx] != id)
+            throw new InvalidOperationException($"Entity {id} does not have component {typeof(T).Name}.");
+        return ref _denseValues[denseIdx];
+    }
+
+    public void Set(EntityId id, in T value)
+    {
+        int slot = id.SlotIndex;
+        int denseIdx = _sparse[slot];
+        if (denseIdx >= 0)
+        {
+            _denseEntities[denseIdx] = id;
+            _denseValues[denseIdx] = value;
+            return;
+        }
+
+        if (_count == _denseValues.Length)
+        {
+            int newCap = System.Math.Min(_sparse.Length, _denseValues.Length * 2);
+            Array.Resize(ref _denseEntities, newCap);
+            Array.Resize(ref _denseValues, newCap);
+        }
+
+        int idx = _count++;
+        _sparse[slot] = idx;
+        _denseEntities[idx] = id;
+        _denseValues[idx] = value;
+    }
+
+    public bool Remove(EntityId id)
+    {
+        int slot = id.SlotIndex;
+        if ((uint)slot >= (uint)_sparse.Length) return false;
+        int denseIdx = _sparse[slot];
+        if (denseIdx < 0 || _denseEntities[denseIdx] != id) return false;
+
+        RemoveAtSlot(slot, denseIdx);
+        return true;
+    }
+
+    void IComponentTable.OnEntityDestroyed(int slotIndex)
+    {
+        if ((uint)slotIndex >= (uint)_sparse.Length) return;
+        int denseIdx = _sparse[slotIndex];
+        if (denseIdx >= 0)
+        {
+            RemoveAtSlot(slotIndex, denseIdx);
+        }
+    }
+
+    private void RemoveAtSlot(int slot, int denseIdx)
+    {
+        int lastIdx = --_count;
+        if (denseIdx != lastIdx)
+        {
+            EntityId movedEntity = _denseEntities[lastIdx];
+            _denseEntities[denseIdx] = movedEntity;
+            _denseValues[denseIdx] = _denseValues[lastIdx];
+            _sparse[movedEntity.SlotIndex] = denseIdx;
+        }
+        _sparse[slot] = -1;
+    }
+
+    void IComponentTable.Clear()
+    {
+        Array.Fill(_sparse, -1);
+        _count = 0;
+    }
+}

@@ -33,7 +33,7 @@ public sealed class TransformStorage
         _highWaterSlot = 0;
     }
 
-    public ActorId Allocate(in Transform initialLocal)
+    public EntityId Allocate(in Transform initialLocal)
     {
         if (_freeCount == 0)
             throw new InvalidOperationException($"TransformStorage capacity ({_nodes.Length}) exhausted.");
@@ -51,17 +51,20 @@ public sealed class TransformStorage
             Active = true
         };
         if (slot + 1 > _highWaterSlot) _highWaterSlot = slot + 1;
-        return new ActorId(slot, gen);
+        return new EntityId(slot, gen);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool IsValid(ActorId id) =>
+    public bool IsValid(EntityId id) =>
         id.IsValid && id.SlotIndex < _nodes.Length && _generations[id.SlotIndex] == id.Generation && _nodes[id.SlotIndex].Active;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ref TransformNode GetNodeRef(ActorId id) => ref _nodes[id.SlotIndex];
+    public ref TransformNode GetNodeRef(EntityId id) => ref _nodes[id.SlotIndex];
 
-    public void SetParent(ActorId child, ActorId parent)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ref TransformNode GetNodeBySlotRef(int slotIndex) => ref _nodes[slotIndex];
+
+    public void SetParent(EntityId child, EntityId parent)
     {
         if (!IsValid(child)) return;
         int parentSlot = parent.IsValid && IsValid(parent) && parent.SlotIndex != child.SlotIndex
@@ -71,7 +74,7 @@ public sealed class TransformStorage
         _nodes[child.SlotIndex].Dirty = true;
     }
 
-    public void Free(ActorId id)
+    public void Free(EntityId id)
     {
         if (!IsValid(id)) return;
         int slot = id.SlotIndex;
@@ -98,20 +101,25 @@ public sealed class TransformStorage
     /// </summary>
     public void PropagateWorldMatrices()
     {
-        for (int i = 0; i < _highWaterSlot; i++)
+        int limit = _highWaterSlot;
+        for (int i = 0; i < limit; i++)
         {
             ref var node = ref _nodes[i];
             if (!node.Active) continue;
             node.PreviousWorldMatrix = node.WorldMatrix;
-        }
-
-        // Resolve root nodes first, then children (supports arbitrary slot ordering)
-        for (int i = 0; i < _highWaterSlot; i++)
-        {
-            ref var node = ref _nodes[i];
-            if (!node.Active) continue;
-            node.WorldMatrix = ComputeWorldMatrix(i, depth: 0);
-            node.Dirty = false;
+            if (node.ParentSlot < 0)
+            {
+                if (node.Dirty)
+                {
+                    node.WorldMatrix = node.Local.ToMatrix();
+                    node.Dirty = false;
+                }
+            }
+            else
+            {
+                node.WorldMatrix = ComputeWorldMatrix(i, depth: 0);
+                node.Dirty = false;
+            }
         }
     }
 

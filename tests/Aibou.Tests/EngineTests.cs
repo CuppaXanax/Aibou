@@ -174,7 +174,81 @@ public sealed class EngineTests
 
         child.Destroy();
         host.Tick(1.0 / 60.0);
-        Assert.Equal(1, world.ActorCount);
+        Assert.Equal(1, world.EntityCount);
+    }
+
+    private struct VelocityData
+    {
+        public Vector3 Linear;
+    }
+
+    private sealed class VelocityIntegrationSystem : IWorldSystem
+    {
+        public TickPhase Phase => TickPhase.FixedPhysics;
+
+        public void Execute(Aibou.World.World world, float dt)
+        {
+            var table = world.Table<VelocityData>();
+            var velocities = table.Values;
+            var entities = table.Entities;
+            var transforms = world.Transforms;
+
+            for (int i = 0; i < velocities.Length; i++)
+            {
+                ref var node = ref transforms.GetNodeBySlotRef(entities[i].SlotIndex);
+                node.Local.Position += velocities[i].Linear * dt;
+                node.Dirty = true;
+            }
+        }
+    }
+
+    private sealed class HeroActor : Actor
+    {
+        public int TickCount { get; private set; }
+        public override void OnTick(float deltaTime) => TickCount++;
+    }
+
+    [Fact]
+    public void World_100kEntities_ZeroGcSimulationAndActorInterop()
+    {
+        const int count = 100_000;
+        var profiler = new FrameProfiler(128);
+        using IAibouHost host = AibouHostBuilder.Create()
+            .AddWorld(maxEntities: 131072)
+            .UseFrameMiddleware(_ => new FrameProfilerMiddleware(profiler))
+            .Build();
+
+        host.Start();
+        var world = host.Services.GetRequiredService<Aibou.World.World>();
+        world.AddSystem(new VelocityIntegrationSystem());
+
+        // Gear 1: Spawn 100,000 pure-DOD entities with unmanaged VelocityData (0 per-entity heap objects)
+        var velTable = world.Table<VelocityData>();
+        Entity first = default;
+        for (int i = 0; i < count; i++)
+        {
+            var e = world.Spawn();
+            if (i == 0) first = e;
+            velTable.Set(e.Id, new VelocityData { Linear = new Vector3(1.0f, 0.5f, -0.25f) });
+        }
+
+        // Gear 2: Spawn an AActor-style hero in the exact same World
+        var hero = world.SpawnActor<HeroActor>("Hero");
+        hero.Position = new Vector3(10, 0, 0);
+
+        Assert.Equal(count + 1, world.EntityCount);
+
+        // Warmup 5 frames, then measure 60 frames (= 6,000,000 entity updates!)
+        host.RunFrames(5, 1.0 / 60.0);
+        profiler.Reset();
+        host.RunFrames(60, 1.0 / 60.0);
+
+        var summary = profiler.ComputeSummary(warmupFramesToSkip: 0);
+        Assert.Equal(0, summary.TotalManagedAllocatedBytes);
+        Assert.Equal(0, summary.TotalGen0Collections);
+        Assert.True(first.Position.X > 1.0f);
+        Assert.Equal(65, hero.TickCount);
+        Assert.True(summary.AvgFrameMs < 25.0, $"Expected fast 100k entity tick, got {summary.AvgFrameMs:F2} ms");
     }
 
     private sealed class InMemoryTestProvider : IContentProvider

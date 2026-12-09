@@ -10,16 +10,17 @@ namespace Aibou.World.Components;
 /// <summary>
 /// Drives RenderScene.SunLight from an Actor component.
 /// </summary>
-public sealed class DirectionalLightComponent : ActorComponent
+public sealed class DirectionalLightComponent : IEntityBehavior
 {
+    public Entity Entity { get; set; }
     public Vector3 Direction { get; set; } = Vector3.Normalize(new Vector3(-0.35f, -0.55f, -0.75f));
     public Vector3 Color { get; set; } = new(1.0f, 0.96f, 0.90f);
     public float Intensity { get; set; } = 2.4f;
 
-    public override void OnSyncToEngine()
+    public void OnSyncToEngine()
     {
-        if (World.Renderer is null) return;
-        ref var light = ref World.Renderer.Scene.SunLight;
+        if (Entity.World.Renderer is null) return;
+        ref var light = ref Entity.World.Renderer.Scene.SunLight;
         light.Direction = Direction;
         light.Color = Color;
         light.Intensity = Intensity;

@@ -10,15 +10,17 @@ namespace Aibou.World.Components;
 /// <summary>
 /// Wraps Aibou.Animation's DeformationHandle on an Actor for skeletal playback and VRM expressions.
 /// </summary>
-public sealed class AnimatorComponent : ActorComponent
+public sealed class AnimatorComponent : IEntityBehavior
 {
+    public Entity Entity { get; set; }
     public DeformationHandle DeformationHandle { get; private set; }
     private Dictionary<string, int>? _expressionMap;
 
     public void BindModel(AssetHandle<AibouModel> modelHandle, int morphTargetCount = 3)
     {
-        var content = World.Services.GetRequiredService<IContentManager>();
-        var anim = World.Services.GetRequiredService<IAnimationSystem>();
+        var world = Entity.World;
+        var content = world.Services.GetRequiredService<IContentManager>();
+        var anim = world.Services.GetRequiredService<IAnimationSystem>();
         if (!content.TryGetModel(modelHandle, out var model) || model is null || !model.Skeleton.IsValid)
             return;
 
@@ -35,15 +37,15 @@ public sealed class AnimatorComponent : ActorComponent
         if (!DeformationHandle.IsValid || _expressionMap is null) return;
         if (_expressionMap.TryGetValue(expressionName, out int morphIdx))
         {
-            World.Animation?.SetMorphWeightOverride(DeformationHandle, morphIdx, weight);
+            Entity.World.Animation?.SetMorphWeightOverride(DeformationHandle, morphIdx, weight);
         }
     }
 
-    public override void OnDetach()
+    public void OnDetach()
     {
         if (DeformationHandle.IsValid)
         {
-            World.Animation?.DestroyInstance(DeformationHandle);
+            Entity.World.Animation?.DestroyInstance(DeformationHandle);
             DeformationHandle = DeformationHandle.None;
         }
     }
