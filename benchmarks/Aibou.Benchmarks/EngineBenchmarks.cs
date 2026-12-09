@@ -12,6 +12,9 @@ public class EngineBenchmarks
     private UnmanagedPool<Matrix4x4> _pool = null!;
     private Aibou.World.World _world = null!;
 
+    [Params(10_000, 50_000, 100_000)]
+    public int EntityCount;
+
     private struct Velocity
     {
         public Vector3 Linear;
@@ -25,7 +28,7 @@ public class EngineBenchmarks
         _world = new Aibou.World.World(maxEntities: 131072);
 
         var velTable = _world.Table<Velocity>();
-        for (int i = 0; i < 100_000; i++)
+        for (int i = 0; i < EntityCount; i++)
         {
             var e = _world.Spawn();
             velTable.Set(e.Id, new Velocity { Linear = new Vector3(1.0f, 0.5f, -0.25f) });
