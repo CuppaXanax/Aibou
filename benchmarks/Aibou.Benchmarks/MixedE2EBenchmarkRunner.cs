@@ -8,10 +8,13 @@ using Aibou.Content.Importers;
 using Aibou.Core.Diagnostics;
 using Aibou.Core.Hosting;
 using Aibou.Core.Jobs;
+using Aibou.Platform;
+using Aibou.Platform.Windows;
 using Aibou.Rendering;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
+using Aibou.Runtime;
 using Aibou.World;
 using Aibou.World.Components;
 
@@ -66,6 +69,105 @@ public static class MixedE2EBenchmarkRunner
 
         await RunAtResolutionAsync("1080p (1920x1080)", 1920, 1080);
         await RunAtResolutionAsync("4K    (3840x2160)", 3840, 2160);
+    }
+
+    public static void RunWindowed()
+    {
+        const uint width = 1280;
+        const uint height = 720;
+        string seedSanPath = @"D:\gamedev\aibou\assets\Seed-san.vrm";
+
+        using var scheduler = new JobScheduler();
+        var propPass = new GpuDrivenPropsOverlayPass(10_000, width, height);
+
+        using var host = AibouHostBuilder.Create()
+            .UseWindowsPlatform(o =>
+            {
+                o.Title = "Aibou E2E Stress — 100k ECS + 5x Seed-san VRM + 10k GPU-Driven Props | Drag Orbit, Wheel Zoom, ESC Exit";
+                o.Width = width;
+                o.Height = height;
+                o.Resizable = true;
+            })
+            .UseD3D12Rhi(o => { o.InitialWidth = width; o.InitialHeight = height; })
+            .AddContentSystem(o => { o.ContentRoot = Path.GetDirectoryName(seedSanPath) ?? AppContext.BaseDirectory; })
+            .AddContentProvider(_ => new SyntheticAssetProvider())
+            .AddAnimationSystem()
+            .AddStandard3DRenderer(o => { o.Width = width; o.Height = height; o.EnableTemporalJitter = false; })
+            .AddRenderPass(_ => propPass)
+            .AddWorld(maxEntities: 131072)
+            .AddRuntime()
+            .Build();
+
+        host.Start();
+        var platform = host.Services.GetRequiredService<IPlatformSubsystem>();
+        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var compiler = host.Services.GetRequiredService<IShaderCompiler>();
+        var content = host.Services.GetRequiredService<IContentManager>();
+        var world = host.Services.GetRequiredService<Aibou.World.World>();
+
+        world.AddSystem(new ParallelSimSystem(scheduler));
+
+        var velTable = world.Table<SimVelocity>();
+        for (int i = 0; i < 100_000; i++)
+        {
+            var e = world.Spawn();
+            velTable.Set(e.Id, new SimVelocity { Linear = new Vector3(0.5f, 0.1f, -0.25f) });
+        }
+
+        var vrmHandle = File.Exists(seedSanPath)
+            ? content.LoadModelAsync(seedSanPath).GetAwaiter().GetResult()
+            : content.LoadModelAsync("e2e://avatar.vrm").GetAwaiter().GetResult();
+
+        for (int i = 0; i < 5; i++)
+        {
+            var avatar = world.Spawn($"Avatar_{i}");
+            avatar.Position = new Vector3((i - 2) * 1.4f, 0f, 0f);
+            avatar.Set(RenderModelData.Create(vrmHandle, lodBias: 0.25f));
+        }
+
+        var animVrmHandle = content.LoadModelAsync("e2e://avatar.vrm").GetAwaiter().GetResult();
+        var animEntity = world.Spawn("AnimatedHero");
+        animEntity.Position = new Vector3(0f, 0.7f, 1.8f);
+        world.BindModelAnimation(animEntity, animVrmHandle);
+        animEntity.Set(RenderModelData.Create(animVrmHandle));
+
+        var cam = world.Spawn("MainCam");
+        cam.Set(CameraData.CreatePrimary(new Vector3(0f, 0.9f, 0f)));
+        var sun = world.Spawn("Sun");
+        sun.Set(DirectionalLightData.CreateDefault());
+
+        var pbrHandle = content.LoadModelAsync("e2e://prop.glb").GetAwaiter().GetResult();
+        content.TryGetModel(pbrHandle, out var propModel);
+        content.TryGetMesh(propModel!.Meshes[0], out var propMesh);
+        propPass.Initialize(rhi, compiler, propMesh!);
+
+        float yaw = 0.0f, pitch = 0.18f, dist = 6.5f;
+        bool userInteracted = false;
+
+        Console.WriteLine("Live E2E window running (100k ECS + 5x Seed-san + 10k GPU-driven props)...");
+        host.RunWithWindow(dt =>
+        {
+            var input = platform.Input;
+            if (input.WasKeyPressed(KeyCode.Escape)) platform.Window.Dispose();
+            if (input.IsMouseButtonDown(MouseButton.Left))
+            {
+                userInteracted = true;
+                yaw -= input.MouseDelta.X * 0.008f;
+                pitch = System.Math.Clamp(pitch + input.MouseDelta.Y * 0.006f, -1.2f, 1.2f);
+            }
+            if (MathF.Abs(input.ScrollWheelDelta) > 0.001f)
+            {
+                dist = System.Math.Clamp(dist - input.ScrollWheelDelta * 0.35f, 1.5f, 25.0f);
+            }
+            if (!userInteracted) yaw += (float)dt * 0.35f;
+
+            cam.Position = new Vector3(
+                MathF.Sin(yaw) * MathF.Cos(pitch) * dist,
+                0.9f + MathF.Sin(pitch) * dist,
+                MathF.Cos(yaw) * MathF.Cos(pitch) * dist);
+        });
+
+        propPass.Dispose(rhi);
     }
 
     private static async Task RunAtResolutionAsync(string label, uint width, uint height)

@@ -21,6 +21,11 @@ public static class Program
             await GpuDrivenStressRunner.RunAllAsync();
             return;
         }
+        if (args.Contains("--e2e-window"))
+        {
+            MixedE2EBenchmarkRunner.RunWindowed();
+            return;
+        }
         if (args.Contains("--e2e"))
         {
             await MixedE2EBenchmarkRunner.RunAsync();
