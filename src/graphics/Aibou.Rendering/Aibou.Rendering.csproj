@@ -6,6 +6,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\core\Aibou.Core\Aibou.Core.csproj" />
     <ProjectReference Include="..\Aibou.Rhi\Aibou.Rhi.csproj" />
-    <ProjectReference Include="..\..\content\Aibou.Content\Aibou.Content.csproj" />
+    <ProjectReference Include="..\..\core\Aibou.Content\Aibou.Content.csproj" />
   </ItemGroup>
 </Project>
