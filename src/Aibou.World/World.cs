@@ -1,12 +1,16 @@
 using Aibou.Animation;
+using Aibou.Content;
+using Aibou.Content.Assets;
 using Aibou.Core.Hosting;
 using Aibou.Core.Math;
 using Aibou.Rendering;
+using Aibou.World.Components;
+using Aibou.World.Systems;
 
 namespace Aibou.World;
 
 /// <summary>
-/// Manages entity lifetimes, spatial hierarchies, typed component tables, attached behaviors, and deterministic simulation tick phases.
+/// Manages entity lifetimes, spatial hierarchies, typed unmanaged component tables, optional <see cref="Actor"/> scripts, and deterministic simulation tick phases.
 /// Each frame executes in order: <see cref="TickPhase.PrePhysics"/>, fixed-timestep <see cref="TickPhase.FixedPhysics"/>, <see cref="TickPhase.PostPhysics"/>, world-matrix propagation, <see cref="TickPhase.RenderSync"/>, and deferred entity destruction.
 /// </summary>
 public sealed class World : IEngineSubsystem
@@ -19,15 +23,15 @@ public sealed class World : IEngineSubsystem
     private readonly List<IWorldSystem> _postPhysicsSystems = [];
     private readonly List<IWorldSystem> _renderSyncSystems = [];
 
-    private readonly List<IEntityBehavior> _behaviors = [];
-    private readonly Dictionary<int, List<IEntityBehavior>> _entityBehaviors = new();
+    private readonly List<Actor> _actors = [];
+    private readonly Dictionary<int, Actor> _entityActors = new();
     private readonly List<EntityId> _pendingDespawn = [];
     private readonly Dictionary<int, string> _names = new();
 
     private float _fixedAccumulator;
 
     public string Name => "Aibou.World";
-    public int ExecutionOrder => -20; // Runs before Animation (-10) and Rendering (100)
+    public int ExecutionOrder => -20;
 
     public TransformStorage Transforms { get; }
     public IAibouServiceProvider Services { get; private set; } = null!;
@@ -50,6 +54,11 @@ public sealed class World : IEngineSubsystem
         Services = services;
         Renderer = services.GetService<RendererSubsystem>();
         Animation = services.GetService<IAnimationSystem>();
+
+        if (Renderer is not null)
+        {
+            AddSystem(new RenderSyncSystem());
+        }
     }
 
     public Entity Spawn(string? name = null, Transform? initialTransform = null)
@@ -65,17 +74,40 @@ public sealed class World : IEngineSubsystem
     public TActor SpawnActor<TActor>(string? name = null, Transform? initialTransform = null) where TActor : Actor, new()
     {
         Entity entity = Spawn(name ?? typeof(TActor).Name, initialTransform);
-        var actor = new TActor { Name = name ?? typeof(TActor).Name };
-        AddBehavior(entity.Id, actor);
+        var actor = new TActor { Entity = entity, Name = name ?? typeof(TActor).Name };
+        _actors.Add(actor);
+        _entityActors[entity.Id.SlotIndex] = actor;
+        actor.OnSpawn();
         return actor;
     }
 
     public Actor SpawnActor(string? name = null, Transform? initialTransform = null)
     {
         Entity entity = Spawn(name ?? "Actor", initialTransform);
-        var actor = new Actor { Name = name ?? "Actor" };
-        AddBehavior(entity.Id, actor);
+        var actor = new Actor { Entity = entity, Name = name ?? "Actor" };
+        _actors.Add(actor);
+        _entityActors[entity.Id.SlotIndex] = actor;
+        actor.OnSpawn();
         return actor;
+    }
+
+    /// <summary>
+    /// Creates an animation instance for the specified model's skeleton and attaches its <see cref="AnimatorData"/> to the entity.
+    /// </summary>
+    public bool BindModelAnimation(Entity entity, AssetHandle<AibouModel> modelHandle, int morphTargetCount = 3)
+    {
+        if (Animation is null) return false;
+        var content = Services.GetRequiredService<IContentManager>();
+        if (!content.TryGetModel(modelHandle, out var model) || model is null || !model.Skeleton.IsValid)
+            return false;
+
+        var defHandle = Animation.CreateInstance(model.Skeleton, morphTargetCount);
+        if (model.Animations.Length > 0)
+        {
+            Animation.PlayClip(defHandle, model.Animations[0], loop: true);
+        }
+        entity.Set(new AnimatorData(defHandle));
+        return true;
     }
 
     public bool IsAlive(EntityId id) => Transforms.IsValid(id);
@@ -106,36 +138,6 @@ public sealed class World : IEngineSubsystem
         }
     }
 
-    public T AddBehavior<T>(EntityId id) where T : class, IEntityBehavior, new() =>
-        AddBehavior(id, new T());
-
-    public T AddBehavior<T>(EntityId id, T behavior) where T : class, IEntityBehavior
-    {
-        if (!IsAlive(id))
-            throw new InvalidOperationException($"Cannot attach behavior to dead/invalid entity {id}.");
-
-        behavior.Entity = new Entity(this, id);
-        _behaviors.Add(behavior);
-        if (!_entityBehaviors.TryGetValue(id.SlotIndex, out var list))
-        {
-            list = new List<IEntityBehavior>(2);
-            _entityBehaviors[id.SlotIndex] = list;
-        }
-        list.Add(behavior);
-        behavior.OnAttach();
-        return behavior;
-    }
-
-    public T? GetBehavior<T>(EntityId id) where T : class, IEntityBehavior
-    {
-        if (!_entityBehaviors.TryGetValue(id.SlotIndex, out var list)) return null;
-        for (int i = 0; i < list.Count; i++)
-        {
-            if (list[i] is T match) return match;
-        }
-        return null;
-    }
-
     public void Despawn(EntityId id)
     {
         if (!IsAlive(id)) return;
@@ -146,14 +148,12 @@ public sealed class World : IEngineSubsystem
     {
         float dt = IsPaused ? 0f : (float)context.DeltaTimeSeconds * TimeScale;
 
-        // 1. PrePhysics systems and attached behavior ticks
         RunSystems(_prePhysicsSystems, dt);
-        for (int i = 0; i < _behaviors.Count; i++)
+        for (int i = 0; i < _actors.Count; i++)
         {
-            _behaviors[i].OnTick(dt);
+            _actors[i].OnTick(dt);
         }
 
-        // 2. Deterministic FixedPhysics accumulator
         if (dt > 0f && _fixedPhysicsSystems.Count > 0 && FixedTimestep > 0f)
         {
             _fixedAccumulator = System.Math.Min(_fixedAccumulator + dt, FixedTimestep * 4f);
@@ -164,20 +164,9 @@ public sealed class World : IEngineSubsystem
             }
         }
 
-        // 3. PostPhysics systems (camera follow, constraints, procedural motion)
         RunSystems(_postPhysicsSystems, dt);
-
-        // 4. Contiguous DOD transform hierarchy propagation (0 managed allocations)
         Transforms.PropagateWorldMatrices();
-
-        // 5. RenderSync systems + behavior engine sync (0 managed allocations)
         RunSystems(_renderSyncSystems, dt);
-        for (int i = 0; i < _behaviors.Count; i++)
-        {
-            _behaviors[i].OnSyncToEngine();
-        }
-
-        // 6. Deferred safe despawn
         FlushPendingDespawns();
     }
 
@@ -193,20 +182,22 @@ public sealed class World : IEngineSubsystem
     {
         if (_pendingDespawn.Count == 0) return;
 
+        var animTable = Table<AnimatorData>();
         for (int i = 0; i < _pendingDespawn.Count; i++)
         {
             EntityId id = _pendingDespawn[i];
             if (!Transforms.IsValid(id)) continue;
 
             int slot = id.SlotIndex;
-            if (_entityBehaviors.Remove(slot, out var list))
+            if (_entityActors.Remove(slot, out var actor))
             {
-                for (int b = list.Count - 1; b >= 0; b--)
-                {
-                    var beh = list[b];
-                    beh.OnDetach();
-                    _behaviors.Remove(beh);
-                }
+                actor.OnDestroy();
+                _actors.Remove(actor);
+            }
+
+            if (animTable.Has(id))
+            {
+                Animation?.DestroyInstance(animTable.GetRef(id).Handle);
             }
 
             for (int t = 0; t < _tableList.Count; t++)
@@ -222,12 +213,12 @@ public sealed class World : IEngineSubsystem
 
     public void Shutdown()
     {
-        for (int i = _behaviors.Count - 1; i >= 0; i--)
+        for (int i = _actors.Count - 1; i >= 0; i--)
         {
-            _behaviors[i].OnDetach();
+            _actors[i].OnDestroy();
         }
-        _behaviors.Clear();
-        _entityBehaviors.Clear();
+        _actors.Clear();
+        _entityActors.Clear();
         _pendingDespawn.Clear();
         _names.Clear();
         for (int t = 0; t < _tableList.Count; t++)

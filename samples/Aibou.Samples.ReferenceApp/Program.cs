@@ -239,12 +239,12 @@ public static class Program
         var content = host.Services.GetRequiredService<IContentManager>();
         var world = host.Services.GetRequiredService<Aibou.World.World>();
 
-        // Spawn camera & directional light actors using Aibou.World
-        var cameraActor = world.SpawnActor("MainCamera");
-        var cameraComp = cameraActor.AddComponent<CameraComponent>();
+        // Spawn camera & directional light entities using pure ECS data components
+        var camera = world.Spawn("MainCamera");
+        camera.Set(CameraData.CreatePrimary());
 
-        var sunActor = world.SpawnActor("SunLight");
-        sunActor.AddComponent<DirectionalLightComponent>();
+        var sun = world.Spawn("SunLight");
+        sun.Set(DirectionalLightData.CreateDefault());
 
         Console.WriteLine($"Launching live D3D12 window on {rhi.Capabilities.AdapterName}...");
         Console.WriteLine($"Loading VRM asynchronously: {vrmPath}");
@@ -266,13 +266,13 @@ public static class Program
                 var modelHandle = loadTask.GetAwaiter().GetResult();
                 if (content.TryGetModel(modelHandle, out var model) && model is not null)
                 {
-                    var avatarActor = world.SpawnActor(model.Name);
-                    avatarActor.AddComponent<ModelComponent>().SetModel(modelHandle, lodBias: 0.25f);
+                    var avatar = world.Spawn(model.Name);
+                    avatar.Set(RenderModelData.Create(modelHandle, lodBias: 0.25f));
 
                     center = model.Bounds.Center;
                     radius = System.Math.Max(0.4f, model.Bounds.Extents.Length());
                     window.ZoomDistance = radius * 2.2f;
-                    Console.WriteLine($"Loaded '{model.Name}' into Actor '{avatarActor.Name}': {model.Primitives.Length} primitives, {model.Materials.Length} materials.");
+                    Console.WriteLine($"Loaded '{model.Name}' into Entity {avatar.Id}: {model.Primitives.Length} primitives, {model.Materials.Length} materials.");
                 }
             }
 
@@ -289,11 +289,11 @@ public static class Program
             float pitch = window.PitchRadians;
             float dist = window.ZoomDistance;
 
-            cameraActor.Position = center + new Vector3(
+            camera.Position = center + new Vector3(
                 MathF.Sin(yaw) * MathF.Cos(pitch) * dist,
                 MathF.Sin(pitch) * dist,
                 MathF.Cos(yaw) * MathF.Cos(pitch) * dist);
-            cameraComp.LookAtTarget = center + new Vector3(0, radius * 0.08f, 0);
+            camera.GetRef<CameraData>().LookAtTarget = center + new Vector3(0, radius * 0.08f, 0);
 
             host.Tick(dt);
         }

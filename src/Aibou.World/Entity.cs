@@ -4,7 +4,7 @@ namespace Aibou.World;
 
 /// <summary>
 /// Provides a lightweight, non-allocating handle to an entity within a <see cref="World"/>.
-/// Exposes transform properties, unmanaged component table access, and managed behavior attachment for the referenced <see cref="EntityId"/>.
+/// Exposes transform properties and unmanaged component table access for the referenced <see cref="EntityId"/>.
 /// </summary>
 public readonly struct Entity : IEquatable<Entity>
 {
@@ -57,16 +57,10 @@ public readonly struct Entity : IEquatable<Entity>
     public void SetParent(Entity parent) => World.Transforms.SetParent(Id, parent.IsAlive ? parent.Id : EntityId.Invalid);
     public void ClearParent() => World.Transforms.SetParent(Id, EntityId.Invalid);
 
-    // Unmanaged sparse-set component access
     public void Set<T>(in T value) where T : unmanaged => World.Table<T>().Set(Id, value);
     public bool Has<T>() where T : unmanaged => World.Table<T>().Has(Id);
     public ref T GetRef<T>() where T : unmanaged => ref World.Table<T>().GetRef(Id);
     public bool Remove<T>() where T : unmanaged => World.Table<T>().Remove(Id);
-
-    // Managed behavior attachments
-    public T AddBehavior<T>() where T : class, IEntityBehavior, new() => World.AddBehavior<T>(Id);
-    public T AddBehavior<T>(T behavior) where T : class, IEntityBehavior => World.AddBehavior(Id, behavior);
-    public T? GetBehavior<T>() where T : class, IEntityBehavior => World.GetBehavior<T>(Id);
 
     public void Destroy() => World?.Despawn(Id);
 

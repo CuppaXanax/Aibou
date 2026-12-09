@@ -158,10 +158,8 @@ public sealed class EngineTests
         var child = world.SpawnActor("AvatarChild");
         child.SetParent(root);
         child.Position = new Vector3(0f, 1.5f, 0f);
-        var animComp = child.AddComponent<AnimatorComponent>();
-        animComp.BindModel(modelHandle);
-        var modelComp = child.AddComponent<ModelComponent>();
-        modelComp.SetModel(modelHandle);
+        world.BindModelAnimation(child.Entity, modelHandle);
+        child.Set(RenderModelData.Create(modelHandle));
 
         host.RunFrames(15);
         Assert.Equal(new Vector3(2f, 1.5f, 0f), child.WorldMatrix.Translation);

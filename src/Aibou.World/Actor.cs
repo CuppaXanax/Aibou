@@ -3,17 +3,17 @@ using System.Numerics;
 namespace Aibou.World;
 
 /// <summary>
-/// Provides an object-oriented gameplay facade bound to an <see cref="World.Entity"/>.
+/// Provides an optional object-oriented gameplay facade bound to an <see cref="World.Entity"/>.
 /// All transform and component state is stored in the owning <see cref="World"/>; this type holds no duplicate spatial data.
 /// </summary>
-public class Actor : IEntityBehavior
+public class Actor
 {
     private Entity _entity;
 
     public Entity Entity
     {
         get => _entity;
-        set => _entity = value;
+        internal set => _entity = value;
     }
     public EntityId Id => _entity.Id;
     public World World => _entity.World;
@@ -40,25 +40,19 @@ public class Actor : IEntityBehavior
         set => _entity.Scale = value;
     }
 
-    public Matrix4x4 WorldMatrix => Entity.WorldMatrix;
+    public Matrix4x4 WorldMatrix => _entity.WorldMatrix;
 
-    public void SetParent(Actor? parent) => Entity.SetParent(parent is not null ? parent.Entity : default);
-    public void SetParent(Entity parent) => Entity.SetParent(parent);
+    public void SetParent(Actor? parent) => _entity.SetParent(parent is not null ? parent.Entity : default);
+    public void SetParent(Entity parent) => _entity.SetParent(parent);
 
-    public T AddComponent<T>() where T : class, IEntityBehavior, new() => Entity.AddBehavior<T>();
-    public T AddComponent<T>(T component) where T : class, IEntityBehavior => Entity.AddBehavior(component);
-    public T? GetComponent<T>() where T : class, IEntityBehavior => Entity.GetBehavior<T>();
+    public void Set<T>(in T value) where T : unmanaged => _entity.Set(value);
+    public bool Has<T>() where T : unmanaged => _entity.Has<T>();
+    public ref T GetRef<T>() where T : unmanaged => ref _entity.GetRef<T>();
+    public bool Remove<T>() where T : unmanaged => _entity.Remove<T>();
 
-    public void SetData<T>(in T value) where T : unmanaged => Entity.Set(value);
-    public ref T GetDataRef<T>() where T : unmanaged => ref Entity.GetRef<T>();
-
-    public void Destroy() => Entity.Destroy();
+    public void Destroy() => _entity.Destroy();
 
     public virtual void OnSpawn() { }
     public virtual void OnTick(float deltaTime) { }
     public virtual void OnDestroy() { }
-
-    void IEntityBehavior.OnAttach() => OnSpawn();
-    void IEntityBehavior.OnTick(float deltaTime) => OnTick(deltaTime);
-    void IEntityBehavior.OnDetach() => OnDestroy();
 }
