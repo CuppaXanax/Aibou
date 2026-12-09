@@ -204,7 +204,7 @@ public static class EcsScaleRunner
         long procAlloc = GC.GetTotalAllocatedBytes(precise: true) - allocBefore;
         double mtMs = (t3 - t2) * 1000.0 / Stopwatch.Frequency / iters;
 
-        Console.WriteLine($"{"4. Mixed World (100k sim + 10k rendered)",-46} | {stMs,5:F2} ms | {mtMs,8:F2} ms | {1000.0 / mtMs,7:F0} | {procAlloc,8} B");
+        Console.WriteLine($"{"4. Mixed World (100k sim + 10k mat CPU-only)",-46} | {stMs,5:F2} ms | {mtMs,8:F2} ms | {1000.0 / mtMs,7:F0} | {procAlloc,8} B");
     }
 
     private static void Measure(string label, JobScheduler scheduler, int count, int batch, JobRangeDelegate mtJob, Action stAction)

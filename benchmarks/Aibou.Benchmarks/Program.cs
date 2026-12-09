@@ -21,6 +21,11 @@ public static class Program
             await GpuDrivenStressRunner.RunAllAsync();
             return;
         }
+        if (args.Contains("--e2e"))
+        {
+            await MixedE2EBenchmarkRunner.RunAsync();
+            return;
+        }
 
         BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args);
     }
