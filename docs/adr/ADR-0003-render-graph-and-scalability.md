@@ -1,0 +1,32 @@
+# ADR-0003: Extensible Render Graph and Scalability Toward UE5-Class Features
+
+## Status
+Accepted
+
+## Context
+Modern AAA renderers compose dozens of passes (shadow maps, visibility/G-buffer, deferred/forward lighting, ray-traced GI/reflections, temporal AA/upscaling, post-processing) while allowing middleware and game teams to inject custom passes without modifying core engine code.
+
+## Decision
+
+### 1. Extensible Render Graph (`Aibou.Rendering.RenderGraph`)
+- Each frame, registered `IRenderPass` instances declare their resource reads, writes, render targets, and transient allocations via `RenderGraphBuilder`.
+- The graph compiles a deterministic pass execution order, synthesizes minimal `RhiResourceBarrier` transitions, and aliases transient GPU textures whose lifetimes do not overlap.
+- All graph nodes, edges, and barrier arrays are backed by pre-allocated arrays / `LinearArena` storage reset per frame — **0 managed allocations** in steady state.
+- Third-party and application passes implement the public `IRenderPass` interface and register via `AibouHostBuilder.AddRenderPass<T>()` with explicit ordering anchors (`Before`, `After`, `Stage`).
+
+### 2. Forward, Deferred, and Hybrid Strategies
+- `RendererOptions.Strategy` supports `Forward`, `Deferred`, and `Hybrid` (opaque G-buffer + forward transparent/NPR MToon).
+- Material shaders are decoupled via `MaterialShadingModel` (`PbrMetallicRoughness`, `MToon`, `Unlit`, `Custom`), allowing PBR glTF assets and NPR VRM avatars to coexist in the same scene and receive unified lighting, shadows, and post-processing.
+
+### 3. Virtualized Geometry & LOD Path
+- `AibouMesh` stores conventional LOD levels (`MeshLod[]` with bounding spheres and screen-space error thresholds) **plus** an optional `MeshletClusterData` representation (64-vertex / 124-triangle clusters, bounding cones, and parent/child error DAG metadata).
+- The GPU instance buffer layout (`GpuInstanceData`) uses bindless geometry buffer indices and indirect draw arguments (`DrawIndexedIndirectCommand`), ensuring a future GPU-driven visibility culling + meshlet/software-rasterization pass slots directly into the Render Graph without changing the asset or RHI resource model.
+
+### 4. Ray Tracing & Temporal Rendering Path
+- Every renderable instance carries `WorldMatrix` and `PreviousWorldMatrix`; animated instances carry both current and previous frame skinning palettes (`DeformationFrameData`).
+- The Render Graph includes a motion-vector output target and jittered camera projection matrices (`TemporalState`), providing the foundation for TAA, FSR/DLSS/XeSS upscaling, and temporal denoising.
+- `IRhiDevice` exposes `RhiAccelerationStructureHandle` and `RayTracingTier` capabilities; `AibouMesh` and `RenderInstance` reserve BLAS/TLAS handles so hybrid RT shadows/reflections/GI can be enabled per feature tier without coupling lighting exclusively to rasterization or RT.
+
+## Consequences
+- **Positive:** Independent passes compose cleanly; clear, verifiable architectural runway to Nanite-like virtualized geometry and Lumen-like hybrid RT lighting.
+- **Negative:** Render Graph compilation adds a small fixed CPU cost per frame (~50–150 µs), mitigated by zero-alloc pooled graph structures.

@@ -1,0 +1,113 @@
+# Aibou Engine Architecture
+
+Aibou is a general-purpose, managed-first game engine written in modern C# and .NET 10. It combines Unreal-class systems architecture, XNA-like developer ergonomics, ASP.NET Core-inspired composability, and a COM-inspired binary ABI for native consumption via Native AOT.
+
+## Subsystem Dependency Graph
+
+```
+                    +------------------------------------+
+                    |     Aibou.Samples.ReferenceApp     |  (Managed C# consumer, public API only)
+                    +-----------------+------------------+
+                                      |
+          +---------------------------+---------------------------+
+          |                           |                           |
+          v                           v                           v
++-------------------+       +-------------------+       +-------------------+
+|  Aibou.Rendering  |       |   Aibou.Content   |       |  Aibou.Animation  |
+|  (Render Graph,   |       |  (Assets, Handles,|       |  (Skeletons, Clips|
+|   PBR/MToon,      |       |   Async Streaming,|       |   Blending, Morphs|
+|   LOD, PostFX)    |       |   glTF/VRM Import)|       |   Pose Contracts) |
++----+----+---------+       +---------+---------+       +---------+---------+
+     |    |                           |                           |
+     |    | (consumes IDeformationProvider / PoseSnapshot)        |
+     |    +---------------------------+---------------------------+
+     |                                |
+     v                                |
++-------------------+                 |
+|     Aibou.Rhi     |                 |
+| (Device, Queues,  |                 |
+|  Bindless, Shaders|                 |
+|  RT/Meshlet ABI)  |                 |
++---------+---------+                 |
+          ^                           |
+          | (implements)              |
++---------+---------+                 |
+|  Aibou.Rhi.D3D12  |                 |
+| (Direct3D 12 +    |                 |
+|  DXC Backend)     |                 |
++---------+---------+                 |
+          |                           |
+          +-------------+-------------+
+                        |
+                        v
+            +-----------------------+
+            |      Aibou.Core       |
+            | (Hosting/DI, Arenas,  |
+            |  Pools, Fixed Queues, |
+            |  Budgets, Telemetry)  |
+            +-----------+-----------+
+                        |
+                        v
+            +-----------------------+
+            |  Aibou.Abstractions   |
+            | (Cross-subsystem      |
+            |  contracts & spatial  |
+            |  primitives)          |
+            +-----------------------+
+
+Native Consumption Path (Same Engine Implementation):
+
++-------------------+     +-------------------+
+|   Rust Consumer   |     |   C++ Consumer    |
+|  (RAII Wrapper)   |     |  (ComPtr Wrapper) |
++---------+---------+     +---------+---------+
+          |                         |
+          +------------+------------+
+                       | C ABI (aibou_abi.h: IAibouUnknown / vtables)
+                       v
+            +-----------------------+
+            |  Aibou.Interop.Native |  (Native AOT DLL: Aibou.Native.dll)
+            |  (COM-style VTables,  |  --> wraps exact same AibouHost,
+            |   UnmanagedCallersOnly|      ContentManager, Animation, Renderer)
+            +-----------------------+
+```
+
+## Layering Invariants
+
+1. **Zero circular dependencies.** `Aibou.Core` has no dependencies on rendering, content, or animation.
+2. **Backend isolation.** `Aibou.Rendering` depends only on `Aibou.Rhi` contracts, never on `Aibou.Rhi.D3D12`. Replacing D3D12 with Vulkan requires registering a different `IRhiDevice` implementation at host startup.
+3. **Animation independence.** `Aibou.Animation` has zero dependency on `Aibou.Rendering` or `Aibou.Rhi`. Rendering consumes evaluated bone palettes and morph weights exclusively through `IDeformationProvider` and `DeformationFrameData` (containing both current and previous frame poses for temporal motion vectors).
+4. **Source-to-runtime separation.** `Aibou.Content` isolates importers (`glTF 2.0`, `VRM 1.0`) from runtime representations (`AibouMesh`, `AibouMaterial`, `AibouSkeleton`, `AibouAnimationClip`). Runtime formats are binary-serializable (`.aiboubin`) and support offline cooking.
+5. **Unopinionated core, composable gameplay layers.** The core engine imposes no mandatory ECS, scene graph, node hierarchy, or editor; composable gameplay systems layer cleanly on top of `Aibou.Abstractions` and `Aibou.Core` in subsequent milestones.
+6. **Single engine implementation.** `Aibou.Interop.Native` compiles the exact same managed engine assemblies with Native AOT into a shared library exposing COM-inspired vtables.
+
+## Memory Domains & Static Provisioning
+
+Aibou partitions memory into explicit, budgeted domains tracked by `MemoryBudgetTracker`:
+
+| Domain | Backing Store | Lifecycle | Steady-State GC Impact |
+|---|---|---|---|
+| **Managed Transient** | Gameplay/app heap | Standard .NET GC | Engine allocates **0 bytes/frame** in steady state; gameplay is free to write idiomatic C#. |
+| **Unmanaged Frame Arena** | `NativeMemory.AlignedAlloc` (`LinearArena`) | Reset once per frame | Zero GC pressure; used for draw packets, render graph transient tables, bone palettes, and barrier lists. |
+| **Unmanaged Persistent Pool** | `UnmanagedPool<T>` (generational handles) | Explicit create/destroy | Fixed-capacity contiguous storage for GPU resource descriptors, mesh headers, and animation instances. |
+| **GPU Upload Ring** | Mapped D3D12 `UPLOAD` heap | Triple-buffered per frame | Bounded ring buffer with fence retirement; dynamic uploads respect explicit frame transfer budgets. |
+| **GPU Resident** | D3D12 `DEFAULT` heap | Explicit residency & eviction | Budgeted VRAM pools for meshes, textures, acceleration structures, and transient render graph targets. |
+
+## Hosting & Frame Lifecycle
+
+Inspired by ASP.NET Core:
+
+```csharp
+var host = AibouHost.CreateBuilder()
+    .UseD3D12Rhi(options => { options.EnableValidation = true; })
+    .AddContentSystem(options => { options.MemoryBudgetBytes = 512 * 1024 * 1024; })
+    .AddAnimationSystem()
+    .AddRenderer(options => { options.Strategy = RenderStrategy.ForwardPlus; })
+    .AddContentProvider<MyCustomContentProvider>()
+    .AddRenderPass<MyCustomPostPass>()
+    .UseFrameMiddleware<FrameProfilerMiddleware>()
+    .Build();
+```
+
+- **Cold path (startup):** Service registration, capability negotiation, subsystem initialization, and pipeline compilation.
+- **Hot path (per-frame):** Pre-resolved subsystem arrays and compiled middleware delegates execute with zero dictionary lookups, zero reflection, and zero managed allocations.
