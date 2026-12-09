@@ -1,6 +1,6 @@
 # Aibou: A Modern Managed Game Engine
 
-Aibou explores the feasibility of a general-purpose, AAA-capable game engine written primarily in modern C# and .NET 10 — combining Unreal-class systems architecture, XNA-like developer ergonomics, ASP.NET Core-inspired composability, and a COM-inspired binary ABI for native consumption via Native AOT.
+Aibou explores the feasibility of a general-purpose, AAA-capable game engine written primarily in modern C# and .NET 11 — combining Unreal-class systems architecture, XNA-like developer ergonomics, ASP.NET Core-inspired composability, and a COM-inspired binary ABI for native consumption via Native AOT.
 
 ## Solution Structure
 

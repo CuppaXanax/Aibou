@@ -45,7 +45,7 @@ using CreateEngineFn = AibouResult(__stdcall*)(const AibouEngineConfig*, IAibouE
 int main(int argc, char** argv) {
     const char* dllPath = argc > 1
         ? argv[1]
-        : "D:\\gamedev\\aibou\\src\\Aibou.Interop.Native\\bin\\arm64\\Release\\net10.0\\win-arm64\\publish\\Aibou.Interop.Native.dll";
+        : "D:\\gamedev\\aibou\\src\\Aibou.Interop.Native\\bin\\arm64\\Release\\net11.0\\win-arm64\\publish\\Aibou.Interop.Native.dll";
 
     std::printf("=== Aibou C++20 Native Consumer (COM-Inspired Native AOT ABI) ===\n");
     HMODULE mod = LoadLibraryA(dllPath);

@@ -178,7 +178,7 @@ impl Drop for AibouEngine {
 fn main() {
     let dll_path = std::env::args()
         .nth(1)
-        .unwrap_or_else(|| r"D:\gamedev\aibou\src\Aibou.Interop.Native\bin\arm64\Release\net10.0\win-arm64\publish\Aibou.Interop.Native.dll".to_string());
+        .unwrap_or_else(|| r"D:\gamedev\aibou\src\Aibou.Interop.Native\bin\arm64\Release\net11.0\win-arm64\publish\Aibou.Interop.Native.dll".to_string());
 
     println!("=== Aibou Rust Native Consumer (COM-Inspired Native AOT ABI) ===");
     let engine = AibouEngine::create(&dll_path, 640, 360).expect("Failed to create Aibou engine");
