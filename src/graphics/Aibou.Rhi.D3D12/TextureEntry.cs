@@ -52,6 +52,7 @@ internal unsafe struct TextureEntry
     public int RtvIndex;
     public int DsvIndex;
     public BindlessDescriptorIndex BindlessIndex;
+    public BindlessDescriptorIndex BindlessUavIndex;
     public bool IsSwapChainBackBuffer;
     public bool Active;
 }

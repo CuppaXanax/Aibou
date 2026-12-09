@@ -319,6 +319,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         // Slot 4: Descriptor table (t0..t4095, space1) - Bindless SRV heap
         // Slot 5: Root UAV (u0, space0) - Primary RWStructuredBuffer (Visible instances / compute output)
         // Slot 6: Root UAV (u1, space0) - Secondary RWStructuredBuffer (Indirect draw args)
+        // Slot 7: Descriptor table (u0..u4095, space2) - Bindless UAV texture heap (Hi-Z, compute outputs)
         D3D12_DESCRIPTOR_RANGE bindlessRange = new()
         {
             RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV,
@@ -327,8 +328,16 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
             RegisterSpace = 1,
             OffsetInDescriptorsFromTableStart = 0
         };
+        D3D12_DESCRIPTOR_RANGE bindlessUavRange = new()
+        {
+            RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_UAV,
+            NumDescriptors = MaxBindlessDescriptors,
+            BaseShaderRegister = 0,
+            RegisterSpace = 2,
+            OffsetInDescriptorsFromTableStart = 0
+        };
 
-        D3D12_ROOT_PARAMETER* rootParams = stackalloc D3D12_ROOT_PARAMETER[7];
+        D3D12_ROOT_PARAMETER* rootParams = stackalloc D3D12_ROOT_PARAMETER[8];
         rootParams[0] = new D3D12_ROOT_PARAMETER
         {
             ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS,
@@ -371,6 +380,12 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
             ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL,
             Descriptor = new D3D12_ROOT_DESCRIPTOR { ShaderRegister = 1, RegisterSpace = 0 }
         };
+        rootParams[7] = new D3D12_ROOT_PARAMETER
+        {
+            ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
+            ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL,
+            DescriptorTable = new D3D12_ROOT_DESCRIPTOR_TABLE { NumDescriptorRanges = 1, pDescriptorRanges = &bindlessUavRange }
+        };
 
         D3D12_STATIC_SAMPLER_DESC* samplers = stackalloc D3D12_STATIC_SAMPLER_DESC[2];
         samplers[0] = new D3D12_STATIC_SAMPLER_DESC
@@ -400,7 +415,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
 
         var rootDesc = new D3D12_ROOT_SIGNATURE_DESC
         {
-            NumParameters = 7,
+            NumParameters = 8,
             pParameters = rootParams,
             NumStaticSamplers = 2,
             pStaticSamplers = samplers,
@@ -895,6 +910,10 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         if (id >= MaxTextures) throw new InvalidOperationException("D3D12 texture table exhausted.");
 
         DXGI_FORMAT dxgiFormat = ToDxgiFormat(desc.Format);
+        bool depthWithSrv = desc.Format == RhiFormat.D32_Float &&
+                            (desc.Usage & RhiTextureUsage.DepthStencil) != 0 &&
+                            (desc.Usage & RhiTextureUsage.ShaderResource) != 0;
+        DXGI_FORMAT resourceFormat = depthWithSrv ? DXGI_FORMAT_R32_TYPELESS : dxgiFormat;
         D3D12_RESOURCE_FLAGS flags = D3D12_RESOURCE_FLAG_NONE;
         if ((desc.Usage & RhiTextureUsage.RenderTarget) != 0) flags |= D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
         if ((desc.Usage & RhiTextureUsage.DepthStencil) != 0) flags |= D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
@@ -914,7 +933,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
             Height = desc.Height,
             DepthOrArraySize = (ushort)desc.ArraySize,
             MipLevels = (ushort)desc.MipLevels,
-            Format = dxgiFormat,
+            Format = resourceFormat,
             SampleDesc = new DXGI_SAMPLE_DESC { Count = 1, Quality = 0 },
             Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN,
             Flags = flags
@@ -959,18 +978,31 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         }
 
         BindlessDescriptorIndex bindless = BindlessDescriptorIndex.Invalid;
-        if ((desc.Usage & RhiTextureUsage.ShaderResource) != 0 && (desc.Usage & RhiTextureUsage.DepthStencil) == 0)
+        if ((desc.Usage & RhiTextureUsage.ShaderResource) != 0 && ((desc.Usage & RhiTextureUsage.DepthStencil) == 0 || depthWithSrv))
         {
             uint slot = _nextBindlessIndex++;
             var srvDesc = new D3D12_SHADER_RESOURCE_VIEW_DESC
             {
-                Format = dxgiFormat,
+                Format = depthWithSrv ? DXGI_FORMAT_R32_FLOAT : dxgiFormat,
                 ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D,
                 Shader4ComponentMapping = TerraFX.Interop.DirectX.D3D12.D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
                 Texture2D = new D3D12_TEX2D_SRV { MipLevels = desc.MipLevels }
             };
             _device->CreateShaderResourceView(res, &srvDesc, GetSrvCpuHandle(slot));
             bindless = new BindlessDescriptorIndex(slot);
+        }
+
+        BindlessDescriptorIndex bindlessUav = BindlessDescriptorIndex.Invalid;
+        if ((desc.Usage & RhiTextureUsage.UnorderedAccess) != 0)
+        {
+            uint slot = _nextBindlessIndex++;
+            var uavDesc = new D3D12_UNORDERED_ACCESS_VIEW_DESC
+            {
+                Format = dxgiFormat,
+                ViewDimension = D3D12_UAV_DIMENSION.D3D12_UAV_DIMENSION_TEXTURE2D
+            };
+            _device->CreateUnorderedAccessView(res, null, &uavDesc, GetSrvCpuHandle(slot));
+            bindlessUav = new BindlessDescriptorIndex(slot);
         }
 
         _textures[id] = new TextureEntry
@@ -983,6 +1015,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
             RtvIndex = rtvIdx,
             DsvIndex = dsvIdx,
             BindlessIndex = bindless,
+            BindlessUavIndex = bindlessUav,
             Active = true
         };
 
@@ -1209,6 +1242,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
 
     public BindlessDescriptorIndex GetBindlessIndex(RhiBufferHandle handle) => _buffers[handle.Value].BindlessIndex;
     public BindlessDescriptorIndex GetBindlessIndex(RhiTextureHandle handle) => _textures[handle.Value].BindlessIndex;
+    public BindlessDescriptorIndex GetBindlessUavIndex(RhiTextureHandle handle) => _textures[handle.Value].BindlessUavIndex;
 
     public void BeginFrame()
     {

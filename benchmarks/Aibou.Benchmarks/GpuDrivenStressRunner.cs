@@ -27,8 +27,12 @@ internal struct CullConstants
     public Vector4 CameraPos;
     public uint TotalInstances;
     public uint IndexCount;
-    public uint Pad0;
-    public uint Pad1;
+    public uint EnableHiZ;
+    public uint HiZSrvIndex;
+    public uint HiZWidth;
+    public uint HiZHeight;
+    public uint DepthSrvIndex;
+    public uint HiZUavIndex;
 }
 
 /// <summary>
@@ -59,13 +63,44 @@ public static class GpuDrivenStressRunner
         float4   CameraPos;
         uint     TotalInstances;
         uint     IndexCount;
-        uint     Pad0;
-        uint     Pad1;
+        uint     EnableHiZ;
+        uint     HiZSrvIndex;
+        uint     HiZWidth;
+        uint     HiZHeight;
+        uint     DepthSrvIndex;
+        uint     HiZUavIndex;
     };
 
-    StructuredBuffer<GpuInstance>      AllInstances     : register(t0, space0);
-    RWStructuredBuffer<GpuInstance>    VisibleInstances : register(u0, space0);
-    RWStructuredBuffer<DrawIndexedArgs> IndirectArgs    : register(u1, space0);
+    StructuredBuffer<GpuInstance>       AllInstances     : register(t0, space0);
+    RWStructuredBuffer<GpuInstance>     VisibleInstances : register(u0, space0);
+    RWStructuredBuffer<DrawIndexedArgs> IndirectArgs     : register(u1, space0);
+    Texture2D<float>                    BindlessDepth[]  : register(t0, space1);
+    RWTexture2D<float>                  BindlessUav[]    : register(u0, space2);
+
+    [numthreads(8, 8, 1)]
+    void BuildHiZCS(uint3 dtid : SV_DispatchThreadID)
+    {
+        if (dtid.x >= HiZWidth || dtid.y >= HiZHeight) return;
+
+        Texture2D<float> src = BindlessDepth[NonUniformResourceIndex(DepthSrvIndex)];
+        uint srcW, srcH;
+        src.GetDimensions(srcW, srcH);
+
+        // Conservative Max-Z downsample (standard 0=near, 1=far depth)
+        uint2 baseCoord = uint2(dtid.x * srcW / HiZWidth, dtid.y * srcH / HiZHeight);
+        uint2 c00 = min(baseCoord, uint2(srcW - 1, srcH - 1));
+        uint2 c10 = min(baseCoord + uint2(1, 0), uint2(srcW - 1, srcH - 1));
+        uint2 c01 = min(baseCoord + uint2(0, 1), uint2(srcW - 1, srcH - 1));
+        uint2 c11 = min(baseCoord + uint2(1, 1), uint2(srcW - 1, srcH - 1));
+
+        float d0 = src.Load(int3(c00, 0));
+        float d1 = src.Load(int3(c10, 0));
+        float d2 = src.Load(int3(c01, 0));
+        float d3 = src.Load(int3(c11, 0));
+        float maxZ = max(max(d0, d1), max(d2, d3));
+
+        BindlessUav[NonUniformResourceIndex(HiZUavIndex)][dtid.xy] = maxZ;
+    }
 
     [numthreads(64, 1, 1)]
     void ClearArgsCS(uint3 dtid : SV_DispatchThreadID)
@@ -87,20 +122,44 @@ public static class GpuDrivenStressRunner
         if (idx >= TotalInstances) return;
 
         GpuInstance inst = AllInstances[idx];
+        float radius = inst.PositionAndRadius.w;
         float4 clip = mul(float4(inst.PositionAndRadius.xyz, 1.0), ViewProj);
-        float w = clip.w + inst.PositionAndRadius.w * 2.0;
+        float w = clip.w + radius * 2.0;
 
-        // GPU frustum test in clip space
-        if (clip.w > -inst.PositionAndRadius.w &&
-            abs(clip.x) <= w &&
-            abs(clip.y) <= w &&
-            clip.z >= -inst.PositionAndRadius.w &&
-            clip.z <= w)
+        // 1. GPU frustum test in clip space
+        if (!(clip.w > -radius &&
+              abs(clip.x) <= w &&
+              abs(clip.y) <= w &&
+              clip.z >= -radius &&
+              clip.z <= w))
         {
-            uint outSlot;
-            InterlockedAdd(IndirectArgs[0].InstanceCount, 1, outSlot);
-            VisibleInstances[outSlot] = inst;
+            return;
         }
+
+        // 2. Conservative Hi-Z occlusion test against previous frame's Max-Z pyramid
+        if (EnableHiZ != 0 && clip.w > radius * 1.5)
+        {
+            float3 ndc = clip.xyz / clip.w;
+            float2 uv = float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+            if (uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0)
+            {
+                // Conservative nearest depth of bounding sphere (pull closer toward camera by radius)
+                float3 toCam = normalize(CameraPos.xyz - inst.PositionAndRadius.xyz);
+                float4 nearClip = mul(float4(inst.PositionAndRadius.xyz + toCam * radius, 1.0), ViewProj);
+                float sphereMinZ = nearClip.z / max(nearClip.w, 0.0001);
+
+                uint2 hizCoord = min(uint2(uv * float2(HiZWidth, HiZHeight)), uint2(HiZWidth - 1, HiZHeight - 1));
+                float occluderMaxZ = BindlessDepth[NonUniformResourceIndex(HiZSrvIndex)].Load(int3(hizCoord, 0));
+                if (sphereMinZ > occluderMaxZ + 0.0005)
+                {
+                    return; // Occluded! Culled on GPU before vertex shading.
+                }
+            }
+        }
+
+        uint outSlot;
+        InterlockedAdd(IndirectArgs[0].InstanceCount, 1, outSlot);
+        VisibleInstances[outSlot] = inst;
     }
 
     struct VSIn
@@ -146,17 +205,17 @@ public static class GpuDrivenStressRunner
         Console.WriteLine($"{"Scenario",-42} | {"Draws",5} | {"CPU avg",8} | {"GPU ms",7} | {"FPS",7} | {"Alloc/f",7}");
         Console.WriteLine(new string('-', 92));
 
-        await RunScenarioAsync("10,000 instances @ 1080p (1 Indirect)", 10_000, 1920, 1080);
-        await RunScenarioAsync("100,000 instances @ 1080p (1 Indirect)", 100_000, 1920, 1080);
-        await RunScenarioAsync("100,000 instances @ 4K    (1 Indirect)", 100_000, 3840, 2160);
-        await RunScenarioAsync("1,000,000 instances @ 1080p (1 Indirect)", 1_000_000, 1920, 1080);
-        await RunScenarioAsync("1,000,000 instances @ 4K    (1 Indirect)", 1_000_000, 3840, 2160);
+        await RunScenarioAsync("100k @ 1080p — Frustum Only", 100_000, 1920, 1080, enableHiZ: false);
+        await RunScenarioAsync("100k @ 1080p — Frustum + Hi-Z Occlusion", 100_000, 1920, 1080, enableHiZ: true);
+        await RunScenarioAsync("1M   @ 1080p — Frustum Only", 1_000_000, 1920, 1080, enableHiZ: false);
+        await RunScenarioAsync("1M   @ 1080p — Frustum + Hi-Z Occlusion", 1_000_000, 1920, 1080, enableHiZ: true);
+        await RunScenarioAsync("1M   @ 4K    — Frustum + Hi-Z Occlusion", 1_000_000, 3840, 2160, enableHiZ: true);
     }
 
-    private static async Task RunScenarioAsync(string label, int instanceCount, uint width, uint height)
+    private static async Task RunScenarioAsync(string label, int instanceCount, uint width, uint height, bool enableHiZ)
     {
         var profiler = new FrameProfiler(128);
-        var pass = new GpuDrivenCullAndDrawPass(instanceCount, width, height);
+        var pass = new GpuDrivenCullAndDrawPass(instanceCount, width, height, enableHiZ);
 
         using var host = AibouHostBuilder.Create()
             .UseD3D12Rhi(o => { o.InitialWidth = width; o.InitialHeight = height; })
@@ -190,15 +249,20 @@ public static class GpuDrivenStressRunner
         pass.ReleaseGpuResources(rhi);
     }
 
-    private sealed class GpuDrivenCullAndDrawPass(int instanceCount, uint width, uint height) : IRenderPass
+    private sealed class GpuDrivenCullAndDrawPass(int instanceCount, uint width, uint height, bool enableHiZ) : IRenderPass
     {
+        private const uint HiZW = 256;
+        private const uint HiZH = 144;
+
         private RenderGraphResourceId _backBuffer;
         private RenderGraphResourceId _depth;
 
+        private RhiPipelineHandle _buildHiZPso;
         private RhiPipelineHandle _clearArgsPso;
         private RhiPipelineHandle _cullPso;
         private RhiPipelineHandle _drawPso;
 
+        private RhiTextureHandle _hiZTex;
         private RhiBufferHandle _vb;
         private RhiBufferHandle _ib;
         private RhiBufferHandle _allInstancesBuf;
@@ -206,7 +270,7 @@ public static class GpuDrivenStressRunner
         private RhiBufferHandle _indirectArgsBuf;
         private RhiBufferHandle _cullCb;
         private uint _indexCount;
-        private readonly RhiResourceBarrier[] _barriers = new RhiResourceBarrier[2];
+        private readonly RhiResourceBarrier[] _barriers = new RhiResourceBarrier[3];
         private readonly RhiTextureHandle[] _rtScratch = new RhiTextureHandle[1];
 
         public string Name => "GpuDrivenCullAndDrawPass";
@@ -246,12 +310,15 @@ public static class GpuDrivenStressRunner
             _visibleInstancesBuf = rhi.CreateBuffer(new RhiBufferDesc(instBytes, RhiBufferUsage.UnorderedAccess | RhiBufferUsage.ShaderResource, RhiHeapType.Default, (uint)Unsafe.SizeOf<GpuInstanceData>()));
             _indirectArgsBuf = rhi.CreateBuffer(new RhiBufferDesc(64, RhiBufferUsage.UnorderedAccess | RhiBufferUsage.IndirectArgument, RhiHeapType.Default, 20));
             _cullCb = rhi.CreateBuffer(new RhiBufferDesc(256, RhiBufferUsage.Constant, RhiHeapType.Upload));
+            _hiZTex = rhi.CreateTexture(new RhiTextureDesc(HiZW, HiZH, RhiFormat.R32_Float, RhiTextureUsage.UnorderedAccess | RhiTextureUsage.ShaderResource, DebugName: "HiZPyramid"));
 
+            var buildHiZCs = compiler.Compile(new ShaderCompileRequest("BuildHiZCS", GpuDrivenHlsl, "BuildHiZCS", ShaderStage.Compute));
             var clearCs = compiler.Compile(new ShaderCompileRequest("ClearArgsCS", GpuDrivenHlsl, "ClearArgsCS", ShaderStage.Compute));
             var cullCs = compiler.Compile(new ShaderCompileRequest("CullCS", GpuDrivenHlsl, "CullCS", ShaderStage.Compute));
             var vs = compiler.Compile(new ShaderCompileRequest("InstancedVS", GpuDrivenHlsl, "InstancedVS", ShaderStage.Vertex));
             var ps = compiler.Compile(new ShaderCompileRequest("InstancedPS", GpuDrivenHlsl, "InstancedPS", ShaderStage.Pixel));
 
+            _buildHiZPso = rhi.CreateComputePipeline(new RhiComputePipelineDesc { ComputeShaderBytecode = buildHiZCs.Bytecode });
             _clearArgsPso = rhi.CreateComputePipeline(new RhiComputePipelineDesc { ComputeShaderBytecode = clearCs.Bytecode });
             _cullPso = rhi.CreateComputePipeline(new RhiComputePipelineDesc { ComputeShaderBytecode = cullCs.Bytecode });
             _drawPso = rhi.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
@@ -277,7 +344,8 @@ public static class GpuDrivenStressRunner
         public void Setup(RenderGraphBuilder builder)
         {
             _backBuffer = builder.FindTexture("BackBuffer");
-            _depth = builder.DeclareTransientTexture("GpuDrivenDepth", new RhiTextureDesc(width, height, RhiFormat.D32_Float, RhiTextureUsage.DepthStencil));
+            _depth = builder.DeclareTransientTexture("GpuDrivenDepth", new RhiTextureDesc(
+                width, height, RhiFormat.D32_Float, RhiTextureUsage.DepthStencil | RhiTextureUsage.ShaderResource));
             builder.UseTexture(_backBuffer, RhiResourceState.RenderTarget);
             builder.UseTexture(_depth, RhiResourceState.DepthWrite);
         }
@@ -285,23 +353,50 @@ public static class GpuDrivenStressRunner
         public void Execute(RenderGraphContext ctx)
         {
             var cmd = ctx.CommandList;
-            float angle = (float)ctx.TotalTimeSeconds * 0.5f;
+            var depth = ctx.GetTexture(_depth);
+            float angle = (float)ctx.TotalTimeSeconds * 0.25f;
             var view = Matrix4x4.CreateLookAt(new Vector3(MathF.Sin(angle) * 20f, 8f, 15f), new Vector3(0, 0, -40f), Vector3.UnitY);
             var proj = Matrix4x4.CreatePerspectiveFieldOfView(MathF.PI / 3f, (float)width / height, 0.5f, 400f);
 
+            bool runHiZThisFrame = enableHiZ && ctx.FrameIndex > 1;
             var cb = new CullConstants
             {
                 ViewProj = Matrix4x4.Transpose(view * proj),
                 CameraPos = new Vector4(MathF.Sin(angle) * 20f, 8f, 15f, 1f),
                 TotalInstances = (uint)instanceCount,
-                IndexCount = _indexCount
+                IndexCount = _indexCount,
+                EnableHiZ = runHiZThisFrame ? 1u : 0u,
+                HiZSrvIndex = ctx.Device.GetBindlessIndex(_hiZTex).Index,
+                HiZWidth = HiZW,
+                HiZHeight = HiZH,
+                DepthSrvIndex = ctx.Device.GetBindlessIndex(depth).Index,
+                HiZUavIndex = ctx.Device.GetBindlessUavIndex(_hiZTex).Index
             };
             ctx.Device.UploadBufferData(_cullCb, MemoryMarshal.CreateReadOnlySpan(ref cb, 1));
 
+            // 0. Build Hi-Z Max-Z depth pyramid from previous frame's depth buffer
+            if (runHiZThisFrame)
+            {
+                _barriers[0] = RhiResourceBarrier.Transition(depth, RhiResourceState.DepthWrite, RhiResourceState.ShaderResource);
+                _barriers[1] = RhiResourceBarrier.Transition(_hiZTex, ctx.FrameIndex == 2 ? RhiResourceState.Common : RhiResourceState.ShaderResource, RhiResourceState.UnorderedAccess);
+                cmd.ResourceBarrier(_barriers.AsSpan(0, 2));
+
+                cmd.SetPipeline(_buildHiZPso);
+                cmd.SetConstantBuffer(1, _cullCb);
+                cmd.Dispatch((HiZW + 7) / 8, (HiZH + 7) / 8, 1);
+
+                _barriers[0] = RhiResourceBarrier.Transition(depth, RhiResourceState.ShaderResource, RhiResourceState.DepthWrite);
+                _barriers[1] = RhiResourceBarrier.Transition(_hiZTex, RhiResourceState.UnorderedAccess, RhiResourceState.ShaderResource);
+                cmd.ResourceBarrier(_barriers.AsSpan(0, 2));
+            }
+
             // 1. Transition IndirectArgs + VisibleInstances to UAV
-            _barriers[0] = RhiResourceBarrier.Transition(_indirectArgsBuf, RhiResourceState.IndirectArgument, RhiResourceState.UnorderedAccess);
-            _barriers[1] = RhiResourceBarrier.Transition(_visibleInstancesBuf, RhiResourceState.ShaderResource, RhiResourceState.UnorderedAccess);
-            if (ctx.FrameIndex > 1) cmd.ResourceBarrier(_barriers);
+            if (ctx.FrameIndex > 1)
+            {
+                _barriers[0] = RhiResourceBarrier.Transition(_indirectArgsBuf, RhiResourceState.IndirectArgument, RhiResourceState.UnorderedAccess);
+                _barriers[1] = RhiResourceBarrier.Transition(_visibleInstancesBuf, RhiResourceState.ShaderResource, RhiResourceState.UnorderedAccess);
+                cmd.ResourceBarrier(_barriers.AsSpan(0, 2));
+            }
 
             // 2. Clear indirect args on GPU
             cmd.SetPipeline(_clearArgsPso);
@@ -309,7 +404,7 @@ public static class GpuDrivenStressRunner
             cmd.SetUnorderedAccessBuffer(6, _indirectArgsBuf);
             cmd.Dispatch(1, 1, 1);
 
-            // 3. GPU frustum-cull all instances in parallel (64 threads/group)
+            // 3. GPU frustum + Hi-Z occlusion cull all instances in parallel (64 threads/group)
             cmd.SetPipeline(_cullPso);
             cmd.SetConstantBuffer(1, _cullCb);
             cmd.SetShaderResourceBuffer(2, _allInstancesBuf);
@@ -320,11 +415,10 @@ public static class GpuDrivenStressRunner
             // 4. Transition UAV -> IndirectArgument & ShaderResource
             _barriers[0] = RhiResourceBarrier.Transition(_indirectArgsBuf, RhiResourceState.UnorderedAccess, RhiResourceState.IndirectArgument);
             _barriers[1] = RhiResourceBarrier.Transition(_visibleInstancesBuf, RhiResourceState.UnorderedAccess, RhiResourceState.ShaderResource);
-            cmd.ResourceBarrier(_barriers);
+            cmd.ResourceBarrier(_barriers.AsSpan(0, 2));
 
-            // 5. Execute ONE DrawIndexedIndirect call for all visible instances!
+            // 5. Execute ONE DrawIndexedIndirect call for all visible, non-occluded instances!
             var bb = ctx.GetTexture(_backBuffer);
-            var depth = ctx.GetTexture(_depth);
             _rtScratch[0] = bb;
             cmd.SetRenderTargets(_rtScratch, depth);
             cmd.ClearRenderTarget(bb, Color4.CornflowerBlue);
@@ -342,12 +436,14 @@ public static class GpuDrivenStressRunner
 
         public void ReleaseGpuResources(IRhiDevice rhi)
         {
+            rhi.DestroyTexture(_hiZTex);
             rhi.DestroyBuffer(_vb);
             rhi.DestroyBuffer(_ib);
             rhi.DestroyBuffer(_allInstancesBuf);
             rhi.DestroyBuffer(_visibleInstancesBuf);
             rhi.DestroyBuffer(_indirectArgsBuf);
             rhi.DestroyBuffer(_cullCb);
+            rhi.DestroyPipeline(_buildHiZPso);
             rhi.DestroyPipeline(_clearArgsPso);
             rhi.DestroyPipeline(_cullPso);
             rhi.DestroyPipeline(_drawPso);

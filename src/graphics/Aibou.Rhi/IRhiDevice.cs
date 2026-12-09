@@ -23,6 +23,7 @@ public interface IRhiDevice : IDisposable
 
     BindlessDescriptorIndex GetBindlessIndex(RhiBufferHandle handle);
     BindlessDescriptorIndex GetBindlessIndex(RhiTextureHandle handle);
+    BindlessDescriptorIndex GetBindlessUavIndex(RhiTextureHandle handle);
 
     void BeginFrame();
     IRhiCommandList AcquireCommandList(RhiQueueType queueType = RhiQueueType.Graphics);

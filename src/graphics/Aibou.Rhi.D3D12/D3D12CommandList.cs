@@ -164,11 +164,13 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
         {
             Native->SetComputeRootSignature(_device.RootSignature);
             Native->SetComputeRootDescriptorTable(4, _device.ShaderVisibleSrvHeap->GetGPUDescriptorHandleForHeapStart());
+            Native->SetComputeRootDescriptorTable(7, _device.ShaderVisibleSrvHeap->GetGPUDescriptorHandleForHeapStart());
         }
         else
         {
             Native->SetGraphicsRootSignature(_device.RootSignature);
             Native->SetGraphicsRootDescriptorTable(4, _device.ShaderVisibleSrvHeap->GetGPUDescriptorHandleForHeapStart());
+            Native->SetGraphicsRootDescriptorTable(7, _device.ShaderVisibleSrvHeap->GetGPUDescriptorHandleForHeapStart());
             Native->IASetPrimitiveTopology(entry.Topology);
         }
     }
