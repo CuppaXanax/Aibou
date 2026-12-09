@@ -22,8 +22,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
 
     private readonly RendererOptions _options;
     private readonly IRhiDevice _device;
-    private readonly IShaderCompiler _compiler;
-    private readonly IContentManager _content;
+    private readonly IShaderCompiler? _compiler;
+    private readonly IContentManager? _content;
     private readonly IDeformationProvider? _deformationProvider;
 
     private readonly RenderGraph.RenderGraph _renderGraph;
@@ -57,8 +57,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
     public RendererSubsystem(
         RendererOptions options,
         IRhiDevice device,
-        IShaderCompiler compiler,
-        IContentManager content,
+        IShaderCompiler? compiler = null,
+        IContentManager? content = null,
         IDeformationProvider? deformationProvider = null)
     {
         _options = options;
@@ -76,39 +76,42 @@ public sealed class RendererSubsystem : IEngineSubsystem
     {
         if (_initialized) return;
 
-        CompileBuiltInPipelines();
-
-        for (int i = 0; i < 3; i++)
+        if (_options.UseDefault3DPasses)
         {
-            _frameCbSlots[i] = _device.CreateBuffer(new RhiBufferDesc(
-                FrameCbStride * MaxInstancesPerFrame,
-                RhiBufferUsage.Constant,
-                RhiHeapType.Upload,
-                DebugName: $"FrameCB_{i}"));
+            CompileBuiltInPipelines();
 
-            _currBoneBuffers[i] = _device.CreateBuffer(new RhiBufferDesc(
-                (ulong)(MaxBonesPerUpload * 64),
-                RhiBufferUsage.ShaderResource,
-                RhiHeapType.Upload,
-                StructureStrideBytes: 64,
-                DebugName: $"CurrBones_{i}"));
+            for (int i = 0; i < 3; i++)
+            {
+                _frameCbSlots[i] = _device.CreateBuffer(new RhiBufferDesc(
+                    FrameCbStride * MaxInstancesPerFrame,
+                    RhiBufferUsage.Constant,
+                    RhiHeapType.Upload,
+                    DebugName: $"FrameCB_{i}"));
 
-            _prevBoneBuffers[i] = _device.CreateBuffer(new RhiBufferDesc(
-                (ulong)(MaxBonesPerUpload * 64),
-                RhiBufferUsage.ShaderResource,
-                RhiHeapType.Upload,
-                StructureStrideBytes: 64,
-                DebugName: $"PrevBones_{i}"));
+                _currBoneBuffers[i] = _device.CreateBuffer(new RhiBufferDesc(
+                    (ulong)(MaxBonesPerUpload * 64),
+                    RhiBufferUsage.ShaderResource,
+                    RhiHeapType.Upload,
+                    StructureStrideBytes: 64,
+                    DebugName: $"CurrBones_{i}"));
 
-            _device.UploadBufferData<Matrix4x4>(_currBoneBuffers[i], _identityBones);
-            _device.UploadBufferData<Matrix4x4>(_prevBoneBuffers[i], _identityBones);
+                _prevBoneBuffers[i] = _device.CreateBuffer(new RhiBufferDesc(
+                    (ulong)(MaxBonesPerUpload * 64),
+                    RhiBufferUsage.ShaderResource,
+                    RhiHeapType.Upload,
+                    StructureStrideBytes: 64,
+                    DebugName: $"PrevBones_{i}"));
+
+                _device.UploadBufferData<Matrix4x4>(_currBoneBuffers[i], _identityBones);
+                _device.UploadBufferData<Matrix4x4>(_prevBoneBuffers[i], _identityBones);
+            }
+
+            _renderGraph.AddPass(new ShadowMapPass(_options.ShadowMapSize));
+            _renderGraph.AddPass(new MainGeometryPass(_options));
+            _renderGraph.AddPass(new PostProcessPass());
         }
 
-        _renderGraph.AddPass(new ShadowMapPass(_options.ShadowMapSize));
-        _renderGraph.AddPass(new MainGeometryPass(_options));
-        _renderGraph.AddPass(new PostProcessPass());
-
-        // Discover externally registered custom passes (middleware / game passes)
+        // Discover externally registered custom passes (2D, voxel, or custom 3D passes)
         foreach (var customPass in services.GetServices<IRenderPass>())
         {
             _renderGraph.AddPass(customPass);
@@ -156,6 +159,9 @@ public sealed class RendererSubsystem : IEngineSubsystem
             new("BLENDINDICES", 0, RhiVertexFormat.UInt4, 48),
             new("BLENDWEIGHT", 0, RhiVertexFormat.Float4, 64)
         };
+
+        if (_compiler is null)
+            throw new InvalidOperationException("IShaderCompiler is required when UseDefault3DPasses is enabled.");
 
         var mainVs = _compiler.Compile(new ShaderCompileRequest("AibouMainVS", mainSrc, "MainVS", ShaderStage.Vertex));
         var mainPs = _compiler.Compile(new ShaderCompileRequest("AibouMainPS", mainSrc, "MainPS", ShaderStage.Pixel));
@@ -205,13 +211,16 @@ public sealed class RendererSubsystem : IEngineSubsystem
         DrawCallsLastFrame = 0;
 
         // Drain any newly loaded meshes from ContentManager upload queue (bounded per frame)
-        int uploadsThisFrame = 0;
-        while (uploadsThisFrame < 4 && _content.TryDequeueUpload(out var ticket))
+        if (_content is not null)
         {
-            if (ticket.AssetKind == "Mesh" && _content.TryGetMesh(new AssetHandle<AibouMesh>(ticket.AssetId), out var mesh) && mesh is not null)
+            int uploadsThisFrame = 0;
+            while (uploadsThisFrame < 4 && _content.TryDequeueUpload(out var ticket))
             {
-                EnsureMeshUploaded(ticket.AssetId, mesh);
-                uploadsThisFrame++;
+                if (ticket.AssetKind == "Mesh" && _content.TryGetMesh(new AssetHandle<AibouMesh>(ticket.AssetId), out var mesh) && mesh is not null)
+                {
+                    EnsureMeshUploaded(ticket.AssetId, mesh);
+                    uploadsThisFrame++;
+                }
             }
         }
 
@@ -277,6 +286,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         var instances = ctx.Scene.GetInstancesSpan();
         int drawIdx = 0;
 
+        if (_content is null) return;
         for (int i = 0; i < instances.Length && drawIdx < MaxInstancesPerFrame; i++)
         {
             ref var inst = ref instances[i];

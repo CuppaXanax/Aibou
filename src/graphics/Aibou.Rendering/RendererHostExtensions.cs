@@ -15,16 +15,39 @@ namespace Aibou.Rendering;
 
 public static class RendererHostExtensions
 {
-    public static AibouHostBuilder AddRenderer(this AibouHostBuilder builder, Action<RendererOptions>? configure = null)
+    /// <summary>
+    /// Registers the bare <see cref="RenderGraph.RenderGraph"/> frame runner without built-in 3D passes, shaders, or buffers.
+    /// Ideal for 2D renderers, custom voxel renderers, or bespoke pass pipelines.
+    /// </summary>
+    public static AibouHostBuilder AddRenderGraph(this AibouHostBuilder builder, Action<RendererOptions>? configure = null)
     {
-        var opts = new RendererOptions();
+        var opts = new RendererOptions { UseDefault3DPasses = false };
         configure?.Invoke(opts);
+        opts.UseDefault3DPasses = false;
+        return RegisterRenderer(builder, opts);
+    }
+
+    /// <summary>
+    /// Registers the standard 3D PBR/NPR pass stack (shadow map, geometry + motion vectors, and post-processing) on top of the render graph.
+    /// </summary>
+    public static AibouHostBuilder AddStandard3DRenderer(this AibouHostBuilder builder, Action<RendererOptions>? configure = null)
+    {
+        var opts = new RendererOptions { UseDefault3DPasses = true };
+        configure?.Invoke(opts);
+        return RegisterRenderer(builder, opts);
+    }
+
+    public static AibouHostBuilder AddRenderer(this AibouHostBuilder builder, Action<RendererOptions>? configure = null) =>
+        AddStandard3DRenderer(builder, configure);
+
+    private static AibouHostBuilder RegisterRenderer(AibouHostBuilder builder, RendererOptions opts)
+    {
         builder.AddSingleton(opts);
         builder.AddSubsystem(sp => new RendererSubsystem(
             opts,
             sp.GetRequiredService<IRhiDevice>(),
-            sp.GetRequiredService<IShaderCompiler>(),
-            sp.GetRequiredService<IContentManager>(),
+            sp.GetService<IShaderCompiler>(),
+            sp.GetService<IContentManager>(),
             sp.GetService<IDeformationProvider>()));
         return builder;
     }

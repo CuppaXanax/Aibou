@@ -13,4 +13,5 @@ public sealed class RendererOptions
     public uint Height { get; set; } = 720;
     public uint ShadowMapSize { get; set; } = 1024;
     public bool EnableTemporalJitter { get; set; } = true;
+    public bool UseDefault3DPasses { get; set; } = true;
 }

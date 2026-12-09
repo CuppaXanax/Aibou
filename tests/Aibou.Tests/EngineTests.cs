@@ -6,10 +6,13 @@ using Aibou.Content.Importers;
 using Aibou.Content.Serialization;
 using Aibou.Core.Diagnostics;
 using Aibou.Core.Hosting;
+using Aibou.Core.Math;
 using Aibou.Core.Memory;
 using Aibou.Rendering;
+using Aibou.Rendering.RenderGraph;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
+using Aibou.Runtime;
 using Aibou.World;
 using Aibou.World.Components;
 using Xunit;
@@ -282,6 +285,112 @@ public sealed class EngineTests
         Assert.True(rhi.TryReadbackTexture2D(rhi.GetBackBufferTexture(), readback, out uint rw, out uint rh));
         Assert.Equal(480u, rw);
         Assert.Equal(270u, rh);
+    }
+
+    private sealed class SolidColor2DPass(Color4 clearColor) : IRenderPass
+    {
+        private RenderGraphResourceId _backBuffer;
+        public string Name => "SolidColor2DPass";
+        public RenderPassStage Stage => RenderPassStage.Geometry;
+
+        public void Setup(RenderGraphBuilder builder)
+        {
+            _backBuffer = builder.FindTexture("BackBuffer");
+            builder.UseTexture(_backBuffer, RhiResourceState.RenderTarget);
+        }
+
+        public void Execute(RenderGraphContext context)
+        {
+            context.CommandList.ClearRenderTarget(context.GetTexture(_backBuffer), clearColor);
+        }
+    }
+
+    [Fact]
+    public void RenderGraphOnly_Custom2DPass_Zero3DOverheadAndZeroSteadyStateAllocations()
+    {
+        var profiler = new FrameProfiler(128);
+        using IAibouHost host = AibouHostBuilder.Create()
+            .UseD3D12Rhi(o => { o.InitialWidth = 128; o.InitialHeight = 128; })
+            .AddRenderGraph(o => { o.Width = 128; o.Height = 128; })
+            .AddRenderPass(_ => new SolidColor2DPass(new Color4(0.0f, 1.0f, 0.5f, 1.0f)))
+            .UseFrameMiddleware(_ => new FrameProfilerMiddleware(profiler))
+            .Build();
+
+        host.Start();
+        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+
+        Assert.Equal(1, renderer.RenderGraphPassesCount); // Only the 2D pass — zero 3D passes!
+
+        host.RunFrames(35);
+        profiler.Reset();
+        host.RunFrames(30);
+
+        var summary = profiler.ComputeSummary(warmupFramesToSkip: 0);
+        Assert.Equal(0, summary.TotalManagedAllocatedBytes);
+
+        byte[] rgba = new byte[128 * 128 * 4];
+        Assert.True(rhi.TryReadbackTexture2D(rhi.GetBackBufferTexture(), rgba, out uint w, out uint h));
+        Assert.Equal(128u, w);
+        Assert.Equal(128u, h);
+        // Verify pixel (0,0) matches our 2D pass clear color (R~0, G~255, B~128)
+        Assert.True(rgba[0] <= 2 && rgba[1] >= 253 && rgba[2] >= 125 && rgba[2] <= 130);
+    }
+
+    private sealed class TestScene(string name, bool blocksBelow) : IGameScene
+    {
+        public string Name => name;
+        public bool BlocksUpdateBelow => blocksBelow;
+        public int Updates { get; private set; }
+        public int FixedUpdates { get; private set; }
+        public bool Entered { get; private set; }
+        public bool Exited { get; private set; }
+
+        public void OnEnter(IAibouServiceProvider services) => Entered = true;
+        public void OnUpdate(float deltaTime) => Updates++;
+        public void OnFixedUpdate(float fixedDeltaTime) => FixedUpdates++;
+        public void OnExit() => Exited = true;
+    }
+
+    [Fact]
+    public void RuntimeSceneStack_OverlayAndLifecycle_WorkCleanly()
+    {
+        using IAibouHost host = AibouHostBuilder.Create()
+            .AddRuntime()
+            .Build();
+
+        host.Start();
+        var scenes = host.Services.GetRequiredService<SceneStack>();
+        var clock = host.Services.GetRequiredService<GameClock>();
+        var lifecycle = host.Services.GetRequiredService<IAppLifecycle>();
+
+        var gameplay = new TestScene("Gameplay", blocksBelow: true);
+        var pauseOverlay = new TestScene("PauseOverlay", blocksBelow: true);
+
+        scenes.Push(gameplay);
+        host.RunFrames(3, 1.0 / 60.0);
+        Assert.True(gameplay.Entered);
+        Assert.Equal(3, gameplay.Updates);
+        Assert.True(gameplay.FixedUpdates >= 2);
+
+        // Push blocking pause overlay -> gameplay stops ticking while overlay ticks
+        scenes.Push(pauseOverlay);
+        host.RunFrames(2, 1.0 / 60.0);
+        Assert.Equal(3, gameplay.Updates);
+        Assert.Equal(2, pauseOverlay.Updates);
+
+        // Suspend lifecycle -> nothing ticks
+        lifecycle.TransitionTo(AppLifecycleState.Suspended);
+        host.RunFrames(2, 1.0 / 60.0);
+        Assert.Equal(2, pauseOverlay.Updates);
+
+        // Resume and pop pause overlay -> gameplay resumes cleanly
+        lifecycle.TransitionTo(AppLifecycleState.Running);
+        scenes.Pop();
+        host.Tick(1.0 / 60.0);
+        Assert.True(pauseOverlay.Exited);
+        Assert.Equal(4, gameplay.Updates);
+        Assert.InRange(clock.FixedInterpolationAlpha, 0f, 1f);
     }
 
     private sealed class InMemoryTestProvider : IContentProvider

@@ -3,6 +3,7 @@
     <Project Path="src/core/Aibou.Abstractions/Aibou.Abstractions.csproj" />
     <Project Path="src/core/Aibou.Core/Aibou.Core.csproj" />
     <Project Path="src/core/Aibou.Content/Aibou.Content.csproj" />
+    <Project Path="src/core/Aibou.Runtime/Aibou.Runtime.csproj" />
   </Folder>
   <Folder Name="/src/graphics/">
     <Project Path="src/graphics/Aibou.Rhi/Aibou.Rhi.csproj" />
