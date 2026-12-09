@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Aibou.World</AssemblyName>
+    <RootNamespace>Aibou.World</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\core\Aibou.Abstractions\Aibou.Abstractions.csproj" />
+    <ProjectReference Include="..\..\core\Aibou.Core\Aibou.Core.csproj" />
+    <ProjectReference Include="..\..\content\Aibou.Content\Aibou.Content.csproj" />
+    <ProjectReference Include="..\..\content\Aibou.Animation\Aibou.Animation.csproj" />
+    <ProjectReference Include="..\..\graphics\Aibou.Rendering\Aibou.Rendering.csproj" />
+  </ItemGroup>
+</Project>

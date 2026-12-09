@@ -6,16 +6,17 @@ Aibou is a general-purpose, managed-first game engine written in modern C# and .
 
 | Project | Role |
 |---|---|
-| `src/Aibou.Abstractions` | Lean, zero-dependency cross-subsystem contracts and spatial primitives (`IDeformationProvider`, `DeformationHandle`, `DeformationFrameData`, `Color4`, `BoundingBox`, `BoundingSphere`, `Transform`). |
-| `src/Aibou.Core` | Hosting/DI (`AibouHostBuilder`), static memory provisioning (`LinearArena`, `UnmanagedPool<T>`, `FixedRingQueue<T>`, `MemoryBudgetTracker`), and zero-alloc `FrameProfiler`. |
-| `src/Aibou.Rhi` | Backend-independent Rendering Hardware Interface contracts (explicit barriers, Graphics/Compute/Transfer queues, bindless descriptor indices, indirect execution, RT/MeshShader capability tiers, DXC shader compiler). |
-| `src/Aibou.Rhi.D3D12` | Direct3D 12 backend using `TerraFX.Interop.Windows` + `dxc.exe` with hardware adapter selection, software fallback, GPU timestamp queries, and bindless SRV heap. |
-| `src/Aibou.Content` | Decoupled asset & content pipeline: typed `AssetHandle<T>`, async loading, LRU eviction, `.aiboubin` binary codec, LOD + meshlet preprocessing, and Native AOT-safe glTF 2.0 + VRM 1.0 importers. |
-| `src/Aibou.Animation` | Independent skeletal & morph-target animation subsystem (zero renderer dependency) exposing double-buffered prev/curr poses via `IDeformationProvider`. |
-| `src/Aibou.Rendering` | Extensible zero-alloc `RenderGraph` with automatic barrier synthesis, PBR + VRM 1.0 MToon shading, shadows, motion vectors, ACES HDR post-processing, and conventional LOD selection. |
-| `src/Aibou.World` | Optional World subsystem with generational `EntityId`, contiguous `TransformStorage`, unmanaged sparse-set `ComponentTable<T>`, phase-scheduled `IWorldSystem`, and `Actor`/`IEntityBehavior` facades. |
+| `src/core/Aibou.Abstractions` | Lean, zero-dependency cross-subsystem contracts and spatial primitives (`IDeformationProvider`, `DeformationHandle`, `DeformationFrameData`, `Color4`, `BoundingBox`, `BoundingSphere`, `Transform`). |
+| `src/core/Aibou.Core` | Hosting/DI (`AibouHostBuilder`), static memory provisioning (`LinearArena`, `UnmanagedPool<T>`, `FixedRingQueue<T>`, `MemoryBudgetTracker`), and zero-alloc `FrameProfiler`. |
+| `src/graphics/Aibou.Rhi` | Backend-independent Rendering Hardware Interface contracts (explicit barriers, Graphics/Compute/Transfer queues, bindless descriptor indices, indirect execution, RT/MeshShader capability tiers). |
+| `src/graphics/Aibou.Rhi.D3D12` | Direct3D 12 backend (`TerraFX.Interop.Windows` + `DxcShaderCompiler`) with hardware adapter selection, software fallback, GPU timestamp queries, and bindless SRV heap. |
+| `src/graphics/Aibou.Rendering` | Extensible zero-alloc `RenderGraph` with automatic barrier synthesis, PBR + VRM 1.0 MToon shading, shadows, motion vectors, ACES HDR post-processing, and conventional LOD selection. |
+| `src/content/Aibou.Content` | Decoupled asset & content pipeline: typed `AssetHandle<T>`, async loading, LRU eviction, `.aiboubin` binary codec, LOD + meshlet preprocessing, and Native AOT-safe glTF 2.0 + VRM 1.0 importers. |
+| `src/content/Aibou.Animation` | Independent skeletal & morph-target animation subsystem (zero renderer dependency) exposing double-buffered prev/curr poses via `IDeformationProvider`. |
+| `src/world/Aibou.World` | Optional World subsystem with generational `EntityId`, contiguous `TransformStorage`, unmanaged sparse-set `ComponentTable<T>`, phase-scheduled `IWorldSystem`, and `Actor` facade. |
 | `samples/Aibou.Samples.ReferenceApp` | Managed C# reference application (headless benchmark + live interactive Direct3D 12 Win32 window rendering VRM 1.0 avatars). |
-| `tests/Aibou.Tests` | xUnit test suite including 0-byte steady-state allocation regression tests and a 100,000-entity simulation benchmark. |
+| `tests/Aibou.Tests` | xUnit test suite with `coverlet.collector` coverage, 0-byte steady-state allocation regression tests, and a 100,000-entity simulation benchmark. |
+| `benchmarks/Aibou.Benchmarks` | `BenchmarkDotNet` micro- and macro-benchmark suite (`LinearArena`, `UnmanagedPool<T>`, 100k-entity `World` tick). |
 
 ## Architecture & Evaluation Deliverables
 
