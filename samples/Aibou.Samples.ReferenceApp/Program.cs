@@ -6,6 +6,8 @@ using Aibou.Content.Importers;
 using Aibou.Core.Diagnostics;
 using Aibou.Core.Hosting;
 using Aibou.Core.Memory;
+using Aibou.Platform;
+using Aibou.Platform.Windows;
 using Aibou.Rendering;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rhi;
@@ -209,13 +211,18 @@ public static class Program
         }
 
         // Stay strictly on the creating OS thread (no await) so Win32 PeekMessageW pumps this HWND's queue.
-        using var window = new Win32Window($"Aibou Engine — Direct3D 12 ({Path.GetFileName(vrmPath)}) | Drag to Orbit, Wheel to Zoom, ESC to Exit", width, height);
         using IAibouHost host = AibouHostBuilder.Create()
+            .UseWindowsPlatform(opts =>
+            {
+                opts.Title = $"Aibou Engine — Direct3D 12 ({Path.GetFileName(vrmPath)}) | Drag/Pad Orbit, Wheel Zoom, F5 Reload Shaders, ESC Exit";
+                opts.Width = width;
+                opts.Height = height;
+                opts.Resizable = true;
+            })
             .UseD3D12Rhi(opts =>
             {
                 opts.InitialWidth = width;
                 opts.InitialHeight = height;
-                opts.WindowHandle = window.Hwnd;
                 opts.AdapterPreference = preferSoftware ? RhiAdapterPreference.Software : RhiAdapterPreference.Default;
             })
             .AddContentSystem(opts =>
@@ -235,9 +242,14 @@ public static class Program
 
         host.Start();
 
+        var platform = host.Services.GetRequiredService<IPlatformSubsystem>();
         var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         var content = host.Services.GetRequiredService<IContentManager>();
         var world = host.Services.GetRequiredService<Aibou.World.World>();
+
+        // Bind D3D12 swapchain to the platform window HWND
+        rhi.ConfigureSwapChain(platform.Window.NativeHandle, platform.Window.Width, platform.Window.Height);
 
         // Spawn camera & directional light entities using pure ECS data components
         var camera = world.Spawn("MainCamera");
@@ -246,20 +258,65 @@ public static class Program
         var sun = world.Spawn("SunLight");
         sun.Set(DirectionalLightData.CreateDefault());
 
-        Console.WriteLine($"Launching live D3D12 window on {rhi.Capabilities.AdapterName}...");
+        Console.WriteLine($"Launching live D3D12 window on {rhi.Capabilities.AdapterName} (DPI={platform.Window.DpiScale:F2}x)...");
         Console.WriteLine($"Loading VRM asynchronously: {vrmPath}");
 
         Task<AssetHandle<AibouModel>> loadTask = Task.Run(() => content.LoadModelAsync(vrmPath));
         bool modelSpawned = false;
         Vector3 center = new(0, 0.8f, 0);
         float radius = 1.2f;
+        float yaw = 0.0f;
+        float pitch = 0.08f;
+        float dist = 2.4f;
+        bool userInteracted = false;
 
         var sw = System.Diagnostics.Stopwatch.StartNew();
         double lastTime = sw.Elapsed.TotalSeconds;
-        float autoYaw = 0.0f;
 
-        while (window.PumpEvents())
+        while (!platform.Window.IsClosing)
         {
+            double now = sw.Elapsed.TotalSeconds;
+            double dt = System.Math.Clamp(now - lastTime, 0.0001, 0.1);
+            lastTime = now;
+
+            if (platform.Window.TryConsumeResize(out uint newW, out uint newH))
+            {
+                renderer.Resize(newW, newH);
+            }
+
+            var input = platform.Input;
+            if (input.WasKeyPressed(KeyCode.Escape)) break;
+            if (input.WasKeyPressed(KeyCode.F5))
+            {
+                renderer.ReloadShaders();
+                Console.WriteLine("Reloaded shaders live.");
+            }
+
+            if (input.IsMouseButtonDown(MouseButton.Left))
+            {
+                userInteracted = true;
+                yaw -= input.MouseDelta.X * 0.008f;
+                pitch = System.Math.Clamp(pitch + input.MouseDelta.Y * 0.006f, -1.2f, 1.2f);
+            }
+
+            var pad = input.GetGamepad(0);
+            if (pad.Connected && pad.RightStick.LengthSquared() > 0.01f)
+            {
+                userInteracted = true;
+                yaw -= pad.RightStick.X * (float)dt * 2.0f;
+                pitch = System.Math.Clamp(pitch - pad.RightStick.Y * (float)dt * 1.5f, -1.2f, 1.2f);
+            }
+
+            if (MathF.Abs(input.ScrollWheelDelta) > 0.001f)
+            {
+                dist = System.Math.Clamp(dist - input.ScrollWheelDelta * 0.18f, 0.7f, 8.0f);
+            }
+
+            if (!userInteracted)
+            {
+                yaw += (float)dt * 0.45f;
+            }
+
             if (!modelSpawned && loadTask.IsCompleted)
             {
                 modelSpawned = true;
@@ -271,23 +328,10 @@ public static class Program
 
                     center = model.Bounds.Center;
                     radius = System.Math.Max(0.4f, model.Bounds.Extents.Length());
-                    window.ZoomDistance = radius * 2.2f;
+                    dist = radius * 2.2f;
                     Console.WriteLine($"Loaded '{model.Name}' into Entity {avatar.Id}: {model.Primitives.Length} primitives, {model.Materials.Length} materials.");
                 }
             }
-
-            double now = sw.Elapsed.TotalSeconds;
-            double dt = System.Math.Clamp(now - lastTime, 0.0001, 0.1);
-            lastTime = now;
-
-            if (!window.UserInteracted)
-            {
-                autoYaw += (float)dt * 0.45f;
-            }
-
-            float yaw = window.UserInteracted ? window.YawRadians : autoYaw;
-            float pitch = window.PitchRadians;
-            float dist = window.ZoomDistance;
 
             camera.Position = center + new Vector3(
                 MathF.Sin(yaw) * MathF.Cos(pitch) * dist,

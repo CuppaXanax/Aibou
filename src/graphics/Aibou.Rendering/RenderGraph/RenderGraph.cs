@@ -176,7 +176,7 @@ public sealed class RenderGraph : IDisposable
         }
     }
 
-    public void Dispose()
+    public void ClearTransientPool()
     {
         foreach (var kv in _transientPool)
         {
@@ -184,4 +184,6 @@ public sealed class RenderGraph : IDisposable
         }
         _transientPool.Clear();
     }
+
+    public void Dispose() => ClearTransientPool();
 }

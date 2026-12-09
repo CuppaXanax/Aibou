@@ -1,97 +1,125 @@
 using System.Runtime.InteropServices;
 
-namespace Aibou.Samples.ReferenceApp;
+namespace Aibou.Platform.Windows;
 
 /// <summary>
-/// Minimal Win32 window host for interactive Direct3D 12 swapchain presentation.
-/// Supports left-mouse drag camera orbit, mouse wheel zoom, and ESC/close to exit.
+/// Implements a DPI-aware Win32 presentation window with live resize notification and input message forwarding.
 /// </summary>
-internal sealed class Win32Window : IDisposable
+public sealed class Win32Window : IWindow
 {
     private const uint WS_OVERLAPPEDWINDOW = 0x00CF0000;
     private const uint WS_VISIBLE = 0x10000000;
+    private const uint WS_THICKFRAME = 0x00040000;
+    private const uint WS_MAXIMIZEBOX = 0x00010000;
     private const uint PM_REMOVE = 0x0001;
     private const uint WM_DESTROY = 0x0002;
+    private const uint WM_SIZE = 0x0005;
     private const uint WM_QUIT = 0x0012;
     private const uint WM_KEYDOWN = 0x0100;
+    private const uint WM_KEYUP = 0x0101;
+    private const uint WM_MOUSEMOVE = 0x0200;
     private const uint WM_LBUTTONDOWN = 0x0201;
     private const uint WM_LBUTTONUP = 0x0202;
-    private const uint WM_MOUSEMOVE = 0x0200;
+    private const uint WM_RBUTTONDOWN = 0x0204;
+    private const uint WM_RBUTTONUP = 0x0205;
+    private const uint WM_MBUTTONDOWN = 0x0207;
+    private const uint WM_MBUTTONUP = 0x0208;
     private const uint WM_MOUSEWHEEL = 0x020A;
-    private const int VK_ESCAPE = 0x1B;
+    private const uint WM_DPICHANGED = 0x02E0;
     private const int SW_SHOW = 5;
 
     private delegate nint WndProcDelegate(nint hwnd, uint msg, nuint wParam, nint lParam);
     private readonly WndProcDelegate _wndProc;
+    private readonly WindowsInputState _input;
 
-    public nint Hwnd { get; private set; }
-    public uint Width { get; }
-    public uint Height { get; }
+    private bool _resizePending;
+    private uint _pendingWidth;
+    private uint _pendingHeight;
+
+    public nint NativeHandle { get; private set; }
+    public uint Width { get; private set; }
+    public uint Height { get; private set; }
+    public float DpiScale { get; private set; } = 1.0f;
     public bool IsClosing { get; private set; }
 
-    public float YawRadians { get; private set; } = 0.25f;
-    public float PitchRadians { get; private set; } = 0.08f;
-    public float ZoomDistance { get; set; } = 2.4f;
-    public bool UserInteracted { get; private set; }
-
-    private bool _dragging;
-    private int _lastX;
-    private int _lastY;
-
-    public Win32Window(string title, uint width, uint height)
+    public Win32Window(WindowOptions options, WindowsInputState input)
     {
-        Width = width;
-        Height = height;
+        _input = input;
+        Width = options.Width;
+        Height = options.Height;
         _wndProc = WndProc;
 
+        // Enable Per-Monitor V2 DPI awareness when supported
+        try { SetProcessDpiAwarenessContext((nint)(-4)); } catch { /* ignore if already set */ }
+
         nint hInstance = GetModuleHandleW(null);
-        string className = "AibouD3D12WindowClass";
+        string className = $"AibouWin32Class_{Environment.ProcessId}_{GetHashCode()}";
 
         var wc = new WNDCLASSEXW
         {
             cbSize = (uint)Marshal.SizeOf<WNDCLASSEXW>(),
-            style = 0x0020, // CS_OWNDC
+            style = 0x0020,
             lpfnWndProc = Marshal.GetFunctionPointerForDelegate(_wndProc),
             hInstance = hInstance,
             lpszClassName = className
         };
         RegisterClassExW(ref wc);
 
-        var rect = new RECT { Left = 0, Top = 0, Right = (int)width, Bottom = (int)height };
-        AdjustWindowRect(ref rect, WS_OVERLAPPEDWINDOW, false);
+        uint style = WS_OVERLAPPEDWINDOW | WS_VISIBLE;
+        if (!options.Resizable)
+        {
+            style &= ~(WS_THICKFRAME | WS_MAXIMIZEBOX);
+        }
 
-        Hwnd = CreateWindowExW(
-            0,
-            className,
-            title,
-            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+        var rect = new RECT { Left = 0, Top = 0, Right = (int)options.Width, Bottom = (int)options.Height };
+        AdjustWindowRect(ref rect, style, false);
+
+        NativeHandle = CreateWindowExW(
+            0, className, options.Title, style,
             100, 80,
-            rect.Right - rect.Left,
-            rect.Bottom - rect.Top,
-            nint.Zero,
-            nint.Zero,
-            hInstance,
-            nint.Zero);
+            rect.Right - rect.Left, rect.Bottom - rect.Top,
+            nint.Zero, nint.Zero, hInstance, nint.Zero);
 
-        if (Hwnd == nint.Zero)
+        if (NativeHandle == nint.Zero)
             throw new InvalidOperationException("Failed to create Win32 window.");
 
-        ShowWindow(Hwnd, SW_SHOW);
+        uint dpi = GetDpiForWindow(NativeHandle);
+        if (dpi > 0) DpiScale = dpi / 96.0f;
+
+        ShowWindow(NativeHandle, SW_SHOW);
     }
 
     public bool PumpEvents()
     {
+        _input.BeginFrame();
         while (PeekMessageW(out MSG msg, nint.Zero, 0, 0, PM_REMOVE))
         {
             if (msg.message == WM_QUIT)
             {
                 IsClosing = true;
-                return false;
+                break;
             }
             TranslateMessage(ref msg);
             DispatchMessageW(ref msg);
         }
+        _input.EndEventPump();
         return !IsClosing;
+    }
+
+    public bool TryConsumeResize(out uint width, out uint height)
+    {
+        if (_resizePending && _pendingWidth > 0 && _pendingHeight > 0)
+        {
+            _resizePending = false;
+            Width = _pendingWidth;
+            Height = _pendingHeight;
+            width = Width;
+            height = Height;
+            return true;
+        }
+        width = Width;
+        height = Height;
+        return false;
     }
 
     private nint WndProc(nint hwnd, uint msg, nuint wParam, nint lParam)
@@ -102,36 +130,37 @@ internal sealed class Win32Window : IDisposable
                 IsClosing = true;
                 PostQuitMessage(0);
                 return 0;
+            case WM_SIZE:
+                uint w = (uint)(lParam & 0xFFFF);
+                uint h = (uint)((lParam >> 16) & 0xFFFF);
+                if (w > 0 && h > 0 && (w != Width || h != Height))
+                {
+                    _pendingWidth = w;
+                    _pendingHeight = h;
+                    _resizePending = true;
+                }
+                return 0;
+            case WM_DPICHANGED:
+                uint newDpi = (uint)(wParam & 0xFFFF);
+                if (newDpi > 0) DpiScale = newDpi / 96.0f;
+                return 0;
             case WM_KEYDOWN:
-                if ((int)wParam == VK_ESCAPE)
-                {
-                    IsClosing = true;
-                    PostQuitMessage(0);
-                }
+                _input.OnKey((int)(wParam & 0xFF), down: true);
                 return 0;
-            case WM_LBUTTONDOWN:
-                _dragging = true;
-                UserInteracted = true;
-                _lastX = (short)(lParam & 0xFFFF);
-                _lastY = (short)((lParam >> 16) & 0xFFFF);
+            case WM_KEYUP:
+                _input.OnKey((int)(wParam & 0xFF), down: false);
                 return 0;
-            case WM_LBUTTONUP:
-                _dragging = false;
-                return 0;
+            case WM_LBUTTONDOWN: _input.OnMouseButton(MouseButton.Left, true); return 0;
+            case WM_LBUTTONUP:   _input.OnMouseButton(MouseButton.Left, false); return 0;
+            case WM_RBUTTONDOWN: _input.OnMouseButton(MouseButton.Right, true); return 0;
+            case WM_RBUTTONUP:   _input.OnMouseButton(MouseButton.Right, false); return 0;
+            case WM_MBUTTONDOWN: _input.OnMouseButton(MouseButton.Middle, true); return 0;
+            case WM_MBUTTONUP:   _input.OnMouseButton(MouseButton.Middle, false); return 0;
             case WM_MOUSEMOVE:
-                if (_dragging)
-                {
-                    int x = (short)(lParam & 0xFFFF);
-                    int y = (short)((lParam >> 16) & 0xFFFF);
-                    YawRadians -= (x - _lastX) * 0.008f;
-                    PitchRadians = System.Math.Clamp(PitchRadians + (y - _lastY) * 0.006f, -1.2f, 1.2f);
-                    _lastX = x;
-                    _lastY = y;
-                }
+                _input.OnMouseMove((short)(lParam & 0xFFFF), (short)((lParam >> 16) & 0xFFFF));
                 return 0;
             case WM_MOUSEWHEEL:
-                short delta = (short)((wParam >> 16) & 0xFFFF);
-                ZoomDistance = System.Math.Clamp(ZoomDistance - delta * 0.0015f, 0.7f, 8.0f);
+                _input.OnMouseWheel((short)((wParam >> 16) & 0xFFFF));
                 return 0;
             default:
                 return DefWindowProcW(hwnd, msg, wParam, lParam);
@@ -140,10 +169,10 @@ internal sealed class Win32Window : IDisposable
 
     public void Dispose()
     {
-        if (Hwnd != nint.Zero)
+        if (NativeHandle != nint.Zero)
         {
-            DestroyWindow(Hwnd);
-            Hwnd = nint.Zero;
+            DestroyWindow(NativeHandle);
+            NativeHandle = nint.Zero;
         }
     }
 
@@ -202,4 +231,10 @@ internal sealed class Win32Window : IDisposable
 
     [DllImport("user32.dll")]
     private static extern bool DestroyWindow(nint hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(nint hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetProcessDpiAwarenessContext(nint value);
 }

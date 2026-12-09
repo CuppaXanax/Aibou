@@ -249,6 +249,41 @@ public sealed class EngineTests
         Assert.True(summary.AvgFrameMs < 25.0, $"Expected fast 100k entity tick, got {summary.AvgFrameMs:F2} ms");
     }
 
+    [Fact]
+    public void D3D12Rhi_DeferredDeletionResizeAndShaderReload_WorkCleanly()
+    {
+        using IAibouHost host = AibouHostBuilder.Create()
+            .UseD3D12Rhi(o => { o.InitialWidth = 320; o.InitialHeight = 180; })
+            .AddContentSystem()
+            .AddRenderer(o => { o.Width = 320; o.Height = 180; })
+            .Build();
+
+        host.Start();
+        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+
+        host.RunFrames(3);
+
+        // Verify fence-retired deferred release enqueues and later flushes cleanly
+        var tempBuf = rhi.CreateBuffer(new RhiBufferDesc(1024, RhiBufferUsage.Vertex | RhiBufferUsage.CopyDst));
+        rhi.DestroyBuffer(tempBuf);
+        Assert.True(rhi.PendingDeferredReleases >= 1);
+
+        host.RunFrames(4);
+        Assert.Equal(0, rhi.PendingDeferredReleases);
+
+        // Verify live resize + shader reload work cleanly without crashing
+        renderer.Resize(480, 270);
+        renderer.ReloadShaders();
+        host.RunFrames(4);
+        Assert.Equal(0, rhi.PendingDeferredReleases);
+
+        byte[] readback = new byte[480 * 270 * 4];
+        Assert.True(rhi.TryReadbackTexture2D(rhi.GetBackBufferTexture(), readback, out uint rw, out uint rh));
+        Assert.Equal(480u, rw);
+        Assert.Equal(270u, rh);
+    }
+
     private sealed class InMemoryTestProvider : IContentProvider
     {
         public string Name => "InMemoryTest";

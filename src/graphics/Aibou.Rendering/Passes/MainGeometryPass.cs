@@ -7,7 +7,7 @@ namespace Aibou.Rendering.Passes;
 /// <summary>
 /// Renders lit scene geometry into an HDR linear color target and a screen-space motion-vector target during <see cref="RenderPassStage.Geometry"/>.
 /// </summary>
-internal sealed class MainGeometryPass(uint width, uint height) : IRenderPass
+internal sealed class MainGeometryPass(RendererOptions options) : IRenderPass
 {
     private RenderGraphResourceId _hdrColor;
     private RenderGraphResourceId _motionVectors;
@@ -18,6 +18,8 @@ internal sealed class MainGeometryPass(uint width, uint height) : IRenderPass
 
     public void Setup(RenderGraphBuilder builder)
     {
+        uint width = options.Width;
+        uint height = options.Height;
         _hdrColor = builder.DeclareTransientTexture("HdrColor", new RhiTextureDesc(
             width, height, RhiFormat.R16G16B16A16_Float, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "HdrColor"));
         _motionVectors = builder.DeclareTransientTexture("MotionVectors", new RhiTextureDesc(

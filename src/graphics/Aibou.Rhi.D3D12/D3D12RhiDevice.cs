@@ -50,6 +50,8 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
     private const uint MaxBindlessDescriptors = 4096;
     private const uint MaxRtvDescriptors = 256;
     private const uint MaxDsvDescriptors = 64;
+    private const ulong UploadRingCapacityBytes = 16UL * 1024 * 1024; // 16 MiB persistent mapped upload ring
+    private const int MaxDeferredReleases = 4096;
 
     private readonly MemoryBudgetTracker? _budgets;
     private IDXGIFactory4* _factory;
@@ -107,12 +109,20 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
     private int _frameSlot;
     private bool _disposed;
 
+    // Persistent mapped upload staging ring + fence-retired deferred COM release queue
+    private ID3D12Resource* _uploadRingResource;
+    private byte* _uploadRingMappedPtr;
+    private ulong _uploadRingOffset;
+    private readonly DeferredReleaseEntry[] _deferredReleases = new DeferredReleaseEntry[MaxDeferredReleases];
+    private int _deferredReleaseCount;
+
     public string BackendName => "Direct3D 12";
     public RhiDeviceCapabilities Capabilities { get; }
     public ulong CurrentFrameIndex => _currentFrameIndex;
     public int FrameLatency => 3;
     public bool HasSwapChain => _swapChain != null;
     public double LastGpuFrameTimeMs { get; private set; }
+    public int PendingDeferredReleases => _deferredReleaseCount;
 
     public D3D12RhiDevice(D3D12RhiOptions options, MemoryBudgetTracker? budgets = null)
     {
@@ -147,6 +157,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         InitializeDescriptorHeapsAndRootSignature();
         InitializeCommandListsAndIndirectSignatures();
         InitializeTimestampQueries();
+        InitializeUploadRing();
 
         if (options.WindowHandle != nint.Zero)
         {
@@ -473,6 +484,70 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         }
     }
 
+    private void InitializeUploadRing()
+    {
+        _uploadRingResource = CreateRawBufferResource(UploadRingCapacityBytes, D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_STATE_GENERIC_READ, D3D12_RESOURCE_FLAG_NONE);
+        void* mapped = null;
+        var readRange = new D3D12_RANGE { Begin = 0, End = 0 };
+        Marshal.ThrowExceptionForHR(_uploadRingResource->Map(0, &readRange, &mapped));
+        _uploadRingMappedPtr = (byte*)mapped;
+        _uploadRingOffset = 0;
+        _budgets?.RecordAllocation(MemoryDomain.GpuUpload, (long)UploadRingCapacityBytes);
+    }
+
+    private bool TryReserveUploadRing(ulong byteCount, ulong alignment, out ulong offset)
+    {
+        ulong aligned = (_uploadRingOffset + (alignment - 1)) & ~(alignment - 1);
+        if (aligned + byteCount <= UploadRingCapacityBytes)
+        {
+            offset = aligned;
+            _uploadRingOffset = aligned + byteCount;
+            return true;
+        }
+        if (byteCount <= UploadRingCapacityBytes)
+        {
+            WaitIdle();
+            _uploadRingOffset = byteCount;
+            offset = 0;
+            return true;
+        }
+        offset = 0;
+        return false;
+    }
+
+    private void EnqueueDeferredRelease(IUnknown* comPtr)
+    {
+        if (comPtr == null) return;
+        if (_deferredReleaseCount >= MaxDeferredReleases)
+        {
+            WaitIdle();
+            FlushDeferredReleases(ulong.MaxValue);
+        }
+        _deferredReleases[_deferredReleaseCount++] = new DeferredReleaseEntry
+        {
+            ComObjectPtr = (nint)comPtr,
+            RetireFenceValue = _fenceValue + 1
+        };
+    }
+
+    private void FlushDeferredReleases(ulong completedFenceValue)
+    {
+        int write = 0;
+        for (int i = 0; i < _deferredReleaseCount; i++)
+        {
+            ref var entry = ref _deferredReleases[i];
+            if (entry.RetireFenceValue <= completedFenceValue)
+            {
+                ((IUnknown*)entry.ComObjectPtr)->Release();
+            }
+            else
+            {
+                _deferredReleases[write++] = entry;
+            }
+        }
+        _deferredReleaseCount = write;
+    }
+
     private void CreateOffscreenBackBuffer(uint width, uint height)
     {
         if (_offscreenBackBuffer.IsValid) DestroyTexture(_offscreenBackBuffer);
@@ -539,6 +614,67 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
             _device->CreateRenderTargetView(bb, null, rtvHandle);
 
             uint id = _nextTextureHandle++;
+            _textures[id] = new TextureEntry
+            {
+                Resource = bb,
+                Width = width,
+                Height = height,
+                Format = RhiFormat.R8G8B8A8_UNorm,
+                Usage = RhiTextureUsage.RenderTarget | RhiTextureUsage.CopySrc,
+                RtvIndex = rtvIdx,
+                DsvIndex = -1,
+                BindlessIndex = BindlessDescriptorIndex.Invalid,
+                IsSwapChainBackBuffer = true,
+                Active = true
+            };
+            _swapChainTextures[i] = new RhiTextureHandle(id);
+        }
+    }
+
+    public void ResizeSwapChain(uint width, uint height)
+    {
+        if (width == 0 || height == 0) return;
+        if (width == _backBufferWidth && height == _backBufferHeight) return;
+
+        WaitIdle();
+        FlushDeferredReleases(ulong.MaxValue);
+        _backBufferWidth = width;
+        _backBufferHeight = height;
+
+        if (_swapChain == null)
+        {
+            CreateOffscreenBackBuffer(width, height);
+            return;
+        }
+
+        // Release all swapchain backbuffer COM refs before ResizeBuffers
+        for (int i = 0; i < FrameLatency; i++)
+        {
+            var h = _swapChainTextures[i];
+            if (h.IsValid)
+            {
+                ref var tex = ref _textures[h.Value];
+                if (tex.Resource != null)
+                {
+                    tex.Resource->Release();
+                    tex.Resource = null;
+                }
+                tex.Active = false;
+            }
+        }
+
+        Marshal.ThrowExceptionForHR(_swapChain->ResizeBuffers((uint)FrameLatency, width, height, DXGI_FORMAT_R8G8B8A8_UNORM, 0));
+
+        Guid resGuid = typeof(ID3D12Resource).GUID;
+        for (uint i = 0; i < FrameLatency; i++)
+        {
+            ID3D12Resource* bb = null;
+            Marshal.ThrowExceptionForHR(_swapChain->GetBuffer(i, &resGuid, (void**)&bb));
+            var h = _swapChainTextures[i];
+            int rtvIdx = h.IsValid ? _textures[h.Value].RtvIndex : _nextRtvIndex++;
+            _device->CreateRenderTargetView(bb, null, GetRtvCpuHandle(rtvIdx));
+
+            uint id = h.IsValid ? h.Value : _nextTextureHandle++;
             _textures[id] = new TextureEntry
             {
                 Resource = bb,
@@ -673,7 +809,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         if (!entry.Active) return;
         if (entry.Resource != null)
         {
-            entry.Resource->Release();
+            EnqueueDeferredRelease((IUnknown*)entry.Resource);
             entry.Resource = null;
         }
         _budgets?.RecordRelease(
@@ -708,6 +844,20 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void UploadBufferDataStaged<T>(ID3D12Resource* dstRes, ReadOnlySpan<T> data, ulong dstOffsetBytes, ulong byteCount) where T : unmanaged
     {
+        if (TryReserveUploadRing(byteCount, 16, out ulong ringOffset))
+        {
+            fixed (T* src = data)
+            {
+                Buffer.MemoryCopy(src, _uploadRingMappedPtr + ringOffset, (long)byteCount, (long)byteCount);
+            }
+            ID3D12Resource* ringRes = _uploadRingResource;
+            ExecuteImmediateUpload(cmd =>
+            {
+                cmd->CopyBufferRegion(dstRes, dstOffsetBytes, ringRes, ringOffset, byteCount);
+            });
+            return;
+        }
+
         ID3D12Resource* staging = CreateRawBufferResource(byteCount, D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_STATE_GENERIC_READ, D3D12_RESOURCE_FLAG_NONE);
         void* mapped = null;
         var readRange = new D3D12_RANGE { Begin = 0, End = 0 };
@@ -833,7 +983,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         if (!entry.Active) return;
         if (entry.Resource != null)
         {
-            entry.Resource->Release();
+            EnqueueDeferredRelease((IUnknown*)entry.Resource);
             entry.Resource = null;
         }
         _budgets?.RecordRelease(MemoryDomain.GpuResident, (long)entry.Width * entry.Height * 4);
@@ -1035,7 +1185,11 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         if (!handle.IsValid || handle.Value >= MaxPipelines) return;
         ref var entry = ref _pipelines[handle.Value];
         if (!entry.Active) return;
-        if (entry.Pso != null) { entry.Pso->Release(); entry.Pso = null; }
+        if (entry.Pso != null)
+        {
+            EnqueueDeferredRelease((IUnknown*)entry.Pso);
+            entry.Pso = null;
+        }
         entry.Active = false;
     }
 
@@ -1053,6 +1207,9 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
             Marshal.ThrowExceptionForHR(_fence->SetEventOnCompletion(waitVal, _fenceEvent));
             Windows.WaitForSingleObject(_fenceEvent, Windows.INFINITE);
         }
+
+        // Retire any COM resources whose GPU work has completed
+        FlushDeferredReleases(_fence->GetCompletedValue());
 
         // Read back completed GPU timestamp for this slot if available.
         if (_timestampQueryHeap != null && _timestampReadbackBuffer != null && _currentFrameIndex > (ulong)FrameLatency)
@@ -1332,6 +1489,15 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         for (int i = 0; i < MaxBuffers; i++) if (_buffers[i].Active) DestroyBuffer(new RhiBufferHandle((uint)i));
         for (int i = 0; i < MaxTextures; i++) if (_textures[i].Active) DestroyTexture(new RhiTextureHandle((uint)i));
         for (int i = 0; i < MaxPipelines; i++) if (_pipelines[i].Active) DestroyPipeline(new RhiPipelineHandle((uint)i));
+        FlushDeferredReleases(ulong.MaxValue);
+
+        if (_uploadRingResource != null)
+        {
+            _uploadRingResource->Unmap(0, null);
+            _uploadRingResource->Release();
+            _uploadRingResource = null;
+            _budgets?.RecordRelease(MemoryDomain.GpuUpload, (long)UploadRingCapacityBytes);
+        }
 
         if (_timestampReadbackBuffer != null) _timestampReadbackBuffer->Release();
         if (_timestampQueryHeap != null) _timestampQueryHeap->Release();

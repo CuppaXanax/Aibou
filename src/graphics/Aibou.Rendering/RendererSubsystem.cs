@@ -105,7 +105,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         }
 
         _renderGraph.AddPass(new ShadowMapPass(_options.ShadowMapSize));
-        _renderGraph.AddPass(new MainGeometryPass(_options.Width, _options.Height));
+        _renderGraph.AddPass(new MainGeometryPass(_options));
         _renderGraph.AddPass(new PostProcessPass());
 
         // Discover externally registered custom passes (middleware / game passes)
@@ -117,8 +117,36 @@ public sealed class RendererSubsystem : IEngineSubsystem
         _initialized = true;
     }
 
-    private void CompileBuiltInPipelines()
+    public void Resize(uint width, uint height)
     {
+        if (width == 0 || height == 0) return;
+        if (width == _options.Width && height == _options.Height) return;
+
+        _options.Width = width;
+        _options.Height = height;
+        Scene.Camera.ViewportWidth = width;
+        Scene.Camera.ViewportHeight = height;
+        _renderGraph.ClearTransientPool();
+        _device.ResizeSwapChain(width, height);
+    }
+
+    public void ReloadShaders(string? customMainHlslSource = null, string? customPostHlslSource = null)
+    {
+        var oldShadow = _shadowPipeline;
+        var oldMain = _mainPipeline;
+        var oldPost = _postPipeline;
+
+        CompileBuiltInPipelines(customMainHlslSource, customPostHlslSource);
+
+        if (oldShadow.IsValid) _device.DestroyPipeline(oldShadow);
+        if (oldMain.IsValid) _device.DestroyPipeline(oldMain);
+        if (oldPost.IsValid) _device.DestroyPipeline(oldPost);
+    }
+
+    private void CompileBuiltInPipelines(string? customMainHlsl = null, string? customPostHlsl = null)
+    {
+        string mainSrc = customMainHlsl ?? BuiltInShaders.MainSceneHlsl;
+        string postSrc = customPostHlsl ?? BuiltInShaders.PostProcessHlsl;
         var vertexLayout = new RhiVertexElement[]
         {
             new("POSITION", 0, RhiVertexFormat.Float3, 0),
@@ -129,11 +157,11 @@ public sealed class RendererSubsystem : IEngineSubsystem
             new("BLENDWEIGHT", 0, RhiVertexFormat.Float4, 64)
         };
 
-        var mainVs = _compiler.Compile(new ShaderCompileRequest("AibouMainVS", BuiltInShaders.MainSceneHlsl, "MainVS", ShaderStage.Vertex));
-        var mainPs = _compiler.Compile(new ShaderCompileRequest("AibouMainPS", BuiltInShaders.MainSceneHlsl, "MainPS", ShaderStage.Pixel));
-        var shadowVs = _compiler.Compile(new ShaderCompileRequest("AibouShadowVS", BuiltInShaders.MainSceneHlsl, "ShadowVS", ShaderStage.Vertex));
-        var postVs = _compiler.Compile(new ShaderCompileRequest("AibouPostVS", BuiltInShaders.PostProcessHlsl, "PostVS", ShaderStage.Vertex));
-        var postPs = _compiler.Compile(new ShaderCompileRequest("AibouPostPS", BuiltInShaders.PostProcessHlsl, "PostPS", ShaderStage.Pixel));
+        var mainVs = _compiler.Compile(new ShaderCompileRequest("AibouMainVS", mainSrc, "MainVS", ShaderStage.Vertex));
+        var mainPs = _compiler.Compile(new ShaderCompileRequest("AibouMainPS", mainSrc, "MainPS", ShaderStage.Pixel));
+        var shadowVs = _compiler.Compile(new ShaderCompileRequest("AibouShadowVS", mainSrc, "ShadowVS", ShaderStage.Vertex));
+        var postVs = _compiler.Compile(new ShaderCompileRequest("AibouPostVS", postSrc, "PostVS", ShaderStage.Vertex));
+        var postPs = _compiler.Compile(new ShaderCompileRequest("AibouPostPS", postSrc, "PostPS", ShaderStage.Pixel));
 
         _mainPipeline = _device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {

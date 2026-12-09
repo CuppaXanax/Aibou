@@ -13,6 +13,10 @@
     <Project Path="src/world/Aibou.World/Aibou.World.csproj" />
     <Project Path="src/world/Aibou.Animation/Aibou.Animation.csproj" />
   </Folder>
+  <Folder Name="/src/platforms/">
+    <Project Path="src/platforms/Aibou.Platform/Aibou.Platform.csproj" />
+    <Project Path="src/platforms/Aibou.Platform.Windows/Aibou.Platform.Windows.csproj" />
+  </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/Aibou.Samples.ReferenceApp/Aibou.Samples.ReferenceApp.csproj" />
   </Folder>

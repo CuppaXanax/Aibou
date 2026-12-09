@@ -12,5 +12,7 @@
     <ProjectReference Include="..\..\src\world\Aibou.Animation\Aibou.Animation.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Rendering\Aibou.Rendering.csproj" />
     <ProjectReference Include="..\..\src\world\Aibou.World\Aibou.World.csproj" />
+    <ProjectReference Include="..\..\src\platforms\Aibou.Platform\Aibou.Platform.csproj" />
+    <ProjectReference Include="..\..\src\platforms\Aibou.Platform.Windows\Aibou.Platform.Windows.csproj" />
   </ItemGroup>
 </Project>
