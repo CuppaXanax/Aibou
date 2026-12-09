@@ -16,6 +16,7 @@ public interface IRhiCommandList
     void SetRootConstants(uint rootSlot, ReadOnlySpan<uint> values);
     void SetConstantBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0);
     void SetShaderResourceBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0);
+    void SetUnorderedAccessBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0);
     void SetVertexBuffer(uint slot, RhiBufferHandle buffer, uint strideBytes, uint offsetBytes = 0);
     void SetIndexBuffer(RhiBufferHandle buffer, RhiFormat format = RhiFormat.R32_UInt, uint offsetBytes = 0);
 

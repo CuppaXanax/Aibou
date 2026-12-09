@@ -160,8 +160,15 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
         var entry = _device.GetPipeline(pipeline);
         Native->SetPipelineState(entry.Pso);
         _isComputePipeline = entry.IsCompute;
-        if (!_isComputePipeline)
+        if (_isComputePipeline)
         {
+            Native->SetComputeRootSignature(_device.RootSignature);
+            Native->SetComputeRootDescriptorTable(4, _device.ShaderVisibleSrvHeap->GetGPUDescriptorHandleForHeapStart());
+        }
+        else
+        {
+            Native->SetGraphicsRootSignature(_device.RootSignature);
+            Native->SetGraphicsRootDescriptorTable(4, _device.ShaderVisibleSrvHeap->GetGPUDescriptorHandleForHeapStart());
             Native->IASetPrimitiveTopology(entry.Topology);
         }
     }
@@ -194,6 +201,15 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
             Native->SetComputeRootShaderResourceView(rootSlot, gpuAddr);
         else
             Native->SetGraphicsRootShaderResourceView(rootSlot, gpuAddr);
+    }
+
+    public void SetUnorderedAccessBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0)
+    {
+        ulong gpuAddr = _device.GetBufferGpuAddress(buffer) + offsetBytes;
+        if (_isComputePipeline || QueueType == RhiQueueType.Compute)
+            Native->SetComputeRootUnorderedAccessView(rootSlot, gpuAddr);
+        else
+            Native->SetGraphicsRootUnorderedAccessView(rootSlot, gpuAddr);
     }
 
     public void SetVertexBuffer(uint slot, RhiBufferHandle buffer, uint strideBytes, uint offsetBytes = 0)

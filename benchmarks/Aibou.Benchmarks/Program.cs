@@ -11,6 +11,16 @@ public static class Program
             await GpuStressRunner.RunAllAsync();
             return;
         }
+        if (args.Contains("--scale"))
+        {
+            EcsScaleRunner.Run();
+            return;
+        }
+        if (args.Contains("--gpu-driven"))
+        {
+            await GpuDrivenStressRunner.RunAllAsync();
+            return;
+        }
 
         BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args);
     }
