@@ -147,18 +147,18 @@ public sealed class TransformStorage
     }
 
     /// <summary>
-    /// Recomputes derived world matrices for dirty or parented entities when matrix storage has been materialized.
-    /// Performs zero managed allocations.
+    /// Recomputes derived world matrices for dirty or parented entities across [startInclusive, endExclusive).
+    /// Performs zero managed allocations and is safe to execute across parallel worker slices when roots/children are ordered or read-only on parents.
     /// </summary>
-    public void PropagateWorldMatrices()
+    public void PropagateWorldMatricesRange(int startInclusive, int endExclusive)
     {
         var worldMats = _worldMatrices;
         if (worldMats is null) return;
 
         var prevMats = _previousWorldMatrices;
-        int limit = _highWaterSlot;
+        int limit = System.Math.Min(endExclusive, _highWaterSlot);
 
-        for (int i = 0; i < limit; i++)
+        for (int i = startInclusive; i < limit; i++)
         {
             byte f = _flags[i];
             if ((f & FlagActive) == 0) continue;
@@ -183,6 +183,12 @@ public sealed class TransformStorage
             }
         }
     }
+
+    /// <summary>
+    /// Recomputes derived world matrices for dirty or parented entities when matrix storage has been materialized.
+    /// Performs zero managed allocations.
+    /// </summary>
+    public void PropagateWorldMatrices() => PropagateWorldMatricesRange(0, _highWaterSlot);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private Matrix4x4 ComposeLocalMatrix(int slot) =>
