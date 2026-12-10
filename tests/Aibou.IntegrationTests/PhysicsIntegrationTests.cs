@@ -43,6 +43,77 @@ public sealed class PhysicsIntegrationTests
         // Verify 3D raycast hits the static floor cleanly
         Assert.True(physics.TryRaycast(new Vector3(10, 5, 0), -Vector3.UnitY, 20f, out var hit));
         Assert.InRange(hit.Point.Y, -0.1f, 0.1f);
+        Assert.Equal(floorBody, hit.Body);
+    }
+
+    [Fact]
+    public void JoltPhysics_SensorTriggerImpulsesAndDistanceConstraint_WorkEndToEnd()
+    {
+        using var host = AibouHostBuilder.Create()
+            .UsePlugin<JoltPhysicsPlugin>()
+            .AddWorld(maxEntities: 256)
+            .Build();
+
+        host.Start();
+        var world = host.Services.GetRequiredService<Aibou.World.World>();
+        var physics = host.Services.GetRequiredService<IPhysicsWorld3D>();
+        var sync = new Physics3DSyncSystem(physics);
+        world.AddSystem(sync);
+
+        // Floor + Sensor trigger zone hovering at y = 2.0
+        var floor = physics.CreateBody(RigidBody3DDesc.StaticBox(new Vector3(0, -1, 0), new Vector3(50, 1, 50)));
+        var sensor = physics.CreateBody(RigidBody3DDesc.StaticSensorBox(new Vector3(0, 2, 0), new Vector3(2, 0.5f, 2)));
+
+        // Dynamic crate dropped through sensor zone onto floor
+        var crate = physics.CreateBody(RigidBody3DDesc.DynamicBox(new Vector3(0, 5, 0), new Vector3(0.5f, 0.5f, 0.5f)));
+        var crateEntity = world.Spawn("Crate");
+        crateEntity.Set(new RigidBody3DData(crate, BodyMotionType.Dynamic));
+
+        // Station 4: Wrecking ball pendulum pinned to static ceiling anchor at (10, 10, 0) with 4m tether
+        var anchor = physics.CreateBody(RigidBody3DDesc.StaticBox(new Vector3(10, 10, 0), new Vector3(0.25f, 0.25f, 0.25f)));
+        var wreckingBall = physics.CreateBody(RigidBody3DDesc.DynamicSphere(new Vector3(14, 10, 0), radius: 0.75f));
+        var ballEntity = world.Spawn("WreckingBall");
+        ballEntity.Set(new RigidBody3DData(wreckingBall, BodyMotionType.Dynamic));
+
+        var tether = physics.CreateDistanceConstraint(new DistanceConstraint3DDesc(
+            anchor, wreckingBall,
+            new Vector3(10, 10, 0), new Vector3(14, 10, 0),
+            MinDistance: 0f, MaxDistance: 4.0f));
+        Assert.Equal(1, physics.ConstraintCount);
+
+        // Impulse kick on wrecking ball
+        physics.AddImpulse(wreckingBall, new Vector3(0, 0, 5f));
+
+        bool sawSensorTrigger = false;
+        bool sawFloorContact = false;
+        for (int f = 0; f < 180; f++)
+        {
+            host.Tick(1.0 / 60.0);
+            while (physics.TryDequeueContactEvent(out var evt))
+            {
+                if (evt.Type == ContactEventType.Added && evt.IsSensor &&
+                    (evt.BodyA == sensor || evt.BodyB == sensor))
+                {
+                    sawSensorTrigger = true;
+                }
+                if (evt.Type == ContactEventType.Added && !evt.IsSensor &&
+                    (evt.BodyA == floor || evt.BodyB == floor))
+                {
+                    sawFloorContact = true;
+                }
+            }
+        }
+
+        Assert.True(sawSensorTrigger, "Expected crate falling through sensor zone to emit a sensor ContactEvent3D.");
+        Assert.True(sawFloorContact, "Expected crate landing on floor to emit a solid ContactEvent3D.");
+
+        // Verify wrecking ball stayed tethered within 4m of the ceiling anchor while swinging
+        float distFromAnchor = Vector3.Distance(ballEntity.Position, new Vector3(10, 10, 0));
+        Assert.InRange(distFromAnchor, 3.5f, 4.35f);
+        Assert.True(ballEntity.Position.Y < 9.5f, "Expected wrecking ball to swing downward under gravity.");
+
+        physics.DestroyConstraint(tether);
+        Assert.Equal(0, physics.ConstraintCount);
     }
 
     [Fact]

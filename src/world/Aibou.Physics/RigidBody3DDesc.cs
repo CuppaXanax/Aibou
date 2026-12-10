@@ -11,11 +11,18 @@ public readonly record struct RigidBody3DDesc(
     Vector3 Position,
     Quaternion Rotation,
     float Restitution = 0.1f,
-    float Friction = 0.5f)
+    float Friction = 0.5f,
+    bool IsSensor = false)
 {
     public static RigidBody3DDesc DynamicSphere(Vector3 position, float radius, float restitution = 0.2f) =>
         new(ColliderShape3D.Sphere(radius), BodyMotionType.Dynamic, position, Quaternion.Identity, restitution);
 
+    public static RigidBody3DDesc DynamicBox(Vector3 position, Vector3 halfExtents, float restitution = 0.1f, float friction = 0.6f) =>
+        new(ColliderShape3D.Box(halfExtents), BodyMotionType.Dynamic, position, Quaternion.Identity, restitution, friction);
+
     public static RigidBody3DDesc StaticBox(Vector3 position, Vector3 halfExtents) =>
         new(ColliderShape3D.Box(halfExtents), BodyMotionType.Static, position, Quaternion.Identity);
+
+    public static RigidBody3DDesc StaticSensorBox(Vector3 position, Vector3 halfExtents) =>
+        new(ColliderShape3D.Box(halfExtents), BodyMotionType.Static, position, Quaternion.Identity, IsSensor: true);
 }
