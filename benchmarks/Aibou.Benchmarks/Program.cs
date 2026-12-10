@@ -46,6 +46,11 @@ public static class Program
             VirtualGeometryBenchmarkRunner.RunAll();
             return;
         }
+        if (args.Contains("--visbuffer-window"))
+        {
+            VirtualGeometryWindowRunner.RunWindowed();
+            return;
+        }
 
         BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args);
     }

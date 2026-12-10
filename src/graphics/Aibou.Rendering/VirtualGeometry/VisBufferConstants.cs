@@ -25,4 +25,6 @@ public struct VisBufferConstants
     public float FrustumScaleX;
     public float FrustumScaleY;
     public float HwRasterThresholdPx;
+    public uint PageFlagsBindlessIdx;
+    public uint UsePageStreaming;
 }

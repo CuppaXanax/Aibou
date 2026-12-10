@@ -46,9 +46,12 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
         float    FrustumScaleX;
         float    FrustumScaleY;
         float    HwRasterThresholdPx;
+        uint     PageFlagsBindlessIdx;
+        uint     UsePageStreaming;
     };
 
     StructuredBuffer<ClusterNode> Clusters           : register(t0, space0);
+    StructuredBuffer<uint>        BindlessUints[]    : register(t0, space1);
     RWStructuredBuffer<uint>      VisibleClustersUav : register(u0, space0);
     RWStructuredBuffer<uint>      IndirectArgsUav    : register(u1, space0);
 
@@ -66,10 +69,21 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
 
         ClusterNode c = Clusters[clusterIdx];
 
-        // 1. Monotonic shared-group screen-space pixel-error DAG cut
+        // 0. Page residency check & coarse-parent fallback when geometry streaming is enabled
+        bool allChildrenResident = true;
+        if (UsePageStreaming != 0u)
+        {
+            StructuredBuffer<uint> pageFlags = BindlessUints[NonUniformResourceIndex(PageFlagsBindlessIdx)];
+            uint flags = pageFlags[c.Reserved];
+            if ((flags & 1u) == 0u) return; // Page not resident
+            allChildrenResident = (flags & 2u) != 0u;
+        }
+
+        // 1. Monotonic shared-group screen-space pixel-error DAG cut (with coarse-parent streaming fallback)
         float selfPx   = ProjectedPixelError(c.BoundsCenter, c.BoundsRadius, c.SelfError);
         float parentPx = c.ParentError >= 1e30 ? 1e30 : ProjectedPixelError(c.ParentBoundsCenter, c.ParentBoundsRadius, c.ParentError);
-        if (!(selfPx <= ErrorThresholdPixels && parentPx > ErrorThresholdPixels))
+        bool cutAccept = (selfPx <= ErrorThresholdPixels) || (UsePageStreaming != 0u && !allChildrenResident);
+        if (!(cutAccept && parentPx > ErrorThresholdPixels))
             return;
 
         // 2. Exact clip-space frustum sphere cull using sqrt(Pii^2 + 1) per-axis margins
@@ -145,6 +159,8 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
         float    FrustumScaleX;
         float    FrustumScaleY;
         float    HwRasterThresholdPx;
+        uint     PageFlagsBindlessIdx;
+        uint     UsePageStreaming;
     };
 
     StructuredBuffer<ClusterNode> Clusters        : register(t0, space0);
@@ -202,7 +218,7 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
         uint vIdx = indices[c.IndexOffset + vid];
         float3 p = LoadVec3(positions, vIdx);
         o.Pos = mul(float4(p, 1.0), ViewProj);
-        o.Payload = ((clusterIdx + 1u) << 7) | (triIdx & 0x7Fu);
+        o.Payload = 0x80000000u | ((clusterIdx + 1u) << 7) | (triIdx & 0x7Fu);
         return o;
     }
 
@@ -312,9 +328,10 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
         uint py = min((uint)(input.UV.y * ViewportHeight), ViewportHeight - 1);
         uint2 packed = VisBufferSrv[py * ViewportWidth + px];
         uint payload = packed.x;
-        if (payload == 0u) return float4(0.08, 0.12, 0.20, 1.0);
+        if ((payload & 0x7FFFFFFFu) == 0u) return float4(0.08, 0.12, 0.20, 1.0);
 
-        uint clusterIdx = (payload >> 7) - 1u;
+        bool isHwRaster = (payload & 0x80000000u) != 0u;
+        uint clusterIdx = ((payload >> 7) & 0xFFFFFFu) - 1u;
         uint triIdx = payload & 0x7Fu;
 
         if (DebugMode == 1u)
@@ -380,6 +397,14 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
         float3 V = normalize(CameraPos.xyz - worldPos);
         float3 H = normalize(L + V);
         float ndl = saturate(dot(N, L));
+
+        if (DebugMode == 2u)
+        {
+            // HW vs SW Rasterizer split visualization: Green = SW Compute, Orange = HW Graphics
+            float3 tint = isHwRaster ? float3(0.96, 0.44, 0.12) : float3(0.16, 0.86, 0.36);
+            return float4(tint * (0.35 + 0.65 * ndl), 1.0);
+        }
+
         float spec = pow(saturate(dot(N, H)), 32.0) * 0.28;
         float3 hemi = lerp(float3(0.14, 0.16, 0.20), float3(0.32, 0.40, 0.52), N.y * 0.5 + 0.5);
         float3 albedo = lerp(float3(0.35, 0.52, 0.38), float3(0.68, 0.64, 0.58), saturate(worldPos.y * 0.6 + 0.45));
@@ -408,6 +433,7 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
     private RhiBufferHandle _visibleClustersBuf;
     private RhiBufferHandle _indirectArgsBuf;
     private readonly RhiBufferHandle[] _cbs = new RhiBufferHandle[FrameSlots];
+    private readonly RhiBufferHandle[] _pageFlagsBufs = new RhiBufferHandle[FrameSlots];
     private uint _clusterCount;
 
     private readonly RhiTextureHandle[] _rtScratch = new RhiTextureHandle[1];
@@ -418,7 +444,13 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
     public RenderPassStage Stage => RenderPassStage.Geometry;
     public float ErrorThreshold { get; set; } = 1.5f;
     public float HwRasterThresholdPx { get; set; } = 8.0f;
-    public bool DebugClusterColors { get; set; }
+    public uint VisualizationMode { get; set; }
+    public bool DebugClusterColors
+    {
+        get => VisualizationMode == 1u;
+        set => VisualizationMode = value ? 1u : 0u;
+    }
+    public VirtualGeometryPagePool? PagePool { get; private set; }
 
     public VirtualizedGeometryPass(uint width, uint height)
     {
@@ -426,10 +458,22 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
         _height = height;
     }
 
-    public void Initialize(IRhiDevice device, IShaderCompiler compiler, VirtualGeometryMesh dagMesh)
+    public void Initialize(IRhiDevice device, IShaderCompiler compiler, VirtualGeometryMesh dagMesh, int maxResidentPages = 0)
     {
         _device = device;
         _clusterCount = (uint)dagMesh.Clusters.Length;
+
+        if (maxResidentPages > 0)
+        {
+            var pageTable = VirtualGeometryPageTable.Build(dagMesh);
+            PagePool = new VirtualGeometryPagePool(dagMesh, pageTable, maxResidentPages);
+            ulong pageBufBytes = (ulong)System.Math.Max(1, pageTable.Pages.Length) * sizeof(uint);
+            for (int i = 0; i < FrameSlots; i++)
+            {
+                _pageFlagsBufs[i] = device.CreateBuffer(new RhiBufferDesc(pageBufBytes, RhiBufferUsage.ShaderResource, RhiHeapType.Upload, 4));
+                device.UploadBufferData<uint>(_pageFlagsBufs[i], PagePool.GpuPageFlags);
+            }
+        }
 
         var positions = new Vector4[dagMesh.Vertices.Length];
         var normals = new Vector4[dagMesh.Vertices.Length];
@@ -503,7 +547,19 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
         float p00 = System.MathF.Abs(proj.M11);
         float p11 = System.MathF.Abs(proj.M22);
         float projScaleY = p11 * _height * 0.5f;
-        var cbBuf = _cbs[(int)(ctx.FrameIndex % FrameSlots)];
+        int frameSlot = (int)(ctx.FrameIndex % FrameSlots);
+        var cbBuf = _cbs[frameSlot];
+        uint pageFlagsBindlessIdx = 0u;
+        uint useStreaming = 0u;
+
+        if (PagePool is not null && _pageFlagsBufs[frameSlot].IsValid)
+        {
+            PagePool.UpdateStreaming(ctx.Scene.Camera.Position, ErrorThreshold, projScaleY);
+            ctx.Device.UploadBufferData<uint>(_pageFlagsBufs[frameSlot], PagePool.GpuPageFlags);
+            PagePool.MarkUploaded();
+            pageFlagsBindlessIdx = ctx.Device.GetBindlessIndex(_pageFlagsBufs[frameSlot]).Index;
+            useStreaming = 1u;
+        }
 
         var cb = new VisBufferConstants
         {
@@ -519,10 +575,12 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
             VertexNormalsBindlessIdx = ctx.Device.GetBindlessIndex(_vertexNormBuf).Index,
             ClustersBindlessIdx = ctx.Device.GetBindlessIndex(_clusterBuf).Index,
             VertexPositionsBindlessIdx = ctx.Device.GetBindlessIndex(_vertexPosBuf).Index,
-            DebugMode = DebugClusterColors ? 1u : 0u,
+            DebugMode = VisualizationMode,
             FrustumScaleX = System.MathF.Sqrt(p00 * p00 + 1f),
             FrustumScaleY = System.MathF.Sqrt(p11 * p11 + 1f),
-            HwRasterThresholdPx = HwRasterThresholdPx
+            HwRasterThresholdPx = HwRasterThresholdPx,
+            PageFlagsBindlessIdx = pageFlagsBindlessIdx,
+            UsePageStreaming = useStreaming
         };
         ctx.Device.UploadBufferData(cbBuf, MemoryMarshal.CreateReadOnlySpan(ref cb, 1));
 
@@ -600,7 +658,10 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
         if (_visibleClustersBuf.IsValid) _device.DestroyBuffer(_visibleClustersBuf);
         if (_indirectArgsBuf.IsValid) _device.DestroyBuffer(_indirectArgsBuf);
         for (int i = 0; i < FrameSlots; i++)
+        {
             if (_cbs[i].IsValid) _device.DestroyBuffer(_cbs[i]);
+            if (_pageFlagsBufs[i].IsValid) _device.DestroyBuffer(_pageFlagsBufs[i]);
+        }
         if (_clearPso.IsValid) _device.DestroyPipeline(_clearPso);
         if (_cullPso.IsValid) _device.DestroyPipeline(_cullPso);
         if (_rasterPso.IsValid) _device.DestroyPipeline(_rasterPso);

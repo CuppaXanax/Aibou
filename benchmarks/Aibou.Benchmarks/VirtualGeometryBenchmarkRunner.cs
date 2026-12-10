@@ -354,7 +354,7 @@ public static class VirtualGeometryBenchmarkRunner
         return count;
     }
 
-    private static AibouMesh GenerateDisplacedGridMesh(string name, int divs, float size)
+    internal static AibouMesh GenerateDisplacedGridMesh(string name, int divs, float size)
     {
         int vertsPerSide = divs + 1;
         var vertices = new AibouVertex[vertsPerSide * vertsPerSide];

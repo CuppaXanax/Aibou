@@ -65,4 +65,144 @@ public sealed class VirtualizedGeometryE2ETests
 
         vgPass.Dispose();
     }
+
+    [Fact]
+    public async Task VirtualizedGeometryPass_PageStreamingEnforcesStrictBudgetWithWatertightFallback()
+    {
+        const uint w = 320, h = 180;
+        var profiler = new FrameProfiler(128);
+        var vgPass = new VirtualizedGeometryPass(w, h) { ErrorThreshold = 0.5f };
+
+        using var host = AibouHostBuilder.Create()
+            .UseD3D12Rhi(o => { o.InitialWidth = w; o.InitialHeight = h; })
+            .AddRenderGraph(o => { o.Width = w; o.Height = h; })
+            .AddRenderPass(_ => vgPass)
+            .UseFrameMiddleware(_ => new FrameProfilerMiddleware(profiler))
+            .Build();
+
+        host.Start();
+        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var compiler = host.Services.GetRequiredService<IShaderCompiler>();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+
+        var importer = new GltfVrmAssetImporter();
+        using var ms = new MemoryStream(SampleAssetGenerator.GeneratePbrGltf2Glb());
+        var pkg = await importer.ImportModelAsync("sphere.glb", ms);
+        var dag = ClusterDagBuilder.Build(pkg.Meshes[0], maxLevels: 5);
+
+        // Enforce a strict page budget smaller than total pages
+        int budgetPages = Math.Max(2, dag.Clusters.Length / 128);
+        vgPass.Initialize(rhi, compiler, dag, maxResidentPages: budgetPages);
+        Assert.NotNull(vgPass.PagePool);
+        vgPass.PagePool!.MaxLoadsPerFrame = 2;
+
+        renderer.Scene.Camera.Position = new Vector3(0f, 0.3f, 2.8f);
+        renderer.Scene.Camera.Target = Vector3.Zero;
+
+        // Frame 1 cold cache: must still render watertight via pinned root pages
+        host.RunFrames(1);
+        rhi.WaitIdle();
+        byte[] frame1 = new byte[w * h * 4];
+        Assert.True(rhi.TryReadbackTexture2D(rhi.GetBackBufferTexture(), frame1, out _, out _));
+        int coldPixels = CountCoveredPixels(frame1);
+        Assert.True(coldPixels > 400, $"Expected watertight coarse fallback on cold frame 1, got {coldPixels} px.");
+        Assert.True(vgPass.PagePool.ResidentPageCount <= vgPass.PagePool.MaxResidentPages);
+
+        // Stream over 20 frames across moving camera & verify 0 B steady-state allocations
+        host.RunFrames(15);
+        profiler.Reset();
+        for (int f = 0; f < 20; f++)
+        {
+            float angle = f * 0.12f;
+            renderer.Scene.Camera.Position = new Vector3(MathF.Sin(angle) * 2.8f, 0.35f, MathF.Cos(angle) * 2.8f);
+            host.RunFrames(1);
+            Assert.True(vgPass.PagePool.ResidentPageCount <= vgPass.PagePool.MaxResidentPages);
+        }
+
+        var summary = profiler.ComputeSummary(warmupFramesToSkip: 0);
+        Assert.Equal(0, summary.TotalManagedAllocatedBytes);
+        vgPass.Dispose();
+    }
+
+    [Fact]
+    public async Task VirtualizedGeometryPass_TemporalOrbitSweepPreservesSilhouetteAndContinuity()
+    {
+        const uint w = 320, h = 180;
+        var vgPass = new VirtualizedGeometryPass(w, h) { ErrorThreshold = 1.0f, HwRasterThresholdPx = 8.0f };
+
+        using var host = AibouHostBuilder.Create()
+            .UseD3D12Rhi(o => { o.InitialWidth = w; o.InitialHeight = h; })
+            .AddRenderGraph(o => { o.Width = w; o.Height = h; })
+            .AddRenderPass(_ => vgPass)
+            .Build();
+
+        host.Start();
+        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var compiler = host.Services.GetRequiredService<IShaderCompiler>();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+
+        // Test against real Seed-san.vrm if present, otherwise procedural glTF sphere
+        string vrmPath = @"D:\gamedev\aibou\assets\Seed-san.vrm";
+        Aibou.Content.Assets.AibouMesh sourceMesh;
+        if (File.Exists(vrmPath))
+        {
+            var importer = new GltfVrmAssetImporter();
+            await using var fs = File.OpenRead(vrmPath);
+            var pkg = await importer.ImportModelAsync(vrmPath, fs);
+            sourceMesh = pkg.Meshes.OrderByDescending(m => m.Indices.Length).First();
+        }
+        else
+        {
+            var importer = new GltfVrmAssetImporter();
+            using var ms = new MemoryStream(SampleAssetGenerator.GeneratePbrGltf2Glb());
+            sourceMesh = (await importer.ImportModelAsync("sphere.glb", ms)).Meshes[0];
+        }
+
+        var dag = ClusterDagBuilder.Build(sourceMesh, maxLevels: 5);
+        vgPass.Initialize(rhi, compiler, dag, maxResidentPages: 32);
+
+        Vector3 center = sourceMesh.Bounds.Center;
+        float radius = MathF.Max(0.5f, sourceMesh.Bounds.Extents.Length());
+        renderer.Scene.Camera.Target = center;
+
+        byte[] prevFrame = new byte[w * h * 4];
+        byte[] currFrame = new byte[w * h * 4];
+        int prevCovered = 0;
+
+        // Continuous 16-frame orbit + zoom sweep verifying zero dropouts and smooth temporal continuity
+        for (int f = 0; f < 16; f++)
+        {
+            float angle = f * 0.08f;
+            float dist = radius * (2.6f - f * 0.03f);
+            renderer.Scene.Camera.Position = center + new Vector3(MathF.Sin(angle) * dist, radius * 0.25f, MathF.Cos(angle) * dist);
+            host.RunFrames(1);
+            rhi.WaitIdle();
+
+            Assert.True(rhi.TryReadbackTexture2D(rhi.GetBackBufferTexture(), currFrame, out _, out _));
+            int covered = CountCoveredPixels(currFrame);
+            Assert.True(covered > 200, $"Temporal frame {f} dropped silhouette: only {covered} covered pixels.");
+
+            if (f > 0)
+            {
+                double coverageRatio = (double)Math.Min(covered, prevCovered) / Math.Max(1, Math.Max(covered, prevCovered));
+                Assert.True(coverageRatio > 0.80, $"Temporal silhouette jump on frame {f}: prev={prevCovered}, curr={covered}.");
+            }
+
+            Buffer.BlockCopy(currFrame, 0, prevFrame, 0, currFrame.Length);
+            prevCovered = covered;
+        }
+
+        vgPass.Dispose();
+    }
+
+    private static int CountCoveredPixels(byte[] rgba)
+    {
+        int count = 0;
+        for (int i = 0; i < rgba.Length; i += 4)
+        {
+            if (rgba[i] != 20 || rgba[i + 1] != 31 || rgba[i + 2] != 51)
+                count++;
+        }
+        return count;
+    }
 }
