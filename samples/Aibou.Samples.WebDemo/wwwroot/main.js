@@ -72,6 +72,8 @@ async function boot() {
         document.getElementById('btn-wave').onclick = () => app.SetPattern(0);
         document.getElementById('btn-vortex').onclick = () => app.SetPattern(1);
         document.getElementById('btn-galaxy').onclick = () => app.SetPattern(2);
+        document.getElementById('btn-jolt').onclick = () => { app.SetPattern(3); distance = 22.0; pitch = 0.30; };
+        document.getElementById('btn-cannon').onclick = () => app.FireCannonball();
         document.getElementById('btn-pause').onclick = () => app.TogglePause();
         document.getElementById('btn-reset').onclick = () => { yaw = 0.55; pitch = 0.42; distance = 28.0; autoOrbit = true; };
 
@@ -92,7 +94,8 @@ async function boot() {
             fpsFrames++;
             if (now - lastHud >= 250) {
                 const fps = fpsAccum > 0 ? Math.round(fpsFrames / fpsAccum) : 0;
-                statsEl.textContent = `${entityCount.toLocaleString()} SoA ECS Entities  |  ${fps} FPS  |  C# WASM Tick: ${csMs.toFixed(2)} ms  |  ${canvas.width}x${canvas.height}`;
+                const activeCount = app.GetEntityCount();
+                statsEl.textContent = `${activeCount.toLocaleString()} Active Entities  |  ${fps} FPS  |  WASM Tick: ${csMs.toFixed(2)} ms  |  ${canvas.width}x${canvas.height}`;
                 fpsAccum = 0;
                 fpsFrames = 0;
                 lastHud = now;

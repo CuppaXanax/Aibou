@@ -89,7 +89,7 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         {
             maxJobs = 2048,
             maxBarriers = 8,
-            numThreads = -1
+            numThreads = OperatingSystem.IsBrowser() ? 0 : -1
         });
         _tempAllocator = TempAllocator.CreateDefault();
     }
