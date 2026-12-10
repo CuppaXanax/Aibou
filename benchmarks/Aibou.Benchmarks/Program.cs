@@ -31,6 +31,11 @@ public static class Program
             await MixedE2EBenchmarkRunner.RunAsync();
             return;
         }
+        if (args.Contains("--physics-window"))
+        {
+            PhysicsBenchmarkRunner.RunWindowed();
+            return;
+        }
         if (args.Contains("--physics"))
         {
             PhysicsBenchmarkRunner.Run();

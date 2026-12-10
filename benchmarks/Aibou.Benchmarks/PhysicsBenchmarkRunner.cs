@@ -1,9 +1,18 @@
 using System.Diagnostics;
 using System.Numerics;
+using Aibou.Content;
+using Aibou.Content.Assets;
+using Aibou.Content.Importers;
 using Aibou.Core.Hosting;
 using Aibou.Physics;
+using Aibou.Platform;
+using Aibou.Platform.Windows;
 using Aibou.Plugin.Jolt;
+using Aibou.Rendering;
+using Aibou.Rhi.D3D12;
+using Aibou.Runtime;
 using Aibou.World;
+using Aibou.World.Components;
 
 namespace Aibou.Benchmarks;
 
@@ -26,6 +35,178 @@ public static class PhysicsBenchmarkRunner
         RunTerrainAndConvexHulls();
         RunRagdollStaircase();
         RunSoftBodyClothSheets();
+    }
+
+    public static void RunWindowed()
+    {
+        const uint width = 1280;
+        const uint height = 720;
+
+        using var host = AibouHostBuilder.Create()
+            .UseWindowsPlatform(o =>
+            {
+                o.Title = "Aibou Physics Playground (Jolt 3D + D3D12) | Drag Orbit, Wheel Zoom, SPACE Fire Cannonball, ESC Exit";
+                o.Width = width;
+                o.Height = height;
+                o.Resizable = true;
+            })
+            .UseD3D12Rhi(o => { o.InitialWidth = width; o.InitialHeight = height; })
+            .AddContentSystem()
+            .AddStandard3DRenderer(o => { o.Width = width; o.Height = height; o.EnableTemporalJitter = false; })
+            .UsePlugin<JoltPhysicsPlugin>()
+            .AddWorld(maxEntities: 1024)
+            .AddRuntime()
+            .Build();
+
+        host.Start();
+        var platform = host.Services.GetRequiredService<IPlatformSubsystem>();
+        var content = host.Services.GetRequiredService<IContentManager>();
+        var world = host.Services.GetRequiredService<Aibou.World.World>();
+        var physics = host.Services.GetRequiredService<IPhysicsWorld3D>();
+        world.AddSystem(new Physics3DSyncSystem(physics));
+
+        // Build procedural unit cube & sphere meshes in ContentManager
+        var cubeMesh = content.RegisterMesh(CreateUnitCubeMesh());
+        var sphereImporter = new GltfVrmAssetImporter();
+        using var glbMs = new MemoryStream(SampleAssetGenerator.GeneratePbrGltf2Glb());
+        var spherePkg = sphereImporter.ImportModelAsync("sphere.glb", glbMs).GetAwaiter().GetResult();
+        var sphereMesh = content.RegisterMesh(spherePkg.Meshes[0]);
+
+        var floorMat = content.RegisterMaterial(new AibouMaterial { Name = "Floor", BaseColorFactor = new Vector4(0.24f, 0.27f, 0.32f, 1f), RoughnessFactor = 0.85f });
+        var crateMats = new[]
+        {
+            content.RegisterMaterial(new AibouMaterial { Name = "CrateGold", BaseColorFactor = new Vector4(0.92f, 0.70f, 0.30f, 1f), MetallicFactor = 0.2f, RoughnessFactor = 0.45f }),
+            content.RegisterMaterial(new AibouMaterial { Name = "CrateCoral", BaseColorFactor = new Vector4(0.88f, 0.40f, 0.35f, 1f), MetallicFactor = 0.1f, RoughnessFactor = 0.55f }),
+            content.RegisterMaterial(new AibouMaterial { Name = "CrateTeal", BaseColorFactor = new Vector4(0.28f, 0.72f, 0.78f, 1f), MetallicFactor = 0.2f, RoughnessFactor = 0.40f })
+        };
+        var ballMat = content.RegisterMaterial(new AibouMaterial { Name = "Cannonball", BaseColorFactor = new Vector4(0.95f, 0.22f, 0.25f, 1f), MetallicFactor = 0.75f, RoughnessFactor = 0.25f });
+
+        // Helper to wrap mesh + material into a 1-primitive AibouModel handle via RendererScene directly
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+
+        // Static floor (visual + Jolt collider)
+        physics.CreateBody(RigidBody3DDesc.StaticBox(new Vector3(0, -1, 0), new Vector3(50, 1, 50)));
+        renderer.Scene.AddInstance(cubeMesh, floorMat, Matrix4x4.CreateScale(100f, 2f, 100f) * Matrix4x4.CreateTranslation(0, -1, 0));
+
+        // Track physics entities -> RenderScene instance IDs for real-time visual sync
+        var visualBodies = new List<(Entity Entity, uint RenderId, Vector3 VisualScale)>();
+
+        void SpawnVisualBox(Vector3 pos, Vector3 halfExtents, AssetHandle<AibouMaterial> mat)
+        {
+            var body = physics.CreateBody(RigidBody3DDesc.DynamicBox(pos, halfExtents, restitution: 0.15f, friction: 0.6f));
+            var e = world.Spawn();
+            e.Position = pos;
+            e.Set(new RigidBody3DData(body, BodyMotionType.Dynamic));
+            var scale = halfExtents * 2f;
+            uint rid = renderer.Scene.AddInstance(cubeMesh, mat, Matrix4x4.CreateScale(scale) * Matrix4x4.CreateTranslation(pos));
+            visualBodies.Add((e, rid, scale));
+        }
+
+        PhysicsBodyHandle SpawnVisualSphere(Vector3 pos, float radius, AssetHandle<AibouMaterial> mat)
+        {
+            var body = physics.CreateBody(RigidBody3DDesc.DynamicSphere(pos, radius, restitution: 0.35f));
+            var e = world.Spawn();
+            e.Position = pos;
+            e.Set(new RigidBody3DData(body, BodyMotionType.Dynamic));
+            // Sample sphere has radius 0.75, so scale by radius / 0.75
+            var scale = new Vector3(radius / 0.75f);
+            uint rid = renderer.Scene.AddInstance(sphereMesh, mat, Matrix4x4.CreateScale(scale) * Matrix4x4.CreateTranslation(pos));
+            visualBodies.Add((e, rid, scale));
+            return body;
+        }
+
+        // 160-crate tower (4 x 10 x 4)
+        for (int y = 0; y < 10; y++)
+        for (int z = 0; z < 4; z++)
+        for (int x = 0; x < 4; x++)
+        {
+            var pos = new Vector3((x - 1.5f) * 1.02f, 0.5f + y * 1.02f, (z - 1.5f) * 1.02f);
+            SpawnVisualBox(pos, new Vector3(0.48f), crateMats[(x + y + z) % crateMats.Length]);
+        }
+
+        // Tethered wrecking ball swinging into the tower!
+        var anchorPos = new Vector3(4.5f, 11.5f, 0f);
+        var anchor = physics.CreateBody(RigidBody3DDesc.StaticBox(anchorPos, new Vector3(0.3f)));
+        renderer.Scene.AddInstance(cubeMesh, ballMat, Matrix4x4.CreateScale(0.6f) * Matrix4x4.CreateTranslation(anchorPos));
+        var wbStart = new Vector3(11.0f, 11.5f, 0f);
+        var wb = SpawnVisualSphere(wbStart, radius: 1.15f, ballMat);
+        physics.CreateDistanceConstraint(new DistanceConstraint3DDesc(anchor, wb, anchorPos, wbStart, MinDistance: 0f, MaxDistance: 6.5f));
+
+        var cam = world.Spawn("MainCam");
+        var target = new Vector3(0f, 4.0f, 0f);
+        cam.Set(CameraData.CreatePrimary(target));
+        var sun = world.Spawn("Sun");
+        sun.Set(DirectionalLightData.CreateDefault());
+
+        float yaw = 0.55f, pitch = 0.25f, dist = 18.0f;
+        bool userInteracted = false;
+
+        Console.WriteLine("Live Physics Playground window running (press SPACE to fire cannonballs)...");
+        host.RunWithWindow(dt =>
+        {
+            var input = platform.Input;
+            if (input.WasKeyPressed(KeyCode.Escape)) platform.Window.Dispose();
+
+            if (input.IsMouseButtonDown(MouseButton.Left))
+            {
+                userInteracted = true;
+                yaw -= input.MouseDelta.X * 0.008f;
+                pitch = System.Math.Clamp(pitch + input.MouseDelta.Y * 0.006f, -0.3f, 1.2f);
+            }
+            if (MathF.Abs(input.ScrollWheelDelta) > 0.001f)
+            {
+                dist = System.Math.Clamp(dist - input.ScrollWheelDelta * 0.8f, 6.0f, 40.0f);
+            }
+            if (!userInteracted) yaw += (float)dt * 0.25f;
+
+            Vector3 camPos = target + new Vector3(
+                MathF.Sin(yaw) * MathF.Cos(pitch) * dist,
+                MathF.Sin(pitch) * dist,
+                MathF.Cos(yaw) * MathF.Cos(pitch) * dist);
+            cam.Position = camPos;
+
+            if (input.WasKeyPressed(KeyCode.Space) && visualBodies.Count < 240)
+            {
+                Vector3 aimDir = Vector3.Normalize(target - camPos);
+                var shot = SpawnVisualSphere(camPos + aimDir * 2.5f, radius: 0.85f, ballMat);
+                physics.SetLinearVelocity(shot, aimDir * 36.0f);
+            }
+
+            // Sync Jolt physics transforms -> RenderScene instances
+            for (int i = 0; i < visualBodies.Count; i++)
+            {
+                var (ent, rid, sc) = visualBodies[i];
+                var m = Matrix4x4.CreateScale(sc) * Matrix4x4.CreateFromQuaternion(ent.Rotation) * Matrix4x4.CreateTranslation(ent.Position);
+                renderer.Scene.UpdateTransform(rid, m);
+            }
+        });
+    }
+
+    private static AibouMesh CreateUnitCubeMesh()
+    {
+        var verts = new List<AibouVertex>(24);
+        var indices = new List<uint>(36);
+
+        void AddFace(Vector3 n, Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3)
+        {
+            uint b = (uint)verts.Count;
+            verts.Add(new AibouVertex { Position = p0, Normal = n, TexCoord = new(0, 0), Tangent = new(1, 0, 0, 1), BoneWeights = new(1, 0, 0, 0) });
+            verts.Add(new AibouVertex { Position = p1, Normal = n, TexCoord = new(1, 0), Tangent = new(1, 0, 0, 1), BoneWeights = new(1, 0, 0, 0) });
+            verts.Add(new AibouVertex { Position = p2, Normal = n, TexCoord = new(1, 1), Tangent = new(1, 0, 0, 1), BoneWeights = new(1, 0, 0, 0) });
+            verts.Add(new AibouVertex { Position = p3, Normal = n, TexCoord = new(0, 1), Tangent = new(1, 0, 0, 1), BoneWeights = new(1, 0, 0, 0) });
+            indices.Add(b); indices.Add(b + 1); indices.Add(b + 2);
+            indices.Add(b); indices.Add(b + 2); indices.Add(b + 3);
+        }
+
+        const float h = 0.5f;
+        AddFace(Vector3.UnitZ,  new(-h, -h,  h), new( h, -h,  h), new( h,  h,  h), new(-h,  h,  h));
+        AddFace(-Vector3.UnitZ, new( h, -h, -h), new(-h, -h, -h), new(-h,  h, -h), new( h,  h, -h));
+        AddFace(Vector3.UnitY,  new(-h,  h,  h), new( h,  h,  h), new( h,  h, -h), new(-h,  h, -h));
+        AddFace(-Vector3.UnitY, new(-h, -h, -h), new( h, -h, -h), new( h, -h,  h), new(-h, -h,  h));
+        AddFace(Vector3.UnitX,  new( h, -h,  h), new( h, -h, -h), new( h,  h, -h), new( h,  h,  h));
+        AddFace(-Vector3.UnitX, new(-h, -h, -h), new(-h, -h,  h), new(-h,  h,  h), new(-h,  h, -h));
+
+        return GeometryPreprocessor.BuildLodsAndMeshlets("UnitCube", verts.ToArray(), indices.ToArray());
     }
 
     private static void RunCrateTowerCollapse()
