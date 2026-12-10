@@ -54,5 +54,7 @@ public class Actor
 
     public virtual void OnSpawn() { }
     public virtual void OnTick(float deltaTime) { }
+    public virtual void OnFixedTick(float fixedDeltaTime) { }
+    public virtual void OnSignal(in Signal signal) { }
     public virtual void OnDestroy() { }
 }

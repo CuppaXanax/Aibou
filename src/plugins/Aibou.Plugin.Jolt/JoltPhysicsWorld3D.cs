@@ -7,12 +7,12 @@ using JoltPhysicsSharp;
 namespace Aibou.Plugin.Jolt;
 
 /// <summary>
-/// Implements <see cref="IPhysicsWorld3D"/> backed by Jolt Physics (<c>JoltPhysicsSharp</c>), supporting awake-only transform sync, impulses/forces, sensor/contact events, and constraints.
+/// Implements <see cref="IPhysicsWorld3D"/> backed by Jolt Physics (<c>JoltPhysicsSharp</c>), supporting 16-layer collision filtering, pair collision ignoring, accurate raycast normals, refcounted sensor events, virtual character controllers, constraints, and zero-allocation stepping.
 /// </summary>
 public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
 {
-    private static readonly ObjectLayer NonMovingLayer = 0;
-    private static readonly ObjectLayer MovingLayer = 1;
+    private const int LogicalLayerCount = 16;
+    private const uint TotalObjectLayers = LogicalLayerCount * 2;
     private static readonly BroadPhaseLayer BpNonMoving = 0;
     private static readonly BroadPhaseLayer BpMoving = 1;
     private static int _foundationRefCount;
@@ -26,14 +26,29 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
     private readonly TempAllocator _tempAllocator;
 
     private readonly Dictionary<ulong, Body> _bodies = new();
+    private readonly Dictionary<ulong, BodyID> _innerBodyIds = new();
     private readonly ConcurrentDictionary<uint, PhysicsBodyHandle> _bodyIdToHandle = new();
-    private readonly Dictionary<ulong, Constraint> _constraints = new();
-    private readonly List<Shape> _shapes = [];
-    private readonly List<SoftBodySharedSettings> _softBodySettings = [];
+    private readonly ConcurrentDictionary<uint, bool> _isSensorByBodyId = new();
+    private readonly Dictionary<ulong, Shape> _shapesByBody = new();
+    private readonly Dictionary<ulong, SoftBodySharedSettings> _softBodySettingsByBody = new();
+    private readonly Dictionary<ulong, (Constraint Constraint, ulong BodyA, ulong BodyB)> _constraints = new();
+    private readonly List<ulong> _scratchConstraintIds = new(8);
+    private readonly Dictionary<ulong, JoltCharacterEntry> _characters = new();
     private readonly FixedRingQueue<ContactEvent3D> _contactEvents = new(4096);
+
+    private readonly JoltIgnoredPairSet _ignoredPairs = new();
+    private readonly JoltRaycastBodyFilter _raycastBodyFilter;
+    private readonly JoltRaycastObjectLayerFilter _raycastLayerFilter = new();
+    private readonly JoltCharacterBodyFilter _characterBodyFilter;
+
+    private readonly object _contactGate = new();
+    private readonly Dictionary<ulong, (int RefCount, bool IsSensor, PhysicsBodyHandle HandleA, PhysicsBodyHandle HandleB)> _activePairs = new();
+    private readonly List<ulong> _scratchPairKeys = new(16);
 
     private ulong _nextHandle = 1;
     private ulong _nextConstraintHandle = 1;
+    private ulong _nextCharacterHandle = 1;
+    private bool _firstBodyCreated;
     private bool _disposed;
 
     public int BodyCount => _bodies.Count;
@@ -58,16 +73,27 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
             }
         }
 
-        _objectLayerPairFilter = new ObjectLayerPairFilterTable(2);
-        _objectLayerPairFilter.EnableCollision(NonMovingLayer, MovingLayer);
-        _objectLayerPairFilter.EnableCollision(MovingLayer, MovingLayer);
+        _objectLayerPairFilter = new ObjectLayerPairFilterTable(TotalObjectLayers);
+        _broadPhaseLayerInterface = new BroadPhaseLayerInterfaceTable(TotalObjectLayers, 2);
 
-        _broadPhaseLayerInterface = new BroadPhaseLayerInterfaceTable(2, 2);
-        _broadPhaseLayerInterface.MapObjectToBroadPhaseLayer(NonMovingLayer, BpNonMoving);
-        _broadPhaseLayerInterface.MapObjectToBroadPhaseLayer(MovingLayer, BpMoving);
+        for (byte layer = 0; layer < LogicalLayerCount; layer++)
+        {
+            _broadPhaseLayerInterface.MapObjectToBroadPhaseLayer(StaticObjectLayer(layer), BpNonMoving);
+            _broadPhaseLayerInterface.MapObjectToBroadPhaseLayer(MovingObjectLayer(layer), BpMoving);
+        }
+
+        for (byte a = 0; a < LogicalLayerCount; a++)
+        {
+            for (byte b = a; b < LogicalLayerCount; b++)
+            {
+                _objectLayerPairFilter.EnableCollision(MovingObjectLayer(a), StaticObjectLayer(b));
+                _objectLayerPairFilter.EnableCollision(StaticObjectLayer(a), MovingObjectLayer(b));
+                _objectLayerPairFilter.EnableCollision(MovingObjectLayer(a), MovingObjectLayer(b));
+            }
+        }
 
         _objectVsBroadPhaseFilter = new ObjectVsBroadPhaseLayerFilterTable(
-            _broadPhaseLayerInterface, 2, _objectLayerPairFilter, 2);
+            _broadPhaseLayerInterface, 2, _objectLayerPairFilter, TotalObjectLayers);
 
         var settings = new PhysicsSystemSettings
         {
@@ -82,12 +108,15 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
 
         _physicsSystem = new PhysicsSystem(settings);
         _physicsSystem.Gravity = gravity ?? new Vector3(0f, -9.81f, 0f);
+        _physicsSystem.OnContactValidate += HandleContactValidate;
         _physicsSystem.OnContactAdded += HandleContactAdded;
         _physicsSystem.OnContactRemoved += HandleContactRemoved;
 
-        int threadCount = OperatingSystem.IsBrowser()
-            ? (Environment.ProcessorCount > 1 ? System.Math.Clamp(Environment.ProcessorCount - 1, 1, 3) : 0)
-            : -1;
+        _raycastBodyFilter = new JoltRaycastBodyFilter(_isSensorByBodyId);
+        _characterBodyFilter = new JoltCharacterBodyFilter(_ignoredPairs);
+
+        // Single-threaded job system on browser-wasm where joltc.a is built without pthreads.
+        int threadCount = OperatingSystem.IsBrowser() ? 0 : -1;
         _jobSystem = new JobSystemThreadPool(new JobSystemThreadPoolConfig
         {
             maxJobs = 2048,
@@ -97,15 +126,83 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         _tempAllocator = TempAllocator.CreateDefault();
     }
 
+    private static ObjectLayer StaticObjectLayer(byte logicalLayer)
+    {
+        if (logicalLayer >= LogicalLayerCount)
+            throw new ArgumentOutOfRangeException(nameof(logicalLayer), $"Collision layer must be in [0, {LogicalLayerCount - 1}].");
+        return new ObjectLayer((ushort)(logicalLayer * 2));
+    }
+
+    private static ObjectLayer MovingObjectLayer(byte logicalLayer)
+    {
+        if (logicalLayer >= LogicalLayerCount)
+            throw new ArgumentOutOfRangeException(nameof(logicalLayer), $"Collision layer must be in [0, {LogicalLayerCount - 1}].");
+        return new ObjectLayer((ushort)(logicalLayer * 2 + 1));
+    }
+
+    public void SetLayerCollision(byte layerA, byte layerB, bool enabled)
+    {
+        if (layerA >= LogicalLayerCount)
+            throw new ArgumentOutOfRangeException(nameof(layerA), $"Collision layer must be in [0, {LogicalLayerCount - 1}].");
+        if (layerB >= LogicalLayerCount)
+            throw new ArgumentOutOfRangeException(nameof(layerB), $"Collision layer must be in [0, {LogicalLayerCount - 1}].");
+        if (_firstBodyCreated)
+            throw new InvalidOperationException("Collision layer matrix cannot be modified after bodies have been created.");
+
+        ObjectLayer staticA = StaticObjectLayer(layerA);
+        ObjectLayer movingA = MovingObjectLayer(layerA);
+        ObjectLayer staticB = StaticObjectLayer(layerB);
+        ObjectLayer movingB = MovingObjectLayer(layerB);
+
+        if (enabled)
+        {
+            _objectLayerPairFilter.EnableCollision(movingA, staticB);
+            _objectLayerPairFilter.EnableCollision(staticA, movingB);
+            _objectLayerPairFilter.EnableCollision(movingA, movingB);
+        }
+        else
+        {
+            _objectLayerPairFilter.DisableCollision(movingA, staticB);
+            _objectLayerPairFilter.DisableCollision(staticA, movingB);
+            _objectLayerPairFilter.DisableCollision(movingA, movingB);
+        }
+    }
+
+    public void IgnoreCollision(PhysicsBodyHandle bodyA, PhysicsBodyHandle bodyB, bool ignore)
+    {
+        if (!TryGetBodyId(bodyA, out var idA) || !TryGetBodyId(bodyB, out var idB))
+            return;
+        _ignoredPairs.SetIgnored(idA.ID, idB.ID, ignore);
+    }
+
+    private bool TryGetBodyId(PhysicsBodyHandle handle, out BodyID bodyId)
+    {
+        if (handle.IsValid)
+        {
+            if (_bodies.TryGetValue(handle.Value, out var body))
+            {
+                bodyId = body.ID;
+                return true;
+            }
+            if (_innerBodyIds.TryGetValue(handle.Value, out bodyId))
+            {
+                return true;
+            }
+        }
+        bodyId = default;
+        return false;
+    }
+
     public PhysicsBodyHandle CreateBody(in RigidBody3DDesc desc)
     {
+        _firstBodyCreated = true;
+
         Shape shape = desc.Shape.ShapeKind switch
         {
             ColliderShape3D.Kind.Sphere => new SphereShape(desc.Shape.Radius),
             ColliderShape3D.Kind.Capsule => new CapsuleShape(desc.Shape.HalfHeight, desc.Shape.Radius),
             _ => new BoxShape(desc.Shape.HalfExtents)
         };
-        _shapes.Add(shape);
 
         MotionType motion = desc.MotionType switch
         {
@@ -114,15 +211,26 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
             _ => MotionType.Dynamic
         };
 
-        ObjectLayer layer = desc.MotionType == BodyMotionType.Static ? NonMovingLayer : MovingLayer;
+        ObjectLayer layer = desc.MotionType == BodyMotionType.Static
+            ? StaticObjectLayer(desc.Layer)
+            : MovingObjectLayer(desc.Layer);
         Activation activation = desc.MotionType == BodyMotionType.Static ? Activation.DontActivate : Activation.Activate;
 
         using var creation = new BodyCreationSettings(shape, desc.Position, desc.Rotation, motion, layer)
         {
             Restitution = desc.Restitution,
             Friction = desc.Friction,
-            IsSensor = desc.IsSensor
+            IsSensor = desc.IsSensor,
+            MotionQuality = desc.UseCcd ? MotionQuality.LinearCast : MotionQuality.Discrete,
+            GravityFactor = desc.GravityFactor,
+            UserData = desc.UserData
         };
+
+        if (desc.Mass > 0f && desc.MotionType == BodyMotionType.Dynamic)
+        {
+            creation.OverrideMassProperties = OverrideMassProperties.CalculateInertia;
+            creation.MassPropertiesOverride = new MassProperties { Mass = desc.Mass };
+        }
 
         Body body = _physicsSystem.BodyInterface.CreateBody(creation);
         _physicsSystem.BodyInterface.AddBody(body, activation);
@@ -130,7 +238,9 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         ulong id = _nextHandle++;
         var handle = new PhysicsBodyHandle(id);
         _bodies[id] = body;
+        _shapesByBody[id] = shape;
         _bodyIdToHandle[body.ID.ID] = handle;
+        _isSensorByBodyId[body.ID.ID] = desc.IsSensor;
         return handle;
     }
 
@@ -140,8 +250,12 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         Vector3 position,
         Quaternion rotation,
         float friction = 0.5f,
-        float restitution = 0.1f)
+        float restitution = 0.1f,
+        byte layer = 0,
+        ulong userData = 0)
     {
+        _firstBodyCreated = true;
+
         int triCount = indices.Length / 3;
         var verts = vertices.ToArray();
         var tris = new IndexedTriangle[triCount];
@@ -155,12 +269,12 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
 
         using var meshSettings = new MeshShapeSettings(verts.AsSpan(), tris.AsSpan());
         Shape shape = meshSettings.Create();
-        _shapes.Add(shape);
 
-        using var creation = new BodyCreationSettings(shape, position, rotation, MotionType.Static, NonMovingLayer)
+        using var creation = new BodyCreationSettings(shape, position, rotation, MotionType.Static, StaticObjectLayer(layer))
         {
             Friction = friction,
-            Restitution = restitution
+            Restitution = restitution,
+            UserData = userData
         };
 
         Body body = _physicsSystem.BodyInterface.CreateBody(creation);
@@ -169,7 +283,9 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         ulong id = _nextHandle++;
         var handle = new PhysicsBodyHandle(id);
         _bodies[id] = body;
+        _shapesByBody[id] = shape;
         _bodyIdToHandle[body.ID.ID] = handle;
+        _isSensorByBodyId[body.ID.ID] = false;
         return handle;
     }
 
@@ -179,11 +295,14 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         Vector3 position,
         Quaternion rotation,
         float friction = 0.5f,
-        float restitution = 0.1f)
+        float restitution = 0.1f,
+        byte layer = 0,
+        ulong userData = 0)
     {
+        _firstBodyCreated = true;
+
         using var hullSettings = new ConvexHullShapeSettings(points, maxConvexRadius: 0.05f);
         Shape shape = hullSettings.Create();
-        _shapes.Add(shape);
 
         MotionType motion = motionType switch
         {
@@ -191,13 +310,16 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
             BodyMotionType.Kinematic => MotionType.Kinematic,
             _ => MotionType.Dynamic
         };
-        ObjectLayer layer = motionType == BodyMotionType.Static ? NonMovingLayer : MovingLayer;
+        ObjectLayer objLayer = motionType == BodyMotionType.Static
+            ? StaticObjectLayer(layer)
+            : MovingObjectLayer(layer);
         Activation activation = motionType == BodyMotionType.Static ? Activation.DontActivate : Activation.Activate;
 
-        using var creation = new BodyCreationSettings(shape, position, rotation, motion, layer)
+        using var creation = new BodyCreationSettings(shape, position, rotation, motion, objLayer)
         {
             Friction = friction,
-            Restitution = restitution
+            Restitution = restitution,
+            UserData = userData
         };
 
         Body body = _physicsSystem.BodyInterface.CreateBody(creation);
@@ -206,12 +328,16 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         ulong id = _nextHandle++;
         var handle = new PhysicsBodyHandle(id);
         _bodies[id] = body;
+        _shapesByBody[id] = shape;
         _bodyIdToHandle[body.ID.ID] = handle;
+        _isSensorByBodyId[body.ID.ID] = false;
         return handle;
     }
 
     public PhysicsBodyHandle CreateSoftBodyCloth(in SoftBodyCloth3DDesc desc)
     {
+        _firstBodyCreated = true;
+
         int w = System.Math.Max(2, desc.GridWidth);
         int h = System.Math.Max(2, desc.GridHeight);
         float halfW = (w - 1) * desc.Spacing * 0.5f;
@@ -246,11 +372,10 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
 
         shared.CreateConstraints(desc.Compliance, SoftBodyBendType.Distance);
         shared.Optimize();
-        _softBodySettings.Add(shared);
 
         var posWorld = desc.Position;
         var rotWorld = Quaternion.Identity;
-        using var creation = new SoftBodyCreationSettings(shared, posWorld, rotWorld, MovingLayer)
+        using var creation = new SoftBodyCreationSettings(shared, posWorld, rotWorld, MovingObjectLayer(0))
         {
             NumIterations = desc.SolverIterations,
             Friction = desc.Friction,
@@ -264,16 +389,88 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         ulong id = _nextHandle++;
         var handle = new PhysicsBodyHandle(id);
         _bodies[id] = body;
+        _softBodySettingsByBody[id] = shared;
         _bodyIdToHandle[body.ID.ID] = handle;
+        _isSensorByBodyId[body.ID.ID] = false;
         return handle;
     }
 
     public void DestroyBody(PhysicsBodyHandle handle)
     {
-        if (_bodies.Remove(handle.Value, out var body))
+        if (!_bodies.Remove(handle.Value, out var body))
+            return;
+
+        DestroyConstraintsForBody(handle.Value);
+
+        uint rawId = body.ID.ID;
+        EmitSyntheticRemovedEventsForBody(rawId);
+        _ignoredPairs.RemoveAllForBody(rawId);
+        _isSensorByBodyId.TryRemove(rawId, out _);
+        _bodyIdToHandle.TryRemove(rawId, out _);
+        _physicsSystem.BodyInterface.RemoveAndDestroyBody(body.ID);
+
+        if (_shapesByBody.Remove(handle.Value, out var shape))
         {
-            _bodyIdToHandle.TryRemove(body.ID.ID, out _);
-            _physicsSystem.BodyInterface.RemoveAndDestroyBody(body.ID);
+            shape.Dispose();
+        }
+        if (_softBodySettingsByBody.Remove(handle.Value, out var softSettings))
+        {
+            softSettings.Dispose();
+        }
+    }
+
+    private void DestroyConstraintsForBody(ulong bodyHandle)
+    {
+        if (_constraints.Count == 0) return;
+
+        _scratchConstraintIds.Clear();
+        foreach (var kv in _constraints)
+        {
+            if (kv.Value.BodyA == bodyHandle || kv.Value.BodyB == bodyHandle)
+            {
+                _scratchConstraintIds.Add(kv.Key);
+            }
+        }
+
+        for (int i = 0; i < _scratchConstraintIds.Count; i++)
+        {
+            DestroyConstraint(new PhysicsConstraintHandle(_scratchConstraintIds[i]));
+        }
+    }
+
+    private void EmitSyntheticRemovedEventsForBody(uint rawBodyId)
+    {
+        lock (_contactGate)
+        {
+            if (_activePairs.Count == 0) return;
+
+            _scratchPairKeys.Clear();
+            foreach (var kv in _activePairs)
+            {
+                uint a = (uint)(kv.Key >> 32);
+                uint b = (uint)(kv.Key & 0xFFFFFFFFu);
+                if (a == rawBodyId || b == rawBodyId)
+                {
+                    _scratchPairKeys.Add(kv.Key);
+                }
+            }
+
+            for (int i = 0; i < _scratchPairKeys.Count; i++)
+            {
+                ulong key = _scratchPairKeys[i];
+                if (_activePairs.Remove(key, out var entry))
+                {
+                    var evt = new ContactEvent3D(
+                        entry.HandleA,
+                        entry.HandleB,
+                        ContactEventType.Removed,
+                        Vector3.Zero,
+                        0f,
+                        entry.IsSensor);
+                    _contactEvents.TryEnqueue(in evt);
+                }
+            }
+            _scratchPairKeys.Clear();
         }
     }
 
@@ -286,11 +483,53 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
     public Quaternion GetRotation(PhysicsBodyHandle handle) =>
         _physicsSystem.BodyInterface.GetRotation(_bodies[handle.Value].ID);
 
+    public void SetPositionAndRotation(PhysicsBodyHandle handle, Vector3 position, Quaternion rotation)
+    {
+        if (_bodies.TryGetValue(handle.Value, out var body))
+        {
+            _physicsSystem.BodyInterface.SetPositionAndRotation(body.ID, position, rotation, Activation.Activate);
+        }
+    }
+
     public Vector3 GetLinearVelocity(PhysicsBodyHandle handle) =>
         _physicsSystem.BodyInterface.GetLinearVelocity(_bodies[handle.Value].ID);
 
     public void SetLinearVelocity(PhysicsBodyHandle handle, Vector3 velocity) =>
         _physicsSystem.BodyInterface.SetLinearVelocity(_bodies[handle.Value].ID, velocity);
+
+    public Vector3 GetAngularVelocity(PhysicsBodyHandle handle) =>
+        _physicsSystem.BodyInterface.GetAngularVelocity(_bodies[handle.Value].ID);
+
+    public void SetAngularVelocity(PhysicsBodyHandle handle, Vector3 angularVelocity) =>
+        _physicsSystem.BodyInterface.SetAngularVelocity(_bodies[handle.Value].ID, angularVelocity);
+
+    public void MoveKinematic(PhysicsBodyHandle handle, Vector3 targetPosition, Quaternion targetRotation, float deltaTimeSeconds)
+    {
+        if (deltaTimeSeconds <= 0f) return;
+        if (_bodies.TryGetValue(handle.Value, out var body))
+        {
+            _physicsSystem.BodyInterface.MoveKinematic(body.ID, targetPosition, targetRotation, deltaTimeSeconds);
+        }
+    }
+
+    public void SetGravityFactor(PhysicsBodyHandle handle, float gravityFactor)
+    {
+        if (_bodies.TryGetValue(handle.Value, out var body))
+        {
+            _physicsSystem.BodyInterface.SetGravityFactor(body.ID, gravityFactor);
+        }
+    }
+
+    public void ActivateBody(PhysicsBodyHandle handle)
+    {
+        if (_bodies.TryGetValue(handle.Value, out var body))
+        {
+            _physicsSystem.BodyInterface.ActivateBody(body.ID);
+        }
+    }
+
+    public ulong GetUserData(PhysicsBodyHandle handle) =>
+        TryGetBodyId(handle, out var bodyId) ? _physicsSystem.BodyInterface.GetUserData(bodyId) : 0UL;
 
     public void AddForce(PhysicsBodyHandle handle, Vector3 force) =>
         _physicsSystem.BodyInterface.AddForce(_bodies[handle.Value].ID, force);
@@ -300,6 +539,173 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
 
     public void AddAngularImpulse(PhysicsBodyHandle handle, Vector3 angularImpulse) =>
         _physicsSystem.BodyInterface.AddAngularImpulse(_bodies[handle.Value].ID, angularImpulse);
+
+    public PhysicsCharacterHandle CreateCharacter(in Character3DDesc desc)
+    {
+        _firstBodyCreated = true;
+
+        Vector3 up = desc.Up.LengthSquared() > 1e-6f ? Vector3.Normalize(desc.Up) : Vector3.UnitY;
+        var standingShape = new CapsuleShape(desc.HalfHeight, desc.Radius);
+        var innerBodyShape = new CapsuleShape(desc.HalfHeight, desc.Radius);
+        ObjectLayer moveLayer = MovingObjectLayer(desc.Layer);
+        ObjectLayer innerLayer = MovingObjectLayer(desc.InnerBodyLayer);
+
+        var settings = new CharacterVirtualSettings
+        {
+            Shape = standingShape,
+            InnerBodyShape = innerBodyShape,
+            InnerBodyLayer = innerLayer,
+            Mass = desc.Mass,
+            MaxStrength = desc.MaxStrength,
+            MaxSlopeAngle = desc.MaxSlopeAngleRadians,
+            Up = up,
+            SupportingVolume = new Plane(up, -desc.Radius)
+        };
+
+        var character = new CharacterVirtual(settings, desc.Position, Quaternion.Identity, desc.UserData, _physicsSystem);
+        BodyID innerId = character.InnerBodyID;
+        PhysicsBodyHandle innerHandle = PhysicsBodyHandle.Invalid;
+        if (innerId.ID != 0 && innerId.ID != uint.MaxValue)
+        {
+            _physicsSystem.BodyInterface.SetUserData(innerId, desc.UserData);
+            ulong handleVal = _nextHandle++;
+            innerHandle = new PhysicsBodyHandle(handleVal);
+            _innerBodyIds[handleVal] = innerId;
+            _bodyIdToHandle[innerId.ID] = innerHandle;
+            _isSensorByBodyId[innerId.ID] = false;
+        }
+
+        ulong charId = _nextCharacterHandle++;
+        _characters[charId] = new JoltCharacterEntry(
+            character,
+            standingShape,
+            innerBodyShape,
+            desc.StepHeight,
+            moveLayer,
+            innerHandle,
+            innerId.ID);
+
+        return new PhysicsCharacterHandle(charId);
+    }
+
+    public void UpdateCharacter(PhysicsCharacterHandle handle, float deltaTimeSeconds, Vector3 desiredVelocity)
+    {
+        if (deltaTimeSeconds <= 0f || !_characters.TryGetValue(handle.Value, out var entry))
+            return;
+
+        CharacterVirtual character = entry.Character;
+        character.UpdateGroundVelocity();
+
+        Vector3 up = character.Up;
+        Vector3 currentVel = character.LinearVelocity;
+        Vector3 groundVel = character.GroundVelocity;
+        GroundState groundState = character.GroundState;
+
+        float desiredUpSpeed = Vector3.Dot(desiredVelocity, up);
+        Vector3 desiredHorizontal = desiredVelocity - up * desiredUpSpeed;
+
+        Vector3 newVelocity;
+        if (groundState == GroundState.OnGround)
+        {
+            newVelocity = groundVel + desiredHorizontal;
+            if (desiredUpSpeed > 0f)
+            {
+                newVelocity += up * desiredUpSpeed;
+            }
+        }
+        else
+        {
+            float currentUpSpeed = Vector3.Dot(currentVel, up);
+            Vector3 verticalVel = up * currentUpSpeed + _physicsSystem.Gravity * deltaTimeSeconds;
+            newVelocity = desiredHorizontal + verticalVel;
+            if (groundState == GroundState.OnSteepGround)
+            {
+                newVelocity = character.CancelVelocityTowardsSteepSlopes(in newVelocity);
+            }
+        }
+
+        character.LinearVelocity = newVelocity;
+
+        var extSettings = new ExtendedUpdateSettings
+        {
+            StickToFloorStepDown = -up * System.Math.Max(0.5f, entry.StepHeight),
+            WalkStairsStepUp = up * entry.StepHeight,
+            WalkStairsMinStepForward = 0.02f,
+            WalkStairsStepForwardTest = 0.15f,
+            WalkStairsCosAngleForwardContact = MathF.Cos(75f * MathF.PI / 180f),
+            WalkStairsStepDownExtra = Vector3.Zero
+        };
+
+        _characterBodyFilter.Configure(entry.InnerBodyId);
+        ObjectLayer layer = entry.ObjectLayer;
+        character.ExtendedUpdate(
+            deltaTimeSeconds,
+            extSettings,
+            in layer,
+            _physicsSystem,
+            _tempAllocator,
+            _characterBodyFilter,
+            null);
+    }
+
+    public Vector3 GetCharacterPosition(PhysicsCharacterHandle handle) =>
+        _characters[handle.Value].Character.Position;
+
+    public void SetCharacterPosition(PhysicsCharacterHandle handle, Vector3 position)
+    {
+        if (_characters.TryGetValue(handle.Value, out var entry))
+        {
+            entry.Character.Position = position;
+        }
+    }
+
+    public Vector3 GetCharacterVelocity(PhysicsCharacterHandle handle) =>
+        _characters[handle.Value].Character.LinearVelocity;
+
+    public void SetCharacterVelocity(PhysicsCharacterHandle handle, Vector3 velocity)
+    {
+        if (_characters.TryGetValue(handle.Value, out var entry))
+        {
+            entry.Character.LinearVelocity = velocity;
+        }
+    }
+
+    public CharacterGroundState GetGroundState(PhysicsCharacterHandle handle) =>
+        _characters[handle.Value].Character.GroundState switch
+        {
+            GroundState.OnGround => CharacterGroundState.OnGround,
+            GroundState.OnSteepGround => CharacterGroundState.OnSteepGround,
+            GroundState.NotSupported => CharacterGroundState.NotSupported,
+            _ => CharacterGroundState.InAir
+        };
+
+    public void SetCharacterUp(PhysicsCharacterHandle handle, Vector3 up)
+    {
+        if (_characters.TryGetValue(handle.Value, out var entry) && up.LengthSquared() > 1e-6f)
+        {
+            entry.Character.Up = Vector3.Normalize(up);
+        }
+    }
+
+    public PhysicsBodyHandle GetCharacterInnerBody(PhysicsCharacterHandle handle) =>
+        _characters.TryGetValue(handle.Value, out var entry) ? entry.InnerBodyHandle : PhysicsBodyHandle.Invalid;
+
+    public void DestroyCharacter(PhysicsCharacterHandle handle)
+    {
+        if (!_characters.Remove(handle.Value, out var entry))
+            return;
+
+        if (entry.InnerBodyId != 0 && entry.InnerBodyId != uint.MaxValue)
+        {
+            EmitSyntheticRemovedEventsForBody(entry.InnerBodyId);
+            _ignoredPairs.RemoveAllForBody(entry.InnerBodyId);
+            _isSensorByBodyId.TryRemove(entry.InnerBodyId, out _);
+            _bodyIdToHandle.TryRemove(entry.InnerBodyId, out _);
+            _innerBodyIds.Remove(entry.InnerBodyHandle.Value);
+        }
+
+        entry.Dispose();
+    }
 
     public PhysicsConstraintHandle CreateDistanceConstraint(in DistanceConstraint3DDesc desc)
     {
@@ -316,7 +722,7 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         var constraint = settings.CreateConstraint(bodyA, bodyB);
         _physicsSystem.AddConstraint(constraint);
         ulong id = _nextConstraintHandle++;
-        _constraints[id] = constraint;
+        _constraints[id] = (constraint, desc.BodyA.Value, desc.BodyB.Value);
         return new PhysicsConstraintHandle(id);
     }
 
@@ -345,7 +751,7 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         var constraint = settings.CreateConstraint(bodyA, bodyB);
         _physicsSystem.AddConstraint(constraint);
         ulong id = _nextConstraintHandle++;
-        _constraints[id] = constraint;
+        _constraints[id] = (constraint, desc.BodyA.Value, desc.BodyB.Value);
         return new PhysicsConstraintHandle(id);
     }
 
@@ -362,7 +768,7 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         var constraint = settings.CreateConstraint(bodyA, bodyB);
         _physicsSystem.AddConstraint(constraint);
         ulong id = _nextConstraintHandle++;
-        _constraints[id] = constraint;
+        _constraints[id] = (constraint, desc.BodyA.Value, desc.BodyB.Value);
         return new PhysicsConstraintHandle(id);
     }
 
@@ -392,33 +798,68 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         var constraint = settings.CreateConstraint(bodyA, bodyB);
         _physicsSystem.AddConstraint(constraint);
         ulong id = _nextConstraintHandle++;
-        _constraints[id] = constraint;
+        _constraints[id] = (constraint, desc.BodyA.Value, desc.BodyB.Value);
         return new PhysicsConstraintHandle(id);
     }
 
     public void DestroyConstraint(PhysicsConstraintHandle handle)
     {
-        if (_constraints.Remove(handle.Value, out var constraint))
+        if (_constraints.Remove(handle.Value, out var entry))
         {
-            _physicsSystem.RemoveConstraint(constraint);
-            constraint.Dispose();
+            _physicsSystem.RemoveConstraint(entry.Constraint);
+            entry.Constraint.Dispose();
         }
     }
 
     public bool TryDequeueContactEvent(out ContactEvent3D contactEvent) =>
         _contactEvents.TryDequeue(out contactEvent);
 
-    public bool TryRaycast(Vector3 origin, Vector3 direction, float maxDistance, out RaycastHit3D hit)
+    public void DrainContactEvents() => _contactEvents.Clear();
+
+    public bool TryRaycast(Vector3 origin, Vector3 direction, float maxDistance, out RaycastHit3D hit) =>
+        TryRaycast(origin, direction, maxDistance, RaycastFilter3D.Default, out hit);
+
+    public bool TryRaycast(Vector3 origin, Vector3 direction, float maxDistance, in RaycastFilter3D filter, out RaycastHit3D hit)
     {
         Vector3 dir = Vector3.Normalize(direction) * maxDistance;
         var ray = new Ray(origin, dir);
-        if (_physicsSystem.NarrowPhaseQuery.CastRay(ray, out RayCastResult result))
+
+        uint ignore0 = TryGetBodyId(filter.Ignore0, out var id0) ? id0.ID : 0u;
+        uint ignore1 = TryGetBodyId(filter.Ignore1, out var id1) ? id1.ID : 0u;
+        _raycastBodyFilter.Configure(ignore0, ignore1, filter.IncludeSensors);
+        _raycastLayerFilter.Configure(filter.LayerMask);
+
+        if (_physicsSystem.NarrowPhaseQuery.CastRay(
+                in ray,
+                out RayCastResult result,
+                broadPhaseFilter: null,
+                objectLayerFilter: _raycastLayerFilter,
+                bodyFilter: _raycastBodyFilter))
         {
             _bodyIdToHandle.TryGetValue(result.BodyID.ID, out var handle);
             Vector3 hitPoint = origin + dir * result.Fraction;
-            hit = new RaycastHit3D(handle, hitPoint, Vector3.UnitY, result.Fraction);
+            Vector3 normal = Vector3.UnitY;
+            ulong userData = 0;
+
+            _physicsSystem.BodyLockInterface.LockRead(in result.BodyID, out BodyLockRead bodyLock);
+            try
+            {
+                if (bodyLock.Succeeded && bodyLock.Body is { } hitBody)
+                {
+                    var subShapeId = new SubShapeID(result.subShapeID2);
+                    normal = hitBody.GetWorldSpaceSurfaceNormal(in subShapeId, in hitPoint);
+                    userData = hitBody.GetUserData();
+                }
+            }
+            finally
+            {
+                _physicsSystem.BodyLockInterface.UnlockRead(in bodyLock);
+            }
+
+            hit = new RaycastHit3D(handle, hitPoint, normal, result.Fraction, userData);
             return true;
         }
+
         hit = default;
         return false;
     }
@@ -429,26 +870,93 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         _physicsSystem.Update(deltaTimeSeconds, collisionSteps: 1, _tempAllocator, _jobSystem);
     }
 
+    private ValidateResult HandleContactValidate(
+        PhysicsSystem system,
+        in Body body1,
+        in Body body2,
+        RVector3 baseOffset,
+        in CollideShapeResult collisionResult)
+    {
+        if (!_ignoredPairs.IsEmpty && _ignoredPairs.IsIgnored(body1.ID.ID, body2.ID.ID))
+        {
+            return ValidateResult.RejectAllContactsForThisBodyPair;
+        }
+        return ValidateResult.AcceptAllContactsForThisBodyPair;
+    }
+
     private void HandleContactAdded(PhysicsSystem system, in Body body1, in Body body2, in ContactManifold manifold, ref ContactSettings settings)
     {
-        _bodyIdToHandle.TryGetValue(body1.ID.ID, out var h1);
-        _bodyIdToHandle.TryGetValue(body2.ID.ID, out var h2);
-        var evt = new ContactEvent3D(
-            h1,
-            h2,
-            ContactEventType.Added,
-            manifold.WorldSpaceNormal,
-            manifold.PenetrationDepth,
-            body1.IsSensor || body2.IsSensor);
-        _contactEvents.TryEnqueue(in evt);
+        uint id1 = body1.ID.ID;
+        uint id2 = body2.ID.ID;
+        ulong pairKey = JoltIgnoredPairSet.PackPair(id1, id2);
+        bool isSensor = body1.IsSensor || body2.IsSensor;
+        _bodyIdToHandle.TryGetValue(id1, out var h1);
+        _bodyIdToHandle.TryGetValue(id2, out var h2);
+
+        bool emitAdded = false;
+        lock (_contactGate)
+        {
+            if (_activePairs.TryGetValue(pairKey, out var entry))
+            {
+                entry.RefCount++;
+                _activePairs[pairKey] = entry;
+            }
+            else
+            {
+                _activePairs[pairKey] = (1, isSensor, h1, h2);
+                emitAdded = true;
+            }
+        }
+
+        if (emitAdded)
+        {
+            var evt = new ContactEvent3D(
+                h1,
+                h2,
+                ContactEventType.Added,
+                manifold.WorldSpaceNormal,
+                manifold.PenetrationDepth,
+                isSensor);
+            _contactEvents.TryEnqueue(in evt);
+        }
     }
 
     private void HandleContactRemoved(PhysicsSystem system, ref SubShapeIDPair subShapePair)
     {
-        _bodyIdToHandle.TryGetValue(subShapePair.Body1ID.ID, out var h1);
-        _bodyIdToHandle.TryGetValue(subShapePair.Body2ID.ID, out var h2);
-        var evt = new ContactEvent3D(h1, h2, ContactEventType.Removed, Vector3.Zero, 0f, false);
-        _contactEvents.TryEnqueue(in evt);
+        uint id1 = subShapePair.Body1ID.ID;
+        uint id2 = subShapePair.Body2ID.ID;
+        ulong pairKey = JoltIgnoredPairSet.PackPair(id1, id2);
+
+        bool emitRemoved = false;
+        PhysicsBodyHandle h1 = default;
+        PhysicsBodyHandle h2 = default;
+        bool isSensor = false;
+
+        lock (_contactGate)
+        {
+            if (_activePairs.TryGetValue(pairKey, out var entry))
+            {
+                entry.RefCount--;
+                if (entry.RefCount <= 0)
+                {
+                    _activePairs.Remove(pairKey);
+                    h1 = entry.HandleA;
+                    h2 = entry.HandleB;
+                    isSensor = entry.IsSensor;
+                    emitRemoved = true;
+                }
+                else
+                {
+                    _activePairs[pairKey] = entry;
+                }
+            }
+        }
+
+        if (emitRemoved)
+        {
+            var evt = new ContactEvent3D(h1, h2, ContactEventType.Removed, Vector3.Zero, 0f, isSensor);
+            _contactEvents.TryEnqueue(in evt);
+        }
     }
 
     public void Dispose()
@@ -456,22 +964,51 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         if (_disposed) return;
         _disposed = true;
 
+        _physicsSystem.OnContactValidate -= HandleContactValidate;
         _physicsSystem.OnContactAdded -= HandleContactAdded;
         _physicsSystem.OnContactRemoved -= HandleContactRemoved;
 
-        foreach (var c in _constraints.Values)
+        foreach (var entry in _characters.Values)
         {
-            _physicsSystem.RemoveConstraint(c);
-            c.Dispose();
+            entry.Dispose();
+        }
+        _characters.Clear();
+        _innerBodyIds.Clear();
+
+        foreach (var entry in _constraints.Values)
+        {
+            _physicsSystem.RemoveConstraint(entry.Constraint);
+            entry.Constraint.Dispose();
         }
         _constraints.Clear();
+
         _bodies.Clear();
         _bodyIdToHandle.Clear();
+        _isSensorByBodyId.Clear();
+        _ignoredPairs.Clear();
+        lock (_contactGate)
+        {
+            _activePairs.Clear();
+        }
         _contactEvents.Clear();
 
         _physicsSystem.Dispose();
-        foreach (var sb in _softBodySettings) sb.Dispose();
-        _softBodySettings.Clear();
+
+        foreach (var shape in _shapesByBody.Values)
+        {
+            shape.Dispose();
+        }
+        _shapesByBody.Clear();
+
+        foreach (var sb in _softBodySettingsByBody.Values)
+        {
+            sb.Dispose();
+        }
+        _softBodySettingsByBody.Clear();
+
+        _raycastBodyFilter.Dispose();
+        _raycastLayerFilter.Dispose();
+        _characterBodyFilter.Dispose();
         _tempAllocator.Dispose();
         _jobSystem.Dispose();
 

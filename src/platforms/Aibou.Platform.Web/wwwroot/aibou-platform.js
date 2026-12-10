@@ -1,0 +1,115 @@
+// Aibou Web Platform cursor capture and Pointer Lock module.
+// CursorMode values: 0 = Normal, 1 = Hidden, 2 = Captured.
+
+const armedCanvases = new Map();
+let cachedInterop = null;
+
+async function resolveInterop() {
+    if (cachedInterop) return cachedInterop;
+    const runtime = globalThis.getDotnetRuntime ? globalThis.getDotnetRuntime(0) : null;
+    if (!runtime || typeof runtime.getAssemblyExports !== 'function') return null;
+    try {
+        const exports = await runtime.getAssemblyExports('Aibou.Platform.Web');
+        cachedInterop = exports?.Aibou?.Platform?.Web?.WebPlatformInterop || null;
+        return cachedInterop;
+    } catch {
+        return null;
+    }
+}
+
+function requestLockWithFallback(canvas) {
+    if (!canvas || document.pointerLockElement === canvas) return;
+    try {
+        const result = canvas.requestPointerLock({ unadjustedMovement: true });
+        if (result && typeof result.catch === 'function') {
+            result.catch(() => {
+                try { canvas.requestPointerLock(); } catch { /* ignore */ }
+            });
+        }
+    } catch {
+        try { canvas.requestPointerLock(); } catch { /* ignore */ }
+    }
+}
+
+export function attachPlatformCanvas(canvas, callbacks) {
+    if (!canvas || armedCanvases.has(canvas.id)) return;
+    const state = {
+        mode: 0,
+        callbacks: callbacks || {}
+    };
+    armedCanvases.set(canvas.id, state);
+
+    canvas.addEventListener('pointerdown', () => {
+        if (state.mode === 2 && document.pointerLockElement !== canvas) {
+            requestLockWithFallback(canvas);
+        }
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+        if (state.callbacks.onPointerMove) {
+            state.callbacks.onPointerMove(e.clientX, e.clientY, e.movementX || 0, e.movementY || 0);
+        } else if (cachedInterop) {
+            cachedInterop.OnPointerMove(e.clientX, e.clientY, e.movementX || 0, e.movementY || 0);
+        }
+    });
+
+    document.addEventListener('pointerlockchange', () => {
+        const locked = document.pointerLockElement === canvas;
+        if (state.callbacks.onPointerLockChanged) {
+            state.callbacks.onPointerLockChanged(locked);
+        } else if (cachedInterop) {
+            cachedInterop.OnPointerLockChanged(locked);
+        }
+    });
+
+    window.addEventListener('focus', () => {
+        if (state.callbacks.onFocusChanged) {
+            state.callbacks.onFocusChanged(true);
+        } else if (cachedInterop) {
+            cachedInterop.OnFocusChanged(true);
+        }
+    });
+
+    window.addEventListener('blur', () => {
+        if (state.callbacks.onFocusChanged) {
+            state.callbacks.onFocusChanged(false);
+        } else if (cachedInterop) {
+            cachedInterop.OnFocusChanged(false);
+        }
+    });
+}
+
+export function attach(canvasElementId) {
+    resolveInterop();
+    const canvas = document.getElementById(canvasElementId);
+    if (canvas) {
+        attachPlatformCanvas(canvas, {});
+    }
+}
+
+export function setCursorMode(canvasElementId, cursorMode) {
+    const canvas = document.getElementById(canvasElementId);
+    let state = armedCanvases.get(canvasElementId);
+    if (!state && canvas) {
+        attachPlatformCanvas(canvas, {});
+        state = armedCanvases.get(canvasElementId);
+    }
+    if (state) {
+        state.mode = cursorMode;
+    }
+    if (!canvas) return;
+
+    if (cursorMode === 0) {
+        canvas.style.cursor = 'default';
+        if (document.pointerLockElement === canvas && document.exitPointerLock) {
+            document.exitPointerLock();
+        }
+    } else if (cursorMode === 1) {
+        canvas.style.cursor = 'none';
+        if (document.pointerLockElement === canvas && document.exitPointerLock) {
+            document.exitPointerLock();
+        }
+    } else if (cursorMode === 2) {
+        canvas.style.cursor = 'none';
+    }
+}

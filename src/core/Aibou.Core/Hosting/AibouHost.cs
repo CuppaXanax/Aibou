@@ -1,4 +1,5 @@
 using Aibou.Core.Memory;
+using Aibou.Core.Time;
 
 namespace Aibou.Core.Hosting;
 
@@ -8,6 +9,7 @@ internal sealed class AibouHost : IAibouHost
     private readonly FrameDelegate _pipeline;
     private readonly FrameContext _frameContext;
     private readonly LinearArena _frameArena;
+    private readonly SimulationClock _clock;
     private bool _started;
     private bool _disposed;
 
@@ -18,12 +20,14 @@ internal sealed class AibouHost : IAibouHost
     public AibouHost(
         IAibouServiceProvider services,
         MemoryBudgetTracker budgets,
+        SimulationClock clock,
         LinearArena frameArena,
         IEngineSubsystem[] subsystems,
         IFrameMiddleware[] middlewares)
     {
         Services = services;
         MemoryBudgets = budgets;
+        _clock = clock;
         _frameArena = frameArena;
         _subsystems = subsystems;
         _frameContext = new FrameContext(frameArena);
@@ -57,6 +61,7 @@ internal sealed class AibouHost : IAibouHost
         _frameContext.FrameIndex++;
         _frameContext.DeltaTimeSeconds = deltaTimeSeconds;
         _frameContext.TotalTimeSeconds += deltaTimeSeconds;
+        _clock.BeginFrame(deltaTimeSeconds, _frameContext.FrameIndex);
 
         _pipeline(_frameContext);
     }

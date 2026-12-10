@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Aibou.Core.Hosting;
+using Aibou.Core.Time;
 using Aibou.Platform;
 using Aibou.Rendering;
 using Aibou.Rhi;
@@ -13,7 +14,7 @@ public static class RuntimeHostExtensions
 {
     public static AibouHostBuilder AddRuntime(this AibouHostBuilder builder)
     {
-        builder.AddSingleton(_ => new GameClock());
+        builder.AddSingleton(sp => new GameClock(sp.GetRequiredService<SimulationClock>()));
         builder.AddSingleton<IAppLifecycle>(_ => new AppLifecycle());
         builder.AddSubsystem(sp => new SceneStack(
             sp.GetRequiredService<GameClock>(),
@@ -40,7 +41,7 @@ public static class RuntimeHostExtensions
         while (!platform.Window.IsClosing)
         {
             double now = sw.Elapsed.TotalSeconds;
-            double dt = System.Math.Clamp(now - lastTime, 0.0001, 0.1);
+            double dt = System.Math.Max(0.0, now - lastTime);
             lastTime = now;
 
             if (platform.Window.TryConsumeResize(out uint w, out uint h))

@@ -11,10 +11,12 @@ public sealed class WindowsInputState : IInputState
     private readonly bool[] _currentKeys = new bool[256];
     private readonly bool[] _previousKeys = new bool[256];
     private readonly bool[] _mouseButtons = new bool[3];
+    private readonly bool[] _previousMouseButtons = new bool[3];
     private readonly GamepadState[] _gamepads = new GamepadState[4];
 
     private Vector2 _mousePosition;
     private Vector2 _previousMousePosition;
+    private Vector2 _rawMouseDelta;
     private Vector2 _mouseDelta;
     private float _scrollDelta;
     private bool _hasMousePos;
@@ -27,23 +29,46 @@ public sealed class WindowsInputState : IInputState
     public bool WasKeyPressed(KeyCode key) => (ushort)key < 256 && _currentKeys[(ushort)key] && !_previousKeys[(ushort)key];
     public bool WasKeyReleased(KeyCode key) => (ushort)key < 256 && !_currentKeys[(ushort)key] && _previousKeys[(ushort)key];
     public bool IsMouseButtonDown(MouseButton button) => (byte)button < 3 && _mouseButtons[(byte)button];
+    public bool WasMouseButtonPressed(MouseButton button) => (byte)button < 3 && _mouseButtons[(byte)button] && !_previousMouseButtons[(byte)button];
+    public bool WasMouseButtonReleased(MouseButton button) => (byte)button < 3 && !_mouseButtons[(byte)button] && _previousMouseButtons[(byte)button];
     public GamepadState GetGamepad(int controllerIndex = 0) => (uint)controllerIndex < 4u ? _gamepads[controllerIndex] : default;
 
     internal void BeginFrame()
     {
         Array.Copy(_currentKeys, _previousKeys, 256);
+        Array.Copy(_mouseButtons, _previousMouseButtons, 3);
+        _rawMouseDelta = Vector2.Zero;
         _mouseDelta = Vector2.Zero;
         _scrollDelta = 0f;
     }
 
-    internal void EndEventPump()
+    internal void EndEventPump(bool isCursorCaptured = false)
     {
-        if (_hasMousePos)
+        if (isCursorCaptured)
+        {
+            _mouseDelta = _rawMouseDelta;
+            if (_hasMousePos)
+            {
+                _previousMousePosition = _mousePosition;
+            }
+        }
+        else if (_hasMousePos)
         {
             _mouseDelta = _mousePosition - _previousMousePosition;
             _previousMousePosition = _mousePosition;
         }
         PollGamepads();
+    }
+
+    internal void ClearInputState()
+    {
+        Array.Clear(_currentKeys);
+        Array.Clear(_previousKeys);
+        Array.Clear(_mouseButtons);
+        Array.Clear(_previousMouseButtons);
+        _rawMouseDelta = Vector2.Zero;
+        _mouseDelta = Vector2.Zero;
+        _scrollDelta = 0f;
     }
 
     internal void OnKey(int vk, bool down)
@@ -64,6 +89,12 @@ public sealed class WindowsInputState : IInputState
             _previousMousePosition = _mousePosition;
             _hasMousePos = true;
         }
+    }
+
+    internal void OnRawMouseDelta(int dx, int dy)
+    {
+        _rawMouseDelta.X += dx;
+        _rawMouseDelta.Y += dy;
     }
 
     internal void OnMouseWheel(short delta)

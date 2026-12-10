@@ -51,6 +51,20 @@ public sealed class RenderScene
         throw new InvalidOperationException("RenderScene instance capacity exhausted.");
     }
 
+    public bool RemoveInstance(uint instanceId)
+    {
+        for (int i = 0; i < MaxInstances; i++)
+        {
+            if (_instances[i].Active && _instances[i].Id == instanceId)
+            {
+                _instances[i] = default;
+                _activeCount--;
+                return true;
+            }
+        }
+        return false;
+    }
+
     public bool UpdateTransform(uint instanceId, in Matrix4x4 newWorldMatrix)
     {
         for (int i = 0; i < MaxInstances; i++)

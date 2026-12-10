@@ -9,4 +9,5 @@ public readonly record struct RaycastHit3D(
     PhysicsBodyHandle Body,
     Vector3 Point,
     Vector3 Normal,
-    float Fraction);
+    float Fraction,
+    ulong UserData = 0);

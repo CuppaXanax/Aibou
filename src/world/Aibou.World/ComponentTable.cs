@@ -17,6 +17,12 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
     public Span<T> Values => _denseValues.AsSpan(0, _count);
     public ReadOnlySpan<EntityId> Entities => _denseEntities.AsSpan(0, _count);
 
+    /// <summary>
+    /// Gets or sets a callback invoked when a component is removed via <see cref="Remove"/>, entity destruction, or table reset.
+    /// Not invoked when <see cref="Set"/> overwrites an existing component value on the same entity.
+    /// </summary>
+    public ComponentRemovedHandler<T>? Removed { get; set; }
+
     public ComponentTable(int maxEntities, int initialDenseCapacity = 1024)
     {
         _sparse = new int[maxEntities];
@@ -91,6 +97,9 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
 
     private void RemoveAtSlot(int slot, int denseIdx)
     {
+        EntityId removedEntity = _denseEntities[denseIdx];
+        T removedValue = _denseValues[denseIdx];
+
         int lastIdx = --_count;
         if (denseIdx != lastIdx)
         {
@@ -100,10 +109,20 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
             _sparse[movedEntity.SlotIndex] = denseIdx;
         }
         _sparse[slot] = -1;
+
+        Removed?.Invoke(removedEntity, ref removedValue);
     }
 
     void IComponentTable.Clear()
     {
+        var handler = Removed;
+        if (handler is not null)
+        {
+            for (int i = 0; i < _count; i++)
+            {
+                handler(_denseEntities[i], ref _denseValues[i]);
+            }
+        }
         Array.Fill(_sparse, -1);
         _count = 0;
     }

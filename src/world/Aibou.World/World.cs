@@ -4,6 +4,7 @@ using Aibou.Content.Assets;
 using Aibou.Core.Hosting;
 using Aibou.Core.Jobs;
 using Aibou.Core.Math;
+using Aibou.Core.Time;
 using Aibou.Rendering;
 using Aibou.World.Components;
 using Aibou.World.Systems;
@@ -11,8 +12,8 @@ using Aibou.World.Systems;
 namespace Aibou.World;
 
 /// <summary>
-/// Manages entity lifetimes, spatial hierarchies, typed unmanaged component tables, optional <see cref="Actor"/> scripts, and deterministic simulation tick phases.
-/// Each frame executes in order: <see cref="TickPhase.PrePhysics"/>, fixed-timestep <see cref="TickPhase.FixedPhysics"/>, <see cref="TickPhase.PostPhysics"/>, world-matrix propagation, <see cref="TickPhase.RenderSync"/>, and deferred entity destruction.
+/// Manages entity lifetimes, spatial hierarchies, typed unmanaged component tables, gameplay signals, optional <see cref="Actor"/> scripts, and deterministic simulation tick phases.
+/// Each frame executes in order: signal delivery, <see cref="TickPhase.PrePhysics"/>, fixed-timestep <see cref="TickPhase.FixedPhysics"/>, <see cref="TickPhase.PostPhysics"/>, world-matrix propagation, <see cref="TickPhase.RenderSync"/>, and deferred entity destruction.
 /// </summary>
 public sealed class World : IEngineSubsystem
 {
@@ -34,25 +35,34 @@ public sealed class World : IEngineSubsystem
     private float _activeWaveDt;
     private readonly JobRangeDelegate _waveRunner;
     private JobScheduler? _jobScheduler;
+    private SimulationClock _clock = new();
 
     private readonly List<Actor> _actors = [];
     private readonly Dictionary<int, Actor> _entityActors = new();
     private readonly List<EntityId> _pendingDespawn = [];
     private readonly Dictionary<int, string> _names = new();
 
-    private float _fixedAccumulator;
+    private bool _inTick;
+    private bool _resetRequested;
 
     public string Name => "Aibou.World";
     public int ExecutionOrder => -20;
 
     public TransformStorage Transforms { get; }
+    public SignalBus Signals { get; } = new();
+    public SimulationClock Clock => _clock;
     public IAibouServiceProvider Services { get; private set; } = null!;
     internal RendererSubsystem? Renderer { get; private set; }
     internal IAnimationSystem? Animation { get; private set; }
 
-    public float FixedTimestep { get; set; } = 1.0f / 60.0f;
-    public float TimeScale { get; set; } = 1.0f;
-    public bool IsPaused { get; set; }
+    /// <summary>
+    /// Raised at the end of <see cref="Reset"/> so external subsystems (such as physics) can drain transient queues.
+    /// </summary>
+    public event Action? OnReset;
+
+    public float FixedTimestep { get => _clock.FixedDeltaTime; set => _clock.FixedDeltaTime = value; }
+    public float TimeScale { get => _clock.TimeScale; set => _clock.TimeScale = value; }
+    public bool IsPaused { get => _clock.IsPaused; set => _clock.IsPaused = value; }
     public int EntityCount => Transforms.ActiveCount;
 
     public World(int maxEntities = 131072)
@@ -69,9 +79,32 @@ public sealed class World : IEngineSubsystem
         Animation = services.GetService<IAnimationSystem>();
         _jobScheduler = services.GetService<JobScheduler>();
 
+        var sharedClock = services.GetService<SimulationClock>();
+        if (sharedClock is not null)
+        {
+            _clock = sharedClock;
+        }
+        _clock.TryClaimFixedStepDriver(this);
+
+        // Pre-create core component tables so parallel waves never mutate _tables lazily.
+        Table<CameraData>();
+        Table<DirectionalLightData>();
+        Table<RenderModelData>();
+        Table<AnimatorData>().Removed = OnAnimatorRemoved;
+
         if (Renderer is not null)
         {
-            AddSystem(new RenderSyncSystem());
+            var renderSync = new RenderSyncSystem();
+            renderSync.Attach(this);
+            AddSystem(renderSync);
+        }
+    }
+
+    private void OnAnimatorRemoved(EntityId entity, ref AnimatorData component)
+    {
+        if (component.Handle.IsValid)
+        {
+            Animation?.DestroyInstance(component.Handle);
         }
     }
 
@@ -106,6 +139,44 @@ public sealed class World : IEngineSubsystem
     }
 
     /// <summary>
+    /// Attempts to retrieve the <see cref="Actor"/> bound to the specified live entity.
+    /// </summary>
+    public bool TryGetActor(EntityId id, out Actor actor)
+    {
+        if (IsAlive(id) && _entityActors.TryGetValue(id.SlotIndex, out var found) && found.Id == id)
+        {
+            actor = found;
+            return true;
+        }
+        actor = null!;
+        return false;
+    }
+
+    /// <summary>
+    /// Finds the first live entity whose registered name matches <paramref name="name"/>. Intended for load-time wiring.
+    /// </summary>
+    public Entity FindByName(string name)
+    {
+        if (string.IsNullOrEmpty(name)) return default;
+        foreach (var kvp in _names)
+        {
+            if (string.Equals(kvp.Value, name, StringComparison.Ordinal))
+            {
+                int slot = kvp.Key;
+                for (byte gen = 1; gen != 0; gen++)
+                {
+                    var candidate = new EntityId(slot, gen);
+                    if (Transforms.IsValid(candidate))
+                    {
+                        return new Entity(this, candidate);
+                    }
+                }
+            }
+        }
+        return default;
+    }
+
+    /// <summary>
     /// Creates an animation instance for the specified model's skeleton and attaches its <see cref="AnimatorData"/> to the entity.
     /// </summary>
     public bool BindModelAnimation(Entity entity, AssetHandle<AibouModel> modelHandle, int morphTargetCount = 3)
@@ -127,7 +198,7 @@ public sealed class World : IEngineSubsystem
     public bool IsAlive(EntityId id) => Transforms.IsValid(id);
 
     public string GetName(EntityId id) =>
-        _names.TryGetValue(id.SlotIndex, out var name) ? name : string.Empty;
+        IsAlive(id) && _names.TryGetValue(id.SlotIndex, out var name) ? name : string.Empty;
 
     public ComponentTable<T> Table<T>() where T : unmanaged
     {
@@ -143,6 +214,11 @@ public sealed class World : IEngineSubsystem
 
     public void AddSystem(IWorldSystem system)
     {
+        if (system is RenderSyncSystem renderSync)
+        {
+            renderSync.Attach(this);
+        }
+
         switch (system.Phase)
         {
             case TickPhase.PrePhysics: _prePhysicsSystems.Add(system); break;
@@ -159,6 +235,50 @@ public sealed class World : IEngineSubsystem
         _pendingDespawn.Add(id);
     }
 
+    /// <summary>
+    /// Schedules a full world reset to execute safely after the current frame tick finishes.
+    /// </summary>
+    public void RequestReset()
+    {
+        if (_inTick)
+        {
+            _resetRequested = true;
+        }
+        else
+        {
+            Reset();
+        }
+    }
+
+    /// <summary>
+    /// Destroys all entities, invokes actor destruction and component removal hooks, frees all transforms while bumping generations, clears signals, and resets the simulation clock accumulator.
+    /// Registered systems remain intact. Throws <see cref="InvalidOperationException"/> if invoked while <see cref="Tick"/> is executing.
+    /// </summary>
+    public void Reset()
+    {
+        if (_inTick)
+            throw new InvalidOperationException("World.Reset() cannot be called while World.Tick() is executing. Use RequestReset() instead.");
+
+        for (int i = _actors.Count - 1; i >= 0; i--)
+        {
+            _actors[i].OnDestroy();
+        }
+        _actors.Clear();
+        _entityActors.Clear();
+
+        for (int t = 0; t < _tableList.Count; t++)
+        {
+            _tableList[t].Clear();
+        }
+
+        Transforms.FreeAll();
+        _names.Clear();
+        _pendingDespawn.Clear();
+        Signals.Clear();
+        _clock.ResetAccumulator();
+        OnReset?.Invoke();
+    }
+
     public void Tick(FrameContext context)
     {
         if (_wavesDirty)
@@ -170,28 +290,48 @@ public sealed class World : IEngineSubsystem
             _wavesDirty = false;
         }
 
-        float dt = IsPaused ? 0f : (float)context.DeltaTimeSeconds * TimeScale;
+        _clock.BeginFrame(context.DeltaTimeSeconds, context.FrameIndex);
+        float dt = _clock.DeltaTime;
 
-        RunWaves(_prePhysicsWaves, dt);
-        for (int i = 0; i < _actors.Count; i++)
+        _inTick = true;
+        try
         {
-            _actors[i].OnTick(dt);
-        }
+            Signals.Pump(this, dt);
 
-        if (dt > 0f && _fixedPhysicsWaves.Length > 0 && FixedTimestep > 0f)
-        {
-            _fixedAccumulator = System.Math.Min(_fixedAccumulator + dt, FixedTimestep * 4f);
-            while (_fixedAccumulator >= FixedTimestep)
+            RunWaves(_prePhysicsWaves, dt);
+            for (int i = 0; i < _actors.Count; i++)
             {
-                RunWaves(_fixedPhysicsWaves, FixedTimestep);
-                _fixedAccumulator -= FixedTimestep;
+                _actors[i].OnTick(dt);
             }
+
+            if (_clock.IsFixedStepDriver(this))
+            {
+                float fixedDt = _clock.FixedDeltaTime;
+                while (_clock.TryConsumeFixedStep())
+                {
+                    for (int i = 0; i < _actors.Count; i++)
+                    {
+                        _actors[i].OnFixedTick(fixedDt);
+                    }
+                    RunWaves(_fixedPhysicsWaves, fixedDt);
+                }
+            }
+
+            RunWaves(_postPhysicsWaves, dt);
+            Transforms.PropagateWorldMatrices();
+            RunWaves(_renderSyncWaves, dt);
+            FlushPendingDespawns();
+        }
+        finally
+        {
+            _inTick = false;
         }
 
-        RunWaves(_postPhysicsWaves, dt);
-        Transforms.PropagateWorldMatrices();
-        RunWaves(_renderSyncWaves, dt);
-        FlushPendingDespawns();
+        if (_resetRequested)
+        {
+            _resetRequested = false;
+            Reset();
+        }
     }
 
     private void RunWaves(IWorldSystem[][] waves, float dt)
@@ -231,7 +371,6 @@ public sealed class World : IEngineSubsystem
     {
         if (_pendingDespawn.Count == 0) return;
 
-        var animTable = Table<AnimatorData>();
         for (int i = 0; i < _pendingDespawn.Count; i++)
         {
             EntityId id = _pendingDespawn[i];
@@ -244,10 +383,7 @@ public sealed class World : IEngineSubsystem
                 _actors.Remove(actor);
             }
 
-            if (animTable.Has(id))
-            {
-                Animation?.DestroyInstance(animTable.GetRef(id).Handle);
-            }
+            Signals.DisconnectAll(id);
 
             for (int t = 0; t < _tableList.Count; t++)
             {
@@ -262,18 +398,7 @@ public sealed class World : IEngineSubsystem
 
     public void Shutdown()
     {
-        for (int i = _actors.Count - 1; i >= 0; i--)
-        {
-            _actors[i].OnDestroy();
-        }
-        _actors.Clear();
-        _entityActors.Clear();
-        _pendingDespawn.Clear();
-        _names.Clear();
-        for (int t = 0; t < _tableList.Count; t++)
-        {
-            _tableList[t].Clear();
-        }
+        Reset();
     }
 
     public void Dispose() => Shutdown();

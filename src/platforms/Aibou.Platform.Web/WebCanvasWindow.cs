@@ -9,6 +9,7 @@ public sealed class WebCanvasWindow : IWindow
     private bool _resizePending;
     private uint _pendingWidth;
     private uint _pendingHeight;
+    private CursorMode _cursorMode = CursorMode.Normal;
 
     public string CanvasElementId { get; }
     public nint NativeHandle => nint.Zero;
@@ -16,6 +17,26 @@ public sealed class WebCanvasWindow : IWindow
     public uint Height { get; private set; }
     public float DpiScale { get; private set; } = 1.0f;
     public bool IsClosing { get; private set; }
+    public bool IsCursorCaptured { get; private set; }
+    public bool HasFocus { get; private set; } = true;
+
+    public CursorMode CursorMode
+    {
+        get => _cursorMode;
+        set
+        {
+            if (_cursorMode == value) return;
+            _cursorMode = value;
+            if (OperatingSystem.IsBrowser() && WebPlatformInterop.IsInitialized)
+            {
+                WebPlatformInterop.SetCursorMode(CanvasElementId, (int)value);
+            }
+            if (value != CursorMode.Captured && IsCursorCaptured)
+            {
+                NotifyPointerLockChanged(false);
+            }
+        }
+    }
 
     public WebCanvasWindow(WindowOptions options, WebInputState input, string canvasElementId = "aibou-canvas")
     {
@@ -33,6 +54,23 @@ public sealed class WebCanvasWindow : IWindow
             _pendingWidth = width;
             _pendingHeight = height;
             _resizePending = true;
+        }
+    }
+
+    public void NotifyPointerLockChanged(bool isLocked)
+    {
+        IsCursorCaptured = isLocked;
+        _input.SetCursorCaptured(isLocked);
+    }
+
+    public void NotifyFocusChanged(bool hasFocus)
+    {
+        HasFocus = hasFocus;
+        if (!hasFocus)
+        {
+            IsCursorCaptured = false;
+            _input.SetCursorCaptured(false);
+            _input.ClearInputState();
         }
     }
 

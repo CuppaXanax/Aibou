@@ -12,7 +12,12 @@ public readonly record struct RigidBody3DDesc(
     Quaternion Rotation,
     float Restitution = 0.1f,
     float Friction = 0.5f,
-    bool IsSensor = false)
+    bool IsSensor = false,
+    bool UseCcd = false,
+    byte Layer = 0,
+    ulong UserData = 0,
+    float GravityFactor = 1.0f,
+    float Mass = 0.0f)
 {
     public static RigidBody3DDesc DynamicSphere(Vector3 position, float radius, float restitution = 0.2f) =>
         new(ColliderShape3D.Sphere(radius), BodyMotionType.Dynamic, position, Quaternion.Identity, restitution);

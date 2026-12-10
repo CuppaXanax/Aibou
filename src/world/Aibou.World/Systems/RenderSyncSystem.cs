@@ -11,14 +11,59 @@ namespace Aibou.World.Systems;
 /// </summary>
 public sealed class RenderSyncSystem : IWorldSystem
 {
-    private readonly List<uint[]> _modelBindings = [];
+    private readonly List<uint[]?> _modelBindings = [];
+    private readonly Stack<int> _freeBindingSlots = new();
+    private readonly RenderScene? _sceneOverride;
+    private RendererSubsystem? _renderer;
+    private World? _attachedWorld;
+
+    public RenderSyncSystem(RenderScene? sceneOverride = null)
+    {
+        _sceneOverride = sceneOverride;
+    }
 
     public TickPhase Phase => TickPhase.RenderSync;
 
+    internal void Attach(World world)
+    {
+        _attachedWorld = world;
+        _renderer = world.Renderer;
+        world.Table<RenderModelData>().Removed = OnRenderModelRemoved;
+    }
+
+    private void OnRenderModelRemoved(EntityId entity, ref RenderModelData data)
+    {
+        int slot = data.BindingSlot;
+        if (slot < 0 || slot >= _modelBindings.Count) return;
+
+        uint[]? instanceIds = _modelBindings[slot];
+        if (instanceIds is not null)
+        {
+            var scene = _sceneOverride ?? _renderer?.Scene;
+            if (scene is not null)
+            {
+                for (int i = 0; i < instanceIds.Length; i++)
+                {
+                    scene.RemoveInstance(instanceIds[i]);
+                }
+            }
+            _modelBindings[slot] = null;
+            _freeBindingSlots.Push(slot);
+        }
+        data.BindingSlot = -1;
+    }
+
     public void Execute(World world, float deltaTime)
     {
+        if (!ReferenceEquals(_attachedWorld, world))
+        {
+            Attach(world);
+        }
+
         var renderer = world.Renderer;
-        if (renderer is null) return;
+        var scene = _sceneOverride ?? renderer?.Scene;
+        if (scene is null) return;
+        _renderer = renderer;
 
         var transforms = world.Transforms;
 
@@ -29,10 +74,26 @@ public sealed class RenderSyncSystem : IWorldSystem
         for (int i = 0; i < camValues.Length; i++)
         {
             if (camValues[i].IsPrimary == 0) continue;
-            ref var cam = ref renderer.Scene.Camera;
-            cam.Position = transforms.GetWorldMatrix(camEntities[i].SlotIndex).Translation;
-            cam.Target = camValues[i].LookAtTarget;
+            ref var cam = ref scene.Camera;
+            Matrix4x4 worldMatrix = transforms.GetWorldMatrix(camEntities[i].SlotIndex);
+            cam.Position = worldMatrix.Translation;
+
+            if (camValues[i].Orientation == CameraOrientationMode.EntityRotation)
+            {
+                Vector3 forward = Vector3.Normalize(new Vector3(-worldMatrix.M31, -worldMatrix.M32, -worldMatrix.M33));
+                Vector3 up = Vector3.Normalize(new Vector3(worldMatrix.M21, worldMatrix.M22, worldMatrix.M23));
+                cam.Target = cam.Position + forward;
+                cam.Up = up;
+            }
+            else
+            {
+                cam.Target = camValues[i].LookAtTarget;
+                cam.Up = Vector3.UnitY;
+            }
+
             cam.FovYRadians = camValues[i].FovYRadians;
+            cam.NearPlane = camValues[i].NearPlane > 0f ? camValues[i].NearPlane : 0.1f;
+            cam.FarPlane = camValues[i].FarPlane > 0f ? camValues[i].FarPlane : 100.0f;
             break;
         }
 
@@ -41,7 +102,7 @@ public sealed class RenderSyncSystem : IWorldSystem
         var lightValues = lightTable.Values;
         if (lightValues.Length > 0)
         {
-            ref var sun = ref renderer.Scene.SunLight;
+            ref var sun = ref scene.SunLight;
             sun.Direction = lightValues[0].Direction;
             sun.Color = lightValues[0].Color;
             sun.Intensity = lightValues[0].Intensity;
@@ -52,6 +113,20 @@ public sealed class RenderSyncSystem : IWorldSystem
         var modelValues = modelTable.Values;
         var modelEntities = modelTable.Entities;
         var animTable = world.Table<AnimatorData>();
+
+        if (renderer is null)
+        {
+            if (_sceneOverride is null) return;
+            for (int i = 0; i < modelValues.Length; i++)
+            {
+                ref var m = ref modelValues[i];
+                if (m.BindingSlot >= 0) continue;
+                Matrix4x4 worldMatrix = transforms.GetWorldMatrix(modelEntities[i].SlotIndex);
+                uint instId = scene.AddInstance(default, default, in worldMatrix);
+                m.BindingSlot = AllocateBindingSlot([instId]);
+            }
+            return;
+        }
 
         for (int i = 0; i < modelValues.Length; i++)
         {
@@ -65,7 +140,8 @@ public sealed class RenderSyncSystem : IWorldSystem
                 continue;
             }
 
-            uint[] instanceIds = _modelBindings[m.BindingSlot];
+            uint[]? instanceIds = _modelBindings[m.BindingSlot];
+            if (instanceIds is null) continue;
             for (int p = 0; p < instanceIds.Length; p++)
             {
                 renderer.Scene.UpdateTransform(instanceIds[p], worldMatrix);
@@ -106,6 +182,18 @@ public sealed class RenderSyncSystem : IWorldSystem
         else
         {
             instanceIds = [];
+        }
+
+        return AllocateBindingSlot(instanceIds);
+    }
+
+    private int AllocateBindingSlot(uint[] instanceIds)
+    {
+        if (_freeBindingSlots.Count > 0)
+        {
+            int reusedSlot = _freeBindingSlots.Pop();
+            _modelBindings[reusedSlot] = instanceIds;
+            return reusedSlot;
         }
 
         int slot = _modelBindings.Count;

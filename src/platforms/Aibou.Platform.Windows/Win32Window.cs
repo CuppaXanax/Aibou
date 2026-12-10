@@ -1,9 +1,10 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Aibou.Platform.Windows;
 
 /// <summary>
-/// Implements a DPI-aware Win32 presentation window with live resize notification and input message forwarding.
+/// Implements a DPI-aware Win32 presentation window with raw mouse input, cursor capture, focus handling, live resize notification, and input message forwarding.
 /// </summary>
 public sealed class Win32Window : IWindow
 {
@@ -13,10 +14,18 @@ public sealed class Win32Window : IWindow
     private const uint WS_MAXIMIZEBOX = 0x00010000;
     private const uint PM_REMOVE = 0x0001;
     private const uint WM_DESTROY = 0x0002;
+    private const uint WM_MOVE = 0x0003;
     private const uint WM_SIZE = 0x0005;
+    private const uint WM_ACTIVATE = 0x0006;
+    private const uint WM_SETFOCUS = 0x0007;
+    private const uint WM_KILLFOCUS = 0x0008;
     private const uint WM_QUIT = 0x0012;
+    private const uint WM_SETCURSOR = 0x0020;
+    private const uint WM_INPUT = 0x00FF;
     private const uint WM_KEYDOWN = 0x0100;
     private const uint WM_KEYUP = 0x0101;
+    private const uint WM_SYSKEYDOWN = 0x0104;
+    private const uint WM_SYSKEYUP = 0x0105;
     private const uint WM_MOUSEMOVE = 0x0200;
     private const uint WM_LBUTTONDOWN = 0x0201;
     private const uint WM_LBUTTONUP = 0x0202;
@@ -27,6 +36,12 @@ public sealed class Win32Window : IWindow
     private const uint WM_MOUSEWHEEL = 0x020A;
     private const uint WM_DPICHANGED = 0x02E0;
     private const int SW_SHOW = 5;
+    private const uint WA_INACTIVE = 0;
+    private const int HTCLIENT = 1;
+    private const uint RID_INPUT = 0x10000003;
+    private const uint RIM_TYPEMOUSE = 0;
+    private const ushort MOUSE_MOVE_ABSOLUTE = 0x0001;
+    private const int VK_F4 = 0x73;
 
     private delegate nint WndProcDelegate(nint hwnd, uint msg, nuint wParam, nint lParam);
     private readonly WndProcDelegate _wndProc;
@@ -35,12 +50,33 @@ public sealed class Win32Window : IWindow
     private bool _resizePending;
     private uint _pendingWidth;
     private uint _pendingHeight;
+    private CursorMode _cursorMode = CursorMode.Normal;
 
     public nint NativeHandle { get; private set; }
     public uint Width { get; private set; }
     public uint Height { get; private set; }
     public float DpiScale { get; private set; } = 1.0f;
     public bool IsClosing { get; private set; }
+    public bool IsCursorCaptured { get; private set; }
+    public bool HasFocus { get; private set; } = true;
+
+    public CursorMode CursorMode
+    {
+        get => _cursorMode;
+        set
+        {
+            if (_cursorMode == value) return;
+            _cursorMode = value;
+            if (_cursorMode == CursorMode.Captured && HasFocus)
+            {
+                ApplyCapture();
+            }
+            else
+            {
+                ReleaseCaptureInternal();
+            }
+        }
+    }
 
     public Win32Window(WindowOptions options, WindowsInputState input)
     {
@@ -86,7 +122,9 @@ public sealed class Win32Window : IWindow
         uint dpi = GetDpiForWindow(NativeHandle);
         if (dpi > 0) DpiScale = dpi / 96.0f;
 
+        RegisterRawMouseInput(NativeHandle);
         ShowWindow(NativeHandle, SW_SHOW);
+        HasFocus = GetForegroundWindow() == NativeHandle;
     }
 
     public bool PumpEvents()
@@ -102,7 +140,7 @@ public sealed class Win32Window : IWindow
             TranslateMessage(ref msg);
             DispatchMessageW(ref msg);
         }
-        _input.EndEventPump();
+        _input.EndEventPump(IsCursorCaptured);
         return !IsClosing;
     }
 
@@ -122,11 +160,66 @@ public sealed class Win32Window : IWindow
         return false;
     }
 
+    private void ApplyCapture()
+    {
+        if (NativeHandle == nint.Zero) return;
+        ApplyClipCursor();
+        IsCursorCaptured = true;
+        SetCursor(nint.Zero);
+    }
+
+    private void ReleaseCaptureInternal()
+    {
+        if (IsCursorCaptured)
+        {
+            ClipCursor(nint.Zero);
+            IsCursorCaptured = false;
+        }
+    }
+
+    private void ApplyClipCursor()
+    {
+        if (NativeHandle == nint.Zero) return;
+        if (!GetClientRect(NativeHandle, out RECT clientRect)) return;
+        var topLeft = new POINT { X = clientRect.Left, Y = clientRect.Top };
+        var bottomRight = new POINT { X = clientRect.Right, Y = clientRect.Bottom };
+        ClientToScreen(NativeHandle, ref topLeft);
+        ClientToScreen(NativeHandle, ref bottomRight);
+        var screenRect = new RECT { Left = topLeft.X, Top = topLeft.Y, Right = bottomRight.X, Bottom = bottomRight.Y };
+        ClipCursor(ref screenRect);
+    }
+
+    private static void RegisterRawMouseInput(nint hwnd)
+    {
+        var device = new RAWINPUTDEVICE
+        {
+            usUsagePage = 0x01,
+            usUsage = 0x02,
+            dwFlags = 0,
+            hwndTarget = hwnd
+        };
+        RegisterRawInputDevices(ref device, 1, (uint)Unsafe.SizeOf<RAWINPUTDEVICE>());
+    }
+
+    private unsafe void HandleRawInput(nint lParam)
+    {
+        uint size = (uint)sizeof(RAWINPUT);
+        RAWINPUT raw = default;
+        uint bytesRead = GetRawInputData(lParam, RID_INPUT, &raw, ref size, (uint)sizeof(RAWINPUTHEADER));
+        if (bytesRead == unchecked((uint)-1) || bytesRead == 0) return;
+
+        if (raw.header.dwType == RIM_TYPEMOUSE && (raw.mouse.usFlags & MOUSE_MOVE_ABSOLUTE) == 0)
+        {
+            _input.OnRawMouseDelta(raw.mouse.lLastX, raw.mouse.lLastY);
+        }
+    }
+
     private nint WndProc(nint hwnd, uint msg, nuint wParam, nint lParam)
     {
         switch (msg)
         {
             case WM_DESTROY:
+                ReleaseCaptureInternal();
                 IsClosing = true;
                 PostQuitMessage(0);
                 return 0;
@@ -139,7 +232,44 @@ public sealed class Win32Window : IWindow
                     _pendingHeight = h;
                     _resizePending = true;
                 }
+                if (IsCursorCaptured) ApplyClipCursor();
                 return 0;
+            case WM_MOVE:
+                if (IsCursorCaptured) ApplyClipCursor();
+                return 0;
+            case WM_ACTIVATE:
+                uint activeState = (uint)(wParam & 0xFFFF);
+                if (activeState == WA_INACTIVE)
+                {
+                    HasFocus = false;
+                    ReleaseCaptureInternal();
+                    _input.ClearInputState();
+                }
+                else
+                {
+                    HasFocus = true;
+                    if (IsCursorCaptured) ApplyClipCursor();
+                }
+                return DefWindowProcW(hwnd, msg, wParam, lParam);
+            case WM_SETFOCUS:
+                HasFocus = true;
+                if (IsCursorCaptured) ApplyClipCursor();
+                return 0;
+            case WM_KILLFOCUS:
+                HasFocus = false;
+                ReleaseCaptureInternal();
+                _input.ClearInputState();
+                return 0;
+            case WM_SETCURSOR:
+                if ((short)(lParam & 0xFFFF) == HTCLIENT && (_cursorMode == CursorMode.Hidden || IsCursorCaptured))
+                {
+                    SetCursor(nint.Zero);
+                    return 1;
+                }
+                return DefWindowProcW(hwnd, msg, wParam, lParam);
+            case WM_INPUT:
+                HandleRawInput(lParam);
+                return DefWindowProcW(hwnd, msg, wParam, lParam);
             case WM_DPICHANGED:
                 uint newDpi = (uint)(wParam & 0xFFFF);
                 if (newDpi > 0) DpiScale = newDpi / 96.0f;
@@ -150,11 +280,28 @@ public sealed class Win32Window : IWindow
             case WM_KEYUP:
                 _input.OnKey((int)(wParam & 0xFF), down: false);
                 return 0;
-            case WM_LBUTTONDOWN: _input.OnMouseButton(MouseButton.Left, true); return 0;
+            case WM_SYSKEYDOWN:
+                int sysKeyDown = (int)(wParam & 0xFF);
+                _input.OnKey(sysKeyDown, down: true);
+                return sysKeyDown == VK_F4 ? DefWindowProcW(hwnd, msg, wParam, lParam) : 0;
+            case WM_SYSKEYUP:
+                int sysKeyUp = (int)(wParam & 0xFF);
+                _input.OnKey(sysKeyUp, down: false);
+                return sysKeyUp == VK_F4 ? DefWindowProcW(hwnd, msg, wParam, lParam) : 0;
+            case WM_LBUTTONDOWN:
+                if (_cursorMode == CursorMode.Captured && !IsCursorCaptured && HasFocus) ApplyCapture();
+                _input.OnMouseButton(MouseButton.Left, true);
+                return 0;
             case WM_LBUTTONUP:   _input.OnMouseButton(MouseButton.Left, false); return 0;
-            case WM_RBUTTONDOWN: _input.OnMouseButton(MouseButton.Right, true); return 0;
+            case WM_RBUTTONDOWN:
+                if (_cursorMode == CursorMode.Captured && !IsCursorCaptured && HasFocus) ApplyCapture();
+                _input.OnMouseButton(MouseButton.Right, true);
+                return 0;
             case WM_RBUTTONUP:   _input.OnMouseButton(MouseButton.Right, false); return 0;
-            case WM_MBUTTONDOWN: _input.OnMouseButton(MouseButton.Middle, true); return 0;
+            case WM_MBUTTONDOWN:
+                if (_cursorMode == CursorMode.Captured && !IsCursorCaptured && HasFocus) ApplyCapture();
+                _input.OnMouseButton(MouseButton.Middle, true);
+                return 0;
             case WM_MBUTTONUP:   _input.OnMouseButton(MouseButton.Middle, false); return 0;
             case WM_MOUSEMOVE:
                 _input.OnMouseMove((short)(lParam & 0xFFFF), (short)((lParam >> 16) & 0xFFFF));
@@ -169,6 +316,7 @@ public sealed class Win32Window : IWindow
 
     public void Dispose()
     {
+        ReleaseCaptureInternal();
         if (NativeHandle != nint.Zero)
         {
             DestroyWindow(NativeHandle);
@@ -197,7 +345,47 @@ public sealed class Win32Window : IWindow
     private struct RECT { public int Left, Top, Right, Bottom; }
 
     [StructLayout(LayoutKind.Sequential)]
+    private struct POINT { public int X, Y; }
+
+    [StructLayout(LayoutKind.Sequential)]
     private struct MSG { public nint hwnd; public uint message; public nuint wParam; public nint lParam; public uint time; public int ptX; public int ptY; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RAWINPUTDEVICE
+    {
+        public ushort usUsagePage;
+        public ushort usUsage;
+        public uint dwFlags;
+        public nint hwndTarget;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RAWINPUTHEADER
+    {
+        public uint dwType;
+        public uint dwSize;
+        public nint hDevice;
+        public nuint wParam;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RAWMOUSE
+    {
+        public ushort usFlags;
+        public ushort usPadding;
+        public uint ulButtons;
+        public uint ulRawButtons;
+        public int lLastX;
+        public int lLastY;
+        public uint ulExtraInformation;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RAWINPUT
+    {
+        public RAWINPUTHEADER header;
+        public RAWMOUSE mouse;
+    }
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     private static extern nint GetModuleHandleW(string? lpModuleName);
@@ -237,4 +425,28 @@ public sealed class Win32Window : IWindow
 
     [DllImport("user32.dll")]
     private static extern bool SetProcessDpiAwarenessContext(nint value);
+
+    [DllImport("user32.dll")]
+    private static extern bool RegisterRawInputDevices(ref RAWINPUTDEVICE pRawInputDevices, uint uiNumDevices, uint cbSize);
+
+    [DllImport("user32.dll")]
+    private static extern unsafe uint GetRawInputData(nint hRawInput, uint uiCommand, void* pData, ref uint pcbSize, uint cbSizeHeader);
+
+    [DllImport("user32.dll")]
+    private static extern bool ClipCursor(ref RECT lpRect);
+
+    [DllImport("user32.dll")]
+    private static extern bool ClipCursor(nint lpRect);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetClientRect(nint hWnd, out RECT lpRect);
+
+    [DllImport("user32.dll")]
+    private static extern bool ClientToScreen(nint hWnd, ref POINT lpPoint);
+
+    [DllImport("user32.dll")]
+    private static extern nint SetCursor(nint hCursor);
+
+    [DllImport("user32.dll")]
+    private static extern nint GetForegroundWindow();
 }

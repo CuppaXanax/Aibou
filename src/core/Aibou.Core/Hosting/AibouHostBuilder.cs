@@ -1,5 +1,6 @@
 using Aibou.Core.Jobs;
 using Aibou.Core.Memory;
+using Aibou.Core.Time;
 
 namespace Aibou.Core.Hosting;
 
@@ -93,9 +94,14 @@ public sealed class AibouHostBuilder : IAibouServiceCollection
     {
         var budgets = new MemoryBudgetTracker();
         AddSingleton(budgets);
+        if (!_factories.ContainsKey(typeof(SimulationClock)))
+        {
+            AddSingleton(new SimulationClock());
+        }
         AddSingleton<IReadOnlyList<IAibouPlugin>>(_plugins.AsReadOnly());
 
         var sp = new AibouServiceProvider(_factories);
+        var clock = sp.GetRequiredService<SimulationClock>();
 
         var subsystems = new IEngineSubsystem[_subsystemFactories.Count];
         for (int i = 0; i < _subsystemFactories.Count; i++)
@@ -111,6 +117,6 @@ public sealed class AibouHostBuilder : IAibouServiceCollection
         }
 
         var arena = new LinearArena(_frameArenaBytes, 64, budgets, MemoryDomain.UnmanagedArena);
-        return new AibouHost(sp, budgets, arena, subsystems, middlewares);
+        return new AibouHost(sp, budgets, clock, arena, subsystems, middlewares);
     }
 }

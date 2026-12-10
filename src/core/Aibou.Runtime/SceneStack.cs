@@ -1,4 +1,5 @@
 using Aibou.Core.Hosting;
+using Aibou.Core.Time;
 
 namespace Aibou.Runtime;
 
@@ -9,11 +10,12 @@ namespace Aibou.Runtime;
 public sealed class SceneStack : IEngineSubsystem
 {
     private readonly GameClock _clock;
+    private readonly SimulationClock _simClock;
     private readonly IAppLifecycle _lifecycle;
     private readonly List<IGameScene> _stack = [];
     private readonly List<(bool IsPop, IGameScene? Scene)> _pendingOps = [];
+    private readonly Action<float> _fixedStepCallback;
     private IAibouServiceProvider _services = null!;
-    private float _fixedAccumulator;
 
     public string Name => "Aibou.Runtime.SceneStack";
     public int ExecutionOrder => -40;
@@ -23,12 +25,15 @@ public sealed class SceneStack : IEngineSubsystem
     public SceneStack(GameClock clock, IAppLifecycle lifecycle)
     {
         _clock = clock;
+        _simClock = clock.SimulationClock;
         _lifecycle = lifecycle;
+        _fixedStepCallback = ExecuteFixedUpdate;
     }
 
     public void Initialize(IAibouServiceProvider services)
     {
         _services = services;
+        _simClock.AddFixedStepCallback(_fixedStepCallback, order: ExecutionOrder);
         FlushPendingTransitions();
     }
 
@@ -50,23 +55,16 @@ public sealed class SceneStack : IEngineSubsystem
             return;
 
         float dt = _clock.DeltaTime;
-        int lowestUpdateIdx = FindLowestActiveUpdateIndex();
 
-        // Fixed-timestep simulation ticks
-        float fixedDt = _clock.FixedDeltaTime;
-        if (dt > 0f && fixedDt > 0f)
+        // Only drive fixed steps if no higher-level simulation owner (such as World) claimed the driver role.
+        if (!_simClock.HasFixedStepDriver)
         {
-            _fixedAccumulator = System.Math.Min(_fixedAccumulator + dt, fixedDt * 4f);
-            while (_fixedAccumulator >= fixedDt)
+            while (_simClock.TryConsumeFixedStep())
             {
-                for (int i = lowestUpdateIdx; i < _stack.Count; i++)
-                {
-                    _stack[i].OnFixedUpdate(fixedDt);
-                }
-                _fixedAccumulator -= fixedDt;
             }
-            _clock.FixedInterpolationAlpha = _fixedAccumulator / fixedDt;
         }
+
+        int lowestUpdateIdx = FindLowestActiveUpdateIndex();
 
         // Variable-timestep updates
         for (int i = lowestUpdateIdx; i < _stack.Count; i++)
@@ -75,6 +73,18 @@ public sealed class SceneStack : IEngineSubsystem
         }
 
         FlushPendingTransitions();
+    }
+
+    private void ExecuteFixedUpdate(float fixedDt)
+    {
+        if (_lifecycle.State == AppLifecycleState.Suspended || _stack.Count == 0)
+            return;
+
+        int lowestUpdateIdx = FindLowestActiveUpdateIndex();
+        for (int i = lowestUpdateIdx; i < _stack.Count; i++)
+        {
+            _stack[i].OnFixedUpdate(fixedDt);
+        }
     }
 
     private int FindLowestActiveUpdateIndex()

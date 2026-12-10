@@ -8,22 +8,37 @@ namespace Aibou.Physics;
 public sealed class Physics3DSyncSystem(IPhysicsWorld3D physics) : IWorldSystem
 {
     public TickPhase Phase => TickPhase.FixedPhysics;
-    public SystemAccessDescriptor Access { get; } = new SystemAccessDescriptor().Read<RigidBody3DData>();
+    public SystemAccessDescriptor Access { get; } = new SystemAccessDescriptor().Write<RigidBody3DData>();
     public int LastSyncedBodyCount { get; private set; }
 
     public void Execute(Aibou.World.World world, float deltaTime)
     {
-        physics.Step(deltaTime);
-
         var table = world.Table<RigidBody3DData>();
         var bodies = table.Values;
         var entities = table.Entities;
         var transforms = world.Transforms;
 
+        // Drive kinematic bodies from ECS transforms into physics before stepping.
+        for (int i = 0; i < bodies.Length; i++)
+        {
+            if (bodies[i].MotionType != BodyMotionType.Kinematic || !bodies[i].Body.IsValid)
+                continue;
+
+            int slot = entities[i].SlotIndex;
+            physics.MoveKinematic(
+                bodies[i].Body,
+                transforms.GetPositionRef(slot),
+                transforms.GetRotationRef(slot),
+                deltaTime);
+        }
+
+        physics.Step(deltaTime);
+
+        // Synchronize awake dynamic bodies back from physics into ECS transforms.
         int synced = 0;
         for (int i = 0; i < bodies.Length; i++)
         {
-            if (bodies[i].MotionType == BodyMotionType.Static || !bodies[i].Body.IsValid)
+            if (bodies[i].MotionType != BodyMotionType.Dynamic || !bodies[i].Body.IsValid)
                 continue;
             if (!physics.IsAwake(bodies[i].Body))
                 continue;

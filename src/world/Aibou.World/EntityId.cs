@@ -18,6 +18,9 @@ public readonly struct EntityId : IEquatable<EntityId>
         RawValue = ((uint)generation << 24) | ((uint)slotIndex & 0x00FF_FFFFu);
     }
 
+    public static EntityId FromRawValue(uint rawValue) =>
+        new((int)(rawValue & 0x00FF_FFFFu), (byte)(rawValue >> 24));
+
     public bool Equals(EntityId other) => RawValue == other.RawValue;
     public override bool Equals(object? obj) => obj is EntityId other && Equals(other);
     public override int GetHashCode() => (int)RawValue;

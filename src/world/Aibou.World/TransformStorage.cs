@@ -80,6 +80,9 @@ public sealed class TransformStorage
         id.IsValid && id.SlotIndex < _positions.Length && _generations[id.SlotIndex] == id.Generation && (_flags[id.SlotIndex] & FlagActive) != 0;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool IsRoot(EntityId id) => IsValid(id) && _parentSlots[id.SlotIndex] < 0;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref Vector3 GetPositionRef(int slotIndex) => ref _positions[slotIndex];
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -119,6 +122,32 @@ public sealed class TransformStorage
         if (nextGen == 0) nextGen = 1;
         _generations[slot] = nextGen;
         _freeList[_freeCount++] = slot;
+    }
+
+    /// <summary>
+    /// Releases all active entity transforms in O(capacity) time while incrementing generations for every previously active slot so stale handles remain invalid.
+    /// </summary>
+    public void FreeAll()
+    {
+        int cap = _positions.Length;
+        for (int i = 0; i < _highWaterSlot; i++)
+        {
+            if ((_flags[i] & FlagActive) != 0)
+            {
+                byte nextGen = (byte)(_generations[i] + 1);
+                if (nextGen == 0) nextGen = 1;
+                _generations[i] = nextGen;
+            }
+            _flags[i] = 0;
+            _parentSlots[i] = -1;
+        }
+
+        for (int i = 0; i < cap; i++)
+        {
+            _freeList[i] = cap - 1 - i;
+        }
+        _freeCount = cap;
+        _highWaterSlot = 0;
     }
 
     /// <summary>
