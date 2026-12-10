@@ -16,7 +16,7 @@ public struct VisBufferConstants
     public uint ClusterCount;
     public uint IndicesBindlessIdx;
     public float ErrorThreshold;
-    public uint Pad0;
+    public uint VisibleClustersBindlessIdx;
     public uint Pad1;
     public uint Pad2;
 }

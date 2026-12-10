@@ -65,59 +65,74 @@ public static class ClusterDagBuilder
         for (int lod = 1; lod < maxLevels && currentLevelIndices.Count > 1; lod++)
         {
             actualMaxLod = lod;
-            var nextLevelIndices = new List<int>();
-            float levelError = MathF.Pow(2.0f, lod) * (sourceMesh.Bounds.Extents.Length() * 0.015f);
+            int groupCount = (currentLevelIndices.Count + GroupSize - 1) / GroupSize;
+            var groupResults = new ((uint I0, uint I1, uint I2)[] Tris, float ParentError, uint GroupId, int StartG, int CountG)[groupCount];
 
-            for (int g = 0; g < currentLevelIndices.Count; g += GroupSize)
+            // Snapshot current clusters & indices for thread-safe parallel QEM simplification
+            var clustersSnapshot = allClusters.ToArray();
+            var indicesSnapshot = allIndices.ToArray();
+            uint baseGroupId = nextGroupId;
+            nextGroupId += (uint)groupCount;
+
+            Parallel.For(0, groupCount, gIdx =>
             {
-                int gCount = System.Math.Min(GroupSize, currentLevelIndices.Count - g);
-                uint groupId = nextGroupId++;
+                int gStart = gIdx * GroupSize;
+                int gCount = System.Math.Min(GroupSize, currentLevelIndices.Count - gStart);
+                uint groupId = baseGroupId + (uint)gIdx;
 
-                var groupTris = new List<(uint I0, uint I1, uint I2)>();
+                int totalGroupTris = 0;
                 float maxChildSelfError = 0f;
                 for (int c = 0; c < gCount; c++)
                 {
-                    var child = allClusters[currentLevelIndices[g + c]];
+                    var child = clustersSnapshot[currentLevelIndices[gStart + c]];
                     if (child.SelfError > maxChildSelfError) maxChildSelfError = child.SelfError;
+                    totalGroupTris += (int)child.TriangleCount;
+                }
+
+                var groupTris = new (uint I0, uint I1, uint I2)[totalGroupTris];
+                int write = 0;
+                for (int c = 0; c < gCount; c++)
+                {
+                    var child = clustersSnapshot[currentLevelIndices[gStart + c]];
                     for (uint t = 0; t < child.TriangleCount; t++)
                     {
                         int baseIdx = (int)(child.IndexOffset + t * 3);
-                        groupTris.Add((allIndices[baseIdx], allIndices[baseIdx + 1], allIndices[baseIdx + 2]));
+                        groupTris[write++] = (indicesSnapshot[baseIdx], indicesSnapshot[baseIdx + 1], indicesSnapshot[baseIdx + 2]);
                     }
                 }
 
-                float parentError = System.Math.Max(maxChildSelfError + 1e-4f, levelError);
+                int targetTris = System.Math.Max(2, totalGroupTris / 2);
+                var simplified = ClusterGroupSimplifier.Simplify(vertices, groupTris, targetTris, out float qemError);
+                float parentError = System.Math.Max(maxChildSelfError + 1e-5f, qemError);
+                groupResults[gIdx] = (simplified, parentError, groupId, gStart, gCount);
+            });
+
+            var nextLevelIndices = new List<int>(groupCount * 2);
+            for (int gIdx = 0; gIdx < groupCount; gIdx++)
+            {
+                var (simplified, parentError, groupId, gStart, gCount) = groupResults[gIdx];
 
                 for (int c = 0; c < gCount; c++)
                 {
-                    int childIdx = currentLevelIndices[g + c];
+                    int childIdx = currentLevelIndices[gStart + c];
                     var child = allClusters[childIdx];
                     child.ParentError = parentError;
                     child.GroupId = groupId;
                     allClusters[childIdx] = child;
                 }
 
-                uint parentIdxOffset = (uint)allIndices.Count;
-                uint parentTriCount = 0;
-                for (int t = 0; t < groupTris.Count; t += 2)
+                for (int start = 0; start < simplified.Length; start += MaxClusterTriangles)
                 {
-                    if (parentTriCount >= MaxClusterTriangles)
+                    int count = System.Math.Min(MaxClusterTriangles, simplified.Length - start);
+                    uint parentIdxOffset = (uint)allIndices.Count;
+                    for (int k = 0; k < count; k++)
                     {
-                        var pNode = CreateClusterNode(vertices, allIndices, parentIdxOffset, parentTriCount, (uint)lod, parentError, float.MaxValue, groupId);
-                        nextLevelIndices.Add(allClusters.Count);
-                        allClusters.Add(pNode);
-                        parentIdxOffset = (uint)allIndices.Count;
-                        parentTriCount = 0;
+                        allIndices.Add(simplified[start + k].I0);
+                        allIndices.Add(simplified[start + k].I1);
+                        allIndices.Add(simplified[start + k].I2);
                     }
-                    allIndices.Add(groupTris[t].I0);
-                    allIndices.Add(groupTris[t].I1);
-                    allIndices.Add(groupTris[t].I2);
-                    parentTriCount++;
-                }
 
-                if (parentTriCount > 0)
-                {
-                    var pNode = CreateClusterNode(vertices, allIndices, parentIdxOffset, parentTriCount, (uint)lod, parentError, float.MaxValue, groupId);
+                    var pNode = CreateClusterNode(vertices, allIndices, parentIdxOffset, (uint)count, (uint)lod, parentError, float.MaxValue, groupId);
                     nextLevelIndices.Add(allClusters.Count);
                     allClusters.Add(pNode);
                 }

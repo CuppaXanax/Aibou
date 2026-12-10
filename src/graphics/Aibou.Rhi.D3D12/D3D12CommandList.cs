@@ -67,13 +67,28 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
         for (int i = 0; i < count; i++)
         {
             ref readonly var b = ref barriers[i];
-            if (b.Before == b.After) continue;
-
             ID3D12Resource* res = b.Texture.IsValid
                 ? _device.GetTextureResource(b.Texture)
                 : _device.GetBufferResource(b.Buffer);
 
             if (res == null) continue;
+
+            if (b.Before == b.After)
+            {
+                if (b.Before == RhiResourceState.UnorderedAccess)
+                {
+                    nativeBarriers[valid++] = new D3D12_RESOURCE_BARRIER
+                    {
+                        Type = D3D12_RESOURCE_BARRIER_TYPE_UAV,
+                        Flags = D3D12_RESOURCE_BARRIER_FLAG_NONE,
+                        Anonymous = new D3D12_RESOURCE_BARRIER._Anonymous_e__Union
+                        {
+                            UAV = new D3D12_RESOURCE_UAV_BARRIER { pResource = res }
+                        }
+                    };
+                }
+                continue;
+            }
 
             nativeBarriers[valid] = new D3D12_RESOURCE_BARRIER
             {
