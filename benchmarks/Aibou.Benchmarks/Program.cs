@@ -41,6 +41,11 @@ public static class Program
             PhysicsBenchmarkRunner.Run();
             return;
         }
+        if (args.Contains("--vg-bench"))
+        {
+            VirtualGeometryBenchmarkRunner.RunAll();
+            return;
+        }
 
         BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args);
     }
