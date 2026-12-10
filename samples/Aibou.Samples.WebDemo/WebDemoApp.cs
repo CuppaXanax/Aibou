@@ -47,7 +47,7 @@ public static partial class WebDemoApp
     private static Thread? _simThread;
 
     [JSExport]
-    public static void Initialize(int width, int height)
+    public static Task Initialize(int width, int height)
     {
         var bridge = new BrowserWebGpuBridge();
         _swarm = new SwarmSimulationSystem();
@@ -86,20 +86,30 @@ public static partial class WebDemoApp
         // Start dedicated Coordinator Web Worker thread so Jolt's pthread pool & Atomics.wait never block the browser UI thread
         _simThread = new Thread(SimulationWorkerLoop) { IsBackground = true, Name = "AibouSimCoordinator" };
         _simThread.Start();
+        return Task.CompletedTask;
     }
 
     [JSExport]
-    public static void SetPattern(int pattern)
+    public static Task SetPattern(int pattern)
     {
         _requestedPattern = pattern;
         Interlocked.Exchange(ref _patternChanged, 1);
+        return Task.CompletedTask;
     }
 
     [JSExport]
-    public static void FireCannonball() => Interlocked.Increment(ref _cannonRequests);
+    public static Task FireCannonball()
+    {
+        Interlocked.Increment(ref _cannonRequests);
+        return Task.CompletedTask;
+    }
 
     [JSExport]
-    public static void TogglePause() => Interlocked.Exchange(ref _pausedFlag, _pausedFlag == 0 ? 1 : 0);
+    public static Task TogglePause()
+    {
+        Interlocked.Exchange(ref _pausedFlag, _pausedFlag == 0 ? 1 : 0);
+        return Task.CompletedTask;
+    }
 
     private static void SimulationWorkerLoop()
     {
@@ -227,11 +237,11 @@ public static partial class WebDemoApp
     }
 
     [JSExport]
-    public static double StepFrame(float dt, float yaw, float pitch, float distance, int width, int height)
+    public static Task<double> StepFrame(float dt, float yaw, float pitch, float distance, int width, int height)
     {
-        if (_rhi is null) return 0.0;
+        if (_rhi is null) return Task.FromResult(0.0);
         int drawCount = _publishedCount;
-        if (drawCount <= 0) return _lastSimMs;
+        if (drawCount <= 0) return Task.FromResult(_lastSimMs);
 
         float aspect = MathF.Max(0.1f, (float)width / MathF.Max(1, height));
         float cp = MathF.Cos(pitch);
@@ -262,13 +272,13 @@ public static partial class WebDemoApp
         _rhi.Submit(cmd);
         _rhi.Present();
 
-        return _lastSimMs;
+        return Task.FromResult(_lastSimMs);
     }
 
     [JSExport]
-    public static int GetEntityCount() => _publishedCount;
+    public static Task<int> GetEntityCount() => Task.FromResult(_publishedCount);
 
     [JSExport]
-    public static int GetProcessorCount() => Environment.ProcessorCount;
+    public static Task<int> GetProcessorCount() => Task.FromResult(Environment.ProcessorCount);
 }
 

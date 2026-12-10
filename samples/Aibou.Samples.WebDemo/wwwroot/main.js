@@ -66,8 +66,8 @@ async function boot() {
         const exports = await getAssemblyExports(config.mainAssemblyName);
         const app = exports.Aibou.Samples.WebDemo.WebDemoApp;
 
-        app.Initialize(canvas.width, canvas.height);
-        const cores = app.GetProcessorCount();
+        await app.Initialize(canvas.width, canvas.height);
+        const cores = await app.GetProcessorCount();
         statusEl.textContent = `Running (.NET 11 MT-WASM: ${cores} cores, SharedArrayBuffer=${window.crossOriginIsolated})`;
 
         // Wire HUD controls
@@ -84,20 +84,20 @@ async function boot() {
         let fpsFrames = 0;
         let lastHud = lastTime;
 
-        function frame(now) {
+        async function frame(now) {
             const dt = Math.min((now - lastTime) / 1000, 0.05);
             lastTime = now;
             if (autoOrbit) yaw += dt * 0.18;
 
             fitCanvas();
-            const csMs = app.StepFrame(dt, yaw, pitch, distance, canvas.width, canvas.height);
+            const csMs = await app.StepFrame(dt, yaw, pitch, distance, canvas.width, canvas.height);
 
             fpsAccum += dt;
             fpsFrames++;
             if (now - lastHud >= 250) {
                 const fps = fpsAccum > 0 ? Math.round(fpsFrames / fpsAccum) : 0;
-                const activeCount = app.GetEntityCount();
-                statsEl.textContent = `${activeCount.toLocaleString()} Active Entities  |  ${fps} FPS  |  WASM Tick: ${csMs.toFixed(2)} ms  |  ${canvas.width}x${canvas.height}`;
+                const activeCount = await app.GetEntityCount();
+                statsEl.textContent = `${activeCount.toLocaleString()} Active Entities  |  ${fps} FPS  |  Worker Tick: ${csMs.toFixed(2)} ms  |  ${canvas.width}x${canvas.height}`;
                 fpsAccum = 0;
                 fpsFrames = 0;
                 lastHud = now;
