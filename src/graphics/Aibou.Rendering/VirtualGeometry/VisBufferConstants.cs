@@ -15,8 +15,13 @@ public struct VisBufferConstants
     public uint ViewportHeight;
     public uint ClusterCount;
     public uint IndicesBindlessIdx;
-    public float ErrorThreshold;
+    public float ErrorThresholdPixels;
     public uint VisibleClustersBindlessIdx;
-    public uint Pad1;
-    public uint Pad2;
+    public float ProjScaleY;
+    public uint VertexNormalsBindlessIdx;
+    public uint ClustersBindlessIdx;
+    public uint VertexPositionsBindlessIdx;
+    public uint DebugMode;
+    public float FrustumScaleX;
+    public float FrustumScaleY;
 }

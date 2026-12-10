@@ -65,8 +65,22 @@ public static class ClusterDagBuilder
         for (int lod = 1; lod < maxLevels && currentLevelIndices.Count > 1; lod++)
         {
             actualMaxLod = lod;
+
+            // Shift spatial grouping order on alternate levels so locked group boundaries become interior edges next level
+            if (lod > 1)
+            {
+                currentLevelIndices.Sort((a, b) =>
+                {
+                    var ca = allClusters[a].BoundsCenter;
+                    var cb = allClusters[b].BoundsCenter;
+                    ulong ma = EncodeShiftedMorton(ca, bMin, bSize, lod);
+                    ulong mb = EncodeShiftedMorton(cb, bMin, bSize, lod);
+                    return ma.CompareTo(mb);
+                });
+            }
+
             int groupCount = (currentLevelIndices.Count + GroupSize - 1) / GroupSize;
-            var groupResults = new ((uint I0, uint I1, uint I2)[] Tris, float ParentError, uint GroupId, int StartG, int CountG)[groupCount];
+            var groupResults = new ((uint I0, uint I1, uint I2)[] Tris, float ParentError, BoundingSphere GroupSphere, uint GroupId, int StartG, int CountG)[groupCount];
 
             // Snapshot current clusters & indices for thread-safe parallel QEM simplification
             var clustersSnapshot = allClusters.ToArray();
@@ -82,11 +96,16 @@ public static class ClusterDagBuilder
 
                 int totalGroupTris = 0;
                 float maxChildSelfError = 0f;
+                var groupSphere = new BoundingSphere(
+                    clustersSnapshot[currentLevelIndices[gStart]].BoundsCenter,
+                    clustersSnapshot[currentLevelIndices[gStart]].BoundsRadius);
+
                 for (int c = 0; c < gCount; c++)
                 {
                     var child = clustersSnapshot[currentLevelIndices[gStart + c]];
                     if (child.SelfError > maxChildSelfError) maxChildSelfError = child.SelfError;
                     totalGroupTris += (int)child.TriangleCount;
+                    groupSphere = MergeSpheres(groupSphere, new BoundingSphere(child.BoundsCenter, child.BoundsRadius));
                 }
 
                 var groupTris = new (uint I0, uint I1, uint I2)[totalGroupTris];
@@ -103,20 +122,23 @@ public static class ClusterDagBuilder
 
                 int targetTris = System.Math.Max(2, totalGroupTris / 2);
                 var simplified = ClusterGroupSimplifier.Simplify(vertices, groupTris, targetTris, out float qemError);
-                float parentError = System.Math.Max(maxChildSelfError + 1e-5f, qemError);
-                groupResults[gIdx] = (simplified, parentError, groupId, gStart, gCount);
+                // Cumulative geometric error from LOD0 so parent bounds honestly enclose all prior simplification
+                float parentError = maxChildSelfError + System.Math.Max(1e-5f, qemError);
+                groupResults[gIdx] = (simplified, parentError, groupSphere, groupId, gStart, gCount);
             });
 
             var nextLevelIndices = new List<int>(groupCount * 2);
             for (int gIdx = 0; gIdx < groupCount; gIdx++)
             {
-                var (simplified, parentError, groupId, gStart, gCount) = groupResults[gIdx];
+                var (simplified, parentError, groupSphere, groupId, gStart, gCount) = groupResults[gIdx];
 
                 for (int c = 0; c < gCount; c++)
                 {
                     int childIdx = currentLevelIndices[gStart + c];
                     var child = allClusters[childIdx];
                     child.ParentError = parentError;
+                    child.ParentBoundsCenter = groupSphere.Center;
+                    child.ParentBoundsRadius = groupSphere.Radius;
                     child.GroupId = groupId;
                     allClusters[childIdx] = child;
                 }
@@ -132,7 +154,20 @@ public static class ClusterDagBuilder
                         allIndices.Add(simplified[start + k].I2);
                     }
 
-                    var pNode = CreateClusterNode(vertices, allIndices, parentIdxOffset, (uint)count, (uint)lod, parentError, float.MaxValue, groupId);
+                    // Parent shares exact groupSphere as its LOD bounds so child/parent cut tests are bit-identical
+                    var pNode = new VirtualClusterNode
+                    {
+                        BoundsCenter = groupSphere.Center,
+                        BoundsRadius = groupSphere.Radius,
+                        ParentBoundsCenter = groupSphere.Center,
+                        ParentBoundsRadius = groupSphere.Radius,
+                        IndexOffset = parentIdxOffset,
+                        TriangleCount = (uint)count,
+                        SelfError = parentError,
+                        ParentError = float.MaxValue,
+                        LodLevel = (uint)lod,
+                        GroupId = groupId
+                    };
                     nextLevelIndices.Add(allClusters.Count);
                     allClusters.Add(pNode);
                 }
@@ -192,14 +227,14 @@ public static class ClusterDagBuilder
         }
 
         var sphere = box.ToBoundingSphere();
-        Vector3 coneAxis = avgNormal.LengthSquared() > 1e-6f ? Vector3.Normalize(avgNormal) : Vector3.UnitY;
+        float radius = System.Math.Max(0.01f, sphere.Radius);
 
         return new VirtualClusterNode
         {
             BoundsCenter = sphere.Center,
-            BoundsRadius = System.Math.Max(0.01f, sphere.Radius),
-            ConeAxis = coneAxis,
-            ConeCutoff = -1.0f,
+            BoundsRadius = radius,
+            ParentBoundsCenter = sphere.Center,
+            ParentBoundsRadius = radius,
             IndexOffset = indexOffset,
             TriangleCount = triCount,
             SelfError = selfError,
@@ -207,6 +242,27 @@ public static class ClusterDagBuilder
             LodLevel = lodLevel,
             GroupId = groupId
         };
+    }
+
+    private static BoundingSphere MergeSpheres(BoundingSphere a, BoundingSphere b)
+    {
+        Vector3 delta = b.Center - a.Center;
+        float dist = delta.Length();
+        if (dist + b.Radius <= a.Radius) return a;
+        if (dist + a.Radius <= b.Radius) return b;
+        float newRadius = (dist + a.Radius + b.Radius) * 0.5f;
+        Vector3 newCenter = a.Center + delta * ((newRadius - a.Radius) / dist);
+        return new BoundingSphere(newCenter, newRadius);
+    }
+
+    private static ulong EncodeShiftedMorton(Vector3 c, Vector3 bMin, Vector3 bSize, int lod)
+    {
+        float shift = (lod & 1) == 1 ? 0.5f / (1 << System.Math.Min(lod, 6)) : 0f;
+        Vector3 n = Vector3.Clamp((c - bMin) / bSize + new Vector3(shift), Vector3.Zero, Vector3.One);
+        uint qx = (uint)(n.X * 1023f);
+        uint qy = (uint)(n.Y * 1023f);
+        uint qz = (uint)(n.Z * 1023f);
+        return (lod & 1) == 1 ? EncodeMorton3D(qz, qy, qx) : EncodeMorton3D(qx, qy, qz);
     }
 
     private static ulong EncodeMorton3D(uint x, uint y, uint z) =>

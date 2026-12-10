@@ -13,8 +13,8 @@ public struct VirtualClusterNode
     public Vector3 BoundsCenter;
     public float BoundsRadius;
 
-    public Vector3 ConeAxis;
-    public float ConeCutoff;
+    public Vector3 ParentBoundsCenter;
+    public float ParentBoundsRadius;
 
     public uint IndexOffset;
     public uint TriangleCount;

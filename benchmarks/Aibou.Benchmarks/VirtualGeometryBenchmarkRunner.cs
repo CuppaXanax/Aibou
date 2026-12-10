@@ -23,44 +23,50 @@ public static class VirtualGeometryBenchmarkRunner
         Console.WriteLine();
 
         // Suite A: Constant-Cost Scaling (20k -> 100k -> 500k -> 2M source triangles @ 1080p)
-        Console.WriteLine("--- Suite A: Triangle Complexity Scaling @ 1920x1080 (DAG Cut vs. Forced LOD0) ---");
+        Console.WriteLine("--- Suite A: Triangle Complexity Scaling @ 1920x1080 (0.5px Screen-Space Error Cut vs. LOD0) ---");
         PrintHeader();
-        RunScenario("20k tris  | DAG Cut  | 1080p", gridDivs: 100, width: 1920, height: 1080, camDist: 16f, errorThreshold: 0.25f);
-        RunScenario("100k tris | DAG Cut  | 1080p", gridDivs: 224, width: 1920, height: 1080, camDist: 16f, errorThreshold: 0.25f);
-        RunScenario("500k tris | DAG Cut  | 1080p", gridDivs: 500, width: 1920, height: 1080, camDist: 16f, errorThreshold: 0.25f);
-        RunScenario("2.0M tris | DAG Cut  | 1080p", gridDivs: 1000, width: 1920, height: 1080, camDist: 16f, errorThreshold: 0.25f);
+        RunScenario("20k tris  | DAG 0.5px| 1080p", gridDivs: 100, width: 1920, height: 1080, camDist: 16f, errorThresholdPx: 0.5f);
+        RunScenario("100k tris | DAG 0.5px| 1080p", gridDivs: 224, width: 1920, height: 1080, camDist: 16f, errorThresholdPx: 0.5f);
+        RunScenario("500k tris | DAG 0.5px| 1080p", gridDivs: 500, width: 1920, height: 1080, camDist: 16f, errorThresholdPx: 0.5f);
+        RunScenario("2.0M tris | DAG 0.5px| 1080p", gridDivs: 1000, width: 1920, height: 1080, camDist: 16f, errorThresholdPx: 0.5f);
         Console.WriteLine(new string('-', 128));
-        RunScenario("20k tris  | LOD0 All | 1080p", gridDivs: 100, width: 1920, height: 1080, camDist: 16f, errorThreshold: 0.0f);
-        RunScenario("500k tris | LOD0 All | 1080p", gridDivs: 500, width: 1920, height: 1080, camDist: 16f, errorThreshold: 0.0f);
-        RunScenario("2.0M tris | LOD0 All | 1080p", gridDivs: 1000, width: 1920, height: 1080, camDist: 16f, errorThreshold: 0.0f);
+        RunScenario("20k tris  | LOD0 All | 1080p", gridDivs: 100, width: 1920, height: 1080, camDist: 16f, errorThresholdPx: 0.0f);
+        RunScenario("500k tris | LOD0 All | 1080p", gridDivs: 500, width: 1920, height: 1080, camDist: 16f, errorThresholdPx: 0.0f);
+        RunScenario("2.0M tris | LOD0 All | 1080p", gridDivs: 1000, width: 1920, height: 1080, camDist: 16f, errorThresholdPx: 0.0f);
 
         Console.WriteLine();
 
         // Suite B: Distance / Screen-Space Error Cut Sweep (1.0M tris @ 1080p)
-        Console.WriteLine("--- Suite B: Distance LOD-Cut Sweep (1.0M Source Tris @ 1920x1080) ---");
+        Console.WriteLine("--- Suite B: Distance LOD-Cut Sweep (1.0M Source Tris @ 1920x1080, 0.5px Error Target) ---");
         PrintHeader();
         var oneMillionMesh = GenerateDisplacedGridMesh("Terrain1M", 708, size: 12f);
         var buildSw = Stopwatch.StartNew();
         var oneMillionDag = ClusterDagBuilder.Build(oneMillionMesh, maxLevels: 8);
         buildSw.Stop();
         Console.WriteLine($"  (Built 1.0M-tri Cluster DAG: {oneMillionDag.Clusters.Length:N0} clusters across {oneMillionDag.MaxLodLevel + 1} LODs in {buildSw.Elapsed.TotalMilliseconds:F1} ms)");
-        RunPrebuiltScenario("1.0M tris | Dist  6m (Close)", oneMillionDag, 1920, 1080, camDist: 6f, errorThreshold: 0.25f, buildSw.Elapsed.TotalMilliseconds);
-        RunPrebuiltScenario("1.0M tris | Dist 16m (Mid)  ", oneMillionDag, 1920, 1080, camDist: 16f, errorThreshold: 0.25f, buildSw.Elapsed.TotalMilliseconds);
-        RunPrebuiltScenario("1.0M tris | Dist 40m (Far)  ", oneMillionDag, 1920, 1080, camDist: 40f, errorThreshold: 0.25f, buildSw.Elapsed.TotalMilliseconds);
-        RunPrebuiltScenario("1.0M tris | Dist 90m (VFar) ", oneMillionDag, 1920, 1080, camDist: 90f, errorThreshold: 0.25f, buildSw.Elapsed.TotalMilliseconds);
+        RunPrebuiltScenario("1.0M tris | Dist  6m (Close)", oneMillionDag, 1920, 1080, camDist: 6f, errorThresholdPx: 0.5f, buildSw.Elapsed.TotalMilliseconds);
+        RunPrebuiltScenario("1.0M tris | Dist 16m (Mid)  ", oneMillionDag, 1920, 1080, camDist: 16f, errorThresholdPx: 0.5f, buildSw.Elapsed.TotalMilliseconds);
+        RunPrebuiltScenario("1.0M tris | Dist 40m (Far)  ", oneMillionDag, 1920, 1080, camDist: 40f, errorThresholdPx: 0.5f, buildSw.Elapsed.TotalMilliseconds);
+        RunPrebuiltScenario("1.0M tris | Dist 90m (VFar) ", oneMillionDag, 1920, 1080, camDist: 90f, errorThresholdPx: 0.5f, buildSw.Elapsed.TotalMilliseconds);
 
         Console.WriteLine();
 
-        // Suite C: Output Resolution Scaling (500k tris @ 720p / 1080p / 4K)
-        Console.WriteLine("--- Suite C: Resolution Scaling (500k Source Tris, DAG Cut) ---");
+        // Suite C: Output Resolution Scaling (500k tris @ 720p / 1080p / 4K — proves pixel-error resolution sensitivity)
+        Console.WriteLine("--- Suite C: Resolution Scaling (500k Source Tris, 0.5px Error Target @ 8m — Cut Scales With Resolution) ---");
         PrintHeader();
         var halfMillionMesh = GenerateDisplacedGridMesh("Terrain500k", 500, size: 12f);
         buildSw.Restart();
         var halfMillionDag = ClusterDagBuilder.Build(halfMillionMesh, maxLevels: 8);
         buildSw.Stop();
-        RunPrebuiltScenario("500k tris | 720p  (1280x720) ", halfMillionDag, 1280, 720, camDist: 16f, errorThreshold: 0.25f, buildSw.Elapsed.TotalMilliseconds);
-        RunPrebuiltScenario("500k tris | 1080p (1920x1080)", halfMillionDag, 1920, 1080, camDist: 16f, errorThreshold: 0.25f, buildSw.Elapsed.TotalMilliseconds);
-        RunPrebuiltScenario("500k tris | 4K    (3840x2160)", halfMillionDag, 3840, 2160, camDist: 16f, errorThreshold: 0.25f, buildSw.Elapsed.TotalMilliseconds);
+        RunPrebuiltScenario("500k tris | 720p  (1280x720) ", halfMillionDag, 1280, 720, camDist: 8f, errorThresholdPx: 0.5f, buildSw.Elapsed.TotalMilliseconds);
+        RunPrebuiltScenario("500k tris | 1080p (1920x1080)", halfMillionDag, 1920, 1080, camDist: 8f, errorThresholdPx: 0.5f, buildSw.Elapsed.TotalMilliseconds);
+        RunPrebuiltScenario("500k tris | 4K    (3840x2160)", halfMillionDag, 3840, 2160, camDist: 8f, errorThresholdPx: 0.5f, buildSw.Elapsed.TotalMilliseconds);
+
+        Console.WriteLine();
+
+        // Suite D: Visual Correctness — Full-Res LOD0 Reference vs. Screen-Space DAG Cut
+        Console.WriteLine("--- Suite D: Visual Correctness (Full-Res LOD0 Reference vs. 0.5px DAG Cut @ 1920x1080) ---");
+        RunVisualFidelityDiff(halfMillionDag, 1920, 1080, camDist: 16f, errorThresholdPx: 0.5f);
     }
 
     private static void PrintHeader()
@@ -69,13 +75,13 @@ public static class VirtualGeometryBenchmarkRunner
         Console.WriteLine(new string('-', 128));
     }
 
-    private static void RunScenario(string label, int gridDivs, uint width, uint height, float camDist, float errorThreshold)
+    private static void RunScenario(string label, int gridDivs, uint width, uint height, float camDist, float errorThresholdPx)
     {
         var mesh = GenerateDisplacedGridMesh(label, gridDivs, size: 12f);
         var sw = Stopwatch.StartNew();
         var dag = ClusterDagBuilder.Build(mesh, maxLevels: 8);
         sw.Stop();
-        RunPrebuiltScenario(label, dag, width, height, camDist, errorThreshold, sw.Elapsed.TotalMilliseconds);
+        RunPrebuiltScenario(label, dag, width, height, camDist, errorThresholdPx, sw.Elapsed.TotalMilliseconds);
     }
 
     private static void RunPrebuiltScenario(
@@ -84,11 +90,11 @@ public static class VirtualGeometryBenchmarkRunner
         uint width,
         uint height,
         float camDist,
-        float errorThreshold,
+        float errorThresholdPx,
         double buildMs)
     {
         var profiler = new FrameProfiler(256);
-        var vgPass = new VirtualizedGeometryPass(width, height) { ErrorThreshold = errorThreshold };
+        var vgPass = new VirtualizedGeometryPass(width, height) { ErrorThreshold = errorThresholdPx };
 
         using var host = AibouHostBuilder.Create()
             .UseD3D12Rhi(o => { o.InitialWidth = width; o.InitialHeight = height; })
@@ -108,12 +114,14 @@ public static class VirtualGeometryBenchmarkRunner
         renderer.Scene.Camera.Position = camPos;
         renderer.Scene.Camera.Target = Vector3.Zero;
 
-        // Compute exact cut statistics using the same error formula as DagSwRasterCS
-        ComputeCutStats(dag, camPos, errorThreshold, out int cutClusters, out long cutTris);
-
-        // Warmup
+        // Warmup first so Camera.ProjectionMatrix is populated before evaluating cut statistics
         host.RunFrames(15);
         rhi.WaitIdle();
+
+        float projScaleY = MathF.Abs(renderer.Scene.Camera.ProjectionMatrix.M22) * height * 0.5f;
+        if (projScaleY <= 1f)
+            throw new InvalidOperationException($"Invalid camera ProjScaleY={projScaleY}; ProjectionMatrix was not updated.");
+        ComputeCutStats(dag, camPos, errorThresholdPx, projScaleY, out int cutClusters, out long cutTris);
 
         profiler.Reset();
         long allocBefore = GC.GetTotalAllocatedBytes(precise: true);
@@ -137,7 +145,68 @@ public static class VirtualGeometryBenchmarkRunner
         vgPass.Dispose();
     }
 
-    private static void ComputeCutStats(VirtualGeometryMesh dag, Vector3 camPos, float errorThreshold, out int cutClusters, out long cutTris)
+    private static void RunVisualFidelityDiff(VirtualGeometryMesh dag, uint width, uint height, float camDist, float errorThresholdPx)
+    {
+        byte[] refRgba = RenderFrameRgba(dag, width, height, camDist, errorThresholdPx: 0.0f);
+        byte[] dagRgba = RenderFrameRgba(dag, width, height, camDist, errorThresholdPx: errorThresholdPx);
+
+        int refCovered = 0, dagCovered = 0, intersection = 0, union = 0, missingFromDag = 0;
+        double sumSqErr = 0.0;
+
+        for (int i = 0; i < refRgba.Length; i += 4)
+        {
+            bool rCov = refRgba[i] != 20 || refRgba[i + 1] != 31 || refRgba[i + 2] != 51;
+            bool dCov = dagRgba[i] != 20 || dagRgba[i + 1] != 31 || dagRgba[i + 2] != 51;
+            if (rCov) refCovered++;
+            if (dCov) dagCovered++;
+            if (rCov && dCov)
+            {
+                intersection++;
+                double dr = refRgba[i] - dagRgba[i];
+                double dg = refRgba[i + 1] - dagRgba[i + 1];
+                double db = refRgba[i + 2] - dagRgba[i + 2];
+                sumSqErr += (dr * dr + dg * dg + db * db) / 3.0;
+            }
+            if (rCov || dCov) union++;
+            if (rCov && !dCov) missingFromDag++;
+        }
+
+        double iouPct = union > 0 ? (100.0 * intersection / union) : 0.0;
+        double crackPct = refCovered > 0 ? (100.0 * missingFromDag / refCovered) : 0.0;
+        double rgbRmse = intersection > 0 ? Math.Sqrt(sumSqErr / intersection) : 0.0;
+
+        Console.WriteLine($"  LOD0 Ref Pixels: {refCovered:N0} | DAG Cut Pixels: {dagCovered:N0}");
+        Console.WriteLine($"  Silhouette IoU : {iouPct:F2}% | Missing/Crack Pixels: {missingFromDag:N0} ({crackPct:F2}%) | Shaded RGB RMSE: {rgbRmse:F2} / 255");
+    }
+
+    private static byte[] RenderFrameRgba(VirtualGeometryMesh dag, uint width, uint height, float camDist, float errorThresholdPx)
+    {
+        var vgPass = new VirtualizedGeometryPass(width, height) { ErrorThreshold = errorThresholdPx };
+        using var host = AibouHostBuilder.Create()
+            .UseD3D12Rhi(o => { o.InitialWidth = width; o.InitialHeight = height; })
+            .AddRenderGraph(o => { o.Width = width; o.Height = height; })
+            .AddRenderPass(_ => vgPass)
+            .Build();
+
+        host.Start();
+        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var compiler = host.Services.GetRequiredService<IShaderCompiler>();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+
+        vgPass.Initialize(rhi, compiler, dag);
+        renderer.Scene.Camera.Position = new Vector3(0f, camDist * 0.55f, camDist);
+        renderer.Scene.Camera.Target = Vector3.Zero;
+
+        host.RunFrames(4);
+        rhi.WaitIdle();
+
+        byte[] rgba = new byte[width * height * 4];
+        rhi.TryReadbackTexture2D(rhi.GetBackBufferTexture(), rgba, out _, out _);
+        vgPass.Dispose();
+        return rgba;
+    }
+
+    private static void ComputeCutStats(VirtualGeometryMesh dag, Vector3 camPos, float errorThresholdPx, float projScaleY, out int cutClusters, out long cutTris)
     {
         cutClusters = 0;
         cutTris = 0;
@@ -145,9 +214,19 @@ public static class VirtualGeometryBenchmarkRunner
         for (int i = 0; i < clusters.Length; i++)
         {
             ref readonly var c = ref clusters[i];
-            float dist = MathF.Max(0.5f, Vector3.Distance(camPos, c.BoundsCenter) - c.BoundsRadius);
-            float projectedError = errorThreshold * dist * 0.15f;
-            if (c.SelfError <= projectedError && c.ParentError > projectedError)
+            float selfDist = MathF.Max(0.25f, Vector3.Distance(camPos, c.BoundsCenter) - c.BoundsRadius);
+            float selfPx = (c.SelfError * projScaleY) / selfDist;
+            float parentPx;
+            if (c.ParentError >= 1e30f)
+            {
+                parentPx = 1e30f;
+            }
+            else
+            {
+                float parentDist = MathF.Max(0.25f, Vector3.Distance(camPos, c.ParentBoundsCenter) - c.ParentBoundsRadius);
+                parentPx = (c.ParentError * projScaleY) / parentDist;
+            }
+            if (selfPx <= errorThresholdPx && parentPx > errorThresholdPx)
             {
                 cutClusters++;
                 cutTris += c.TriangleCount;
@@ -164,7 +243,7 @@ public static class VirtualGeometryBenchmarkRunner
         int count = 0;
         for (int i = 0; i < rgba.Length; i += 4)
         {
-            if (rgba[i] > 60 || rgba[i + 1] > 60)
+            if (rgba[i] != 20 || rgba[i + 1] != 31 || rgba[i + 2] != 51)
                 count++;
         }
         return count;
@@ -188,12 +267,17 @@ public static class VirtualGeometryBenchmarkRunner
                 float wx = -half + x * step;
                 float wy = MathF.Sin(wx * 0.9f) * MathF.Cos(wz * 0.9f) * 0.85f
                          + MathF.Sin((wx + wz) * 2.1f) * 0.22f;
+                float dydx = 0.9f * MathF.Cos(wx * 0.9f) * MathF.Cos(wz * 0.9f) * 0.85f
+                           + 2.1f * MathF.Cos((wx + wz) * 2.1f) * 0.22f;
+                float dydz = -0.9f * MathF.Sin(wx * 0.9f) * MathF.Sin(wz * 0.9f) * 0.85f
+                           + 2.1f * MathF.Cos((wx + wz) * 2.1f) * 0.22f;
+                var normal = Vector3.Normalize(new Vector3(-dydx, 1f, -dydz));
                 var pos = new Vector3(wx, wy, wz);
                 bounds.Encapsulate(pos);
                 vertices[z * vertsPerSide + x] = new AibouVertex
                 {
                     Position = pos,
-                    Normal = Vector3.UnitY,
+                    Normal = normal,
                     TexCoord = new Vector2((float)x / divs, (float)z / divs)
                 };
             }

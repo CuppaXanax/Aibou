@@ -117,8 +117,9 @@ internal static class ClusterGroupSimplifier
             }
         }
 
-        // 3. Accumulate Garland-Heckbert plane quadrics + boundary wall planes
+        // 3. Accumulate normalized Garland-Heckbert plane quadrics
         var quadrics = new Quadric[vCount];
+        var planeCounts = new int[vCount];
         for (int i = 0; i < triCount; i++)
         {
             if (!triAlive[i]) continue;
@@ -131,14 +132,9 @@ internal static class ClusterGroupSimplifier
 
             Vector3 n = cross / len;
             float d = -Vector3.Dot(n, p0);
-            quadrics[t0[i]].AddPlane(n, d);
-            quadrics[t1[i]].AddPlane(n, d);
-            quadrics[t2[i]].AddPlane(n, d);
-
-            // Add perpendicular wall plane on boundary edges to preserve group silhouette
-            AddBoundaryWallIfNeeded(t0[i], t1[i], n, positions, edgeCounts, quadrics);
-            AddBoundaryWallIfNeeded(t1[i], t2[i], n, positions, edgeCounts, quadrics);
-            AddBoundaryWallIfNeeded(t2[i], t0[i], n, positions, edgeCounts, quadrics);
+            quadrics[t0[i]].AddPlane(n, d); planeCounts[t0[i]]++;
+            quadrics[t1[i]].AddPlane(n, d); planeCounts[t1[i]]++;
+            quadrics[t2[i]].AddPlane(n, d); planeCounts[t2[i]]++;
         }
 
         var vertAlive = new bool[vCount];
@@ -146,9 +142,8 @@ internal static class ClusterGroupSimplifier
         var vertGen = new int[vCount];
         int aliveTris = triCount;
 
-        // Phase 1: Strictly lock outer boundary vertices (zero cracks between adjacent groups)
+        // Strictly lock outer group boundary vertices (zero cracks or T-junctions across LOD seams)
         RunCollapsePass(
-            allowBoundaryCollapse: false,
             targetTriCount,
             positions,
             t0, t1, t2,
@@ -156,28 +151,11 @@ internal static class ClusterGroupSimplifier
             vertTris,
             isBoundary,
             quadrics,
+            planeCounts,
             vertAlive,
             vertGen,
             ref aliveTris,
             ref maxCollapseError);
-
-        // Phase 2: Fallback for coarse upper-DAG groups where most remaining vertices lie on the boundary
-        if (aliveTris > targetTriCount)
-        {
-            RunCollapsePass(
-                allowBoundaryCollapse: true,
-                targetTriCount,
-                positions,
-                t0, t1, t2,
-                triAlive,
-                vertTris,
-                isBoundary,
-                quadrics,
-                vertAlive,
-                vertGen,
-                ref aliveTris,
-                ref maxCollapseError);
-        }
 
         var result = new List<(uint, uint, uint)>(aliveTris);
         for (int i = 0; i < triCount; i++)
@@ -188,27 +166,7 @@ internal static class ClusterGroupSimplifier
         return result.ToArray();
     }
 
-    private static void AddBoundaryWallIfNeeded(
-        int a, int b, Vector3 triNormal,
-        List<Vector3> positions,
-        Dictionary<long, int> edgeCounts,
-        Quadric[] quadrics)
-    {
-        long k = a < b ? ((long)a << 32) | (uint)b : ((long)b << 32) | (uint)a;
-        if (!edgeCounts.TryGetValue(k, out int c) || c != 1) return;
-
-        Vector3 edge = positions[b] - positions[a];
-        Vector3 wallN = Vector3.Cross(edge, triNormal);
-        float len = wallN.Length();
-        if (len < 1e-8f) return;
-        wallN /= len;
-        float d = -Vector3.Dot(wallN, positions[a]);
-        quadrics[a].AddPlane(wallN, d, weight: 8.0f);
-        quadrics[b].AddPlane(wallN, d, weight: 8.0f);
-    }
-
     private static void RunCollapsePass(
-        bool allowBoundaryCollapse,
         int targetTriCount,
         List<Vector3> positions,
         int[] t0, int[] t1, int[] t2,
@@ -216,6 +174,7 @@ internal static class ClusterGroupSimplifier
         List<int>[] vertTris,
         bool[] isBoundary,
         Quadric[] quadrics,
+        int[] planeCounts,
         bool[] vertAlive,
         int[] vertGen,
         ref int aliveTris,
@@ -226,14 +185,14 @@ internal static class ClusterGroupSimplifier
         void EnqueueHalfEdge(int u, int v)
         {
             if (u == v || !vertAlive[u] || !vertAlive[v]) return;
-            if (!allowBoundaryCollapse && isBoundary[u]) return;
-            if (allowBoundaryCollapse && isBoundary[u] && !isBoundary[v]) return;
+            if (isBoundary[u]) return;
 
             Quadric q = quadrics[u];
             q.Add(in quadrics[v]);
-            float qemSq = q.Evaluate(positions[v]);
+            int totalPlanes = System.Math.Max(1, planeCounts[u] + planeCounts[v]);
+            float rmsSq = q.Evaluate(positions[v]) / totalPlanes;
             float edgeLen = Vector3.Distance(positions[u], positions[v]);
-            float err = MathF.Max(MathF.Sqrt(MathF.Max(0f, qemSq)), edgeLen * 0.005f);
+            float err = MathF.Max(MathF.Sqrt(MathF.Max(0f, rmsSq)), edgeLen * 0.005f);
             pq.Enqueue((u, v, vertGen[u], vertGen[v], err), err);
         }
 
@@ -257,6 +216,7 @@ internal static class ClusterGroupSimplifier
             // Execute half-edge collapse u -> v
             vertAlive[u] = false;
             quadrics[v].Add(in quadrics[u]);
+            planeCounts[v] += planeCounts[u];
             vertGen[v]++;
             if (item.Err > maxCollapseError)
                 maxCollapseError = item.Err;

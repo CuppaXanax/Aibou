@@ -55,13 +55,13 @@ public sealed class VirtualizedGeometryE2ETests
         Assert.Equal(w, rw);
         Assert.Equal(h, rh);
 
-        // Background is dark navy (20, 31, 51); cluster-shaded pixels are bright pastel (> 60 in R/G/B)
-        int clusterPixels = 0;
+        // Background is dark navy (20, 31, 51); material-shaded pixels differ from background
+        int shadedPixels = 0;
         for (int i = 0; i < rgba.Length; i += 4)
         {
-            if (rgba[i] > 60 || rgba[i + 1] > 60) clusterPixels++;
+            if (rgba[i] != 20 || rgba[i + 1] != 31 || rgba[i + 2] != 51) shadedPixels++;
         }
-        Assert.True(clusterPixels > 500, $"Expected >500 software-rasterized cluster pixels, got {clusterPixels}.");
+        Assert.True(shadedPixels > 500, $"Expected >500 material-shaded VisBuffer pixels, got {shadedPixels}.");
 
         vgPass.Dispose();
     }
