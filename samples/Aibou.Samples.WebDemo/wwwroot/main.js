@@ -57,7 +57,9 @@ async function boot() {
         adapterEl.textContent = adapterName;
 
         statusEl.textContent = 'Booting .NET 11 WebAssembly...';
-        const { setModuleImports, getAssemblyExports, getConfig } = await dotnet.create();
+        const { setModuleImports, getAssemblyExports, getConfig } = await dotnet
+            .withConfig({ pthreadPoolInitialSize: 8 })
+            .create();
         setModuleImports('aibouWebGpu', aibouWebGpu);
 
         const config = getConfig();
