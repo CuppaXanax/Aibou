@@ -265,6 +265,12 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
         Native->ExecuteIndirect(_device.DrawIndexedIndirectSignature, maxCommandCount, res, argsOffsetBytes, null, 0);
     }
 
+    public void DrawIndirect(RhiBufferHandle argsBuffer, uint maxCommandCount = 1, uint argsOffsetBytes = 0)
+    {
+        ID3D12Resource* res = _device.GetBufferResource(argsBuffer);
+        Native->ExecuteIndirect(_device.DrawIndirectSignature, maxCommandCount, res, argsOffsetBytes, null, 0);
+    }
+
     public void Dispatch(uint groupCountX, uint groupCountY, uint groupCountZ)
         => Native->Dispatch(groupCountX, groupCountY, groupCountZ);
 

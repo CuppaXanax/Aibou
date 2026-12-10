@@ -45,6 +45,7 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
         uint     DebugMode;
         float    FrustumScaleX;
         float    FrustumScaleY;
+        float    HwRasterThresholdPx;
     };
 
     StructuredBuffer<ClusterNode> Clusters           : register(t0, space0);
@@ -65,9 +66,7 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
 
         ClusterNode c = Clusters[clusterIdx];
 
-        // 1. Monotonic shared-group screen-space pixel-error DAG cut:
-        //    SelfError is tested against group LodBounds; ParentError is tested against ParentLodBounds
-        //    so parent & child evaluate the bit-identical predicate (zero overlap, zero cracks).
+        // 1. Monotonic shared-group screen-space pixel-error DAG cut
         float selfPx   = ProjectedPixelError(c.BoundsCenter, c.BoundsRadius, c.SelfError);
         float parentPx = c.ParentError >= 1e30 ? 1e30 : ProjectedPixelError(c.ParentBoundsCenter, c.ParentBoundsRadius, c.ParentError);
         if (!(selfPx <= ErrorThresholdPixels && parentPx > ErrorThresholdPixels))
@@ -79,16 +78,34 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
         if (abs(clipCenter.x) > clipCenter.w + c.BoundsRadius * FrustumScaleX) return;
         if (abs(clipCenter.y) > clipCenter.w + c.BoundsRadius * FrustumScaleY) return;
 
-        // 3. Compact into VisibleClusters list & clamp DispatchIndirect X to D3D12 max (65535)
-        uint slot;
-        InterlockedAdd(IndirectArgsUav[0], 1u, slot);
-        if (slot < 65535u)
+        // 3. Hybrid HW / SW rasterizer routing based on projected average triangle edge length (pixels)
+        float dist = max(0.25, length(CameraPos.xyz - c.BoundsCenter) - c.BoundsRadius);
+        float projDiamPx = (2.0 * c.BoundsRadius * ProjScaleY) / dist;
+        float avgTriEdgePx = projDiamPx / max(1.0, sqrt((float)c.TriangleCount));
+        bool nearCamera = clipCenter.w < (c.BoundsRadius * 1.5);
+        bool useHw = (HwRasterThresholdPx < 1e7) && (nearCamera || avgTriEdgePx >= HwRasterThresholdPx);
+
+        if (useHw)
         {
-            VisibleClustersUav[slot] = clusterIdx;
+            uint hwSlot;
+            InterlockedAdd(IndirectArgsUav[5], 1u, hwSlot);
+            if (hwSlot < ClusterCount)
+            {
+                VisibleClustersUav[ClusterCount + hwSlot] = clusterIdx;
+            }
         }
         else
         {
-            InterlockedMin(IndirectArgsUav[0], 65535u);
+            uint slot;
+            InterlockedAdd(IndirectArgsUav[0], 1u, slot);
+            if (slot < 65535u)
+            {
+                VisibleClustersUav[slot] = clusterIdx;
+            }
+            else
+            {
+                InterlockedMin(IndirectArgsUav[0], 65535u);
+            }
         }
     }
     """;
@@ -127,6 +144,7 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
         uint     DebugMode;
         float    FrustumScaleX;
         float    FrustumScaleY;
+        float    HwRasterThresholdPx;
     };
 
     StructuredBuffer<ClusterNode> Clusters        : register(t0, space0);
@@ -145,12 +163,58 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
     {
         if (dtid.x == 0 && dtid.y == 0)
         {
+            // SW DispatchIndirect args (offset 0)
             IndirectArgsUav[0] = 0u;
             IndirectArgsUav[1] = 1u;
             IndirectArgsUav[2] = 1u;
+            IndirectArgsUav[3] = 0u;
+            // HW DrawIndirect args (offset 16): 124*3 = 372 verts per cluster instance
+            IndirectArgsUav[4] = 372u;
+            IndirectArgsUav[5] = 0u;
+            IndirectArgsUav[6] = 0u;
+            IndirectArgsUav[7] = 0u;
         }
         if (dtid.x >= ViewportWidth || dtid.y >= ViewportHeight) return;
         VisBufferUav[dtid.y * ViewportWidth + dtid.x] = (uint64_t)0;
+    }
+
+    struct HwVisOut
+    {
+        float4 Pos : SV_POSITION;
+        nointerpolation uint Payload : TEXCOORD0;
+    };
+
+    HwVisOut HwVisVS(uint vid : SV_VertexID, uint iid : SV_InstanceID)
+    {
+        HwVisOut o;
+        StructuredBuffer<uint> visibleClusters = BindlessUints[NonUniformResourceIndex(VisibleClustersBindlessIdx)];
+        uint clusterIdx = visibleClusters[ClusterCount + iid];
+        ClusterNode c = Clusters[clusterIdx];
+        uint triIdx = vid / 3u;
+        if (triIdx >= c.TriangleCount)
+        {
+            o.Pos = float4(0.0, 0.0, -2.0, 1.0);
+            o.Payload = 0u;
+            return o;
+        }
+        StructuredBuffer<uint> indices = BindlessUints[NonUniformResourceIndex(IndicesBindlessIdx)];
+        StructuredBuffer<uint> positions = BindlessUints[NonUniformResourceIndex(VertexPositionsBindlessIdx)];
+        uint vIdx = indices[c.IndexOffset + vid];
+        float3 p = LoadVec3(positions, vIdx);
+        o.Pos = mul(float4(p, 1.0), ViewProj);
+        o.Payload = ((clusterIdx + 1u) << 7) | (triIdx & 0x7Fu);
+        return o;
+    }
+
+    void HwVisPS(HwVisOut input)
+    {
+        if (input.Payload == 0u) return;
+        uint px = (uint)input.Pos.x;
+        uint py = (uint)input.Pos.y;
+        if (px >= ViewportWidth || py >= ViewportHeight) return;
+        uint invDepthBits = asuint(1.0 - saturate(input.Pos.z));
+        uint64_t packed = ((uint64_t)invDepthBits << 32) | (uint64_t)input.Payload;
+        InterlockedMax(VisBufferUav[py * ViewportWidth + px], packed);
     }
 
     float EdgeFn(float2 a, float2 b, float2 c)
@@ -332,6 +396,7 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
     private RhiPipelineHandle _clearPso;
     private RhiPipelineHandle _cullPso;
     private RhiPipelineHandle _rasterPso;
+    private RhiPipelineHandle _hwRasterPso;
     private RhiPipelineHandle _resolvePso;
 
     private const int FrameSlots = 3;
@@ -352,6 +417,7 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
     public string Name => "VirtualizedGeometryVisBufferPass";
     public RenderPassStage Stage => RenderPassStage.Geometry;
     public float ErrorThreshold { get; set; } = 1.5f;
+    public float HwRasterThresholdPx { get; set; } = 8.0f;
     public bool DebugClusterColors { get; set; }
 
     public VirtualizedGeometryPass(uint width, uint height)
@@ -386,20 +452,31 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
         device.UploadBufferData<uint>(_indexBuf, dagMesh.Indices);
 
         _visBuf = device.CreateBuffer(new RhiBufferDesc((ulong)_width * _height * sizeof(ulong), RhiBufferUsage.UnorderedAccess | RhiBufferUsage.ShaderResource, RhiHeapType.Default, 8));
-        _visibleClustersBuf = device.CreateBuffer(new RhiBufferDesc((ulong)System.Math.Max(1u, _clusterCount) * sizeof(uint), RhiBufferUsage.UnorderedAccess | RhiBufferUsage.ShaderResource, RhiHeapType.Default, 4));
-        _indirectArgsBuf = device.CreateBuffer(new RhiBufferDesc(16, RhiBufferUsage.UnorderedAccess | RhiBufferUsage.IndirectArgument, RhiHeapType.Default, 4));
+        _visibleClustersBuf = device.CreateBuffer(new RhiBufferDesc((ulong)System.Math.Max(1u, _clusterCount) * 2UL * sizeof(uint), RhiBufferUsage.UnorderedAccess | RhiBufferUsage.ShaderResource, RhiHeapType.Default, 4));
+        _indirectArgsBuf = device.CreateBuffer(new RhiBufferDesc(32, RhiBufferUsage.UnorderedAccess | RhiBufferUsage.IndirectArgument, RhiHeapType.Default, 4));
         for (int i = 0; i < FrameSlots; i++)
             _cbs[i] = device.CreateBuffer(new RhiBufferDesc(256, RhiBufferUsage.Constant, RhiHeapType.Upload));
 
         var clearCs = compiler.Compile(new ShaderCompileRequest("ClearVisCS", VisBufferHlsl, "ClearVisCS", ShaderStage.Compute, TargetProfile: "6_6"));
         var cullCs = compiler.Compile(new ShaderCompileRequest("DagCullCS", DagCullHlsl, "DagCullCS", ShaderStage.Compute, TargetProfile: "6_6"));
         var rasterCs = compiler.Compile(new ShaderCompileRequest("DagSwRasterCS", VisBufferHlsl, "DagSwRasterCS", ShaderStage.Compute, TargetProfile: "6_6"));
+        var hwVs = compiler.Compile(new ShaderCompileRequest("HwVisVS", VisBufferHlsl, "HwVisVS", ShaderStage.Vertex, TargetProfile: "6_6"));
+        var hwPs = compiler.Compile(new ShaderCompileRequest("HwVisPS", VisBufferHlsl, "HwVisPS", ShaderStage.Pixel, TargetProfile: "6_6"));
         var resVs = compiler.Compile(new ShaderCompileRequest("VisResolveVS", VisBufferHlsl, "ResolveVS", ShaderStage.Vertex, TargetProfile: "6_6"));
         var resPs = compiler.Compile(new ShaderCompileRequest("VisResolvePS", VisBufferHlsl, "ResolvePS", ShaderStage.Pixel, TargetProfile: "6_6"));
 
         _clearPso = device.CreateComputePipeline(new RhiComputePipelineDesc { ComputeShaderBytecode = clearCs.Bytecode });
         _cullPso = device.CreateComputePipeline(new RhiComputePipelineDesc { ComputeShaderBytecode = cullCs.Bytecode });
         _rasterPso = device.CreateComputePipeline(new RhiComputePipelineDesc { ComputeShaderBytecode = rasterCs.Bytecode });
+        _hwRasterPso = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        {
+            VertexShaderBytecode = hwVs.Bytecode,
+            PixelShaderBytecode = hwPs.Bytecode,
+            VertexLayout = [],
+            ColorTargetFormats = [],
+            DepthMode = RhiDepthMode.Disabled,
+            CullMode = RhiCullMode.None
+        });
         _resolvePso = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {
             VertexShaderBytecode = resVs.Bytecode,
@@ -444,13 +521,14 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
             VertexPositionsBindlessIdx = ctx.Device.GetBindlessIndex(_vertexPosBuf).Index,
             DebugMode = DebugClusterColors ? 1u : 0u,
             FrustumScaleX = System.MathF.Sqrt(p00 * p00 + 1f),
-            FrustumScaleY = System.MathF.Sqrt(p11 * p11 + 1f)
+            FrustumScaleY = System.MathF.Sqrt(p11 * p11 + 1f),
+            HwRasterThresholdPx = HwRasterThresholdPx
         };
         ctx.Device.UploadBufferData(cbBuf, MemoryMarshal.CreateReadOnlySpan(ref cb, 1));
 
         // Note: D3D12 buffers implicitly decay to COMMON after ExecuteCommandLists and promote to UAV on first use.
 
-        // 1. Clear Visibility Buffer & reset DispatchIndirect args to (0, 1, 1)
+        // 1. Clear Visibility Buffer & reset SW DispatchIndirect + HW DrawIndirect args
         cmd.SetPipeline(_clearPso);
         cmd.SetConstantBuffer(1, cbBuf);
         cmd.SetUnorderedAccessBuffer(5, _visBuf);
@@ -462,7 +540,7 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
         _barriers2[1] = RhiResourceBarrier.Transition(_indirectArgsBuf, RhiResourceState.UnorderedAccess, RhiResourceState.UnorderedAccess);
         cmd.ResourceBarrier(_barriers2);
 
-        // 2. Compact GPU Cluster DAG LOD-cut + frustum cull (1 thread per cluster)
+        // 2. Compact GPU Cluster DAG LOD-cut + frustum cull + HW/SW split (1 thread per cluster)
         cmd.SetPipeline(_cullPso);
         cmd.SetConstantBuffer(1, cbBuf);
         cmd.SetShaderResourceBuffer(2, _clusterBuf);
@@ -470,17 +548,31 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
         cmd.SetUnorderedAccessBuffer(6, _indirectArgsBuf);
         cmd.Dispatch((_clusterCount + 63) / 64, 1, 1);
 
-        // Transition culled cluster list & indirect args for DispatchIndirect SW rasterization
+        // Transition culled cluster lists & indirect args for SW DispatchIndirect + HW DrawIndirect
         _barriers2[0] = RhiResourceBarrier.Transition(_visibleClustersBuf, RhiResourceState.UnorderedAccess, RhiResourceState.ShaderResource);
         _barriers2[1] = RhiResourceBarrier.Transition(_indirectArgsBuf, RhiResourceState.UnorderedAccess, RhiResourceState.IndirectArgument);
         cmd.ResourceBarrier(_barriers2);
 
-        // 3. DispatchIndirect Compute Software Rasterize ONLY for visible cut clusters
+        // 3a. SW Compute Rasterize micro-triangle clusters into 64-bit VisBuffer
         cmd.SetPipeline(_rasterPso);
         cmd.SetConstantBuffer(1, cbBuf);
         cmd.SetShaderResourceBuffer(2, _clusterBuf);
         cmd.SetUnorderedAccessBuffer(5, _visBuf);
-        cmd.DispatchIndirect(_indirectArgsBuf);
+        cmd.DispatchIndirect(_indirectArgsBuf, argsOffsetBytes: 0);
+
+        // UAV barrier between compute SW raster and graphics HW raster writes to VisBuffer
+        _barriers1[0] = RhiResourceBarrier.Transition(_visBuf, RhiResourceState.UnorderedAccess, RhiResourceState.UnorderedAccess);
+        cmd.ResourceBarrier(_barriers1);
+
+        // 3b. HW Graphics Rasterize large/near-plane clusters into the exact same 64-bit VisBuffer
+        cmd.SetRenderTargets([]);
+        cmd.SetViewport(new RhiViewport(0, 0, _width, _height));
+        cmd.SetScissor(new RhiScissorRect(0, 0, (int)_width, (int)_height));
+        cmd.SetPipeline(_hwRasterPso);
+        cmd.SetConstantBuffer(1, cbBuf);
+        cmd.SetShaderResourceBuffer(2, _clusterBuf);
+        cmd.SetUnorderedAccessBuffer(5, _visBuf);
+        cmd.DrawIndirect(_indirectArgsBuf, maxCommandCount: 1, argsOffsetBytes: 16);
 
         // 4. Transition VisBuffer UAV -> SRV and resolve to BackBuffer
         _barriers1[0] = RhiResourceBarrier.Transition(_visBuf, RhiResourceState.UnorderedAccess, RhiResourceState.ShaderResource);
@@ -512,6 +604,7 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
         if (_clearPso.IsValid) _device.DestroyPipeline(_clearPso);
         if (_cullPso.IsValid) _device.DestroyPipeline(_cullPso);
         if (_rasterPso.IsValid) _device.DestroyPipeline(_rasterPso);
+        if (_hwRasterPso.IsValid) _device.DestroyPipeline(_hwRasterPso);
         if (_resolvePso.IsValid) _device.DestroyPipeline(_resolvePso);
         _device = null;
     }

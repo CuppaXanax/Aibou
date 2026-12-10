@@ -33,6 +33,9 @@ internal sealed class WebGpuCommandList(IWebGpuNativeBridge bridge, RhiQueueType
     public void DrawIndexedIndirect(RhiBufferHandle argsBuffer, uint maxCommandCount, uint argsOffsetBytes = 0) =>
         bridge.RecordDrawIndexedIndirect(argsBuffer.Value, argsOffsetBytes);
 
+    public void DrawIndirect(RhiBufferHandle argsBuffer, uint maxCommandCount = 1, uint argsOffsetBytes = 0) =>
+        bridge.RecordDrawIndexedIndirect(argsBuffer.Value, argsOffsetBytes);
+
     public void Dispatch(uint groupCountX, uint groupCountY, uint groupCountZ) =>
         bridge.RecordDispatch(groupCountX, groupCountY, groupCountZ);
 

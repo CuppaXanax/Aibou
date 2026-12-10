@@ -23,6 +23,7 @@ public interface IRhiCommandList
     void DrawIndexedInstanced(uint indexCount, uint instanceCount = 1, uint startIndex = 0, int baseVertex = 0, uint startInstance = 0);
     void DrawInstanced(uint vertexCount, uint instanceCount = 1, uint startVertex = 0, uint startInstance = 0);
     void DrawIndexedIndirect(RhiBufferHandle argsBuffer, uint maxCommandCount, uint argsOffsetBytes = 0);
+    void DrawIndirect(RhiBufferHandle argsBuffer, uint maxCommandCount = 1, uint argsOffsetBytes = 0);
     void Dispatch(uint groupCountX, uint groupCountY, uint groupCountZ);
     void DispatchIndirect(RhiBufferHandle argsBuffer, uint argsOffsetBytes = 0);
 

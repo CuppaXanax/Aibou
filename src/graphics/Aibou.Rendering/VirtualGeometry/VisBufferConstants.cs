@@ -24,4 +24,5 @@ public struct VisBufferConstants
     public uint DebugMode;
     public float FrustumScaleX;
     public float FrustumScaleY;
+    public float HwRasterThresholdPx;
 }

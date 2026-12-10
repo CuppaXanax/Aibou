@@ -86,6 +86,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
     private int _nextDsvIndex;
 
     internal ID3D12CommandSignature* DrawIndexedIndirectSignature;
+    internal ID3D12CommandSignature* DrawIndirectSignature;
     internal ID3D12CommandSignature* DispatchIndirectSignature;
 
     private ID3D12QueryHeap* _timestampQueryHeap;
@@ -480,6 +481,17 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         ID3D12CommandSignature* drawSig = null;
         Marshal.ThrowExceptionForHR(_device->CreateCommandSignature(&drawSigDesc, null, &sigGuid, (void**)&drawSig));
         DrawIndexedIndirectSignature = drawSig;
+
+        var drawInstArg = new D3D12_INDIRECT_ARGUMENT_DESC { Type = D3D12_INDIRECT_ARGUMENT_TYPE_DRAW };
+        var drawInstSigDesc = new D3D12_COMMAND_SIGNATURE_DESC
+        {
+            ByteStride = (uint)sizeof(D3D12_DRAW_ARGUMENTS),
+            NumArgumentDescs = 1,
+            pArgumentDescs = &drawInstArg
+        };
+        ID3D12CommandSignature* drawInstSig = null;
+        Marshal.ThrowExceptionForHR(_device->CreateCommandSignature(&drawInstSigDesc, null, &sigGuid, (void**)&drawInstSig));
+        DrawIndirectSignature = drawInstSig;
 
         var dispatchArg = new D3D12_INDIRECT_ARGUMENT_DESC { Type = D3D12_INDIRECT_ARGUMENT_TYPE_DISPATCH };
         var dispatchSigDesc = new D3D12_COMMAND_SIGNATURE_DESC
@@ -1550,6 +1562,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         if (_timestampReadbackBuffer != null) _timestampReadbackBuffer->Release();
         if (_timestampQueryHeap != null) _timestampQueryHeap->Release();
         if (DrawIndexedIndirectSignature != null) DrawIndexedIndirectSignature->Release();
+        if (DrawIndirectSignature != null) DrawIndirectSignature->Release();
         if (DispatchIndirectSignature != null) DispatchIndirectSignature->Release();
         if (_graphicsCmdList?.Native != null) _graphicsCmdList.Native->Release();
         if (_computeCmdList?.Native != null) _computeCmdList.Native->Release();

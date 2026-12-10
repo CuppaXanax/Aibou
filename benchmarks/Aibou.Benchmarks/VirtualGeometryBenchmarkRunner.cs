@@ -67,6 +67,111 @@ public static class VirtualGeometryBenchmarkRunner
         // Suite D: Visual Correctness — Full-Res LOD0 Reference vs. Screen-Space DAG Cut
         Console.WriteLine("--- Suite D: Visual Correctness (Full-Res LOD0 Reference vs. 0.5px DAG Cut @ 1920x1080) ---");
         RunVisualFidelityDiff(halfMillionDag, 1920, 1080, camDist: 16f, errorThresholdPx: 0.5f);
+
+        Console.WriteLine();
+
+        // Suite E: Hybrid HW vs. SW Rasterizer Crossover Sweep on Windows ARM64
+        Console.WriteLine("--- Suite E: Hybrid HW vs. SW Rasterizer Crossover Sweep (Large 4K Tris vs. Micro 1080p Tris) ---");
+        Console.WriteLine($"{"Mode",-32} | {"SW Clus",8} | {"HW Clus",8} | {"CPU avg",8} | {"GPU ms",7} | {"FPS",7} | {"VisPx",9}");
+        Console.WriteLine(new string('-', 98));
+        RunHybridSweepRow("4K Close (500k, 8m) | Pure HW ", halfMillionDag, 3840, 2160, camDist: 8f, errorPx: 0.5f, hwThreshPx: 0.0f);
+        RunHybridSweepRow("4K Close (500k, 8m) | Hyb  4px", halfMillionDag, 3840, 2160, camDist: 8f, errorPx: 0.5f, hwThreshPx: 4.0f);
+        RunHybridSweepRow("4K Close (500k, 8m) | Hyb  8px", halfMillionDag, 3840, 2160, camDist: 8f, errorPx: 0.5f, hwThreshPx: 8.0f);
+        RunHybridSweepRow("4K Close (500k, 8m) | Hyb 16px", halfMillionDag, 3840, 2160, camDist: 8f, errorPx: 0.5f, hwThreshPx: 16.0f);
+        RunHybridSweepRow("4K Close (500k, 8m) | Hyb 32px", halfMillionDag, 3840, 2160, camDist: 8f, errorPx: 0.5f, hwThreshPx: 32.0f);
+        RunHybridSweepRow("4K Close (500k, 8m) | Pure SW ", halfMillionDag, 3840, 2160, camDist: 8f, errorPx: 0.5f, hwThreshPx: 1e9f);
+        Console.WriteLine(new string('-', 98));
+        RunHybridSweepRow("1080p Micro (1M,16m)| Pure HW ", oneMillionDag, 1920, 1080, camDist: 16f, errorPx: 0.0f, hwThreshPx: 0.0f);
+        RunHybridSweepRow("1080p Micro (1M,16m)| Hyb  4px", oneMillionDag, 1920, 1080, camDist: 16f, errorPx: 0.0f, hwThreshPx: 4.0f);
+        RunHybridSweepRow("1080p Micro (1M,16m)| Hyb  8px", oneMillionDag, 1920, 1080, camDist: 16f, errorPx: 0.0f, hwThreshPx: 8.0f);
+        RunHybridSweepRow("1080p Micro (1M,16m)| Hyb 16px", oneMillionDag, 1920, 1080, camDist: 16f, errorPx: 0.0f, hwThreshPx: 16.0f);
+        RunHybridSweepRow("1080p Micro (1M,16m)| Pure SW ", oneMillionDag, 1920, 1080, camDist: 16f, errorPx: 0.0f, hwThreshPx: 1e9f);
+    }
+
+    private static void RunHybridSweepRow(
+        string label,
+        VirtualGeometryMesh dag,
+        uint width,
+        uint height,
+        float camDist,
+        float errorPx,
+        float hwThreshPx)
+    {
+        var profiler = new FrameProfiler(256);
+        var vgPass = new VirtualizedGeometryPass(width, height)
+        {
+            ErrorThreshold = errorPx,
+            HwRasterThresholdPx = hwThreshPx
+        };
+
+        using var host = AibouHostBuilder.Create()
+            .UseD3D12Rhi(o => { o.InitialWidth = width; o.InitialHeight = height; })
+            .AddRenderGraph(o => { o.Width = width; o.Height = height; })
+            .AddRenderPass(_ => vgPass)
+            .UseFrameMiddleware(_ => new FrameProfilerMiddleware(profiler))
+            .Build();
+
+        host.Start();
+        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var compiler = host.Services.GetRequiredService<IShaderCompiler>();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+
+        vgPass.Initialize(rhi, compiler, dag);
+        var camPos = new Vector3(0f, camDist * 0.55f, camDist);
+        renderer.Scene.Camera.Position = camPos;
+        renderer.Scene.Camera.Target = Vector3.Zero;
+
+        host.RunFrames(15);
+        rhi.WaitIdle();
+
+        float projScaleY = MathF.Abs(renderer.Scene.Camera.ProjectionMatrix.M22) * height * 0.5f;
+        ComputeHybridSplitStats(dag, camPos, errorPx, projScaleY, hwThreshPx, out int swClus, out int hwClus);
+
+        profiler.Reset();
+        host.RunFrames(60);
+        rhi.WaitIdle();
+
+        var summary = profiler.ComputeSummary(warmupFramesToSkip: 0);
+        double gpuMs = rhi.LastGpuFrameTimeMs;
+        double effectiveMs = System.Math.Max(summary.AvgFrameMs, gpuMs);
+        double fps = effectiveMs > 0.001 ? 1000.0 / effectiveMs : 0.0;
+        int visPixels = CountRasterizedPixels(rhi, width, height);
+
+        Console.WriteLine(
+            $"{label,-32} | {swClus,8:N0} | {hwClus,8:N0} | {summary.AvgFrameMs,6:F2}ms | {gpuMs,5:F2}ms | {fps,7:F0} | {visPixels,9:N0}");
+
+        vgPass.Dispose();
+    }
+
+    private static void ComputeHybridSplitStats(
+        VirtualGeometryMesh dag,
+        Vector3 camPos,
+        float errorPx,
+        float projScaleY,
+        float hwThreshPx,
+        out int swClusters,
+        out int hwClusters)
+    {
+        swClusters = 0;
+        hwClusters = 0;
+        var clusters = dag.Clusters;
+        for (int i = 0; i < clusters.Length; i++)
+        {
+            ref readonly var c = ref clusters[i];
+            float selfDist = MathF.Max(0.25f, Vector3.Distance(camPos, c.BoundsCenter) - c.BoundsRadius);
+            float selfPx = (c.SelfError * projScaleY) / selfDist;
+            float parentPx = c.ParentError >= 1e30f
+                ? 1e30f
+                : (c.ParentError * projScaleY) / MathF.Max(0.25f, Vector3.Distance(camPos, c.ParentBoundsCenter) - c.ParentBoundsRadius);
+            if (!(selfPx <= errorPx && parentPx > errorPx)) continue;
+
+            float projDiamPx = (2.0f * c.BoundsRadius * projScaleY) / selfDist;
+            float avgTriEdgePx = projDiamPx / MathF.Max(1.0f, MathF.Sqrt(c.TriangleCount));
+            if (hwThreshPx < 1e7f && avgTriEdgePx >= hwThreshPx)
+                hwClusters++;
+            else
+                swClusters++;
+        }
     }
 
     private static void PrintHeader()
