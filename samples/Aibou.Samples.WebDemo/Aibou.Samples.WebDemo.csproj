@@ -7,7 +7,7 @@
     <WasmMainJSPath>wwwroot/main.js</WasmMainJSPath>
     <WasmEnableThreads>true</WasmEnableThreads>
     <WasmEnableSIMD>true</WasmEnableSIMD>
-    <EmccExtraLDFlags>-sPTHREAD_POOL_SIZE=8</EmccExtraLDFlags>
+    <EmccExtraLDFlags>-sPTHREAD_POOL_SIZE=16</EmccExtraLDFlags>
     <RunAOTCompilation>false</RunAOTCompilation>
     <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
   </PropertyGroup>

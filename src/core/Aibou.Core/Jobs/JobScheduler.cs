@@ -26,7 +26,10 @@ public sealed class JobScheduler : IDisposable
 
     public JobScheduler(int? workerCount = null)
     {
-        int count = workerCount ?? System.Math.Max(1, Environment.ProcessorCount - 1);
+        int defaultCount = OperatingSystem.IsBrowser()
+            ? System.Math.Clamp(Environment.ProcessorCount - 1, 1, 2)
+            : System.Math.Max(1, Environment.ProcessorCount - 1);
+        int count = workerCount ?? defaultCount;
         _workers = new Thread[count];
         _wakeEvents = new AutoResetEvent[count];
         _workerAllocDeltas = new long[count + 1];
