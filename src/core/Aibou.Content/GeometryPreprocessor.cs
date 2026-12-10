@@ -80,7 +80,8 @@ public static class GeometryPreprocessor
     private static uint[] DecimateIndices(uint[] src, int strideTriangles)
     {
         int triCount = src.Length / 3;
-        if (triCount <= 4) return (uint[])src.Clone();
+        // Never decimate low-poly meshes (e.g., 12-triangle cubes) where dropping triangles breaks silhouettes.
+        if (triCount < 128) return (uint[])src.Clone();
 
         var result = new List<uint>(src.Length / strideTriangles + 3);
         for (int t = 0; t < triCount; t += strideTriangles)

@@ -98,7 +98,7 @@ public static class PhysicsBenchmarkRunner
             e.Position = pos;
             e.Set(new RigidBody3DData(body, BodyMotionType.Dynamic));
             var scale = halfExtents * 2f;
-            uint rid = renderer.Scene.AddInstance(cubeMesh, mat, Matrix4x4.CreateScale(scale) * Matrix4x4.CreateTranslation(pos));
+            uint rid = renderer.Scene.AddInstance(cubeMesh, mat, Matrix4x4.CreateScale(scale) * Matrix4x4.CreateTranslation(pos), lodBias: 0.0f);
             visualBodies.Add((e, rid, scale));
         }
 
@@ -110,7 +110,7 @@ public static class PhysicsBenchmarkRunner
             e.Set(new RigidBody3DData(body, BodyMotionType.Dynamic));
             // Sample sphere has radius 0.75, so scale by radius / 0.75
             var scale = new Vector3(radius / 0.75f);
-            uint rid = renderer.Scene.AddInstance(sphereMesh, mat, Matrix4x4.CreateScale(scale) * Matrix4x4.CreateTranslation(pos));
+            uint rid = renderer.Scene.AddInstance(sphereMesh, mat, Matrix4x4.CreateScale(scale) * Matrix4x4.CreateTranslation(pos), lodBias: 0.0f);
             visualBodies.Add((e, rid, scale));
             return body;
         }
