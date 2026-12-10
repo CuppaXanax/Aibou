@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aibou Engine — .NET 11 WASM + WebGPU</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #0d121f; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color: #e6edf3; }
+    #aibou-canvas { display: block; width: 100vw; height: 100vh; cursor: grab; }
+    #aibou-canvas:active { cursor: grabbing; }
+    .hud {
+      position: fixed; top: 16px; left: 16px; padding: 14px 18px; border-radius: 12px;
+      background: rgba(13, 18, 31, 0.78); backdrop-filter: blur(12px);
+      border: 1px solid rgba(130, 170, 255, 0.22); box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+      max-width: 560px; pointer-events: auto;
+    }
+    .title { font-size: 16px; font-weight: 700; letter-spacing: 0.3px; color: #7cc4ff; margin-bottom: 4px; }
+    .meta { font-size: 12px; color: #9fb3c8; margin-bottom: 6px; }
+    .stats { font-size: 13px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; color: #d9f99d; margin-bottom: 10px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 6px; }
+    button {
+      padding: 6px 12px; border-radius: 7px; border: 1px solid rgba(124, 196, 255, 0.35);
+      background: rgba(30, 58, 100, 0.65); color: #e6edf3; font-size: 12px; font-weight: 600;
+      cursor: pointer; transition: background 0.15s ease;
+    }
+    button:hover { background: rgba(59, 130, 246, 0.65); }
+    .hint { margin-top: 8px; font-size: 11px; color: #7e93aa; }
+    #error-banner {
+      display: none; position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      padding: 12px 18px; border-radius: 10px; background: rgba(185, 28, 28, 0.92); color: #fff; font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="aibou-canvas"></canvas>
+  <div class="hud">
+    <div class="title">Aibou Engine &mdash; .NET 11 WebAssembly + WebGPU</div>
+    <div class="meta"><span id="status">Loading...</span> &bull; <span id="adapter">Detecting GPU...</span></div>
+    <div class="stats" id="stats">Warming up...</div>
+    <div class="controls">
+      <button id="btn-wave">Wave Field</button>
+      <button id="btn-vortex">Spiral Vortex</button>
+      <button id="btn-galaxy">3-Arm Galaxy</button>
+      <button id="btn-pause">Pause / Resume</button>
+      <button id="btn-reset">Reset Camera</button>
+    </div>
+    <div class="hint">Drag to orbit &bull; Scroll to zoom &bull; Driven live by Aibou.World SoA ECS + Aibou.Rhi.WebGpu</div>
+  </div>
+  <div id="error-banner"></div>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
