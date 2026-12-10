@@ -117,6 +117,60 @@ public sealed class PhysicsIntegrationTests
     }
 
     [Fact]
+    public void JoltPhysics_TriangleMeshConvexHullSwingTwistAndSoftBody_SimulateCleanly()
+    {
+        using var host = AibouHostBuilder.Create()
+            .UsePlugin<JoltPhysicsPlugin>()
+            .AddWorld(maxEntities: 128)
+            .Build();
+
+        host.Start();
+        var world = host.Services.GetRequiredService<Aibou.World.World>();
+        var physics = host.Services.GetRequiredService<IPhysicsWorld3D>();
+        world.AddSystem(new Physics3DSyncSystem(physics));
+
+        // 1. Static concave triangle-mesh floor (2x2 grid = 8 triangles)
+        Vector3[] verts =
+        [
+            new(-10, 0, -10), new(0, -0.5f, -10), new(10, 0, -10),
+            new(-10, 0,   0), new(0, -1.0f,   0), new(10, 0,   0),
+            new(-10, 0,  10), new(0, -0.5f,  10), new(10, 0,  10)
+        ];
+        uint[] indices =
+        [
+            0,3,4, 0,4,1,  1,4,5, 1,5,2,
+            3,6,7, 3,7,4,  4,7,8, 4,8,5
+        ];
+        physics.CreateTriangleMeshBody(verts, indices, Vector3.Zero, Quaternion.Identity);
+
+        // 2. Dynamic convex-hull rock dropped onto the triangle mesh
+        Vector3[] hullPts =
+        [
+            new(0, 0.6f, 0), new(0, -0.6f, 0),
+            new(0.5f, 0.1f, 0.4f), new(-0.5f, 0.1f, 0.4f),
+            new(0.4f, -0.1f, -0.5f), new(-0.4f, -0.1f, -0.5f)
+        ];
+        var rock = physics.CreateConvexHullBody(hullPts, BodyMotionType.Dynamic, new Vector3(0, 4, 0), Quaternion.Identity);
+        var rockEntity = world.Spawn("HullRock");
+        rockEntity.Set(new RigidBody3DData(rock, BodyMotionType.Dynamic));
+
+        // 3. Two-limb SwingTwist joint
+        var torso = physics.CreateBody(RigidBody3DDesc.DynamicBox(new Vector3(4, 5, 0), new Vector3(0.3f, 0.5f, 0.2f)));
+        var arm = physics.CreateBody(RigidBody3DDesc.DynamicBox(new Vector3(4.8f, 5, 0), new Vector3(0.4f, 0.15f, 0.15f)));
+        physics.CreateSwingTwistConstraint(new SwingTwistConstraint3DDesc(torso, arm, new Vector3(4.35f, 5, 0), Vector3.UnitX));
+
+        // 4. Soft-body cloth sheet
+        var cloth = physics.CreateSoftBodyCloth(new SoftBodyCloth3DDesc(new Vector3(-4, 4, 0), GridWidth: 8, GridHeight: 8, Spacing: 0.25f));
+        Assert.True(cloth.IsValid);
+        Assert.Equal(1, physics.ActiveSoftBodyCount);
+
+        host.RunFrames(120, 1.0 / 60.0);
+
+        // Convex hull rock should have landed in the valley of the triangle mesh near y in [-1.1, 0.2]
+        Assert.InRange(rockEntity.Position.Y, -1.2f, 0.5f);
+    }
+
+    [Fact]
     public void Box2DPhysicsPlugin_Simulates2DGravityCollisionAndRaycastInWorld()
     {
         using var host = AibouHostBuilder.Create()

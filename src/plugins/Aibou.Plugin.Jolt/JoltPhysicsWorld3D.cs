@@ -29,6 +29,7 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
     private readonly ConcurrentDictionary<uint, PhysicsBodyHandle> _bodyIdToHandle = new();
     private readonly Dictionary<ulong, Constraint> _constraints = new();
     private readonly List<Shape> _shapes = [];
+    private readonly List<SoftBodySharedSettings> _softBodySettings = [];
     private readonly FixedRingQueue<ContactEvent3D> _contactEvents = new(4096);
 
     private ulong _nextHandle = 1;
@@ -37,6 +38,7 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
 
     public int BodyCount => _bodies.Count;
     public int ActiveBodyCount => (int)_physicsSystem.GetNumActiveBodies(BodyType.Rigid);
+    public int ActiveSoftBodyCount => (int)_physicsSystem.GetNumActiveBodies(BodyType.Soft);
     public int ConstraintCount => _constraints.Count;
 
     public Vector3 Gravity
@@ -121,6 +123,140 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
 
         Body body = _physicsSystem.BodyInterface.CreateBody(creation);
         _physicsSystem.BodyInterface.AddBody(body, activation);
+
+        ulong id = _nextHandle++;
+        var handle = new PhysicsBodyHandle(id);
+        _bodies[id] = body;
+        _bodyIdToHandle[body.ID.ID] = handle;
+        return handle;
+    }
+
+    public PhysicsBodyHandle CreateTriangleMeshBody(
+        ReadOnlySpan<Vector3> vertices,
+        ReadOnlySpan<uint> indices,
+        Vector3 position,
+        Quaternion rotation,
+        float friction = 0.5f,
+        float restitution = 0.1f)
+    {
+        int triCount = indices.Length / 3;
+        var verts = vertices.ToArray();
+        var tris = new IndexedTriangle[triCount];
+        for (int i = 0; i < triCount; i++)
+        {
+            uint i0 = indices[i * 3 + 0];
+            uint i1 = indices[i * 3 + 1];
+            uint i2 = indices[i * 3 + 2];
+            tris[i] = new IndexedTriangle(i0, i1, i2, 0u, 0u);
+        }
+
+        using var meshSettings = new MeshShapeSettings(verts.AsSpan(), tris.AsSpan());
+        Shape shape = meshSettings.Create();
+        _shapes.Add(shape);
+
+        using var creation = new BodyCreationSettings(shape, position, rotation, MotionType.Static, NonMovingLayer)
+        {
+            Friction = friction,
+            Restitution = restitution
+        };
+
+        Body body = _physicsSystem.BodyInterface.CreateBody(creation);
+        _physicsSystem.BodyInterface.AddBody(body, Activation.DontActivate);
+
+        ulong id = _nextHandle++;
+        var handle = new PhysicsBodyHandle(id);
+        _bodies[id] = body;
+        _bodyIdToHandle[body.ID.ID] = handle;
+        return handle;
+    }
+
+    public PhysicsBodyHandle CreateConvexHullBody(
+        ReadOnlySpan<Vector3> points,
+        BodyMotionType motionType,
+        Vector3 position,
+        Quaternion rotation,
+        float friction = 0.5f,
+        float restitution = 0.1f)
+    {
+        using var hullSettings = new ConvexHullShapeSettings(points, maxConvexRadius: 0.05f);
+        Shape shape = hullSettings.Create();
+        _shapes.Add(shape);
+
+        MotionType motion = motionType switch
+        {
+            BodyMotionType.Static => MotionType.Static,
+            BodyMotionType.Kinematic => MotionType.Kinematic,
+            _ => MotionType.Dynamic
+        };
+        ObjectLayer layer = motionType == BodyMotionType.Static ? NonMovingLayer : MovingLayer;
+        Activation activation = motionType == BodyMotionType.Static ? Activation.DontActivate : Activation.Activate;
+
+        using var creation = new BodyCreationSettings(shape, position, rotation, motion, layer)
+        {
+            Friction = friction,
+            Restitution = restitution
+        };
+
+        Body body = _physicsSystem.BodyInterface.CreateBody(creation);
+        _physicsSystem.BodyInterface.AddBody(body, activation);
+
+        ulong id = _nextHandle++;
+        var handle = new PhysicsBodyHandle(id);
+        _bodies[id] = body;
+        _bodyIdToHandle[body.ID.ID] = handle;
+        return handle;
+    }
+
+    public PhysicsBodyHandle CreateSoftBodyCloth(in SoftBodyCloth3DDesc desc)
+    {
+        int w = System.Math.Max(2, desc.GridWidth);
+        int h = System.Math.Max(2, desc.GridHeight);
+        float halfW = (w - 1) * desc.Spacing * 0.5f;
+        float halfH = (h - 1) * desc.Spacing * 0.5f;
+
+        var shared = new SoftBodySharedSettings();
+        for (int y = 0; y < h; y++)
+        {
+            for (int x = 0; x < w; x++)
+            {
+                bool pinned = desc.PinTopCorners && y == 0 && (x == 0 || x == w - 1);
+                var pos = new Vector3(x * desc.Spacing - halfW, 0f, y * desc.Spacing - halfH);
+                var v = new SoftBodySharedSettings.Vertex(pos, Vector3.Zero, pinned ? 0f : 1f);
+                shared.AddVertex(in v);
+            }
+        }
+
+        for (int y = 0; y < h - 1; y++)
+        {
+            for (int x = 0; x < w - 1; x++)
+            {
+                uint i00 = (uint)(y * w + x);
+                uint i10 = (uint)(y * w + x + 1);
+                uint i01 = (uint)((y + 1) * w + x);
+                uint i11 = (uint)((y + 1) * w + x + 1);
+                var f1 = new SoftBodySharedSettings.Face(i00, i01, i11, 0u);
+                var f2 = new SoftBodySharedSettings.Face(i00, i11, i10, 0u);
+                shared.AddFace(in f1);
+                shared.AddFace(in f2);
+            }
+        }
+
+        shared.CreateConstraints(desc.Compliance, SoftBodyBendType.Distance);
+        shared.Optimize();
+        _softBodySettings.Add(shared);
+
+        var posWorld = desc.Position;
+        var rotWorld = Quaternion.Identity;
+        using var creation = new SoftBodyCreationSettings(shared, posWorld, rotWorld, MovingLayer)
+        {
+            NumIterations = desc.SolverIterations,
+            Friction = desc.Friction,
+            Restitution = desc.Restitution,
+            FacesDoubleSided = true
+        };
+
+        Body body = _physicsSystem.BodyInterface.CreateSoftBody(creation);
+        _physicsSystem.BodyInterface.AddBody(body, Activation.Activate);
 
         ulong id = _nextHandle++;
         var handle = new PhysicsBodyHandle(id);
@@ -227,6 +363,36 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         return new PhysicsConstraintHandle(id);
     }
 
+    public PhysicsConstraintHandle CreateSwingTwistConstraint(in SwingTwistConstraint3DDesc desc)
+    {
+        var bodyA = _bodies[desc.BodyA.Value];
+        var bodyB = _bodies[desc.BodyB.Value];
+        Vector3 twist = Vector3.Normalize(desc.WorldTwistAxis);
+        Vector3 plane = MathF.Abs(Vector3.Dot(twist, Vector3.UnitX)) < 0.9f
+            ? Vector3.Normalize(Vector3.Cross(twist, Vector3.UnitX))
+            : Vector3.Normalize(Vector3.Cross(twist, Vector3.UnitY));
+
+        var settings = new SwingTwistConstraintSettings
+        {
+            Space = ConstraintSpace.WorldSpace,
+            Position1 = desc.WorldPivot,
+            Position2 = desc.WorldPivot,
+            TwistAxis1 = twist,
+            TwistAxis2 = twist,
+            PlaneAxis1 = plane,
+            PlaneAxis2 = plane,
+            NormalHalfConeAngle = desc.NormalHalfConeAngleRadians,
+            PlaneHalfConeAngle = desc.PlaneHalfConeAngleRadians,
+            TwistMinAngle = desc.TwistMinAngleRadians,
+            TwistMaxAngle = desc.TwistMaxAngleRadians
+        };
+        var constraint = settings.CreateConstraint(bodyA, bodyB);
+        _physicsSystem.AddConstraint(constraint);
+        ulong id = _nextConstraintHandle++;
+        _constraints[id] = constraint;
+        return new PhysicsConstraintHandle(id);
+    }
+
     public void DestroyConstraint(PhysicsConstraintHandle handle)
     {
         if (_constraints.Remove(handle.Value, out var constraint))
@@ -301,6 +467,8 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         _contactEvents.Clear();
 
         _physicsSystem.Dispose();
+        foreach (var sb in _softBodySettings) sb.Dispose();
+        _softBodySettings.Clear();
         _tempAllocator.Dispose();
         _jobSystem.Dispose();
 
