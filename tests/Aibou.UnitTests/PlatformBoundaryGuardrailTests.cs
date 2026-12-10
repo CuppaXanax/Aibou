@@ -27,7 +27,7 @@ public sealed class PlatformBoundaryGuardrailTests
     [InlineData(typeof(IRhiDevice))]
     [InlineData(typeof(ClusterDagBuilder))]
     [InlineData(typeof(RendererSubsystem))]
-    [InlineData(typeof(Aibou.World.World))]
+    [InlineData(typeof(Aibou.World.EntityWorld))]
     [InlineData(typeof(IPhysicsWorld3D))]
     [InlineData(typeof(WebPlatformSubsystem))]
     [InlineData(typeof(WebGpuRhiDevice))]

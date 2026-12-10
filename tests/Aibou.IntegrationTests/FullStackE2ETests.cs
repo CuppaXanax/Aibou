@@ -32,7 +32,7 @@ public sealed class FullStackE2ETests
         host.Start();
         var rhi = host.Services.GetRequiredService<IRhiDevice>();
         var content = host.Services.GetRequiredService<IContentManager>();
-        var world = host.Services.GetRequiredService<Aibou.World.World>();
+        var world = host.Services.GetRequiredService<EntityWorld>();
 
         var modelHandle = await content.LoadModelAsync("mem://avatar.vrm");
         var root = world.SpawnActor("Root");
@@ -85,7 +85,7 @@ public sealed class FullStackE2ETests
         host.Start();
         var rhi = host.Services.GetRequiredService<IRhiDevice>();
         var content = host.Services.GetRequiredService<IContentManager>();
-        var world = host.Services.GetRequiredService<Aibou.World.World>();
+        var world = host.Services.GetRequiredService<EntityWorld>();
 
         var handle = await content.LoadModelAsync(seedSanPath);
         Assert.True(content.TryGetModel(handle, out var model) && model is not null);

@@ -19,7 +19,7 @@ public sealed class PhysicsIntegrationTests
             .Build();
 
         host.Start();
-        var world = host.Services.GetRequiredService<Aibou.World.World>();
+        var world = host.Services.GetRequiredService<EntityWorld>();
         var physics = host.Services.GetRequiredService<IPhysicsWorld3D>();
         world.AddSystem(new Physics3DSyncSystem(physics));
 
@@ -55,7 +55,7 @@ public sealed class PhysicsIntegrationTests
             .Build();
 
         host.Start();
-        var world = host.Services.GetRequiredService<Aibou.World.World>();
+        var world = host.Services.GetRequiredService<EntityWorld>();
         var physics = host.Services.GetRequiredService<IPhysicsWorld3D>();
         var sync = new Physics3DSyncSystem(physics);
         world.AddSystem(sync);
@@ -125,7 +125,7 @@ public sealed class PhysicsIntegrationTests
             .Build();
 
         host.Start();
-        var world = host.Services.GetRequiredService<Aibou.World.World>();
+        var world = host.Services.GetRequiredService<EntityWorld>();
         var physics = host.Services.GetRequiredService<IPhysicsWorld3D>();
         world.AddSystem(new Physics3DSyncSystem(physics));
 
@@ -179,7 +179,7 @@ public sealed class PhysicsIntegrationTests
             .Build();
 
         host.Start();
-        var world = host.Services.GetRequiredService<Aibou.World.World>();
+        var world = host.Services.GetRequiredService<EntityWorld>();
         var physics = host.Services.GetRequiredService<IPhysicsWorld2D>();
         world.AddSystem(new Physics2DSyncSystem(physics));
 

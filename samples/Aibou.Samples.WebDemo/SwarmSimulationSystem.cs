@@ -4,7 +4,7 @@ using Aibou.World;
 namespace Aibou.Samples.WebDemo;
 
 /// <summary>
-/// Animates a 3D swarm of Structure-of-Arrays entities in <see cref="Aibou.World.World"/> across selectable Wave, Vortex, and Galaxy formations.
+/// Animates a 3D swarm of Structure-of-Arrays entities in <see cref="EntityWorld"/> across selectable Wave, Vortex, and Galaxy formations.
 /// </summary>
 internal sealed class SwarmSimulationSystem : IWorldSystem
 {
@@ -20,7 +20,7 @@ internal sealed class SwarmSimulationSystem : IWorldSystem
 
     public ReadOnlySpan<EntityId> Entities => _entities;
 
-    public void SpawnSwarm(Aibou.World.World world)
+    public void SpawnSwarm(EntityWorld world)
     {
         for (int i = 0; i < EntityCount; i++)
         {
@@ -30,14 +30,14 @@ internal sealed class SwarmSimulationSystem : IWorldSystem
         UpdateTransforms(world);
     }
 
-    public void Execute(Aibou.World.World world, float deltaTime)
+    public void Execute(EntityWorld world, float deltaTime)
     {
         if (!Paused)
             _time += MathF.Min(deltaTime, 0.05f);
         UpdateTransforms(world);
     }
 
-    private void UpdateTransforms(Aibou.World.World world)
+    private void UpdateTransforms(EntityWorld world)
     {
         var transforms = world.Transforms;
         float t = _time;

@@ -10,7 +10,7 @@ public class EngineBenchmarks
 {
     private LinearArena _arena = null!;
     private UnmanagedPool<Matrix4x4> _pool = null!;
-    private Aibou.World.World _world = null!;
+    private EntityWorld _world = null!;
 
     [Params(10_000, 50_000, 100_000)]
     public int EntityCount;
@@ -25,7 +25,7 @@ public class EngineBenchmarks
     {
         _arena = new LinearArena(1024 * 1024);
         _pool = new UnmanagedPool<Matrix4x4>(4096);
-        _world = new Aibou.World.World(maxEntities: 131072);
+        _world = new EntityWorld(maxEntities: 131072);
 
         var velTable = _world.Table<Velocity>();
         for (int i = 0; i < EntityCount; i++)

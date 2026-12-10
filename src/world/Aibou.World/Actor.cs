@@ -3,8 +3,8 @@ using System.Numerics;
 namespace Aibou.World;
 
 /// <summary>
-/// Provides an optional object-oriented gameplay facade bound to an <see cref="World.Entity"/>.
-/// All transform and component state is stored in the owning <see cref="World"/>; this type holds no duplicate spatial data.
+/// Provides an optional object-oriented gameplay facade bound to an <see cref="EntityWorld.Entity"/>.
+/// All transform and component state is stored in the owning <see cref="EntityWorld"/>; this type holds no duplicate spatial data.
 /// </summary>
 public class Actor
 {
@@ -16,7 +16,7 @@ public class Actor
         internal set => _entity = value;
     }
     public EntityId Id => _entity.Id;
-    public World World => _entity.World;
+    public EntityWorld World => _entity.World;
     public string Name { get; set; } = string.Empty;
     public bool IsAlive => _entity.IsAlive;
 

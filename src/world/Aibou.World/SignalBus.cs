@@ -77,7 +77,7 @@ public sealed class SignalBus
     /// <summary>
     /// Routes and delivers all signals emitted during the previous frame plus any elapsed delayed signals.
     /// </summary>
-    internal void Pump(World world, float deltaTime)
+    internal void Pump(EntityWorld world, float deltaTime)
     {
         _deliveredCount = 0;
 

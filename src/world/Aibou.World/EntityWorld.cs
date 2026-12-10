@@ -15,7 +15,7 @@ namespace Aibou.World;
 /// Manages entity lifetimes, spatial hierarchies, typed unmanaged component tables, gameplay signals, optional <see cref="Actor"/> scripts, and deterministic simulation tick phases.
 /// Each frame executes in order: signal delivery, <see cref="TickPhase.PrePhysics"/>, fixed-timestep <see cref="TickPhase.FixedPhysics"/>, <see cref="TickPhase.PostPhysics"/>, world-matrix propagation, <see cref="TickPhase.RenderSync"/>, and deferred entity destruction.
 /// </summary>
-public sealed class World : IEngineSubsystem
+public sealed class EntityWorld : IEngineSubsystem
 {
     private readonly int _maxEntities;
     private readonly Dictionary<Type, IComponentTable> _tables = new();
@@ -65,7 +65,7 @@ public sealed class World : IEngineSubsystem
     public bool IsPaused { get => _clock.IsPaused; set => _clock.IsPaused = value; }
     public int EntityCount => Transforms.ActiveCount;
 
-    public World(int maxEntities = 131072)
+    public EntityWorld(int maxEntities = 131072)
     {
         _maxEntities = maxEntities;
         Transforms = new TransformStorage(maxEntities);

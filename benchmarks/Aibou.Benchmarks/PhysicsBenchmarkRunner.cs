@@ -61,7 +61,7 @@ public static class PhysicsBenchmarkRunner
         host.Start();
         var platform = host.Services.GetRequiredService<IPlatformSubsystem>();
         var content = host.Services.GetRequiredService<IContentManager>();
-        var world = host.Services.GetRequiredService<Aibou.World.World>();
+        var world = host.Services.GetRequiredService<EntityWorld>();
         var physics = host.Services.GetRequiredService<IPhysicsWorld3D>();
         world.AddSystem(new Physics3DSyncSystem(physics));
 
@@ -213,7 +213,7 @@ public static class PhysicsBenchmarkRunner
     {
         using var host = AibouHostBuilder.Create().UsePlugin<JoltPhysicsPlugin>().AddWorld(2048).Build();
         host.Start();
-        var world = host.Services.GetRequiredService<Aibou.World.World>();
+        var world = host.Services.GetRequiredService<EntityWorld>();
         var physics = host.Services.GetRequiredService<IPhysicsWorld3D>();
         world.AddSystem(new Physics3DSyncSystem(physics));
 
@@ -244,7 +244,7 @@ public static class PhysicsBenchmarkRunner
     {
         using var host = AibouHostBuilder.Create().UsePlugin<JoltPhysicsPlugin>().AddWorld(1024).Build();
         host.Start();
-        var world = host.Services.GetRequiredService<Aibou.World.World>();
+        var world = host.Services.GetRequiredService<EntityWorld>();
         var physics = host.Services.GetRequiredService<IPhysicsWorld3D>();
         world.AddSystem(new Physics3DSyncSystem(physics));
 
@@ -302,7 +302,7 @@ public static class PhysicsBenchmarkRunner
     {
         using var host = AibouHostBuilder.Create().UsePlugin<JoltPhysicsPlugin>().AddWorld(1024).Build();
         host.Start();
-        var world = host.Services.GetRequiredService<Aibou.World.World>();
+        var world = host.Services.GetRequiredService<EntityWorld>();
         var physics = host.Services.GetRequiredService<IPhysicsWorld3D>();
         world.AddSystem(new Physics3DSyncSystem(physics));
 
@@ -349,7 +349,7 @@ public static class PhysicsBenchmarkRunner
     {
         using var host = AibouHostBuilder.Create().UsePlugin<JoltPhysicsPlugin>().AddWorld(256).Build();
         host.Start();
-        var world = host.Services.GetRequiredService<Aibou.World.World>();
+        var world = host.Services.GetRequiredService<EntityWorld>();
         var physics = host.Services.GetRequiredService<IPhysicsWorld3D>();
         world.AddSystem(new Physics3DSyncSystem(physics));
 
@@ -376,7 +376,7 @@ public static class PhysicsBenchmarkRunner
         MeasureScenario("4. 15 Soft-Body Cloths (3,840 XPBD verts)", host, physics, 180);
     }
 
-    private static PhysicsBodyHandle SpawnLimb(Aibou.World.World world, IPhysicsWorld3D physics, Vector3 pos, float radius, float halfHeight)
+    private static PhysicsBodyHandle SpawnLimb(EntityWorld world, IPhysicsWorld3D physics, Vector3 pos, float radius, float halfHeight)
     {
         var b = physics.CreateBody(new RigidBody3DDesc(ColliderShape3D.Capsule(radius, halfHeight), BodyMotionType.Dynamic, pos, Quaternion.Identity));
         var e = world.Spawn();

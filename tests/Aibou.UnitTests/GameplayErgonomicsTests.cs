@@ -44,7 +44,7 @@ public sealed class GameplayErgonomicsTests
         public SystemAccessDescriptor Access { get; } = new();
         public bool UseDeferred { get; init; }
 
-        public void Execute(Aibou.World.World world, float deltaTime)
+        public void Execute(EntityWorld world, float deltaTime)
         {
             if (UseDeferred) world.RequestReset();
             else world.Reset();
@@ -69,11 +69,11 @@ public sealed class GameplayErgonomicsTests
         public int Value;
     }
 
-    private static Aibou.World.World CreateInitializedWorld(out IAibouHost host, SimulationClock? clock = null)
+    private static EntityWorld CreateInitializedWorld(out IAibouHost host, SimulationClock? clock = null)
     {
         var builder = new AibouHostBuilder();
         if (clock is not null) builder.AddSingleton(clock);
-        var world = new Aibou.World.World();
+        var world = new EntityWorld();
         builder.AddSubsystem(_ => world);
         host = builder.Build();
         host.Start();
@@ -201,7 +201,7 @@ public sealed class GameplayErgonomicsTests
         var gameClock = new GameClock(simClock);
         var lifecycle = new AppLifecycle();
         var sceneStack = new SceneStack(gameClock, lifecycle);
-        var world = new Aibou.World.World();
+        var world = new EntityWorld();
 
         var builder = new AibouHostBuilder();
         builder.AddSingleton(simClock);

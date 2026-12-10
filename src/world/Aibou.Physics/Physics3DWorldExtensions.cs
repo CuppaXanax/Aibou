@@ -4,13 +4,13 @@ using Aibou.World;
 namespace Aibou.Physics;
 
 /// <summary>
-/// Provides extension methods for binding an <see cref="IPhysicsWorld3D"/> instance to a <see cref="Aibou.World.World"/> with entity-owned body and character lifetimes.
+/// Provides extension methods for binding an <see cref="IPhysicsWorld3D"/> instance to a <see cref="EntityWorld"/> with entity-owned body and character lifetimes.
 /// </summary>
 public static class Physics3DWorldExtensions
 {
-    private static readonly ConditionalWeakTable<Aibou.World.World, IPhysicsWorld3D> _worldPhysics = new();
+    private static readonly ConditionalWeakTable<EntityWorld, IPhysicsWorld3D> _worldPhysics = new();
 
-    internal static bool TryGetPhysics3D(Aibou.World.World world, out IPhysicsWorld3D? physics)
+    internal static bool TryGetPhysics3D(EntityWorld world, out IPhysicsWorld3D? physics)
     {
         if (_worldPhysics.TryGetValue(world, out physics))
             return true;
@@ -19,7 +19,7 @@ public static class Physics3DWorldExtensions
         return physics is not null;
     }
 
-    internal static IPhysicsWorld3D GetRequiredPhysics3D(Aibou.World.World world)
+    internal static IPhysicsWorld3D GetRequiredPhysics3D(EntityWorld world)
     {
         if (TryGetPhysics3D(world, out var physics) && physics is not null)
             return physics;
@@ -28,9 +28,9 @@ public static class Physics3DWorldExtensions
     }
 
     /// <summary>
-    /// Registers 3D physics synchronization, character controller, interpolation, trigger signal dispatch, and automatic entity-owned body/character cleanup on the specified <see cref="Aibou.World.World"/>.
+    /// Registers 3D physics synchronization, character controller, interpolation, trigger signal dispatch, and automatic entity-owned body/character cleanup on the specified <see cref="EntityWorld"/>.
     /// </summary>
-    public static void UsePhysics3D(this Aibou.World.World world, IPhysicsWorld3D physics)
+    public static void UsePhysics3D(this EntityWorld world, IPhysicsWorld3D physics)
     {
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(physics);

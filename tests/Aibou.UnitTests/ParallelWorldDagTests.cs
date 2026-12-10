@@ -15,14 +15,14 @@ public sealed class ParallelWorldDagTests
     {
         public TickPhase Phase => TickPhase.PrePhysics;
         public SystemAccessDescriptor Access { get; } = new SystemAccessDescriptor().Write<TComp>();
-        public void Execute(Aibou.World.World world, float deltaTime) => onExec();
+        public void Execute(EntityWorld world, float deltaTime) => onExec();
     }
 
     private sealed class ReadHealthSystem(Action onExec) : IWorldSystem
     {
         public TickPhase Phase => TickPhase.PrePhysics;
         public SystemAccessDescriptor Access { get; } = new SystemAccessDescriptor().Read<Health>();
-        public void Execute(Aibou.World.World world, float deltaTime) => onExec();
+        public void Execute(EntityWorld world, float deltaTime) => onExec();
     }
 
     [Fact]
@@ -53,7 +53,7 @@ public sealed class ParallelWorldDagTests
             .Build();
 
         host.Start();
-        var world = host.Services.GetRequiredService<Aibou.World.World>();
+        var world = host.Services.GetRequiredService<EntityWorld>();
         world.AddSystem(new DisjointWriteSystem<Health>(() => Interlocked.Increment(ref c1)));
         world.AddSystem(new DisjointWriteSystem<Mana>(() => Interlocked.Increment(ref c2)));
         world.AddSystem(new DisjointWriteSystem<Stamina>(() => Interlocked.Increment(ref c3)));

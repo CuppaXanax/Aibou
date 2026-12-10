@@ -57,7 +57,7 @@ public static class GpuStressRunner
         var rhi = host.Services.GetRequiredService<IRhiDevice>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         var content = host.Services.GetRequiredService<IContentManager>();
-        var world = host.Services.GetRequiredService<Aibou.World.World>();
+        var world = host.Services.GetRequiredService<EntityWorld>();
 
         var modelHandle = await content.LoadModelAsync("mem://pbr.glb");
         int grid = (int)MathF.Ceiling(MathF.Sqrt(instanceCount));
@@ -98,7 +98,7 @@ public static class GpuStressRunner
         var rhi = host.Services.GetRequiredService<IRhiDevice>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         var content = host.Services.GetRequiredService<IContentManager>();
-        var world = host.Services.GetRequiredService<Aibou.World.World>();
+        var world = host.Services.GetRequiredService<EntityWorld>();
 
         var handle = await content.LoadModelAsync(vrmPath);
         for (int i = 0; i < avatarCount; i++)

@@ -15,7 +15,7 @@ public sealed class RenderSyncSystem : IWorldSystem
     private readonly Stack<int> _freeBindingSlots = new();
     private readonly RenderScene? _sceneOverride;
     private RendererSubsystem? _renderer;
-    private World? _attachedWorld;
+    private EntityWorld? _attachedWorld;
 
     public RenderSyncSystem(RenderScene? sceneOverride = null)
     {
@@ -24,7 +24,7 @@ public sealed class RenderSyncSystem : IWorldSystem
 
     public TickPhase Phase => TickPhase.RenderSync;
 
-    internal void Attach(World world)
+    internal void Attach(EntityWorld world)
     {
         _attachedWorld = world;
         _renderer = world.Renderer;
@@ -53,7 +53,7 @@ public sealed class RenderSyncSystem : IWorldSystem
         data.BindingSlot = -1;
     }
 
-    public void Execute(World world, float deltaTime)
+    public void Execute(EntityWorld world, float deltaTime)
     {
         if (!ReferenceEquals(_attachedWorld, world))
         {
@@ -150,7 +150,7 @@ public sealed class RenderSyncSystem : IWorldSystem
     }
 
     private int RegisterModelInScene(
-        World world,
+        EntityWorld world,
         RendererSubsystem renderer,
         EntityId entityId,
         in RenderModelData data,

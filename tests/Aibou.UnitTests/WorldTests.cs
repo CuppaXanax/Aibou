@@ -17,7 +17,7 @@ public sealed class WorldTests
     {
         public TickPhase Phase => TickPhase.FixedPhysics;
 
-        public void Execute(Aibou.World.World world, float dt)
+        public void Execute(EntityWorld world, float dt)
         {
             var table = world.Table<VelocityData>();
             var velocities = table.Values;
@@ -45,7 +45,7 @@ public sealed class WorldTests
     {
         using var host = AibouHostBuilder.Create().AddWorld(maxEntities: 64).Build();
         host.Start();
-        var world = host.Services.GetRequiredService<Aibou.World.World>();
+        var world = host.Services.GetRequiredService<EntityWorld>();
 
         var e1 = world.Spawn("E1");
         var e2 = world.Spawn("E2");
@@ -66,7 +66,7 @@ public sealed class WorldTests
     {
         using var host = AibouHostBuilder.Create().AddWorld(maxEntities: 64).Build();
         host.Start();
-        var world = host.Services.GetRequiredService<Aibou.World.World>();
+        var world = host.Services.GetRequiredService<EntityWorld>();
 
         var root = world.SpawnActor<HeroActor>("Root");
         root.Position = new Vector3(3, 0, 0);
@@ -100,7 +100,7 @@ public sealed class WorldTests
             .Build();
 
         host.Start();
-        var world = host.Services.GetRequiredService<Aibou.World.World>();
+        var world = host.Services.GetRequiredService<EntityWorld>();
         world.AddSystem(new VelocityIntegrationSystem());
 
         var velTable = world.Table<VelocityData>();

@@ -246,7 +246,7 @@ public static class Program
         var rhi = host.Services.GetRequiredService<IRhiDevice>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         var content = host.Services.GetRequiredService<IContentManager>();
-        var world = host.Services.GetRequiredService<Aibou.World.World>();
+        var world = host.Services.GetRequiredService<EntityWorld>();
 
         // Bind D3D12 swapchain to the platform window HWND
         rhi.ConfigureSwapChain(platform.Window.NativeHandle, platform.Window.Width, platform.Window.Height);

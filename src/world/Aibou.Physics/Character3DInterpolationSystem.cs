@@ -11,7 +11,7 @@ public sealed class Character3DInterpolationSystem : IWorldSystem
     public TickPhase Phase => TickPhase.PostPhysics;
     public SystemAccessDescriptor Access { get; } = new SystemAccessDescriptor().Read<CharacterController3DData>();
 
-    public void Execute(Aibou.World.World world, float deltaTime)
+    public void Execute(EntityWorld world, float deltaTime)
     {
         float alpha = world.Clock.FixedInterpolationAlpha;
         var table = world.Table<CharacterController3DData>();

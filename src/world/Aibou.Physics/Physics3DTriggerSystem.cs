@@ -3,7 +3,7 @@ using Aibou.World;
 namespace Aibou.Physics;
 
 /// <summary>
-/// Drains sensor contact events from <see cref="IPhysicsWorld3D"/> and emits <see cref="TriggerEnter"/> and <see cref="TriggerExit"/> signals onto <see cref="Aibou.World.World.Signals"/>.
+/// Drains sensor contact events from <see cref="IPhysicsWorld3D"/> and emits <see cref="TriggerEnter"/> and <see cref="TriggerExit"/> signals onto <see cref="EntityWorld.Signals"/>.
 /// </summary>
 public sealed class Physics3DTriggerSystem(IPhysicsWorld3D physics) : IWorldSystem
 {
@@ -20,7 +20,7 @@ public sealed class Physics3DTriggerSystem(IPhysicsWorld3D physics) : IWorldSyst
     public TickPhase Phase => TickPhase.PostPhysics;
     public SystemAccessDescriptor Access { get; } = new SystemAccessDescriptor().Read<RigidBody3DData>();
 
-    public void Execute(Aibou.World.World world, float deltaTime)
+    public void Execute(EntityWorld world, float deltaTime)
     {
         var signals = world.Signals;
         while (physics.TryDequeueContactEvent(out var evt))
@@ -41,7 +41,7 @@ public sealed class Physics3DTriggerSystem(IPhysicsWorld3D physics) : IWorldSyst
         }
     }
 
-    private static bool TryResolveEntity(Aibou.World.World world, IPhysicsWorld3D physics, PhysicsBodyHandle body, out EntityId id)
+    private static bool TryResolveEntity(EntityWorld world, IPhysicsWorld3D physics, PhysicsBodyHandle body, out EntityId id)
     {
         if (!body.IsValid)
         {

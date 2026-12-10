@@ -34,10 +34,10 @@ public static class MixedE2EBenchmarkRunner
     {
         public TickPhase Phase => TickPhase.PrePhysics;
         private JobRangeDelegate? _cachedJob;
-        private Aibou.World.World _world = null!;
+        private EntityWorld _world = null!;
         private float _dt;
 
-        public void Execute(Aibou.World.World world, float deltaTime)
+        public void Execute(EntityWorld world, float deltaTime)
         {
             _world = world;
             _dt = deltaTime;
@@ -103,7 +103,7 @@ public static class MixedE2EBenchmarkRunner
         var rhi = host.Services.GetRequiredService<IRhiDevice>();
         var compiler = host.Services.GetRequiredService<IShaderCompiler>();
         var content = host.Services.GetRequiredService<IContentManager>();
-        var world = host.Services.GetRequiredService<Aibou.World.World>();
+        var world = host.Services.GetRequiredService<EntityWorld>();
 
         world.AddSystem(new ParallelSimSystem(scheduler));
 
@@ -192,7 +192,7 @@ public static class MixedE2EBenchmarkRunner
         var rhi = host.Services.GetRequiredService<IRhiDevice>();
         var compiler = host.Services.GetRequiredService<IShaderCompiler>();
         var content = host.Services.GetRequiredService<IContentManager>();
-        var world = host.Services.GetRequiredService<Aibou.World.World>();
+        var world = host.Services.GetRequiredService<EntityWorld>();
 
         world.AddSystem(new ParallelSimSystem(scheduler));
 

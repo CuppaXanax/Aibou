@@ -4,7 +4,7 @@ using Aibou.World;
 namespace Aibou.Physics;
 
 /// <summary>
-/// Provides entity-owned 3D physics creation and reverse-lookup extension methods for <see cref="Entity"/> and <see cref="Aibou.World.World"/>.
+/// Provides entity-owned 3D physics creation and reverse-lookup extension methods for <see cref="Entity"/> and <see cref="EntityWorld"/>.
 /// </summary>
 public static class Physics3DEntityExtensions
 {
@@ -80,7 +80,7 @@ public static class Physics3DEntityExtensions
     /// <summary>
     /// Resolves the live <see cref="EntityId"/> owning the specified 3D physics body via <see cref="IPhysicsWorld3D.GetUserData"/>.
     /// </summary>
-    public static bool TryGetEntity(this Aibou.World.World world, PhysicsBodyHandle body, out EntityId id)
+    public static bool TryGetEntity(this EntityWorld world, PhysicsBodyHandle body, out EntityId id)
     {
         if (!body.IsValid || !Physics3DWorldExtensions.TryGetPhysics3D(world, out var physics) || physics is null)
         {

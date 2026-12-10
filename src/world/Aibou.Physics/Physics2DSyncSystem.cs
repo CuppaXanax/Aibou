@@ -11,7 +11,7 @@ public sealed class Physics2DSyncSystem(IPhysicsWorld2D physics) : IWorldSystem
     public TickPhase Phase => TickPhase.FixedPhysics;
     public SystemAccessDescriptor Access { get; } = new SystemAccessDescriptor().Read<RigidBody2DData>();
 
-    public void Execute(Aibou.World.World world, float deltaTime)
+    public void Execute(EntityWorld world, float deltaTime)
     {
         physics.Step(deltaTime);
 

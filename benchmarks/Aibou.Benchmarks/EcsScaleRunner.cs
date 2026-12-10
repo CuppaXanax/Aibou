@@ -28,7 +28,7 @@ public static class EcsScaleRunner
 
     private static void RunSimulatedOnly(JobScheduler scheduler, int count)
     {
-        using var world = new Aibou.World.World(maxEntities: count + 64);
+        using var world = new EntityWorld(maxEntities: count + 64);
         var velTable = world.Table<Velocity>();
         for (int i = 0; i < count; i++)
         {
@@ -53,7 +53,7 @@ public static class EcsScaleRunner
 
     private static void RunMaterializedMatrices(JobScheduler scheduler, int count)
     {
-        using var world = new Aibou.World.World(maxEntities: count + 64);
+        using var world = new EntityWorld(maxEntities: count + 64);
         world.Transforms.EnsureWorldMatricesAllocated(includePreviousMatrices: true);
         var velTable = world.Table<Velocity>();
         for (int i = 0; i < count; i++)
@@ -85,7 +85,7 @@ public static class EcsScaleRunner
     private static void RunHierarchicalTrees(JobScheduler scheduler, int count)
     {
         // 250,000 independent 4-level hierarchies (Root -> Child -> Grandchild -> GreatGrandchild) = 1M entities
-        using var world = new Aibou.World.World(maxEntities: count + 64);
+        using var world = new EntityWorld(maxEntities: count + 64);
         world.Transforms.EnsureWorldMatricesAllocated(includePreviousMatrices: false);
         var velTable = world.Table<Velocity>();
 
@@ -151,7 +151,7 @@ public static class EcsScaleRunner
         // Realistic game world: 100k simulated entities + 10k rendered materialized matrices + 2k hierarchical props
         const int simCount = 100_000;
         const int renderedCount = 10_000;
-        using var world = new Aibou.World.World(maxEntities: simCount + 1024);
+        using var world = new EntityWorld(maxEntities: simCount + 1024);
         world.Transforms.EnsureWorldMatricesAllocated(includePreviousMatrices: true);
         var velTable = world.Table<Velocity>();
 

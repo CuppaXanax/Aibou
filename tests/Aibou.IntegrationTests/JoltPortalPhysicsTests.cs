@@ -381,7 +381,7 @@ public sealed class JoltPortalPhysicsTests
     {
         using var physics = new JoltPhysicsWorld3D(new Vector3(0f, -9.81f, 0f));
         var renderScene = new RenderScene();
-        var world = new Aibou.World.World();
+        var world = new EntityWorld();
         var builder = new AibouHostBuilder();
         // Intentionally do NOT register IPhysicsWorld3D in DI; UsePhysics3D must bind it directly.
         builder.AddSubsystem(_ => world);
@@ -449,7 +449,7 @@ public sealed class JoltAllocationGateTests
     public void Character3DSystem_And_TriggerSystem_WalkingInAndOutOfSensor_ZeroTotalAllocations()
     {
         using var physics = new JoltPhysicsWorld3D(new Vector3(0f, -9.81f, 0f));
-        var world = new Aibou.World.World();
+        var world = new EntityWorld();
         var builder = new AibouHostBuilder();
         builder.AddSubsystem(_ => world);
         using var host = builder.Build();

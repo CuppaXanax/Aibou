@@ -22,7 +22,7 @@ public static partial class WebDemoApp
 {
     private static IAibouHost? _host;
     private static IRhiDevice? _rhi;
-    private static Aibou.World.World? _world;
+    private static EntityWorld? _world;
     private static SwarmSimulationSystem? _swarm;
     private static IPhysicsWorld3D? _physics;
     private static RhiBufferHandle _cameraBuf;
@@ -61,7 +61,7 @@ public static partial class WebDemoApp
 
         _host.Start();
         _rhi = _host.Services.GetRequiredService<IRhiDevice>();
-        _world = _host.Services.GetRequiredService<Aibou.World.World>();
+        _world = _host.Services.GetRequiredService<EntityWorld>();
         _physics = _host.Services.GetRequiredService<IPhysicsWorld3D>();
         _world.AddSystem(_swarm);
         _swarm.SpawnSwarm(_world);

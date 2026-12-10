@@ -11,7 +11,7 @@ public sealed class Physics3DSyncSystem(IPhysicsWorld3D physics) : IWorldSystem
     public SystemAccessDescriptor Access { get; } = new SystemAccessDescriptor().Write<RigidBody3DData>();
     public int LastSyncedBodyCount { get; private set; }
 
-    public void Execute(Aibou.World.World world, float deltaTime)
+    public void Execute(EntityWorld world, float deltaTime)
     {
         var table = world.Table<RigidBody3DData>();
         var bodies = table.Values;

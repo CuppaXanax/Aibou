@@ -3,15 +3,15 @@ using System.Numerics;
 namespace Aibou.World;
 
 /// <summary>
-/// Provides a lightweight, non-allocating handle to an entity within a <see cref="World"/>.
+/// Provides a lightweight, non-allocating handle to an entity within a <see cref="EntityWorld"/>.
 /// Exposes transform properties and unmanaged component table access for the referenced <see cref="EntityId"/>.
 /// </summary>
 public readonly struct Entity : IEquatable<Entity>
 {
-    public World World { get; }
+    public EntityWorld World { get; }
     public EntityId Id { get; }
 
-    internal Entity(World world, EntityId id)
+    internal Entity(EntityWorld world, EntityId id)
     {
         World = world;
         Id = id;

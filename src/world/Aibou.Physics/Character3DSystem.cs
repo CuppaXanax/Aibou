@@ -12,7 +12,7 @@ public sealed class Character3DSystem(IPhysicsWorld3D physics) : IWorldSystem
         .Write<CharacterController3DData>()
         .Write<RigidBody3DData>();
 
-    public void Execute(Aibou.World.World world, float deltaTime)
+    public void Execute(EntityWorld world, float deltaTime)
     {
         var table = world.Table<CharacterController3DData>();
         var controllers = table.Values;
