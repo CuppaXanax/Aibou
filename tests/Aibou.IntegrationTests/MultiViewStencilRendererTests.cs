@@ -1,0 +1,348 @@
+using System.Numerics;
+using Aibou.Abstractions;
+using Aibou.Content;
+using Aibou.Content.Assets;
+using Aibou.Core.Hosting;
+using Aibou.Core.Math;
+using Aibou.Rendering;
+using Aibou.Rendering.RenderGraph;
+using Aibou.Rendering.Shaders;
+using Aibou.Rhi;
+using Aibou.Rhi.D3D12;
+using Aibou.UnitTests;
+using Xunit;
+
+namespace Aibou.IntegrationTests;
+
+[Collection("AllocationGate")]
+public sealed class MultiViewStencilRendererTests
+{
+    private static AibouMesh CreateQuadMesh(float halfSize, float z, bool skinned = false)
+    {
+        var weights = skinned ? new Vector4(1f, 0f, 0f, 0f) : Vector4.Zero;
+        return new AibouMesh
+        {
+            Name = skinned ? "SkinnedQuad" : "Quad",
+            Vertices =
+            [
+                new AibouVertex { Position = new(-halfSize, -halfSize, z), Normal = Vector3.UnitZ, TexCoord = new(0, 1), BoneWeights = weights },
+                new AibouVertex { Position = new( halfSize, -halfSize, z), Normal = Vector3.UnitZ, TexCoord = new(1, 1), BoneWeights = weights },
+                new AibouVertex { Position = new( halfSize,  halfSize, z), Normal = Vector3.UnitZ, TexCoord = new(1, 0), BoneWeights = weights },
+                new AibouVertex { Position = new(-halfSize,  halfSize, z), Normal = Vector3.UnitZ, TexCoord = new(0, 0), BoneWeights = weights },
+            ],
+            Indices = [0, 1, 2, 0, 2, 3],
+            Bounds = new BoundingBox(new(-halfSize, -halfSize, z - 0.1f), new(halfSize, halfSize, z + 0.1f))
+        };
+    }
+
+    private sealed class DualPoseDeformationProvider : IDeformationProvider
+    {
+        private readonly Matrix4x4[] _poseA = [Matrix4x4.CreateTranslation(-1.4f, 0f, 0f)];
+        private readonly Matrix4x4[] _poseB = [Matrix4x4.CreateTranslation( 1.4f, 0f, 0f)];
+
+        public bool TryGetDeformation(DeformationHandle handle, out DeformationFrameData data)
+        {
+            if (handle.Value == 1)
+            {
+                data = new DeformationFrameData(_poseA, _poseA, ReadOnlySpan<float>.Empty, ReadOnlySpan<float>.Empty, new BoundingSphere(Vector3.Zero, 4f), 1);
+                return true;
+            }
+            if (handle.Value == 2)
+            {
+                data = new DeformationFrameData(_poseB, _poseB, ReadOnlySpan<float>.Empty, ReadOnlySpan<float>.Empty, new BoundingSphere(Vector3.Zero, 4f), 1);
+                return true;
+            }
+            data = default;
+            return false;
+        }
+    }
+
+    private sealed class StencilMaskPrePass(IRhiDevice device, IShaderCompiler shaderCompiler, uint width, uint height) : IRenderPass
+    {
+        private RenderGraphResourceId _depth;
+        private RhiPipelineHandle _maskPipeline;
+
+        public string Name => "StencilMaskPrePass";
+        public RenderPassStage Stage => (RenderPassStage)50;
+
+        public void Setup(RenderGraphBuilder builder)
+        {
+            _depth = builder.DeclareTransientTexture("SceneDepth", new RhiTextureDesc(
+                width, height, RhiFormat.D24_UNorm_S8_UInt, RhiTextureUsage.DepthStencil, DebugName: "SceneDepth"));
+            builder.UseTexture(_depth, RhiResourceState.DepthWrite);
+        }
+
+        public void Execute(RenderGraphContext context)
+        {
+            if (!_maskPipeline.IsValid)
+            {
+                var vs = shaderCompiler.Compile(new ShaderCompileRequest("Mask_VS", BuiltInShaders.PostProcessHlsl, "PostVS", ShaderStage.Vertex));
+                var ps = shaderCompiler.Compile(new ShaderCompileRequest("Mask_PS", BuiltInShaders.PostProcessHlsl, "PostPS", ShaderStage.Pixel));
+                _maskPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+                {
+                    VertexShaderBytecode = vs.Bytecode,
+                    PixelShaderBytecode = ps.Bytecode,
+                    ColorTargetFormats = [],
+                    DepthTargetFormat = RhiFormat.D24_UNorm_S8_UInt,
+                    CullMode = RhiCullMode.None,
+                    DepthMode = RhiDepthMode.Disabled,
+                    ColorWriteEnabled = false,
+                    Stencil = new RhiStencilDesc
+                    {
+                        Enabled = true,
+                        ReadMask = 0xFF,
+                        WriteMask = 0xFF,
+                        Compare = RhiCompareFunc.Always,
+                        PassOp = RhiStencilOp.Replace,
+                        FailOp = RhiStencilOp.Keep,
+                        DepthFailOp = RhiStencilOp.Keep
+                    },
+                    DebugName = "TestStencilMaskPipeline"
+                });
+            }
+
+            var depthTex = context.GetTexture(_depth);
+            var cmd = context.CommandList;
+            cmd.SetRenderTargets([], depthTex);
+            cmd.ClearDepthStencil(depthTex, 1.0f, 0);
+            // Write stencil = 1 strictly inside the central 64x64 rectangle of the 128x128 target
+            cmd.SetViewport(new RhiViewport(32, 32, 64, 64));
+            cmd.SetScissor(new RhiScissorRect(32, 32, 96, 96));
+            cmd.SetPipeline(_maskPipeline);
+            cmd.SetStencilReference(1);
+            cmd.DrawInstanced(3);
+        }
+    }
+
+    [Fact]
+    public void MainGeometryPass_StencilMaskedMultiView_RendersDistinctPixelsInsidePortalMask()
+    {
+        const uint W = 128;
+        const uint H = 128;
+
+        using IAibouHost host = AibouHostBuilder.Create()
+            .UseD3D12Rhi(o => { o.InitialWidth = W; o.InitialHeight = H; o.AdapterPreference = RhiAdapterPreference.Software; })
+            .AddContentSystem()
+            .AddStandard3DRenderer(o => { o.Width = W; o.Height = H; })
+            .AddRenderPass(sp => new StencilMaskPrePass(
+                sp.GetRequiredService<IRhiDevice>(),
+                sp.GetRequiredService<IShaderCompiler>(),
+                W, H))
+            .Build();
+
+        host.Start();
+        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+
+        renderer.Scene.Camera = new CameraState
+        {
+            Position = new Vector3(0, 0, 5),
+            Target = Vector3.Zero,
+            Up = Vector3.UnitY,
+            FovYRadians = MathF.PI / 3f,
+            NearPlane = 0.1f,
+            FarPlane = 50f,
+            ViewportWidth = W,
+            ViewportHeight = H
+        };
+        renderer.Scene.Camera.UpdateMatrices(0, enableJitter: false);
+        renderer.Scene.PreserveMainDepthStencil = true;
+
+        // Layer 1 (bit 0): Main world blue wall at z=0
+        // Layer 2 (bit 1): Portal destination bright red wall at z=0.5 (closer, masked strictly to stencil == 1)
+        var blueQuad = content.RegisterMesh(CreateQuadMesh(4.0f, 0.0f));
+        var redQuad = content.RegisterMesh(CreateQuadMesh(4.0f, 0.5f));
+        var blueMat = content.RegisterMaterial(new AibouMaterial { Name = "Blue", BaseColorFactor = new(0.1f, 0.2f, 1.0f, 1f), EmissiveFactor = new(0.05f, 0.1f, 0.9f) });
+        var redMat = content.RegisterMaterial(new AibouMaterial { Name = "Red", BaseColorFactor = new(1.0f, 0.1f, 0.1f, 1f), EmissiveFactor = new(0.95f, 0.05f, 0.05f) });
+
+        renderer.Scene.AddInstance(blueQuad, blueMat, Matrix4x4.Identity, viewMask: 1u << 0);
+        renderer.Scene.AddInstance(redQuad, redMat, Matrix4x4.Identity, viewMask: 1u << 1);
+
+        var baseView = RenderView.FromCamera(in renderer.Scene.Camera);
+        renderer.Scene.ViewCount = 2;
+        renderer.Scene.Views[0] = baseView with { CullMask = 1u << 0, Flags = RenderViewFlags.None };
+        renderer.Scene.Views[1] = baseView with
+        {
+            CullMask = 1u << 1,
+            StencilRef = 1,
+            Flags = RenderViewFlags.StencilTestEqual | RenderViewFlags.NoMotionVectors
+        };
+
+        host.RunFrames(4);
+
+        byte[] rgba = new byte[W * H * 4];
+        Assert.True(rhi.TryReadbackTexture2D(rhi.GetBackBufferTexture(), rgba, out uint rw, out uint rh));
+        Assert.Equal(W, rw);
+        Assert.Equal(H, rh);
+
+        // Center pixel (64, 64) inside stencil == 1 must be predominantly RED
+        int centerIdx = (int)((64 * W + 64) * 4);
+        Assert.True(rgba[centerIdx] > rgba[centerIdx + 2] + 60,
+            $"Expected center pixel inside stencil mask to be red, got RGBA=({rgba[centerIdx]},{rgba[centerIdx + 1]},{rgba[centerIdx + 2]},{rgba[centerIdx + 3]})");
+
+        // Corner pixel (8, 8) outside stencil == 1 must remain predominantly BLUE
+        int cornerIdx = (int)((8 * W + 8) * 4);
+        Assert.True(rgba[cornerIdx + 2] > rgba[cornerIdx] + 60,
+            $"Expected outer pixel outside stencil mask to be blue, got RGBA=({rgba[cornerIdx]},{rgba[cornerIdx + 1]},{rgba[cornerIdx + 2]},{rgba[cornerIdx + 3]})");
+    }
+
+    [Fact]
+    public void MultiViewRenderer_ThreeViewsAndShadowPass_ZeroSteadyStateManagedAllocations()
+    {
+        using IAibouHost host = AibouHostBuilder.Create()
+            .UseD3D12Rhi(o => { o.InitialWidth = 128; o.InitialHeight = 128; o.AdapterPreference = RhiAdapterPreference.Software; })
+            .AddContentSystem()
+            .AddStandard3DRenderer(o => { o.Width = 128; o.Height = 128; })
+            .Build();
+
+        host.Start();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+
+        var quad = content.RegisterMesh(CreateQuadMesh(1.0f, 0f));
+        var mat = content.RegisterMaterial(new AibouMaterial { Name = "Default", BaseColorFactor = Vector4.One });
+        renderer.Scene.AddInstance(quad, mat, Matrix4x4.Identity);
+
+        renderer.Scene.Camera.ViewportWidth = 128;
+        renderer.Scene.Camera.ViewportHeight = 128;
+        renderer.Scene.Camera.UpdateMatrices(0, enableJitter: false);
+        var baseView = RenderView.FromCamera(in renderer.Scene.Camera);
+
+        renderer.Scene.ViewCount = 3;
+        renderer.Scene.Views[0] = baseView;
+        renderer.Scene.Views[1] = baseView with { Flags = RenderViewFlags.NoMotionVectors };
+        renderer.Scene.Views[2] = baseView with { Flags = RenderViewFlags.NoMotionVectors };
+
+        AllocationGate.AssertZeroTotalAllocations(() => host.RunFrames(1), warmupFrames: 15, measuredFrames: 30);
+    }
+
+    [Fact]
+    public void SkinnedMeshRenderer_TwoDistinctInstancesWithDifferentPoses_RenderDistinctPixelRegions()
+    {
+        const uint W = 128;
+        const uint H = 128;
+
+        using IAibouHost host = AibouHostBuilder.Create()
+            .AddSingleton<IDeformationProvider>(new DualPoseDeformationProvider())
+            .UseD3D12Rhi(o => { o.InitialWidth = W; o.InitialHeight = H; o.AdapterPreference = RhiAdapterPreference.Software; })
+            .AddContentSystem()
+            .AddStandard3DRenderer(o => { o.Width = W; o.Height = H; })
+            .Build();
+
+        host.Start();
+        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+
+        renderer.Scene.Camera = new CameraState
+        {
+            Position = new Vector3(0, 0, 5),
+            Target = Vector3.Zero,
+            Up = Vector3.UnitY,
+            FovYRadians = MathF.PI / 3f,
+            NearPlane = 0.1f,
+            FarPlane = 50f,
+            ViewportWidth = W,
+            ViewportHeight = H
+        };
+
+        var skinnedQuad = content.RegisterMesh(CreateQuadMesh(0.75f, 0f, skinned: true));
+        var redMat = content.RegisterMaterial(new AibouMaterial { Name = "SkinRed", BaseColorFactor = new(1, 0, 0, 1), EmissiveFactor = new(0.95f, 0.05f, 0.05f) });
+        var greenMat = content.RegisterMaterial(new AibouMaterial { Name = "SkinGreen", BaseColorFactor = new(0, 1, 0, 1), EmissiveFactor = new(0.05f, 0.95f, 0.05f) });
+
+        // Both instances share the exact same world matrix (Identity); only their partitioned bone palettes move them left vs. right!
+        renderer.Scene.AddInstance(skinnedQuad, redMat, Matrix4x4.Identity, deformation: new DeformationHandle(1));
+        renderer.Scene.AddInstance(skinnedQuad, greenMat, Matrix4x4.Identity, deformation: new DeformationHandle(2));
+
+        host.RunFrames(4);
+
+        byte[] rgba = new byte[W * H * 4];
+        Assert.True(rhi.TryReadbackTexture2D(rhi.GetBackBufferTexture(), rgba, out _, out _));
+
+        // Left region (x=32, y=64) should be RED (pose A: translated -1.4 X)
+        int leftIdx = (int)((64 * W + 32) * 4);
+        int centerIdx = (int)((64 * W + 64) * 4);
+        int rightIdx = (int)((64 * W + 96) * 4);
+        Assert.True(rgba[leftIdx] > rgba[leftIdx + 1] + 50,
+            $"Expected left skinned instance to be red, got L=({rgba[leftIdx]},{rgba[leftIdx + 1]},{rgba[leftIdx + 2]}), C=({rgba[centerIdx]},{rgba[centerIdx + 1]},{rgba[centerIdx + 2]}), R=({rgba[rightIdx]},{rgba[rightIdx + 1]},{rgba[rightIdx + 2]})");
+
+        // Right region (x=96, y=64) should be GREEN (pose B: translated +1.4 X)
+        Assert.True(rgba[rightIdx + 1] > rgba[rightIdx] + 50,
+            $"Expected right skinned instance to be green, got L=({rgba[leftIdx]},{rgba[leftIdx + 1]},{rgba[leftIdx + 2]}), C=({rgba[centerIdx]},{rgba[centerIdx + 1]},{rgba[centerIdx + 2]}), R=({rgba[rightIdx]},{rgba[rightIdx + 1]},{rgba[rightIdx + 2]})");
+    }
+
+    [Fact]
+    public void MainGeometryPass_PointAndSpotLights_IlluminateDarkScene()
+    {
+        const uint W = 128;
+        const uint H = 128;
+
+        using IAibouHost host = AibouHostBuilder.Create()
+            .UseD3D12Rhi(o => { o.InitialWidth = W; o.InitialHeight = H; o.AdapterPreference = RhiAdapterPreference.Software; })
+            .AddContentSystem()
+            .AddStandard3DRenderer(o => { o.Width = W; o.Height = H; })
+            .Build();
+
+        host.Start();
+        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+
+        renderer.Scene.Camera = new CameraState
+        {
+            Position = new Vector3(0, 0, 4),
+            Target = Vector3.Zero,
+            Up = Vector3.UnitY,
+            FovYRadians = MathF.PI / 3f,
+            NearPlane = 0.1f,
+            FarPlane = 50f,
+            ViewportWidth = W,
+            ViewportHeight = H
+        };
+        // Turn off directional sun light so only local lights contribute
+        renderer.Scene.SunLight = new DirectionalLight { Direction = new Vector3(0, -1, 0), Color = Vector3.Zero, Intensity = 0f };
+
+        var wall = content.RegisterMesh(CreateQuadMesh(3.5f, 0f));
+        var whiteMat = content.RegisterMaterial(new AibouMaterial { Name = "WhiteWall", BaseColorFactor = Vector4.One, RoughnessFactor = 0.9f });
+        renderer.Scene.AddInstance(wall, whiteMat, Matrix4x4.Identity);
+
+        host.RunFrames(4);
+        byte[] darkRgba = new byte[W * H * 4];
+        Assert.True(rhi.TryReadbackTexture2D(rhi.GetBackBufferTexture(), darkRgba, out _, out _));
+
+        // Add a bright red PointLight and a bright green SpotLight aimed at the wall
+        renderer.Scene.PointLights[0] = new PointLight
+        {
+            Position = new Vector3(-0.6f, 0f, 1.5f),
+            Range = 8.0f,
+            Color = new Vector3(1f, 0.05f, 0.05f),
+            Intensity = 12.0f
+        };
+        renderer.Scene.PointLightCount = 1;
+
+        renderer.Scene.SpotLights[0] = new SpotLight
+        {
+            Position = new Vector3(0.6f, 0f, 1.8f),
+            Range = 10.0f,
+            Direction = new Vector3(0f, 0f, -1f),
+            InnerCosAngle = MathF.Cos(0.35f),
+            OuterCosAngle = MathF.Cos(0.65f),
+            Color = new Vector3(0.05f, 1f, 0.05f),
+            Intensity = 14.0f
+        };
+        renderer.Scene.SpotLightCount = 1;
+
+        host.RunFrames(4);
+        byte[] litRgba = new byte[W * H * 4];
+        Assert.True(rhi.TryReadbackTexture2D(rhi.GetBackBufferTexture(), litRgba, out _, out _));
+
+        int leftIdx = (int)((64 * W + 44) * 4);
+        int rightIdx = (int)((64 * W + 84) * 4);
+
+        Assert.True(litRgba[leftIdx] > darkRgba[leftIdx] + 40,
+            $"PointLight should significantly brighten red channel: dark={darkRgba[leftIdx]}, lit={litRgba[leftIdx]}");
+        Assert.True(litRgba[rightIdx + 1] > darkRgba[rightIdx + 1] + 40,
+            $"SpotLight should significantly brighten green channel: dark={darkRgba[rightIdx + 1]}, lit={litRgba[rightIdx + 1]}");
+    }
+}

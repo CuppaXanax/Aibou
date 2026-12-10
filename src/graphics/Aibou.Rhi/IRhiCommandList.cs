@@ -13,10 +13,12 @@ public interface IRhiCommandList
     void SetViewport(in RhiViewport viewport);
     void SetScissor(in RhiScissorRect scissor);
     void SetPipeline(RhiPipelineHandle pipeline);
+    void SetStencilReference(uint reference);
     void SetRootConstants(uint rootSlot, ReadOnlySpan<uint> values);
     void SetConstantBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0);
     void SetShaderResourceBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0);
     void SetUnorderedAccessBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0);
+    void SetTexture(uint slot, RhiTextureHandle texture);
     void SetVertexBuffer(uint slot, RhiBufferHandle buffer, uint strideBytes, uint offsetBytes = 0);
     void SetIndexBuffer(RhiBufferHandle buffer, RhiFormat format = RhiFormat.R32_UInt, uint offsetBytes = 0);
 

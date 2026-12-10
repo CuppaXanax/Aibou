@@ -17,4 +17,5 @@ public struct RenderInstance
     public DeformationHandle Deformation;
     public float LodBias;
     public int LastSelectedLod;
+    public uint ViewMask;
 }

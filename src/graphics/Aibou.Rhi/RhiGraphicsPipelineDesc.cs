@@ -12,7 +12,11 @@ public sealed record RhiGraphicsPipelineDesc
     public RhiCullMode CullMode { get; init; } = RhiCullMode.Back;
     public RhiBlendMode BlendMode { get; init; } = RhiBlendMode.Opaque;
     public RhiDepthMode DepthMode { get; init; } = RhiDepthMode.ReadWriteLessEqual;
+    public RhiStencilDesc Stencil { get; init; } = RhiStencilDesc.Disabled;
+    public bool ColorWriteEnabled { get; init; } = true;
     public RhiPrimitiveTopology Topology { get; init; } = RhiPrimitiveTopology.TriangleList;
     public uint RootConstant32BitCount { get; init; } = 32;
+    public string VertexEntryPoint { get; init; } = "MainVS";
+    public string PixelEntryPoint { get; init; } = "MainPS";
     public string? DebugName { get; init; }
 }

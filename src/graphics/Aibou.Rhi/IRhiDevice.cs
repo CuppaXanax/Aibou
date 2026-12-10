@@ -34,6 +34,7 @@ public interface IRhiDevice : IDisposable
     void ConfigureSwapChain(nint windowHandle, uint width, uint height);
     void ResizeSwapChain(uint width, uint height);
     bool HasSwapChain { get; }
+    RhiFormat BackBufferFormat { get; }
     RhiTextureHandle GetBackBufferTexture();
     void Present(bool vsync = true);
 

@@ -1,47 +1,608 @@
+using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 using Aibou.Core.Math;
 
 namespace Aibou.Rhi.WebGpu;
 
 /// <summary>
-/// Implements <see cref="IRhiCommandList"/> by translating Aibou RHI commands to WebGPU render and compute pass encodings via <see cref="IWebGpuNativeBridge"/>.
+/// Implements <see cref="IRhiCommandList"/> by encoding commands into a reusable per-frame byte stream with deferred WebGPU render passes and a dynamic-offset uniform ring.
 /// </summary>
-internal sealed class WebGpuCommandList(IWebGpuNativeBridge bridge, RhiQueueType queueType) : IRhiCommandList
+internal sealed class WebGpuCommandList : IRhiCommandList
 {
-    public RhiQueueType QueueType { get; } = queueType;
+    private const int InitialStreamCapacity = 256 * 1024;
+    private const int MaxColorTargets = 4;
+    private const int RootConstantAlignment = 256;
+
+    private readonly WebGpuRhiDevice _device;
+    private byte[] _stream = new byte[InitialStreamCapacity];
+    private int _writePos;
+
+    // Deferred render pass state (BeginRenderPass is emitted lazily on the first draw, folding pending clears into loadOp)
+    private readonly uint[] _colorTargets = new uint[MaxColorTargets];
+    private readonly bool[] _colorClearFlags = new bool[MaxColorTargets];
+    private readonly Color4[] _colorClearValues = new Color4[MaxColorTargets];
+    private int _colorTargetCount;
+    private uint _depthTarget;
+    private bool _depthClearFlag;
+    private float _depthClearValue = 1.0f;
+    private byte _stencilClearValue;
+    private bool _renderPassOpen;
+    private bool _hasPendingClear;
+
+    // Pending draw-pass state staged before BeginRenderPass opens
+    private bool _hasPendingViewport;
+    private RhiViewport _pendingViewport;
+    private bool _hasPendingScissor;
+    private RhiScissorRect _pendingScissor;
+    private bool _hasPendingPipeline;
+    private uint _pendingPipeline;
+    private bool _hasPendingStencilRef;
+    private uint _pendingStencilRef;
+    private bool _hasPendingRootConstants;
+    private uint _pendingRootConstSlot;
+    private uint _pendingRootConstOffset;
+    private uint _pendingRootConstLength;
+    private bool _hasPendingCb;
+    private uint _pendingCbSlot;
+    private uint _pendingCbHandle;
+    private ulong _pendingCbOffset;
+    private readonly bool[] _hasPendingSrv = new bool[4];
+    private readonly uint[] _pendingSrvHandle = new uint[4];
+    private readonly ulong[] _pendingSrvOffset = new ulong[4];
+    private bool _hasPendingTexture;
+    private uint _pendingTextureSlot;
+    private uint _pendingTextureHandle;
+    private bool _hasPendingVb;
+    private uint _pendingVbSlot;
+    private uint _pendingVbHandle;
+    private uint _pendingVbStride;
+    private uint _pendingVbOffset;
+    private bool _hasPendingIb;
+    private uint _pendingIbHandle;
+    private RhiFormat _pendingIbFormat;
+    private uint _pendingIbOffset;
+
+    public RhiQueueType QueueType { get; }
+
+    public WebGpuCommandList(WebGpuRhiDevice device, RhiQueueType queueType)
+    {
+        _device = device;
+        QueueType = queueType;
+    }
+
+    internal void Reset()
+    {
+        _writePos = 0;
+        _colorTargetCount = 0;
+        _depthTarget = 0;
+        _depthClearFlag = false;
+        _renderPassOpen = false;
+        _hasPendingClear = false;
+        ClearPendingDrawState();
+    }
+
+    internal ReadOnlySpan<byte> FinishAndGetBytes()
+    {
+        CloseRenderPassIfNeeded();
+        return _stream.AsSpan(0, _writePos);
+    }
+
+    private void ClearPendingDrawState()
+    {
+        _hasPendingViewport = false;
+        _hasPendingScissor = false;
+        _hasPendingPipeline = false;
+        _hasPendingStencilRef = false;
+        _hasPendingRootConstants = false;
+        _hasPendingCb = false;
+        for (int i = 0; i < _hasPendingSrv.Length; i++) _hasPendingSrv[i] = false;
+        _hasPendingTexture = false;
+        _hasPendingVb = false;
+        _hasPendingIb = false;
+    }
 
     // WebGPU tracks resource state transitions implicitly per pass
     public void ResourceBarrier(ReadOnlySpan<RhiResourceBarrier> barriers) { }
-    public void SetRenderTargets(ReadOnlySpan<RhiTextureHandle> colorTargets, RhiTextureHandle depthTarget = default) { }
-    public void ClearRenderTarget(RhiTextureHandle target, Color4 color) => bridge.RecordClearRenderTarget(target.Value, color);
-    public void ClearDepthStencil(RhiTextureHandle target, float depth = 1f, byte stencil = 0) { }
-    public void SetViewport(in RhiViewport viewport) { }
-    public void SetScissor(in RhiScissorRect scissor) { }
-    public void SetPipeline(RhiPipelineHandle pipeline) { }
-    public void SetRootConstants(uint rootSlot, ReadOnlySpan<uint> values) { }
-    public void SetConstantBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0) { }
-    public void SetShaderResourceBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0) { }
-    public void SetUnorderedAccessBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0) { }
-    public void SetVertexBuffer(uint slot, RhiBufferHandle buffer, uint strideBytes, uint offsetBytes = 0) { }
-    public void SetIndexBuffer(RhiBufferHandle buffer, RhiFormat format = RhiFormat.R32_UInt, uint offsetBytes = 0) { }
 
-    public void DrawIndexedInstanced(uint indexCount, uint instanceCount = 1, uint startIndex = 0, int baseVertex = 0, uint startInstance = 0) =>
-        bridge.RecordDrawIndexedInstanced(indexCount, instanceCount, startIndex, baseVertex, startInstance);
+    public void SetRenderTargets(ReadOnlySpan<RhiTextureHandle> colorTargets, RhiTextureHandle depthTarget = default)
+    {
+        CloseRenderPassIfNeeded();
 
-    public void DrawInstanced(uint vertexCount, uint instanceCount = 1, uint startVertex = 0, uint startInstance = 0) =>
-        bridge.RecordDrawIndexedInstanced(vertexCount, instanceCount, startVertex, 0, startInstance);
+        _colorTargetCount = System.Math.Min(colorTargets.Length, MaxColorTargets);
+        for (int i = 0; i < _colorTargetCount; i++)
+        {
+            _colorTargets[i] = colorTargets[i].Value;
+            _colorClearFlags[i] = false;
+            _colorClearValues[i] = default;
+        }
+        _depthTarget = depthTarget.Value;
+        _depthClearFlag = false;
+        _depthClearValue = 1.0f;
+        _stencilClearValue = 0;
+        _hasPendingClear = false;
+    }
 
-    public void DrawIndexedIndirect(RhiBufferHandle argsBuffer, uint maxCommandCount, uint argsOffsetBytes = 0) =>
-        bridge.RecordDrawIndexedIndirect(argsBuffer.Value, argsOffsetBytes);
+    public void ClearRenderTarget(RhiTextureHandle target, Color4 color)
+    {
+        if (_renderPassOpen)
+        {
+            // Mid-pass clears are illegal in WebGPU; close the current pass and stage a fresh pass with loadOp = clear.
+            CloseRenderPassIfNeeded();
+        }
 
-    public void DrawIndirect(RhiBufferHandle argsBuffer, uint maxCommandCount = 1, uint argsOffsetBytes = 0) =>
-        bridge.RecordDrawIndexedIndirect(argsBuffer.Value, argsOffsetBytes);
+        for (int i = 0; i < _colorTargetCount; i++)
+        {
+            if (_colorTargets[i] == target.Value)
+            {
+                _colorClearFlags[i] = true;
+                _colorClearValues[i] = color;
+                _hasPendingClear = true;
+                return;
+            }
+        }
 
-    public void Dispatch(uint groupCountX, uint groupCountY, uint groupCountZ) =>
-        bridge.RecordDispatch(groupCountX, groupCountY, groupCountZ);
+        // Implicit target binding when ClearRenderTarget is called without prior SetRenderTargets
+        _colorTargetCount = 1;
+        _colorTargets[0] = target.Value;
+        _colorClearFlags[0] = true;
+        _colorClearValues[0] = color;
+        _depthTarget = 0;
+        _depthClearFlag = false;
+        _hasPendingClear = true;
+    }
 
-    public void DispatchIndirect(RhiBufferHandle argsBuffer, uint argsOffsetBytes = 0) =>
-        bridge.RecordDispatch(1, 1, 1);
+    public void ClearDepthStencil(RhiTextureHandle target, float depth = 1f, byte stencil = 0)
+    {
+        if (_renderPassOpen)
+        {
+            CloseRenderPassIfNeeded();
+        }
 
-    public void CopyBuffer(RhiBufferHandle dst, ulong dstOffset, RhiBufferHandle src, ulong srcOffset, ulong sizeBytes) { }
-    public void CopyTexture(RhiTextureHandle dst, RhiTextureHandle src) { }
+        if (_depthTarget == 0)
+        {
+            _depthTarget = target.Value;
+        }
+
+        if (_depthTarget == target.Value)
+        {
+            _depthClearFlag = true;
+            _depthClearValue = depth;
+            _stencilClearValue = stencil;
+            _hasPendingClear = true;
+        }
+    }
+
+    public void SetViewport(in RhiViewport viewport)
+    {
+        if (_renderPassOpen)
+        {
+            EmitViewport(in viewport);
+        }
+        else
+        {
+            _hasPendingViewport = true;
+            _pendingViewport = viewport;
+        }
+    }
+
+    public void SetScissor(in RhiScissorRect scissor)
+    {
+        if (_renderPassOpen)
+        {
+            EmitScissor(in scissor);
+        }
+        else
+        {
+            _hasPendingScissor = true;
+            _pendingScissor = scissor;
+        }
+    }
+
+    public void SetPipeline(RhiPipelineHandle pipeline)
+    {
+        if (_renderPassOpen)
+        {
+            EmitPipeline(pipeline.Value);
+        }
+        else
+        {
+            _hasPendingPipeline = true;
+            _pendingPipeline = pipeline.Value;
+        }
+    }
+
+    public void SetStencilReference(uint reference)
+    {
+        if (_renderPassOpen)
+        {
+            EmitStencilReference(reference);
+        }
+        else
+        {
+            _hasPendingStencilRef = true;
+            _pendingStencilRef = reference;
+        }
+    }
+
+    public void SetRootConstants(uint rootSlot, ReadOnlySpan<uint> values)
+    {
+        if (values.IsEmpty) return;
+        ReadOnlySpan<byte> bytes = MemoryMarshal.AsBytes(values);
+        uint ringOffset = _device.WriteRootConstantsToRing(bytes, RootConstantAlignment);
+
+        if (_renderPassOpen)
+        {
+            EmitRootConstants(rootSlot, ringOffset, (uint)bytes.Length);
+        }
+        else
+        {
+            _hasPendingRootConstants = true;
+            _pendingRootConstSlot = rootSlot;
+            _pendingRootConstOffset = ringOffset;
+            _pendingRootConstLength = (uint)bytes.Length;
+        }
+    }
+
+    public void SetConstantBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0)
+    {
+        if (_renderPassOpen)
+        {
+            EmitBufferBinding(WebGpuCommandOpcode.SetConstantBuffer, rootSlot, buffer.Value, offsetBytes);
+        }
+        else
+        {
+            _hasPendingCb = true;
+            _pendingCbSlot = rootSlot;
+            _pendingCbHandle = buffer.Value;
+            _pendingCbOffset = offsetBytes;
+        }
+    }
+
+    public void SetShaderResourceBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0)
+    {
+        if (_renderPassOpen)
+        {
+            EmitBufferBinding(WebGpuCommandOpcode.SetShaderResourceBuffer, rootSlot, buffer.Value, offsetBytes);
+        }
+        else if (rootSlot < (uint)_hasPendingSrv.Length)
+        {
+            _hasPendingSrv[rootSlot] = true;
+            _pendingSrvHandle[rootSlot] = buffer.Value;
+            _pendingSrvOffset[rootSlot] = offsetBytes;
+        }
+    }
+
+    public void SetUnorderedAccessBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0)
+    {
+        EmitBufferBinding(WebGpuCommandOpcode.SetUnorderedAccessBuffer, rootSlot, buffer.Value, offsetBytes);
+    }
+
+    public void SetTexture(uint slot, RhiTextureHandle texture)
+    {
+        if (_renderPassOpen)
+        {
+            EmitTexture(slot, texture.Value);
+        }
+        else
+        {
+            _hasPendingTexture = true;
+            _pendingTextureSlot = slot;
+            _pendingTextureHandle = texture.Value;
+        }
+    }
+
+    public void SetVertexBuffer(uint slot, RhiBufferHandle buffer, uint strideBytes, uint offsetBytes = 0)
+    {
+        if (_renderPassOpen)
+        {
+            EmitVertexBuffer(slot, buffer.Value, strideBytes, offsetBytes);
+        }
+        else
+        {
+            _hasPendingVb = true;
+            _pendingVbSlot = slot;
+            _pendingVbHandle = buffer.Value;
+            _pendingVbStride = strideBytes;
+            _pendingVbOffset = offsetBytes;
+        }
+    }
+
+    public void SetIndexBuffer(RhiBufferHandle buffer, RhiFormat format = RhiFormat.R32_UInt, uint offsetBytes = 0)
+    {
+        if (_renderPassOpen)
+        {
+            EmitIndexBuffer(buffer.Value, format, offsetBytes);
+        }
+        else
+        {
+            _hasPendingIb = true;
+            _pendingIbHandle = buffer.Value;
+            _pendingIbFormat = format;
+            _pendingIbOffset = offsetBytes;
+        }
+    }
+
+    public void DrawIndexedInstanced(uint indexCount, uint instanceCount = 1, uint startIndex = 0, int baseVertex = 0, uint startInstance = 0)
+    {
+        EnsureRenderPassOpen();
+        EnsureCapacity(21);
+        _stream[_writePos++] = (byte)WebGpuCommandOpcode.DrawIndexedInstanced;
+        WriteUInt32(indexCount);
+        WriteUInt32(instanceCount);
+        WriteUInt32(startIndex);
+        WriteInt32(baseVertex);
+        WriteUInt32(startInstance);
+    }
+
+    public void DrawInstanced(uint vertexCount, uint instanceCount = 1, uint startVertex = 0, uint startInstance = 0)
+    {
+        EnsureRenderPassOpen();
+        EnsureCapacity(17);
+        _stream[_writePos++] = (byte)WebGpuCommandOpcode.DrawInstanced;
+        WriteUInt32(vertexCount);
+        WriteUInt32(instanceCount);
+        WriteUInt32(startVertex);
+        WriteUInt32(startInstance);
+    }
+
+    public void DrawIndexedIndirect(RhiBufferHandle argsBuffer, uint maxCommandCount, uint argsOffsetBytes = 0)
+    {
+        EnsureRenderPassOpen();
+        EnsureCapacity(13);
+        _stream[_writePos++] = (byte)WebGpuCommandOpcode.DrawIndexedIndirect;
+        WriteUInt32(argsBuffer.Value);
+        WriteUInt32(maxCommandCount);
+        WriteUInt32(argsOffsetBytes);
+    }
+
+    public void DrawIndirect(RhiBufferHandle argsBuffer, uint maxCommandCount = 1, uint argsOffsetBytes = 0)
+    {
+        EnsureRenderPassOpen();
+        EnsureCapacity(13);
+        _stream[_writePos++] = (byte)WebGpuCommandOpcode.DrawIndirect;
+        WriteUInt32(argsBuffer.Value);
+        WriteUInt32(maxCommandCount);
+        WriteUInt32(argsOffsetBytes);
+    }
+
+    public void Dispatch(uint groupCountX, uint groupCountY, uint groupCountZ)
+    {
+        CloseRenderPassIfNeeded();
+        if (_hasPendingPipeline)
+        {
+            EmitPipeline(_pendingPipeline);
+            _hasPendingPipeline = false;
+        }
+        EnsureCapacity(13);
+        _stream[_writePos++] = (byte)WebGpuCommandOpcode.Dispatch;
+        WriteUInt32(groupCountX);
+        WriteUInt32(groupCountY);
+        WriteUInt32(groupCountZ);
+    }
+
+    public void DispatchIndirect(RhiBufferHandle argsBuffer, uint argsOffsetBytes = 0)
+    {
+        CloseRenderPassIfNeeded();
+        if (_hasPendingPipeline)
+        {
+            EmitPipeline(_pendingPipeline);
+            _hasPendingPipeline = false;
+        }
+        EnsureCapacity(9);
+        _stream[_writePos++] = (byte)WebGpuCommandOpcode.DispatchIndirect;
+        WriteUInt32(argsBuffer.Value);
+        WriteUInt32(argsOffsetBytes);
+    }
+
+    public void CopyBuffer(RhiBufferHandle dst, ulong dstOffset, RhiBufferHandle src, ulong srcOffset, ulong sizeBytes)
+    {
+        CloseRenderPassIfNeeded();
+        EnsureCapacity(33);
+        _stream[_writePos++] = (byte)WebGpuCommandOpcode.CopyBuffer;
+        WriteUInt32(dst.Value);
+        WriteUInt64(dstOffset);
+        WriteUInt32(src.Value);
+        WriteUInt64(srcOffset);
+        WriteUInt64(sizeBytes);
+    }
+
+    public void CopyTexture(RhiTextureHandle dst, RhiTextureHandle src)
+    {
+        CloseRenderPassIfNeeded();
+        EnsureCapacity(9);
+        _stream[_writePos++] = (byte)WebGpuCommandOpcode.CopyTexture;
+        WriteUInt32(dst.Value);
+        WriteUInt32(src.Value);
+    }
+
+    private void EnsureRenderPassOpen()
+    {
+        if (_renderPassOpen) return;
+
+        EmitBeginRenderPass();
+        _renderPassOpen = true;
+        _hasPendingClear = false;
+
+        if (_hasPendingViewport) { EmitViewport(in _pendingViewport); _hasPendingViewport = false; }
+        if (_hasPendingScissor) { EmitScissor(in _pendingScissor); _hasPendingScissor = false; }
+        if (_hasPendingPipeline) { EmitPipeline(_pendingPipeline); _hasPendingPipeline = false; }
+        if (_hasPendingStencilRef) { EmitStencilReference(_pendingStencilRef); _hasPendingStencilRef = false; }
+        if (_hasPendingRootConstants) { EmitRootConstants(_pendingRootConstSlot, _pendingRootConstOffset, _pendingRootConstLength); _hasPendingRootConstants = false; }
+        if (_hasPendingCb) { EmitBufferBinding(WebGpuCommandOpcode.SetConstantBuffer, _pendingCbSlot, _pendingCbHandle, _pendingCbOffset); _hasPendingCb = false; }
+        for (int i = 0; i < _hasPendingSrv.Length; i++)
+        {
+            if (_hasPendingSrv[i])
+            {
+                EmitBufferBinding(WebGpuCommandOpcode.SetShaderResourceBuffer, (uint)i, _pendingSrvHandle[i], _pendingSrvOffset[i]);
+                _hasPendingSrv[i] = false;
+            }
+        }
+        if (_hasPendingTexture) { EmitTexture(_pendingTextureSlot, _pendingTextureHandle); _hasPendingTexture = false; }
+        if (_hasPendingVb) { EmitVertexBuffer(_pendingVbSlot, _pendingVbHandle, _pendingVbStride, _pendingVbOffset); _hasPendingVb = false; }
+        if (_hasPendingIb) { EmitIndexBuffer(_pendingIbHandle, _pendingIbFormat, _pendingIbOffset); _hasPendingIb = false; }
+    }
+
+    private void CloseRenderPassIfNeeded()
+    {
+        if (_renderPassOpen)
+        {
+            EnsureCapacity(1);
+            _stream[_writePos++] = (byte)WebGpuCommandOpcode.EndRenderPass;
+            _renderPassOpen = false;
+        }
+        else if (_hasPendingClear)
+        {
+            EmitBeginRenderPass();
+            EnsureCapacity(1);
+            _stream[_writePos++] = (byte)WebGpuCommandOpcode.EndRenderPass;
+            _hasPendingClear = false;
+        }
+    }
+
+    private void EmitBeginRenderPass()
+    {
+        int estimatedBytes = 2 + _colorTargetCount * 21 + 10;
+        EnsureCapacity(estimatedBytes);
+        _stream[_writePos++] = (byte)WebGpuCommandOpcode.BeginRenderPass;
+        _stream[_writePos++] = (byte)_colorTargetCount;
+        for (int i = 0; i < _colorTargetCount; i++)
+        {
+            WriteUInt32(_colorTargets[i]);
+            bool clear = _colorClearFlags[i];
+            _stream[_writePos++] = clear ? (byte)1 : (byte)0;
+            if (clear)
+            {
+                WriteFloat(_colorClearValues[i].R);
+                WriteFloat(_colorClearValues[i].G);
+                WriteFloat(_colorClearValues[i].B);
+                WriteFloat(_colorClearValues[i].A);
+                _colorClearFlags[i] = false;
+            }
+        }
+        WriteUInt32(_depthTarget);
+        if (_depthTarget != 0)
+        {
+            _stream[_writePos++] = _depthClearFlag ? (byte)1 : (byte)0;
+            if (_depthClearFlag)
+            {
+                WriteFloat(_depthClearValue);
+                _stream[_writePos++] = _stencilClearValue;
+                _depthClearFlag = false;
+            }
+        }
+    }
+
+    private void EmitViewport(in RhiViewport vp)
+    {
+        EnsureCapacity(25);
+        _stream[_writePos++] = (byte)WebGpuCommandOpcode.SetViewport;
+        WriteFloat(vp.X);
+        WriteFloat(vp.Y);
+        WriteFloat(vp.Width);
+        WriteFloat(vp.Height);
+        WriteFloat(vp.MinDepth);
+        WriteFloat(vp.MaxDepth);
+    }
+
+    private void EmitScissor(in RhiScissorRect s)
+    {
+        EnsureCapacity(17);
+        _stream[_writePos++] = (byte)WebGpuCommandOpcode.SetScissor;
+        WriteInt32(s.Left);
+        WriteInt32(s.Top);
+        WriteInt32(s.Right);
+        WriteInt32(s.Bottom);
+    }
+
+    private void EmitPipeline(uint handle)
+    {
+        EnsureCapacity(5);
+        _stream[_writePos++] = (byte)WebGpuCommandOpcode.SetPipeline;
+        WriteUInt32(handle);
+    }
+
+    private void EmitStencilReference(uint reference)
+    {
+        EnsureCapacity(5);
+        _stream[_writePos++] = (byte)WebGpuCommandOpcode.SetStencilReference;
+        WriteUInt32(reference);
+    }
+
+    private void EmitRootConstants(uint rootSlot, uint ringOffset, uint byteLength)
+    {
+        EnsureCapacity(13);
+        _stream[_writePos++] = (byte)WebGpuCommandOpcode.SetRootConstants;
+        WriteUInt32(rootSlot);
+        WriteUInt32(ringOffset);
+        WriteUInt32(byteLength);
+    }
+
+    private void EmitBufferBinding(WebGpuCommandOpcode opcode, uint rootSlot, uint handle, ulong offsetBytes)
+    {
+        EnsureCapacity(17);
+        _stream[_writePos++] = (byte)opcode;
+        WriteUInt32(rootSlot);
+        WriteUInt32(handle);
+        WriteUInt64(offsetBytes);
+    }
+
+    private void EmitTexture(uint slot, uint handle)
+    {
+        EnsureCapacity(9);
+        _stream[_writePos++] = (byte)WebGpuCommandOpcode.SetTexture;
+        WriteUInt32(slot);
+        WriteUInt32(handle);
+    }
+
+    private void EmitVertexBuffer(uint slot, uint handle, uint strideBytes, uint offsetBytes)
+    {
+        EnsureCapacity(17);
+        _stream[_writePos++] = (byte)WebGpuCommandOpcode.SetVertexBuffer;
+        WriteUInt32(slot);
+        WriteUInt32(handle);
+        WriteUInt32(strideBytes);
+        WriteUInt32(offsetBytes);
+    }
+
+    private void EmitIndexBuffer(uint handle, RhiFormat format, uint offsetBytes)
+    {
+        EnsureCapacity(10);
+        _stream[_writePos++] = (byte)WebGpuCommandOpcode.SetIndexBuffer;
+        WriteUInt32(handle);
+        _stream[_writePos++] = (byte)format;
+        WriteUInt32(offsetBytes);
+    }
+
+    private void EnsureCapacity(int additionalBytes)
+    {
+        int required = _writePos + additionalBytes;
+        if (required <= _stream.Length) return;
+        int newSize = _stream.Length * 2;
+        while (newSize < required) newSize *= 2;
+        Array.Resize(ref _stream, newSize);
+    }
+
+    private void WriteUInt32(uint value)
+    {
+        BinaryPrimitives.WriteUInt32LittleEndian(_stream.AsSpan(_writePos, 4), value);
+        _writePos += 4;
+    }
+
+    private void WriteInt32(int value)
+    {
+        BinaryPrimitives.WriteInt32LittleEndian(_stream.AsSpan(_writePos, 4), value);
+        _writePos += 4;
+    }
+
+    private void WriteUInt64(ulong value)
+    {
+        BinaryPrimitives.WriteUInt64LittleEndian(_stream.AsSpan(_writePos, 8), value);
+        _writePos += 8;
+    }
+
+    private void WriteFloat(float value)
+    {
+        BinaryPrimitives.WriteSingleLittleEndian(_stream.AsSpan(_writePos, 4), value);
+        _writePos += 4;
+    }
 }

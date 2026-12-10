@@ -2,9 +2,13 @@
   <PropertyGroup>
     <AssemblyName>Aibou.Rhi.WebGpu</AssemblyName>
     <RootNamespace>Aibou.Rhi.WebGpu</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\core\Aibou.Core\Aibou.Core.csproj" />
     <ProjectReference Include="..\Aibou.Rhi\Aibou.Rhi.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="wwwroot\aibou-webgpu.js" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

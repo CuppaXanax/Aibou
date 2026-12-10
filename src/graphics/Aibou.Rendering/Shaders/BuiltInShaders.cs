@@ -22,6 +22,14 @@ public static class BuiltInShaders
         uint   Pad2;
     };
 
+    struct LocalLightData
+    {
+        float4 PositionAndRange;
+        float4 ColorAndIntensity;
+        float4 DirectionAndType;
+        float4 SpotAngles;
+    };
+
     cbuffer FrameConstants : register(b1, space0)
     {
         float4x4 ViewProj;
@@ -32,11 +40,17 @@ public static class BuiltInShaders
         float4 CameraPos;
         float4 LightDir;
         float4 LightColor; // xyz=color, w=intensity
+        float4 LocalLightCounts; // x=count, y=noMotionVectors
+        LocalLightData LocalLights[16];
     };
 
     StructuredBuffer<float4x4> CurrBones : register(t0, space0);
     StructuredBuffer<float4x4> PrevBones : register(t1, space0);
+    #ifdef AIBOU_WEBGPU
+    Texture2D<float4> BaseColorTex : register(t0, space1);
+    #else
     Texture2D<float4> BindlessTextures[] : register(t0, space1);
+    #endif
     SamplerState LinearWrap : register(s0, space0);
 
     struct VSInput
@@ -86,9 +100,9 @@ public static class BuiltInShaders
         float4x4 skinCurr = ComputeSkinMatrix(CurrBones, input.Bones, input.Weights, boneCount);
         float4x4 skinPrev = ComputeSkinMatrix(PrevBones, input.Bones, input.Weights, boneCount);
 
-        float4 worldPos = mul(mul(float4(localPos, 1.0), skinCurr), World);
-        float4 prevWorldPos = mul(mul(float4(localPos, 1.0), skinPrev), PrevWorld);
-        float3 worldNormal = normalize(mul(mul(input.Normal, (float3x3)skinCurr), (float3x3)World));
+        float4 worldPos = mul(mul(skinCurr, float4(localPos, 1.0)), World);
+        float4 prevWorldPos = mul(mul(skinPrev, float4(localPos, 1.0)), PrevWorld);
+        float3 worldNormal = normalize(mul(mul((float3x3)skinCurr, input.Normal), (float3x3)World));
 
         o.Position = mul(worldPos, ViewProj);
         o.WorldPos = worldPos.xyz;
@@ -105,7 +119,11 @@ public static class BuiltInShaders
         float4 albedo = BaseColor;
         if (BaseColorTexIdx != 0xFFFFFFFFu)
         {
+            #ifdef AIBOU_WEBGPU
+            float4 texSample = BaseColorTex.Sample(LinearWrap, input.TexCoord);
+            #else
             float4 texSample = BindlessTextures[NonUniformResourceIndex(BaseColorTexIdx)].Sample(LinearWrap, input.TexCoord);
+            #endif
             // Convert sRGB texture sample to linear for HDR lighting
             albedo.rgb *= pow(max(texSample.rgb, 0.0), 2.2);
             albedo.a *= texSample.a;
@@ -164,11 +182,42 @@ public static class BuiltInShaders
             color = direct + ambient;
         }
 
+        // Forward-shaded local point and spot lights (up to 16)
+        uint localCount = min((uint)LocalLightCounts.x, 16u);
+        for (uint li = 0u; li < localCount; li++)
+        {
+            LocalLightData light = LocalLights[li];
+            float3 toLight = light.PositionAndRange.xyz - input.WorldPos;
+            float dist = length(toLight);
+            float range = max(light.PositionAndRange.w, 0.001);
+            if (dist < range)
+            {
+                float3 Lloc = toLight / max(dist, 0.0001);
+                float ratio = dist / range;
+                float att = saturate(1.0 - ratio * ratio);
+                att = (att * att) / max(dist * dist + 1.0, 1.0);
+                if (light.DirectionAndType.w > 0.5)
+                {
+                    float spotCos = dot(-Lloc, normalize(light.DirectionAndType.xyz));
+                    att *= smoothstep(light.SpotAngles.y, light.SpotAngles.x, spotCos);
+                }
+                float locNdotL = max(dot(N, Lloc), 0.0);
+                color += (albedo.rgb / 3.14159265) * light.ColorAndIntensity.rgb * light.ColorAndIntensity.w * locNdotL * att;
+            }
+        }
+
         o.HdrColor = float4(color, albedo.a);
 
-        float2 currNdc = input.CurrClip.xy / max(abs(input.CurrClip.w), 0.0001);
-        float2 prevNdc = input.PrevClip.xy / max(abs(input.PrevClip.w), 0.0001);
-        o.MotionVector = (currNdc - prevNdc) * 0.5;
+        if (LocalLightCounts.y > 0.5)
+        {
+            o.MotionVector = float2(0.0, 0.0);
+        }
+        else
+        {
+            float2 currNdc = input.CurrClip.xy / max(abs(input.CurrClip.w), 0.0001);
+            float2 prevNdc = input.PrevClip.xy / max(abs(input.PrevClip.w), 0.0001);
+            o.MotionVector = (currNdc - prevNdc) * 0.5;
+        }
         return o;
     }
 
@@ -176,7 +225,7 @@ public static class BuiltInShaders
     {
         uint boneCount = (uint)MToonParams.w;
         float4x4 skinCurr = ComputeSkinMatrix(CurrBones, input.Bones, input.Weights, boneCount);
-        float4 worldPos = mul(mul(float4(input.Position, 1.0), skinCurr), World);
+        float4 worldPos = mul(mul(skinCurr, float4(input.Position, 1.0)), World);
         return mul(worldPos, LightViewProj);
     }
     """;
@@ -190,7 +239,11 @@ public static class BuiltInShaders
         float TimeSeconds;
     };
 
+    #ifdef AIBOU_WEBGPU
+    Texture2D<float4> HdrTexture : register(t0, space1);
+    #else
     Texture2D<float4> BindlessTextures[] : register(t0, space1);
+    #endif
     SamplerState LinearClamp : register(s1, space0);
 
     struct VSOut
@@ -220,7 +273,11 @@ public static class BuiltInShaders
 
     float4 PostPS(VSOut input) : SV_TARGET0
     {
+        #ifdef AIBOU_WEBGPU
+        float3 hdr = HdrTexture.Sample(LinearClamp, input.UV).rgb;
+        #else
         float3 hdr = BindlessTextures[NonUniformResourceIndex(HdrTextureIndex)].Sample(LinearClamp, input.UV).rgb;
+        #endif
         float3 mapped = AcesFilm(hdr * Exposure);
 
         // Subtle vignette

@@ -14,4 +14,6 @@ public sealed class RendererOptions
     public uint ShadowMapSize { get; set; } = 1024;
     public bool EnableTemporalJitter { get; set; } = true;
     public bool UseDefault3DPasses { get; set; } = true;
+    public int MaxDrawsPerFrame { get; set; } = 4096;
+    public int MaxSceneInstances { get; set; } = 8192;
 }

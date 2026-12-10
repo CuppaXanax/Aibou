@@ -141,7 +141,10 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
     public void ClearDepthStencil(RhiTextureHandle target, float depth = 1f, byte stencil = 0)
     {
         var dsv = _device.GetDsvHandle(target);
-        Native->ClearDepthStencilView(dsv, D3D12_CLEAR_FLAG_DEPTH, depth, stencil, 0, null);
+        var flags = _device.GetTextureFormat(target) == RhiFormat.D24_UNorm_S8_UInt
+            ? D3D12_CLEAR_FLAG_DEPTH | D3D12_CLEAR_FLAG_STENCIL
+            : D3D12_CLEAR_FLAG_DEPTH;
+        Native->ClearDepthStencilView(dsv, flags, depth, stencil, 0, null);
     }
 
     public void SetViewport(in RhiViewport viewport)
@@ -190,6 +193,8 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
         }
     }
 
+    public void SetStencilReference(uint reference) => Native->OMSetStencilRef(reference);
+
     public void SetRootConstants(uint rootSlot, ReadOnlySpan<uint> values)
     {
         if (values.IsEmpty) return;
@@ -227,6 +232,11 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
             Native->SetComputeRootUnorderedAccessView(rootSlot, gpuAddr);
         else
             Native->SetGraphicsRootUnorderedAccessView(rootSlot, gpuAddr);
+    }
+
+    public void SetTexture(uint slot, RhiTextureHandle texture)
+    {
+        // Direct3D 12 uses bindless SRV descriptor heap indices passed via root constants.
     }
 
     public void SetVertexBuffer(uint slot, RhiBufferHandle buffer, uint strideBytes, uint offsetBytes = 0)

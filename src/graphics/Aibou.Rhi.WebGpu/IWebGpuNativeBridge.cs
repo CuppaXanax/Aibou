@@ -3,12 +3,13 @@ using Aibou.Core.Math;
 namespace Aibou.Rhi.WebGpu;
 
 /// <summary>
-/// Abstracts the underlying WebGPU host binding (browser JSInterop <c>navigator.gpu</c> or native Dawn / wgpu-native) for <see cref="WebGpuRhiDevice"/>.
+/// Abstracts the underlying WebGPU host binding (browser JSInterop <c>navigator.gpu</c> or headless test bridge) for <see cref="WebGpuRhiDevice"/>.
 /// </summary>
 public interface IWebGpuNativeBridge : IDisposable
 {
     string AdapterName { get; }
     bool IsSoftwareAdapter { get; }
+    RhiFormat PreferredCanvasFormat { get; }
 
     void CreateBuffer(uint handle, in RhiBufferDesc desc);
     void DestroyBuffer(uint handle);
@@ -24,9 +25,6 @@ public interface IWebGpuNativeBridge : IDisposable
 
     void ConfigureSurface(string canvasId, uint width, uint height);
     void BeginFrame();
-    void RecordClearRenderTarget(uint textureHandle, Color4 color);
-    void RecordDrawIndexedInstanced(uint indexCount, uint instanceCount, uint startIndex, int baseVertex, uint startInstance);
-    void RecordDrawIndexedIndirect(uint argsBufferHandle, uint argsOffsetBytes);
-    void RecordDispatch(uint x, uint y, uint z);
+    void SubmitCommandStream(ReadOnlySpan<byte> commandStream);
     void SubmitAndPresent();
 }

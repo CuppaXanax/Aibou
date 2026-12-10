@@ -122,6 +122,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
     public ulong CurrentFrameIndex => _currentFrameIndex;
     public int FrameLatency => 3;
     public bool HasSwapChain => _swapChain != null;
+    public RhiFormat BackBufferFormat => RhiFormat.R8G8B8A8_UNorm;
     public double LastGpuFrameTimeMs { get; private set; }
     public int PendingDeferredReleases => _deferredReleaseCount;
 
@@ -1174,19 +1175,16 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
                         },
                         DepthClipEnable = BOOL.TRUE
                     },
-                    BlendState = CreateBlendDesc(desc.BlendMode),
-                    DepthStencilState = new D3D12_DEPTH_STENCIL_DESC
-                    {
-                        DepthEnable = desc.DepthMode != RhiDepthMode.Disabled ? BOOL.TRUE : BOOL.FALSE,
-                        DepthWriteMask = desc.DepthMode == RhiDepthMode.ReadWriteLessEqual ? D3D12_DEPTH_WRITE_MASK_ALL : D3D12_DEPTH_WRITE_MASK_ZERO,
-                        DepthFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL
-                    },
+                    BlendState = CreateBlendDesc(desc.BlendMode, desc.ColorWriteEnabled),
+                    DepthStencilState = CreateDepthStencilDesc(desc.DepthMode, desc.Stencil),
                     SampleMask = uint.MaxValue,
                     PrimitiveTopologyType = desc.Topology == RhiPrimitiveTopology.LineList
                         ? D3D12_PRIMITIVE_TOPOLOGY_TYPE_LINE
                         : D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE,
                     NumRenderTargets = (uint)desc.ColorTargetFormats.Length,
-                    DSVFormat = desc.DepthMode != RhiDepthMode.Disabled ? ToDxgiFormat(desc.DepthTargetFormat) : DXGI_FORMAT_UNKNOWN,
+                    DSVFormat = (desc.DepthMode != RhiDepthMode.Disabled || desc.Stencil.Enabled)
+                        ? ToDxgiFormat(desc.DepthTargetFormat)
+                        : DXGI_FORMAT_UNKNOWN,
                     SampleDesc = new DXGI_SAMPLE_DESC { Count = 1, Quality = 0 }
                 };
 
@@ -1458,6 +1456,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
     internal ref readonly BufferEntry GetBufferInfo(RhiBufferHandle h) => ref _buffers[h.Value];
     internal ulong GetBufferGpuAddress(RhiBufferHandle h) => _buffers[h.Value].Resource->GetGPUVirtualAddress();
     internal ID3D12Resource* GetTextureResource(RhiTextureHandle h) => _textures[h.Value].Resource;
+    internal RhiFormat GetTextureFormat(RhiTextureHandle h) => _textures[h.Value].Format;
     internal D3D12_CPU_DESCRIPTOR_HANDLE GetRtvHandle(RhiTextureHandle h) => GetRtvCpuHandle(_textures[h.Value].RtvIndex);
     internal D3D12_CPU_DESCRIPTOR_HANDLE GetDsvHandle(RhiTextureHandle h) => GetDsvCpuHandle(_textures[h.Value].DsvIndex);
     internal ref readonly PipelineEntry GetPipeline(RhiPipelineHandle h) => ref _pipelines[h.Value];
@@ -1480,11 +1479,64 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         return new D3D12_CPU_DESCRIPTOR_HANDLE { ptr = start.ptr + (nuint)(index * (int)_dsvDescriptorSize) };
     }
 
-    private static D3D12_BLEND_DESC CreateBlendDesc(RhiBlendMode mode)
+    private static D3D12_DEPTH_STENCIL_DESC CreateDepthStencilDesc(RhiDepthMode depthMode, RhiStencilDesc stencil)
+    {
+        var faceOp = new D3D12_DEPTH_STENCILOP_DESC
+        {
+            StencilFailOp = ToD3D12StencilOp(stencil.FailOp),
+            StencilDepthFailOp = ToD3D12StencilOp(stencil.DepthFailOp),
+            StencilPassOp = ToD3D12StencilOp(stencil.PassOp),
+            StencilFunc = ToD3D12CompareFunc(stencil.Compare)
+        };
+
+        return new D3D12_DEPTH_STENCIL_DESC
+        {
+            DepthEnable = depthMode != RhiDepthMode.Disabled ? BOOL.TRUE : BOOL.FALSE,
+            DepthWriteMask = (depthMode == RhiDepthMode.ReadWriteLessEqual || depthMode == RhiDepthMode.WriteAlways)
+                ? D3D12_DEPTH_WRITE_MASK_ALL
+                : D3D12_DEPTH_WRITE_MASK_ZERO,
+            DepthFunc = depthMode == RhiDepthMode.WriteAlways
+                ? D3D12_COMPARISON_FUNC_ALWAYS
+                : D3D12_COMPARISON_FUNC_LESS_EQUAL,
+            StencilEnable = stencil.Enabled ? BOOL.TRUE : BOOL.FALSE,
+            StencilReadMask = stencil.ReadMask,
+            StencilWriteMask = stencil.WriteMask,
+            FrontFace = faceOp,
+            BackFace = faceOp
+        };
+    }
+
+    private static D3D12_COMPARISON_FUNC ToD3D12CompareFunc(RhiCompareFunc func) => func switch
+    {
+        RhiCompareFunc.Never => D3D12_COMPARISON_FUNC_NEVER,
+        RhiCompareFunc.Less => D3D12_COMPARISON_FUNC_LESS,
+        RhiCompareFunc.Equal => D3D12_COMPARISON_FUNC_EQUAL,
+        RhiCompareFunc.LessEqual => D3D12_COMPARISON_FUNC_LESS_EQUAL,
+        RhiCompareFunc.Greater => D3D12_COMPARISON_FUNC_GREATER,
+        RhiCompareFunc.NotEqual => D3D12_COMPARISON_FUNC_NOT_EQUAL,
+        RhiCompareFunc.GreaterEqual => D3D12_COMPARISON_FUNC_GREATER_EQUAL,
+        _ => D3D12_COMPARISON_FUNC_ALWAYS
+    };
+
+    private static D3D12_STENCIL_OP ToD3D12StencilOp(RhiStencilOp op) => op switch
+    {
+        RhiStencilOp.Zero => D3D12_STENCIL_OP.D3D12_STENCIL_OP_ZERO,
+        RhiStencilOp.Replace => D3D12_STENCIL_OP.D3D12_STENCIL_OP_REPLACE,
+        RhiStencilOp.IncrementClamp => D3D12_STENCIL_OP.D3D12_STENCIL_OP_INCR_SAT,
+        RhiStencilOp.DecrementClamp => D3D12_STENCIL_OP.D3D12_STENCIL_OP_DECR_SAT,
+        RhiStencilOp.Invert => D3D12_STENCIL_OP.D3D12_STENCIL_OP_INVERT,
+        RhiStencilOp.IncrementWrap => D3D12_STENCIL_OP.D3D12_STENCIL_OP_INCR,
+        RhiStencilOp.DecrementWrap => D3D12_STENCIL_OP.D3D12_STENCIL_OP_DECR,
+        _ => D3D12_STENCIL_OP.D3D12_STENCIL_OP_KEEP
+    };
+
+    private static D3D12_BLEND_DESC CreateBlendDesc(RhiBlendMode mode, bool colorWriteEnabled)
     {
         var desc = new D3D12_BLEND_DESC();
         ref var rt = ref desc.RenderTarget[0];
-        rt.RenderTargetWriteMask = (byte)D3D12_COLOR_WRITE_ENABLE.D3D12_COLOR_WRITE_ENABLE_ALL;
+        rt.RenderTargetWriteMask = colorWriteEnabled
+            ? (byte)D3D12_COLOR_WRITE_ENABLE.D3D12_COLOR_WRITE_ENABLE_ALL
+            : (byte)0;
         if (mode == RhiBlendMode.AlphaBlend)
         {
             rt.BlendEnable = BOOL.TRUE;

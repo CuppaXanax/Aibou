@@ -1,15 +1,5 @@
 using System.Numerics;
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using Aibou.Abstractions;
-using Aibou.Content;
-using Aibou.Content.Assets;
-using Aibou.Core;
-using Aibou.Core.Hosting;
-using Aibou.Core.Math;
-using Aibou.Rendering.RenderGraph;
-using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
 
 namespace Aibou.Rendering;
 
@@ -24,4 +14,6 @@ internal struct FrameConstantBlock
     public Vector4 CameraPos;
     public Vector4 LightDir;
     public Vector4 LightColor;
+    public Vector4 LocalLightCounts; // x=count, y=noMotionVectors
+    public LocalLightArray LocalLights;
 }

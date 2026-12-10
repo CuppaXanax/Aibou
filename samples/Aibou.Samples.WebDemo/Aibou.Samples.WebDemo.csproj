@@ -39,4 +39,8 @@
     <NativeFileReference Include="$(JoltCWasmLibDir)\joltc.a" />
     <NativeFileReference Include="$(JoltCWasmLibDir)\libJolt.a" />
   </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="..\..\src\graphics\Aibou.Rhi.WebGpu\wwwroot\aibou-webgpu.js" Link="wwwroot\aibou-webgpu.js" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

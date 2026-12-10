@@ -8,4 +8,7 @@
     <ProjectReference Include="..\Aibou.Rhi\Aibou.Rhi.csproj" />
     <ProjectReference Include="..\..\core\Aibou.Content\Aibou.Content.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Shaders\Generated\*.wgsl" />
+  </ItemGroup>
 </Project>

@@ -8,13 +8,34 @@ namespace Aibou.Rhi.WebGpu;
 /// </summary>
 public sealed class WebGpuRhiDevice : IRhiDevice
 {
+    private const int RootConstantRingCapacity = 4224 * 256; // 4,224 x 256 B dynamic-offset uniform ring slots (headroom above 4096 draws + shadow/post)
+
+    private sealed class BufferStaging
+    {
+        public readonly byte[] Shadow;
+        public int DirtyMin;
+        public int DirtyMax;
+        public bool IsDirty;
+
+        public BufferStaging(int sizeBytes)
+        {
+            Shadow = new byte[sizeBytes];
+        }
+    }
+
     private readonly IWebGpuNativeBridge _bridge;
     private readonly MemoryBudgetTracker? _budgets;
     private readonly string _canvasId;
     private readonly WebGpuCommandList _graphicsCmd;
     private readonly WebGpuCommandList _computeCmd;
+    private readonly byte[] _rootConstantRingCpu = new byte[RootConstantRingCapacity];
+    private readonly RhiBufferHandle _rootConstantRingGpu;
+    private int _rootConstantRingCursor;
 
     private readonly Dictionary<uint, ulong> _bufferSizes = new();
+    private readonly Dictionary<uint, BufferStaging> _bufferStaging = new();
+    private uint[] _dirtyBufferIds = new uint[32];
+    private int _dirtyBufferCount;
     private readonly Dictionary<uint, BindlessDescriptorIndex> _bufferBindless = new();
     private readonly Dictionary<uint, BindlessDescriptorIndex> _textureBindless = new();
     private readonly Dictionary<uint, BindlessDescriptorIndex> _textureUavBindless = new();
@@ -34,6 +55,7 @@ public sealed class WebGpuRhiDevice : IRhiDevice
     public ulong CurrentFrameIndex => _frameIndex;
     public int FrameLatency => 2;
     public bool HasSwapChain => true;
+    public RhiFormat BackBufferFormat => _bridge.PreferredCanvasFormat;
     public double LastGpuFrameTimeMs => 0.0;
     public int PendingDeferredReleases => 0;
 
@@ -45,8 +67,8 @@ public sealed class WebGpuRhiDevice : IRhiDevice
         _width = options.InitialWidth;
         _height = options.InitialHeight;
 
-        _graphicsCmd = new WebGpuCommandList(_bridge, RhiQueueType.Graphics);
-        _computeCmd = new WebGpuCommandList(_bridge, RhiQueueType.Compute);
+        _graphicsCmd = new WebGpuCommandList(this, RhiQueueType.Graphics);
+        _computeCmd = new WebGpuCommandList(this, RhiQueueType.Compute);
 
         Capabilities = new RhiDeviceCapabilities(
             _bridge.AdapterName,
@@ -61,7 +83,26 @@ public sealed class WebGpuRhiDevice : IRhiDevice
             SupportsWaveOps: false);
 
         _bridge.ConfigureSurface(_canvasId, _width, _height);
-        _backBuffer = CreateTexture(new RhiTextureDesc(_width, _height, RhiFormat.B8G8R8A8_UNorm, RhiTextureUsage.RenderTarget, DebugName: "WebGpuSwapChain"));
+        _rootConstantRingGpu = CreateBuffer(new RhiBufferDesc(
+            RootConstantRingCapacity,
+            RhiBufferUsage.Constant | RhiBufferUsage.CopyDst,
+            RhiHeapType.Upload,
+            DebugName: "WebGpuRootConstantRing"));
+        _backBuffer = CreateTexture(new RhiTextureDesc(_width, _height, BackBufferFormat, RhiTextureUsage.RenderTarget, DebugName: "WebGpuSwapChain"));
+    }
+
+    internal uint WriteRootConstantsToRing(ReadOnlySpan<byte> payload, int alignment)
+    {
+        int alignedSize = (payload.Length + (alignment - 1)) & ~(alignment - 1);
+        if (_rootConstantRingCursor + alignedSize > _rootConstantRingCpu.Length)
+        {
+            _rootConstantRingCursor = 0;
+        }
+
+        int offset = _rootConstantRingCursor;
+        payload.CopyTo(_rootConstantRingCpu.AsSpan(offset, payload.Length));
+        _rootConstantRingCursor += alignedSize;
+        return (uint)offset;
     }
 
     public RhiBufferHandle CreateBuffer(in RhiBufferDesc desc)
@@ -80,13 +121,56 @@ public sealed class WebGpuRhiDevice : IRhiDevice
         if (_bufferSizes.Remove(handle.Value, out ulong size))
         {
             _bridge.DestroyBuffer(handle.Value);
+            _bufferStaging.Remove(handle.Value);
             _bufferBindless.Remove(handle.Value);
             _budgets?.RecordRelease(MemoryDomain.GpuResident, (long)size);
         }
     }
 
-    public void UploadBufferData<T>(RhiBufferHandle handle, ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) where T : unmanaged =>
-        _bridge.WriteBuffer(handle.Value, MemoryMarshal.AsBytes(data), dstOffsetBytes);
+    public void UploadBufferData<T>(RhiBufferHandle handle, ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) where T : unmanaged
+    {
+        ReadOnlySpan<byte> bytes = MemoryMarshal.AsBytes(data);
+        if (bytes.IsEmpty) return;
+
+        if (!_bufferSizes.TryGetValue(handle.Value, out ulong bufSize))
+        {
+            _bridge.WriteBuffer(handle.Value, bytes, dstOffsetBytes);
+            return;
+        }
+
+        int offset = (int)dstOffsetBytes;
+        int end = offset + bytes.Length;
+        if (offset < 0 || (ulong)end > bufSize || bufSize > int.MaxValue)
+        {
+            _bridge.WriteBuffer(handle.Value, bytes, dstOffsetBytes);
+            return;
+        }
+
+        if (!_bufferStaging.TryGetValue(handle.Value, out var staging))
+        {
+            staging = new BufferStaging((int)bufSize);
+            _bufferStaging[handle.Value] = staging;
+        }
+
+        bytes.CopyTo(staging.Shadow.AsSpan(offset, bytes.Length));
+
+        if (!staging.IsDirty)
+        {
+            staging.IsDirty = true;
+            staging.DirtyMin = offset;
+            staging.DirtyMax = end;
+            if (_dirtyBufferCount == _dirtyBufferIds.Length)
+            {
+                Array.Resize(ref _dirtyBufferIds, _dirtyBufferIds.Length * 2);
+            }
+            _dirtyBufferIds[_dirtyBufferCount++] = handle.Value;
+        }
+        else
+        {
+            if (offset < staging.DirtyMin) staging.DirtyMin = offset;
+            if (end > staging.DirtyMax) staging.DirtyMax = end;
+        }
+    }
 
     public RhiTextureHandle CreateTexture(in RhiTextureDesc desc)
     {
@@ -137,13 +221,49 @@ public sealed class WebGpuRhiDevice : IRhiDevice
     public void BeginFrame()
     {
         _frameIndex++;
+        _rootConstantRingCursor = 0;
         _bridge.BeginFrame();
     }
 
-    public IRhiCommandList AcquireCommandList(RhiQueueType queueType = RhiQueueType.Graphics) =>
-        queueType == RhiQueueType.Compute ? _computeCmd : _graphicsCmd;
+    public IRhiCommandList AcquireCommandList(RhiQueueType queueType = RhiQueueType.Graphics)
+    {
+        var list = queueType == RhiQueueType.Compute ? _computeCmd : _graphicsCmd;
+        list.Reset();
+        return list;
+    }
 
-    public void Submit(IRhiCommandList commandList) { }
+    public void Submit(IRhiCommandList commandList)
+    {
+        FlushDirtyBuffers();
+
+        if (_rootConstantRingCursor > 0)
+        {
+            _bridge.WriteBuffer(_rootConstantRingGpu.Value, _rootConstantRingCpu.AsSpan(0, _rootConstantRingCursor), 0);
+        }
+
+        if (commandList is WebGpuCommandList webGpuCmd)
+        {
+            _bridge.SubmitCommandStream(webGpuCmd.FinishAndGetBytes());
+        }
+    }
+
+    private void FlushDirtyBuffers()
+    {
+        for (int i = 0; i < _dirtyBufferCount; i++)
+        {
+            uint id = _dirtyBufferIds[i];
+            if (_bufferStaging.TryGetValue(id, out var staging) && staging.IsDirty)
+            {
+                int len = staging.DirtyMax - staging.DirtyMin;
+                if (len > 0)
+                {
+                    _bridge.WriteBuffer(id, staging.Shadow.AsSpan(staging.DirtyMin, len), (ulong)staging.DirtyMin);
+                }
+                staging.IsDirty = false;
+            }
+        }
+        _dirtyBufferCount = 0;
+    }
     public void EndFrame() { }
     public void WaitIdle() { }
 

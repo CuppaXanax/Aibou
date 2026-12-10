@@ -1,0 +1,270 @@
+using System.Numerics;
+using System.Text;
+using System.Text.RegularExpressions;
+using Aibou.Content;
+using Aibou.Content.Assets;
+using Aibou.Core.Hosting;
+using Aibou.Core.Math;
+using Aibou.Platform.Web;
+using Aibou.Rendering;
+using Aibou.Rendering.Shaders;
+using Aibou.Rhi;
+using Aibou.Rhi.WebGpu;
+using Xunit;
+
+namespace Aibou.UnitTests;
+
+[Collection("AllocationGate")]
+public sealed class MultiViewAndWebGpuTests
+{
+    [Fact]
+    public void CameraMath_CreateObliqueProjection_MapsClipPlaneToNdcZeroAndClipsPointsBehind()
+    {
+        var proj = Matrix4x4.CreatePerspectiveFieldOfView(MathF.PI / 3f, 16f / 9f, 0.1f, 100f);
+
+        // View-space oblique clip plane facing the camera (+Z normal in RH view space) at z = -5
+        // Plane equation: dot(N, P) + d = 0 => 0*x + 0*y + 1*z + 5 = 0 => z = -5
+        Vector3 n = Vector3.Normalize(new Vector3(0.25f, -0.15f, 1.0f));
+        var pointOnPlane = new Vector3(0f, 0f, -5.0f);
+        float d = -Vector3.Dot(n, pointOnPlane);
+        var planeView = new Vector4(n, d);
+
+        Matrix4x4 oblique = CameraMath.CreateObliqueProjection(in proj, planeView);
+
+        // Multiple points ON the plane must map to NDC z ≈ 0
+        Vector3 tangent1 = Vector3.Normalize(Vector3.Cross(n, Vector3.UnitY));
+        Vector3 tangent2 = Vector3.Normalize(Vector3.Cross(n, tangent1));
+        for (int i = -2; i <= 2; i++)
+        {
+            Vector3 p = pointOnPlane + tangent1 * (i * 0.6f) + tangent2 * (i * 0.3f);
+            Vector4 clip = Vector4.Transform(new Vector4(p, 1f), oblique);
+            float ndcZ = clip.Z / clip.W;
+            Assert.InRange(ndcZ, -1e-4f, 1e-4f);
+        }
+
+        // Points between camera and the oblique near clip plane (in +n direction toward camera) have NDC z < 0 (clipped)
+        Vector3 behindPortal = pointOnPlane + n * 1.5f;
+        Vector4 behindClip = Vector4.Transform(new Vector4(behindPortal, 1f), oblique);
+        Assert.True(behindClip.Z / behindClip.W < 0f);
+
+        // Points beyond the portal plane (in -n direction into the visible portal room) have NDC z > 0 (visible)
+        Vector3 beyondPortal = pointOnPlane - n * 2.0f;
+        Vector4 beyondClip = Vector4.Transform(new Vector4(beyondPortal, 1f), oblique);
+        Assert.True(beyondClip.Z / beyondClip.W > 0f);
+    }
+
+    [Fact]
+    public void RenderScene_ThousandSpawnDespawnCycles_ReturnsToBaselineAndRejectsStaleHandles()
+    {
+        var scene = new RenderScene(maxInstances: 64);
+        var mesh = new AssetHandle<AibouMesh>(1, 1);
+        var mat = new AssetHandle<AibouMaterial>(1, 1);
+
+        // Baseline persistent instance
+        uint baselineId = scene.AddInstance(mesh, mat, Matrix4x4.Identity);
+        Assert.Equal(1, scene.ActiveInstanceCount);
+
+        for (int cycle = 0; cycle < 1000; cycle++)
+        {
+            uint tempId = scene.AddInstance(mesh, mat, Matrix4x4.CreateTranslation(cycle, 0, 0));
+            Assert.Equal(2, scene.ActiveInstanceCount);
+            Assert.True(scene.TryGetInstance(tempId, out _));
+            Assert.True(scene.RemoveInstance(tempId));
+            Assert.Equal(1, scene.ActiveInstanceCount);
+
+            // Stale handle must be rejected immediately and even after slot reuse
+            Assert.False(scene.RemoveInstance(tempId));
+            Assert.False(scene.TryGetInstance(tempId, out _));
+            Assert.False(scene.UpdateTransform(tempId, Matrix4x4.Identity));
+        }
+
+        Assert.Equal(1, scene.ActiveInstanceCount);
+        Assert.True(scene.TryGetInstance(baselineId, out _));
+    }
+
+    [Fact]
+    public void WebGpuCommandList_DeferredRenderPassDynamicRingStencilAndTextureBindings_EncodeAndDecodeCleanly()
+    {
+        var bridge = new NullWebGpuBridge { PreferredCanvasFormat = RhiFormat.R8G8B8A8_UNorm };
+        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions
+        {
+            InitialWidth = 320,
+            InitialHeight = 180,
+            Bridge = bridge
+        });
+
+        Assert.Equal(RhiFormat.R8G8B8A8_UNorm, device.BackBufferFormat);
+
+        var depthTex = device.CreateTexture(new RhiTextureDesc(320, 180, RhiFormat.D24_UNorm_S8_UInt, RhiTextureUsage.DepthStencil));
+        var sampleTex = device.CreateTexture(new RhiTextureDesc(64, 64, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.ShaderResource));
+
+        device.BeginFrame();
+        var cmd = device.AcquireCommandList(RhiQueueType.Graphics);
+
+        cmd.SetRenderTargets([device.GetBackBufferTexture()], depthTex);
+        cmd.ClearRenderTarget(device.GetBackBufferTexture(), Color4.CornflowerBlue);
+        cmd.ClearDepthStencil(depthTex, 1.0f, 0);
+        cmd.SetStencilReference(1);
+        cmd.SetTexture(0, sampleTex);
+
+        Span<uint> constants1 = [1u, 2u, 3u, 4u];
+        Span<uint> constants2 = [5u, 6u, 7u, 8u];
+        cmd.SetRootConstants(0, constants1);
+        cmd.DrawInstanced(3);
+
+        cmd.SetStencilReference(2);
+        cmd.SetRootConstants(0, constants2);
+        cmd.DrawInstanced(3);
+
+        device.Submit(cmd);
+        device.Present();
+
+        Assert.Equal(1, bridge.SubmittedCommandStreams);
+        Assert.True(bridge.LastCommandStreamBytes > 0);
+        Assert.Equal(1, bridge.RecordedRenderPasses); // Deferred BeginRenderPass folded both clears into 1 pass
+        Assert.Equal(1, bridge.RecordedColorClears);
+        Assert.Equal(1, bridge.RecordedDepthStencilClears);
+        Assert.Equal(2, bridge.RecordedDrawCalls);
+        Assert.Equal(2, bridge.RecordedStencilRefs);
+        Assert.Equal(2u, bridge.LastStencilRef);
+        Assert.Equal(1, bridge.RecordedTextureBinds);
+        Assert.Equal(sampleTex.Value, bridge.LastBoundTextureHandle);
+        Assert.Equal(2, bridge.RecordedRootConstantCalls);
+        Assert.Equal(256u, bridge.LastRootConstantRingOffset); // 256-byte aligned dynamic-offset ring slot 1
+    }
+
+    [Fact]
+    public void PrecompiledWgslShaderCompiler_AndRendererSubsystem_RunOnWebGpuAtZeroSteadyStateAllocations()
+    {
+        var compiler = new PrecompiledWgslShaderCompiler();
+
+        // Verify WGSL twins exist and preserve entry-point & feature parity with HLSL BuiltInShaders
+        var mainResult = compiler.Compile(new ShaderCompileRequest("AibouMainVS", BuiltInShaders.MainSceneHlsl, "VSMain", ShaderStage.Vertex));
+        var postResult = compiler.Compile(new ShaderCompileRequest("AibouPostPS", BuiltInShaders.PostProcessHlsl, "PSPost", ShaderStage.Pixel));
+        string mainWgsl = Encoding.UTF8.GetString(mainResult.Bytecode);
+        string postWgsl = Encoding.UTF8.GetString(postResult.Bytecode);
+        Assert.Contains("fn MainVS", mainWgsl);
+        Assert.Contains("fn MainPS", mainWgsl);
+        Assert.Contains("LocalLights", mainWgsl);
+        Assert.Contains("fn PostVS", postWgsl);
+        Assert.Contains("fn PostPS", postWgsl);
+
+        var bridge = new NullWebGpuBridge { PreferredCanvasFormat = RhiFormat.R8G8B8A8_UNorm };
+        using var host = AibouHostBuilder.Create()
+            .UseWebPlatform(o => { o.Width = 320; o.Height = 180; })
+            .UseWebGpuRhi(o => { o.InitialWidth = 320; o.InitialHeight = 180; o.Bridge = bridge; })
+            .AddContentSystem()
+            .AddStandard3DRenderer(o => { o.Width = 320; o.Height = 180; })
+            .Build();
+
+        host.Start();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+
+        // Post pipeline must target IRhiDevice.BackBufferFormat (B8 fix)
+        Assert.NotNull(bridge.LastGraphicsPipelineDesc);
+        Assert.Equal(RhiFormat.R8G8B8A8_UNorm, bridge.LastGraphicsPipelineDesc!.ColorTargetFormats[0]);
+
+        var mesh = content.RegisterMesh(new AibouMesh
+        {
+            Name = "UnitTri",
+            Vertices =
+            [
+                new AibouVertex { Position = new(-0.5f, -0.5f, 0f), Normal = Vector3.UnitZ },
+                new AibouVertex { Position = new(0.5f, -0.5f, 0f), Normal = Vector3.UnitZ },
+                new AibouVertex { Position = new(0f, 0.5f, 0f), Normal = Vector3.UnitZ },
+            ],
+            Indices = [0, 1, 2],
+            Bounds = new BoundingBox(new(-0.5f, -0.5f, 0f), new(0.5f, 0.5f, 0f))
+        });
+        var mat = content.RegisterMaterial(new AibouMaterial { Name = "White", BaseColorFactor = Vector4.One });
+        renderer.Scene.AddInstance(mesh, mat, Matrix4x4.Identity);
+
+        // Steady-state zero-allocation verification
+        AllocationGate.AssertZeroTotalAllocations(() => host.RunFrames(1), warmupFrames: 15, measuredFrames: 30);
+        Assert.True(bridge.RecordedDrawCalls >= 30);
+    }
+
+    [Fact]
+    public void WebGpuJs_FormatMap_MatchesRhiFormatEnumOneToOne()
+    {
+        string? dir = AppContext.BaseDirectory;
+        string? jsPath = null;
+        while (!string.IsNullOrEmpty(dir))
+        {
+            string candidate = Path.Combine(dir, "src", "graphics", "Aibou.Rhi.WebGpu", "wwwroot", "aibou-webgpu.js");
+            if (File.Exists(candidate))
+            {
+                jsPath = candidate;
+                break;
+            }
+            dir = Directory.GetParent(dir)?.FullName;
+        }
+
+        Assert.NotNull(jsPath);
+        string js = File.ReadAllText(jsPath!);
+
+        var blockMatch = Regex.Match(js, @"const\s+FORMAT_MAP\s*=\s*\{(?<body>[\s\S]*?)\};");
+        Assert.True(blockMatch.Success, "FORMAT_MAP block not found in aibou-webgpu.js");
+
+        var actual = new Dictionary<int, string>();
+        foreach (Match m in Regex.Matches(blockMatch.Groups["body"].Value, @"(\d+)\s*:\s*(null|'[^']+')"))
+        {
+            int key = int.Parse(m.Groups[1].Value);
+            string val = m.Groups[2].Value.Trim('\'');
+            actual[key] = val;
+        }
+
+        var expected = new Dictionary<RhiFormat, string>
+        {
+            [RhiFormat.Unknown] = "null",
+            [RhiFormat.R8G8B8A8_UNorm] = "rgba8unorm",
+            [RhiFormat.R8G8B8A8_UNorm_Srgb] = "rgba8unorm-srgb",
+            [RhiFormat.B8G8R8A8_UNorm] = "bgra8unorm",
+            [RhiFormat.R16G16B16A16_Float] = "rgba16float",
+            [RhiFormat.R16G16_Float] = "rg16float",
+            [RhiFormat.R32G32B32A32_Float] = "rgba32float",
+            [RhiFormat.R32_Float] = "r32float",
+            [RhiFormat.D32_Float] = "depth32float",
+            [RhiFormat.D24_UNorm_S8_UInt] = "depth24plus-stencil8",
+            [RhiFormat.R16_UInt] = "r16uint",
+            [RhiFormat.R32_UInt] = "r32uint",
+        };
+
+        var allEnumValues = Enum.GetValues<RhiFormat>();
+        Assert.Equal(allEnumValues.Length, actual.Count);
+        foreach (RhiFormat fmt in allEnumValues)
+        {
+            int id = (int)fmt;
+            Assert.True(actual.TryGetValue(id, out string? jsFormat), $"Missing FORMAT_MAP entry for RhiFormat.{fmt} ({id})");
+            Assert.Equal(expected[fmt], jsFormat);
+        }
+    }
+
+    [Fact]
+    public void WebGpuRhiDevice_UploadBufferData_CoalescesDirtyWritesPerBufferUntilSubmit()
+    {
+        var bridge = new NullWebGpuBridge();
+        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions
+        {
+            InitialWidth = 320,
+            InitialHeight = 180,
+            Bridge = bridge
+        });
+
+        var buf = device.CreateBuffer(new RhiBufferDesc(4096, RhiBufferUsage.Constant, RhiHeapType.Upload));
+        device.BeginFrame();
+        var cmd = device.AcquireCommandList(RhiQueueType.Graphics);
+
+        Span<uint> chunk = [1u, 2u, 3u, 4u];
+        device.UploadBufferData<uint>(buf, chunk, 0);
+        device.UploadBufferData<uint>(buf, chunk, 256);
+        device.UploadBufferData<uint>(buf, chunk, 512);
+        device.UploadBufferData<uint>(buf, chunk, 768);
+
+        Assert.Equal(0, bridge.BufferWrites);
+
+        device.Submit(cmd);
+        Assert.Equal(1, bridge.BufferWrites);
+    }
+}

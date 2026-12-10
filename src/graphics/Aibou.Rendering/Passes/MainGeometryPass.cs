@@ -25,7 +25,7 @@ internal sealed class MainGeometryPass(RendererOptions options) : IRenderPass
         _motionVectors = builder.DeclareTransientTexture("MotionVectors", new RhiTextureDesc(
             width, height, RhiFormat.R16G16_Float, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "MotionVectors"));
         _sceneDepth = builder.DeclareTransientTexture("SceneDepth", new RhiTextureDesc(
-            width, height, RhiFormat.D32_Float, RhiTextureUsage.DepthStencil, DebugName: "SceneDepth"));
+            width, height, RhiFormat.D24_UNorm_S8_UInt, RhiTextureUsage.DepthStencil, DebugName: "SceneDepth"));
 
         builder.UseTexture(_hdrColor, RhiResourceState.RenderTarget);
         builder.UseTexture(_motionVectors, RhiResourceState.RenderTarget);
@@ -43,9 +43,36 @@ internal sealed class MainGeometryPass(RendererOptions options) : IRenderPass
         ctx.Renderer.SetMainRenderTargets(ctx.CommandList, hdr, mv, depth);
         ctx.CommandList.ClearRenderTarget(hdr, Color4.CornflowerBlue);
         ctx.CommandList.ClearRenderTarget(mv, Color4.Transparent);
-        ctx.CommandList.ClearDepthStencil(depth);
-        ctx.CommandList.SetViewport(new RhiViewport(0, 0, w, h));
-        ctx.CommandList.SetScissor(new RhiScissorRect(0, 0, (int)w, (int)h));
-        ctx.Renderer.ExecuteSceneDraws(ctx, shadowOnly: false);
+        if (!ctx.Scene.PreserveMainDepthStencil)
+        {
+            ctx.CommandList.ClearDepthStencil(depth, 1.0f, 0);
+        }
+
+        if (ctx.Scene.ViewCount <= 0)
+        {
+            var defaultView = RenderView.FromCamera(in ctx.Scene.Camera);
+            ctx.CommandList.SetViewport(new RhiViewport(0, 0, w, h));
+            ctx.CommandList.SetScissor(new RhiScissorRect(0, 0, (int)w, (int)h));
+            ctx.Renderer.ExecuteViewDraws(ctx, in defaultView, viewBit: 1u, shadowOnly: false);
+            return;
+        }
+
+        int viewCount = System.Math.Min(ctx.Scene.ViewCount, RenderScene.MaxViews);
+        for (int v = 0; v < viewCount; v++)
+        {
+            ref readonly var view = ref ctx.Scene.Views[v];
+            var vp = view.Viewport.Width > 0f && view.Viewport.Height > 0f
+                ? view.Viewport
+                : new RhiViewport(0, 0, w, h);
+            var scissor = new RhiScissorRect(
+                (int)vp.X,
+                (int)vp.Y,
+                (int)(vp.X + vp.Width),
+                (int)(vp.Y + vp.Height));
+
+            ctx.CommandList.SetViewport(in vp);
+            ctx.CommandList.SetScissor(in scissor);
+            ctx.Renderer.ExecuteViewDraws(ctx, in view, viewBit: 1u << v, shadowOnly: false);
+        }
     }
 }

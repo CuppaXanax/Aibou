@@ -7,93 +7,141 @@ using Aibou.Core;
 namespace Aibou.Rendering;
 
 /// <summary>
-/// Stores active renderable mesh instances, camera state, and scene lighting in fixed-capacity storage decoupled from any gameplay object model.
+/// Stores active renderable mesh instances, multi-view camera configurations, and scene lighting in fixed-capacity storage with O(1) generational handles.
 /// </summary>
 public sealed class RenderScene
 {
-    public const int MaxInstances = 512;
-    private readonly RenderInstance[] _instances = new RenderInstance[MaxInstances];
-    private uint _nextId = 1;
+    public const int DefaultMaxInstances = 8192;
+    public const int MaxInstances = DefaultMaxInstances;
+    public const int MaxViews = 8;
+    public const int MaxLocalLights = 16;
+
+    private readonly RenderInstance[] _instances;
+    private readonly ushort[] _generations;
+    private readonly int[] _freeSlots;
+    private int _freeTop;
+    private int _highWater;
     private int _activeCount;
 
     public CameraState Camera = CameraState.CreateDefault();
     public DirectionalLight SunLight = DirectionalLight.CreateDefault();
+    public readonly RenderView[] Views = new RenderView[MaxViews];
+    public int ViewCount;
+    public readonly PointLight[] PointLights = new PointLight[MaxLocalLights];
+    public int PointLightCount;
+    public readonly SpotLight[] SpotLights = new SpotLight[MaxLocalLights];
+    public int SpotLightCount;
+    public bool PreserveMainDepthStencil;
+
+    public int Capacity => _instances.Length;
     public int ActiveInstanceCount => _activeCount;
+
+    public RenderScene(int maxInstances = DefaultMaxInstances)
+    {
+        int capacity = System.Math.Clamp(maxInstances, 1, 65535);
+        _instances = new RenderInstance[capacity];
+        _generations = new ushort[capacity];
+        _freeSlots = new int[capacity];
+        Array.Fill(_generations, (ushort)1);
+    }
 
     public uint AddInstance(
         AssetHandle<AibouMesh> mesh,
         AssetHandle<AibouMaterial> material,
         in Matrix4x4 worldMatrix,
         DeformationHandle deformation = default,
-        float lodBias = 1.0f)
+        float lodBias = 1.0f,
+        uint viewMask = uint.MaxValue)
     {
-        for (int i = 0; i < MaxInstances; i++)
+        int slot;
+        if (_freeTop > 0)
         {
-            if (!_instances[i].Active)
-            {
-                uint id = _nextId++;
-                _instances[i] = new RenderInstance
-                {
-                    Id = id,
-                    Active = true,
-                    Mesh = mesh,
-                    Material = material,
-                    WorldMatrix = worldMatrix,
-                    PreviousWorldMatrix = worldMatrix,
-                    Deformation = deformation,
-                    LodBias = lodBias,
-                    LastSelectedLod = 0
-                };
-                _activeCount++;
-                return id;
-            }
+            slot = _freeSlots[--_freeTop];
         }
-        throw new InvalidOperationException("RenderScene instance capacity exhausted.");
+        else if (_highWater < _instances.Length)
+        {
+            slot = _highWater++;
+        }
+        else
+        {
+            throw new InvalidOperationException("RenderScene instance capacity exhausted.");
+        }
+
+        ushort gen = _generations[slot];
+        uint id = ((uint)gen << 16) | (uint)slot;
+        _instances[slot] = new RenderInstance
+        {
+            Id = id,
+            Active = true,
+            Mesh = mesh,
+            Material = material,
+            WorldMatrix = worldMatrix,
+            PreviousWorldMatrix = worldMatrix,
+            Deformation = deformation,
+            LodBias = lodBias,
+            LastSelectedLod = 0,
+            ViewMask = viewMask
+        };
+        _activeCount++;
+        return id;
     }
 
     public bool RemoveInstance(uint instanceId)
     {
-        for (int i = 0; i < MaxInstances; i++)
-        {
-            if (_instances[i].Active && _instances[i].Id == instanceId)
-            {
-                _instances[i] = default;
-                _activeCount--;
-                return true;
-            }
-        }
-        return false;
+        if (!TryResolveSlot(instanceId, out int slot))
+            return false;
+
+        _instances[slot] = default;
+        ushort nextGen = (ushort)(_generations[slot] + 1);
+        if (nextGen == 0) nextGen = 1;
+        _generations[slot] = nextGen;
+        _freeSlots[_freeTop++] = slot;
+        _activeCount--;
+        return true;
     }
 
     public bool UpdateTransform(uint instanceId, in Matrix4x4 newWorldMatrix)
     {
-        for (int i = 0; i < MaxInstances; i++)
-        {
-            if (_instances[i].Active && _instances[i].Id == instanceId)
-            {
-                _instances[i].PreviousWorldMatrix = _instances[i].WorldMatrix;
-                _instances[i].WorldMatrix = newWorldMatrix;
-                return true;
-            }
-        }
-        return false;
+        if (!TryResolveSlot(instanceId, out int slot))
+            return false;
+
+        _instances[slot].PreviousWorldMatrix = _instances[slot].WorldMatrix;
+        _instances[slot].WorldMatrix = newWorldMatrix;
+        return true;
+    }
+
+    public bool SetViewMask(uint instanceId, uint viewMask)
+    {
+        if (!TryResolveSlot(instanceId, out int slot))
+            return false;
+
+        _instances[slot].ViewMask = viewMask;
+        return true;
     }
 
     public bool TryGetInstance(uint instanceId, out RenderInstance instance)
     {
-        for (int i = 0; i < MaxInstances; i++)
+        if (!TryResolveSlot(instanceId, out int slot))
         {
-            if (_instances[i].Active && _instances[i].Id == instanceId)
-            {
-                instance = _instances[i];
-                return true;
-            }
+            instance = default;
+            return false;
         }
-        instance = default;
-        return false;
+
+        instance = _instances[slot];
+        return true;
     }
 
-    public Span<RenderInstance> GetInstancesSpan() => _instances.AsSpan();
+    public Span<RenderInstance> GetInstancesSpan() => _instances.AsSpan(0, _highWater);
+
+    private bool TryResolveSlot(uint instanceId, out int slot)
+    {
+        slot = (int)(instanceId & 0xFFFFu);
+        if ((uint)slot >= (uint)_highWater)
+            return false;
+
+        ref var inst = ref _instances[slot];
+        return inst.Active && inst.Id == instanceId;
+    }
 
     public static int SelectLod(AibouMesh mesh, in Matrix4x4 worldMatrix, in CameraState camera, float lodBias)
     {
