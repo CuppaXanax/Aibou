@@ -6,6 +6,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <WasmMainJSPath>wwwroot/main.js</WasmMainJSPath>
     <WasmEnableSIMD>true</WasmEnableSIMD>
+    <WasmAllowUndefinedSymbols Condition="'$(IsPublishing)' != 'true'">true</WasmAllowUndefinedSymbols>
     <RunAOTCompilation>false</RunAOTCompilation>
     <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
   </PropertyGroup>
