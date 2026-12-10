@@ -65,8 +65,8 @@ async function boot() {
         const app = exports.Aibou.Samples.WebDemo.WebDemoApp;
 
         app.Initialize(canvas.width, canvas.height);
-        const entityCount = app.GetEntityCount();
-        statusEl.textContent = 'Running (.NET 11 WASM + WebGPU)';
+        const cores = app.GetProcessorCount();
+        statusEl.textContent = `Running (.NET 11 MT-WASM: ${cores} cores, SharedArrayBuffer=${window.crossOriginIsolated})`;
 
         // Wire HUD controls
         document.getElementById('btn-wave').onclick = () => app.SetPattern(0);

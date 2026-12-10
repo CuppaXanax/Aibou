@@ -30,10 +30,21 @@ public static partial class WebDemoApp
 
     private static readonly List<(PhysicsBodyHandle Body, Vector3 Scale, Vector3 Color)> _physicsBodies = [];
     private static readonly float[] _cameraData = new float[20];
-    private static readonly float[] _instanceData = new float[SwarmSimulationSystem.EntityCount * 20];
+    private static readonly float[][] _instanceBuffers =
+    [
+        new float[SwarmSimulationSystem.EntityCount * 20],
+        new float[SwarmSimulationSystem.EntityCount * 20]
+    ];
+    private static volatile int _readBufIdx;
+    private static volatile int _publishedCount;
+    private static volatile int _requestedPattern;
+    private static volatile int _patternChanged;
+    private static volatile int _cannonRequests;
+    private static volatile int _pausedFlag;
+    private static volatile bool _physicsMode;
+    private static double _lastSimMs;
     private static float _elapsed;
-    private static bool _physicsMode;
-    private static bool _physicsPaused;
+    private static Thread? _simThread;
 
     [JSExport]
     public static void Initialize(int width, int height)
@@ -62,34 +73,123 @@ public static partial class WebDemoApp
         _host.Start();
         _rhi = _host.Services.GetRequiredService<IRhiDevice>();
         _world = _host.Services.GetRequiredService<Aibou.World.World>();
-        _physics = _host.Services.GetRequiredService<IPhysicsWorld3D>();
         _world.AddSystem(_swarm);
         _swarm.SpawnSwarm(_world);
 
         _cameraBuf = _rhi.CreateBuffer(new RhiBufferDesc(256, RhiBufferUsage.Constant, RhiHeapType.Upload));
         _instanceBuf = _rhi.CreateBuffer(new RhiBufferDesc(
-            (ulong)(_instanceData.Length * sizeof(float)),
+            (ulong)(SwarmSimulationSystem.EntityCount * 20 * sizeof(float)),
             RhiBufferUsage.ShaderResource,
             RhiHeapType.Upload,
             80));
+
+        // Start dedicated Coordinator Web Worker thread so Jolt's pthread pool & Atomics.wait never block the browser UI thread
+        _simThread = new Thread(SimulationWorkerLoop) { IsBackground = true, Name = "AibouSimCoordinator" };
+        _simThread.Start();
     }
 
     [JSExport]
     public static void SetPattern(int pattern)
     {
-        if (pattern == 3)
-        {
-            _physicsMode = true;
-            ResetJoltTower();
-            return;
-        }
-        _physicsMode = false;
-        if (_swarm is not null)
-            _swarm.Pattern = pattern;
+        _requestedPattern = pattern;
+        Interlocked.Exchange(ref _patternChanged, 1);
     }
 
     [JSExport]
-    public static void FireCannonball()
+    public static void FireCannonball() => Interlocked.Increment(ref _cannonRequests);
+
+    [JSExport]
+    public static void TogglePause() => Interlocked.Exchange(ref _pausedFlag, _pausedFlag == 0 ? 1 : 0);
+
+    private static void SimulationWorkerLoop()
+    {
+        if (_host is null || _world is null || _swarm is null) return;
+        _physics = _host.Services.GetRequiredService<IPhysicsWorld3D>();
+
+        while (true)
+        {
+            long t0 = Stopwatch.GetTimestamp();
+
+            if (Interlocked.Exchange(ref _patternChanged, 0) != 0)
+            {
+                int pat = _requestedPattern;
+                if (pat == 3)
+                {
+                    _physicsMode = true;
+                    ResetJoltTower();
+                }
+                else
+                {
+                    _physicsMode = false;
+                    _swarm.Pattern = pat;
+                }
+            }
+
+            while (Interlocked.Decrement(ref _cannonRequests) >= 0)
+                SpawnCannonball();
+            Interlocked.Exchange(ref _cannonRequests, 0);
+
+            bool paused = _pausedFlag != 0;
+            _swarm.Paused = paused;
+            if (!paused) _elapsed += 1f / 60f;
+
+            int writeIdx = 1 - _readBufIdx;
+            float[] dstBuf = _instanceBuffers[writeIdx];
+            int drawCount;
+
+            if (_physicsMode && _physics is not null)
+            {
+                if (!paused) _physics.Step(1f / 60f);
+
+                drawCount = _physicsBodies.Count;
+                for (int i = 0; i < drawCount; i++)
+                {
+                    var (body, scale, col) = _physicsBodies[i];
+                    Vector3 p = _physics.GetPosition(body);
+                    Quaternion r = _physics.GetRotation(body);
+                    Matrix4x4 m = Matrix4x4.CreateScale(scale) * Matrix4x4.CreateFromQuaternion(r) * Matrix4x4.CreateTranslation(p);
+                    int dst = i * 20;
+                    MemoryMarshal.Cast<Matrix4x4, float>(MemoryMarshal.CreateReadOnlySpan(ref m, 1))
+                        .CopyTo(dstBuf.AsSpan(dst, 16));
+                    dstBuf[dst + 16] = col.X;
+                    dstBuf[dst + 17] = col.Y;
+                    dstBuf[dst + 18] = col.Z;
+                    dstBuf[dst + 19] = 1.0f;
+                }
+            }
+            else
+            {
+                _host.RunFrames(1);
+                _world.Transforms.PropagateWorldMatrices();
+
+                var entities = _swarm.Entities;
+                var transforms = _world.Transforms;
+                drawCount = entities.Length;
+                for (int i = 0; i < drawCount; i++)
+                {
+                    Matrix4x4 m = transforms.GetWorldMatrix(entities[i].SlotIndex);
+                    int dst = i * 20;
+                    MemoryMarshal.Cast<Matrix4x4, float>(MemoryMarshal.CreateReadOnlySpan(ref m, 1))
+                        .CopyTo(dstBuf.AsSpan(dst, 16));
+
+                    float h = ((float)(i % SwarmSimulationSystem.GridSide) / SwarmSimulationSystem.GridSide + _elapsed * 0.06f) % 1.0f;
+                    float v = (float)(i / SwarmSimulationSystem.GridSide) / SwarmSimulationSystem.GridSide;
+                    dstBuf[dst + 16] = 0.45f + 0.50f * MathF.Sin(h * 6.2831f + 0.0f);
+                    dstBuf[dst + 17] = 0.45f + 0.50f * MathF.Sin(h * 6.2831f + 2.094f);
+                    dstBuf[dst + 18] = 0.55f + 0.40f * MathF.Sin(v * 6.2831f + 4.188f);
+                    dstBuf[dst + 19] = 1.0f;
+                }
+            }
+
+            _publishedCount = drawCount;
+            _readBufIdx = writeIdx;
+            _lastSimMs = (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency;
+
+            Thread.Sleep(16);
+        }
+    }
+
+    private static void SpawnCannonball()
     {
         if (_physics is null || !_physicsMode || _physicsBodies.Count >= SwarmSimulationSystem.EntityCount)
             return;
@@ -100,13 +200,6 @@ public static partial class WebDemoApp
         _physicsBodies.Add((ball, new Vector3(2.2f), new Vector3(0.98f, 0.32f, 0.18f)));
     }
 
-    [JSExport]
-    public static void TogglePause()
-    {
-        if (_physicsMode) _physicsPaused = !_physicsPaused;
-        else if (_swarm is not null) _swarm.Paused = !_swarm.Paused;
-    }
-
     private static void ResetJoltTower()
     {
         if (_physics is null) return;
@@ -114,11 +207,9 @@ public static partial class WebDemoApp
             _physics.DestroyBody(_physicsBodies[i].Body);
         _physicsBodies.Clear();
 
-        // Ground slab
         var floor = _physics.CreateBody(RigidBody3DDesc.StaticBox(new Vector3(0f, -0.5f, 0f), new Vector3(18f, 0.5f, 18f)));
         _physicsBodies.Add((floor, new Vector3(36f, 1f, 36f), new Vector3(0.20f, 0.25f, 0.34f)));
 
-        // 4 x 12 x 4 = 192 dynamic Jolt 3D crates
         for (int y = 0; y < 12; y++)
         {
             for (int z = 0; z < 4; z++)
@@ -138,13 +229,10 @@ public static partial class WebDemoApp
     [JSExport]
     public static double StepFrame(float dt, float yaw, float pitch, float distance, int width, int height)
     {
-        if (_host is null || _rhi is null || _world is null || _swarm is null)
-            return 0.0;
+        if (_rhi is null) return 0.0;
+        int drawCount = _publishedCount;
+        if (drawCount <= 0) return _lastSimMs;
 
-        long t0 = Stopwatch.GetTimestamp();
-        _elapsed += dt;
-
-        // 1. Pack camera ViewProjection matrix
         float aspect = MathF.Max(0.1f, (float)width / MathF.Max(1, height));
         float cp = MathF.Cos(pitch);
         var target = _physicsMode ? new Vector3(0f, 4.5f, 0f) : Vector3.Zero;
@@ -162,57 +250,11 @@ public static partial class WebDemoApp
         _cameraData[18] = camPos.Z;
         _cameraData[19] = _elapsed;
 
-        int drawCount;
-        if (_physicsMode && _physics is not null)
-        {
-            // Step real Jolt 3D C++ solver statically linked inside dotnet.native.wasm
-            if (!_physicsPaused)
-                _physics.Step(1f / 60f);
+        float[] srcBuf = _instanceBuffers[_readBufIdx];
 
-            drawCount = _physicsBodies.Count;
-            for (int i = 0; i < drawCount; i++)
-            {
-                var (body, scale, col) = _physicsBodies[i];
-                Vector3 p = _physics.GetPosition(body);
-                Quaternion r = _physics.GetRotation(body);
-                Matrix4x4 m = Matrix4x4.CreateScale(scale) * Matrix4x4.CreateFromQuaternion(r) * Matrix4x4.CreateTranslation(p);
-                int dst = i * 20;
-                MemoryMarshal.Cast<Matrix4x4, float>(MemoryMarshal.CreateReadOnlySpan(ref m, 1))
-                    .CopyTo(_instanceData.AsSpan(dst, 16));
-                _instanceData[dst + 16] = col.X;
-                _instanceData[dst + 17] = col.Y;
-                _instanceData[dst + 18] = col.Z;
-                _instanceData[dst + 19] = 1.0f;
-            }
-        }
-        else
-        {
-            _host.RunFrames(1);
-            _world.Transforms.PropagateWorldMatrices();
-
-            var entities = _swarm.Entities;
-            var transforms = _world.Transforms;
-            drawCount = entities.Length;
-            for (int i = 0; i < drawCount; i++)
-            {
-                Matrix4x4 m = transforms.GetWorldMatrix(entities[i].SlotIndex);
-                int dst = i * 20;
-                MemoryMarshal.Cast<Matrix4x4, float>(MemoryMarshal.CreateReadOnlySpan(ref m, 1))
-                    .CopyTo(_instanceData.AsSpan(dst, 16));
-
-                float h = ((float)(i % SwarmSimulationSystem.GridSide) / SwarmSimulationSystem.GridSide + _elapsed * 0.06f) % 1.0f;
-                float v = (float)(i / SwarmSimulationSystem.GridSide) / SwarmSimulationSystem.GridSide;
-                _instanceData[dst + 16] = 0.45f + 0.50f * MathF.Sin(h * 6.2831f + 0.0f);
-                _instanceData[dst + 17] = 0.45f + 0.50f * MathF.Sin(h * 6.2831f + 2.094f);
-                _instanceData[dst + 18] = 0.55f + 0.40f * MathF.Sin(v * 6.2831f + 4.188f);
-                _instanceData[dst + 19] = 1.0f;
-            }
-        }
-
-        // 4. Upload buffers & submit frame through WebGpuRhiDevice
         _rhi.BeginFrame();
         _rhi.UploadBufferData<float>(_cameraBuf, _cameraData);
-        _rhi.UploadBufferData<float>(_instanceBuf, _instanceData.AsSpan(0, drawCount * 20));
+        _rhi.UploadBufferData<float>(_instanceBuf, srcBuf.AsSpan(0, drawCount * 20));
 
         var cmd = _rhi.AcquireCommandList(RhiQueueType.Graphics);
         cmd.ClearRenderTarget(_rhi.GetBackBufferTexture(), new Color4(0.05f, 0.07f, 0.12f, 1.0f));
@@ -220,10 +262,13 @@ public static partial class WebDemoApp
         _rhi.Submit(cmd);
         _rhi.Present();
 
-        return (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency;
+        return _lastSimMs;
     }
 
     [JSExport]
-    public static int GetEntityCount() => _physicsMode ? _physicsBodies.Count : SwarmSimulationSystem.EntityCount;
+    public static int GetEntityCount() => _publishedCount;
+
+    [JSExport]
+    public static int GetProcessorCount() => Environment.ProcessorCount;
 }
 

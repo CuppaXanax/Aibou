@@ -8,6 +8,7 @@
 [CmdletBinding()]
 param(
     [string]$JoltCCommit = "add2fadd57f06468c1a5f70d0833ad6cf669a95d",
+    [switch]$EnableThreads,
     [switch]$ForceRebuild
 )
 
@@ -16,7 +17,7 @@ $ErrorActionPreference = "Stop"
 $repoRoot  = Split-Path -Parent $PSScriptRoot
 $extDir    = Join-Path $repoRoot "external\joltc"
 $srcDir    = Join-Path $extDir "src"
-$buildDir  = Join-Path $extDir "build-wasm"
+$buildDir  = Join-Path $extDir ($EnableThreads ? "build-wasm-mt" : "build-wasm")
 $outLibDir = Join-Path $buildDir "lib"
 $libJoltc  = Join-Path $outLibDir "joltc.a"
 $libJolt   = Join-Path $outLibDir "libJolt.a"
@@ -81,10 +82,13 @@ $env:EMSDK_PYTHON = Join-Path $pyPackDir "python.exe"
 $env:PATH         = "$emSdkTools\emscripten;$emSdkTools\bin;$nodePackDir;$pyPackDir;$env:PATH"
 
 $generator = if (Get-Command ninja -ErrorAction SilentlyContinue) { "Ninja" } else { "MinGW Makefiles" }
-Write-Host "[joltc-wasm] Configuring CMake ($generator, WASM SIMD=ON)..."
+$threadFlags = $EnableThreads ? "-pthread" : ""
+Write-Host "[joltc-wasm] Configuring CMake ($generator, WASM SIMD=ON, Threads=$($EnableThreads.IsPresent))..."
 
 & (Join-Path $emSdkTools "emscripten\emcmake.bat") cmake -S $srcDir -B $buildDir -G $generator `
     -DCMAKE_BUILD_TYPE=Release `
+    -DCMAKE_C_FLAGS="$threadFlags" `
+    -DCMAKE_CXX_FLAGS="$threadFlags" `
     -DUSE_WASM_SIMD=ON `
     -DJPH_SAMPLES=OFF `
     -DJPH_TESTS=OFF `

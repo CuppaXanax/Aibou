@@ -85,11 +85,14 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         _physicsSystem.OnContactAdded += HandleContactAdded;
         _physicsSystem.OnContactRemoved += HandleContactRemoved;
 
+        int threadCount = OperatingSystem.IsBrowser()
+            ? (Environment.ProcessorCount > 1 ? System.Math.Clamp(Environment.ProcessorCount - 1, 1, 3) : 0)
+            : -1;
         _jobSystem = new JobSystemThreadPool(new JobSystemThreadPoolConfig
         {
             maxJobs = 2048,
             maxBarriers = 8,
-            numThreads = OperatingSystem.IsBrowser() ? 0 : -1
+            numThreads = threadCount
         });
         _tempAllocator = TempAllocator.CreateDefault();
     }

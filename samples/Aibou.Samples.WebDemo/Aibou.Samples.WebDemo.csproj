@@ -5,6 +5,9 @@
     <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <WasmMainJSPath>wwwroot/main.js</WasmMainJSPath>
+    <WasmEnableThreads>true</WasmEnableThreads>
+    <WasmEnableSIMD>true</WasmEnableSIMD>
+    <EmccExtraLDFlags>-sPTHREAD_POOL_SIZE=8</EmccExtraLDFlags>
     <RunAOTCompilation>false</RunAOTCompilation>
     <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
   </PropertyGroup>
@@ -21,11 +24,11 @@
   </ItemGroup>
 
   <PropertyGroup>
-    <JoltCWasmLibDir>$(MSBuildThisFileDirectory)..\..\external\joltc\build-wasm\lib</JoltCWasmLibDir>
+    <JoltCWasmLibDir>$(MSBuildThisFileDirectory)..\..\external\joltc\build-wasm-mt\lib</JoltCWasmLibDir>
   </PropertyGroup>
 
   <Target Name="EnsureJoltCWasm" BeforeTargets="BeforeBuild" Condition="!Exists('$(JoltCWasmLibDir)\joltc.a') or !Exists('$(JoltCWasmLibDir)\libJolt.a')">
-    <Exec Command="pwsh -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)..\..\scripts\build-joltc-wasm.ps1&quot;" />
+    <Exec Command="pwsh -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)..\..\scripts\build-joltc-wasm.ps1&quot; -EnableThreads" />
   </Target>
 
   <!-- Workaround for JoltPhysicsSharp 2.30.0 declaring both void and nint P/Invoke overloads of JPH_ContactListener_SetProcs -->
