@@ -24,12 +24,17 @@
     <JoltCWasmLibDir>$(MSBuildThisFileDirectory)..\..\external\joltc\build-wasm\lib</JoltCWasmLibDir>
   </PropertyGroup>
 
-  <Target Name="EnsureJoltCWasm" BeforeTargets="BeforeBuild" Condition="!Exists('$(JoltCWasmLibDir)\libjoltc.a') or !Exists('$(JoltCWasmLibDir)\libJolt.a')">
+  <Target Name="EnsureJoltCWasm" BeforeTargets="BeforeBuild" Condition="!Exists('$(JoltCWasmLibDir)\joltc.a') or !Exists('$(JoltCWasmLibDir)\libJolt.a')">
     <Exec Command="pwsh -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)..\..\scripts\build-joltc-wasm.ps1&quot;" />
   </Target>
 
+  <!-- Workaround for JoltPhysicsSharp 2.30.0 declaring both void and nint P/Invoke overloads of JPH_ContactListener_SetProcs -->
+  <Target Name="FixJoltPinvokeTable" AfterTargets="_GenerateManagedToNative" BeforeTargets="_WasmCompileNativeSourceFiles">
+    <Exec Command="pwsh -NoProfile -Command &quot;$p = '$(_WasmIntermediateOutputPath)pinvoke-table.h'; if (Test-Path $p) { (Get-Content $p) | Where-Object { $_ -ne 'void * JPH_ContactListener_SetProcs (void *);' } | Set-Content $p }&quot;" />
+  </Target>
+
   <ItemGroup>
-    <NativeFileReference Include="$(JoltCWasmLibDir)\libjoltc.a" />
+    <NativeFileReference Include="$(JoltCWasmLibDir)\joltc.a" />
     <NativeFileReference Include="$(JoltCWasmLibDir)\libJolt.a" />
   </ItemGroup>
 </Project>

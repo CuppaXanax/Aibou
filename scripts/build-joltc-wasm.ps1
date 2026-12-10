@@ -18,7 +18,7 @@ $extDir    = Join-Path $repoRoot "external\joltc"
 $srcDir    = Join-Path $extDir "src"
 $buildDir  = Join-Path $extDir "build-wasm"
 $outLibDir = Join-Path $buildDir "lib"
-$libJoltc  = Join-Path $outLibDir "libjoltc.a"
+$libJoltc  = Join-Path $outLibDir "joltc.a"
 $libJolt   = Join-Path $outLibDir "libJolt.a"
 
 if (-not $ForceRebuild -and (Test-Path $libJoltc) -and (Test-Path $libJolt)) {
@@ -102,16 +102,18 @@ Write-Host "[joltc-wasm] Building libjoltc.a + libJolt.a..."
 cmake --build $buildDir --target joltc -j ([Environment]::ProcessorCount)
 if ($LASTEXITCODE -ne 0) { throw "CMake build failed." }
 
-# Ensure both archives live in $outLibDir for deterministic MSBuild NativeFileReference paths
+# Ensure archives live in $outLibDir with joltc.a matching JoltPhysicsSharp's [DllImport("joltc")] module name
 New-Item -ItemType Directory -Force -Path $outLibDir | Out-Null
 Get-ChildItem -Path $buildDir -Recurse -Filter "*.a" | ForEach-Object {
-    if ($_.DirectoryName -ne $outLibDir) {
-        Copy-Item $_.FullName -Destination $outLibDir -Force
+    $destName = if ($_.Name -eq "libjoltc.a") { "joltc.a" } else { $_.Name }
+    $destPath = Join-Path $outLibDir $destName
+    if ($_.FullName -ne $destPath) {
+        Copy-Item $_.FullName -Destination $destPath -Force
     }
 }
 
 if (-not (Test-Path $libJoltc) -or -not (Test-Path $libJolt)) {
-    throw "Expected libjoltc.a and libJolt.a in $outLibDir."
+    throw "Expected joltc.a and libJolt.a in $outLibDir."
 }
 
 Write-Host "[joltc-wasm] Built successfully:"
