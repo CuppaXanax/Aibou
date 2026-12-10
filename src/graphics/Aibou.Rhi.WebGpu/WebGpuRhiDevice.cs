@@ -1,0 +1,176 @@
+using System.Runtime.InteropServices;
+using Aibou.Core.Memory;
+
+namespace Aibou.Rhi.WebGpu;
+
+/// <summary>
+/// Implements <see cref="IRhiDevice"/> targeting WebGPU (browser WebAssembly and VS Code Custom Editor viewports) via <see cref="IWebGpuNativeBridge"/>.
+/// </summary>
+public sealed class WebGpuRhiDevice : IRhiDevice
+{
+    private readonly IWebGpuNativeBridge _bridge;
+    private readonly MemoryBudgetTracker? _budgets;
+    private readonly string _canvasId;
+    private readonly WebGpuCommandList _graphicsCmd;
+    private readonly WebGpuCommandList _computeCmd;
+
+    private readonly Dictionary<uint, ulong> _bufferSizes = new();
+    private readonly Dictionary<uint, BindlessDescriptorIndex> _bufferBindless = new();
+    private readonly Dictionary<uint, BindlessDescriptorIndex> _textureBindless = new();
+    private readonly Dictionary<uint, BindlessDescriptorIndex> _textureUavBindless = new();
+
+    private uint _nextBufferId = 1;
+    private uint _nextTextureId = 1;
+    private uint _nextPipelineId = 1;
+    private uint _nextBindlessSlot;
+    private RhiTextureHandle _backBuffer;
+    private uint _width;
+    private uint _height;
+    private ulong _frameIndex;
+    private bool _disposed;
+
+    public string BackendName => "WebGPU";
+    public RhiDeviceCapabilities Capabilities { get; }
+    public ulong CurrentFrameIndex => _frameIndex;
+    public int FrameLatency => 2;
+    public bool HasSwapChain => true;
+    public double LastGpuFrameTimeMs => 0.0;
+    public int PendingDeferredReleases => 0;
+
+    public WebGpuRhiDevice(WebGpuRhiOptions options, MemoryBudgetTracker? budgets = null)
+    {
+        _bridge = options.Bridge ?? new NullWebGpuBridge();
+        _budgets = budgets;
+        _canvasId = options.CanvasElementId;
+        _width = options.InitialWidth;
+        _height = options.InitialHeight;
+
+        _graphicsCmd = new WebGpuCommandList(_bridge, RhiQueueType.Graphics);
+        _computeCmd = new WebGpuCommandList(_bridge, RhiQueueType.Compute);
+
+        Capabilities = new RhiDeviceCapabilities(
+            _bridge.AdapterName,
+            DedicatedVideoMemoryBytes: 0,
+            IsSoftwareAdapter: _bridge.IsSoftwareAdapter,
+            ShaderModelMajor: 1, // WGSL 1.0
+            ShaderModelMinor: 0,
+            BindlessTier: 1,
+            MeshShaderTier: 0,
+            RayTracingTier: 0,
+            SupportsIndirectDraw: true,
+            SupportsWaveOps: false);
+
+        _bridge.ConfigureSurface(_canvasId, _width, _height);
+        _backBuffer = CreateTexture(new RhiTextureDesc(_width, _height, RhiFormat.B8G8R8A8_UNorm, RhiTextureUsage.RenderTarget, DebugName: "WebGpuSwapChain"));
+    }
+
+    public RhiBufferHandle CreateBuffer(in RhiBufferDesc desc)
+    {
+        uint id = _nextBufferId++;
+        _bridge.CreateBuffer(id, in desc);
+        _bufferSizes[id] = desc.SizeBytes;
+        if ((desc.Usage & RhiBufferUsage.ShaderResource) != 0)
+            _bufferBindless[id] = new BindlessDescriptorIndex(_nextBindlessSlot++);
+        _budgets?.RecordAllocation(MemoryDomain.GpuResident, (long)desc.SizeBytes);
+        return new RhiBufferHandle(id);
+    }
+
+    public void DestroyBuffer(RhiBufferHandle handle)
+    {
+        if (_bufferSizes.Remove(handle.Value, out ulong size))
+        {
+            _bridge.DestroyBuffer(handle.Value);
+            _bufferBindless.Remove(handle.Value);
+            _budgets?.RecordRelease(MemoryDomain.GpuResident, (long)size);
+        }
+    }
+
+    public void UploadBufferData<T>(RhiBufferHandle handle, ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) where T : unmanaged =>
+        _bridge.WriteBuffer(handle.Value, MemoryMarshal.AsBytes(data), dstOffsetBytes);
+
+    public RhiTextureHandle CreateTexture(in RhiTextureDesc desc)
+    {
+        uint id = _nextTextureId++;
+        _bridge.CreateTexture(id, in desc);
+        if ((desc.Usage & RhiTextureUsage.ShaderResource) != 0)
+            _textureBindless[id] = new BindlessDescriptorIndex(_nextBindlessSlot++);
+        if ((desc.Usage & RhiTextureUsage.UnorderedAccess) != 0)
+            _textureUavBindless[id] = new BindlessDescriptorIndex(_nextBindlessSlot++);
+        return new RhiTextureHandle(id);
+    }
+
+    public void DestroyTexture(RhiTextureHandle handle)
+    {
+        _bridge.DestroyTexture(handle.Value);
+        _textureBindless.Remove(handle.Value);
+        _textureUavBindless.Remove(handle.Value);
+    }
+
+    public void UploadTexture2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height) =>
+        _bridge.WriteTexture2D(handle.Value, rgbaPixels, width, height);
+
+    public RhiPipelineHandle CreateGraphicsPipeline(RhiGraphicsPipelineDesc desc)
+    {
+        uint id = _nextPipelineId++;
+        _bridge.CreateGraphicsPipeline(id, desc);
+        return new RhiPipelineHandle(id);
+    }
+
+    public RhiPipelineHandle CreateComputePipeline(RhiComputePipelineDesc desc)
+    {
+        uint id = _nextPipelineId++;
+        _bridge.CreateComputePipeline(id, desc);
+        return new RhiPipelineHandle(id);
+    }
+
+    public void DestroyPipeline(RhiPipelineHandle handle) => _bridge.DestroyPipeline(handle.Value);
+
+    public BindlessDescriptorIndex GetBindlessIndex(RhiBufferHandle handle) =>
+        _bufferBindless.TryGetValue(handle.Value, out var idx) ? idx : BindlessDescriptorIndex.Invalid;
+
+    public BindlessDescriptorIndex GetBindlessIndex(RhiTextureHandle handle) =>
+        _textureBindless.TryGetValue(handle.Value, out var idx) ? idx : BindlessDescriptorIndex.Invalid;
+
+    public BindlessDescriptorIndex GetBindlessUavIndex(RhiTextureHandle handle) =>
+        _textureUavBindless.TryGetValue(handle.Value, out var idx) ? idx : BindlessDescriptorIndex.Invalid;
+
+    public void BeginFrame()
+    {
+        _frameIndex++;
+        _bridge.BeginFrame();
+    }
+
+    public IRhiCommandList AcquireCommandList(RhiQueueType queueType = RhiQueueType.Graphics) =>
+        queueType == RhiQueueType.Compute ? _computeCmd : _graphicsCmd;
+
+    public void Submit(IRhiCommandList commandList) { }
+    public void EndFrame() { }
+    public void WaitIdle() { }
+
+    public void ConfigureSwapChain(nint windowHandle, uint width, uint height) => ResizeSwapChain(width, height);
+
+    public void ResizeSwapChain(uint width, uint height)
+    {
+        if (width == 0 || height == 0) return;
+        _width = width;
+        _height = height;
+        _bridge.ConfigureSurface(_canvasId, width, height);
+    }
+
+    public RhiTextureHandle GetBackBufferTexture() => _backBuffer;
+    public void Present(bool vsync = true) => _bridge.SubmitAndPresent();
+
+    public bool TryReadbackTexture2D(RhiTextureHandle texture, Span<byte> destinationRgba, out uint width, out uint height)
+    {
+        width = _width;
+        height = _height;
+        return false;
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _bridge.Dispose();
+    }
+}

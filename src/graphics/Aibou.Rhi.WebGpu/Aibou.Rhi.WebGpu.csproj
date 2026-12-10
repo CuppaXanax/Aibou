@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Aibou.Rhi.WebGpu</AssemblyName>
+    <RootNamespace>Aibou.Rhi.WebGpu</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\core\Aibou.Core\Aibou.Core.csproj" />
+    <ProjectReference Include="..\Aibou.Rhi\Aibou.Rhi.csproj" />
+  </ItemGroup>
+</Project>

@@ -8,6 +8,7 @@
   <Folder Name="/src/graphics/">
     <Project Path="src/graphics/Aibou.Rhi/Aibou.Rhi.csproj" />
     <Project Path="src/graphics/Aibou.Rhi.D3D12/Aibou.Rhi.D3D12.csproj" />
+    <Project Path="src/graphics/Aibou.Rhi.WebGpu/Aibou.Rhi.WebGpu.csproj" />
     <Project Path="src/graphics/Aibou.Rendering/Aibou.Rendering.csproj" />
   </Folder>
   <Folder Name="/src/world/">
@@ -22,6 +23,7 @@
   <Folder Name="/src/platforms/">
     <Project Path="src/platforms/Aibou.Platform/Aibou.Platform.csproj" />
     <Project Path="src/platforms/Aibou.Platform.Windows/Aibou.Platform.Windows.csproj" />
+    <Project Path="src/platforms/Aibou.Platform.Web/Aibou.Platform.Web.csproj" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/Aibou.Samples.ReferenceApp/Aibou.Samples.ReferenceApp.csproj" />
