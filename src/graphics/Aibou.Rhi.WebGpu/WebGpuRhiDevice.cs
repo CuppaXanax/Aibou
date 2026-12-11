@@ -8,7 +8,7 @@ namespace Aibou.Rhi.WebGpu;
 /// </summary>
 public sealed class WebGpuRhiDevice : IRhiDevice
 {
-    private const int RootConstantRingCapacity = 4224 * 256; // 4,224 x 256 B dynamic-offset uniform ring slots (headroom above 4096 draws + shadow/post)
+    private const int RootConstantSlotSize = 256;
 
     private sealed class BufferStaging
     {
@@ -28,9 +28,10 @@ public sealed class WebGpuRhiDevice : IRhiDevice
     private readonly string _canvasId;
     private readonly WebGpuCommandList _graphicsCmd;
     private readonly WebGpuCommandList _computeCmd;
-    private readonly byte[] _rootConstantRingCpu = new byte[RootConstantRingCapacity];
+    private readonly byte[] _rootConstantRingCpu;
     private readonly RhiBufferHandle _rootConstantRingGpu;
     private int _rootConstantRingCursor;
+    private long _rootConstantRingOverflows;
 
     private readonly Dictionary<uint, ulong> _bufferSizes = new();
     private readonly Dictionary<uint, BufferStaging> _bufferStaging = new();
@@ -59,6 +60,11 @@ public sealed class WebGpuRhiDevice : IRhiDevice
     public double LastGpuFrameTimeMs => 0.0;
     public int PendingDeferredReleases => 0;
 
+    /// <summary>
+    /// Gets the total number of times the root-constant uniform ring wrapped around during a frame.
+    /// </summary>
+    public long RootConstantRingOverflows => _rootConstantRingOverflows;
+
     public WebGpuRhiDevice(WebGpuRhiOptions options, MemoryBudgetTracker? budgets = null)
     {
         _bridge = options.Bridge ?? new NullWebGpuBridge();
@@ -66,6 +72,10 @@ public sealed class WebGpuRhiDevice : IRhiDevice
         _canvasId = options.CanvasElementId;
         _width = options.InitialWidth;
         _height = options.InitialHeight;
+
+        int ringSlots = System.Math.Max(256, options.RootConstantRingSlots);
+        int ringCapacity = ringSlots * RootConstantSlotSize;
+        _rootConstantRingCpu = new byte[ringCapacity];
 
         _graphicsCmd = new WebGpuCommandList(this, RhiQueueType.Graphics);
         _computeCmd = new WebGpuCommandList(this, RhiQueueType.Compute);
@@ -84,7 +94,7 @@ public sealed class WebGpuRhiDevice : IRhiDevice
 
         _bridge.ConfigureSurface(_canvasId, _width, _height);
         _rootConstantRingGpu = CreateBuffer(new RhiBufferDesc(
-            RootConstantRingCapacity,
+            (ulong)ringCapacity,
             RhiBufferUsage.Constant | RhiBufferUsage.CopyDst,
             RhiHeapType.Upload,
             DebugName: "WebGpuRootConstantRing"));
@@ -96,6 +106,7 @@ public sealed class WebGpuRhiDevice : IRhiDevice
         int alignedSize = (payload.Length + (alignment - 1)) & ~(alignment - 1);
         if (_rootConstantRingCursor + alignedSize > _rootConstantRingCpu.Length)
         {
+            _rootConstantRingOverflows++;
             _rootConstantRingCursor = 0;
         }
 

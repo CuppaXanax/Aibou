@@ -322,6 +322,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         // Slot 5: Root UAV (u0, space0) - Primary RWStructuredBuffer (Visible instances / compute output)
         // Slot 6: Root UAV (u1, space0) - Secondary RWStructuredBuffer (Indirect draw args)
         // Slot 7: Descriptor table (u0..u4095, space2) - Bindless UAV texture heap (Hi-Z, compute outputs)
+        // Slot 8: Root CBV (b2, space0) - Lighting & GI per-frame constants
         D3D12_DESCRIPTOR_RANGE bindlessRange = new()
         {
             RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV,
@@ -339,7 +340,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
             OffsetInDescriptorsFromTableStart = 0
         };
 
-        D3D12_ROOT_PARAMETER* rootParams = stackalloc D3D12_ROOT_PARAMETER[8];
+        D3D12_ROOT_PARAMETER* rootParams = stackalloc D3D12_ROOT_PARAMETER[9];
         rootParams[0] = new D3D12_ROOT_PARAMETER
         {
             ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS,
@@ -388,6 +389,12 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
             ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL,
             DescriptorTable = new D3D12_ROOT_DESCRIPTOR_TABLE { NumDescriptorRanges = 1, pDescriptorRanges = &bindlessUavRange }
         };
+        rootParams[8] = new D3D12_ROOT_PARAMETER
+        {
+            ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV,
+            ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL,
+            Descriptor = new D3D12_ROOT_DESCRIPTOR { ShaderRegister = 2, RegisterSpace = 0 }
+        };
 
         D3D12_STATIC_SAMPLER_DESC* samplers = stackalloc D3D12_STATIC_SAMPLER_DESC[2];
         samplers[0] = new D3D12_STATIC_SAMPLER_DESC
@@ -417,7 +424,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
 
         var rootDesc = new D3D12_ROOT_SIGNATURE_DESC
         {
-            NumParameters = 8,
+            NumParameters = 9,
             pParameters = rootParams,
             NumStaticSamplers = 2,
             pStaticSamplers = samplers,

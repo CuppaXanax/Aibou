@@ -66,6 +66,11 @@ public static class AllocationGate
         {
             frameAction();
         }
+        Thread.Sleep(150);
+        for (int i = 0; i < 5; i++)
+        {
+            frameAction();
+        }
 
         long before = GC.GetTotalAllocatedBytes(precise: true);
         for (int i = 0; i < measuredFrames; i++)

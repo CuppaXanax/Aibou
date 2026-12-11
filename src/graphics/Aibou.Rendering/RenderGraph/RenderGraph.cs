@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Aibou.Rhi;
 
 namespace Aibou.Rendering.RenderGraph;
@@ -15,7 +16,7 @@ public sealed class RenderGraph : IDisposable
     private readonly GraphTextureNode[] _resources = new GraphTextureNode[MaxResources];
     private readonly ResourceUsageEntry[] _usages = new ResourceUsageEntry[MaxUsages];
     private readonly RhiResourceBarrier[] _barrierScratch = new RhiResourceBarrier[32];
-    private readonly Dictionary<string, RhiTextureHandle> _transientPool = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PooledTexture> _transientPool = new(StringComparer.Ordinal);
     private readonly RenderGraphBuilder _builder;
     private readonly RenderGraphContext _context = new();
 
@@ -83,17 +84,29 @@ public sealed class RenderGraph : IDisposable
         var existing = FindTexture(name);
         if (existing.IsValid) return existing;
 
-        if (!_transientPool.TryGetValue(name, out var handle))
+        RhiTextureHandle handle;
+        RhiResourceState initialState;
+        if (_transientPool.TryGetValue(name, out var pooled)
+            && pooled.Desc.Width == desc.Width
+            && pooled.Desc.Height == desc.Height
+            && pooled.Desc.Format == desc.Format
+            && pooled.Desc.Usage == desc.Usage)
         {
-            handle = _device.CreateTexture(desc);
-            _transientPool[name] = handle;
+            handle = pooled.Handle;
+            initialState = pooled.LastState;
         }
-
-        RhiResourceState initialState = (desc.Usage & RhiTextureUsage.DepthStencil) != 0
-            ? RhiResourceState.DepthWrite
-            : (desc.Usage & RhiTextureUsage.RenderTarget) != 0
-                ? RhiResourceState.RenderTarget
-                : RhiResourceState.Common;
+        else
+        {
+            if (pooled.Handle.IsValid)
+                _device.DestroyTexture(pooled.Handle);
+            handle = _device.CreateTexture(desc);
+            initialState = (desc.Usage & RhiTextureUsage.DepthStencil) != 0
+                ? RhiResourceState.DepthWrite
+                : (desc.Usage & RhiTextureUsage.RenderTarget) != 0
+                    ? RhiResourceState.RenderTarget
+                    : RhiResourceState.Common;
+            _transientPool[name] = new PooledTexture { Handle = handle, LastState = initialState, Desc = desc };
+        }
 
         int idx = _resourceCount++;
         _resources[idx] = new GraphTextureNode
@@ -163,15 +176,27 @@ public sealed class RenderGraph : IDisposable
             _passes[p].Execute(_context);
         }
 
-        // Ensure external backbuffer returns to Present or RenderTarget state cleanly
+        // Ensure external backbuffer returns to Present or RenderTarget state cleanly,
+        // and persist final states of pooled transient textures for the next frame.
         for (int r = 0; r < _resourceCount; r++)
         {
-            if (_resources[r].IsExternal && _resources[r].Name == "BackBuffer" && _resources[r].CurrentState != RhiResourceState.Present)
+            if (_resources[r].IsExternal)
             {
-                _barrierScratch[0] = RhiResourceBarrier.Transition(_resources[r].Handle, _resources[r].CurrentState, RhiResourceState.Present);
-                cmd.ResourceBarrier(_barrierScratch.AsSpan(0, 1));
-                _resources[r].CurrentState = RhiResourceState.Present;
-                LastFrameBarrierCount++;
+                if (_resources[r].Name == "BackBuffer" && _resources[r].CurrentState != RhiResourceState.Present)
+                {
+                    _barrierScratch[0] = RhiResourceBarrier.Transition(_resources[r].Handle, _resources[r].CurrentState, RhiResourceState.Present);
+                    cmd.ResourceBarrier(_barrierScratch.AsSpan(0, 1));
+                    _resources[r].CurrentState = RhiResourceState.Present;
+                    LastFrameBarrierCount++;
+                }
+            }
+            else
+            {
+                ref var pooled = ref CollectionsMarshal.GetValueRefOrNullRef(_transientPool, _resources[r].Name);
+                if (!System.Runtime.CompilerServices.Unsafe.IsNullRef(ref pooled))
+                {
+                    pooled.LastState = _resources[r].CurrentState;
+                }
             }
         }
     }
@@ -180,7 +205,7 @@ public sealed class RenderGraph : IDisposable
     {
         foreach (var kv in _transientPool)
         {
-            _device.DestroyTexture(kv.Value);
+            _device.DestroyTexture(kv.Value.Handle);
         }
         _transientPool.Clear();
     }

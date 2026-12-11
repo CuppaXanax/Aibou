@@ -3,6 +3,7 @@ using Aibou.Abstractions;
 using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Core;
+using Aibou.Rendering.Lighting;
 
 namespace Aibou.Rendering;
 
@@ -25,6 +26,17 @@ public sealed class RenderScene
 
     public CameraState Camera = CameraState.CreateDefault();
     public DirectionalLight SunLight = DirectionalLight.CreateDefault();
+
+    /// <summary>
+    /// Physical Preetham sky atmosphere and IBL parameters for this scene.
+    /// </summary>
+    public SkyAtmosphere Sky = SkyAtmosphere.CreateDefault();
+
+    /// <summary>
+    /// World-space irradiance probe volume bounds and spacing for probe global illumination.
+    /// </summary>
+    public IrradianceVolumeDesc GiVolume = IrradianceVolumeDesc.CreateDefault();
+
     public readonly RenderView[] Views = new RenderView[MaxViews];
     public int ViewCount;
     public readonly PointLight[] PointLights = new PointLight[MaxLocalLights];

@@ -3,15 +3,65 @@ using Aibou.Abstractions;
 using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Core;
+using Aibou.Rendering.Lighting;
 
 namespace Aibou.Rendering;
 
+/// <summary>
+/// Configures initialization and runtime behavior of <see cref="RendererSubsystem"/>.
+/// Feature flags (<see cref="EnableSky"/>, <see cref="EnableSsao"/>, <see cref="EnableProbeGi"/>) are read once during initialization and are not dynamically toggled at runtime.
+/// </summary>
 public sealed class RendererOptions
 {
     public RenderStrategy Strategy { get; set; } = RenderStrategy.Hybrid;
     public uint Width { get; set; } = 1280;
     public uint Height { get; set; } = 720;
+
+    /// <summary>
+    /// Gets or sets the per-cascade shadow resolution in texels. The 2x2 cascade atlas has dimensions <c>2 * ShadowMapSize</c>.
+    /// </summary>
     public uint ShadowMapSize { get; set; } = 1024;
+
+    /// <summary>
+    /// Gets or sets the maximum view-space shadow distance in world units.
+    /// </summary>
+    public float ShadowDistance { get; set; } = 50.0f;
+
+    /// <summary>
+    /// Gets or sets the logarithmic/linear practical split blend factor (0 = linear, 1 = logarithmic).
+    /// </summary>
+    public float CascadeSplitLambda { get; set; } = 0.75f;
+
+    /// <summary>
+    /// Gets or sets the upstream light-space caster extension distance behind each cascade frustum.
+    /// </summary>
+    public float ShadowCasterExtension { get; set; } = 50.0f;
+
+    /// <summary>
+    /// Gets or sets whether the physical Preetham sky and specular IBL passes are enabled. Read once during initialization.
+    /// </summary>
+    public bool EnableSky { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets whether half-resolution Ground Truth Ambient Occlusion is enabled. Read once during initialization.
+    /// </summary>
+    public bool EnableSsao { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets whether reflective shadow map probe global illumination is enabled. Read once during initialization.
+    /// </summary>
+    public bool EnableProbeGi { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets the square resolution of the reflective shadow map targets in texels.
+    /// </summary>
+    public uint RsmSize { get; set; } = 256;
+
+    /// <summary>
+    /// Gets or sets the active lighting diagnostic visualization mode.
+    /// </summary>
+    public LightingDebugView DebugView { get; set; } = LightingDebugView.None;
+
     public bool EnableTemporalJitter { get; set; } = true;
     public bool UseDefault3DPasses { get; set; } = true;
     public int MaxDrawsPerFrame { get; set; } = 4096;

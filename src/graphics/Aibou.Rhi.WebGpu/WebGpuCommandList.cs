@@ -42,16 +42,15 @@ internal sealed class WebGpuCommandList : IRhiCommandList
     private uint _pendingRootConstSlot;
     private uint _pendingRootConstOffset;
     private uint _pendingRootConstLength;
-    private bool _hasPendingCb;
-    private uint _pendingCbSlot;
-    private uint _pendingCbHandle;
-    private ulong _pendingCbOffset;
+    private readonly bool[] _hasPendingCb = new bool[2];
+    private readonly uint[] _pendingCbSlot = new uint[2];
+    private readonly uint[] _pendingCbHandle = new uint[2];
+    private readonly ulong[] _pendingCbOffset = new ulong[2];
     private readonly bool[] _hasPendingSrv = new bool[4];
     private readonly uint[] _pendingSrvHandle = new uint[4];
     private readonly ulong[] _pendingSrvOffset = new ulong[4];
-    private bool _hasPendingTexture;
-    private uint _pendingTextureSlot;
-    private uint _pendingTextureHandle;
+    private readonly bool[] _hasPendingTex = new bool[4];
+    private readonly uint[] _pendingTexHandle = new uint[4];
     private bool _hasPendingVb;
     private uint _pendingVbSlot;
     private uint _pendingVbHandle;
@@ -94,9 +93,9 @@ internal sealed class WebGpuCommandList : IRhiCommandList
         _hasPendingPipeline = false;
         _hasPendingStencilRef = false;
         _hasPendingRootConstants = false;
-        _hasPendingCb = false;
+        for (int i = 0; i < _hasPendingCb.Length; i++) _hasPendingCb[i] = false;
         for (int i = 0; i < _hasPendingSrv.Length; i++) _hasPendingSrv[i] = false;
-        _hasPendingTexture = false;
+        for (int i = 0; i < _hasPendingTex.Length; i++) _hasPendingTex[i] = false;
         _hasPendingVb = false;
         _hasPendingIb = false;
     }
@@ -251,10 +250,11 @@ internal sealed class WebGpuCommandList : IRhiCommandList
         }
         else
         {
-            _hasPendingCb = true;
-            _pendingCbSlot = rootSlot;
-            _pendingCbHandle = buffer.Value;
-            _pendingCbOffset = offsetBytes;
+            int idx = rootSlot == 8 ? 1 : 0;
+            _hasPendingCb[idx] = true;
+            _pendingCbSlot[idx] = rootSlot;
+            _pendingCbHandle[idx] = buffer.Value;
+            _pendingCbOffset[idx] = offsetBytes;
         }
     }
 
@@ -283,11 +283,10 @@ internal sealed class WebGpuCommandList : IRhiCommandList
         {
             EmitTexture(slot, texture.Value);
         }
-        else
+        else if (slot < (uint)_hasPendingTex.Length)
         {
-            _hasPendingTexture = true;
-            _pendingTextureSlot = slot;
-            _pendingTextureHandle = texture.Value;
+            _hasPendingTex[slot] = true;
+            _pendingTexHandle[slot] = texture.Value;
         }
     }
 
@@ -428,7 +427,14 @@ internal sealed class WebGpuCommandList : IRhiCommandList
         if (_hasPendingPipeline) { EmitPipeline(_pendingPipeline); _hasPendingPipeline = false; }
         if (_hasPendingStencilRef) { EmitStencilReference(_pendingStencilRef); _hasPendingStencilRef = false; }
         if (_hasPendingRootConstants) { EmitRootConstants(_pendingRootConstSlot, _pendingRootConstOffset, _pendingRootConstLength); _hasPendingRootConstants = false; }
-        if (_hasPendingCb) { EmitBufferBinding(WebGpuCommandOpcode.SetConstantBuffer, _pendingCbSlot, _pendingCbHandle, _pendingCbOffset); _hasPendingCb = false; }
+        for (int i = 0; i < _hasPendingCb.Length; i++)
+        {
+            if (_hasPendingCb[i])
+            {
+                EmitBufferBinding(WebGpuCommandOpcode.SetConstantBuffer, _pendingCbSlot[i], _pendingCbHandle[i], _pendingCbOffset[i]);
+                _hasPendingCb[i] = false;
+            }
+        }
         for (int i = 0; i < _hasPendingSrv.Length; i++)
         {
             if (_hasPendingSrv[i])
@@ -437,7 +443,14 @@ internal sealed class WebGpuCommandList : IRhiCommandList
                 _hasPendingSrv[i] = false;
             }
         }
-        if (_hasPendingTexture) { EmitTexture(_pendingTextureSlot, _pendingTextureHandle); _hasPendingTexture = false; }
+        for (int i = 0; i < _hasPendingTex.Length; i++)
+        {
+            if (_hasPendingTex[i])
+            {
+                EmitTexture((uint)i, _pendingTexHandle[i]);
+                _hasPendingTex[i] = false;
+            }
+        }
         if (_hasPendingVb) { EmitVertexBuffer(_pendingVbSlot, _pendingVbHandle, _pendingVbStride, _pendingVbOffset); _hasPendingVb = false; }
         if (_hasPendingIb) { EmitIndexBuffer(_pendingIbHandle, _pendingIbFormat, _pendingIbOffset); _hasPendingIb = false; }
     }

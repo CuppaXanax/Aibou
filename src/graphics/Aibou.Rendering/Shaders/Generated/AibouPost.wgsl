@@ -5,6 +5,10 @@ struct PostConstants {
     Exposure : f32,
     VignetteStrength : f32,
     TimeSeconds : f32,
+    Flags : u32,
+    Pad0 : u32,
+    Pad1 : u32,
+    Pad2 : u32,
 };
 
 @group(0) @binding(0) var<uniform> postConst : PostConstants;
@@ -37,11 +41,15 @@ fn acesFilm(x : vec3<f32>) -> vec3<f32> {
 @fragment
 fn PostPS(input : VSOut) -> @location(0) vec4<f32> {
     let hdr = textureSample(hdrTexture, linearClamp, input.UV).rgb;
-    var mapped = acesFilm(hdr * postConst.Exposure);
-
-    let centered = input.UV - vec2<f32>(0.5, 0.5);
-    let vig = 1.0 - dot(centered, centered) * postConst.VignetteStrength;
-    mapped = mapped * clamp(vig, 0.0, 1.0);
+    var mapped : vec3<f32>;
+    if ((postConst.Flags & 1u) != 0u) {
+        mapped = clamp(hdr, vec3<f32>(0.0), vec3<f32>(1.0));
+    } else {
+        mapped = acesFilm(hdr * postConst.Exposure);
+        let centered = input.UV - vec2<f32>(0.5, 0.5);
+        let vig = 1.0 - dot(centered, centered) * postConst.VignetteStrength;
+        mapped = mapped * clamp(vig, 0.0, 1.0);
+    }
 
     let srgb = pow(max(mapped, vec3<f32>(0.0)), vec3<f32>(1.0 / 2.2));
     return vec4<f32>(srgb, 1.0);

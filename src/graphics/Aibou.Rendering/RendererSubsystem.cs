@@ -7,6 +7,7 @@ using Aibou.Content.Assets;
 using Aibou.Core;
 using Aibou.Core.Hosting;
 using Aibou.Core.Math;
+using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
@@ -28,26 +29,42 @@ public sealed class RendererSubsystem : IEngineSubsystem
     private readonly int _maxDrawsPerFrame;
 
     private readonly RenderGraph.RenderGraph _renderGraph;
+    private readonly LightingFrameBuilder _lightingBuilder = new();
+    private LightingConstantBlock _lightingBlock;
     private readonly Dictionary<uint, GpuMeshRecord> _meshCache = new();
     private readonly Dictionary<uint, RhiTextureHandle> _textureCache = new();
     private readonly Matrix4x4[] _identityBones = new Matrix4x4[MaxBonesPerUpload];
 
     private RhiPipelineHandle _shadowPipeline;
+    private RhiPipelineHandle _rsmPipeline;
     private RhiPipelineHandle _mainPipeline;
     private RhiPipelineHandle _mainStencilPipeline;
+    private RhiPipelineHandle _skyPipeline;
+    private RhiPipelineHandle _iblBakePipeline;
+    private RhiPipelineHandle _gtaoPipeline;
+    private RhiPipelineHandle _aoBlurPipeline;
+    private RhiPipelineHandle _compositeAddPipeline;
+    private RhiPipelineHandle _compositeDebugPipeline;
+    private RhiPipelineHandle _giUpdatePipeline;
     private RhiPipelineHandle _postPipeline;
 
-    // Triple-buffered upload buffers for per-draw FrameConstants and partitioned bone palettes (zero sync stalls, zero allocs)
+    // Triple-buffered upload buffers for per-draw FrameConstants, LightingConstants, and partitioned bone palettes (zero sync stalls, zero allocs)
     private readonly RhiBufferHandle[] _frameCbSlots = new RhiBufferHandle[3];
+    private readonly RhiBufferHandle[] _lightingCbSlots = new RhiBufferHandle[3];
     private readonly RhiBufferHandle[] _currBoneBuffers = new RhiBufferHandle[3];
     private readonly RhiBufferHandle[] _prevBoneBuffers = new RhiBufferHandle[3];
     private const ulong FrameCbStride = 1536; // 256-byte aligned >= sizeof(FrameConstantBlock)
+    private const ulong LightingCbStride = 768; // 256-byte aligned >= sizeof(LightingConstantBlock)
     private const ulong BonePaletteStrideBytes = (ulong)(MaxBonesPerUpload * 64);
 
-    private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[2];
-    private readonly uint[] _rootConstScratch = new uint[24];
+    private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[4];
+    private readonly uint[] _rootConstScratch = new uint[32];
     private int _frameDrawCursor;
     private int _frameSkinCursor;
+    private int _currentFrameSlot;
+    private int _giFrameCount;
+    private uint _lastGiAtlasWidth;
+    private uint _lastGiAtlasHeight;
     private bool _initialized;
 
     public string Name => "Aibou.Rendering";
@@ -56,9 +73,13 @@ public sealed class RendererSubsystem : IEngineSubsystem
     public RendererOptions Options => _options;
     public IRhiDevice RhiDevice => _device;
     public int DrawCallsLastFrame { get; private set; }
+    public int ShadowDrawsLastFrame { get; private set; }
     public int DrawsDroppedLastFrame { get; private set; }
     public int RenderGraphPassesCount => _renderGraph.PassCount;
     public int RenderGraphBarriersLastFrame => _renderGraph.LastFrameBarrierCount;
+    internal int GiParity { get; private set; }
+    internal uint GiAtlasWidth => _lightingBuilder.GiAtlasWidth;
+    internal uint GiAtlasHeight => _lightingBuilder.GiAtlasHeight;
 
     public RendererSubsystem(
         RendererOptions options,
@@ -96,6 +117,12 @@ public sealed class RendererSubsystem : IEngineSubsystem
                     RhiHeapType.Upload,
                     DebugName: $"FrameCB_{i}"));
 
+                _lightingCbSlots[i] = _device.CreateBuffer(new RhiBufferDesc(
+                    LightingCbStride,
+                    RhiBufferUsage.Constant,
+                    RhiHeapType.Upload,
+                    DebugName: $"LightingCB_{i}"));
+
                 _currBoneBuffers[i] = _device.CreateBuffer(new RhiBufferDesc(
                     BonePaletteStrideBytes * MaxSkinnedDrawsPerFrame,
                     RhiBufferUsage.ShaderResource,
@@ -114,8 +141,23 @@ public sealed class RendererSubsystem : IEngineSubsystem
                 _device.UploadBufferData<Matrix4x4>(_prevBoneBuffers[i], _identityBones);
             }
 
+            if (_options.EnableSky)
+            {
+                _renderGraph.AddPass(new SkyIblBakePass());
+            }
             _renderGraph.AddPass(new ShadowMapPass(_options.ShadowMapSize));
+            if (_options.EnableProbeGi)
+            {
+                _renderGraph.AddPass(new ReflectiveShadowMapPass(_options.RsmSize));
+                _renderGraph.AddPass(new ProbeGiUpdatePass(this));
+            }
             _renderGraph.AddPass(new MainGeometryPass(_options));
+            if (_options.EnableSsao)
+            {
+                _renderGraph.AddPass(new AmbientOcclusionPass(_options));
+                _renderGraph.AddPass(new AoBlurPass(_options));
+            }
+            _renderGraph.AddPass(new IndirectCompositePass(_options));
             _renderGraph.AddPass(new PostProcessPass());
         }
 
@@ -139,26 +181,45 @@ public sealed class RendererSubsystem : IEngineSubsystem
         Scene.Camera.ViewportHeight = height;
         _renderGraph.ClearTransientPool();
         _device.ResizeSwapChain(width, height);
+        _lightingBuilder.IblDirty = true;
+        _giFrameCount = 0;
     }
 
     public void ReloadShaders(string? customMainHlslSource = null, string? customPostHlslSource = null)
     {
         var oldShadow = _shadowPipeline;
+        var oldRsm = _rsmPipeline;
         var oldMain = _mainPipeline;
         var oldMainStencil = _mainStencilPipeline;
+        var oldSky = _skyPipeline;
+        var oldIbl = _iblBakePipeline;
+        var oldGtao = _gtaoPipeline;
+        var oldAoBlur = _aoBlurPipeline;
+        var oldCompAdd = _compositeAddPipeline;
+        var oldCompDbg = _compositeDebugPipeline;
+        var oldGi = _giUpdatePipeline;
         var oldPost = _postPipeline;
 
         CompileBuiltInPipelines(customMainHlslSource, customPostHlslSource);
 
         if (oldShadow.IsValid) _device.DestroyPipeline(oldShadow);
+        if (oldRsm.IsValid) _device.DestroyPipeline(oldRsm);
         if (oldMain.IsValid) _device.DestroyPipeline(oldMain);
         if (oldMainStencil.IsValid) _device.DestroyPipeline(oldMainStencil);
+        if (oldSky.IsValid) _device.DestroyPipeline(oldSky);
+        if (oldIbl.IsValid) _device.DestroyPipeline(oldIbl);
+        if (oldGtao.IsValid) _device.DestroyPipeline(oldGtao);
+        if (oldAoBlur.IsValid) _device.DestroyPipeline(oldAoBlur);
+        if (oldCompAdd.IsValid) _device.DestroyPipeline(oldCompAdd);
+        if (oldCompDbg.IsValid) _device.DestroyPipeline(oldCompDbg);
+        if (oldGi.IsValid) _device.DestroyPipeline(oldGi);
         if (oldPost.IsValid) _device.DestroyPipeline(oldPost);
     }
 
     private void CompileBuiltInPipelines(string? customMainHlsl = null, string? customPostHlsl = null)
     {
         string mainSrc = customMainHlsl ?? BuiltInShaders.MainSceneHlsl;
+        string lightingSrc = BuiltInShaders.LightingHlsl;
         string postSrc = customPostHlsl ?? BuiltInShaders.PostProcessHlsl;
         var vertexLayout = new RhiVertexElement[]
         {
@@ -176,19 +237,39 @@ public sealed class RendererSubsystem : IEngineSubsystem
         var mainVs = _compiler.Compile(new ShaderCompileRequest("AibouMainVS", mainSrc, "MainVS", ShaderStage.Vertex));
         var mainPs = _compiler.Compile(new ShaderCompileRequest("AibouMainPS", mainSrc, "MainPS", ShaderStage.Pixel));
         var shadowVs = _compiler.Compile(new ShaderCompileRequest("AibouShadowVS", mainSrc, "ShadowVS", ShaderStage.Vertex));
+        var rsmVs = _compiler.Compile(new ShaderCompileRequest("AibouRsmVS", mainSrc, "RsmVS", ShaderStage.Vertex));
+        var rsmPs = _compiler.Compile(new ShaderCompileRequest("AibouRsmPS", mainSrc, "RsmPS", ShaderStage.Pixel));
+
+        var lightingVs = _compiler.Compile(new ShaderCompileRequest("AibouLightingVS", lightingSrc, "LightingVS", ShaderStage.Vertex));
+        var skyPs = _compiler.Compile(new ShaderCompileRequest("AibouSkyPS", lightingSrc, "SkyPS", ShaderStage.Pixel));
+        var iblPs = _compiler.Compile(new ShaderCompileRequest("AibouIblBakePS", lightingSrc, "IblBakePS", ShaderStage.Pixel));
+        var gtaoPs = _compiler.Compile(new ShaderCompileRequest("AibouGtaoPS", lightingSrc, "GtaoPS", ShaderStage.Pixel));
+        var aoBlurPs = _compiler.Compile(new ShaderCompileRequest("AibouAoBlurPS", lightingSrc, "AoBlurPS", ShaderStage.Pixel));
+        var compositePs = _compiler.Compile(new ShaderCompileRequest("AibouCompositePS", lightingSrc, "CompositePS", ShaderStage.Pixel));
+        var giUpdatePs = _compiler.Compile(new ShaderCompileRequest("AibouGiUpdatePS", lightingSrc, "GiUpdatePS", ShaderStage.Pixel));
+
         var postVs = _compiler.Compile(new ShaderCompileRequest("AibouPostVS", postSrc, "PostVS", ShaderStage.Vertex));
         var postPs = _compiler.Compile(new ShaderCompileRequest("AibouPostPS", postSrc, "PostPS", ShaderStage.Pixel));
+
+        RhiFormat[] mainFormats =
+        [
+            RhiFormat.R16G16B16A16_Float,
+            RhiFormat.R16G16_Float,
+            RhiFormat.R16G16B16A16_Float,
+            RhiFormat.R16G16B16A16_Float
+        ];
 
         _mainPipeline = _device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {
             VertexShaderBytecode = mainVs.Bytecode,
             PixelShaderBytecode = mainPs.Bytecode,
             VertexLayout = vertexLayout,
-            ColorTargetFormats = [RhiFormat.R16G16B16A16_Float, RhiFormat.R16G16_Float],
+            ColorTargetFormats = mainFormats,
             DepthTargetFormat = RhiFormat.D24_UNorm_S8_UInt,
             CullMode = RhiCullMode.None,
             DepthMode = RhiDepthMode.ReadWriteLessEqual,
             Stencil = RhiStencilDesc.Disabled,
+            BindingModel = RhiBindingModel.Main,
             VertexEntryPoint = "MainVS",
             PixelEntryPoint = "MainPS",
             DebugName = "MainPbrMToonPSO"
@@ -199,7 +280,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
             VertexShaderBytecode = mainVs.Bytecode,
             PixelShaderBytecode = mainPs.Bytecode,
             VertexLayout = vertexLayout,
-            ColorTargetFormats = [RhiFormat.R16G16B16A16_Float, RhiFormat.R16G16_Float],
+            ColorTargetFormats = mainFormats,
             DepthTargetFormat = RhiFormat.D24_UNorm_S8_UInt,
             CullMode = RhiCullMode.None,
             DepthMode = RhiDepthMode.ReadWriteLessEqual,
@@ -213,6 +294,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                 FailOp = RhiStencilOp.Keep,
                 DepthFailOp = RhiStencilOp.Keep
             },
+            BindingModel = RhiBindingModel.Main,
             VertexEntryPoint = "MainVS",
             PixelEntryPoint = "MainPS",
             DebugName = "MainPbrMToonStencilPSO"
@@ -225,13 +307,131 @@ public sealed class RendererSubsystem : IEngineSubsystem
             VertexLayout = vertexLayout,
             ColorTargetFormats = [],
             DepthTargetFormat = RhiFormat.D32_Float,
-            CullMode = RhiCullMode.Back,
+            CullMode = RhiCullMode.None,
             DepthMode = RhiDepthMode.ReadWriteLessEqual,
+            BindingModel = RhiBindingModel.Main,
             VertexEntryPoint = "ShadowVS",
             PixelEntryPoint = string.Empty,
             DebugName = "ShadowDepthPSO"
         });
 
+        _rsmPipeline = _device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        {
+            VertexShaderBytecode = rsmVs.Bytecode,
+            PixelShaderBytecode = rsmPs.Bytecode,
+            VertexLayout = vertexLayout,
+            ColorTargetFormats = [RhiFormat.R8G8B8A8_UNorm, RhiFormat.R8G8B8A8_UNorm, RhiFormat.R16G16B16A16_Float],
+            DepthTargetFormat = RhiFormat.D32_Float,
+            CullMode = RhiCullMode.None,
+            DepthMode = RhiDepthMode.ReadWriteLessEqual,
+            BindingModel = RhiBindingModel.Main,
+            VertexEntryPoint = "RsmVS",
+            PixelEntryPoint = "RsmPS",
+            DebugName = "ReflectiveShadowMapPSO"
+        });
+
+        _skyPipeline = _device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        {
+            VertexShaderBytecode = lightingVs.Bytecode,
+            PixelShaderBytecode = skyPs.Bytecode,
+            VertexLayout = [],
+            ColorTargetFormats = [RhiFormat.R16G16B16A16_Float],
+            DepthTargetFormat = RhiFormat.D24_UNorm_S8_UInt,
+            DepthMode = RhiDepthMode.ReadOnlyLessEqual,
+            CullMode = RhiCullMode.None,
+            BindingModel = RhiBindingModel.Fullscreen,
+            VertexEntryPoint = "LightingVS",
+            PixelEntryPoint = "SkyPS",
+            DebugName = "PhysicalSkyPSO"
+        });
+
+        _iblBakePipeline = _device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        {
+            VertexShaderBytecode = lightingVs.Bytecode,
+            PixelShaderBytecode = iblPs.Bytecode,
+            VertexLayout = [],
+            ColorTargetFormats = [RhiFormat.R16G16B16A16_Float],
+            DepthMode = RhiDepthMode.Disabled,
+            CullMode = RhiCullMode.None,
+            BindingModel = RhiBindingModel.Fullscreen,
+            VertexEntryPoint = "LightingVS",
+            PixelEntryPoint = "IblBakePS",
+            DebugName = "IblBakePSO"
+        });
+
+        _gtaoPipeline = _device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        {
+            VertexShaderBytecode = lightingVs.Bytecode,
+            PixelShaderBytecode = gtaoPs.Bytecode,
+            VertexLayout = [],
+            ColorTargetFormats = [RhiFormat.R16G16_Float],
+            DepthMode = RhiDepthMode.Disabled,
+            CullMode = RhiCullMode.None,
+            BindingModel = RhiBindingModel.Fullscreen,
+            VertexEntryPoint = "LightingVS",
+            PixelEntryPoint = "GtaoPS",
+            DebugName = "GtaoPSO"
+        });
+
+        _aoBlurPipeline = _device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        {
+            VertexShaderBytecode = lightingVs.Bytecode,
+            PixelShaderBytecode = aoBlurPs.Bytecode,
+            VertexLayout = [],
+            ColorTargetFormats = [RhiFormat.R16G16_Float],
+            DepthMode = RhiDepthMode.Disabled,
+            CullMode = RhiCullMode.None,
+            BindingModel = RhiBindingModel.Fullscreen,
+            VertexEntryPoint = "LightingVS",
+            PixelEntryPoint = "AoBlurPS",
+            DebugName = "AoBlurPSO"
+        });
+
+        _compositeAddPipeline = _device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        {
+            VertexShaderBytecode = lightingVs.Bytecode,
+            PixelShaderBytecode = compositePs.Bytecode,
+            VertexLayout = [],
+            ColorTargetFormats = [RhiFormat.R16G16B16A16_Float],
+            DepthMode = RhiDepthMode.Disabled,
+            CullMode = RhiCullMode.None,
+            BlendMode = RhiBlendMode.Additive,
+            BindingModel = RhiBindingModel.Fullscreen,
+            VertexEntryPoint = "LightingVS",
+            PixelEntryPoint = "CompositePS",
+            DebugName = "IndirectCompositeAddPSO"
+        });
+
+        _compositeDebugPipeline = _device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        {
+            VertexShaderBytecode = lightingVs.Bytecode,
+            PixelShaderBytecode = compositePs.Bytecode,
+            VertexLayout = [],
+            ColorTargetFormats = [RhiFormat.R16G16B16A16_Float],
+            DepthMode = RhiDepthMode.Disabled,
+            CullMode = RhiCullMode.None,
+            BlendMode = RhiBlendMode.Opaque,
+            BindingModel = RhiBindingModel.Fullscreen,
+            VertexEntryPoint = "LightingVS",
+            PixelEntryPoint = "CompositePS",
+            DebugName = "IndirectCompositeDebugPSO"
+        });
+
+        _giUpdatePipeline = _device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        {
+            VertexShaderBytecode = lightingVs.Bytecode,
+            PixelShaderBytecode = giUpdatePs.Bytecode,
+            VertexLayout = [],
+            ColorTargetFormats = [RhiFormat.R16G16B16A16_Float],
+            DepthMode = RhiDepthMode.Disabled,
+            CullMode = RhiCullMode.None,
+            BindingModel = RhiBindingModel.Fullscreen,
+            VertexEntryPoint = "LightingVS",
+            PixelEntryPoint = "GiUpdatePS",
+            DebugName = "ProbeGiUpdatePSO"
+        });
+
+        // Keep _postPipeline last so tests inspecting the final graphics pipeline observe BackBufferFormat.
         _postPipeline = _device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {
             VertexShaderBytecode = postVs.Bytecode,
@@ -240,6 +440,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
             ColorTargetFormats = [_device.BackBufferFormat],
             DepthMode = RhiDepthMode.Disabled,
             CullMode = RhiCullMode.None,
+            BindingModel = RhiBindingModel.Post,
             VertexEntryPoint = "PostVS",
             PixelEntryPoint = "PostPS",
             DebugName = "PostProcessAcesPSO"
@@ -250,9 +451,11 @@ public sealed class RendererSubsystem : IEngineSubsystem
     {
         if (!_initialized) return;
         DrawCallsLastFrame = 0;
+        ShadowDrawsLastFrame = 0;
         DrawsDroppedLastFrame = 0;
         _frameDrawCursor = 0;
         _frameSkinCursor = 0;
+        _currentFrameSlot = (int)(context.FrameIndex % 3UL);
 
         // Drain any newly loaded meshes from ContentManager upload queue (bounded per frame)
         if (_content is not null)
@@ -270,7 +473,23 @@ public sealed class RendererSubsystem : IEngineSubsystem
 
         Scene.Camera.UpdateMatrices(context.FrameIndex, _options.EnableTemporalJitter);
 
+        if (_options.UseDefault3DPasses)
+        {
+            _lightingBuilder.Build(Scene, _options, ref _lightingBlock);
+            if (_lightingBuilder.GiAtlasWidth != _lastGiAtlasWidth || _lightingBuilder.GiAtlasHeight != _lastGiAtlasHeight)
+            {
+                _lastGiAtlasWidth = _lightingBuilder.GiAtlasWidth;
+                _lastGiAtlasHeight = _lightingBuilder.GiAtlasHeight;
+                _giFrameCount = 0;
+            }
+        }
+
         _device.BeginFrame();
+
+        if (_options.UseDefault3DPasses)
+        {
+            UploadLightingConstants();
+        }
         var cmd = _device.AcquireCommandList(RhiQueueType.Graphics);
 
         _renderGraph.BeginFrame();
@@ -285,6 +504,19 @@ public sealed class RendererSubsystem : IEngineSubsystem
         _device.Submit(cmd);
         _device.EndFrame();
         _device.Present(vsync: _device.HasSwapChain);
+
+        if (_options.UseDefault3DPasses && _options.EnableProbeGi)
+        {
+            GiParity ^= 1;
+            _giFrameCount++;
+        }
+    }
+
+    private void UploadLightingConstants()
+    {
+        var cb = _lightingCbSlots[_currentFrameSlot];
+        if (!cb.IsValid) return;
+        _device.UploadBufferData(cb, MemoryMarshal.CreateReadOnlySpan(ref _lightingBlock, 1));
     }
 
     private bool EnsureMeshUploaded(uint meshId, AibouMesh mesh)
@@ -511,21 +743,529 @@ public sealed class RendererSubsystem : IEngineSubsystem
         cmd.SetPipeline(_postPipeline);
         cmd.SetTexture(0, hdrTarget);
 
-        uint hdrBindless = _device.GetBindlessIndex(hdrTarget).Index;
-        _rootConstScratch[0] = hdrBindless;
-        _rootConstScratch[1] = BitConverter.SingleToUInt32Bits(1.15f); // Exposure
-        _rootConstScratch[2] = BitConverter.SingleToUInt32Bits(0.35f); // Vignette
-        _rootConstScratch[3] = BitConverter.SingleToUInt32Bits((float)ctx.TotalTimeSeconds);
-        cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 4));
+        var rc = new PostRootConstants
+        {
+            HdrTextureIndex = _device.GetBindlessIndex(hdrTarget).Index,
+            Exposure = 1.15f,
+            VignetteStrength = 0.35f,
+            TimeSeconds = (float)ctx.TotalTimeSeconds,
+            Flags = _options.DebugView != LightingDebugView.None ? 1u : 0u
+        };
+        MemoryMarshal.Cast<PostRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1)).CopyTo(_rootConstScratch);
+        cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 8));
         cmd.DrawInstanced(3);
         DrawCallsLastFrame++;
     }
 
-    internal void SetMainRenderTargets(IRhiCommandList cmd, RhiTextureHandle hdrColor, RhiTextureHandle motionVectors, RhiTextureHandle depth)
+    internal void BindMainLightingResources(IRhiCommandList cmd, RhiTextureHandle shadow, RhiTextureHandle ibl, RhiTextureHandle gi)
+    {
+        _lightingBlock.TexIndices = new UInt4(
+            shadow.IsValid ? _device.GetBindlessIndex(shadow).Index : uint.MaxValue,
+            ibl.IsValid ? _device.GetBindlessIndex(ibl).Index : uint.MaxValue,
+            gi.IsValid ? _device.GetBindlessIndex(gi).Index : uint.MaxValue,
+            _lightingBlock.TexIndices.W);
+        UploadLightingConstants();
+        BindMainLightingTextures(cmd, shadow, ibl, gi);
+    }
+
+    internal void BindMainLightingTextures(IRhiCommandList cmd, RhiTextureHandle shadow, RhiTextureHandle ibl, RhiTextureHandle gi)
+    {
+        cmd.SetConstantBuffer(RootSlots.LightingCb, _lightingCbSlots[_currentFrameSlot]);
+        if (shadow.IsValid) cmd.SetTexture(1, shadow);
+        if (ibl.IsValid) cmd.SetTexture(2, ibl);
+        if (gi.IsValid) cmd.SetTexture(3, gi);
+    }
+
+    internal void ExecuteShadowCascadeDraws(RenderGraphContext ctx, RhiTextureHandle shadowDepth, uint tileSize)
+    {
+        var cmd = ctx.CommandList;
+        cmd.SetRenderTargets(ReadOnlySpan<RhiTextureHandle>.Empty, shadowDepth);
+        cmd.ClearDepthStencil(shadowDepth, 1.0f, 0);
+
+        if (!ctx.Scene.SunLight.CastsShadows || _content is null) return;
+
+        cmd.SetPipeline(_shadowPipeline);
+        cmd.SetConstantBuffer(RootSlots.LightingCb, _lightingCbSlots[_currentFrameSlot]);
+
+        int slot = _currentFrameSlot;
+        var frameCb = _frameCbSlots[slot];
+        var currBoneBuf = _currBoneBuffers[slot];
+        var prevBoneBuf = _prevBoneBuffers[slot];
+        var instances = ctx.Scene.GetInstancesSpan();
+
+        ref readonly var cascades = ref _lightingBuilder.Cascades;
+        Matrix4x4 lightView = cascades.LightView;
+
+        for (int c = 0; c < 4; c++)
+        {
+            uint ox = (uint)(c & 1) * tileSize;
+            uint oy = (uint)(c >> 1) * tileSize;
+            cmd.SetViewport(new RhiViewport(ox, oy, tileSize, tileSize));
+            cmd.SetScissor(new RhiScissorRect((int)ox, (int)oy, (int)(ox + tileSize), (int)(oy + tileSize)));
+
+            Matrix4x4 cascadeVp = c switch
+            {
+                0 => cascades.ViewProj0,
+                1 => cascades.ViewProj1,
+                2 => cascades.ViewProj2,
+                _ => cascades.ViewProj3
+            };
+            Vector4 boundsXY = c switch
+            {
+                0 => cascades.BoundsXY0,
+                1 => cascades.BoundsXY1,
+                2 => cascades.BoundsXY2,
+                _ => cascades.BoundsXY3
+            };
+            float farZ = c switch
+            {
+                0 => cascades.FarZ.X,
+                1 => cascades.FarZ.Y,
+                2 => cascades.FarZ.Z,
+                _ => cascades.FarZ.W
+            };
+            Matrix4x4 transposedVp = Matrix4x4.Transpose(cascadeVp);
+
+            for (int i = 0; i < instances.Length; i++)
+            {
+                ref var inst = ref instances[i];
+                if (!inst.Active) continue;
+                if (!_content.TryGetMesh(inst.Mesh, out var mesh) || mesh is null) continue;
+                if (!_content.TryGetMaterial(inst.Material, out var mat) || mat is null) continue;
+
+                // Light-space sphere culling against this cascade's orthographic bounds
+                Vector3 boundsCenter = mesh.Bounds.Center;
+                float boundsRadius = mesh.Bounds.Extents.Length();
+                if (boundsRadius > 0.0f)
+                {
+                    Vector3 centerWorld = Vector3.Transform(boundsCenter, inst.WorldMatrix);
+                    float maxScale = ComputeMaxAxisScale(in inst.WorldMatrix);
+                    float worldRadius = boundsRadius * maxScale;
+                    Vector3 lc = Vector3.Transform(centerWorld, lightView);
+                    if (lc.X + worldRadius < boundsXY.X || lc.X - worldRadius > boundsXY.Y ||
+                        lc.Y + worldRadius < boundsXY.Z || lc.Y - worldRadius > boundsXY.W ||
+                        lc.Z + worldRadius < farZ)
+                    {
+                        continue;
+                    }
+                }
+
+                if (_frameDrawCursor >= _maxDrawsPerFrame)
+                {
+                    DrawsDroppedLastFrame++;
+                    continue;
+                }
+
+                if (!_meshCache.TryGetValue(inst.Mesh.Id, out var gpuMesh))
+                {
+                    EnsureMeshUploaded(inst.Mesh.Id, mesh);
+                    gpuMesh = _meshCache[inst.Mesh.Id];
+                }
+
+                uint indexStart = 0;
+                uint indexCount = (uint)mesh.Indices.Length;
+                if (mesh.Lods.Length > 0)
+                {
+                    int lodIdx = RenderScene.SelectLod(mesh, inst.WorldMatrix, ctx.Scene.Camera, inst.LodBias);
+                    var lod = mesh.Lods[lodIdx];
+                    indexStart = lod.IndexOffset;
+                    indexCount = lod.IndexCount;
+                }
+
+                uint boneCount = 0;
+                ulong boneByteOffset = 0;
+                if (inst.Deformation.IsValid && _deformationProvider is not null &&
+                    _deformationProvider.TryGetDeformation(inst.Deformation, out var defData))
+                {
+                    boneCount = (uint)System.Math.Min(defData.CurrentBoneMatrices.Length, MaxBonesPerUpload);
+                    if (boneCount > 0)
+                    {
+                        int skinSlot = _frameSkinCursor < MaxSkinnedDrawsPerFrame
+                            ? _frameSkinCursor++
+                            : (MaxSkinnedDrawsPerFrame - 1);
+                        boneByteOffset = (ulong)skinSlot * BonePaletteStrideBytes;
+                        _device.UploadBufferData(currBoneBuf, defData.CurrentBoneMatrices[..(int)boneCount], boneByteOffset);
+                        _device.UploadBufferData(prevBoneBuf, defData.PreviousBoneMatrices[..(int)boneCount], boneByteOffset);
+                    }
+                }
+
+                var fcb = new FrameConstantBlock
+                {
+                    LightViewProj = transposedVp,
+                    World = Matrix4x4.Transpose(inst.WorldMatrix)
+                };
+                int drawSlot = _frameDrawCursor++;
+                ulong cbOffset = (ulong)drawSlot * FrameCbStride;
+                _device.UploadBufferData(frameCb, MemoryMarshal.CreateReadOnlySpan(ref fcb, 1), cbOffset);
+
+                var rc = new DrawRootConstants
+                {
+                    MToonParams = new Vector4(0f, 0f, 0f, boneCount),
+                    BaseColorTexIdx = uint.MaxValue
+                };
+                MemoryMarshal.Cast<DrawRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1)).CopyTo(_rootConstScratch);
+
+                cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 24));
+                cmd.SetConstantBuffer(1, frameCb, cbOffset);
+                cmd.SetShaderResourceBuffer(2, currBoneBuf, boneByteOffset);
+                cmd.SetShaderResourceBuffer(3, prevBoneBuf, boneByteOffset);
+                cmd.SetVertexBuffer(0, gpuMesh.VertexBuffer, (uint)Unsafe.SizeOf<AibouVertex>());
+                cmd.SetIndexBuffer(gpuMesh.IndexBuffer, RhiFormat.R32_UInt);
+                cmd.DrawIndexedInstanced(indexCount, 1, indexStart, 0, 0);
+
+                ShadowDrawsLastFrame++;
+                DrawCallsLastFrame++;
+            }
+        }
+    }
+
+    internal void ExecuteRsmDraws(
+        RenderGraphContext ctx,
+        RhiTextureHandle rsmAlbedo,
+        RhiTextureHandle rsmNormal,
+        RhiTextureHandle rsmPosition,
+        RhiTextureHandle rsmDepth,
+        uint size)
+    {
+        var cmd = ctx.CommandList;
+        _mrtScratch[0] = rsmAlbedo;
+        _mrtScratch[1] = rsmNormal;
+        _mrtScratch[2] = rsmPosition;
+        cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 3), rsmDepth);
+        cmd.ClearRenderTarget(rsmAlbedo, Color4.Transparent);
+        cmd.ClearRenderTarget(rsmNormal, Color4.Transparent);
+        cmd.ClearRenderTarget(rsmPosition, Color4.Transparent);
+        cmd.ClearDepthStencil(rsmDepth, 1.0f, 0);
+        cmd.SetViewport(new RhiViewport(0, 0, size, size));
+        cmd.SetScissor(new RhiScissorRect(0, 0, (int)size, (int)size));
+
+        _lightingBlock.RsmTexIndices = new UInt4(
+            _device.GetBindlessIndex(rsmAlbedo).Index,
+            _device.GetBindlessIndex(rsmNormal).Index,
+            _device.GetBindlessIndex(rsmPosition).Index,
+            size);
+        UploadLightingConstants();
+
+        if (_content is null) return;
+
+        cmd.SetPipeline(_rsmPipeline);
+        cmd.SetConstantBuffer(RootSlots.LightingCb, _lightingCbSlots[_currentFrameSlot]);
+
+        int slot = _currentFrameSlot;
+        var frameCb = _frameCbSlots[slot];
+        var currBoneBuf = _currBoneBuffers[slot];
+        var prevBoneBuf = _prevBoneBuffers[slot];
+        var instances = ctx.Scene.GetInstancesSpan();
+        Matrix4x4 rsmVpT = Matrix4x4.Transpose(_lightingBuilder.RsmViewProj);
+
+        for (int i = 0; i < instances.Length; i++)
+        {
+            ref var inst = ref instances[i];
+            if (!inst.Active) continue;
+            if (!_content.TryGetMesh(inst.Mesh, out var mesh) || mesh is null) continue;
+            if (!_content.TryGetMaterial(inst.Material, out var mat) || mat is null) continue;
+            if (_frameDrawCursor >= _maxDrawsPerFrame)
+            {
+                DrawsDroppedLastFrame++;
+                continue;
+            }
+
+            if (!_meshCache.TryGetValue(inst.Mesh.Id, out var gpuMesh))
+            {
+                EnsureMeshUploaded(inst.Mesh.Id, mesh);
+                gpuMesh = _meshCache[inst.Mesh.Id];
+            }
+
+            uint indexCount = (uint)mesh.Indices.Length;
+            uint boneCount = 0;
+            ulong boneByteOffset = 0;
+            if (inst.Deformation.IsValid && _deformationProvider is not null &&
+                _deformationProvider.TryGetDeformation(inst.Deformation, out var defData))
+            {
+                boneCount = (uint)System.Math.Min(defData.CurrentBoneMatrices.Length, MaxBonesPerUpload);
+                if (boneCount > 0)
+                {
+                    int skinSlot = _frameSkinCursor < MaxSkinnedDrawsPerFrame
+                        ? _frameSkinCursor++
+                        : (MaxSkinnedDrawsPerFrame - 1);
+                    boneByteOffset = (ulong)skinSlot * BonePaletteStrideBytes;
+                    _device.UploadBufferData(currBoneBuf, defData.CurrentBoneMatrices[..(int)boneCount], boneByteOffset);
+                    _device.UploadBufferData(prevBoneBuf, defData.PreviousBoneMatrices[..(int)boneCount], boneByteOffset);
+                }
+            }
+
+            var fcb = new FrameConstantBlock
+            {
+                LightViewProj = rsmVpT,
+                World = Matrix4x4.Transpose(inst.WorldMatrix)
+            };
+            int drawSlot = _frameDrawCursor++;
+            ulong cbOffset = (ulong)drawSlot * FrameCbStride;
+            _device.UploadBufferData(frameCb, MemoryMarshal.CreateReadOnlySpan(ref fcb, 1), cbOffset);
+
+            uint baseTexBindless = uint.MaxValue;
+            RhiTextureHandle boundTex = RhiTextureHandle.Invalid;
+            if (mat.BaseColorTexture.IsValid && _textureCache.TryGetValue(mat.BaseColorTexture.Id, out var gpuTex) && gpuTex.IsValid)
+            {
+                boundTex = gpuTex;
+                baseTexBindless = _device.GetBindlessIndex(gpuTex).Index;
+            }
+
+            var rc = new DrawRootConstants
+            {
+                BaseColor = mat.BaseColorFactor,
+                MToonParams = new Vector4(0f, 0f, 0f, boneCount),
+                RimColor = new Vector4(0f, 0f, 0f, mat.AlphaCutoff),
+                BaseColorTexIdx = baseTexBindless
+            };
+            MemoryMarshal.Cast<DrawRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1)).CopyTo(_rootConstScratch);
+
+            cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 24));
+            cmd.SetConstantBuffer(1, frameCb, cbOffset);
+            cmd.SetShaderResourceBuffer(2, currBoneBuf, boneByteOffset);
+            cmd.SetShaderResourceBuffer(3, prevBoneBuf, boneByteOffset);
+            cmd.SetTexture(0, boundTex);
+            cmd.SetVertexBuffer(0, gpuMesh.VertexBuffer, (uint)Unsafe.SizeOf<AibouVertex>());
+            cmd.SetIndexBuffer(gpuMesh.IndexBuffer, RhiFormat.R32_UInt);
+            cmd.DrawIndexedInstanced(indexCount, 1, 0, 0, 0);
+            DrawCallsLastFrame++;
+        }
+    }
+
+    internal void ExecuteIblBake(RenderGraphContext ctx, RhiTextureHandle iblAtlas)
+    {
+        if (!_lightingBuilder.IblDirty) return;
+
+        var cmd = ctx.CommandList;
+        _mrtScratch[0] = iblAtlas;
+        cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1));
+        cmd.SetPipeline(_iblBakePipeline);
+        cmd.SetConstantBuffer(RootSlots.LightingCb, _lightingCbSlots[_currentFrameSlot]);
+
+        const uint tileSize = SkyIblBakePass.TileSize;
+        for (uint level = 0; level < SkyIblBakePass.LevelCount; level++)
+        {
+            uint ox = level * tileSize;
+            cmd.SetViewport(new RhiViewport(ox, 0, tileSize, tileSize));
+            cmd.SetScissor(new RhiScissorRect((int)ox, 0, (int)(ox + tileSize), (int)tileSize));
+
+            var rc = new IblBakeRootConstants
+            {
+                Level = level,
+                TileSize = tileSize,
+                SampleCount = 64u,
+                Roughness = level / (float)(SkyIblBakePass.LevelCount - 1),
+                InvTileSize = 1.0f / tileSize
+            };
+            MemoryMarshal.Cast<IblBakeRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1)).CopyTo(_rootConstScratch);
+            cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 8));
+            cmd.DrawInstanced(3);
+            DrawCallsLastFrame++;
+        }
+
+        _lightingBuilder.IblDirty = false;
+    }
+
+    internal void ExecuteSkyDraw(RenderGraphContext ctx, RhiTextureHandle hdrColor, RhiTextureHandle depth, in RenderView view, uint width, uint height)
+    {
+        var cmd = ctx.CommandList;
+        _mrtScratch[0] = hdrColor;
+        cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1), depth);
+        cmd.SetPipeline(_skyPipeline);
+        cmd.SetConstantBuffer(RootSlots.LightingCb, _lightingCbSlots[_currentFrameSlot]);
+
+        // Reconstruct unjittered view-projection for crisp sky rays
+        Matrix4x4 vp = view.ViewProj;
+        Matrix4x4.Invert(vp, out Matrix4x4 invVp);
+
+        var sun = ctx.Scene.SunLight;
+        var rc = new SkyRootConstants
+        {
+            InvViewProj = invVp,
+            Flags = 0u,
+            SunColorR = sun.Color.X * sun.Intensity,
+            SunColorG = sun.Color.Y * sun.Intensity,
+            SunColorB = sun.Color.Z * sun.Intensity
+        };
+        MemoryMarshal.Cast<SkyRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1)).CopyTo(_rootConstScratch);
+        cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 20));
+        cmd.DrawInstanced(3);
+        DrawCallsLastFrame++;
+    }
+
+    internal void ExecuteGtao(RenderGraphContext ctx, RhiTextureHandle normalDepth, RhiTextureHandle aoRaw)
+    {
+        uint halfW = System.Math.Max(1u, _options.Width / 2u);
+        uint halfH = System.Math.Max(1u, _options.Height / 2u);
+
+        var cmd = ctx.CommandList;
+        _mrtScratch[0] = aoRaw;
+        cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1));
+        cmd.SetViewport(new RhiViewport(0, 0, halfW, halfH));
+        cmd.SetScissor(new RhiScissorRect(0, 0, (int)halfW, (int)halfH));
+        cmd.SetPipeline(_gtaoPipeline);
+        cmd.SetConstantBuffer(RootSlots.LightingCb, _lightingCbSlots[_currentFrameSlot]);
+        cmd.SetTexture(0, normalDepth);
+
+        ref readonly var cam = ref ctx.Scene.Camera;
+        float aspect = cam.ViewportHeight > 0 ? (float)cam.ViewportWidth / cam.ViewportHeight : 16f / 9f;
+        float tanHalfFovY = MathF.Tan(cam.FovYRadians * 0.5f);
+        float tanHalfFovX = tanHalfFovY * aspect;
+        float p00 = 1.0f / System.Math.Max(tanHalfFovX, 1e-4f);
+
+        Matrix4x4 view = cam.ViewMatrix;
+        var rc = new GtaoRootConstants
+        {
+            NormalDepthIdx = _device.GetBindlessIndex(normalDepth).Index,
+            FrameIndex = (uint)ctx.FrameIndex,
+            InvHalfRes = new Vector2(1.0f / halfW, 1.0f / halfH),
+            ProjInfo = new Vector4(tanHalfFovX, tanHalfFovY, p00 * 0.5f * halfW, 0f),
+            ViewRow0 = new Vector4(view.M11, view.M21, view.M31, 0f),
+            ViewRow1 = new Vector4(view.M12, view.M22, view.M32, 0f),
+            ViewRow2 = new Vector4(view.M13, view.M23, view.M33, 0f),
+            Params = new Vector4(1.0f, 2.0f, _options.ShadowDistance, 0.35f)
+        };
+        MemoryMarshal.Cast<GtaoRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1)).CopyTo(_rootConstScratch);
+        cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 24));
+        cmd.DrawInstanced(3);
+        DrawCallsLastFrame++;
+    }
+
+    internal void ExecuteAoBlur(RenderGraphContext ctx, RhiTextureHandle aoRaw, RhiTextureHandle aoFinal)
+    {
+        uint halfW = System.Math.Max(1u, _options.Width / 2u);
+        uint halfH = System.Math.Max(1u, _options.Height / 2u);
+
+        var cmd = ctx.CommandList;
+        _mrtScratch[0] = aoFinal;
+        cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1));
+        cmd.SetViewport(new RhiViewport(0, 0, halfW, halfH));
+        cmd.SetScissor(new RhiScissorRect(0, 0, (int)halfW, (int)halfH));
+        cmd.SetPipeline(_aoBlurPipeline);
+        cmd.SetConstantBuffer(RootSlots.LightingCb, _lightingCbSlots[_currentFrameSlot]);
+        cmd.SetTexture(0, aoRaw);
+
+        var rc = new AoBlurRootConstants
+        {
+            AoRawIdx = _device.GetBindlessIndex(aoRaw).Index,
+            DepthSigma = 0.05f,
+            InvHalfRes = new Vector2(1.0f / halfW, 1.0f / halfH)
+        };
+        MemoryMarshal.Cast<AoBlurRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1)).CopyTo(_rootConstScratch);
+        cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 8));
+        cmd.DrawInstanced(3);
+        DrawCallsLastFrame++;
+    }
+
+    internal void ExecuteIndirectComposite(
+        RenderGraphContext ctx,
+        RhiTextureHandle hdrColor,
+        RhiTextureHandle indirectColor,
+        RhiTextureHandle normalDepth,
+        RhiTextureHandle aoFinal)
+    {
+        uint w = _options.Width;
+        uint h = _options.Height;
+        uint halfW = System.Math.Max(1u, w / 2u);
+        uint halfH = System.Math.Max(1u, h / 2u);
+
+        var cmd = ctx.CommandList;
+        _mrtScratch[0] = hdrColor;
+        cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1));
+        cmd.SetViewport(new RhiViewport(0, 0, w, h));
+        cmd.SetScissor(new RhiScissorRect(0, 0, (int)w, (int)h));
+
+        bool isDebug = _options.DebugView != LightingDebugView.None;
+        cmd.SetPipeline(isDebug ? _compositeDebugPipeline : _compositeAddPipeline);
+        cmd.SetConstantBuffer(RootSlots.LightingCb, _lightingCbSlots[_currentFrameSlot]);
+        cmd.SetTexture(0, indirectColor);
+        if (aoFinal.IsValid) cmd.SetTexture(1, aoFinal);
+        cmd.SetTexture(2, normalDepth);
+
+        var rc = new CompositeRootConstants
+        {
+            IndirectIdx = _device.GetBindlessIndex(indirectColor).Index,
+            AoFinalIdx = aoFinal.IsValid ? _device.GetBindlessIndex(aoFinal).Index : uint.MaxValue,
+            NormalDepthIdx = _device.GetBindlessIndex(normalDepth).Index,
+            DebugView = (uint)_options.DebugView,
+            InvFullRes = new Vector2(1.0f / w, 1.0f / h),
+            InvHalfRes = new Vector2(1.0f / halfW, 1.0f / halfH),
+            Flags = aoFinal.IsValid ? 1u : 0u,
+            AoIntensity = 1.0f
+        };
+        MemoryMarshal.Cast<CompositeRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1)).CopyTo(_rootConstScratch);
+        cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 12));
+        cmd.DrawInstanced(3);
+        DrawCallsLastFrame++;
+    }
+
+    internal void ExecuteProbeGiUpdate(
+        RenderGraphContext ctx,
+        RhiTextureHandle rsmAlbedo,
+        RhiTextureHandle rsmNormal,
+        RhiTextureHandle rsmPosition,
+        RhiTextureHandle prevAtlas,
+        RhiTextureHandle currAtlas)
+    {
+        uint atlasW = System.Math.Max(6u, _lightingBuilder.GiAtlasWidth);
+        uint atlasH = System.Math.Max(4u, _lightingBuilder.GiAtlasHeight);
+        uint rsmSize = System.Math.Max(32u, _options.RsmSize);
+        const uint samplesPerProbe = 64u;
+
+        var cmd = ctx.CommandList;
+        _mrtScratch[0] = currAtlas;
+        cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1));
+        cmd.SetViewport(new RhiViewport(0, 0, atlasW, atlasH));
+        cmd.SetScissor(new RhiScissorRect(0, 0, (int)atlasW, (int)atlasH));
+        cmd.SetPipeline(_giUpdatePipeline);
+        cmd.SetConstantBuffer(RootSlots.LightingCb, _lightingCbSlots[_currentFrameSlot]);
+        cmd.SetTexture(0, rsmAlbedo);
+        cmd.SetTexture(1, rsmNormal);
+        cmd.SetTexture(2, rsmPosition);
+        cmd.SetTexture(3, prevAtlas);
+
+        float spacing = System.Math.Max(0.1f, ctx.Scene.GiVolume.Spacing);
+        float sampleArea = _lightingBuilder.RsmTexelArea * ((float)(rsmSize * rsmSize) / samplesPerProbe);
+        bool firstFrame = _giFrameCount == 0;
+
+        var rc = new GiUpdateRootConstants
+        {
+            PrevAtlasIdx = firstFrame ? uint.MaxValue : _device.GetBindlessIndex(prevAtlas).Index,
+            FrameIndex = (uint)ctx.FrameIndex,
+            SamplesPerProbe = samplesPerProbe,
+            Flags = firstFrame ? 1u : 0u,
+            Hysteresis = firstFrame ? 1.0f : 0.1f,
+            TexelArea = sampleArea,
+            MinDist2 = spacing * spacing,
+            SunIntensity = System.Math.Max(0.0f, ctx.Scene.SunLight.Intensity)
+        };
+        MemoryMarshal.Cast<GiUpdateRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1)).CopyTo(_rootConstScratch);
+        cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 8));
+        cmd.DrawInstanced(3);
+        DrawCallsLastFrame++;
+    }
+
+    private static float ComputeMaxAxisScale(in Matrix4x4 m)
+    {
+        float sx = MathF.Sqrt(m.M11 * m.M11 + m.M12 * m.M12 + m.M13 * m.M13);
+        float sy = MathF.Sqrt(m.M21 * m.M21 + m.M22 * m.M22 + m.M23 * m.M23);
+        float sz = MathF.Sqrt(m.M31 * m.M31 + m.M32 * m.M32 + m.M33 * m.M33);
+        return System.Math.Max(sx, System.Math.Max(sy, sz));
+    }
+
+    internal void SetMainRenderTargets(
+        IRhiCommandList cmd,
+        RhiTextureHandle hdrColor,
+        RhiTextureHandle motionVectors,
+        RhiTextureHandle indirectColor,
+        RhiTextureHandle normalDepth,
+        RhiTextureHandle depth)
     {
         _mrtScratch[0] = hdrColor;
         _mrtScratch[1] = motionVectors;
-        cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 2), depth);
+        _mrtScratch[2] = indirectColor;
+        _mrtScratch[3] = normalDepth;
+        cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 4), depth);
     }
 
     public void Shutdown()
@@ -551,12 +1291,21 @@ public sealed class RendererSubsystem : IEngineSubsystem
         for (int i = 0; i < 3; i++)
         {
             if (_frameCbSlots[i].IsValid) _device.DestroyBuffer(_frameCbSlots[i]);
+            if (_lightingCbSlots[i].IsValid) _device.DestroyBuffer(_lightingCbSlots[i]);
             if (_currBoneBuffers[i].IsValid) _device.DestroyBuffer(_currBoneBuffers[i]);
             if (_prevBoneBuffers[i].IsValid) _device.DestroyBuffer(_prevBoneBuffers[i]);
         }
         if (_shadowPipeline.IsValid) _device.DestroyPipeline(_shadowPipeline);
+        if (_rsmPipeline.IsValid) _device.DestroyPipeline(_rsmPipeline);
         if (_mainPipeline.IsValid) _device.DestroyPipeline(_mainPipeline);
         if (_mainStencilPipeline.IsValid) _device.DestroyPipeline(_mainStencilPipeline);
+        if (_skyPipeline.IsValid) _device.DestroyPipeline(_skyPipeline);
+        if (_iblBakePipeline.IsValid) _device.DestroyPipeline(_iblBakePipeline);
+        if (_gtaoPipeline.IsValid) _device.DestroyPipeline(_gtaoPipeline);
+        if (_aoBlurPipeline.IsValid) _device.DestroyPipeline(_aoBlurPipeline);
+        if (_compositeAddPipeline.IsValid) _device.DestroyPipeline(_compositeAddPipeline);
+        if (_compositeDebugPipeline.IsValid) _device.DestroyPipeline(_compositeDebugPipeline);
+        if (_giUpdatePipeline.IsValid) _device.DestroyPipeline(_giUpdatePipeline);
         if (_postPipeline.IsValid) _device.DestroyPipeline(_postPipeline);
     }
 }

@@ -51,8 +51,10 @@ public sealed class PrecompiledWgslShaderCompiler : IShaderCompiler
 
     private static string ResolveResourceName(string requestName) => requestName switch
     {
-        "AibouMainVS" or "AibouMainPS" or "AibouShadowVS" or "AibouMain" =>
+        "AibouMainVS" or "AibouMainPS" or "AibouShadowVS" or "AibouRsmVS" or "AibouRsmPS" or "AibouMain" =>
             "Aibou.Rendering.Shaders.Generated.AibouMain.wgsl",
+        "AibouLightingVS" or "AibouSkyPS" or "AibouIblBakePS" or "AibouGtaoPS" or "AibouAoBlurPS" or "AibouCompositePS" or "AibouGiUpdatePS" or "AibouLighting" =>
+            "Aibou.Rendering.Shaders.Generated.AibouLighting.wgsl",
         "AibouPostVS" or "AibouPostPS" or "AibouPost" =>
             "Aibou.Rendering.Shaders.Generated.AibouPost.wgsl",
         "AibouUiVS" or "AibouUiPS" or "AibouUi" =>

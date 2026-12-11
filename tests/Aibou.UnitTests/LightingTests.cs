@@ -1,0 +1,663 @@
+using System.Buffers.Binary;
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
+using Aibou.Content;
+using Aibou.Content.Assets;
+using Aibou.Core.Hosting;
+using Aibou.Core.Math;
+using Aibou.Platform.Web;
+using Aibou.Rendering;
+using Aibou.Rendering.Lighting;
+using Aibou.Rendering.RenderGraph;
+using Aibou.Rhi;
+using Aibou.Rhi.WebGpu;
+using Xunit;
+
+namespace Aibou.UnitTests;
+
+[Collection("AllocationGate")]
+public sealed class LightingTests
+{
+    private static string FindRepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "Aibou.slnx")))
+                return dir.FullName;
+            dir = dir.Parent;
+        }
+        throw new DirectoryNotFoundException("Could not locate Aibou.slnx above test output directory.");
+    }
+
+    [Fact]
+    public void LightingConstantBlock_Layout_MatchesHlslAndWgsl()
+    {
+        Assert.Equal(672, Unsafe.SizeOf<LightingConstantBlock>());
+        Assert.Equal(1408, Unsafe.SizeOf<FrameConstantBlock>());
+
+        Assert.Equal(0, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.CascadeViewProj)));
+        Assert.Equal(256, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.CascadeSplits)));
+        Assert.Equal(272, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.CascadeTexelWorldSize)));
+        Assert.Equal(288, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.ShadowParams)));
+        Assert.Equal(304, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.CameraForward)));
+        Assert.Equal(320, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.SkySh9)));
+        Assert.Equal(464, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.PerezA)));
+        Assert.Equal(480, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.PerezB)));
+        Assert.Equal(496, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.PerezC)));
+        Assert.Equal(512, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.PerezD)));
+        Assert.Equal(528, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.PerezE)));
+        Assert.Equal(544, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.ZenithYxy)));
+        Assert.Equal(560, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.SunToward)));
+        Assert.Equal(576, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.GroundRadiance)));
+        Assert.Equal(592, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.SkyParams)));
+        Assert.Equal(608, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.GiGridOrigin)));
+        Assert.Equal(624, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.GiGridDims)));
+        Assert.Equal(640, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.TexIndices)));
+        Assert.Equal(656, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.RsmTexIndices)));
+
+        string[] expectedFields =
+        [
+            "CascadeViewProj",
+            "CascadeSplits",
+            "CascadeTexelWorldSize",
+            "ShadowParams",
+            "CameraForward",
+            "SkySh9",
+            "PerezA",
+            "PerezB",
+            "PerezC",
+            "PerezD",
+            "PerezE",
+            "ZenithYxy",
+            "SunToward",
+            "GroundRadiance",
+            "SkyParams",
+            "GiGridOrigin",
+            "GiGridDims",
+            "TexIndices",
+            "RsmTexIndices"
+        ];
+
+        string root = FindRepoRoot();
+        string mainWgsl = File.ReadAllText(Path.Combine(root, "src", "graphics", "Aibou.Rendering", "Shaders", "Generated", "AibouMain.wgsl"));
+        string lightingWgsl = File.ReadAllText(Path.Combine(root, "src", "graphics", "Aibou.Rendering", "Shaders", "Generated", "AibouLighting.wgsl"));
+
+        AssertStructFields(mainWgsl, "LightingConstants", expectedFields);
+        AssertStructFields(lightingWgsl, "LightingConstants", expectedFields);
+    }
+
+    private static void AssertStructFields(string wgsl, string structName, string[] expectedFields)
+    {
+        var structMatch = Regex.Match(wgsl, $@"struct\s+{structName}\s*\{{(?<body>[^}}]+)\}}", RegexOptions.Singleline);
+        Assert.True(structMatch.Success, $"WGSL struct {structName} not found.");
+        var fieldMatches = Regex.Matches(structMatch.Groups["body"].Value, @"^\s*(?<name>[A-Za-z_][A-Za-z0-9_]*)\s*:", RegexOptions.Multiline);
+        var actual = fieldMatches.Select(m => m.Groups["name"].Value).ToArray();
+        Assert.Equal(expectedFields, actual);
+    }
+
+    [Fact]
+    public void CascadeFitter_Splits_MonotonicAndLastEqualsShadowDistance()
+    {
+        var cam = CameraState.CreateDefault(1280, 720);
+        cam.NearPlane = 0.1f;
+        cam.FarPlane = 200f;
+        cam.UpdateMatrices(0, enableJitter: false);
+
+        CascadeShadowFitter.Fit(in cam, new Vector3(-0.4f, -0.8f, -0.3f), 50f, 0.75f, 30f, 1024u, out var set);
+
+        Assert.True(set.Splits.X > cam.NearPlane);
+        Assert.True(set.Splits.X < set.Splits.Y);
+        Assert.True(set.Splits.Y < set.Splits.Z);
+        Assert.True(set.Splits.Z < set.Splits.W);
+        Assert.InRange(set.Splits.W, 50f - 1e-4f, 50f + 1e-4f);
+    }
+
+    [Fact]
+    public void CascadeFitter_SliceCorners_InsideTileWithGuard()
+    {
+        var cam = CameraState.CreateDefault(1280, 720);
+        cam.Position = new Vector3(3f, 2.5f, 7f);
+        cam.Target = new Vector3(0f, 1f, 0f);
+        cam.NearPlane = 0.1f;
+        cam.FarPlane = 120f;
+        cam.UpdateMatrices(0, enableJitter: false);
+
+        const uint res = 1024u;
+        CascadeShadowFitter.Fit(in cam, new Vector3(-0.5f, -0.8f, -0.35f), 50f, 0.75f, 30f, res, out var set);
+
+        float aspect = (float)cam.ViewportWidth / cam.ViewportHeight;
+        float tanHalfFovY = MathF.Tan(cam.FovYRadians * 0.5f);
+        Matrix4x4.Invert(cam.ViewMatrix, out Matrix4x4 invView);
+
+        float[] splits = [cam.NearPlane, set.Splits.X, set.Splits.Y, set.Splits.Z, set.Splits.W];
+        Matrix4x4[] vps = [set.ViewProj0, set.ViewProj1, set.ViewProj2, set.ViewProj3];
+        float xyLimit = 1.0f - 4.0f / res + 1e-3f;
+
+        for (int c = 0; c < 4; c++)
+        {
+            float zn = splits[c];
+            float zf = splits[c + 1];
+            for (int iz = 0; iz < 2; iz++)
+            {
+                float z = iz == 0 ? zn : zf;
+                float hy = z * tanHalfFovY;
+                float hx = hy * aspect;
+                for (int ix = -1; ix <= 1; ix += 2)
+                {
+                    for (int iy = -1; iy <= 1; iy += 2)
+                    {
+                        Vector3 world = Vector3.Transform(new Vector3(ix * hx, iy * hy, -z), invView);
+                        Vector4 clip = Vector4.Transform(new Vector4(world, 1f), vps[c]);
+                        float ndcX = clip.X / clip.W;
+                        float ndcY = clip.Y / clip.W;
+                        float ndcZ = clip.Z / clip.W;
+
+                        Assert.True(MathF.Abs(ndcX) <= xyLimit, $"Cascade {c} corner ndcX={ndcX} exceeded {xyLimit}");
+                        Assert.True(MathF.Abs(ndcY) <= xyLimit, $"Cascade {c} corner ndcY={ndcY} exceeded {xyLimit}");
+                        Assert.InRange(ndcZ, -1e-4f, 1.0f + 1e-4f);
+                    }
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void CascadeFitter_SubTexelTranslation_SnapsToIntegerTexels()
+    {
+        var cam = CameraState.CreateDefault(1280, 720);
+        cam.Position = new Vector3(0f, 3f, 8f);
+        cam.Target = new Vector3(0f, 1f, 0f);
+        cam.UpdateMatrices(0, enableJitter: false);
+
+        const uint res = 1024u;
+        Vector3 lightDir = Vector3.Normalize(new Vector3(-0.55f, -0.8f, -0.45f));
+        CascadeShadowFitter.Fit(in cam, lightDir, 50f, 0.75f, 30f, res, out var baseline);
+
+        float step = 0.37f * baseline.TexelWorldSizes.X;
+        for (int s = 0; s < 20; s++)
+        {
+            Vector3 delta = new Vector3(step * s, step * 0.5f * s, step * 0.75f * s);
+            cam.Position = new Vector3(0f, 3f, 8f) + delta;
+            cam.Target = new Vector3(0f, 1f, 0f) + delta;
+            cam.UpdateMatrices(0, enableJitter: false);
+
+            CascadeShadowFitter.Fit(in cam, lightDir, 50f, 0.75f, 30f, res, out var cur);
+
+            Assert.Equal(BitConverter.SingleToInt32Bits(baseline.TexelWorldSizes.X), BitConverter.SingleToInt32Bits(cur.TexelWorldSizes.X));
+            Assert.Equal(BitConverter.SingleToInt32Bits(baseline.TexelWorldSizes.Y), BitConverter.SingleToInt32Bits(cur.TexelWorldSizes.Y));
+            Assert.Equal(BitConverter.SingleToInt32Bits(baseline.TexelWorldSizes.Z), BitConverter.SingleToInt32Bits(cur.TexelWorldSizes.Z));
+            Assert.Equal(BitConverter.SingleToInt32Bits(baseline.TexelWorldSizes.W), BitConverter.SingleToInt32Bits(cur.TexelWorldSizes.W));
+
+            Matrix4x4[] vps = [cur.ViewProj0, cur.ViewProj1, cur.ViewProj2, cur.ViewProj3];
+            for (int c = 0; c < 4; c++)
+            {
+                float tx = vps[c].M41 * (res * 0.5f);
+                float ty = vps[c].M42 * (res * 0.5f);
+                Assert.True(MathF.Abs(tx - MathF.Round(tx)) < 1e-3f, $"Cascade {c} step {s} tx={tx} not snapped.");
+                Assert.True(MathF.Abs(ty - MathF.Round(ty)) < 1e-3f, $"Cascade {c} step {s} ty={ty} not snapped.");
+            }
+        }
+    }
+
+    [Fact]
+    public void CascadeFitter_CameraYaw_DoesNotChangeExtent()
+    {
+        var cam = CameraState.CreateDefault(1280, 720);
+        cam.Position = new Vector3(0f, 2f, 0f);
+        cam.Target = new Vector3(0f, 2f, -5f);
+        cam.UpdateMatrices(0, enableJitter: false);
+
+        Vector3 lightDir = Vector3.Normalize(new Vector3(-0.55f, -0.8f, -0.45f));
+        CascadeShadowFitter.Fit(in cam, lightDir, 50f, 0.75f, 30f, 1024u, out var baseline);
+
+        for (int deg = 7; deg < 360; deg += 7)
+        {
+            float rad = deg * (MathF.PI / 180f);
+            cam.Target = cam.Position + new Vector3(MathF.Sin(rad) * 5f, 0f, -MathF.Cos(rad) * 5f);
+            cam.UpdateMatrices(0, enableJitter: false);
+            CascadeShadowFitter.Fit(in cam, lightDir, 50f, 0.75f, 30f, 1024u, out var cur);
+
+            Assert.Equal(BitConverter.SingleToInt32Bits(baseline.TexelWorldSizes.X), BitConverter.SingleToInt32Bits(cur.TexelWorldSizes.X));
+            Assert.Equal(BitConverter.SingleToInt32Bits(baseline.TexelWorldSizes.Y), BitConverter.SingleToInt32Bits(cur.TexelWorldSizes.Y));
+            Assert.Equal(BitConverter.SingleToInt32Bits(baseline.TexelWorldSizes.Z), BitConverter.SingleToInt32Bits(cur.TexelWorldSizes.Z));
+            Assert.Equal(BitConverter.SingleToInt32Bits(baseline.TexelWorldSizes.W), BitConverter.SingleToInt32Bits(cur.TexelWorldSizes.W));
+        }
+    }
+
+    [Fact]
+    public void CascadeFitter_IgnoresJitter()
+    {
+        var camA = CameraState.CreateDefault(1280, 720);
+        camA.UpdateMatrices(3, enableJitter: false);
+
+        var camB = CameraState.CreateDefault(1280, 720);
+        camB.UpdateMatrices(3, enableJitter: true);
+
+        Vector3 lightDir = Vector3.Normalize(new Vector3(-0.55f, -0.8f, -0.45f));
+        CascadeShadowFitter.Fit(in camA, lightDir, 50f, 0.75f, 30f, 1024u, out var setA);
+        CascadeShadowFitter.Fit(in camB, lightDir, 50f, 0.75f, 30f, 1024u, out var setB);
+
+        Assert.Equal(setA.ViewProj0, setB.ViewProj0);
+        Assert.Equal(setA.ViewProj1, setB.ViewProj1);
+        Assert.Equal(setA.ViewProj2, setB.ViewProj2);
+        Assert.Equal(setA.ViewProj3, setB.ViewProj3);
+    }
+
+    [Fact]
+    public void SkySh_ConstantRadiance_ReconstructsPiIrradiance()
+    {
+        Span<Vector4> sh9 = stackalloc Vector4[9];
+        SkyShProjector.ProjectConstant(Vector3.One, sh9);
+
+        for (int x = -1; x <= 1; x++)
+        {
+            for (int y = -1; y <= 1; y++)
+            {
+                for (int z = -1; z <= 1; z++)
+                {
+                    if (x == 0 && y == 0 && z == 0) continue;
+                    Vector3 n = Vector3.Normalize(new Vector3(x, y, z));
+                    Vector3 e = SkyShProjector.EvaluateIrradiance(sh9, n);
+                    Assert.InRange(e.X, MathF.PI - 1e-3f, MathF.PI + 1e-3f);
+                    Assert.InRange(e.Y, MathF.PI - 1e-3f, MathF.PI + 1e-3f);
+                    Assert.InRange(e.Z, MathF.PI - 1e-3f, MathF.PI + 1e-3f);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void SkySh_Preetham_MatchesMonteCarloIrradiance()
+    {
+        Vector3 sunToward = Vector3.Normalize(new Vector3(0.4f, 0.65f, 0.3f));
+        var sky = PreethamSkyModel.Compute(sunToward, 2.5f);
+        float scale = 0.05f;
+        Vector3 groundAlbedo = new(0.18f, 0.16f, 0.14f);
+
+        Span<Vector4> sh9 = stackalloc Vector4[9];
+        SkyShProjector.Project(in sky, groundAlbedo, scale, sh9, out Vector3 groundRadiance);
+
+        Vector3[] normals =
+        [
+            Vector3.UnitX, -Vector3.UnitX,
+            Vector3.UnitY, -Vector3.UnitY,
+            Vector3.UnitZ, -Vector3.UnitZ
+        ];
+
+        const int mcSamples = 16384;
+        const float goldenAngle = 2.39996323f;
+
+        foreach (var n in normals)
+        {
+            Vector3 mc = Vector3.Zero;
+            for (int i = 0; i < mcSamples; i++)
+            {
+                float z = 1.0f - 2.0f * (i + 0.5f) / mcSamples;
+                float r = MathF.Sqrt(MathF.Max(0.0f, 1.0f - z * z));
+                float phi = i * goldenAngle;
+                Vector3 d = new(r * MathF.Cos(phi), z, r * MathF.Sin(phi));
+                float ndotl = Vector3.Dot(n, d);
+                if (ndotl <= 0f) continue;
+
+                Vector3 rad = d.Y >= 0f ? sky.Evaluate(d) * scale : groundRadiance;
+                mc += rad * ndotl;
+            }
+            mc *= (4.0f * MathF.PI) / mcSamples;
+
+            Vector3 shE = SkyShProjector.EvaluateIrradiance(sh9, n);
+            float mcLum = mc.X * 0.2126f + mc.Y * 0.7152f + mc.Z * 0.0722f;
+            float shLum = shE.X * 0.2126f + shE.Y * 0.7152f + shE.Z * 0.0722f;
+            float relErr = MathF.Abs(shLum - mcLum) / MathF.Max(mcLum, 1e-4f);
+            Assert.True(relErr <= 0.03f, $"Normal {n}: SH lum={shLum:F4}, MC lum={mcLum:F4}, relErr={relErr:P2}");
+        }
+    }
+
+    [Fact]
+    public void Preetham_FiniteAndNonNegative_ForAllSunElevations()
+    {
+        const float goldenAngle = 2.39996323f;
+        for (int elevDeg = -10; elevDeg <= 90; elevDeg += 10)
+        {
+            float rad = elevDeg * (MathF.PI / 180f);
+            Vector3 sun = new(0f, MathF.Sin(rad), MathF.Cos(rad));
+            var model = PreethamSkyModel.Compute(sun, 2.5f);
+
+            for (int i = 0; i < 256; i++)
+            {
+                float z = 1.0f - 2.0f * (i + 0.5f) / 256f;
+                float r = MathF.Sqrt(MathF.Max(0.0f, 1.0f - z * z));
+                float phi = i * goldenAngle;
+                Vector3 d = new(r * MathF.Cos(phi), z, r * MathF.Sin(phi));
+                Vector3 rgb = model.Evaluate(d);
+
+                Assert.True(float.IsFinite(rgb.X) && rgb.X >= 0f);
+                Assert.True(float.IsFinite(rgb.Y) && rgb.Y >= 0f);
+                Assert.True(float.IsFinite(rgb.Z) && rgb.Z >= 0f);
+            }
+
+            // Azimuth symmetry around sun plane (X -> -X)
+            Vector3 left = model.Evaluate(Vector3.Normalize(new Vector3(-0.35f, 0.5f, 0.7f)));
+            Vector3 right = model.Evaluate(Vector3.Normalize(new Vector3(0.35f, 0.5f, 0.7f)));
+            Assert.True(Vector3.Distance(left, right) < 1e-4f);
+        }
+    }
+
+    [Fact]
+    public void IrradianceVolumeLayout_RoundTripsAllProbes()
+    {
+        const int dimX = 32;
+        const int dimY = 16;
+        const int dimZ = 32;
+        var (w, h) = IrradianceVolumeLayout.AtlasSize(dimX, dimY, dimZ);
+        Assert.True(w <= 96u && h <= 512u);
+
+        for (int k = 0; k < dimZ; k++)
+        {
+            for (int j = 0; j < dimY; j++)
+            {
+                for (int i = 0; i < dimX; i++)
+                {
+                    for (int ch = 0; ch < 3; ch++)
+                    {
+                        var (tx, ty) = IrradianceVolumeLayout.ProbeTexel(i, j, k, ch, dimY);
+                        Assert.True(IrradianceVolumeLayout.TryDecode(tx, ty, dimX, dimY, dimZ, out int di, out int dj, out int dk, out int dch));
+                        Assert.Equal(i, di);
+                        Assert.Equal(j, dj);
+                        Assert.Equal(k, dk);
+                        Assert.Equal(ch, dch);
+                    }
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void GiTrilinearWeights_SumToOne()
+    {
+        var desc = IrradianceVolumeDesc.CreateDefault();
+        var (dx, dy, dz) = IrradianceVolumeLayout.ComputeDimensions(in desc);
+        var rng = new Random(1337);
+        Span<float> weights = stackalloc float[8];
+
+        for (int t = 0; t < 100; t++)
+        {
+            Vector3 pos = new(
+                desc.Min.X + (float)rng.NextDouble() * (desc.Max.X - desc.Min.X),
+                desc.Min.Y + (float)rng.NextDouble() * (desc.Max.Y - desc.Min.Y),
+                desc.Min.Z + (float)rng.NextDouble() * (desc.Max.Z - desc.Min.Z));
+
+            IrradianceVolumeLayout.ComputeTrilinearWeights(pos, desc.Min, 1f / desc.Spacing, dx, dy, dz, weights);
+
+            float sum = 0f;
+            for (int i = 0; i < 8; i++)
+            {
+                Assert.True(weights[i] >= -1e-6f && weights[i] <= 1.0f + 1e-6f);
+                sum += weights[i];
+            }
+            Assert.InRange(sum, 1.0f - 1e-5f, 1.0f + 1e-5f);
+        }
+    }
+
+    [Fact]
+    public void LightingFrameBuilder_ZeroAllocation()
+    {
+        var scene = new RenderScene();
+        var options = new RendererOptions();
+        var builder = new LightingFrameBuilder();
+        var block = default(LightingConstantBlock);
+        float angle = 0f;
+
+        AllocationGate.AssertZeroAllocation(() =>
+        {
+            angle += 0.02f;
+            scene.SunLight.Direction = Vector3.Normalize(new Vector3(MathF.Cos(angle), -0.6f, MathF.Sin(angle)));
+            scene.Camera.UpdateMatrices(0, enableJitter: false);
+            builder.Build(scene, options, ref block);
+        }, warmupFrames: 60, measuredFrames: 200);
+    }
+
+    private sealed class StateCapturePass : IRenderPass
+    {
+        public string Name => "StateCapturePass";
+        public RenderPassStage Stage => RenderPassStage.Geometry;
+        public int Order => 0;
+
+        private RenderGraphResourceId _tex;
+
+        public void Setup(RenderGraphBuilder builder)
+        {
+            _tex = builder.DeclareTransientTexture("PersistentTex", new RhiTextureDesc(
+                16, 16, RhiFormat.R16G16B16A16_Float,
+                RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource));
+            builder.UseTexture(_tex, RhiResourceState.ShaderResource);
+        }
+
+        public void Execute(RenderGraphContext context)
+        {
+        }
+    }
+
+    [Fact]
+    public void RenderGraph_PooledTextureState_PersistsAcrossFrames()
+    {
+        var bridge = new NullWebGpuBridge();
+        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions { InitialWidth = 32, InitialHeight = 32, Bridge = bridge });
+        using var graph = new RenderGraph(device);
+        graph.AddPass(new StateCapturePass());
+
+        var scene = new RenderScene();
+
+        // Frame 0: texture starts in RenderTarget and transitions to ShaderResource (1 barrier)
+        device.BeginFrame();
+        var cmd0 = device.AcquireCommandList();
+        graph.BeginFrame();
+        graph.CompileAndExecute(cmd0, scene, null!, 0, 0.0);
+        int frame0Barriers = graph.LastFrameBarrierCount;
+        device.Submit(cmd0);
+        device.EndFrame();
+
+        // Frame 1: texture must remember ShaderResource state (0 redundant barriers)
+        device.BeginFrame();
+        var cmd1 = device.AcquireCommandList();
+        graph.BeginFrame();
+        graph.CompileAndExecute(cmd1, scene, null!, 1, 0.016);
+        int frame1Barriers = graph.LastFrameBarrierCount;
+        device.Submit(cmd1);
+        device.EndFrame();
+
+        Assert.Equal(1, frame0Barriers);
+        Assert.Equal(0, frame1Barriers);
+    }
+
+    private sealed class InspectingWebGpuBridge : IWebGpuNativeBridge
+    {
+        private readonly NullWebGpuBridge _inner = new() { PreferredCanvasFormat = RhiFormat.B8G8R8A8_UNorm };
+        public int Slot8CbBindings { get; private set; }
+        public int SetTexSlots1To3InRenderPass { get; private set; }
+        public int RecordedDispatches => _inner.RecordedDispatches;
+
+        public string AdapterName => _inner.AdapterName;
+        public bool IsSoftwareAdapter => _inner.IsSoftwareAdapter;
+        public RhiFormat PreferredCanvasFormat => _inner.PreferredCanvasFormat;
+        public void CreateBuffer(uint handle, in RhiBufferDesc desc) => _inner.CreateBuffer(handle, in desc);
+        public void DestroyBuffer(uint handle) => _inner.DestroyBuffer(handle);
+        public void WriteBuffer(uint handle, ReadOnlySpan<byte> data, ulong dstOffsetBytes) => _inner.WriteBuffer(handle, data, dstOffsetBytes);
+        public void CreateTexture(uint handle, in RhiTextureDesc desc) => _inner.CreateTexture(handle, in desc);
+        public void DestroyTexture(uint handle) => _inner.DestroyTexture(handle);
+        public void WriteTexture2D(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height) => _inner.WriteTexture2D(handle, rgbaPixels, width, height);
+        public void CreateGraphicsPipeline(uint handle, RhiGraphicsPipelineDesc desc) => _inner.CreateGraphicsPipeline(handle, desc);
+        public void CreateComputePipeline(uint handle, RhiComputePipelineDesc desc) => _inner.CreateComputePipeline(handle, desc);
+        public void DestroyPipeline(uint handle) => _inner.DestroyPipeline(handle);
+        public void ConfigureSurface(string canvasId, uint width, uint height) => _inner.ConfigureSurface(canvasId, width, height);
+        public void BeginFrame() => _inner.BeginFrame();
+        public void SubmitAndPresent() => _inner.SubmitAndPresent();
+        public void Dispose() => _inner.Dispose();
+
+        public void SubmitCommandStream(ReadOnlySpan<byte> commandStream)
+        {
+            _inner.SubmitCommandStream(commandStream);
+            Slot8CbBindings = 0;
+            SetTexSlots1To3InRenderPass = 0;
+
+            int pos = 0;
+            bool inPass = false;
+            while (pos < commandStream.Length)
+            {
+                var op = (WebGpuCommandOpcode)commandStream[pos++];
+                switch (op)
+                {
+                    case WebGpuCommandOpcode.BeginRenderPass:
+                    {
+                        inPass = true;
+                        byte colorCount = commandStream[pos++];
+                        for (int i = 0; i < colorCount; i++)
+                        {
+                            pos += 4;
+                            if (commandStream[pos++] != 0) pos += 16;
+                        }
+                        uint depthHandle = BinaryPrimitives.ReadUInt32LittleEndian(commandStream.Slice(pos, 4));
+                        pos += 4;
+                        if (depthHandle != 0)
+                        {
+                            if (commandStream[pos++] != 0) pos += 5;
+                        }
+                        break;
+                    }
+                    case WebGpuCommandOpcode.EndRenderPass:
+                        inPass = false;
+                        break;
+                    case WebGpuCommandOpcode.SetViewport:
+                        pos += 24;
+                        break;
+                    case WebGpuCommandOpcode.SetScissor:
+                        pos += 16;
+                        break;
+                    case WebGpuCommandOpcode.SetPipeline:
+                    case WebGpuCommandOpcode.SetStencilReference:
+                        pos += 4;
+                        break;
+                    case WebGpuCommandOpcode.SetRootConstants:
+                        pos += 12;
+                        break;
+                    case WebGpuCommandOpcode.SetConstantBuffer:
+                    {
+                        uint slot = BinaryPrimitives.ReadUInt32LittleEndian(commandStream.Slice(pos, 4));
+                        if (slot == RootSlots.LightingCb) Slot8CbBindings++;
+                        pos += 16;
+                        break;
+                    }
+                    case WebGpuCommandOpcode.SetShaderResourceBuffer:
+                    case WebGpuCommandOpcode.SetUnorderedAccessBuffer:
+                        pos += 16;
+                        break;
+                    case WebGpuCommandOpcode.SetTexture:
+                    {
+                        uint slot = BinaryPrimitives.ReadUInt32LittleEndian(commandStream.Slice(pos, 4));
+                        if (inPass && slot >= 1u && slot <= 3u) SetTexSlots1To3InRenderPass++;
+                        pos += 8;
+                        break;
+                    }
+                    case WebGpuCommandOpcode.SetVertexBuffer:
+                        pos += 16;
+                        break;
+                    case WebGpuCommandOpcode.SetIndexBuffer:
+                        pos += 9;
+                        break;
+                    case WebGpuCommandOpcode.DrawIndexedInstanced:
+                        pos += 20;
+                        break;
+                    case WebGpuCommandOpcode.DrawInstanced:
+                        pos += 16;
+                        break;
+                    case WebGpuCommandOpcode.Dispatch:
+                        pos += 12;
+                        break;
+                    case WebGpuCommandOpcode.CopyBuffer:
+                        pos += 32;
+                        break;
+                    default:
+                        pos = commandStream.Length;
+                        break;
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void WebGpu_LightingStack_ZeroAllocAndCorrectStream()
+    {
+        var bridge = new InspectingWebGpuBridge();
+        using IAibouHost host = AibouHostBuilder.Create()
+            .UseWebPlatform(o => { o.Width = 128; o.Height = 128; })
+            .UseWebGpuRhi(o => { o.InitialWidth = 128; o.InitialHeight = 128; o.Bridge = bridge; })
+            .AddContentSystem()
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = 128;
+                o.Height = 128;
+                o.EnableSky = true;
+                o.EnableSsao = true;
+                o.EnableProbeGi = true;
+            })
+            .Build();
+
+        host.Start();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        var mesh = content.RegisterMesh(new AibouMesh
+        {
+            Name = "Tri",
+            Vertices =
+            [
+                new AibouVertex { Position = new(-1f, -1f, 0f), Normal = Vector3.UnitZ, TexCoord = Vector2.Zero },
+                new AibouVertex { Position = new(1f, -1f, 0f), Normal = Vector3.UnitZ, TexCoord = Vector2.UnitX },
+                new AibouVertex { Position = new(0f, 1f, 0f), Normal = Vector3.UnitZ, TexCoord = Vector2.UnitY }
+            ],
+            Indices = [0u, 1u, 2u],
+            Bounds = new BoundingBox(new(-1f, -1f, 0f), new(1f, 1f, 0f))
+        });
+        var mat = content.RegisterMaterial(new AibouMaterial { Name = "Mat", BaseColorFactor = Vector4.One });
+        renderer.Scene.AddInstance(mesh, mat, Matrix4x4.Identity);
+
+        AllocationGate.AssertZeroTotalAllocations(() => host.RunFrames(1), warmupFrames: 15, measuredFrames: 30);
+
+        var rhi = (WebGpuRhiDevice)host.Services.GetRequiredService<IRhiDevice>();
+        Assert.Equal(0, rhi.RootConstantRingOverflows);
+        Assert.Equal(0, bridge.RecordedDispatches);
+        Assert.True(bridge.Slot8CbBindings >= 1, $"Expected slot-8 CB bindings >= 1, got {bridge.Slot8CbBindings}.");
+        Assert.True(bridge.SetTexSlots1To3InRenderPass >= 3, $"Expected SetTexture slots 1..3 inside render pass >= 3, got {bridge.SetTexSlots1To3InRenderPass}.");
+    }
+
+    [Fact]
+    public void WebGpuJs_LightingLayouts_Present()
+    {
+        string root = FindRepoRoot();
+        string jsPath = Path.Combine(root, "src", "graphics", "Aibou.Rhi.WebGpu", "wwwroot", "aibou-webgpu.js");
+        string js = File.ReadAllText(jsPath);
+
+        Assert.Contains("lightingGroup2Layout", js, StringComparison.Ordinal);
+        Assert.Contains("'fullscreen'", js, StringComparison.Ordinal);
+        Assert.Contains("case 8:", js, StringComparison.Ordinal);
+
+        // Verify lightingGroup2Layout has 5 entries (binding 0..4)
+        var layoutMatch = Regex.Match(js, @"lightingGroup2Layout\s*=\s*gpuDevice\.createBindGroupLayout\(\{\s*entries:\s*\[(?<body>.*?)\],?\s*\}\);", RegexOptions.Singleline);
+        Assert.True(layoutMatch.Success, "lightingGroup2Layout definition not found in aibou-webgpu.js.");
+        int entryCount = Regex.Matches(layoutMatch.Groups["body"].Value, @"binding:\s*\d+").Count;
+        Assert.Equal(5, entryCount);
+
+        // Verify 4 color formats supported in main pipeline creation
+        Assert.Contains("colorFormat3", js, StringComparison.Ordinal);
+
+        // Verify AibouMain.wgsl @group(2) bindings match lightingGroup2Layout types 1:1
+        string wgslPath = Path.Combine(root, "src", "graphics", "Aibou.Rendering", "Shaders", "Generated", "AibouMain.wgsl");
+        string wgsl = File.ReadAllText(wgslPath);
+        Assert.Contains("@group(2) @binding(0) var shadowMapTex : texture_depth_2d;", wgsl, StringComparison.Ordinal);
+        Assert.Contains("@group(2) @binding(1) var shadowSampler : sampler;", wgsl, StringComparison.Ordinal);
+        Assert.Contains("@group(2) @binding(2) var iblAtlasTex : texture_2d<f32>;", wgsl, StringComparison.Ordinal);
+        Assert.Contains("@group(2) @binding(3) var linearClamp : sampler;", wgsl, StringComparison.Ordinal);
+        Assert.Contains("@group(2) @binding(4) var giProbesTex : texture_2d<f32>;", wgsl, StringComparison.Ordinal);
+    }
+}

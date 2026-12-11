@@ -16,6 +16,7 @@ public sealed record RhiGraphicsPipelineDesc
     public bool ColorWriteEnabled { get; init; } = true;
     public RhiPrimitiveTopology Topology { get; init; } = RhiPrimitiveTopology.TriangleList;
     public uint RootConstant32BitCount { get; init; } = 32;
+    public RhiBindingModel BindingModel { get; init; } = RhiBindingModel.Auto;
     public string VertexEntryPoint { get; init; } = "MainVS";
     public string PixelEntryPoint { get; init; } = "MainPS";
     public string? DebugName { get; init; }

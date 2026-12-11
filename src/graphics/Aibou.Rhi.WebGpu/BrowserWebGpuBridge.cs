@@ -51,6 +51,8 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
 
         int colorFormat0 = desc.ColorTargetFormats.Length > 0 ? (int)desc.ColorTargetFormats[0] : (int)RhiFormat.Unknown;
         int colorFormat1 = desc.ColorTargetFormats.Length > 1 ? (int)desc.ColorTargetFormats[1] : (int)RhiFormat.Unknown;
+        int colorFormat2 = desc.ColorTargetFormats.Length > 2 ? (int)desc.ColorTargetFormats[2] : (int)RhiFormat.Unknown;
+        int colorFormat3 = desc.ColorTargetFormats.Length > 3 ? (int)desc.ColorTargetFormats[3] : (int)RhiFormat.Unknown;
         int stencilFlags = desc.Stencil.Enabled
             ? (1
                 | (((int)desc.Stencil.Compare & 0xF) << 1)
@@ -70,13 +72,16 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
             vertexLayoutId,
             colorFormat0,
             colorFormat1,
+            colorFormat2,
+            colorFormat3,
             (int)desc.DepthTargetFormat,
             (int)desc.CullMode,
             (int)desc.BlendMode,
             (int)desc.DepthMode,
             stencilFlags,
             stencilMasks,
-            desc.ColorWriteEnabled ? 1 : 0);
+            desc.ColorWriteEnabled ? 1 : 0,
+            (int)desc.BindingModel);
     }
 
     public void CreateComputePipeline(uint handle, RhiComputePipelineDesc desc)
@@ -141,13 +146,16 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
         int vertexLayout,
         int colorFormat0,
         int colorFormat1,
+        int colorFormat2,
+        int colorFormat3,
         int depthFormat,
         int cullMode,
         int blendMode,
         int depthMode,
         int stencilFlags,
         int stencilMasks,
-        int colorWriteEnabled);
+        int colorWriteEnabled,
+        int bindingModel);
 
     [JSImport("createComputePipeline", "aibouWebGpu")]
     private static partial void JsCreateComputePipeline(int handle, string wgslCode);
