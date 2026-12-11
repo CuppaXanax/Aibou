@@ -19,8 +19,11 @@
     <ProjectReference Include="..\..\src\core\Aibou.Runtime\Aibou.Runtime.csproj" />
     <ProjectReference Include="..\..\src\world\Aibou.Animation\Aibou.Animation.csproj" />
     <ProjectReference Include="..\..\src\world\Aibou.World\Aibou.World.csproj" />
+    <ProjectReference Include="..\..\src\world\Aibou.World.Rendering\Aibou.World.Rendering.csproj" />
     <ProjectReference Include="..\..\src\world\Aibou.Physics\Aibou.Physics.csproj" />
     <ProjectReference Include="..\..\src\world\Aibou.Levels\Aibou.Levels.csproj" />
+    <ProjectReference Include="..\..\src\world\Aibou.Levels.Physics\Aibou.Levels.Physics.csproj" />
+    <ProjectReference Include="..\..\src\world\Aibou.Levels.Rendering\Aibou.Levels.Rendering.csproj" />
     <ProjectReference Include="..\..\src\audio\Aibou.Audio\Aibou.Audio.csproj" />
     <ProjectReference Include="..\..\src\audio\Aibou.Audio.Web\Aibou.Audio.Web.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Rhi\Aibou.Rhi.csproj" />

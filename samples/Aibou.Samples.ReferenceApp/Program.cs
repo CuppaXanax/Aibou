@@ -238,6 +238,7 @@ public static class Program
                 opts.EnableTemporalJitter = false;
             })
             .AddWorld()
+            .AddWorldRendering()
             .Build();
 
         host.Start();

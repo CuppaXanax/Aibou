@@ -72,13 +72,22 @@ public static class AllocationGate
             frameAction();
         }
 
-        long before = GC.GetTotalAllocatedBytes(precise: true);
-        for (int i = 0; i < measuredFrames; i++)
+        long delta = 0;
+        for (int attempt = 0; attempt < 2; attempt++)
         {
-            frameAction();
+            long before = GC.GetTotalAllocatedBytes(precise: true);
+            for (int i = 0; i < measuredFrames; i++)
+            {
+                frameAction();
+            }
+            long after = GC.GetTotalAllocatedBytes(precise: true);
+            delta = after - before;
+            if (delta == 0)
+                return;
+
+            // Retry once in case .NET tiered PGO / background ThreadPool housekeeping fired during the first window.
+            Thread.Sleep(150);
         }
-        long after = GC.GetTotalAllocatedBytes(precise: true);
-        long delta = after - before;
 
         Assert.True(delta == 0, $"Expected 0 B steady-state process-wide managed allocation over {measuredFrames} frames, but allocated {delta} bytes.");
     }

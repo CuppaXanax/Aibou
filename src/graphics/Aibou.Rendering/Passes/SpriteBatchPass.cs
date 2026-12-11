@@ -13,7 +13,9 @@ public sealed class SpriteBatchPass : IRenderPass, IDisposable
 {
     private readonly QuadBatcher _batcher;
     private readonly SpriteBatch _spriteBatch;
+    private readonly IShaderSourceProvider? _sources;
     private RenderGraphResourceId _backBuffer;
+    private bool _shaderInitialized;
     private bool _disposed;
 
     /// <inheritdoc />
@@ -30,11 +32,16 @@ public sealed class SpriteBatchPass : IRenderPass, IDisposable
     /// <summary>
     /// Initializes a new instance of the <see cref="SpriteBatchPass"/> class.
     /// </summary>
-    public SpriteBatchPass(IRhiDevice device, SpriteBatch spriteBatch, IShaderCompiler? compiler = null)
+    public SpriteBatchPass(
+        IRhiDevice device,
+        SpriteBatch spriteBatch,
+        IShaderCompiler? compiler = null,
+        IShaderSourceProvider? sources = null)
     {
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(spriteBatch);
         _spriteBatch = spriteBatch;
+        _sources = sources;
         IShaderCompiler resolvedCompiler = compiler
             ?? (device.BackendName == "WebGPU"
                 ? new PrecompiledWgslShaderCompiler()
@@ -63,13 +70,23 @@ public sealed class SpriteBatchPass : IRenderPass, IDisposable
             return;
         }
 
-        _batcher.EnsureInitialized(
-            "AibouSpriteVS",
-            "AibouSpritePS",
-            BuiltInShaders.SpriteBatchHlsl,
-            "SpriteVS",
-            "SpritePS",
-            "SpriteBatch");
+        if (!_shaderInitialized)
+        {
+            string spriteHlsl = (_sources is not null && _sources.TryReadSource(BuiltInShaders.SpriteBatchHlslPath, out string overrideSrc))
+                ? overrideSrc
+                : (context.Renderer.ShaderLibrary is not null && context.Renderer.ShaderLibrary.SourceProvider.TryReadSource(BuiltInShaders.SpriteBatchHlslPath, out string libSrc))
+                    ? libSrc
+                    : BuiltInShaders.SpriteBatchHlsl;
+
+            _batcher.EnsureInitialized(
+                "AibouSpriteVS",
+                "AibouSpritePS",
+                spriteHlsl,
+                "SpriteVS",
+                "SpritePS",
+                "SpriteBatch");
+            _shaderInitialized = true;
+        }
 
         _spriteBatch.Execute(
             _batcher,

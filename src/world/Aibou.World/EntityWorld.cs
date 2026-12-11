@@ -1,13 +1,7 @@
-using Aibou.Animation;
-using Aibou.Content;
-using Aibou.Content.Assets;
 using Aibou.Core.Hosting;
 using Aibou.Core.Jobs;
 using Aibou.Core.Math;
 using Aibou.Core.Time;
-using Aibou.Rendering;
-using Aibou.World.Components;
-using Aibou.World.Systems;
 
 namespace Aibou.World;
 
@@ -65,8 +59,6 @@ public sealed class EntityWorld : IEngineSubsystem
     public SignalBus Signals { get; } = new();
     public SimulationClock Clock => _clock;
     public IAibouServiceProvider Services { get; private set; } = null!;
-    internal RendererSubsystem? Renderer { get; private set; }
-    internal IAnimationSystem? Animation { get; private set; }
 
     /// <summary>
     /// Raised at the end of <see cref="Reset"/> so external subsystems (such as physics) can drain transient queues.
@@ -103,8 +95,6 @@ public sealed class EntityWorld : IEngineSubsystem
     public void Initialize(IAibouServiceProvider services)
     {
         Services = services;
-        Renderer = services.GetService<RendererSubsystem>();
-        Animation = services.GetService<IAnimationSystem>();
         _jobScheduler = services.GetService<JobScheduler>();
 
         var sharedClock = services.GetService<SimulationClock>();
@@ -114,32 +104,9 @@ public sealed class EntityWorld : IEngineSubsystem
         }
         _clock.TryClaimFixedStepDriver(this);
 
-        if (Renderer?.Options.UseDefault3DPasses == true)
+        foreach (IWorldFeature feature in services.GetServices<IWorldFeature>())
         {
-            // Pre-create core 3D rendering component tables so parallel waves never mutate _tables lazily.
-            Table<CameraData>();
-            Table<DirectionalLightData>();
-            Table<RenderModelData>();
-            Table<AnimatorData>().Removed = OnAnimatorRemoved;
-
-            var renderSync = new RenderSyncSystem();
-            renderSync.Attach(this);
-            AddSystem(renderSync);
-        }
-
-        if (HasTransforms2D && services.GetService<Aibou.Rendering.Sprites.SpriteBatch>() is not null)
-        {
-            Table<SpriteRenderer2D>();
-            Table<Camera2D>();
-            AddSystem(new Sprite2DRenderSystem());
-        }
-    }
-
-    private void OnAnimatorRemoved(EntityId entity, ref AnimatorData component)
-    {
-        if (component.Handle.IsValid)
-        {
-            Animation?.DestroyInstance(component.Handle);
+            feature.Configure(this, services);
         }
     }
 
@@ -273,27 +240,6 @@ public sealed class EntityWorld : IEngineSubsystem
         return default;
     }
 
-    /// <summary>
-    /// Creates an animation instance for the specified model's skeleton and attaches its <see cref="AnimatorData"/> to the entity.
-    /// </summary>
-    public bool BindModelAnimation(Entity entity, AssetHandle<AibouModel> modelHandle, int morphTargetCount = 3)
-    {
-        if (Animation is null) return false;
-        var content = Services.GetRequiredService<IContentManager>();
-        if (!content.TryGetModel(modelHandle, out var model) || model is null || !model.Skeleton.IsValid)
-            return false;
-
-        var defHandle = Animation.CreateInstance(model.Skeleton, morphTargetCount);
-        if (model.Animations.Length > 0)
-        {
-            Animation.PlayClip(defHandle, model.Animations[0], loop: true);
-        }
-        var animTable = Table<AnimatorData>();
-        animTable.Removed ??= OnAnimatorRemoved;
-        entity.Set(new AnimatorData(defHandle));
-        return true;
-    }
-
     public bool IsAlive(EntityId id) => Registry.IsValid(id);
 
     public string GetName(EntityId id) =>
@@ -313,11 +259,6 @@ public sealed class EntityWorld : IEngineSubsystem
 
     public void AddSystem(IWorldSystem system)
     {
-        if (system is RenderSyncSystem renderSync)
-        {
-            renderSync.Attach(this);
-        }
-
         switch (system.Phase)
         {
             case TickPhase.PrePhysics: _prePhysicsSystems.Add(system); break;

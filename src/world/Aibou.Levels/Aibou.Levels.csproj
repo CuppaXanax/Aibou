@@ -10,6 +10,5 @@
     <ProjectReference Include="..\..\core\Aibou.Core\Aibou.Core.csproj" />
     <ProjectReference Include="..\..\core\Aibou.Content\Aibou.Content.csproj" />
     <ProjectReference Include="..\Aibou.World\Aibou.World.csproj" />
-    <ProjectReference Include="..\Aibou.Physics\Aibou.Physics.csproj" />
   </ItemGroup>
 </Project>

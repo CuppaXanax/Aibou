@@ -1,18 +1,13 @@
 using System.Buffers;
-using System.Numerics;
 using Aibou.Content;
-using Aibou.Content.Assets;
-using Aibou.Core.Math;
-using Aibou.Physics;
 using Aibou.World;
-using Aibou.World.Components;
 using MemoryPack;
 
 namespace Aibou.Levels;
 
 /// <summary>
 /// Loads schema version 1 binary MemoryPack level documents (<c>.aiboulvl</c>) from <see cref="IContentProvider"/> streams into an <see cref="EntityWorld"/>,
-/// spawning entities, binding models and entity-owned 3D colliders, invoking registered <see cref="ILevelComponentFactory"/> handlers,
+/// spawning entities, running registered <see cref="ILevelEntityFeature"/> and <see cref="ILevelComponentFactory"/> handlers,
 /// and wiring <see cref="SignalBus"/> connections.
 /// </summary>
 public sealed class LevelLoader
@@ -20,6 +15,7 @@ public sealed class LevelLoader
     private readonly List<IContentProvider> _providers = [];
     private readonly IContentManager? _contentManager;
     private readonly Dictionary<string, ILevelComponentFactory> _componentFactories = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<ILevelEntityFeature> _features = [];
 
     /// <summary>
     /// Initializes a new instance of the <see cref="LevelLoader"/> class with a single <see cref="IContentProvider"/>.
@@ -51,6 +47,16 @@ public sealed class LevelLoader
             throw new ArgumentException("Component factory TypeKey cannot be null or whitespace.", nameof(factory));
 
         _componentFactories[factory.TypeKey] = factory;
+        return this;
+    }
+
+    /// <summary>
+    /// Registers an opt-in <see cref="ILevelEntityFeature"/> handler executed in ascending <see cref="ILevelEntityFeature.Order"/> during level loading.
+    /// </summary>
+    public LevelLoader UseFeature(ILevelEntityFeature feature)
+    {
+        ArgumentNullException.ThrowIfNull(feature);
+        _features.Add(feature);
         return this;
     }
 
@@ -92,7 +98,7 @@ public sealed class LevelLoader
             }
         }
 
-        return await LoadDocumentAsync(world, document, cancellationToken).ConfigureAwait(false);
+        return await LoadDocumentCoreAsync(world, document, uri, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -196,12 +202,19 @@ public sealed class LevelLoader
     }
 
     /// <summary>
-    /// Spawns all entities, models, colliders, custom components, and signal connections described by <paramref name="document"/> into <paramref name="world"/>.
+    /// Spawns all entities, runs registered entity features and custom component factories, and wires signal connections described by <paramref name="document"/> into <paramref name="world"/>.
     /// </summary>
-    public async Task<LevelInstance> LoadDocumentAsync(
+    public Task<LevelInstance> LoadDocumentAsync(
         EntityWorld world,
         LevelDocument document,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        LoadDocumentCoreAsync(world, document, uri: null, cancellationToken);
+
+    private async Task<LevelInstance> LoadDocumentCoreAsync(
+        EntityWorld world,
+        LevelDocument document,
+        string? uri,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(document);
@@ -210,7 +223,6 @@ public sealed class LevelLoader
 
         var idMap = new Dictionary<string, EntityId>(document.Entities.Length, StringComparer.Ordinal);
         var spawnedEntities = new Entity[document.Entities.Length];
-        var modelHandles = new AssetHandle<AibouModel>[document.Entities.Length];
 
         // 1. Spawn entities with local transforms
         for (int i = 0; i < document.Entities.Length; i++)
@@ -239,7 +251,7 @@ public sealed class LevelLoader
             spawnedEntities[i] = entity;
         }
 
-        // 2. Wire parent-child hierarchy and propagate world matrices before creating colliders
+        // 2. Wire parent-child hierarchy and propagate world matrices before running entity features
         for (int i = 0; i < document.Entities.Length; i++)
         {
             string? parentId = document.Entities[i].Parent;
@@ -252,37 +264,51 @@ public sealed class LevelLoader
         }
         world.PropagateSpatial();
 
-        // 3. Load and attach models
+        // 3. Validate and run registered entity features sorted by Order
+        ILevelEntityFeature[] sortedFeatures = _features.Count > 0
+            ? _features.OrderBy(f => f.Order).ToArray()
+            : [];
+
         for (int i = 0; i < document.Entities.Length; i++)
         {
-            string? modelUri = document.Entities[i].Model;
-            if (string.IsNullOrEmpty(modelUri)) continue;
-
-            if (_contentManager is null)
-                throw new InvalidOperationException($"Entity '{document.Entities[i].Id}' specifies model '{modelUri}', but no IContentManager was provided to LevelLoader.");
-
-            AssetHandle<AibouModel> handle = await _contentManager.LoadModelAsync(modelUri, cancellationToken).ConfigureAwait(false);
-            modelHandles[i] = handle;
-            spawnedEntities[i].Set(RenderModelData.Create(handle));
-        }
-
-        // 4. Attach entity-owned 3D and 2D colliders
-        for (int i = 0; i < document.Entities.Length; i++)
-        {
-            LevelColliderDesc? collider = document.Entities[i].Collider;
-            if (collider is not null)
+            LevelEntityDesc desc = document.Entities[i];
+            if (!string.IsNullOrEmpty(desc.Model) && !HasFeatureHandling(sortedFeatures, new LevelEntityDesc { Id = desc.Id, Model = desc.Model }))
             {
-                await AttachColliderAsync(spawnedEntities[i], collider, modelHandles[i], cancellationToken).ConfigureAwait(false);
+                throw new InvalidOperationException(
+                    $"Entity '{desc.Id}' specifies model '{desc.Model}', but no ILevelEntityFeature handling Model is registered in LevelLoader.");
             }
 
-            LevelCollider2DDesc? collider2D = document.Entities[i].Collider2D;
-            if (collider2D is not null)
+            if (desc.Collider is not null && !HasFeatureHandling(sortedFeatures, new LevelEntityDesc { Id = desc.Id, Collider = desc.Collider }))
             {
-                AttachCollider2D(spawnedEntities[i], collider2D);
+                throw new InvalidOperationException(
+                    $"Entity '{desc.Id}' specifies a 3D Collider, but no ILevelEntityFeature handling Collider is registered in LevelLoader.");
+            }
+
+            if (desc.Collider2D is not null && !HasFeatureHandling(sortedFeatures, new LevelEntityDesc { Id = desc.Id, Collider2D = desc.Collider2D }))
+            {
+                throw new InvalidOperationException(
+                    $"Entity '{desc.Id}' specifies a 2D Collider2D, but no ILevelEntityFeature handling Collider2D is registered in LevelLoader.");
             }
         }
 
-        // 5. Apply custom component factories
+        if (sortedFeatures.Length > 0)
+        {
+            var context = new LevelLoadContext(world, _contentManager, uri);
+            for (int f = 0; f < sortedFeatures.Length; f++)
+            {
+                ILevelEntityFeature feature = sortedFeatures[f];
+                for (int i = 0; i < document.Entities.Length; i++)
+                {
+                    LevelEntityDesc desc = document.Entities[i];
+                    if (feature.Handles(desc))
+                    {
+                        await feature.ApplyAsync(spawnedEntities[i], desc, context, cancellationToken).ConfigureAwait(false);
+                    }
+                }
+            }
+        }
+
+        // 4. Apply custom component factories
         for (int i = 0; i < document.Entities.Length; i++)
         {
             LevelComponentDesc[]? components = document.Entities[i].Components;
@@ -298,7 +324,7 @@ public sealed class LevelLoader
             }
         }
 
-        // 6. Wire SignalBus connections
+        // 5. Wire SignalBus connections
         int connectionCount = 0;
         for (int i = 0; i < document.Connections.Length; i++)
         {
@@ -320,165 +346,13 @@ public sealed class LevelLoader
         return new LevelInstance(document.Name, document.Version, idMap, connectionCount);
     }
 
-    private async Task AttachColliderAsync(
-        Entity entity,
-        LevelColliderDesc collider,
-        AssetHandle<AibouModel> entityModelHandle,
-        CancellationToken cancellationToken)
+    private static bool HasFeatureHandling(ILevelEntityFeature[] features, LevelEntityDesc probe)
     {
-        string kind = collider.Kind?.Trim() ?? "box";
-        if (string.Equals(kind, "mesh", StringComparison.OrdinalIgnoreCase))
+        for (int i = 0; i < features.Length; i++)
         {
-            if (_contentManager is null)
-                throw new InvalidOperationException("Mesh colliders require an IContentManager in LevelLoader.");
-
-            AssetHandle<AibouModel> meshModelHandle = entityModelHandle;
-            if (!string.IsNullOrEmpty(collider.Mesh))
-            {
-                meshModelHandle = await _contentManager.LoadModelAsync(collider.Mesh, cancellationToken).ConfigureAwait(false);
-            }
-
-            if (!meshModelHandle.IsValid || !_contentManager.TryGetModel(meshModelHandle, out AibouModel? model) || model is null)
-                throw new InvalidOperationException($"Mesh collider on entity '{entity.World.GetName(entity.Id)}' has no valid model geometry.");
-
-            ExtractCombinedMeshGeometry(model, _contentManager, out Vector3[] vertices, out uint[] indices);
-            if (vertices.Length == 0 || indices.Length < 3)
-                throw new InvalidOperationException($"Mesh collider on entity '{entity.World.GetName(entity.Id)}' produced empty triangle geometry.");
-
-            entity.AddMeshCollider3D(vertices, indices, collider.Friction, collider.Restitution);
-            return;
+            if (features[i].Handles(probe))
+                return true;
         }
-
-        ColliderShape3D shape = ParseShape(kind, collider.Extents);
-        BodyMotionType motion = ParseMotionType(collider.Motion);
-
-        var bodyDesc = new RigidBody3DDesc(
-            Shape: shape,
-            MotionType: motion,
-            Position: Vector3.Zero,
-            Rotation: Quaternion.Identity,
-            Restitution: collider.Restitution,
-            Friction: collider.Friction,
-            IsSensor: collider.Sensor,
-            UseCcd: collider.UseCcd,
-            Layer: collider.Layer,
-            UserData: 0,
-            GravityFactor: 1.0f,
-            Mass: collider.Mass);
-
-        entity.AddRigidBody3D(in bodyDesc);
-    }
-
-    private static void AttachCollider2D(Entity entity, LevelCollider2DDesc collider)
-    {
-        string kind = collider.Kind?.Trim() ?? "box";
-        ColliderShape2D shape = ParseShape2D(kind, collider.Extents);
-        BodyMotionType motion = ParseMotionType(collider.Motion);
-
-        var bodyDesc = new RigidBody2DDesc(
-            Shape: shape,
-            MotionType: motion,
-            Position: Vector2.Zero,
-            AngleRadians: 0f,
-            Density: collider.Density > 0f ? collider.Density : 1.0f,
-            Friction: collider.Friction,
-            Restitution: collider.Restitution,
-            IsSensor: collider.Sensor,
-            Layer: collider.Layer,
-            GravityScale: collider.GravityScale,
-            FixedRotation: collider.FixedRotation,
-            IsBullet: collider.Bullet,
-            UserData: 0);
-
-        entity.AddRigidBody2D(in bodyDesc);
-    }
-
-    private static ColliderShape2D ParseShape2D(string kind, Vector2 extents)
-    {
-        if (string.Equals(kind, "circle", StringComparison.OrdinalIgnoreCase))
-        {
-            return ColliderShape2D.Circle(extents.X > 0f ? extents.X : 0.5f);
-        }
-
-        if (string.Equals(kind, "capsule", StringComparison.OrdinalIgnoreCase))
-        {
-            float radius = extents.X > 0f ? extents.X : 0.35f;
-            float halfHeight = extents.Y > 0f ? extents.Y : 0.5f;
-            return ColliderShape2D.Capsule(halfHeight, radius);
-        }
-
-        Vector2 halfExtents = new(
-            extents.X > 0f ? extents.X : 0.5f,
-            extents.Y > 0f ? extents.Y : 0.5f);
-        return ColliderShape2D.Box(halfExtents);
-    }
-
-    private static ColliderShape3D ParseShape(string kind, Vector3 extents)
-    {
-        if (string.Equals(kind, "sphere", StringComparison.OrdinalIgnoreCase))
-        {
-            return ColliderShape3D.Sphere(extents.X > 0f ? extents.X : 0.5f);
-        }
-
-        if (string.Equals(kind, "capsule", StringComparison.OrdinalIgnoreCase))
-        {
-            float radius = extents.X > 0f ? extents.X : 0.35f;
-            float halfHeight = extents.Y > 0f ? extents.Y : 0.5f;
-            return ColliderShape3D.Capsule(radius, halfHeight);
-        }
-
-        Vector3 halfExtents = new(
-            extents.X > 0f ? extents.X : 0.5f,
-            extents.Y > 0f ? extents.Y : 0.5f,
-            extents.Z > 0f ? extents.Z : 0.5f);
-        return ColliderShape3D.Box(halfExtents);
-    }
-    private static BodyMotionType ParseMotionType(string? motion)
-    {
-        if (string.Equals(motion, "dynamic", StringComparison.OrdinalIgnoreCase))
-            return BodyMotionType.Dynamic;
-        if (string.Equals(motion, "kinematic", StringComparison.OrdinalIgnoreCase))
-            return BodyMotionType.Kinematic;
-        return BodyMotionType.Static;
-    }
-
-    private static void ExtractCombinedMeshGeometry(
-        AibouModel model,
-        IContentManager contentManager,
-        out Vector3[] vertices,
-        out uint[] indices)
-    {
-        int totalVerts = 0;
-        int totalIndices = 0;
-        for (int m = 0; m < model.Meshes.Length; m++)
-        {
-            if (contentManager.TryGetMesh(model.Meshes[m], out AibouMesh? mesh) && mesh is not null)
-            {
-                totalVerts += mesh.Vertices.Length;
-                totalIndices += mesh.Indices.Length;
-            }
-        }
-
-        vertices = new Vector3[totalVerts];
-        indices = new uint[totalIndices];
-        int vOffset = 0;
-        int iOffset = 0;
-
-        for (int m = 0; m < model.Meshes.Length; m++)
-        {
-            if (!contentManager.TryGetMesh(model.Meshes[m], out AibouMesh? mesh) || mesh is null)
-                continue;
-
-            uint baseVertex = (uint)vOffset;
-            for (int v = 0; v < mesh.Vertices.Length; v++)
-            {
-                vertices[vOffset++] = mesh.Vertices[v].Position;
-            }
-
-            for (int idx = 0; idx < mesh.Indices.Length; idx++)
-            {
-                indices[iOffset++] = mesh.Indices[idx] + baseVertex;
-            }
-        }
+        return false;
     }
 }

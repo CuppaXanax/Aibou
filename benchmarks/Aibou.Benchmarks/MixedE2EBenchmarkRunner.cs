@@ -95,6 +95,7 @@ public static class MixedE2EBenchmarkRunner
             .AddStandard3DRenderer(o => { o.Width = width; o.Height = height; o.EnableTemporalJitter = false; })
             .AddRenderPass(_ => propPass)
             .AddWorld(maxEntities: 131072)
+            .AddWorldRendering()
             .AddRuntime()
             .Build();
 
@@ -185,6 +186,7 @@ public static class MixedE2EBenchmarkRunner
             .AddStandard3DRenderer(o => { o.Width = width; o.Height = height; })
             .AddRenderPass(_ => propPass)
             .AddWorld(maxEntities: 131072)
+            .AddWorldRendering()
             .UseFrameMiddleware(_ => new FrameProfilerMiddleware(profiler))
             .Build();
 

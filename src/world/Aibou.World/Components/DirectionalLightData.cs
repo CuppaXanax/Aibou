@@ -3,7 +3,7 @@ using System.Numerics;
 namespace Aibou.World.Components;
 
 /// <summary>
-/// Stores directional light parameters attached to an entity and synchronized to <see cref="Aibou.Rendering.RenderScene"/> during <see cref="TickPhase.RenderSync"/>.
+/// Stores directional light parameters attached to an entity and synchronized to RenderScene during <see cref="TickPhase.RenderSync"/>.
 /// </summary>
 public struct DirectionalLightData
 {

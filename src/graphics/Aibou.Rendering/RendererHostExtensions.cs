@@ -48,7 +48,37 @@ public static class RendererHostExtensions
             sp.GetRequiredService<IRhiDevice>(),
             sp.GetService<IShaderCompiler>(),
             sp.GetService<IContentManager>(),
-            sp.GetService<IDeformationProvider>()));
+            sp.GetService<IDeformationProvider>(),
+            sp.GetService<IShaderSourceProvider>()));
+        return builder;
+    }
+
+    /// <summary>
+    /// Registers an <see cref="IShaderSourceProvider"/> override consulted before embedded engine shaders.
+    /// </summary>
+    public static AibouHostBuilder AddShaderSourceOverrides(this AibouHostBuilder builder, IShaderSourceProvider provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        builder.AddSingleton(provider);
+        return builder;
+    }
+
+    /// <summary>
+    /// Registers a <see cref="ContentShaderSourceProvider"/> backed by <paramref name="contentProvider"/> to override embedded engine shaders.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="ContentShaderSourceProvider.TryReadSource"/> serves only preloaded entries from its cache.
+    /// Call <see cref="ContentShaderSourceProvider.RefreshAsync"/> on the registered provider before initializing the renderer so synchronous shader preprocessing sees overridden files.
+    /// </remarks>
+    public static AibouHostBuilder AddShaderSourceOverrides(
+        this AibouHostBuilder builder,
+        IContentProvider contentProvider,
+        string rootPrefix = "shaders/")
+    {
+        ArgumentNullException.ThrowIfNull(contentProvider);
+        var provider = new ContentShaderSourceProvider(contentProvider, rootPrefix);
+        builder.AddSingleton(provider);
+        builder.AddSingleton<IShaderSourceProvider>(provider);
         return builder;
     }
 
@@ -66,7 +96,8 @@ public static class RendererHostExtensions
     {
         builder.AddSingleton(sp => new Passes.UiOverlayPass(
             sp.GetRequiredService<IRhiDevice>(),
-            sp.GetService<IShaderCompiler>()));
+            sp.GetService<IShaderCompiler>(),
+            sp.GetService<IShaderSourceProvider>()));
         builder.AddSingleton<IRenderPass>(sp => sp.GetRequiredService<Passes.UiOverlayPass>());
         return builder;
     }
@@ -83,7 +114,8 @@ public static class RendererHostExtensions
         builder.AddSingleton(sp => new Passes.SpriteBatchPass(
             sp.GetRequiredService<IRhiDevice>(),
             sp.GetRequiredService<Sprites.SpriteBatch>(),
-            sp.GetService<IShaderCompiler>()));
+            sp.GetService<IShaderCompiler>(),
+            sp.GetService<IShaderSourceProvider>()));
         builder.AddSingleton<IRenderPass>(sp => sp.GetRequiredService<Passes.SpriteBatchPass>());
         return builder;
     }

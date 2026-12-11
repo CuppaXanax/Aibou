@@ -1,0 +1,283 @@
+using System.Reflection;
+using System.Xml.Linq;
+using Aibou.Content;
+using Aibou.Core.Hosting;
+using Aibou.Levels;
+using Aibou.Rendering;
+using Aibou.Rendering.Shaders;
+using Aibou.Rhi;
+using Aibou.Rhi.WebGpu;
+using Aibou.Runtime;
+using Aibou.World;
+using Xunit;
+
+namespace Aibou.UnitTests;
+
+/// <summary>
+/// Enforces the exact <c>src/</c> assembly dependency allow-list, transitive layering invariants, and compiled metadata boundaries.
+/// </summary>
+public sealed class AssemblyLayeringGuardrailTests
+{
+    private static readonly Dictionary<string, string[]> AllowedDependencies = new(StringComparer.Ordinal)
+    {
+        ["Aibou.Abstractions"] = [],
+        ["Aibou.Core"] = ["Aibou.Abstractions"],
+        ["Aibou.Content"] = ["Aibou.Core", "StbImageSharp"],
+        ["Aibou.Runtime"] = ["Aibou.Abstractions", "Aibou.Core"],
+        ["Aibou.Rhi"] = ["Aibou.Core"],
+        ["Aibou.Rhi.D3D12"] = ["Aibou.Core", "Aibou.Rhi", "TerraFX.Interop.Windows"],
+        ["Aibou.Rhi.WebGpu"] = ["Aibou.Core", "Aibou.Rhi"],
+        ["Aibou.Rendering"] = ["Aibou.Content", "Aibou.Core", "Aibou.Rhi"],
+        ["Aibou.Animation"] = ["Aibou.Content", "Aibou.Core"],
+        ["Aibou.World"] = ["Aibou.Abstractions", "Aibou.Core"],
+        ["Aibou.World.Rendering"] = ["Aibou.Abstractions", "Aibou.Animation", "Aibou.Content", "Aibou.Core", "Aibou.Rendering", "Aibou.World"],
+        ["Aibou.Physics"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.World"],
+        ["Aibou.Levels"] = ["Aibou.Content", "Aibou.Core", "Aibou.World", "MemoryPack"],
+        ["Aibou.Levels.Physics"] = ["Aibou.Content", "Aibou.Core", "Aibou.Levels", "Aibou.Physics", "Aibou.World"],
+        ["Aibou.Levels.Rendering"] = ["Aibou.Content", "Aibou.Core", "Aibou.Levels", "Aibou.World", "Aibou.World.Rendering"],
+        ["Aibou.Audio"] = ["Aibou.Core"],
+        ["Aibou.Audio.Web"] = ["Aibou.Audio", "Aibou.Core"],
+        ["Aibou.Audio.Windows"] = ["Aibou.Audio", "Aibou.Core"],
+        ["Aibou.Platform"] = ["Aibou.Core"],
+        ["Aibou.Platform.Web"] = ["Aibou.Core", "Aibou.Platform"],
+        ["Aibou.Platform.Windows"] = ["Aibou.Core", "Aibou.Platform"],
+        ["Aibou.Plugin.Box2D"] = ["Aibou.Core", "Aibou.Physics", "Aibou.World", "Box2D.NET"],
+        ["Aibou.Plugin.Jolt"] = ["Aibou.Core", "Aibou.Physics", "Aibou.World", "JoltPhysicsSharp"],
+    };
+
+    [Fact]
+    public void SrcProjects_DirectDependencies_MatchExactAllowList()
+    {
+        string repoRoot = FindRepoRoot();
+        (Dictionary<string, HashSet<string>> graph, _) = ParseSrcGraph(repoRoot);
+
+        foreach (string project in graph.Keys)
+        {
+            Assert.True(
+                AllowedDependencies.ContainsKey(project),
+                $"Project '{project}' under src/ has no entry in AllowedDependencies. Add a deliberate layering entry.");
+        }
+
+        foreach (var (project, expectedArray) in AllowedDependencies)
+        {
+            Assert.True(graph.ContainsKey(project), $"AllowedDependencies entry '{project}' was not found under src/.");
+
+            var expected = new HashSet<string>(expectedArray, StringComparer.Ordinal);
+            HashSet<string> actual = graph[project];
+            Assert.True(
+                expected.SetEquals(actual),
+                $"Direct dependencies for '{project}' drifted. Expected: [{string.Join(", ", expected.OrderBy(x => x))}], Actual: [{string.Join(", ", actual.OrderBy(x => x))}]");
+        }
+    }
+
+    [Fact]
+    public void TransitiveClosures_EnforceLayeringInvariants()
+    {
+        string repoRoot = FindRepoRoot();
+        (Dictionary<string, HashSet<string>> graph, Dictionary<string, string> categories) = ParseSrcGraph(repoRoot);
+
+        HashSet<string> worldClosure = ComputeClosure(graph, "Aibou.World");
+        Assert.Subset(new HashSet<string>(["Aibou.Abstractions", "Aibou.Core"], StringComparer.Ordinal), worldClosure);
+
+        HashSet<string> runtimeClosure = ComputeClosure(graph, "Aibou.Runtime");
+        Assert.Subset(new HashSet<string>(["Aibou.Abstractions", "Aibou.Core"], StringComparer.Ordinal), runtimeClosure);
+
+        HashSet<string> physicsClosure = ComputeClosure(graph, "Aibou.Physics");
+        Assert.DoesNotContain("Aibou.Rendering", physicsClosure);
+        Assert.DoesNotContain("Aibou.Rhi", physicsClosure);
+        Assert.DoesNotContain("Aibou.Animation", physicsClosure);
+        Assert.DoesNotContain("Aibou.Levels", physicsClosure);
+
+        HashSet<string> levelsClosure = ComputeClosure(graph, "Aibou.Levels");
+        Assert.DoesNotContain("Aibou.Physics", levelsClosure);
+        Assert.DoesNotContain("Aibou.Rendering", levelsClosure);
+        Assert.DoesNotContain("Aibou.Rhi", levelsClosure);
+        Assert.DoesNotContain("Aibou.Animation", levelsClosure);
+
+        string[] forbiddenCategoriesForCoreAndGraphics = ["world", "audio", "plugins", "platforms"];
+        foreach (var (project, category) in categories)
+        {
+            if (category is not ("core" or "graphics")) continue;
+
+            HashSet<string> closure = ComputeClosure(graph, project);
+            foreach (string dep in closure)
+            {
+                if (categories.TryGetValue(dep, out string? depCategory))
+                {
+                    Assert.DoesNotContain(depCategory, forbiddenCategoriesForCoreAndGraphics);
+                }
+            }
+        }
+
+        string webDemoCsproj = Path.Combine(repoRoot, "samples", "Aibou.Samples.WebDemo", "Aibou.Samples.WebDemo.csproj");
+        if (File.Exists(webDemoCsproj))
+        {
+            graph["Aibou.Samples.WebDemo"] = ParseCsprojDependencies(webDemoCsproj);
+            HashSet<string> webDemoClosure = ComputeClosure(graph, "Aibou.Samples.WebDemo");
+            Assert.DoesNotContain("Aibou.Rendering", webDemoClosure);
+        }
+    }
+
+    [Fact]
+    public void CompiledAssemblyMetadata_EnforcesWorldRuntimeAndLevelsIsolation()
+    {
+        string[] worldRefs = typeof(EntityWorld).Assembly.GetReferencedAssemblies().Select(a => a.Name ?? string.Empty).ToArray();
+        Assert.DoesNotContain("Aibou.Rendering", worldRefs);
+        Assert.DoesNotContain("Aibou.Content", worldRefs);
+        Assert.DoesNotContain("Aibou.Animation", worldRefs);
+
+        string[] runtimeRefs = typeof(RuntimeHostExtensions).Assembly.GetReferencedAssemblies().Select(a => a.Name ?? string.Empty).ToArray();
+        Assert.DoesNotContain("Aibou.Rendering", runtimeRefs);
+        Assert.DoesNotContain("Aibou.Rhi", runtimeRefs);
+        Assert.DoesNotContain("Aibou.Platform", runtimeRefs);
+
+        string[] levelsRefs = typeof(LevelLoader).Assembly.GetReferencedAssemblies().Select(a => a.Name ?? string.Empty).ToArray();
+        Assert.DoesNotContain("Aibou.Physics", levelsRefs);
+        Assert.DoesNotContain("Aibou.Rendering", levelsRefs);
+    }
+
+    [Fact]
+    public async Task LevelLoader_ThrowsLoudly_WhenEntityFieldsLackRegisteredFeatures()
+    {
+        using IAibouHost host = AibouHostBuilder.Create().AddWorld().Build();
+        host.Start();
+        var world = host.Services.GetRequiredService<EntityWorld>();
+        var loader = new LevelLoader(Array.Empty<IContentProvider>());
+
+        var modelDoc = new LevelDocument
+        {
+            Name = "ModelOnly",
+            Entities = [new LevelEntityDesc { Id = "m1", Model = "models/cube.glb" }]
+        };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => loader.LoadDocumentAsync(world, modelDoc));
+
+        var collider3DDoc = new LevelDocument
+        {
+            Name = "Collider3DOnly",
+            Entities = [new LevelEntityDesc { Id = "c3", Collider = new LevelColliderDesc { Kind = "box" } }]
+        };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => loader.LoadDocumentAsync(world, collider3DDoc));
+
+        var collider2DDoc = new LevelDocument
+        {
+            Name = "Collider2DOnly",
+            Entities = [new LevelEntityDesc { Id = "c2", Collider2D = new LevelCollider2DDesc { Kind = "box" } }]
+        };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => loader.LoadDocumentAsync(world, collider2DDoc));
+
+        // Entity with both Model and Collider must still throw if only physics features are registered
+        var physicsOnlyLoader = new LevelLoader(Array.Empty<IContentProvider>()).AddPhysicsFeatures();
+        var bothDoc = new LevelDocument
+        {
+            Name = "BothFields",
+            Entities = [new LevelEntityDesc { Id = "b1", Model = "models/cube.glb", Collider = new LevelColliderDesc { Kind = "box" } }]
+        };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => physicsOnlyLoader.LoadDocumentAsync(world, bothDoc));
+    }
+
+    [Fact]
+    public void BuiltInShaders_ReadFromEmbeddedFiles_AndAllowHostOverrides()
+    {
+        Assert.False(string.IsNullOrWhiteSpace(BuiltInShaders.LightingHlsl));
+        Assert.False(string.IsNullOrWhiteSpace(BuiltInShaders.PostProcessHlsl));
+        Assert.False(string.IsNullOrWhiteSpace(BuiltInShaders.UiOverlayHlsl));
+        Assert.False(string.IsNullOrWhiteSpace(BuiltInShaders.SpriteBatchHlsl));
+
+        var overrides = new InMemoryShaderSourceProvider();
+        overrides.SetSource(BuiltInShaders.PostProcessHlslPath, "// custom post override");
+
+        using IAibouHost host = AibouHostBuilder.Create()
+            .AddSingleton<IRhiDevice>(_ => new WebGpuRhiDevice(new WebGpuRhiOptions()))
+            .AddShaderSourceOverrides(overrides)
+            .AddRenderGraph()
+            .Build();
+        host.Start();
+
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        Assert.NotNull(renderer.ShaderLibrary);
+        Assert.True(renderer.ShaderLibrary!.SourceProvider.TryReadSource(BuiltInShaders.PostProcessHlslPath, out string resolved));
+        Assert.Equal("// custom post override", resolved);
+    }
+
+    private static string FindRepoRoot()
+    {
+        string? dir = AppContext.BaseDirectory;
+        while (!string.IsNullOrEmpty(dir))
+        {
+            if (File.Exists(Path.Combine(dir, "Aibou.slnx")))
+                return dir;
+            dir = Directory.GetParent(dir)?.FullName;
+        }
+        throw new InvalidOperationException("Could not locate repository root containing Aibou.slnx.");
+    }
+
+    private static (Dictionary<string, HashSet<string>> Graph, Dictionary<string, string> Categories) ParseSrcGraph(string repoRoot)
+    {
+        string srcRoot = Path.Combine(repoRoot, "src");
+        var graph = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        var categories = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        foreach (string csproj in Directory.EnumerateFiles(srcRoot, "*.csproj", SearchOption.AllDirectories))
+        {
+            string projectName = Path.GetFileNameWithoutExtension(csproj);
+            graph[projectName] = ParseCsprojDependencies(csproj);
+
+            string rel = Path.GetRelativePath(srcRoot, csproj);
+            string category = rel.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0];
+            categories[projectName] = category;
+        }
+
+        return (graph, categories);
+    }
+
+    private static HashSet<string> ParseCsprojDependencies(string csprojPath)
+    {
+        XDocument doc = XDocument.Load(csprojPath);
+        var deps = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (XElement pr in doc.Descendants("ProjectReference"))
+        {
+            string? inc = pr.Attribute("Include")?.Value;
+            if (!string.IsNullOrWhiteSpace(inc))
+            {
+                deps.Add(Path.GetFileNameWithoutExtension(inc));
+            }
+        }
+
+        foreach (XElement pkg in doc.Descendants("PackageReference"))
+        {
+            string? inc = pkg.Attribute("Include")?.Value;
+            if (!string.IsNullOrWhiteSpace(inc))
+            {
+                deps.Add(inc);
+            }
+        }
+
+        return deps;
+    }
+
+    private static HashSet<string> ComputeClosure(Dictionary<string, HashSet<string>> graph, string start)
+    {
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        var queue = new Queue<string>();
+        if (graph.TryGetValue(start, out HashSet<string>? direct))
+        {
+            foreach (string d in direct)
+            {
+                if (visited.Add(d)) queue.Enqueue(d);
+            }
+        }
+
+        while (queue.Count > 0)
+        {
+            string cur = queue.Dequeue();
+            if (!graph.TryGetValue(cur, out HashSet<string>? next)) continue;
+            foreach (string d in next)
+            {
+                if (visited.Add(d)) queue.Enqueue(d);
+            }
+        }
+
+        return visited;
+    }
+}

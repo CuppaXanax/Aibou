@@ -26,6 +26,7 @@ public sealed class FullStackE2ETests
             .AddAnimationSystem()
             .AddStandard3DRenderer(o => { o.Width = 320; o.Height = 180; })
             .AddWorld()
+            .AddWorldRendering()
             .UseFrameMiddleware(_ => new FrameProfilerMiddleware(profiler))
             .Build();
 
@@ -80,6 +81,7 @@ public sealed class FullStackE2ETests
             .AddAnimationSystem()
             .AddStandard3DRenderer(o => { o.Width = 320; o.Height = 180; })
             .AddWorld()
+            .AddWorldRendering()
             .Build();
 
         host.Start();

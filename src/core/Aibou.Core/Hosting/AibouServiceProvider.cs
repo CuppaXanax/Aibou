@@ -32,13 +32,15 @@ internal sealed class AibouServiceProvider : IAibouServiceProvider
         return result;
     }
 
+    private static readonly List<object> EmptyList = [];
+
     private List<object> ResolveAll(Type serviceType)
     {
         if (_resolved.TryGetValue(serviceType, out var cached))
             return cached;
 
         if (!_factories.TryGetValue(serviceType, out var factoryList))
-            return [];
+            return EmptyList;
 
         var instances = new List<object>(factoryList.Count);
         _resolved[serviceType] = instances;

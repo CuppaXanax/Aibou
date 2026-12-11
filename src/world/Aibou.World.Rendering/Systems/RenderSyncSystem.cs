@@ -11,19 +11,35 @@ namespace Aibou.World.Systems;
 /// </summary>
 public sealed class RenderSyncSystem : IWorldSystem
 {
-    private readonly List<uint[]?> _modelBindings = [];
-    private readonly Stack<int> _freeBindingSlots = new();
+    private readonly struct ModelBinding
+    {
+        public readonly uint Generation;
+        public readonly uint[] InstanceIds;
+
+        public ModelBinding(uint generation, uint[] instanceIds)
+        {
+            Generation = generation;
+            InstanceIds = instanceIds;
+        }
+    }
+
+    private readonly Dictionary<int, ModelBinding> _modelBindings = new();
     private readonly RenderScene? _sceneOverride;
     private RendererSubsystem? _renderer;
     private EntityWorld? _attachedWorld;
 
+    /// <summary>
+    /// Initializes a new instance of the <see cref="RenderSyncSystem"/> class.
+    /// </summary>
     public RenderSyncSystem(RenderScene? sceneOverride = null)
     {
         _sceneOverride = sceneOverride;
     }
 
+    /// <inheritdoc />
     public TickPhase Phase => TickPhase.RenderSync;
 
+    /// <inheritdoc />
     public void ConfigureAccess(SystemAccessDescriptor access)
     {
         access.Read<Transform3DAccess>()
@@ -36,32 +52,30 @@ public sealed class RenderSyncSystem : IWorldSystem
     internal void Attach(EntityWorld world)
     {
         _attachedWorld = world;
-        _renderer = world.Renderer;
+        _renderer = world.Services?.GetService<RendererSubsystem>();
         world.Table<RenderModelData>().Removed = OnRenderModelRemoved;
     }
 
     private void OnRenderModelRemoved(EntityId entity, ref RenderModelData data)
     {
-        int slot = data.BindingSlot;
-        if (slot < 0 || slot >= _modelBindings.Count) return;
+        if (!_modelBindings.Remove(entity.SlotIndex, out ModelBinding binding))
+            return;
 
-        uint[]? instanceIds = _modelBindings[slot];
-        if (instanceIds is not null)
+        if (binding.Generation != entity.Generation)
+            return;
+
+        var scene = _sceneOverride ?? _renderer?.Scene ?? _attachedWorld?.Services?.GetService<RendererSubsystem>()?.Scene;
+        if (scene is not null)
         {
-            var scene = _sceneOverride ?? _renderer?.Scene;
-            if (scene is not null)
+            uint[] instanceIds = binding.InstanceIds;
+            for (int i = 0; i < instanceIds.Length; i++)
             {
-                for (int i = 0; i < instanceIds.Length; i++)
-                {
-                    scene.RemoveInstance(instanceIds[i]);
-                }
+                scene.RemoveInstance(instanceIds[i]);
             }
-            _modelBindings[slot] = null;
-            _freeBindingSlots.Push(slot);
         }
-        data.BindingSlot = -1;
     }
 
+    /// <inheritdoc />
     public void Execute(EntityWorld world, float deltaTime)
     {
         if (!ReferenceEquals(_attachedWorld, world))
@@ -69,7 +83,7 @@ public sealed class RenderSyncSystem : IWorldSystem
             Attach(world);
         }
 
-        var renderer = world.Renderer;
+        var renderer = world.Services?.GetService<RendererSubsystem>();
         var scene = _sceneOverride ?? renderer?.Scene;
         if (scene is null) return;
         _renderer = renderer;
@@ -128,11 +142,14 @@ public sealed class RenderSyncSystem : IWorldSystem
             if (_sceneOverride is null) return;
             for (int i = 0; i < modelValues.Length; i++)
             {
-                ref var m = ref modelValues[i];
-                if (m.BindingSlot >= 0) continue;
-                Matrix4x4 worldMatrix = transforms.GetWorldMatrix(modelEntities[i].SlotIndex);
+                EntityId id = modelEntities[i];
+                if (_modelBindings.TryGetValue(id.SlotIndex, out ModelBinding existing) && existing.Generation == id.Generation)
+                {
+                    continue;
+                }
+                Matrix4x4 worldMatrix = transforms.GetWorldMatrix(id.SlotIndex);
                 uint instId = scene.AddInstance(default, default, in worldMatrix);
-                m.BindingSlot = AllocateBindingSlot([instId]);
+                _modelBindings[id.SlotIndex] = new ModelBinding(id.Generation, [instId]);
             }
             return;
         }
@@ -143,22 +160,25 @@ public sealed class RenderSyncSystem : IWorldSystem
             EntityId id = modelEntities[i];
             Matrix4x4 worldMatrix = transforms.GetWorldMatrix(id.SlotIndex);
 
-            if (m.BindingSlot < 0)
+            if (!_modelBindings.TryGetValue(id.SlotIndex, out ModelBinding binding) || binding.Generation != id.Generation)
             {
-                m.BindingSlot = RegisterModelInScene(world, renderer, id, m, animTable, worldMatrix);
+                uint[]? instanceIds = RegisterModelInScene(world, renderer, id, m, animTable, worldMatrix);
+                if (instanceIds is not null)
+                {
+                    _modelBindings[id.SlotIndex] = new ModelBinding(id.Generation, instanceIds);
+                }
                 continue;
             }
 
-            uint[]? instanceIds = _modelBindings[m.BindingSlot];
-            if (instanceIds is null) continue;
-            for (int p = 0; p < instanceIds.Length; p++)
+            uint[] boundInstances = binding.InstanceIds;
+            for (int p = 0; p < boundInstances.Length; p++)
             {
-                renderer.Scene.UpdateTransform(instanceIds[p], worldMatrix);
+                renderer.Scene.UpdateTransform(boundInstances[p], worldMatrix);
             }
         }
     }
 
-    private int RegisterModelInScene(
+    private static uint[]? RegisterModelInScene(
         EntityWorld world,
         RendererSubsystem renderer,
         EntityId entityId,
@@ -168,45 +188,28 @@ public sealed class RenderSyncSystem : IWorldSystem
     {
         var content = world.Services.GetRequiredService<IContentManager>();
         if (!content.TryGetModel(data.Model, out var model) || model is null)
-            return -1;
+            return null;
 
         DeformationHandle def = animTable.Has(entityId)
             ? animTable.GetRef(entityId).Handle
             : DeformationHandle.None;
 
-        uint[] instanceIds;
         if (model.Primitives.Length > 0)
         {
-            instanceIds = new uint[model.Primitives.Length];
+            var instanceIds = new uint[model.Primitives.Length];
             for (int p = 0; p < model.Primitives.Length; p++)
             {
                 var prim = model.Primitives[p];
                 instanceIds[p] = renderer.Scene.AddInstance(prim.Mesh, prim.Material, worldMatrix, def, data.LodBias);
             }
-        }
-        else if (model.Meshes.Length > 0 && model.Materials.Length > 0)
-        {
-            instanceIds = [renderer.Scene.AddInstance(model.Meshes[0], model.Materials[0], worldMatrix, def, data.LodBias)];
-        }
-        else
-        {
-            instanceIds = [];
+            return instanceIds;
         }
 
-        return AllocateBindingSlot(instanceIds);
-    }
-
-    private int AllocateBindingSlot(uint[] instanceIds)
-    {
-        if (_freeBindingSlots.Count > 0)
+        if (model.Meshes.Length > 0 && model.Materials.Length > 0)
         {
-            int reusedSlot = _freeBindingSlots.Pop();
-            _modelBindings[reusedSlot] = instanceIds;
-            return reusedSlot;
+            return [renderer.Scene.AddInstance(model.Meshes[0], model.Materials[0], worldMatrix, def, data.LodBias)];
         }
 
-        int slot = _modelBindings.Count;
-        _modelBindings.Add(instanceIds);
-        return slot;
+        return [];
     }
 }

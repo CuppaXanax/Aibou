@@ -50,6 +50,7 @@ public static class GpuStressRunner
             .AddContentProvider(_ => new InMemoryPbrProvider())
             .AddStandard3DRenderer(o => { o.Width = width; o.Height = height; })
             .AddWorld()
+            .AddWorldRendering()
             .UseFrameMiddleware(_ => new FrameProfilerMiddleware(profiler))
             .Build();
 
@@ -91,6 +92,7 @@ public static class GpuStressRunner
             .AddAnimationSystem()
             .AddStandard3DRenderer(o => { o.Width = width; o.Height = height; })
             .AddWorld()
+            .AddWorldRendering()
             .UseFrameMiddleware(_ => new FrameProfilerMiddleware(profiler))
             .Build();
 

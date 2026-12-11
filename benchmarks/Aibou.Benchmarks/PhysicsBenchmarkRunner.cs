@@ -55,6 +55,7 @@ public static class PhysicsBenchmarkRunner
             .AddStandard3DRenderer(o => { o.Width = width; o.Height = height; o.EnableTemporalJitter = false; })
             .UsePlugin<JoltPhysicsPlugin>()
             .AddWorld(maxEntities: 1024)
+            .AddWorldRendering()
             .AddRuntime()
             .Build();
 

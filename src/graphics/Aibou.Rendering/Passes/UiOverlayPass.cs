@@ -20,12 +20,14 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
     public const int MaxQuads = 4096;
 
     private readonly QuadBatcher _batcher;
+    private readonly IShaderSourceProvider? _sources;
     private readonly UiVertex[] _vertices = new UiVertex[MaxQuads * 4];
     private readonly SpriteBatchSegment[] _batches = new SpriteBatchSegment[MaxQuads];
 
     private RenderGraphResourceId _backBuffer;
     private int _quadCount;
     private int _batchCount;
+    private bool _shaderInitialized;
     private bool _disposed;
 
     /// <inheritdoc />
@@ -57,9 +59,10 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
     /// <summary>
     /// Initializes a new instance of the <see cref="UiOverlayPass"/> class.
     /// </summary>
-    public UiOverlayPass(IRhiDevice device, IShaderCompiler? compiler = null)
+    public UiOverlayPass(IRhiDevice device, IShaderCompiler? compiler = null, IShaderSourceProvider? sources = null)
     {
         ArgumentNullException.ThrowIfNull(device);
+        _sources = sources;
         IShaderCompiler resolvedCompiler = compiler
             ?? (device.BackendName == "WebGPU"
                 ? new PrecompiledWgslShaderCompiler()
@@ -153,13 +156,23 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
     /// <inheritdoc />
     public void Execute(RenderGraphContext context)
     {
-        _batcher.EnsureInitialized(
-            "AibouUiVS",
-            "AibouUiPS",
-            BuiltInShaders.UiOverlayHlsl,
-            "UiVS",
-            "UiPS",
-            "UiOverlay");
+        if (!_shaderInitialized)
+        {
+            string uiHlsl = (_sources is not null && _sources.TryReadSource(BuiltInShaders.UiOverlayHlslPath, out string overrideSrc))
+                ? overrideSrc
+                : (context.Renderer.ShaderLibrary is not null && context.Renderer.ShaderLibrary.SourceProvider.TryReadSource(BuiltInShaders.UiOverlayHlslPath, out string libSrc))
+                    ? libSrc
+                    : BuiltInShaders.UiOverlayHlsl;
+
+            _batcher.EnsureInitialized(
+                "AibouUiVS",
+                "AibouUiPS",
+                uiHlsl,
+                "UiVS",
+                "UiPS",
+                "UiOverlay");
+            _shaderInitialized = true;
+        }
 
         int quadCount = _quadCount;
         int batchCount = _batchCount;

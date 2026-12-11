@@ -107,7 +107,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
         IRhiDevice device,
         IShaderCompiler? compiler = null,
         IContentManager? content = null,
-        IDeformationProvider? deformationProvider = null)
+        IDeformationProvider? deformationProvider = null,
+        IShaderSourceProvider? shaderSourceOverride = null)
     {
         _options = options;
         _device = device;
@@ -125,7 +126,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
 
         if (_compiler is not null)
         {
-            _shaderLibrary = new ShaderLibrary(_device, _compiler);
+            _shaderLibrary = new ShaderLibrary(_device, _compiler, shaderSourceOverride);
             _materialRegistry = new MaterialRegistry(_shaderLibrary);
         }
     }
@@ -281,8 +282,13 @@ public sealed class RendererSubsystem : IEngineSubsystem
 
     private void CompileBuiltInPipelines(string? customMainHlsl = null, string? customPostHlsl = null)
     {
-        string lightingSrc = BuiltInShaders.LightingHlsl;
-        string postSrc = customPostHlsl ?? BuiltInShaders.PostProcessHlsl;
+        string lightingSrc = _shaderLibrary is not null && _shaderLibrary.SourceProvider.TryReadSource(BuiltInShaders.LightingHlslPath, out string resolvedLighting)
+            ? resolvedLighting
+            : BuiltInShaders.LightingHlsl;
+        string postSrc = customPostHlsl
+            ?? (_shaderLibrary is not null && _shaderLibrary.SourceProvider.TryReadSource(BuiltInShaders.PostProcessHlslPath, out string resolvedPost)
+                ? resolvedPost
+                : BuiltInShaders.PostProcessHlsl);
         var vertexLayout = new RhiVertexElement[]
         {
             new("POSITION", 0, RhiVertexFormat.Float3, 0),

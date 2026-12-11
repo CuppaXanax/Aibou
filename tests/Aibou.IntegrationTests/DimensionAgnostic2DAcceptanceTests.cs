@@ -385,7 +385,8 @@ public sealed partial class DimensionAgnostic2DAcceptanceTests
 
         var provider = new MemoryContentProvider();
         provider.Add("levels/platformer2d.aiboulvl", binary);
-        var loader = new LevelLoader(provider);
+        var loader = new LevelLoader(provider)
+            .AddPhysicsFeatures();
         LevelInstance instance = await loader.LoadAsync(world, "levels/platformer2d.aiboulvl");
 
         Assert.Equal(3, physics2D.BodyCount);
@@ -444,6 +445,7 @@ public sealed partial class DimensionAgnostic2DAcceptanceTests
             })
             .AddSpriteBatch()
             .AddWorld2D()
+            .AddWorldRendering()
             .Build();
 
         host.Start();
@@ -577,6 +579,7 @@ public sealed partial class DimensionAgnostic2DAcceptanceTests
             })
             .AddSpriteBatch()
             .AddWorld2D()
+            .AddWorldRendering()
             .Build();
 
         host.Start();
@@ -639,6 +642,7 @@ public sealed partial class DimensionAgnostic2DAcceptanceTests
             })
             .AddSpriteBatch()
             .AddWorld2D()
+            .AddWorldRendering()
             .Build();
 
         host.Start();

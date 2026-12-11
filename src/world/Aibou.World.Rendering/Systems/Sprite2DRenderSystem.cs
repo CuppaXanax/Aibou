@@ -1,5 +1,6 @@
 using System.Numerics;
 using Aibou.Abstractions;
+using Aibou.Rendering;
 using Aibou.Rendering.Sprites;
 using Aibou.World.Components;
 
@@ -130,8 +131,9 @@ public sealed class Sprite2DRenderSystem : IWorldSystem
             camRot = MathF.Atan2(mat.M12, mat.M11);
         }
 
-        float vw = world.Renderer?.Options.Width ?? 1280f;
-        float vh = world.Renderer?.Options.Height ?? 720f;
+        var rendererOpts = world.Services?.GetService<RendererOptions>();
+        float vw = rendererOpts?.Width ?? 1280f;
+        float vh = rendererOpts?.Height ?? 720f;
         return data[chosenIndex].BuildViewMatrix(camPos, camRot, vw, vh);
     }
 }

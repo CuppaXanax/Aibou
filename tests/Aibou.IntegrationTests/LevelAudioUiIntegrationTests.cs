@@ -113,6 +113,7 @@ public sealed partial class LevelAudioUiIntegrationTests
             .AddSingleton<IContentProvider>(provider)
             .AddStandard3DRenderer(o => { o.Width = 64; o.Height = 64; })
             .AddWorld()
+            .AddWorldRendering()
             .Build();
 
         host.Start();
@@ -125,6 +126,8 @@ public sealed partial class LevelAudioUiIntegrationTests
         world.UsePhysics3D(physics);
 
         var loader = new LevelLoader(provider, content)
+            .AddModelFeature()
+            .AddPhysicsFeatures()
             .RegisterComponentFactory(new DoorComponentFactory());
 
         // 1. Load chamber and verify cube dropping onto button triggers button -> door Open signal
