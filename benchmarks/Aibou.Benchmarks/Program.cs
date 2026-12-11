@@ -51,6 +51,11 @@ public static class Program
             VirtualGeometryWindowRunner.RunWindowed();
             return;
         }
+        if (args.Contains("--shader-window"))
+        {
+            ShaderShowcaseWindowRunner.RunWindowed();
+            return;
+        }
 
         BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args);
     }
