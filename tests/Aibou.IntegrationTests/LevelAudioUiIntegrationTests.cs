@@ -1,6 +1,4 @@
 using System.Numerics;
-using System.Text;
-using System.Text.Json;
 using Aibou.Audio;
 using Aibou.Audio.Windows;
 using Aibou.Content;
@@ -16,12 +14,13 @@ using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
 using Aibou.UnitTests;
 using Aibou.World;
+using MemoryPack;
 using Xunit;
 
 namespace Aibou.IntegrationTests;
 
 [Collection("AllocationGate")]
-public sealed class LevelAudioUiIntegrationTests
+public sealed partial class LevelAudioUiIntegrationTests
 {
     private sealed class MemoryContentProvider : IContentProvider
     {
@@ -29,7 +28,6 @@ public sealed class LevelAudioUiIntegrationTests
 
         public string Name => "MemoryChamber";
         public void Add(string uri, byte[] bytes) => _assets[uri] = bytes;
-        public void AddUtf8(string uri, string text) => _assets[uri] = Encoding.UTF8.GetBytes(text);
         public bool CanHandle(string uri) => _assets.ContainsKey(uri);
 
         public Task<Stream> OpenReadAsync(string uri, CancellationToken cancellationToken = default)
@@ -40,7 +38,8 @@ public sealed class LevelAudioUiIntegrationTests
         }
     }
 
-    private struct DoorComponent
+    [MemoryPackable]
+    private partial struct DoorComponent
     {
         public float OpenHeight;
     }
@@ -49,59 +48,63 @@ public sealed class LevelAudioUiIntegrationTests
     {
         public string TypeKey => "Door";
 
-        public void Apply(Entity entity, JsonElement data)
+        public void Apply(Entity entity, ReadOnlySpan<byte> payload)
         {
-            float h = data.TryGetProperty("openHeight", out var prop) ? prop.GetSingle() : 3.0f;
-            entity.Set(new DoorComponent { OpenHeight = h });
+            DoorComponent door = payload.IsEmpty
+                ? new DoorComponent { OpenHeight = 3.0f }
+                : MemoryPackSerializer.Deserialize<DoorComponent>(payload);
+            entity.Set(door);
         }
     }
 
-    private const string SampleChamberJson = """
+    private static LevelDocument CreateSampleChamber() => new()
     {
-      "version": 1,
-      "name": "TestChamber01",
-      "entities": [
-        {
-          "id": "floor",
-          "name": "ChamberFloor",
-          "transform": { "position": [0, -1.0, 0] },
-          "model": "models/chamber_prop.glb",
-          "collider": { "kind": "mesh", "motion": "static", "friction": 0.6 }
-        },
-        {
-          "id": "button",
-          "name": "WeightedButton",
-          "transform": { "position": [0, 0.2, 0] },
-          "collider": { "kind": "box", "extents": [1.0, 0.25, 1.0], "motion": "static", "sensor": true }
-        },
-        {
-          "id": "cube",
-          "name": "WeightedCube",
-          "transform": { "position": [0, 1.2, 0] },
-          "model": "models/chamber_prop.glb",
-          "collider": { "kind": "box", "extents": [0.4, 0.4, 0.4], "motion": "dynamic", "mass": 5.0 }
-        },
-        {
-          "id": "door",
-          "name": "ChamberExitDoor",
-          "transform": { "position": [0, 1.5, -6.0] },
-          "collider": { "kind": "box", "extents": [1.0, 1.5, 0.2], "motion": "kinematic" },
-          "components": [
-            { "type": "Door", "data": { "openHeight": 3.5 } }
-          ]
-        }
-      ],
-      "connections": [
-        { "from": "button", "output": "TriggerEnter", "to": "door", "input": "Open", "delay": 0.0 }
-      ]
-    }
-    """;
-
+        Version = 1,
+        Name = "TestChamber01",
+        Entities =
+        [
+            new LevelEntityDesc
+            {
+                Id = "floor",
+                Name = "ChamberFloor",
+                Transform = new LevelTransformDesc { Position = new Vector3(0, -1.0f, 0) },
+                Model = "models/chamber_prop.glb",
+                Collider = new LevelColliderDesc { Kind = "mesh", Motion = "static", Friction = 0.6f },
+            },
+            new LevelEntityDesc
+            {
+                Id = "button",
+                Name = "WeightedButton",
+                Transform = new LevelTransformDesc { Position = new Vector3(0, 0.2f, 0) },
+                Collider = new LevelColliderDesc { Kind = "box", Extents = new Vector3(1.0f, 0.25f, 1.0f), Motion = "static", Sensor = true },
+            },
+            new LevelEntityDesc
+            {
+                Id = "cube",
+                Name = "WeightedCube",
+                Transform = new LevelTransformDesc { Position = new Vector3(0, 1.2f, 0) },
+                Model = "models/chamber_prop.glb",
+                Collider = new LevelColliderDesc { Kind = "box", Extents = new Vector3(0.4f), Motion = "dynamic", Mass = 5.0f },
+            },
+            new LevelEntityDesc
+            {
+                Id = "door",
+                Name = "ChamberExitDoor",
+                Transform = new LevelTransformDesc { Position = new Vector3(0, 1.5f, -6.0f) },
+                Collider = new LevelColliderDesc { Kind = "box", Extents = new Vector3(1.0f, 1.5f, 0.2f), Motion = "kinematic" },
+                Components = [LevelComponentDesc.Create("Door", new DoorComponent { OpenHeight = 3.5f })],
+            },
+        ],
+        Connections =
+        [
+            new LevelConnectionDesc { From = "button", Output = "TriggerEnter", To = "door", Input = "Open", Delay = 0.0f },
+        ],
+    };
     [Fact]
     public async Task SampleChamber_ButtonToDoorSignalAnd100ReloadCycles_FlatNativeCountsAndBoundedHeap()
     {
         var provider = new MemoryContentProvider();
-        provider.AddUtf8("levels/chamber01.json", SampleChamberJson);
+        provider.Add("levels/chamber01.aiboulvl", LevelLoader.Serialize(CreateSampleChamber()));
         provider.Add("models/chamber_prop.glb", SampleAssetGenerator.GeneratePbrGltf2Glb());
 
         using IAibouHost host = AibouHostBuilder.Create()
@@ -125,7 +128,7 @@ public sealed class LevelAudioUiIntegrationTests
             .RegisterComponentFactory(new DoorComponentFactory());
 
         // 1. Load chamber and verify cube dropping onto button triggers button -> door Open signal
-        LevelInstance first = await loader.LoadAsync(world, "levels/chamber01.json");
+        LevelInstance first = await loader.LoadAsync(world, "levels/chamber01.aiboulvl");
         Assert.Equal(4, first.EntityCount);
         Assert.Equal(4, physics.BodyCount);
 
@@ -150,7 +153,7 @@ public sealed class LevelAudioUiIntegrationTests
         Assert.True(doorReceivedOpen, "Expected weighted cube dropping onto button sensor to route TriggerEnter -> Open to door.");
 
         // 2. Warm up reload path, then measure 100 EntityWorld.Reset() + reload cycles
-        await loader.ReloadAsync(world, "levels/chamber01.json");
+        await loader.ReloadAsync(world, "levels/chamber01.aiboulvl");
         host.Tick(1.0 / 60.0);
 
         int baselineBodies = physics.BodyCount;
@@ -164,7 +167,7 @@ public sealed class LevelAudioUiIntegrationTests
 
         for (int cycle = 0; cycle < 100; cycle++)
         {
-            await loader.ReloadAsync(world, "levels/chamber01.json");
+            await loader.ReloadAsync(world, "levels/chamber01.aiboulvl");
             host.Tick(1.0 / 60.0);
         }
 

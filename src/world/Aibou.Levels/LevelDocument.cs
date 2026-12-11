@@ -1,9 +1,12 @@
+using MemoryPack;
+
 namespace Aibou.Levels;
 
 /// <summary>
 /// Represents a schema version 1 level document describing entities, transforms, models, colliders, custom components, and signal connections.
 /// </summary>
-public sealed class LevelDocument
+[MemoryPackable]
+public sealed partial class LevelDocument
 {
     /// <summary>
     /// Gets or sets the schema version of the level document.

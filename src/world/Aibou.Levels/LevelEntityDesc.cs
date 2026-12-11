@@ -1,9 +1,12 @@
+using MemoryPack;
+
 namespace Aibou.Levels;
 
 /// <summary>
 /// Describes a single entity entry inside a <see cref="LevelDocument"/>.
 /// </summary>
-public sealed class LevelEntityDesc
+[MemoryPackable]
+public sealed partial class LevelEntityDesc
 {
     /// <summary>
     /// Gets or sets the level-unique identifier used to resolve hierarchy parents and signal connections.

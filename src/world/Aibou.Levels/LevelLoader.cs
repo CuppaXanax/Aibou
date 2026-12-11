@@ -1,16 +1,17 @@
+using System.Buffers;
 using System.Numerics;
-using System.Text.Json;
 using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Core.Math;
 using Aibou.Physics;
 using Aibou.World;
 using Aibou.World.Components;
+using MemoryPack;
 
 namespace Aibou.Levels;
 
 /// <summary>
-/// Loads schema version 1 level JSON documents from <see cref="IContentProvider"/> streams into an <see cref="EntityWorld"/>,
+/// Loads schema version 1 binary MemoryPack level documents (<c>.aiboulvl</c>) from <see cref="IContentProvider"/> streams into an <see cref="EntityWorld"/>,
 /// spawning entities, binding models and entity-owned 3D colliders, invoking registered <see cref="ILevelComponentFactory"/> handlers,
 /// and wiring <see cref="SignalBus"/> connections.
 /// </summary>
@@ -41,7 +42,7 @@ public sealed class LevelLoader
     }
 
     /// <summary>
-    /// Registers an explicit, reflection-free component factory for level JSON <c>components</c> entries.
+    /// Registers an explicit, reflection-free component factory for level document <see cref="LevelEntityDesc.Components"/> entries.
     /// </summary>
     public LevelLoader RegisterComponentFactory(ILevelComponentFactory factory)
     {
@@ -54,8 +55,11 @@ public sealed class LevelLoader
     }
 
     /// <summary>
-    /// Reads a level JSON document from the registered <see cref="IContentProvider"/> chain and populates <paramref name="world"/>.
+    /// Reads a binary MemoryPack level document (<c>.aiboulvl</c>) from the registered <see cref="IContentProvider"/> chain and populates <paramref name="world"/>.
     /// </summary>
+    /// <remarks>
+    /// The document bytes are read exclusively through <see cref="IContentProvider.OpenReadAsync"/>, so loading works identically on desktop and <c>browser-wasm</c> hosts.
+    /// </remarks>
     public async Task<LevelInstance> LoadAsync(EntityWorld world, string uri, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(world);
@@ -74,32 +78,113 @@ public sealed class LevelLoader
         if (provider is null)
             throw new InvalidOperationException($"No IContentProvider registered in LevelLoader can handle URI '{uri}'.");
 
-        await using Stream stream = await provider.OpenReadAsync(uri, cancellationToken).ConfigureAwait(false);
-        LevelDocument document = await JsonSerializer.DeserializeAsync(
-            stream,
-            LevelJsonContext.Default.LevelDocument,
-            cancellationToken).ConfigureAwait(false)
-            ?? throw new InvalidDataException($"Level document '{uri}' deserialized to null.");
+        LevelDocument document;
+        await using (Stream stream = await provider.OpenReadAsync(uri, cancellationToken).ConfigureAwait(false))
+        {
+            (byte[] buffer, int length) = await ReadToPooledBufferAsync(stream, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                document = DeserializeCore(buffer.AsSpan(0, length), uri);
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
+        }
 
         return await LoadDocumentAsync(world, document, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
-    /// Deserializes a level JSON document from raw UTF-8 bytes and populates <paramref name="world"/>.
+    /// Deserializes a binary MemoryPack level document from raw bytes and populates <paramref name="world"/>.
     /// </summary>
     public Task<LevelInstance> LoadFromBytesAsync(
         EntityWorld world,
-        ReadOnlySpan<byte> utf8Json,
+        ReadOnlySpan<byte> data,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(world);
 
-        LevelDocument document = JsonSerializer.Deserialize(utf8Json, LevelJsonContext.Default.LevelDocument)
-            ?? throw new InvalidDataException("Level JSON payload deserialized to null.");
-
+        LevelDocument document = Deserialize(data);
         return LoadDocumentAsync(world, document, cancellationToken);
     }
 
+    /// <summary>
+    /// Serializes <paramref name="document"/> into the binary MemoryPack <c>.aiboulvl</c> level format.
+    /// </summary>
+    /// <param name="document">The level document to serialize.</param>
+    /// <returns>The serialized level document bytes.</returns>
+    public static byte[] Serialize(LevelDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        return MemoryPackSerializer.Serialize(document);
+    }
+
+    /// <summary>
+    /// Deserializes a <see cref="LevelDocument"/> from binary MemoryPack <c>.aiboulvl</c> level bytes.
+    /// </summary>
+    /// <param name="data">The serialized level document bytes.</param>
+    /// <returns>The deserialized level document.</returns>
+    /// <exception cref="InvalidDataException">The payload is empty, malformed, or deserializes to <see langword="null"/>.</exception>
+    public static LevelDocument Deserialize(ReadOnlySpan<byte> data) => DeserializeCore(data, uri: null);
+
+    private static LevelDocument DeserializeCore(ReadOnlySpan<byte> data, string? uri)
+    {
+        string source = uri is null ? "Level payload" : $"Level document '{uri}'";
+        if (data.IsEmpty)
+            throw new InvalidDataException($"{source} is empty.");
+
+        LevelDocument? document;
+        try
+        {
+            document = MemoryPackSerializer.Deserialize<LevelDocument>(data);
+        }
+        catch (MemoryPackSerializationException ex)
+        {
+            throw new InvalidDataException($"{source} is not a valid MemoryPack level document.", ex);
+        }
+
+        return document ?? throw new InvalidDataException($"{source} deserialized to null.");
+    }
+
+    private static async Task<(byte[] Buffer, int Length)> ReadToPooledBufferAsync(Stream stream, CancellationToken cancellationToken)
+    {
+        int capacity = 4096;
+        if (stream.CanSeek)
+        {
+            long remaining = stream.Length - stream.Position;
+            if (remaining > Array.MaxLength)
+                throw new InvalidDataException("Level document exceeds the maximum supported size.");
+            capacity = Math.Max(1, (int)remaining);
+        }
+
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(capacity);
+        int length = 0;
+        try
+        {
+            while (true)
+            {
+                if (length == buffer.Length)
+                {
+                    byte[] grown = ArrayPool<byte>.Shared.Rent(buffer.Length * 2);
+                    buffer.AsSpan(0, length).CopyTo(grown);
+                    ArrayPool<byte>.Shared.Return(buffer);
+                    buffer = grown;
+                }
+
+                int read = await stream.ReadAsync(buffer.AsMemory(length), cancellationToken).ConfigureAwait(false);
+                if (read == 0) break;
+                length += read;
+            }
+        }
+        catch
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+            throw;
+        }
+
+        return (buffer, length);
+    }
     /// <summary>
     /// Resets <paramref name="world"/> via <see cref="EntityWorld.Reset"/> and reloads the level at <paramref name="uri"/>.
     /// </summary>
@@ -190,7 +275,7 @@ public sealed class LevelLoader
                 if (!_componentFactories.TryGetValue(comp.Type, out var factory))
                     throw new InvalidOperationException($"No ILevelComponentFactory registered for component type '{comp.Type}' on entity '{document.Entities[i].Id}'.");
 
-                factory.Apply(spawnedEntities[i], comp.Data);
+                factory.Apply(spawnedEntities[i], comp.Payload);
             }
         }
 
@@ -265,27 +350,26 @@ public sealed class LevelLoader
         entity.AddRigidBody3D(in bodyDesc);
     }
 
-    private static ColliderShape3D ParseShape(string kind, float[]? extents)
+    private static ColliderShape3D ParseShape(string kind, Vector3 extents)
     {
         if (string.Equals(kind, "sphere", StringComparison.OrdinalIgnoreCase))
         {
-            float radius = extents is { Length: >= 1 } ? extents[0] : 0.5f;
-            return ColliderShape3D.Sphere(radius);
+            return ColliderShape3D.Sphere(extents.X > 0f ? extents.X : 0.5f);
         }
 
         if (string.Equals(kind, "capsule", StringComparison.OrdinalIgnoreCase))
         {
-            float radius = extents is { Length: >= 1 } ? extents[0] : 0.35f;
-            float halfHeight = extents is { Length: >= 2 } ? extents[1] : 0.5f;
+            float radius = extents.X > 0f ? extents.X : 0.35f;
+            float halfHeight = extents.Y > 0f ? extents.Y : 0.5f;
             return ColliderShape3D.Capsule(radius, halfHeight);
         }
 
-        Vector3 halfExtents = extents is { Length: >= 3 }
-            ? new Vector3(extents[0], extents[1], extents[2])
-            : new Vector3(0.5f, 0.5f, 0.5f);
+        Vector3 halfExtents = new(
+            extents.X > 0f ? extents.X : 0.5f,
+            extents.Y > 0f ? extents.Y : 0.5f,
+            extents.Z > 0f ? extents.Z : 0.5f);
         return ColliderShape3D.Box(halfExtents);
     }
-
     private static BodyMotionType ParseMotionType(string? motion)
     {
         if (string.Equals(motion, "dynamic", StringComparison.OrdinalIgnoreCase))

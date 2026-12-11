@@ -1,9 +1,13 @@
+using System.Numerics;
+using MemoryPack;
+
 namespace Aibou.Levels;
 
 /// <summary>
 /// Describes a 3D physics collider attached to an entity in a <see cref="LevelDocument"/>.
 /// </summary>
-public sealed class LevelColliderDesc
+[MemoryPackable]
+public sealed partial class LevelColliderDesc
 {
     /// <summary>
     /// Gets or sets the collider shape kind: <c>"box"</c>, <c>"sphere"</c>, <c>"capsule"</c>, or <c>"mesh"</c>.
@@ -11,10 +15,10 @@ public sealed class LevelColliderDesc
     public string Kind { get; set; } = "box";
 
     /// <summary>
-    /// Gets or sets shape dimensions: half-extents <c>[x, y, z]</c> for boxes, <c>[radius]</c> for spheres,
-    /// or <c>[radius, halfHeight]</c> for capsules.
+    /// Gets or sets shape dimensions: half-extents <c>(X, Y, Z)</c> for boxes, radius in <c>X</c> for spheres,
+    /// or radius in <c>X</c> and half-height in <c>Y</c> for capsules. Non-positive components fall back to the shape's default dimensions.
     /// </summary>
-    public float[]? Extents { get; set; }
+    public Vector3 Extents { get; set; }
 
     /// <summary>
     /// Gets or sets the body motion type: <c>"static"</c>, <c>"dynamic"</c>, or <c>"kinematic"</c>.

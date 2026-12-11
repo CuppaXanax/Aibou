@@ -1,6 +1,4 @@
 using System.Numerics;
-using System.Text;
-using System.Text.Json;
 using Aibou.Audio;
 using Aibou.Audio.Web;
 using Aibou.Content;
@@ -9,12 +7,13 @@ using Aibou.Levels;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Ui;
 using Aibou.World;
+using MemoryPack;
 using Xunit;
 
 namespace Aibou.UnitTests;
 
 [Collection("AllocationGate")]
-public sealed class AudioAndLevelUnitTests
+public sealed partial class AudioAndLevelUnitTests
 {
     private sealed class MemoryContentProvider : IContentProvider
     {
@@ -23,7 +22,6 @@ public sealed class AudioAndLevelUnitTests
         public string Name => "Memory";
 
         public void Add(string uri, byte[] bytes) => _files[uri] = bytes;
-        public void AddUtf8(string uri, string text) => _files[uri] = Encoding.UTF8.GetBytes(text);
 
         public bool CanHandle(string uri) => _files.ContainsKey(uri);
 
@@ -35,7 +33,8 @@ public sealed class AudioAndLevelUnitTests
         }
     }
 
-    private struct TagComponent
+    [MemoryPackable]
+    private partial struct TagComponent
     {
         public int Code;
     }
@@ -44,10 +43,9 @@ public sealed class AudioAndLevelUnitTests
     {
         public string TypeKey => "Tag";
 
-        public void Apply(Entity entity, JsonElement data)
+        public void Apply(Entity entity, ReadOnlySpan<byte> payload)
         {
-            int code = data.TryGetProperty("code", out var prop) ? prop.GetInt32() : 0;
-            entity.Set(new TagComponent { Code = code });
+            entity.Set(MemoryPackSerializer.Deserialize<TagComponent>(payload));
         }
     }
 
@@ -181,43 +179,69 @@ public sealed class AudioAndLevelUnitTests
     }
 
     [Fact]
-    public async Task LevelLoader_LoadsJsonFromContentProvider_WiresHierarchyComponentsAndSignals()
+    public async Task LevelLoader_LoadsMemoryPackFromContentProvider_WiresHierarchyComponentsAndSignals()
     {
-        const string levelJson = """
+        var document = new LevelDocument
         {
-          "version": 1,
-          "name": "Chamber_Unit",
-          "entities": [
-            {
-              "id": "root",
-              "name": "ChamberRoot",
-              "transform": { "position": [0, 0, 0] }
-            },
-            {
-              "id": "btn_1",
-              "name": "FloorButton",
-              "parent": "root",
-              "transform": { "position": [2, 0, 0] },
-              "components": [
-                { "type": "Tag", "data": { "code": 42 } }
-              ]
-            },
-            {
-              "id": "door_1",
-              "name": "ExitDoor",
-              "parent": "root",
-              "transform": { "position": [0, 0, -5] }
-            }
-          ],
-          "connections": [
-            { "from": "btn_1", "output": "Pressed", "to": "door_1", "input": "Open", "delay": 0.0 }
-          ]
-        }
-        """;
+            Version = 1,
+            Name = "Chamber_Unit",
+            Entities =
+            [
+                new LevelEntityDesc
+                {
+                    Id = "root",
+                    Name = "ChamberRoot",
+                    Transform = new LevelTransformDesc { Position = Vector3.Zero },
+                },
+                new LevelEntityDesc
+                {
+                    Id = "btn_1",
+                    Name = "FloorButton",
+                    Parent = "root",
+                    Transform = new LevelTransformDesc
+                    {
+                        Position = new Vector3(2, 0, 0),
+                        Rotation = Quaternion.CreateFromYawPitchRoll(0.5f, 0f, 0f),
+                        Scale = new Vector3(1, 2, 3),
+                    },
+                    Components = [LevelComponentDesc.Create("Tag", new TagComponent { Code = 42 })],
+                },
+                new LevelEntityDesc
+                {
+                    Id = "door_1",
+                    Name = "ExitDoor",
+                    Parent = "root",
+                    Transform = new LevelTransformDesc { Position = new Vector3(0, 0, -5) },
+                    Collider = new LevelColliderDesc { Kind = "box", Extents = new Vector3(1f, 1.5f, 0.2f), Motion = "kinematic" },
+                },
+            ],
+            Connections =
+            [
+                new LevelConnectionDesc { From = "btn_1", Output = "Pressed", To = "door_1", Input = "Open", Delay = 0.0f },
+            ],
+        };
 
+        byte[] levelBytes = LevelLoader.Serialize(document);
+
+        // Binary round-trip preserves blittable vectors, quaternions, collider data, and component payloads.
+        LevelDocument roundTrip = LevelLoader.Deserialize(levelBytes);
+        Assert.Equal("Chamber_Unit", roundTrip.Name);
+        Assert.Equal(3, roundTrip.Entities.Length);
+        LevelTransformDesc btnTransform = roundTrip.Entities[1].Transform!;
+        Assert.Equal(new Vector3(2, 0, 0), btnTransform.Position);
+        Assert.Equal(Quaternion.CreateFromYawPitchRoll(0.5f, 0f, 0f), btnTransform.Rotation);
+        Assert.Equal(new Vector3(1, 2, 3), btnTransform.Scale);
+        Assert.Equal(new Vector3(1f, 1.5f, 0.2f), roundTrip.Entities[2].Collider!.Extents);
+        Assert.Equal("kinematic", roundTrip.Entities[2].Collider!.Motion);
+        Assert.Equal("Tag", roundTrip.Entities[1].Components![0].Type);
+        Assert.Equal(42, MemoryPackSerializer.Deserialize<TagComponent>(roundTrip.Entities[1].Components![0].Payload).Code);
+        Assert.Equal("Open", roundTrip.Connections[0].Input);
+        Assert.Throws<InvalidDataException>(() => LevelLoader.Deserialize(ReadOnlySpan<byte>.Empty));
+
+        // Strip the collider for this physics-free world before loading through the content provider.
+        document.Entities[2].Collider = null;
         var provider = new MemoryContentProvider();
-        provider.AddUtf8("levels/chamber_unit.json", levelJson);
-
+        provider.Add("levels/chamber_unit.aiboulvl", LevelLoader.Serialize(document));
         using IAibouHost host = AibouHostBuilder.Create()
             .AddWorld()
             .Build();
@@ -226,7 +250,7 @@ public sealed class AudioAndLevelUnitTests
         var loader = new LevelLoader(provider)
             .RegisterComponentFactory(new TagComponentFactory());
 
-        LevelInstance instance = await loader.LoadAsync(world, "levels/chamber_unit.json");
+        LevelInstance instance = await loader.LoadAsync(world, "levels/chamber_unit.aiboulvl");
 
         Assert.Equal("Chamber_Unit", instance.Name);
         Assert.Equal(3, instance.EntityCount);

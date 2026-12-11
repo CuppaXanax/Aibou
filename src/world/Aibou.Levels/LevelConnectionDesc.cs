@@ -1,9 +1,12 @@
+using MemoryPack;
+
 namespace Aibou.Levels;
 
 /// <summary>
 /// Describes a directed signal connection between two entities in a <see cref="LevelDocument"/>.
 /// </summary>
-public sealed class LevelConnectionDesc
+[MemoryPackable]
+public sealed partial class LevelConnectionDesc
 {
     /// <summary>
     /// Gets or sets the identifier of the emitting source entity.
