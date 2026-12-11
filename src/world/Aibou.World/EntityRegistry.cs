@@ -1,0 +1,106 @@
+using System.Runtime.CompilerServices;
+
+namespace Aibou.World;
+
+/// <summary>
+/// Manages generational entity slot allocation, validation, and bulk reclamation independently of any spatial transform storage.
+/// </summary>
+public sealed class EntityRegistry
+{
+    private const byte FlagActive = 1 << 0;
+
+    private readonly byte[] _flags;
+    private readonly byte[] _generations;
+    private readonly int[] _freeList;
+
+    private int _freeCount;
+    private int _highWaterSlot;
+
+    public int Capacity => _flags.Length;
+    public int ActiveCount => _flags.Length - _freeCount;
+    public int HighWaterSlot => _highWaterSlot;
+
+    public EntityRegistry(int capacity = 4096)
+    {
+        _flags = new byte[capacity];
+        _generations = new byte[capacity];
+        _freeList = new int[capacity];
+
+        for (int i = 0; i < capacity; i++)
+        {
+            _generations[i] = 1;
+            _freeList[i] = capacity - 1 - i;
+        }
+        _freeCount = capacity;
+        _highWaterSlot = 0;
+    }
+
+    public EntityId Allocate()
+    {
+        if (_freeCount == 0)
+            throw new InvalidOperationException($"EntityRegistry capacity ({_flags.Length}) exhausted.");
+
+        int slot = _freeList[--_freeCount];
+        byte gen = _generations[slot];
+        _flags[slot] = FlagActive;
+
+        if (slot + 1 > _highWaterSlot) _highWaterSlot = slot + 1;
+        return new EntityId(slot, gen);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool IsValid(EntityId id) =>
+        id.IsValid && id.SlotIndex < _flags.Length && _generations[id.SlotIndex] == id.Generation && (_flags[id.SlotIndex] & FlagActive) != 0;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool IsSlotActive(int slotIndex) =>
+        (uint)slotIndex < (uint)_flags.Length && (_flags[slotIndex] & FlagActive) != 0;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool TryGetLiveId(int slotIndex, out EntityId id)
+    {
+        if ((uint)slotIndex < (uint)_flags.Length && (_flags[slotIndex] & FlagActive) != 0)
+        {
+            id = new EntityId(slotIndex, _generations[slotIndex]);
+            return true;
+        }
+        id = EntityId.Invalid;
+        return false;
+    }
+
+    public void Free(EntityId id)
+    {
+        if (!IsValid(id)) return;
+        int slot = id.SlotIndex;
+        _flags[slot] = 0;
+        byte nextGen = (byte)(_generations[slot] + 1);
+        if (nextGen == 0) nextGen = 1;
+        _generations[slot] = nextGen;
+        _freeList[_freeCount++] = slot;
+    }
+
+    /// <summary>
+    /// Releases all active entity slots in O(capacity) time while advancing generations for every previously active slot.
+    /// </summary>
+    public void FreeAll()
+    {
+        int cap = _flags.Length;
+        for (int i = 0; i < _highWaterSlot; i++)
+        {
+            if ((_flags[i] & FlagActive) != 0)
+            {
+                byte nextGen = (byte)(_generations[i] + 1);
+                if (nextGen == 0) nextGen = 1;
+                _generations[i] = nextGen;
+            }
+            _flags[i] = 0;
+        }
+
+        for (int i = 0; i < cap; i++)
+        {
+            _freeList[i] = cap - 1 - i;
+        }
+        _freeCount = cap;
+        _highWaterSlot = 0;
+    }
+}

@@ -96,6 +96,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
     public int ShadowDrawsLastFrame { get; private set; }
     public int DrawsDroppedLastFrame { get; private set; }
     public int RenderGraphPassesCount => _renderGraph.PassCount;
+    public IReadOnlyList<IRenderPass> RenderGraphPasses => _renderGraph.Passes;
     public int RenderGraphBarriersLastFrame => _renderGraph.LastFrameBarrierCount;
     internal int GiParity { get; private set; }
     internal uint GiAtlasWidth => _lightingBuilder.GiAtlasWidth;
@@ -114,8 +115,9 @@ public sealed class RendererSubsystem : IEngineSubsystem
         _content = content;
         _deformationProvider = deformationProvider;
         _maxDrawsPerFrame = System.Math.Max(256, options.MaxDrawsPerFrame);
-        Scene = new RenderScene(options.MaxSceneInstances);
-        _transparentSortScratch = new TransparentDrawSortKey[System.Math.Max(64, options.MaxSceneInstances)];
+        int sceneCapacity = options.UseDefault3DPasses ? options.MaxSceneInstances : 1;
+        Scene = new RenderScene(sceneCapacity);
+        _transparentSortScratch = new TransparentDrawSortKey[options.UseDefault3DPasses ? System.Math.Max(64, options.MaxSceneInstances) : 1];
         _renderGraph = new RenderGraph.RenderGraph(device);
         Scene.Camera.ViewportWidth = options.Width;
         Scene.Camera.ViewportHeight = options.Height;
@@ -187,6 +189,10 @@ public sealed class RendererSubsystem : IEngineSubsystem
             _renderGraph.AddPass(new IndirectCompositePass(_options));
             _renderGraph.AddPass(new TransparentForwardPass(_options));
             _renderGraph.AddPass(new PostProcessPass());
+        }
+        else if (_options.ClearColor.HasValue)
+        {
+            _renderGraph.AddPass(new BackBufferClearPass(_options.ClearColor.Value));
         }
 
         // Discover externally registered custom passes (2D, voxel, or custom 3D passes)
@@ -628,6 +634,22 @@ public sealed class RendererSubsystem : IEngineSubsystem
             Uploaded = true
         };
         return true;
+    }
+
+    /// <summary>
+    /// Ensures a CPU texture loaded through <see cref="IContentManager"/> is uploaded to the GPU and returns a <see cref="Sprites.SpriteTexture"/> descriptor.
+    /// </summary>
+    /// <param name="handle">The content texture asset handle.</param>
+    /// <returns>A valid <see cref="Sprites.SpriteTexture"/> if the texture exists; otherwise <see cref="Sprites.SpriteTexture.Invalid"/>.</returns>
+    public Sprites.SpriteTexture GetOrUploadTexture(AssetHandle<AibouTexture> handle)
+    {
+        RhiTextureHandle gpuTex = EnsureTextureUploaded(handle);
+        if (!gpuTex.IsValid || _content is null) return Sprites.SpriteTexture.Invalid;
+        if (_content.TryGetTexture(handle, out var cpuTex) && cpuTex is not null && cpuTex.Width > 0 && cpuTex.Height > 0)
+        {
+            return new Sprites.SpriteTexture(gpuTex, cpuTex.Width, cpuTex.Height);
+        }
+        return Sprites.SpriteTexture.Invalid;
     }
 
     private RhiTextureHandle EnsureTextureUploaded(AssetHandle<AibouTexture> texHandle)

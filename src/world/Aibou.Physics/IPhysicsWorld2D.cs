@@ -14,7 +14,14 @@ public interface IPhysicsWorld2D : IDisposable
     void DestroyBody(PhysicsBodyHandle handle);
     Vector2 GetPosition(PhysicsBodyHandle handle);
     float GetAngle(PhysicsBodyHandle handle);
+    void SetTransform(PhysicsBodyHandle handle, Vector2 position, float angleRadians);
+    void MoveKinematic(PhysicsBodyHandle handle, Vector2 targetPosition, float targetAngleRadians, float deltaTimeSeconds);
+    Vector2 GetLinearVelocity(PhysicsBodyHandle handle);
     void SetLinearVelocity(PhysicsBodyHandle handle, Vector2 velocity);
+    void ApplyImpulse(PhysicsBodyHandle handle, Vector2 impulse);
+    ulong GetUserData(PhysicsBodyHandle handle);
     bool TryRaycast(Vector2 origin, Vector2 direction, float maxDistance, out RaycastHit2D hit);
+    bool TryDequeueContactEvent(out ContactEvent2D evt);
+    void DrainContactEvents();
     void Step(float deltaTimeSeconds);
 }

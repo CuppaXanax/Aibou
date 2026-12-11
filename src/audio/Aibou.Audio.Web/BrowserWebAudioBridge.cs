@@ -46,8 +46,9 @@ public sealed partial class BrowserWebAudioBridge : IWebAudioBridge
         float y,
         float z,
         float minDistance,
-        float maxDistance) =>
-        JsPlayVoice(slot, soundId, volume, pitch, loop, spatial, x, y, z, minDistance, maxDistance);
+        float maxDistance,
+        float pan = 0.0f) =>
+        JsPlayVoice(slot, soundId, volume, pitch, loop, spatial, x, y, z, minDistance, maxDistance, pan);
 
     /// <inheritdoc />
     public void StopVoice(int slot) => JsStopVoice(slot);
@@ -83,7 +84,8 @@ public sealed partial class BrowserWebAudioBridge : IWebAudioBridge
         float y,
         float z,
         float minDistance,
-        float maxDistance);
+        float maxDistance,
+        float pan);
 
     [JSImport("stopVoice", "aibouAudio")]
     private static partial void JsStopVoice(int slot);

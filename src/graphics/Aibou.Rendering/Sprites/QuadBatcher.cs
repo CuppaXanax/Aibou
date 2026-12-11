@@ -1,0 +1,218 @@
+using System.Runtime.CompilerServices;
+using Aibou.Rendering.Shaders;
+using Aibou.Rendering.Ui;
+using Aibou.Rhi;
+
+namespace Aibou.Rendering.Sprites;
+
+/// <summary>
+/// Shared GPU quad-batching resource owner used by both <see cref="Passes.UiOverlayPass"/> and <see cref="Passes.SpriteBatchPass"/>.
+/// Manages the triple-buffered upload vertex ring, static quad index buffer, 1x1 white texture, 8x8 bitmap font atlas, and cached blend pipelines.
+/// </summary>
+internal sealed class QuadBatcher : IDisposable
+{
+    private readonly IRhiDevice _device;
+    private readonly IShaderCompiler _compiler;
+    private readonly int _capacity;
+    private readonly RhiBufferHandle[] _vertexBuffers = new RhiBufferHandle[3];
+    private readonly RhiPipelineHandle[] _pipelines = new RhiPipelineHandle[4];
+    private readonly RhiTextureHandle[] _rtScratch = new RhiTextureHandle[1];
+    private readonly uint[] _rootConstScratch = new uint[4];
+
+    private RhiBufferHandle _indexBuffer;
+    private RhiTextureHandle _whiteTexture;
+    private RhiTextureHandle _fontTexture;
+    private byte[]? _vsBytecode;
+    private byte[]? _psBytecode;
+    private string _vsEntry = string.Empty;
+    private string _psEntry = string.Empty;
+    private string _pipelinePrefix = string.Empty;
+    private bool _initialized;
+    private bool _disposed;
+
+    public static readonly RhiTextureHandle FontTextureSentinel = new(uint.MaxValue - 1);
+
+    public int Capacity => _capacity;
+    public RhiTextureHandle WhiteTexture => _whiteTexture;
+    public RhiTextureHandle FontTexture => _fontTexture;
+
+    public QuadBatcher(IRhiDevice device, IShaderCompiler compiler, int capacity)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(compiler);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(capacity);
+        _device = device;
+        _compiler = compiler;
+        _capacity = capacity;
+    }
+
+    public void EnsureInitialized(
+        string vsShaderName,
+        string psShaderName,
+        string hlslSource,
+        string vsEntry,
+        string psEntry,
+        string pipelinePrefix)
+    {
+        if (_initialized) return;
+
+        ulong vertexBufferSize = (ulong)(_capacity * 4 * Unsafe.SizeOf<UiVertex>());
+        for (int i = 0; i < _vertexBuffers.Length; i++)
+        {
+            _vertexBuffers[i] = _device.CreateBuffer(new RhiBufferDesc(
+                vertexBufferSize,
+                RhiBufferUsage.Vertex,
+                RhiHeapType.Upload,
+                DebugName: $"{pipelinePrefix}_VB_{i}"));
+        }
+
+        uint[] indices = new uint[_capacity * 6];
+        for (uint q = 0; q < (uint)_capacity; q++)
+        {
+            uint v = q * 4;
+            uint idx = q * 6;
+            indices[idx + 0] = v + 0;
+            indices[idx + 1] = v + 1;
+            indices[idx + 2] = v + 2;
+            indices[idx + 3] = v + 0;
+            indices[idx + 4] = v + 2;
+            indices[idx + 5] = v + 3;
+        }
+
+        _indexBuffer = _device.CreateBuffer(new RhiBufferDesc(
+            (ulong)(indices.Length * sizeof(uint)),
+            RhiBufferUsage.Index | RhiBufferUsage.CopyDst,
+            RhiHeapType.Default,
+            DebugName: $"{pipelinePrefix}_IB"));
+        _device.UploadBufferData<uint>(_indexBuffer, indices);
+
+        _whiteTexture = _device.CreateTexture(new RhiTextureDesc(
+            1, 1, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst, DebugName: $"{pipelinePrefix}_White1x1"));
+        Span<byte> whitePixel = stackalloc byte[4] { 255, 255, 255, 255 };
+        _device.UploadTexture2D(_whiteTexture, whitePixel, 1, 1);
+
+        _fontTexture = _device.CreateTexture(new RhiTextureDesc(
+            BitmapFont8x8.AtlasWidth,
+            BitmapFont8x8.AtlasHeight,
+            RhiFormat.R8G8B8A8_UNorm,
+            RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst,
+            DebugName: $"{pipelinePrefix}_FontAtlas8x8"));
+        _device.UploadTexture2D(_fontTexture, BitmapFont8x8.BuildAtlasRgba(), BitmapFont8x8.AtlasWidth, BitmapFont8x8.AtlasHeight);
+
+        ShaderCompileResult vs = _compiler.Compile(new ShaderCompileRequest(vsShaderName, hlslSource, vsEntry, ShaderStage.Vertex));
+        ShaderCompileResult ps = _compiler.Compile(new ShaderCompileRequest(psShaderName, hlslSource, psEntry, ShaderStage.Pixel));
+
+        _vsBytecode = vs.Bytecode;
+        _psBytecode = ps.Bytecode;
+        _vsEntry = vsEntry;
+        _psEntry = psEntry;
+        _pipelinePrefix = pipelinePrefix;
+        _initialized = true;
+    }
+
+    public RhiPipelineHandle GetOrCreatePipeline(RhiBlendMode blendMode)
+    {
+        int slot = (int)blendMode;
+        if ((uint)slot >= (uint)_pipelines.Length)
+        {
+            slot = (int)RhiBlendMode.AlphaBlend;
+        }
+
+        RhiPipelineHandle pso = _pipelines[slot];
+        if (pso.IsValid) return pso;
+
+        RhiVertexElement[] layout =
+        [
+            new("POSITION", 0, RhiVertexFormat.Float2, 0),
+            new("TEXCOORD", 0, RhiVertexFormat.Float2, 8),
+            new("COLOR", 0, RhiVertexFormat.Float4, 16)
+        ];
+
+        pso = _device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        {
+            VertexShaderBytecode = _vsBytecode!,
+            PixelShaderBytecode = _psBytecode!,
+            VertexLayout = layout,
+            ColorTargetFormats = [_device.BackBufferFormat],
+            DepthTargetFormat = RhiFormat.Unknown,
+            CullMode = RhiCullMode.None,
+            BlendMode = blendMode,
+            DepthMode = RhiDepthMode.Disabled,
+            Stencil = RhiStencilDesc.Disabled,
+            VertexEntryPoint = _vsEntry,
+            PixelEntryPoint = _psEntry,
+            DebugName = $"{_pipelinePrefix}_PSO_{blendMode}"
+        });
+        _pipelines[slot] = pso;
+        return pso;
+    }
+
+    public void UploadAndBindFrame(
+        IRhiCommandList cmd,
+        ulong frameIndex,
+        ReadOnlySpan<UiVertex> vertices,
+        RhiTextureHandle backBuffer,
+        uint width,
+        uint height)
+    {
+        RhiBufferHandle vb = _vertexBuffers[(int)(frameIndex % (ulong)_vertexBuffers.Length)];
+        _device.UploadBufferData(vb, vertices);
+
+        _rtScratch[0] = backBuffer;
+        cmd.SetRenderTargets(_rtScratch.AsSpan(0, 1));
+        cmd.SetViewport(new RhiViewport(0, 0, width, height));
+        cmd.SetScissor(new RhiScissorRect(0, 0, (int)width, (int)height));
+        cmd.SetVertexBuffer(0, vb, (uint)Unsafe.SizeOf<UiVertex>());
+        cmd.SetIndexBuffer(_indexBuffer, RhiFormat.R32_UInt);
+    }
+
+    public void DrawSegment(
+        IRhiCommandList cmd,
+        RhiTextureHandle texture,
+        uint invWidthBits,
+        uint invHeightBits,
+        uint samplerMode,
+        int startQuad,
+        int quadCount)
+    {
+        RhiTextureHandle resolvedTex = texture == FontTextureSentinel
+            ? _fontTexture
+            : (texture.IsValid ? texture : _whiteTexture);
+
+        uint bindlessIdx = _device.GetBindlessIndex(resolvedTex).Index;
+        _rootConstScratch[0] = bindlessIdx;
+        _rootConstScratch[1] = invWidthBits;
+        _rootConstScratch[2] = invHeightBits;
+        _rootConstScratch[3] = samplerMode;
+
+        cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 4));
+        cmd.SetTexture(0, resolvedTex);
+        cmd.DrawIndexedInstanced((uint)(quadCount * 6), 1, (uint)(startQuad * 6), 0, 0);
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        if (!_initialized) return;
+
+        _device.WaitIdle();
+
+        for (int i = 0; i < _pipelines.Length; i++)
+        {
+            if (_pipelines[i].IsValid)
+            {
+                _device.DestroyPipeline(_pipelines[i]);
+                _pipelines[i] = RhiPipelineHandle.Invalid;
+            }
+        }
+
+        if (_fontTexture.IsValid) _device.DestroyTexture(_fontTexture);
+        if (_whiteTexture.IsValid) _device.DestroyTexture(_whiteTexture);
+        if (_indexBuffer.IsValid) _device.DestroyBuffer(_indexBuffer);
+        for (int i = 0; i < _vertexBuffers.Length; i++)
+        {
+            if (_vertexBuffers[i].IsValid) _device.DestroyBuffer(_vertexBuffers[i]);
+        }
+    }
+}

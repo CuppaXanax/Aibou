@@ -53,7 +53,7 @@ export function loadSound(soundId, sampleRate, channels, interleavedFloat32) {
     soundBuffers.set(soundId, audioBuffer);
 }
 
-export function playVoice(slot, soundId, volume, pitch, loop, spatial, x, y, z, minDistance, maxDistance) {
+export function playVoice(slot, soundId, volume, pitch, loop, spatial, x, y, z, minDistance, maxDistance, pan = 0.0) {
     const ctx = ensureContext();
     if (!ctx || !masterGain) return;
 
@@ -88,6 +88,12 @@ export function playVoice(slot, soundId, volume, pitch, loop, spatial, x, y, z, 
         source.connect(gain);
         gain.connect(panner);
         panner.connect(masterGain);
+    } else if (!spatial && pan !== 0.0 && typeof ctx.createStereoPanner === 'function') {
+        const stereoPanner = ctx.createStereoPanner();
+        stereoPanner.pan.value = Math.max(-1.0, Math.min(1.0, pan));
+        source.connect(gain);
+        gain.connect(stereoPanner);
+        stereoPanner.connect(masterGain);
     } else {
         source.connect(gain);
         gain.connect(masterGain);

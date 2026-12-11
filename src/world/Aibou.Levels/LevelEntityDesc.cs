@@ -42,4 +42,14 @@ public sealed partial class LevelEntityDesc
     /// Gets or sets custom component descriptors applied through registered <see cref="ILevelComponentFactory"/> implementations.
     /// </summary>
     public LevelComponentDesc[]? Components { get; set; }
+
+    /// <summary>
+    /// Gets or sets the optional local two-dimensional transform of the entity.
+    /// </summary>
+    public LevelTransform2DDesc? Transform2D { get; set; }
+
+    /// <summary>
+    /// Gets or sets the optional 2D collider definition attached to the entity.
+    /// </summary>
+    public LevelCollider2DDesc? Collider2D { get; set; }
 }

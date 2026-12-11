@@ -10,6 +10,7 @@ public interface IContentManager
 {
     Task<AssetHandle<AibouModel>> LoadModelAsync(string uri, CancellationToken cancellationToken = default);
     Task<AssetHandle<AibouMaterial>> LoadMaterialAsync(string uri, CancellationToken cancellationToken = default);
+    Task<AssetHandle<AibouTexture>> LoadTextureAsync(string uri, CancellationToken cancellationToken = default);
     bool TryGetModel(AssetHandle<AibouModel> handle, out AibouModel? model);
     bool TryGetMesh(AssetHandle<AibouMesh> handle, out AibouMesh? mesh);
     bool TryGetMaterial(AssetHandle<AibouMaterial> handle, out AibouMaterial? material);

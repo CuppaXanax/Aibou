@@ -1,4 +1,5 @@
 using System.Numerics;
+using Aibou.Core.Math;
 
 namespace Aibou.World;
 
@@ -51,8 +52,40 @@ public readonly struct Entity : IEquatable<Entity>
 
     public Matrix4x4 WorldMatrix => World.Transforms.GetWorldMatrix(Id.SlotIndex);
 
-    public void SetParent(Entity parent) => World.Transforms.SetParent(Id, parent.IsAlive ? parent.Id : EntityId.Invalid);
-    public void ClearParent() => World.Transforms.SetParent(Id, EntityId.Invalid);
+    public Vector2 Position2D
+    {
+        get => World.Transforms2D.GetPositionRef(Id.SlotIndex);
+        set => World.Transforms2D.GetPositionRef(Id.SlotIndex) = value;
+    }
+
+    public float Rotation2D
+    {
+        get => World.Transforms2D.GetRotationRef(Id.SlotIndex);
+        set => World.Transforms2D.GetRotationRef(Id.SlotIndex) = value;
+    }
+
+    public Vector2 Scale2D
+    {
+        get => World.Transforms2D.GetScaleRef(Id.SlotIndex);
+        set => World.Transforms2D.GetScaleRef(Id.SlotIndex) = value;
+    }
+
+    public float Depth2D
+    {
+        get => World.Transforms2D.GetDepthRef(Id.SlotIndex);
+        set => World.Transforms2D.GetDepthRef(Id.SlotIndex) = value;
+    }
+
+    public Transform2D Transform2D
+    {
+        get => World.Transforms2D.GetTransform(Id.SlotIndex);
+        set => World.Transforms2D.SetTransform(Id.SlotIndex, value);
+    }
+
+    public Matrix3x2 WorldMatrix2D => World.Transforms2D.GetWorldMatrix(Id.SlotIndex);
+
+    public void SetParent(Entity parent) => World.SetParent(Id, parent.IsAlive ? parent.Id : EntityId.Invalid);
+    public void ClearParent() => World.SetParent(Id, EntityId.Invalid);
 
     public void Set<T>(in T value) where T : unmanaged => World.Table<T>().Set(Id, value);
     public bool Has<T>() where T : unmanaged => World.Table<T>().Has(Id);

@@ -8,7 +8,9 @@ namespace Aibou.Physics;
 public sealed class Physics3DSyncSystem(IPhysicsWorld3D physics) : IWorldSystem
 {
     public TickPhase Phase => TickPhase.FixedPhysics;
-    public SystemAccessDescriptor Access { get; } = new SystemAccessDescriptor().Write<RigidBody3DData>();
+    public SystemAccessDescriptor Access { get; } = new SystemAccessDescriptor()
+        .Write<RigidBody3DData>()
+        .Write<Transform3DAccess>();
     public int LastSyncedBodyCount { get; private set; }
 
     public void Execute(EntityWorld world, float deltaTime)

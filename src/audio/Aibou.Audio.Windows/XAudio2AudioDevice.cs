@@ -17,6 +17,7 @@ public sealed unsafe class XAudio2AudioDevice : IAudioDevice
     private nint _libraryHandle;
     private nint _xaudio2;
     private nint _masteringVoice;
+    private uint _masteringChannels;
     private bool _comInitialized;
     private bool _initialized;
     private bool _disposed;
@@ -99,6 +100,8 @@ public sealed unsafe class XAudio2AudioDevice : IAudioDevice
             return;
         }
 
+        XAudio2Native.GetVoiceDetails(_masteringVoice, out var masterDetails);
+        _masteringChannels = masterDetails.InputChannels;
         XAudio2Native.SetVoiceVolume(_masteringVoice, _masterVolume);
         XAudio2Native.StartEngine(_xaudio2);
         HasAudioEndpoint = true;
@@ -195,6 +198,23 @@ public sealed unsafe class XAudio2AudioDevice : IAudioDevice
         float pitch = System.Math.Clamp(parameters.Pitch, 0.125f, 4.0f);
         XAudio2Native.SetVoiceVolume(nativeSlot.SourceVoice, gain);
         XAudio2Native.SetFrequencyRatio(nativeSlot.SourceVoice, pitch);
+
+        if (!parameters.Spatial && _masteringChannels == 2 && (nativeSlot.Channels == 1 || nativeSlot.Channels == 2))
+        {
+            float pan = System.Math.Clamp(parameters.Pan, -1.0f, 1.0f);
+            float left = System.Math.Min(1.0f, 1.0f - pan);
+            float right = System.Math.Min(1.0f, 1.0f + pan);
+            if (nativeSlot.Channels == 1)
+            {
+                float* matrix = stackalloc float[2] { left, right };
+                XAudio2Native.SetOutputMatrix(nativeSlot.SourceVoice, _masteringVoice, 1, 2, matrix);
+            }
+            else
+            {
+                float* matrix = stackalloc float[4] { left, 0f, 0f, right };
+                XAudio2Native.SetOutputMatrix(nativeSlot.SourceVoice, _masteringVoice, 2, 2, matrix);
+            }
+        }
 
         var buffer = new XAudio2Native.XAudio2Buffer
         {

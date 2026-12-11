@@ -24,6 +24,15 @@ public sealed class RenderSyncSystem : IWorldSystem
 
     public TickPhase Phase => TickPhase.RenderSync;
 
+    public void ConfigureAccess(SystemAccessDescriptor access)
+    {
+        access.Read<Transform3DAccess>()
+              .Read<CameraData>()
+              .Read<DirectionalLightData>()
+              .Write<RenderModelData>()
+              .Read<AnimatorData>();
+    }
+
     internal void Attach(EntityWorld world)
     {
         _attachedWorld = world;

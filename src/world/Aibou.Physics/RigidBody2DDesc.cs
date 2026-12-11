@@ -12,7 +12,13 @@ public readonly record struct RigidBody2DDesc(
     float AngleRadians = 0f,
     float Density = 1.0f,
     float Friction = 0.5f,
-    float Restitution = 0.1f)
+    float Restitution = 0.1f,
+    bool IsSensor = false,
+    byte Layer = 0,
+    float GravityScale = 1.0f,
+    bool FixedRotation = false,
+    bool IsBullet = false,
+    ulong UserData = 0)
 {
     public static RigidBody2DDesc DynamicCircle(Vector2 position, float radius, float restitution = 0.2f) =>
         new(ColliderShape2D.Circle(radius), BodyMotionType.Dynamic, position, 0f, 1.0f, 0.5f, restitution);

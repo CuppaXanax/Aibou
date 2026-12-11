@@ -221,8 +221,20 @@ public sealed class LevelLoader
             if (idMap.ContainsKey(desc.Id))
                 throw new InvalidDataException($"Level '{document.Name}' contains duplicate entity id '{desc.Id}'.");
 
-            Transform transform = desc.Transform?.ToTransform() ?? Transform.Identity;
-            Entity entity = world.Spawn(string.IsNullOrEmpty(desc.Name) ? desc.Id : desc.Name, transform);
+            string entityName = string.IsNullOrEmpty(desc.Name) ? desc.Id : desc.Name;
+            Entity entity;
+            if (desc.Transform2D is not null)
+            {
+                entity = world.Spawn(entityName, desc.Transform2D.ToTransform2D());
+            }
+            else if (desc.Transform is not null)
+            {
+                entity = world.Spawn(entityName, desc.Transform.ToTransform());
+            }
+            else
+            {
+                entity = world.Spawn(entityName);
+            }
             idMap[desc.Id] = entity.Id;
             spawnedEntities[i] = entity;
         }
@@ -236,9 +248,9 @@ public sealed class LevelLoader
             if (!idMap.TryGetValue(parentId, out EntityId resolvedParent))
                 throw new InvalidDataException($"Entity '{document.Entities[i].Id}' references unknown parent '{parentId}'.");
 
-            world.Transforms.SetParent(spawnedEntities[i].Id, resolvedParent);
+            world.SetParent(spawnedEntities[i].Id, resolvedParent);
         }
-        world.Transforms.PropagateWorldMatrices();
+        world.PropagateSpatial();
 
         // 3. Load and attach models
         for (int i = 0; i < document.Entities.Length; i++)
@@ -254,13 +266,20 @@ public sealed class LevelLoader
             spawnedEntities[i].Set(RenderModelData.Create(handle));
         }
 
-        // 4. Attach entity-owned 3D colliders
+        // 4. Attach entity-owned 3D and 2D colliders
         for (int i = 0; i < document.Entities.Length; i++)
         {
             LevelColliderDesc? collider = document.Entities[i].Collider;
-            if (collider is null) continue;
+            if (collider is not null)
+            {
+                await AttachColliderAsync(spawnedEntities[i], collider, modelHandles[i], cancellationToken).ConfigureAwait(false);
+            }
 
-            await AttachColliderAsync(spawnedEntities[i], collider, modelHandles[i], cancellationToken).ConfigureAwait(false);
+            LevelCollider2DDesc? collider2D = document.Entities[i].Collider2D;
+            if (collider2D is not null)
+            {
+                AttachCollider2D(spawnedEntities[i], collider2D);
+            }
         }
 
         // 5. Apply custom component factories
@@ -348,6 +367,50 @@ public sealed class LevelLoader
             Mass: collider.Mass);
 
         entity.AddRigidBody3D(in bodyDesc);
+    }
+
+    private static void AttachCollider2D(Entity entity, LevelCollider2DDesc collider)
+    {
+        string kind = collider.Kind?.Trim() ?? "box";
+        ColliderShape2D shape = ParseShape2D(kind, collider.Extents);
+        BodyMotionType motion = ParseMotionType(collider.Motion);
+
+        var bodyDesc = new RigidBody2DDesc(
+            Shape: shape,
+            MotionType: motion,
+            Position: Vector2.Zero,
+            AngleRadians: 0f,
+            Density: collider.Density > 0f ? collider.Density : 1.0f,
+            Friction: collider.Friction,
+            Restitution: collider.Restitution,
+            IsSensor: collider.Sensor,
+            Layer: collider.Layer,
+            GravityScale: collider.GravityScale,
+            FixedRotation: collider.FixedRotation,
+            IsBullet: collider.Bullet,
+            UserData: 0);
+
+        entity.AddRigidBody2D(in bodyDesc);
+    }
+
+    private static ColliderShape2D ParseShape2D(string kind, Vector2 extents)
+    {
+        if (string.Equals(kind, "circle", StringComparison.OrdinalIgnoreCase))
+        {
+            return ColliderShape2D.Circle(extents.X > 0f ? extents.X : 0.5f);
+        }
+
+        if (string.Equals(kind, "capsule", StringComparison.OrdinalIgnoreCase))
+        {
+            float radius = extents.X > 0f ? extents.X : 0.35f;
+            float halfHeight = extents.Y > 0f ? extents.Y : 0.5f;
+            return ColliderShape2D.Capsule(halfHeight, radius);
+        }
+
+        Vector2 halfExtents = new(
+            extents.X > 0f ? extents.X : 0.5f,
+            extents.Y > 0f ? extents.Y : 0.5f);
+        return ColliderShape2D.Box(halfExtents);
     }
 
     private static ColliderShape3D ParseShape(string kind, Vector3 extents)

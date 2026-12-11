@@ -411,7 +411,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
             Descriptor = new D3D12_ROOT_DESCRIPTOR { ShaderRegister = 2, RegisterSpace = 0 }
         };
 
-        D3D12_STATIC_SAMPLER_DESC* samplers = stackalloc D3D12_STATIC_SAMPLER_DESC[2];
+        D3D12_STATIC_SAMPLER_DESC* samplers = stackalloc D3D12_STATIC_SAMPLER_DESC[4];
         samplers[0] = new D3D12_STATIC_SAMPLER_DESC
         {
             Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR,
@@ -436,12 +436,36 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
             RegisterSpace = 0,
             ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL
         };
+        samplers[2] = new D3D12_STATIC_SAMPLER_DESC
+        {
+            Filter = D3D12_FILTER_MIN_MAG_MIP_POINT,
+            AddressU = D3D12_TEXTURE_ADDRESS_MODE_CLAMP,
+            AddressV = D3D12_TEXTURE_ADDRESS_MODE_CLAMP,
+            AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP,
+            ComparisonFunc = D3D12_COMPARISON_FUNC_NEVER,
+            MaxLOD = float.MaxValue,
+            ShaderRegister = 2,
+            RegisterSpace = 0,
+            ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL
+        };
+        samplers[3] = new D3D12_STATIC_SAMPLER_DESC
+        {
+            Filter = D3D12_FILTER_MIN_MAG_MIP_POINT,
+            AddressU = D3D12_TEXTURE_ADDRESS_MODE_WRAP,
+            AddressV = D3D12_TEXTURE_ADDRESS_MODE_WRAP,
+            AddressW = D3D12_TEXTURE_ADDRESS_MODE_WRAP,
+            ComparisonFunc = D3D12_COMPARISON_FUNC_NEVER,
+            MaxLOD = float.MaxValue,
+            ShaderRegister = 3,
+            RegisterSpace = 0,
+            ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL
+        };
 
         var rootDesc = new D3D12_ROOT_SIGNATURE_DESC
         {
             NumParameters = 9,
             pParameters = rootParams,
-            NumStaticSamplers = 2,
+            NumStaticSamplers = 4,
             pStaticSamplers = samplers,
             Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT
         };
@@ -1711,6 +1735,16 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
             rt.BlendOp = D3D12_BLEND_OP.D3D12_BLEND_OP_ADD;
             rt.SrcBlendAlpha = D3D12_BLEND.D3D12_BLEND_ONE;
             rt.DestBlendAlpha = D3D12_BLEND.D3D12_BLEND_ONE;
+            rt.BlendOpAlpha = D3D12_BLEND_OP.D3D12_BLEND_OP_ADD;
+        }
+        else if (mode == RhiBlendMode.PremultipliedAlpha)
+        {
+            rt.BlendEnable = BOOL.TRUE;
+            rt.SrcBlend = D3D12_BLEND.D3D12_BLEND_ONE;
+            rt.DestBlend = D3D12_BLEND.D3D12_BLEND_INV_SRC_ALPHA;
+            rt.BlendOp = D3D12_BLEND_OP.D3D12_BLEND_OP_ADD;
+            rt.SrcBlendAlpha = D3D12_BLEND.D3D12_BLEND_ONE;
+            rt.DestBlendAlpha = D3D12_BLEND.D3D12_BLEND_INV_SRC_ALPHA;
             rt.BlendOpAlpha = D3D12_BLEND_OP.D3D12_BLEND_OP_ADD;
         }
         return desc;

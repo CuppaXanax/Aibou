@@ -64,6 +64,12 @@ public sealed class RendererOptions
 
     public bool EnableTemporalJitter { get; set; } = true;
     public bool UseDefault3DPasses { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets an optional clear color used by <see cref="Passes.BackBufferClearPass"/> when <see cref="UseDefault3DPasses"/> is <c>false</c>.
+    /// </summary>
+    public Aibou.Core.Math.Color4? ClearColor { get; set; }
+
     public int MaxDrawsPerFrame { get; set; } = 4096;
     public int MaxSceneInstances { get; set; } = 8192;
 }

@@ -23,7 +23,8 @@ public sealed class NullWebAudioBridge : IWebAudioBridge
         float y,
         float z,
         float minDistance,
-        float maxDistance) { }
+        float maxDistance,
+        float pan = 0.0f) { }
 
     /// <inheritdoc />
     public void StopVoice(int slot) { }

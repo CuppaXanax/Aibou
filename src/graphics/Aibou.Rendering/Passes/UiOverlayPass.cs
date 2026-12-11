@@ -1,8 +1,8 @@
 using System.Numerics;
-using System.Runtime.CompilerServices;
 using Aibou.Core.Math;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
+using Aibou.Rendering.Sprites;
 using Aibou.Rendering.Ui;
 using Aibou.Rhi;
 
@@ -19,24 +19,13 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
     /// </summary>
     public const int MaxQuads = 4096;
 
-    private readonly IRhiDevice _device;
-    private readonly IShaderCompiler _compiler;
-
+    private readonly QuadBatcher _batcher;
     private readonly UiVertex[] _vertices = new UiVertex[MaxQuads * 4];
-    private readonly DrawBatch[] _batches = new DrawBatch[MaxQuads];
-    private readonly RhiBufferHandle[] _vertexBuffers = new RhiBufferHandle[3];
-    private readonly RhiTextureHandle[] _rtScratch = new RhiTextureHandle[1];
-    private readonly uint[] _rootConstScratch = new uint[4];
+    private readonly SpriteBatchSegment[] _batches = new SpriteBatchSegment[MaxQuads];
 
-    private RhiBufferHandle _indexBuffer;
-    private RhiTextureHandle _whiteTexture;
-    private RhiTextureHandle _fontTexture;
-    private RhiPipelineHandle _pipeline;
     private RenderGraphResourceId _backBuffer;
-
     private int _quadCount;
     private int _batchCount;
-    private bool _gpuInitialized;
     private bool _disposed;
 
     /// <inheritdoc />
@@ -71,11 +60,11 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
     public UiOverlayPass(IRhiDevice device, IShaderCompiler? compiler = null)
     {
         ArgumentNullException.ThrowIfNull(device);
-        _device = device;
-        _compiler = compiler
+        IShaderCompiler resolvedCompiler = compiler
             ?? (device.BackendName == "WebGPU"
                 ? new PrecompiledWgslShaderCompiler()
                 : throw new ArgumentNullException(nameof(compiler), "An IShaderCompiler is required for UiOverlayPass."));
+        _batcher = new QuadBatcher(device, resolvedCompiler, MaxQuads);
     }
 
     /// <summary>
@@ -134,7 +123,7 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
                 EnqueueQuad(
                     new Vector2(cursorX, cursorY),
                     new Vector2(advance, advance),
-                    UseFontSentinel,
+                    QuadBatcher.FontTextureSentinel,
                     color,
                     uvMin,
                     uvMax);
@@ -164,7 +153,13 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
     /// <inheritdoc />
     public void Execute(RenderGraphContext context)
     {
-        EnsureGpuResources();
+        _batcher.EnsureInitialized(
+            "AibouUiVS",
+            "AibouUiPS",
+            BuiltInShaders.UiOverlayHlsl,
+            "UiVS",
+            "UiPS",
+            "UiOverlay");
 
         int quadCount = _quadCount;
         int batchCount = _batchCount;
@@ -176,52 +171,26 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
         }
 
         RhiTextureHandle backBuffer = context.GetTexture(_backBuffer);
-        if (!backBuffer.IsValid)
-        {
-            _quadCount = 0;
-            _batchCount = 0;
-            return;
-        }
-
         uint width = context.Renderer.Options.Width;
         uint height = context.Renderer.Options.Height;
-        if (width == 0 || height == 0)
+        if (!backBuffer.IsValid || width == 0 || height == 0)
         {
             _quadCount = 0;
             _batchCount = 0;
             return;
         }
 
-        int slot = (int)(context.FrameIndex % 3UL);
-        RhiBufferHandle vb = _vertexBuffers[slot];
-        _device.UploadBufferData<UiVertex>(vb, _vertices.AsSpan(0, quadCount * 4));
-
         IRhiCommandList cmd = context.CommandList;
-        _rtScratch[0] = backBuffer;
-        cmd.SetRenderTargets(_rtScratch.AsSpan(0, 1));
-        cmd.SetViewport(new RhiViewport(0, 0, width, height));
-        cmd.SetScissor(new RhiScissorRect(0, 0, (int)width, (int)height));
-        cmd.SetPipeline(_pipeline);
-        cmd.SetVertexBuffer(0, vb, (uint)Unsafe.SizeOf<UiVertex>());
-        cmd.SetIndexBuffer(_indexBuffer, RhiFormat.R32_UInt);
+        _batcher.UploadAndBindFrame(cmd, context.FrameIndex, _vertices.AsSpan(0, quadCount * 4), backBuffer, width, height);
+        cmd.SetPipeline(_batcher.GetOrCreatePipeline(RhiBlendMode.AlphaBlend));
 
         uint invWidthBits = BitConverter.SingleToUInt32Bits(1.0f / width);
         uint invHeightBits = BitConverter.SingleToUInt32Bits(1.0f / height);
 
         for (int b = 0; b < batchCount; b++)
         {
-            ref readonly DrawBatch batch = ref _batches[b];
-            RhiTextureHandle tex = ResolveBatchTexture(batch.Texture);
-            uint bindlessIdx = _device.GetBindlessIndex(tex).Index;
-
-            _rootConstScratch[0] = bindlessIdx;
-            _rootConstScratch[1] = invWidthBits;
-            _rootConstScratch[2] = invHeightBits;
-            _rootConstScratch[3] = 0u;
-
-            cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 4));
-            cmd.SetTexture(0, tex);
-            cmd.DrawIndexedInstanced((uint)(batch.QuadCount * 6), 1, (uint)(batch.StartQuad * 6), 0, 0);
+            ref readonly SpriteBatchSegment batch = ref _batches[b];
+            _batcher.DrawSegment(cmd, batch.Texture, invWidthBits, invHeightBits, 0u, batch.StartQuad, batch.QuadCount);
         }
 
         _quadCount = 0;
@@ -234,27 +203,7 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-
-        if (!_gpuInitialized) return;
-        _device.WaitIdle();
-
-        for (int i = 0; i < _vertexBuffers.Length; i++)
-        {
-            if (_vertexBuffers[i].IsValid) _device.DestroyBuffer(_vertexBuffers[i]);
-        }
-        if (_indexBuffer.IsValid) _device.DestroyBuffer(_indexBuffer);
-        if (_whiteTexture.IsValid) _device.DestroyTexture(_whiteTexture);
-        if (_fontTexture.IsValid) _device.DestroyTexture(_fontTexture);
-        if (_pipeline.IsValid) _device.DestroyPipeline(_pipeline);
-    }
-
-    private static readonly RhiTextureHandle UseFontSentinel = new(uint.MaxValue);
-
-    private RhiTextureHandle ResolveBatchTexture(RhiTextureHandle handle)
-    {
-        if (handle.Value == UseFontSentinel.Value) return _fontTexture;
-        if (!handle.IsValid) return _whiteTexture;
-        return handle;
+        _batcher.Dispose();
     }
 
     private void EnqueueQuad(
@@ -289,7 +238,7 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
         }
         else
         {
-            _batches[_batchCount++] = new DrawBatch
+            _batches[_batchCount++] = new SpriteBatchSegment
             {
                 Texture = texture,
                 StartQuad = _quadCount,
@@ -298,90 +247,5 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
         }
 
         _quadCount++;
-    }
-
-    private void EnsureGpuResources()
-    {
-        if (_gpuInitialized) return;
-
-        // 1. 1x1 opaque white texture for solid DrawRect calls
-        _whiteTexture = _device.CreateTexture(new RhiTextureDesc(
-            1, 1, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst, DebugName: "UiWhite1x1"));
-        Span<byte> whitePixel = [255, 255, 255, 255];
-        _device.UploadTexture2D(_whiteTexture, whitePixel, 1, 1);
-
-        // 2. Embedded 8x8 bitmap font atlas
-        byte[] fontRgba = BitmapFont8x8.BuildAtlasRgba();
-        _fontTexture = _device.CreateTexture(new RhiTextureDesc(
-            BitmapFont8x8.AtlasWidth,
-            BitmapFont8x8.AtlasHeight,
-            RhiFormat.R8G8B8A8_UNorm,
-            RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst,
-            DebugName: "UiBitmapFont8x8"));
-        _device.UploadTexture2D(_fontTexture, fontRgba, BitmapFont8x8.AtlasWidth, BitmapFont8x8.AtlasHeight);
-
-        // 3. Triple-buffered upload vertex ring + static quad index buffer
-        ulong vbBytes = (ulong)(MaxQuads * 4 * Unsafe.SizeOf<UiVertex>());
-        for (int i = 0; i < 3; i++)
-        {
-            _vertexBuffers[i] = _device.CreateBuffer(new RhiBufferDesc(
-                vbBytes, RhiBufferUsage.Vertex, RhiHeapType.Upload, DebugName: $"UiOverlayVB_{i}"));
-        }
-
-        var indices = new uint[MaxQuads * 6];
-        for (int q = 0; q < MaxQuads; q++)
-        {
-            uint v = (uint)(q * 4);
-            int idx = q * 6;
-            indices[idx + 0] = v + 0;
-            indices[idx + 1] = v + 1;
-            indices[idx + 2] = v + 2;
-            indices[idx + 3] = v + 0;
-            indices[idx + 4] = v + 2;
-            indices[idx + 5] = v + 3;
-        }
-
-        _indexBuffer = _device.CreateBuffer(new RhiBufferDesc(
-            (ulong)(indices.Length * sizeof(uint)),
-            RhiBufferUsage.Index | RhiBufferUsage.CopyDst,
-            RhiHeapType.Default,
-            DebugName: "UiOverlayIB"));
-        _device.UploadBufferData<uint>(_indexBuffer, indices);
-
-        // 4. Alpha-blended 2D UI graphics pipeline
-        var uiVs = _compiler.Compile(new ShaderCompileRequest("AibouUiVS", BuiltInShaders.UiOverlayHlsl, "UiVS", ShaderStage.Vertex));
-        var uiPs = _compiler.Compile(new ShaderCompileRequest("AibouUiPS", BuiltInShaders.UiOverlayHlsl, "UiPS", ShaderStage.Pixel));
-
-        var layout = new RhiVertexElement[]
-        {
-            new("POSITION", 0, RhiVertexFormat.Float2, 0),
-            new("TEXCOORD", 0, RhiVertexFormat.Float2, 8),
-            new("COLOR", 0, RhiVertexFormat.Float4, 16)
-        };
-
-        _pipeline = _device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
-        {
-            VertexShaderBytecode = uiVs.Bytecode,
-            PixelShaderBytecode = uiPs.Bytecode,
-            VertexLayout = layout,
-            ColorTargetFormats = [_device.BackBufferFormat],
-            DepthTargetFormat = RhiFormat.Unknown,
-            CullMode = RhiCullMode.None,
-            BlendMode = RhiBlendMode.AlphaBlend,
-            DepthMode = RhiDepthMode.Disabled,
-            Stencil = RhiStencilDesc.Disabled,
-            VertexEntryPoint = "UiVS",
-            PixelEntryPoint = "UiPS",
-            DebugName = "UiOverlayAlphaBlendPSO"
-        });
-
-        _gpuInitialized = true;
-    }
-
-    private struct DrawBatch
-    {
-        public RhiTextureHandle Texture;
-        public int StartQuad;
-        public int QuadCount;
     }
 }

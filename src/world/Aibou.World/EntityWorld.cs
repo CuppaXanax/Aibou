@@ -18,6 +18,9 @@ namespace Aibou.World;
 public sealed class EntityWorld : IEngineSubsystem
 {
     private readonly int _maxEntities;
+    private readonly TransformStorage? _transforms3D;
+    private readonly Transform2DStorage? _transforms2D;
+    private readonly ISpatialStorage[] _spatial;
     private readonly Dictionary<Type, IComponentTable> _tables = new();
     private readonly List<IComponentTable> _tableList = [];
     private readonly List<IWorldSystem> _prePhysicsSystems = [];
@@ -48,7 +51,17 @@ public sealed class EntityWorld : IEngineSubsystem
     public string Name => "Aibou.World";
     public int ExecutionOrder => -20;
 
-    public TransformStorage Transforms { get; }
+    public EntityRegistry Registry { get; }
+    public WorldSpace Space { get; }
+    public bool HasTransforms3D => _transforms3D is not null;
+    public bool HasTransforms2D => _transforms2D is not null;
+
+    public TransformStorage Transforms => _transforms3D
+        ?? throw new InvalidOperationException("World created without Space3D; use Transforms2D / Transform2D component.");
+
+    public Transform2DStorage Transforms2D => _transforms2D
+        ?? throw new InvalidOperationException("World created without Space2D; use Transforms / Space3D.");
+
     public SignalBus Signals { get; } = new();
     public SimulationClock Clock => _clock;
     public IAibouServiceProvider Services { get; private set; } = null!;
@@ -63,12 +76,27 @@ public sealed class EntityWorld : IEngineSubsystem
     public float FixedTimestep { get => _clock.FixedDeltaTime; set => _clock.FixedDeltaTime = value; }
     public float TimeScale { get => _clock.TimeScale; set => _clock.TimeScale = value; }
     public bool IsPaused { get => _clock.IsPaused; set => _clock.IsPaused = value; }
-    public int EntityCount => Transforms.ActiveCount;
+    public int EntityCount => Registry.ActiveCount;
 
-    public EntityWorld(int maxEntities = 131072)
+    public EntityWorld(int maxEntities = 131072, WorldSpace space = WorldSpace.Space3D)
     {
         _maxEntities = maxEntities;
-        Transforms = new TransformStorage(maxEntities);
+        Space = space;
+        Registry = new EntityRegistry(maxEntities);
+
+        var stores = new List<ISpatialStorage>(2);
+        if ((space & WorldSpace.Space3D) != 0)
+        {
+            _transforms3D = new TransformStorage(Registry);
+            _transforms3D.EnsureWorldMatricesAllocated();
+            stores.Add(_transforms3D);
+        }
+        if ((space & WorldSpace.Space2D) != 0)
+        {
+            _transforms2D = new Transform2DStorage(Registry);
+            stores.Add(_transforms2D);
+        }
+        _spatial = stores.Count > 0 ? stores.ToArray() : [];
         _waveRunner = ExecuteWaveRange;
     }
 
@@ -86,17 +114,24 @@ public sealed class EntityWorld : IEngineSubsystem
         }
         _clock.TryClaimFixedStepDriver(this);
 
-        // Pre-create core component tables so parallel waves never mutate _tables lazily.
-        Table<CameraData>();
-        Table<DirectionalLightData>();
-        Table<RenderModelData>();
-        Table<AnimatorData>().Removed = OnAnimatorRemoved;
-
-        if (Renderer is not null)
+        if (Renderer?.Options.UseDefault3DPasses == true)
         {
+            // Pre-create core 3D rendering component tables so parallel waves never mutate _tables lazily.
+            Table<CameraData>();
+            Table<DirectionalLightData>();
+            Table<RenderModelData>();
+            Table<AnimatorData>().Removed = OnAnimatorRemoved;
+
             var renderSync = new RenderSyncSystem();
             renderSync.Attach(this);
             AddSystem(renderSync);
+        }
+
+        if (HasTransforms2D && services.GetService<Aibou.Rendering.Sprites.SpriteBatch>() is not null)
+        {
+            Table<SpriteRenderer2D>();
+            Table<Camera2D>();
+            AddSystem(new Sprite2DRenderSystem());
         }
     }
 
@@ -110,15 +145,50 @@ public sealed class EntityWorld : IEngineSubsystem
 
     public Entity Spawn(string? name = null, Transform? initialTransform = null)
     {
-        EntityId id = Transforms.Allocate(initialTransform ?? Transform.Identity);
+        EntityId id = Registry.Allocate();
+        int slot = id.SlotIndex;
+        for (int i = 0; i < _spatial.Length; i++)
+        {
+            _spatial[i].OnAllocated(slot);
+        }
+        if (initialTransform.HasValue)
+        {
+            Transforms.SetTransform(slot, initialTransform.Value);
+        }
         if (!string.IsNullOrEmpty(name))
         {
-            _names[id.SlotIndex] = name;
+            _names[slot] = name;
+        }
+        return new Entity(this, id);
+    }
+
+    public Entity Spawn(string? name, in Transform2D initialTransform)
+    {
+        EntityId id = Registry.Allocate();
+        int slot = id.SlotIndex;
+        for (int i = 0; i < _spatial.Length; i++)
+        {
+            _spatial[i].OnAllocated(slot);
+        }
+        Transforms2D.SetTransform(slot, initialTransform);
+        if (!string.IsNullOrEmpty(name))
+        {
+            _names[slot] = name;
         }
         return new Entity(this, id);
     }
 
     public TActor SpawnActor<TActor>(string? name = null, Transform? initialTransform = null) where TActor : Actor, new()
+    {
+        Entity entity = Spawn(name ?? typeof(TActor).Name, initialTransform);
+        var actor = new TActor { Entity = entity, Name = name ?? typeof(TActor).Name };
+        _actors.Add(actor);
+        _entityActors[entity.Id.SlotIndex] = actor;
+        actor.OnSpawn();
+        return actor;
+    }
+
+    public TActor SpawnActor<TActor>(string? name, in Transform2D initialTransform) where TActor : Actor, new()
     {
         Entity entity = Spawn(name ?? typeof(TActor).Name, initialTransform);
         var actor = new TActor { Entity = entity, Name = name ?? typeof(TActor).Name };
@@ -136,6 +206,38 @@ public sealed class EntityWorld : IEngineSubsystem
         _entityActors[entity.Id.SlotIndex] = actor;
         actor.OnSpawn();
         return actor;
+    }
+
+    public Actor SpawnActor(string? name, in Transform2D initialTransform)
+    {
+        Entity entity = Spawn(name ?? "Actor", initialTransform);
+        var actor = new Actor { Entity = entity, Name = name ?? "Actor" };
+        _actors.Add(actor);
+        _entityActors[entity.Id.SlotIndex] = actor;
+        actor.OnSpawn();
+        return actor;
+    }
+
+    /// <summary>
+    /// Sets the parent of <paramref name="child"/> across all active spatial storages.
+    /// </summary>
+    public void SetParent(EntityId child, EntityId parent)
+    {
+        for (int i = 0; i < _spatial.Length; i++)
+        {
+            _spatial[i].SetParent(child, parent);
+        }
+    }
+
+    /// <summary>
+    /// Propagates world transforms across all active spatial storages.
+    /// </summary>
+    public void PropagateSpatial()
+    {
+        for (int i = 0; i < _spatial.Length; i++)
+        {
+            _spatial[i].Propagate();
+        }
     }
 
     /// <summary>
@@ -162,14 +264,9 @@ public sealed class EntityWorld : IEngineSubsystem
         {
             if (string.Equals(kvp.Value, name, StringComparison.Ordinal))
             {
-                int slot = kvp.Key;
-                for (byte gen = 1; gen != 0; gen++)
+                if (Registry.TryGetLiveId(kvp.Key, out var liveId))
                 {
-                    var candidate = new EntityId(slot, gen);
-                    if (Transforms.IsValid(candidate))
-                    {
-                        return new Entity(this, candidate);
-                    }
+                    return new Entity(this, liveId);
                 }
             }
         }
@@ -191,11 +288,13 @@ public sealed class EntityWorld : IEngineSubsystem
         {
             Animation.PlayClip(defHandle, model.Animations[0], loop: true);
         }
+        var animTable = Table<AnimatorData>();
+        animTable.Removed ??= OnAnimatorRemoved;
         entity.Set(new AnimatorData(defHandle));
         return true;
     }
 
-    public bool IsAlive(EntityId id) => Transforms.IsValid(id);
+    public bool IsAlive(EntityId id) => Registry.IsValid(id);
 
     public string GetName(EntityId id) =>
         IsAlive(id) && _names.TryGetValue(id.SlotIndex, out var name) ? name : string.Empty;
@@ -271,7 +370,11 @@ public sealed class EntityWorld : IEngineSubsystem
             _tableList[t].Clear();
         }
 
-        Transforms.FreeAll();
+        for (int s = 0; s < _spatial.Length; s++)
+        {
+            _spatial[s].FreeAll();
+        }
+        Registry.FreeAll();
         _names.Clear();
         _pendingDespawn.Clear();
         Signals.Clear();
@@ -318,7 +421,7 @@ public sealed class EntityWorld : IEngineSubsystem
             }
 
             RunWaves(_postPhysicsWaves, dt);
-            Transforms.PropagateWorldMatrices();
+            PropagateSpatial();
             RunWaves(_renderSyncWaves, dt);
             FlushPendingDespawns();
         }
@@ -374,7 +477,7 @@ public sealed class EntityWorld : IEngineSubsystem
         for (int i = 0; i < _pendingDespawn.Count; i++)
         {
             EntityId id = _pendingDespawn[i];
-            if (!Transforms.IsValid(id)) continue;
+            if (!Registry.IsValid(id)) continue;
 
             int slot = id.SlotIndex;
             if (_entityActors.Remove(slot, out var actor))
@@ -391,7 +494,11 @@ public sealed class EntityWorld : IEngineSubsystem
             }
 
             _names.Remove(slot);
-            Transforms.Free(id);
+            for (int s = 0; s < _spatial.Length; s++)
+            {
+                _spatial[s].OnFreed(slot);
+            }
+            Registry.Free(id);
         }
         _pendingDespawn.Clear();
     }

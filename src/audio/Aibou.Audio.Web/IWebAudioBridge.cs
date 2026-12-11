@@ -29,7 +29,8 @@ public interface IWebAudioBridge
         float y,
         float z,
         float minDistance,
-        float maxDistance);
+        float maxDistance,
+        float pan = 0.0f);
 
     /// <summary>
     /// Stops any active sound playing in <paramref name="slot"/>.

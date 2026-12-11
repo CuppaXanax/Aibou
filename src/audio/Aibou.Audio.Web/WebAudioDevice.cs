@@ -115,7 +115,8 @@ public sealed class WebAudioDevice : IAudioDevice
             parameters.Position.Y,
             parameters.Position.Z,
             parameters.MinDistance,
-            parameters.MaxDistance);
+            parameters.MaxDistance,
+            parameters.Pan);
         return handle;
     }
 

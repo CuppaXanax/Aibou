@@ -25,6 +25,7 @@ public sealed class RenderGraph : IDisposable
     private bool _passesSorted;
 
     public int PassCount => _passes.Count;
+    public IReadOnlyList<IRenderPass> Passes => _passes;
     public int LastFrameBarrierCount { get; private set; }
 
     public RenderGraph(IRhiDevice device)

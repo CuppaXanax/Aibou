@@ -1,4 +1,5 @@
 using System.Numerics;
+using Aibou.Core.Math;
 
 namespace Aibou.World;
 
@@ -41,6 +42,38 @@ public class Actor
     }
 
     public Matrix4x4 WorldMatrix => _entity.WorldMatrix;
+
+    public Vector2 Position2D
+    {
+        get => _entity.Position2D;
+        set => _entity.Position2D = value;
+    }
+
+    public float Rotation2D
+    {
+        get => _entity.Rotation2D;
+        set => _entity.Rotation2D = value;
+    }
+
+    public Vector2 Scale2D
+    {
+        get => _entity.Scale2D;
+        set => _entity.Scale2D = value;
+    }
+
+    public float Depth2D
+    {
+        get => _entity.Depth2D;
+        set => _entity.Depth2D = value;
+    }
+
+    public Transform2D Transform2D
+    {
+        get => _entity.Transform2D;
+        set => _entity.Transform2D = value;
+    }
+
+    public Matrix3x2 WorldMatrix2D => _entity.WorldMatrix2D;
 
     public void SetParent(Actor? parent) => _entity.SetParent(parent is not null ? parent.Entity : default);
     public void SetParent(Entity parent) => _entity.SetParent(parent);

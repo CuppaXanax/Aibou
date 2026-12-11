@@ -12,7 +12,8 @@ public readonly record struct AudioPlayParams(
     bool Spatial = false,
     Vector3 Position = default,
     float MinDistance = 1.0f,
-    float MaxDistance = 50.0f)
+    float MaxDistance = 50.0f,
+    float Pan = 0.0f)
 {
     /// <summary>
     /// Gets the default non-spatial playback parameters (unit volume and pitch, non-looping).

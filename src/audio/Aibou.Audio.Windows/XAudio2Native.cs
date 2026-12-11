@@ -50,6 +50,15 @@ internal static unsafe partial class XAudio2Native
         public ulong SamplesPlayed;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    public struct XAudio2VoiceDetails
+    {
+        public uint CreationFlags;
+        public uint ActiveFlags;
+        public uint InputChannels;
+        public uint InputSampleRate;
+    }
+
     [LibraryImport("ole32.dll")]
     public static partial int CoInitializeEx(nint reserved, uint dwCoInit);
 
@@ -130,11 +139,26 @@ internal static unsafe partial class XAudio2Native
         ((delegate* unmanaged[Stdcall]<nint, void>)vtbl[9])(xaudio2);
     }
 
-    // IXAudio2Voice vtable slots (12=SetVolume, 18=DestroyVoice)
+    // IXAudio2Voice vtable slots (0=GetVoiceDetails, 12=SetVolume, 16=SetOutputMatrix, 18=DestroyVoice)
+    public static void GetVoiceDetails(nint voice, out XAudio2VoiceDetails details)
+    {
+        void** vtbl = *(void***)voice;
+        XAudio2VoiceDetails local = default;
+        ((delegate* unmanaged[Stdcall]<nint, XAudio2VoiceDetails*, void>)vtbl[0])(voice, &local);
+        details = local;
+    }
+
     public static int SetVoiceVolume(nint voice, float volume)
     {
         void** vtbl = *(void***)voice;
         return ((delegate* unmanaged[Stdcall]<nint, float, uint, int>)vtbl[12])(voice, volume, XAudio2CommitNow);
+    }
+
+    public static int SetOutputMatrix(nint voice, nint destinationVoice, uint sourceChannels, uint destinationChannels, float* levelMatrix)
+    {
+        void** vtbl = *(void***)voice;
+        return ((delegate* unmanaged[Stdcall]<nint, nint, uint, uint, float*, uint, int>)vtbl[16])(
+            voice, destinationVoice, sourceChannels, destinationChannels, levelMatrix, XAudio2CommitNow);
     }
 
     public static void DestroyVoice(nint voice)

@@ -27,6 +27,8 @@ const computePipelines = new Map();
 let linearSampler = null;
 let pointClampSampler = null;
 let linearClampSampler = null;
+let linearWrapSampler = null;
+let pointWrapSampler = null;
 let mainGroup0Layout = null;
 let postGroup0Layout = null;
 let textureBindGroupLayout = null;
@@ -195,6 +197,18 @@ export async function initWebGpu(canvas) {
         addressModeU: 'clamp-to-edge',
         addressModeV: 'clamp-to-edge',
     });
+    linearWrapSampler = gpuDevice.createSampler({
+        magFilter: 'linear',
+        minFilter: 'linear',
+        addressModeU: 'repeat',
+        addressModeV: 'repeat',
+    });
+    pointWrapSampler = gpuDevice.createSampler({
+        magFilter: 'nearest',
+        minFilter: 'nearest',
+        addressModeU: 'repeat',
+        addressModeV: 'repeat',
+    });
 
     mainGroup0Layout = gpuDevice.createBindGroupLayout({
         entries: [
@@ -214,6 +228,9 @@ export async function initWebGpu(canvas) {
         entries: [
             { binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
             { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+            { binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'non-filtering' } },
+            { binding: 3, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+            { binding: 4, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'non-filtering' } },
         ],
     });
     materialBindGroupLayout = gpuDevice.createBindGroupLayout({
@@ -275,7 +292,10 @@ export async function initWebGpu(canvas) {
         layout: textureBindGroupLayout,
         entries: [
             { binding: 0, resource: defaultWhiteTexture.createView() },
-            { binding: 1, resource: linearSampler },
+            { binding: 1, resource: linearClampSampler },
+            { binding: 2, resource: pointClampSampler },
+            { binding: 3, resource: linearWrapSampler },
+            { binding: 4, resource: pointWrapSampler },
         ],
     });
 
@@ -553,7 +573,9 @@ export function createGraphicsPipeline(
         ? { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' } }
         : blendMode === 2
             ? { color: { srcFactor: 'one', dstFactor: 'one', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one', operation: 'add' } }
-            : undefined;
+            : blendMode === 3
+                ? { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' } }
+                : undefined;
 
     for (const fmtId of [colorFormat0, colorFormat1, colorFormat2, colorFormat3]) {
         const fmt = FORMAT_MAP[fmtId];
@@ -776,7 +798,10 @@ function getOrCreateTextureBindGroup(texHandle) {
         layout: textureBindGroupLayout,
         entries: [
             { binding: 0, resource: view },
-            { binding: 1, resource: linearSampler },
+            { binding: 1, resource: linearClampSampler },
+            { binding: 2, resource: pointClampSampler },
+            { binding: 3, resource: linearWrapSampler },
+            { binding: 4, resource: pointWrapSampler },
         ],
     });
     textureBindGroups.set(texHandle, bg);

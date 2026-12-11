@@ -101,21 +101,22 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         return handle;
     }
 
-    private async Task<AssetHandle<AibouTexture>> LoadTextureRelativeAsync(
-        string baseUri,
-        string textureUri,
-        CancellationToken cancellationToken)
+    /// <summary>
+    /// Loads and decodes a 2D texture image (PNG/JPEG/BMP/TGA) from the registered <see cref="IContentProvider"/> chain into an RGBA8 <see cref="AibouTexture"/>.
+    /// </summary>
+    public async Task<AssetHandle<AibouTexture>> LoadTextureAsync(string uri, CancellationToken cancellationToken = default)
     {
-        string resolvedUri = ResolveRelativeUri(baseUri, textureUri);
-        if (_textureUriCache.TryGetValue(resolvedUri, out var existing) && _textures.ContainsKey(existing.Id))
+        ArgumentException.ThrowIfNullOrWhiteSpace(uri);
+
+        if (_textureUriCache.TryGetValue(uri, out var existing) && _textures.ContainsKey(existing.Id))
         {
             return existing;
         }
 
-        IContentProvider provider = _providers.FirstOrDefault(p => p.CanHandle(resolvedUri))
-            ?? throw new InvalidOperationException($"No IContentProvider registered for texture URI '{resolvedUri}'.");
+        IContentProvider provider = _providers.FirstOrDefault(p => p.CanHandle(uri))
+            ?? throw new InvalidOperationException($"No IContentProvider registered for texture URI '{uri}'.");
 
-        await using Stream stream = await provider.OpenReadAsync(resolvedUri, cancellationToken).ConfigureAwait(false);
+        await using Stream stream = await provider.OpenReadAsync(uri, cancellationToken).ConfigureAwait(false);
         using var ms = new MemoryStream();
         await stream.CopyToAsync(ms, cancellationToken).ConfigureAwait(false);
         ms.Position = 0;
@@ -123,14 +124,23 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         ImageResult image = ImageResult.FromStream(ms, ColorComponents.RedGreenBlueAlpha);
         var tex = new AibouTexture
         {
-            Name = Path.GetFileName(resolvedUri),
+            Name = Path.GetFileName(uri),
             Width = (uint)image.Width,
             Height = (uint)image.Height,
             RgbaPixels = image.Data
         };
         var handle = RegisterTexture(tex);
-        _textureUriCache[resolvedUri] = handle;
+        _textureUriCache[uri] = handle;
         return handle;
+    }
+
+    private Task<AssetHandle<AibouTexture>> LoadTextureRelativeAsync(
+        string baseUri,
+        string textureUri,
+        CancellationToken cancellationToken)
+    {
+        string resolvedUri = ResolveRelativeUri(baseUri, textureUri);
+        return LoadTextureAsync(resolvedUri, cancellationToken);
     }
 
     private static string ResolveRelativeUri(string baseUri, string relativeUri)
