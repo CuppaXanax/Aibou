@@ -55,6 +55,8 @@ public sealed class PrecompiledWgslShaderCompiler : IShaderCompiler
             "Aibou.Rendering.Shaders.Generated.AibouMain.wgsl",
         "AibouPostVS" or "AibouPostPS" or "AibouPost" =>
             "Aibou.Rendering.Shaders.Generated.AibouPost.wgsl",
+        "AibouUiVS" or "AibouUiPS" or "AibouUi" =>
+            "Aibou.Rendering.Shaders.Generated.AibouUi.wgsl",
         _ => $"Aibou.Rendering.Shaders.Generated.{requestName}.wgsl"
     };
 

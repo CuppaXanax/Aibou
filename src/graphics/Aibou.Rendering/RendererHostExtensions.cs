@@ -58,4 +58,16 @@ public static class RendererHostExtensions
         builder.AddSingleton<IRenderPass>(factory);
         return builder;
     }
+
+    /// <summary>
+    /// Registers <see cref="Passes.UiOverlayPass"/> both as an injectable singleton and as an <see cref="RenderPassStage.Overlay"/> render pass.
+    /// </summary>
+    public static AibouHostBuilder AddUiOverlay(this AibouHostBuilder builder)
+    {
+        builder.AddSingleton(sp => new Passes.UiOverlayPass(
+            sp.GetRequiredService<IRhiDevice>(),
+            sp.GetService<IShaderCompiler>()));
+        builder.AddSingleton<IRenderPass>(sp => sp.GetRequiredService<Passes.UiOverlayPass>());
+        return builder;
+    }
 }

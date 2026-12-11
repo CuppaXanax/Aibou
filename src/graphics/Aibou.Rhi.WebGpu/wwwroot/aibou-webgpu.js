@@ -426,6 +426,16 @@ function getVertexBuffersLayout(layoutId) {
             ],
         }];
     }
+    if (layoutId === 3) {
+        return [{
+            arrayStride: 32,
+            attributes: [
+                { shaderLocation: 0, offset: 0, format: 'float32x2' },
+                { shaderLocation: 1, offset: 8, format: 'float32x2' },
+                { shaderLocation: 2, offset: 16, format: 'float32x4' },
+            ],
+        }];
+    }
     return [];
 }
 
@@ -466,7 +476,7 @@ export function createGraphicsPipeline(
         }
     }
 
-    const isPost = vertexLayout === 0;
+    const isPost = vertexLayout === 0 || vertexLayout === 3;
     const pipeline = gpuDevice.createRenderPipeline({
         layout: isPost ? postPipelineLayout : mainPipelineLayout,
         vertex: {

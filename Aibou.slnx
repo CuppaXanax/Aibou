@@ -15,6 +15,12 @@
     <Project Path="src/world/Aibou.World/Aibou.World.csproj" />
     <Project Path="src/world/Aibou.Animation/Aibou.Animation.csproj" />
     <Project Path="src/world/Aibou.Physics/Aibou.Physics.csproj" />
+    <Project Path="src/world/Aibou.Levels/Aibou.Levels.csproj" />
+  </Folder>
+  <Folder Name="/src/audio/">
+    <Project Path="src/audio/Aibou.Audio/Aibou.Audio.csproj" />
+    <Project Path="src/audio/Aibou.Audio.Windows/Aibou.Audio.Windows.csproj" />
+    <Project Path="src/audio/Aibou.Audio.Web/Aibou.Audio.Web.csproj" />
   </Folder>
   <Folder Name="/src/plugins/">
     <Project Path="src/plugins/Aibou.Plugin.Jolt/Aibou.Plugin.Jolt.csproj" />

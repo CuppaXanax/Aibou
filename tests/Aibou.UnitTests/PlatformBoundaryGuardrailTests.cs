@@ -1,6 +1,9 @@
 using System.Reflection;
+using Aibou.Audio;
+using Aibou.Audio.Web;
 using Aibou.Content.VirtualGeometry;
 using Aibou.Core.Hosting;
+using Aibou.Levels;
 using Aibou.Physics;
 using Aibou.Platform.Web;
 using Aibou.Rendering;
@@ -19,6 +22,7 @@ public sealed class PlatformBoundaryGuardrailTests
     [
         "Aibou.Platform.Windows",
         "Aibou.Rhi.D3D12",
+        "Aibou.Audio.Windows",
         "TerraFX.Interop.Windows"
     ];
 
@@ -29,6 +33,9 @@ public sealed class PlatformBoundaryGuardrailTests
     [InlineData(typeof(RendererSubsystem))]
     [InlineData(typeof(Aibou.World.EntityWorld))]
     [InlineData(typeof(IPhysicsWorld3D))]
+    [InlineData(typeof(LevelLoader))]
+    [InlineData(typeof(IAudioDevice))]
+    [InlineData(typeof(WebAudioDevice))]
     [InlineData(typeof(WebPlatformSubsystem))]
     [InlineData(typeof(WebGpuRhiDevice))]
     public void PlatformNeutralAndWebAssemblies_MustNotReferenceWindowsOrD3D12(Type anchorType)

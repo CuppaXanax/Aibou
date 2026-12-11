@@ -60,7 +60,7 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
             : 0;
         int stencilMasks = (desc.Stencil.ReadMask & 0xFF) | ((desc.Stencil.WriteMask & 0xFF) << 8);
 
-        int vertexLayoutId = desc.VertexLayout.Length >= 6 ? 2 : desc.VertexLayout.Length > 0 ? 1 : 0;
+        int vertexLayoutId = desc.VertexLayout.Length >= 6 ? 2 : desc.VertexLayout.Length == 3 ? 3 : desc.VertexLayout.Length > 0 ? 1 : 0;
 
         JsCreateGraphicsPipeline(
             (int)handle,
