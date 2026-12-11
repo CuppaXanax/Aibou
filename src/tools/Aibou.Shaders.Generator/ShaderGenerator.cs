@@ -137,6 +137,20 @@ namespace Aibou.Shaders.Generator
                     .Append(", ").Append(entry.X).Append(", ").Append(entry.Y).Append(", ").Append(entry.Z).AppendLine("),");
             }
 
+            sb.Append(arg).AppendLine("},");
+            sb.Append(arg).AppendLine("new global::Aibou.Shaders.ShaderBindingEntry[]");
+            sb.Append(arg).AppendLine("{");
+            foreach (BindingInfo binding in shader.Bindings)
+            {
+                sb.Append(arg).Append("    new global::Aibou.Shaders.ShaderBindingEntry(")
+                    .Append(binding.Group).Append("u, ").Append(binding.Binding)
+                    .Append("u, (global::Aibou.Shaders.ShaderBindingKind)").Append(binding.Kind)
+                    .Append(", (global::Aibou.Shaders.ShaderBindingSampleType)").Append(binding.SampleType)
+                    .Append(", (global::Aibou.Shaders.ShaderBindingVisibility)").Append(binding.Visibility)
+                    .Append(", (global::Aibou.Shaders.ShaderBindingSamplerType)").Append(binding.SamplerType)
+                    .Append(", ").Append(binding.HasDynamicOffset ? "true" : "false").AppendLine("),");
+            }
+
             sb.Append(arg).AppendLine("});");
             sb.Append(indent).AppendLine("}");
             if (shader.Namespace.Length > 0)

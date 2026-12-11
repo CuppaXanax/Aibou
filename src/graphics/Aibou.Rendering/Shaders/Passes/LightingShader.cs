@@ -18,31 +18,31 @@ internal static partial class LightingShader
 
     [ConstantBuffer]
     [HlslBinding(0)]
-    [WgslBinding(0, 0)]
+    [WgslBinding(0, 0, HasDynamicOffset = true)]
     private static LightingRootConstants rc;
 
     [ConstantBuffer]
     [HlslBinding(2)]
-    [WgslBinding(0, 1)]
+    [WgslBinding(0, 1, HasDynamicOffset = true)]
     private static Modules.BindingsModule.LightingConstants lightingConst;
 
     [HlslBinding(0, 1)]
     private static GpuBindlessArray<GpuTexture2D<Float4>> BindlessTextures;
 
-    [WgslBinding(1, 0)]
+    [WgslBinding(1, 0, SampleType = ShaderBindingSampleType.UnfilterableFloat)]
     private static GpuTexture2D<Float4> tex0;
 
-    [WgslBinding(1, 1)]
+    [WgslBinding(1, 1, SampleType = ShaderBindingSampleType.UnfilterableFloat)]
     private static GpuTexture2D<Float4> tex1;
 
-    [WgslBinding(1, 2)]
+    [WgslBinding(1, 2, SampleType = ShaderBindingSampleType.UnfilterableFloat)]
     private static GpuTexture2D<Float4> tex2;
 
-    [WgslBinding(1, 3)]
+    [WgslBinding(1, 3, SampleType = ShaderBindingSampleType.UnfilterableFloat)]
     private static GpuTexture2D<Float4> tex3;
 
     [HlslBinding(1)]
-    [WgslBinding(1, 4)]
+    [WgslBinding(1, 4, SamplerType = ShaderBindingSamplerType.NonFiltering)]
     private static GpuSampler linearClamp;
 
     [HlslBinding(0)]

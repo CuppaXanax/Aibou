@@ -285,6 +285,10 @@ public sealed class ShaderGeneratorTests
     {
         Assert.True(GeneratedShaderRegistry.TryGetModule("AibouUi", out GeneratedShaderModule? ui));
         Assert.NotNull(ui!.Wgsl);
+        Assert.NotEmpty(ui.Bindings);
+        Assert.Contains(ui.Bindings, b => b.Kind == ShaderBindingKind.UniformBuffer);
+        Assert.Contains(ui.Bindings, b => b.Kind == ShaderBindingKind.Texture2D && b.SampleType == ShaderBindingSampleType.Float);
+        Assert.Contains(ui.Bindings, b => b.Kind == ShaderBindingKind.Sampler);
         Assert.True(GeneratedShaderRegistry.TryGetSource("Hlsl/Passes/UiOverlay.hlsl", out string uiHlsl));
         Assert.Equal(ui.Hlsl, uiHlsl);
         Assert.True(GeneratedShaderRegistry.TryGetSource("Hlsl/Passes/SpriteBatch.hlsl", out _));
@@ -349,6 +353,111 @@ public sealed class ShaderGeneratorTests
         Assert.True(failures.Length == 0, failures.ToString());
         // UiOverlay (2) + SpriteBatch (2) + PostProcess (2) + DagCull (2) + VisBuffer (5) + Lighting (7).
         Assert.Equal(20, compiled);
+    }
+
+    [Fact]
+    public void BindingsManifest_EmitsAccurateWgslGroupBindingKindSampleTypeAndVisibility()
+    {
+        GeneratorRun graphicsRun = Run("""
+            [AibouShader(Name = "CustomManifestGraphics")]
+            internal static partial class CustomManifestGraphicsShader
+            {
+                [ConstantBuffer]
+                [HlslBinding(0)]
+                [WgslBinding(0, 0, HasDynamicOffset = true)]
+                private static Params P;
+
+                [HlslBinding(0)]
+                [WgslBinding(1, 0, SampleType = ShaderBindingSampleType.UnfilterableFloat)]
+                private static GpuTexture2D<Float4> Albedo;
+
+                [HlslBinding(1)]
+                [WgslBinding(1, 1)]
+                private static GpuDepthTexture2D ShadowMap;
+
+                [HlslBinding(0)]
+                [WgslBinding(1, 2, SamplerType = ShaderBindingSamplerType.NonFiltering)]
+                private static GpuSampler PointSampler;
+
+                [HlslBinding(1)]
+                [WgslBinding(1, 3)]
+                private static GpuComparisonSampler ShadowSampler;
+
+                [HlslBinding(2)]
+                [WgslBinding(2, 0)]
+                private static GpuStructuredBuffer<Float4> Palette;
+
+                [ShaderEntry(ShaderStageKind.Vertex)]
+                public static PSIn MainVS(VSIn input)
+                {
+                    PSIn o;
+                    o.Position = new Float4(input.Position, 1.0f);
+                    return o;
+                }
+
+                [ShaderEntry(ShaderStageKind.Pixel)]
+                [return: SvTarget]
+                public static Float4 MainPS(PSIn input)
+                {
+                    Float4 c = Albedo.Sample(PointSampler, new Float2(0.5f, 0.5f));
+                    float d = ShadowMap.SampleCmpLevelZero(ShadowSampler, new Float2(0.5f, 0.5f), 0.5f);
+                    return c * Palette[0] * P.Tint * d;
+                }
+
+                internal struct Params
+                {
+                    public Float4 Tint;
+                }
+
+                internal struct VSIn
+                {
+                    [VertexInput("POSITION")]
+                    public Float3 Position;
+                }
+            }
+            """);
+
+        graphicsRun.AssertNoDiagnostics();
+        string generatedGraphics = graphicsRun.Source("CustomManifestGraphicsShader");
+        Assert.Contains("new global::Aibou.Shaders.ShaderBindingEntry(0u, 0u, (global::Aibou.Shaders.ShaderBindingKind)0, (global::Aibou.Shaders.ShaderBindingSampleType)0, (global::Aibou.Shaders.ShaderBindingVisibility)3, (global::Aibou.Shaders.ShaderBindingSamplerType)0, true)", generatedGraphics);
+        Assert.Contains("new global::Aibou.Shaders.ShaderBindingEntry(1u, 0u, (global::Aibou.Shaders.ShaderBindingKind)3, (global::Aibou.Shaders.ShaderBindingSampleType)2, (global::Aibou.Shaders.ShaderBindingVisibility)3, (global::Aibou.Shaders.ShaderBindingSamplerType)0, false)", generatedGraphics);
+        Assert.Contains("new global::Aibou.Shaders.ShaderBindingEntry(1u, 1u, (global::Aibou.Shaders.ShaderBindingKind)4, (global::Aibou.Shaders.ShaderBindingSampleType)3, (global::Aibou.Shaders.ShaderBindingVisibility)3, (global::Aibou.Shaders.ShaderBindingSamplerType)0, false)", generatedGraphics);
+        Assert.Contains("new global::Aibou.Shaders.ShaderBindingEntry(1u, 2u, (global::Aibou.Shaders.ShaderBindingKind)5, (global::Aibou.Shaders.ShaderBindingSampleType)0, (global::Aibou.Shaders.ShaderBindingVisibility)3, (global::Aibou.Shaders.ShaderBindingSamplerType)2, false)", generatedGraphics);
+        Assert.Contains("new global::Aibou.Shaders.ShaderBindingEntry(1u, 3u, (global::Aibou.Shaders.ShaderBindingKind)6, (global::Aibou.Shaders.ShaderBindingSampleType)0, (global::Aibou.Shaders.ShaderBindingVisibility)3, (global::Aibou.Shaders.ShaderBindingSamplerType)3, false)", generatedGraphics);
+        Assert.Contains("new global::Aibou.Shaders.ShaderBindingEntry(2u, 0u, (global::Aibou.Shaders.ShaderBindingKind)1, (global::Aibou.Shaders.ShaderBindingSampleType)0, (global::Aibou.Shaders.ShaderBindingVisibility)3, (global::Aibou.Shaders.ShaderBindingSamplerType)0, false)", generatedGraphics);
+
+        // Verify built-in shaders emit exact WebGPU runtime bind-group metadata (HasDynamicOffset, NonFiltering, UnfilterableFloat).
+        Assert.True(Aibou.Shaders.Generated.GeneratedShaderRegistry.TryGetModule("AibouSprite", out GeneratedShaderModule? spriteMod));
+        Assert.Contains(spriteMod!.Bindings, b => b.Group == 0 && b.Binding == 0 && b.Kind == ShaderBindingKind.UniformBuffer && b.HasDynamicOffset);
+        Assert.Contains(spriteMod.Bindings, b => b.Group == 1 && b.Binding == 1 && b.Kind == ShaderBindingKind.Sampler && b.SamplerType == ShaderBindingSamplerType.Filtering);
+        Assert.Contains(spriteMod.Bindings, b => b.Group == 1 && b.Binding == 2 && b.Kind == ShaderBindingKind.Sampler && b.SamplerType == ShaderBindingSamplerType.NonFiltering);
+        Assert.Contains(spriteMod.Bindings, b => b.Group == 1 && b.Binding == 4 && b.Kind == ShaderBindingKind.Sampler && b.SamplerType == ShaderBindingSamplerType.NonFiltering);
+
+        Assert.True(Aibou.Shaders.Generated.GeneratedShaderRegistry.TryGetModule("AibouLighting", out GeneratedShaderModule? lightingMod));
+        Assert.Contains(lightingMod!.Bindings, b => b.Group == 0 && b.Binding == 0 && b.HasDynamicOffset);
+        Assert.Contains(lightingMod.Bindings, b => b.Group == 1 && b.Binding == 0 && b.SampleType == ShaderBindingSampleType.UnfilterableFloat);
+        Assert.Contains(lightingMod.Bindings, b => b.Group == 1 && b.Binding == 4 && b.SamplerType == ShaderBindingSamplerType.NonFiltering);
+
+        GeneratorRun computeRun = Run("""
+            [AibouShader(Name = "CustomManifestCompute")]
+            internal static partial class CustomManifestComputeShader
+            {
+                [HlslBinding(0)]
+                [WgslBinding(0, 0)]
+                private static GpuRwStructuredBuffer<uint> OutputBuf;
+
+                [ShaderEntry(ShaderStageKind.Compute)]
+                [NumThreads(8, 1, 1)]
+                public static void MainCS([SvDispatchThreadId] UInt3 tid)
+                {
+                    OutputBuf[tid.x] = tid.x;
+                }
+            }
+            """);
+
+        computeRun.AssertNoDiagnostics();
+        string generatedCompute = computeRun.Source("CustomManifestComputeShader");
+        Assert.Contains("new global::Aibou.Shaders.ShaderBindingEntry(0u, 0u, (global::Aibou.Shaders.ShaderBindingKind)2, (global::Aibou.Shaders.ShaderBindingSampleType)0, (global::Aibou.Shaders.ShaderBindingVisibility)4, (global::Aibou.Shaders.ShaderBindingSamplerType)0, false)", generatedCompute);
     }
 
     private static string ResolveDxc()

@@ -291,12 +291,14 @@ public sealed class RendererSubsystem : IEngineSubsystem
                 : BuiltInShaders.PostProcessHlsl);
         var vertexLayout = new RhiVertexElement[]
         {
-            new("POSITION", 0, RhiVertexFormat.Float3, 0),
-            new("NORMAL", 0, RhiVertexFormat.Float3, 12),
-            new("TEXCOORD", 0, RhiVertexFormat.Float2, 24),
-            new("TANGENT", 0, RhiVertexFormat.Float4, 32),
-            new("BLENDINDICES", 0, RhiVertexFormat.UInt4, 48),
-            new("BLENDWEIGHT", 0, RhiVertexFormat.Float4, 64)
+            new("POSITION", 0, RhiVertexFormat.Float3, 0, Location: 0),
+            new("NORMAL", 0, RhiVertexFormat.Float3, 12, Location: 1),
+            new("TEXCOORD", 0, RhiVertexFormat.Float2, 24, Location: 2),
+            new("TANGENT", 0, RhiVertexFormat.Float4, 32, Location: 3),
+            new("BLENDINDICES", 0, RhiVertexFormat.UInt4, 48, Location: 4),
+            new("BLENDWEIGHT", 0, RhiVertexFormat.Float4, 64, Location: 5),
+            new("COLOR", 0, RhiVertexFormat.Float4, 80, Location: 6),
+            new("TEXCOORD", 1, RhiVertexFormat.Float2, 96, Location: 7)
         };
 
         if (_compiler is null)
@@ -325,6 +327,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                 VertexShaderBytecode = mainVs.Bytecode,
                 PixelShaderBytecode = mainPs.Bytecode,
                 VertexLayout = vertexLayout,
+                VertexStrideBytes = (uint)Unsafe.SizeOf<AibouVertex>(),
                 ColorTargetFormats = mainFormats,
                 DepthTargetFormat = RhiFormat.D24_UNorm_S8_UInt,
                 CullMode = RhiCullMode.None,
@@ -341,6 +344,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                 VertexShaderBytecode = mainVs.Bytecode,
                 PixelShaderBytecode = mainPs.Bytecode,
                 VertexLayout = vertexLayout,
+                VertexStrideBytes = (uint)Unsafe.SizeOf<AibouVertex>(),
                 ColorTargetFormats = mainFormats,
                 DepthTargetFormat = RhiFormat.D24_UNorm_S8_UInt,
                 CullMode = RhiCullMode.None,
@@ -366,6 +370,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                 VertexShaderBytecode = shadowVs.Bytecode,
                 PixelShaderBytecode = ReadOnlyMemory<byte>.Empty,
                 VertexLayout = vertexLayout,
+                VertexStrideBytes = (uint)Unsafe.SizeOf<AibouVertex>(),
                 ColorTargetFormats = [],
                 DepthTargetFormat = RhiFormat.D32_Float,
                 CullMode = RhiCullMode.None,
@@ -381,6 +386,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                 VertexShaderBytecode = rsmVs.Bytecode,
                 PixelShaderBytecode = rsmPs.Bytecode,
                 VertexLayout = vertexLayout,
+                VertexStrideBytes = (uint)Unsafe.SizeOf<AibouVertex>(),
                 ColorTargetFormats = [RhiFormat.R8G8B8A8_UNorm, RhiFormat.R8G8B8A8_UNorm, RhiFormat.R16G16B16A16_Float],
                 DepthTargetFormat = RhiFormat.D32_Float,
                 CullMode = RhiCullMode.None,

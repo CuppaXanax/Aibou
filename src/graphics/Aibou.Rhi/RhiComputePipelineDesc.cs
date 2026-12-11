@@ -23,6 +23,11 @@ public sealed record RhiComputePipelineDesc
     public uint RootConstant32BitCount { get; init; } = 32;
 
     /// <summary>
+    /// Gets optional shader-derived explicit bind-group layout entries for backends with explicit pipeline layouts.
+    /// </summary>
+    public RhiBindGroupLayoutEntry[]? Bindings { get; init; }
+
+    /// <summary>
     /// Gets an optional debug label for graphics diagnostics.
     /// </summary>
     public string? DebugName { get; init; }

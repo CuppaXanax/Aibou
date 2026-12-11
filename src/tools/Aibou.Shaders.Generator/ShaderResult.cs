@@ -20,6 +20,7 @@ namespace Aibou.Shaders.Generator
         string? Wgsl,
         string MinimumHlslShaderModel,
         EquatableArray<EntryInfo> Entries,
+        EquatableArray<BindingInfo> Bindings,
         EquatableArray<DiagnosticInfo> Diagnostics,
         bool CanEmit,
         bool ListInModules = true);

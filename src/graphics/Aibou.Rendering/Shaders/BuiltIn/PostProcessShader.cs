@@ -10,7 +10,7 @@ internal static partial class PostProcessShader
 {
     [ConstantBuffer]
     [HlslBinding(0)]
-    [WgslBinding(0, 0)]
+    [WgslBinding(0, 0, HasDynamicOffset = true)]
     private static PostConstants Constants;
 
     [HlslBinding(0, 1)]

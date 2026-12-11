@@ -20,6 +20,7 @@ public sealed class GeneratedShaderModule
     /// <param name="wgslPath">The logical WGSL path, or <see langword="null"/>.</param>
     /// <param name="minimumHlslShaderModel">The minimum HLSL shader model, such as <c>6_0</c> or <c>6_6</c>.</param>
     /// <param name="entries">The entry points of the module.</param>
+    /// <param name="bindings">The WGSL bind-group resource manifest of the module, or <see langword="null"/> if none were declared.</param>
     /// <exception cref="ArgumentNullException"><paramref name="name"/>, <paramref name="minimumHlslShaderModel"/>, or <paramref name="entries"/> is <see langword="null"/>.</exception>
     public GeneratedShaderModule(
         string name,
@@ -29,7 +30,8 @@ public sealed class GeneratedShaderModule
         string? hlslPath,
         string? wgslPath,
         string minimumHlslShaderModel,
-        IReadOnlyList<GeneratedShaderEntry> entries)
+        IReadOnlyList<GeneratedShaderEntry> entries,
+        IReadOnlyList<ShaderBindingEntry>? bindings = null)
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(minimumHlslShaderModel);
@@ -42,6 +44,7 @@ public sealed class GeneratedShaderModule
         WgslPath = wgslPath;
         MinimumHlslShaderModel = minimumHlslShaderModel;
         Entries = entries;
+        Bindings = bindings ?? Array.Empty<ShaderBindingEntry>();
     }
 
     /// <summary>
@@ -91,6 +94,12 @@ public sealed class GeneratedShaderModule
     /// </summary>
     /// <value>A read-only list of entry point descriptions, in declaration order.</value>
     public IReadOnlyList<GeneratedShaderEntry> Entries { get; }
+
+    /// <summary>
+    /// Gets the WGSL bind-group resource manifest declared by <see cref="WgslBindingAttribute"/> attributes in this module.
+    /// </summary>
+    /// <value>A read-only list of resource binding entries, ordered by group and binding index.</value>
+    public IReadOnlyList<ShaderBindingEntry> Bindings { get; }
 
     /// <summary>
     /// Finds an entry point by name.

@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.JavaScript;
 using System.Runtime.Versioning;
@@ -62,26 +63,74 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
             : 0;
         int stencilMasks = (desc.Stencil.ReadMask & 0xFF) | ((desc.Stencil.WriteMask & 0xFF) << 8);
 
-        int vertexLayoutId = desc.VertexLayout.Length >= 6 ? 2 : desc.VertexLayout.Length == 3 ? 3 : desc.VertexLayout.Length > 0 ? 1 : 0;
+        int elemCount = desc.VertexLayout.Length;
+        Span<byte> vertexElements = elemCount > 0 ? new byte[elemCount * 8] : Span<byte>.Empty;
+        uint computedStride = 0;
+        for (int i = 0; i < elemCount; i++)
+        {
+            RhiVertexElement el = desc.VertexLayout[i];
+            ushort location = el.Location >= 0 ? (ushort)el.Location : (ushort)i;
+            int off = i * 8;
+            BinaryPrimitives.WriteUInt16LittleEndian(vertexElements.Slice(off, 2), location);
+            vertexElements[off + 2] = (byte)el.Format;
+            vertexElements[off + 3] = 0;
+            BinaryPrimitives.WriteUInt32LittleEndian(vertexElements.Slice(off + 4, 4), el.OffsetBytes);
+
+            uint end = el.OffsetBytes + GetVertexFormatSize(el.Format);
+            if (end > computedStride) computedStride = end;
+        }
+        uint strideBytes = desc.VertexStrideBytes > 0 ? desc.VertexStrideBytes : computedStride;
+
+        int targetCount = System.Math.Min(4, desc.ColorTargetFormats.Length);
+        Span<byte> targetBlends = targetCount > 0 ? new byte[targetCount * 8] : Span<byte>.Empty;
+        for (int i = 0; i < targetCount; i++)
+        {
+            RhiBlendDesc blend;
+            if (desc.TargetBlends is { Length: > 0 } tb)
+            {
+                blend = i < tb.Length ? tb[i] : tb[^1];
+            }
+            else if (desc.BlendState.HasValue)
+            {
+                blend = desc.BlendState.Value;
+            }
+            else
+            {
+                blend = RhiBlendDesc.FromMode(desc.BlendMode, desc.ColorWriteEnabled);
+            }
+
+            int off = i * 8;
+            targetBlends[off + 0] = blend.Enabled ? (byte)1 : (byte)0;
+            targetBlends[off + 1] = (byte)blend.SrcColor;
+            targetBlends[off + 2] = (byte)blend.DstColor;
+            targetBlends[off + 3] = (byte)blend.ColorOp;
+            targetBlends[off + 4] = (byte)blend.SrcAlpha;
+            targetBlends[off + 5] = (byte)blend.DstAlpha;
+            targetBlends[off + 6] = (byte)blend.AlphaOp;
+            targetBlends[off + 7] = (byte)blend.WriteMask;
+        }
+
+        Span<byte> bindingBytes = SerializeBindings(desc.Bindings);
 
         JsCreateGraphicsPipeline(
             (int)handle,
             wgsl,
             desc.VertexEntryPoint,
             desc.PixelEntryPoint,
-            vertexLayoutId,
+            vertexElements,
+            (int)strideBytes,
             colorFormat0,
             colorFormat1,
             colorFormat2,
             colorFormat3,
             (int)desc.DepthTargetFormat,
             (int)desc.CullMode,
-            (int)desc.BlendMode,
+            targetBlends,
             (int)desc.DepthMode,
             stencilFlags,
             stencilMasks,
-            desc.ColorWriteEnabled ? 1 : 0,
-            (int)desc.BindingModel);
+            (int)desc.BindingModel,
+            bindingBytes);
     }
 
     public void CreateComputePipeline(uint handle, RhiComputePipelineDesc desc)
@@ -89,7 +138,43 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
         string wgsl = desc.ComputeShaderBytecode.Length > 0
             ? Encoding.UTF8.GetString(desc.ComputeShaderBytecode.Span)
             : string.Empty;
-        JsCreateComputePipeline((int)handle, wgsl, desc.EntryPoint);
+        Span<byte> bindingBytes = SerializeBindings(desc.Bindings);
+        JsCreateComputePipeline((int)handle, wgsl, desc.EntryPoint, bindingBytes);
+    }
+
+    private static uint GetVertexFormatSize(RhiVertexFormat format) => format switch
+    {
+        RhiVertexFormat.Float2 => 8,
+        RhiVertexFormat.Float3 => 12,
+        RhiVertexFormat.Float4 => 16,
+        RhiVertexFormat.UInt4 => 16,
+        RhiVertexFormat.UNorm8x4 => 4,
+        RhiVertexFormat.UNorm16x2 => 4,
+        _ => 12
+    };
+
+    private static Span<byte> SerializeBindings(RhiBindGroupLayoutEntry[]? bindings)
+    {
+        if (bindings is null || bindings.Length == 0)
+        {
+            return Span<byte>.Empty;
+        }
+
+        byte[] data = new byte[bindings.Length * 7];
+        for (int i = 0; i < bindings.Length; i++)
+        {
+            RhiBindGroupLayoutEntry b = bindings[i];
+            int off = i * 7;
+            data[off + 0] = (byte)b.Group;
+            data[off + 1] = (byte)b.Binding;
+            data[off + 2] = (byte)b.Kind;
+            data[off + 3] = (byte)b.SampleType;
+            data[off + 4] = (byte)b.Visibility;
+            data[off + 5] = b.HasDynamicOffset ? (byte)1 : (byte)0;
+            data[off + 6] = (byte)b.SamplerType;
+        }
+
+        return data;
     }
 
     public void DestroyPipeline(uint handle) => JsDestroyPipeline((int)handle);
@@ -143,22 +228,27 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
         string wgslCode,
         string vsEntry,
         string fsEntry,
-        int vertexLayout,
+        [JSMarshalAs<JSType.MemoryView>] Span<byte> vertexElements,
+        int vertexStrideBytes,
         int colorFormat0,
         int colorFormat1,
         int colorFormat2,
         int colorFormat3,
         int depthFormat,
         int cullMode,
-        int blendMode,
+        [JSMarshalAs<JSType.MemoryView>] Span<byte> targetBlends,
         int depthMode,
         int stencilFlags,
         int stencilMasks,
-        int colorWriteEnabled,
-        int bindingModel);
+        int bindingModel,
+        [JSMarshalAs<JSType.MemoryView>] Span<byte> bindingEntries);
 
     [JSImport("createComputePipeline", "aibouWebGpu")]
-    private static partial void JsCreateComputePipeline(int handle, string wgslCode, string entryPoint);
+    private static partial void JsCreateComputePipeline(
+        int handle,
+        string wgslCode,
+        string entryPoint,
+        [JSMarshalAs<JSType.MemoryView>] Span<byte> bindingEntries);
 
     [JSImport("destroyPipeline", "aibouWebGpu")]
     private static partial void JsDestroyPipeline(int handle);

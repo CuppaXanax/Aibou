@@ -10,7 +10,7 @@ internal static partial class UiOverlayShader
 {
     [ConstantBuffer]
     [HlslBinding(0)]
-    [WgslBinding(0, 0)]
+    [WgslBinding(0, 0, HasDynamicOffset = true)]
     private static UiConstants Constants;
 
     [HlslBinding(0, 1)]

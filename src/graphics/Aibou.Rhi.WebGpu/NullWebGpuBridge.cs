@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using Aibou.Core.Math;
 
 namespace Aibou.Rhi.WebGpu;
 
@@ -24,6 +25,8 @@ public sealed class NullWebGpuBridge : IWebGpuNativeBridge
     public int RecordedDispatches { get; private set; }
     public int RecordedStencilRefs { get; private set; }
     public uint LastStencilRef { get; private set; }
+    public int RecordedBlendConstants { get; private set; }
+    public Color4 LastBlendConstant { get; private set; }
     public int RecordedTextureBinds { get; private set; }
     public uint LastBoundTextureHandle { get; private set; }
     public int RecordedRootConstantCalls { get; private set; }
@@ -31,6 +34,7 @@ public sealed class NullWebGpuBridge : IWebGpuNativeBridge
     public int RecordedCopies { get; private set; }
     public int BufferWrites { get; private set; }
     public RhiGraphicsPipelineDesc? LastGraphicsPipelineDesc { get; private set; }
+    public RhiComputePipelineDesc? LastComputePipelineDesc { get; private set; }
     public uint SurfaceWidth { get; private set; }
     public uint SurfaceHeight { get; private set; }
 
@@ -47,7 +51,11 @@ public sealed class NullWebGpuBridge : IWebGpuNativeBridge
         LastGraphicsPipelineDesc = desc;
     }
 
-    public void CreateComputePipeline(uint handle, RhiComputePipelineDesc desc) => PipelinesCreated++;
+    public void CreateComputePipeline(uint handle, RhiComputePipelineDesc desc)
+    {
+        PipelinesCreated++;
+        LastComputePipelineDesc = desc;
+    }
     public void DestroyPipeline(uint handle) { }
 
     public void ConfigureSurface(string canvasId, uint width, uint height)
@@ -165,6 +173,17 @@ public sealed class NullWebGpuBridge : IWebGpuNativeBridge
                     RecordedCopies++;
                     pos += 8;
                     break;
+                case WebGpuCommandOpcode.SetBlendConstant:
+                {
+                    float r = BinaryPrimitives.ReadSingleLittleEndian(commandStream.Slice(pos, 4));
+                    float g = BinaryPrimitives.ReadSingleLittleEndian(commandStream.Slice(pos + 4, 4));
+                    float b = BinaryPrimitives.ReadSingleLittleEndian(commandStream.Slice(pos + 8, 4));
+                    float a = BinaryPrimitives.ReadSingleLittleEndian(commandStream.Slice(pos + 12, 4));
+                    LastBlendConstant = new Color4(r, g, b, a);
+                    RecordedBlendConstants++;
+                    pos += 16;
+                    break;
+                }
                 default:
                     throw new InvalidOperationException($"Unknown WebGPU command opcode: {(byte)op}");
             }

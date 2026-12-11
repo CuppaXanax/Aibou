@@ -25,5 +25,6 @@ public enum WebGpuCommandOpcode : byte
     Dispatch = 18,
     DispatchIndirect = 19,
     CopyBuffer = 20,
-    CopyTexture = 21
+    CopyTexture = 21,
+    SetBlendConstant = 22
 }

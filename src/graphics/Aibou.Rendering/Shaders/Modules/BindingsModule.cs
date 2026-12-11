@@ -19,25 +19,25 @@ internal static partial class BindingsModule
 
     [ConstantBuffer]
     [HlslBinding(0)]
-    [WgslBinding(0, 0)]
+    [WgslBinding(0, 0, HasDynamicOffset = true)]
     internal static DrawConstants drawConst;
 
     [ConstantBuffer]
     [HlslBinding(1)]
-    [WgslBinding(0, 1)]
+    [WgslBinding(0, 1, HasDynamicOffset = true)]
     internal static FrameConstants frameConst;
 
     [HlslBinding(0)]
-    [WgslBinding(0, 2)]
+    [WgslBinding(0, 2, HasDynamicOffset = true)]
     internal static GpuStructuredBuffer<Float4x4> currBones;
 
     [HlslBinding(1)]
-    [WgslBinding(0, 3)]
+    [WgslBinding(0, 3, HasDynamicOffset = true)]
     internal static GpuStructuredBuffer<Float4x4> prevBones;
 
     [ConstantBuffer]
     [HlslBinding(2)]
-    [WgslBinding(0, 4)]
+    [WgslBinding(0, 4, HasDynamicOffset = true)]
     internal static LightingConstants lightingConst;
 
     [HlslBinding(0, 1)]
@@ -66,13 +66,13 @@ internal static partial class BindingsModule
     [WgslBinding(2, 0)]
     internal static GpuDepthTexture2D shadowMapTex;
 
-    [WgslBinding(2, 1)]
+    [WgslBinding(2, 1, SamplerType = ShaderBindingSamplerType.NonFiltering)]
     internal static GpuSampler shadowSampler;
 
     [WgslBinding(2, 2)]
     internal static GpuTexture2D<Float4> iblAtlasTex;
 
-    [WgslBinding(2, 4)]
+    [WgslBinding(2, 4, SampleType = ShaderBindingSampleType.UnfilterableFloat)]
     internal static GpuTexture2D<Float4> giProbesTex;
 
     /// <summary>

@@ -1224,6 +1224,8 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
                         RhiVertexFormat.Float3 => DXGI_FORMAT_R32G32B32_FLOAT,
                         RhiVertexFormat.Float4 => DXGI_FORMAT_R32G32B32A32_FLOAT,
                         RhiVertexFormat.UInt4 => DXGI_FORMAT_R32G32B32A32_UINT,
+                        RhiVertexFormat.UNorm8x4 => DXGI_FORMAT_R8G8B8A8_UNORM,
+                        RhiVertexFormat.UNorm16x2 => DXGI_FORMAT_R16G16_UNORM,
                         _ => DXGI_FORMAT_R32G32B32_FLOAT
                     },
                     InputSlot = 0,
@@ -1257,7 +1259,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
                         FrontCounterClockwise = BOOL.TRUE,
                         DepthClipEnable = BOOL.TRUE
                     },
-                    BlendState = CreateBlendDesc(desc.BlendMode, desc.ColorWriteEnabled),
+                    BlendState = CreateBlendDesc(desc.TargetBlends, desc.BlendState, desc.BlendMode, desc.ColorWriteEnabled, desc.ColorTargetFormats.Length),
                     DepthStencilState = CreateDepthStencilDesc(desc.DepthMode, desc.Stencil),
                     SampleMask = uint.MaxValue,
                     PrimitiveTopologyType = desc.Topology == RhiPrimitiveTopology.LineList
@@ -1353,7 +1355,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
                 writer.Write(D3D12_PIPELINE_STATE_SUBOBJECT_TYPE.D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_PS, in psCode, sizeof(nint));
             }
 
-            var blend = CreateBlendDesc(desc.BlendMode, desc.ColorWriteEnabled);
+            var blend = CreateBlendDesc(desc.TargetBlends, desc.BlendState, desc.BlendMode, desc.ColorWriteEnabled, desc.ColorTargetFormats.Length);
             writer.Write(D3D12_PIPELINE_STATE_SUBOBJECT_TYPE.D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_BLEND, in blend, 4);
 
             uint sampleMask = uint.MaxValue;
@@ -1710,43 +1712,86 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         _ => D3D12_STENCIL_OP.D3D12_STENCIL_OP_KEEP
     };
 
-    private static D3D12_BLEND_DESC CreateBlendDesc(RhiBlendMode mode, bool colorWriteEnabled)
+    private static D3D12_BLEND ToD3D12Blend(RhiBlendFactor factor) => factor switch
+    {
+        RhiBlendFactor.Zero => D3D12_BLEND.D3D12_BLEND_ZERO,
+        RhiBlendFactor.One => D3D12_BLEND.D3D12_BLEND_ONE,
+        RhiBlendFactor.SrcColor => D3D12_BLEND.D3D12_BLEND_SRC_COLOR,
+        RhiBlendFactor.InvSrcColor => D3D12_BLEND.D3D12_BLEND_INV_SRC_COLOR,
+        RhiBlendFactor.SrcAlpha => D3D12_BLEND.D3D12_BLEND_SRC_ALPHA,
+        RhiBlendFactor.InvSrcAlpha => D3D12_BLEND.D3D12_BLEND_INV_SRC_ALPHA,
+        RhiBlendFactor.DstColor => D3D12_BLEND.D3D12_BLEND_DEST_COLOR,
+        RhiBlendFactor.InvDstColor => D3D12_BLEND.D3D12_BLEND_INV_DEST_COLOR,
+        RhiBlendFactor.DstAlpha => D3D12_BLEND.D3D12_BLEND_DEST_ALPHA,
+        RhiBlendFactor.InvDstAlpha => D3D12_BLEND.D3D12_BLEND_INV_DEST_ALPHA,
+        RhiBlendFactor.BlendFactor => D3D12_BLEND.D3D12_BLEND_BLEND_FACTOR,
+        RhiBlendFactor.InvBlendFactor => D3D12_BLEND.D3D12_BLEND_INV_BLEND_FACTOR,
+        _ => D3D12_BLEND.D3D12_BLEND_ONE
+    };
+
+    private static D3D12_BLEND_OP ToD3D12BlendOp(RhiBlendOp op) => op switch
+    {
+        RhiBlendOp.Subtract => D3D12_BLEND_OP.D3D12_BLEND_OP_SUBTRACT,
+        RhiBlendOp.RevSubtract => D3D12_BLEND_OP.D3D12_BLEND_OP_REV_SUBTRACT,
+        RhiBlendOp.Min => D3D12_BLEND_OP.D3D12_BLEND_OP_MIN,
+        RhiBlendOp.Max => D3D12_BLEND_OP.D3D12_BLEND_OP_MAX,
+        _ => D3D12_BLEND_OP.D3D12_BLEND_OP_ADD
+    };
+
+    private static D3D12_RENDER_TARGET_BLEND_DESC ToD3D12RenderTargetBlend(in RhiBlendDesc b) => new()
+    {
+        BlendEnable = b.Enabled ? BOOL.TRUE : BOOL.FALSE,
+        LogicOpEnable = BOOL.FALSE,
+        SrcBlend = ToD3D12Blend(b.SrcColor),
+        DestBlend = ToD3D12Blend(b.DstColor),
+        BlendOp = ToD3D12BlendOp(b.ColorOp),
+        SrcBlendAlpha = ToD3D12Blend(b.SrcAlpha),
+        DestBlendAlpha = ToD3D12Blend(b.DstAlpha),
+        BlendOpAlpha = ToD3D12BlendOp(b.AlphaOp),
+        LogicOp = D3D12_LOGIC_OP.D3D12_LOGIC_OP_NOOP,
+        RenderTargetWriteMask = (byte)b.WriteMask
+    };
+
+    private static D3D12_BLEND_DESC CreateBlendDesc(
+        RhiBlendDesc[]? targetBlends,
+        RhiBlendDesc? blendState,
+        RhiBlendMode fallbackMode,
+        bool colorWriteEnabled,
+        int targetCount)
     {
         var desc = new D3D12_BLEND_DESC();
-        ref var rt = ref desc.RenderTarget[0];
-        rt.RenderTargetWriteMask = colorWriteEnabled
-            ? (byte)D3D12_COLOR_WRITE_ENABLE.D3D12_COLOR_WRITE_ENABLE_ALL
-            : (byte)0;
-        if (mode == RhiBlendMode.AlphaBlend)
+        if (targetBlends is { Length: > 0 })
         {
-            rt.BlendEnable = BOOL.TRUE;
-            rt.SrcBlend = D3D12_BLEND.D3D12_BLEND_SRC_ALPHA;
-            rt.DestBlend = D3D12_BLEND.D3D12_BLEND_INV_SRC_ALPHA;
-            rt.BlendOp = D3D12_BLEND_OP.D3D12_BLEND_OP_ADD;
-            rt.SrcBlendAlpha = D3D12_BLEND.D3D12_BLEND_ONE;
-            rt.DestBlendAlpha = D3D12_BLEND.D3D12_BLEND_INV_SRC_ALPHA;
-            rt.BlendOpAlpha = D3D12_BLEND_OP.D3D12_BLEND_OP_ADD;
+            bool independent = false;
+            for (int i = 1; i < targetBlends.Length; i++)
+            {
+                if (targetBlends[i] != targetBlends[0])
+                {
+                    independent = true;
+                    break;
+                }
+            }
+
+            if (independent)
+            {
+                desc.IndependentBlendEnable = BOOL.TRUE;
+                int count = System.Math.Min(8, System.Math.Max(targetCount, targetBlends.Length));
+                for (int i = 0; i < count; i++)
+                {
+                    RhiBlendDesc tb = i < targetBlends.Length ? targetBlends[i] : targetBlends[^1];
+                    desc.RenderTarget[i] = ToD3D12RenderTargetBlend(in tb);
+                }
+            }
+            else
+            {
+                desc.RenderTarget[0] = ToD3D12RenderTargetBlend(in targetBlends[0]);
+            }
+
+            return desc;
         }
-        else if (mode == RhiBlendMode.Additive)
-        {
-            rt.BlendEnable = BOOL.TRUE;
-            rt.SrcBlend = D3D12_BLEND.D3D12_BLEND_ONE;
-            rt.DestBlend = D3D12_BLEND.D3D12_BLEND_ONE;
-            rt.BlendOp = D3D12_BLEND_OP.D3D12_BLEND_OP_ADD;
-            rt.SrcBlendAlpha = D3D12_BLEND.D3D12_BLEND_ONE;
-            rt.DestBlendAlpha = D3D12_BLEND.D3D12_BLEND_ONE;
-            rt.BlendOpAlpha = D3D12_BLEND_OP.D3D12_BLEND_OP_ADD;
-        }
-        else if (mode == RhiBlendMode.PremultipliedAlpha)
-        {
-            rt.BlendEnable = BOOL.TRUE;
-            rt.SrcBlend = D3D12_BLEND.D3D12_BLEND_ONE;
-            rt.DestBlend = D3D12_BLEND.D3D12_BLEND_INV_SRC_ALPHA;
-            rt.BlendOp = D3D12_BLEND_OP.D3D12_BLEND_OP_ADD;
-            rt.SrcBlendAlpha = D3D12_BLEND.D3D12_BLEND_ONE;
-            rt.DestBlendAlpha = D3D12_BLEND.D3D12_BLEND_INV_SRC_ALPHA;
-            rt.BlendOpAlpha = D3D12_BLEND_OP.D3D12_BLEND_OP_ADD;
-        }
+
+        RhiBlendDesc resolved = blendState ?? RhiBlendDesc.FromMode(fallbackMode, colorWriteEnabled);
+        desc.RenderTarget[0] = ToD3D12RenderTargetBlend(in resolved);
         return desc;
     }
 

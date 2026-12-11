@@ -88,6 +88,7 @@ namespace Aibou.Shaders.Generator
             string? hlsl = null;
             string? wgsl = null;
             bool usesInt64 = false;
+            var bindingInfos = new List<BindingInfo>();
             if ((targets & 1) != 0)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -116,6 +117,35 @@ namespace Aibou.Shaders.Generator
                 }
 
                 context.AddRange(emitter.Diagnostics);
+
+                int stageMask = 0;
+                foreach (EntryInfo e in entryInfos)
+                {
+                    stageMask |= e.Stage switch
+                    {
+                        0 => 1, // Vertex
+                        1 => 2, // Fragment
+                        2 => 4, // Compute
+                        _ => 1,
+                    };
+                }
+
+                if (stageMask == 0)
+                {
+                    stageMask = 3; // AllGraphics
+                }
+
+                foreach (BindingInfo b in emitter.Bindings)
+                {
+                    // WebGPU prohibits read-write storage buffers in vertex stage visibility.
+                    int vis = b.Kind == 2 ? (stageMask & ~1) : stageMask;
+                    if (vis == 0)
+                    {
+                        vis = b.Kind == 2 ? 2 : 3;
+                    }
+
+                    bindingInfos.Add(b with { Visibility = vis });
+                }
             }
 
             return new ShaderResult(
@@ -130,6 +160,7 @@ namespace Aibou.Shaders.Generator
                 canEmit ? wgsl : null,
                 entryInfos.Any(e => e.Stage is 3 or 4) ? "6_5" : usesInt64 ? "6_6" : "6_0",
                 new EquatableArray<EntryInfo>(entryInfos.ToImmutableArray()),
+                new EquatableArray<BindingInfo>(bindingInfos.ToImmutableArray()),
                 new EquatableArray<DiagnosticInfo>(context.Diagnostics.ToImmutableArray()),
                 canEmit,
                 !template);
@@ -161,6 +192,7 @@ namespace Aibou.Shaders.Generator
 
             string? hlsl = null;
             string? wgsl = null;
+            IReadOnlyList<BindingInfo> moduleBindings = System.Array.Empty<BindingInfo>();
             if (hlslPath is not null)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -174,6 +206,7 @@ namespace Aibou.Shaders.Generator
                 cancellationToken.ThrowIfCancellationRequested();
                 var emitter = new ShaderEmitter(context, ShaderLanguage.Wgsl, new HashSet<IFieldSymbol>(SymbolEqualityComparer.Default), EmitMode.Module, wgslPath);
                 wgsl = emitter.EmitModule();
+                moduleBindings = emitter.Bindings;
                 context.AddRange(emitter.Diagnostics);
             }
 
@@ -189,6 +222,7 @@ namespace Aibou.Shaders.Generator
                 canEmit ? wgsl : null,
                 "6_0",
                 new EquatableArray<EntryInfo>(ImmutableArray<EntryInfo>.Empty),
+                new EquatableArray<BindingInfo>(moduleBindings.ToImmutableArray()),
                 new EquatableArray<DiagnosticInfo>(context.Diagnostics.ToImmutableArray()),
                 canEmit,
                 false);

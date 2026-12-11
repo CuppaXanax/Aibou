@@ -267,4 +267,65 @@ public sealed class MultiViewAndWebGpuTests
         device.Submit(cmd);
         Assert.Equal(1, bridge.BufferWrites);
     }
+
+    [Fact]
+    public void WebGpuCommandList_SetBlendConstant_AndExplicitLayoutsAndBindings_RoundTrip()
+    {
+        var bridge = new NullWebGpuBridge();
+        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions
+        {
+            InitialWidth = 320,
+            InitialHeight = 180,
+            Bridge = bridge
+        });
+
+        RhiBindGroupLayoutEntry[] bindings =
+        [
+            new(0, 0, RhiBindingKind.UniformBuffer, RhiBindingSampleType.None, RhiBindingVisibility.AllGraphics, HasDynamicOffset: true),
+            new(1, 0, RhiBindingKind.Texture2D, RhiBindingSampleType.Float, RhiBindingVisibility.Fragment),
+            new(1, 1, RhiBindingKind.Sampler, RhiBindingSampleType.None, RhiBindingVisibility.Fragment),
+        ];
+
+        RhiVertexElement[] customLayout =
+        [
+            new("POSITION", 0, RhiVertexFormat.Float3, 0, Location: 0),
+            new("COLOR", 0, RhiVertexFormat.UNorm8x4, 12, Location: 1),
+            new("TEXCOORD", 0, RhiVertexFormat.UNorm16x2, 16, Location: 2),
+        ];
+
+        RhiPipelineHandle pso = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        {
+            VertexShaderBytecode = Encoding.UTF8.GetBytes("/* wgsl */"),
+            PixelShaderBytecode = Encoding.UTF8.GetBytes("/* wgsl */"),
+            VertexLayout = customLayout,
+            VertexStrideBytes = 20,
+            ColorTargetFormats = [RhiFormat.R8G8B8A8_UNorm],
+            BlendState = RhiBlendDesc.ConstantAlpha,
+            Bindings = bindings,
+            DebugName = "Wave1CustomWebGpuPso"
+        });
+
+        Assert.True(pso.IsValid);
+        Assert.NotNull(bridge.LastGraphicsPipelineDesc);
+        Assert.Equal(20u, bridge.LastGraphicsPipelineDesc!.VertexStrideBytes);
+        Assert.Equal(3, bridge.LastGraphicsPipelineDesc.VertexLayout.Length);
+        Assert.Equal(RhiVertexFormat.UNorm8x4, bridge.LastGraphicsPipelineDesc.VertexLayout[1].Format);
+        Assert.Equal(RhiVertexFormat.UNorm16x2, bridge.LastGraphicsPipelineDesc.VertexLayout[2].Format);
+        Assert.Equal(RhiBlendDesc.ConstantAlpha, bridge.LastGraphicsPipelineDesc.BlendState);
+        Assert.Equal(3, bridge.LastGraphicsPipelineDesc.Bindings!.Length);
+
+        device.BeginFrame();
+        var cmd = device.AcquireCommandList(RhiQueueType.Graphics);
+        RhiTextureHandle back = device.GetBackBufferTexture();
+        cmd.SetRenderTargets([back], RhiTextureHandle.Invalid);
+        cmd.ClearRenderTarget(back, new Color4(0, 0, 0, 1));
+        cmd.SetPipeline(pso);
+        var expectedFactor = new Color4(0.25f, 0.5f, 0.75f, 0.5f);
+        cmd.SetBlendConstant(expectedFactor);
+        cmd.DrawIndexedInstanced(3, 1, 0, 0, 0);
+        device.Submit(cmd);
+
+        Assert.Equal(1, bridge.RecordedBlendConstants);
+        Assert.Equal(expectedFactor, bridge.LastBlendConstant);
+    }
 }

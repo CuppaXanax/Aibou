@@ -1,4 +1,6 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Aibou.Content.Assets;
 using Aibou.Rhi;
 
 namespace Aibou.Rendering.Shaders;
@@ -30,12 +32,14 @@ public sealed class PipelineVariantCache
 
     private static readonly RhiVertexElement[] StandardVertexLayout =
     [
-        new("POSITION", 0, RhiVertexFormat.Float3, 0),
-        new("NORMAL", 0, RhiVertexFormat.Float3, 12),
-        new("TEXCOORD", 0, RhiVertexFormat.Float2, 24),
-        new("TANGENT", 0, RhiVertexFormat.Float4, 32),
-        new("BLENDINDICES", 0, RhiVertexFormat.UInt4, 48),
-        new("BLENDWEIGHT", 0, RhiVertexFormat.Float4, 64)
+        new("POSITION", 0, RhiVertexFormat.Float3, 0, Location: 0),
+        new("NORMAL", 0, RhiVertexFormat.Float3, 12, Location: 1),
+        new("TEXCOORD", 0, RhiVertexFormat.Float2, 24, Location: 2),
+        new("TANGENT", 0, RhiVertexFormat.Float4, 32, Location: 3),
+        new("BLENDINDICES", 0, RhiVertexFormat.UInt4, 48, Location: 4),
+        new("BLENDWEIGHT", 0, RhiVertexFormat.Float4, 64, Location: 5),
+        new("COLOR", 0, RhiVertexFormat.Float4, 80, Location: 6),
+        new("TEXCOORD", 1, RhiVertexFormat.Float2, 96, Location: 7)
     ];
 
     private static readonly RhiFormat[] ForwardMainFormats =
@@ -264,6 +268,7 @@ public sealed class PipelineVariantCache
             VertexShaderBytecode = vsBytes,
             PixelShaderBytecode = psBytes,
             VertexLayout = StandardVertexLayout,
+            VertexStrideBytes = (uint)Unsafe.SizeOf<AibouVertex>(),
             ColorTargetFormats = colorFormats,
             DepthTargetFormat = depthFormat,
             CullMode = key.State.CullMode,

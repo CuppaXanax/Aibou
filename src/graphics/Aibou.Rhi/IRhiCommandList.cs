@@ -14,6 +14,13 @@ public interface IRhiCommandList
     void SetScissor(in RhiScissorRect scissor);
     void SetPipeline(RhiPipelineHandle pipeline);
     void SetStencilReference(uint reference);
+
+    /// <summary>
+    /// Sets the RGBA constant blend factor used by <see cref="RhiBlendFactor.BlendFactor"/> and <see cref="RhiBlendFactor.InvBlendFactor"/>.
+    /// </summary>
+    /// <param name="factor">The RGBA constant blend color.</param>
+    void SetBlendConstant(Color4 factor);
+
     void SetRootConstants(uint rootSlot, ReadOnlySpan<uint> values);
     void SetConstantBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0);
     void SetShaderResourceBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0);

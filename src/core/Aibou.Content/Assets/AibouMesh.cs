@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Aibou.Core.Math;
 
@@ -12,5 +13,5 @@ public sealed class AibouMesh
     public MeshLod[] Lods { get; init; } = [];
     public BoundingBox Bounds { get; init; }
     public AibouMorphTarget[] MorphTargets { get; init; } = [];
-    public long EstimatedCpuBytes => Vertices.Length * 72L + Indices.Length * 4L;
+    public long EstimatedCpuBytes => Vertices.Length * (long)Unsafe.SizeOf<AibouVertex>() + Indices.Length * 4L;
 }

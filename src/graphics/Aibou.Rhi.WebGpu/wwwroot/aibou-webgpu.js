@@ -23,6 +23,8 @@ const fullscreenGroup1BindGroups = new Map();
 const pipelines = new Map();
 const pipelineKinds = new Map();
 const computePipelines = new Map();
+const dynamicBindGroupLayouts = new Map();
+const dynamicPipelineLayouts = new Map();
 
 let linearSampler = null;
 let pointClampSampler = null;
@@ -84,6 +86,23 @@ const FORMAT_MAP = {
 const COMPARE_MAP = ['never', 'less', 'equal', 'less-equal', 'greater', 'not-equal', 'greater-equal', 'always'];
 const STENCIL_OP_MAP = ['keep', 'zero', 'replace', 'increment-clamp', 'decrement-clamp', 'invert', 'increment-wrap', 'decrement-wrap'];
 const CULL_MAP = ['none', 'front', 'back'];
+const VERTEX_FORMAT_MAP = ['float32x2', 'float32x3', 'float32x4', 'uint32x4', 'unorm8x4', 'unorm16x2'];
+const BLEND_FACTOR_MAP = [
+    'zero',
+    'one',
+    'src',
+    'one-minus-src',
+    'src-alpha',
+    'one-minus-src-alpha',
+    'dst',
+    'one-minus-dst',
+    'dst-alpha',
+    'one-minus-dst-alpha',
+    'constant',
+    'one-minus-constant',
+];
+const BLEND_OP_MAP = ['add', 'subtract', 'reverse-subtract', 'min', 'max'];
+const SAMPLE_TYPE_MAP = [null, 'float', 'unfilterable-float', 'depth', 'sint', 'uint'];
 
 // The fallback cube WGSL is authored in C# ([AibouShader]) by the host and supplied via setFallbackShader().
 
@@ -466,64 +485,159 @@ export function writeTexture2D(handle, rgbaView, width, height) {
     );
 }
 
-function getVertexBuffersLayout(layoutId) {
-    if (layoutId === 1) {
-        return [{
-            arrayStride: 48,
-            attributes: [
-                { shaderLocation: 0, offset: 0, format: 'float32x3' },
-                { shaderLocation: 1, offset: 12, format: 'float32x3' },
-                { shaderLocation: 2, offset: 24, format: 'float32x2' },
-                { shaderLocation: 3, offset: 32, format: 'float32x4' },
-            ],
-        }];
+function decodeVertexBuffersLayout(vertexElementsView, vertexStrideBytes) {
+    if (!vertexElementsView || vertexElementsView.byteLength === 0) {
+        return { buffers: [], elementCount: 0 };
     }
-    if (layoutId === 2) {
-        return [{
-            arrayStride: 80,
-            attributes: [
-                { shaderLocation: 0, offset: 0, format: 'float32x3' },
-                { shaderLocation: 1, offset: 12, format: 'float32x3' },
-                { shaderLocation: 2, offset: 24, format: 'float32x2' },
-                { shaderLocation: 3, offset: 32, format: 'float32x4' },
-                { shaderLocation: 4, offset: 48, format: 'uint32x4' },
-                { shaderLocation: 5, offset: 64, format: 'float32x4' },
-            ],
-        }];
+    const bytes = copyMemoryViewToScratch(vertexElementsView, false);
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const elementCount = Math.floor(bytes.byteLength / 8);
+    const attributes = [];
+    for (let i = 0; i < elementCount; i++) {
+        const off = i * 8;
+        const shaderLocation = dv.getUint16(off, true);
+        const fmtId = bytes[off + 2];
+        const offset = dv.getUint32(off + 4, true);
+        attributes.push({
+            shaderLocation,
+            offset,
+            format: VERTEX_FORMAT_MAP[fmtId] || 'float32x3',
+        });
     }
-    if (layoutId === 3) {
-        return [{
-            arrayStride: 32,
-            attributes: [
-                { shaderLocation: 0, offset: 0, format: 'float32x2' },
-                { shaderLocation: 1, offset: 8, format: 'float32x2' },
-                { shaderLocation: 2, offset: 16, format: 'float32x4' },
-            ],
-        }];
+    return {
+        buffers: [{ arrayStride: vertexStrideBytes, attributes }],
+        elementCount,
+    };
+}
+
+function decodeTargetBlends(targetBlendsView) {
+    const result = [];
+    if (!targetBlendsView || targetBlendsView.byteLength === 0) return result;
+    const bytes = copyMemoryViewToScratch(targetBlendsView, false);
+    const count = Math.floor(bytes.byteLength / 8);
+    for (let i = 0; i < count; i++) {
+        const off = i * 8;
+        const enabled = bytes[off] !== 0;
+        const writeMask = bytes[off + 7];
+        const colorOp = BLEND_OP_MAP[bytes[off + 3]] || 'add';
+        const alphaOp = BLEND_OP_MAP[bytes[off + 6]] || 'add';
+        const colorMinMax = colorOp === 'min' || colorOp === 'max';
+        const alphaMinMax = alphaOp === 'min' || alphaOp === 'max';
+        const blend = enabled
+            ? {
+                color: {
+                    srcFactor: colorMinMax ? 'one' : (BLEND_FACTOR_MAP[bytes[off + 1]] || 'one'),
+                    dstFactor: colorMinMax ? 'one' : (BLEND_FACTOR_MAP[bytes[off + 2]] || 'zero'),
+                    operation: colorOp,
+                },
+                alpha: {
+                    srcFactor: alphaMinMax ? 'one' : (BLEND_FACTOR_MAP[bytes[off + 4]] || 'one'),
+                    dstFactor: alphaMinMax ? 'one' : (BLEND_FACTOR_MAP[bytes[off + 5]] || 'zero'),
+                    operation: alphaOp,
+                },
+            }
+            : undefined;
+        result.push({ writeMask, blend });
     }
-    return [];
+    return result;
+}
+
+const SAMPLER_TYPE_MAP = [null, 'filtering', 'non-filtering', 'comparison'];
+
+function getOrCreateDynamicPipelineLayout(bindingEntriesView) {
+    if (!gpuDevice || !bindingEntriesView || bindingEntriesView.byteLength === 0) return null;
+    const bytes = copyMemoryViewToScratch(bindingEntriesView, false);
+    const count = Math.floor(bytes.byteLength / 7);
+    if (count === 0) return null;
+
+    const groups = new Map();
+    let maxGroup = 0;
+    for (let i = 0; i < count; i++) {
+        const off = i * 7;
+        const group = bytes[off];
+        const binding = bytes[off + 1];
+        const kind = bytes[off + 2];
+        const sampleType = bytes[off + 3];
+        const visBits = bytes[off + 4];
+        const hasDynamicOffset = bytes[off + 5] !== 0;
+        const samplerType = bytes[off + 6];
+        if (group > maxGroup) maxGroup = group;
+
+        let visibility = 0;
+        if ((visBits & 1) !== 0) visibility |= GPUShaderStage.VERTEX;
+        if ((visBits & 2) !== 0) visibility |= GPUShaderStage.FRAGMENT;
+        if ((visBits & 4) !== 0) visibility |= GPUShaderStage.COMPUTE;
+        if (visibility === 0) visibility = GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT;
+
+        const entry = { binding, visibility };
+        if (kind === 0) {
+            entry.buffer = { type: 'uniform', hasDynamicOffset };
+        } else if (kind === 1) {
+            entry.buffer = { type: 'read-only-storage', hasDynamicOffset };
+        } else if (kind === 2) {
+            entry.buffer = { type: 'storage', hasDynamicOffset };
+        } else if (kind === 3) {
+            entry.texture = { sampleType: SAMPLE_TYPE_MAP[sampleType] || 'float' };
+        } else if (kind === 4) {
+            entry.texture = { sampleType: 'depth' };
+        } else if (kind === 5) {
+            entry.sampler = { type: SAMPLER_TYPE_MAP[samplerType] || 'filtering' };
+        } else if (kind === 6) {
+            entry.sampler = { type: SAMPLER_TYPE_MAP[samplerType] || 'comparison' };
+        } else {
+            continue;
+        }
+
+        let list = groups.get(group);
+        if (!list) { list = []; groups.set(group, list); }
+        list.push({
+            entry,
+            key: `${binding}:${kind}:${sampleType}:${samplerType}:${visibility}:${hasDynamicOffset ? 1 : 0}`,
+        });
+    }
+
+    const groupLayouts = [];
+    const layoutKeys = [];
+    for (let g = 0; g <= maxGroup; g++) {
+        const items = groups.get(g) || [];
+        items.sort((a, b) => a.entry.binding - b.entry.binding);
+        const groupKey = items.map(x => x.key).join('|');
+        let bgl = dynamicBindGroupLayouts.get(groupKey);
+        if (!bgl) {
+            bgl = gpuDevice.createBindGroupLayout({ entries: items.map(x => x.entry) });
+            dynamicBindGroupLayouts.set(groupKey, bgl);
+        }
+        groupLayouts.push(bgl);
+        layoutKeys.push(groupKey);
+    }
+
+    const pipelineKey = layoutKeys.join(';');
+    let pipelineLayout = dynamicPipelineLayouts.get(pipelineKey);
+    if (!pipelineLayout) {
+        pipelineLayout = gpuDevice.createPipelineLayout({ bindGroupLayouts: groupLayouts });
+        dynamicPipelineLayouts.set(pipelineKey, pipelineLayout);
+    }
+    return pipelineLayout;
 }
 
 export function createGraphicsPipeline(
-    handle, wgslCode, vsEntry, fsEntry, vertexLayout,
+    handle, wgslCode, vsEntry, fsEntry, vertexElementsView, vertexStrideBytes,
     colorFormat0, colorFormat1, colorFormat2, colorFormat3,
-    depthFormat, cullMode, blendMode, depthMode, stencilFlags, stencilMasks, colorWriteEnabled, bindingModel) {
+    depthFormat, cullMode, targetBlendsView, depthMode, stencilFlags, stencilMasks, bindingModel, bindingEntriesView) {
     if (!gpuDevice || !wgslCode) return;
 
     const module = gpuDevice.createShaderModule({ code: wgslCode });
-    const targets = [];
-    const writeMask = colorWriteEnabled ? GPUColorWrite.ALL : 0;
-    const blend = blendMode === 1
-        ? { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' } }
-        : blendMode === 2
-            ? { color: { srcFactor: 'one', dstFactor: 'one', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one', operation: 'add' } }
-            : blendMode === 3
-                ? { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' } }
-                : undefined;
+    const decodedVertex = decodeVertexBuffersLayout(vertexElementsView, vertexStrideBytes);
+    const decodedBlends = decodeTargetBlends(targetBlendsView);
 
-    for (const fmtId of [colorFormat0, colorFormat1, colorFormat2, colorFormat3]) {
-        const fmt = FORMAT_MAP[fmtId];
-        if (fmt) targets.push({ format: fmt, writeMask, blend });
+    const targets = [];
+    const formatIds = [colorFormat0, colorFormat1, colorFormat2, colorFormat3];
+    for (let i = 0; i < formatIds.length; i++) {
+        const fmt = FORMAT_MAP[formatIds[i]];
+        if (fmt) {
+            const tb = decodedBlends[i] || decodedBlends[decodedBlends.length - 1] || { writeMask: GPUColorWrite.ALL, blend: undefined };
+            targets.push({ format: fmt, writeMask: tb.writeMask, blend: tb.blend });
+        }
     }
 
     const depthFmt = FORMAT_MAP[depthFormat];
@@ -545,8 +659,10 @@ export function createGraphicsPipeline(
     }
 
     let kind;
-    let layout;
-    if (bindingModel === 3) {
+    let layout = getOrCreateDynamicPipelineLayout(bindingEntriesView);
+    if (layout) {
+        kind = bindingModel === 3 ? 'fullscreen' : bindingModel === 2 ? 'post' : 'main';
+    } else if (bindingModel === 3) {
         kind = 'fullscreen';
         layout = fullscreenPipelineLayout;
     } else if (bindingModel === 2) {
@@ -556,7 +672,7 @@ export function createGraphicsPipeline(
         kind = 'main';
         layout = mainPipelineLayout;
     } else {
-        const isPost = vertexLayout === 0 || vertexLayout === 3;
+        const isPost = decodedVertex.elementCount === 0 || decodedVertex.elementCount === 3;
         kind = isPost ? 'post' : 'main';
         layout = isPost ? postPipelineLayout : mainPipelineLayout;
     }
@@ -566,7 +682,7 @@ export function createGraphicsPipeline(
         vertex: {
             module,
             entryPoint: vsEntry || 'VSMain',
-            buffers: getVertexBuffersLayout(vertexLayout),
+            buffers: decodedVertex.buffers,
         },
         fragment: targets.length > 0 ? { module, entryPoint: fsEntry || 'PSMain', targets } : undefined,
         primitive: { topology: 'triangle-list', frontFace: 'ccw', cullMode: CULL_MAP[cullMode] || 'back' },
@@ -576,10 +692,11 @@ export function createGraphicsPipeline(
     pipelineKinds.set(handle, kind);
 }
 
-export function createComputePipeline(handle, wgslCode, entryPoint) {
+export function createComputePipeline(handle, wgslCode, entryPoint, bindingEntriesView) {
     if (!gpuDevice || !wgslCode) return;
     const module = gpuDevice.createShaderModule({ code: wgslCode });
-    computePipelines.set(handle, gpuDevice.createComputePipeline({ layout: 'auto', compute: { module, entryPoint: entryPoint || 'CSMain' } }));
+    const layout = getOrCreateDynamicPipelineLayout(bindingEntriesView) || 'auto';
+    computePipelines.set(handle, gpuDevice.createComputePipeline({ layout, compute: { module, entryPoint: entryPoint || 'CSMain' } }));
 }
 
 export function destroyPipeline(handle) {
@@ -799,6 +916,7 @@ function passUsesExplicitPipeline(dv, startPos) {
             case 13: p += 9; break;
             case 14: return false; // DrawIndexedInstanced before SetPipeline -> fallback cube pipeline
             case 15: return false;
+            case 22: p += 16; break; // SetBlendConstant
             default: return false;
         }
     }
@@ -1109,6 +1227,15 @@ export function submitCommandStream(streamView) {
             case 21: // CopyTexture
                 pos += 8;
                 break;
+            case 22: { // SetBlendConstant
+                const r = dv.getFloat32(pos, true);
+                const g = dv.getFloat32(pos + 4, true);
+                const b = dv.getFloat32(pos + 8, true);
+                const a = dv.getFloat32(pos + 12, true);
+                pos += 16;
+                if (pass) pass.setBlendConstant({ r, g, b, a });
+                break;
+            }
             default:
                 pos = dv.byteLength;
                 break;

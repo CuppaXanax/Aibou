@@ -38,6 +38,8 @@ internal sealed class WebGpuCommandList : IRhiCommandList
     private uint _pendingPipeline;
     private bool _hasPendingStencilRef;
     private uint _pendingStencilRef;
+    private bool _hasPendingBlendConstant;
+    private Color4 _pendingBlendConstant;
     private bool _hasPendingRootConstants;
     private uint _pendingRootConstSlot;
     private uint _pendingRootConstOffset;
@@ -92,6 +94,7 @@ internal sealed class WebGpuCommandList : IRhiCommandList
         _hasPendingScissor = false;
         _hasPendingPipeline = false;
         _hasPendingStencilRef = false;
+        _hasPendingBlendConstant = false;
         _hasPendingRootConstants = false;
         for (int i = 0; i < _hasPendingCb.Length; i++) _hasPendingCb[i] = false;
         for (int i = 0; i < _hasPendingSrv.Length; i++) _hasPendingSrv[i] = false;
@@ -220,6 +223,19 @@ internal sealed class WebGpuCommandList : IRhiCommandList
         {
             _hasPendingStencilRef = true;
             _pendingStencilRef = reference;
+        }
+    }
+
+    public void SetBlendConstant(Color4 factor)
+    {
+        if (_renderPassOpen)
+        {
+            EmitBlendConstant(factor);
+        }
+        else
+        {
+            _hasPendingBlendConstant = true;
+            _pendingBlendConstant = factor;
         }
     }
 
@@ -426,6 +442,7 @@ internal sealed class WebGpuCommandList : IRhiCommandList
         if (_hasPendingScissor) { EmitScissor(in _pendingScissor); _hasPendingScissor = false; }
         if (_hasPendingPipeline) { EmitPipeline(_pendingPipeline); _hasPendingPipeline = false; }
         if (_hasPendingStencilRef) { EmitStencilReference(_pendingStencilRef); _hasPendingStencilRef = false; }
+        if (_hasPendingBlendConstant) { EmitBlendConstant(_pendingBlendConstant); _hasPendingBlendConstant = false; }
         if (_hasPendingRootConstants) { EmitRootConstants(_pendingRootConstSlot, _pendingRootConstOffset, _pendingRootConstLength); _hasPendingRootConstants = false; }
         for (int i = 0; i < _hasPendingCb.Length; i++)
         {
@@ -539,6 +556,16 @@ internal sealed class WebGpuCommandList : IRhiCommandList
         EnsureCapacity(5);
         _stream[_writePos++] = (byte)WebGpuCommandOpcode.SetStencilReference;
         WriteUInt32(reference);
+    }
+
+    private void EmitBlendConstant(Color4 factor)
+    {
+        EnsureCapacity(17);
+        _stream[_writePos++] = (byte)WebGpuCommandOpcode.SetBlendConstant;
+        WriteFloat(factor.R);
+        WriteFloat(factor.G);
+        WriteFloat(factor.B);
+        WriteFloat(factor.A);
     }
 
     private void EmitRootConstants(uint rootSlot, uint ringOffset, uint byteLength)

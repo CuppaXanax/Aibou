@@ -138,6 +138,9 @@ internal static partial class SurfaceModule
         /// <summary>The primary texture coordinate.</summary>
         public Float2 TexCoord;
 
+        /// <summary>The secondary texture coordinate.</summary>
+        public Float2 TexCoord1;
+
         /// <summary>The vertex color.</summary>
         public Float4 VertexColor;
 

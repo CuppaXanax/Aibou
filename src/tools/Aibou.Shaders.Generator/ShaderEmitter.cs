@@ -82,6 +82,7 @@ namespace Aibou.Shaders.Generator
         private readonly List<DiagnosticInfo> _diagnostics = new();
         private readonly HashSet<string> _diagnosticKeys = new(StringComparer.Ordinal);
         private readonly List<string> _includes = new();
+        private readonly Dictionary<(int Group, int Binding), BindingInfo> _bindings = new();
 
         public ShaderEmitter(TranslationContext context, ShaderLanguage language, HashSet<IFieldSymbol> atomicFields, EmitMode mode = EmitMode.Flatten, string? ownPath = null)
         {
@@ -122,6 +123,11 @@ namespace Aibou.Shaders.Generator
         public bool UsesInt64 { get; set; }
 
         public IReadOnlyList<DiagnosticInfo> Diagnostics => _diagnostics;
+
+        public IReadOnlyList<BindingInfo> Bindings => _bindings.Values
+            .OrderBy(static b => b.Group)
+            .ThenBy(static b => b.Binding)
+            .ToList();
 
         public void Report(string id, string message, Location? location)
         {
@@ -711,6 +717,7 @@ namespace Aibou.Shaders.Generator
                     if (IsWgsl)
                     {
                         RequestStruct(type.Symbol, location);
+                        RecordWgslBinding(field, kind: 0, sampleType: 0);
                     }
 
                     foreach (IFieldSymbol member in InstanceFields(type.Symbol))
@@ -727,6 +734,10 @@ namespace Aibou.Shaders.Generator
                 if (!TranslationContext.HasAttribute(field, IsHlsl ? "HlslBindingAttribute" : "WgslBindingAttribute"))
                 {
                     Unsupported("The resource '" + field.Name + "' has no " + (IsHlsl ? "[HlslBinding]" : "[WgslBinding]") + " and is not available in this language", location);
+                }
+                else if (IsWgsl)
+                {
+                    RecordResourceWgslBinding(field, type);
                 }
 
                 return new GlobalInfo(GlobalKind.Resource, name, type);
@@ -768,6 +779,7 @@ namespace Aibou.Shaders.Generator
             {
                 string structName = RequestStruct(type.Symbol, location);
                 writer.Line(WgslBinding(field, location) + "var<uniform> " + info.Name + " : " + structName + ";");
+                RecordWgslBinding(field, kind: 0, sampleType: 0);
             }
 
             foreach (IFieldSymbol member in InstanceFields(type.Symbol))
@@ -820,6 +832,7 @@ namespace Aibou.Shaders.Generator
             }
 
             string binding = WgslBinding(field, location);
+            RecordResourceWgslBinding(field, resource);
             switch (resource.Kind)
             {
                 case ShaderTypeKind.StructuredBuffer:
@@ -929,6 +942,83 @@ namespace Aibou.Shaders.Generator
             }
 
             return "@group(" + attribute.ConstructorArguments[0].Value + ") @binding(" + attribute.ConstructorArguments[1].Value + ") ";
+        }
+
+        private void RecordResourceWgslBinding(IFieldSymbol field, ShaderType resource)
+        {
+            if (resource.Kind == ShaderTypeKind.Bindless && resource.Element is not null)
+            {
+                resource = resource.Element;
+            }
+
+            int kind;
+            int sampleType = 0;
+            int samplerType = 0;
+            switch (resource.Kind)
+            {
+                case ShaderTypeKind.StructuredBuffer:
+                    kind = 1;
+                    break;
+                case ShaderTypeKind.RwStructuredBuffer:
+                    kind = 2;
+                    break;
+                case ShaderTypeKind.Texture2D:
+                    kind = 3;
+                    sampleType = resource.Scalar switch
+                    {
+                        ShaderTypeKind.Int => 4,
+                        ShaderTypeKind.UInt => 5,
+                        _ => 1,
+                    };
+                    break;
+                case ShaderTypeKind.DepthTexture2D:
+                    kind = 4;
+                    sampleType = 3;
+                    break;
+                case ShaderTypeKind.Sampler:
+                    kind = 5;
+                    samplerType = 1;
+                    break;
+                case ShaderTypeKind.ComparisonSampler:
+                    kind = 6;
+                    samplerType = 3;
+                    break;
+                default:
+                    return;
+            }
+
+            RecordWgslBinding(field, kind, sampleType, samplerType);
+        }
+
+        private void RecordWgslBinding(IFieldSymbol field, int kind, int sampleType, int samplerType = 0)
+        {
+            AttributeData? attribute = TranslationContext.GetAttribute(field, "WgslBindingAttribute");
+            if (attribute is null || attribute.ConstructorArguments.Length < 2)
+            {
+                return;
+            }
+
+            int group = attribute.ConstructorArguments[0].Value is int g ? g : 0;
+            int binding = attribute.ConstructorArguments[1].Value is int b ? b : 0;
+            bool hasDynamicOffset = false;
+
+            foreach (KeyValuePair<string, TypedConstant> named in attribute.NamedArguments)
+            {
+                if (named.Key == "HasDynamicOffset" && named.Value.Value is bool dyn)
+                {
+                    hasDynamicOffset = dyn;
+                }
+                else if (named.Key == "SampleType" && named.Value.Value is int st && st != 0)
+                {
+                    sampleType = st;
+                }
+                else if (named.Key == "SamplerType" && named.Value.Value is int smt && smt != 0)
+                {
+                    samplerType = smt;
+                }
+            }
+
+            _bindings[(group, binding)] = new BindingInfo(group, binding, kind, sampleType, samplerType, Visibility: 3, hasDynamicOffset);
         }
 
         // ---------------------------------------------------------------- functions

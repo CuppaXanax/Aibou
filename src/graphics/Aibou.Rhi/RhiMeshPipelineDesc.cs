@@ -41,6 +41,16 @@ public sealed record RhiMeshPipelineDesc
     public RhiBlendMode BlendMode { get; init; } = RhiBlendMode.Opaque;
 
     /// <summary>
+    /// Optional explicit blend descriptor applied to all color targets when <see cref="TargetBlends"/> is not specified.
+    /// </summary>
+    public RhiBlendDesc? BlendState { get; init; }
+
+    /// <summary>
+    /// Optional per-target blend descriptors enabling independent blend state across multiple render targets.
+    /// </summary>
+    public RhiBlendDesc[]? TargetBlends { get; init; }
+
+    /// <summary>
     /// Depth test and write mode.
     /// </summary>
     public RhiDepthMode DepthMode { get; init; } = RhiDepthMode.ReadWriteLessEqual;

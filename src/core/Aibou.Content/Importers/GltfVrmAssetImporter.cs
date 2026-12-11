@@ -283,8 +283,14 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
             ? ReadVec3Array(root, normAcc.GetInt32(), bin)
             : CreateDefaultNormals(positions.Length);
         Vector2[] uvs = attrs.TryGetProperty("TEXCOORD_0", out var uvAcc)
-            ? ReadVec2Array(root, uvAcc.GetInt32(), bin)
+            ? ReadTexCoordArray(root, uvAcc.GetInt32(), bin)
             : new Vector2[positions.Length];
+        Vector2[]? uvs1 = attrs.TryGetProperty("TEXCOORD_1", out var uv1Acc)
+            ? ReadTexCoordArray(root, uv1Acc.GetInt32(), bin)
+            : null;
+        Vector4[]? colors = attrs.TryGetProperty("COLOR_0", out var colorAcc)
+            ? ReadColorArray(root, colorAcc.GetInt32(), bin)
+            : null;
 
         uint[]? joints = attrs.TryGetProperty("JOINTS_0", out var jAcc)
             ? ReadJointsUInt4(root, jAcc.GetInt32(), bin)
@@ -306,7 +312,9 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
                 BoneIndex1 = joints != null ? joints[i * 4 + 1] : 0,
                 BoneIndex2 = joints != null ? joints[i * 4 + 2] : 0,
                 BoneIndex3 = joints != null ? joints[i * 4 + 3] : 0,
-                BoneWeights = weights != null ? weights[i] : new Vector4(1, 0, 0, 0)
+                BoneWeights = weights != null ? weights[i] : new Vector4(1, 0, 0, 0),
+                Color = colors != null ? colors[i] : Vector4.One,
+                TexCoord1 = uvs1 != null ? uvs1[i] : Vector2.Zero
             };
         }
 
@@ -572,6 +580,113 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
         var res = new Vector4[count];
         for (int i = 0; i < count; i++) res[i] = MemoryMarshal.Read<Vector4>(slice.Slice(i * stride, 16));
         return res;
+    }
+
+    private static Vector2[] ReadTexCoordArray(JsonElement root, int accIdx, ReadOnlySpan<byte> bin)
+    {
+        var slice = GetAccessorSlice(root, accIdx, bin, out int count, out int compType, out int stride);
+        if (compType == 5126) // FLOAT
+        {
+            if (stride == 0 || stride == 8) return MemoryMarshal.Cast<byte, Vector2>(slice)[..count].ToArray();
+            var res = new Vector2[count];
+            for (int i = 0; i < count; i++) res[i] = MemoryMarshal.Read<Vector2>(slice.Slice(i * stride, 8));
+            return res;
+        }
+
+        var result = new Vector2[count];
+        if (compType == 5121) // UNSIGNED_BYTE (normalized 0..255)
+        {
+            int step = stride > 0 ? stride : 2;
+            const float inv = 1.0f / 255.0f;
+            for (int i = 0; i < count; i++)
+            {
+                int o = i * step;
+                result[i] = new Vector2(slice[o] * inv, slice[o + 1] * inv);
+            }
+            return result;
+        }
+
+        if (compType == 5123) // UNSIGNED_SHORT (normalized 0..65535)
+        {
+            int step = stride > 0 ? stride : 4;
+            const float inv = 1.0f / 65535.0f;
+            for (int i = 0; i < count; i++)
+            {
+                int o = i * step;
+                ushort u = MemoryMarshal.Read<ushort>(slice.Slice(o, 2));
+                ushort v = MemoryMarshal.Read<ushort>(slice.Slice(o + 2, 2));
+                result[i] = new Vector2(u * inv, v * inv);
+            }
+            return result;
+        }
+
+        throw new InvalidDataException($"Unsupported glTF TEXCOORD componentType {compType}.");
+    }
+
+    private static Vector4[] ReadColorArray(JsonElement root, int accIdx, ReadOnlySpan<byte> bin)
+    {
+        var acc = root.GetProperty("accessors")[accIdx];
+        string accType = acc.GetProperty("type").GetString() ?? "VEC4";
+        bool isVec3 = string.Equals(accType, "VEC3", StringComparison.Ordinal);
+        int components = isVec3 ? 3 : 4;
+
+        var slice = GetAccessorSlice(root, accIdx, bin, out int count, out int compType, out int stride);
+        var result = new Vector4[count];
+
+        if (compType == 5126) // FLOAT
+        {
+            if (!isVec3 && (stride == 0 || stride == 16))
+            {
+                return MemoryMarshal.Cast<byte, Vector4>(slice)[..count].ToArray();
+            }
+
+            int elemBytes = components * 4;
+            int step = stride > 0 ? stride : elemBytes;
+            for (int i = 0; i < count; i++)
+            {
+                int o = i * step;
+                float r = MemoryMarshal.Read<float>(slice.Slice(o, 4));
+                float g = MemoryMarshal.Read<float>(slice.Slice(o + 4, 4));
+                float b = MemoryMarshal.Read<float>(slice.Slice(o + 8, 4));
+                float a = isVec3 ? 1.0f : MemoryMarshal.Read<float>(slice.Slice(o + 12, 4));
+                result[i] = new Vector4(r, g, b, a);
+            }
+            return result;
+        }
+
+        if (compType == 5121) // UNSIGNED_BYTE (normalized 0..255)
+        {
+            int step = stride > 0 ? stride : components;
+            const float inv = 1.0f / 255.0f;
+            for (int i = 0; i < count; i++)
+            {
+                int o = i * step;
+                float r = slice[o] * inv;
+                float g = slice[o + 1] * inv;
+                float b = slice[o + 2] * inv;
+                float a = isVec3 ? 1.0f : slice[o + 3] * inv;
+                result[i] = new Vector4(r, g, b, a);
+            }
+            return result;
+        }
+
+        if (compType == 5123) // UNSIGNED_SHORT (normalized 0..65535)
+        {
+            int step = stride > 0 ? stride : components * 2;
+            const float inv = 1.0f / 65535.0f;
+            for (int i = 0; i < count; i++)
+            {
+                int o = i * step;
+                float r = MemoryMarshal.Read<ushort>(slice.Slice(o, 2)) * inv;
+                float g = MemoryMarshal.Read<ushort>(slice.Slice(o + 2, 2)) * inv;
+                float b = MemoryMarshal.Read<ushort>(slice.Slice(o + 4, 2)) * inv;
+                float a = isVec3 ? 1.0f : MemoryMarshal.Read<ushort>(slice.Slice(o + 6, 2)) * inv;
+                result[i] = new Vector4(r, g, b, a);
+            }
+            return result;
+        }
+
+        throw new InvalidDataException($"Unsupported glTF COLOR_0 componentType {compType}.");
     }
 
     private static Matrix4x4[] ReadMat4Array(JsonElement root, int accIdx, ReadOnlySpan<byte> bin)

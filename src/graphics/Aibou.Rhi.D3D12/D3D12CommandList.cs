@@ -237,6 +237,12 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
 
     public void SetStencilReference(uint reference) => Native->OMSetStencilRef(reference);
 
+    public void SetBlendConstant(Color4 factor)
+    {
+        float* rgba = stackalloc float[4] { factor.R, factor.G, factor.B, factor.A };
+        Native->OMSetBlendFactor(rgba);
+    }
+
     public void SetRootConstants(uint rootSlot, ReadOnlySpan<uint> values)
     {
         if (values.IsEmpty) return;

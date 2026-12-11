@@ -10,7 +10,7 @@ internal static partial class SpriteBatchShader
 {
     [ConstantBuffer]
     [HlslBinding(0)]
-    [WgslBinding(0, 0)]
+    [WgslBinding(0, 0, HasDynamicOffset = true)]
     private static SpriteConstants Constants;
 
     [HlslBinding(0, 1)]
@@ -28,11 +28,11 @@ internal static partial class SpriteBatchShader
     private static GpuSampler LinearClamp;
 
     [HlslBinding(2)]
-    [WgslBinding(1, 2)]
+    [WgslBinding(1, 2, SamplerType = ShaderBindingSamplerType.NonFiltering)]
     private static GpuSampler PointClamp;
 
     [HlslBinding(3)]
-    [WgslBinding(1, 4)]
+    [WgslBinding(1, 4, SamplerType = ShaderBindingSamplerType.NonFiltering)]
     private static GpuSampler PointWrap;
 
     [ShaderEntry(ShaderStageKind.Vertex)]

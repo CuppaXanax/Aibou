@@ -82,6 +82,10 @@ internal static partial class VertexFactoryModule
         o.TexCoord = input.TexCoord;
         o.CurrClip = o.Position;
         o.PrevClip = Mul(prevWorldPos, frameConst.PrevViewProj);
+        o.Color = (input.Color.x == 0.0f && input.Color.y == 0.0f && input.Color.z == 0.0f && input.Color.w == 0.0f)
+            ? new Float4(1.0f, 1.0f, 1.0f, 1.0f)
+            : input.Color;
+        o.TexCoord1 = input.TexCoord1;
         return o;
     }
 
@@ -120,6 +124,14 @@ internal static partial class VertexFactoryModule
         /// <summary>The skinning bone weights.</summary>
         [VertexInput("BLENDWEIGHT")]
         public Float4 Weights;
+
+        /// <summary>The per-vertex color (RGBA).</summary>
+        [VertexInput("COLOR", Location = 6)]
+        public Float4 Color;
+
+        /// <summary>The secondary texture coordinate.</summary>
+        [VertexInput("TEXCOORD", 1, Location = 7)]
+        public Float2 TexCoord1;
     }
 
     /// <summary>The interpolants produced by <see cref="EvaluateVertexFactory"/>.</summary>
@@ -146,6 +158,12 @@ internal static partial class VertexFactoryModule
 
         /// <summary>The previous frame's clip-space position.</summary>
         public Float4 PrevClip;
+
+        /// <summary>The per-vertex color (RGBA).</summary>
+        public Float4 Color;
+
+        /// <summary>The secondary texture coordinate.</summary>
+        public Float2 TexCoord1;
     }
 
     /// <summary>The interpolants of the reflective shadow map pass.</summary>

@@ -32,4 +32,22 @@ public sealed class WgslBindingAttribute : Attribute
     /// </summary>
     /// <value>The binding index.</value>
     public int Binding { get; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether this buffer binding uses dynamic offsets in WebGPU.
+    /// </summary>
+    /// <value><see langword="true"/> when the bind-group layout entry requires <c>hasDynamicOffset: true</c>; otherwise <see langword="false"/>.</value>
+    public bool HasDynamicOffset { get; set; }
+
+    /// <summary>
+    /// Gets or sets an explicit texture sample type override for this binding.
+    /// </summary>
+    /// <value>A <see cref="ShaderBindingSampleType"/> override, or <see cref="ShaderBindingSampleType.None"/> to infer from the resource type.</value>
+    public ShaderBindingSampleType SampleType { get; set; } = ShaderBindingSampleType.None;
+
+    /// <summary>
+    /// Gets or sets an explicit sampler type override for this binding.
+    /// </summary>
+    /// <value>A <see cref="ShaderBindingSamplerType"/> override, or <see cref="ShaderBindingSamplerType.None"/> to infer from the resource type.</value>
+    public ShaderBindingSamplerType SamplerType { get; set; } = ShaderBindingSamplerType.None;
 }

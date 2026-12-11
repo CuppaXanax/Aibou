@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Ui;
 using Aibou.Rhi;
@@ -15,7 +16,7 @@ internal sealed class QuadBatcher : IDisposable
     private readonly IShaderCompiler _compiler;
     private readonly int _capacity;
     private readonly RhiBufferHandle[] _vertexBuffers = new RhiBufferHandle[3];
-    private readonly RhiPipelineHandle[] _pipelines = new RhiPipelineHandle[4];
+    private readonly Dictionary<(RhiFormat Format, RhiBlendDesc Blend), RhiPipelineHandle> _pipelines = new();
     private readonly RhiTextureHandle[] _rtScratch = new RhiTextureHandle[1];
     private readonly uint[] _rootConstScratch = new uint[4];
 
@@ -110,16 +111,20 @@ internal sealed class QuadBatcher : IDisposable
         _initialized = true;
     }
 
-    public RhiPipelineHandle GetOrCreatePipeline(RhiBlendMode blendMode)
-    {
-        int slot = (int)blendMode;
-        if ((uint)slot >= (uint)_pipelines.Length)
-        {
-            slot = (int)RhiBlendMode.AlphaBlend;
-        }
+    public RhiPipelineHandle GetOrCreatePipeline(RhiBlendMode blendMode) =>
+        GetOrCreatePipeline(_device.BackBufferFormat, RhiBlendDesc.FromMode(blendMode));
 
-        RhiPipelineHandle pso = _pipelines[slot];
-        if (pso.IsValid) return pso;
+    public RhiPipelineHandle GetOrCreatePipeline(RhiBlendDesc blendDesc) =>
+        GetOrCreatePipeline(_device.BackBufferFormat, blendDesc);
+
+    public RhiPipelineHandle GetOrCreatePipeline(RhiFormat targetFormat, RhiBlendDesc blendDesc)
+    {
+        var key = (targetFormat, blendDesc);
+        ref RhiPipelineHandle existing = ref CollectionsMarshal.GetValueRefOrNullRef(_pipelines, key);
+        if (!Unsafe.IsNullRef(ref existing) && existing.IsValid)
+        {
+            return existing;
+        }
 
         RhiVertexElement[] layout =
         [
@@ -128,22 +133,23 @@ internal sealed class QuadBatcher : IDisposable
             new("COLOR", 0, RhiVertexFormat.Float4, 16)
         ];
 
-        pso = _device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        RhiPipelineHandle pso = _device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {
             VertexShaderBytecode = _vsBytecode!,
             PixelShaderBytecode = _psBytecode!,
             VertexLayout = layout,
-            ColorTargetFormats = [_device.BackBufferFormat],
+            VertexStrideBytes = (uint)Unsafe.SizeOf<UiVertex>(),
+            ColorTargetFormats = [targetFormat],
             DepthTargetFormat = RhiFormat.Unknown,
             CullMode = RhiCullMode.None,
-            BlendMode = blendMode,
+            BlendState = blendDesc,
             DepthMode = RhiDepthMode.Disabled,
             Stencil = RhiStencilDesc.Disabled,
             VertexEntryPoint = _vsEntry,
             PixelEntryPoint = _psEntry,
-            DebugName = $"{_pipelinePrefix}_PSO_{blendMode}"
+            DebugName = $"{_pipelinePrefix}_PSO_{targetFormat}_{blendDesc.ColorOp}"
         });
-        _pipelines[slot] = pso;
+        _pipelines[key] = pso;
         return pso;
     }
 
@@ -198,14 +204,14 @@ internal sealed class QuadBatcher : IDisposable
 
         _device.WaitIdle();
 
-        for (int i = 0; i < _pipelines.Length; i++)
+        foreach (RhiPipelineHandle pso in _pipelines.Values)
         {
-            if (_pipelines[i].IsValid)
+            if (pso.IsValid)
             {
-                _device.DestroyPipeline(_pipelines[i]);
-                _pipelines[i] = RhiPipelineHandle.Invalid;
+                _device.DestroyPipeline(pso);
             }
         }
+        _pipelines.Clear();
 
         if (_fontTexture.IsValid) _device.DestroyTexture(_fontTexture);
         if (_whiteTexture.IsValid) _device.DestroyTexture(_whiteTexture);
