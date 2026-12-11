@@ -85,70 +85,7 @@ const COMPARE_MAP = ['never', 'less', 'equal', 'less-equal', 'greater', 'not-equ
 const STENCIL_OP_MAP = ['keep', 'zero', 'replace', 'increment-clamp', 'decrement-clamp', 'invert', 'increment-wrap', 'decrement-wrap'];
 const CULL_MAP = ['none', 'front', 'back'];
 
-const FALLBACK_WGSL = /* wgsl */`
-struct CameraUniform {
-    viewProj : mat4x4<f32>,
-    camPosTime : vec4<f32>,
-};
-
-struct InstanceData {
-    model : mat4x4<f32>,
-    color : vec4<f32>,
-};
-
-@group(0) @binding(0) var<uniform> cam : CameraUniform;
-@group(0) @binding(1) var<storage, read> instances : array<InstanceData>;
-
-struct VSIn {
-    @location(0) pos : vec3<f32>,
-    @location(1) normal : vec3<f32>,
-};
-
-struct VSOut {
-    @builtin(position) clipPos : vec4<f32>,
-    @location(0) worldPos : vec3<f32>,
-    @location(1) worldNormal : vec3<f32>,
-    @location(2) color : vec3<f32>,
-};
-
-@vertex
-fn vs_main(input : VSIn, @builtin(instance_index) iid : u32) -> VSOut {
-    let inst = instances[iid];
-    let wp = inst.model * vec4<f32>(input.pos, 1.0);
-    let wn = normalize((inst.model * vec4<f32>(input.normal, 0.0)).xyz);
-
-    var out : VSOut;
-    out.clipPos = cam.viewProj * wp;
-    out.worldPos = wp.xyz;
-    out.worldNormal = wn;
-    out.color = inst.color.rgb;
-    return out;
-}
-
-@fragment
-fn fs_main(input : VSOut) -> @location(0) vec4<f32> {
-    let N = normalize(input.worldNormal);
-    let V = normalize(cam.camPosTime.xyz - input.worldPos);
-    let L1 = normalize(vec3<f32>(0.6, 0.85, 0.45));
-    let L2 = normalize(vec3<f32>(-0.7, 0.35, -0.5));
-
-    let ndl1 = max(dot(N, L1), 0.0);
-    let ndl2 = max(dot(N, L2), 0.0);
-
-    let H1 = normalize(L1 + V);
-    let spec = pow(max(dot(N, H1), 0.0), 48.0) * 0.55;
-    let fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0) * 0.28;
-
-    let hemi = mix(vec3<f32>(0.08, 0.10, 0.16), vec3<f32>(0.26, 0.34, 0.48), N.y * 0.5 + 0.5);
-    let lit = input.color * (hemi + vec3<f32>(1.15, 1.08, 0.98) * ndl1 + vec3<f32>(0.35, 0.50, 0.85) * ndl2)
-            + vec3<f32>(spec + fresnel * 0.7, spec + fresnel * 0.85, spec + fresnel);
-
-    let dist = length(cam.camPosTime.xyz - input.worldPos);
-    let fog = clamp((dist - 28.0) / 55.0, 0.0, 0.75);
-    let bg = vec3<f32>(0.05, 0.07, 0.12);
-    return vec4<f32>(mix(lit, bg, fog), 1.0);
-}
-`;
+// The fallback cube WGSL is authored in C# ([AibouShader]) by the host and supplied via setFallbackShader().
 
 const CUBE_VERTS = new Float32Array([
     -0.5,-0.5, 0.5,  0, 0, 1,   0.5,-0.5, 0.5,  0, 0, 1,   0.5, 0.5, 0.5,  0, 0, 1,  -0.5, 0.5, 0.5,  0, 0, 1,
@@ -338,7 +275,6 @@ export async function initWebGpu(canvas) {
     });
     gpuDevice.queue.writeBuffer(cubeIndexBuf, 0, CUBE_INDICES);
 
-    const shaderModule = gpuDevice.createShaderModule({ code: FALLBACK_WGSL });
     fallbackBindGroupLayout = gpuDevice.createBindGroupLayout({
         entries: [
             { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
@@ -346,11 +282,21 @@ export async function initWebGpu(canvas) {
         ],
     });
 
+    return getAdapterName();
+}
+
+/**
+ * Creates the default instanced-cube fallback pipeline from host-supplied WGSL (camera uniform at @group(0) @binding(0),
+ * instance storage array at @group(0) @binding(1), vertex position/normal at locations 0/1).
+ */
+export function setFallbackShader(wgsl, vertexEntry, fragmentEntry) {
+    if (!gpuDevice || !fallbackBindGroupLayout) throw new Error('setFallbackShader called before initWebGpu.');
+    const shaderModule = gpuDevice.createShaderModule({ code: wgsl });
     fallbackPipeline = gpuDevice.createRenderPipeline({
         layout: gpuDevice.createPipelineLayout({ bindGroupLayouts: [fallbackBindGroupLayout] }),
         vertex: {
             module: shaderModule,
-            entryPoint: 'vs_main',
+            entryPoint: vertexEntry,
             buffers: [{
                 arrayStride: 24,
                 attributes: [
@@ -361,14 +307,12 @@ export async function initWebGpu(canvas) {
         },
         fragment: {
             module: shaderModule,
-            entryPoint: 'fs_main',
+            entryPoint: fragmentEntry,
             targets: [{ format: canvasFormat }],
         },
         primitive: { topology: 'triangle-list', cullMode: 'back' },
         depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' },
     });
-
-    return getAdapterName();
 }
 
 export function resizeWebGpu(width, height) {

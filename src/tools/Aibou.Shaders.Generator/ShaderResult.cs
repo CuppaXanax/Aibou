@@ -1,0 +1,25 @@
+namespace Aibou.Shaders.Generator
+{
+    /// <summary>
+    /// Describes a generated shader entry point.
+    /// </summary>
+    internal sealed record EntryInfo(string Name, int Stage, int X, int Y, int Z);
+
+    /// <summary>
+    /// The cache-friendly result of translating one <c>[AibouShader]</c> class.
+    /// </summary>
+    internal sealed record ShaderResult(
+        string Namespace,
+        string ClassName,
+        string HintName,
+        string ModuleName,
+        int Targets,
+        string? HlslPath,
+        string? WgslPath,
+        string? Hlsl,
+        string? Wgsl,
+        string MinimumHlslShaderModel,
+        EquatableArray<EntryInfo> Entries,
+        EquatableArray<DiagnosticInfo> Diagnostics,
+        bool CanEmit);
+}

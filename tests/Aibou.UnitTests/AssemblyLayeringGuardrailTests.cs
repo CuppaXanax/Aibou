@@ -27,7 +27,9 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.Rhi"] = ["Aibou.Core"],
         ["Aibou.Rhi.D3D12"] = ["Aibou.Core", "Aibou.Rhi", "TerraFX.Interop.Windows"],
         ["Aibou.Rhi.WebGpu"] = ["Aibou.Core", "Aibou.Rhi"],
-        ["Aibou.Rendering"] = ["Aibou.Content", "Aibou.Core", "Aibou.Rhi"],
+        ["Aibou.Rendering"] = ["Aibou.Content", "Aibou.Core", "Aibou.Rhi", "Aibou.Shaders", "Aibou.Shaders.Generator"],
+        ["Aibou.Shaders"] = [],
+        ["Aibou.Shaders.Generator"] = ["Microsoft.CodeAnalysis.CSharp"],
         ["Aibou.Animation"] = ["Aibou.Content", "Aibou.Core"],
         ["Aibou.World"] = ["Aibou.Abstractions", "Aibou.Core"],
         ["Aibou.World.Rendering"] = ["Aibou.Abstractions", "Aibou.Animation", "Aibou.Content", "Aibou.Core", "Aibou.Rendering", "Aibou.World"],
@@ -115,6 +117,9 @@ public sealed class AssemblyLayeringGuardrailTests
             graph["Aibou.Samples.WebDemo"] = ParseCsprojDependencies(webDemoCsproj);
             HashSet<string> webDemoClosure = ComputeClosure(graph, "Aibou.Samples.WebDemo");
             Assert.DoesNotContain("Aibou.Rendering", webDemoClosure);
+
+            // The WebDemo authors its fallback WGSL in C#; the shader DSL must stay free of renderer dependencies.
+            Assert.Empty(ComputeClosure(graph, "Aibou.Shaders"));
         }
     }
 

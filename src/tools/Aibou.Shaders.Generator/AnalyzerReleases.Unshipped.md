@@ -1,0 +1,12 @@
+; Unshipped analyzer release
+; https://github.com/dotnet/roslyn-analyzers/blob/main/src/Microsoft.CodeAnalysis.Analyzers/ReleaseTrackingAnalyzers.Help.md
+
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|-------
+AIBOU001 | Aibou.Shaders | Error | Unsupported shader construct or heap allocation
+AIBOU010 | Aibou.Shaders | Error | Feature not supported in WGSL
+AIBOU020 | Aibou.Shaders | Error | IfDefined applied to a constant buffer field
+AIBOU021 | Aibou.Shaders | Error | Constant buffer layout mismatch
+AIBOU030 | Aibou.Shaders | Error | Matrix multiplication with the * operator

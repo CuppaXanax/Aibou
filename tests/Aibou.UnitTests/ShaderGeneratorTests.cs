@@ -1,0 +1,437 @@
+using System.Collections.Immutable;
+using System.Diagnostics;
+using System.Text;
+using Aibou.Shaders;
+using Aibou.Shaders.Generated;
+using Aibou.Shaders.Generator;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Xunit;
+
+namespace Aibou.UnitTests;
+
+/// <summary>
+/// Verifies the <c>[AibouShader]</c> source generator's HLSL/WGSL output, its diagnostics, and that every migrated engine shader compiles with DXC.
+/// </summary>
+public sealed class ShaderGeneratorTests
+{
+    private const string Prelude = """
+        using System;
+        using Aibou.Shaders;
+
+        namespace TestShaders;
+
+        internal struct PSIn
+        {
+            [SvPosition]
+            public Float4 Position;
+        }
+
+        """;
+
+    [Fact]
+    public void StructsAndConstantBuffers_EmitBindingsSemanticsAndFlatIntegerVaryings()
+    {
+        GeneratorRun run = Run("""
+            [AibouShader(Name = "Basic")]
+            internal static partial class BasicShader
+            {
+                [ConstantBuffer]
+                [HlslBinding(2)]
+                [WgslBinding(0, 3)]
+                private static Constants Cb;
+
+                [ShaderEntry(ShaderStageKind.Vertex)]
+                public static VSOut MainVS(VSIn input)
+                {
+                    VSOut o;
+                    o.Position = ShaderMath.Mul(Cb.ViewProj, new Float4(input.Position, 1.0f));
+                    o.MaterialId = input.MaterialId;
+                    return o;
+                }
+
+                [ShaderEntry(ShaderStageKind.Pixel)]
+                [return: SvTarget]
+                public static Float4 MainPS(VSOut input) => new Float4(Cb.Tint.xyz * (float)input.MaterialId, 1.0f);
+
+                internal struct Constants
+                {
+                    public Float4x4 ViewProj;
+                    public Float4 Tint;
+                }
+
+                internal struct VSIn
+                {
+                    [VertexInput("POSITION")]
+                    public Float3 Position;
+
+                    [VertexInput("BLENDINDICES")]
+                    public uint MaterialId;
+                }
+
+                internal struct VSOut
+                {
+                    [SvPosition]
+                    public Float4 Position;
+
+                    public uint MaterialId;
+                }
+            }
+            """);
+
+        run.AssertNoDiagnostics();
+        string hlsl = run.Const("Hlsl");
+        string wgsl = run.Const("Wgsl");
+
+        Assert.Contains("cbuffer Constants : register(b2, space0)", hlsl);
+        Assert.Contains("POSITION0", hlsl);
+        Assert.Contains("SV_POSITION", hlsl);
+        Assert.Contains("nointerpolation", hlsl);
+        Assert.Contains("mul(ViewProj, float4(input.Position, 1.0))", hlsl);
+        Assert.Contains("float(input.MaterialId)", hlsl);
+
+        Assert.Contains("@group(0) @binding(3) var<uniform> Cb : Constants;", wgsl);
+        Assert.Contains("@builtin(position)", wgsl);
+        Assert.Contains("@location(0) @interpolate(flat) MaterialId : u32", wgsl);
+        Assert.Contains("Cb.ViewProj * vec4<f32>(input.Position, 1.0)", wgsl);
+        Assert.Contains("@vertex", wgsl);
+        Assert.Contains("@fragment", wgsl);
+        Assert.Contains("f32(input.MaterialId)", wgsl);
+    }
+
+    [Fact]
+    public void ShaderTargetAndDefines_FoldPerBackendAndEmitPreprocessorBlocks()
+    {
+        GeneratorRun run = Run("""
+            [AibouShader(Name = "Branchy")]
+            internal static partial class BranchyShader
+            {
+                [ShaderEntry(ShaderStageKind.Pixel)]
+                [return: SvTarget]
+                public static Float4 MainPS(PSIn position)
+                {
+                    float value;
+                    if (ShaderTarget.IsWgsl)
+                    {
+                        value = 0.125f;
+                    }
+                    else
+                    {
+                        value = 0.375f;
+                    }
+
+                    if (ShaderDefines.IsDefined("FANCY_MODE"))
+                    {
+                        value += 0.5f;
+                    }
+
+                    return new Float4(value, value, value, 1.0f);
+                }
+            }
+            """);
+
+        run.AssertNoDiagnostics();
+        string hlsl = run.Const("Hlsl");
+        string wgsl = run.Const("Wgsl");
+
+        Assert.Contains("0.375", hlsl);
+        Assert.DoesNotContain("0.125", hlsl);
+        Assert.Contains("0.125", wgsl);
+        Assert.DoesNotContain("0.375", wgsl);
+        Assert.Contains("#ifdef FANCY_MODE", hlsl);
+    }
+
+    [Fact]
+    public void WgslLowerings_TernarySwizzleWriteAndImplicitConversions()
+    {
+        GeneratorRun run = Run("""
+            [AibouShader(Name = "Lowerings")]
+            internal static partial class LoweringShader
+            {
+                [ShaderEntry(ShaderStageKind.Pixel)]
+                [return: SvTarget]
+                public static Float4 MainPS(PSIn position)
+                {
+                    int count = 3;
+                    float scaled = count * 0.5f;
+                    Float4 color = new Float4(0.0f, 0.0f, 0.0f, 1.0f);
+                    color.xy = new Float2(scaled, 0.25f);
+                    color.z = position.Position.x > 4.0f ? 1.0f : 0.0f;
+                    return color;
+                }
+            }
+            """);
+
+        run.AssertNoDiagnostics();
+        string hlsl = run.Const("Hlsl");
+        string wgsl = run.Const("Wgsl");
+
+        Assert.Contains("color.xy = ", hlsl);
+        Assert.Contains("? 1.0", hlsl);
+        Assert.Contains("select(", wgsl);
+        Assert.Contains("f32(count)", wgsl);
+        Assert.DoesNotContain("color.xy =", wgsl);
+    }
+
+    [Fact]
+    public void MatrixMultiplyOperator_ReportsAibou030()
+    {
+        GeneratorRun run = Run("""
+            [AibouShader(Name = "BadMul")]
+            internal static partial class BadMulShader
+            {
+                [ConstantBuffer]
+                private static Constants Cb;
+
+                [ShaderEntry(ShaderStageKind.Pixel)]
+                [return: SvTarget]
+                public static Float4 MainPS(PSIn position)
+                {
+                    Float4x4 m = Cb.A * Cb.B;
+                    return m[0];
+                }
+
+                internal struct Constants
+                {
+                    public Float4x4 A;
+                    public Float4x4 B;
+                }
+            }
+            """, allowCompileErrors: true);
+
+        run.AssertDiagnostic("AIBOU030");
+    }
+
+    [Fact]
+    public void HeapAllocation_ReportsAibou001()
+    {
+        GeneratorRun run = Run("""
+            [AibouShader(Name = "Heap")]
+            internal static partial class HeapShader
+            {
+                [ShaderEntry(ShaderStageKind.Pixel)]
+                [return: SvTarget]
+                public static Float4 MainPS(PSIn position)
+                {
+                    float[] values = new float[4];
+                    return new Float4(values[0], 0.0f, 0.0f, 1.0f);
+                }
+            }
+            """);
+
+        run.AssertDiagnostic("AIBOU001");
+    }
+
+    [Fact]
+    public void UlongAtomicsInWgslTarget_ReportAibou010_ButHlslOnlyShadersUseShaderModel66()
+    {
+        const string body = """
+                [HlslBinding(0)]
+                [WgslBinding(0, 0)]
+                private static GpuRwStructuredBuffer<ulong> Target;
+
+                [ShaderEntry(ShaderStageKind.Compute)]
+                [NumThreads(64)]
+                public static void MainCS([SvDispatchThreadId] UInt3 id)
+                {
+                    GpuInterlocked.Max(ref Target[id.x], (ulong)id.x);
+                }
+            }
+            """;
+
+        GeneratorRun both = Run("[AibouShader(Name = \"Atom\")]\ninternal static partial class AtomShader\n{\n" + body);
+        both.AssertDiagnostic("AIBOU010");
+
+        GeneratorRun hlslOnly = Run("[AibouShader(Name = \"Atom\", Targets = ShaderTargets.Hlsl)]\ninternal static partial class AtomShader\n{\n" + body);
+        hlslOnly.AssertNoDiagnostics();
+        Assert.Contains("InterlockedMax", hlslOnly.Const("Hlsl"));
+        Assert.Null(hlslOnly.TryConst("Wgsl"));
+        Assert.Contains("\"6_6\"", hlslOnly.Source("AtomShader"));
+    }
+
+    [Fact]
+    public void ConstantBufferRules_ReportAibou020AndAibou021()
+    {
+        GeneratorRun run = Run("""
+            [AibouShader(Name = "Cb")]
+            internal static partial class CbShader
+            {
+                [ConstantBuffer]
+                private static Constants Cb;
+
+                [ShaderEntry(ShaderStageKind.Pixel)]
+                [return: SvTarget]
+                public static Float4 MainPS(PSIn position) => Cb.Color;
+
+                internal struct Constants
+                {
+                    public Float4 Color;
+
+                    [IfDefined("EXTRA")]
+                    public Float4 Extra;
+
+                    public bool Enabled;
+                }
+            }
+            """);
+
+        run.AssertDiagnostic("AIBOU020");
+        run.AssertDiagnostic("AIBOU021");
+    }
+
+    [Fact]
+    public void GeneratedRegistry_ExposesMigratedEngineShadersWithLegacyPaths()
+    {
+        Assert.True(GeneratedShaderRegistry.TryGetModule("AibouUi", out GeneratedShaderModule? ui));
+        Assert.NotNull(ui!.Wgsl);
+        Assert.True(GeneratedShaderRegistry.TryGetSource("Hlsl/Passes/UiOverlay.hlsl", out string uiHlsl));
+        Assert.Equal(ui.Hlsl, uiHlsl);
+        Assert.True(GeneratedShaderRegistry.TryGetSource("Hlsl/Passes/SpriteBatch.hlsl", out _));
+        Assert.True(GeneratedShaderRegistry.TryGetSource("Hlsl/Passes/PostProcess.hlsl", out _));
+
+        Assert.True(GeneratedShaderRegistry.TryGetModule("AibouVisBuffer", out GeneratedShaderModule? vis));
+        Assert.Null(vis!.Wgsl);
+        Assert.Equal("6_6", vis.MinimumHlslShaderModel);
+    }
+
+    [Fact]
+    public void MigratedEngineShaders_AllEntriesCompileWithDxc()
+    {
+        string dxc = ResolveDxc();
+        string workDir = Path.Combine(AppContext.BaseDirectory, "shadergen-dxc");
+        Directory.CreateDirectory(workDir);
+
+        var failures = new StringBuilder();
+        int compiled = 0;
+        foreach (GeneratedShaderModule module in GeneratedShaderRegistry.Modules)
+        {
+            if (module.Hlsl is null)
+            {
+                continue;
+            }
+
+            string source = Path.Combine(workDir, module.Name + ".hlsl");
+            File.WriteAllText(source, module.Hlsl, Encoding.UTF8);
+            foreach (GeneratedShaderEntry entry in module.Entries)
+            {
+                string prefix = entry.Stage switch
+                {
+                    ShaderStageKind.Vertex => "vs",
+                    ShaderStageKind.Pixel => "ps",
+                    ShaderStageKind.Compute => "cs",
+                    ShaderStageKind.Mesh => "ms",
+                    _ => "as",
+                };
+                string output = Path.Combine(workDir, module.Name + "_" + entry.Name + ".dxil");
+                var psi = new ProcessStartInfo(dxc, $"-HV 2021 -T {prefix}_{module.MinimumHlslShaderModel} -E {entry.Name} -Fo \"{output}\" \"{source}\"")
+                {
+                    RedirectStandardError = true,
+                    RedirectStandardOutput = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                };
+                using Process process = Process.Start(psi)!;
+                string stdout = process.StandardOutput.ReadToEnd();
+                string stderr = process.StandardError.ReadToEnd();
+                process.WaitForExit();
+                if (process.ExitCode != 0)
+                {
+                    failures.AppendLine($"{module.Name}:{entry.Name} ({prefix}_{module.MinimumHlslShaderModel}) failed:").AppendLine(stderr).AppendLine(stdout);
+                }
+                else
+                {
+                    compiled++;
+                }
+            }
+        }
+
+        Assert.True(failures.Length == 0, failures.ToString());
+        // UiOverlay (2) + SpriteBatch (2) + PostProcess (2) + DagCull (2) + VisBuffer (5).
+        Assert.Equal(13, compiled);
+    }
+
+    private static string ResolveDxc()
+    {
+        string? vulkanSdk = Environment.GetEnvironmentVariable("VULKAN_SDK");
+        if (!string.IsNullOrEmpty(vulkanSdk))
+        {
+            string candidate = Path.Combine(vulkanSdk, "Bin", "dxc.exe");
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return OperatingSystem.IsWindows() ? "dxc.exe" : "dxc";
+    }
+
+    private static GeneratorRun Run(string shaderSource, bool allowCompileErrors = false)
+    {
+        CSharpParseOptions parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
+        SyntaxTree tree = CSharpSyntaxTree.ParseText(Prelude + shaderSource, parseOptions);
+
+        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
+            .Split(Path.PathSeparator)
+            .Where(p => Path.GetFileName(p).StartsWith("System.", StringComparison.Ordinal) || Path.GetFileName(p) is "netstandard.dll" or "mscorlib.dll")
+            .Select(p => MetadataReference.CreateFromFile(p))
+            .Append(MetadataReference.CreateFromFile(Path.Combine(AppContext.BaseDirectory, typeof(Float4).Assembly.GetName().Name + ".dll")))
+            .ToList();
+
+        CSharpCompilation compilation = CSharpCompilation.Create(
+            "ShaderGeneratorTestAssembly",
+            [tree],
+            references,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+
+        GeneratorDriver driver = CSharpGeneratorDriver.Create([new ShaderGenerator().AsSourceGenerator()], parseOptions: parseOptions);
+        driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out Compilation output, out ImmutableArray<Diagnostic> diagnostics);
+
+        if (!allowCompileErrors)
+        {
+            Diagnostic[] errors = output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+            Assert.True(errors.Length == 0, string.Join(Environment.NewLine, errors.Select(e => e.ToString())));
+        }
+
+        GeneratorRunResult result = driver.GetRunResult().Results.Single();
+        return new GeneratorRun(output, diagnostics, result.GeneratedSources);
+    }
+
+    private sealed record GeneratorRun(Compilation Output, ImmutableArray<Diagnostic> Diagnostics, ImmutableArray<GeneratedSourceResult> GeneratedSources)
+    {
+        public void AssertNoDiagnostics() =>
+            Assert.True(Diagnostics.IsEmpty, string.Join(Environment.NewLine, Diagnostics.Select(d => d.ToString())));
+
+        public void AssertDiagnostic(string id) =>
+            Assert.True(
+                Diagnostics.Any(d => d.Id == id && d.Severity == DiagnosticSeverity.Error),
+                $"Expected {id}; got: {string.Join(Environment.NewLine, Diagnostics.Select(d => d.ToString()))}");
+
+        public string Source(string classHint) =>
+            GeneratedSources.Single(s => s.HintName.Contains("." + classHint + ".", StringComparison.Ordinal)).SourceText.ToString();
+
+        public string Const(string name) => TryConst(name) ?? throw new Xunit.Sdk.XunitException($"Generated constant '{name}' was not found.");
+
+        public string? TryConst(string name)
+        {
+            foreach (SyntaxTree tree in Output.SyntaxTrees)
+            {
+                if (!tree.FilePath.Contains("Aibou.Shaders.Generator", StringComparison.Ordinal) || tree.FilePath.Contains("Registry", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                SemanticModel model = Output.GetSemanticModel(tree);
+                foreach (VariableDeclaratorSyntax declarator in tree.GetRoot().DescendantNodes().OfType<VariableDeclaratorSyntax>())
+                {
+                    if (declarator.Identifier.Text == name && model.GetDeclaredSymbol(declarator) is IFieldSymbol { IsConst: true, ConstantValue: string value })
+                    {
+                        return value;
+                    }
+                }
+            }
+
+            return null;
+        }
+    }
+}

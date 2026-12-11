@@ -61,6 +61,7 @@ public static partial class WebDemoApp
 
         _host.Start();
         _rhi = _host.Services.GetRequiredService<IRhiDevice>();
+        SetFallbackShader(FallbackCubeShader.Wgsl, nameof(FallbackCubeShader.FallbackVS), nameof(FallbackCubeShader.FallbackPS));
         _world = _host.Services.GetRequiredService<EntityWorld>();
         _physics = _host.Services.GetRequiredService<IPhysicsWorld3D>();
         _world.AddSystem(_swarm);
@@ -73,6 +74,9 @@ public static partial class WebDemoApp
             RhiHeapType.Upload,
             80));
     }
+
+    [JSImport("setFallbackShader", "aibouWebGpu")]
+    private static partial void SetFallbackShader(string wgsl, string vertexEntry, string fragmentEntry);
 
     [JSExport]
     public static void SetPattern(int pattern)

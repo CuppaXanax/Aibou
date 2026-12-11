@@ -10,6 +10,10 @@
     <Project Path="src/graphics/Aibou.Rhi.D3D12/Aibou.Rhi.D3D12.csproj" />
     <Project Path="src/graphics/Aibou.Rhi.WebGpu/Aibou.Rhi.WebGpu.csproj" />
     <Project Path="src/graphics/Aibou.Rendering/Aibou.Rendering.csproj" />
+    <Project Path="src/graphics/Aibou.Shaders/Aibou.Shaders.csproj" />
+  </Folder>
+  <Folder Name="/src/tools/">
+    <Project Path="src/tools/Aibou.Shaders.Generator/Aibou.Shaders.Generator.csproj" />
   </Folder>
   <Folder Name="/src/world/">
     <Project Path="src/world/Aibou.World/Aibou.World.csproj" />

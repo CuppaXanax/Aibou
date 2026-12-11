@@ -1,0 +1,27 @@
+namespace Aibou.Shaders;
+
+/// <summary>
+/// Marks a static method of an Aibou shader as a pipeline entry point.
+/// </summary>
+/// <remarks>
+/// The method name becomes the entry point name in both HLSL and WGSL. Compute entry points must also be marked with
+/// <see cref="NumThreadsAttribute"/>.
+/// </remarks>
+[AttributeUsage(AttributeTargets.Method, AllowMultiple = false, Inherited = false)]
+public sealed class ShaderEntryAttribute : Attribute
+{
+    /// <summary>
+    /// Initializes a new instance of the <see cref="ShaderEntryAttribute"/> class.
+    /// </summary>
+    /// <param name="stage">The pipeline stage of the entry point.</param>
+    public ShaderEntryAttribute(ShaderStageKind stage)
+    {
+        Stage = stage;
+    }
+
+    /// <summary>
+    /// Gets the pipeline stage of the entry point.
+    /// </summary>
+    /// <value>One of the <see cref="ShaderStageKind"/> values.</value>
+    public ShaderStageKind Stage { get; }
+}

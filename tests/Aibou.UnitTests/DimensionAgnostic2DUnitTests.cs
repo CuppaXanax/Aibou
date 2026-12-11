@@ -142,7 +142,7 @@ public sealed class DimensionAgnostic2DUnitTests
     }
 
     [Fact]
-    public void PrecompiledWgslShaderCompiler_LoadsEmbeddedAibouSpriteWgsl()
+    public void PrecompiledWgslShaderCompiler_LoadsGeneratedAibouSpriteWgsl()
     {
         var compiler = new PrecompiledWgslShaderCompiler();
         ShaderCompileResult vs = compiler.Compile(new ShaderCompileRequest("AibouSpriteVS", BuiltInShaders.SpriteBatchHlsl, "SpriteVS", ShaderStage.Vertex));
@@ -154,9 +154,9 @@ public sealed class DimensionAgnostic2DUnitTests
         string wgsl = Encoding.UTF8.GetString(vs.Bytecode);
         Assert.Contains("fn SpriteVS", wgsl);
         Assert.Contains("fn SpritePS", wgsl);
-        Assert.Contains("pointClamp", wgsl);
-        Assert.Contains("linearWrap", wgsl);
-        Assert.Contains("pointWrap", wgsl);
+        Assert.Contains("PointClamp", wgsl);
+        Assert.Contains("LinearWrap", wgsl);
+        Assert.Contains("PointWrap", wgsl);
     }
 
     [Fact]
