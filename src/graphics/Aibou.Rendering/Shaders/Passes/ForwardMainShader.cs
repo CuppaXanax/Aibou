@@ -1,0 +1,88 @@
+using Aibou.Shaders;
+using static Aibou.Rendering.Shaders.Modules.BindingsModule;
+using static Aibou.Rendering.Shaders.Modules.Lighting.CsmModule;
+using static Aibou.Rendering.Shaders.Modules.SurfaceModule;
+using static Aibou.Rendering.Shaders.Modules.VertexFactoryModule;
+using static Aibou.Rendering.Shaders.Passes.ForwardShadingModule;
+using static Aibou.Shaders.ShaderMath;
+
+namespace Aibou.Rendering.Shaders.Passes;
+
+/// <summary>
+/// Opaque forward scene pass template: vertex factory, material surface, cascaded shadows, and the lighting model selected
+/// by the shading permutation, writing HDR color, motion vectors, indirect light, and normal-depth to four render targets.
+/// </summary>
+/// <remarks>
+/// The generated source is a template that <see cref="ShaderVariantCache"/> preprocesses with the material permutation
+/// defines and the <c>AibouSurface</c> virtual include that supplies <see cref="SurfaceModule.EvaluateSurface"/>.
+/// </remarks>
+[AibouShader(Name = "ForwardMain", HlslPath = "Hlsl/Passes/ForwardMain.hlsl", WgslPath = "Wgsl/Passes/ForwardMain.wgsl", Template = true)]
+[ShaderInclude("AibouSurface", IsSystem = true)]
+internal static partial class ForwardMainShader
+{
+    /// <summary>
+    /// Transforms a mesh vertex with the shared vertex factory.
+    /// </summary>
+    /// <param name="input">The vertex attributes.</param>
+    /// <returns>The scene interpolants.</returns>
+    [ShaderEntry(ShaderStageKind.Vertex)]
+    public static VSOutput MainVS(VSInput input)
+    {
+        return EvaluateVertexFactory(input);
+    }
+
+    /// <summary>
+    /// Shades an opaque scene fragment.
+    /// </summary>
+    /// <param name="input">The scene interpolants.</param>
+    /// <param name="isFrontFace">Whether the fragment belongs to a front-facing triangle.</param>
+    /// <returns>The four render target outputs.</returns>
+    [ShaderEntry(ShaderStageKind.Pixel)]
+    public static PSOutput MainPS(VSOutput input, [SvIsFrontFace] bool isFrontFace)
+    {
+        SurfaceInput si = BuildSurfaceInput(input, isFrontFace);
+        SurfaceOutput s = EvaluateSurface(si);
+        ApplyAlphaTest(s.Alpha);
+        Float3 n = Normalize(s.Normal);
+        Float3 l = Normalize(-frameConst.LightDir.xyz);
+        float viewDepth = Max(Dot(input.WorldPos - frameConst.CameraPos.xyz, lightingConst.CameraForward.xyz), 0.001f);
+        float shadowFactor = SampleShadowCascade(input.WorldPos, n, viewDepth);
+        ShadeSurface(s, input.WorldPos, si.ViewDir, l, shadowFactor, out Float3 directColor, out Float3 indirectColor);
+        PSOutput o = default;
+        o.HdrColor = new Float4(directColor, s.Alpha);
+        o.IndirectColor = new Float4(indirectColor, shadowFactor);
+        o.NormalDepth = new Float4(n, viewDepth);
+        if (frameConst.LocalLightCounts.y > 0.5f)
+        {
+            o.MotionVector = new Float2(0.0f);
+        }
+        else
+        {
+            Float2 currNdc = input.CurrClip.xy / Max(Abs(input.CurrClip.w), 0.0001f);
+            Float2 prevNdc = input.PrevClip.xy / Max(Abs(input.PrevClip.w), 0.0001f);
+            o.MotionVector = (currNdc - prevNdc) * 0.5f;
+        }
+
+        return o;
+    }
+
+    /// <summary>The render target outputs of the opaque forward pass.</summary>
+    internal struct PSOutput
+    {
+        /// <summary>The direct HDR color (rgb) and opacity (a).</summary>
+        [SvTarget(0)]
+        public Float4 HdrColor;
+
+        /// <summary>The screen-space motion vector in NDC units.</summary>
+        [SvTarget(1)]
+        public Float2 MotionVector;
+
+        /// <summary>The indirect radiance (rgb) and shadow factor (a).</summary>
+        [SvTarget(2)]
+        public Float4 IndirectColor;
+
+        /// <summary>The world-space normal (xyz) and linear view depth (w).</summary>
+        [SvTarget(3)]
+        public Float4 NormalDepth;
+    }
+}

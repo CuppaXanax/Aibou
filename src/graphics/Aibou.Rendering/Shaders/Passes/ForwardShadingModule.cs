@@ -1,0 +1,86 @@
+using Aibou.Shaders;
+using static Aibou.Rendering.Shaders.Modules.BindingsModule;
+using static Aibou.Rendering.Shaders.Modules.Lighting.MToonModule;
+using static Aibou.Rendering.Shaders.Modules.Lighting.PbrModule;
+using static Aibou.Rendering.Shaders.Modules.SurfaceModule;
+using static Aibou.Rendering.Shaders.Modules.VertexFactoryModule;
+using static Aibou.Shaders.ShaderMath;
+
+namespace Aibou.Rendering.Shaders.Passes;
+
+/// <summary>
+/// Shared fragment helpers of the <see cref="ForwardMainShader"/> and <see cref="TransparentShader"/> scene passes, flattened
+/// into each pass that calls them.
+/// </summary>
+[ShaderModule]
+internal static class ForwardShadingModule
+{
+    /// <summary>
+    /// Builds the surface input of a scene fragment, flipping the normal of back faces in the <c>AIBOU_DOUBLE_SIDED</c>
+    /// permutation.
+    /// </summary>
+    /// <param name="input">The scene interpolants.</param>
+    /// <param name="isFrontFace">Whether the fragment belongs to a front-facing triangle.</param>
+    /// <returns>The surface input.</returns>
+    internal static SurfaceInput BuildSurfaceInput(VSOutput input, bool isFrontFace)
+    {
+        SurfaceInput si = default;
+        si.WorldPos = input.WorldPos;
+        si.WorldNormal = Normalize(input.WorldNormal);
+        if (ShaderDefines.IsDefined("AIBOU_DOUBLE_SIDED"))
+        {
+            si.WorldNormal = isFrontFace ? si.WorldNormal : -si.WorldNormal;
+        }
+
+        si.WorldTangent = input.WorldTangent;
+        si.TexCoord = input.TexCoord;
+        si.VertexColor = new Float4(1.0f);
+        si.ViewDir = Normalize(frameConst.CameraPos.xyz - input.WorldPos);
+        si.ScreenPos = input.Position;
+        si.Material = LoadMaterialGpuParams();
+        return si;
+    }
+
+    /// <summary>
+    /// Discards the fragment when its alpha falls below the material cutoff in the <c>AIBOU_ALPHA_TEST</c> permutation.
+    /// </summary>
+    /// <param name="alpha">The surface opacity.</param>
+    internal static void ApplyAlphaTest(float alpha)
+    {
+        if (ShaderDefines.IsDefined("AIBOU_ALPHA_TEST"))
+        {
+            if (drawConst.EmissiveCutoff.w > 0.001f && alpha < drawConst.EmissiveCutoff.w)
+            {
+                Discard();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Shades a surface with the lighting model selected by the <c>AIBOU_SHADING_UNLIT</c> and <c>AIBOU_SHADING_MTOON</c>
+    /// permutations, defaulting to the physically based model.
+    /// </summary>
+    /// <param name="s">The surface output.</param>
+    /// <param name="worldPos">The world-space position of the shaded point.</param>
+    /// <param name="v">The unit direction toward the viewer.</param>
+    /// <param name="l">The unit direction toward the directional light.</param>
+    /// <param name="shadowFactor">The directional light visibility.</param>
+    /// <param name="directColor">When this method returns, contains the direct radiance.</param>
+    /// <param name="indirectColor">When this method returns, contains the indirect radiance.</param>
+    internal static void ShadeSurface(SurfaceOutput s, Float3 worldPos, Float3 v, Float3 l, float shadowFactor, out Float3 directColor, out Float3 indirectColor)
+    {
+        if (ShaderDefines.IsDefined("AIBOU_SHADING_UNLIT"))
+        {
+            directColor = s.BaseColor + s.Emissive;
+            indirectColor = new Float3(0.0f);
+        }
+        else if (ShaderDefines.IsDefined("AIBOU_SHADING_MTOON"))
+        {
+            ShadeMToonSurface(s, worldPos, v, l, shadowFactor, out directColor, out indirectColor);
+        }
+        else
+        {
+            ShadePbrSurface(s, worldPos, v, l, shadowFactor, out directColor, out indirectColor);
+        }
+    }
+}

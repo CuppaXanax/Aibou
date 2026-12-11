@@ -336,6 +336,7 @@ namespace Aibou.Shaders.Generator
                 case ShaderTypeKind.StructuredBuffer:
                 case ShaderTypeKind.Bindless:
                 case ShaderTypeKind.Span:
+                case ShaderTypeKind.FixedArray:
                     return instanceText + "[" + index + "]";
                 default:
                     return UnsupportedText(indexer.Property.ToDisplayString(), indexer);
@@ -542,7 +543,7 @@ namespace Aibou.Shaders.Generator
                 case IPropertyReferenceOperation { Property.IsStatic: true } property when IsType(property.Property.ContainingType, Ctx.ShaderTarget):
                     value = property.Property.Name == "IsHlsl" ? IsHlsl : IsWgsl;
                     return true;
-                case IInvocationOperation invocation when IsWgsl && IsType(invocation.TargetMethod.ContainingType, Ctx.ShaderDefines):
+                case IInvocationOperation invocation when IsWgsl && !_m.Preprocessed && IsType(invocation.TargetMethod.ContainingType, Ctx.ShaderDefines):
                     value = false;
                     return true;
                 case IUnaryOperation { OperatorKind: UnaryOperatorKind.Not } not when TryFoldCondition(not.Operand, out bool inner):
@@ -708,6 +709,10 @@ namespace Aibou.Shaders.Generator
                     return "textureSampleCompare(" + instance + ", " + string.Join(", ", values) + ")";
                 case "SampleCmpLevelZero":
                     return "textureSampleCompareLevel(" + instance + ", " + string.Join(", ", values) + ")";
+                case "GatherRed":
+                    return depth
+                        ? "textureGather(" + instance + ", " + values[0] + ", " + values[1] + ")"
+                        : "textureGather(0, " + instance + ", " + values[0] + ", " + values[1] + ")";
                 default:
                     return UnsupportedText(invocation.TargetMethod.ToDisplayString(), invocation);
             }
@@ -784,6 +789,15 @@ namespace Aibou.Shaders.Generator
                 case "Discard":
                     Unsupported("ShaderMath.Discard() must be used as a statement", invocation);
                     return "error";
+                case "DispatchMesh":
+                case "SetMeshOutputCounts":
+                    if (IsWgsl)
+                    {
+                        _m.WgslUnsupported("Mesh shader intrinsics are not supported in WGSL", invocation.Syntax.GetLocation());
+                        return "error";
+                    }
+
+                    return name + "(" + string.Join(", ", values) + ")";
             }
 
             if (!s_intrinsics.TryGetValue(name, out (string Hlsl, string Wgsl) mapping))

@@ -18,6 +18,7 @@ namespace Aibou.Shaders.Generator
             int targets = 3;
             string? hlslPath = null;
             string? wgslPath = null;
+            bool template = false;
             foreach (KeyValuePair<string, TypedConstant> argument in attribute.NamedArguments)
             {
                 switch (argument.Key)
@@ -34,9 +35,13 @@ namespace Aibou.Shaders.Generator
                     case "WgslPath" when argument.Value.Value is string value && value.Length > 0:
                         wgslPath = value;
                         break;
+                    case "Template" when argument.Value.Value is bool value:
+                        template = value;
+                        break;
                 }
             }
 
+            EmitMode mode = template ? EmitMode.Template : EmitMode.Flatten;
             string ns = type.ContainingNamespace is { IsGlobalNamespace: false } containing ? containing.ToDisplayString() : string.Empty;
             string hintName = (ns.Length > 0 ? ns + "." : string.Empty) + type.Name + ".g.cs";
             Location? location = type.Locations.FirstOrDefault();
@@ -86,7 +91,7 @@ namespace Aibou.Shaders.Generator
             if ((targets & 1) != 0)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var emitter = new ShaderEmitter(context, ShaderLanguage.Hlsl, new HashSet<IFieldSymbol>(SymbolEqualityComparer.Default));
+                var emitter = new ShaderEmitter(context, ShaderLanguage.Hlsl, new HashSet<IFieldSymbol>(SymbolEqualityComparer.Default), mode, hlslPath);
                 hlsl = emitter.Emit(entries);
                 usesInt64 |= emitter.UsesInt64;
                 context.AddRange(emitter.Diagnostics);
@@ -100,7 +105,7 @@ namespace Aibou.Shaders.Generator
                 while (true)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    emitter = new ShaderEmitter(context, ShaderLanguage.Wgsl, atomics);
+                    emitter = new ShaderEmitter(context, ShaderLanguage.Wgsl, atomics, mode, wgslPath);
                     wgsl = emitter.Emit(entries);
                     int before = atomics.Count;
                     atomics.UnionWith(emitter.DiscoveredAtomicFields);
@@ -123,10 +128,70 @@ namespace Aibou.Shaders.Generator
                 wgslPath,
                 canEmit ? hlsl : null,
                 canEmit ? wgsl : null,
-                usesInt64 ? "6_6" : "6_0",
+                entryInfos.Any(e => e.Stage is 3 or 4) ? "6_5" : usesInt64 ? "6_6" : "6_0",
                 new EquatableArray<EntryInfo>(entryInfos.ToImmutableArray()),
                 new EquatableArray<DiagnosticInfo>(context.Diagnostics.ToImmutableArray()),
-                canEmit);
+                canEmit,
+                !template);
+        }
+
+        /// <summary>
+        /// Translates one <c>[ShaderModule]</c> source module, which publishes its members as include files under the logical
+        /// paths named by its <c>HlslPath</c> and <c>WgslPath</c> properties.
+        /// </summary>
+        public static ShaderResult? TranslateModule(INamedTypeSymbol type, Compilation compilation, CancellationToken cancellationToken)
+        {
+            string? hlslPath = TranslationContext.SourceModulePath(type, ShaderLanguage.Hlsl);
+            string? wgslPath = TranslationContext.SourceModulePath(type, ShaderLanguage.Wgsl);
+            if (hlslPath is null && wgslPath is null)
+            {
+                return null;
+            }
+
+            var context = new TranslationContext(compilation, type);
+            string ns = type.ContainingNamespace is { IsGlobalNamespace: false } containing ? containing.ToDisplayString() : string.Empty;
+            string hintName = (ns.Length > 0 ? ns + "." : string.Empty) + type.Name + ".g.cs";
+            Location? location = type.Locations.FirstOrDefault();
+            bool canEmit = true;
+            if (type.ContainingType is not null || type.IsGenericType || !type.IsStatic || !IsPartial(type))
+            {
+                context.Report("AIBOU001", "[ShaderModule] classes that publish source paths must be non-nested, non-generic static partial classes", location);
+                canEmit = false;
+            }
+
+            string? hlsl = null;
+            string? wgsl = null;
+            if (hlslPath is not null)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var emitter = new ShaderEmitter(context, ShaderLanguage.Hlsl, new HashSet<IFieldSymbol>(SymbolEqualityComparer.Default), EmitMode.Module, hlslPath);
+                hlsl = emitter.EmitModule();
+                context.AddRange(emitter.Diagnostics);
+            }
+
+            if (wgslPath is not null)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var emitter = new ShaderEmitter(context, ShaderLanguage.Wgsl, new HashSet<IFieldSymbol>(SymbolEqualityComparer.Default), EmitMode.Module, wgslPath);
+                wgsl = emitter.EmitModule();
+                context.AddRange(emitter.Diagnostics);
+            }
+
+            return new ShaderResult(
+                ns,
+                type.Name,
+                hintName,
+                type.Name,
+                (hlslPath is null ? 0 : 1) | (wgslPath is null ? 0 : 2),
+                hlslPath,
+                wgslPath,
+                canEmit ? hlsl : null,
+                canEmit ? wgsl : null,
+                "6_0",
+                new EquatableArray<EntryInfo>(ImmutableArray<EntryInfo>.Empty),
+                new EquatableArray<DiagnosticInfo>(context.Diagnostics.ToImmutableArray()),
+                canEmit,
+                false);
         }
 
         private static bool IsPartial(INamedTypeSymbol type)

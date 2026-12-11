@@ -16,6 +16,21 @@ namespace Aibou.Shaders.Generator
         Private,
     }
 
+    /// <summary>
+    /// How a shader emitter treats references to <c>[ShaderModule]</c> source modules.
+    /// </summary>
+    internal enum EmitMode
+    {
+        /// <summary>A self-contained shader: every referenced member is copied into the output.</summary>
+        Flatten,
+
+        /// <summary>A preprocessor template: source module members are included, and defines become <c>#ifdef</c> blocks.</summary>
+        Template,
+
+        /// <summary>A source module include file: every member is emitted, and other source modules are included.</summary>
+        Module,
+    }
+
     internal sealed class GlobalInfo
     {
         public GlobalInfo(GlobalKind kind, string name, ShaderType type)
@@ -66,17 +81,35 @@ namespace Aibou.Shaders.Generator
         private readonly HashSet<IMethodSymbol> _entries = new(SymbolEqualityComparer.Default);
         private readonly List<DiagnosticInfo> _diagnostics = new();
         private readonly HashSet<string> _diagnosticKeys = new(StringComparer.Ordinal);
+        private readonly List<string> _includes = new();
 
-        public ShaderEmitter(TranslationContext context, ShaderLanguage language, HashSet<IFieldSymbol> atomicFields)
+        public ShaderEmitter(TranslationContext context, ShaderLanguage language, HashSet<IFieldSymbol> atomicFields, EmitMode mode = EmitMode.Flatten, string? ownPath = null)
         {
             Context = context;
             Language = language;
             AtomicFields = atomicFields;
+            Mode = mode;
+            OwnPath = ownPath;
+            if (mode != EmitMode.Flatten)
+            {
+                _moduleNames.UnionWith(context.SourceModuleNames(language));
+            }
         }
 
         public TranslationContext Context { get; }
 
         public ShaderLanguage Language { get; }
+
+        public EmitMode Mode { get; }
+
+        /// <summary>The logical path of the generated file, used to compute relative include paths.</summary>
+        public string? OwnPath { get; }
+
+        /// <summary>Whether the output is completed by the Aibou shader preprocessor, so <c>#ifdef</c> and <c>#include</c> are available in WGSL too.</summary>
+        public bool Preprocessed => Mode != EmitMode.Flatten;
+
+        /// <summary>Whether conditional compilation is emitted as <c>#ifdef</c> blocks for the current language.</summary>
+        public bool UsesIfdef => IsHlsl || Preprocessed;
 
         public bool IsHlsl => Language == ShaderLanguage.Hlsl;
 
@@ -129,10 +162,95 @@ namespace Aibou.Shaders.Generator
                 EmitEntry(entry);
             }
 
+            return Compose();
+        }
+
+        /// <summary>
+        /// Emits every structure, static field, and method of the source module being translated, in declaration order.
+        /// </summary>
+        public string EmitModule()
+        {
+            INamedTypeSymbol module = Context.ShaderClass;
+            var constantBufferTypes = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
+            foreach (IFieldSymbol field in module.GetMembers().OfType<IFieldSymbol>())
+            {
+                if (IsConstantBufferField(field))
+                {
+                    constantBufferTypes.Add(field.Type);
+                }
+            }
+
+            foreach (ISymbol member in module.GetMembers())
+            {
+                Location? location = member.Locations.FirstOrDefault();
+                switch (member)
+                {
+                    case INamedTypeSymbol nested when nested.TypeKind == TypeKind.Struct && !nested.IsGenericType:
+                        // HLSL flattens constant buffer structures into cbuffer members, so the structure itself is not declared.
+                        if (!(IsHlsl && constantBufferTypes.Contains(nested)))
+                        {
+                            RequestStruct(nested, location);
+                        }
+
+                        break;
+                    case IFieldSymbol { IsStatic: true, IsImplicitlyDeclared: false } field when IsAvailable(field):
+                        RequestGlobal(field, location);
+                        break;
+                    case IMethodSymbol { MethodKind: MethodKind.Ordinary, IsStatic: true } method
+                        when !TranslationContext.HasAttribute(method, "ShaderExternAttribute") && !TranslationContext.HasAttribute(method, "ShaderEntryAttribute"):
+                        RequestFunction(method, location);
+                        break;
+                }
+            }
+
+            return Compose();
+        }
+
+        private bool IsAvailable(IFieldSymbol field)
+        {
+            ShaderType type = Context.Classify(field.Type);
+            if (IsConstantBufferField(field) || type.IsResource)
+            {
+                return TranslationContext.HasAttribute(field, IsHlsl ? "HlslBindingAttribute" : "WgslBindingAttribute");
+            }
+
+            return true;
+        }
+
+        private static bool IsConstantBufferField(IFieldSymbol field) =>
+            TranslationContext.HasAttribute(field, "ConstantBufferAttribute") || TranslationContext.HasAttribute(field.Type, "ConstantBufferAttribute");
+
+        private string Compose()
+        {
             var output = new SourceWriter();
-            output.Raw(IsHlsl
-                ? "// Generated by Aibou.Shaders.Generator from " + Context.ShaderClass.ToDisplayString() + ". Do not edit."
-                : "// Generated by Aibou.Shaders.Generator from " + Context.ShaderClass.ToDisplayString() + ". Do not edit.");
+            output.Raw("// Generated by Aibou.Shaders.Generator from " + Context.ShaderClass.ToDisplayString() + ". Do not edit.");
+            if (Mode == EmitMode.Module)
+            {
+                output.Raw("#pragma once");
+            }
+
+            var directives = new List<string>(_includes);
+            foreach (AttributeData attribute in Context.ShaderClass.GetAttributes())
+            {
+                if (attribute.AttributeClass is { Name: "ShaderIncludeAttribute" } cls && TranslationContext.IsInShadersNamespace(cls)
+                    && attribute.ConstructorArguments.Length > 0 && attribute.ConstructorArguments[0].Value is string path)
+                {
+                    if (Mode != EmitMode.Template)
+                    {
+                        Report("AIBOU001", "[ShaderInclude] can only be applied to shader templates ([AibouShader(Template = true)])", Context.ShaderClass.Locations.FirstOrDefault());
+                        continue;
+                    }
+
+                    bool isSystem = attribute.NamedArguments.Any(a => a.Key == "IsSystem" && a.Value.Value is true);
+                    directives.Add(isSystem ? "#include <" + path + ">" : "#include \"" + path + "\"");
+                }
+            }
+
+            foreach (string directive in directives)
+            {
+                output.Raw(directive);
+            }
+
             if (!_structs.IsEmpty)
             {
                 output.Raw(string.Empty);
@@ -145,8 +263,71 @@ namespace Aibou.Shaders.Generator
                 output.Append(_globals);
             }
 
+            if (!_functions.IsEmpty && directives.Count > 0 && _structs.IsEmpty && _globals.IsEmpty)
+            {
+                output.Raw(string.Empty);
+            }
+
             output.Append(_functions);
             return output.ToString().Replace("\r\n", "\n");
+        }
+
+        /// <summary>
+        /// Returns the include path of the source module that declares a member, or <see langword="null"/> when the member is
+        /// emitted into the current output.
+        /// </summary>
+        private string? ExternalPath(INamedTypeSymbol? owner)
+        {
+            if (!Preprocessed || owner is null || SymbolEqualityComparer.Default.Equals(owner, Context.ShaderClass))
+            {
+                return null;
+            }
+
+            return TranslationContext.SourceModulePath(owner, Language);
+        }
+
+        private bool IsSourceModuleMember(ISymbol symbol) =>
+            Preprocessed && TranslationContext.SourceModulePath(symbol.ContainingType, Language) is not null;
+
+        /// <summary>
+        /// Returns the emitted name of a declaration: source module members keep their (mangled) C# names so that other files can
+        /// reference them, and every other declaration receives a unique name.
+        /// </summary>
+        private string MemberName(ISymbol owner, string baseName) =>
+            IsSourceModuleMember(owner) ? ReservedNames.Mangle(baseName, Language) : UniqueModuleName(baseName);
+
+        private void Include(string targetPath)
+        {
+            string directive = "#include \"" + RelativePath(OwnPath ?? string.Empty, targetPath) + "\"";
+            if (!_includes.Contains(directive))
+            {
+                _includes.Add(directive);
+            }
+        }
+
+        private static string RelativePath(string from, string to)
+        {
+            string[] source = from.Replace('\\', '/').Split('/');
+            string[] target = to.Replace('\\', '/').Split('/');
+            int directories = source.Length - 1;
+            int common = 0;
+            while (common < directories && common < target.Length - 1 && string.Equals(source[common], target[common], StringComparison.OrdinalIgnoreCase))
+            {
+                common++;
+            }
+
+            var parts = new List<string>();
+            for (int i = common; i < directories; i++)
+            {
+                parts.Add("..");
+            }
+
+            for (int i = common; i < target.Length; i++)
+            {
+                parts.Add(target[i]);
+            }
+
+            return string.Join("/", parts);
         }
 
         public bool IsEntry(IMethodSymbol method) => _entries.Contains(method.OriginalDefinition);
@@ -259,7 +440,15 @@ namespace Aibou.Shaders.Generator
                 return existing;
             }
 
-            string name = UniqueModuleName(type.Name);
+            if (ExternalPath(type.ContainingType) is { } externalPath)
+            {
+                Include(externalPath);
+                string externalName = ReservedNames.Mangle(type.Name, Language);
+                _structNames[type] = externalName;
+                return externalName;
+            }
+
+            string name = MemberName(type, type.Name);
             _structNames[type] = name;
             if (!_structsInProgress.Add(type))
             {
@@ -267,38 +456,38 @@ namespace Aibou.Shaders.Generator
             }
 
             string symbol = Ifdef(type);
-            if (symbol.Length > 0 && IsWgsl)
+            if (symbol.Length > 0 && !UsesIfdef)
             {
                 WgslUnsupported("The struct '" + type.Name + "' is only defined when '" + symbol + "' is defined, and WGSL treats every define as undefined", location);
             }
 
-            bool isIo = _ioStructs.Contains(type);
             List<IFieldSymbol> fields = InstanceFields(type);
+            bool isIo = _ioStructs.Contains(type) || fields.Any(f => TranslationContext.HasAttribute(f, "VertexInputAttribute")
+                || TranslationContext.HasAttribute(f, "SvPositionAttribute") || TranslationContext.HasAttribute(f, "SvTargetAttribute"));
             Dictionary<IFieldSymbol, IoField>? io = isIo ? ComputeIo(fields) : null;
             var lines = new List<string>();
             foreach (IFieldSymbol field in fields)
             {
                 Location? fieldLocation = field.Locations.FirstOrDefault() ?? location;
                 ShaderType fieldType = Context.Classify(field.Type);
-                if (!fieldType.IsValue)
+                if (!fieldType.IsValue && fieldType.Kind != ShaderTypeKind.FixedArray)
                 {
                     Unsupported("The field '" + type.Name + "." + field.Name + "' has a type that cannot be stored in a shader struct", fieldLocation);
                     continue;
                 }
 
-                string fieldTypeName = TypeName(fieldType, fieldLocation);
                 string fieldName = ReservedNames.Mangle(field.Name, Language);
                 IoField? ioField = io is not null && io.TryGetValue(field, out IoField? f) ? f : null;
                 if (IsHlsl)
                 {
                     string prefix = ioField?.Flat == true ? "nointerpolation " : string.Empty;
                     string semantic = ioField is null ? string.Empty : " : " + ioField.HlslSemantic;
-                    lines.Add(prefix + fieldTypeName + " " + fieldName + semantic + ";");
+                    lines.Add(prefix + FieldDeclaration(field, fieldType, fieldName, fieldLocation) + semantic + ";");
                 }
                 else
                 {
                     string attribute = ioField is null ? string.Empty : ioField.WgslAttribute + (ioField.Flat ? " @interpolate(flat)" : string.Empty) + " ";
-                    lines.Add(attribute + fieldName + " : " + fieldTypeName + ",");
+                    lines.Add(attribute + FieldDeclaration(field, fieldType, fieldName, fieldLocation) + ",");
                 }
             }
 
@@ -307,7 +496,7 @@ namespace Aibou.Shaders.Generator
                 Unsupported("The struct '" + type.Name + "' has no fields that can be translated", location);
             }
 
-            if (IsHlsl && symbol.Length > 0)
+            if (UsesIfdef && symbol.Length > 0)
             {
                 _structs.Raw("#ifdef " + symbol);
             }
@@ -322,13 +511,49 @@ namespace Aibou.Shaders.Generator
 
             _structs.Indent--;
             _structs.Line(IsHlsl ? "};" : "}");
-            if (IsHlsl && symbol.Length > 0)
+            if (UsesIfdef && symbol.Length > 0)
             {
                 _structs.Raw("#endif");
             }
 
             _structs.Line(string.Empty);
             return name;
+        }
+
+        /// <summary>
+        /// Returns the declaration of a structure or constant buffer member without the trailing separator: HLSL <c>T name</c> or
+        /// <c>T name[n]</c>, WGSL <c>name : T</c> or <c>name : array&lt;T, n&gt;</c>.
+        /// </summary>
+        public string FieldDeclaration(IFieldSymbol field, ShaderType type, string name, Location? location)
+        {
+            if (type.Kind != ShaderTypeKind.FixedArray)
+            {
+                string typeName = TypeName(type, location);
+                return IsHlsl ? typeName + " " + name : name + " : " + typeName;
+            }
+
+            int length = ArrayLength(field);
+            if (length <= 0)
+            {
+                Unsupported("The GpuArray<T> field '" + field.Name + "' requires [ArrayLength(n)] with a positive length", location);
+                length = 1;
+            }
+
+            ShaderType element = type.Element!;
+            if (!element.IsValue)
+            {
+                Unsupported("GpuArray<T> elements must be shader value types", location);
+            }
+
+            string elementName = TypeName(element, location);
+            string count = length.ToString(CultureInfo.InvariantCulture);
+            return IsHlsl ? elementName + " " + name + "[" + count + "]" : name + " : array<" + elementName + ", " + count + ">";
+        }
+
+        public static int ArrayLength(IFieldSymbol field)
+        {
+            AttributeData? attribute = TranslationContext.GetAttribute(field, "ArrayLengthAttribute");
+            return attribute?.ConstructorArguments.Length > 0 && attribute.ConstructorArguments[0].Value is int length ? length : 0;
         }
 
         public static List<IFieldSymbol> InstanceFields(ITypeSymbol type) =>
@@ -403,6 +628,14 @@ namespace Aibou.Shaders.Generator
                 return null;
             }
 
+            if (ExternalPath(field.ContainingType) is { } externalPath)
+            {
+                GlobalInfo external = ExternalGlobal(field, location);
+                Include(externalPath);
+                _globalMap[field] = external;
+                return external;
+            }
+
             if (!_globalsInProgress.Add(field))
             {
                 Unsupported("The static field '" + field.Name + "' has a recursive initializer", location);
@@ -412,7 +645,7 @@ namespace Aibou.Shaders.Generator
             ShaderType type = Context.Classify(field.Type);
             Location? declaration = field.Locations.FirstOrDefault() ?? location;
             string symbol = Ifdef(field);
-            if (symbol.Length > 0 && IsWgsl)
+            if (symbol.Length > 0 && !UsesIfdef)
             {
                 WgslUnsupported("The field '" + field.Name + "' is only defined when '" + symbol + "' is defined, and WGSL treats every define as undefined", location);
             }
@@ -444,13 +677,13 @@ namespace Aibou.Shaders.Generator
             }
 
             _globalMap[field] = info;
-            if (IsHlsl && symbol.Length > 0)
+            if (UsesIfdef && symbol.Length > 0)
             {
                 _globals.Raw("#ifdef " + symbol);
             }
 
             _globals.Append(writer);
-            if (IsHlsl && symbol.Length > 0)
+            if (UsesIfdef && symbol.Length > 0)
             {
                 _globals.Raw("#endif");
             }
@@ -458,9 +691,54 @@ namespace Aibou.Shaders.Generator
             return info;
         }
 
+        /// <summary>
+        /// Describes a static field declared by another source module, which the current output includes instead of emitting.
+        /// </summary>
+        private GlobalInfo ExternalGlobal(IFieldSymbol field, Location? location)
+        {
+            ShaderType type = Context.Classify(field.Type);
+            string name = ReservedNames.Mangle(field.Name, Language);
+            if (IsConstantBufferField(field))
+            {
+                if (!TranslationContext.HasAttribute(field, IsHlsl ? "HlslBindingAttribute" : "WgslBindingAttribute"))
+                {
+                    Unsupported("The constant buffer '" + field.Name + "' has no " + (IsHlsl ? "[HlslBinding]" : "[WgslBinding]") + " and is not available in this language", location);
+                }
+
+                var info = new GlobalInfo(GlobalKind.ConstantBuffer, name, type);
+                if (type.Kind == ShaderTypeKind.Struct)
+                {
+                    if (IsWgsl)
+                    {
+                        RequestStruct(type.Symbol, location);
+                    }
+
+                    foreach (IFieldSymbol member in InstanceFields(type.Symbol))
+                    {
+                        info.Members[member.OriginalDefinition] = ReservedNames.Mangle(member.Name, Language);
+                    }
+                }
+
+                return info;
+            }
+
+            if (type.IsResource)
+            {
+                if (!TranslationContext.HasAttribute(field, IsHlsl ? "HlslBindingAttribute" : "WgslBindingAttribute"))
+                {
+                    Unsupported("The resource '" + field.Name + "' has no " + (IsHlsl ? "[HlslBinding]" : "[WgslBinding]") + " and is not available in this language", location);
+                }
+
+                return new GlobalInfo(GlobalKind.Resource, name, type);
+            }
+
+            bool constant = field.IsConst || (field.IsReadOnly && FieldInitializer(field) is not null);
+            return new GlobalInfo(constant ? GlobalKind.Constant : GlobalKind.Private, name, type);
+        }
+
         private GlobalInfo EmitConstantBuffer(IFieldSymbol field, ShaderType type, Location? location, SourceWriter writer)
         {
-            var info = new GlobalInfo(GlobalKind.ConstantBuffer, UniqueModuleName(field.Name), type);
+            var info = new GlobalInfo(GlobalKind.ConstantBuffer, MemberName(field, field.Name), type);
             if (type.Kind != ShaderTypeKind.Struct)
             {
                 Unsupported("A [ConstantBuffer] field must have a struct type", location);
@@ -471,15 +749,15 @@ namespace Aibou.Shaders.Generator
             if (IsHlsl)
             {
                 string register = HlslRegister(field, "b");
-                writer.Line("cbuffer " + UniqueModuleName(type.Symbol.Name) + register);
+                writer.Line("cbuffer " + MemberName(field, type.Symbol.Name) + register);
                 writer.Line("{");
                 writer.Indent++;
                 foreach (IFieldSymbol member in InstanceFields(type.Symbol))
                 {
                     Location? memberLocation = member.Locations.FirstOrDefault() ?? location;
-                    string memberName = UniqueModuleName(member.Name);
+                    string memberName = MemberName(field, member.Name);
                     info.Members[member.OriginalDefinition] = memberName;
-                    writer.Line(TypeName(Context.Classify(member.Type), memberLocation) + " " + memberName + ";");
+                    writer.Line(FieldDeclaration(member, Context.Classify(member.Type), memberName, memberLocation) + ";");
                 }
 
                 writer.Indent--;
@@ -505,7 +783,7 @@ namespace Aibou.Shaders.Generator
 
         private GlobalInfo EmitResource(IFieldSymbol field, ShaderType type, Location? location, SourceWriter writer)
         {
-            var info = new GlobalInfo(GlobalKind.Resource, UniqueModuleName(field.Name), type);
+            var info = new GlobalInfo(GlobalKind.Resource, MemberName(field, field.Name), type);
             ShaderType resource = type.Kind == ShaderTypeKind.Bindless ? type.Element! : type;
             if (type.Kind == ShaderTypeKind.Bindless && !resource.IsResource)
             {
@@ -566,7 +844,7 @@ namespace Aibou.Shaders.Generator
 
         private GlobalInfo EmitConstant(IFieldSymbol field, ShaderType type, Location? location, SourceWriter writer, GlobalKind kind)
         {
-            var info = new GlobalInfo(kind, UniqueModuleName(field.Name), type);
+            var info = new GlobalInfo(kind, MemberName(field, field.Name), type);
             if (!type.IsValue)
             {
                 Unsupported("The static field '" + field.Name + "' must have a shader value type", location);
@@ -594,6 +872,17 @@ namespace Aibou.Shaders.Generator
             else
             {
                 string init = initializer is null ? string.Empty : " = " + initializer;
+                if (TranslationContext.HasAttribute(field, "GroupSharedAttribute"))
+                {
+                    if (initializer is not null)
+                    {
+                        Unsupported("A [GroupShared] field cannot have an initializer", location);
+                    }
+
+                    writer.Line(IsHlsl ? "groupshared " + typeName + " " + info.Name + ";" : "var<workgroup> " + info.Name + " : " + typeName + ";");
+                    return info;
+                }
+
                 writer.Line(IsHlsl ? "static " + typeName + " " + info.Name + init + ";" : "var<private> " + info.Name + " : " + typeName + init + ";");
             }
 
@@ -670,26 +959,34 @@ namespace Aibou.Shaders.Generator
                 return "error";
             }
 
+            if (ExternalPath(method.ContainingType) is { } externalPath)
+            {
+                Include(externalPath);
+                string externalName = ReservedNames.Mangle(method.Name, Language);
+                _functionNames[method] = externalName;
+                return externalName;
+            }
+
             string symbol = Ifdef(method);
-            if (symbol.Length > 0 && IsWgsl)
+            if (symbol.Length > 0 && !UsesIfdef)
             {
                 WgslUnsupported("The method '" + method.Name + "' is only defined when '" + symbol + "' is defined, and WGSL treats every define as undefined", location);
             }
 
-            string name = UniqueModuleName(method.Name);
+            string name = MemberName(method, method.Name);
             _functionNames[method] = name;
             _functionsInProgress.Add(method);
             SourceWriter? body = EmitMethod(method, name, isEntry: false);
             _functionsInProgress.Remove(method);
             if (body is not null)
             {
-                if (IsHlsl && symbol.Length > 0)
+                if (UsesIfdef && symbol.Length > 0)
                 {
                     _functions.Raw("#ifdef " + symbol);
                 }
 
                 _functions.Append(body);
-                if (IsHlsl && symbol.Length > 0)
+                if (UsesIfdef && symbol.Length > 0)
                 {
                     _functions.Raw("#endif");
                 }

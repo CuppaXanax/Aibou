@@ -41,18 +41,38 @@ namespace Aibou.Shaders.Generator
                     return;
                 }
 
+                int length = 1;
+                bool isArray = type.Kind == ShaderTypeKind.FixedArray;
+                if (isArray)
+                {
+                    length = ShaderEmitter.ArrayLength(field);
+                    type = type.Element!;
+                    Layout? element = CSharpLayout(context, type);
+                    if (length <= 0 || element is null)
+                    {
+                        return;
+                    }
+
+                    if (element.Value.Size % 16 != 0 || WgslLayout(context, type).Size != element.Value.Size || HlslSize(context, type) != element.Value.Size)
+                    {
+                        Report(context, "The constant buffer array '" + structType.Name + "." + field.Name + "' has an element size that is not a multiple of 16 bytes, so HLSL and WGSL array strides differ from C#; use Float4-sized elements", fieldLocation);
+                        return;
+                    }
+                }
+
                 Layout? cs = CSharpLayout(context, type);
                 if (cs is null)
                 {
                     return;
                 }
 
+                cs = new Layout(cs.Value.Size * length, cs.Value.Align);
                 csharpOffset = RoundUp(csharpOffset, cs.Value.Align);
                 csharpAlign = Math.Max(csharpAlign, cs.Value.Align);
                 if (emitter.IsHlsl)
                 {
-                    int size = HlslSize(context, type);
-                    bool startsRegister = type.Kind is ShaderTypeKind.Matrix or ShaderTypeKind.Struct;
+                    int size = HlslSize(context, type) * length;
+                    bool startsRegister = type.Kind is ShaderTypeKind.Matrix or ShaderTypeKind.Struct || isArray;
                     if (startsRegister || (hlslOffset / 16 != (hlslOffset + Math.Min(size, 16) - 1) / 16))
                     {
                         hlslOffset = RoundUp(hlslOffset, 16);
@@ -65,7 +85,7 @@ namespace Aibou.Shaders.Generator
                     }
 
                     hlslOffset += size;
-                    if (type.Kind == ShaderTypeKind.Struct)
+                    if (type.Kind == ShaderTypeKind.Struct || isArray)
                     {
                         hlslOffset = RoundUp(hlslOffset, 16);
                     }
@@ -73,6 +93,7 @@ namespace Aibou.Shaders.Generator
                 else
                 {
                     Layout wgsl = WgslLayout(context, type);
+                    wgsl = new Layout(wgsl.Size * length, isArray ? 16 : wgsl.Align);
                     wgslOffset = RoundUp(wgslOffset, wgsl.Align);
                     wgslAlign = Math.Max(wgslAlign, wgsl.Align);
                     if (wgslOffset != csharpOffset || wgsl.Size != cs.Value.Size)

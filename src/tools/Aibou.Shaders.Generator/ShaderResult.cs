@@ -6,7 +6,7 @@ namespace Aibou.Shaders.Generator
     internal sealed record EntryInfo(string Name, int Stage, int X, int Y, int Z);
 
     /// <summary>
-    /// The cache-friendly result of translating one <c>[AibouShader]</c> class.
+    /// The cache-friendly result of translating one <c>[AibouShader]</c> class or <c>[ShaderModule]</c> source module.
     /// </summary>
     internal sealed record ShaderResult(
         string Namespace,
@@ -21,5 +21,6 @@ namespace Aibou.Shaders.Generator
         string MinimumHlslShaderModel,
         EquatableArray<EntryInfo> Entries,
         EquatableArray<DiagnosticInfo> Diagnostics,
-        bool CanEmit);
+        bool CanEmit,
+        bool ListInModules = true);
 }

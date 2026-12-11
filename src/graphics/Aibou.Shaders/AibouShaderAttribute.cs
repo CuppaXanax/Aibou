@@ -52,4 +52,25 @@ public sealed class AibouShaderAttribute : Attribute
     /// </summary>
     /// <value>A forward-slash separated path such as <c>Wgsl/Passes/UiOverlay.wgsl</c>, or <see langword="null"/> to omit the WGSL source from providers.</value>
     public string? WgslPath { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the shader is a template that is completed by the Aibou shader preprocessor.
+    /// </summary>
+    /// <value>
+    /// <see langword="true"/> if the generated source is a preprocessor template; otherwise, <see langword="false"/>. The default is
+    /// <see langword="false"/>.
+    /// </value>
+    /// <remarks>
+    /// <para>
+    /// A template is not self-contained. Instead of copying the members of <see cref="ShaderModuleAttribute"/> source modules, it
+    /// emits <c>#include</c> directives for them, followed by the directives declared with <see cref="ShaderIncludeAttribute"/>.
+    /// <see cref="ShaderDefines.IsDefined(string)"/> and <see cref="IfDefinedAttribute"/> become <c>#ifdef</c> blocks in both HLSL
+    /// and WGSL, so a single template yields every shader permutation at run time.
+    /// </para>
+    /// <para>
+    /// Templates are published to shader source providers under <see cref="HlslPath"/> and <see cref="WgslPath"/> but are not listed
+    /// in the generated module registry, because they cannot be compiled without the preprocessor.
+    /// </para>
+    /// </remarks>
+    public bool Template { get; set; }
 }

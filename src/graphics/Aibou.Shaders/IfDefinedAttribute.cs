@@ -7,7 +7,9 @@ namespace Aibou.Shaders;
 /// <para>
 /// In HLSL the declaration is wrapped in <c>#ifdef Symbol</c> / <c>#endif</c>, so the defines passed to DXC select the variant.
 /// WGSL has no preprocessor; declarations marked with this attribute are omitted from WGSL output, which matches
-/// <see cref="ShaderDefines.IsDefined(string)"/> evaluating to <see langword="false"/> for WGSL.
+/// <see cref="ShaderDefines.IsDefined(string)"/> evaluating to <see langword="false"/> for WGSL. Shader templates
+/// (<see cref="AibouShaderAttribute.Template"/>) and <see cref="ShaderModuleAttribute"/> source modules are completed by the Aibou
+/// shader preprocessor, so they wrap the declaration in <c>#ifdef</c> / <c>#endif</c> in WGSL too.
 /// </para>
 /// <para>
 /// The attribute cannot be applied to a field of a constant buffer structure because that would make the buffer layout depend

@@ -347,8 +347,8 @@ public sealed class ShaderGeneratorTests
         }
 
         Assert.True(failures.Length == 0, failures.ToString());
-        // UiOverlay (2) + SpriteBatch (2) + PostProcess (2) + DagCull (2) + VisBuffer (5).
-        Assert.Equal(13, compiled);
+        // UiOverlay (2) + SpriteBatch (2) + PostProcess (2) + DagCull (2) + VisBuffer (5) + Lighting (7).
+        Assert.Equal(20, compiled);
     }
 
     private static string ResolveDxc()

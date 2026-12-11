@@ -11,11 +11,6 @@
     <ProjectReference Include="..\..\tools\Aibou.Shaders.Generator\Aibou.Shaders.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="Shaders\Generated\*.wgsl" />
-    <EmbeddedResource Include="Shaders\Hlsl\**\*.hlsl" />
-    <EmbeddedResource Include="Shaders\Hlsl\**\*.hlsli" />
-    <EmbeddedResource Include="Shaders\Wgsl\**\*.wgsl" />
-    <EmbeddedResource Include="Shaders\Wgsl\**\*.wgsli" />
     <InternalsVisibleTo Include="Aibou.UnitTests" />
   </ItemGroup>
 </Project>

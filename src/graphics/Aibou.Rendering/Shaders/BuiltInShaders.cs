@@ -1,10 +1,11 @@
 using Aibou.Rendering.Shaders.Graph;
+using Aibou.Shaders.Generated;
 
 namespace Aibou.Rendering.Shaders;
 
 /// <summary>
-/// Built-in HLSL (SM 6.0) shaders compiled via DXC. PostProcess, UiOverlay, and SpriteBatch are authored in C# with
-/// <c>[AibouShader]</c> and generated at build time; MainScene and Lighting are read from embedded <c>.hlsl</c> files:
+/// Built-in scene, lighting, and 2D shaders. Every built-in shader is authored in C# with <c>[AibouShader]</c> /
+/// <c>[ShaderModule]</c> and generated to HLSL (SM 6.0, compiled via DXC) and WGSL at build time:
 /// 1. MainScene (4-cascade CSM PCF, Preetham SH9 + octahedral IBL + SH-L1 probe GI, 4-MRT, RSM, skinned shadows)
 /// 2. Lighting (Preetham physical sky, GGX IBL octahedral strip bake, half-res GTAO, bilateral AO blur, indirect composite + debug views, RSM probe GI update)
 /// 3. PostProcess (bindless HDR exposure + ACES / AgX / NPR graphic tone mapping + vignette + piecewise sRGB encode + debug bypass)
@@ -33,21 +34,13 @@ public static class BuiltInShaders
     /// </summary>
     public const string SpriteBatchHlslPath = "Hlsl/Passes/SpriteBatch.hlsl";
 
-    private static readonly EmbeddedShaderSourceProvider Embedded = new();
+    private static readonly Lazy<string> LazyMainSceneHlsl = new(() => FlattenStandardPass("Hlsl/Passes/ForwardMain.hlsl", wgsl: false));
 
-    private static readonly Lazy<string> LazyMainSceneHlsl = new(() =>
-    {
-        var generated = new InMemoryShaderSourceProvider();
-        string surfacePath = ShaderLibrary.GetGeneratedSurfacePath(ShaderLibrary.StandardTemplateName, wgsl: false);
-        generated.SetSource(surfacePath, ShaderGraphCompiler.Compile(BuiltInShaderGraphs.StandardPbr()).Hlsl);
-        var provider = new CompositeShaderSourceProvider(generated, Embedded);
-        var preprocessor = new ShaderPreprocessor(provider);
-        var virtualIncludes = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["AibouSurface"] = surfacePath
-        };
-        return preprocessor.Preprocess("Hlsl/Passes/ForwardMain.hlsl", defines: null, virtualIncludes: virtualIncludes, emitLineDirectives: true);
-    });
+    private static readonly Lazy<string> LazyMainSceneWgsl = new(() => FlattenStandardPass("Wgsl/Passes/ForwardMain.wgsl", wgsl: true));
+
+    private static readonly Lazy<string> LazyShadowCasterWgsl = new(() => FlattenStandardPass("Wgsl/Passes/ShadowCaster.wgsl", wgsl: true));
+
+    private static readonly Lazy<string> LazyRsmCasterWgsl = new(() => FlattenStandardPass("Wgsl/Passes/RsmCaster.wgsl", wgsl: true));
 
     /// <summary>
     /// Gets the lazily flattened HLSL source for the default forward main scene shader.
@@ -55,9 +48,31 @@ public static class BuiltInShaders
     public static string MainSceneHlsl => LazyMainSceneHlsl.Value;
 
     /// <summary>
+    /// Gets the lazily flattened WGSL source for the default forward main scene shader (entry points <c>MainVS</c> and
+    /// <c>MainPS</c>).
+    /// </summary>
+    public static string MainSceneWgsl => LazyMainSceneWgsl.Value;
+
+    /// <summary>
+    /// Gets the lazily flattened WGSL source for the default shadow caster shader (entry point <c>ShadowVS</c>).
+    /// </summary>
+    public static string ShadowCasterWgsl => LazyShadowCasterWgsl.Value;
+
+    /// <summary>
+    /// Gets the lazily flattened WGSL source for the default reflective shadow map caster shader (entry points
+    /// <c>RsmVS</c> and <c>RsmPS</c>).
+    /// </summary>
+    public static string RsmCasterWgsl => LazyRsmCasterWgsl.Value;
+
+    /// <summary>
     /// Gets the HLSL source for full-screen lighting, sky, IBL, GTAO, and probe GI passes.
     /// </summary>
-    public static string LightingHlsl => ReadEmbedded(LightingHlslPath);
+    public static string LightingHlsl => Passes.LightingShader.Hlsl;
+
+    /// <summary>
+    /// Gets the WGSL source for full-screen lighting, sky, IBL, GTAO, and probe GI passes.
+    /// </summary>
+    public static string LightingWgsl => Passes.LightingShader.Wgsl;
 
     /// <summary>
     /// Gets the HLSL source for the bindless HDR post-processing pass.
@@ -74,13 +89,19 @@ public static class BuiltInShaders
     /// </summary>
     public static string SpriteBatchHlsl => BuiltIn.SpriteBatchShader.Hlsl;
 
-    private static string ReadEmbedded(string logicalPath)
+    private static string FlattenStandardPass(string passPath, bool wgsl)
     {
-        if (Embedded.TryReadSource(logicalPath, out string source))
+        var surfaces = new InMemoryShaderSourceProvider();
+        string surfacePath = ShaderLibrary.GetGeneratedSurfacePath(ShaderLibrary.StandardTemplateName, wgsl);
+        ShaderGraphCompilation compilation = ShaderGraphCompiler.Compile(BuiltInShaderGraphs.StandardPbr());
+        surfaces.SetSource(surfacePath, wgsl ? compilation.Wgsl : compilation.Hlsl);
+        var provider = new CompositeShaderSourceProvider(surfaces, new GeneratedShaderSourceProvider());
+        var preprocessor = new ShaderPreprocessor(provider);
+        var virtualIncludes = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            return source;
-        }
-
-        throw new InvalidOperationException($"Embedded built-in shader '{logicalPath}' could not be loaded.");
+            ["AibouSurface"] = surfacePath
+        };
+        IReadOnlySet<string>? defines = wgsl ? new HashSet<string>(StringComparer.Ordinal) { "AIBOU_WEBGPU" } : null;
+        return preprocessor.Preprocess(passPath, defines, virtualIncludes, emitLineDirectives: !wgsl);
     }
 }

@@ -11,6 +11,7 @@ using Aibou.Platform.Web;
 using Aibou.Rendering;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.RenderGraph;
+using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
 using Aibou.Rhi.WebGpu;
 using Xunit;
@@ -81,9 +82,8 @@ public sealed class LightingTests
             "RsmTexIndices"
         ];
 
-        string root = FindRepoRoot();
-        string mainWgsl = File.ReadAllText(Path.Combine(root, "src", "graphics", "Aibou.Rendering", "Shaders", "Generated", "AibouMain.wgsl"));
-        string lightingWgsl = File.ReadAllText(Path.Combine(root, "src", "graphics", "Aibou.Rendering", "Shaders", "Generated", "AibouLighting.wgsl"));
+        string mainWgsl = BuiltInShaders.MainSceneWgsl;
+        string lightingWgsl = BuiltInShaders.LightingWgsl;
 
         AssertStructFields(mainWgsl, "LightingConstants", expectedFields);
         AssertStructFields(lightingWgsl, "LightingConstants", expectedFields);
@@ -651,9 +651,8 @@ public sealed class LightingTests
         // Verify 4 color formats supported in main pipeline creation
         Assert.Contains("colorFormat3", js, StringComparison.Ordinal);
 
-        // Verify AibouMain.wgsl @group(2) bindings match lightingGroup2Layout types 1:1
-        string wgslPath = Path.Combine(root, "src", "graphics", "Aibou.Rendering", "Shaders", "Generated", "AibouMain.wgsl");
-        string wgsl = File.ReadAllText(wgslPath);
+        // Verify the generated main scene WGSL @group(2) bindings match lightingGroup2Layout types 1:1
+        string wgsl = BuiltInShaders.MainSceneWgsl;
         Assert.Contains("@group(2) @binding(0) var shadowMapTex : texture_depth_2d;", wgsl, StringComparison.Ordinal);
         Assert.Contains("@group(2) @binding(1) var shadowSampler : sampler;", wgsl, StringComparison.Ordinal);
         Assert.Contains("@group(2) @binding(2) var iblAtlasTex : texture_2d<f32>;", wgsl, StringComparison.Ordinal);

@@ -30,6 +30,7 @@ namespace Aibou.Shaders.Generator
         RwStructuredBuffer,
         Bindless,
         Span,
+        FixedArray,
     }
 
     /// <summary>
@@ -188,6 +189,103 @@ namespace Aibou.Shaders.Generator
             return HasAttribute(type, "ShaderModuleAttribute");
         }
 
+        /// <summary>
+        /// Returns the logical path of the include file that a <c>[ShaderModule]</c> source module publishes for a language.
+        /// </summary>
+        public static string? SourceModulePath(INamedTypeSymbol? type, ShaderLanguage language)
+        {
+            if (type is null)
+            {
+                return null;
+            }
+
+            AttributeData? attribute = GetAttribute(type, "ShaderModuleAttribute");
+            if (attribute is null)
+            {
+                return null;
+            }
+
+            string key = language == ShaderLanguage.Hlsl ? "HlslPath" : "WgslPath";
+            foreach (KeyValuePair<string, TypedConstant> argument in attribute.NamedArguments)
+            {
+                if (argument.Key == key && argument.Value.Value is string path && path.Length > 0)
+                {
+                    return path;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Returns the top-level shader names declared by every source module of the compilation for a language. Templates and
+        /// source modules reserve these names so that their own declarations never collide with included declarations.
+        /// </summary>
+        public HashSet<string> SourceModuleNames(ShaderLanguage language)
+        {
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            var pending = new Stack<INamespaceOrTypeSymbol>();
+            pending.Push(Compilation.Assembly.GlobalNamespace);
+            while (pending.Count > 0)
+            {
+                INamespaceOrTypeSymbol current = pending.Pop();
+                if (current is INamespaceSymbol ns)
+                {
+                    foreach (INamespaceOrTypeSymbol member in ns.GetMembers())
+                    {
+                        pending.Push(member);
+                    }
+
+                    continue;
+                }
+
+                if (current is not INamedTypeSymbol type || SourceModulePath(type, language) is null)
+                {
+                    continue;
+                }
+
+                foreach (ISymbol member in type.GetMembers())
+                {
+                    switch (member)
+                    {
+                        case INamedTypeSymbol nested:
+                            names.Add(ReservedNames.Mangle(nested.Name, language));
+                            break;
+                        case IFieldSymbol { IsStatic: true, IsImplicitlyDeclared: false } field:
+                            names.Add(ReservedNames.Mangle(field.Name, language));
+                            if (language == ShaderLanguage.Hlsl && (HasAttribute(field, "ConstantBufferAttribute") || HasAttribute(field.Type, "ConstantBufferAttribute")))
+                            {
+                                names.Add(ReservedNames.Mangle(field.Type.Name, language));
+                                foreach (IFieldSymbol cbMember in ShaderEmitter.InstanceFields(field.Type))
+                                {
+                                    names.Add(ReservedNames.Mangle(cbMember.Name, language));
+                                }
+                            }
+
+                            break;
+                        case IMethodSymbol { MethodKind: MethodKind.Ordinary, IsStatic: true } method:
+                            AttributeData? external = GetAttribute(method, "ShaderExternAttribute");
+                            if (external is null)
+                            {
+                                names.Add(ReservedNames.Mangle(method.Name, language));
+                            }
+                            else
+                            {
+                                int index = language == ShaderLanguage.Hlsl ? 0 : 1;
+                                if (external.ConstructorArguments.Length > index && external.ConstructorArguments[index].Value is string externalName && externalName.Length > 0)
+                                {
+                                    names.Add(externalName);
+                                }
+                            }
+
+                            break;
+                    }
+                }
+            }
+
+            return names;
+        }
+
         public ShaderType Classify(ITypeSymbol type)
         {
             if (_types.TryGetValue(type, out ShaderType? cached))
@@ -245,6 +343,7 @@ namespace Aibou.Shaders.Generator
                     case "GpuStructuredBuffer`1": return Generic(ShaderTypeKind.StructuredBuffer, named);
                     case "GpuRwStructuredBuffer`1": return Generic(ShaderTypeKind.RwStructuredBuffer, named);
                     case "GpuBindlessArray`1": return Generic(ShaderTypeKind.Bindless, named);
+                    case "GpuArray`1": return Generic(ShaderTypeKind.FixedArray, named);
                 }
 
                 return new ShaderType(ShaderTypeKind.Unsupported, type);

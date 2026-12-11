@@ -1766,6 +1766,36 @@ public static class ShaderMath
     }
 
     /// <summary>
+    /// Launches mesh shader thread groups from an amplification shader and passes them a payload.
+    /// </summary>
+    /// <typeparam name="T">The payload structure type.</typeparam>
+    /// <param name="x">The number of thread groups in the X dimension.</param>
+    /// <param name="y">The number of thread groups in the Y dimension.</param>
+    /// <param name="z">The number of thread groups in the Z dimension.</param>
+    /// <param name="payload">The payload, which must be a <see cref="GroupSharedAttribute"/> field.</param>
+    /// <remarks>
+    /// Translated to HLSL <c>DispatchMesh(x, y, z, payload)</c>. WGSL has no mesh shaders, so the generator reports <c>AIBOU010</c>.
+    /// The CPU implementation does nothing.
+    /// </remarks>
+    public static void DispatchMesh<T>(uint x, uint y, uint z, T payload)
+        where T : unmanaged
+    {
+    }
+
+    /// <summary>
+    /// Declares the number of vertices and primitives that the current mesh shader thread group writes.
+    /// </summary>
+    /// <param name="vertexCount">The number of output vertices.</param>
+    /// <param name="primitiveCount">The number of output primitives.</param>
+    /// <remarks>
+    /// Translated to HLSL <c>SetMeshOutputCounts(vertexCount, primitiveCount)</c>. WGSL has no mesh shaders, so the generator reports
+    /// <c>AIBOU010</c>. The CPU implementation does nothing.
+    /// </remarks>
+    public static void SetMeshOutputCounts(uint vertexCount, uint primitiveCount)
+    {
+    }
+
+    /// <summary>
     /// Multiplies a row vector by a matrix.
     /// </summary>
     /// <param name="v">The row vector.</param>

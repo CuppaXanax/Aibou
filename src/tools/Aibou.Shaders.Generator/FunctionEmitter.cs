@@ -206,6 +206,11 @@ namespace Aibou.Shaders.Generator
 
         private string EntryParameter(IParameterSymbol parameter, ShaderType type, string pname, bool written, List<string> prologue, Location? location)
         {
+            if (MeshParameter(parameter, type, pname, location) is { } meshParameter)
+            {
+                return meshParameter;
+            }
+
             string? builtin = null;
             string? semantic = null;
             int components = 1;
@@ -285,6 +290,58 @@ namespace Aibou.Shaders.Generator
             }
 
             return "@builtin(" + builtin + ") " + pname + " : " + typeName;
+        }
+
+        /// <summary>
+        /// Translates the payload and output-array parameters of mesh shader entry points, which only exist in HLSL.
+        /// </summary>
+        private string? MeshParameter(IParameterSymbol parameter, ShaderType type, string pname, Location? location)
+        {
+            string? qualifier = null;
+            int count = 0;
+            if (TranslationContext.HasAttribute(parameter, "MeshPayloadAttribute"))
+            {
+                qualifier = "in payload";
+            }
+            else if (TranslationContext.GetAttribute(parameter, "MeshVerticesAttribute") is { } vertices)
+            {
+                qualifier = "out vertices";
+                count = vertices.ConstructorArguments.Length > 0 && vertices.ConstructorArguments[0].Value is int n ? n : 0;
+            }
+            else if (TranslationContext.GetAttribute(parameter, "MeshIndicesAttribute") is { } indices)
+            {
+                qualifier = "out indices";
+                count = indices.ConstructorArguments.Length > 0 && indices.ConstructorArguments[0].Value is int n ? n : 0;
+            }
+
+            if (qualifier is null)
+            {
+                return null;
+            }
+
+            if (IsWgsl)
+            {
+                _m.WgslUnsupported("Mesh shader payloads and outputs are not supported in WGSL", location);
+                return pname;
+            }
+
+            if (qualifier == "in payload")
+            {
+                if (type.Kind != ShaderTypeKind.Struct)
+                {
+                    _m.Unsupported("A [MeshPayload] parameter must have a struct type", location);
+                }
+
+                return qualifier + " " + _m.TypeName(type, location) + " " + pname;
+            }
+
+            if (type.Kind != ShaderTypeKind.Span || count <= 0)
+            {
+                _m.Unsupported("Mesh output parameters must be Span<T> with a positive maximum count", location);
+                return pname;
+            }
+
+            return qualifier + " " + _m.TypeName(type.Element!, location) + " " + pname + "[" + count.ToString(CultureInfo.InvariantCulture) + "]";
         }
 
         private static (int X, int Y, int Z) NumThreads(IMethodSymbol method)

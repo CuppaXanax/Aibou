@@ -9,12 +9,13 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Aibou.Shaders.Generator
 {
     /// <summary>
-    /// Translates classes marked with <c>[AibouShader]</c> into HLSL and WGSL source at compile time.
+    /// Translates classes marked with <c>[AibouShader]</c>, and <c>[ShaderModule]</c> source modules, into HLSL and WGSL source at compile time.
     /// </summary>
     [Generator(LanguageNames.CSharp)]
     public sealed class ShaderGenerator : IIncrementalGenerator
     {
         internal const string AibouShaderAttributeName = "Aibou.Shaders.AibouShaderAttribute";
+        internal const string ShaderModuleAttributeName = "Aibou.Shaders.ShaderModuleAttribute";
         internal const string ShaderSourceProviderInterfaceName = "Aibou.Rendering.Shaders.IShaderSourceProvider";
 
         /// <inheritdoc />
@@ -25,8 +26,28 @@ namespace Aibou.Shaders.Generator
                 static (node, _) => node is ClassDeclarationSyntax,
                 static (ctx, ct) => Translate(ctx, ct));
 
+            IncrementalValuesProvider<ShaderResult> sourceModules = context.SyntaxProvider.ForAttributeWithMetadataName(
+                ShaderModuleAttributeName,
+                static (node, _) => node is ClassDeclarationSyntax,
+                static (ctx, ct) => ShaderTranslator.TranslateModule((INamedTypeSymbol)ctx.TargetSymbol, ctx.SemanticModel.Compilation, ct))
+                .Where(static result => result is not null)
+                .Select(static (result, _) => result!);
+
             IncrementalValueProvider<bool> hasSourceProvider = context.CompilationProvider.Select(
                 static (compilation, _) => compilation.GetTypeByMetadataName(ShaderSourceProviderInterfaceName) is not null);
+
+            context.RegisterSourceOutput(sourceModules, static (spc, shader) =>
+            {
+                foreach (DiagnosticInfo diagnostic in shader.Diagnostics)
+                {
+                    spc.ReportDiagnostic(diagnostic.ToDiagnostic());
+                }
+
+                if (shader.CanEmit)
+                {
+                    spc.AddSource(shader.HintName, CSharpEmitter.EmitShaderClass(shader));
+                }
+            });
 
             context.RegisterSourceOutput(shaders, static (spc, shader) =>
             {
@@ -41,12 +62,13 @@ namespace Aibou.Shaders.Generator
                 }
             });
 
-            IncrementalValueProvider<(ImmutableArray<ShaderResult> Shaders, bool HasProvider)> registry =
-                shaders.Collect().Combine(hasSourceProvider);
+            IncrementalValueProvider<((ImmutableArray<ShaderResult> Shaders, ImmutableArray<ShaderResult> SourceModules) All, bool HasProvider)> registry =
+                shaders.Collect().Combine(sourceModules.Collect()).Combine(hasSourceProvider);
 
             context.RegisterSourceOutput(registry, static (spc, input) =>
             {
-                spc.AddSource("Aibou.Shaders.Generated.GeneratedShaderRegistry.g.cs", CSharpEmitter.EmitRegistry(input.Shaders, input.HasProvider));
+                ImmutableArray<ShaderResult> all = input.All.Shaders.AddRange(input.All.SourceModules);
+                spc.AddSource("Aibou.Shaders.Generated.GeneratedShaderRegistry.g.cs", CSharpEmitter.EmitRegistry(all, input.HasProvider));
             });
         }
 
@@ -144,7 +166,7 @@ namespace Aibou.Shaders.Generator
             sb.AppendLine("        /// <summary>Gets every generated shader module in this assembly.</summary>");
             sb.AppendLine("        public static global::System.Collections.Generic.IReadOnlyList<global::Aibou.Shaders.GeneratedShaderModule> Modules { get; } = new global::Aibou.Shaders.GeneratedShaderModule[]");
             sb.AppendLine("        {");
-            foreach (ShaderResult shader in ordered)
+            foreach (ShaderResult shader in ordered.Where(s => s.ListInModules))
             {
                 sb.Append("            ").Append(QualifiedName(shader)).AppendLine(".Module,");
             }

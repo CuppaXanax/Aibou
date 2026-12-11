@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using Aibou.Shaders;
@@ -11,7 +10,7 @@ namespace Aibou.Rendering.Shaders;
 /// <summary>
 /// Resolves WGSL shader modules for WebGPU execution without runtime shader-compiler dependencies: WGSL passed directly in
 /// <see cref="ShaderCompileRequest.HlslSource"/> is used as-is; otherwise the module is resolved by <see cref="ShaderCompileRequest.Name"/>
-/// from C# <c>[AibouShader]</c> generated modules, then from precompiled embedded WGSL resources.
+/// from the C# <c>[AibouShader]</c> generated modules.
 /// </summary>
 public sealed partial class PrecompiledWgslShaderCompiler : IShaderCompiler
 {
@@ -35,9 +34,7 @@ public sealed partial class PrecompiledWgslShaderCompiler : IShaderCompiler
             return new ShaderCompileResult(generatedBytes, request.Name, FromCache: true);
         }
 
-        string resourceName = ResolveResourceName(request.Name);
-        byte[] bytes = Cache.GetOrAdd(resourceName, LoadEmbeddedResourceBytes);
-        return new ShaderCompileResult(bytes, request.Name, FromCache: true);
+        throw new InvalidOperationException($"No generated WGSL shader module is registered for '{request.Name}'.");
     }
 
     /// <summary>
@@ -56,27 +53,18 @@ public sealed partial class PrecompiledWgslShaderCompiler : IShaderCompiler
             return true;
         }
 
-        string resourceName = ResolveResourceName(shaderName);
-        Assembly asm = typeof(PrecompiledWgslShaderCompiler).Assembly;
-        using Stream? stream = asm.GetManifestResourceStream(resourceName);
-        if (stream is null)
-        {
-            wgslSource = string.Empty;
-            return false;
-        }
-
-        using var reader = new StreamReader(stream, Encoding.UTF8);
-        wgslSource = reader.ReadToEnd();
-        return true;
+        wgslSource = string.Empty;
+        return false;
     }
 
-    private static string ResolveResourceName(string requestName) => requestName switch
+    private static string? ResolveBuiltInWgsl(string requestName) => requestName switch
     {
-        "AibouMainVS" or "AibouMainPS" or "AibouShadowVS" or "AibouRsmVS" or "AibouRsmPS" or "AibouMain" =>
-            "Aibou.Rendering.Shaders.Generated.AibouMain.wgsl",
-        "AibouLightingVS" or "AibouSkyPS" or "AibouIblBakePS" or "AibouGtaoPS" or "AibouAoBlurPS" or "AibouCompositePS" or "AibouGiUpdatePS" or "AibouLighting" =>
-            "Aibou.Rendering.Shaders.Generated.AibouLighting.wgsl",
-        _ => $"Aibou.Rendering.Shaders.Generated.{requestName}.wgsl"
+        "AibouMainVS" or "AibouMainPS" or "AibouMain" => BuiltInShaders.MainSceneWgsl,
+        "AibouShadowVS" => BuiltInShaders.ShadowCasterWgsl,
+        "AibouRsmVS" or "AibouRsmPS" => BuiltInShaders.RsmCasterWgsl,
+        "AibouLightingVS" or "AibouSkyPS" or "AibouIblBakePS" or "AibouGtaoPS" or "AibouAoBlurPS" or "AibouCompositePS" or "AibouGiUpdatePS" =>
+            BuiltInShaders.LightingWgsl,
+        _ => null
     };
 
     /// <summary>
@@ -84,6 +72,12 @@ public sealed partial class PrecompiledWgslShaderCompiler : IShaderCompiler
     /// </summary>
     private static bool TryGetGeneratedWgsl(string requestName, out string wgslSource)
     {
+        if (ResolveBuiltInWgsl(requestName) is { } builtIn)
+        {
+            wgslSource = builtIn;
+            return true;
+        }
+
         if (TryGetModuleWgsl(requestName, out wgslSource))
         {
             return true;
@@ -122,19 +116,4 @@ public sealed partial class PrecompiledWgslShaderCompiler : IShaderCompiler
 
     [GeneratedRegex(@"@(vertex|fragment|compute)\b|(^|\n)\s*fn\s+\w+\s*\(", RegexOptions.CultureInvariant)]
     private static partial Regex WgslPattern();
-
-    private static byte[] LoadEmbeddedResourceBytes(string resourceName)
-    {
-        Assembly asm = typeof(PrecompiledWgslShaderCompiler).Assembly;
-        using Stream? stream = asm.GetManifestResourceStream(resourceName);
-        if (stream is null)
-        {
-            throw new InvalidOperationException(
-                $"Precompiled WGSL shader resource '{resourceName}' was not found in assembly '{asm.GetName().Name}'.");
-        }
-
-        using var ms = new MemoryStream((int)stream.Length);
-        stream.CopyTo(ms);
-        return ms.ToArray();
-    }
 }

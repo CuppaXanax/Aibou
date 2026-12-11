@@ -110,7 +110,7 @@ public static class ShaderGraphCompiler
         sb.Append("#pragma once\n");
         sb.Append("#include \"../Aibou/Surface.").Append(ext).Append("\"\n");
         sb.Append("#include \"../Aibou/ShaderGraph.").Append(ext).Append("\"\n\n");
-        sb.Append(hlsl ? "SurfaceOutput EvaluateSurface(SurfaceInput i)\n{\n" : "fn evaluateSurface(i : SurfaceInput) -> SurfaceOutput {\n");
+        sb.Append(hlsl ? "SurfaceOutput EvaluateSurface(SurfaceInput i)\n{\n" : "fn EvaluateSurface(i : SurfaceInput) -> SurfaceOutput {\n");
 
         string?[] names = new string?[graph.Nodes.Length];
         int temp = 0;
@@ -191,10 +191,10 @@ public static class ShaderGraphCompiler
             ShaderNodeKind.Cross => Call("cross", graph, node, names, lang, ShaderValueType.Void),
             ShaderNodeKind.Reflect => Call("reflect", graph, node, names, lang, ShaderValueType.Void),
             ShaderNodeKind.Refract => Call("refract", graph, node, names, lang, ShaderValueType.Void),
-            ShaderNodeKind.Fresnel => Call(hlsl ? "AibouFresnel" : "aibouFresnel", graph, node, names, lang, ShaderValueType.Void),
-            ShaderNodeKind.ThinFilm => Call(hlsl ? "AibouThinFilm" : "aibouThinFilm", graph, node, names, lang, ShaderValueType.Void),
-            ShaderNodeKind.Noise3D => Call(hlsl ? "AibouNoise3D" : "aibouNoise3D", graph, node, names, lang, ShaderValueType.Void),
-            ShaderNodeKind.Fbm3D => $"{(hlsl ? "AibouFbm3D" : "aibouFbm3D")}({Arg(graph, node, names, 0)}, {node.Payload.ToString(CultureInfo.InvariantCulture)})",
+            ShaderNodeKind.Fresnel => Call("AibouFresnel", graph, node, names, lang, ShaderValueType.Void),
+            ShaderNodeKind.ThinFilm => Call("AibouThinFilm", graph, node, names, lang, ShaderValueType.Void),
+            ShaderNodeKind.Noise3D => Call("AibouNoise3D", graph, node, names, lang, ShaderValueType.Void),
+            ShaderNodeKind.Fbm3D => $"AibouFbm3D({Arg(graph, node, names, 0)}, {node.Payload.ToString(CultureInfo.InvariantCulture)})",
             ShaderNodeKind.Swizzle => SwizzleExpression(graph, node, names, lang),
             ShaderNodeKind.Construct => ConstructExpression(graph, node, names, lang),
             _ => throw new ShaderGraphException(node.Id, $"{node.Kind} cannot be emitted.")
@@ -217,7 +217,7 @@ public static class ShaderGraphCompiler
         };
         string sample = hlsl
             ? $"SampleMaterialTexture(i.Material.{TextureIndexField(slot)}, {uv})"
-            : $"aibouSample{slot}Texture({uv})";
+            : $"AibouSample{slot}Texture({uv})";
 
         string value;
         string fallback;
@@ -230,7 +230,7 @@ public static class ShaderGraphCompiler
         {
             string strength = names[node.Inputs[2].Node.Value]!;
             string texIdx = hlsl ? $"i.Material.{TextureIndexField(slot)}" : $"drawConst.{TextureIndexField(slot)}";
-            value = $"{(hlsl ? "AibouPerturbNormal" : "aibouPerturbNormal")}(i, {texIdx}, {sample}, {strength})";
+            value = $"AibouPerturbNormal(i, {texIdx}, {sample}, {strength})";
             fallback = "normalize(i.WorldNormal)";
         }
 
@@ -249,7 +249,7 @@ public static class ShaderGraphCompiler
     private static void EmitOutput(StringBuilder sb, ShaderGraph graph, in ShaderNode node, string?[] names, ShaderTargetLanguage lang)
     {
         bool hlsl = lang == ShaderTargetLanguage.Hlsl;
-        sb.Append(hlsl ? "    SurfaceOutput s = DefaultSurfaceOutput(i);\n" : "    var s = defaultSurfaceOutput(i);\n");
+        sb.Append(hlsl ? "    SurfaceOutput s = DefaultSurfaceOutput(i);\n" : "    var s = DefaultSurfaceOutput(i);\n");
         for (int f = 0; f < node.Inputs.Length; f++)
         {
             ShaderPort port = node.Inputs[f];

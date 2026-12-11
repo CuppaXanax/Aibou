@@ -44,4 +44,13 @@ public readonly struct GpuDepthTexture2D
     /// <returns>The depth value. Always 0 on the CPU.</returns>
     /// <remarks>Translated to HLSL <c>texture.Load(location)</c> and WGSL <c>textureLoad(texture, location.xy, location.z)</c>.</remarks>
     public float Load(Int3 location) => 0.0f;
+
+    /// <summary>
+    /// Gathers the four depth values that bilinear filtering would use at the specified coordinates.
+    /// </summary>
+    /// <param name="sampler">The sampler that defines addressing.</param>
+    /// <param name="uv">The normalized texture coordinates.</param>
+    /// <returns>The four depth values in the order defined by the target API. Always zero on the CPU.</returns>
+    /// <remarks>Translated to HLSL <c>texture.GatherRed(sampler, uv)</c> and WGSL <c>textureGather(texture, sampler, uv)</c>.</remarks>
+    public Float4 GatherRed(GpuSampler sampler, Float2 uv) => default;
 }

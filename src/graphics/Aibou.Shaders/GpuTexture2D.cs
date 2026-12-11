@@ -77,6 +77,15 @@ public readonly struct GpuTexture2D<T>
         return _texels[location.y * _width + location.x];
     }
 
+    /// <summary>
+    /// Gathers the red component of the four texels that bilinear filtering would use at the specified coordinates.
+    /// </summary>
+    /// <param name="sampler">The sampler that defines addressing.</param>
+    /// <param name="uv">The normalized texture coordinates.</param>
+    /// <returns>The four red components in the order defined by the target API. Always zero on the CPU.</returns>
+    /// <remarks>Translated to HLSL <c>texture.GatherRed(sampler, uv)</c> and WGSL <c>textureGather(0, texture, sampler, uv)</c>.</remarks>
+    public Float4 GatherRed(GpuSampler sampler, Float2 uv) => default;
+
     private T Fetch(Float2 uv)
     {
         if (_texels is null)

@@ -32,7 +32,7 @@ public sealed class ShaderGraphCompilation
     public string Hlsl { get; }
 
     /// <summary>
-    /// Gets the WGSL source that defines <c>fn evaluateSurface(i : SurfaceInput) -> SurfaceOutput</c> for WebGPU.
+    /// Gets the WGSL source that defines <c>fn EvaluateSurface(i : SurfaceInput) -> SurfaceOutput</c> for WebGPU.
     /// </summary>
     public string Wgsl { get; }
 }

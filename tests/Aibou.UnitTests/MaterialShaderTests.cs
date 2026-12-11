@@ -448,7 +448,7 @@ public sealed class MaterialShaderTests
     public void WgslParity_AllBuiltInTemplates()
     {
         var generated = new InMemoryShaderSourceProvider();
-        var pp = new ShaderPreprocessor(new CompositeShaderSourceProvider(generated, new EmbeddedShaderSourceProvider()));
+        var pp = new ShaderPreprocessor(new CompositeShaderSourceProvider(generated, new Aibou.Shaders.Generated.GeneratedShaderSourceProvider()));
 
         ShaderGraph[] graphs = [BuiltInShaderGraphs.StandardPbr(), BuiltInShaderGraphs.MToon(), BuiltInShaderGraphs.Unlit()];
         var surfaces = new List<string>();

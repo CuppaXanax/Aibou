@@ -72,10 +72,9 @@ public sealed class ShaderLibrary
 
         InMemorySources = new InMemoryShaderSourceProvider();
         var generated = new Aibou.Shaders.Generated.GeneratedShaderSourceProvider();
-        var embedded = new EmbeddedShaderSourceProvider();
         SourceProvider = extraProvider is not null
-            ? new CompositeShaderSourceProvider(InMemorySources, extraProvider, generated, embedded)
-            : new CompositeShaderSourceProvider(InMemorySources, generated, embedded);
+            ? new CompositeShaderSourceProvider(InMemorySources, extraProvider, generated)
+            : new CompositeShaderSourceProvider(InMemorySources, generated);
 
         Preprocessor = new ShaderPreprocessor(SourceProvider);
         bool isWebGpu = string.Equals(device.BackendName, "WebGPU", StringComparison.OrdinalIgnoreCase);

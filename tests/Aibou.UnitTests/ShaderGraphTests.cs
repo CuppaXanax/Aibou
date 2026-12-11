@@ -39,12 +39,12 @@ public sealed class ShaderGraphTests
 
         ShaderGraphCompilation compilation = ShaderGraphCompiler.Compile(graph);
         Assert.Contains("SurfaceOutput EvaluateSurface(SurfaceInput i)", compilation.Hlsl, StringComparison.Ordinal);
-        Assert.Contains("fn evaluateSurface(i : SurfaceInput) -> SurfaceOutput", compilation.Wgsl, StringComparison.Ordinal);
+        Assert.Contains("fn EvaluateSurface(i : SurfaceInput) -> SurfaceOutput", compilation.Wgsl, StringComparison.Ordinal);
         Assert.Contains("float2 v0 =", compilation.Hlsl, StringComparison.Ordinal);
         Assert.Contains("let v0 : vec2<f32> =", compilation.Wgsl, StringComparison.Ordinal);
         Assert.Contains("AibouFresnel(", compilation.Hlsl, StringComparison.Ordinal);
-        Assert.Contains("aibouFresnel(", compilation.Wgsl, StringComparison.Ordinal);
-        Assert.Contains("aibouSampleBaseColorTexture(", compilation.Wgsl, StringComparison.Ordinal);
+        Assert.Contains("AibouFresnel(", compilation.Wgsl, StringComparison.Ordinal);
+        Assert.Contains("AibouSampleBaseColorTexture(", compilation.Wgsl, StringComparison.Ordinal);
         Assert.DoesNotContain("float3", compilation.Wgsl, StringComparison.Ordinal);
         Assert.DoesNotContain("vec3<f32>", compilation.Hlsl, StringComparison.Ordinal);
     }
@@ -148,14 +148,14 @@ public sealed class ShaderGraphTests
         {
             foreach (string slot in new[] { "BaseColor", "Normal", "MetalRough", "Emissive" })
             {
-                Assert.Contains($"aibouSample{slot}Texture(", lit.Wgsl, StringComparison.Ordinal);
+                Assert.Contains($"AibouSample{slot}Texture(", lit.Wgsl, StringComparison.Ordinal);
             }
             foreach (string field in new[] { "BaseTex", "NormalTex", "MetalRoughTex", "EmissiveTex" })
             {
                 Assert.Contains($"i.Material.{field}", lit.Hlsl, StringComparison.Ordinal);
             }
         }
-        Assert.Contains("aibouSampleEmissiveTexture(", unlit.Wgsl, StringComparison.Ordinal);
+        Assert.Contains("AibouSampleEmissiveTexture(", unlit.Wgsl, StringComparison.Ordinal);
         Assert.Contains("s.ShadeColor", mtoon.Wgsl, StringComparison.Ordinal);
         Assert.DoesNotContain("s.ShadeColor", standard.Wgsl, StringComparison.Ordinal);
     }
@@ -179,7 +179,7 @@ public sealed class ShaderGraphTests
         foreach (string helper in new[] { "ThinFilm", "Noise3D", "Fbm3D", "PerturbNormal" })
         {
             Assert.Contains("Aibou" + helper + "(", compilation.Hlsl, StringComparison.Ordinal);
-            Assert.Contains("aibou" + helper + "(", compilation.Wgsl, StringComparison.Ordinal);
+            Assert.Contains("Aibou" + helper + "(", compilation.Wgsl, StringComparison.Ordinal);
         }
         Assert.Contains("refract(", compilation.Hlsl, StringComparison.Ordinal);
         Assert.Contains("refract(", compilation.Wgsl, StringComparison.Ordinal);
