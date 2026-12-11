@@ -14,6 +14,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\Aibou.UnitTests\AllocationGate.cs" Link="AllocationGate.cs" />
+    <Compile Include="..\Aibou.UnitTests\ShaderGraphTestGraphs.cs" Link="ShaderGraphTestGraphs.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\core\Aibou.Abstractions\Aibou.Abstractions.csproj" />

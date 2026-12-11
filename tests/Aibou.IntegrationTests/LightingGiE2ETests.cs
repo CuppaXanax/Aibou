@@ -11,6 +11,7 @@ using Xunit;
 
 namespace Aibou.IntegrationTests;
 
+[Collection("AllocationGate")]
 public sealed class LightingGiE2ETests
 {
     private const uint Size = 128;

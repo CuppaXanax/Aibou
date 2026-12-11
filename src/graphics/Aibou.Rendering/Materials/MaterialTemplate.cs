@@ -1,4 +1,7 @@
+using System.Numerics;
+using System.Runtime.CompilerServices;
 using Aibou.Rendering.Shaders;
+using Aibou.Rendering.Shaders.Graph;
 
 namespace Aibou.Rendering.Materials;
 
@@ -8,7 +11,9 @@ namespace Aibou.Rendering.Materials;
 public sealed class MaterialTemplate
 {
     private readonly Dictionary<string, MaterialParamId> _params = new(StringComparer.OrdinalIgnoreCase);
-    private int _nextCustomSlot;
+    private readonly Dictionary<string, MaterialTextureSlot> _textureSlots = new(StringComparer.OrdinalIgnoreCase);
+    private MaterialCustomArray _defaultCustomData;
+    private uint _usedCustomScalars;
 
     /// <summary>
     /// Gets the unique template name (for example <c>Aibou/Standard</c>).
@@ -36,6 +41,16 @@ public sealed class MaterialTemplate
     public MaterialGpuParams DefaultParams { get; }
 
     /// <summary>
+    /// Gets the default custom parameter values for instances created from this template. Parameters declared by the
+    /// <see cref="ShaderAsset.Graph"/> of <see cref="Shader"/> are initialized to their declared defaults.
+    /// </summary>
+    /// <remarks>
+    /// Numeric graph parameters resolve through <see cref="TryGetParameterId"/> and take precedence over built-in parameters
+    /// with the same name.
+    /// </remarks>
+    public MaterialCustomArray DefaultCustomData => _defaultCustomData;
+
+    /// <summary>
     /// Initializes a new <see cref="MaterialTemplate"/>.
     /// </summary>
     /// <param name="name">The unique template name.</param>
@@ -58,6 +73,38 @@ public sealed class MaterialTemplate
         DefaultParams = defaultParams ?? MaterialGpuParams.CreateDefault();
 
         RegisterBuiltInParams();
+        if (shader.Graph is not null)
+        {
+            RegisterGraphParams(shader.Graph);
+        }
+    }
+
+    private void RegisterGraphParams(ShaderGraph graph)
+    {
+        foreach (ShaderGraphParameter parameter in graph.Parameters)
+        {
+            if (parameter.TextureSlot is { } slot)
+            {
+                _textureSlots[parameter.Name] = slot;
+                continue;
+            }
+
+            // Graph parameters take precedence over built-in parameters with the same name.
+            int offset = parameter.CustomOffset;
+            ref float defaults = ref Unsafe.As<MaterialCustomArray, float>(ref _defaultCustomData);
+            if (parameter.ValueType == ShaderValueType.Float)
+            {
+                _params[parameter.Name] = new MaterialParamId(offset, offset * sizeof(float), MaterialParamKind.CustomScalar);
+                Unsafe.Add(ref defaults, offset) = parameter.DefaultValue.X;
+                _usedCustomScalars |= 1u << offset;
+            }
+            else
+            {
+                _params[parameter.Name] = new MaterialParamId(offset / 4, offset * sizeof(float), MaterialParamKind.CustomVector);
+                Unsafe.WriteUnaligned(ref Unsafe.As<float, byte>(ref Unsafe.Add(ref defaults, offset)), parameter.DefaultValue);
+                _usedCustomScalars |= 0xFu << offset;
+            }
+        }
     }
 
     private void RegisterBuiltInParams()
@@ -94,13 +141,30 @@ public sealed class MaterialTemplate
         if (_params.TryGetValue(name, out var existing))
             return existing;
 
-        if (_nextCustomSlot >= 16)
+        if (_usedCustomScalars == 0xFFFFu)
             throw new InvalidOperationException($"MaterialTemplate '{Name}' exceeded maximum of 16 custom scalar slots.");
 
-        int slot = _nextCustomSlot++;
+        int slot = BitOperations.TrailingZeroCount(~_usedCustomScalars);
+        _usedCustomScalars |= 1u << slot;
         var id = new MaterialParamId(slot, slot * sizeof(float), MaterialParamKind.CustomScalar);
         _params[name] = id;
         return id;
+    }
+
+    /// <summary>
+    /// Resolves the material texture slot bound by a texture parameter of the shader graph.
+    /// </summary>
+    /// <param name="name">The texture parameter name.</param>
+    /// <param name="slot">Receives the material texture slot when found.</param>
+    /// <returns><see langword="true"/> if the shader graph declares a texture parameter named <paramref name="name"/>; otherwise <see langword="false"/>.</returns>
+    public bool TryGetTextureSlot(string name, out MaterialTextureSlot slot)
+    {
+        if (string.IsNullOrEmpty(name))
+        {
+            slot = default;
+            return false;
+        }
+        return _textureSlots.TryGetValue(name, out slot);
     }
 
     /// <summary>

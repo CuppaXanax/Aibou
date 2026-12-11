@@ -23,5 +23,10 @@ public enum MaterialParamKind : byte
     /// <summary>
     /// Single 32-bit floating-point scalar inside <see cref="MaterialCustomArray"/> (indices 0..15).
     /// </summary>
-    CustomScalar = 3
+    CustomScalar = 3,
+
+    /// <summary>
+    /// Four-component <see cref="System.Numerics.Vector4"/> row inside <see cref="MaterialCustomArray"/> (rows 0..3).
+    /// </summary>
+    CustomVector = 4
 }

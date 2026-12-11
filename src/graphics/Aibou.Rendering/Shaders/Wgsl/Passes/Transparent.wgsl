@@ -30,10 +30,13 @@ fn MainVS(input : VSInput) -> VSOutput {
 }
 
 @fragment
-fn TransparentPS(input : VSOutput) -> @location(0) vec4<f32> {
+fn TransparentPS(input : VSOutput, @builtin(front_facing) isFrontFace : bool) -> @location(0) vec4<f32> {
     var si : SurfaceInput;
     si.WorldPos = input.WorldPos;
     si.WorldNormal = normalize(input.WorldNormal);
+    #ifdef AIBOU_DOUBLE_SIDED
+    si.WorldNormal = select(-si.WorldNormal, si.WorldNormal, isFrontFace);
+    #endif
     si.WorldTangent = input.WorldTangent;
     si.TexCoord = input.TexCoord;
     si.VertexColor = vec4<f32>(1.0, 1.0, 1.0, 1.0);

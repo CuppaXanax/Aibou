@@ -9,6 +9,7 @@ using Aibou.Platform.Windows;
 using Aibou.Rendering;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
+using Aibou.Rendering.Shaders.Graph;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
 using Aibou.Runtime;
@@ -210,27 +211,28 @@ public static class ShaderShowcaseWindowRunner
     }
     """;
 
-    private const string PedestalSurfaceHlsl = """
-    SurfaceOutput EvaluateSurface(SurfaceInput i)
+    // Dark obsidian tiles with glowing concentric energy rings beneath the orb, authored as a C# shader graph and
+    // compiled to both HLSL and WGSL by ShaderGraphCompiler.
+    private static ShaderGraph BuildPedestalGraph()
     {
-        SurfaceOutput s = DefaultSurfaceOutput(i);
-        float t = MaterialCustom[0].x;
-        float2 p = i.WorldPos.xz;
-        float r = length(p);
+        var g = new ShaderGraphBuilder("Custom/Pedestal");
+        Expr<float> t = g.Param("SimTime", 0f);
+        Expr<Vector2> p = g.WorldPos().Xz;
+        Expr<float> r = g.Length(p);
 
-        // Subtle dark obsidian tiles with glowing concentric energy ring beneath the orb
-        float2 grid = abs(frac(p * 0.5 - 0.5) - 0.5) / 0.04;
-        float lineMask = 1.0 - saturate(min(grid.x, grid.y));
-        float ring = exp(-abs(r - 2.15) * 8.0) * (0.75 + 0.25 * sin(t * 2.5));
-        float ring2 = exp(-abs(r - 3.6) * 10.0) * 0.35;
+        Expr<Vector2> grid = g.Abs(g.Frac(p * 0.5f - 0.5f) - 0.5f) / g.Param("LineWidth", 0.04f);
+        Expr<float> lineMask = 1f - g.Saturate(g.Min(grid.X, grid.Y));
+        Expr<float> pulse = 0.75f + 0.25f * g.Sin(t * 2.5f);
+        Expr<float> ring = g.Pow(2.7182817f, g.Abs(r - 2.15f) * -8f) * pulse;
+        Expr<float> ring2 = g.Pow(2.7182817f, g.Abs(r - 3.6f) * -10f) * 0.35f;
 
-        s.BaseColor = lerp(float3(0.06, 0.07, 0.095), float3(0.14, 0.17, 0.22), lineMask * 0.35);
-        s.Metallic = 0.65;
-        s.Roughness = lerp(0.18, 0.42, lineMask);
-        s.Emissive = float3(0.12, 0.65, 1.25) * ring + float3(0.75, 0.22, 0.95) * ring2;
-        return s;
+        Expr<Vector3> albedo = g.Lerp(g.Param("TileColor", new Vector3(0.06f, 0.07f, 0.095f)), new Vector3(0.14f, 0.17f, 0.22f), lineMask * 0.35f);
+        Expr<Vector3> emissive = g.Param("InnerRingColor", new Vector3(0.12f, 0.65f, 1.25f)) * ring
+            + g.Param("OuterRingColor", new Vector3(0.75f, 0.22f, 0.95f)) * ring2;
+
+        g.Surface(albedo: albedo, metallic: 0.65f, roughness: g.Lerp<float>(0.18f, 0.42f, lineMask), emissive: emissive);
+        return g.Build();
     }
-    """;
 
     public static void RunWindowed()
     {
@@ -271,8 +273,7 @@ public static class ShaderShowcaseWindowRunner
         var orbTemplate = new MaterialTemplate("Custom/NebulaOrb", orbShader, ShadingModelId.Pbr);
         renderer.Materials!.RegisterTemplate(orbTemplate);
 
-        renderer.ShaderLibrary.InMemorySources.SetSource("Surfaces/Pedestal.surface.hlsl", PedestalSurfaceHlsl);
-        ShaderAsset pedShader = renderer.ShaderLibrary.RegisterSurfaceShader("Custom/Pedestal", "Surfaces/Pedestal.surface.hlsl", null, ShadingModelId.Pbr);
+        ShaderAsset pedShader = renderer.ShaderLibrary.RegisterShaderGraph(BuildPedestalGraph(), ShadingModelId.Pbr);
         var pedTemplate = new MaterialTemplate("Custom/Pedestal", pedShader, ShadingModelId.Pbr);
         renderer.Materials.RegisterTemplate(pedTemplate);
 
@@ -349,6 +350,7 @@ public static class ShaderShowcaseWindowRunner
 
         var orbInstance = renderer.Materials.Resolve(orbMat, orbAibouMat);
         var pedInstance = renderer.Materials.Resolve(pedMat, pedAibouMat);
+        pedInstance.Template.TryGetParameterId("SimTime", out MaterialParamId pedTimeParam);
 
         var window = platform.Window;
         var input = platform.Input;
@@ -409,7 +411,7 @@ public static class ShaderShowcaseWindowRunner
             // Update custom shader uniforms (0 B steady-state!)
             orbInstance.CustomData[0] = new Vector4(simTime, preset, 1.45f, 0f);
             orbInstance.CustomData[1] = new Vector4(orbCenter, 1f);
-            pedInstance.CustomData[0] = new Vector4(simTime, preset, 0f, 0f);
+            pedInstance.SetScalar(pedTimeParam, simTime);
 
             // Orbit 4 metallic moons around the orb to show off real CSM shadows + IBL + GI
             for (int m = 0; m < 4; m++)

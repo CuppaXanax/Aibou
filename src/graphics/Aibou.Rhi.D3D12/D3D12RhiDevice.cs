@@ -1230,6 +1230,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
                             RhiCullMode.Front => D3D12_CULL_MODE_FRONT,
                             _ => D3D12_CULL_MODE_BACK
                         },
+                        FrontCounterClockwise = BOOL.TRUE,
                         DepthClipEnable = BOOL.TRUE
                     },
                     BlendState = CreateBlendDesc(desc.BlendMode, desc.ColorWriteEnabled),
@@ -1343,6 +1344,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
                     RhiCullMode.Front => D3D12_CULL_MODE_FRONT,
                     _ => D3D12_CULL_MODE_BACK
                 },
+                FrontCounterClockwise = BOOL.TRUE,
                 DepthClipEnable = BOOL.TRUE
             };
             writer.Write(D3D12_PIPELINE_STATE_SUBOBJECT_TYPE.D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_RASTERIZER, in raster, 4);

@@ -2,6 +2,9 @@
 #include "../Surface.wgsli"
 #include "Pbr.wgsli"
 
+// Toon shading: the terminator is remapped by the shade shift and toony factors, and the shade color fills the
+// unlit side instead of black. Both the lit and the shade colors are driven by the scene light, the sky irradiance
+// and probe GI, so a toon surface responds to the same lighting as physically based surfaces.
 fn shadeMToonSurface(
     s : SurfaceOutput,
     worldPos : vec3<f32>,
@@ -11,16 +14,24 @@ fn shadeMToonSurface(
     var res : ShadeResult;
     let N = normalize(s.Normal);
     let NdotL = dot(N, L);
-    let NdotV = max(dot(N, V), 0.001);
+    let NdotV = clamp(dot(N, V), 0.0, 1.0);
 
     let shift = drawConst.Npr.x;
     let toony = clamp(drawConst.Npr.y, 0.01, 0.99);
     let litFactor = smoothstep(shift - (1.0 - toony), shift + (1.0 - toony), NdotL) * shadowFactor;
-    let litCol = s.BaseColor * frameConst.LightColor.rgb * (frameConst.LightColor.w * 0.65);
-    let shadeCol = s.ShadeColor * s.BaseColor * 0.72;
-    let rim = pow(1.0 - NdotV, max(1.0, drawConst.Npr.z));
-    res.DirectColor = mix(shadeCol, litCol, litFactor) + s.RimColor * rim * 0.35;
-    res.DirectColor = res.DirectColor + evaluateLocalLights(worldPos, N, s.BaseColor) + s.Emissive;
-    res.IndirectColor = vec3<f32>(0.0);
+
+    let radiance = frameConst.LightColor.rgb * frameConst.LightColor.w;
+    let toonAlbedo = mix(s.ShadeColor, s.BaseColor, vec3<f32>(litFactor));
+    var direct = toonAlbedo * radiance / 3.14159265;
+
+    // Local lights shade the toon surface as a rough dielectric.
+    direct = direct + evaluateLocalLights(worldPos, N, V, s.BaseColor, 0.0, 1.0);
+
+    let ambient = evaluateDiffuseIrradiance(worldPos, N) / 3.14159265;
+    let rimPower = max(drawConst.Npr.z, 1.0);
+    let rim = pow(1.0 - NdotV, rimPower);
+    direct = direct + s.RimColor * rim * (radiance * litFactor / 3.14159265 + ambient);
+    res.DirectColor = direct + s.Emissive;
+    res.IndirectColor = toonAlbedo * ambient * s.Occlusion;
     return res;
 }

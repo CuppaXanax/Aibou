@@ -21,6 +21,9 @@ public sealed class RendererSubsystem : IEngineSubsystem
     private const int MaxCachedMeshes = 512;
     private const int MaxBonesPerUpload = 128;
     private const int MaxSkinnedDrawsPerFrame = 64;
+    private const uint NormalTextureBindingSlot = 4;
+    private const uint MetalRoughTextureBindingSlot = 5;
+    private const uint EmissiveTextureBindingSlot = 6;
 
     private readonly RendererOptions _options;
     private readonly IRhiDevice _device;
@@ -647,6 +650,16 @@ public sealed class RendererSubsystem : IEngineSubsystem
         return RhiTextureHandle.Invalid;
     }
 
+    // Binds the four material texture slots. Backends with bindless descriptor heaps ignore texture bindings;
+    // slot-based backends map slot 0 to the base color texture and slots 4-6 to the remaining material textures.
+    private static void BindMaterialTextures(IRhiCommandList cmd, MaterialInstance matInst)
+    {
+        cmd.SetTexture(0, matInst.BaseColorTexture);
+        cmd.SetTexture(NormalTextureBindingSlot, matInst.NormalTexture);
+        cmd.SetTexture(MetalRoughTextureBindingSlot, matInst.MetalRoughTexture);
+        cmd.SetTexture(EmissiveTextureBindingSlot, matInst.EmissiveTexture);
+    }
+
     private void EnsureMaterialTexturesBound(MaterialInstance matInst, AibouMaterial mat)
     {
         if (mat.BaseColorTexture.IsValid && !matInst.BaseColorTexture.IsValid)
@@ -839,7 +852,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                     };
                 }
             }
-            fcbUpload.Frame.LocalLightCounts = new Vector4(localLightTotal, noMotion ? 1f : 0f, 0f, 0f);
+            fcbUpload.Frame.LocalLightCounts = new Vector4(localLightTotal, noMotion ? 1f : 0f, (float)ctx.TotalTimeSeconds, 0f);
 
             int drawSlot = _frameDrawCursor++;
             ulong cbOffset = (ulong)drawSlot * FrameCbStride;
@@ -928,7 +941,14 @@ public sealed class RendererSubsystem : IEngineSubsystem
             cmd.SetShaderResourceBuffer(3, prevBoneBuf, boneByteOffset);
             if (!shadowOnly)
             {
-                cmd.SetTexture(0, boundTex);
+                if (matInst is not null)
+                {
+                    BindMaterialTextures(cmd, matInst);
+                }
+                else
+                {
+                    cmd.SetTexture(0, boundTex);
+                }
             }
             cmd.SetVertexBuffer(0, gpuMesh.VertexBuffer, (uint)Unsafe.SizeOf<AibouVertex>());
             cmd.SetIndexBuffer(gpuMesh.IndexBuffer, RhiFormat.R32_UInt);
@@ -1074,7 +1094,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                     SpotAngles = new Vector4(sl.InnerCosAngle, sl.OuterCosAngle, 0f, 0f)
                 };
             }
-            fcbUpload.Frame.LocalLightCounts = new Vector4(localLightTotal, 1f, 0f, 0f);
+            fcbUpload.Frame.LocalLightCounts = new Vector4(localLightTotal, 1f, (float)ctx.TotalTimeSeconds, 0f);
 
             int drawSlot = _frameDrawCursor++;
             ulong cbOffset = (ulong)drawSlot * FrameCbStride;
@@ -1123,7 +1143,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
             cmd.SetConstantBuffer(1, frameCb, cbOffset);
             cmd.SetShaderResourceBuffer(2, currBoneBuf, boneByteOffset);
             cmd.SetShaderResourceBuffer(3, prevBoneBuf, boneByteOffset);
-            cmd.SetTexture(0, matInst.BaseColorTexture);
+            BindMaterialTextures(cmd, matInst);
             cmd.SetVertexBuffer(0, gpuMesh.VertexBuffer, (uint)Unsafe.SizeOf<AibouVertex>());
             cmd.SetIndexBuffer(gpuMesh.IndexBuffer, RhiFormat.R32_UInt);
             cmd.DrawIndexedInstanced(indexCount, 1, indexStart, 0, 0);
@@ -1145,10 +1165,11 @@ public sealed class RendererSubsystem : IEngineSubsystem
         var rc = new PostRootConstants
         {
             HdrTextureIndex = _device.GetBindlessIndex(hdrTarget).Index,
-            Exposure = 1.15f,
+            Exposure = Scene.Exposure,
             VignetteStrength = 0.35f,
             TimeSeconds = (float)ctx.TotalTimeSeconds,
-            Flags = _options.DebugView != LightingDebugView.None ? 1u : 0u
+            Flags = _options.DebugView != LightingDebugView.None ? 1u : 0u,
+            TonemapMode = (uint)Scene.Tonemap
         };
         MemoryMarshal.Cast<PostRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1)).CopyTo(_rootConstScratch);
         cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 8));

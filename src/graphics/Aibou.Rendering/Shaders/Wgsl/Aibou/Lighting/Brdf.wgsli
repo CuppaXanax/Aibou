@@ -1,0 +1,32 @@
+#pragma once
+
+// Energy-conserving metallic-roughness BRDF: Lambert diffuse plus GGX distribution, Smith-Schlick geometry
+// and Schlick Fresnel. Returns the reflected radiance per unit incident radiance, including the cosine term.
+fn evaluateBrdf(N : vec3<f32>, V : vec3<f32>, L : vec3<f32>, baseColor : vec3<f32>, metallicIn : f32, roughnessIn : f32) -> vec3<f32> {
+    let NdotL = clamp(dot(N, L), 0.0, 1.0);
+    if (NdotL <= 0.0) {
+        return vec3<f32>(0.0);
+    }
+
+    let H = normalize(V + L);
+    let NdotV = max(dot(N, V), 0.001);
+    let NdotH = clamp(dot(N, H), 0.0, 1.0);
+    let VdotH = clamp(dot(V, H), 0.0, 1.0);
+    let metallic = clamp(metallicIn, 0.0, 1.0);
+    let roughness = clamp(roughnessIn, 0.04, 1.0);
+
+    let F0 = mix(vec3<f32>(0.04), baseColor, metallic);
+    let F = F0 + (vec3<f32>(1.0) - F0) * pow(1.0 - VdotH, 5.0);
+
+    let a = roughness * roughness;
+    let a2 = a * a;
+    let denom = NdotH * NdotH * (a2 - 1.0) + 1.0;
+    let D = a2 / max(3.14159265 * denom * denom, 0.0001);
+
+    let k = (roughness + 1.0) * (roughness + 1.0) / 8.0;
+    let G = (NdotV / (NdotV * (1.0 - k) + k)) * (NdotL / (NdotL * (1.0 - k) + k));
+
+    let specular = (D * G * F) / max(4.0 * NdotV * NdotL, 0.001);
+    let kD = (vec3<f32>(1.0) - F) * (1.0 - metallic);
+    return (kD * baseColor / 3.14159265 + specular) * NdotL;
+}

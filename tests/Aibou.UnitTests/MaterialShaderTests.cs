@@ -1,10 +1,12 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Aibou.Content.Assets;
 using Aibou.Content.Materials;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
+using Aibou.Rendering.Shaders.Graph;
 using Aibou.Rhi;
 using Aibou.Rhi.WebGpu;
 using Xunit;
@@ -403,17 +405,59 @@ public sealed class MaterialShaderTests
     }
 
     [Fact]
+    public void RegisterShaderGraph_MaterialTemplateExposesGraphParameters()
+    {
+        var device = new CountingFakeRhiDevice();
+        var lib = new ShaderLibrary(device, new FakeShaderCompiler());
+        var g = new ShaderGraphBuilder("Test/GraphParams");
+        Expr<float> speed = g.Param("Speed", 0.75f);
+        Expr<Vector3> tint = g.Param("Tint", new Vector3(0.1f, 0.2f, 0.3f));
+        Expr<Vector4> detail = g.Sample("Detail", g.Uv0() * speed);
+        g.Surface(albedo: detail.Rgb * tint);
+        ShaderGraph graph = g.Build();
+
+        ShaderAsset asset = lib.RegisterShaderGraph(graph);
+        Assert.Same(asset, lib.RegisterShaderGraph(g.Build()));
+        Assert.Same(graph, asset.Graph);
+        Assert.NotNull(asset.SurfaceHlslPath);
+
+        var template = new MaterialTemplate(graph.Name, asset, ShadingModelId.Pbr);
+        Assert.True(template.TryGetTextureSlot("Detail", out MaterialTextureSlot detailSlot));
+        Assert.Equal(MaterialTextureSlot.BaseColor, detailSlot);
+        Assert.True(template.TryGetParameterId("Speed", out MaterialParamId speedId));
+        Assert.Equal(MaterialParamKind.CustomScalar, speedId.Kind);
+        Assert.True(template.TryGetParameterId("Tint", out MaterialParamId tintId));
+        Assert.Equal(MaterialParamKind.CustomVector, tintId.Kind);
+
+        var instance = new MaterialInstance(template);
+        Span<float> custom = MemoryMarshal.Cast<MaterialCustomArray, float>(MemoryMarshal.CreateSpan(ref instance.CustomData, 1));
+        Assert.Equal(0.75f, custom[speedId.ByteOffset / sizeof(float)]);
+        Assert.Equal(0.2f, custom[tintId.ByteOffset / sizeof(float) + 1]);
+
+        instance.SetColor(tintId, new Vector4(1f, 0.5f, 0.25f, 0f));
+        instance.SetScalar(speedId, 3f);
+        Assert.Equal(0.5f, custom[tintId.ByteOffset / sizeof(float) + 1]);
+        Assert.Equal(3f, custom[speedId.ByteOffset / sizeof(float)]);
+
+        MaterialParamId extra = template.RegisterCustomScalar("Extra");
+        Assert.NotEqual(speedId.ByteOffset, extra.ByteOffset);
+        Assert.False(extra.ByteOffset / 16 == tintId.ByteOffset / 16);
+    }
+
+    [Fact]
     public void WgslParity_AllBuiltInTemplates()
     {
-        var embedded = new EmbeddedShaderSourceProvider();
-        var pp = new ShaderPreprocessor(embedded);
+        var generated = new InMemoryShaderSourceProvider();
+        var pp = new ShaderPreprocessor(new CompositeShaderSourceProvider(generated, new EmbeddedShaderSourceProvider()));
 
-        string[] surfaces =
-        [
-            "Wgsl/Surfaces/Standard.surface.wgsl",
-            "Wgsl/Surfaces/MToon.surface.wgsl",
-            "Wgsl/Surfaces/Unlit.surface.wgsl"
-        ];
+        ShaderGraph[] graphs = [BuiltInShaderGraphs.StandardPbr(), BuiltInShaderGraphs.MToon(), BuiltInShaderGraphs.Unlit()];
+        var surfaces = new List<string>();
+        foreach (ShaderGraph graph in graphs)
+        {
+            string path = ShaderLibrary.GetGeneratedSurfacePath(graph.Name, wgsl: true);
+            generated.SetSource(path, ShaderGraphCompiler.Compile(graph).Wgsl);
+            surfaces.Add(path);
+        }
         (string PassPath, string ExpectedEntry)[] passes =
         [
             ("Wgsl/Passes/ForwardMain.wgsl", "fn MainPS("),

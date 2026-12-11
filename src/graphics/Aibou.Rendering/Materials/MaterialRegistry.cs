@@ -128,6 +128,8 @@ public sealed class MaterialRegistry
             features |= ShaderFeatureFlags.NormalMap;
         if (material.MetalRoughTexture.IsValid)
             features |= ShaderFeatureFlags.MetalRoughTex;
+        if (material.DoubleSided)
+            features |= ShaderFeatureFlags.DoubleSided;
 
         if (material.FeatureOverrides is not null)
         {

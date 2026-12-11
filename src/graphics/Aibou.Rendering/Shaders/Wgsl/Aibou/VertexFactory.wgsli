@@ -59,7 +59,10 @@ fn computeSkinPrev(b : vec4<u32>, w : vec4<f32>, boneCount : u32) -> mat4x4<f32>
 
 fn evaluateVertexFactory(input : VSInput) -> VSOutput {
     var o : VSOutput;
-    let localPos = input.Position + input.Normal * (drawConst.Morph0 * 0.03);
+    var localPos = input.Position;
+    #ifdef AIBOU_MORPH
+    localPos = localPos + input.Normal * (drawConst.Morph0 * 0.03);
+    #endif
     let skinCurr = computeSkinCurr(input.Bones, input.Weights, drawConst.BoneCount);
     let skinPrev = computeSkinPrev(input.Bones, input.Weights, drawConst.BoneCount);
 

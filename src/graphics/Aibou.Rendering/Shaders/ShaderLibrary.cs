@@ -1,3 +1,5 @@
+using System.Text;
+using Aibou.Rendering.Shaders.Graph;
 using Aibou.Rhi;
 
 namespace Aibou.Rendering.Shaders;
@@ -29,8 +31,6 @@ public sealed class ShaderLibrary
         ShaderFeatureFlags.DoubleSided |
         ShaderFeatureFlags.NormalMap |
         ShaderFeatureFlags.Emissive |
-        ShaderFeatureFlags.Instanced |
-        ShaderFeatureFlags.VertexColor |
         ShaderFeatureFlags.MetalRoughTex;
 
     private readonly Dictionary<ushort, ShaderAsset> _assetsById = new();
@@ -81,23 +81,80 @@ public sealed class ShaderLibrary
         VariantCache = new ShaderVariantCache(compiler, Preprocessor, SourceProvider, GetAsset, isWebGpu);
         Pipelines = new PipelineVariantCache(device, VariantCache, GetAsset);
 
-        RegisterBuiltInSurfaceShader(
-            StandardTemplateName,
-            ShadingModelId.Pbr,
-            "Hlsl/Surfaces/Standard.surface.hlsl",
-            "Wgsl/Surfaces/Standard.surface.wgsl");
+        RegisterShaderGraph(BuiltInShaderGraphs.StandardPbr(), ShadingModelId.Pbr);
+        RegisterShaderGraph(BuiltInShaderGraphs.MToon(), ShadingModelId.MToon);
+        RegisterShaderGraph(BuiltInShaderGraphs.Unlit(), ShadingModelId.Unlit);
+    }
 
-        RegisterBuiltInSurfaceShader(
-            MToonTemplateName,
-            ShadingModelId.MToon,
-            "Hlsl/Surfaces/MToon.surface.hlsl",
-            "Wgsl/Surfaces/MToon.surface.wgsl");
+    /// <summary>
+    /// Compiles <paramref name="graph"/> with <see cref="ShaderGraphCompiler"/> and registers the result as a surface-based
+    /// <see cref="ShaderAsset"/> named <see cref="ShaderGraph.Name"/>, backed by the standard forward, transparent, shadow, and RSM passes.
+    /// </summary>
+    /// <param name="graph">The validated shader graph that defines the surface.</param>
+    /// <param name="defaultShadingModel">The lighting model applied to the surface output.</param>
+    /// <param name="supportedFeatures">The feature flags supported by the shader, or <see langword="null"/> to use the built-in set.</param>
+    /// <returns>
+    /// The registered <see cref="ShaderAsset"/>. When a shader with the same name is already registered, the existing asset is returned
+    /// if it was generated from a graph with the same <see cref="ShaderGraph.ContentHash"/>.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="graph"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ShaderGraphException"><paramref name="graph"/> fails type checking.</exception>
+    /// <exception cref="InvalidOperationException">A different shader with the same name is already registered.</exception>
+    /// <remarks>
+    /// The generated HLSL and WGSL sources are stored in <see cref="InMemorySources"/> at the paths returned by
+    /// <see cref="GetGeneratedSurfacePath(string, bool)"/>.
+    /// </remarks>
+    public ShaderAsset RegisterShaderGraph(
+        ShaderGraph graph,
+        ShadingModelId defaultShadingModel = ShadingModelId.Pbr,
+        ShaderFeatureFlags? supportedFeatures = null)
+    {
+        ArgumentNullException.ThrowIfNull(graph);
 
-        RegisterBuiltInSurfaceShader(
-            UnlitTemplateName,
-            ShadingModelId.Unlit,
-            "Hlsl/Surfaces/Unlit.surface.hlsl",
-            "Wgsl/Surfaces/Unlit.surface.wgsl");
+        if (_assetsByName.TryGetValue(graph.Name, out ShaderAsset? existing))
+        {
+            if (existing.Graph is not null && existing.Graph.ContentHash == graph.ContentHash)
+            {
+                return existing;
+            }
+
+            throw new InvalidOperationException($"A different shader named '{graph.Name}' is already registered.");
+        }
+
+        ShaderGraphCompilation compilation = ShaderGraphCompiler.Compile(graph);
+        string hlslPath = GetGeneratedSurfacePath(graph.Name, wgsl: false);
+        string wgslPath = GetGeneratedSurfacePath(graph.Name, wgsl: true);
+        InMemorySources.SetSource(hlslPath, compilation.Hlsl);
+        InMemorySources.SetSource(wgslPath, compilation.Wgsl);
+
+        ShaderAsset asset = RegisterBuiltInSurfaceShader(
+            graph.Name,
+            defaultShadingModel,
+            hlslPath,
+            wgslPath,
+            supportedFeatures ?? BuiltInSupportedFeatures);
+        asset.GraphCompilation = compilation;
+        return asset;
+    }
+
+    /// <summary>
+    /// Returns the logical source path under which the surface generated from a shader graph named <paramref name="graphName"/> is stored.
+    /// </summary>
+    /// <param name="graphName">The shader graph name.</param>
+    /// <param name="wgsl"><see langword="true"/> to return the WGSL path; <see langword="false"/> to return the HLSL path.</param>
+    /// <returns>A path of the form <c>Hlsl/Generated/&lt;name&gt;.surface.hlsl</c> or <c>Wgsl/Generated/&lt;name&gt;.surface.wgsl</c>.</returns>
+    public static string GetGeneratedSurfacePath(string graphName, bool wgsl)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(graphName);
+        var sb = new StringBuilder(graphName.Length + 32);
+        sb.Append(wgsl ? "Wgsl/Generated/" : "Hlsl/Generated/");
+        foreach (char c in graphName)
+        {
+            sb.Append(char.IsAsciiLetterOrDigit(c) ? c : '_');
+        }
+
+        sb.Append(wgsl ? ".surface.wgsl" : ".surface.hlsl");
+        return sb.ToString();
     }
 
     /// <summary>

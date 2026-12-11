@@ -9,7 +9,7 @@ namespace Aibou.Rendering.Shaders;
 /// </summary>
 public sealed class ShaderVariantCache
 {
-    private const string FallbackStandardWgslSurface = "Wgsl/Surfaces/Standard.surface.wgsl";
+    private static readonly string FallbackStandardWgslSurface = ShaderLibrary.GetGeneratedSurfacePath(ShaderLibrary.StandardTemplateName, wgsl: true);
 
     private static readonly string[] FeatureDefineNames =
     [

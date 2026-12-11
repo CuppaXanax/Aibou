@@ -49,21 +49,22 @@ public readonly struct ShaderPermutationKey : IEquatable<ShaderPermutationKey>
     /// <summary>
     /// Returns the bitmask of features that affect shader compilation for the specified <paramref name="pass"/>.
     /// </summary>
+    /// <remarks>
+    /// <see cref="ShaderFeatureFlags.Instanced"/> and <see cref="ShaderFeatureFlags.VertexColor"/> do not change the generated code of any
+    /// built-in pass, so they never produce distinct permutations.
+    /// </remarks>
     public static ShaderFeatureFlags GetPassRelevantFeatures(ShaderPassId pass) => pass switch
     {
         ShaderPassId.ShadowCaster =>
             ShaderFeatureFlags.Skinned |
             ShaderFeatureFlags.Morph |
-            ShaderFeatureFlags.AlphaTest |
-            ShaderFeatureFlags.Instanced,
+            ShaderFeatureFlags.AlphaTest,
         ShaderPassId.RsmCaster =>
             ShaderFeatureFlags.Skinned |
             ShaderFeatureFlags.Morph |
             ShaderFeatureFlags.AlphaTest |
-            ShaderFeatureFlags.Instanced |
-            ShaderFeatureFlags.NormalMap |
-            ShaderFeatureFlags.VertexColor,
-        _ => (ShaderFeatureFlags)uint.MaxValue
+            ShaderFeatureFlags.NormalMap,
+        _ => (ShaderFeatureFlags)uint.MaxValue & ~(ShaderFeatureFlags.Instanced | ShaderFeatureFlags.VertexColor)
     };
 
     /// <summary>

@@ -37,6 +37,16 @@ public sealed class RenderScene
     /// </summary>
     public IrradianceVolumeDesc GiVolume = IrradianceVolumeDesc.CreateDefault();
 
+    /// <summary>
+    /// Linear exposure multiplier applied to scene radiance before tone mapping. The default is 1.15.
+    /// </summary>
+    public float Exposure = 1.15f;
+
+    /// <summary>
+    /// Tone mapping operator applied by the post-process pass. The default is <see cref="TonemapMode.Aces"/>.
+    /// </summary>
+    public TonemapMode Tonemap = TonemapMode.Aces;
+
     public readonly RenderView[] Views = new RenderView[MaxViews];
     public int ViewCount;
     public readonly PointLight[] PointLights = new PointLight[MaxLocalLights];

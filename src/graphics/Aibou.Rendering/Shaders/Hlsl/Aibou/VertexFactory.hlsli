@@ -54,8 +54,6 @@ VSOutput EvaluateVertexFactory(VSInput input)
     float3 localPos = input.Position;
     #ifdef AIBOU_MORPH
     localPos += input.Normal * (Morph0 * 0.03);
-    #else
-    localPos += input.Normal * (Morph0 * 0.03);
     #endif
 
     float4 worldPos;

@@ -1,3 +1,5 @@
+using Aibou.Rendering.Shaders.Graph;
+
 namespace Aibou.Rendering.Shaders;
 
 /// <summary>
@@ -41,6 +43,18 @@ public sealed class ShaderAsset
     /// Gets or sets an optional monolithic HLSL source override used by legacy <c>ReloadShaders(customMainHlsl)</c>.
     /// </summary>
     public string? LegacyHlslOverride { get; set; }
+
+    /// <summary>
+    /// Gets the <see cref="ShaderGraph"/> that generated the surface sources of this shader asset, or <see langword="null"/> when the
+    /// surface is supplied as hand-written source.
+    /// </summary>
+    public ShaderGraph? Graph => GraphCompilation?.Graph;
+
+    /// <summary>
+    /// Gets the compiled HLSL and WGSL surface sources generated from <see cref="Graph"/>, or <see langword="null"/> when the surface
+    /// is supplied as hand-written source.
+    /// </summary>
+    public ShaderGraphCompilation? GraphCompilation { get; internal set; }
 
     /// <summary>
     /// Initializes a new <see cref="ShaderAsset"/>.

@@ -38,13 +38,23 @@ VSOutput MainVS(VSInput input)
     return EvaluateVertexFactory(input);
 }
 
-PSOutput MainPS(VSOutput input)
+PSOutput MainPS(VSOutput input
+#ifdef AIBOU_DOUBLE_SIDED
+    , bool isFrontFace : SV_IsFrontFace
+#endif
+    )
 {
     PSOutput o;
 
     SurfaceInput si;
     si.WorldPos = input.WorldPos;
     si.WorldNormal = normalize(input.WorldNormal);
+    #ifdef AIBOU_DOUBLE_SIDED
+    if (!isFrontFace)
+    {
+        si.WorldNormal = -si.WorldNormal;
+    }
+    #endif
     si.WorldTangent = input.WorldTangent;
     si.TexCoord = input.TexCoord;
     si.VertexColor = float4(1.0, 1.0, 1.0, 1.0);

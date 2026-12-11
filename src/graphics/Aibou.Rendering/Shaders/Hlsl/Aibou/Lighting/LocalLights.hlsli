@@ -1,7 +1,9 @@
 #pragma once
 #include "../Bindings.hlsli"
+#include "Brdf.hlsli"
 
-float3 EvaluateLocalLights(float3 worldPos, float3 N, float3 baseColor)
+// Accumulates point and spot light contributions with the shared GGX BRDF.
+float3 EvaluateLocalLights(float3 worldPos, float3 N, float3 V, float3 baseColor, float metallic, float roughness)
 {
     float3 accum = float3(0.0, 0.0, 0.0);
     uint localCount = min((uint)LocalLightCounts.x, 16u);
@@ -22,8 +24,8 @@ float3 EvaluateLocalLights(float3 worldPos, float3 N, float3 baseColor)
                 float spotCos = dot(-Lloc, normalize(light.DirectionAndType.xyz));
                 att *= smoothstep(light.SpotAngles.y, light.SpotAngles.x, spotCos);
             }
-            float locNdotL = max(dot(N, Lloc), 0.0);
-            accum += (baseColor / 3.14159265) * light.ColorAndIntensity.rgb * light.ColorAndIntensity.w * locNdotL * att;
+            float3 radiance = light.ColorAndIntensity.rgb * light.ColorAndIntensity.w * att;
+            accum += EvaluateBrdf(N, V, Lloc, baseColor, metallic, roughness) * radiance;
         }
     }
     return accum;

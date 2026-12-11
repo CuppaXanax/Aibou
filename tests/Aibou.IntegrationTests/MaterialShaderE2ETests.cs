@@ -17,7 +17,7 @@ namespace Aibou.IntegrationTests;
 [Collection("AllocationGate")]
 public sealed class MaterialShaderE2ETests
 {
-    private const uint Size = 128;
+    internal const uint Size = 128;
 
     private sealed class InMemoryContentProvider : IContentProvider
     {
@@ -39,7 +39,7 @@ public sealed class MaterialShaderE2ETests
         }
     }
 
-    private static IAibouHost CreateWarpHost(
+    internal static IAibouHost CreateWarpHost(
         Action<RendererOptions>? configure = null,
         Action<ContentManager>? configureContent = null)
     {
@@ -71,7 +71,7 @@ public sealed class MaterialShaderE2ETests
         return host;
     }
 
-    private static byte[] ReadBackbuffer(IAibouHost host, out uint w, out uint h)
+    internal static byte[] ReadBackbuffer(IAibouHost host, out uint w, out uint h)
     {
         var rhi = host.Services.GetRequiredService<IRhiDevice>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
@@ -80,16 +80,16 @@ public sealed class MaterialShaderE2ETests
         return rgba;
     }
 
-    private static (byte R, byte G, byte B, byte A) Pixel(byte[] rgba, uint w, int x, int y)
+    internal static (byte R, byte G, byte B, byte A) Pixel(byte[] rgba, uint w, int x, int y)
     {
         int idx = (y * (int)w + x) * 4;
         return (rgba[idx], rgba[idx + 1], rgba[idx + 2], rgba[idx + 3]);
     }
 
-    private static float Luma((byte R, byte G, byte B, byte A) p) =>
+    internal static float Luma((byte R, byte G, byte B, byte A) p) =>
         0.2126f * p.R + 0.7152f * p.G + 0.7152f * 0f + 0.0722f * p.B;
 
-    private static CameraState MakeCamera(Vector3 position, Vector3 target)
+    internal static CameraState MakeCamera(Vector3 position, Vector3 target)
     {
         var cam = new CameraState
         {
@@ -106,7 +106,7 @@ public sealed class MaterialShaderE2ETests
         return cam;
     }
 
-    private static (int X, int Y) ProjectWorldToPixel(in CameraState cam, Vector3 worldPos, uint w, uint h)
+    internal static (int X, int Y) ProjectWorldToPixel(in CameraState cam, Vector3 worldPos, uint w, uint h)
     {
         Vector4 clip = Vector4.Transform(new Vector4(worldPos, 1f), cam.ViewProjectionMatrix);
         float ndcX = clip.X / clip.W;
@@ -116,7 +116,7 @@ public sealed class MaterialShaderE2ETests
         return (Math.Clamp(px, 0, (int)w - 1), Math.Clamp(py, 0, (int)h - 1));
     }
 
-    private static AibouMesh CreateVerticalQuad(float width, float height, bool skinned = false)
+    internal static AibouMesh CreateVerticalQuad(float width, float height, bool skinned = false)
     {
         float hx = width * 0.5f;
         float hy = height * 0.5f;

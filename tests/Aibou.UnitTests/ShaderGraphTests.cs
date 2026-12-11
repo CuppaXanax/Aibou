@@ -1,0 +1,189 @@
+using System.Collections.Immutable;
+using System.Numerics;
+using Aibou.Core.Math;
+using Aibou.Rendering.Materials;
+using Aibou.Rendering.Shaders.Graph;
+using Xunit;
+
+namespace Aibou.UnitTests;
+
+[Collection("AllocationGate")]
+public sealed class ShaderGraphTests
+{
+    private static ShaderGraph BuildSpecGraph(float tiling = 4f)
+    {
+        var g = new ShaderGraphBuilder("Test/Spec");
+        var uv = g.Uv0() * g.Param("Tiling", tiling);
+        var albedo = g.Sample("BaseColor", uv) * g.Param("Tint", Color4.White);
+        var rim = g.Fresnel(power: 3f) * g.Param("RimColor", new Vector3(0.2f, 0.8f, 1f));
+        g.Surface(albedo: albedo.Rgb, roughness: 0.35f, emissive: rim);
+        return g.Build();
+    }
+
+    [Fact]
+    public void FluentBuilder_SpecExample_BuildsParameterTableAndDualSource()
+    {
+        ShaderGraph graph = BuildSpecGraph();
+
+        Assert.True(graph.TryGetParameter("Tiling", out ShaderGraphParameter? tiling));
+        Assert.Equal(ShaderValueType.Float, tiling!.ValueType);
+        Assert.Equal(4f, tiling.DefaultValue.X);
+        Assert.True(graph.TryGetParameter("Tint", out ShaderGraphParameter? tint));
+        Assert.Equal(ShaderValueType.Float4, tint!.ValueType);
+        Assert.True(graph.TryGetParameter("RimColor", out ShaderGraphParameter? rimColor));
+        Assert.Equal(ShaderValueType.Float3, rimColor!.ValueType);
+        Assert.Equal(0, rimColor.CustomOffset % 4);
+        Assert.True(graph.TryGetParameter("BaseColor", out ShaderGraphParameter? texture));
+        Assert.True(texture!.IsTexture);
+        Assert.Equal(MaterialTextureSlot.BaseColor, texture.TextureSlot);
+
+        ShaderGraphCompilation compilation = ShaderGraphCompiler.Compile(graph);
+        Assert.Contains("SurfaceOutput EvaluateSurface(SurfaceInput i)", compilation.Hlsl, StringComparison.Ordinal);
+        Assert.Contains("fn evaluateSurface(i : SurfaceInput) -> SurfaceOutput", compilation.Wgsl, StringComparison.Ordinal);
+        Assert.Contains("float2 v0 =", compilation.Hlsl, StringComparison.Ordinal);
+        Assert.Contains("let v0 : vec2<f32> =", compilation.Wgsl, StringComparison.Ordinal);
+        Assert.Contains("AibouFresnel(", compilation.Hlsl, StringComparison.Ordinal);
+        Assert.Contains("aibouFresnel(", compilation.Wgsl, StringComparison.Ordinal);
+        Assert.Contains("aibouSampleBaseColorTexture(", compilation.Wgsl, StringComparison.Ordinal);
+        Assert.DoesNotContain("float3", compilation.Wgsl, StringComparison.Ordinal);
+        Assert.DoesNotContain("vec3<f32>", compilation.Hlsl, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Compiler_RemovesDeadNodesAndUnusedParameters()
+    {
+        var g = new ShaderGraphBuilder("Test/Dce");
+        Expr<float> unused = g.Sin(g.Time() * g.Param("UnusedSpeed", 2f));
+        Expr<Vector3> color = g.Param("Color", new Vector3(1f, 0f, 0f));
+        g.Surface(albedo: color);
+        ShaderGraph graph = g.Build();
+
+        ShaderGraphCompilation compilation = ShaderGraphCompiler.Compile(graph);
+
+        Assert.DoesNotContain(unused.Port.Node, compilation.LiveNodes);
+        Assert.Equal(graph.Output, compilation.LiveNodes[^1]);
+        Assert.False(graph.TryGetParameter("UnusedSpeed", out _));
+        Assert.Single(graph.Parameters);
+        Assert.DoesNotContain("sin(", compilation.Hlsl, StringComparison.Ordinal);
+        Assert.DoesNotContain("sin(", compilation.Wgsl, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Builder_RejectsTypeErrorsAndForeignExpressions()
+    {
+        var g = new ShaderGraphBuilder("Test/Types");
+        Expr<Vector3> n = g.WorldNormal();
+        Assert.Throws<ArgumentException>(() => g.Swizzle<Vector3, Vector4>(n, "xy"));
+        Assert.Throws<ShaderGraphException>(() => g.Swizzle<Vector3, float>(n, "w"));
+
+        _ = g.Param("Speed", 1f);
+        Assert.Throws<ShaderGraphException>(() => g.Param("Speed", Vector3.One));
+
+        var other = new ShaderGraphBuilder("Test/Other");
+        Assert.Throws<InvalidOperationException>(() => g.Normalize(other.ViewDir()));
+
+        Assert.Throws<InvalidOperationException>(() => g.Build());
+    }
+
+    [Fact]
+    public void CreateFromNodes_RejectsMistypedNodesAndCycles()
+    {
+        static ImmutableArray<ShaderPort> Ports(params int[] ids)
+        {
+            var b = ImmutableArray.CreateBuilder<ShaderPort>(ids.Length);
+            foreach (int id in ids)
+            {
+                b.Add(id < 0 ? ShaderPort.None : new ShaderPort(new ShaderNodeId(id)));
+            }
+            return b.MoveToImmutable();
+        }
+
+        ImmutableArray<ShaderPort> surface = Ports(2, -1, -1, -1, -1, -1, -1, -1, -1);
+        ShaderNode[] mistyped =
+        [
+            new(new ShaderNodeId(0), ShaderNodeKind.Constant, ShaderValueType.Float, inlineConstant: new Vector4(1f)),
+            new(new ShaderNodeId(1), ShaderNodeKind.WorldNormal, ShaderValueType.Float3),
+            new(new ShaderNodeId(2), ShaderNodeKind.Dot, ShaderValueType.Float3, Ports(0, 1)),
+            new(new ShaderNodeId(3), ShaderNodeKind.OutputSurface, ShaderValueType.Void, surface),
+        ];
+        ShaderGraph graph = ShaderGraph.Create("Test/Mistyped", mistyped);
+        ShaderGraphException typeError = Assert.Throws<ShaderGraphException>(() => ShaderGraphCompiler.Compile(graph));
+        Assert.Equal(new ShaderNodeId(2), typeError.Node);
+
+        ShaderNode[] cyclic =
+        [
+            new(new ShaderNodeId(0), ShaderNodeKind.Add, ShaderValueType.Float3, Ports(1, 1)),
+            new(new ShaderNodeId(1), ShaderNodeKind.Normalize, ShaderValueType.Float3, Ports(0)),
+            new(new ShaderNodeId(2), ShaderNodeKind.OutputSurface, ShaderValueType.Void, Ports(1, -1, -1, -1, -1, -1, -1, -1, -1)),
+        ];
+        Assert.Throws<ShaderGraphException>(() => ShaderGraph.Create("Test/Cycle", cyclic));
+    }
+
+    [Fact]
+    public void ContentHash_IsDeterministicAndSensitiveToChanges()
+    {
+        ShaderGraph a = BuildSpecGraph();
+        ShaderGraph b = BuildSpecGraph();
+        ShaderGraph c = BuildSpecGraph(tiling: 8f);
+
+        Assert.Equal(a.ContentHash, b.ContentHash);
+        Assert.NotEqual(a.ContentHash, c.ContentHash);
+        Assert.Equal(ShaderGraphCompiler.Compile(a).Hlsl, ShaderGraphCompiler.Compile(b).Hlsl);
+        Assert.Equal(ShaderGraphCompiler.Compile(a).Wgsl, ShaderGraphCompiler.Compile(b).Wgsl);
+        Assert.Equal(BuiltInShaderGraphs.StandardPbr().ContentHash, BuiltInShaderGraphs.StandardPbr().ContentHash);
+    }
+
+    [Fact]
+    public void BuiltInGraphs_EmitDistinctSourcesAndUseAllMaterialTextureSlots()
+    {
+        ShaderGraphCompilation standard = ShaderGraphCompiler.Compile(BuiltInShaderGraphs.StandardPbr());
+        ShaderGraphCompilation mtoon = ShaderGraphCompiler.Compile(BuiltInShaderGraphs.MToon());
+        ShaderGraphCompilation unlit = ShaderGraphCompiler.Compile(BuiltInShaderGraphs.Unlit());
+
+        string[] wgsl = [standard.Wgsl, mtoon.Wgsl, unlit.Wgsl];
+        Assert.Equal(3, wgsl.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(3, new[] { standard.Hlsl, mtoon.Hlsl, unlit.Hlsl }.Distinct(StringComparer.Ordinal).Count());
+
+        foreach (ShaderGraphCompilation lit in new[] { standard, mtoon })
+        {
+            foreach (string slot in new[] { "BaseColor", "Normal", "MetalRough", "Emissive" })
+            {
+                Assert.Contains($"aibouSample{slot}Texture(", lit.Wgsl, StringComparison.Ordinal);
+            }
+            foreach (string field in new[] { "BaseTex", "NormalTex", "MetalRoughTex", "EmissiveTex" })
+            {
+                Assert.Contains($"i.Material.{field}", lit.Hlsl, StringComparison.Ordinal);
+            }
+        }
+        Assert.Contains("aibouSampleEmissiveTexture(", unlit.Wgsl, StringComparison.Ordinal);
+        Assert.Contains("s.ShadeColor", mtoon.Wgsl, StringComparison.Ordinal);
+        Assert.DoesNotContain("s.ShadeColor", standard.Wgsl, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void KitchenSinkGraph_EveryNodeKindEmitsInBothLanguages()
+    {
+        ShaderGraph graph = ShaderGraphTestGraphs.BuildKitchenSink();
+        var used = new HashSet<ShaderNodeKind>();
+        foreach (ShaderNode node in graph.Nodes)
+        {
+            used.Add(node.Kind);
+        }
+        foreach (ShaderNodeKind kind in Enum.GetValues<ShaderNodeKind>())
+        {
+            Assert.Contains(kind, used);
+        }
+
+        ShaderGraphCompilation compilation = ShaderGraphCompiler.Compile(graph);
+        Assert.Equal(graph.Nodes.Length, compilation.LiveNodes.Length);
+        foreach (string helper in new[] { "ThinFilm", "Noise3D", "Fbm3D", "PerturbNormal" })
+        {
+            Assert.Contains("Aibou" + helper + "(", compilation.Hlsl, StringComparison.Ordinal);
+            Assert.Contains("aibou" + helper + "(", compilation.Wgsl, StringComparison.Ordinal);
+        }
+        Assert.Contains("refract(", compilation.Hlsl, StringComparison.Ordinal);
+        Assert.Contains("refract(", compilation.Wgsl, StringComparison.Ordinal);
+        Assert.Contains("fract(", compilation.Wgsl, StringComparison.Ordinal);
+        Assert.Contains("frac(", compilation.Hlsl, StringComparison.Ordinal);
+    }
+}

@@ -14,6 +14,8 @@ const textures = new Map();
 const textureViews = new Map();
 const textureFormats = new Map();
 const textureBindGroups = new Map();
+// Material bind groups keyed by base color, normal, metal-rough and emissive texture handles.
+const materialBindGroups = new Map();
 const mainGroup0BindGroups = new Map();
 const lightingGroup2BindGroups = new Map();
 const fullscreenGroup0BindGroups = new Map();
@@ -28,6 +30,7 @@ let linearClampSampler = null;
 let mainGroup0Layout = null;
 let postGroup0Layout = null;
 let textureBindGroupLayout = null;
+let materialBindGroupLayout = null;
 let lightingGroup2Layout = null;
 let fullscreenGroup0Layout = null;
 let fullscreenGroup1Layout = null;
@@ -37,6 +40,7 @@ let fullscreenPipelineLayout = null;
 let postGroup0BindGroup = null;
 let defaultWhiteTexture = null;
 let defaultWhiteTextureBindGroup = null;
+let defaultWhiteView = null;
 let defaultDepthTexture = null;
 let defaultDepthView = null;
 let defaultZeroRgba16fTexture = null;
@@ -212,6 +216,15 @@ export async function initWebGpu(canvas) {
             { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
         ],
     });
+    materialBindGroupLayout = gpuDevice.createBindGroupLayout({
+        entries: [
+            { binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+            { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+            { binding: 2, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+            { binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+            { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+        ],
+    });
     lightingGroup2Layout = gpuDevice.createBindGroupLayout({
         entries: [
             { binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth' } },
@@ -238,7 +251,7 @@ export async function initWebGpu(canvas) {
         ],
     });
     mainPipelineLayout = gpuDevice.createPipelineLayout({
-        bindGroupLayouts: [mainGroup0Layout, textureBindGroupLayout, lightingGroup2Layout],
+        bindGroupLayouts: [mainGroup0Layout, materialBindGroupLayout, lightingGroup2Layout],
     });
     postPipelineLayout = gpuDevice.createPipelineLayout({
         bindGroupLayouts: [postGroup0Layout, textureBindGroupLayout],
@@ -463,6 +476,7 @@ export function createTexture(handle, width, height, formatId, usageFlags) {
     textureViews.set(handle, tex.createView());
     textureFormats.set(handle, fmt);
     textureBindGroups.delete(handle);
+    materialBindGroups.clear();
 }
 
 export function destroyTexture(handle) {
@@ -471,6 +485,7 @@ export function destroyTexture(handle) {
     textureViews.delete(handle);
     textureFormats.delete(handle);
     textureBindGroups.delete(handle);
+    materialBindGroups.clear();
     lightingGroup2BindGroups.clear();
     fullscreenGroup1BindGroups.clear();
 }
@@ -588,7 +603,7 @@ export function createGraphicsPipeline(
             buffers: getVertexBuffersLayout(vertexLayout),
         },
         fragment: targets.length > 0 ? { module, entryPoint: fsEntry || 'PSMain', targets } : undefined,
-        primitive: { topology: 'triangle-list', cullMode: CULL_MAP[cullMode] || 'back' },
+        primitive: { topology: 'triangle-list', frontFace: 'ccw', cullMode: CULL_MAP[cullMode] || 'back' },
         depthStencil,
     });
     pipelines.set(handle, pipeline);
@@ -768,6 +783,34 @@ function getOrCreateTextureBindGroup(texHandle) {
     return bg;
 }
 
+function materialTextureView(texHandle) {
+    if (texHandle) {
+        const view = textureViews.get(texHandle);
+        if (view) return view;
+    }
+    if (!defaultWhiteView) defaultWhiteView = defaultWhiteTexture.createView();
+    return defaultWhiteView;
+}
+
+function getOrCreateMaterialBindGroup(baseHandle, normalHandle, metalRoughHandle, emissiveHandle) {
+    if (!gpuDevice || !materialBindGroupLayout) return null;
+    const key = baseHandle + ',' + normalHandle + ',' + metalRoughHandle + ',' + emissiveHandle;
+    let bg = materialBindGroups.get(key);
+    if (bg) return bg;
+    bg = gpuDevice.createBindGroup({
+        layout: materialBindGroupLayout,
+        entries: [
+            { binding: 0, resource: materialTextureView(baseHandle) },
+            { binding: 1, resource: linearSampler },
+            { binding: 2, resource: materialTextureView(normalHandle) },
+            { binding: 3, resource: materialTextureView(metalRoughHandle) },
+            { binding: 4, resource: materialTextureView(emissiveHandle) },
+        ],
+    });
+    materialBindGroups.set(key, bg);
+    return bg;
+}
+
 function passUsesExplicitPipeline(dv, startPos) {
     let p = startPos;
     while (p < dv.byteLength) {
@@ -813,7 +856,8 @@ export function submitCommandStream(streamView) {
     let boneOffset = 0;
     let prevBoneHandle = 0;
     let prevBoneOffset = 0;
-    const boundTex = [0, 0, 0, 0];
+    // Slots 0-3 follow the register layout (base color, shadow, IBL, GI); slots 4-6 are normal, metal-rough and emissive.
+    const boundTex = [0, 0, 0, 0, 0, 0, 0, 0];
     let group0Dirty = true;
     let group1Dirty = true;
     let group2Dirty = true;
@@ -851,7 +895,7 @@ export function submitCommandStream(streamView) {
                 group0Dirty = false;
             }
             if (group1Dirty) {
-                const bg1 = getOrCreateTextureBindGroup(boundTex[0]);
+                const bg1 = getOrCreateMaterialBindGroup(boundTex[0], boundTex[4], boundTex[5], boundTex[6]);
                 if (bg1) pass.setBindGroup(1, bg1);
                 group1Dirty = false;
             }
@@ -930,7 +974,7 @@ export function submitCommandStream(streamView) {
                 pass = encoder.beginRenderPass({ colorAttachments, depthStencilAttachment });
                 currentPipeline = null;
                 currentPipelineKind = null;
-                boundTex[0] = 0; boundTex[1] = 0; boundTex[2] = 0; boundTex[3] = 0;
+                boundTex.fill(0);
                 group0Dirty = true;
                 group1Dirty = true;
                 group2Dirty = true;
@@ -1022,10 +1066,10 @@ export function submitCommandStream(streamView) {
                 const slot = dv.getUint32(pos, true);
                 const texHandle = dv.getUint32(pos + 4, true);
                 pos += 8;
-                if (slot < 4) {
+                if (slot < boundTex.length) {
                     boundTex[slot] = texHandle;
-                    if (slot === 0) group1Dirty = true;
-                    else { group1Dirty = true; group2Dirty = true; }
+                    group1Dirty = true;
+                    if (slot >= 1 && slot <= 3) group2Dirty = true;
                 }
                 break;
             }

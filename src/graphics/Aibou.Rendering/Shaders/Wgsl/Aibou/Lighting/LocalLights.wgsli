@@ -1,7 +1,9 @@
 #pragma once
 #include "../Bindings.wgsli"
+#include "Brdf.wgsli"
 
-fn evaluateLocalLights(worldPos : vec3<f32>, N : vec3<f32>, baseColor : vec3<f32>) -> vec3<f32> {
+// Accumulates point and spot light contributions with the shared GGX BRDF.
+fn evaluateLocalLights(worldPos : vec3<f32>, N : vec3<f32>, V : vec3<f32>, baseColor : vec3<f32>, metallic : f32, roughness : f32) -> vec3<f32> {
     var accum = vec3<f32>(0.0);
     let localCount = min(u32(frameConst.LocalLightCounts.x), 16u);
     for (var li : u32 = 0u; li < localCount; li = li + 1u) {
@@ -18,8 +20,8 @@ fn evaluateLocalLights(worldPos : vec3<f32>, N : vec3<f32>, baseColor : vec3<f32
                 let spotCos = dot(-Lloc, normalize(light.DirectionAndType.xyz));
                 att = att * smoothstep(light.SpotAngles.y, light.SpotAngles.x, spotCos);
             }
-            let locNdotL = max(dot(N, Lloc), 0.0);
-            accum = accum + (baseColor / 3.14159265) * light.ColorAndIntensity.rgb * light.ColorAndIntensity.w * locNdotL * att;
+            let radiance = light.ColorAndIntensity.rgb * light.ColorAndIntensity.w * att;
+            accum = accum + evaluateBrdf(N, V, Lloc, baseColor, metallic, roughness) * radiance;
         }
     }
     return accum;

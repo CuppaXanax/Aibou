@@ -68,6 +68,9 @@ struct LightingConstants {
 
 @group(1) @binding(0) var baseColorTex : texture_2d<f32>;
 @group(1) @binding(1) var linearWrap : sampler;
+@group(1) @binding(2) var normalTex : texture_2d<f32>;
+@group(1) @binding(3) var metalRoughTex : texture_2d<f32>;
+@group(1) @binding(4) var emissiveTex : texture_2d<f32>;
 
 @group(2) @binding(0) var shadowMapTex : texture_depth_2d;
 @group(2) @binding(1) var shadowSampler : sampler;
@@ -75,9 +78,38 @@ struct LightingConstants {
 @group(2) @binding(3) var linearClamp : sampler;
 @group(2) @binding(4) var giProbesTex : texture_2d<f32>;
 
+// Material textures are sampled unconditionally (unbound slots are backed by a white texture) and the result is
+// selected afterwards, which keeps every sample in uniform control flow.
+fn aibouSampleBaseColorTexture(uv : vec2<f32>) -> vec4<f32> {
+    let texel = textureSample(baseColorTex, linearWrap, uv);
+    return select(texel, vec4<f32>(1.0), drawConst.BaseTex == 0xFFFFFFFFu);
+}
+
+fn aibouSampleNormalTexture(uv : vec2<f32>) -> vec4<f32> {
+    let texel = textureSample(normalTex, linearWrap, uv);
+    return select(texel, vec4<f32>(1.0), drawConst.NormalTex == 0xFFFFFFFFu);
+}
+
+fn aibouSampleMetalRoughTexture(uv : vec2<f32>) -> vec4<f32> {
+    let texel = textureSample(metalRoughTex, linearWrap, uv);
+    return select(texel, vec4<f32>(1.0), drawConst.MetalRoughTex == 0xFFFFFFFFu);
+}
+
+fn aibouSampleEmissiveTexture(uv : vec2<f32>) -> vec4<f32> {
+    let texel = textureSample(emissiveTex, linearWrap, uv);
+    return select(texel, vec4<f32>(1.0), drawConst.EmissiveTex == 0xFFFFFFFFu);
+}
+
+// Samples the material texture whose bindless index equals texIdx; returns white when texIdx is unbound.
 fn sampleMaterialTexture(texIdx : u32, uv : vec2<f32>) -> vec4<f32> {
-    if (texIdx == 0xFFFFFFFFu) {
-        return vec4<f32>(1.0, 1.0, 1.0, 1.0);
-    }
-    return textureSample(baseColorTex, linearWrap, uv);
+    let baseTexel = aibouSampleBaseColorTexture(uv);
+    let normalTexel = aibouSampleNormalTexture(uv);
+    let metalRoughTexel = aibouSampleMetalRoughTexture(uv);
+    let emissiveTexel = aibouSampleEmissiveTexture(uv);
+    var texel = baseTexel;
+    texel = select(texel, normalTexel, texIdx == drawConst.NormalTex);
+    texel = select(texel, metalRoughTexel, texIdx == drawConst.MetalRoughTex);
+    texel = select(texel, emissiveTexel, texIdx == drawConst.EmissiveTex);
+    texel = select(texel, baseTexel, texIdx == drawConst.BaseTex);
+    return select(texel, vec4<f32>(1.0), texIdx == 0xFFFFFFFFu);
 }

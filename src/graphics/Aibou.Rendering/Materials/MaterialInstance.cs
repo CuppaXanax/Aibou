@@ -76,6 +76,7 @@ public sealed class MaterialInstance
         ArgumentNullException.ThrowIfNull(template);
         Template = template;
         Params = template.DefaultParams;
+        CustomData = template.DefaultCustomData;
         Features = features & template.SupportedFeatures;
         RenderState = renderState ?? RenderStateKey.Create(
             RhiCullMode.None,
@@ -116,6 +117,13 @@ public sealed class MaterialInstance
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void SetColor(MaterialParamId id, Vector4 value)
     {
+        if (id.Kind == MaterialParamKind.CustomVector && (uint)id.Index < 4u)
+        {
+            CustomData[id.Index] = value;
+            Version++;
+            return;
+        }
+
         if (!id.IsValid || id.Kind != MaterialParamKind.Color) return;
 
         ref byte baseRef = ref Unsafe.As<MaterialGpuParams, byte>(ref Params);
