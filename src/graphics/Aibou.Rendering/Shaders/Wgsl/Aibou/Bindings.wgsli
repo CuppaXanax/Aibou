@@ -1,0 +1,83 @@
+#pragma once
+
+struct DrawConstants {
+    BaseColor : vec4<f32>,
+    EmissiveCutoff : vec4<f32>,
+    Surface : vec4<f32>,
+    Npr : vec4<f32>,
+    ShadeColor : vec4<f32>,
+    RimColor : vec4<f32>,
+    BaseTex : u32,
+    NormalTex : u32,
+    EmissiveTex : u32,
+    MetalRoughTex : u32,
+    BoneCount : u32,
+    Morph0 : f32,
+    DrawFlags : u32,
+    Reserved : u32,
+};
+
+struct LocalLightData {
+    PositionAndRange : vec4<f32>,
+    ColorAndIntensity : vec4<f32>,
+    DirectionAndType : vec4<f32>,
+    SpotAngles : vec4<f32>,
+};
+
+struct FrameConstants {
+    ViewProj : mat4x4<f32>,
+    PrevViewProj : mat4x4<f32>,
+    LightViewProj : mat4x4<f32>,
+    World : mat4x4<f32>,
+    PrevWorld : mat4x4<f32>,
+    CameraPos : vec4<f32>,
+    LightDir : vec4<f32>,
+    LightColor : vec4<f32>,
+    LocalLightCounts : vec4<f32>,
+    LocalLights : array<LocalLightData, 16>,
+    MaterialCustom : array<vec4<f32>, 4>,
+};
+
+struct LightingConstants {
+    CascadeViewProj : array<mat4x4<f32>, 4>,
+    CascadeSplits : vec4<f32>,
+    CascadeTexelWorldSize : vec4<f32>,
+    ShadowParams : vec4<f32>,
+    CameraForward : vec4<f32>,
+    SkySh9 : array<vec4<f32>, 9>,
+    PerezA : vec4<f32>,
+    PerezB : vec4<f32>,
+    PerezC : vec4<f32>,
+    PerezD : vec4<f32>,
+    PerezE : vec4<f32>,
+    ZenithYxy : vec4<f32>,
+    SunToward : vec4<f32>,
+    GroundRadiance : vec4<f32>,
+    SkyParams : vec4<f32>,
+    GiGridOrigin : vec4<f32>,
+    GiGridDims : vec4<f32>,
+    TexIndices : vec4<u32>,
+    RsmTexIndices : vec4<u32>,
+};
+
+@group(0) @binding(0) var<uniform> drawConst : DrawConstants;
+@group(0) @binding(1) var<uniform> frameConst : FrameConstants;
+@group(0) @binding(2) var<storage, read> currBones : array<mat4x4<f32>>;
+@group(0) @binding(3) var<storage, read> prevBones : array<mat4x4<f32>>;
+@group(0) @binding(4) var<uniform> lightingConst : LightingConstants;
+
+@group(1) @binding(0) var baseColorTex : texture_2d<f32>;
+@group(1) @binding(1) var linearWrap : sampler;
+
+@group(2) @binding(0) var shadowMapTex : texture_depth_2d;
+@group(2) @binding(1) var shadowSampler : sampler;
+@group(2) @binding(2) var iblAtlasTex : texture_2d<f32>;
+@group(2) @binding(3) var linearClamp : sampler;
+@group(2) @binding(4) var giProbesTex : texture_2d<f32>;
+
+fn sampleMaterialTexture(texIdx : u32, uv : vec2<f32>) -> vec4<f32> {
+    if (texIdx == 0xFFFFFFFFu) {
+        return vec4<f32>(1.0, 1.0, 1.0, 1.0);
+    }
+    return textureSample(baseColorTex, linearWrap, uv);
+}

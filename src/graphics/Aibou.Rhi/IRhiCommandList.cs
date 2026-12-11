@@ -29,6 +29,15 @@ public interface IRhiCommandList
     void Dispatch(uint groupCountX, uint groupCountY, uint groupCountZ);
     void DispatchIndirect(RhiBufferHandle argsBuffer, uint argsOffsetBytes = 0);
 
+    /// <summary>
+    /// Dispatches amplification and/or mesh shader thread groups on backends with mesh shader support.
+    /// </summary>
+    /// <param name="groupCountX">Thread group count along the X dimension.</param>
+    /// <param name="groupCountY">Thread group count along the Y dimension.</param>
+    /// <param name="groupCountZ">Thread group count along the Z dimension.</param>
+    void DispatchMesh(uint groupCountX, uint groupCountY, uint groupCountZ) =>
+        throw new NotSupportedException("This command list does not support DispatchMesh.");
+
     void CopyBuffer(RhiBufferHandle dst, ulong dstOffset, RhiBufferHandle src, ulong srcOffset, ulong sizeBytes);
     void CopyTexture(RhiTextureHandle dst, RhiTextureHandle src);
 }

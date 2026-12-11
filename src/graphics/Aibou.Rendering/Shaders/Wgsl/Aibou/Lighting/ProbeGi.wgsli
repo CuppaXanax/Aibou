@@ -1,0 +1,46 @@
+#pragma once
+#include "../Bindings.wgsli"
+
+fn sampleProbeGi(worldPos : vec3<f32>, N : vec3<f32>) -> vec3<f32> {
+    if ((lightingConst.TexIndices.w & 4u) == 0u || lightingConst.TexIndices.z == 0xFFFFFFFFu) {
+        return vec3<f32>(0.0);
+    }
+    let dimX = i32(lightingConst.GiGridDims.x);
+    let dimY = i32(lightingConst.GiGridDims.y);
+    let dimZ = i32(lightingConst.GiGridDims.z);
+    if (dimX < 2 || dimY < 2 || dimZ < 2) {
+        return vec3<f32>(0.0);
+    }
+
+    let biased = worldPos + N * (lightingConst.GiGridOrigin.w * 0.25);
+    let g = (biased - lightingConst.GiGridOrigin.xyz) * lightingConst.GiGridDims.w;
+    let clamped = clamp(g, vec3<f32>(0.0), vec3<f32>(f32(dimX) - 1.0001, f32(dimY) - 1.0001, f32(dimZ) - 1.0001));
+    let baseIdx = vec3<i32>(floor(clamped));
+    let f = clamped - vec3<f32>(baseIdx);
+
+    var totalIrr = vec3<f32>(0.0);
+    for (var dz : i32 = 0; dz < 2; dz = dz + 1) {
+        let wz = select(f.z, 1.0 - f.z, dz == 0);
+        let pk = min(baseIdx.z + dz, dimZ - 1);
+        for (var dy : i32 = 0; dy < 2; dy = dy + 1) {
+            let wy = select(f.y, 1.0 - f.y, dy == 0);
+            let pj = min(baseIdx.y + dy, dimY - 1);
+            let ty = pk * dimY + pj;
+            for (var dx : i32 = 0; dx < 2; dx = dx + 1) {
+                let wx = select(f.x, 1.0 - f.x, dx == 0);
+                let w = wx * wy * wz;
+                let pi = min(baseIdx.x + dx, dimX - 1);
+                let txBase = pi * 3;
+                let shR = textureLoad(giProbesTex, vec2<i32>(txBase + 0, ty), 0);
+                let shG = textureLoad(giProbesTex, vec2<i32>(txBase + 1, ty), 0);
+                let shB = textureLoad(giProbesTex, vec2<i32>(txBase + 2, ty), 0);
+                let irr = vec3<f32>(
+                    max(0.0, shR.x * 0.28209479 + (shR.y * N.y + shR.z * N.z + shR.w * N.x) * 0.48860251),
+                    max(0.0, shG.x * 0.28209479 + (shG.y * N.y + shG.z * N.z + shG.w * N.x) * 0.48860251),
+                    max(0.0, shB.x * 0.28209479 + (shB.y * N.y + shB.z * N.z + shB.w * N.x) * 0.48860251));
+                totalIrr = totalIrr + irr * w;
+            }
+        }
+    }
+    return totalIrr;
+}

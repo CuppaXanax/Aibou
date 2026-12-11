@@ -1,8 +1,11 @@
 using System.Collections.Concurrent;
+using System.Text.Json;
 using Aibou.Content.Assets;
 using Aibou.Content.Importers;
+using Aibou.Content.Materials;
 using Aibou.Core.Hosting;
 using Aibou.Core.Memory;
+using StbImageSharp;
 
 namespace Aibou.Content;
 
@@ -12,6 +15,7 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
     private readonly MemoryBudgetTracker _budgets;
     private readonly List<IContentProvider> _providers = [];
     private readonly List<IAssetImporter> _importers = [];
+    private readonly HashSet<string> _customMaterialTemplates = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly ConcurrentDictionary<uint, AibouModel> _models = new();
     private readonly ConcurrentDictionary<uint, AibouMesh> _meshes = new();
@@ -20,6 +24,8 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
     private readonly ConcurrentDictionary<uint, AibouSkeleton> _skeletons = new();
     private readonly ConcurrentDictionary<uint, AibouAnimationClip> _clips = new();
     private readonly ConcurrentDictionary<string, AssetHandle<AibouModel>> _uriCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, AssetHandle<AibouMaterial>> _materialUriCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, AssetHandle<AibouTexture>> _textureUriCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<uint, long> _lastUsedFrame = new();
 
     private readonly FixedRingQueue<GpuUploadTicket> _uploadQueue = new(1024);
@@ -41,6 +47,125 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
 
     public void RegisterProvider(IContentProvider provider) => _providers.Insert(0, provider);
     public void RegisterImporter(IAssetImporter importer) => _importers.Insert(0, importer);
+
+    /// <summary>
+    /// Registers a custom shader template name so <see cref="LoadMaterialAsync"/> accepts it during validation.
+    /// </summary>
+    /// <param name="templateName">The shader template identifier.</param>
+    public void RegisterMaterialTemplateName(string templateName)
+    {
+        if (!string.IsNullOrWhiteSpace(templateName))
+        {
+            _customMaterialTemplates.Add(templateName);
+        }
+    }
+
+    public async Task<AssetHandle<AibouMaterial>> LoadMaterialAsync(string uri, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(uri);
+
+        if (_materialUriCache.TryGetValue(uri, out var existing) && _materials.ContainsKey(existing.Id))
+        {
+            return existing;
+        }
+
+        IContentProvider provider = _providers.FirstOrDefault(p => p.CanHandle(uri))
+            ?? throw new InvalidOperationException($"No IContentProvider registered for URI '{uri}'.");
+
+        MaterialAssetDto? dto;
+        await using (Stream stream = await provider.OpenReadAsync(uri, cancellationToken).ConfigureAwait(false))
+        {
+            dto = await JsonSerializer.DeserializeAsync(stream, MaterialJsonContext.Default.MaterialAssetDto, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (dto is null)
+            throw new InvalidDataException($"Material file '{uri}' deserialized to null.");
+
+        MaterialAssetValidator.Validate(dto, _customMaterialTemplates);
+        AibouMaterial material = MaterialAssetValidator.ToMaterial(dto, Path.GetFileNameWithoutExtension(uri));
+
+        if (dto.Textures is not null)
+        {
+            if (!string.IsNullOrWhiteSpace(dto.Textures.BaseColor))
+                material.BaseColorTexture = await LoadTextureRelativeAsync(uri, dto.Textures.BaseColor, cancellationToken).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(dto.Textures.Normal))
+                material.NormalTexture = await LoadTextureRelativeAsync(uri, dto.Textures.Normal, cancellationToken).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(dto.Textures.Emissive))
+                material.EmissiveTexture = await LoadTextureRelativeAsync(uri, dto.Textures.Emissive, cancellationToken).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(dto.Textures.MetalRough))
+                material.MetalRoughTexture = await LoadTextureRelativeAsync(uri, dto.Textures.MetalRough, cancellationToken).ConfigureAwait(false);
+        }
+
+        var handle = RegisterMaterial(material);
+        _materialUriCache[uri] = handle;
+        return handle;
+    }
+
+    private async Task<AssetHandle<AibouTexture>> LoadTextureRelativeAsync(
+        string baseUri,
+        string textureUri,
+        CancellationToken cancellationToken)
+    {
+        string resolvedUri = ResolveRelativeUri(baseUri, textureUri);
+        if (_textureUriCache.TryGetValue(resolvedUri, out var existing) && _textures.ContainsKey(existing.Id))
+        {
+            return existing;
+        }
+
+        IContentProvider provider = _providers.FirstOrDefault(p => p.CanHandle(resolvedUri))
+            ?? throw new InvalidOperationException($"No IContentProvider registered for texture URI '{resolvedUri}'.");
+
+        await using Stream stream = await provider.OpenReadAsync(resolvedUri, cancellationToken).ConfigureAwait(false);
+        using var ms = new MemoryStream();
+        await stream.CopyToAsync(ms, cancellationToken).ConfigureAwait(false);
+        ms.Position = 0;
+
+        ImageResult image = ImageResult.FromStream(ms, ColorComponents.RedGreenBlueAlpha);
+        var tex = new AibouTexture
+        {
+            Name = Path.GetFileName(resolvedUri),
+            Width = (uint)image.Width,
+            Height = (uint)image.Height,
+            RgbaPixels = image.Data
+        };
+        var handle = RegisterTexture(tex);
+        _textureUriCache[resolvedUri] = handle;
+        return handle;
+    }
+
+    private static string ResolveRelativeUri(string baseUri, string relativeUri)
+    {
+        if (relativeUri.Contains("://", StringComparison.Ordinal) || Path.IsPathRooted(relativeUri))
+            return relativeUri;
+
+        string normalizedBase = baseUri.Replace('\\', '/');
+        int lastSlash = normalizedBase.LastIndexOf('/');
+        if (lastSlash < 0)
+            return relativeUri.Replace('\\', '/');
+
+        string dir = normalizedBase[..(lastSlash + 1)];
+        string combined = dir + relativeUri.Replace('\\', '/');
+
+        // Preserve any URI scheme prefix (e.g. "mem://" or "pak://") while normalizing dot segments
+        int schemeIdx = combined.IndexOf("://", StringComparison.Ordinal);
+        string prefix = schemeIdx >= 0 ? combined[..(schemeIdx + 3)] : string.Empty;
+        string pathPart = schemeIdx >= 0 ? combined[(schemeIdx + 3)..] : combined;
+
+        var segments = new List<string>();
+        foreach (string seg in pathPart.Split('/', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (seg == ".") continue;
+            if (seg == ".." && segments.Count > 0)
+            {
+                segments.RemoveAt(segments.Count - 1);
+            }
+            else
+            {
+                segments.Add(seg);
+            }
+        }
+        return prefix + string.Join('/', segments);
+    }
 
     public void Initialize(IAibouServiceProvider services)
     {

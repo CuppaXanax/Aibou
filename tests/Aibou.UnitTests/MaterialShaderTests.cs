@@ -1,0 +1,453 @@
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using Aibou.Content.Assets;
+using Aibou.Content.Materials;
+using Aibou.Rendering.Materials;
+using Aibou.Rendering.Shaders;
+using Aibou.Rhi;
+using Aibou.Rhi.WebGpu;
+using Xunit;
+
+namespace Aibou.UnitTests;
+
+[Collection("AllocationGate")]
+public sealed class MaterialShaderTests
+{
+    private sealed class CountingFakeRhiDevice : IRhiDevice
+    {
+        private uint _nextPipeline = 1;
+        public int GraphicsPipelineCreateCount { get; private set; }
+        public int PipelineDestroyCount { get; private set; }
+        public string BackendName => "Fake";
+        public RhiDeviceCapabilities Capabilities { get; } = new(
+            "Fake", 0, true, 6, 6, 3, 0, 0, true, false);
+        public int PendingDeferredReleases => 0;
+        public int FrameLatency => 2;
+        public ulong CurrentFrameIndex => 0;
+        public bool HasSwapChain => false;
+        public RhiFormat BackBufferFormat => RhiFormat.R8G8B8A8_UNorm;
+        public double LastGpuFrameTimeMs => 0.0;
+
+        public RhiBufferHandle CreateBuffer(in RhiBufferDesc desc) => new(1);
+        public void DestroyBuffer(RhiBufferHandle handle) { }
+        public void UploadBufferData<T>(RhiBufferHandle handle, ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) where T : unmanaged { }
+        public RhiTextureHandle CreateTexture(in RhiTextureDesc desc) => new(1);
+        public void DestroyTexture(RhiTextureHandle handle) { }
+        public void UploadTexture2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height) { }
+        public RhiPipelineHandle CreateGraphicsPipeline(RhiGraphicsPipelineDesc desc)
+        {
+            GraphicsPipelineCreateCount++;
+            return new RhiPipelineHandle(_nextPipeline++);
+        }
+        public RhiPipelineHandle CreateComputePipeline(RhiComputePipelineDesc desc) => new(_nextPipeline++);
+        public void DestroyPipeline(RhiPipelineHandle handle) => PipelineDestroyCount++;
+        public BindlessDescriptorIndex GetBindlessIndex(RhiBufferHandle handle) => new(0);
+        public BindlessDescriptorIndex GetBindlessIndex(RhiTextureHandle handle) => new(0);
+        public BindlessDescriptorIndex GetBindlessUavIndex(RhiTextureHandle handle) => new(0);
+        public void BeginFrame() { }
+        public void EndFrame() { }
+        public void ConfigureSwapChain(nint windowHandle, uint width, uint height) { }
+        public IRhiCommandList AcquireCommandList(RhiQueueType queue = RhiQueueType.Graphics) => throw new NotSupportedException();
+        public void Submit(IRhiCommandList commandList) { }
+        public void Present(bool vsync = true) { }
+        public void ResizeSwapChain(uint width, uint height) { }
+        public void WaitIdle() { }
+        public RhiTextureHandle GetBackBufferTexture() => new(1);
+        public bool TryReadbackTexture2D(RhiTextureHandle texture, Span<byte> destinationRgba, out uint width, out uint height)
+        {
+            width = 0;
+            height = 0;
+            return false;
+        }
+        public void Dispose() { }
+    }
+
+    private sealed class FakeShaderCompiler : IShaderCompiler
+    {
+        public bool FailNext { get; set; }
+        public int CompileCount { get; private set; }
+
+        public ShaderCompileResult Compile(ShaderCompileRequest request)
+        {
+            CompileCount++;
+            if (FailNext)
+            {
+                throw new InvalidOperationException("Simulated shader compile failure.");
+            }
+            return new ShaderCompileResult([0x44, 0x58, 0x42, 0x43], string.Empty, false);
+        }
+    }
+
+    [Fact]
+    public void PermutationKey_NormalizesUnsupportedAndPassIrrelevantFeatures()
+    {
+        var requested = ShaderFeatureFlags.Skinned | ShaderFeatureFlags.NormalMap | ShaderFeatureFlags.Emissive | ShaderFeatureFlags.AlphaTest;
+        var supported = ShaderFeatureFlags.Skinned | ShaderFeatureFlags.AlphaTest | ShaderFeatureFlags.Emissive;
+
+        // ShadowCaster strips NormalMap and Emissive, keeps Skinned and AlphaTest, and forces ShadingModel = Pbr.
+        var shadowKey = ShaderPermutationKey.Normalize(requested, ShadingModelId.MToon, supported, ShaderPassId.ShadowCaster);
+        Assert.Equal(ShaderFeatureFlags.Skinned | ShaderFeatureFlags.AlphaTest, shadowKey.FeatureFlags);
+        Assert.Equal((byte)ShadingModelId.Pbr, shadowKey.ShadingModel);
+
+        // ForwardMain strips unsupported NormalMap, keeps Skinned | Emissive | AlphaTest and MToon.
+        var forwardKey = ShaderPermutationKey.Normalize(requested, ShadingModelId.MToon, supported, ShaderPassId.ForwardMain);
+        Assert.Equal(ShaderFeatureFlags.Skinned | ShaderFeatureFlags.Emissive | ShaderFeatureFlags.AlphaTest, forwardKey.FeatureFlags);
+        Assert.Equal((byte)ShadingModelId.MToon, forwardKey.ShadingModel);
+    }
+
+    [Fact]
+    public void PipelineVariantKey_EqualityAndHash_NoBoxing()
+    {
+        var state = RenderStateKey.Create(RhiCullMode.Back, RhiBlendMode.Opaque, RhiDepthMode.ReadWriteLessEqual);
+        var perm = new ShaderPermutationKey(ShaderFeatureFlags.Skinned | ShaderFeatureFlags.AlphaTest, ShadingModelId.Pbr);
+        var keyA = new PipelineVariantKey(1, ShaderPassId.ForwardMain, PipelineVariantCache.TargetLayoutForwardMain, state, perm);
+        var keyB = new PipelineVariantKey(1, ShaderPassId.ForwardMain, PipelineVariantCache.TargetLayoutForwardMain, state, perm);
+        var keyC = new PipelineVariantKey(1, ShaderPassId.Transparent, PipelineVariantCache.TargetLayoutTransparent, state, perm);
+
+        Assert.Equal(keyA, keyB);
+        Assert.Equal(keyA.GetHashCode(), keyB.GetHashCode());
+        Assert.NotEqual(keyA, keyC);
+
+        var dict = new Dictionary<PipelineVariantKey, int> { [keyA] = 42 };
+        AllocationGate.AssertZeroTotalAllocations(() =>
+        {
+            for (int i = 0; i < 1000; i++)
+            {
+                if (!dict.TryGetValue(keyB, out int v) || v != 42)
+                {
+                    throw new InvalidOperationException();
+                }
+            }
+        });
+    }
+
+    [Fact]
+    public void ShaderPreprocessor_ResolvesIncludesConditionalsAndPragmaOnce()
+    {
+        var sources = new InMemoryShaderSourceProvider();
+        sources.SetSource("Common/Header.hlsl", """
+            #pragma once
+            static const float kAnswer = 42.0;
+            """);
+        sources.SetSource("Main.hlsl", """
+            #include "Common/Header.hlsl"
+            #include "Common/Header.hlsl"
+            #ifdef AIBOU_FEAT_SKINNED
+            float GetVal() { return kAnswer; }
+            #else
+            float GetVal() { return 0.0; }
+            #endif
+            """);
+
+        var pp = new ShaderPreprocessor(sources);
+        string withSkin = pp.Preprocess("Main.hlsl", new HashSet<string>(StringComparer.Ordinal) { "AIBOU_FEAT_SKINNED" });
+        string withoutSkin = pp.Preprocess("Main.hlsl", new HashSet<string>(StringComparer.Ordinal));
+
+        Assert.Equal(1, CountOccurrences(withSkin, "kAnswer = 42.0"));
+        Assert.Contains("return kAnswer;", withSkin);
+        Assert.DoesNotContain("return 0.0;", withSkin);
+        Assert.Contains("return 0.0;", withoutSkin);
+        Assert.DoesNotContain("return kAnswer;", withoutSkin);
+    }
+
+    [Fact]
+    public void ShaderPreprocessor_DetectsIncludeCycle()
+    {
+        var sources = new InMemoryShaderSourceProvider();
+        sources.SetSource("A.hlsl", "#include \"B.hlsl\"\n");
+        sources.SetSource("B.hlsl", "#include \"A.hlsl\"\n");
+
+        var pp = new ShaderPreprocessor(sources);
+        Assert.Throws<InvalidOperationException>(() => pp.Preprocess("A.hlsl", new HashSet<string>()));
+    }
+
+    [Fact]
+    public void ShaderPreprocessor_IncludeEditChangesFlattenedHash()
+    {
+        var sources = new InMemoryShaderSourceProvider();
+        sources.SetSource("Inc.hlsl", "static const float kV = 1.0;");
+        sources.SetSource("Root.hlsl", "#include \"Inc.hlsl\"\nfloat F() { return kV; }");
+
+        var pp = new ShaderPreprocessor(sources);
+        string flat1 = pp.Preprocess("Root.hlsl", new HashSet<string>());
+        byte[] hash1 = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(flat1));
+
+        sources.SetSource("Inc.hlsl", "static const float kV = 2.0;");
+        string flat2 = pp.Preprocess("Root.hlsl", new HashSet<string>());
+        byte[] hash2 = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(flat2));
+
+        Assert.NotEqual(Convert.ToHexString(hash1), Convert.ToHexString(hash2));
+    }
+
+    [Fact]
+    public void MaterialJson_RoundTrip_SourceGen()
+    {
+        const string json = """
+        {
+          "version": 1,
+          "name": "Hero_Jacket",
+          "template": "Aibou/MToon",
+          "blend": "Opaque",
+          "cull": "None",
+          "alphaCutoff": 0.35,
+          "features": ["Emissive", "NormalMap"],
+          "params": {
+            "baseColor": [0.8, 0.2, 0.3, 1.0],
+            "shadeColor": [0.4, 0.1, 0.15, 1.0],
+            "emissive": [0.1, 0.5, 0.9],
+            "emissiveStrength": 2.5,
+            "roughness": 0.45,
+            "metallic": 0.15,
+            "normalScale": 1.25,
+            "occlusionStrength": 0.9
+          },
+          "custom": { "rimWidth": 0.4, "rimPower": 3.0 },
+          "textures": {
+            "baseColor": "tex/jacket.png",
+            "normal": "tex/jacket_n.png"
+          }
+        }
+        """;
+
+        MaterialAssetDto? dto = JsonSerializer.Deserialize(json, MaterialJsonContext.Default.MaterialAssetDto);
+        Assert.NotNull(dto);
+        MaterialAssetValidator.Validate(dto!, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Aibou/MToon" });
+
+        Assert.Equal("Hero_Jacket", dto!.Name);
+        Assert.Equal("Aibou/MToon", dto.Template);
+        Assert.Equal(MaterialBlendMode.Opaque, dto.Blend);
+        Assert.Equal(MaterialCullMode.None, dto.Cull);
+        Assert.Equal(0.35f, dto.AlphaCutoff);
+        Assert.Equal(2.5f, dto.Params!.EmissiveStrength);
+        Assert.Equal(0.4f, dto.Custom!["rimWidth"]);
+
+        string roundTripped = JsonSerializer.Serialize(dto, MaterialJsonContext.Default.MaterialAssetDto);
+        MaterialAssetDto? dto2 = JsonSerializer.Deserialize(roundTripped, MaterialJsonContext.Default.MaterialAssetDto);
+        Assert.NotNull(dto2);
+        Assert.Equal(dto.Name, dto2!.Name);
+        Assert.Equal(dto.Blend, dto2.Blend);
+        Assert.Equal(dto.AlphaCutoff, dto2.AlphaCutoff);
+    }
+
+    [Fact]
+    public void MaterialJson_RejectsUnknownTemplate()
+    {
+        const string json = """{ "version": 1, "name": "Bad", "template": "Unknown/Shader" }""";
+        var dto = JsonSerializer.Deserialize(json, MaterialJsonContext.Default.MaterialAssetDto)!;
+        var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Aibou/Standard", "Aibou/MToon", "Aibou/Unlit" };
+        Assert.Throws<InvalidDataException>(() => MaterialAssetValidator.Validate(dto, known));
+    }
+
+    [Fact]
+    public void MaterialJson_RejectsUnknownFeature()
+    {
+        const string json = """{ "version": 1, "name": "BadFeat", "template": "Aibou/Standard", "features": ["NotARealFeature"] }""";
+        var dto = JsonSerializer.Deserialize(json, MaterialJsonContext.Default.MaterialAssetDto)!;
+        var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Aibou/Standard" };
+        Assert.Throws<InvalidDataException>(() => MaterialAssetValidator.Validate(dto, known));
+    }
+
+    [Fact]
+    public void MaterialGpuParams_SizeIs112_RootBlockIs128()
+    {
+        Assert.Equal(112, Unsafe.SizeOf<MaterialGpuParams>());
+        Assert.Equal(16, Unsafe.SizeOf<DrawGpuParams>());
+        Assert.Equal(128, Unsafe.SizeOf<DrawConstantBlock>());
+        Assert.Equal(64, Unsafe.SizeOf<MaterialCustomArray>());
+    }
+
+    [Fact]
+    public void LegacyBridge_MapsShadingModelCutoffEmissive_PreservesCullNone()
+    {
+        var device = new CountingFakeRhiDevice();
+        var compiler = new FakeShaderCompiler();
+        var shaderLib = new ShaderLibrary(device, compiler);
+        var registry = new MaterialRegistry(shaderLib);
+
+        var legacyPbr = new AibouMaterial
+        {
+            Name = "LegacyPbr",
+            ShadingModel = MaterialShadingModel.PbrMetallicRoughness,
+            BaseColorFactor = new Vector4(0.8f, 0.2f, 0.1f, 1f),
+            EmissiveFactor = new Vector3(0.5f, 0.25f, 0f),
+            AlphaCutoff = 0.5f,
+            CullMode = null
+        };
+
+        MaterialInstance inst = registry.Resolve(new Aibou.Content.AssetHandle<AibouMaterial>(1), legacyPbr);
+        Assert.Equal(ShadingModelId.Pbr, inst.Template.ShadingModel);
+        Assert.Equal(RhiCullMode.None, inst.RenderState.CullMode);
+        Assert.True((inst.Features & ShaderFeatureFlags.AlphaTest) != 0);
+        Assert.True((inst.Features & ShaderFeatureFlags.Emissive) != 0);
+
+        var unlit = new AibouMaterial
+        {
+            Name = "LegacyUnlit",
+            ShadingModel = MaterialShadingModel.Unlit,
+            CullMode = MaterialCullMode.Back
+        };
+        MaterialInstance unlitInst = registry.Resolve(new Aibou.Content.AssetHandle<AibouMaterial>(2), unlit);
+        Assert.Equal(ShadingModelId.Unlit, unlitInst.Template.ShadingModel);
+        Assert.Equal(RhiCullMode.Back, unlitInst.RenderState.CullMode);
+    }
+
+    [Fact]
+    public void PipelineVariantCache_SecondLookupDoesNotCreate()
+    {
+        var device = new CountingFakeRhiDevice();
+        var compiler = new FakeShaderCompiler();
+        var lib = new ShaderLibrary(device, compiler);
+        ShaderAsset std = lib.FindByName(ShaderLibrary.StandardTemplateName)!;
+
+        var key = new PipelineVariantKey(
+            std.Id,
+            ShaderPassId.ForwardMain,
+            PipelineVariantCache.TargetLayoutForwardMain,
+            RenderStateKey.Create(RhiCullMode.None, RhiBlendMode.Opaque, RhiDepthMode.ReadWriteLessEqual),
+            ShaderPermutationKey.Normalize(ShaderFeatureFlags.None, ShadingModelId.Pbr, std.SupportedFeatures, ShaderPassId.ForwardMain));
+
+        RhiPipelineHandle first = lib.Pipelines.Get(in key);
+        RhiPipelineHandle second = lib.Pipelines.Get(in key);
+
+        Assert.Equal(first, second);
+        Assert.Equal(1, device.GraphicsPipelineCreateCount);
+        Assert.Equal(1, lib.Pipelines.MissCount);
+    }
+
+    [Fact]
+    public void PipelineVariantCache_SteadyStateLookup_ZeroAlloc()
+    {
+        var device = new CountingFakeRhiDevice();
+        var compiler = new FakeShaderCompiler();
+        var lib = new ShaderLibrary(device, compiler);
+        ShaderAsset std = lib.FindByName(ShaderLibrary.StandardTemplateName)!;
+
+        var key = new PipelineVariantKey(
+            std.Id,
+            ShaderPassId.ForwardMain,
+            PipelineVariantCache.TargetLayoutForwardMain,
+            RenderStateKey.Create(RhiCullMode.Back, RhiBlendMode.Opaque, RhiDepthMode.ReadWriteLessEqual),
+            ShaderPermutationKey.Normalize(ShaderFeatureFlags.Skinned, ShadingModelId.Pbr, std.SupportedFeatures, ShaderPassId.ForwardMain));
+
+        _ = lib.Pipelines.Get(in key);
+
+        AllocationGate.AssertZeroTotalAllocations(() =>
+        {
+            for (int i = 0; i < 1000; i++)
+            {
+                RhiPipelineHandle h = lib.Pipelines.Get(in key);
+                if (!h.IsValid) throw new InvalidOperationException();
+            }
+        });
+    }
+
+    [Fact]
+    public void MaterialInstance_SetScalar_ZeroAlloc()
+    {
+        var device = new CountingFakeRhiDevice();
+        var compiler = new FakeShaderCompiler();
+        var lib = new ShaderLibrary(device, compiler);
+        var registry = new MaterialRegistry(lib);
+        Assert.True(registry.TryGetTemplate(ShaderLibrary.StandardTemplateName, out MaterialTemplate? stdTemplate));
+        var mat = new MaterialInstance(stdTemplate!);
+
+        Assert.True(mat.Template.TryGetParameterId("roughness", out MaterialParamId roughId));
+        Assert.True(mat.Template.TryGetParameterId("baseColor", out MaterialParamId baseColorId));
+        Assert.True(roughId.IsValid);
+        Assert.True(baseColorId.IsValid);
+
+        AllocationGate.AssertZeroTotalAllocations(() =>
+        {
+            for (int i = 0; i < 1000; i++)
+            {
+                mat.SetScalar(roughId, 0.25f);
+                mat.SetColor(baseColorId, new Vector4(1f, 0.5f, 0.25f, 1f));
+            }
+        });
+    }
+
+    [Fact]
+    public void ReloadShaders_CompileFailure_KeepsOldPipelines()
+    {
+        var device = new CountingFakeRhiDevice();
+        var compiler = new FakeShaderCompiler();
+        var lib = new ShaderLibrary(device, compiler);
+        ShaderAsset std = lib.FindByName(ShaderLibrary.StandardTemplateName)!;
+
+        var key = new PipelineVariantKey(
+            std.Id,
+            ShaderPassId.ForwardMain,
+            PipelineVariantCache.TargetLayoutForwardMain,
+            RenderStateKey.Create(RhiCullMode.None, RhiBlendMode.Opaque, RhiDepthMode.ReadWriteLessEqual),
+            ShaderPermutationKey.Normalize(ShaderFeatureFlags.None, ShadingModelId.Pbr, std.SupportedFeatures, ShaderPassId.ForwardMain));
+
+        RhiPipelineHandle original = lib.Pipelines.Get(in key);
+        compiler.FailNext = true;
+
+        bool reloaded = lib.Pipelines.Reload();
+        Assert.False(reloaded);
+        Assert.NotEmpty(lib.Pipelines.LastReloadErrors);
+        Assert.Equal(0, device.PipelineDestroyCount);
+        Assert.Equal(original, lib.Pipelines.Get(in key));
+    }
+
+    [Fact]
+    public void WebGpuDevice_MeshPipeline_ThrowsNotSupported_TierZero()
+    {
+        using var webGpu = new WebGpuRhiDevice(new WebGpuRhiOptions());
+        IRhiDevice rhi = webGpu;
+        Assert.Equal(0, rhi.Capabilities.MeshShaderTier);
+        var desc = new RhiMeshPipelineDesc { MeshShaderBytecode = new byte[] { 1, 2, 3, 4 } };
+        Assert.Throws<NotSupportedException>(() => rhi.CreateMeshPipeline(desc));
+    }
+
+    [Fact]
+    public void WgslParity_AllBuiltInTemplates()
+    {
+        var embedded = new EmbeddedShaderSourceProvider();
+        var pp = new ShaderPreprocessor(embedded);
+
+        string[] surfaces =
+        [
+            "Wgsl/Surfaces/Standard.surface.wgsl",
+            "Wgsl/Surfaces/MToon.surface.wgsl",
+            "Wgsl/Surfaces/Unlit.surface.wgsl"
+        ];
+        (string PassPath, string ExpectedEntry)[] passes =
+        [
+            ("Wgsl/Passes/ForwardMain.wgsl", "fn MainPS("),
+            ("Wgsl/Passes/Transparent.wgsl", "fn TransparentPS("),
+            ("Wgsl/Passes/ShadowCaster.wgsl", "fn ShadowVS("),
+            ("Wgsl/Passes/RsmCaster.wgsl", "fn RsmPS(")
+        ];
+
+        var defines = new HashSet<string>(StringComparer.Ordinal) { "AIBOU_BACKEND_WGSL" };
+
+        foreach (string surface in surfaces)
+        {
+            var virtualIncludes = new Dictionary<string, string>(StringComparer.Ordinal) { ["AibouSurface"] = surface };
+            foreach ((string passPath, string expectedEntry) in passes)
+            {
+                string flattened = pp.Preprocess(passPath, defines, virtualIncludes, emitLineDirectives: false);
+                Assert.DoesNotContain("#include", flattened, StringComparison.Ordinal);
+                Assert.DoesNotContain("#ifdef", flattened, StringComparison.Ordinal);
+                Assert.DoesNotContain("#ifndef", flattened, StringComparison.Ordinal);
+                Assert.DoesNotContain("#endif", flattened, StringComparison.Ordinal);
+                Assert.Contains(expectedEntry, flattened, StringComparison.Ordinal);
+            }
+        }
+    }
+
+    private static int CountOccurrences(string haystack, string needle)
+    {
+        int count = 0;
+        int index = 0;
+        while ((index = haystack.IndexOf(needle, index, StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            index += needle.Length;
+        }
+        return count;
+    }
+}

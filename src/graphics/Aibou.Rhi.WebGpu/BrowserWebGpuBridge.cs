@@ -89,7 +89,7 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
         string wgsl = desc.ComputeShaderBytecode.Length > 0
             ? Encoding.UTF8.GetString(desc.ComputeShaderBytecode.Span)
             : string.Empty;
-        JsCreateComputePipeline((int)handle, wgsl);
+        JsCreateComputePipeline((int)handle, wgsl, desc.EntryPoint);
     }
 
     public void DestroyPipeline(uint handle) => JsDestroyPipeline((int)handle);
@@ -158,7 +158,7 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
         int bindingModel);
 
     [JSImport("createComputePipeline", "aibouWebGpu")]
-    private static partial void JsCreateComputePipeline(int handle, string wgslCode);
+    private static partial void JsCreateComputePipeline(int handle, string wgslCode, string entryPoint);
 
     [JSImport("destroyPipeline", "aibouWebGpu")]
     private static partial void JsDestroyPipeline(int handle);

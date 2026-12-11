@@ -41,7 +41,12 @@ public sealed class DxcShaderCompiler : IShaderCompiler
             ShaderStage.Amplification => "as",
             _ => throw new ArgumentOutOfRangeException(nameof(request))
         };
-        string target = $"{profilePrefix}_{request.TargetProfile}";
+        string profile = request.TargetProfile;
+        if (request.Stage is ShaderStage.Mesh or ShaderStage.Amplification && IsBelowShaderModel65(profile))
+        {
+            profile = "6_5";
+        }
+        string target = $"{profilePrefix}_{profile}";
 
         string key = ComputePermutationKey(request, target);
         string cacheFile = Path.Combine(_cacheDir, $"{request.Name}_{key}.dxil");
@@ -87,6 +92,16 @@ public sealed class DxcShaderCompiler : IShaderCompiler
         }
 
         return new ShaderCompileResult(File.ReadAllBytes(cacheFile), key, FromCache: false);
+    }
+
+    private static bool IsBelowShaderModel65(string profile)
+    {
+        if (string.IsNullOrWhiteSpace(profile)) return true;
+        int sep = profile.IndexOf('_');
+        if (sep <= 0 || sep >= profile.Length - 1) return true;
+        if (!int.TryParse(profile.AsSpan(0, sep), out int major)) return true;
+        if (!int.TryParse(profile.AsSpan(sep + 1), out int minor)) return true;
+        return major < 6 || (major == 6 && minor < 5);
     }
 
     private static string ComputePermutationKey(ShaderCompileRequest req, string target)

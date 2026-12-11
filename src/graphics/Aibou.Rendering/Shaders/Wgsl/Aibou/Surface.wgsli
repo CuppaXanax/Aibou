@@ -1,0 +1,67 @@
+#pragma once
+#include "Bindings.wgsli"
+
+struct MaterialGpuParams {
+    BaseColor : vec4<f32>,
+    EmissiveCutoff : vec4<f32>,
+    Surface : vec4<f32>,
+    Npr : vec4<f32>,
+    ShadeColor : vec4<f32>,
+    RimColor : vec4<f32>,
+    BaseTex : u32,
+    NormalTex : u32,
+    EmissiveTex : u32,
+    MetalRoughTex : u32,
+};
+
+struct SurfaceInput {
+    WorldPos : vec3<f32>,
+    WorldNormal : vec3<f32>,
+    WorldTangent : vec4<f32>,
+    TexCoord : vec2<f32>,
+    VertexColor : vec4<f32>,
+    ViewDir : vec3<f32>,
+    ScreenPos : vec4<f32>,
+    Material : MaterialGpuParams,
+};
+
+struct SurfaceOutput {
+    BaseColor : vec3<f32>,
+    Alpha : f32,
+    Normal : vec3<f32>,
+    Metallic : f32,
+    Roughness : f32,
+    Occlusion : f32,
+    Emissive : vec3<f32>,
+    ShadeColor : vec3<f32>,
+    RimColor : vec3<f32>,
+};
+
+fn loadMaterialGpuParams() -> MaterialGpuParams {
+    var m : MaterialGpuParams;
+    m.BaseColor = drawConst.BaseColor;
+    m.EmissiveCutoff = drawConst.EmissiveCutoff;
+    m.Surface = drawConst.Surface;
+    m.Npr = drawConst.Npr;
+    m.ShadeColor = drawConst.ShadeColor;
+    m.RimColor = drawConst.RimColor;
+    m.BaseTex = drawConst.BaseTex;
+    m.NormalTex = drawConst.NormalTex;
+    m.EmissiveTex = drawConst.EmissiveTex;
+    m.MetalRoughTex = drawConst.MetalRoughTex;
+    return m;
+}
+
+fn defaultSurfaceOutput(i : SurfaceInput) -> SurfaceOutput {
+    var s : SurfaceOutput;
+    s.BaseColor = i.Material.BaseColor.rgb;
+    s.Alpha = i.Material.BaseColor.a;
+    s.Normal = normalize(i.WorldNormal);
+    s.Metallic = clamp(i.Material.Surface.x, 0.0, 1.0);
+    s.Roughness = clamp(i.Material.Surface.y, 0.04, 1.0);
+    s.Occlusion = select(1.0, clamp(i.Material.Surface.w, 0.0, 1.0), i.Material.Surface.w > 0.0);
+    s.Emissive = vec3<f32>(0.0, 0.0, 0.0);
+    s.ShadeColor = i.Material.ShadeColor.rgb;
+    s.RimColor = i.Material.RimColor.rgb;
+    return s;
+}

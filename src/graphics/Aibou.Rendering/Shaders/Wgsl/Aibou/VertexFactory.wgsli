@@ -1,0 +1,84 @@
+#pragma once
+#include "Bindings.wgsli"
+
+struct VSInput {
+    @location(0) Position : vec3<f32>,
+    @location(1) Normal : vec3<f32>,
+    @location(2) TexCoord : vec2<f32>,
+    @location(3) Tangent : vec4<f32>,
+    @location(4) Bones : vec4<u32>,
+    @location(5) Weights : vec4<f32>,
+};
+
+struct VSOutput {
+    @builtin(position) Position : vec4<f32>,
+    @location(0) WorldPos : vec3<f32>,
+    @location(1) WorldNormal : vec3<f32>,
+    @location(2) WorldTangent : vec4<f32>,
+    @location(3) TexCoord : vec2<f32>,
+    @location(4) CurrClip : vec4<f32>,
+    @location(5) PrevClip : vec4<f32>,
+};
+
+struct RsmVSOutput {
+    @builtin(position) Position : vec4<f32>,
+    @location(0) WorldPos : vec3<f32>,
+    @location(1) WorldNormal : vec3<f32>,
+    @location(2) TexCoord : vec2<f32>,
+};
+
+fn computeSkinCurr(b : vec4<u32>, w : vec4<f32>, boneCount : u32) -> mat4x4<f32> {
+    if (boneCount == 0u) {
+        return mat4x4<f32>(
+            vec4<f32>(1.0, 0.0, 0.0, 0.0),
+            vec4<f32>(0.0, 1.0, 0.0, 0.0),
+            vec4<f32>(0.0, 0.0, 1.0, 0.0),
+            vec4<f32>(0.0, 0.0, 0.0, 1.0));
+    }
+    let last = boneCount - 1u;
+    return currBones[min(b.x, last)] * w.x
+         + currBones[min(b.y, last)] * w.y
+         + currBones[min(b.z, last)] * w.z
+         + currBones[min(b.w, last)] * w.w;
+}
+
+fn computeSkinPrev(b : vec4<u32>, w : vec4<f32>, boneCount : u32) -> mat4x4<f32> {
+    if (boneCount == 0u) {
+        return mat4x4<f32>(
+            vec4<f32>(1.0, 0.0, 0.0, 0.0),
+            vec4<f32>(0.0, 1.0, 0.0, 0.0),
+            vec4<f32>(0.0, 0.0, 1.0, 0.0),
+            vec4<f32>(0.0, 0.0, 0.0, 1.0));
+    }
+    let last = boneCount - 1u;
+    return prevBones[min(b.x, last)] * w.x
+         + prevBones[min(b.y, last)] * w.y
+         + prevBones[min(b.z, last)] * w.z
+         + prevBones[min(b.w, last)] * w.w;
+}
+
+fn evaluateVertexFactory(input : VSInput) -> VSOutput {
+    var o : VSOutput;
+    let localPos = input.Position + input.Normal * (drawConst.Morph0 * 0.03);
+    let skinCurr = computeSkinCurr(input.Bones, input.Weights, drawConst.BoneCount);
+    let skinPrev = computeSkinPrev(input.Bones, input.Weights, drawConst.BoneCount);
+
+    let skinnedCurr = skinCurr * vec4<f32>(localPos, 1.0);
+    let skinnedPrev = skinPrev * vec4<f32>(localPos, 1.0);
+    let worldPos = skinnedCurr * frameConst.World;
+    let prevWorldPos = skinnedPrev * frameConst.PrevWorld;
+
+    let skinNormal = (skinCurr * vec4<f32>(input.Normal, 0.0)).xyz;
+    let worldNormal = normalize((vec4<f32>(skinNormal, 0.0) * frameConst.World).xyz);
+    let skinTangent = (skinCurr * vec4<f32>(input.Tangent.xyz, 0.0)).xyz;
+    let worldTangent = normalize((vec4<f32>(skinTangent, 0.0) * frameConst.World).xyz);
+
+    o.Position = worldPos * frameConst.ViewProj;
+    o.WorldPos = worldPos.xyz;
+    o.WorldNormal = worldNormal;
+    o.WorldTangent = vec4<f32>(worldTangent, input.Tangent.w);
+    o.TexCoord = input.TexCoord;
+    o.CurrClip = o.Position;
+    o.PrevClip = prevWorldPos * frameConst.PrevViewProj;
+    return o;
+}

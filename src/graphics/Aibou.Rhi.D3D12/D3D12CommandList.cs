@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Aibou.Core.Math;
@@ -13,8 +14,9 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
 {
     private readonly D3D12RhiDevice _device;
     internal ID3D12GraphicsCommandList* Native;
+    private ID3D12GraphicsCommandList6* _native6;
     internal bool IsOpen;
-    private bool _isComputePipeline;
+    private RhiPipelineKind? _boundKind;
 
     public RhiQueueType QueueType { get; }
 
@@ -23,6 +25,30 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
         _device = device;
         QueueType = queueType;
         Native = native;
+
+        if (native != null)
+        {
+            Guid cl6Guid = typeof(ID3D12GraphicsCommandList6).GUID;
+            ID3D12GraphicsCommandList6* cl6 = null;
+            if (native->QueryInterface(&cl6Guid, (void**)&cl6) >= 0 && cl6 != null)
+            {
+                _native6 = cl6;
+            }
+        }
+    }
+
+    internal void ReleaseNative()
+    {
+        if (_native6 != null)
+        {
+            _native6->Release();
+            _native6 = null;
+        }
+        if (Native != null)
+        {
+            Native->Release();
+            Native = null;
+        }
     }
 
     public void Reset(ID3D12CommandAllocator* allocator)
@@ -30,21 +56,26 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
         int hr = Native->Reset(allocator, null);
         Marshal.ThrowExceptionForHR(hr);
         IsOpen = true;
-        _isComputePipeline = false;
+        _boundKind = null;
 
         if (QueueType != RhiQueueType.Transfer)
         {
             ID3D12DescriptorHeap* heap = _device.ShaderVisibleSrvHeap;
             Native->SetDescriptorHeaps(1, &heap);
+            var heapStart = _device.ShaderVisibleSrvHeap->GetGPUDescriptorHandleForHeapStart();
             if (QueueType == RhiQueueType.Graphics)
             {
                 Native->SetGraphicsRootSignature(_device.RootSignature);
-                Native->SetGraphicsRootDescriptorTable(4, _device.ShaderVisibleSrvHeap->GetGPUDescriptorHandleForHeapStart());
+                Native->SetGraphicsRootDescriptorTable(4, heapStart);
+                Native->SetGraphicsRootDescriptorTable(7, heapStart);
+                _boundKind = RhiPipelineKind.Graphics;
             }
             else
             {
                 Native->SetComputeRootSignature(_device.RootSignature);
-                Native->SetComputeRootDescriptorTable(4, _device.ShaderVisibleSrvHeap->GetGPUDescriptorHandleForHeapStart());
+                Native->SetComputeRootDescriptorTable(4, heapStart);
+                Native->SetComputeRootDescriptorTable(7, heapStart);
+                _boundKind = RhiPipelineKind.Compute;
             }
         }
     }
@@ -177,18 +208,29 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
     {
         var entry = _device.GetPipeline(pipeline);
         Native->SetPipelineState(entry.Pso);
-        _isComputePipeline = entry.IsCompute;
-        if (_isComputePipeline)
+
+        bool isCompute = entry.Kind == RhiPipelineKind.Compute;
+        bool wasCompute = _boundKind == RhiPipelineKind.Compute;
+        if (_boundKind is null || isCompute != wasCompute)
         {
-            Native->SetComputeRootSignature(_device.RootSignature);
-            Native->SetComputeRootDescriptorTable(4, _device.ShaderVisibleSrvHeap->GetGPUDescriptorHandleForHeapStart());
-            Native->SetComputeRootDescriptorTable(7, _device.ShaderVisibleSrvHeap->GetGPUDescriptorHandleForHeapStart());
+            var heapStart = _device.ShaderVisibleSrvHeap->GetGPUDescriptorHandleForHeapStart();
+            if (isCompute)
+            {
+                Native->SetComputeRootSignature(_device.RootSignature);
+                Native->SetComputeRootDescriptorTable(4, heapStart);
+                Native->SetComputeRootDescriptorTable(7, heapStart);
+            }
+            else
+            {
+                Native->SetGraphicsRootSignature(_device.RootSignature);
+                Native->SetGraphicsRootDescriptorTable(4, heapStart);
+                Native->SetGraphicsRootDescriptorTable(7, heapStart);
+            }
         }
-        else
+
+        _boundKind = entry.Kind;
+        if (entry.Kind == RhiPipelineKind.Graphics)
         {
-            Native->SetGraphicsRootSignature(_device.RootSignature);
-            Native->SetGraphicsRootDescriptorTable(4, _device.ShaderVisibleSrvHeap->GetGPUDescriptorHandleForHeapStart());
-            Native->SetGraphicsRootDescriptorTable(7, _device.ShaderVisibleSrvHeap->GetGPUDescriptorHandleForHeapStart());
             Native->IASetPrimitiveTopology(entry.Topology);
         }
     }
@@ -200,7 +242,7 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
         if (values.IsEmpty) return;
         fixed (uint* ptr = values)
         {
-            if (_isComputePipeline || QueueType == RhiQueueType.Compute)
+            if (_boundKind == RhiPipelineKind.Compute || QueueType == RhiQueueType.Compute)
                 Native->SetComputeRoot32BitConstants(rootSlot, (uint)values.Length, ptr, 0);
             else
                 Native->SetGraphicsRoot32BitConstants(rootSlot, (uint)values.Length, ptr, 0);
@@ -210,7 +252,7 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
     public void SetConstantBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0)
     {
         ulong gpuAddr = _device.GetBufferGpuAddress(buffer) + offsetBytes;
-        if (_isComputePipeline || QueueType == RhiQueueType.Compute)
+        if (_boundKind == RhiPipelineKind.Compute || QueueType == RhiQueueType.Compute)
             Native->SetComputeRootConstantBufferView(rootSlot, gpuAddr);
         else
             Native->SetGraphicsRootConstantBufferView(rootSlot, gpuAddr);
@@ -219,7 +261,7 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
     public void SetShaderResourceBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0)
     {
         ulong gpuAddr = _device.GetBufferGpuAddress(buffer) + offsetBytes;
-        if (_isComputePipeline || QueueType == RhiQueueType.Compute)
+        if (_boundKind == RhiPipelineKind.Compute || QueueType == RhiQueueType.Compute)
             Native->SetComputeRootShaderResourceView(rootSlot, gpuAddr);
         else
             Native->SetGraphicsRootShaderResourceView(rootSlot, gpuAddr);
@@ -228,7 +270,7 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
     public void SetUnorderedAccessBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0)
     {
         ulong gpuAddr = _device.GetBufferGpuAddress(buffer) + offsetBytes;
-        if (_isComputePipeline || QueueType == RhiQueueType.Compute)
+        if (_boundKind == RhiPipelineKind.Compute || QueueType == RhiQueueType.Compute)
             Native->SetComputeRootUnorderedAccessView(rootSlot, gpuAddr);
         else
             Native->SetGraphicsRootUnorderedAccessView(rootSlot, gpuAddr);
@@ -288,6 +330,23 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
     {
         ID3D12Resource* res = _device.GetBufferResource(argsBuffer);
         Native->ExecuteIndirect(_device.DispatchIndirectSignature, 1, res, argsOffsetBytes, null, 0);
+    }
+
+    public void DispatchMesh(uint groupCountX, uint groupCountY, uint groupCountZ)
+    {
+        if (_native6 == null)
+        {
+            throw new NotSupportedException("ID3D12GraphicsCommandList6 is unavailable on this adapter.");
+        }
+
+        Debug.Assert(
+            groupCountX <= 65535u &&
+            groupCountY <= 65535u &&
+            groupCountZ <= 65535u &&
+            (ulong)groupCountX * groupCountY * groupCountZ <= (1UL << 22),
+            "DispatchMesh group counts exceed D3D12 limits.");
+
+        _native6->DispatchMesh(groupCountX, groupCountY, groupCountZ);
     }
 
     public void CopyBuffer(RhiBufferHandle dst, ulong dstOffset, RhiBufferHandle src, ulong srcOffset, ulong sizeBytes)

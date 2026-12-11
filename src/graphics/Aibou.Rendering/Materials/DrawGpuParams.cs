@@ -1,0 +1,30 @@
+using System.Runtime.InteropServices;
+
+namespace Aibou.Rendering.Materials;
+
+/// <summary>
+/// GPU-layout per-draw parameter block occupying 4 DWORDs (16 bytes) immediately following <see cref="MaterialGpuParams"/>.
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+public struct DrawGpuParams
+{
+    /// <summary>
+    /// Number of active skinning bone matrices for this draw call.
+    /// </summary>
+    public uint BoneCount;
+
+    /// <summary>
+    /// Primary morph target weight.
+    /// </summary>
+    public float Morph0;
+
+    /// <summary>
+    /// Per-draw bit flags (for example double-sided or legacy shading bits).
+    /// </summary>
+    public uint DrawFlags;
+
+    /// <summary>
+    /// Reserved padding DWORD.
+    /// </summary>
+    public uint Reserved;
+}

@@ -46,7 +46,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
 {
     private const int MaxBuffers = 2048;
     private const int MaxTextures = 1024;
-    private const int MaxPipelines = 256;
+    private const int MaxPipelines = 4096;
     private const uint MaxBindlessDescriptors = 4096;
     private const uint MaxRtvDescriptors = 256;
     private const uint MaxDsvDescriptors = 64;
@@ -56,6 +56,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
     private readonly MemoryBudgetTracker? _budgets;
     private IDXGIFactory4* _factory;
     private ID3D12Device* _device;
+    private ID3D12Device2* _device2;
     private ID3D12CommandQueue* _graphicsQueue;
     private ID3D12CommandQueue* _computeQueue;
     private ID3D12CommandQueue* _copyQueue;
@@ -102,6 +103,8 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
     private readonly BufferEntry[] _buffers = new BufferEntry[MaxBuffers];
     private readonly TextureEntry[] _textures = new TextureEntry[MaxTextures];
     private readonly PipelineEntry[] _pipelines = new PipelineEntry[MaxPipelines];
+    private readonly uint[] _freePipelineSlots = new uint[MaxPipelines];
+    private int _freePipelineSlotCount;
     private uint _nextBufferHandle = 1;
     private uint _nextTextureHandle = 1;
     private uint _nextPipelineHandle = 1;
@@ -241,6 +244,18 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         D3D12_FEATURE_DATA_D3D12_OPTIONS1 opt1 = default;
         _device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS1, &opt1, (uint)sizeof(D3D12_FEATURE_DATA_D3D12_OPTIONS1));
 
+        Guid dev2Guid = typeof(ID3D12Device2).GUID;
+        ID3D12Device2* dev2 = null;
+        int meshShaderTier = (int)opt7.MeshShaderTier;
+        if (_device->QueryInterface(&dev2Guid, (void**)&dev2) >= 0 && dev2 != null)
+        {
+            _device2 = dev2;
+        }
+        else
+        {
+            meshShaderTier = 0;
+        }
+
         return new RhiDeviceCapabilities(
             adapterName,
             vram,
@@ -248,7 +263,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
             smMajor,
             smMinor,
             (int)opt0.ResourceBindingTier,
-            (int)opt7.MeshShaderTier,
+            meshShaderTier,
             (int)opt5.RaytracingTier,
             SupportsIndirectDraw: true,
             SupportsWaveOps: opt1.WaveOps != 0);
@@ -564,7 +579,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         return false;
     }
 
-    private void EnqueueDeferredRelease(IUnknown* comPtr)
+    private void EnqueueDeferredRelease(IUnknown* comPtr, uint pipelineSlotToFree = 0)
     {
         if (comPtr == null) return;
         if (_deferredReleaseCount >= MaxDeferredReleases)
@@ -575,7 +590,8 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         _deferredReleases[_deferredReleaseCount++] = new DeferredReleaseEntry
         {
             ComObjectPtr = (nint)comPtr,
-            RetireFenceValue = _fenceValue + 1
+            RetireFenceValue = _fenceValue + 1,
+            PipelineSlotToFree = pipelineSlotToFree
         };
     }
 
@@ -588,6 +604,10 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
             if (entry.RetireFenceValue <= completedFenceValue)
             {
                 ((IUnknown*)entry.ComObjectPtr)->Release();
+                if (entry.PipelineSlotToFree != 0 && _freePipelineSlotCount < MaxPipelines)
+                {
+                    _freePipelineSlots[_freePipelineSlotCount++] = entry.PipelineSlotToFree;
+                }
             }
             else
             {
@@ -595,6 +615,37 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
             }
         }
         _deferredReleaseCount = write;
+    }
+
+    private uint AllocatePipelineSlot()
+    {
+        if (_freePipelineSlotCount > 0)
+        {
+            return _freePipelineSlots[--_freePipelineSlotCount];
+        }
+
+        if (_nextPipelineHandle < MaxPipelines)
+        {
+            return _nextPipelineHandle++;
+        }
+
+        FlushDeferredReleases(_fence->GetCompletedValue());
+        if (_freePipelineSlotCount > 0)
+        {
+            return _freePipelineSlots[--_freePipelineSlotCount];
+        }
+
+        if (_deferredReleaseCount > 0)
+        {
+            WaitIdle();
+            FlushDeferredReleases(ulong.MaxValue);
+            if (_freePipelineSlotCount > 0)
+            {
+                return _freePipelineSlots[--_freePipelineSlotCount];
+            }
+        }
+
+        throw new InvalidOperationException("D3D12 pipeline table exhausted.");
     }
 
     private void CreateOffscreenBackBuffer(uint width, uint height)
@@ -1129,8 +1180,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
 
     public RhiPipelineHandle CreateGraphicsPipeline(RhiGraphicsPipelineDesc desc)
     {
-        uint id = _nextPipelineHandle++;
-        if (id >= MaxPipelines) throw new InvalidOperationException("D3D12 pipeline table exhausted.");
+        uint id = AllocatePipelineSlot();
 
         int elemCount = desc.VertexLayout.Length;
         D3D12_INPUT_ELEMENT_DESC* inputElems = stackalloc D3D12_INPUT_ELEMENT_DESC[System.Math.Max(1, elemCount)];
@@ -1207,7 +1257,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
                 _pipelines[id] = new PipelineEntry
                 {
                     Pso = pso,
-                    IsCompute = false,
+                    Kind = RhiPipelineKind.Graphics,
                     Topology = desc.Topology == RhiPrimitiveTopology.LineList
                         ? D3D_PRIMITIVE_TOPOLOGY_LINELIST
                         : D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST,
@@ -1228,7 +1278,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
 
     public RhiPipelineHandle CreateComputePipeline(RhiComputePipelineDesc desc)
     {
-        uint id = _nextPipelineHandle++;
+        uint id = AllocatePipelineSlot();
         fixed (byte* csPtr = desc.ComputeShaderBytecode.Span)
         {
             var psoDesc = new D3D12_COMPUTE_PIPELINE_STATE_DESC
@@ -1239,8 +1289,101 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
             Guid psoGuid = typeof(ID3D12PipelineState).GUID;
             ID3D12PipelineState* pso = null;
             Marshal.ThrowExceptionForHR(_device->CreateComputePipelineState(&psoDesc, &psoGuid, (void**)&pso));
-            _pipelines[id] = new PipelineEntry { Pso = pso, IsCompute = true, Active = true };
+            _pipelines[id] = new PipelineEntry { Pso = pso, Kind = RhiPipelineKind.Compute, Active = true };
         }
+        return new RhiPipelineHandle(id);
+    }
+
+    public RhiPipelineHandle CreateMeshPipeline(RhiMeshPipelineDesc desc)
+    {
+        if (_device2 == null || Capabilities.MeshShaderTier < 1)
+        {
+            throw new NotSupportedException("D3D12 adapter does not support mesh shader pipelines (MeshShaderTier < 1).");
+        }
+
+        uint id = AllocatePipelineSlot();
+        byte* streamBuf = stackalloc byte[1024];
+        new Span<byte>(streamBuf, 1024).Clear();
+
+        fixed (byte* asPtr = desc.AmplificationShaderBytecode.Span)
+        fixed (byte* msPtr = desc.MeshShaderBytecode.Span)
+        fixed (byte* psPtr = desc.PixelShaderBytecode.Span)
+        {
+            var writer = new MeshPsoStreamWriter(streamBuf, 1024);
+            nint rootSigPtr = (nint)RootSignature;
+            writer.Write(D3D12_PIPELINE_STATE_SUBOBJECT_TYPE.D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_ROOT_SIGNATURE, in rootSigPtr, sizeof(nint));
+
+            if (!desc.AmplificationShaderBytecode.IsEmpty)
+            {
+                var asCode = new D3D12_SHADER_BYTECODE { pShaderBytecode = asPtr, BytecodeLength = (nuint)desc.AmplificationShaderBytecode.Length };
+                writer.Write(D3D12_PIPELINE_STATE_SUBOBJECT_TYPE.D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_AS, in asCode, sizeof(nint));
+            }
+
+            var msCode = new D3D12_SHADER_BYTECODE { pShaderBytecode = msPtr, BytecodeLength = (nuint)desc.MeshShaderBytecode.Length };
+            writer.Write(D3D12_PIPELINE_STATE_SUBOBJECT_TYPE.D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_MS, in msCode, sizeof(nint));
+
+            if (!desc.PixelShaderBytecode.IsEmpty)
+            {
+                var psCode = new D3D12_SHADER_BYTECODE { pShaderBytecode = psPtr, BytecodeLength = (nuint)desc.PixelShaderBytecode.Length };
+                writer.Write(D3D12_PIPELINE_STATE_SUBOBJECT_TYPE.D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_PS, in psCode, sizeof(nint));
+            }
+
+            var blend = CreateBlendDesc(desc.BlendMode, desc.ColorWriteEnabled);
+            writer.Write(D3D12_PIPELINE_STATE_SUBOBJECT_TYPE.D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_BLEND, in blend, 4);
+
+            uint sampleMask = uint.MaxValue;
+            writer.Write(D3D12_PIPELINE_STATE_SUBOBJECT_TYPE.D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_SAMPLE_MASK, in sampleMask, 4);
+
+            var raster = new D3D12_RASTERIZER_DESC
+            {
+                FillMode = D3D12_FILL_MODE_SOLID,
+                CullMode = desc.CullMode switch
+                {
+                    RhiCullMode.None => D3D12_CULL_MODE_NONE,
+                    RhiCullMode.Front => D3D12_CULL_MODE_FRONT,
+                    _ => D3D12_CULL_MODE_BACK
+                },
+                DepthClipEnable = BOOL.TRUE
+            };
+            writer.Write(D3D12_PIPELINE_STATE_SUBOBJECT_TYPE.D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_RASTERIZER, in raster, 4);
+
+            var depthStencil = CreateDepthStencilDesc(desc.DepthMode, desc.Stencil);
+            writer.Write(D3D12_PIPELINE_STATE_SUBOBJECT_TYPE.D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_DEPTH_STENCIL, in depthStencil, 4);
+
+            var rtvFormats = new D3D12_RT_FORMAT_ARRAY { NumRenderTargets = (uint)desc.ColorTargetFormats.Length };
+            for (int i = 0; i < desc.ColorTargetFormats.Length && i < 8; i++)
+            {
+                rtvFormats.RTFormats[i] = ToDxgiFormat(desc.ColorTargetFormats[i]);
+            }
+            writer.Write(D3D12_PIPELINE_STATE_SUBOBJECT_TYPE.D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_RENDER_TARGET_FORMATS, in rtvFormats, 4);
+
+            DXGI_FORMAT dsvFormat = (desc.DepthMode != RhiDepthMode.Disabled || desc.Stencil.Enabled)
+                ? ToDxgiFormat(desc.DepthTargetFormat)
+                : DXGI_FORMAT_UNKNOWN;
+            writer.Write(D3D12_PIPELINE_STATE_SUBOBJECT_TYPE.D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_DEPTH_STENCIL_FORMAT, in dsvFormat, 4);
+
+            var sampleDesc = new DXGI_SAMPLE_DESC { Count = 1, Quality = 0 };
+            writer.Write(D3D12_PIPELINE_STATE_SUBOBJECT_TYPE.D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_SAMPLE_DESC, in sampleDesc, 4);
+
+            var streamDesc = new D3D12_PIPELINE_STATE_STREAM_DESC
+            {
+                SizeInBytes = writer.SizeInBytes,
+                pPipelineStateSubobjectStream = streamBuf
+            };
+
+            Guid psoGuid = typeof(ID3D12PipelineState).GUID;
+            ID3D12PipelineState* pso = null;
+            Marshal.ThrowExceptionForHR(_device2->CreatePipelineState(&streamDesc, &psoGuid, (void**)&pso));
+
+            _pipelines[id] = new PipelineEntry
+            {
+                Pso = pso,
+                Kind = RhiPipelineKind.Mesh,
+                Topology = D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST,
+                Active = true
+            };
+        }
+
         return new RhiPipelineHandle(id);
     }
 
@@ -1251,8 +1394,12 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         if (!entry.Active) return;
         if (entry.Pso != null)
         {
-            EnqueueDeferredRelease((IUnknown*)entry.Pso);
+            EnqueueDeferredRelease((IUnknown*)entry.Pso, pipelineSlotToFree: handle.Value);
             entry.Pso = null;
+        }
+        else if (_freePipelineSlotCount < MaxPipelines)
+        {
+            _freePipelineSlots[_freePipelineSlotCount++] = handle.Value;
         }
         entry.Active = false;
     }
@@ -1623,9 +1770,9 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         if (DrawIndexedIndirectSignature != null) DrawIndexedIndirectSignature->Release();
         if (DrawIndirectSignature != null) DrawIndirectSignature->Release();
         if (DispatchIndirectSignature != null) DispatchIndirectSignature->Release();
-        if (_graphicsCmdList?.Native != null) _graphicsCmdList.Native->Release();
-        if (_computeCmdList?.Native != null) _computeCmdList.Native->Release();
-        if (_copyCmdList?.Native != null) _copyCmdList.Native->Release();
+        if (_graphicsCmdList != null) _graphicsCmdList.ReleaseNative();
+        if (_computeCmdList != null) _computeCmdList.ReleaseNative();
+        if (_copyCmdList != null) _copyCmdList.ReleaseNative();
 
         for (int i = 0; i < FrameLatency; i++)
         {
@@ -1644,6 +1791,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         if (_graphicsQueue != null) _graphicsQueue->Release();
         if (_computeQueue != null) _computeQueue->Release();
         if (_copyQueue != null) _copyQueue->Release();
+        if (_device2 != null) _device2->Release();
         if (_device != null) _device->Release();
         if (_factory != null) _factory->Release();
     }

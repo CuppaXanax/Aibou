@@ -1,0 +1,581 @@
+using System.Numerics;
+using System.Text;
+using Aibou.Content;
+using Aibou.Content.Assets;
+using Aibou.Core.Hosting;
+using Aibou.Rendering;
+using Aibou.Rendering.Lighting;
+using Aibou.Rendering.Materials;
+using Aibou.Rendering.Shaders;
+using Aibou.Rhi;
+using Aibou.Rhi.D3D12;
+using Aibou.UnitTests;
+using Xunit;
+
+namespace Aibou.IntegrationTests;
+
+[Collection("AllocationGate")]
+public sealed class MaterialShaderE2ETests
+{
+    private const uint Size = 128;
+
+    private sealed class InMemoryContentProvider : IContentProvider
+    {
+        private readonly Dictionary<string, byte[]> _files = new(StringComparer.OrdinalIgnoreCase);
+
+        public string Name => "InMemoryTest";
+
+        public void AddText(string uri, string text) => _files[uri] = Encoding.UTF8.GetBytes(text);
+
+        public bool CanHandle(string uri) => _files.ContainsKey(uri);
+
+        public Task<Stream> OpenReadAsync(string uri, CancellationToken ct = default)
+        {
+            if (!_files.TryGetValue(uri, out byte[]? data))
+            {
+                throw new FileNotFoundException($"Missing in-memory asset '{uri}'.", uri);
+            }
+            return Task.FromResult<Stream>(new MemoryStream(data, writable: false));
+        }
+    }
+
+    private static IAibouHost CreateWarpHost(
+        Action<RendererOptions>? configure = null,
+        Action<ContentManager>? configureContent = null)
+    {
+        IAibouHost host = AibouHostBuilder.Create()
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = Size;
+                o.InitialHeight = Size;
+                o.AdapterPreference = RhiAdapterPreference.Software;
+            })
+            .AddContentSystem()
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = Size;
+                o.Height = Size;
+                o.EnableTemporalJitter = false;
+                o.EnableSky = false;
+                o.EnableSsao = false;
+                o.EnableProbeGi = false;
+                configure?.Invoke(o);
+            })
+            .Build();
+
+        if (configureContent is not null)
+        {
+            configureContent(host.Services.GetRequiredService<ContentManager>());
+        }
+
+        return host;
+    }
+
+    private static byte[] ReadBackbuffer(IAibouHost host, out uint w, out uint h)
+    {
+        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        byte[] rgba = new byte[renderer.Options.Width * renderer.Options.Height * 4];
+        Assert.True(rhi.TryReadbackTexture2D(rhi.GetBackBufferTexture(), rgba, out w, out h));
+        return rgba;
+    }
+
+    private static (byte R, byte G, byte B, byte A) Pixel(byte[] rgba, uint w, int x, int y)
+    {
+        int idx = (y * (int)w + x) * 4;
+        return (rgba[idx], rgba[idx + 1], rgba[idx + 2], rgba[idx + 3]);
+    }
+
+    private static float Luma((byte R, byte G, byte B, byte A) p) =>
+        0.2126f * p.R + 0.7152f * p.G + 0.7152f * 0f + 0.0722f * p.B;
+
+    private static CameraState MakeCamera(Vector3 position, Vector3 target)
+    {
+        var cam = new CameraState
+        {
+            Position = position,
+            Target = target,
+            Up = Vector3.UnitY,
+            FovYRadians = MathF.PI / 3f,
+            NearPlane = 0.1f,
+            FarPlane = 100f,
+            ViewportWidth = Size,
+            ViewportHeight = Size
+        };
+        cam.UpdateMatrices(0, enableJitter: false);
+        return cam;
+    }
+
+    private static (int X, int Y) ProjectWorldToPixel(in CameraState cam, Vector3 worldPos, uint w, uint h)
+    {
+        Vector4 clip = Vector4.Transform(new Vector4(worldPos, 1f), cam.ViewProjectionMatrix);
+        float ndcX = clip.X / clip.W;
+        float ndcY = clip.Y / clip.W;
+        int px = (int)MathF.Round((ndcX * 0.5f + 0.5f) * (w - 1));
+        int py = (int)MathF.Round((0.5f - ndcY * 0.5f) * (h - 1));
+        return (Math.Clamp(px, 0, (int)w - 1), Math.Clamp(py, 0, (int)h - 1));
+    }
+
+    private static AibouMesh CreateVerticalQuad(float width, float height, bool skinned = false)
+    {
+        float hx = width * 0.5f;
+        float hy = height * 0.5f;
+        var verts = new AibouVertex[]
+        {
+            new() { Position = new(-hx, -hy, 0f), Normal = Vector3.UnitZ, TexCoord = new(0f, 1f), Tangent = new(1f, 0f, 0f, 1f), BoneWeights = skinned ? new(1f, 0f, 0f, 0f) : default },
+            new() { Position = new( hx, -hy, 0f), Normal = Vector3.UnitZ, TexCoord = new(1f, 1f), Tangent = new(1f, 0f, 0f, 1f), BoneWeights = skinned ? new(1f, 0f, 0f, 0f) : default },
+            new() { Position = new( hx,  hy, 0f), Normal = Vector3.UnitZ, TexCoord = new(1f, 0f), Tangent = new(1f, 0f, 0f, 1f), BoneWeights = skinned ? new(1f, 0f, 0f, 0f) : default },
+            new() { Position = new(-hx,  hy, 0f), Normal = Vector3.UnitZ, TexCoord = new(0f, 0f), Tangent = new(1f, 0f, 0f, 1f), BoneWeights = skinned ? new(1f, 0f, 0f, 0f) : default }
+        };
+        uint[] indices = [0, 1, 2, 0, 2, 3];
+        return new AibouMesh
+        {
+            Name = skinned ? "SkinnedQuad" : "StaticQuad",
+            Vertices = verts,
+            Indices = indices,
+            Bounds = new Aibou.Core.Math.BoundingBox(new(-hx, -hy, -0.05f), new(hx, hy, 0.05f))
+        };
+    }
+
+    [Fact]
+    public void D3D12PipelineTable_ReusesSlots_After300Reloads()
+    {
+        using IAibouHost host = CreateWarpHost();
+        host.Start();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+
+        host.RunFrames(2);
+        for (int i = 0; i < 300; i++)
+        {
+            renderer.ReloadShaders();
+            if ((i & 7) == 7)
+            {
+                host.RunFrames(3);
+            }
+        }
+
+        host.RunFrames(4);
+        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        Assert.Equal(0, rhi.PendingDeferredReleases);
+    }
+
+    [Fact]
+    public void HlslDxc_AllBuiltInTemplatesAndPasses_CompileCleanly()
+    {
+        using var device = new D3D12RhiDevice(new D3D12RhiOptions
+        {
+            InitialWidth = 64,
+            InitialHeight = 64,
+            AdapterPreference = RhiAdapterPreference.Software
+        });
+        var compiler = new DxcShaderCompiler();
+        var lib = new ShaderLibrary(device, compiler);
+
+        string[] templates =
+        [
+            ShaderLibrary.StandardTemplateName,
+            ShaderLibrary.MToonTemplateName,
+            ShaderLibrary.UnlitTemplateName
+        ];
+        ShaderPassId[] passes =
+        [
+            ShaderPassId.ForwardMain,
+            ShaderPassId.Transparent,
+            ShaderPassId.ShadowCaster,
+            ShaderPassId.RsmCaster
+        ];
+
+        foreach (string name in templates)
+        {
+            ShaderAsset asset = lib.FindByName(name)!;
+            foreach (ShaderPassId pass in passes)
+            {
+                var perm = ShaderPermutationKey.Normalize(
+                    ShaderFeatureFlags.AlphaTest | ShaderFeatureFlags.Emissive,
+                    asset.DefaultShadingModel,
+                    asset.SupportedFeatures,
+                    pass);
+                var vsKey = new ShaderVariantKey(asset.Id, pass, ShaderStage.Vertex, perm);
+                byte[] vs = lib.VariantCache.GetOrCompile(in vsKey);
+                Assert.NotEmpty(vs);
+
+                var psKey = new ShaderVariantKey(asset.Id, pass, ShaderStage.Pixel, perm);
+                byte[] ps = lib.VariantCache.GetOrCompile(in psKey);
+                Assert.NotEmpty(ps);
+            }
+        }
+    }
+
+    // E2E 1: Custom surface material (Surfaces/Checker.surface.hlsl)
+    [Fact]
+    public void CustomSurfaceMaterial_Checker_RendersExpectedPixels()
+    {
+        using IAibouHost host = CreateWarpHost();
+        host.Start();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+
+        renderer.ShaderLibrary!.InMemorySources.SetSource("Surfaces/Checker.surface.hlsl", """
+            SurfaceOutput EvaluateSurface(SurfaceInput i)
+            {
+                SurfaceOutput s = DefaultSurfaceOutput(i);
+                float2 cell = floor(i.TexCoord * 2.0);
+                float parity = fmod(cell.x + cell.y, 2.0);
+                float3 col = parity < 0.5 ? float3(1.0, 0.0, 0.0) : float3(0.0, 0.0, 1.0);
+                s.BaseColor = col;
+                s.Emissive = col;
+                return s;
+            }
+            """);
+
+        ShaderAsset checkerAsset = renderer.ShaderLibrary.RegisterSurfaceShader("Custom/Checker", "Surfaces/Checker.surface.hlsl", null, ShadingModelId.Unlit);
+        renderer.Materials!.RegisterTemplate(new MaterialTemplate("Custom/Checker", checkerAsset, ShadingModelId.Unlit));
+
+        var quadMesh = content.RegisterMesh(CreateVerticalQuad(2.4f, 2.4f));
+        var checkerMat = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "CheckerMat",
+            ShaderTemplate = "Custom/Checker",
+            ShadingModel = MaterialShadingModel.Unlit
+        });
+
+        renderer.Scene.Camera = MakeCamera(new Vector3(0f, 0f, 3.0f), Vector3.Zero);
+        renderer.Scene.AddInstance(quadMesh, checkerMat, Matrix4x4.Identity);
+
+        host.RunFrames(2);
+        byte[] rgba = ReadBackbuffer(host, out uint w, out uint h);
+
+        // Top-left cell: UV ~ (0.25, 0.25) -> cell (0,0) -> parity 0 -> red
+        var pTopLeft = ProjectWorldToPixel(renderer.Scene.Camera, new Vector3(-0.6f, 0.6f, 0f), w, h);
+        // Top-right cell: UV ~ (0.75, 0.25) -> cell (1,0) -> parity 1 -> blue
+        var pTopRight = ProjectWorldToPixel(renderer.Scene.Camera, new Vector3(0.6f, 0.6f, 0f), w, h);
+
+        var cRed = Pixel(rgba, w, pTopLeft.X, pTopLeft.Y);
+        var cBlue = Pixel(rgba, w, pTopRight.X, pTopRight.Y);
+
+        Assert.True(cRed.R > cRed.B + 80, $"Expected red checker cell at ({pTopLeft.X},{pTopLeft.Y}), got RGB=({cRed.R},{cRed.G},{cRed.B})");
+        Assert.True(cBlue.B > cBlue.R + 80, $"Expected blue checker cell at ({pTopRight.X},{pTopRight.Y}), got RGB=({cBlue.R},{cBlue.G},{cBlue.B})");
+    }
+
+    // E2E 2: Load .aiboumat.json via IContentProvider, render, SetColor live update, 0 PSO misses
+    [Fact]
+    public async Task LoadMaterialJson_RenderAndLiveUpdateColor_ZeroPsoMisses()
+    {
+        var provider = new InMemoryContentProvider();
+        provider.AddText("mem://red.aiboumat.json", """
+        {
+          "version": 1,
+          "name": "JsonUnlit",
+          "template": "Aibou/Unlit",
+          "blend": "Opaque",
+          "cull": "None",
+          "params": {
+            "baseColor": [1.0, 0.0, 0.0, 1.0]
+          }
+        }
+        """);
+
+        using IAibouHost host = CreateWarpHost(configureContent: cm => cm.RegisterProvider(provider));
+        host.Start();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+
+        AssetHandle<AibouMaterial> matHandle = await content.LoadMaterialAsync("mem://red.aiboumat.json");
+        var quadMesh = content.RegisterMesh(CreateVerticalQuad(2.2f, 2.2f));
+
+        renderer.Scene.Camera = MakeCamera(new Vector3(0f, 0f, 3.0f), Vector3.Zero);
+        renderer.Scene.AddInstance(quadMesh, matHandle, Matrix4x4.Identity);
+
+        host.RunFrames(2);
+        byte[] rgba1 = ReadBackbuffer(host, out uint w, out uint h);
+        var p1 = Pixel(rgba1, w, (int)w / 2, (int)h / 2);
+        Assert.True(p1.R > p1.G + 80 && p1.R > p1.B + 80, $"Expected red pixel from JSON material, got RGB=({p1.R},{p1.G},{p1.B})");
+
+        int missesBefore = renderer.ShaderLibrary!.Pipelines.MissCount;
+
+        Assert.True(content.TryGetMaterial(matHandle, out AibouMaterial? asset));
+        MaterialInstance inst = renderer.Materials!.Resolve(matHandle, asset!);
+        Assert.True(inst.Template.TryGetParameterId("baseColor", out MaterialParamId baseColorId));
+        Assert.True(baseColorId.IsValid);
+        inst.SetColor(baseColorId, new Vector4(0f, 1f, 0f, 1f));
+
+        host.RunFrames(2);
+        byte[] rgba2 = ReadBackbuffer(host, out w, out h);
+        var p2 = Pixel(rgba2, w, (int)w / 2, (int)h / 2);
+        Assert.True(p2.G > p2.R + 80 && p2.G > p2.B + 80, $"Expected green pixel after SetColor, got RGB=({p2.R},{p2.G},{p2.B})");
+        Assert.Equal(missesBefore, renderer.ShaderLibrary.Pipelines.MissCount);
+    }
+
+    // E2E 3: Opaque, alpha-cutout, emissive and unlit quads side by side
+    [Fact]
+    public void OpaqueCutoutEmissiveUnlit_SideBySide_RendersExpectedPixels()
+    {
+        using IAibouHost host = CreateWarpHost();
+        host.Start();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+
+        renderer.Scene.SunLight = new DirectionalLight
+        {
+            Direction = Vector3.Normalize(new Vector3(0f, -0.2f, -1f)),
+            Color = Vector3.One,
+            Intensity = 2.0f,
+            CastsShadows = false
+        };
+        renderer.Scene.Sky.SkyIntensity = 0f;
+        renderer.Scene.Sky.IblIntensity = 0f;
+        renderer.Scene.Camera = MakeCamera(new Vector3(0f, 0f, 4.5f), Vector3.Zero);
+
+        var quad = content.RegisterMesh(CreateVerticalQuad(0.8f, 0.8f));
+
+        // 4x4 cutout texture: left half (x<2) alpha=0, right half (x>=2) alpha=255
+        byte[] cutoutTexBytes = new byte[4 * 4 * 4];
+        for (int y = 0; y < 4; y++)
+        {
+            for (int x = 0; x < 4; x++)
+            {
+                int i = (y * 4 + x) * 4;
+                cutoutTexBytes[i + 0] = 255;
+                cutoutTexBytes[i + 1] = 255;
+                cutoutTexBytes[i + 2] = 255;
+                cutoutTexBytes[i + 3] = x < 2 ? (byte)0 : (byte)255;
+            }
+        }
+        var cutoutTexHandle = content.RegisterTexture(new AibouTexture { Width = 4, Height = 4, RgbaPixels = cutoutTexBytes });
+
+        var opaqueMat = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "Opaque",
+            BaseColorFactor = new Vector4(0.5f, 0.5f, 0.5f, 1f),
+            RoughnessFactor = 0.8f
+        });
+        var cutoutMat = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "Cutout",
+            BaseColorFactor = new Vector4(0.9f, 0.9f, 0.1f, 1f),
+            BaseColorTexture = cutoutTexHandle,
+            BlendMode = MaterialBlendMode.Opaque,
+            AlphaCutoff = 0.5f
+        });
+        var emissiveMat = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "Emissive",
+            BaseColorFactor = new Vector4(0.5f, 0.5f, 0.5f, 1f),
+            EmissiveFactor = new Vector3(1.5f, 1.5f, 1.5f),
+            EmissiveStrength = 1.0f,
+            RoughnessFactor = 0.8f
+        });
+        var unlitMat = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "Unlit",
+            ShaderTemplate = ShaderLibrary.UnlitTemplateName,
+            ShadingModel = MaterialShadingModel.Unlit,
+            BaseColorFactor = new Vector4(0.25f, 0.75f, 0.5f, 1f)
+        });
+
+        renderer.Scene.AddInstance(quad, opaqueMat, Matrix4x4.CreateTranslation(-1.5f, 0f, 0f));
+        renderer.Scene.AddInstance(quad, cutoutMat, Matrix4x4.CreateTranslation(-0.5f, 0f, 0f));
+        renderer.Scene.AddInstance(quad, emissiveMat, Matrix4x4.CreateTranslation(0.5f, 0f, 0f));
+        renderer.Scene.AddInstance(quad, unlitMat, Matrix4x4.CreateTranslation(1.5f, 0f, 0f));
+
+        host.RunFrames(2);
+        byte[] litRgba = ReadBackbuffer(host, out uint w, out uint h);
+
+        var pOpaque = ProjectWorldToPixel(renderer.Scene.Camera, new Vector3(-1.5f, 0f, 0f), w, h);
+        var pCutoutHole = ProjectWorldToPixel(renderer.Scene.Camera, new Vector3(-0.7f, 0f, 0f), w, h);
+        var pCutoutBgRef = ProjectWorldToPixel(renderer.Scene.Camera, new Vector3(-0.7f, 0.6f, 0f), w, h);
+        var pCutoutSolid = ProjectWorldToPixel(renderer.Scene.Camera, new Vector3(-0.3f, 0f, 0f), w, h);
+        var pEmissive = ProjectWorldToPixel(renderer.Scene.Camera, new Vector3(0.5f, 0f, 0f), w, h);
+        var pUnlit = ProjectWorldToPixel(renderer.Scene.Camera, new Vector3(1.5f, 0f, 0f), w, h);
+
+        var pBg = Pixel(litRgba, w, pCutoutBgRef.X, pCutoutBgRef.Y);
+
+        var cOpaque = Pixel(litRgba, w, pOpaque.X, pOpaque.Y);
+        var cCutoutHole = Pixel(litRgba, w, pCutoutHole.X, pCutoutHole.Y);
+        var cCutoutSolid = Pixel(litRgba, w, pCutoutSolid.X, pCutoutSolid.Y);
+        var cEmissive = Pixel(litRgba, w, pEmissive.X, pEmissive.Y);
+        var cUnlitLit = Pixel(litRgba, w, pUnlit.X, pUnlit.Y);
+
+        // Cutout hole shows clear color through; solid side is yellow
+        Assert.InRange(Math.Abs(cCutoutHole.R - pBg.R), 0, 2);
+        Assert.InRange(Math.Abs(cCutoutHole.G - pBg.G), 0, 2);
+        Assert.InRange(Math.Abs(cCutoutHole.B - pBg.B), 0, 2);
+        Assert.True(cCutoutSolid.R > cCutoutHole.R + 40 && cCutoutSolid.G > cCutoutHole.G + 40,
+            $"Expected cutout solid side to be bright yellow, got RGB=({cCutoutSolid.R},{cCutoutSolid.G},{cCutoutSolid.B})");
+
+        // Emissive luminance > lit opaque reference
+        Assert.True(Luma(cEmissive) > Luma(cOpaque) + 30f,
+            $"Expected emissive luma ({Luma(cEmissive):F1}) > opaque luma ({Luma(cOpaque):F1}) + 30.");
+
+        // Unlit is completely independent of light intensity (within +/-2/255)
+        renderer.Scene.SunLight.Intensity = 0f;
+        host.RunFrames(2);
+        byte[] darkRgba = ReadBackbuffer(host, out w, out h);
+        var cUnlitDark = Pixel(darkRgba, w, pUnlit.X, pUnlit.Y);
+
+        Assert.InRange(Math.Abs(cUnlitLit.R - cUnlitDark.R), 0, 2);
+        Assert.InRange(Math.Abs(cUnlitLit.G - cUnlitDark.G), 0, 2);
+        Assert.InRange(Math.Abs(cUnlitLit.B - cUnlitDark.B), 0, 2);
+        Assert.True(cUnlitDark.G > cUnlitDark.B && cUnlitDark.B > cUnlitDark.R,
+            $"Expected unlit green>blue>red matching (0.25, 0.75, 0.5), got RGB=({cUnlitDark.R},{cUnlitDark.G},{cUnlitDark.B})");
+    }
+
+    // E2E 4: Permutation steady state - 4 materials x skinned & static meshes, 120 warmup frames, 0 B allocs & MissCount unchanged
+    [Fact]
+    public void PermutationSteadyState_FourMaterials_SkinnedAndStatic_ZeroAlloc()
+    {
+        using IAibouHost host = CreateWarpHost();
+        host.Start();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+
+        renderer.Scene.Camera = MakeCamera(new Vector3(0f, 0f, 5f), Vector3.Zero);
+        var staticMesh = content.RegisterMesh(CreateVerticalQuad(0.6f, 0.6f, skinned: false));
+        var skinnedMesh = content.RegisterMesh(CreateVerticalQuad(0.6f, 0.6f, skinned: true));
+
+        AssetHandle<AibouMaterial>[] mats =
+        [
+            content.RegisterMaterial(new AibouMaterial { Name = "MatStd", BaseColorFactor = new Vector4(0.8f, 0.2f, 0.2f, 1f) }),
+            content.RegisterMaterial(new AibouMaterial { Name = "MatMToon", ShadingModel = MaterialShadingModel.MToon, BaseColorFactor = new Vector4(0.2f, 0.8f, 0.2f, 1f) }),
+            content.RegisterMaterial(new AibouMaterial { Name = "MatUnlit", ShadingModel = MaterialShadingModel.Unlit, BaseColorFactor = new Vector4(0.2f, 0.2f, 0.8f, 1f) }),
+            content.RegisterMaterial(new AibouMaterial { Name = "MatTrans", BlendMode = MaterialBlendMode.AlphaBlend, BaseColorFactor = new Vector4(0.8f, 0.8f, 0.2f, 0.5f) })
+        ];
+
+        for (int i = 0; i < mats.Length; i++)
+        {
+            renderer.Scene.AddInstance(staticMesh, mats[i], Matrix4x4.CreateTranslation(-1.5f + i, 0.6f, 0f));
+            renderer.Scene.AddInstance(skinnedMesh, mats[i], Matrix4x4.CreateTranslation(-1.5f + i, -0.6f, 0f));
+        }
+
+        host.RunFrames(120);
+        int missesAfterWarmup = renderer.ShaderLibrary!.Pipelines.MissCount;
+
+        AllocationGate.AssertZeroTotalAllocations(() => host.RunFrames(10));
+        Assert.Equal(missesAfterWarmup, renderer.ShaderLibrary.Pipelines.MissCount);
+    }
+
+    // E2E 5: Mesh shader AS->MS->PS DispatchMesh(2, 1, 1) drawing 2 colored triangles
+    [Fact]
+    public void MeshShader_AS_MS_PS_DispatchMesh_DrawsTwoColoredTriangles()
+    {
+        using var device = new D3D12RhiDevice(new D3D12RhiOptions
+        {
+            InitialWidth = 64,
+            InitialHeight = 64,
+            AdapterPreference = RhiAdapterPreference.HighPerformance
+        });
+
+        if (device.Capabilities.MeshShaderTier < 1)
+        {
+            return;
+        }
+
+        const string meshHlsl = """
+            struct Payload
+            {
+                uint MeshletId;
+            };
+
+            struct MeshVert
+            {
+                float4 Position : SV_Position;
+                float4 Color    : COLOR0;
+            };
+
+            groupshared Payload s_Payload;
+
+            [numthreads(1, 1, 1)]
+            void MainAS(uint gid : SV_GroupID)
+            {
+                s_Payload.MeshletId = gid;
+                DispatchMesh(1, 1, 1, s_Payload);
+            }
+
+            [numthreads(1, 1, 1)]
+            [outputtopology("triangle")]
+            void MainMS(
+                uint gtid : SV_GroupThreadID,
+                in payload Payload payload,
+                out vertices MeshVert verts[3],
+                out indices uint3 tris[1])
+            {
+                SetMeshOutputCounts(3, 1);
+                if (gtid == 0)
+                {
+                    if (payload.MeshletId == 0)
+                    {
+                        verts[0].Position = float4(-0.9, -0.5, 0.5, 1.0);
+                        verts[1].Position = float4(-0.1, -0.5, 0.5, 1.0);
+                        verts[2].Position = float4(-0.5,  0.5, 0.5, 1.0);
+                        verts[0].Color = verts[1].Color = verts[2].Color = float4(1.0, 0.0, 0.0, 1.0);
+                    }
+                    else
+                    {
+                        verts[0].Position = float4(0.1, -0.5, 0.5, 1.0);
+                        verts[1].Position = float4(0.9, -0.5, 0.5, 1.0);
+                        verts[2].Position = float4(0.5,  0.5, 0.5, 1.0);
+                        verts[0].Color = verts[1].Color = verts[2].Color = float4(0.0, 1.0, 0.0, 1.0);
+                    }
+                    tris[0] = uint3(0, 1, 2);
+                }
+            }
+
+            float4 MainPS(MeshVert input) : SV_Target
+            {
+                return input.Color;
+            }
+            """;
+
+        var compiler = new DxcShaderCompiler();
+        byte[] asBytes = compiler.Compile(new ShaderCompileRequest("MeshTest_AS", meshHlsl, "MainAS", ShaderStage.Amplification, TargetProfile: "6_5")).Bytecode;
+        byte[] msBytes = compiler.Compile(new ShaderCompileRequest("MeshTest_MS", meshHlsl, "MainMS", ShaderStage.Mesh, TargetProfile: "6_5")).Bytecode;
+        byte[] psBytes = compiler.Compile(new ShaderCompileRequest("MeshTest_PS", meshHlsl, "MainPS", ShaderStage.Pixel, TargetProfile: "6_5")).Bytecode;
+
+        RhiTextureHandle rt = device.CreateTexture(new RhiTextureDesc(
+            64, 64, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.RenderTarget | RhiTextureUsage.CopySrc));
+
+        RhiPipelineHandle pso = device.CreateMeshPipeline(new RhiMeshPipelineDesc
+        {
+            AmplificationShaderBytecode = asBytes,
+            MeshShaderBytecode = msBytes,
+            PixelShaderBytecode = psBytes,
+            ColorTargetFormats = [RhiFormat.R8G8B8A8_UNorm],
+            DepthMode = RhiDepthMode.Disabled,
+            CullMode = RhiCullMode.None,
+            BlendMode = RhiBlendMode.Opaque,
+            DebugName = "MeshTest_PSO"
+        });
+
+        device.BeginFrame();
+        IRhiCommandList cmd = device.AcquireCommandList(RhiQueueType.Graphics);
+        cmd.ResourceBarrier([RhiResourceBarrier.Transition(rt, RhiResourceState.Common, RhiResourceState.RenderTarget)]);
+        cmd.SetRenderTargets([rt], RhiTextureHandle.Invalid);
+        cmd.SetViewport(new RhiViewport(0, 0, 64, 64));
+        cmd.SetScissor(new RhiScissorRect(0, 0, 64, 64));
+        cmd.ClearRenderTarget(rt, new Aibou.Core.Math.Color4(0f, 0f, 0.8f, 1f));
+        cmd.SetPipeline(pso);
+        cmd.DispatchMesh(2, 1, 1);
+        device.Submit(cmd);
+        device.Present(false);
+        device.WaitIdle();
+
+        byte[] rgba = new byte[64 * 64 * 4];
+        Assert.True(device.TryReadbackTexture2D(rt, rgba, out uint rw, out uint rh));
+        Assert.Equal(64u, rw);
+        Assert.Equal(64u, rh);
+
+        // Left triangle center (~x=16, y=32) should be red
+        var pLeft = Pixel(rgba, rw, 16, 32);
+        // Right triangle center (~x=48, y=32) should be green
+        var pRight = Pixel(rgba, rw, 48, 32);
+        // Background top-center (~x=32, y=4) should be clear blue
+        var pBg = Pixel(rgba, rw, 32, 4);
+
+        Assert.True(pLeft.R >= 245 && pLeft.G <= 10 && pLeft.B <= 10, $"Expected red left triangle, got RGB=({pLeft.R},{pLeft.G},{pLeft.B})");
+        Assert.True(pRight.G >= 245 && pRight.R <= 10 && pRight.B <= 10, $"Expected green right triangle, got RGB=({pRight.R},{pRight.G},{pRight.B})");
+        Assert.True(pBg.B >= 190 && pBg.R <= 10 && pBg.G <= 10, $"Expected blue background, got RGB=({pBg.R},{pBg.G},{pBg.B})");
+
+        device.DestroyPipeline(pso);
+        device.DestroyTexture(rt);
+    }
+}

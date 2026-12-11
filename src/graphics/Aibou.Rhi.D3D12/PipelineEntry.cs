@@ -45,7 +45,7 @@ namespace Aibou.Rhi.D3D12;
 internal unsafe struct PipelineEntry
 {
     public ID3D12PipelineState* Pso;
-    public bool IsCompute;
+    public RhiPipelineKind Kind;
     public D3D_PRIMITIVE_TOPOLOGY Topology;
     public bool Active;
 }

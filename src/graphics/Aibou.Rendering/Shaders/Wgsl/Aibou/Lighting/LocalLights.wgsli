@@ -1,0 +1,26 @@
+#pragma once
+#include "../Bindings.wgsli"
+
+fn evaluateLocalLights(worldPos : vec3<f32>, N : vec3<f32>, baseColor : vec3<f32>) -> vec3<f32> {
+    var accum = vec3<f32>(0.0);
+    let localCount = min(u32(frameConst.LocalLightCounts.x), 16u);
+    for (var li : u32 = 0u; li < localCount; li = li + 1u) {
+        let light = frameConst.LocalLights[li];
+        let toLight = light.PositionAndRange.xyz - worldPos;
+        let dist = length(toLight);
+        let range = max(light.PositionAndRange.w, 0.001);
+        if (dist < range) {
+            let Lloc = toLight / max(dist, 0.0001);
+            let ratio = dist / range;
+            var att = clamp(1.0 - ratio * ratio, 0.0, 1.0);
+            att = (att * att) / max(dist * dist + 1.0, 1.0);
+            if (light.DirectionAndType.w > 0.5) {
+                let spotCos = dot(-Lloc, normalize(light.DirectionAndType.xyz));
+                att = att * smoothstep(light.SpotAngles.y, light.SpotAngles.x, spotCos);
+            }
+            let locNdotL = max(dot(N, Lloc), 0.0);
+            accum = accum + (baseColor / 3.14159265) * light.ColorAndIntensity.rgb * light.ColorAndIntensity.w * locNdotL * att;
+        }
+    }
+    return accum;
+}

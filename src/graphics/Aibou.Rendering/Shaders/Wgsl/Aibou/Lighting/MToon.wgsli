@@ -1,0 +1,26 @@
+#pragma once
+#include "../Surface.wgsli"
+#include "Pbr.wgsli"
+
+fn shadeMToonSurface(
+    s : SurfaceOutput,
+    worldPos : vec3<f32>,
+    V : vec3<f32>,
+    L : vec3<f32>,
+    shadowFactor : f32) -> ShadeResult {
+    var res : ShadeResult;
+    let N = normalize(s.Normal);
+    let NdotL = dot(N, L);
+    let NdotV = max(dot(N, V), 0.001);
+
+    let shift = drawConst.Npr.x;
+    let toony = clamp(drawConst.Npr.y, 0.01, 0.99);
+    let litFactor = smoothstep(shift - (1.0 - toony), shift + (1.0 - toony), NdotL) * shadowFactor;
+    let litCol = s.BaseColor * frameConst.LightColor.rgb * (frameConst.LightColor.w * 0.65);
+    let shadeCol = s.ShadeColor * s.BaseColor * 0.72;
+    let rim = pow(1.0 - NdotV, max(1.0, drawConst.Npr.z));
+    res.DirectColor = mix(shadeCol, litCol, litFactor) + s.RimColor * rim * 0.35;
+    res.DirectColor = res.DirectColor + evaluateLocalLights(worldPos, N, s.BaseColor) + s.Emissive;
+    res.IndirectColor = vec3<f32>(0.0);
+    return res;
+}

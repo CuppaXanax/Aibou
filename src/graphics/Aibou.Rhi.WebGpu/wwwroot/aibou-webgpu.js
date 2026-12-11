@@ -595,10 +595,10 @@ export function createGraphicsPipeline(
     pipelineKinds.set(handle, kind);
 }
 
-export function createComputePipeline(handle, wgslCode) {
+export function createComputePipeline(handle, wgslCode, entryPoint) {
     if (!gpuDevice || !wgslCode) return;
     const module = gpuDevice.createShaderModule({ code: wgslCode });
-    computePipelines.set(handle, gpuDevice.createComputePipeline({ layout: 'auto', compute: { module, entryPoint: 'CSMain' } }));
+    computePipelines.set(handle, gpuDevice.createComputePipeline({ layout: 'auto', compute: { module, entryPoint: entryPoint || 'CSMain' } }));
 }
 
 export function destroyPipeline(handle) {

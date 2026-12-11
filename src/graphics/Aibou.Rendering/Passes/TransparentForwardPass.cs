@@ -1,0 +1,106 @@
+using Aibou.Rendering.RenderGraph;
+using Aibou.Rhi;
+
+namespace Aibou.Rendering.Passes;
+
+/// <summary>
+/// Renders alpha-blended and additive transparent geometry back-to-front into the HDR color target with read-only depth testing after indirect compositing.
+/// </summary>
+internal sealed class TransparentForwardPass(RendererOptions options) : IRenderPass
+{
+    private RenderGraphResourceId _hdrColor;
+    private RenderGraphResourceId _sceneDepth;
+    private RenderGraphResourceId _shadowMap;
+    private RenderGraphResourceId _iblAtlas;
+    private RenderGraphResourceId _giProbesA;
+    private RenderGraphResourceId _giProbesB;
+    private bool _hasShadow;
+    private bool _hasIbl;
+    private bool _hasGi;
+
+    /// <inheritdoc />
+    public string Name => "TransparentForwardPass";
+
+    /// <inheritdoc />
+    public RenderPassStage Stage => RenderPassStage.Lighting;
+
+    /// <inheritdoc />
+    public int Order => 30;
+
+    /// <inheritdoc />
+    public void Setup(RenderGraphBuilder builder)
+    {
+        _hdrColor = builder.FindTexture("HdrColor");
+        _sceneDepth = builder.FindTexture("SceneDepth");
+        builder.UseTexture(_hdrColor, RhiResourceState.RenderTarget);
+        builder.UseTexture(_sceneDepth, RhiResourceState.DepthWrite);
+
+        _hasShadow = true;
+        _shadowMap = builder.FindTexture("ShadowMap");
+        builder.UseTexture(_shadowMap, RhiResourceState.ShaderResource);
+
+        _hasIbl = options.EnableSky;
+        if (_hasIbl)
+        {
+            _iblAtlas = builder.FindTexture("IblAtlas");
+            builder.UseTexture(_iblAtlas, RhiResourceState.ShaderResource);
+        }
+
+        _hasGi = options.EnableProbeGi;
+        if (_hasGi)
+        {
+            _giProbesA = builder.FindTexture("GiProbesA");
+            _giProbesB = builder.FindTexture("GiProbesB");
+            builder.UseTexture(_giProbesA, RhiResourceState.ShaderResource);
+            builder.UseTexture(_giProbesB, RhiResourceState.ShaderResource);
+        }
+    }
+
+    /// <inheritdoc />
+    public void Execute(RenderGraphContext ctx)
+    {
+        if (!ctx.Renderer.HasTransparentDrawsInScene(ctx.Scene))
+            return;
+
+        var hdr = ctx.GetTexture(_hdrColor);
+        var depth = ctx.GetTexture(_sceneDepth);
+        var shadow = _hasShadow ? ctx.GetTexture(_shadowMap) : RhiTextureHandle.Invalid;
+        var ibl = _hasIbl ? ctx.GetTexture(_iblAtlas) : RhiTextureHandle.Invalid;
+        var gi = _hasGi
+            ? (ctx.Renderer.GiParity == 0 ? ctx.GetTexture(_giProbesA) : ctx.GetTexture(_giProbesB))
+            : RhiTextureHandle.Invalid;
+
+        uint w = ctx.Renderer.Options.Width;
+        uint h = ctx.Renderer.Options.Height;
+
+        ctx.Renderer.BindMainLightingTextures(ctx.CommandList, shadow, ibl, gi);
+        ctx.Renderer.SetTransparentRenderTargets(ctx.CommandList, hdr, depth);
+
+        if (ctx.Scene.ViewCount <= 0)
+        {
+            var defaultView = RenderView.FromCamera(in ctx.Scene.Camera);
+            ctx.CommandList.SetViewport(new RhiViewport(0, 0, w, h));
+            ctx.CommandList.SetScissor(new RhiScissorRect(0, 0, (int)w, (int)h));
+            ctx.Renderer.ExecuteTransparentDraws(ctx, in defaultView, viewBit: 1u);
+            return;
+        }
+
+        int viewCount = System.Math.Min(ctx.Scene.ViewCount, RenderScene.MaxViews);
+        for (int v = 0; v < viewCount; v++)
+        {
+            ref readonly var view = ref ctx.Scene.Views[v];
+            var vp = view.Viewport.Width > 0f && view.Viewport.Height > 0f
+                ? view.Viewport
+                : new RhiViewport(0, 0, w, h);
+            var scissor = new RhiScissorRect(
+                (int)vp.X,
+                (int)vp.Y,
+                (int)(vp.X + vp.Width),
+                (int)(vp.Y + vp.Height));
+
+            ctx.CommandList.SetViewport(in vp);
+            ctx.CommandList.SetScissor(in scissor);
+            ctx.Renderer.ExecuteTransparentDraws(ctx, in view, viewBit: 1u << v);
+        }
+    }
+}

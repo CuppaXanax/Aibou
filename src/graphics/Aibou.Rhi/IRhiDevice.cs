@@ -19,6 +19,15 @@ public interface IRhiDevice : IDisposable
 
     RhiPipelineHandle CreateGraphicsPipeline(RhiGraphicsPipelineDesc desc);
     RhiPipelineHandle CreateComputePipeline(RhiComputePipelineDesc desc);
+
+    /// <summary>
+    /// Creates a mesh-shader pipeline state object when <see cref="RhiDeviceCapabilities.MeshShaderTier"/> is at least <c>1</c>.
+    /// </summary>
+    /// <param name="desc">The mesh pipeline descriptor.</param>
+    /// <returns>The created pipeline handle.</returns>
+    RhiPipelineHandle CreateMeshPipeline(RhiMeshPipelineDesc desc) =>
+        throw new NotSupportedException($"Backend '{BackendName}' does not support mesh shader pipelines.");
+
     void DestroyPipeline(RhiPipelineHandle handle);
 
     BindlessDescriptorIndex GetBindlessIndex(RhiBufferHandle handle);

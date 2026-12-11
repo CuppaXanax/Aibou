@@ -1,0 +1,69 @@
+#pragma once
+#include "../Surface.wgsli"
+#include "Ibl.wgsli"
+#include "ProbeGi.wgsli"
+#include "LocalLights.wgsli"
+
+struct ShadeResult {
+    DirectColor : vec3<f32>,
+    IndirectColor : vec3<f32>,
+};
+
+fn shadePbrSurface(
+    s : SurfaceOutput,
+    worldPos : vec3<f32>,
+    V : vec3<f32>,
+    L : vec3<f32>,
+    shadowFactor : f32) -> ShadeResult {
+    var res : ShadeResult;
+    let N = normalize(s.Normal);
+    let H = normalize(V + L);
+    let NdotL = dot(N, L);
+    let NdotV = max(dot(N, V), 0.001);
+    let NdotH = max(dot(N, H), 0.0);
+
+    let metallic = clamp(s.Metallic, 0.0, 1.0);
+    let roughness = clamp(s.Roughness, 0.04, 1.0);
+    let F0 = mix(vec3<f32>(0.04), s.BaseColor, metallic);
+    let F = F0 + (vec3<f32>(1.0) - F0) * pow(1.0 - max(dot(H, V), 0.0), 5.0);
+
+    let a = roughness * roughness;
+    let a2 = a * a;
+    let denom = (NdotH * NdotH * (a2 - 1.0) + 1.0);
+    let D = a2 / max(3.14159265 * denom * denom, 0.0001);
+
+    let kp = roughness + 1.0;
+    let k = (kp * kp) / 8.0;
+    let G = (NdotV / (NdotV * (1.0 - k) + k)) * (max(NdotL, 0.0) / (max(NdotL, 0.0) * (1.0 - k) + k));
+
+    let specular = (D * G * F) / max(4.0 * NdotV * max(NdotL, 0.001), 0.001);
+    let kD = (vec3<f32>(1.0) - F) * (1.0 - metallic);
+    res.DirectColor = (kD * s.BaseColor / 3.14159265 + specular) * frameConst.LightColor.rgb * frameConst.LightColor.w * max(NdotL, 0.0) * shadowFactor;
+    res.DirectColor = res.DirectColor + evaluateLocalLights(worldPos, N, s.BaseColor) + s.Emissive;
+
+    var diffuseIrr : vec3<f32>;
+    if ((lightingConst.TexIndices.w & 2u) != 0u) {
+        diffuseIrr = evalSh9(N);
+    } else {
+        let skyColor = vec3<f32>(0.28, 0.36, 0.52);
+        let groundColor = vec3<f32>(0.16, 0.14, 0.14);
+        diffuseIrr = mix(groundColor, skyColor, N.y * 0.5 + 0.5) * 3.14159265;
+    }
+    if ((lightingConst.TexIndices.w & 4u) != 0u) {
+        diffuseIrr = diffuseIrr + sampleProbeGi(worldPos, N) * lightingConst.SkyParams.z;
+    }
+
+    let kDIndirect = (vec3<f32>(1.0) - F0) * (1.0 - metallic);
+    let diffuseIndirect = kDIndirect * (s.BaseColor / 3.14159265) * diffuseIrr;
+
+    var specIndirect = vec3<f32>(0.0);
+    if ((lightingConst.TexIndices.w & 2u) != 0u && lightingConst.TexIndices.y != 0xFFFFFFFFu) {
+        let R = reflect(-V, N);
+        let specEnv = sampleIblAtlas(R, roughness) * lightingConst.SkyParams.y;
+        let brdf = envBrdfApprox(roughness, NdotV);
+        specIndirect = specEnv * (F0 * brdf.x + vec3<f32>(brdf.y));
+    }
+
+    res.IndirectColor = (diffuseIndirect + specIndirect) * s.Occlusion;
+    return res;
+}

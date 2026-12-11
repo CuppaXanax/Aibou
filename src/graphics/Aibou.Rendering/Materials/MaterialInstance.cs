@@ -1,0 +1,216 @@
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using Aibou.Rendering.Shaders;
+using Aibou.Rhi;
+
+namespace Aibou.Rendering.Materials;
+
+/// <summary>
+/// Represents a mutable render-side material instance supporting zero-allocation parameter updates and precomputed permutation keys.
+/// </summary>
+public sealed class MaterialInstance
+{
+    private readonly ShaderPermutationKey[] _passKeys = new ShaderPermutationKey[5];
+
+    /// <summary>
+    /// Backing GPU parameter block uploaded into per-draw root constants.
+    /// </summary>
+    public MaterialGpuParams Params;
+
+    /// <summary>
+    /// Backing custom scalar buffer uploaded into <c>FrameConstants.MaterialCustom</c>.
+    /// </summary>
+    public MaterialCustomArray CustomData;
+
+    /// <summary>
+    /// Gets the parent material template.
+    /// </summary>
+    public MaterialTemplate Template { get; }
+
+    /// <summary>
+    /// Gets or sets the base render state for this material instance.
+    /// </summary>
+    public RenderStateKey RenderState { get; set; }
+
+    /// <summary>
+    /// Gets the active material-level shader feature flags.
+    /// </summary>
+    public ShaderFeatureFlags Features { get; private set; }
+
+    /// <summary>
+    /// Gets the monotonically incremented mutation counter for this instance.
+    /// </summary>
+    public uint Version { get; private set; }
+
+    /// <summary>
+    /// Gets the bound base color texture handle.
+    /// </summary>
+    public RhiTextureHandle BaseColorTexture { get; private set; }
+
+    /// <summary>
+    /// Gets the bound tangent-space normal map texture handle.
+    /// </summary>
+    public RhiTextureHandle NormalTexture { get; private set; }
+
+    /// <summary>
+    /// Gets the bound emissive texture handle.
+    /// </summary>
+    public RhiTextureHandle EmissiveTexture { get; private set; }
+
+    /// <summary>
+    /// Gets the bound metallic-roughness texture handle.
+    /// </summary>
+    public RhiTextureHandle MetalRoughTexture { get; private set; }
+
+    /// <summary>
+    /// Initializes a new <see cref="MaterialInstance"/> from the specified template.
+    /// </summary>
+    /// <param name="template">The parent material template.</param>
+    /// <param name="features">Initial material-level feature flags.</param>
+    /// <param name="renderState">Initial render state key.</param>
+    public MaterialInstance(
+        MaterialTemplate template,
+        ShaderFeatureFlags features = ShaderFeatureFlags.None,
+        RenderStateKey? renderState = null)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+        Template = template;
+        Params = template.DefaultParams;
+        Features = features & template.SupportedFeatures;
+        RenderState = renderState ?? RenderStateKey.Create(
+            RhiCullMode.None,
+            RhiBlendMode.Opaque,
+            RhiDepthMode.ReadWriteLessEqual);
+        RecomputePassKeys();
+    }
+
+    /// <summary>
+    /// Sets a scalar parameter in place without managed allocations.
+    /// </summary>
+    /// <param name="id">The parameter identifier resolved via <see cref="MaterialTemplate.TryGetParameterId"/>.</param>
+    /// <param name="value">The new floating-point value.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void SetScalar(MaterialParamId id, float value)
+    {
+        if (!id.IsValid) return;
+
+        if (id.Kind == MaterialParamKind.Scalar)
+        {
+            ref byte baseRef = ref Unsafe.As<MaterialGpuParams, byte>(ref Params);
+            Unsafe.WriteUnaligned(ref Unsafe.Add(ref baseRef, id.ByteOffset), value);
+            Version++;
+        }
+        else if (id.Kind == MaterialParamKind.CustomScalar && (uint)id.Index < 16u)
+        {
+            ref byte baseRef = ref Unsafe.As<MaterialCustomArray, byte>(ref CustomData);
+            Unsafe.WriteUnaligned(ref Unsafe.Add(ref baseRef, id.ByteOffset), value);
+            Version++;
+        }
+    }
+
+    /// <summary>
+    /// Sets a 4-component color or vector parameter in place without managed allocations.
+    /// </summary>
+    /// <param name="id">The parameter identifier resolved via <see cref="MaterialTemplate.TryGetParameterId"/>.</param>
+    /// <param name="value">The new color or vector value.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void SetColor(MaterialParamId id, Vector4 value)
+    {
+        if (!id.IsValid || id.Kind != MaterialParamKind.Color) return;
+
+        ref byte baseRef = ref Unsafe.As<MaterialGpuParams, byte>(ref Params);
+        if (id.Index == 1)
+        {
+            // Preserve alphaCutoff in W when setting RGB emissive unless caller explicitly targets EmissiveCutoff
+            float existingCutoff = Params.EmissiveCutoff.W;
+            var merged = new Vector4(value.X, value.Y, value.Z, existingCutoff);
+            Unsafe.WriteUnaligned(ref Unsafe.Add(ref baseRef, id.ByteOffset), merged);
+        }
+        else
+        {
+            Unsafe.WriteUnaligned(ref Unsafe.Add(ref baseRef, id.ByteOffset), value);
+        }
+        Version++;
+    }
+
+    /// <summary>
+    /// Binds a texture handle and its bindless descriptor index to the specified material slot without managed allocations.
+    /// </summary>
+    /// <param name="slot">The target texture slot.</param>
+    /// <param name="texture">The RHI texture handle.</param>
+    /// <param name="bindlessIndex">The bindless SRV index, or <see cref="uint.MaxValue"/> when unbound.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void SetTexture(MaterialTextureSlot slot, RhiTextureHandle texture, uint bindlessIndex)
+    {
+        switch (slot)
+        {
+            case MaterialTextureSlot.BaseColor:
+                BaseColorTexture = texture;
+                Params.BaseTex = bindlessIndex;
+                break;
+            case MaterialTextureSlot.Normal:
+                NormalTexture = texture;
+                Params.NormalTex = bindlessIndex;
+                break;
+            case MaterialTextureSlot.Emissive:
+                EmissiveTexture = texture;
+                Params.EmissiveTex = bindlessIndex;
+                break;
+            case MaterialTextureSlot.MetalRough:
+                MetalRoughTexture = texture;
+                Params.MetalRoughTex = bindlessIndex;
+                break;
+        }
+        Version++;
+    }
+
+    /// <summary>
+    /// Enables or disables a material-level shader feature and recomputes cached pass permutation keys.
+    /// </summary>
+    /// <param name="feature">The feature bit(s) to toggle.</param>
+    /// <param name="enabled"><see langword="true"/> to enable the feature; <see langword="false"/> to disable it.</param>
+    public void SetFeature(ShaderFeatureFlags feature, bool enabled)
+    {
+        ShaderFeatureFlags next = enabled
+            ? (Features | feature) & Template.SupportedFeatures
+            : Features & ~feature;
+
+        if (next == Features) return;
+        Features = next;
+        RecomputePassKeys();
+        Version++;
+    }
+
+    /// <summary>
+    /// Returns the normalized <see cref="ShaderPermutationKey"/> for the requested pass and per-draw feature flags without allocating.
+    /// </summary>
+    /// <param name="pass">The rendering pass.</param>
+    /// <param name="drawFeatures">Additional per-draw features (for example <see cref="ShaderFeatureFlags.Skinned"/>).</param>
+    /// <returns>The normalized permutation key.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ShaderPermutationKey GetPermutationKey(ShaderPassId pass, ShaderFeatureFlags drawFeatures = ShaderFeatureFlags.None)
+    {
+        if (drawFeatures == ShaderFeatureFlags.None)
+        {
+            return _passKeys[(int)pass];
+        }
+
+        return ShaderPermutationKey.Normalize(
+            Features | drawFeatures,
+            Template.ShadingModel,
+            Template.SupportedFeatures,
+            pass);
+    }
+
+    private void RecomputePassKeys()
+    {
+        for (int i = 0; i < _passKeys.Length; i++)
+        {
+            _passKeys[i] = ShaderPermutationKey.Normalize(
+                Features,
+                Template.ShadingModel,
+                Template.SupportedFeatures,
+                (ShaderPassId)i);
+        }
+    }
+}

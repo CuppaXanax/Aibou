@@ -7,7 +7,7 @@ obj/
 .vs/
 
 # Downloaded third-party sample assets & frame dumps
-assets/
+/assets/
 *.ppm
 
 # Benchmark & code coverage outputs
