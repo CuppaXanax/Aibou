@@ -11,6 +11,7 @@ using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
+using Aibou.Runtime;
 
 namespace Aibou.Benchmarks;
 
@@ -255,6 +256,7 @@ public static class ShaderShowcaseWindowRunner
                 o.EnableProbeGi = true;
                 o.EnableTemporalJitter = false;
             })
+            .AddRuntime()
             .Build();
 
         host.Start();
@@ -360,20 +362,21 @@ public static class ShaderShowcaseWindowRunner
         float simTime = 0f;
 
         var sw = Stopwatch.StartNew();
-        double lastTime = 0;
         double lastHud = 0;
 
         Console.WriteLine("Aibou Shader Showcase Running!");
         Console.WriteLine("  [1] Cosmic Nebula Orb  |  [2] Soap-Bubble Iridescence  |  [3] Portal Event-Horizon  |  [4] Molten Geode");
-        Console.WriteLine("  [W/S] Zoom  |  [Left-Drag] Orbit  |  [SPACE] Pause  |  [ESC] Exit");
+        Console.WriteLine("  [W/S/Wheel] Zoom  |  [Left-Drag] Orbit  |  [SPACE] Pause  |  [ESC] Exit");
 
-        while (!window.IsClosing && window.PumpEvents())
+        host.RunWithWindow(dtSec =>
         {
-            double now = sw.Elapsed.TotalSeconds;
-            float dt = (float)System.Math.Clamp(now - lastTime, 0.0001, 0.05);
-            lastTime = now;
+            float dt = (float)System.Math.Clamp(dtSec, 0.0001, 0.05);
 
-            if (input.IsKeyDown(KeyCode.Escape)) break;
+            if (input.WasKeyPressed(KeyCode.Escape))
+            {
+                window.Dispose();
+                return;
+            }
             if (input.IsKeyDown(KeyCode.D1)) preset = 0;
             if (input.IsKeyDown(KeyCode.D2)) preset = 1;
             if (input.IsKeyDown(KeyCode.D3)) preset = 2;
@@ -387,6 +390,8 @@ public static class ShaderShowcaseWindowRunner
                 distance = MathF.Max(2.5f, distance - 3.5f * dt);
             if (input.IsKeyDown(KeyCode.S) || input.IsKeyDown(KeyCode.Down))
                 distance = MathF.Min(12.0f, distance + 3.5f * dt);
+            if (MathF.Abs(input.ScrollWheelDelta) > 0.001f)
+                distance = System.Math.Clamp(distance - input.ScrollWheelDelta * 0.45f, 2.5f, 12.0f);
 
             if (input.IsMouseButtonDown(MouseButton.Left))
             {
@@ -432,8 +437,7 @@ public static class ShaderShowcaseWindowRunner
                 MathF.Cos(yaw) * cp * distance);
             renderer.Scene.Camera.Target = orbCenter;
 
-            host.RunFrames(1);
-
+            double now = sw.Elapsed.TotalSeconds;
             if (now - lastHud >= 1.0)
             {
                 lastHud = now;
@@ -448,7 +452,7 @@ public static class ShaderShowcaseWindowRunner
                 double fps = gpuMs > 0.01 ? 1000.0 / gpuMs : 0.0;
                 Console.WriteLine($"  [Shader] Preset={name,-24} | GPU={gpuMs,5:F2}ms ({fps,4:F0} FPS)");
             }
-        }
+        });
 
         rhi.WaitIdle();
     }
