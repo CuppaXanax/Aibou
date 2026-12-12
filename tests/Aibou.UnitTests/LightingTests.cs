@@ -36,9 +36,11 @@ public sealed class LightingTests
     [Fact]
     public void LightingConstantBlock_Layout_MatchesHlslAndWgsl()
     {
-        Assert.Equal(688, Unsafe.SizeOf<LightingConstantBlock>());
-        Assert.Equal(1424, Unsafe.SizeOf<FrameConstantBlock>());
-        Assert.Equal(1408, (int)Marshal.OffsetOf<FrameConstantBlock>(nameof(FrameConstantBlock.ScreenParams)));
+        Assert.Equal(1712, Unsafe.SizeOf<LightingConstantBlock>());
+        Assert.Equal(400, Unsafe.SizeOf<FrameConstantBlock>());
+        Assert.Equal(384, (int)Marshal.OffsetOf<FrameConstantBlock>(nameof(FrameConstantBlock.ScreenParams)));
+        Assert.True(Unsafe.SizeOf<FrameConstantUploadBlock>() <= 1024,
+            $"Expected FrameConstantUploadBlock <= 1024 bytes after moving LocalLights to b2, got {Unsafe.SizeOf<FrameConstantUploadBlock>()}.");
 
         Assert.Equal(0, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.CascadeViewProj)));
         Assert.Equal(256, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.CascadeSplits)));
@@ -60,6 +62,7 @@ public sealed class LightingTests
         Assert.Equal(640, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.TexIndices)));
         Assert.Equal(656, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.RsmTexIndices)));
         Assert.Equal(672, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.SceneDepthTex)));
+        Assert.Equal(688, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.LocalLights)));
 
         string[] expectedFields =
         [
@@ -82,7 +85,8 @@ public sealed class LightingTests
             "GiGridDims",
             "TexIndices",
             "RsmTexIndices",
-            "SceneDepthTex"
+            "SceneDepthTex",
+            "LocalLights"
         ];
 
         string mainWgsl = BuiltInShaders.MainSceneWgsl;
@@ -90,6 +94,15 @@ public sealed class LightingTests
 
         AssertStructFields(mainWgsl, "LightingConstants", expectedFields);
         AssertStructFields(lightingWgsl, "LightingConstants", expectedFields);
+    }
+
+    [Fact]
+    public void RendererOptions_RsmUpdateInterval_DefaultsToOne_AndFrameUploadBlockFits1024Bytes()
+    {
+        var options = new RendererOptions();
+        Assert.Equal(1u, options.RsmUpdateInterval);
+        Assert.Equal(1712, Unsafe.SizeOf<LightingConstantBlock>());
+        Assert.True(Unsafe.SizeOf<FrameConstantUploadBlock>() <= 1024);
     }
 
     private static void AssertStructFields(string wgsl, string structName, string[] expectedFields)

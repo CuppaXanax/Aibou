@@ -33,8 +33,8 @@ internal sealed class SceneDrawDispatcher : IDisposable
     private readonly uint[] _rootConstScratch = new uint[40];
     private readonly RhiBufferHandle[] _frameCbSlots = new RhiBufferHandle[3];
     private readonly RhiBufferHandle[] _lightingCbSlots = new RhiBufferHandle[3];
-    private const ulong FrameCbStride = 1792;
-    private const ulong LightingCbStride = 768;
+    private const ulong FrameCbStride = 768;
+    private const ulong LightingCbStride = 2048;
     private int _frameDrawCursor;
     private int _currentFrameSlot;
     private bool _useCustomMainOverride;
@@ -422,35 +422,7 @@ internal sealed class SceneDrawDispatcher : IDisposable
             RendererSubsystem.SetMorphWeights(ref fcbUpload, morphCurr, morphPrev, morph0, gpuMesh.MorphTargetCount);
             SetNprFrameConstants(ref fcbUpload, in inst, mesh, matInst, view.Viewport);
 
-            int localLightTotal = 0;
-            if (!shadowOnly)
-            {
-                int ptCount = System.Math.Min(ctx.Scene.PointLightCount, RenderScene.MaxLocalLights);
-                for (int p = 0; p < ptCount && localLightTotal < RenderScene.MaxLocalLights; p++)
-                {
-                    ref readonly var pl = ref ctx.Scene.PointLights[p];
-                    fcbUpload.Frame.LocalLights[localLightTotal++] = new LocalLightGpuData
-                    {
-                        PositionAndRange = new Vector4(pl.Position, pl.Range),
-                        ColorAndIntensity = new Vector4(pl.Color, pl.Intensity),
-                        DirectionAndType = Vector4.Zero,
-                        SpotAngles = Vector4.Zero
-                    };
-                }
-
-                int spCount = System.Math.Min(ctx.Scene.SpotLightCount, RenderScene.MaxLocalLights);
-                for (int s = 0; s < spCount && localLightTotal < RenderScene.MaxLocalLights; s++)
-                {
-                    ref readonly var sl = ref ctx.Scene.SpotLights[s];
-                    fcbUpload.Frame.LocalLights[localLightTotal++] = new LocalLightGpuData
-                    {
-                        PositionAndRange = new Vector4(sl.Position, sl.Range),
-                        ColorAndIntensity = new Vector4(sl.Color, sl.Intensity),
-                        DirectionAndType = new Vector4(sl.Direction, 1f),
-                        SpotAngles = new Vector4(sl.InnerCosAngle, sl.OuterCosAngle, 0f, 0f)
-                    };
-                }
-            }
+            int localLightTotal = shadowOnly ? 0 : _lightingBuilder.LocalLightCount;
             fcbUpload.Frame.LocalLightCounts = new Vector4(localLightTotal, noMotion ? 1f : 0f, (float)ctx.TotalTimeSeconds, 0f);
 
             int drawSlot = _frameDrawCursor++;
@@ -830,32 +802,7 @@ internal sealed class SceneDrawDispatcher : IDisposable
             RendererSubsystem.SetMorphWeights(ref fcbUpload, morphCurr, morphPrev, morph0, gpuMesh.MorphTargetCount);
             SetNprFrameConstants(ref fcbUpload, in inst, mesh, matInst, view.Viewport);
 
-            int localLightTotal = 0;
-            int ptCount = System.Math.Min(ctx.Scene.PointLightCount, RenderScene.MaxLocalLights);
-            for (int p = 0; p < ptCount && localLightTotal < RenderScene.MaxLocalLights; p++)
-            {
-                ref readonly var pl = ref ctx.Scene.PointLights[p];
-                fcbUpload.Frame.LocalLights[localLightTotal++] = new LocalLightGpuData
-                {
-                    PositionAndRange = new Vector4(pl.Position, pl.Range),
-                    ColorAndIntensity = new Vector4(pl.Color, pl.Intensity),
-                    DirectionAndType = Vector4.Zero,
-                    SpotAngles = Vector4.Zero
-                };
-            }
-            int spCount = System.Math.Min(ctx.Scene.SpotLightCount, RenderScene.MaxLocalLights);
-            for (int sp = 0; sp < spCount && localLightTotal < RenderScene.MaxLocalLights; sp++)
-            {
-                ref readonly var sl = ref ctx.Scene.SpotLights[sp];
-                fcbUpload.Frame.LocalLights[localLightTotal++] = new LocalLightGpuData
-                {
-                    PositionAndRange = new Vector4(sl.Position, sl.Range),
-                    ColorAndIntensity = new Vector4(sl.Color, sl.Intensity),
-                    DirectionAndType = new Vector4(sl.Direction, 1f),
-                    SpotAngles = new Vector4(sl.InnerCosAngle, sl.OuterCosAngle, 0f, 0f)
-                };
-            }
-            fcbUpload.Frame.LocalLightCounts = new Vector4(localLightTotal, 1f, (float)ctx.TotalTimeSeconds, 0f);
+            fcbUpload.Frame.LocalLightCounts = new Vector4(_lightingBuilder.LocalLightCount, 1f, (float)ctx.TotalTimeSeconds, 0f);
 
             int drawSlot = _frameDrawCursor++;
             ulong cbOffset = (ulong)drawSlot * FrameCbStride;

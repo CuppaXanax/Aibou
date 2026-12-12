@@ -11,7 +11,7 @@ namespace Aibou.Rendering;
 internal struct FrameConstantUploadBlock
 {
     /// <summary>
-    /// Standard per-draw frame constants (1424 bytes).
+    /// Standard per-draw frame constants (400 bytes).
     /// </summary>
     public FrameConstantBlock Frame;
 

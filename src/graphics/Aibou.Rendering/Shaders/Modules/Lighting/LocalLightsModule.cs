@@ -12,7 +12,7 @@ namespace Aibou.Rendering.Shaders.Modules.Lighting;
 [ShaderModule("Aibou/Lighting/LocalLights")]
 internal static partial class LocalLightsModule
 {
-    /// <summary>The maximum number of local lights in <see cref="BindingsModule.FrameConstants.LocalLights"/>.</summary>
+    /// <summary>The maximum number of local lights in <see cref="BindingsModule.LightingConstants.LocalLights"/>.</summary>
     internal const uint MaxLocalLights = 16u;
 
     /// <summary>
@@ -31,7 +31,7 @@ internal static partial class LocalLightsModule
         uint localCount = Min((uint)frameConst.LocalLightCounts.x, MaxLocalLights);
         for (uint li = 0u; li < localCount; li++)
         {
-            LocalLightData light = frameConst.LocalLights[li];
+            LocalLightData light = lightingConst.LocalLights[li];
             Float3 toLight = light.PositionAndRange.xyz - worldPos;
             float dist = Length(toLight);
             float range = Max(light.PositionAndRange.w, 0.001f);
@@ -68,7 +68,7 @@ internal static partial class LocalLightsModule
         uint count = Min((uint)frameConst.LocalLightCounts.x, MaxLocalLights);
         for (uint li = 0u; li < count; li++)
         {
-            LocalLightData light = frameConst.LocalLights[li];
+            LocalLightData light = lightingConst.LocalLights[li];
             Float3 delta = light.PositionAndRange.xyz - worldPos;
             float dist = Length(delta);
             float range = Max(light.PositionAndRange.w, 0.001f);

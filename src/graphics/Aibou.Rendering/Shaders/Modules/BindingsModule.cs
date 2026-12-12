@@ -335,7 +335,7 @@ internal static partial class BindingsModule
                 return SampleMaterialTexture(drawConst.CustomTex0, uv);
             }
         }
-    /// <summary>One point or spot light in <see cref="FrameConstants.LocalLights"/>.</summary>
+    /// <summary>One point or spot light in <see cref="LightingConstants.LocalLights"/>.</summary>
     internal struct LocalLightData
     {
         /// <summary>The world position (xyz) and range (w).</summary>
@@ -450,10 +450,6 @@ internal static partial class BindingsModule
 
         /// <summary>The local light count (x), the no-motion-vectors flag (y), and the time in seconds (z).</summary>
         public Float4 LocalLightCounts;
-
-        /// <summary>The local lights.</summary>
-        [ArrayLength(16)]
-        public GpuArray<LocalLightData> LocalLights;
 
         /// <summary>Inverse render-target dimensions (xy) and render-target dimensions (zw).</summary>
         public Float4 ScreenParams;
@@ -578,5 +574,9 @@ internal static partial class BindingsModule
 
         /// <summary>Linear scene depth bindless index in x; max value when disabled.</summary>
         public UInt4 SceneDepthTex;
+
+        /// <summary>Per-frame point and spot lights.</summary>
+        [ArrayLength(16)]
+        public GpuArray<LocalLightData> LocalLights;
     }
 }

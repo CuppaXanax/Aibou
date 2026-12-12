@@ -24,7 +24,7 @@ public static class AnimeCrowdBenchmarkRunner
     public static async Task RunAsync(string? tracePath = null)
     {
         Console.WriteLine("=== Aibou Full-Stack Anime/NPR Crowd Stress Benchmark (Direct3D 12) ===");
-        Console.WriteLine("Stack: 4x CSM + Sky/IBL + GTAO + ProbeGI + DepthPrePass + HairShadow + Outlines + EdgeLines + Bloom + FXAA");
+        Console.WriteLine("Stack: 4x CSM + Sky/IBL + GTAO + ProbeGI (RsmUpdateInterval=4) + DepthPrePass + HairShadow + Outlines + EdgeLines + Bloom + FXAA");
         Console.WriteLine($"{"Scenario",-28} | {"Chars",5} | {"Prims",5} | {"CPU avg",8} | {"CPU p99",8} | {"GPU ms",7} | {"FPS",5} | {"Drop(D/S)",9} | {"Alloc/60f",10}");
         Console.WriteLine(new string('-', 108));
 
@@ -56,6 +56,7 @@ public static class AnimeCrowdBenchmarkRunner
                 o.Height = height;
                 o.MaxSceneInstances = maxInstances;
                 o.MaxDrawsPerFrame = maxDraws;
+                o.RsmUpdateInterval = 4;
                 o.UseGlobalIllumination(true)
                  .UseStylizedNpr(screenSpaceOutlines: true)
                  .UsePostProcessing(bloom: true, fxaa: true);

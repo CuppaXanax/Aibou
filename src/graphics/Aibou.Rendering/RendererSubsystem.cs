@@ -80,6 +80,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
     /// <summary>Gets CPU timings for the latest frame and GPU timings for the most recently completed GPU frame.</summary>
     public ReadOnlySpan<RenderPassProfileEntry> LastPassProfiles => _renderGraph.LastPassProfiles;
     internal int GiParity { get; private set; }
+    internal bool UpdateGiThisFrame { get; private set; }
     internal uint GiAtlasWidth => _lightingBuilder.GiAtlasWidth;
     internal uint GiAtlasHeight => _lightingBuilder.GiAtlasHeight;
 
@@ -329,6 +330,16 @@ public sealed class RendererSubsystem : IEngineSubsystem
         }
         var cmd = _device.AcquireCommandList(RhiQueueType.Graphics);
 
+        bool updateGi = _options.UseDefault3DPasses && _options.EnableProbeGi
+            && (_giFrameCount == 0 || context.FrameIndex == 0
+                || _options.RsmUpdateInterval <= 1
+                || (context.FrameIndex % _options.RsmUpdateInterval) == 0);
+        UpdateGiThisFrame = updateGi;
+        if (updateGi && _giFrameCount > 0)
+        {
+            GiParity ^= 1;
+        }
+
         _renderGraph.BeginFrame();
         var backBuffer = _device.GetBackBufferTexture();
         _renderGraph.ImportExternalTexture(
@@ -349,9 +360,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
                 $"[Aibou.Rendering] Frame dropped {DrawsDroppedLastFrame} draw(s) after hitting RendererOptions.MaxDrawsPerFrame ({_options.MaxDrawsPerFrame}). Raise MaxDrawsPerFrame or cull/batch draws to avoid missing geometry.");
         }
 
-        if (_options.UseDefault3DPasses && _options.EnableProbeGi)
+        if (updateGi)
         {
-            GiParity ^= 1;
             _giFrameCount++;
         }
     }

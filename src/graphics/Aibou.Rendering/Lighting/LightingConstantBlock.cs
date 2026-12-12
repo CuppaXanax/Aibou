@@ -4,9 +4,9 @@ using System.Runtime.InteropServices;
 namespace Aibou.Rendering.Lighting;
 
 /// <summary>
-/// Defines the per-frame constant buffer layout bound to root slot 8 (<c>b2, space0</c> in HLSL and <c>@group(0) @binding(4)</c> / <c>@binding(1)</c> in WGSL) for cascaded shadows, sky atmosphere, IBL, and probe global illumination.
+/// Defines the per-frame constant buffer layout bound to root slot 8 (<c>b2, space0</c> in HLSL and <c>@group(0) @binding(4)</c> / <c>@binding(1)</c> in WGSL) for cascaded shadows, sky atmosphere, IBL, probe global illumination, and local lights.
 /// </summary>
-[StructLayout(LayoutKind.Sequential, Size = 688)]
+[StructLayout(LayoutKind.Sequential, Size = 1712)]
 internal struct LightingConstantBlock
 {
     /// <summary>Transposed light-space view-projection matrices for cascades 0 through 3.</summary>
@@ -68,4 +68,7 @@ internal struct LightingConstantBlock
 
     /// <summary>Linear scene-depth copy (x) and hair-shadow mask (y) bindless indices; max value disables each.</summary>
     public UInt4 SceneDepthTex;
+
+    /// <summary>Per-frame point and spot lights (16 × 64 bytes = 1,024 bytes).</summary>
+    public LocalLightArray LocalLights;
 }

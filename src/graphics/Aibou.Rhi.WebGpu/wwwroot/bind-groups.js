@@ -35,10 +35,10 @@ export function getOrCreateMainGroup0BindGroup(cbHandle, boneHandle, prevBoneHan
     if (!ringBuf || !cbBuf || !boneBuf || !prevBoneBuf || !lightBuf || !morphBuf || !normalBuf || !state.gpuDevice || !state.mainGroup0Layout)
         return null;
     const ringSize = Math.min(state.bufferSizes.get(state.rootConstantRingHandle) || 256, 256);
-    const cbSize = Math.min(state.bufferSizes.get(cbHandle) || 1792, 1792);
+    const cbSize = Math.min(state.bufferSizes.get(cbHandle) || 768, 768);
     const boneSize = Math.min(state.bufferSizes.get(boneHandle) || 32768, 32768);
     const prevBoneSize = Math.min(state.bufferSizes.get(prevBoneHandle) || 32768, 32768);
-    const lightSize = lcbKey !== 0 ? Math.min(state.bufferSizes.get(lcbKey) || 768, 768) : 768;
+    const lightSize = lcbKey !== 0 ? Math.min(state.bufferSizes.get(lcbKey) || 2048, 2048) : 2048;
     bg = state.gpuDevice.createBindGroup({
         layout: state.mainGroup0Layout,
         entries: [
@@ -124,7 +124,7 @@ export function getOrCreateFullscreenGroup0BindGroup(lightingCbHandle) {
     if (!ringBuf || !lightBuf || !state.gpuDevice || !state.fullscreenGroup0Layout)
         return null;
     const ringSize = Math.min(state.bufferSizes.get(state.rootConstantRingHandle) || 256, 256);
-    const lightSize = lcbKey !== 0 ? Math.min(state.bufferSizes.get(lcbKey) || 768, 768) : 768;
+    const lightSize = lcbKey !== 0 ? Math.min(state.bufferSizes.get(lcbKey) || 2048, 2048) : 2048;
     bg = state.gpuDevice.createBindGroup({
         layout: state.fullscreenGroup0Layout,
         entries: [

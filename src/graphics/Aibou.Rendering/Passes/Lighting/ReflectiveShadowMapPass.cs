@@ -41,6 +41,9 @@ internal sealed class ReflectiveShadowMapPass(uint size) : IRenderPass, IDisposa
 
     public void Execute(RenderGraphContext ctx)
     {
+        if (!ctx.Renderer.UpdateGiThisFrame)
+            return;
+
         ctx.Renderer.Draws.ExecuteRsmDraws(
             ctx,
             ctx.GetTexture(_rsmAlbedo),

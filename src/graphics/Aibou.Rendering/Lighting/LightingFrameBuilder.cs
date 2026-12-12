@@ -32,6 +32,7 @@ internal sealed class LightingFrameBuilder
     public int GiDimZ;
     public uint GiAtlasWidth;
     public uint GiAtlasHeight;
+    public int LocalLightCount;
 
     /// <summary>
     /// Updates all per-frame lighting parameters and populates <paramref name="block"/> in place.
@@ -132,6 +133,35 @@ internal sealed class LightingFrameBuilder
         if (options.EnableSsao) flags |= 8u;
         block.TexIndices = new UInt4(uint.MaxValue, uint.MaxValue, uint.MaxValue, flags);
         block.RsmTexIndices = new UInt4(uint.MaxValue, uint.MaxValue, uint.MaxValue, options.RsmSize);
+
+        // 4. Local point and spot lights (uploaded once per frame in LightingConstants)
+        int localLightTotal = 0;
+        int ptCount = System.Math.Min(scene.PointLightCount, RenderScene.MaxLocalLights);
+        for (int p = 0; p < ptCount && localLightTotal < RenderScene.MaxLocalLights; p++)
+        {
+            ref readonly var pl = ref scene.PointLights[p];
+            block.LocalLights[localLightTotal++] = new LocalLightGpuData
+            {
+                PositionAndRange = new Vector4(pl.Position, pl.Range),
+                ColorAndIntensity = new Vector4(pl.Color, pl.Intensity),
+                DirectionAndType = Vector4.Zero,
+                SpotAngles = Vector4.Zero
+            };
+        }
+
+        int spCount = System.Math.Min(scene.SpotLightCount, RenderScene.MaxLocalLights);
+        for (int s = 0; s < spCount && localLightTotal < RenderScene.MaxLocalLights; s++)
+        {
+            ref readonly var sl = ref scene.SpotLights[s];
+            block.LocalLights[localLightTotal++] = new LocalLightGpuData
+            {
+                PositionAndRange = new Vector4(sl.Position, sl.Range),
+                ColorAndIntensity = new Vector4(sl.Color, sl.Intensity),
+                DirectionAndType = new Vector4(sl.Direction, 1f),
+                SpotAngles = new Vector4(sl.InnerCosAngle, sl.OuterCosAngle, 0f, 0f)
+            };
+        }
+        LocalLightCount = localLightTotal;
     }
 
     private void BuildRsmMatrix(in IrradianceVolumeDesc vol, in Matrix4x4 lightView, uint rsmSize, float casterExt)

@@ -79,13 +79,17 @@ internal static partial class OutlineShader
         }
         float viewDepth = Max(Dot(input.WorldPos - frameConst.CameraPos.xyz,
             lightingConst.CameraForward.xyz), 0.001f);
-        Float3 radiance = frameConst.LightColor.xyz * frameConst.LightColor.w;
-        float shadow = SampleShadowCascade(input.WorldPos, input.WorldNormal, viewDepth);
-        Float3 lighting = radiance * (shadow / 3.14159265f)
-            + EvaluateDiffuseIrradiance(input.WorldPos, input.WorldNormal) / 3.14159265f;
+        float lightingMix = Saturate(frameConst.HairSpecColor.w);
+        Float3 ink = input.Ink;
+        if (lightingMix > 0.001f)
+        {
+            Float3 radiance = frameConst.LightColor.xyz * frameConst.LightColor.w;
+            float shadow = SampleShadowCascade(input.WorldPos, input.WorldNormal, viewDepth);
+            Float3 lighting = radiance * (shadow / 3.14159265f)
+                + EvaluateDiffuseIrradiance(input.WorldPos, input.WorldNormal) / 3.14159265f;
+            ink = input.Ink * Lerp(new Float3(1.0f), lighting, lightingMix);
+        }
         OutlinePSOutput output = default;
-        Float3 ink = input.Ink * Lerp(new Float3(1.0f), lighting,
-            Saturate(frameConst.HairSpecColor.w));
         output.HdrColor = new Float4(Lerp(ink, frameConst.FogColor.xyz,
             frameConst.FogParams.y > frameConst.FogParams.x ? Saturate(input.FogFactor) : 0.0f), 1.0f);
         Float2 curr = input.CurrClip.xy / Max(Abs(input.CurrClip.w), 0.0001f);

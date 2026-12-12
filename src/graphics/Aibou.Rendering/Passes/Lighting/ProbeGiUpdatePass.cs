@@ -44,6 +44,9 @@ internal sealed class ProbeGiUpdatePass(RendererSubsystem renderer) : IRenderPas
         _probesA = builder.DeclareTransientTexture("GiProbesA", descA);
         _probesB = builder.DeclareTransientTexture("GiProbesB", descB);
 
+        if (!renderer.UpdateGiThisFrame)
+            return;
+
         builder.UseTexture(_rsmAlbedo, RhiResourceState.ShaderResource);
         builder.UseTexture(_rsmNormal, RhiResourceState.ShaderResource);
         builder.UseTexture(_rsmPosition, RhiResourceState.ShaderResource);
@@ -62,6 +65,9 @@ internal sealed class ProbeGiUpdatePass(RendererSubsystem renderer) : IRenderPas
 
     public void Execute(RenderGraphContext ctx)
     {
+        if (!ctx.Renderer.UpdateGiThisFrame)
+            return;
+
         var rsmAlbedo = ctx.GetTexture(_rsmAlbedo);
         var rsmNormal = ctx.GetTexture(_rsmNormal);
         var rsmPosition = ctx.GetTexture(_rsmPosition);

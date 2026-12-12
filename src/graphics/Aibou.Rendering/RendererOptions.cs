@@ -109,6 +109,11 @@ public sealed class RendererOptions
     public uint RsmSize { get; set; } = 256;
 
     /// <summary>
+    /// Gets or sets the number of frames between reflective shadow map and probe GI updates; <c>1</c> updates every frame, while higher values such as <c>4</c> time-slice indirect GI updates for dense crowds.
+    /// </summary>
+    public uint RsmUpdateInterval { get; set; } = 1;
+
+    /// <summary>
     /// Gets or sets the active lighting diagnostic visualization mode.
     /// </summary>
     public LightingDebugView DebugView { get; set; } = LightingDebugView.None;

@@ -204,7 +204,7 @@ export async function initWebGpu(canvas) {
     clearDepthPass.end();
     state.gpuDevice.queue.submit([initEncoder.finish()]);
     state.defaultLightingCbBuffer = state.gpuDevice.createBuffer({
-        size: 768,
+        size: 2048,
         usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
     state.defaultMorphBuffer = state.gpuDevice.createBuffer({
