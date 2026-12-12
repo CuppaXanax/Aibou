@@ -1203,7 +1203,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
             VignetteStrength = 0.35f,
             TimeSeconds = (float)ctx.TotalTimeSeconds,
             Flags = _options.DebugView != LightingDebugView.None ? 1u : 0u,
-            TonemapMode = (uint)Scene.Tonemap
+            TonemapMode = (uint)Scene.Tonemap,
+            OutputEncoding = (uint)Scene.OutputEncoding
         };
         MemoryMarshal.Cast<PostRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1)).CopyTo(_rootConstScratch);
         cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 8));

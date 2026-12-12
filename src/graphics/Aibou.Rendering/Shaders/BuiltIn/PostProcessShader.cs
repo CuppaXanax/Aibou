@@ -52,6 +52,10 @@ internal static partial class PostProcessShader
         {
             mapped = ShaderMath.Saturate(hdr);
         }
+        else if (Constants.TonemapMode == 3u && Constants.OutputEncoding == 2u)
+        {
+            mapped = ShaderMath.Saturate(hdr);
+        }
         else
         {
             Float3 exposed = hdr * Constants.Exposure;
@@ -63,18 +67,25 @@ internal static partial class PostProcessShader
             {
                 mapped = NprGraphic(exposed);
             }
+            else if (Constants.TonemapMode == 3u)
+            {
+                mapped = ShaderMath.Saturate(exposed);
+            }
             else
             {
                 mapped = AcesFilm(exposed);
             }
 
-            Float2 centered = input.UV - 0.5f;
-            float vig = 1.0f - ShaderMath.Dot(centered, centered) * Constants.VignetteStrength;
-            mapped *= ShaderMath.Saturate(vig);
+            if (Constants.OutputEncoding != 2u)
+            {
+                Float2 centered = input.UV - 0.5f;
+                float vig = 1.0f - ShaderMath.Dot(centered, centered) * Constants.VignetteStrength;
+                mapped *= ShaderMath.Saturate(vig);
+            }
         }
 
-        Float3 srgb = LinearToSrgb(mapped);
-        return new Float4(srgb, 1.0f);
+        Float3 output = Constants.OutputEncoding == 0u ? LinearToSrgb(mapped) : ShaderMath.Saturate(mapped);
+        return new Float4(output, 1.0f);
     }
 
     private static Float3 AcesFilm(Float3 x)
@@ -142,7 +153,7 @@ internal static partial class PostProcessShader
         public float TimeSeconds;
         public uint Flags;
         public uint TonemapMode;
-        public uint Pad1;
+        public uint OutputEncoding;
         public uint Pad2;
     }
 

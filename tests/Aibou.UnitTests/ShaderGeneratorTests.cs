@@ -351,8 +351,135 @@ public sealed class ShaderGeneratorTests
         }
 
         Assert.True(failures.Length == 0, failures.ToString());
-        // UiOverlay (2) + SpriteBatch (2) + PostProcess (2) + DagCull (2) + VisBuffer (5) + Lighting (7).
-        Assert.Equal(20, compiled);
+        // UiOverlay (2) + SpriteBatch (2) + PostProcess (2) + IntegerUpscale (2) + DagCull (2) + VisBuffer (5) + Lighting (7).
+        Assert.Equal(22, compiled);
+    }
+
+    [Fact]
+    public void NoPerspective_And_GetDimensions_EmitValidHlslAndWgsl_VerifiedWithDxcAndNaga()
+    {
+        GeneratorRun run = Run("""
+            [AibouShader(Name = "RetroAffineDims")]
+            internal static partial class RetroAffineDimsShader
+            {
+                [HlslBinding(0)]
+                [WgslBinding(1, 0)]
+                private static GpuTexture2D<Float4> Albedo;
+
+                [HlslBinding(0)]
+                [WgslBinding(1, 1)]
+                private static GpuSampler PointSampler;
+
+                [ShaderEntry(ShaderStageKind.Vertex)]
+                public static AffinePSIn AffineVS(VSIn input)
+                {
+                    AffinePSIn o;
+                    o.Position = new Float4(input.Position, 1.0f);
+                    o.AffineUV = input.UV;
+                    return o;
+                }
+
+                [ShaderEntry(ShaderStageKind.Pixel)]
+                [return: SvTarget]
+                public static Float4 AffinePS(AffinePSIn input)
+                {
+                    UInt2 dims = Albedo.GetDimensions();
+                    UInt2 mipDims = Albedo.GetDimensions(1);
+                    Float2 texel = new Float2((float)dims.x, (float)dims.y) + new Float2((float)mipDims.x, (float)mipDims.y);
+                    Float4 c = Albedo.Sample(PointSampler, input.AffineUV);
+                    return c + new Float4(1.0f / texel.x, 1.0f / texel.y, 0.0f, 0.0f);
+                }
+
+                internal struct VSIn
+                {
+                    [VertexInput("POSITION")]
+                    public Float3 Position;
+
+                    [VertexInput("TEXCOORD", 0)]
+                    public Float2 UV;
+                }
+
+                internal struct AffinePSIn
+                {
+                    [SvPosition]
+                    public Float4 Position;
+
+                    [NoPerspective]
+                    public Float2 AffineUV;
+                }
+            }
+            """);
+
+        run.AssertNoDiagnostics();
+        string hlsl = run.Const("Hlsl");
+        string wgsl = run.Const("Wgsl");
+
+        Assert.Contains("noperspective float2 AffineUV : TEXCOORD0;", hlsl);
+        Assert.Contains("__aibou_tex_dims_float4", hlsl);
+        Assert.Contains("tex.GetDimensions(mip, w, h, levels);", hlsl);
+
+        Assert.Contains("@location(0) @interpolate(linear) AffineUV : vec2<f32>,", wgsl);
+        Assert.Contains("textureDimensions(Albedo, 0)", wgsl);
+        Assert.Contains("textureDimensions(Albedo, 1)", wgsl);
+
+        // Compile HLSL with dxc.exe
+        string dxc = ResolveDxc();
+        string workDir = Path.Combine(AppContext.BaseDirectory, "shadergen-wave2");
+        Directory.CreateDirectory(workDir);
+        string hlslFile = Path.Combine(workDir, "RetroAffineDims.hlsl");
+        File.WriteAllText(hlslFile, hlsl);
+
+        foreach ((string stage, string entry) in new[] { ("vs_6_0", "AffineVS"), ("ps_6_0", "AffinePS") })
+        {
+            string outFile = Path.Combine(workDir, $"RetroAffineDims.{entry}.dxil");
+            var psi = new ProcessStartInfo(dxc, $"-HV 2021 -T {stage} -E {entry} -Fo \"{outFile}\" \"{hlslFile}\"")
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            using Process p = Process.Start(psi)!;
+            string stderr = p.StandardError.ReadToEnd();
+            p.WaitForExit();
+            Assert.True(p.ExitCode == 0, $"dxc failed for {entry}: {stderr}\n{hlsl}");
+        }
+
+        // Validate WGSL with naga.exe (including IntegerUpscale and PostProcess)
+        string naga = OperatingSystem.IsWindows() ? "naga.exe" : "naga";
+        string wgslFile = Path.Combine(workDir, "RetroAffineDims.wgsl");
+        File.WriteAllText(wgslFile, wgsl);
+        var nagaPsi = new ProcessStartInfo(naga, $"\"{wgslFile}\"")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        using Process np = Process.Start(nagaPsi)!;
+        string nagaErr = np.StandardError.ReadToEnd();
+        np.WaitForExit();
+        Assert.True(np.ExitCode == 0, $"naga failed for RetroAffineDims.wgsl: {nagaErr}\n{wgsl}");
+
+        // Also validate built-in IntegerUpscale and PostProcess WGSL with naga
+        foreach (string modName in new[] { "AibouIntegerUpscale", "AibouPost" })
+        {
+            Assert.True(Aibou.Shaders.Generated.GeneratedShaderRegistry.TryGetModule(modName, out GeneratedShaderModule? mod));
+            Assert.False(string.IsNullOrEmpty(mod!.Wgsl));
+            string modFile = Path.Combine(workDir, $"{modName}.wgsl");
+            File.WriteAllText(modFile, mod.Wgsl);
+            var modPsi = new ProcessStartInfo(naga, $"\"{modFile}\"")
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            using Process mp = Process.Start(modPsi)!;
+            string mpErr = mp.StandardError.ReadToEnd();
+            mp.WaitForExit();
+            Assert.True(mp.ExitCode == 0, $"naga failed for {modName}.wgsl: {mpErr}\n{mod.Wgsl}");
+        }
     }
 
     [Fact]

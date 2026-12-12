@@ -10,18 +10,23 @@ public sealed class RenderGraph : IDisposable
 {
     private const int MaxResources = 64;
     private const int MaxUsages = 256;
+    private const int MaxCopies = 32;
 
     private readonly IRhiDevice _device;
     private readonly List<IRenderPass> _passes = [];
     private readonly GraphTextureNode[] _resources = new GraphTextureNode[MaxResources];
     private readonly ResourceUsageEntry[] _usages = new ResourceUsageEntry[MaxUsages];
+    private readonly GraphCopyEntry[] _copies = new GraphCopyEntry[MaxCopies];
     private readonly RhiResourceBarrier[] _barrierScratch = new RhiResourceBarrier[32];
     private readonly Dictionary<string, PooledTexture> _transientPool = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HistoryTexturePair> _historyPool = new(StringComparer.Ordinal);
+    private readonly List<string> _historyKeys = [];
     private readonly RenderGraphBuilder _builder;
     private readonly RenderGraphContext _context = new();
 
     private int _resourceCount;
     private int _usageCount;
+    private int _copyCount;
     private bool _passesSorted;
 
     public int PassCount => _passes.Count;
@@ -45,7 +50,18 @@ public sealed class RenderGraph : IDisposable
     {
         _resourceCount = 0;
         _usageCount = 0;
+        _copyCount = 0;
         LastFrameBarrierCount = 0;
+
+        for (int i = 0; i < _historyKeys.Count; i++)
+        {
+            ref var pair = ref CollectionsMarshal.GetValueRefOrNullRef(_historyPool, _historyKeys[i]);
+            if (!System.Runtime.CompilerServices.Unsafe.IsNullRef(ref pair))
+            {
+                pair.CurrentSlot ^= 1;
+            }
+        }
+
         if (!_passesSorted)
         {
             _passes.Sort(static (a, b) =>
@@ -121,6 +137,103 @@ public sealed class RenderGraph : IDisposable
         return new RenderGraphResourceId(idx);
     }
 
+    internal (RenderGraphResourceId Current, RenderGraphResourceId Previous) DeclareHistoryTexture(string name, in RhiTextureDesc desc)
+    {
+        ref var pair = ref CollectionsMarshal.GetValueRefOrNullRef(_historyPool, name);
+        bool exists = !System.Runtime.CompilerServices.Unsafe.IsNullRef(ref pair);
+        if (exists)
+        {
+            var existingCurrent = FindTexture(name);
+            var existingPrev = FindTexture(pair.PreviousName);
+            if (existingCurrent.IsValid && existingPrev.IsValid)
+            {
+                return (existingCurrent, existingPrev);
+            }
+        }
+
+        bool matches = exists
+            && pair.Desc.Width == desc.Width
+            && pair.Desc.Height == desc.Height
+            && pair.Desc.Format == desc.Format
+            && pair.Desc.Usage == desc.Usage;
+
+        if (!matches)
+        {
+            if (exists)
+            {
+                if (pair.Slot0.Handle.IsValid) _device.DestroyTexture(pair.Slot0.Handle);
+                if (pair.Slot1.Handle.IsValid) _device.DestroyTexture(pair.Slot1.Handle);
+            }
+            else
+            {
+                _historyKeys.Add(name);
+            }
+
+            RhiResourceState initialState = (desc.Usage & RhiTextureUsage.DepthStencil) != 0
+                ? RhiResourceState.DepthWrite
+                : (desc.Usage & RhiTextureUsage.RenderTarget) != 0
+                    ? RhiResourceState.RenderTarget
+                    : RhiResourceState.Common;
+
+            RhiTextureDesc desc0 = desc with { DebugName = desc.DebugName is not null ? desc.DebugName + "_0" : name + "_0" };
+            RhiTextureDesc desc1 = desc with { DebugName = desc.DebugName is not null ? desc.DebugName + "_1" : name + "_1" };
+
+            var newPair = new HistoryTexturePair
+            {
+                Slot0 = new PooledTexture { Handle = _device.CreateTexture(desc0), LastState = initialState, Desc = desc },
+                Slot1 = new PooledTexture { Handle = _device.CreateTexture(desc1), LastState = initialState, Desc = desc },
+                Desc = desc,
+                CurrentSlot = 0,
+                PreviousName = name + "#Previous"
+            };
+            _historyPool[name] = newPair;
+            pair = ref CollectionsMarshal.GetValueRefOrNullRef(_historyPool, name);
+        }
+
+        int currentSlot = pair.CurrentSlot;
+        int prevSlot = currentSlot ^ 1;
+        PooledTexture currentTex = currentSlot == 0 ? pair.Slot0 : pair.Slot1;
+        PooledTexture prevTex = prevSlot == 0 ? pair.Slot0 : pair.Slot1;
+
+        int currentIdx = _resourceCount++;
+        _resources[currentIdx] = new GraphTextureNode
+        {
+            Name = name,
+            Handle = currentTex.Handle,
+            Desc = desc,
+            CurrentState = currentTex.LastState,
+            IsExternal = false,
+            HistoryKey = name,
+            HistorySlot = currentSlot
+        };
+
+        int prevIdx = _resourceCount++;
+        _resources[prevIdx] = new GraphTextureNode
+        {
+            Name = pair.PreviousName,
+            Handle = prevTex.Handle,
+            Desc = desc,
+            CurrentState = prevTex.LastState,
+            IsExternal = false,
+            HistoryKey = name,
+            HistorySlot = prevSlot
+        };
+
+        return (new RenderGraphResourceId(currentIdx), new RenderGraphResourceId(prevIdx));
+    }
+
+    internal void RecordCopy(int passIndex, int srcIndex, int dstIndex)
+    {
+        if (srcIndex < 0 || srcIndex >= _resourceCount || dstIndex < 0 || dstIndex >= _resourceCount || _copyCount >= MaxCopies)
+            return;
+        _copies[_copyCount++] = new GraphCopyEntry
+        {
+            PassIndex = passIndex,
+            SrcIndex = srcIndex,
+            DstIndex = dstIndex
+        };
+    }
+
     internal void RecordUsage(int passIndex, int resourceIndex, RhiResourceState state)
     {
         if (resourceIndex < 0 || resourceIndex >= _resourceCount || _usageCount >= MaxUsages) return;
@@ -154,6 +267,36 @@ public sealed class RenderGraph : IDisposable
 
         for (int p = 0; p < _passes.Count; p++)
         {
+            // First execute any scheduled texture copies for this pass with automatic CopySrc/CopyDst barriers.
+            for (int c = 0; c < _copyCount; c++)
+            {
+                if (_copies[c].PassIndex != p) continue;
+                int srcIdx = _copies[c].SrcIndex;
+                int dstIdx = _copies[c].DstIndex;
+                int copyBarrierCount = 0;
+
+                if (_resources[srcIdx].CurrentState != RhiResourceState.CopySource)
+                {
+                    _barrierScratch[copyBarrierCount++] = RhiResourceBarrier.Transition(
+                        _resources[srcIdx].Handle, _resources[srcIdx].CurrentState, RhiResourceState.CopySource);
+                    _resources[srcIdx].CurrentState = RhiResourceState.CopySource;
+                }
+                if (_resources[dstIdx].CurrentState != RhiResourceState.CopyDest)
+                {
+                    _barrierScratch[copyBarrierCount++] = RhiResourceBarrier.Transition(
+                        _resources[dstIdx].Handle, _resources[dstIdx].CurrentState, RhiResourceState.CopyDest);
+                    _resources[dstIdx].CurrentState = RhiResourceState.CopyDest;
+                }
+
+                if (copyBarrierCount > 0)
+                {
+                    cmd.ResourceBarrier(_barrierScratch.AsSpan(0, copyBarrierCount));
+                    LastFrameBarrierCount += copyBarrierCount;
+                }
+
+                cmd.CopyTexture(_resources[dstIdx].Handle, _resources[srcIdx].Handle);
+            }
+
             int barrierCount = 0;
             for (int u = 0; u < _usageCount; u++)
             {
@@ -178,7 +321,7 @@ public sealed class RenderGraph : IDisposable
         }
 
         // Ensure external backbuffer returns to Present or RenderTarget state cleanly,
-        // and persist final states of pooled transient textures for the next frame.
+        // and persist final states of pooled transient and history textures for the next frame.
         for (int r = 0; r < _resourceCount; r++)
         {
             if (_resources[r].IsExternal)
@@ -189,6 +332,17 @@ public sealed class RenderGraph : IDisposable
                     cmd.ResourceBarrier(_barrierScratch.AsSpan(0, 1));
                     _resources[r].CurrentState = RhiResourceState.Present;
                     LastFrameBarrierCount++;
+                }
+            }
+            else if (_resources[r].HistoryKey is { } histKey)
+            {
+                ref var pair = ref CollectionsMarshal.GetValueRefOrNullRef(_historyPool, histKey);
+                if (!System.Runtime.CompilerServices.Unsafe.IsNullRef(ref pair))
+                {
+                    if (_resources[r].HistorySlot == 0)
+                        pair.Slot0.LastState = _resources[r].CurrentState;
+                    else
+                        pair.Slot1.LastState = _resources[r].CurrentState;
                 }
             }
             else
@@ -209,6 +363,14 @@ public sealed class RenderGraph : IDisposable
             _device.DestroyTexture(kv.Value.Handle);
         }
         _transientPool.Clear();
+
+        foreach (var kv in _historyPool)
+        {
+            if (kv.Value.Slot0.Handle.IsValid) _device.DestroyTexture(kv.Value.Slot0.Handle);
+            if (kv.Value.Slot1.Handle.IsValid) _device.DestroyTexture(kv.Value.Slot1.Handle);
+        }
+        _historyPool.Clear();
+        _historyKeys.Clear();
     }
 
     public void Dispose() => ClearTransientPool();

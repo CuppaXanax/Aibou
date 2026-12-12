@@ -47,4 +47,17 @@ public interface IRhiCommandList
 
     void CopyBuffer(RhiBufferHandle dst, ulong dstOffset, RhiBufferHandle src, ulong srcOffset, ulong sizeBytes);
     void CopyTexture(RhiTextureHandle dst, RhiTextureHandle src);
+
+    /// <summary>
+    /// Copies a rectangular 2D region from <paramref name="src"/> into <paramref name="dst"/>.
+    /// </summary>
+    /// <param name="dst">Destination texture handle.</param>
+    /// <param name="dstX">Destination X offset in texels.</param>
+    /// <param name="dstY">Destination Y offset in texels.</param>
+    /// <param name="src">Source texture handle.</param>
+    /// <param name="srcX">Source X offset in texels.</param>
+    /// <param name="srcY">Source Y offset in texels.</param>
+    /// <param name="width">Width of the region in texels.</param>
+    /// <param name="height">Height of the region in texels.</param>
+    void CopyTextureRegion(RhiTextureHandle dst, uint dstX, uint dstY, RhiTextureHandle src, uint srcX, uint srcY, uint width, uint height);
 }

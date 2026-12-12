@@ -1,0 +1,190 @@
+using System.Runtime.InteropServices;
+using Aibou.Core.Math;
+using Aibou.Rendering.RenderGraph;
+using Aibou.Rendering.Shaders;
+using Aibou.Rhi;
+
+namespace Aibou.Rendering.Passes;
+
+/// <summary>
+/// Nearest-neighbor upscales a low-resolution virtual render target to the destination target (default <c>"BackBuffer"</c>)
+/// using the largest integer scale factor centered in the viewport with letterbox bars.
+/// </summary>
+public sealed class IntegerUpscalePass : IRenderPass, IDisposable
+{
+    private readonly IRhiDevice _device;
+    private readonly IShaderCompiler _compiler;
+    private readonly string _sourceTextureName;
+    private readonly string _targetTextureName;
+    private readonly uint _sourceWidth;
+    private readonly uint _sourceHeight;
+    private readonly uint _targetWidth;
+    private readonly uint _targetHeight;
+    private readonly Color4 _letterboxColor;
+    private readonly RenderPassStage _stage;
+    private readonly int _order;
+    private readonly RhiTextureHandle[] _rtScratch = new RhiTextureHandle[1];
+    private readonly uint[] _rootConstScratch = new uint[12];
+
+    private RenderGraphResourceId _source;
+    private RenderGraphResourceId _target;
+    private RhiPipelineHandle _pipeline;
+    private bool _disposed;
+
+    /// <inheritdoc />
+    public string Name { get; }
+
+    /// <inheritdoc />
+    public RenderPassStage Stage => _stage;
+
+    /// <inheritdoc />
+    public int Order => _order;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="IntegerUpscalePass"/> class.
+    /// </summary>
+    /// <param name="device">The RHI device used to create the upscale pipeline.</param>
+    /// <param name="sourceTextureName">The <see cref="RenderGraph"/> logical name of the low-resolution virtual render target.</param>
+    /// <param name="sourceWidth">Width of the virtual render target in pixels.</param>
+    /// <param name="sourceHeight">Height of the virtual render target in pixels.</param>
+    /// <param name="compiler">Optional shader compiler; defaults to <see cref="PrecompiledWgslShaderCompiler"/> on WebGPU.</param>
+    /// <param name="targetTextureName">Destination <see cref="RenderGraph"/> texture name (default <c>"BackBuffer"</c>).</param>
+    /// <param name="letterboxColor">Color used for letterbox/pillarbox bars outside the centered integer-scaled viewport (default opaque black).</param>
+    /// <param name="stage">Optional render pass stage (default <c>Overlay - 25</c>).</param>
+    /// <param name="order">Optional ordering tie-breaker within <paramref name="stage"/>.</param>
+    public IntegerUpscalePass(
+        IRhiDevice device,
+        string sourceTextureName,
+        uint sourceWidth,
+        uint sourceHeight,
+        IShaderCompiler? compiler = null,
+        string targetTextureName = "BackBuffer",
+        Color4? letterboxColor = null,
+        RenderPassStage? stage = null,
+        int order = 0,
+        uint targetWidth = 0,
+        uint targetHeight = 0)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceTextureName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(targetTextureName);
+        ArgumentOutOfRangeException.ThrowIfZero(sourceWidth);
+        ArgumentOutOfRangeException.ThrowIfZero(sourceHeight);
+
+        _device = device;
+        _sourceTextureName = sourceTextureName;
+        _targetTextureName = targetTextureName;
+        _sourceWidth = sourceWidth;
+        _sourceHeight = sourceHeight;
+        _targetWidth = targetWidth;
+        _targetHeight = targetHeight;
+        _letterboxColor = letterboxColor ?? new Color4(0f, 0f, 0f, 1f);
+        _stage = stage ?? (RenderPassStage)((int)RenderPassStage.Overlay - 25);
+        _order = order;
+        Name = $"IntegerUpscalePass({sourceTextureName}->{targetTextureName})";
+        _compiler = compiler
+            ?? (device.BackendName == "WebGPU"
+                ? new PrecompiledWgslShaderCompiler()
+                : throw new ArgumentNullException(nameof(compiler), "An IShaderCompiler is required for IntegerUpscalePass."));
+    }
+
+    /// <inheritdoc />
+    public void Setup(RenderGraphBuilder builder)
+    {
+        _source = builder.FindTexture(_sourceTextureName);
+        _target = builder.FindTexture(_targetTextureName);
+        if (_source.IsValid)
+        {
+            builder.UseTexture(_source, RhiResourceState.ShaderResource);
+        }
+        if (_target.IsValid)
+        {
+            builder.UseTexture(_target, RhiResourceState.RenderTarget);
+        }
+    }
+
+    /// <inheritdoc />
+    public void Execute(RenderGraphContext ctx)
+    {
+        if (_disposed) return;
+
+        RhiTextureHandle srcHandle = ctx.GetTexture(_source);
+        RhiTextureHandle dstHandle = ctx.GetTexture(_target);
+        uint targetW = _targetWidth > 0 ? _targetWidth : (ctx.Renderer?.Options.Width ?? 0);
+        uint targetH = _targetHeight > 0 ? _targetHeight : (ctx.Renderer?.Options.Height ?? 0);
+        if (!srcHandle.IsValid || !dstHandle.IsValid || targetW == 0 || targetH == 0)
+        {
+            return;
+        }
+
+        EnsurePipeline();
+
+        uint scaleX = targetW / _sourceWidth;
+        uint scaleY = targetH / _sourceHeight;
+        uint scale = System.Math.Max(1u, System.Math.Min(scaleX, scaleY));
+        uint scaledW = _sourceWidth * scale;
+        uint scaledH = _sourceHeight * scale;
+        uint offsetX = targetW > scaledW ? (targetW - scaledW) / 2u : 0u;
+        uint offsetY = targetH > scaledH ? (targetH - scaledH) / 2u : 0u;
+
+        var cmd = ctx.CommandList;
+        _rtScratch[0] = dstHandle;
+        cmd.SetRenderTargets(_rtScratch.AsSpan(0, 1));
+        cmd.SetViewport(new RhiViewport(0, 0, targetW, targetH));
+        cmd.SetScissor(new RhiScissorRect(0, 0, (int)targetW, (int)targetH));
+        cmd.SetPipeline(_pipeline);
+        cmd.SetTexture(0, srcHandle);
+
+        var rc = new IntegerUpscaleRootConstants
+        {
+            SourceTextureIndex = _device.GetBindlessIndex(srcHandle).Index,
+            SourceWidth = _sourceWidth,
+            SourceHeight = _sourceHeight,
+            Scale = scale,
+            OffsetX = offsetX,
+            OffsetY = offsetY,
+            LetterboxR = _letterboxColor.R,
+            LetterboxG = _letterboxColor.G,
+            LetterboxB = _letterboxColor.B,
+            LetterboxA = _letterboxColor.A
+        };
+        MemoryMarshal.Cast<IntegerUpscaleRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1)).CopyTo(_rootConstScratch);
+        cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 12));
+        cmd.DrawInstanced(3);
+    }
+
+    private void EnsurePipeline()
+    {
+        if (_pipeline.IsValid) return;
+
+        string hlsl = BuiltInShaders.IntegerUpscaleHlsl;
+        ShaderCompileResult vs = _compiler.Compile(new ShaderCompileRequest("AibouIntegerUpscaleVS", hlsl, "UpscaleVS", ShaderStage.Vertex));
+        ShaderCompileResult ps = _compiler.Compile(new ShaderCompileRequest("AibouIntegerUpscalePS", hlsl, "UpscalePS", ShaderStage.Pixel));
+
+        _pipeline = _device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        {
+            VertexShaderBytecode = vs.Bytecode,
+            PixelShaderBytecode = ps.Bytecode,
+            VertexLayout = [],
+            ColorTargetFormats = [_device.BackBufferFormat],
+            DepthMode = RhiDepthMode.Disabled,
+            CullMode = RhiCullMode.None,
+            BindingModel = RhiBindingModel.Post,
+            VertexEntryPoint = "UpscaleVS",
+            PixelEntryPoint = "UpscalePS",
+            DebugName = "IntegerUpscalePSO"
+        });
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        if (_pipeline.IsValid)
+        {
+            _device.DestroyPipeline(_pipeline);
+            _pipeline = RhiPipelineHandle.Invalid;
+        }
+    }
+}

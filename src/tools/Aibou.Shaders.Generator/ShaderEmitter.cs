@@ -60,6 +60,8 @@ namespace Aibou.Shaders.Generator
         public string WgslAttribute { get; set; } = string.Empty;
 
         public bool Flat { get; set; }
+
+        public bool NoPerspective { get; set; }
     }
 
     /// <summary>
@@ -83,6 +85,7 @@ namespace Aibou.Shaders.Generator
         private readonly HashSet<string> _diagnosticKeys = new(StringComparer.Ordinal);
         private readonly List<string> _includes = new();
         private readonly Dictionary<(int Group, int Binding), BindingInfo> _bindings = new();
+        private readonly HashSet<string> _texDimsHelpers = new(StringComparer.Ordinal);
 
         public ShaderEmitter(TranslationContext context, ShaderLanguage language, HashSet<IFieldSymbol> atomicFields, EmitMode mode = EmitMode.Flatten, string? ownPath = null)
         {
@@ -486,13 +489,22 @@ namespace Aibou.Shaders.Generator
                 IoField? ioField = io is not null && io.TryGetValue(field, out IoField? f) ? f : null;
                 if (IsHlsl)
                 {
-                    string prefix = ioField?.Flat == true ? "nointerpolation " : string.Empty;
+                    string prefix = ioField?.Flat == true
+                        ? "nointerpolation "
+                        : ioField?.NoPerspective == true
+                            ? "noperspective "
+                            : string.Empty;
                     string semantic = ioField is null ? string.Empty : " : " + ioField.HlslSemantic;
                     lines.Add(prefix + FieldDeclaration(field, fieldType, fieldName, fieldLocation) + semantic + ";");
                 }
                 else
                 {
-                    string attribute = ioField is null ? string.Empty : ioField.WgslAttribute + (ioField.Flat ? " @interpolate(flat)" : string.Empty) + " ";
+                    string interp = ioField?.Flat == true
+                        ? " @interpolate(flat)"
+                        : ioField?.NoPerspective == true
+                            ? " @interpolate(linear)"
+                            : string.Empty;
+                    string attribute = ioField is null ? string.Empty : ioField.WgslAttribute + interp + " ";
                     lines.Add(attribute + FieldDeclaration(field, fieldType, fieldName, fieldLocation) + ",");
                 }
             }
@@ -609,6 +621,7 @@ namespace Aibou.Shaders.Generator
                     io.HlslSemantic = "TEXCOORD" + varying.ToString(CultureInfo.InvariantCulture);
                     io.WgslAttribute = "@location(" + varying.ToString(CultureInfo.InvariantCulture) + ")";
                     io.Flat = type.IsInteger || TranslationContext.HasAttribute(field, "NoInterpolationAttribute");
+                    io.NoPerspective = !io.Flat && TranslationContext.HasAttribute(field, "NoPerspectiveAttribute");
                     varying++;
                 }
 
@@ -917,6 +930,27 @@ namespace Aibou.Shaders.Generator
             }
 
             return null;
+        }
+
+        public string RequestTextureDimensionsHelper(ShaderType texture, Location? location)
+        {
+            string elemType = texture.Element is not null ? TypeName(texture.Element, location) : "float4";
+            string suffix = elemType.Replace("<", "_").Replace(">", "_").Replace(" ", "_");
+            string name = "__aibou_tex_dims_" + suffix;
+            if (_texDimsHelpers.Add(name))
+            {
+                _globals.Line("uint2 " + name + "(Texture2D<" + elemType + "> tex, uint mip)");
+                _globals.Line("{");
+                _globals.Indent++;
+                _globals.Line("uint w, h, levels;");
+                _globals.Line("tex.GetDimensions(mip, w, h, levels);");
+                _globals.Line("return uint2(w, h);");
+                _globals.Indent--;
+                _globals.Line("}");
+                _globals.Line(string.Empty);
+            }
+
+            return name;
         }
 
         private string HlslRegister(IFieldSymbol field, string registerClass)

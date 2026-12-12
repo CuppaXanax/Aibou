@@ -9,4 +9,6 @@ internal struct GraphTextureNode
     public RhiTextureDesc Desc;
     public RhiResourceState CurrentState;
     public bool IsExternal;
+    public string? HistoryKey;
+    public int HistorySlot;
 }

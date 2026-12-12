@@ -26,8 +26,8 @@ internal struct PostRootConstants
     /// <summary>Tone mapping operator (<see cref="Aibou.Rendering.TonemapMode"/>).</summary>
     public uint TonemapMode;
 
-    /// <summary>Reserved padding.</summary>
-    public uint Pad1;
+    /// <summary>Display transfer encoding (<see cref="Aibou.Rendering.OutputEncoding"/>).</summary>
+    public uint OutputEncoding;
 
     /// <summary>Reserved padding.</summary>
     public uint Pad2;

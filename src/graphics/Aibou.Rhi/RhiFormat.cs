@@ -15,5 +15,8 @@ public enum RhiFormat : byte
     D32_Float = 8,
     D24_UNorm_S8_UInt = 9,
     R16_UInt = 10,
-    R32_UInt = 11
+    R32_UInt = 11,
+    R8_UNorm = 12,
+    R8_UInt = 13,
+    D16_UNorm = 14
 }

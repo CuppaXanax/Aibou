@@ -86,6 +86,25 @@ public readonly struct GpuTexture2D<T>
     /// <remarks>Translated to HLSL <c>texture.GatherRed(sampler, uv)</c> and WGSL <c>textureGather(0, texture, sampler, uv)</c>.</remarks>
     public Float4 GatherRed(GpuSampler sampler, Float2 uv) => default;
 
+    /// <summary>
+    /// Returns the width and height of the texture at the specified mipmap level, in texels.
+    /// </summary>
+    /// <param name="mipLevel">The zero-based mipmap level.</param>
+    /// <returns>A <see cref="UInt2"/> containing the width in <c>x</c> and the height in <c>y</c>.</returns>
+    /// <remarks>Translated to an HLSL <c>GetDimensions</c> helper and WGSL <c>textureDimensions(texture, mipLevel)</c>.</remarks>
+    public UInt2 GetDimensions(int mipLevel = 0)
+    {
+        if (_width <= 0 || _height <= 0)
+        {
+            return default;
+        }
+
+        int shift = Math.Clamp(mipLevel, 0, 30);
+        uint w = (uint)Math.Max(1, _width >> shift);
+        uint h = (uint)Math.Max(1, _height >> shift);
+        return new UInt2(w, h);
+    }
+
     private T Fetch(Float2 uv)
     {
         if (_texels is null)

@@ -229,6 +229,9 @@ public sealed class MultiViewAndWebGpuTests
             [RhiFormat.D24_UNorm_S8_UInt] = "depth24plus-stencil8",
             [RhiFormat.R16_UInt] = "r16uint",
             [RhiFormat.R32_UInt] = "r32uint",
+            [RhiFormat.R8_UNorm] = "r8unorm",
+            [RhiFormat.R8_UInt] = "r8uint",
+            [RhiFormat.D16_UNorm] = "depth16unorm",
         };
 
         var allEnumValues = Enum.GetValues<RhiFormat>();
@@ -239,6 +242,21 @@ public sealed class MultiViewAndWebGpuTests
             Assert.True(actual.TryGetValue(id, out string? jsFormat), $"Missing FORMAT_MAP entry for RhiFormat.{fmt} ({id})");
             Assert.Equal(expected[fmt], jsFormat);
         }
+    }
+
+    [Fact]
+    public void WebGpuCommandList_EncodesCopyTexture_And_CopyTextureRegion()
+    {
+        var bridge = new NullWebGpuBridge();
+        using var dev = new WebGpuRhiDevice(new WebGpuRhiOptions { InitialWidth = 32, InitialHeight = 32, Bridge = bridge });
+        var src = dev.CreateTexture(new RhiTextureDesc(16, 16, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.ShaderResource));
+        var dst = dev.CreateTexture(new RhiTextureDesc(16, 16, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.RenderTarget));
+        dev.BeginFrame();
+        var cmd = dev.AcquireCommandList(RhiQueueType.Graphics);
+        cmd.CopyTexture(dst, src);
+        cmd.CopyTextureRegion(dst, 4, 4, src, 0, 0, 8, 8);
+        dev.Submit(cmd);
+        Assert.Equal(2, bridge.RecordedCopies);
     }
 
     [Fact]

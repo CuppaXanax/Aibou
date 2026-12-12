@@ -364,4 +364,32 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
     {
         Native->CopyResource(_device.GetTextureResource(dst), _device.GetTextureResource(src));
     }
+
+    public void CopyTextureRegion(RhiTextureHandle dst, uint dstX, uint dstY, RhiTextureHandle src, uint srcX, uint srcY, uint width, uint height)
+    {
+        if (width == 0 || height == 0) return;
+
+        var dstLoc = new D3D12_TEXTURE_COPY_LOCATION
+        {
+            pResource = _device.GetTextureResource(dst),
+            Type = D3D12_TEXTURE_COPY_TYPE.D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
+            SubresourceIndex = 0
+        };
+        var srcLoc = new D3D12_TEXTURE_COPY_LOCATION
+        {
+            pResource = _device.GetTextureResource(src),
+            Type = D3D12_TEXTURE_COPY_TYPE.D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
+            SubresourceIndex = 0
+        };
+        var srcBox = new D3D12_BOX
+        {
+            left = srcX,
+            top = srcY,
+            front = 0,
+            right = srcX + width,
+            bottom = srcY + height,
+            back = 1
+        };
+        Native->CopyTextureRegion(&dstLoc, dstX, dstY, 0, &srcLoc, &srcBox);
+    }
 }

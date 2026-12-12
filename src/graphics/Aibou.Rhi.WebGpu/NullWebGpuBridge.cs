@@ -173,6 +173,10 @@ public sealed class NullWebGpuBridge : IWebGpuNativeBridge
                     RecordedCopies++;
                     pos += 8;
                     break;
+                case WebGpuCommandOpcode.CopyTextureRegion:
+                    RecordedCopies++;
+                    pos += 32;
+                    break;
                 case WebGpuCommandOpcode.SetBlendConstant:
                 {
                     float r = BinaryPrimitives.ReadSingleLittleEndian(commandStream.Slice(pos, 4));

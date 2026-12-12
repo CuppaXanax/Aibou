@@ -130,7 +130,8 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
             stencilFlags,
             stencilMasks,
             (int)desc.BindingModel,
-            bindingBytes);
+            bindingBytes,
+            (int)desc.Topology);
     }
 
     public void CreateComputePipeline(uint handle, RhiComputePipelineDesc desc)
@@ -241,7 +242,8 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
         int stencilFlags,
         int stencilMasks,
         int bindingModel,
-        [JSMarshalAs<JSType.MemoryView>] Span<byte> bindingEntries);
+        [JSMarshalAs<JSType.MemoryView>] Span<byte> bindingEntries,
+        int topology);
 
     [JSImport("createComputePipeline", "aibouWebGpu")]
     private static partial void JsCreateComputePipeline(

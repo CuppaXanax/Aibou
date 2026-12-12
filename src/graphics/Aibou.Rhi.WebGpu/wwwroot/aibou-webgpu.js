@@ -13,6 +13,7 @@ const bufferSizes = new Map();
 const textures = new Map();
 const textureViews = new Map();
 const textureFormats = new Map();
+const textureSizes = new Map();
 const textureBindGroups = new Map();
 // Material bind groups keyed by base color, normal, metal-rough and emissive texture handles.
 const materialBindGroups = new Map();
@@ -81,11 +82,15 @@ const FORMAT_MAP = {
     9: 'depth24plus-stencil8',
     10: 'r16uint',
     11: 'r32uint',
+    12: 'r8unorm',
+    13: 'r8uint',
+    14: 'depth16unorm',
 };
 
 const COMPARE_MAP = ['never', 'less', 'equal', 'less-equal', 'greater', 'not-equal', 'greater-equal', 'always'];
 const STENCIL_OP_MAP = ['keep', 'zero', 'replace', 'increment-clamp', 'decrement-clamp', 'invert', 'increment-wrap', 'decrement-wrap'];
 const CULL_MAP = ['none', 'front', 'back'];
+const TOPOLOGY_MAP = ['triangle-list', 'line-list'];
 const VERTEX_FORMAT_MAP = ['float32x2', 'float32x3', 'float32x4', 'uint32x4', 'unorm8x4', 'unorm16x2'];
 const BLEND_FACTOR_MAP = [
     'zero',
@@ -137,7 +142,12 @@ export async function initWebGpu(canvas) {
     canvasWidth = canvas.width;
     canvasHeight = canvas.height;
 
-    gpuContext.configure({ device: gpuDevice, format: canvasFormat, alphaMode: 'opaque' });
+    gpuContext.configure({
+        device: gpuDevice,
+        format: canvasFormat,
+        alphaMode: 'opaque',
+        usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST
+    });
     recreateFallbackDepthTexture();
 
     linearSampler = gpuDevice.createSampler({ magFilter: 'linear', minFilter: 'linear' });
@@ -450,14 +460,17 @@ export function createTexture(handle, width, height, formatId, usageFlags) {
     if ((usageFlags & 2) !== 0 || (usageFlags & 4) !== 0) gpuUsage |= GPUTextureUsage.RENDER_ATTACHMENT;
     if ((usageFlags & 8) !== 0) gpuUsage |= GPUTextureUsage.STORAGE_BINDING;
 
+    const w = Math.max(1, width);
+    const h = Math.max(1, height);
     const tex = gpuDevice.createTexture({
-        size: [Math.max(1, width), Math.max(1, height)],
+        size: [w, h],
         format: fmt,
         usage: gpuUsage,
     });
     textures.set(handle, tex);
     textureViews.set(handle, tex.createView());
     textureFormats.set(handle, fmt);
+    textureSizes.set(handle, { width: w, height: h });
     textureBindGroups.delete(handle);
     materialBindGroups.clear();
 }
@@ -467,20 +480,40 @@ export function destroyTexture(handle) {
     if (tex) { tex.destroy(); textures.delete(handle); }
     textureViews.delete(handle);
     textureFormats.delete(handle);
+    textureSizes.delete(handle);
     textureBindGroups.delete(handle);
     materialBindGroups.clear();
     lightingGroup2BindGroups.clear();
     fullscreenGroup1BindGroups.clear();
 }
 
+function getBytesPerPixel(fmt) {
+    switch (fmt) {
+        case 'r8unorm':
+        case 'r8uint':
+            return 1;
+        case 'r16uint':
+        case 'depth16unorm':
+            return 2;
+        case 'rgba16float':
+            return 8;
+        case 'rgba32float':
+            return 16;
+        default:
+            return 4;
+    }
+}
+
 export function writeTexture2D(handle, rgbaView, width, height) {
     const tex = textures.get(handle);
     if (!tex || !gpuDevice || rgbaView.byteLength === 0) return;
     const bytes = copyMemoryViewToScratch(rgbaView, false);
+    const fmt = textureFormats.get(handle) || 'rgba8unorm';
+    const bpp = getBytesPerPixel(fmt);
     gpuDevice.queue.writeTexture(
         { texture: tex },
         bytes,
-        { bytesPerRow: width * 4, rowsPerImage: height },
+        { bytesPerRow: width * bpp, rowsPerImage: height },
         { width, height }
     );
 }
@@ -623,7 +656,7 @@ function getOrCreateDynamicPipelineLayout(bindingEntriesView) {
 export function createGraphicsPipeline(
     handle, wgslCode, vsEntry, fsEntry, vertexElementsView, vertexStrideBytes,
     colorFormat0, colorFormat1, colorFormat2, colorFormat3,
-    depthFormat, cullMode, targetBlendsView, depthMode, stencilFlags, stencilMasks, bindingModel, bindingEntriesView) {
+    depthFormat, cullMode, targetBlendsView, depthMode, stencilFlags, stencilMasks, bindingModel, bindingEntriesView, topology) {
     if (!gpuDevice || !wgslCode) return;
 
     const module = gpuDevice.createShaderModule({ code: wgslCode });
@@ -685,7 +718,7 @@ export function createGraphicsPipeline(
             buffers: decodedVertex.buffers,
         },
         fragment: targets.length > 0 ? { module, entryPoint: fsEntry || 'PSMain', targets } : undefined,
-        primitive: { topology: 'triangle-list', frontFace: 'ccw', cullMode: CULL_MAP[cullMode] || 'back' },
+        primitive: { topology: TOPOLOGY_MAP[topology] || 'triangle-list', frontFace: 'ccw', cullMode: CULL_MAP[cullMode] || 'back' },
         depthStencil,
     });
     pipelines.set(handle, pipeline);
@@ -1224,9 +1257,28 @@ export function submitCommandStream(streamView) {
             case 20: // CopyBuffer
                 pos += 32;
                 break;
-            case 21: // CopyTexture
+            case 21: { // CopyTexture
+                const dstHandle = dv.getUint32(pos, true);
+                const srcHandle = dv.getUint32(pos + 4, true);
                 pos += 8;
+                if (pass) { pass.end(); pass = null; }
+                const dstTex = dstHandle === swapChainTextureHandle ? gpuContext.getCurrentTexture() : textures.get(dstHandle);
+                const srcTex = srcHandle === swapChainTextureHandle ? gpuContext.getCurrentTexture() : textures.get(srcHandle);
+                const dstSize = dstHandle === swapChainTextureHandle ? { width: canvasWidth, height: canvasHeight } : textureSizes.get(dstHandle);
+                const srcSize = srcHandle === swapChainTextureHandle ? { width: canvasWidth, height: canvasHeight } : textureSizes.get(srcHandle);
+                if (dstTex && srcTex && dstSize && srcSize) {
+                    const w = Math.min(dstSize.width, srcSize.width);
+                    const h = Math.min(dstSize.height, srcSize.height);
+                    if (w > 0 && h > 0) {
+                        encoder.copyTextureToTexture(
+                            { texture: srcTex },
+                            { texture: dstTex },
+                            { width: w, height: h, depthOrArrayLayers: 1 }
+                        );
+                    }
+                }
                 break;
+            }
             case 22: { // SetBlendConstant
                 const r = dv.getFloat32(pos, true);
                 const g = dv.getFloat32(pos + 4, true);
@@ -1234,6 +1286,28 @@ export function submitCommandStream(streamView) {
                 const a = dv.getFloat32(pos + 12, true);
                 pos += 16;
                 if (pass) pass.setBlendConstant({ r, g, b, a });
+                break;
+            }
+            case 23: { // CopyTextureRegion
+                const dstHandle = dv.getUint32(pos, true);
+                const dstX = dv.getUint32(pos + 4, true);
+                const dstY = dv.getUint32(pos + 8, true);
+                const srcHandle = dv.getUint32(pos + 12, true);
+                const srcX = dv.getUint32(pos + 16, true);
+                const srcY = dv.getUint32(pos + 20, true);
+                const width = dv.getUint32(pos + 24, true);
+                const height = dv.getUint32(pos + 28, true);
+                pos += 32;
+                if (pass) { pass.end(); pass = null; }
+                const dstTex = dstHandle === swapChainTextureHandle ? gpuContext.getCurrentTexture() : textures.get(dstHandle);
+                const srcTex = srcHandle === swapChainTextureHandle ? gpuContext.getCurrentTexture() : textures.get(srcHandle);
+                if (dstTex && srcTex && width > 0 && height > 0) {
+                    encoder.copyTextureToTexture(
+                        { texture: srcTex, origin: { x: srcX, y: srcY, z: 0 } },
+                        { texture: dstTex, origin: { x: dstX, y: dstY, z: 0 } },
+                        { width, height, depthOrArrayLayers: 1 }
+                    );
+                }
                 break;
             }
             default:

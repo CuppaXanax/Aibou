@@ -34,6 +34,11 @@ public static class BuiltInShaders
     /// </summary>
     public const string SpriteBatchHlslPath = "Hlsl/Passes/SpriteBatch.hlsl";
 
+    /// <summary>
+    /// Logical shader source path for the built-in integer upscale HLSL pass.
+    /// </summary>
+    public const string IntegerUpscaleHlslPath = "Hlsl/Passes/IntegerUpscale.hlsl";
+
     private static readonly Lazy<string> LazyMainSceneHlsl = new(() => FlattenStandardPass("Hlsl/Passes/ForwardMain.hlsl", wgsl: false));
 
     private static readonly Lazy<string> LazyMainSceneWgsl = new(() => FlattenStandardPass("Wgsl/Passes/ForwardMain.wgsl", wgsl: true));
@@ -88,6 +93,11 @@ public static class BuiltInShaders
     /// Gets the HLSL source for the 2D batched sprite pass.
     /// </summary>
     public static string SpriteBatchHlsl => BuiltIn.SpriteBatchShader.Hlsl;
+
+    /// <summary>
+    /// Gets the HLSL source for the nearest-neighbor integer upscale pass.
+    /// </summary>
+    public static string IntegerUpscaleHlsl => BuiltIn.IntegerUpscaleShader.Hlsl;
 
     private static string FlattenStandardPass(string passPath, bool wgsl)
     {

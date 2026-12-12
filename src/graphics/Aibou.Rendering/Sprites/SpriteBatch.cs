@@ -349,7 +349,8 @@ public sealed class SpriteBatch
         ulong frameIndex,
         RhiTextureHandle backBuffer,
         uint width,
-        uint height)
+        uint height,
+        RhiFormat? targetFormat = null)
     {
         if (_inBeginEnd)
         {
@@ -410,7 +411,9 @@ public sealed class SpriteBatch
             int count = group.CommandCount;
             if (count <= 0) continue;
 
-            RhiPipelineHandle pso = batcher.GetOrCreatePipeline(ToRhiBlendMode(group.Blend));
+            RhiPipelineHandle pso = targetFormat.HasValue
+                ? batcher.GetOrCreatePipeline(targetFormat.Value, RhiBlendDesc.FromMode(ToRhiBlendMode(group.Blend)))
+                : batcher.GetOrCreatePipeline(ToRhiBlendMode(group.Blend));
             cmd.SetPipeline(pso);
             uint samplerMode = (uint)group.Sampler;
 

@@ -47,6 +47,11 @@ public sealed class RenderScene
     /// </summary>
     public TonemapMode Tonemap = TonemapMode.Aces;
 
+    /// <summary>
+    /// Display transfer encoding applied by the post-process pass. The default is <see cref="OutputEncoding.Srgb"/>.
+    /// </summary>
+    public OutputEncoding OutputEncoding = OutputEncoding.Srgb;
+
     public readonly RenderView[] Views = new RenderView[MaxViews];
     public int ViewCount;
     public readonly PointLight[] PointLights = new PointLight[MaxLocalLights];

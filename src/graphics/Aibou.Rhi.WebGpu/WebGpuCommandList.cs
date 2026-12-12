@@ -430,6 +430,21 @@ internal sealed class WebGpuCommandList : IRhiCommandList
         WriteUInt32(src.Value);
     }
 
+    public void CopyTextureRegion(RhiTextureHandle dst, uint dstX, uint dstY, RhiTextureHandle src, uint srcX, uint srcY, uint width, uint height)
+    {
+        CloseRenderPassIfNeeded();
+        EnsureCapacity(33);
+        _stream[_writePos++] = (byte)WebGpuCommandOpcode.CopyTextureRegion;
+        WriteUInt32(dst.Value);
+        WriteUInt32(dstX);
+        WriteUInt32(dstY);
+        WriteUInt32(src.Value);
+        WriteUInt32(srcX);
+        WriteUInt32(srcY);
+        WriteUInt32(width);
+        WriteUInt32(height);
+    }
+
     private void EnsureRenderPassOpen()
     {
         if (_renderPassOpen) return;

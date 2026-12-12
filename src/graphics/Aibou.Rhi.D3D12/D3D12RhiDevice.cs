@@ -1005,10 +1005,12 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         if (id >= MaxTextures) throw new InvalidOperationException("D3D12 texture table exhausted.");
 
         DXGI_FORMAT dxgiFormat = ToDxgiFormat(desc.Format);
-        bool depthWithSrv = desc.Format == RhiFormat.D32_Float &&
+        bool depthWithSrv = (desc.Format == RhiFormat.D32_Float || desc.Format == RhiFormat.D16_UNorm) &&
                             (desc.Usage & RhiTextureUsage.DepthStencil) != 0 &&
                             (desc.Usage & RhiTextureUsage.ShaderResource) != 0;
-        DXGI_FORMAT resourceFormat = depthWithSrv ? DXGI_FORMAT_R32_TYPELESS : dxgiFormat;
+        DXGI_FORMAT resourceFormat = depthWithSrv
+            ? (desc.Format == RhiFormat.D16_UNorm ? DXGI_FORMAT_R16_TYPELESS : DXGI_FORMAT_R32_TYPELESS)
+            : dxgiFormat;
         D3D12_RESOURCE_FLAGS flags = D3D12_RESOURCE_FLAG_NONE;
         if ((desc.Usage & RhiTextureUsage.RenderTarget) != 0) flags |= D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
         if ((desc.Usage & RhiTextureUsage.DepthStencil) != 0) flags |= D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
@@ -1078,7 +1080,9 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
             uint slot = _nextBindlessIndex++;
             var srvDesc = new D3D12_SHADER_RESOURCE_VIEW_DESC
             {
-                Format = depthWithSrv ? DXGI_FORMAT_R32_FLOAT : dxgiFormat,
+                Format = depthWithSrv
+                    ? (desc.Format == RhiFormat.D16_UNorm ? DXGI_FORMAT_R16_UNORM : DXGI_FORMAT_R32_FLOAT)
+                    : dxgiFormat,
                 ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D,
                 Shader4ComponentMapping = TerraFX.Interop.DirectX.D3D12.D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
                 Texture2D = new D3D12_TEX2D_SRV { MipLevels = desc.MipLevels }
@@ -1135,7 +1139,9 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
     public void UploadTexture2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height)
     {
         ref var entry = ref _textures[handle.Value];
-        uint rowPitch = ((width * 4u) + 255u) & ~255u;
+        uint bytesPerPixel = GetBytesPerPixel(entry.Format);
+        uint srcRowBytes = width * bytesPerPixel;
+        uint rowPitch = (srcRowBytes + 255u) & ~255u;
         ulong uploadSize = (ulong)rowPitch * height;
 
         ID3D12Resource* staging = CreateRawBufferResource(uploadSize, D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_STATE_GENERIC_READ, D3D12_RESOURCE_FLAG_NONE);
@@ -1146,7 +1152,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         {
             for (uint y = 0; y < height; y++)
             {
-                Buffer.MemoryCopy(src + y * width * 4, (byte*)mapped + y * rowPitch, rowPitch, width * 4);
+                Buffer.MemoryCopy(src + y * srcRowBytes, (byte*)mapped + y * rowPitch, rowPitch, srcRowBytes);
             }
         }
         staging->Unmap(0, null);
@@ -1824,7 +1830,19 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         RhiFormat.D24_UNorm_S8_UInt => DXGI_FORMAT_D24_UNORM_S8_UINT,
         RhiFormat.R16_UInt => DXGI_FORMAT_R16_UINT,
         RhiFormat.R32_UInt => DXGI_FORMAT_R32_UINT,
+        RhiFormat.R8_UNorm => DXGI_FORMAT_R8_UNORM,
+        RhiFormat.R8_UInt => DXGI_FORMAT_R8_UINT,
+        RhiFormat.D16_UNorm => DXGI_FORMAT_D16_UNORM,
         _ => DXGI_FORMAT_UNKNOWN
+    };
+
+    internal static uint GetBytesPerPixel(RhiFormat fmt) => fmt switch
+    {
+        RhiFormat.R8_UNorm or RhiFormat.R8_UInt => 1u,
+        RhiFormat.R16_UInt or RhiFormat.D16_UNorm => 2u,
+        RhiFormat.R16G16B16A16_Float => 8u,
+        RhiFormat.R32G32B32A32_Float => 16u,
+        _ => 4u
     };
 
     public void Dispose()

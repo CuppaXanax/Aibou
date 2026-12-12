@@ -20,5 +20,10 @@ public enum TonemapMode : uint
     /// Hue-preserving shoulder applied to the brightest channel followed by a saturation boost, intended for
     /// non-photorealistic, illustrated, or cel-shaded content where flat colors must stay vivid.
     /// </summary>
-    NprGraphic = 2
+    NprGraphic = 2,
+
+    /// <summary>
+    /// No tone mapping curve is applied; colors are clamped to [0, 1] without hue or contrast shifts.
+    /// </summary>
+    None = 3
 }

@@ -684,6 +684,12 @@ namespace Aibou.Shaders.Generator
             string method = invocation.TargetMethod.Name;
             if (IsHlsl)
             {
+                if (method == "GetDimensions")
+                {
+                    string helper = _m.RequestTextureDimensionsHelper(texture, invocation.Syntax.GetLocation());
+                    return helper + "(" + instance + ", (uint)(" + values[0] + "))";
+                }
+
                 return Paren(instance) + "." + method + "(" + string.Join(", ", values) + ")";
             }
 
@@ -705,6 +711,8 @@ namespace Aibou.Shaders.Generator
                 case "Load":
                     string location = Paren(values[0]);
                     return "textureLoad(" + instance + ", " + location + ".xy, " + location + ".z)" + suffix;
+                case "GetDimensions":
+                    return "textureDimensions(" + instance + ", " + values[0] + ")";
                 case "SampleCmp":
                     return "textureSampleCompare(" + instance + ", " + string.Join(", ", values) + ")";
                 case "SampleCmpLevelZero":
