@@ -10,7 +10,7 @@ internal struct RetroPostRootConstants
     public uint SceneTextureIndex;
     /// <summary>The previous frame bindless index.</summary>
     public uint HistoryTextureIndex;
-    /// <summary>Color quantization levels (31 for RGB555).</summary>
+    /// <summary>Bright-pass luminance threshold.</summary>
     public float DitherLevels;
     /// <summary>The temporal history blend strength.</summary>
     public float FeedbackStrength;

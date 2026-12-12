@@ -50,6 +50,9 @@ internal struct FrameConstantUploadBlock
     /// <summary>Explicit outline RGB and enabled marker.</summary>
     public System.Numerics.Vector4 OutlineColor;
 
+    /// <summary>Virtual viewport dimensions for vertex grid snapping, or zero to disable.</summary>
+    public System.Numerics.Vector4 VertexSnapResolution;
+
     /// <summary>Number of active morph targets selected for this draw.</summary>
     public uint ActiveMorphCount;
 

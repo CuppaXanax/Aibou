@@ -3,7 +3,7 @@ using Aibou.Rhi;
 
 namespace Aibou.Rendering.Passes;
 
-/// <summary>Applies opt-in retro dithering and ping-pong history glow before tone mapping.</summary>
+/// <summary>Adds bright HDR history glow before tone mapping and display-space quantization.</summary>
 internal sealed class RetroPostPass(RendererOptions options) : IRenderPass
 {
     private RenderGraphResourceId _source;
@@ -22,14 +22,14 @@ internal sealed class RetroPostPass(RendererOptions options) : IRenderPass
     {
         _source = builder.FindTexture("HdrColor");
         (_current, _previous) = builder.DeclareHistoryTexture("RetroColor",
-            new RhiTextureDesc(options.Width, options.Height, RhiFormat.R16G16B16A16_Float,
+            new RhiTextureDesc(options.RenderWidth, options.RenderHeight, RhiFormat.R16G16B16A16_Float,
                 RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "RetroColor"));
         builder.UseTexture(_source, RhiResourceState.ShaderResource);
         builder.UseTexture(_previous, RhiResourceState.ShaderResource);
         builder.UseTexture(_current, RhiResourceState.RenderTarget);
     }
 
-    /// <summary>Writes the current history frame and applies the optional glow.</summary>
+    /// <summary>Writes the pre-quantized HDR history frame and applies the optional glow.</summary>
     public void Execute(RenderGraphContext ctx) =>
         ctx.Renderer.ExecuteRetroPost(ctx, ctx.GetTexture(_source), ctx.GetTexture(_previous),
             ctx.GetTexture(_current));

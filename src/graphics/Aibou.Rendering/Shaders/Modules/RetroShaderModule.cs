@@ -7,36 +7,68 @@ namespace Aibou.Rendering.Shaders.Modules;
 [ShaderModule(HlslPath = "Hlsl/Aibou/Retro.hlsli", WgslPath = "Wgsl/Aibou/Retro.wgsli")]
 public static partial class RetroShaderModule
 {
+    /// <summary>Filters the N64 texel triangle at a mip level calculated from screen-space gradients.</summary>
+    /// <param name="texture">The source texture.</param>
+    /// <param name="pointSampler">A point-filtered sampler.</param>
+    /// <param name="uv">Normalized texture coordinates.</param>
+    /// <returns>The mip-filtered texel.</returns>
+    public static Float4 SampleN64ThreePoint(GpuTexture2D<Float4> texture, GpuSampler pointSampler, Float2 uv)
+    {
+        UInt2 dimensions = texture.GetDimensions();
+        Float2 size = new Float2((float)dimensions.x, (float)dimensions.y);
+        Float2 dx = Ddx(uv * size);
+        Float2 dy = Ddy(uv * size);
+        float rho = Max(Dot(dx, dx), Dot(dy, dy));
+        return SampleN64ThreePointLod(texture, pointSampler, uv, Max(0.0f, 0.5f * Log2(Max(rho, 1.0f))));
+    }
+
     /// <summary>Filters the three texels of the N64 triangle containing the sample coordinate.</summary>
     /// <param name="texture">The source texture.</param>
     /// <param name="pointSampler">A point-filtered sampler with the desired address mode.</param>
     /// <param name="uv">Normalized texture coordinates.</param>
     /// <returns>The barycentrically interpolated texel.</returns>
-    public static Float4 SampleN64ThreePoint(GpuTexture2D<Float4> texture, GpuSampler pointSampler, Float2 uv)
+    /// <param name="lod">Explicit mip level selected from screen-space texture derivatives.</param>
+    public static Float4 SampleN64ThreePointLod(GpuTexture2D<Float4> texture, GpuSampler pointSampler, Float2 uv, float lod)
     {
         UInt2 dimensions = texture.GetDimensions();
-        Float2 size = new Float2((float)dimensions.x, (float)dimensions.y);
+        float mipScale = Exp2(Floor(Max(lod, 0.0f)));
+        Float2 size = Max(new Float2((float)dimensions.x, (float)dimensions.y) / mipScale, new Float2(1.0f));
         Float2 position = uv * size - new Float2(0.5f);
         Float2 baseTexel = Floor(position);
         Float2 fraction = position - baseTexel;
         Float2 center = (baseTexel + new Float2(0.5f)) / size;
         Float2 dx = new Float2(1.0f / size.x, 0.0f);
         Float2 dy = new Float2(0.0f, 1.0f / size.y);
-        Float4 xTexel = texture.SampleLevel(pointSampler, center + dx, 0.0f);
-        Float4 yTexel = texture.SampleLevel(pointSampler, center + dy, 0.0f);
+        Float4 xTexel = texture.SampleLevel(pointSampler, center + dx, lod);
+        Float4 yTexel = texture.SampleLevel(pointSampler, center + dy, lod);
         if (fraction.x + fraction.y <= 1.0f)
         {
-            Float4 origin = texture.SampleLevel(pointSampler, center, 0.0f);
+            Float4 origin = texture.SampleLevel(pointSampler, center, lod);
             return origin * (1.0f - fraction.x - fraction.y)
                 + xTexel * fraction.x + yTexel * fraction.y;
         }
 
-        Float4 corner = texture.SampleLevel(pointSampler, center + dx + dy, 0.0f);
+        Float4 corner = texture.SampleLevel(pointSampler, center + dx + dy, lod);
         return corner * (fraction.x + fraction.y - 1.0f)
             + xTexel * (1.0f - fraction.y) + yTexel * (1.0f - fraction.x);
     }
 
-    /// <summary>Quantizes linear RGB with a tiled four-by-four Bayer threshold (31 levels for RGB555).</summary>
+    /// <summary>Quantizes display-encoded RGB565 using a tiled 2-by-2 ordered threshold.</summary>
+    /// <param name="color">Display-encoded color.</param>
+    /// <param name="pixelPos">Output pixel coordinates.</param>
+    /// <param name="levels">Largest integer code per channel.</param>
+    /// <returns>Quantized display color.</returns>
+    public static Float3 ApplyOrderedBayer2x2Dither(Float3 color, Float2 pixelPos, float levels)
+    {
+        uint x = (uint)Floor(pixelPos.x) & 1u;
+        uint y = (uint)Floor(pixelPos.y) & 1u;
+        float threshold = (float)(x * 2u + y * 3u - x * y * 4u) * 0.25f + 0.125f;
+        float scale = Max(levels, 1.0f);
+        Float3 rgb565 = new Float3(scale, scale * 2.0f + 1.0f, scale);
+        return Saturate(Floor(Saturate(color) * rgb565 + new Float3(threshold)) / rgb565);
+    }
+
+    /// <summary>Quantizes display-encoded RGB with a tiled four-by-four Bayer threshold (31 levels for RGB555).</summary>
     /// <param name="color">The input color.</param>
     /// <param name="pixelPos">The integer-positioned output pixel.</param>
     /// <param name="levels">The largest integer color code per channel.</param>

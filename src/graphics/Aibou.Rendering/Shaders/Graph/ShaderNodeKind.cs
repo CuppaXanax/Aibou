@@ -244,5 +244,11 @@ public enum ShaderNodeKind : byte
     LocalLightsPbr = 49,
 
     /// <summary>Point and spot lighting using the stepped toon diffuse model.</summary>
-    LocalLightsToon = 50
+    LocalLightsToon = 50,
+
+    /// <summary>Primary texture coordinate without perspective correction.</summary>
+    AffineUv0 = 51,
+
+    /// <summary>N64 three-point texture filtering at a derivative-selected mip level.</summary>
+    SampleN64ThreePoint = 52
 }

@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Aibou.Rendering.Shaders;
+using Aibou.Shaders.Generated;
 using Aibou.Rendering.Ui;
 using Aibou.Rhi;
 
@@ -16,7 +17,7 @@ internal sealed class QuadBatcher : IDisposable
     private readonly IShaderCompiler _compiler;
     private readonly int _capacity;
     private readonly RhiBufferHandle[] _vertexBuffers = new RhiBufferHandle[3];
-    private readonly Dictionary<(RhiFormat Format, RhiBlendDesc Blend), RhiPipelineHandle> _pipelines = new();
+    private readonly Dictionary<(RhiFormat Format, RhiBlendDesc Blend, bool IntegerIndices), RhiPipelineHandle> _pipelines = new();
     private readonly RhiTextureHandle[] _rtScratch = new RhiTextureHandle[1];
     private readonly uint[] _rootConstScratch = new uint[4];
 
@@ -25,6 +26,7 @@ internal sealed class QuadBatcher : IDisposable
     private RhiTextureHandle _fontTexture;
     private byte[]? _vsBytecode;
     private byte[]? _psBytecode;
+    private byte[]? _uintPsBytecode;
     private string _vsEntry = string.Empty;
     private string _psEntry = string.Empty;
     private string _pipelinePrefix = string.Empty;
@@ -36,6 +38,8 @@ internal sealed class QuadBatcher : IDisposable
     public int Capacity => _capacity;
     public RhiTextureHandle WhiteTexture => _whiteTexture;
     public RhiTextureHandle FontTexture => _fontTexture;
+    /// <summary>Default backbuffer format for sprite pipelines.</summary>
+    public RhiFormat TargetFormat => _device.BackBufferFormat;
 
     public QuadBatcher(IRhiDevice device, IShaderCompiler compiler, int capacity)
     {
@@ -117,13 +121,23 @@ internal sealed class QuadBatcher : IDisposable
     public RhiPipelineHandle GetOrCreatePipeline(RhiBlendDesc blendDesc) =>
         GetOrCreatePipeline(_device.BackBufferFormat, blendDesc);
 
-    public RhiPipelineHandle GetOrCreatePipeline(RhiFormat targetFormat, RhiBlendDesc blendDesc)
+    public RhiPipelineHandle GetOrCreatePipeline(RhiFormat targetFormat, RhiBlendDesc blendDesc,
+        bool integerIndices = false)
     {
-        var key = (targetFormat, blendDesc);
+        var key = (targetFormat, blendDesc, integerIndices);
         ref RhiPipelineHandle existing = ref CollectionsMarshal.GetValueRefOrNullRef(_pipelines, key);
         if (!Unsafe.IsNullRef(ref existing) && existing.IsValid)
         {
             return existing;
+        }
+
+        if (integerIndices && _uintPsBytecode is null)
+        {
+            var sources = new GeneratedShaderSourceProvider();
+            if (!sources.TryReadSource("Hlsl/Passes/SpriteBatchUInt.hlsl", out string source))
+                throw new InvalidOperationException("The generated unsigned-index sprite shader is missing.");
+            _uintPsBytecode = _compiler.Compile(new ShaderCompileRequest(
+                "AibouSpriteUIntPS", source, "SpriteUIntPS", ShaderStage.Pixel)).Bytecode;
         }
 
         RhiVertexElement[] layout =
@@ -136,7 +150,7 @@ internal sealed class QuadBatcher : IDisposable
         RhiPipelineHandle pso = _device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {
             VertexShaderBytecode = _vsBytecode!,
-            PixelShaderBytecode = _psBytecode!,
+            PixelShaderBytecode = integerIndices ? _uintPsBytecode! : _psBytecode!,
             VertexLayout = layout,
             VertexStrideBytes = (uint)Unsafe.SizeOf<UiVertex>(),
             ColorTargetFormats = [targetFormat],
@@ -146,7 +160,7 @@ internal sealed class QuadBatcher : IDisposable
             DepthMode = RhiDepthMode.Disabled,
             Stencil = RhiStencilDesc.Disabled,
             VertexEntryPoint = _vsEntry,
-            PixelEntryPoint = _psEntry,
+            PixelEntryPoint = integerIndices ? "SpriteUIntPS" : _psEntry,
             DebugName = $"{_pipelinePrefix}_PSO_{targetFormat}_{blendDesc.ColorOp}"
         });
         _pipelines[key] = pso;
@@ -172,9 +186,16 @@ internal sealed class QuadBatcher : IDisposable
         cmd.SetIndexBuffer(_indexBuffer, RhiFormat.R32_UInt);
     }
 
+    /// <summary>Draws a non-indexed sprite segment.</summary>
+    public void DrawSegment(IRhiCommandList cmd, RhiTextureHandle texture, uint invWidthBits,
+        uint invHeightBits, uint samplerMode, int startQuad, int quadCount) =>
+        DrawSegment(cmd, texture, default, false, invWidthBits, invHeightBits, samplerMode, startQuad, quadCount);
+
     public void DrawSegment(
         IRhiCommandList cmd,
         RhiTextureHandle texture,
+        RhiTextureHandle palette,
+        bool integerIndices,
         uint invWidthBits,
         uint invHeightBits,
         uint samplerMode,
@@ -189,10 +210,14 @@ internal sealed class QuadBatcher : IDisposable
         _rootConstScratch[0] = bindlessIdx;
         _rootConstScratch[1] = invWidthBits;
         _rootConstScratch[2] = invHeightBits;
-        _rootConstScratch[3] = samplerMode;
+        uint paletteIndex = palette.IsValid ? _device.GetBindlessIndex(palette).Index : 0u;
+        _rootConstScratch[3] = (samplerMode & 7u) |
+            (palette.IsValid ? (paletteIndex & 0x07ffffffu) << 3 | 0x40000000u : 0u) |
+            (integerIndices && palette.IsValid ? 0x80000000u : 0u);
 
         cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 4));
         cmd.SetTexture(0, resolvedTex);
+        if (palette.IsValid) cmd.SetTexture(2, palette);
         cmd.DrawIndexedInstanced((uint)(quadCount * 6), 1, (uint)(startQuad * 6), 0, 0);
     }
 

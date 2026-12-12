@@ -56,6 +56,56 @@ public sealed class Wave2RenderGraphAndRetroTests
     }
 
     [Fact]
+    public void InternalResolution_RendersSceneAt32AndUpscalesTo128Backbuffer()
+    {
+        using IAibouHost host = MaterialShaderE2ETests.CreateWarpHost(o =>
+        {
+            o.InternalWidth = 32;
+            o.InternalHeight = 32;
+        });
+        host.Start();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        Assert.Contains(renderer.RenderGraphPasses, p => p.Name == "IntegerUpscalePass(PostTarget->BackBuffer)");
+        host.RunFrames(2);
+        byte[] image = MaterialShaderE2ETests.ReadBackbuffer(host, out uint width, out uint height);
+        Assert.Equal(128u, width);
+        Assert.Equal(128u, height);
+        for (int y = 40; y < 44; y++)
+        for (int x = 40; x < 44; x++)
+            Assert.Equal(MaterialShaderE2ETests.Pixel(image, width, 40, 40),
+                MaterialShaderE2ETests.Pixel(image, width, x, y));
+        host.RunFrames(30);
+        AllocationGate.AssertZeroTotalAllocations(() => host.RunFrames(1));
+    }
+
+    [Fact]
+    public void ColorGradingStrip_MapsTonemappedOutputToPaletteColor()
+    {
+        using IAibouHost host = MaterialShaderE2ETests.CreateWarpHost();
+        host.Start();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        var device = host.Services.GetRequiredService<IRhiDevice>();
+        RhiTextureHandle lut = device.CreateTexture(new RhiTextureDesc(
+            256, 16, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst));
+        byte[] strip = new byte[256 * 16 * 4];
+        for (int i = 0; i < strip.Length; i += 4)
+        {
+            strip[i] = 255;
+            strip[i + 3] = 255;
+        }
+        device.UploadTexture2D(lut, strip, 256, 16);
+        renderer.Scene.ColorGradingLut = lut;
+        renderer.Scene.ColorGradingLutIntensity = 1f;
+        renderer.Scene.VignetteStrength = 0f;
+        host.RunFrames(2);
+        byte[] pixels = MaterialShaderE2ETests.ReadBackbuffer(host, out uint width, out _);
+        var center = MaterialShaderE2ETests.Pixel(pixels, width, (int)width / 2, (int)width / 2);
+        Assert.True(center.R > 250 && center.G < 5 && center.B < 5);
+        renderer.Scene.ColorGradingLut = RhiTextureHandle.Invalid;
+        device.DestroyTexture(lut);
+    }
+
+    [Fact]
     public void Bloom_WhenEnabled_SpreadsEmissiveRadianceIntoAdjacentPixels()
     {
         static byte RenderEdge(bool bloom)
@@ -91,14 +141,20 @@ public sealed class Wave2RenderGraphAndRetroTests
     [Fact]
     public void RetroDither_WhenEnabled_ProducesFourByFourOrderedQuantization()
     {
-        using IAibouHost host = MaterialShaderE2ETests.CreateWarpHost(o => o.EnableRetroPost = true);
+        using IAibouHost host = MaterialShaderE2ETests.CreateWarpHost(o =>
+        {
+            o.EnableRetroPost = true;
+            o.EnableFxaa = true;
+        });
         host.Start();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         var content = host.Services.GetRequiredService<ContentManager>();
         renderer.Scene.RetroDitherLevels = 31f;
         renderer.Scene.RetroFeedbackStrength = 0f;
         renderer.Scene.Tonemap = TonemapMode.None;
-        renderer.Scene.OutputEncoding = OutputEncoding.Passthrough;
+        renderer.Scene.OutputEncoding = OutputEncoding.Srgb;
+        renderer.Scene.Exposure = 1f;
+        renderer.Scene.VignetteStrength = 0f;
         renderer.Scene.Camera = MaterialShaderE2ETests.MakeCamera(new Vector3(0f, 0f, 3f), Vector3.Zero);
         var mesh = content.RegisterMesh(MaterialShaderE2ETests.CreateVerticalQuad(2.4f, 2.4f));
         var material = content.RegisterMaterial(new AibouMaterial
@@ -114,6 +170,10 @@ public sealed class Wave2RenderGraphAndRetroTests
         byte first = MaterialShaderE2ETests.Pixel(image, width, x, x).R;
         byte second = MaterialShaderE2ETests.Pixel(image, width, x + 1, x).R;
         Assert.True(first != second, $"The Bayer pattern must alternate five-bit codes: {first} and {second}.");
+        renderer.Options.EnableFxaa = false;
+        host.RunFrames(1);
+        byte[] withoutFxaa = MaterialShaderE2ETests.ReadBackbuffer(host, out _, out _);
+        Assert.Equal(image, withoutFxaa);
     }
 
     private sealed class HistoryWriteAndCopyPass : IRenderPass
@@ -414,6 +474,7 @@ public sealed class Wave2RenderGraphAndRetroTests
                 Assert.Equal((byte)0, pixels[idx + 1]);
                 Assert.Equal((byte)0, pixels[idx + 2]);
             }
+
         }
 
         // Virtual (11, 12) -> [33..35, 36..38] must all be exact green (0, 255, 0)
@@ -433,6 +494,55 @@ public sealed class Wave2RenderGraphAndRetroTests
         Assert.Equal((byte)0, pixels[bgIdx + 0]);
         Assert.Equal((byte)0, pixels[bgIdx + 1]);
         Assert.Equal((byte)0, pixels[bgIdx + 2]);
+    }
+
+    [Fact]
+    public void IndexedSprites_UseR8UnormAndUintPaletteWithoutDuplicatingIndexTextures()
+    {
+        using var device = new D3D12RhiDevice(new D3D12RhiOptions
+        {
+            InitialWidth = 32, InitialHeight = 16, AdapterPreference = RhiAdapterPreference.Software
+        });
+        using var graph = new RenderGraph(device);
+        var batch = new SpriteBatch(4);
+        using var pass = new SpriteBatchPass(device, batch, new DxcShaderCompiler(),
+            targetWidth: 32, targetHeight: 16, clearColor: new Color4(0f, 0f, 0f, 1f));
+        graph.AddPass(pass);
+        var indices = new byte[] { 1, 2 };
+        RhiTextureHandle unorm = device.CreateTexture(new RhiTextureDesc(
+            2, 1, RhiFormat.R8_UNorm, RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst));
+        RhiTextureHandle integer = device.CreateTexture(new RhiTextureDesc(
+            2, 1, RhiFormat.R8_UInt, RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst));
+        RhiTextureHandle palette = device.CreateTexture(new RhiTextureDesc(
+            256, 1, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst));
+        device.UploadTexture2D(unorm, indices, 2, 1);
+        device.UploadTexture2D(integer, indices, 2, 1);
+        byte[] palettePixels = new byte[256 * 4];
+        palettePixels[4] = 255;
+        palettePixels[9] = 255;
+        device.UploadTexture2D(palette, palettePixels, 256, 1);
+        batch.Begin(SpriteSortMode.Deferred, SpriteBlend.Opaque, SpriteSampler.PointClamp);
+        batch.Draw(new SpriteTexture(unorm, 2, 1, palette, RhiFormat.R8_UNorm), new Vector2(2, 2));
+        batch.Draw(new SpriteTexture(integer, 2, 1, palette, RhiFormat.R8_UInt), new Vector2(8, 2));
+        batch.End();
+
+        device.BeginFrame();
+        var cmd = device.AcquireCommandList(RhiQueueType.Graphics);
+        graph.BeginFrame();
+        graph.ImportExternalTexture("BackBuffer", device.GetBackBufferTexture(), RhiResourceState.RenderTarget);
+        graph.CompileAndExecute(cmd, new RenderScene(), null!, 0, 0.0);
+        device.Submit(cmd);
+        device.WaitIdle();
+        byte[] pixels = new byte[32 * 16 * 4];
+        Assert.True(device.TryReadbackTexture2D(device.GetBackBufferTexture(), pixels, out _, out _));
+        foreach (int x in new[] { 2, 8 })
+        {
+            Assert.Equal((byte)255, pixels[(2 * 32 + x) * 4]);
+            Assert.Equal((byte)255, pixels[(2 * 32 + x + 1) * 4 + 1]);
+        }
+        device.DestroyTexture(unorm);
+        device.DestroyTexture(integer);
+        device.DestroyTexture(palette);
     }
 
     [Fact]

@@ -6,7 +6,7 @@ namespace Aibou.Rendering.Passes;
 /// <summary>
 /// Resolves the HDR scene color buffer into the output backbuffer with tone mapping, vignette, and display encoding during <see cref="RenderPassStage.PostProcess"/>.
 /// </summary>
-internal sealed class PostProcessPass : IRenderPass
+internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputFormat) : IRenderPass
 {
     private RenderGraphResourceId _hdrColor;
     private RenderGraphResourceId _backBuffer;
@@ -19,7 +19,11 @@ internal sealed class PostProcessPass : IRenderPass
     {
         _hdrColor = builder.FindTexture("RetroColor");
         if (!_hdrColor.IsValid) _hdrColor = builder.FindTexture("HdrColor");
-        _backBuffer = builder.FindTexture("BackBuffer");
+        _backBuffer = options.UseInternalResolution
+            ? builder.DeclareTransientTexture("PostTarget", new RhiTextureDesc(options.RenderWidth,
+                options.RenderHeight, outputFormat, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource,
+                DebugName: "PostTarget"))
+            : builder.FindTexture("BackBuffer");
         _bloomColor = builder.FindTexture("BloomTexture");
         if (_bloomColor.IsValid) builder.UseTexture(_bloomColor, RhiResourceState.ShaderResource);
         builder.UseTexture(_hdrColor, RhiResourceState.ShaderResource);

@@ -172,6 +172,7 @@ public sealed class ShaderGraphTests
         }
         foreach (ShaderNodeKind kind in Enum.GetValues<ShaderNodeKind>())
         {
+            if (kind is ShaderNodeKind.AffineUv0 or ShaderNodeKind.SampleN64ThreePoint) continue;
             Assert.Contains(kind, used);
         }
 
@@ -215,6 +216,20 @@ public sealed class ShaderGraphTests
         Assert.Equal(ShadingModelId.Custom, new ShaderPermutationKey(ShaderFeatureFlags.None, ShadingModelId.Custom).ShadingModelId);
         Assert.Contains("AIBOU_SHADING_CUSTOM",
             ShaderVariantCache.BuildDefineSet(new ShaderPermutationKey(ShaderFeatureFlags.None, ShadingModelId.Custom), false));
+    }
+
+    [Fact]
+    public void RetroGraph_EmitsAffineUvAndMipAwareN64Sampler()
+    {
+        var g = new ShaderGraphBuilder("Test/RetroThreePoint");
+        Expr<Vector4> sample = g.SampleN64ThreePoint(g.Texture("BaseColor"), g.AffineUv0());
+        g.Surface(albedo: g.Swizzle<Vector4, Vector3>(sample, "xyz"));
+        ShaderGraphCompilation compiled = ShaderGraphCompiler.Compile(g.Build());
+        Assert.Contains("i.AffineTexCoord", compiled.Hlsl, StringComparison.Ordinal);
+        Assert.Contains("i.AffineTexCoord", compiled.Wgsl, StringComparison.Ordinal);
+        Assert.Contains("SampleN64ThreePoint(", compiled.Hlsl, StringComparison.Ordinal);
+        Assert.Contains("SampleN64ThreePoint(", compiled.Wgsl, StringComparison.Ordinal);
+        Assert.Contains("Aibou/Retro.hlsli", compiled.Hlsl, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -37,6 +37,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
     private readonly int _maxDrawsPerFrame;
 
     private readonly RenderGraph.RenderGraph _renderGraph;
+    private IntegerUpscalePass? _integerUpscalePass;
     private readonly LightingFrameBuilder _lightingBuilder = new();
     private LightingConstantBlock _lightingBlock;
     private readonly Dictionary<uint, GpuMeshRecord> _meshCache = new();
@@ -132,8 +133,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
             Scene.ScreenSpaceOutlineColor = options.ScreenSpaceOutlineColor;
         _transparentSortScratch = new TransparentDrawSortKey[options.UseDefault3DPasses ? System.Math.Max(64, options.MaxSceneInstances) : 1];
         _renderGraph = new RenderGraph.RenderGraph(device);
-        Scene.Camera.ViewportWidth = options.Width;
-        Scene.Camera.ViewportHeight = options.Height;
+        Scene.Camera.ViewportWidth = options.RenderWidth;
+        Scene.Camera.ViewportHeight = options.RenderHeight;
         Array.Fill(_identityBones, Matrix4x4.Identity);
 
         if (_compiler is not null)
@@ -209,7 +210,14 @@ public sealed class RendererSubsystem : IEngineSubsystem
             _renderGraph.AddPass(new TransparentForwardPass(_options));
             if (_options.EnableBloom) _renderGraph.AddPass(new BloomPass(_options));
             if (_options.EnableRetroPost) _renderGraph.AddPass(new RetroPostPass(_options));
-            _renderGraph.AddPass(new PostProcessPass());
+            _renderGraph.AddPass(new PostProcessPass(_options, _device.BackBufferFormat));
+            if (_options.UseInternalResolution)
+            {
+                _integerUpscalePass = new IntegerUpscalePass(_device, "PostTarget",
+                    _options.RenderWidth, _options.RenderHeight, _compiler,
+                    stage: RenderPassStage.PostProcess, order: 10);
+                _renderGraph.AddPass(_integerUpscalePass);
+            }
         }
         else if (_options.ClearColor.HasValue)
         {
@@ -232,8 +240,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
 
         _options.Width = width;
         _options.Height = height;
-        Scene.Camera.ViewportWidth = width;
-        Scene.Camera.ViewportHeight = height;
+        Scene.Camera.ViewportWidth = _options.RenderWidth;
+        Scene.Camera.ViewportHeight = _options.RenderHeight;
         _renderGraph.ClearTransientPool();
         _retroHistoryValid = false;
         _device.ResizeSwapChain(width, height);
@@ -802,8 +810,9 @@ public sealed class RendererSubsystem : IEngineSubsystem
     private void SetNprFrameConstants(ref FrameConstantUploadBlock block,
         in RenderInstance inst, MaterialInstance? material)
     {
-        block.Frame.ScreenParams = new Vector4(1f / _options.Width, 1f / _options.Height,
-            _options.Width, _options.Height);
+        block.Frame.ScreenParams = new Vector4(1f / _options.RenderWidth, 1f / _options.RenderHeight,
+            _options.RenderWidth, _options.RenderHeight);
+        block.VertexSnapResolution = new Vector4(Scene.VertexSnapResolution, 0f, 0f);
         Vector3 forward = inst.HeadForward == Vector3.Zero
             ? Vector3.TransformNormal(Vector3.UnitZ, inst.WorldMatrix) : inst.HeadForward;
         Vector3 right = inst.HeadRight == Vector3.Zero
@@ -1231,7 +1240,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                 RenderView view = ctx.Scene.ViewCount == 0
                     ? RenderView.FromCamera(in ctx.Scene.Camera) : ctx.Scene.Views[v];
                 RhiViewport viewport = view.Viewport.Width > 0 && view.Viewport.Height > 0
-                    ? view.Viewport : new RhiViewport(0, 0, _options.Width, _options.Height);
+                    ? view.Viewport : new RhiViewport(0, 0, _options.RenderWidth, _options.RenderHeight);
                 cmd.SetViewport(in viewport);
                 cmd.SetScissor(new RhiScissorRect((int)viewport.X, (int)viewport.Y,
                     (int)(viewport.X + viewport.Width), (int)(viewport.Y + viewport.Height)));
@@ -1377,8 +1386,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
         var cmd = ctx.CommandList;
         _mrtScratch[0] = hdr;
         cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1));
-        cmd.SetViewport(new RhiViewport(0, 0, _options.Width, _options.Height));
-        cmd.SetScissor(new RhiScissorRect(0, 0, (int)_options.Width, (int)_options.Height));
+        cmd.SetViewport(new RhiViewport(0, 0, _options.RenderWidth, _options.RenderHeight));
+        cmd.SetScissor(new RhiScissorRect(0, 0, (int)_options.RenderWidth, (int)_options.RenderHeight));
         cmd.SetPipeline(_edgeOutlinePipeline);
         cmd.SetConstantBuffer(RootSlots.LightingCb, _lightingCbSlots[_currentFrameSlot]);
         cmd.SetTexture(0, normalDepth);
@@ -1388,7 +1397,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         {
             InkAndStrength = new Vector4(ctx.Scene.ScreenSpaceOutlineColor, strength),
             Parameters = new Vector4(_options.ScreenSpaceNormalThreshold,
-                _options.ScreenSpaceDepthThreshold, 1.0f / _options.Width, 1.0f / _options.Height),
+                _options.ScreenSpaceDepthThreshold, 1.0f / _options.RenderWidth, 1.0f / _options.RenderHeight),
             TextureIndex = _device.GetBindlessIndex(normalDepth).Index
         };
         MemoryMarshal.Cast<EdgeOutlineRootConstants, uint>(
@@ -1609,7 +1618,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
     }
 
     internal void ExecuteBloom(RenderGraphContext ctx, RhiTextureHandle source, RhiTextureHandle target,
-        uint width, uint height, float threshold, bool upsample)
+        uint width, uint height, float threshold, bool upsample, bool firstDownsample = false)
     {
         var cmd = ctx.CommandList;
         Span<RhiResourceBarrier> barrier = stackalloc RhiResourceBarrier[1];
@@ -1625,7 +1634,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
         {
             SourceTextureIndex = _device.GetBindlessIndex(source).Index,
             Threshold = threshold,
-            Mode = upsample ? 1u : 0u
+            Mode = upsample ? 1u : firstDownsample ? 0u : 2u,
+            SoftKnee = Scene.BloomSoftKnee
         };
         MemoryMarshal.Cast<BloomRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1))
             .CopyTo(_rootConstScratch);
@@ -1642,8 +1652,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
         var cmd = ctx.CommandList;
         _mrtScratch[0] = target;
         cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1));
-        cmd.SetViewport(new RhiViewport(0, 0, _options.Width, _options.Height));
-        cmd.SetScissor(new RhiScissorRect(0, 0, (int)_options.Width, (int)_options.Height));
+        cmd.SetViewport(new RhiViewport(0, 0, _options.RenderWidth, _options.RenderHeight));
+        cmd.SetScissor(new RhiScissorRect(0, 0, (int)_options.RenderWidth, (int)_options.RenderHeight));
         cmd.SetPipeline(_retroPostPipeline);
         cmd.SetTexture(0, source);
         cmd.SetTexture(1, previous);
@@ -1651,7 +1661,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         {
             SceneTextureIndex = _device.GetBindlessIndex(source).Index,
             HistoryTextureIndex = _device.GetBindlessIndex(previous).Index,
-            DitherLevels = Scene.RetroDitherLevels,
+            DitherLevels = Scene.RetroFeedbackThreshold,
             FeedbackStrength = _retroHistoryValid ? Scene.RetroFeedbackStrength : 0f
         };
         MemoryMarshal.Cast<RetroPostRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1))
@@ -1668,24 +1678,33 @@ public sealed class RendererSubsystem : IEngineSubsystem
         var cmd = ctx.CommandList;
         _mrtScratch[0] = backBuffer;
         cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1));
-        cmd.SetViewport(new RhiViewport(0, 0, _options.Width, _options.Height));
-        cmd.SetScissor(new RhiScissorRect(0, 0, (int)_options.Width, (int)_options.Height));
+        cmd.SetViewport(new RhiViewport(0, 0, _options.RenderWidth, _options.RenderHeight));
+        cmd.SetScissor(new RhiScissorRect(0, 0, (int)_options.RenderWidth, (int)_options.RenderHeight));
         cmd.SetPipeline(_postPipeline);
         cmd.SetTexture(0, hdrTarget);
         if (bloomTexture.IsValid) cmd.SetTexture(1, bloomTexture);
+        if (Scene.ColorGradingLut.IsValid) cmd.SetTexture(2, Scene.ColorGradingLut);
 
         var rc = new PostRootConstants
         {
             HdrTextureIndex = _device.GetBindlessIndex(hdrTarget).Index,
             Exposure = Scene.Exposure,
-            VignetteStrength = 0.35f,
+            VignetteStrength = Scene.VignetteStrength,
             TimeSeconds = (float)ctx.TotalTimeSeconds,
             Flags = (_options.DebugView != LightingDebugView.None ? 1u : 0u) |
-                (_options.EnableFxaa ? 2u : 0u),
+                (_options.EnableFxaa && _options.DebugView == LightingDebugView.None &&
+                    Scene.RetroDitherLevels <= 0f ? 2u : 0u) |
+                (_options.EnableRetroPost && Scene.RetroDitherLevels > 0f ? 4u : 0u) |
+                (Scene.RetroPostMode == 1u ? 8u : 0u) |
+                (Scene.RetroDedither ? 16u : 0u) |
+                (Scene.RetroPostMode == 2u ? 32u : 0u),
             TonemapMode = (uint)Scene.Tonemap,
             OutputEncoding = (uint)Scene.OutputEncoding,
             BloomTextureIndex = bloomTexture.IsValid ? _device.GetBindlessIndex(bloomTexture).Index : uint.MaxValue,
-            BloomIntensity = bloomTexture.IsValid ? Scene.BloomIntensity : 0f
+            BloomIntensity = bloomTexture.IsValid ? Scene.BloomIntensity : 0f,
+            ColorGradingLutIndex = Scene.ColorGradingLut.IsValid ? _device.GetBindlessIndex(Scene.ColorGradingLut).Index : uint.MaxValue,
+            ColorGradingLutIntensity = Scene.ColorGradingLutIntensity,
+            RetroDitherLevels = Scene.RetroDitherLevels
         };
         MemoryMarshal.Cast<PostRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1)).CopyTo(_rootConstScratch);
         cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 12));
@@ -2174,8 +2193,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
 
     internal void ExecuteGtao(RenderGraphContext ctx, RhiTextureHandle normalDepth, RhiTextureHandle aoRaw)
     {
-        uint halfW = System.Math.Max(1u, _options.Width / 2u);
-        uint halfH = System.Math.Max(1u, _options.Height / 2u);
+        uint halfW = System.Math.Max(1u, _options.RenderWidth / 2u);
+        uint halfH = System.Math.Max(1u, _options.RenderHeight / 2u);
 
         var cmd = ctx.CommandList;
         _mrtScratch[0] = aoRaw;
@@ -2212,8 +2231,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
 
     internal void ExecuteAoBlur(RenderGraphContext ctx, RhiTextureHandle aoRaw, RhiTextureHandle aoFinal)
     {
-        uint halfW = System.Math.Max(1u, _options.Width / 2u);
-        uint halfH = System.Math.Max(1u, _options.Height / 2u);
+        uint halfW = System.Math.Max(1u, _options.RenderWidth / 2u);
+        uint halfH = System.Math.Max(1u, _options.RenderHeight / 2u);
 
         var cmd = ctx.CommandList;
         _mrtScratch[0] = aoFinal;
@@ -2243,8 +2262,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
         RhiTextureHandle normalDepth,
         RhiTextureHandle aoFinal)
     {
-        uint w = _options.Width;
-        uint h = _options.Height;
+        uint w = _options.RenderWidth;
+        uint h = _options.RenderHeight;
         uint halfW = System.Math.Max(1u, w / 2u);
         uint halfH = System.Math.Max(1u, h / 2u);
 
@@ -2356,6 +2375,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
     {
         _device.WaitIdle();
         _renderGraph.Dispose();
+        _integerUpscalePass?.Dispose();
         foreach (var kv in _meshCache)
         {
             _device.DestroyBuffer(kv.Value.VertexBuffer);

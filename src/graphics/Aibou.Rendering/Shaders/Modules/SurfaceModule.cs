@@ -167,6 +167,9 @@ internal static partial class SurfaceModule
         /// <summary>The primary texture coordinate.</summary>
         public Float2 TexCoord;
 
+        /// <summary>Primary texture coordinate interpolated affinely.</summary>
+        public Float2 AffineTexCoord;
+
         /// <summary>The secondary texture coordinate.</summary>
         public Float2 TexCoord1;
 

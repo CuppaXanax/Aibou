@@ -85,6 +85,7 @@ internal static class ShaderNodeTypeRules
             case ShaderNodeKind.ViewDir:
                 return Arity(inputTypes, 0, ref error) ? ShaderValueType.Float3 : ShaderValueType.Void;
             case ShaderNodeKind.Uv0:
+            case ShaderNodeKind.AffineUv0:
             case ShaderNodeKind.Uv1:
             case ShaderNodeKind.ScreenUv:
                 return Arity(inputTypes, 0, ref error) ? ShaderValueType.Float2 : ShaderValueType.Void;
@@ -108,6 +109,7 @@ internal static class ShaderNodeTypeRules
                 };
 
             case ShaderNodeKind.SampleTexture:
+            case ShaderNodeKind.SampleN64ThreePoint:
                 if (!Arity(inputTypes, 2, ref error)) return ShaderValueType.Void;
                 return inputTypes[0] == ShaderValueType.Texture2D && inputTypes[1] == ShaderValueType.Float2
                     ? ShaderValueType.Float4

@@ -47,6 +47,7 @@ let fullscreenPipelineLayout = null;
 let postGroup0BindGroup = null;
 let defaultWhiteTexture = null;
 let defaultWhiteTextureBindGroup = null;
+let defaultIntegerTexture = null;
 let defaultWhiteView = null;
 let defaultDepthTexture = null;
 let defaultDepthView = null;
@@ -217,6 +218,8 @@ export async function initWebGpu(canvas) {
             { binding: 5, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
             { binding: 6, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'non-filtering' } },
             { binding: 7, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+            { binding: 8, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+            { binding: 9, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'uint' } },
         ],
     });
     materialBindGroupLayout = gpuDevice.createBindGroupLayout({
@@ -280,6 +283,11 @@ export async function initWebGpu(canvas) {
         { bytesPerRow: 4, rowsPerImage: 1 },
         { width: 1, height: 1 }
     );
+    defaultIntegerTexture = gpuDevice.createTexture({
+        size: [1, 1],
+        format: 'r8uint',
+        usage: GPUTextureUsage.TEXTURE_BINDING,
+    });
     defaultWhiteTextureBindGroup = gpuDevice.createBindGroup({
         layout: textureBindGroupLayout,
         entries: [
@@ -291,6 +299,8 @@ export async function initWebGpu(canvas) {
             { binding: 5, resource: linearMirrorSampler },
             { binding: 6, resource: pointMirrorSampler },
             { binding: 7, resource: defaultWhiteTexture.createView() },
+            { binding: 8, resource: defaultWhiteTexture.createView() },
+            { binding: 9, resource: defaultIntegerTexture.createView() },
         ],
     });
 
@@ -926,24 +936,32 @@ function getOrCreatePostGroup0BindGroup() {
     return postGroup0BindGroup;
 }
 
-function getOrCreateTextureBindGroup(texHandle, secondaryHandle = 0) {
+function getOrCreateTextureBindGroup(texHandle, secondaryHandle = 0, paletteHandle = 0) {
     if (!texHandle) return defaultWhiteTextureBindGroup;
-    const key = `${texHandle},${secondaryHandle}`;
+    const key = `${texHandle},${secondaryHandle},${paletteHandle}`;
     let bg = textureBindGroups.get(key);
     if (bg) return bg;
     const view = textureViews.get(texHandle);
+    const secondaryFormat = textureFormats.get(secondaryHandle) || '';
+    const paletteFormat = textureFormats.get(paletteHandle) || '';
+    const secondaryView = secondaryHandle && secondaryFormat !== 'r8uint' &&
+        !secondaryFormat.startsWith('depth') && textureViews.get(secondaryHandle);
+    const paletteView = paletteHandle && paletteFormat !== 'r8uint' &&
+        !paletteFormat.startsWith('depth') && textureViews.get(paletteHandle);
     if (!view || !gpuDevice || !textureBindGroupLayout) return defaultWhiteTextureBindGroup;
     bg = gpuDevice.createBindGroup({
         layout: textureBindGroupLayout,
         entries: [
-            { binding: 0, resource: view },
+            { binding: 0, resource: textureFormats.get(texHandle) === 'r8uint' ? defaultWhiteTexture.createView() : view },
             { binding: 1, resource: linearClampSampler },
             { binding: 2, resource: pointClampSampler },
             { binding: 3, resource: linearWrapSampler },
             { binding: 4, resource: pointWrapSampler },
             { binding: 5, resource: linearMirrorSampler },
             { binding: 6, resource: pointMirrorSampler },
-            { binding: 7, resource: (secondaryHandle && textureViews.get(secondaryHandle)) || defaultZeroRgba16fView },
+            { binding: 7, resource: secondaryView || defaultZeroRgba16fView },
+            { binding: 8, resource: paletteView || defaultWhiteTexture.createView() },
+            { binding: 9, resource: textureFormats.get(texHandle) === 'r8uint' ? view : defaultIntegerTexture.createView() },
         ],
     });
     textureBindGroups.set(key, bg);
@@ -1047,7 +1065,7 @@ export function submitCommandStream(streamView) {
                 group0Dirty = false;
             }
             if (group1Dirty) {
-                const bg1 = getOrCreateTextureBindGroup(boundTex[0], boundTex[1]);
+                const bg1 = getOrCreateTextureBindGroup(boundTex[0], boundTex[1], boundTex[2]);
                 if (bg1) pass.setBindGroup(1, bg1);
                 group1Dirty = false;
             }

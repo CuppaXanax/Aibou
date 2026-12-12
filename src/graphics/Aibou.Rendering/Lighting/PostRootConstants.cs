@@ -30,7 +30,7 @@ internal struct PostRootConstants
     public uint OutputEncoding;
 
     /// <summary>Reserved padding.</summary>
-    public uint Pad2;
+    public uint ColorGradingLutIndex;
 
     /// <summary>The optional bloom texture bindless index.</summary>
     public uint BloomTextureIndex;
@@ -39,8 +39,8 @@ internal struct PostRootConstants
     public float BloomIntensity;
 
     /// <summary>Constant buffer padding.</summary>
-    public uint Pad3;
+    public float ColorGradingLutIntensity;
 
     /// <summary>Constant buffer padding.</summary>
-    public uint Pad4;
+    public float RetroDitherLevels;
 }

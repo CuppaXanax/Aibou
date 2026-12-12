@@ -41,20 +41,40 @@ internal static partial class BloomShader
             : BindlessTextures[NonUniform(Constants.SourceTextureIndex)].GetDimensions();
         Float2 texel = new Float2(1.0f / (float)dimensions.x, 1.0f / (float)dimensions.y);
         Float3 result;
-        if (Constants.Mode == 0u)
+        if (Constants.Mode != 1u)
         {
-            Float3 c0 = Prefilter(Sample(input.UV), Constants.Threshold);
-            Float3 c1 = Prefilter(Sample(input.UV + texel * new Float2(-1.0f, -1.0f)), Constants.Threshold);
-            Float3 c2 = Prefilter(Sample(input.UV + texel * new Float2(1.0f, -1.0f)), Constants.Threshold);
-            Float3 c3 = Prefilter(Sample(input.UV + texel * new Float2(-1.0f, 1.0f)), Constants.Threshold);
-            Float3 c4 = Prefilter(Sample(input.UV + texel), Constants.Threshold);
-            float w0 = KarisWeight(c0);
-            float w1 = KarisWeight(c1);
-            float w2 = KarisWeight(c2);
-            float w3 = KarisWeight(c3);
-            float w4 = KarisWeight(c4);
-            result = (c0 * w0 * 4.0f + c1 * w1 + c2 * w2 + c3 * w3 + c4 * w4)
-                / Max(4.0f * w0 + w1 + w2 + w3 + w4, 1e-4f);
+            Float3 a = Prefilter(Sample(input.UV + texel * new Float2(-2.0f, -2.0f)), Constants.Threshold, Constants.SoftKnee);
+            Float3 b = Prefilter(Sample(input.UV + texel * new Float2(0.0f, -2.0f)), Constants.Threshold, Constants.SoftKnee);
+            Float3 c = Prefilter(Sample(input.UV + texel * new Float2(2.0f, -2.0f)), Constants.Threshold, Constants.SoftKnee);
+            Float3 d = Prefilter(Sample(input.UV + texel * new Float2(-2.0f, 0.0f)), Constants.Threshold, Constants.SoftKnee);
+            Float3 e = Prefilter(Sample(input.UV), Constants.Threshold, Constants.SoftKnee);
+            Float3 f = Prefilter(Sample(input.UV + texel * new Float2(2.0f, 0.0f)), Constants.Threshold, Constants.SoftKnee);
+            Float3 g = Prefilter(Sample(input.UV + texel * new Float2(-2.0f, 2.0f)), Constants.Threshold, Constants.SoftKnee);
+            Float3 h = Prefilter(Sample(input.UV + texel * new Float2(0.0f, 2.0f)), Constants.Threshold, Constants.SoftKnee);
+            Float3 i = Prefilter(Sample(input.UV + texel * new Float2(2.0f, 2.0f)), Constants.Threshold, Constants.SoftKnee);
+            Float3 j = Prefilter(Sample(input.UV + texel * new Float2(-1.0f, -1.0f)), Constants.Threshold, Constants.SoftKnee);
+            Float3 k = Prefilter(Sample(input.UV + texel * new Float2(1.0f, -1.0f)), Constants.Threshold, Constants.SoftKnee);
+            Float3 l = Prefilter(Sample(input.UV + texel * new Float2(-1.0f, 1.0f)), Constants.Threshold, Constants.SoftKnee);
+            Float3 m = Prefilter(Sample(input.UV + texel * new Float2(1.0f, 1.0f)), Constants.Threshold, Constants.SoftKnee);
+            if (Constants.Mode == 0u)
+            {
+                Float3 q0 = (a + b + d + e) * 0.25f;
+                Float3 q1 = (b + c + e + f) * 0.25f;
+                Float3 q2 = (d + e + g + h) * 0.25f;
+                Float3 q3 = (e + f + h + i) * 0.25f;
+                float w0 = KarisWeight(q0);
+                float w1 = KarisWeight(q1);
+                float w2 = KarisWeight(q2);
+                float w3 = KarisWeight(q3);
+                result = (q0 * w0 + q1 * w1 + q2 * w2 + q3 * w3)
+                    * (0.5f / Max(w0 + w1 + w2 + w3, 1e-4f))
+                    + (j + k + l + m) * 0.125f;
+            }
+            else
+            {
+                result = (a + c + g + i) * 0.03125f + (b + d + f + h) * 0.0625f
+                    + e * 0.125f + (j + k + l + m) * 0.125f;
+            }
         }
         else
         {
@@ -78,10 +98,13 @@ internal static partial class BloomShader
         return BindlessTextures[NonUniform(Constants.SourceTextureIndex)].SampleLevel(LinearClamp, uv, 0.0f).xyz;
     }
 
-    private static Float3 Prefilter(Float3 c, float threshold)
+    private static Float3 Prefilter(Float3 c, float threshold, float softKnee)
     {
         float brightness = Max(Max(c.x, c.y), c.z);
-        return c * (Max(brightness - threshold, 0.0f) / Max(brightness, 1e-4f));
+        float knee = Max(threshold * softKnee, 1e-5f);
+        float soft = Clamp(brightness - threshold + knee, 0.0f, 2.0f * knee);
+        soft = soft * soft / (4.0f * knee);
+        return c * (Max(brightness - threshold, soft) / Max(brightness, 1e-4f));
     }
 
     private static float KarisWeight(Float3 c) => 1.0f / (1.0f + Dot(c, new Float3(0.2126f, 0.7152f, 0.0722f)));
@@ -96,7 +119,7 @@ internal static partial class BloomShader
         /// <summary>Zero for downsample, one for tent upsample.</summary>
         public uint Mode;
         /// <summary>Constant buffer padding.</summary>
-        public uint Pad;
+        public float SoftKnee;
     }
 
     /// <summary>Full-screen triangle varyings.</summary>

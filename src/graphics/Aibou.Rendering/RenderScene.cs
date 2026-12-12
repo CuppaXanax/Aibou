@@ -4,6 +4,7 @@ using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Core;
 using Aibou.Rendering.Lighting;
+using Aibou.Rhi;
 
 namespace Aibou.Rendering;
 
@@ -48,11 +49,35 @@ public sealed class RenderScene
     /// <summary>The intensity of optional HDR bloom; zero preserves the original composition.</summary>
     public float BloomIntensity = 0.25f;
 
+    /// <summary>Width of the bloom threshold's soft transition, relative to the threshold.</summary>
+    public float BloomSoftKnee = 0.5f;
+
+    /// <summary>Vignette darkening strength; zero disables the effect.</summary>
+    public float VignetteStrength { get; set; } = 0.35f;
+
+    /// <summary>Optional 256-by-16 RGBA color grading strip containing a 16-cubed LUT.</summary>
+    public RhiTextureHandle ColorGradingLut = RhiTextureHandle.Invalid;
+
+    /// <summary>Blend between ungraded and graded output.</summary>
+    public float ColorGradingLutIntensity = 1.0f;
+
     /// <summary>Retro post color quantization levels; 31 selects PS1-style RGB555, zero disables dithering.</summary>
     public float RetroDitherLevels;
 
     /// <summary>Strength of the optional PS2-style previous-frame soft glow, from zero to one.</summary>
     public float RetroFeedbackStrength;
+
+    /// <summary>Minimum luminance used to extract PS2 feedback glow.</summary>
+    public float RetroFeedbackThreshold = 1.0f;
+
+    /// <summary>Retro output mode: zero for PS1, one for 3dfx, two for PS2 interlacing.</summary>
+    public uint RetroPostMode;
+
+    /// <summary>Enables a horizontal 4-tap de-dither filter in 3dfx mode.</summary>
+    public bool RetroDedither;
+
+    /// <summary>Virtual screen dimensions for PS1-style vertex grid snapping; zero disables it.</summary>
+    public Vector2 VertexSnapResolution;
 
     /// <summary>
     /// Enables and scales screen-space ink for this scene when greater than zero.

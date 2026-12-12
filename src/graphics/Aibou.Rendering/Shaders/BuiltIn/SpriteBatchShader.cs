@@ -19,6 +19,9 @@ internal static partial class SpriteBatchShader
     [WgslBinding(1, 0)]
     private static GpuTexture2D<Float4> SpriteTexture;
 
+    [WgslBinding(1, 8)]
+    private static GpuTexture2D<Float4> PaletteTexture;
+
     [HlslBinding(0)]
     [WgslBinding(1, 3)]
     private static GpuSampler LinearWrap;
@@ -59,24 +62,38 @@ internal static partial class SpriteBatchShader
     [return: SvTarget]
     public static Float4 SpritePS(VSOut input)
     {
+        if ((Constants.SamplerMode & 0x40000000u) != 0u)
+        {
+            UInt2 dimensions = ShaderTarget.IsWgsl ? SpriteTexture.GetDimensions()
+                : BindlessTextures[ShaderMath.NonUniform(Constants.TextureIndex)].GetDimensions();
+            Int2 pixel = new Int2((int)ShaderMath.Clamp(ShaderMath.Floor(input.TexCoord.x * (float)dimensions.x), 0.0f, (float)dimensions.x - 1.0f),
+                (int)ShaderMath.Clamp(ShaderMath.Floor(input.TexCoord.y * (float)dimensions.y), 0.0f, (float)dimensions.y - 1.0f));
+            Float4 normalized = ShaderTarget.IsWgsl ? SpriteTexture.Load(new Int3(pixel.x, pixel.y, 0))
+                : BindlessTextures[ShaderMath.NonUniform(Constants.TextureIndex)].Load(new Int3(pixel.x, pixel.y, 0));
+            uint index = (uint)ShaderMath.Clamp(ShaderMath.Floor(normalized.x * 255.0f + 0.5f), 0.0f, 255.0f);
+            uint paletteIndex = (Constants.SamplerMode >> 3) & 0x07ffffffu;
+            Float4 palette = ShaderTarget.IsWgsl ? PaletteTexture.Load(new Int3((int)index, 0, 0))
+                : BindlessTextures[ShaderMath.NonUniform(paletteIndex)].Load(new Int3((int)index, 0, 0));
+            return palette * input.Color;
+        }
         Float4 texel;
-        if (Constants.SamplerMode == 1u)
+        if ((Constants.SamplerMode & 7u) == 1u)
         {
             texel = SampleSprite(PointClamp, input.TexCoord);
         }
-        else if (Constants.SamplerMode == 2u)
+        else if ((Constants.SamplerMode & 7u) == 2u)
         {
             texel = SampleSprite(LinearWrap, input.TexCoord);
         }
-        else if (Constants.SamplerMode == 3u)
+        else if ((Constants.SamplerMode & 7u) == 3u)
         {
             texel = SampleSprite(PointWrap, input.TexCoord);
         }
-        else if (Constants.SamplerMode == 4u)
+        else if ((Constants.SamplerMode & 7u) == 4u)
         {
             texel = SampleSprite(LinearMirror, input.TexCoord);
         }
-        else if (Constants.SamplerMode == 5u)
+        else if ((Constants.SamplerMode & 7u) == 5u)
         {
             texel = SampleSprite(PointMirror, input.TexCoord);
         }

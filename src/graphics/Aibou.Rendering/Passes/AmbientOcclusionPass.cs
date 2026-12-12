@@ -17,8 +17,8 @@ internal sealed class AmbientOcclusionPass(RendererOptions options) : IRenderPas
 
     public void Setup(RenderGraphBuilder builder)
     {
-        uint halfW = System.Math.Max(1u, options.Width / 2u);
-        uint halfH = System.Math.Max(1u, options.Height / 2u);
+        uint halfW = System.Math.Max(1u, options.RenderWidth / 2u);
+        uint halfH = System.Math.Max(1u, options.RenderHeight / 2u);
         _normalDepth = builder.FindTexture("NormalDepth");
         _aoRaw = builder.DeclareTransientTexture("AoRaw", new RhiTextureDesc(
             halfW, halfH, RhiFormat.R16G16_Float, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "AoRaw"));

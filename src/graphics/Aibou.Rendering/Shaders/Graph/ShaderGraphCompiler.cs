@@ -113,6 +113,8 @@ public static class ShaderGraphCompiler
         sb.Append("#pragma once\n");
         sb.Append("#include \"../Aibou/Surface.").Append(ext).Append("\"\n");
         sb.Append("#include \"../Aibou/ShaderGraph.").Append(ext).Append("\"\n\n");
+        if (order.Any(id => graph[id].Kind == ShaderNodeKind.SampleN64ThreePoint))
+            sb.Append("#include \"../Aibou/Retro.").Append(ext).Append("\"\n\n");
         sb.Append(hlsl ? "SurfaceOutput EvaluateSurface(SurfaceInput i)\n{\n" : "fn EvaluateSurface(i : SurfaceInput) -> SurfaceOutput {\n");
 
         bool[] surfaceLive = ShaderGraph.ComputeReachable(graph.Nodes, graph.Output);
@@ -199,7 +201,7 @@ public static class ShaderGraphCompiler
         bool hlsl = lang == ShaderTargetLanguage.Hlsl;
         ShaderValueType t = node.ValueType;
 
-        if (node.Kind is ShaderNodeKind.SampleTexture or ShaderNodeKind.NormalMap)
+        if (node.Kind is ShaderNodeKind.SampleTexture or ShaderNodeKind.SampleN64ThreePoint or ShaderNodeKind.NormalMap)
         {
             EmitTextureNode(sb, node, name, names, lang);
             return;
@@ -217,6 +219,7 @@ public static class ShaderGraphCompiler
             ShaderNodeKind.WorldNormal => lighting ? "normalize(s.Normal)" : "normalize(i.WorldNormal)",
             ShaderNodeKind.ViewDir => lighting ? "v" : "normalize(i.ViewDir)",
             ShaderNodeKind.Uv0 => "i.TexCoord",
+            ShaderNodeKind.AffineUv0 => "i.AffineTexCoord",
             ShaderNodeKind.Uv1 => "i.TexCoord1",
             ShaderNodeKind.ScreenUv => hlsl
                 ? "i.ScreenPos.xy * ScreenParams.xy" : "i.ScreenPos.xy * frameConst.ScreenParams.xy",
@@ -282,10 +285,26 @@ public static class ShaderGraphCompiler
         string sample = hlsl
             ? $"SampleMaterialTexture(i.Material.{TextureIndexField(slot)}, {uv})"
             : $"AibouSample{slot}Texture({uv})";
+        if (node.Kind == ShaderNodeKind.SampleN64ThreePoint)
+        {
+            sample = hlsl
+                ? $"SampleN64ThreePoint(BindlessTextures[NonUniformResourceIndex(i.Material.{TextureIndexField(slot)})], pointMirror, {uv})"
+                : $"SampleN64ThreePoint({slot switch
+                {
+                    MaterialTextureSlot.BaseColor => "baseColorTex",
+                    MaterialTextureSlot.Normal => "normalTex",
+                    MaterialTextureSlot.MetalRough => "metalRoughTex",
+                    MaterialTextureSlot.Emissive => "emissiveTex",
+                    MaterialTextureSlot.Ramp => "rampTex",
+                    MaterialTextureSlot.Ilm => "ilmTex",
+                    MaterialTextureSlot.SdfFace => "sdfFaceTex",
+                    _ => "custom0Tex"
+                }}, pointMirror, {uv})";
+        }
 
         string value;
         string fallback;
-        if (node.Kind == ShaderNodeKind.SampleTexture)
+        if (node.Kind is ShaderNodeKind.SampleTexture or ShaderNodeKind.SampleN64ThreePoint)
         {
             value = sample;
             fallback = hlsl ? "float4(1.0, 1.0, 1.0, 1.0)" : "vec4<f32>(1.0, 1.0, 1.0, 1.0)";
@@ -300,6 +319,20 @@ public static class ShaderGraphCompiler
 
         if (gate is null)
         {
+            if (node.Kind == ShaderNodeKind.SampleN64ThreePoint)
+            {
+                string index = hlsl ? $"i.Material.{TextureIndexField(slot)}" : $"drawConst.{TextureIndexField(slot)}";
+                if (hlsl)
+                    AppendDeclaration(sb, name, node.ValueType, lang, isMutable: false)
+                        .Append(index).Append(" == 0xffffffffu ? ").Append(fallback).Append(" : ").Append(value).Append(";\n");
+                else
+                {
+                    AppendDeclaration(sb, name, node.ValueType, lang, isMutable: true).Append(fallback).Append(";\n");
+                    sb.Append("    if (").Append(index).Append(" != 0xffffffffu) { ").Append(name)
+                        .Append(" = ").Append(value).Append("; }\n");
+                }
+                return;
+            }
             AppendDeclaration(sb, name, node.ValueType, lang, isMutable: false).Append(value).Append(";\n");
             return;
         }

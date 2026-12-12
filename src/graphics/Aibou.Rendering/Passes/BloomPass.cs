@@ -27,8 +27,8 @@ internal sealed class BloomPass(RendererOptions options) : IRenderPass
         builder.UseTexture(_source, RhiResourceState.ShaderResource);
         for (int i = 0; i < Levels; i++)
         {
-            _widths[i] = System.Math.Max(1u, options.Width >> (i + 1));
-            _heights[i] = System.Math.Max(1u, options.Height >> (i + 1));
+            _widths[i] = System.Math.Max(1u, options.RenderWidth >> (i + 1));
+            _heights[i] = System.Math.Max(1u, options.RenderHeight >> (i + 1));
             _levels[i] = builder.DeclareTransientTexture(LevelNames[i],
                 new RhiTextureDesc(_widths[i], _heights[i], RhiFormat.R16G16B16A16_Float,
                     RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource,
@@ -37,14 +37,14 @@ internal sealed class BloomPass(RendererOptions options) : IRenderPass
         }
     }
 
-    /// <summary>Downsamples with Karis weights, then upsamples additively through the pyramid.</summary>
+    /// <summary>Downsamples with first-level Karis weights, then upsamples additively through the pyramid.</summary>
     public void Execute(RenderGraphContext ctx)
     {
         RhiTextureHandle source = ctx.GetTexture(_source);
         for (int i = 0; i < Levels; i++)
         {
             ctx.Renderer.ExecuteBloom(ctx, source, ctx.GetTexture(_levels[i]),
-                _widths[i], _heights[i], i == 0 ? ctx.Scene.BloomThreshold : 0f, false);
+                _widths[i], _heights[i], i == 0 ? ctx.Scene.BloomThreshold : 0f, false, i == 0);
             source = ctx.GetTexture(_levels[i]);
         }
         for (int i = Levels - 1; i > 0; i--)

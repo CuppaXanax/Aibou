@@ -1,9 +1,8 @@
 using Aibou.Shaders;
-using static Aibou.Rendering.Shaders.Modules.RetroShaderModule;
 
 namespace Aibou.Rendering.Shaders.BuiltIn;
 
-/// <summary>Opt-in RGB555 Bayer quantization and previous-frame soft glow.</summary>
+/// <summary>Opt-in additive HDR feedback glow using a pre-quantized previous frame.</summary>
 [AibouShader(Name = "AibouRetroPost", HlslPath = "Hlsl/Passes/RetroPost.hlsl", WgslPath = "Wgsl/Passes/RetroPost.wgsl")]
 internal static partial class RetroPostShader
 {
@@ -54,22 +53,20 @@ internal static partial class RetroPostShader
                 ? HistoryTexture.GetDimensions()
                 : BindlessTextures[ShaderMath.NonUniform(Constants.HistoryTextureIndex)].GetDimensions();
             Float2 texel = new Float2(1.0f / (float)dimensions.x, 1.0f / (float)dimensions.y);
-            Float3 glow = SampleHistory(input.UV) * 0.5f
-                + (SampleHistory(input.UV + texel * new Float2(-1.0f, 0.0f))
-                + SampleHistory(input.UV + texel * new Float2(1.0f, 0.0f))
-                + SampleHistory(input.UV + texel * new Float2(0.0f, -1.0f))
-                + SampleHistory(input.UV + texel * new Float2(0.0f, 1.0f))) * 0.125f;
-            color = ShaderMath.Lerp(color, glow, ShaderMath.Saturate(Constants.FeedbackStrength));
-        }
-        if (Constants.DitherLevels > 0.0f)
-        {
-            UInt2 dimensions = ShaderTarget.IsWgsl
-                ? SceneTexture.GetDimensions()
-                : BindlessTextures[ShaderMath.NonUniform(Constants.SceneTextureIndex)].GetDimensions();
-            Float2 pixel = input.UV * new Float2((float)dimensions.x, (float)dimensions.y);
-            color = ApplyOrderedBayer4x4Dither(color, pixel, Constants.DitherLevels);
+            Float3 glow = Bright(SampleHistory(input.UV), Constants.DitherLevels) * 0.5f
+                + (Bright(SampleHistory(input.UV + texel * new Float2(-1.0f, 0.0f)), Constants.DitherLevels)
+                + Bright(SampleHistory(input.UV + texel * new Float2(1.0f, 0.0f)), Constants.DitherLevels)
+                + Bright(SampleHistory(input.UV + texel * new Float2(0.0f, -1.0f)), Constants.DitherLevels)
+                + Bright(SampleHistory(input.UV + texel * new Float2(0.0f, 1.0f)), Constants.DitherLevels)) * 0.125f;
+            color += glow * Constants.FeedbackStrength;
         }
         return new Float4(color, 1.0f);
+    }
+
+    private static Float3 Bright(Float3 color, float threshold)
+    {
+        float luminance = ShaderMath.Dot(color, new Float3(0.2126f, 0.7152f, 0.0722f));
+        return color * (ShaderMath.Max(luminance - threshold, 0.0f) / ShaderMath.Max(luminance, 1e-4f));
     }
 
     private static Float3 SampleHistory(Float2 uv)
@@ -85,7 +82,7 @@ internal static partial class RetroPostShader
         public uint SceneTextureIndex;
         /// <summary>The previous frame's bindless index.</summary>
         public uint HistoryTextureIndex;
-        /// <summary>Color quantization levels (31 for RGB555, zero to disable).</summary>
+        /// <summary>Bright-pass luminance threshold.</summary>
         public float DitherLevels;
         /// <summary>The temporal feedback strength.</summary>
         public float FeedbackStrength;

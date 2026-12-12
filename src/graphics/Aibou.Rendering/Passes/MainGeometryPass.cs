@@ -28,8 +28,8 @@ internal sealed class MainGeometryPass(RendererOptions options) : IRenderPass
 
     public void Setup(RenderGraphBuilder builder)
     {
-        uint width = options.Width;
-        uint height = options.Height;
+        uint width = options.RenderWidth;
+        uint height = options.RenderHeight;
         _hdrColor = builder.DeclareTransientTexture("HdrColor", new RhiTextureDesc(
             width, height, RhiFormat.R16G16B16A16_Float, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "HdrColor"));
         _motionVectors = builder.DeclareTransientTexture("MotionVectors", new RhiTextureDesc(
@@ -81,8 +81,8 @@ internal sealed class MainGeometryPass(RendererOptions options) : IRenderPass
             ? (ctx.Renderer.GiParity == 0 ? ctx.GetTexture(_giProbesA) : ctx.GetTexture(_giProbesB))
             : RhiTextureHandle.Invalid;
 
-        uint w = ctx.Renderer.Options.Width;
-        uint h = ctx.Renderer.Options.Height;
+        uint w = ctx.Renderer.Options.RenderWidth;
+        uint h = ctx.Renderer.Options.RenderHeight;
 
         ctx.Renderer.BindMainLightingResources(ctx.CommandList, shadow, ibl, gi);
         ctx.Renderer.SetMainRenderTargets(ctx.CommandList, hdr, mv, indirect, normalDepth, depth);

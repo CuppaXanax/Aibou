@@ -70,8 +70,8 @@ internal sealed class TransparentForwardPass(RendererOptions options) : IRenderP
             ? (ctx.Renderer.GiParity == 0 ? ctx.GetTexture(_giProbesA) : ctx.GetTexture(_giProbesB))
             : RhiTextureHandle.Invalid;
 
-        uint w = ctx.Renderer.Options.Width;
-        uint h = ctx.Renderer.Options.Height;
+        uint w = ctx.Renderer.Options.RenderWidth;
+        uint h = ctx.Renderer.Options.RenderHeight;
 
         ctx.Renderer.BindMainLightingTextures(ctx.CommandList, shadow, ibl, gi);
         ctx.Renderer.SetTransparentRenderTargets(ctx.CommandList, hdr, depth);

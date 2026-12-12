@@ -178,7 +178,9 @@ public sealed class SpriteBatch
             uvMin,
             uvMax,
             tint,
-            depth);
+            depth,
+            texture.PaletteTexture,
+            texture.IndexFormat == RhiFormat.R8_UInt);
     }
 
     /// <summary>
@@ -432,23 +434,31 @@ public sealed class SpriteBatch
 
                 for (int i = 0; i < count; i++)
                 {
-                    RhiTextureHandle tex = _commands[_sortKeys[i].CommandIndex].Texture;
-                    AppendSegment(tex, quadCursor + i, group.SortMode, ref segStart, ref segCount);
+                    ref readonly SpriteDrawCommand draw = ref _commands[_sortKeys[i].CommandIndex];
+                    AppendSegment(draw.Texture, draw.PaletteTexture, draw.IntegerIndices,
+                        quadCursor + i, group.SortMode, ref segStart, ref segCount);
                 }
             }
             else
             {
                 for (int i = 0; i < count; i++)
                 {
-                    RhiTextureHandle tex = _commands[group.StartCommand + i].Texture;
-                    AppendSegment(tex, quadCursor + i, group.SortMode, ref segStart, ref segCount);
+                    ref readonly SpriteDrawCommand draw = ref _commands[group.StartCommand + i];
+                    AppendSegment(draw.Texture, draw.PaletteTexture, draw.IntegerIndices,
+                        quadCursor + i, group.SortMode, ref segStart, ref segCount);
                 }
             }
 
             for (int s = 0; s < segCount; s++)
             {
                 SpriteBatchSegment seg = _segments[s];
-                batcher.DrawSegment(cmd, seg.Texture, invWBits, invHBits, samplerMode, seg.StartQuad, seg.QuadCount);
+                if (seg.IntegerIndices)
+                    cmd.SetPipeline(batcher.GetOrCreatePipeline(targetFormat ?? batcher.TargetFormat,
+                        RhiBlendDesc.FromMode(ToRhiBlendMode(group.Blend)), true));
+                else if (s > 0 && _segments[s - 1].IntegerIndices)
+                    cmd.SetPipeline(pso);
+                batcher.DrawSegment(cmd, seg.Texture, seg.PaletteTexture, seg.IntegerIndices,
+                    invWBits, invHBits, samplerMode, seg.StartQuad, seg.QuadCount);
             }
 
             quadCursor += count;
@@ -469,7 +479,9 @@ public sealed class SpriteBatch
     private void EmitQuad(in SpriteDrawCommand cmd, SpriteSortMode mode, ref int outQuad, ref int segmentCount)
     {
         WriteVertices(cmd, outQuad);
-        if (mode != SpriteSortMode.Immediate && segmentCount > 0 && _segments[segmentCount - 1].Texture == cmd.Texture)
+        if (mode != SpriteSortMode.Immediate && segmentCount > 0 && _segments[segmentCount - 1].Texture == cmd.Texture
+            && _segments[segmentCount - 1].PaletteTexture == cmd.PaletteTexture
+            && _segments[segmentCount - 1].IntegerIndices == cmd.IntegerIndices)
         {
             _segments[segmentCount - 1].QuadCount++;
         }
@@ -478,6 +490,8 @@ public sealed class SpriteBatch
             _segments[segmentCount++] = new SpriteBatchSegment
             {
                 Texture = cmd.Texture,
+                PaletteTexture = cmd.PaletteTexture,
+                IntegerIndices = cmd.IntegerIndices,
                 StartQuad = outQuad,
                 QuadCount = 1
             };
@@ -485,9 +499,12 @@ public sealed class SpriteBatch
         outQuad++;
     }
 
-    private void AppendSegment(RhiTextureHandle tex, int quadIndex, SpriteSortMode mode, ref int segStart, ref int segCount)
+    private void AppendSegment(RhiTextureHandle tex, RhiTextureHandle palette, bool integerIndices,
+        int quadIndex, SpriteSortMode mode, ref int segStart, ref int segCount)
     {
-        if (mode != SpriteSortMode.Immediate && segCount > 0 && _segments[segCount - 1].Texture == tex)
+        if (mode != SpriteSortMode.Immediate && segCount > 0 && _segments[segCount - 1].Texture == tex
+            && _segments[segCount - 1].PaletteTexture == palette
+            && _segments[segCount - 1].IntegerIndices == integerIndices)
         {
             _segments[segCount - 1].QuadCount++;
         }
@@ -496,6 +513,8 @@ public sealed class SpriteBatch
             _segments[segCount++] = new SpriteBatchSegment
             {
                 Texture = tex,
+                PaletteTexture = palette,
+                IntegerIndices = integerIndices,
                 StartQuad = quadIndex,
                 QuadCount = 1
             };
@@ -521,7 +540,9 @@ public sealed class SpriteBatch
         Vector2 uvMin,
         Vector2 uvMax,
         Color4 color,
-        float depth)
+        float depth,
+        RhiTextureHandle paletteTexture = default,
+        bool integerIndices = false)
     {
         if (_commandCount >= MaxSprites)
         {
@@ -572,6 +593,8 @@ public sealed class SpriteBatch
             V2 = new UiVertex(p2, new Vector2(uvMax.X, uvMax.Y), color),
             V3 = new UiVertex(p3, new Vector2(uvMin.X, uvMax.Y), color),
             Texture = texture,
+            PaletteTexture = paletteTexture,
+            IntegerIndices = integerIndices,
             Depth = depth,
             Sequence = _sequenceCounter++
         };

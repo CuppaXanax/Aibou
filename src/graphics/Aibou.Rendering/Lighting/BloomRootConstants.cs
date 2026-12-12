@@ -10,8 +10,8 @@ internal struct BloomRootConstants
     public uint SourceTextureIndex;
     /// <summary>The HDR bright-pass threshold.</summary>
     public float Threshold;
-    /// <summary>Zero for downsample, one for additive tent upsample.</summary>
+    /// <summary>Zero for the first downsample, one for upsample, two for later downsample levels.</summary>
     public uint Mode;
-    /// <summary>Constant buffer padding.</summary>
-    public uint Pad;
+    /// <summary>Width of the soft bloom knee.</summary>
+    public float SoftKnee;
 }

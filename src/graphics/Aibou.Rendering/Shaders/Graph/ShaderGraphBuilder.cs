@@ -60,6 +60,9 @@ public sealed class ShaderGraphBuilder
     /// </summary>
     public Expr<Vector2> Uv0() => Leaf<Vector2>(ShaderNodeKind.Uv0);
 
+    /// <summary>Returns the primary UV interpolated without perspective correction.</summary>
+    public Expr<Vector2> AffineUv0() => Leaf<Vector2>(ShaderNodeKind.AffineUv0);
+
     /// <summary>Returns the second texture coordinate set.</summary>
     public Expr<Vector2> Uv1() => Leaf<Vector2>(ShaderNodeKind.Uv1);
 
@@ -204,6 +207,20 @@ public sealed class ShaderGraphBuilder
     /// <returns>The sampled RGBA value; white when no texture is bound.</returns>
     public Expr<Vector4> Sample(Expr<ShaderTexture2D> texture, Expr<Vector2> uv) =>
         Node<Vector4>(ShaderNodeKind.SampleTexture, Resolve(texture), Resolve(uv));
+
+    /// <summary>Samples a material texture with mip-aware N64 three-point filtering.</summary>
+    /// <param name="texture">The material texture.</param>
+    /// <param name="uv">Normalized texture coordinates.</param>
+    /// <returns>Filtered RGBA, or white if no texture is bound.</returns>
+    public Expr<Vector4> SampleN64ThreePoint(Expr<ShaderTexture2D> texture, Expr<Vector2> uv) =>
+        Node<Vector4>(ShaderNodeKind.SampleN64ThreePoint, Resolve(texture), Resolve(uv));
+
+    /// <summary>Samples a named material texture with mip-aware N64 three-point filtering.</summary>
+    /// <param name="textureName">Material texture parameter name.</param>
+    /// <param name="uv">Normalized texture coordinates.</param>
+    /// <returns>Filtered RGBA.</returns>
+    public Expr<Vector4> SampleN64ThreePoint(string textureName, Expr<Vector2> uv) =>
+        SampleN64ThreePoint(Texture(textureName), uv);
 
     /// <summary>
     /// Perturbs the interpolated world normal with a tangent-space normal texture.

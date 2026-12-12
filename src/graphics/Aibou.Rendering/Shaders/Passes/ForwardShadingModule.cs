@@ -34,6 +34,7 @@ internal static class ForwardShadingModule
 
         si.WorldTangent = input.WorldTangent;
         si.TexCoord = input.TexCoord;
+        si.AffineTexCoord = input.AffineTexCoord;
         si.TexCoord1 = input.TexCoord1;
         si.VertexColor = input.Color;
         si.ViewDir = Normalize(frameConst.CameraPos.xyz - input.WorldPos);

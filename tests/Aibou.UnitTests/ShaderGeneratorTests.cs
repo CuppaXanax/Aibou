@@ -463,6 +463,55 @@ public sealed class ShaderGeneratorTests
     }
 
     [Fact]
+    public void RetroGraph_ForwardShader_CompilesWithDxcAndNaga()
+    {
+        var g = new ShaderGraphBuilder("Test/RetroMip");
+        g.Surface(albedo: g.SampleN64ThreePoint(g.Texture("BaseColor"), g.AffineUv0()).Rgb);
+        ShaderGraph graph = g.Build();
+        ShaderGraphCompilation compiled = ShaderGraphCompiler.Compile(graph);
+        var source = new InMemoryShaderSourceProvider();
+        source.SetSource(ShaderLibrary.GetGeneratedSurfacePath(graph.Name, wgsl: false), compiled.Hlsl);
+        source.SetSource(ShaderLibrary.GetGeneratedSurfacePath(graph.Name, wgsl: true), compiled.Wgsl);
+        var pp = new ShaderPreprocessor(new CompositeShaderSourceProvider(source, new GeneratedShaderSourceProvider()));
+        string hlsl = pp.Preprocess("Hlsl/Passes/ForwardMain.hlsl", new HashSet<string>(),
+            new Dictionary<string, string> { ["AibouSurface"] = ShaderLibrary.GetGeneratedSurfacePath(graph.Name, false) },
+            emitLineDirectives: false);
+        string directory = Path.Combine(AppContext.BaseDirectory, "shadergen-dxc");
+        Directory.CreateDirectory(directory);
+        string hlslPath = Path.Combine(directory, "RetroMip.hlsl");
+        File.WriteAllText(hlslPath, hlsl);
+        foreach ((string stage, string entry) in new[] { ("vs_6_0", "MainVS"), ("ps_6_0", "MainPS") })
+        {
+            string output = Path.Combine(directory, $"RetroMip.{entry}.dxil");
+            using Process dxc = Process.Start(new ProcessStartInfo(ResolveDxc(),
+                $"-HV 2021 -T {stage} -E {entry} -Fo \"{output}\" \"{hlslPath}\"")
+            {
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            })!;
+            string dxcError = dxc.StandardError.ReadToEnd();
+            dxc.WaitForExit();
+            Assert.True(dxc.ExitCode == 0, $"Retro mip {entry}: {dxcError}");
+        }
+        string wgsl = pp.Preprocess("Wgsl/Passes/ForwardMain.wgsl", new HashSet<string> { "AIBOU_WEBGPU" },
+            new Dictionary<string, string> { ["AibouSurface"] = ShaderLibrary.GetGeneratedSurfacePath(graph.Name, true) },
+            emitLineDirectives: false);
+        string path = Path.Combine(directory, "RetroMip.wgsl");
+        File.WriteAllText(path, wgsl);
+        using Process naga = Process.Start(new ProcessStartInfo(
+            OperatingSystem.IsWindows() ? "naga.exe" : "naga", $"\"{path}\"")
+        {
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        })!;
+        string error = naga.StandardError.ReadToEnd();
+        naga.WaitForExit();
+        Assert.True(naga.ExitCode == 0, $"Retro mip WGSL: {error}");
+    }
+
+    [Fact]
     public void RetroModule_GeneratesThreePointAndBayerHelpersInBothLanguages()
     {
         Assert.True(GeneratedShaderRegistry.TryGetSource("Hlsl/Aibou/Retro.hlsli", out string hlsl));
@@ -471,6 +520,13 @@ public sealed class ShaderGeneratorTests
         Assert.Contains("SampleN64ThreePoint", wgsl, StringComparison.Ordinal);
         Assert.Contains("ApplyOrderedBayer4x4Dither", hlsl, StringComparison.Ordinal);
         Assert.Contains("ApplyOrderedBayer4x4Dither", wgsl, StringComparison.Ordinal);
+        Assert.Contains("SampleN64ThreePointLod", hlsl, StringComparison.Ordinal);
+        Assert.Contains("textureSampleLevel", wgsl, StringComparison.Ordinal);
+        Assert.True(GeneratedShaderRegistry.TryGetSource("Hlsl/Aibou/VertexFactory.hlsli", out string vertexHlsl));
+        Assert.True(GeneratedShaderRegistry.TryGetSource("Wgsl/Aibou/VertexFactory.wgsli", out string vertexWgsl));
+        Assert.Contains("VertexSnapResolution", vertexHlsl, StringComparison.Ordinal);
+        Assert.Contains("AffineTexCoord", vertexHlsl, StringComparison.Ordinal);
+        Assert.Contains("interpolate(linear)", vertexWgsl, StringComparison.Ordinal);
 
         var source = new GeneratedShaderSourceProvider();
         var preprocessor = new ShaderPreprocessor(source);
@@ -506,8 +562,16 @@ public sealed class ShaderGeneratorTests
         Assert.Contains("SampleFxaa", post.Wgsl!, StringComparison.Ordinal);
         Assert.Contains("BloomIntensity", post.Hlsl, StringComparison.Ordinal);
         Assert.Contains("BloomIntensity", post.Wgsl!, StringComparison.Ordinal);
+        Assert.True(post.Hlsl!.IndexOf("LinearToSrgb(mapped)", StringComparison.Ordinal) <
+            post.Hlsl!.IndexOf("ApplyOrderedBayer4x4Dither(output", StringComparison.Ordinal));
+        Assert.Contains("ColorGradingTexture", post.Wgsl!, StringComparison.Ordinal);
+        Assert.True(GeneratedShaderRegistry.TryGetModule("AibouBloom", out GeneratedShaderModule? bloom));
+        Assert.Contains("SoftKnee", bloom!.Hlsl, StringComparison.Ordinal);
+        Assert.Contains("KarisWeight", bloom.Hlsl, StringComparison.Ordinal);
+        Assert.Contains("0.5", bloom.Wgsl!, StringComparison.Ordinal);
         Assert.True(GeneratedShaderRegistry.TryGetModule("AibouRetroPost", out GeneratedShaderModule? retro));
-        Assert.Contains("ApplyOrderedBayer4x4Dither", retro!.Wgsl!, StringComparison.Ordinal);
+        Assert.Contains("ApplyOrderedBayer4x4Dither", post.Wgsl!, StringComparison.Ordinal);
+        Assert.DoesNotContain("ApplyOrderedBayer4x4Dither", retro!.Wgsl!, StringComparison.Ordinal);
         Assert.Contains("FeedbackStrength", retro.Wgsl!, StringComparison.Ordinal);
     }
 
@@ -618,7 +682,7 @@ public sealed class ShaderGeneratorTests
         Assert.True(np.ExitCode == 0, $"naga failed for RetroAffineDims.wgsl: {nagaErr}\n{wgsl}");
 
         // Validate built-in and optional post-process WGSL with naga.
-        foreach (string modName in new[] { "AibouIntegerUpscale", "AibouSprite", "AibouPost", "EdgeOutline", "AibouBloom", "AibouRetroPost" })
+        foreach (string modName in new[] { "AibouIntegerUpscale", "AibouSprite", "AibouSpriteUInt", "AibouPost", "EdgeOutline", "AibouBloom", "AibouRetroPost" })
         {
             Assert.True(Aibou.Shaders.Generated.GeneratedShaderRegistry.TryGetModule(modName, out GeneratedShaderModule? mod));
             Assert.False(string.IsNullOrEmpty(mod!.Wgsl));

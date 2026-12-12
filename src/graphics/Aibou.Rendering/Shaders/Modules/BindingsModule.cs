@@ -433,6 +433,9 @@ internal static partial class BindingsModule
 
         /// <summary>Outline ink color and explicit-color indicator in W.</summary>
         public Float4 OutlineColor;
+
+        /// <summary>Virtual viewport dimensions for vertex grid snapping.</summary>
+        public Float4 VertexSnapResolution;
     }
 
     /// <summary>Cascaded shadow, sky, IBL, and probe GI constants.</summary>

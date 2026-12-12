@@ -17,6 +17,22 @@ public sealed class RendererOptions
     public uint Width { get; set; } = 1280;
     public uint Height { get; set; } = 720;
 
+    /// <summary>Optional low-resolution 3D render target width; zero uses the backbuffer width.</summary>
+    public uint InternalWidth { get; set; }
+
+    /// <summary>Optional low-resolution 3D render target height; zero uses the backbuffer height.</summary>
+    public uint InternalHeight { get; set; }
+
+    /// <summary>Gets whether both internal dimensions are smaller than the output dimensions.</summary>
+    public bool UseInternalResolution => InternalWidth > 0 && InternalHeight > 0 &&
+        InternalWidth < Width && InternalHeight < Height;
+
+    /// <summary>Gets the active 3D rendering width.</summary>
+    public uint RenderWidth => UseInternalResolution ? InternalWidth : Width;
+
+    /// <summary>Gets the active 3D rendering height.</summary>
+    public uint RenderHeight => UseInternalResolution ? InternalHeight : Height;
+
     /// <summary>
     /// Gets or sets the per-cascade shadow resolution in texels. The 2x2 cascade atlas has dimensions <c>2 * ShadowMapSize</c>.
     /// </summary>

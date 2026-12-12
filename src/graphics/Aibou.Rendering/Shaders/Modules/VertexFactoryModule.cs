@@ -97,12 +97,26 @@ internal static partial class VertexFactoryModule
         Float3 skinTangent = Mul(skinCurr, new Float4(input.Tangent.xyz, 0.0f)).xyz;
         Float3 worldTangent = Normalize(Mul(new Float4(skinTangent, 0.0f), frameConst.World).xyz);
         o.Position = Mul(worldPos, frameConst.ViewProj);
+        if (frameConst.VertexSnapResolution.x > 0.0f && frameConst.VertexSnapResolution.y > 0.0f && o.Position.w > 0.0001f)
+        {
+            Float2 ndc = o.Position.xy / o.Position.w;
+            Float2 grid = frameConst.VertexSnapResolution.xy;
+            o.Position.xy = (Floor((ndc * 0.5f + new Float2(0.5f)) * grid + new Float2(0.5f)) / grid * 2.0f - new Float2(1.0f)) * o.Position.w;
+        }
         o.WorldPos = worldPos.xyz;
         o.WorldNormal = worldNormal;
         o.WorldTangent = new Float4(worldTangent, input.Tangent.w);
         o.TexCoord = input.TexCoord;
+        o.AffineTexCoord = input.TexCoord;
         o.CurrClip = o.Position;
         o.PrevClip = Mul(prevWorldPos, frameConst.PrevViewProj);
+        if (frameConst.VertexSnapResolution.x > 0.0f && frameConst.VertexSnapResolution.y > 0.0f && o.PrevClip.w > 0.0001f)
+        {
+            Float2 grid = frameConst.VertexSnapResolution.xy;
+            Float2 prevNdc = o.PrevClip.xy / o.PrevClip.w;
+            o.PrevClip.xy = (Floor((prevNdc * 0.5f + new Float2(0.5f)) * grid + new Float2(0.5f))
+                / grid * 2.0f - new Float2(1.0f)) * o.PrevClip.w;
+        }
         o.Color = input.Color;
         o.TexCoord1 = input.TexCoord1;
         return o;
@@ -171,6 +185,10 @@ internal static partial class VertexFactoryModule
 
         /// <summary>The primary texture coordinate.</summary>
         public Float2 TexCoord;
+
+        /// <summary>Primary texture coordinate without perspective correction.</summary>
+        [NoPerspective]
+        public Float2 AffineTexCoord;
 
         /// <summary>The current frame's clip-space position.</summary>
         public Float4 CurrClip;

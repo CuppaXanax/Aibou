@@ -67,6 +67,7 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
             {
                 Native->SetGraphicsRootSignature(_device.RootSignature);
                 Native->SetGraphicsRootDescriptorTable(4, heapStart);
+                Native->SetGraphicsRootDescriptorTable(11, heapStart);
                 Native->SetGraphicsRootDescriptorTable(7, heapStart);
                 _boundKind = RhiPipelineKind.Graphics;
             }
@@ -74,6 +75,7 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
             {
                 Native->SetComputeRootSignature(_device.RootSignature);
                 Native->SetComputeRootDescriptorTable(4, heapStart);
+                Native->SetComputeRootDescriptorTable(11, heapStart);
                 Native->SetComputeRootDescriptorTable(7, heapStart);
                 _boundKind = RhiPipelineKind.Compute;
             }
@@ -218,12 +220,14 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
             {
                 Native->SetComputeRootSignature(_device.RootSignature);
                 Native->SetComputeRootDescriptorTable(4, heapStart);
+                Native->SetComputeRootDescriptorTable(11, heapStart);
                 Native->SetComputeRootDescriptorTable(7, heapStart);
             }
             else
             {
                 Native->SetGraphicsRootSignature(_device.RootSignature);
                 Native->SetGraphicsRootDescriptorTable(4, heapStart);
+                Native->SetGraphicsRootDescriptorTable(11, heapStart);
                 Native->SetGraphicsRootDescriptorTable(7, heapStart);
             }
         }

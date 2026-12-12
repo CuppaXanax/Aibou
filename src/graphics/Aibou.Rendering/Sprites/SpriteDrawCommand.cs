@@ -10,6 +10,8 @@ internal struct SpriteDrawCommand
     public UiVertex V2;
     public UiVertex V3;
     public RhiTextureHandle Texture;
+    public RhiTextureHandle PaletteTexture;
+    public bool IntegerIndices;
     public float Depth;
     public int Sequence;
 }
