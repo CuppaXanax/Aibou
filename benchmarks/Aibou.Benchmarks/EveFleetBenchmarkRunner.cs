@@ -611,7 +611,9 @@ public static class EveFleetBenchmarkRunner
                     }
 
                     int lod0Tris = (int)(lod0Count / 3);
-                    int targetTris = System.Math.Max(12, lod == 1 ? lod0Tris / 2 : lod0Tris / 4);
+                    int targetTris = lod == 1
+                        ? System.Math.Max(24, lod0Tris / 4)
+                        : System.Math.Max(24, (int)MathF.Round(lod0Tris * 0.06f));
 
                     // Prefer precomputed mesh.Lods[lod] when it actually decimated; hard-surface split-normal GLBs
                     // lock seams under non-welded QEM, so fall back to position-welded QEM to hit the 50%/25% targets.
@@ -1131,7 +1133,7 @@ public static class EveFleetBenchmarkRunner
             {
                 float4 clip = mul(float4(s.Pos, 1.0), ViewProj);
                 float projPx = (s.Radius * 2.0 * ProjScaleY) / max(clip.w, 0.01);
-                uint lod = projPx >= 48.0 ? 0u : (projPx >= 18.0 ? 1u : (projPx >= 6.0 ? 2u : 3u));
+                uint lod = projPx >= 150.0 ? 0u : (projPx >= 50.0 ? 1u : (projPx >= 16.0 ? 2u : 3u));
                 bucket = (s.Class & 3u) * 4u + lod;
             }
 
@@ -1280,6 +1282,15 @@ public static class EveFleetBenchmarkRunner
         """;
 
         [StructLayout(LayoutKind.Sequential)]
+        private struct FleetVertex
+        {
+            public Vector3 Position;
+            public Vector3 Normal;
+            public Vector4 Color;
+            public Vector2 MetalRough;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
         private struct UInt4
         {
             public uint X, Y, Z, W;
@@ -1362,9 +1373,21 @@ public static class EveFleetBenchmarkRunner
                 }
             }
 
-            int vertexStride = Unsafe.SizeOf<AibouVertex>();
-            _vb = rhi.CreateBuffer(new RhiBufferDesc((ulong)(assets.Vertices.Length * vertexStride), RhiBufferUsage.Vertex | RhiBufferUsage.CopyDst, DebugName: "FleetVB"));
-            rhi.UploadBufferData<AibouVertex>(_vb, assets.Vertices);
+            var compactVerts = new FleetVertex[assets.Vertices.Length];
+            for (int i = 0; i < assets.Vertices.Length; i++)
+            {
+                ref readonly var src = ref assets.Vertices[i];
+                compactVerts[i] = new FleetVertex
+                {
+                    Position = src.Position,
+                    Normal = src.Normal,
+                    Color = src.Color,
+                    MetalRough = src.TexCoord1
+                };
+            }
+            int vertexStride = Unsafe.SizeOf<FleetVertex>();
+            _vb = rhi.CreateBuffer(new RhiBufferDesc((ulong)(compactVerts.Length * vertexStride), RhiBufferUsage.Vertex | RhiBufferUsage.CopyDst, DebugName: "FleetVB"));
+            rhi.UploadBufferData<FleetVertex>(_vb, compactVerts);
             _ib = rhi.CreateBuffer(new RhiBufferDesc((ulong)(assets.Indices.Length * sizeof(uint)), RhiBufferUsage.Index | RhiBufferUsage.CopyDst, DebugName: "FleetIB"));
             rhi.UploadBufferData<uint>(_ib, assets.Indices);
 
@@ -1410,10 +1433,10 @@ public static class EveFleetBenchmarkRunner
                 PixelShaderBytecode = ps.Bytecode,
                 VertexLayout =
                 [
-                    new("POSITION", 0, RhiVertexFormat.Float3, (uint)Marshal.OffsetOf<AibouVertex>(nameof(AibouVertex.Position))),
-                    new("NORMAL", 0, RhiVertexFormat.Float3, (uint)Marshal.OffsetOf<AibouVertex>(nameof(AibouVertex.Normal))),
-                    new("COLOR", 0, RhiVertexFormat.Float4, (uint)Marshal.OffsetOf<AibouVertex>(nameof(AibouVertex.Color))),
-                    new("TEXCOORD", 1, RhiVertexFormat.Float2, (uint)Marshal.OffsetOf<AibouVertex>(nameof(AibouVertex.TexCoord1))),
+                    new("POSITION", 0, RhiVertexFormat.Float3, (uint)Marshal.OffsetOf<FleetVertex>(nameof(FleetVertex.Position))),
+                    new("NORMAL", 0, RhiVertexFormat.Float3, (uint)Marshal.OffsetOf<FleetVertex>(nameof(FleetVertex.Normal))),
+                    new("COLOR", 0, RhiVertexFormat.Float4, (uint)Marshal.OffsetOf<FleetVertex>(nameof(FleetVertex.Color))),
+                    new("TEXCOORD", 1, RhiVertexFormat.Float2, (uint)Marshal.OffsetOf<FleetVertex>(nameof(FleetVertex.MetalRough))),
                 ],
                 ColorTargetFormats = [RhiFormat.R16G16B16A16_Float],
                 DepthTargetFormat = RhiFormat.D24_UNorm_S8_UInt,
@@ -1574,15 +1597,20 @@ public static class EveFleetBenchmarkRunner
             cmd.SetConstantBuffer(1, cbBuf);
             cmd.SetShaderResourceBuffer(2, shipsBuf);
             cmd.SetShaderResourceBuffer(3, _visible);
-            cmd.SetVertexBuffer(0, _vb, (uint)Unsafe.SizeOf<AibouVertex>());
+            cmd.SetVertexBuffer(0, _vb, (uint)Unsafe.SizeOf<FleetVertex>());
             cmd.SetIndexBuffer(_ib, RhiFormat.R32_UInt);
-            for (int b = 0; b < BucketCount; b++)
+            // Draw near LODs first across all classes so early-Z rejects occluded distant ships.
+            for (int lod = 0; lod < LodCount; lod++)
             {
-                if (_classCounts[b / LodCount] == 0) continue;
-                _drawConstants[0] = _bucketBase[b];
-                _drawConstants[1] = (uint)b;
-                cmd.SetRootConstants(0, _drawConstants);
-                cmd.DrawIndexedIndirect(_args, 1, (uint)(b * ArgsStride));
+                for (int c = 0; c < ClassCount; c++)
+                {
+                    if (_classCounts[c] == 0) continue;
+                    int b = c * LodCount + lod;
+                    _drawConstants[0] = _bucketBase[b];
+                    _drawConstants[1] = (uint)b;
+                    cmd.SetRootConstants(0, _drawConstants);
+                    cmd.DrawIndexedIndirect(_args, 1, (uint)(b * ArgsStride));
+                }
             }
         }
 
