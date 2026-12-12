@@ -1,4 +1,4 @@
-using Aibou.Rendering.Shaders.Graph;
+using Aibou.Rhi.Shaders.Graph;
 using Aibou.Shaders.Generated;
 using Aibou.Rhi;
 
@@ -15,6 +15,21 @@ namespace Aibou.Rendering.Shaders;
 /// </summary>
 public static class BuiltInShaders
 {
+    private static IShaderGraphEmitter? s_hlslEmitter;
+    private static IShaderGraphEmitter? s_wgslEmitter;
+
+    /// <summary>
+    /// Configures the emitter used to compile built-in graph surfaces for the active backend.
+    /// </summary>
+    /// <param name="emitter">The active backend's graph emitter.</param>
+    public static void ConfigureGraphEmitter(IShaderGraphEmitter emitter)
+    {
+        ArgumentNullException.ThrowIfNull(emitter);
+        if (emitter.Language == ShaderTargetLanguage.Hlsl) s_hlslEmitter = emitter;
+        else if (emitter.Language == ShaderTargetLanguage.Wgsl) s_wgslEmitter = emitter;
+        else throw new ArgumentOutOfRangeException(nameof(emitter));
+    }
+
     /// <summary>
     /// Selects the shader source expected by the active graphics backend.
     /// </summary>
@@ -134,7 +149,9 @@ public static class BuiltInShaders
     {
         var surfaces = new InMemoryShaderSourceProvider();
         string surfacePath = ShaderLibrary.GetGeneratedSurfacePath(ShaderLibrary.StandardTemplateName, wgsl);
-        ShaderGraphCompilation compilation = ShaderGraphCompiler.Compile(BuiltInShaderGraphs.StandardPbr());
+        IShaderGraphEmitter emitter = (wgsl ? s_wgslEmitter : s_hlslEmitter)
+            ?? throw new InvalidOperationException("The active backend must configure its graph emitter before using built-in graph shaders.");
+        ShaderGraphCompilation compilation = ShaderGraphCompiler.Compile(BuiltInShaderGraphs.StandardPbr(), emitter);
         surfaces.SetSource(surfacePath, wgsl ? compilation.Wgsl : compilation.Hlsl);
         var provider = new CompositeShaderSourceProvider(surfaces, new GeneratedShaderSourceProvider());
         var preprocessor = new ShaderPreprocessor(provider);

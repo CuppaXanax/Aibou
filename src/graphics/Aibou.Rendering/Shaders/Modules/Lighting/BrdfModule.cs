@@ -7,7 +7,7 @@ namespace Aibou.Rendering.Shaders.Modules.Lighting;
 /// Declares the energy-conserving metallic-roughness BRDF shared by the built-in lighting models, published as the
 /// <c>Hlsl/Aibou/Lighting/Brdf.hlsli</c> and <c>Wgsl/Aibou/Lighting/Brdf.wgsli</c> include files.
 /// </summary>
-[ShaderModule(HlslPath = "Hlsl/Aibou/Lighting/Brdf.hlsli", WgslPath = "Wgsl/Aibou/Lighting/Brdf.wgsli")]
+[ShaderModule("Aibou/Lighting/Brdf")]
 internal static partial class BrdfModule
 {
     /// <summary>

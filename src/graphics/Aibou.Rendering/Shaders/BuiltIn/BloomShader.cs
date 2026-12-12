@@ -4,7 +4,7 @@ using static Aibou.Shaders.ShaderMath;
 namespace Aibou.Rendering.Shaders.BuiltIn;
 
 /// <summary>Thresholded Karis downsampling and tent-filter additive upsampling for HDR bloom.</summary>
-[AibouShader(Name = "AibouBloom", HlslPath = "Hlsl/Passes/Bloom.hlsl", WgslPath = "Wgsl/Passes/Bloom.wgsl")]
+[AibouShader("AibouBloom", LogicalPath = "Passes/Bloom")]
 internal static partial class BloomShader
 {
     [ConstantBuffer]

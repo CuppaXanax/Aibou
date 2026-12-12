@@ -5,6 +5,8 @@ using Aibou.Core.Hosting;
 using Aibou.Levels;
 using Aibou.Rendering;
 using Aibou.Rendering.Shaders;
+using Aibou.Rhi.Shaders.Graph;
+using Aibou.Shaders;
 using Aibou.Rhi;
 using Aibou.Rhi.WebGpu;
 using Aibou.Runtime;
@@ -18,6 +20,18 @@ namespace Aibou.UnitTests;
 /// </summary>
 public sealed class AssemblyLayeringGuardrailTests
 {
+    [Fact]
+    public void RenderingContainsNoBackendGraphEmitters_AndAttributesExposeNoBackendPaths()
+    {
+        Assert.DoesNotContain(typeof(ShaderLibrary).Assembly.GetTypes(), type =>
+            type.Name.Contains("Hlsl", StringComparison.OrdinalIgnoreCase) && type.Name.Contains("Emitter", StringComparison.OrdinalIgnoreCase) ||
+            type.Name.Contains("Wgsl", StringComparison.OrdinalIgnoreCase) && type.Name.Contains("Emitter", StringComparison.OrdinalIgnoreCase));
+        Assert.Null(typeof(AibouShaderAttribute).GetProperty("HlslPath"));
+        Assert.Null(typeof(AibouShaderAttribute).GetProperty("WgslPath"));
+        Assert.Null(typeof(ShaderModuleAttribute).GetProperty("HlslPath"));
+        Assert.Null(typeof(ShaderModuleAttribute).GetProperty("WgslPath"));
+    }
+
     private static readonly Dictionary<string, string[]> AllowedDependencies = new(StringComparer.Ordinal)
     {
         ["Aibou.Abstractions"] = [],
@@ -194,6 +208,7 @@ public sealed class AssemblyLayeringGuardrailTests
         using IAibouHost host = AibouHostBuilder.Create()
             .AddSingleton<IRhiDevice>(_ => new WebGpuRhiDevice(new WebGpuRhiOptions()))
             .AddSingleton<IShaderCompiler>(_ => new PrecompiledWgslShaderCompiler())
+            .AddSingleton<IShaderGraphEmitter>(_ => new WgslGraphEmitter())
             .AddShaderSourceOverrides(overrides)
             .AddRenderGraph()
             .Build();

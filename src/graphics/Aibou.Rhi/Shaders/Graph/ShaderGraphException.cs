@@ -1,4 +1,4 @@
-namespace Aibou.Rendering.Shaders.Graph;
+namespace Aibou.Rhi.Shaders.Graph;
 
 /// <summary>
 /// The exception that is thrown when a <see cref="ShaderGraph"/> is structurally invalid or fails type checking.

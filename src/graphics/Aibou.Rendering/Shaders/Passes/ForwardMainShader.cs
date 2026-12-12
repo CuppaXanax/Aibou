@@ -16,7 +16,7 @@ namespace Aibou.Rendering.Shaders.Passes;
 /// The generated source is a template that <see cref="ShaderVariantCache"/> preprocesses with the material permutation
 /// defines and the <c>AibouSurface</c> virtual include that supplies <see cref="SurfaceModule.EvaluateSurface"/>.
 /// </remarks>
-[AibouShader(Name = "ForwardMain", HlslPath = "Hlsl/Passes/ForwardMain.hlsl", WgslPath = "Wgsl/Passes/ForwardMain.wgsl", Template = true)]
+[AibouShader("ForwardMain", LogicalPath = "Passes/ForwardMain", Template = true)]
 [ShaderInclude("AibouSurface", IsSystem = true)]
 internal static partial class ForwardMainShader
 {

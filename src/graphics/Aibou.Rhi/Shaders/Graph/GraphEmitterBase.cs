@@ -2,29 +2,42 @@ using System.Globalization;
 using System.Numerics;
 using System.Text;
 using Aibou.Rhi;
-using Aibou.Rendering.Materials;
+using Aibou.Rhi.Materials;
 
-namespace Aibou.Rendering.Shaders.Graph;
+namespace Aibou.Rhi.Shaders.Graph;
 
-internal abstract class GraphEmitterBase : IShaderGraphEmitter
+/// <summary>
+/// Shared graph traversal expressions for backend shader emitters.
+/// </summary>
+public abstract class GraphEmitterBase : IShaderGraphEmitter
 {
-    protected abstract ShaderTargetLanguage Language { get; }
+    /// <summary>Gets the target shading language.</summary>
+    public abstract ShaderTargetLanguage Language { get; }
     private ShaderTargetLanguage Lang => Language;
     private bool Hlsl => Language == ShaderTargetLanguage.Hlsl;
 
+    /// <summary>Formats a constant literal in the target language.</summary>
     public string Literal(ShaderValueType type, Vector4 value) => Literal(type, value, Lang);
+    /// <summary>Emits an expression node.</summary>
     public void Value(StringBuilder sb, ShaderGraph graph, in ShaderNode node, string name, string?[] names, bool lighting) => EmitValue(sb, graph, node, name, names, Lang, lighting);
+    /// <summary>Emits a texture sampling node.</summary>
     public void Texture(StringBuilder sb, in ShaderNode node, MaterialTextureSlot slot, string name, string?[] names) => EmitTextureNode(sb, node, slot, name, names);
     protected abstract string SampleTexture(MaterialTextureSlotInfo metadata, string uv);
     protected abstract string SampleThreePointTexture(MaterialTextureSlotInfo metadata, string sampler, string uv);
     protected abstract string TextureIndex(MaterialTextureSlotInfo metadata);
     protected abstract string WhiteSample { get; }
     protected abstract void EmitMissingThreePoint(StringBuilder sb, in ShaderNode node, string name, string index, string fallback, string value);
+    /// <summary>Emits the surface output node.</summary>
     public void Surface(StringBuilder sb, ShaderGraph graph, in ShaderNode node, string?[] names) => EmitOutput(sb, graph, node, names, Lang);
+    /// <summary>Emits the custom lighting output node.</summary>
     public abstract void Lighting(StringBuilder sb, in ShaderNode node, string?[] names);
+    /// <summary>Begins a surface function for the graph.</summary>
     public abstract void Begin(StringBuilder sb, ShaderGraph graph, bool retro);
+    /// <summary>Ends the surface function.</summary>
     public void EndSurface(StringBuilder sb) => sb.Append("    return s;\n}\n");
+    /// <summary>Begins the optional custom lighting function.</summary>
     public abstract void BeginLighting(StringBuilder sb);
+    /// <summary>Ends the custom lighting function.</summary>
     public abstract void EndLighting(StringBuilder sb);
     private static void EmitValue(StringBuilder sb, ShaderGraph graph, in ShaderNode node, string name, string?[] names, ShaderTargetLanguage lang, bool lighting = false)
     {

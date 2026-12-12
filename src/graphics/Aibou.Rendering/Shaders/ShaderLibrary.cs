@@ -1,5 +1,5 @@
 using System.Text;
-using Aibou.Rendering.Shaders.Graph;
+using Aibou.Rhi.Shaders.Graph;
 using Aibou.Rhi;
 
 namespace Aibou.Rendering.Shaders;
@@ -36,6 +36,7 @@ public sealed class ShaderLibrary
     private readonly Dictionary<ushort, ShaderAsset> _assetsById = new();
     private readonly Dictionary<string, ShaderAsset> _assetsByName = new(StringComparer.OrdinalIgnoreCase);
     private ushort _nextShaderId = 1;
+    private readonly IShaderGraphEmitter? _graphEmitter;
 
     /// <summary>
     /// Gets the in-memory source override provider positioned at the top of the resolution chain.
@@ -71,14 +72,23 @@ public sealed class ShaderLibrary
     /// <summary>
     /// Initializes a new <see cref="ShaderLibrary"/> and optionally registers the built-in <c>Standard</c>, <c>MToon</c>, and <c>Unlit</c> shader assets.
     /// </summary>
+    /// <param name="device">The active graphics device.</param>
+    /// <param name="compiler">The active backend shader compiler.</param>
+    /// <param name="extraProvider">An optional source override provider.</param>
+    /// <param name="includeBuiltInShaders">Whether to register built-in sources and graph assets.</param>
+    /// <param name="graphEmitter">The active RHI backend's graph emitter, required when built-in shaders are enabled.</param>
     public ShaderLibrary(
         IRhiDevice device,
         IShaderCompiler compiler,
         IShaderSourceProvider? extraProvider = null,
-        bool includeBuiltInShaders = true)
+        bool includeBuiltInShaders = true,
+        IShaderGraphEmitter? graphEmitter = null)
     {
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(compiler);
+        if (includeBuiltInShaders && graphEmitter is null)
+            throw new ArgumentNullException(nameof(graphEmitter), "Built-in shader graphs require the active RHI backend's graph emitter.");
+        _graphEmitter = graphEmitter;
 
         InMemorySources = new InMemoryShaderSourceProvider();
         SourceProvider = new CompositeShaderSourceProvider(InMemorySources);
@@ -121,7 +131,7 @@ public sealed class ShaderLibrary
     /// <exception cref="ShaderGraphException"><paramref name="graph"/> fails type checking.</exception>
     /// <exception cref="InvalidOperationException">A different shader with the same name is already registered.</exception>
     /// <remarks>
-    /// The generated HLSL and WGSL sources are stored in <see cref="InMemorySources"/> at the paths returned by
+    /// The active backend's generated source is stored in <see cref="InMemorySources"/> at the path returned by
     /// <see cref="GetGeneratedSurfacePath(string, bool)"/>.
     /// </remarks>
     public ShaderAsset RegisterShaderGraph(
@@ -142,11 +152,12 @@ public sealed class ShaderLibrary
             throw new InvalidOperationException($"A different shader named '{graph.Name}' is already registered.");
         }
 
-        ShaderGraphCompilation compilation = ShaderGraphCompiler.Compile(graph);
+        ShaderGraphCompilation compilation = ShaderGraphCompiler.Compile(graph,
+            _graphEmitter ?? throw new InvalidOperationException("A backend shader graph emitter is required to register shader graphs."));
         string hlslPath = GetGeneratedSurfacePath(graph.Name, wgsl: false);
         string wgslPath = GetGeneratedSurfacePath(graph.Name, wgsl: true);
-        InMemorySources.SetSource(hlslPath, compilation.Hlsl);
-        InMemorySources.SetSource(wgslPath, compilation.Wgsl);
+        if (compilation.Hlsl.Length > 0) InMemorySources.SetSource(hlslPath, compilation.Hlsl);
+        if (compilation.Wgsl.Length > 0) InMemorySources.SetSource(wgslPath, compilation.Wgsl);
 
         ShaderAsset asset = RegisterBuiltInSurfaceShader(
             graph.Name,

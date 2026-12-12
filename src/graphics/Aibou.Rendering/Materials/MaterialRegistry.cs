@@ -3,6 +3,7 @@ using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
+using Aibou.Rhi.Materials;
 
 namespace Aibou.Rendering.Materials;
 

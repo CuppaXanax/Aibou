@@ -9,7 +9,7 @@ namespace Aibou.Rendering.Shaders.Modules.Lighting;
 /// Declares point and spot light accumulation, published as the <c>Hlsl/Aibou/Lighting/LocalLights.hlsli</c> and
 /// <c>Wgsl/Aibou/Lighting/LocalLights.wgsli</c> include files.
 /// </summary>
-[ShaderModule(HlslPath = "Hlsl/Aibou/Lighting/LocalLights.hlsli", WgslPath = "Wgsl/Aibou/Lighting/LocalLights.wgsli")]
+[ShaderModule("Aibou/Lighting/LocalLights")]
 internal static partial class LocalLightsModule
 {
     /// <summary>The maximum number of local lights in <see cref="BindingsModule.FrameConstants.LocalLights"/>.</summary>

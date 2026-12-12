@@ -1,6 +1,7 @@
 using System.Numerics;
+using Aibou.Rendering.Shaders;
 
-namespace Aibou.Rendering.Shaders.Graph;
+namespace Aibou.Rhi.Shaders.Graph;
 
 /// <summary>
 /// Provides the shader graphs that define the built-in material templates.

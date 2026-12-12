@@ -1,4 +1,4 @@
-namespace Aibou.Rendering.Shaders.Graph;
+namespace Aibou.Rhi.Shaders.Graph;
 
 /// <summary>
 /// Specifies the operation performed by a <see cref="ShaderNode"/>.

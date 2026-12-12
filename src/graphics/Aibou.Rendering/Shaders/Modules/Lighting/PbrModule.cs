@@ -13,7 +13,7 @@ namespace Aibou.Rendering.Shaders.Modules.Lighting;
 /// Declares the physically based lighting model, published as the <c>Hlsl/Aibou/Lighting/Pbr.hlsli</c> and
 /// <c>Wgsl/Aibou/Lighting/Pbr.wgsli</c> include files.
 /// </summary>
-[ShaderModule(HlslPath = "Hlsl/Aibou/Lighting/Pbr.hlsli", WgslPath = "Wgsl/Aibou/Lighting/Pbr.wgsli")]
+[ShaderModule("Aibou/Lighting/Pbr")]
 internal static partial class PbrModule
 {
     /// <summary>

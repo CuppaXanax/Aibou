@@ -17,7 +17,7 @@ namespace Aibou.Shaders;
 /// </remarks>
 /// <example>
 /// <code>
-/// [AibouShader(Template = true, HlslPath = "Hlsl/Passes/ForwardMain.hlsl")]
+/// [AibouShader("ForwardMain", LogicalPath = "Passes/ForwardMain", Template = true)]
 /// [ShaderInclude("AibouSurface", IsSystem = true)]
 /// internal static partial class ForwardMainShader
 /// {

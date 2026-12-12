@@ -3,7 +3,7 @@ using Aibou.Shaders;
 namespace Aibou.Rendering.Shaders.BuiltIn;
 
 /// <summary>Opt-in additive HDR feedback glow using a pre-quantized previous frame.</summary>
-[AibouShader(Name = "AibouRetroPost", HlslPath = "Hlsl/Passes/RetroPost.hlsl", WgslPath = "Wgsl/Passes/RetroPost.wgsl")]
+[AibouShader("AibouRetroPost", LogicalPath = "Passes/RetroPost")]
 internal static partial class RetroPostShader
 {
     [ConstantBuffer]

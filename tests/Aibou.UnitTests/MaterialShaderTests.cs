@@ -10,8 +10,9 @@ using Aibou.Core.Memory;
 using Aibou.Rendering;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
-using Aibou.Rendering.Shaders.Graph;
+using Aibou.Rhi.Shaders.Graph;
 using Aibou.Rhi;
+using Aibou.Rhi.Materials;
 using Aibou.Rhi.WebGpu;
 using Xunit;
 
@@ -191,7 +192,7 @@ public sealed class MaterialShaderTests
     [Fact]
     public void HairStencil_PreservesDoubleSidedPresetAndMaterialOpacity()
     {
-        var lib = new ShaderLibrary(new CountingFakeRhiDevice(), new FakeShaderCompiler());
+        var lib = new ShaderLibrary(new CountingFakeRhiDevice(), new FakeShaderCompiler(), graphEmitter: new Aibou.Rhi.D3D12.HlslGraphEmitter());
         var mat = new MaterialInstance(new MaterialTemplate("hair", lib.FindByName(ShaderLibrary.MToonTemplateName)!, ShadingModelId.MToon),
             renderState: RenderStateKey.Create(RhiCullMode.None, RhiBlendMode.AlphaBlend,
                 RhiDepthMode.ReadWriteLessEqual, colorWrite: false));
@@ -470,7 +471,7 @@ public sealed class MaterialShaderTests
     [Fact]
     public void EightMaterialTexturesAndStencilFlags_AreAvailableWithoutChangingDefaults()
     {
-        var lib = new ShaderLibrary(new CountingFakeRhiDevice(), new FakeShaderCompiler());
+        var lib = new ShaderLibrary(new CountingFakeRhiDevice(), new FakeShaderCompiler(), graphEmitter: new Aibou.Rhi.D3D12.HlslGraphEmitter());
         var mat = new MaterialInstance(new MaterialTemplate("test", lib.FindByName(ShaderLibrary.MToonTemplateName)!, ShadingModelId.MToon));
         Assert.True(mat.ReceiveSsao);
         Assert.Equal(0u, mat.DrawFlags);
@@ -543,7 +544,7 @@ public sealed class MaterialShaderTests
         g.Surface(albedo: albedo + normal + ramp + ilm + face + custom + emissive + metal);
         ShaderGraph graph = g.Build();
         Assert.Equal(8, graph.Parameters.Length);
-        var source = ShaderGraphCompiler.Compile(graph);
+        var source = ShaderGraphTestEmitters.Compile(graph);
         Assert.Contains("RampTex", source.Hlsl);
         Assert.Contains("IlmTex", source.Hlsl);
         Assert.Contains("SdfFaceTex", source.Hlsl);
@@ -556,7 +557,7 @@ public sealed class MaterialShaderTests
     {
         var device = new CountingFakeRhiDevice();
         var compiler = new FakeShaderCompiler();
-        var shaderLib = new ShaderLibrary(device, compiler);
+        var shaderLib = new ShaderLibrary(device, compiler, graphEmitter: new Aibou.Rhi.D3D12.HlslGraphEmitter());
         var registry = new MaterialRegistry(shaderLib);
 
         var legacyPbr = new AibouMaterial
@@ -584,7 +585,7 @@ public sealed class MaterialShaderTests
     {
         var device = new CountingFakeRhiDevice();
         var compiler = new FakeShaderCompiler();
-        var lib = new ShaderLibrary(device, compiler);
+        var lib = new ShaderLibrary(device, compiler, graphEmitter: new Aibou.Rhi.D3D12.HlslGraphEmitter());
         ShaderAsset std = lib.FindByName(ShaderLibrary.StandardTemplateName)!;
 
         var key = new PipelineVariantKey(
@@ -607,7 +608,7 @@ public sealed class MaterialShaderTests
     {
         var device = new CountingFakeRhiDevice();
         var compiler = new FakeShaderCompiler();
-        var lib = new ShaderLibrary(device, compiler);
+        var lib = new ShaderLibrary(device, compiler, graphEmitter: new Aibou.Rhi.D3D12.HlslGraphEmitter());
         ShaderAsset std = lib.FindByName(ShaderLibrary.StandardTemplateName)!;
 
         var key = new PipelineVariantKey(
@@ -634,7 +635,7 @@ public sealed class MaterialShaderTests
     {
         var device = new CountingFakeRhiDevice();
         var compiler = new FakeShaderCompiler();
-        var lib = new ShaderLibrary(device, compiler);
+        var lib = new ShaderLibrary(device, compiler, graphEmitter: new Aibou.Rhi.D3D12.HlslGraphEmitter());
         var registry = new MaterialRegistry(lib);
         Assert.True(registry.TryGetTemplate(ShaderLibrary.StandardTemplateName, out MaterialTemplate? stdTemplate));
         var mat = new MaterialInstance(stdTemplate!);
@@ -659,7 +660,7 @@ public sealed class MaterialShaderTests
     {
         var device = new CountingFakeRhiDevice();
         var compiler = new FakeShaderCompiler();
-        var lib = new ShaderLibrary(device, compiler);
+        var lib = new ShaderLibrary(device, compiler, graphEmitter: new Aibou.Rhi.D3D12.HlslGraphEmitter());
         ShaderAsset std = lib.FindByName(ShaderLibrary.StandardTemplateName)!;
 
         var key = new PipelineVariantKey(
@@ -693,7 +694,7 @@ public sealed class MaterialShaderTests
     public void RegisterShaderGraph_MaterialTemplateExposesGraphParameters()
     {
         var device = new CountingFakeRhiDevice();
-        var lib = new ShaderLibrary(device, new FakeShaderCompiler());
+        var lib = new ShaderLibrary(device, new FakeShaderCompiler(), graphEmitter: new Aibou.Rhi.D3D12.HlslGraphEmitter());
         var g = new ShaderGraphBuilder("Test/GraphParams");
         Expr<float> speed = g.Param("Speed", 0.75f);
         Expr<Vector3> tint = g.Param("Tint", new Vector3(0.1f, 0.2f, 0.3f));
@@ -705,6 +706,8 @@ public sealed class MaterialShaderTests
         Assert.Same(asset, lib.RegisterShaderGraph(g.Build()));
         Assert.Same(graph, asset.Graph);
         Assert.NotNull(asset.SurfaceHlslPath);
+        Assert.True(lib.SourceProvider.TryReadSource(asset.SurfaceHlslPath!, out _));
+        Assert.False(lib.SourceProvider.TryReadSource(asset.SurfaceWgslPath!, out _));
 
         var template = new MaterialTemplate(graph.Name, asset, ShadingModelId.Pbr);
         Assert.True(template.TryGetTextureSlot("Detail", out MaterialTextureSlot detailSlot));
@@ -740,7 +743,7 @@ public sealed class MaterialShaderTests
         foreach (ShaderGraph graph in graphs)
         {
             string path = ShaderLibrary.GetGeneratedSurfacePath(graph.Name, wgsl: true);
-            generated.SetSource(path, ShaderGraphCompiler.Compile(graph).Wgsl);
+            generated.SetSource(path, ShaderGraphTestEmitters.Compile(graph).Wgsl);
             surfaces.Add(path);
         }
         (string PassPath, string ExpectedEntry)[] passes =
@@ -774,12 +777,15 @@ public sealed class MaterialShaderTests
         using var device = new WebGpuRhiDevice(new WebGpuRhiOptions { Bridge = new NullWebGpuBridge() });
         var compiler = new PrecompiledWgslShaderCompiler();
 
-        var stripped = new ShaderLibrary(device, compiler, extraProvider: null, includeBuiltInShaders: false);
+        var stripped = new ShaderLibrary(device, compiler, extraProvider: null, includeBuiltInShaders: false, graphEmitter: new WgslGraphEmitter());
         Assert.Null(stripped.BuiltInSources);
         Assert.False(stripped.SourceProvider.TryReadSource(BuiltInShaders.PostProcessHlslPath, out _));
         Assert.Null(stripped.GetAsset(1));
 
-        var withBuiltIns = new ShaderLibrary(device, compiler);
+        var withBuiltIns = new ShaderLibrary(device, compiler, graphEmitter: new WgslGraphEmitter());
+        ShaderAsset webStandard = withBuiltIns.FindByName(ShaderLibrary.StandardTemplateName)!;
+        Assert.True(withBuiltIns.SourceProvider.TryReadSource(webStandard.SurfaceWgslPath!, out _));
+        Assert.False(withBuiltIns.SourceProvider.TryReadSource(webStandard.SurfaceHlslPath!, out _));
         Assert.NotNull(withBuiltIns.BuiltInSources);
         Assert.True(withBuiltIns.SourceProvider.TryReadSource(BuiltInShaders.PostProcessHlslPath, out _));
         Assert.True(withBuiltIns.SourceProvider.Remove(withBuiltIns.BuiltInSources!));

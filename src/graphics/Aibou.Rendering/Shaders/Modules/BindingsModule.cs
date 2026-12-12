@@ -11,7 +11,7 @@ namespace Aibou.Rendering.Shaders.Modules;
 /// WGSL binds one fixed texture per slot. Constant buffer layouts are identical in both languages and are verified against
 /// the C# field layout by the shader generator.
 /// </remarks>
-[ShaderModule(HlslPath = "Hlsl/Aibou/Bindings.hlsli", WgslPath = "Wgsl/Aibou/Bindings.wgsli")]
+[ShaderModule("Aibou/Bindings")]
 internal static partial class BindingsModule
 {
     /// <summary>The texture index that marks an unbound material texture slot.</summary>

@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 using Aibou.Rendering.Shaders;
-using Aibou.Rendering.Shaders.Graph;
+using Aibou.Rhi.Shaders.Graph;
 using Aibou.Shaders;
 using Aibou.Shaders.Generated;
 using Xunit;
@@ -165,7 +165,7 @@ public sealed class ScenePassShaderValidationTests
 
     private static ShaderPreprocessor CreatePreprocessor(ShaderGraph graph, bool wgsl, out Dictionary<string, string> virtualIncludes)
     {
-        ShaderGraphCompilation compilation = ShaderGraphCompiler.Compile(graph);
+        ShaderGraphCompilation compilation = ShaderGraphTestEmitters.Compile(graph);
         string surfacePath = ShaderLibrary.GetGeneratedSurfacePath(graph.Name, wgsl);
         var surfaces = new InMemoryShaderSourceProvider();
         surfaces.SetSource(surfacePath, wgsl ? compilation.Wgsl : compilation.Hlsl);

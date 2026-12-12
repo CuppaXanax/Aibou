@@ -8,7 +8,7 @@ namespace Aibou.Rendering.Shaders.Modules.Lighting;
 /// Declares cascaded shadow map sampling, published as the <c>Hlsl/Aibou/Lighting/Csm.hlsli</c> and
 /// <c>Wgsl/Aibou/Lighting/Csm.wgsli</c> include files.
 /// </summary>
-[ShaderModule(HlslPath = "Hlsl/Aibou/Lighting/Csm.hlsli", WgslPath = "Wgsl/Aibou/Lighting/Csm.wgsli")]
+[ShaderModule("Aibou/Lighting/Csm")]
 internal static partial class CsmModule
 {
     /// <summary>

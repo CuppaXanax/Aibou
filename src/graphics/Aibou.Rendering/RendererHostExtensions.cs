@@ -9,6 +9,7 @@ using Aibou.Core.Hosting;
 using Aibou.Core.Math;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
+using Aibou.Rhi.Shaders.Graph;
 using Aibou.Rhi;
 
 namespace Aibou.Rendering;
@@ -49,7 +50,8 @@ public static class RendererHostExtensions
             sp.GetService<IShaderCompiler>(),
             sp.GetService<IContentManager>(),
             sp.GetService<IDeformationProvider>(),
-            sp.GetService<IShaderSourceProvider>()));
+            sp.GetService<IShaderSourceProvider>(),
+            sp.GetService<IShaderGraphEmitter>()));
         return builder;
     }
 

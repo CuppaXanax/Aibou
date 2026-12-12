@@ -12,6 +12,7 @@ using Aibou.Rendering.Materials;
 using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
+using Aibou.Rhi.Shaders.Graph;
 using Aibou.Rhi;
 
 namespace Aibou.Rendering;
@@ -21,6 +22,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
     private readonly RendererOptions _options;
     private readonly IRhiDevice _device;
     private readonly IShaderCompiler? _compiler;
+    private readonly IShaderGraphEmitter? _graphEmitter;
     internal IShaderCompiler? Compiler => _compiler;
     private readonly IContentManager? _content;
 
@@ -78,17 +80,30 @@ public sealed class RendererSubsystem : IEngineSubsystem
     internal uint GiAtlasWidth => _lightingBuilder.GiAtlasWidth;
     internal uint GiAtlasHeight => _lightingBuilder.GiAtlasHeight;
 
+    /// <summary>
+    /// Initializes a renderer with the active graphics backend and its optional shader services.
+    /// </summary>
+    /// <param name="options">The renderer configuration.</param>
+    /// <param name="device">The active graphics device.</param>
+    /// <param name="compiler">The active shader compiler.</param>
+    /// <param name="content">The optional content manager.</param>
+    /// <param name="deformationProvider">The optional deformation provider.</param>
+    /// <param name="shaderSourceOverride">The optional shader source override.</param>
+    /// <param name="graphEmitter">The active RHI backend's graph emitter.</param>
     public RendererSubsystem(
         RendererOptions options,
         IRhiDevice device,
         IShaderCompiler? compiler = null,
         IContentManager? content = null,
         IDeformationProvider? deformationProvider = null,
-        IShaderSourceProvider? shaderSourceOverride = null)
+        IShaderSourceProvider? shaderSourceOverride = null,
+        IShaderGraphEmitter? graphEmitter = null)
     {
         _options = options;
         _device = device;
         _compiler = compiler;
+        _graphEmitter = graphEmitter;
+        if (graphEmitter is not null) BuiltInShaders.ConfigureGraphEmitter(graphEmitter);
         _content = content;
         int sceneCapacity = options.UseDefault3DPasses ? options.MaxSceneInstances : 1;
         Scene = new RenderScene(sceneCapacity);
@@ -104,7 +119,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
 
         if (_compiler is not null)
         {
-            _shaderLibrary = new ShaderLibrary(_device, _compiler, shaderSourceOverride, _options.IncludeBuiltInShaders);
+            _shaderLibrary = new ShaderLibrary(_device, _compiler, shaderSourceOverride, _options.IncludeBuiltInShaders, _graphEmitter);
             _materialRegistry = new MaterialRegistry(_shaderLibrary);
         }
     }

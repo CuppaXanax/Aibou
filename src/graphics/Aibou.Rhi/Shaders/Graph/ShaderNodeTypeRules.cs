@@ -1,6 +1,6 @@
 using System.Numerics;
 
-namespace Aibou.Rendering.Shaders.Graph;
+namespace Aibou.Rhi.Shaders.Graph;
 
 /// <summary>
 /// Provides the typing rules shared by <see cref="ShaderGraphBuilder"/> and <see cref="ShaderGraphCompiler"/>.

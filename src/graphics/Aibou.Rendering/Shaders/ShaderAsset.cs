@@ -1,4 +1,4 @@
-using Aibou.Rendering.Shaders.Graph;
+using Aibou.Rhi.Shaders.Graph;
 
 namespace Aibou.Rendering.Shaders;
 

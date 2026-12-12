@@ -1,5 +1,6 @@
 using Aibou.Core.Hosting;
 using Aibou.Core.Memory;
+using Aibou.Rhi.Shaders.Graph;
 
 namespace Aibou.Rhi.D3D12;
 
@@ -11,6 +12,7 @@ public static class D3D12HostExtensions
         configure?.Invoke(options);
         builder.AddSingleton(options);
         builder.AddSingleton<IShaderCompiler>(_ => new DxcShaderCompiler());
+        builder.AddSingleton<IShaderGraphEmitter>(_ => new HlslGraphEmitter());
         builder.AddSingleton<IRhiDevice>(sp => new D3D12RhiDevice(options, sp.GetService<MemoryBudgetTracker>()));
         return builder;
     }

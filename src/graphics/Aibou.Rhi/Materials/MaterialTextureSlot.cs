@@ -1,7 +1,7 @@
-namespace Aibou.Rendering.Materials;
+namespace Aibou.Rhi.Materials;
 
 /// <summary>
-/// Identifies a built-in texture binding slot on a <see cref="MaterialInstance"/>.
+/// Identifies a built-in material texture binding slot.
 /// </summary>
 public enum MaterialTextureSlot : byte
 {

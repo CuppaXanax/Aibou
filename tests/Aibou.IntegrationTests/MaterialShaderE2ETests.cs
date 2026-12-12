@@ -581,7 +581,7 @@ public sealed class MaterialShaderE2ETests
             AdapterPreference = RhiAdapterPreference.Software
         });
         var compiler = new DxcShaderCompiler();
-        var lib = new ShaderLibrary(device, compiler);
+        var lib = new ShaderLibrary(device, compiler, graphEmitter: new HlslGraphEmitter());
 
         string[] templates =
         [

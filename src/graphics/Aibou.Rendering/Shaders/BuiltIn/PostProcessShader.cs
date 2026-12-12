@@ -6,7 +6,7 @@ namespace Aibou.Rendering.Shaders.BuiltIn;
 /// <summary>
 /// Full-screen HDR post-processing shader: exposure, ACES / AgX / NPR graphic tone mapping, vignette, and piecewise sRGB encode.
 /// </summary>
-[AibouShader(Name = "AibouPost", HlslPath = BuiltInShaders.PostProcessHlslPath, WgslPath = "Wgsl/Passes/PostProcess.wgsl")]
+[AibouShader("AibouPost", LogicalPath = "Passes/PostProcess")]
 internal static partial class PostProcessShader
 {
     [ConstantBuffer]

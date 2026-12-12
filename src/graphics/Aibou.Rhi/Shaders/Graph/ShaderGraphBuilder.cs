@@ -3,7 +3,7 @@ using System.Numerics;
 using Aibou.Core.Math;
 using Aibou.Rhi;
 
-namespace Aibou.Rendering.Shaders.Graph;
+namespace Aibou.Rhi.Shaders.Graph;
 
 /// <summary>
 /// Builds a <see cref="ShaderGraph"/> from statically typed, operator-overloaded <see cref="Expr{T}"/> expressions.

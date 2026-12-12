@@ -18,7 +18,7 @@ namespace Aibou.Shaders;
 /// </remarks>
 /// <example>
 /// <code>
-/// [AibouShader(Name = "AibouUi", HlslPath = "Hlsl/Passes/UiOverlay.hlsl")]
+/// [AibouShader("AibouUi", LogicalPath = "Passes/UiOverlay")]
 /// internal static partial class UiOverlayShader
 /// {
 ///     [ShaderEntry(ShaderStageKind.Pixel)]
@@ -29,6 +29,17 @@ namespace Aibou.Shaders;
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
 public sealed class AibouShaderAttribute : Attribute
 {
+    /// <summary>
+    /// Initializes a shader using its class name as its logical name.
+    /// </summary>
+    public AibouShaderAttribute() { }
+
+    /// <summary>
+    /// Initializes a shader with the specified logical name.
+    /// </summary>
+    /// <param name="name">The shader name.</param>
+    public AibouShaderAttribute(string name) => Name = name;
+
     /// <summary>
     /// Gets or sets the logical name of the shader module.
     /// </summary>
@@ -42,16 +53,10 @@ public sealed class AibouShaderAttribute : Attribute
     public ShaderTargets Targets { get; set; } = ShaderTargets.Both;
 
     /// <summary>
-    /// Gets or sets the logical path under which the generated HLSL source is published to shader source providers.
+    /// Gets or sets the backend-independent virtual path, without a language prefix or extension.
     /// </summary>
-    /// <value>A forward-slash separated path such as <c>Hlsl/Passes/UiOverlay.hlsl</c>, or <see langword="null"/> to omit the HLSL source from providers.</value>
-    public string? HlslPath { get; set; }
-
-    /// <summary>
-    /// Gets or sets the logical path under which the generated WGSL source is published to shader source providers.
-    /// </summary>
-    /// <value>A forward-slash separated path such as <c>Wgsl/Passes/UiOverlay.wgsl</c>, or <see langword="null"/> to omit the WGSL source from providers.</value>
-    public string? WgslPath { get; set; }
+    /// <value>For example, <c>Passes/UiOverlay</c>. Defaults to <see cref="Name"/>.</value>
+    public string? LogicalPath { get; set; }
 
     /// <summary>
     /// Gets or sets a value indicating whether the shader is a template that is completed by the Aibou shader preprocessor.
@@ -68,7 +73,7 @@ public sealed class AibouShaderAttribute : Attribute
     /// and WGSL, so a single template yields every shader permutation at run time.
     /// </para>
     /// <para>
-    /// Templates are published to shader source providers under <see cref="HlslPath"/> and <see cref="WgslPath"/> but are not listed
+    /// Templates are published to shader source providers under paths derived from <see cref="LogicalPath"/> but are not listed
     /// in the generated module registry, because they cannot be compiled without the preprocessor.
     /// </para>
     /// </remarks>

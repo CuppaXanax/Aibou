@@ -8,7 +8,7 @@ namespace Aibou.Rendering.Shaders.Modules.Lighting;
 /// Declares sky SH9 irradiance and octahedral IBL atlas sampling, published as the <c>Hlsl/Aibou/Lighting/Ibl.hlsli</c> and
 /// <c>Wgsl/Aibou/Lighting/Ibl.wgsli</c> include files.
 /// </summary>
-[ShaderModule(HlslPath = "Hlsl/Aibou/Lighting/Ibl.hlsli", WgslPath = "Wgsl/Aibou/Lighting/Ibl.wgsli")]
+[ShaderModule("Aibou/Lighting/Ibl")]
 internal static partial class IblModule
 {
     /// <summary>

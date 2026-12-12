@@ -1,9 +1,9 @@
-namespace Aibou.Rendering.Shaders.Graph;
+namespace Aibou.Rhi.Shaders.Graph;
 
 /// <summary>
 /// Identifies the shading language emitted by <see cref="ShaderGraphCompiler"/>.
 /// </summary>
-internal enum ShaderTargetLanguage : byte
+public enum ShaderTargetLanguage : byte
 {
     /// <summary>
     /// High-Level Shading Language for Direct3D 12.

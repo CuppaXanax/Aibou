@@ -8,7 +8,7 @@ namespace Aibou.Rendering.Shaders.Modules.Lighting;
 /// Declares trilinear sampling of the SH-L1 irradiance probe grid, published as the <c>Hlsl/Aibou/Lighting/ProbeGi.hlsli</c>
 /// and <c>Wgsl/Aibou/Lighting/ProbeGi.wgsli</c> include files.
 /// </summary>
-[ShaderModule(HlslPath = "Hlsl/Aibou/Lighting/ProbeGi.hlsli", WgslPath = "Wgsl/Aibou/Lighting/ProbeGi.wgsli")]
+[ShaderModule("Aibou/Lighting/ProbeGi")]
 internal static partial class ProbeGiModule
 {
     /// <summary>

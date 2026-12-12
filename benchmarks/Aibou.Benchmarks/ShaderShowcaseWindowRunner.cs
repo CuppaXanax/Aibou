@@ -9,7 +9,7 @@ using Aibou.Platform.Windows;
 using Aibou.Rendering;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
-using Aibou.Rendering.Shaders.Graph;
+using Aibou.Rhi.Shaders.Graph;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
 using Aibou.Runtime;

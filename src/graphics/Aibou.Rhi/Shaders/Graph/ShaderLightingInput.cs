@@ -1,4 +1,4 @@
-namespace Aibou.Rendering.Shaders.Graph;
+namespace Aibou.Rhi.Shaders.Graph;
 
 /// <summary>Identifies a built-in value available in the custom lighting stage.</summary>
 public enum ShaderLightingInput : byte

@@ -5,7 +5,7 @@ using Aibou.Shaders;
 using Aibou.Shaders.Generated;
 using Aibou.Shaders.Generator;
 using Aibou.Rendering.Shaders;
-using Aibou.Rendering.Shaders.Graph;
+using Aibou.Rhi.Shaders.Graph;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -31,6 +31,53 @@ public sealed class ShaderGeneratorTests
         }
 
         """;
+
+    [Fact]
+    public void LogicalPaths_DeriveBackendSourcesAndModuleIncludes()
+    {
+        GeneratorRun run = Run("""
+            [ShaderModule("Aibou/Test")]
+            internal static partial class TestModule
+            {
+                public static float Value() => 1.0f;
+            }
+
+            [AibouShader("Custom", LogicalPath = "Passes/Custom", Template = true)]
+            internal static partial class CustomShader
+            {
+                [ShaderEntry(ShaderStageKind.Pixel)]
+                [return: SvTarget]
+                public static Float4 MainPS(PSIn input) => new Float4(TestModule.Value());
+            }
+            """);
+
+        run.AssertNoDiagnostics();
+        Assert.Contains("../Aibou/Test.hlsli", run.Source("CustomShader"));
+        Assert.Contains("../Aibou/Test.wgsli", run.Source("CustomShader"));
+        string registry = run.GeneratedSources.Single(s => s.HintName.Contains("Registry", StringComparison.Ordinal)).SourceText.ToString();
+        Assert.Contains("Hlsl/Passes/Custom.hlsl", registry);
+        Assert.Contains("Wgsl/Passes/Custom.wgsl", registry);
+        Assert.Contains("Hlsl/Aibou/Test.hlsli", registry);
+        Assert.Contains("Wgsl/Aibou/Test.wgsli", registry);
+    }
+
+    [Fact]
+    public void ShaderWithoutName_UsesClassNameForBackendPaths()
+    {
+        GeneratorRun run = Run("""
+            [AibouShader]
+            internal static partial class DefaultShader
+            {
+                [ShaderEntry(ShaderStageKind.Pixel)]
+                [return: SvTarget]
+                public static Float4 MainPS(PSIn input) => new Float4(1.0f);
+            }
+            """);
+        run.AssertNoDiagnostics();
+        string generated = run.Source("DefaultShader");
+        Assert.Contains("Hlsl/DefaultShader.hlsl", generated);
+        Assert.Contains("Wgsl/DefaultShader.wgsl", generated);
+    }
 
     [Fact]
     public void StructsAndConstantBuffers_EmitBindingsSemanticsAndFlatIntegerVaryings()
@@ -403,7 +450,7 @@ public sealed class ShaderGeneratorTests
         ShaderGraph graph = BuiltInShaderGraphs.MToon();
         string surfacePath = ShaderLibrary.GetGeneratedSurfacePath(graph.Name, wgsl: true);
         var source = new InMemoryShaderSourceProvider();
-        source.SetSource(surfacePath, ShaderGraphCompiler.Compile(graph).Wgsl);
+        source.SetSource(surfacePath, ShaderGraphTestEmitters.Compile(graph).Wgsl);
         var pp = new ShaderPreprocessor(new CompositeShaderSourceProvider(
             source, new GeneratedShaderSourceProvider()));
         string wgsl = pp.Preprocess("Wgsl/Passes/ForwardMain.wgsl",
@@ -440,7 +487,7 @@ public sealed class ShaderGeneratorTests
         ShaderGraph graph = g.Build();
         string surfacePath = ShaderLibrary.GetGeneratedSurfacePath(graph.Name, wgsl: true);
         var source = new InMemoryShaderSourceProvider();
-        source.SetSource(surfacePath, ShaderGraphCompiler.Compile(graph).Wgsl);
+        source.SetSource(surfacePath, ShaderGraphTestEmitters.Compile(graph).Wgsl);
         var pp = new ShaderPreprocessor(new CompositeShaderSourceProvider(
             source, new GeneratedShaderSourceProvider()));
         string wgsl = pp.Preprocess("Wgsl/Passes/ForwardMain.wgsl",
@@ -468,7 +515,7 @@ public sealed class ShaderGeneratorTests
         var g = new ShaderGraphBuilder("Test/RetroMip");
         g.Surface(albedo: g.SampleThreePoint(g.Texture("BaseColor"), g.AffineUv0()).Rgb);
         ShaderGraph graph = g.Build();
-        ShaderGraphCompilation compiled = ShaderGraphCompiler.Compile(graph);
+        ShaderGraphCompilation compiled = ShaderGraphTestEmitters.Compile(graph);
         var source = new InMemoryShaderSourceProvider();
         source.SetSource(ShaderLibrary.GetGeneratedSurfacePath(graph.Name, wgsl: false), compiled.Hlsl);
         source.SetSource(ShaderLibrary.GetGeneratedSurfacePath(graph.Name, wgsl: true), compiled.Wgsl);

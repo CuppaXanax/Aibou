@@ -1,4 +1,4 @@
-namespace Aibou.Rendering.Shaders.Graph;
+namespace Aibou.Rhi.Shaders.Graph;
 
 /// <summary>
 /// Marker type used as the type argument of <see cref="Expr{T}"/> for texture expressions.

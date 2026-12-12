@@ -1,4 +1,4 @@
-namespace Aibou.Rendering.Shaders.Graph;
+namespace Aibou.Rhi.Shaders.Graph;
 
 /// <summary>
 /// Identifies a built-in material parameter read by a <see cref="ShaderNodeKind.MaterialInput"/> node.

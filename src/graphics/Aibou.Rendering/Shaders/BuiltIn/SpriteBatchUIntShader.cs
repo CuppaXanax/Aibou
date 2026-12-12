@@ -3,7 +3,7 @@ using Aibou.Shaders;
 namespace Aibou.Rendering.Shaders.BuiltIn;
 
 /// <summary>Palette lookup for sprites stored as unsigned eight-bit indices.</summary>
-[AibouShader(Name = "AibouSpriteUInt", HlslPath = "Hlsl/Passes/SpriteBatchUInt.hlsl", WgslPath = "Wgsl/Passes/SpriteBatchUInt.wgsl")]
+[AibouShader("AibouSpriteUInt", LogicalPath = "Passes/SpriteBatchUInt")]
 internal static partial class SpriteBatchUIntShader
 {
     [ConstantBuffer]

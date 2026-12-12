@@ -6,7 +6,7 @@ using Aibou.Rendering;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
-using Aibou.Rendering.Shaders.Graph;
+using Aibou.Rhi.Shaders.Graph;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
 using Aibou.UnitTests;
@@ -53,7 +53,7 @@ public sealed class ShaderGraphE2ETests
             InitialHeight = 64,
             AdapterPreference = RhiAdapterPreference.Software
         });
-        var lib = new ShaderLibrary(device, new DxcShaderCompiler());
+        var lib = new ShaderLibrary(device, new DxcShaderCompiler(), graphEmitter: new HlslGraphEmitter());
         ShaderAsset kitchenSink = lib.RegisterShaderGraph(ShaderGraphTestGraphs.BuildKitchenSink());
         Assert.Equal(ShadingModelId.Custom, kitchenSink.DefaultShadingModel);
 

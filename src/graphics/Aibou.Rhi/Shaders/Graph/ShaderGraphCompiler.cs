@@ -1,43 +1,57 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Text;
-using Aibou.Rendering.Materials;
+using Aibou.Rhi.Materials;
 
-namespace Aibou.Rendering.Shaders.Graph;
+namespace Aibou.Rhi.Shaders.Graph;
 
 /// <summary>
-/// Compiles a <see cref="ShaderGraph"/> into matching HLSL and WGSL surface functions.
+/// Compiles a <see cref="ShaderGraph"/> with the requested backend graph emitters.
 /// </summary>
 /// <remarks>
 /// <para>
 /// Compilation proceeds in three stages. A depth-first post-order walk from the
 /// <see cref="ShaderNodeKind.OutputSurface"/> root produces a topological order that contains only the nodes that contribute
 /// to the output (dead-code elimination). Every live node is then type-checked against its operands. Finally, each value is
-/// emitted once as a single-assignment temporary (<c>v0</c>, <c>v1</c>, ...) in both languages.
+/// emitted once as a single-assignment temporary (<c>v0</c>, <c>v1</c>, ...) in each requested language.
 /// </para>
 /// <para>
 /// The generated code includes <c>Aibou/Surface</c> and <c>Aibou/ShaderGraph</c> and defines the surface entry point consumed by
 /// the built-in passes. Samples from the <see cref="MaterialTextureSlot.Normal"/>, <see cref="MaterialTextureSlot.MetalRough"/>
 /// and <see cref="MaterialTextureSlot.Emissive"/> slots are compiled only when the corresponding
-/// <see cref="ShaderFeatureFlags"/> permutation is active and otherwise evaluate to white (an unperturbed normal for
+/// feature permutation is active and otherwise evaluate to white (an unperturbed normal for
 /// <see cref="ShaderNodeKind.NormalMap"/>).
 /// </para>
 /// </remarks>
 public static class ShaderGraphCompiler
 {
     /// <summary>
-    /// Compiles a graph into HLSL and WGSL.
+    /// Compiles a graph with the explicitly selected backend emitters.
     /// </summary>
     /// <param name="graph">The graph to compile.</param>
+    /// <param name="emitters">The backend emitters to use.</param>
     /// <returns>The compilation result.</returns>
     /// <exception cref="ShaderGraphException">The graph fails type checking.</exception>
-    public static ShaderGraphCompilation Compile(ShaderGraph graph)
+    public static ShaderGraphCompilation Compile(ShaderGraph graph, params IShaderGraphEmitter[] emitters)
     {
         ArgumentNullException.ThrowIfNull(graph);
+        ArgumentNullException.ThrowIfNull(emitters);
+        if (emitters.Length == 0)
+            throw new ArgumentException("At least one backend shader graph emitter is required.", nameof(emitters));
         ImmutableArray<ShaderNodeId> order = TopologicalSort(graph);
         TypeCheck(graph, order);
-        string hlsl = Emit(graph, order, new HlslGraphEmitter());
-        string wgsl = Emit(graph, order, new WgslGraphEmitter());
+        string hlsl = string.Empty;
+        string wgsl = string.Empty;
+        foreach (IShaderGraphEmitter emitter in emitters)
+        {
+            ArgumentNullException.ThrowIfNull(emitter);
+            if (emitter.Language == ShaderTargetLanguage.Hlsl)
+                hlsl = Emit(graph, order, emitter);
+            else if (emitter.Language == ShaderTargetLanguage.Wgsl)
+                wgsl = Emit(graph, order, emitter);
+            else
+                throw new ArgumentOutOfRangeException(nameof(emitters), emitter.Language, "Unsupported shader language.");
+        }
         return new ShaderGraphCompilation(graph, order, hlsl, wgsl);
     }
 

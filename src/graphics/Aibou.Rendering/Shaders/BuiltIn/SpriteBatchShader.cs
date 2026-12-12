@@ -5,7 +5,7 @@ namespace Aibou.Rendering.Shaders.BuiltIn;
 /// <summary>
 /// Batched 2D sprite shader with per-batch sampler selection (linear/point × clamp/wrap/mirror).
 /// </summary>
-[AibouShader(Name = "AibouSprite", HlslPath = BuiltInShaders.SpriteBatchHlslPath, WgslPath = "Wgsl/Passes/SpriteBatch.wgsl")]
+[AibouShader("AibouSprite", LogicalPath = "Passes/SpriteBatch")]
 internal static partial class SpriteBatchShader
 {
     [ConstantBuffer]

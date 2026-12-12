@@ -23,7 +23,7 @@ public sealed partial class NoRawShadersGuardrailTests
     private static readonly string[] ExemptCSharpPaths =
     [
         "src/tools/Aibou.Shaders.Generator/",
-        "src/graphics/Aibou.Rendering/Shaders/Graph/ShaderGraphCompiler.cs",
+        "src/graphics/Aibou.Rhi/Shaders/Graph/ShaderGraphCompiler.cs",
     ];
 
     [Fact]
@@ -92,7 +92,7 @@ public sealed partial class NoRawShadersGuardrailTests
     public void ExemptList_IsMinimalAndPointsAtExistingSources()
     {
         Assert.Equal(
-            ["src/tools/Aibou.Shaders.Generator/", "src/graphics/Aibou.Rendering/Shaders/Graph/ShaderGraphCompiler.cs"],
+            ["src/tools/Aibou.Shaders.Generator/", "src/graphics/Aibou.Rhi/Shaders/Graph/ShaderGraphCompiler.cs"],
             ExemptCSharpPaths);
 
         string root = FindRepoRoot();

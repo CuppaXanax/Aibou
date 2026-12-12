@@ -1,5 +1,5 @@
 using System.Numerics;
-using Aibou.Rendering.Shaders.Graph;
+using Aibou.Rhi.Shaders.Graph;
 
 namespace Aibou.UnitTests;
 

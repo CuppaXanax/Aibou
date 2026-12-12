@@ -8,7 +8,7 @@ namespace Aibou.Rendering.Shaders.Modules;
 /// Declares the vertex layouts and the skinning, morphing, and world transform shared by every built-in mesh pass, published
 /// as the <c>Hlsl/Aibou/VertexFactory.hlsli</c> and <c>Wgsl/Aibou/VertexFactory.wgsli</c> include files.
 /// </summary>
-[ShaderModule(HlslPath = "Hlsl/Aibou/VertexFactory.hlsli", WgslPath = "Wgsl/Aibou/VertexFactory.wgsli")]
+[ShaderModule("Aibou/VertexFactory")]
 internal static partial class VertexFactoryModule
 {
     /// <summary>

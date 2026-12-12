@@ -11,7 +11,7 @@ namespace Aibou.Rendering.Shaders.Passes;
 /// Each pass reads its parameters from the eight <see cref="LightingRootConstants"/> registers. Direct3D 12 addresses its
 /// inputs through the bindless texture table, while WebGPU binds up to four inputs to fixed texture slots.
 /// </remarks>
-[AibouShader(Name = "AibouLighting", HlslPath = BuiltInShaders.LightingHlslPath, WgslPath = "Wgsl/Passes/Lighting.wgsl")]
+[AibouShader("AibouLighting", LogicalPath = "Passes/Lighting")]
 internal static partial class LightingShader
 {
     private const float Pi = 3.14159265f;

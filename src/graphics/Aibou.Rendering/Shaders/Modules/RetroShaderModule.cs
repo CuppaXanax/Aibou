@@ -6,7 +6,7 @@ namespace Aibou.Rendering.Shaders.Modules;
 /// <summary>
 /// Provides reusable three-point texture filtering and ordered color quantization.
 /// </summary>
-[ShaderModule(HlslPath = "Hlsl/Aibou/Retro.hlsli", WgslPath = "Wgsl/Aibou/Retro.wgsli")]
+[ShaderModule("Aibou/Retro")]
 public static partial class RetroShaderModule
 {
     /// <summary>

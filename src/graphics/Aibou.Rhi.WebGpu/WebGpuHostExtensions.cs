@@ -1,5 +1,6 @@
 using Aibou.Core.Hosting;
 using Aibou.Core.Memory;
+using Aibou.Rhi.Shaders.Graph;
 
 namespace Aibou.Rhi.WebGpu;
 
@@ -20,6 +21,7 @@ public static class WebGpuHostExtensions
         configure?.Invoke(opts);
         builder.AddSingleton(opts);
         builder.AddSingleton<IShaderCompiler>(_ => new PrecompiledWgslShaderCompiler());
+        builder.AddSingleton<IShaderGraphEmitter>(_ => new WgslGraphEmitter());
         builder.AddSingleton<IRhiDevice>(sp => new WebGpuRhiDevice(opts, sp.GetService<MemoryBudgetTracker>()));
         return builder;
     }

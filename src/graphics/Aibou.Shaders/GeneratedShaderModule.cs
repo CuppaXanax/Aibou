@@ -74,13 +74,13 @@ public sealed class GeneratedShaderModule
     /// <summary>
     /// Gets the logical path of the HLSL source.
     /// </summary>
-    /// <value>The value of <see cref="AibouShaderAttribute.HlslPath"/>, or <see langword="null"/>.</value>
+    /// <value>The generator-derived backend virtual path, or <see langword="null"/>.</value>
     public string? HlslPath { get; }
 
     /// <summary>
     /// Gets the logical path of the WGSL source.
     /// </summary>
-    /// <value>The value of <see cref="AibouShaderAttribute.WgslPath"/>, or <see langword="null"/>.</value>
+    /// <value>The generator-derived backend virtual path, or <see langword="null"/>.</value>
     public string? WgslPath { get; }
 
     /// <summary>

@@ -5,7 +5,7 @@ namespace Aibou.Rendering.Shaders.BuiltIn;
 /// <summary>
 /// Immediate-mode 2D UI overlay shader: screen-space quads sampled from a bindless (D3D12) or fixed (WebGPU) texture.
 /// </summary>
-[AibouShader(Name = "AibouUi", HlslPath = BuiltInShaders.UiOverlayHlslPath, WgslPath = "Wgsl/Passes/UiOverlay.wgsl")]
+[AibouShader("AibouUi", LogicalPath = "Passes/UiOverlay")]
 internal static partial class UiOverlayShader
 {
     [ConstantBuffer]

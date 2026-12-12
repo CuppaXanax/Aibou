@@ -1,6 +1,6 @@
 using System.Numerics;
 
-namespace Aibou.Rendering.Shaders.Graph;
+namespace Aibou.Rhi.Shaders.Graph;
 
 /// <summary>
 /// Provides scalar-broadcast operators and component swizzles for <see cref="Expr{T}"/>.

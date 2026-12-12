@@ -16,9 +16,13 @@ namespace Aibou.Shaders.Generator
             var context = new TranslationContext(compilation, type);
             string name = type.Name;
             int targets = 3;
-            string? hlslPath = null;
-            string? wgslPath = null;
+            string? logicalPath = null;
             bool template = false;
+            if (attribute.ConstructorArguments.Length > 0 && attribute.ConstructorArguments[0].Value is string explicitName &&
+                !string.IsNullOrWhiteSpace(explicitName))
+            {
+                name = explicitName;
+            }
             foreach (KeyValuePair<string, TypedConstant> argument in attribute.NamedArguments)
             {
                 switch (argument.Key)
@@ -29,11 +33,8 @@ namespace Aibou.Shaders.Generator
                     case "Targets" when argument.Value.Value is int value:
                         targets = value;
                         break;
-                    case "HlslPath" when argument.Value.Value is string value && value.Length > 0:
-                        hlslPath = value;
-                        break;
-                    case "WgslPath" when argument.Value.Value is string value && value.Length > 0:
-                        wgslPath = value;
+                    case "LogicalPath" when argument.Value.Value is string value && value.Length > 0:
+                        logicalPath = value;
                         break;
                     case "Template" when argument.Value.Value is bool value:
                         template = value;
@@ -41,6 +42,9 @@ namespace Aibou.Shaders.Generator
                 }
             }
 
+            logicalPath ??= name;
+            string? hlslPath = (targets & 1) != 0 ? TranslationContext.VirtualPath(logicalPath, ShaderLanguage.Hlsl, module: false) : null;
+            string? wgslPath = (targets & 2) != 0 ? TranslationContext.VirtualPath(logicalPath, ShaderLanguage.Wgsl, module: false) : null;
             EmitMode mode = template ? EmitMode.Template : EmitMode.Flatten;
             string ns = type.ContainingNamespace is { IsGlobalNamespace: false } containing ? containing.ToDisplayString() : string.Empty;
             string hintName = (ns.Length > 0 ? ns + "." : string.Empty) + type.Name + ".g.cs";
@@ -168,7 +172,7 @@ namespace Aibou.Shaders.Generator
 
         /// <summary>
         /// Translates one <c>[ShaderModule]</c> source module, which publishes its members as include files under the logical
-        /// paths named by its <c>HlslPath</c> and <c>WgslPath</c> properties.
+        /// paths derived from its backend-independent logical path.
         /// </summary>
         public static ShaderResult? TranslateModule(INamedTypeSymbol type, Compilation compilation, CancellationToken cancellationToken)
         {

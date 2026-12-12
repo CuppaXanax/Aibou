@@ -8,7 +8,7 @@ namespace Aibou.Rendering.Shaders.Passes;
 /// Direct3D 12 mesh shading pass template (shader model 6.5): an amplification shader launches one mesh shader group per
 /// meshlet, and each mesh shader group emits a single colored triangle.
 /// </summary>
-[AibouShader(Name = "MeshletForward", Targets = ShaderTargets.Hlsl, HlslPath = "Hlsl/Passes/MeshletForward.hlsl", Template = true)]
+[AibouShader("MeshletForward", Targets = ShaderTargets.Hlsl, LogicalPath = "Passes/MeshletForward", Template = true)]
 internal static partial class MeshletForwardShader
 {
     [GroupShared]

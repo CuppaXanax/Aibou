@@ -1,9 +1,9 @@
 using System.Collections.Immutable;
 
-namespace Aibou.Rendering.Shaders.Graph;
+namespace Aibou.Rhi.Shaders.Graph;
 
 /// <summary>
-/// Contains the HLSL and WGSL surface functions generated from a single <see cref="ShaderGraph"/>.
+/// Contains the backend surface functions generated from a single <see cref="ShaderGraph"/>.
 /// </summary>
 public sealed class ShaderGraphCompilation
 {
@@ -27,12 +27,12 @@ public sealed class ShaderGraphCompilation
     public ImmutableArray<ShaderNodeId> LiveNodes { get; }
 
     /// <summary>
-    /// Gets the HLSL source that defines <c>SurfaceOutput EvaluateSurface(SurfaceInput i)</c> for Direct3D 12.
+    /// Gets the HLSL source that defines <c>SurfaceOutput EvaluateSurface(SurfaceInput i)</c> for Direct3D 12, or an empty string when not requested.
     /// </summary>
     public string Hlsl { get; }
 
     /// <summary>
-    /// Gets the WGSL source that defines <c>fn EvaluateSurface(i : SurfaceInput) -> SurfaceOutput</c> for WebGPU.
+    /// Gets the WGSL source that defines <c>fn EvaluateSurface(i : SurfaceInput) -> SurfaceOutput</c> for WebGPU, or an empty string when not requested.
     /// </summary>
     public string Wgsl { get; }
 }

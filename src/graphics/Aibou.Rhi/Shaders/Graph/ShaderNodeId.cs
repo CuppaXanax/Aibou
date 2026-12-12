@@ -1,4 +1,4 @@
-namespace Aibou.Rendering.Shaders.Graph;
+namespace Aibou.Rhi.Shaders.Graph;
 
 /// <summary>
 /// Identifies a node within a <see cref="ShaderGraph"/>. The value equals the zero-based index of the node in <see cref="ShaderGraph.Nodes"/>.

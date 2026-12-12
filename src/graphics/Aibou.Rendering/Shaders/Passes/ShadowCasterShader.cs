@@ -9,7 +9,7 @@ namespace Aibou.Rendering.Shaders.Passes;
 /// Shadow map depth pass template: transforms skinned and morphed meshes into light clip space and, in the
 /// <c>AIBOU_ALPHA_TEST</c> permutation, discards fragments below the material alpha cutoff.
 /// </summary>
-[AibouShader(Name = "ShadowCaster", HlslPath = "Hlsl/Passes/ShadowCaster.hlsl", WgslPath = "Wgsl/Passes/ShadowCaster.wgsl", Template = true)]
+[AibouShader("ShadowCaster", LogicalPath = "Passes/ShadowCaster", Template = true)]
 internal static partial class ShadowCasterShader
 {
     /// <summary>

@@ -11,7 +11,7 @@ namespace Aibou.Rendering.Shaders.Passes;
 /// <summary>
 /// Renders an extruded, front-face-culled outline hull around selected opaque meshes.
 /// </summary>
-[AibouShader(Name = "Outline", HlslPath = "Hlsl/Passes/Outline.hlsl", WgslPath = "Wgsl/Passes/Outline.wgsl", Template = true)]
+[AibouShader("Outline", LogicalPath = "Passes/Outline", Template = true)]
 internal static partial class OutlineShader
 {
     /// <summary>

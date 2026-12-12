@@ -1,4 +1,4 @@
-namespace Aibou.Rendering.Materials;
+namespace Aibou.Rhi.Materials;
 
 internal static class MaterialTextureSlotMetadata
 {

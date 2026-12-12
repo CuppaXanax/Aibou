@@ -9,7 +9,7 @@ namespace Aibou.Rendering.Shaders.Passes;
 /// Reflective shadow map pass template: renders the light-space albedo, normal, and position of skinned and morphed meshes
 /// for probe GI injection.
 /// </summary>
-[AibouShader(Name = "RsmCaster", HlslPath = "Hlsl/Passes/RsmCaster.hlsl", WgslPath = "Wgsl/Passes/RsmCaster.wgsl", Template = true)]
+[AibouShader("RsmCaster", LogicalPath = "Passes/RsmCaster", Template = true)]
 internal static partial class RsmCasterShader
 {
     /// <summary>

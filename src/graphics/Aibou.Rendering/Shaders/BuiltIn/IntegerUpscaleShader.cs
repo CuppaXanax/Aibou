@@ -6,7 +6,7 @@ namespace Aibou.Rendering.Shaders.BuiltIn;
 /// Full-screen nearest-neighbor integer upscaling shader that centers a low-resolution virtual target
 /// in the destination viewport at the largest integer scale factor with letterbox bars.
 /// </summary>
-[AibouShader(Name = "AibouIntegerUpscale", HlslPath = BuiltInShaders.IntegerUpscaleHlslPath, WgslPath = "Wgsl/Passes/IntegerUpscale.wgsl")]
+[AibouShader("AibouIntegerUpscale", LogicalPath = "Passes/IntegerUpscale")]
 internal static partial class IntegerUpscaleShader
 {
     [ConstantBuffer]

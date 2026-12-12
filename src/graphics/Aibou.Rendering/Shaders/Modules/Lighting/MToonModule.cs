@@ -15,7 +15,7 @@ namespace Aibou.Rendering.Shaders.Modules.Lighting;
 /// The terminator is remapped by the shade shift and toony factors, and the shade color fills the unlit side instead of
 /// black. Both the lit and the shade colors respond to the scene light, the sky irradiance, and probe GI.
 /// </remarks>
-[ShaderModule(HlslPath = "Hlsl/Aibou/Lighting/MToon.hlsli", WgslPath = "Wgsl/Aibou/Lighting/MToon.wgsli")]
+[ShaderModule("Aibou/Lighting/MToon")]
 internal static partial class MToonModule
 {
     private const uint HairHighlightFlag = 1u << 1;

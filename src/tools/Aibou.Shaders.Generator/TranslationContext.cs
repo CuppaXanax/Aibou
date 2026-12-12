@@ -205,17 +205,18 @@ namespace Aibou.Shaders.Generator
                 return null;
             }
 
-            string key = language == ShaderLanguage.Hlsl ? "HlslPath" : "WgslPath";
-            foreach (KeyValuePair<string, TypedConstant> argument in attribute.NamedArguments)
-            {
-                if (argument.Key == key && argument.Value.Value is string path && path.Length > 0)
-                {
-                    return path;
-                }
-            }
-
-            return null;
+            return attribute.ConstructorArguments.Length > 0 &&
+                attribute.ConstructorArguments[0].Value is string path && !string.IsNullOrWhiteSpace(path)
+                ? VirtualPath(path, language, module: true)
+                : null;
         }
+
+        public static string VirtualPath(string logicalPath, ShaderLanguage language, bool module) =>
+            (language == ShaderLanguage.Hlsl ? "Hlsl/" : "Wgsl/") +
+            logicalPath.Trim().Trim('/') +
+            (module
+                ? (language == ShaderLanguage.Hlsl ? ".hlsli" : ".wgsli")
+                : (language == ShaderLanguage.Hlsl ? ".hlsl" : ".wgsl"));
 
         /// <summary>
         /// Returns the top-level shader names declared by every source module of the compilation for a language. Templates and

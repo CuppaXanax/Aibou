@@ -1,7 +1,7 @@
 using System.Numerics;
-using Aibou.Rendering.Materials;
+using Aibou.Rhi.Materials;
 
-namespace Aibou.Rendering.Shaders.Graph;
+namespace Aibou.Rhi.Shaders.Graph;
 
 /// <summary>
 /// Describes a named parameter exposed by a <see cref="ShaderGraph"/> together with its resolved material binding.

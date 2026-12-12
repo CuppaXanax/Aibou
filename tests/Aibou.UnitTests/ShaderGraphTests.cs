@@ -1,10 +1,14 @@
 using System.Collections.Immutable;
 using System.Numerics;
 using Aibou.Core.Math;
+using Aibou.Core.Hosting;
 using Aibou.Rendering.Materials;
-using Aibou.Rendering.Shaders.Graph;
+using Aibou.Rhi.Shaders.Graph;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
+using Aibou.Rhi.Materials;
+using Aibou.Rhi.D3D12;
+using Aibou.Rhi.WebGpu;
 using Xunit;
 
 namespace Aibou.UnitTests;
@@ -12,6 +16,19 @@ namespace Aibou.UnitTests;
 [Collection("AllocationGate")]
 public sealed class ShaderGraphTests
 {
+    [Fact]
+    public void RhiHosts_RegisterTheirOwnGraphEmitters()
+    {
+        using IAibouHost web = AibouHostBuilder.Create().UseWebGpuRhi().Build();
+        Assert.IsType<WgslGraphEmitter>(web.Services.GetRequiredService<IShaderGraphEmitter>());
+
+        if (OperatingSystem.IsWindows())
+        {
+            using IAibouHost windows = AibouHostBuilder.Create().UseD3D12Rhi().Build();
+            Assert.IsType<HlslGraphEmitter>(windows.Services.GetRequiredService<IShaderGraphEmitter>());
+        }
+    }
+
     private static ShaderGraph BuildSpecGraph(float tiling = 4f)
     {
         var g = new ShaderGraphBuilder("Test/Spec");
@@ -39,7 +56,7 @@ public sealed class ShaderGraphTests
         Assert.True(texture!.IsTexture);
         Assert.Equal(MaterialTextureSlot.BaseColor, texture.TextureSlot);
 
-        ShaderGraphCompilation compilation = ShaderGraphCompiler.Compile(graph);
+        ShaderGraphCompilation compilation = ShaderGraphTestEmitters.Compile(graph);
         Assert.Contains("SurfaceOutput EvaluateSurface(SurfaceInput i)", compilation.Hlsl, StringComparison.Ordinal);
         Assert.Contains("fn EvaluateSurface(i : SurfaceInput) -> SurfaceOutput", compilation.Wgsl, StringComparison.Ordinal);
         Assert.Contains("float2 v0 =", compilation.Hlsl, StringComparison.Ordinal);
@@ -60,7 +77,7 @@ public sealed class ShaderGraphTests
         g.Surface(albedo: color);
         ShaderGraph graph = g.Build();
 
-        ShaderGraphCompilation compilation = ShaderGraphCompiler.Compile(graph);
+        ShaderGraphCompilation compilation = ShaderGraphTestEmitters.Compile(graph);
 
         Assert.DoesNotContain(unused.Port.Node, compilation.LiveNodes);
         Assert.Equal(graph.Output, compilation.LiveNodes[^1]);
@@ -109,7 +126,7 @@ public sealed class ShaderGraphTests
             new(new ShaderNodeId(3), ShaderNodeKind.OutputSurface, ShaderValueType.Void, surface),
         ];
         ShaderGraph graph = ShaderGraph.Create("Test/Mistyped", mistyped);
-        ShaderGraphException typeError = Assert.Throws<ShaderGraphException>(() => ShaderGraphCompiler.Compile(graph));
+        ShaderGraphException typeError = Assert.Throws<ShaderGraphException>(() => ShaderGraphTestEmitters.Compile(graph));
         Assert.Equal(new ShaderNodeId(2), typeError.Node);
 
         ShaderNode[] cyclic =
@@ -130,17 +147,17 @@ public sealed class ShaderGraphTests
 
         Assert.Equal(a.ContentHash, b.ContentHash);
         Assert.NotEqual(a.ContentHash, c.ContentHash);
-        Assert.Equal(ShaderGraphCompiler.Compile(a).Hlsl, ShaderGraphCompiler.Compile(b).Hlsl);
-        Assert.Equal(ShaderGraphCompiler.Compile(a).Wgsl, ShaderGraphCompiler.Compile(b).Wgsl);
+        Assert.Equal(ShaderGraphTestEmitters.Compile(a).Hlsl, ShaderGraphTestEmitters.Compile(b).Hlsl);
+        Assert.Equal(ShaderGraphTestEmitters.Compile(a).Wgsl, ShaderGraphTestEmitters.Compile(b).Wgsl);
         Assert.Equal(BuiltInShaderGraphs.StandardPbr().ContentHash, BuiltInShaderGraphs.StandardPbr().ContentHash);
     }
 
     [Fact]
     public void BuiltInGraphs_EmitDistinctSourcesAndUseAllMaterialTextureSlots()
     {
-        ShaderGraphCompilation standard = ShaderGraphCompiler.Compile(BuiltInShaderGraphs.StandardPbr());
-        ShaderGraphCompilation mtoon = ShaderGraphCompiler.Compile(BuiltInShaderGraphs.MToon());
-        ShaderGraphCompilation unlit = ShaderGraphCompiler.Compile(BuiltInShaderGraphs.Unlit());
+        ShaderGraphCompilation standard = ShaderGraphTestEmitters.Compile(BuiltInShaderGraphs.StandardPbr());
+        ShaderGraphCompilation mtoon = ShaderGraphTestEmitters.Compile(BuiltInShaderGraphs.MToon());
+        ShaderGraphCompilation unlit = ShaderGraphTestEmitters.Compile(BuiltInShaderGraphs.Unlit());
 
         string[] wgsl = [standard.Wgsl, mtoon.Wgsl, unlit.Wgsl];
         Assert.Equal(3, wgsl.Distinct(StringComparer.Ordinal).Count());
@@ -177,7 +194,7 @@ public sealed class ShaderGraphTests
             Assert.Contains(kind, used);
         }
 
-        ShaderGraphCompilation compilation = ShaderGraphCompiler.Compile(graph);
+        ShaderGraphCompilation compilation = ShaderGraphTestEmitters.Compile(graph);
         Assert.Equal(graph.Nodes.Length, compilation.LiveNodes.Length);
         Assert.Contains("(i.ScreenPos.xy - ViewportRect.xy) / max(ViewportRect.zw, float2(1.0, 1.0))", compilation.Hlsl, StringComparison.Ordinal);
         Assert.Contains("(i.ScreenPos.xy - frameConst.ViewportRect.xy) / max(frameConst.ViewportRect.zw, vec2<f32>(1.0, 1.0))", compilation.Wgsl, StringComparison.Ordinal);
@@ -207,7 +224,7 @@ public sealed class ShaderGraphTests
 
         Assert.True(graph.HasCustomLighting);
         Assert.True(graph.TryGetParameter("LightingTint", out _));
-        ShaderGraphCompilation compiled = ShaderGraphCompiler.Compile(graph);
+        ShaderGraphCompilation compiled = ShaderGraphTestEmitters.Compile(graph);
         Assert.Contains("SurfaceOutput EvaluateSurface(SurfaceInput i)", compiled.Hlsl, StringComparison.Ordinal);
         Assert.Contains("CustomLightingResult EvaluateCustomLighting(", compiled.Hlsl, StringComparison.Ordinal);
         Assert.Contains("out float3 directColor, out float3 indirectColor", compiled.Hlsl, StringComparison.Ordinal);
@@ -225,7 +242,7 @@ public sealed class ShaderGraphTests
         var g = new ShaderGraphBuilder("Test/RetroThreePoint");
         Expr<Vector4> sample = g.SampleThreePoint(g.Texture("BaseColor"), g.AffineUv0());
         g.Surface(albedo: g.Swizzle<Vector4, Vector3>(sample, "xyz"));
-        ShaderGraphCompilation compiled = ShaderGraphCompiler.Compile(g.Build());
+        ShaderGraphCompilation compiled = ShaderGraphTestEmitters.Compile(g.Build());
         Assert.Contains("i.AffineTexCoord", compiled.Hlsl, StringComparison.Ordinal);
         Assert.Contains("i.AffineTexCoord", compiled.Wgsl, StringComparison.Ordinal);
         Assert.Contains("SampleThreePoint(", compiled.Hlsl, StringComparison.Ordinal);
@@ -241,7 +258,7 @@ public sealed class ShaderGraphTests
     {
         var g = new ShaderGraphBuilder("Test/RetroAddressMode");
         g.Surface(albedo: g.SampleThreePoint("BaseColor", g.Uv0(), mode).Rgb);
-        ShaderGraphCompilation compiled = ShaderGraphCompiler.Compile(g.Build());
+        ShaderGraphCompilation compiled = ShaderGraphTestEmitters.Compile(g.Build());
         Assert.Contains($", {sampler}, ", compiled.Hlsl, StringComparison.Ordinal);
         Assert.Contains($", {sampler}, ", compiled.Wgsl, StringComparison.Ordinal);
     }
@@ -262,7 +279,7 @@ public sealed class ShaderGraphTests
         Assert.Equal(MaterialTextureSlot.Emissive, graph.Parameters.Single(p => p.Name == "Extra").TextureSlot);
         Assert.Equal(MaterialTextureSlot.MetalRough, graph.Parameters.Single(p => p.Name == "MetallicRoughness").TextureSlot);
 
-        ShaderGraphCompilation compiled = ShaderGraphCompiler.Compile(graph);
+        ShaderGraphCompilation compiled = ShaderGraphTestEmitters.Compile(graph);
         Assert.Contains("i.Material.NormalTex", compiled.Hlsl, StringComparison.Ordinal);
         Assert.Contains("i.Material.EmissiveTex", compiled.Hlsl, StringComparison.Ordinal);
         Assert.Contains("SampleThreePoint(metalRoughTex", compiled.Wgsl, StringComparison.Ordinal);
@@ -273,7 +290,7 @@ public sealed class ShaderGraphTests
     {
         var g = new ShaderGraphBuilder("Test/SceneDepthSample");
         g.Surface(albedo: g.Float3(g.SampleSceneDepth(g.ScreenUv()), g.FragmentDepth(), 0f));
-        ShaderGraphCompilation compiled = ShaderGraphCompiler.Compile(g.Build());
+        ShaderGraphCompilation compiled = ShaderGraphTestEmitters.Compile(g.Build());
         Assert.Contains("SampleSceneDepth(", compiled.Hlsl, StringComparison.Ordinal);
         Assert.Contains("SampleSceneDepth(", compiled.Wgsl, StringComparison.Ordinal);
         Assert.Contains("i.ScreenPos.z", compiled.Hlsl, StringComparison.Ordinal);

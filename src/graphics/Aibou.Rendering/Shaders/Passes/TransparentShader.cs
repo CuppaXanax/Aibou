@@ -12,7 +12,7 @@ namespace Aibou.Rendering.Shaders.Passes;
 /// Alpha-blended forward scene pass template: shades a fragment like <see cref="ForwardMainShader"/> and writes the combined
 /// direct and indirect radiance with the surface opacity to a single render target.
 /// </summary>
-[AibouShader(Name = "Transparent", HlslPath = "Hlsl/Passes/Transparent.hlsl", WgslPath = "Wgsl/Passes/Transparent.wgsl", Template = true)]
+[AibouShader("Transparent", LogicalPath = "Passes/Transparent", Template = true)]
 [ShaderInclude("AibouSurface", IsSystem = true)]
 internal static partial class TransparentShader
 {

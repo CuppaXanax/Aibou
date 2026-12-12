@@ -3,7 +3,7 @@ using Aibou.Shaders;
 namespace Aibou.Rendering.Shaders.BuiltIn;
 
 /// <summary>Edge-aware anti-aliasing over an already tone-mapped LDR scene texture.</summary>
-[AibouShader(Name = "AibouFxaa", HlslPath = "Hlsl/Passes/Fxaa.hlsl", WgslPath = "Wgsl/Passes/Fxaa.wgsl")]
+[AibouShader("AibouFxaa", LogicalPath = "Passes/Fxaa")]
 internal static partial class FxaaShader
 {
     [ConstantBuffer]

@@ -1,8 +1,8 @@
 using System.Collections.Immutable;
 using System.Numerics;
-using Aibou.Rendering.Materials;
+using Aibou.Rhi.Materials;
 
-namespace Aibou.Rendering.Shaders.Graph;
+namespace Aibou.Rhi.Shaders.Graph;
 
 /// <summary>
 /// Represents an immutable, validated directed acyclic graph of <see cref="ShaderNode"/> operations that defines a material surface.

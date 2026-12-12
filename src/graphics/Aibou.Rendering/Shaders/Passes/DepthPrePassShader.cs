@@ -6,7 +6,7 @@ using static Aibou.Shaders.ShaderMath;
 namespace Aibou.Rendering.Shaders.Passes;
 
 /// <summary>Writes linear camera-space scene depth before shaded geometry is drawn.</summary>
-[AibouShader(Name = "DepthPrePass", HlslPath = "Hlsl/Passes/DepthPrePass.hlsl", WgslPath = "Wgsl/Passes/DepthPrePass.wgsl", Template = true)]
+[AibouShader("DepthPrePass", LogicalPath = "Passes/DepthPrePass", Template = true)]
 internal static partial class DepthPrePassShader
 {
     /// <summary>Transforms a skinned or morphed vertex into camera clip space.</summary>

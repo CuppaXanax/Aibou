@@ -6,7 +6,7 @@ namespace Aibou.Rendering.Shaders.Passes;
 /// <summary>
 /// Detects normal and depth discontinuities with a full-screen Sobel kernel.
 /// </summary>
-[AibouShader(Name = "EdgeOutline", HlslPath = "Hlsl/Passes/EdgeOutline.hlsl", WgslPath = "Wgsl/Passes/EdgeOutline.wgsl")]
+[AibouShader("EdgeOutline", LogicalPath = "Passes/EdgeOutline")]
 internal static partial class EdgeOutlineShader
 {
     [ConstantBuffer]

@@ -12,7 +12,7 @@ namespace Aibou.Rendering.Shaders.Modules;
 /// A surface implementation provides <see cref="EvaluateSurface"/>; scene passes call it after the vertex factory and before
 /// the lighting model selected by the shading permutation.
 /// </remarks>
-[ShaderModule(HlslPath = "Hlsl/Aibou/Surface.hlsli", WgslPath = "Wgsl/Aibou/Surface.wgsli")]
+[ShaderModule("Aibou/Surface")]
 internal static partial class SurfaceModule
 {
     /// <summary>

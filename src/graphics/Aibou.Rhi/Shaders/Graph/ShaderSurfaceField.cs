@@ -1,4 +1,4 @@
-namespace Aibou.Rendering.Shaders.Graph;
+namespace Aibou.Rhi.Shaders.Graph;
 
 /// <summary>
 /// Identifies an input of the <see cref="ShaderNodeKind.OutputSurface"/> node. The numeric value is the input index.

@@ -13,6 +13,7 @@ using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
+using Aibou.Rhi.Materials;
 
 namespace Aibou.Rendering;
 

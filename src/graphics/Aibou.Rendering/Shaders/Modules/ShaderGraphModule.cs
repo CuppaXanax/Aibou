@@ -9,7 +9,7 @@ namespace Aibou.Rendering.Shaders.Modules;
 /// Declares the helper functions referenced by surfaces generated from C# shader graphs, published as the
 /// <c>Hlsl/Aibou/ShaderGraph.hlsli</c> and <c>Wgsl/Aibou/ShaderGraph.wgsli</c> include files.
 /// </summary>
-[ShaderModule(HlslPath = "Hlsl/Aibou/ShaderGraph.hlsli", WgslPath = "Wgsl/Aibou/ShaderGraph.wgsli")]
+[ShaderModule("Aibou/ShaderGraph")]
 internal static partial class ShaderGraphModule
 {
     /// <summary>
