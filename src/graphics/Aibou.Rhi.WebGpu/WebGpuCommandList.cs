@@ -51,8 +51,8 @@ internal sealed class WebGpuCommandList : IRhiCommandList
     private readonly bool[] _hasPendingSrv = new bool[10];
     private readonly uint[] _pendingSrvHandle = new uint[10];
     private readonly ulong[] _pendingSrvOffset = new ulong[10];
-    private readonly bool[] _hasPendingTex = new bool[11];
-    private readonly uint[] _pendingTexHandle = new uint[11];
+    private readonly bool[] _hasPendingTex = new bool[13];
+    private readonly uint[] _pendingTexHandle = new uint[13];
     private bool _hasPendingVb;
     private uint _pendingVbSlot;
     private uint _pendingVbHandle;

@@ -15,6 +15,7 @@ internal sealed class MainGeometryPass(RendererOptions options) : IRenderPass
     private RenderGraphResourceId _normalDepth;
     private RenderGraphResourceId _sceneDepth;
     private RenderGraphResourceId _depthCopy;
+    private RenderGraphResourceId _hairShadowMask;
     private RenderGraphResourceId _shadowMap;
     private RenderGraphResourceId _iblAtlas;
     private RenderGraphResourceId _giProbesA;
@@ -44,6 +45,8 @@ internal sealed class MainGeometryPass(RendererOptions options) : IRenderPass
                 width, height, RhiFormat.D24_UNorm_S8_UInt, RhiTextureUsage.DepthStencil, DebugName: "SceneDepth"));
         _depthCopy = builder.FindTexture("SceneDepthCopy");
         if (_depthCopy.IsValid) builder.UseTexture(_depthCopy, RhiResourceState.ShaderResource);
+        _hairShadowMask = builder.FindTexture("HairShadowMask");
+        if (_hairShadowMask.IsValid) builder.UseTexture(_hairShadowMask, RhiResourceState.ShaderResource);
 
         builder.UseTexture(_hdrColor, RhiResourceState.RenderTarget);
         builder.UseTexture(_motionVectors, RhiResourceState.RenderTarget);
@@ -88,7 +91,8 @@ internal sealed class MainGeometryPass(RendererOptions options) : IRenderPass
         uint w = ctx.Renderer.Options.RenderWidth;
         uint h = ctx.Renderer.Options.RenderHeight;
 
-        ctx.Renderer.BindMainLightingResources(ctx.CommandList, shadow, ibl, gi, ctx.GetTexture(_depthCopy));
+        ctx.Renderer.BindMainLightingResources(ctx.CommandList, shadow, ibl, gi,
+            ctx.GetTexture(_depthCopy), ctx.GetTexture(_hairShadowMask));
         ctx.Renderer.SetMainRenderTargets(ctx.CommandList, hdr, mv, indirect, normalDepth, depth);
         ctx.CommandList.ClearRenderTarget(hdr, options.EnableSky ? Color4.Transparent : Color4.CornflowerBlue);
         ctx.CommandList.ClearRenderTarget(mv, Color4.Transparent);
@@ -130,7 +134,8 @@ internal sealed class MainGeometryPass(RendererOptions options) : IRenderPass
             if (v > 0)
             {
                 ctx.Renderer.SetMainRenderTargets(ctx.CommandList, hdr, mv, indirect, normalDepth, depth);
-                ctx.Renderer.BindMainLightingTextures(ctx.CommandList, shadow, ibl, gi, ctx.GetTexture(_depthCopy));
+                ctx.Renderer.BindMainLightingTextures(ctx.CommandList, shadow, ibl, gi,
+                    ctx.GetTexture(_depthCopy), ctx.GetTexture(_hairShadowMask));
             }
             ctx.Renderer.ExecuteViewDraws(ctx, in view, viewBit: 1u << v, shadowOnly: false);
             if (options.EnableSky)

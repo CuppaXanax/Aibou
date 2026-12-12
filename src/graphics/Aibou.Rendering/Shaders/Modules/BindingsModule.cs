@@ -114,6 +114,22 @@ internal static partial class BindingsModule
     [WgslBinding(2, 5, SampleType = ShaderBindingSampleType.UnfilterableFloat)]
     internal static GpuTexture2D<Float4> sceneDepthCopyTex;
 
+    [WgslBinding(2, 6, SampleType = ShaderBindingSampleType.UnfilterableFloat)]
+    internal static GpuTexture2D<Float4> hairShadowMaskTex;
+
+    /// <summary>Loads the nearest hair caster's linear view depth at view-local normalized coordinates.</summary>
+    /// <param name="uv">Normalized coordinates in the current viewport.</param>
+    /// <returns>Linear view depth in world units.</returns>
+    internal static float SampleHairShadowDepth(Float2 uv)
+    {
+        Float4 viewport = frameConst.ViewportRect;
+        Int3 pixel = new Int3(
+            (int)ShaderMath.Clamp(viewport.x + uv.x * viewport.z, viewport.x, viewport.x + viewport.z - 1.0f),
+            (int)ShaderMath.Clamp(viewport.y + uv.y * viewport.w, viewport.y, viewport.y + viewport.w - 1.0f), 0);
+        return ShaderTarget.IsWgsl ? hairShadowMaskTex.Load(pixel).x
+            : BindlessTextures[ShaderMath.NonUniform(lightingConst.SceneDepthTex.y)].Load(pixel).x;
+    }
+
     /// <summary>Loads linear view depth at view-local normalized coordinates, or zero when no prepass is active.</summary>
     /// <param name="uv">Normalized coordinates within the active viewport.</param>
     /// <returns>Linear view depth in world units.</returns>

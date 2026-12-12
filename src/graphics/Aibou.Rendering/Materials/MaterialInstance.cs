@@ -159,6 +159,26 @@ public sealed class MaterialInstance
         set => SetDrawFlag(MaterialDrawFlags.HairAnisotropicHighlight, value);
     }
 
+    /// <summary>Gets or sets whether this material casts screen-space shadows on anime faces.</summary>
+    public bool CastsHairShadow
+    {
+        get => (_drawFlags & (uint)MaterialDrawFlags.HairShadowCaster) != 0;
+        set => SetDrawFlag(MaterialDrawFlags.HairShadowCaster, value);
+    }
+
+    /// <summary>Gets or sets whether this material receives screen-space hair shadows.</summary>
+    public bool ReceivesHairShadow
+    {
+        get => (_drawFlags & (uint)MaterialDrawFlags.ReceiveHairShadow) != 0;
+        set => SetDrawFlag(MaterialDrawFlags.ReceiveHairShadow, value);
+    }
+
+    /// <summary>Light-direction hair-shadow offset in normalized viewport coordinates.</summary>
+    public float HairShadowOffset { get; set; } = 0.02f;
+
+    /// <summary>Proportion of the face's lit color replaced by the shade color under hair.</summary>
+    public float HairShadowStrength { get; set; } = 1f;
+
     /// <summary>
     /// Gets or sets whether the stylized crisp rim is enabled.
     /// </summary>
@@ -186,6 +206,27 @@ public sealed class MaterialInstance
     /// Gets or sets the stencil reference used with a stencil-enabled render state.
     /// </summary>
     public byte StencilRef { get; set; }
+
+    /// <summary>Configures opaque hair to mark its visible pixels in the scene depth stencil.</summary>
+    /// <param name="stencilRef">The stencil reference and write mask for the hair.</param>
+    public void ConfigureHairMask(byte stencilRef = 1)
+    {
+        RenderState = RenderStateKey.CreateStencilWrite(stencilRef);
+        StencilRef = stencilRef;
+        Version++;
+    }
+
+    /// <summary>Draws eyes or brows over hair in the transparent forward pass only where the hair stencil is present.</summary>
+    /// <param name="stencilRef">The stencil value written by the hair.</param>
+    /// <param name="throughHairAlpha">Opacity of the eyes visible through hair.</param>
+    public void ConfigureEyesThroughHair(byte stencilRef = 1, float throughHairAlpha = 0.5f)
+    {
+        RenderState = RenderStateKey.CreateStencilTest(RhiCompareFunc.Equal, stencilRef,
+            RhiBlendMode.AlphaBlend, RhiDepthMode.Disabled);
+        StencilRef = stencilRef;
+        Params.BaseColor.W = Math.Clamp(throughHairAlpha, 0f, 1f);
+        Version++;
+    }
 
     /// <summary>
     /// Gets or sets the inverted-hull outline extrusion width; zero disables the pass.

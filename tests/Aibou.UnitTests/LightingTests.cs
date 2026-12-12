@@ -645,11 +645,11 @@ public sealed class LightingTests
         Assert.Contains("'fullscreen'", js, StringComparison.Ordinal);
         Assert.Contains("case 8:", js, StringComparison.Ordinal);
 
-        // Verify lightingGroup2Layout has 6 entries (binding 0..5).
+        // Verify lightingGroup2Layout has 7 entries (binding 0..6).
         var layoutMatch = Regex.Match(js, @"lightingGroup2Layout\s*=\s*gpuDevice\.createBindGroupLayout\(\{\s*entries:\s*\[(?<body>.*?)\],?\s*\}\);", RegexOptions.Singleline);
         Assert.True(layoutMatch.Success, "lightingGroup2Layout definition not found in aibou-webgpu.js.");
         int entryCount = Regex.Matches(layoutMatch.Groups["body"].Value, @"binding:\s*\d+").Count;
-        Assert.Equal(6, entryCount);
+        Assert.Equal(7, entryCount);
 
         // Verify 4 color formats supported in main pipeline creation
         Assert.Contains("colorFormat3", js, StringComparison.Ordinal);
@@ -661,5 +661,6 @@ public sealed class LightingTests
         Assert.Contains("@group(2) @binding(2) var iblAtlasTex : texture_2d<f32>;", wgsl, StringComparison.Ordinal);
         Assert.Contains("@group(2) @binding(3) var linearClamp : sampler;", wgsl, StringComparison.Ordinal);
         Assert.Contains("@group(2) @binding(4) var giProbesTex : texture_2d<f32>;", wgsl, StringComparison.Ordinal);
+        Assert.Contains("@group(2) @binding(6) var hairShadowMaskTex : texture_2d<f32>;", wgsl, StringComparison.Ordinal);
     }
 }

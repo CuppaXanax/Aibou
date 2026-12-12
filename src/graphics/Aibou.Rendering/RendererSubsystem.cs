@@ -199,6 +199,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                 _renderGraph.AddPass(new ReflectiveShadowMapPass(_options.RsmSize));
                 _renderGraph.AddPass(new ProbeGiUpdatePass(this));
             }
+            if (_options.EnableHairShadow) _renderGraph.AddPass(new HairShadowPass(_options));
             if (_options.EnableDepthPrePass) _renderGraph.AddPass(new DepthPrePass(_options));
             _renderGraph.AddPass(new MainGeometryPass(_options));
             _renderGraph.AddPass(new OutlinePass());
@@ -848,7 +849,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
         block.FaceLightDirection = faceLight.LengthSquared() > 1e-8f
             ? new Vector4(Vector3.Normalize(faceLight), 0f) : Vector4.Zero;
         block.DepthRimParams = material is not null
-            ? new Vector4(material.DepthRimWidth, material.DepthRimThreshold, 0f, 0f)
+            ? new Vector4(material.DepthRimWidth, material.DepthRimThreshold,
+                material.HairShadowOffset, material.HairShadowStrength)
             : Vector4.Zero;
         Vector3 forward = inst.HeadForward == Vector3.Zero
             ? Vector3.TransformNormal(Vector3.UnitZ, inst.WorldMatrix) : inst.HeadForward;
@@ -1001,7 +1003,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         ExecuteViewDraws(ctx, in view, viewBit: uint.MaxValue, shadowOnly: shadowOnly);
     }
 
-    internal void ExecuteViewDraws(RenderGraphContext ctx, in RenderView view, uint viewBit, bool shadowOnly, bool depthPrePass = false)
+    internal void ExecuteViewDraws(RenderGraphContext ctx, in RenderView view, uint viewBit, bool shadowOnly, bool depthPrePass = false, bool hairShadowOnly = false)
     {
         var cmd = ctx.CommandList;
         bool useStencil = !shadowOnly && (view.Flags & RenderViewFlags.StencilTestEqual) != 0;
@@ -1037,6 +1039,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
             if (!_content.TryGetMaterial(inst.Material, out var mat) || mat is null) continue;
 
             MaterialInstance? matInst = _materialRegistry?.Resolve(inst.Material, mat);
+            if (hairShadowOnly && (matInst is null || !matInst.CastsHairShadow)) continue;
             if (!shadowOnly && matInst is not null && matInst.RenderState.BlendMode != RhiBlendMode.Opaque)
             {
                 // AlphaBlend / Additive materials are rendered in TransparentForwardPass.
@@ -1788,7 +1791,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
     }
 
     internal void BindMainLightingResources(IRhiCommandList cmd, RhiTextureHandle shadow, RhiTextureHandle ibl, RhiTextureHandle gi,
-        RhiTextureHandle sceneDepthCopy = default)
+        RhiTextureHandle sceneDepthCopy = default, RhiTextureHandle hairShadowMask = default)
     {
         _lightingBlock.TexIndices = new UInt4(
             shadow.IsValid ? _device.GetBindlessIndex(shadow).Index : uint.MaxValue,
@@ -1796,19 +1799,21 @@ public sealed class RendererSubsystem : IEngineSubsystem
             gi.IsValid ? _device.GetBindlessIndex(gi).Index : uint.MaxValue,
             _lightingBlock.TexIndices.W);
         _lightingBlock.SceneDepthTex = new UInt4(
-            sceneDepthCopy.IsValid ? _device.GetBindlessIndex(sceneDepthCopy).Index : uint.MaxValue, 0u, 0u, 0u);
+            sceneDepthCopy.IsValid ? _device.GetBindlessIndex(sceneDepthCopy).Index : uint.MaxValue,
+            hairShadowMask.IsValid ? _device.GetBindlessIndex(hairShadowMask).Index : uint.MaxValue, 0u, 0u);
         UploadLightingConstants();
-        BindMainLightingTextures(cmd, shadow, ibl, gi, sceneDepthCopy);
+        BindMainLightingTextures(cmd, shadow, ibl, gi, sceneDepthCopy, hairShadowMask);
     }
 
     internal void BindMainLightingTextures(IRhiCommandList cmd, RhiTextureHandle shadow, RhiTextureHandle ibl, RhiTextureHandle gi,
-        RhiTextureHandle sceneDepthCopy = default)
+        RhiTextureHandle sceneDepthCopy = default, RhiTextureHandle hairShadowMask = default)
     {
         cmd.SetConstantBuffer(RootSlots.LightingCb, _lightingCbSlots[_currentFrameSlot]);
         if (shadow.IsValid) cmd.SetTexture(1, shadow);
         if (ibl.IsValid) cmd.SetTexture(2, ibl);
         if (gi.IsValid) cmd.SetTexture(3, gi);
         cmd.SetTexture(11, sceneDepthCopy);
+        cmd.SetTexture(12, hairShadowMask);
     }
 
     internal void ExecuteShadowCascadeDraws(RenderGraphContext ctx, RhiTextureHandle shadowDepth, uint tileSize)

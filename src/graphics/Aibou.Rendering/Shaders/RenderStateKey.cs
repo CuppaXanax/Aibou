@@ -64,9 +64,12 @@ public readonly struct RenderStateKey : IEquatable<RenderStateKey>
     /// </summary>
     /// <param name="func">Comparison against the per-material stencil reference.</param>
     /// <param name="readMask">Bits tested in the stencil buffer.</param>
+    /// <param name="blend">Blend mode for the stencil-tested overlay.</param>
+    /// <param name="depth">Depth mode for the stencil-tested overlay.</param>
     /// <returns>The stencil-testing render state.</returns>
-    public static RenderStateKey CreateStencilTest(RhiCompareFunc func, byte readMask) =>
-        new(Create(RhiCullMode.Back, RhiBlendMode.Opaque, RhiDepthMode.Disabled,
+    public static RenderStateKey CreateStencilTest(RhiCompareFunc func, byte readMask,
+        RhiBlendMode blend = RhiBlendMode.Opaque, RhiDepthMode depth = RhiDepthMode.Disabled) =>
+        new(Create(RhiCullMode.Back, blend, depth,
             StencilPresetTest).Packed, (uint)readMask | ((uint)func << 16));
 
     /// <summary>

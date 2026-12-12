@@ -195,8 +195,8 @@ public sealed class SpriteBatch
             paletteRow ?? texture.PaletteRow,
             paletteIndexOffset ?? texture.PaletteIndexOffset,
             index0Transparent ?? texture.Index0Transparent,
-            paletteCycleStart ?? (texture.PaletteCycleStart == 0 ? PaletteCycleStart : texture.PaletteCycleStart),
-            paletteCycleLength ?? (texture.PaletteCycleLength == 256 ? PaletteCycleLength : texture.PaletteCycleLength));
+            paletteCycleStart ?? texture.PaletteCycleStart ?? PaletteCycleStart,
+            paletteCycleLength ?? texture.PaletteCycleLength ?? PaletteCycleLength);
     }
 
     /// <summary>

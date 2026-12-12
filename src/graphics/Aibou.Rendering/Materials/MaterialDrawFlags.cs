@@ -38,6 +38,12 @@ public enum MaterialDrawFlags : uint
     /// <summary>Exclude this material from screen-space outline detection.</summary>
     DisableScreenSpaceOutline = 1u << 6,
 
+    /// <summary>Render the material into the hair depth mask.</summary>
+    HairShadowCaster = 1u << 7,
+
+    /// <summary>Shade the face using the screen-space hair depth mask.</summary>
+    ReceiveHairShadow = 1u << 10,
+
     /// <summary>Bits storing the selected <see cref="IlmChannelLayout"/>.</summary>
     IlmLayoutMask = 3u << 8
 }

@@ -179,8 +179,8 @@ public sealed class ShaderGraphTests
 
         ShaderGraphCompilation compilation = ShaderGraphCompiler.Compile(graph);
         Assert.Equal(graph.Nodes.Length, compilation.LiveNodes.Length);
-        Assert.Contains("ScreenParams.xy", compilation.Hlsl, StringComparison.Ordinal);
-        Assert.Contains("frameConst.ScreenParams.xy", compilation.Wgsl, StringComparison.Ordinal);
+        Assert.Contains("(i.ScreenPos.xy - ViewportRect.xy) / max(ViewportRect.zw, float2(1.0, 1.0))", compilation.Hlsl, StringComparison.Ordinal);
+        Assert.Contains("(i.ScreenPos.xy - frameConst.ViewportRect.xy) / max(frameConst.ViewportRect.zw, vec2<f32>(1.0, 1.0))", compilation.Wgsl, StringComparison.Ordinal);
         Assert.Contains("EvaluateLocalLightsToon(", compilation.Hlsl, StringComparison.Ordinal);
         Assert.Contains("EvaluateLocalLights(", compilation.Wgsl, StringComparison.Ordinal);
         foreach (string helper in new[] { "ThinFilm", "Noise3D", "Fbm3D", "PerturbNormal" })

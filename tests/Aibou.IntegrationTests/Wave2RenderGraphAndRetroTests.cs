@@ -684,9 +684,13 @@ public sealed class Wave2RenderGraphAndRetroTests
         palettePixels[15 * 4] = 255;
         palettePixels[15 * 4 + 1] = 255;
         device.UploadTexture2D(palette, palettePixels, 16, 1);
+        batch.PaletteCycleStart = 3;
+        batch.PaletteCycleLength = 2;
         batch.Begin(SpriteSortMode.Deferred, SpriteBlend.Opaque, SpriteSampler.PointClamp);
         batch.Draw(new SpriteTexture(indices, 4, 1, palette, format, PaletteIndexOffset: 1,
             PaletteCycleStart: 3, PaletteCycleLength: 2), new Vector2(2, 2));
+        batch.Draw(new SpriteTexture(indices, 4, 1, palette, format, PaletteIndexOffset: 1,
+            PaletteCycleStart: 0, PaletteCycleLength: 256), new Vector2(8, 2));
         batch.End();
 
         device.BeginFrame();
@@ -703,6 +707,8 @@ public sealed class Wave2RenderGraphAndRetroTests
         Assert.Equal((byte)255, pixels[(2 * 16 + 4) * 4 + 2]); // 5 stays 5
         Assert.Equal((byte)255, pixels[(2 * 16 + 5) * 4]); // 200 clamps to 15
         Assert.Equal((byte)255, pixels[(2 * 16 + 5) * 4 + 1]);
+        Assert.Equal((byte)255, pixels[(2 * 16 + 8) * 4 + 1]); // 3 rotates to 4
+        Assert.Equal((byte)255, pixels[(2 * 16 + 9) * 4 + 2]); // 4 rotates to 5 (not back to 3)
         device.DestroyTexture(indices);
         device.DestroyTexture(palette);
     }

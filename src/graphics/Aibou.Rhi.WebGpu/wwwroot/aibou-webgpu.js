@@ -247,6 +247,7 @@ export async function initWebGpu(canvas) {
             { binding: 3, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
             { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
             { binding: 5, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
+            { binding: 6, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
         ],
     });
     fullscreenGroup0Layout = gpuDevice.createBindGroupLayout({
@@ -837,18 +838,21 @@ function getOrCreateMainGroup0BindGroup(cbHandle, boneHandle, prevBoneHandle, li
     return bg;
 }
 
-function getOrCreateLightingGroup2BindGroup(shadowHandle, iblHandle, giHandle, depthHandle) {
+function getOrCreateLightingGroup2BindGroup(shadowHandle, iblHandle, giHandle, depthHandle, hairHandle) {
     const sKey = shadowHandle || 0;
     const iKey = iblHandle || 0;
     const gKey = giHandle || 0;
     const dKey = depthHandle || 0;
+    const hKey = hairHandle || 0;
     let m1 = lightingGroup2BindGroups.get(sKey);
     if (!m1) { m1 = new Map(); lightingGroup2BindGroups.set(sKey, m1); }
     let m2 = m1.get(iKey);
     if (!m2) { m2 = new Map(); m1.set(iKey, m2); }
     let m3 = m2.get(gKey);
     if (!m3) { m3 = new Map(); m2.set(gKey, m3); }
-    let bg = m3.get(dKey);
+    let m4 = m3.get(dKey);
+    if (!m4) { m4 = new Map(); m3.set(dKey, m4); }
+    let bg = m4.get(hKey);
     if (bg) return bg;
 
     if (!gpuDevice || !lightingGroup2Layout) return null;
@@ -857,6 +861,7 @@ function getOrCreateLightingGroup2BindGroup(shadowHandle, iblHandle, giHandle, d
     const giView = (gKey !== 0 && textureViews.get(gKey)) || defaultZeroRgba16fView;
     // Bind (2,5) even without a depth prepass; the cleared 1x1 float view satisfies the unfilterable-float layout.
     const depthView = (dKey !== 0 && textureViews.get(dKey)) || defaultZeroRgba16fView;
+    const hairView = (hKey !== 0 && textureViews.get(hKey)) || defaultZeroRgba16fView;
 
     bg = gpuDevice.createBindGroup({
         layout: lightingGroup2Layout,
@@ -867,9 +872,10 @@ function getOrCreateLightingGroup2BindGroup(shadowHandle, iblHandle, giHandle, d
             { binding: 3, resource: linearClampSampler },
             { binding: 4, resource: giView },
             { binding: 5, resource: depthView },
+            { binding: 6, resource: hairView },
         ],
     });
-    m3.set(dKey, bg);
+    m4.set(hKey, bg);
     return bg;
 }
 
@@ -1062,7 +1068,7 @@ export function submitCommandStream(streamView) {
     let morphHandle = 0;
     let normalHandle = 0;
     // Slots 0-3 bind base color and lighting; slots 4-10 bind the remaining material textures.
-    const boundTex = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    const boundTex = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     let group0Dirty = true;
     let group1Dirty = true;
     let group2Dirty = true;
@@ -1105,7 +1111,7 @@ export function submitCommandStream(streamView) {
                 group1Dirty = false;
             }
             if (group2Dirty) {
-                const bg2 = getOrCreateLightingGroup2BindGroup(boundTex[1], boundTex[2], boundTex[3], boundTex[11]);
+                const bg2 = getOrCreateLightingGroup2BindGroup(boundTex[1], boundTex[2], boundTex[3], boundTex[11], boundTex[12]);
                 if (bg2) pass.setBindGroup(2, bg2);
                 group2Dirty = false;
             }

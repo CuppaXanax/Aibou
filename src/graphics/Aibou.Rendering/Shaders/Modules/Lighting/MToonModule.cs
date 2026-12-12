@@ -23,6 +23,7 @@ internal static partial class MToonModule
     private const uint ThresholdShadowsFlag = 1u << 3;
     private const uint ToonLocalLightsFlag = 1u << 4;
     private const uint FlatAmbientFlag = 1u << 5;
+    private const uint ReceiveHairShadowFlag = 1u << 10;
     private const uint GuiltyGearLayout = 1u << 8;
     private const uint IlmLayoutMask = 3u << 8;
 
@@ -88,6 +89,26 @@ internal static partial class MToonModule
         {
             if ((drawConst.DrawFlags & IlmLayoutMask) == GuiltyGearLayout)
                 toonAlbedo *= ilm.w;
+        }
+        if ((drawConst.DrawFlags & ReceiveHairShadowFlag) != 0u &&
+            lightingConst.SceneDepthTex.y != InvalidTextureIndex)
+        {
+            float viewDepth = Max(Dot(si.WorldPos - frameConst.CameraPos.xyz,
+                lightingConst.CameraForward.xyz), 0.001f);
+            Float4 lightClip = Mul(new Float4(si.WorldPos + l, 1.0f), frameConst.ViewProj);
+            Float4 centerClip = Mul(new Float4(si.WorldPos, 1.0f), frameConst.ViewProj);
+            Float2 lightViewXY = new Float2(
+                lightClip.x / Max(Abs(lightClip.w), 0.0001f) -
+                centerClip.x / Max(Abs(centerClip.w), 0.0001f),
+                centerClip.y / Max(Abs(centerClip.w), 0.0001f) -
+                lightClip.y / Max(Abs(lightClip.w), 0.0001f));
+            Float2 viewportUv = new Float2(
+                (si.ScreenPos.x - frameConst.ViewportRect.x) / Max(frameConst.ViewportRect.z, 1.0f),
+                (si.ScreenPos.y - frameConst.ViewportRect.y) / Max(frameConst.ViewportRect.w, 1.0f));
+            Float2 hairUv = viewportUv + lightViewXY * frameConst.DepthRimParams.z / Max(viewDepth, 0.25f);
+            if (hairUv.x >= 0.0f && hairUv.x < 1.0f && hairUv.y >= 0.0f && hairUv.y < 1.0f &&
+                SampleHairShadowDepth(hairUv) < viewDepth - 0.005f)
+                toonAlbedo = Lerp(toonAlbedo, s.ShadeColor, Saturate(frameConst.DepthRimParams.w));
         }
         Float3 localAlbedo = drawConst.IlmTex != InvalidTextureIndex &&
             (drawConst.DrawFlags & IlmLayoutMask) == GuiltyGearLayout

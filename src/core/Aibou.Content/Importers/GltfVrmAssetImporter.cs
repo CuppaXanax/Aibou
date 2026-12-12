@@ -177,43 +177,28 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
                             pkg.ExpressionMorphMap[prop.Name] = morphIdxEl.GetInt32();
                         }
                     }
-                    if (normalizeVrm0 &&
-                        root.TryGetProperty("extensions", out extEl) &&
-                        extEl.TryGetProperty("VRM", out var vrm0El) &&
-                        vrm0El.TryGetProperty("humanoid", out var vrm0Humanoid) &&
-                        vrm0Humanoid.TryGetProperty("humanBones", out var vrm0Bones))
-                    {
-                        foreach (var bone in vrm0Bones.EnumerateArray())
-                        {
-                            if (bone.TryGetProperty("node", out var node) && bone.TryGetProperty("bone", out var name))
-                                humanoidMap[node.GetInt32()] = name.GetString() ?? string.Empty;
-                        }
-                    }
                 }
             }
         }
+        if (normalizeVrm0 && root.TryGetProperty("extensions", out var vrmExtensions) &&
+            vrmExtensions.TryGetProperty("VRM", out var vrm0El) &&
+            vrm0El.TryGetProperty("humanoid", out var vrm0Humanoid) &&
+            vrm0Humanoid.TryGetProperty("humanBones", out var vrm0Bones))
+        {
+            foreach (var bone in vrm0Bones.EnumerateArray())
+                if (bone.TryGetProperty("node", out var node) && bone.TryGetProperty("bone", out var name))
+                    humanoidMap[node.GetInt32()] = name.GetString() ?? string.Empty;
+        }
 
         // 4. Parse Skeleton / Skins
+        Dictionary<int, int>? nodeToJoint = null;
         if (root.TryGetProperty("skins", out var skinsEl) && skinsEl.GetArrayLength() > 0)
         {
-            pkg.Skeleton = ParseSkeleton(root, skinsEl[0], binBytes.Span, humanoidMap, normalizeVrm0);
-            int headNode = -1;
-            foreach (var pair in humanoidMap)
-                if (string.Equals(pair.Value, "head", StringComparison.OrdinalIgnoreCase))
-                {
-                    headNode = pair.Key;
-                    break;
-                }
-            if (headNode < 0 && root.TryGetProperty("nodes", out var namedNodes))
-                for (int i = 0; i < namedNodes.GetArrayLength(); i++)
-                    if (namedNodes[i].TryGetProperty("name", out var name) &&
-                        (string.Equals(name.GetString(), "head", StringComparison.OrdinalIgnoreCase) ||
-                         string.Equals(name.GetString(), "j_bip_c_head", StringComparison.OrdinalIgnoreCase)))
-                    {
-                        headNode = i;
-                        break;
-                    }
-            if (headNode >= 0 && root.TryGetProperty("nodes", out var nodes))
+            pkg.Skeleton = ParseSkeleton(root, skinsEl, binBytes.Span, humanoidMap, normalizeVrm0, out nodeToJoint);
+            if (root.TryGetProperty("nodes", out var nodes))
+            {
+                var remappedMeshes = new HashSet<int>();
+                var meshSkins = new Dictionary<int, int>();
                 foreach (var node in nodes.EnumerateArray())
                 {
                     if (!node.TryGetProperty("mesh", out var meshProp) ||
@@ -225,21 +210,33 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
                         (uint)meshIndex >= (uint)meshDefs.GetArrayLength() ||
                         (uint)skinIndex >= (uint)skinsEl.GetArrayLength())
                         continue;
-                    var skinJoints = skinsEl[skinIndex].GetProperty("joints");
-                    int jointIndex = -1;
-                    for (int i = 0; i < skinJoints.GetArrayLength(); i++)
-                        if (skinJoints[i].GetInt32() == headNode)
-                        {
-                            jointIndex = i;
-                            break;
-                        }
+                    if (meshSkins.TryGetValue(meshIndex, out int previousSkin) && previousSkin != skinIndex)
+                        throw new InvalidDataException($"Mesh {meshIndex} is referenced by multiple skins with different joint orders.");
+                    meshSkins[meshIndex] = skinIndex;
                     int primitiveStart = 0;
                     for (int i = 0; i < meshIndex; i++)
                         primitiveStart += meshDefs[i].GetProperty("primitives").GetArrayLength();
                     int primitiveCount = meshDefs[meshIndex].GetProperty("primitives").GetArrayLength();
                     for (int i = primitiveStart; i < primitiveStart + primitiveCount; i++)
-                        pkg.Meshes[i].HeadBoneIndex = jointIndex;
+                    {
+                        var mesh = pkg.Meshes[i];
+                        mesh.HeadBoneIndex = pkg.Skeleton.HeadBoneIndex;
+                        if (!remappedMeshes.Add(i)) continue;
+                        var skinJoints = skinsEl[skinIndex].GetProperty("joints");
+                        var localToUnified = new uint[skinJoints.GetArrayLength()];
+                        for (int j = 0; j < localToUnified.Length; j++)
+                            localToUnified[j] = (uint)nodeToJoint[skinJoints[j].GetInt32()];
+                        for (int v = 0; v < mesh.Vertices.Length; v++)
+                        {
+                            ref var vertex = ref mesh.Vertices[v];
+                            vertex.BoneIndex0 = RemapJoint(vertex.BoneIndex0, localToUnified);
+                            vertex.BoneIndex1 = RemapJoint(vertex.BoneIndex1, localToUnified);
+                            vertex.BoneIndex2 = RemapJoint(vertex.BoneIndex2, localToUnified);
+                            vertex.BoneIndex3 = RemapJoint(vertex.BoneIndex3, localToUnified);
+                        }
+                    }
                 }
+            }
         }
 
         // 5. Parse Animations (skeletal TRS + morph weights)
@@ -247,7 +244,7 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
         {
             foreach (var animEl in animsEl.EnumerateArray())
             {
-                pkg.Animations.Add(ParseAnimation(root, animEl, binBytes.Span, normalizeVrm0));
+                pkg.Animations.Add(ParseAnimation(root, animEl, binBytes.Span, normalizeVrm0, nodeToJoint));
             }
         }
 
@@ -415,26 +412,32 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
         return GeometryPreprocessor.BuildLodsAndMeshlets(meshName, vertices, indices, morphs.ToArray());
     }
 
-    private static AibouSkeleton ParseSkeleton(JsonElement root, JsonElement skinEl, ReadOnlySpan<byte> bin,
-        Dictionary<int, string> humanoidMap, bool normalizeVrm0)
-    {
-        var jointsEl = skinEl.GetProperty("joints");
-        int jointCount = jointsEl.GetArrayLength();
-        var jointNodeIndices = new int[jointCount];
-        var nodeToJointIndex = new Dictionary<int, int>();
-        for (int i = 0; i < jointCount; i++)
-        {
-            int nodeIdx = jointsEl[i].GetInt32();
-            jointNodeIndices[i] = nodeIdx;
-            nodeToJointIndex[nodeIdx] = i;
-        }
+    private static uint RemapJoint(uint localIndex, uint[] localToUnified) =>
+        localIndex < (uint)localToUnified.Length ? localToUnified[localIndex]
+            : throw new InvalidDataException($"Skin joint index {localIndex} exceeds the skin's joint count.");
 
-        Matrix4x4[] invBind = skinEl.TryGetProperty("inverseBindMatrices", out var ibmAcc)
-            ? ReadMat4Array(root, ibmAcc.GetInt32(), bin)
-            : Enumerable.Repeat(Matrix4x4.Identity, jointCount).ToArray();
-        if (normalizeVrm0)
-            for (int i = 0; i < invBind.Length; i++)
-                invBind[i] = RotateYHalfTurn(invBind[i]);
+    private static AibouSkeleton ParseSkeleton(JsonElement root, JsonElement skinsEl, ReadOnlySpan<byte> bin,
+        Dictionary<int, string> humanoidMap, bool normalizeVrm0, out Dictionary<int, int> nodeToJointIndex)
+    {
+        var jointNodeIndices = new List<int>();
+        var inverseBindMatrices = new List<Matrix4x4>();
+        nodeToJointIndex = new Dictionary<int, int>();
+        foreach (var skinEl in skinsEl.EnumerateArray())
+        {
+            var jointsEl = skinEl.GetProperty("joints");
+            Matrix4x4[] skinBind = skinEl.TryGetProperty("inverseBindMatrices", out var ibmAcc)
+                ? ReadMat4Array(root, ibmAcc.GetInt32(), bin)
+                : Enumerable.Repeat(Matrix4x4.Identity, jointsEl.GetArrayLength()).ToArray();
+            if (skinBind.Length != jointsEl.GetArrayLength())
+                throw new InvalidDataException("A skin's inverse bind matrix count must match its joint count.");
+            for (int i = 0; i < jointsEl.GetArrayLength(); i++)
+            {
+                int nodeIdx = jointsEl[i].GetInt32();
+                if (!nodeToJointIndex.TryAdd(nodeIdx, jointNodeIndices.Count)) continue;
+                jointNodeIndices.Add(nodeIdx);
+                inverseBindMatrices.Add(normalizeVrm0 ? RotateYHalfTurn(skinBind[i]) : skinBind[i]);
+            }
+        }
 
         var nodesEl = root.GetProperty("nodes");
         var parentOfNode = new Dictionary<int, int>();
@@ -451,8 +454,8 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
             nodeIdxCounter++;
         }
 
-        var joints = new SkeletonJoint[jointCount];
-        for (int i = 0; i < jointCount; i++)
+        var joints = new SkeletonJoint[jointNodeIndices.Count];
+        for (int i = 0; i < joints.Length; i++)
         {
             int nodeIdx = jointNodeIndices[i];
             var node = nodesEl[nodeIdx];
@@ -492,7 +495,7 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
             {
                 Name = jName,
                 ParentIndex = parentJoint,
-                InverseBindMatrix = invBind[i],
+                InverseBindMatrix = inverseBindMatrices[i],
                 RestLocalTransform = new Transform(t, r, s),
                 HumanoidBoneName = humanoidName
             };
@@ -514,7 +517,7 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
     }
 
     private static AibouAnimationClip ParseAnimation(JsonElement root, JsonElement animEl, ReadOnlySpan<byte> bin,
-        bool normalizeVrm0)
+        bool normalizeVrm0, Dictionary<int, int>? nodeToJoint)
     {
         string name = animEl.TryGetProperty("name", out var n) ? n.GetString() ?? "Clip" : "Clip";
         var samplers = animEl.GetProperty("samplers");
@@ -523,15 +526,6 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
         var jointChannels = new List<JointAnimationChannel>();
         var morphChannels = new List<MorphAnimationChannel>();
         float maxDuration = 0f;
-
-        // Map node index -> joint index if skins present
-        var nodeToJoint = new Dictionary<int, int>();
-        if (root.TryGetProperty("skins", out var skins) && skins.GetArrayLength() > 0)
-        {
-            var jArr = skins[0].GetProperty("joints");
-            for (int i = 0; i < jArr.GetArrayLength(); i++)
-                nodeToJoint[jArr[i].GetInt32()] = i;
-        }
 
         foreach (var ch in channels.EnumerateArray())
         {
@@ -556,7 +550,7 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
                     morphChannels.Add(new MorphAnimationChannel { MorphTargetIndex = m, Times = times, Weights = w });
                 }
             }
-            else if (nodeToJoint.TryGetValue(nodeIdx, out int jointIdx))
+            else if (nodeToJoint is not null && nodeToJoint.TryGetValue(nodeIdx, out int jointIdx))
             {
                 if (path == "rotation")
                 {

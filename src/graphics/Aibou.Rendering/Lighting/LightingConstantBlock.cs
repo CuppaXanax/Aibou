@@ -66,6 +66,6 @@ internal struct LightingConstantBlock
     /// <summary>Bindless RSM texture indices and size: x=RsmAlbedo, y=RsmNormal, z=RsmPosition, w=RsmSize.</summary>
     public UInt4 RsmTexIndices;
 
-    /// <summary>Linear scene-depth copy bindless index (x); max value disables depth-offset rims.</summary>
+    /// <summary>Linear scene-depth copy (x) and hair-shadow mask (y) bindless indices; max value disables each.</summary>
     public UInt4 SceneDepthTex;
 }

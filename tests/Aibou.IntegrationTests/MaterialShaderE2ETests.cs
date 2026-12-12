@@ -138,6 +138,93 @@ public sealed class MaterialShaderE2ETests
     }
 
     [Fact]
+    public void HairShadowMask_CastsVisibleShadowBeyondHairSilhouette()
+    {
+        using IAibouHost host = CreateWarpHost(o => o.EnableHairShadow = true);
+        host.Start();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        renderer.Scene.Camera = MakeCamera(new Vector3(0f, 0f, 3f), Vector3.Zero);
+        renderer.Scene.SunLight.Direction = Vector3.Normalize(new Vector3(-0.8f, 0f, -1f));
+        renderer.Scene.SunLight.Intensity = 3f;
+        var face = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "FaceReceiver", ShadingModel = MaterialShadingModel.MToon,
+            BaseColorFactor = new Vector4(1f, 0.9f, 0.8f, 1f),
+            MToonShadeColor = new Vector4(0.08f, 0.04f, 0.03f, 1f)
+        });
+        var hair = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "HairCaster", ShadingModel = MaterialShadingModel.Unlit,
+            BaseColorFactor = new Vector4(0.1f, 0.1f, 0.1f, 1f)
+        });
+        Assert.True(content.TryGetMaterial(face, out AibouMaterial? faceAsset));
+        Assert.True(content.TryGetMaterial(hair, out AibouMaterial? hairAsset));
+        var faceInstance = renderer.Materials!.Resolve(face, faceAsset!);
+        faceInstance.ReceivesHairShadow = true;
+        faceInstance.HairShadowOffset = 0.7f;
+        faceInstance.HairShadowStrength = 1f;
+        renderer.Materials.Resolve(hair, hairAsset!).CastsHairShadow = true;
+        renderer.Scene.AddInstance(content.RegisterMesh(CreateVerticalQuad(2f, 2f)), face, Matrix4x4.Identity);
+        renderer.Scene.AddInstance(content.RegisterMesh(CreateVerticalQuad(0.35f, 0.7f)),
+            hair, Matrix4x4.CreateTranslation(0f, 0f, 0.3f));
+        host.RunFrames(2);
+        byte[] shadowed = ReadBackbuffer(host, out uint width, out uint height);
+        Assert.Contains(renderer.RenderGraphPasses, pass => pass.Name == "HairShadowPass");
+        AllocationGate.AssertZeroTotalAllocations(() => host.RunFrames(1), warmupFrames: 5, measuredFrames: 10);
+
+        faceInstance.ReceivesHairShadow = false;
+        host.RunFrames(2);
+        byte[] unshadowed = ReadBackbuffer(host, out _, out _);
+        int changedPixels = 0;
+        for (int y = 16; y < (int)height - 16; y++)
+            for (int x = 16; x < (int)width - 16; x++)
+            {
+                if (x >= 54 && x <= 74) continue;
+                if (Math.Abs(shadowed[(y * (int)width + x) * 4] - unshadowed[(y * (int)width + x) * 4]) > 12)
+                    changedPixels++;
+            }
+        Assert.True(changedPixels > 20, $"Expected visible hair shadow on the face; changed pixels: {changedPixels}.");
+    }
+
+    [Fact]
+    public void StencilHairMask_EyesRenderThroughHairOnlyAtMaskPixels()
+    {
+        using IAibouHost host = CreateWarpHost();
+        host.Start();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        renderer.Scene.Camera = MakeCamera(new Vector3(0f, 0f, 3f), Vector3.Zero);
+        var hair = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "MaskedHair", ShadingModel = MaterialShadingModel.Unlit,
+            BaseColorFactor = new Vector4(0.9f, 0.1f, 0.1f, 1f)
+        });
+        var eyes = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "ThroughHairEyes", ShadingModel = MaterialShadingModel.Unlit,
+            BaseColorFactor = new Vector4(0.1f, 0.1f, 0.9f, 1f)
+        });
+        Assert.True(content.TryGetMaterial(hair, out AibouMaterial? hairAsset));
+        Assert.True(content.TryGetMaterial(eyes, out AibouMaterial? eyesAsset));
+        renderer.Materials!.Resolve(hair, hairAsset!).ConfigureHairMask();
+        renderer.Materials.Resolve(eyes, eyesAsset!).ConfigureEyesThroughHair(1, 0.5f);
+        renderer.Scene.AddInstance(content.RegisterMesh(CreateVerticalQuad(0.7f, 0.7f)),
+            hair, Matrix4x4.CreateTranslation(0f, 0f, 0.3f));
+        host.RunFrames(2);
+        byte[] hairOnly = ReadBackbuffer(host, out uint width, out _);
+        renderer.Scene.AddInstance(content.RegisterMesh(CreateVerticalQuad(1.8f, 1.8f)),
+            eyes, Matrix4x4.Identity);
+        host.RunFrames(2);
+        byte[] withEyes = ReadBackbuffer(host, out _, out _);
+        var maskedBefore = Pixel(hairOnly, width, 64, 64);
+        var maskedAfter = Pixel(withEyes, width, 64, 64);
+        Assert.True(maskedAfter.B > maskedBefore.B + 15,
+            $"Expected blue eyes through red hair, before {maskedBefore}, after {maskedAfter}.");
+        Assert.Equal(Pixel(hairOnly, width, 95, 64), Pixel(withEyes, width, 95, 64));
+    }
+
+    [Fact]
     public void D3D12PipelineTable_ReusesSlots_After300Reloads()
     {
         using IAibouHost host = CreateWarpHost();

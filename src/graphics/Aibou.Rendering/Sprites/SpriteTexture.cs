@@ -13,13 +13,13 @@ namespace Aibou.Rendering.Sprites;
 /// <param name="PaletteRow">Selected palette row.</param>
 /// <param name="PaletteIndexOffset">Offset applied only to indices in the cycling sub-range.</param>
 /// <param name="Index0Transparent">Whether index zero is transparent before applying the offset.</param>
-/// <param name="PaletteCycleStart">First index of the palette cycling sub-range.</param>
-/// <param name="PaletteCycleLength">Length of the cycling sub-range; zero disables cycling.</param>
+/// <param name="PaletteCycleStart">First index of the palette cycling sub-range; null inherits the batch setting.</param>
+/// <param name="PaletteCycleLength">Length of the cycling sub-range; null inherits the batch setting and zero disables cycling.</param>
 public readonly record struct SpriteTexture(
     RhiTextureHandle Handle, uint Width, uint Height,
     RhiTextureHandle PaletteTexture = default, RhiFormat IndexFormat = RhiFormat.Unknown,
     int PaletteRow = 0, byte PaletteIndexOffset = 0, bool Index0Transparent = true,
-    byte PaletteCycleStart = 0, ushort PaletteCycleLength = 256)
+    byte? PaletteCycleStart = null, ushort? PaletteCycleLength = null)
 {
     /// <summary>
     /// Gets an invalid empty <see cref="SpriteTexture"/>.

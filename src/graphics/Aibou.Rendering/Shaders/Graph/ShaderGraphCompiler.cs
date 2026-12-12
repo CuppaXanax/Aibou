@@ -223,7 +223,8 @@ public static class ShaderGraphCompiler
             ShaderNodeKind.AffineUv0 => "i.AffineTexCoord",
             ShaderNodeKind.Uv1 => "i.TexCoord1",
             ShaderNodeKind.ScreenUv => hlsl
-                ? "i.ScreenPos.xy * ScreenParams.xy" : "i.ScreenPos.xy * frameConst.ScreenParams.xy",
+                ? "(i.ScreenPos.xy - ViewportRect.xy) / max(ViewportRect.zw, float2(1.0, 1.0))"
+                : "(i.ScreenPos.xy - frameConst.ViewportRect.xy) / max(frameConst.ViewportRect.zw, vec2<f32>(1.0, 1.0))",
             ShaderNodeKind.FragmentDepth => "i.ScreenPos.z",
             ShaderNodeKind.SampleSceneDepth => $"SampleSceneDepth({Arg(graph, node, names, 0)})",
             ShaderNodeKind.VertexColor => "i.VertexColor",
