@@ -61,6 +61,11 @@ public static class Program
             await AnimeCrowdBenchmarkRunner.RunAsync();
             return;
         }
+        if (args.Contains("--eve-fleet-window"))
+        {
+            EveFleetBenchmarkRunner.RunWindowed();
+            return;
+        }
         if (args.Contains("--eve-fleet"))
         {
             await EveFleetBenchmarkRunner.RunAsync();

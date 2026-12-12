@@ -8,10 +8,13 @@ using Aibou.Core.Diagnostics;
 using Aibou.Core.Hosting;
 using Aibou.Core.Jobs;
 using Aibou.Core.Math;
+using Aibou.Platform;
+using Aibou.Platform.Windows;
 using Aibou.Rendering;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
+using Aibou.Runtime;
 using Aibou.World;
 using Aibou.World.Components;
 
@@ -83,6 +86,107 @@ public static class EveFleetBenchmarkRunner
         await RunGpuDrivenFleetAsync("GPU Indirect    |  1,000 ships", 1_000);
         await RunGpuDrivenFleetAsync("GPU Indirect    | 10,000 ships", 10_000);
         await RunGpuDrivenFleetAsync("GPU Indirect    | 50,000 ships", 50_000);
+    }
+
+    public static void RunWindowed(int shipCount = 50_000)
+    {
+        const uint width = 1280;
+        const uint height = 720;
+        using var scheduler = new JobScheduler();
+        var fleetPass = new GpuDrivenFleetPass(shipCount, width, height);
+
+        using var host = AibouHostBuilder.Create()
+            .UseWindowsPlatform(o =>
+            {
+                o.Title = $"Aibou EVE-Fleet — {shipCount:N0} GPU-Driven ExecuteIndirect Orbital Ships | Drag Orbit, Wheel Zoom, ESC Exit";
+                o.Width = width;
+                o.Height = height;
+                o.Resizable = false;
+            })
+            .UseD3D12Rhi(o => { o.InitialWidth = width; o.InitialHeight = height; })
+            .AddContentSystem()
+            .AddContentProvider(_ => new FleetAssetProvider())
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = width;
+                o.Height = height;
+                o.EnableTemporalJitter = false;
+                o.UseGlobalIllumination(false)
+                 .UsePostProcessing(bloom: true, fxaa: true);
+            })
+            .AddRenderPass(_ => fleetPass)
+            .AddWorld(maxEntities: System.Math.Max(65536, shipCount + 64))
+            .AddWorldRendering()
+            .AddRuntime()
+            .Build();
+
+        host.Start();
+        var platform = host.Services.GetRequiredService<IPlatformSubsystem>();
+        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var compiler = host.Services.GetRequiredService<IShaderCompiler>();
+        var content = host.Services.GetRequiredService<IContentManager>();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        var world = host.Services.GetRequiredService<EntityWorld>();
+        world.AddSystem(new FleetOrbitSystem(scheduler));
+
+        renderer.Scene.BloomThreshold = 0.75f;
+        renderer.Scene.BloomIntensity = 0.35f;
+
+        var orbitTable = world.Table<OrbitShip>();
+        var rng = new Random(1337);
+        for (int i = 0; i < shipCount; i++)
+        {
+            float angle = (float)(rng.NextDouble() * Math.PI * 2.0);
+            float radius = 15.0f + (float)(rng.NextDouble() * 110.0);
+            float alt = (float)((rng.NextDouble() - 0.5) * 40.0);
+            var ship = world.Spawn();
+            ship.Position = new Vector3(MathF.Cos(angle) * radius, alt, MathF.Sin(angle) * radius);
+            orbitTable.Set(ship.Id, new OrbitShip
+            {
+                Angle = angle,
+                AngularSpeed = 0.08f + (float)(rng.NextDouble() * 0.16),
+                Radius = radius,
+                Altitude = alt
+            });
+        }
+
+        var shipModelHandle = content.LoadModelAsync("fleet://ship.glb").GetAwaiter().GetResult();
+        content.TryGetModel(shipModelHandle, out var shipModel);
+        content.TryGetMesh(shipModel!.Meshes[0], out var shipMesh);
+        fleetPass.Initialize(rhi, compiler, shipMesh!, world);
+
+        var cam = world.Spawn("FleetCam");
+        cam.Set(CameraData.CreatePrimary(Vector3.Zero));
+        var sun = world.Spawn("Sun");
+        sun.Set(DirectionalLightData.CreateDefault());
+
+        float yaw = 0.0f, pitch = 0.32f, dist = 145.0f;
+        bool userInteracted = false;
+
+        Console.WriteLine($"Live EVE-Fleet window running ({shipCount:N0} GPU-driven orbital ships)...");
+        host.RunWithWindow(dt =>
+        {
+            var input = platform.Input;
+            if (input.WasKeyPressed(KeyCode.Escape)) platform.Window.Dispose();
+            if (input.IsMouseButtonDown(MouseButton.Left))
+            {
+                userInteracted = true;
+                yaw -= input.MouseDelta.X * 0.008f;
+                pitch = System.Math.Clamp(pitch + input.MouseDelta.Y * 0.006f, -1.35f, 1.35f);
+            }
+            if (MathF.Abs(input.ScrollWheelDelta) > 0.001f)
+            {
+                dist = System.Math.Clamp(dist - input.ScrollWheelDelta * 8.0f, 12.0f, 320.0f);
+            }
+            if (!userInteracted) yaw += (float)dt * 0.12f;
+
+            cam.Position = new Vector3(
+                MathF.Sin(yaw) * MathF.Cos(pitch) * dist,
+                MathF.Sin(pitch) * dist,
+                MathF.Cos(yaw) * MathF.Cos(pitch) * dist);
+        });
+
+        fleetPass.Dispose(rhi);
     }
 
     private static async Task RunCpuSubmittedFleetAsync(string label, int shipCount, int maxDraws)
