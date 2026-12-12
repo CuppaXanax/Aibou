@@ -23,44 +23,70 @@ internal static partial class OutlineShader
     [ShaderEntry(ShaderStageKind.Vertex)]
     public static OutlineOutput OutlineVS(VSInput input, [SvVertexId] uint vertexId)
     {
-        VSOutput vertex = EvaluateVertexFactory(input, vertexId);
-        float distance = Length(vertex.WorldPos - frameConst.CameraPos.xyz);
-        float width = drawConst.Npr.w * vertex.Color.w * Clamp(distance * 0.15f, 0.4f, 3.0f);
+        Float3 localPos = input.Position;
+        Float3 prevLocalPos = localPos;
         Float3 localNormal = smoothedNormals[vertexId].xyz;
         if (Dot(localNormal, localNormal) < 0.0001f)
             localNormal = input.Normal;
         Float3 prevLocalNormal = localNormal;
+
         if (ShaderDefines.IsDefined("AIBOU_MORPH"))
         {
-            for (uint t = 0u; t < Min(drawConst.Reserved, 8u); t++)
+            if (vertexId < drawConst.MorphVertexCount)
             {
-                UInt4 indices = t < 4u ? frameConst.MorphIndices0 : frameConst.MorphIndices1;
-                uint target = indices[(int)(t & 3u)];
-                uint offset = (target * drawConst.MorphVertexCount + vertexId) * 2u + 1u;
-                Float4 weights = t < 4u ? frameConst.MorphWeightsCurr0 : frameConst.MorphWeightsCurr1;
-                Float4 previousWeights = t < 4u ? frameConst.MorphWeightsPrev0 : frameConst.MorphWeightsPrev1;
-                localNormal += morphDeltas[offset].xyz * weights[(int)(t & 3u)];
-                prevLocalNormal += morphDeltas[offset].xyz * previousWeights[(int)(t & 3u)];
+                uint count = Min(drawConst.Reserved, 8u);
+                for (uint t = 0u; t < count; t++)
+                {
+                    UInt4 indices = t < 4u ? frameConst.MorphIndices0 : frameConst.MorphIndices1;
+                    uint target = indices[(int)(t & 3u)];
+                    uint offset = (target * drawConst.MorphVertexCount + vertexId) * 2u;
+                    Float4 currWeights = t < 4u ? frameConst.MorphWeightsCurr0 : frameConst.MorphWeightsCurr1;
+                    Float4 prevWeights = t < 4u ? frameConst.MorphWeightsPrev0 : frameConst.MorphWeightsPrev1;
+                    float currWeight = currWeights[(int)(t & 3u)];
+                    float prevWeight = prevWeights[(int)(t & 3u)];
+                    Float3 posDelta = morphDeltas[offset].xyz;
+                    Float3 nrmDelta = morphDeltas[offset + 1u].xyz;
+                    localPos += posDelta * currWeight;
+                    prevLocalPos += posDelta * prevWeight;
+                    localNormal += nrmDelta * currWeight;
+                    prevLocalNormal += nrmDelta * prevWeight;
+                }
             }
         }
-        Float4x4 skin = ComputeSkinCurr(input.Bones, input.Weights, drawConst.BoneCount);
-        Float3 skinnedNormal = Mul(skin, new Float4(Normalize(localNormal), 0.0f)).xyz;
+
+        Float4x4 skinCurr = ComputeSkinCurr(input.Bones, input.Weights, drawConst.BoneCount);
+        Float4 worldPos = Mul(Mul(skinCurr, new Float4(localPos, 1.0f)), frameConst.World);
+        Float3 skinnedNormal = Mul(skinCurr, new Float4(Normalize(localNormal), 0.0f)).xyz;
         Float3 worldNormal = Normalize(Mul(new Float4(skinnedNormal, 0.0f), frameConst.World).xyz);
-        Float4x4 prevSkin = ComputeSkinPrev(input.Bones, input.Weights, drawConst.BoneCount);
-        Float3 prevSkinNormal = Mul(prevSkin, new Float4(Normalize(prevLocalNormal), 0.0f)).xyz;
-        Float3 prevWorldNormal = Normalize(Mul(new Float4(prevSkinNormal, 0.0f), frameConst.PrevWorld).xyz);
-        Float3 extruded = vertex.WorldPos + worldNormal * width;
+
+        float distance = Length(worldPos.xyz - frameConst.CameraPos.xyz);
+        float width = drawConst.Npr.w * input.Color.w * Clamp(distance * 0.15f, 0.4f, 3.0f);
+        Float3 extruded = worldPos.xyz + worldNormal * width;
+
+        Float4 currClip = Mul(new Float4(extruded, 1.0f), frameConst.ViewProj);
+        Float4 prevClip = currClip;
+        if (frameConst.LocalLightCounts.y <= 0.5f)
+        {
+            Float4x4 skinPrev = ComputeSkinPrev(input.Bones, input.Weights, drawConst.BoneCount);
+            Float4 prevWorldPos = Mul(Mul(skinPrev, new Float4(prevLocalPos, 1.0f)), frameConst.PrevWorld);
+            Float3 prevSkinNormal = Mul(skinPrev, new Float4(Normalize(prevLocalNormal), 0.0f)).xyz;
+            Float3 prevWorldNormal = Normalize(Mul(new Float4(prevSkinNormal, 0.0f), frameConst.PrevWorld).xyz);
+            prevClip = Mul(new Float4(prevWorldPos.xyz + prevWorldNormal * width, 1.0f), frameConst.PrevViewProj);
+        }
+
         OutlineOutput output = default;
-        output.Position = Mul(new Float4(extruded, 1.0f), frameConst.ViewProj);
-        output.CurrClip = output.Position;
-        output.PrevClip = vertex.PrevClip + Mul(new Float4(prevWorldNormal * width, 0.0f), frameConst.PrevViewProj);
+        output.Position = currClip;
+        output.CurrClip = currClip;
+        output.PrevClip = prevClip;
         output.Ink = (frameConst.OutlineColor.w > 0.5f
-            ? frameConst.OutlineColor.xyz : drawConst.ShadeColor.xyz * 0.25f) * vertex.Color.xyz;
+            ? frameConst.OutlineColor.xyz : drawConst.ShadeColor.xyz * 0.25f) * input.Color.xyz;
         output.WorldNormal = worldNormal;
         output.WorldPos = extruded;
         output.TexCoord = input.TexCoord;
         output.Alpha = drawConst.BaseColor.w;
-        output.FogFactor = vertex.FogFactor;
+        output.FogFactor = frameConst.FogParams.y > frameConst.FogParams.x
+            ? Saturate((distance - frameConst.FogParams.x) /
+                Max(frameConst.FogParams.y - frameConst.FogParams.x, 0.001f)) : 0.0f;
         return output;
     }
 
