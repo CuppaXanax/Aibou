@@ -652,7 +652,7 @@ public sealed class LightingTests
             Indices = [0u, 1u, 2u],
             Bounds = new BoundingBox(new(-1f, -1f, 0f), new(1f, 1f, 0f))
         });
-        var mat = content.RegisterMaterial(new AibouMaterial { Name = "Mat", BaseColorFactor = Vector4.One });
+        var mat = content.RegisterMaterial(new AibouMaterial { Name = "Mat", Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = Vector4.One } });
         renderer.Scene.AddInstance(mesh, mat, Matrix4x4.Identity);
 
         AllocationGate.AssertZeroTotalAllocations(() => host.RunFrames(1), warmupFrames: 15, measuredFrames: 30);

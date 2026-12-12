@@ -174,53 +174,61 @@ internal sealed class SceneDrawDispatcher : IDisposable
         cmd.SetTexture(Custom0TextureBindingSlot, matInst.Custom0Texture);
     }
 
-    private void EnsureMaterialTexturesBound(MaterialInstance matInst, AibouMaterial mat)
+    private void EnsureMaterialTexturesBound(MaterialInstance matInst)
     {
-        if (mat.BaseColorTexture.IsValid && !matInst.BaseColorTexture.IsValid)
+        var baseColor = matInst.GetAssetTexture(MaterialTextureSlot.BaseColor);
+        var normal = matInst.GetAssetTexture(MaterialTextureSlot.Normal);
+        var emissive = matInst.GetAssetTexture(MaterialTextureSlot.Emissive);
+        var metalRough = matInst.GetAssetTexture(MaterialTextureSlot.MetalRough);
+        var ramp = matInst.GetAssetTexture(MaterialTextureSlot.Ramp);
+        var ilm = matInst.GetAssetTexture(MaterialTextureSlot.Ilm);
+        var sdfFace = matInst.GetAssetTexture(MaterialTextureSlot.SdfFace);
+        var custom0 = matInst.GetAssetTexture(MaterialTextureSlot.Custom0);
+        if (baseColor.IsValid && !matInst.BaseColorTexture.IsValid)
         {
-            var tex = _uploader.EnsureTextureUploaded(mat.BaseColorTexture);
+            var tex = _uploader.EnsureTextureUploaded(baseColor);
             if (tex.IsValid)
                 matInst.SetTexture(MaterialTextureSlot.BaseColor, tex, _device.GetBindlessIndex(tex).Index);
         }
-        if (mat.NormalTexture.IsValid && !matInst.NormalTexture.IsValid)
+        if (normal.IsValid && !matInst.NormalTexture.IsValid)
         {
-            var tex = _uploader.EnsureTextureUploaded(mat.NormalTexture, colorTexture: false);
+            var tex = _uploader.EnsureTextureUploaded(normal, colorTexture: false);
             if (tex.IsValid)
                 matInst.SetTexture(MaterialTextureSlot.Normal, tex, _device.GetBindlessIndex(tex).Index);
         }
-        if (mat.EmissiveTexture.IsValid && !matInst.EmissiveTexture.IsValid)
+        if (emissive.IsValid && !matInst.EmissiveTexture.IsValid)
         {
-            var tex = _uploader.EnsureTextureUploaded(mat.EmissiveTexture);
+            var tex = _uploader.EnsureTextureUploaded(emissive);
             if (tex.IsValid)
                 matInst.SetTexture(MaterialTextureSlot.Emissive, tex, _device.GetBindlessIndex(tex).Index);
         }
-        if (mat.MetalRoughTexture.IsValid && !matInst.MetalRoughTexture.IsValid)
+        if (metalRough.IsValid && !matInst.MetalRoughTexture.IsValid)
         {
-            var tex = _uploader.EnsureTextureUploaded(mat.MetalRoughTexture, colorTexture: false);
+            var tex = _uploader.EnsureTextureUploaded(metalRough, colorTexture: false);
             if (tex.IsValid)
                 matInst.SetTexture(MaterialTextureSlot.MetalRough, tex, _device.GetBindlessIndex(tex).Index);
         }
-        if (mat.RampTexture.IsValid && !matInst.RampTexture.IsValid)
+        if (ramp.IsValid && !matInst.RampTexture.IsValid)
         {
-            var tex = _uploader.EnsureTextureUploaded(mat.RampTexture, generateMips: false);
+            var tex = _uploader.EnsureTextureUploaded(ramp, generateMips: false);
             if (tex.IsValid)
                 matInst.SetTexture(MaterialTextureSlot.Ramp, tex, _device.GetBindlessIndex(tex).Index);
         }
-        if (mat.IlmTexture.IsValid && !matInst.IlmTexture.IsValid)
+        if (ilm.IsValid && !matInst.IlmTexture.IsValid)
         {
-            var tex = _uploader.EnsureTextureUploaded(mat.IlmTexture, colorTexture: false);
+            var tex = _uploader.EnsureTextureUploaded(ilm, colorTexture: false);
             if (tex.IsValid)
                 matInst.SetTexture(MaterialTextureSlot.Ilm, tex, _device.GetBindlessIndex(tex).Index);
         }
-        if (mat.SdfFaceTexture.IsValid && !matInst.SdfFaceTexture.IsValid)
+        if (sdfFace.IsValid && !matInst.SdfFaceTexture.IsValid)
         {
-            var tex = _uploader.EnsureTextureUploaded(mat.SdfFaceTexture, colorTexture: false);
+            var tex = _uploader.EnsureTextureUploaded(sdfFace, colorTexture: false);
             if (tex.IsValid)
                 matInst.SetTexture(MaterialTextureSlot.SdfFace, tex, _device.GetBindlessIndex(tex).Index);
         }
-        if (mat.Custom0Texture.IsValid && !matInst.Custom0Texture.IsValid)
+        if (custom0.IsValid && !matInst.Custom0Texture.IsValid)
         {
-            var tex = _uploader.EnsureTextureUploaded(mat.Custom0Texture);
+            var tex = _uploader.EnsureTextureUploaded(custom0);
             if (tex.IsValid)
                 matInst.SetTexture(MaterialTextureSlot.Custom0, tex, _device.GetBindlessIndex(tex).Index);
         }
@@ -412,7 +420,7 @@ internal sealed class SceneDrawDispatcher : IDisposable
             {
                 if (!shadowOnly || (matInst.Features & ShaderFeatureFlags.AlphaTest) != 0)
                 {
-                    EnsureMaterialTexturesBound(matInst, mat);
+                    EnsureMaterialTexturesBound(matInst);
                     boundTex = matInst.BaseColorTexture;
                 }
 
@@ -478,17 +486,14 @@ internal sealed class SceneDrawDispatcher : IDisposable
             }
             else
             {
+                _content.TryGetMaterialFallback(inst.Material, out var fallback);
                 var rc = new DrawRootConstants
                 {
-                    BaseColor = mat.BaseColorFactor,
-                    ShadeColor = mat.MToonShadeColor,
-                    MaterialParams = new Vector4(
-                        mat.ShadingModel == MaterialShadingModel.MToon ? 1f : 0f,
-                        mat.MetallicFactor,
-                        mat.RoughnessFactor,
-                        mat.MToonShadingShift),
-                    MToonParams = new Vector4(mat.MToonShadingToony, mat.MToonRimFresnelPower, morph0, boneCount),
-                    RimColor = new Vector4(mat.MToonRimColor, mat.AlphaCutoff),
+                    BaseColor = fallback.BaseColor,
+                    ShadeColor = fallback.ShadeColor,
+                    MaterialParams = fallback.MaterialParams,
+                    MToonParams = new Vector4(fallback.MToonParams, morph0, boneCount),
+                    RimColor = new Vector4(fallback.RimColor.X, fallback.RimColor.Y, fallback.RimColor.Z, fallback.AlphaCutoff),
                     BaseColorTexIdx = uint.MaxValue
                 };
                 MemoryMarshal.Cast<DrawRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1)).CopyTo(_rootConstScratch);
@@ -563,7 +568,7 @@ internal sealed class SceneDrawDispatcher : IDisposable
                     if (!_content.TryGetMaterial(inst.Material, out AibouMaterial? material) || material is null) continue;
                     MaterialInstance mat = _materialRegistry.Resolve(inst.Material, material);
                     if (mat.RenderState.BlendMode != RhiBlendMode.Opaque || mat.Params.Npr.W <= 0.0001f) continue;
-                    EnsureMaterialTexturesBound(mat, material);
+                    EnsureMaterialTexturesBound(mat);
                     if (!_content.TryGetMesh(inst.Mesh, out AibouMesh? mesh) || mesh is null) continue;
                     if (_frameDrawCursor >= _maxDrawsPerFrame) { DrawsDroppedLastFrame++; continue; }
                     if (!_meshCache.TryGetValue(inst.Mesh.Id, out GpuMeshRecord gpuMesh))
@@ -763,7 +768,7 @@ internal sealed class SceneDrawDispatcher : IDisposable
             }
 
             var matInst = _materialRegistry.Resolve(inst.Material, mat);
-            EnsureMaterialTexturesBound(matInst, mat);
+            EnsureMaterialTexturesBound(matInst);
 
             var fcbUpload = new FrameConstantUploadBlock
             {
@@ -1043,7 +1048,7 @@ internal sealed class SceneDrawDispatcher : IDisposable
                 bool alphaTest = matInst is not null && (matInst.Features & ShaderFeatureFlags.AlphaTest) != 0;
                 if (alphaTest && matInst is not null)
                 {
-                    EnsureMaterialTexturesBound(matInst, mat);
+                    EnsureMaterialTexturesBound(matInst);
                 }
 
                 var fcbUpload = new FrameConstantUploadBlock
@@ -1225,7 +1230,7 @@ internal sealed class SceneDrawDispatcher : IDisposable
             MaterialInstance? matInst = _materialRegistry?.Resolve(inst.Material, mat);
             if (matInst is not null)
             {
-                EnsureMaterialTexturesBound(matInst, mat);
+                EnsureMaterialTexturesBound(matInst);
             }
 
             var fcbUpload = new FrameConstantUploadBlock
@@ -1289,11 +1294,12 @@ internal sealed class SceneDrawDispatcher : IDisposable
             else
             {
                 uint baseTexBindless = boundTex.IsValid ? _device.GetBindlessIndex(boundTex).Index : uint.MaxValue;
+                _content.TryGetMaterialFallback(inst.Material, out var fallback);
                 var rc = new DrawRootConstants
                 {
-                    BaseColor = mat.BaseColorFactor,
+                    BaseColor = fallback.BaseColor,
                     MToonParams = new Vector4(0f, 0f, morph0, boneCount),
-                    RimColor = new Vector4(0f, 0f, 0f, mat.AlphaCutoff),
+                    RimColor = new Vector4(0f, 0f, 0f, fallback.AlphaCutoff),
                     BaseColorTexIdx = baseTexBindless
                 };
                 MemoryMarshal.Cast<DrawRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1)).CopyTo(_rootConstScratch);

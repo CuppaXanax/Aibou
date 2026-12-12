@@ -124,10 +124,7 @@ public sealed class MultiViewStencilRendererTests
             ]
         });
         var mat = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "MorphRed", ShadingModel = MaterialShadingModel.Unlit,
-            BaseColorFactor = new Vector4(1f, 0f, 0f, 1f)
-        });
+        { Name = "MorphRed", ShadingModel = MaterialShadingModel.Unlit, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(1f, 0f, 0f, 1f) } });
         renderer.Scene.Camera = MaterialShaderE2ETests.MakeCamera(new Vector3(0, 0, 3), Vector3.Zero);
         renderer.Scene.AddInstance(mesh, mat, Matrix4x4.Identity, deformation: new DeformationHandle(1));
         host.RunFrames(2);
@@ -244,8 +241,8 @@ public sealed class MultiViewStencilRendererTests
         // Layer 2 (bit 1): Portal destination bright red wall at z=0.5 (closer, masked strictly to stencil == 1)
         var blueQuad = content.RegisterMesh(CreateQuadMesh(4.0f, 0.0f));
         var redQuad = content.RegisterMesh(CreateQuadMesh(4.0f, 0.5f));
-        var blueMat = content.RegisterMaterial(new AibouMaterial { Name = "Blue", BaseColorFactor = new(0.1f, 0.2f, 1.0f, 1f), EmissiveFactor = new(0.05f, 0.1f, 0.9f) });
-        var redMat = content.RegisterMaterial(new AibouMaterial { Name = "Red", BaseColorFactor = new(1.0f, 0.1f, 0.1f, 1f), EmissiveFactor = new(0.95f, 0.05f, 0.05f) });
+        var blueMat = content.RegisterMaterial(new AibouMaterial { Name = "Blue", Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new(0.1f, 0.2f, 1.0f, 1f), [MaterialParameterNames.Emissive] = new Vector4(0.05f, 0.1f, 0.9f, 0f) } });
+        var redMat = content.RegisterMaterial(new AibouMaterial { Name = "Red", Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new(1.0f, 0.1f, 0.1f, 1f), [MaterialParameterNames.Emissive] = new Vector4(0.95f, 0.05f, 0.05f, 0f) } });
 
         renderer.Scene.AddInstance(blueQuad, blueMat, Matrix4x4.Identity, viewMask: 1u << 0);
         renderer.Scene.AddInstance(redQuad, redMat, Matrix4x4.Identity, viewMask: 1u << 1);
@@ -292,7 +289,7 @@ public sealed class MultiViewStencilRendererTests
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
 
         var quad = content.RegisterMesh(CreateQuadMesh(1.0f, 0f));
-        var mat = content.RegisterMaterial(new AibouMaterial { Name = "Default", BaseColorFactor = Vector4.One });
+        var mat = content.RegisterMaterial(new AibouMaterial { Name = "Default", Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = Vector4.One } });
         renderer.Scene.AddInstance(quad, mat, Matrix4x4.Identity);
 
         renderer.Scene.Camera.ViewportWidth = 128;
@@ -339,8 +336,8 @@ public sealed class MultiViewStencilRendererTests
         };
 
         var skinnedQuad = content.RegisterMesh(CreateQuadMesh(0.75f, 0f, skinned: true));
-        var redMat = content.RegisterMaterial(new AibouMaterial { Name = "SkinRed", BaseColorFactor = new(1, 0, 0, 1), EmissiveFactor = new(0.95f, 0.05f, 0.05f) });
-        var greenMat = content.RegisterMaterial(new AibouMaterial { Name = "SkinGreen", BaseColorFactor = new(0, 1, 0, 1), EmissiveFactor = new(0.05f, 0.95f, 0.05f) });
+        var redMat = content.RegisterMaterial(new AibouMaterial { Name = "SkinRed", Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new(1, 0, 0, 1), [MaterialParameterNames.Emissive] = new Vector4(0.95f, 0.05f, 0.05f, 0f) } });
+        var greenMat = content.RegisterMaterial(new AibouMaterial { Name = "SkinGreen", Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new(0, 1, 0, 1), [MaterialParameterNames.Emissive] = new Vector4(0.05f, 0.95f, 0.05f, 0f) } });
 
         // Both instances share the exact same world matrix (Identity); only their partitioned bone palettes move them left vs. right!
         renderer.Scene.AddInstance(skinnedQuad, redMat, Matrix4x4.Identity, deformation: new DeformationHandle(1));
@@ -395,7 +392,7 @@ public sealed class MultiViewStencilRendererTests
         renderer.Scene.SunLight = new DirectionalLight { Direction = new Vector3(0, -1, 0), Color = Vector3.Zero, Intensity = 0f };
 
         var wall = content.RegisterMesh(CreateQuadMesh(3.5f, 0f));
-        var whiteMat = content.RegisterMaterial(new AibouMaterial { Name = "WhiteWall", BaseColorFactor = Vector4.One, RoughnessFactor = 0.9f });
+        var whiteMat = content.RegisterMaterial(new AibouMaterial { Name = "WhiteWall", Scalars = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.Roughness] = 0.9f }, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = Vector4.One } });
         renderer.Scene.AddInstance(wall, whiteMat, Matrix4x4.Identity);
 
         host.RunFrames(4);

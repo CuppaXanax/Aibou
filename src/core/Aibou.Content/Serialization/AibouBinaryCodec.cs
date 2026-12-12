@@ -13,6 +13,87 @@ public static class AibouBinaryCodec
     private const uint Magic = 0x55424941; // "AIBU"
     public const ushort CurrentSchemaVersion = 1;
 
+    /// <summary>
+    /// Writes a named-parameter material asset in schema version one.
+    /// </summary>
+    /// <param name="stream">Destination binary stream.</param>
+    /// <param name="material">Material to serialize.</param>
+    public static void WriteMaterial(Stream stream, AibouMaterial material)
+    {
+        using var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true);
+        writer.Write(Magic);
+        writer.Write(CurrentSchemaVersion);
+        writer.Write((byte)3);
+        writer.Write(material.Name);
+        writer.Write((int)material.ShadingModel);
+        writer.Write(material.ShaderTemplate is not null);
+        if (material.ShaderTemplate is not null) writer.Write(material.ShaderTemplate);
+        writer.Write((int)material.BlendMode);
+        writer.Write(material.CullMode.HasValue);
+        if (material.CullMode.HasValue) writer.Write((int)material.CullMode.Value);
+        writer.Write(material.DoubleSided);
+        writer.Write(material.AlphaCutoff);
+        writer.Write(material.FeatureOverrides?.Length ?? 0);
+        if (material.FeatureOverrides is not null)
+            foreach (string feature in material.FeatureOverrides) writer.Write(feature);
+        writer.Write(material.Scalars.Count);
+        foreach (var (name, value) in material.Scalars) { writer.Write(name); writer.Write(value); }
+        writer.Write(material.Vectors.Count);
+        foreach (var (name, value) in material.Vectors)
+        {
+            writer.Write(name);
+            writer.Write(value.X); writer.Write(value.Y); writer.Write(value.Z); writer.Write(value.W);
+        }
+        writer.Write(material.Textures.Count);
+        foreach (var (name, value) in material.Textures) { writer.Write(name); writer.Write(value.Id); }
+    }
+
+    /// <summary>
+    /// Reads a named-parameter material asset in schema version one.
+    /// </summary>
+    /// <param name="stream">Source binary stream.</param>
+    /// <returns>The reconstructed material.</returns>
+    public static AibouMaterial ReadMaterial(Stream stream)
+    {
+        using var reader = new BinaryReader(stream, System.Text.Encoding.UTF8, leaveOpen: true);
+        if (reader.ReadUInt32() != Magic) throw new InvalidDataException("Invalid .aiboubin magic header.");
+        ushort version = reader.ReadUInt16();
+        if (version != CurrentSchemaVersion) throw new InvalidDataException($"Unsupported .aiboubin schema version {version}.");
+        if (reader.ReadByte() != 3) throw new InvalidDataException("Expected Material asset type (3).");
+        string name = reader.ReadString();
+        var shading = (MaterialShadingModel)reader.ReadInt32();
+        string? shader = reader.ReadBoolean() ? reader.ReadString() : null;
+        var blend = (MaterialBlendMode)reader.ReadInt32();
+        MaterialCullMode? cull = reader.ReadBoolean() ? (MaterialCullMode)reader.ReadInt32() : null;
+        bool doubleSided = reader.ReadBoolean();
+        float cutoff = reader.ReadSingle();
+        int featureCount = ReadParameterCount(reader);
+        var features = new string[featureCount];
+        for (int i = 0; i < featureCount; i++) features[i] = reader.ReadString();
+        var material = new AibouMaterial
+        {
+            Name = name, ShadingModel = shading, ShaderTemplate = shader, BlendMode = blend,
+            CullMode = cull, DoubleSided = doubleSided, AlphaCutoff = cutoff,
+            FeatureOverrides = featureCount > 0 ? features : null
+        };
+        int scalarCount = ReadParameterCount(reader);
+        for (int i = 0; i < scalarCount; i++) material.SetScalar(reader.ReadString(), reader.ReadSingle());
+        int vectorCount = ReadParameterCount(reader);
+        for (int i = 0; i < vectorCount; i++)
+            material.SetVector(reader.ReadString(), new Vector4(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle()));
+        int textureCount = ReadParameterCount(reader);
+        for (int i = 0; i < textureCount; i++)
+            material.SetTexture(reader.ReadString(), new AssetHandle<AibouTexture>(reader.ReadUInt32()));
+        return material;
+    }
+
+    private static int ReadParameterCount(BinaryReader reader)
+    {
+        int count = reader.ReadInt32();
+        if (count < 0 || count > 100_000) throw new InvalidDataException("Invalid material parameter count.");
+        return count;
+    }
+
     /// <summary>Writes a skeleton including duplicate joint pose bindings.</summary>
     /// <param name="stream">Destination binary stream.</param>
     /// <param name="skeleton">Skeleton to serialize.</param>

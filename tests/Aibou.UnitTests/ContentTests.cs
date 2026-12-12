@@ -13,6 +13,24 @@ namespace Aibou.UnitTests;
 public sealed class ContentTests
 {
     [Fact]
+    public void RegisterMaterial_CachesFallbackParametersBeforeRendering()
+    {
+        using var host = AibouHostBuilder.Create().AddContentSystem().Build();
+        host.Start();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        var material = new AibouMaterial();
+        material.SetVector(MaterialParameterNames.BaseColor, new Vector4(0.2f, 0.4f, 0.6f, 1f));
+        material.SetScalar(MaterialParameterNames.Metallic, 0.7f);
+        var handle = content.RegisterMaterial(material);
+        material.SetVector(MaterialParameterNames.BaseColor, Vector4.Zero);
+        material.SetScalar(MaterialParameterNames.Metallic, 0f);
+
+        Assert.True(content.TryGetMaterialFallback(handle, out var cached));
+        Assert.Equal(new Vector4(0.2f, 0.4f, 0.6f, 1f), cached.BaseColor);
+        Assert.Equal(0.7f, cached.MaterialParams.Y);
+    }
+
+    [Fact]
     public void RetroTexturePolicy_QuantizesRegisteredTexturesAndStpAlpha()
     {
         using var host = AibouHostBuilder.Create()
@@ -92,6 +110,9 @@ public sealed class ContentTests
         Assert.Equal(3, pbrPkg.Meshes[0].Lods.Length);
         Assert.NotEmpty(pbrPkg.Meshes[0].Lods[0].Meshlets);
         Assert.Equal(MaterialShadingModel.PbrMetallicRoughness, pbrPkg.Materials[0].ShadingModel);
+        Assert.Equal(0.28f, pbrPkg.Materials[0].GetScalar(MaterialParameterNames.Roughness));
+        Assert.Equal(new Vector4(0.92f, 0.74f, 0.36f, 1f),
+            pbrPkg.Materials[0].GetVector(MaterialParameterNames.BaseColor));
 
         // .aiboubin binary codec round-trip + bad magic rejection
         using var cooked = new MemoryStream();
@@ -108,6 +129,7 @@ public sealed class ContentTests
         using var vrmStream = new MemoryStream(SampleAssetGenerator.GenerateVrm1HumanoidAvatar());
         var vrmPkg = await importer.ImportModelAsync("avatar.vrm", vrmStream);
         Assert.Equal(MaterialShadingModel.MToon, vrmPkg.Materials[0].ShadingModel);
+        Assert.True(vrmPkg.Materials[0].Vectors.ContainsKey(MaterialParameterNames.ShadeColor));
         Assert.NotNull(vrmPkg.Skeleton);
         Assert.Equal(4, vrmPkg.Skeleton!.Joints.Length);
         Assert.True(vrmPkg.ExpressionMorphMap.ContainsKey("happy"));

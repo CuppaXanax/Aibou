@@ -115,14 +115,14 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
         {
             foreach (var mat in matsEl.EnumerateArray())
             {
-                pkg.Materials.Add(ParseMaterial(mat, textureIndexToPkgIndex, out int baseTexPkgIdx));
-                pkg.MaterialBaseTextureIndices.Add(baseTexPkgIdx);
+                pkg.Materials.Add(ParseMaterial(mat, textureIndexToPkgIndex, out var materialTextures));
+                pkg.MaterialTextureIndices.Add(materialTextures);
             }
         }
         if (pkg.Materials.Count == 0)
         {
             pkg.Materials.Add(new AibouMaterial { Name = "DefaultPBR" });
-            pkg.MaterialBaseTextureIndices.Add(-1);
+            pkg.MaterialTextureIndices.Add(new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase));
         }
 
         // 2. Parse Meshes (Vertices, Indices, Skinning attributes, Morph targets, per-primitive material)
@@ -262,9 +262,9 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
         return pkg;
     }
 
-    private static AibouMaterial ParseMaterial(JsonElement mat, Dictionary<int, int> textureIndexToPkgIndex, out int baseTexturePkgIndex)
+    private static AibouMaterial ParseMaterial(JsonElement mat, Dictionary<int, int> textureIndexToPkgIndex, out Dictionary<string, int> materialTextures)
     {
-        baseTexturePkgIndex = -1;
+        materialTextures = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         string name = mat.TryGetProperty("name", out var n) ? n.GetString() ?? "Material" : "Material";
         Vector4 baseColor = Vector4.One;
         float metallic = 0.0f;
@@ -297,9 +297,29 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
                 bct.TryGetProperty("index", out var bctIdx) &&
                 textureIndexToPkgIndex.TryGetValue(bctIdx.GetInt32(), out int resolvedTex))
             {
-                baseTexturePkgIndex = resolvedTex;
+                materialTextures[MaterialParameterNames.BaseColor] = resolvedTex;
             }
+            if (pbr.TryGetProperty("metallicRoughnessTexture", out var mrt) &&
+                mrt.TryGetProperty("index", out var mrtIdx) &&
+                textureIndexToPkgIndex.TryGetValue(mrtIdx.GetInt32(), out int metalRoughTex))
+                materialTextures[MaterialParameterNames.MetalRough] = metalRoughTex;
         }
+        if (mat.TryGetProperty("normalTexture", out var nt) &&
+            nt.TryGetProperty("index", out var ntIdx) &&
+            textureIndexToPkgIndex.TryGetValue(ntIdx.GetInt32(), out int normalTex))
+            materialTextures[MaterialParameterNames.Normal] = normalTex;
+        if (mat.TryGetProperty("emissiveTexture", out var et) &&
+            et.TryGetProperty("index", out var etIdx) &&
+            textureIndexToPkgIndex.TryGetValue(etIdx.GetInt32(), out int emissiveTex))
+            materialTextures[MaterialParameterNames.Emissive] = emissiveTex;
+
+        float normalScale = mat.TryGetProperty("normalTexture", out var normalInfo) &&
+            normalInfo.TryGetProperty("scale", out var scale) ? scale.GetSingle() : 1f;
+        float occlusionStrength = mat.TryGetProperty("occlusionTexture", out var occlusionInfo) &&
+            occlusionInfo.TryGetProperty("strength", out var strength) ? strength.GetSingle() : 1f;
+        Vector4 emissiveColor = Vector4.Zero;
+        if (mat.TryGetProperty("emissiveFactor", out var emissiveFactor) && emissiveFactor.GetArrayLength() == 3)
+            emissiveColor = new Vector4(emissiveFactor[0].GetSingle(), emissiveFactor[1].GetSingle(), emissiveFactor[2].GetSingle(), 0f);
 
         MaterialShadingModel shadingModel = MaterialShadingModel.PbrMetallicRoughness;
         Vector4 shadeColor = new(baseColor.X * 0.65f, baseColor.Y * 0.6f, baseColor.Z * 0.72f, 1f);
@@ -308,8 +328,14 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
         Vector3 rimColor = new(0.85f, 0.9f, 1.0f);
         float rimPower = 3.0f;
         float outlineWidth = 0.0f;
+        float emissiveStrength = 1f;
 
         if (mat.TryGetProperty("extensions", out var ext) &&
+            ext.TryGetProperty("KHR_materials_emissive_strength", out var emissiveExtension) &&
+            emissiveExtension.TryGetProperty("emissiveStrength", out var emission))
+            emissiveStrength = emission.GetSingle();
+
+        if (mat.TryGetProperty("extensions", out ext) &&
             ext.TryGetProperty("VRMC_materials_mtoon", out var mtoon))
         {
             shadingModel = MaterialShadingModel.MToon;
@@ -327,15 +353,25 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
         {
             Name = name,
             ShadingModel = shadingModel,
-            BaseColorFactor = baseColor,
-            MetallicFactor = metallic,
-            RoughnessFactor = roughness,
-            MToonShadeColor = shadeColor,
-            MToonShadingShift = shadingShift,
-            MToonShadingToony = shadingToony,
-            MToonRimColor = rimColor,
-            MToonRimFresnelPower = rimPower,
-            MToonOutlineWidth = outlineWidth,
+            Vectors = new(StringComparer.OrdinalIgnoreCase)
+            {
+                [MaterialParameterNames.BaseColor] = baseColor,
+                [MaterialParameterNames.ShadeColor] = shadeColor,
+                [MaterialParameterNames.RimColor] = new Vector4(rimColor, 0f),
+                [MaterialParameterNames.Emissive] = emissiveColor
+            },
+            Scalars = new(StringComparer.OrdinalIgnoreCase)
+            {
+                [MaterialParameterNames.Metallic] = metallic,
+                [MaterialParameterNames.Roughness] = roughness,
+                [MaterialParameterNames.NormalScale] = normalScale,
+                [MaterialParameterNames.OcclusionStrength] = occlusionStrength,
+                [MaterialParameterNames.EmissiveStrength] = emissiveStrength,
+                [MaterialParameterNames.ShadeShift] = shadingShift,
+                [MaterialParameterNames.Toony] = shadingToony,
+                [MaterialParameterNames.RimPower] = rimPower,
+                [MaterialParameterNames.OutlineWidth] = outlineWidth
+            },
             AlphaCutoff = alphaCutoff,
             DoubleSided = doubleSided
         };

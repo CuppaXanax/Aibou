@@ -57,10 +57,22 @@ public sealed class MaterialAssetDto
     public MaterialParamsDto? Params { get; set; }
 
     /// <summary>
+    /// Gets or sets named scalar shader parameters.
+    /// </summary>
+    [JsonPropertyName("scalars")]
+    public Dictionary<string, float>? Scalars { get; set; }
+
+    /// <summary>
+    /// Gets or sets named vector shader parameters (four components each).
+    /// </summary>
+    [JsonPropertyName("vectors")]
+    public Dictionary<string, float[]>? Vectors { get; set; }
+
+    /// <summary>
     /// Gets or sets the relative or absolute texture URIs bound by this material.
     /// </summary>
     [JsonPropertyName("textures")]
-    public MaterialTexturesDto? Textures { get; set; }
+    public Dictionary<string, string>? Textures { get; set; }
 
     /// <summary>
     /// Gets or sets optional custom scalar parameters keyed by parameter name.

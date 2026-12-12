@@ -116,21 +116,11 @@ public sealed class MaterialShaderE2ETests
         var content = host.Services.GetRequiredService<ContentManager>();
         renderer.Scene.Camera = MakeCamera(new Vector3(0f, 0f, 3f), Vector3.Zero);
         var opaque = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "CharacterSkin", ShadingModel = MaterialShadingModel.Unlit,
-            BaseColorFactor = new Vector4(0.95f, 0.1f, 0.05f, 1f)
-        });
+        { Name = "CharacterSkin", ShadingModel = MaterialShadingModel.Unlit, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0.95f, 0.1f, 0.05f, 1f) } });
         var hair = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "CharacterHair", ShadingModel = MaterialShadingModel.Unlit,
-            BaseColorFactor = new Vector4(0.1f, 0.05f, 0.05f, 1f)
-        });
+        { Name = "CharacterHair", ShadingModel = MaterialShadingModel.Unlit, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0.1f, 0.05f, 0.05f, 1f) } });
         var glass = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "CharacterTransparent", ShadingModel = MaterialShadingModel.Unlit,
-            BaseColorFactor = new Vector4(0.1f, 0.2f, 0.9f, 0.5f),
-            BlendMode = MaterialBlendMode.AlphaBlend
-        });
+        { Name = "CharacterTransparent", ShadingModel = MaterialShadingModel.Unlit, BlendMode = MaterialBlendMode.AlphaBlend, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0.1f, 0.2f, 0.9f, 0.5f) } });
         Assert.True(content.TryGetMaterial(opaque, out var skinAsset));
         Assert.True(content.TryGetMaterial(hair, out var hairAsset));
         renderer.Materials!.Resolve(opaque, skinAsset!).OutlineWidth = 0.02f;
@@ -185,10 +175,7 @@ public sealed class MaterialShaderE2ETests
         for (int i = 0; i < mesh.Vertices.Length; i++)
             mesh.Vertices[i].BoneIndex0 = 199;
         var red = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "Bone199", ShadingModel = MaterialShadingModel.Unlit,
-            BaseColorFactor = new Vector4(0.95f, 0.05f, 0.05f, 1f)
-        });
+        { Name = "Bone199", ShadingModel = MaterialShadingModel.Unlit, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0.95f, 0.05f, 0.05f, 1f) } });
         renderer.Scene.AddInstance(content.RegisterMesh(mesh), red, Matrix4x4.Identity,
             deformation: new DeformationHandle(1));
         host.RunFrames(2);
@@ -328,16 +315,9 @@ public sealed class MaterialShaderE2ETests
         renderer.Scene.SunLight.Direction = Vector3.Normalize(new Vector3(-0.8f, 0f, -1f));
         renderer.Scene.SunLight.Intensity = 3f;
         var face = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "FaceReceiver", ShadingModel = MaterialShadingModel.MToon,
-            BaseColorFactor = new Vector4(1f, 0.9f, 0.8f, 1f),
-            MToonShadeColor = new Vector4(0.08f, 0.04f, 0.03f, 1f)
-        });
+        { Name = "FaceReceiver", ShadingModel = MaterialShadingModel.MToon, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(1f, 0.9f, 0.8f, 1f), [MaterialParameterNames.ShadeColor] = new Vector4(0.08f, 0.04f, 0.03f, 1f) } });
         var hair = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "HairCaster", ShadingModel = MaterialShadingModel.Unlit,
-            BaseColorFactor = new Vector4(0.1f, 0.1f, 0.1f, 1f)
-        });
+        { Name = "HairCaster", ShadingModel = MaterialShadingModel.Unlit, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0.1f, 0.1f, 0.1f, 1f) } });
         Assert.True(content.TryGetMaterial(face, out AibouMaterial? faceAsset));
         Assert.True(content.TryGetMaterial(hair, out AibouMaterial? hairAsset));
         var faceInstance = renderer.Materials!.Resolve(face, faceAsset!);
@@ -388,15 +368,9 @@ public sealed class MaterialShaderE2ETests
         var content = host.Services.GetRequiredService<ContentManager>();
         renderer.Scene.Camera = MakeCamera(new Vector3(0f, 0f, 3f), Vector3.Zero);
         var hair = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "MaskedHair", ShadingModel = MaterialShadingModel.Unlit,
-            BaseColorFactor = new Vector4(0.9f, 0.1f, 0.1f, 1f)
-        });
+        { Name = "MaskedHair", ShadingModel = MaterialShadingModel.Unlit, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0.9f, 0.1f, 0.1f, 1f) } });
         var eyes = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "ThroughHairEyes", ShadingModel = MaterialShadingModel.Unlit,
-            BaseColorFactor = new Vector4(0.1f, 0.1f, 0.9f, 1f)
-        });
+        { Name = "ThroughHairEyes", ShadingModel = MaterialShadingModel.Unlit, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0.1f, 0.1f, 0.9f, 1f) } });
         Assert.True(content.TryGetMaterial(hair, out AibouMaterial? hairAsset));
         Assert.True(content.TryGetMaterial(eyes, out AibouMaterial? eyesAsset));
         renderer.Materials!.Resolve(hair, hairAsset!).ConfigureHairMask();
@@ -425,20 +399,11 @@ public sealed class MaterialShaderE2ETests
         var content = host.Services.GetRequiredService<ContentManager>();
         renderer.Scene.Camera = MakeCamera(new Vector3(0f, 0f, 3f), Vector3.Zero);
         var hair = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "DepthHair", ShadingModel = MaterialShadingModel.Unlit,
-            BaseColorFactor = new Vector4(0.9f, 0.1f, 0.1f, 1f)
-        });
+        { Name = "DepthHair", ShadingModel = MaterialShadingModel.Unlit, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0.9f, 0.1f, 0.1f, 1f) } });
         var face = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "DepthFace", ShadingModel = MaterialShadingModel.Unlit,
-            BaseColorFactor = new Vector4(0.9f, 0.8f, 0.6f, 1f)
-        });
+        { Name = "DepthFace", ShadingModel = MaterialShadingModel.Unlit, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0.9f, 0.8f, 0.6f, 1f) } });
         var eyes = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "DepthEyes", ShadingModel = MaterialShadingModel.Unlit,
-            BaseColorFactor = new Vector4(0.05f, 0.1f, 0.95f, 1f)
-        });
+        { Name = "DepthEyes", ShadingModel = MaterialShadingModel.Unlit, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0.05f, 0.1f, 0.95f, 1f) } });
         Assert.True(content.TryGetMaterial(hair, out var hairAsset));
         Assert.True(content.TryGetMaterial(eyes, out var eyeAsset));
         renderer.Materials!.Resolve(hair, hairAsset!).ConfigureHairMask();
@@ -467,21 +432,11 @@ public sealed class MaterialShaderE2ETests
         renderer.Scene.Camera = MakeCamera(new Vector3(0f, 0f, 3f), Vector3.Zero);
         renderer.Scene.SunLight.Intensity = 4f;
         var face = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "RimFace", ShadingModel = MaterialShadingModel.Unlit,
-            BaseColorFactor = new Vector4(0.35f, 0.3f, 0.3f, 1f)
-        });
+        { Name = "RimFace", ShadingModel = MaterialShadingModel.Unlit, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0.35f, 0.3f, 0.3f, 1f) } });
         var hair = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "RimHair", ShadingModel = MaterialShadingModel.MToon,
-            BaseColorFactor = new Vector4(0.04f, 0.04f, 0.04f, 1f),
-            MToonRimColor = new Vector3(1f, 1f, 1f)
-        });
+        { Name = "RimHair", ShadingModel = MaterialShadingModel.MToon, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0.04f, 0.04f, 0.04f, 1f), [MaterialParameterNames.RimColor] = new Vector4(1f, 1f, 1f, 0f) } });
         var eyes = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "RimEyes", ShadingModel = MaterialShadingModel.Unlit,
-            BaseColorFactor = new Vector4(0.05f, 0.05f, 1f, 1f)
-        });
+        { Name = "RimEyes", ShadingModel = MaterialShadingModel.Unlit, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0.05f, 0.05f, 1f, 1f) } });
         Assert.True(content.TryGetMaterial(hair, out var hairAsset));
         Assert.True(content.TryGetMaterial(eyes, out var eyeAsset));
         var hairInstance = renderer.Materials!.Resolve(hair, hairAsset!);
@@ -521,15 +476,9 @@ public sealed class MaterialShaderE2ETests
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         var content = host.Services.GetRequiredService<ContentManager>();
         var hair = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "RearHair", ShadingModel = MaterialShadingModel.Unlit,
-            BaseColorFactor = new Vector4(0.9f, 0.1f, 0.1f, 1f), DoubleSided = true
-        });
+        { Name = "RearHair", ShadingModel = MaterialShadingModel.Unlit, DoubleSided = true, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0.9f, 0.1f, 0.1f, 1f) } });
         var eyes = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "RearEyes", ShadingModel = MaterialShadingModel.Unlit,
-            BaseColorFactor = new Vector4(0.1f, 0.1f, 0.9f, 1f), DoubleSided = true
-        });
+        { Name = "RearEyes", ShadingModel = MaterialShadingModel.Unlit, DoubleSided = true, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0.1f, 0.1f, 0.9f, 1f) } });
         Assert.True(content.TryGetMaterial(hair, out AibouMaterial? hairAsset));
         Assert.True(content.TryGetMaterial(eyes, out AibouMaterial? eyesAsset));
         renderer.Materials!.Resolve(hair, hairAsset!).ConfigureHairMask();
@@ -561,10 +510,7 @@ public sealed class MaterialShaderE2ETests
         renderer.Scene.FogStart = 3.05f;
         renderer.Scene.FogEnd = 3.2f;
         var red = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "FogVertexProbe", ShadingModel = MaterialShadingModel.Unlit,
-            BaseColorFactor = new Vector4(0.9f, 0.1f, 0.1f, 1f)
-        });
+        { Name = "FogVertexProbe", ShadingModel = MaterialShadingModel.Unlit, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0.9f, 0.1f, 0.1f, 1f) } });
         renderer.Scene.AddInstance(content.RegisterMesh(CreateVerticalQuad(1.8f, 1.8f)), red, Matrix4x4.Identity);
         host.RunFrames(2);
         byte[] fogged = ReadBackbuffer(host, out uint width, out _);
@@ -588,10 +534,7 @@ public sealed class MaterialShaderE2ETests
         renderer.Scene.RetroDitherLevels = 31f;
         renderer.Scene.RetroFeedbackStrength = 0f;
         var bright = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "DacFilterEdge", ShadingModel = MaterialShadingModel.Unlit,
-            BaseColorFactor = Vector4.One
-        });
+        { Name = "DacFilterEdge", ShadingModel = MaterialShadingModel.Unlit, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = Vector4.One } });
         renderer.Scene.AddInstance(content.RegisterMesh(CreateVerticalQuad(1.2f, 1.8f)), bright,
             Matrix4x4.CreateTranslation(-0.6f, 0f, 0f));
         host.RunFrames(2);
@@ -842,34 +785,13 @@ public sealed class MaterialShaderE2ETests
         var cutoutTexHandle = content.RegisterTexture(new AibouTexture { Width = 4, Height = 4, RgbaPixels = cutoutTexBytes });
 
         var opaqueMat = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "Opaque",
-            BaseColorFactor = new Vector4(0.5f, 0.5f, 0.5f, 1f),
-            RoughnessFactor = 0.8f
-        });
+        { Name = "Opaque", Scalars = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.Roughness] = 0.8f }, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0.5f, 0.5f, 0.5f, 1f) } });
         var cutoutMat = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "Cutout",
-            BaseColorFactor = new Vector4(0.9f, 0.9f, 0.1f, 1f),
-            BaseColorTexture = cutoutTexHandle,
-            BlendMode = MaterialBlendMode.Opaque,
-            AlphaCutoff = 0.5f
-        });
+        { Name = "Cutout", BlendMode = MaterialBlendMode.Opaque, AlphaCutoff = 0.5f, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0.9f, 0.9f, 0.1f, 1f) }, Textures = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = cutoutTexHandle } });
         var emissiveMat = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "Emissive",
-            BaseColorFactor = new Vector4(0.5f, 0.5f, 0.5f, 1f),
-            EmissiveFactor = new Vector3(1.5f, 1.5f, 1.5f),
-            EmissiveStrength = 1.0f,
-            RoughnessFactor = 0.8f
-        });
+        { Name = "Emissive", Scalars = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.EmissiveStrength] = 1.0f, [MaterialParameterNames.Roughness] = 0.8f }, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0.5f, 0.5f, 0.5f, 1f), [MaterialParameterNames.Emissive] = new Vector4(1.5f, 1.5f, 1.5f, 0f) } });
         var unlitMat = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "Unlit",
-            ShaderTemplate = ShaderLibrary.UnlitTemplateName,
-            ShadingModel = MaterialShadingModel.Unlit,
-            BaseColorFactor = new Vector4(0.25f, 0.75f, 0.5f, 1f)
-        });
+        { Name = "Unlit", ShaderTemplate = ShaderLibrary.UnlitTemplateName, ShadingModel = MaterialShadingModel.Unlit, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0.25f, 0.75f, 0.5f, 1f) } });
 
         renderer.Scene.AddInstance(quad, opaqueMat, Matrix4x4.CreateTranslation(-1.5f, 0f, 0f));
         renderer.Scene.AddInstance(quad, cutoutMat, Matrix4x4.CreateTranslation(-0.5f, 0f, 0f));
@@ -933,10 +855,10 @@ public sealed class MaterialShaderE2ETests
 
         AssetHandle<AibouMaterial>[] mats =
         [
-            content.RegisterMaterial(new AibouMaterial { Name = "MatStd", BaseColorFactor = new Vector4(0.8f, 0.2f, 0.2f, 1f) }),
-            content.RegisterMaterial(new AibouMaterial { Name = "MatMToon", ShadingModel = MaterialShadingModel.MToon, BaseColorFactor = new Vector4(0.2f, 0.8f, 0.2f, 1f) }),
-            content.RegisterMaterial(new AibouMaterial { Name = "MatUnlit", ShadingModel = MaterialShadingModel.Unlit, BaseColorFactor = new Vector4(0.2f, 0.2f, 0.8f, 1f) }),
-            content.RegisterMaterial(new AibouMaterial { Name = "MatTrans", BlendMode = MaterialBlendMode.AlphaBlend, BaseColorFactor = new Vector4(0.8f, 0.8f, 0.2f, 0.5f) })
+            content.RegisterMaterial(new AibouMaterial { Name = "MatStd", Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0.8f, 0.2f, 0.2f, 1f) } }),
+            content.RegisterMaterial(new AibouMaterial { Name = "MatMToon", ShadingModel = MaterialShadingModel.MToon, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0.2f, 0.8f, 0.2f, 1f) } }),
+            content.RegisterMaterial(new AibouMaterial { Name = "MatUnlit", ShadingModel = MaterialShadingModel.Unlit, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0.2f, 0.2f, 0.8f, 1f) } }),
+            content.RegisterMaterial(new AibouMaterial { Name = "MatTrans", BlendMode = MaterialBlendMode.AlphaBlend, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0.8f, 0.8f, 0.2f, 0.5f) } })
         ];
 
         for (int i = 0; i < mats.Length; i++)

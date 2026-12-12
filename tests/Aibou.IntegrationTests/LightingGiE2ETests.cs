@@ -115,7 +115,7 @@ public sealed class LightingGiE2ETests
         for (int i = 0; i < box.Vertices.Length; i++)
             Assert.True(Vector3.Distance(Vector3.Normalize(box.Vertices[i].Position), smoothedNormals[i]) < 1e-5f);
         var mesh = content.RegisterMesh(box);
-        var material = new AibouMaterial { Name = "InkBox", BaseColorFactor = Vector4.One };
+        var material = new AibouMaterial { Name = "InkBox", Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = Vector4.One } };
         var handle = content.RegisterMaterial(material);
         renderer.Scene.Camera = MakeCamera(new Vector3(0f, 1.5f, 4f), Vector3.Zero);
         renderer.Scene.AddInstance(mesh, handle, Matrix4x4.Identity);
@@ -196,12 +196,7 @@ public sealed class LightingGiE2ETests
         var planeMesh = content.RegisterMesh(LightingTestMeshes.CreatePlane(20f, 20f));
         var boxMesh = content.RegisterMesh(LightingTestMeshes.CreateBox(1f, 1f, 1f));
         var mat = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "WhiteMatte",
-            BaseColorFactor = new Vector4(0.8f, 0.8f, 0.8f, 1f),
-            RoughnessFactor = 0.9f,
-            MetallicFactor = 0f
-        });
+        { Name = "WhiteMatte", Scalars = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.Roughness] = 0.9f, [MaterialParameterNames.Metallic] = 0f }, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0.8f, 0.8f, 0.8f, 1f) } });
 
         renderer.Scene.AddInstance(planeMesh, mat, Matrix4x4.Identity);
         renderer.Scene.AddInstance(boxMesh, mat, Matrix4x4.CreateTranslation(0f, 1.5f, 0f));
@@ -249,7 +244,7 @@ public sealed class LightingGiE2ETests
             near: 0.2f, far: 150f);
 
         var planeMesh = content.RegisterMesh(LightingTestMeshes.CreatePlane(200f, 200f));
-        var mat = content.RegisterMaterial(new AibouMaterial { Name = "White", BaseColorFactor = Vector4.One });
+        var mat = content.RegisterMaterial(new AibouMaterial { Name = "White", Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = Vector4.One } });
         renderer.Scene.AddInstance(planeMesh, mat, Matrix4x4.CreateTranslation(0f, 0f, -60f));
 
         host.RunFrames(2);
@@ -304,7 +299,7 @@ public sealed class LightingGiE2ETests
 
         var plane = content.RegisterMesh(LightingTestMeshes.CreatePlane(20f, 20f));
         var box = content.RegisterMesh(LightingTestMeshes.CreateBox(1f, 1f, 1f));
-        var mat = content.RegisterMaterial(new AibouMaterial { Name = "Mat", BaseColorFactor = Vector4.One });
+        var mat = content.RegisterMaterial(new AibouMaterial { Name = "Mat", Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = Vector4.One } });
         renderer.Scene.AddInstance(plane, mat, Matrix4x4.Identity);
         renderer.Scene.AddInstance(box, mat, Matrix4x4.CreateTranslation(0f, 1.5f, 0f));
 
@@ -338,7 +333,7 @@ public sealed class LightingGiE2ETests
 
         var floor = content.RegisterMesh(LightingTestMeshes.CreatePlane(16f, 16f, name: "Floor"));
         var wall = content.RegisterMesh(LightingTestMeshes.CreateBox(0.2f, 6f, 16f, name: "Wall"));
-        var mat = content.RegisterMaterial(new AibouMaterial { Name = "White", BaseColorFactor = Vector4.One });
+        var mat = content.RegisterMaterial(new AibouMaterial { Name = "White", Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = Vector4.One } });
 
         renderer.Scene.AddInstance(floor, mat, Matrix4x4.CreateTranslation(-4f, 0f, 0f));
         renderer.Scene.AddInstance(wall, mat, Matrix4x4.CreateTranslation(0.1f, 3f, 0f));
@@ -392,12 +387,7 @@ public sealed class LightingGiE2ETests
 
             var floor = content.RegisterMesh(LightingTestMeshes.CreatePlane(40f, 40f));
             var metal = content.RegisterMaterial(new AibouMaterial
-            {
-                Name = "Metal",
-                BaseColorFactor = new Vector4(0.95f, 0.95f, 0.95f, 1f),
-                MetallicFactor = 1.0f,
-                RoughnessFactor = roughness
-            });
+            { Name = "Metal", Scalars = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.Metallic] = 1.0f, [MaterialParameterNames.Roughness] = roughness }, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0.95f, 0.95f, 0.95f, 1f) } });
             renderer.Scene.AddInstance(floor, metal, Matrix4x4.Identity);
 
             host.RunFrames(3);
@@ -437,12 +427,7 @@ public sealed class LightingGiE2ETests
         var upMesh = content.RegisterMesh(LightingTestMeshes.CreatePlane(2f, 2f, facingDown: false, name: "UpQuad"));
         var downMesh = content.RegisterMesh(LightingTestMeshes.CreatePlane(2f, 2f, facingDown: true, name: "DownQuad"));
         var white = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "WhiteDiffuse",
-            BaseColorFactor = Vector4.One,
-            RoughnessFactor = 1.0f,
-            MetallicFactor = 0.0f
-        });
+        { Name = "WhiteDiffuse", Scalars = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.Roughness] = 1.0f, [MaterialParameterNames.Metallic] = 0.0f }, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = Vector4.One } });
 
         // Position up quad slightly below eye level so camera sees its top (+Y) face,
         // and down quad slightly above eye level so camera sees its bottom (-Y) face.
@@ -501,19 +486,9 @@ public sealed class LightingGiE2ETests
         var roof = content.RegisterMesh(LightingTestMeshes.CreateBox(3f, 0.25f, 8f, name: "RoofOccluder"));
 
         var whiteMat = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "White",
-            BaseColorFactor = new Vector4(0.9f, 0.9f, 0.9f, 1f),
-            RoughnessFactor = 0.95f,
-            MetallicFactor = 0f
-        });
+        { Name = "White", Scalars = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.Roughness] = 0.95f, [MaterialParameterNames.Metallic] = 0f }, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0.9f, 0.9f, 0.9f, 1f) } });
         var redMat = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "Red",
-            BaseColorFactor = new Vector4(0.95f, 0.05f, 0.05f, 1f),
-            RoughnessFactor = 0.95f,
-            MetallicFactor = 0f
-        });
+        { Name = "Red", Scalars = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.Roughness] = 0.95f, [MaterialParameterNames.Metallic] = 0f }, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0.95f, 0.05f, 0.05f, 1f) } });
 
         renderer.Scene.AddInstance(floor, whiteMat, Matrix4x4.Identity);
         renderer.Scene.AddInstance(wall, redMat, Matrix4x4.CreateTranslation(1.2f, 2f, 0f));
@@ -572,7 +547,7 @@ public sealed class LightingGiE2ETests
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
 
         var box = content.RegisterMesh(LightingTestMeshes.CreateBox(1f, 1f, 1f));
-        var mat = content.RegisterMaterial(new AibouMaterial { Name = "Mat", BaseColorFactor = Vector4.One });
+        var mat = content.RegisterMaterial(new AibouMaterial { Name = "Mat", Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = Vector4.One } });
         for (int i = 0; i < 6; i++)
         {
             renderer.Scene.AddInstance(box, mat, Matrix4x4.CreateTranslation((i - 2.5f) * 2f, 0.5f, 0f));

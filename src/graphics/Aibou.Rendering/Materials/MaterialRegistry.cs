@@ -122,11 +122,11 @@ public sealed class MaterialRegistry
         ShaderFeatureFlags features = ShaderFeatureFlags.None;
         if (material.AlphaCutoff > 0.001f)
             features |= ShaderFeatureFlags.AlphaTest;
-        if (material.EmissiveFactor.LengthSquared() > 1e-8f || material.EmissiveTexture.IsValid)
+        if (material.GetVector(MaterialParameterNames.Emissive).LengthSquared() > 1e-8f || material.GetTexture(MaterialParameterNames.Emissive).IsValid)
             features |= ShaderFeatureFlags.Emissive;
-        if (material.NormalTexture.IsValid)
+        if (material.GetTexture(MaterialParameterNames.Normal).IsValid)
             features |= ShaderFeatureFlags.NormalMap;
-        if (material.MetalRoughTexture.IsValid)
+        if (material.GetTexture(MaterialParameterNames.MetalRough).IsValid)
             features |= ShaderFeatureFlags.MetalRoughTex;
         if (material.DoubleSided)
             features |= ShaderFeatureFlags.DoubleSided;
@@ -170,18 +170,21 @@ public sealed class MaterialRegistry
         var renderState = RenderStateKey.Create(cullMode, blendMode, depthMode);
 
         var instance = new MaterialInstance(template, features, renderState);
-        Vector3 emissiveScaled = material.EmissiveFactor * material.EmissiveStrength;
-        float custom0 = material.CustomScalars is { Length: > 0 } ? material.CustomScalars[0] : 0.0f;
-        float custom1 = material.CustomScalars is { Length: > 1 } ? material.CustomScalars[1] : 0.0f;
+        Vector4 emissive = material.GetVector(MaterialParameterNames.Emissive);
+        float emissiveStrength = material.GetScalar(MaterialParameterNames.EmissiveStrength, 1f);
+        float custom0 = material.GetScalar(MaterialParameterNames.Custom0);
+        float custom1 = material.GetScalar(MaterialParameterNames.Custom1);
+        Vector4 shade = material.GetVector(MaterialParameterNames.ShadeColor, new Vector4(0.65f, 0.58f, 0.72f, 1f));
+        Vector4 rim = material.GetVector(MaterialParameterNames.RimColor, new Vector4(0.9f, 0.95f, 1f, 0f));
 
         instance.Params = new MaterialGpuParams
         {
-            BaseColor = material.BaseColorFactor,
-            EmissiveCutoff = new Vector4(emissiveScaled.X, emissiveScaled.Y, emissiveScaled.Z, material.AlphaCutoff),
-            Surface = new Vector4(material.MetallicFactor, material.RoughnessFactor, material.NormalScale, material.OcclusionStrength),
-            Npr = new Vector4(material.MToonShadingShift, material.MToonShadingToony, material.MToonRimFresnelPower, material.MToonOutlineWidth),
-            ShadeColor = new Vector4(material.MToonShadeColor.X, material.MToonShadeColor.Y, material.MToonShadeColor.Z, custom0),
-            RimColor = new Vector4(material.MToonRimColor.X, material.MToonRimColor.Y, material.MToonRimColor.Z, custom1),
+            BaseColor = material.GetVector(MaterialParameterNames.BaseColor, Vector4.One),
+            EmissiveCutoff = new Vector4(emissive.X * emissiveStrength, emissive.Y * emissiveStrength, emissive.Z * emissiveStrength, material.AlphaCutoff),
+            Surface = new Vector4(material.GetScalar(MaterialParameterNames.Metallic), material.GetScalar(MaterialParameterNames.Roughness, 0.8f), material.GetScalar(MaterialParameterNames.NormalScale, 1f), material.GetScalar(MaterialParameterNames.OcclusionStrength, 1f)),
+            Npr = new Vector4(material.GetScalar(MaterialParameterNames.ShadeShift, -0.1f), material.GetScalar(MaterialParameterNames.Toony, 0.85f), material.GetScalar(MaterialParameterNames.RimPower, 3f), material.GetScalar(MaterialParameterNames.OutlineWidth)),
+            ShadeColor = new Vector4(shade.X, shade.Y, shade.Z, custom0),
+            RimColor = new Vector4(rim.X, rim.Y, rim.Z, custom1),
             BaseTex = uint.MaxValue,
             NormalTex = uint.MaxValue,
             EmissiveTex = uint.MaxValue,
@@ -192,16 +195,39 @@ public sealed class MaterialRegistry
             CustomTex0 = uint.MaxValue
         };
 
-        if (material.CustomNamedScalars is not null)
+        foreach (var kv in material.Scalars)
         {
-            foreach (var kv in material.CustomNamedScalars)
+            if (!template.TryGetParameterId(kv.Key, out var paramId))
             {
-                if (!template.TryGetParameterId(kv.Key, out var paramId))
-                {
-                    paramId = template.RegisterCustomScalar(kv.Key);
-                }
-                instance.SetScalar(paramId, kv.Value);
+                if (string.Equals(kv.Key, MaterialParameterNames.EmissiveStrength, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                paramId = template.RegisterCustomScalar(kv.Key);
             }
+            if (paramId.Kind is MaterialParamKind.CustomScalar or MaterialParamKind.Scalar)
+                instance.SetScalar(paramId, kv.Value);
+        }
+        foreach (var kv in material.Vectors)
+        {
+            if (template.TryGetParameterId(kv.Key, out var paramId) && paramId.Kind == MaterialParamKind.CustomVector)
+                instance.SetColor(paramId, kv.Value);
+        }
+
+        foreach (var kv in material.Textures)
+        {
+            MaterialTextureSlot slot;
+            if (!template.TryGetTextureSlot(kv.Key, out slot))
+            {
+                if (string.Equals(kv.Key, MaterialParameterNames.BaseColor, StringComparison.OrdinalIgnoreCase)) slot = MaterialTextureSlot.BaseColor;
+                else if (string.Equals(kv.Key, MaterialParameterNames.Normal, StringComparison.OrdinalIgnoreCase)) slot = MaterialTextureSlot.Normal;
+                else if (string.Equals(kv.Key, MaterialParameterNames.Emissive, StringComparison.OrdinalIgnoreCase)) slot = MaterialTextureSlot.Emissive;
+                else if (string.Equals(kv.Key, MaterialParameterNames.MetalRough, StringComparison.OrdinalIgnoreCase)) slot = MaterialTextureSlot.MetalRough;
+                else if (string.Equals(kv.Key, MaterialParameterNames.Ramp, StringComparison.OrdinalIgnoreCase)) slot = MaterialTextureSlot.Ramp;
+                else if (string.Equals(kv.Key, MaterialParameterNames.Ilm, StringComparison.OrdinalIgnoreCase)) slot = MaterialTextureSlot.Ilm;
+                else if (string.Equals(kv.Key, MaterialParameterNames.SdfFace, StringComparison.OrdinalIgnoreCase)) slot = MaterialTextureSlot.SdfFace;
+                else if (string.Equals(kv.Key, MaterialParameterNames.Custom0, StringComparison.OrdinalIgnoreCase)) slot = MaterialTextureSlot.Custom0;
+                else continue;
+            }
+            instance.SetAssetTexture(slot, kv.Value);
         }
 
         _instances[handle.Id] = instance;

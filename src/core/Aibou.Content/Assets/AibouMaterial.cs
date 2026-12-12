@@ -1,63 +1,101 @@
 using System.Numerics;
-using System.Runtime.InteropServices;
-using Aibou.Core.Math;
 
 namespace Aibou.Content.Assets;
 
 /// <summary>
-/// Represents a content-side material asset describing shading model, shader template, scalar parameters, and texture handles.
+/// Describes a material's identity, render state, and named shader parameters.
 /// </summary>
 public sealed class AibouMaterial
 {
+    /// <summary>
+    /// Gets the material name.
+    /// </summary>
     public string Name { get; init; } = string.Empty;
+    /// <summary>
+    /// Gets the shading model.
+    /// </summary>
     public MaterialShadingModel ShadingModel { get; init; } = MaterialShadingModel.PbrMetallicRoughness;
+    /// <summary>
+    /// Gets the optional shader template name.
+    /// </summary>
     public string? ShaderTemplate { get; init; }
+    /// <summary>
+    /// Gets the blend mode.
+    /// </summary>
     public MaterialBlendMode BlendMode { get; init; } = MaterialBlendMode.Opaque;
+    /// <summary>
+    /// Gets the optional cull mode.
+    /// </summary>
     public MaterialCullMode? CullMode { get; init; }
+    /// <summary>
+    /// Gets whether both sides are rendered.
+    /// </summary>
+    public bool DoubleSided { get; init; }
+    /// <summary>
+    /// Gets the alpha test threshold.
+    /// </summary>
+    public float AlphaCutoff { get; init; }
+    /// <summary>
+    /// Gets optional shader feature overrides.
+    /// </summary>
     public string[]? FeatureOverrides { get; init; }
-    public Vector4 BaseColorFactor { get; init; } = Vector4.One;
-    public float MetallicFactor { get; init; } = 0.0f;
-    public float RoughnessFactor { get; init; } = 0.8f;
-    public float NormalScale { get; init; } = 1.0f;
-    public float OcclusionStrength { get; init; } = 1.0f;
-    public Vector3 EmissiveFactor { get; init; } = Vector3.Zero;
-    public float EmissiveStrength { get; init; } = 1.0f;
-
-    // VRM 1.0 MToon NPR parameters
-    public Vector4 MToonShadeColor { get; init; } = new(0.65f, 0.58f, 0.72f, 1.0f);
-    public float MToonShadingShift { get; init; } = -0.1f;
-    public float MToonShadingToony { get; init; } = 0.85f;
-    public Vector3 MToonRimColor { get; init; } = new(0.9f, 0.95f, 1.0f);
-    public float MToonRimFresnelPower { get; init; } = 3.0f;
-    public float MToonOutlineWidth { get; init; } = 0.0f;
-    public float AlphaCutoff { get; init; } = 0.0f;
-    public bool DoubleSided { get; init; } = false;
-
-    public float[]? CustomScalars { get; init; }
-    public IReadOnlyDictionary<string, float>? CustomNamedScalars { get; init; }
-
-    public AssetHandle<AibouTexture> BaseColorTexture { get; set; }
-    public AssetHandle<AibouTexture> NormalTexture { get; set; }
-    public AssetHandle<AibouTexture> EmissiveTexture { get; set; }
-    public AssetHandle<AibouTexture> MetalRoughTexture { get; set; }
+    /// <summary>
+    /// Gets the named scalar parameters.
+    /// </summary>
+    public Dictionary<string, float> Scalars { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>
+    /// Gets the named vector parameters.
+    /// </summary>
+    public Dictionary<string, Vector4> Vectors { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>
+    /// Gets the named texture handles.
+    /// </summary>
+    public Dictionary<string, AssetHandle<AibouTexture>> Textures { get; init; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Gets or sets the toon color ramp texture.
+    /// Gets a scalar parameter or a fallback value.
     /// </summary>
-    public AssetHandle<AibouTexture> RampTexture { get; set; }
+    /// <param name="name">Parameter name.</param>
+    /// <param name="defaultValue">Value returned when absent.</param>
+    /// <returns>The parameter value.</returns>
+    public float GetScalar(string name, float defaultValue = 0f) =>
+        Scalars.TryGetValue(name, out float value) ? value : defaultValue;
 
     /// <summary>
-    /// Gets or sets the illustration lighting map texture.
+    /// Gets a vector parameter or a fallback value.
     /// </summary>
-    public AssetHandle<AibouTexture> IlmTexture { get; set; }
+    /// <param name="name">Parameter name.</param>
+    /// <param name="defaultValue">Value returned when absent.</param>
+    /// <returns>The parameter value.</returns>
+    public Vector4 GetVector(string name, Vector4 defaultValue = default) =>
+        Vectors.TryGetValue(name, out Vector4 value) ? value : defaultValue;
 
     /// <summary>
-    /// Gets or sets the face shadow distance field texture.
+    /// Gets a texture handle, or an invalid handle when absent.
     /// </summary>
-    public AssetHandle<AibouTexture> SdfFaceTexture { get; set; }
+    /// <param name="name">Parameter name.</param>
+    /// <returns>The texture handle.</returns>
+    public AssetHandle<AibouTexture> GetTexture(string name) =>
+        Textures.TryGetValue(name, out var value) ? value : AssetHandle<AibouTexture>.Invalid;
 
     /// <summary>
-    /// Gets or sets the custom material texture.
+    /// Sets a named scalar parameter.
     /// </summary>
-    public AssetHandle<AibouTexture> Custom0Texture { get; set; }
+    /// <param name="name">Parameter name.</param>
+    /// <param name="value">Parameter value.</param>
+    public void SetScalar(string name, float value) => Scalars[name] = value;
+
+    /// <summary>
+    /// Sets a named vector parameter.
+    /// </summary>
+    /// <param name="name">Parameter name.</param>
+    /// <param name="value">Parameter value.</param>
+    public void SetVector(string name, Vector4 value) => Vectors[name] = value;
+
+    /// <summary>
+    /// Sets a named texture handle.
+    /// </summary>
+    /// <param name="name">Parameter name.</param>
+    /// <param name="value">Texture handle.</param>
+    public void SetTexture(string name, AssetHandle<AibouTexture> value) => Textures[name] = value;
 }

@@ -177,7 +177,7 @@ public sealed class MultiViewAndWebGpuTests
             Indices = [0, 1, 2],
             Bounds = new BoundingBox(new(-0.5f, -0.5f, 0f), new(0.5f, 0.5f, 0f))
         });
-        var mat = content.RegisterMaterial(new AibouMaterial { Name = "White", BaseColorFactor = Vector4.One });
+        var mat = content.RegisterMaterial(new AibouMaterial { Name = "White", Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = Vector4.One } });
         renderer.Scene.AddInstance(mesh, mat, Matrix4x4.Identity);
 
         // Steady-state zero-allocation verification

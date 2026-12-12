@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Numerics;
 using System.Text.Json;
 using Aibou.Content.Assets;
 using Aibou.Content.Importers;
@@ -20,6 +21,7 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
     private readonly ConcurrentDictionary<uint, AibouModel> _models = new();
     private readonly ConcurrentDictionary<uint, AibouMesh> _meshes = new();
     private readonly ConcurrentDictionary<uint, AibouMaterial> _materials = new();
+    private readonly ConcurrentDictionary<uint, MaterialFallbackParameters> _materialFallbacks = new();
     private readonly ConcurrentDictionary<uint, AibouTexture> _textures = new();
     private readonly ConcurrentDictionary<uint, AibouSkeleton> _skeletons = new();
     private readonly ConcurrentDictionary<uint, AibouAnimationClip> _clips = new();
@@ -92,22 +94,9 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
 
         if (dto.Textures is not null)
         {
-            if (!string.IsNullOrWhiteSpace(dto.Textures.BaseColor))
-                material.BaseColorTexture = await LoadTextureRelativeAsync(uri, dto.Textures.BaseColor, cancellationToken).ConfigureAwait(false);
-            if (!string.IsNullOrWhiteSpace(dto.Textures.Normal))
-                material.NormalTexture = await LoadTextureRelativeAsync(uri, dto.Textures.Normal, cancellationToken).ConfigureAwait(false);
-            if (!string.IsNullOrWhiteSpace(dto.Textures.Emissive))
-                material.EmissiveTexture = await LoadTextureRelativeAsync(uri, dto.Textures.Emissive, cancellationToken).ConfigureAwait(false);
-            if (!string.IsNullOrWhiteSpace(dto.Textures.MetalRough))
-                material.MetalRoughTexture = await LoadTextureRelativeAsync(uri, dto.Textures.MetalRough, cancellationToken).ConfigureAwait(false);
-            if (!string.IsNullOrWhiteSpace(dto.Textures.Ramp))
-                material.RampTexture = await LoadTextureRelativeAsync(uri, dto.Textures.Ramp, cancellationToken).ConfigureAwait(false);
-            if (!string.IsNullOrWhiteSpace(dto.Textures.Ilm))
-                material.IlmTexture = await LoadTextureRelativeAsync(uri, dto.Textures.Ilm, cancellationToken).ConfigureAwait(false);
-            if (!string.IsNullOrWhiteSpace(dto.Textures.SdfFace))
-                material.SdfFaceTexture = await LoadTextureRelativeAsync(uri, dto.Textures.SdfFace, cancellationToken).ConfigureAwait(false);
-            if (!string.IsNullOrWhiteSpace(dto.Textures.Custom0))
-                material.Custom0Texture = await LoadTextureRelativeAsync(uri, dto.Textures.Custom0, cancellationToken).ConfigureAwait(false);
+            foreach (var (name, textureUri) in dto.Textures)
+                if (!string.IsNullOrWhiteSpace(textureUri))
+                    material.SetTexture(name, await LoadTextureRelativeAsync(uri, textureUri, cancellationToken).ConfigureAwait(false));
         }
 
         var handle = RegisterMaterial(material);
@@ -227,11 +216,11 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         var matHandles = new AssetHandle<AibouMaterial>[pkg.Materials.Count];
         for (int i = 0; i < pkg.Materials.Count; i++)
         {
-            if (i < pkg.MaterialBaseTextureIndices.Count &&
-                pkg.MaterialBaseTextureIndices[i] >= 0 &&
-                pkg.MaterialBaseTextureIndices[i] < texHandles.Length)
+            if (i < pkg.MaterialTextureIndices.Count)
             {
-                pkg.Materials[i].BaseColorTexture = texHandles[pkg.MaterialBaseTextureIndices[i]];
+                foreach (var (name, index) in pkg.MaterialTextureIndices[i])
+                    if ((uint)index < (uint)texHandles.Length)
+                        pkg.Materials[i].SetTexture(name, texHandles[index]);
             }
             matHandles[i] = RegisterMaterial(pkg.Materials[i]);
         }
@@ -299,6 +288,20 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
     public AssetHandle<AibouMaterial> RegisterMaterial(AibouMaterial material)
     {
         uint id = Interlocked.Increment(ref _nextId);
+        _materialFallbacks[id] = new MaterialFallbackParameters
+        {
+            BaseColor = material.GetVector(MaterialParameterNames.BaseColor, Vector4.One),
+            ShadeColor = material.GetVector(MaterialParameterNames.ShadeColor, new Vector4(0.65f, 0.58f, 0.72f, 1f)),
+            RimColor = material.GetVector(MaterialParameterNames.RimColor, new Vector4(0.9f, 0.95f, 1f, 0f)),
+            MaterialParams = new Vector4(
+                material.ShadingModel == MaterialShadingModel.MToon ? 1f : 0f,
+                material.GetScalar(MaterialParameterNames.Metallic),
+                material.GetScalar(MaterialParameterNames.Roughness, 0.8f),
+                material.GetScalar(MaterialParameterNames.ShadeShift, -0.1f)),
+            MToonParams = new Vector2(material.GetScalar(MaterialParameterNames.Toony, 0.85f),
+                material.GetScalar(MaterialParameterNames.RimPower, 3f)),
+            AlphaCutoff = material.AlphaCutoff
+        };
         _materials[id] = material;
         return new AssetHandle<AibouMaterial>(id);
     }
@@ -340,6 +343,9 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
 
     public bool TryGetMesh(AssetHandle<AibouMesh> handle, out AibouMesh? mesh) => _meshes.TryGetValue(handle.Id, out mesh);
     public bool TryGetMaterial(AssetHandle<AibouMaterial> handle, out AibouMaterial? material) => _materials.TryGetValue(handle.Id, out material);
+    /// <inheritdoc />
+    public bool TryGetMaterialFallback(AssetHandle<AibouMaterial> handle, out MaterialFallbackParameters parameters) =>
+        _materialFallbacks.TryGetValue(handle.Id, out parameters);
     public bool TryGetTexture(AssetHandle<AibouTexture> handle, out AibouTexture? texture) => _textures.TryGetValue(handle.Id, out texture);
     public bool TryGetSkeleton(AssetHandle<AibouSkeleton> handle, out AibouSkeleton? skeleton) => _skeletons.TryGetValue(handle.Id, out skeleton);
     public bool TryGetAnimationClip(AssetHandle<AibouAnimationClip> handle, out AibouAnimationClip? clip) => _clips.TryGetValue(handle.Id, out clip);
@@ -373,6 +379,7 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         _models.Clear();
         _meshes.Clear();
         _materials.Clear();
+        _materialFallbacks.Clear();
         _skeletons.Clear();
         _clips.Clear();
         _uploadQueue.Clear();

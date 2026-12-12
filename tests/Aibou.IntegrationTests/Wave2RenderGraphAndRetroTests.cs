@@ -75,11 +75,7 @@ public sealed class Wave2RenderGraphAndRetroTests
         renderer.Scene.Camera = MaterialShaderE2ETests.MakeCamera(new Vector3(0f, 0f, 3f), Vector3.Zero);
         var mesh = content.RegisterMesh(MaterialShaderE2ETests.CreateVerticalQuad(2.4f, 2.4f));
         var mat = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "TrailEmitter", ShaderTemplate = ShaderLibrary.UnlitTemplateName,
-            BaseColorFactor = new Vector4(1f, 0f, 0f, 1f),
-            EmissiveFactor = new Vector3(12f, 0f, 0f)
-        });
+        { Name = "TrailEmitter", ShaderTemplate = ShaderLibrary.UnlitTemplateName, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(1f, 0f, 0f, 1f), [MaterialParameterNames.Emissive] = new Vector4(12f, 0f, 0f, 0f) } });
         host.RunFrames(2);
         byte[] background = MaterialShaderE2ETests.ReadBackbuffer(host, out uint width, out _);
         byte baseline = MaterialShaderE2ETests.Pixel(background, width, 64, 64).R;
@@ -122,10 +118,7 @@ public sealed class Wave2RenderGraphAndRetroTests
             ShaderAsset shader = renderer.ShaderLibrary!.RegisterShaderGraph(g.Build(), ShadingModelId.Unlit);
             renderer.Materials!.RegisterTemplate(new MaterialTemplate(name, shader, ShadingModelId.Unlit));
             var material = content.RegisterMaterial(new AibouMaterial
-            {
-                Name = name, ShaderTemplate = name, ShadingModel = MaterialShadingModel.Unlit,
-                BaseColorTexture = texture
-            });
+            { Name = name, ShaderTemplate = name, ShadingModel = MaterialShadingModel.Unlit, Textures = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = texture } });
             renderer.Scene.AddInstance(mesh, material, Matrix4x4.CreateTranslation(
                 mode == RhiAddressMode.Wrap ? -0.65f : 0.65f, 0f, 0f));
         }
@@ -164,10 +157,7 @@ public sealed class Wave2RenderGraphAndRetroTests
         ShaderAsset shader = renderer.ShaderLibrary!.RegisterShaderGraph(graph.Build(), ShadingModelId.Unlit);
         renderer.Materials!.RegisterTemplate(new MaterialTemplate("Test/DistantN64Mip", shader, ShadingModelId.Unlit));
         var material = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "DistantN64Mip", ShaderTemplate = "Test/DistantN64Mip",
-            ShadingModel = MaterialShadingModel.Unlit, BaseColorTexture = texture
-        });
+        { Name = "DistantN64Mip", ShaderTemplate = "Test/DistantN64Mip", ShadingModel = MaterialShadingModel.Unlit, Textures = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = texture } });
         renderer.Scene.AddInstance(content.RegisterMesh(MaterialShaderE2ETests.CreateVerticalQuad(1.5f, 1.5f)),
             material, Matrix4x4.Identity);
         host.RunFrames(2);
@@ -190,10 +180,7 @@ public sealed class Wave2RenderGraphAndRetroTests
         var content = host.Services.GetRequiredService<ContentManager>();
         var mesh = content.RegisterMesh(MaterialShaderE2ETests.CreateVerticalQuad(1.5f, 1.5f));
         var material = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "PrepassSubject",
-            BaseColorFactor = new Vector4(1f, 0.1f, 0.1f, 1f)
-        });
+        { Name = "PrepassSubject", Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(1f, 0.1f, 0.1f, 1f) } });
         renderer.Scene.Camera = MaterialShaderE2ETests.MakeCamera(new Vector3(0f, 0f, 3f), Vector3.Zero);
         renderer.Scene.AddInstance(mesh, material, Matrix4x4.Identity);
         Assert.Contains(renderer.RenderGraphPasses, p => p.Name == "DepthPrePass");
@@ -273,11 +260,7 @@ public sealed class Wave2RenderGraphAndRetroTests
             renderer.Scene.Camera = MaterialShaderE2ETests.MakeCamera(new Vector3(0f, 0f, 3f), Vector3.Zero);
             var mesh = content.RegisterMesh(MaterialShaderE2ETests.CreateVerticalQuad(0.35f, 0.35f));
             var material = content.RegisterMaterial(new AibouMaterial
-            {
-                Name = "BloomEmitter",
-                BaseColorFactor = new Vector4(0f, 0f, 0f, 1f),
-                EmissiveFactor = new Vector3(12f, 0f, 0f)
-            });
+            { Name = "BloomEmitter", Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0f, 0f, 0f, 1f), [MaterialParameterNames.Emissive] = new Vector4(12f, 0f, 0f, 0f) } });
             renderer.Scene.AddInstance(mesh, material, Matrix4x4.Identity);
             host.RunFrames(2);
             byte[] image = MaterialShaderE2ETests.ReadBackbuffer(host, out uint width, out _);
@@ -309,11 +292,7 @@ public sealed class Wave2RenderGraphAndRetroTests
         renderer.Scene.Camera = MaterialShaderE2ETests.MakeCamera(new Vector3(0f, 0f, 3f), Vector3.Zero);
         var mesh = content.RegisterMesh(MaterialShaderE2ETests.CreateVerticalQuad(2.4f, 2.4f));
         var material = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "Dithered",
-            ShaderTemplate = ShaderLibrary.UnlitTemplateName,
-            BaseColorFactor = new Vector4(0.5f, 0.5f, 0.5f, 1f)
-        });
+        { Name = "Dithered", ShaderTemplate = ShaderLibrary.UnlitTemplateName, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0.5f, 0.5f, 0.5f, 1f) } });
         renderer.Scene.AddInstance(mesh, material, Matrix4x4.Identity);
         host.RunFrames(2);
         byte[] image = MaterialShaderE2ETests.ReadBackbuffer(host, out uint width, out _);
@@ -523,12 +502,7 @@ public sealed class Wave2RenderGraphAndRetroTests
         renderer.Materials!.RegisterTemplate(new MaterialTemplate("Wave2/ExactHexUnlit", shaderAsset, ShadingModelId.Unlit));
 
         var matHandle = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "ExactHexMat",
-            ShaderTemplate = "Wave2/ExactHexUnlit",
-            ShadingModel = MaterialShadingModel.Unlit,
-            BaseColorFactor = Vector4.One
-        });
+        { Name = "ExactHexMat", ShaderTemplate = "Wave2/ExactHexUnlit", ShadingModel = MaterialShadingModel.Unlit, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = Vector4.One } });
 
         var quadMesh = content.RegisterMesh(MaterialShaderE2ETests.CreateVerticalQuad(8f, 8f));
         renderer.Scene.Camera = MaterialShaderE2ETests.MakeCamera(new Vector3(0f, 0f, 2f), Vector3.Zero);

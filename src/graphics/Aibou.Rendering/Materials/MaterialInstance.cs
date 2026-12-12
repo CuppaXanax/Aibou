@@ -1,5 +1,7 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using Aibou.Content;
+using Aibou.Content.Assets;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
 
@@ -10,6 +12,21 @@ namespace Aibou.Rendering.Materials;
 /// </summary>
 public sealed class MaterialInstance
 {
+    private readonly AssetHandle<AibouTexture>[] _assetTextures = new AssetHandle<AibouTexture>[8];
+
+    /// <summary>
+    /// Gets the content texture handle cached at material creation.
+    /// </summary>
+    /// <param name="slot">The texture slot.</param>
+    /// <returns>The content texture handle.</returns>
+    public AssetHandle<AibouTexture> GetAssetTexture(MaterialTextureSlot slot) => _assetTextures[(int)slot];
+
+    /// <summary>
+    /// Caches a content texture handle at material creation.
+    /// </summary>
+    /// <param name="slot">The texture slot.</param>
+    /// <param name="handle">The content texture handle.</param>
+    public void SetAssetTexture(MaterialTextureSlot slot, AssetHandle<AibouTexture> handle) => _assetTextures[(int)slot] = handle;
     private readonly ShaderPermutationKey[] _passKeys = new ShaderPermutationKey[(int)ShaderPassId.Count];
     private uint _drawFlags;
     private float _depthRimWidth = 0.025f;

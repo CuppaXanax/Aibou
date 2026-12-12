@@ -14,7 +14,7 @@ public sealed class AibouModelPackage
     public List<AibouMesh> Meshes { get; } = [];
     public List<int> MeshMaterialIndices { get; } = [];
     public List<AibouMaterial> Materials { get; } = [];
-    public List<int> MaterialBaseTextureIndices { get; } = [];
+    public List<Dictionary<string, int>> MaterialTextureIndices { get; } = [];
     public List<AibouTexture> Textures { get; } = [];
     public AibouSkeleton? Skeleton { get; set; }
     public List<AibouAnimationClip> Animations { get; } = [];

@@ -35,11 +35,7 @@ public sealed class ShaderGraphE2ETests
         renderer.Scene.SunLight.Intensity = 0f;
         var mesh = content.RegisterMesh(CreateVerticalQuad(2f, 2f));
         var material = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "GreenCustomLighting",
-            ShaderTemplate = asset.Name,
-            BaseColorFactor = new Vector4(0f, 0f, 0f, 1f)
-        });
+        { Name = "GreenCustomLighting", ShaderTemplate = asset.Name, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0f, 0f, 0f, 1f) } });
         renderer.Scene.AddInstance(mesh, material, Matrix4x4.Identity);
         host.RunFrames(2);
         byte[] image = ReadBackbuffer(host, out uint width, out _);
@@ -179,12 +175,7 @@ public sealed class ShaderGraphE2ETests
 
         var quad = content.RegisterMesh(CreateVerticalQuad(2.4f, 2.4f));
         var mat = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "PointLit",
-            BaseColorFactor = new Vector4(0.8f, 0.8f, 0.8f, 1f),
-            MetallicFactor = metallic,
-            RoughnessFactor = roughness
-        });
+        { Name = "PointLit", Scalars = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.Metallic] = metallic, [MaterialParameterNames.Roughness] = roughness }, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0.8f, 0.8f, 0.8f, 1f) } });
         renderer.Scene.AddInstance(quad, mat, Matrix4x4.Identity);
 
         host.RunFrames(2);
@@ -247,11 +238,7 @@ public sealed class ShaderGraphE2ETests
 
         var quad = content.RegisterMesh(CreateVerticalQuad(2f, 2f));
         var hot = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "Hot",
-            BaseColorFactor = new Vector4(0f, 0f, 0f, 1f),
-            EmissiveFactor = new Vector3(8f, 1.2f, 0.25f)
-        });
+        { Name = "Hot", Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0f, 0f, 0f, 1f), [MaterialParameterNames.Emissive] = new Vector4(8f, 1.2f, 0.25f, 0f) } });
         renderer.Scene.AddInstance(quad, hot, Matrix4x4.Identity);
 
         (byte R, byte G, byte B, byte A) Render(TonemapMode mode, float exposure)

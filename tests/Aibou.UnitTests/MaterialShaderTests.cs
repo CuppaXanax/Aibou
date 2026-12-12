@@ -5,6 +5,7 @@ using System.Text.Json;
 using Aibou.Content.Assets;
 using Aibou.Content;
 using Aibou.Content.Materials;
+using Aibou.Content.Serialization;
 using Aibou.Core.Memory;
 using Aibou.Rendering;
 using Aibou.Rendering.Materials;
@@ -19,6 +20,79 @@ namespace Aibou.UnitTests;
 [Collection("AllocationGate")]
 public sealed class MaterialShaderTests
 {
+    [Fact]
+    public void MaterialParameters_AreCaseInsensitiveAndDefaultToInvalidTexture()
+    {
+        var material = new AibouMaterial();
+        material.SetScalar("customGlow", 2.5f);
+        material.SetVector("customTint", new Vector4(1f, 2f, 3f, 4f));
+        material.SetTexture("customMap", new AssetHandle<AibouTexture>(42));
+
+        Assert.Equal(2.5f, material.GetScalar("CUSTOMGLOW"));
+        Assert.Equal(0.7f, material.GetScalar("absent", 0.7f));
+        Assert.Equal(new Vector4(1f, 2f, 3f, 4f), material.GetVector("CUSTOMTINT"));
+        Assert.Equal(Vector4.One, material.GetVector("absent", Vector4.One));
+        Assert.Equal(42u, material.GetTexture("CUSTOMMAP").Id);
+        Assert.False(material.GetTexture("absent").IsValid);
+    }
+
+    [Fact]
+    public void BinaryMaterial_RoundTripsNamedParametersInVersionOne()
+    {
+        var material = new AibouMaterial
+        {
+            Name = "Named",
+            ShadingModel = MaterialShadingModel.MToon,
+            ShaderTemplate = "Aibou/MToon",
+            BlendMode = MaterialBlendMode.AlphaBlend,
+            CullMode = MaterialCullMode.None,
+            DoubleSided = true,
+            AlphaCutoff = 0.4f,
+            FeatureOverrides = ["NormalMap"]
+        };
+        material.SetScalar("CUSTOM", 3.5f);
+        material.SetVector("TINT", new Vector4(0.2f, 0.4f, 0.6f, 1f));
+        material.SetTexture("MASK", new AssetHandle<AibouTexture>(17));
+
+        using var stream = new MemoryStream();
+        AibouBinaryCodec.WriteMaterial(stream, material);
+        stream.Position = 0;
+        var copy = AibouBinaryCodec.ReadMaterial(stream);
+
+        Assert.Equal((ushort)1, AibouBinaryCodec.CurrentSchemaVersion);
+        Assert.Equal(material.Name, copy.Name);
+        Assert.Equal(material.ShadingModel, copy.ShadingModel);
+        Assert.Equal(material.ShaderTemplate, copy.ShaderTemplate);
+        Assert.Equal(material.BlendMode, copy.BlendMode);
+        Assert.Equal(material.CullMode, copy.CullMode);
+        Assert.Equal(material.DoubleSided, copy.DoubleSided);
+        Assert.Equal(material.AlphaCutoff, copy.AlphaCutoff);
+        Assert.Equal(material.FeatureOverrides, copy.FeatureOverrides);
+        Assert.Equal(3.5f, copy.GetScalar("custom"));
+        Assert.Equal(new Vector4(0.2f, 0.4f, 0.6f, 1f), copy.GetVector("tint"));
+        Assert.Equal(17u, copy.GetTexture("mask").Id);
+    }
+
+    [Fact]
+    public void MaterialJson_LoadsAdditionalNamedParameters()
+    {
+        const string json = """
+        { "version": 1, "template": "Aibou/Standard",
+          "scalars": { "extraGlow": 2.5 },
+          "vectors": { "extraTint": [0.2, 0.3, 0.4, 1.0] },
+          "textures": { "extraMap": "maps/extra.png" } }
+        """;
+        var dto = JsonSerializer.Deserialize(json, MaterialJsonContext.Default.MaterialAssetDto)!;
+        MaterialAssetValidator.Validate(dto);
+        var material = MaterialAssetValidator.ToMaterial(dto, "Named");
+
+        Assert.Equal(2.5f, material.GetScalar("EXTRAGLOW"));
+        Assert.Equal(new Vector4(0.2f, 0.3f, 0.4f, 1f), material.GetVector("EXTRATINT"));
+        Assert.Equal("maps/extra.png", dto.Textures!["extraMap"]);
+        dto.Vectors!["bad"] = [0f, 1f];
+        Assert.Throws<InvalidDataException>(() => MaterialAssetValidator.Validate(dto));
+    }
+
     [Theory]
     [InlineData(RetroTexturePolicy.Rgb555Dithered)]
     [InlineData(RetroTexturePolicy.Rgb555Stp1BitAlpha)]
@@ -486,14 +560,7 @@ public sealed class MaterialShaderTests
         var registry = new MaterialRegistry(shaderLib);
 
         var legacyPbr = new AibouMaterial
-        {
-            Name = "LegacyPbr",
-            ShadingModel = MaterialShadingModel.PbrMetallicRoughness,
-            BaseColorFactor = new Vector4(0.8f, 0.2f, 0.1f, 1f),
-            EmissiveFactor = new Vector3(0.5f, 0.25f, 0f),
-            AlphaCutoff = 0.5f,
-            CullMode = null
-        };
+        { Name = "LegacyPbr", ShadingModel = MaterialShadingModel.PbrMetallicRoughness, AlphaCutoff = 0.5f, CullMode = null, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0.8f, 0.2f, 0.1f, 1f), [MaterialParameterNames.Emissive] = new Vector4(0.5f, 0.25f, 0f, 0f) } };
 
         MaterialInstance inst = registry.Resolve(new Aibou.Content.AssetHandle<AibouMaterial>(1), legacyPbr);
         Assert.Equal(ShadingModelId.Pbr, inst.Template.ShadingModel);

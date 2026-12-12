@@ -57,10 +57,7 @@ public sealed class MipChainE2ETests
         var ilmHandle = content.RegisterTexture(new AibouTexture { Width = 64, Height = 64, RgbaPixels = ilm, IsSrgb = false });
         var rampHandle = content.RegisterTexture(new AibouTexture { Width = 64, Height = 2, RgbaPixels = ramp });
         var rampMaterial = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "TwoRowRamp", ShaderTemplate = ShaderLibrary.MToonTemplateName,
-            ShadingModel = MaterialShadingModel.MToon, RampTexture = rampHandle, IlmTexture = ilmHandle
-        });
+        { Name = "TwoRowRamp", ShaderTemplate = ShaderLibrary.MToonTemplateName, ShadingModel = MaterialShadingModel.MToon, Textures = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.Ramp] = rampHandle, [MaterialParameterNames.Ilm] = ilmHandle } });
         uint rampInstance = renderer.Scene.AddInstance(content.RegisterMesh(MaterialShaderE2ETests.CreateVerticalQuad(0.8f, 0.8f)),
             rampMaterial, Matrix4x4.Identity);
         host.RunFrames(2);
@@ -82,10 +79,7 @@ public sealed class MipChainE2ETests
         }
         var hairHandle = content.RegisterTexture(new AibouTexture { Width = 64, Height = 64, RgbaPixels = hair });
         var hairMaterial = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "CutoutHair", ShaderTemplate = ShaderLibrary.UnlitTemplateName,
-            ShadingModel = MaterialShadingModel.Unlit, BaseColorTexture = hairHandle, AlphaCutoff = 0.5f
-        });
+        { Name = "CutoutHair", ShaderTemplate = ShaderLibrary.UnlitTemplateName, ShadingModel = MaterialShadingModel.Unlit, AlphaCutoff = 0.5f, Textures = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = hairHandle } });
         renderer.Scene.AddInstance(content.RegisterMesh(MaterialShaderE2ETests.CreateVerticalQuad(2f, 2f)),
             hairMaterial, Matrix4x4.Identity);
         host.RunFrames(2);
@@ -155,10 +149,7 @@ public sealed class MipChainE2ETests
         var handle = content.RegisterTexture(texture);
         Assert.False(texture.GenerateMips);
         var material = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "Ps1NoMips", ShaderTemplate = ShaderLibrary.UnlitTemplateName,
-            ShadingModel = MaterialShadingModel.Unlit, BaseColorTexture = handle
-        });
+        { Name = "Ps1NoMips", ShaderTemplate = ShaderLibrary.UnlitTemplateName, ShadingModel = MaterialShadingModel.Unlit, Textures = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = handle } });
         renderer.Scene.AddInstance(content.RegisterMesh(MaterialShaderE2ETests.CreateVerticalQuad(3f, 3f)),
             material, Matrix4x4.Identity);
         host.RunFrames(2);

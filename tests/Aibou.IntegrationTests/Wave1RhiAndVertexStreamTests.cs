@@ -105,12 +105,7 @@ public sealed class Wave1RhiAndVertexStreamTests
         renderer.Materials!.RegisterTemplate(new MaterialTemplate("Wave1/VertexColorUnlit", shaderAsset, ShadingModelId.Unlit));
 
         var matHandle = content.RegisterMaterial(new AibouMaterial
-        {
-            Name = "VertexColorMat",
-            ShaderTemplate = "Wave1/VertexColorUnlit",
-            ShadingModel = MaterialShadingModel.Unlit,
-            BaseColorFactor = Vector4.One
-        });
+        { Name = "VertexColorMat", ShaderTemplate = "Wave1/VertexColorUnlit", ShadingModel = MaterialShadingModel.Unlit, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = Vector4.One } });
 
         // 1) Gouraud gradient quad: left vertices pure red (1,0,0,1), right vertices pure blue (0,0,1,1), distinct TexCoord1
         var gouraudMesh = content.RegisterMesh(CreateFullViewQuad(

@@ -76,6 +76,10 @@ public static class MaterialAssetValidator
             if (dto.Params.RimColor is not null && dto.Params.RimColor.Length != 3)
                 throw new InvalidDataException($"Material field 'params.rimColor' must have 3 elements, but had {dto.Params.RimColor.Length}.");
         }
+        if (dto.Vectors is not null)
+            foreach (var (name, value) in dto.Vectors)
+                if (value is not { Length: 4 })
+                    throw new InvalidDataException($"Material field 'vectors.{name}' must have 4 elements.");
     }
 
     /// <summary>
@@ -115,20 +119,7 @@ public static class MaterialAssetValidator
             _ => MaterialShadingModel.Custom
         };
 
-        float[]? customScalars = null;
-        Dictionary<string, float>? customNamed = null;
-        if (dto.Custom is { Count: > 0 })
-        {
-            customNamed = new Dictionary<string, float>(dto.Custom, StringComparer.OrdinalIgnoreCase);
-            customScalars = new float[dto.Custom.Count];
-            int idx = 0;
-            foreach (var kv in dto.Custom)
-            {
-                customScalars[idx++] = kv.Value;
-            }
-        }
-
-        return new AibouMaterial
+        var material = new AibouMaterial
         {
             Name = string.IsNullOrWhiteSpace(dto.Name) ? fallbackName : dto.Name,
             ShadingModel = shadingModel,
@@ -136,23 +127,31 @@ public static class MaterialAssetValidator
             BlendMode = dto.Blend,
             CullMode = dto.Cull,
             FeatureOverrides = dto.Features is { Length: > 0 } ? [.. dto.Features] : null,
-            BaseColorFactor = baseColor,
-            MetallicFactor = p?.Metallic ?? 0.0f,
-            RoughnessFactor = p?.Roughness ?? 0.8f,
-            NormalScale = p?.NormalScale ?? 1.0f,
-            OcclusionStrength = p?.OcclusionStrength ?? 1.0f,
-            EmissiveFactor = emissive,
-            EmissiveStrength = p?.EmissiveStrength ?? 1.0f,
-            MToonShadeColor = shadeColor,
-            MToonShadingShift = p?.ShadeShift ?? -0.1f,
-            MToonShadingToony = p?.Toony ?? 0.85f,
-            MToonRimColor = rimColor,
-            MToonRimFresnelPower = p?.RimPower ?? 3.0f,
-            MToonOutlineWidth = p?.OutlineWidth ?? 0.0f,
             AlphaCutoff = dto.AlphaCutoff,
-            DoubleSided = dto.Cull == MaterialCullMode.None,
-            CustomScalars = customScalars,
-            CustomNamedScalars = customNamed
+            DoubleSided = dto.Cull == MaterialCullMode.None
         };
+        material.SetVector(MaterialParameterNames.BaseColor, baseColor);
+        material.SetVector(MaterialParameterNames.Emissive, new Vector4(emissive, 0f));
+        material.SetVector(MaterialParameterNames.ShadeColor, shadeColor);
+        material.SetVector(MaterialParameterNames.RimColor, new Vector4(rimColor, 0f));
+        material.SetScalar(MaterialParameterNames.Metallic, p?.Metallic ?? 0f);
+        material.SetScalar(MaterialParameterNames.Roughness, p?.Roughness ?? 0.8f);
+        material.SetScalar(MaterialParameterNames.NormalScale, p?.NormalScale ?? 1f);
+        material.SetScalar(MaterialParameterNames.OcclusionStrength, p?.OcclusionStrength ?? 1f);
+        material.SetScalar(MaterialParameterNames.EmissiveStrength, p?.EmissiveStrength ?? 1f);
+        material.SetScalar(MaterialParameterNames.ShadeShift, p?.ShadeShift ?? -0.1f);
+        material.SetScalar(MaterialParameterNames.Toony, p?.Toony ?? 0.85f);
+        material.SetScalar(MaterialParameterNames.RimPower, p?.RimPower ?? 3f);
+        material.SetScalar(MaterialParameterNames.OutlineWidth, p?.OutlineWidth ?? 0f);
+        if (dto.Custom is not null)
+            foreach (var (name, value) in dto.Custom)
+                material.SetScalar(name, value);
+        if (dto.Scalars is not null)
+            foreach (var (name, value) in dto.Scalars)
+                material.SetScalar(name, value);
+        if (dto.Vectors is not null)
+            foreach (var (name, value) in dto.Vectors)
+                material.SetVector(name, new Vector4(value[0], value[1], value[2], value[3]));
+        return material;
     }
 }
