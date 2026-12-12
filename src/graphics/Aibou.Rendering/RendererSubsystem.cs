@@ -41,7 +41,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
     private readonly LightingFrameBuilder _lightingBuilder = new();
     private LightingConstantBlock _lightingBlock;
     private readonly Dictionary<uint, GpuMeshRecord> _meshCache = new();
-    private readonly Dictionary<uint, RhiTextureHandle> _textureCache = new();
+    private readonly Dictionary<(uint Id, bool Mips, bool Srgb), RhiTextureHandle> _textureCache = new();
     private readonly Matrix4x4[] _identityBones = new Matrix4x4[MaxBonesPerUpload];
     private readonly TransparentDrawSortKey[] _transparentSortScratch;
 
@@ -910,10 +910,11 @@ public sealed class RendererSubsystem : IEngineSubsystem
     /// Ensures a CPU texture loaded through <see cref="IContentManager"/> is uploaded to the GPU and returns a <see cref="Sprites.SpriteTexture"/> descriptor.
     /// </summary>
     /// <param name="handle">The content texture asset handle.</param>
+    /// <param name="generateMips">Whether to generate mips; sprite atlases default to level zero only.</param>
     /// <returns>A valid <see cref="Sprites.SpriteTexture"/> if the texture exists; otherwise <see cref="Sprites.SpriteTexture.Invalid"/>.</returns>
-    public Sprites.SpriteTexture GetOrUploadTexture(AssetHandle<AibouTexture> handle)
+    public Sprites.SpriteTexture GetOrUploadTexture(AssetHandle<AibouTexture> handle, bool generateMips = false)
     {
-        RhiTextureHandle gpuTex = EnsureTextureUploaded(handle);
+        RhiTextureHandle gpuTex = EnsureTextureUploaded(handle, generateMips);
         if (!gpuTex.IsValid || _content is null) return Sprites.SpriteTexture.Invalid;
         if (_content.TryGetTexture(handle, out var cpuTex) && cpuTex is not null && cpuTex.Width > 0 && cpuTex.Height > 0)
         {
@@ -922,15 +923,17 @@ public sealed class RendererSubsystem : IEngineSubsystem
         return Sprites.SpriteTexture.Invalid;
     }
 
-    private RhiTextureHandle EnsureTextureUploaded(AssetHandle<AibouTexture> texHandle)
+    private RhiTextureHandle EnsureTextureUploaded(AssetHandle<AibouTexture> texHandle, bool generateMips = true, bool colorTexture = true)
     {
         if (!texHandle.IsValid || _content is null) return RhiTextureHandle.Invalid;
-        if (_textureCache.TryGetValue(texHandle.Id, out var gpuTex))
-            return gpuTex;
-
         if (_content.TryGetTexture(texHandle, out var cpuTex) && cpuTex is not null && cpuTex.Width > 0 && cpuTex.Height > 0)
         {
-            uint mipLevels = (uint)(System.Numerics.BitOperations.Log2(System.Math.Max(cpuTex.Width, cpuTex.Height)) + 1);
+            bool mips = generateMips && cpuTex.GenerateMips;
+            bool srgb = colorTexture && cpuTex.IsSrgb;
+            var cacheKey = (texHandle.Id, mips, srgb);
+            if (_textureCache.TryGetValue(cacheKey, out var gpuTex))
+                return gpuTex;
+            uint mipLevels = mips ? (uint)(System.Numerics.BitOperations.Log2(System.Math.Max(cpuTex.Width, cpuTex.Height)) + 1) : 1u;
             gpuTex = _device.CreateTexture(new RhiTextureDesc(
                 cpuTex.Width, cpuTex.Height,
                 RhiFormat.R8G8B8A8_UNorm,
@@ -941,6 +944,10 @@ public sealed class RendererSubsystem : IEngineSubsystem
             uint width = cpuTex.Width;
             uint height = cpuTex.Height;
             RetroTexturePolicy retroPolicy = (_content as ContentManager)?.RetroTexturePolicy ?? RetroTexturePolicy.None;
+            bool preserveCoverage = cpuTex.PreserveAlphaCoverage && cpuTex.AlphaCoverageCutoff > 0f &&
+                cpuTex.AlphaCoverageCutoff <= 1f && HasNonOpaqueAlpha(pixels);
+            float cutoff = cpuTex.AlphaCoverageCutoff * 255f;
+            float baseCoverage = preserveCoverage ? AlphaCoverage(pixels, cutoff, 1f) : 0f;
             for (uint mip = 0; mip < mipLevels; mip++)
             {
                 _device.UploadTextureMip(gpuTex, pixels, width, height, mip);
@@ -954,30 +961,79 @@ public sealed class RendererSubsystem : IEngineSubsystem
                     {
                         for (int channel = 0; channel < 4; channel++)
                         {
-                            int sum = 0;
+                            float sum = 0f;
                             for (uint dy = 0; dy < 2; dy++)
                                 for (uint dx = 0; dx < 2; dx++)
                                 {
                                     uint sx = System.Math.Min(x * 2 + dx, width - 1);
                                     uint sy = System.Math.Min(y * 2 + dy, height - 1);
-                                    sum += pixels[checked((int)((sy * width + sx) * 4 + (uint)channel))];
+                                    byte sample = pixels[checked((int)((sy * width + sx) * 4 + (uint)channel))];
+                                    sum += srgb && channel < 3 ? SrgbToLinear(sample) : sample;
                                 }
-                            next[checked((int)((y * nextWidth + x) * 4 + (uint)channel))] = (byte)((sum + 2) / 4);
+                            next[checked((int)((y * nextWidth + x) * 4 + (uint)channel))] =
+                                srgb && channel < 3 ? LinearToSrgb(sum * 0.25f) : (byte)((sum + 2f) * 0.25f);
                         }
                     }
                 }
+                if (preserveCoverage)
+                    PreserveMipAlphaCoverage(next, cutoff, baseCoverage);
                 if (retroPolicy != RetroTexturePolicy.None)
                     RetroTextureQuantizer.QuantizeRgb555(next, (int)nextWidth,
                         retroPolicy == RetroTexturePolicy.Rgb555Dithered,
-                        retroPolicy == RetroTexturePolicy.Rgb555Stp1BitAlpha);
+                        retroPolicy is RetroTexturePolicy.Rgb555Stp1BitAlpha or RetroTexturePolicy.Rgb555Stp1BitAlphaNoMips);
                 pixels = next;
                 width = nextWidth;
                 height = nextHeight;
             }
-            _textureCache[texHandle.Id] = gpuTex;
+            _textureCache[cacheKey] = gpuTex;
             return gpuTex;
         }
         return RhiTextureHandle.Invalid;
+    }
+
+    private static float SrgbToLinear(byte value)
+    {
+        float c = value / 255f;
+        return c <= 0.04045f ? c / 12.92f : System.MathF.Pow((c + 0.055f) / 1.055f, 2.4f);
+    }
+
+    private static byte LinearToSrgb(float value)
+    {
+        float c = value <= 0.0031308f ? value * 12.92f : 1.055f * System.MathF.Pow(value, 1f / 2.4f) - 0.055f;
+        return (byte)System.Math.Clamp((int)System.MathF.Round(c * 255f), 0, 255);
+    }
+
+    private static bool HasNonOpaqueAlpha(ReadOnlySpan<byte> pixels)
+    {
+        for (int i = 3; i < pixels.Length; i += 4)
+            if (pixels[i] != 255) return true;
+        return false;
+    }
+
+    private static float AlphaCoverage(ReadOnlySpan<byte> pixels, float cutoff, float scale)
+    {
+        int covered = 0;
+        for (int i = 3; i < pixels.Length; i += 4)
+            if (System.MathF.Min(255f, pixels[i] * scale) >= cutoff) covered++;
+        return (float)covered / (pixels.Length / 4);
+    }
+
+    private static void PreserveMipAlphaCoverage(Span<byte> pixels, float cutoff, float target)
+    {
+        float low = 0.5f;
+        float high = 4f;
+        for (int i = 0; i < 8; i++)
+        {
+            float mid = (low + high) * 0.5f;
+            if (AlphaCoverage(pixels, cutoff, mid) < target) low = mid;
+            else high = mid;
+        }
+        float lowCoverage = AlphaCoverage(pixels, cutoff, low);
+        float highCoverage = AlphaCoverage(pixels, cutoff, high);
+        float scale = target > 0f && lowCoverage == 0f && highCoverage > 0f ||
+            System.MathF.Abs(highCoverage - target) <= System.MathF.Abs(lowCoverage - target) ? high : low;
+        for (int i = 3; i < pixels.Length; i += 4)
+            pixels[i] = (byte)System.Math.Clamp((int)System.MathF.Round(pixels[i] * scale), 0, 255);
     }
 
     // Bindless backends ignore fixed texture bindings; WebGPU uses slots 0 and 4-10.
@@ -1003,7 +1059,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         }
         if (mat.NormalTexture.IsValid && !matInst.NormalTexture.IsValid)
         {
-            var tex = EnsureTextureUploaded(mat.NormalTexture);
+            var tex = EnsureTextureUploaded(mat.NormalTexture, colorTexture: false);
             if (tex.IsValid)
                 matInst.SetTexture(MaterialTextureSlot.Normal, tex, _device.GetBindlessIndex(tex).Index);
         }
@@ -1015,25 +1071,25 @@ public sealed class RendererSubsystem : IEngineSubsystem
         }
         if (mat.MetalRoughTexture.IsValid && !matInst.MetalRoughTexture.IsValid)
         {
-            var tex = EnsureTextureUploaded(mat.MetalRoughTexture);
+            var tex = EnsureTextureUploaded(mat.MetalRoughTexture, colorTexture: false);
             if (tex.IsValid)
                 matInst.SetTexture(MaterialTextureSlot.MetalRough, tex, _device.GetBindlessIndex(tex).Index);
         }
         if (mat.RampTexture.IsValid && !matInst.RampTexture.IsValid)
         {
-            var tex = EnsureTextureUploaded(mat.RampTexture);
+            var tex = EnsureTextureUploaded(mat.RampTexture, generateMips: false);
             if (tex.IsValid)
                 matInst.SetTexture(MaterialTextureSlot.Ramp, tex, _device.GetBindlessIndex(tex).Index);
         }
         if (mat.IlmTexture.IsValid && !matInst.IlmTexture.IsValid)
         {
-            var tex = EnsureTextureUploaded(mat.IlmTexture);
+            var tex = EnsureTextureUploaded(mat.IlmTexture, colorTexture: false);
             if (tex.IsValid)
                 matInst.SetTexture(MaterialTextureSlot.Ilm, tex, _device.GetBindlessIndex(tex).Index);
         }
         if (mat.SdfFaceTexture.IsValid && !matInst.SdfFaceTexture.IsValid)
         {
-            var tex = EnsureTextureUploaded(mat.SdfFaceTexture);
+            var tex = EnsureTextureUploaded(mat.SdfFaceTexture, colorTexture: false);
             if (tex.IsValid)
                 matInst.SetTexture(MaterialTextureSlot.SdfFace, tex, _device.GetBindlessIndex(tex).Index);
         }

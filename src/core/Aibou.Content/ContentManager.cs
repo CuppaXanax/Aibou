@@ -308,7 +308,9 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         if (RetroTexturePolicy != RetroTexturePolicy.None)
             RetroTextureQuantizer.QuantizeRgb555(texture,
                 RetroTexturePolicy == RetroTexturePolicy.Rgb555Dithered,
-                RetroTexturePolicy == RetroTexturePolicy.Rgb555Stp1BitAlpha);
+                RetroTexturePolicy is RetroTexturePolicy.Rgb555Stp1BitAlpha or RetroTexturePolicy.Rgb555Stp1BitAlphaNoMips);
+        if (RetroTexturePolicy is RetroTexturePolicy.Rgb555NoMips or RetroTexturePolicy.Rgb555Stp1BitAlphaNoMips)
+            texture.GenerateMips = false;
         uint id = Interlocked.Increment(ref _nextId);
         _textures[id] = texture;
         _budgets.RecordAllocation(MemoryDomain.AssetCache, texture.EstimatedBytes);

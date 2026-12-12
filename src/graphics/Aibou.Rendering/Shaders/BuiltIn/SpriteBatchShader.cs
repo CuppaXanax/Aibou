@@ -118,10 +118,10 @@ internal static partial class SpriteBatchShader
     {
         if (ShaderTarget.IsWgsl)
         {
-            return SpriteTexture.Sample(sampler, uv);
+            return SpriteTexture.SampleLevel(sampler, uv, 0.0f);
         }
 
-        return BindlessTextures[ShaderMath.NonUniform(Constants.TextureIndex)].Sample(sampler, uv);
+        return BindlessTextures[ShaderMath.NonUniform(Constants.TextureIndex)].SampleLevel(sampler, uv, 0.0f);
     }
 
     /// <summary>Per-batch sprite constants (matches <c>SpriteBatchPass</c> push data).</summary>

@@ -277,14 +277,14 @@ internal static partial class BindingsModule
         {
             if (ShaderTarget.IsWgsl)
             {
-                Float4 texel = rampTex.Sample(linearClamp, uv);
+                Float4 texel = rampTex.SampleLevel(linearClamp, uv, 0.0f);
                 return drawConst.RampTex == InvalidTextureIndex ? new Float4(1.0f) : texel;
             }
             else
             {
                 return drawConst.RampTex == InvalidTextureIndex
                     ? new Float4(1.0f)
-                    : BindlessTextures[ShaderMath.NonUniform(drawConst.RampTex)].Sample(linearClamp, uv);
+                    : BindlessTextures[ShaderMath.NonUniform(drawConst.RampTex)].SampleLevel(linearClamp, uv, 0.0f);
             }
         }
 

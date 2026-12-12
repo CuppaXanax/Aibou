@@ -36,7 +36,7 @@ public sealed class MaterialShaderTests
         }
         var texture = content.RegisterTexture(new AibouTexture { Width = 64, Height = 64, RgbaPixels = pixels });
         var renderer = new RendererSubsystem(new RendererOptions { UseDefault3DPasses = false }, device, content: content);
-        Assert.True(renderer.GetOrUploadTexture(texture).IsValid);
+        Assert.True(renderer.GetOrUploadTexture(texture, generateMips: true).IsValid);
         Assert.Equal(7u, device.LastTextureDesc.MipLevels);
         Assert.Equal(7, device.UploadedMips.Count);
         for (int mip = 0; mip < 7; mip++)
@@ -53,6 +53,65 @@ public sealed class MaterialShaderTests
                     Assert.Contains(bytes[p + 3], new byte[] { 0, 255 });
             }
         }
+    }
+
+    [Theory]
+    [InlineData(RetroTexturePolicy.Rgb555NoMips)]
+    [InlineData(RetroTexturePolicy.Rgb555Stp1BitAlphaNoMips)]
+    public void Ps1Texture_AndSpriteAtlas_UploadOnlyBaseLevel(RetroTexturePolicy policy)
+    {
+        var device = new CountingFakeRhiDevice();
+        var content = new ContentManager(new ContentSystemOptions { RetroTexturePolicy = policy }, new MemoryBudgetTracker());
+        var texture = new AibouTexture { Width = 4, Height = 4, RgbaPixels = Enumerable.Repeat((byte)167, 64).ToArray() };
+        var handle = content.RegisterTexture(texture);
+        Assert.False(texture.GenerateMips);
+        var renderer = new RendererSubsystem(new RendererOptions { UseDefault3DPasses = false }, device, content: content);
+        Assert.True(renderer.GetOrUploadTexture(handle, generateMips: true).IsValid);
+        Assert.Equal(1u, device.LastTextureDesc.MipLevels);
+        Assert.Single(device.UploadedMips);
+    }
+
+    [Fact]
+    public void SpriteAtlas_DefaultsToOneMip_AndColorMipsAverageInLinearSpace()
+    {
+        var device = new CountingFakeRhiDevice();
+        var content = new ContentManager(new ContentSystemOptions(), new MemoryBudgetTracker());
+        var texture = content.RegisterTexture(new AibouTexture
+        {
+            Width = 2, Height = 2,
+            RgbaPixels = [0, 0, 0, 255, 255, 255, 255, 255, 0, 0, 0, 255, 255, 255, 255, 255]
+        });
+        var renderer = new RendererSubsystem(new RendererOptions { UseDefault3DPasses = false }, device, content: content);
+        Assert.True(renderer.GetOrUploadTexture(texture).IsValid);
+        Assert.Equal(1u, device.LastTextureDesc.MipLevels);
+        Assert.Single(device.UploadedMips);
+
+        device.UploadedMips.Clear();
+        Assert.True(renderer.GetOrUploadTexture(texture, generateMips: true).IsValid);
+        Assert.Equal(2u, device.LastTextureDesc.MipLevels);
+        Assert.InRange(device.UploadedMips[1].Pixels[0], (byte)186, (byte)190);
+    }
+
+    [Fact]
+    public void LinearDataMips_AverageRawChannels_AndAlphaCoverageSurvivesReduction()
+    {
+        var device = new CountingFakeRhiDevice();
+        var content = new ContentManager(new ContentSystemOptions(), new MemoryBudgetTracker());
+        byte[] pixels = new byte[8 * 8 * 4];
+        for (int i = 0; i < 64; i++)
+        {
+            pixels[i * 4] = i % 2 == 0 ? (byte)0 : (byte)255;
+            pixels[i * 4 + 3] = i is 0 or 2 ? (byte)255 : (byte)0;
+        }
+        var texture = content.RegisterTexture(new AibouTexture
+        {
+            Width = 8, Height = 8, RgbaPixels = pixels, IsSrgb = false
+        });
+        var renderer = new RendererSubsystem(new RendererOptions { UseDefault3DPasses = false }, device, content: content);
+        Assert.True(renderer.GetOrUploadTexture(texture, generateMips: true).IsValid);
+        Assert.Equal((byte)128, device.UploadedMips[1].Pixels[0]);
+        Assert.Contains(Enumerable.Range(0, device.UploadedMips[1].Pixels.Length / 4),
+            i => device.UploadedMips[1].Pixels[i * 4 + 3] >= 128);
     }
 
     [Fact]
