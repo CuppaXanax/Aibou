@@ -1227,8 +1227,11 @@ public static class EveFleetBenchmarkRunner
 
         float4 ShipPS(VSOut i) : SV_Target0
         {
-            float3 N = normalize(i.Nrm);
-            float3 V = normalize(CamPosTime.xyz - i.WPos);
+            float nLenSq = dot(i.Nrm, i.Nrm);
+            float3 N = nLenSq > 1e-8 ? i.Nrm * rsqrt(nLenSq) : float3(0.0, 1.0, 0.0);
+            float3 toCam = CamPosTime.xyz - i.WPos;
+            float vLenSq = dot(toCam, toCam);
+            float3 V = vLenSq > 1e-8 ? toCam * rsqrt(vLenSq) : float3(0.0, 0.0, 1.0);
             float tint = i.Mrt.z;
 
             if (i.Col.a > 0.5)
@@ -1245,9 +1248,11 @@ public static class EveFleetBenchmarkRunner
             float a = rough * rough;
 
             float3 L = SunDirIntensity.xyz;
-            float3 H = normalize(L + V);
+            float3 hv = L + V;
+            float hLenSq = dot(hv, hv);
+            float3 H = hLenSq > 1e-8 ? hv * rsqrt(hLenSq) : N;
             float NdL = saturate(dot(N, L));
-            float NdV = max(dot(N, V), 1e-3);
+            float NdV = clamp(dot(N, V), 1e-3, 1.0);
             float NdH = saturate(dot(N, H));
             float VdH = saturate(dot(V, H));
 
@@ -1263,13 +1268,14 @@ public static class EveFleetBenchmarkRunner
             float3 amb = lerp(gndAmb, skyAmb, N.y * 0.5 + 0.5);
             float3 R = reflect(-V, N);
             float3 env = lerp(gndAmb, skyAmb * 1.8, saturate(R.y * 0.5 + 0.5));
-            float3 Fenv = F0 + (max(1.0 - rough, F0) - F0) * pow(1.0 - NdV, 5.0);
+            float oneMinusNdV = saturate(1.0 - NdV);
+            float3 Fenv = F0 + (max(1.0 - rough, F0) - F0) * pow(oneMinusNdV, 5.0);
             color += kd * albedo * amb + Fenv * env * (1.0 - rough * 0.6);
 
             // Cool rim light separating silhouettes from the void.
-            float rim = pow(1.0 - NdV, 4.0);
+            float rim = pow(oneMinusNdV, 4.0);
             color += rim * float3(0.22, 0.42, 0.85) * 0.5;
-            return float4(color, 1.0);
+            return float4(max(color, 0.0), 1.0);
         }
         """;
 

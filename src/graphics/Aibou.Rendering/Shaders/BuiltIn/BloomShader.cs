@@ -101,6 +101,8 @@ internal static partial class BloomShader
 
     private static Float3 Prefilter(Float3 c, float threshold, float softKnee)
     {
+        // Sanitize NaN/Inf from HDR sources so a single degenerate pixel never spreads into a black bloom tile.
+        c = Min(Max(c, new Float3(0.0f)), new Float3(65504.0f));
         float brightness = Max(Max(c.x, c.y), c.z);
         float knee = Max(threshold * softKnee, 1e-5f);
         float soft = Clamp(brightness - threshold + knee, 0.0f, 2.0f * knee);

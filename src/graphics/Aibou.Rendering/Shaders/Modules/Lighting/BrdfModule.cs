@@ -28,8 +28,9 @@ internal static partial class BrdfModule
             return new Float3(0.0f);
         }
 
-        Float3 h = Normalize(v + l);
-        float nDotV = Max(Dot(n, v), 0.001f);
+        Float3 hv = v + l;
+        Float3 h = Dot(hv, hv) > 1e-8f ? Normalize(hv) : n;
+        float nDotV = Clamp(Dot(n, v), 0.001f, 1.0f);
         float nDotH = Saturate(Dot(n, h));
         float vDotH = Saturate(Dot(v, h));
         float m = Saturate(metallic);
