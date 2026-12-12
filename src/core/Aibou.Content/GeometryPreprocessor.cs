@@ -1,5 +1,6 @@
 using System.Numerics;
 using Aibou.Content.Assets;
+using Aibou.Content.VirtualGeometry;
 using Aibou.Core.Math;
 
 namespace Aibou.Content;
@@ -48,10 +49,11 @@ public static class GeometryPreprocessor
             bounds.Encapsulate(vertices[i].Position);
         }
 
-        // Build LOD0, LOD1 (~50% triangles), LOD2 (~25% triangles) concatenated into a single index buffer
-        // so GPU-driven indirect draws and LOD switching require zero buffer rebinding.
-        uint[] lod1Indices = DecimateIndices(lod0Indices, strideTriangles: 2);
-        uint[] lod2Indices = DecimateIndices(lod0Indices, strideTriangles: 4);
+        // Build LOD0, LOD1 (~50% triangles), LOD2 (~25% triangles) via watertight boundary-locked QEM simplification,
+        // concatenated into a single index buffer so LOD switching requires zero buffer rebinding.
+        int lod0Tris = lod0Indices.Length / 3;
+        uint[] lod1Indices = SimplifyIndicesQem(vertices, lod0Indices, System.Math.Max(1, lod0Tris / 2));
+        uint[] lod2Indices = SimplifyIndicesQem(vertices, lod1Indices, System.Math.Max(1, lod0Tris / 4));
 
         var combinedIndices = new uint[lod0Indices.Length + lod1Indices.Length + lod2Indices.Length];
         uint offset0 = 0;
@@ -102,21 +104,31 @@ public static class GeometryPreprocessor
         };
     }
 
-    private static uint[] DecimateIndices(uint[] src, int strideTriangles)
+    private static uint[] SimplifyIndicesQem(AibouVertex[] vertices, uint[] src, int targetTris)
     {
         int triCount = src.Length / 3;
-        // Never decimate low-poly meshes (e.g., 12-triangle cubes) where dropping triangles breaks silhouettes.
-        if (triCount < 128) return (uint[])src.Clone();
+        // Never simplify low-poly meshes (e.g., 12-triangle cubes) where collapsing edges breaks silhouettes.
+        if (triCount < 128 || triCount <= targetTris) return (uint[])src.Clone();
 
-        var result = new List<uint>(src.Length / strideTriangles + 3);
-        for (int t = 0; t < triCount; t += strideTriangles)
+        var tris = new (uint I0, uint I1, uint I2)[triCount];
+        for (int t = 0; t < triCount; t++)
         {
             int b = t * 3;
-            result.Add(src[b]);
-            result.Add(src[b + 1]);
-            result.Add(src[b + 2]);
+            tris[t] = (src[b], src[b + 1], src[b + 2]);
         }
-        return result.ToArray();
+
+        var simplified = ClusterGroupSimplifier.Simplify(vertices, tris, targetTris, out _);
+        if (simplified.Length == 0) return (uint[])src.Clone();
+
+        var result = new uint[simplified.Length * 3];
+        for (int t = 0; t < simplified.Length; t++)
+        {
+            int b = t * 3;
+            result[b] = simplified[t].I0;
+            result[b + 1] = simplified[t].I1;
+            result[b + 2] = simplified[t].I2;
+        }
+        return result;
     }
 
     private static MeshletCluster[] BuildMeshlets(AibouVertex[] vertices, uint[] indices, uint baseIndexOffset, float parentError)
