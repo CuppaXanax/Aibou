@@ -30,6 +30,8 @@ public static class EveFleetBenchmarkRunner
     private const string DefaultFleetDirectory = @"D:\gamedev\aibou\assets\fleet";
     private const string SyntheticShipUri = "fleet://ship.glb";
     private const int ClassCount = 4;
+    private const int LodCount = 4;
+    private const int BucketCount = ClassCount * LodCount;
     private const int RowWidth = 112;
 
     private readonly record struct ShipClassSpec(string Name, string FileName, float Share, float Radius, float Speed);
@@ -501,6 +503,8 @@ public static class EveFleetBenchmarkRunner
     // Asset loading: real Blender-authored GLBs with a synthetic fallback
     // ---------------------------------------------------------------------------------------------
 
+    private readonly record struct LodMeshRange(uint IndexCount, uint StartIndex, int BaseVertex);
+
     private sealed class FleetClassAsset
     {
         public string Name { get; init; } = string.Empty;
@@ -511,9 +515,7 @@ public static class EveFleetBenchmarkRunner
         public int VertexCount { get; set; }
         public int TriangleCount { get; set; }
         public int PrimitiveCount { get; set; }
-        public uint IndexCount { get; set; }
-        public uint StartIndex { get; set; }
-        public int BaseVertex { get; set; }
+        public LodMeshRange[] Lods { get; } = new LodMeshRange[LodCount];
     }
 
     private sealed class FleetAssets
@@ -538,7 +540,7 @@ public static class EveFleetBenchmarkRunner
         string? dir = ResolveFleetDirectory();
         var classes = new FleetClassAsset[ClassCount];
         var vertices = new List<AibouVertex>(16_384);
-        var indices = new List<uint>(65_536);
+        var indices = new List<uint>(131_072);
 
         for (int c = 0; c < ClassCount; c++)
         {
@@ -551,9 +553,18 @@ public static class EveFleetBenchmarkRunner
 
             var asset = new FleetClassAsset { Name = spec.Name, Model = handle, IsReal = real };
             int classVertexStart = vertices.Count;
-            int classIndexStart = indices.Count;
 
             int primCount = model.Primitives.Length > 0 ? model.Primitives.Length : System.Math.Min(1, model.Meshes.Length);
+            var primRefs = new List<(AibouMesh Mesh, uint Rebase)>(primCount);
+            var boundsMin = new Vector3(float.PositiveInfinity);
+            var boundsMax = new Vector3(float.NegativeInfinity);
+            Vector3 hullAlbedoSum = Vector3.Zero;
+            float hullMetallicSum = 0f;
+            float hullRoughnessSum = 0f;
+            int hullVertCount = 0;
+            Vector4 engineEmissive = new(0.35f, 0.78f, 1.0f, 6.0f);
+            float bestEmissivePower = 0f;
+
             for (int p = 0; p < primCount; p++)
             {
                 var meshHandle = model.Primitives.Length > 0 ? model.Primitives[p].Mesh : model.Meshes[0];
@@ -561,24 +572,84 @@ public static class EveFleetBenchmarkRunner
                     : model.Materials.Length > 0 ? model.Materials[0] : default;
                 if (!content.TryGetMesh(meshHandle, out var mesh) || mesh is null) continue;
                 content.TryGetMaterial(materialHandle, out var material);
-                AppendPrimitive(mesh, material, vertices, indices, classVertexStart, asset);
+
+                uint rebase = (uint)(vertices.Count - classVertexStart);
+                primRefs.Add((mesh, rebase));
+                AppendPrimitiveVertices(
+                    mesh, material, vertices, asset,
+                    ref boundsMin, ref boundsMax,
+                    ref hullAlbedoSum, ref hullMetallicSum, ref hullRoughnessSum, ref hullVertCount,
+                    ref engineEmissive, ref bestEmissivePower);
             }
 
-            asset.PrimitiveCount = primCount;
-            asset.VertexCount = vertices.Count - classVertexStart;
-            asset.IndexCount = (uint)(indices.Count - classIndexStart);
-            asset.TriangleCount = (int)(asset.IndexCount / 3);
-            asset.StartIndex = (uint)classIndexStart;
-            asset.BaseVertex = classVertexStart;
-
+            int meshVertexCount = vertices.Count - classVertexStart;
             // Real assets are authored at their class radius; the synthetic fallback is rescaled to match it.
             asset.Scale = real || asset.BoundRadius <= 1e-4f ? 1.0f : spec.Radius / asset.BoundRadius;
             if (asset.Scale != 1.0f)
             {
-                var span = CollectionsMarshal.AsSpan(vertices).Slice(classVertexStart, asset.VertexCount);
+                var span = CollectionsMarshal.AsSpan(vertices).Slice(classVertexStart, meshVertexCount);
                 for (int v = 0; v < span.Length; v++) span[v].Position *= asset.Scale;
                 asset.BoundRadius *= asset.Scale;
+                boundsMin *= asset.Scale;
+                boundsMax *= asset.Scale;
             }
+
+            // Append LOD0 (full), LOD1 (QEM ~50%), LOD2 (QEM ~25%) indices into the unified index buffer.
+            for (int lod = 0; lod < 3; lod++)
+            {
+                uint lodStartIndex = (uint)indices.Count;
+                for (int p = 0; p < primRefs.Count; p++)
+                {
+                    var (mesh, rebase) = primRefs[p];
+                    uint lod0Offset = mesh.Lods.Length > 0 ? mesh.Lods[0].IndexOffset : 0u;
+                    uint lod0Count = mesh.Lods.Length > 0 ? mesh.Lods[0].IndexCount : (uint)mesh.Indices.Length;
+
+                    if (lod == 0)
+                    {
+                        for (uint i = 0; i < lod0Count; i++) indices.Add(mesh.Indices[lod0Offset + i] + rebase);
+                        continue;
+                    }
+
+                    int lod0Tris = (int)(lod0Count / 3);
+                    int targetTris = System.Math.Max(12, lod == 1 ? lod0Tris / 2 : lod0Tris / 4);
+
+                    // Prefer precomputed mesh.Lods[lod] when it actually decimated; hard-surface split-normal GLBs
+                    // lock seams under non-welded QEM, so fall back to position-welded QEM to hit the 50%/25% targets.
+                    uint preOffset = lod0Offset;
+                    uint preCount = lod0Count;
+                    if (mesh.Lods.Length > lod)
+                    {
+                        preOffset = mesh.Lods[lod].IndexOffset;
+                        preCount = mesh.Lods[lod].IndexCount;
+                    }
+
+                    if ((int)(preCount / 3) <= (int)(targetTris * 1.15f) || lod0Tris <= 24)
+                    {
+                        for (uint i = 0; i < preCount; i++) indices.Add(mesh.Indices[preOffset + i] + rebase);
+                    }
+                    else
+                    {
+                        var simplified = SimplifyPrimitiveWeldedQem(mesh.Vertices, mesh.Indices.AsSpan((int)lod0Offset, (int)lod0Count), targetTris);
+                        for (int i = 0; i < simplified.Length; i++) indices.Add(simplified[i] + rebase);
+                    }
+                }
+                asset.Lods[lod] = new LodMeshRange((uint)indices.Count - lodStartIndex, lodStartIndex, classVertexStart);
+            }
+
+            // Append LOD3 (12-triangle oriented dart/wedge hull + bright emissive rear engine face).
+            Vector4 hullColor = hullVertCount > 0
+                ? new Vector4(hullAlbedoSum / hullVertCount, 0.0f)
+                : new Vector4(0.55f, 0.60f, 0.68f, 0.0f);
+            Vector2 hullMr = hullVertCount > 0
+                ? new Vector2(hullMetallicSum / hullVertCount, hullRoughnessSum / hullVertCount)
+                : new Vector2(0.7f, 0.35f);
+            uint lod3StartIndex = (uint)indices.Count;
+            AppendDistantProxy(boundsMin, boundsMax, hullColor, hullMr, engineEmissive, vertices, indices, classVertexStart);
+            asset.Lods[3] = new LodMeshRange((uint)indices.Count - lod3StartIndex, lod3StartIndex, classVertexStart);
+
+            asset.PrimitiveCount = primCount;
+            asset.VertexCount = vertices.Count - classVertexStart;
+            asset.TriangleCount = (int)(asset.Lods[0].IndexCount / 3);
             classes[c] = asset;
         }
 
@@ -593,45 +664,358 @@ public static class EveFleetBenchmarkRunner
             {
                 var a = classes[c];
                 Console.WriteLine(
-                    $"  {a.Name,-12} {ClassSpecs[c].Share * 100f,3:F0}% | {a.TriangleCount,6:N0} tris (LOD0) | {a.VertexCount,6:N0} verts | {a.PrimitiveCount} prims | r={a.BoundRadius:F2} m | {(a.IsReal ? ClassSpecs[c].FileName : "synthetic fallback")}");
+                    $"  {a.Name,-12} {ClassSpecs[c].Share * 100f,3:F0}% | {a.Lods[0].IndexCount / 3,5:N0} / {a.Lods[1].IndexCount / 3,4:N0} / {a.Lods[2].IndexCount / 3,4:N0} / {a.Lods[3].IndexCount / 3,2:N0} tris (LOD0-3) | {a.VertexCount,6:N0} verts | {a.PrimitiveCount} prims | r={a.BoundRadius:F2} m | {(a.IsReal ? ClassSpecs[c].FileName : "synthetic fallback")}");
             }
         }
 
         return new FleetAssets { Classes = classes, Vertices = vertices.ToArray(), Indices = indices.ToArray() };
     }
 
-    private static void AppendPrimitive(AibouMesh mesh, AibouMaterial? material, List<AibouVertex> vertices, List<uint> indices, int classVertexStart, FleetClassAsset asset)
+    private static void AppendPrimitiveVertices(
+        AibouMesh mesh,
+        AibouMaterial? material,
+        List<AibouVertex> vertices,
+        FleetClassAsset asset,
+        ref Vector3 boundsMin,
+        ref Vector3 boundsMax,
+        ref Vector3 hullAlbedoSum,
+        ref float hullMetallicSum,
+        ref float hullRoughnessSum,
+        ref int hullVertCount,
+        ref Vector4 engineEmissive,
+        ref float bestEmissivePower)
     {
         Vector4 baseColor = material?.GetVector(MaterialParameterNames.BaseColor, Vector4.One) ?? Vector4.One;
         float metallic = material?.GetScalar(MaterialParameterNames.Metallic, 1.0f) ?? 0.0f;
         float roughness = material?.GetScalar(MaterialParameterNames.Roughness, 1.0f) ?? 0.5f;
         Vector4 emissive = material?.GetVector(MaterialParameterNames.Emissive, Vector4.Zero) ?? Vector4.Zero;
         float emissiveStrength = material?.GetScalar(MaterialParameterNames.EmissiveStrength, 1.0f) ?? 1.0f;
-        bool isEmissive = MathF.Max(emissive.X, MathF.Max(emissive.Y, emissive.Z)) > 0.05f;
+        float emissiveMax = MathF.Max(emissive.X, MathF.Max(emissive.Y, emissive.Z));
+        bool isEmissive = emissiveMax > 0.05f;
 
-        uint rebase = (uint)(vertices.Count - classVertexStart);
+        if (isEmissive)
+        {
+            float power = emissiveMax * MathF.Max(1.0f, emissiveStrength);
+            if (power > bestEmissivePower)
+            {
+                bestEmissivePower = power;
+                engineEmissive = new Vector4(emissive.X, emissive.Y, emissive.Z, MathF.Max(1.0f, emissiveStrength));
+            }
+        }
+
         float radiusSq = asset.BoundRadius * asset.BoundRadius;
         for (int i = 0; i < mesh.Vertices.Length; i++)
         {
             AibouVertex v = mesh.Vertices[i];
             // Fleet vertex encoding: COLOR.rgb = albedo (or emissive glow), COLOR.a = emissive strength; TEXCOORD1 = (metallic, roughness).
-            v.Color = isEmissive
-                ? new Vector4(emissive.X, emissive.Y, emissive.Z, MathF.Max(1.0f, emissiveStrength))
-                : new Vector4(baseColor.X * v.Color.X, baseColor.Y * v.Color.Y, baseColor.Z * v.Color.Z, 0.0f);
+            if (isEmissive)
+            {
+                v.Color = new Vector4(emissive.X, emissive.Y, emissive.Z, MathF.Max(1.0f, emissiveStrength));
+            }
+            else
+            {
+                var albedo = new Vector3(baseColor.X * v.Color.X, baseColor.Y * v.Color.Y, baseColor.Z * v.Color.Z);
+                v.Color = new Vector4(albedo, 0.0f);
+                hullAlbedoSum += albedo;
+                hullMetallicSum += metallic;
+                hullRoughnessSum += roughness;
+                hullVertCount++;
+            }
             v.TexCoord1 = new Vector2(metallic, roughness);
+            boundsMin = Vector3.Min(boundsMin, v.Position);
+            boundsMax = Vector3.Max(boundsMax, v.Position);
             radiusSq = MathF.Max(radiusSq, v.Position.LengthSquared());
             vertices.Add(v);
         }
         asset.BoundRadius = MathF.Sqrt(radiusSq);
+    }
 
-        uint indexOffset = 0;
-        uint indexCount = (uint)mesh.Indices.Length;
-        if (mesh.Lods.Length > 0)
+    private static void AppendDistantProxy(
+        Vector3 boundsMin,
+        Vector3 boundsMax,
+        Vector4 hullColor,
+        Vector2 hullMr,
+        Vector4 engineEmissive,
+        List<AibouVertex> vertices,
+        List<uint> indices,
+        int classVertexStart)
+    {
+        float halfW = MathF.Max(0.15f, MathF.Max(MathF.Abs(boundsMin.X), MathF.Abs(boundsMax.X)));
+        float yBot = boundsMin.Y;
+        float yTop = boundsMax.Y;
+        if (yTop - yBot < 0.1f)
         {
-            indexOffset = mesh.Lods[0].IndexOffset;
-            indexCount = mesh.Lods[0].IndexCount;
+            float ym = 0.5f * (yBot + yTop);
+            yBot = ym - 0.1f;
+            yTop = ym + 0.1f;
         }
-        for (uint i = 0; i < indexCount; i++) indices.Add(mesh.Indices[indexOffset + i] + rebase);
+        float zBack = boundsMin.Z;
+        float zFront = boundsMax.Z;
+        if (zFront - zBack < 0.2f)
+        {
+            float zm = 0.5f * (zBack + zFront);
+            zBack = zm - 0.2f;
+            zFront = zm + 0.2f;
+        }
+
+        float yMid = 0.5f * (yBot + yTop);
+        float zWing = zBack + (zFront - zBack) * 0.28f;
+        float rearHalfW = halfW * 0.55f;
+        float rearTop = yMid + (yTop - yMid) * 0.65f;
+        float rearBot = yBot + (yMid - yBot) * 0.35f;
+
+        // 12-triangle watertight sleek dart/wedge hull (+Z nose, -Z glowing emissive engine transom).
+        Vector3 nose = new(0f, yMid, zFront);
+        Vector3 mt = new(0f, yTop, zWing);
+        Vector3 mr = new(halfW, yBot, zWing);
+        Vector3 ml = new(-halfW, yBot, zWing);
+        Vector3 rt = new(0f, rearTop, zBack);
+        Vector3 rr = new(rearHalfW, rearBot, zBack);
+        Vector3 rl = new(-rearHalfW, rearBot, zBack);
+        Vector3 ec = new(0f, yMid, zBack - (zFront - zBack) * 0.04f);
+
+        Vector2 engineMr = new(0.0f, 0.2f);
+
+        // 3 front swept-hull facets
+        AddProxyTri(nose, mt, ml, hullColor, hullMr, vertices, indices, classVertexStart);
+        AddProxyTri(nose, mr, mt, hullColor, hullMr, vertices, indices, classVertexStart);
+        AddProxyTri(nose, ml, mr, hullColor, hullMr, vertices, indices, classVertexStart);
+
+        // 6 mid-to-stern hull facets
+        AddProxyTri(mt, rt, rl, hullColor, hullMr, vertices, indices, classVertexStart);
+        AddProxyTri(mt, rl, ml, hullColor, hullMr, vertices, indices, classVertexStart);
+        AddProxyTri(mr, rr, rt, hullColor, hullMr, vertices, indices, classVertexStart);
+        AddProxyTri(mr, rt, mt, hullColor, hullMr, vertices, indices, classVertexStart);
+        AddProxyTri(ml, rl, rr, hullColor, hullMr, vertices, indices, classVertexStart);
+        AddProxyTri(ml, rr, mr, hullColor, hullMr, vertices, indices, classVertexStart);
+
+        // 3 bright emissive rear engine facets
+        AddProxyTri(ec, rl, rt, engineEmissive, engineMr, vertices, indices, classVertexStart);
+        AddProxyTri(ec, rt, rr, engineEmissive, engineMr, vertices, indices, classVertexStart);
+        AddProxyTri(ec, rr, rl, engineEmissive, engineMr, vertices, indices, classVertexStart);
+    }
+
+    private static void AddProxyTri(
+        Vector3 p0, Vector3 p1, Vector3 p2,
+        Vector4 color, Vector2 mr,
+        List<AibouVertex> vertices, List<uint> indices, int classVertexStart)
+    {
+        Vector3 n = Vector3.Cross(p1 - p0, p2 - p0);
+        n = n.LengthSquared() > 1e-12f ? Vector3.Normalize(n) : Vector3.UnitY;
+        uint vBase = (uint)(vertices.Count - classVertexStart);
+        vertices.Add(new AibouVertex { Position = p0, Normal = n, Color = color, TexCoord1 = mr });
+        vertices.Add(new AibouVertex { Position = p1, Normal = n, Color = color, TexCoord1 = mr });
+        vertices.Add(new AibouVertex { Position = p2, Normal = n, Color = color, TexCoord1 = mr });
+        indices.Add(vBase);
+        indices.Add(vBase + 1);
+        indices.Add(vBase + 2);
+    }
+
+    private struct QemQuadric
+    {
+        public float A00, A01, A02, A03, A11, A12, A13, A22, A23, A33;
+
+        public void AddPlane(Vector3 n, float d, float w)
+        {
+            float a = n.X, b = n.Y, c = n.Z;
+            A00 += a * a * w; A01 += a * b * w; A02 += a * c * w; A03 += a * d * w;
+            A11 += b * b * w; A12 += b * c * w; A13 += b * d * w;
+            A22 += c * c * w; A23 += c * d * w;
+            A33 += d * d * w;
+        }
+
+        public void Add(in QemQuadric o)
+        {
+            A00 += o.A00; A01 += o.A01; A02 += o.A02; A03 += o.A03;
+            A11 += o.A11; A12 += o.A12; A13 += o.A13;
+            A22 += o.A22; A23 += o.A23;
+            A33 += o.A33;
+        }
+
+        public readonly float Evaluate(Vector3 p)
+        {
+            float x = p.X, y = p.Y, z = p.Z;
+            float e = A00 * x * x + 2f * A01 * x * y + 2f * A02 * x * z + 2f * A03 * x
+                    + A11 * y * y + 2f * A12 * y * z + 2f * A13 * y
+                    + A22 * z * z + 2f * A23 * z
+                    + A33;
+            return e > 0f ? e : 0f;
+        }
+    }
+
+    private static uint[] SimplifyPrimitiveWeldedQem(AibouVertex[] vertices, ReadOnlySpan<uint> srcIndices, int targetTris)
+    {
+        int srcTriCount = srcIndices.Length / 3;
+        if (srcTriCount <= targetTris) return srcIndices.ToArray();
+
+        // Weld split hard-edge vertices by quantized 3D position so QEM can collapse across normal/UV seams.
+        var posToWeld = new Dictionary<(int, int, int), int>(vertices.Length);
+        var weldPos = new List<Vector3>(vertices.Length);
+        var weldRepVert = new List<uint>(vertices.Length);
+        const float InvQuant = 2000.0f;
+
+        int GetWeld(uint origVert)
+        {
+            Vector3 p = vertices[origVert].Position;
+            var key = ((int)MathF.Round(p.X * InvQuant), (int)MathF.Round(p.Y * InvQuant), (int)MathF.Round(p.Z * InvQuant));
+            if (posToWeld.TryGetValue(key, out int w)) return w;
+            w = weldPos.Count;
+            posToWeld[key] = w;
+            weldPos.Add(p);
+            weldRepVert.Add(origVert);
+            return w;
+        }
+
+        var t0 = new int[srcTriCount];
+        var t1 = new int[srcTriCount];
+        var t2 = new int[srcTriCount];
+        var alive = new bool[srcTriCount];
+        int aliveTris = 0;
+
+        for (int t = 0; t < srcTriCount; t++)
+        {
+            int b = t * 3;
+            int a = GetWeld(srcIndices[b]);
+            int c = GetWeld(srcIndices[b + 1]);
+            int d = GetWeld(srcIndices[b + 2]);
+            t0[t] = a; t1[t] = c; t2[t] = d;
+            if (a != c && c != d && d != a)
+            {
+                alive[t] = true;
+                aliveTris++;
+            }
+        }
+
+        int vCount = weldPos.Count;
+        var quadrics = new QemQuadric[vCount];
+        var vertTris = new List<int>[vCount];
+        var parent = new int[vCount];
+        var version = new int[vCount];
+        for (int i = 0; i < vCount; i++)
+        {
+            vertTris[i] = new List<int>(8);
+            parent[i] = i;
+        }
+
+        for (int t = 0; t < srcTriCount; t++)
+        {
+            if (!alive[t]) continue;
+            int a = t0[t], b = t1[t], c = t2[t];
+            vertTris[a].Add(t);
+            vertTris[b].Add(t);
+            vertTris[c].Add(t);
+
+            Vector3 p0 = weldPos[a], p1 = weldPos[b], p2 = weldPos[c];
+            Vector3 cross = Vector3.Cross(p1 - p0, p2 - p0);
+            float area2 = cross.Length();
+            if (area2 > 1e-8f)
+            {
+                Vector3 n = cross / area2;
+                float d = -Vector3.Dot(n, p0);
+                float weight = area2 * 0.5f;
+                quadrics[a].AddPlane(n, d, weight);
+                quadrics[b].AddPlane(n, d, weight);
+                quadrics[c].AddPlane(n, d, weight);
+            }
+        }
+
+        int Find(int x)
+        {
+            while (parent[x] != x) { parent[x] = parent[parent[x]]; x = parent[x]; }
+            return x;
+        }
+
+        var pq = new PriorityQueue<(int From, int To, int VFrom, int VTo), float>(srcTriCount * 2);
+        var seenEdges = new HashSet<long>(srcTriCount * 2);
+
+        void EnqueueEdge(int u, int v)
+        {
+            if (u == v) return;
+            QemQuadric q = quadrics[u];
+            q.Add(quadrics[v]);
+            float costToV = q.Evaluate(weldPos[v]);
+            float costToU = q.Evaluate(weldPos[u]);
+            if (costToV <= costToU)
+                pq.Enqueue((u, v, version[u], version[v]), costToV);
+            else
+                pq.Enqueue((v, u, version[v], version[u]), costToU);
+        }
+
+        static long EdgeKey(int a, int b) => a < b ? ((long)a << 32) | (uint)b : ((long)b << 32) | (uint)a;
+
+        for (int t = 0; t < srcTriCount; t++)
+        {
+            if (!alive[t]) continue;
+            int a = t0[t], b = t1[t], c = t2[t];
+            if (seenEdges.Add(EdgeKey(a, b))) EnqueueEdge(a, b);
+            if (seenEdges.Add(EdgeKey(b, c))) EnqueueEdge(b, c);
+            if (seenEdges.Add(EdgeKey(c, a))) EnqueueEdge(c, a);
+        }
+
+        var neighbors = new HashSet<int>(16);
+        while (aliveTris > targetTris && pq.TryDequeue(out var edge, out _))
+        {
+            int u = Find(edge.From);
+            int v = Find(edge.To);
+            if (u == v || version[u] != edge.VFrom || version[v] != edge.VTo) continue;
+
+            // Collapse u -> v (keeps v's original vertex so the unified VB needs zero new vertices).
+            parent[u] = v;
+            quadrics[v].Add(quadrics[u]);
+            version[v]++;
+
+            var uTris = vertTris[u];
+            var vTris = vertTris[v];
+            for (int i = 0; i < uTris.Count; i++)
+            {
+                int t = uTris[i];
+                if (!alive[t]) continue;
+                if (t0[t] == u) t0[t] = v;
+                if (t1[t] == u) t1[t] = v;
+                if (t2[t] == u) t2[t] = v;
+                if (t0[t] == t1[t] || t1[t] == t2[t] || t2[t] == t0[t])
+                {
+                    alive[t] = false;
+                    aliveTris--;
+                }
+                else
+                {
+                    vTris.Add(t);
+                }
+            }
+            uTris.Clear();
+
+            neighbors.Clear();
+            for (int i = 0; i < vTris.Count; i++)
+            {
+                int t = vTris[i];
+                if (!alive[t]) continue;
+                int a = Find(t0[t]), b = Find(t1[t]), c = Find(t2[t]);
+                t0[t] = a; t1[t] = b; t2[t] = c;
+                if (a == b || b == c || c == a)
+                {
+                    alive[t] = false;
+                    aliveTris--;
+                    continue;
+                }
+                if (a != v) neighbors.Add(a);
+                if (b != v) neighbors.Add(b);
+                if (c != v) neighbors.Add(c);
+            }
+            foreach (int n in neighbors) EnqueueEdge(v, n);
+        }
+
+        var output = new List<uint>(aliveTris * 3);
+        for (int t = 0; t < srcTriCount; t++)
+        {
+            if (!alive[t]) continue;
+            int a = Find(t0[t]), b = Find(t1[t]), c = Find(t2[t]);
+            if (a == b || b == c || c == a) continue;
+            output.Add(weldRepVert[a]);
+            output.Add(weldRepVert[b]);
+            output.Add(weldRepVert[c]);
+        }
+        return output.Count > 0 ? output.ToArray() : srcIndices.ToArray();
     }
 
     private sealed class FleetAssetProvider : IContentProvider
@@ -646,7 +1030,7 @@ public static class EveFleetBenchmarkRunner
     }
 
     // ---------------------------------------------------------------------------------------------
-    // GPU-driven fleet pass: OrbitCS (resident) → ClearCS → wave-intrinsic CullCS → 4× ExecuteIndirect
+    // GPU-driven fleet pass: OrbitCS (resident) → ClearCS → wave-intrinsic LOD CullCS → 16× ExecuteIndirect
     // ---------------------------------------------------------------------------------------------
 
     private enum FleetSimMode
@@ -672,12 +1056,12 @@ public static class EveFleetBenchmarkRunner
             float4 CamPosTime;       // xyz camera position, w time (s)
             float4 SunDirIntensity;  // xyz direction towards the sun, w intensity
             float4 SunColor;
-            uint4 ClassInfo[4];      // x visible base, y LOD0 index count, z start index, w base vertex (as uint)
+            uint4 BucketInfo[16];    // [class * 4 + lod]: x visible base, y index count, z start index, w base vertex (as uint)
             float4 ClassParams[4];   // x bounding radius
             uint TotalShips;
             float DeltaTime;
+            float ProjScaleY;
             uint Pad0;
-            uint Pad1;
         };
         """;
 
@@ -717,18 +1101,18 @@ public static class EveFleetBenchmarkRunner
         RWStructuredBuffer<uint>         Visible : register(u0, space0);
         RWStructuredBuffer<IndirectArgs> Args    : register(u1, space0);
 
-        [numthreads(4, 1, 1)]
+        [numthreads(16, 1, 1)]
         void ClearCS(uint3 dtid : SV_DispatchThreadID)
         {
-            uint c = dtid.x;
-            if (c >= 4) return;
+            uint b = dtid.x;
+            if (b >= 16) return;
             IndirectArgs a;
-            a.IndexCount = ClassInfo[c].y;
+            a.IndexCount = BucketInfo[b].y;
             a.InstanceCount = 0;
-            a.StartIndex = ClassInfo[c].z;
-            a.BaseVertex = asint(ClassInfo[c].w);
+            a.StartIndex = BucketInfo[b].z;
+            a.BaseVertex = asint(BucketInfo[b].w);
             a.StartInstance = 0;
-            Args[c] = a;
+            Args[b] = a;
         }
 
         [numthreads(64, 1, 1)]
@@ -742,22 +1126,31 @@ public static class EveFleetBenchmarkRunner
                 visible = visible && (dot(Planes[p].xyz, s.Pos) + Planes[p].w >= -s.Radius);
             }
 
-            // Wave-level compaction: one InterlockedAdd per wave per class instead of one per visible ship.
-            [unroll] for (uint c = 0; c < 4; c++)
+            uint bucket = 0;
+            if (visible)
             {
-                bool mine = visible && (s.Class == c);
+                float4 clip = mul(float4(s.Pos, 1.0), ViewProj);
+                float projPx = (s.Radius * 2.0 * ProjScaleY) / max(clip.w, 0.01);
+                uint lod = projPx >= 48.0 ? 0u : (projPx >= 18.0 ? 1u : (projPx >= 6.0 ? 2u : 3u));
+                bucket = (s.Class & 3u) * 4u + lod;
+            }
+
+            // Wave-level compaction: one InterlockedAdd per wave per active (class, LOD) bucket.
+            [unroll] for (uint b = 0; b < 16; b++)
+            {
+                bool mine = visible && (bucket == b);
                 uint waveCount = WaveActiveCountBits(mine);
                 if (waveCount == 0) continue;
                 uint lanePrefix = WavePrefixCountBits(mine);
                 uint waveBase = 0;
                 if (WaveIsFirstLane())
                 {
-                    InterlockedAdd(Args[c].InstanceCount, waveCount, waveBase);
+                    InterlockedAdd(Args[b].InstanceCount, waveCount, waveBase);
                 }
                 waveBase = WaveReadLaneFirst(waveBase);
                 if (mine)
                 {
-                    Visible[ClassInfo[c].x + waveBase + lanePrefix] = i;
+                    Visible[BucketInfo[b].x + waveBase + lanePrefix] = i;
                 }
             }
         }
@@ -767,8 +1160,8 @@ public static class EveFleetBenchmarkRunner
 
         cbuffer DrawCB : register(b0, space0)
         {
-            uint DrawClassBase;
-            uint DrawClassId;
+            uint DrawBucketBase;
+            uint DrawBucketId;
             uint DrawPad0;
             uint DrawPad1;
         };
@@ -796,7 +1189,7 @@ public static class EveFleetBenchmarkRunner
 
         VSOut ShipVS(VSIn v)
         {
-            ShipInst s = Ships[Visible[DrawClassBase + v.InstId]];
+            ShipInst s = Ships[Visible[DrawBucketBase + v.InstId]];
             float3 F = s.Fwd;
             float3 U = s.Up;
             float3 R = cross(U, F);
@@ -886,6 +1279,12 @@ public static class EveFleetBenchmarkRunner
             public uint X, Y, Z, W;
         }
 
+        [InlineArray(BucketCount)]
+        private struct BucketInfoArray
+        {
+            private UInt4 _element0;
+        }
+
         [StructLayout(LayoutKind.Sequential)]
         private struct FleetCb
         {
@@ -894,12 +1293,12 @@ public static class EveFleetBenchmarkRunner
             public Vector4 CamPosTime;
             public Vector4 SunDirIntensity;
             public Vector4 SunColor;
-            public UInt4 Class0, Class1, Class2, Class3;
+            public BucketInfoArray Buckets;
             public Vector4 Params0, Params1, Params2, Params3;
             public uint TotalShips;
             public float DeltaTime;
+            public float ProjScaleY;
             public uint Pad0;
-            public uint Pad1;
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -919,7 +1318,7 @@ public static class EveFleetBenchmarkRunner
         private readonly RhiBufferHandle[] _uploadShips = new RhiBufferHandle[FrameLatency];
         private readonly RhiBufferHandle[] _cb = new RhiBufferHandle[FrameLatency];
         private RhiPipelineHandle _orbitPso, _clearPso, _cullPso, _drawPso;
-        private readonly uint[] _classBase = new uint[ClassCount];
+        private readonly uint[] _bucketBase = new uint[BucketCount];
         private readonly int[] _classCounts = new int[ClassCount];
         private readonly float[] _classRadius = new float[ClassCount];
         private readonly RhiResourceBarrier[] _barriers4 = new RhiResourceBarrier[4];
@@ -948,9 +1347,13 @@ public static class EveFleetBenchmarkRunner
             for (int c = 0; c < ClassCount; c++)
             {
                 _classCounts[c] = classCounts[c];
-                _classBase[c] = baseOffset;
-                baseOffset += (uint)classCounts[c];
                 _classRadius[c] = assets.Classes[c].BoundRadius;
+                for (int lod = 0; lod < LodCount; lod++)
+                {
+                    int b = c * LodCount + lod;
+                    _bucketBase[b] = baseOffset;
+                    baseOffset += (uint)classCounts[c];
+                }
             }
 
             int vertexStride = Unsafe.SizeOf<AibouVertex>();
@@ -979,10 +1382,10 @@ public static class EveFleetBenchmarkRunner
 
             for (int i = 0; i < FrameLatency; i++)
             {
-                _cb[i] = rhi.CreateBuffer(new RhiBufferDesc(512, RhiBufferUsage.Constant, RhiHeapType.Upload, DebugName: $"FleetCb_{i}"));
+                _cb[i] = rhi.CreateBuffer(new RhiBufferDesc(768, RhiBufferUsage.Constant, RhiHeapType.Upload, DebugName: $"FleetCb_{i}"));
             }
-            _visible = rhi.CreateBuffer(new RhiBufferDesc((ulong)shipCount * sizeof(uint), RhiBufferUsage.UnorderedAccess | RhiBufferUsage.ShaderResource, RhiHeapType.Default, sizeof(uint), DebugName: "FleetVisible"));
-            _args = rhi.CreateBuffer(new RhiBufferDesc(ClassCount * ArgsStride, RhiBufferUsage.UnorderedAccess | RhiBufferUsage.IndirectArgument, RhiHeapType.Default, ArgsStride, DebugName: "FleetArgs"));
+            _visible = rhi.CreateBuffer(new RhiBufferDesc((ulong)shipCount * LodCount * sizeof(uint), RhiBufferUsage.UnorderedAccess | RhiBufferUsage.ShaderResource, RhiHeapType.Default, sizeof(uint), DebugName: "FleetVisible"));
+            _args = rhi.CreateBuffer(new RhiBufferDesc(BucketCount * ArgsStride, RhiBufferUsage.UnorderedAccess | RhiBufferUsage.IndirectArgument, RhiHeapType.Default, ArgsStride, DebugName: "FleetArgs"));
 
             if (mode == FleetSimMode.GpuResident)
             {
@@ -1013,22 +1416,26 @@ public static class EveFleetBenchmarkRunner
             });
 
             _cbData.TotalShips = (uint)shipCount;
-            _cbData.Class0 = ClassInfo(assets.Classes[0], _classBase[0]);
-            _cbData.Class1 = ClassInfo(assets.Classes[1], _classBase[1]);
-            _cbData.Class2 = ClassInfo(assets.Classes[2], _classBase[2]);
-            _cbData.Class3 = ClassInfo(assets.Classes[3], _classBase[3]);
+            for (int c = 0; c < ClassCount; c++)
+            {
+                for (int lod = 0; lod < LodCount; lod++)
+                {
+                    int b = c * LodCount + lod;
+                    _cbData.Buckets[b] = BucketInfo(assets.Classes[c].Lods[lod], _bucketBase[b]);
+                }
+            }
             _cbData.Params0 = new Vector4(_classRadius[0], 0f, 0f, 0f);
             _cbData.Params1 = new Vector4(_classRadius[1], 0f, 0f, 0f);
             _cbData.Params2 = new Vector4(_classRadius[2], 0f, 0f, 0f);
             _cbData.Params3 = new Vector4(_classRadius[3], 0f, 0f, 0f);
         }
 
-        private static UInt4 ClassInfo(FleetClassAsset asset, uint visibleBase) => new()
+        private static UInt4 BucketInfo(in LodMeshRange range, uint visibleBase) => new()
         {
             X = visibleBase,
-            Y = asset.IndexCount,
-            Z = asset.StartIndex,
-            W = unchecked((uint)asset.BaseVertex),
+            Y = range.IndexCount,
+            Z = range.StartIndex,
+            W = unchecked((uint)range.BaseVertex),
         };
 
         public void Setup(RenderGraphBuilder builder)
@@ -1098,6 +1505,7 @@ public static class EveFleetBenchmarkRunner
             _cbData.SunDirIntensity = new Vector4(toSun, ctx.Scene.SunLight.Intensity);
             _cbData.SunColor = new Vector4(ctx.Scene.SunLight.Color, 1f);
             _cbData.DeltaTime = dt;
+            _cbData.ProjScaleY = (0.5f * height) / MathF.Tan(cam.FovYRadians * 0.5f);
             ctx.Device.UploadBufferData(cbBuf, MemoryMarshal.CreateReadOnlySpan(ref _cbData, 1));
 
             uint groups = (uint)((shipCount + 63) / 64);
@@ -1162,13 +1570,13 @@ public static class EveFleetBenchmarkRunner
             cmd.SetShaderResourceBuffer(3, _visible);
             cmd.SetVertexBuffer(0, _vb, (uint)Unsafe.SizeOf<AibouVertex>());
             cmd.SetIndexBuffer(_ib, RhiFormat.R32_UInt);
-            for (int c = 0; c < ClassCount; c++)
+            for (int b = 0; b < BucketCount; b++)
             {
-                if (_classCounts[c] == 0) continue;
-                _drawConstants[0] = _classBase[c];
-                _drawConstants[1] = (uint)c;
+                if (_classCounts[b / LodCount] == 0) continue;
+                _drawConstants[0] = _bucketBase[b];
+                _drawConstants[1] = (uint)b;
                 cmd.SetRootConstants(0, _drawConstants);
-                cmd.DrawIndexedIndirect(_args, 1, (uint)(c * ArgsStride));
+                cmd.DrawIndexedIndirect(_args, 1, (uint)(b * ArgsStride));
             }
         }
 
