@@ -50,8 +50,9 @@ internal static partial class ForwardMainShader
         float shadowFactor = SampleShadowCascade(input.WorldPos, n, viewDepth);
         ShadeSurface(s, si, si.ViewDir, l, shadowFactor, out Float3 directColor, out Float3 indirectColor);
         PSOutput o = default;
-        o.HdrColor = new Float4(directColor, s.Alpha);
-        o.IndirectColor = new Float4(indirectColor, (drawConst.DrawFlags & 1u) != 0u ? -shadowFactor - 0.001f : shadowFactor);
+        float fog = Saturate(input.FogFactor);
+        o.HdrColor = new Float4(Lerp(directColor, frameConst.FogColor.xyz, fog), s.Alpha);
+        o.IndirectColor = new Float4(indirectColor * (1.0f - fog), (drawConst.DrawFlags & 1u) != 0u ? -shadowFactor - 0.001f : shadowFactor);
         o.NormalDepth = new Float4((drawConst.DrawFlags & (1u << 6)) != 0u
             ? n * 2.0f : n, viewDepth);
         if (frameConst.LocalLightCounts.y > 0.5f)

@@ -44,6 +44,9 @@ public enum MaterialDrawFlags : uint
     /// <summary>Shade the face using the screen-space hair depth mask.</summary>
     ReceiveHairShadow = 1u << 10,
 
+    /// <summary>Draw eyes over the front bangs only, using the dedicated overlay opacity.</summary>
+    EyesThroughHairOverlay = 1u << 11,
+
     /// <summary>Bits storing the selected <see cref="IlmChannelLayout"/>.</summary>
     IlmLayoutMask = 3u << 8
 }

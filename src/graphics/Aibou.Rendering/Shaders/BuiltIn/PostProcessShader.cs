@@ -116,12 +116,18 @@ internal static partial class PostProcessShader
             if ((Constants.Flags & 8u) != 0u)
             {
                 output = ApplyOrderedBayer2x2Dither(output, pixel, Constants.RetroDitherLevels);
-                if ((Constants.Flags & 16u) != 0u)
+                if ((Constants.Flags & (16u | 64u)) != 0u)
                 {
                     Float2 offset = new Float2(1.0f / (float)dimensions.x, 0.0f);
-                    output = (output + ApplyOrderedBayer2x2Dither(SampleDisplayColor(input.UV - offset), pixel - new Float2(1.0f, 0.0f), Constants.RetroDitherLevels)
-                        + ApplyOrderedBayer2x2Dither(SampleDisplayColor(input.UV + offset), pixel + new Float2(1.0f, 0.0f), Constants.RetroDitherLevels)
-                        + ApplyOrderedBayer2x2Dither(SampleDisplayColor(input.UV + offset * 2.0f), pixel + new Float2(2.0f, 0.0f), Constants.RetroDitherLevels)) * 0.25f;
+                    Float3 left = ApplyOrderedBayer2x2Dither(SampleDisplayColor(input.UV - offset),
+                        pixel - new Float2(1.0f, 0.0f), Constants.RetroDitherLevels);
+                    Float3 right = ApplyOrderedBayer2x2Dither(SampleDisplayColor(input.UV + offset),
+                        pixel + new Float2(1.0f, 0.0f), Constants.RetroDitherLevels);
+                    Float3 farRight = ApplyOrderedBayer2x2Dither(SampleDisplayColor(input.UV + offset * 2.0f),
+                        pixel + new Float2(2.0f, 0.0f), Constants.RetroDitherLevels);
+                    output = (Constants.Flags & 64u) != 0u
+                        ? Apply3dfx22BitDacFilter(left, output, right, farRight)
+                        : (output + left + right + farRight) * 0.25f;
                 }
             }
             else

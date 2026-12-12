@@ -46,6 +46,9 @@ internal static partial class TransparentShader
         float viewDepth = Max(Dot(input.WorldPos - frameConst.CameraPos.xyz, lightingConst.CameraForward.xyz), 0.001f);
         float shadowFactor = SampleShadowCascade(input.WorldPos, n, viewDepth);
         ShadeSurface(s, si, si.ViewDir, l, shadowFactor, out Float3 directColor, out Float3 indirectColor);
-        return new Float4(directColor + indirectColor, s.Alpha);
+        float alpha = (drawConst.DrawFlags & (1u << 11)) != 0u
+            ? s.Alpha * Saturate(frameConst.HairOverlayParams.y) : s.Alpha;
+        return new Float4(Lerp(directColor + indirectColor, frameConst.FogColor.xyz,
+            Saturate(input.FogFactor)), alpha);
     }
 }

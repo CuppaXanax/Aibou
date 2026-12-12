@@ -13,6 +13,56 @@ namespace Aibou.UnitTests;
 public sealed class ContentTests
 {
     [Fact]
+    public async Task LateParentFromSecondSkin_SortsBeforeHeadAndRemapsMeshAndAnimation()
+    {
+        byte[] source = SampleAssetGenerator.GenerateVrm1HumanoidAvatar();
+        int jsonLength = BitConverter.ToInt32(source, 12);
+        JsonNode root = JsonNode.Parse(source.AsSpan(20, jsonLength))!;
+        root["skins"] = new JsonArray(
+            new JsonObject { ["joints"] = JsonNode.Parse("[2]") },
+            new JsonObject { ["joints"] = JsonNode.Parse("[1,2]") });
+        root["nodes"]![4]!["skin"] = 1;
+        root["animations"]![0]!["channels"]![0]!["target"]!["node"] = 2;
+        int binOffset = 20 + jsonLength;
+        int binLength = BitConverter.ToInt32(source, binOffset);
+        byte[] bin = source.AsSpan(binOffset + 8, binLength).ToArray();
+        int jointsOffset = (int)root["bufferViews"]![4]!["byteOffset"]!;
+        int vertexCount = (int)root["accessors"]![0]!["count"]!;
+        for (int i = 0; i < vertexCount * 4; i++)
+            BitConverter.GetBytes((ushort)1).CopyTo(bin, jointsOffset + i * 2);
+        byte[] json = Encoding.UTF8.GetBytes(root.ToJsonString());
+        int paddedLength = (json.Length + 3) & ~3;
+        using var buffer = new MemoryStream();
+        using (var writer = new BinaryWriter(buffer, Encoding.UTF8, leaveOpen: true))
+        {
+            writer.Write(0x46546C67u);
+            writer.Write(2u);
+            writer.Write((uint)(12 + 8 + paddedLength + 8 + bin.Length));
+            writer.Write((uint)paddedLength);
+            writer.Write(0x4E4F534Au);
+            writer.Write(json);
+            for (int i = json.Length; i < paddedLength; i++) writer.Write((byte)' ');
+            writer.Write((uint)bin.Length);
+            writer.Write(0x004E4942u);
+            writer.Write(bin);
+        }
+        buffer.Position = 0;
+        var pkg = await new GltfVrmAssetImporter().ImportModelAsync("late-parent.vrm", buffer);
+        Assert.NotNull(pkg.Skeleton);
+        int head = pkg.Skeleton.HeadBoneIndex;
+        int neck = Array.FindIndex(pkg.Skeleton.Joints, joint => joint.Name == "Spine");
+        Assert.Equal(0, neck);
+        Assert.Equal(1, head);
+        Assert.Equal(neck, pkg.Skeleton.Joints[head].ParentIndex);
+        for (int i = 0; i < pkg.Skeleton.Joints.Length; i++)
+            Assert.True(pkg.Skeleton.Joints[i].ParentIndex < i);
+        Assert.Equal(head, pkg.Meshes[0].HeadBoneIndex);
+        Assert.All(pkg.Meshes[0].Vertices, vertex => Assert.Equal((uint)head, vertex.BoneIndex0));
+        Assert.Contains(pkg.Animations[0].JointChannels,
+            channel => channel.JointIndex == head && channel.Rotations is not null);
+    }
+
+    [Fact]
     public async Task GltfAndVrmImporters_ProduceDecoupledRuntimeAssetsAndCookRoundTrip()
     {
         var importer = new GltfVrmAssetImporter();
@@ -183,15 +233,21 @@ public sealed class ContentTests
         var pkg = await new GltfVrmAssetImporter().ImportModelAsync("two-skins.vrm", buffer);
         Assert.NotNull(pkg.Skeleton);
         Assert.Equal(2, pkg.Skeleton.HeadBoneIndex);
-        Assert.Equal(5, pkg.Skeleton.Joints.Length);
-        Assert.Equal("ExtraFaceBone", pkg.Skeleton.Joints[4].Name);
-        Assert.Equal(vrmZero ? -1.25f : 1.25f, pkg.Skeleton.Joints[4].InverseBindMatrix.M41, 5);
+        Assert.Equal(6, pkg.Skeleton.Joints.Length);
+        Assert.Equal("Head", pkg.Skeleton.Joints[4].Name);
+        Assert.Equal("ExtraFaceBone", pkg.Skeleton.Joints[5].Name);
+        Assert.Equal(vrmZero ? -1.25f : 1.25f, pkg.Skeleton.Joints[5].InverseBindMatrix.M41, 5);
         Assert.Equal(2, pkg.Meshes.Count);
         Assert.Equal(2, pkg.Meshes[0].HeadBoneIndex);
-        Assert.Equal(2, pkg.Meshes[1].HeadBoneIndex);
+        Assert.Equal(4, pkg.Meshes[1].HeadBoneIndex);
         for (int i = 0; i < vertexCount - 1; i++)
-            Assert.Equal(pkg.Meshes[0].Vertices[i].BoneIndex0, pkg.Meshes[1].Vertices[i].BoneIndex0);
-        Assert.Equal(4u, pkg.Meshes[1].Vertices[^1].BoneIndex0);
+            Assert.Equal(pkg.Meshes[0].Vertices[i].BoneIndex0 == 2u ? 4u : pkg.Meshes[0].Vertices[i].BoneIndex0,
+                pkg.Meshes[1].Vertices[i].BoneIndex0);
+        Assert.Equal(5u, pkg.Meshes[1].Vertices[^1].BoneIndex0);
+        Assert.Contains(pkg.Animations[0].JointChannels,
+            channel => channel.JointIndex == 4 && channel.Translations is not null);
+        for (int i = 0; i < pkg.Skeleton.Joints.Length; i++)
+            Assert.True(pkg.Skeleton.Joints[i].ParentIndex < i);
         var sourceVertex = pkg.Meshes[0].Vertices.First(vertex =>
             MathF.Abs(vertex.Position.X) > 0.05f && MathF.Abs(vertex.Position.Z) > 0.05f);
         float facing = vrmZero ? -1f : 1f;
@@ -230,7 +286,7 @@ public sealed class ContentTests
         AibouBinaryCodec.WriteMesh(cooked, pkg.Meshes[1]);
         cooked.Position = 0;
         AibouMesh decoded = AibouBinaryCodec.ReadMesh(cooked);
-        Assert.Equal(2, decoded.HeadBoneIndex);
+        Assert.Equal(4, decoded.HeadBoneIndex);
         Assert.Equal(pkg.Meshes[1].Vertices[0].Position, decoded.Vertices[0].Position);
     }
 

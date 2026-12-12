@@ -486,6 +486,15 @@ internal static partial class BindingsModule
 
         /// <summary>Depth-rim normal offset and threshold in XY.</summary>
         public Float4 DepthRimParams;
+
+        /// <summary>Maximum hair-shadow depth and eye-overlay opacity in XY.</summary>
+        public Float4 HairOverlayParams;
+
+        /// <summary>Per-vertex depth cue start and end distances in XY.</summary>
+        public Float4 FogParams;
+
+        /// <summary>The depth-cue target color in RGB.</summary>
+        public Float4 FogColor;
     }
 
     /// <summary>Cascaded shadow, sky, IBL, and probe GI constants.</summary>

@@ -1,3 +1,5 @@
+using Aibou.Content;
+using Aibou.Content.Assets;
 using Aibou.Rendering;
 using Aibou.Rendering.Shaders.Modules;
 using Aibou.Rendering.Sprites;
@@ -9,6 +11,35 @@ namespace Aibou.UnitTests;
 
 public sealed class RetroPipelineTests
 {
+    [Fact]
+    public void ThreeDfxDacFilter_UsesAsymmetricFourTapWeights()
+    {
+        Float3 left = new Float3(1f, 0f, 0f);
+        Float3 center = new Float3(0f, 1f, 0f);
+        Float3 right = new Float3(0f, 0f, 1f);
+        Float3 farRight = new Float3(1f, 1f, 1f);
+        Float3 filtered = RetroShaderModule.Apply3dfx22BitDacFilter(left, center, right, farRight);
+        Assert.Equal(0.25f, filtered.x, 5);
+        Assert.Equal(0.5f, filtered.y, 5);
+        Assert.Equal(0.5f, filtered.z, 5);
+    }
+
+    [Fact]
+    public void Rgb555Quantization_PreservesAlphaAndRoundsChannelsToFiveBits()
+    {
+        byte[] pixels = [0, 128, 255, 17, 127, 200, 3, 240];
+        RetroTextureQuantizer.QuantizeRgb555(pixels);
+        Assert.Equal((byte)17, pixels[3]);
+        Assert.Equal((byte)240, pixels[7]);
+        foreach (int i in new[] { 0, 1, 2, 4, 5, 6 })
+            Assert.Contains(pixels[i], Enumerable.Range(0, 32).Select(n => (byte)((n * 255 + 15) / 31)));
+        var texture = new AibouTexture { Width = 2, Height = 1, RgbaPixels = [128, 128, 128, 37, 128, 128, 128, 61] };
+        RetroTextureQuantizer.QuantizeRgb555(texture, dither: true);
+        Assert.Equal((byte)37, texture.RgbaPixels[3]);
+        Assert.Equal((byte)61, texture.RgbaPixels[7]);
+        Assert.NotEqual(texture.RgbaPixels[0], texture.RgbaPixels[4]);
+    }
+
     [Fact]
     public void ThreePointFilter_UsesTriangleRatherThanFourthBilinearTexel()
     {

@@ -19,7 +19,7 @@ namespace Aibou.Rendering;
 public sealed class RendererSubsystem : IEngineSubsystem
 {
     private const int MaxCachedMeshes = 512;
-    private const int MaxBonesPerUpload = 128;
+    private const int MaxBonesPerUpload = 512;
     private const int MaxSkinnedDrawsPerFrame = 64;
     private const uint NormalTextureBindingSlot = 4;
     private const uint MetalRoughTextureBindingSlot = 5;
@@ -852,6 +852,12 @@ public sealed class RendererSubsystem : IEngineSubsystem
             ? new Vector4(material.DepthRimWidth, material.DepthRimThreshold,
                 material.HairShadowOffset, material.HairShadowStrength)
             : Vector4.Zero;
+        block.HairOverlayParams = material is not null
+            ? new Vector4(material.MaxHairShadowDistance > 0f ? material.MaxHairShadowDistance : 0.15f,
+                material.ThroughHairAlpha, 0f, 0f)
+            : new Vector4(0.15f, 0.5f, 0f, 0f);
+        block.FogParams = new Vector4(Scene.FogStart, Scene.FogEnd, 0f, 0f);
+        block.FogColor = new Vector4(Scene.FogColor, 0f);
         Vector3 forward = inst.HeadForward == Vector3.Zero
             ? Vector3.TransformNormal(Vector3.UnitZ, inst.WorldMatrix) : inst.HeadForward;
         Vector3 right = inst.HeadRight == Vector3.Zero
@@ -1774,7 +1780,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
                 (_options.EnableRetroPost && Scene.RetroDitherLevels > 0f ? 4u : 0u) |
                 (Scene.RetroPostMode == 1u ? 8u : 0u) |
                 (Scene.RetroDedither ? 16u : 0u) |
-                (Scene.RetroPostMode == 2u ? 32u : 0u),
+                (Scene.RetroPostMode == 2u ? 32u : 0u) |
+                (Scene.Retro3dfx22BitFilter && Scene.RetroPostMode == 1u ? 64u : 0u),
             TonemapMode = (uint)Scene.Tonemap,
             OutputEncoding = (uint)Scene.OutputEncoding,
             BloomTextureIndex = bloomTexture.IsValid ? _device.GetBindlessIndex(bloomTexture).Index : uint.MaxValue,

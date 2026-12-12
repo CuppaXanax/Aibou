@@ -69,6 +69,15 @@ public static partial class RetroShaderModule
         return Saturate(Floor(Saturate(color) * rgb565 + new Float3(threshold)) / rgb565);
     }
 
+    /// <summary>Applies the Voodoo 1/2 horizontal DAC video-filter weights to four RGB565-quantized samples.</summary>
+    /// <param name="left">The sample one texel to the left.</param>
+    /// <param name="center">The current texel.</param>
+    /// <param name="right">The sample one texel to the right.</param>
+    /// <param name="farRight">The sample two texels to the right.</param>
+    /// <returns>The filtered display-encoded color.</returns>
+    public static Float3 Apply3dfx22BitDacFilter(Float3 left, Float3 center, Float3 right, Float3 farRight) =>
+        left * 0.125f + center * 0.375f + right * 0.375f + farRight * 0.125f;
+
     /// <summary>Quantizes display-encoded RGB with a tiled four-by-four Bayer threshold (31 levels for RGB555).</summary>
     /// <param name="color">The input color.</param>
     /// <param name="pixelPos">The integer-positioned output pixel.</param>

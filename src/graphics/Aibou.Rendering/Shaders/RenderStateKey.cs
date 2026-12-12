@@ -73,6 +73,24 @@ public readonly struct RenderStateKey : IEquatable<RenderStateKey>
             StencilPresetTest).Packed, (uint)readMask | ((uint)func << 16));
 
     /// <summary>
+    /// Replaces only the stencil state, preserving face culling, blending, depth, topology, and color writes.
+    /// </summary>
+    /// <param name="preset">The stencil preset to apply.</param>
+    /// <param name="readMask">The bits used for a stencil comparison.</param>
+    /// <param name="writeMask">The bits replaced by stencil writes.</param>
+    /// <param name="compare">The comparison used by a stencil test.</param>
+    /// <returns>A render state with unchanged non-stencil settings.</returns>
+    public RenderStateKey WithStencil(byte preset, byte readMask = 0xFF, byte writeMask = 0xFF,
+        RhiCompareFunc compare = RhiCompareFunc.Equal) =>
+        new((Packed & ~(0xFu << 8)) | ((uint)(preset & 0xFu) << 8),
+            preset switch
+            {
+                StencilPresetWrite => (uint)writeMask << 8,
+                StencilPresetTest => readMask | ((uint)compare << 16),
+                _ => 0u
+            });
+
+    /// <summary>
     /// Creates a <see cref="RenderStateKey"/> from individual fixed-function pipeline state values.
     /// </summary>
     public static RenderStateKey Create(

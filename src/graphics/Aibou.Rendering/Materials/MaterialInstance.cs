@@ -173,11 +173,17 @@ public sealed class MaterialInstance
         set => SetDrawFlag(MaterialDrawFlags.ReceiveHairShadow, value);
     }
 
-    /// <summary>Light-direction hair-shadow offset in normalized viewport coordinates.</summary>
+    /// <summary>Light-direction hair-shadow offset in metres.</summary>
     public float HairShadowOffset { get; set; } = 0.02f;
+
+    /// <summary>Maximum separation between a face and the hair casting its shadow, in metres.</summary>
+    public float MaxHairShadowDistance { get; set; } = 0.15f;
 
     /// <summary>Proportion of the face's lit color replaced by the shade color under hair.</summary>
     public float HairShadowStrength { get; set; } = 1f;
+
+    /// <summary>Overlay opacity of eyes visible through front hair, independent of the base color opacity.</summary>
+    public float ThroughHairAlpha { get; set; } = 0.5f;
 
     /// <summary>
     /// Gets or sets whether the stylized crisp rim is enabled.
@@ -209,9 +215,9 @@ public sealed class MaterialInstance
 
     /// <summary>Configures opaque hair to mark its visible pixels in the scene depth stencil.</summary>
     /// <param name="stencilRef">The stencil reference and write mask for the hair.</param>
-    public void ConfigureHairMask(byte stencilRef = 1)
+    public void ConfigureHairMask(byte stencilRef = 0x80)
     {
-        RenderState = RenderStateKey.CreateStencilWrite(stencilRef);
+        RenderState = RenderState.WithStencil(RenderStateKey.StencilPresetWrite, writeMask: stencilRef);
         StencilRef = stencilRef;
         Version++;
     }
@@ -219,12 +225,15 @@ public sealed class MaterialInstance
     /// <summary>Draws eyes or brows over hair in the transparent forward pass only where the hair stencil is present.</summary>
     /// <param name="stencilRef">The stencil value written by the hair.</param>
     /// <param name="throughHairAlpha">Opacity of the eyes visible through hair.</param>
-    public void ConfigureEyesThroughHair(byte stencilRef = 1, float throughHairAlpha = 0.5f)
+    public void ConfigureEyesThroughHair(byte stencilRef = 0x80, float throughHairAlpha = 0.5f)
     {
-        RenderState = RenderStateKey.CreateStencilTest(RhiCompareFunc.Equal, stencilRef,
-            RhiBlendMode.AlphaBlend, RhiDepthMode.Disabled);
+        RenderState = RenderStateKey.Create(RenderState.CullMode, RhiBlendMode.AlphaBlend,
+            RhiDepthMode.Disabled, colorWrite: RenderState.ColorWriteEnabled,
+            topology: RenderState.Topology).WithStencil(RenderStateKey.StencilPresetTest,
+                readMask: stencilRef, compare: RhiCompareFunc.Equal);
         StencilRef = stencilRef;
-        Params.BaseColor.W = Math.Clamp(throughHairAlpha, 0f, 1f);
+        ThroughHairAlpha = Math.Clamp(throughHairAlpha, 0f, 1f);
+        SetDrawFlag(MaterialDrawFlags.EyesThroughHairOverlay, true);
         Version++;
     }
 

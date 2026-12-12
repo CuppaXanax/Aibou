@@ -818,8 +818,8 @@ function getOrCreateMainGroup0BindGroup(cbHandle, boneHandle, prevBoneHandle, li
 
     const ringSize = Math.min(bufferSizes.get(rootConstantRingHandle) || 256, 256);
     const cbSize = Math.min(bufferSizes.get(cbHandle) || 1792, 1792);
-    const boneSize = Math.min(bufferSizes.get(boneHandle) || 8192, 8192);
-    const prevBoneSize = Math.min(bufferSizes.get(prevBoneHandle) || 8192, 8192);
+    const boneSize = Math.min(bufferSizes.get(boneHandle) || 32768, 32768);
+    const prevBoneSize = Math.min(bufferSizes.get(prevBoneHandle) || 32768, 32768);
     const lightSize = lcbKey !== 0 ? Math.min(bufferSizes.get(lcbKey) || 768, 768) : 768;
 
     bg = gpuDevice.createBindGroup({

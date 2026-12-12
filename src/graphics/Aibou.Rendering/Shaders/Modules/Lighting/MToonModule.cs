@@ -77,38 +77,43 @@ internal static partial class MToonModule
         }
         float litFactor = Smoothstep(shift - (1.0f - toony), shift + (1.0f - toony), nDotL) * shadowFactor;
         Float3 radiance = frameConst.LightColor.xyz * frameConst.LightColor.w;
+        float hairShadow = 1.0f;
+        if ((drawConst.DrawFlags & ReceiveHairShadowFlag) != 0u &&
+            lightingConst.SceneDepthTex.y != InvalidTextureIndex)
+        {
+            float viewDepth = Max(Dot(si.WorldPos - frameConst.CameraPos.xyz,
+                lightingConst.CameraForward.xyz), 0.001f);
+            Float4 hairClip = Mul(new Float4(si.WorldPos + l * frameConst.DepthRimParams.z, 1.0f), frameConst.ViewProj);
+            Float2 hairUv = new Float2(
+                hairClip.x / Max(Abs(hairClip.w), 0.0001f) * 0.5f + 0.5f,
+                0.5f - hairClip.y / Max(Abs(hairClip.w), 0.0001f) * 0.5f);
+            if (hairUv.x >= 0.0f && hairUv.x < 1.0f && hairUv.y >= 0.0f && hairUv.y < 1.0f)
+            {
+                Float2 texel = new Float2(1.0f / Max(frameConst.ViewportRect.z, 1.0f),
+                    1.0f / Max(frameConst.ViewportRect.w, 1.0f));
+                float maxHairShadowDist = frameConst.HairOverlayParams.x > 0.0f
+                    ? frameConst.HairOverlayParams.x : 0.15f;
+                float occlusion = HairShadowTap(hairUv + new Float2(-texel.x, 0.0f), viewDepth, maxHairShadowDist)
+                    + HairShadowTap(hairUv + new Float2(texel.x, 0.0f), viewDepth, maxHairShadowDist)
+                    + HairShadowTap(hairUv + new Float2(0.0f, -texel.y), viewDepth, maxHairShadowDist)
+                    + HairShadowTap(hairUv + new Float2(0.0f, texel.y), viewDepth, maxHairShadowDist);
+                hairShadow = 1.0f - occlusion * 0.25f * Saturate(frameConst.DepthRimParams.w);
+                litFactor *= hairShadow;
+            }
+        }
         Float3 toonAlbedo = Lerp(s.ShadeColor, s.BaseColor, litFactor);
         if (drawConst.RampTex != InvalidTextureIndex)
         {
             float rampRow = drawConst.IlmTex != InvalidTextureIndex &&
                 (drawConst.DrawFlags & IlmLayoutMask) == 0u ? ilm.w : 0.5f;
             Float3 rampColor = AibouSampleRampTexture(new Float2(Saturate((nDotL - shift) * 0.5f + 0.5f), rampRow)).xyz;
-            toonAlbedo = s.BaseColor * rampColor * shadowFactor + s.ShadeColor * (1.0f - shadowFactor);
+            toonAlbedo = s.BaseColor * rampColor * shadowFactor * hairShadow +
+                s.ShadeColor * (1.0f - shadowFactor * hairShadow);
         }
         if (drawConst.IlmTex != InvalidTextureIndex)
         {
             if ((drawConst.DrawFlags & IlmLayoutMask) == GuiltyGearLayout)
                 toonAlbedo *= ilm.w;
-        }
-        if ((drawConst.DrawFlags & ReceiveHairShadowFlag) != 0u &&
-            lightingConst.SceneDepthTex.y != InvalidTextureIndex)
-        {
-            float viewDepth = Max(Dot(si.WorldPos - frameConst.CameraPos.xyz,
-                lightingConst.CameraForward.xyz), 0.001f);
-            Float4 lightClip = Mul(new Float4(si.WorldPos + l, 1.0f), frameConst.ViewProj);
-            Float4 centerClip = Mul(new Float4(si.WorldPos, 1.0f), frameConst.ViewProj);
-            Float2 lightViewXY = new Float2(
-                lightClip.x / Max(Abs(lightClip.w), 0.0001f) -
-                centerClip.x / Max(Abs(centerClip.w), 0.0001f),
-                centerClip.y / Max(Abs(centerClip.w), 0.0001f) -
-                lightClip.y / Max(Abs(lightClip.w), 0.0001f));
-            Float2 viewportUv = new Float2(
-                (si.ScreenPos.x - frameConst.ViewportRect.x) / Max(frameConst.ViewportRect.z, 1.0f),
-                (si.ScreenPos.y - frameConst.ViewportRect.y) / Max(frameConst.ViewportRect.w, 1.0f));
-            Float2 hairUv = viewportUv + lightViewXY * frameConst.DepthRimParams.z / Max(viewDepth, 0.25f);
-            if (hairUv.x >= 0.0f && hairUv.x < 1.0f && hairUv.y >= 0.0f && hairUv.y < 1.0f &&
-                SampleHairShadowDepth(hairUv) < viewDepth - 0.005f)
-                toonAlbedo = Lerp(toonAlbedo, s.ShadeColor, Saturate(frameConst.DepthRimParams.w));
         }
         Float3 localAlbedo = drawConst.IlmTex != InvalidTextureIndex &&
             (drawConst.DrawFlags & IlmLayoutMask) == GuiltyGearLayout
@@ -169,5 +174,12 @@ internal static partial class MToonModule
         direct += s.Emissive;
         directColor = direct;
         indirectColor = toonAlbedo * ambient * s.Occlusion;
+    }
+
+    private static float HairShadowTap(Float2 uv, float viewDepth, float maxHairShadowDist)
+    {
+        float hairDepth = SampleHairShadowDepth(uv);
+        float depthDelta = viewDepth - hairDepth;
+        return depthDelta > 0.005f && depthDelta < maxHairShadowDist ? 1.0f : 0.0f;
     }
 }

@@ -104,6 +104,10 @@ internal static partial class VertexFactoryModule
             o.Position.xy = (Floor((ndc * 0.5f + new Float2(0.5f)) * grid + new Float2(0.5f)) / grid * 2.0f - new Float2(1.0f)) * o.Position.w;
         }
         o.WorldPos = worldPos.xyz;
+        float viewDist = Length(worldPos.xyz - frameConst.CameraPos.xyz);
+        o.FogFactor = frameConst.FogParams.y > frameConst.FogParams.x
+            ? Saturate((viewDist - frameConst.FogParams.x) /
+                Max(frameConst.FogParams.y - frameConst.FogParams.x, 0.001f)) : 0.0f;
         o.WorldNormal = worldNormal;
         o.WorldTangent = new Float4(worldTangent, input.Tangent.w);
         o.TexCoord = input.TexCoord;
@@ -176,6 +180,9 @@ internal static partial class VertexFactoryModule
 
         /// <summary>The world-space position.</summary>
         public Float3 WorldPos;
+
+        /// <summary>Interpolated per-vertex PS1 depth cue factor.</summary>
+        public float FogFactor;
 
         /// <summary>The world-space normal.</summary>
         public Float3 WorldNormal;

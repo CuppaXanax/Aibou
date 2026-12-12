@@ -16,6 +16,30 @@ namespace Aibou.UnitTests;
 [Collection("AllocationGate")]
 public sealed class MaterialShaderTests
 {
+    [Fact]
+    public void HairStencil_PreservesDoubleSidedPresetAndMaterialOpacity()
+    {
+        var lib = new ShaderLibrary(new CountingFakeRhiDevice(), new FakeShaderCompiler());
+        var mat = new MaterialInstance(new MaterialTemplate("hair", lib.FindByName(ShaderLibrary.MToonTemplateName)!, ShadingModelId.MToon),
+            renderState: RenderStateKey.Create(RhiCullMode.None, RhiBlendMode.AlphaBlend,
+                RhiDepthMode.ReadWriteLessEqual, colorWrite: false));
+        mat.Params.BaseColor.W = 0.75f;
+        mat.ConfigureHairMask();
+        Assert.Equal(RhiCullMode.None, mat.RenderState.CullMode);
+        Assert.Equal(RhiBlendMode.AlphaBlend, mat.RenderState.BlendMode);
+        Assert.False(mat.RenderState.ColorWriteEnabled);
+        Assert.Equal((byte)0x80, mat.RenderState.ToStencilDesc().WriteMask);
+        Assert.Equal((byte)0x80, mat.StencilRef);
+        mat.ConfigureEyesThroughHair(throughHairAlpha: 0.35f);
+        Assert.Equal(RhiCullMode.None, mat.RenderState.CullMode);
+        Assert.Equal(RhiBlendMode.AlphaBlend, mat.RenderState.BlendMode);
+        Assert.Equal((byte)0x80, mat.RenderState.ToStencilDesc().ReadMask);
+        Assert.Equal(0.75f, mat.Params.BaseColor.W);
+        Assert.Equal(0.35f, mat.ThroughHairAlpha);
+        Assert.NotEqual(0u, mat.DrawFlags & (uint)MaterialDrawFlags.EyesThroughHairOverlay);
+        Assert.Equal(0.15f, mat.MaxHairShadowDistance);
+    }
+
     private sealed class CountingFakeRhiDevice : IRhiDevice
     {
         private uint _nextPipeline = 1;

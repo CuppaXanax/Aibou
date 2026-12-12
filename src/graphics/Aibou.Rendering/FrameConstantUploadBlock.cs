@@ -62,6 +62,15 @@ internal struct FrameConstantUploadBlock
     /// <summary>Art-directed depth-rim normal offset and depth threshold in XY.</summary>
     public System.Numerics.Vector4 DepthRimParams;
 
+    /// <summary>Maximum hair-shadow depth and eye-overlay opacity in XY.</summary>
+    public System.Numerics.Vector4 HairOverlayParams;
+
+    /// <summary>Per-vertex depth cue start and end distances in XY.</summary>
+    public System.Numerics.Vector4 FogParams;
+
+    /// <summary>The depth-cue target color in RGB.</summary>
+    public System.Numerics.Vector4 FogColor;
+
     /// <summary>Number of active morph targets selected for this draw.</summary>
     public uint ActiveMorphCount;
 

@@ -82,6 +82,18 @@ public sealed class RenderScene
     /// <summary>Virtual screen dimensions for PS1-style vertex grid snapping; zero disables it.</summary>
     public Vector2 VertexSnapResolution;
 
+    /// <summary>Linear color of optional per-vertex PS1 depth-cued fog.</summary>
+    public Vector3 FogColor;
+
+    /// <summary>View distance at which per-vertex depth cueing begins.</summary>
+    public float FogStart;
+
+    /// <summary>View distance at which per-vertex depth cueing ends; zero disables fog.</summary>
+    public float FogEnd;
+
+    /// <summary>Enables the Voodoo 1/2 horizontal 22-bit DAC filter after RGB565 dithering.</summary>
+    public bool Retro3dfx22BitFilter;
+
     /// <summary>
     /// Enables and scales screen-space ink for this scene when greater than zero.
     /// </summary>
