@@ -80,6 +80,7 @@ internal static partial class EdgeOutlineShader
         Float3 normalY = new Float3(0.0f);
         float depthX = 0.0f;
         float depthY = 0.0f;
+        float nearestDepth = center.w > 0.0001f ? center.w : 1.0e30f;
         for (int y = -1; y <= 1; y++)
         {
             for (int x = -1; x <= 1; x++)
@@ -88,6 +89,8 @@ internal static partial class EdgeOutlineShader
                 Float4 sample = ReadNormalDepth(uv);
                 if (Dot(sample.xyz, sample.xyz) > 2.25f)
                     sample = center;
+                if (sample.w > 0.0001f)
+                    nearestDepth = Min(nearestDepth, sample.w);
                 float wx = (float)x * (y == 0 ? 2.0f : 1.0f);
                 float wy = (float)y * (x == 0 ? 2.0f : 1.0f);
                 normalX += sample.xyz * wx;
@@ -101,8 +104,8 @@ internal static partial class EdgeOutlineShader
         float edge = Max(
             Smoothstep(constants.Parameters.x, constants.Parameters.x * 2.0f, normalEdge),
             Smoothstep(constants.Parameters.y, constants.Parameters.y * 2.0f, depthEdge));
-        float fog = constants.FogParams.y > constants.FogParams.x
-            ? Saturate((center.w - constants.FogParams.x) /
+        float fog = constants.FogParams.y > constants.FogParams.x && nearestDepth < 1.0e30f
+            ? Saturate((nearestDepth - constants.FogParams.x) /
                 (constants.FogParams.y - constants.FogParams.x)) : 0.0f;
         return new Float4(Lerp(constants.InkAndStrength.xyz, constants.FogColor.xyz, fog),
             Saturate(edge * constants.InkAndStrength.w));

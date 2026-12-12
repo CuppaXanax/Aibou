@@ -44,6 +44,7 @@ public sealed class NullWebGpuBridge : IWebGpuNativeBridge
     public void CreateTexture(uint handle, in RhiTextureDesc desc) => TexturesCreated++;
     public void DestroyTexture(uint handle) { }
     public void WriteTexture2D(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height) { }
+    public void WriteTextureMip(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) { }
 
     public void CreateGraphicsPipeline(uint handle, RhiGraphicsPipelineDesc desc)
     {

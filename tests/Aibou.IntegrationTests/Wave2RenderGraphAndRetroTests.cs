@@ -129,6 +129,7 @@ public sealed class Wave2RenderGraphAndRetroTests
             renderer.Scene.AddInstance(mesh, material, Matrix4x4.CreateTranslation(
                 mode == RhiAddressMode.Wrap ? -0.65f : 0.65f, 0f, 0f));
         }
+
         host.RunFrames(2);
         byte[] image = MaterialShaderE2ETests.ReadBackbuffer(host, out uint width, out _);
         var wrapPixel = MaterialShaderE2ETests.Pixel(image, width, 40, 64);
@@ -137,6 +138,43 @@ public sealed class Wave2RenderGraphAndRetroTests
             $"Expected point wrap at 1.25 to sample red texel, got {wrapPixel}.");
         Assert.True(clampPixel.G > clampPixel.R + 60,
             $"Expected point clamp at 1.25 to sample green texel, got {clampPixel}.");
+    }
+
+    [Fact]
+    public void N64ThreePoint_DistantThirtyMetreQuad_UsesValidUploadedMip()
+    {
+        using IAibouHost host = MaterialShaderE2ETests.CreateWarpHost();
+        host.Start();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        renderer.Scene.Camera = MaterialShaderE2ETests.MakeCamera(new Vector3(0f, 0f, 30f), Vector3.Zero);
+        renderer.Scene.Tonemap = TonemapMode.None;
+        renderer.Scene.OutputEncoding = OutputEncoding.Passthrough;
+        renderer.Scene.VignetteStrength = 0f;
+        renderer.Scene.BloomIntensity = 0f;
+        byte[] texels = new byte[64 * 64 * 4];
+        for (int p = 0; p < texels.Length; p += 4)
+        {
+            texels[p] = 255;
+            texels[p + 3] = 255;
+        }
+        var texture = content.RegisterTexture(new AibouTexture { Width = 64, Height = 64, RgbaPixels = texels });
+        var graph = new ShaderGraphBuilder("Test/DistantN64Mip");
+        graph.Surface(albedo: graph.SampleN64ThreePoint("BaseColor", graph.Uv0(), RhiAddressMode.Clamp).Rgb);
+        ShaderAsset shader = renderer.ShaderLibrary!.RegisterShaderGraph(graph.Build(), ShadingModelId.Unlit);
+        renderer.Materials!.RegisterTemplate(new MaterialTemplate("Test/DistantN64Mip", shader, ShadingModelId.Unlit));
+        var material = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "DistantN64Mip", ShaderTemplate = "Test/DistantN64Mip",
+            ShadingModel = MaterialShadingModel.Unlit, BaseColorTexture = texture
+        });
+        renderer.Scene.AddInstance(content.RegisterMesh(MaterialShaderE2ETests.CreateVerticalQuad(1.5f, 1.5f)),
+            material, Matrix4x4.Identity);
+        host.RunFrames(2);
+        byte[] image = MaterialShaderE2ETests.ReadBackbuffer(host, out uint width, out _);
+        var center = MaterialShaderE2ETests.Pixel(image, width, 64, 64);
+        Assert.True(center.R > center.G + 60 && center.R > center.B + 60,
+            $"Expected distant three-point sampling to read a valid red mip, got {center}.");
     }
 
     [Fact]

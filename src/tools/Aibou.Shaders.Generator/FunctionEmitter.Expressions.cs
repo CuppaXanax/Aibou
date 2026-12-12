@@ -689,6 +689,11 @@ namespace Aibou.Shaders.Generator
                     string helper = _m.RequestTextureDimensionsHelper(texture, invocation.Syntax.GetLocation());
                     return helper + "(" + instance + ", (uint)(" + values[0] + "))";
                 }
+                if (method == "GetMipLevelCount")
+                {
+                    string helper = _m.RequestTextureMipCountHelper(texture, invocation.Syntax.GetLocation());
+                    return helper + "(" + instance + ")";
+                }
 
                 return Paren(instance) + "." + method + "(" + string.Join(", ", values) + ")";
             }
@@ -713,6 +718,8 @@ namespace Aibou.Shaders.Generator
                     return "textureLoad(" + instance + ", " + location + ".xy, " + location + ".z)" + suffix;
                 case "GetDimensions":
                     return "textureDimensions(" + instance + ", " + values[0] + ")";
+                case "GetMipLevelCount":
+                    return "textureNumLevels(" + instance + ")";
                 case "SampleCmp":
                     return "textureSampleCompare(" + instance + ", " + string.Join(", ", values) + ")";
                 case "SampleCmpLevelZero":

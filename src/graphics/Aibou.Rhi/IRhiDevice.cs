@@ -17,6 +17,14 @@ public interface IRhiDevice : IDisposable
     void DestroyTexture(RhiTextureHandle handle);
     void UploadTexture2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height);
 
+    /// <summary>Uploads a single mip level of a two-dimensional texture.</summary>
+    /// <param name="handle">Destination texture.</param>
+    /// <param name="rgbaPixels">Tightly packed texels.</param>
+    /// <param name="width">Mip width.</param>
+    /// <param name="height">Mip height.</param>
+    /// <param name="mipLevel">Zero-based mip level.</param>
+    void UploadTextureMip(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel);
+
     RhiPipelineHandle CreateGraphicsPipeline(RhiGraphicsPipelineDesc desc);
     RhiPipelineHandle CreateComputePipeline(RhiComputePipelineDesc desc);
 

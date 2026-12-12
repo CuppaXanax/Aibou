@@ -117,6 +117,9 @@ internal static partial class BindingsModule
     [WgslBinding(2, 6, SampleType = ShaderBindingSampleType.UnfilterableFloat)]
     internal static GpuTexture2D<Float4> hairShadowMaskTex;
 
+    [WgslBinding(2, 7, SampleType = ShaderBindingSampleType.UnfilterableFloat)]
+    internal static GpuTexture2D<Float4> sceneDepthNoHairTex;
+
     /// <summary>Loads the nearest hair caster's linear view depth at view-local normalized coordinates.</summary>
     /// <param name="uv">Normalized coordinates in the current viewport.</param>
     /// <returns>Linear view depth in world units.</returns>
@@ -142,6 +145,20 @@ internal static partial class BindingsModule
             (int)ShaderMath.Clamp(viewport.y + uv.y * viewport.w, viewport.y, viewport.y + viewport.w - 1.0f), 0);
         return ShaderTarget.IsWgsl ? sceneDepthCopyTex.Load(pixel).x
             : BindlessTextures[ShaderMath.NonUniform(lightingConst.SceneDepthTex.x)].Load(pixel).x;
+    }
+
+    /// <summary>Loads opaque linear depth excluding hair for the eye overlay.</summary>
+    /// <param name="uv">Normalized coordinates within the active viewport.</param>
+    /// <returns>Linear view depth in world units.</returns>
+    internal static float SampleSceneDepthNoHair(Float2 uv)
+    {
+        if (lightingConst.SceneDepthTex.z == InvalidTextureIndex) return 0.0f;
+        Float4 viewport = frameConst.ViewportRect;
+        Int3 pixel = new Int3(
+            (int)ShaderMath.Clamp(viewport.x + uv.x * viewport.z, viewport.x, viewport.x + viewport.z - 1.0f),
+            (int)ShaderMath.Clamp(viewport.y + uv.y * viewport.w, viewport.y, viewport.y + viewport.w - 1.0f), 0);
+        return ShaderTarget.IsWgsl ? sceneDepthNoHairTex.Load(pixel).x
+            : BindlessTextures[ShaderMath.NonUniform(lightingConst.SceneDepthTex.z)].Load(pixel).x;
     }
 
     /// <summary>

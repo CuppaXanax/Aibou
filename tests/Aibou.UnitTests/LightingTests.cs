@@ -491,6 +491,7 @@ public sealed class LightingTests
         public void CreateTexture(uint handle, in RhiTextureDesc desc) => _inner.CreateTexture(handle, in desc);
         public void DestroyTexture(uint handle) => _inner.DestroyTexture(handle);
         public void WriteTexture2D(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height) => _inner.WriteTexture2D(handle, rgbaPixels, width, height);
+        public void WriteTextureMip(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) => _inner.WriteTextureMip(handle, rgbaPixels, width, height, mipLevel);
         public void CreateGraphicsPipeline(uint handle, RhiGraphicsPipelineDesc desc) => _inner.CreateGraphicsPipeline(handle, desc);
         public void CreateComputePipeline(uint handle, RhiComputePipelineDesc desc) => _inner.CreateComputePipeline(handle, desc);
         public void DestroyPipeline(uint handle) => _inner.DestroyPipeline(handle);
@@ -645,11 +646,11 @@ public sealed class LightingTests
         Assert.Contains("'fullscreen'", js, StringComparison.Ordinal);
         Assert.Contains("case 8:", js, StringComparison.Ordinal);
 
-        // Verify lightingGroup2Layout has 7 entries (binding 0..6).
+        // Verify lightingGroup2Layout includes the no-hair depth view at binding 7.
         var layoutMatch = Regex.Match(js, @"lightingGroup2Layout\s*=\s*gpuDevice\.createBindGroupLayout\(\{\s*entries:\s*\[(?<body>.*?)\],?\s*\}\);", RegexOptions.Singleline);
         Assert.True(layoutMatch.Success, "lightingGroup2Layout definition not found in aibou-webgpu.js.");
         int entryCount = Regex.Matches(layoutMatch.Groups["body"].Value, @"binding:\s*\d+").Count;
-        Assert.Equal(7, entryCount);
+        Assert.Equal(8, entryCount);
 
         // Verify 4 color formats supported in main pipeline creation
         Assert.Contains("colorFormat3", js, StringComparison.Ordinal);

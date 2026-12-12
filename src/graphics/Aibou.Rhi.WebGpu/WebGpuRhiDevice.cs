@@ -204,6 +204,9 @@ public sealed class WebGpuRhiDevice : IRhiDevice
     public void UploadTexture2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height) =>
         _bridge.WriteTexture2D(handle.Value, rgbaPixels, width, height);
 
+    public void UploadTextureMip(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) =>
+        _bridge.WriteTextureMip(handle.Value, rgbaPixels, width, height, mipLevel);
+
     public RhiPipelineHandle CreateGraphicsPipeline(RhiGraphicsPipelineDesc desc)
     {
         uint id = _nextPipelineId++;

@@ -1181,6 +1181,9 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
     }
 
     public void UploadTexture2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height)
+        => UploadTextureMip(handle, rgbaPixels, width, height, 0);
+
+    public void UploadTextureMip(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel)
     {
         ref var entry = ref _textures[handle.Value];
         uint bytesPerPixel = GetBytesPerPixel(entry.Format);
@@ -1212,7 +1215,8 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
                 {
                     pResource = texRes,
                     Subresource = TerraFX.Interop.DirectX.D3D12.D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
-                    StateBefore = D3D12_RESOURCE_STATE_COMMON,
+                    StateBefore = mipLevel == 0 ? D3D12_RESOURCE_STATE_COMMON
+                        : D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
                     StateAfter = D3D12_RESOURCE_STATE_COPY_DEST
                 }
             };
@@ -1222,7 +1226,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
             {
                 pResource = texRes,
                 Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
-                SubresourceIndex = 0
+                SubresourceIndex = mipLevel
             };
             var srcLoc = new D3D12_TEXTURE_COPY_LOCATION
             {

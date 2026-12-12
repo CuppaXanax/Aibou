@@ -56,11 +56,11 @@ internal static partial class TransparentShader
             if (frontFade <= 0.001f)
                 Discard();
             alpha *= frontFade;
-            if (lightingConst.SceneDepthTex.x != InvalidTextureIndex)
+            if (lightingConst.SceneDepthTex.z != InvalidTextureIndex)
             {
                 Float2 screenUv = (input.Position.xy - frameConst.ViewportRect.xy) / frameConst.ViewportRect.zw;
-                float sceneDepth = SampleSceneDepth(screenUv);
-                if (viewDepth > sceneDepth + 0.04f)
+                float sceneDepth = SampleSceneDepthNoHair(screenUv);
+                if (viewDepth > sceneDepth + frameConst.HairOverlayParams.z)
                     Discard();
             }
         }

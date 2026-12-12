@@ -185,6 +185,9 @@ public sealed class MaterialInstance
     /// <summary>Overlay opacity of eyes visible through front hair, independent of the base color opacity.</summary>
     public float ThroughHairAlpha { get; set; } = 0.5f;
 
+    /// <summary>Allowed eye-to-opaque-surface depth separation, in metres, when testing the eye overlay.</summary>
+    public float EyeOcclusionBias { get; set; } = 0.015f;
+
     /// <summary>
     /// Gets or sets whether the stylized crisp rim is enabled.
     /// </summary>
@@ -225,6 +228,7 @@ public sealed class MaterialInstance
     /// <summary>Draws eyes or brows over hair in the transparent forward pass only where the hair stencil is present.</summary>
     /// <param name="stencilRef">The stencil value written by the hair.</param>
     /// <param name="throughHairAlpha">Opacity of the eyes visible through hair.</param>
+    /// <remarks>Enable the depth pre-pass for occlusion against opaque surfaces other than hair; without it, the stencil mask still limits the overlay.</remarks>
     public void ConfigureEyesThroughHair(byte stencilRef = 0x80, float throughHairAlpha = 0.5f)
     {
         RenderState = RenderStateKey.Create(RenderState.CullMode, RhiBlendMode.AlphaBlend,

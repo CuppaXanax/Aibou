@@ -111,6 +111,9 @@ public sealed class RendererSubsystem : IEngineSubsystem
     public int DrawCallsLastFrame { get; private set; }
     public int ShadowDrawsLastFrame { get; private set; }
     public int DrawsDroppedLastFrame { get; private set; }
+
+    /// <summary>Number of skinned draws skipped because the frame's bone palette capacity was exhausted.</summary>
+    public int SkinnedDrawsDroppedLastFrame { get; private set; }
     public int RenderGraphPassesCount => _renderGraph.PassCount;
     public IReadOnlyList<IRenderPass> RenderGraphPasses => _renderGraph.Passes;
     public int RenderGraphBarriersLastFrame => _renderGraph.LastFrameBarrierCount;
@@ -671,7 +674,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                 return (ulong)i * BonePaletteStrideBytes;
 
         if (_frameSkinCursor >= MaxSkinnedPalettesPerFrame)
-            throw new InvalidOperationException($"Exceeded {MaxSkinnedPalettesPerFrame} unique skinned characters in one frame.");
+            return ulong.MaxValue;
 
         int slot = _frameSkinCursor++;
         _frameSkinHandles[slot] = handle;
@@ -688,6 +691,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         DrawCallsLastFrame = 0;
         ShadowDrawsLastFrame = 0;
         DrawsDroppedLastFrame = 0;
+        SkinnedDrawsDroppedLastFrame = 0;
         _frameDrawCursor = 0;
         _frameSkinCursor = 0;
         _currentFrameSlot = (int)(context.FrameIndex % 3UL);
@@ -876,8 +880,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
             : Vector4.Zero;
         block.HairOverlayParams = material is not null
             ? new Vector4(material.MaxHairShadowDistance > 0f ? material.MaxHairShadowDistance : 0.15f,
-                material.ThroughHairAlpha, 0f, 0f)
-            : new Vector4(0.15f, 0.5f, 0f, 0f);
+                material.ThroughHairAlpha, material.EyeOcclusionBias, 0f)
+            : new Vector4(0.15f, 0.5f, 0.015f, 0f);
         block.FogParams = new Vector4(Scene.FogStart, Scene.FogEnd, 0f, 0f);
         block.FogColor = new Vector4(Scene.FogColor, 0f);
         Vector3 forward = inst.HeadForward == Vector3.Zero
@@ -926,12 +930,50 @@ public sealed class RendererSubsystem : IEngineSubsystem
 
         if (_content.TryGetTexture(texHandle, out var cpuTex) && cpuTex is not null && cpuTex.Width > 0 && cpuTex.Height > 0)
         {
+            uint mipLevels = (uint)(System.Numerics.BitOperations.Log2(System.Math.Max(cpuTex.Width, cpuTex.Height)) + 1);
             gpuTex = _device.CreateTexture(new RhiTextureDesc(
                 cpuTex.Width, cpuTex.Height,
                 RhiFormat.R8G8B8A8_UNorm,
                 RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst,
+                MipLevels: mipLevels,
                 DebugName: cpuTex.Name));
-            _device.UploadTexture2D(gpuTex, cpuTex.RgbaPixels, cpuTex.Width, cpuTex.Height);
+            ReadOnlySpan<byte> pixels = cpuTex.RgbaPixels;
+            uint width = cpuTex.Width;
+            uint height = cpuTex.Height;
+            RetroTexturePolicy retroPolicy = (_content as ContentManager)?.RetroTexturePolicy ?? RetroTexturePolicy.None;
+            for (uint mip = 0; mip < mipLevels; mip++)
+            {
+                _device.UploadTextureMip(gpuTex, pixels, width, height, mip);
+                if (mip + 1 == mipLevels) break;
+                uint nextWidth = System.Math.Max(width >> 1, 1u);
+                uint nextHeight = System.Math.Max(height >> 1, 1u);
+                byte[] next = new byte[checked((int)(nextWidth * nextHeight * 4))];
+                for (uint y = 0; y < nextHeight; y++)
+                {
+                    for (uint x = 0; x < nextWidth; x++)
+                    {
+                        for (int channel = 0; channel < 4; channel++)
+                        {
+                            int sum = 0;
+                            for (uint dy = 0; dy < 2; dy++)
+                                for (uint dx = 0; dx < 2; dx++)
+                                {
+                                    uint sx = System.Math.Min(x * 2 + dx, width - 1);
+                                    uint sy = System.Math.Min(y * 2 + dy, height - 1);
+                                    sum += pixels[checked((int)((sy * width + sx) * 4 + (uint)channel))];
+                                }
+                            next[checked((int)((y * nextWidth + x) * 4 + (uint)channel))] = (byte)((sum + 2) / 4);
+                        }
+                    }
+                }
+                if (retroPolicy != RetroTexturePolicy.None)
+                    RetroTextureQuantizer.QuantizeRgb555(next, (int)nextWidth,
+                        retroPolicy == RetroTexturePolicy.Rgb555Dithered,
+                        retroPolicy == RetroTexturePolicy.Rgb555Stp1BitAlpha);
+                pixels = next;
+                width = nextWidth;
+                height = nextHeight;
+            }
             _textureCache[texHandle.Id] = gpuTex;
             return gpuTex;
         }
@@ -1031,7 +1073,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         ExecuteViewDraws(ctx, in view, viewBit: uint.MaxValue, shadowOnly: shadowOnly);
     }
 
-    internal void ExecuteViewDraws(RenderGraphContext ctx, in RenderView view, uint viewBit, bool shadowOnly, bool depthPrePass = false, bool hairShadowOnly = false)
+    internal void ExecuteViewDraws(RenderGraphContext ctx, in RenderView view, uint viewBit, bool shadowOnly, bool depthPrePass = false, bool hairShadowOnly = false, bool excludeHairDepth = false)
     {
         var cmd = ctx.CommandList;
         bool useStencil = !shadowOnly && (view.Flags & RenderViewFlags.StencilTestEqual) != 0;
@@ -1068,7 +1110,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
 
             MaterialInstance? matInst = _materialRegistry?.Resolve(inst.Material, mat);
             if (hairShadowOnly && (matInst is null || !matInst.CastsHairShadow)) continue;
-            if (depthPrePass && !hairShadowOnly && matInst is not null &&
+            if (excludeHairDepth && matInst is not null &&
                 (matInst.CastsHairShadow || matInst.RenderState.StencilPreset == RenderStateKey.StencilPresetWrite))
                 continue;
             if (!shadowOnly && matInst is not null && matInst.RenderState.BlendMode != RhiBlendMode.Opaque)
@@ -1112,6 +1154,12 @@ public sealed class RendererSubsystem : IEngineSubsystem
                 if (boneCount > 0)
                 {
                     boneByteOffset = GetBonePaletteOffset(inst.Deformation, in defData);
+                    if (boneByteOffset == ulong.MaxValue)
+                    {
+                        SkinnedDrawsDroppedLastFrame++;
+                        DrawsDroppedLastFrame++;
+                        continue;
+                    }
                 }
                 if (!defData.CurrentMorphWeights.IsEmpty)
                 {
@@ -1386,6 +1434,12 @@ public sealed class RendererSubsystem : IEngineSubsystem
                         if (boneCount > 0)
                         {
                             boneOffset = GetBonePaletteOffset(inst.Deformation, in deform);
+                            if (boneOffset == ulong.MaxValue)
+                            {
+                                SkinnedDrawsDroppedLastFrame++;
+                                DrawsDroppedLastFrame++;
+                                continue;
+                            }
                         }
                         currWeights = deform.CurrentMorphWeights;
                         prevWeights = deform.PreviousMorphWeights;
@@ -1587,6 +1641,12 @@ public sealed class RendererSubsystem : IEngineSubsystem
                 if (boneCount > 0)
                 {
                     boneByteOffset = GetBonePaletteOffset(inst.Deformation, in defData);
+                    if (boneByteOffset == ulong.MaxValue)
+                    {
+                        SkinnedDrawsDroppedLastFrame++;
+                        DrawsDroppedLastFrame++;
+                        continue;
+                    }
                 }
                 if (!defData.CurrentMorphWeights.IsEmpty)
                 {
@@ -1813,7 +1873,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
     }
 
     internal void BindMainLightingResources(IRhiCommandList cmd, RhiTextureHandle shadow, RhiTextureHandle ibl, RhiTextureHandle gi,
-        RhiTextureHandle sceneDepthCopy = default, RhiTextureHandle hairShadowMask = default)
+        RhiTextureHandle sceneDepthCopy = default, RhiTextureHandle hairShadowMask = default,
+        RhiTextureHandle sceneDepthNoHair = default)
     {
         _lightingBlock.TexIndices = new UInt4(
             shadow.IsValid ? _device.GetBindlessIndex(shadow).Index : uint.MaxValue,
@@ -1822,13 +1883,15 @@ public sealed class RendererSubsystem : IEngineSubsystem
             _lightingBlock.TexIndices.W);
         _lightingBlock.SceneDepthTex = new UInt4(
             sceneDepthCopy.IsValid ? _device.GetBindlessIndex(sceneDepthCopy).Index : uint.MaxValue,
-            hairShadowMask.IsValid ? _device.GetBindlessIndex(hairShadowMask).Index : uint.MaxValue, 0u, 0u);
+            hairShadowMask.IsValid ? _device.GetBindlessIndex(hairShadowMask).Index : uint.MaxValue,
+            sceneDepthNoHair.IsValid ? _device.GetBindlessIndex(sceneDepthNoHair).Index : uint.MaxValue, 0u);
         UploadLightingConstants();
-        BindMainLightingTextures(cmd, shadow, ibl, gi, sceneDepthCopy, hairShadowMask);
+        BindMainLightingTextures(cmd, shadow, ibl, gi, sceneDepthCopy, hairShadowMask, sceneDepthNoHair);
     }
 
     internal void BindMainLightingTextures(IRhiCommandList cmd, RhiTextureHandle shadow, RhiTextureHandle ibl, RhiTextureHandle gi,
-        RhiTextureHandle sceneDepthCopy = default, RhiTextureHandle hairShadowMask = default)
+        RhiTextureHandle sceneDepthCopy = default, RhiTextureHandle hairShadowMask = default,
+        RhiTextureHandle sceneDepthNoHair = default)
     {
         cmd.SetConstantBuffer(RootSlots.LightingCb, _lightingCbSlots[_currentFrameSlot]);
         if (shadow.IsValid) cmd.SetTexture(1, shadow);
@@ -1836,6 +1899,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         if (gi.IsValid) cmd.SetTexture(3, gi);
         cmd.SetTexture(11, sceneDepthCopy);
         cmd.SetTexture(12, hairShadowMask);
+        cmd.SetTexture(13, sceneDepthNoHair);
     }
 
     internal void ExecuteShadowCascadeDraws(RenderGraphContext ctx, RhiTextureHandle shadowDepth, uint tileSize)
@@ -1951,6 +2015,12 @@ public sealed class RendererSubsystem : IEngineSubsystem
                     if (boneCount > 0)
                     {
                         boneByteOffset = GetBonePaletteOffset(inst.Deformation, in defData);
+                        if (boneByteOffset == ulong.MaxValue)
+                        {
+                            SkinnedDrawsDroppedLastFrame++;
+                            DrawsDroppedLastFrame++;
+                            continue;
+                        }
                     }
                     if (!defData.CurrentMorphWeights.IsEmpty)
                     {
@@ -2128,6 +2198,12 @@ public sealed class RendererSubsystem : IEngineSubsystem
                 if (boneCount > 0)
                 {
                     boneByteOffset = GetBonePaletteOffset(inst.Deformation, in defData);
+                    if (boneByteOffset == ulong.MaxValue)
+                    {
+                        SkinnedDrawsDroppedLastFrame++;
+                        DrawsDroppedLastFrame++;
+                        continue;
+                    }
                 }
                 if (!defData.CurrentMorphWeights.IsEmpty)
                 {

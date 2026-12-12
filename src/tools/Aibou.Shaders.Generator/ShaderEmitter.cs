@@ -953,6 +953,27 @@ namespace Aibou.Shaders.Generator
             return name;
         }
 
+        public string RequestTextureMipCountHelper(ShaderType texture, Location? location)
+        {
+            string elemType = texture.Element is not null ? TypeName(texture.Element, location) : "float4";
+            string suffix = elemType.Replace("<", "_").Replace(">", "_").Replace(" ", "_");
+            string name = "__aibou_tex_mip_count_" + suffix;
+            if (_texDimsHelpers.Add(name))
+            {
+                _globals.Line("uint " + name + "(Texture2D<" + elemType + "> tex)");
+                _globals.Line("{");
+                _globals.Indent++;
+                _globals.Line("uint w, h, levels;");
+                _globals.Line("tex.GetDimensions(0u, w, h, levels);");
+                _globals.Line("return levels;");
+                _globals.Indent--;
+                _globals.Line("}");
+                _globals.Line(string.Empty);
+            }
+
+            return name;
+        }
+
         private string HlslRegister(IFieldSymbol field, string registerClass)
         {
             AttributeData? attribute = TranslationContext.GetAttribute(field, "HlslBindingAttribute");

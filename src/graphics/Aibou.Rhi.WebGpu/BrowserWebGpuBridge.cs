@@ -33,15 +33,18 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
     }
 
     public void CreateTexture(uint handle, in RhiTextureDesc desc) =>
-        JsCreateTexture((int)handle, (int)desc.Width, (int)desc.Height, (int)desc.Format, (int)desc.Usage);
+        JsCreateTexture((int)handle, (int)desc.Width, (int)desc.Height, (int)desc.Format, (int)desc.Usage, (int)desc.MipLevels);
 
     public void DestroyTexture(uint handle) => JsDestroyTexture((int)handle);
 
     public void WriteTexture2D(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height)
+        => WriteTextureMip(handle, rgbaPixels, width, height, 0);
+
+    public void WriteTextureMip(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel)
     {
         if (rgbaPixels.IsEmpty) return;
         Span<byte> view = MemoryMarshal.CreateSpan(ref MemoryMarshal.GetReference(rgbaPixels), rgbaPixels.Length);
-        JsWriteTexture2D((int)handle, view, (int)width, (int)height);
+        JsWriteTextureMip((int)handle, view, (int)width, (int)height, (int)mipLevel);
     }
 
     public void CreateGraphicsPipeline(uint handle, RhiGraphicsPipelineDesc desc)
@@ -215,13 +218,16 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
     private static partial void JsWriteBuffer(int handle, [JSMarshalAs<JSType.MemoryView>] Span<byte> data, int dstOffset);
 
     [JSImport("createTexture", "aibouWebGpu")]
-    private static partial void JsCreateTexture(int handle, int width, int height, int format, int usage);
+    private static partial void JsCreateTexture(int handle, int width, int height, int format, int usage, int mipLevels);
 
     [JSImport("destroyTexture", "aibouWebGpu")]
     private static partial void JsDestroyTexture(int handle);
 
     [JSImport("writeTexture2D", "aibouWebGpu")]
     private static partial void JsWriteTexture2D(int handle, [JSMarshalAs<JSType.MemoryView>] Span<byte> rgbaPixels, int width, int height);
+
+    [JSImport("writeTextureMip", "aibouWebGpu")]
+    private static partial void JsWriteTextureMip(int handle, [JSMarshalAs<JSType.MemoryView>] Span<byte> rgbaPixels, int width, int height, int mipLevel);
 
     [JSImport("createGraphicsPipeline", "aibouWebGpu")]
     private static partial void JsCreateGraphicsPipeline(

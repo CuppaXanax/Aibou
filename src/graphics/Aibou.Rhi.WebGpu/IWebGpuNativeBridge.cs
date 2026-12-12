@@ -18,6 +18,7 @@ public interface IWebGpuNativeBridge : IDisposable
     void CreateTexture(uint handle, in RhiTextureDesc desc);
     void DestroyTexture(uint handle);
     void WriteTexture2D(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height);
+    void WriteTextureMip(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel);
 
     void CreateGraphicsPipeline(uint handle, RhiGraphicsPipelineDesc desc);
     void CreateComputePipeline(uint handle, RhiComputePipelineDesc desc);

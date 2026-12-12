@@ -30,10 +30,9 @@ public static partial class RetroShaderModule
     /// <param name="lod">Explicit mip level selected from screen-space texture derivatives.</param>
     public static Float4 SampleN64ThreePointLod(GpuTexture2D<Float4> texture, GpuSampler pointSampler, Float2 uv, float lod)
     {
-        UInt2 dimensions = texture.GetDimensions();
-        float mip = Floor(Max(lod, 0.0f));
-        float mipScale = Exp2(mip);
-        Float2 size = Max(new Float2((float)dimensions.x, (float)dimensions.y) / mipScale, new Float2(1.0f));
+        float mip = Min(Floor(Max(lod, 0.0f)), Max((float)texture.GetMipLevelCount() - 1.0f, 0.0f));
+        UInt2 dimensions = texture.GetDimensions((int)mip);
+        Float2 size = Max(new Float2((float)dimensions.x, (float)dimensions.y), new Float2(1.0f));
         Float2 position = uv * size - new Float2(0.5f);
         Float2 baseTexel = Floor(position);
         Float2 fraction = position - baseTexel;

@@ -3,7 +3,10 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Aibou.Content.Assets;
+using Aibou.Content;
 using Aibou.Content.Materials;
+using Aibou.Core.Memory;
+using Aibou.Rendering;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Shaders.Graph;
@@ -16,6 +19,42 @@ namespace Aibou.UnitTests;
 [Collection("AllocationGate")]
 public sealed class MaterialShaderTests
 {
+    [Theory]
+    [InlineData(RetroTexturePolicy.Rgb555Dithered)]
+    [InlineData(RetroTexturePolicy.Rgb555Stp1BitAlpha)]
+    public void MaterialTexture_UploadsSevenQuantizedMips(RetroTexturePolicy policy)
+    {
+        var device = new CountingFakeRhiDevice();
+        var content = new ContentManager(new ContentSystemOptions { RetroTexturePolicy = policy }, new MemoryBudgetTracker());
+        var pixels = new byte[64 * 64 * 4];
+        for (int p = 0; p < pixels.Length; p += 4)
+        {
+            pixels[p] = (byte)(p / 4 % 251);
+            pixels[p + 1] = (byte)(p / 8 % 249);
+            pixels[p + 2] = 123;
+            pixels[p + 3] = 96;
+        }
+        var texture = content.RegisterTexture(new AibouTexture { Width = 64, Height = 64, RgbaPixels = pixels });
+        var renderer = new RendererSubsystem(new RendererOptions { UseDefault3DPasses = false }, device, content: content);
+        Assert.True(renderer.GetOrUploadTexture(texture).IsValid);
+        Assert.Equal(7u, device.LastTextureDesc.MipLevels);
+        Assert.Equal(7, device.UploadedMips.Count);
+        for (int mip = 0; mip < 7; mip++)
+        {
+            var (width, height, bytes) = device.UploadedMips[mip];
+            Assert.Equal(64u >> mip, width);
+            Assert.Equal(width, height);
+            Assert.Equal(width * height * 4, (uint)bytes.Length);
+            for (int p = 0; p < bytes.Length; p += 4)
+            {
+                for (int c = 0; c < 3; c++)
+                    Assert.Contains(bytes[p + c], Enumerable.Range(0, 32).Select(x => (byte)((x * 255 + 15) / 31)));
+                if (policy == RetroTexturePolicy.Rgb555Stp1BitAlpha)
+                    Assert.Contains(bytes[p + 3], new byte[] { 0, 255 });
+            }
+        }
+    }
+
     [Fact]
     public void HairStencil_PreservesDoubleSidedPresetAndMaterialOpacity()
     {
@@ -43,6 +82,8 @@ public sealed class MaterialShaderTests
     private sealed class CountingFakeRhiDevice : IRhiDevice
     {
         private uint _nextPipeline = 1;
+        public RhiTextureDesc LastTextureDesc { get; private set; }
+        public List<(uint Width, uint Height, byte[] Pixels)> UploadedMips { get; } = [];
         public int GraphicsPipelineCreateCount { get; private set; }
         public int PipelineDestroyCount { get; private set; }
         public string BackendName => "Fake";
@@ -58,9 +99,14 @@ public sealed class MaterialShaderTests
         public RhiBufferHandle CreateBuffer(in RhiBufferDesc desc) => new(1);
         public void DestroyBuffer(RhiBufferHandle handle) { }
         public void UploadBufferData<T>(RhiBufferHandle handle, ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) where T : unmanaged { }
-        public RhiTextureHandle CreateTexture(in RhiTextureDesc desc) => new(1);
+        public RhiTextureHandle CreateTexture(in RhiTextureDesc desc) { LastTextureDesc = desc; return new(1); }
         public void DestroyTexture(RhiTextureHandle handle) { }
         public void UploadTexture2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height) { }
+        public void UploadTextureMip(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel)
+        {
+            Assert.Equal((uint)UploadedMips.Count, mipLevel);
+            UploadedMips.Add((width, height, rgbaPixels.ToArray()));
+        }
         public RhiPipelineHandle CreateGraphicsPipeline(RhiGraphicsPipelineDesc desc)
         {
             GraphicsPipelineCreateCount++;

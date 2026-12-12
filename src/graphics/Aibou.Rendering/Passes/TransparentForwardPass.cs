@@ -10,6 +10,7 @@ internal sealed class TransparentForwardPass(RendererOptions options) : IRenderP
 {
     private RenderGraphResourceId _hdrColor;
     private RenderGraphResourceId _sceneDepth;
+    private RenderGraphResourceId _sceneDepthNoHair;
     private RenderGraphResourceId _shadowMap;
     private RenderGraphResourceId _iblAtlas;
     private RenderGraphResourceId _giProbesA;
@@ -32,8 +33,11 @@ internal sealed class TransparentForwardPass(RendererOptions options) : IRenderP
     {
         _hdrColor = builder.FindTexture("HdrColor");
         _sceneDepth = builder.FindTexture("SceneDepth");
+        _sceneDepthNoHair = builder.FindTexture("SceneDepthNoHair");
         builder.UseTexture(_hdrColor, RhiResourceState.RenderTarget);
         builder.UseTexture(_sceneDepth, RhiResourceState.DepthWrite);
+        if (_sceneDepthNoHair.IsValid)
+            builder.UseTexture(_sceneDepthNoHair, RhiResourceState.ShaderResource);
 
         _hasShadow = true;
         _shadowMap = builder.FindTexture("ShadowMap");
@@ -73,7 +77,8 @@ internal sealed class TransparentForwardPass(RendererOptions options) : IRenderP
         uint w = ctx.Renderer.Options.RenderWidth;
         uint h = ctx.Renderer.Options.RenderHeight;
 
-        ctx.Renderer.BindMainLightingTextures(ctx.CommandList, shadow, ibl, gi);
+        ctx.Renderer.BindMainLightingResources(ctx.CommandList, shadow, ibl, gi,
+            sceneDepthNoHair: ctx.GetTexture(_sceneDepthNoHair));
         ctx.Renderer.SetTransparentRenderTargets(ctx.CommandList, hdr, depth);
 
         if (ctx.Scene.ViewCount <= 0)

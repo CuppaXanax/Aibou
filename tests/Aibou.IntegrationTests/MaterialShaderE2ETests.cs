@@ -49,6 +49,51 @@ public sealed class MaterialShaderE2ETests
         }
     }
 
+    private sealed class SingleBoneProvider : IDeformationProvider
+    {
+        private readonly Matrix4x4[] _bones = [Matrix4x4.Identity];
+
+        public bool TryGetDeformation(DeformationHandle handle, out DeformationFrameData data)
+        {
+            data = new DeformationFrameData(_bones, _bones, ReadOnlySpan<float>.Empty,
+                ReadOnlySpan<float>.Empty, new BoundingSphere(Vector3.Zero, 1f), 1);
+            return handle.IsValid;
+        }
+    }
+
+    [Fact]
+    public void SkinnedPaletteOverflow_DropsExcessDrawsWithoutCrashing()
+    {
+        using IAibouHost host = AibouHostBuilder.Create()
+            .UseD3D12Rhi(o => { o.InitialWidth = Size; o.InitialHeight = Size; o.AdapterPreference = RhiAdapterPreference.Software; })
+            .AddContentSystem()
+            .AddSingleton<IDeformationProvider>(new SingleBoneProvider())
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = Size; o.Height = Size; o.ShadowMapSize = 128;
+                o.MaxSceneInstances = 300; o.MaxDrawsPerFrame = 1024;
+                o.EnableSky = false; o.EnableSsao = false; o.EnableProbeGi = false;
+                o.EnableTemporalJitter = false; o.EnableDepthPrePass = true;
+            })
+            .Build();
+        host.Start();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        renderer.Scene.Camera = MakeCamera(new Vector3(0f, 0f, 3f), Vector3.Zero);
+        renderer.Scene.SunLight.CastsShadows = false;
+        var mesh = content.RegisterMesh(CreateVerticalQuad(0.1f, 0.1f, skinned: true));
+        var material = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "PaletteOverflow", ShadingModel = MaterialShadingModel.Unlit
+        });
+        for (uint i = 1; i <= 260; i++)
+            renderer.Scene.AddInstance(mesh, material, Matrix4x4.CreateTranslation(0f, 0f, -(float)i * 0.001f),
+                deformation: new DeformationHandle(i));
+        host.RunFrames(2);
+        Assert.True(renderer.SkinnedDrawsDroppedLastFrame >= 4);
+        Assert.True(renderer.DrawsDroppedLastFrame >= renderer.SkinnedDrawsDroppedLastFrame);
+    }
+
     [Fact]
     public void MultiPrimitiveCharacter_UsesOnePaletteAcrossAllPassesAndPoseChanges()
     {
@@ -410,6 +455,62 @@ public sealed class MaterialShaderE2ETests
         byte[] after = ReadBackbuffer(host, out _, out _);
         Assert.Equal(Pixel(before, width, 57, 64), Pixel(after, width, 57, 64));
         Assert.True(Pixel(after, width, 70, 64).B > Pixel(before, width, 70, 64).B + 15);
+    }
+
+    [Fact]
+    public void DepthPrePass_CrispRimHairIsDarkInsideAndBrightAtSilhouette_WhileEyesStayOccluded()
+    {
+        using IAibouHost host = CreateWarpHost(o => o.EnableDepthPrePass = true);
+        host.Start();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        renderer.Scene.Camera = MakeCamera(new Vector3(0f, 0f, 3f), Vector3.Zero);
+        renderer.Scene.SunLight.Intensity = 4f;
+        var face = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "RimFace", ShadingModel = MaterialShadingModel.Unlit,
+            BaseColorFactor = new Vector4(0.35f, 0.3f, 0.3f, 1f)
+        });
+        var hair = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "RimHair", ShadingModel = MaterialShadingModel.MToon,
+            BaseColorFactor = new Vector4(0.04f, 0.04f, 0.04f, 1f),
+            MToonRimColor = new Vector3(1f, 1f, 1f)
+        });
+        var eyes = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "RimEyes", ShadingModel = MaterialShadingModel.Unlit,
+            BaseColorFactor = new Vector4(0.05f, 0.05f, 1f, 1f)
+        });
+        Assert.True(content.TryGetMaterial(hair, out var hairAsset));
+        Assert.True(content.TryGetMaterial(eyes, out var eyeAsset));
+        var hairInstance = renderer.Materials!.Resolve(hair, hairAsset!);
+        hairInstance.ConfigureHairMask();
+        hairInstance.DepthRimWidth = 0.15f;
+        renderer.Materials.Resolve(eyes, eyeAsset!).ConfigureEyesThroughHair();
+        var tiltedHair = CreateVerticalQuad(0.85f, 0.7f);
+        for (int i = 0; i < tiltedHair.Vertices.Length; i++)
+            tiltedHair.Vertices[i].Normal = Vector3.Normalize(new Vector3(1f, 0f, 1f));
+        renderer.Scene.AddInstance(content.RegisterMesh(CreateVerticalQuad(2f, 2f)), face, Matrix4x4.Identity);
+        renderer.Scene.AddInstance(content.RegisterMesh(tiltedHair), hair, Matrix4x4.CreateTranslation(0f, 0f, 0.3f));
+        hairInstance.CrispRim = false;
+        host.RunFrames(2);
+        byte[] withoutRim = ReadBackbuffer(host, out uint width, out _);
+        hairInstance.CrispRim = true;
+        host.RunFrames(2);
+        byte[] withRim = ReadBackbuffer(host, out _, out _);
+        Assert.True(Pixel(withRim, width, 64, 64).R <= Pixel(withoutRim, width, 64, 64).R + 3,
+            "The hair interior must not receive the crisp rim contribution.");
+        int brightEdgePixels = 0;
+        for (int x = 75; x < 86; x++)
+            if (Pixel(withRim, width, x, 64).R > Pixel(withoutRim, width, x, 64).R + 8)
+                brightEdgePixels++;
+        Assert.True(brightEdgePixels > 0, "Crisp rim should brighten hair at its silhouette, not its interior.");
+        renderer.Scene.AddInstance(content.RegisterMesh(CreateVerticalQuad(0.85f, 0.7f)),
+            eyes, Matrix4x4.CreateTranslation(0f, 0f, -0.05f));
+        host.RunFrames(2);
+        byte[] withFarEyes = ReadBackbuffer(host, out _, out _);
+        Assert.Equal(Pixel(withRim, width, 64, 64), Pixel(withFarEyes, width, 64, 64));
     }
 
     [Fact]

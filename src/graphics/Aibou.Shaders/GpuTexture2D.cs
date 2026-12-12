@@ -105,6 +105,12 @@ public readonly struct GpuTexture2D<T>
         return new UInt2(w, h);
     }
 
+    /// <summary>Returns the number of mip levels available for this texture.</summary>
+    /// <returns>The number of mip levels, or zero for an unbound texture.</returns>
+    /// <remarks>Translated to HLSL <c>GetDimensions</c> and WGSL <c>textureNumLevels</c>.</remarks>
+    public uint GetMipLevelCount() =>
+        _width > 0 && _height > 0 ? (uint)(System.Numerics.BitOperations.Log2((uint)Math.Max(_width, _height)) + 1) : 0u;
+
     private T Fetch(Float2 uv)
     {
         if (_texels is null)

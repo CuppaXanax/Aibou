@@ -248,6 +248,7 @@ export async function initWebGpu(canvas) {
             { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
             { binding: 5, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
             { binding: 6, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
+            { binding: 7, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
         ],
     });
     fullscreenGroup0Layout = gpuDevice.createBindGroupLayout({
@@ -495,7 +496,7 @@ export function writeBuffer(handle, dataView, dstOffset) {
     gpuDevice.queue.writeBuffer(buf, dstOffset, bytes.buffer, bytes.byteOffset, bytes.byteLength);
 }
 
-export function createTexture(handle, width, height, formatId, usageFlags) {
+export function createTexture(handle, width, height, formatId, usageFlags, mipLevels = 1) {
     if (!gpuDevice) return;
     if (handle === 1) {
         swapChainTextureHandle = handle;
@@ -511,6 +512,7 @@ export function createTexture(handle, width, height, formatId, usageFlags) {
     const h = Math.max(1, height);
     const tex = gpuDevice.createTexture({
         size: [w, h],
+        mipLevelCount: Math.max(1, mipLevels),
         format: fmt,
         usage: gpuUsage,
     });
@@ -558,13 +560,17 @@ function getBytesPerPixel(fmt) {
 }
 
 export function writeTexture2D(handle, rgbaView, width, height) {
+    writeTextureMip(handle, rgbaView, width, height, 0);
+}
+
+export function writeTextureMip(handle, rgbaView, width, height, mipLevel) {
     const tex = textures.get(handle);
     if (!tex || !gpuDevice || rgbaView.byteLength === 0) return;
     const bytes = copyMemoryViewToScratch(rgbaView, false);
     const fmt = textureFormats.get(handle) || 'rgba8unorm';
     const bpp = getBytesPerPixel(fmt);
     gpuDevice.queue.writeTexture(
-        { texture: tex },
+        { texture: tex, mipLevel },
         bytes,
         { bytesPerRow: width * bpp, rowsPerImage: height },
         { width, height }
@@ -838,12 +844,13 @@ function getOrCreateMainGroup0BindGroup(cbHandle, boneHandle, prevBoneHandle, li
     return bg;
 }
 
-function getOrCreateLightingGroup2BindGroup(shadowHandle, iblHandle, giHandle, depthHandle, hairHandle) {
+function getOrCreateLightingGroup2BindGroup(shadowHandle, iblHandle, giHandle, depthHandle, hairHandle, noHairHandle) {
     const sKey = shadowHandle || 0;
     const iKey = iblHandle || 0;
     const gKey = giHandle || 0;
     const dKey = depthHandle || 0;
     const hKey = hairHandle || 0;
+    const nKey = noHairHandle || 0;
     let m1 = lightingGroup2BindGroups.get(sKey);
     if (!m1) { m1 = new Map(); lightingGroup2BindGroups.set(sKey, m1); }
     let m2 = m1.get(iKey);
@@ -852,7 +859,9 @@ function getOrCreateLightingGroup2BindGroup(shadowHandle, iblHandle, giHandle, d
     if (!m3) { m3 = new Map(); m2.set(gKey, m3); }
     let m4 = m3.get(dKey);
     if (!m4) { m4 = new Map(); m3.set(dKey, m4); }
-    let bg = m4.get(hKey);
+    let m5 = m4.get(hKey);
+    if (!m5) { m5 = new Map(); m4.set(hKey, m5); }
+    let bg = m5.get(nKey);
     if (bg) return bg;
 
     if (!gpuDevice || !lightingGroup2Layout) return null;
@@ -862,6 +871,7 @@ function getOrCreateLightingGroup2BindGroup(shadowHandle, iblHandle, giHandle, d
     // Bind (2,5) even without a depth prepass; the cleared 1x1 float view satisfies the unfilterable-float layout.
     const depthView = (dKey !== 0 && textureViews.get(dKey)) || defaultZeroRgba16fView;
     const hairView = (hKey !== 0 && textureViews.get(hKey)) || defaultZeroRgba16fView;
+    const noHairView = (nKey !== 0 && textureViews.get(nKey)) || defaultZeroRgba16fView;
 
     bg = gpuDevice.createBindGroup({
         layout: lightingGroup2Layout,
@@ -873,9 +883,10 @@ function getOrCreateLightingGroup2BindGroup(shadowHandle, iblHandle, giHandle, d
             { binding: 4, resource: giView },
             { binding: 5, resource: depthView },
             { binding: 6, resource: hairView },
+            { binding: 7, resource: noHairView },
         ],
     });
-    m4.set(hKey, bg);
+    m5.set(nKey, bg);
     return bg;
 }
 
@@ -1111,7 +1122,7 @@ export function submitCommandStream(streamView) {
                 group1Dirty = false;
             }
             if (group2Dirty) {
-                const bg2 = getOrCreateLightingGroup2BindGroup(boundTex[1], boundTex[2], boundTex[3], boundTex[11], boundTex[12]);
+                const bg2 = getOrCreateLightingGroup2BindGroup(boundTex[1], boundTex[2], boundTex[3], boundTex[11], boundTex[12], boundTex[13]);
                 if (bg2) pass.setBindGroup(2, bg2);
                 group2Dirty = false;
             }
@@ -1284,7 +1295,7 @@ export function submitCommandStream(streamView) {
                 if (slot < boundTex.length) {
                     boundTex[slot] = texHandle;
                     group1Dirty = true;
-                    if ((slot >= 1 && slot <= 3) || slot === 11) group2Dirty = true;
+                    if ((slot >= 1 && slot <= 3) || (slot >= 11 && slot <= 13)) group2Dirty = true;
                 }
                 break;
             }
