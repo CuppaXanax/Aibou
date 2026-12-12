@@ -91,13 +91,24 @@ public static class AnimeCrowdBenchmarkRunner
             ? content.LoadModelAsync(seedSanPath).GetAwaiter().GetResult()
             : content.LoadModelAsync("crowd://avatar.vrm").GetAwaiter().GetResult();
 
+        // Respect each VRM material's authored outlineWidth; never force thick hulls onto face/mouth/eye materials.
         if (content.TryGetModel(vrmHandle, out var model) && model is not null)
         {
             for (int m = 0; m < model.Materials.Length; m++)
             {
                 if (content.TryGetMaterial(model.Materials[m], out var mat) && mat is not null)
                 {
-                    mat.SetScalar(MaterialParameterNames.OutlineWidth, 0.004f);
+                    bool isFaceOrEye = mat.Name.Contains("eye", StringComparison.OrdinalIgnoreCase)
+                        || mat.Name.Contains("face", StringComparison.OrdinalIgnoreCase)
+                        || mat.Name.Contains("body_bake", StringComparison.OrdinalIgnoreCase);
+                    if (isFaceOrEye)
+                    {
+                        mat.SetScalar(MaterialParameterNames.OutlineWidth, 0.0f);
+                    }
+                    else if (mat.GetScalar(MaterialParameterNames.OutlineWidth, 0.0f) <= 0.0001f)
+                    {
+                        mat.SetScalar(MaterialParameterNames.OutlineWidth, 0.0015f);
+                    }
                 }
             }
         }
@@ -194,14 +205,24 @@ public static class AnimeCrowdBenchmarkRunner
         content.TryGetModel(vrmHandle, out var model);
         int primsPerChar = model?.Meshes.Length ?? 1;
 
-        // Enable anime outline & hair-shadow flags across the model's materials
+        // Respect each VRM material's authored outlineWidth; keep face/mouth/eye meshes free of thick inverted hulls.
         if (model is not null)
         {
             for (int m = 0; m < model.Materials.Length; m++)
             {
                 if (content.TryGetMaterial(model.Materials[m], out var mat) && mat is not null)
                 {
-                    mat.SetScalar(MaterialParameterNames.OutlineWidth, 0.004f);
+                    bool isFaceOrEye = mat.Name.Contains("eye", StringComparison.OrdinalIgnoreCase)
+                        || mat.Name.Contains("face", StringComparison.OrdinalIgnoreCase)
+                        || mat.Name.Contains("body_bake", StringComparison.OrdinalIgnoreCase);
+                    if (isFaceOrEye)
+                    {
+                        mat.SetScalar(MaterialParameterNames.OutlineWidth, 0.0f);
+                    }
+                    else if (mat.GetScalar(MaterialParameterNames.OutlineWidth, 0.0f) <= 0.0001f)
+                    {
+                        mat.SetScalar(MaterialParameterNames.OutlineWidth, 0.0015f);
+                    }
                 }
             }
         }
