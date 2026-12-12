@@ -146,8 +146,8 @@ public static class ShaderGraphCompiler
         if (graph.HasCustomLighting)
         {
             sb.Append(hlsl
-                ? "\nCustomLightingResult EvaluateCustomLighting(SurfaceOutput s, float3 worldPos, float3 v, float3 l, float shadowFactor)\n{\n"
-                : "\nfn EvaluateCustomLighting(s : SurfaceOutput, worldPos : vec3<f32>, v : vec3<f32>, l : vec3<f32>, shadowFactor : f32) -> CustomLightingResult {\n");
+                ? "\nCustomLightingResult EvaluateCustomLighting(SurfaceOutput s, SurfaceInput i, float3 v, float3 l, float shadowFactor)\n{\n"
+                : "\nfn EvaluateCustomLighting(s : SurfaceOutput, i : SurfaceInput, v : vec3<f32>, l : vec3<f32>, shadowFactor : f32) -> CustomLightingResult {\n");
             names = new string?[graph.Nodes.Length];
             temp = 0;
             bool[] lightingLive = ShaderGraph.ComputeReachable(graph.Nodes, graph.LightingOutput);
@@ -160,6 +160,12 @@ public static class ShaderGraphCompiler
                     names[id.Value] = Literal(node.ValueType, node.InlineConstant, lang);
                     continue;
                 }
+                if (node.Kind == ShaderNodeKind.Parameter && node.ValueType == ShaderValueType.Texture2D)
+                {
+                    graph.TryGetParameter(node.ParameterName!, out ShaderGraphParameter? texParam);
+                    names[id.Value] = ((int)texParam!.TextureSlot!.Value).ToString(CultureInfo.InvariantCulture);
+                    continue;
+                }
                 if (node.Kind == ShaderNodeKind.OutputLighting)
                 {
                     string direct = names[node.Inputs[0].Node.Value]!;
@@ -170,7 +176,7 @@ public static class ShaderGraphCompiler
                     sb.Append("    return result;\n");
                     continue;
                 }
-                if (node.Kind is ShaderNodeKind.SampleTexture or ShaderNodeKind.NormalMap or ShaderNodeKind.Uv0 or ShaderNodeKind.VertexColor)
+                if (node.Kind == ShaderNodeKind.NormalMap)
                     throw new ShaderGraphException(id, $"{node.Kind} is not available in the lighting stage.");
                 string name = "v" + temp++.ToString(CultureInfo.InvariantCulture);
                 names[id.Value] = name;
@@ -179,8 +185,8 @@ public static class ShaderGraphCompiler
             sb.Append("}\n");
             if (hlsl)
             {
-                sb.Append("\nvoid EvaluateCustomLighting(SurfaceOutput s, float3 worldPos, float3 v, float3 l, float shadowFactor, out float3 directColor, out float3 indirectColor)\n{\n");
-                sb.Append("    CustomLightingResult result = EvaluateCustomLighting(s, worldPos, v, l, shadowFactor);\n");
+                sb.Append("\nvoid EvaluateCustomLighting(SurfaceOutput s, SurfaceInput i, float3 v, float3 l, float shadowFactor, out float3 directColor, out float3 indirectColor)\n{\n");
+                sb.Append("    CustomLightingResult result = EvaluateCustomLighting(s, i, v, l, shadowFactor);\n");
                 sb.Append("    directColor = result.DirectColor;\n");
                 sb.Append("    indirectColor = result.IndirectColor;\n}\n");
             }
@@ -207,11 +213,19 @@ public static class ShaderGraphCompiler
                 : MaterialInputExpression((ShaderMaterialInput)node.Payload, lang),
             ShaderNodeKind.LightingInput when lighting => LightingInputExpression((ShaderLightingInput)node.Payload, lang),
             ShaderNodeKind.Time => hlsl ? "LocalLightCounts.z" : "frameConst.LocalLightCounts.z",
-            ShaderNodeKind.WorldPos => lighting ? "worldPos" : "i.WorldPos",
+            ShaderNodeKind.WorldPos => "i.WorldPos",
             ShaderNodeKind.WorldNormal => lighting ? "normalize(s.Normal)" : "normalize(i.WorldNormal)",
             ShaderNodeKind.ViewDir => lighting ? "v" : "normalize(i.ViewDir)",
             ShaderNodeKind.Uv0 => "i.TexCoord",
+            ShaderNodeKind.Uv1 => "i.TexCoord1",
+            ShaderNodeKind.ScreenUv => hlsl
+                ? "i.ScreenPos.xy * ScreenParams.xy" : "i.ScreenPos.xy * frameConst.ScreenParams.xy",
+            ShaderNodeKind.SceneDepth => "i.ScreenPos.z",
             ShaderNodeKind.VertexColor => "i.VertexColor",
+            ShaderNodeKind.LocalLightsPbr when lighting => "EvaluateLocalLights(i.WorldPos, normalize(s.Normal), v, s.BaseColor, s.Metallic, s.Roughness)",
+            ShaderNodeKind.LocalLightsToon when lighting => hlsl
+                ? "EvaluateLocalLightsToon(i.WorldPos, normalize(s.Normal), s.BaseColor, Npr.x, Npr.y)"
+                : "EvaluateLocalLightsToon(i.WorldPos, normalize(s.Normal), s.BaseColor, drawConst.Npr.x, drawConst.Npr.y)",
 
             ShaderNodeKind.Add => Infix(graph, node, names, "+", lang),
             ShaderNodeKind.Sub => Infix(graph, node, names, "-", lang),
@@ -400,7 +414,7 @@ public static class ShaderGraphCompiler
         ShaderLightingInput.LightColor => lang == ShaderTargetLanguage.Hlsl
             ? "(LightColor.xyz * LightColor.w)" : "(frameConst.LightColor.xyz * frameConst.LightColor.w)",
         ShaderLightingInput.ShadowFactor => "shadowFactor",
-        ShaderLightingInput.AmbientIrradiance => "EvaluateDiffuseIrradiance(worldPos, normalize(s.Normal))",
+        ShaderLightingInput.AmbientIrradiance => "EvaluateDiffuseIrradiance(i.WorldPos, normalize(s.Normal))",
         ShaderLightingInput.SurfaceBaseColor => "s.BaseColor",
         ShaderLightingInput.SurfaceShadeColor => "s.ShadeColor",
         ShaderLightingInput.SurfaceNormal => "s.Normal",

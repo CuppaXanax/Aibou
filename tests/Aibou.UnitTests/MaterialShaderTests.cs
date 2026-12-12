@@ -96,6 +96,11 @@ public sealed class MaterialShaderTests
         var forwardKey = ShaderPermutationKey.Normalize(requested, ShadingModelId.MToon, supported, ShaderPassId.ForwardMain);
         Assert.Equal(ShaderFeatureFlags.Skinned | ShaderFeatureFlags.Emissive | ShaderFeatureFlags.AlphaTest, forwardKey.FeatureFlags);
         Assert.Equal((byte)ShadingModelId.MToon, forwardKey.ShadingModel);
+
+        var outlineKey = ShaderPermutationKey.Normalize(
+            ShaderFeatureFlags.Skinned | ShaderFeatureFlags.AlphaTest,
+            ShadingModelId.MToon, supported, ShaderPassId.Outline);
+        Assert.True((outlineKey.FeatureFlags & ShaderFeatureFlags.AlphaTest) != 0);
     }
 
     [Fact]
@@ -285,6 +290,18 @@ public sealed class MaterialShaderTests
         Assert.Equal((uint)(MaterialDrawFlags.DisableSsao |
             MaterialDrawFlags.HairAnisotropicHighlight | MaterialDrawFlags.CrispRim), mat.DrawFlags);
         Assert.Equal((byte)7, mat.StencilRef);
+
+        mat.IlmChannelLayout = IlmChannelLayout.GuiltyGear;
+        mat.ThresholdShadows = true;
+        mat.ToonLocalLights = true;
+        mat.FlatAmbient = true;
+        mat.DisableScreenSpaceOutline = true;
+        Assert.Equal(IlmChannelLayout.GuiltyGear, mat.IlmChannelLayout);
+        Assert.Equal(1u << 8, (uint)MaterialDrawFlags.IlmLayoutMask & mat.DrawFlags);
+        Assert.True(mat.ThresholdShadows && mat.ToonLocalLights && mat.FlatAmbient
+            && mat.DisableScreenSpaceOutline);
+        mat.IlmChannelLayout = IlmChannelLayout.Genshin;
+        Assert.Equal(0u, (uint)MaterialDrawFlags.IlmLayoutMask & mat.DrawFlags);
 
         RenderStateKey write = RenderStateKey.CreateStencilWrite(0x0F);
         RenderStateKey test = RenderStateKey.CreateStencilTest(RhiCompareFunc.NotEqual, 0x0F);

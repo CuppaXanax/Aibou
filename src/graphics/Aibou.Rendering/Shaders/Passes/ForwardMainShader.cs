@@ -52,7 +52,8 @@ internal static partial class ForwardMainShader
         PSOutput o = default;
         o.HdrColor = new Float4(directColor, s.Alpha);
         o.IndirectColor = new Float4(indirectColor, (drawConst.DrawFlags & 1u) != 0u ? -shadowFactor - 0.001f : shadowFactor);
-        o.NormalDepth = new Float4(n, viewDepth);
+        o.NormalDepth = new Float4((drawConst.DrawFlags & (1u << 6)) != 0u
+            ? n * 2.0f : n, viewDepth);
         if (frameConst.LocalLightCounts.y > 0.5f)
         {
             o.MotionVector = new Float2(0.0f);

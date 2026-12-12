@@ -73,6 +73,9 @@ internal static partial class EdgeOutlineShader
     [return: SvTarget]
     public static Float4 EdgeOutlinePS(EdgeVertex input)
     {
+        Float4 center = ReadNormalDepth(input.Uv);
+        if (Dot(center.xyz, center.xyz) > 2.25f)
+            return new Float4(constants.InkAndStrength.xyz, 0.0f);
         Float3 normalX = new Float3(0.0f);
         Float3 normalY = new Float3(0.0f);
         float depthX = 0.0f;
@@ -83,6 +86,8 @@ internal static partial class EdgeOutlineShader
             {
                 Float2 uv = input.Uv + new Float2((float)x * constants.Parameters.z, (float)y * constants.Parameters.w);
                 Float4 sample = ReadNormalDepth(uv);
+                if (Dot(sample.xyz, sample.xyz) > 2.25f)
+                    sample = center;
                 float wx = (float)x * (y == 0 ? 2.0f : 1.0f);
                 float wy = (float)y * (x == 0 ? 2.0f : 1.0f);
                 normalX += sample.xyz * wx;
@@ -92,7 +97,7 @@ internal static partial class EdgeOutlineShader
             }
         }
         float normalEdge = Length(normalX) + Length(normalY);
-        float depthEdge = Abs(depthX) + Abs(depthY);
+        float depthEdge = (Abs(depthX) + Abs(depthY)) / Max(center.w, 0.001f);
         float edge = Max(
             Smoothstep(constants.Parameters.x, constants.Parameters.x * 2.0f, normalEdge),
             Smoothstep(constants.Parameters.y, constants.Parameters.y * 2.0f, depthEdge));

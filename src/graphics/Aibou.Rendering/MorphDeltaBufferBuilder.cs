@@ -9,7 +9,7 @@ namespace Aibou.Rendering;
 public static class MorphDeltaBufferBuilder
 {
     /// <summary>
-    /// Packs up to eight morph targets as two float4 values per target and vertex.
+    /// Packs all morph targets as two float4 values per target and vertex.
     /// </summary>
     /// <param name="mesh">The source mesh.</param>
     /// <returns>Position and normal deltas in target-major, vertex-major order.</returns>
@@ -17,8 +17,8 @@ public static class MorphDeltaBufferBuilder
     {
         ArgumentNullException.ThrowIfNull(mesh);
         int vertexCount = mesh.Vertices.Length;
-        int targetCount = System.Math.Min(mesh.MorphTargets.Length, 8);
-        var packed = new Vector4[System.Math.Max(1, targetCount * vertexCount * 2)];
+        int targetCount = mesh.MorphTargets.Length;
+        var packed = new Vector4[System.Math.Max(1, checked(checked(targetCount * vertexCount) * 2))];
         for (int t = 0; t < targetCount; t++)
         {
             AibouMorphTarget target = mesh.MorphTargets[t];

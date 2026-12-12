@@ -59,6 +59,9 @@ public sealed class RenderScene
     /// </summary>
     public float ScreenSpaceOutlineStrength;
 
+    /// <summary>Linear RGB ink used for screen-space outlines.</summary>
+    public Vector3 ScreenSpaceOutlineColor = new(0.05f, 0.04f, 0.06f);
+
     /// <summary>
     /// Tone mapping operator applied by the post-process pass. The default is <see cref="TonemapMode.Aces"/>.
     /// </summary>

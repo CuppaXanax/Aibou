@@ -98,6 +98,37 @@ public sealed class LightingGiE2ETests
         return (Math.Clamp(px, 0, (int)w - 1), Math.Clamp(py, 0, (int)h - 1));
     }
 
+    [Fact]
+    public void OutlinePass_BindsSmoothedNormalsAndAllFourSceneTargets()
+    {
+        using IAibouHost host = CreateWarpHost(o =>
+        {
+            o.EnableSky = false;
+            o.EnableSsao = false;
+            o.EnableProbeGi = false;
+        });
+        host.Start();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        AibouMesh box = LightingTestMeshes.CreateBox(1f, 1f, 1f);
+        Vector3[] smoothedNormals = GeometryPreprocessor.ComputeSmoothedNormals(box);
+        for (int i = 0; i < box.Vertices.Length; i++)
+            Assert.True(Vector3.Distance(Vector3.Normalize(box.Vertices[i].Position), smoothedNormals[i]) < 1e-5f);
+        var mesh = content.RegisterMesh(box);
+        var material = new AibouMaterial { Name = "InkBox", BaseColorFactor = Vector4.One };
+        var handle = content.RegisterMaterial(material);
+        renderer.Scene.Camera = MakeCamera(new Vector3(0f, 1.5f, 4f), Vector3.Zero);
+        renderer.Scene.AddInstance(mesh, handle, Matrix4x4.Identity);
+        var ink = renderer.Materials!.Resolve(handle, material);
+        ink.OutlineWidth = 0.06f;
+
+        host.RunFrames(2);
+
+        Assert.True(renderer.DrawCallsLastFrame >= 2);
+        Assert.Contains(renderer.RenderGraphPasses, pass => pass.Name == "OutlinePass");
+        Assert.Equal(0, renderer.DrawsDroppedLastFrame);
+    }
+
     // T1: Empty scene renders Preetham sky gradient
     [Fact]
     public void Sky_EmptyScene_RendersPreethamGradient()

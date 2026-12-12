@@ -7,6 +7,9 @@ namespace Aibou.Rendering.Passes;
 internal sealed class OutlinePass : IRenderPass
 {
     private RenderGraphResourceId _hdrColor;
+    private RenderGraphResourceId _motionVectors;
+    private RenderGraphResourceId _indirectColor;
+    private RenderGraphResourceId _normalDepth;
     private RenderGraphResourceId _sceneDepth;
 
     /// <summary>The render graph pass name.</summary>
@@ -23,13 +26,20 @@ internal sealed class OutlinePass : IRenderPass
     public void Setup(RenderGraphBuilder builder)
     {
         _hdrColor = builder.FindTexture("HdrColor");
+        _motionVectors = builder.FindTexture("MotionVectors");
+        _indirectColor = builder.FindTexture("IndirectColor");
+        _normalDepth = builder.FindTexture("NormalDepth");
         _sceneDepth = builder.FindTexture("SceneDepth");
         builder.UseTexture(_hdrColor, RhiResourceState.RenderTarget);
+        builder.UseTexture(_motionVectors, RhiResourceState.RenderTarget);
+        builder.UseTexture(_indirectColor, RhiResourceState.RenderTarget);
+        builder.UseTexture(_normalDepth, RhiResourceState.RenderTarget);
         builder.UseTexture(_sceneDepth, RhiResourceState.DepthWrite);
     }
 
     /// <summary>Draws opted-in opaque meshes into the HDR target.</summary>
     /// <param name="ctx">The graph context.</param>
     public void Execute(RenderGraphContext ctx) =>
-        ctx.Renderer.ExecuteOutlineDraws(ctx, ctx.GetTexture(_hdrColor), ctx.GetTexture(_sceneDepth));
+        ctx.Renderer.ExecuteOutlineDraws(ctx, ctx.GetTexture(_hdrColor), ctx.GetTexture(_motionVectors),
+            ctx.GetTexture(_indirectColor), ctx.GetTexture(_normalDepth), ctx.GetTexture(_sceneDepth));
 }

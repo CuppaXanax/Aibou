@@ -1,6 +1,7 @@
 using Aibou.Shaders;
 using static Aibou.Rendering.Shaders.Modules.BindingsModule;
 using static Aibou.Rendering.Shaders.Modules.VertexFactoryModule;
+using static Aibou.Rendering.Shaders.Passes.ForwardShadingModule;
 using static Aibou.Shaders.ShaderMath;
 
 namespace Aibou.Rendering.Shaders.Passes;
@@ -23,10 +24,40 @@ internal static partial class OutlineShader
         VSOutput vertex = EvaluateVertexFactory(input, vertexId);
         float distance = Length(vertex.WorldPos - frameConst.CameraPos.xyz);
         float width = drawConst.Npr.w * vertex.Color.w * Clamp(distance * 0.15f, 0.4f, 3.0f);
-        Float3 extruded = vertex.WorldPos + vertex.WorldNormal * width;
+        Float3 localNormal = smoothedNormals[vertexId].xyz;
+        if (Dot(localNormal, localNormal) < 0.0001f)
+            localNormal = input.Normal;
+        Float3 prevLocalNormal = localNormal;
+        if (ShaderDefines.IsDefined("AIBOU_MORPH"))
+        {
+            for (uint t = 0u; t < Min(drawConst.Reserved, 8u); t++)
+            {
+                UInt4 indices = t < 4u ? frameConst.MorphIndices0 : frameConst.MorphIndices1;
+                uint target = indices[(int)(t & 3u)];
+                uint offset = (target * drawConst.MorphVertexCount + vertexId) * 2u + 1u;
+                Float4 weights = t < 4u ? frameConst.MorphWeightsCurr0 : frameConst.MorphWeightsCurr1;
+                Float4 previousWeights = t < 4u ? frameConst.MorphWeightsPrev0 : frameConst.MorphWeightsPrev1;
+                localNormal += morphDeltas[offset].xyz * weights[(int)(t & 3u)];
+                prevLocalNormal += morphDeltas[offset].xyz * previousWeights[(int)(t & 3u)];
+            }
+        }
+        Float4x4 skin = ComputeSkinCurr(input.Bones, input.Weights, drawConst.BoneCount);
+        Float3 skinnedNormal = Mul(skin, new Float4(Normalize(localNormal), 0.0f)).xyz;
+        Float3 worldNormal = Normalize(Mul(new Float4(skinnedNormal, 0.0f), frameConst.World).xyz);
+        Float4x4 prevSkin = ComputeSkinPrev(input.Bones, input.Weights, drawConst.BoneCount);
+        Float3 prevSkinNormal = Mul(prevSkin, new Float4(Normalize(prevLocalNormal), 0.0f)).xyz;
+        Float3 prevWorldNormal = Normalize(Mul(new Float4(prevSkinNormal, 0.0f), frameConst.PrevWorld).xyz);
+        Float3 extruded = vertex.WorldPos + worldNormal * width;
         OutlineOutput output = default;
         output.Position = Mul(new Float4(extruded, 1.0f), frameConst.ViewProj);
-        output.Ink = drawConst.ShadeColor.xyz * vertex.Color.xyz;
+        output.CurrClip = output.Position;
+        output.PrevClip = vertex.PrevClip + Mul(new Float4(prevWorldNormal * width, 0.0f), frameConst.PrevViewProj);
+        output.Ink = (frameConst.OutlineColor.w > 0.5f
+            ? frameConst.OutlineColor.xyz : drawConst.ShadeColor.xyz * 0.25f) * vertex.Color.xyz;
+        output.WorldNormal = worldNormal;
+        output.WorldPos = extruded;
+        output.TexCoord = input.TexCoord;
+        output.Alpha = vertex.Color.w * drawConst.BaseColor.w;
         return output;
     }
 
@@ -36,8 +67,27 @@ internal static partial class OutlineShader
     /// <param name="input">The outline interpolants.</param>
     /// <returns>Opaque ink.</returns>
     [ShaderEntry(ShaderStageKind.Pixel)]
-    [return: SvTarget]
-    public static Float4 OutlinePS(OutlineOutput input) => new Float4(input.Ink, 1.0f);
+    public static OutlinePSOutput OutlinePS(OutlineOutput input)
+    {
+        if (ShaderDefines.IsDefined("AIBOU_ALPHA_TEST"))
+        {
+            float alpha = input.Alpha * AibouSampleBaseColorTexture(input.TexCoord).w;
+            ApplyAlphaTest(alpha);
+        }
+        float viewDepth = Max(Dot(input.WorldPos - frameConst.CameraPos.xyz,
+            lightingConst.CameraForward.xyz), 0.001f);
+        Float3 lighting = frameConst.LightColor.xyz * frameConst.LightColor.w;
+        OutlinePSOutput output = default;
+        output.HdrColor = new Float4(input.Ink * Lerp(new Float3(1.0f), lighting,
+            Saturate(frameConst.HairSpecColor.w)), 1.0f);
+        Float2 curr = input.CurrClip.xy / Max(Abs(input.CurrClip.w), 0.0001f);
+        Float2 prev = input.PrevClip.xy / Max(Abs(input.PrevClip.w), 0.0001f);
+        output.MotionVector = frameConst.LocalLightCounts.y > 0.5f ? new Float2(0.0f) : (curr - prev) * 0.5f;
+        output.IndirectColor = new Float4(0.0f, 0.0f, 0.0f, -0.001f);
+        output.NormalDepth = new Float4((drawConst.DrawFlags & (1u << 6)) != 0u
+            ? input.WorldNormal * 2.0f : input.WorldNormal, viewDepth);
+        return output;
+    }
 
     /// <summary>The outline hull's clip position and ink color.</summary>
     internal struct OutlineOutput
@@ -48,5 +98,43 @@ internal static partial class OutlineShader
 
         /// <summary>The vertex-modulated ink color.</summary>
         public Float3 Ink;
+
+        /// <summary>The current clip position.</summary>
+        public Float4 CurrClip;
+
+        /// <summary>The previous clip position.</summary>
+        public Float4 PrevClip;
+
+        /// <summary>The hull normal.</summary>
+        public Float3 WorldNormal;
+
+        /// <summary>The hull world position.</summary>
+        public Float3 WorldPos;
+
+        /// <summary>The base color texture coordinate.</summary>
+        public Float2 TexCoord;
+
+        /// <summary>The base color and vertex alpha.</summary>
+        public float Alpha;
+    }
+
+    /// <summary>The outline contribution to the four opaque render targets.</summary>
+    internal struct OutlinePSOutput
+    {
+        /// <summary>Ink color.</summary>
+        [SvTarget(0)]
+        public Float4 HdrColor;
+
+        /// <summary>Hull motion vector.</summary>
+        [SvTarget(1)]
+        public Float2 MotionVector;
+
+        /// <summary>Zero indirect radiance and the skip-AO marker.</summary>
+        [SvTarget(2)]
+        public Float4 IndirectColor;
+
+        /// <summary>Hull world normal and linear view depth.</summary>
+        [SvTarget(3)]
+        public Float4 NormalDepth;
     }
 }

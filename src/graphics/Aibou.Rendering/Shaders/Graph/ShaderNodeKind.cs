@@ -229,5 +229,20 @@ public enum ShaderNodeKind : byte
     LightingInput = 44,
 
     /// <summary>The optional custom lighting root; inputs are direct and indirect RGB radiance.</summary>
-    OutputLighting = 45
+    OutputLighting = 45,
+
+    /// <summary>Second texture coordinate set.</summary>
+    Uv1 = 46,
+
+    /// <summary>Normalized screen-space texture coordinates (xy).</summary>
+    ScreenUv = 47,
+
+    /// <summary>Current fragment's scene depth.</summary>
+    SceneDepth = 48,
+
+    /// <summary>Point and spot lighting using the PBR BRDF.</summary>
+    LocalLightsPbr = 49,
+
+    /// <summary>Point and spot lighting using the stepped toon diffuse model.</summary>
+    LocalLightsToon = 50
 }

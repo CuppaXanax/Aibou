@@ -95,7 +95,7 @@ internal static partial class SurfaceModule
 
     /// <summary>Evaluates the optional custom lighting stage supplied by a shader graph.</summary>
     [ShaderExtern("EvaluateCustomLighting", "EvaluateCustomLighting")]
-    internal static CustomLightingResult EvaluateCustomLighting(SurfaceOutput s, Float3 worldPos, Float3 v, Float3 l, float shadowFactor) => default;
+    internal static CustomLightingResult EvaluateCustomLighting(SurfaceOutput s, SurfaceInput i, Float3 v, Float3 l, float shadowFactor) => default;
 
     /// <summary>The direct and indirect radiance returned by a custom lighting graph.</summary>
     internal struct CustomLightingResult

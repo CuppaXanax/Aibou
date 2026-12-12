@@ -361,7 +361,7 @@ public sealed class ShaderGeneratorTests
     public void OutlineTemplate_CompilesHlslAndWgsl()
     {
         var pp = new ShaderPreprocessor(new GeneratedShaderSourceProvider());
-        var defines = new HashSet<string>(StringComparer.Ordinal) { "AIBOU_MORPH", "AIBOU_SKINNED" };
+        var defines = new HashSet<string>(StringComparer.Ordinal) { "AIBOU_MORPH", "AIBOU_SKINNED", "AIBOU_ALPHA_TEST" };
         string hlsl = pp.Preprocess("Hlsl/Passes/Outline.hlsl", defines, emitLineDirectives: false);
         string wgsl = pp.Preprocess("Wgsl/Passes/Outline.wgsl",
             new HashSet<string>(defines) { "AIBOU_BACKEND_WGSL" }, emitLineDirectives: false);
@@ -431,7 +431,11 @@ public sealed class ShaderGeneratorTests
         var g = new ShaderGraphBuilder("Test/CustomNaga");
         g.Surface(albedo: new System.Numerics.Vector3(0.8f, 0.4f, 0.2f));
         g.CustomLighting(g.SurfaceBaseColor() * g.LightColor() *
-            g.ShadowFactor() * g.Saturate(g.Dot(g.SurfaceNormal(), g.LightDir())),
+            g.ShadowFactor() * g.Saturate(g.Dot(g.SurfaceNormal(), g.LightDir()))
+            + g.LocalLightsPbr() + g.LocalLightsToon()
+            + g.Sample("Ilm", g.Uv0()).Rgb * g.SceneDepth()
+            + g.Sample("Ramp", g.Uv1()).Rgb * g.ScreenUv().X
+            + g.VertexColor().Rgb,
             g.AmbientIrradiance() * g.SurfaceOcclusion());
         ShaderGraph graph = g.Build();
         string surfacePath = ShaderLibrary.GetGeneratedSurfacePath(graph.Name, wgsl: true);

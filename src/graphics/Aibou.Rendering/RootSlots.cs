@@ -14,4 +14,7 @@ public static class RootSlots
     /// Structured buffer slot for per-vertex morph position and normal deltas (<c>t2, space0</c>).
     /// </summary>
     public const uint MorphDeltas = 9;
+
+    /// <summary>Smoothed normals for the inverted outline hull (<c>t3, space0</c>).</summary>
+    public const uint SmoothedNormals = 10;
 }

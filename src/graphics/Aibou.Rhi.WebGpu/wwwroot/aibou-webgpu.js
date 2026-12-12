@@ -199,6 +199,7 @@ export async function initWebGpu(canvas) {
             { binding: 3, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage', hasDynamicOffset: true } },
             { binding: 4, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform', hasDynamicOffset: true } },
             { binding: 5, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
+            { binding: 6, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
         ],
     });
     postGroup0Layout = gpuDevice.createBindGroupLayout({
@@ -780,9 +781,9 @@ export function beginFrame() {
     pendingEncoders = [];
 }
 
-function getOrCreateMainGroup0BindGroup(cbHandle, boneHandle, prevBoneHandle, lightingCbHandle, morphHandle) {
+function getOrCreateMainGroup0BindGroup(cbHandle, boneHandle, prevBoneHandle, lightingCbHandle, morphHandle, normalHandle) {
     const lcbKey = lightingCbHandle || 0;
-    const cacheKey = lcbKey + ',' + morphHandle;
+    const cacheKey = lcbKey + ',' + morphHandle + ',' + normalHandle;
     let m1 = mainGroup0BindGroups.get(cbHandle);
     if (!m1) { m1 = new Map(); mainGroup0BindGroups.set(cbHandle, m1); }
     let m2 = m1.get(boneHandle);
@@ -798,10 +799,11 @@ function getOrCreateMainGroup0BindGroup(cbHandle, boneHandle, prevBoneHandle, li
     const prevBoneBuf = buffers.get(prevBoneHandle);
     const lightBuf = lcbKey !== 0 ? buffers.get(lcbKey) : defaultLightingCbBuffer;
     const morphBuf = buffers.get(morphHandle) || defaultMorphBuffer;
-    if (!ringBuf || !cbBuf || !boneBuf || !prevBoneBuf || !lightBuf || !morphBuf || !gpuDevice || !mainGroup0Layout) return null;
+    const normalBuf = buffers.get(normalHandle) || defaultMorphBuffer;
+    if (!ringBuf || !cbBuf || !boneBuf || !prevBoneBuf || !lightBuf || !morphBuf || !normalBuf || !gpuDevice || !mainGroup0Layout) return null;
 
     const ringSize = Math.min(bufferSizes.get(rootConstantRingHandle) || 256, 256);
-    const cbSize = Math.min(bufferSizes.get(cbHandle) || 1536, 1536);
+    const cbSize = Math.min(bufferSizes.get(cbHandle) || 1792, 1792);
     const boneSize = Math.min(bufferSizes.get(boneHandle) || 8192, 8192);
     const prevBoneSize = Math.min(bufferSizes.get(prevBoneHandle) || 8192, 8192);
     const lightSize = lcbKey !== 0 ? Math.min(bufferSizes.get(lcbKey) || 768, 768) : 768;
@@ -815,6 +817,7 @@ function getOrCreateMainGroup0BindGroup(cbHandle, boneHandle, prevBoneHandle, li
             { binding: 3, resource: { buffer: prevBoneBuf, offset: 0, size: prevBoneSize } },
             { binding: 4, resource: { buffer: lightBuf, offset: 0, size: lightSize } },
             { binding: 5, resource: { buffer: morphBuf } },
+            { binding: 6, resource: { buffer: normalBuf } },
         ],
     });
     m3.set(cacheKey, bg);
@@ -1028,6 +1031,7 @@ export function submitCommandStream(streamView) {
     let prevBoneHandle = 0;
     let prevBoneOffset = 0;
     let morphHandle = 0;
+    let normalHandle = 0;
     // Slots 0-3 bind base color and lighting; slots 4-10 bind the remaining material textures.
     const boundTex = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     let group0Dirty = true;
@@ -1061,7 +1065,7 @@ export function submitCommandStream(streamView) {
             }
         } else {
             if (group0Dirty) {
-                const bg0 = getOrCreateMainGroup0BindGroup(cbHandle, boneHandle, prevBoneHandle, lightingCbHandle, morphHandle);
+                const bg0 = getOrCreateMainGroup0BindGroup(cbHandle, boneHandle, prevBoneHandle, lightingCbHandle, morphHandle, normalHandle);
                 const lOff = lightingCbHandle !== 0 ? lightingCbOffset : 0;
                 if (bg0) pass.setBindGroup(0, bg0, [ringOffset, cbOffset, boneOffset, prevBoneOffset, lOff]);
                 group0Dirty = false;
@@ -1229,6 +1233,8 @@ export function submitCommandStream(streamView) {
                     prevBoneOffset = bufOffset;
                 } else if (slot === 9) {
                     morphHandle = bufHandle;
+                } else if (slot === 10) {
+                    normalHandle = bufHandle;
                 }
                 group0Dirty = true;
                 break;

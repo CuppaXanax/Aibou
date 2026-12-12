@@ -31,7 +31,7 @@ public sealed class PipelineVariantCache
     public const byte TargetLayoutRsmCaster = 3;
 
     /// <summary>
-    /// Single HDR target with scene depth for opaque inverted hull outlines.
+    /// Four scene MRTs with depth for opaque inverted hull outlines.
     /// </summary>
     public const byte TargetLayoutOutline = 4;
 
@@ -298,7 +298,7 @@ public sealed class PipelineVariantCache
         TargetLayoutTransparent => (TransparentFormats, RhiFormat.D24_UNorm_S8_UInt),
         TargetLayoutShadowCaster => (Array.Empty<RhiFormat>(), RhiFormat.D32_Float),
         TargetLayoutRsmCaster => (RsmFormats, RhiFormat.D32_Float),
-        TargetLayoutOutline => (TransparentFormats, RhiFormat.D24_UNorm_S8_UInt),
+        TargetLayoutOutline => (ForwardMainFormats, RhiFormat.D24_UNorm_S8_UInt),
         _ => (ForwardMainFormats, RhiFormat.D24_UNorm_S8_UInt)
     };
 }

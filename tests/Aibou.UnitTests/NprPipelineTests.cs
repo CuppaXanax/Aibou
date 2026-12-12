@@ -2,6 +2,7 @@ using System.Numerics;
 using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Rendering;
+using Aibou.Rendering.Materials;
 using Aibou.Shaders.Generated;
 using Xunit;
 
@@ -48,6 +49,55 @@ public sealed class NprPipelineTests
         Assert.Equal(new Vector4(Vector3.UnitZ, 0), packed[4]);
         Assert.Equal(Vector4.Zero, packed[6]);
         Assert.Equal(new Vector4(Vector3.UnitY, 0), packed[7]);
+    }
+
+    [Fact]
+    public void MorphDeltaBuffer_RetainsTargetsBeyondEightForDrawTimeSelection()
+    {
+        var targets = new AibouMorphTarget[11];
+        for (int i = 0; i < targets.Length; i++)
+            targets[i] = new AibouMorphTarget { PositionDeltas = [new Vector3(i + 1, 0, 0)] };
+        var mesh = new AibouMesh { Vertices = [new AibouVertex()], MorphTargets = targets };
+        Vector4[] packed = MorphDeltaBufferBuilder.Pack(mesh);
+        Assert.Equal(22, packed.Length);
+        Assert.Equal(new Vector4(11f, 0f, 0f, 0f), packed[20]);
+    }
+
+    [Fact]
+    public void MorphSelection_PicksStrongestCurrentOrPreviousTargetsBeyondEight()
+    {
+        var current = new float[12];
+        var previous = new float[12];
+        for (int i = 1; i < 10; i++)
+            current[i] = i * 0.01f;
+        current[10] = 0.8f;
+        previous[11] = -0.9f;
+        var block = new FrameConstantUploadBlock();
+
+        RendererSubsystem.SetMorphWeights(ref block, current, previous, 0f, 12);
+
+        Assert.Equal(8u, block.ActiveMorphCount);
+        Assert.Equal(11u, block.MorphIndices0.X);
+        Assert.Equal(10u, block.MorphIndices0.Y);
+        Assert.Equal(9u, block.MorphIndices0.Z);
+        Assert.Equal(4u, block.MorphIndices1.W);
+        Assert.Equal(-0.9f, block.MorphWeightsPrev0.X);
+        Assert.Equal(0.8f, block.MorphWeightsCurr0.Y);
+        Assert.Equal(0f, block.MorphWeightsCurr0.X);
+    }
+
+    [Fact]
+    public void OutlineUsesSmoothedNormalBufferAndPreservesZeroVertexColor()
+    {
+        Assert.True(GeneratedShaderRegistry.TryGetSource("Hlsl/Passes/Outline.hlsl", out string outline));
+        Assert.True(GeneratedShaderRegistry.TryGetSource("Hlsl/Aibou/VertexFactory.hlsli", out string vertex));
+        Assert.Contains("smoothedNormals[vertexId]", outline, StringComparison.Ordinal);
+        Assert.Contains("morphDeltas[offset]", outline, StringComparison.Ordinal);
+        Assert.Contains("output.IndirectColor", outline, StringComparison.Ordinal);
+        Assert.Contains("o.Color = input.Color", vertex, StringComparison.Ordinal);
+        Assert.DoesNotContain("input.Color.x == 0.0", vertex, StringComparison.Ordinal);
+        Assert.Equal(Vector4.One, new AibouVertex().Color);
+        Assert.Equal(Vector4.Zero, new AibouVertex { Color = Vector4.Zero }.Color);
     }
 
     [Fact]

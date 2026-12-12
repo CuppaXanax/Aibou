@@ -60,6 +60,21 @@ public sealed class ShaderGraphBuilder
     /// </summary>
     public Expr<Vector2> Uv0() => Leaf<Vector2>(ShaderNodeKind.Uv0);
 
+    /// <summary>Returns the second texture coordinate set.</summary>
+    public Expr<Vector2> Uv1() => Leaf<Vector2>(ShaderNodeKind.Uv1);
+
+    /// <summary>Returns normalized screen-space texture coordinates.</summary>
+    public Expr<Vector2> ScreenUv() => Leaf<Vector2>(ShaderNodeKind.ScreenUv);
+
+    /// <summary>Returns the current fragment's device-space scene depth.</summary>
+    public Expr<float> SceneDepth() => Leaf<float>(ShaderNodeKind.SceneDepth);
+
+    /// <summary>Returns PBR reflected radiance from point and spot lights for custom lighting.</summary>
+    public Expr<Vector3> LocalLightsPbr() => Leaf<Vector3>(ShaderNodeKind.LocalLightsPbr);
+
+    /// <summary>Returns stepped point and spot radiance for custom toon lighting.</summary>
+    public Expr<Vector3> LocalLightsToon() => Leaf<Vector3>(ShaderNodeKind.LocalLightsToon);
+
     /// <summary>
     /// Returns the world-space position of the shaded point.
     /// </summary>

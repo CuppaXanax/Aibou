@@ -88,6 +88,57 @@ public sealed class MaterialInstance
     /// </summary>
     public uint DrawFlags => _drawFlags;
 
+    /// <summary>Gets or sets the interpretation of illustration lighting map channels.</summary>
+    public IlmChannelLayout IlmChannelLayout
+    {
+        get => (IlmChannelLayout)((_drawFlags & (uint)MaterialDrawFlags.IlmLayoutMask) >> 8);
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)value, (uint)IlmChannelLayout.Custom);
+            uint next = (_drawFlags & ~(uint)MaterialDrawFlags.IlmLayoutMask) | ((uint)value << 8);
+            if (next == _drawFlags) return;
+            _drawFlags = next;
+            Version++;
+        }
+    }
+
+    /// <summary>Gets or sets whether cast shadows are quantized.</summary>
+    public bool ThresholdShadows
+    {
+        get => (_drawFlags & (uint)MaterialDrawFlags.ThresholdShadows) != 0;
+        set => SetDrawFlag(MaterialDrawFlags.ThresholdShadows, value);
+    }
+
+    /// <summary>Gets or sets whether local lights use the stepped toon model.</summary>
+    public bool ToonLocalLights
+    {
+        get => (_drawFlags & (uint)MaterialDrawFlags.ToonLocalLights) != 0;
+        set => SetDrawFlag(MaterialDrawFlags.ToonLocalLights, value);
+    }
+
+    /// <summary>Gets or sets whether ambient lighting uses only its constant term.</summary>
+    public bool FlatAmbient
+    {
+        get => (_drawFlags & (uint)MaterialDrawFlags.FlatAmbient) != 0;
+        set => SetDrawFlag(MaterialDrawFlags.FlatAmbient, value);
+    }
+
+    /// <summary>Gets or sets whether screen-space outlines are disabled for this material.</summary>
+    public bool DisableScreenSpaceOutline
+    {
+        get => (_drawFlags & (uint)MaterialDrawFlags.DisableScreenSpaceOutline) != 0;
+        set => SetDrawFlag(MaterialDrawFlags.DisableScreenSpaceOutline, value);
+    }
+
+    /// <summary>Gets or sets the dedicated hair highlight color, independent of the rim color.</summary>
+    public Vector3 HairSpecColor { get; set; } = new(1.0f, 0.92f, 0.76f);
+
+    /// <summary>Gets or sets outline ink color; null uses a quarter of the shade color.</summary>
+    public Vector3? OutlineColor { get; set; }
+
+    /// <summary>Gets or sets how much scene lighting modulates the outline ink.</summary>
+    public float OutlineLightingMix { get; set; }
+
     /// <summary>
     /// Gets or sets whether screen-space ambient occlusion affects this material.
     /// </summary>

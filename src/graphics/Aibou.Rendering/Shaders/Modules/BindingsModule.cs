@@ -39,6 +39,10 @@ internal static partial class BindingsModule
     [WgslBinding(0, 5)]
     internal static GpuStructuredBuffer<Float4> morphDeltas;
 
+    [HlslBinding(3)]
+    [WgslBinding(0, 6)]
+    internal static GpuStructuredBuffer<Float4> smoothedNormals;
+
     [ConstantBuffer]
     [HlslBinding(2)]
     [WgslBinding(0, 4, HasDynamicOffset = true)]
@@ -343,7 +347,7 @@ internal static partial class BindingsModule
         /// <summary>Per-draw flags.</summary>
         public uint DrawFlags;
 
-        /// <summary>Reserved padding.</summary>
+        /// <summary>Number of active morph targets selected for the draw.</summary>
         public uint Reserved;
 
         /// <summary>The number of morph targets in the mesh.</summary>
@@ -393,6 +397,9 @@ internal static partial class BindingsModule
         [ArrayLength(16)]
         public GpuArray<LocalLightData> LocalLights;
 
+        /// <summary>Inverse render-target dimensions (xy) and render-target dimensions (zw).</summary>
+        public Float4 ScreenParams;
+
         /// <summary>Custom material parameters referenced by shader graphs.</summary>
         [ArrayLength(4)]
         public GpuArray<Float4> MaterialCustom;
@@ -408,6 +415,24 @@ internal static partial class BindingsModule
 
         /// <summary>Previous morph weights 4-7.</summary>
         public Float4 MorphWeightsPrev1;
+
+        /// <summary>Selected morph target indices 0-3.</summary>
+        public UInt4 MorphIndices0;
+
+        /// <summary>Selected morph target indices 4-7.</summary>
+        public UInt4 MorphIndices1;
+
+        /// <summary>Per-draw head-bone forward direction.</summary>
+        public Float4 HeadForward;
+
+        /// <summary>Per-draw head-bone right direction.</summary>
+        public Float4 HeadRight;
+
+        /// <summary>Hair highlight color, outline lighting mix, and optional ink color.</summary>
+        public Float4 HairSpecColor;
+
+        /// <summary>Outline ink color and explicit-color indicator in W.</summary>
+        public Float4 OutlineColor;
     }
 
     /// <summary>Cascaded shadow, sky, IBL, and probe GI constants.</summary>

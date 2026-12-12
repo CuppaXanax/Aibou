@@ -81,7 +81,7 @@ internal static class ForwardShadingModule
         }
         else if (ShaderDefines.IsDefined("AIBOU_SHADING_CUSTOM"))
         {
-            CustomLightingResult lighting = EvaluateCustomLighting(s, si.WorldPos, v, l, shadowFactor);
+            CustomLightingResult lighting = EvaluateCustomLighting(s, si, v, l, shadowFactor);
             directColor = lighting.DirectColor;
             indirectColor = lighting.IndirectColor;
         }

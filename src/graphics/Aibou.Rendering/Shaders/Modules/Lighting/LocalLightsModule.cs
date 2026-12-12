@@ -59,11 +59,10 @@ internal static partial class LocalLightsModule
     /// <param name="worldPos">The shaded point.</param>
     /// <param name="n">The surface normal.</param>
     /// <param name="baseColor">The lit albedo.</param>
-    /// <param name="shadeColor">The unlit albedo.</param>
     /// <param name="shift">The terminator shift.</param>
     /// <param name="toony">The terminator sharpness.</param>
     /// <returns>The accumulated local-light radiance.</returns>
-    internal static Float3 EvaluateLocalLightsToon(Float3 worldPos, Float3 n, Float3 baseColor, Float3 shadeColor, float shift, float toony)
+    internal static Float3 EvaluateLocalLightsToon(Float3 worldPos, Float3 n, Float3 baseColor, float shift, float toony)
     {
         Float3 accum = new Float3(0.0f);
         uint count = Min((uint)frameConst.LocalLightCounts.x, MaxLocalLights);
@@ -82,8 +81,9 @@ internal static partial class LocalLightsModule
                 att *= Smoothstep(light.SpotAngles.y, light.SpotAngles.x,
                     Dot(-l, Normalize(light.DirectionAndType.xyz)));
             float feather = Max(1.0f - toony, 0.01f);
-            float lit = Smoothstep(shift - feather, shift + feather, Dot(n, l));
-            accum += Lerp(shadeColor, baseColor, lit) *
+            float nDotL = Dot(n, l);
+            float lit = nDotL > 0.0f ? Smoothstep(shift - feather, shift + feather, nDotL) : 0.0f;
+            accum += baseColor * lit *
                 light.ColorAndIntensity.xyz * light.ColorAndIntensity.w * att / 3.14159265f;
         }
         return accum;

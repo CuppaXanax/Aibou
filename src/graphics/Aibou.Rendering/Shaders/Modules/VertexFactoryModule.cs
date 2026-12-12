@@ -69,10 +69,12 @@ internal static partial class VertexFactoryModule
         {
             if (vertexId < drawConst.MorphVertexCount)
             {
-                uint count = Min(drawConst.MorphTargetCount, 8u);
+                uint count = Min(drawConst.Reserved, 8u);
                 for (uint t = 0u; t < count; t++)
                 {
-                    uint offset = (t * drawConst.MorphVertexCount + vertexId) * 2u;
+                    UInt4 indices = t < 4u ? frameConst.MorphIndices0 : frameConst.MorphIndices1;
+                    uint morphIndex = indices[(int)(t & 3u)];
+                    uint offset = (morphIndex * drawConst.MorphVertexCount + vertexId) * 2u;
                     Float4 currWeights = t < 4u ? frameConst.MorphWeightsCurr0 : frameConst.MorphWeightsCurr1;
                     Float4 prevWeights = t < 4u ? frameConst.MorphWeightsPrev0 : frameConst.MorphWeightsPrev1;
                     float currWeight = currWeights[(int)(t & 3u)];
@@ -101,9 +103,7 @@ internal static partial class VertexFactoryModule
         o.TexCoord = input.TexCoord;
         o.CurrClip = o.Position;
         o.PrevClip = Mul(prevWorldPos, frameConst.PrevViewProj);
-        o.Color = (input.Color.x == 0.0f && input.Color.y == 0.0f && input.Color.z == 0.0f && input.Color.w == 0.0f)
-            ? new Float4(1.0f, 1.0f, 1.0f, 1.0f)
-            : input.Color;
+        o.Color = input.Color;
         o.TexCoord1 = input.TexCoord1;
         return o;
     }

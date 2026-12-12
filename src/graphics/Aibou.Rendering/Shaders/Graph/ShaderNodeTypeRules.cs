@@ -85,7 +85,14 @@ internal static class ShaderNodeTypeRules
             case ShaderNodeKind.ViewDir:
                 return Arity(inputTypes, 0, ref error) ? ShaderValueType.Float3 : ShaderValueType.Void;
             case ShaderNodeKind.Uv0:
+            case ShaderNodeKind.Uv1:
+            case ShaderNodeKind.ScreenUv:
                 return Arity(inputTypes, 0, ref error) ? ShaderValueType.Float2 : ShaderValueType.Void;
+            case ShaderNodeKind.SceneDepth:
+                return Arity(inputTypes, 0, ref error) ? ShaderValueType.Float : ShaderValueType.Void;
+            case ShaderNodeKind.LocalLightsPbr:
+            case ShaderNodeKind.LocalLightsToon:
+                return Arity(inputTypes, 0, ref error) ? ShaderValueType.Float3 : ShaderValueType.Void;
             case ShaderNodeKind.VertexColor:
                 return Arity(inputTypes, 0, ref error) ? ShaderValueType.Float4 : ShaderValueType.Void;
             case ShaderNodeKind.LightingInput:

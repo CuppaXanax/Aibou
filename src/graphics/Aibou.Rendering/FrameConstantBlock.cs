@@ -16,4 +16,7 @@ internal struct FrameConstantBlock
     public Vector4 LightColor;
     public Vector4 LocalLightCounts; // x=count, y=noMotionVectors
     public LocalLightArray LocalLights;
+
+    /// <summary>Inverse render-target dimensions (xy) and render-target dimensions (zw).</summary>
+    public Vector4 ScreenParams;
 }

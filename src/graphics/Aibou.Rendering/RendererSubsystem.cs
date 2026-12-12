@@ -71,7 +71,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
     private readonly RhiBufferHandle[] _lightingCbSlots = new RhiBufferHandle[3];
     private readonly RhiBufferHandle[] _currBoneBuffers = new RhiBufferHandle[3];
     private readonly RhiBufferHandle[] _prevBoneBuffers = new RhiBufferHandle[3];
-    private const ulong FrameCbStride = 1536; // 256-byte aligned >= sizeof(FrameConstantUploadBlock)
+    private const ulong FrameCbStride = 1792; // 256-byte aligned >= sizeof(FrameConstantUploadBlock)
     private const ulong LightingCbStride = 768; // 256-byte aligned >= sizeof(LightingConstantBlock)
     private const ulong BonePaletteStrideBytes = (ulong)(MaxBonesPerUpload * 64);
 
@@ -128,6 +128,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
         _maxDrawsPerFrame = System.Math.Max(256, options.MaxDrawsPerFrame);
         int sceneCapacity = options.UseDefault3DPasses ? options.MaxSceneInstances : 1;
         Scene = new RenderScene(sceneCapacity);
+        if (options.ScreenSpaceOutlineColor != Vector3.Zero)
+            Scene.ScreenSpaceOutlineColor = options.ScreenSpaceOutlineColor;
         _transparentSortScratch = new TransparentDrawSortKey[options.UseDefault3DPasses ? System.Math.Max(64, options.MaxSceneInstances) : 1];
         _renderGraph = new RenderGraph.RenderGraph(device);
         Scene.Camera.ViewportWidth = options.Width;
@@ -712,7 +714,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
             DebugName: $"IB_{mesh.Name}"));
         _device.UploadBufferData<uint>(ib, mesh.Indices);
 
-        uint morphTargetCount = (uint)System.Math.Min(mesh.MorphTargets.Length, 8);
+        uint morphTargetCount = (uint)mesh.MorphTargets.Length;
         RhiBufferHandle morphBuffer = _zeroMorphDeltaBuffer;
         if (morphTargetCount > 0 && mesh.Vertices.Length > 0)
         {
@@ -723,11 +725,25 @@ public sealed class RendererSubsystem : IEngineSubsystem
                 RhiHeapType.Default, StructureStrideBytes: 16, DebugName: $"Morph_{mesh.Name}"));
             _device.UploadBufferData(morphBuffer, deltas);
         }
+        RhiBufferHandle normalBuffer = _zeroMorphDeltaBuffer;
+        if (mesh.Vertices.Length > 0)
+        {
+            Vector3[] normals = GeometryPreprocessor.ComputeSmoothedNormals(mesh);
+            var packedNormals = new Vector4[normals.Length];
+            for (int i = 0; i < normals.Length; i++)
+                packedNormals[i] = new Vector4(normals[i], 0f);
+            normalBuffer = _device.CreateBuffer(new RhiBufferDesc(
+                (ulong)(packedNormals.Length * Unsafe.SizeOf<Vector4>()),
+                RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
+                RhiHeapType.Default, StructureStrideBytes: 16, DebugName: $"OutlineNormals_{mesh.Name}"));
+            _device.UploadBufferData(normalBuffer, packedNormals);
+        }
         _meshCache[meshId] = new GpuMeshRecord
         {
             VertexBuffer = vb,
             IndexBuffer = ib,
             MorphDeltaBuffer = morphBuffer,
+            SmoothedNormalBuffer = normalBuffer,
             MorphTargetCount = morphTargetCount,
             MorphVertexCount = (uint)mesh.Vertices.Length,
             VertexCount = (uint)mesh.Vertices.Length,
@@ -737,17 +753,67 @@ public sealed class RendererSubsystem : IEngineSubsystem
         return true;
     }
 
-    private static void SetMorphWeights(ref FrameConstantUploadBlock block, ReadOnlySpan<float> current,
-        ReadOnlySpan<float> previous, float morph0)
+    /// <summary>
+    /// Selects the eight strongest current or previous morph targets without allocating per draw.
+    /// </summary>
+    /// <param name="block">The per-draw constants receiving selected indices and weights.</param>
+    /// <param name="current">Current target weights.</param>
+    /// <param name="previous">Previous target weights.</param>
+    /// <param name="morph0">Legacy first-target weight when no weight span is provided.</param>
+    /// <param name="targetCount">Number of morph targets stored in the mesh buffer.</param>
+    internal static void SetMorphWeights(ref FrameConstantUploadBlock block, ReadOnlySpan<float> current,
+        ReadOnlySpan<float> previous, float morph0, uint targetCount)
     {
         ref float curr = ref Unsafe.As<Vector4, float>(ref block.MorphWeightsCurr0);
         ref float prev = ref Unsafe.As<Vector4, float>(ref block.MorphWeightsPrev0);
-        for (int i = 0; i < 8; i++)
+        ref uint selected = ref block.MorphIndices0.X;
+        uint count = 0;
+        for (uint target = 0; target < targetCount; target++)
         {
-            float weight = i < current.Length ? current[i] : (i == 0 ? morph0 : 0f);
-            Unsafe.Add(ref curr, i) = weight;
-            Unsafe.Add(ref prev, i) = i < previous.Length ? previous[i] : weight;
+            float weight = target < (uint)current.Length ? current[(int)target] : (target == 0 ? morph0 : 0f);
+            float oldWeight = target < (uint)previous.Length ? previous[(int)target] : weight;
+            float strength = MathF.Max(MathF.Abs(weight), MathF.Abs(oldWeight));
+            if (strength <= 1e-5f) continue;
+            uint slot = 0;
+            while (slot < count)
+            {
+                uint prior = Unsafe.Add(ref selected, (int)slot);
+                float priorCurr = prior < (uint)current.Length ? current[(int)prior] : (prior == 0 ? morph0 : 0f);
+                float priorPrev = prior < (uint)previous.Length ? previous[(int)prior] : priorCurr;
+                if (strength > MathF.Max(MathF.Abs(priorCurr), MathF.Abs(priorPrev))) break;
+                slot++;
+            }
+            if (slot >= 8) continue;
+            if (count < 8) count++;
+            for (uint j = count - 1; j > slot; j--)
+                Unsafe.Add(ref selected, (int)j) = Unsafe.Add(ref selected, (int)(j - 1));
+            Unsafe.Add(ref selected, (int)slot) = target;
         }
+        block.ActiveMorphCount = count;
+        for (int i = 0; i < (int)count; i++)
+        {
+            uint target = Unsafe.Add(ref selected, i);
+            float weight = target < (uint)current.Length ? current[(int)target] : (target == 0 ? morph0 : 0f);
+            Unsafe.Add(ref curr, i) = weight;
+            Unsafe.Add(ref prev, i) = target < (uint)previous.Length ? previous[(int)target] : weight;
+        }
+    }
+
+    private void SetNprFrameConstants(ref FrameConstantUploadBlock block,
+        in RenderInstance inst, MaterialInstance? material)
+    {
+        block.Frame.ScreenParams = new Vector4(1f / _options.Width, 1f / _options.Height,
+            _options.Width, _options.Height);
+        Vector3 forward = inst.HeadForward == Vector3.Zero
+            ? Vector3.TransformNormal(Vector3.UnitZ, inst.WorldMatrix) : inst.HeadForward;
+        Vector3 right = inst.HeadRight == Vector3.Zero
+            ? Vector3.TransformNormal(Vector3.UnitX, inst.WorldMatrix) : inst.HeadRight;
+        block.HeadForward = new Vector4(forward, 0f);
+        block.HeadRight = new Vector4(right, 0f);
+        if (material is null) return;
+        block.HairSpecColor = new Vector4(material.HairSpecColor, material.OutlineLightingMix);
+        block.OutlineColor = material.OutlineColor is Vector3 ink
+            ? new Vector4(ink, 1f) : Vector4.Zero;
     }
 
     /// <summary>
@@ -989,7 +1055,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
             {
                 fcbUpload.MaterialCustom = matInst.CustomData;
             }
-            SetMorphWeights(ref fcbUpload, morphCurr, morphPrev, morph0);
+            SetMorphWeights(ref fcbUpload, morphCurr, morphPrev, morph0, gpuMesh.MorphTargetCount);
+            SetNprFrameConstants(ref fcbUpload, in inst, matInst);
 
             int localLightTotal = 0;
             if (!shadowOnly)
@@ -1082,7 +1149,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                         BoneCount = boneCount,
                         Morph0 = morph0,
                         DrawFlags = matInst.DrawFlags,
-                        Reserved = 0u,
+                        Reserved = fcbUpload.ActiveMorphCount,
                         MorphTargetCount = gpuMesh.MorphTargetCount,
                         MorphVertexCount = gpuMesh.MorphVertexCount
                     }
@@ -1113,6 +1180,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
             cmd.SetShaderResourceBuffer(2, currBoneBuf, boneByteOffset);
             cmd.SetShaderResourceBuffer(3, prevBoneBuf, boneByteOffset);
             cmd.SetShaderResourceBuffer(RootSlots.MorphDeltas, gpuMesh.MorphDeltaBuffer);
+            cmd.SetShaderResourceBuffer(RootSlots.SmoothedNormals, gpuMesh.SmoothedNormalBuffer);
             if (!shadowOnly)
             {
                 if (matInst is not null)
@@ -1144,12 +1212,17 @@ public sealed class RendererSubsystem : IEngineSubsystem
         }
     }
 
-    internal void ExecuteOutlineDraws(RenderGraphContext ctx, RhiTextureHandle hdrColor, RhiTextureHandle depth)
+    internal void ExecuteOutlineDraws(RenderGraphContext ctx, RhiTextureHandle hdrColor,
+        RhiTextureHandle motionVectors, RhiTextureHandle indirectColor,
+        RhiTextureHandle normalDepth, RhiTextureHandle depth)
         {
             if (_content is null || _materialRegistry is null || _shaderLibrary is null) return;
             var cmd = ctx.CommandList;
             _mrtScratch[0] = hdrColor;
-            cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1), depth);
+            _mrtScratch[1] = motionVectors;
+            _mrtScratch[2] = indirectColor;
+            _mrtScratch[3] = normalDepth;
+            cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 4), depth);
             var instances = ctx.Scene.GetInstancesSpan();
             int viewCount = System.Math.Max(1, ctx.Scene.ViewCount);
             RhiPipelineHandle activePipeline = RhiPipelineHandle.Invalid;
@@ -1171,6 +1244,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                     if (!_content.TryGetMaterial(inst.Material, out AibouMaterial? material) || material is null) continue;
                     MaterialInstance mat = _materialRegistry.Resolve(inst.Material, material);
                     if (mat.RenderState.BlendMode != RhiBlendMode.Opaque || mat.Params.Npr.W <= 0.0001f) continue;
+                    EnsureMaterialTexturesBound(mat, material);
                     if (!_content.TryGetMesh(inst.Mesh, out AibouMesh? mesh) || mesh is null) continue;
                     if (_frameDrawCursor >= _maxDrawsPerFrame) { DrawsDroppedLastFrame++; continue; }
                     if (!_meshCache.TryGetValue(inst.Mesh.Id, out GpuMeshRecord gpuMesh))
@@ -1215,17 +1289,23 @@ public sealed class RendererSubsystem : IEngineSubsystem
                             PrevViewProj = Matrix4x4.Transpose(view.PrevViewProj),
                             World = Matrix4x4.Transpose(inst.WorldMatrix),
                             PrevWorld = Matrix4x4.Transpose(inst.PreviousWorldMatrix),
-                            CameraPos = new Vector4(view.Position, 1f)
+                            CameraPos = new Vector4(view.Position, 1f),
+                            LocalLightCounts = new Vector4(0f,
+                                (view.Flags & RenderViewFlags.NoMotionVectors) != 0 ? 1f : 0f,
+                                (float)ctx.TotalTimeSeconds, 0f)
                         },
                         MaterialCustom = mat.CustomData
                     };
-                    SetMorphWeights(ref fcb, currWeights, prevWeights, morph0);
+                    SetMorphWeights(ref fcb, currWeights, prevWeights, morph0, gpuMesh.MorphTargetCount);
+                    SetNprFrameConstants(ref fcb, in inst, mat);
                     ulong cbOffset = (ulong)_frameDrawCursor++ * FrameCbStride;
                     _device.UploadBufferData(_frameCbSlots[slot], MemoryMarshal.CreateReadOnlySpan(ref fcb, 1), cbOffset);
 
                     ShaderFeatureFlags features = ShaderFeatureFlags.None;
                     if (boneCount > 0) features |= ShaderFeatureFlags.Skinned;
                     if (gpuMesh.MorphTargetCount > 0) features |= ShaderFeatureFlags.Morph;
+                    if ((mat.Features & ShaderFeatureFlags.AlphaTest) != 0)
+                        features |= ShaderFeatureFlags.AlphaTest;
                     var state = RenderStateKey.Create(RhiCullMode.Front, RhiBlendMode.Opaque,
                         RhiDepthMode.ReadWriteLessEqual);
                     ShaderAsset? outlineAsset = mat.Template.Shader.GetPass(ShaderPassId.Outline) is not null
@@ -1245,6 +1325,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                         Draw = new DrawGpuParams
                         {
                             BoneCount = boneCount, Morph0 = morph0, DrawFlags = mat.DrawFlags,
+                            Reserved = fcb.ActiveMorphCount,
                             MorphTargetCount = gpuMesh.MorphTargetCount,
                             MorphVertexCount = gpuMesh.MorphVertexCount
                         }
@@ -1256,6 +1337,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
                     cmd.SetShaderResourceBuffer(2, _currBoneBuffers[slot], boneOffset);
                     cmd.SetShaderResourceBuffer(3, _prevBoneBuffers[slot], boneOffset);
                     cmd.SetShaderResourceBuffer(RootSlots.MorphDeltas, gpuMesh.MorphDeltaBuffer);
+                    cmd.SetShaderResourceBuffer(RootSlots.SmoothedNormals, gpuMesh.SmoothedNormalBuffer);
+                    BindMaterialTextures(cmd, mat);
                     cmd.SetVertexBuffer(0, gpuMesh.VertexBuffer, (uint)Unsafe.SizeOf<AibouVertex>());
                     cmd.SetIndexBuffer(gpuMesh.IndexBuffer, RhiFormat.R32_UInt);
                     cmd.DrawIndexedInstanced(indexCount, 1, indexStart, 0, 0);
@@ -1303,7 +1386,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
             ? ctx.Scene.ScreenSpaceOutlineStrength : 1.0f;
         var constants = new EdgeOutlineRootConstants
         {
-            InkAndStrength = new Vector4(_options.ScreenSpaceOutlineColor, strength),
+            InkAndStrength = new Vector4(ctx.Scene.ScreenSpaceOutlineColor, strength),
             Parameters = new Vector4(_options.ScreenSpaceNormalThreshold,
                 _options.ScreenSpaceDepthThreshold, 1.0f / _options.Width, 1.0f / _options.Height),
             TextureIndex = _device.GetBindlessIndex(normalDepth).Index
@@ -1424,7 +1507,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
                 },
                 MaterialCustom = matInst.CustomData
             };
-            SetMorphWeights(ref fcbUpload, morphCurr, morphPrev, morph0);
+            SetMorphWeights(ref fcbUpload, morphCurr, morphPrev, morph0, gpuMesh.MorphTargetCount);
+            SetNprFrameConstants(ref fcbUpload, in inst, matInst);
 
             int localLightTotal = 0;
             int ptCount = System.Math.Min(ctx.Scene.PointLightCount, RenderScene.MaxLocalLights);
@@ -1503,7 +1587,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                     BoneCount = boneCount,
                     Morph0 = morph0,
                     DrawFlags = matInst.DrawFlags,
-                    Reserved = 0u,
+                    Reserved = fcbUpload.ActiveMorphCount,
                     MorphTargetCount = gpuMesh.MorphTargetCount,
                     MorphVertexCount = gpuMesh.MorphVertexCount
                 }
@@ -1774,7 +1858,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
                 {
                     fcbUpload.MaterialCustom = matInst.CustomData;
                 }
-                SetMorphWeights(ref fcbUpload, morphCurr, morphPrev, morph0);
+                SetMorphWeights(ref fcbUpload, morphCurr, morphPrev, morph0, gpuMesh.MorphTargetCount);
+                SetNprFrameConstants(ref fcbUpload, in inst, matInst);
                 int drawSlot = _frameDrawCursor++;
                 ulong cbOffset = (ulong)drawSlot * FrameCbStride;
                 _device.UploadBufferData(frameCb, MemoryMarshal.CreateReadOnlySpan(ref fcbUpload, 1), cbOffset);
@@ -1810,6 +1895,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                         Draw = new DrawGpuParams
                         {
                             BoneCount = boneCount, Morph0 = morph0,
+                            Reserved = fcbUpload.ActiveMorphCount,
                             MorphTargetCount = gpuMesh.MorphTargetCount,
                             MorphVertexCount = gpuMesh.MorphVertexCount
                         }
@@ -1953,7 +2039,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
             {
                 fcbUpload.MaterialCustom = matInst.CustomData;
             }
-            SetMorphWeights(ref fcbUpload, morphCurr, morphPrev, morph0);
+            SetMorphWeights(ref fcbUpload, morphCurr, morphPrev, morph0, gpuMesh.MorphTargetCount);
+            SetNprFrameConstants(ref fcbUpload, in inst, matInst);
             int drawSlot = _frameDrawCursor++;
             ulong cbOffset = (ulong)drawSlot * FrameCbStride;
             _device.UploadBufferData(frameCb, MemoryMarshal.CreateReadOnlySpan(ref fcbUpload, 1), cbOffset);
@@ -1990,6 +2077,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                     Draw = new DrawGpuParams
                     {
                         BoneCount = boneCount, Morph0 = morph0,
+                        Reserved = fcbUpload.ActiveMorphCount,
                         MorphTargetCount = gpuMesh.MorphTargetCount,
                         MorphVertexCount = gpuMesh.MorphVertexCount
                     }
@@ -2274,6 +2362,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
             _device.DestroyBuffer(kv.Value.IndexBuffer);
             if (kv.Value.MorphDeltaBuffer.IsValid && kv.Value.MorphDeltaBuffer != _zeroMorphDeltaBuffer)
                 _device.DestroyBuffer(kv.Value.MorphDeltaBuffer);
+            if (kv.Value.SmoothedNormalBuffer.IsValid && kv.Value.SmoothedNormalBuffer != _zeroMorphDeltaBuffer)
+                _device.DestroyBuffer(kv.Value.SmoothedNormalBuffer);
         }
         _meshCache.Clear();
         if (_zeroMorphDeltaBuffer.IsValid) _device.DestroyBuffer(_zeroMorphDeltaBuffer);

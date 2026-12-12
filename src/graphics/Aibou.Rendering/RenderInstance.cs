@@ -18,4 +18,10 @@ public struct RenderInstance
     public float LodBias;
     public int LastSelectedLod;
     public uint ViewMask;
+
+    /// <summary>Head-bone forward direction; zero uses the mesh's world forward.</summary>
+    public Vector3 HeadForward;
+
+    /// <summary>Head-bone right direction; zero uses the mesh's world right.</summary>
+    public Vector3 HeadRight;
 }

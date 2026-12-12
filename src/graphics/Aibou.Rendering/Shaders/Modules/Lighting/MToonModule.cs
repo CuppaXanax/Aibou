@@ -18,6 +18,14 @@ namespace Aibou.Rendering.Shaders.Modules.Lighting;
 [ShaderModule(HlslPath = "Hlsl/Aibou/Lighting/MToon.hlsli", WgslPath = "Wgsl/Aibou/Lighting/MToon.wgsli")]
 internal static partial class MToonModule
 {
+    private const uint HairHighlightFlag = 1u << 1;
+    private const uint CrispRimFlag = 1u << 2;
+    private const uint ThresholdShadowsFlag = 1u << 3;
+    private const uint ToonLocalLightsFlag = 1u << 4;
+    private const uint FlatAmbientFlag = 1u << 5;
+    private const uint GuiltyGearLayout = 1u << 8;
+    private const uint IlmLayoutMask = 3u << 8;
+
     /// <summary>
     /// Shades a surface with the toon model, splitting the result into direct and indirect radiance.
     /// </summary>
@@ -43,19 +51,23 @@ internal static partial class MToonModule
         }
         if (drawConst.SdfFaceTex != InvalidTextureIndex)
         {
-            Float3 headForward = frameConst.MaterialCustom[0].xyz;
+            Float3 headForward = frameConst.HeadForward.xyz;
             headForward = Dot(headForward, headForward) > 0.0001f ? Normalize(headForward) : new Float3(0.0f, 0.0f, 1.0f);
-            Float3 right = Cross(new Float3(0.0f, 1.0f, 0.0f), headForward);
-            Float3 headRight = Dot(right, right) > 0.0001f ? Normalize(right) : new Float3(1.0f, 0.0f, 0.0f);
-            float side = Dot(l, headRight);
+            Float3 headRight = frameConst.HeadRight.xyz;
+            headRight = Dot(headRight, headRight) > 0.0001f ? Normalize(headRight) : new Float3(1.0f, 0.0f, 0.0f);
+            Float3 up = Cross(headForward, headRight);
+            up = Dot(up, up) > 0.0001f ? Normalize(up) : new Float3(0.0f, 1.0f, 0.0f);
+            Float3 horizontalLight = l - up * Dot(l, up);
+            horizontalLight = Dot(horizontalLight, horizontalLight) > 0.0001f ? Normalize(horizontalLight) : headForward;
+            float side = Dot(horizontalLight, headRight);
             Float2 faceUv = new Float2(side < 0.0f ? 1.0f - si.TexCoord.x : si.TexCoord.x, si.TexCoord.y);
             float sdf = AibouSampleSdfFaceTexture(faceUv).x;
-            float horizontal = Saturate((Dot(l, headForward) + 1.0f) * 0.5f);
+            float horizontal = Saturate((Dot(horizontalLight, headForward) + 1.0f) * 0.5f);
             nDotL = Smoothstep(sdf - 0.01f, sdf + 0.01f, horizontal) * 2.0f - 1.0f;
         }
-        if (toony > 0.5f && (drawConst.RampTex != InvalidTextureIndex ||
-            drawConst.IlmTex != InvalidTextureIndex || drawConst.SdfFaceTex != InvalidTextureIndex ||
-            (drawConst.DrawFlags & 6u) != 0u))
+        if ((drawConst.DrawFlags & ThresholdShadowsFlag) != 0u ||
+            (toony > 0.5f && (drawConst.RampTex != InvalidTextureIndex ||
+            drawConst.IlmTex != InvalidTextureIndex || drawConst.SdfFaceTex != InvalidTextureIndex)))
         {
             float sfFeather = Max(1.0f - toony, 0.01f);
             shadowFactor = Smoothstep(0.5f - sfFeather * 0.5f, 0.5f + sfFeather * 0.5f, shadowFactor);
@@ -65,42 +77,54 @@ internal static partial class MToonModule
         Float3 toonAlbedo = Lerp(s.ShadeColor, s.BaseColor, litFactor);
         if (drawConst.RampTex != InvalidTextureIndex)
         {
-            float rampRow = drawConst.IlmTex != InvalidTextureIndex ? ilm.w : 0.5f;
+            float rampRow = drawConst.IlmTex != InvalidTextureIndex &&
+                (drawConst.DrawFlags & IlmLayoutMask) == 0u ? ilm.w : 0.5f;
             Float3 rampColor = AibouSampleRampTexture(new Float2(Saturate((nDotL - shift) * 0.5f + 0.5f), rampRow)).xyz;
             toonAlbedo = s.BaseColor * rampColor * shadowFactor + s.ShadeColor * (1.0f - shadowFactor);
         }
         if (drawConst.IlmTex != InvalidTextureIndex)
         {
-            float line = Smoothstep(0.0f, 0.1f, Abs(nDotL - shift));
-            toonAlbedo *= Lerp(ilm.w, 1.0f, line);
+            if ((drawConst.DrawFlags & IlmLayoutMask) == GuiltyGearLayout)
+                toonAlbedo *= ilm.w;
         }
+        Float3 localAlbedo = drawConst.IlmTex != InvalidTextureIndex &&
+            (drawConst.DrawFlags & IlmLayoutMask) == GuiltyGearLayout
+                ? s.BaseColor * ilm.w : s.BaseColor;
         Float3 direct = toonAlbedo * radiance / 3.14159265f;
 
         if (drawConst.RampTex == InvalidTextureIndex && drawConst.IlmTex == InvalidTextureIndex &&
-            drawConst.SdfFaceTex == InvalidTextureIndex && (drawConst.DrawFlags & 6u) == 0u)
-            direct += EvaluateLocalLights(si.WorldPos, n, v, s.BaseColor, 0.0f, 1.0f);
+            drawConst.SdfFaceTex == InvalidTextureIndex && (drawConst.DrawFlags & ToonLocalLightsFlag) == 0u)
+            direct += EvaluateLocalLights(si.WorldPos, n, v, localAlbedo, 0.0f, 1.0f);
         else
-            direct += EvaluateLocalLightsToon(si.WorldPos, n, s.BaseColor, s.ShadeColor, shift, toony);
-        Float3 ambient = EvaluateDiffuseIrradiance(si.WorldPos, n) / 3.14159265f;
+            direct += EvaluateLocalLightsToon(si.WorldPos, n, localAlbedo, shift, toony);
+        Float3 ambient = (drawConst.DrawFlags & FlatAmbientFlag) != 0u
+            ? Max(lightingConst.SkySh9[0].xyz * 0.28209479f, new Float3(0.0f)) * lightingConst.SkyParams.w / 3.14159265f
+            : EvaluateDiffuseIrradiance(si.WorldPos, n) / 3.14159265f;
         float rimPower = Max(drawConst.Npr.z, 1.0f);
         float rim = Pow(1.0f - nDotV, rimPower);
-        if ((drawConst.DrawFlags & 4u) != 0u)
+        if ((drawConst.DrawFlags & CrispRimFlag) != 0u)
             rim = Smoothstep(0.45f, 0.52f, 1.0f - nDotV);
         direct += s.RimColor * rim * (radiance * litFactor / 3.14159265f + ambient);
         if (drawConst.IlmTex != InvalidTextureIndex)
         {
-            float spec = Pow(Saturate(Dot(n, Normalize(l + v))), 8.0f + ilm.z * 120.0f);
-            direct += radiance * spec * ilm.x * ilm.z;
+            float spec = Smoothstep(0.75f + ilm.z * 0.22f - (1.0f - toony) * 0.1f,
+                0.75f + ilm.z * 0.22f + (1.0f - toony) * 0.1f,
+                Saturate(Dot(n, Normalize(l + v))));
+            direct += radiance * spec * ilm.x * litFactor;
         }
-        if ((drawConst.DrawFlags & 2u) != 0u)
+        if ((drawConst.DrawFlags & HairHighlightFlag) != 0u)
         {
             Float3 tangent = Dot(si.WorldTangent.xyz, si.WorldTangent.xyz) > 0.0001f
                 ? Normalize(si.WorldTangent.xyz)
                 : (Abs(n.z) > 0.9f ? new Float3(1.0f, 0.0f, 0.0f)
                     : Normalize(Cross(n, new Float3(0.0f, 0.0f, 1.0f))));
             Float3 h = Normalize(v + l);
-            float ring = Pow(Saturate(1.0f - Abs(Dot(tangent, h) - 0.2f)), 48.0f);
-            direct += s.RimColor * radiance * ring * shadowFactor;
+            float jitter = drawConst.CustomTex0 != InvalidTextureIndex
+                ? (AibouSampleCustom0Texture(si.TexCoord).x - 0.5f) * 0.2f : 0.0f;
+            float ring = 1.0f - Abs(Dot(tangent, h) - 0.2f - jitter);
+            ring = Smoothstep(0.94f - (1.0f - toony) * 0.04f,
+                0.94f + (1.0f - toony) * 0.04f, ring);
+            direct += frameConst.HairSpecColor.xyz * radiance * ring * litFactor;
         }
         direct += s.Emissive;
         directColor = direct;

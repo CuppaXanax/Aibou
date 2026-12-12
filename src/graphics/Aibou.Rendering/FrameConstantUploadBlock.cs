@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Materials;
 
 namespace Aibou.Rendering;
@@ -10,7 +11,7 @@ namespace Aibou.Rendering;
 internal struct FrameConstantUploadBlock
 {
     /// <summary>
-    /// Standard per-draw frame constants (1408 bytes).
+    /// Standard per-draw frame constants (1424 bytes).
     /// </summary>
     public FrameConstantBlock Frame;
 
@@ -30,4 +31,34 @@ internal struct FrameConstantUploadBlock
 
     /// <summary>Previous morph weights 4-7.</summary>
     public System.Numerics.Vector4 MorphWeightsPrev1;
+
+    /// <summary>Selected morph target indices 0-3.</summary>
+    public UInt4 MorphIndices0;
+
+    /// <summary>Selected morph target indices 4-7.</summary>
+    public UInt4 MorphIndices1;
+
+    /// <summary>Per-draw head-bone forward direction.</summary>
+    public System.Numerics.Vector4 HeadForward;
+
+    /// <summary>Per-draw head-bone right direction.</summary>
+    public System.Numerics.Vector4 HeadRight;
+
+    /// <summary>Dedicated hair highlight RGB and outline lighting mix.</summary>
+    public System.Numerics.Vector4 HairSpecColor;
+
+    /// <summary>Explicit outline RGB and enabled marker.</summary>
+    public System.Numerics.Vector4 OutlineColor;
+
+    /// <summary>Number of active morph targets selected for this draw.</summary>
+    public uint ActiveMorphCount;
+
+    /// <summary>Constant-buffer alignment padding.</summary>
+    public uint Padding0;
+
+    /// <summary>Constant-buffer alignment padding.</summary>
+    public uint Padding1;
+
+    /// <summary>Constant-buffer alignment padding.</summary>
+    public uint Padding2;
 }

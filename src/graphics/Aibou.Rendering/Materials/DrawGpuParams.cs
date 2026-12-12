@@ -24,12 +24,12 @@ public struct DrawGpuParams
     public uint DrawFlags;
 
     /// <summary>
-    /// Reserved padding DWORD.
+    /// Number of active morph targets selected for the draw.
     /// </summary>
     public uint Reserved;
 
     /// <summary>
-    /// Number of valid GPU morph targets, up to eight.
+    /// Number of morph targets uploaded for the mesh.
     /// </summary>
     public uint MorphTargetCount;
 

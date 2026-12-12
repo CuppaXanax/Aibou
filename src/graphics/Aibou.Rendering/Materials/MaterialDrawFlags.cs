@@ -24,5 +24,20 @@ public enum MaterialDrawFlags : uint
     /// <summary>
     /// Enable a sharp view-space rim.
     /// </summary>
-    CrispRim = 1u << 2
+    CrispRim = 1u << 2,
+
+    /// <summary>Quantize directional shadow visibility at the terminator.</summary>
+    ThresholdShadows = 1u << 3,
+
+    /// <summary>Use stepped local lighting instead of the PBR local-light BRDF.</summary>
+    ToonLocalLights = 1u << 4,
+
+    /// <summary>Use only the constant SH irradiance coefficient.</summary>
+    FlatAmbient = 1u << 5,
+
+    /// <summary>Exclude this material from screen-space outline detection.</summary>
+    DisableScreenSpaceOutline = 1u << 6,
+
+    /// <summary>Bits storing the selected <see cref="IlmChannelLayout"/>.</summary>
+    IlmLayoutMask = 3u << 8
 }

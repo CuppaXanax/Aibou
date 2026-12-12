@@ -41,7 +41,10 @@ public static class ShaderGraphTestGraphs
 
         Expr<Vector3> direct = g.SurfaceBaseColor() * g.LightColor() *
             g.Saturate(g.Dot(g.SurfaceNormal(), g.LightDir())) * g.ShadowFactor()
-            + g.SurfaceEmissive() + g.SurfaceShadeColor() * g.SurfaceRoughness();
+            + g.SurfaceEmissive() + g.SurfaceShadeColor() * g.SurfaceRoughness()
+            + g.LocalLightsPbr() + g.LocalLightsToon()
+            + g.Sample("Ramp", g.Uv1()).Rgb * g.Saturate(g.SceneDepth())
+            + g.VertexColor().Rgb * g.ScreenUv().X;
         Expr<Vector3> indirect = g.AmbientIrradiance() * g.SurfaceOcclusion()
             + g.SurfaceRimColor() * g.SurfaceMetallic();
         g.CustomLighting(direct, indirect);

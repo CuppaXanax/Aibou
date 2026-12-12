@@ -37,7 +37,8 @@ public sealed class LightingTests
     public void LightingConstantBlock_Layout_MatchesHlslAndWgsl()
     {
         Assert.Equal(672, Unsafe.SizeOf<LightingConstantBlock>());
-        Assert.Equal(1408, Unsafe.SizeOf<FrameConstantBlock>());
+        Assert.Equal(1424, Unsafe.SizeOf<FrameConstantBlock>());
+        Assert.Equal(1408, (int)Marshal.OffsetOf<FrameConstantBlock>(nameof(FrameConstantBlock.ScreenParams)));
 
         Assert.Equal(0, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.CascadeViewProj)));
         Assert.Equal(256, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.CascadeSplits)));
