@@ -22,7 +22,7 @@ public sealed partial class NoRawShadersGuardrailTests
     /// </summary>
     private static readonly string[] ExemptCSharpPaths =
     [
-        "src/tools/Aibou.Shaders.Generator/",
+        "tools/Aibou.Shaders.Generator/",
         "src/graphics/Aibou.Rhi/Shaders/Graph/ShaderGraphCompiler.cs",
     ];
 
@@ -92,7 +92,7 @@ public sealed partial class NoRawShadersGuardrailTests
     public void ExemptList_IsMinimalAndPointsAtExistingSources()
     {
         Assert.Equal(
-            ["src/tools/Aibou.Shaders.Generator/", "src/graphics/Aibou.Rhi/Shaders/Graph/ShaderGraphCompiler.cs"],
+            ["tools/Aibou.Shaders.Generator/", "src/graphics/Aibou.Rhi/Shaders/Graph/ShaderGraphCompiler.cs"],
             ExemptCSharpPaths);
 
         string root = FindRepoRoot();
@@ -102,8 +102,8 @@ public sealed partial class NoRawShadersGuardrailTests
             Assert.True(exempt.EndsWith('/') ? Directory.Exists(full) : File.Exists(full), $"Exempt path '{exempt}' no longer exists; remove it from the exempt list.");
         }
 
-        Assert.True(IsExempt("src/tools/Aibou.Shaders.Generator/FunctionEmitter.cs"));
-        Assert.False(IsExempt("src/tools/Aibou.Shaders.GeneratorExtras/Foo.cs"));
+        Assert.True(IsExempt("tools/Aibou.Shaders.Generator/FunctionEmitter.cs"));
+        Assert.False(IsExempt("tools/Aibou.Shaders.GeneratorExtras/Foo.cs"));
         Assert.False(IsExempt("src/graphics/Aibou.Rendering/Shaders/Graph/ShaderGraph.cs"));
         Assert.False(IsExempt("samples/Aibou.Samples.ReferenceApp/Program.cs"));
     }
