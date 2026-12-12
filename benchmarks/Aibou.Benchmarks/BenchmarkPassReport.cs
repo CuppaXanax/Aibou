@@ -6,39 +6,89 @@ using Aibou.Rhi;
 
 namespace Aibou.Benchmarks;
 
+/// <summary>Aggregated metrics collected across a 60-frame benchmark window.</summary>
+internal readonly struct BenchmarkWindowMetrics
+{
+    public double AvgFenceWaitMs { get; init; }
+    public double AvgGpuMs { get; init; }
+    public double P99GpuMs { get; init; }
+    public int MaxDrawsDropped { get; init; }
+    public int MaxSkinnedDrawsDropped { get; init; }
+    public ulong LastFrameUploadBytes { get; init; }
+    public long AllocatedBytes { get; init; }
+}
+
 /// <summary>Collects optional per-frame trace events and prints the final per-pass breakdown.</summary>
 internal static class BenchmarkPassReport
 {
+    internal const int WarmupFrames = 35;
+    internal const int MeasuredFrames = 60;
     private const double FrameStepMs = 1000.0 / 60.0;
 
-    internal static PerfettoTraceRecorder? RunFrames(IAibouHost host, RendererSubsystem renderer, IRhiDevice rhi, string? tracePath)
+    internal static PerfettoTraceRecorder? RunMeasuredFrames(
+        IAibouHost host,
+        RendererSubsystem renderer,
+        IRhiDevice rhi,
+        string? tracePath,
+        out BenchmarkWindowMetrics metrics)
     {
-        if (tracePath is null)
-        {
-            host.RunFrames(60, 1.0 / 60.0);
-            return null;
-        }
+        double[] gpuSamples = new double[MeasuredFrames];
+        PerfettoTraceRecorder? recorder = tracePath is not null ? new PerfettoTraceRecorder() : null;
 
-        var recorder = new PerfettoTraceRecorder();
-        for (int i = 0; i < 60; i++)
+        double fenceWaitSum = 0.0;
+        double gpuSum = 0.0;
+        int maxDrawsDropped = 0;
+        int maxSkinnedDropped = 0;
+
+        long allocBefore = GC.GetTotalAllocatedBytes(precise: true);
+        for (int i = 0; i < MeasuredFrames; i++)
         {
-            long before = GC.GetAllocatedBytesForCurrentThread();
+            long threadBefore = recorder is not null ? GC.GetAllocatedBytesForCurrentThread() : 0;
             host.RunFrames(1, 1.0 / 60.0);
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-            recorder.BeginFrame(i * FrameStepMs);
-            ReadOnlySpan<RenderPassProfileEntry> passes = renderer.LastPassProfiles;
-            for (int p = 0; p < passes.Length; p++)
-                recorder.RecordCpuSpan(passes[p].PassName, passes[p].CpuStartMs, passes[p].CpuDurationMs);
-            recorder.RecordCounter("DrawCalls", renderer.DrawCallsLastFrame);
-            recorder.RecordCounter("Barriers", renderer.RenderGraphBarriersLastFrame);
-            recorder.RecordCounter("ManagedAllocBytes", allocated);
-            recorder.RecordCounter("Gen0Collections", GC.CollectionCount(0));
-            recorder.RecordCounter("Gen1Collections", GC.CollectionCount(1));
-            recorder.RecordCounter("Gen2Collections", GC.CollectionCount(2));
-            if (i > 0) RecordUploads(recorder, rhi, i - 1);
-            if (i >= rhi.FrameLatency) RecordGpuPasses(recorder, rhi, i - rhi.FrameLatency);
-        }
 
+            double gpuMs = rhi.LastGpuFrameTimeMs;
+            gpuSamples[i] = gpuMs;
+            gpuSum += gpuMs;
+            fenceWaitSum += rhi.LastFrameFenceWaitMs;
+
+            int drawsDropped = renderer.DrawsDroppedLastFrame;
+            if (drawsDropped > maxDrawsDropped) maxDrawsDropped = drawsDropped;
+            int skinnedDropped = renderer.SkinnedDrawsDroppedLastFrame;
+            if (skinnedDropped > maxSkinnedDropped) maxSkinnedDropped = skinnedDropped;
+
+            if (recorder is not null)
+            {
+                long allocated = GC.GetAllocatedBytesForCurrentThread() - threadBefore;
+                recorder.BeginFrame(i * FrameStepMs);
+                ReadOnlySpan<RenderPassProfileEntry> passes = renderer.LastPassProfiles;
+                for (int p = 0; p < passes.Length; p++)
+                    recorder.RecordCpuSpan(passes[p].PassName, passes[p].CpuStartMs, passes[p].CpuDurationMs);
+                recorder.RecordCounter("DrawCalls", renderer.DrawCallsLastFrame);
+                recorder.RecordCounter("Barriers", renderer.RenderGraphBarriersLastFrame);
+                recorder.RecordCounter("ManagedAllocBytes", allocated);
+                recorder.RecordCounter("Gen0Collections", GC.CollectionCount(0));
+                recorder.RecordCounter("Gen1Collections", GC.CollectionCount(1));
+                recorder.RecordCounter("Gen2Collections", GC.CollectionCount(2));
+                if (i > 0) RecordUploads(recorder, rhi, i - 1);
+                if (i >= rhi.FrameLatency) RecordGpuPasses(recorder, rhi, i - rhi.FrameLatency);
+            }
+        }
+        ulong uploadBytes = rhi.LastFrameUploadBytes;
+        rhi.WaitIdle();
+        long procAlloc = GC.GetTotalAllocatedBytes(precise: true) - allocBefore;
+
+        Array.Sort(gpuSamples);
+        int p99Idx = System.Math.Clamp((int)System.Math.Ceiling(MeasuredFrames * 0.99) - 1, 0, MeasuredFrames - 1);
+        metrics = new BenchmarkWindowMetrics
+        {
+            AvgFenceWaitMs = fenceWaitSum / MeasuredFrames,
+            AvgGpuMs = gpuSum / MeasuredFrames,
+            P99GpuMs = gpuSamples[p99Idx],
+            MaxDrawsDropped = maxDrawsDropped,
+            MaxSkinnedDrawsDropped = maxSkinnedDropped,
+            LastFrameUploadBytes = uploadBytes,
+            AllocatedBytes = procAlloc
+        };
         return recorder;
     }
 

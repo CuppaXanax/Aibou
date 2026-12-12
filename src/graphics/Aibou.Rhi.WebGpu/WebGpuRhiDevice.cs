@@ -59,6 +59,7 @@ public sealed class WebGpuRhiDevice : IRhiDevice
     public bool HasSwapChain => true;
     public RhiFormat BackBufferFormat => _bridge.PreferredCanvasFormat;
     public double LastGpuFrameTimeMs => 0.0;
+    public double LastFrameFenceWaitMs => 0.0;
     public ulong LastFrameUploadBytes { get; private set; }
     public ReadOnlySpan<GpuPassTiming> GetLastGpuPassTimings() => ReadOnlySpan<GpuPassTiming>.Empty;
     public int PendingDeferredReleases => 0;

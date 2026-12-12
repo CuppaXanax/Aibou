@@ -1138,7 +1138,9 @@ internal sealed class SceneDrawDispatcher : IDisposable
         var currBoneBuf = _bones.CurrentBuffer;
         var prevBoneBuf = _bones.PreviousBuffer;
         var instances = ctx.Scene.GetInstancesSpan();
-        Matrix4x4 rsmVpT = Matrix4x4.Transpose(_lightingBuilder.RsmViewProj);
+        Matrix4x4 rsmVp = _lightingBuilder.RsmViewProj;
+        FrustumPlanes rsmFrustum = FrustumPlanes.FromViewProjection(in rsmVp);
+        Matrix4x4 rsmVpT = Matrix4x4.Transpose(rsmVp);
 
         for (int i = 0; i < instances.Length; i++)
         {
@@ -1146,6 +1148,7 @@ internal sealed class SceneDrawDispatcher : IDisposable
             if (!inst.Active) continue;
             if (!_content.TryGetMesh(inst.Mesh, out var mesh) || mesh is null) continue;
             if (!_content.TryGetMaterial(inst.Material, out var mat) || mat is null) continue;
+            if (!IntersectsMesh(in rsmFrustum, mesh, in inst, null)) continue;
             if (_frameDrawCursor >= _maxDrawsPerFrame)
             {
                 DrawsDroppedLastFrame++;
@@ -1158,7 +1161,7 @@ internal sealed class SceneDrawDispatcher : IDisposable
                 gpuMesh = _meshCache[inst.Mesh.Id];
             }
 
-            uint indexCount = (uint)mesh.Indices.Length;
+            (uint indexStart, uint indexCount) = SelectRsmLodRange(mesh);
             uint boneCount = 0;
             float morph0 = 0f;
             ReadOnlySpan<float> morphCurr = default;
@@ -1272,20 +1275,22 @@ internal sealed class SceneDrawDispatcher : IDisposable
             cmd.SetTexture(0, boundTex);
             cmd.SetVertexBuffer(0, gpuMesh.VertexBuffer, (uint)Unsafe.SizeOf<AibouVertex>());
             cmd.SetIndexBuffer(gpuMesh.IndexBuffer, RhiFormat.R32_UInt);
-            cmd.DrawIndexedInstanced(indexCount, 1, 0, 0, 0);
+            cmd.DrawIndexedInstanced(indexCount, 1, indexStart, 0, 0);
             DrawCallsLastFrame++;
         }
     }
 
-    private static float ComputeMaxAxisScale(in Matrix4x4 m)
+    internal static (uint IndexStart, uint IndexCount) SelectRsmLodRange(AibouMesh mesh)
     {
-        float sx = MathF.Sqrt(m.M11 * m.M11 + m.M12 * m.M12 + m.M13 * m.M13);
-        float sy = MathF.Sqrt(m.M21 * m.M21 + m.M22 * m.M22 + m.M23 * m.M23);
-        float sz = MathF.Sqrt(m.M31 * m.M31 + m.M32 * m.M32 + m.M33 * m.M33);
-        return System.Math.Max(sx, System.Math.Max(sy, sz));
+        if (mesh.Lods.Length > 0)
+        {
+            var lod = mesh.Lods[^1];
+            return (lod.IndexOffset, lod.IndexCount);
+        }
+        return (0u, (uint)mesh.Indices.Length);
     }
 
-    private static bool IntersectsMesh(in FrustumPlanes frustum, AibouMesh mesh,
+    internal static bool IntersectsMesh(in FrustumPlanes frustum, AibouMesh mesh,
         in RenderInstance inst, MaterialInstance? material)
     {
         // Meshes without bounds are common in synthetic scenes; never reject them.
@@ -1297,6 +1302,14 @@ internal sealed class SceneDrawDispatcher : IDisposable
             radius *= 1.25f;
         Vector3 center = Vector3.Transform(mesh.Bounds.Center, inst.WorldMatrix);
         return frustum.IntersectsSphere(center, radius * scale + margin);
+    }
+
+    private static float ComputeMaxAxisScale(in Matrix4x4 m)
+    {
+        float sx = MathF.Sqrt(m.M11 * m.M11 + m.M12 * m.M12 + m.M13 * m.M13);
+        float sy = MathF.Sqrt(m.M21 * m.M21 + m.M22 * m.M22 + m.M23 * m.M23);
+        float sz = MathF.Sqrt(m.M31 * m.M31 + m.M32 * m.M32 + m.M33 * m.M33);
+        return System.Math.Max(sx, System.Math.Max(sy, sz));
     }
 
     internal void SetMainRenderTargets(

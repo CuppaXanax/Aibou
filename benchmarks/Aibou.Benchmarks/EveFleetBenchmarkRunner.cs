@@ -72,15 +72,15 @@ public static class EveFleetBenchmarkRunner
     {
         Console.WriteLine("=== Aibou EVE-Fleet Scale Benchmark (1080p, Direct3D 12) ===");
         Console.WriteLine("Compares CPU-submitted RenderScene draws vs. GPU-driven Compute Cull + ExecuteIndirect.");
-        Console.WriteLine($"{"Mode & Fleet Size",-30} | {"Ships",6} | {"CPU avg",8} | {"CPU p99",8} | {"GPU ms",7} | {"FPS",5} | {"Dropped",7} | {"Alloc/60f",10}");
-        Console.WriteLine(new string('-', 102));
+        Console.WriteLine($"{"Mode & Fleet Size",-30} | {"Ships",6} | {"CPU work",8} | {"GPU avg",8} | {"GPU p99",8} | {"FPS",5} | {"MaxDrop",7} | {"Alloc/60f",10}");
+        Console.WriteLine(new string('-', 104));
 
         // Part A: CPU-submitted RenderScene path (shows exact CPU draw-submission ceiling)
-        await RunCpuSubmittedFleetAsync("CPU RenderScene |  1,000 ships", 1_000, maxDraws: 16_384);
-        await RunCpuSubmittedFleetAsync("CPU RenderScene |  4,000 ships", 4_000, maxDraws: 16_384);
-        await RunCpuSubmittedFleetAsync("CPU RenderScene | 10,000 ships", 10_000, maxDraws: 16_384);
+        await RunCpuSubmittedFleetAsync("CPU RenderScene |  1,000 ships", 1_000);
+        await RunCpuSubmittedFleetAsync("CPU RenderScene |  4,000 ships", 4_000);
+        await RunCpuSubmittedFleetAsync("CPU RenderScene | 10,000 ships", 10_000);
 
-        Console.WriteLine(new string('-', 102));
+        Console.WriteLine(new string('-', 104));
 
         // Part B: GPU-driven ExecuteIndirect path (same parallel ECS orbital sim + compute frustum cull)
         await RunGpuDrivenFleetAsync("GPU Indirect    |  1,000 ships", 1_000);
@@ -189,10 +189,11 @@ public static class EveFleetBenchmarkRunner
         fleetPass.Dispose(rhi);
     }
 
-    private static async Task RunCpuSubmittedFleetAsync(string label, int shipCount, int maxDraws)
+    private static async Task RunCpuSubmittedFleetAsync(string label, int shipCount)
     {
         const uint width = 1920;
         const uint height = 1080;
+        int maxDraws = System.Math.Max(16_384, shipCount * 6);
         using var scheduler = new JobScheduler();
         var profiler = new FrameProfiler();
 
@@ -247,24 +248,20 @@ public static class EveFleetBenchmarkRunner
         var sun = world.Spawn("Sun");
         sun.Set(DirectionalLightData.CreateDefault());
 
-        host.RunFrames(15, 1.0 / 60.0);
+        host.RunFrames(BenchmarkPassReport.WarmupFrames, 1.0 / 60.0);
         rhi.WaitIdle();
         profiler.Reset();
 
-        long allocBefore = GC.GetTotalAllocatedBytes(precise: true);
-        BenchmarkPassReport.RunFrames(host, renderer, rhi, null);
-        ulong uploadBytes = rhi.LastFrameUploadBytes;
-        rhi.WaitIdle();
-        long procAlloc = GC.GetTotalAllocatedBytes(precise: true) - allocBefore;
+        BenchmarkPassReport.RunMeasuredFrames(host, renderer, rhi, null, out var metrics);
 
         var s = profiler.ComputeSummary(0);
-        double gpuMs = rhi.LastGpuFrameTimeMs;
-        double frameMs = System.Math.Max(s.AvgFrameMs, gpuMs);
+        double cpuWorkMs = System.Math.Max(0.0, s.AvgFrameMs - metrics.AvgFenceWaitMs);
+        double frameMs = System.Math.Max(s.AvgFrameMs, metrics.AvgGpuMs);
         double fps = frameMs > 0.0001 ? 1000.0 / frameMs : 0;
 
         Console.WriteLine(
-            $"{label,-30} | {shipCount,6} | {s.AvgFrameMs,5:F2} ms | {s.P99FrameMs,5:F2} ms | {gpuMs,4:F2} ms | {fps,5:F0} | {renderer.DrawsDroppedLastFrame,7} | {procAlloc,8} B");
-        if (shipCount == 10_000) BenchmarkPassReport.Print(renderer, uploadBytes);
+            $"{label,-30} | {shipCount,6} | {cpuWorkMs,5:F2} ms | {metrics.AvgGpuMs,5:F2} ms | {metrics.P99GpuMs,5:F2} ms | {fps,5:F0} | {metrics.MaxDrawsDropped,7} | {metrics.AllocatedBytes,8} B");
+        if (shipCount == 10_000) BenchmarkPassReport.Print(renderer, metrics.LastFrameUploadBytes);
     }
 
     private static async Task RunGpuDrivenFleetAsync(string label, int shipCount, string? tracePath = null)
@@ -328,24 +325,20 @@ public static class EveFleetBenchmarkRunner
         var sun = world.Spawn("Sun");
         sun.Set(DirectionalLightData.CreateDefault());
 
-        host.RunFrames(15, 1.0 / 60.0);
+        host.RunFrames(BenchmarkPassReport.WarmupFrames, 1.0 / 60.0);
         rhi.WaitIdle();
         profiler.Reset();
 
-        long allocBefore = GC.GetTotalAllocatedBytes(precise: true);
-        PerfettoTraceRecorder? trace = BenchmarkPassReport.RunFrames(host, renderer, rhi, tracePath);
-        ulong uploadBytes = rhi.LastFrameUploadBytes;
-        rhi.WaitIdle();
-        long procAlloc = GC.GetTotalAllocatedBytes(precise: true) - allocBefore;
+        PerfettoTraceRecorder? trace = BenchmarkPassReport.RunMeasuredFrames(host, renderer, rhi, tracePath, out var metrics);
 
         var s = profiler.ComputeSummary(0);
-        double gpuMs = rhi.LastGpuFrameTimeMs;
-        double frameMs = System.Math.Max(s.AvgFrameMs, gpuMs);
+        double cpuWorkMs = System.Math.Max(0.0, s.AvgFrameMs - metrics.AvgFenceWaitMs);
+        double frameMs = System.Math.Max(s.AvgFrameMs, metrics.AvgGpuMs);
         double fps = frameMs > 0.0001 ? 1000.0 / frameMs : 0;
 
         Console.WriteLine(
-            $"{label,-30} | {shipCount,6} | {s.AvgFrameMs,5:F2} ms | {s.P99FrameMs,5:F2} ms | {gpuMs,4:F2} ms | {fps,5:F0} | {0,7} | {procAlloc,8} B");
-        if (shipCount == 50_000) BenchmarkPassReport.Print(renderer, uploadBytes);
+            $"{label,-30} | {shipCount,6} | {cpuWorkMs,5:F2} ms | {metrics.AvgGpuMs,5:F2} ms | {metrics.P99GpuMs,5:F2} ms | {fps,5:F0} | {metrics.MaxDrawsDropped,7} | {metrics.AllocatedBytes,8} B");
+        if (shipCount == 50_000) BenchmarkPassReport.Print(renderer, metrics.LastFrameUploadBytes);
         if (trace is not null) BenchmarkPassReport.CompleteTrace(host, rhi, trace, tracePath!);
 
         fleetPass.Dispose(rhi);
@@ -444,7 +437,9 @@ public static class EveFleetBenchmarkRunner
 
         private RenderGraphResourceId _hdr;
         private RenderGraphResourceId _depth;
-        private RhiBufferHandle _vb, _ib, _all, _vis, _args, _cb;
+        private RhiBufferHandle _vb, _ib, _vis, _args;
+        private readonly RhiBufferHandle[] _all = new RhiBufferHandle[3];
+        private readonly RhiBufferHandle[] _cb = new RhiBufferHandle[3];
         private RhiPipelineHandle _clearPso, _cullPso, _drawPso;
         private uint _indexCount;
         private EntityWorld? _world;
@@ -484,10 +479,13 @@ public static class EveFleetBenchmarkRunner
             }
 
             ulong sz = (ulong)(shipCount * Unsafe.SizeOf<ShipInst>());
-            _all = rhi.CreateBuffer(new RhiBufferDesc(sz, RhiBufferUsage.ShaderResource, RhiHeapType.Upload, (uint)Unsafe.SizeOf<ShipInst>()));
+            for (int i = 0; i < 3; i++)
+            {
+                _all[i] = rhi.CreateBuffer(new RhiBufferDesc(sz, RhiBufferUsage.ShaderResource, RhiHeapType.Upload, (uint)Unsafe.SizeOf<ShipInst>(), DebugName: $"FleetAll_{i}"));
+                _cb[i] = rhi.CreateBuffer(new RhiBufferDesc(256, RhiBufferUsage.Constant, RhiHeapType.Upload, DebugName: $"FleetCb_{i}"));
+            }
             _vis = rhi.CreateBuffer(new RhiBufferDesc(sz, RhiBufferUsage.UnorderedAccess | RhiBufferUsage.ShaderResource, RhiHeapType.Default, (uint)Unsafe.SizeOf<ShipInst>()));
             _args = rhi.CreateBuffer(new RhiBufferDesc(64, RhiBufferUsage.UnorderedAccess | RhiBufferUsage.IndirectArgument, RhiHeapType.Default, 20));
-            _cb = rhi.CreateBuffer(new RhiBufferDesc(256, RhiBufferUsage.Constant, RhiHeapType.Upload));
 
             var clearCs = compiler.Compile(new ShaderCompileRequest("FleetClear", Hlsl, "ClearCS", ShaderStage.Compute));
             var cullCs = compiler.Compile(new ShaderCompileRequest("FleetCull", Hlsl, "CullCS", ShaderStage.Compute));
@@ -521,7 +519,11 @@ public static class EveFleetBenchmarkRunner
 
         public void Execute(RenderGraphContext ctx)
         {
-            // Sync live ECS orbital positions into upload buffer (0 B alloc)
+            int slot = (int)(ctx.FrameIndex % 3UL);
+            RhiBufferHandle allBuf = _all[slot];
+            RhiBufferHandle cbBuf = _cb[slot];
+
+            // Sync live ECS orbital positions into per-frame-slot upload buffer (0 B alloc)
             if (_world is not null)
             {
                 var table = _world.Table<OrbitShip>();
@@ -533,7 +535,7 @@ public static class EveFleetBenchmarkRunner
                     Vector3 p = pos[ents[i].SlotIndex];
                     _staging[i].PosRadius = new Vector4(p.X, p.Y, p.Z, 1.0f);
                 }
-                ctx.Device.UploadBufferData<ShipInst>(_all, _staging);
+                ctx.Device.UploadBufferData<ShipInst>(allBuf, _staging);
             }
 
             var cb = new FleetCb
@@ -542,7 +544,7 @@ public static class EveFleetBenchmarkRunner
                 Total = (uint)shipCount,
                 IndexCount = _indexCount
             };
-            ctx.Device.UploadBufferData(_cb, MemoryMarshal.CreateReadOnlySpan(ref cb, 1));
+            ctx.Device.UploadBufferData(cbBuf, MemoryMarshal.CreateReadOnlySpan(ref cb, 1));
 
             var cmd = ctx.CommandList;
             if (ctx.FrameIndex > 1)
@@ -553,13 +555,13 @@ public static class EveFleetBenchmarkRunner
             }
 
             cmd.SetPipeline(_clearPso);
-            cmd.SetConstantBuffer(1, _cb);
+            cmd.SetConstantBuffer(1, cbBuf);
             cmd.SetUnorderedAccessBuffer(6, _args);
             cmd.Dispatch(1, 1, 1);
 
             cmd.SetPipeline(_cullPso);
-            cmd.SetConstantBuffer(1, _cb);
-            cmd.SetShaderResourceBuffer(2, _all);
+            cmd.SetConstantBuffer(1, cbBuf);
+            cmd.SetShaderResourceBuffer(2, allBuf);
             cmd.SetUnorderedAccessBuffer(5, _vis);
             cmd.SetUnorderedAccessBuffer(6, _args);
             cmd.Dispatch((uint)((shipCount + 63) / 64), 1, 1);
@@ -573,7 +575,7 @@ public static class EveFleetBenchmarkRunner
             cmd.SetScissor(new RhiScissorRect(0, 0, (int)width, (int)height));
             cmd.SetRenderTargets(_rt, ctx.GetTexture(_depth));
             cmd.SetPipeline(_drawPso);
-            cmd.SetConstantBuffer(1, _cb);
+            cmd.SetConstantBuffer(1, cbBuf);
             cmd.SetShaderResourceBuffer(2, _vis);
             cmd.SetVertexBuffer(0, _vb, (uint)Unsafe.SizeOf<AibouVertex>());
             cmd.SetIndexBuffer(_ib, RhiFormat.R32_UInt);
@@ -587,10 +589,13 @@ public static class EveFleetBenchmarkRunner
             rhi.DestroyPipeline(_drawPso);
             rhi.DestroyBuffer(_vb);
             rhi.DestroyBuffer(_ib);
-            rhi.DestroyBuffer(_all);
+            for (int i = 0; i < 3; i++)
+            {
+                if (_all[i].IsValid) rhi.DestroyBuffer(_all[i]);
+                if (_cb[i].IsValid) rhi.DestroyBuffer(_cb[i]);
+            }
             rhi.DestroyBuffer(_vis);
             rhi.DestroyBuffer(_args);
-            rhi.DestroyBuffer(_cb);
         }
     }
 }

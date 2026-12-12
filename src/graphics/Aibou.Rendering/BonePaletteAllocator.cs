@@ -7,13 +7,19 @@ namespace Aibou.Rendering;
 internal sealed class BonePaletteAllocator : IDisposable
 {
     internal const int MaxBonesPerUpload = 512;
-    private const int MaxSkinnedPalettesPerFrame = 256;
-    private const ulong BonePaletteStrideBytes = (ulong)(MaxBonesPerUpload * 64);
+    internal const int MaxSkinnedPalettesPerFrame = 256;
+    internal const ulong BonePaletteStrideBytes = (ulong)(MaxBonesPerUpload * 64);
+    private const int DirectTableCapacity = 1024;
     private readonly IRhiDevice _device;
     private readonly Matrix4x4[] _identityBones = new Matrix4x4[MaxBonesPerUpload];
     private readonly RhiBufferHandle[] _currBoneBuffers = new RhiBufferHandle[3];
     private readonly RhiBufferHandle[] _prevBoneBuffers = new RhiBufferHandle[3];
-    private readonly DeformationHandle[] _frameSkinHandles = new DeformationHandle[MaxSkinnedPalettesPerFrame];
+    private readonly int[] _handleToSlot = new int[DirectTableCapacity];
+    private readonly uint[] _handleToFrameTag = new uint[DirectTableCapacity];
+    private readonly DeformationHandle[] _overflowHandles = new DeformationHandle[MaxSkinnedPalettesPerFrame];
+    private readonly int[] _overflowSlots = new int[MaxSkinnedPalettesPerFrame];
+    private int _overflowCount;
+    private uint _frameTag;
     private int _frameSkinCursor;
     private int _currentFrameSlot;
     internal int UniqueSkinnedPalettesLastFrame => _frameSkinCursor;
@@ -47,7 +53,14 @@ internal sealed class BonePaletteAllocator : IDisposable
     {
         _currentFrameSlot = slot;
         _frameSkinCursor = 0;
+        _overflowCount = 0;
         SkinnedDrawsDroppedLastFrame = 0;
+        _frameTag++;
+        if (_frameTag == 0)
+        {
+            Array.Clear(_handleToFrameTag);
+            _frameTag = 1;
+        }
     }
 
     internal void DropDraw() => SkinnedDrawsDroppedLastFrame++;
@@ -65,15 +78,37 @@ internal sealed class BonePaletteAllocator : IDisposable
 
     private ulong GetBonePaletteOffsetCore(DeformationHandle handle, in DeformationFrameData data)
     {
-        for (int i = 0; i < _frameSkinCursor; i++)
-            if (_frameSkinHandles[i] == handle)
-                return (ulong)i * BonePaletteStrideBytes;
+        uint idx = handle.Value;
+        if (idx < (uint)_handleToSlot.Length)
+        {
+            if (_handleToFrameTag[idx] == _frameTag)
+                return (ulong)_handleToSlot[idx] * BonePaletteStrideBytes;
+
+            if (_frameSkinCursor >= MaxSkinnedPalettesPerFrame)
+                return ulong.MaxValue;
+
+            int slot = _frameSkinCursor++;
+            _handleToSlot[idx] = slot;
+            _handleToFrameTag[idx] = _frameTag;
+            return UploadPalette(slot, in data);
+        }
+
+        for (int i = 0; i < _overflowCount; i++)
+            if (_overflowHandles[i] == handle)
+                return (ulong)_overflowSlots[i] * BonePaletteStrideBytes;
 
         if (_frameSkinCursor >= MaxSkinnedPalettesPerFrame)
             return ulong.MaxValue;
 
-        int slot = _frameSkinCursor++;
-        _frameSkinHandles[slot] = handle;
+        int overflowSlot = _frameSkinCursor++;
+        _overflowHandles[_overflowCount] = handle;
+        _overflowSlots[_overflowCount] = overflowSlot;
+        _overflowCount++;
+        return UploadPalette(overflowSlot, in data);
+    }
+
+    private ulong UploadPalette(int slot, in DeformationFrameData data)
+    {
         ulong offset = (ulong)slot * BonePaletteStrideBytes;
         int count = System.Math.Min(data.CurrentBoneMatrices.Length, MaxBonesPerUpload);
         _device.UploadBufferData(_currBoneBuffers[_currentFrameSlot], data.CurrentBoneMatrices[..count], offset);

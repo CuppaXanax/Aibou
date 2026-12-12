@@ -45,6 +45,8 @@ namespace Aibou.Rhi.D3D12;
 internal unsafe struct BufferEntry
 {
     public ID3D12Resource* Resource;
+    public void* MappedPtr;
+    public ulong GpuVirtualAddress;
     public ulong SizeBytes;
     public RhiHeapType HeapType;
     public RhiBufferUsage Usage;

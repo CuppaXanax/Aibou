@@ -17,6 +17,15 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
     private ID3D12GraphicsCommandList6* _native6;
     internal bool IsOpen;
     private RhiPipelineKind? _boundKind;
+    private RhiPipelineHandle _boundPipeline;
+    private D3D_PRIMITIVE_TOPOLOGY _boundTopology;
+    private RhiBufferHandle _boundVb;
+    private uint _boundVbSlot = uint.MaxValue;
+    private uint _boundVbOffset;
+    private uint _boundVbStride;
+    private RhiBufferHandle _boundIb;
+    private RhiFormat _boundIbFormat;
+    private uint _boundIbOffset;
 
     public RhiQueueType QueueType { get; }
 
@@ -61,6 +70,15 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
         Marshal.ThrowExceptionForHR(hr);
         IsOpen = true;
         _boundKind = null;
+        _boundPipeline = RhiPipelineHandle.Invalid;
+        _boundTopology = D3D_PRIMITIVE_TOPOLOGY.D3D_PRIMITIVE_TOPOLOGY_UNDEFINED;
+        _boundVb = RhiBufferHandle.Invalid;
+        _boundVbSlot = uint.MaxValue;
+        _boundVbOffset = 0;
+        _boundVbStride = 0;
+        _boundIb = RhiBufferHandle.Invalid;
+        _boundIbFormat = default;
+        _boundIbOffset = 0;
 
         if (QueueType != RhiQueueType.Transfer)
         {
@@ -212,6 +230,9 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
 
     public void SetPipeline(RhiPipelineHandle pipeline)
     {
+        if (pipeline == _boundPipeline) return;
+        _boundPipeline = pipeline;
+
         var entry = _device.GetPipeline(pipeline);
         Native->SetPipelineState(entry.Pso);
 
@@ -237,9 +258,10 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
         }
 
         _boundKind = entry.Kind;
-        if (entry.Kind == RhiPipelineKind.Graphics)
+        if (entry.Kind == RhiPipelineKind.Graphics && entry.Topology != _boundTopology)
         {
             Native->IASetPrimitiveTopology(entry.Topology);
+            _boundTopology = entry.Topology;
         }
     }
 
@@ -297,10 +319,17 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
 
     public void SetVertexBuffer(uint slot, RhiBufferHandle buffer, uint strideBytes, uint offsetBytes = 0)
     {
-        var info = _device.GetBufferInfo(buffer);
+        if (slot == _boundVbSlot && buffer == _boundVb && offsetBytes == _boundVbOffset && strideBytes == _boundVbStride)
+            return;
+        _boundVbSlot = slot;
+        _boundVb = buffer;
+        _boundVbOffset = offsetBytes;
+        _boundVbStride = strideBytes;
+
+        ref readonly var info = ref _device.GetBufferInfo(buffer);
         var vbv = new D3D12_VERTEX_BUFFER_VIEW
         {
-            BufferLocation = info.Resource->GetGPUVirtualAddress() + offsetBytes,
+            BufferLocation = info.GpuVirtualAddress + offsetBytes,
             SizeInBytes = (uint)(info.SizeBytes - offsetBytes),
             StrideInBytes = strideBytes
         };
@@ -309,10 +338,16 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
 
     public void SetIndexBuffer(RhiBufferHandle buffer, RhiFormat format = RhiFormat.R32_UInt, uint offsetBytes = 0)
     {
-        var info = _device.GetBufferInfo(buffer);
+        if (buffer == _boundIb && format == _boundIbFormat && offsetBytes == _boundIbOffset)
+            return;
+        _boundIb = buffer;
+        _boundIbFormat = format;
+        _boundIbOffset = offsetBytes;
+
+        ref readonly var info = ref _device.GetBufferInfo(buffer);
         var ibv = new D3D12_INDEX_BUFFER_VIEW
         {
-            BufferLocation = info.Resource->GetGPUVirtualAddress() + offsetBytes,
+            BufferLocation = info.GpuVirtualAddress + offsetBytes,
             SizeInBytes = (uint)(info.SizeBytes - offsetBytes),
             Format = D3D12RhiDevice.ToDxgiFormat(format)
         };

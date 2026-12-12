@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Aibou.Core.Memory;
@@ -137,6 +138,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
     public bool HasSwapChain => _swapChain != null;
     public RhiFormat BackBufferFormat => RhiFormat.R8G8B8A8_UNorm;
     public double LastGpuFrameTimeMs { get; private set; }
+    public double LastFrameFenceWaitMs { get; private set; }
     public ulong LastFrameUploadBytes { get; private set; }
     public ReadOnlySpan<GpuPassTiming> GetLastGpuPassTimings() => _lastGpuPassTimings.AsSpan(0, _lastGpuPassCount);
     public int PendingDeferredReleases => _deferredReleaseCount;
@@ -944,6 +946,14 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
             : D3D12_RESOURCE_FLAG_NONE;
 
         ID3D12Resource* res = CreateRawBufferResource(alignedSize, heapType, initialState, flags);
+        ulong gpuVa = res->GetGPUVirtualAddress();
+        void* mappedPtr = null;
+        if (desc.HeapType == RhiHeapType.Upload)
+        {
+            var emptyRange = new D3D12_RANGE { Begin = 0, End = 0 };
+            Marshal.ThrowExceptionForHR(res->Map(0, &emptyRange, &mappedPtr));
+        }
+
         BindlessDescriptorIndex bindless = BindlessDescriptorIndex.Invalid;
 
         if ((desc.Usage & RhiBufferUsage.ShaderResource) != 0 && desc.StructureStrideBytes > 0)
@@ -968,6 +978,8 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         _buffers[id] = new BufferEntry
         {
             Resource = res,
+            MappedPtr = mappedPtr,
+            GpuVirtualAddress = gpuVa,
             SizeBytes = alignedSize,
             HeapType = desc.HeapType,
             Usage = desc.Usage,
@@ -989,9 +1001,15 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         if (!entry.Active) return;
         if (entry.Resource != null)
         {
+            if (entry.MappedPtr != null)
+            {
+                entry.Resource->Unmap(0, null);
+                entry.MappedPtr = null;
+            }
             EnqueueDeferredRelease((IUnknown*)entry.Resource);
             entry.Resource = null;
         }
+        entry.GpuVirtualAddress = 0;
         _budgets?.RecordRelease(
             entry.HeapType == RhiHeapType.Upload ? MemoryDomain.GpuUpload : MemoryDomain.GpuResident,
             (long)entry.SizeBytes);
@@ -1007,14 +1025,10 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
 
         if (entry.HeapType == RhiHeapType.Upload)
         {
-            void* mapped = null;
-            var readRange = new D3D12_RANGE { Begin = 0, End = 0 };
-            Marshal.ThrowExceptionForHR(entry.Resource->Map(0, &readRange, &mapped));
             fixed (T* src = data)
             {
-                Buffer.MemoryCopy(src, (byte*)mapped + dstOffsetBytes, (long)(entry.SizeBytes - dstOffsetBytes), (long)byteCount);
+                Buffer.MemoryCopy(src, (byte*)entry.MappedPtr + dstOffsetBytes, (long)(entry.SizeBytes - dstOffsetBytes), (long)byteCount);
             }
-            entry.Resource->Unmap(0, null);
         }
         else
         {
@@ -1514,8 +1528,14 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         ulong waitVal = _frameFenceValues[_frameSlot];
         if (waitVal != 0 && _fence->GetCompletedValue() < waitVal)
         {
+            long waitStart = Stopwatch.GetTimestamp();
             Marshal.ThrowExceptionForHR(_fence->SetEventOnCompletion(waitVal, _fenceEvent));
             Windows.WaitForSingleObject(_fenceEvent, Windows.INFINITE);
+            LastFrameFenceWaitMs = (Stopwatch.GetTimestamp() - waitStart) * 1000.0 / Stopwatch.Frequency;
+        }
+        else
+        {
+            LastFrameFenceWaitMs = 0.0;
         }
 
         // Retire any COM resources whose GPU work has completed
@@ -1759,7 +1779,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
 
     internal ID3D12Resource* GetBufferResource(RhiBufferHandle h) => _buffers[h.Value].Resource;
     internal ref readonly BufferEntry GetBufferInfo(RhiBufferHandle h) => ref _buffers[h.Value];
-    internal ulong GetBufferGpuAddress(RhiBufferHandle h) => _buffers[h.Value].Resource->GetGPUVirtualAddress();
+    internal ulong GetBufferGpuAddress(RhiBufferHandle h) => _buffers[h.Value].GpuVirtualAddress;
     internal ID3D12Resource* GetTextureResource(RhiTextureHandle h) => _textures[h.Value].Resource;
     internal RhiFormat GetTextureFormat(RhiTextureHandle h) => _textures[h.Value].Format;
     internal D3D12_CPU_DESCRIPTOR_HANDLE GetRtvHandle(RhiTextureHandle h) => GetRtvCpuHandle(_textures[h.Value].RtvIndex);
