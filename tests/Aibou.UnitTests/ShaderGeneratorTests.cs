@@ -551,15 +551,18 @@ public sealed class ShaderGeneratorTests
     [Fact]
     public void OptionalPostShaders_GenerateBloomFxaaAndRetroFeedbackInBothLanguages()
     {
-        foreach (string name in new[] { "AibouPost", "AibouBloom", "AibouRetroPost" })
+        foreach (string name in new[] { "AibouPost", "AibouBloom", "AibouRetroPost", "AibouFxaa" })
         {
             Assert.True(GeneratedShaderRegistry.TryGetModule(name, out GeneratedShaderModule? module));
             Assert.NotNull(module!.Wgsl);
             Assert.NotEmpty(module.Hlsl!);
         }
         Assert.True(GeneratedShaderRegistry.TryGetModule("AibouPost", out GeneratedShaderModule? post));
-        Assert.Contains("SampleFxaa", post!.Hlsl, StringComparison.Ordinal);
-        Assert.Contains("SampleFxaa", post.Wgsl!, StringComparison.Ordinal);
+        Assert.DoesNotContain("SampleFxaa", post!.Hlsl, StringComparison.Ordinal);
+        Assert.DoesNotContain("SampleFxaa", post.Wgsl!, StringComparison.Ordinal);
+        Assert.True(GeneratedShaderRegistry.TryGetModule("AibouFxaa", out GeneratedShaderModule? fxaa));
+        Assert.Contains("SampleLdr", fxaa!.Hlsl, StringComparison.Ordinal);
+        Assert.Contains("SampleLdr", fxaa.Wgsl!, StringComparison.Ordinal);
         Assert.Contains("BloomIntensity", post.Hlsl, StringComparison.Ordinal);
         Assert.Contains("BloomIntensity", post.Wgsl!, StringComparison.Ordinal);
         Assert.True(post.Hlsl!.IndexOf("LinearToSrgb(mapped)", StringComparison.Ordinal) <
@@ -568,7 +571,7 @@ public sealed class ShaderGeneratorTests
         Assert.True(GeneratedShaderRegistry.TryGetModule("AibouBloom", out GeneratedShaderModule? bloom));
         Assert.Contains("SoftKnee", bloom!.Hlsl, StringComparison.Ordinal);
         Assert.Contains("KarisWeight", bloom.Hlsl, StringComparison.Ordinal);
-        Assert.Contains("0.5", bloom.Wgsl!, StringComparison.Ordinal);
+        Assert.Contains("w4", bloom.Wgsl!, StringComparison.Ordinal);
         Assert.True(GeneratedShaderRegistry.TryGetModule("AibouRetroPost", out GeneratedShaderModule? retro));
         Assert.Contains("ApplyOrderedBayer4x4Dither", post.Wgsl!, StringComparison.Ordinal);
         Assert.DoesNotContain("ApplyOrderedBayer4x4Dither", retro!.Wgsl!, StringComparison.Ordinal);
@@ -682,7 +685,7 @@ public sealed class ShaderGeneratorTests
         Assert.True(np.ExitCode == 0, $"naga failed for RetroAffineDims.wgsl: {nagaErr}\n{wgsl}");
 
         // Validate built-in and optional post-process WGSL with naga.
-        foreach (string modName in new[] { "AibouIntegerUpscale", "AibouSprite", "AibouSpriteUInt", "AibouPost", "EdgeOutline", "AibouBloom", "AibouRetroPost" })
+        foreach (string modName in new[] { "AibouIntegerUpscale", "AibouSprite", "AibouSpriteUInt", "AibouPost", "EdgeOutline", "AibouBloom", "AibouRetroPost", "AibouFxaa" })
         {
             Assert.True(Aibou.Shaders.Generated.GeneratedShaderRegistry.TryGetModule(modName, out GeneratedShaderModule? mod));
             Assert.False(string.IsNullOrEmpty(mod!.Wgsl));

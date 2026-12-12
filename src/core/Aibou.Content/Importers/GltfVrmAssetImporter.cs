@@ -158,6 +158,18 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
                     {
                         humanoidMap[nodeIdxEl.GetInt32()] = prop.Name;
                     }
+                    if (root.TryGetProperty("extensions", out extEl) &&
+                        extEl.TryGetProperty("VRM", out var vrm0El) &&
+                        vrm0El.TryGetProperty("humanoid", out var vrm0Humanoid) &&
+                        vrm0Humanoid.TryGetProperty("humanBones", out var vrm0Bones))
+                    {
+                        foreach (var bone in vrm0Bones.EnumerateArray())
+                        {
+                            if (bone.TryGetProperty("node", out var node) &&
+                                bone.TryGetProperty("bone", out var name))
+                                humanoidMap[node.GetInt32()] = name.GetString() ?? string.Empty;
+                        }
+                    }
                 }
             }
 
@@ -182,6 +194,8 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
         if (root.TryGetProperty("skins", out var skinsEl) && skinsEl.GetArrayLength() > 0)
         {
             pkg.Skeleton = ParseSkeleton(root, skinsEl[0], binBytes.Span, humanoidMap);
+            foreach (AibouMesh mesh in pkg.Meshes)
+                mesh.HeadBoneIndex = pkg.Skeleton.HeadBoneIndex;
         }
 
         // 5. Parse Animations (skeletal TRS + morph weights)
@@ -407,7 +421,19 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
             };
         }
 
-        return new AibouSkeleton { Name = "Skeleton", Joints = joints };
+        int headBoneIndex = -1;
+        for (int i = 0; i < joints.Length; i++)
+        {
+            if (string.Equals(joints[i].HumanoidBoneName, "head", StringComparison.OrdinalIgnoreCase))
+            {
+                headBoneIndex = i;
+                break;
+            }
+            if (headBoneIndex < 0 && (string.Equals(joints[i].Name, "head", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(joints[i].Name, "j_bip_c_head", StringComparison.OrdinalIgnoreCase)))
+                headBoneIndex = i;
+        }
+        return new AibouSkeleton { Name = "Skeleton", Joints = joints, HeadBoneIndex = headBoneIndex };
     }
 
     private static AibouAnimationClip ParseAnimation(JsonElement root, JsonElement animEl, ReadOnlySpan<byte> bin)

@@ -76,6 +76,9 @@ public sealed class RendererOptions
     /// <summary>Enables the opt-in edge-aware FXAA post-process; disabled for pixel-identical legacy output.</summary>
     public bool EnableFxaa { get; set; }
 
+    /// <summary>Builds a linear scene-depth copy before opaque shading for depth-offset toon rims and shader graphs.</summary>
+    public bool EnableDepthPrePass { get; set; }
+
     /// <summary>Enables the opt-in Karis-averaged HDR bloom pyramid.</summary>
     public bool EnableBloom { get; set; }
 

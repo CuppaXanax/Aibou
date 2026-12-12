@@ -14,6 +14,7 @@ internal sealed class MainGeometryPass(RendererOptions options) : IRenderPass
     private RenderGraphResourceId _indirectColor;
     private RenderGraphResourceId _normalDepth;
     private RenderGraphResourceId _sceneDepth;
+    private RenderGraphResourceId _depthCopy;
     private RenderGraphResourceId _shadowMap;
     private RenderGraphResourceId _iblAtlas;
     private RenderGraphResourceId _giProbesA;
@@ -31,15 +32,18 @@ internal sealed class MainGeometryPass(RendererOptions options) : IRenderPass
         uint width = options.RenderWidth;
         uint height = options.RenderHeight;
         _hdrColor = builder.DeclareTransientTexture("HdrColor", new RhiTextureDesc(
-            width, height, RhiFormat.R16G16B16A16_Float, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "HdrColor"));
+            width, height, RhiFormat.R16G16B16A16_Float, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource | RhiTextureUsage.CopySrc, DebugName: "HdrColor"));
         _motionVectors = builder.DeclareTransientTexture("MotionVectors", new RhiTextureDesc(
             width, height, RhiFormat.R16G16_Float, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "MotionVectors"));
         _indirectColor = builder.DeclareTransientTexture("IndirectColor", new RhiTextureDesc(
             width, height, RhiFormat.R16G16B16A16_Float, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "IndirectColor"));
         _normalDepth = builder.DeclareTransientTexture("NormalDepth", new RhiTextureDesc(
             width, height, RhiFormat.R16G16B16A16_Float, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "NormalDepth"));
-        _sceneDepth = builder.DeclareTransientTexture("SceneDepth", new RhiTextureDesc(
-            width, height, RhiFormat.D24_UNorm_S8_UInt, RhiTextureUsage.DepthStencil, DebugName: "SceneDepth"));
+        _sceneDepth = options.EnableDepthPrePass ? builder.FindTexture("SceneDepth")
+            : builder.DeclareTransientTexture("SceneDepth", new RhiTextureDesc(
+                width, height, RhiFormat.D24_UNorm_S8_UInt, RhiTextureUsage.DepthStencil, DebugName: "SceneDepth"));
+        _depthCopy = builder.FindTexture("SceneDepthCopy");
+        if (_depthCopy.IsValid) builder.UseTexture(_depthCopy, RhiResourceState.ShaderResource);
 
         builder.UseTexture(_hdrColor, RhiResourceState.RenderTarget);
         builder.UseTexture(_motionVectors, RhiResourceState.RenderTarget);
@@ -84,13 +88,13 @@ internal sealed class MainGeometryPass(RendererOptions options) : IRenderPass
         uint w = ctx.Renderer.Options.RenderWidth;
         uint h = ctx.Renderer.Options.RenderHeight;
 
-        ctx.Renderer.BindMainLightingResources(ctx.CommandList, shadow, ibl, gi);
+        ctx.Renderer.BindMainLightingResources(ctx.CommandList, shadow, ibl, gi, ctx.GetTexture(_depthCopy));
         ctx.Renderer.SetMainRenderTargets(ctx.CommandList, hdr, mv, indirect, normalDepth, depth);
         ctx.CommandList.ClearRenderTarget(hdr, options.EnableSky ? Color4.Transparent : Color4.CornflowerBlue);
         ctx.CommandList.ClearRenderTarget(mv, Color4.Transparent);
         ctx.CommandList.ClearRenderTarget(indirect, Color4.Transparent);
         ctx.CommandList.ClearRenderTarget(normalDepth, Color4.Transparent);
-        if (!ctx.Scene.PreserveMainDepthStencil)
+        if (!ctx.Scene.PreserveMainDepthStencil && !options.EnableDepthPrePass)
         {
             ctx.CommandList.ClearDepthStencil(depth, 1.0f, 0);
         }
@@ -126,7 +130,7 @@ internal sealed class MainGeometryPass(RendererOptions options) : IRenderPass
             if (v > 0)
             {
                 ctx.Renderer.SetMainRenderTargets(ctx.CommandList, hdr, mv, indirect, normalDepth, depth);
-                ctx.Renderer.BindMainLightingTextures(ctx.CommandList, shadow, ibl, gi);
+                ctx.Renderer.BindMainLightingTextures(ctx.CommandList, shadow, ibl, gi, ctx.GetTexture(_depthCopy));
             }
             ctx.Renderer.ExecuteViewDraws(ctx, in view, viewBit: 1u << v, shadowOnly: false);
             if (options.EnableSky)

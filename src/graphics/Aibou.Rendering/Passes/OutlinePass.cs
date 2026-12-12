@@ -11,6 +11,7 @@ internal sealed class OutlinePass : IRenderPass
     private RenderGraphResourceId _indirectColor;
     private RenderGraphResourceId _normalDepth;
     private RenderGraphResourceId _sceneDepth;
+    private RenderGraphResourceId _shadowMap;
 
     /// <summary>The render graph pass name.</summary>
     public string Name => "OutlinePass";
@@ -30,11 +31,13 @@ internal sealed class OutlinePass : IRenderPass
         _indirectColor = builder.FindTexture("IndirectColor");
         _normalDepth = builder.FindTexture("NormalDepth");
         _sceneDepth = builder.FindTexture("SceneDepth");
+        _shadowMap = builder.FindTexture("ShadowMap");
         builder.UseTexture(_hdrColor, RhiResourceState.RenderTarget);
         builder.UseTexture(_motionVectors, RhiResourceState.RenderTarget);
         builder.UseTexture(_indirectColor, RhiResourceState.RenderTarget);
         builder.UseTexture(_normalDepth, RhiResourceState.RenderTarget);
         builder.UseTexture(_sceneDepth, RhiResourceState.DepthWrite);
+        builder.UseTexture(_shadowMap, RhiResourceState.ShaderResource);
     }
 
     /// <summary>Draws opted-in opaque meshes into the HDR target.</summary>

@@ -122,7 +122,10 @@ public sealed class SpriteBatch
         Vector2 origin = default,
         Vector2? scale = null,
         SpriteFlip flip = SpriteFlip.None,
-        float depth = 0f)
+        float depth = 0f,
+        int? paletteRow = null,
+        byte? paletteIndexOffset = null,
+        bool? index0Transparent = null)
     {
         EnsureInBegin();
 
@@ -180,7 +183,10 @@ public sealed class SpriteBatch
             tint,
             depth,
             texture.PaletteTexture,
-            texture.IndexFormat == RhiFormat.R8_UInt);
+            texture.IndexFormat == RhiFormat.R8_UInt,
+            paletteRow ?? texture.PaletteRow,
+            paletteIndexOffset ?? texture.PaletteIndexOffset,
+            index0Transparent ?? texture.Index0Transparent);
     }
 
     /// <summary>
@@ -436,6 +442,7 @@ public sealed class SpriteBatch
                 {
                     ref readonly SpriteDrawCommand draw = ref _commands[_sortKeys[i].CommandIndex];
                     AppendSegment(draw.Texture, draw.PaletteTexture, draw.IntegerIndices,
+                        draw.PaletteRow, draw.PaletteIndexOffset, draw.Index0Transparent,
                         quadCursor + i, group.SortMode, ref segStart, ref segCount);
                 }
             }
@@ -445,6 +452,7 @@ public sealed class SpriteBatch
                 {
                     ref readonly SpriteDrawCommand draw = ref _commands[group.StartCommand + i];
                     AppendSegment(draw.Texture, draw.PaletteTexture, draw.IntegerIndices,
+                        draw.PaletteRow, draw.PaletteIndexOffset, draw.Index0Transparent,
                         quadCursor + i, group.SortMode, ref segStart, ref segCount);
                 }
             }
@@ -458,7 +466,8 @@ public sealed class SpriteBatch
                 else if (s > 0 && _segments[s - 1].IntegerIndices)
                     cmd.SetPipeline(pso);
                 batcher.DrawSegment(cmd, seg.Texture, seg.PaletteTexture, seg.IntegerIndices,
-                    invWBits, invHBits, samplerMode, seg.StartQuad, seg.QuadCount);
+                    invWBits, invHBits, samplerMode, seg.StartQuad, seg.QuadCount,
+                    seg.PaletteRow, seg.PaletteIndexOffset, seg.Index0Transparent);
             }
 
             quadCursor += count;
@@ -481,7 +490,10 @@ public sealed class SpriteBatch
         WriteVertices(cmd, outQuad);
         if (mode != SpriteSortMode.Immediate && segmentCount > 0 && _segments[segmentCount - 1].Texture == cmd.Texture
             && _segments[segmentCount - 1].PaletteTexture == cmd.PaletteTexture
-            && _segments[segmentCount - 1].IntegerIndices == cmd.IntegerIndices)
+            && _segments[segmentCount - 1].IntegerIndices == cmd.IntegerIndices
+            && _segments[segmentCount - 1].PaletteRow == cmd.PaletteRow
+            && _segments[segmentCount - 1].PaletteIndexOffset == cmd.PaletteIndexOffset
+            && _segments[segmentCount - 1].Index0Transparent == cmd.Index0Transparent)
         {
             _segments[segmentCount - 1].QuadCount++;
         }
@@ -492,6 +504,9 @@ public sealed class SpriteBatch
                 Texture = cmd.Texture,
                 PaletteTexture = cmd.PaletteTexture,
                 IntegerIndices = cmd.IntegerIndices,
+                PaletteRow = cmd.PaletteRow,
+                PaletteIndexOffset = cmd.PaletteIndexOffset,
+                Index0Transparent = cmd.Index0Transparent,
                 StartQuad = outQuad,
                 QuadCount = 1
             };
@@ -500,11 +515,15 @@ public sealed class SpriteBatch
     }
 
     private void AppendSegment(RhiTextureHandle tex, RhiTextureHandle palette, bool integerIndices,
+        int paletteRow, byte paletteIndexOffset, bool index0Transparent,
         int quadIndex, SpriteSortMode mode, ref int segStart, ref int segCount)
     {
         if (mode != SpriteSortMode.Immediate && segCount > 0 && _segments[segCount - 1].Texture == tex
             && _segments[segCount - 1].PaletteTexture == palette
-            && _segments[segCount - 1].IntegerIndices == integerIndices)
+            && _segments[segCount - 1].IntegerIndices == integerIndices
+            && _segments[segCount - 1].PaletteRow == paletteRow
+            && _segments[segCount - 1].PaletteIndexOffset == paletteIndexOffset
+            && _segments[segCount - 1].Index0Transparent == index0Transparent)
         {
             _segments[segCount - 1].QuadCount++;
         }
@@ -515,6 +534,9 @@ public sealed class SpriteBatch
                 Texture = tex,
                 PaletteTexture = palette,
                 IntegerIndices = integerIndices,
+                PaletteRow = paletteRow,
+                PaletteIndexOffset = paletteIndexOffset,
+                Index0Transparent = index0Transparent,
                 StartQuad = quadIndex,
                 QuadCount = 1
             };
@@ -542,7 +564,10 @@ public sealed class SpriteBatch
         Color4 color,
         float depth,
         RhiTextureHandle paletteTexture = default,
-        bool integerIndices = false)
+        bool integerIndices = false,
+        int paletteRow = 0,
+        byte paletteIndexOffset = 0,
+        bool index0Transparent = true)
     {
         if (_commandCount >= MaxSprites)
         {
@@ -595,6 +620,9 @@ public sealed class SpriteBatch
             Texture = texture,
             PaletteTexture = paletteTexture,
             IntegerIndices = integerIndices,
+            PaletteRow = paletteRow,
+            PaletteIndexOffset = paletteIndexOffset,
+            Index0Transparent = index0Transparent,
             Depth = depth,
             Sequence = _sequenceCounter++
         };

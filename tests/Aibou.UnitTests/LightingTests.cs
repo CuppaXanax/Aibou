@@ -36,7 +36,7 @@ public sealed class LightingTests
     [Fact]
     public void LightingConstantBlock_Layout_MatchesHlslAndWgsl()
     {
-        Assert.Equal(672, Unsafe.SizeOf<LightingConstantBlock>());
+        Assert.Equal(688, Unsafe.SizeOf<LightingConstantBlock>());
         Assert.Equal(1424, Unsafe.SizeOf<FrameConstantBlock>());
         Assert.Equal(1408, (int)Marshal.OffsetOf<FrameConstantBlock>(nameof(FrameConstantBlock.ScreenParams)));
 
@@ -59,6 +59,7 @@ public sealed class LightingTests
         Assert.Equal(624, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.GiGridDims)));
         Assert.Equal(640, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.TexIndices)));
         Assert.Equal(656, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.RsmTexIndices)));
+        Assert.Equal(672, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.SceneDepthTex)));
 
         string[] expectedFields =
         [
@@ -80,7 +81,8 @@ public sealed class LightingTests
             "GiGridOrigin",
             "GiGridDims",
             "TexIndices",
-            "RsmTexIndices"
+            "RsmTexIndices",
+            "SceneDepthTex"
         ];
 
         string mainWgsl = BuiltInShaders.MainSceneWgsl;
@@ -643,11 +645,11 @@ public sealed class LightingTests
         Assert.Contains("'fullscreen'", js, StringComparison.Ordinal);
         Assert.Contains("case 8:", js, StringComparison.Ordinal);
 
-        // Verify lightingGroup2Layout has 5 entries (binding 0..4)
+        // Verify lightingGroup2Layout has 6 entries (binding 0..5).
         var layoutMatch = Regex.Match(js, @"lightingGroup2Layout\s*=\s*gpuDevice\.createBindGroupLayout\(\{\s*entries:\s*\[(?<body>.*?)\],?\s*\}\);", RegexOptions.Singleline);
         Assert.True(layoutMatch.Success, "lightingGroup2Layout definition not found in aibou-webgpu.js.");
         int entryCount = Regex.Matches(layoutMatch.Groups["body"].Value, @"binding:\s*\d+").Count;
-        Assert.Equal(5, entryCount);
+        Assert.Equal(6, entryCount);
 
         // Verify 4 color formats supported in main pipeline creation
         Assert.Contains("colorFormat3", js, StringComparison.Ordinal);

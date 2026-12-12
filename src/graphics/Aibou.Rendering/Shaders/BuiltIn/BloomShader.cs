@@ -62,13 +62,14 @@ internal static partial class BloomShader
                 Float3 q1 = (b + c + e + f) * 0.25f;
                 Float3 q2 = (d + e + g + h) * 0.25f;
                 Float3 q3 = (e + f + h + i) * 0.25f;
+                Float3 q4 = (j + k + l + m) * 0.25f;
                 float w0 = KarisWeight(q0);
                 float w1 = KarisWeight(q1);
                 float w2 = KarisWeight(q2);
                 float w3 = KarisWeight(q3);
-                result = (q0 * w0 + q1 * w1 + q2 * w2 + q3 * w3)
-                    * (0.5f / Max(w0 + w1 + w2 + w3, 1e-4f))
-                    + (j + k + l + m) * 0.125f;
+                float w4 = KarisWeight(q4);
+                result = (q0 * w0 + q1 * w1 + q2 * w2 + q3 * w3 + q4 * (4.0f * w4))
+                    / Max(w0 + w1 + w2 + w3 + 4.0f * w4, 1e-4f);
             }
             else
             {

@@ -44,6 +44,19 @@ internal static partial class PbrModule
         return diffuseIrr;
     }
 
+    /// <summary>Evaluates direction-independent sky and probe L0 irradiance, using the sky gradient average when unbaked.</summary>
+    /// <param name="worldPos">The world-space position of the shaded point.</param>
+    /// <returns>The flat diffuse irradiance.</returns>
+    internal static Float3 EvaluateFlatDiffuseIrradiance(Float3 worldPos)
+    {
+        Float3 diffuseIrr = (lightingConst.TexIndices.w & 2u) != 0u
+            ? Max(lightingConst.SkySh9[0].xyz * 0.28209479f, new Float3(0.0f))
+            : new Float3(0.22f, 0.25f, 0.33f) * 3.14159265f;
+        if ((lightingConst.TexIndices.w & 4u) != 0u)
+            diffuseIrr += SampleProbeGi(worldPos, new Float3(0.0f)) * lightingConst.SkyParams.z;
+        return diffuseIrr;
+    }
+
     /// <summary>
     /// Shades a surface with the metallic-roughness model, splitting the result into direct and indirect radiance.
     /// </summary>

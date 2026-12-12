@@ -31,7 +31,8 @@ public static partial class RetroShaderModule
     public static Float4 SampleN64ThreePointLod(GpuTexture2D<Float4> texture, GpuSampler pointSampler, Float2 uv, float lod)
     {
         UInt2 dimensions = texture.GetDimensions();
-        float mipScale = Exp2(Floor(Max(lod, 0.0f)));
+        float mip = Floor(Max(lod, 0.0f));
+        float mipScale = Exp2(mip);
         Float2 size = Max(new Float2((float)dimensions.x, (float)dimensions.y) / mipScale, new Float2(1.0f));
         Float2 position = uv * size - new Float2(0.5f);
         Float2 baseTexel = Floor(position);
@@ -39,16 +40,16 @@ public static partial class RetroShaderModule
         Float2 center = (baseTexel + new Float2(0.5f)) / size;
         Float2 dx = new Float2(1.0f / size.x, 0.0f);
         Float2 dy = new Float2(0.0f, 1.0f / size.y);
-        Float4 xTexel = texture.SampleLevel(pointSampler, center + dx, lod);
-        Float4 yTexel = texture.SampleLevel(pointSampler, center + dy, lod);
+        Float4 xTexel = texture.SampleLevel(pointSampler, center + dx, mip);
+        Float4 yTexel = texture.SampleLevel(pointSampler, center + dy, mip);
         if (fraction.x + fraction.y <= 1.0f)
         {
-            Float4 origin = texture.SampleLevel(pointSampler, center, lod);
+            Float4 origin = texture.SampleLevel(pointSampler, center, mip);
             return origin * (1.0f - fraction.x - fraction.y)
                 + xTexel * fraction.x + yTexel * fraction.y;
         }
 
-        Float4 corner = texture.SampleLevel(pointSampler, center + dx + dy, lod);
+        Float4 corner = texture.SampleLevel(pointSampler, center + dx + dy, mip);
         return corner * (fraction.x + fraction.y - 1.0f)
             + xTexel * (1.0f - fraction.y) + yTexel * (1.0f - fraction.x);
     }

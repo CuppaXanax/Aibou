@@ -56,6 +56,35 @@ public sealed class Wave2RenderGraphAndRetroTests
     }
 
     [Fact]
+    public void DepthPrePassAndLdrFxaa_UseSeparateTargetsWithoutSteadyStateAllocations()
+    {
+        using IAibouHost host = MaterialShaderE2ETests.CreateWarpHost(o =>
+        {
+            o.EnableDepthPrePass = true;
+            o.EnableFxaa = true;
+        });
+        host.Start();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        var mesh = content.RegisterMesh(MaterialShaderE2ETests.CreateVerticalQuad(1.5f, 1.5f));
+        var material = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "PrepassSubject",
+            BaseColorFactor = new Vector4(1f, 0.1f, 0.1f, 1f)
+        });
+        renderer.Scene.Camera = MaterialShaderE2ETests.MakeCamera(new Vector3(0f, 0f, 3f), Vector3.Zero);
+        renderer.Scene.AddInstance(mesh, material, Matrix4x4.Identity);
+        Assert.Contains(renderer.RenderGraphPasses, p => p.Name == "DepthPrePass");
+        Assert.Contains(renderer.RenderGraphPasses, p => p.Name == "FxaaPass");
+        host.RunFrames(4);
+        byte[] image = MaterialShaderE2ETests.ReadBackbuffer(host, out uint width, out uint height);
+        Assert.Equal(width * height * 4, (uint)image.Length);
+        Assert.True(MaterialShaderE2ETests.Pixel(image, width, 64, 64).R > 0);
+        host.RunFrames(30);
+        AllocationGate.AssertZeroTotalAllocations(() => host.RunFrames(1));
+    }
+
+    [Fact]
     public void InternalResolution_RendersSceneAt32AndUpscalesTo128Backbuffer()
     {
         using IAibouHost host = MaterialShaderE2ETests.CreateWarpHost(o =>

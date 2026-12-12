@@ -17,9 +17,13 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
 
     public void Setup(RenderGraphBuilder builder)
     {
-        _hdrColor = builder.FindTexture("RetroColor");
+        _hdrColor = builder.FindTexture("RetroGlow");
         if (!_hdrColor.IsValid) _hdrColor = builder.FindTexture("HdrColor");
-        _backBuffer = options.UseInternalResolution
+        _backBuffer = options.EnableFxaa
+            ? builder.DeclareTransientTexture("LdrTarget", new RhiTextureDesc(options.RenderWidth,
+                options.RenderHeight, RhiFormat.R8G8B8A8_UNorm,
+                RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "LdrTarget"))
+            : options.UseInternalResolution
             ? builder.DeclareTransientTexture("PostTarget", new RhiTextureDesc(options.RenderWidth,
                 options.RenderHeight, outputFormat, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource,
                 DebugName: "PostTarget"))

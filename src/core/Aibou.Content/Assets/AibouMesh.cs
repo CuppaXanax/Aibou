@@ -7,6 +7,8 @@ namespace Aibou.Content.Assets;
 
 public sealed class AibouMesh
 {
+    /// <summary>The head joint index for this mesh's skin, or -1 when unavailable.</summary>
+    public int HeadBoneIndex { get; set; } = -1;
     public string Name { get; init; } = string.Empty;
     public AibouVertex[] Vertices { get; init; } = [];
     public uint[] Indices { get; init; } = [];

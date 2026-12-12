@@ -62,6 +62,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
     private RhiPipelineHandle _edgeOutlinePipeline;
     private RhiPipelineHandle _giUpdatePipeline;
     private RhiPipelineHandle _postPipeline;
+    private RhiPipelineHandle _fxaaPipeline;
     private RhiPipelineHandle _bloomDownPipeline;
     private RhiPipelineHandle _bloomUpPipeline;
     private RhiPipelineHandle _retroPostPipeline;
@@ -198,6 +199,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                 _renderGraph.AddPass(new ReflectiveShadowMapPass(_options.RsmSize));
                 _renderGraph.AddPass(new ProbeGiUpdatePass(this));
             }
+            if (_options.EnableDepthPrePass) _renderGraph.AddPass(new DepthPrePass(_options));
             _renderGraph.AddPass(new MainGeometryPass(_options));
             _renderGraph.AddPass(new OutlinePass());
             if (_options.EnableSsao)
@@ -211,6 +213,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
             if (_options.EnableBloom) _renderGraph.AddPass(new BloomPass(_options));
             if (_options.EnableRetroPost) _renderGraph.AddPass(new RetroPostPass(_options));
             _renderGraph.AddPass(new PostProcessPass(_options, _device.BackBufferFormat));
+            if (_options.EnableFxaa) _renderGraph.AddPass(new FxaaPass(_options, _device.BackBufferFormat));
             if (_options.UseInternalResolution)
             {
                 _integerUpscalePass = new IntegerUpscalePass(_device, "PostTarget",
@@ -278,6 +281,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         var oldEdge = _edgeOutlinePipeline;
         var oldGi = _giUpdatePipeline;
         var oldPost = _postPipeline;
+        var oldFxaa = _fxaaPipeline;
         var oldBloomDown = _bloomDownPipeline;
         var oldBloomUp = _bloomUpPipeline;
         var oldRetroPost = _retroPostPipeline;
@@ -298,6 +302,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         if (oldCompDbg.IsValid) _device.DestroyPipeline(oldCompDbg);
         if (oldGi.IsValid) _device.DestroyPipeline(oldGi);
         if (oldPost.IsValid) _device.DestroyPipeline(oldPost);
+        if (oldFxaa.IsValid) _device.DestroyPipeline(oldFxaa);
         if (oldBloomDown.IsValid) _device.DestroyPipeline(oldBloomDown);
         if (oldBloomUp.IsValid) _device.DestroyPipeline(oldBloomUp);
         if (oldRetroPost.IsValid) _device.DestroyPipeline(oldRetroPost);
@@ -615,13 +620,12 @@ public sealed class RendererSubsystem : IEngineSubsystem
             });
         }
 
-        // Keep _postPipeline last so tests inspecting the final graphics pipeline observe BackBufferFormat.
         _postPipeline = _device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {
             VertexShaderBytecode = postVs.Bytecode,
             PixelShaderBytecode = postPs.Bytecode,
             VertexLayout = [],
-            ColorTargetFormats = [_device.BackBufferFormat],
+            ColorTargetFormats = [_options.EnableFxaa ? RhiFormat.R8G8B8A8_UNorm : _device.BackBufferFormat],
             DepthMode = RhiDepthMode.Disabled,
             CullMode = RhiCullMode.None,
             BindingModel = RhiBindingModel.Post,
@@ -629,6 +633,26 @@ public sealed class RendererSubsystem : IEngineSubsystem
             PixelEntryPoint = "PostPS",
             DebugName = "PostProcessAcesPSO"
         });
+        if (_options.EnableFxaa)
+        {
+            string fxaaSource = _shaderLibrary!.SourceProvider.TryReadSource("Hlsl/Passes/Fxaa.hlsl", out string fxaaHlsl)
+                ? fxaaHlsl : throw new InvalidOperationException("The generated FXAA shader is missing.");
+            var fxaaVs = _compiler.Compile(new ShaderCompileRequest("AibouFxaaVS", fxaaSource, "FxaaVS", ShaderStage.Vertex));
+            var fxaaPs = _compiler.Compile(new ShaderCompileRequest("AibouFxaaPS", fxaaSource, "FxaaPS", ShaderStage.Pixel));
+            _fxaaPipeline = _device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+            {
+                VertexShaderBytecode = fxaaVs.Bytecode,
+                PixelShaderBytecode = fxaaPs.Bytecode,
+                VertexLayout = [],
+                ColorTargetFormats = [_device.BackBufferFormat],
+                DepthMode = RhiDepthMode.Disabled,
+                CullMode = RhiCullMode.None,
+                BindingModel = RhiBindingModel.Post,
+                VertexEntryPoint = "FxaaVS",
+                PixelEntryPoint = "FxaaPS",
+                DebugName = "LdrFxaaPSO"
+            });
+        }
     }
 
     public void Tick(FrameContext context)
@@ -808,7 +832,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
     }
 
     private void SetNprFrameConstants(ref FrameConstantUploadBlock block,
-        in RenderInstance inst, MaterialInstance? material)
+        in RenderInstance inst, AibouMesh mesh, MaterialInstance? material)
     {
         block.Frame.ScreenParams = new Vector4(1f / _options.RenderWidth, 1f / _options.RenderHeight,
             _options.RenderWidth, _options.RenderHeight);
@@ -817,6 +841,16 @@ public sealed class RendererSubsystem : IEngineSubsystem
             ? Vector3.TransformNormal(Vector3.UnitZ, inst.WorldMatrix) : inst.HeadForward;
         Vector3 right = inst.HeadRight == Vector3.Zero
             ? Vector3.TransformNormal(Vector3.UnitX, inst.WorldMatrix) : inst.HeadRight;
+        if (inst.HeadForward == Vector3.Zero && mesh.HeadBoneIndex >= 0 &&
+            inst.Deformation.IsValid && _deformationProvider is not null &&
+            _deformationProvider.TryGetDeformation(inst.Deformation, out var deformation) &&
+            mesh.HeadBoneIndex < deformation.CurrentBoneMatrices.Length)
+        {
+            Matrix4x4 headWorld = deformation.CurrentBoneMatrices[mesh.HeadBoneIndex] * inst.WorldMatrix;
+            forward = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitZ, headWorld));
+            if (inst.HeadRight == Vector3.Zero)
+                right = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitX, headWorld));
+        }
         block.HeadForward = new Vector4(forward, 0f);
         block.HeadRight = new Vector4(right, 0f);
         if (material is null) return;
@@ -954,10 +988,10 @@ public sealed class RendererSubsystem : IEngineSubsystem
         ExecuteViewDraws(ctx, in view, viewBit: uint.MaxValue, shadowOnly: shadowOnly);
     }
 
-    internal void ExecuteViewDraws(RenderGraphContext ctx, in RenderView view, uint viewBit, bool shadowOnly)
+    internal void ExecuteViewDraws(RenderGraphContext ctx, in RenderView view, uint viewBit, bool shadowOnly, bool depthPrePass = false)
     {
         var cmd = ctx.CommandList;
-        bool useStencil = !shadowOnly && (view.Flags & RenderViewFlags.StencilTestEqual) != 0;
+        bool useStencil = !shadowOnly && !depthPrePass && (view.Flags & RenderViewFlags.StencilTestEqual) != 0;
         if (useStencil)
         {
             cmd.SetStencilReference(view.StencilRef);
@@ -975,7 +1009,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         bool noMotion = (view.Flags & RenderViewFlags.NoMotionVectors) != 0;
         RhiPipelineHandle activePipeline = RhiPipelineHandle.Invalid;
 
-        if (_useCustomMainOverride)
+        if (_useCustomMainOverride && !depthPrePass)
         {
             activePipeline = shadowOnly ? _shadowPipeline : (useStencil ? _mainStencilPipeline : _mainPipeline);
             cmd.SetPipeline(activePipeline);
@@ -1065,7 +1099,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                 fcbUpload.MaterialCustom = matInst.CustomData;
             }
             SetMorphWeights(ref fcbUpload, morphCurr, morphPrev, morph0, gpuMesh.MorphTargetCount);
-            SetNprFrameConstants(ref fcbUpload, in inst, matInst);
+            SetNprFrameConstants(ref fcbUpload, in inst, mesh, matInst);
 
             int localLightTotal = 0;
             if (!shadowOnly)
@@ -1111,18 +1145,21 @@ public sealed class RendererSubsystem : IEngineSubsystem
                     boundTex = matInst.BaseColorTexture;
                 }
 
-                if (!_useCustomMainOverride && _shaderLibrary is not null)
+                if ((!_useCustomMainOverride || depthPrePass) && _shaderLibrary is not null)
                 {
                     ShaderFeatureFlags drawFlags = ShaderFeatureFlags.None;
                     if (boneCount > 0) drawFlags |= ShaderFeatureFlags.Skinned;
                     if (gpuMesh.MorphTargetCount > 0) drawFlags |= ShaderFeatureFlags.Morph;
 
-                    ShaderPassId passId = shadowOnly ? ShaderPassId.ShadowCaster : ShaderPassId.ForwardMain;
-                    byte targetLayout = shadowOnly
+                    ShaderPassId passId = depthPrePass ? ShaderPassId.DepthPrePass
+                        : shadowOnly ? ShaderPassId.ShadowCaster : ShaderPassId.ForwardMain;
+                    byte targetLayout = depthPrePass ? PipelineVariantCache.TargetLayoutDepthPrePass : shadowOnly
                         ? PipelineVariantCache.TargetLayoutShadowCaster
                         : PipelineVariantCache.TargetLayoutForwardMain;
 
-                    var state = useStencil
+                    var state = depthPrePass
+                        ? RenderStateKey.Create(matInst.RenderState.CullMode, RhiBlendMode.Opaque, RhiDepthMode.ReadWriteLessEqual)
+                        : useStencil
                         ? RenderStateKey.Create(
                             matInst.RenderState.CullMode,
                             matInst.RenderState.BlendMode,
@@ -1207,6 +1244,28 @@ public sealed class RendererSubsystem : IEngineSubsystem
 
             DrawCallsLastFrame++;
         }
+    }
+
+    internal void ExecuteFxaa(RenderGraphContext ctx, RhiTextureHandle ldr, RhiTextureHandle output)
+    {
+        var cmd = ctx.CommandList;
+        _mrtScratch[0] = output;
+        cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1));
+        cmd.SetViewport(new RhiViewport(0, 0, _options.RenderWidth, _options.RenderHeight));
+        cmd.SetScissor(new RhiScissorRect(0, 0, (int)_options.RenderWidth, (int)_options.RenderHeight));
+        cmd.SetPipeline(_fxaaPipeline);
+        cmd.SetTexture(0, ldr);
+        var constants = new FxaaRootConstants
+        {
+            LdrTextureIndex = _device.GetBindlessIndex(ldr).Index,
+            Enabled = _options.DebugView == LightingDebugView.None && Scene.RetroDitherLevels <= 0f
+                && Scene.OutputEncoding == OutputEncoding.Srgb ? 1u : 0u
+        };
+        MemoryMarshal.Cast<FxaaRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref constants, 1))
+            .CopyTo(_rootConstScratch);
+        cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 4));
+        cmd.DrawInstanced(3);
+        DrawCallsLastFrame++;
     }
 
     private void SetTransparentStencil(RenderGraphContext ctx, in RenderView view)
@@ -1306,7 +1365,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                         MaterialCustom = mat.CustomData
                     };
                     SetMorphWeights(ref fcb, currWeights, prevWeights, morph0, gpuMesh.MorphTargetCount);
-                    SetNprFrameConstants(ref fcb, in inst, mat);
+                    SetNprFrameConstants(ref fcb, in inst, mesh, mat);
                     ulong cbOffset = (ulong)_frameDrawCursor++ * FrameCbStride;
                     _device.UploadBufferData(_frameCbSlots[slot], MemoryMarshal.CreateReadOnlySpan(ref fcb, 1), cbOffset);
 
@@ -1517,7 +1576,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                 MaterialCustom = matInst.CustomData
             };
             SetMorphWeights(ref fcbUpload, morphCurr, morphPrev, morph0, gpuMesh.MorphTargetCount);
-            SetNprFrameConstants(ref fcbUpload, in inst, matInst);
+            SetNprFrameConstants(ref fcbUpload, in inst, mesh, matInst);
 
             int localLightTotal = 0;
             int ptCount = System.Math.Min(ctx.Scene.PointLightCount, RenderScene.MaxLocalLights);
@@ -1662,11 +1721,12 @@ public sealed class RendererSubsystem : IEngineSubsystem
             SceneTextureIndex = _device.GetBindlessIndex(source).Index,
             HistoryTextureIndex = _device.GetBindlessIndex(previous).Index,
             DitherLevels = Scene.RetroFeedbackThreshold,
-            FeedbackStrength = _retroHistoryValid ? Scene.RetroFeedbackStrength : 0f
+            FeedbackStrength = _retroHistoryValid ? Math.Clamp(Scene.RetroFeedbackStrength, 0f, 0.95f) : 0f,
+            FrameIndex = (uint)ctx.FrameIndex
         };
         MemoryMarshal.Cast<RetroPostRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1))
             .CopyTo(_rootConstScratch);
-        cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 4));
+        cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 8));
         cmd.DrawInstanced(3);
         DrawCallsLastFrame++;
         _retroHistoryValid = true;
@@ -1692,8 +1752,6 @@ public sealed class RendererSubsystem : IEngineSubsystem
             VignetteStrength = Scene.VignetteStrength,
             TimeSeconds = (float)ctx.TotalTimeSeconds,
             Flags = (_options.DebugView != LightingDebugView.None ? 1u : 0u) |
-                (_options.EnableFxaa && _options.DebugView == LightingDebugView.None &&
-                    Scene.RetroDitherLevels <= 0f ? 2u : 0u) |
                 (_options.EnableRetroPost && Scene.RetroDitherLevels > 0f ? 4u : 0u) |
                 (Scene.RetroPostMode == 1u ? 8u : 0u) |
                 (Scene.RetroDedither ? 16u : 0u) |
@@ -1704,31 +1762,37 @@ public sealed class RendererSubsystem : IEngineSubsystem
             BloomIntensity = bloomTexture.IsValid ? Scene.BloomIntensity : 0f,
             ColorGradingLutIndex = Scene.ColorGradingLut.IsValid ? _device.GetBindlessIndex(Scene.ColorGradingLut).Index : uint.MaxValue,
             ColorGradingLutIntensity = Scene.ColorGradingLutIntensity,
-            RetroDitherLevels = Scene.RetroDitherLevels
+            RetroDitherLevels = Scene.RetroDitherLevels,
+            FrameIndex = (uint)ctx.FrameIndex
         };
         MemoryMarshal.Cast<PostRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1)).CopyTo(_rootConstScratch);
-        cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 12));
+        cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 16));
         cmd.DrawInstanced(3);
         DrawCallsLastFrame++;
     }
 
-    internal void BindMainLightingResources(IRhiCommandList cmd, RhiTextureHandle shadow, RhiTextureHandle ibl, RhiTextureHandle gi)
+    internal void BindMainLightingResources(IRhiCommandList cmd, RhiTextureHandle shadow, RhiTextureHandle ibl, RhiTextureHandle gi,
+        RhiTextureHandle sceneDepthCopy = default)
     {
         _lightingBlock.TexIndices = new UInt4(
             shadow.IsValid ? _device.GetBindlessIndex(shadow).Index : uint.MaxValue,
             ibl.IsValid ? _device.GetBindlessIndex(ibl).Index : uint.MaxValue,
             gi.IsValid ? _device.GetBindlessIndex(gi).Index : uint.MaxValue,
             _lightingBlock.TexIndices.W);
+        _lightingBlock.SceneDepthTex = new UInt4(
+            sceneDepthCopy.IsValid ? _device.GetBindlessIndex(sceneDepthCopy).Index : uint.MaxValue, 0u, 0u, 0u);
         UploadLightingConstants();
-        BindMainLightingTextures(cmd, shadow, ibl, gi);
+        BindMainLightingTextures(cmd, shadow, ibl, gi, sceneDepthCopy);
     }
 
-    internal void BindMainLightingTextures(IRhiCommandList cmd, RhiTextureHandle shadow, RhiTextureHandle ibl, RhiTextureHandle gi)
+    internal void BindMainLightingTextures(IRhiCommandList cmd, RhiTextureHandle shadow, RhiTextureHandle ibl, RhiTextureHandle gi,
+        RhiTextureHandle sceneDepthCopy = default)
     {
         cmd.SetConstantBuffer(RootSlots.LightingCb, _lightingCbSlots[_currentFrameSlot]);
         if (shadow.IsValid) cmd.SetTexture(1, shadow);
         if (ibl.IsValid) cmd.SetTexture(2, ibl);
         if (gi.IsValid) cmd.SetTexture(3, gi);
+        cmd.SetTexture(11, sceneDepthCopy);
     }
 
     internal void ExecuteShadowCascadeDraws(RenderGraphContext ctx, RhiTextureHandle shadowDepth, uint tileSize)
@@ -1878,7 +1942,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                     fcbUpload.MaterialCustom = matInst.CustomData;
                 }
                 SetMorphWeights(ref fcbUpload, morphCurr, morphPrev, morph0, gpuMesh.MorphTargetCount);
-                SetNprFrameConstants(ref fcbUpload, in inst, matInst);
+                SetNprFrameConstants(ref fcbUpload, in inst, mesh, matInst);
                 int drawSlot = _frameDrawCursor++;
                 ulong cbOffset = (ulong)drawSlot * FrameCbStride;
                 _device.UploadBufferData(frameCb, MemoryMarshal.CreateReadOnlySpan(ref fcbUpload, 1), cbOffset);
@@ -2059,7 +2123,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                 fcbUpload.MaterialCustom = matInst.CustomData;
             }
             SetMorphWeights(ref fcbUpload, morphCurr, morphPrev, morph0, gpuMesh.MorphTargetCount);
-            SetNprFrameConstants(ref fcbUpload, in inst, matInst);
+            SetNprFrameConstants(ref fcbUpload, in inst, mesh, matInst);
             int drawSlot = _frameDrawCursor++;
             ulong cbOffset = (ulong)drawSlot * FrameCbStride;
             _device.UploadBufferData(frameCb, MemoryMarshal.CreateReadOnlySpan(ref fcbUpload, 1), cbOffset);
@@ -2412,6 +2476,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         if (_edgeOutlinePipeline.IsValid) _device.DestroyPipeline(_edgeOutlinePipeline);
         if (_giUpdatePipeline.IsValid) _device.DestroyPipeline(_giUpdatePipeline);
         if (_postPipeline.IsValid) _device.DestroyPipeline(_postPipeline);
+        if (_fxaaPipeline.IsValid) _device.DestroyPipeline(_fxaaPipeline);
         if (_bloomDownPipeline.IsValid) _device.DestroyPipeline(_bloomDownPipeline);
         if (_bloomUpPipeline.IsValid) _device.DestroyPipeline(_bloomUpPipeline);
         if (_retroPostPipeline.IsValid) _device.DestroyPipeline(_retroPostPipeline);

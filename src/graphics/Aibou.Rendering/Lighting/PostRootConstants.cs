@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace Aibou.Rendering.Lighting;
 
 /// <summary>
-/// Root-constant payload for the post-process tone-mapping pass (12 DWORDs).
+/// Root-constant payload for the post-process tone-mapping pass (16 DWORDs).
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct PostRootConstants
@@ -20,7 +20,7 @@ internal struct PostRootConstants
     /// <summary>Elapsed application time in seconds.</summary>
     public float TimeSeconds;
 
-    /// <summary>Post-process flags (bit 0 = debug bypass; bit 1 = FXAA).</summary>
+    /// <summary>Post-process flags (bit 0 = debug bypass; bits 2-5 = retro effects).</summary>
     public uint Flags;
 
     /// <summary>Tone mapping operator (<see cref="Aibou.Rendering.TonemapMode"/>).</summary>
@@ -29,7 +29,7 @@ internal struct PostRootConstants
     /// <summary>Display transfer encoding (<see cref="Aibou.Rendering.OutputEncoding"/>).</summary>
     public uint OutputEncoding;
 
-    /// <summary>Reserved padding.</summary>
+    /// <summary>Optional display-space color grading LUT bindless index.</summary>
     public uint ColorGradingLutIndex;
 
     /// <summary>The optional bloom texture bindless index.</summary>
@@ -38,9 +38,18 @@ internal struct PostRootConstants
     /// <summary>The optional bloom composition intensity.</summary>
     public float BloomIntensity;
 
-    /// <summary>Constant buffer padding.</summary>
+    /// <summary>Color grading LUT blending intensity.</summary>
     public float ColorGradingLutIntensity;
 
-    /// <summary>Constant buffer padding.</summary>
+    /// <summary>Retro post-process dither palette levels.</summary>
     public float RetroDitherLevels;
+
+    /// <summary>Temporal interlace field parity source.</summary>
+    public uint FrameIndex;
+    /// <summary>Constant buffer padding.</summary>
+    public uint Padding0;
+    /// <summary>Constant buffer padding.</summary>
+    public uint Padding1;
+    /// <summary>Constant buffer padding.</summary>
+    public uint Padding2;
 }

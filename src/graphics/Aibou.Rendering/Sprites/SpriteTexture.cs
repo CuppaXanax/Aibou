@@ -8,11 +8,15 @@ namespace Aibou.Rendering.Sprites;
 /// <param name="Handle">The underlying RHI texture handle.</param>
 /// <param name="Width">The texture width in pixels.</param>
 /// <param name="Height">The texture height in pixels.</param>
-/// <param name="PaletteTexture">Optional 256-by-1 RGBA8 palette for indexed textures.</param>
+/// <param name="PaletteTexture">Optional 256-by-N RGBA8 palette for indexed textures.</param>
 /// <param name="IndexFormat">Index texture format; R8_UNorm or R8_UInt when a palette is specified.</param>
+/// <param name="PaletteRow">Selected row of a 256-by-N palette.</param>
+/// <param name="PaletteIndexOffset">Offset applied to nonzero palette indices modulo 256.</param>
+/// <param name="Index0Transparent">Whether index zero is transparent before applying the offset.</param>
 public readonly record struct SpriteTexture(
     RhiTextureHandle Handle, uint Width, uint Height,
-    RhiTextureHandle PaletteTexture = default, RhiFormat IndexFormat = RhiFormat.Unknown)
+    RhiTextureHandle PaletteTexture = default, RhiFormat IndexFormat = RhiFormat.Unknown,
+    int PaletteRow = 0, byte PaletteIndexOffset = 0, bool Index0Transparent = true)
 {
     /// <summary>
     /// Gets an invalid empty <see cref="SpriteTexture"/>.

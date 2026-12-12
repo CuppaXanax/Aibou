@@ -4,6 +4,7 @@ using Aibou.Core.Math;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders.Graph;
 using Aibou.Rendering.Shaders;
+using Aibou.Rhi;
 using Xunit;
 
 namespace Aibou.UnitTests;
@@ -230,6 +231,30 @@ public sealed class ShaderGraphTests
         Assert.Contains("SampleN64ThreePoint(", compiled.Hlsl, StringComparison.Ordinal);
         Assert.Contains("SampleN64ThreePoint(", compiled.Wgsl, StringComparison.Ordinal);
         Assert.Contains("Aibou/Retro.hlsli", compiled.Hlsl, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(RhiAddressMode.Wrap, "pointWrap")]
+    [InlineData(RhiAddressMode.Clamp, "pointClamp")]
+    [InlineData(RhiAddressMode.Mirror, "pointMirror")]
+    public void RetroGraph_RespectsN64AddressMode(RhiAddressMode mode, string sampler)
+    {
+        var g = new ShaderGraphBuilder("Test/RetroAddressMode");
+        g.Surface(albedo: g.SampleN64ThreePoint("BaseColor", g.Uv0(), mode).Rgb);
+        ShaderGraphCompilation compiled = ShaderGraphCompiler.Compile(g.Build());
+        Assert.Contains($", {sampler}, ", compiled.Hlsl, StringComparison.Ordinal);
+        Assert.Contains($", {sampler}, ", compiled.Wgsl, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SceneDepthSampling_IsDistinctFromFragmentDepth()
+    {
+        var g = new ShaderGraphBuilder("Test/SceneDepthSample");
+        g.Surface(albedo: g.Float3(g.SampleSceneDepth(g.ScreenUv()), g.FragmentDepth(), 0f));
+        ShaderGraphCompilation compiled = ShaderGraphCompiler.Compile(g.Build());
+        Assert.Contains("SampleSceneDepth(", compiled.Hlsl, StringComparison.Ordinal);
+        Assert.Contains("SampleSceneDepth(", compiled.Wgsl, StringComparison.Ordinal);
+        Assert.Contains("i.ScreenPos.z", compiled.Hlsl, StringComparison.Ordinal);
     }
 
     [Fact]

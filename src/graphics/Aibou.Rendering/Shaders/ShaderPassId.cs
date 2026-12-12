@@ -35,8 +35,11 @@ public enum ShaderPassId : byte
     /// </summary>
     Outline = 5,
 
+    /// <summary>Pre-shading linear view depth and depth-stencil pass.</summary>
+    DepthPrePass = 6,
+
     /// <summary>
     /// Total number of defined shader pass identifiers.
     /// </summary>
-    Count = 6
+    Count = 7
 }

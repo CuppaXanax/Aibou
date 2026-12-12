@@ -87,12 +87,6 @@ internal static partial class PostProcessShader
                 mapped = AcesFilm(exposed);
             }
 
-            if (Constants.ColorGradingLutIndex != uint.MaxValue && Constants.ColorGradingLutIntensity > 0.0f)
-            {
-                mapped = ShaderMath.Lerp(mapped, SampleColorGradingLut(mapped),
-                    ShaderMath.Saturate(Constants.ColorGradingLutIntensity));
-            }
-
             if (Constants.OutputEncoding != 2u)
             {
                 Float2 centered = input.UV - 0.5f;
@@ -102,11 +96,19 @@ internal static partial class PostProcessShader
         }
 
         Float3 output = Constants.OutputEncoding == 0u ? LinearToSrgb(mapped) : ShaderMath.Saturate(mapped);
-        if ((Constants.Flags & 2u) != 0u && Constants.OutputEncoding == 0u)
+        if ((Constants.Flags & 1u) == 0u && Constants.OutputEncoding == 0u &&
+            Constants.ColorGradingLutIndex != uint.MaxValue && Constants.ColorGradingLutIntensity > 0.0f)
+            output = ShaderMath.Lerp(output, SampleColorGradingLut(output),
+                ShaderMath.Saturate(Constants.ColorGradingLutIntensity));
+        if ((Constants.Flags & 32u) != 0u)
         {
-            output = SampleFxaa(input.UV, output);
+            UInt2 dimensions = ShaderTarget.IsWgsl ? HdrTexture.GetDimensions()
+                : BindlessTextures[ShaderMath.NonUniform(Constants.HdrTextureIndex)].GetDimensions();
+            uint line = (uint)ShaderMath.Floor(input.UV.y * (float)dimensions.y);
+            float field = (line & 1u) == (Constants.FrameIndex & 1u) ? 0.0f : 1.0f;
+            output = ShaderMath.Lerp(output, (output + SampleDisplayColor(input.UV + new Float2(0.0f, 1.0f / (float)dimensions.y))) * 0.5f, field);
         }
-        if ((Constants.Flags & 4u) != 0u && Constants.OutputEncoding == 0u)
+        if ((Constants.Flags & 4u) != 0u && Constants.OutputEncoding != 1u)
         {
             UInt2 dimensions = ShaderTarget.IsWgsl ? HdrTexture.GetDimensions()
                 : BindlessTextures[ShaderMath.NonUniform(Constants.HdrTextureIndex)].GetDimensions();
@@ -126,13 +128,6 @@ internal static partial class PostProcessShader
             {
                 output = ApplyOrderedBayer4x4Dither(output, pixel, Constants.RetroDitherLevels);
             }
-        }
-        if ((Constants.Flags & 32u) != 0u)
-        {
-            UInt2 dimensions = ShaderTarget.IsWgsl ? HdrTexture.GetDimensions()
-                : BindlessTextures[ShaderMath.NonUniform(Constants.HdrTextureIndex)].GetDimensions();
-            float field = ShaderMath.Floor(input.UV.y * (float)dimensions.y) - ShaderMath.Floor(input.UV.y * (float)dimensions.y * 0.5f) * 2.0f;
-            output = ShaderMath.Lerp(output, (output + SampleDisplayColor(input.UV + new Float2(0.0f, 1.0f / (float)dimensions.y))) * 0.5f, field);
         }
         return new Float4(output, 1.0f);
     }
@@ -163,11 +158,12 @@ internal static partial class PostProcessShader
         Float3 mapped = Constants.TonemapMode == 1u ? AgX(exposed)
             : Constants.TonemapMode == 2u ? NprGraphic(exposed)
             : Constants.TonemapMode == 3u ? ShaderMath.Saturate(exposed) : AcesFilm(exposed);
-        if (Constants.ColorGradingLutIndex != uint.MaxValue && Constants.ColorGradingLutIntensity > 0.0f)
-            mapped = ShaderMath.Lerp(mapped, SampleColorGradingLut(mapped), ShaderMath.Saturate(Constants.ColorGradingLutIntensity));
         Float2 centered = uv - 0.5f;
         mapped *= ShaderMath.Saturate(1.0f - ShaderMath.Dot(centered, centered) * Constants.VignetteStrength);
-        return LinearToSrgb(mapped);
+        Float3 display = Constants.OutputEncoding == 0u ? LinearToSrgb(mapped) : ShaderMath.Saturate(mapped);
+        if (Constants.OutputEncoding == 0u && Constants.ColorGradingLutIndex != uint.MaxValue && Constants.ColorGradingLutIntensity > 0.0f)
+            display = ShaderMath.Lerp(display, SampleColorGradingLut(display), ShaderMath.Saturate(Constants.ColorGradingLutIntensity));
+        return display;
     }
 
     private static Float3 SampleHdr(Float2 uv)
@@ -177,49 +173,6 @@ internal static partial class PostProcessShader
             return HdrTexture.Sample(LinearClamp, uv).xyz;
         }
         return BindlessTextures[ShaderMath.NonUniform(Constants.HdrTextureIndex)].Sample(LinearClamp, uv).xyz;
-    }
-
-    private static float Luma(Float3 color) =>
-        ShaderMath.Dot(color, new Float3(0.299f, 0.587f, 0.114f));
-
-    private static Float3 SampleFxaa(Float2 uv, Float3 center)
-    {
-        UInt2 dimensions;
-        if (ShaderTarget.IsWgsl)
-        {
-            dimensions = HdrTexture.GetDimensions();
-        }
-        else
-        {
-            dimensions = BindlessTextures[ShaderMath.NonUniform(Constants.HdrTextureIndex)].GetDimensions();
-        }
-        Float2 texel = new Float2(1.0f / (float)dimensions.x, 1.0f / (float)dimensions.y);
-        Float3 nw = SampleDisplayColor(uv + texel * new Float2(-1.0f, -1.0f));
-        Float3 ne = SampleDisplayColor(uv + texel * new Float2(1.0f, -1.0f));
-        Float3 sw = SampleDisplayColor(uv + texel * new Float2(-1.0f, 1.0f));
-        Float3 se = SampleDisplayColor(uv + texel);
-        float c = Luma(center);
-        float a = Luma(nw);
-        float b = Luma(ne);
-        float d = Luma(sw);
-        float e = Luma(se);
-        float lo = ShaderMath.Min(c, ShaderMath.Min(ShaderMath.Min(a, b), ShaderMath.Min(d, e)));
-        float hi = ShaderMath.Max(c, ShaderMath.Max(ShaderMath.Max(a, b), ShaderMath.Max(d, e)));
-        if (hi - lo < ShaderMath.Max(0.0312f, hi * 0.125f))
-        {
-            return center;
-        }
-
-        Float2 direction = new Float2(-((a + b) - (d + e)), (a + d) - (b + e));
-        float reduction = ShaderMath.Max((a + b + d + e) * (0.25f * 0.0312f), 0.0078125f);
-        float magnitude = ShaderMath.Min(ShaderMath.Abs(direction.x), ShaderMath.Abs(direction.y)) + reduction;
-        direction = ShaderMath.Clamp(direction / magnitude, new Float2(-8.0f), new Float2(8.0f)) * texel;
-        Float3 pair = (SampleDisplayColor(uv + direction * (-1.0f / 6.0f)) +
-                       SampleDisplayColor(uv + direction * (1.0f / 6.0f))) * 0.5f;
-        Float3 wider = pair * 0.5f +
-            (SampleDisplayColor(uv + direction * -0.5f) + SampleDisplayColor(uv + direction * 0.5f)) * 0.25f;
-        float wideLuma = Luma(wider);
-        return wideLuma < lo || wideLuma > hi ? pair : wider;
     }
 
     private static Float3 AcesFilm(Float3 x)
@@ -293,6 +246,10 @@ internal static partial class PostProcessShader
         public float BloomIntensity;
         public float ColorGradingLutIntensity;
         public float RetroDitherLevels;
+        public uint FrameIndex;
+        public uint Padding0;
+        public uint Padding1;
+        public uint Padding2;
     }
 
     /// <summary>Full-screen triangle varyings.</summary>

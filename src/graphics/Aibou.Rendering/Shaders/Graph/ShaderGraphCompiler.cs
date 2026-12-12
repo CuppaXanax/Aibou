@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Numerics;
 using System.Text;
+using Aibou.Rhi;
 using Aibou.Rendering.Materials;
 
 namespace Aibou.Rendering.Shaders.Graph;
@@ -223,7 +224,8 @@ public static class ShaderGraphCompiler
             ShaderNodeKind.Uv1 => "i.TexCoord1",
             ShaderNodeKind.ScreenUv => hlsl
                 ? "i.ScreenPos.xy * ScreenParams.xy" : "i.ScreenPos.xy * frameConst.ScreenParams.xy",
-            ShaderNodeKind.SceneDepth => "i.ScreenPos.z",
+            ShaderNodeKind.FragmentDepth => "i.ScreenPos.z",
+            ShaderNodeKind.SampleSceneDepth => $"SampleSceneDepth({Arg(graph, node, names, 0)})",
             ShaderNodeKind.VertexColor => "i.VertexColor",
             ShaderNodeKind.LocalLightsPbr when lighting => "EvaluateLocalLights(i.WorldPos, normalize(s.Normal), v, s.BaseColor, s.Metallic, s.Roughness)",
             ShaderNodeKind.LocalLightsToon when lighting => hlsl
@@ -287,8 +289,15 @@ public static class ShaderGraphCompiler
             : $"AibouSample{slot}Texture({uv})";
         if (node.Kind == ShaderNodeKind.SampleN64ThreePoint)
         {
+            string pointSampler = (RhiAddressMode)node.Payload switch
+            {
+                RhiAddressMode.Wrap => "pointWrap",
+                RhiAddressMode.Clamp => "pointClamp",
+                RhiAddressMode.Mirror => "pointMirror",
+                _ => throw new ShaderGraphException(node.Id, "Invalid N64 texture address mode.")
+            };
             sample = hlsl
-                ? $"SampleN64ThreePoint(BindlessTextures[NonUniformResourceIndex(i.Material.{TextureIndexField(slot)})], pointMirror, {uv})"
+                ? $"SampleN64ThreePoint(BindlessTextures[NonUniformResourceIndex(i.Material.{TextureIndexField(slot)})], {pointSampler}, {uv})"
                 : $"SampleN64ThreePoint({slot switch
                 {
                     MaterialTextureSlot.BaseColor => "baseColorTex",
@@ -299,7 +308,7 @@ public static class ShaderGraphCompiler
                     MaterialTextureSlot.Ilm => "ilmTex",
                     MaterialTextureSlot.SdfFace => "sdfFaceTex",
                     _ => "custom0Tex"
-                }}, pointMirror, {uv})";
+                }}, {pointSampler}, {uv})";
         }
 
         string value;

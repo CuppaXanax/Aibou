@@ -82,7 +82,7 @@ internal static partial class LocalLightsModule
                     Dot(-l, Normalize(light.DirectionAndType.xyz)));
             float feather = Max(1.0f - toony, 0.01f);
             float nDotL = Dot(n, l);
-            float lit = nDotL > 0.0f ? Smoothstep(shift - feather, shift + feather, nDotL) : 0.0f;
+            float lit = Smoothstep(shift - feather, shift + feather, nDotL);
             accum += baseColor * lit *
                 light.ColorAndIntensity.xyz * light.ColorAndIntensity.w * att / 3.14159265f;
         }

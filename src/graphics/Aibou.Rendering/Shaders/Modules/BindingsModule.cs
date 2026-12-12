@@ -67,6 +67,14 @@ internal static partial class BindingsModule
     [WgslBinding(1, 10, SamplerType = ShaderBindingSamplerType.NonFiltering)]
     internal static GpuSampler pointMirror;
 
+    [HlslBinding(2)]
+    [WgslBinding(1, 11, SamplerType = ShaderBindingSamplerType.NonFiltering)]
+    internal static GpuSampler pointWrap;
+
+    [HlslBinding(3)]
+    [WgslBinding(1, 12, SamplerType = ShaderBindingSamplerType.NonFiltering)]
+    internal static GpuSampler pointClamp;
+
     [WgslBinding(1, 0)]
     internal static GpuTexture2D<Float4> baseColorTex;
 
@@ -102,6 +110,23 @@ internal static partial class BindingsModule
 
     [WgslBinding(2, 4, SampleType = ShaderBindingSampleType.UnfilterableFloat)]
     internal static GpuTexture2D<Float4> giProbesTex;
+
+    [WgslBinding(2, 5, SampleType = ShaderBindingSampleType.UnfilterableFloat)]
+    internal static GpuTexture2D<Float4> sceneDepthCopyTex;
+
+    /// <summary>Loads linear view depth at normalized screen coordinates, or zero when no prepass is active.</summary>
+    /// <param name="uv">Normalized screen coordinates.</param>
+    /// <returns>Linear view depth in world units.</returns>
+    internal static float SampleSceneDepth(Float2 uv)
+    {
+        if (lightingConst.SceneDepthTex.x == InvalidTextureIndex) return 0.0f;
+        Float2 dimensions = frameConst.ScreenParams.zw;
+        Int3 pixel = new Int3(
+            (int)ShaderMath.Clamp(uv.x * dimensions.x, 0.0f, dimensions.x - 1.0f),
+            (int)ShaderMath.Clamp(uv.y * dimensions.y, 0.0f, dimensions.y - 1.0f), 0);
+        return ShaderTarget.IsWgsl ? sceneDepthCopyTex.Load(pixel).x
+            : BindlessTextures[ShaderMath.NonUniform(lightingConst.SceneDepthTex.x)].Load(pixel).x;
+    }
 
     /// <summary>
     /// Samples the material texture whose index equals <paramref name="texIdx"/>, or returns white when the slot is unbound.
@@ -499,5 +524,8 @@ internal static partial class BindingsModule
 
         /// <summary>RSM albedo (x), normal (y), and position (z) indices, and the RSM size (w).</summary>
         public UInt4 RsmTexIndices;
+
+        /// <summary>Linear scene depth bindless index in x; max value when disabled.</summary>
+        public UInt4 SceneDepthTex;
     }
 }

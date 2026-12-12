@@ -1,6 +1,8 @@
 using Aibou.Shaders;
 using static Aibou.Rendering.Shaders.Modules.BindingsModule;
 using static Aibou.Rendering.Shaders.Modules.VertexFactoryModule;
+using static Aibou.Rendering.Shaders.Modules.Lighting.CsmModule;
+using static Aibou.Rendering.Shaders.Modules.Lighting.PbrModule;
 using static Aibou.Rendering.Shaders.Passes.ForwardShadingModule;
 using static Aibou.Shaders.ShaderMath;
 
@@ -57,7 +59,7 @@ internal static partial class OutlineShader
         output.WorldNormal = worldNormal;
         output.WorldPos = extruded;
         output.TexCoord = input.TexCoord;
-        output.Alpha = vertex.Color.w * drawConst.BaseColor.w;
+        output.Alpha = drawConst.BaseColor.w;
         return output;
     }
 
@@ -76,7 +78,10 @@ internal static partial class OutlineShader
         }
         float viewDepth = Max(Dot(input.WorldPos - frameConst.CameraPos.xyz,
             lightingConst.CameraForward.xyz), 0.001f);
-        Float3 lighting = frameConst.LightColor.xyz * frameConst.LightColor.w;
+        Float3 radiance = frameConst.LightColor.xyz * frameConst.LightColor.w;
+        float shadow = SampleShadowCascade(input.WorldPos, input.WorldNormal, viewDepth);
+        Float3 lighting = radiance * (shadow / 3.14159265f)
+            + EvaluateDiffuseIrradiance(input.WorldPos, input.WorldNormal) / 3.14159265f;
         OutlinePSOutput output = default;
         output.HdrColor = new Float4(input.Ink * Lerp(new Float3(1.0f), lighting,
             Saturate(frameConst.HairSpecColor.w)), 1.0f);
@@ -114,7 +119,7 @@ internal static partial class OutlineShader
         /// <summary>The base color texture coordinate.</summary>
         public Float2 TexCoord;
 
-        /// <summary>The base color and vertex alpha.</summary>
+        /// <summary>The base color alpha, independent of vertex outline width.</summary>
         public float Alpha;
     }
 

@@ -19,7 +19,7 @@ internal sealed class QuadBatcher : IDisposable
     private readonly RhiBufferHandle[] _vertexBuffers = new RhiBufferHandle[3];
     private readonly Dictionary<(RhiFormat Format, RhiBlendDesc Blend, bool IntegerIndices), RhiPipelineHandle> _pipelines = new();
     private readonly RhiTextureHandle[] _rtScratch = new RhiTextureHandle[1];
-    private readonly uint[] _rootConstScratch = new uint[4];
+    private readonly uint[] _rootConstScratch = new uint[8];
 
     private RhiBufferHandle _indexBuffer;
     private RhiTextureHandle _whiteTexture;
@@ -200,7 +200,10 @@ internal sealed class QuadBatcher : IDisposable
         uint invHeightBits,
         uint samplerMode,
         int startQuad,
-        int quadCount)
+        int quadCount,
+        int paletteRow = 0,
+        byte paletteIndexOffset = 0,
+        bool index0Transparent = true)
     {
         RhiTextureHandle resolvedTex = texture == FontTextureSentinel
             ? _fontTexture
@@ -214,8 +217,12 @@ internal sealed class QuadBatcher : IDisposable
         _rootConstScratch[3] = (samplerMode & 7u) |
             (palette.IsValid ? (paletteIndex & 0x07ffffffu) << 3 | 0x40000000u : 0u) |
             (integerIndices && palette.IsValid ? 0x80000000u : 0u);
+        _rootConstScratch[4] = (uint)Math.Max(paletteRow, 0);
+        _rootConstScratch[5] = paletteIndexOffset;
+        _rootConstScratch[6] = index0Transparent ? 1u : 0u;
+        _rootConstScratch[7] = 0u;
 
-        cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 4));
+        cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 8));
         cmd.SetTexture(0, resolvedTex);
         if (palette.IsValid) cmd.SetTexture(2, palette);
         cmd.DrawIndexedInstanced((uint)(quadCount * 6), 1, (uint)(startQuad * 6), 0, 0);

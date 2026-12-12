@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Numerics;
 using Aibou.Core.Math;
+using Aibou.Rhi;
 
 namespace Aibou.Rendering.Shaders.Graph;
 
@@ -69,8 +70,17 @@ public sealed class ShaderGraphBuilder
     /// <summary>Returns normalized screen-space texture coordinates.</summary>
     public Expr<Vector2> ScreenUv() => Leaf<Vector2>(ShaderNodeKind.ScreenUv);
 
-    /// <summary>Returns the current fragment's device-space scene depth.</summary>
-    public Expr<float> SceneDepth() => Leaf<float>(ShaderNodeKind.SceneDepth);
+    /// <summary>Returns the current fragment's rasterized device-space depth.</summary>
+    public Expr<float> FragmentDepth() => Leaf<float>(ShaderNodeKind.FragmentDepth);
+
+    /// <summary>Returns the linear scene depth at this fragment's screen coordinate.</summary>
+    public Expr<float> SceneDepth() => SampleSceneDepth(ScreenUv());
+
+    /// <summary>Samples linear view depth at normalized screen coordinates (zero without a depth prepass).</summary>
+    /// <param name="uv">Normalized screen coordinates.</param>
+    /// <returns>Linear view depth in world units.</returns>
+    public Expr<float> SampleSceneDepth(Expr<Vector2> uv) =>
+        Node<float>(ShaderNodeKind.SampleSceneDepth, Resolve(uv));
 
     /// <summary>Returns PBR reflected radiance from point and spot lights for custom lighting.</summary>
     public Expr<Vector3> LocalLightsPbr() => Leaf<Vector3>(ShaderNodeKind.LocalLightsPbr);
@@ -212,15 +222,21 @@ public sealed class ShaderGraphBuilder
     /// <param name="texture">The material texture.</param>
     /// <param name="uv">Normalized texture coordinates.</param>
     /// <returns>Filtered RGBA, or white if no texture is bound.</returns>
-    public Expr<Vector4> SampleN64ThreePoint(Expr<ShaderTexture2D> texture, Expr<Vector2> uv) =>
-        Node<Vector4>(ShaderNodeKind.SampleN64ThreePoint, Resolve(texture), Resolve(uv));
+    /// <param name="addressMode">Texture coordinate address mode.</param>
+    public Expr<Vector4> SampleN64ThreePoint(Expr<ShaderTexture2D> texture, Expr<Vector2> uv, RhiAddressMode addressMode = RhiAddressMode.Wrap)
+    {
+        if (!Enum.IsDefined(addressMode)) throw new ArgumentOutOfRangeException(nameof(addressMode));
+        return new Expr<Vector4>(this, AddNode(ShaderNodeKind.SampleN64ThreePoint,
+            ShaderValueType.Float4, [Resolve(texture), Resolve(uv)], payload: (uint)addressMode));
+    }
 
     /// <summary>Samples a named material texture with mip-aware N64 three-point filtering.</summary>
     /// <param name="textureName">Material texture parameter name.</param>
     /// <param name="uv">Normalized texture coordinates.</param>
     /// <returns>Filtered RGBA.</returns>
-    public Expr<Vector4> SampleN64ThreePoint(string textureName, Expr<Vector2> uv) =>
-        SampleN64ThreePoint(Texture(textureName), uv);
+    /// <param name="addressMode">Texture coordinate address mode.</param>
+    public Expr<Vector4> SampleN64ThreePoint(string textureName, Expr<Vector2> uv, RhiAddressMode addressMode = RhiAddressMode.Wrap) =>
+        SampleN64ThreePoint(Texture(textureName), uv, addressMode);
 
     /// <summary>
     /// Perturbs the interpolated world normal with a tangent-space normal texture.

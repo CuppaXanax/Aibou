@@ -98,12 +98,27 @@ internal static partial class MToonModule
         else
             direct += EvaluateLocalLightsToon(si.WorldPos, n, localAlbedo, shift, toony);
         Float3 ambient = (drawConst.DrawFlags & FlatAmbientFlag) != 0u
-            ? Max(lightingConst.SkySh9[0].xyz * 0.28209479f, new Float3(0.0f)) * lightingConst.SkyParams.w / 3.14159265f
+            ? EvaluateFlatDiffuseIrradiance(si.WorldPos) / 3.14159265f
             : EvaluateDiffuseIrradiance(si.WorldPos, n) / 3.14159265f;
         float rimPower = Max(drawConst.Npr.z, 1.0f);
         float rim = Pow(1.0f - nDotV, rimPower);
         if ((drawConst.DrawFlags & CrispRimFlag) != 0u)
-            rim = Smoothstep(0.45f, 0.52f, 1.0f - nDotV);
+        {
+            if (lightingConst.SceneDepthTex.x != InvalidTextureIndex)
+            {
+                float linearViewDepth = Max(Dot(si.WorldPos - frameConst.CameraPos.xyz,
+                    lightingConst.CameraForward.xyz), 0.001f);
+                Float3 offsetPos = si.WorldPos + n * Max(linearViewDepth * 0.025f, 0.025f);
+                Float4 offsetClip = Mul(new Float4(offsetPos, 1.0f), frameConst.ViewProj);
+                Float2 offsetUv = new Float2(offsetClip.x / Max(Abs(offsetClip.w), 0.0001f) * 0.5f + 0.5f,
+                    0.5f - offsetClip.y / Max(Abs(offsetClip.w), 0.0001f) * 0.5f);
+                float depthDifference = SampleSceneDepth(offsetUv) - linearViewDepth;
+                float depthThreshold = Max(0.03f, linearViewDepth * 0.005f);
+                rim = Smoothstep(depthThreshold, depthThreshold * 2.0f, depthDifference);
+            }
+            else
+                rim = Smoothstep(0.45f, 0.52f, 1.0f - nDotV);
+        }
         direct += s.RimColor * rim * (radiance * litFactor / 3.14159265f + ambient);
         if (drawConst.IlmTex != InvalidTextureIndex)
         {

@@ -237,8 +237,8 @@ public enum ShaderNodeKind : byte
     /// <summary>Normalized screen-space texture coordinates (xy).</summary>
     ScreenUv = 47,
 
-    /// <summary>Current fragment's scene depth.</summary>
-    SceneDepth = 48,
+    /// <summary>Current fragment's rasterized device-space depth.</summary>
+    FragmentDepth = 48,
 
     /// <summary>Point and spot lighting using the PBR BRDF.</summary>
     LocalLightsPbr = 49,
@@ -250,5 +250,8 @@ public enum ShaderNodeKind : byte
     AffineUv0 = 51,
 
     /// <summary>N64 three-point texture filtering at a derivative-selected mip level.</summary>
-    SampleN64ThreePoint = 52
+    SampleN64ThreePoint = 52,
+
+    /// <summary>Loads linear view depth from the opt-in scene depth prepass at normalized UV.</summary>
+    SampleSceneDepth = 53
 }

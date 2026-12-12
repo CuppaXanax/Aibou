@@ -235,6 +235,8 @@ export async function initWebGpu(canvas) {
             { binding: 8, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
             { binding: 9, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
             { binding: 10, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'non-filtering' } },
+            { binding: 11, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'non-filtering' } },
+            { binding: 12, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'non-filtering' } },
         ],
     });
     lightingGroup2Layout = gpuDevice.createBindGroupLayout({
@@ -244,6 +246,7 @@ export async function initWebGpu(canvas) {
             { binding: 2, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
             { binding: 3, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
             { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
+            { binding: 5, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
         ],
     });
     fullscreenGroup0Layout = gpuDevice.createBindGroupLayout({
@@ -834,21 +837,25 @@ function getOrCreateMainGroup0BindGroup(cbHandle, boneHandle, prevBoneHandle, li
     return bg;
 }
 
-function getOrCreateLightingGroup2BindGroup(shadowHandle, iblHandle, giHandle) {
+function getOrCreateLightingGroup2BindGroup(shadowHandle, iblHandle, giHandle, depthHandle) {
     const sKey = shadowHandle || 0;
     const iKey = iblHandle || 0;
     const gKey = giHandle || 0;
+    const dKey = depthHandle || 0;
     let m1 = lightingGroup2BindGroups.get(sKey);
     if (!m1) { m1 = new Map(); lightingGroup2BindGroups.set(sKey, m1); }
     let m2 = m1.get(iKey);
     if (!m2) { m2 = new Map(); m1.set(iKey, m2); }
-    let bg = m2.get(gKey);
+    let m3 = m2.get(gKey);
+    if (!m3) { m3 = new Map(); m2.set(gKey, m3); }
+    let bg = m3.get(dKey);
     if (bg) return bg;
 
     if (!gpuDevice || !lightingGroup2Layout) return null;
     const shadowView = (sKey !== 0 && textureViews.get(sKey)) || defaultDepthView;
     const iblView = (iKey !== 0 && textureViews.get(iKey)) || defaultZeroRgba16fView;
     const giView = (gKey !== 0 && textureViews.get(gKey)) || defaultZeroRgba16fView;
+    const depthView = (dKey !== 0 && textureViews.get(dKey)) || defaultZeroRgba16fView;
 
     bg = gpuDevice.createBindGroup({
         layout: lightingGroup2Layout,
@@ -858,9 +865,10 @@ function getOrCreateLightingGroup2BindGroup(shadowHandle, iblHandle, giHandle) {
             { binding: 2, resource: iblView },
             { binding: 3, resource: linearClampSampler },
             { binding: 4, resource: giView },
+            { binding: 5, resource: depthView },
         ],
     });
-    m2.set(gKey, bg);
+    m3.set(dKey, bg);
     return bg;
 }
 
@@ -996,6 +1004,8 @@ function getOrCreateMaterialBindGroup(baseHandle, normalHandle, metalRoughHandle
             { binding: 8, resource: materialTextureView(custom0Handle) },
             { binding: 9, resource: linearMirrorSampler },
             { binding: 10, resource: pointMirrorSampler },
+            { binding: 11, resource: pointWrapSampler },
+            { binding: 12, resource: pointClampSampler },
         ],
     });
     materialBindGroups.set(key, bg);
@@ -1051,7 +1061,7 @@ export function submitCommandStream(streamView) {
     let morphHandle = 0;
     let normalHandle = 0;
     // Slots 0-3 bind base color and lighting; slots 4-10 bind the remaining material textures.
-    const boundTex = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    const boundTex = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     let group0Dirty = true;
     let group1Dirty = true;
     let group2Dirty = true;
@@ -1094,7 +1104,7 @@ export function submitCommandStream(streamView) {
                 group1Dirty = false;
             }
             if (group2Dirty) {
-                const bg2 = getOrCreateLightingGroup2BindGroup(boundTex[1], boundTex[2], boundTex[3]);
+                const bg2 = getOrCreateLightingGroup2BindGroup(boundTex[1], boundTex[2], boundTex[3], boundTex[11]);
                 if (bg2) pass.setBindGroup(2, bg2);
                 group2Dirty = false;
             }
@@ -1267,7 +1277,7 @@ export function submitCommandStream(streamView) {
                 if (slot < boundTex.length) {
                     boundTex[slot] = texHandle;
                     group1Dirty = true;
-                    if (slot >= 1 && slot <= 3) group2Dirty = true;
+                    if ((slot >= 1 && slot <= 3) || slot === 11) group2Dirty = true;
                 }
                 break;
             }

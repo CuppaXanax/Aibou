@@ -6,7 +6,7 @@ namespace Aibou.Rendering.Lighting;
 /// <summary>
 /// Defines the per-frame constant buffer layout bound to root slot 8 (<c>b2, space0</c> in HLSL and <c>@group(0) @binding(4)</c> / <c>@binding(1)</c> in WGSL) for cascaded shadows, sky atmosphere, IBL, and probe global illumination.
 /// </summary>
-[StructLayout(LayoutKind.Sequential, Size = 672)]
+[StructLayout(LayoutKind.Sequential, Size = 688)]
 internal struct LightingConstantBlock
 {
     /// <summary>Transposed light-space view-projection matrices for cascades 0 through 3.</summary>
@@ -65,4 +65,7 @@ internal struct LightingConstantBlock
 
     /// <summary>Bindless RSM texture indices and size: x=RsmAlbedo, y=RsmNormal, z=RsmPosition, w=RsmSize.</summary>
     public UInt4 RsmTexIndices;
+
+    /// <summary>Linear scene-depth copy bindless index (x); max value disables depth-offset rims.</summary>
+    public UInt4 SceneDepthTex;
 }

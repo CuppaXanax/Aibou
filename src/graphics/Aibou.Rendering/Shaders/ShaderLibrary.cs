@@ -253,6 +253,13 @@ public sealed class ShaderLibrary
             VertexEntryPoint = "ShadowVS",
             PixelEntryPoint = "ShadowAlphaPS"
         });
+        asset.SetPass(ShaderPassId.DepthPrePass, new ShaderPassSource
+        {
+            HlslPath = "Hlsl/Passes/DepthPrePass.hlsl",
+            WgslPath = "Wgsl/Passes/DepthPrePass.wgsl",
+            VertexEntryPoint = "DepthVS",
+            PixelEntryPoint = "DepthPS"
+        });
         asset.SetPass(ShaderPassId.RsmCaster, new ShaderPassSource
         {
             HlslPath = "Hlsl/Passes/RsmCaster.hlsl",

@@ -89,8 +89,12 @@ internal static class ShaderNodeTypeRules
             case ShaderNodeKind.Uv1:
             case ShaderNodeKind.ScreenUv:
                 return Arity(inputTypes, 0, ref error) ? ShaderValueType.Float2 : ShaderValueType.Void;
-            case ShaderNodeKind.SceneDepth:
+            case ShaderNodeKind.FragmentDepth:
                 return Arity(inputTypes, 0, ref error) ? ShaderValueType.Float : ShaderValueType.Void;
+            case ShaderNodeKind.SampleSceneDepth:
+                if (!Arity(inputTypes, 1, ref error)) return ShaderValueType.Void;
+                return inputTypes[0] == ShaderValueType.Float2 ? ShaderValueType.Float
+                    : Fail("SampleSceneDepth expects Float2 screen coordinates", ref error);
             case ShaderNodeKind.LocalLightsPbr:
             case ShaderNodeKind.LocalLightsToon:
                 return Arity(inputTypes, 0, ref error) ? ShaderValueType.Float3 : ShaderValueType.Void;

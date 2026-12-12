@@ -58,7 +58,7 @@ internal static partial class RetroPostShader
                 + Bright(SampleHistory(input.UV + texel * new Float2(1.0f, 0.0f)), Constants.DitherLevels)
                 + Bright(SampleHistory(input.UV + texel * new Float2(0.0f, -1.0f)), Constants.DitherLevels)
                 + Bright(SampleHistory(input.UV + texel * new Float2(0.0f, 1.0f)), Constants.DitherLevels)) * 0.125f;
-            color += glow * Constants.FeedbackStrength;
+            color += glow * ShaderMath.Clamp(Constants.FeedbackStrength, 0.0f, 0.95f);
         }
         return new Float4(color, 1.0f);
     }
@@ -86,6 +86,14 @@ internal static partial class RetroPostShader
         public float DitherLevels;
         /// <summary>The temporal feedback strength.</summary>
         public float FeedbackStrength;
+        /// <summary>The current frame index.</summary>
+        public uint FrameIndex;
+        /// <summary>Constant buffer padding.</summary>
+        public uint Padding0;
+        /// <summary>Constant buffer padding.</summary>
+        public uint Padding1;
+        /// <summary>Constant buffer padding.</summary>
+        public uint Padding2;
     }
 
     /// <summary>Full-screen triangle varyings.</summary>

@@ -55,7 +55,7 @@ public readonly struct ShaderPermutationKey : IEquatable<ShaderPermutationKey>
     /// </remarks>
     public static ShaderFeatureFlags GetPassRelevantFeatures(ShaderPassId pass) => pass switch
     {
-        ShaderPassId.ShadowCaster =>
+        ShaderPassId.ShadowCaster or ShaderPassId.DepthPrePass =>
             ShaderFeatureFlags.Skinned |
             ShaderFeatureFlags.Morph |
             ShaderFeatureFlags.AlphaTest,
@@ -77,7 +77,7 @@ public readonly struct ShaderPermutationKey : IEquatable<ShaderPermutationKey>
         ShaderPassId pass)
     {
         uint masked = (uint)(features & templateSupportedFeatures & GetPassRelevantFeatures(pass));
-        ShadingModelId normalizedModel = pass is ShaderPassId.ShadowCaster or ShaderPassId.RsmCaster
+        ShadingModelId normalizedModel = pass is ShaderPassId.ShadowCaster or ShaderPassId.RsmCaster or ShaderPassId.DepthPrePass
             ? ShadingModelId.Pbr
             : shadingModel;
         return new ShaderPermutationKey(masked, (byte)normalizedModel);

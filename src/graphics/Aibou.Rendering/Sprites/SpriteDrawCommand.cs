@@ -12,6 +12,9 @@ internal struct SpriteDrawCommand
     public RhiTextureHandle Texture;
     public RhiTextureHandle PaletteTexture;
     public bool IntegerIndices;
+    public int PaletteRow;
+    public byte PaletteIndexOffset;
+    public bool Index0Transparent;
     public float Depth;
     public int Sequence;
 }
