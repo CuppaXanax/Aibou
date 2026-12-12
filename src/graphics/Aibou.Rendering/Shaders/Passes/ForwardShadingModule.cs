@@ -38,9 +38,6 @@ internal static class ForwardShadingModule
         si.TexCoord1 = input.TexCoord1;
         si.VertexColor = input.Color;
         si.ViewDir = Normalize(frameConst.CameraPos.xyz - input.WorldPos);
-        if ((drawConst.DrawFlags & (1u << 11)) != 0u &&
-            Dot(frameConst.HeadForward.xyz, si.ViewDir) <= 0.0f)
-            Discard();
         si.ScreenPos = input.Position;
         si.Material = LoadMaterialGpuParams();
         return si;

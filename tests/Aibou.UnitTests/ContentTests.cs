@@ -13,6 +13,25 @@ namespace Aibou.UnitTests;
 public sealed class ContentTests
 {
     [Fact]
+    public void RetroTexturePolicy_QuantizesRegisteredTexturesAndStpAlpha()
+    {
+        using var host = AibouHostBuilder.Create()
+            .AddContentSystem(options => options.RetroTexturePolicy = RetroTexturePolicy.Rgb555Stp1BitAlpha)
+            .Build();
+        host.Start();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        var handle = content.RegisterTexture(new AibouTexture
+        {
+            Width = 2, Height = 1, RgbaPixels = [128, 128, 128, 127, 128, 128, 128, 128]
+        });
+        Assert.True(content.TryGetTexture(handle, out var texture));
+        Assert.Equal((byte)0, texture!.RgbaPixels[3]);
+        Assert.Equal((byte)255, texture.RgbaPixels[7]);
+        Assert.Contains(texture.RgbaPixels[0], Enumerable.Range(0, 32)
+            .Select(code => (byte)((code * 255 + 15) / 31)));
+    }
+
+    [Fact]
     public async Task LateParentFromSecondSkin_SortsBeforeHeadAndRemapsMeshAndAnimation()
     {
         byte[] source = SampleAssetGenerator.GenerateVrm1HumanoidAvatar();
@@ -235,6 +254,8 @@ public sealed class ContentTests
         Assert.Equal(2, pkg.Skeleton.HeadBoneIndex);
         Assert.Equal(6, pkg.Skeleton.Joints.Length);
         Assert.Equal("Head", pkg.Skeleton.Joints[4].Name);
+        Assert.Equal(2, pkg.Skeleton.Joints[4].PrimaryJointIndex);
+        Assert.Equal(-1, pkg.Skeleton.Joints[2].PrimaryJointIndex);
         Assert.Equal("ExtraFaceBone", pkg.Skeleton.Joints[5].Name);
         Assert.Equal(vrmZero ? -1.25f : 1.25f, pkg.Skeleton.Joints[5].InverseBindMatrix.M41, 5);
         Assert.Equal(2, pkg.Meshes.Count);

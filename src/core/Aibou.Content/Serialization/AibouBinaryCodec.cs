@@ -13,6 +13,70 @@ public static class AibouBinaryCodec
     private const uint Magic = 0x55424941; // "AIBU"
     public const ushort CurrentSchemaVersion = 1;
 
+    /// <summary>Writes a skeleton including duplicate joint pose bindings.</summary>
+    /// <param name="stream">Destination binary stream.</param>
+    /// <param name="skeleton">Skeleton to serialize.</param>
+    public static void WriteSkeleton(Stream stream, AibouSkeleton skeleton)
+    {
+        using var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true);
+        writer.Write(Magic);
+        writer.Write(CurrentSchemaVersion);
+        writer.Write((byte)2);
+        writer.Write(skeleton.Name);
+        writer.Write(skeleton.HeadBoneIndex);
+        writer.Write(skeleton.Joints.Length);
+        foreach (SkeletonJoint joint in skeleton.Joints)
+        {
+            writer.Write(joint.Name);
+            writer.Write(joint.ParentIndex);
+            writer.Write(joint.PrimaryJointIndex);
+            writer.Write(joint.HumanoidBoneName is not null);
+            if (joint.HumanoidBoneName is not null)
+                writer.Write(joint.HumanoidBoneName);
+            Matrix4x4 inverseBind = joint.InverseBindMatrix;
+            writer.Write(MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref inverseBind, 1)));
+            Matrix4x4 local = joint.RestLocalTransform.ToMatrix();
+            writer.Write(MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref local, 1)));
+        }
+    }
+
+    /// <summary>Reads a version-one skeleton asset.</summary>
+    /// <param name="stream">Source binary stream.</param>
+    /// <returns>The reconstructed skeleton.</returns>
+    public static AibouSkeleton ReadSkeleton(Stream stream)
+    {
+        using var reader = new BinaryReader(stream, System.Text.Encoding.UTF8, leaveOpen: true);
+        if (reader.ReadUInt32() != Magic) throw new InvalidDataException("Invalid .aiboubin magic header.");
+        ushort version = reader.ReadUInt16();
+        if (version != CurrentSchemaVersion) throw new InvalidDataException($"Unsupported .aiboubin schema version {version}.");
+        if (reader.ReadByte() != 2) throw new InvalidDataException("Expected Skeleton asset type (2).");
+        string name = reader.ReadString();
+        int headBoneIndex = reader.ReadInt32();
+        int count = reader.ReadInt32();
+        if (count < 0 || count > 100_000) throw new InvalidDataException("Invalid skeleton joint count.");
+        var joints = new SkeletonJoint[count];
+        for (int i = 0; i < count; i++)
+        {
+            string jointName = reader.ReadString();
+            int parent = reader.ReadInt32();
+            int primary = reader.ReadInt32();
+            string? humanoid = reader.ReadBoolean() ? reader.ReadString() : null;
+            Matrix4x4 inverseBind = default;
+            Matrix4x4 local = default;
+            reader.ReadExactly(MemoryMarshal.AsBytes(MemoryMarshal.CreateSpan(ref inverseBind, 1)));
+            reader.ReadExactly(MemoryMarshal.AsBytes(MemoryMarshal.CreateSpan(ref local, 1)));
+            if (!Matrix4x4.Decompose(local, out Vector3 scale, out Quaternion rotation, out Vector3 translation))
+                throw new InvalidDataException($"Joint '{jointName}' has a non-decomposable transform.");
+            joints[i] = new SkeletonJoint
+            {
+                Name = jointName, ParentIndex = parent, PrimaryJointIndex = primary,
+                HumanoidBoneName = humanoid, InverseBindMatrix = inverseBind,
+                RestLocalTransform = new Transform(translation, rotation, scale)
+            };
+        }
+        return new AibouSkeleton { Name = name, HeadBoneIndex = headBoneIndex, Joints = joints };
+    }
+
     public static void WriteMesh(Stream stream, AibouMesh mesh)
     {
         using var bw = new BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true);

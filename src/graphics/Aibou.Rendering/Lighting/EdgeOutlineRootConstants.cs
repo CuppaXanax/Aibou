@@ -16,12 +16,18 @@ internal struct EdgeOutlineRootConstants
     /// <summary>The bindless normal-depth texture index.</summary>
     public uint TextureIndex;
 
-    /// <summary>Constant buffer alignment padding.</summary>
+    /// <summary>Root constant alignment.</summary>
     public uint Padding0;
 
-    /// <summary>Constant buffer alignment padding.</summary>
+    /// <summary>Root constant alignment.</summary>
     public uint Padding1;
 
-    /// <summary>Constant buffer alignment padding.</summary>
+    /// <summary>Root constant alignment.</summary>
     public uint Padding2;
+
+    /// <summary>Fog start and end depths.</summary>
+    public Vector4 FogParams;
+
+    /// <summary>Fog target color.</summary>
+    public Vector4 FogColor;
 }

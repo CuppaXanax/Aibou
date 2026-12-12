@@ -69,14 +69,30 @@ public static partial class RetroShaderModule
         return Saturate(Floor(Saturate(color) * rgb565 + new Float3(threshold)) / rgb565);
     }
 
-    /// <summary>Applies the Voodoo 1/2 horizontal DAC video-filter weights to four RGB565-quantized samples.</summary>
+    /// <summary>Applies a centered, edge-preserving Voodoo horizontal DAC filter.</summary>
+    /// <param name="farLeft">The sample two texels to the left.</param>
     /// <param name="left">The sample one texel to the left.</param>
     /// <param name="center">The current texel.</param>
     /// <param name="right">The sample one texel to the right.</param>
     /// <param name="farRight">The sample two texels to the right.</param>
     /// <returns>The filtered display-encoded color.</returns>
-    public static Float3 Apply3dfx22BitDacFilter(Float3 left, Float3 center, Float3 right, Float3 farRight) =>
-        left * 0.125f + center * 0.375f + right * 0.375f + farRight * 0.125f;
+    public static Float3 Apply3dfx22BitDacFilter(Float3 farLeft, Float3 left, Float3 center, Float3 right, Float3 farRight)
+    {
+        const float threshold = 3.0f / 31.0f;
+        Float3 a = Abs(farLeft - center);
+        Float3 b = Abs(left - center);
+        Float3 c = Abs(right - center);
+        Float3 d = Abs(farRight - center);
+        return center * 0.375f
+            + new Float3(a.x < threshold ? farLeft.x : center.x, a.y < threshold ? farLeft.y : center.y,
+                a.z < threshold ? farLeft.z : center.z) * 0.0625f
+            + new Float3(b.x < threshold ? left.x : center.x, b.y < threshold ? left.y : center.y,
+                b.z < threshold ? left.z : center.z) * 0.25f
+            + new Float3(c.x < threshold ? right.x : center.x, c.y < threshold ? right.y : center.y,
+                c.z < threshold ? right.z : center.z) * 0.25f
+            + new Float3(d.x < threshold ? farRight.x : center.x, d.y < threshold ? farRight.y : center.y,
+                d.z < threshold ? farRight.z : center.z) * 0.0625f;
+    }
 
     /// <summary>Quantizes display-encoded RGB with a tiled four-by-four Bayer threshold (31 levels for RGB555).</summary>
     /// <param name="color">The input color.</param>

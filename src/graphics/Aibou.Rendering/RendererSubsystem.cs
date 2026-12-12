@@ -20,7 +20,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
 {
     private const int MaxCachedMeshes = 512;
     private const int MaxBonesPerUpload = 512;
-    private const int MaxSkinnedDrawsPerFrame = 64;
+    private const int MaxSkinnedPalettesPerFrame = 256;
     private const uint NormalTextureBindingSlot = 4;
     private const uint MetalRoughTextureBindingSlot = 5;
     private const uint EmissiveTextureBindingSlot = 6;
@@ -82,6 +82,10 @@ public sealed class RendererSubsystem : IEngineSubsystem
     private RhiBufferHandle _zeroMorphDeltaBuffer;
     private int _frameDrawCursor;
     private int _frameSkinCursor;
+    private readonly DeformationHandle[] _frameSkinHandles = new DeformationHandle[MaxSkinnedPalettesPerFrame];
+
+    /// <summary>Number of distinct deformation palettes uploaded during the most recent frame.</summary>
+    public int UniqueSkinnedPalettesLastFrame => _frameSkinCursor;
     private int _currentFrameSlot;
     private int _giFrameCount;
     private uint _lastGiAtlasWidth;
@@ -172,14 +176,14 @@ public sealed class RendererSubsystem : IEngineSubsystem
                     DebugName: $"LightingCB_{i}"));
 
                 _currBoneBuffers[i] = _device.CreateBuffer(new RhiBufferDesc(
-                    BonePaletteStrideBytes * MaxSkinnedDrawsPerFrame,
+                    BonePaletteStrideBytes * MaxSkinnedPalettesPerFrame,
                     RhiBufferUsage.ShaderResource,
                     RhiHeapType.Upload,
                     StructureStrideBytes: 64,
                     DebugName: $"CurrBones_{i}"));
 
                 _prevBoneBuffers[i] = _device.CreateBuffer(new RhiBufferDesc(
-                    BonePaletteStrideBytes * MaxSkinnedDrawsPerFrame,
+                    BonePaletteStrideBytes * MaxSkinnedPalettesPerFrame,
                     RhiBufferUsage.ShaderResource,
                     RhiHeapType.Upload,
                     StructureStrideBytes: 64,
@@ -660,6 +664,24 @@ public sealed class RendererSubsystem : IEngineSubsystem
         }
     }
 
+    private ulong GetBonePaletteOffset(DeformationHandle handle, in DeformationFrameData data)
+    {
+        for (int i = 0; i < _frameSkinCursor; i++)
+            if (_frameSkinHandles[i] == handle)
+                return (ulong)i * BonePaletteStrideBytes;
+
+        if (_frameSkinCursor >= MaxSkinnedPalettesPerFrame)
+            throw new InvalidOperationException($"Exceeded {MaxSkinnedPalettesPerFrame} unique skinned characters in one frame.");
+
+        int slot = _frameSkinCursor++;
+        _frameSkinHandles[slot] = handle;
+        ulong offset = (ulong)slot * BonePaletteStrideBytes;
+        int count = System.Math.Min(data.CurrentBoneMatrices.Length, MaxBonesPerUpload);
+        _device.UploadBufferData(_currBoneBuffers[_currentFrameSlot], data.CurrentBoneMatrices[..count], offset);
+        _device.UploadBufferData(_prevBoneBuffers[_currentFrameSlot], data.PreviousBoneMatrices[..count], offset);
+        return offset;
+    }
+
     public void Tick(FrameContext context)
     {
         if (!_initialized) return;
@@ -1046,6 +1068,9 @@ public sealed class RendererSubsystem : IEngineSubsystem
 
             MaterialInstance? matInst = _materialRegistry?.Resolve(inst.Material, mat);
             if (hairShadowOnly && (matInst is null || !matInst.CastsHairShadow)) continue;
+            if (depthPrePass && !hairShadowOnly && matInst is not null &&
+                (matInst.CastsHairShadow || matInst.RenderState.StencilPreset == RenderStateKey.StencilPresetWrite))
+                continue;
             if (!shadowOnly && matInst is not null && matInst.RenderState.BlendMode != RhiBlendMode.Opaque)
             {
                 // AlphaBlend / Additive materials are rendered in TransparentForwardPass.
@@ -1086,12 +1111,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                 boneCount = (uint)System.Math.Min(defData.CurrentBoneMatrices.Length, MaxBonesPerUpload);
                 if (boneCount > 0)
                 {
-                    int skinSlot = _frameSkinCursor < MaxSkinnedDrawsPerFrame
-                        ? _frameSkinCursor++
-                        : (MaxSkinnedDrawsPerFrame - 1);
-                    boneByteOffset = (ulong)skinSlot * BonePaletteStrideBytes;
-                    _device.UploadBufferData(currBoneBuf, defData.CurrentBoneMatrices[..(int)boneCount], boneByteOffset);
-                    _device.UploadBufferData(prevBoneBuf, defData.PreviousBoneMatrices[..(int)boneCount], boneByteOffset);
+                    boneByteOffset = GetBonePaletteOffset(inst.Deformation, in defData);
                 }
                 if (!defData.CurrentMorphWeights.IsEmpty)
                 {
@@ -1365,9 +1385,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                         boneCount = (uint)System.Math.Min(deform.CurrentBoneMatrices.Length, MaxBonesPerUpload);
                         if (boneCount > 0)
                         {
-                            boneOffset = (ulong)System.Math.Min(_frameSkinCursor++, MaxSkinnedDrawsPerFrame - 1) * BonePaletteStrideBytes;
-                            _device.UploadBufferData(_currBoneBuffers[slot], deform.CurrentBoneMatrices[..(int)boneCount], boneOffset);
-                            _device.UploadBufferData(_prevBoneBuffers[slot], deform.PreviousBoneMatrices[..(int)boneCount], boneOffset);
+                            boneOffset = GetBonePaletteOffset(inst.Deformation, in deform);
                         }
                         currWeights = deform.CurrentMorphWeights;
                         prevWeights = deform.PreviousMorphWeights;
@@ -1481,11 +1499,13 @@ public sealed class RendererSubsystem : IEngineSubsystem
             InkAndStrength = new Vector4(ctx.Scene.ScreenSpaceOutlineColor, strength),
             Parameters = new Vector4(_options.ScreenSpaceNormalThreshold,
                 _options.ScreenSpaceDepthThreshold, 1.0f / _options.RenderWidth, 1.0f / _options.RenderHeight),
-            TextureIndex = _device.GetBindlessIndex(normalDepth).Index
+            TextureIndex = _device.GetBindlessIndex(normalDepth).Index,
+            FogParams = new Vector4(ctx.Scene.FogStart, ctx.Scene.FogEnd, 0f, 0f),
+            FogColor = new Vector4(ctx.Scene.FogColor, 0f)
         };
         MemoryMarshal.Cast<EdgeOutlineRootConstants, uint>(
             MemoryMarshal.CreateReadOnlySpan(ref constants, 1)).CopyTo(_rootConstScratch);
-        cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 12));
+        cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 20));
         cmd.DrawInstanced(3);
         DrawCallsLastFrame++;
     }
@@ -1566,12 +1586,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                 boneCount = (uint)System.Math.Min(defData.CurrentBoneMatrices.Length, MaxBonesPerUpload);
                 if (boneCount > 0)
                 {
-                    int skinSlot = _frameSkinCursor < MaxSkinnedDrawsPerFrame
-                        ? _frameSkinCursor++
-                        : (MaxSkinnedDrawsPerFrame - 1);
-                    boneByteOffset = (ulong)skinSlot * BonePaletteStrideBytes;
-                    _device.UploadBufferData(currBoneBuf, defData.CurrentBoneMatrices[..(int)boneCount], boneByteOffset);
-                    _device.UploadBufferData(prevBoneBuf, defData.PreviousBoneMatrices[..(int)boneCount], boneByteOffset);
+                    boneByteOffset = GetBonePaletteOffset(inst.Deformation, in defData);
                 }
                 if (!defData.CurrentMorphWeights.IsEmpty)
                 {
@@ -1935,12 +1950,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                     boneCount = (uint)System.Math.Min(defData.CurrentBoneMatrices.Length, MaxBonesPerUpload);
                     if (boneCount > 0)
                     {
-                        int skinSlot = _frameSkinCursor < MaxSkinnedDrawsPerFrame
-                            ? _frameSkinCursor++
-                            : (MaxSkinnedDrawsPerFrame - 1);
-                        boneByteOffset = (ulong)skinSlot * BonePaletteStrideBytes;
-                        _device.UploadBufferData(currBoneBuf, defData.CurrentBoneMatrices[..(int)boneCount], boneByteOffset);
-                        _device.UploadBufferData(prevBoneBuf, defData.PreviousBoneMatrices[..(int)boneCount], boneByteOffset);
+                        boneByteOffset = GetBonePaletteOffset(inst.Deformation, in defData);
                     }
                     if (!defData.CurrentMorphWeights.IsEmpty)
                     {
@@ -2117,12 +2127,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                 boneCount = (uint)System.Math.Min(defData.CurrentBoneMatrices.Length, MaxBonesPerUpload);
                 if (boneCount > 0)
                 {
-                    int skinSlot = _frameSkinCursor < MaxSkinnedDrawsPerFrame
-                        ? _frameSkinCursor++
-                        : (MaxSkinnedDrawsPerFrame - 1);
-                    boneByteOffset = (ulong)skinSlot * BonePaletteStrideBytes;
-                    _device.UploadBufferData(currBoneBuf, defData.CurrentBoneMatrices[..(int)boneCount], boneByteOffset);
-                    _device.UploadBufferData(prevBoneBuf, defData.PreviousBoneMatrices[..(int)boneCount], boneByteOffset);
+                    boneByteOffset = GetBonePaletteOffset(inst.Deformation, in defData);
                 }
                 if (!defData.CurrentMorphWeights.IsEmpty)
                 {

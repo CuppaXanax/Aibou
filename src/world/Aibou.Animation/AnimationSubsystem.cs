@@ -105,6 +105,24 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
         Array.Clear(inst.HasMorphOverride);
     }
 
+    /// <inheritdoc />
+    public void SetJointLocalOverride(DeformationHandle handle, int jointIndex, Transform local)
+    {
+        if (!handle.IsValid || handle.Value >= MaxInstances) return;
+        var inst = _instances[handle.Value];
+        if (!inst.Active || (uint)jointIndex >= (uint)inst.BoneCount) return;
+        inst.JointOverrides[jointIndex] = local;
+        inst.HasJointOverride[jointIndex] = true;
+    }
+
+    /// <inheritdoc />
+    public void ClearJointLocalOverrides(DeformationHandle handle)
+    {
+        if (!handle.IsValid || handle.Value >= MaxInstances) return;
+        var inst = _instances[handle.Value];
+        if (inst.Active) Array.Clear(inst.HasJointOverride);
+    }
+
     public void Tick(FrameContext context)
     {
         float dt = (float)context.DeltaTimeSeconds;
@@ -177,6 +195,10 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
                     inst.CurrentMorphWeights[m] = inst.MorphOverrides[m];
                 }
             }
+
+            for (int b = 0; b < inst.BoneCount; b++)
+                if (inst.HasJointOverride[b])
+                    inst.LocalTransforms[b] = inst.JointOverrides[b];
 
             EvaluateSkinning(inst, copyToPrevious: false);
             inst.PoseVersion++;
@@ -253,6 +275,9 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
     {
         for (int i = 0; i < inst.BoneCount; i++)
         {
+            int primary = inst.Skeleton.Joints[i].PrimaryJointIndex;
+            if (primary >= 0 && primary < inst.BoneCount)
+                inst.LocalTransforms[i] = inst.LocalTransforms[primary];
             Matrix4x4 local = inst.LocalTransforms[i].ToMatrix();
             int parent = inst.Skeleton.Joints[i].ParentIndex;
             Matrix4x4 world = (parent >= 0 && parent < i)

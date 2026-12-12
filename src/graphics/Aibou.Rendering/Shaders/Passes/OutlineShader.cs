@@ -60,6 +60,7 @@ internal static partial class OutlineShader
         output.WorldPos = extruded;
         output.TexCoord = input.TexCoord;
         output.Alpha = drawConst.BaseColor.w;
+        output.FogFactor = vertex.FogFactor;
         return output;
     }
 
@@ -83,8 +84,10 @@ internal static partial class OutlineShader
         Float3 lighting = radiance * (shadow / 3.14159265f)
             + EvaluateDiffuseIrradiance(input.WorldPos, input.WorldNormal) / 3.14159265f;
         OutlinePSOutput output = default;
-        output.HdrColor = new Float4(input.Ink * Lerp(new Float3(1.0f), lighting,
-            Saturate(frameConst.HairSpecColor.w)), 1.0f);
+        Float3 ink = input.Ink * Lerp(new Float3(1.0f), lighting,
+            Saturate(frameConst.HairSpecColor.w));
+        output.HdrColor = new Float4(Lerp(ink, frameConst.FogColor.xyz,
+            frameConst.FogParams.y > frameConst.FogParams.x ? Saturate(input.FogFactor) : 0.0f), 1.0f);
         Float2 curr = input.CurrClip.xy / Max(Abs(input.CurrClip.w), 0.0001f);
         Float2 prev = input.PrevClip.xy / Max(Abs(input.PrevClip.w), 0.0001f);
         output.MotionVector = frameConst.LocalLightCounts.y > 0.5f ? new Float2(0.0f) : (curr - prev) * 0.5f;
@@ -121,6 +124,9 @@ internal static partial class OutlineShader
 
         /// <summary>The base color alpha, independent of vertex outline width.</summary>
         public float Alpha;
+
+        /// <summary>The vertex depth-cue factor.</summary>
+        public float FogFactor;
     }
 
     /// <summary>The outline contribution to the four opaque render targets.</summary>

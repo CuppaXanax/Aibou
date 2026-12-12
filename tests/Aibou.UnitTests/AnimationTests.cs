@@ -1,6 +1,10 @@
 using Aibou.Animation;
 using Aibou.Content;
 using Aibou.Content.Importers;
+using Aibou.Content.Assets;
+using Aibou.Content.Serialization;
+using Aibou.Core.Math;
+using System.Numerics;
 using Aibou.Core.Diagnostics;
 using Aibou.Core.Hosting;
 using Xunit;
@@ -9,6 +13,40 @@ namespace Aibou.UnitTests;
 
 public sealed class AnimationTests
 {
+    [Fact]
+    public void DuplicateJoint_FollowsPrimaryRuntimePoseAndSurvivesBinaryRoundTrip()
+    {
+        var skeleton = new AibouSkeleton
+        {
+            Joints =
+            [
+                new SkeletonJoint { Name = "Primary" },
+                new SkeletonJoint
+                {
+                    Name = "Duplicate", PrimaryJointIndex = 0,
+                    InverseBindMatrix = Matrix4x4.CreateTranslation(0f, 1f, 0f)
+                }
+            ]
+        };
+        using var stream = new MemoryStream();
+        AibouBinaryCodec.WriteSkeleton(stream, skeleton);
+        stream.Position = 0;
+        var restored = AibouBinaryCodec.ReadSkeleton(stream);
+        Assert.Equal(0, restored.Joints[1].PrimaryJointIndex);
+        using var host = AibouHostBuilder.Create().AddContentSystem().AddAnimationSystem().Build();
+        host.Start();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        var animation = host.Services.GetRequiredService<IAnimationSystem>();
+        var handle = animation.CreateInstance(content.RegisterSkeleton(restored));
+        animation.SetJointLocalOverride(handle, 0,
+            new Transform(new Vector3(2f, 0f, 0f), Quaternion.Identity, Vector3.One));
+        host.RunFrames(1);
+        Assert.True(animation.TryGetDeformation(handle, out var pose));
+        Assert.Equal(2f, pose.CurrentBoneMatrices[0].M41);
+        Assert.Equal(2f, pose.CurrentBoneMatrices[1].M41);
+        Assert.Equal(1f, pose.CurrentBoneMatrices[1].M42);
+    }
+
     [Fact]
     public async Task AnimationSubsystem_EvaluatesDoubleBufferedPosesBlendingAndZeroAllocTick()
     {

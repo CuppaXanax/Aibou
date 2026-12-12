@@ -24,19 +24,99 @@ public sealed class MaterialShaderE2ETests
     private sealed class TwoHundredBoneProvider : IDeformationProvider
     {
         private readonly Matrix4x4[] _bones = new Matrix4x4[200];
+        private readonly Matrix4x4[] _previous = new Matrix4x4[200];
+        private ulong _version = 1;
 
         public TwoHundredBoneProvider()
         {
             Array.Fill(_bones, Matrix4x4.Identity);
+            Array.Fill(_previous, Matrix4x4.Identity);
             _bones[199] = Matrix4x4.CreateTranslation(0.9f, 0f, 0f);
+        }
+
+        public void Move(float x)
+        {
+            Array.Copy(_bones, _previous, _bones.Length);
+            _bones[199] = Matrix4x4.CreateTranslation(x, 0f, 0f);
+            _version++;
         }
 
         public bool TryGetDeformation(DeformationHandle handle, out DeformationFrameData data)
         {
-            data = new DeformationFrameData(_bones, _bones, ReadOnlySpan<float>.Empty,
-                ReadOnlySpan<float>.Empty, new BoundingSphere(Vector3.Zero, 3f), 1);
+            data = new DeformationFrameData(_bones, _previous, ReadOnlySpan<float>.Empty,
+                ReadOnlySpan<float>.Empty, new BoundingSphere(Vector3.Zero, 3f), _version);
             return handle.IsValid;
         }
+    }
+
+    [Fact]
+    public void MultiPrimitiveCharacter_UsesOnePaletteAcrossAllPassesAndPoseChanges()
+    {
+        var provider = new TwoHundredBoneProvider();
+        provider.Move(0f);
+        using IAibouHost host = AibouHostBuilder.Create()
+            .UseD3D12Rhi(o => { o.InitialWidth = Size; o.InitialHeight = Size; o.AdapterPreference = RhiAdapterPreference.Software; })
+            .AddContentSystem()
+            .AddSingleton<IDeformationProvider>(provider)
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = Size; o.Height = Size; o.ShadowMapSize = 128;
+                o.EnableSky = false; o.EnableSsao = false; o.EnableProbeGi = false;
+                o.EnableTemporalJitter = false; o.EnableDepthPrePass = true;
+                o.EnableHairShadow = true; o.EnableScreenSpaceOutlines = true;
+            })
+            .Build();
+        host.Start();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        renderer.Scene.Camera = MakeCamera(new Vector3(0f, 0f, 3f), Vector3.Zero);
+        var opaque = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "CharacterSkin", ShadingModel = MaterialShadingModel.Unlit,
+            BaseColorFactor = new Vector4(0.95f, 0.1f, 0.05f, 1f)
+        });
+        var hair = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "CharacterHair", ShadingModel = MaterialShadingModel.Unlit,
+            BaseColorFactor = new Vector4(0.1f, 0.05f, 0.05f, 1f)
+        });
+        var glass = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "CharacterTransparent", ShadingModel = MaterialShadingModel.Unlit,
+            BaseColorFactor = new Vector4(0.1f, 0.2f, 0.9f, 0.5f),
+            BlendMode = MaterialBlendMode.AlphaBlend
+        });
+        Assert.True(content.TryGetMaterial(opaque, out var skinAsset));
+        Assert.True(content.TryGetMaterial(hair, out var hairAsset));
+        renderer.Materials!.Resolve(opaque, skinAsset!).OutlineWidth = 0.02f;
+        renderer.Materials.Resolve(hair, hairAsset!).CastsHairShadow = true;
+        renderer.Materials.Resolve(hair, hairAsset!).ConfigureHairMask();
+        var primitive = CreateVerticalQuad(0.16f, 0.7f, skinned: true);
+        for (int vertex = 0; vertex < primitive.Vertices.Length; vertex++)
+            primitive.Vertices[vertex].BoneIndex0 = 199;
+        var mesh = content.RegisterMesh(primitive);
+        for (int i = 0; i < 16; i++)
+        {
+            var material = i == 8 ? hair : i == 15 ? glass : opaque;
+            renderer.Scene.AddInstance(mesh, material,
+                Matrix4x4.CreateTranslation((i - 7.5f) * 0.11f, 0f, 0f),
+                deformation: new DeformationHandle(1));
+        }
+        host.RunFrames(2);
+        byte[] before = ReadBackbuffer(host, out uint width, out _);
+        provider.Move(0.5f);
+        host.RunFrames(2);
+        byte[] after = ReadBackbuffer(host, out _, out _);
+        Assert.Equal(0, renderer.DrawsDroppedLastFrame);
+        Assert.Equal(1, renderer.UniqueSkinnedPalettesLastFrame);
+        Assert.Contains(renderer.RenderGraphPasses, pass => pass.Name == "DepthPrePass");
+        Assert.Contains(renderer.RenderGraphPasses, pass => pass.Name == "HairShadowPass");
+        Assert.Contains(renderer.RenderGraphPasses, pass => pass.Name == "OutlinePass");
+        Assert.Contains(renderer.RenderGraphPasses, pass => pass.Name == "TransparentForwardPass");
+        Assert.True(renderer.ShadowDrawsLastFrame >= 16 * 4);
+        Assert.NotEqual(before, after);
+        Assert.True(Pixel(after, width, 103, 64).R > Pixel(before, width, 103, 64).R);
+        AllocationGate.AssertZeroTotalAllocations(() => host.RunFrames(1), warmupFrames: 5, measuredFrames: 10);
     }
 
     [Fact]
@@ -292,6 +372,47 @@ public sealed class MaterialShaderE2ETests
     }
 
     [Fact]
+    public void DepthPrePass_OccludesFarEyeBehindFaceButNotNearEyeBehindHair()
+    {
+        using IAibouHost host = CreateWarpHost(o => o.EnableDepthPrePass = true);
+        host.Start();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        renderer.Scene.Camera = MakeCamera(new Vector3(0f, 0f, 3f), Vector3.Zero);
+        var hair = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "DepthHair", ShadingModel = MaterialShadingModel.Unlit,
+            BaseColorFactor = new Vector4(0.9f, 0.1f, 0.1f, 1f)
+        });
+        var face = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "DepthFace", ShadingModel = MaterialShadingModel.Unlit,
+            BaseColorFactor = new Vector4(0.9f, 0.8f, 0.6f, 1f)
+        });
+        var eyes = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "DepthEyes", ShadingModel = MaterialShadingModel.Unlit,
+            BaseColorFactor = new Vector4(0.05f, 0.1f, 0.95f, 1f)
+        });
+        Assert.True(content.TryGetMaterial(hair, out var hairAsset));
+        Assert.True(content.TryGetMaterial(eyes, out var eyeAsset));
+        renderer.Materials!.Resolve(hair, hairAsset!).ConfigureHairMask();
+        renderer.Materials.Resolve(eyes, eyeAsset!).ConfigureEyesThroughHair();
+        renderer.Scene.AddInstance(content.RegisterMesh(CreateVerticalQuad(0.36f, 0.5f)),
+            face, Matrix4x4.CreateTranslation(-0.2f, 0f, 0.12f));
+        renderer.Scene.AddInstance(content.RegisterMesh(CreateVerticalQuad(0.85f, 0.7f)),
+            hair, Matrix4x4.CreateTranslation(0f, 0f, 0.3f));
+        host.RunFrames(2);
+        byte[] before = ReadBackbuffer(host, out uint width, out _);
+        renderer.Scene.AddInstance(content.RegisterMesh(CreateVerticalQuad(0.85f, 0.7f)),
+            eyes, Matrix4x4.Identity);
+        host.RunFrames(2);
+        byte[] after = ReadBackbuffer(host, out _, out _);
+        Assert.Equal(Pixel(before, width, 57, 64), Pixel(after, width, 57, 64));
+        Assert.True(Pixel(after, width, 70, 64).B > Pixel(before, width, 70, 64).B + 15);
+    }
+
+    [Fact]
     public void RearView_EyesThroughHairAreDiscardedButFrontViewIsVisible()
     {
         using IAibouHost host = CreateWarpHost();
@@ -355,7 +476,7 @@ public sealed class MaterialShaderE2ETests
     }
 
     [Fact]
-    public void ThreeDfxDacFilter_SoftensRgb565EdgesOnlyWhenEnabled()
+    public void ThreeDfxDacFilter_PreservesHardRgb565Edges()
     {
         using IAibouHost host = CreateWarpHost(o => o.EnableRetroPost = true);
         host.Start();
@@ -381,7 +502,7 @@ public sealed class MaterialShaderE2ETests
         for (int x = 56; x <= 70; x++)
             if (Math.Abs(Pixel(raw, width, x, 64).R - Pixel(filtered, width, x, 64).R) > 5)
                 changed++;
-        Assert.True(changed > 0, "The 4-tap DAC filter should soften the hard RGB565 edge.");
+        Assert.Equal(0, changed);
     }
 
     [Fact]

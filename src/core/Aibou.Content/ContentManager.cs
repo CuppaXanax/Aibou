@@ -35,6 +35,12 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
     public string Name => "Aibou.Content";
     public int ExecutionOrder => -50;
     public int LoadedModelCount => _models.Count;
+    /// <summary>Color quantization applied when textures are registered.</summary>
+    public RetroTexturePolicy RetroTexturePolicy
+    {
+        get => _options.RetroTexturePolicy;
+        set => _options.RetroTexturePolicy = value;
+    }
 
     public ContentManager(ContentSystemOptions options, MemoryBudgetTracker budgets)
     {
@@ -299,10 +305,25 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
 
     public AssetHandle<AibouTexture> RegisterTexture(AibouTexture texture)
     {
+        if (RetroTexturePolicy != RetroTexturePolicy.None)
+            RetroTextureQuantizer.QuantizeRgb555(texture,
+                RetroTexturePolicy == RetroTexturePolicy.Rgb555Dithered,
+                RetroTexturePolicy == RetroTexturePolicy.Rgb555Stp1BitAlpha);
         uint id = Interlocked.Increment(ref _nextId);
         _textures[id] = texture;
         _budgets.RecordAllocation(MemoryDomain.AssetCache, texture.EstimatedBytes);
         return new AssetHandle<AibouTexture>(id);
+    }
+
+    /// <summary>Registers a runtime-generated skeleton for animation instances.</summary>
+    /// <param name="skeleton">The skeleton to register.</param>
+    /// <returns>The skeleton's content handle.</returns>
+    public AssetHandle<AibouSkeleton> RegisterSkeleton(AibouSkeleton skeleton)
+    {
+        ArgumentNullException.ThrowIfNull(skeleton);
+        uint id = Interlocked.Increment(ref _nextId);
+        _skeletons[id] = skeleton;
+        return new AssetHandle<AibouSkeleton>(id);
     }
 
     public bool TryGetModel(AssetHandle<AibouModel> handle, out AibouModel? model)

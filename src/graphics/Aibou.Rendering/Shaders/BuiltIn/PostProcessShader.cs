@@ -125,8 +125,10 @@ internal static partial class PostProcessShader
                         pixel + new Float2(1.0f, 0.0f), Constants.RetroDitherLevels);
                     Float3 farRight = ApplyOrderedBayer2x2Dither(SampleDisplayColor(input.UV + offset * 2.0f),
                         pixel + new Float2(2.0f, 0.0f), Constants.RetroDitherLevels);
+                    Float3 farLeft = ApplyOrderedBayer2x2Dither(SampleDisplayColor(input.UV - offset * 2.0f),
+                        pixel - new Float2(2.0f, 0.0f), Constants.RetroDitherLevels);
                     output = (Constants.Flags & 64u) != 0u
-                        ? Apply3dfx22BitDacFilter(left, output, right, farRight)
+                        ? Apply3dfx22BitDacFilter(farLeft, left, output, right, farRight)
                         : (output + left + right + farRight) * 0.25f;
                 }
             }

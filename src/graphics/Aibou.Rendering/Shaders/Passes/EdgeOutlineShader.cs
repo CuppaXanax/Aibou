@@ -101,7 +101,11 @@ internal static partial class EdgeOutlineShader
         float edge = Max(
             Smoothstep(constants.Parameters.x, constants.Parameters.x * 2.0f, normalEdge),
             Smoothstep(constants.Parameters.y, constants.Parameters.y * 2.0f, depthEdge));
-        return new Float4(constants.InkAndStrength.xyz, Saturate(edge * constants.InkAndStrength.w));
+        float fog = constants.FogParams.y > constants.FogParams.x
+            ? Saturate((center.w - constants.FogParams.x) /
+                (constants.FogParams.y - constants.FogParams.x)) : 0.0f;
+        return new Float4(Lerp(constants.InkAndStrength.xyz, constants.FogColor.xyz, fog),
+            Saturate(edge * constants.InkAndStrength.w));
     }
 
     /// <summary>Full-screen triangle interpolants.</summary>
@@ -127,13 +131,19 @@ internal static partial class EdgeOutlineShader
         /// <summary>The bindless normal-depth texture index.</summary>
         public uint TextureIndex;
 
-        /// <summary>Padding for constant buffer alignment.</summary>
+        /// <summary>Root constant alignment.</summary>
         public uint Padding0;
 
-        /// <summary>Padding for constant buffer alignment.</summary>
+        /// <summary>Root constant alignment.</summary>
         public uint Padding1;
 
-        /// <summary>Padding for constant buffer alignment.</summary>
+        /// <summary>Root constant alignment.</summary>
         public uint Padding2;
+
+        /// <summary>Fog start and end depths.</summary>
+        public Float4 FogParams;
+
+        /// <summary>Fog target color.</summary>
+        public Float4 FogColor;
     }
 }

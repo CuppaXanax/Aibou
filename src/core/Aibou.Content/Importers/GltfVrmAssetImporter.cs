@@ -532,6 +532,7 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
             {
                 Name = jName,
                 ParentIndex = parentJoint,
+                PrimaryJointIndex = nodeToJointIndex[nodeIdx] == i ? -1 : nodeToJointIndex[nodeIdx],
                 InverseBindMatrix = inverseBindMatrices[i],
                 RestLocalTransform = new Transform(t, r, s),
                 HumanoidBoneName = humanoidName
@@ -562,6 +563,7 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
                 {
                     Name = joint.Name,
                     ParentIndex = joint.ParentIndex < 0 ? -1 : oldToNew[joint.ParentIndex],
+                    PrimaryJointIndex = joint.PrimaryJointIndex < 0 ? -1 : oldToNew[joint.PrimaryJointIndex],
                     InverseBindMatrix = joint.InverseBindMatrix,
                     RestLocalTransform = joint.RestLocalTransform,
                     HumanoidBoneName = joint.HumanoidBoneName

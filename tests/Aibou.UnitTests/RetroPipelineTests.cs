@@ -12,16 +12,15 @@ namespace Aibou.UnitTests;
 public sealed class RetroPipelineTests
 {
     [Fact]
-    public void ThreeDfxDacFilter_UsesAsymmetricFourTapWeights()
+    public void ThreeDfxDacFilter_IsCenteredAndPreservesSharpColorEdges()
     {
-        Float3 left = new Float3(1f, 0f, 0f);
-        Float3 center = new Float3(0f, 1f, 0f);
-        Float3 right = new Float3(0f, 0f, 1f);
-        Float3 farRight = new Float3(1f, 1f, 1f);
-        Float3 filtered = RetroShaderModule.Apply3dfx22BitDacFilter(left, center, right, farRight);
-        Assert.Equal(0.25f, filtered.x, 5);
-        Assert.Equal(0.5f, filtered.y, 5);
-        Assert.Equal(0.5f, filtered.z, 5);
+        Float3 center = new Float3(0.5f);
+        Float3 near = new Float3(0.54f);
+        Float3 far = new Float3(1f);
+        Float3 symmetric = RetroShaderModule.Apply3dfx22BitDacFilter(center, near, center, near, center);
+        Assert.Equal(0.52f, symmetric.x, 5);
+        Float3 edge = RetroShaderModule.Apply3dfx22BitDacFilter(far, far, center, far, far);
+        Assert.Equal(center.x, edge.x, 5);
     }
 
     [Fact]
@@ -38,6 +37,21 @@ public sealed class RetroPipelineTests
         Assert.Equal((byte)37, texture.RgbaPixels[3]);
         Assert.Equal((byte)61, texture.RgbaPixels[7]);
         Assert.NotEqual(texture.RgbaPixels[0], texture.RgbaPixels[4]);
+    }
+
+    [Fact]
+    public void Rgb555Quantization_UsesActualWidthAndThresholdsStpAlpha()
+    {
+        byte[] pixels = new byte[3 * 2 * 4];
+        for (int i = 0; i < pixels.Length; i += 4)
+        {
+            pixels[i] = 128;
+            pixels[i + 3] = i == 0 ? (byte)127 : (byte)128;
+        }
+        RetroTextureQuantizer.QuantizeRgb555(pixels, 3, dither: true, oneBitAlpha: true);
+        Assert.Equal((byte)0, pixels[3]);
+        Assert.Equal((byte)255, pixels[7]);
+        Assert.Throws<ArgumentException>(() => RetroTextureQuantizer.QuantizeRgb555(pixels, dither: true));
     }
 
     [Fact]

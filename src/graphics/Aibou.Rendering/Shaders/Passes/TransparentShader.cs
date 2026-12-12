@@ -48,6 +48,22 @@ internal static partial class TransparentShader
         ShadeSurface(s, si, si.ViewDir, l, shadowFactor, out Float3 directColor, out Float3 indirectColor);
         float alpha = (drawConst.DrawFlags & (1u << 11)) != 0u
             ? s.Alpha * Saturate(frameConst.HairOverlayParams.y) : s.Alpha;
+        if ((drawConst.DrawFlags & (1u << 11)) != 0u)
+        {
+            Float3 headForward = Normalize(frameConst.HeadForward.xyz);
+            Float3 viewDir = Normalize(frameConst.CameraPos.xyz - input.WorldPos);
+            float frontFade = Smoothstep(0.0f, 0.25f, Dot(headForward, viewDir));
+            if (frontFade <= 0.001f)
+                Discard();
+            alpha *= frontFade;
+            if (lightingConst.SceneDepthTex.x != InvalidTextureIndex)
+            {
+                Float2 screenUv = (input.Position.xy - frameConst.ViewportRect.xy) / frameConst.ViewportRect.zw;
+                float sceneDepth = SampleSceneDepth(screenUv);
+                if (viewDepth > sceneDepth + 0.04f)
+                    Discard();
+            }
+        }
         return new Float4(Lerp(directColor + indirectColor, frameConst.FogColor.xyz,
             Saturate(input.FogFactor)), alpha);
     }

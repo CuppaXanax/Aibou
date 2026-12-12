@@ -10,7 +10,7 @@ namespace Aibou.Animation;
 
 internal sealed class AnimationInstanceState
 {
-    public const int MaxBones = 128;
+    public const int MaxBones = 512;
     public const int MaxMorphs = 16;
 
     public bool Active;
@@ -27,6 +27,8 @@ internal sealed class AnimationInstanceState
 
     public readonly Transform[] LocalTransforms = new Transform[MaxBones];
     public readonly Transform[] BlendLocalTransforms = new Transform[MaxBones];
+    public readonly Transform[] JointOverrides = new Transform[MaxBones];
+    public readonly bool[] HasJointOverride = new bool[MaxBones];
     public readonly Matrix4x4[] WorldMatrices = new Matrix4x4[MaxBones];
     public readonly Matrix4x4[] CurrentSkinMatrices = new Matrix4x4[MaxBones];
     public readonly Matrix4x4[] PreviousSkinMatrices = new Matrix4x4[MaxBones];
@@ -42,7 +44,9 @@ internal sealed class AnimationInstanceState
     {
         Active = true;
         Skeleton = skeleton;
-        BoneCount = System.Math.Min(skeleton.Joints.Length, MaxBones);
+        if (skeleton.Joints.Length > MaxBones)
+            throw new ArgumentException($"A skeleton cannot exceed {MaxBones} joints.", nameof(skeleton));
+        BoneCount = skeleton.Joints.Length;
         MorphCount = System.Math.Min(morphCount, MaxMorphs);
         BaseBoundRadius = boundRadius;
         CurrentClip = null;
@@ -61,5 +65,6 @@ internal sealed class AnimationInstanceState
         Array.Clear(PreviousMorphWeights);
         Array.Clear(MorphOverrides);
         Array.Clear(HasMorphOverride);
+        Array.Clear(HasJointOverride);
     }
 }
