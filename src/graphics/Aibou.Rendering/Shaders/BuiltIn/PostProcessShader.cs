@@ -19,6 +19,9 @@ internal static partial class PostProcessShader
     [WgslBinding(1, 0)]
     private static GpuTexture2D<Float4> HdrTexture;
 
+    [WgslBinding(1, 7)]
+    private static GpuTexture2D<Float4> BloomTexture;
+
     [HlslBinding(1)]
     [WgslBinding(1, 1)]
     private static GpuSampler LinearClamp;
@@ -37,14 +40,19 @@ internal static partial class PostProcessShader
     [return: SvTarget]
     public static Float4 PostPS(VSOut input)
     {
-        Float3 hdr;
-        if (ShaderTarget.IsWgsl)
+        Float3 hdr = (Constants.Flags & 2u) != 0u
+            ? SampleFxaa(input.UV) : SampleHdr(input.UV);
+        if (Constants.BloomIntensity > 0.0f)
         {
-            hdr = HdrTexture.Sample(LinearClamp, input.UV).xyz;
-        }
-        else
-        {
-            hdr = BindlessTextures[ShaderMath.NonUniform(Constants.HdrTextureIndex)].Sample(LinearClamp, input.UV).xyz;
+            if (ShaderTarget.IsWgsl)
+            {
+                hdr += BloomTexture.Sample(LinearClamp, input.UV).xyz * Constants.BloomIntensity;
+            }
+            else
+            {
+                hdr += BindlessTextures[ShaderMath.NonUniform(Constants.BloomTextureIndex)].Sample(LinearClamp, input.UV).xyz
+                    * Constants.BloomIntensity;
+            }
         }
 
         Float3 mapped;
@@ -86,6 +94,59 @@ internal static partial class PostProcessShader
 
         Float3 output = Constants.OutputEncoding == 0u ? LinearToSrgb(mapped) : ShaderMath.Saturate(mapped);
         return new Float4(output, 1.0f);
+    }
+
+    private static Float3 SampleHdr(Float2 uv)
+    {
+        if (ShaderTarget.IsWgsl)
+        {
+            return HdrTexture.Sample(LinearClamp, uv).xyz;
+        }
+        return BindlessTextures[ShaderMath.NonUniform(Constants.HdrTextureIndex)].Sample(LinearClamp, uv).xyz;
+    }
+
+    private static float Luma(Float3 color) =>
+        ShaderMath.Dot(color, new Float3(0.299f, 0.587f, 0.114f));
+
+    private static Float3 SampleFxaa(Float2 uv)
+    {
+        UInt2 dimensions;
+        if (ShaderTarget.IsWgsl)
+        {
+            dimensions = HdrTexture.GetDimensions();
+        }
+        else
+        {
+            dimensions = BindlessTextures[ShaderMath.NonUniform(Constants.HdrTextureIndex)].GetDimensions();
+        }
+        Float2 texel = new Float2(1.0f / (float)dimensions.x, 1.0f / (float)dimensions.y);
+        Float3 center = SampleHdr(uv);
+        Float3 nw = SampleHdr(uv + texel * new Float2(-1.0f, -1.0f));
+        Float3 ne = SampleHdr(uv + texel * new Float2(1.0f, -1.0f));
+        Float3 sw = SampleHdr(uv + texel * new Float2(-1.0f, 1.0f));
+        Float3 se = SampleHdr(uv + texel);
+        float c = Luma(center);
+        float a = Luma(nw);
+        float b = Luma(ne);
+        float d = Luma(sw);
+        float e = Luma(se);
+        float lo = ShaderMath.Min(c, ShaderMath.Min(ShaderMath.Min(a, b), ShaderMath.Min(d, e)));
+        float hi = ShaderMath.Max(c, ShaderMath.Max(ShaderMath.Max(a, b), ShaderMath.Max(d, e)));
+        if (hi - lo < ShaderMath.Max(0.0312f, hi * 0.125f))
+        {
+            return center;
+        }
+
+        Float2 direction = new Float2(-((a + b) - (d + e)), (a + d) - (b + e));
+        float reduction = ShaderMath.Max((a + b + d + e) * (0.25f * 0.0312f), 0.0078125f);
+        float magnitude = ShaderMath.Min(ShaderMath.Abs(direction.x), ShaderMath.Abs(direction.y)) + reduction;
+        direction = ShaderMath.Clamp(direction / magnitude, new Float2(-8.0f), new Float2(8.0f)) * texel;
+        Float3 pair = (SampleHdr(uv + direction * (-1.0f / 6.0f)) +
+                       SampleHdr(uv + direction * (1.0f / 6.0f))) * 0.5f;
+        Float3 wider = pair * 0.5f +
+            (SampleHdr(uv + direction * -0.5f) + SampleHdr(uv + direction * 0.5f)) * 0.25f;
+        float wideLuma = Luma(wider);
+        return wideLuma < lo || wideLuma > hi ? pair : wider;
     }
 
     private static Float3 AcesFilm(Float3 x)
@@ -155,6 +216,10 @@ internal static partial class PostProcessShader
         public uint TonemapMode;
         public uint OutputEncoding;
         public uint Pad2;
+        public uint BloomTextureIndex;
+        public float BloomIntensity;
+        public uint Pad3;
+        public uint Pad4;
     }
 
     /// <summary>Full-screen triangle varyings.</summary>

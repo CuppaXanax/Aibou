@@ -48,25 +48,28 @@ public static class ShaderGraphCompiler
         bool[] visited = new bool[nodes.Length];
         var order = ImmutableArray.CreateBuilder<ShaderNodeId>();
         var stack = new Stack<(int Node, int NextInput)>();
-        stack.Push((graph.Output.Value, 0));
-        visited[graph.Output.Value] = true;
-        while (stack.Count > 0)
+        foreach (ShaderNodeId root in graph.HasCustomLighting ? new[] { graph.Output, graph.LightingOutput } : new[] { graph.Output })
         {
-            (int current, int next) = stack.Pop();
-            ImmutableArray<ShaderPort> inputs = nodes[current].Inputs;
-            if (next < inputs.Length)
+            stack.Push((root.Value, 0));
+            visited[root.Value] = true;
+            while (stack.Count > 0)
             {
-                stack.Push((current, next + 1));
-                ShaderPort port = inputs[next];
-                if (port.IsConnected && !visited[port.Node.Value])
+                (int current, int next) = stack.Pop();
+                ImmutableArray<ShaderPort> inputs = nodes[current].Inputs;
+                if (next < inputs.Length)
                 {
-                    visited[port.Node.Value] = true;
-                    stack.Push((port.Node.Value, 0));
+                    stack.Push((current, next + 1));
+                    ShaderPort port = inputs[next];
+                    if (port.IsConnected && !visited[port.Node.Value])
+                    {
+                        visited[port.Node.Value] = true;
+                        stack.Push((port.Node.Value, 0));
+                    }
                 }
-            }
-            else
-            {
-                order.Add(new ShaderNodeId(current));
+                else
+                {
+                    order.Add(new ShaderNodeId(current));
+                }
             }
         }
         return order.ToImmutable();
@@ -112,10 +115,12 @@ public static class ShaderGraphCompiler
         sb.Append("#include \"../Aibou/ShaderGraph.").Append(ext).Append("\"\n\n");
         sb.Append(hlsl ? "SurfaceOutput EvaluateSurface(SurfaceInput i)\n{\n" : "fn EvaluateSurface(i : SurfaceInput) -> SurfaceOutput {\n");
 
+        bool[] surfaceLive = ShaderGraph.ComputeReachable(graph.Nodes, graph.Output);
         string?[] names = new string?[graph.Nodes.Length];
         int temp = 0;
         foreach (ShaderNodeId id in order)
         {
+            if (!surfaceLive[id.Value]) continue;
             ShaderNode node = graph[id];
             switch (node.Kind)
             {
@@ -138,10 +143,52 @@ public static class ShaderGraphCompiler
         }
 
         sb.Append("    return s;\n}\n");
+        if (graph.HasCustomLighting)
+        {
+            sb.Append(hlsl
+                ? "\nCustomLightingResult EvaluateCustomLighting(SurfaceOutput s, float3 worldPos, float3 v, float3 l, float shadowFactor)\n{\n"
+                : "\nfn EvaluateCustomLighting(s : SurfaceOutput, worldPos : vec3<f32>, v : vec3<f32>, l : vec3<f32>, shadowFactor : f32) -> CustomLightingResult {\n");
+            names = new string?[graph.Nodes.Length];
+            temp = 0;
+            bool[] lightingLive = ShaderGraph.ComputeReachable(graph.Nodes, graph.LightingOutput);
+            foreach (ShaderNodeId id in order)
+            {
+                if (!lightingLive[id.Value]) continue;
+                ShaderNode node = graph[id];
+                if (node.Kind == ShaderNodeKind.Constant)
+                {
+                    names[id.Value] = Literal(node.ValueType, node.InlineConstant, lang);
+                    continue;
+                }
+                if (node.Kind == ShaderNodeKind.OutputLighting)
+                {
+                    string direct = names[node.Inputs[0].Node.Value]!;
+                    string indirect = names[node.Inputs[1].Node.Value]!;
+                    sb.Append(hlsl ? "    CustomLightingResult result;\n" : "    var result : CustomLightingResult;\n");
+                    sb.Append("    result.DirectColor = ").Append(direct).Append(";\n");
+                    sb.Append("    result.IndirectColor = ").Append(indirect).Append(";\n");
+                    sb.Append("    return result;\n");
+                    continue;
+                }
+                if (node.Kind is ShaderNodeKind.SampleTexture or ShaderNodeKind.NormalMap or ShaderNodeKind.Uv0 or ShaderNodeKind.VertexColor)
+                    throw new ShaderGraphException(id, $"{node.Kind} is not available in the lighting stage.");
+                string name = "v" + temp++.ToString(CultureInfo.InvariantCulture);
+                names[id.Value] = name;
+                EmitValue(sb, graph, node, name, names, lang, lighting: true);
+            }
+            sb.Append("}\n");
+            if (hlsl)
+            {
+                sb.Append("\nvoid EvaluateCustomLighting(SurfaceOutput s, float3 worldPos, float3 v, float3 l, float shadowFactor, out float3 directColor, out float3 indirectColor)\n{\n");
+                sb.Append("    CustomLightingResult result = EvaluateCustomLighting(s, worldPos, v, l, shadowFactor);\n");
+                sb.Append("    directColor = result.DirectColor;\n");
+                sb.Append("    indirectColor = result.IndirectColor;\n}\n");
+            }
+        }
         return sb.ToString();
     }
 
-    private static void EmitValue(StringBuilder sb, ShaderGraph graph, in ShaderNode node, string name, string?[] names, ShaderTargetLanguage lang)
+    private static void EmitValue(StringBuilder sb, ShaderGraph graph, in ShaderNode node, string name, string?[] names, ShaderTargetLanguage lang, bool lighting = false)
     {
         bool hlsl = lang == ShaderTargetLanguage.Hlsl;
         ShaderValueType t = node.ValueType;
@@ -155,11 +202,14 @@ public static class ShaderGraphCompiler
         string expr = node.Kind switch
         {
             ShaderNodeKind.Parameter => ParameterExpression(graph, node, lang),
-            ShaderNodeKind.MaterialInput => MaterialInputExpression((ShaderMaterialInput)node.Payload, lang),
+            ShaderNodeKind.MaterialInput => lighting
+                ? LightingMaterialExpression((ShaderMaterialInput)node.Payload, lang)
+                : MaterialInputExpression((ShaderMaterialInput)node.Payload, lang),
+            ShaderNodeKind.LightingInput when lighting => LightingInputExpression((ShaderLightingInput)node.Payload, lang),
             ShaderNodeKind.Time => hlsl ? "LocalLightCounts.z" : "frameConst.LocalLightCounts.z",
-            ShaderNodeKind.WorldPos => "i.WorldPos",
-            ShaderNodeKind.WorldNormal => "normalize(i.WorldNormal)",
-            ShaderNodeKind.ViewDir => "normalize(i.ViewDir)",
+            ShaderNodeKind.WorldPos => lighting ? "worldPos" : "i.WorldPos",
+            ShaderNodeKind.WorldNormal => lighting ? "normalize(s.Normal)" : "normalize(i.WorldNormal)",
+            ShaderNodeKind.ViewDir => lighting ? "v" : "normalize(i.ViewDir)",
             ShaderNodeKind.Uv0 => "i.TexCoord",
             ShaderNodeKind.VertexColor => "i.VertexColor",
 
@@ -330,6 +380,37 @@ public static class ShaderGraphCompiler
             _ => "i.Material.Npr.w"
         };
     }
+
+    private static string LightingMaterialExpression(ShaderMaterialInput input, ShaderTargetLanguage lang) => input switch
+    {
+        ShaderMaterialInput.BaseColor => lang == ShaderTargetLanguage.Hlsl
+            ? "float4(s.BaseColor, s.Alpha)" : "vec4<f32>(s.BaseColor, s.Alpha)",
+        ShaderMaterialInput.Emissive => "s.Emissive",
+        ShaderMaterialInput.Metallic => "s.Metallic",
+        ShaderMaterialInput.Roughness => "s.Roughness",
+        ShaderMaterialInput.Occlusion => "s.Occlusion",
+        ShaderMaterialInput.ShadeColor => "s.ShadeColor",
+        ShaderMaterialInput.RimColor => "s.RimColor",
+        _ => throw new ShaderGraphException($"Material input {input} is not available in the lighting stage.")
+    };
+
+    private static string LightingInputExpression(ShaderLightingInput input, ShaderTargetLanguage lang) => input switch
+    {
+        ShaderLightingInput.LightDir => "l",
+        ShaderLightingInput.LightColor => lang == ShaderTargetLanguage.Hlsl
+            ? "(LightColor.xyz * LightColor.w)" : "(frameConst.LightColor.xyz * frameConst.LightColor.w)",
+        ShaderLightingInput.ShadowFactor => "shadowFactor",
+        ShaderLightingInput.AmbientIrradiance => "EvaluateDiffuseIrradiance(worldPos, normalize(s.Normal))",
+        ShaderLightingInput.SurfaceBaseColor => "s.BaseColor",
+        ShaderLightingInput.SurfaceShadeColor => "s.ShadeColor",
+        ShaderLightingInput.SurfaceNormal => "s.Normal",
+        ShaderLightingInput.SurfaceRoughness => "s.Roughness",
+        ShaderLightingInput.SurfaceMetallic => "s.Metallic",
+        ShaderLightingInput.SurfaceOcclusion => "s.Occlusion",
+        ShaderLightingInput.SurfaceRimColor => "s.RimColor",
+        ShaderLightingInput.SurfaceEmissive => "s.Emissive",
+        _ => throw new ShaderGraphException($"Unknown lighting input {input}.")
+    };
 
     private static string Arg(ShaderGraph graph, in ShaderNode node, string?[] names, int index) => names[node.Inputs[index].Node.Value]!;
 

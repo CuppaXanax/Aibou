@@ -42,6 +42,18 @@ public sealed class RenderScene
     /// </summary>
     public float Exposure = 1.15f;
 
+    /// <summary>The HDR bright-pass threshold of the optional bloom pyramid.</summary>
+    public float BloomThreshold = 1.0f;
+
+    /// <summary>The intensity of optional HDR bloom; zero preserves the original composition.</summary>
+    public float BloomIntensity = 0.25f;
+
+    /// <summary>Retro post color quantization levels; 31 selects PS1-style RGB555, zero disables dithering.</summary>
+    public float RetroDitherLevels;
+
+    /// <summary>Strength of the optional PS2-style previous-frame soft glow, from zero to one.</summary>
+    public float RetroFeedbackStrength;
+
     /// <summary>
     /// Enables and scales screen-space ink for this scene when greater than zero.
     /// </summary>

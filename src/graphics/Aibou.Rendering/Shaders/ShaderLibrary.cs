@@ -130,6 +130,7 @@ public sealed class ShaderLibrary
         ShaderFeatureFlags? supportedFeatures = null)
     {
         ArgumentNullException.ThrowIfNull(graph);
+        if (graph.HasCustomLighting) defaultShadingModel = ShadingModelId.Custom;
 
         if (_assetsByName.TryGetValue(graph.Name, out ShaderAsset? existing))
         {

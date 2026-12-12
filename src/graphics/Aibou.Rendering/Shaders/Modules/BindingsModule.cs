@@ -55,6 +55,14 @@ internal static partial class BindingsModule
     [WgslBinding(2, 3)]
     internal static GpuSampler linearClamp;
 
+    [HlslBinding(4)]
+    [WgslBinding(1, 9)]
+    internal static GpuSampler linearMirror;
+
+    [HlslBinding(5)]
+    [WgslBinding(1, 10, SamplerType = ShaderBindingSamplerType.NonFiltering)]
+    internal static GpuSampler pointMirror;
+
     [WgslBinding(1, 0)]
     internal static GpuTexture2D<Float4> baseColorTex;
 

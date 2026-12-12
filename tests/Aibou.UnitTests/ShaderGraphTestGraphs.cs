@@ -39,6 +39,13 @@ public static class ShaderGraphTestGraphs
         Expr<Vector3> emissive = g.Float3(em.R, em.G, em.B) * g.MaterialEmissive() * fres
             + g.Float4(g.VertexColor().Xyz, facing).Xyz * g.OneMinus(g.MaterialRoughness());
 
+        Expr<Vector3> direct = g.SurfaceBaseColor() * g.LightColor() *
+            g.Saturate(g.Dot(g.SurfaceNormal(), g.LightDir())) * g.ShadowFactor()
+            + g.SurfaceEmissive() + g.SurfaceShadeColor() * g.SurfaceRoughness();
+        Expr<Vector3> indirect = g.AmbientIrradiance() * g.SurfaceOcclusion()
+            + g.SurfaceRimColor() * g.SurfaceMetallic();
+        g.CustomLighting(direct, indirect);
+
         g.Surface(
             albedo: albedo,
             alpha: g.Constant(1f),

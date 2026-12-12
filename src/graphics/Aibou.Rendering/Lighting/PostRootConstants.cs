@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace Aibou.Rendering.Lighting;
 
 /// <summary>
-/// Root-constant payload for the post-process tone-mapping pass (8 DWORDs).
+/// Root-constant payload for the post-process tone-mapping pass (12 DWORDs).
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct PostRootConstants
@@ -20,7 +20,7 @@ internal struct PostRootConstants
     /// <summary>Elapsed application time in seconds.</summary>
     public float TimeSeconds;
 
-    /// <summary>Post-process flags (bit 0 = debug bypass: skip tone mapping and vignette, keep sRGB encode).</summary>
+    /// <summary>Post-process flags (bit 0 = debug bypass; bit 1 = FXAA).</summary>
     public uint Flags;
 
     /// <summary>Tone mapping operator (<see cref="Aibou.Rendering.TonemapMode"/>).</summary>
@@ -31,4 +31,16 @@ internal struct PostRootConstants
 
     /// <summary>Reserved padding.</summary>
     public uint Pad2;
+
+    /// <summary>The optional bloom texture bindless index.</summary>
+    public uint BloomTextureIndex;
+
+    /// <summary>The optional bloom composition intensity.</summary>
+    public float BloomIntensity;
+
+    /// <summary>Constant buffer padding.</summary>
+    public uint Pad3;
+
+    /// <summary>Constant buffer padding.</summary>
+    public uint Pad4;
 }

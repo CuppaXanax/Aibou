@@ -3,7 +3,7 @@ using Aibou.Shaders;
 namespace Aibou.Rendering.Shaders.BuiltIn;
 
 /// <summary>
-/// Batched 2D sprite shader with per-batch sampler selection (linear/point × clamp/wrap).
+/// Batched 2D sprite shader with per-batch sampler selection (linear/point × clamp/wrap/mirror).
 /// </summary>
 [AibouShader(Name = "AibouSprite", HlslPath = BuiltInShaders.SpriteBatchHlslPath, WgslPath = "Wgsl/Passes/SpriteBatch.wgsl")]
 internal static partial class SpriteBatchShader
@@ -35,6 +35,14 @@ internal static partial class SpriteBatchShader
     [WgslBinding(1, 4, SamplerType = ShaderBindingSamplerType.NonFiltering)]
     private static GpuSampler PointWrap;
 
+    [HlslBinding(4)]
+    [WgslBinding(1, 5)]
+    private static GpuSampler LinearMirror;
+
+    [HlslBinding(5)]
+    [WgslBinding(1, 6, SamplerType = ShaderBindingSamplerType.NonFiltering)]
+    private static GpuSampler PointMirror;
+
     [ShaderEntry(ShaderStageKind.Vertex)]
     public static VSOut SpriteVS(VSIn input)
     {
@@ -63,6 +71,14 @@ internal static partial class SpriteBatchShader
         else if (Constants.SamplerMode == 3u)
         {
             texel = SampleSprite(PointWrap, input.TexCoord);
+        }
+        else if (Constants.SamplerMode == 4u)
+        {
+            texel = SampleSprite(LinearMirror, input.TexCoord);
+        }
+        else if (Constants.SamplerMode == 5u)
+        {
+            texel = SampleSprite(PointMirror, input.TexCoord);
         }
         else
         {

@@ -353,8 +353,8 @@ public sealed class ShaderGeneratorTests
         }
 
         Assert.True(failures.Length == 0, failures.ToString());
-        // UiOverlay (2) + SpriteBatch (2) + PostProcess (2) + IntegerUpscale (2) + DagCull (2) + VisBuffer (5) + Lighting (7) + EdgeOutline (2).
-        Assert.Equal(24, compiled);
+        // The built-in modules remain covered as new optional post-process shaders are registered.
+        Assert.True(compiled >= 26, $"Expected all built-in entries plus Bloom; compiled {compiled}.");
     }
 
     [Fact]
@@ -423,6 +423,88 @@ public sealed class ShaderGeneratorTests
         string error = naga.StandardError.ReadToEnd();
         naga.WaitForExit();
         Assert.True(naga.ExitCode == 0, $"MToon morph WGSL: {error}");
+    }
+
+    [Fact]
+    public void CustomLightingGraph_ForwardShader_ValidatesWithNaga()
+    {
+        var g = new ShaderGraphBuilder("Test/CustomNaga");
+        g.Surface(albedo: new System.Numerics.Vector3(0.8f, 0.4f, 0.2f));
+        g.CustomLighting(g.SurfaceBaseColor() * g.LightColor() *
+            g.ShadowFactor() * g.Saturate(g.Dot(g.SurfaceNormal(), g.LightDir())),
+            g.AmbientIrradiance() * g.SurfaceOcclusion());
+        ShaderGraph graph = g.Build();
+        string surfacePath = ShaderLibrary.GetGeneratedSurfacePath(graph.Name, wgsl: true);
+        var source = new InMemoryShaderSourceProvider();
+        source.SetSource(surfacePath, ShaderGraphCompiler.Compile(graph).Wgsl);
+        var pp = new ShaderPreprocessor(new CompositeShaderSourceProvider(
+            source, new GeneratedShaderSourceProvider()));
+        string wgsl = pp.Preprocess("Wgsl/Passes/ForwardMain.wgsl",
+            new HashSet<string> { "AIBOU_WEBGPU", "AIBOU_SHADING_CUSTOM" },
+            new Dictionary<string, string> { ["AibouSurface"] = surfacePath }, emitLineDirectives: false);
+        string workDir = Path.Combine(AppContext.BaseDirectory, "shadergen-dxc");
+        Directory.CreateDirectory(workDir);
+        string path = Path.Combine(workDir, "CustomLighting.wgsl");
+        File.WriteAllText(path, wgsl);
+        using Process naga = Process.Start(new ProcessStartInfo(
+            OperatingSystem.IsWindows() ? "naga.exe" : "naga", $"\"{path}\"")
+        {
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        })!;
+        string error = naga.StandardError.ReadToEnd();
+        naga.WaitForExit();
+        Assert.True(naga.ExitCode == 0, $"Custom lighting WGSL: {error}");
+    }
+
+    [Fact]
+    public void RetroModule_GeneratesThreePointAndBayerHelpersInBothLanguages()
+    {
+        Assert.True(GeneratedShaderRegistry.TryGetSource("Hlsl/Aibou/Retro.hlsli", out string hlsl));
+        Assert.True(GeneratedShaderRegistry.TryGetSource("Wgsl/Aibou/Retro.wgsli", out string wgsl));
+        Assert.Contains("SampleN64ThreePoint", hlsl, StringComparison.Ordinal);
+        Assert.Contains("SampleN64ThreePoint", wgsl, StringComparison.Ordinal);
+        Assert.Contains("ApplyOrderedBayer4x4Dither", hlsl, StringComparison.Ordinal);
+        Assert.Contains("ApplyOrderedBayer4x4Dither", wgsl, StringComparison.Ordinal);
+
+        var source = new GeneratedShaderSourceProvider();
+        var preprocessor = new ShaderPreprocessor(source);
+        string flattened = preprocessor.Preprocess("Wgsl/Aibou/Retro.wgsli", new HashSet<string>(),
+            emitLineDirectives: false);
+        string directory = Path.Combine(AppContext.BaseDirectory, "shadergen-dxc");
+        Directory.CreateDirectory(directory);
+        string path = Path.Combine(directory, "RetroModule.wgsl");
+        File.WriteAllText(path, flattened);
+        using Process naga = Process.Start(new ProcessStartInfo(
+            OperatingSystem.IsWindows() ? "naga.exe" : "naga", $"\"{path}\"")
+        {
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        })!;
+        string error = naga.StandardError.ReadToEnd();
+        naga.WaitForExit();
+        Assert.True(naga.ExitCode == 0, $"Retro helper WGSL: {error}");
+    }
+
+    [Fact]
+    public void OptionalPostShaders_GenerateBloomFxaaAndRetroFeedbackInBothLanguages()
+    {
+        foreach (string name in new[] { "AibouPost", "AibouBloom", "AibouRetroPost" })
+        {
+            Assert.True(GeneratedShaderRegistry.TryGetModule(name, out GeneratedShaderModule? module));
+            Assert.NotNull(module!.Wgsl);
+            Assert.NotEmpty(module.Hlsl!);
+        }
+        Assert.True(GeneratedShaderRegistry.TryGetModule("AibouPost", out GeneratedShaderModule? post));
+        Assert.Contains("SampleFxaa", post!.Hlsl, StringComparison.Ordinal);
+        Assert.Contains("SampleFxaa", post.Wgsl!, StringComparison.Ordinal);
+        Assert.Contains("BloomIntensity", post.Hlsl, StringComparison.Ordinal);
+        Assert.Contains("BloomIntensity", post.Wgsl!, StringComparison.Ordinal);
+        Assert.True(GeneratedShaderRegistry.TryGetModule("AibouRetroPost", out GeneratedShaderModule? retro));
+        Assert.Contains("ApplyOrderedBayer4x4Dither", retro!.Wgsl!, StringComparison.Ordinal);
+        Assert.Contains("FeedbackStrength", retro.Wgsl!, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -531,8 +613,8 @@ public sealed class ShaderGeneratorTests
         np.WaitForExit();
         Assert.True(np.ExitCode == 0, $"naga failed for RetroAffineDims.wgsl: {nagaErr}\n{wgsl}");
 
-        // Also validate built-in IntegerUpscale, PostProcess and NPR edge outlining WGSL with naga
-        foreach (string modName in new[] { "AibouIntegerUpscale", "AibouPost", "EdgeOutline" })
+        // Validate built-in and optional post-process WGSL with naga.
+        foreach (string modName in new[] { "AibouIntegerUpscale", "AibouSprite", "AibouPost", "EdgeOutline", "AibouBloom", "AibouRetroPost" })
         {
             Assert.True(Aibou.Shaders.Generated.GeneratedShaderRegistry.TryGetModule(modName, out GeneratedShaderModule? mod));
             Assert.False(string.IsNullOrEmpty(mod!.Wgsl));

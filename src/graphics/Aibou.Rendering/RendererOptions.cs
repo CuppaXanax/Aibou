@@ -57,6 +57,15 @@ public sealed class RendererOptions
     /// </summary>
     public bool EnableScreenSpaceOutlines { get; set; }
 
+    /// <summary>Enables the opt-in edge-aware FXAA post-process; disabled for pixel-identical legacy output.</summary>
+    public bool EnableFxaa { get; set; }
+
+    /// <summary>Enables the opt-in Karis-averaged HDR bloom pyramid.</summary>
+    public bool EnableBloom { get; set; }
+
+    /// <summary>Enables the opt-in RGB555 dither and temporal history-feedback retro pass.</summary>
+    public bool EnableRetroPost { get; set; }
+
     /// <summary>
     /// Gets or sets the screen-space ink color.
     /// </summary>

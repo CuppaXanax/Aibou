@@ -417,7 +417,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
             Descriptor = new D3D12_ROOT_DESCRIPTOR { ShaderRegister = 2, RegisterSpace = 0 }
         };
 
-        D3D12_STATIC_SAMPLER_DESC* samplers = stackalloc D3D12_STATIC_SAMPLER_DESC[4];
+        D3D12_STATIC_SAMPLER_DESC* samplers = stackalloc D3D12_STATIC_SAMPLER_DESC[6];
         samplers[0] = new D3D12_STATIC_SAMPLER_DESC
         {
             Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR,
@@ -466,12 +466,36 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
             RegisterSpace = 0,
             ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL
         };
+        samplers[4] = new D3D12_STATIC_SAMPLER_DESC
+        {
+            Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR,
+            AddressU = D3D12_TEXTURE_ADDRESS_MODE_MIRROR,
+            AddressV = D3D12_TEXTURE_ADDRESS_MODE_MIRROR,
+            AddressW = D3D12_TEXTURE_ADDRESS_MODE_MIRROR,
+            ComparisonFunc = D3D12_COMPARISON_FUNC_NEVER,
+            MaxLOD = float.MaxValue,
+            ShaderRegister = 4,
+            RegisterSpace = 0,
+            ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL
+        };
+        samplers[5] = new D3D12_STATIC_SAMPLER_DESC
+        {
+            Filter = D3D12_FILTER_MIN_MAG_MIP_POINT,
+            AddressU = D3D12_TEXTURE_ADDRESS_MODE_MIRROR,
+            AddressV = D3D12_TEXTURE_ADDRESS_MODE_MIRROR,
+            AddressW = D3D12_TEXTURE_ADDRESS_MODE_MIRROR,
+            ComparisonFunc = D3D12_COMPARISON_FUNC_NEVER,
+            MaxLOD = float.MaxValue,
+            ShaderRegister = 5,
+            RegisterSpace = 0,
+            ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL
+        };
 
         var rootDesc = new D3D12_ROOT_SIGNATURE_DESC
         {
             NumParameters = 10,
             pParameters = rootParams,
-            NumStaticSamplers = 4,
+            NumStaticSamplers = 6,
             pStaticSamplers = samplers,
             Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT
         };

@@ -186,6 +186,36 @@ public sealed class MultiViewAndWebGpuTests
     }
 
     [Fact]
+    public void OptionalPostEffects_RunOnWebGpuWithoutFrameAllocations()
+    {
+        var bridge = new NullWebGpuBridge { PreferredCanvasFormat = RhiFormat.R8G8B8A8_UNorm };
+        using var host = AibouHostBuilder.Create()
+            .UseWebPlatform(o => { o.Width = 128; o.Height = 128; })
+            .UseWebGpuRhi(o => { o.InitialWidth = 128; o.InitialHeight = 128; o.Bridge = bridge; })
+            .AddContentSystem()
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = 128;
+                o.Height = 128;
+                o.EnableSky = false;
+                o.EnableSsao = false;
+                o.EnableProbeGi = false;
+                o.EnableBloom = true;
+                o.EnableRetroPost = true;
+                o.EnableFxaa = true;
+            })
+            .Build();
+        host.Start();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        renderer.Scene.RetroDitherLevels = 31f;
+        renderer.Scene.RetroFeedbackStrength = 0.25f;
+        Assert.Contains(renderer.RenderGraphPasses, p => p.Name == "BloomPass");
+        Assert.Contains(renderer.RenderGraphPasses, p => p.Name == "RetroPostPass");
+        AllocationGate.AssertZeroTotalAllocations(() => host.RunFrames(1), warmupFrames: 15, measuredFrames: 20);
+        Assert.True(bridge.RecordedDrawCalls > 20);
+    }
+
+    [Fact]
     public void WebGpuJs_FormatMap_MatchesRhiFormatEnumOneToOne()
     {
         string? dir = AppContext.BaseDirectory;

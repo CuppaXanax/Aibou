@@ -32,6 +32,8 @@ let pointClampSampler = null;
 let linearClampSampler = null;
 let linearWrapSampler = null;
 let pointWrapSampler = null;
+let linearMirrorSampler = null;
+let pointMirrorSampler = null;
 let mainGroup0Layout = null;
 let postGroup0Layout = null;
 let textureBindGroupLayout = null;
@@ -176,6 +178,18 @@ export async function initWebGpu(canvas) {
         addressModeU: 'repeat',
         addressModeV: 'repeat',
     });
+    linearMirrorSampler = gpuDevice.createSampler({
+        magFilter: 'linear',
+        minFilter: 'linear',
+        addressModeU: 'mirror-repeat',
+        addressModeV: 'mirror-repeat',
+    });
+    pointMirrorSampler = gpuDevice.createSampler({
+        magFilter: 'nearest',
+        minFilter: 'nearest',
+        addressModeU: 'mirror-repeat',
+        addressModeV: 'mirror-repeat',
+    });
 
     mainGroup0Layout = gpuDevice.createBindGroupLayout({
         entries: [
@@ -199,6 +213,9 @@ export async function initWebGpu(canvas) {
             { binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'non-filtering' } },
             { binding: 3, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
             { binding: 4, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'non-filtering' } },
+            { binding: 5, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+            { binding: 6, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'non-filtering' } },
+            { binding: 7, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
         ],
     });
     materialBindGroupLayout = gpuDevice.createBindGroupLayout({
@@ -212,6 +229,8 @@ export async function initWebGpu(canvas) {
             { binding: 6, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
             { binding: 7, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
             { binding: 8, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+            { binding: 9, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+            { binding: 10, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'non-filtering' } },
         ],
     });
     lightingGroup2Layout = gpuDevice.createBindGroupLayout({
@@ -268,6 +287,9 @@ export async function initWebGpu(canvas) {
             { binding: 2, resource: pointClampSampler },
             { binding: 3, resource: linearWrapSampler },
             { binding: 4, resource: pointWrapSampler },
+            { binding: 5, resource: linearMirrorSampler },
+            { binding: 6, resource: pointMirrorSampler },
+            { binding: 7, resource: defaultWhiteTexture.createView() },
         ],
     });
 
@@ -481,7 +503,10 @@ export function createTexture(handle, width, height, formatId, usageFlags) {
     textureViews.set(handle, tex.createView());
     textureFormats.set(handle, fmt);
     textureSizes.set(handle, { width: w, height: h });
-    textureBindGroups.delete(handle);
+    for (const key of textureBindGroups.keys()) {
+        const [primary, secondary] = key.split(',').map(Number);
+        if (primary === handle || secondary === handle) textureBindGroups.delete(key);
+    }
     materialBindGroups.clear();
 }
 
@@ -491,7 +516,10 @@ export function destroyTexture(handle) {
     textureViews.delete(handle);
     textureFormats.delete(handle);
     textureSizes.delete(handle);
-    textureBindGroups.delete(handle);
+    for (const key of textureBindGroups.keys()) {
+        const [primary, secondary] = key.split(',').map(Number);
+        if (primary === handle || secondary === handle) textureBindGroups.delete(key);
+    }
     materialBindGroups.clear();
     lightingGroup2BindGroups.clear();
     fullscreenGroup1BindGroups.clear();
@@ -895,9 +923,10 @@ function getOrCreatePostGroup0BindGroup() {
     return postGroup0BindGroup;
 }
 
-function getOrCreateTextureBindGroup(texHandle) {
+function getOrCreateTextureBindGroup(texHandle, secondaryHandle = 0) {
     if (!texHandle) return defaultWhiteTextureBindGroup;
-    let bg = textureBindGroups.get(texHandle);
+    const key = `${texHandle},${secondaryHandle}`;
+    let bg = textureBindGroups.get(key);
     if (bg) return bg;
     const view = textureViews.get(texHandle);
     if (!view || !gpuDevice || !textureBindGroupLayout) return defaultWhiteTextureBindGroup;
@@ -909,9 +938,12 @@ function getOrCreateTextureBindGroup(texHandle) {
             { binding: 2, resource: pointClampSampler },
             { binding: 3, resource: linearWrapSampler },
             { binding: 4, resource: pointWrapSampler },
+            { binding: 5, resource: linearMirrorSampler },
+            { binding: 6, resource: pointMirrorSampler },
+            { binding: 7, resource: (secondaryHandle && textureViews.get(secondaryHandle)) || defaultZeroRgba16fView },
         ],
     });
-    textureBindGroups.set(texHandle, bg);
+    textureBindGroups.set(key, bg);
     return bg;
 }
 
@@ -941,6 +973,8 @@ function getOrCreateMaterialBindGroup(baseHandle, normalHandle, metalRoughHandle
             { binding: 6, resource: materialTextureView(ilmHandle) },
             { binding: 7, resource: materialTextureView(sdfFaceHandle) },
             { binding: 8, resource: materialTextureView(custom0Handle) },
+            { binding: 9, resource: linearMirrorSampler },
+            { binding: 10, resource: pointMirrorSampler },
         ],
     });
     materialBindGroups.set(key, bg);
@@ -1009,7 +1043,7 @@ export function submitCommandStream(streamView) {
                 group0Dirty = false;
             }
             if (group1Dirty) {
-                const bg1 = getOrCreateTextureBindGroup(boundTex[0]);
+                const bg1 = getOrCreateTextureBindGroup(boundTex[0], boundTex[1]);
                 if (bg1) pass.setBindGroup(1, bg1);
                 group1Dirty = false;
             }

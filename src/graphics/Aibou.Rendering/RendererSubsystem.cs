@@ -61,6 +61,10 @@ public sealed class RendererSubsystem : IEngineSubsystem
     private RhiPipelineHandle _edgeOutlinePipeline;
     private RhiPipelineHandle _giUpdatePipeline;
     private RhiPipelineHandle _postPipeline;
+    private RhiPipelineHandle _bloomDownPipeline;
+    private RhiPipelineHandle _bloomUpPipeline;
+    private RhiPipelineHandle _retroPostPipeline;
+    private bool _retroHistoryValid;
 
     // Triple-buffered upload buffers for per-draw FrameConstants, LightingConstants, and partitioned bone palettes (zero sync stalls, zero allocs)
     private readonly RhiBufferHandle[] _frameCbSlots = new RhiBufferHandle[3];
@@ -201,6 +205,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
             _renderGraph.AddPass(new IndirectCompositePass(_options));
             _renderGraph.AddPass(new EdgeOutlinePass());
             _renderGraph.AddPass(new TransparentForwardPass(_options));
+            if (_options.EnableBloom) _renderGraph.AddPass(new BloomPass(_options));
+            if (_options.EnableRetroPost) _renderGraph.AddPass(new RetroPostPass(_options));
             _renderGraph.AddPass(new PostProcessPass());
         }
         else if (_options.ClearColor.HasValue)
@@ -227,6 +233,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         Scene.Camera.ViewportWidth = width;
         Scene.Camera.ViewportHeight = height;
         _renderGraph.ClearTransientPool();
+        _retroHistoryValid = false;
         _device.ResizeSwapChain(width, height);
         _lightingBuilder.IblDirty = true;
         _giFrameCount = 0;
@@ -261,6 +268,9 @@ public sealed class RendererSubsystem : IEngineSubsystem
         var oldEdge = _edgeOutlinePipeline;
         var oldGi = _giUpdatePipeline;
         var oldPost = _postPipeline;
+        var oldBloomDown = _bloomDownPipeline;
+        var oldBloomUp = _bloomUpPipeline;
+        var oldRetroPost = _retroPostPipeline;
 
         CompileBuiltInPipelines(customMainHlslSource, customPostHlslSource);
 
@@ -278,6 +288,9 @@ public sealed class RendererSubsystem : IEngineSubsystem
         if (oldCompDbg.IsValid) _device.DestroyPipeline(oldCompDbg);
         if (oldGi.IsValid) _device.DestroyPipeline(oldGi);
         if (oldPost.IsValid) _device.DestroyPipeline(oldPost);
+        if (oldBloomDown.IsValid) _device.DestroyPipeline(oldBloomDown);
+        if (oldBloomUp.IsValid) _device.DestroyPipeline(oldBloomUp);
+        if (oldRetroPost.IsValid) _device.DestroyPipeline(oldRetroPost);
     }
 
     /// <summary>
@@ -544,6 +557,53 @@ public sealed class RendererSubsystem : IEngineSubsystem
             PixelEntryPoint = "GiUpdatePS",
             DebugName = "ProbeGiUpdatePSO"
         });
+
+        if (_options.EnableBloom)
+        {
+            string bloomSource = _shaderLibrary!.SourceProvider.TryReadSource("Hlsl/Passes/Bloom.hlsl", out string bloomHlsl)
+                ? bloomHlsl : throw new InvalidOperationException("The generated Bloom shader is missing.");
+            var bloomVs = _compiler.Compile(new ShaderCompileRequest("AibouBloomVS", bloomSource, "BloomVS", ShaderStage.Vertex));
+            var bloomPs = _compiler.Compile(new ShaderCompileRequest("AibouBloomPS", bloomSource, "BloomPS", ShaderStage.Pixel));
+            var bloomDesc = new RhiGraphicsPipelineDesc
+            {
+                VertexShaderBytecode = bloomVs.Bytecode,
+                PixelShaderBytecode = bloomPs.Bytecode,
+                VertexLayout = [],
+                ColorTargetFormats = [RhiFormat.R16G16B16A16_Float],
+                DepthMode = RhiDepthMode.Disabled,
+                CullMode = RhiCullMode.None,
+                BindingModel = RhiBindingModel.Post,
+                VertexEntryPoint = "BloomVS",
+                PixelEntryPoint = "BloomPS",
+                DebugName = "BloomDownsamplePSO"
+            };
+            _bloomDownPipeline = _device.CreateGraphicsPipeline(bloomDesc);
+            _bloomUpPipeline = _device.CreateGraphicsPipeline(bloomDesc with
+            {
+                BlendMode = RhiBlendMode.Additive, DebugName = "BloomUpsamplePSO"
+            });
+        }
+
+        if (_options.EnableRetroPost)
+        {
+            string retroSource = _shaderLibrary!.SourceProvider.TryReadSource("Hlsl/Passes/RetroPost.hlsl", out string retroHlsl)
+                ? retroHlsl : throw new InvalidOperationException("The generated RetroPost shader is missing.");
+            var retroVs = _compiler.Compile(new ShaderCompileRequest("AibouRetroPostVS", retroSource, "RetroVS", ShaderStage.Vertex));
+            var retroPs = _compiler.Compile(new ShaderCompileRequest("AibouRetroPostPS", retroSource, "RetroPS", ShaderStage.Pixel));
+            _retroPostPipeline = _device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+            {
+                VertexShaderBytecode = retroVs.Bytecode,
+                PixelShaderBytecode = retroPs.Bytecode,
+                VertexLayout = [],
+                ColorTargetFormats = [RhiFormat.R16G16B16A16_Float],
+                DepthMode = RhiDepthMode.Disabled,
+                CullMode = RhiCullMode.None,
+                BindingModel = RhiBindingModel.Post,
+                VertexEntryPoint = "RetroVS",
+                PixelEntryPoint = "RetroPS",
+                DebugName = "RetroPostPSO"
+            });
+        }
 
         // Keep _postPipeline last so tests inspecting the final graphics pipeline observe BackBufferFormat.
         _postPipeline = _device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
@@ -1464,7 +1524,62 @@ public sealed class RendererSubsystem : IEngineSubsystem
         }
     }
 
-    internal void ExecutePostProcess(RenderGraphContext ctx, RhiTextureHandle hdrTarget, RhiTextureHandle backBuffer)
+    internal void ExecuteBloom(RenderGraphContext ctx, RhiTextureHandle source, RhiTextureHandle target,
+        uint width, uint height, float threshold, bool upsample)
+    {
+        var cmd = ctx.CommandList;
+        Span<RhiResourceBarrier> barrier = stackalloc RhiResourceBarrier[1];
+        barrier[0] = RhiResourceBarrier.Transition(target, RhiResourceState.ShaderResource, RhiResourceState.RenderTarget);
+        cmd.ResourceBarrier(barrier);
+        _mrtScratch[0] = target;
+        cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1));
+        cmd.SetViewport(new RhiViewport(0, 0, width, height));
+        cmd.SetScissor(new RhiScissorRect(0, 0, (int)width, (int)height));
+        cmd.SetPipeline(upsample ? _bloomUpPipeline : _bloomDownPipeline);
+        cmd.SetTexture(0, source);
+        var rc = new BloomRootConstants
+        {
+            SourceTextureIndex = _device.GetBindlessIndex(source).Index,
+            Threshold = threshold,
+            Mode = upsample ? 1u : 0u
+        };
+        MemoryMarshal.Cast<BloomRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1))
+            .CopyTo(_rootConstScratch);
+        cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 4));
+        cmd.DrawInstanced(3);
+        barrier[0] = RhiResourceBarrier.Transition(target, RhiResourceState.RenderTarget, RhiResourceState.ShaderResource);
+        cmd.ResourceBarrier(barrier);
+        DrawCallsLastFrame++;
+    }
+
+    internal void ExecuteRetroPost(RenderGraphContext ctx, RhiTextureHandle source, RhiTextureHandle previous,
+        RhiTextureHandle target)
+    {
+        var cmd = ctx.CommandList;
+        _mrtScratch[0] = target;
+        cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1));
+        cmd.SetViewport(new RhiViewport(0, 0, _options.Width, _options.Height));
+        cmd.SetScissor(new RhiScissorRect(0, 0, (int)_options.Width, (int)_options.Height));
+        cmd.SetPipeline(_retroPostPipeline);
+        cmd.SetTexture(0, source);
+        cmd.SetTexture(1, previous);
+        var rc = new RetroPostRootConstants
+        {
+            SceneTextureIndex = _device.GetBindlessIndex(source).Index,
+            HistoryTextureIndex = _device.GetBindlessIndex(previous).Index,
+            DitherLevels = Scene.RetroDitherLevels,
+            FeedbackStrength = _retroHistoryValid ? Scene.RetroFeedbackStrength : 0f
+        };
+        MemoryMarshal.Cast<RetroPostRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1))
+            .CopyTo(_rootConstScratch);
+        cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 4));
+        cmd.DrawInstanced(3);
+        DrawCallsLastFrame++;
+        _retroHistoryValid = true;
+    }
+
+    internal void ExecutePostProcess(RenderGraphContext ctx, RhiTextureHandle hdrTarget, RhiTextureHandle backBuffer,
+        RhiTextureHandle bloomTexture = default)
     {
         var cmd = ctx.CommandList;
         _mrtScratch[0] = backBuffer;
@@ -1473,6 +1588,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         cmd.SetScissor(new RhiScissorRect(0, 0, (int)_options.Width, (int)_options.Height));
         cmd.SetPipeline(_postPipeline);
         cmd.SetTexture(0, hdrTarget);
+        if (bloomTexture.IsValid) cmd.SetTexture(1, bloomTexture);
 
         var rc = new PostRootConstants
         {
@@ -1480,12 +1596,15 @@ public sealed class RendererSubsystem : IEngineSubsystem
             Exposure = Scene.Exposure,
             VignetteStrength = 0.35f,
             TimeSeconds = (float)ctx.TotalTimeSeconds,
-            Flags = _options.DebugView != LightingDebugView.None ? 1u : 0u,
+            Flags = (_options.DebugView != LightingDebugView.None ? 1u : 0u) |
+                (_options.EnableFxaa ? 2u : 0u),
             TonemapMode = (uint)Scene.Tonemap,
-            OutputEncoding = (uint)Scene.OutputEncoding
+            OutputEncoding = (uint)Scene.OutputEncoding,
+            BloomTextureIndex = bloomTexture.IsValid ? _device.GetBindlessIndex(bloomTexture).Index : uint.MaxValue,
+            BloomIntensity = bloomTexture.IsValid ? Scene.BloomIntensity : 0f
         };
         MemoryMarshal.Cast<PostRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1)).CopyTo(_rootConstScratch);
-        cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 8));
+        cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 12));
         cmd.DrawInstanced(3);
         DrawCallsLastFrame++;
     }
@@ -2183,6 +2302,9 @@ public sealed class RendererSubsystem : IEngineSubsystem
         if (_edgeOutlinePipeline.IsValid) _device.DestroyPipeline(_edgeOutlinePipeline);
         if (_giUpdatePipeline.IsValid) _device.DestroyPipeline(_giUpdatePipeline);
         if (_postPipeline.IsValid) _device.DestroyPipeline(_postPipeline);
+        if (_bloomDownPipeline.IsValid) _device.DestroyPipeline(_bloomDownPipeline);
+        if (_bloomUpPipeline.IsValid) _device.DestroyPipeline(_bloomUpPipeline);
+        if (_retroPostPipeline.IsValid) _device.DestroyPipeline(_retroPostPipeline);
         _shaderLibrary?.Pipelines.Clear();
     }
 }

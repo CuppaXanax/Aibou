@@ -19,6 +19,36 @@ namespace Aibou.IntegrationTests;
 public sealed class ShaderGraphE2ETests
 {
     [Fact]
+    public void CustomLighting_GraphAutomaticallySelectsCustomModelAndShadesPixels()
+    {
+        using IAibouHost host = CreateWarpHost();
+        host.Start();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        var g = new ShaderGraphBuilder("Test/GreenCustomLighting");
+        g.Surface(albedo: Vector3.Zero);
+        g.CustomLighting(new Vector3(0f, 1f, 0f), Vector3.Zero);
+        ShaderAsset asset = renderer.ShaderLibrary!.RegisterShaderGraph(g.Build());
+        Assert.Equal(ShadingModelId.Custom, asset.DefaultShadingModel);
+
+        renderer.Scene.Camera = MakeCamera(new Vector3(0f, 0f, 3f), Vector3.Zero);
+        renderer.Scene.SunLight.Intensity = 0f;
+        var mesh = content.RegisterMesh(CreateVerticalQuad(2f, 2f));
+        var material = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "GreenCustomLighting",
+            ShaderTemplate = asset.Name,
+            BaseColorFactor = new Vector4(0f, 0f, 0f, 1f)
+        });
+        renderer.Scene.AddInstance(mesh, material, Matrix4x4.Identity);
+        host.RunFrames(2);
+        byte[] image = ReadBackbuffer(host, out uint width, out _);
+        var pixel = Pixel(image, width, (int)width / 2, (int)width / 2);
+        Assert.True(pixel.G > pixel.R + 100 && pixel.G > pixel.B + 100,
+            $"Expected custom green lighting, got RGB=({pixel.R},{pixel.G},{pixel.B}).");
+    }
+
+    [Fact]
     public void BuiltInAndCustomGraphs_AllPassesAndFeatureCombos_CompileWithDxc()
     {
         using var device = new D3D12RhiDevice(new D3D12RhiOptions
@@ -29,6 +59,7 @@ public sealed class ShaderGraphE2ETests
         });
         var lib = new ShaderLibrary(device, new DxcShaderCompiler());
         ShaderAsset kitchenSink = lib.RegisterShaderGraph(ShaderGraphTestGraphs.BuildKitchenSink());
+        Assert.Equal(ShadingModelId.Custom, kitchenSink.DefaultShadingModel);
 
         (ShaderAsset Asset, ShadingModelId Model)[] targets =
         [
@@ -37,6 +68,7 @@ public sealed class ShaderGraphE2ETests
             (lib.FindByName(ShaderLibrary.UnlitTemplateName)!, ShadingModelId.Unlit),
             (kitchenSink, ShadingModelId.Pbr),
             (kitchenSink, ShadingModelId.MToon),
+            (kitchenSink, ShadingModelId.Custom),
         ];
         ShaderPassId[] passes = [ShaderPassId.ForwardMain, ShaderPassId.Transparent, ShaderPassId.ShadowCaster, ShaderPassId.RsmCaster];
         ShaderFeatureFlags[] featureSets =

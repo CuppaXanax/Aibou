@@ -23,5 +23,11 @@ public enum SpriteSampler : byte
     /// <summary>
     /// Nearest-neighbor (point) filtering with repeating texture coordinates.
     /// </summary>
-    PointWrap = 3
+    PointWrap = 3,
+
+    /// <summary>Bilinear filtering with alternating mirrored texture repeats.</summary>
+    LinearMirror = 4,
+
+    /// <summary>Nearest-neighbor filtering with alternating mirrored texture repeats.</summary>
+    PointMirror = 5
 }

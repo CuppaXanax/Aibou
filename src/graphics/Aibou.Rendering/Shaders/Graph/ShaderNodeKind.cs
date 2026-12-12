@@ -223,5 +223,11 @@ public enum ShaderNodeKind : byte
     /// <summary>
     /// The graph root. Inputs are indexed by <see cref="ShaderSurfaceField"/>; unconnected inputs keep the material defaults.
     /// </summary>
-    OutputSurface = 43
+    OutputSurface = 43,
+
+    /// <summary>A value supplied to the custom lighting stage; the payload selects the input.</summary>
+    LightingInput = 44,
+
+    /// <summary>The optional custom lighting root; inputs are direct and indirect RGB radiance.</summary>
+    OutputLighting = 45
 }

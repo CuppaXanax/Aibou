@@ -37,6 +37,7 @@ public sealed class ShaderGraph
         string name,
         ImmutableArray<ShaderNode> nodes,
         ShaderNodeId output,
+        ShaderNodeId lightingOutput,
         ImmutableArray<ShaderGraphParameter> parameters,
         Dictionary<string, ShaderGraphParameter> parametersByName,
         ulong contentHash)
@@ -44,6 +45,7 @@ public sealed class ShaderGraph
         Name = name;
         Nodes = nodes;
         Output = output;
+        LightingOutput = lightingOutput;
         Parameters = parameters;
         _parametersByName = parametersByName;
         ContentHash = contentHash;
@@ -63,6 +65,12 @@ public sealed class ShaderGraph
     /// Gets the identifier of the <see cref="ShaderNodeKind.OutputSurface"/> root.
     /// </summary>
     public ShaderNodeId Output { get; }
+
+    /// <summary>Gets the optional custom lighting root, or <see cref="ShaderNodeId.None"/>.</summary>
+    public ShaderNodeId LightingOutput { get; }
+
+    /// <summary>Gets whether this graph declares a custom lighting stage.</summary>
+    public bool HasCustomLighting => LightingOutput.IsValid;
 
     /// <summary>
     /// Gets the parameters referenced by nodes reachable from <see cref="Output"/>, in node order.
@@ -110,16 +118,33 @@ public sealed class ShaderGraph
 
         ImmutableArray<ShaderNode> nodeArray = ImmutableArray.Create(nodes);
         ShaderNodeId output = ValidateStructure(nodeArray);
+        ShaderNodeId lightingOutput = ShaderNodeId.None;
+        foreach (ShaderNode node in nodeArray)
+        {
+            if (node.Kind == ShaderNodeKind.OutputLighting) lightingOutput = node.Id;
+        }
         bool[] live = ComputeReachable(nodeArray, output);
+        if (lightingOutput.IsValid)
+        {
+            bool[] lightingLive = ComputeReachable(nodeArray, lightingOutput);
+            for (int i = 0; i < live.Length; i++) live[i] |= lightingLive[i];
+        }
+        bool[] surfaceLive = ComputeReachable(nodeArray, output);
+        for (int i = 0; i < surfaceLive.Length; i++)
+        {
+            if (surfaceLive[i] && nodeArray[i].Kind == ShaderNodeKind.LightingInput)
+                throw new ShaderGraphException(nodeArray[i].Id, "lighting inputs cannot be used in the surface stage.");
+        }
         var parametersByName = new Dictionary<string, ShaderGraphParameter>(StringComparer.OrdinalIgnoreCase);
         ImmutableArray<ShaderGraphParameter> parameters = BuildParameterTable(nodeArray, live, parametersByName);
         ulong hash = ComputeContentHash(nodeArray);
-        return new ShaderGraph(name, nodeArray, output, parameters, parametersByName, hash);
+        return new ShaderGraph(name, nodeArray, output, lightingOutput, parameters, parametersByName, hash);
     }
 
     private static ShaderNodeId ValidateStructure(ImmutableArray<ShaderNode> nodes)
     {
         ShaderNodeId output = ShaderNodeId.None;
+        ShaderNodeId lightingOutput = ShaderNodeId.None;
         for (int i = 0; i < nodes.Length; i++)
         {
             ShaderNode node = nodes[i];
@@ -133,6 +158,13 @@ public sealed class ShaderGraph
                 if (output.IsValid)
                 {
                     throw new ShaderGraphException(node.Id, $"a graph must contain exactly one OutputSurface node; {output} is already the root.");
+                }
+
+                if (node.Kind == ShaderNodeKind.OutputLighting)
+                {
+                    if (lightingOutput.IsValid) throw new ShaderGraphException(node.Id, "a graph can contain only one OutputLighting node.");
+                    if (node.Inputs.Length != 2) throw new ShaderGraphException(node.Id, "OutputLighting requires two inputs.");
+                    lightingOutput = node.Id;
                 }
                 if (node.Inputs.Length != SurfaceFieldCount)
                 {
@@ -165,7 +197,7 @@ public sealed class ShaderGraph
                 {
                     throw new ShaderGraphException(node.Id, $"input {p} references output slot {port.OutputSlot}; nodes expose only slot 0.");
                 }
-                if (nodes[port.Node.Value].Kind == ShaderNodeKind.OutputSurface)
+                if (nodes[port.Node.Value].Kind is ShaderNodeKind.OutputSurface or ShaderNodeKind.OutputLighting)
                 {
                     throw new ShaderGraphException(node.Id, $"input {p} references the OutputSurface node, which produces no value.");
                 }

@@ -93,6 +93,19 @@ internal static partial class SurfaceModule
     [ShaderExtern("EvaluateSurface", "EvaluateSurface")]
     internal static SurfaceOutput EvaluateSurface(SurfaceInput i) => DefaultSurfaceOutput(i);
 
+    /// <summary>Evaluates the optional custom lighting stage supplied by a shader graph.</summary>
+    [ShaderExtern("EvaluateCustomLighting", "EvaluateCustomLighting")]
+    internal static CustomLightingResult EvaluateCustomLighting(SurfaceOutput s, Float3 worldPos, Float3 v, Float3 l, float shadowFactor) => default;
+
+    /// <summary>The direct and indirect radiance returned by a custom lighting graph.</summary>
+    internal struct CustomLightingResult
+    {
+        /// <summary>The direct radiance.</summary>
+        public Float3 DirectColor;
+        /// <summary>The indirect radiance.</summary>
+        public Float3 IndirectColor;
+    }
+
     /// <summary>The material constants of a draw, copied from <see cref="BindingsModule.DrawConstants"/>.</summary>
     internal struct MaterialGpuParams
     {

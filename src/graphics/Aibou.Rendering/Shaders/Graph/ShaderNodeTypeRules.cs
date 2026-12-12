@@ -88,6 +88,17 @@ internal static class ShaderNodeTypeRules
                 return Arity(inputTypes, 0, ref error) ? ShaderValueType.Float2 : ShaderValueType.Void;
             case ShaderNodeKind.VertexColor:
                 return Arity(inputTypes, 0, ref error) ? ShaderValueType.Float4 : ShaderValueType.Void;
+            case ShaderNodeKind.LightingInput:
+                if (!Arity(inputTypes, 0, ref error)) return ShaderValueType.Void;
+                return node.Payload switch
+                {
+                    (uint)ShaderLightingInput.ShadowFactor or
+                    (uint)ShaderLightingInput.SurfaceRoughness or
+                    (uint)ShaderLightingInput.SurfaceMetallic or
+                    (uint)ShaderLightingInput.SurfaceOcclusion => ShaderValueType.Float,
+                    <= (uint)ShaderLightingInput.SurfaceEmissive => ShaderValueType.Float3,
+                    _ => Fail($"unknown lighting input {node.Payload}", ref error)
+                };
 
             case ShaderNodeKind.SampleTexture:
                 if (!Arity(inputTypes, 2, ref error)) return ShaderValueType.Void;
@@ -239,6 +250,11 @@ internal static class ShaderNodeTypeRules
                     }
                 }
                 return ShaderValueType.Void;
+
+            case ShaderNodeKind.OutputLighting:
+                if (!Arity(inputTypes, 2, ref error)) return ShaderValueType.Void;
+                return inputTypes[0] == ShaderValueType.Float3 && inputTypes[1] == ShaderValueType.Float3
+                    ? ShaderValueType.Void : Fail("OutputLighting expects two Float3 radiance expressions", ref error);
 
             default:
                 return Fail($"unsupported node kind {node.Kind}", ref error);

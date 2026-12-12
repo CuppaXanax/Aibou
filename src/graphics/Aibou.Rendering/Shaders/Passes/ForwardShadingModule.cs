@@ -79,6 +79,12 @@ internal static class ForwardShadingModule
         {
             ShadeMToonSurface(s, si, v, l, shadowFactor, out directColor, out indirectColor);
         }
+        else if (ShaderDefines.IsDefined("AIBOU_SHADING_CUSTOM"))
+        {
+            CustomLightingResult lighting = EvaluateCustomLighting(s, si.WorldPos, v, l, shadowFactor);
+            directColor = lighting.DirectColor;
+            indirectColor = lighting.IndirectColor;
+        }
         else
         {
             ShadePbrSurface(s, si.WorldPos, v, l, shadowFactor, out directColor, out indirectColor);

@@ -31,6 +31,7 @@ public sealed class ShaderGraphBuilder
     private readonly Dictionary<(ShaderNodeKind Kind, uint Payload), ShaderPort> _leaves = [];
     private readonly Dictionary<string, ShaderPort> _parameters = new(StringComparer.OrdinalIgnoreCase);
     private ShaderNodeId _output = ShaderNodeId.None;
+    private ShaderNodeId _lightingOutput = ShaderNodeId.None;
 
     /// <summary>
     /// Initializes a new <see cref="ShaderGraphBuilder"/>.
@@ -83,6 +84,31 @@ public sealed class ShaderGraphBuilder
     /// Returns the elapsed time in seconds.
     /// </summary>
     public Expr<float> Time() => Leaf<float>(ShaderNodeKind.Time);
+
+    /// <summary>Returns the direction toward the primary light.</summary>
+    public Expr<Vector3> LightDir() => Lighting<Vector3>(ShaderLightingInput.LightDir);
+    /// <summary>Returns the primary light radiance.</summary>
+    public Expr<Vector3> LightColor() => Lighting<Vector3>(ShaderLightingInput.LightColor);
+    /// <summary>Returns the primary light visibility.</summary>
+    public Expr<float> ShadowFactor() => Lighting<float>(ShaderLightingInput.ShadowFactor);
+    /// <summary>Returns the ambient irradiance.</summary>
+    public Expr<Vector3> AmbientIrradiance() => Lighting<Vector3>(ShaderLightingInput.AmbientIrradiance);
+    /// <summary>Returns the evaluated surface base color.</summary>
+    public Expr<Vector3> SurfaceBaseColor() => Lighting<Vector3>(ShaderLightingInput.SurfaceBaseColor);
+    /// <summary>Returns the evaluated surface shade color.</summary>
+    public Expr<Vector3> SurfaceShadeColor() => Lighting<Vector3>(ShaderLightingInput.SurfaceShadeColor);
+    /// <summary>Returns the evaluated surface normal.</summary>
+    public Expr<Vector3> SurfaceNormal() => Lighting<Vector3>(ShaderLightingInput.SurfaceNormal);
+    /// <summary>Returns the evaluated surface roughness.</summary>
+    public Expr<float> SurfaceRoughness() => Lighting<float>(ShaderLightingInput.SurfaceRoughness);
+    /// <summary>Returns the evaluated surface metallic factor.</summary>
+    public Expr<float> SurfaceMetallic() => Lighting<float>(ShaderLightingInput.SurfaceMetallic);
+    /// <summary>Returns the evaluated surface occlusion.</summary>
+    public Expr<float> SurfaceOcclusion() => Lighting<float>(ShaderLightingInput.SurfaceOcclusion);
+    /// <summary>Returns the evaluated surface rim color.</summary>
+    public Expr<Vector3> SurfaceRimColor() => Lighting<Vector3>(ShaderLightingInput.SurfaceRimColor);
+    /// <summary>Returns the evaluated surface emissive radiance.</summary>
+    public Expr<Vector3> SurfaceEmissive() => Lighting<Vector3>(ShaderLightingInput.SurfaceEmissive);
 
     /// <summary>
     /// Adds a constant node.
@@ -417,6 +443,19 @@ public sealed class ShaderGraphBuilder
 
     // ------------------------------------------------------------------ Output
 
+    /// <summary>Defines the direct and indirect RGB radiance of a custom lighting model.</summary>
+    /// <param name="directColor">The direct radiance expression.</param>
+    /// <param name="indirectColor">The indirect radiance expression.</param>
+    public void CustomLighting(Expr<Vector3> directColor, Expr<Vector3> indirectColor)
+    {
+        if (_lightingOutput.IsValid)
+        {
+            throw new InvalidOperationException($"Shader graph '{Name}' already has custom lighting.");
+        }
+        _lightingOutput = AddNode(ShaderNodeKind.OutputLighting, ShaderValueType.Void,
+            [Resolve(directColor), Resolve(indirectColor)]).Node;
+    }
+
     /// <summary>
     /// Adds the <see cref="ShaderNodeKind.OutputSurface"/> root. Unset arguments keep the material defaults.
     /// </summary>
@@ -578,6 +617,10 @@ public sealed class ShaderGraphBuilder
         where T : unmanaged
         => Leaf<T>(ShaderNodeKind.MaterialInput, (uint)input);
 
+    private Expr<T> Lighting<T>(ShaderLightingInput input)
+        where T : unmanaged
+        => Leaf<T>(ShaderNodeKind.LightingInput, (uint)input);
+
     private Expr<T> ParamCore<T>(string name, Vector4 defaultValue)
         where T : unmanaged
     {
@@ -638,9 +681,9 @@ public sealed class ShaderGraphBuilder
         string? parameterName = null,
         uint payload = 0)
     {
-        if (_output.IsValid)
+        if (_output.IsValid && _lightingOutput.IsValid)
         {
-            throw new InvalidOperationException($"Shader graph '{Name}' is complete; no nodes can be added after Surface.");
+            throw new InvalidOperationException($"Shader graph '{Name}' is complete; no nodes can be added after both outputs.");
         }
 
         var id = new ShaderNodeId(_nodes.Count);

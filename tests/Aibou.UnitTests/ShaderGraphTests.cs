@@ -3,6 +3,7 @@ using System.Numerics;
 using Aibou.Core.Math;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders.Graph;
+using Aibou.Rendering.Shaders;
 using Xunit;
 
 namespace Aibou.UnitTests;
@@ -185,5 +186,38 @@ public sealed class ShaderGraphTests
         Assert.Contains("refract(", compilation.Wgsl, StringComparison.Ordinal);
         Assert.Contains("fract(", compilation.Wgsl, StringComparison.Ordinal);
         Assert.Contains("frac(", compilation.Hlsl, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CustomLighting_EmitsSeparateTypedStagesAndSelectsPermutation()
+    {
+        var g = new ShaderGraphBuilder("Test/CustomLighting");
+        Expr<Vector3> tint = g.Param("LightingTint", new Vector3(1f, 0.5f, 0.25f));
+        g.CustomLighting(g.SurfaceBaseColor() * tint * g.LightColor() *
+            g.Saturate(g.Dot(g.SurfaceNormal(), g.LightDir())) * g.ShadowFactor(),
+            g.AmbientIrradiance() * g.SurfaceOcclusion() + g.SurfaceEmissive());
+        g.Surface(albedo: g.Param("Albedo", Vector3.One));
+        ShaderGraph graph = g.Build();
+
+        Assert.True(graph.HasCustomLighting);
+        Assert.True(graph.TryGetParameter("LightingTint", out _));
+        ShaderGraphCompilation compiled = ShaderGraphCompiler.Compile(graph);
+        Assert.Contains("SurfaceOutput EvaluateSurface(SurfaceInput i)", compiled.Hlsl, StringComparison.Ordinal);
+        Assert.Contains("CustomLightingResult EvaluateCustomLighting(", compiled.Hlsl, StringComparison.Ordinal);
+        Assert.Contains("out float3 directColor, out float3 indirectColor", compiled.Hlsl, StringComparison.Ordinal);
+        Assert.Contains("fn EvaluateCustomLighting(", compiled.Wgsl, StringComparison.Ordinal);
+        Assert.Contains("result.DirectColor =", compiled.Hlsl, StringComparison.Ordinal);
+        Assert.Contains("result.IndirectColor =", compiled.Wgsl, StringComparison.Ordinal);
+        Assert.Equal(ShadingModelId.Custom, new ShaderPermutationKey(ShaderFeatureFlags.None, ShadingModelId.Custom).ShadingModelId);
+        Assert.Contains("AIBOU_SHADING_CUSTOM",
+            ShaderVariantCache.BuildDefineSet(new ShaderPermutationKey(ShaderFeatureFlags.None, ShadingModelId.Custom), false));
+    }
+
+    [Fact]
+    public void CustomLighting_RejectsSurfaceStageLightingInput()
+    {
+        var g = new ShaderGraphBuilder("Test/InvalidLighting");
+        g.Surface(albedo: g.LightColor());
+        Assert.Throws<ShaderGraphException>(() => g.Build());
     }
 }

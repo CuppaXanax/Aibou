@@ -10,20 +10,25 @@ internal sealed class PostProcessPass : IRenderPass
 {
     private RenderGraphResourceId _hdrColor;
     private RenderGraphResourceId _backBuffer;
+    private RenderGraphResourceId _bloomColor;
 
     public string Name => "PostProcessPass";
     public RenderPassStage Stage => RenderPassStage.PostProcess;
 
     public void Setup(RenderGraphBuilder builder)
     {
-        _hdrColor = builder.FindTexture("HdrColor");
+        _hdrColor = builder.FindTexture("RetroColor");
+        if (!_hdrColor.IsValid) _hdrColor = builder.FindTexture("HdrColor");
         _backBuffer = builder.FindTexture("BackBuffer");
+        _bloomColor = builder.FindTexture("BloomTexture");
+        if (_bloomColor.IsValid) builder.UseTexture(_bloomColor, RhiResourceState.ShaderResource);
         builder.UseTexture(_hdrColor, RhiResourceState.ShaderResource);
         builder.UseTexture(_backBuffer, RhiResourceState.RenderTarget);
     }
 
     public void Execute(RenderGraphContext ctx)
     {
-        ctx.Renderer.ExecutePostProcess(ctx, ctx.GetTexture(_hdrColor), ctx.GetTexture(_backBuffer));
+        ctx.Renderer.ExecutePostProcess(ctx, ctx.GetTexture(_hdrColor), ctx.GetTexture(_backBuffer),
+            ctx.GetTexture(_bloomColor));
     }
 }

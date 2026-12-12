@@ -12,6 +12,7 @@ using Aibou.Rendering.Shaders.Graph;
 using Aibou.Rendering.Sprites;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
+using Aibou.UnitTests;
 using Xunit;
 
 namespace Aibou.IntegrationTests;
@@ -28,6 +29,93 @@ namespace Aibou.IntegrationTests;
 [Collection("AllocationGate")]
 public sealed class Wave2RenderGraphAndRetroTests
 {
+    [Fact]
+    public void OptionalPostEffects_CompileAndRenderTogetherOnD3D12()
+    {
+        using IAibouHost host = MaterialShaderE2ETests.CreateWarpHost(o =>
+        {
+            o.EnableBloom = true;
+            o.EnableFxaa = true;
+            o.EnableRetroPost = true;
+        });
+        host.Start();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        renderer.Scene.RetroDitherLevels = 31f;
+        renderer.Scene.RetroFeedbackStrength = 0.2f;
+        renderer.Scene.BloomIntensity = 0.25f;
+        host.RunFrames(3);
+
+        Assert.Contains(renderer.RenderGraphPasses, p => p.Name == "BloomPass");
+        Assert.Contains(renderer.RenderGraphPasses, p => p.Name == "RetroPostPass");
+        byte[] image = MaterialShaderE2ETests.ReadBackbuffer(host, out uint width, out uint height);
+        Assert.Equal((uint)MaterialShaderE2ETests.Size, width);
+        Assert.Equal((uint)MaterialShaderE2ETests.Size, height);
+        Assert.Equal(width * height * 4, (uint)image.Length);
+        host.RunFrames(30);
+        AllocationGate.AssertZeroTotalAllocations(() => host.RunFrames(1));
+    }
+
+    [Fact]
+    public void Bloom_WhenEnabled_SpreadsEmissiveRadianceIntoAdjacentPixels()
+    {
+        static byte RenderEdge(bool bloom)
+        {
+            using IAibouHost host = MaterialShaderE2ETests.CreateWarpHost(o => o.EnableBloom = bloom);
+            host.Start();
+            var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+            var content = host.Services.GetRequiredService<ContentManager>();
+            renderer.Scene.SunLight.Intensity = 0f;
+            renderer.Scene.Sky.SkyIntensity = 0f;
+            renderer.Scene.Sky.IblIntensity = 0f;
+            renderer.Scene.BloomThreshold = 1f;
+            renderer.Scene.BloomIntensity = bloom ? 1f : 0f;
+            renderer.Scene.Camera = MaterialShaderE2ETests.MakeCamera(new Vector3(0f, 0f, 3f), Vector3.Zero);
+            var mesh = content.RegisterMesh(MaterialShaderE2ETests.CreateVerticalQuad(0.35f, 0.35f));
+            var material = content.RegisterMaterial(new AibouMaterial
+            {
+                Name = "BloomEmitter",
+                BaseColorFactor = new Vector4(0f, 0f, 0f, 1f),
+                EmissiveFactor = new Vector3(12f, 0f, 0f)
+            });
+            renderer.Scene.AddInstance(mesh, material, Matrix4x4.Identity);
+            host.RunFrames(2);
+            byte[] image = MaterialShaderE2ETests.ReadBackbuffer(host, out uint width, out _);
+            return MaterialShaderE2ETests.Pixel(image, width, (int)width / 2 + 11, (int)width / 2).R;
+        }
+
+        byte without = RenderEdge(false);
+        byte with = RenderEdge(true);
+        Assert.True(with > without + 3, $"Bloom should spread bright emissive color outside the mesh: {without} -> {with}.");
+    }
+
+    [Fact]
+    public void RetroDither_WhenEnabled_ProducesFourByFourOrderedQuantization()
+    {
+        using IAibouHost host = MaterialShaderE2ETests.CreateWarpHost(o => o.EnableRetroPost = true);
+        host.Start();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        renderer.Scene.RetroDitherLevels = 31f;
+        renderer.Scene.RetroFeedbackStrength = 0f;
+        renderer.Scene.Tonemap = TonemapMode.None;
+        renderer.Scene.OutputEncoding = OutputEncoding.Passthrough;
+        renderer.Scene.Camera = MaterialShaderE2ETests.MakeCamera(new Vector3(0f, 0f, 3f), Vector3.Zero);
+        var mesh = content.RegisterMesh(MaterialShaderE2ETests.CreateVerticalQuad(2.4f, 2.4f));
+        var material = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "Dithered",
+            ShaderTemplate = ShaderLibrary.UnlitTemplateName,
+            BaseColorFactor = new Vector4(0.5f, 0.5f, 0.5f, 1f)
+        });
+        renderer.Scene.AddInstance(mesh, material, Matrix4x4.Identity);
+        host.RunFrames(2);
+        byte[] image = MaterialShaderE2ETests.ReadBackbuffer(host, out uint width, out _);
+        int x = (int)width / 2;
+        byte first = MaterialShaderE2ETests.Pixel(image, width, x, x).R;
+        byte second = MaterialShaderE2ETests.Pixel(image, width, x + 1, x).R;
+        Assert.True(first != second, $"The Bayer pattern must alternate five-bit codes: {first} and {second}.");
+    }
+
     private sealed class HistoryWriteAndCopyPass : IRenderPass
     {
         public string Name => "HistoryWriteAndCopy";
