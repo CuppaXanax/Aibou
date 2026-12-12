@@ -43,6 +43,11 @@ public sealed class RenderScene
     public float Exposure = 1.15f;
 
     /// <summary>
+    /// Enables and scales screen-space ink for this scene when greater than zero.
+    /// </summary>
+    public float ScreenSpaceOutlineStrength;
+
+    /// <summary>
     /// Tone mapping operator applied by the post-process pass. The default is <see cref="TonemapMode.Aces"/>.
     /// </summary>
     public TonemapMode Tonemap = TonemapMode.Aces;

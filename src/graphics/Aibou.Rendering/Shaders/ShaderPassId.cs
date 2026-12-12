@@ -31,7 +31,12 @@ public enum ShaderPassId : byte
     MeshletForward = 4,
 
     /// <summary>
+    /// Inverted-hull outline geometry pass.
+    /// </summary>
+    Outline = 5,
+
+    /// <summary>
     /// Total number of defined shader pass identifiers.
     /// </summary>
-    Count = 5
+    Count = 6
 }

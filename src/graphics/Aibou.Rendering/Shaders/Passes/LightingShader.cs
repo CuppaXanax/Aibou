@@ -293,7 +293,9 @@ internal static partial class LightingShader
             nd = BindlessTextures[NonUniform(normalDepthIdx)].SampleLevel(linearClamp, input.UV, 0.0f);
         }
 
-        float ao = (flags & 1u) != 0u ? aoSample.x : 1.0f;
+        bool skipAo = indirect.w < 0.0f;
+        float shadowVis = skipAo ? -indirect.w - 0.001f : indirect.w;
+        float ao = (flags & 1u) != 0u && !skipAo ? aoSample.x : 1.0f;
         if (debugView == 0u)
         {
             if (nd.w <= 0.0001f)
@@ -311,7 +313,7 @@ internal static partial class LightingShader
 
         if (debugView == 2u)
         {
-            float s = nd.w > 0.0001f ? indirect.w : 1.0f;
+            float s = nd.w > 0.0001f ? shadowVis : 1.0f;
             return new Float4(s, s, s, 1.0f);
         }
 

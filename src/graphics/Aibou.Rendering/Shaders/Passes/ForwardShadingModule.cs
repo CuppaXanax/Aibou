@@ -68,7 +68,7 @@ internal static class ForwardShadingModule
     /// <param name="shadowFactor">The directional light visibility.</param>
     /// <param name="directColor">When this method returns, contains the direct radiance.</param>
     /// <param name="indirectColor">When this method returns, contains the indirect radiance.</param>
-    internal static void ShadeSurface(SurfaceOutput s, Float3 worldPos, Float3 v, Float3 l, float shadowFactor, out Float3 directColor, out Float3 indirectColor)
+    internal static void ShadeSurface(SurfaceOutput s, SurfaceInput si, Float3 v, Float3 l, float shadowFactor, out Float3 directColor, out Float3 indirectColor)
     {
         if (ShaderDefines.IsDefined("AIBOU_SHADING_UNLIT"))
         {
@@ -77,11 +77,11 @@ internal static class ForwardShadingModule
         }
         else if (ShaderDefines.IsDefined("AIBOU_SHADING_MTOON"))
         {
-            ShadeMToonSurface(s, worldPos, v, l, shadowFactor, out directColor, out indirectColor);
+            ShadeMToonSurface(s, si, v, l, shadowFactor, out directColor, out indirectColor);
         }
         else
         {
-            ShadePbrSurface(s, worldPos, v, l, shadowFactor, out directColor, out indirectColor);
+            ShadePbrSurface(s, si.WorldPos, v, l, shadowFactor, out directColor, out indirectColor);
         }
     }
 }

@@ -4,6 +4,8 @@ using System.Text;
 using Aibou.Shaders;
 using Aibou.Shaders.Generated;
 using Aibou.Shaders.Generator;
+using Aibou.Rendering.Shaders;
+using Aibou.Rendering.Shaders.Graph;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -351,8 +353,76 @@ public sealed class ShaderGeneratorTests
         }
 
         Assert.True(failures.Length == 0, failures.ToString());
-        // UiOverlay (2) + SpriteBatch (2) + PostProcess (2) + IntegerUpscale (2) + DagCull (2) + VisBuffer (5) + Lighting (7).
-        Assert.Equal(22, compiled);
+        // UiOverlay (2) + SpriteBatch (2) + PostProcess (2) + IntegerUpscale (2) + DagCull (2) + VisBuffer (5) + Lighting (7) + EdgeOutline (2).
+        Assert.Equal(24, compiled);
+    }
+
+    [Fact]
+    public void OutlineTemplate_CompilesHlslAndWgsl()
+    {
+        var pp = new ShaderPreprocessor(new GeneratedShaderSourceProvider());
+        var defines = new HashSet<string>(StringComparer.Ordinal) { "AIBOU_MORPH", "AIBOU_SKINNED" };
+        string hlsl = pp.Preprocess("Hlsl/Passes/Outline.hlsl", defines, emitLineDirectives: false);
+        string wgsl = pp.Preprocess("Wgsl/Passes/Outline.wgsl",
+            new HashSet<string>(defines) { "AIBOU_BACKEND_WGSL" }, emitLineDirectives: false);
+        string workDir = Path.Combine(AppContext.BaseDirectory, "shadergen-dxc");
+        Directory.CreateDirectory(workDir);
+        string hlslFile = Path.Combine(workDir, "OutlineVariant.hlsl");
+        string wgslFile = Path.Combine(workDir, "OutlineVariant.wgsl");
+        File.WriteAllText(hlslFile, hlsl);
+        File.WriteAllText(wgslFile, wgsl);
+        foreach (string entry in new[] { "OutlineVS", "OutlinePS" })
+        {
+            string stage = entry.EndsWith("VS", StringComparison.Ordinal) ? "vs" : "ps";
+            using Process p = Process.Start(new ProcessStartInfo(ResolveDxc(),
+                $"-HV 2021 -T {stage}_6_0 -E {entry} -Fo \"{Path.Combine(workDir, entry + ".dxil")}\" \"{hlslFile}\"")
+            {
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            })!;
+            string error = p.StandardError.ReadToEnd();
+            p.WaitForExit();
+            Assert.True(p.ExitCode == 0, $"Outline {entry}: {error}");
+        }
+        using Process naga = Process.Start(new ProcessStartInfo(
+            OperatingSystem.IsWindows() ? "naga.exe" : "naga", $"\"{wgslFile}\"")
+        {
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        })!;
+        string nagaError = naga.StandardError.ReadToEnd();
+        naga.WaitForExit();
+        Assert.True(naga.ExitCode == 0, $"Outline WGSL: {nagaError}");
+    }
+
+    [Fact]
+    public void MToonMorphAndTextureBindings_ValidateWithNaga()
+    {
+        ShaderGraph graph = BuiltInShaderGraphs.MToon();
+        string surfacePath = ShaderLibrary.GetGeneratedSurfacePath(graph.Name, wgsl: true);
+        var source = new InMemoryShaderSourceProvider();
+        source.SetSource(surfacePath, ShaderGraphCompiler.Compile(graph).Wgsl);
+        var pp = new ShaderPreprocessor(new CompositeShaderSourceProvider(
+            source, new GeneratedShaderSourceProvider()));
+        string wgsl = pp.Preprocess("Wgsl/Passes/ForwardMain.wgsl",
+            new HashSet<string> { "AIBOU_BACKEND_WGSL", "AIBOU_MORPH", "AIBOU_SKINNED", "AIBOU_SHADING_MTOON" },
+            new Dictionary<string, string> { ["AibouSurface"] = surfacePath }, emitLineDirectives: false);
+        string workDir = Path.Combine(AppContext.BaseDirectory, "shadergen-dxc");
+        Directory.CreateDirectory(workDir);
+        string wgslFile = Path.Combine(workDir, "MToonMorph.wgsl");
+        File.WriteAllText(wgslFile, wgsl);
+        using Process naga = Process.Start(new ProcessStartInfo(
+            OperatingSystem.IsWindows() ? "naga.exe" : "naga", $"\"{wgslFile}\"")
+        {
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        })!;
+        string error = naga.StandardError.ReadToEnd();
+        naga.WaitForExit();
+        Assert.True(naga.ExitCode == 0, $"MToon morph WGSL: {error}");
     }
 
     [Fact]
@@ -461,8 +531,8 @@ public sealed class ShaderGeneratorTests
         np.WaitForExit();
         Assert.True(np.ExitCode == 0, $"naga failed for RetroAffineDims.wgsl: {nagaErr}\n{wgsl}");
 
-        // Also validate built-in IntegerUpscale and PostProcess WGSL with naga
-        foreach (string modName in new[] { "AibouIntegerUpscale", "AibouPost" })
+        // Also validate built-in IntegerUpscale, PostProcess and NPR edge outlining WGSL with naga
+        foreach (string modName in new[] { "AibouIntegerUpscale", "AibouPost", "EdgeOutline" })
         {
             Assert.True(Aibou.Shaders.Generated.GeneratedShaderRegistry.TryGetModule(modName, out GeneratedShaderModule? mod));
             Assert.False(string.IsNullOrEmpty(mod!.Wgsl));

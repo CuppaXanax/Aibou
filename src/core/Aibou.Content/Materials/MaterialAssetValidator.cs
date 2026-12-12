@@ -148,7 +148,7 @@ public static class MaterialAssetValidator
             MToonShadingToony = p?.Toony ?? 0.85f,
             MToonRimColor = rimColor,
             MToonRimFresnelPower = p?.RimPower ?? 3.0f,
-            MToonOutlineWidth = p?.OutlineWidth ?? 0.004f,
+            MToonOutlineWidth = p?.OutlineWidth ?? 0.0f,
             AlphaCutoff = dto.AlphaCutoff,
             DoubleSided = dto.Cull == MaterialCullMode.None,
             CustomScalars = customScalars,

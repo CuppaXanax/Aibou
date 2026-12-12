@@ -9,6 +9,31 @@ namespace Aibou.Content;
 /// </summary>
 public static class GeometryPreprocessor
 {
+    /// <summary>
+    /// Averages normals at identical vertex positions, including vertices split by UV or hard shading seams.
+    /// </summary>
+    /// <param name="mesh">The source mesh.</param>
+    /// <returns>One unit-length smoothed normal per mesh vertex.</returns>
+    public static Vector3[] ComputeSmoothedNormals(AibouMesh mesh)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        var sums = new Dictionary<Vector3, Vector3>(mesh.Vertices.Length);
+        for (int i = 0; i < mesh.Vertices.Length; i++)
+        {
+            AibouVertex vertex = mesh.Vertices[i];
+            sums.TryGetValue(vertex.Position, out Vector3 sum);
+            sums[vertex.Position] = sum + vertex.Normal;
+        }
+
+        var result = new Vector3[mesh.Vertices.Length];
+        for (int i = 0; i < result.Length; i++)
+        {
+            Vector3 sum = sums[mesh.Vertices[i].Position];
+            result[i] = sum.LengthSquared() > 1e-12f ? Vector3.Normalize(sum) : mesh.Vertices[i].Normal;
+        }
+        return result;
+    }
+
     public const int MaxMeshletTriangles = 124;
 
     public static AibouMesh BuildLodsAndMeshlets(

@@ -51,6 +51,13 @@ Avoid hijacking PBR GBuffer channels (Metallic/Specular/AO) or paying an extra g
 - **Positive:** One `RenderGraph` and one lighting/shadow infrastructure serves photorealistic PBR, VRM MToon, and comic-book NPR at 60+ FPS with zero extra geometry passes for per-material masks.
 - **Negative:** Keeping lighting/shadow layers separated increases transient VRAM bandwidth until aliased cleanly in `RenderGraph` (mitigated by `R11G11B10F`/`R8_UINT` compact formats and transient texture pooling).
 
+## Wave 1 implementation
+- Material instances expose eight texture slots: `BaseColor`, `Normal`, `Emissive`, `MetalRough`, `Ramp`, `Ilm`, `SdfFace`, `Custom0`. Ramp/ILM/face textures and anisotropic hair/crisp rim flags are opt-in MToon features; existing unconfigured PBR and MToon shading remains unchanged.
+- Set `MaterialInstance.ReceiveSsao = false` to exclude that material from SSAO without another render target. Use `RenderStateKey.CreateStencilWrite(mask)` and `CreateStencilTest(compare, mask)` with `MaterialInstance.StencilRef` to mask hair and eyes.
+- Set a material's `OutlineWidth` above zero to draw its inverted-hull outline. Both content-material and GPU-parameter defaults use zero width. `GeometryPreprocessor.ComputeSmoothedNormals(mesh)` returns position-welded normals for authoring meshes with split vertices.
+- Set `RendererOptions.EnableScreenSpaceOutlines` or `RenderScene.ScreenSpaceOutlineStrength > 0` for the normal/depth Sobel ink pass; ink color and thresholds come from `RendererOptions`.
+- Imported meshes upload up to eight interleaved position/normal morph target delta arrays to a structured GPU buffer. Current and previous animation weights drive vertex deformation and motion vectors on both D3D12 and WebGPU.
+
 ## References
 - Kosuke Tanaka & Takashi Komada (Tango Gameworks), *"3D Toon Rendering in 'Hi-Fi RUSH'"*, GDC 2024 ([Slides PDF](https://media.gdcvault.com/gdc2024/Slides/GDC+slide+presentations/Tanaka_Kosuke_3D_Toon_Rendering.pdf), [Video](https://www.youtube.com/watch?v=gdBACyIOCtc)).
 - Kosuke Tanaka & Takashi Komada, *"『Hi-Fi RUSH』開発事例 グラフィックスと最適化紹介"*, UNREAL FEST 2023 TOKYO ([Slides](https://www.docswell.com/s/EpicGamesJapan/54QENW-UE_UF23T_TangoGameworks_1), [GameMakers Report](https://gamemakers.jp/article/2023_08_01_46072/)).

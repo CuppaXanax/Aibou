@@ -23,5 +23,25 @@ public enum MaterialTextureSlot : byte
     /// <summary>
     /// Metallic-roughness packed texture slot (G = roughness, B = metallic).
     /// </summary>
-    MetalRough = 3
+    MetalRough = 3,
+
+    /// <summary>
+    /// The toon color ramp lookup texture.
+    /// </summary>
+    Ramp = 4,
+
+    /// <summary>
+    /// The packed illustration lighting map.
+    /// </summary>
+    Ilm = 5,
+
+    /// <summary>
+    /// The signed-distance face shadow texture.
+    /// </summary>
+    SdfFace = 6,
+
+    /// <summary>
+    /// The user-defined material texture.
+    /// </summary>
+    Custom0 = 7
 }

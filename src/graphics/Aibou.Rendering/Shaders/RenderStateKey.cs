@@ -20,9 +20,20 @@ public readonly struct RenderStateKey : IEquatable<RenderStateKey>
     public const byte StencilPresetTestEqual = 1;
 
     /// <summary>
+    /// Stencil preset that writes the reference on depth pass.
+    /// </summary>
+    public const byte StencilPresetWrite = 2;
+
+    /// <summary>
+    /// Stencil preset that tests a selectable comparison and mask.
+    /// </summary>
+    public const byte StencilPresetTest = 3;
+
+    /// <summary>
     /// Packed 32-bit render state bitfield (<c>cull:2 | blend:3 | depth:3 | stencilPreset:4 | colorWrite:1 | topology:2</c>).
     /// </summary>
     public readonly uint Packed;
+    private readonly uint _stencilOptions;
 
     /// <summary>
     /// Initializes a new <see cref="RenderStateKey"/> from a pre-packed bitfield value.
@@ -30,7 +41,33 @@ public readonly struct RenderStateKey : IEquatable<RenderStateKey>
     public RenderStateKey(uint packed)
     {
         Packed = packed;
+        _stencilOptions = 0;
     }
+
+    private RenderStateKey(uint packed, uint stencilOptions)
+    {
+        Packed = packed;
+        _stencilOptions = stencilOptions;
+    }
+
+    /// <summary>
+    /// Creates a depth-tested stencil write state for hair masking.
+    /// </summary>
+    /// <param name="writeMask">Bits written to the stencil buffer.</param>
+    /// <returns>The stencil-writing render state.</returns>
+    public static RenderStateKey CreateStencilWrite(byte writeMask) =>
+        new(Create(RhiCullMode.Back, RhiBlendMode.Opaque, RhiDepthMode.ReadWriteLessEqual,
+            StencilPresetWrite).Packed, (uint)writeMask << 8);
+
+    /// <summary>
+    /// Creates a stencil test state for drawing eyes through hair.
+    /// </summary>
+    /// <param name="func">Comparison against the per-material stencil reference.</param>
+    /// <param name="readMask">Bits tested in the stencil buffer.</param>
+    /// <returns>The stencil-testing render state.</returns>
+    public static RenderStateKey CreateStencilTest(RhiCompareFunc func, byte readMask) =>
+        new(Create(RhiCullMode.Back, RhiBlendMode.Opaque, RhiDepthMode.Disabled,
+            StencilPresetTest).Packed, (uint)readMask | ((uint)func << 16));
 
     /// <summary>
     /// Creates a <see cref="RenderStateKey"/> from individual fixed-function pipeline state values.
@@ -97,17 +134,37 @@ public readonly struct RenderStateKey : IEquatable<RenderStateKey>
             FailOp = RhiStencilOp.Keep,
             DepthFailOp = RhiStencilOp.Keep
         },
+        StencilPresetWrite => new RhiStencilDesc
+        {
+            Enabled = true,
+            ReadMask = 0xFF,
+            WriteMask = (byte)(_stencilOptions >> 8),
+            Compare = RhiCompareFunc.Always,
+            PassOp = RhiStencilOp.Replace,
+            FailOp = RhiStencilOp.Keep,
+            DepthFailOp = RhiStencilOp.Keep
+        },
+        StencilPresetTest => new RhiStencilDesc
+        {
+            Enabled = true,
+            ReadMask = (byte)_stencilOptions,
+            WriteMask = 0,
+            Compare = (RhiCompareFunc)((_stencilOptions >> 16) & 7u),
+            PassOp = RhiStencilOp.Keep,
+            FailOp = RhiStencilOp.Keep,
+            DepthFailOp = RhiStencilOp.Keep
+        },
         _ => RhiStencilDesc.Disabled
     };
 
     /// <inheritdoc />
-    public bool Equals(RenderStateKey other) => Packed == other.Packed;
+    public bool Equals(RenderStateKey other) => Packed == other.Packed && _stencilOptions == other._stencilOptions;
 
     /// <inheritdoc />
     public override bool Equals(object? obj) => obj is RenderStateKey other && Equals(other);
 
     /// <inheritdoc />
-    public override int GetHashCode() => HashCode.Combine(Packed);
+    public override int GetHashCode() => HashCode.Combine(Packed, _stencilOptions);
 
     /// <summary>
     /// Compares two render state keys for value equality.

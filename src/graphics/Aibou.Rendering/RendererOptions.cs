@@ -53,6 +53,26 @@ public sealed class RendererOptions
     public bool EnableProbeGi { get; set; } = true;
 
     /// <summary>
+    /// Enables the screen-space normal-depth outline pass by default.
+    /// </summary>
+    public bool EnableScreenSpaceOutlines { get; set; }
+
+    /// <summary>
+    /// Gets or sets the screen-space ink color.
+    /// </summary>
+    public Vector3 ScreenSpaceOutlineColor { get; set; } = Vector3.Zero;
+
+    /// <summary>
+    /// Gets or sets the normal discontinuity threshold.
+    /// </summary>
+    public float ScreenSpaceNormalThreshold { get; set; } = 0.4f;
+
+    /// <summary>
+    /// Gets or sets the view-depth discontinuity threshold.
+    /// </summary>
+    public float ScreenSpaceDepthThreshold { get; set; } = 0.5f;
+
+    /// <summary>
     /// Gets or sets the square resolution of the reflective shadow map targets in texels.
     /// </summary>
     public uint RsmSize { get; set; } = 256;

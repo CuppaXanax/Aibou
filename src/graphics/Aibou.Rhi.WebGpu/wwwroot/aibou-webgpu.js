@@ -51,6 +51,7 @@ let defaultDepthView = null;
 let defaultZeroRgba16fTexture = null;
 let defaultZeroRgba16fView = null;
 let defaultLightingCbBuffer = null;
+let defaultMorphBuffer = null;
 let swapChainTextureHandle = 1;
 let rootConstantRingHandle = 1;
 
@@ -183,6 +184,7 @@ export async function initWebGpu(canvas) {
             { binding: 2, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage', hasDynamicOffset: true } },
             { binding: 3, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage', hasDynamicOffset: true } },
             { binding: 4, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform', hasDynamicOffset: true } },
+            { binding: 5, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
         ],
     });
     postGroup0Layout = gpuDevice.createBindGroupLayout({
@@ -206,6 +208,10 @@ export async function initWebGpu(canvas) {
             { binding: 2, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
             { binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
             { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+            { binding: 5, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+            { binding: 6, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+            { binding: 7, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+            { binding: 8, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
         ],
     });
     lightingGroup2Layout = gpuDevice.createBindGroupLayout({
@@ -290,6 +296,10 @@ export async function initWebGpu(canvas) {
     defaultLightingCbBuffer = gpuDevice.createBuffer({
         size: 768,
         usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    });
+    defaultMorphBuffer = gpuDevice.createBuffer({
+        size: 16,
+        usage: GPUBufferUsage.STORAGE,
     });
 
     cubeVertexBuf = gpuDevice.createBuffer({
@@ -742,15 +752,16 @@ export function beginFrame() {
     pendingEncoders = [];
 }
 
-function getOrCreateMainGroup0BindGroup(cbHandle, boneHandle, prevBoneHandle, lightingCbHandle) {
+function getOrCreateMainGroup0BindGroup(cbHandle, boneHandle, prevBoneHandle, lightingCbHandle, morphHandle) {
     const lcbKey = lightingCbHandle || 0;
+    const cacheKey = lcbKey + ',' + morphHandle;
     let m1 = mainGroup0BindGroups.get(cbHandle);
     if (!m1) { m1 = new Map(); mainGroup0BindGroups.set(cbHandle, m1); }
     let m2 = m1.get(boneHandle);
     if (!m2) { m2 = new Map(); m1.set(boneHandle, m2); }
     let m3 = m2.get(prevBoneHandle);
     if (!m3) { m3 = new Map(); m2.set(prevBoneHandle, m3); }
-    let bg = m3.get(lcbKey);
+    let bg = m3.get(cacheKey);
     if (bg) return bg;
 
     const ringBuf = buffers.get(rootConstantRingHandle);
@@ -758,7 +769,8 @@ function getOrCreateMainGroup0BindGroup(cbHandle, boneHandle, prevBoneHandle, li
     const boneBuf = buffers.get(boneHandle);
     const prevBoneBuf = buffers.get(prevBoneHandle);
     const lightBuf = lcbKey !== 0 ? buffers.get(lcbKey) : defaultLightingCbBuffer;
-    if (!ringBuf || !cbBuf || !boneBuf || !prevBoneBuf || !lightBuf || !gpuDevice || !mainGroup0Layout) return null;
+    const morphBuf = buffers.get(morphHandle) || defaultMorphBuffer;
+    if (!ringBuf || !cbBuf || !boneBuf || !prevBoneBuf || !lightBuf || !morphBuf || !gpuDevice || !mainGroup0Layout) return null;
 
     const ringSize = Math.min(bufferSizes.get(rootConstantRingHandle) || 256, 256);
     const cbSize = Math.min(bufferSizes.get(cbHandle) || 1536, 1536);
@@ -774,9 +786,10 @@ function getOrCreateMainGroup0BindGroup(cbHandle, boneHandle, prevBoneHandle, li
             { binding: 2, resource: { buffer: boneBuf, offset: 0, size: boneSize } },
             { binding: 3, resource: { buffer: prevBoneBuf, offset: 0, size: prevBoneSize } },
             { binding: 4, resource: { buffer: lightBuf, offset: 0, size: lightSize } },
+            { binding: 5, resource: { buffer: morphBuf } },
         ],
     });
-    m3.set(lcbKey, bg);
+    m3.set(cacheKey, bg);
     return bg;
 }
 
@@ -911,9 +924,9 @@ function materialTextureView(texHandle) {
     return defaultWhiteView;
 }
 
-function getOrCreateMaterialBindGroup(baseHandle, normalHandle, metalRoughHandle, emissiveHandle) {
+function getOrCreateMaterialBindGroup(baseHandle, normalHandle, metalRoughHandle, emissiveHandle, rampHandle, ilmHandle, sdfFaceHandle, custom0Handle) {
     if (!gpuDevice || !materialBindGroupLayout) return null;
-    const key = baseHandle + ',' + normalHandle + ',' + metalRoughHandle + ',' + emissiveHandle;
+    const key = [baseHandle, normalHandle, metalRoughHandle, emissiveHandle, rampHandle, ilmHandle, sdfFaceHandle, custom0Handle].join(',');
     let bg = materialBindGroups.get(key);
     if (bg) return bg;
     bg = gpuDevice.createBindGroup({
@@ -924,6 +937,10 @@ function getOrCreateMaterialBindGroup(baseHandle, normalHandle, metalRoughHandle
             { binding: 2, resource: materialTextureView(normalHandle) },
             { binding: 3, resource: materialTextureView(metalRoughHandle) },
             { binding: 4, resource: materialTextureView(emissiveHandle) },
+            { binding: 5, resource: materialTextureView(rampHandle) },
+            { binding: 6, resource: materialTextureView(ilmHandle) },
+            { binding: 7, resource: materialTextureView(sdfFaceHandle) },
+            { binding: 8, resource: materialTextureView(custom0Handle) },
         ],
     });
     materialBindGroups.set(key, bg);
@@ -976,8 +993,9 @@ export function submitCommandStream(streamView) {
     let boneOffset = 0;
     let prevBoneHandle = 0;
     let prevBoneOffset = 0;
-    // Slots 0-3 follow the register layout (base color, shadow, IBL, GI); slots 4-6 are normal, metal-rough and emissive.
-    const boundTex = [0, 0, 0, 0, 0, 0, 0, 0];
+    let morphHandle = 0;
+    // Slots 0-3 bind base color and lighting; slots 4-10 bind the remaining material textures.
+    const boundTex = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     let group0Dirty = true;
     let group1Dirty = true;
     let group2Dirty = true;
@@ -1009,13 +1027,13 @@ export function submitCommandStream(streamView) {
             }
         } else {
             if (group0Dirty) {
-                const bg0 = getOrCreateMainGroup0BindGroup(cbHandle, boneHandle, prevBoneHandle, lightingCbHandle);
+                const bg0 = getOrCreateMainGroup0BindGroup(cbHandle, boneHandle, prevBoneHandle, lightingCbHandle, morphHandle);
                 const lOff = lightingCbHandle !== 0 ? lightingCbOffset : 0;
                 if (bg0) pass.setBindGroup(0, bg0, [ringOffset, cbOffset, boneOffset, prevBoneOffset, lOff]);
                 group0Dirty = false;
             }
             if (group1Dirty) {
-                const bg1 = getOrCreateMaterialBindGroup(boundTex[0], boundTex[4], boundTex[5], boundTex[6]);
+                const bg1 = getOrCreateMaterialBindGroup(boundTex[0], boundTex[4], boundTex[5], boundTex[6], boundTex[7], boundTex[8], boundTex[9], boundTex[10]);
                 if (bg1) pass.setBindGroup(1, bg1);
                 group1Dirty = false;
             }
@@ -1175,6 +1193,8 @@ export function submitCommandStream(streamView) {
                 } else if (slot === 3) {
                     prevBoneHandle = bufHandle;
                     prevBoneOffset = bufOffset;
+                } else if (slot === 9) {
+                    morphHandle = bufHandle;
                 }
                 group0Dirty = true;
                 break;

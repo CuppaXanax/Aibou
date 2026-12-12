@@ -57,21 +57,40 @@ internal static partial class VertexFactoryModule
     /// Transforms a mesh vertex into world and clip space, applying morph targets (<c>AIBOU_MORPH</c>) and skinning.
     /// </summary>
     /// <param name="input">The vertex attributes.</param>
+    /// <param name="vertexId">The vertex index in the morph delta buffer.</param>
     /// <returns>The interpolants consumed by the scene pixel shaders.</returns>
-    internal static VSOutput EvaluateVertexFactory(VSInput input)
+    internal static VSOutput EvaluateVertexFactory(VSInput input, uint vertexId)
     {
         VSOutput o = default;
         Float3 localPos = input.Position;
+        Float3 prevLocalPos = localPos;
+        Float3 localNormal = input.Normal;
         if (ShaderDefines.IsDefined("AIBOU_MORPH"))
         {
-            localPos = localPos + input.Normal * (drawConst.Morph0 * 0.03f);
+            if (vertexId < drawConst.MorphVertexCount)
+            {
+                uint count = Min(drawConst.MorphTargetCount, 8u);
+                for (uint t = 0u; t < count; t++)
+                {
+                    uint offset = (t * drawConst.MorphVertexCount + vertexId) * 2u;
+                    Float4 currWeights = t < 4u ? frameConst.MorphWeightsCurr0 : frameConst.MorphWeightsCurr1;
+                    Float4 prevWeights = t < 4u ? frameConst.MorphWeightsPrev0 : frameConst.MorphWeightsPrev1;
+                    float currWeight = currWeights[(int)(t & 3u)];
+                    float prevWeight = prevWeights[(int)(t & 3u)];
+                    Float3 positionDelta = morphDeltas[offset].xyz;
+                    Float3 normalDelta = morphDeltas[offset + 1u].xyz;
+                    localPos += positionDelta * currWeight;
+                    prevLocalPos += positionDelta * prevWeight;
+                    localNormal += normalDelta * currWeight;
+                }
+            }
         }
 
         Float4x4 skinCurr = ComputeSkinCurr(input.Bones, input.Weights, drawConst.BoneCount);
         Float4x4 skinPrev = ComputeSkinPrev(input.Bones, input.Weights, drawConst.BoneCount);
         Float4 worldPos = Mul(Mul(skinCurr, new Float4(localPos, 1.0f)), frameConst.World);
-        Float4 prevWorldPos = Mul(Mul(skinPrev, new Float4(localPos, 1.0f)), frameConst.PrevWorld);
-        Float3 skinNormal = Mul(skinCurr, new Float4(input.Normal, 0.0f)).xyz;
+        Float4 prevWorldPos = Mul(Mul(skinPrev, new Float4(prevLocalPos, 1.0f)), frameConst.PrevWorld);
+        Float3 skinNormal = Mul(skinCurr, new Float4(Normalize(localNormal), 0.0f)).xyz;
         Float3 worldNormal = Normalize(Mul(new Float4(skinNormal, 0.0f), frameConst.World).xyz);
         Float3 skinTangent = Mul(skinCurr, new Float4(input.Tangent.xyz, 0.0f)).xyz;
         Float3 worldTangent = Normalize(Mul(new Float4(skinTangent, 0.0f), frameConst.World).xyz);

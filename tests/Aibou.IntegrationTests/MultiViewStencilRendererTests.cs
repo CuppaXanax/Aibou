@@ -47,6 +47,7 @@ public sealed class MultiViewStencilRendererTests
                 data = new DeformationFrameData(_poseA, _poseA, ReadOnlySpan<float>.Empty, ReadOnlySpan<float>.Empty, new BoundingSphere(Vector3.Zero, 4f), 1);
                 return true;
             }
+
             if (handle.Value == 2)
             {
                 data = new DeformationFrameData(_poseB, _poseB, ReadOnlySpan<float>.Empty, ReadOnlySpan<float>.Empty, new BoundingSphere(Vector3.Zero, 4f), 1);
@@ -55,6 +56,94 @@ public sealed class MultiViewStencilRendererTests
             data = default;
             return false;
         }
+    }
+
+    private sealed class MorphDeformationProvider : IDeformationProvider
+    {
+        private readonly float[] _current = [0f];
+        private readonly float[] _previous = [0f];
+
+        public float Weight
+        {
+            set
+            {
+                _previous[0] = _current[0];
+                _current[0] = value;
+            }
+        }
+
+        public bool TryGetDeformation(DeformationHandle handle, out DeformationFrameData data)
+        {
+            data = new DeformationFrameData(ReadOnlySpan<Matrix4x4>.Empty,
+                ReadOnlySpan<Matrix4x4>.Empty, _current, _previous,
+                new BoundingSphere(Vector3.Zero, 3f), 1);
+            return handle.IsValid;
+        }
+    }
+
+    [Fact]
+    public void MorphTargetDeltas_MovePixelsWithAnimatedWeight()
+    {
+        var deform = new MorphDeformationProvider();
+        using IAibouHost host = AibouHostBuilder.Create()
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = MaterialShaderE2ETests.Size;
+                o.InitialHeight = MaterialShaderE2ETests.Size;
+                o.AdapterPreference = RhiAdapterPreference.Software;
+            })
+            .AddContentSystem()
+            .AddSingleton<IDeformationProvider>(deform)
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = MaterialShaderE2ETests.Size;
+                o.Height = MaterialShaderE2ETests.Size;
+                o.EnableSky = false;
+                o.EnableSsao = false;
+                o.EnableProbeGi = false;
+                o.EnableTemporalJitter = false;
+            })
+            .Build();
+        host.Start();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        var quad = CreateQuadMesh(0.35f, 0f);
+        var mesh = content.RegisterMesh(new AibouMesh
+        {
+            Name = "MorphQuad",
+            Vertices = quad.Vertices,
+            Indices = quad.Indices,
+            Bounds = quad.Bounds,
+            MorphTargets =
+            [
+                new AibouMorphTarget
+                {
+                    PositionDeltas = [Vector3.UnitX, Vector3.UnitX, Vector3.UnitX, Vector3.UnitX],
+                    NormalDeltas = [Vector3.Zero, Vector3.Zero, Vector3.Zero, Vector3.Zero]
+                }
+            ]
+        });
+        var mat = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "MorphRed", ShadingModel = MaterialShadingModel.Unlit,
+            BaseColorFactor = new Vector4(1f, 0f, 0f, 1f)
+        });
+        renderer.Scene.Camera = MaterialShaderE2ETests.MakeCamera(new Vector3(0, 0, 3), Vector3.Zero);
+        renderer.Scene.AddInstance(mesh, mat, Matrix4x4.Identity, deformation: new DeformationHandle(1));
+        host.RunFrames(2);
+        byte[] before = MaterialShaderE2ETests.ReadBackbuffer(host, out uint width, out _);
+        var centered = MaterialShaderE2ETests.Pixel(before, width, 64, 64);
+        Assert.True(centered.R > centered.B + 40);
+
+        deform.Weight = 1f;
+        host.RunFrames(2);
+        byte[] after = MaterialShaderE2ETests.ReadBackbuffer(host, out width, out _);
+        var oldPosition = MaterialShaderE2ETests.Pixel(after, width, 64, 64);
+        var movedPosition = MaterialShaderE2ETests.ProjectWorldToPixel(
+            renderer.Scene.Camera, Vector3.UnitX, width, width);
+        var moved = MaterialShaderE2ETests.Pixel(after, width, movedPosition.X, movedPosition.Y);
+        Assert.True(oldPosition.B > oldPosition.R);
+        Assert.True(moved.R > moved.B + 40);
     }
 
     private sealed class StencilMaskPrePass(IRhiDevice device, IShaderCompiler shaderCompiler, uint width, uint height) : IRenderPass

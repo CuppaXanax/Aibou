@@ -1,0 +1,35 @@
+using Aibou.Rendering.RenderGraph;
+using Aibou.Rhi;
+
+namespace Aibou.Rendering.Passes;
+
+/// <summary>Draws opt-in inverted hull silhouettes after opaque geometry.</summary>
+internal sealed class OutlinePass : IRenderPass
+{
+    private RenderGraphResourceId _hdrColor;
+    private RenderGraphResourceId _sceneDepth;
+
+    /// <summary>The render graph pass name.</summary>
+    public string Name => "OutlinePass";
+
+    /// <summary>The geometry stage.</summary>
+    public RenderPassStage Stage => RenderPassStage.Geometry;
+
+    /// <summary>Executes after the main geometry pass.</summary>
+    public int Order => 5;
+
+    /// <summary>Declares HDR and depth targets.</summary>
+    /// <param name="builder">The graph builder.</param>
+    public void Setup(RenderGraphBuilder builder)
+    {
+        _hdrColor = builder.FindTexture("HdrColor");
+        _sceneDepth = builder.FindTexture("SceneDepth");
+        builder.UseTexture(_hdrColor, RhiResourceState.RenderTarget);
+        builder.UseTexture(_sceneDepth, RhiResourceState.DepthWrite);
+    }
+
+    /// <summary>Draws opted-in opaque meshes into the HDR target.</summary>
+    /// <param name="ctx">The graph context.</param>
+    public void Execute(RenderGraphContext ctx) =>
+        ctx.Renderer.ExecuteOutlineDraws(ctx, ctx.GetTexture(_hdrColor), ctx.GetTexture(_sceneDepth));
+}

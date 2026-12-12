@@ -241,7 +241,7 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
         float shadingToony = 0.85f;
         Vector3 rimColor = new(0.85f, 0.9f, 1.0f);
         float rimPower = 3.0f;
-        float outlineWidth = 0.004f;
+        float outlineWidth = 0.0f;
 
         if (mat.TryGetProperty("extensions", out var ext) &&
             ext.TryGetProperty("VRMC_materials_mtoon", out var mtoon))

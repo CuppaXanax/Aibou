@@ -283,7 +283,7 @@ public sealed class ShaderGraph
 
         // Texture slots: exact slot-name matches first, then the remaining parameters in declaration order.
         var textureSlots = new Dictionary<string, MaterialTextureSlot>(StringComparer.OrdinalIgnoreCase);
-        Span<bool> slotUsed = stackalloc bool[4];
+        Span<bool> slotUsed = stackalloc bool[8];
         foreach (ShaderNode node in ordered)
         {
             if (node.ValueType == ShaderValueType.Texture2D && TryMatchTextureSlot(node.ParameterName!, out MaterialTextureSlot slot))
@@ -305,7 +305,7 @@ public sealed class ShaderGraph
             int free = slotUsed.IndexOf(false);
             if (free < 0)
             {
-                throw new ShaderGraphException(node.Id, $"texture parameter '{node.ParameterName}' exceeds the four material texture slots.");
+                throw new ShaderGraphException(node.Id, $"texture parameter '{node.ParameterName}' exceeds the eight material texture slots.");
             }
             slotUsed[free] = true;
             textureSlots[node.ParameterName!] = (MaterialTextureSlot)free;
@@ -376,6 +376,26 @@ public sealed class ShaderGraph
             string.Equals(name, "MetallicRoughness", StringComparison.OrdinalIgnoreCase))
         {
             slot = MaterialTextureSlot.MetalRough;
+            return true;
+        }
+        if (string.Equals(name, "Ramp", StringComparison.OrdinalIgnoreCase))
+        {
+            slot = MaterialTextureSlot.Ramp;
+            return true;
+        }
+        if (string.Equals(name, "Ilm", StringComparison.OrdinalIgnoreCase))
+        {
+            slot = MaterialTextureSlot.Ilm;
+            return true;
+        }
+        if (string.Equals(name, "SdfFace", StringComparison.OrdinalIgnoreCase))
+        {
+            slot = MaterialTextureSlot.SdfFace;
+            return true;
+        }
+        if (string.Equals(name, "Custom0", StringComparison.OrdinalIgnoreCase))
+        {
+            slot = MaterialTextureSlot.Custom0;
             return true;
         }
         slot = default;

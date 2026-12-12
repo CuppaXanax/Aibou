@@ -283,6 +283,10 @@ public static class ShaderGraphCompiler
         MaterialTextureSlot.BaseColor => "BaseTex",
         MaterialTextureSlot.Normal => "NormalTex",
         MaterialTextureSlot.Emissive => "EmissiveTex",
+        MaterialTextureSlot.Ramp => "RampTex",
+        MaterialTextureSlot.Ilm => "IlmTex",
+        MaterialTextureSlot.SdfFace => "SdfFaceTex",
+        MaterialTextureSlot.Custom0 => "CustomTex0",
         _ => "MetalRoughTex"
     };
 

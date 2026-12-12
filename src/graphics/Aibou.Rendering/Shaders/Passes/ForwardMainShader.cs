@@ -24,11 +24,12 @@ internal static partial class ForwardMainShader
     /// Transforms a mesh vertex with the shared vertex factory.
     /// </summary>
     /// <param name="input">The vertex attributes.</param>
+    /// <param name="vertexId">The index into the morph delta buffer.</param>
     /// <returns>The scene interpolants.</returns>
     [ShaderEntry(ShaderStageKind.Vertex)]
-    public static VSOutput MainVS(VSInput input)
+    public static VSOutput MainVS(VSInput input, [SvVertexId] uint vertexId)
     {
-        return EvaluateVertexFactory(input);
+        return EvaluateVertexFactory(input, vertexId);
     }
 
     /// <summary>
@@ -47,10 +48,10 @@ internal static partial class ForwardMainShader
         Float3 l = Normalize(-frameConst.LightDir.xyz);
         float viewDepth = Max(Dot(input.WorldPos - frameConst.CameraPos.xyz, lightingConst.CameraForward.xyz), 0.001f);
         float shadowFactor = SampleShadowCascade(input.WorldPos, n, viewDepth);
-        ShadeSurface(s, input.WorldPos, si.ViewDir, l, shadowFactor, out Float3 directColor, out Float3 indirectColor);
+        ShadeSurface(s, si, si.ViewDir, l, shadowFactor, out Float3 directColor, out Float3 indirectColor);
         PSOutput o = default;
         o.HdrColor = new Float4(directColor, s.Alpha);
-        o.IndirectColor = new Float4(indirectColor, shadowFactor);
+        o.IndirectColor = new Float4(indirectColor, (drawConst.DrawFlags & 1u) != 0u ? -shadowFactor - 0.001f : shadowFactor);
         o.NormalDepth = new Float4(n, viewDepth);
         if (frameConst.LocalLightCounts.y > 0.5f)
         {

@@ -267,6 +267,13 @@ public sealed class ShaderLibrary
             MeshEntryPoint = "MainMS",
             PixelEntryPoint = "MainPS"
         });
+        asset.SetPass(ShaderPassId.Outline, new ShaderPassSource
+        {
+            HlslPath = "Hlsl/Passes/Outline.hlsl",
+            WgslPath = "Wgsl/Passes/Outline.wgsl",
+            VertexEntryPoint = "OutlineVS",
+            PixelEntryPoint = "OutlinePS"
+        });
 
         _assetsById[id] = asset;
         _assetsByName[name] = asset;

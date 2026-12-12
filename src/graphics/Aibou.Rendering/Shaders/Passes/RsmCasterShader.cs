@@ -16,23 +16,16 @@ internal static partial class RsmCasterShader
     /// Transforms a mesh vertex into light clip space.
     /// </summary>
     /// <param name="input">The vertex attributes.</param>
+    /// <param name="vertexId">The index into the morph delta buffer.</param>
     /// <returns>The RSM interpolants.</returns>
     [ShaderEntry(ShaderStageKind.Vertex)]
-    public static RsmVSOutput RsmVS(VSInput input)
+    public static RsmVSOutput RsmVS(VSInput input, [SvVertexId] uint vertexId)
     {
-        Float3 localPos = input.Position;
-        if (ShaderDefines.IsDefined("AIBOU_MORPH"))
-        {
-            localPos = localPos + input.Normal * (drawConst.Morph0 * 0.03f);
-        }
-
-        Float4x4 skinCurr = ComputeSkinCurr(input.Bones, input.Weights, drawConst.BoneCount);
-        Float4 worldPos = Mul(Mul(skinCurr, new Float4(localPos, 1.0f)), frameConst.World);
-        Float3 skinNormal = Mul(skinCurr, new Float4(input.Normal, 0.0f)).xyz;
+        VSOutput vertex = EvaluateVertexFactory(input, vertexId);
         RsmVSOutput o = default;
-        o.Position = Mul(worldPos, frameConst.LightViewProj);
-        o.WorldPos = worldPos.xyz;
-        o.WorldNormal = Normalize(Mul(new Float4(skinNormal, 0.0f), frameConst.World).xyz);
+        o.Position = Mul(new Float4(vertex.WorldPos, 1.0f), frameConst.LightViewProj);
+        o.WorldPos = vertex.WorldPos;
+        o.WorldNormal = vertex.WorldNormal;
         o.TexCoord = input.TexCoord;
         return o;
     }

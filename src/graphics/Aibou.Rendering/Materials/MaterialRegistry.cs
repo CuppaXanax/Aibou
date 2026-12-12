@@ -185,7 +185,11 @@ public sealed class MaterialRegistry
             BaseTex = uint.MaxValue,
             NormalTex = uint.MaxValue,
             EmissiveTex = uint.MaxValue,
-            MetalRoughTex = uint.MaxValue
+            MetalRoughTex = uint.MaxValue,
+            RampTex = uint.MaxValue,
+            IlmTex = uint.MaxValue,
+            SdfFaceTex = uint.MaxValue,
+            CustomTex0 = uint.MaxValue
         };
 
         if (material.CustomNamedScalars is not null)

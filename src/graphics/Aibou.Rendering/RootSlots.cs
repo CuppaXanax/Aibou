@@ -9,4 +9,9 @@ public static class RootSlots
     /// Root constant buffer slot for per-frame lighting and global illumination parameters (<c>b2, space0</c>).
     /// </summary>
     public const uint LightingCb = 8;
+
+    /// <summary>
+    /// Structured buffer slot for per-vertex morph position and normal deltas (<c>t2, space0</c>).
+    /// </summary>
+    public const uint MorphDeltas = 9;
 }

@@ -29,7 +29,7 @@ public sealed class AibouMaterial
     public float MToonShadingToony { get; init; } = 0.85f;
     public Vector3 MToonRimColor { get; init; } = new(0.9f, 0.95f, 1.0f);
     public float MToonRimFresnelPower { get; init; } = 3.0f;
-    public float MToonOutlineWidth { get; init; } = 0.004f;
+    public float MToonOutlineWidth { get; init; } = 0.0f;
     public float AlphaCutoff { get; init; } = 0.0f;
     public bool DoubleSided { get; init; } = false;
 
@@ -40,4 +40,24 @@ public sealed class AibouMaterial
     public AssetHandle<AibouTexture> NormalTexture { get; set; }
     public AssetHandle<AibouTexture> EmissiveTexture { get; set; }
     public AssetHandle<AibouTexture> MetalRoughTexture { get; set; }
+
+    /// <summary>
+    /// Gets or sets the toon color ramp texture.
+    /// </summary>
+    public AssetHandle<AibouTexture> RampTexture { get; set; }
+
+    /// <summary>
+    /// Gets or sets the illustration lighting map texture.
+    /// </summary>
+    public AssetHandle<AibouTexture> IlmTexture { get; set; }
+
+    /// <summary>
+    /// Gets or sets the face shadow distance field texture.
+    /// </summary>
+    public AssetHandle<AibouTexture> SdfFaceTexture { get; set; }
+
+    /// <summary>
+    /// Gets or sets the custom material texture.
+    /// </summary>
+    public AssetHandle<AibouTexture> Custom0Texture { get; set; }
 }

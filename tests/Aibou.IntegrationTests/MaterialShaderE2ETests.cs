@@ -182,7 +182,8 @@ public sealed class MaterialShaderE2ETests
             ShaderPassId.ForwardMain,
             ShaderPassId.Transparent,
             ShaderPassId.ShadowCaster,
-            ShaderPassId.RsmCaster
+            ShaderPassId.RsmCaster,
+            ShaderPassId.Outline
         ];
 
         foreach (string name in templates)
@@ -204,6 +205,34 @@ public sealed class MaterialShaderE2ETests
                 Assert.NotEmpty(ps);
             }
         }
+
+    }
+
+    [Fact]
+    public void OptInHullAndEdgeOutlines_RunOnlyWhenEnabled()
+    {
+        using IAibouHost host = CreateWarpHost();
+        host.Start();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        var mesh = content.RegisterMesh(CreateVerticalQuad(1.5f, 1.5f));
+        var material = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "OptInOutline",
+            ShadingModel = MaterialShadingModel.MToon
+        });
+        renderer.Scene.Camera = MakeCamera(new Vector3(0f, 0f, 3f), Vector3.Zero);
+        renderer.Scene.AddInstance(mesh, material, Matrix4x4.Identity);
+        host.RunFrames(2);
+        int baseline = renderer.DrawCallsLastFrame;
+
+        Assert.True(renderer.Materials!.TryGetInstance(material, out MaterialInstance? instance));
+        instance!.OutlineWidth = 0.02f;
+        renderer.Scene.ScreenSpaceOutlineStrength = 1.0f;
+        host.RunFrames(2);
+        Assert.Equal(baseline + 2, renderer.DrawCallsLastFrame);
+        byte[] image = ReadBackbuffer(host, out uint width, out uint height);
+        Assert.Equal(width * height * 4, (uint)image.Length);
     }
 
     // E2E 1: Custom surface material (Surfaces/Checker.surface.hlsl)

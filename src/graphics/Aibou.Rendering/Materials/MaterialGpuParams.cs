@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 namespace Aibou.Rendering.Materials;
 
 /// <summary>
-/// GPU-layout material parameter block occupying 28 DWORDs (112 bytes) inside the 128-byte per-draw root constants.
+/// GPU-layout material parameter block occupying 32 DWORDs (128 bytes) inside the per-draw root constants.
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
 public struct MaterialGpuParams
@@ -60,6 +60,26 @@ public struct MaterialGpuParams
     public uint MetalRoughTex;
 
     /// <summary>
+    /// The bindless index of the toon ramp texture.
+    /// </summary>
+    public uint RampTex;
+
+    /// <summary>
+    /// The bindless index of the illustration lighting map.
+    /// </summary>
+    public uint IlmTex;
+
+    /// <summary>
+    /// The bindless index of the face SDF texture.
+    /// </summary>
+    public uint SdfFaceTex;
+
+    /// <summary>
+    /// The bindless index of the custom texture.
+    /// </summary>
+    public uint CustomTex0;
+
+    /// <summary>
     /// Creates a default PBR parameter block with white base color and all textures unbound.
     /// </summary>
     /// <returns>The initialized <see cref="MaterialGpuParams"/>.</returns>
@@ -68,12 +88,16 @@ public struct MaterialGpuParams
         BaseColor = Vector4.One,
         EmissiveCutoff = Vector4.Zero,
         Surface = new Vector4(0.0f, 0.8f, 1.0f, 1.0f),
-        Npr = new Vector4(-0.1f, 0.85f, 3.0f, 0.004f),
+        Npr = new Vector4(-0.1f, 0.85f, 3.0f, 0.0f),
         ShadeColor = new Vector4(0.65f, 0.58f, 0.72f, 0.0f),
         RimColor = new Vector4(0.9f, 0.95f, 1.0f, 0.0f),
         BaseTex = uint.MaxValue,
         NormalTex = uint.MaxValue,
         EmissiveTex = uint.MaxValue,
-        MetalRoughTex = uint.MaxValue
+        MetalRoughTex = uint.MaxValue,
+        RampTex = uint.MaxValue,
+        IlmTex = uint.MaxValue,
+        SdfFaceTex = uint.MaxValue,
+        CustomTex0 = uint.MaxValue
     };
 }

@@ -251,12 +251,72 @@ public sealed class MaterialShaderTests
     }
 
     [Fact]
-    public void MaterialGpuParams_SizeIs112_RootBlockIs128()
+    public void MaterialGpuParams_SizeIs128_RootBlockIs160()
     {
-        Assert.Equal(112, Unsafe.SizeOf<MaterialGpuParams>());
-        Assert.Equal(16, Unsafe.SizeOf<DrawGpuParams>());
-        Assert.Equal(128, Unsafe.SizeOf<DrawConstantBlock>());
+        Assert.Equal(128, Unsafe.SizeOf<MaterialGpuParams>());
+        Assert.Equal(32, Unsafe.SizeOf<DrawGpuParams>());
+        Assert.Equal(160, Unsafe.SizeOf<DrawConstantBlock>());
         Assert.Equal(64, Unsafe.SizeOf<MaterialCustomArray>());
+    }
+
+    [Fact]
+    public void EightMaterialTexturesAndStencilFlags_AreAvailableWithoutChangingDefaults()
+    {
+        var lib = new ShaderLibrary(new CountingFakeRhiDevice(), new FakeShaderCompiler());
+        var mat = new MaterialInstance(new MaterialTemplate("test", lib.FindByName(ShaderLibrary.MToonTemplateName)!, ShadingModelId.MToon));
+        Assert.True(mat.ReceiveSsao);
+        Assert.Equal(0u, mat.DrawFlags);
+        Assert.Equal(0.0f, MaterialGpuParams.CreateDefault().Npr.W);
+        mat.OutlineWidth = 0.02f;
+        Assert.Equal(0.02f, mat.Params.Npr.W);
+
+        for (int i = 0; i < 8; i++)
+            mat.SetTexture((MaterialTextureSlot)i, new RhiTextureHandle((uint)i + 1), (uint)i + 10);
+        Assert.Equal(14u, mat.Params.RampTex);
+        Assert.Equal(15u, mat.Params.IlmTex);
+        Assert.Equal(16u, mat.Params.SdfFaceTex);
+        Assert.Equal(17u, mat.Params.CustomTex0);
+        Assert.Equal(new RhiTextureHandle(8), mat.Custom0Texture);
+
+        mat.ReceiveSsao = false;
+        mat.HairAnisotropicHighlight = true;
+        mat.CrispRim = true;
+        mat.StencilRef = 7;
+        Assert.Equal((uint)(MaterialDrawFlags.DisableSsao |
+            MaterialDrawFlags.HairAnisotropicHighlight | MaterialDrawFlags.CrispRim), mat.DrawFlags);
+        Assert.Equal((byte)7, mat.StencilRef);
+
+        RenderStateKey write = RenderStateKey.CreateStencilWrite(0x0F);
+        RenderStateKey test = RenderStateKey.CreateStencilTest(RhiCompareFunc.NotEqual, 0x0F);
+        Assert.Equal((byte)0x0F, write.ToStencilDesc().WriteMask);
+        Assert.Equal(RhiStencilOp.Replace, write.ToStencilDesc().PassOp);
+        Assert.Equal((byte)0x0F, test.ToStencilDesc().ReadMask);
+        Assert.Equal(RhiCompareFunc.NotEqual, test.ToStencilDesc().Compare);
+        Assert.NotEqual(test, RenderStateKey.CreateStencilTest(RhiCompareFunc.NotEqual, 0xF0));
+    }
+
+    [Fact]
+    public void ShaderGraph_SupportsEightNamedTextureSlots()
+    {
+        var g = new ShaderGraphBuilder("Test/EightTextures");
+        var uv = g.Uv0();
+        var albedo = g.Sample("BaseColor", uv).Rgb;
+        var normal = g.Sample("Normal", uv).Rgb;
+        var ramp = g.Sample("Ramp", uv).Rgb;
+        var ilm = g.Sample("Ilm", uv).Rgb;
+        var face = g.Sample("SdfFace", uv).Rgb;
+        var custom = g.Sample("Custom0", uv).Rgb;
+        var emissive = g.Sample("Emissive", uv).Rgb;
+        var metal = g.Sample("MetalRough", uv).Rgb;
+        g.Surface(albedo: albedo + normal + ramp + ilm + face + custom + emissive + metal);
+        ShaderGraph graph = g.Build();
+        Assert.Equal(8, graph.Parameters.Length);
+        var source = ShaderGraphCompiler.Compile(graph);
+        Assert.Contains("RampTex", source.Hlsl);
+        Assert.Contains("IlmTex", source.Hlsl);
+        Assert.Contains("SdfFaceTex", source.Hlsl);
+        Assert.Contains("CustomTex0", source.Hlsl);
+        Assert.Contains("AibouSampleRampTexture", source.Wgsl);
     }
 
     [Fact]

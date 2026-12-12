@@ -32,6 +32,10 @@ internal static partial class SurfaceModule
         m.NormalTex = drawConst.NormalTex;
         m.EmissiveTex = drawConst.EmissiveTex;
         m.MetalRoughTex = drawConst.MetalRoughTex;
+        m.RampTex = drawConst.RampTex;
+        m.IlmTex = drawConst.IlmTex;
+        m.SdfFaceTex = drawConst.SdfFaceTex;
+        m.CustomTex0 = drawConst.CustomTex0;
         return m;
     }
 
@@ -121,6 +125,18 @@ internal static partial class SurfaceModule
 
         /// <summary>The bindless index of the metallic-roughness texture.</summary>
         public uint MetalRoughTex;
+
+        /// <summary>The bindless index of the toon ramp texture.</summary>
+        public uint RampTex;
+
+        /// <summary>The bindless index of the illustration lighting map.</summary>
+        public uint IlmTex;
+
+        /// <summary>The bindless index of the face SDF texture.</summary>
+        public uint SdfFaceTex;
+
+        /// <summary>The bindless index of the custom texture.</summary>
+        public uint CustomTex0;
     }
 
     /// <summary>The interpolated geometry and material data passed to <see cref="EvaluateSurface"/>.</summary>

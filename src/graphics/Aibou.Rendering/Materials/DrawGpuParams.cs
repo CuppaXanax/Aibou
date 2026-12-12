@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace Aibou.Rendering.Materials;
 
 /// <summary>
-/// GPU-layout per-draw parameter block occupying 4 DWORDs (16 bytes) immediately following <see cref="MaterialGpuParams"/>.
+/// GPU-layout per-draw parameter block occupying 8 DWORDs (32 bytes) immediately following <see cref="MaterialGpuParams"/>.
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
 public struct DrawGpuParams
@@ -27,4 +27,24 @@ public struct DrawGpuParams
     /// Reserved padding DWORD.
     /// </summary>
     public uint Reserved;
+
+    /// <summary>
+    /// Number of valid GPU morph targets, up to eight.
+    /// </summary>
+    public uint MorphTargetCount;
+
+    /// <summary>
+    /// Number of vertices in each morph target.
+    /// </summary>
+    public uint MorphVertexCount;
+
+    /// <summary>
+    /// Padding for constant buffer alignment.
+    /// </summary>
+    public uint Padding0;
+
+    /// <summary>
+    /// Padding for constant buffer alignment.
+    /// </summary>
+    public uint Padding1;
 }

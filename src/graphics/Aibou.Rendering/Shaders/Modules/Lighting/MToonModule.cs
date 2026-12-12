@@ -22,30 +22,86 @@ internal static partial class MToonModule
     /// Shades a surface with the toon model, splitting the result into direct and indirect radiance.
     /// </summary>
     /// <param name="s">The surface output.</param>
-    /// <param name="worldPos">The world-space position of the shaded point.</param>
+    /// <param name="si">The interpolated material and geometry inputs.</param>
     /// <param name="v">The unit direction toward the viewer.</param>
     /// <param name="l">The unit direction toward the directional light.</param>
     /// <param name="shadowFactor">The directional light visibility.</param>
     /// <param name="directColor">When this method returns, contains the direct, rim, and emitted radiance.</param>
     /// <param name="indirectColor">When this method returns, contains the ambient radiance.</param>
-    internal static void ShadeMToonSurface(SurfaceOutput s, Float3 worldPos, Float3 v, Float3 l, float shadowFactor, out Float3 directColor, out Float3 indirectColor)
+    internal static void ShadeMToonSurface(SurfaceOutput s, SurfaceInput si, Float3 v, Float3 l, float shadowFactor, out Float3 directColor, out Float3 indirectColor)
     {
         Float3 n = Normalize(s.Normal);
         float nDotL = Dot(n, l);
         float nDotV = Saturate(Dot(n, v));
         float shift = drawConst.Npr.x;
         float toony = Clamp(drawConst.Npr.y, 0.01f, 0.99f);
+        Float4 ilm = new Float4(1.0f);
+        if (drawConst.IlmTex != InvalidTextureIndex)
+        {
+            ilm = AibouSampleIlmTexture(si.TexCoord);
+            nDotL += (ilm.y - 0.5f) * 2.0f;
+        }
+        if (drawConst.SdfFaceTex != InvalidTextureIndex)
+        {
+            Float3 headForward = frameConst.MaterialCustom[0].xyz;
+            headForward = Dot(headForward, headForward) > 0.0001f ? Normalize(headForward) : new Float3(0.0f, 0.0f, 1.0f);
+            Float3 right = Cross(new Float3(0.0f, 1.0f, 0.0f), headForward);
+            Float3 headRight = Dot(right, right) > 0.0001f ? Normalize(right) : new Float3(1.0f, 0.0f, 0.0f);
+            float side = Dot(l, headRight);
+            Float2 faceUv = new Float2(side < 0.0f ? 1.0f - si.TexCoord.x : si.TexCoord.x, si.TexCoord.y);
+            float sdf = AibouSampleSdfFaceTexture(faceUv).x;
+            float horizontal = Saturate((Dot(l, headForward) + 1.0f) * 0.5f);
+            nDotL = Smoothstep(sdf - 0.01f, sdf + 0.01f, horizontal) * 2.0f - 1.0f;
+        }
+        if (toony > 0.5f && (drawConst.RampTex != InvalidTextureIndex ||
+            drawConst.IlmTex != InvalidTextureIndex || drawConst.SdfFaceTex != InvalidTextureIndex ||
+            (drawConst.DrawFlags & 6u) != 0u))
+        {
+            float sfFeather = Max(1.0f - toony, 0.01f);
+            shadowFactor = Smoothstep(0.5f - sfFeather * 0.5f, 0.5f + sfFeather * 0.5f, shadowFactor);
+        }
         float litFactor = Smoothstep(shift - (1.0f - toony), shift + (1.0f - toony), nDotL) * shadowFactor;
         Float3 radiance = frameConst.LightColor.xyz * frameConst.LightColor.w;
         Float3 toonAlbedo = Lerp(s.ShadeColor, s.BaseColor, litFactor);
+        if (drawConst.RampTex != InvalidTextureIndex)
+        {
+            float rampRow = drawConst.IlmTex != InvalidTextureIndex ? ilm.w : 0.5f;
+            Float3 rampColor = AibouSampleRampTexture(new Float2(Saturate((nDotL - shift) * 0.5f + 0.5f), rampRow)).xyz;
+            toonAlbedo = s.BaseColor * rampColor * shadowFactor + s.ShadeColor * (1.0f - shadowFactor);
+        }
+        if (drawConst.IlmTex != InvalidTextureIndex)
+        {
+            float line = Smoothstep(0.0f, 0.1f, Abs(nDotL - shift));
+            toonAlbedo *= Lerp(ilm.w, 1.0f, line);
+        }
         Float3 direct = toonAlbedo * radiance / 3.14159265f;
 
-        // Local lights shade the toon surface as a rough dielectric.
-        direct += EvaluateLocalLights(worldPos, n, v, s.BaseColor, 0.0f, 1.0f);
-        Float3 ambient = EvaluateDiffuseIrradiance(worldPos, n) / 3.14159265f;
+        if (drawConst.RampTex == InvalidTextureIndex && drawConst.IlmTex == InvalidTextureIndex &&
+            drawConst.SdfFaceTex == InvalidTextureIndex && (drawConst.DrawFlags & 6u) == 0u)
+            direct += EvaluateLocalLights(si.WorldPos, n, v, s.BaseColor, 0.0f, 1.0f);
+        else
+            direct += EvaluateLocalLightsToon(si.WorldPos, n, s.BaseColor, s.ShadeColor, shift, toony);
+        Float3 ambient = EvaluateDiffuseIrradiance(si.WorldPos, n) / 3.14159265f;
         float rimPower = Max(drawConst.Npr.z, 1.0f);
         float rim = Pow(1.0f - nDotV, rimPower);
+        if ((drawConst.DrawFlags & 4u) != 0u)
+            rim = Smoothstep(0.45f, 0.52f, 1.0f - nDotV);
         direct += s.RimColor * rim * (radiance * litFactor / 3.14159265f + ambient);
+        if (drawConst.IlmTex != InvalidTextureIndex)
+        {
+            float spec = Pow(Saturate(Dot(n, Normalize(l + v))), 8.0f + ilm.z * 120.0f);
+            direct += radiance * spec * ilm.x * ilm.z;
+        }
+        if ((drawConst.DrawFlags & 2u) != 0u)
+        {
+            Float3 tangent = Dot(si.WorldTangent.xyz, si.WorldTangent.xyz) > 0.0001f
+                ? Normalize(si.WorldTangent.xyz)
+                : (Abs(n.z) > 0.9f ? new Float3(1.0f, 0.0f, 0.0f)
+                    : Normalize(Cross(n, new Float3(0.0f, 0.0f, 1.0f))));
+            Float3 h = Normalize(v + l);
+            float ring = Pow(Saturate(1.0f - Abs(Dot(tangent, h) - 0.2f)), 48.0f);
+            direct += s.RimColor * radiance * ring * shadowFactor;
+        }
         direct += s.Emissive;
         directColor = direct;
         indirectColor = toonAlbedo * ambient * s.Occlusion;

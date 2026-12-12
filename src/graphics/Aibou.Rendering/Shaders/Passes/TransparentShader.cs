@@ -20,11 +20,12 @@ internal static partial class TransparentShader
     /// Transforms a mesh vertex with the shared vertex factory.
     /// </summary>
     /// <param name="input">The vertex attributes.</param>
+    /// <param name="vertexId">The index into the morph delta buffer.</param>
     /// <returns>The scene interpolants.</returns>
     [ShaderEntry(ShaderStageKind.Vertex)]
-    public static VSOutput MainVS(VSInput input)
+    public static VSOutput MainVS(VSInput input, [SvVertexId] uint vertexId)
     {
-        return EvaluateVertexFactory(input);
+        return EvaluateVertexFactory(input, vertexId);
     }
 
     /// <summary>
@@ -44,7 +45,7 @@ internal static partial class TransparentShader
         Float3 l = Normalize(-frameConst.LightDir.xyz);
         float viewDepth = Max(Dot(input.WorldPos - frameConst.CameraPos.xyz, lightingConst.CameraForward.xyz), 0.001f);
         float shadowFactor = SampleShadowCascade(input.WorldPos, n, viewDepth);
-        ShadeSurface(s, input.WorldPos, si.ViewDir, l, shadowFactor, out Float3 directColor, out Float3 indirectColor);
+        ShadeSurface(s, si, si.ViewDir, l, shadowFactor, out Float3 directColor, out Float3 indirectColor);
         return new Float4(directColor + indirectColor, s.Alpha);
     }
 }

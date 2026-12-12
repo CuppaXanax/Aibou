@@ -94,6 +94,14 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
                 material.EmissiveTexture = await LoadTextureRelativeAsync(uri, dto.Textures.Emissive, cancellationToken).ConfigureAwait(false);
             if (!string.IsNullOrWhiteSpace(dto.Textures.MetalRough))
                 material.MetalRoughTexture = await LoadTextureRelativeAsync(uri, dto.Textures.MetalRough, cancellationToken).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(dto.Textures.Ramp))
+                material.RampTexture = await LoadTextureRelativeAsync(uri, dto.Textures.Ramp, cancellationToken).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(dto.Textures.Ilm))
+                material.IlmTexture = await LoadTextureRelativeAsync(uri, dto.Textures.Ilm, cancellationToken).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(dto.Textures.SdfFace))
+                material.SdfFaceTexture = await LoadTextureRelativeAsync(uri, dto.Textures.SdfFace, cancellationToken).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(dto.Textures.Custom0))
+                material.Custom0Texture = await LoadTextureRelativeAsync(uri, dto.Textures.Custom0, cancellationToken).ConfigureAwait(false);
         }
 
         var handle = RegisterMaterial(material);

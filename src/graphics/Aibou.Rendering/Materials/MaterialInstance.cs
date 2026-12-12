@@ -10,7 +10,8 @@ namespace Aibou.Rendering.Materials;
 /// </summary>
 public sealed class MaterialInstance
 {
-    private readonly ShaderPermutationKey[] _passKeys = new ShaderPermutationKey[5];
+    private readonly ShaderPermutationKey[] _passKeys = new ShaderPermutationKey[(int)ShaderPassId.Count];
+    private uint _drawFlags;
 
     /// <summary>
     /// Backing GPU parameter block uploaded into per-draw root constants.
@@ -61,6 +62,85 @@ public sealed class MaterialInstance
     /// Gets the bound metallic-roughness texture handle.
     /// </summary>
     public RhiTextureHandle MetalRoughTexture { get; private set; }
+
+    /// <summary>
+    /// Gets the bound toon ramp texture.
+    /// </summary>
+    public RhiTextureHandle RampTexture { get; private set; }
+
+    /// <summary>
+    /// Gets the bound illustration lighting map.
+    /// </summary>
+    public RhiTextureHandle IlmTexture { get; private set; }
+
+    /// <summary>
+    /// Gets the bound face shadow distance field.
+    /// </summary>
+    public RhiTextureHandle SdfFaceTexture { get; private set; }
+
+    /// <summary>
+    /// Gets the bound custom material texture.
+    /// </summary>
+    public RhiTextureHandle Custom0Texture { get; private set; }
+
+    /// <summary>
+    /// Gets the material's packed draw flags.
+    /// </summary>
+    public uint DrawFlags => _drawFlags;
+
+    /// <summary>
+    /// Gets or sets whether screen-space ambient occlusion affects this material.
+    /// </summary>
+    public bool ReceiveSsao
+    {
+        get => (_drawFlags & (uint)MaterialDrawFlags.DisableSsao) == 0;
+        set => SetDrawFlag(MaterialDrawFlags.DisableSsao, !value);
+    }
+
+    /// <summary>
+    /// Gets or sets whether the stylized anisotropic hair ring is enabled.
+    /// </summary>
+    public bool HairAnisotropicHighlight
+    {
+        get => (_drawFlags & (uint)MaterialDrawFlags.HairAnisotropicHighlight) != 0;
+        set => SetDrawFlag(MaterialDrawFlags.HairAnisotropicHighlight, value);
+    }
+
+    /// <summary>
+    /// Gets or sets whether the stylized crisp rim is enabled.
+    /// </summary>
+    public bool CrispRim
+    {
+        get => (_drawFlags & (uint)MaterialDrawFlags.CrispRim) != 0;
+        set => SetDrawFlag(MaterialDrawFlags.CrispRim, value);
+    }
+
+    /// <summary>
+    /// Gets or sets the stencil reference used with a stencil-enabled render state.
+    /// </summary>
+    public byte StencilRef { get; set; }
+
+    /// <summary>
+    /// Gets or sets the inverted-hull outline extrusion width; zero disables the pass.
+    /// </summary>
+    public float OutlineWidth
+    {
+        get => Params.Npr.W;
+        set
+        {
+            if (Params.Npr.W == value) return;
+            Params.Npr.W = MathF.Max(0.0f, value);
+            Version++;
+        }
+    }
+
+    private void SetDrawFlag(MaterialDrawFlags flag, bool enabled)
+    {
+        uint next = enabled ? _drawFlags | (uint)flag : _drawFlags & ~(uint)flag;
+        if (next == _drawFlags) return;
+        _drawFlags = next;
+        Version++;
+    }
 
     /// <summary>
     /// Initializes a new <see cref="MaterialInstance"/> from the specified template.
@@ -167,6 +247,22 @@ public sealed class MaterialInstance
             case MaterialTextureSlot.MetalRough:
                 MetalRoughTexture = texture;
                 Params.MetalRoughTex = bindlessIndex;
+                break;
+            case MaterialTextureSlot.Ramp:
+                RampTexture = texture;
+                Params.RampTex = bindlessIndex;
+                break;
+            case MaterialTextureSlot.Ilm:
+                IlmTexture = texture;
+                Params.IlmTex = bindlessIndex;
+                break;
+            case MaterialTextureSlot.SdfFace:
+                SdfFaceTexture = texture;
+                Params.SdfFaceTex = bindlessIndex;
+                break;
+            case MaterialTextureSlot.Custom0:
+                Custom0Texture = texture;
+                Params.CustomTex0 = bindlessIndex;
                 break;
         }
         Version++;
