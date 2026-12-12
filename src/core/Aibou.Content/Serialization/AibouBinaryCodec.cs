@@ -11,7 +11,7 @@ namespace Aibou.Content.Serialization;
 public static class AibouBinaryCodec
 {
     private const uint Magic = 0x55424941; // "AIBU"
-    public const ushort CurrentSchemaVersion = 1;
+    public const ushort CurrentSchemaVersion = 2;
 
     public static void WriteMesh(Stream stream, AibouMesh mesh)
     {
@@ -39,6 +39,7 @@ public static class AibouBinaryCodec
             bw.Write(lod.Meshlets.Length);
             bw.Write(MemoryMarshal.AsBytes(lod.Meshlets.AsSpan()));
         }
+        bw.Write(mesh.HeadBoneIndex);
     }
 
     public static AibouMesh ReadMesh(Stream stream)
@@ -47,7 +48,8 @@ public static class AibouBinaryCodec
         uint magic = br.ReadUInt32();
         if (magic != Magic) throw new InvalidDataException("Invalid .aiboubin magic header.");
         ushort version = br.ReadUInt16();
-        if (version != CurrentSchemaVersion) throw new InvalidDataException($"Unsupported .aiboubin schema version {version}.");
+        if (version != 1 && version != CurrentSchemaVersion)
+            throw new InvalidDataException($"Unsupported .aiboubin schema version {version}.");
         byte type = br.ReadByte();
         if (type != 1) throw new InvalidDataException($"Expected Mesh asset type (1), got {type}.");
 
@@ -86,9 +88,11 @@ public static class AibouBinaryCodec
                 Meshlets = meshlets
             };
         }
+        int headBoneIndex = version >= 2 ? br.ReadInt32() : -1;
 
         return new AibouMesh
         {
+            HeadBoneIndex = headBoneIndex,
             Name = name,
             Vertices = vertices,
             Indices = indices,

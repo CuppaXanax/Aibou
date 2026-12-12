@@ -203,7 +203,9 @@ internal sealed class QuadBatcher : IDisposable
         int quadCount,
         int paletteRow = 0,
         byte paletteIndexOffset = 0,
-        bool index0Transparent = true)
+        bool index0Transparent = true,
+        byte paletteCycleStart = 0,
+        ushort paletteCycleLength = 256)
     {
         RhiTextureHandle resolvedTex = texture == FontTextureSentinel
             ? _fontTexture
@@ -220,7 +222,7 @@ internal sealed class QuadBatcher : IDisposable
         _rootConstScratch[4] = (uint)Math.Max(paletteRow, 0);
         _rootConstScratch[5] = paletteIndexOffset;
         _rootConstScratch[6] = index0Transparent ? 1u : 0u;
-        _rootConstScratch[7] = 0u;
+        _rootConstScratch[7] = (uint)paletteCycleStart | ((uint)paletteCycleLength << 8);
 
         cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 8));
         cmd.SetTexture(0, resolvedTex);

@@ -203,8 +203,10 @@ public sealed class MultiViewStencilRendererTests
         }
     }
 
-    [Fact]
-    public void MainGeometryPass_StencilMaskedMultiView_RendersDistinctPixelsInsidePortalMask()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MainGeometryPass_StencilMaskedMultiView_RendersDistinctPixelsInsidePortalMask(bool depthPrePass)
     {
         const uint W = 128;
         const uint H = 128;
@@ -212,7 +214,7 @@ public sealed class MultiViewStencilRendererTests
         using IAibouHost host = AibouHostBuilder.Create()
             .UseD3D12Rhi(o => { o.InitialWidth = W; o.InitialHeight = H; o.AdapterPreference = RhiAdapterPreference.Software; })
             .AddContentSystem()
-            .AddStandard3DRenderer(o => { o.Width = W; o.Height = H; })
+            .AddStandard3DRenderer(o => { o.Width = W; o.Height = H; o.EnableDepthPrePass = depthPrePass; })
             .AddRenderPass(sp => new StencilMaskPrePass(
                 sp.GetRequiredService<IRhiDevice>(),
                 sp.GetRequiredService<IShaderCompiler>(),

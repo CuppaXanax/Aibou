@@ -67,11 +67,11 @@ internal static partial class BindingsModule
     [WgslBinding(1, 10, SamplerType = ShaderBindingSamplerType.NonFiltering)]
     internal static GpuSampler pointMirror;
 
-    [HlslBinding(2)]
+    [HlslBinding(3)]
     [WgslBinding(1, 11, SamplerType = ShaderBindingSamplerType.NonFiltering)]
     internal static GpuSampler pointWrap;
 
-    [HlslBinding(3)]
+    [HlslBinding(2)]
     [WgslBinding(1, 12, SamplerType = ShaderBindingSamplerType.NonFiltering)]
     internal static GpuSampler pointClamp;
 
@@ -114,16 +114,16 @@ internal static partial class BindingsModule
     [WgslBinding(2, 5, SampleType = ShaderBindingSampleType.UnfilterableFloat)]
     internal static GpuTexture2D<Float4> sceneDepthCopyTex;
 
-    /// <summary>Loads linear view depth at normalized screen coordinates, or zero when no prepass is active.</summary>
-    /// <param name="uv">Normalized screen coordinates.</param>
+    /// <summary>Loads linear view depth at view-local normalized coordinates, or zero when no prepass is active.</summary>
+    /// <param name="uv">Normalized coordinates within the active viewport.</param>
     /// <returns>Linear view depth in world units.</returns>
     internal static float SampleSceneDepth(Float2 uv)
     {
         if (lightingConst.SceneDepthTex.x == InvalidTextureIndex) return 0.0f;
-        Float2 dimensions = frameConst.ScreenParams.zw;
+        Float4 viewport = frameConst.ViewportRect;
         Int3 pixel = new Int3(
-            (int)ShaderMath.Clamp(uv.x * dimensions.x, 0.0f, dimensions.x - 1.0f),
-            (int)ShaderMath.Clamp(uv.y * dimensions.y, 0.0f, dimensions.y - 1.0f), 0);
+            (int)ShaderMath.Clamp(viewport.x + uv.x * viewport.z, viewport.x, viewport.x + viewport.z - 1.0f),
+            (int)ShaderMath.Clamp(viewport.y + uv.y * viewport.w, viewport.y, viewport.y + viewport.w - 1.0f), 0);
         return ShaderTarget.IsWgsl ? sceneDepthCopyTex.Load(pixel).x
             : BindlessTextures[ShaderMath.NonUniform(lightingConst.SceneDepthTex.x)].Load(pixel).x;
     }
@@ -461,6 +461,15 @@ internal static partial class BindingsModule
 
         /// <summary>Virtual viewport dimensions for vertex grid snapping.</summary>
         public Float4 VertexSnapResolution;
+
+        /// <summary>Active viewport rectangle in render-target pixels.</summary>
+        public Float4 ViewportRect;
+
+        /// <summary>Per-character SDF face light direction; zero uses sunlight.</summary>
+        public Float4 FaceLightDirection;
+
+        /// <summary>Depth-rim normal offset and threshold in XY.</summary>
+        public Float4 DepthRimParams;
     }
 
     /// <summary>Cascaded shadow, sky, IBL, and probe GI constants.</summary>

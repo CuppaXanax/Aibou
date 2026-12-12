@@ -34,17 +34,21 @@ internal static partial class SpriteBatchUIntShader
         uint index = ShaderTarget.IsWgsl ? IndexTexture.Load(new Int3(x, y, 0))
             : BindlessIndices[ShaderMath.NonUniform(Constants.TextureIndex)].Load(new Int3(x, y, 0));
         if (index == 0u && Constants.Index0Transparent != 0u) return new Float4(0.0f);
-        index = (index + Constants.PaletteIndexOffset) & 255u;
+        uint cycleStart = Constants.PaletteCycleRange & 255u;
+        uint cycleLength = Constants.PaletteCycleRange >> 8;
+        if (cycleLength > 0u && index >= cycleStart && index < cycleStart + cycleLength)
+            index = cycleStart + ((index - cycleStart + Constants.PaletteIndexOffset) % cycleLength);
         uint paletteIndex = (Constants.SamplerMode >> 3) & 0x07ffffffu;
         UInt2 paletteSize = ShaderTarget.IsWgsl ? PaletteTexture.GetDimensions()
             : BindlessPalettes[ShaderMath.NonUniform(paletteIndex)].GetDimensions();
+        index = ShaderMath.Min(index, ShaderMath.Max(paletteSize.x, 1u) - 1u);
         int row = (int)ShaderMath.Min(Constants.PaletteRow, paletteSize.y - 1u);
         Float4 color = ShaderTarget.IsWgsl ? PaletteTexture.Load(new Int3((int)index, row, 0))
             : BindlessPalettes[ShaderMath.NonUniform(paletteIndex)].Load(new Int3((int)index, row, 0));
         return color * input.Color;
     }
 
-    /// <summary>Shared four-word per-draw sprite payload.</summary>
+    /// <summary>Shared eight-word per-draw sprite payload.</summary>
     internal struct SpriteConstants
     {
         public uint TextureIndex;
@@ -54,7 +58,7 @@ internal static partial class SpriteBatchUIntShader
         public uint PaletteRow;
         public uint PaletteIndexOffset;
         public uint Index0Transparent;
-        public uint Padding;
+        public uint PaletteCycleRange;
     }
 
     /// <summary>Interpolated sprite input.</summary>

@@ -39,7 +39,8 @@ internal sealed class DepthPrePass(RendererOptions options) : IRenderPass
         ReadOnlySpan<RhiTextureHandle> targets = [copy];
         cmd.SetRenderTargets(targets, depth);
         ctx.Renderer.BindMainLightingTextures(cmd, default, default, default);
-        cmd.ClearDepthStencil(depth, 1.0f, 0);
+        if (!ctx.Scene.PreserveMainDepthStencil)
+            cmd.ClearDepthStencil(depth, 1.0f, 0);
         cmd.ClearRenderTarget(copy, new Color4(100000f, 0f, 0f, 0f));
         uint w = options.RenderWidth;
         uint h = options.RenderHeight;

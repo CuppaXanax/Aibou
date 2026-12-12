@@ -113,4 +113,22 @@ public sealed class NprPipelineTests
         Assert.Contains("EdgeOutlineVS", edgeWgsl);
         Assert.DoesNotContain("Morph0 * 0.03", outlineHlsl);
     }
+
+    [Fact]
+    public void FaceShadowAndDepthRim_UseViewBoundedSamplingAndPerInstanceLightDirection()
+    {
+        var scene = new RenderScene();
+        uint id = scene.AddInstance(default, default, Matrix4x4.Identity);
+        Span<RenderInstance> instances = scene.GetInstancesSpan();
+        Assert.Equal(Vector3.Zero, instances[0].FaceLightDirectionOverride);
+        instances[0].FaceLightDirectionOverride = new Vector3(1f, 0f, 2f);
+        Assert.True(scene.TryGetInstance(id, out var inst));
+        Assert.Equal(new Vector3(1f, 0f, 2f), inst.FaceLightDirectionOverride);
+        Assert.True(GeneratedShaderRegistry.TryGetSource("Hlsl/Aibou/Lighting/MToon.hlsli", out string mtoon));
+        Assert.True(GeneratedShaderRegistry.TryGetSource("Hlsl/Aibou/Bindings.hlsli", out string bindings));
+        Assert.Contains("FaceLightDirection", mtoon, StringComparison.Ordinal);
+        Assert.Contains("DepthRimParams.x", mtoon, StringComparison.Ordinal);
+        Assert.Contains("DepthRimParams.y", mtoon, StringComparison.Ordinal);
+        Assert.Contains("ViewportRect", bindings, StringComparison.Ordinal);
+    }
 }

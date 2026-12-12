@@ -158,8 +158,11 @@ internal static partial class PostProcessShader
         Float3 mapped = Constants.TonemapMode == 1u ? AgX(exposed)
             : Constants.TonemapMode == 2u ? NprGraphic(exposed)
             : Constants.TonemapMode == 3u ? ShaderMath.Saturate(exposed) : AcesFilm(exposed);
-        Float2 centered = uv - 0.5f;
-        mapped *= ShaderMath.Saturate(1.0f - ShaderMath.Dot(centered, centered) * Constants.VignetteStrength);
+        if (Constants.OutputEncoding != 2u)
+        {
+            Float2 centered = uv - 0.5f;
+            mapped *= ShaderMath.Saturate(1.0f - ShaderMath.Dot(centered, centered) * Constants.VignetteStrength);
+        }
         Float3 display = Constants.OutputEncoding == 0u ? LinearToSrgb(mapped) : ShaderMath.Saturate(mapped);
         if (Constants.OutputEncoding == 0u && Constants.ColorGradingLutIndex != uint.MaxValue && Constants.ColorGradingLutIntensity > 0.0f)
             display = ShaderMath.Lerp(display, SampleColorGradingLut(display), ShaderMath.Saturate(Constants.ColorGradingLutIntensity));

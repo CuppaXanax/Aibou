@@ -70,6 +70,9 @@ public sealed class RenderScene
     /// <summary>Minimum luminance used to extract PS2 feedback glow.</summary>
     public float RetroFeedbackThreshold = 1.0f;
 
+    /// <summary>Stores the bounded feedback glow in HDR history when enabled; otherwise history stores the unmodified pre-glow frame.</summary>
+    public bool RetroFeedbackRecursive { get; set; }
+
     /// <summary>Retro output mode: zero for PS1, one for 3dfx, two for PS2 interlacing.</summary>
     public uint RetroPostMode;
 

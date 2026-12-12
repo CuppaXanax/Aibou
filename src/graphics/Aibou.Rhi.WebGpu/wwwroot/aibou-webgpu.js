@@ -855,6 +855,7 @@ function getOrCreateLightingGroup2BindGroup(shadowHandle, iblHandle, giHandle, d
     const shadowView = (sKey !== 0 && textureViews.get(sKey)) || defaultDepthView;
     const iblView = (iKey !== 0 && textureViews.get(iKey)) || defaultZeroRgba16fView;
     const giView = (gKey !== 0 && textureViews.get(gKey)) || defaultZeroRgba16fView;
+    // Bind (2,5) even without a depth prepass; the cleared 1x1 float view satisfies the unfilterable-float layout.
     const depthView = (dKey !== 0 && textureViews.get(dKey)) || defaultZeroRgba16fView;
 
     bg = gpuDevice.createBindGroup({

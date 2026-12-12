@@ -57,6 +57,12 @@ public sealed class SpriteBatch
     /// </summary>
     public int DroppedSpritesLastFrame { get; private set; }
 
+    /// <summary>First palette index cycled by sprites using the batch defaults.</summary>
+    public byte PaletteCycleStart { get; set; }
+
+    /// <summary>Number of palette indices cycled by sprites using the batch defaults; zero disables cycling.</summary>
+    public ushort PaletteCycleLength { get; set; } = 256;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="SpriteBatch"/> class.
     /// </summary>
@@ -125,7 +131,9 @@ public sealed class SpriteBatch
         float depth = 0f,
         int? paletteRow = null,
         byte? paletteIndexOffset = null,
-        bool? index0Transparent = null)
+        bool? index0Transparent = null,
+        byte? paletteCycleStart = null,
+        ushort? paletteCycleLength = null)
     {
         EnsureInBegin();
 
@@ -186,7 +194,9 @@ public sealed class SpriteBatch
             texture.IndexFormat == RhiFormat.R8_UInt,
             paletteRow ?? texture.PaletteRow,
             paletteIndexOffset ?? texture.PaletteIndexOffset,
-            index0Transparent ?? texture.Index0Transparent);
+            index0Transparent ?? texture.Index0Transparent,
+            paletteCycleStart ?? (texture.PaletteCycleStart == 0 ? PaletteCycleStart : texture.PaletteCycleStart),
+            paletteCycleLength ?? (texture.PaletteCycleLength == 256 ? PaletteCycleLength : texture.PaletteCycleLength));
     }
 
     /// <summary>
@@ -443,6 +453,7 @@ public sealed class SpriteBatch
                     ref readonly SpriteDrawCommand draw = ref _commands[_sortKeys[i].CommandIndex];
                     AppendSegment(draw.Texture, draw.PaletteTexture, draw.IntegerIndices,
                         draw.PaletteRow, draw.PaletteIndexOffset, draw.Index0Transparent,
+                        draw.PaletteCycleStart, draw.PaletteCycleLength,
                         quadCursor + i, group.SortMode, ref segStart, ref segCount);
                 }
             }
@@ -453,6 +464,7 @@ public sealed class SpriteBatch
                     ref readonly SpriteDrawCommand draw = ref _commands[group.StartCommand + i];
                     AppendSegment(draw.Texture, draw.PaletteTexture, draw.IntegerIndices,
                         draw.PaletteRow, draw.PaletteIndexOffset, draw.Index0Transparent,
+                        draw.PaletteCycleStart, draw.PaletteCycleLength,
                         quadCursor + i, group.SortMode, ref segStart, ref segCount);
                 }
             }
@@ -467,7 +479,8 @@ public sealed class SpriteBatch
                     cmd.SetPipeline(pso);
                 batcher.DrawSegment(cmd, seg.Texture, seg.PaletteTexture, seg.IntegerIndices,
                     invWBits, invHBits, samplerMode, seg.StartQuad, seg.QuadCount,
-                    seg.PaletteRow, seg.PaletteIndexOffset, seg.Index0Transparent);
+                    seg.PaletteRow, seg.PaletteIndexOffset, seg.Index0Transparent,
+                    seg.PaletteCycleStart, seg.PaletteCycleLength);
             }
 
             quadCursor += count;
@@ -493,6 +506,8 @@ public sealed class SpriteBatch
             && _segments[segmentCount - 1].IntegerIndices == cmd.IntegerIndices
             && _segments[segmentCount - 1].PaletteRow == cmd.PaletteRow
             && _segments[segmentCount - 1].PaletteIndexOffset == cmd.PaletteIndexOffset
+            && _segments[segmentCount - 1].PaletteCycleStart == cmd.PaletteCycleStart
+            && _segments[segmentCount - 1].PaletteCycleLength == cmd.PaletteCycleLength
             && _segments[segmentCount - 1].Index0Transparent == cmd.Index0Transparent)
         {
             _segments[segmentCount - 1].QuadCount++;
@@ -506,6 +521,8 @@ public sealed class SpriteBatch
                 IntegerIndices = cmd.IntegerIndices,
                 PaletteRow = cmd.PaletteRow,
                 PaletteIndexOffset = cmd.PaletteIndexOffset,
+                PaletteCycleStart = cmd.PaletteCycleStart,
+                PaletteCycleLength = cmd.PaletteCycleLength,
                 Index0Transparent = cmd.Index0Transparent,
                 StartQuad = outQuad,
                 QuadCount = 1
@@ -516,6 +533,7 @@ public sealed class SpriteBatch
 
     private void AppendSegment(RhiTextureHandle tex, RhiTextureHandle palette, bool integerIndices,
         int paletteRow, byte paletteIndexOffset, bool index0Transparent,
+        byte paletteCycleStart, ushort paletteCycleLength,
         int quadIndex, SpriteSortMode mode, ref int segStart, ref int segCount)
     {
         if (mode != SpriteSortMode.Immediate && segCount > 0 && _segments[segCount - 1].Texture == tex
@@ -523,6 +541,8 @@ public sealed class SpriteBatch
             && _segments[segCount - 1].IntegerIndices == integerIndices
             && _segments[segCount - 1].PaletteRow == paletteRow
             && _segments[segCount - 1].PaletteIndexOffset == paletteIndexOffset
+            && _segments[segCount - 1].PaletteCycleStart == paletteCycleStart
+            && _segments[segCount - 1].PaletteCycleLength == paletteCycleLength
             && _segments[segCount - 1].Index0Transparent == index0Transparent)
         {
             _segments[segCount - 1].QuadCount++;
@@ -536,6 +556,8 @@ public sealed class SpriteBatch
                 IntegerIndices = integerIndices,
                 PaletteRow = paletteRow,
                 PaletteIndexOffset = paletteIndexOffset,
+                PaletteCycleStart = paletteCycleStart,
+                PaletteCycleLength = paletteCycleLength,
                 Index0Transparent = index0Transparent,
                 StartQuad = quadIndex,
                 QuadCount = 1
@@ -567,7 +589,9 @@ public sealed class SpriteBatch
         bool integerIndices = false,
         int paletteRow = 0,
         byte paletteIndexOffset = 0,
-        bool index0Transparent = true)
+        bool index0Transparent = true,
+        byte paletteCycleStart = 0,
+        ushort paletteCycleLength = 256)
     {
         if (_commandCount >= MaxSprites)
         {
@@ -622,6 +646,8 @@ public sealed class SpriteBatch
             IntegerIndices = integerIndices,
             PaletteRow = paletteRow,
             PaletteIndexOffset = paletteIndexOffset,
+            PaletteCycleStart = paletteCycleStart,
+            PaletteCycleLength = paletteCycleLength,
             Index0Transparent = index0Transparent,
             Depth = depth,
             Sequence = _sequenceCounter++

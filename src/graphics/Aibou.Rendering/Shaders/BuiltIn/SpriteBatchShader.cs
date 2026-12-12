@@ -72,10 +72,14 @@ internal static partial class SpriteBatchShader
                 : BindlessTextures[ShaderMath.NonUniform(Constants.TextureIndex)].Load(new Int3(pixel.x, pixel.y, 0));
             uint index = (uint)ShaderMath.Clamp(ShaderMath.Floor(normalized.x * 255.0f + 0.5f), 0.0f, 255.0f);
             if (index == 0u && Constants.Index0Transparent != 0u) return new Float4(0.0f);
-            index = (index + Constants.PaletteIndexOffset) & 255u;
+            uint cycleStart = Constants.PaletteCycleRange & 255u;
+            uint cycleLength = Constants.PaletteCycleRange >> 8;
+            if (cycleLength > 0u && index >= cycleStart && index < cycleStart + cycleLength)
+                index = cycleStart + ((index - cycleStart + Constants.PaletteIndexOffset) % cycleLength);
             uint paletteIndex = (Constants.SamplerMode >> 3) & 0x07ffffffu;
             UInt2 paletteSize = ShaderTarget.IsWgsl ? PaletteTexture.GetDimensions()
                 : BindlessTextures[ShaderMath.NonUniform(paletteIndex)].GetDimensions();
+            index = ShaderMath.Min(index, ShaderMath.Max(paletteSize.x, 1u) - 1u);
             int row = (int)ShaderMath.Min(Constants.PaletteRow, paletteSize.y - 1u);
             Float4 palette = ShaderTarget.IsWgsl ? PaletteTexture.Load(new Int3((int)index, row, 0))
                 : BindlessTextures[ShaderMath.NonUniform(paletteIndex)].Load(new Int3((int)index, row, 0));
@@ -130,7 +134,7 @@ internal static partial class SpriteBatchShader
         public uint PaletteRow;
         public uint PaletteIndexOffset;
         public uint Index0Transparent;
-        public uint Padding;
+        public uint PaletteCycleRange;
     }
 
     /// <summary>Sprite vertex layout.</summary>

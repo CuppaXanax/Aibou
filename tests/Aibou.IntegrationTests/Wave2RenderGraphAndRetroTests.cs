@@ -55,6 +55,90 @@ public sealed class Wave2RenderGraphAndRetroTests
         AllocationGate.AssertZeroTotalAllocations(() => host.RunFrames(1));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RetroFeedbackRecursive_StoresGlowInHistoryOnlyWhenEnabled(bool recursive)
+    {
+        using IAibouHost host = MaterialShaderE2ETests.CreateWarpHost(o => o.EnableRetroPost = true);
+        host.Start();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        renderer.Scene.RetroFeedbackRecursive = recursive;
+        renderer.Scene.RetroFeedbackStrength = 0.8f;
+        renderer.Scene.RetroFeedbackThreshold = 0.9f;
+        renderer.Scene.BloomIntensity = 0f;
+        renderer.Scene.VignetteStrength = 0f;
+        renderer.Scene.SunLight.Intensity = 0f;
+        renderer.Scene.Sky.SkyIntensity = 0f;
+        renderer.Scene.Sky.IblIntensity = 0f;
+        renderer.Scene.Camera = MaterialShaderE2ETests.MakeCamera(new Vector3(0f, 0f, 3f), Vector3.Zero);
+        var mesh = content.RegisterMesh(MaterialShaderE2ETests.CreateVerticalQuad(2.4f, 2.4f));
+        var mat = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "TrailEmitter", ShaderTemplate = ShaderLibrary.UnlitTemplateName,
+            BaseColorFactor = new Vector4(1f, 0f, 0f, 1f),
+            EmissiveFactor = new Vector3(12f, 0f, 0f)
+        });
+        host.RunFrames(2);
+        byte[] background = MaterialShaderE2ETests.ReadBackbuffer(host, out uint width, out _);
+        byte baseline = MaterialShaderE2ETests.Pixel(background, width, 64, 64).R;
+        uint id = renderer.Scene.AddInstance(mesh, mat, Matrix4x4.Identity);
+        host.RunFrames(2);
+        Assert.True(renderer.Scene.RemoveInstance(id));
+        host.RunFrames(1);
+        byte[] first = MaterialShaderE2ETests.ReadBackbuffer(host, out _, out _);
+        host.RunFrames(1);
+        byte[] second = MaterialShaderE2ETests.ReadBackbuffer(host, out _, out _);
+        byte initialGlow = MaterialShaderE2ETests.Pixel(first, width, 64, 64).R;
+        byte trailingGlow = MaterialShaderE2ETests.Pixel(second, width, 64, 64).R;
+        Assert.True(initialGlow > baseline + 10, $"Expected visible one-frame feedback glow above {baseline}, got {initialGlow}.");
+        if (recursive)
+            Assert.True(trailingGlow > baseline + 10, $"Recursive feedback must survive another frame above {baseline}, got {trailingGlow}.");
+        else
+            Assert.InRange(trailingGlow, baseline - 3, baseline + 3);
+    }
+
+    [Fact]
+    public void N64ThreePoint_D3D12PointWrapAndClamp_DisagreeAtUvPastOne()
+    {
+        using IAibouHost host = MaterialShaderE2ETests.CreateWarpHost();
+        host.Start();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        renderer.Scene.Camera = MaterialShaderE2ETests.MakeCamera(new Vector3(0f, 0f, 3f), Vector3.Zero);
+        renderer.Scene.Tonemap = TonemapMode.None;
+        renderer.Scene.OutputEncoding = OutputEncoding.Passthrough;
+        renderer.Scene.VignetteStrength = 0f;
+        renderer.Scene.BloomIntensity = 0f;
+        byte[] texels = [255, 0, 0, 255, 0, 255, 0, 255];
+        var texture = content.RegisterTexture(new AibouTexture { Width = 2, Height = 1, RgbaPixels = texels });
+        var mesh = content.RegisterMesh(MaterialShaderE2ETests.CreateVerticalQuad(0.45f, 0.45f));
+        foreach (RhiAddressMode mode in new[] { RhiAddressMode.Wrap, RhiAddressMode.Clamp })
+        {
+            string name = $"Test/N64ThreePoint_{mode}";
+            var g = new ShaderGraphBuilder(name);
+            g.Surface(albedo: g.SampleN64ThreePoint("BaseColor", g.Constant(new Vector2(1.25f, 0.5f)), mode).Rgb);
+            ShaderAsset shader = renderer.ShaderLibrary!.RegisterShaderGraph(g.Build(), ShadingModelId.Unlit);
+            renderer.Materials!.RegisterTemplate(new MaterialTemplate(name, shader, ShadingModelId.Unlit));
+            var material = content.RegisterMaterial(new AibouMaterial
+            {
+                Name = name, ShaderTemplate = name, ShadingModel = MaterialShadingModel.Unlit,
+                BaseColorTexture = texture
+            });
+            renderer.Scene.AddInstance(mesh, material, Matrix4x4.CreateTranslation(
+                mode == RhiAddressMode.Wrap ? -0.65f : 0.65f, 0f, 0f));
+        }
+        host.RunFrames(2);
+        byte[] image = MaterialShaderE2ETests.ReadBackbuffer(host, out uint width, out _);
+        var wrapPixel = MaterialShaderE2ETests.Pixel(image, width, 40, 64);
+        var clampPixel = MaterialShaderE2ETests.Pixel(image, width, 88, 64);
+        Assert.True(wrapPixel.R > wrapPixel.G + 60,
+            $"Expected point wrap at 1.25 to sample red texel, got {wrapPixel}.");
+        Assert.True(clampPixel.G > clampPixel.R + 60,
+            $"Expected point clamp at 1.25 to sample green texel, got {clampPixel}.");
+    }
+
     [Fact]
     public void DepthPrePassAndLdrFxaa_UseSeparateTargetsWithoutSteadyStateAllocations()
     {
@@ -571,6 +655,55 @@ public sealed class Wave2RenderGraphAndRetroTests
         }
         device.DestroyTexture(unorm);
         device.DestroyTexture(integer);
+        device.DestroyTexture(palette);
+    }
+
+    [Theory]
+    [InlineData(RhiFormat.R8_UNorm)]
+    [InlineData(RhiFormat.R8_UInt)]
+    public void IndexedSprites_CycleOnlySubrangeAndClampToPaletteWidth(RhiFormat format)
+    {
+        using var device = new D3D12RhiDevice(new D3D12RhiOptions
+        {
+            InitialWidth = 16, InitialHeight = 8, AdapterPreference = RhiAdapterPreference.Software
+        });
+        using var graph = new RenderGraph(device);
+        var batch = new SpriteBatch(4);
+        using var pass = new SpriteBatchPass(device, batch, new DxcShaderCompiler(),
+            targetWidth: 16, targetHeight: 8, clearColor: new Color4(0f, 0f, 0f, 1f));
+        graph.AddPass(pass);
+        RhiTextureHandle indices = device.CreateTexture(new RhiTextureDesc(
+            4, 1, format, RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst));
+        RhiTextureHandle palette = device.CreateTexture(new RhiTextureDesc(
+            16, 1, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst));
+        device.UploadTexture2D(indices, new byte[] { 3, 4, 5, 200 }, 4, 1);
+        byte[] palettePixels = new byte[16 * 4];
+        palettePixels[3 * 4] = 255;
+        palettePixels[4 * 4 + 1] = 255;
+        palettePixels[5 * 4 + 2] = 255;
+        palettePixels[15 * 4] = 255;
+        palettePixels[15 * 4 + 1] = 255;
+        device.UploadTexture2D(palette, palettePixels, 16, 1);
+        batch.Begin(SpriteSortMode.Deferred, SpriteBlend.Opaque, SpriteSampler.PointClamp);
+        batch.Draw(new SpriteTexture(indices, 4, 1, palette, format, PaletteIndexOffset: 1,
+            PaletteCycleStart: 3, PaletteCycleLength: 2), new Vector2(2, 2));
+        batch.End();
+
+        device.BeginFrame();
+        var cmd = device.AcquireCommandList(RhiQueueType.Graphics);
+        graph.BeginFrame();
+        graph.ImportExternalTexture("BackBuffer", device.GetBackBufferTexture(), RhiResourceState.RenderTarget);
+        graph.CompileAndExecute(cmd, new RenderScene(), null!, 0, 0.0);
+        device.Submit(cmd);
+        device.WaitIdle();
+        byte[] pixels = new byte[16 * 8 * 4];
+        Assert.True(device.TryReadbackTexture2D(device.GetBackBufferTexture(), pixels, out _, out _));
+        Assert.Equal((byte)255, pixels[(2 * 16 + 2) * 4 + 1]); // 3 rotates to 4
+        Assert.Equal((byte)255, pixels[(2 * 16 + 3) * 4]); // 4 rotates to 3
+        Assert.Equal((byte)255, pixels[(2 * 16 + 4) * 4 + 2]); // 5 stays 5
+        Assert.Equal((byte)255, pixels[(2 * 16 + 5) * 4]); // 200 clamps to 15
+        Assert.Equal((byte)255, pixels[(2 * 16 + 5) * 4 + 1]);
+        device.DestroyTexture(indices);
         device.DestroyTexture(palette);
     }
 

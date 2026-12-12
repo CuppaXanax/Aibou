@@ -12,6 +12,8 @@ public sealed class MaterialInstance
 {
     private readonly ShaderPermutationKey[] _passKeys = new ShaderPermutationKey[(int)ShaderPassId.Count];
     private uint _drawFlags;
+    private float _depthRimWidth = 0.025f;
+    private float _depthRimThreshold = 0.03f;
 
     /// <summary>
     /// Backing GPU parameter block uploaded into per-draw root constants.
@@ -164,6 +166,20 @@ public sealed class MaterialInstance
     {
         get => (_drawFlags & (uint)MaterialDrawFlags.CrispRim) != 0;
         set => SetDrawFlag(MaterialDrawFlags.CrispRim, value);
+    }
+
+    /// <summary>World-space depth-rim normal offset factor; values at or below zero use 0.025.</summary>
+    public float DepthRimWidth
+    {
+        get => _depthRimWidth;
+        set { _depthRimWidth = value; Version++; }
+    }
+
+    /// <summary>World-space depth-rim discontinuity threshold; values at or below zero use 0.03.</summary>
+    public float DepthRimThreshold
+    {
+        get => _depthRimThreshold;
+        set { _depthRimThreshold = value; Version++; }
     }
 
     /// <summary>

@@ -1,8 +1,11 @@
+using System.Numerics;
 using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Content.Importers;
 using Aibou.Content.Serialization;
 using Aibou.Core.Hosting;
+using System.Text;
+using System.Text.Json.Nodes;
 using Xunit;
 
 namespace Aibou.UnitTests;
@@ -39,6 +42,152 @@ public sealed class ContentTests
         Assert.Equal(4, vrmPkg.Skeleton!.Joints.Length);
         Assert.True(vrmPkg.ExpressionMorphMap.ContainsKey("happy"));
         Assert.Single(vrmPkg.Animations);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task VrmFacingAndHeadJoint_AreNormalizedAndResolvedPerMeshSkin(bool vrmZero)
+    {
+        byte[] source = SampleAssetGenerator.GenerateVrm1HumanoidAvatar();
+        int jsonLength = BitConverter.ToInt32(source, 12);
+        JsonNode root = JsonNode.Parse(source.AsSpan(20, jsonLength))!;
+        JsonArray meshes = (JsonArray)root["meshes"]!;
+        meshes.Add(meshes[0]!.DeepClone());
+        root["nodes"]![2]!["translation"] = JsonNode.Parse("[0.2,0.35,-0.4]");
+        root["nodes"]![2]!["rotation"] = JsonNode.Parse("[0.1,0.2,0.3,0.9]");
+        meshes[0]!["primitives"]![0]!["targets"]![0]!["NORMAL"] = 7;
+        meshes[1]!["primitives"]![0]!["targets"]![0]!["NORMAL"] = 7;
+        JsonArray skins = (JsonArray)root["skins"]!;
+        JsonNode secondSkin = skins[0]!.DeepClone();
+        secondSkin["joints"] = JsonNode.Parse("[0,2,1,3]");
+        skins.Add(secondSkin);
+        ((JsonArray)root["nodes"]!).Add((JsonNode)new JsonObject { ["mesh"] = 1, ["skin"] = 1 });
+        if (vrmZero)
+        {
+            ((JsonObject)root["extensions"]!).Remove("VRMC_vrm");
+            root["extensions"]!["VRM"] = new JsonObject
+            {
+                ["humanoid"] = new JsonObject
+                {
+                    ["humanBones"] = new JsonArray(new JsonObject { ["bone"] = "head", ["node"] = 2 })
+                }
+            };
+        }
+        int oldBinPosition = 20 + jsonLength;
+        int binLength = BitConverter.ToInt32(source, oldBinPosition);
+        byte[] bin = source.AsSpan(oldBinPosition + 8, binLength).ToArray();
+        int ibmOffset = (int)root["bufferViews"]![6]!["byteOffset"]!;
+        BitConverter.GetBytes(0.3f).CopyTo(bin, ibmOffset + 2 * 64 + 12 * 4);
+        BitConverter.GetBytes(-0.7f).CopyTo(bin, ibmOffset + 2 * 64 + 14 * 4);
+        int morphOffset = (int)root["bufferViews"]![7]!["byteOffset"]!;
+        BitConverter.GetBytes(0.06f).CopyTo(bin, morphOffset);
+        int vertexCount = (int)root["accessors"]![0]!["count"]!;
+        int tangentOffset = bin.Length;
+        using (var tangentBin = new MemoryStream())
+        {
+            tangentBin.Write(bin);
+            using (var writer = new BinaryWriter(tangentBin, Encoding.UTF8, leaveOpen: true))
+                for (int i = 0; i < vertexCount; i++)
+                {
+                    writer.Write(0.3f); writer.Write(0.4f); writer.Write(0.5f); writer.Write(-1f);
+                }
+            bin = tangentBin.ToArray();
+        }
+        ((JsonArray)root["bufferViews"]!).Add(JsonNode.Parse(
+            $"{{\"buffer\":0,\"byteOffset\":{tangentOffset},\"byteLength\":{vertexCount * 16}}}"));
+        ((JsonArray)root["accessors"]!).Add(JsonNode.Parse(
+            $"{{\"bufferView\":13,\"componentType\":5126,\"count\":{vertexCount},\"type\":\"VEC4\"}}"));
+        int translationOffset = bin.Length;
+        using (var translationBin = new MemoryStream())
+        {
+            translationBin.Write(bin);
+            using (var writer = new BinaryWriter(translationBin, Encoding.UTF8, leaveOpen: true))
+                for (int i = 0; i < 5; i++)
+                {
+                    writer.Write(0.1f + i * 0.02f); writer.Write(0.3f); writer.Write(-0.2f);
+                }
+            bin = translationBin.ToArray();
+        }
+        ((JsonArray)root["bufferViews"]!).Add(JsonNode.Parse(
+            $"{{\"buffer\":0,\"byteOffset\":{translationOffset},\"byteLength\":60}}"));
+        ((JsonArray)root["accessors"]!).Add(JsonNode.Parse(
+            "{\"bufferView\":14,\"componentType\":5126,\"count\":5,\"type\":\"VEC3\"}"));
+        ((JsonArray)root["animations"]![0]!["samplers"]!).Add(JsonNode.Parse(
+            "{\"input\":10,\"interpolation\":\"LINEAR\",\"output\":14}"));
+        ((JsonArray)root["animations"]![0]!["channels"]!).Add(JsonNode.Parse(
+            "{\"sampler\":2,\"target\":{\"node\":2,\"path\":\"translation\"}}"));
+        meshes[0]!["primitives"]![0]!["attributes"]!["TANGENT"] = 13;
+        meshes[1]!["primitives"]![0]!["attributes"]!["TANGENT"] = 13;
+        root["buffers"]![0]!["byteLength"] = bin.Length;
+        byte[] json = Encoding.UTF8.GetBytes(root.ToJsonString());
+        int paddedLength = (json.Length + 3) & ~3;
+        using var buffer = new MemoryStream();
+        using (var writer = new BinaryWriter(buffer, Encoding.UTF8, leaveOpen: true))
+        {
+            writer.Write(0x46546C67u);
+            writer.Write(2u);
+            writer.Write((uint)(12 + 8 + paddedLength + 8 + bin.Length));
+            writer.Write((uint)paddedLength);
+            writer.Write(0x4E4F534Au);
+            writer.Write(json);
+            for (int i = json.Length; i < paddedLength; i++) writer.Write((byte)' ');
+            writer.Write((uint)bin.Length);
+            writer.Write(0x004E4942u);
+            writer.Write(bin);
+        }
+        buffer.Position = 0;
+        var pkg = await new GltfVrmAssetImporter().ImportModelAsync("two-skins.vrm", buffer);
+        Assert.NotNull(pkg.Skeleton);
+        Assert.Equal(2, pkg.Skeleton.HeadBoneIndex);
+        Assert.Equal(2, pkg.Meshes.Count);
+        Assert.Equal(2, pkg.Meshes[0].HeadBoneIndex);
+        Assert.Equal(1, pkg.Meshes[1].HeadBoneIndex);
+        var sourceVertex = pkg.Meshes[0].Vertices.First(vertex =>
+            MathF.Abs(vertex.Position.X) > 0.05f && MathF.Abs(vertex.Position.Z) > 0.05f);
+        float facing = vrmZero ? -1f : 1f;
+        Assert.Equal(facing * 0.3f, sourceVertex.Tangent.X, 5);
+        Assert.Equal(0.4f, sourceVertex.Tangent.Y, 5);
+        Assert.Equal(facing * 0.5f, sourceVertex.Tangent.Z, 5);
+        Assert.Equal(-1f, sourceVertex.Tangent.W);
+        Assert.Equal(facing * 0.2f, pkg.Skeleton.Joints[2].RestLocalTransform.Position.X, 5);
+        Assert.Equal(facing * -0.4f, pkg.Skeleton.Joints[2].RestLocalTransform.Position.Z, 5);
+        Assert.Equal(facing * 0.1f, pkg.Skeleton.Joints[2].RestLocalTransform.Rotation.X, 5);
+        Assert.Equal(facing * 0.3f, pkg.Skeleton.Joints[2].RestLocalTransform.Rotation.Z, 5);
+        Assert.Equal(facing * 0.3f, pkg.Skeleton.Joints[2].InverseBindMatrix.M41, 5);
+        Assert.Equal(facing * -0.7f, pkg.Skeleton.Joints[2].InverseBindMatrix.M43, 5);
+        Assert.Equal(facing * MathF.Sin(0.45f * 0.5f), pkg.Animations[0].JointChannels[0].Rotations![1].Z, 5);
+        Assert.Equal(facing * 0.12f, pkg.Animations[0].JointChannels[1].Translations![1].X, 5);
+        Assert.Equal(facing * -0.2f, pkg.Animations[0].JointChannels[1].Translations![1].Z, 5);
+        Vector3 morph = pkg.Meshes[0].MorphTargets[0].PositionDeltas[0];
+        Vector3 normalMorph = pkg.Meshes[0].MorphTargets[0].NormalDeltas[0];
+        Assert.Equal(morph, normalMorph);
+        Assert.Equal(facing * 0.06f, morph.X, 5);
+        Assert.Equal(vrmZero ? -0.03f : 0.03f, morph.Z, 5);
+        if (vrmZero)
+        {
+            using var vrm1Stream = new MemoryStream(SampleAssetGenerator.GenerateVrm1HumanoidAvatar());
+            AibouMesh canonical = (await new GltfVrmAssetImporter().ImportModelAsync("baseline.vrm", vrm1Stream)).Meshes[0];
+            AibouVertex original = canonical.Vertices.First(vertex =>
+                MathF.Abs(vertex.Position.X) > 0.05f && MathF.Abs(vertex.Position.Z) > 0.05f);
+            Assert.Equal(-original.Position.X, sourceVertex.Position.X, 5);
+            Assert.Equal(original.Position.Y, sourceVertex.Position.Y, 5);
+            Assert.Equal(-original.Position.Z, sourceVertex.Position.Z, 5);
+            Assert.Equal(-original.Normal.X, sourceVertex.Normal.X, 5);
+            Assert.Equal(original.Normal.Y, sourceVertex.Normal.Y, 5);
+            Assert.Equal(-original.Normal.Z, sourceVertex.Normal.Z, 5);
+        }
+        using var cooked = new MemoryStream();
+        AibouBinaryCodec.WriteMesh(cooked, pkg.Meshes[1]);
+        cooked.Position = 0;
+        AibouMesh decoded = AibouBinaryCodec.ReadMesh(cooked);
+        Assert.Equal(1, decoded.HeadBoneIndex);
+        Assert.Equal(pkg.Meshes[1].Vertices[0].Position, decoded.Vertices[0].Position);
+        byte[] legacy = cooked.ToArray()[..^4];
+        legacy[4] = 1;
+        using var legacyStream = new MemoryStream(legacy);
+        AibouMesh legacyMesh = AibouBinaryCodec.ReadMesh(legacyStream);
+        Assert.Equal(-1, legacyMesh.HeadBoneIndex);
     }
 
     [Fact]

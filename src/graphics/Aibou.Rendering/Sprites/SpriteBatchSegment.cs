@@ -8,6 +8,8 @@ internal struct SpriteBatchSegment
     public RhiTextureHandle PaletteTexture;
     public int PaletteRow;
     public byte PaletteIndexOffset;
+    public byte PaletteCycleStart;
+    public ushort PaletteCycleLength;
     public bool Index0Transparent;
     public bool IntegerIndices;
     public int StartQuad;

@@ -53,6 +53,15 @@ internal struct FrameConstantUploadBlock
     /// <summary>Virtual viewport dimensions for vertex grid snapping, or zero to disable.</summary>
     public System.Numerics.Vector4 VertexSnapResolution;
 
+    /// <summary>Active viewport rectangle in render-target pixels (x, y, width, height).</summary>
+    public System.Numerics.Vector4 ViewportRect;
+
+    /// <summary>Per-character normalized SDF face light direction; zero uses sunlight.</summary>
+    public System.Numerics.Vector4 FaceLightDirection;
+
+    /// <summary>Art-directed depth-rim normal offset and depth threshold in XY.</summary>
+    public System.Numerics.Vector4 DepthRimParams;
+
     /// <summary>Number of active morph targets selected for this draw.</summary>
     public uint ActiveMorphCount;
 

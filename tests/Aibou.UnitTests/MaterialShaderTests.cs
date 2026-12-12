@@ -272,6 +272,18 @@ public sealed class MaterialShaderTests
         Assert.True(mat.ReceiveSsao);
         Assert.Equal(0u, mat.DrawFlags);
         Assert.Equal(0.0f, MaterialGpuParams.CreateDefault().Npr.W);
+        Assert.Equal(0.025f, mat.DepthRimWidth);
+        Assert.Equal(0.03f, mat.DepthRimThreshold);
+        mat.DepthRimWidth = 0.06f;
+        mat.DepthRimThreshold = 0.08f;
+        Assert.Equal(0.06f, mat.DepthRimWidth);
+        Assert.Equal(0.08f, mat.DepthRimThreshold);
+        Assert.Equal(0f, mat.Params.ShadeColor.W);
+        Assert.Equal(0f, mat.Params.RimColor.W);
+        mat.DepthRimWidth = 0f;
+        mat.DepthRimThreshold = 0f;
+        Assert.Equal(0f, mat.DepthRimWidth);
+        Assert.Equal(0f, mat.DepthRimThreshold);
         mat.OutlineWidth = 0.02f;
         Assert.Equal(0.02f, mat.Params.Npr.W);
 

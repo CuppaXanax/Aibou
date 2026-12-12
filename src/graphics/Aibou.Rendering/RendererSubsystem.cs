@@ -211,7 +211,11 @@ public sealed class RendererSubsystem : IEngineSubsystem
             _renderGraph.AddPass(new EdgeOutlinePass());
             _renderGraph.AddPass(new TransparentForwardPass(_options));
             if (_options.EnableBloom) _renderGraph.AddPass(new BloomPass(_options));
-            if (_options.EnableRetroPost) _renderGraph.AddPass(new RetroPostPass(_options));
+            if (_options.EnableRetroPost)
+            {
+                _renderGraph.AddPass(new RetroPostPass(_options, Scene));
+                _renderGraph.AddPass(new RetroFeedbackHistoryPass(Scene));
+            }
             _renderGraph.AddPass(new PostProcessPass(_options, _device.BackBufferFormat));
             if (_options.EnableFxaa) _renderGraph.AddPass(new FxaaPass(_options, _device.BackBufferFormat));
             if (_options.UseInternalResolution)
@@ -832,11 +836,20 @@ public sealed class RendererSubsystem : IEngineSubsystem
     }
 
     private void SetNprFrameConstants(ref FrameConstantUploadBlock block,
-        in RenderInstance inst, AibouMesh mesh, MaterialInstance? material)
+        in RenderInstance inst, AibouMesh mesh, MaterialInstance? material, RhiViewport viewport = default)
     {
         block.Frame.ScreenParams = new Vector4(1f / _options.RenderWidth, 1f / _options.RenderHeight,
             _options.RenderWidth, _options.RenderHeight);
         block.VertexSnapResolution = new Vector4(Scene.VertexSnapResolution, 0f, 0f);
+        block.ViewportRect = viewport.Width > 0f && viewport.Height > 0f
+            ? new Vector4(viewport.X, viewport.Y, viewport.Width, viewport.Height)
+            : new Vector4(0f, 0f, _options.RenderWidth, _options.RenderHeight);
+        Vector3 faceLight = inst.FaceLightDirectionOverride;
+        block.FaceLightDirection = faceLight.LengthSquared() > 1e-8f
+            ? new Vector4(Vector3.Normalize(faceLight), 0f) : Vector4.Zero;
+        block.DepthRimParams = material is not null
+            ? new Vector4(material.DepthRimWidth, material.DepthRimThreshold, 0f, 0f)
+            : Vector4.Zero;
         Vector3 forward = inst.HeadForward == Vector3.Zero
             ? Vector3.TransformNormal(Vector3.UnitZ, inst.WorldMatrix) : inst.HeadForward;
         Vector3 right = inst.HeadRight == Vector3.Zero
@@ -991,7 +1004,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
     internal void ExecuteViewDraws(RenderGraphContext ctx, in RenderView view, uint viewBit, bool shadowOnly, bool depthPrePass = false)
     {
         var cmd = ctx.CommandList;
-        bool useStencil = !shadowOnly && !depthPrePass && (view.Flags & RenderViewFlags.StencilTestEqual) != 0;
+        bool useStencil = !shadowOnly && (view.Flags & RenderViewFlags.StencilTestEqual) != 0;
         if (useStencil)
         {
             cmd.SetStencilReference(view.StencilRef);
@@ -1099,7 +1112,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                 fcbUpload.MaterialCustom = matInst.CustomData;
             }
             SetMorphWeights(ref fcbUpload, morphCurr, morphPrev, morph0, gpuMesh.MorphTargetCount);
-            SetNprFrameConstants(ref fcbUpload, in inst, mesh, matInst);
+            SetNprFrameConstants(ref fcbUpload, in inst, mesh, matInst, view.Viewport);
 
             int localLightTotal = 0;
             if (!shadowOnly)
@@ -1158,7 +1171,9 @@ public sealed class RendererSubsystem : IEngineSubsystem
                         : PipelineVariantCache.TargetLayoutForwardMain;
 
                     var state = depthPrePass
-                        ? RenderStateKey.Create(matInst.RenderState.CullMode, RhiBlendMode.Opaque, RhiDepthMode.ReadWriteLessEqual)
+                        ? RenderStateKey.Create(matInst.RenderState.CullMode, RhiBlendMode.Opaque,
+                            RhiDepthMode.ReadWriteLessEqual,
+                            useStencil ? RenderStateKey.StencilPresetTestEqual : RenderStateKey.StencilPresetDisabled)
                         : useStencil
                         ? RenderStateKey.Create(
                             matInst.RenderState.CullMode,
@@ -1365,7 +1380,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                         MaterialCustom = mat.CustomData
                     };
                     SetMorphWeights(ref fcb, currWeights, prevWeights, morph0, gpuMesh.MorphTargetCount);
-                    SetNprFrameConstants(ref fcb, in inst, mesh, mat);
+                    SetNprFrameConstants(ref fcb, in inst, mesh, mat, view.Viewport);
                     ulong cbOffset = (ulong)_frameDrawCursor++ * FrameCbStride;
                     _device.UploadBufferData(_frameCbSlots[slot], MemoryMarshal.CreateReadOnlySpan(ref fcb, 1), cbOffset);
 
@@ -1576,7 +1591,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                 MaterialCustom = matInst.CustomData
             };
             SetMorphWeights(ref fcbUpload, morphCurr, morphPrev, morph0, gpuMesh.MorphTargetCount);
-            SetNprFrameConstants(ref fcbUpload, in inst, mesh, matInst);
+            SetNprFrameConstants(ref fcbUpload, in inst, mesh, matInst, view.Viewport);
 
             int localLightTotal = 0;
             int ptCount = System.Math.Min(ctx.Scene.PointLightCount, RenderScene.MaxLocalLights);
@@ -1721,7 +1736,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
             SceneTextureIndex = _device.GetBindlessIndex(source).Index,
             HistoryTextureIndex = _device.GetBindlessIndex(previous).Index,
             DitherLevels = Scene.RetroFeedbackThreshold,
-            FeedbackStrength = _retroHistoryValid ? Math.Clamp(Scene.RetroFeedbackStrength, 0f, 0.95f) : 0f,
+            FeedbackStrength = _retroHistoryValid ? Math.Clamp(Scene.RetroFeedbackStrength, 0f,
+                Scene.RetroFeedbackRecursive ? 0.90f : 0.95f) : 0f,
             FrameIndex = (uint)ctx.FrameIndex
         };
         MemoryMarshal.Cast<RetroPostRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1))

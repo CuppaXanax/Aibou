@@ -56,6 +56,9 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
         using JsonDocument doc = JsonDocument.Parse(jsonBytes);
         JsonElement root = doc.RootElement;
         var pkg = new AibouModelPackage { Name = Path.GetFileNameWithoutExtension(uri) };
+        bool normalizeVrm0 = root.TryGetProperty("extensions", out var facingExtensions) &&
+            facingExtensions.TryGetProperty("VRM", out _) &&
+            !facingExtensions.TryGetProperty("VRMC_vrm", out _);
 
         // 0. Parse Embedded Images & Textures (PNG/JPEG -> RGBA8 via StbImageSharp)
         var imageIndexToTexIndex = new Dictionary<int, int>();
@@ -135,7 +138,7 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
                     foreach (var prim in primsEl.EnumerateArray())
                     {
                         int matIdx = prim.TryGetProperty("material", out var matProp) ? matProp.GetInt32() : 0;
-                        pkg.Meshes.Add(ParsePrimitive($"{meshName}_p{primIdx}", root, prim, binBytes.Span));
+                        pkg.Meshes.Add(ParsePrimitive($"{meshName}_p{primIdx}", root, prim, binBytes.Span, normalizeVrm0));
                         pkg.MeshMaterialIndices.Add(matIdx);
                         primIdx++;
                     }
@@ -158,18 +161,6 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
                     {
                         humanoidMap[nodeIdxEl.GetInt32()] = prop.Name;
                     }
-                    if (root.TryGetProperty("extensions", out extEl) &&
-                        extEl.TryGetProperty("VRM", out var vrm0El) &&
-                        vrm0El.TryGetProperty("humanoid", out var vrm0Humanoid) &&
-                        vrm0Humanoid.TryGetProperty("humanBones", out var vrm0Bones))
-                    {
-                        foreach (var bone in vrm0Bones.EnumerateArray())
-                        {
-                            if (bone.TryGetProperty("node", out var node) &&
-                                bone.TryGetProperty("bone", out var name))
-                                humanoidMap[node.GetInt32()] = name.GetString() ?? string.Empty;
-                        }
-                    }
                 }
             }
 
@@ -186,6 +177,18 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
                             pkg.ExpressionMorphMap[prop.Name] = morphIdxEl.GetInt32();
                         }
                     }
+                    if (normalizeVrm0 &&
+                        root.TryGetProperty("extensions", out extEl) &&
+                        extEl.TryGetProperty("VRM", out var vrm0El) &&
+                        vrm0El.TryGetProperty("humanoid", out var vrm0Humanoid) &&
+                        vrm0Humanoid.TryGetProperty("humanBones", out var vrm0Bones))
+                    {
+                        foreach (var bone in vrm0Bones.EnumerateArray())
+                        {
+                            if (bone.TryGetProperty("node", out var node) && bone.TryGetProperty("bone", out var name))
+                                humanoidMap[node.GetInt32()] = name.GetString() ?? string.Empty;
+                        }
+                    }
                 }
             }
         }
@@ -193,9 +196,50 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
         // 4. Parse Skeleton / Skins
         if (root.TryGetProperty("skins", out var skinsEl) && skinsEl.GetArrayLength() > 0)
         {
-            pkg.Skeleton = ParseSkeleton(root, skinsEl[0], binBytes.Span, humanoidMap);
-            foreach (AibouMesh mesh in pkg.Meshes)
-                mesh.HeadBoneIndex = pkg.Skeleton.HeadBoneIndex;
+            pkg.Skeleton = ParseSkeleton(root, skinsEl[0], binBytes.Span, humanoidMap, normalizeVrm0);
+            int headNode = -1;
+            foreach (var pair in humanoidMap)
+                if (string.Equals(pair.Value, "head", StringComparison.OrdinalIgnoreCase))
+                {
+                    headNode = pair.Key;
+                    break;
+                }
+            if (headNode < 0 && root.TryGetProperty("nodes", out var namedNodes))
+                for (int i = 0; i < namedNodes.GetArrayLength(); i++)
+                    if (namedNodes[i].TryGetProperty("name", out var name) &&
+                        (string.Equals(name.GetString(), "head", StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(name.GetString(), "j_bip_c_head", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        headNode = i;
+                        break;
+                    }
+            if (headNode >= 0 && root.TryGetProperty("nodes", out var nodes))
+                foreach (var node in nodes.EnumerateArray())
+                {
+                    if (!node.TryGetProperty("mesh", out var meshProp) ||
+                        !node.TryGetProperty("skin", out var skinProp))
+                        continue;
+                    int meshIndex = meshProp.GetInt32();
+                    int skinIndex = skinProp.GetInt32();
+                    if (!root.TryGetProperty("meshes", out var meshDefs) ||
+                        (uint)meshIndex >= (uint)meshDefs.GetArrayLength() ||
+                        (uint)skinIndex >= (uint)skinsEl.GetArrayLength())
+                        continue;
+                    var skinJoints = skinsEl[skinIndex].GetProperty("joints");
+                    int jointIndex = -1;
+                    for (int i = 0; i < skinJoints.GetArrayLength(); i++)
+                        if (skinJoints[i].GetInt32() == headNode)
+                        {
+                            jointIndex = i;
+                            break;
+                        }
+                    int primitiveStart = 0;
+                    for (int i = 0; i < meshIndex; i++)
+                        primitiveStart += meshDefs[i].GetProperty("primitives").GetArrayLength();
+                    int primitiveCount = meshDefs[meshIndex].GetProperty("primitives").GetArrayLength();
+                    for (int i = primitiveStart; i < primitiveStart + primitiveCount; i++)
+                        pkg.Meshes[i].HeadBoneIndex = jointIndex;
+                }
         }
 
         // 5. Parse Animations (skeletal TRS + morph weights)
@@ -203,7 +247,7 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
         {
             foreach (var animEl in animsEl.EnumerateArray())
             {
-                pkg.Animations.Add(ParseAnimation(root, animEl, binBytes.Span));
+                pkg.Animations.Add(ParseAnimation(root, animEl, binBytes.Span, normalizeVrm0));
             }
         }
 
@@ -289,13 +333,15 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
         };
     }
 
-    private static AibouMesh ParsePrimitive(string meshName, JsonElement root, JsonElement prim, ReadOnlySpan<byte> bin)
+    private static AibouMesh ParsePrimitive(string meshName, JsonElement root, JsonElement prim, ReadOnlySpan<byte> bin, bool normalizeVrm0)
     {
         var attrs = prim.GetProperty("attributes");
         Vector3[] positions = ReadVec3Array(root, attrs.GetProperty("POSITION").GetInt32(), bin);
         Vector3[] normals = attrs.TryGetProperty("NORMAL", out var normAcc)
             ? ReadVec3Array(root, normAcc.GetInt32(), bin)
             : CreateDefaultNormals(positions.Length);
+        Vector4[]? tangents = attrs.TryGetProperty("TANGENT", out var tangentAcc)
+            ? ReadVec4Array(root, tangentAcc.GetInt32(), bin) : null;
         Vector2[] uvs = attrs.TryGetProperty("TEXCOORD_0", out var uvAcc)
             ? ReadTexCoordArray(root, uvAcc.GetInt32(), bin)
             : new Vector2[positions.Length];
@@ -318,10 +364,13 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
         {
             vertices[i] = new AibouVertex
             {
-                Position = positions[i],
-                Normal = normals[i],
+                Position = normalizeVrm0 ? RotateYHalfTurn(positions[i]) : positions[i],
+                Normal = normalizeVrm0 ? RotateYHalfTurn(normals[i]) : normals[i],
                 TexCoord = uvs[i],
-                Tangent = new Vector4(1, 0, 0, 1),
+                Tangent = tangents is not null
+                    ? (normalizeVrm0 ? new Vector4(RotateYHalfTurn(new Vector3(tangents[i].X, tangents[i].Y,
+                        tangents[i].Z)), tangents[i].W) : tangents[i])
+                    : new Vector4(normalizeVrm0 ? -1f : 1f, 0f, 0f, 1f),
                 BoneIndex0 = joints != null ? joints[i * 4 + 0] : 0,
                 BoneIndex1 = joints != null ? joints[i * 4 + 1] : 0,
                 BoneIndex2 = joints != null ? joints[i * 4 + 2] : 0,
@@ -345,11 +394,20 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
                 Vector3[] posDeltas = target.TryGetProperty("POSITION", out var tpAcc)
                     ? ReadVec3Array(root, tpAcc.GetInt32(), bin)
                     : new Vector3[positions.Length];
+                Vector3[] normalDeltas = target.TryGetProperty("NORMAL", out var tnAcc)
+                    ? ReadVec3Array(root, tnAcc.GetInt32(), bin)
+                    : new Vector3[positions.Length];
+                if (normalizeVrm0)
+                    for (int i = 0; i < positions.Length; i++)
+                    {
+                        posDeltas[i] = RotateYHalfTurn(posDeltas[i]);
+                        normalDeltas[i] = RotateYHalfTurn(normalDeltas[i]);
+                    }
                 morphs.Add(new AibouMorphTarget
                 {
                     Name = $"Morph_{mIdx++}",
                     PositionDeltas = posDeltas,
-                    NormalDeltas = new Vector3[positions.Length]
+                    NormalDeltas = normalDeltas
                 });
             }
         }
@@ -357,7 +415,8 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
         return GeometryPreprocessor.BuildLodsAndMeshlets(meshName, vertices, indices, morphs.ToArray());
     }
 
-    private static AibouSkeleton ParseSkeleton(JsonElement root, JsonElement skinEl, ReadOnlySpan<byte> bin, Dictionary<int, string> humanoidMap)
+    private static AibouSkeleton ParseSkeleton(JsonElement root, JsonElement skinEl, ReadOnlySpan<byte> bin,
+        Dictionary<int, string> humanoidMap, bool normalizeVrm0)
     {
         var jointsEl = skinEl.GetProperty("joints");
         int jointCount = jointsEl.GetArrayLength();
@@ -373,6 +432,9 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
         Matrix4x4[] invBind = skinEl.TryGetProperty("inverseBindMatrices", out var ibmAcc)
             ? ReadMat4Array(root, ibmAcc.GetInt32(), bin)
             : Enumerable.Repeat(Matrix4x4.Identity, jointCount).ToArray();
+        if (normalizeVrm0)
+            for (int i = 0; i < invBind.Length; i++)
+                invBind[i] = RotateYHalfTurn(invBind[i]);
 
         var nodesEl = root.GetProperty("nodes");
         var parentOfNode = new Dictionary<int, int>();
@@ -405,6 +467,21 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
                 r = new Quaternion(re[0].GetSingle(), re[1].GetSingle(), re[2].GetSingle(), re[3].GetSingle());
             if (node.TryGetProperty("scale", out var se) && se.GetArrayLength() == 3)
                 s = new Vector3(se[0].GetSingle(), se[1].GetSingle(), se[2].GetSingle());
+            if (node.TryGetProperty("matrix", out var matrixEl) && matrixEl.GetArrayLength() == 16)
+            {
+                Matrix4x4 matrix = new(
+                    matrixEl[0].GetSingle(), matrixEl[1].GetSingle(), matrixEl[2].GetSingle(), matrixEl[3].GetSingle(),
+                    matrixEl[4].GetSingle(), matrixEl[5].GetSingle(), matrixEl[6].GetSingle(), matrixEl[7].GetSingle(),
+                    matrixEl[8].GetSingle(), matrixEl[9].GetSingle(), matrixEl[10].GetSingle(), matrixEl[11].GetSingle(),
+                    matrixEl[12].GetSingle(), matrixEl[13].GetSingle(), matrixEl[14].GetSingle(), matrixEl[15].GetSingle());
+                if (!Matrix4x4.Decompose(matrix, out s, out r, out t))
+                    throw new InvalidDataException($"Joint '{jName}' has a non-decomposable transform.");
+            }
+            if (normalizeVrm0)
+            {
+                t = RotateYHalfTurn(t);
+                r = RotateYHalfTurn(r);
+            }
 
             int parentJoint = parentOfNode.TryGetValue(nodeIdx, out int pNode) && nodeToJointIndex.TryGetValue(pNode, out int pj)
                 ? pj
@@ -436,7 +513,8 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
         return new AibouSkeleton { Name = "Skeleton", Joints = joints, HeadBoneIndex = headBoneIndex };
     }
 
-    private static AibouAnimationClip ParseAnimation(JsonElement root, JsonElement animEl, ReadOnlySpan<byte> bin)
+    private static AibouAnimationClip ParseAnimation(JsonElement root, JsonElement animEl, ReadOnlySpan<byte> bin,
+        bool normalizeVrm0)
     {
         string name = animEl.TryGetProperty("name", out var n) ? n.GetString() ?? "Clip" : "Clip";
         var samplers = animEl.GetProperty("samplers");
@@ -484,12 +562,20 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
                 {
                     Vector4[] qv = ReadVec4Array(root, outAcc, bin);
                     var rots = new Quaternion[qv.Length];
-                    for (int i = 0; i < qv.Length; i++) rots[i] = new Quaternion(qv[i].X, qv[i].Y, qv[i].Z, qv[i].W);
+                    for (int i = 0; i < qv.Length; i++)
+                    {
+                        Quaternion q = new(qv[i].X, qv[i].Y, qv[i].Z, qv[i].W);
+                        rots[i] = normalizeVrm0 ? RotateYHalfTurn(q) : q;
+                    }
                     jointChannels.Add(new JointAnimationChannel { JointIndex = jointIdx, Times = times, Rotations = rots });
                 }
                 else if (path == "translation")
                 {
-                    jointChannels.Add(new JointAnimationChannel { JointIndex = jointIdx, Times = times, Translations = ReadVec3Array(root, outAcc, bin) });
+                    Vector3[] translations = ReadVec3Array(root, outAcc, bin);
+                    if (normalizeVrm0)
+                        for (int i = 0; i < translations.Length; i++)
+                            translations[i] = RotateYHalfTurn(translations[i]);
+                    jointChannels.Add(new JointAnimationChannel { JointIndex = jointIdx, Times = times, Translations = translations });
                 }
                 else if (path == "scale")
                 {
@@ -505,6 +591,19 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
             JointChannels = jointChannels.ToArray(),
             MorphChannels = morphChannels.ToArray()
         };
+    }
+
+    private static Vector3 RotateYHalfTurn(Vector3 value) => new(-value.X, value.Y, -value.Z);
+
+    private static Quaternion RotateYHalfTurn(Quaternion value) =>
+        new(-value.X, value.Y, -value.Z, value.W);
+
+    private static Matrix4x4 RotateYHalfTurn(Matrix4x4 value)
+    {
+        var rotation = new Matrix4x4(-1f, 0f, 0f, 0f,
+            0f, 1f, 0f, 0f, 0f, 0f, -1f, 0f,
+            0f, 0f, 0f, 1f);
+        return rotation * value * rotation;
     }
 
     private static ReadOnlySpan<byte> GetAccessorSlice(JsonElement root, int accessorIndex, ReadOnlySpan<byte> bin, out int count, out int componentType, out int byteStride)

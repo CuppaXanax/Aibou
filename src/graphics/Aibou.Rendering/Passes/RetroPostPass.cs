@@ -4,7 +4,7 @@ using Aibou.Rhi;
 namespace Aibou.Rendering.Passes;
 
 /// <summary>Adds bright HDR history glow before tone mapping and display-space quantization.</summary>
-internal sealed class RetroPostPass(RendererOptions options) : IRenderPass
+internal sealed class RetroPostPass(RendererOptions options, RenderScene scene) : IRenderPass
 {
     private RenderGraphResourceId _source;
     private RenderGraphResourceId _current;
@@ -28,7 +28,8 @@ internal sealed class RetroPostPass(RendererOptions options) : IRenderPass
         _glow = builder.DeclareTransientTexture("RetroGlow",
             new RhiTextureDesc(options.RenderWidth, options.RenderHeight, RhiFormat.R16G16B16A16_Float,
                 RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "RetroGlow"));
-        builder.CopyTexture(_source, _current);
+        if (!scene.RetroFeedbackRecursive)
+            builder.CopyTexture(_source, _current);
         builder.UseTexture(_source, RhiResourceState.ShaderResource);
         builder.UseTexture(_previous, RhiResourceState.ShaderResource);
         builder.UseTexture(_glow, RhiResourceState.RenderTarget);

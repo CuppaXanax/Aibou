@@ -59,5 +59,8 @@ public sealed class RetroPipelineTests
         Assert.Contains("D3D12_TEXTURE_ADDRESS_MODE_MIRROR", d3d, StringComparison.Ordinal);
         Assert.Contains("addressModeU: 'mirror-repeat'", web, StringComparison.Ordinal);
         Assert.Contains("addressModeV: 'mirror-repeat'", web, StringComparison.Ordinal);
+        Assert.Contains("const depthView = (dKey !== 0 && textureViews.get(dKey)) || defaultZeroRgba16fView;", web,
+            StringComparison.Ordinal);
+        Assert.Contains("{ binding: 5, resource: depthView }", web, StringComparison.Ordinal);
     }
 }

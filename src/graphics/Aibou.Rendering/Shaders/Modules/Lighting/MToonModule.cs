@@ -57,7 +57,9 @@ internal static partial class MToonModule
             headRight = Dot(headRight, headRight) > 0.0001f ? Normalize(headRight) : new Float3(1.0f, 0.0f, 0.0f);
             Float3 up = Cross(headForward, headRight);
             up = Dot(up, up) > 0.0001f ? Normalize(up) : new Float3(0.0f, 1.0f, 0.0f);
-            Float3 horizontalLight = l - up * Dot(l, up);
+            Float3 faceLight = frameConst.FaceLightDirection.xyz;
+            faceLight = Dot(faceLight, faceLight) > 0.0001f ? Normalize(faceLight) : l;
+            Float3 horizontalLight = faceLight - up * Dot(faceLight, up);
             horizontalLight = Dot(horizontalLight, horizontalLight) > 0.0001f ? Normalize(horizontalLight) : headForward;
             float side = Dot(horizontalLight, headRight);
             Float2 faceUv = new Float2(side < 0.0f ? 1.0f - si.TexCoord.x : si.TexCoord.x, si.TexCoord.y);
@@ -108,12 +110,14 @@ internal static partial class MToonModule
             {
                 float linearViewDepth = Max(Dot(si.WorldPos - frameConst.CameraPos.xyz,
                     lightingConst.CameraForward.xyz), 0.001f);
-                Float3 offsetPos = si.WorldPos + n * Max(linearViewDepth * 0.025f, 0.025f);
+                float rimWidth = frameConst.DepthRimParams.x > 0.0f ? frameConst.DepthRimParams.x : 0.025f;
+                Float3 offsetPos = si.WorldPos + n * Max(linearViewDepth * rimWidth, rimWidth);
                 Float4 offsetClip = Mul(new Float4(offsetPos, 1.0f), frameConst.ViewProj);
                 Float2 offsetUv = new Float2(offsetClip.x / Max(Abs(offsetClip.w), 0.0001f) * 0.5f + 0.5f,
                     0.5f - offsetClip.y / Max(Abs(offsetClip.w), 0.0001f) * 0.5f);
                 float depthDifference = SampleSceneDepth(offsetUv) - linearViewDepth;
-                float depthThreshold = Max(0.03f, linearViewDepth * 0.005f);
+                float rimThreshold = frameConst.DepthRimParams.y > 0.0f ? frameConst.DepthRimParams.y : 0.03f;
+                float depthThreshold = Max(rimThreshold, linearViewDepth * 0.005f);
                 rim = Smoothstep(depthThreshold, depthThreshold * 2.0f, depthDifference);
             }
             else

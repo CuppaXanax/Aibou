@@ -14,6 +14,8 @@ internal struct SpriteDrawCommand
     public bool IntegerIndices;
     public int PaletteRow;
     public byte PaletteIndexOffset;
+    public byte PaletteCycleStart;
+    public ushort PaletteCycleLength;
     public bool Index0Transparent;
     public float Depth;
     public int Sequence;

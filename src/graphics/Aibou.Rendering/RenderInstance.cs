@@ -24,4 +24,7 @@ public struct RenderInstance
 
     /// <summary>Head-bone right direction; zero uses the mesh's world right.</summary>
     public Vector3 HeadRight;
+
+    /// <summary>Per-character SDF face light direction; zero uses the scene's directional sunlight.</summary>
+    public Vector3 FaceLightDirectionOverride { get; set; }
 }
