@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace Aibou.Rendering.Lighting;
+namespace Aibou.Rendering.Passes;
 
 /// <summary>
 /// Root-constant payload for the fullscreen specular IBL octahedral strip bake pass (8 DWORDs).

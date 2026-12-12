@@ -1,7 +1,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 
-namespace Aibou.Rendering.Lighting;
+namespace Aibou.Rendering.Passes;
 
 /// <summary>
 /// Root-constant payload for the half-resolution Ground Truth Ambient Occlusion pass (24 DWORDs).

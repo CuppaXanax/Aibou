@@ -1,7 +1,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 
-namespace Aibou.Rendering.Lighting;
+namespace Aibou.Rendering.Passes;
 
 /// <summary>CPU layout of the screen-space outline shader root constants.</summary>
 [StructLayout(LayoutKind.Sequential)]

@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace Aibou.Rendering.Lighting;
+namespace Aibou.Rendering.Passes;
 
 /// <summary>
 /// Root-constant payload for the post-process tone-mapping pass (16 DWORDs).

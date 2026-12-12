@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace Aibou.Rendering.Lighting;
+namespace Aibou.Rendering.Passes;
 
 /// <summary>Four-DWORD payload for an individual bloom pyramid draw.</summary>
 [StructLayout(LayoutKind.Sequential)]

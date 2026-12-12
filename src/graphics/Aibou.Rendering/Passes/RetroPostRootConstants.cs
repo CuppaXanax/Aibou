@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace Aibou.Rendering.Lighting;
+namespace Aibou.Rendering.Passes;
 
 /// <summary>Eight-DWORD retro post-process constant payload.</summary>
 [StructLayout(LayoutKind.Sequential)]

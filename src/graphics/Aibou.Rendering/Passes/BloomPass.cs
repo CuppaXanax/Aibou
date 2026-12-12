@@ -7,7 +7,6 @@ using Aibou.Content.Assets;
 using Aibou.Core;
 using Aibou.Core.Hosting;
 using Aibou.Core.Math;
-using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
