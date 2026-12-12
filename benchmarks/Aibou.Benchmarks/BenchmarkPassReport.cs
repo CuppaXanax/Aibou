@@ -12,6 +12,7 @@ internal readonly struct BenchmarkWindowMetrics
     public double AvgFenceWaitMs { get; init; }
     public double AvgGpuMs { get; init; }
     public double P99GpuMs { get; init; }
+    public double MaxGpuMs { get; init; }
     public int MaxDrawsDropped { get; init; }
     public int MaxSkinnedDrawsDropped { get; init; }
     public ulong LastFrameUploadBytes { get; init; }
@@ -84,6 +85,7 @@ internal static class BenchmarkPassReport
             AvgFenceWaitMs = fenceWaitSum / MeasuredFrames,
             AvgGpuMs = gpuSum / MeasuredFrames,
             P99GpuMs = gpuSamples[p99Idx],
+            MaxGpuMs = gpuSamples[MeasuredFrames - 1],
             MaxDrawsDropped = maxDrawsDropped,
             MaxSkinnedDrawsDropped = maxSkinnedDropped,
             LastFrameUploadBytes = uploadBytes,

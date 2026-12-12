@@ -80,7 +80,13 @@ public static class Program
         }
         if (args.Contains("--eve-fleet-window"))
         {
-            EveFleetBenchmarkRunner.RunWindowed();
+            int ships = 25_000;
+            int idx = Array.IndexOf(args, "--eve-fleet-window");
+            if (idx >= 0 && idx + 1 < args.Length && int.TryParse(args[idx + 1], out int parsed) && parsed > 0)
+            {
+                ships = parsed;
+            }
+            EveFleetBenchmarkRunner.RunWindowed(ships);
             return;
         }
         if (args.Contains("--eve-fleet"))
