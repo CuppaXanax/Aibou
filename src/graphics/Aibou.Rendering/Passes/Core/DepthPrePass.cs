@@ -47,23 +47,38 @@ internal sealed class DepthPrePass(RendererOptions options) : IRenderPass
         ctx.Renderer.Draws.BindMainLightingTextures(cmd, default, default, default);
         var depth = ctx.GetTexture(_depth);
         var copy = ctx.GetTexture(_copy);
-        ReadOnlySpan<RhiTextureHandle> targets = [copy];
-        cmd.SetRenderTargets(targets, depth);
-        if (!ctx.Scene.PreserveMainDepthStencil)
-            cmd.ClearDepthStencil(depth, 1.0f, 0);
-        cmd.ClearRenderTarget(copy, new Color4(100000f, 0f, 0f, 0f));
-        DrawViews(ctx, excludeHair: false);
-
         var depthNoHair = ctx.GetTexture(_depthNoHair);
         var copyNoHair = ctx.GetTexture(_copyNoHair);
-        ReadOnlySpan<RhiTextureHandle> noHairTargets = [copyNoHair];
-        cmd.SetRenderTargets(noHairTargets, depthNoHair);
+        bool hasEyeOverlay = ctx.Renderer.Draws.HasVisibleEyesThroughHairOverlay(ctx.Scene);
         cmd.ClearDepthStencil(depthNoHair, 1.0f, 0);
         cmd.ClearRenderTarget(copyNoHair, new Color4(100000f, 0f, 0f, 0f));
-        DrawViews(ctx, excludeHair: true);
+        if (!ctx.Scene.PreserveMainDepthStencil)
+            cmd.ClearDepthStencil(depth, 1.0f, 0);
+
+        if (hasEyeOverlay)
+        {
+            ReadOnlySpan<RhiTextureHandle> noHairTargets = [copyNoHair];
+            cmd.SetRenderTargets(noHairTargets, depth);
+            DrawViews(ctx, excludeHair: true);
+
+            Span<RhiResourceBarrier> barriers = stackalloc RhiResourceBarrier[2];
+            barriers[0] = RhiResourceBarrier.Transition(copyNoHair, RhiResourceState.RenderTarget, RhiResourceState.CopySource);
+            barriers[1] = RhiResourceBarrier.Transition(copy, RhiResourceState.RenderTarget, RhiResourceState.CopyDest);
+            cmd.ResourceBarrier(barriers);
+            cmd.CopyTexture(copy, copyNoHair);
+            barriers[0] = RhiResourceBarrier.Transition(copyNoHair, RhiResourceState.CopySource, RhiResourceState.RenderTarget);
+            barriers[1] = RhiResourceBarrier.Transition(copy, RhiResourceState.CopyDest, RhiResourceState.RenderTarget);
+            cmd.ResourceBarrier(barriers);
+        }
+
+        ReadOnlySpan<RhiTextureHandle> targets = [copy];
+        cmd.SetRenderTargets(targets, depth);
+        if (!hasEyeOverlay)
+            cmd.ClearRenderTarget(copy, new Color4(100000f, 0f, 0f, 0f));
+        DrawViews(ctx, excludeHair: false, hairOnly: hasEyeOverlay);
     }
 
-    private void DrawViews(RenderGraphContext ctx, bool excludeHair)
+    private void DrawViews(RenderGraphContext ctx, bool excludeHair, bool hairOnly = false)
     {
         var cmd = ctx.CommandList;
         uint w = options.RenderWidth;
@@ -73,7 +88,8 @@ internal sealed class DepthPrePass(RendererOptions options) : IRenderPass
             var view = RenderView.FromCamera(in ctx.Scene.Camera);
             cmd.SetViewport(new RhiViewport(0, 0, w, h));
             cmd.SetScissor(new RhiScissorRect(0, 0, (int)w, (int)h));
-            ctx.Renderer.Draws.ExecuteViewDraws(ctx, in view, 1u, shadowOnly: false, depthPrePass: true, excludeHairDepth: excludeHair);
+            ctx.Renderer.Draws.ExecuteViewDraws(ctx, in view, 1u, shadowOnly: false, depthPrePass: true,
+                excludeHairDepth: excludeHair, hairOnly: hairOnly);
             return;
         }
         for (int v = 0; v < System.Math.Min(ctx.Scene.ViewCount, RenderScene.MaxViews); v++)
@@ -84,7 +100,8 @@ internal sealed class DepthPrePass(RendererOptions options) : IRenderPass
             cmd.SetViewport(in vp);
             cmd.SetScissor(new RhiScissorRect((int)vp.X, (int)vp.Y,
                 (int)(vp.X + vp.Width), (int)(vp.Y + vp.Height)));
-            ctx.Renderer.Draws.ExecuteViewDraws(ctx, in view, 1u << v, shadowOnly: false, depthPrePass: true, excludeHairDepth: excludeHair);
+            ctx.Renderer.Draws.ExecuteViewDraws(ctx, in view, 1u << v, shadowOnly: false, depthPrePass: true,
+                excludeHairDepth: excludeHair, hairOnly: hairOnly);
         }
     }
 }

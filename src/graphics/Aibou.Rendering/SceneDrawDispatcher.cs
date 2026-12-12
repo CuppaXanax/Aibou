@@ -251,6 +251,45 @@ internal sealed class SceneDrawDispatcher : IDisposable
         return false;
     }
 
+    internal bool HasVisibleEyesThroughHairOverlay(RenderScene scene) =>
+        HasOptInMaterial(scene, MaterialDrawFlags.EyesThroughHairOverlay, opaqueOnly: false);
+
+    internal bool HasHairShadowCasters(RenderScene scene) =>
+        HasOptInMaterial(scene, MaterialDrawFlags.HairShadowCaster);
+
+    internal bool HasOutlines(RenderScene scene)
+    {
+        if (_content is null || _materialRegistry is null) return false;
+        var instances = scene.GetInstancesSpan();
+        for (int i = 0; i < instances.Length; i++)
+        {
+            ref readonly var inst = ref instances[i];
+            if (!inst.Active || inst.ViewMask == 0) continue;
+            if (!_content.TryGetMaterial(inst.Material, out var material) || material is null) continue;
+            var mat = _materialRegistry.Resolve(inst.Material, material);
+            if (mat.RenderState.BlendMode == RhiBlendMode.Opaque && mat.Params.Npr.W > 0.0001f)
+                return true;
+        }
+        return false;
+    }
+
+    private bool HasOptInMaterial(RenderScene scene, MaterialDrawFlags flag, bool opaqueOnly = true)
+    {
+        if (_content is null || _materialRegistry is null) return false;
+        var instances = scene.GetInstancesSpan();
+        for (int i = 0; i < instances.Length; i++)
+        {
+            ref readonly var inst = ref instances[i];
+            if (!inst.Active || inst.ViewMask == 0) continue;
+            if (!_content.TryGetMaterial(inst.Material, out var material) || material is null) continue;
+            var mat = _materialRegistry.Resolve(inst.Material, material);
+            if ((!opaqueOnly || mat.RenderState.BlendMode == RhiBlendMode.Opaque) &&
+                (mat.DrawFlags & (uint)flag) != 0)
+                return true;
+        }
+        return false;
+    }
+
     internal void SetTransparentRenderTargets(IRhiCommandList cmd, RhiTextureHandle hdrColor, RhiTextureHandle depth)
     {
         _mrtScratch[0] = hdrColor;
@@ -263,7 +302,7 @@ internal sealed class SceneDrawDispatcher : IDisposable
         ExecuteViewDraws(ctx, in view, viewBit: uint.MaxValue, shadowOnly: shadowOnly);
     }
 
-    internal void ExecuteViewDraws(RenderGraphContext ctx, in RenderView view, uint viewBit, bool shadowOnly, bool depthPrePass = false, bool hairShadowOnly = false, bool excludeHairDepth = false)
+    internal void ExecuteViewDraws(RenderGraphContext ctx, in RenderView view, uint viewBit, bool shadowOnly, bool depthPrePass = false, bool hairShadowOnly = false, bool excludeHairDepth = false, bool hairOnly = false)
     {
         var cmd = ctx.CommandList;
         bool useStencil = !shadowOnly && (view.Flags & RenderViewFlags.StencilTestEqual) != 0;
@@ -281,6 +320,7 @@ internal sealed class SceneDrawDispatcher : IDisposable
         if (_content is null) return;
 
         uint cullMask = view.CullMask == 0 ? uint.MaxValue : view.CullMask;
+        FrustumPlanes frustum = FrustumPlanes.FromViewProjection(in view.ViewProj);
         bool noMotion = (view.Flags & RenderViewFlags.NoMotionVectors) != 0;
         RhiPipelineHandle activePipeline = RhiPipelineHandle.Invalid;
 
@@ -300,14 +340,15 @@ internal sealed class SceneDrawDispatcher : IDisposable
 
             MaterialInstance? matInst = _materialRegistry?.Resolve(inst.Material, mat);
             if (hairShadowOnly && (matInst is null || !matInst.CastsHairShadow)) continue;
-            if (excludeHairDepth && matInst is not null &&
-                (matInst.CastsHairShadow || matInst.RenderState.StencilPreset == RenderStateKey.StencilPresetWrite))
-                continue;
+            bool isHair = matInst is not null &&
+                (matInst.CastsHairShadow || matInst.RenderState.StencilPreset == RenderStateKey.StencilPresetWrite);
+            if ((excludeHairDepth && isHair) || (hairOnly && !isHair)) continue;
             if (!shadowOnly && matInst is not null && matInst.RenderState.BlendMode != RhiBlendMode.Opaque)
             {
                 // AlphaBlend / Additive materials are rendered in TransparentForwardPass.
                 continue;
             }
+            if (!IntersectsMesh(in frustum, mesh, in inst, matInst)) continue;
 
             if (_frameDrawCursor >= _maxDrawsPerFrame)
             {
@@ -940,8 +981,6 @@ internal sealed class SceneDrawDispatcher : IDisposable
         var instances = ctx.Scene.GetInstancesSpan();
 
         ref readonly var cascades = ref _lightingBuilder.Cascades;
-        Matrix4x4 lightView = cascades.LightView;
-
         for (int c = 0; c < 4; c++)
         {
             uint ox = (uint)(c & 1) * tileSize;
@@ -956,20 +995,7 @@ internal sealed class SceneDrawDispatcher : IDisposable
                 2 => cascades.ViewProj2,
                 _ => cascades.ViewProj3
             };
-            Vector4 boundsXY = c switch
-            {
-                0 => cascades.BoundsXY0,
-                1 => cascades.BoundsXY1,
-                2 => cascades.BoundsXY2,
-                _ => cascades.BoundsXY3
-            };
-            float farZ = c switch
-            {
-                0 => cascades.FarZ.X,
-                1 => cascades.FarZ.Y,
-                2 => cascades.FarZ.Z,
-                _ => cascades.FarZ.W
-            };
+            FrustumPlanes frustum = FrustumPlanes.FromViewProjection(in cascadeVp);
             Matrix4x4 transposedVp = Matrix4x4.Transpose(cascadeVp);
 
             for (int i = 0; i < instances.Length; i++)
@@ -979,22 +1005,7 @@ internal sealed class SceneDrawDispatcher : IDisposable
                 if (!_content.TryGetMesh(inst.Mesh, out var mesh) || mesh is null) continue;
                 if (!_content.TryGetMaterial(inst.Material, out var mat) || mat is null) continue;
 
-                // Light-space sphere culling against this cascade's orthographic bounds
-                Vector3 boundsCenter = mesh.Bounds.Center;
-                float boundsRadius = mesh.Bounds.Extents.Length();
-                if (boundsRadius > 0.0f)
-                {
-                    Vector3 centerWorld = Vector3.Transform(boundsCenter, inst.WorldMatrix);
-                    float maxScale = ComputeMaxAxisScale(in inst.WorldMatrix);
-                    float worldRadius = boundsRadius * maxScale;
-                    Vector3 lc = Vector3.Transform(centerWorld, lightView);
-                    if (lc.X + worldRadius < boundsXY.X || lc.X - worldRadius > boundsXY.Y ||
-                        lc.Y + worldRadius < boundsXY.Z || lc.Y - worldRadius > boundsXY.W ||
-                        lc.Z + worldRadius < farZ)
-                    {
-                        continue;
-                    }
-                }
+                if (!IntersectsMesh(in frustum, mesh, in inst, null)) continue;
 
                 if (_frameDrawCursor >= _maxDrawsPerFrame)
                 {
@@ -1325,6 +1336,20 @@ internal sealed class SceneDrawDispatcher : IDisposable
         float sy = MathF.Sqrt(m.M21 * m.M21 + m.M22 * m.M22 + m.M23 * m.M23);
         float sz = MathF.Sqrt(m.M31 * m.M31 + m.M32 * m.M32 + m.M33 * m.M33);
         return System.Math.Max(sx, System.Math.Max(sy, sz));
+    }
+
+    private static bool IntersectsMesh(in FrustumPlanes frustum, AibouMesh mesh,
+        in RenderInstance inst, MaterialInstance? material)
+    {
+        // Meshes without bounds are common in synthetic scenes; never reject them.
+        float radius = mesh.Bounds.Extents.Length();
+        if (radius <= 0f) return true;
+        float scale = ComputeMaxAxisScale(in inst.WorldMatrix);
+        float margin = material is not null ? material.Params.Npr.W * scale : 0f;
+        if (inst.Deformation.IsValid || mesh.MorphTargets.Length > 0)
+            radius *= 1.25f;
+        Vector3 center = Vector3.Transform(mesh.Bounds.Center, inst.WorldMatrix);
+        return frustum.IntersectsSphere(center, radius * scale + margin);
     }
 
     internal void SetMainRenderTargets(

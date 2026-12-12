@@ -42,7 +42,10 @@ internal sealed class OutlinePass : IRenderPass
 
     /// <summary>Draws opted-in opaque meshes into the HDR target.</summary>
     /// <param name="ctx">The graph context.</param>
-    public void Execute(RenderGraphContext ctx) =>
+    public void Execute(RenderGraphContext ctx)
+    {
+        if (!ctx.Renderer.Draws.HasOutlines(ctx.Scene)) return;
         ctx.Renderer.Draws.ExecuteOutlineDraws(ctx, ctx.GetTexture(_hdrColor), ctx.GetTexture(_motionVectors),
             ctx.GetTexture(_indirectColor), ctx.GetTexture(_normalDepth), ctx.GetTexture(_sceneDepth));
+    }
 }
