@@ -25,6 +25,11 @@ public sealed class CompositeShaderSourceProvider : IShaderSourceProvider
     }
 
     /// <summary>
+    /// Gets the ordered providers currently active in the lookup chain.
+    /// </summary>
+    public IReadOnlyList<IShaderSourceProvider> Providers => _providers;
+
+    /// <summary>
     /// Appends a fallback provider to the end of the lookup chain.
     /// </summary>
     public void Append(IShaderSourceProvider provider)
@@ -32,6 +37,20 @@ public sealed class CompositeShaderSourceProvider : IShaderSourceProvider
         ArgumentNullException.ThrowIfNull(provider);
         _providers.Add(provider);
     }
+
+    /// <summary>
+    /// Removes the specified provider from the lookup chain.
+    /// </summary>
+    public bool Remove(IShaderSourceProvider provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        return _providers.Remove(provider);
+    }
+
+    /// <summary>
+    /// Removes all providers from the lookup chain.
+    /// </summary>
+    public void Clear() => _providers.Clear();
 
     /// <inheritdoc />
     public bool TryReadSource(string logicalPath, out string source)

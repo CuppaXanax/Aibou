@@ -66,6 +66,11 @@ public sealed class RendererOptions
     public bool UseDefault3DPasses { get; set; } = true;
 
     /// <summary>
+    /// Gets or sets whether the engine's built-in generated shader source provider and default surface templates are registered in <see cref="Shaders.ShaderLibrary"/>.
+    /// </summary>
+    public bool IncludeBuiltInShaders { get; set; } = true;
+
+    /// <summary>
     /// Gets or sets an optional clear color used by <see cref="Passes.BackBufferClearPass"/> when <see cref="UseDefault3DPasses"/> is <c>false</c>.
     /// </summary>
     public Aibou.Core.Math.Color4? ClearColor { get; set; }

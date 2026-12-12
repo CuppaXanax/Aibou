@@ -483,6 +483,24 @@ public sealed class MaterialShaderTests
         }
     }
 
+    [Fact]
+    public void ShaderLibrary_IncludeBuiltInShadersFalse_And_RemoveBuiltIns_DisablesFallback()
+    {
+        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions { Bridge = new NullWebGpuBridge() });
+        var compiler = new PrecompiledWgslShaderCompiler();
+
+        var stripped = new ShaderLibrary(device, compiler, extraProvider: null, includeBuiltInShaders: false);
+        Assert.Null(stripped.BuiltInSources);
+        Assert.False(stripped.SourceProvider.TryReadSource(BuiltInShaders.PostProcessHlslPath, out _));
+        Assert.Null(stripped.GetAsset(1));
+
+        var withBuiltIns = new ShaderLibrary(device, compiler);
+        Assert.NotNull(withBuiltIns.BuiltInSources);
+        Assert.True(withBuiltIns.SourceProvider.TryReadSource(BuiltInShaders.PostProcessHlslPath, out _));
+        Assert.True(withBuiltIns.SourceProvider.Remove(withBuiltIns.BuiltInSources!));
+        Assert.False(withBuiltIns.SourceProvider.TryReadSource(BuiltInShaders.PostProcessHlslPath, out _));
+    }
+
     private static int CountOccurrences(string haystack, string needle)
     {
         int count = 0;

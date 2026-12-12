@@ -43,6 +43,12 @@ public sealed class ShaderLibrary
     public InMemoryShaderSourceProvider InMemorySources { get; }
 
     /// <summary>
+    /// Gets the built-in generated shader source provider, or <see langword="null"/> when created with <c>includeBuiltInShaders: false</c>.
+    /// Pass this instance to <see cref="CompositeShaderSourceProvider.Remove"/> to disable built-in shader fallback at runtime.
+    /// </summary>
+    public IShaderSourceProvider? BuiltInSources { get; }
+
+    /// <summary>
     /// Gets the composite source provider used by the preprocessor.
     /// </summary>
     public CompositeShaderSourceProvider SourceProvider { get; }
@@ -63,27 +69,41 @@ public sealed class ShaderLibrary
     public PipelineVariantCache Pipelines { get; }
 
     /// <summary>
-    /// Initializes a new <see cref="ShaderLibrary"/> and registers the built-in <c>Standard</c>, <c>MToon</c>, and <c>Unlit</c> shader assets.
+    /// Initializes a new <see cref="ShaderLibrary"/> and optionally registers the built-in <c>Standard</c>, <c>MToon</c>, and <c>Unlit</c> shader assets.
     /// </summary>
-    public ShaderLibrary(IRhiDevice device, IShaderCompiler compiler, IShaderSourceProvider? extraProvider = null)
+    public ShaderLibrary(
+        IRhiDevice device,
+        IShaderCompiler compiler,
+        IShaderSourceProvider? extraProvider = null,
+        bool includeBuiltInShaders = true)
     {
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(compiler);
 
         InMemorySources = new InMemoryShaderSourceProvider();
-        var generated = new Aibou.Shaders.Generated.GeneratedShaderSourceProvider();
-        SourceProvider = extraProvider is not null
-            ? new CompositeShaderSourceProvider(InMemorySources, extraProvider, generated)
-            : new CompositeShaderSourceProvider(InMemorySources, generated);
+        SourceProvider = new CompositeShaderSourceProvider(InMemorySources);
+        if (extraProvider is not null)
+        {
+            SourceProvider.Append(extraProvider);
+        }
+
+        if (includeBuiltInShaders)
+        {
+            BuiltInSources = new Aibou.Shaders.Generated.GeneratedShaderSourceProvider();
+            SourceProvider.Append(BuiltInSources);
+        }
 
         Preprocessor = new ShaderPreprocessor(SourceProvider);
         bool isWebGpu = string.Equals(device.BackendName, "WebGPU", StringComparison.OrdinalIgnoreCase);
         VariantCache = new ShaderVariantCache(compiler, Preprocessor, SourceProvider, GetAsset, isWebGpu);
         Pipelines = new PipelineVariantCache(device, VariantCache, GetAsset);
 
-        RegisterShaderGraph(BuiltInShaderGraphs.StandardPbr(), ShadingModelId.Pbr);
-        RegisterShaderGraph(BuiltInShaderGraphs.MToon(), ShadingModelId.MToon);
-        RegisterShaderGraph(BuiltInShaderGraphs.Unlit(), ShadingModelId.Unlit);
+        if (includeBuiltInShaders)
+        {
+            RegisterShaderGraph(BuiltInShaderGraphs.StandardPbr(), ShadingModelId.Pbr);
+            RegisterShaderGraph(BuiltInShaderGraphs.MToon(), ShadingModelId.MToon);
+            RegisterShaderGraph(BuiltInShaderGraphs.Unlit(), ShadingModelId.Unlit);
+        }
     }
 
     /// <summary>

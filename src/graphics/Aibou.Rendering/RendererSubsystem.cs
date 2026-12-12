@@ -126,7 +126,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
 
         if (_compiler is not null)
         {
-            _shaderLibrary = new ShaderLibrary(_device, _compiler, shaderSourceOverride);
+            _shaderLibrary = new ShaderLibrary(_device, _compiler, shaderSourceOverride, _options.IncludeBuiltInShaders);
             _materialRegistry = new MaterialRegistry(_shaderLibrary);
         }
     }
