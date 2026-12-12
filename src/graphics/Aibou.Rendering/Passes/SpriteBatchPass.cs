@@ -12,6 +12,7 @@ namespace Aibou.Rendering.Passes;
 /// </summary>
 public sealed class SpriteBatchPass : IRenderPass, IDisposable
 {
+    private readonly IRhiDevice _device;
     private readonly QuadBatcher _batcher;
     private readonly SpriteBatch _spriteBatch;
     private readonly IShaderSourceProvider? _sources;
@@ -47,7 +48,7 @@ public sealed class SpriteBatchPass : IRenderPass, IDisposable
     /// </summary>
     /// <param name="device">The RHI device.</param>
     /// <param name="spriteBatch">The <see cref="SpriteBatch"/> rendered by this pass.</param>
-    /// <param name="compiler">Optional shader compiler; defaults to <see cref="PrecompiledWgslShaderCompiler"/> on WebGPU.</param>
+    /// <param name="compiler">Shader compiler registered by the graphics backend.</param>
     /// <param name="sources">Optional shader source provider override.</param>
     /// <param name="targetTextureName">Logical <see cref="RenderGraph"/> texture name to render into (default <c>"BackBuffer"</c>).</param>
     /// <param name="targetWidth">Optional virtual render target width in pixels (0 uses the renderer backbuffer width).</param>
@@ -70,6 +71,7 @@ public sealed class SpriteBatchPass : IRenderPass, IDisposable
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(spriteBatch);
         ArgumentException.ThrowIfNullOrWhiteSpace(targetTextureName);
+        _device = device;
         _spriteBatch = spriteBatch;
         _sources = sources;
         _targetTextureName = targetTextureName;
@@ -79,9 +81,7 @@ public sealed class SpriteBatchPass : IRenderPass, IDisposable
         _clearColor = clearColor;
         _stage = stage ?? (RenderPassStage)((int)RenderPassStage.Overlay - 50);
         IShaderCompiler resolvedCompiler = compiler
-            ?? (device.BackendName == "WebGPU"
-                ? new PrecompiledWgslShaderCompiler()
-                : throw new ArgumentNullException(nameof(compiler), "An IShaderCompiler is required for SpriteBatchPass."));
+            ?? throw new ArgumentNullException(nameof(compiler), "An IShaderCompiler is required for SpriteBatchPass.");
         _batcher = new QuadBatcher(device, resolvedCompiler, spriteBatch.MaxSprites);
     }
 
@@ -147,7 +147,7 @@ public sealed class SpriteBatchPass : IRenderPass, IDisposable
             _batcher.EnsureInitialized(
                 "AibouSpriteVS",
                 "AibouSpritePS",
-                spriteHlsl,
+                BuiltInShaders.SelectSource(_device, spriteHlsl, BuiltInShaders.SpriteBatchWgsl),
                 "SpriteVS",
                 "SpritePS",
                 "SpriteBatch");

@@ -53,7 +53,7 @@ internal sealed class ShadowMapPass(uint cascadeSize) : IRenderPass, IDisposable
         }
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         var vertexLayout = ScenePipelineVertexLayout.Create();
-        var shadowVs = compiler.Compile(new ShaderCompileRequest("AibouShadowVS", source, "ShadowVS", ShaderStage.Vertex));
+        var shadowVs = compiler.Compile(new ShaderCompileRequest("AibouShadowVS", BuiltInShaders.SelectSource(device, source, BuiltInShaders.ShadowCasterWgsl), "ShadowVS", ShaderStage.Vertex));
         var old__shadowPipeline = _shadowPipeline;
             _shadowPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
             {

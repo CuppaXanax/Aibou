@@ -58,8 +58,8 @@ internal sealed class FxaaPass(RendererOptions options, RhiFormat outputFormat) 
         var old_fxaaPipeline = _fxaaPipeline;
         string fxaaSource = renderer.ShaderLibrary!.SourceProvider.TryReadSource("Hlsl/Passes/Fxaa.hlsl", out string fxaaHlsl)
             ? fxaaHlsl : throw new InvalidOperationException("The generated FXAA shader is missing.");
-        var fxaaVs = compiler.Compile(new ShaderCompileRequest("AibouFxaaVS", fxaaSource, "FxaaVS", ShaderStage.Vertex));
-        var fxaaPs = compiler.Compile(new ShaderCompileRequest("AibouFxaaPS", fxaaSource, "FxaaPS", ShaderStage.Pixel));
+        var fxaaVs = compiler.Compile(new ShaderCompileRequest("AibouFxaaVS", BuiltInShaders.SelectSource(device, fxaaSource, global::Aibou.Rendering.Shaders.BuiltIn.FxaaShader.Wgsl), "FxaaVS", ShaderStage.Vertex));
+        var fxaaPs = compiler.Compile(new ShaderCompileRequest("AibouFxaaPS", BuiltInShaders.SelectSource(device, fxaaSource, global::Aibou.Rendering.Shaders.BuiltIn.FxaaShader.Wgsl), "FxaaPS", ShaderStage.Pixel));
             _fxaaPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
             {
                 VertexShaderBytecode = fxaaVs.Bytecode,

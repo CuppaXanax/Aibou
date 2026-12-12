@@ -65,8 +65,8 @@ internal sealed class ReflectiveShadowMapPass(uint size) : IRenderPass, IDisposa
         }
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         var vertexLayout = ScenePipelineVertexLayout.Create();
-        var rsmVs = compiler.Compile(new ShaderCompileRequest("AibouRsmVS", source, "RsmVS", ShaderStage.Vertex));
-        var rsmPs = compiler.Compile(new ShaderCompileRequest("AibouRsmPS", source, "RsmPS", ShaderStage.Pixel));
+        var rsmVs = compiler.Compile(new ShaderCompileRequest("AibouRsmVS", BuiltInShaders.SelectSource(device, source, BuiltInShaders.RsmCasterWgsl), "RsmVS", ShaderStage.Vertex));
+        var rsmPs = compiler.Compile(new ShaderCompileRequest("AibouRsmPS", BuiltInShaders.SelectSource(device, source, BuiltInShaders.RsmCasterWgsl), "RsmPS", ShaderStage.Pixel));
         var old__rsmPipeline = _rsmPipeline;
             _rsmPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
             {

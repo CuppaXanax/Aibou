@@ -85,8 +85,8 @@ internal sealed class ProbeGiUpdatePass(RendererSubsystem renderer) : IRenderPas
         string lightingSrc = renderer.ShaderLibrary is not null &&
             renderer.ShaderLibrary.SourceProvider.TryReadSource(BuiltInShaders.LightingHlslPath, out string resolvedLighting)
                 ? resolvedLighting : BuiltInShaders.LightingHlsl;
-        var lightingVs = compiler.Compile(new ShaderCompileRequest("AibouLightingVS", lightingSrc, "LightingVS", ShaderStage.Vertex));
-        var giUpdatePs = compiler.Compile(new ShaderCompileRequest("AibouGiUpdatePS", lightingSrc, "GiUpdatePS", ShaderStage.Pixel));
+        var lightingVs = compiler.Compile(new ShaderCompileRequest("AibouLightingVS", BuiltInShaders.SelectSource(device, lightingSrc, BuiltInShaders.LightingWgsl), "LightingVS", ShaderStage.Vertex));
+        var giUpdatePs = compiler.Compile(new ShaderCompileRequest("AibouGiUpdatePS", BuiltInShaders.SelectSource(device, lightingSrc, BuiltInShaders.LightingWgsl), "GiUpdatePS", ShaderStage.Pixel));
         _giUpdatePipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {
             VertexShaderBytecode = lightingVs.Bytecode,

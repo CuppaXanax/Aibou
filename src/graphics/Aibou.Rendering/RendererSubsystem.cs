@@ -88,7 +88,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
     {
         _options = options;
         _device = device;
-        _compiler = compiler ?? (device.BackendName == "WebGPU" ? new PrecompiledWgslShaderCompiler() : null);
+        _compiler = compiler;
         _content = content;
         int sceneCapacity = options.UseDefault3DPasses ? options.MaxSceneInstances : 1;
         Scene = new RenderScene(sceneCapacity);
@@ -209,16 +209,16 @@ public sealed class RendererSubsystem : IEngineSubsystem
         {
             if (customMainHlslSource is not null)
             {
-                _compiler.Compile(new ShaderCompileRequest("AibouMainVS", customMainHlslSource, "MainVS", ShaderStage.Vertex));
-                _compiler.Compile(new ShaderCompileRequest("AibouMainPS", customMainHlslSource, "MainPS", ShaderStage.Pixel));
-                _compiler.Compile(new ShaderCompileRequest("AibouShadowVS", customMainHlslSource, "ShadowVS", ShaderStage.Vertex));
-                _compiler.Compile(new ShaderCompileRequest("AibouRsmVS", customMainHlslSource, "RsmVS", ShaderStage.Vertex));
-                _compiler.Compile(new ShaderCompileRequest("AibouRsmPS", customMainHlslSource, "RsmPS", ShaderStage.Pixel));
+                _compiler.Compile(new ShaderCompileRequest("AibouMainVS", BuiltInShaders.SelectSource(_device, customMainHlslSource, BuiltInShaders.MainSceneWgsl), "MainVS", ShaderStage.Vertex));
+                _compiler.Compile(new ShaderCompileRequest("AibouMainPS", BuiltInShaders.SelectSource(_device, customMainHlslSource, BuiltInShaders.MainSceneWgsl), "MainPS", ShaderStage.Pixel));
+                _compiler.Compile(new ShaderCompileRequest("AibouShadowVS", BuiltInShaders.SelectSource(_device, customMainHlslSource, BuiltInShaders.ShadowCasterWgsl), "ShadowVS", ShaderStage.Vertex));
+                _compiler.Compile(new ShaderCompileRequest("AibouRsmVS", BuiltInShaders.SelectSource(_device, customMainHlslSource, BuiltInShaders.RsmCasterWgsl), "RsmVS", ShaderStage.Vertex));
+                _compiler.Compile(new ShaderCompileRequest("AibouRsmPS", BuiltInShaders.SelectSource(_device, customMainHlslSource, BuiltInShaders.RsmCasterWgsl), "RsmPS", ShaderStage.Pixel));
             }
             if (customPostHlslSource is not null)
             {
-                _compiler.Compile(new ShaderCompileRequest("AibouPostVS", customPostHlslSource, "PostVS", ShaderStage.Vertex));
-                _compiler.Compile(new ShaderCompileRequest("AibouPostPS", customPostHlslSource, "PostPS", ShaderStage.Pixel));
+                _compiler.Compile(new ShaderCompileRequest("AibouPostVS", BuiltInShaders.SelectSource(_device, customPostHlslSource, BuiltInShaders.PostProcessWgsl), "PostVS", ShaderStage.Vertex));
+                _compiler.Compile(new ShaderCompileRequest("AibouPostPS", BuiltInShaders.SelectSource(_device, customPostHlslSource, BuiltInShaders.PostProcessWgsl), "PostPS", ShaderStage.Pixel));
             }
         }
 

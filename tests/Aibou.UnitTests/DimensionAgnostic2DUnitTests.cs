@@ -1,3 +1,4 @@
+using Aibou.Rhi.WebGpu;
 using System.Numerics;
 using System.Text;
 using Aibou.Abstractions;
@@ -142,11 +143,13 @@ public sealed class DimensionAgnostic2DUnitTests
     }
 
     [Fact]
-    public void PrecompiledWgslShaderCompiler_LoadsGeneratedAibouSpriteWgsl()
+    public void PrecompiledWgslShaderCompiler_EncodesProvidedSpriteWgsl()
     {
         var compiler = new PrecompiledWgslShaderCompiler();
-        ShaderCompileResult vs = compiler.Compile(new ShaderCompileRequest("AibouSpriteVS", BuiltInShaders.SpriteBatchHlsl, "SpriteVS", ShaderStage.Vertex));
-        ShaderCompileResult ps = compiler.Compile(new ShaderCompileRequest("AibouSpritePS", BuiltInShaders.SpriteBatchHlsl, "SpritePS", ShaderStage.Pixel));
+        ShaderCompileResult vs = compiler.Compile(new ShaderCompileRequest("AibouSpriteVS", BuiltInShaders.SpriteBatchWgsl, "SpriteVS", ShaderStage.Vertex));
+        ShaderCompileResult ps = compiler.Compile(new ShaderCompileRequest("AibouSpritePS", BuiltInShaders.SpriteBatchWgsl, "SpritePS", ShaderStage.Pixel));
+        Assert.Throws<ArgumentException>(() => compiler.Compile(new ShaderCompileRequest("Empty", "", "Main", ShaderStage.Vertex)));
+        Assert.Throws<ArgumentException>(() => compiler.Compile(new ShaderCompileRequest("WrongLanguage", BuiltInShaders.SpriteBatchHlsl, "SpriteVS", ShaderStage.Vertex)));
 
         Assert.NotEmpty(vs.Bytecode);
         Assert.NotEmpty(ps.Bytecode);

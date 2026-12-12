@@ -14,6 +14,7 @@ namespace Aibou.Rendering.Passes;
 /// </summary>
 public sealed class UiOverlayPass : IRenderPass, IDisposable
 {
+    private readonly IRhiDevice _device;
     /// <summary>
     /// Gets the maximum number of 2D quads that can be queued in a single frame.
     /// </summary>
@@ -62,11 +63,10 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
     public UiOverlayPass(IRhiDevice device, IShaderCompiler? compiler = null, IShaderSourceProvider? sources = null)
     {
         ArgumentNullException.ThrowIfNull(device);
+        _device = device;
         _sources = sources;
         IShaderCompiler resolvedCompiler = compiler
-            ?? (device.BackendName == "WebGPU"
-                ? new PrecompiledWgslShaderCompiler()
-                : throw new ArgumentNullException(nameof(compiler), "An IShaderCompiler is required for UiOverlayPass."));
+            ?? throw new ArgumentNullException(nameof(compiler), "An IShaderCompiler is required for UiOverlayPass.");
         _batcher = new QuadBatcher(device, resolvedCompiler, MaxQuads);
     }
 
@@ -167,7 +167,7 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
             _batcher.EnsureInitialized(
                 "AibouUiVS",
                 "AibouUiPS",
-                uiHlsl,
+                BuiltInShaders.SelectSource(_device, uiHlsl, BuiltInShaders.UiOverlayWgsl),
                 "UiVS",
                 "UiPS",
                 "UiOverlay");

@@ -173,7 +173,7 @@ public sealed class ShaderGraphTests
         }
         foreach (ShaderNodeKind kind in Enum.GetValues<ShaderNodeKind>())
         {
-            if (kind is ShaderNodeKind.AffineUv0 or ShaderNodeKind.SampleN64ThreePoint) continue;
+            if (kind is ShaderNodeKind.AffineUv0 or ShaderNodeKind.SampleThreePoint) continue;
             Assert.Contains(kind, used);
         }
 
@@ -223,13 +223,13 @@ public sealed class ShaderGraphTests
     public void RetroGraph_EmitsAffineUvAndMipAwareN64Sampler()
     {
         var g = new ShaderGraphBuilder("Test/RetroThreePoint");
-        Expr<Vector4> sample = g.SampleN64ThreePoint(g.Texture("BaseColor"), g.AffineUv0());
+        Expr<Vector4> sample = g.SampleThreePoint(g.Texture("BaseColor"), g.AffineUv0());
         g.Surface(albedo: g.Swizzle<Vector4, Vector3>(sample, "xyz"));
         ShaderGraphCompilation compiled = ShaderGraphCompiler.Compile(g.Build());
         Assert.Contains("i.AffineTexCoord", compiled.Hlsl, StringComparison.Ordinal);
         Assert.Contains("i.AffineTexCoord", compiled.Wgsl, StringComparison.Ordinal);
-        Assert.Contains("SampleN64ThreePoint(", compiled.Hlsl, StringComparison.Ordinal);
-        Assert.Contains("SampleN64ThreePoint(", compiled.Wgsl, StringComparison.Ordinal);
+        Assert.Contains("SampleThreePoint(", compiled.Hlsl, StringComparison.Ordinal);
+        Assert.Contains("SampleThreePoint(", compiled.Wgsl, StringComparison.Ordinal);
         Assert.Contains("Aibou/Retro.hlsli", compiled.Hlsl, StringComparison.Ordinal);
     }
 
@@ -240,10 +240,32 @@ public sealed class ShaderGraphTests
     public void RetroGraph_RespectsN64AddressMode(RhiAddressMode mode, string sampler)
     {
         var g = new ShaderGraphBuilder("Test/RetroAddressMode");
-        g.Surface(albedo: g.SampleN64ThreePoint("BaseColor", g.Uv0(), mode).Rgb);
+        g.Surface(albedo: g.SampleThreePoint("BaseColor", g.Uv0(), mode).Rgb);
         ShaderGraphCompilation compiled = ShaderGraphCompiler.Compile(g.Build());
         Assert.Contains($", {sampler}, ", compiled.Hlsl, StringComparison.Ordinal);
         Assert.Contains($", {sampler}, ", compiled.Wgsl, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TextureParameters_ReserveNamedSlotsBeforeAssigningGenericSlots()
+    {
+        var g = new ShaderGraphBuilder("Test/TextureSlots");
+        g.Surface(
+            albedo: g.Sample("Detail", g.Uv0()).Rgb,
+            emissive: g.SampleThreePoint("BaseColor", g.Uv0()).Rgb,
+            normal: g.SampleThreePoint("MetallicRoughness", g.Uv0()).Rgb,
+            roughness: g.Sample("Extra", g.Uv0()).X);
+
+        ShaderGraph graph = g.Build();
+        Assert.Equal(MaterialTextureSlot.BaseColor, graph.Parameters.Single(p => p.Name == "BaseColor").TextureSlot);
+        Assert.Equal(MaterialTextureSlot.Normal, graph.Parameters.Single(p => p.Name == "Detail").TextureSlot);
+        Assert.Equal(MaterialTextureSlot.Emissive, graph.Parameters.Single(p => p.Name == "Extra").TextureSlot);
+        Assert.Equal(MaterialTextureSlot.MetalRough, graph.Parameters.Single(p => p.Name == "MetallicRoughness").TextureSlot);
+
+        ShaderGraphCompilation compiled = ShaderGraphCompiler.Compile(graph);
+        Assert.Contains("i.Material.NormalTex", compiled.Hlsl, StringComparison.Ordinal);
+        Assert.Contains("i.Material.EmissiveTex", compiled.Hlsl, StringComparison.Ordinal);
+        Assert.Contains("SampleThreePoint(metalRoughTex", compiled.Wgsl, StringComparison.Ordinal);
     }
 
     [Fact]

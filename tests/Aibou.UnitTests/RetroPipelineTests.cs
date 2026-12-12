@@ -60,7 +60,7 @@ public sealed class RetroPipelineTests
         var image = new GpuTexture2D<Float4>(
             [new Float4(0f), new Float4(1f, 0f, 0f, 1f),
              new Float4(0f, 1f, 0f, 1f), new Float4(0f, 0f, 1f, 1f)], 2, 2);
-        Float4 result = RetroShaderModule.SampleN64ThreePoint(image, default, new Float2(0.5f, 0.5f));
+        Float4 result = RetroShaderModule.SampleThreePoint(image, default, new Float2(0.5f, 0.5f));
         Assert.Equal(0.5f, result.x, 3);
         Assert.Equal(0.5f, result.y, 3);
         Assert.Equal(0f, result.z, 3);

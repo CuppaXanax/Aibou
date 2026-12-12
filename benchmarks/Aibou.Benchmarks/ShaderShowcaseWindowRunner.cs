@@ -287,10 +287,8 @@ public static class ShaderShowcaseWindowRunner
             Name = "NebulaOrbMat",
             ShaderTemplate = "Custom/NebulaOrb",
             ShadingModel = MaterialShadingModel.PbrMetallicRoughness,
-            BaseColorFactor = Vector4.One,
-            MetallicFactor = 0.8f,
-            RoughnessFactor = 0.06f,
-            EmissiveFactor = Vector3.One
+            Vectors = { [MaterialParameterNames.BaseColor] = Vector4.One, [MaterialParameterNames.Emissive] = new Vector4(Vector3.One, 1f) },
+            Scalars = { [MaterialParameterNames.Metallic] = 0.8f, [MaterialParameterNames.Roughness] = 0.06f }
         };
         var orbMat = content.RegisterMaterial(orbAibouMat);
 
@@ -299,26 +297,22 @@ public static class ShaderShowcaseWindowRunner
             Name = "PedestalMat",
             ShaderTemplate = "Custom/Pedestal",
             ShadingModel = MaterialShadingModel.PbrMetallicRoughness,
-            BaseColorFactor = Vector4.One,
-            MetallicFactor = 0.65f,
-            RoughnessFactor = 0.2f,
-            EmissiveFactor = Vector3.One
+            Vectors = { [MaterialParameterNames.BaseColor] = Vector4.One, [MaterialParameterNames.Emissive] = new Vector4(Vector3.One, 1f) },
+            Scalars = { [MaterialParameterNames.Metallic] = 0.65f, [MaterialParameterNames.Roughness] = 0.2f }
         };
         var pedMat = content.RegisterMaterial(pedAibouMat);
 
         var moonMatA = content.RegisterMaterial(new AibouMaterial
         {
             Name = "GoldMoon",
-            BaseColorFactor = new Vector4(0.95f, 0.78f, 0.35f, 1f),
-            MetallicFactor = 0.95f,
-            RoughnessFactor = 0.14f
+            Vectors = { [MaterialParameterNames.BaseColor] = new Vector4(0.95f, 0.78f, 0.35f, 1f) },
+            Scalars = { [MaterialParameterNames.Metallic] = 0.95f, [MaterialParameterNames.Roughness] = 0.14f }
         });
         var moonMatB = content.RegisterMaterial(new AibouMaterial
         {
             Name = "ChromeMoon",
-            BaseColorFactor = new Vector4(0.85f, 0.92f, 1.0f, 1f),
-            MetallicFactor = 0.98f,
-            RoughnessFactor = 0.08f
+            Vectors = { [MaterialParameterNames.BaseColor] = new Vector4(0.85f, 0.92f, 1.0f, 1f) },
+            Scalars = { [MaterialParameterNames.Metallic] = 0.98f, [MaterialParameterNames.Roughness] = 0.08f }
         });
 
         Vector3 orbCenter = new(0f, 1.95f, 0f);

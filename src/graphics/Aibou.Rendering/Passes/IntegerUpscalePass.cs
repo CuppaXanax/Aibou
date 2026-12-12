@@ -47,7 +47,7 @@ public sealed class IntegerUpscalePass : IRenderPass, IDisposable
     /// <param name="sourceTextureName">The <see cref="RenderGraph"/> logical name of the low-resolution virtual render target.</param>
     /// <param name="sourceWidth">Width of the virtual render target in pixels.</param>
     /// <param name="sourceHeight">Height of the virtual render target in pixels.</param>
-    /// <param name="compiler">Optional shader compiler; defaults to <see cref="PrecompiledWgslShaderCompiler"/> on WebGPU.</param>
+    /// <param name="compiler">Shader compiler registered by the graphics backend.</param>
     /// <param name="targetTextureName">Destination <see cref="RenderGraph"/> texture name (default <c>"BackBuffer"</c>).</param>
     /// <param name="letterboxColor">Color used for letterbox/pillarbox bars outside the centered integer-scaled viewport (default opaque black).</param>
     /// <param name="stage">Optional render pass stage (default <c>Overlay - 25</c>).</param>
@@ -83,9 +83,7 @@ public sealed class IntegerUpscalePass : IRenderPass, IDisposable
         _order = order;
         Name = $"IntegerUpscalePass({sourceTextureName}->{targetTextureName})";
         _compiler = compiler
-            ?? (device.BackendName == "WebGPU"
-                ? new PrecompiledWgslShaderCompiler()
-                : throw new ArgumentNullException(nameof(compiler), "An IShaderCompiler is required for IntegerUpscalePass."));
+            ?? throw new ArgumentNullException(nameof(compiler), "An IShaderCompiler is required for IntegerUpscalePass.");
     }
 
     /// <inheritdoc />
@@ -158,8 +156,8 @@ public sealed class IntegerUpscalePass : IRenderPass, IDisposable
         if (_pipeline.IsValid) return;
 
         string hlsl = BuiltInShaders.IntegerUpscaleHlsl;
-        ShaderCompileResult vs = _compiler.Compile(new ShaderCompileRequest("AibouIntegerUpscaleVS", hlsl, "UpscaleVS", ShaderStage.Vertex));
-        ShaderCompileResult ps = _compiler.Compile(new ShaderCompileRequest("AibouIntegerUpscalePS", hlsl, "UpscalePS", ShaderStage.Pixel));
+        ShaderCompileResult vs = _compiler.Compile(new ShaderCompileRequest("AibouIntegerUpscaleVS", BuiltInShaders.SelectSource(_device, hlsl, BuiltInShaders.IntegerUpscaleWgsl), "UpscaleVS", ShaderStage.Vertex));
+        ShaderCompileResult ps = _compiler.Compile(new ShaderCompileRequest("AibouIntegerUpscalePS", BuiltInShaders.SelectSource(_device, hlsl, BuiltInShaders.IntegerUpscaleWgsl), "UpscalePS", ShaderStage.Pixel));
 
         _pipeline = _device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {

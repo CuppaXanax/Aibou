@@ -114,7 +114,7 @@ public sealed class Wave2RenderGraphAndRetroTests
         {
             string name = $"Test/N64ThreePoint_{mode}";
             var g = new ShaderGraphBuilder(name);
-            g.Surface(albedo: g.SampleN64ThreePoint("BaseColor", g.Constant(new Vector2(1.25f, 0.5f)), mode).Rgb);
+            g.Surface(albedo: g.SampleThreePoint("BaseColor", g.Constant(new Vector2(1.25f, 0.5f)), mode).Rgb);
             ShaderAsset shader = renderer.ShaderLibrary!.RegisterShaderGraph(g.Build(), ShadingModelId.Unlit);
             renderer.Materials!.RegisterTemplate(new MaterialTemplate(name, shader, ShadingModelId.Unlit));
             var material = content.RegisterMaterial(new AibouMaterial
@@ -153,7 +153,7 @@ public sealed class Wave2RenderGraphAndRetroTests
         }
         var texture = content.RegisterTexture(new AibouTexture { Width = 64, Height = 64, RgbaPixels = texels });
         var graph = new ShaderGraphBuilder("Test/DistantN64Mip");
-        graph.Surface(albedo: graph.SampleN64ThreePoint("BaseColor", graph.Uv0(), RhiAddressMode.Clamp).Rgb);
+        graph.Surface(albedo: graph.SampleThreePoint("BaseColor", graph.Uv0(), RhiAddressMode.Clamp).Rgb);
         ShaderAsset shader = renderer.ShaderLibrary!.RegisterShaderGraph(graph.Build(), ShadingModelId.Unlit);
         renderer.Materials!.RegisterTemplate(new MaterialTemplate("Test/DistantN64Mip", shader, ShadingModelId.Unlit));
         var material = content.RegisterMaterial(new AibouMaterial

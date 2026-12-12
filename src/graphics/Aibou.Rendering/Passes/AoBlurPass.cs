@@ -58,8 +58,8 @@ internal sealed class AoBlurPass(RendererOptions options) : IRenderPass, IManage
         string lightingSrc = renderer.ShaderLibrary is not null &&
             renderer.ShaderLibrary.SourceProvider.TryReadSource(BuiltInShaders.LightingHlslPath, out string resolvedLighting)
                 ? resolvedLighting : BuiltInShaders.LightingHlsl;
-        var lightingVs = compiler.Compile(new ShaderCompileRequest("AibouLightingVS", lightingSrc, "LightingVS", ShaderStage.Vertex));
-        var aoBlurPs = compiler.Compile(new ShaderCompileRequest("AibouAoBlurPS", lightingSrc, "AoBlurPS", ShaderStage.Pixel));
+        var lightingVs = compiler.Compile(new ShaderCompileRequest("AibouLightingVS", BuiltInShaders.SelectSource(device, lightingSrc, BuiltInShaders.LightingWgsl), "LightingVS", ShaderStage.Vertex));
+        var aoBlurPs = compiler.Compile(new ShaderCompileRequest("AibouAoBlurPS", BuiltInShaders.SelectSource(device, lightingSrc, BuiltInShaders.LightingWgsl), "AoBlurPS", ShaderStage.Pixel));
         _aoBlurPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {
             VertexShaderBytecode = lightingVs.Bytecode,

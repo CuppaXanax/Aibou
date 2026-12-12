@@ -62,8 +62,8 @@ internal sealed class SkyIblBakePass : IRenderPass, IManagedPipelinePass
         string lightingSrc = renderer.ShaderLibrary is not null &&
             renderer.ShaderLibrary.SourceProvider.TryReadSource(BuiltInShaders.LightingHlslPath, out string resolvedLighting)
                 ? resolvedLighting : BuiltInShaders.LightingHlsl;
-        var lightingVs = compiler.Compile(new ShaderCompileRequest("AibouLightingVS", lightingSrc, "LightingVS", ShaderStage.Vertex));
-        var iblPs = compiler.Compile(new ShaderCompileRequest("AibouIblBakePS", lightingSrc, "IblBakePS", ShaderStage.Pixel));
+        var lightingVs = compiler.Compile(new ShaderCompileRequest("AibouLightingVS", BuiltInShaders.SelectSource(device, lightingSrc, BuiltInShaders.LightingWgsl), "LightingVS", ShaderStage.Vertex));
+        var iblPs = compiler.Compile(new ShaderCompileRequest("AibouIblBakePS", BuiltInShaders.SelectSource(device, lightingSrc, BuiltInShaders.LightingWgsl), "IblBakePS", ShaderStage.Pixel));
         _iblBakePipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {
             VertexShaderBytecode = lightingVs.Bytecode,

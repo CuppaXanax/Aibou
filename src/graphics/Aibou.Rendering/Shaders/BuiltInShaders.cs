@@ -1,5 +1,6 @@
 using Aibou.Rendering.Shaders.Graph;
 using Aibou.Shaders.Generated;
+using Aibou.Rhi;
 
 namespace Aibou.Rendering.Shaders;
 
@@ -14,6 +15,16 @@ namespace Aibou.Rendering.Shaders;
 /// </summary>
 public static class BuiltInShaders
 {
+    /// <summary>
+    /// Selects the shader source expected by the active graphics backend.
+    /// </summary>
+    /// <param name="device">The active graphics device.</param>
+    /// <param name="hlsl">The HLSL shader source.</param>
+    /// <param name="wgsl">The WGSL shader source.</param>
+    /// <returns>The source for the active graphics device.</returns>
+    public static string SelectSource(IRhiDevice device, string hlsl, string wgsl) =>
+        string.Equals(device.BackendName, "WebGPU", StringComparison.OrdinalIgnoreCase) ? wgsl : hlsl;
+
     /// <summary>
     /// Logical shader source path for the built-in full-screen lighting HLSL pass.
     /// </summary>
@@ -85,9 +96,19 @@ public static class BuiltInShaders
     public static string PostProcessHlsl => BuiltIn.PostProcessShader.Hlsl;
 
     /// <summary>
+    /// Gets the WGSL source for the post-processing pass.
+    /// </summary>
+    public static string PostProcessWgsl => BuiltIn.PostProcessShader.Wgsl;
+
+    /// <summary>
     /// Gets the HLSL source for the immediate-mode 2D UI overlay pass.
     /// </summary>
     public static string UiOverlayHlsl => BuiltIn.UiOverlayShader.Hlsl;
+
+    /// <summary>
+    /// Gets the WGSL source for the UI overlay pass.
+    /// </summary>
+    public static string UiOverlayWgsl => BuiltIn.UiOverlayShader.Wgsl;
 
     /// <summary>
     /// Gets the HLSL source for the 2D batched sprite pass.
@@ -95,9 +116,19 @@ public static class BuiltInShaders
     public static string SpriteBatchHlsl => BuiltIn.SpriteBatchShader.Hlsl;
 
     /// <summary>
+    /// Gets the WGSL source for the sprite batch pass.
+    /// </summary>
+    public static string SpriteBatchWgsl => BuiltIn.SpriteBatchShader.Wgsl;
+
+    /// <summary>
     /// Gets the HLSL source for the nearest-neighbor integer upscale pass.
     /// </summary>
     public static string IntegerUpscaleHlsl => BuiltIn.IntegerUpscaleShader.Hlsl;
+
+    /// <summary>
+    /// Gets the WGSL source for the integer upscale pass.
+    /// </summary>
+    public static string IntegerUpscaleWgsl => BuiltIn.IntegerUpscaleShader.Wgsl;
 
     private static string FlattenStandardPass(string passPath, bool wgsl)
     {

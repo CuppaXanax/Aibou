@@ -218,25 +218,29 @@ public sealed class ShaderGraphBuilder
     public Expr<Vector4> Sample(Expr<ShaderTexture2D> texture, Expr<Vector2> uv) =>
         Node<Vector4>(ShaderNodeKind.SampleTexture, Resolve(texture), Resolve(uv));
 
-    /// <summary>Samples a material texture with mip-aware N64 three-point filtering.</summary>
+    /// <summary>
+    /// Samples a material texture with mip-aware three-point filtering.
+    /// </summary>
     /// <param name="texture">The material texture.</param>
     /// <param name="uv">Normalized texture coordinates.</param>
     /// <returns>Filtered RGBA, or white if no texture is bound.</returns>
     /// <param name="addressMode">Texture coordinate address mode.</param>
-    public Expr<Vector4> SampleN64ThreePoint(Expr<ShaderTexture2D> texture, Expr<Vector2> uv, RhiAddressMode addressMode = RhiAddressMode.Wrap)
+    public Expr<Vector4> SampleThreePoint(Expr<ShaderTexture2D> texture, Expr<Vector2> uv, RhiAddressMode addressMode = RhiAddressMode.Wrap)
     {
         if (!Enum.IsDefined(addressMode)) throw new ArgumentOutOfRangeException(nameof(addressMode));
-        return new Expr<Vector4>(this, AddNode(ShaderNodeKind.SampleN64ThreePoint,
+        return new Expr<Vector4>(this, AddNode(ShaderNodeKind.SampleThreePoint,
             ShaderValueType.Float4, [Resolve(texture), Resolve(uv)], payload: (uint)addressMode));
     }
 
-    /// <summary>Samples a named material texture with mip-aware N64 three-point filtering.</summary>
+    /// <summary>
+    /// Samples a named material texture with mip-aware three-point filtering.
+    /// </summary>
     /// <param name="textureName">Material texture parameter name.</param>
     /// <param name="uv">Normalized texture coordinates.</param>
     /// <returns>Filtered RGBA.</returns>
     /// <param name="addressMode">Texture coordinate address mode.</param>
-    public Expr<Vector4> SampleN64ThreePoint(string textureName, Expr<Vector2> uv, RhiAddressMode addressMode = RhiAddressMode.Wrap) =>
-        SampleN64ThreePoint(Texture(textureName), uv, addressMode);
+    public Expr<Vector4> SampleThreePoint(string textureName, Expr<Vector2> uv, RhiAddressMode addressMode = RhiAddressMode.Wrap) =>
+        SampleThreePoint(Texture(textureName), uv, addressMode);
 
     /// <summary>
     /// Perturbs the interpolated world normal with a tangent-space normal texture.

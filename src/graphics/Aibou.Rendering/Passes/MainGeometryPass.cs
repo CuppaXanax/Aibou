@@ -170,8 +170,8 @@ internal sealed class MainGeometryPass(RendererOptions options) : IRenderPass, I
         string lightingSrc = renderer.ShaderLibrary is not null &&
             renderer.ShaderLibrary.SourceProvider.TryReadSource(BuiltInShaders.LightingHlslPath, out string resolvedLighting)
                 ? resolvedLighting : BuiltInShaders.LightingHlsl;
-        var lightingVs = compiler.Compile(new ShaderCompileRequest("AibouLightingVS", lightingSrc, "LightingVS", ShaderStage.Vertex));
-        var skyPs = compiler.Compile(new ShaderCompileRequest("AibouSkyPS", lightingSrc, "SkyPS", ShaderStage.Pixel));
+        var lightingVs = compiler.Compile(new ShaderCompileRequest("AibouLightingVS", BuiltInShaders.SelectSource(device, lightingSrc, BuiltInShaders.LightingWgsl), "LightingVS", ShaderStage.Vertex));
+        var skyPs = compiler.Compile(new ShaderCompileRequest("AibouSkyPS", BuiltInShaders.SelectSource(device, lightingSrc, BuiltInShaders.LightingWgsl), "SkyPS", ShaderStage.Pixel));
         _skyPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {
             VertexShaderBytecode = lightingVs.Bytecode,
@@ -243,8 +243,8 @@ internal sealed class MainGeometryPass(RendererOptions options) : IRenderPass, I
         }
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         var vertexLayout = ScenePipelineVertexLayout.Create();
-        var mainVs = compiler.Compile(new ShaderCompileRequest("AibouMainVS", source, "MainVS", ShaderStage.Vertex));
-        var mainPs = compiler.Compile(new ShaderCompileRequest("AibouMainPS", source, "MainPS", ShaderStage.Pixel));
+        var mainVs = compiler.Compile(new ShaderCompileRequest("AibouMainVS", BuiltInShaders.SelectSource(device, source, BuiltInShaders.MainSceneWgsl), "MainVS", ShaderStage.Vertex));
+        var mainPs = compiler.Compile(new ShaderCompileRequest("AibouMainPS", BuiltInShaders.SelectSource(device, source, BuiltInShaders.MainSceneWgsl), "MainPS", ShaderStage.Pixel));
         RhiFormat[] mainFormats =
         [
             RhiFormat.R16G16B16A16_Float,

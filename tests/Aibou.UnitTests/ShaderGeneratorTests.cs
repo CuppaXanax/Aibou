@@ -466,7 +466,7 @@ public sealed class ShaderGeneratorTests
     public void RetroGraph_ForwardShader_CompilesWithDxcAndNaga()
     {
         var g = new ShaderGraphBuilder("Test/RetroMip");
-        g.Surface(albedo: g.SampleN64ThreePoint(g.Texture("BaseColor"), g.AffineUv0()).Rgb);
+        g.Surface(albedo: g.SampleThreePoint(g.Texture("BaseColor"), g.AffineUv0()).Rgb);
         ShaderGraph graph = g.Build();
         ShaderGraphCompilation compiled = ShaderGraphCompiler.Compile(graph);
         var source = new InMemoryShaderSourceProvider();
@@ -516,11 +516,11 @@ public sealed class ShaderGeneratorTests
     {
         Assert.True(GeneratedShaderRegistry.TryGetSource("Hlsl/Aibou/Retro.hlsli", out string hlsl));
         Assert.True(GeneratedShaderRegistry.TryGetSource("Wgsl/Aibou/Retro.wgsli", out string wgsl));
-        Assert.Contains("SampleN64ThreePoint", hlsl, StringComparison.Ordinal);
-        Assert.Contains("SampleN64ThreePoint", wgsl, StringComparison.Ordinal);
+        Assert.Contains("SampleThreePoint", hlsl, StringComparison.Ordinal);
+        Assert.Contains("SampleThreePoint", wgsl, StringComparison.Ordinal);
         Assert.Contains("ApplyOrderedBayer4x4Dither", hlsl, StringComparison.Ordinal);
         Assert.Contains("ApplyOrderedBayer4x4Dither", wgsl, StringComparison.Ordinal);
-        Assert.Contains("SampleN64ThreePointLod", hlsl, StringComparison.Ordinal);
+        Assert.Contains("SampleThreePointLod", hlsl, StringComparison.Ordinal);
         Assert.Contains("textureSampleLevel", wgsl, StringComparison.Ordinal);
         Assert.True(GeneratedShaderRegistry.TryGetSource("Hlsl/Aibou/VertexFactory.hlsli", out string vertexHlsl));
         Assert.True(GeneratedShaderRegistry.TryGetSource("Wgsl/Aibou/VertexFactory.wgsli", out string vertexWgsl));

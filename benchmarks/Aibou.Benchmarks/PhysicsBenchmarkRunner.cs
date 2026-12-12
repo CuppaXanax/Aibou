@@ -73,14 +73,14 @@ public static class PhysicsBenchmarkRunner
         var spherePkg = sphereImporter.ImportModelAsync("sphere.glb", glbMs).GetAwaiter().GetResult();
         var sphereMesh = content.RegisterMesh(spherePkg.Meshes[0]);
 
-        var floorMat = content.RegisterMaterial(new AibouMaterial { Name = "Floor", BaseColorFactor = new Vector4(0.24f, 0.27f, 0.32f, 1f), RoughnessFactor = 0.85f });
+        var floorMat = content.RegisterMaterial(new AibouMaterial { Name = "Floor", Vectors = { [MaterialParameterNames.BaseColor] = new Vector4(0.24f, 0.27f, 0.32f, 1f) }, Scalars = { [MaterialParameterNames.Roughness] = 0.85f } });
         var crateMats = new[]
         {
-            content.RegisterMaterial(new AibouMaterial { Name = "CrateGold", BaseColorFactor = new Vector4(0.92f, 0.70f, 0.30f, 1f), MetallicFactor = 0.2f, RoughnessFactor = 0.45f }),
-            content.RegisterMaterial(new AibouMaterial { Name = "CrateCoral", BaseColorFactor = new Vector4(0.88f, 0.40f, 0.35f, 1f), MetallicFactor = 0.1f, RoughnessFactor = 0.55f }),
-            content.RegisterMaterial(new AibouMaterial { Name = "CrateTeal", BaseColorFactor = new Vector4(0.28f, 0.72f, 0.78f, 1f), MetallicFactor = 0.2f, RoughnessFactor = 0.40f })
+            content.RegisterMaterial(new AibouMaterial { Name = "CrateGold", Vectors = { [MaterialParameterNames.BaseColor] = new Vector4(0.92f, 0.70f, 0.30f, 1f) }, Scalars = { [MaterialParameterNames.Metallic] = 0.2f, [MaterialParameterNames.Roughness] = 0.45f } }),
+            content.RegisterMaterial(new AibouMaterial { Name = "CrateCoral", Vectors = { [MaterialParameterNames.BaseColor] = new Vector4(0.88f, 0.40f, 0.35f, 1f) }, Scalars = { [MaterialParameterNames.Metallic] = 0.1f, [MaterialParameterNames.Roughness] = 0.55f } }),
+            content.RegisterMaterial(new AibouMaterial { Name = "CrateTeal", Vectors = { [MaterialParameterNames.BaseColor] = new Vector4(0.28f, 0.72f, 0.78f, 1f) }, Scalars = { [MaterialParameterNames.Metallic] = 0.2f, [MaterialParameterNames.Roughness] = 0.40f } })
         };
-        var ballMat = content.RegisterMaterial(new AibouMaterial { Name = "Cannonball", BaseColorFactor = new Vector4(0.95f, 0.22f, 0.25f, 1f), MetallicFactor = 0.75f, RoughnessFactor = 0.25f });
+        var ballMat = content.RegisterMaterial(new AibouMaterial { Name = "Cannonball", Vectors = { [MaterialParameterNames.BaseColor] = new Vector4(0.95f, 0.22f, 0.25f, 1f) }, Scalars = { [MaterialParameterNames.Metallic] = 0.75f, [MaterialParameterNames.Roughness] = 0.25f } });
 
         // Helper to wrap mesh + material into a 1-primitive AibouModel handle via RendererScene directly
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();

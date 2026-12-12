@@ -66,8 +66,8 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
         string postSrc = customPostHlsl ?? (renderer.ShaderLibrary is not null &&
             renderer.ShaderLibrary.SourceProvider.TryReadSource(BuiltInShaders.PostProcessHlslPath, out string resolvedPost)
                 ? resolvedPost : BuiltInShaders.PostProcessHlsl);
-        var postVs = compiler.Compile(new ShaderCompileRequest("AibouPostVS", postSrc, "PostVS", ShaderStage.Vertex));
-        var postPs = compiler.Compile(new ShaderCompileRequest("AibouPostPS", postSrc, "PostPS", ShaderStage.Pixel));
+        var postVs = compiler.Compile(new ShaderCompileRequest("AibouPostVS", BuiltInShaders.SelectSource(device, postSrc, BuiltInShaders.PostProcessWgsl), "PostVS", ShaderStage.Vertex));
+        var postPs = compiler.Compile(new ShaderCompileRequest("AibouPostPS", BuiltInShaders.SelectSource(device, postSrc, BuiltInShaders.PostProcessWgsl), "PostPS", ShaderStage.Pixel));
         _postPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {
             VertexShaderBytecode = postVs.Bytecode,

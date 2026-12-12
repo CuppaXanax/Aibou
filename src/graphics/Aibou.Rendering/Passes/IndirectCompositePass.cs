@@ -73,8 +73,8 @@ internal sealed class IndirectCompositePass(RendererOptions options) : IRenderPa
         string lightingSrc = renderer.ShaderLibrary is not null &&
             renderer.ShaderLibrary.SourceProvider.TryReadSource(BuiltInShaders.LightingHlslPath, out string resolvedLighting)
                 ? resolvedLighting : BuiltInShaders.LightingHlsl;
-        var lightingVs = compiler.Compile(new ShaderCompileRequest("AibouLightingVS", lightingSrc, "LightingVS", ShaderStage.Vertex));
-        var compositePs = compiler.Compile(new ShaderCompileRequest("AibouCompositePS", lightingSrc, "CompositePS", ShaderStage.Pixel));
+        var lightingVs = compiler.Compile(new ShaderCompileRequest("AibouLightingVS", BuiltInShaders.SelectSource(device, lightingSrc, BuiltInShaders.LightingWgsl), "LightingVS", ShaderStage.Vertex));
+        var compositePs = compiler.Compile(new ShaderCompileRequest("AibouCompositePS", BuiltInShaders.SelectSource(device, lightingSrc, BuiltInShaders.LightingWgsl), "CompositePS", ShaderStage.Pixel));
         _compositeAddPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {
             VertexShaderBytecode = lightingVs.Bytecode,

@@ -9,7 +9,7 @@ namespace Aibou.Rendering.Shaders.Graph;
 /// <remarks>
 /// Numeric parameters are stored in the 16 per-material custom scalars (<see cref="MaterialCustomArray"/>). Vector parameters
 /// occupy a whole four-component row so that they can be updated as a single <see cref="Vector4"/>. Texture parameters bind one
-/// of the four material texture slots.
+/// of the eight material texture slots.
 /// </remarks>
 public sealed class ShaderGraphParameter
 {

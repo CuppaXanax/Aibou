@@ -56,7 +56,7 @@ public sealed class DxcShaderCompiler : IShaderCompiler
         }
 
         string tempSrc = Path.Combine(_cacheDir, $"{request.Name}_{key}.hlsl");
-        File.WriteAllText(tempSrc, request.HlslSource, Encoding.UTF8);
+        File.WriteAllText(tempSrc, request.Source, Encoding.UTF8);
 
         var args = new StringBuilder();
         args.Append($"-T {target} -E {request.EntryPoint} -Fo \"{cacheFile}\" ");
@@ -115,7 +115,7 @@ public sealed class DxcShaderCompiler : IShaderCompiler
                 sb.Append(kv.Key).Append('=').Append(kv.Value).Append(';');
             }
         }
-        sb.Append('|').Append(req.HlslSource);
+        sb.Append('|').Append(req.Source);
         byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString()));
         return Convert.ToHexString(hash, 0, 8);
     }

@@ -1,3 +1,4 @@
+using Aibou.Rhi.WebGpu;
 using System.Numerics;
 using Aibou.Audio;
 using Aibou.Audio.Web;
@@ -284,7 +285,7 @@ public sealed partial class AudioAndLevelUnitTests
         }
         Assert.True(hasLitPixel);
 
-        Assert.True(PrecompiledWgslShaderCompiler.TryGetWgslSource("AibouUiVS", out string wgsl));
+        string wgsl = BuiltInShaders.UiOverlayWgsl;
         Assert.Contains("fn UiVS", wgsl, StringComparison.Ordinal);
         Assert.Contains("fn UiPS", wgsl, StringComparison.Ordinal);
     }

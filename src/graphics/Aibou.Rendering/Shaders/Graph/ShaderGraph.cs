@@ -315,10 +315,10 @@ public sealed class ShaderGraph
 
         // Texture slots: exact slot-name matches first, then the remaining parameters in declaration order.
         var textureSlots = new Dictionary<string, MaterialTextureSlot>(StringComparer.OrdinalIgnoreCase);
-        Span<bool> slotUsed = stackalloc bool[8];
+        Span<bool> slotUsed = stackalloc bool[MaterialTextureSlotMetadata.Count];
         foreach (ShaderNode node in ordered)
         {
-            if (node.ValueType == ShaderValueType.Texture2D && TryMatchTextureSlot(node.ParameterName!, out MaterialTextureSlot slot))
+            if (node.ValueType == ShaderValueType.Texture2D && MaterialTextureSlotMetadata.TryMatch(node.ParameterName!, out MaterialTextureSlot slot))
             {
                 if (slotUsed[(int)slot])
                 {
@@ -385,53 +385,6 @@ public sealed class ShaderGraph
             }
         }
         throw new ShaderGraphException(node.Id, $"vector parameter '{node.ParameterName}' requires a free four-component row of custom material scalars.");
-    }
-
-    private static bool TryMatchTextureSlot(string name, out MaterialTextureSlot slot)
-    {
-        if (string.Equals(name, "BaseColor", StringComparison.OrdinalIgnoreCase))
-        {
-            slot = MaterialTextureSlot.BaseColor;
-            return true;
-        }
-        if (string.Equals(name, "Normal", StringComparison.OrdinalIgnoreCase))
-        {
-            slot = MaterialTextureSlot.Normal;
-            return true;
-        }
-        if (string.Equals(name, "Emissive", StringComparison.OrdinalIgnoreCase))
-        {
-            slot = MaterialTextureSlot.Emissive;
-            return true;
-        }
-        if (string.Equals(name, "MetalRough", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(name, "MetallicRoughness", StringComparison.OrdinalIgnoreCase))
-        {
-            slot = MaterialTextureSlot.MetalRough;
-            return true;
-        }
-        if (string.Equals(name, "Ramp", StringComparison.OrdinalIgnoreCase))
-        {
-            slot = MaterialTextureSlot.Ramp;
-            return true;
-        }
-        if (string.Equals(name, "Ilm", StringComparison.OrdinalIgnoreCase))
-        {
-            slot = MaterialTextureSlot.Ilm;
-            return true;
-        }
-        if (string.Equals(name, "SdfFace", StringComparison.OrdinalIgnoreCase))
-        {
-            slot = MaterialTextureSlot.SdfFace;
-            return true;
-        }
-        if (string.Equals(name, "Custom0", StringComparison.OrdinalIgnoreCase))
-        {
-            slot = MaterialTextureSlot.Custom0;
-            return true;
-        }
-        slot = default;
-        return false;
     }
 
     private static ulong ComputeContentHash(ImmutableArray<ShaderNode> nodes)

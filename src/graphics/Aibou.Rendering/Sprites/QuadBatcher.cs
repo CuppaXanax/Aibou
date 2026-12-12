@@ -137,7 +137,8 @@ internal sealed class QuadBatcher : IDisposable
             if (!sources.TryReadSource("Hlsl/Passes/SpriteBatchUInt.hlsl", out string source))
                 throw new InvalidOperationException("The generated unsigned-index sprite shader is missing.");
             _uintPsBytecode = _compiler.Compile(new ShaderCompileRequest(
-                "AibouSpriteUIntPS", source, "SpriteUIntPS", ShaderStage.Pixel)).Bytecode;
+                "AibouSpriteUIntPS", BuiltInShaders.SelectSource(_device, source, global::Aibou.Rendering.Shaders.BuiltIn.SpriteBatchUIntShader.Wgsl),
+                "SpriteUIntPS", ShaderStage.Pixel)).Bytecode;
         }
 
         RhiVertexElement[] layout =

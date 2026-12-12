@@ -193,6 +193,7 @@ public sealed class AssemblyLayeringGuardrailTests
 
         using IAibouHost host = AibouHostBuilder.Create()
             .AddSingleton<IRhiDevice>(_ => new WebGpuRhiDevice(new WebGpuRhiOptions()))
+            .AddSingleton<IShaderCompiler>(_ => new PrecompiledWgslShaderCompiler())
             .AddShaderSourceOverrides(overrides)
             .AddRenderGraph()
             .Build();

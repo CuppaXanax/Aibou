@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Text;
 using Aibou.Rhi;
 
 namespace Aibou.Rendering.Shaders;
@@ -111,8 +110,11 @@ public sealed class ShaderVariantCache
                 defineSet,
                 virtualIncludes,
                 emitLineDirectives: false);
+            string wgslShaderName = $"{asset.Name.Replace('/', '_')}_{key.Pass}_{key.Stage}_{key.Permutation.Features:X}_{key.Permutation.ShadingModel}";
+            ShaderCompileResult wgslResult = _compiler.Compile(new ShaderCompileRequest(
+                wgslShaderName, flattenedWgsl, entryPoint, key.Stage));
             CompiledCount++;
-            return Encoding.UTF8.GetBytes(flattenedWgsl);
+            return wgslResult.Bytecode;
         }
 
         string flattenedHlsl;

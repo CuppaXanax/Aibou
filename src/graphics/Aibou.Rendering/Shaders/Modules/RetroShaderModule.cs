@@ -3,32 +3,38 @@ using static Aibou.Shaders.ShaderMath;
 
 namespace Aibou.Rendering.Shaders.Modules;
 
-/// <summary>Reusable console-era texture filtering and ordered color quantization.</summary>
+/// <summary>
+/// Provides reusable three-point texture filtering and ordered color quantization.
+/// </summary>
 [ShaderModule(HlslPath = "Hlsl/Aibou/Retro.hlsli", WgslPath = "Wgsl/Aibou/Retro.wgsli")]
 public static partial class RetroShaderModule
 {
-    /// <summary>Filters the N64 texel triangle at a mip level calculated from screen-space gradients.</summary>
+    /// <summary>
+    /// Filters a texel triangle at a mip level calculated from screen-space gradients.
+    /// </summary>
     /// <param name="texture">The source texture.</param>
     /// <param name="pointSampler">A point-filtered sampler.</param>
     /// <param name="uv">Normalized texture coordinates.</param>
     /// <returns>The mip-filtered texel.</returns>
-    public static Float4 SampleN64ThreePoint(GpuTexture2D<Float4> texture, GpuSampler pointSampler, Float2 uv)
+    public static Float4 SampleThreePoint(GpuTexture2D<Float4> texture, GpuSampler pointSampler, Float2 uv)
     {
         UInt2 dimensions = texture.GetDimensions();
         Float2 size = new Float2((float)dimensions.x, (float)dimensions.y);
         Float2 dx = Ddx(uv * size);
         Float2 dy = Ddy(uv * size);
         float rho = Max(Dot(dx, dx), Dot(dy, dy));
-        return SampleN64ThreePointLod(texture, pointSampler, uv, Max(0.0f, 0.5f * Log2(Max(rho, 1.0f))));
+        return SampleThreePointLod(texture, pointSampler, uv, Max(0.0f, 0.5f * Log2(Max(rho, 1.0f))));
     }
 
-    /// <summary>Filters the three texels of the N64 triangle containing the sample coordinate.</summary>
+    /// <summary>
+    /// Filters the three texels of the triangle containing the sample coordinate.
+    /// </summary>
     /// <param name="texture">The source texture.</param>
     /// <param name="pointSampler">A point-filtered sampler with the desired address mode.</param>
     /// <param name="uv">Normalized texture coordinates.</param>
     /// <returns>The barycentrically interpolated texel.</returns>
     /// <param name="lod">Explicit mip level selected from screen-space texture derivatives.</param>
-    public static Float4 SampleN64ThreePointLod(GpuTexture2D<Float4> texture, GpuSampler pointSampler, Float2 uv, float lod)
+    public static Float4 SampleThreePointLod(GpuTexture2D<Float4> texture, GpuSampler pointSampler, Float2 uv, float lod)
     {
         float mip = Min(Floor(Max(lod, 0.0f)), Max((float)texture.GetMipLevelCount() - 1.0f, 0.0f));
         UInt2 dimensions = texture.GetDimensions((int)mip);

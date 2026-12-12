@@ -67,8 +67,8 @@ internal sealed class RetroPostPass(RendererOptions options, RenderScene scene) 
         var old_retroPostPipeline = _retroPostPipeline;
         string retroSource = renderer.ShaderLibrary!.SourceProvider.TryReadSource("Hlsl/Passes/RetroPost.hlsl", out string retroHlsl)
             ? retroHlsl : throw new InvalidOperationException("The generated RetroPost shader is missing.");
-        var retroVs = compiler.Compile(new ShaderCompileRequest("AibouRetroPostVS", retroSource, "RetroVS", ShaderStage.Vertex));
-        var retroPs = compiler.Compile(new ShaderCompileRequest("AibouRetroPostPS", retroSource, "RetroPS", ShaderStage.Pixel));
+        var retroVs = compiler.Compile(new ShaderCompileRequest("AibouRetroPostVS", BuiltInShaders.SelectSource(device, retroSource, global::Aibou.Rendering.Shaders.BuiltIn.RetroPostShader.Wgsl), "RetroVS", ShaderStage.Vertex));
+        var retroPs = compiler.Compile(new ShaderCompileRequest("AibouRetroPostPS", BuiltInShaders.SelectSource(device, retroSource, global::Aibou.Rendering.Shaders.BuiltIn.RetroPostShader.Wgsl), "RetroPS", ShaderStage.Pixel));
             _retroPostPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
             {
                 VertexShaderBytecode = retroVs.Bytecode,
