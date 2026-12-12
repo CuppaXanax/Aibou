@@ -128,4 +128,58 @@ public sealed class RendererOptions
 
     public int MaxDrawsPerFrame { get; set; } = 4096;
     public int MaxSceneInstances { get; set; } = 8192;
+
+    /// <summary>
+    /// Enables or disables the physical sky, screen-space ambient occlusion, and probe global illumination passes together.
+    /// </summary>
+    /// <param name="enabled"><see langword="true"/> to enable the global illumination feature pack; otherwise <see langword="false"/>.</param>
+    /// <returns>This <see cref="RendererOptions"/> instance for chaining.</returns>
+    public RendererOptions UseGlobalIllumination(bool enabled = true)
+    {
+        EnableSky = enabled;
+        EnableSsao = enabled;
+        EnableProbeGi = enabled;
+        return this;
+    }
+
+    /// <summary>
+    /// Enables the stylized non-photorealistic rendering passes (depth pre-pass, screen-space hair shadows, and optional screen-space edge outlines).
+    /// </summary>
+    /// <param name="screenSpaceOutlines"><see langword="true"/> to also enable screen-space normal-depth edge outlines.</param>
+    /// <returns>This <see cref="RendererOptions"/> instance for chaining.</returns>
+    public RendererOptions UseStylizedNpr(bool screenSpaceOutlines = false)
+    {
+        EnableDepthPrePass = true;
+        EnableHairShadow = true;
+        EnableScreenSpaceOutlines = screenSpaceOutlines;
+        return this;
+    }
+
+    /// <summary>
+    /// Enables the retro rendering pipeline with optional low internal 3D resolution feeding integer upscaling and the retro post-process pass.
+    /// </summary>
+    /// <param name="internalWidth">Optional low-resolution 3D render target width; zero keeps the backbuffer width.</param>
+    /// <param name="internalHeight">Optional low-resolution 3D render target height; zero keeps the backbuffer height.</param>
+    /// <returns>This <see cref="RendererOptions"/> instance for chaining.</returns>
+    public RendererOptions UseRetroPipeline(uint internalWidth = 320, uint internalHeight = 240)
+    {
+        InternalWidth = internalWidth;
+        InternalHeight = internalHeight;
+        EnableRetroPost = true;
+        EnableFxaa = false;
+        return this;
+    }
+
+    /// <summary>
+    /// Configures the post-processing feature pack (HDR bloom and edge-aware FXAA).
+    /// </summary>
+    /// <param name="bloom"><see langword="true"/> to enable Karis-averaged HDR bloom.</param>
+    /// <param name="fxaa"><see langword="true"/> to enable display-space FXAA.</param>
+    /// <returns>This <see cref="RendererOptions"/> instance for chaining.</returns>
+    public RendererOptions UsePostProcessing(bool bloom = true, bool fxaa = true)
+    {
+        EnableBloom = bloom;
+        EnableFxaa = fxaa;
+        return this;
+    }
 }
