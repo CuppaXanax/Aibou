@@ -56,6 +56,16 @@ public static class Program
             ShaderShowcaseWindowRunner.RunWindowed();
             return;
         }
+        if (args.Contains("--anime-crowd"))
+        {
+            await AnimeCrowdBenchmarkRunner.RunAsync();
+            return;
+        }
+        if (args.Contains("--eve-fleet"))
+        {
+            await EveFleetBenchmarkRunner.RunAsync();
+            return;
+        }
 
         BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args);
     }
