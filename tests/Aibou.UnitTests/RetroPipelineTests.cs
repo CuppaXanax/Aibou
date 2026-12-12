@@ -100,12 +100,14 @@ public sealed class RetroPipelineTests
         Assert.NotNull(directory);
         string root = directory.FullName;
         string d3d = File.ReadAllText(Path.Combine(root, "src", "graphics", "Aibou.Rhi.D3D12", "D3D12RhiDevice.cs"));
-        string web = File.ReadAllText(Path.Combine(root, "src", "graphics", "Aibou.Rhi.WebGpu", "wwwroot", "aibou-webgpu.js"));
+        string webGpuAssets = Path.Combine(root, "src", "graphics", "Aibou.Rhi.WebGpu", "wwwroot");
+        string resources = File.ReadAllText(Path.Combine(webGpuAssets, "resources.js"));
+        string bindGroups = File.ReadAllText(Path.Combine(webGpuAssets, "bind-groups.js"));
         Assert.Contains("D3D12_TEXTURE_ADDRESS_MODE_MIRROR", d3d, StringComparison.Ordinal);
-        Assert.Contains("addressModeU: 'mirror-repeat'", web, StringComparison.Ordinal);
-        Assert.Contains("addressModeV: 'mirror-repeat'", web, StringComparison.Ordinal);
-        Assert.Contains("const depthView = (dKey !== 0 && textureViews.get(dKey)) || defaultZeroRgba16fView;", web,
+        Assert.Contains("addressModeU: 'mirror-repeat'", resources, StringComparison.Ordinal);
+        Assert.Contains("addressModeV: 'mirror-repeat'", resources, StringComparison.Ordinal);
+        Assert.Contains("const depthView = (dKey !== 0 && state.textureViews.get(dKey)) || state.defaultZeroRgba16fView;", bindGroups,
             StringComparison.Ordinal);
-        Assert.Contains("{ binding: 5, resource: depthView }", web, StringComparison.Ordinal);
+        Assert.Contains("{ binding: 5, resource: requireResource(depthView) }", bindGroups, StringComparison.Ordinal);
     }
 }

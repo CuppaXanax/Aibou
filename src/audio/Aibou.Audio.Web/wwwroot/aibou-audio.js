@@ -1,13 +1,10 @@
 // Browser WebAudio backend module for Aibou.Audio.Web ([JSImport] target)
-
 let audioCtx = null;
 let masterGain = null;
 let masterVolumeValue = 1.0;
 let gestureHooked = false;
-
 const soundBuffers = new Map();
 const activeVoices = new Map();
-
 function ensureContext() {
     if (!audioCtx && typeof AudioContext !== 'undefined') {
         audioCtx = new AudioContext();
@@ -19,7 +16,7 @@ function ensureContext() {
         gestureHooked = true;
         const resumeOnGesture = () => {
             if (audioCtx && audioCtx.state === 'suspended') {
-                audioCtx.resume().catch(() => {});
+                audioCtx.resume().catch(() => { });
             }
             window.removeEventListener('pointerdown', resumeOnGesture, true);
             window.removeEventListener('keydown', resumeOnGesture, true);
@@ -30,50 +27,41 @@ function ensureContext() {
     }
     return audioCtx;
 }
-
 export function initAudio() {
     ensureContext();
 }
-
 export function loadSound(soundId, sampleRate, channels, interleavedFloat32) {
     const ctx = ensureContext();
-    if (!ctx || channels < 1 || sampleRate <= 0) return;
-
+    if (!ctx || channels < 1 || sampleRate <= 0)
+        return;
     const totalSamples = interleavedFloat32.length;
     const frameCount = Math.floor(totalSamples / channels);
     const audioBuffer = ctx.createBuffer(channels, Math.max(1, frameCount), sampleRate);
-
     for (let ch = 0; ch < channels; ch++) {
         const channelData = audioBuffer.getChannelData(ch);
         for (let i = 0; i < frameCount; i++) {
-            channelData[i] = interleavedFloat32[i * channels + ch];
+            channelData[i] = interleavedFloat32[i * channels + ch] ?? 0;
         }
     }
-
     soundBuffers.set(soundId, audioBuffer);
 }
-
 export function playVoice(slot, soundId, volume, pitch, loop, spatial, x, y, z, minDistance, maxDistance, pan = 0.0) {
     const ctx = ensureContext();
-    if (!ctx || !masterGain) return;
-
+    if (!ctx || !masterGain)
+        return;
     stopVoice(slot);
-
     const buffer = soundBuffers.get(soundId);
-    if (!buffer) return;
-
+    if (!buffer)
+        return;
     if (ctx.state === 'suspended') {
-        ctx.resume().catch(() => {});
+        ctx.resume().catch(() => { });
     }
-
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     source.loop = Boolean(loop);
     source.playbackRate.value = Math.max(0.125, Math.min(4.0, pitch));
-
     const gain = ctx.createGain();
     gain.gain.value = Math.max(0.0, Math.min(4.0, volume));
-
     let panner = null;
     if (spatial && typeof ctx.createPanner === 'function') {
         panner = ctx.createPanner();
@@ -84,21 +72,21 @@ export function playVoice(slot, soundId, volume, pitch, loop, spatial, x, y, z, 
         panner.positionX.value = x;
         panner.positionY.value = y;
         panner.positionZ.value = z;
-
         source.connect(gain);
         gain.connect(panner);
         panner.connect(masterGain);
-    } else if (!spatial && pan !== 0.0 && typeof ctx.createStereoPanner === 'function') {
+    }
+    else if (!spatial && pan !== 0.0 && typeof ctx.createStereoPanner === 'function') {
         const stereoPanner = ctx.createStereoPanner();
         stereoPanner.pan.value = Math.max(-1.0, Math.min(1.0, pan));
         source.connect(gain);
         gain.connect(stereoPanner);
         stereoPanner.connect(masterGain);
-    } else {
+    }
+    else {
         source.connect(gain);
         gain.connect(masterGain);
     }
-
     const record = { source, gain, panner };
     activeVoices.set(slot, record);
     source.onended = () => {
@@ -108,31 +96,32 @@ export function playVoice(slot, soundId, volume, pitch, loop, spatial, x, y, z, 
     };
     source.start(0);
 }
-
 export function stopVoice(slot) {
     const record = activeVoices.get(slot);
-    if (!record) return;
+    if (!record)
+        return;
     activeVoices.delete(slot);
     try {
         record.source.onended = null;
         record.source.stop();
         record.source.disconnect();
-    } catch {
+    }
+    catch {
         // Ignore already-stopped nodes.
     }
 }
-
 export function setVoicePosition(slot, x, y, z) {
     const record = activeVoices.get(slot);
-    if (!record || !record.panner) return;
+    if (!record || !record.panner)
+        return;
     record.panner.positionX.value = x;
     record.panner.positionY.value = y;
     record.panner.positionZ.value = z;
 }
-
 export function setListener(px, py, pz, fx, fy, fz, ux, uy, uz) {
     const ctx = ensureContext();
-    if (!ctx || !ctx.listener) return;
+    if (!ctx || !ctx.listener)
+        return;
     const listener = ctx.listener;
     if (listener.positionX) {
         listener.positionX.value = px;
@@ -146,14 +135,12 @@ export function setListener(px, py, pz, fx, fy, fz, ux, uy, uz) {
         listener.upZ.value = uz;
     }
 }
-
 export function setMasterVolume(volume) {
     masterVolumeValue = Math.max(0.0, Math.min(4.0, volume));
     if (masterGain) {
         masterGain.gain.value = masterVolumeValue;
     }
 }
-
 export function shutdownAudio() {
     for (const slot of Array.from(activeVoices.keys())) {
         stopVoice(slot);

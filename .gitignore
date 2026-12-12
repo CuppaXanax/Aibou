@@ -1,6 +1,8 @@
 # .NET build artifacts
 bin/
 obj/
+node_modules/
+/.node-bootstrap/
 *.user
 *.suo
 *.cache

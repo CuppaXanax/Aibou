@@ -9,6 +9,6 @@
     <ProjectReference Include="..\Aibou.Rhi\Aibou.Rhi.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Content Include="wwwroot\aibou-webgpu.js" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="wwwroot\*.js" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

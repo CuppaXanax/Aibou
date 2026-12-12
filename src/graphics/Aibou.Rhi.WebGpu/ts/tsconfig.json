@@ -1,0 +1,11 @@
+{
+  "extends": "../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "rootDir": ".",
+    "outDir": "../wwwroot",
+    "declarationDir": "../obj/ts-types",
+    "tsBuildInfoFile": "../obj/webgpu.tsbuildinfo"
+  },
+  "include": ["*.ts"]
+}

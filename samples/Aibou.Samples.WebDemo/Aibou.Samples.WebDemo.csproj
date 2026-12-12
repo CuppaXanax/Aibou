@@ -46,7 +46,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Include="..\..\src\graphics\Aibou.Rhi.WebGpu\wwwroot\aibou-webgpu.js" Link="wwwroot\aibou-webgpu.js" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\src\graphics\Aibou.Rhi.WebGpu\wwwroot\*.js" Link="wwwroot\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\src\audio\Aibou.Audio.Web\wwwroot\aibou-audio.js" Link="wwwroot\aibou-audio.js" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

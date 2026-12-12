@@ -639,21 +639,23 @@ public sealed class LightingTests
     public void WebGpuJs_LightingLayouts_Present()
     {
         string root = FindRepoRoot();
-        string jsPath = Path.Combine(root, "src", "graphics", "Aibou.Rhi.WebGpu", "wwwroot", "aibou-webgpu.js");
-        string js = File.ReadAllText(jsPath);
+        string assets = Path.Combine(root, "src", "graphics", "Aibou.Rhi.WebGpu", "wwwroot");
+        string resources = File.ReadAllText(Path.Combine(assets, "resources.js"));
+        string pipelines = File.ReadAllText(Path.Combine(assets, "pipelines.js"));
+        string decoder = File.ReadAllText(Path.Combine(assets, "command-decoder.js"));
 
-        Assert.Contains("lightingGroup2Layout", js, StringComparison.Ordinal);
-        Assert.Contains("'fullscreen'", js, StringComparison.Ordinal);
-        Assert.Contains("case 8:", js, StringComparison.Ordinal);
+        Assert.Contains("lightingGroup2Layout", resources, StringComparison.Ordinal);
+        Assert.Contains("'fullscreen'", pipelines, StringComparison.Ordinal);
+        Assert.Contains("case 8:", decoder, StringComparison.Ordinal);
 
         // Verify lightingGroup2Layout includes the no-hair depth view at binding 7.
-        var layoutMatch = Regex.Match(js, @"lightingGroup2Layout\s*=\s*gpuDevice\.createBindGroupLayout\(\{\s*entries:\s*\[(?<body>.*?)\],?\s*\}\);", RegexOptions.Singleline);
-        Assert.True(layoutMatch.Success, "lightingGroup2Layout definition not found in aibou-webgpu.js.");
+        var layoutMatch = Regex.Match(resources, @"lightingGroup2Layout\s*=\s*state\.gpuDevice\.createBindGroupLayout\(\{\s*entries:\s*\[(?<body>.*?)\],?\s*\}\);", RegexOptions.Singleline);
+        Assert.True(layoutMatch.Success, "lightingGroup2Layout definition not found in resources.js.");
         int entryCount = Regex.Matches(layoutMatch.Groups["body"].Value, @"binding:\s*\d+").Count;
         Assert.Equal(8, entryCount);
 
         // Verify 4 color formats supported in main pipeline creation
-        Assert.Contains("colorFormat3", js, StringComparison.Ordinal);
+        Assert.Contains("colorFormat3", pipelines, StringComparison.Ordinal);
 
         // Verify the generated main scene WGSL @group(2) bindings match lightingGroup2Layout types 1:1
         string wgsl = BuiltInShaders.MainSceneWgsl;

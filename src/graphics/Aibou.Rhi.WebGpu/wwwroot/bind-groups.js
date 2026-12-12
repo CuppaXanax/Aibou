@@ -1,0 +1,267 @@
+import { state } from './state.js';
+function requireResource(resource) {
+    if (!resource)
+        throw new Error('WebGPU resource requested before initialization.');
+    return resource;
+}
+export function getOrCreateMainGroup0BindGroup(cbHandle, boneHandle, prevBoneHandle, lightingCbHandle, morphHandle, normalHandle) {
+    const lcbKey = lightingCbHandle || 0;
+    const cacheKey = lcbKey + ',' + morphHandle + ',' + normalHandle;
+    let m1 = state.mainGroup0BindGroups.get(cbHandle);
+    if (!m1) {
+        m1 = new Map();
+        state.mainGroup0BindGroups.set(cbHandle, m1);
+    }
+    let m2 = m1.get(boneHandle);
+    if (!m2) {
+        m2 = new Map();
+        m1.set(boneHandle, m2);
+    }
+    let m3 = m2.get(prevBoneHandle);
+    if (!m3) {
+        m3 = new Map();
+        m2.set(prevBoneHandle, m3);
+    }
+    let bg = m3.get(cacheKey);
+    if (bg)
+        return bg;
+    const ringBuf = state.buffers.get(state.rootConstantRingHandle);
+    const cbBuf = state.buffers.get(cbHandle);
+    const boneBuf = state.buffers.get(boneHandle);
+    const prevBoneBuf = state.buffers.get(prevBoneHandle);
+    const lightBuf = lcbKey !== 0 ? state.buffers.get(lcbKey) : state.defaultLightingCbBuffer;
+    const morphBuf = state.buffers.get(morphHandle) || state.defaultMorphBuffer;
+    const normalBuf = state.buffers.get(normalHandle) || state.defaultMorphBuffer;
+    if (!ringBuf || !cbBuf || !boneBuf || !prevBoneBuf || !lightBuf || !morphBuf || !normalBuf || !state.gpuDevice || !state.mainGroup0Layout)
+        return null;
+    const ringSize = Math.min(state.bufferSizes.get(state.rootConstantRingHandle) || 256, 256);
+    const cbSize = Math.min(state.bufferSizes.get(cbHandle) || 1792, 1792);
+    const boneSize = Math.min(state.bufferSizes.get(boneHandle) || 32768, 32768);
+    const prevBoneSize = Math.min(state.bufferSizes.get(prevBoneHandle) || 32768, 32768);
+    const lightSize = lcbKey !== 0 ? Math.min(state.bufferSizes.get(lcbKey) || 768, 768) : 768;
+    bg = state.gpuDevice.createBindGroup({
+        layout: state.mainGroup0Layout,
+        entries: [
+            { binding: 0, resource: { buffer: ringBuf, offset: 0, size: ringSize } },
+            { binding: 1, resource: { buffer: cbBuf, offset: 0, size: cbSize } },
+            { binding: 2, resource: { buffer: boneBuf, offset: 0, size: boneSize } },
+            { binding: 3, resource: { buffer: prevBoneBuf, offset: 0, size: prevBoneSize } },
+            { binding: 4, resource: { buffer: lightBuf, offset: 0, size: lightSize } },
+            { binding: 5, resource: { buffer: morphBuf } },
+            { binding: 6, resource: { buffer: normalBuf } },
+        ],
+    });
+    m3.set(cacheKey, bg);
+    return bg;
+}
+export function getOrCreateLightingGroup2BindGroup(shadowHandle, iblHandle, giHandle, depthHandle, hairHandle, noHairHandle) {
+    const sKey = shadowHandle || 0;
+    const iKey = iblHandle || 0;
+    const gKey = giHandle || 0;
+    const dKey = depthHandle || 0;
+    const hKey = hairHandle || 0;
+    const nKey = noHairHandle || 0;
+    let m1 = state.lightingGroup2BindGroups.get(sKey);
+    if (!m1) {
+        m1 = new Map();
+        state.lightingGroup2BindGroups.set(sKey, m1);
+    }
+    let m2 = m1.get(iKey);
+    if (!m2) {
+        m2 = new Map();
+        m1.set(iKey, m2);
+    }
+    let m3 = m2.get(gKey);
+    if (!m3) {
+        m3 = new Map();
+        m2.set(gKey, m3);
+    }
+    let m4 = m3.get(dKey);
+    if (!m4) {
+        m4 = new Map();
+        m3.set(dKey, m4);
+    }
+    let m5 = m4.get(hKey);
+    if (!m5) {
+        m5 = new Map();
+        m4.set(hKey, m5);
+    }
+    let bg = m5.get(nKey);
+    if (bg)
+        return bg;
+    if (!state.gpuDevice || !state.lightingGroup2Layout)
+        return null;
+    const shadowView = (sKey !== 0 && state.textureViews.get(sKey)) || state.defaultDepthView;
+    const iblView = (iKey !== 0 && state.textureViews.get(iKey)) || state.defaultZeroRgba16fView;
+    const giView = (gKey !== 0 && state.textureViews.get(gKey)) || state.defaultZeroRgba16fView;
+    // Bind (2,5) even without a depth prepass; the cleared 1x1 float view satisfies the unfilterable-float layout.
+    const depthView = (dKey !== 0 && state.textureViews.get(dKey)) || state.defaultZeroRgba16fView;
+    const hairView = (hKey !== 0 && state.textureViews.get(hKey)) || state.defaultZeroRgba16fView;
+    const noHairView = (nKey !== 0 && state.textureViews.get(nKey)) || state.defaultZeroRgba16fView;
+    bg = state.gpuDevice.createBindGroup({
+        layout: state.lightingGroup2Layout,
+        entries: [
+            { binding: 0, resource: requireResource(shadowView) },
+            { binding: 1, resource: requireResource(state.pointClampSampler) },
+            { binding: 2, resource: requireResource(iblView) },
+            { binding: 3, resource: requireResource(state.linearClampSampler) },
+            { binding: 4, resource: requireResource(giView) },
+            { binding: 5, resource: requireResource(depthView) },
+            { binding: 6, resource: requireResource(hairView) },
+            { binding: 7, resource: requireResource(noHairView) },
+        ],
+    });
+    m5.set(nKey, bg);
+    return bg;
+}
+export function getOrCreateFullscreenGroup0BindGroup(lightingCbHandle) {
+    const lcbKey = lightingCbHandle || 0;
+    let bg = state.fullscreenGroup0BindGroups.get(lcbKey);
+    if (bg)
+        return bg;
+    const ringBuf = state.buffers.get(state.rootConstantRingHandle);
+    const lightBuf = lcbKey !== 0 ? state.buffers.get(lcbKey) : state.defaultLightingCbBuffer;
+    if (!ringBuf || !lightBuf || !state.gpuDevice || !state.fullscreenGroup0Layout)
+        return null;
+    const ringSize = Math.min(state.bufferSizes.get(state.rootConstantRingHandle) || 256, 256);
+    const lightSize = lcbKey !== 0 ? Math.min(state.bufferSizes.get(lcbKey) || 768, 768) : 768;
+    bg = state.gpuDevice.createBindGroup({
+        layout: state.fullscreenGroup0Layout,
+        entries: [
+            { binding: 0, resource: { buffer: ringBuf, offset: 0, size: ringSize } },
+            { binding: 1, resource: { buffer: lightBuf, offset: 0, size: lightSize } },
+        ],
+    });
+    state.fullscreenGroup0BindGroups.set(lcbKey, bg);
+    return bg;
+}
+export function getOrCreateFullscreenGroup1BindGroup(t0, t1, t2, t3) {
+    const k0 = t0 || 0;
+    const k1 = t1 || 0;
+    const k2 = t2 || 0;
+    const k3 = t3 || 0;
+    let m1 = state.fullscreenGroup1BindGroups.get(k0);
+    if (!m1) {
+        m1 = new Map();
+        state.fullscreenGroup1BindGroups.set(k0, m1);
+    }
+    let m2 = m1.get(k1);
+    if (!m2) {
+        m2 = new Map();
+        m1.set(k1, m2);
+    }
+    let m3 = m2.get(k2);
+    if (!m3) {
+        m3 = new Map();
+        m2.set(k2, m3);
+    }
+    let bg = m3.get(k3);
+    if (bg)
+        return bg;
+    if (!state.gpuDevice || !state.fullscreenGroup1Layout)
+        return null;
+    const v0 = (k0 !== 0 && state.textureViews.get(k0)) || state.defaultZeroRgba16fView;
+    const v1 = (k1 !== 0 && state.textureViews.get(k1)) || state.defaultZeroRgba16fView;
+    const v2 = (k2 !== 0 && state.textureViews.get(k2)) || state.defaultZeroRgba16fView;
+    const v3 = (k3 !== 0 && state.textureViews.get(k3)) || state.defaultZeroRgba16fView;
+    bg = state.gpuDevice.createBindGroup({
+        layout: state.fullscreenGroup1Layout,
+        entries: [
+            { binding: 0, resource: requireResource(v0) },
+            { binding: 1, resource: requireResource(v1) },
+            { binding: 2, resource: requireResource(v2) },
+            { binding: 3, resource: requireResource(v3) },
+            { binding: 4, resource: requireResource(state.pointClampSampler) },
+            { binding: 5, resource: requireResource(state.linearClampSampler) },
+        ],
+    });
+    m3.set(k3, bg);
+    return bg;
+}
+export function getOrCreatePostGroup0BindGroup() {
+    if (state.postGroup0BindGroup)
+        return state.postGroup0BindGroup;
+    const ringBuf = state.buffers.get(state.rootConstantRingHandle);
+    if (!ringBuf || !state.gpuDevice || !state.postGroup0Layout)
+        return null;
+    const ringSize = Math.min(state.bufferSizes.get(state.rootConstantRingHandle) || 256, 256);
+    state.postGroup0BindGroup = state.gpuDevice.createBindGroup({
+        layout: state.postGroup0Layout,
+        entries: [
+            { binding: 0, resource: { buffer: ringBuf, offset: 0, size: ringSize } },
+        ],
+    });
+    return state.postGroup0BindGroup;
+}
+export function getOrCreateTextureBindGroup(texHandle, secondaryHandle = 0, paletteHandle = 0) {
+    if (!texHandle)
+        return state.defaultWhiteTextureBindGroup;
+    const key = `${texHandle},${secondaryHandle},${paletteHandle}`;
+    let bg = state.textureBindGroups.get(key);
+    if (bg)
+        return bg;
+    const view = state.textureViews.get(texHandle);
+    const secondaryFormat = state.textureFormats.get(secondaryHandle) || '';
+    const paletteFormat = state.textureFormats.get(paletteHandle) || '';
+    const secondaryView = secondaryHandle && secondaryFormat !== 'r8uint' &&
+        !secondaryFormat.startsWith('depth') && state.textureViews.get(secondaryHandle);
+    const paletteView = paletteHandle && paletteFormat !== 'r8uint' &&
+        !paletteFormat.startsWith('depth') && state.textureViews.get(paletteHandle);
+    if (!view || !state.gpuDevice || !state.textureBindGroupLayout)
+        return state.defaultWhiteTextureBindGroup;
+    bg = state.gpuDevice.createBindGroup({
+        layout: state.textureBindGroupLayout,
+        entries: [
+            { binding: 0, resource: state.textureFormats.get(texHandle) === 'r8uint' ? requireResource(state.defaultWhiteTexture).createView() : view },
+            { binding: 1, resource: requireResource(state.linearClampSampler) },
+            { binding: 2, resource: requireResource(state.pointClampSampler) },
+            { binding: 3, resource: requireResource(state.linearWrapSampler) },
+            { binding: 4, resource: requireResource(state.pointWrapSampler) },
+            { binding: 5, resource: requireResource(state.linearMirrorSampler) },
+            { binding: 6, resource: requireResource(state.pointMirrorSampler) },
+            { binding: 7, resource: requireResource(secondaryView || state.defaultZeroRgba16fView) },
+            { binding: 8, resource: requireResource(paletteView || requireResource(state.defaultWhiteTexture).createView()) },
+            { binding: 9, resource: state.textureFormats.get(texHandle) === 'r8uint' ? view : requireResource(state.defaultIntegerTexture).createView() },
+        ],
+    });
+    state.textureBindGroups.set(key, bg);
+    return bg;
+}
+export function materialTextureView(texHandle) {
+    if (texHandle) {
+        const view = state.textureViews.get(texHandle);
+        if (view)
+            return view;
+    }
+    if (!state.defaultWhiteView)
+        state.defaultWhiteView = requireResource(state.defaultWhiteTexture).createView();
+    return state.defaultWhiteView;
+}
+export function getOrCreateMaterialBindGroup(baseHandle, normalHandle, metalRoughHandle, emissiveHandle, rampHandle, ilmHandle, sdfFaceHandle, custom0Handle) {
+    if (!state.gpuDevice || !state.materialBindGroupLayout)
+        return null;
+    const key = [baseHandle, normalHandle, metalRoughHandle, emissiveHandle, rampHandle, ilmHandle, sdfFaceHandle, custom0Handle].join(',');
+    let bg = state.materialBindGroups.get(key);
+    if (bg)
+        return bg;
+    bg = state.gpuDevice.createBindGroup({
+        layout: state.materialBindGroupLayout,
+        entries: [
+            { binding: 0, resource: materialTextureView(baseHandle) },
+            { binding: 1, resource: requireResource(state.linearSampler) },
+            { binding: 2, resource: materialTextureView(normalHandle) },
+            { binding: 3, resource: materialTextureView(metalRoughHandle) },
+            { binding: 4, resource: materialTextureView(emissiveHandle) },
+            { binding: 5, resource: materialTextureView(rampHandle) },
+            { binding: 6, resource: materialTextureView(ilmHandle) },
+            { binding: 7, resource: materialTextureView(sdfFaceHandle) },
+            { binding: 8, resource: materialTextureView(custom0Handle) },
+            { binding: 9, resource: requireResource(state.linearMirrorSampler) },
+            { binding: 10, resource: requireResource(state.pointMirrorSampler) },
+            { binding: 11, resource: requireResource(state.pointWrapSampler) },
+            { binding: 12, resource: requireResource(state.pointClampSampler) },
+        ],
+    });
+    state.materialBindGroups.set(key, bg);
+    return bg;
+}

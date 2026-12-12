@@ -1,0 +1,452 @@
+import { state } from './state.js';
+import { copyMemoryViewToScratch } from './resources.js';
+import { getOrCreatePostGroup0BindGroup, getOrCreateTextureBindGroup, getOrCreateFullscreenGroup0BindGroup, getOrCreateFullscreenGroup1BindGroup, getOrCreateMainGroup0BindGroup, getOrCreateMaterialBindGroup, getOrCreateLightingGroup2BindGroup } from './bind-groups.js';
+export function beginFrame() {
+    state.pendingEncoders = [];
+}
+function passUsesExplicitPipeline(dv, startPos) {
+    let p = startPos;
+    while (p < dv.byteLength) {
+        const op = dv.getUint8(p++);
+        switch (op) {
+            case 2: return false; // EndRenderPass
+            case 3:
+                p += 24;
+                break;
+            case 4:
+                p += 16;
+                break;
+            case 5: return true; // SetPipeline
+            case 6:
+                p += 4;
+                break;
+            case 7:
+                p += 12;
+                break;
+            case 8:
+            case 9:
+            case 10:
+                p += 16;
+                break;
+            case 11:
+                p += 8;
+                break;
+            case 12:
+                p += 16;
+                break;
+            case 13:
+                p += 9;
+                break;
+            case 14: return false; // DrawIndexedInstanced before SetPipeline -> fallback cube pipeline
+            case 15: return false;
+            case 22:
+                p += 16;
+                break; // SetBlendConstant
+            default: return false;
+        }
+    }
+    return false;
+}
+export function submitCommandStream(streamView) {
+    if (!state.gpuDevice || !state.gpuContext || streamView.byteLength === 0)
+        return;
+    const bytes = copyMemoryViewToScratch(streamView, true);
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let pos = 0;
+    const encoder = state.gpuDevice.createCommandEncoder();
+    let pass = null;
+    let currentPipeline = null;
+    let currentPipelineKind = null;
+    let ringOffset = 0;
+    let cbHandle = 0;
+    let cbOffset = 0;
+    let lightingCbHandle = 0;
+    let lightingCbOffset = 0;
+    let boneHandle = 0;
+    let boneOffset = 0;
+    let prevBoneHandle = 0;
+    let prevBoneOffset = 0;
+    let morphHandle = 0;
+    let normalHandle = 0;
+    // Slots 0-3 bind base color and lighting; slots 4-10 bind the remaining material state.textures.
+    const boundTex = new Array(14).fill(0);
+    let group0Dirty = true;
+    let group1Dirty = true;
+    let group2Dirty = true;
+    function flushBindGroups() {
+        if (!pass || !currentPipeline)
+            return;
+        if (currentPipelineKind === 'post') {
+            if (group0Dirty) {
+                const bg0 = getOrCreatePostGroup0BindGroup();
+                if (bg0)
+                    pass.setBindGroup(0, bg0, [ringOffset]);
+                group0Dirty = false;
+            }
+            if (group1Dirty) {
+                const bg1 = getOrCreateTextureBindGroup((boundTex[0] ?? 0), (boundTex[1] ?? 0), (boundTex[2] ?? 0));
+                if (bg1)
+                    pass.setBindGroup(1, bg1);
+                group1Dirty = false;
+            }
+        }
+        else if (currentPipelineKind === 'fullscreen') {
+            if (group0Dirty) {
+                const bg0 = getOrCreateFullscreenGroup0BindGroup(lightingCbHandle);
+                const lOff = lightingCbHandle !== 0 ? lightingCbOffset : 0;
+                if (bg0)
+                    pass.setBindGroup(0, bg0, [ringOffset, lOff]);
+                group0Dirty = false;
+            }
+            if (group1Dirty) {
+                const bg1 = getOrCreateFullscreenGroup1BindGroup((boundTex[0] ?? 0), (boundTex[1] ?? 0), (boundTex[2] ?? 0), (boundTex[3] ?? 0));
+                if (bg1)
+                    pass.setBindGroup(1, bg1);
+                group1Dirty = false;
+            }
+        }
+        else {
+            if (group0Dirty) {
+                const bg0 = getOrCreateMainGroup0BindGroup(cbHandle, boneHandle, prevBoneHandle, lightingCbHandle, morphHandle, normalHandle);
+                const lOff = lightingCbHandle !== 0 ? lightingCbOffset : 0;
+                if (bg0)
+                    pass.setBindGroup(0, bg0, [ringOffset, cbOffset, boneOffset, prevBoneOffset, lOff]);
+                group0Dirty = false;
+            }
+            if (group1Dirty) {
+                const bg1 = getOrCreateMaterialBindGroup((boundTex[0] ?? 0), (boundTex[4] ?? 0), (boundTex[5] ?? 0), (boundTex[6] ?? 0), (boundTex[7] ?? 0), (boundTex[8] ?? 0), (boundTex[9] ?? 0), (boundTex[10] ?? 0));
+                if (bg1)
+                    pass.setBindGroup(1, bg1);
+                group1Dirty = false;
+            }
+            if (group2Dirty) {
+                const bg2 = getOrCreateLightingGroup2BindGroup((boundTex[1] ?? 0), (boundTex[2] ?? 0), (boundTex[3] ?? 0), (boundTex[11] ?? 0), (boundTex[12] ?? 0), (boundTex[13] ?? 0));
+                if (bg2)
+                    pass.setBindGroup(2, bg2);
+                group2Dirty = false;
+            }
+        }
+    }
+    while (pos < dv.byteLength) {
+        const op = dv.getUint8(pos++);
+        switch (op) {
+            case 1: { // BeginRenderPass
+                const colorCount = dv.getUint8(pos++);
+                const colorAttachments = [];
+                for (let i = 0; i < colorCount; i++) {
+                    const texHandle = dv.getUint32(pos, true);
+                    pos += 4;
+                    const clearFlag = dv.getUint8(pos++);
+                    let clearValue = { r: 0, g: 0, b: 0, a: 1 };
+                    if (clearFlag !== 0) {
+                        clearValue = {
+                            r: dv.getFloat32(pos, true),
+                            g: dv.getFloat32(pos + 4, true),
+                            b: dv.getFloat32(pos + 8, true),
+                            a: dv.getFloat32(pos + 12, true),
+                        };
+                        pos += 16;
+                    }
+                    const view = texHandle === state.swapChainTextureHandle
+                        ? state.gpuContext.getCurrentTexture().createView()
+                        : state.textureViews.get(texHandle);
+                    if (view) {
+                        colorAttachments.push({
+                            view,
+                            clearValue,
+                            loadOp: clearFlag !== 0 ? 'clear' : 'load',
+                            storeOp: 'store',
+                        });
+                    }
+                }
+                const depthHandle = dv.getUint32(pos, true);
+                pos += 4;
+                let depthStencilAttachment;
+                if (depthHandle !== 0) {
+                    const depthClear = dv.getUint8(pos++);
+                    let depthClearValue = 1.0;
+                    let stencilClearValue = 0;
+                    if (depthClear !== 0) {
+                        depthClearValue = dv.getFloat32(pos, true);
+                        pos += 4;
+                        stencilClearValue = dv.getUint8(pos++);
+                    }
+                    const dView = state.textureViews.get(depthHandle);
+                    if (dView) {
+                        const dFmt = state.textureFormats.get(depthHandle) || '';
+                        depthStencilAttachment = {
+                            view: dView,
+                            depthClearValue,
+                            depthLoadOp: depthClear !== 0 ? 'clear' : 'load',
+                            depthStoreOp: 'store',
+                        };
+                        if (dFmt.includes('stencil')) {
+                            depthStencilAttachment.stencilClearValue = stencilClearValue;
+                            depthStencilAttachment.stencilLoadOp = depthClear !== 0 ? 'clear' : 'load';
+                            depthStencilAttachment.stencilStoreOp = 'store';
+                        }
+                    }
+                }
+                else if (state.fallbackDepthTexture && colorAttachments.length > 0 && !passUsesExplicitPipeline(dv, pos)) {
+                    depthStencilAttachment = {
+                        view: state.fallbackDepthTexture.createView(),
+                        depthClearValue: 1.0,
+                        depthLoadOp: 'clear',
+                        depthStoreOp: 'store',
+                    };
+                }
+                pass = encoder.beginRenderPass({ colorAttachments, ...(depthStencilAttachment && { depthStencilAttachment }) });
+                currentPipeline = null;
+                currentPipelineKind = null;
+                boundTex.fill(0);
+                group0Dirty = true;
+                group1Dirty = true;
+                group2Dirty = true;
+                break;
+            }
+            case 2: // EndRenderPass
+                if (pass) {
+                    pass.end();
+                    pass = null;
+                }
+                break;
+            case 3: { // SetViewport
+                const x = dv.getFloat32(pos, true);
+                const y = dv.getFloat32(pos + 4, true);
+                const w = dv.getFloat32(pos + 8, true);
+                const h = dv.getFloat32(pos + 12, true);
+                const minD = dv.getFloat32(pos + 16, true);
+                const maxD = dv.getFloat32(pos + 20, true);
+                pos += 24;
+                if (pass)
+                    pass.setViewport(x, y, w, h, minD, maxD);
+                break;
+            }
+            case 4: { // SetScissor
+                const l = dv.getInt32(pos, true);
+                const t = dv.getInt32(pos + 4, true);
+                const r = dv.getInt32(pos + 8, true);
+                const b = dv.getInt32(pos + 12, true);
+                pos += 16;
+                if (pass)
+                    pass.setScissorRect(l, t, Math.max(0, r - l), Math.max(0, b - t));
+                break;
+            }
+            case 5: { // SetPipeline
+                const handle = dv.getUint32(pos, true);
+                pos += 4;
+                const p = state.pipelines.get(handle);
+                if (p && pass) {
+                    pass.setPipeline(p);
+                    currentPipeline = p;
+                    currentPipelineKind = state.pipelineKinds.get(handle) || 'main';
+                    group0Dirty = true;
+                    group1Dirty = true;
+                    group2Dirty = true;
+                }
+                break;
+            }
+            case 6: { // SetStencilReference
+                const refVal = dv.getUint32(pos, true);
+                pos += 4;
+                if (pass)
+                    pass.setStencilReference(refVal);
+                break;
+            }
+            case 7: { // SetRootConstants (dynamic offset in state.rootConstantRingHandle)
+                dv.getUint32(pos, true);
+                ringOffset = dv.getUint32(pos + 4, true);
+                dv.getUint32(pos + 8, true);
+                pos += 12;
+                group0Dirty = true;
+                break;
+            }
+            case 8: { // SetConstantBuffer
+                const slot = dv.getUint32(pos, true);
+                const handle = dv.getUint32(pos + 4, true);
+                const offset = dv.getUint32(pos + 8, true);
+                pos += 16;
+                if (slot === 8) {
+                    lightingCbHandle = handle;
+                    lightingCbOffset = offset;
+                }
+                else {
+                    cbHandle = handle;
+                    cbOffset = offset;
+                }
+                group0Dirty = true;
+                break;
+            }
+            case 9: { // SetShaderResourceBuffer
+                const slot = dv.getUint32(pos, true);
+                const bufHandle = dv.getUint32(pos + 4, true);
+                const bufOffset = dv.getUint32(pos + 8, true);
+                pos += 16;
+                if (slot === 2) {
+                    boneHandle = bufHandle;
+                    boneOffset = bufOffset;
+                }
+                else if (slot === 3) {
+                    prevBoneHandle = bufHandle;
+                    prevBoneOffset = bufOffset;
+                }
+                else if (slot === 9) {
+                    morphHandle = bufHandle;
+                }
+                else if (slot === 10) {
+                    normalHandle = bufHandle;
+                }
+                group0Dirty = true;
+                break;
+            }
+            case 10: // SetUnorderedAccessBuffer
+                pos += 16;
+                break;
+            case 11: { // SetTexture
+                const slot = dv.getUint32(pos, true);
+                const texHandle = dv.getUint32(pos + 4, true);
+                pos += 8;
+                if (slot < boundTex.length) {
+                    boundTex[slot] = texHandle;
+                    group1Dirty = true;
+                    if ((slot >= 1 && slot <= 3) || (slot >= 11 && slot <= 13))
+                        group2Dirty = true;
+                }
+                break;
+            }
+            case 12: { // SetVertexBuffer
+                const slot = dv.getUint32(pos, true);
+                const handle = dv.getUint32(pos + 4, true);
+                dv.getUint32(pos + 8, true);
+                const offset = dv.getUint32(pos + 12, true);
+                pos += 16;
+                const buf = state.buffers.get(handle);
+                if (pass && buf)
+                    pass.setVertexBuffer(slot, buf, offset);
+                break;
+            }
+            case 13: { // SetIndexBuffer
+                const handle = dv.getUint32(pos, true);
+                const fmtId = dv.getUint8(pos + 4);
+                const offset = dv.getUint32(pos + 5, true);
+                pos += 9;
+                const buf = state.buffers.get(handle);
+                if (pass && buf)
+                    pass.setIndexBuffer(buf, fmtId === 10 ? 'uint16' : 'uint32', offset);
+                break;
+            }
+            case 14: { // DrawIndexedInstanced
+                const indexCount = dv.getUint32(pos, true);
+                const instanceCount = dv.getUint32(pos + 4, true);
+                const startIndex = dv.getUint32(pos + 8, true);
+                const baseVertex = dv.getInt32(pos + 12, true);
+                const startInstance = dv.getUint32(pos + 16, true);
+                pos += 20;
+                if (pass) {
+                    if (!currentPipeline && state.fallbackPipeline && state.fallbackBindGroup) {
+                        pass.setPipeline(state.fallbackPipeline);
+                        pass.setBindGroup(0, state.fallbackBindGroup);
+                        if (state.cubeVertexBuf)
+                            pass.setVertexBuffer(0, state.cubeVertexBuf);
+                        if (state.cubeIndexBuf)
+                            pass.setIndexBuffer(state.cubeIndexBuf, 'uint16');
+                    }
+                    else {
+                        flushBindGroups();
+                    }
+                    pass.drawIndexed(indexCount, instanceCount, startIndex, baseVertex, startInstance);
+                }
+                break;
+            }
+            case 15: { // DrawInstanced
+                const vertexCount = dv.getUint32(pos, true);
+                const instanceCount = dv.getUint32(pos + 4, true);
+                const startVertex = dv.getUint32(pos + 8, true);
+                const startInstance = dv.getUint32(pos + 12, true);
+                pos += 16;
+                if (pass) {
+                    flushBindGroups();
+                    pass.draw(vertexCount, instanceCount, startVertex, startInstance);
+                }
+                break;
+            }
+            case 16: // DrawIndexedIndirect
+            case 17: // DrawIndirect
+                pos += 12;
+                break;
+            case 18: // Dispatch
+                pos += 12;
+                break;
+            case 19: // DispatchIndirect
+                pos += 8;
+                break;
+            case 20: // CopyBuffer
+                pos += 32;
+                break;
+            case 21: { // CopyTexture
+                const dstHandle = dv.getUint32(pos, true);
+                const srcHandle = dv.getUint32(pos + 4, true);
+                pos += 8;
+                if (pass) {
+                    pass.end();
+                    pass = null;
+                }
+                const dstTex = dstHandle === state.swapChainTextureHandle ? state.gpuContext.getCurrentTexture() : state.textures.get(dstHandle);
+                const srcTex = srcHandle === state.swapChainTextureHandle ? state.gpuContext.getCurrentTexture() : state.textures.get(srcHandle);
+                const dstSize = dstHandle === state.swapChainTextureHandle ? { width: state.canvasWidth, height: state.canvasHeight } : state.textureSizes.get(dstHandle);
+                const srcSize = srcHandle === state.swapChainTextureHandle ? { width: state.canvasWidth, height: state.canvasHeight } : state.textureSizes.get(srcHandle);
+                if (dstTex && srcTex && dstSize && srcSize) {
+                    const w = Math.min(dstSize.width, srcSize.width);
+                    const h = Math.min(dstSize.height, srcSize.height);
+                    if (w > 0 && h > 0) {
+                        encoder.copyTextureToTexture({ texture: srcTex }, { texture: dstTex }, { width: w, height: h, depthOrArrayLayers: 1 });
+                    }
+                }
+                break;
+            }
+            case 22: { // SetBlendConstant
+                const r = dv.getFloat32(pos, true);
+                const g = dv.getFloat32(pos + 4, true);
+                const b = dv.getFloat32(pos + 8, true);
+                const a = dv.getFloat32(pos + 12, true);
+                pos += 16;
+                if (pass)
+                    pass.setBlendConstant({ r, g, b, a });
+                break;
+            }
+            case 23: { // CopyTextureRegion
+                const dstHandle = dv.getUint32(pos, true);
+                const dstX = dv.getUint32(pos + 4, true);
+                const dstY = dv.getUint32(pos + 8, true);
+                const srcHandle = dv.getUint32(pos + 12, true);
+                const srcX = dv.getUint32(pos + 16, true);
+                const srcY = dv.getUint32(pos + 20, true);
+                const width = dv.getUint32(pos + 24, true);
+                const height = dv.getUint32(pos + 28, true);
+                pos += 32;
+                if (pass) {
+                    pass.end();
+                    pass = null;
+                }
+                const dstTex = dstHandle === state.swapChainTextureHandle ? state.gpuContext.getCurrentTexture() : state.textures.get(dstHandle);
+                const srcTex = srcHandle === state.swapChainTextureHandle ? state.gpuContext.getCurrentTexture() : state.textures.get(srcHandle);
+                if (dstTex && srcTex && width > 0 && height > 0) {
+                    encoder.copyTextureToTexture({ texture: srcTex, origin: { x: srcX, y: srcY, z: 0 } }, { texture: dstTex, origin: { x: dstX, y: dstY, z: 0 } }, { width, height, depthOrArrayLayers: 1 });
+                }
+                break;
+            }
+            default:
+                pos = dv.byteLength;
+                break;
+        }
+    }
+    if (pass)
+        pass.end();
+    state.pendingEncoders.push(encoder.finish());
+}
+export function submitAndPresent() {
+    if (!state.gpuDevice || state.pendingEncoders.length === 0)
+        return;
+    state.gpuDevice.queue.submit(state.pendingEncoders);
+    state.pendingEncoders = [];
+}

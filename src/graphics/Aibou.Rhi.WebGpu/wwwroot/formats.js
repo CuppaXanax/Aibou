@@ -1,0 +1,39 @@
+export const FORMAT_MAP = {
+    0: null,
+    1: 'rgba8unorm',
+    2: 'rgba8unorm-srgb',
+    3: 'bgra8unorm',
+    4: 'rgba16float',
+    5: 'rg16float',
+    6: 'rgba32float',
+    7: 'r32float',
+    8: 'depth32float',
+    9: 'depth24plus-stencil8',
+    10: 'r16uint',
+    11: 'r32uint',
+    12: 'r8unorm',
+    13: 'r8uint',
+    14: 'depth16unorm',
+};
+export const COMPARE_MAP = ['never', 'less', 'equal', 'less-equal', 'greater', 'not-equal', 'greater-equal', 'always'];
+export const STENCIL_OP_MAP = ['keep', 'zero', 'replace', 'increment-clamp', 'decrement-clamp', 'invert', 'increment-wrap', 'decrement-wrap'];
+export const CULL_MAP = ['none', 'front', 'back'];
+export const TOPOLOGY_MAP = ['triangle-list', 'line-list'];
+export const VERTEX_FORMAT_MAP = ['float32x2', 'float32x3', 'float32x4', 'uint32x4', 'unorm8x4', 'unorm16x2'];
+export const BLEND_FACTOR_MAP = [
+    'zero',
+    'one',
+    'src',
+    'one-minus-src',
+    'src-alpha',
+    'one-minus-src-alpha',
+    'dst',
+    'one-minus-dst',
+    'dst-alpha',
+    'one-minus-dst-alpha',
+    'constant',
+    'one-minus-constant',
+];
+export const BLEND_OP_MAP = ['add', 'subtract', 'reverse-subtract', 'min', 'max'];
+export const SAMPLE_TYPE_MAP = [null, 'float', 'unfilterable-float', 'depth', 'sint', 'uint'];
+export const SAMPLER_TYPE_MAP = [null, 'filtering', 'non-filtering', 'comparison'];

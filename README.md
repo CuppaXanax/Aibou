@@ -33,6 +33,15 @@ Aibou is a general-purpose, managed-first game engine written in modern C# and .
 
 ## Quick Start (Windows ARM64 / x64)
 
+The browser bridges are authored in strict TypeScript under the WebGPU, Web Platform,
+and Web Audio projects' `ts` directories. Run `npm ci` followed by
+`npm run build:ts` to emit their `wwwroot` ES modules; use
+`npm run typecheck:ts` to check without emitting. `scripts\bvt.ps1 -PublishWeb`
+builds the bridges before the Windows test suite and browser-wasm publish.
+The BVT locates Node/npm on `PATH` or in an installed .NET Emscripten pack.
+If that pack lacks npm's CLI payload, it bootstraps the matching official
+Node.js distribution into the ignored `.node-bootstrap` directory.
+
 ```powershell
 # Run unit & zero-allocation regression tests
 dotnet test tests\Aibou.Tests\Aibou.Tests.csproj -c Release

@@ -1,0 +1,12 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:ts": "tsc -b tsconfig.json",
+    "typecheck:ts": "tsc -p src/graphics/Aibou.Rhi.WebGpu/ts --noEmit && tsc -p src/platforms/Aibou.Platform.Web/ts --noEmit && tsc -p src/audio/Aibou.Audio.Web/ts --noEmit"
+  },
+  "devDependencies": {
+    "@webgpu/types": "^0.1.69",
+    "typescript": "^5.9.3"
+  }
+}

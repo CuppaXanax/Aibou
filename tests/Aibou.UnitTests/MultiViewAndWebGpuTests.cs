@@ -222,7 +222,7 @@ public sealed class MultiViewAndWebGpuTests
         string? jsPath = null;
         while (!string.IsNullOrEmpty(dir))
         {
-            string candidate = Path.Combine(dir, "src", "graphics", "Aibou.Rhi.WebGpu", "wwwroot", "aibou-webgpu.js");
+            string candidate = Path.Combine(dir, "src", "graphics", "Aibou.Rhi.WebGpu", "wwwroot", "formats.js");
             if (File.Exists(candidate))
             {
                 jsPath = candidate;
@@ -235,7 +235,7 @@ public sealed class MultiViewAndWebGpuTests
         string js = File.ReadAllText(jsPath!);
 
         var blockMatch = Regex.Match(js, @"const\s+FORMAT_MAP\s*=\s*\{(?<body>[\s\S]*?)\};");
-        Assert.True(blockMatch.Success, "FORMAT_MAP block not found in aibou-webgpu.js");
+        Assert.True(blockMatch.Success, "FORMAT_MAP block not found in formats.js");
 
         var actual = new Dictionary<int, string>();
         foreach (Match m in Regex.Matches(blockMatch.Groups["body"].Value, @"(\d+)\s*:\s*(null|'[^']+')"))
