@@ -34,6 +34,7 @@ export const state = {
     defaultZeroRgba16fView: null,
     defaultLightingCbBuffer: null,
     defaultMorphBuffer: null,
+    defaultObjectDataBuffer: null,
     swapChainTextureHandle: 1,
     rootConstantRingHandle: 1,
     uploadScratch: new Uint8Array(65536),

@@ -369,7 +369,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
             OffsetInDescriptorsFromTableStart = 0
         };
 
-        D3D12_ROOT_PARAMETER* rootParams = stackalloc D3D12_ROOT_PARAMETER[12];
+        D3D12_ROOT_PARAMETER* rootParams = stackalloc D3D12_ROOT_PARAMETER[13];
         rootParams[0] = new D3D12_ROOT_PARAMETER
         {
             ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS,
@@ -443,6 +443,12 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
             ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
             ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL,
             DescriptorTable = new D3D12_ROOT_DESCRIPTOR_TABLE { NumDescriptorRanges = 1, pDescriptorRanges = &indexedRange }
+        };
+        rootParams[12] = new D3D12_ROOT_PARAMETER
+        {
+            ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV,
+            ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL,
+            Descriptor = new D3D12_ROOT_DESCRIPTOR { ShaderRegister = 4, RegisterSpace = 0 }
         };
 
         D3D12_STATIC_SAMPLER_DESC* samplers = stackalloc D3D12_STATIC_SAMPLER_DESC[6];
@@ -521,7 +527,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
 
         var rootDesc = new D3D12_ROOT_SIGNATURE_DESC
         {
-            NumParameters = 12,
+            NumParameters = 13,
             pParameters = rootParams,
             NumStaticSamplers = 6,
             pStaticSamplers = samplers,

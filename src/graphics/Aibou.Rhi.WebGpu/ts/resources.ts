@@ -89,6 +89,7 @@ export async function initWebGpu(canvas: HTMLCanvasElement) {
             { binding: 4, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform', hasDynamicOffset: true } },
             { binding: 5, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
             { binding: 6, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
+            { binding: 7, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
         ],
     });
     state.postGroup0Layout = state.gpuDevice.createBindGroupLayout({
@@ -225,6 +226,10 @@ export async function initWebGpu(canvas: HTMLCanvasElement) {
     });
     state.defaultMorphBuffer = state.gpuDevice.createBuffer({
         size: 16,
+        usage: GPUBufferUsage.STORAGE,
+    });
+    state.defaultObjectDataBuffer = state.gpuDevice.createBuffer({
+        size: 416,
         usage: GPUBufferUsage.STORAGE,
     });
 

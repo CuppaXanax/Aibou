@@ -65,6 +65,7 @@ export interface WebGpuState {
     defaultZeroRgba16fView: GPUTextureView | null;
     defaultLightingCbBuffer: GPUBuffer | null;
     defaultMorphBuffer: GPUBuffer | null;
+    defaultObjectDataBuffer: GPUBuffer | null;
     swapChainTextureHandle: number;
     rootConstantRingHandle: number;
     uploadScratch: Uint8Array<ArrayBuffer>;

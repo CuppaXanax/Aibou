@@ -62,6 +62,7 @@ internal static partial class VertexFactoryModule
     internal static VSOutput EvaluateVertexFactory(VSInput input, uint vertexId)
     {
         VSOutput o = default;
+        ObjectData obj = objectData[drawConst.ObjectIndex];
         Float3 localPos = input.Position;
         Float3 prevLocalPos = localPos;
         Float3 localNormal = input.Normal;
@@ -69,14 +70,14 @@ internal static partial class VertexFactoryModule
         {
             if (vertexId < drawConst.MorphVertexCount)
             {
-                uint count = Min(drawConst.Reserved, 8u);
+                uint count = Min(obj.ActiveMorphCount, 8u);
                 for (uint t = 0u; t < count; t++)
                 {
-                    UInt4 indices = t < 4u ? frameConst.MorphIndices0 : frameConst.MorphIndices1;
+                    UInt4 indices = t < 4u ? obj.MorphIndices0 : obj.MorphIndices1;
                     uint morphIndex = indices[(int)(t & 3u)];
                     uint offset = (morphIndex * drawConst.MorphVertexCount + vertexId) * 2u;
-                    Float4 currWeights = t < 4u ? frameConst.MorphWeightsCurr0 : frameConst.MorphWeightsCurr1;
-                    Float4 prevWeights = t < 4u ? frameConst.MorphWeightsPrev0 : frameConst.MorphWeightsPrev1;
+                    Float4 currWeights = t < 4u ? obj.MorphWeightsCurr0 : obj.MorphWeightsCurr1;
+                    Float4 prevWeights = t < 4u ? obj.MorphWeightsPrev0 : obj.MorphWeightsPrev1;
                     float currWeight = currWeights[(int)(t & 3u)];
                     float prevWeight = prevWeights[(int)(t & 3u)];
                     Float3 positionDelta = morphDeltas[offset].xyz;
@@ -90,12 +91,12 @@ internal static partial class VertexFactoryModule
 
         Float4x4 skinCurr = ComputeSkinCurr(input.Bones, input.Weights, drawConst.BoneCount);
         Float4x4 skinPrev = ComputeSkinPrev(input.Bones, input.Weights, drawConst.BoneCount);
-        Float4 worldPos = Mul(Mul(skinCurr, new Float4(localPos, 1.0f)), frameConst.World);
-        Float4 prevWorldPos = Mul(Mul(skinPrev, new Float4(prevLocalPos, 1.0f)), frameConst.PrevWorld);
+        Float4 worldPos = Mul(Mul(skinCurr, new Float4(localPos, 1.0f)), obj.World);
+        Float4 prevWorldPos = Mul(Mul(skinPrev, new Float4(prevLocalPos, 1.0f)), obj.PrevWorld);
         Float3 skinNormal = Mul(skinCurr, new Float4(Normalize(localNormal), 0.0f)).xyz;
-        Float3 worldNormal = Normalize(Mul(new Float4(skinNormal, 0.0f), frameConst.World).xyz);
+        Float3 worldNormal = Normalize(Mul(new Float4(skinNormal, 0.0f), obj.World).xyz);
         Float3 skinTangent = Mul(skinCurr, new Float4(input.Tangent.xyz, 0.0f)).xyz;
-        Float3 worldTangent = Normalize(Mul(new Float4(skinTangent, 0.0f), frameConst.World).xyz);
+        Float3 worldTangent = Normalize(Mul(new Float4(skinTangent, 0.0f), obj.World).xyz);
         o.Position = Mul(worldPos, frameConst.ViewProj);
         if (frameConst.VertexSnapResolution.x > 0.0f && frameConst.VertexSnapResolution.y > 0.0f && o.Position.w > 0.0001f)
         {

@@ -39,9 +39,9 @@ public struct DrawGpuParams
     public uint MorphVertexCount;
 
     /// <summary>
-    /// Padding for constant buffer alignment.
+    /// Index of this draw's per-object record in the frame's <c>objectData</c> structured buffer.
     /// </summary>
-    public uint Padding0;
+    public uint ObjectIndex;
 
     /// <summary>
     /// Padding for constant buffer alignment.

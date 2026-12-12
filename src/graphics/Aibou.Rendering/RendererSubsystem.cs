@@ -327,6 +327,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         if (_options.UseDefault3DPasses)
         {
             _draws.UploadLightingConstants();
+            _draws.PrepareFrameObjects(Scene);
         }
         var cmd = _device.AcquireCommandList(RhiQueueType.Graphics);
 
@@ -367,14 +368,14 @@ public sealed class RendererSubsystem : IEngineSubsystem
     }
 
     /// <summary>
-    /// Selects the eight strongest current or previous morph targets without allocating per draw.
+    /// Selects the eight strongest current or previous morph targets without allocating per object.
     /// </summary>
-    /// <param name="block">The per-draw constants receiving selected indices and weights.</param>
+    /// <param name="block">The per-object record receiving selected indices and weights.</param>
     /// <param name="current">Current target weights.</param>
     /// <param name="previous">Previous target weights.</param>
     /// <param name="morph0">Legacy first-target weight when no weight span is provided.</param>
     /// <param name="targetCount">Number of morph targets stored in the mesh buffer.</param>
-    internal static void SetMorphWeights(ref FrameConstantUploadBlock block, ReadOnlySpan<float> current,
+    internal static void SetMorphWeights(ref ObjectDataBlock block, ReadOnlySpan<float> current,
         ReadOnlySpan<float> previous, float morph0, uint targetCount)
     {
         ref float curr = ref Unsafe.As<Vector4, float>(ref block.MorphWeightsCurr0);

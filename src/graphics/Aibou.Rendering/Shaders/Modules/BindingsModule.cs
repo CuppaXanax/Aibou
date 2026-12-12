@@ -43,6 +43,10 @@ internal static partial class BindingsModule
     [WgslBinding(0, 6)]
     internal static GpuStructuredBuffer<Float4> smoothedNormals;
 
+    [HlslBinding(4)]
+    [WgslBinding(0, 7)]
+    internal static GpuStructuredBuffer<ObjectData> objectData;
+
     [ConstantBuffer]
     [HlslBinding(2)]
     [WgslBinding(0, 4, HasDynamicOffset = true)]
@@ -414,14 +418,14 @@ internal static partial class BindingsModule
         /// <summary>The number of vertices in each morph target.</summary>
         public uint MorphVertexCount;
 
-        /// <summary>Padding for constant buffer alignment.</summary>
-        public uint Padding0;
+        /// <summary>Index into the per-frame <c>objectData</c> structured buffer.</summary>
+        public uint ObjectIndex;
 
         /// <summary>Padding for constant buffer alignment.</summary>
         public uint Padding1;
     }
 
-    /// <summary>Per-frame camera, light, and local light constants.</summary>
+    /// <summary>Per-view camera, light, viewport, and depth-cue constants.</summary>
     internal struct FrameConstants
     {
         /// <summary>The view-projection matrix.</summary>
@@ -432,12 +436,6 @@ internal static partial class BindingsModule
 
         /// <summary>The directional light view-projection matrix.</summary>
         public Float4x4 LightViewProj;
-
-        /// <summary>The object-to-world matrix.</summary>
-        public Float4x4 World;
-
-        /// <summary>The previous frame's object-to-world matrix.</summary>
-        public Float4x4 PrevWorld;
 
         /// <summary>The camera world position.</summary>
         public Float4 CameraPos;
@@ -453,6 +451,28 @@ internal static partial class BindingsModule
 
         /// <summary>Inverse render-target dimensions (xy) and render-target dimensions (zw).</summary>
         public Float4 ScreenParams;
+
+        /// <summary>Virtual viewport dimensions for vertex grid snapping.</summary>
+        public Float4 VertexSnapResolution;
+
+        /// <summary>Active viewport rectangle in render-target pixels.</summary>
+        public Float4 ViewportRect;
+
+        /// <summary>Per-vertex depth cue start and end distances in XY.</summary>
+        public Float4 FogParams;
+
+        /// <summary>The depth-cue target color in RGB.</summary>
+        public Float4 FogColor;
+    }
+
+    /// <summary>Per-object transform, custom material data, morph weights, and stylized rendering parameters.</summary>
+    internal struct ObjectData
+    {
+        /// <summary>The object-to-world matrix.</summary>
+        public Float4x4 World;
+
+        /// <summary>The previous frame's object-to-world matrix.</summary>
+        public Float4x4 PrevWorld;
 
         /// <summary>Custom material parameters referenced by shader graphs.</summary>
         [ArrayLength(4)]
@@ -476,38 +496,38 @@ internal static partial class BindingsModule
         /// <summary>Selected morph target indices 4-7.</summary>
         public UInt4 MorphIndices1;
 
-        /// <summary>Per-draw head-bone forward direction.</summary>
+        /// <summary>Per-object head-bone forward direction.</summary>
         public Float4 HeadForward;
 
-        /// <summary>Per-draw head-bone right direction.</summary>
+        /// <summary>Per-object head-bone right direction.</summary>
         public Float4 HeadRight;
 
-        /// <summary>Hair highlight color, outline lighting mix, and optional ink color.</summary>
+        /// <summary>Hair highlight color (rgb) and outline lighting mix (w).</summary>
         public Float4 HairSpecColor;
 
-        /// <summary>Outline ink color and explicit-color indicator in W.</summary>
+        /// <summary>Outline ink color (rgb) and explicit-color indicator (w).</summary>
         public Float4 OutlineColor;
-
-        /// <summary>Virtual viewport dimensions for vertex grid snapping.</summary>
-        public Float4 VertexSnapResolution;
-
-        /// <summary>Active viewport rectangle in render-target pixels.</summary>
-        public Float4 ViewportRect;
 
         /// <summary>Per-character SDF face light direction; zero uses sunlight.</summary>
         public Float4 FaceLightDirection;
 
-        /// <summary>Depth-rim normal offset and threshold in XY.</summary>
+        /// <summary>Depth-rim normal offset and threshold in XY, hair shadow offset and strength in ZW.</summary>
         public Float4 DepthRimParams;
 
-        /// <summary>Maximum hair-shadow depth and eye-overlay opacity in XY.</summary>
+        /// <summary>Maximum hair-shadow depth, eye-overlay opacity, and eye occlusion bias in XYZ.</summary>
         public Float4 HairOverlayParams;
 
-        /// <summary>Per-vertex depth cue start and end distances in XY.</summary>
-        public Float4 FogParams;
+        /// <summary>Number of active morph targets selected for this object.</summary>
+        public uint ActiveMorphCount;
 
-        /// <summary>The depth-cue target color in RGB.</summary>
-        public Float4 FogColor;
+        /// <summary>Structured-buffer alignment padding.</summary>
+        public uint Pad0;
+
+        /// <summary>Structured-buffer alignment padding.</summary>
+        public uint Pad1;
+
+        /// <summary>Structured-buffer alignment padding.</summary>
+        public uint Pad2;
     }
 
     /// <summary>Cascaded shadow, sky, IBL, and probe GI constants.</summary>

@@ -23,6 +23,7 @@ internal static partial class OutlineShader
     [ShaderEntry(ShaderStageKind.Vertex)]
     public static OutlineOutput OutlineVS(VSInput input, [SvVertexId] uint vertexId)
     {
+        ObjectData obj = objectData[drawConst.ObjectIndex];
         Float3 localPos = input.Position;
         Float3 prevLocalPos = localPos;
         Float3 localNormal = smoothedNormals[vertexId].xyz;
@@ -34,14 +35,14 @@ internal static partial class OutlineShader
         {
             if (vertexId < drawConst.MorphVertexCount)
             {
-                uint count = Min(drawConst.Reserved, 8u);
+                uint count = Min(obj.ActiveMorphCount, 8u);
                 for (uint t = 0u; t < count; t++)
                 {
-                    UInt4 indices = t < 4u ? frameConst.MorphIndices0 : frameConst.MorphIndices1;
+                    UInt4 indices = t < 4u ? obj.MorphIndices0 : obj.MorphIndices1;
                     uint target = indices[(int)(t & 3u)];
                     uint offset = (target * drawConst.MorphVertexCount + vertexId) * 2u;
-                    Float4 currWeights = t < 4u ? frameConst.MorphWeightsCurr0 : frameConst.MorphWeightsCurr1;
-                    Float4 prevWeights = t < 4u ? frameConst.MorphWeightsPrev0 : frameConst.MorphWeightsPrev1;
+                    Float4 currWeights = t < 4u ? obj.MorphWeightsCurr0 : obj.MorphWeightsCurr1;
+                    Float4 prevWeights = t < 4u ? obj.MorphWeightsPrev0 : obj.MorphWeightsPrev1;
                     float currWeight = currWeights[(int)(t & 3u)];
                     float prevWeight = prevWeights[(int)(t & 3u)];
                     Float3 posDelta = morphDeltas[offset].xyz;
@@ -55,9 +56,9 @@ internal static partial class OutlineShader
         }
 
         Float4x4 skinCurr = ComputeSkinCurr(input.Bones, input.Weights, drawConst.BoneCount);
-        Float4 worldPos = Mul(Mul(skinCurr, new Float4(localPos, 1.0f)), frameConst.World);
+        Float4 worldPos = Mul(Mul(skinCurr, new Float4(localPos, 1.0f)), obj.World);
         Float3 skinnedNormal = Mul(skinCurr, new Float4(Normalize(localNormal), 0.0f)).xyz;
-        Float3 worldNormal = Normalize(Mul(new Float4(skinnedNormal, 0.0f), frameConst.World).xyz);
+        Float3 worldNormal = Normalize(Mul(new Float4(skinnedNormal, 0.0f), obj.World).xyz);
 
         float distance = Length(worldPos.xyz - frameConst.CameraPos.xyz);
         float width = drawConst.Npr.w * input.Color.w * Clamp(distance * 0.15f, 0.4f, 3.0f);
@@ -68,9 +69,9 @@ internal static partial class OutlineShader
         if (frameConst.LocalLightCounts.y <= 0.5f)
         {
             Float4x4 skinPrev = ComputeSkinPrev(input.Bones, input.Weights, drawConst.BoneCount);
-            Float4 prevWorldPos = Mul(Mul(skinPrev, new Float4(prevLocalPos, 1.0f)), frameConst.PrevWorld);
+            Float4 prevWorldPos = Mul(Mul(skinPrev, new Float4(prevLocalPos, 1.0f)), obj.PrevWorld);
             Float3 prevSkinNormal = Mul(skinPrev, new Float4(Normalize(prevLocalNormal), 0.0f)).xyz;
-            Float3 prevWorldNormal = Normalize(Mul(new Float4(prevSkinNormal, 0.0f), frameConst.PrevWorld).xyz);
+            Float3 prevWorldNormal = Normalize(Mul(new Float4(prevSkinNormal, 0.0f), obj.PrevWorld).xyz);
             prevClip = Mul(new Float4(prevWorldPos.xyz + prevWorldNormal * width, 1.0f), frameConst.PrevViewProj);
         }
 
@@ -78,8 +79,8 @@ internal static partial class OutlineShader
         output.Position = currClip;
         output.CurrClip = currClip;
         output.PrevClip = prevClip;
-        output.Ink = (frameConst.OutlineColor.w > 0.5f
-            ? frameConst.OutlineColor.xyz : drawConst.ShadeColor.xyz * 0.25f) * input.Color.xyz;
+        output.Ink = (obj.OutlineColor.w > 0.5f
+            ? obj.OutlineColor.xyz : drawConst.ShadeColor.xyz * 0.25f) * input.Color.xyz;
         output.WorldNormal = worldNormal;
         output.WorldPos = extruded;
         output.TexCoord = input.TexCoord;
@@ -98,6 +99,7 @@ internal static partial class OutlineShader
     [ShaderEntry(ShaderStageKind.Pixel)]
     public static OutlinePSOutput OutlinePS(OutlineOutput input)
     {
+        ObjectData obj = objectData[drawConst.ObjectIndex];
         if (ShaderDefines.IsDefined("AIBOU_ALPHA_TEST"))
         {
             float alpha = input.Alpha * AibouSampleBaseColorTexture(input.TexCoord).w;
@@ -105,7 +107,7 @@ internal static partial class OutlineShader
         }
         float viewDepth = Max(Dot(input.WorldPos - frameConst.CameraPos.xyz,
             lightingConst.CameraForward.xyz), 0.001f);
-        float lightingMix = Saturate(frameConst.HairSpecColor.w);
+        float lightingMix = Saturate(obj.HairSpecColor.w);
         Float3 ink = input.Ink;
         if (lightingMix > 0.001f)
         {

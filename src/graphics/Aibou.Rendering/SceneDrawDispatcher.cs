@@ -29,13 +29,18 @@ internal sealed class SceneDrawDispatcher : IDisposable
     private readonly BonePaletteAllocator _bones;
     private readonly int _maxDrawsPerFrame;
     private readonly TransparentDrawSortKey[] _transparentSortScratch;
+    private readonly ObjectDataBlock[] _objectDataStaging;
+    private readonly uint[] _instanceObjectIndices;
     private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[4];
     private readonly uint[] _rootConstScratch = new uint[40];
     private readonly RhiBufferHandle[] _frameCbSlots = new RhiBufferHandle[3];
     private readonly RhiBufferHandle[] _lightingCbSlots = new RhiBufferHandle[3];
-    private const ulong FrameCbStride = 768;
+    private readonly RhiBufferHandle[] _objectBuffers = new RhiBufferHandle[3];
+    private const ulong FrameCbStride = 512;
+    private const int MaxViewsPerFrame = 256;
     private const ulong LightingCbStride = 2048;
     private int _frameDrawCursor;
+    private int _frameViewCursor;
     private int _currentFrameSlot;
     private bool _useCustomMainOverride;
     private MainGeometryPass? _mainPass;
@@ -86,29 +91,124 @@ internal sealed class SceneDrawDispatcher : IDisposable
         _maxDrawsPerFrame = maxDrawsPerFrame;
         _transparentSortScratch = new TransparentDrawSortKey[options.UseDefault3DPasses
             ? System.Math.Max(64, options.MaxSceneInstances) : 1];
+        int objectCapacity = options.UseDefault3DPasses ? System.Math.Max(1, options.MaxSceneInstances) : 1;
+        _objectDataStaging = new ObjectDataBlock[objectCapacity];
+        _instanceObjectIndices = new uint[objectCapacity];
     }
 
     internal RhiBufferHandle LightingConstantBuffer => _lightingCbSlots[_currentFrameSlot];
     internal void Initialize()
     {
+        ulong objectStride = (ulong)Unsafe.SizeOf<ObjectDataBlock>();
+        ulong objectBufferBytes = objectStride * (ulong)_objectDataStaging.Length;
         for (int i = 0; i < 3; i++)
         {
             _frameCbSlots[i] = _device.CreateBuffer(new RhiBufferDesc(
-                FrameCbStride * (ulong)_maxDrawsPerFrame,
+                FrameCbStride * MaxViewsPerFrame,
                 RhiBufferUsage.Constant, RhiHeapType.Upload, DebugName: $"FrameCB_{i}"));
             _lightingCbSlots[i] = _device.CreateBuffer(new RhiBufferDesc(
                 LightingCbStride, RhiBufferUsage.Constant, RhiHeapType.Upload, DebugName: $"LightingCB_{i}"));
+            _objectBuffers[i] = _device.CreateBuffer(new RhiBufferDesc(
+                objectBufferBytes, RhiBufferUsage.ShaderResource, RhiHeapType.Upload,
+                StructureStrideBytes: (uint)objectStride, DebugName: $"ObjectData_{i}"));
         }
     }
     internal void BeginFrame(int slot)
     {
         _currentFrameSlot = slot;
         _frameDrawCursor = 0;
+        _frameViewCursor = 0;
     }
     internal void UploadLightingConstants()
     {
         var cb = LightingConstantBuffer;
         if (cb.IsValid) _device.UploadBufferData(cb, MemoryMarshal.CreateReadOnlySpan(ref _lightingBlock, 1));
+    }
+    internal void PrepareFrameObjects(RenderScene scene)
+    {
+        if (_content is null) return;
+        var objectBuf = _objectBuffers[_currentFrameSlot];
+        if (!objectBuf.IsValid) return;
+
+        var instances = scene.GetInstancesSpan();
+        int activeCount = 0;
+        int limit = System.Math.Min(instances.Length, _objectDataStaging.Length);
+
+        for (int i = 0; i < limit; i++)
+        {
+            ref readonly var inst = ref instances[i];
+            if (!inst.Active) continue;
+            if (!_content.TryGetMesh(inst.Mesh, out var mesh) || mesh is null) continue;
+
+            MaterialInstance? matInst = null;
+            if (_content.TryGetMaterial(inst.Material, out var mat) && mat is not null)
+                matInst = _materialRegistry?.Resolve(inst.Material, mat);
+
+            float morph0 = 0f;
+            ReadOnlySpan<float> morphCurr = default;
+            ReadOnlySpan<float> morphPrev = default;
+            DeformationFrameData defData = default;
+            bool hasDeform = inst.Deformation.IsValid && _deformationProvider is not null &&
+                _deformationProvider.TryGetDeformation(inst.Deformation, out defData);
+            if (hasDeform)
+            {
+                morphCurr = defData.CurrentMorphWeights;
+                morphPrev = defData.PreviousMorphWeights;
+                if (!morphCurr.IsEmpty) morph0 = morphCurr[0];
+            }
+
+            ref ObjectDataBlock obj = ref _objectDataStaging[activeCount];
+            obj = default;
+            obj.World = Matrix4x4.Transpose(inst.WorldMatrix);
+            obj.PrevWorld = Matrix4x4.Transpose(inst.PreviousWorldMatrix);
+            if (matInst is not null)
+                obj.MaterialCustom = matInst.CustomData;
+
+            uint morphTargetCount = (uint)mesh.MorphTargets.Length;
+            if (morphTargetCount > 0)
+                RendererSubsystem.SetMorphWeights(ref obj, morphCurr, morphPrev, morph0, morphTargetCount);
+
+            Vector3 faceLight = inst.FaceLightDirectionOverride;
+            obj.FaceLightDirection = faceLight.LengthSquared() > 1e-8f
+                ? new Vector4(Vector3.Normalize(faceLight), 0f) : Vector4.Zero;
+            obj.DepthRimParams = matInst is not null
+                ? new Vector4(matInst.DepthRimWidth, matInst.DepthRimThreshold,
+                    matInst.HairShadowOffset, matInst.HairShadowStrength)
+                : Vector4.Zero;
+            obj.HairOverlayParams = matInst is not null
+                ? new Vector4(matInst.MaxHairShadowDistance > 0f ? matInst.MaxHairShadowDistance : 0.15f,
+                    matInst.ThroughHairAlpha, matInst.EyeOcclusionBias, 0f)
+                : new Vector4(0.15f, 0.5f, 0.015f, 0f);
+
+            Vector3 forward = inst.HeadForward == Vector3.Zero
+                ? Vector3.TransformNormal(Vector3.UnitZ, inst.WorldMatrix) : inst.HeadForward;
+            Vector3 right = inst.HeadRight == Vector3.Zero
+                ? Vector3.TransformNormal(Vector3.UnitX, inst.WorldMatrix) : inst.HeadRight;
+            if (inst.HeadForward == Vector3.Zero && mesh.HeadBoneIndex >= 0 &&
+                hasDeform && mesh.HeadBoneIndex < defData.CurrentBoneMatrices.Length)
+            {
+                Matrix4x4 headWorld = defData.CurrentBoneMatrices[mesh.HeadBoneIndex] * inst.WorldMatrix;
+                forward = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitZ, headWorld));
+                if (inst.HeadRight == Vector3.Zero)
+                    right = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitX, headWorld));
+            }
+            obj.HeadForward = new Vector4(forward, 0f);
+            obj.HeadRight = new Vector4(right, 0f);
+            if (matInst is not null)
+            {
+                obj.HairSpecColor = new Vector4(matInst.HairSpecColor, matInst.OutlineLightingMix);
+                obj.OutlineColor = matInst.OutlineColor is Vector3 ink
+                    ? new Vector4(ink, 1f) : Vector4.Zero;
+            }
+
+            _instanceObjectIndices[i] = (uint)activeCount;
+            activeCount++;
+        }
+
+        if (activeCount > 0)
+        {
+            _device.UploadBufferData<ObjectDataBlock>(objectBuf, _objectDataStaging.AsSpan(0, activeCount));
+        }
     }
     public void Dispose()
     {
@@ -116,50 +216,39 @@ internal sealed class SceneDrawDispatcher : IDisposable
         {
             if (_frameCbSlots[i].IsValid) _device.DestroyBuffer(_frameCbSlots[i]);
             if (_lightingCbSlots[i].IsValid) _device.DestroyBuffer(_lightingCbSlots[i]);
+            if (_objectBuffers[i].IsValid) _device.DestroyBuffer(_objectBuffers[i]);
         }
     }
-    private void SetNprFrameConstants(ref FrameConstantUploadBlock block,
-        in RenderInstance inst, AibouMesh mesh, MaterialInstance? material, RhiViewport viewport = default)
+    private FrameConstantBlock BuildViewConstants(
+        in Matrix4x4 viewProj, in Matrix4x4 prevViewProj, in Matrix4x4 lightViewProj,
+        Vector3 cameraPos, in DirectionalLight sun, Vector4 localLightCounts, RhiViewport viewport)
     {
-        block.Frame.ScreenParams = new Vector4(1f / _options.RenderWidth, 1f / _options.RenderHeight,
-            _options.RenderWidth, _options.RenderHeight);
-        block.VertexSnapResolution = new Vector4(Scene.VertexSnapResolution, 0f, 0f);
-        block.ViewportRect = viewport.Width > 0f && viewport.Height > 0f
-            ? new Vector4(viewport.X, viewport.Y, viewport.Width, viewport.Height)
-            : new Vector4(0f, 0f, _options.RenderWidth, _options.RenderHeight);
-        Vector3 faceLight = inst.FaceLightDirectionOverride;
-        block.FaceLightDirection = faceLight.LengthSquared() > 1e-8f
-            ? new Vector4(Vector3.Normalize(faceLight), 0f) : Vector4.Zero;
-        block.DepthRimParams = material is not null
-            ? new Vector4(material.DepthRimWidth, material.DepthRimThreshold,
-                material.HairShadowOffset, material.HairShadowStrength)
-            : Vector4.Zero;
-        block.HairOverlayParams = material is not null
-            ? new Vector4(material.MaxHairShadowDistance > 0f ? material.MaxHairShadowDistance : 0.15f,
-                material.ThroughHairAlpha, material.EyeOcclusionBias, 0f)
-            : new Vector4(0.15f, 0.5f, 0.015f, 0f);
-        block.FogParams = new Vector4(Scene.FogStart, Scene.FogEnd, 0f, 0f);
-        block.FogColor = new Vector4(Scene.FogColor, 0f);
-        Vector3 forward = inst.HeadForward == Vector3.Zero
-            ? Vector3.TransformNormal(Vector3.UnitZ, inst.WorldMatrix) : inst.HeadForward;
-        Vector3 right = inst.HeadRight == Vector3.Zero
-            ? Vector3.TransformNormal(Vector3.UnitX, inst.WorldMatrix) : inst.HeadRight;
-        if (inst.HeadForward == Vector3.Zero && mesh.HeadBoneIndex >= 0 &&
-            inst.Deformation.IsValid && _deformationProvider is not null &&
-            _deformationProvider.TryGetDeformation(inst.Deformation, out var deformation) &&
-            mesh.HeadBoneIndex < deformation.CurrentBoneMatrices.Length)
+        return new FrameConstantBlock
         {
-            Matrix4x4 headWorld = deformation.CurrentBoneMatrices[mesh.HeadBoneIndex] * inst.WorldMatrix;
-            forward = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitZ, headWorld));
-            if (inst.HeadRight == Vector3.Zero)
-                right = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitX, headWorld));
-        }
-        block.HeadForward = new Vector4(forward, 0f);
-        block.HeadRight = new Vector4(right, 0f);
-        if (material is null) return;
-        block.HairSpecColor = new Vector4(material.HairSpecColor, material.OutlineLightingMix);
-        block.OutlineColor = material.OutlineColor is Vector3 ink
-            ? new Vector4(ink, 1f) : Vector4.Zero;
+            ViewProj = viewProj,
+            PrevViewProj = prevViewProj,
+            LightViewProj = lightViewProj,
+            CameraPos = new Vector4(cameraPos, 1f),
+            LightDir = new Vector4(sun.Direction, 0f),
+            LightColor = new Vector4(sun.Color, sun.Intensity),
+            LocalLightCounts = localLightCounts,
+            ScreenParams = new Vector4(1f / _options.RenderWidth, 1f / _options.RenderHeight,
+                _options.RenderWidth, _options.RenderHeight),
+            VertexSnapResolution = new Vector4(Scene.VertexSnapResolution, 0f, 0f),
+            ViewportRect = viewport.Width > 0f && viewport.Height > 0f
+                ? new Vector4(viewport.X, viewport.Y, viewport.Width, viewport.Height)
+                : new Vector4(0f, 0f, _options.RenderWidth, _options.RenderHeight),
+            FogParams = new Vector4(Scene.FogStart, Scene.FogEnd, 0f, 0f),
+            FogColor = new Vector4(Scene.FogColor, 0f)
+        };
+    }
+    private ulong UploadViewConstants(in FrameConstantBlock fcb)
+    {
+        int viewSlot = _frameViewCursor < MaxViewsPerFrame ? _frameViewCursor++ : MaxViewsPerFrame - 1;
+        ulong cbOffset = (ulong)viewSlot * FrameCbStride;
+        FrameConstantBlock copy = fcb;
+        _device.UploadBufferData(_frameCbSlots[_currentFrameSlot], MemoryMarshal.CreateReadOnlySpan(ref copy, 1), cbOffset);
+        return cbOffset;
     }
 
     // Bindless backends ignore fixed texture bindings; WebGPU uses slots 0 and 4-10.
@@ -311,8 +400,9 @@ internal sealed class SceneDrawDispatcher : IDisposable
             cmd.SetStencilReference(view.StencilRef);
         }
 
-        int slot = (int)(ctx.FrameIndex % 3UL);
+        int slot = _currentFrameSlot;
         var frameCb = _frameCbSlots[slot];
+        var objectBuf = _objectBuffers[slot];
         var currBoneBuf = _bones.CurrentBuffer;
         var prevBoneBuf = _bones.PreviousBuffer;
 
@@ -322,6 +412,18 @@ internal sealed class SceneDrawDispatcher : IDisposable
         uint cullMask = view.CullMask == 0 ? uint.MaxValue : view.CullMask;
         FrustumPlanes frustum = FrustumPlanes.FromViewProjection(in view.ViewProj);
         bool noMotion = (view.Flags & RenderViewFlags.NoMotionVectors) != 0;
+        int localLightTotal = shadowOnly ? 0 : _lightingBuilder.LocalLightCount;
+        ulong viewCbOffset = UploadViewConstants(BuildViewConstants(
+            Matrix4x4.Transpose(view.ViewProj),
+            Matrix4x4.Transpose(view.PrevViewProj),
+            Matrix4x4.Transpose(ctx.Scene.SunLight.LightViewProjection),
+            view.Position,
+            in ctx.Scene.SunLight,
+            new Vector4(localLightTotal, noMotion ? 1f : 0f, (float)ctx.TotalTimeSeconds, 0f),
+            view.Viewport));
+        cmd.SetConstantBuffer(1, frameCb, viewCbOffset);
+        cmd.SetShaderResourceBuffer(RootSlots.ObjectData, objectBuf);
+
         RhiPipelineHandle activePipeline = RhiPipelineHandle.Invalid;
 
         if (_useCustomMainOverride && !depthPrePass)
@@ -375,8 +477,6 @@ internal sealed class SceneDrawDispatcher : IDisposable
 
             uint boneCount = 0;
             float morph0 = 0f;
-            ReadOnlySpan<float> morphCurr = default;
-            ReadOnlySpan<float> morphPrev = default;
             ulong boneByteOffset = 0;
             if (inst.Deformation.IsValid && _deformationProvider is not null &&
                 _deformationProvider.TryGetDeformation(inst.Deformation, out var defData))
@@ -396,38 +496,11 @@ internal sealed class SceneDrawDispatcher : IDisposable
                 {
                     morph0 = defData.CurrentMorphWeights[0];
                 }
-                morphCurr = defData.CurrentMorphWeights;
-                morphPrev = defData.PreviousMorphWeights;
             }
 
-            var fcbUpload = new FrameConstantUploadBlock
-            {
-                Frame = new FrameConstantBlock
-                {
-                    ViewProj = Matrix4x4.Transpose(view.ViewProj),
-                    PrevViewProj = Matrix4x4.Transpose(view.PrevViewProj),
-                    LightViewProj = Matrix4x4.Transpose(ctx.Scene.SunLight.LightViewProjection),
-                    World = Matrix4x4.Transpose(inst.WorldMatrix),
-                    PrevWorld = Matrix4x4.Transpose(inst.PreviousWorldMatrix),
-                    CameraPos = new Vector4(view.Position, 1f),
-                    LightDir = new Vector4(ctx.Scene.SunLight.Direction, 0f),
-                    LightColor = new Vector4(ctx.Scene.SunLight.Color, ctx.Scene.SunLight.Intensity)
-                }
-            };
-
-            if (matInst is not null)
-            {
-                fcbUpload.MaterialCustom = matInst.CustomData;
-            }
-            RendererSubsystem.SetMorphWeights(ref fcbUpload, morphCurr, morphPrev, morph0, gpuMesh.MorphTargetCount);
-            SetNprFrameConstants(ref fcbUpload, in inst, mesh, matInst, view.Viewport);
-
-            int localLightTotal = shadowOnly ? 0 : _lightingBuilder.LocalLightCount;
-            fcbUpload.Frame.LocalLightCounts = new Vector4(localLightTotal, noMotion ? 1f : 0f, (float)ctx.TotalTimeSeconds, 0f);
-
-            int drawSlot = _frameDrawCursor++;
-            ulong cbOffset = (ulong)drawSlot * FrameCbStride;
-            _device.UploadBufferData(frameCb, MemoryMarshal.CreateReadOnlySpan(ref fcbUpload, 1), cbOffset);
+            _frameDrawCursor++;
+            uint objIdx = _instanceObjectIndices[i];
+            uint activeMorphCount = _objectDataStaging[objIdx].ActiveMorphCount;
 
             RhiTextureHandle boundTex = RhiTextureHandle.Invalid;
             if (matInst is not null)
@@ -490,9 +563,10 @@ internal sealed class SceneDrawDispatcher : IDisposable
                         BoneCount = boneCount,
                         Morph0 = morph0,
                         DrawFlags = matInst.DrawFlags,
-                        Reserved = fcbUpload.ActiveMorphCount,
+                        Reserved = activeMorphCount,
                         MorphTargetCount = gpuMesh.MorphTargetCount,
-                        MorphVertexCount = gpuMesh.MorphVertexCount
+                        MorphVertexCount = gpuMesh.MorphVertexCount,
+                        ObjectIndex = objIdx
                     }
                 };
                 MemoryMarshal.Cast<DrawConstantBlock, uint>(MemoryMarshal.CreateReadOnlySpan(ref dcb, 1)).CopyTo(_rootConstScratch);
@@ -514,7 +588,6 @@ internal sealed class SceneDrawDispatcher : IDisposable
                 cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 24));
             }
 
-            cmd.SetConstantBuffer(1, frameCb, cbOffset);
             cmd.SetShaderResourceBuffer(2, currBoneBuf, boneByteOffset);
             cmd.SetShaderResourceBuffer(3, prevBoneBuf, boneByteOffset);
             cmd.SetShaderResourceBuffer(RootSlots.MorphDeltas, gpuMesh.MorphDeltaBuffer);
@@ -564,6 +637,9 @@ internal sealed class SceneDrawDispatcher : IDisposable
             var instances = ctx.Scene.GetInstancesSpan();
             int viewCount = System.Math.Max(1, ctx.Scene.ViewCount);
             RhiPipelineHandle activePipeline = RhiPipelineHandle.Invalid;
+            int slot = _currentFrameSlot;
+            var frameCb = _frameCbSlots[slot];
+            cmd.SetShaderResourceBuffer(RootSlots.ObjectData, _objectBuffers[slot]);
             for (int v = 0; v < viewCount; v++)
             {
                 RenderView view = ctx.Scene.ViewCount == 0
@@ -573,6 +649,17 @@ internal sealed class SceneDrawDispatcher : IDisposable
                 cmd.SetViewport(in viewport);
                 cmd.SetScissor(new RhiScissorRect((int)viewport.X, (int)viewport.Y,
                     (int)(viewport.X + viewport.Width), (int)(viewport.Y + viewport.Height)));
+                ulong viewCbOffset = UploadViewConstants(BuildViewConstants(
+                    Matrix4x4.Transpose(view.ViewProj),
+                    Matrix4x4.Transpose(view.PrevViewProj),
+                    Matrix4x4.Transpose(ctx.Scene.SunLight.LightViewProjection),
+                    view.Position,
+                    in ctx.Scene.SunLight,
+                    new Vector4(0f,
+                        (view.Flags & RenderViewFlags.NoMotionVectors) != 0 ? 1f : 0f,
+                        (float)ctx.TotalTimeSeconds, 0f),
+                    view.Viewport));
+                cmd.SetConstantBuffer(1, frameCb, viewCbOffset);
                 uint viewBit = 1u << v;
                 uint cullMask = view.CullMask == 0 ? uint.MaxValue : view.CullMask;
                 for (int i = 0; i < instances.Length; i++)
@@ -602,9 +689,6 @@ internal sealed class SceneDrawDispatcher : IDisposable
                     uint boneCount = 0;
                     float morph0 = 0f;
                     ulong boneOffset = 0;
-                    ReadOnlySpan<float> currWeights = default;
-                    ReadOnlySpan<float> prevWeights = default;
-                    int slot = _currentFrameSlot;
                     if (inst.Deformation.IsValid && _deformationProvider is not null &&
                         _deformationProvider.TryGetDeformation(inst.Deformation, out var deform))
                     {
@@ -619,29 +703,11 @@ internal sealed class SceneDrawDispatcher : IDisposable
                                 continue;
                             }
                         }
-                        currWeights = deform.CurrentMorphWeights;
-                        prevWeights = deform.PreviousMorphWeights;
-                        if (!currWeights.IsEmpty) morph0 = currWeights[0];
+                        if (!deform.CurrentMorphWeights.IsEmpty) morph0 = deform.CurrentMorphWeights[0];
                     }
-                    var fcb = new FrameConstantUploadBlock
-                    {
-                        Frame = new FrameConstantBlock
-                        {
-                            ViewProj = Matrix4x4.Transpose(view.ViewProj),
-                            PrevViewProj = Matrix4x4.Transpose(view.PrevViewProj),
-                            World = Matrix4x4.Transpose(inst.WorldMatrix),
-                            PrevWorld = Matrix4x4.Transpose(inst.PreviousWorldMatrix),
-                            CameraPos = new Vector4(view.Position, 1f),
-                            LocalLightCounts = new Vector4(0f,
-                                (view.Flags & RenderViewFlags.NoMotionVectors) != 0 ? 1f : 0f,
-                                (float)ctx.TotalTimeSeconds, 0f)
-                        },
-                        MaterialCustom = mat.CustomData
-                    };
-                    RendererSubsystem.SetMorphWeights(ref fcb, currWeights, prevWeights, morph0, gpuMesh.MorphTargetCount);
-                    SetNprFrameConstants(ref fcb, in inst, mesh, mat, view.Viewport);
-                    ulong cbOffset = (ulong)_frameDrawCursor++ * FrameCbStride;
-                    _device.UploadBufferData(_frameCbSlots[slot], MemoryMarshal.CreateReadOnlySpan(ref fcb, 1), cbOffset);
+                    _frameDrawCursor++;
+                    uint objIdx = _instanceObjectIndices[i];
+                    uint activeMorphCount = _objectDataStaging[objIdx].ActiveMorphCount;
 
                     ShaderFeatureFlags features = ShaderFeatureFlags.None;
                     if (boneCount > 0) features |= ShaderFeatureFlags.Skinned;
@@ -667,15 +733,15 @@ internal sealed class SceneDrawDispatcher : IDisposable
                         Draw = new DrawGpuParams
                         {
                             BoneCount = boneCount, Morph0 = morph0, DrawFlags = mat.DrawFlags,
-                            Reserved = fcb.ActiveMorphCount,
+                            Reserved = activeMorphCount,
                             MorphTargetCount = gpuMesh.MorphTargetCount,
-                            MorphVertexCount = gpuMesh.MorphVertexCount
+                            MorphVertexCount = gpuMesh.MorphVertexCount,
+                            ObjectIndex = objIdx
                         }
                     };
                     MemoryMarshal.Cast<DrawConstantBlock, uint>(MemoryMarshal.CreateReadOnlySpan(ref draw, 1))
                         .CopyTo(_rootConstScratch);
                     cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 40));
-                    cmd.SetConstantBuffer(1, _frameCbSlots[slot], cbOffset);
                     cmd.SetShaderResourceBuffer(2, _bones.CurrentBuffer, boneOffset);
                     cmd.SetShaderResourceBuffer(3, _bones.PreviousBuffer, boneOffset);
                     cmd.SetShaderResourceBuffer(RootSlots.MorphDeltas, gpuMesh.MorphDeltaBuffer);
@@ -718,10 +784,20 @@ internal sealed class SceneDrawDispatcher : IDisposable
 
         MemoryExtensions.Sort(_transparentSortScratch.AsSpan(0, sortCount), default(TransparentDrawSortKeyComparer));
 
-        int slot = (int)(ctx.FrameIndex % 3UL);
+        int slot = _currentFrameSlot;
         var frameCb = _frameCbSlots[slot];
         var currBoneBuf = _bones.CurrentBuffer;
         var prevBoneBuf = _bones.PreviousBuffer;
+        ulong viewCbOffset = UploadViewConstants(BuildViewConstants(
+            Matrix4x4.Transpose(view.ViewProj),
+            Matrix4x4.Transpose(view.PrevViewProj),
+            Matrix4x4.Transpose(ctx.Scene.SunLight.LightViewProjection),
+            view.Position,
+            in ctx.Scene.SunLight,
+            new Vector4(_lightingBuilder.LocalLightCount, 1f, (float)ctx.TotalTimeSeconds, 0f),
+            view.Viewport));
+        cmd.SetConstantBuffer(1, frameCb, viewCbOffset);
+        cmd.SetShaderResourceBuffer(RootSlots.ObjectData, _objectBuffers[slot]);
         RhiPipelineHandle activePipeline = RhiPipelineHandle.Invalid;
 
         for (int sIdx = 0; sIdx < sortCount; sIdx++)
@@ -756,8 +832,6 @@ internal sealed class SceneDrawDispatcher : IDisposable
 
             uint boneCount = 0;
             float morph0 = 0f;
-            ReadOnlySpan<float> morphCurr = default;
-            ReadOnlySpan<float> morphPrev = default;
             ulong boneByteOffset = 0;
             if (inst.Deformation.IsValid && _deformationProvider is not null &&
                 _deformationProvider.TryGetDeformation(inst.Deformation, out var defData))
@@ -777,36 +851,14 @@ internal sealed class SceneDrawDispatcher : IDisposable
                 {
                     morph0 = defData.CurrentMorphWeights[0];
                 }
-                morphCurr = defData.CurrentMorphWeights;
-                morphPrev = defData.PreviousMorphWeights;
             }
 
             var matInst = _materialRegistry.Resolve(inst.Material, mat);
             EnsureMaterialTexturesBound(matInst);
 
-            var fcbUpload = new FrameConstantUploadBlock
-            {
-                Frame = new FrameConstantBlock
-                {
-                    ViewProj = Matrix4x4.Transpose(view.ViewProj),
-                    PrevViewProj = Matrix4x4.Transpose(view.PrevViewProj),
-                    LightViewProj = Matrix4x4.Transpose(ctx.Scene.SunLight.LightViewProjection),
-                    World = Matrix4x4.Transpose(inst.WorldMatrix),
-                    PrevWorld = Matrix4x4.Transpose(inst.PreviousWorldMatrix),
-                    CameraPos = new Vector4(view.Position, 1f),
-                    LightDir = new Vector4(ctx.Scene.SunLight.Direction, 0f),
-                    LightColor = new Vector4(ctx.Scene.SunLight.Color, ctx.Scene.SunLight.Intensity)
-                },
-                MaterialCustom = matInst.CustomData
-            };
-            RendererSubsystem.SetMorphWeights(ref fcbUpload, morphCurr, morphPrev, morph0, gpuMesh.MorphTargetCount);
-            SetNprFrameConstants(ref fcbUpload, in inst, mesh, matInst, view.Viewport);
-
-            fcbUpload.Frame.LocalLightCounts = new Vector4(_lightingBuilder.LocalLightCount, 1f, (float)ctx.TotalTimeSeconds, 0f);
-
-            int drawSlot = _frameDrawCursor++;
-            ulong cbOffset = (ulong)drawSlot * FrameCbStride;
-            _device.UploadBufferData(frameCb, MemoryMarshal.CreateReadOnlySpan(ref fcbUpload, 1), cbOffset);
+            _frameDrawCursor++;
+            uint objIdx = _instanceObjectIndices[idx];
+            uint activeMorphCount = _objectDataStaging[objIdx].ActiveMorphCount;
 
             ShaderFeatureFlags drawFlags = ShaderFeatureFlags.None;
             if (boneCount > 0) drawFlags |= ShaderFeatureFlags.Skinned;
@@ -854,15 +906,15 @@ internal sealed class SceneDrawDispatcher : IDisposable
                     BoneCount = boneCount,
                     Morph0 = morph0,
                     DrawFlags = matInst.DrawFlags,
-                    Reserved = fcbUpload.ActiveMorphCount,
+                    Reserved = activeMorphCount,
                     MorphTargetCount = gpuMesh.MorphTargetCount,
-                    MorphVertexCount = gpuMesh.MorphVertexCount
+                    MorphVertexCount = gpuMesh.MorphVertexCount,
+                    ObjectIndex = objIdx
                 }
             };
             MemoryMarshal.Cast<DrawConstantBlock, uint>(MemoryMarshal.CreateReadOnlySpan(ref dcb, 1)).CopyTo(_rootConstScratch);
 
             cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 40));
-            cmd.SetConstantBuffer(1, frameCb, cbOffset);
             cmd.SetShaderResourceBuffer(2, currBoneBuf, boneByteOffset);
             cmd.SetShaderResourceBuffer(3, prevBoneBuf, boneByteOffset);
             cmd.SetShaderResourceBuffer(RootSlots.MorphDeltas, gpuMesh.MorphDeltaBuffer);
@@ -926,6 +978,7 @@ internal sealed class SceneDrawDispatcher : IDisposable
         var currBoneBuf = _bones.CurrentBuffer;
         var prevBoneBuf = _bones.PreviousBuffer;
         var instances = ctx.Scene.GetInstancesSpan();
+        cmd.SetShaderResourceBuffer(RootSlots.ObjectData, _objectBuffers[slot]);
 
         ref readonly var cascades = ref _lightingBuilder.Cascades;
         for (int c = 0; c < 4; c++)
@@ -944,6 +997,9 @@ internal sealed class SceneDrawDispatcher : IDisposable
             };
             FrustumPlanes frustum = FrustumPlanes.FromViewProjection(in cascadeVp);
             Matrix4x4 transposedVp = Matrix4x4.Transpose(cascadeVp);
+            ulong viewCbOffset = UploadViewConstants(BuildViewConstants(
+                default, default, transposedVp, Vector3.Zero, in ctx.Scene.SunLight, Vector4.Zero, default));
+            cmd.SetConstantBuffer(1, frameCb, viewCbOffset);
 
             for (int i = 0; i < instances.Length; i++)
             {
@@ -978,8 +1034,6 @@ internal sealed class SceneDrawDispatcher : IDisposable
 
                 uint boneCount = 0;
                 float morph0 = 0f;
-                ReadOnlySpan<float> morphCurr = default;
-                ReadOnlySpan<float> morphPrev = default;
                 ulong boneByteOffset = 0;
                 if (inst.Deformation.IsValid && _deformationProvider is not null &&
                     _deformationProvider.TryGetDeformation(inst.Deformation, out var defData))
@@ -999,8 +1053,6 @@ internal sealed class SceneDrawDispatcher : IDisposable
                     {
                         morph0 = defData.CurrentMorphWeights[0];
                     }
-                    morphCurr = defData.CurrentMorphWeights;
-                    morphPrev = defData.PreviousMorphWeights;
                 }
 
                 MaterialInstance? matInst = _materialRegistry?.Resolve(inst.Material, mat);
@@ -1010,23 +1062,9 @@ internal sealed class SceneDrawDispatcher : IDisposable
                     EnsureMaterialTexturesBound(matInst);
                 }
 
-                var fcbUpload = new FrameConstantUploadBlock
-                {
-                    Frame = new FrameConstantBlock
-                    {
-                        LightViewProj = transposedVp,
-                        World = Matrix4x4.Transpose(inst.WorldMatrix)
-                    }
-                };
-                if (matInst is not null)
-                {
-                    fcbUpload.MaterialCustom = matInst.CustomData;
-                }
-                RendererSubsystem.SetMorphWeights(ref fcbUpload, morphCurr, morphPrev, morph0, gpuMesh.MorphTargetCount);
-                SetNprFrameConstants(ref fcbUpload, in inst, mesh, matInst);
-                int drawSlot = _frameDrawCursor++;
-                ulong cbOffset = (ulong)drawSlot * FrameCbStride;
-                _device.UploadBufferData(frameCb, MemoryMarshal.CreateReadOnlySpan(ref fcbUpload, 1), cbOffset);
+                _frameDrawCursor++;
+                uint objIdx = _instanceObjectIndices[i];
+                uint activeMorphCount = _objectDataStaging[objIdx].ActiveMorphCount;
 
                 if (matInst is not null && !_useCustomMainOverride && _shaderLibrary is not null)
                 {
@@ -1059,9 +1097,10 @@ internal sealed class SceneDrawDispatcher : IDisposable
                         Draw = new DrawGpuParams
                         {
                             BoneCount = boneCount, Morph0 = morph0,
-                            Reserved = fcbUpload.ActiveMorphCount,
+                            Reserved = activeMorphCount,
                             MorphTargetCount = gpuMesh.MorphTargetCount,
-                            MorphVertexCount = gpuMesh.MorphVertexCount
+                            MorphVertexCount = gpuMesh.MorphVertexCount,
+                            ObjectIndex = objIdx
                         }
                     };
                     MemoryMarshal.Cast<DrawConstantBlock, uint>(MemoryMarshal.CreateReadOnlySpan(ref dcb, 1)).CopyTo(_rootConstScratch);
@@ -1082,7 +1121,6 @@ internal sealed class SceneDrawDispatcher : IDisposable
                     cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 24));
                 }
 
-                cmd.SetConstantBuffer(1, frameCb, cbOffset);
                 cmd.SetShaderResourceBuffer(2, currBoneBuf, boneByteOffset);
                 cmd.SetShaderResourceBuffer(3, prevBoneBuf, boneByteOffset);
                 cmd.SetShaderResourceBuffer(RootSlots.MorphDeltas, gpuMesh.MorphDeltaBuffer);
@@ -1141,6 +1179,10 @@ internal sealed class SceneDrawDispatcher : IDisposable
         Matrix4x4 rsmVp = _lightingBuilder.RsmViewProj;
         FrustumPlanes rsmFrustum = FrustumPlanes.FromViewProjection(in rsmVp);
         Matrix4x4 rsmVpT = Matrix4x4.Transpose(rsmVp);
+        ulong viewCbOffset = UploadViewConstants(BuildViewConstants(
+            default, default, rsmVpT, Vector3.Zero, in ctx.Scene.SunLight, Vector4.Zero, default));
+        cmd.SetConstantBuffer(1, frameCb, viewCbOffset);
+        cmd.SetShaderResourceBuffer(RootSlots.ObjectData, _objectBuffers[slot]);
 
         for (int i = 0; i < instances.Length; i++)
         {
@@ -1164,8 +1206,6 @@ internal sealed class SceneDrawDispatcher : IDisposable
             (uint indexStart, uint indexCount) = SelectRsmLodRange(mesh);
             uint boneCount = 0;
             float morph0 = 0f;
-            ReadOnlySpan<float> morphCurr = default;
-            ReadOnlySpan<float> morphPrev = default;
             ulong boneByteOffset = 0;
             if (inst.Deformation.IsValid && _deformationProvider is not null &&
                 _deformationProvider.TryGetDeformation(inst.Deformation, out var defData))
@@ -1185,8 +1225,6 @@ internal sealed class SceneDrawDispatcher : IDisposable
                 {
                     morph0 = defData.CurrentMorphWeights[0];
                 }
-                morphCurr = defData.CurrentMorphWeights;
-                morphPrev = defData.PreviousMorphWeights;
             }
 
             MaterialInstance? matInst = _materialRegistry?.Resolve(inst.Material, mat);
@@ -1195,23 +1233,9 @@ internal sealed class SceneDrawDispatcher : IDisposable
                 EnsureMaterialTexturesBound(matInst);
             }
 
-            var fcbUpload = new FrameConstantUploadBlock
-            {
-                Frame = new FrameConstantBlock
-                {
-                    LightViewProj = rsmVpT,
-                    World = Matrix4x4.Transpose(inst.WorldMatrix)
-                }
-            };
-            if (matInst is not null)
-            {
-                fcbUpload.MaterialCustom = matInst.CustomData;
-            }
-            RendererSubsystem.SetMorphWeights(ref fcbUpload, morphCurr, morphPrev, morph0, gpuMesh.MorphTargetCount);
-            SetNprFrameConstants(ref fcbUpload, in inst, mesh, matInst);
-            int drawSlot = _frameDrawCursor++;
-            ulong cbOffset = (ulong)drawSlot * FrameCbStride;
-            _device.UploadBufferData(frameCb, MemoryMarshal.CreateReadOnlySpan(ref fcbUpload, 1), cbOffset);
+            _frameDrawCursor++;
+            uint objIdx = _instanceObjectIndices[i];
+            uint activeMorphCount = _objectDataStaging[objIdx].ActiveMorphCount;
 
             RhiTextureHandle boundTex = matInst?.BaseColorTexture ?? RhiTextureHandle.Invalid;
             if (matInst is not null && !_useCustomMainOverride && _shaderLibrary is not null)
@@ -1245,9 +1269,10 @@ internal sealed class SceneDrawDispatcher : IDisposable
                     Draw = new DrawGpuParams
                     {
                         BoneCount = boneCount, Morph0 = morph0,
-                        Reserved = fcbUpload.ActiveMorphCount,
+                        Reserved = activeMorphCount,
                         MorphTargetCount = gpuMesh.MorphTargetCount,
-                        MorphVertexCount = gpuMesh.MorphVertexCount
+                        MorphVertexCount = gpuMesh.MorphVertexCount,
+                        ObjectIndex = objIdx
                     }
                 };
                 MemoryMarshal.Cast<DrawConstantBlock, uint>(MemoryMarshal.CreateReadOnlySpan(ref dcb, 1)).CopyTo(_rootConstScratch);
@@ -1268,7 +1293,6 @@ internal sealed class SceneDrawDispatcher : IDisposable
                 cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 24));
             }
 
-            cmd.SetConstantBuffer(1, frameCb, cbOffset);
             cmd.SetShaderResourceBuffer(2, currBoneBuf, boneByteOffset);
             cmd.SetShaderResourceBuffer(3, prevBoneBuf, boneByteOffset);
             cmd.SetShaderResourceBuffer(RootSlots.MorphDeltas, gpuMesh.MorphDeltaBuffer);

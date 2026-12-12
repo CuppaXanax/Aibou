@@ -5,9 +5,9 @@ function requireResource<T>(resource: T | null | undefined): T {
     return resource;
 }
 
-export function getOrCreateMainGroup0BindGroup(cbHandle: number, boneHandle: number, prevBoneHandle: number, lightingCbHandle: number, morphHandle: number, normalHandle: number) {
+export function getOrCreateMainGroup0BindGroup(cbHandle: number, boneHandle: number, prevBoneHandle: number, lightingCbHandle: number, morphHandle: number, normalHandle: number, objectDataHandle: number) {
     const lcbKey = lightingCbHandle || 0;
-    const cacheKey = lcbKey + ',' + morphHandle + ',' + normalHandle;
+    const cacheKey = lcbKey + ',' + morphHandle + ',' + normalHandle + ',' + objectDataHandle;
     let m1 = state.mainGroup0BindGroups.get(cbHandle);
     if (!m1) { m1 = new Map(); state.mainGroup0BindGroups.set(cbHandle, m1); }
     let m2 = m1.get(boneHandle);
@@ -24,10 +24,11 @@ export function getOrCreateMainGroup0BindGroup(cbHandle: number, boneHandle: num
     const lightBuf = lcbKey !== 0 ? state.buffers.get(lcbKey) : state.defaultLightingCbBuffer;
     const morphBuf = state.buffers.get(morphHandle) || state.defaultMorphBuffer;
     const normalBuf = state.buffers.get(normalHandle) || state.defaultMorphBuffer;
-    if (!ringBuf || !cbBuf || !boneBuf || !prevBoneBuf || !lightBuf || !morphBuf || !normalBuf || !state.gpuDevice || !state.mainGroup0Layout) return null;
+    const objectDataBuf = state.buffers.get(objectDataHandle) || state.defaultObjectDataBuffer;
+    if (!ringBuf || !cbBuf || !boneBuf || !prevBoneBuf || !lightBuf || !morphBuf || !normalBuf || !objectDataBuf || !state.gpuDevice || !state.mainGroup0Layout) return null;
 
     const ringSize = Math.min(state.bufferSizes.get(state.rootConstantRingHandle) || 256, 256);
-    const cbSize = Math.min(state.bufferSizes.get(cbHandle) || 768, 768);
+    const cbSize = Math.min(state.bufferSizes.get(cbHandle) || 512, 512);
     const boneSize = Math.min(state.bufferSizes.get(boneHandle) || 32768, 32768);
     const prevBoneSize = Math.min(state.bufferSizes.get(prevBoneHandle) || 32768, 32768);
     const lightSize = lcbKey !== 0 ? Math.min(state.bufferSizes.get(lcbKey) || 2048, 2048) : 2048;
@@ -42,6 +43,7 @@ export function getOrCreateMainGroup0BindGroup(cbHandle: number, boneHandle: num
             { binding: 4, resource: { buffer: lightBuf, offset: 0, size: lightSize } },
             { binding: 5, resource: { buffer: morphBuf } },
             { binding: 6, resource: { buffer: normalBuf } },
+            { binding: 7, resource: { buffer: objectDataBuf } },
         ],
     });
     m3.set(cacheKey, bg);

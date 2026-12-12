@@ -46,11 +46,12 @@ internal static partial class TransparentShader
         float viewDepth = Max(Dot(input.WorldPos - frameConst.CameraPos.xyz, lightingConst.CameraForward.xyz), 0.001f);
         float shadowFactor = SampleShadowCascade(input.WorldPos, n, viewDepth);
         ShadeSurface(s, si, si.ViewDir, l, shadowFactor, out Float3 directColor, out Float3 indirectColor);
+        ObjectData obj = objectData[drawConst.ObjectIndex];
         float alpha = (drawConst.DrawFlags & (1u << 11)) != 0u
-            ? s.Alpha * Saturate(frameConst.HairOverlayParams.y) : s.Alpha;
+            ? s.Alpha * Saturate(obj.HairOverlayParams.y) : s.Alpha;
         if ((drawConst.DrawFlags & (1u << 11)) != 0u)
         {
-            Float3 headForward = Normalize(frameConst.HeadForward.xyz);
+            Float3 headForward = Normalize(obj.HeadForward.xyz);
             Float3 viewDir = Normalize(frameConst.CameraPos.xyz - input.WorldPos);
             float frontFade = Smoothstep(0.0f, 0.25f, Dot(headForward, viewDir));
             if (frontFade <= 0.001f)
@@ -60,7 +61,7 @@ internal static partial class TransparentShader
             {
                 Float2 screenUv = (input.Position.xy - frameConst.ViewportRect.xy) / frameConst.ViewportRect.zw;
                 float sceneDepth = SampleSceneDepthNoHair(screenUv);
-                if (viewDepth > sceneDepth + frameConst.HairOverlayParams.z)
+                if (viewDepth > sceneDepth + obj.HairOverlayParams.z)
                     Discard();
             }
         }

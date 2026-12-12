@@ -197,7 +197,10 @@ public abstract class GraphEmitterBase : IShaderGraphEmitter
         int offset = parameter!.CustomOffset;
         int row = offset / 4;
         int component = offset % 4;
-        string baseExpr = (lang == ShaderTargetLanguage.Hlsl ? "MaterialCustom[" : "frameConst.MaterialCustom[") + row.ToString(CultureInfo.InvariantCulture) + "]";
+        string baseExpr = (lang == ShaderTargetLanguage.Hlsl
+            ? "objectData[ObjectIndex].MaterialCustom["
+            : "objectData[drawConst.ObjectIndex].MaterialCustom[")
+            + row.ToString(CultureInfo.InvariantCulture) + "]";
         return node.ValueType switch
         {
             ShaderValueType.Float => baseExpr + "." + "xyzw"[component],

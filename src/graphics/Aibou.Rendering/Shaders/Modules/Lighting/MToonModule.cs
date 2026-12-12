@@ -39,6 +39,7 @@ internal static partial class MToonModule
     /// <param name="indirectColor">When this method returns, contains the ambient radiance.</param>
     internal static void ShadeMToonSurface(SurfaceOutput s, SurfaceInput si, Float3 v, Float3 l, float shadowFactor, out Float3 directColor, out Float3 indirectColor)
     {
+        ObjectData obj = objectData[drawConst.ObjectIndex];
         Float3 n = Normalize(s.Normal);
         float nDotL = Dot(n, l);
         float nDotV = Saturate(Dot(n, v));
@@ -52,13 +53,13 @@ internal static partial class MToonModule
         }
         if (drawConst.SdfFaceTex != InvalidTextureIndex)
         {
-            Float3 headForward = frameConst.HeadForward.xyz;
+            Float3 headForward = obj.HeadForward.xyz;
             headForward = Dot(headForward, headForward) > 0.0001f ? Normalize(headForward) : new Float3(0.0f, 0.0f, 1.0f);
-            Float3 headRight = frameConst.HeadRight.xyz;
+            Float3 headRight = obj.HeadRight.xyz;
             headRight = Dot(headRight, headRight) > 0.0001f ? Normalize(headRight) : new Float3(1.0f, 0.0f, 0.0f);
             Float3 up = Cross(headForward, headRight);
             up = Dot(up, up) > 0.0001f ? Normalize(up) : new Float3(0.0f, 1.0f, 0.0f);
-            Float3 faceLight = frameConst.FaceLightDirection.xyz;
+            Float3 faceLight = obj.FaceLightDirection.xyz;
             faceLight = Dot(faceLight, faceLight) > 0.0001f ? Normalize(faceLight) : l;
             Float3 horizontalLight = faceLight - up * Dot(faceLight, up);
             horizontalLight = Dot(horizontalLight, horizontalLight) > 0.0001f ? Normalize(horizontalLight) : headForward;
@@ -83,7 +84,7 @@ internal static partial class MToonModule
         {
             float viewDepth = Max(Dot(si.WorldPos - frameConst.CameraPos.xyz,
                 lightingConst.CameraForward.xyz), 0.001f);
-            Float4 hairClip = Mul(new Float4(si.WorldPos + l * frameConst.DepthRimParams.z, 1.0f), frameConst.ViewProj);
+            Float4 hairClip = Mul(new Float4(si.WorldPos + l * obj.DepthRimParams.z, 1.0f), frameConst.ViewProj);
             Float2 hairUv = new Float2(
                 hairClip.x / Max(Abs(hairClip.w), 0.0001f) * 0.5f + 0.5f,
                 0.5f - hairClip.y / Max(Abs(hairClip.w), 0.0001f) * 0.5f);
@@ -91,13 +92,13 @@ internal static partial class MToonModule
             {
                 Float2 texel = new Float2(1.0f / Max(frameConst.ViewportRect.z, 1.0f),
                     1.0f / Max(frameConst.ViewportRect.w, 1.0f));
-                float maxHairShadowDist = frameConst.HairOverlayParams.x > 0.0f
-                    ? frameConst.HairOverlayParams.x : 0.15f;
+                float maxHairShadowDist = obj.HairOverlayParams.x > 0.0f
+                    ? obj.HairOverlayParams.x : 0.15f;
                 float occlusion = HairShadowTap(hairUv + new Float2(-texel.x, 0.0f), viewDepth, maxHairShadowDist)
                     + HairShadowTap(hairUv + new Float2(texel.x, 0.0f), viewDepth, maxHairShadowDist)
                     + HairShadowTap(hairUv + new Float2(0.0f, -texel.y), viewDepth, maxHairShadowDist)
                     + HairShadowTap(hairUv + new Float2(0.0f, texel.y), viewDepth, maxHairShadowDist);
-                hairShadow = 1.0f - occlusion * 0.25f * Saturate(frameConst.DepthRimParams.w);
+                hairShadow = 1.0f - occlusion * 0.25f * Saturate(obj.DepthRimParams.w);
                 litFactor *= hairShadow;
             }
         }
@@ -136,13 +137,13 @@ internal static partial class MToonModule
             {
                 float linearViewDepth = Max(Dot(si.WorldPos - frameConst.CameraPos.xyz,
                     lightingConst.CameraForward.xyz), 0.001f);
-                float rimWidth = frameConst.DepthRimParams.x > 0.0f ? frameConst.DepthRimParams.x : 0.025f;
+                float rimWidth = obj.DepthRimParams.x > 0.0f ? obj.DepthRimParams.x : 0.025f;
                 Float3 offsetPos = si.WorldPos + n * Max(linearViewDepth * rimWidth, rimWidth);
                 Float4 offsetClip = Mul(new Float4(offsetPos, 1.0f), frameConst.ViewProj);
                 Float2 offsetUv = new Float2(offsetClip.x / Max(Abs(offsetClip.w), 0.0001f) * 0.5f + 0.5f,
                     0.5f - offsetClip.y / Max(Abs(offsetClip.w), 0.0001f) * 0.5f);
                 float depthDifference = SampleSceneDepth(offsetUv) - linearViewDepth;
-                float rimThreshold = frameConst.DepthRimParams.y > 0.0f ? frameConst.DepthRimParams.y : 0.03f;
+                float rimThreshold = obj.DepthRimParams.y > 0.0f ? obj.DepthRimParams.y : 0.03f;
                 float depthThreshold = Max(rimThreshold, linearViewDepth * 0.005f);
                 rim = Smoothstep(depthThreshold, depthThreshold * 2.0f, depthDifference);
             }
@@ -169,7 +170,7 @@ internal static partial class MToonModule
             float ring = 1.0f - Abs(Dot(tangent, h) - 0.2f - jitter);
             ring = Smoothstep(0.94f - (1.0f - toony) * 0.04f,
                 0.94f + (1.0f - toony) * 0.04f, ring);
-            direct += frameConst.HairSpecColor.xyz * radiance * ring * litFactor;
+            direct += obj.HairSpecColor.xyz * radiance * ring * litFactor;
         }
         direct += s.Emissive;
         directColor = direct;

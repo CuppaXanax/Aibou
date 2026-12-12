@@ -72,7 +72,7 @@ public sealed class NprPipelineTests
             current[i] = i * 0.01f;
         current[10] = 0.8f;
         previous[11] = -0.9f;
-        var block = new FrameConstantUploadBlock();
+        var block = new ObjectDataBlock();
 
         RendererSubsystem.SetMorphWeights(ref block, current, previous, 0f, 12);
 

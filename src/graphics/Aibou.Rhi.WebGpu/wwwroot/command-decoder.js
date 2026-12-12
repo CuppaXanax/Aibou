@@ -68,6 +68,7 @@ export function submitCommandStream(streamView) {
     let prevBoneOffset = 0;
     let morphHandle = 0;
     let normalHandle = 0;
+    let objectDataHandle = 0;
     // Slots 0-3 bind base color and lighting; slots 4-10 bind the remaining material state.textures.
     const boundTex = new Array(14).fill(0);
     let group0Dirty = true;
@@ -107,7 +108,7 @@ export function submitCommandStream(streamView) {
         }
         else {
             if (group0Dirty) {
-                const bg0 = getOrCreateMainGroup0BindGroup(cbHandle, boneHandle, prevBoneHandle, lightingCbHandle, morphHandle, normalHandle);
+                const bg0 = getOrCreateMainGroup0BindGroup(cbHandle, boneHandle, prevBoneHandle, lightingCbHandle, morphHandle, normalHandle, objectDataHandle);
                 const lOff = lightingCbHandle !== 0 ? lightingCbOffset : 0;
                 if (bg0)
                     pass.setBindGroup(0, bg0, [ringOffset, cbOffset, boneOffset, prevBoneOffset, lOff]);
@@ -295,6 +296,9 @@ export function submitCommandStream(streamView) {
                 }
                 else if (slot === 10) {
                     normalHandle = bufHandle;
+                }
+                else if (slot === 12) {
+                    objectDataHandle = bufHandle;
                 }
                 group0Dirty = true;
                 break;
