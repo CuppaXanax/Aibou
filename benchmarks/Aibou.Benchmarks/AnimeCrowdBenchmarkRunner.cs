@@ -5,9 +5,12 @@ using Aibou.Content.Assets;
 using Aibou.Content.Importers;
 using Aibou.Core.Diagnostics;
 using Aibou.Core.Hosting;
+using Aibou.Platform;
+using Aibou.Platform.Windows;
 using Aibou.Rendering;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
+using Aibou.Runtime;
 using Aibou.World;
 using Aibou.World.Components;
 
@@ -33,7 +36,115 @@ public static class AnimeCrowdBenchmarkRunner
         await RunScenarioAsync("25x  Seed-san | 1080p", 25, 1920, 1080, tracePath);
         await RunScenarioAsync("50x  Seed-san | 1080p", 50, 1920, 1080);
         await RunScenarioAsync("100x Seed-san | 1080p", 100, 1920, 1080);
+        await RunScenarioAsync("1x   Seed-san | 4K", 1, 3840, 2160);
         await RunScenarioAsync("10x  Seed-san | 4K", 10, 3840, 2160);
+    }
+
+    public static void RunWindowed(int characterCount = 10)
+    {
+        const uint width = 1280;
+        const uint height = 720;
+        string seedSanPath = @"D:\gamedev\aibou\assets\Seed-san.vrm";
+        int maxInstances = System.Math.Max(8192, characterCount * 32);
+        int maxDraws = System.Math.Max(16384, characterCount * 160);
+
+        using var host = AibouHostBuilder.Create()
+            .UseWindowsPlatform(o =>
+            {
+                o.Title = $"Aibou Anime Crowd — {characterCount}x Seed-san Full 10/10 NPR Stack | Drag Orbit, Wheel Zoom, ESC Exit";
+                o.Width = width;
+                o.Height = height;
+                o.Resizable = false;
+            })
+            .UseD3D12Rhi(o => { o.InitialWidth = width; o.InitialHeight = height; })
+            .AddContentSystem(o => { o.ContentRoot = Path.GetDirectoryName(seedSanPath) ?? AppContext.BaseDirectory; })
+            .AddContentProvider(_ => new SyntheticVrmProvider())
+            .AddAnimationSystem()
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = width;
+                o.Height = height;
+                o.MaxSceneInstances = maxInstances;
+                o.MaxDrawsPerFrame = maxDraws;
+                o.RsmUpdateInterval = 4;
+                o.EnableTemporalJitter = false;
+                o.UseGlobalIllumination(true)
+                 .UseStylizedNpr(screenSpaceOutlines: true)
+                 .UsePostProcessing(bloom: true, fxaa: true);
+            })
+            .AddWorld(maxEntities: System.Math.Max(4096, characterCount * 8))
+            .AddWorldRendering()
+            .AddRuntime()
+            .Build();
+
+        host.Start();
+        var platform = host.Services.GetRequiredService<IPlatformSubsystem>();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        var content = host.Services.GetRequiredService<IContentManager>();
+        var world = host.Services.GetRequiredService<EntityWorld>();
+
+        renderer.Scene.Tonemap = TonemapMode.NprGraphic;
+        renderer.Scene.BloomIntensity = 0.2f;
+        renderer.Scene.ScreenSpaceOutlineStrength = 0.65f;
+
+        var vrmHandle = File.Exists(seedSanPath)
+            ? content.LoadModelAsync(seedSanPath).GetAwaiter().GetResult()
+            : content.LoadModelAsync("crowd://avatar.vrm").GetAwaiter().GetResult();
+
+        if (content.TryGetModel(vrmHandle, out var model) && model is not null)
+        {
+            for (int m = 0; m < model.Materials.Length; m++)
+            {
+                if (content.TryGetMaterial(model.Materials[m], out var mat) && mat is not null)
+                {
+                    mat.SetScalar(MaterialParameterNames.OutlineWidth, 0.004f);
+                }
+            }
+        }
+
+        int cols = (int)MathF.Ceiling(MathF.Sqrt(characterCount));
+        int rows = (characterCount + cols - 1) / Math.Max(cols, 1);
+        for (int i = 0; i < characterCount; i++)
+        {
+            int row = i / cols;
+            int col = i % cols;
+            var avatar = world.Spawn($"Anime_{i}");
+            avatar.Position = new Vector3((col - (cols - 1) * 0.5f) * 1.4f, 0f, -(row - (rows - 1) * 0.5f) * 1.6f);
+            world.BindModelAnimation(avatar, vrmHandle);
+            avatar.Set(RenderModelData.Create(vrmHandle));
+        }
+
+        var target = new Vector3(0f, 0.9f, 0f);
+        var cam = world.Spawn("MainCam");
+        cam.Set(CameraData.CreatePrimary(target));
+        var sun = world.Spawn("Sun");
+        sun.Set(DirectionalLightData.CreateDefault());
+
+        float yaw = 0.0f, pitch = 0.16f, dist = 3.2f + cols * 0.9f;
+        bool userInteracted = false;
+
+        Console.WriteLine($"Live Anime Crowd window running ({characterCount}x Seed-san full 10/10 NPR stack)...");
+        host.RunWithWindow(dt =>
+        {
+            var input = platform.Input;
+            if (input.WasKeyPressed(KeyCode.Escape)) platform.Window.Dispose();
+            if (input.IsMouseButtonDown(MouseButton.Left))
+            {
+                userInteracted = true;
+                yaw -= input.MouseDelta.X * 0.008f;
+                pitch = System.Math.Clamp(pitch + input.MouseDelta.Y * 0.006f, -1.2f, 1.2f);
+            }
+            if (MathF.Abs(input.ScrollWheelDelta) > 0.001f)
+            {
+                dist = System.Math.Clamp(dist - input.ScrollWheelDelta * 0.45f, 1.2f, 35.0f);
+            }
+            if (!userInteracted) yaw += (float)dt * 0.25f;
+
+            cam.Position = new Vector3(
+                target.X + MathF.Sin(yaw) * MathF.Cos(pitch) * dist,
+                target.Y + MathF.Sin(pitch) * dist,
+                target.Z + MathF.Cos(yaw) * MathF.Cos(pitch) * dist);
+        });
     }
 
     private static async Task RunScenarioAsync(string label, int characterCount, uint width, uint height, string? tracePath = null)

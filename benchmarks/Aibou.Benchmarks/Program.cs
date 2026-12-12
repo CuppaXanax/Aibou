@@ -62,6 +62,17 @@ public static class Program
             ShaderShowcaseWindowRunner.RunWindowed();
             return;
         }
+        if (args.Contains("--anime-crowd-window"))
+        {
+            int count = 10;
+            int idx = Array.IndexOf(args, "--anime-crowd-window");
+            if (idx >= 0 && idx + 1 < args.Length && int.TryParse(args[idx + 1], out int parsed) && parsed > 0)
+            {
+                count = parsed;
+            }
+            AnimeCrowdBenchmarkRunner.RunWindowed(count);
+            return;
+        }
         if (args.Contains("--anime-crowd"))
         {
             await AnimeCrowdBenchmarkRunner.RunAsync(tracePath);
