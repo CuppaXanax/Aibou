@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Aibou.Shaders;
 
 /// <summary>
@@ -10,41 +12,34 @@ namespace Aibou.Shaders;
 public sealed class GeneratedShaderModule
 {
     /// <summary>
-    /// Initializes a new instance of the <see cref="GeneratedShaderModule"/> class.
+    /// Initializes a generated shader module.
     /// </summary>
     /// <param name="name">The logical module name.</param>
-    /// <param name="targets">The languages that were generated.</param>
-    /// <param name="hlsl">The generated HLSL source, or <see langword="null"/> if HLSL was not targeted.</param>
-    /// <param name="wgsl">The generated WGSL source, or <see langword="null"/> if WGSL was not targeted.</param>
-    /// <param name="hlslPath">The logical HLSL path, or <see langword="null"/>.</param>
-    /// <param name="wgslPath">The logical WGSL path, or <see langword="null"/>.</param>
-    /// <param name="minimumHlslShaderModel">The minimum HLSL shader model, such as <c>6_0</c> or <c>6_6</c>.</param>
+    /// <param name="artifacts">The generated representations of the module.</param>
     /// <param name="entries">The entry points of the module.</param>
-    /// <param name="bindings">The WGSL bind-group resource manifest of the module, or <see langword="null"/> if none were declared.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="name"/>, <paramref name="minimumHlslShaderModel"/>, or <paramref name="entries"/> is <see langword="null"/>.</exception>
     public GeneratedShaderModule(
         string name,
-        ShaderTargets targets,
-        string? hlsl,
-        string? wgsl,
-        string? hlslPath,
-        string? wgslPath,
-        string minimumHlslShaderModel,
-        IReadOnlyList<GeneratedShaderEntry> entries,
-        IReadOnlyList<ShaderBindingEntry>? bindings = null)
+        IReadOnlyList<GeneratedShaderArtifact> artifacts,
+        IReadOnlyList<GeneratedShaderEntry> entries)
     {
         ArgumentNullException.ThrowIfNull(name);
-        ArgumentNullException.ThrowIfNull(minimumHlslShaderModel);
+        ArgumentNullException.ThrowIfNull(artifacts);
         ArgumentNullException.ThrowIfNull(entries);
         Name = name;
-        Targets = targets;
-        Hlsl = hlsl;
-        Wgsl = wgsl;
-        HlslPath = hlslPath;
-        WgslPath = wgslPath;
-        MinimumHlslShaderModel = minimumHlslShaderModel;
+        Artifacts = artifacts;
         Entries = entries;
-        Bindings = bindings ?? Array.Empty<ShaderBindingEntry>();
+        ShaderTargets targets = ShaderTargets.None;
+        foreach (GeneratedShaderArtifact artifact in artifacts)
+        {
+            ArgumentNullException.ThrowIfNull(artifact);
+            int languageIndex = (int)artifact.Language;
+            if ((uint)languageIndex < 31)
+            {
+                targets |= (ShaderTargets)(1 << languageIndex);
+            }
+        }
+
+        Targets = targets;
     }
 
     /// <summary>
@@ -54,52 +49,48 @@ public sealed class GeneratedShaderModule
     public string Name { get; }
 
     /// <summary>
-    /// Gets the languages that were generated.
+    /// Gets the generated representations of this module.
     /// </summary>
-    /// <value>A bitwise combination of <see cref="ShaderTargets"/> values.</value>
+    public IReadOnlyList<GeneratedShaderArtifact> Artifacts { get; }
+
+    /// <summary>
+    /// Gets the target flags derived from the languages of the generated artifacts.
+    /// </summary>
     public ShaderTargets Targets { get; }
-
-    /// <summary>
-    /// Gets the generated HLSL source.
-    /// </summary>
-    /// <value>The HLSL source, or <see langword="null"/> if HLSL was not targeted.</value>
-    public string? Hlsl { get; }
-
-    /// <summary>
-    /// Gets the generated WGSL source.
-    /// </summary>
-    /// <value>The WGSL source, or <see langword="null"/> if WGSL was not targeted.</value>
-    public string? Wgsl { get; }
-
-    /// <summary>
-    /// Gets the logical path of the HLSL source.
-    /// </summary>
-    /// <value>The generator-derived backend virtual path, or <see langword="null"/>.</value>
-    public string? HlslPath { get; }
-
-    /// <summary>
-    /// Gets the logical path of the WGSL source.
-    /// </summary>
-    /// <value>The generator-derived backend virtual path, or <see langword="null"/>.</value>
-    public string? WgslPath { get; }
-
-    /// <summary>
-    /// Gets the minimum HLSL shader model required by the generated HLSL.
-    /// </summary>
-    /// <value><c>6_6</c> when the shader uses 64-bit integers or atomics; otherwise, <c>6_0</c>.</value>
-    public string MinimumHlslShaderModel { get; }
 
     /// <summary>
     /// Gets the entry points of the module.
     /// </summary>
-    /// <value>A read-only list of entry point descriptions, in declaration order.</value>
     public IReadOnlyList<GeneratedShaderEntry> Entries { get; }
 
     /// <summary>
-    /// Gets the WGSL bind-group resource manifest declared by <see cref="WgslBindingAttribute"/> attributes in this module.
+    /// Finds a generated representation by language.
     /// </summary>
-    /// <value>A read-only list of resource binding entries, ordered by group and binding index.</value>
-    public IReadOnlyList<ShaderBindingEntry> Bindings { get; }
+    /// <param name="language">The requested language.</param>
+    /// <param name="artifact">The matching artifact, or <see langword="null"/> if absent.</param>
+    /// <returns><see langword="true"/> if the artifact exists.</returns>
+    public bool TryGetArtifact(ShaderLanguage language, [NotNullWhen(true)] out GeneratedShaderArtifact? artifact)
+    {
+        foreach (GeneratedShaderArtifact candidate in Artifacts)
+        {
+            if (candidate.Language == language)
+            {
+                artifact = candidate;
+                return true;
+            }
+        }
+
+        artifact = null;
+        return false;
+    }
+
+    /// <summary>
+    /// Finds a generated representation by language.
+    /// </summary>
+    /// <param name="language">The requested language.</param>
+    /// <returns>The matching artifact, or <see langword="null"/> if absent.</returns>
+    public GeneratedShaderArtifact? GetArtifact(ShaderLanguage language) =>
+        TryGetArtifact(language, out GeneratedShaderArtifact? artifact) ? artifact : null;
 
     /// <summary>
     /// Finds an entry point by name.

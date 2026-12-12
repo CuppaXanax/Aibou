@@ -122,12 +122,34 @@ namespace Aibou.Shaders.Generator
             sb.Append(member).AppendLine("public static global::Aibou.Shaders.GeneratedShaderModule Module { get; } = new global::Aibou.Shaders.GeneratedShaderModule(");
             string arg = member + "    ";
             sb.Append(arg).Append(Literal(shader.ModuleName)).AppendLine(",");
-            sb.Append(arg).Append("(global::Aibou.Shaders.ShaderTargets)").Append(shader.Targets).AppendLine(",");
-            sb.Append(arg).Append(shader.Hlsl is null ? "null" : "Hlsl").AppendLine(",");
-            sb.Append(arg).Append(shader.Wgsl is null ? "null" : "Wgsl").AppendLine(",");
-            sb.Append(arg).Append(shader.HlslPath is null ? "null" : Literal(shader.HlslPath)).AppendLine(",");
-            sb.Append(arg).Append(shader.WgslPath is null ? "null" : Literal(shader.WgslPath)).AppendLine(",");
-            sb.Append(arg).Append(Literal(shader.MinimumHlslShaderModel)).AppendLine(",");
+            sb.Append(arg).AppendLine("new global::Aibou.Shaders.GeneratedShaderArtifact[]");
+            sb.Append(arg).AppendLine("{");
+            if (shader.Hlsl is not null && shader.HlslPath is not null)
+            {
+                sb.Append(arg).Append("    new global::Aibou.Shaders.GeneratedShaderArtifact(global::Aibou.Shaders.ShaderLanguage.Hlsl, Hlsl, ")
+                    .Append(Literal(shader.HlslPath)).Append(", ").Append(Literal(shader.MinimumHlslShaderModel)).AppendLine("),");
+            }
+
+            if (shader.Wgsl is not null && shader.WgslPath is not null)
+            {
+                sb.Append(arg).Append("    new global::Aibou.Shaders.GeneratedShaderArtifact(global::Aibou.Shaders.ShaderLanguage.Wgsl, Wgsl, ")
+                    .Append(Literal(shader.WgslPath)).AppendLine(", bindings: new global::Aibou.Shaders.ShaderBindingEntry[]");
+                sb.Append(arg).AppendLine("    {");
+                foreach (BindingInfo binding in shader.Bindings)
+                {
+                    sb.Append(arg).Append("        new global::Aibou.Shaders.ShaderBindingEntry(")
+                        .Append(binding.Group).Append("u, ").Append(binding.Binding)
+                        .Append("u, (global::Aibou.Shaders.ShaderBindingKind)").Append(binding.Kind)
+                        .Append(", (global::Aibou.Shaders.ShaderBindingSampleType)").Append(binding.SampleType)
+                        .Append(", (global::Aibou.Shaders.ShaderBindingVisibility)").Append(binding.Visibility)
+                        .Append(", (global::Aibou.Shaders.ShaderBindingSamplerType)").Append(binding.SamplerType)
+                        .Append(", ").Append(binding.HasDynamicOffset ? "true" : "false").AppendLine("),");
+                }
+
+                sb.Append(arg).AppendLine("    }),");
+            }
+
+            sb.Append(arg).AppendLine("},");
             sb.Append(arg).AppendLine("new global::Aibou.Shaders.GeneratedShaderEntry[]");
             sb.Append(arg).AppendLine("{");
             foreach (EntryInfo entry in shader.Entries)
@@ -135,20 +157,6 @@ namespace Aibou.Shaders.Generator
                 sb.Append(arg).Append("    new global::Aibou.Shaders.GeneratedShaderEntry(")
                     .Append(Literal(entry.Name)).Append(", (global::Aibou.Shaders.ShaderStageKind)").Append(entry.Stage)
                     .Append(", ").Append(entry.X).Append(", ").Append(entry.Y).Append(", ").Append(entry.Z).AppendLine("),");
-            }
-
-            sb.Append(arg).AppendLine("},");
-            sb.Append(arg).AppendLine("new global::Aibou.Shaders.ShaderBindingEntry[]");
-            sb.Append(arg).AppendLine("{");
-            foreach (BindingInfo binding in shader.Bindings)
-            {
-                sb.Append(arg).Append("    new global::Aibou.Shaders.ShaderBindingEntry(")
-                    .Append(binding.Group).Append("u, ").Append(binding.Binding)
-                    .Append("u, (global::Aibou.Shaders.ShaderBindingKind)").Append(binding.Kind)
-                    .Append(", (global::Aibou.Shaders.ShaderBindingSampleType)").Append(binding.SampleType)
-                    .Append(", (global::Aibou.Shaders.ShaderBindingVisibility)").Append(binding.Visibility)
-                    .Append(", (global::Aibou.Shaders.ShaderBindingSamplerType)").Append(binding.SamplerType)
-                    .Append(", ").Append(binding.HasDynamicOffset ? "true" : "false").AppendLine("),");
             }
 
             sb.Append(arg).AppendLine("});");
@@ -232,15 +240,11 @@ namespace Aibou.Shaders.Generator
             sb.AppendLine("            var sources = new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.OrdinalIgnoreCase);");
             foreach (ShaderResult shader in ordered)
             {
-                if (shader.HlslPath is not null && shader.Hlsl is not null)
-                {
-                    sb.Append("            sources[NormalizePath(").Append(Literal(shader.HlslPath)).Append(")] = ").Append(QualifiedName(shader)).AppendLine(".Hlsl;");
-                }
-
-                if (shader.WgslPath is not null && shader.Wgsl is not null)
-                {
-                    sb.Append("            sources[NormalizePath(").Append(Literal(shader.WgslPath)).Append(")] = ").Append(QualifiedName(shader)).AppendLine(".Wgsl;");
-                }
+                sb.Append("            foreach (global::Aibou.Shaders.GeneratedShaderArtifact artifact in ")
+                    .Append(QualifiedName(shader)).AppendLine(".Module.Artifacts)");
+                sb.AppendLine("            {");
+                sb.AppendLine("                sources[NormalizePath(artifact.LogicalPath)] = artifact.Source;");
+                sb.AppendLine("            }");
             }
 
             sb.AppendLine("            return sources;");

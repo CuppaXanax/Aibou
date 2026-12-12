@@ -7,6 +7,7 @@ namespace Aibou.Shaders;
 /// This enumeration supports a bitwise combination of its member values. Use <see cref="Both"/> for shaders that run on every
 /// backend, <see cref="Hlsl"/> for shaders that require features unavailable in WGSL (such as 64-bit atomics or bindless
 /// resource arrays), and <see cref="Wgsl"/> for shaders that only run in the browser.
+/// Each flag corresponds to the bit position of its <see cref="ShaderLanguage"/> value.
 /// </remarks>
 [Flags]
 public enum ShaderTargets

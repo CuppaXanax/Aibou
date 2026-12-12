@@ -123,7 +123,7 @@ public sealed class ScenePassShaderValidationTests
 
         foreach (GeneratedShaderModule module in GeneratedShaderRegistry.Modules)
         {
-            if (module.Wgsl is { Length: > 0 } wgsl)
+            if (module.GetArtifact(ShaderLanguage.Wgsl)?.Source is { Length: > 0 } wgsl)
             {
                 string file = Path.Combine(workDir, module.Name + ".wgsl");
                 File.WriteAllText(file, wgsl, NoBom);

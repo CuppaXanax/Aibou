@@ -33,6 +33,25 @@ public sealed class ShaderGeneratorTests
         """;
 
     [Fact]
+    public void GeneratedModule_IndexesArtifactsWithoutBackendSpecificFields()
+    {
+        var futureArtifact = new GeneratedShaderArtifact((ShaderLanguage)2, "future source", "Future/Test.shader", "3.1");
+        var module = new GeneratedShaderModule("Test", new[]
+        {
+            new GeneratedShaderArtifact(ShaderLanguage.Wgsl, "wgsl source", "Wgsl/Test.wgsl"),
+            futureArtifact,
+        }, Array.Empty<GeneratedShaderEntry>());
+
+        Assert.Equal(ShaderTargets.Wgsl | (ShaderTargets)4, module.Targets);
+        Assert.Equal(2, module.Artifacts.Count);
+        Assert.Same(futureArtifact, module.GetArtifact((ShaderLanguage)2));
+        Assert.Equal("3.1", futureArtifact.Profile);
+        Assert.Null(futureArtifact.Bindings);
+        Assert.False(module.TryGetArtifact(ShaderLanguage.Hlsl, out GeneratedShaderArtifact? absent));
+        Assert.Null(absent);
+    }
+
+    [Fact]
     public void LogicalPaths_DeriveBackendSourcesAndModuleIncludes()
     {
         GeneratorRun run = Run("""
@@ -55,10 +74,12 @@ public sealed class ShaderGeneratorTests
         Assert.Contains("../Aibou/Test.hlsli", run.Source("CustomShader"));
         Assert.Contains("../Aibou/Test.wgsli", run.Source("CustomShader"));
         string registry = run.GeneratedSources.Single(s => s.HintName.Contains("Registry", StringComparison.Ordinal)).SourceText.ToString();
-        Assert.Contains("Hlsl/Passes/Custom.hlsl", registry);
-        Assert.Contains("Wgsl/Passes/Custom.wgsl", registry);
-        Assert.Contains("Hlsl/Aibou/Test.hlsli", registry);
-        Assert.Contains("Wgsl/Aibou/Test.wgsli", registry);
+        Assert.Contains("global::TestShaders.CustomShader.Module.Artifacts", registry);
+        Assert.Contains("global::TestShaders.TestModule.Module.Artifacts", registry);
+        Assert.Contains("Hlsl/Passes/Custom.hlsl", run.Source("CustomShader"));
+        Assert.Contains("Wgsl/Passes/Custom.wgsl", run.Source("CustomShader"));
+        Assert.Contains("Hlsl/Aibou/Test.hlsli", run.Source("TestModule"));
+        Assert.Contains("Wgsl/Aibou/Test.wgsli", run.Source("TestModule"));
     }
 
     [Fact]
@@ -333,19 +354,25 @@ public sealed class ShaderGeneratorTests
     public void GeneratedRegistry_ExposesMigratedEngineShadersWithLegacyPaths()
     {
         Assert.True(GeneratedShaderRegistry.TryGetModule("AibouUi", out GeneratedShaderModule? ui));
-        Assert.NotNull(ui!.Wgsl);
-        Assert.NotEmpty(ui.Bindings);
-        Assert.Contains(ui.Bindings, b => b.Kind == ShaderBindingKind.UniformBuffer);
-        Assert.Contains(ui.Bindings, b => b.Kind == ShaderBindingKind.Texture2D && b.SampleType == ShaderBindingSampleType.Float);
-        Assert.Contains(ui.Bindings, b => b.Kind == ShaderBindingKind.Sampler);
+        Assert.Equal(ShaderTargets.Both, ui!.Targets);
+        Assert.True(ui.TryGetArtifact(ShaderLanguage.Wgsl, out GeneratedShaderArtifact? uiWgsl));
+        Assert.Null(uiWgsl.Profile);
+        Assert.Equal("Wgsl/Passes/UiOverlay.wgsl", uiWgsl.LogicalPath);
+        Assert.NotEmpty(uiWgsl.Source);
+        Assert.NotNull(uiWgsl.Bindings);
+        Assert.Contains(uiWgsl.Bindings, b => b.Kind == ShaderBindingKind.UniformBuffer);
+        Assert.Contains(uiWgsl.Bindings, b => b.Kind == ShaderBindingKind.Texture2D && b.SampleType == ShaderBindingSampleType.Float);
+        Assert.Contains(uiWgsl.Bindings, b => b.Kind == ShaderBindingKind.Sampler);
         Assert.True(GeneratedShaderRegistry.TryGetSource("Hlsl/Passes/UiOverlay.hlsl", out string uiHlsl));
-        Assert.Equal(ui.Hlsl, uiHlsl);
+        Assert.Equal(ui.GetArtifact(ShaderLanguage.Hlsl)!.Source, uiHlsl);
         Assert.True(GeneratedShaderRegistry.TryGetSource("Hlsl/Passes/SpriteBatch.hlsl", out _));
         Assert.True(GeneratedShaderRegistry.TryGetSource("Hlsl/Passes/PostProcess.hlsl", out _));
 
         Assert.True(GeneratedShaderRegistry.TryGetModule("AibouVisBuffer", out GeneratedShaderModule? vis));
-        Assert.Null(vis!.Wgsl);
-        Assert.Equal("6_6", vis.MinimumHlslShaderModel);
+        Assert.Equal(ShaderTargets.Hlsl, vis!.Targets);
+        Assert.False(vis.TryGetArtifact(ShaderLanguage.Wgsl, out GeneratedShaderArtifact? missing));
+        Assert.Null(missing);
+        Assert.Equal("6_6", vis.GetArtifact(ShaderLanguage.Hlsl)!.Profile);
     }
 
     [Fact]
@@ -359,13 +386,13 @@ public sealed class ShaderGeneratorTests
         int compiled = 0;
         foreach (GeneratedShaderModule module in GeneratedShaderRegistry.Modules)
         {
-            if (module.Hlsl is null)
+            if (!module.TryGetArtifact(ShaderLanguage.Hlsl, out GeneratedShaderArtifact? hlsl))
             {
                 continue;
             }
 
             string source = Path.Combine(workDir, module.Name + ".hlsl");
-            File.WriteAllText(source, module.Hlsl, Encoding.UTF8);
+            File.WriteAllText(source, hlsl.Source, Encoding.UTF8);
             foreach (GeneratedShaderEntry entry in module.Entries)
             {
                 string prefix = entry.Stage switch
@@ -377,7 +404,7 @@ public sealed class ShaderGeneratorTests
                     _ => "as",
                 };
                 string output = Path.Combine(workDir, module.Name + "_" + entry.Name + ".dxil");
-                var psi = new ProcessStartInfo(dxc, $"-HV 2021 -T {prefix}_{module.MinimumHlslShaderModel} -E {entry.Name} -Fo \"{output}\" \"{source}\"")
+                var psi = new ProcessStartInfo(dxc, $"-HV 2021 -T {prefix}_{hlsl.Profile} -E {entry.Name} -Fo \"{output}\" \"{source}\"")
                 {
                     RedirectStandardError = true,
                     RedirectStandardOutput = true,
@@ -390,7 +417,7 @@ public sealed class ShaderGeneratorTests
                 process.WaitForExit();
                 if (process.ExitCode != 0)
                 {
-                    failures.AppendLine($"{module.Name}:{entry.Name} ({prefix}_{module.MinimumHlslShaderModel}) failed:").AppendLine(stderr).AppendLine(stdout);
+                    failures.AppendLine($"{module.Name}:{entry.Name} ({prefix}_{hlsl.Profile}) failed:").AppendLine(stderr).AppendLine(stdout);
                 }
                 else
                 {
@@ -601,28 +628,28 @@ public sealed class ShaderGeneratorTests
         foreach (string name in new[] { "AibouPost", "AibouBloom", "AibouRetroPost", "AibouFxaa" })
         {
             Assert.True(GeneratedShaderRegistry.TryGetModule(name, out GeneratedShaderModule? module));
-            Assert.NotNull(module!.Wgsl);
-            Assert.NotEmpty(module.Hlsl!);
+            Assert.NotNull(module!.GetArtifact(ShaderLanguage.Wgsl));
+            Assert.NotEmpty(module.GetArtifact(ShaderLanguage.Hlsl)!.Source);
         }
         Assert.True(GeneratedShaderRegistry.TryGetModule("AibouPost", out GeneratedShaderModule? post));
-        Assert.DoesNotContain("SampleFxaa", post!.Hlsl, StringComparison.Ordinal);
-        Assert.DoesNotContain("SampleFxaa", post.Wgsl!, StringComparison.Ordinal);
+        Assert.DoesNotContain("SampleFxaa", post!.GetArtifact(ShaderLanguage.Hlsl)!.Source, StringComparison.Ordinal);
+        Assert.DoesNotContain("SampleFxaa", post.GetArtifact(ShaderLanguage.Wgsl)!.Source, StringComparison.Ordinal);
         Assert.True(GeneratedShaderRegistry.TryGetModule("AibouFxaa", out GeneratedShaderModule? fxaa));
-        Assert.Contains("SampleLdr", fxaa!.Hlsl, StringComparison.Ordinal);
-        Assert.Contains("SampleLdr", fxaa.Wgsl!, StringComparison.Ordinal);
-        Assert.Contains("BloomIntensity", post.Hlsl, StringComparison.Ordinal);
-        Assert.Contains("BloomIntensity", post.Wgsl!, StringComparison.Ordinal);
-        Assert.True(post.Hlsl!.IndexOf("LinearToSrgb(mapped)", StringComparison.Ordinal) <
-            post.Hlsl!.IndexOf("ApplyOrderedBayer4x4Dither(output", StringComparison.Ordinal));
-        Assert.Contains("ColorGradingTexture", post.Wgsl!, StringComparison.Ordinal);
+        Assert.Contains("SampleLdr", fxaa!.GetArtifact(ShaderLanguage.Hlsl)!.Source, StringComparison.Ordinal);
+        Assert.Contains("SampleLdr", fxaa.GetArtifact(ShaderLanguage.Wgsl)!.Source, StringComparison.Ordinal);
+        Assert.Contains("BloomIntensity", post.GetArtifact(ShaderLanguage.Hlsl)!.Source, StringComparison.Ordinal);
+        Assert.Contains("BloomIntensity", post.GetArtifact(ShaderLanguage.Wgsl)!.Source, StringComparison.Ordinal);
+        Assert.True(post.GetArtifact(ShaderLanguage.Hlsl)!.Source.IndexOf("LinearToSrgb(mapped)", StringComparison.Ordinal) <
+            post.GetArtifact(ShaderLanguage.Hlsl)!.Source.IndexOf("ApplyOrderedBayer4x4Dither(output", StringComparison.Ordinal));
+        Assert.Contains("ColorGradingTexture", post.GetArtifact(ShaderLanguage.Wgsl)!.Source, StringComparison.Ordinal);
         Assert.True(GeneratedShaderRegistry.TryGetModule("AibouBloom", out GeneratedShaderModule? bloom));
-        Assert.Contains("SoftKnee", bloom!.Hlsl, StringComparison.Ordinal);
-        Assert.Contains("KarisWeight", bloom.Hlsl, StringComparison.Ordinal);
-        Assert.Contains("w4", bloom.Wgsl!, StringComparison.Ordinal);
+        Assert.Contains("SoftKnee", bloom!.GetArtifact(ShaderLanguage.Hlsl)!.Source, StringComparison.Ordinal);
+        Assert.Contains("KarisWeight", bloom.GetArtifact(ShaderLanguage.Hlsl)!.Source, StringComparison.Ordinal);
+        Assert.Contains("w4", bloom.GetArtifact(ShaderLanguage.Wgsl)!.Source, StringComparison.Ordinal);
         Assert.True(GeneratedShaderRegistry.TryGetModule("AibouRetroPost", out GeneratedShaderModule? retro));
-        Assert.Contains("ApplyOrderedBayer4x4Dither", post.Wgsl!, StringComparison.Ordinal);
-        Assert.DoesNotContain("ApplyOrderedBayer4x4Dither", retro!.Wgsl!, StringComparison.Ordinal);
-        Assert.Contains("FeedbackStrength", retro.Wgsl!, StringComparison.Ordinal);
+        Assert.Contains("ApplyOrderedBayer4x4Dither", post.GetArtifact(ShaderLanguage.Wgsl)!.Source, StringComparison.Ordinal);
+        Assert.DoesNotContain("ApplyOrderedBayer4x4Dither", retro!.GetArtifact(ShaderLanguage.Wgsl)!.Source, StringComparison.Ordinal);
+        Assert.Contains("FeedbackStrength", retro.GetArtifact(ShaderLanguage.Wgsl)!.Source, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -735,9 +762,9 @@ public sealed class ShaderGeneratorTests
         foreach (string modName in new[] { "AibouIntegerUpscale", "AibouSprite", "AibouSpriteUInt", "AibouPost", "EdgeOutline", "AibouBloom", "AibouRetroPost", "AibouFxaa" })
         {
             Assert.True(Aibou.Shaders.Generated.GeneratedShaderRegistry.TryGetModule(modName, out GeneratedShaderModule? mod));
-            Assert.False(string.IsNullOrEmpty(mod!.Wgsl));
+            Assert.True(mod!.TryGetArtifact(ShaderLanguage.Wgsl, out GeneratedShaderArtifact? artifact));
             string modFile = Path.Combine(workDir, $"{modName}.wgsl");
-            File.WriteAllText(modFile, mod.Wgsl);
+            File.WriteAllText(modFile, artifact.Source);
             var modPsi = new ProcessStartInfo(naga, $"\"{modFile}\"")
             {
                 RedirectStandardOutput = true,
@@ -748,7 +775,7 @@ public sealed class ShaderGeneratorTests
             using Process mp = Process.Start(modPsi)!;
             string mpErr = mp.StandardError.ReadToEnd();
             mp.WaitForExit();
-            Assert.True(mp.ExitCode == 0, $"naga failed for {modName}.wgsl: {mpErr}\n{mod.Wgsl}");
+            Assert.True(mp.ExitCode == 0, $"naga failed for {modName}.wgsl: {mpErr}\n{artifact.Source}");
         }
     }
 
@@ -825,15 +852,15 @@ public sealed class ShaderGeneratorTests
 
         // Verify built-in shaders emit exact WebGPU runtime bind-group metadata (HasDynamicOffset, NonFiltering, UnfilterableFloat).
         Assert.True(Aibou.Shaders.Generated.GeneratedShaderRegistry.TryGetModule("AibouSprite", out GeneratedShaderModule? spriteMod));
-        Assert.Contains(spriteMod!.Bindings, b => b.Group == 0 && b.Binding == 0 && b.Kind == ShaderBindingKind.UniformBuffer && b.HasDynamicOffset);
-        Assert.Contains(spriteMod.Bindings, b => b.Group == 1 && b.Binding == 1 && b.Kind == ShaderBindingKind.Sampler && b.SamplerType == ShaderBindingSamplerType.Filtering);
-        Assert.Contains(spriteMod.Bindings, b => b.Group == 1 && b.Binding == 2 && b.Kind == ShaderBindingKind.Sampler && b.SamplerType == ShaderBindingSamplerType.NonFiltering);
-        Assert.Contains(spriteMod.Bindings, b => b.Group == 1 && b.Binding == 4 && b.Kind == ShaderBindingKind.Sampler && b.SamplerType == ShaderBindingSamplerType.NonFiltering);
+        Assert.Contains(spriteMod!.GetArtifact(ShaderLanguage.Wgsl)!.Bindings!, b => b.Group == 0 && b.Binding == 0 && b.Kind == ShaderBindingKind.UniformBuffer && b.HasDynamicOffset);
+        Assert.Contains(spriteMod.GetArtifact(ShaderLanguage.Wgsl)!.Bindings!, b => b.Group == 1 && b.Binding == 1 && b.Kind == ShaderBindingKind.Sampler && b.SamplerType == ShaderBindingSamplerType.Filtering);
+        Assert.Contains(spriteMod.GetArtifact(ShaderLanguage.Wgsl)!.Bindings!, b => b.Group == 1 && b.Binding == 2 && b.Kind == ShaderBindingKind.Sampler && b.SamplerType == ShaderBindingSamplerType.NonFiltering);
+        Assert.Contains(spriteMod.GetArtifact(ShaderLanguage.Wgsl)!.Bindings!, b => b.Group == 1 && b.Binding == 4 && b.Kind == ShaderBindingKind.Sampler && b.SamplerType == ShaderBindingSamplerType.NonFiltering);
 
         Assert.True(Aibou.Shaders.Generated.GeneratedShaderRegistry.TryGetModule("AibouLighting", out GeneratedShaderModule? lightingMod));
-        Assert.Contains(lightingMod!.Bindings, b => b.Group == 0 && b.Binding == 0 && b.HasDynamicOffset);
-        Assert.Contains(lightingMod.Bindings, b => b.Group == 1 && b.Binding == 0 && b.SampleType == ShaderBindingSampleType.UnfilterableFloat);
-        Assert.Contains(lightingMod.Bindings, b => b.Group == 1 && b.Binding == 4 && b.SamplerType == ShaderBindingSamplerType.NonFiltering);
+        Assert.Contains(lightingMod!.GetArtifact(ShaderLanguage.Wgsl)!.Bindings!, b => b.Group == 0 && b.Binding == 0 && b.HasDynamicOffset);
+        Assert.Contains(lightingMod.GetArtifact(ShaderLanguage.Wgsl)!.Bindings!, b => b.Group == 1 && b.Binding == 0 && b.SampleType == ShaderBindingSampleType.UnfilterableFloat);
+        Assert.Contains(lightingMod.GetArtifact(ShaderLanguage.Wgsl)!.Bindings!, b => b.Group == 1 && b.Binding == 4 && b.SamplerType == ShaderBindingSamplerType.NonFiltering);
 
         GeneratorRun computeRun = Run("""
             [AibouShader(Name = "CustomManifestCompute")]
