@@ -57,5 +57,11 @@ public interface IRhiDevice : IDisposable
 
     bool TryReadbackTexture2D(RhiTextureHandle texture, Span<byte> destinationRgba, out uint width, out uint height);
     double LastGpuFrameTimeMs { get; }
+    /// <summary>Gets the named pass timestamps from the most recently completed GPU frame.</summary>
+    ReadOnlySpan<GpuPassTiming> GetLastGpuPassTimings();
+
+    /// <summary>Gets bytes uploaded during the preceding CPU frame.</summary>
+    ulong LastFrameUploadBytes { get; }
+
     int PendingDeferredReleases { get; }
 }

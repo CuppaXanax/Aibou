@@ -68,7 +68,7 @@ public static class EveFleetBenchmarkRunner
         }
     }
 
-    public static async Task RunAsync()
+    public static async Task RunAsync(string? tracePath = null)
     {
         Console.WriteLine("=== Aibou EVE-Fleet Scale Benchmark (1080p, Direct3D 12) ===");
         Console.WriteLine("Compares CPU-submitted RenderScene draws vs. GPU-driven Compute Cull + ExecuteIndirect.");
@@ -85,7 +85,7 @@ public static class EveFleetBenchmarkRunner
         // Part B: GPU-driven ExecuteIndirect path (same parallel ECS orbital sim + compute frustum cull)
         await RunGpuDrivenFleetAsync("GPU Indirect    |  1,000 ships", 1_000);
         await RunGpuDrivenFleetAsync("GPU Indirect    | 10,000 ships", 10_000);
-        await RunGpuDrivenFleetAsync("GPU Indirect    | 50,000 ships", 50_000);
+        await RunGpuDrivenFleetAsync("GPU Indirect    | 50,000 ships", 50_000, tracePath);
     }
 
     public static void RunWindowed(int shipCount = 50_000)
@@ -252,7 +252,8 @@ public static class EveFleetBenchmarkRunner
         profiler.Reset();
 
         long allocBefore = GC.GetTotalAllocatedBytes(precise: true);
-        host.RunFrames(60, 1.0 / 60.0);
+        BenchmarkPassReport.RunFrames(host, renderer, rhi, null);
+        ulong uploadBytes = rhi.LastFrameUploadBytes;
         rhi.WaitIdle();
         long procAlloc = GC.GetTotalAllocatedBytes(precise: true) - allocBefore;
 
@@ -263,9 +264,10 @@ public static class EveFleetBenchmarkRunner
 
         Console.WriteLine(
             $"{label,-30} | {shipCount,6} | {s.AvgFrameMs,5:F2} ms | {s.P99FrameMs,5:F2} ms | {gpuMs,4:F2} ms | {fps,5:F0} | {renderer.DrawsDroppedLastFrame,7} | {procAlloc,8} B");
+        if (shipCount == 10_000) BenchmarkPassReport.Print(renderer, uploadBytes);
     }
 
-    private static async Task RunGpuDrivenFleetAsync(string label, int shipCount)
+    private static async Task RunGpuDrivenFleetAsync(string label, int shipCount, string? tracePath = null)
     {
         const uint width = 1920;
         const uint height = 1080;
@@ -291,6 +293,7 @@ public static class EveFleetBenchmarkRunner
 
         host.Start();
         var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         var compiler = host.Services.GetRequiredService<IShaderCompiler>();
         var content = host.Services.GetRequiredService<IContentManager>();
         var world = host.Services.GetRequiredService<EntityWorld>();
@@ -330,7 +333,8 @@ public static class EveFleetBenchmarkRunner
         profiler.Reset();
 
         long allocBefore = GC.GetTotalAllocatedBytes(precise: true);
-        host.RunFrames(60, 1.0 / 60.0);
+        PerfettoTraceRecorder? trace = BenchmarkPassReport.RunFrames(host, renderer, rhi, tracePath);
+        ulong uploadBytes = rhi.LastFrameUploadBytes;
         rhi.WaitIdle();
         long procAlloc = GC.GetTotalAllocatedBytes(precise: true) - allocBefore;
 
@@ -341,6 +345,8 @@ public static class EveFleetBenchmarkRunner
 
         Console.WriteLine(
             $"{label,-30} | {shipCount,6} | {s.AvgFrameMs,5:F2} ms | {s.P99FrameMs,5:F2} ms | {gpuMs,4:F2} ms | {fps,5:F0} | {0,7} | {procAlloc,8} B");
+        if (shipCount == 50_000) BenchmarkPassReport.Print(renderer, uploadBytes);
+        if (trace is not null) BenchmarkPassReport.CompleteTrace(host, rhi, trace, tracePath!);
 
         fleetPass.Dispose(rhi);
     }

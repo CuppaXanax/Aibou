@@ -229,6 +229,8 @@ public sealed class MaterialShaderTests
         public bool HasSwapChain => false;
         public RhiFormat BackBufferFormat => RhiFormat.R8G8B8A8_UNorm;
         public double LastGpuFrameTimeMs => 0.0;
+        public ulong LastFrameUploadBytes => 0;
+        public ReadOnlySpan<GpuPassTiming> GetLastGpuPassTimings() => ReadOnlySpan<GpuPassTiming>.Empty;
 
         public RhiBufferHandle CreateBuffer(in RhiBufferDesc desc) => new(1);
         public void DestroyBuffer(RhiBufferHandle handle) { }

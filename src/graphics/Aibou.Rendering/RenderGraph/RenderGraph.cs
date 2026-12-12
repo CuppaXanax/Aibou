@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Aibou.Rhi;
 
@@ -11,6 +12,7 @@ public sealed class RenderGraph : IDisposable
     private const int MaxResources = 64;
     private const int MaxUsages = 256;
     private const int MaxCopies = 32;
+    private const int MaxProfiledPasses = 64;
 
     private readonly IRhiDevice _device;
     private readonly List<IRenderPass> _passes = [];
@@ -23,6 +25,9 @@ public sealed class RenderGraph : IDisposable
     private readonly List<string> _historyKeys = [];
     private readonly RenderGraphBuilder _builder;
     private readonly RenderGraphContext _context = new();
+    private readonly RenderPassProfileEntry[] _lastPassProfiles = new RenderPassProfileEntry[MaxProfiledPasses];
+    private int _lastPassProfileCount;
+    private long _frameStartTimestamp;
 
     private int _resourceCount;
     private int _usageCount;
@@ -32,6 +37,8 @@ public sealed class RenderGraph : IDisposable
     public int PassCount => _passes.Count;
     public IReadOnlyList<IRenderPass> Passes => _passes;
     public int LastFrameBarrierCount { get; private set; }
+    /// <summary>Gets CPU timings from the latest frame and GPU timings from the last completed GPU frame.</summary>
+    public ReadOnlySpan<RenderPassProfileEntry> LastPassProfiles => _lastPassProfiles.AsSpan(0, _lastPassProfileCount);
 
     public RenderGraph(IRhiDevice device)
     {
@@ -48,6 +55,8 @@ public sealed class RenderGraph : IDisposable
 
     public void BeginFrame()
     {
+        _frameStartTimestamp = Stopwatch.GetTimestamp();
+        _lastPassProfileCount = 0;
         _resourceCount = 0;
         _usageCount = 0;
         _copyCount = 0;
@@ -317,7 +326,36 @@ public sealed class RenderGraph : IDisposable
                 LastFrameBarrierCount += barrierCount;
             }
 
-            _passes[p].Execute(_context);
+            IRenderPass pass = _passes[p];
+            long t0 = Stopwatch.GetTimestamp();
+            cmd.BeginProfileScope(pass.Name);
+            try
+            {
+                pass.Execute(_context);
+            }
+            finally
+            {
+                cmd.EndProfileScope();
+            }
+            long t1 = Stopwatch.GetTimestamp();
+            if (_lastPassProfileCount < _lastPassProfiles.Length)
+            {
+                double gpuStart = 0;
+                double gpuDuration = 0;
+                ReadOnlySpan<GpuPassTiming> gpuPasses = _device.GetLastGpuPassTimings();
+                for (int i = 0; i < gpuPasses.Length; i++)
+                {
+                    if (!string.Equals(gpuPasses[i].Name, pass.Name, StringComparison.Ordinal)) continue;
+                    gpuStart = gpuPasses[i].StartMs;
+                    gpuDuration = gpuPasses[i].DurationMs;
+                    break;
+                }
+                _lastPassProfiles[_lastPassProfileCount++] = new RenderPassProfileEntry(
+                    pass.Name,
+                    (t0 - _frameStartTimestamp) * 1000.0 / Stopwatch.Frequency,
+                    (t1 - t0) * 1000.0 / Stopwatch.Frequency,
+                    gpuStart, gpuDuration);
+            }
         }
 
         // Ensure external backbuffer returns to Present or RenderTarget state cleanly,

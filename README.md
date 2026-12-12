@@ -54,4 +54,14 @@ dotnet run --project samples\Aibou.Samples.ReferenceApp\Aibou.Samples.ReferenceA
 
 # Run live Direct3D 12 window rendering a VRM 1.0 avatar
 dotnet run --project samples\Aibou.Samples.ReferenceApp -c Release -- --window --vrm assets\Seed-san.vrm
+
+# Profile CPU/GPU render passes, uploads, draw calls, barriers, and GC counters.
+# Open the generated Chrome Trace JSON in https://ui.perfetto.dev.
+dotnet run --project benchmarks\Aibou.Benchmarks -c Release -- --anime-crowd --trace crowd.json
+dotnet run --project benchmarks\Aibou.Benchmarks -c Release -- --eve-fleet --trace fleet.json
 ```
+
+`--trace` records the 60 measured frames of the 25-character crowd or 50,000-ship
+fleet scenario. D3D12 pass timestamps arrive after its three-frame query latency;
+WebGPU reports an empty GPU pass span because its bridge does not expose timestamp
+queries. CPU pass timing and upload counters remain available on WebGPU.

@@ -13,6 +13,29 @@ namespace Aibou.IntegrationTests;
 public sealed class D3D12RhiIntegrationTests
 {
     [Fact]
+    public void D3D12Rhi_ReportsGpuPassTimestampsAndUploadBytes()
+    {
+        using IAibouHost host = AibouHostBuilder.Create()
+            .UseD3D12Rhi(o => { o.InitialWidth = 160; o.InitialHeight = 90; })
+            .AddRenderGraph(o => { o.Width = 160; o.Height = 90; o.ClearColor = new Aibou.Core.Math.Color4(0, 0, 0, 1); })
+            .Build();
+
+        host.Start();
+        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var buffer = rhi.CreateBuffer(new RhiBufferDesc(64, RhiBufferUsage.Constant, RhiHeapType.Upload));
+        host.RunFrames(1);
+        rhi.UploadBufferData<byte>(buffer, new byte[32]);
+        host.RunFrames(1);
+        Assert.Equal(32UL, rhi.LastFrameUploadBytes);
+        host.RunFrames(rhi.FrameLatency + 1);
+
+        ReadOnlySpan<GpuPassTiming> passes = rhi.GetLastGpuPassTimings();
+        Assert.False(passes.IsEmpty);
+        Assert.True(passes[0].DurationMs > 0);
+        Assert.True(passes[0].StartMs >= 0);
+    }
+
+    [Fact]
     public void D3D12Rhi_DeferredDeletionResizeAndShaderReload_WorkCleanly()
     {
         using IAibouHost host = AibouHostBuilder.Create()

@@ -93,6 +93,16 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
     private ID3D12QueryHeap* _timestampQueryHeap;
     private ID3D12Resource* _timestampReadbackBuffer;
     private ulong _gpuTimestampFrequency;
+    private const int MaxProfileScopes = 32;
+    private const int TimestampSlotsPerFrame = 2 + MaxProfileScopes * 2;
+    private readonly string?[] _scopeNames = new string?[3 * MaxProfileScopes];
+    private readonly int[] _scopeCounts = new int[3];
+    private readonly int[] _scopeStack = new int[MaxProfileScopes];
+    private readonly GpuPassTiming[] _lastGpuPassTimings = new GpuPassTiming[MaxProfileScopes];
+    private int _lastGpuPassCount;
+    private int _scopeDepth;
+    private int _ignoredScopeDepth;
+    private ulong _currentFrameUploadBytes;
 
     private IDXGISwapChain3* _swapChain;
     private readonly RhiTextureHandle[] _swapChainTextures = new RhiTextureHandle[3];
@@ -127,6 +137,8 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
     public bool HasSwapChain => _swapChain != null;
     public RhiFormat BackBufferFormat => RhiFormat.R8G8B8A8_UNorm;
     public double LastGpuFrameTimeMs { get; private set; }
+    public ulong LastFrameUploadBytes { get; private set; }
+    public ReadOnlySpan<GpuPassTiming> GetLastGpuPassTimings() => _lastGpuPassTimings.AsSpan(0, _lastGpuPassCount);
     public int PendingDeferredReleases => _deferredReleaseCount;
 
     public D3D12RhiDevice(D3D12RhiOptions options, MemoryBudgetTracker? budgets = null)
@@ -605,14 +617,14 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         var qDesc = new D3D12_QUERY_HEAP_DESC
         {
             Type = D3D12_QUERY_HEAP_TYPE_TIMESTAMP,
-            Count = 2 * (uint)FrameLatency
+            Count = TimestampSlotsPerFrame * (uint)FrameLatency
         };
         Guid qGuid = typeof(ID3D12QueryHeap).GUID;
         ID3D12QueryHeap* qh = null;
         if (_device->CreateQueryHeap(&qDesc, &qGuid, (void**)&qh) >= 0)
         {
             _timestampQueryHeap = qh;
-            _timestampReadbackBuffer = CreateRawBufferResource((ulong)(2 * FrameLatency * sizeof(ulong)), D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_FLAG_NONE);
+            _timestampReadbackBuffer = CreateRawBufferResource((ulong)(TimestampSlotsPerFrame * FrameLatency * sizeof(ulong)), D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_FLAG_NONE);
         }
     }
 
@@ -990,7 +1002,8 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
     {
         if (data.IsEmpty) return;
         ref var entry = ref _buffers[handle.Value];
-        ulong byteCount = (ulong)(data.Length * sizeof(T));
+        ulong byteCount = (ulong)data.Length * (ulong)sizeof(T);
+        _currentFrameUploadBytes += byteCount;
 
         if (entry.HeapType == RhiHeapType.Upload)
         {
@@ -1185,6 +1198,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
 
     public void UploadTextureMip(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel)
     {
+        _currentFrameUploadBytes += (ulong)rgbaPixels.Length;
         ref var entry = ref _textures[handle.Value];
         uint bytesPerPixel = GetBytesPerPixel(entry.Format);
         uint srcRowBytes = width * bytesPerPixel;
@@ -1492,6 +1506,8 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
 
     public void BeginFrame()
     {
+        LastFrameUploadBytes = _currentFrameUploadBytes;
+        _currentFrameUploadBytes = 0;
         _currentFrameIndex++;
         _frameSlot = (int)(_currentFrameIndex % (ulong)FrameLatency);
 
@@ -1509,17 +1525,33 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         if (_timestampQueryHeap != null && _timestampReadbackBuffer != null && _currentFrameIndex > (ulong)FrameLatency)
         {
             void* mapped = null;
-            var range = new D3D12_RANGE { Begin = (nuint)(_frameSlot * 2 * sizeof(ulong)), End = (nuint)((_frameSlot * 2 + 2) * sizeof(ulong)) };
+            int baseIndex = _frameSlot * TimestampSlotsPerFrame;
+            int count = _scopeCounts[_frameSlot];
+            var range = new D3D12_RANGE { Begin = (nuint)(baseIndex * sizeof(ulong)), End = (nuint)((baseIndex + 2 + count * 2) * sizeof(ulong)) };
             if (_timestampReadbackBuffer->Map(0, &range, &mapped) >= 0)
             {
-                ulong* ts = (ulong*)mapped + (_frameSlot * 2);
+                ulong* ts = (ulong*)mapped + baseIndex;
+                _lastGpuPassCount = 0;
                 if (ts[1] > ts[0] && _gpuTimestampFrequency > 0)
                 {
                     LastGpuFrameTimeMs = (ts[1] - ts[0]) * 1000.0 / _gpuTimestampFrequency;
+                    for (int i = 0; i < count; i++)
+                    {
+                        ulong start = ts[2 + i * 2];
+                        ulong end = ts[3 + i * 2];
+                        if (end < start || start < ts[0]) continue;
+                        _lastGpuPassTimings[_lastGpuPassCount++] = new GpuPassTiming(
+                            _scopeNames[_frameSlot * MaxProfileScopes + i]!,
+                            (start - ts[0]) * 1000.0 / _gpuTimestampFrequency,
+                            (end - start) * 1000.0 / _gpuTimestampFrequency);
+                    }
                 }
                 var empty = new D3D12_RANGE { Begin = 0, End = 0 };
                 _timestampReadbackBuffer->Unmap(0, &empty);
             }
+            _scopeCounts[_frameSlot] = 0;
+            _scopeDepth = 0;
+            _ignoredScopeDepth = 0;
         }
 
         Marshal.ThrowExceptionForHR(_graphicsAllocators[_frameSlot]->Reset());
@@ -1541,10 +1573,47 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
                 _graphicsCmdList.Reset(_graphicsAllocators[_frameSlot]);
                 if (_timestampQueryHeap != null)
                 {
-                    _graphicsCmdList.Native->EndQuery(_timestampQueryHeap, D3D12_QUERY_TYPE_TIMESTAMP, (uint)(_frameSlot * 2));
+                    _graphicsCmdList.Native->EndQuery(_timestampQueryHeap, D3D12_QUERY_TYPE_TIMESTAMP, (uint)(_frameSlot * TimestampSlotsPerFrame));
                 }
                 return _graphicsCmdList;
         }
+    }
+
+    internal void BeginProfileScope(D3D12CommandList commandList, string name)
+    {
+        if (commandList.QueueType != RhiQueueType.Graphics || _timestampQueryHeap == null)
+            return;
+
+        if (_ignoredScopeDepth > 0 || _scopeDepth >= MaxProfileScopes || _scopeCounts[_frameSlot] >= MaxProfileScopes)
+        {
+            _ignoredScopeDepth++;
+            return;
+        }
+
+        int scope = _scopeCounts[_frameSlot]++;
+        _scopeStack[_scopeDepth++] = scope;
+        _scopeNames[_frameSlot * MaxProfileScopes + scope] = name;
+        commandList.Native->EndQuery(_timestampQueryHeap, D3D12_QUERY_TYPE_TIMESTAMP,
+            (uint)(_frameSlot * TimestampSlotsPerFrame + 2 + scope * 2));
+    }
+
+    internal void EndProfileScope(D3D12CommandList commandList)
+    {
+        if (commandList.QueueType != RhiQueueType.Graphics || _timestampQueryHeap == null || _scopeDepth == 0)
+        {
+            if (_ignoredScopeDepth > 0) _ignoredScopeDepth--;
+            return;
+        }
+
+        if (_ignoredScopeDepth > 0)
+        {
+            _ignoredScopeDepth--;
+            return;
+        }
+        --_scopeDepth;
+        int scope = _scopeStack[_scopeDepth];
+        commandList.Native->EndQuery(_timestampQueryHeap, D3D12_QUERY_TYPE_TIMESTAMP,
+            (uint)(_frameSlot * TimestampSlotsPerFrame + 3 + scope * 2));
     }
 
     public void Submit(IRhiCommandList commandList)
@@ -1552,15 +1621,15 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         var d3dList = (D3D12CommandList)commandList;
         if (d3dList.QueueType == RhiQueueType.Graphics && _timestampQueryHeap != null && _timestampReadbackBuffer != null)
         {
-            uint endIdx = (uint)(_frameSlot * 2 + 1);
+            uint endIdx = (uint)(_frameSlot * TimestampSlotsPerFrame + 1);
             d3dList.Native->EndQuery(_timestampQueryHeap, D3D12_QUERY_TYPE_TIMESTAMP, endIdx);
             d3dList.Native->ResolveQueryData(
                 _timestampQueryHeap,
                 D3D12_QUERY_TYPE_TIMESTAMP,
-                (uint)(_frameSlot * 2),
-                2,
+                (uint)(_frameSlot * TimestampSlotsPerFrame),
+                (uint)(2 + _scopeCounts[_frameSlot] * 2),
                 _timestampReadbackBuffer,
-                (ulong)(_frameSlot * 2 * sizeof(ulong)));
+                (ulong)(_frameSlot * TimestampSlotsPerFrame * sizeof(ulong)));
         }
 
         d3dList.Close();

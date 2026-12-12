@@ -290,6 +290,27 @@ public sealed class MultiViewAndWebGpuTests
     }
 
     [Fact]
+    public void WebGpuRhiDevice_ReportsPreviousFrameUploadBytes()
+    {
+        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions { Bridge = new NullWebGpuBridge() });
+        var buffer = device.CreateBuffer(new RhiBufferDesc(64, RhiBufferUsage.Constant, RhiHeapType.Upload));
+        var texture = device.CreateTexture(new RhiTextureDesc(1, 1, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.ShaderResource));
+        device.BeginFrame();
+        device.UploadBufferData<uint>(buffer, [1u, 2u]);
+        device.UploadTexture2D(texture, [1, 2, 3, 4], 1, 1);
+        device.UploadTextureMip(texture, [5, 6, 7, 8], 1, 1, 0);
+        var commandList = device.AcquireCommandList();
+        commandList.BeginProfileScope("Pass");
+        commandList.EndProfileScope();
+
+        device.BeginFrame();
+        Assert.Equal(16UL, device.LastFrameUploadBytes);
+        Assert.True(device.GetLastGpuPassTimings().IsEmpty);
+        device.BeginFrame();
+        Assert.Equal(0UL, device.LastFrameUploadBytes);
+    }
+
+    [Fact]
     public void WebGpuRhiDevice_UploadBufferData_CoalescesDirtyWritesPerBufferUntilSubmit()
     {
         var bridge = new NullWebGpuBridge();

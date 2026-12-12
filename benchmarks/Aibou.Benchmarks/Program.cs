@@ -6,6 +6,12 @@ public static class Program
 {
     public static async Task Main(string[] args)
     {
+        int traceIndex = Array.IndexOf(args, "--trace");
+        if (traceIndex >= 0 && (traceIndex + 1 >= args.Length || string.IsNullOrWhiteSpace(args[traceIndex + 1])))
+            throw new ArgumentException("--trace requires an output .json path.");
+        string? tracePath = traceIndex >= 0 ? args[traceIndex + 1] : null;
+        if (tracePath is not null && !args.Contains("--anime-crowd") && !args.Contains("--eve-fleet"))
+            throw new ArgumentException("--trace is supported with --anime-crowd and --eve-fleet.");
         if (args.Contains("--gpu"))
         {
             await GpuStressRunner.RunAllAsync();
@@ -58,7 +64,7 @@ public static class Program
         }
         if (args.Contains("--anime-crowd"))
         {
-            await AnimeCrowdBenchmarkRunner.RunAsync();
+            await AnimeCrowdBenchmarkRunner.RunAsync(tracePath);
             return;
         }
         if (args.Contains("--eve-fleet-window"))
@@ -68,7 +74,7 @@ public static class Program
         }
         if (args.Contains("--eve-fleet"))
         {
-            await EveFleetBenchmarkRunner.RunAsync();
+            await EveFleetBenchmarkRunner.RunAsync(tracePath);
             return;
         }
 

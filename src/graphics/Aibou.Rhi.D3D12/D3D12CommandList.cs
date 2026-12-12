@@ -20,6 +20,10 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
 
     public RhiQueueType QueueType { get; }
 
+    public void BeginProfileScope(string name) => _device.BeginProfileScope(this, name);
+
+    public void EndProfileScope() => _device.EndProfileScope(this);
+
     public D3D12CommandList(D3D12RhiDevice device, RhiQueueType queueType, ID3D12GraphicsCommandList* native)
     {
         _device = device;

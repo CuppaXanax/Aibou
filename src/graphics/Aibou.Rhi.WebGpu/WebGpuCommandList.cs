@@ -65,6 +65,10 @@ internal sealed class WebGpuCommandList : IRhiCommandList
 
     public RhiQueueType QueueType { get; }
 
+    public void BeginProfileScope(string name) { }
+
+    public void EndProfileScope() { }
+
     public WebGpuCommandList(WebGpuRhiDevice device, RhiQueueType queueType)
     {
         _device = device;

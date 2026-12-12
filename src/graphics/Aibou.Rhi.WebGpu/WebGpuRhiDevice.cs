@@ -49,6 +49,7 @@ public sealed class WebGpuRhiDevice : IRhiDevice
     private uint _width;
     private uint _height;
     private ulong _frameIndex;
+    private ulong _currentFrameUploadBytes;
     private bool _disposed;
 
     public string BackendName => "WebGPU";
@@ -58,6 +59,8 @@ public sealed class WebGpuRhiDevice : IRhiDevice
     public bool HasSwapChain => true;
     public RhiFormat BackBufferFormat => _bridge.PreferredCanvasFormat;
     public double LastGpuFrameTimeMs => 0.0;
+    public ulong LastFrameUploadBytes { get; private set; }
+    public ReadOnlySpan<GpuPassTiming> GetLastGpuPassTimings() => ReadOnlySpan<GpuPassTiming>.Empty;
     public int PendingDeferredReleases => 0;
 
     /// <summary>
@@ -142,6 +145,7 @@ public sealed class WebGpuRhiDevice : IRhiDevice
     {
         ReadOnlySpan<byte> bytes = MemoryMarshal.AsBytes(data);
         if (bytes.IsEmpty) return;
+        _currentFrameUploadBytes += (ulong)bytes.Length;
 
         if (!_bufferSizes.TryGetValue(handle.Value, out ulong bufSize))
         {
@@ -201,11 +205,17 @@ public sealed class WebGpuRhiDevice : IRhiDevice
         _textureUavBindless.Remove(handle.Value);
     }
 
-    public void UploadTexture2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height) =>
+    public void UploadTexture2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height)
+    {
+        _currentFrameUploadBytes += (ulong)rgbaPixels.Length;
         _bridge.WriteTexture2D(handle.Value, rgbaPixels, width, height);
+    }
 
-    public void UploadTextureMip(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) =>
+    public void UploadTextureMip(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel)
+    {
+        _currentFrameUploadBytes += (ulong)rgbaPixels.Length;
         _bridge.WriteTextureMip(handle.Value, rgbaPixels, width, height, mipLevel);
+    }
 
     public RhiPipelineHandle CreateGraphicsPipeline(RhiGraphicsPipelineDesc desc)
     {
@@ -234,6 +244,8 @@ public sealed class WebGpuRhiDevice : IRhiDevice
 
     public void BeginFrame()
     {
+        LastFrameUploadBytes = _currentFrameUploadBytes;
+        _currentFrameUploadBytes = 0;
         _frameIndex++;
         _rootConstantRingCursor = 0;
         _bridge.BeginFrame();

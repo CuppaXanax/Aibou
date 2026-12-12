@@ -6,6 +6,12 @@ public interface IRhiCommandList
 {
     RhiQueueType QueueType { get; }
 
+    /// <summary>Begins a named GPU profiling interval.</summary>
+    void BeginProfileScope(string name);
+
+    /// <summary>Ends the current GPU profiling interval.</summary>
+    void EndProfileScope();
+
     void ResourceBarrier(ReadOnlySpan<RhiResourceBarrier> barriers);
     void SetRenderTargets(ReadOnlySpan<RhiTextureHandle> colorTargets, RhiTextureHandle depthTarget = default);
     void ClearRenderTarget(RhiTextureHandle target, Color4 color);

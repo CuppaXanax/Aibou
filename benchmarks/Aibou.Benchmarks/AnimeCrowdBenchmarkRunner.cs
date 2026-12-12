@@ -21,7 +21,7 @@ namespace Aibou.Benchmarks;
 /// </summary>
 public static class AnimeCrowdBenchmarkRunner
 {
-    public static async Task RunAsync()
+    public static async Task RunAsync(string? tracePath = null)
     {
         Console.WriteLine("=== Aibou Full-Stack Anime/NPR Crowd Stress Benchmark (Direct3D 12) ===");
         Console.WriteLine("Stack: 4x CSM + Sky/IBL + GTAO + ProbeGI + DepthPrePass + HairShadow + Outlines + EdgeLines + Bloom + FXAA");
@@ -30,13 +30,13 @@ public static class AnimeCrowdBenchmarkRunner
 
         await RunScenarioAsync("1x   Seed-san | 1080p", 1, 1920, 1080);
         await RunScenarioAsync("10x  Seed-san | 1080p", 10, 1920, 1080);
-        await RunScenarioAsync("25x  Seed-san | 1080p", 25, 1920, 1080);
+        await RunScenarioAsync("25x  Seed-san | 1080p", 25, 1920, 1080, tracePath);
         await RunScenarioAsync("50x  Seed-san | 1080p", 50, 1920, 1080);
         await RunScenarioAsync("100x Seed-san | 1080p", 100, 1920, 1080);
         await RunScenarioAsync("10x  Seed-san | 4K", 10, 3840, 2160);
     }
 
-    private static async Task RunScenarioAsync(string label, int characterCount, uint width, uint height)
+    private static async Task RunScenarioAsync(string label, int characterCount, uint width, uint height, string? tracePath = null)
     {
         string seedSanPath = @"D:\gamedev\aibou\assets\Seed-san.vrm";
         var profiler = new FrameProfiler();
@@ -120,7 +120,8 @@ public static class AnimeCrowdBenchmarkRunner
         profiler.Reset();
 
         long allocBefore = GC.GetTotalAllocatedBytes(precise: true);
-        host.RunFrames(60, 1.0 / 60.0);
+        PerfettoTraceRecorder? trace = BenchmarkPassReport.RunFrames(host, renderer, rhi, tracePath);
+        ulong uploadBytes = rhi.LastFrameUploadBytes;
         rhi.WaitIdle();
         long procAlloc = GC.GetTotalAllocatedBytes(precise: true) - allocBefore;
 
@@ -132,6 +133,9 @@ public static class AnimeCrowdBenchmarkRunner
 
         Console.WriteLine(
             $"{label,-28} | {characterCount,5} | {characterCount * primsPerChar,5} | {s.AvgFrameMs,5:F2} ms | {s.P99FrameMs,5:F2} ms | {gpuMs,4:F2} ms | {fps,5:F0} | {dropped,9} | {procAlloc,8} B");
+        if (characterCount == 25 || characterCount == 100)
+            BenchmarkPassReport.Print(renderer, uploadBytes);
+        if (trace is not null) BenchmarkPassReport.CompleteTrace(host, rhi, trace, tracePath!);
     }
 
     private sealed class SyntheticVrmProvider : IContentProvider

@@ -77,6 +77,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
     public int RenderGraphPassesCount => _renderGraph.PassCount;
     public IReadOnlyList<IRenderPass> RenderGraphPasses => _renderGraph.Passes;
     public int RenderGraphBarriersLastFrame => _renderGraph.LastFrameBarrierCount;
+    /// <summary>Gets CPU timings for the latest frame and GPU timings for the most recently completed GPU frame.</summary>
+    public ReadOnlySpan<RenderPassProfileEntry> LastPassProfiles => _renderGraph.LastPassProfiles;
     internal int GiParity { get; private set; }
     internal uint GiAtlasWidth => _lightingBuilder.GiAtlasWidth;
     internal uint GiAtlasHeight => _lightingBuilder.GiAtlasHeight;
