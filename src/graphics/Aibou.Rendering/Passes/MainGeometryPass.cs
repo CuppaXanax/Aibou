@@ -1,5 +1,17 @@
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using Aibou.Abstractions;
+using Aibou.Content;
+using Aibou.Content.Assets;
+using Aibou.Core;
+using Aibou.Core.Hosting;
 using Aibou.Core.Math;
+using Aibou.Rendering.Lighting;
+using Aibou.Rendering.Materials;
+using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
+using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
 
 namespace Aibou.Rendering.Passes;
@@ -7,7 +19,7 @@ namespace Aibou.Rendering.Passes;
 /// <summary>
 /// Renders lit scene geometry into four render targets (direct HDR color, motion vectors, indirect lighting, and world normal/linear depth) and draws the physical sky background during <see cref="RenderPassStage.Geometry"/>.
 /// </summary>
-internal sealed class MainGeometryPass(RendererOptions options) : IRenderPass
+internal sealed class MainGeometryPass(RendererOptions options) : IRenderPass, IManagedPipelinePass
 {
     private RenderGraphResourceId _hdrColor;
     private RenderGraphResourceId _motionVectors;
@@ -91,9 +103,9 @@ internal sealed class MainGeometryPass(RendererOptions options) : IRenderPass
         uint w = ctx.Renderer.Options.RenderWidth;
         uint h = ctx.Renderer.Options.RenderHeight;
 
-        ctx.Renderer.BindMainLightingResources(ctx.CommandList, shadow, ibl, gi,
+        ctx.Renderer.Draws.BindMainLightingResources(ctx.CommandList, shadow, ibl, gi,
             ctx.GetTexture(_depthCopy), ctx.GetTexture(_hairShadowMask));
-        ctx.Renderer.SetMainRenderTargets(ctx.CommandList, hdr, mv, indirect, normalDepth, depth);
+        ctx.Renderer.Draws.SetMainRenderTargets(ctx.CommandList, hdr, mv, indirect, normalDepth, depth);
         ctx.CommandList.ClearRenderTarget(hdr, options.EnableSky ? Color4.Transparent : Color4.CornflowerBlue);
         ctx.CommandList.ClearRenderTarget(mv, Color4.Transparent);
         ctx.CommandList.ClearRenderTarget(indirect, Color4.Transparent);
@@ -108,10 +120,10 @@ internal sealed class MainGeometryPass(RendererOptions options) : IRenderPass
             var defaultView = RenderView.FromCamera(in ctx.Scene.Camera);
             ctx.CommandList.SetViewport(new RhiViewport(0, 0, w, h));
             ctx.CommandList.SetScissor(new RhiScissorRect(0, 0, (int)w, (int)h));
-            ctx.Renderer.ExecuteViewDraws(ctx, in defaultView, viewBit: 1u, shadowOnly: false);
+            ctx.Renderer.Draws.ExecuteViewDraws(ctx, in defaultView, viewBit: 1u, shadowOnly: false);
             if (options.EnableSky)
             {
-                ctx.Renderer.ExecuteSkyDraw(ctx, hdr, depth, in defaultView, w, h);
+                ExecuteSkyDraw(ctx, hdr, depth, in defaultView, w, h);
             }
             return;
         }
@@ -133,15 +145,157 @@ internal sealed class MainGeometryPass(RendererOptions options) : IRenderPass
             ctx.CommandList.SetScissor(in scissor);
             if (v > 0)
             {
-                ctx.Renderer.SetMainRenderTargets(ctx.CommandList, hdr, mv, indirect, normalDepth, depth);
-                ctx.Renderer.BindMainLightingTextures(ctx.CommandList, shadow, ibl, gi,
+                ctx.Renderer.Draws.SetMainRenderTargets(ctx.CommandList, hdr, mv, indirect, normalDepth, depth);
+                ctx.Renderer.Draws.BindMainLightingTextures(ctx.CommandList, shadow, ibl, gi,
                     ctx.GetTexture(_depthCopy), ctx.GetTexture(_hairShadowMask));
             }
-            ctx.Renderer.ExecuteViewDraws(ctx, in view, viewBit: 1u << v, shadowOnly: false);
+            ctx.Renderer.Draws.ExecuteViewDraws(ctx, in view, viewBit: 1u << v, shadowOnly: false);
             if (options.EnableSky)
             {
-                ctx.Renderer.ExecuteSkyDraw(ctx, hdr, depth, in view, (uint)vp.Width, (uint)vp.Height);
+                ExecuteSkyDraw(ctx, hdr, depth, in view, (uint)vp.Width, (uint)vp.Height);
             }
         }
+    }
+    private IRhiDevice? _pipelineDevice;
+    private RhiPipelineHandle _skyPipeline;
+    private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[4];
+    private readonly uint[] _rootConstScratch = new uint[40];
+
+    public void Initialize(RendererSubsystem renderer, string? customPostHlsl = null)
+    {
+        var device = renderer.RhiDevice;
+        var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
+        _pipelineDevice = device;
+        var old_skyPipeline = _skyPipeline;
+        string lightingSrc = renderer.ShaderLibrary is not null &&
+            renderer.ShaderLibrary.SourceProvider.TryReadSource(BuiltInShaders.LightingHlslPath, out string resolvedLighting)
+                ? resolvedLighting : BuiltInShaders.LightingHlsl;
+        var lightingVs = compiler.Compile(new ShaderCompileRequest("AibouLightingVS", lightingSrc, "LightingVS", ShaderStage.Vertex));
+        var skyPs = compiler.Compile(new ShaderCompileRequest("AibouSkyPS", lightingSrc, "SkyPS", ShaderStage.Pixel));
+        _skyPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        {
+            VertexShaderBytecode = lightingVs.Bytecode,
+            PixelShaderBytecode = skyPs.Bytecode,
+            VertexLayout = [],
+            ColorTargetFormats = [RhiFormat.R16G16B16A16_Float],
+            DepthTargetFormat = RhiFormat.D24_UNorm_S8_UInt,
+            DepthMode = RhiDepthMode.ReadOnlyLessEqual,
+            CullMode = RhiCullMode.None,
+            BindingModel = RhiBindingModel.Fullscreen,
+            VertexEntryPoint = "LightingVS",
+            PixelEntryPoint = "SkyPS",
+            DebugName = "PhysicalSkyPSO"
+        });
+        if (old_skyPipeline.IsValid) device.DestroyPipeline(old_skyPipeline);
+    }
+
+    public void Dispose()
+    {
+        if (_pipelineDevice is not { } device) return;
+        if (_skyPipeline.IsValid) device.DestroyPipeline(_skyPipeline);
+        if (_mainPipeline.IsValid) device.DestroyPipeline(_mainPipeline);
+        if (_mainStencilPipeline.IsValid) device.DestroyPipeline(_mainStencilPipeline);
+        _pipelineDevice = null;
+    }
+
+    internal void ExecuteSkyDraw(RenderGraphContext ctx, RhiTextureHandle hdrColor, RhiTextureHandle depth, in RenderView view, uint width, uint height)
+    {
+        var cmd = ctx.CommandList;
+        _mrtScratch[0] = hdrColor;
+        cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1), depth);
+        cmd.SetPipeline(_skyPipeline);
+        cmd.SetConstantBuffer(RootSlots.LightingCb, ctx.Renderer.LightingConstantBuffer);
+
+        // Reconstruct unjittered view-projection for crisp sky rays
+        Matrix4x4 vp = view.ViewProj;
+        Matrix4x4.Invert(vp, out Matrix4x4 invVp);
+
+        var sun = ctx.Scene.SunLight;
+        var rc = new SkyRootConstants
+        {
+            InvViewProj = invVp,
+            Flags = 0u,
+            SunColorR = sun.Color.X * sun.Intensity,
+            SunColorG = sun.Color.Y * sun.Intensity,
+            SunColorB = sun.Color.Z * sun.Intensity
+        };
+        MemoryMarshal.Cast<SkyRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1)).CopyTo(_rootConstScratch);
+        cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 20));
+        cmd.DrawInstanced(3);
+        ctx.Renderer.IncrementDrawCalls();
+    }
+
+    private RhiPipelineHandle _mainPipeline;
+    internal RhiPipelineHandle MainPipeline => _mainPipeline;
+    private RhiPipelineHandle _mainStencilPipeline;
+    internal RhiPipelineHandle MainStencilPipeline => _mainStencilPipeline;
+
+    internal void InitializeMainOverride(RendererSubsystem renderer, string? source)
+    {
+        var device = renderer.RhiDevice;
+        if (source is null)
+        {
+            if (_mainPipeline.IsValid) device.DestroyPipeline(_mainPipeline);
+            _mainPipeline = RhiPipelineHandle.Invalid;
+            if (_mainStencilPipeline.IsValid) device.DestroyPipeline(_mainStencilPipeline);
+            _mainStencilPipeline = RhiPipelineHandle.Invalid;
+            return;
+        }
+        var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
+        var vertexLayout = ScenePipelineVertexLayout.Create();
+        var mainVs = compiler.Compile(new ShaderCompileRequest("AibouMainVS", source, "MainVS", ShaderStage.Vertex));
+        var mainPs = compiler.Compile(new ShaderCompileRequest("AibouMainPS", source, "MainPS", ShaderStage.Pixel));
+        RhiFormat[] mainFormats =
+        [
+            RhiFormat.R16G16B16A16_Float,
+            RhiFormat.R16G16_Float,
+            RhiFormat.R16G16B16A16_Float,
+            RhiFormat.R16G16B16A16_Float
+        ];
+        var old__mainPipeline = _mainPipeline;
+        var old__mainStencilPipeline = _mainStencilPipeline;
+            _mainPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+            {
+                VertexShaderBytecode = mainVs.Bytecode,
+                PixelShaderBytecode = mainPs.Bytecode,
+                VertexLayout = vertexLayout,
+                VertexStrideBytes = (uint)Unsafe.SizeOf<AibouVertex>(),
+                ColorTargetFormats = mainFormats,
+                DepthTargetFormat = RhiFormat.D24_UNorm_S8_UInt,
+                CullMode = RhiCullMode.None,
+                DepthMode = RhiDepthMode.ReadWriteLessEqual,
+                Stencil = RhiStencilDesc.Disabled,
+                BindingModel = RhiBindingModel.Main,
+                VertexEntryPoint = "MainVS",
+                PixelEntryPoint = "MainPS",
+                DebugName = "MainPbrMToonPSO"
+            });
+            _mainStencilPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+            {
+                VertexShaderBytecode = mainVs.Bytecode,
+                PixelShaderBytecode = mainPs.Bytecode,
+                VertexLayout = vertexLayout,
+                VertexStrideBytes = (uint)Unsafe.SizeOf<AibouVertex>(),
+                ColorTargetFormats = mainFormats,
+                DepthTargetFormat = RhiFormat.D24_UNorm_S8_UInt,
+                CullMode = RhiCullMode.None,
+                DepthMode = RhiDepthMode.ReadWriteLessEqual,
+                Stencil = new RhiStencilDesc
+                {
+                    Enabled = true,
+                    ReadMask = 0xFF,
+                    WriteMask = 0x00,
+                    Compare = RhiCompareFunc.Equal,
+                    PassOp = RhiStencilOp.Keep,
+                    FailOp = RhiStencilOp.Keep,
+                    DepthFailOp = RhiStencilOp.Keep
+                },
+                BindingModel = RhiBindingModel.Main,
+                VertexEntryPoint = "MainVS",
+                PixelEntryPoint = "MainPS",
+                DebugName = "MainPbrMToonStencilPSO"
+            });
+        if (old__mainPipeline.IsValid) device.DestroyPipeline(old__mainPipeline);
+        if (old__mainStencilPipeline.IsValid) device.DestroyPipeline(old__mainStencilPipeline);
     }
 }

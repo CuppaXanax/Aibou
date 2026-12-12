@@ -475,6 +475,35 @@ public sealed class LightingTests
         Assert.Equal(0, frame1Barriers);
     }
 
+    [Fact]
+    public void RenderGraph_Dispose_DisposesOwnedPassesOnce()
+    {
+        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions
+        {
+            InitialWidth = 32, InitialHeight = 32, Bridge = new NullWebGpuBridge()
+        });
+        var graph = new RenderGraph(device);
+        var pass = new DisposalProbePass();
+        graph.AddPass(pass);
+
+        graph.Dispose();
+        graph.Dispose();
+
+        Assert.Equal(1, pass.DisposeCount);
+        Assert.Equal(0, graph.PassCount);
+    }
+
+    private sealed class DisposalProbePass : IRenderPass, IDisposable
+    {
+        public string Name => nameof(DisposalProbePass);
+        public RenderPassStage Stage => RenderPassStage.PostProcess;
+        public int Order => 0;
+        public int DisposeCount { get; private set; }
+        public void Setup(RenderGraphBuilder builder) { }
+        public void Execute(RenderGraphContext context) { }
+        public void Dispose() => DisposeCount++;
+    }
+
     private sealed class InspectingWebGpuBridge : IWebGpuNativeBridge
     {
         private readonly NullWebGpuBridge _inner = new() { PreferredCanvasFormat = RhiFormat.B8G8R8A8_UNorm };

@@ -63,7 +63,7 @@ internal sealed class TransparentForwardPass(RendererOptions options) : IRenderP
     /// <inheritdoc />
     public void Execute(RenderGraphContext ctx)
     {
-        if (!ctx.Renderer.HasTransparentDrawsInScene(ctx.Scene))
+        if (!ctx.Renderer.Draws.HasTransparentDrawsInScene(ctx.Scene))
             return;
 
         var hdr = ctx.GetTexture(_hdrColor);
@@ -77,16 +77,16 @@ internal sealed class TransparentForwardPass(RendererOptions options) : IRenderP
         uint w = ctx.Renderer.Options.RenderWidth;
         uint h = ctx.Renderer.Options.RenderHeight;
 
-        ctx.Renderer.BindMainLightingResources(ctx.CommandList, shadow, ibl, gi,
+        ctx.Renderer.Draws.BindMainLightingResources(ctx.CommandList, shadow, ibl, gi,
             sceneDepthNoHair: ctx.GetTexture(_sceneDepthNoHair));
-        ctx.Renderer.SetTransparentRenderTargets(ctx.CommandList, hdr, depth);
+        ctx.Renderer.Draws.SetTransparentRenderTargets(ctx.CommandList, hdr, depth);
 
         if (ctx.Scene.ViewCount <= 0)
         {
             var defaultView = RenderView.FromCamera(in ctx.Scene.Camera);
             ctx.CommandList.SetViewport(new RhiViewport(0, 0, w, h));
             ctx.CommandList.SetScissor(new RhiScissorRect(0, 0, (int)w, (int)h));
-            ctx.Renderer.ExecuteTransparentDraws(ctx, in defaultView, viewBit: 1u);
+            ctx.Renderer.Draws.ExecuteTransparentDraws(ctx, in defaultView, viewBit: 1u);
             return;
         }
 
@@ -105,7 +105,7 @@ internal sealed class TransparentForwardPass(RendererOptions options) : IRenderP
 
             ctx.CommandList.SetViewport(in vp);
             ctx.CommandList.SetScissor(in scissor);
-            ctx.Renderer.ExecuteTransparentDraws(ctx, in view, viewBit: 1u << v);
+            ctx.Renderer.Draws.ExecuteTransparentDraws(ctx, in view, viewBit: 1u << v);
         }
     }
 }

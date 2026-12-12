@@ -373,5 +373,11 @@ public sealed class RenderGraph : IDisposable
         _historyKeys.Clear();
     }
 
-    public void Dispose() => ClearTransientPool();
+    public void Dispose()
+    {
+        ClearTransientPool();
+        foreach (IRenderPass pass in _passes)
+            if (pass is IDisposable disposable) disposable.Dispose();
+        _passes.Clear();
+    }
 }

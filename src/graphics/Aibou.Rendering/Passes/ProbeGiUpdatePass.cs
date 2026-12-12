@@ -1,4 +1,17 @@
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using Aibou.Abstractions;
+using Aibou.Content;
+using Aibou.Content.Assets;
+using Aibou.Core;
+using Aibou.Core.Hosting;
+using Aibou.Core.Math;
+using Aibou.Rendering.Lighting;
+using Aibou.Rendering.Materials;
+using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
+using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
 
 namespace Aibou.Rendering.Passes;
@@ -6,7 +19,7 @@ namespace Aibou.Rendering.Passes;
 /// <summary>
 /// Updates the ping-pong SH-L1 irradiance probe atlas by injecting virtual point lights sampled from the reflective shadow map.
 /// </summary>
-internal sealed class ProbeGiUpdatePass(RendererSubsystem renderer) : IRenderPass
+internal sealed class ProbeGiUpdatePass(RendererSubsystem renderer) : IRenderPass, IManagedPipelinePass
 {
     private RenderGraphResourceId _rsmAlbedo;
     private RenderGraphResourceId _rsmNormal;
@@ -56,6 +69,91 @@ internal sealed class ProbeGiUpdatePass(RendererSubsystem renderer) : IRenderPas
         var prev = renderer.GiParity == 0 ? ctx.GetTexture(_probesB) : ctx.GetTexture(_probesA);
         var curr = renderer.GiParity == 0 ? ctx.GetTexture(_probesA) : ctx.GetTexture(_probesB);
 
-        ctx.Renderer.ExecuteProbeGiUpdate(ctx, rsmAlbedo, rsmNormal, rsmPosition, prev, curr);
+        ExecuteProbeGiUpdate(ctx, rsmAlbedo, rsmNormal, rsmPosition, prev, curr);
     }
+    private IRhiDevice? _pipelineDevice;
+    private RhiPipelineHandle _giUpdatePipeline;
+    private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[4];
+    private readonly uint[] _rootConstScratch = new uint[40];
+
+    public void Initialize(RendererSubsystem renderer, string? customPostHlsl = null)
+    {
+        var device = renderer.RhiDevice;
+        var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
+        _pipelineDevice = device;
+        var old_giUpdatePipeline = _giUpdatePipeline;
+        string lightingSrc = renderer.ShaderLibrary is not null &&
+            renderer.ShaderLibrary.SourceProvider.TryReadSource(BuiltInShaders.LightingHlslPath, out string resolvedLighting)
+                ? resolvedLighting : BuiltInShaders.LightingHlsl;
+        var lightingVs = compiler.Compile(new ShaderCompileRequest("AibouLightingVS", lightingSrc, "LightingVS", ShaderStage.Vertex));
+        var giUpdatePs = compiler.Compile(new ShaderCompileRequest("AibouGiUpdatePS", lightingSrc, "GiUpdatePS", ShaderStage.Pixel));
+        _giUpdatePipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        {
+            VertexShaderBytecode = lightingVs.Bytecode,
+            PixelShaderBytecode = giUpdatePs.Bytecode,
+            VertexLayout = [],
+            ColorTargetFormats = [RhiFormat.R16G16B16A16_Float],
+            DepthMode = RhiDepthMode.Disabled,
+            CullMode = RhiCullMode.None,
+            BindingModel = RhiBindingModel.Fullscreen,
+            VertexEntryPoint = "LightingVS",
+            PixelEntryPoint = "GiUpdatePS",
+            DebugName = "ProbeGiUpdatePSO"
+        });
+        if (old_giUpdatePipeline.IsValid) device.DestroyPipeline(old_giUpdatePipeline);
+    }
+
+    public void Dispose()
+    {
+        if (_pipelineDevice is not { } device) return;
+        if (_giUpdatePipeline.IsValid) device.DestroyPipeline(_giUpdatePipeline);
+        _pipelineDevice = null;
+    }
+
+    internal void ExecuteProbeGiUpdate(
+        RenderGraphContext ctx,
+        RhiTextureHandle rsmAlbedo,
+        RhiTextureHandle rsmNormal,
+        RhiTextureHandle rsmPosition,
+        RhiTextureHandle prevAtlas,
+        RhiTextureHandle currAtlas)
+    {
+        uint atlasW = System.Math.Max(6u, ctx.Renderer.LightingBuilder.GiAtlasWidth);
+        uint atlasH = System.Math.Max(4u, ctx.Renderer.LightingBuilder.GiAtlasHeight);
+        uint rsmSize = System.Math.Max(32u, ctx.Renderer.Options.RsmSize);
+        const uint samplesPerProbe = 64u;
+
+        var cmd = ctx.CommandList;
+        _mrtScratch[0] = currAtlas;
+        cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1));
+        cmd.SetViewport(new RhiViewport(0, 0, atlasW, atlasH));
+        cmd.SetScissor(new RhiScissorRect(0, 0, (int)atlasW, (int)atlasH));
+        cmd.SetPipeline(_giUpdatePipeline);
+        cmd.SetConstantBuffer(RootSlots.LightingCb, ctx.Renderer.LightingConstantBuffer);
+        cmd.SetTexture(0, rsmAlbedo);
+        cmd.SetTexture(1, rsmNormal);
+        cmd.SetTexture(2, rsmPosition);
+        cmd.SetTexture(3, prevAtlas);
+
+        float spacing = System.Math.Max(0.1f, ctx.Scene.GiVolume.Spacing);
+        float sampleArea = ctx.Renderer.LightingBuilder.RsmTexelArea * ((float)(rsmSize * rsmSize) / samplesPerProbe);
+        bool firstFrame = ctx.Renderer.GiFrameCount == 0;
+
+        var rc = new GiUpdateRootConstants
+        {
+            PrevAtlasIdx = firstFrame ? uint.MaxValue : ctx.Renderer.RhiDevice.GetBindlessIndex(prevAtlas).Index,
+            FrameIndex = (uint)ctx.FrameIndex,
+            SamplesPerProbe = samplesPerProbe,
+            Flags = firstFrame ? 1u : 0u,
+            Hysteresis = firstFrame ? 1.0f : 0.1f,
+            TexelArea = sampleArea,
+            MinDist2 = spacing * spacing,
+            SunIntensity = System.Math.Max(0.0f, ctx.Scene.SunLight.Intensity)
+        };
+        MemoryMarshal.Cast<GiUpdateRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1)).CopyTo(_rootConstScratch);
+        cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 8));
+        cmd.DrawInstanced(3);
+        ctx.Renderer.IncrementDrawCalls();
+    }
+
 }

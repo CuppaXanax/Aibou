@@ -1,4 +1,17 @@
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using Aibou.Abstractions;
+using Aibou.Content;
+using Aibou.Content.Assets;
+using Aibou.Core;
+using Aibou.Core.Hosting;
+using Aibou.Core.Math;
+using Aibou.Rendering.Lighting;
+using Aibou.Rendering.Materials;
+using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
+using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
 
 namespace Aibou.Rendering.Passes;
@@ -6,7 +19,7 @@ namespace Aibou.Rendering.Passes;
 /// <summary>
 /// Resolves the HDR scene color buffer into the output backbuffer with tone mapping, vignette, and display encoding during <see cref="RenderPassStage.PostProcess"/>.
 /// </summary>
-internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputFormat) : IRenderPass
+internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputFormat) : IRenderPass, IManagedPipelinePass
 {
     private RenderGraphResourceId _hdrColor;
     private RenderGraphResourceId _backBuffer;
@@ -36,7 +49,86 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
 
     public void Execute(RenderGraphContext ctx)
     {
-        ctx.Renderer.ExecutePostProcess(ctx, ctx.GetTexture(_hdrColor), ctx.GetTexture(_backBuffer),
+        ExecutePostProcess(ctx, ctx.GetTexture(_hdrColor), ctx.GetTexture(_backBuffer),
             ctx.GetTexture(_bloomColor));
     }
+    private IRhiDevice? _pipelineDevice;
+    private RhiPipelineHandle _postPipeline;
+    private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[4];
+    private readonly uint[] _rootConstScratch = new uint[40];
+
+    public void Initialize(RendererSubsystem renderer, string? customPostHlsl = null)
+    {
+        var device = renderer.RhiDevice;
+        var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
+        _pipelineDevice = device;
+        var old_postPipeline = _postPipeline;
+        string postSrc = customPostHlsl ?? (renderer.ShaderLibrary is not null &&
+            renderer.ShaderLibrary.SourceProvider.TryReadSource(BuiltInShaders.PostProcessHlslPath, out string resolvedPost)
+                ? resolvedPost : BuiltInShaders.PostProcessHlsl);
+        var postVs = compiler.Compile(new ShaderCompileRequest("AibouPostVS", postSrc, "PostVS", ShaderStage.Vertex));
+        var postPs = compiler.Compile(new ShaderCompileRequest("AibouPostPS", postSrc, "PostPS", ShaderStage.Pixel));
+        _postPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        {
+            VertexShaderBytecode = postVs.Bytecode,
+            PixelShaderBytecode = postPs.Bytecode,
+            VertexLayout = [],
+            ColorTargetFormats = [renderer.Options.EnableFxaa ? RhiFormat.R8G8B8A8_UNorm : device.BackBufferFormat],
+            DepthMode = RhiDepthMode.Disabled,
+            CullMode = RhiCullMode.None,
+            BindingModel = RhiBindingModel.Post,
+            VertexEntryPoint = "PostVS",
+            PixelEntryPoint = "PostPS",
+            DebugName = "PostProcessAcesPSO"
+        });
+        if (old_postPipeline.IsValid) device.DestroyPipeline(old_postPipeline);
+    }
+
+    public void Dispose()
+    {
+        if (_pipelineDevice is not { } device) return;
+        if (_postPipeline.IsValid) device.DestroyPipeline(_postPipeline);
+        _pipelineDevice = null;
+    }
+
+    internal void ExecutePostProcess(RenderGraphContext ctx, RhiTextureHandle hdrTarget, RhiTextureHandle backBuffer,
+        RhiTextureHandle bloomTexture = default)
+    {
+        var cmd = ctx.CommandList;
+        _mrtScratch[0] = backBuffer;
+        cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1));
+        cmd.SetViewport(new RhiViewport(0, 0, ctx.Renderer.Options.RenderWidth, ctx.Renderer.Options.RenderHeight));
+        cmd.SetScissor(new RhiScissorRect(0, 0, (int)ctx.Renderer.Options.RenderWidth, (int)ctx.Renderer.Options.RenderHeight));
+        cmd.SetPipeline(_postPipeline);
+        cmd.SetTexture(0, hdrTarget);
+        if (bloomTexture.IsValid) cmd.SetTexture(1, bloomTexture);
+        if (ctx.Scene.ColorGradingLut.IsValid) cmd.SetTexture(2, ctx.Scene.ColorGradingLut);
+
+        var rc = new PostRootConstants
+        {
+            HdrTextureIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(hdrTarget).Index,
+            Exposure = ctx.Scene.Exposure,
+            VignetteStrength = ctx.Scene.VignetteStrength,
+            TimeSeconds = (float)ctx.TotalTimeSeconds,
+            Flags = (ctx.Renderer.Options.DebugView != LightingDebugView.None ? 1u : 0u) |
+                (ctx.Renderer.Options.EnableRetroPost && ctx.Scene.RetroDitherLevels > 0f ? 4u : 0u) |
+                (ctx.Scene.RetroPostMode == 1u ? 8u : 0u) |
+                (ctx.Scene.RetroDedither ? 16u : 0u) |
+                (ctx.Scene.RetroPostMode == 2u ? 32u : 0u) |
+                (ctx.Scene.Retro3dfx22BitFilter && ctx.Scene.RetroPostMode == 1u ? 64u : 0u),
+            TonemapMode = (uint)ctx.Scene.Tonemap,
+            OutputEncoding = (uint)ctx.Scene.OutputEncoding,
+            BloomTextureIndex = bloomTexture.IsValid ? ctx.Renderer.RhiDevice.GetBindlessIndex(bloomTexture).Index : uint.MaxValue,
+            BloomIntensity = bloomTexture.IsValid ? ctx.Scene.BloomIntensity : 0f,
+            ColorGradingLutIndex = ctx.Scene.ColorGradingLut.IsValid ? ctx.Renderer.RhiDevice.GetBindlessIndex(ctx.Scene.ColorGradingLut).Index : uint.MaxValue,
+            ColorGradingLutIntensity = ctx.Scene.ColorGradingLutIntensity,
+            RetroDitherLevels = ctx.Scene.RetroDitherLevels,
+            FrameIndex = (uint)ctx.FrameIndex
+        };
+        MemoryMarshal.Cast<PostRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1)).CopyTo(_rootConstScratch);
+        cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 16));
+        cmd.DrawInstanced(3);
+        ctx.Renderer.IncrementDrawCalls();
+    }
+
 }

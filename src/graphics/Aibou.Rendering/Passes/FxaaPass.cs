@@ -1,10 +1,23 @@
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using Aibou.Abstractions;
+using Aibou.Content;
+using Aibou.Content.Assets;
+using Aibou.Core;
+using Aibou.Core.Hosting;
+using Aibou.Core.Math;
+using Aibou.Rendering.Lighting;
+using Aibou.Rendering.Materials;
+using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
+using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
 
 namespace Aibou.Rendering.Passes;
 
 /// <summary>Filters the display-encoded LDR target after HDR effects are applied once.</summary>
-internal sealed class FxaaPass(RendererOptions options, RhiFormat outputFormat) : IRenderPass
+internal sealed class FxaaPass(RendererOptions options, RhiFormat outputFormat) : IRenderPass, IManagedPipelinePass
 {
     private RenderGraphResourceId _source;
     private RenderGraphResourceId _target;
@@ -31,5 +44,65 @@ internal sealed class FxaaPass(RendererOptions options, RhiFormat outputFormat) 
 
     /// <inheritdoc />
     public void Execute(RenderGraphContext ctx) =>
-        ctx.Renderer.ExecuteFxaa(ctx, ctx.GetTexture(_source), ctx.GetTexture(_target));
+        ExecuteFxaa(ctx, ctx.GetTexture(_source), ctx.GetTexture(_target));
+    private IRhiDevice? _pipelineDevice;
+    private RhiPipelineHandle _fxaaPipeline;
+    private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[4];
+    private readonly uint[] _rootConstScratch = new uint[40];
+
+    public void Initialize(RendererSubsystem renderer, string? customPostHlsl = null)
+    {
+        var device = renderer.RhiDevice;
+        var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
+        _pipelineDevice = device;
+        var old_fxaaPipeline = _fxaaPipeline;
+        string fxaaSource = renderer.ShaderLibrary!.SourceProvider.TryReadSource("Hlsl/Passes/Fxaa.hlsl", out string fxaaHlsl)
+            ? fxaaHlsl : throw new InvalidOperationException("The generated FXAA shader is missing.");
+        var fxaaVs = compiler.Compile(new ShaderCompileRequest("AibouFxaaVS", fxaaSource, "FxaaVS", ShaderStage.Vertex));
+        var fxaaPs = compiler.Compile(new ShaderCompileRequest("AibouFxaaPS", fxaaSource, "FxaaPS", ShaderStage.Pixel));
+            _fxaaPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+            {
+                VertexShaderBytecode = fxaaVs.Bytecode,
+                PixelShaderBytecode = fxaaPs.Bytecode,
+                VertexLayout = [],
+                ColorTargetFormats = [device.BackBufferFormat],
+                DepthMode = RhiDepthMode.Disabled,
+                CullMode = RhiCullMode.None,
+                BindingModel = RhiBindingModel.Post,
+                VertexEntryPoint = "FxaaVS",
+                PixelEntryPoint = "FxaaPS",
+                DebugName = "LdrFxaaPSO"
+            });
+        if (old_fxaaPipeline.IsValid) device.DestroyPipeline(old_fxaaPipeline);
+    }
+
+    public void Dispose()
+    {
+        if (_pipelineDevice is not { } device) return;
+        if (_fxaaPipeline.IsValid) device.DestroyPipeline(_fxaaPipeline);
+        _pipelineDevice = null;
+    }
+
+    internal void ExecuteFxaa(RenderGraphContext ctx, RhiTextureHandle ldr, RhiTextureHandle output)
+    {
+        var cmd = ctx.CommandList;
+        _mrtScratch[0] = output;
+        cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1));
+        cmd.SetViewport(new RhiViewport(0, 0, ctx.Renderer.Options.RenderWidth, ctx.Renderer.Options.RenderHeight));
+        cmd.SetScissor(new RhiScissorRect(0, 0, (int)ctx.Renderer.Options.RenderWidth, (int)ctx.Renderer.Options.RenderHeight));
+        cmd.SetPipeline(_fxaaPipeline);
+        cmd.SetTexture(0, ldr);
+        var constants = new FxaaRootConstants
+        {
+            LdrTextureIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(ldr).Index,
+            Enabled = ctx.Renderer.Options.DebugView == LightingDebugView.None && ctx.Scene.RetroDitherLevels <= 0f
+                && ctx.Scene.OutputEncoding == OutputEncoding.Srgb ? 1u : 0u
+        };
+        MemoryMarshal.Cast<FxaaRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref constants, 1))
+            .CopyTo(_rootConstScratch);
+        cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 4));
+        cmd.DrawInstanced(3);
+        ctx.Renderer.IncrementDrawCalls();
+    }
+
 }

@@ -38,7 +38,7 @@ internal sealed class HairShadowPass(RendererOptions options) : IRenderPass
         var depth = ctx.GetTexture(_depth);
         ReadOnlySpan<RhiTextureHandle> targets = [mask];
         cmd.SetRenderTargets(targets, depth);
-        ctx.Renderer.BindMainLightingTextures(cmd, default, default, default);
+        ctx.Renderer.Draws.BindMainLightingTextures(cmd, default, default, default);
         cmd.ClearDepthStencil(depth, 1f, 0);
         cmd.ClearRenderTarget(mask, new Color4(100000f, 0f, 0f, 0f));
         uint w = options.RenderWidth;
@@ -48,7 +48,7 @@ internal sealed class HairShadowPass(RendererOptions options) : IRenderPass
             var view = RenderView.FromCamera(in ctx.Scene.Camera);
             cmd.SetViewport(new RhiViewport(0, 0, w, h));
             cmd.SetScissor(new RhiScissorRect(0, 0, (int)w, (int)h));
-            ctx.Renderer.ExecuteViewDraws(ctx, in view, 1u, shadowOnly: false, depthPrePass: true, hairShadowOnly: true);
+            ctx.Renderer.Draws.ExecuteViewDraws(ctx, in view, 1u, shadowOnly: false, depthPrePass: true, hairShadowOnly: true);
             return;
         }
         for (int v = 0; v < System.Math.Min(ctx.Scene.ViewCount, RenderScene.MaxViews); v++)
@@ -59,7 +59,7 @@ internal sealed class HairShadowPass(RendererOptions options) : IRenderPass
             cmd.SetViewport(in vp);
             cmd.SetScissor(new RhiScissorRect((int)vp.X, (int)vp.Y,
                 (int)(vp.X + vp.Width), (int)(vp.Y + vp.Height)));
-            ctx.Renderer.ExecuteViewDraws(ctx, in view, 1u << v,
+            ctx.Renderer.Draws.ExecuteViewDraws(ctx, in view, 1u << v,
                 shadowOnly: false, depthPrePass: true, hairShadowOnly: true);
         }
     }

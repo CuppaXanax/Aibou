@@ -1,12 +1,16 @@
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rhi;
 
+using System.Runtime.CompilerServices;
+using Aibou.Content.Assets;
+using Aibou.Rendering.Shaders;
+
 namespace Aibou.Rendering.Passes;
 
 /// <summary>
 /// Renders light-aligned albedo, world normal, world position, and depth buffers for reflective shadow map global illumination.
 /// </summary>
-internal sealed class ReflectiveShadowMapPass(uint size) : IRenderPass
+internal sealed class ReflectiveShadowMapPass(uint size) : IRenderPass, IDisposable
 {
     private RenderGraphResourceId _rsmAlbedo;
     private RenderGraphResourceId _rsmNormal;
@@ -37,12 +41,55 @@ internal sealed class ReflectiveShadowMapPass(uint size) : IRenderPass
 
     public void Execute(RenderGraphContext ctx)
     {
-        ctx.Renderer.ExecuteRsmDraws(
+        ctx.Renderer.Draws.ExecuteRsmDraws(
             ctx,
             ctx.GetTexture(_rsmAlbedo),
             ctx.GetTexture(_rsmNormal),
             ctx.GetTexture(_rsmPosition),
             ctx.GetTexture(_rsmDepth),
             System.Math.Max(32u, size));
+    }
+    private IRhiDevice? _overrideDevice;
+    private RhiPipelineHandle _rsmPipeline;
+    internal RhiPipelineHandle RsmPipeline => _rsmPipeline;
+
+    internal void InitializeMainOverride(RendererSubsystem renderer, string? source)
+    {
+        var device = renderer.RhiDevice;
+        _overrideDevice = device;
+        if (source is null)
+        {
+            if (_rsmPipeline.IsValid) device.DestroyPipeline(_rsmPipeline);
+            _rsmPipeline = RhiPipelineHandle.Invalid;
+            return;
+        }
+        var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
+        var vertexLayout = ScenePipelineVertexLayout.Create();
+        var rsmVs = compiler.Compile(new ShaderCompileRequest("AibouRsmVS", source, "RsmVS", ShaderStage.Vertex));
+        var rsmPs = compiler.Compile(new ShaderCompileRequest("AibouRsmPS", source, "RsmPS", ShaderStage.Pixel));
+        var old__rsmPipeline = _rsmPipeline;
+            _rsmPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+            {
+                VertexShaderBytecode = rsmVs.Bytecode,
+                PixelShaderBytecode = rsmPs.Bytecode,
+                VertexLayout = vertexLayout,
+                VertexStrideBytes = (uint)Unsafe.SizeOf<AibouVertex>(),
+                ColorTargetFormats = [RhiFormat.R8G8B8A8_UNorm, RhiFormat.R8G8B8A8_UNorm, RhiFormat.R16G16B16A16_Float],
+                DepthTargetFormat = RhiFormat.D32_Float,
+                CullMode = RhiCullMode.None,
+                DepthMode = RhiDepthMode.ReadWriteLessEqual,
+                BindingModel = RhiBindingModel.Main,
+                VertexEntryPoint = "RsmVS",
+                PixelEntryPoint = "RsmPS",
+                DebugName = "ReflectiveShadowMapPSO"
+            });
+        if (old__rsmPipeline.IsValid) device.DestroyPipeline(old__rsmPipeline);
+    }
+
+    public void Dispose()
+    {
+        if (_overrideDevice is not { } device) return;
+        if (_rsmPipeline.IsValid) device.DestroyPipeline(_rsmPipeline);
+        _overrideDevice = null;
     }
 }
