@@ -70,6 +70,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
     public int DrawCallsLastFrame { get; internal set; }
     public int ShadowDrawsLastFrame { get; internal set; }
     public int DrawsDroppedLastFrame { get; internal set; }
+    private bool _warnedDrawOverflow;
 
     /// <summary>Number of skinned draws skipped because the frame's bone palette capacity was exhausted.</summary>
     public int SkinnedDrawsDroppedLastFrame => _bones.SkinnedDrawsDroppedLastFrame;
@@ -338,6 +339,13 @@ public sealed class RendererSubsystem : IEngineSubsystem
         _device.Submit(cmd);
         _device.EndFrame();
         _device.Present(vsync: _device.HasSwapChain);
+
+        if (DrawsDroppedLastFrame > 0 && !_warnedDrawOverflow)
+        {
+            _warnedDrawOverflow = true;
+            System.Diagnostics.Trace.TraceWarning(
+                $"[Aibou.Rendering] Frame dropped {DrawsDroppedLastFrame} draw(s) after hitting RendererOptions.MaxDrawsPerFrame ({_options.MaxDrawsPerFrame}). Raise MaxDrawsPerFrame or cull/batch draws to avoid missing geometry.");
+        }
 
         if (_options.UseDefault3DPasses && _options.EnableProbeGi)
         {

@@ -126,7 +126,14 @@ public sealed class RendererOptions
     /// </summary>
     public Aibou.Core.Math.Color4? ClearColor { get; set; }
 
-    public int MaxDrawsPerFrame { get; set; } = 4096;
+    /// <summary>
+    /// Gets or sets the maximum number of per-frame draw slots statically provisioned across all passes.
+    /// </summary>
+    public int MaxDrawsPerFrame { get; set; } = 16384;
+
+    /// <summary>
+    /// Gets or sets the maximum number of scene instances statically provisioned in <see cref="RenderScene"/>.
+    /// </summary>
     public int MaxSceneInstances { get; set; } = 8192;
 
     /// <summary>

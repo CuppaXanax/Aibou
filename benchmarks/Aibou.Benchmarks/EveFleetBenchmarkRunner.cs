@@ -73,8 +73,8 @@ public static class EveFleetBenchmarkRunner
         Console.WriteLine(new string('-', 102));
 
         // Part A: CPU-submitted RenderScene path (shows exact CPU draw-submission ceiling)
-        await RunCpuSubmittedFleetAsync("CPU RenderScene |  1,000 ships", 1_000, maxDraws: 4_096);
-        await RunCpuSubmittedFleetAsync("CPU RenderScene |  4,000 ships", 4_000, maxDraws: 4_096);
+        await RunCpuSubmittedFleetAsync("CPU RenderScene |  1,000 ships", 1_000, maxDraws: 16_384);
+        await RunCpuSubmittedFleetAsync("CPU RenderScene |  4,000 ships", 4_000, maxDraws: 16_384);
         await RunCpuSubmittedFleetAsync("CPU RenderScene | 10,000 ships", 10_000, maxDraws: 16_384);
 
         Console.WriteLine(new string('-', 102));
