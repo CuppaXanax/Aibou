@@ -96,6 +96,12 @@ public sealed class FileSystemChangeSource : IChangeSource, IDisposable
             return AssetKind.Texture;
         }
 
+        if (pathOrUri.EndsWith(".aiboulvl.json", StringComparison.OrdinalIgnoreCase) ||
+            extension.Equals(".aiboulvl", StringComparison.OrdinalIgnoreCase))
+        {
+            return AssetKind.Level;
+        }
+
         if (extension.Equals(".aiboumat", StringComparison.OrdinalIgnoreCase) ||
             extension.Equals(".json", StringComparison.OrdinalIgnoreCase))
         {
@@ -114,11 +120,6 @@ public sealed class FileSystemChangeSource : IChangeSource, IDisposable
             extension.Equals(".ogg", StringComparison.OrdinalIgnoreCase))
         {
             return AssetKind.Audio;
-        }
-
-        if (extension.Equals(".aiboulvl", StringComparison.OrdinalIgnoreCase))
-        {
-            return AssetKind.Level;
         }
 
         return AssetKind.None;

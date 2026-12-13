@@ -19,6 +19,11 @@ public sealed partial class LevelComponentDesc
     public byte[] Payload { get; set; } = [];
 
     /// <summary>
+    /// Gets or sets an optional human-readable JSON payload string for diffable authoring levels (<c>.aiboulvl.json</c>).
+    /// </summary>
+    public string? JsonPayload { get; set; }
+
+    /// <summary>
     /// Creates a component descriptor whose <see cref="Payload"/> is the MemoryPack serialization of <paramref name="payload"/>.
     /// </summary>
     /// <typeparam name="T">A <c>[MemoryPackable]</c> payload type.</typeparam>

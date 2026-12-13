@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Text.Json;
 using Aibou.Content;
 using Aibou.World;
 using MemoryPack;
@@ -127,7 +128,62 @@ public sealed class LevelLoader
     }
 
     /// <summary>
-    /// Deserializes a <see cref="LevelDocument"/> from binary MemoryPack <c>.aiboulvl</c> level bytes.
+    /// Serializes <paramref name="document"/> into the canonical diffable JSON authoring format (<c>.aiboulvl.json</c>).
+    /// </summary>
+    /// <param name="document">The level document to serialize.</param>
+    /// <returns>The indented JSON representation of <paramref name="document"/>.</returns>
+    public static string SerializeJson(LevelDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        return JsonSerializer.Serialize(document, LevelJsonContext.Default.LevelDocument);
+    }
+
+    /// <summary>
+    /// Serializes <paramref name="document"/> into UTF-8 bytes of the canonical diffable JSON authoring format (<c>.aiboulvl.json</c>).
+    /// </summary>
+    /// <param name="document">The level document to serialize.</param>
+    /// <returns>The UTF-8 encoded indented JSON bytes.</returns>
+    public static byte[] SerializeJsonUtf8(LevelDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        return JsonSerializer.SerializeToUtf8Bytes(document, LevelJsonContext.Default.LevelDocument);
+    }
+
+    /// <summary>
+    /// Deserializes a <see cref="LevelDocument"/> from diffable JSON authoring text (<c>.aiboulvl.json</c>).
+    /// </summary>
+    /// <param name="json">The JSON level document text.</param>
+    /// <returns>The deserialized level document.</returns>
+    /// <exception cref="InvalidDataException">The JSON is empty, malformed, or deserializes to <see langword="null"/>.</exception>
+    public static LevelDocument DeserializeJson(string json)
+    {
+        ArgumentNullException.ThrowIfNull(json);
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            throw new InvalidDataException("Level JSON payload is empty.");
+        }
+
+        try
+        {
+            LevelDocument? document = JsonSerializer.Deserialize(json, LevelJsonContext.Default.LevelDocument);
+            return document ?? throw new InvalidDataException("Level JSON payload deserialized to null.");
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidDataException("Level JSON payload is not a valid JSON level document.", ex);
+        }
+    }
+
+    /// <summary>
+    /// Deserializes a <see cref="LevelDocument"/> from UTF-8 bytes of the diffable JSON authoring format (<c>.aiboulvl.json</c>).
+    /// </summary>
+    /// <param name="utf8Json">The UTF-8 JSON bytes.</param>
+    /// <returns>The deserialized level document.</returns>
+    /// <exception cref="InvalidDataException">The JSON is empty, malformed, or deserializes to <see langword="null"/>.</exception>
+    public static LevelDocument DeserializeJson(ReadOnlySpan<byte> utf8Json) => DeserializeJsonCore(utf8Json, uri: null);
+
+    /// <summary>
+    /// Deserializes a <see cref="LevelDocument"/> from either cooked binary MemoryPack (<c>.aiboulvl</c>) or diffable UTF-8 JSON (<c>.aiboulvl.json</c>) bytes.
     /// </summary>
     /// <param name="data">The serialized level document bytes.</param>
     /// <returns>The deserialized level document.</returns>
@@ -140,6 +196,11 @@ public sealed class LevelLoader
         if (data.IsEmpty)
             throw new InvalidDataException($"{source} is empty.");
 
+        if ((uri is not null && uri.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) || LooksLikeJsonObject(data))
+        {
+            return DeserializeJsonCore(data, uri);
+        }
+
         LevelDocument? document;
         try
         {
@@ -151,6 +212,83 @@ public sealed class LevelLoader
         }
 
         return document ?? throw new InvalidDataException($"{source} deserialized to null.");
+    }
+
+    private static LevelDocument DeserializeJsonCore(ReadOnlySpan<byte> utf8Json, string? uri)
+    {
+        string source = uri is null ? "Level JSON payload" : $"Level JSON document '{uri}'";
+        if (utf8Json.IsEmpty)
+        {
+            throw new InvalidDataException($"{source} is empty.");
+        }
+
+        // Strip optional UTF-8 BOM (EF BB BF).
+        if (utf8Json.Length >= 3 && utf8Json[0] == 0xEF && utf8Json[1] == 0xBB && utf8Json[2] == 0xBF)
+        {
+            utf8Json = utf8Json.Slice(3);
+        }
+
+        try
+        {
+            LevelDocument? document = JsonSerializer.Deserialize(utf8Json, LevelJsonContext.Default.LevelDocument);
+            return document ?? throw new InvalidDataException($"{source} deserialized to null.");
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidDataException($"{source} is not a valid JSON level document.", ex);
+        }
+    }
+
+    private static bool LooksLikeJsonObject(ReadOnlySpan<byte> data)
+    {
+        int i = 0;
+        if (data.Length >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF)
+        {
+            i = 3;
+        }
+
+        while (i < data.Length)
+        {
+            byte b = data[i];
+            if (b is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n')
+            {
+                i++;
+                continue;
+            }
+
+            // Skip leading JSON // line comments or /* block comments */.
+            if (b == (byte)'/' && i + 1 < data.Length)
+            {
+                if (data[i + 1] == (byte)'/')
+                {
+                    i += 2;
+                    while (i < data.Length && data[i] != (byte)'\n')
+                    {
+                        i++;
+                    }
+                    continue;
+                }
+
+                if (data[i + 1] == (byte)'*')
+                {
+                    i += 2;
+                    while (i + 1 < data.Length && !(data[i] == (byte)'*' && data[i + 1] == (byte)'/'))
+                    {
+                        i++;
+                    }
+                    if (i + 1 < data.Length)
+                    {
+                        i += 2;
+                        continue;
+                    }
+                    return false;
+                }
+            }
+
+            return b == (byte)'{';
+        }
+
+        return false;
     }
 
     private static async Task<(byte[] Buffer, int Length)> ReadToPooledBufferAsync(Stream stream, CancellationToken cancellationToken)

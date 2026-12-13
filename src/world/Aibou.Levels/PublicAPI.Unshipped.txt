@@ -53,6 +53,8 @@ Aibou.Levels.LevelColliderDesc.Sensor.set -> void
 Aibou.Levels.LevelColliderDesc.UseCcd.get -> bool
 Aibou.Levels.LevelColliderDesc.UseCcd.set -> void
 Aibou.Levels.LevelComponentDesc
+Aibou.Levels.LevelComponentDesc.JsonPayload.get -> string?
+Aibou.Levels.LevelComponentDesc.JsonPayload.set -> void
 Aibou.Levels.LevelComponentDesc.LevelComponentDesc() -> void
 Aibou.Levels.LevelComponentDesc.Payload.get -> byte[]!
 Aibou.Levels.LevelComponentDesc.Payload.set -> void
@@ -70,6 +72,14 @@ Aibou.Levels.LevelConnectionDesc.Output.get -> string!
 Aibou.Levels.LevelConnectionDesc.Output.set -> void
 Aibou.Levels.LevelConnectionDesc.To.get -> string!
 Aibou.Levels.LevelConnectionDesc.To.set -> void
+Aibou.Levels.LevelCooker
+Aibou.Levels.LevelCooker.CanCook(string! sourcePath) -> bool
+Aibou.Levels.LevelCooker.CookAsync(Aibou.Content.Cooking.AssetCookContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Aibou.Content.Cooking.AssetCookResult>
+Aibou.Levels.LevelCooker.GetCookedRelativePath(string! sourceRelativePath) -> string!
+Aibou.Levels.LevelCooker.LevelCooker() -> void
+Aibou.Levels.LevelCooker.Name.get -> string!
+const Aibou.Levels.LevelCooker.AuthoringExtension = ".aiboulvl.json" -> string!
+const Aibou.Levels.LevelCooker.CookedExtension = ".aiboulvl" -> string!
 Aibou.Levels.LevelDocument
 Aibou.Levels.LevelDocument.Connections.get -> Aibou.Levels.LevelConnectionDesc![]!
 Aibou.Levels.LevelDocument.Connections.set -> void
@@ -144,5 +154,10 @@ Aibou.Levels.LevelTransformDesc.Scale.get -> System.Numerics.Vector3
 Aibou.Levels.LevelTransformDesc.Scale.set -> void
 Aibou.Levels.LevelTransformDesc.ToTransform() -> Aibou.Core.Math.Transform
 static Aibou.Levels.LevelComponentDesc.Create<T>(string! type, T payload) -> Aibou.Levels.LevelComponentDesc!
+static Aibou.Levels.LevelCooker.CookBytes(System.ReadOnlySpan<byte> utf8Json) -> byte[]!
 static Aibou.Levels.LevelLoader.Deserialize(System.ReadOnlySpan<byte> data) -> Aibou.Levels.LevelDocument!
+static Aibou.Levels.LevelLoader.DeserializeJson(string! json) -> Aibou.Levels.LevelDocument!
+static Aibou.Levels.LevelLoader.DeserializeJson(System.ReadOnlySpan<byte> utf8Json) -> Aibou.Levels.LevelDocument!
 static Aibou.Levels.LevelLoader.Serialize(Aibou.Levels.LevelDocument! document) -> byte[]!
+static Aibou.Levels.LevelLoader.SerializeJson(Aibou.Levels.LevelDocument! document) -> string!
+static Aibou.Levels.LevelLoader.SerializeJsonUtf8(Aibou.Levels.LevelDocument! document) -> byte[]!

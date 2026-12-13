@@ -10,6 +10,42 @@ Aibou.Content.AssetLoadState.Failed = 3 -> Aibou.Content.AssetLoadState
 Aibou.Content.AssetLoadState.Loaded = 2 -> Aibou.Content.AssetLoadState
 Aibou.Content.AssetLoadState.Loading = 1 -> Aibou.Content.AssetLoadState
 Aibou.Content.AssetLoadState.Unloaded = 0 -> Aibou.Content.AssetLoadState
+Aibou.Content.Cooking.AssetCookContext
+Aibou.Content.Cooking.AssetCookContext.AssetCookContext(string! sourcePath, string! sourceRelativePath, string! outputPath, string! outputRelativePath, string! targetPlatform = "default", bool forceRebuild = false, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? properties = null) -> void
+Aibou.Content.Cooking.AssetCookContext.ForceRebuild.get -> bool
+Aibou.Content.Cooking.AssetCookContext.OutputPath.get -> string!
+Aibou.Content.Cooking.AssetCookContext.OutputRelativePath.get -> string!
+Aibou.Content.Cooking.AssetCookContext.Properties.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+Aibou.Content.Cooking.AssetCookContext.SourcePath.get -> string!
+Aibou.Content.Cooking.AssetCookContext.SourceRelativePath.get -> string!
+Aibou.Content.Cooking.AssetCookContext.TargetPlatform.get -> string!
+Aibou.Content.Cooking.AssetCookResult
+Aibou.Content.Cooking.AssetCookResult.AssetCookResult() -> void
+Aibou.Content.Cooking.AssetCookResult.AssetCookResult(string! SourceRelativePath, string! OutputRelativePath, long SourceBytes, long CookedBytes, bool UpToDate, string! CookerName) -> void
+Aibou.Content.Cooking.AssetCookResult.CookedBytes.get -> long
+Aibou.Content.Cooking.AssetCookResult.CookedBytes.init -> void
+Aibou.Content.Cooking.AssetCookResult.CookerName.get -> string!
+Aibou.Content.Cooking.AssetCookResult.CookerName.init -> void
+Aibou.Content.Cooking.AssetCookResult.OutputRelativePath.get -> string!
+Aibou.Content.Cooking.AssetCookResult.OutputRelativePath.init -> void
+Aibou.Content.Cooking.AssetCookResult.SourceBytes.get -> long
+Aibou.Content.Cooking.AssetCookResult.SourceBytes.init -> void
+Aibou.Content.Cooking.AssetCookResult.SourceRelativePath.get -> string!
+Aibou.Content.Cooking.AssetCookResult.SourceRelativePath.init -> void
+Aibou.Content.Cooking.AssetCookResult.UpToDate.get -> bool
+Aibou.Content.Cooking.AssetCookResult.UpToDate.init -> void
+Aibou.Content.Cooking.AssetCookingPipeline
+Aibou.Content.Cooking.AssetCookingPipeline.AssetCookingPipeline() -> void
+Aibou.Content.Cooking.AssetCookingPipeline.CookDirectoryAsync(string! sourceRoot, string! outputRoot, string! targetPlatform = "default", bool forceRebuild = false, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? properties = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Aibou.Content.Cooking.AssetCookResult>!>
+Aibou.Content.Cooking.AssetCookingPipeline.CookFileAsync(string! sourceRoot, string! sourceFilePath, string! outputRoot, string! targetPlatform = "default", bool forceRebuild = false, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? properties = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Aibou.Content.Cooking.AssetCookResult>
+Aibou.Content.Cooking.AssetCookingPipeline.Cookers.get -> System.Collections.Generic.IReadOnlyList<Aibou.Content.Cooking.IAssetCooker!>!
+Aibou.Content.Cooking.AssetCookingPipeline.FindCooker(string! sourcePath) -> Aibou.Content.Cooking.IAssetCooker?
+Aibou.Content.Cooking.AssetCookingPipeline.Register(Aibou.Content.Cooking.IAssetCooker! cooker) -> Aibou.Content.Cooking.AssetCookingPipeline!
+Aibou.Content.Cooking.IAssetCooker
+Aibou.Content.Cooking.IAssetCooker.CanCook(string! sourcePath) -> bool
+Aibou.Content.Cooking.IAssetCooker.CookAsync(Aibou.Content.Cooking.AssetCookContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Aibou.Content.Cooking.AssetCookResult>
+Aibou.Content.Cooking.IAssetCooker.GetCookedRelativePath(string! sourceRelativePath) -> string!
+Aibou.Content.Cooking.IAssetCooker.Name.get -> string!
 Aibou.Content.Assets.AibouAnimationClip
 Aibou.Content.Assets.AibouAnimationClip.AibouAnimationClip() -> void
 Aibou.Content.Assets.AibouAnimationClip.DurationSeconds.get -> float

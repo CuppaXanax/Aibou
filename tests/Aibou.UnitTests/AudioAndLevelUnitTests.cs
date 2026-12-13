@@ -289,4 +289,144 @@ public sealed partial class AudioAndLevelUnitTests
         Assert.Contains("fn UiVS", wgsl, StringComparison.Ordinal);
         Assert.Contains("fn UiPS", wgsl, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task LevelLoader_DiffableJsonAuthoringFormat_RoundTripsAndLoadsDirectly()
+    {
+        var doc = new LevelDocument
+        {
+            Version = 1,
+            Name = "ArenaDiffable",
+            Entities =
+            [
+                new LevelEntityDesc
+                {
+                    Id = "spawn_01",
+                    Name = "PlayerSpawn",
+                    Transform = new LevelTransformDesc
+                    {
+                        Position = new Vector3(12.5f, 1f, -4.25f),
+                        Rotation = Quaternion.Identity,
+                        Scale = new Vector3(1f, 2f, 1f),
+                    },
+                    Collider = new LevelColliderDesc
+                    {
+                        Kind = "box",
+                        Extents = new Vector3(0.5f, 1f, 0.5f),
+                        Motion = "static",
+                    },
+                    Components =
+                    [
+                        new LevelComponentDesc
+                        {
+                            Type = "team_spawn",
+                            JsonPayload = "{\"team\":1,\"priority\":5}",
+                        },
+                    ],
+                },
+            ],
+            Connections =
+            [
+                new LevelConnectionDesc
+                {
+                    From = "spawn_01",
+                    Output = "OnEntered",
+                    To = "spawn_01",
+                    Input = "Trigger",
+                    Delay = 0.25f,
+                },
+            ],
+        };
+
+        string json = LevelLoader.SerializeJson(doc);
+        Assert.Contains("\"name\": \"ArenaDiffable\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"position\": [", json, StringComparison.Ordinal);
+        Assert.Contains("\"jsonPayload\":", json, StringComparison.Ordinal);
+
+        // Verify JSON comments & trailing commas are accepted for human authoring.
+        string commentedJson = "// Authoring level comment\n" + json.Replace("\"version\": 1,", "\"version\": 1, /* schema */", StringComparison.Ordinal);
+        LevelDocument parsed = LevelLoader.DeserializeJson(commentedJson);
+        Assert.Equal("ArenaDiffable", parsed.Name);
+        Assert.Single(parsed.Entities);
+        Assert.Equal(new Vector3(12.5f, 1f, -4.25f), parsed.Entities[0].Transform!.Position);
+        Assert.Equal("{\"team\":1,\"priority\":5}", parsed.Entities[0].Components![0].JsonPayload);
+
+        // Verify LevelLoader.LoadFromBytesAsync auto-detects UTF-8 JSON bytes directly (with comments).
+        doc.Entities[0].Collider = null;
+        doc.Entities[0].Components = null;
+        string loadableJson = "// Authoring level comment\n" + LevelLoader.SerializeJson(doc);
+        using var world = new EntityWorld(maxEntities: 64);
+        var loader = new LevelLoader(new FileSystemContentProvider(Path.GetTempPath()));
+        LevelInstance instance = await loader.LoadFromBytesAsync(world, System.Text.Encoding.UTF8.GetBytes(loadableJson));
+        Assert.Equal("ArenaDiffable", instance.Name);
+        Assert.Equal(1, instance.EntityCount);
+        Assert.True(instance.TryGetEntity("spawn_01", out EntityId id));
+        Assert.Equal(new Vector3(12.5f, 1f, -4.25f), world.Transforms.Positions[id.SlotIndex]);
+    }
+
+    [Fact]
+    public async Task AssetCookingPipeline_LevelCooker_IncrementalCookMatchesRuntimeLoad()
+    {
+        string tempRoot = Path.Combine(Path.GetTempPath(), "aibou-cook-test-" + Guid.NewGuid().ToString("N"));
+        string srcDir = Path.Combine(tempRoot, "src");
+        string outDir = Path.Combine(tempRoot, "cooked");
+        Directory.CreateDirectory(Path.Combine(srcDir, "levels"));
+
+        try
+        {
+            var doc = new LevelDocument
+            {
+                Version = 1,
+                Name = "CookedArena",
+                Entities =
+                [
+                    new LevelEntityDesc
+                    {
+                        Id = "pillar_01",
+                        Transform = new LevelTransformDesc { Position = new Vector3(3f, 4f, 5f) },
+                    },
+                ],
+            };
+
+            string authoringPath = Path.Combine(srcDir, "levels", "arena.aiboulvl.json");
+            await File.WriteAllTextAsync(authoringPath, LevelLoader.SerializeJson(doc));
+
+            var pipeline = new Aibou.Content.Cooking.AssetCookingPipeline()
+                .Register(new LevelCooker());
+
+            IReadOnlyList<Aibou.Content.Cooking.AssetCookResult> firstPass =
+                await pipeline.CookDirectoryAsync(srcDir, outDir, targetPlatform: "windows");
+            Assert.Single(firstPass);
+            Assert.False(firstPass[0].UpToDate);
+            Assert.Equal("levels/arena.aiboulvl.json", firstPass[0].SourceRelativePath);
+            Assert.Equal("levels/arena.aiboulvl", firstPass[0].OutputRelativePath);
+            Assert.True(firstPass[0].CookedBytes < firstPass[0].SourceBytes);
+
+            // Second pass skips unchanged file.
+            IReadOnlyList<Aibou.Content.Cooking.AssetCookResult> secondPass =
+                await pipeline.CookDirectoryAsync(srcDir, outDir, targetPlatform: "windows");
+            Assert.Single(secondPass);
+            Assert.True(secondPass[0].UpToDate);
+
+            // Force rebuild re-cooks even when up to date.
+            IReadOnlyList<Aibou.Content.Cooking.AssetCookResult> forcedPass =
+                await pipeline.CookDirectoryAsync(srcDir, outDir, targetPlatform: "windows", forceRebuild: true);
+            Assert.Single(forcedPass);
+            Assert.False(forcedPass[0].UpToDate);
+
+            // Cooked .aiboulvl loads cleanly via LevelLoader.
+            using var world = new EntityWorld(maxEntities: 64);
+            var loader = new LevelLoader(new FileSystemContentProvider(outDir));
+            LevelInstance instance = await loader.LoadAsync(world, "levels/arena.aiboulvl");
+            Assert.Equal("CookedArena", instance.Name);
+            Assert.Equal(new Vector3(3f, 4f, 5f), world.Transforms.Positions[instance.GetEntity("pillar_01").SlotIndex]);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
 }
