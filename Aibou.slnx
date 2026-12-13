@@ -38,8 +38,13 @@
     <Project Path="src/net/Aibou.Networking.Sharding/Aibou.Networking.Sharding.csproj" />
   </Folder>
   <Folder Name="/src/plugins/">
+    <Project Path="src/plugins/Aibou.Plugin.Avalonia/Aibou.Plugin.Avalonia.csproj" />
     <Project Path="src/plugins/Aibou.Plugin.Jolt/Aibou.Plugin.Jolt.csproj" />
     <Project Path="src/plugins/Aibou.Plugin.Box2D/Aibou.Plugin.Box2D.csproj" />
+  </Folder>
+  <Folder Name="/src/ui/">
+    <Project Path="src/ui/Aibou.Surfaces/Aibou.Surfaces.csproj" />
+    <Project Path="src/ui/Aibou.UI/Aibou.UI.csproj" />
   </Folder>
   <Folder Name="/src/platforms/">
     <Project Path="src/platforms/Aibou.Input/Aibou.Input.csproj" />

@@ -1,0 +1,130 @@
+#nullable enable
+Aibou.Surfaces.ISurface
+Aibou.Surfaces.ISurface.ConsumeDirtyRect() -> Aibou.Surfaces.SurfaceDirtyRect
+Aibou.Surfaces.ISurface.HandlePointerEvent(in Aibou.Surfaces.SurfacePointerEvent pointerEvent) -> void
+Aibou.Surfaces.ISurface.Height.get -> int
+Aibou.Surfaces.ISurface.Id.get -> Aibou.Surfaces.SurfaceId
+Aibou.Surfaces.ISurface.IsDirty.get -> bool
+Aibou.Surfaces.ISurface.Name.get -> string!
+Aibou.Surfaces.ISurface.ReadRgba8Pixels() -> System.ReadOnlySpan<byte>
+Aibou.Surfaces.ISurface.Version.get -> ulong
+Aibou.Surfaces.ISurface.Width.get -> int
+Aibou.Surfaces.PixelSurface
+Aibou.Surfaces.PixelSurface.Clear(uint rgba) -> void
+Aibou.Surfaces.PixelSurface.ConsumeDirtyRect() -> Aibou.Surfaces.SurfaceDirtyRect
+Aibou.Surfaces.PixelSurface.FillRect(int x, int y, int width, int height, uint rgba) -> void
+Aibou.Surfaces.PixelSurface.HandlePointerEvent(in Aibou.Surfaces.SurfacePointerEvent pointerEvent) -> void
+Aibou.Surfaces.PixelSurface.Height.get -> int
+Aibou.Surfaces.PixelSurface.Id.get -> Aibou.Surfaces.SurfaceId
+Aibou.Surfaces.PixelSurface.IsDirty.get -> bool
+Aibou.Surfaces.PixelSurface.MarkDirty() -> void
+Aibou.Surfaces.PixelSurface.MarkDirty(Aibou.Surfaces.SurfaceDirtyRect rect) -> void
+Aibou.Surfaces.PixelSurface.Name.get -> string!
+Aibou.Surfaces.PixelSurface.PixelSurface(Aibou.Surfaces.SurfaceId id, string! name, int width, int height) -> void
+Aibou.Surfaces.PixelSurface.PointerEventHandler.get -> System.Action<Aibou.Surfaces.SurfacePointerEvent>?
+Aibou.Surfaces.PixelSurface.PointerEventHandler.set -> void
+Aibou.Surfaces.PixelSurface.ReadRgba8Pixels() -> System.ReadOnlySpan<byte>
+Aibou.Surfaces.PixelSurface.Resize(int width, int height) -> void
+Aibou.Surfaces.PixelSurface.Version.get -> ulong
+Aibou.Surfaces.PixelSurface.Width.get -> int
+Aibou.Surfaces.PixelSurface.WriteRgba8Pixels() -> System.Span<byte>
+Aibou.Surfaces.SurfaceCompositor
+Aibou.Surfaces.SurfaceCompositor.AddLayer(Aibou.Surfaces.SurfaceLayer! layer) -> void
+Aibou.Surfaces.SurfaceCompositor.Clear() -> void
+Aibou.Surfaces.SurfaceCompositor.DispatchPointer2D(System.Numerics.Vector2 screenPos, Aibou.Surfaces.SurfacePointerEventKind kind, Aibou.Platform.MouseButton button = Aibou.Platform.MouseButton.Left, float scrollDelta = 0) -> bool
+Aibou.Surfaces.SurfaceCompositor.DispatchPointer3D(System.Numerics.Vector3 rayOrigin, System.Numerics.Vector3 rayDirection, Aibou.Surfaces.SurfacePointerEventKind kind, Aibou.Platform.MouseButton button = Aibou.Platform.MouseButton.Left, float scrollDelta = 0) -> bool
+Aibou.Surfaces.SurfaceCompositor.FocusedSurface.get -> Aibou.Surfaces.ISurface?
+Aibou.Surfaces.SurfaceCompositor.GetVisibleLayers() -> System.ReadOnlySpan<Aibou.Surfaces.SurfaceLayer!>
+Aibou.Surfaces.SurfaceCompositor.LayerCount.get -> int
+Aibou.Surfaces.SurfaceCompositor.RemoveLayer(Aibou.Surfaces.SurfaceId surfaceId) -> bool
+Aibou.Surfaces.SurfaceCompositor.RemoveLayer(Aibou.Surfaces.SurfaceLayer! layer) -> bool
+Aibou.Surfaces.SurfaceCompositor.SetFocusedSurface(Aibou.Surfaces.ISurface? surface) -> void
+Aibou.Surfaces.SurfaceCompositor.SurfaceCompositor() -> void
+Aibou.Surfaces.SurfaceCompositor.TryHitTest2D(System.Numerics.Vector2 screenPos, out Aibou.Surfaces.SurfaceHitResult result) -> bool
+Aibou.Surfaces.SurfaceCompositor.TryHitTest3D(System.Numerics.Vector3 rayOrigin, System.Numerics.Vector3 rayDirection, out Aibou.Surfaces.SurfaceHitResult result) -> bool
+Aibou.Surfaces.SurfaceDirtyRect
+Aibou.Surfaces.SurfaceDirtyRect.Bottom.get -> int
+Aibou.Surfaces.SurfaceDirtyRect.Height.get -> int
+Aibou.Surfaces.SurfaceDirtyRect.Height.init -> void
+Aibou.Surfaces.SurfaceDirtyRect.IsEmpty.get -> bool
+Aibou.Surfaces.SurfaceDirtyRect.Right.get -> int
+Aibou.Surfaces.SurfaceDirtyRect.SurfaceDirtyRect() -> void
+Aibou.Surfaces.SurfaceDirtyRect.SurfaceDirtyRect(int X, int Y, int Width, int Height) -> void
+Aibou.Surfaces.SurfaceDirtyRect.Union(Aibou.Surfaces.SurfaceDirtyRect other) -> Aibou.Surfaces.SurfaceDirtyRect
+Aibou.Surfaces.SurfaceDirtyRect.Width.get -> int
+Aibou.Surfaces.SurfaceDirtyRect.Width.init -> void
+Aibou.Surfaces.SurfaceDirtyRect.X.get -> int
+Aibou.Surfaces.SurfaceDirtyRect.X.init -> void
+Aibou.Surfaces.SurfaceDirtyRect.Y.get -> int
+Aibou.Surfaces.SurfaceDirtyRect.Y.init -> void
+Aibou.Surfaces.SurfaceHitResult
+Aibou.Surfaces.SurfaceHitResult.Distance.get -> float
+Aibou.Surfaces.SurfaceHitResult.Distance.init -> void
+Aibou.Surfaces.SurfaceHitResult.Layer.get -> Aibou.Surfaces.SurfaceLayer!
+Aibou.Surfaces.SurfaceHitResult.Layer.init -> void
+Aibou.Surfaces.SurfaceHitResult.LocalX.get -> float
+Aibou.Surfaces.SurfaceHitResult.LocalX.init -> void
+Aibou.Surfaces.SurfaceHitResult.LocalY.get -> float
+Aibou.Surfaces.SurfaceHitResult.LocalY.init -> void
+Aibou.Surfaces.SurfaceHitResult.SurfaceHitResult() -> void
+Aibou.Surfaces.SurfaceHitResult.SurfaceHitResult(Aibou.Surfaces.SurfaceLayer! Layer, float LocalX, float LocalY, float Distance) -> void
+Aibou.Surfaces.SurfaceId
+Aibou.Surfaces.SurfaceId.IsValid.get -> bool
+Aibou.Surfaces.SurfaceId.SurfaceId() -> void
+Aibou.Surfaces.SurfaceId.SurfaceId(int Value) -> void
+Aibou.Surfaces.SurfaceId.Value.get -> int
+Aibou.Surfaces.SurfaceId.Value.init -> void
+Aibou.Surfaces.SurfaceLayer
+Aibou.Surfaces.SurfaceLayer.Interactive.get -> bool
+Aibou.Surfaces.SurfaceLayer.Interactive.set -> void
+Aibou.Surfaces.SurfaceLayer.Opacity.get -> float
+Aibou.Surfaces.SurfaceLayer.Opacity.set -> void
+Aibou.Surfaces.SurfaceLayer.PositionPx.get -> System.Numerics.Vector2
+Aibou.Surfaces.SurfaceLayer.PositionPx.set -> void
+Aibou.Surfaces.SurfaceLayer.SizePx.get -> System.Numerics.Vector2
+Aibou.Surfaces.SurfaceLayer.SizePx.set -> void
+Aibou.Surfaces.SurfaceLayer.Space.get -> Aibou.Surfaces.SurfaceSpace
+Aibou.Surfaces.SurfaceLayer.Surface.get -> Aibou.Surfaces.ISurface!
+Aibou.Surfaces.SurfaceLayer.SurfaceLayer(Aibou.Surfaces.ISurface! surface, Aibou.Surfaces.SurfaceTransform3D transform, int zOrder = 0, float opacity = 1, bool interactive = true, bool visible = true) -> void
+Aibou.Surfaces.SurfaceLayer.SurfaceLayer(Aibou.Surfaces.ISurface! surface, System.Numerics.Vector2 positionPx, System.Numerics.Vector2 sizePx, int zOrder = 0, float opacity = 1, bool interactive = true, bool visible = true) -> void
+Aibou.Surfaces.SurfaceLayer.Transform.get -> Aibou.Surfaces.SurfaceTransform3D
+Aibou.Surfaces.SurfaceLayer.Transform.set -> void
+Aibou.Surfaces.SurfaceLayer.Visible.get -> bool
+Aibou.Surfaces.SurfaceLayer.Visible.set -> void
+Aibou.Surfaces.SurfaceLayer.ZOrder.get -> int
+Aibou.Surfaces.SurfaceLayer.ZOrder.set -> void
+Aibou.Surfaces.SurfacePointerEvent
+Aibou.Surfaces.SurfacePointerEvent.Button.get -> Aibou.Platform.MouseButton
+Aibou.Surfaces.SurfacePointerEvent.Button.init -> void
+Aibou.Surfaces.SurfacePointerEvent.Kind.get -> Aibou.Surfaces.SurfacePointerEventKind
+Aibou.Surfaces.SurfacePointerEvent.Kind.init -> void
+Aibou.Surfaces.SurfacePointerEvent.LocalX.get -> float
+Aibou.Surfaces.SurfacePointerEvent.LocalX.init -> void
+Aibou.Surfaces.SurfacePointerEvent.LocalY.get -> float
+Aibou.Surfaces.SurfacePointerEvent.LocalY.init -> void
+Aibou.Surfaces.SurfacePointerEvent.ScrollDelta.get -> float
+Aibou.Surfaces.SurfacePointerEvent.ScrollDelta.init -> void
+Aibou.Surfaces.SurfacePointerEvent.SurfacePointerEvent() -> void
+Aibou.Surfaces.SurfacePointerEvent.SurfacePointerEvent(Aibou.Surfaces.SurfacePointerEventKind Kind, float LocalX, float LocalY, Aibou.Platform.MouseButton Button = Aibou.Platform.MouseButton.Left, float ScrollDelta = 0) -> void
+Aibou.Surfaces.SurfacePointerEventKind
+Aibou.Surfaces.SurfacePointerEventKind.Down = 1 -> Aibou.Surfaces.SurfacePointerEventKind
+Aibou.Surfaces.SurfacePointerEventKind.Move = 0 -> Aibou.Surfaces.SurfacePointerEventKind
+Aibou.Surfaces.SurfacePointerEventKind.Scroll = 3 -> Aibou.Surfaces.SurfacePointerEventKind
+Aibou.Surfaces.SurfacePointerEventKind.Up = 2 -> Aibou.Surfaces.SurfacePointerEventKind
+Aibou.Surfaces.SurfaceSpace
+Aibou.Surfaces.SurfaceSpace.Screen2D = 0 -> Aibou.Surfaces.SurfaceSpace
+Aibou.Surfaces.SurfaceSpace.World3D = 1 -> Aibou.Surfaces.SurfaceSpace
+Aibou.Surfaces.SurfaceTransform3D
+Aibou.Surfaces.SurfaceTransform3D.PhysicalSizeMeters.get -> System.Numerics.Vector2
+Aibou.Surfaces.SurfaceTransform3D.PhysicalSizeMeters.init -> void
+Aibou.Surfaces.SurfaceTransform3D.Position.get -> System.Numerics.Vector3
+Aibou.Surfaces.SurfaceTransform3D.Position.init -> void
+Aibou.Surfaces.SurfaceTransform3D.Rotation.get -> System.Numerics.Quaternion
+Aibou.Surfaces.SurfaceTransform3D.Rotation.init -> void
+Aibou.Surfaces.SurfaceTransform3D.SurfaceTransform3D() -> void
+Aibou.Surfaces.SurfaceTransform3D.SurfaceTransform3D(System.Numerics.Vector3 Position, System.Numerics.Quaternion Rotation, System.Numerics.Vector2 PhysicalSizeMeters) -> void
+static Aibou.Surfaces.SurfaceDirtyRect.Empty.get -> Aibou.Surfaces.SurfaceDirtyRect
+static Aibou.Surfaces.SurfaceId.Invalid.get -> Aibou.Surfaces.SurfaceId
+static Aibou.Surfaces.SurfaceLayer.CreateScreen2D(Aibou.Surfaces.ISurface! surface, System.Numerics.Vector2 positionPx, System.Numerics.Vector2 sizePx, int zOrder = 0, float opacity = 1, bool interactive = true, bool visible = true) -> Aibou.Surfaces.SurfaceLayer!
+static Aibou.Surfaces.SurfaceLayer.CreateWorld3D(Aibou.Surfaces.ISurface! surface, Aibou.Surfaces.SurfaceTransform3D transform, int zOrder = 0, float opacity = 1, bool interactive = true, bool visible = true) -> Aibou.Surfaces.SurfaceLayer!
+virtual Aibou.Surfaces.PixelSurface.OnPointerEvent(in Aibou.Surfaces.SurfacePointerEvent pointerEvent) -> void

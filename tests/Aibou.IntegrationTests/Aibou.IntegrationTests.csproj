@@ -40,5 +40,6 @@
     <ProjectReference Include="..\..\src\audio\Aibou.Audio.Windows\Aibou.Audio.Windows.csproj" />
     <ProjectReference Include="..\..\src\plugins\Aibou.Plugin.Jolt\Aibou.Plugin.Jolt.csproj" />
     <ProjectReference Include="..\..\src\plugins\Aibou.Plugin.Box2D\Aibou.Plugin.Box2D.csproj" />
+    <ProjectReference Include="..\..\src\plugins\Aibou.Plugin.Avalonia\Aibou.Plugin.Avalonia.csproj" />
   </ItemGroup>
 </Project>

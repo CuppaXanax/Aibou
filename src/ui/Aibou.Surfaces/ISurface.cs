@@ -1,0 +1,37 @@
+namespace Aibou.Surfaces;
+
+/// <summary>
+/// Represents a renderer-agnostic 2D pixel surface that can be composited in screen space or world space and receive pointer events.
+/// </summary>
+public interface ISurface
+{
+    /// <summary>Gets the unique identifier of this surface.</summary>
+    SurfaceId Id { get; }
+
+    /// <summary>Gets the diagnostic name of this surface.</summary>
+    string Name { get; }
+
+    /// <summary>Gets the surface width in pixels.</summary>
+    int Width { get; }
+
+    /// <summary>Gets the surface height in pixels.</summary>
+    int Height { get; }
+
+    /// <summary>Gets a monotonically increasing content revision counter incremented whenever pixel data changes.</summary>
+    ulong Version { get; }
+
+    /// <summary>Gets a value indicating whether any pixel region has changed since the last <see cref="ConsumeDirtyRect"/> call.</summary>
+    bool IsDirty { get; }
+
+    /// <summary>Returns a read-only view of the tightly packed RGBA8 pixel buffer (4 bytes per pixel, top-to-bottom).</summary>
+    /// <returns>A read-only byte span of length <c>Width * Height * 4</c>.</returns>
+    ReadOnlySpan<byte> ReadRgba8Pixels();
+
+    /// <summary>Returns the accumulated dirty pixel rectangle and clears the dirty flag.</summary>
+    /// <returns>The union of all dirty rectangles recorded since the previous call, or <see cref="SurfaceDirtyRect.Empty"/> if clean.</returns>
+    SurfaceDirtyRect ConsumeDirtyRect();
+
+    /// <summary>Routes a surface-local pointer event to this surface.</summary>
+    /// <param name="pointerEvent">The pointer event in surface-local pixel coordinates.</param>
+    void HandlePointerEvent(in SurfacePointerEvent pointerEvent);
+}

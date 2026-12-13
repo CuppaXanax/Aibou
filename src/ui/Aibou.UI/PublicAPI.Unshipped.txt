@@ -1,0 +1,166 @@
+#nullable enable
+Aibou.UI.UiAccessibleRole
+Aibou.UI.UiAccessibleRole.Button = 3 -> Aibou.UI.UiAccessibleRole
+Aibou.UI.UiAccessibleRole.None = 0 -> Aibou.UI.UiAccessibleRole
+Aibou.UI.UiAccessibleRole.Panel = 1 -> Aibou.UI.UiAccessibleRole
+Aibou.UI.UiAccessibleRole.Slider = 4 -> Aibou.UI.UiAccessibleRole
+Aibou.UI.UiAccessibleRole.Text = 2 -> Aibou.UI.UiAccessibleRole
+Aibou.UI.UiButton
+Aibou.UI.UiButton.BackgroundColor.get -> Aibou.UI.UiColor
+Aibou.UI.UiButton.BackgroundColor.set -> void
+Aibou.UI.UiButton.Click() -> void
+Aibou.UI.UiButton.Clicked.get -> R3.Observable<R3.Unit>!
+Aibou.UI.UiButton.Dispose() -> void
+Aibou.UI.UiButton.FocusedColor.get -> Aibou.UI.UiColor
+Aibou.UI.UiButton.FocusedColor.set -> void
+Aibou.UI.UiButton.FontScale.get -> int
+Aibou.UI.UiButton.FontScale.set -> void
+Aibou.UI.UiButton.HoverColor.get -> Aibou.UI.UiColor
+Aibou.UI.UiButton.HoverColor.set -> void
+Aibou.UI.UiButton.IsFocused.get -> bool
+Aibou.UI.UiButton.IsHovered.get -> bool
+Aibou.UI.UiButton.IsPressed.get -> bool
+Aibou.UI.UiButton.Label.get -> string!
+Aibou.UI.UiButton.Label.set -> void
+Aibou.UI.UiButton.PressedColor.get -> Aibou.UI.UiColor
+Aibou.UI.UiButton.PressedColor.set -> void
+Aibou.UI.UiButton.TextColor.get -> Aibou.UI.UiColor
+Aibou.UI.UiButton.TextColor.set -> void
+Aibou.UI.UiButton.UiButton() -> void
+Aibou.UI.UiButton.UiButton(string! label) -> void
+Aibou.UI.UiColor
+Aibou.UI.UiColor.A.get -> byte
+Aibou.UI.UiColor.A.init -> void
+Aibou.UI.UiColor.B.get -> byte
+Aibou.UI.UiColor.B.init -> void
+Aibou.UI.UiColor.G.get -> byte
+Aibou.UI.UiColor.G.init -> void
+Aibou.UI.UiColor.R.get -> byte
+Aibou.UI.UiColor.R.init -> void
+Aibou.UI.UiColor.ToRgba8() -> uint
+Aibou.UI.UiColor.UiColor() -> void
+Aibou.UI.UiColor.UiColor(byte R, byte G, byte B, byte A = 255) -> void
+Aibou.UI.UiElement
+Aibou.UI.UiElement.AccessibleLabel.get -> string!
+Aibou.UI.UiElement.AccessibleLabel.set -> void
+Aibou.UI.UiElement.AccessibleRole.get -> Aibou.UI.UiAccessibleRole
+Aibou.UI.UiElement.AccessibleRole.set -> void
+Aibou.UI.UiElement.AddChild(Aibou.UI.UiElement! child) -> void
+Aibou.UI.UiElement.Children.get -> System.Collections.Generic.IReadOnlyList<Aibou.UI.UiElement!>!
+Aibou.UI.UiElement.ClearChildren() -> void
+Aibou.UI.UiElement.FlexDirection.get -> Aibou.UI.UiFlexDirection
+Aibou.UI.UiElement.FlexDirection.set -> void
+Aibou.UI.UiElement.Focusable.get -> bool
+Aibou.UI.UiElement.Focusable.set -> void
+Aibou.UI.UiElement.Gap.get -> float
+Aibou.UI.UiElement.Gap.set -> void
+Aibou.UI.UiElement.Height.get -> float
+Aibou.UI.UiElement.Height.set -> void
+Aibou.UI.UiElement.Id.get -> string!
+Aibou.UI.UiElement.Id.set -> void
+Aibou.UI.UiElement.IsLayoutDirty.get -> bool
+Aibou.UI.UiElement.IsVisualDirty.get -> bool
+Aibou.UI.UiElement.LayoutRect.get -> Aibou.UI.UiRect
+Aibou.UI.UiElement.Margin.get -> Aibou.UI.UiThickness
+Aibou.UI.UiElement.Margin.set -> void
+Aibou.UI.UiElement.MarkLayoutDirty() -> void
+Aibou.UI.UiElement.MarkVisualDirty() -> void
+Aibou.UI.UiElement.Name.get -> string!
+Aibou.UI.UiElement.Name.set -> void
+Aibou.UI.UiElement.Padding.get -> Aibou.UI.UiThickness
+Aibou.UI.UiElement.Padding.set -> void
+Aibou.UI.UiElement.Parent.get -> Aibou.UI.UiElement?
+Aibou.UI.UiElement.RemoveChild(Aibou.UI.UiElement! child) -> bool
+Aibou.UI.UiElement.UiElement() -> void
+Aibou.UI.UiElement.Visible.get -> bool
+Aibou.UI.UiElement.Visible.set -> void
+Aibou.UI.UiElement.Width.get -> float
+Aibou.UI.UiElement.Width.set -> void
+Aibou.UI.UiFlexDirection
+Aibou.UI.UiFlexDirection.Column = 1 -> Aibou.UI.UiFlexDirection
+Aibou.UI.UiFlexDirection.Row = 0 -> Aibou.UI.UiFlexDirection
+Aibou.UI.UiFocusManager
+Aibou.UI.UiFocusManager.ActivateFocused() -> bool
+Aibou.UI.UiFocusManager.Dispose() -> void
+Aibou.UI.UiFocusManager.FocusChanged.get -> R3.Observable<Aibou.UI.UiElement?>!
+Aibou.UI.UiFocusManager.FocusDirection(Aibou.UI.UiElement! root, float dx, float dy) -> Aibou.UI.UiElement?
+Aibou.UI.UiFocusManager.FocusedElement.get -> Aibou.UI.UiElement?
+Aibou.UI.UiFocusManager.FocusNext(Aibou.UI.UiElement! root) -> Aibou.UI.UiElement?
+Aibou.UI.UiFocusManager.FocusPrevious(Aibou.UI.UiElement! root) -> Aibou.UI.UiElement?
+Aibou.UI.UiFocusManager.ProcessActions(Aibou.UI.UiElement! root, Aibou.Input.IInputManager! inputManager, Aibou.Input.InputActionId? confirmAction = null, Aibou.Input.InputActionId? nextAction = null, Aibou.Input.InputActionId? previousAction = null, Aibou.Input.InputActionId? navigateAction = null) -> void
+Aibou.UI.UiFocusManager.ProcessInput(Aibou.UI.UiElement! root, Aibou.Platform.IInputState! input) -> void
+Aibou.UI.UiFocusManager.SetFocus(Aibou.UI.UiElement? element) -> void
+Aibou.UI.UiFocusManager.UiFocusManager() -> void
+Aibou.UI.UiLayoutEngine
+Aibou.UI.UiLayoutEngine.Layout(Aibou.UI.UiElement! root, float viewportWidth, float viewportHeight) -> bool
+Aibou.UI.UiLayoutEngine.UiLayoutEngine() -> void
+Aibou.UI.UiPanel
+Aibou.UI.UiPanel.BackgroundColor.get -> Aibou.UI.UiColor
+Aibou.UI.UiPanel.BackgroundColor.set -> void
+Aibou.UI.UiPanel.BorderColor.get -> Aibou.UI.UiColor
+Aibou.UI.UiPanel.BorderColor.set -> void
+Aibou.UI.UiPanel.BorderWidth.get -> float
+Aibou.UI.UiPanel.BorderWidth.set -> void
+Aibou.UI.UiPanel.UiPanel() -> void
+Aibou.UI.UiRect
+Aibou.UI.UiRect.Bottom.get -> float
+Aibou.UI.UiRect.Contains(float x, float y) -> bool
+Aibou.UI.UiRect.Height.get -> float
+Aibou.UI.UiRect.Height.init -> void
+Aibou.UI.UiRect.IsEmpty.get -> bool
+Aibou.UI.UiRect.Right.get -> float
+Aibou.UI.UiRect.UiRect() -> void
+Aibou.UI.UiRect.UiRect(float X, float Y, float Width, float Height) -> void
+Aibou.UI.UiRect.Width.get -> float
+Aibou.UI.UiRect.Width.init -> void
+Aibou.UI.UiRect.X.get -> float
+Aibou.UI.UiRect.X.init -> void
+Aibou.UI.UiRect.Y.get -> float
+Aibou.UI.UiRect.Y.init -> void
+Aibou.UI.UiSurfaceHost
+Aibou.UI.UiSurfaceHost.ClearColor.get -> Aibou.UI.UiColor
+Aibou.UI.UiSurfaceHost.ClearColor.set -> void
+Aibou.UI.UiSurfaceHost.Dispose() -> void
+Aibou.UI.UiSurfaceHost.FocusManager.get -> Aibou.UI.UiFocusManager!
+Aibou.UI.UiSurfaceHost.Root.get -> Aibou.UI.UiElement!
+Aibou.UI.UiSurfaceHost.Surface.get -> Aibou.Surfaces.PixelSurface!
+Aibou.UI.UiSurfaceHost.UiSurfaceHost(Aibou.Surfaces.SurfaceId surfaceId, string! name, int width, int height, Aibou.UI.UiElement! root) -> void
+Aibou.UI.UiSurfaceHost.UpdateAndRender() -> bool
+Aibou.UI.UiText
+Aibou.UI.UiText.BindText(R3.Observable<string!>! source) -> System.IDisposable!
+Aibou.UI.UiText.FontScale.get -> int
+Aibou.UI.UiText.FontScale.set -> void
+Aibou.UI.UiText.Text.get -> string!
+Aibou.UI.UiText.Text.set -> void
+Aibou.UI.UiText.TextColor.get -> Aibou.UI.UiColor
+Aibou.UI.UiText.TextColor.set -> void
+Aibou.UI.UiText.UiText() -> void
+Aibou.UI.UiText.UiText(string! text) -> void
+Aibou.UI.UiThickness
+Aibou.UI.UiThickness.Bottom.get -> float
+Aibou.UI.UiThickness.Bottom.init -> void
+Aibou.UI.UiThickness.Horizontal.get -> float
+Aibou.UI.UiThickness.Left.get -> float
+Aibou.UI.UiThickness.Left.init -> void
+Aibou.UI.UiThickness.Right.get -> float
+Aibou.UI.UiThickness.Right.init -> void
+Aibou.UI.UiThickness.Top.get -> float
+Aibou.UI.UiThickness.Top.init -> void
+Aibou.UI.UiThickness.UiThickness() -> void
+Aibou.UI.UiThickness.UiThickness(float horizontal, float vertical) -> void
+Aibou.UI.UiThickness.UiThickness(float Left, float Top, float Right, float Bottom) -> void
+Aibou.UI.UiThickness.UiThickness(float uniform) -> void
+Aibou.UI.UiThickness.Vertical.get -> float
+static Aibou.UI.UiColor.Black.get -> Aibou.UI.UiColor
+static Aibou.UI.UiColor.Blue.get -> Aibou.UI.UiColor
+static Aibou.UI.UiColor.DarkGray.get -> Aibou.UI.UiColor
+static Aibou.UI.UiColor.FromRgba8(uint rgba) -> Aibou.UI.UiColor
+static Aibou.UI.UiColor.Gray.get -> Aibou.UI.UiColor
+static Aibou.UI.UiColor.Green.get -> Aibou.UI.UiColor
+static Aibou.UI.UiColor.LightGray.get -> Aibou.UI.UiColor
+static Aibou.UI.UiColor.Red.get -> Aibou.UI.UiColor
+static Aibou.UI.UiColor.Transparent.get -> Aibou.UI.UiColor
+static Aibou.UI.UiColor.White.get -> Aibou.UI.UiColor
+static Aibou.UI.UiColor.Yellow.get -> Aibou.UI.UiColor
+static Aibou.UI.UiRect.Empty.get -> Aibou.UI.UiRect
+static Aibou.UI.UiThickness.Zero.get -> Aibou.UI.UiThickness

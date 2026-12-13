@@ -1,0 +1,17 @@
+#nullable enable
+Aibou.Plugin.Avalonia.AvaloniaHeadlessRuntime
+Aibou.Plugin.Avalonia.AvaloniaSurface
+Aibou.Plugin.Avalonia.AvaloniaSurface.AvaloniaSurface(Aibou.Surfaces.SurfaceId id, string! name, int width, int height, Avalonia.Controls.Control! content) -> void
+Aibou.Plugin.Avalonia.AvaloniaSurface.Content.get -> Avalonia.Controls.Control?
+Aibou.Plugin.Avalonia.AvaloniaSurface.Content.set -> void
+Aibou.Plugin.Avalonia.AvaloniaSurface.Dispose() -> void
+Aibou.Plugin.Avalonia.AvaloniaSurface.RenderFrame() -> void
+Aibou.Plugin.Avalonia.AvaloniaSurface.Window.get -> Avalonia.Controls.Window!
+Aibou.Plugin.Avalonia.AvaloniaSurfaceHost
+Aibou.Plugin.Avalonia.AvaloniaSurfaceHost.AvaloniaSurfaceHost() -> void
+Aibou.Plugin.Avalonia.AvaloniaSurfaceHost.CreateSurface(Aibou.Surfaces.SurfaceId id, string! name, int width, int height, Avalonia.Controls.Control! content) -> Aibou.Plugin.Avalonia.AvaloniaSurface!
+Aibou.Plugin.Avalonia.AvaloniaSurfaceHost.Dispose() -> void
+Aibou.Plugin.Avalonia.AvaloniaSurfaceHost.RenderAll() -> void
+Aibou.Plugin.Avalonia.AvaloniaSurfaceHost.Surfaces.get -> System.Collections.Generic.IReadOnlyList<Aibou.Plugin.Avalonia.AvaloniaSurface!>!
+static Aibou.Plugin.Avalonia.AvaloniaHeadlessRuntime.EnsureInitialized() -> void
+static Aibou.Plugin.Avalonia.AvaloniaHeadlessRuntime.IsInitialized.get -> bool

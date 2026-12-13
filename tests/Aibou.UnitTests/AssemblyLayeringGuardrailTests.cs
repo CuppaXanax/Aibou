@@ -62,8 +62,11 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.Platform"] = ["Aibou.Core"],
         ["Aibou.Platform.Web"] = ["Aibou.Core", "Aibou.Platform"],
         ["Aibou.Platform.Windows"] = ["Aibou.Core", "Aibou.Platform"],
+        ["Aibou.Plugin.Avalonia"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.Input", "Aibou.Platform", "Aibou.Surfaces", "Avalonia", "Avalonia.Headless", "Avalonia.Skia", "Avalonia.Themes.Fluent", "R3"],
         ["Aibou.Plugin.Box2D"] = ["Aibou.Core", "Aibou.Physics", "Aibou.World", "Box2D.NET"],
         ["Aibou.Plugin.Jolt"] = ["Aibou.Core", "Aibou.Physics", "Aibou.World", "JoltPhysicsSharp"],
+        ["Aibou.Surfaces"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.Input", "Aibou.Platform"],
+        ["Aibou.UI"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.Input", "Aibou.Platform", "Aibou.Surfaces", "R3"],
         ["Aibou.Development"] = ["Aibou.Content", "Aibou.Core"],
         ["Aibou.GameTest"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.Input", "Aibou.Platform"],
         ["Aibou.GameTest.World"] = ["Aibou.Abstractions", "Aibou.Content", "Aibou.Core", "Aibou.GameTest", "Aibou.Input", "Aibou.Levels", "Aibou.Networking", "Aibou.Platform", "Aibou.World", "Aibou.World.Networking"],
@@ -136,7 +139,17 @@ public sealed class AssemblyLayeringGuardrailTests
         Assert.DoesNotContain("Aibou.Networking", gameTestClosure);
         Assert.DoesNotContain("Aibou.Rendering", gameTestClosure);
 
-        string[] forbiddenCategoriesForCoreAndGraphics = ["world", "audio", "net", "plugins", "platforms", "dev", "testing"];
+        HashSet<string> surfacesClosure = ComputeClosure(graph, "Aibou.Surfaces");
+        Assert.DoesNotContain("Aibou.World", surfacesClosure);
+        Assert.DoesNotContain("Aibou.Rendering", surfacesClosure);
+        Assert.DoesNotContain("Aibou.Rhi", surfacesClosure);
+
+        HashSet<string> uiClosure = ComputeClosure(graph, "Aibou.UI");
+        Assert.DoesNotContain("Aibou.World", uiClosure);
+        Assert.DoesNotContain("Aibou.Rendering", uiClosure);
+        Assert.DoesNotContain("Aibou.Rhi", uiClosure);
+
+        string[] forbiddenCategoriesForCoreAndGraphics = ["world", "audio", "net", "plugins", "platforms", "dev", "testing", "ui"];
         foreach (var (project, category) in categories)
         {
             if (category is not ("core" or "graphics")) continue;
