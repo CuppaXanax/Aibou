@@ -1967,7 +1967,7 @@ Aibou.Shaders.ShaderBindingAttribute.Space.set -> void
 Aibou.Shaders.ShaderStageKind.Pixel = 1 -> Aibou.Shaders.ShaderStageKind
 Aibou.Shaders.ShaderStageKind.Vertex = 0 -> Aibou.Shaders.ShaderStageKind
 Aibou.Shaders.ShaderTargets
-Aibou.Shaders.ShaderTargets.Both = Aibou.Shaders.ShaderTargets.Hlsl | Aibou.Shaders.ShaderTargets.Wgsl -> Aibou.Shaders.ShaderTargets
+Aibou.Shaders.ShaderTargets.All = Aibou.Shaders.ShaderTargets.Hlsl | Aibou.Shaders.ShaderTargets.Wgsl -> Aibou.Shaders.ShaderTargets
 Aibou.Shaders.ShaderTargets.Hlsl = 1 -> Aibou.Shaders.ShaderTargets
 Aibou.Shaders.ShaderTargets.None = 0 -> Aibou.Shaders.ShaderTargets
 Aibou.Shaders.ShaderTargets.Wgsl = 2 -> Aibou.Shaders.ShaderTargets
@@ -2850,6 +2850,10 @@ static Aibou.Shaders.ShaderMath.Asin(Aibou.Shaders.Float2 x) -> Aibou.Shaders.Fl
 static Aibou.Shaders.ShaderMath.Asin(Aibou.Shaders.Float3 x) -> Aibou.Shaders.Float3
 static Aibou.Shaders.ShaderMath.Asin(Aibou.Shaders.Float4 x) -> Aibou.Shaders.Float4
 static Aibou.Shaders.ShaderMath.Asin(float x) -> float
+static Aibou.Shaders.ShaderMath.WaveActiveCountBits(bool expr) -> uint
+static Aibou.Shaders.ShaderMath.WaveIsFirstLane() -> bool
+static Aibou.Shaders.ShaderMath.WavePrefixCountBits(bool expr) -> uint
+static Aibou.Shaders.ShaderMath.WaveReadLaneFirst(uint value) -> uint
 static Aibou.Shaders.ShaderMath.AsInt(Aibou.Shaders.Float2 x) -> Aibou.Shaders.Int2
 static Aibou.Shaders.ShaderMath.AsInt(Aibou.Shaders.Float3 x) -> Aibou.Shaders.Int3
 static Aibou.Shaders.ShaderMath.AsInt(Aibou.Shaders.Float4 x) -> Aibou.Shaders.Int4

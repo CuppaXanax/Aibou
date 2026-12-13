@@ -6,7 +6,7 @@ namespace Aibou.Shaders;
 /// <remarks>
 /// <para>
 /// By default a shader module produces no output of its own. When a class marked with <see cref="AibouShaderAttribute"/> references
-/// a member of such a module, the generator translates that member into the referencing shader's HLSL and WGSL source.
+/// a member of such a module, the generator translates that member into each referencing shader's selected target languages.
 /// </para>
 /// <para>
 /// When <see cref="LogicalPath"/> is set, the module is a <em>source module</em>: the generator translates
@@ -17,6 +17,10 @@ namespace Aibou.Shaders;
 /// reference members of a source module emit an <c>#include</c> directive with a relative path instead of copying the member.
 /// A source module must be a non-nested <see langword="static"/> <see langword="partial"/> class, because the generator adds
 /// <c>public const string Hlsl</c> and <c>Wgsl</c> fields that contain the generated include files.
+/// </para>
+/// <para>
+/// Referencing shaders control which target languages are emitted. Set <see cref="ShaderTargets.All"/> to request every currently
+/// supported shading language.
 /// </para>
 /// </remarks>
 /// <example>

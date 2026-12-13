@@ -1048,241 +1048,6 @@ public static class EveFleetBenchmarkRunner
         private const int FrameLatency = 3;
         private const int ArgsStride = 20;
 
-        private const string CommonHlsl = """
-        struct ShipInst { float3 Pos; float Radius; float3 Fwd; uint Class; float3 Up; float Tint; };
-        struct OrbitState { float Angle; float AngularSpeed; float OrbitRadius; float Altitude; float3 U; float Tint; float3 V; uint Class; };
-        struct IndirectArgs { uint IndexCount; uint InstanceCount; uint StartIndex; int BaseVertex; uint StartInstance; };
-
-        cbuffer FleetCB : register(b1, space0)
-        {
-            float4x4 ViewProj;
-            float4 Planes[6];
-            float4 CamPosTime;       // xyz camera position, w time (s)
-            float4 SunDirIntensity;  // xyz direction towards the sun, w intensity
-            float4 SunColor;
-            uint4 BucketInfo[16];    // [class * 4 + lod]: x visible base, y index count, z start index, w base vertex (as uint)
-            float4 ClassParams[4];   // x bounding radius
-            uint TotalShips;
-            float DeltaTime;
-            float ProjScaleY;
-            uint Pad0;
-        };
-        """;
-
-        private const string OrbitHlsl = CommonHlsl + """
-
-        RWStructuredBuffer<OrbitState> Orbits : register(u0, space0);
-        RWStructuredBuffer<ShipInst>   Ships  : register(u1, space0);
-
-        [numthreads(64, 1, 1)]
-        void OrbitCS(uint3 dtid : SV_DispatchThreadID)
-        {
-            uint i = dtid.x;
-            if (i >= TotalShips) return;
-            OrbitState o = Orbits[i];
-            const float twoPi = 6.28318530718;
-            float a = o.Angle + o.AngularSpeed * DeltaTime;
-            a -= twoPi * floor(a / twoPi);
-            Orbits[i].Angle = a;
-
-            float s, c;
-            sincos(a, s, c);
-            float3 up = cross(o.V, o.U);
-            ShipInst inst;
-            inst.Pos = (o.U * c + o.V * s) * o.OrbitRadius + up * o.Altitude;
-            inst.Radius = ClassParams[o.Class & 3].x;
-            inst.Fwd = (o.V * c - o.U * s) * (o.AngularSpeed >= 0.0 ? 1.0 : -1.0);
-            inst.Class = o.Class & 3;
-            inst.Up = up;
-            inst.Tint = o.Tint;
-            Ships[i] = inst;
-        }
-        """;
-
-        private const string CullHlsl = CommonHlsl + """
-
-        StructuredBuffer<ShipInst>       Ships   : register(t0, space0);
-        RWStructuredBuffer<uint>         Visible : register(u0, space0);
-        RWStructuredBuffer<IndirectArgs> Args    : register(u1, space0);
-
-        [numthreads(16, 1, 1)]
-        void ClearCS(uint3 dtid : SV_DispatchThreadID)
-        {
-            uint b = dtid.x;
-            if (b >= 16) return;
-            IndirectArgs a;
-            a.IndexCount = BucketInfo[b].y;
-            a.InstanceCount = 0;
-            a.StartIndex = BucketInfo[b].z;
-            a.BaseVertex = asint(BucketInfo[b].w);
-            a.StartInstance = 0;
-            Args[b] = a;
-        }
-
-        [numthreads(64, 1, 1)]
-        void CullCS(uint3 dtid : SV_DispatchThreadID)
-        {
-            uint i = dtid.x;
-            bool visible = i < TotalShips;
-            ShipInst s = Ships[min(i, TotalShips - 1)];
-            [unroll] for (uint p = 0; p < 6; p++)
-            {
-                visible = visible && (dot(Planes[p].xyz, s.Pos) + Planes[p].w >= -s.Radius);
-            }
-
-            uint bucket = 0;
-            if (visible)
-            {
-                float4 clip = mul(float4(s.Pos, 1.0), ViewProj);
-                float projPx = (s.Radius * 2.0 * ProjScaleY) / max(clip.w, 0.01);
-                uint lod = projPx >= 150.0 ? 0u : (projPx >= 50.0 ? 1u : (projPx >= 16.0 ? 2u : 3u));
-                bucket = (s.Class & 3u) * 4u + lod;
-            }
-
-            // Wave-level compaction: one InterlockedAdd per wave per active (class, LOD) bucket.
-            [unroll] for (uint b = 0; b < 16; b++)
-            {
-                bool mine = visible && (bucket == b);
-                uint waveCount = WaveActiveCountBits(mine);
-                if (waveCount == 0) continue;
-                uint lanePrefix = WavePrefixCountBits(mine);
-                uint waveBase = 0;
-                if (WaveIsFirstLane())
-                {
-                    InterlockedAdd(Args[b].InstanceCount, waveCount, waveBase);
-                }
-                waveBase = WaveReadLaneFirst(waveBase);
-                if (mine)
-                {
-                    Visible[BucketInfo[b].x + waveBase + lanePrefix] = i;
-                }
-            }
-        }
-        """;
-
-        private const string DrawHlsl = CommonHlsl + """
-
-        cbuffer DrawCB : register(b0, space0)
-        {
-            uint DrawBucketBase;
-            uint DrawBucketId;
-            uint DrawPad0;
-            uint DrawPad1;
-        };
-
-        StructuredBuffer<ShipInst> Ships   : register(t0, space0);
-        StructuredBuffer<uint>     Visible : register(t1, space0);
-
-        struct VSIn
-        {
-            float3 Pos : POSITION;
-            float3 Nrm : NORMAL;
-            float4 Col : COLOR0;
-            float2 Mr  : TEXCOORD1;
-            uint InstId : SV_InstanceID;
-        };
-
-        struct VSOut
-        {
-            float4 Pos  : SV_Position;
-            float3 WPos : TEXCOORD0;
-            float3 Nrm  : NORMAL;
-            float4 Col  : COLOR0;
-            float3 Mrt  : TEXCOORD1;
-        };
-
-        VSOut ShipVS(VSIn v)
-        {
-            ShipInst s = Ships[Visible[DrawBucketBase + v.InstId]];
-            float3 F = s.Fwd;
-            float3 U = s.Up;
-            float3 R = cross(U, F);
-            float3 wp = R * v.Pos.x + U * v.Pos.y + F * v.Pos.z + s.Pos;
-            VSOut o;
-            o.Pos = mul(float4(wp, 1.0), ViewProj);
-            o.WPos = wp;
-            o.Nrm = R * v.Nrm.x + U * v.Nrm.y + F * v.Nrm.z;
-            o.Col = v.Col;
-            o.Mrt = float3(v.Mr, s.Tint);
-            return o;
-        }
-
-        static const float PI = 3.14159265;
-
-        float D_GGX(float NdH, float a)
-        {
-            float a2 = a * a;
-            float d = NdH * NdH * (a2 - 1.0) + 1.0;
-            return a2 / (PI * d * d);
-        }
-
-        float V_SmithGGX(float NdV, float NdL, float a)
-        {
-            float k = a * 0.5;
-            float gv = NdV / (NdV * (1.0 - k) + k);
-            float gl = NdL / (NdL * (1.0 - k) + k);
-            return gv * gl / max(4.0 * NdV * NdL, 1e-4);
-        }
-
-        float3 F_Schlick(float3 F0, float VdH)
-        {
-            return F0 + (1.0 - F0) * pow(1.0 - VdH, 5.0);
-        }
-
-        float4 ShipPS(VSOut i) : SV_Target0
-        {
-            float nLenSq = dot(i.Nrm, i.Nrm);
-            float3 N = nLenSq > 1e-8 ? i.Nrm * rsqrt(nLenSq) : float3(0.0, 1.0, 0.0);
-            float3 toCam = CamPosTime.xyz - i.WPos;
-            float vLenSq = dot(toCam, toCam);
-            float3 V = vLenSq > 1e-8 ? toCam * rsqrt(vLenSq) : float3(0.0, 0.0, 1.0);
-            float tint = i.Mrt.z;
-
-            if (i.Col.a > 0.5)
-            {
-                // HDR engine core: well above the bloom threshold so thrusters bleed into the bloom chain.
-                float flicker = 0.86 + 0.14 * sin(CamPosTime.w * 31.0 + tint * 97.0);
-                float facing = 0.7 + 0.3 * saturate(dot(N, V));
-                return float4(i.Col.rgb * (i.Col.a * 0.22 * flicker * facing), 1.0);
-            }
-
-            float3 albedo = i.Col.rgb * lerp(0.85, 1.15, tint);
-            float metallic = saturate(i.Mrt.x);
-            float rough = clamp(i.Mrt.y, 0.08, 1.0);
-            float a = rough * rough;
-
-            float3 L = SunDirIntensity.xyz;
-            float3 hv = L + V;
-            float hLenSq = dot(hv, hv);
-            float3 H = hLenSq > 1e-8 ? hv * rsqrt(hLenSq) : N;
-            float NdL = saturate(dot(N, L));
-            float NdV = clamp(dot(N, V), 1e-3, 1.0);
-            float NdH = saturate(dot(N, H));
-            float VdH = saturate(dot(V, H));
-
-            float3 F0 = lerp(float3(0.04, 0.04, 0.04), albedo, metallic);
-            float3 F = F_Schlick(F0, VdH);
-            float3 kd = (1.0 - F) * (1.0 - metallic);
-            float3 sun = SunColor.rgb * SunDirIntensity.w;
-            float3 color = (kd * albedo / PI + D_GGX(NdH, a) * V_SmithGGX(NdV, NdL, a) * F) * sun * NdL;
-
-            // Deep-space hemispherical ambient + analytic environment specular.
-            float3 skyAmb = float3(0.10, 0.13, 0.21);
-            float3 gndAmb = float3(0.035, 0.030, 0.045);
-            float3 amb = lerp(gndAmb, skyAmb, N.y * 0.5 + 0.5);
-            float3 R = reflect(-V, N);
-            float3 env = lerp(gndAmb, skyAmb * 1.8, saturate(R.y * 0.5 + 0.5));
-            float oneMinusNdV = saturate(1.0 - NdV);
-            float3 Fenv = F0 + (max(1.0 - rough, F0) - F0) * pow(oneMinusNdV, 5.0);
-            color += kd * albedo * amb + Fenv * env * (1.0 - rough * 0.6);
-
-            // Cool rim light separating silhouettes from the void.
-            float rim = pow(oneMinusNdV, 4.0);
-            color += rim * float3(0.22, 0.42, 0.85) * 0.5;
-            return float4(max(color, 0.0), 1.0);
-        }
-        """;
-
         [StructLayout(LayoutKind.Sequential)]
         private struct FleetVertex
         {
@@ -1420,13 +1185,13 @@ public static class EveFleetBenchmarkRunner
 
             if (mode == FleetSimMode.GpuResident)
             {
-                var orbitCs = compiler.Compile(new ShaderCompileRequest("FleetOrbit", OrbitHlsl, "OrbitCS", ShaderStage.Compute));
+                var orbitCs = compiler.Compile(new ShaderCompileRequest("FleetOrbit", EveFleetOrbitShader.Hlsl, "OrbitCS", ShaderStage.Compute));
                 _orbitPso = rhi.CreateComputePipeline(new RhiComputePipelineDesc { ComputeShaderBytecode = orbitCs.Bytecode });
             }
-            var clearCs = compiler.Compile(new ShaderCompileRequest("FleetClear", CullHlsl, "ClearCS", ShaderStage.Compute));
-            var cullCs = compiler.Compile(new ShaderCompileRequest("FleetCullWave", CullHlsl, "CullCS", ShaderStage.Compute));
-            var vs = compiler.Compile(new ShaderCompileRequest("FleetShipVS", DrawHlsl, "ShipVS", ShaderStage.Vertex));
-            var ps = compiler.Compile(new ShaderCompileRequest("FleetShipPS", DrawHlsl, "ShipPS", ShaderStage.Pixel));
+            var clearCs = compiler.Compile(new ShaderCompileRequest("FleetClear", EveFleetCullShader.Hlsl, "ClearCS", ShaderStage.Compute));
+            var cullCs = compiler.Compile(new ShaderCompileRequest("FleetCullWave", EveFleetCullShader.Hlsl, "CullCS", ShaderStage.Compute));
+            var vs = compiler.Compile(new ShaderCompileRequest("FleetShipVS", EveFleetDrawShader.Hlsl, "ShipVS", ShaderStage.Vertex));
+            var ps = compiler.Compile(new ShaderCompileRequest("FleetShipPS", EveFleetDrawShader.Hlsl, "ShipPS", ShaderStage.Pixel));
             _clearPso = rhi.CreateComputePipeline(new RhiComputePipelineDesc { ComputeShaderBytecode = clearCs.Bytecode });
             _cullPso = rhi.CreateComputePipeline(new RhiComputePipelineDesc { ComputeShaderBytecode = cullCs.Bytecode });
             _drawPso = rhi.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
@@ -1663,70 +1428,6 @@ public static class EveFleetBenchmarkRunner
     /// </summary>
     private sealed class SpaceBackdropPass(uint width, uint height) : IRenderPass
     {
-        private const string Hlsl = """
-        cbuffer BackdropCB : register(b0, space0)
-        {
-            float4x4 InvViewProj;
-            float4 CamPos;
-        };
-
-        struct VSOut { float4 Pos : SV_Position; float2 Ndc : TEXCOORD0; };
-
-        VSOut BackdropVS(uint id : SV_VertexID)
-        {
-            float2 uv = float2((id << 1) & 2, id & 2);
-            VSOut o;
-            o.Ndc = uv * float2(2.0, -2.0) + float2(-1.0, 1.0);
-            o.Pos = float4(o.Ndc, 1.0, 1.0);
-            return o;
-        }
-
-        float Hash(float3 p)
-        {
-            p = frac(p * 0.3183099 + 0.1);
-            p *= 17.0;
-            return frac(p.x * p.y * p.z * (p.x + p.y + p.z));
-        }
-
-        float Noise(float3 x)
-        {
-            float3 i = floor(x);
-            float3 f = frac(x);
-            f = f * f * (3.0 - 2.0 * f);
-            return lerp(lerp(lerp(Hash(i), Hash(i + float3(1, 0, 0)), f.x),
-                             lerp(Hash(i + float3(0, 1, 0)), Hash(i + float3(1, 1, 0)), f.x), f.y),
-                        lerp(lerp(Hash(i + float3(0, 0, 1)), Hash(i + float3(1, 0, 1)), f.x),
-                             lerp(Hash(i + float3(0, 1, 1)), Hash(i + float3(1, 1, 1)), f.x), f.y), f.z);
-        }
-
-        float4 BackdropPS(VSOut i) : SV_Target0
-        {
-            float4 w = mul(float4(i.Ndc, 1.0, 1.0), InvViewProj);
-            float3 dir = normalize(w.xyz / w.w - CamPos.xyz);
-
-            float n = Noise(dir * 2.3) * 0.55 + Noise(dir * 5.1) * 0.3 + Noise(dir * 11.7) * 0.15;
-            float band = exp(-abs(dir.y - 0.18 * sin(dir.x * 2.7 + dir.z * 1.3)) * 3.5);
-            float neb = smoothstep(0.38, 0.85, n) * band;
-            float3 col = float3(0.004, 0.005, 0.010)
-                       + neb * lerp(float3(0.050, 0.016, 0.070), float3(0.012, 0.040, 0.085), Noise(dir * 3.7));
-
-            const float starScale = 260.0;
-            float3 p = dir * starScale;
-            float3 cell = floor(p);
-            float h = Hash(cell);
-            if (h > 0.985)
-            {
-                float3 jitter = float3(Hash(cell + 1.7), Hash(cell + 3.1), Hash(cell + 5.3)) - 0.5;
-                float3 c = normalize(cell + 0.5 + jitter * 0.7) * starScale;
-                float d = length(p - c);
-                float star = saturate(1.0 - d * 1.6);
-                star = star * star * star * ((h - 0.985) / 0.015) * 5.0;
-                col += star * lerp(float3(0.65, 0.78, 1.0), float3(1.0, 0.86, 0.68), Hash(cell + 9.1));
-            }
-            return float4(col, 1.0);
-        }
-        """;
-
         [StructLayout(LayoutKind.Sequential)]
         private struct BackdropConstants
         {
@@ -1746,8 +1447,8 @@ public static class EveFleetBenchmarkRunner
 
         public void Initialize(IRhiDevice rhi, IShaderCompiler compiler)
         {
-            var vs = compiler.Compile(new ShaderCompileRequest("FleetBackdropVS", Hlsl, "BackdropVS", ShaderStage.Vertex));
-            var ps = compiler.Compile(new ShaderCompileRequest("FleetBackdropPS", Hlsl, "BackdropPS", ShaderStage.Pixel));
+            var vs = compiler.Compile(new ShaderCompileRequest("FleetBackdropVS", EveFleetBackdropShader.Hlsl, "BackdropVS", ShaderStage.Vertex));
+            var ps = compiler.Compile(new ShaderCompileRequest("FleetBackdropPS", EveFleetBackdropShader.Hlsl, "BackdropPS", ShaderStage.Pixel));
             _pso = rhi.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
             {
                 VertexShaderBytecode = vs.Bytecode,

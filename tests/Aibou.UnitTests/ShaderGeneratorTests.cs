@@ -363,7 +363,7 @@ public sealed class ShaderGeneratorTests
     public void GeneratedRegistry_ExposesMigratedEngineShadersWithLegacyPaths()
     {
         Assert.True(GeneratedShaderRegistry.TryGetModule("AibouUi", out GeneratedShaderModule? ui));
-        Assert.Equal(ShaderTargets.Both, ui!.Targets);
+        Assert.Equal(ShaderTargets.All, ui!.Targets);
         Assert.True(ui.TryGetArtifact(ShaderLanguage.Wgsl, out GeneratedShaderArtifact? uiWgsl));
         Assert.Null(uiWgsl.Profile);
         Assert.Equal("Wgsl/Passes/UiOverlay.wgsl", uiWgsl.LogicalPath);

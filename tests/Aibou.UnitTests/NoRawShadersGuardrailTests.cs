@@ -7,12 +7,12 @@ namespace Aibou.UnitTests;
 
 /// <summary>
 /// Permanent guardrail: every engine and sample shader is authored in C# (<c>[AibouShader]</c> / <c>[ShaderModule]</c>), so
-/// <c>src/</c> and <c>samples/</c> must contain no raw shader files, no raw shader code in C# string literals, and no raw
-/// shader code in JavaScript. Raw shaders remain allowed only under <c>tests/</c> (and <c>benchmarks/</c>).
+/// <c>src/</c>, <c>samples/</c>, and <c>benchmarks/</c> must contain no raw shader files, no raw shader code in C# string
+/// literals, and no raw shader code in JavaScript. Raw shaders remain allowed only under <c>tests/</c>.
 /// </summary>
 public sealed partial class NoRawShadersGuardrailTests
 {
-    private static readonly string[] ScannedRoots = ["src", "samples"];
+    private static readonly string[] ScannedRoots = ["src", "samples", "benchmarks"];
 
     private static readonly string[] BannedExtensions = [".hlsl", ".hlsli", ".wgsl", ".wgsli", ".glsl", ".slang", ".fx", ".metal"];
 
@@ -27,7 +27,7 @@ public sealed partial class NoRawShadersGuardrailTests
     ];
 
     [Fact]
-    public void SrcAndSamples_ContainNoRawShaderFiles()
+    public void ScannedRoots_ContainNoRawShaderFiles()
     {
         string root = FindRepoRoot();
         List<string> offenders = EnumerateFiles(root)
@@ -35,11 +35,11 @@ public sealed partial class NoRawShadersGuardrailTests
             .Select(f => Relative(root, f))
             .ToList();
 
-        Assert.True(offenders.Count == 0, "Raw shader files are banned in src/ and samples/; author them in C# instead:" + Environment.NewLine + string.Join(Environment.NewLine, offenders));
+        Assert.True(offenders.Count == 0, "Raw shader files are banned in src/, samples/, and benchmarks/; author them in C# instead:" + Environment.NewLine + string.Join(Environment.NewLine, offenders));
     }
 
     [Fact]
-    public void SrcAndSamples_CSharpStringLiterals_ContainNoRawShaderCode()
+    public void ScannedRoots_CSharpStringLiterals_ContainNoRawShaderCode()
     {
         string root = FindRepoRoot();
         var offenders = new List<string>();
@@ -65,11 +65,11 @@ public sealed partial class NoRawShadersGuardrailTests
         }
 
         Assert.True(scanned > 0, "No C# sources were scanned; the repository root was not resolved correctly.");
-        Assert.True(offenders.Count == 0, "Raw shader code is banned in src/ and samples/ C# string literals; author it in C# with [AibouShader] instead:" + Environment.NewLine + string.Join(Environment.NewLine, offenders));
+        Assert.True(offenders.Count == 0, "Raw shader code is banned in src/, samples/, and benchmarks/ C# string literals; author it in C# with [AibouShader] instead:" + Environment.NewLine + string.Join(Environment.NewLine, offenders));
     }
 
     [Fact]
-    public void SrcAndSamples_JavaScript_ContainsNoRawShaderCode()
+    public void ScannedRoots_JavaScript_ContainsNoRawShaderCode()
     {
         string root = FindRepoRoot();
         var offenders = new List<string>();
@@ -85,7 +85,7 @@ public sealed partial class NoRawShadersGuardrailTests
             }
         }
 
-        Assert.True(offenders.Count == 0, "Raw shader code is banned in src/ and samples/ JavaScript:" + Environment.NewLine + string.Join(Environment.NewLine, offenders));
+        Assert.True(offenders.Count == 0, "Raw shader code is banned in src/, samples/, and benchmarks/ JavaScript:" + Environment.NewLine + string.Join(Environment.NewLine, offenders));
     }
 
     [Fact]
@@ -106,6 +106,7 @@ public sealed partial class NoRawShadersGuardrailTests
         Assert.False(IsExempt("tools/Aibou.Shaders.GeneratorExtras/Foo.cs"));
         Assert.False(IsExempt("src/graphics/Aibou.Rendering/Shaders/Graph/ShaderGraph.cs"));
         Assert.False(IsExempt("samples/Aibou.Samples.ReferenceApp/Program.cs"));
+        Assert.False(IsExempt("benchmarks/Aibou.Benchmarks/Program.cs"));
     }
 
     [Fact]

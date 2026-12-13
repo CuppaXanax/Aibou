@@ -17,199 +17,31 @@ using Aibou.Runtime;
 namespace Aibou.Benchmarks;
 
 /// <summary>
-/// Interactive Direct3D 12 showcase window demonstrating Aibou's data-driven EvaluateSurface material system,
-/// Preetham sky + octahedral IBL, 4-cascade CSM, GTAO, and DDGI probe GI via a raymarched volumetric nebula
-/// and thin-film iridescent crystal orb.
+/// Interactive Direct3D 12 showcase window demonstrating Aibou's C# shader graph material system,
+/// Preetham sky + octahedral IBL, 4-cascade CSM, GTAO, and DDGI probe GI with a procedural emissive orb.
 /// </summary>
 public static class ShaderShowcaseWindowRunner
 {
-    private const string NebulaOrbSurfaceHlsl = """
-    // Procedural 3D value noise + FBM for volumetric raymarching inside the orb
-    float hash31(float3 p)
+    private static ShaderGraph BuildOrbGraph()
     {
-        p = frac(p * 0.1031);
-        p += dot(p, p.yzx + 33.33);
-        return frac((p.x + p.y) * p.z);
+        var g = new ShaderGraphBuilder("Custom/NebulaOrb");
+        Expr<float> time = g.Param("SimTime", 0f);
+        Expr<float> preset = g.Param("Preset", 0f);
+        Expr<Vector2> position = g.WorldPos().Xz;
+        Expr<float> radius = g.Length(position);
+        Expr<float> pulse = 0.5f + 0.5f * g.Sin(time * 1.7f + radius * 5f);
+        Expr<float> ring = g.Pow(2.7182817f, g.Abs(radius - 1.1f) * -8f);
+        Expr<Vector3> nebula = g.Lerp(g.Param("NebulaA", new Vector3(0.18f, 0.04f, 0.62f)), g.Param("NebulaB", new Vector3(0.02f, 0.72f, 1.1f)), pulse);
+        Expr<Vector3> soap = g.Lerp(g.Param("SoapA", new Vector3(0.72f, 0.82f, 1.05f)), g.Param("SoapB", new Vector3(0.12f, 0.78f, 0.82f)), pulse);
+        Expr<Vector3> portal = g.Lerp(g.Param("PortalA", new Vector3(0.04f, 0.72f, 1.25f)), g.Param("PortalB", new Vector3(1.3f, 0.3f, 0.04f)), pulse);
+        Expr<Vector3> geode = g.Lerp(g.Param("GeodeA", new Vector3(0.18f, 0.025f, 0.01f)), g.Param("GeodeB", new Vector3(1.5f, 0.52f, 0.05f)), pulse);
+        Expr<Vector3> color = g.Lerp(nebula, soap, g.Saturate(preset));
+        color = g.Lerp(color, portal, g.Saturate(preset - 1f));
+        color = g.Lerp(color, geode, g.Saturate(preset - 2f));
+        Expr<Vector3> emissive = color * (0.25f + ring * 1.2f);
+        g.Surface(albedo: color, metallic: 0.78f, roughness: 0.12f, emissive: emissive);
+        return g.Build();
     }
-
-    float noise3(float3 p)
-    {
-        float3 i = floor(p);
-        float3 f = frac(p);
-        f = f * f * (3.0 - 2.0 * f);
-
-        float n000 = hash31(i + float3(0, 0, 0));
-        float n100 = hash31(i + float3(1, 0, 0));
-        float n010 = hash31(i + float3(0, 1, 0));
-        float n110 = hash31(i + float3(1, 1, 0));
-        float n001 = hash31(i + float3(0, 0, 1));
-        float n101 = hash31(i + float3(1, 0, 1));
-        float n011 = hash31(i + float3(0, 1, 1));
-        float n111 = hash31(i + float3(1, 1, 1));
-
-        float nx00 = lerp(n000, n100, f.x);
-        float nx10 = lerp(n010, n110, f.x);
-        float nx01 = lerp(n001, n101, f.x);
-        float nx11 = lerp(n011, n111, f.x);
-        float nxy0 = lerp(nx00, nx10, f.y);
-        float nxy1 = lerp(nx01, nx11, f.y);
-        return lerp(nxy0, nxy1, f.z);
-    }
-
-    float fbm3(float3 p)
-    {
-        float v = 0.0;
-        float a = 0.5;
-        for (int k = 0; k < 4; k++)
-        {
-            v += a * noise3(p);
-            p = p * 2.04 + float3(1.7, 9.2, 4.3);
-            a *= 0.5;
-        }
-        return v;
-    }
-
-    float3 rotY(float3 p, float a)
-    {
-        float s = sin(a);
-        float c = cos(a);
-        return float3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z);
-    }
-
-    // Physically inspired spectral thin-film interference (Airy phase shift across RGB wavelengths)
-    float3 thinFilmSpectral(float cosTheta, float thicknessNm)
-    {
-        float nFilm = 1.38;
-        float sinT2 = max(0.0, 1.0 - cosTheta * cosTheta) / (nFilm * nFilm);
-        float cosT = sqrt(max(0.0, 1.0 - sinT2));
-        float opd = 2.0 * nFilm * thicknessNm * cosT;
-        float3 wavelengths = float3(650.0, 532.0, 450.0);
-        float3 phase = 6.2831853 * opd / wavelengths + float3(0.0, 0.5, 1.0);
-        return 0.5 + 0.5 * cos(phase);
-    }
-
-    // Signed distance to a faceted octahedral crystal core
-    float sdOctahedron(float3 p, float s)
-    {
-        p = abs(p);
-        return (p.x + p.y + p.z - s) * 0.57735027;
-    }
-
-    SurfaceOutput EvaluateSurface(SurfaceInput i)
-    {
-        SurfaceOutput s = DefaultSurfaceOutput(i);
-
-        float t = MaterialCustom[0].x;
-        float preset = MaterialCustom[0].y;
-        float orbRadius = max(0.1, MaterialCustom[0].z);
-        float3 orbCenter = MaterialCustom[1].xyz;
-
-        float3 N = normalize(i.WorldNormal);
-        float3 V = normalize(i.ViewDir);
-        float ndv = saturate(dot(N, V));
-        float fresnel = pow(1.0 - ndv, 3.2);
-
-        // Refract view ray into the orb's interior volume
-        float ior = preset > 1.5 && preset < 2.5 ? 1.18 : 1.42;
-        float3 rayDir = normalize(refract(-V, N, 1.0 / ior));
-        float3 localEntry = (i.WorldPos - orbCenter) / orbRadius;
-
-        // Raymarch 26 volumetric slices through the unit sphere interior
-        float3 accum = float3(0.0, 0.0, 0.0);
-        float transmittance = 1.0;
-        const int STEPS = 26;
-        float stepLen = 1.85 / (float)STEPS;
-
-        for (int step = 0; step < STEPS; step++)
-        {
-            float dist = ((float)step + 0.5) * stepLen;
-            float3 p = localEntry + rayDir * dist;
-            float r2 = dot(p, p);
-            if (r2 > 1.02) break;
-
-            float r = sqrt(r2);
-            // Swirl coordinates around Y-axis faster near the center
-            float swirl = t * (preset > 1.5 && preset < 2.5 ? 0.9 : 0.65) + (1.0 - r) * 2.6;
-            float3 q = rotY(p, swirl);
-
-            if (preset < 0.5)
-            {
-                // Preset 0 (Key 1): Cosmic Volumetric Nebula + Glowing Crystal Core
-                float n = fbm3(q * 2.6 + float3(0.0, -t * 0.28, t * 0.18));
-                float filament = pow(saturate(1.0 - abs(n * 2.0 - 1.0)), 3.2);
-                float shellFade = smoothstep(1.0, 0.25, r);
-                float density = filament * shellFade * 0.42;
-
-                float3 nebCol = lerp(float3(0.14, 0.05, 0.55), float3(0.05, 0.78, 1.05), saturate(n * 1.4));
-                nebCol = lerp(nebCol, float3(1.15, 0.22, 0.78), smoothstep(0.55, 0.88, filament));
-
-                // Central glowing faceted octahedron crystal
-                float coreD = sdOctahedron(rotY(p, -t * 1.1), 0.36);
-                float coreGlow = exp(-max(0.0, coreD) * 14.0) * 0.65;
-                float3 coreCol = float3(1.8, 1.45, 2.4) * coreGlow;
-
-                accum += transmittance * (nebCol * density + coreCol * 0.22);
-                transmittance *= exp(-density * 1.6);
-            }
-            else if (preset < 1.5)
-            {
-                // Preset 1 (Key 2): Liquid Soap-Bubble Thin-Film Pearl
-                float n = fbm3(q * 3.1 + float3(t * 0.2, -t * 0.15, 0.0));
-                float swirlBands = 0.5 + 0.5 * sin((p.y * 5.0 + n * 4.5 - t * 1.3));
-                float3 irid = thinFilmSpectral(saturate(ndv + 0.15 * n), 340.0 + 380.0 * swirlBands);
-                float coreGlow = exp(-r * 3.6) * 0.28;
-                accum += transmittance * (irid * (0.045 * smoothstep(1.0, 0.3, r)) + float3(0.95, 0.98, 1.05) * coreGlow * 0.2);
-                transmittance *= 0.96;
-            }
-            else if (preset < 2.5)
-            {
-                // Preset 2 (Key 3): Dual-Tone Portal Event-Horizon Vortex
-                float angle = atan2(q.z, q.x);
-                float spiral = sin(angle * 3.0 + r * 10.0 - t * 3.4);
-                float n = fbm3(q * 3.4 + float3(0.0, t * 0.4, 0.0));
-                float ring = exp(-abs(r - 0.58) * 7.5) * (0.65 + 0.35 * spiral);
-                float3 cyan = float3(0.05, 0.88, 1.65);
-                float3 orange = float3(1.85, 0.52, 0.05);
-                float blend = smoothstep(-0.35, 0.35, p.x + 0.35 * (n - 0.5));
-                float3 plasma = lerp(cyan, orange, blend);
-                float density = (ring * 0.55 + n * 0.18 * smoothstep(1.0, 0.1, r)) * 0.5;
-                accum += transmittance * plasma * density * 1.4;
-                transmittance *= exp(-density * 1.4);
-            }
-            else
-            {
-                // Preset 3 (Key 4): Molten Alien Geode (Obsidian Crust + Deep Magma Veins)
-                float n = fbm3(q * 3.8 + float3(0.0, t * 0.12, 0.0));
-                float crack = pow(saturate(1.0 - abs(n * 2.0 - 1.0)), 4.5);
-                float core = exp(-r * 2.9);
-                float3 magma = lerp(float3(1.4, 0.18, 0.02), float3(2.8, 1.35, 0.22), saturate(crack * 1.4 + core));
-                float density = (crack * 0.55 + core * 0.35) * 0.55;
-                accum += transmittance * magma * density;
-                transmittance *= exp(-density * 1.8);
-            }
-
-            if (transmittance < 0.04) break;
-        }
-
-        // Animated outer thin-film iridescence on the glass shell
-        float filmWave = fbm3(localEntry * 2.2 + float3(t * 0.18, -t * 0.14, t * 0.11));
-        float thicknessNm = preset < 0.5 ? (360.0 + 320.0 * filmWave)
-                          : preset < 1.5 ? (420.0 + 480.0 * filmWave)
-                          : preset < 2.5 ? (300.0 + 260.0 * filmWave)
-                          : (220.0 + 180.0 * filmWave);
-        float3 iridSheen = thinFilmSpectral(ndv, thicknessNm);
-
-        float iridStrength = preset < 1.5 && preset > 0.5 ? 1.35 : 0.68;
-        float3 rimGlow = iridSheen * fresnel * iridStrength;
-
-        // Combine glossy PBR shell (gets real Preetham Sky + Octahedral IBL reflections!) + volumetric emissive interior
-        s.BaseColor = lerp(float3(0.03, 0.04, 0.07), iridSheen * 0.55, fresnel * 0.75 + (preset > 0.5 && preset < 1.5 ? 0.35 : 0.0));
-        s.Metallic = preset > 0.5 && preset < 1.5 ? 0.92 : 0.78;
-        s.Roughness = preset > 2.5 ? 0.16 : 0.06;
-        s.Emissive = accum * 1.55 + rimGlow * 1.25;
-        return s;
-    }
-    """;
 
     // Dark obsidian tiles with glowing concentric energy rings beneath the orb, authored as a C# shader graph and
     // compiled to both HLSL and WGSL by ShaderGraphCompiler.
@@ -268,8 +100,7 @@ public static class ShaderShowcaseWindowRunner
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
 
         // Register custom EvaluateSurface shaders via our new ShaderLibrary + MaterialRegistry
-        renderer.ShaderLibrary!.InMemorySources.SetSource("Surfaces/NebulaOrb.surface.hlsl", NebulaOrbSurfaceHlsl);
-        ShaderAsset orbShader = renderer.ShaderLibrary.RegisterSurfaceShader("Custom/NebulaOrb", "Surfaces/NebulaOrb.surface.hlsl", null, ShadingModelId.Pbr);
+        ShaderAsset orbShader = renderer.ShaderLibrary!.RegisterShaderGraph(BuildOrbGraph(), ShadingModelId.Pbr);
         var orbTemplate = new MaterialTemplate("Custom/NebulaOrb", orbShader, ShadingModelId.Pbr);
         renderer.Materials!.RegisterTemplate(orbTemplate);
 
@@ -343,6 +174,8 @@ public static class ShaderShowcaseWindowRunner
         renderer.Scene.PointLightCount = 1;
 
         var orbInstance = renderer.Materials.Resolve(orbMat, orbAibouMat);
+        orbInstance.Template.TryGetParameterId("SimTime", out MaterialParamId orbTimeParam);
+        orbInstance.Template.TryGetParameterId("Preset", out MaterialParamId orbPresetParam);
         var pedInstance = renderer.Materials.Resolve(pedMat, pedAibouMat);
         pedInstance.Template.TryGetParameterId("SimTime", out MaterialParamId pedTimeParam);
 
@@ -403,8 +236,8 @@ public static class ShaderShowcaseWindowRunner
                 simTime += dt;
 
             // Update custom shader uniforms (0 B steady-state!)
-            orbInstance.CustomData[0] = new Vector4(simTime, preset, 1.45f, 0f);
-            orbInstance.CustomData[1] = new Vector4(orbCenter, 1f);
+            orbInstance.SetScalar(orbTimeParam, simTime);
+            orbInstance.SetScalar(orbPresetParam, preset);
             pedInstance.SetScalar(pedTimeParam, simTime);
 
             // Orbit 4 metallic moons around the orb to show off real CSM shadows + IBL + GI

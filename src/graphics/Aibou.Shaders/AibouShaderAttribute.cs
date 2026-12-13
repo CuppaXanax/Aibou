@@ -3,7 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 namespace Aibou.Shaders;
 
 /// <summary>
-/// Marks a static partial class as an Aibou shader whose methods are translated to HLSL and WGSL at compile time.
+/// Marks a static partial class as an Aibou shader whose methods are translated to the selected shading languages at compile time.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -52,8 +52,8 @@ public sealed class AibouShaderAttribute : Attribute
     /// <summary>
     /// Gets or sets the shading languages to generate.
     /// </summary>
-    /// <value>A bitwise combination of <see cref="ShaderTargets"/> values. The default is <see cref="ShaderTargets.Both"/>.</value>
-    public ShaderTargets Targets { get; set; } = ShaderTargets.Both;
+    /// <value>A bitwise combination of <see cref="ShaderTargets"/> values. The default is <see cref="ShaderTargets.All"/>.</value>
+    public ShaderTargets Targets { get; set; } = ShaderTargets.All;
 
     /// <summary>
     /// Gets or sets the backend-independent virtual path, without a language prefix or extension.

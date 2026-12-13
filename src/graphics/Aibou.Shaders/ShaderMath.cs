@@ -19,6 +19,41 @@ namespace Aibou.Shaders;
 public static class ShaderMath
 {
     /// <summary>
+    /// Counts the lanes in the current wave for which <paramref name="expr"/> is true.
+    /// </summary>
+    /// <param name="expr">The predicate evaluated by each lane.</param>
+    /// <returns>The number of lanes whose predicate is true.</returns>
+    /// <remarks>Translated to the HLSL Shader Model 6.0 intrinsic <c>WaveActiveCountBits(expr)</c>; unavailable in WGSL.</remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static uint WaveActiveCountBits(bool expr) => expr ? 1u : 0u;
+
+    /// <summary>
+    /// Counts the lanes before the current lane in the wave for which <paramref name="expr"/> is true.
+    /// </summary>
+    /// <param name="expr">The predicate evaluated by each lane.</param>
+    /// <returns>The number of preceding lanes whose predicate is true.</returns>
+    /// <remarks>Translated to the HLSL Shader Model 6.0 intrinsic <c>WavePrefixCountBits(expr)</c>; unavailable in WGSL.</remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static uint WavePrefixCountBits(bool expr) => 0u;
+
+    /// <summary>
+    /// Determines whether the current lane is the first lane in its wave.
+    /// </summary>
+    /// <returns><see langword="true"/> when the current lane is first.</returns>
+    /// <remarks>Translated to the HLSL Shader Model 6.0 intrinsic <c>WaveIsFirstLane()</c>; unavailable in WGSL.</remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool WaveIsFirstLane() => true;
+
+    /// <summary>
+    /// Reads a value from the first lane in the current wave.
+    /// </summary>
+    /// <param name="value">The value supplied by the current lane.</param>
+    /// <returns>The first lane's value.</returns>
+    /// <remarks>Translated to the HLSL Shader Model 6.0 intrinsic <c>WaveReadLaneFirst(value)</c>; unavailable in WGSL.</remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static uint WaveReadLaneFirst(uint value) => value;
+
+    /// <summary>
     /// Returns the absolute value of each component.
     /// </summary>
     /// <param name="x">The input value.</param>

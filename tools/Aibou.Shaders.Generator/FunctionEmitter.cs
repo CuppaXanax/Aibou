@@ -1337,10 +1337,34 @@ namespace Aibou.Shaders.Generator
             string name = invocation.TargetMethod.Name;
             IArgumentOperation[] args = SortedArguments(invocation);
             IOperation destination = args[0].Value;
-            if (destination is not IPropertyReferenceOperation { Property.IsIndexer: true, Instance: IFieldReferenceOperation buffer } element
-                || TypeOf(buffer).Kind != ShaderTypeKind.RwStructuredBuffer)
+            IPropertyReferenceOperation? element;
+            IFieldReferenceOperation? buffer;
+            bool isStructMember = false;
+            if (destination is IPropertyReferenceOperation { Property.IsIndexer: true, Instance: IFieldReferenceOperation directBuffer } directElement
+                && TypeOf(directBuffer).Kind == ShaderTypeKind.RwStructuredBuffer)
+            {
+                element = directElement;
+                buffer = directBuffer;
+            }
+            else if (destination is IFieldReferenceOperation
+                {
+                    Instance: IPropertyReferenceOperation { Property.IsIndexer: true, Instance: IFieldReferenceOperation structBuffer } structElement
+                }
+                && TypeOf(structBuffer).Kind == ShaderTypeKind.RwStructuredBuffer)
+            {
+                element = structElement;
+                buffer = structBuffer;
+                isStructMember = true;
+            }
+            else
             {
                 Unsupported("GpuInterlocked destinations must be elements of a GpuRwStructuredBuffer<T> field", invocation);
+                return null;
+            }
+
+            if (isStructMember && IsWgsl)
+            {
+                WgslUnsupported("Atomic operations on structured-buffer members are not supported in WGSL", invocation);
                 return null;
             }
 
@@ -1360,7 +1384,7 @@ namespace Aibou.Shaders.Generator
                 _m.DiscoveredAtomicFields.Add(buffer.Field.OriginalDefinition);
             }
 
-            string destinationText = IndexerText(element, forWrite: true);
+            string destinationText = isStructMember ? Translate(destination) : IndexerText(element, forWrite: true);
             var values = new List<string>();
             IOperation? original = null;
             for (int i = 1; i < args.Length; i++)

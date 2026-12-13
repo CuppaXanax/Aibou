@@ -801,6 +801,17 @@ namespace Aibou.Shaders.Generator
                     }
 
                     return name + "(" + string.Join(", ", values) + ")";
+                case "WaveActiveCountBits":
+                case "WavePrefixCountBits":
+                case "WaveIsFirstLane":
+                case "WaveReadLaneFirst":
+                    if (IsWgsl)
+                    {
+                        _m.WgslUnsupported("Wave intrinsics are not supported in WGSL", invocation.Syntax.GetLocation());
+                        return "error";
+                    }
+
+                    return name + "(" + string.Join(", ", values) + ")";
             }
 
             if (!s_intrinsics.TryGetValue(name, out (string Hlsl, string Wgsl) mapping))

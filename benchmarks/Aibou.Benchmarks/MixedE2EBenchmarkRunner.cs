@@ -274,70 +274,6 @@ public static class MixedE2EBenchmarkRunner
 
     private sealed class GpuDrivenPropsOverlayPass(int instanceCount, uint width, uint height) : IRenderPass
     {
-        private const string Hlsl = """
-        struct PropInst { float4 PosRadius; float4 ColorScale; };
-        struct IndirectArgs { uint IndexCount; uint InstanceCount; uint StartIndex; int BaseVertex; uint StartInstance; };
-
-        cbuffer PropCB : register(b1, space0)
-        {
-            float4x4 ViewProj;
-            uint TotalInstances;
-            uint IndexCount;
-            uint Pad0;
-            uint Pad1;
-        };
-
-        StructuredBuffer<PropInst>       AllProps     : register(t0, space0);
-        RWStructuredBuffer<PropInst>     VisibleProps : register(u0, space0);
-        RWStructuredBuffer<IndirectArgs> DrawArgs     : register(u1, space0);
-
-        [numthreads(64,1,1)]
-        void ClearCS(uint3 id : SV_DispatchThreadID)
-        {
-            if (id.x == 0)
-            {
-                DrawArgs[0].IndexCount = IndexCount;
-                DrawArgs[0].InstanceCount = 0;
-                DrawArgs[0].StartIndex = 0;
-                DrawArgs[0].BaseVertex = 0;
-                DrawArgs[0].StartInstance = 0;
-            }
-        }
-
-        [numthreads(64,1,1)]
-        void CullCS(uint3 id : SV_DispatchThreadID)
-        {
-            if (id.x >= TotalInstances) return;
-            PropInst p = AllProps[id.x];
-            float4 clip = mul(float4(p.PosRadius.xyz, 1.0), ViewProj);
-            float w = clip.w + p.PosRadius.w * 2.0;
-            if (clip.w > -p.PosRadius.w && abs(clip.x) <= w && abs(clip.y) <= w && clip.z >= 0.0 && clip.z <= w)
-            {
-                uint slot;
-                InterlockedAdd(DrawArgs[0].InstanceCount, 1, slot);
-                VisibleProps[slot] = p;
-            }
-        }
-
-        struct VSIn { float3 Pos : POSITION; float3 Norm : NORMAL; float2 UV : TEXCOORD0; float4 Tan : TANGENT; uint4 B : BLENDINDICES0; float4 W : BLENDWEIGHT0; };
-        struct VSOut { float4 Pos : SV_POSITION; float3 Norm : NORMAL0; float3 Col : COLOR0; };
-
-        VSOut PropVS(VSIn v, uint instId : SV_InstanceID)
-        {
-            PropInst p = AllProps[instId];
-            VSOut o;
-            o.Pos = mul(float4(v.Pos * p.ColorScale.w + p.PosRadius.xyz, 1.0), ViewProj);
-            o.Norm = v.Norm;
-            o.Col = p.ColorScale.rgb;
-            return o;
-        }
-
-        float4 PropPS(VSOut i) : SV_TARGET0
-        {
-            float ndl = max(dot(normalize(i.Norm), normalize(float3(0.4, 0.8, 0.5))), 0.2);
-            return float4(i.Col * ndl, 1.0);
-        }
-        """;
 
         [StructLayout(LayoutKind.Sequential)]
         private struct PropCB { public Matrix4x4 ViewProj; public uint TotalInstances; public uint IndexCount; public uint Pad0; public uint Pad1; }
@@ -385,10 +321,10 @@ public static class MixedE2EBenchmarkRunner
             _argsBuf = rhi.CreateBuffer(new RhiBufferDesc(64, RhiBufferUsage.UnorderedAccess | RhiBufferUsage.IndirectArgument, RhiHeapType.Default, 20));
             _cb = rhi.CreateBuffer(new RhiBufferDesc(256, RhiBufferUsage.Constant, RhiHeapType.Upload));
 
-            var clearCs = compiler.Compile(new ShaderCompileRequest("E2EClearCS", Hlsl, "ClearCS", ShaderStage.Compute));
-            var cullCs = compiler.Compile(new ShaderCompileRequest("E2ECullCS", Hlsl, "CullCS", ShaderStage.Compute));
-            var vs = compiler.Compile(new ShaderCompileRequest("E2EPropVS", Hlsl, "PropVS", ShaderStage.Vertex));
-            var ps = compiler.Compile(new ShaderCompileRequest("E2EPropPS", Hlsl, "PropPS", ShaderStage.Pixel));
+            var clearCs = compiler.Compile(new ShaderCompileRequest("E2EClearCS", GpuDrivenPropsShader.Hlsl, "ClearCS", ShaderStage.Compute));
+            var cullCs = compiler.Compile(new ShaderCompileRequest("E2ECullCS", GpuDrivenPropsShader.Hlsl, "CullCS", ShaderStage.Compute));
+            var vs = compiler.Compile(new ShaderCompileRequest("E2EPropVS", GpuDrivenPropsShader.Hlsl, "PropVS", ShaderStage.Vertex));
+            var ps = compiler.Compile(new ShaderCompileRequest("E2EPropPS", GpuDrivenPropsShader.Hlsl, "PropPS", ShaderStage.Pixel));
 
             _clearPso = rhi.CreateComputePipeline(new RhiComputePipelineDesc { ComputeShaderBytecode = clearCs.Bytecode });
             _cullPso = rhi.CreateComputePipeline(new RhiComputePipelineDesc { ComputeShaderBytecode = cullCs.Bytecode });
