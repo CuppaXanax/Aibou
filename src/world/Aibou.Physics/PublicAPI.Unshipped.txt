@@ -154,6 +154,7 @@ Aibou.Physics.IPhysicsWorld2D.MoveKinematic(Aibou.Physics.PhysicsBodyHandle hand
 Aibou.Physics.IPhysicsWorld2D.SetLinearVelocity(Aibou.Physics.PhysicsBodyHandle handle, System.Numerics.Vector2 velocity) -> void
 Aibou.Physics.IPhysicsWorld2D.SetTransform(Aibou.Physics.PhysicsBodyHandle handle, System.Numerics.Vector2 position, float angleRadians) -> void
 Aibou.Physics.IPhysicsWorld2D.Step(float deltaTimeSeconds) -> void
+Aibou.Physics.IPhysicsWorld2D.ShiftOrigin(System.Numerics.Vector2 localShiftDelta) -> void
 Aibou.Physics.IPhysicsWorld2D.TryDequeueContactEvent(out Aibou.Physics.ContactEvent2D evt) -> bool
 Aibou.Physics.IPhysicsWorld2D.TryRaycast(System.Numerics.Vector2 origin, System.Numerics.Vector2 direction, float maxDistance, out Aibou.Physics.RaycastHit2D hit) -> bool
 Aibou.Physics.IPhysicsWorld3D
@@ -204,6 +205,7 @@ Aibou.Physics.IPhysicsWorld3D.SetLayerCollision(byte layerA, byte layerB, bool e
 Aibou.Physics.IPhysicsWorld3D.SetLinearVelocity(Aibou.Physics.PhysicsBodyHandle handle, System.Numerics.Vector3 velocity) -> void
 Aibou.Physics.IPhysicsWorld3D.SetPositionAndRotation(Aibou.Physics.PhysicsBodyHandle handle, System.Numerics.Vector3 position, System.Numerics.Quaternion rotation) -> void
 Aibou.Physics.IPhysicsWorld3D.Step(float deltaTimeSeconds) -> void
+Aibou.Physics.IPhysicsWorld3D.ShiftOrigin(System.Numerics.Vector3 localShiftDelta) -> void
 Aibou.Physics.IPhysicsWorld3D.TryDequeueContactEvent(out Aibou.Physics.ContactEvent3D contactEvent) -> bool
 Aibou.Physics.IPhysicsWorld3D.TryRaycast(System.Numerics.Vector3 origin, System.Numerics.Vector3 direction, float maxDistance, in Aibou.Physics.RaycastFilter3D filter, out Aibou.Physics.RaycastHit3D hit) -> bool
 Aibou.Physics.IPhysicsWorld3D.TryRaycast(System.Numerics.Vector3 origin, System.Numerics.Vector3 direction, float maxDistance, out Aibou.Physics.RaycastHit3D hit) -> bool

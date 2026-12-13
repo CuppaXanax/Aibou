@@ -345,4 +345,59 @@ public sealed class PhysicsIntegrationTests
         Assert.True(finalRot.Y > 0.15f, $"Expected light limb to converge toward +Y target, got {finalRot}");
         Assert.True(finalAngVel.Length() < 5f, $"Expected light limb to settle cleanly without jitter, got {finalAngVel}");
     }
+
+    [Fact]
+    public void JoltPhysicsWorld3D_ShiftOrigin_PreservesVelocitiesSleepStateAndRelativeHeight()
+    {
+        using var physics = new JoltPhysicsWorld3D();
+
+        // Static floor at (2048, -1, 2048) (top surface at y = 0)
+        PhysicsBodyHandle floor = physics.CreateBody(RigidBody3DDesc.StaticBox(new Vector3(2048f, -1f, 2048f), new Vector3(50f, 1f, 50f)));
+        // Dynamic falling sphere above the floor
+        PhysicsBodyHandle ball = physics.CreateBody(RigidBody3DDesc.DynamicSphere(new Vector3(2048f, 10f, 2048f), radius: 0.5f));
+        // Sleeping dynamic box off to the side
+        PhysicsBodyHandle sleeper = physics.CreateBody(RigidBody3DDesc.DynamicBox(new Vector3(2055f, 0.5f, 2048f), new Vector3(0.5f, 0.5f, 0.5f)));
+        physics.DeactivateBody(sleeper);
+        Assert.False(physics.IsAwake(sleeper));
+
+        // Step for 0.5s so the ball builds downward velocity
+        for (int i = 0; i < 30; i++)
+        {
+            physics.Step(1f / 60f);
+        }
+
+        Vector3 ballPosBefore = physics.GetPosition(ball);
+        Vector3 floorPosBefore = physics.GetPosition(floor);
+        Vector3 ballVelBefore = physics.GetLinearVelocity(ball);
+        Vector3 ballAngVelBefore = physics.GetAngularVelocity(ball);
+        float relHeightBefore = ballPosBefore.Y - floorPosBefore.Y;
+        Assert.True(ballVelBefore.Y < -3f, $"Expected falling ball velocity, got {ballVelBefore}");
+
+        var shift = new Vector3(-2048f, 0f, -2048f);
+        physics.ShiftOrigin(shift);
+
+        Vector3 ballPosAfter = physics.GetPosition(ball);
+        Vector3 floorPosAfter = physics.GetPosition(floor);
+        Vector3 ballVelAfter = physics.GetLinearVelocity(ball);
+        Vector3 ballAngVelAfter = physics.GetAngularVelocity(ball);
+        float relHeightAfter = ballPosAfter.Y - floorPosAfter.Y;
+
+        Assert.True(Vector3.Distance(ballPosBefore + shift, ballPosAfter) < 1e-4f);
+        Assert.True(Vector3.Distance(floorPosBefore + shift, floorPosAfter) < 1e-4f);
+        Assert.True(MathF.Abs(relHeightBefore - relHeightAfter) < 1e-4f);
+        Assert.True(Vector3.Distance(ballVelBefore, ballVelAfter) < 1e-5f);
+        Assert.True(Vector3.Distance(ballAngVelBefore, ballAngVelAfter) < 1e-5f);
+        Assert.False(physics.IsAwake(sleeper), "ShiftOrigin must not wake sleeping bodies.");
+
+        // Continue stepping and verify the ball lands cleanly on the shifted static floor near y = 0.5
+        for (int i = 0; i < 150; i++)
+        {
+            physics.Step(1f / 60f);
+        }
+
+        Vector3 finalBallPos = physics.GetPosition(ball);
+        Assert.InRange(finalBallPos.Y, 0.35f, 1.0f);
+        Assert.InRange(finalBallPos.X, -0.5f, 0.5f);
+        Assert.InRange(finalBallPos.Z, -0.5f, 0.5f);
+    }
 }

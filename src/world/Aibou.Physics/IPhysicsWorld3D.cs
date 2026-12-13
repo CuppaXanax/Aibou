@@ -116,4 +116,8 @@ public interface IPhysicsWorld3D : IDisposable
     bool TryRaycast(Vector3 origin, Vector3 direction, float maxDistance, in RaycastFilter3D filter, out RaycastHit3D hit);
     /// <summary>Performs the step operation.</summary>
     void Step(float deltaTimeSeconds);
+    /// <summary>
+    /// Shifts all active bodies and character controllers by <paramref name="localShiftDelta"/> without waking sleeping bodies or altering velocities.
+    /// </summary>
+    void ShiftOrigin(Vector3 localShiftDelta);
 }

@@ -1,3 +1,4 @@
+using System.Numerics;
 using Aibou.Core.Hosting;
 using Aibou.Core.Jobs;
 using Aibou.Core.Math;
@@ -9,7 +10,7 @@ namespace Aibou.World;
 /// Manages entity lifetimes, spatial hierarchies, typed unmanaged component tables, gameplay signals, optional <see cref="Actor"/> scripts, and deterministic simulation tick phases.
 /// Each frame executes in order: signal delivery, <see cref="TickPhase.PrePhysics"/>, fixed-timestep <see cref="TickPhase.FixedPhysics"/>, <see cref="TickPhase.PostPhysics"/>, world-matrix propagation, <see cref="TickPhase.RenderSync"/>, and deferred entity destruction.
 /// </summary>
-public sealed class EntityWorld : IEngineSubsystem
+public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
 {
     private readonly int _maxEntities;
     private readonly TransformStorage? _transforms3D;
@@ -230,6 +231,18 @@ public sealed class EntityWorld : IEngineSubsystem
             _spatial[i].Propagate();
         }
     }
+
+    /// <summary>
+    /// Shifts all active 3D and 2D root entity transforms by <paramref name="localShiftDelta"/> with zero allocations.
+    /// </summary>
+    public void ShiftOrigin(Vector3 localShiftDelta)
+    {
+        _transforms3D?.ShiftOrigin(localShiftDelta);
+        _transforms2D?.ShiftOrigin(new Vector2(localShiftDelta.X, localShiftDelta.Y));
+    }
+
+    /// <inheritdoc />
+    public void OnOriginShifted(Vector3 localShiftDelta, in WorldOrigin newOrigin) => ShiftOrigin(localShiftDelta);
 
     /// <summary>
     /// Attempts to retrieve the <see cref="Actor"/> bound to the specified live entity.

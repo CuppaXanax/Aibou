@@ -295,3 +295,43 @@ static Aibou.Core.Memory.Handle<T>.Invalid.get -> Aibou.Core.Memory.Handle<T>
 static Aibou.Core.Memory.Handle<T>.operator !=(Aibou.Core.Memory.Handle<T> a, Aibou.Core.Memory.Handle<T> b) -> bool
 static Aibou.Core.Memory.Handle<T>.operator ==(Aibou.Core.Memory.Handle<T> a, Aibou.Core.Memory.Handle<T> b) -> bool
 static Aibou.Core.Reload.HotReloadFeature.IsSupported.get -> bool
+Aibou.Core.Math.IWorldOriginShiftListener
+Aibou.Core.Math.IWorldOriginShiftListener.OnOriginShifted(System.Numerics.Vector3 localShiftDelta, in Aibou.Core.Math.WorldOrigin newOrigin) -> void
+Aibou.Core.Math.WorldOrigin
+Aibou.Core.Math.WorldOrigin.Shift(System.Numerics.Vector3 localDelta) -> Aibou.Core.Math.WorldOrigin
+Aibou.Core.Math.WorldOrigin.WorldOrigin() -> void
+Aibou.Core.Math.WorldOrigin.WorldOrigin(double X, double Y, double Z) -> void
+Aibou.Core.Math.WorldOrigin.X.get -> double
+Aibou.Core.Math.WorldOrigin.X.init -> void
+Aibou.Core.Math.WorldOrigin.Y.get -> double
+Aibou.Core.Math.WorldOrigin.Y.init -> void
+Aibou.Core.Math.WorldOrigin.Z.get -> double
+Aibou.Core.Math.WorldOrigin.Z.init -> void
+static Aibou.Core.Math.WorldOrigin.Zero.get -> Aibou.Core.Math.WorldOrigin
+Aibou.Core.Math.WorldOriginController
+Aibou.Core.Math.WorldOriginController.CurrentOrigin.get -> Aibou.Core.Math.WorldOrigin
+Aibou.Core.Math.WorldOriginController.RegisterListener(Aibou.Core.Math.IWorldOriginShiftListener! listener) -> void
+Aibou.Core.Math.WorldOriginController.ShiftCount.get -> long
+Aibou.Core.Math.WorldOriginController.ShiftThreshold.get -> float
+Aibou.Core.Math.WorldOriginController.ShiftThreshold.set -> void
+Aibou.Core.Math.WorldOriginController.TryRecenter(System.Numerics.Vector3 focalLocalPosition, out System.Numerics.Vector3 appliedLocalDelta) -> bool
+Aibou.Core.Math.WorldOriginController.UnregisterListener(Aibou.Core.Math.IWorldOriginShiftListener! listener) -> bool
+Aibou.Core.Math.WorldOriginController.WorldOriginController(float shiftThreshold = 2048, Aibou.Core.Math.WorldOrigin initialOrigin = default(Aibou.Core.Math.WorldOrigin)) -> void
+Aibou.Core.Math.WorldPosition
+Aibou.Core.Math.WorldPosition.ToLocal(in Aibou.Core.Math.WorldOrigin origin) -> System.Numerics.Vector3
+Aibou.Core.Math.WorldPosition.WorldPosition() -> void
+Aibou.Core.Math.WorldPosition.WorldPosition(double X, double Y, double Z) -> void
+Aibou.Core.Math.WorldPosition.X.get -> double
+Aibou.Core.Math.WorldPosition.X.init -> void
+Aibou.Core.Math.WorldPosition.Y.get -> double
+Aibou.Core.Math.WorldPosition.Y.init -> void
+Aibou.Core.Math.WorldPosition.Z.get -> double
+Aibou.Core.Math.WorldPosition.Z.init -> void
+static Aibou.Core.Math.WorldPosition.Distance(in Aibou.Core.Math.WorldPosition left, in Aibou.Core.Math.WorldPosition right) -> double
+static Aibou.Core.Math.WorldPosition.DistanceSquared(in Aibou.Core.Math.WorldPosition left, in Aibou.Core.Math.WorldPosition right) -> double
+static Aibou.Core.Math.WorldPosition.FromLocal(System.Numerics.Vector3 localPosition, in Aibou.Core.Math.WorldOrigin origin) -> Aibou.Core.Math.WorldPosition
+static Aibou.Core.Math.WorldPosition.Zero.get -> Aibou.Core.Math.WorldPosition
+static Aibou.Core.Math.WorldPosition.operator +(Aibou.Core.Math.WorldPosition left, Aibou.Core.Math.WorldPosition right) -> Aibou.Core.Math.WorldPosition
+static Aibou.Core.Math.WorldPosition.operator +(Aibou.Core.Math.WorldPosition left, System.Numerics.Vector3 offset) -> Aibou.Core.Math.WorldPosition
+static Aibou.Core.Math.WorldPosition.operator -(Aibou.Core.Math.WorldPosition left, Aibou.Core.Math.WorldPosition right) -> Aibou.Core.Math.WorldPosition
+static Aibou.Core.Math.WorldPosition.operator -(Aibou.Core.Math.WorldPosition left, System.Numerics.Vector3 offset) -> Aibou.Core.Math.WorldPosition

@@ -209,6 +209,33 @@ public sealed class Transform2DStorage : ISpatialStorage
         }
     }
 
+    /// <summary>
+    /// Shifts all active two-dimensional root entity positions by <paramref name="localShiftDelta"/> and updates cached world matrices with zero allocations.
+    /// </summary>
+    public void ShiftOrigin(Vector2 localShiftDelta)
+    {
+        if (localShiftDelta == Vector2.Zero)
+        {
+            return;
+        }
+
+        int highWater = _registry.HighWaterSlot;
+        for (int i = 0; i < highWater; i++)
+        {
+            if (!_registry.IsSlotActive(i)) continue;
+            if (_parentSlots[i] < 0)
+            {
+                _positions[i] += localShiftDelta;
+            }
+        }
+
+        for (int i = 0; i < highWater; i++)
+        {
+            if (!_registry.IsSlotActive(i)) continue;
+            _worldMatrices[i] = ComputeWorldMatrix(i);
+        }
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private Matrix3x2 ComposeLocalMatrix(int slot) =>
         Matrix3x2.CreateScale(_scales[slot]) *

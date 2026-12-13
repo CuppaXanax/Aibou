@@ -105,6 +105,13 @@ public sealed partial class DimensionAgnostic2DAcceptanceTests
             if ((_tickCounter & 7) == 0) _pendingTrigger = true;
             _positions[2] = new Vector2(MathF.Sin(_tickCounter * 0.05f), 0f);
         }
+        public void ShiftOrigin(Vector2 localShiftDelta)
+        {
+            for (int i = 0; i < _positions.Length; i++)
+            {
+                _positions[i] += localShiftDelta;
+            }
+        }
         public void Dispose() { }
     }
     private sealed class MemoryContentProvider : IContentProvider

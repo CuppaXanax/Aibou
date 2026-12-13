@@ -53,6 +53,7 @@ Aibou.Plugin.Jolt.JoltPhysicsWorld3D.SetLayerCollision(byte layerA, byte layerB,
 Aibou.Plugin.Jolt.JoltPhysicsWorld3D.SetLinearVelocity(Aibou.Physics.PhysicsBodyHandle handle, System.Numerics.Vector3 velocity) -> void
 Aibou.Plugin.Jolt.JoltPhysicsWorld3D.SetPositionAndRotation(Aibou.Physics.PhysicsBodyHandle handle, System.Numerics.Vector3 position, System.Numerics.Quaternion rotation) -> void
 Aibou.Plugin.Jolt.JoltPhysicsWorld3D.Step(float deltaTimeSeconds) -> void
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.ShiftOrigin(System.Numerics.Vector3 localShiftDelta) -> void
 Aibou.Plugin.Jolt.JoltPhysicsWorld3D.TryDequeueContactEvent(out Aibou.Physics.ContactEvent3D contactEvent) -> bool
 Aibou.Plugin.Jolt.JoltPhysicsWorld3D.TryRaycast(System.Numerics.Vector3 origin, System.Numerics.Vector3 direction, float maxDistance, in Aibou.Physics.RaycastFilter3D filter, out Aibou.Physics.RaycastHit3D hit) -> bool
 Aibou.Plugin.Jolt.JoltPhysicsWorld3D.TryRaycast(System.Numerics.Vector3 origin, System.Numerics.Vector3 direction, float maxDistance, out Aibou.Physics.RaycastHit3D hit) -> bool

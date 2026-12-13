@@ -254,6 +254,61 @@ public sealed class RenderScene
     /// <summary>Gets the instances span.</summary>
     public Span<RenderInstance> GetInstancesSpan() => _instances.AsSpan(0, _highWater);
 
+    /// <summary>
+    /// Shifts the scene camera, active multi-view cameras, active render instance transforms, local light positions, and probe GI bounds by <paramref name="localShiftDelta"/> with zero allocations and continuous temporal motion vectors.
+    /// </summary>
+    public void ShiftOrigin(Vector3 localShiftDelta)
+    {
+        if (localShiftDelta == Vector3.Zero)
+        {
+            return;
+        }
+
+        Camera.ShiftOrigin(localShiftDelta);
+
+        int viewCount = System.Math.Min(ViewCount, Views.Length);
+        for (int i = 0; i < viewCount; i++)
+        {
+            ref RenderView view = ref Views[i];
+            view.Position += localShiftDelta;
+            if (view.View != default)
+            {
+                view.View = CameraState.PreMultiplyInverseTranslation(in view.View, localShiftDelta);
+            }
+            if (view.ViewProj != default)
+            {
+                view.ViewProj = CameraState.PreMultiplyInverseTranslation(in view.ViewProj, localShiftDelta);
+            }
+            if (view.PrevViewProj != default)
+            {
+                view.PrevViewProj = CameraState.PreMultiplyInverseTranslation(in view.PrevViewProj, localShiftDelta);
+            }
+        }
+
+        for (int i = 0; i < _highWater; i++)
+        {
+            ref RenderInstance inst = ref _instances[i];
+            if (!inst.Active) continue;
+            inst.WorldMatrix.Translation += localShiftDelta;
+            inst.PreviousWorldMatrix.Translation += localShiftDelta;
+        }
+
+        int pointCount = System.Math.Min(PointLightCount, PointLights.Length);
+        for (int i = 0; i < pointCount; i++)
+        {
+            PointLights[i].Position += localShiftDelta;
+        }
+
+        int spotCount = System.Math.Min(SpotLightCount, SpotLights.Length);
+        for (int i = 0; i < spotCount; i++)
+        {
+            SpotLights[i].Position += localShiftDelta;
+        }
+
+        GiVolume.Min += localShiftDelta;
+        GiVolume.Max += localShiftDelta;
+    }
+
     private bool TryResolveSlot(uint instanceId, out int slot)
     {
         slot = (int)(instanceId & 0xFFFFu);

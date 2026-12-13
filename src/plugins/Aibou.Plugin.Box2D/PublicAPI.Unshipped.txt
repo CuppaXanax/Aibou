@@ -21,5 +21,6 @@ Aibou.Plugin.Box2D.Box2DPhysicsWorld2D.MoveKinematic(Aibou.Physics.PhysicsBodyHa
 Aibou.Plugin.Box2D.Box2DPhysicsWorld2D.SetLinearVelocity(Aibou.Physics.PhysicsBodyHandle handle, System.Numerics.Vector2 velocity) -> void
 Aibou.Plugin.Box2D.Box2DPhysicsWorld2D.SetTransform(Aibou.Physics.PhysicsBodyHandle handle, System.Numerics.Vector2 position, float angleRadians) -> void
 Aibou.Plugin.Box2D.Box2DPhysicsWorld2D.Step(float deltaTimeSeconds) -> void
+Aibou.Plugin.Box2D.Box2DPhysicsWorld2D.ShiftOrigin(System.Numerics.Vector2 localShiftDelta) -> void
 Aibou.Plugin.Box2D.Box2DPhysicsWorld2D.TryDequeueContactEvent(out Aibou.Physics.ContactEvent2D evt) -> bool
 Aibou.Plugin.Box2D.Box2DPhysicsWorld2D.TryRaycast(System.Numerics.Vector2 origin, System.Numerics.Vector2 direction, float maxDistance, out Aibou.Physics.RaycastHit2D hit) -> bool

@@ -168,6 +168,31 @@ public sealed class Box2DPhysicsWorld2D : IPhysicsWorld2D
         b2Body_SetTransform(_bodyIds[slot], new B2Vec2(position.X, position.Y), b2MakeRot(angleRadians));
     }
 
+    /// <inheritdoc />
+    public void ShiftOrigin(Vector2 localShiftDelta)
+    {
+        if (localShiftDelta == Vector2.Zero || _bodyCount == 0)
+        {
+            return;
+        }
+
+        for (int i = 0; i < _active.Length; i++)
+        {
+            if (!_active[i]) continue;
+            B2BodyId bodyId = _bodyIds[i];
+            if (!b2Body_IsValid(bodyId)) continue;
+
+            bool wasAwake = b2Body_IsAwake(bodyId);
+            B2Vec2 pos = b2Body_GetPosition(bodyId);
+            B2Rot rot = b2Body_GetRotation(bodyId);
+            b2Body_SetTransform(bodyId, new B2Vec2(pos.X + localShiftDelta.X, pos.Y + localShiftDelta.Y), rot);
+            if (!wasAwake)
+            {
+                b2Body_SetAwake(bodyId, false);
+            }
+        }
+    }
+
     /// <summary>Performs the move kinematic operation.</summary>
     public void MoveKinematic(PhysicsBodyHandle handle, Vector2 targetPosition, float targetAngleRadians, float deltaTimeSeconds)
     {

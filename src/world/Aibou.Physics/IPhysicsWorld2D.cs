@@ -40,4 +40,8 @@ public interface IPhysicsWorld2D : IDisposable
     void DrainContactEvents();
     /// <summary>Performs the step operation.</summary>
     void Step(float deltaTimeSeconds);
+    /// <summary>
+    /// Shifts all active 2D bodies by <paramref name="localShiftDelta"/> without altering velocities or waking sleeping bodies.
+    /// </summary>
+    void ShiftOrigin(Vector2 localShiftDelta);
 }

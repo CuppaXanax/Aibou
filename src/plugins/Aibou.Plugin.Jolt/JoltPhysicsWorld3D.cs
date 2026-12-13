@@ -510,6 +510,35 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         }
     }
 
+    /// <inheritdoc />
+    public void ShiftOrigin(Vector3 localShiftDelta)
+    {
+        if (localShiftDelta == Vector3.Zero)
+        {
+            return;
+        }
+
+        var bodyInterface = _physicsSystem.BodyInterface;
+        foreach (var kv in _bodies)
+        {
+            BodyID id = kv.Value.ID;
+            Vector3 pos = bodyInterface.GetPosition(id);
+            bodyInterface.SetPosition(id, pos + localShiftDelta, Activation.DontActivate);
+        }
+
+        foreach (var kv in _characters)
+        {
+            JoltCharacterEntry entry = kv.Value;
+            entry.Character.Position += localShiftDelta;
+            if (entry.InnerBodyId != 0 && entry.InnerBodyId != uint.MaxValue)
+            {
+                var innerId = new BodyID(entry.InnerBodyId);
+                Vector3 innerPos = bodyInterface.GetPosition(innerId);
+                bodyInterface.SetPosition(innerId, innerPos + localShiftDelta, Activation.DontActivate);
+            }
+        }
+    }
+
     /// <summary>Gets the linear velocity.</summary>
     public Vector3 GetLinearVelocity(PhysicsBodyHandle handle) =>
         _physicsSystem.BodyInterface.GetLinearVelocity(_bodies[handle.Value].ID);

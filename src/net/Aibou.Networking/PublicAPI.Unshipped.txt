@@ -514,6 +514,7 @@ Aibou.Networking.SpatialInterestGrid.Count.get -> int
 Aibou.Networking.SpatialInterestGrid.MaxObjects.get -> int
 Aibou.Networking.SpatialInterestGrid.QueryRadius(float x, float z, float radius, System.Span<int> results) -> int
 Aibou.Networking.SpatialInterestGrid.Remove(int objectIndex) -> void
+Aibou.Networking.SpatialInterestGrid.ShiftOrigin(float deltaX, float deltaZ) -> void
 Aibou.Networking.SpatialInterestGrid.SpatialInterestGrid(int maxObjects, float cellSize = 64) -> void
 Aibou.Networking.SpatialInterestGrid.TryGetPosition(int objectIndex, out float x, out float z) -> bool
 Aibou.Networking.SpatialInterestGrid.UpdatePosition(int objectIndex, float x, float z) -> void

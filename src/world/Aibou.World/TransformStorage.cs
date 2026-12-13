@@ -255,6 +255,56 @@ public sealed class TransformStorage : ISpatialStorage
     /// <summary>Performs the propagate operation.</summary>
     public void Propagate() => PropagateWorldMatrices();
 
+    /// <summary>
+    /// Shifts all active root entity positions by <paramref name="localShiftDelta"/> and updates cached world matrices so parent-child relative transforms remain exact with zero allocations.
+    /// </summary>
+    public void ShiftOrigin(Vector3 localShiftDelta)
+    {
+        if (localShiftDelta == Vector3.Zero)
+        {
+            return;
+        }
+
+        int highWater = _registry.HighWaterSlot;
+        var worldMats = _worldMatrices;
+        var prevMats = _previousWorldMatrices;
+
+        for (int i = 0; i < highWater; i++)
+        {
+            if (!_registry.IsSlotActive(i)) continue;
+            if (_parentSlots[i] < 0)
+            {
+                _positions[i] += localShiftDelta;
+                if (worldMats is null)
+                {
+                    _flags[i] |= FlagDirty;
+                }
+            }
+        }
+
+        if (worldMats is not null)
+        {
+            for (int i = 0; i < highWater; i++)
+            {
+                if (!_registry.IsSlotActive(i)) continue;
+                if ((_flags[i] & FlagDirty) == 0)
+                {
+                    worldMats[i].Translation += localShiftDelta;
+                }
+                else
+                {
+                    worldMats[i] = ComputeWorldMatrix(i, depth: 0);
+                    _flags[i] = (byte)(_flags[i] & ~FlagDirty);
+                }
+
+                if (prevMats is not null)
+                {
+                    prevMats[i].Translation += localShiftDelta;
+                }
+            }
+        }
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private Matrix4x4 ComposeLocalMatrix(int slot) =>
         Matrix4x4.CreateScale(_scales[slot]) *

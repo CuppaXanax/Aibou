@@ -16,6 +16,7 @@ Aibou.Rendering.CameraState.UnjitteredProjectionMatrix -> System.Numerics.Matrix
 Aibou.Rendering.CameraState.UnjitteredViewProjectionMatrix -> System.Numerics.Matrix4x4
 Aibou.Rendering.CameraState.Up -> System.Numerics.Vector3
 Aibou.Rendering.CameraState.UpdateMatrices(ulong frameIndex, bool enableJitter) -> void
+Aibou.Rendering.CameraState.ShiftOrigin(System.Numerics.Vector3 localShiftDelta) -> void
 Aibou.Rendering.CameraState.ViewMatrix -> System.Numerics.Matrix4x4
 Aibou.Rendering.CameraState.ViewportHeight -> uint
 Aibou.Rendering.CameraState.ViewportWidth -> uint
@@ -518,6 +519,7 @@ Aibou.Rendering.RenderScene.FogColor -> System.Numerics.Vector3
 Aibou.Rendering.RenderScene.FogEnd -> float
 Aibou.Rendering.RenderScene.FogStart -> float
 Aibou.Rendering.RenderScene.GetInstancesSpan() -> System.Span<Aibou.Rendering.RenderInstance>
+Aibou.Rendering.RenderScene.ShiftOrigin(System.Numerics.Vector3 localShiftDelta) -> void
 Aibou.Rendering.RenderScene.GiVolume -> Aibou.Rendering.Lighting.IrradianceVolumeDesc
 Aibou.Rendering.RenderScene.ColorBlindMode -> Aibou.Core.Accessibility.ColorBlindMode
 Aibou.Rendering.RenderScene.ColorBlindStrength -> float

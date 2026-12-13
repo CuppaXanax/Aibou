@@ -260,6 +260,25 @@ public sealed class SpatialInterestGrid
         Count = 0;
     }
 
+    /// <summary>
+    /// Shifts all tracked object XZ positions by (<paramref name="deltaX"/>, <paramref name="deltaZ"/>) and re-buckets moved objects with zero allocations.
+    /// </summary>
+    public void ShiftOrigin(float deltaX, float deltaZ)
+    {
+        if ((deltaX == 0f && deltaZ == 0f) || Count == 0)
+        {
+            return;
+        }
+
+        for (int i = 0; i < MaxObjects; i++)
+        {
+            if (_present[i])
+            {
+                UpdatePosition(i, _posX[i] + deltaX, _posZ[i] + deltaZ);
+            }
+        }
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void Unlink(int objectIndex)
     {

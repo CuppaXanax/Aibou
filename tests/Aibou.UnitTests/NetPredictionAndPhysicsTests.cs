@@ -1310,6 +1310,15 @@ public sealed class NetPredictionAndPhysicsTests
                 }
             }
         }
+        public void ShiftOrigin(Vector3 localShiftDelta)
+        {
+            for (int i = 0; i < _states.Count; i++)
+            {
+                BodyState s = _states[i];
+                s.Position += localShiftDelta;
+                _states[i] = s;
+            }
+        }
         public void Dispose() { }
     }
 }

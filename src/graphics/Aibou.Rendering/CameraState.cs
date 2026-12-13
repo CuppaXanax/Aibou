@@ -100,4 +100,53 @@ public struct CameraState
             PreviousUnjitteredViewProjectionMatrix = UnjitteredViewProjectionMatrix;
         }
     }
+
+    /// <summary>
+    /// Shifts the camera position, target, and current/previous view-projection matrices by <paramref name="localShiftDelta"/> so previous-frame screen projections remain continuous for temporal anti-aliasing and motion blur with zero velocity spikes.
+    /// </summary>
+    public void ShiftOrigin(Vector3 localShiftDelta)
+    {
+        if (localShiftDelta == Vector3.Zero)
+        {
+            return;
+        }
+
+        Position += localShiftDelta;
+        Target += localShiftDelta;
+
+        if (ViewMatrix != default)
+        {
+            ViewMatrix = PreMultiplyInverseTranslation(in ViewMatrix, localShiftDelta);
+        }
+        if (ViewProjectionMatrix != default)
+        {
+            ViewProjectionMatrix = PreMultiplyInverseTranslation(in ViewProjectionMatrix, localShiftDelta);
+        }
+        if (UnjitteredViewProjectionMatrix != default)
+        {
+            UnjitteredViewProjectionMatrix = PreMultiplyInverseTranslation(in UnjitteredViewProjectionMatrix, localShiftDelta);
+        }
+        if (PreviousViewProjectionMatrix != default)
+        {
+            PreviousViewProjectionMatrix = PreMultiplyInverseTranslation(in PreviousViewProjectionMatrix, localShiftDelta);
+        }
+        if (PreviousUnjitteredViewProjectionMatrix != default)
+        {
+            PreviousUnjitteredViewProjectionMatrix = PreMultiplyInverseTranslation(in PreviousUnjitteredViewProjectionMatrix, localShiftDelta);
+        }
+    }
+
+    internal static Matrix4x4 PreMultiplyInverseTranslation(in Matrix4x4 m, Vector3 localShiftDelta)
+    {
+        double dx = -localShiftDelta.X;
+        double dy = -localShiftDelta.Y;
+        double dz = -localShiftDelta.Z;
+
+        Matrix4x4 result = m;
+        result.M41 = (float)(m.M41 + (dx * m.M11) + (dy * m.M21) + (dz * m.M31));
+        result.M42 = (float)(m.M42 + (dx * m.M12) + (dy * m.M22) + (dz * m.M32));
+        result.M43 = (float)(m.M43 + (dx * m.M13) + (dy * m.M23) + (dz * m.M33));
+        result.M44 = (float)(m.M44 + (dx * m.M14) + (dy * m.M24) + (dz * m.M34));
+        return result;
+    }
 }

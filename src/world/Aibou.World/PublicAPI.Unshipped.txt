@@ -248,6 +248,7 @@ Aibou.World.Transform2DStorage.OnAllocated(int slot) -> void
 Aibou.World.Transform2DStorage.OnFreed(int slot) -> void
 Aibou.World.Transform2DStorage.Positions.get -> System.Span<System.Numerics.Vector2>
 Aibou.World.Transform2DStorage.Propagate() -> void
+Aibou.World.Transform2DStorage.ShiftOrigin(System.Numerics.Vector2 localShiftDelta) -> void
 Aibou.World.Transform2DStorage.Rotations.get -> System.Span<float>
 Aibou.World.Transform2DStorage.Scales.get -> System.Span<System.Numerics.Vector2>
 Aibou.World.Transform2DStorage.SetParent(Aibou.World.EntityId child, Aibou.World.EntityId parent) -> void
@@ -276,6 +277,9 @@ Aibou.World.TransformStorage.OnAllocated(int slot) -> void
 Aibou.World.TransformStorage.OnFreed(int slot) -> void
 Aibou.World.TransformStorage.Positions.get -> System.Span<System.Numerics.Vector3>
 Aibou.World.TransformStorage.Propagate() -> void
+Aibou.World.TransformStorage.ShiftOrigin(System.Numerics.Vector3 localShiftDelta) -> void
+Aibou.World.EntityWorld.OnOriginShifted(System.Numerics.Vector3 localShiftDelta, in Aibou.Core.Math.WorldOrigin newOrigin) -> void
+Aibou.World.EntityWorld.ShiftOrigin(System.Numerics.Vector3 localShiftDelta) -> void
 Aibou.World.TransformStorage.PropagateWorldMatrices() -> void
 Aibou.World.TransformStorage.PropagateWorldMatricesRange(int startInclusive, int endExclusive) -> void
 Aibou.World.TransformStorage.Rotations.get -> System.Span<System.Numerics.Quaternion>
