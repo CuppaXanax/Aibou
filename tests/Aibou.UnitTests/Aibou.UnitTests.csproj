@@ -36,5 +36,6 @@
     <ProjectReference Include="..\..\tools\Aibou.Shaders.Generator\Aibou.Shaders.Generator.csproj" />
     <ProjectReference Include="..\..\src\platforms\Aibou.Platform\Aibou.Platform.csproj" />
     <ProjectReference Include="..\..\src\platforms\Aibou.Platform.Web\Aibou.Platform.Web.csproj" />
+    <ProjectReference Include="..\..\src\dev\Aibou.Development\Aibou.Development.csproj" />
   </ItemGroup>
 </Project>

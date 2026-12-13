@@ -1,0 +1,300 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using Aibou.Content;
+using Aibou.Content.Assets;
+using Aibou.Core.Hosting;
+using Aibou.Core.Memory;
+using Aibou.Core.Reload;
+using Aibou.Development;
+using Xunit;
+
+namespace Aibou.UnitTests;
+
+[Collection("AllocationGate")]
+public sealed class DevelopmentHotReloadTests
+{
+    [Fact]
+    public async Task FileSystemChangeSource_DebouncesBurstAndTempRename_IntoSingleAssetChange()
+    {
+        string tempRoot = Path.Combine(Path.GetTempPath(), "aibou-fs-reload-" + Guid.NewGuid().ToString("N"));
+        string texturesDir = Path.Combine(tempRoot, "textures");
+        Directory.CreateDirectory(texturesDir);
+
+        try
+        {
+            using var source = new FileSystemChangeSource(tempRoot, debounceWindow: TimeSpan.FromMilliseconds(80));
+            Assert.True(source.IsWatching);
+
+            string targetPath = Path.Combine(texturesDir, "albedo.png");
+            string tempSavePath = Path.Combine(texturesDir, "albedo.png.tmp");
+
+            // Simulate an editor burst: rapid writes + temp-file write and atomic rename.
+            await File.WriteAllBytesAsync(targetPath, [1, 2, 3, 4]);
+            await File.WriteAllBytesAsync(targetPath, [5, 6, 7, 8]);
+            await File.WriteAllBytesAsync(tempSavePath, [9, 10, 11, 12]);
+            File.Move(tempSavePath, targetPath, overwrite: true);
+
+            // Drain after debounce window elapses; all burst events must collapse into exactly one AssetChange.
+            var changes = new List<AssetChange>();
+            var sw = Stopwatch.StartNew();
+            while (changes.Count == 0 && sw.Elapsed < TimeSpan.FromSeconds(5))
+            {
+                await Task.Delay(25);
+                source.DrainChanges(c => changes.Add(c));
+            }
+
+            // Give any stray trailing OS event a moment to settle and confirm no duplicate fires.
+            await Task.Delay(120);
+            source.DrainChanges(c => changes.Add(c));
+
+            Assert.Single(changes);
+            Assert.Equal(AssetKind.Texture, changes[0].Kind);
+            Assert.Equal("textures/albedo.png", changes[0].Uri);
+
+            // Verify zero allocations when idle.
+            Action<AssetChange> noop = static _ => { };
+            AllocationGate.AssertZeroAllocation(() => source.DrainChanges(noop));
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void FileSystemChangeSource_InfersAssetKinds_AndHandlesMissingDirectoryGracefully()
+    {
+        Assert.Equal(AssetKind.Texture, FileSystemChangeSource.InferAssetKind("textures/hero.png"));
+        Assert.Equal(AssetKind.Texture, FileSystemChangeSource.InferAssetKind("textures/hero.jpg"));
+        Assert.Equal(AssetKind.Texture, FileSystemChangeSource.InferAssetKind("textures/hero.tga"));
+        Assert.Equal(AssetKind.Material, FileSystemChangeSource.InferAssetKind("materials/skin.aiboumat"));
+        Assert.Equal(AssetKind.Material, FileSystemChangeSource.InferAssetKind("materials/skin.json"));
+        Assert.Equal(AssetKind.Model, FileSystemChangeSource.InferAssetKind("models/avatar.glb"));
+        Assert.Equal(AssetKind.Model, FileSystemChangeSource.InferAssetKind("models/avatar.gltf"));
+        Assert.Equal(AssetKind.Model, FileSystemChangeSource.InferAssetKind("models/avatar.vrm"));
+        Assert.Equal(AssetKind.Model, FileSystemChangeSource.InferAssetKind("models/avatar.pmx"));
+        Assert.Equal(AssetKind.Audio, FileSystemChangeSource.InferAssetKind("audio/bgm.wav"));
+        Assert.Equal(AssetKind.Audio, FileSystemChangeSource.InferAssetKind("audio/sfx.ogg"));
+        Assert.Equal(AssetKind.Level, FileSystemChangeSource.InferAssetKind("levels/stage01.aiboulvl"));
+        Assert.Equal(AssetKind.None, FileSystemChangeSource.InferAssetKind("textures/albedo.png.tmp"));
+
+        using var missing = new FileSystemChangeSource(Path.Combine(Path.GetTempPath(), "aibou-nonexistent-" + Guid.NewGuid().ToString("N")));
+        Assert.False(missing.IsWatching);
+        int count = 0;
+        missing.DrainChanges(_ => count++);
+        Assert.Equal(0, count);
+    }
+
+    [Fact]
+    public void MetadataUpdateChangeSource_IncrementsCodeEpoch_AndDrainsAssetKindCode()
+    {
+        var source = new MetadataUpdateChangeSource();
+        long epochBefore = MetadataUpdateChangeSource.CodeEpoch;
+
+        // Idle drain emits nothing and allocates 0 B.
+        var drained = new List<AssetChange>();
+        source.DrainChanges(c => drained.Add(c));
+        Assert.Empty(drained);
+
+        Action<AssetChange> noop = static _ => { };
+        AllocationGate.AssertZeroAllocation(() => source.DrainChanges(noop));
+
+        MetadataUpdateChangeSource.ClearCache(null);
+        MetadataUpdateChangeSource.UpdateApplication(null);
+
+        long epochAfter = MetadataUpdateChangeSource.CodeEpoch;
+        Assert.Equal(epochBefore + 1, epochAfter);
+
+        source.DrainChanges(c => drained.Add(c));
+        Assert.Single(drained);
+        Assert.Equal(AssetKind.Code, drained[0].Kind);
+        Assert.Equal(unchecked((uint)epochAfter), drained[0].AssetId);
+        Assert.Equal(unchecked((uint)epochAfter), drained[0].Version);
+
+        // Subsequent drain without another update emits nothing.
+        drained.Clear();
+        source.DrainChanges(c => drained.Add(c));
+        Assert.Empty(drained);
+    }
+
+    [Fact]
+    public void RemoteAssetRelayProtocol_BinaryRoundTrip_PreservesKindUriAndPayload()
+    {
+        byte[] payload = [0xDE, 0xAD, 0xBE, 0xEF, 0x01, 0x02, 0x03];
+        byte[] frame = RemoteAssetRelayProtocol.Encode(AssetKind.Texture, "textures/hero/albedo.png", payload);
+
+        Assert.True(RemoteAssetRelayProtocol.TryDecode(frame, out AssetKind kind, out string uri, out ReadOnlyMemory<byte> decoded));
+        Assert.Equal(AssetKind.Texture, kind);
+        Assert.Equal("textures/hero/albedo.png", uri);
+        Assert.Equal(payload, decoded.ToArray());
+
+        // Truncated or malformed frames are rejected safely.
+        Assert.False(RemoteAssetRelayProtocol.TryDecode(frame.AsMemory(0, 4), out _, out _, out _));
+        Assert.False(RemoteAssetRelayProtocol.TryDecode(frame.AsMemory(0, frame.Length - 1), out _, out _, out _));
+
+        byte[] invalidKind = (byte[])frame.Clone();
+        invalidKind[0] = 0xFF;
+        Assert.False(RemoteAssetRelayProtocol.TryDecode(invalidKind, out _, out _, out _));
+    }
+
+    [Fact]
+    public async Task RemoteAssetPushServer_ToRemoteChangeSource_EndToEndLoopback_ReloadsContentManager()
+    {
+        int port = GetFreeLoopbackPort();
+        string httpPrefix = $"http://localhost:{port}/aibou-reload/";
+        var wsUri = new Uri($"ws://localhost:{port}/aibou-reload/");
+
+        byte[] texV1 = CreateMinimalBmpRgba(2, 2, 255, 0, 0, 255);
+        byte[] texV2 = CreateMinimalBmpRgba(2, 2, 0, 0, 255, 255);
+
+        var provider = new InMemoryContentProvider();
+        provider.Set("textures/remote_tile.bmp", texV1);
+
+        using var content = new ContentManager(new ContentSystemOptions(), new MemoryBudgetTracker());
+        content.RegisterProvider(provider);
+
+        AssetHandle<AibouTexture> handle = await content.LoadTextureAsync("textures/remote_tile.bmp");
+        Assert.Equal(1u, content.GetTextureVersion(handle));
+
+        using var server = new RemoteAssetPushServer(contentRoot: null, prefix: httpPrefix);
+        server.Start();
+        Assert.True(server.IsListening);
+
+        using var remoteSource = new RemoteChangeSource(wsUri, reconnectDelay: TimeSpan.FromMilliseconds(50));
+        remoteSource.Start();
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        await remoteSource.WaitForConnectedAsync(cts.Token);
+
+        // Wait until the server registers the accepted client.
+        var sw = Stopwatch.StartNew();
+        while (server.ConnectedClientCount == 0 && sw.Elapsed < TimeSpan.FromSeconds(5))
+        {
+            await Task.Delay(10, cts.Token);
+        }
+
+        Assert.Equal(1, server.ConnectedClientCount);
+
+        int pushedCount = await server.PushAssetAsync(AssetKind.Texture, "textures/remote_tile.bmp", texV2, cts.Token);
+        Assert.Equal(1, pushedCount);
+
+        var received = new List<AssetChange>();
+        sw.Restart();
+        while (received.Count == 0 && sw.Elapsed < TimeSpan.FromSeconds(5))
+        {
+            await Task.Delay(10, cts.Token);
+            remoteSource.DrainChanges(c => received.Add(c));
+        }
+
+        Assert.Single(received);
+        Assert.Equal(AssetKind.Texture, received[0].Kind);
+        Assert.Equal("textures/remote_tile.bmp", received[0].Uri);
+        Assert.True(received[0].Payload.HasValue);
+
+        bool staged = await content.ReloadFromBytesAsync(received[0].Uri!, received[0].Payload!.Value, cts.Token);
+        Assert.True(staged);
+        int committed = content.CommitReloads();
+        Assert.Equal(1, committed);
+        Assert.Equal(2u, content.GetTextureVersion(handle));
+
+        Assert.True(content.TryGetTexture(handle, out AibouTexture? reloaded));
+        Assert.NotNull(reloaded);
+        Assert.Equal((byte)0, reloaded!.RgbaPixels[0]);
+        Assert.Equal((byte)0, reloaded.RgbaPixels[1]);
+        Assert.Equal((byte)255, reloaded.RgbaPixels[2]);
+    }
+
+    [Fact]
+    public void ReloadPumpMiddleware_IncursZeroSteadyStateAllocations_WhenIdle()
+    {
+        var sink = new RecordingChangeSink();
+
+        using IAibouHost host = AibouHostBuilder.Create()
+            .AddContentSystem()
+            .AddSingleton<IChangeSink>(sink)
+            .AddDevelopmentHotReload(opts =>
+            {
+                opts.ContentRoot = string.Empty;
+                opts.EnableMetadataUpdates = true;
+            })
+            .Build();
+
+        host.Start();
+
+        AllocationGate.AssertZeroTotalAllocations(() => host.Tick(1.0 / 60.0));
+
+        // Trigger a code metadata update and verify the middleware notifies the sink on the next frame.
+        MetadataUpdateChangeSource.UpdateApplication(null);
+        host.Tick(1.0 / 60.0);
+
+        Assert.Contains(sink.Changes, c => c.Kind == AssetKind.Code);
+    }
+
+    private static int GetFreeLoopbackPort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+        return port;
+    }
+
+    private static byte[] CreateMinimalBmpRgba(int width, int height, byte r, byte g, byte b, byte a)
+    {
+        int pixelBytes = width * height * 4;
+        int fileSize = 54 + pixelBytes;
+        byte[] data = new byte[fileSize];
+
+        data[0] = (byte)'B';
+        data[1] = (byte)'M';
+        BitConverter.TryWriteBytes(data.AsSpan(2, 4), fileSize);
+        BitConverter.TryWriteBytes(data.AsSpan(10, 4), 54);
+        BitConverter.TryWriteBytes(data.AsSpan(14, 4), 40);
+        BitConverter.TryWriteBytes(data.AsSpan(18, 4), width);
+        BitConverter.TryWriteBytes(data.AsSpan(22, 4), -height);
+        BitConverter.TryWriteBytes(data.AsSpan(26, 2), (short)1);
+        BitConverter.TryWriteBytes(data.AsSpan(28, 2), (short)32);
+        BitConverter.TryWriteBytes(data.AsSpan(34, 4), pixelBytes);
+
+        for (int i = 54; i < fileSize; i += 4)
+        {
+            data[i] = b;
+            data[i + 1] = g;
+            data[i + 2] = r;
+            data[i + 3] = a;
+        }
+
+        return data;
+    }
+
+    private sealed class InMemoryContentProvider : IContentProvider
+    {
+        private readonly Dictionary<string, byte[]> _files = new(StringComparer.OrdinalIgnoreCase);
+
+        public string Name => "InMemoryDevReload";
+        public void Set(string uri, byte[] data) => _files[uri.Replace('\\', '/')] = data;
+        public bool CanHandle(string uri) => _files.ContainsKey(uri.Replace('\\', '/'));
+
+        public Task<Stream> OpenReadAsync(string uri, CancellationToken cancellationToken = default)
+        {
+            if (!_files.TryGetValue(uri.Replace('\\', '/'), out byte[]? data))
+            {
+                throw new FileNotFoundException(uri);
+            }
+
+            return Task.FromResult<Stream>(new MemoryStream(data, writable: false));
+        }
+    }
+
+    private sealed class RecordingChangeSink : IChangeSink
+    {
+        public List<AssetChange> Changes { get; } = new();
+
+        public void OnAssetChanged(in AssetChange change) => Changes.Add(change);
+    }
+}

@@ -1,0 +1,55 @@
+#nullable enable
+Aibou.Development.DevelopmentHostExtensions
+static Aibou.Development.DevelopmentHostExtensions.AddDevelopmentHotReload(this Aibou.Core.Hosting.AibouHostBuilder! builder, System.Action<Aibou.Development.DevelopmentHotReloadOptions!>? configure = null) -> Aibou.Core.Hosting.AibouHostBuilder!
+Aibou.Development.DevelopmentHotReloadOptions
+Aibou.Development.DevelopmentHotReloadOptions.ContentRoot.get -> string?
+Aibou.Development.DevelopmentHotReloadOptions.ContentRoot.set -> void
+Aibou.Development.DevelopmentHotReloadOptions.DebounceWindow.get -> System.TimeSpan
+Aibou.Development.DevelopmentHotReloadOptions.DebounceWindow.set -> void
+Aibou.Development.DevelopmentHotReloadOptions.DevelopmentHotReloadOptions() -> void
+Aibou.Development.DevelopmentHotReloadOptions.EnableMetadataUpdates.get -> bool
+Aibou.Development.DevelopmentHotReloadOptions.EnableMetadataUpdates.set -> void
+Aibou.Development.DevelopmentHotReloadOptions.OnReloadError.get -> System.Action<System.Exception!>?
+Aibou.Development.DevelopmentHotReloadOptions.OnReloadError.set -> void
+Aibou.Development.DevelopmentHotReloadOptions.RemoteEndpoint.get -> System.Uri?
+Aibou.Development.DevelopmentHotReloadOptions.RemoteEndpoint.set -> void
+Aibou.Development.DevelopmentHotReloadOptions.RemoteReconnectDelay.get -> System.TimeSpan
+Aibou.Development.DevelopmentHotReloadOptions.RemoteReconnectDelay.set -> void
+Aibou.Development.FileSystemChangeSource
+Aibou.Development.FileSystemChangeSource.ContentRoot.get -> string!
+Aibou.Development.FileSystemChangeSource.Dispose() -> void
+Aibou.Development.FileSystemChangeSource.DrainChanges(System.Action<Aibou.Core.Reload.AssetChange>! onChange) -> void
+Aibou.Development.FileSystemChangeSource.FileSystemChangeSource(string! contentRoot, System.TimeSpan? debounceWindow = null) -> void
+static Aibou.Development.FileSystemChangeSource.InferAssetKind(string? pathOrUri) -> Aibou.Core.Reload.AssetKind
+Aibou.Development.FileSystemChangeSource.IsWatching.get -> bool
+Aibou.Development.MetadataUpdateChangeSource
+static Aibou.Development.MetadataUpdateChangeSource.ClearCache(System.Type![]? updatedTypes) -> void
+static Aibou.Development.MetadataUpdateChangeSource.CodeEpoch.get -> long
+Aibou.Development.MetadataUpdateChangeSource.DrainChanges(System.Action<Aibou.Core.Reload.AssetChange>! onChange) -> void
+Aibou.Development.MetadataUpdateChangeSource.MetadataUpdateChangeSource() -> void
+static Aibou.Development.MetadataUpdateChangeSource.UpdateApplication(System.Type![]? updatedTypes) -> void
+Aibou.Development.ReloadPumpMiddleware
+Aibou.Development.ReloadPumpMiddleware.Invoke(Aibou.Core.Hosting.FrameContext! context, Aibou.Core.Hosting.FrameDelegate! next) -> void
+Aibou.Development.ReloadPumpMiddleware.ReloadPumpMiddleware(System.Collections.Generic.IReadOnlyList<Aibou.Core.Reload.IChangeSource!>! sources, Aibou.Content.IContentManager? contentManager = null, System.Collections.Generic.IReadOnlyList<Aibou.Core.Reload.IChangeSink!>? sinks = null, System.Action<System.Exception!>? onError = null) -> void
+Aibou.Development.RemoteAssetPushServer
+Aibou.Development.RemoteAssetPushServer.ConnectedClientCount.get -> int
+Aibou.Development.RemoteAssetPushServer.Dispose() -> void
+Aibou.Development.RemoteAssetPushServer.IsListening.get -> bool
+Aibou.Development.RemoteAssetPushServer.Prefix.get -> string!
+Aibou.Development.RemoteAssetPushServer.PushAssetAsync(Aibou.Core.Reload.AssetKind kind, string! uri, System.ReadOnlyMemory<byte> payload, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+Aibou.Development.RemoteAssetPushServer.RemoteAssetPushServer(string? contentRoot = null, string! prefix = "http://localhost:5179/aibou-reload/", System.TimeSpan? debounceWindow = null, System.TimeSpan? pollInterval = null) -> void
+Aibou.Development.RemoteAssetPushServer.Start() -> void
+Aibou.Development.RemoteAssetRelayProtocol
+static Aibou.Development.RemoteAssetRelayProtocol.Encode(Aibou.Core.Reload.AssetKind kind, string! uri, System.ReadOnlySpan<byte> payload) -> byte[]!
+const Aibou.Development.RemoteAssetRelayProtocol.MaxPayloadByteLength = 67108864 -> int
+const Aibou.Development.RemoteAssetRelayProtocol.MaxUriByteLength = 4096 -> int
+static Aibou.Development.RemoteAssetRelayProtocol.TryDecode(System.ReadOnlyMemory<byte> frame, out Aibou.Core.Reload.AssetKind kind, out string! uri, out System.ReadOnlyMemory<byte> payload) -> bool
+static Aibou.Development.RemoteAssetRelayProtocol.TryEncode(Aibou.Core.Reload.AssetKind kind, string! uri, System.ReadOnlySpan<byte> payload, System.Span<byte> destination, out int bytesWritten) -> bool
+Aibou.Development.RemoteChangeSource
+Aibou.Development.RemoteChangeSource.Dispose() -> void
+Aibou.Development.RemoteChangeSource.DrainChanges(System.Action<Aibou.Core.Reload.AssetChange>! onChange) -> void
+Aibou.Development.RemoteChangeSource.Endpoint.get -> System.Uri!
+Aibou.Development.RemoteChangeSource.IsConnected.get -> bool
+Aibou.Development.RemoteChangeSource.RemoteChangeSource(System.Uri! endpoint, System.TimeSpan? reconnectDelay = null) -> void
+Aibou.Development.RemoteChangeSource.Start() -> void
+Aibou.Development.RemoteChangeSource.WaitForConnectedAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!

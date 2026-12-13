@@ -1,0 +1,473 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.WebSockets;
+using Aibou.Core.Reload;
+
+namespace Aibou.Development;
+
+/// <summary>
+/// Hosts a lightweight WebSocket asset push server on the development PC that watches local content files
+/// via <see cref="FileSystemChangeSource"/> and broadcasts binary <see cref="RemoteAssetRelayProtocol"/> frames
+/// to connected remote devices (console dev kits, mobile/XR headsets, and browser clients).
+/// </summary>
+public sealed class RemoteAssetPushServer : IDisposable
+{
+    private static readonly TimeSpan DefaultPollInterval = TimeSpan.FromMilliseconds(50);
+
+    private readonly string? _contentRoot;
+    private readonly TimeSpan? _debounceWindow;
+    private readonly TimeSpan _pollInterval;
+    private readonly ConcurrentDictionary<int, ClientConnection> _clients = new();
+    private readonly object _stateLock = new();
+    private HttpListener? _listener;
+    private FileSystemChangeSource? _watcher;
+    private CancellationTokenSource? _cts;
+    private Task? _acceptLoopTask;
+    private Task? _watchLoopTask;
+    private int _nextClientId;
+    private bool _disposed;
+
+    /// <summary>
+    /// Gets the HTTP listener prefix bound by this server (for example <c>http://localhost:5179/aibou-reload/</c>).
+    /// </summary>
+    public string Prefix { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether the server is actively listening for WebSocket connections.
+    /// </summary>
+    public bool IsListening => _listener is { IsListening: true } && !_disposed;
+
+    /// <summary>
+    /// Gets the number of currently connected remote WebSocket clients.
+    /// </summary>
+    public int ConnectedClientCount => _clients.Count;
+
+    /// <summary>
+    /// Initializes a new instance of <see cref="RemoteAssetPushServer"/>.
+    /// </summary>
+    /// <param name="contentRoot">Optional local content directory to watch and push automatically on file edits.</param>
+    /// <param name="prefix">The HTTP listener URI prefix ending with <c>'/'</c>. Defaults to <c>http://localhost:5179/aibou-reload/</c>.</param>
+    /// <param name="debounceWindow">Optional debounce window for local filesystem events.</param>
+    /// <param name="pollInterval">Optional polling interval for draining local filesystem events. Defaults to 50 ms.</param>
+    public RemoteAssetPushServer(
+        string? contentRoot = null,
+        string prefix = "http://localhost:5179/aibou-reload/",
+        TimeSpan? debounceWindow = null,
+        TimeSpan? pollInterval = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(prefix);
+
+        TimeSpan effectivePoll = pollInterval ?? DefaultPollInterval;
+        if (effectivePoll <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(pollInterval), "Poll interval must be positive.");
+        }
+
+        _contentRoot = string.IsNullOrWhiteSpace(contentRoot) ? null : Path.GetFullPath(contentRoot);
+        _debounceWindow = debounceWindow;
+        _pollInterval = effectivePoll;
+        Prefix = prefix[^1] == '/' ? prefix : prefix + "/";
+    }
+
+    /// <summary>
+    /// Starts listening for incoming WebSocket connections and watching <c>contentRoot</c> when configured.
+    /// </summary>
+    public void Start()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        if (OperatingSystem.IsBrowser())
+        {
+            throw new PlatformNotSupportedException("RemoteAssetPushServer cannot listen on browser platforms.");
+        }
+
+        lock (_stateLock)
+        {
+            if (_listener is not null)
+            {
+                return;
+            }
+
+            var cts = new CancellationTokenSource();
+            var listener = new HttpListener();
+            listener.Prefixes.Add(Prefix);
+            listener.Start();
+
+            _cts = cts;
+            _listener = listener;
+            _acceptLoopTask = Task.Run(() => AcceptLoopAsync(listener, cts.Token), cts.Token);
+
+            if (!string.IsNullOrEmpty(_contentRoot) && Directory.Exists(_contentRoot))
+            {
+                var watcher = new FileSystemChangeSource(_contentRoot, _debounceWindow);
+                _watcher = watcher;
+                _watchLoopTask = Task.Run(() => WatchLoopAsync(watcher, _contentRoot, cts.Token), cts.Token);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Encodes and broadcasts a modified asset payload to all connected remote clients.
+    /// </summary>
+    /// <param name="kind">The category of the changed asset.</param>
+    /// <param name="uri">The normalized logical asset URI.</param>
+    /// <param name="payload">The raw asset bytes to deliver.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The number of connected clients to which the frame was successfully sent.</returns>
+    public async Task<int> PushAssetAsync(
+        AssetKind kind,
+        string uri,
+        ReadOnlyMemory<byte> payload,
+        CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentException.ThrowIfNullOrWhiteSpace(uri);
+
+        byte[] frame = RemoteAssetRelayProtocol.Encode(kind, uri, payload.Span);
+        int delivered = 0;
+
+        foreach (KeyValuePair<int, ClientConnection> entry in _clients)
+        {
+            ClientConnection client = entry.Value;
+            if (client.Socket.State != WebSocketState.Open)
+            {
+                RemoveClient(entry.Key);
+                continue;
+            }
+
+            bool sent = await client.TrySendAsync(frame, cancellationToken).ConfigureAwait(false);
+            if (sent)
+            {
+                delivered++;
+            }
+            else
+            {
+                RemoveClient(entry.Key);
+            }
+        }
+
+        return delivered;
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+
+        CancellationTokenSource? cts;
+        HttpListener? listener;
+        FileSystemChangeSource? watcher;
+
+        lock (_stateLock)
+        {
+            cts = _cts;
+            listener = _listener;
+            watcher = _watcher;
+            _cts = null;
+            _listener = null;
+            _watcher = null;
+        }
+
+        try
+        {
+            cts?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+
+        if (listener is not null)
+        {
+            try
+            {
+                listener.Stop();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+            catch (HttpListenerException)
+            {
+            }
+
+            listener.Close();
+        }
+
+        watcher?.Dispose();
+
+        foreach (KeyValuePair<int, ClientConnection> entry in _clients)
+        {
+            if (_clients.TryRemove(entry.Key, out ClientConnection? client))
+            {
+                client.Dispose();
+            }
+        }
+
+        WaitQuietly(_acceptLoopTask);
+        WaitQuietly(_watchLoopTask);
+        cts?.Dispose();
+    }
+
+    private async Task AcceptLoopAsync(HttpListener listener, CancellationToken cancellationToken)
+    {
+        while (!cancellationToken.IsCancellationRequested && listener.IsListening)
+        {
+            HttpListenerContext context;
+            try
+            {
+                context = await listener.GetContextAsync().ConfigureAwait(false);
+            }
+            catch (HttpListenerException)
+            {
+                break;
+            }
+            catch (ObjectDisposedException)
+            {
+                break;
+            }
+
+            if (!context.Request.IsWebSocketRequest)
+            {
+                context.Response.StatusCode = (int)HttpStatusCode.BadRequest;
+                context.Response.Close();
+                continue;
+            }
+
+            try
+            {
+                HttpListenerWebSocketContext wsContext = await context.AcceptWebSocketAsync(subProtocol: null).ConfigureAwait(false);
+                int id = Interlocked.Increment(ref _nextClientId);
+                var client = new ClientConnection(wsContext.WebSocket);
+                _clients[id] = client;
+                _ = Task.Run(() => MonitorClientDisconnectAsync(id, client, cancellationToken), cancellationToken);
+            }
+            catch (WebSocketException)
+            {
+                context.Response.StatusCode = (int)HttpStatusCode.InternalServerError;
+                context.Response.Close();
+            }
+            catch (HttpListenerException)
+            {
+            }
+        }
+    }
+
+    private async Task MonitorClientDisconnectAsync(int clientId, ClientConnection client, CancellationToken cancellationToken)
+    {
+        byte[] buffer = new byte[256];
+        try
+        {
+            while (!cancellationToken.IsCancellationRequested && client.Socket.State == WebSocketState.Open)
+            {
+                WebSocketReceiveResult result = await client.Socket
+                    .ReceiveAsync(new ArraySegment<byte>(buffer), cancellationToken)
+                    .ConfigureAwait(false);
+                if (result.MessageType == WebSocketMessageType.Close)
+                {
+                    break;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (WebSocketException)
+        {
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+        finally
+        {
+            RemoveClient(clientId);
+        }
+    }
+
+    private async Task WatchLoopAsync(FileSystemChangeSource watcher, string contentRoot, CancellationToken cancellationToken)
+    {
+        var pendingChanges = new List<AssetChange>();
+        Action<AssetChange> collect = change => pendingChanges.Add(change);
+
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                await Task.Delay(_pollInterval, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+
+            pendingChanges.Clear();
+            watcher.DrainChanges(collect);
+
+            for (int i = 0; i < pendingChanges.Count; i++)
+            {
+                AssetChange change = pendingChanges[i];
+                if (string.IsNullOrWhiteSpace(change.Uri) || _clients.IsEmpty)
+                {
+                    continue;
+                }
+
+                string fullPath = Path.Combine(contentRoot, change.Uri.Replace('/', Path.DirectorySeparatorChar));
+                byte[]? bytes = await TryReadFileBytesWithRetryAsync(fullPath, cancellationToken).ConfigureAwait(false);
+                if (bytes is not null)
+                {
+                    await PushAssetAsync(change.Kind, change.Uri, bytes, cancellationToken).ConfigureAwait(false);
+                }
+            }
+        }
+    }
+
+    private static async Task<byte[]?> TryReadFileBytesWithRetryAsync(string fullPath, CancellationToken cancellationToken)
+    {
+        for (int attempt = 0; attempt < 5; attempt++)
+        {
+            if (cancellationToken.IsCancellationRequested || !File.Exists(fullPath))
+            {
+                return null;
+            }
+
+            try
+            {
+                await using var stream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                byte[] data = new byte[stream.Length];
+                int offset = 0;
+                while (offset < data.Length)
+                {
+                    int read = await stream.ReadAsync(data.AsMemory(offset, data.Length - offset), cancellationToken).ConfigureAwait(false);
+                    if (read == 0)
+                    {
+                        break;
+                    }
+
+                    offset += read;
+                }
+
+                return offset == data.Length ? data : data[..offset];
+            }
+            catch (IOException)
+            {
+                try
+                {
+                    await Task.Delay(15, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    return null;
+                }
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+
+        return null;
+    }
+
+    private void RemoveClient(int clientId)
+    {
+        if (_clients.TryRemove(clientId, out ClientConnection? client))
+        {
+            client.Dispose();
+        }
+    }
+
+    private static void WaitQuietly(Task? task)
+    {
+        if (task is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _ = task.Wait(TimeSpan.FromMilliseconds(250));
+        }
+        catch (AggregateException)
+        {
+        }
+    }
+
+    private sealed class ClientConnection : IDisposable
+    {
+        private readonly SemaphoreSlim _sendLock = new(1, 1);
+        private bool _disposed;
+
+        public WebSocket Socket { get; }
+
+        public ClientConnection(WebSocket socket)
+        {
+            Socket = socket;
+        }
+
+        public async Task<bool> TrySendAsync(byte[] frame, CancellationToken cancellationToken)
+        {
+            if (_disposed)
+            {
+                return false;
+            }
+
+            try
+            {
+                await _sendLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    if (_disposed || Socket.State != WebSocketState.Open)
+                    {
+                        return false;
+                    }
+
+                    await Socket.SendAsync(
+                        new ArraySegment<byte>(frame),
+                        WebSocketMessageType.Binary,
+                        endOfMessage: true,
+                        cancellationToken).ConfigureAwait(false);
+                    return true;
+                }
+                finally
+                {
+                    _sendLock.Release();
+                }
+            }
+            catch (WebSocketException)
+            {
+                return false;
+            }
+            catch (ObjectDisposedException)
+            {
+                return false;
+            }
+            catch (OperationCanceledException)
+            {
+                return false;
+            }
+        }
+
+        public void Dispose()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            try
+            {
+                Socket.Abort();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+
+            Socket.Dispose();
+            _sendLock.Dispose();
+        }
+    }
+}

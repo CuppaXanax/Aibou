@@ -58,6 +58,7 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.Platform.Windows"] = ["Aibou.Core", "Aibou.Platform"],
         ["Aibou.Plugin.Box2D"] = ["Aibou.Core", "Aibou.Physics", "Aibou.World", "Box2D.NET"],
         ["Aibou.Plugin.Jolt"] = ["Aibou.Core", "Aibou.Physics", "Aibou.World", "JoltPhysicsSharp"],
+        ["Aibou.Development"] = ["Aibou.Content", "Aibou.Core"],
     };
 
     [Fact]
@@ -109,7 +110,7 @@ public sealed class AssemblyLayeringGuardrailTests
         Assert.DoesNotContain("Aibou.Rhi", levelsClosure);
         Assert.DoesNotContain("Aibou.Animation", levelsClosure);
 
-        string[] forbiddenCategoriesForCoreAndGraphics = ["world", "audio", "plugins", "platforms"];
+        string[] forbiddenCategoriesForCoreAndGraphics = ["world", "audio", "plugins", "platforms", "dev"];
         foreach (var (project, category) in categories)
         {
             if (category is not ("core" or "graphics")) continue;
@@ -124,12 +125,23 @@ public sealed class AssemblyLayeringGuardrailTests
             }
         }
 
+        // No runtime/shipping library under src/ may ever reference the dev-only Aibou.Development assembly.
+        foreach (string project in graph.Keys)
+        {
+            if (string.Equals(project, "Aibou.Development", StringComparison.Ordinal))
+                continue;
+
+            HashSet<string> closure = ComputeClosure(graph, project);
+            Assert.DoesNotContain("Aibou.Development", closure);
+        }
+
         string webDemoCsproj = Path.Combine(repoRoot, "samples", "Aibou.Samples.WebDemo", "Aibou.Samples.WebDemo.csproj");
         if (File.Exists(webDemoCsproj))
         {
             graph["Aibou.Samples.WebDemo"] = ParseCsprojDependencies(webDemoCsproj);
             HashSet<string> webDemoClosure = ComputeClosure(graph, "Aibou.Samples.WebDemo");
             Assert.DoesNotContain("Aibou.Rendering", webDemoClosure);
+            Assert.DoesNotContain("Aibou.Development", webDemoClosure);
 
             // The WebDemo authors its fallback WGSL in C#; the shader DSL must stay free of renderer dependencies.
             Assert.Empty(ComputeClosure(graph, "Aibou.Shaders"));

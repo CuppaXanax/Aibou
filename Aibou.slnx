@@ -39,6 +39,9 @@
     <Project Path="src/platforms/Aibou.Platform.Windows/Aibou.Platform.Windows.csproj" />
     <Project Path="src/platforms/Aibou.Platform.Web/Aibou.Platform.Web.csproj" />
   </Folder>
+  <Folder Name="/src/dev/">
+    <Project Path="src/dev/Aibou.Development/Aibou.Development.csproj" />
+  </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/Aibou.Samples.ReferenceApp/Aibou.Samples.ReferenceApp.csproj" />
   </Folder>
