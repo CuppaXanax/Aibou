@@ -17,6 +17,8 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
     private ID3D12GraphicsCommandList6* _native6;
     internal bool IsOpen;
     private RhiPipelineKind? _boundKind;
+    private bool _graphicsRootSigBound;
+    private bool _computeRootSigBound;
     private RhiPipelineHandle _boundPipeline;
     private D3D_PRIMITIVE_TOPOLOGY _boundTopology;
     private RhiBufferHandle _boundVb;
@@ -71,6 +73,8 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
         Marshal.ThrowExceptionForHR(hr);
         IsOpen = true;
         _boundKind = null;
+        _graphicsRootSigBound = false;
+        _computeRootSigBound = false;
         _boundPipeline = RhiPipelineHandle.Invalid;
         _boundTopology = D3D_PRIMITIVE_TOPOLOGY.D3D_PRIMITIVE_TOPOLOGY_UNDEFINED;
         _boundVb = RhiBufferHandle.Invalid;
@@ -92,6 +96,7 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
                 Native->SetGraphicsRootDescriptorTable(4, heapStart);
                 Native->SetGraphicsRootDescriptorTable(11, heapStart);
                 Native->SetGraphicsRootDescriptorTable(7, heapStart);
+                _graphicsRootSigBound = true;
                 _boundKind = RhiPipelineKind.Graphics;
             }
             else
@@ -100,6 +105,7 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
                 Native->SetComputeRootDescriptorTable(4, heapStart);
                 Native->SetComputeRootDescriptorTable(11, heapStart);
                 Native->SetComputeRootDescriptorTable(7, heapStart);
+                _computeRootSigBound = true;
                 _boundKind = RhiPipelineKind.Compute;
             }
         }
@@ -169,6 +175,7 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
 
     public void SetRenderTargets(ReadOnlySpan<RhiTextureHandle> colorTargets, RhiTextureHandle depthTarget = default)
     {
+        _boundKind = RhiPipelineKind.Graphics;
         D3D12_CPU_DESCRIPTOR_HANDLE* rtvs = stackalloc D3D12_CPU_DESCRIPTOR_HANDLE[8];
         uint count = (uint)System.Math.Min(colorTargets.Length, 8);
         for (int i = 0; i < count; i++)
@@ -238,24 +245,23 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
         Native->SetPipelineState(entry.Pso);
 
         bool isCompute = entry.Kind == RhiPipelineKind.Compute;
-        bool wasCompute = _boundKind == RhiPipelineKind.Compute;
-        if (_boundKind is null || isCompute != wasCompute)
+        if (isCompute && !_computeRootSigBound)
         {
             var heapStart = _device.ShaderVisibleSrvHeap->GetGPUDescriptorHandleForHeapStart();
-            if (isCompute)
-            {
-                Native->SetComputeRootSignature(_device.RootSignature);
-                Native->SetComputeRootDescriptorTable(4, heapStart);
-                Native->SetComputeRootDescriptorTable(11, heapStart);
-                Native->SetComputeRootDescriptorTable(7, heapStart);
-            }
-            else
-            {
-                Native->SetGraphicsRootSignature(_device.RootSignature);
-                Native->SetGraphicsRootDescriptorTable(4, heapStart);
-                Native->SetGraphicsRootDescriptorTable(11, heapStart);
-                Native->SetGraphicsRootDescriptorTable(7, heapStart);
-            }
+            Native->SetComputeRootSignature(_device.RootSignature);
+            Native->SetComputeRootDescriptorTable(4, heapStart);
+            Native->SetComputeRootDescriptorTable(11, heapStart);
+            Native->SetComputeRootDescriptorTable(7, heapStart);
+            _computeRootSigBound = true;
+        }
+        else if (!isCompute && !_graphicsRootSigBound)
+        {
+            var heapStart = _device.ShaderVisibleSrvHeap->GetGPUDescriptorHandleForHeapStart();
+            Native->SetGraphicsRootSignature(_device.RootSignature);
+            Native->SetGraphicsRootDescriptorTable(4, heapStart);
+            Native->SetGraphicsRootDescriptorTable(11, heapStart);
+            Native->SetGraphicsRootDescriptorTable(7, heapStart);
+            _graphicsRootSigBound = true;
         }
 
         _boundKind = entry.Kind;

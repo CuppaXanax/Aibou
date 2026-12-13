@@ -36,7 +36,9 @@ public sealed class LightingTests
     [Fact]
     public void LightingConstantBlock_Layout_MatchesHlslAndWgsl()
     {
-        Assert.Equal(1712, Unsafe.SizeOf<LightingConstantBlock>());
+        Assert.Equal(768, Unsafe.SizeOf<LightingConstantBlock>());
+        Assert.Equal(64, Unsafe.SizeOf<LocalLightGpuData>());
+        Assert.Equal(96, Unsafe.SizeOf<LocalShadowGpuData>());
         Assert.Equal(336, Unsafe.SizeOf<FrameConstantBlock>());
         Assert.Equal(256, (int)Marshal.OffsetOf<FrameConstantBlock>(nameof(FrameConstantBlock.ScreenParams)));
         Assert.Equal(416, Unsafe.SizeOf<ObjectDataBlock>());
@@ -63,7 +65,11 @@ public sealed class LightingTests
         Assert.Equal(640, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.TexIndices)));
         Assert.Equal(656, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.RsmTexIndices)));
         Assert.Equal(672, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.SceneDepthTex)));
-        Assert.Equal(688, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.LocalLights)));
+        Assert.Equal(688, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.ClusterZParams)));
+        Assert.Equal(704, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.ClusterDims)));
+        Assert.Equal(720, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.ClusterBuffers)));
+        Assert.Equal(736, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.LocalShadowParams)));
+        Assert.Equal(752, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.LocalShadowTex)));
 
         string[] expectedFields =
         [
@@ -87,7 +93,11 @@ public sealed class LightingTests
             "TexIndices",
             "RsmTexIndices",
             "SceneDepthTex",
-            "LocalLights"
+            "ClusterZParams",
+            "ClusterDims",
+            "ClusterBuffers",
+            "LocalShadowParams",
+            "LocalShadowTex"
         ];
 
         string mainWgsl = BuiltInShaders.MainSceneWgsl;
@@ -117,7 +127,7 @@ public sealed class LightingTests
     {
         var options = new RendererOptions();
         Assert.Equal(1u, options.RsmUpdateInterval);
-        Assert.Equal(1712, Unsafe.SizeOf<LightingConstantBlock>());
+        Assert.Equal(768, Unsafe.SizeOf<LightingConstantBlock>());
         Assert.True(Unsafe.SizeOf<FrameConstantBlock>() <= 512);
         Assert.Equal(416, Unsafe.SizeOf<ObjectDataBlock>());
     }
@@ -707,11 +717,11 @@ public sealed class LightingTests
         Assert.Contains("'fullscreen'", pipelines, StringComparison.Ordinal);
         Assert.Contains("case 8:", decoder, StringComparison.Ordinal);
 
-        // Verify lightingGroup2Layout includes the no-hair depth view at binding 7.
+        // Verify lightingGroup2Layout includes bindings 0..12 (shadow, IBL, GI, hair, depth, clustered lights, local shadows).
         var layoutMatch = Regex.Match(resources, @"lightingGroup2Layout\s*=\s*state\.gpuDevice\.createBindGroupLayout\(\{\s*entries:\s*\[(?<body>.*?)\],?\s*\}\);", RegexOptions.Singleline);
         Assert.True(layoutMatch.Success, "lightingGroup2Layout definition not found in resources.js.");
         int entryCount = Regex.Matches(layoutMatch.Groups["body"].Value, @"binding:\s*\d+").Count;
-        Assert.Equal(8, entryCount);
+        Assert.Equal(13, entryCount);
 
         // Verify 4 color formats supported in main pipeline creation
         Assert.Contains("colorFormat3", pipelines, StringComparison.Ordinal);
@@ -724,5 +734,10 @@ public sealed class LightingTests
         Assert.Contains("@group(2) @binding(3) var linearClamp : sampler;", wgsl, StringComparison.Ordinal);
         Assert.Contains("@group(2) @binding(4) var giProbesTex : texture_2d<f32>;", wgsl, StringComparison.Ordinal);
         Assert.Contains("@group(2) @binding(6) var hairShadowMaskTex : texture_2d<f32>;", wgsl, StringComparison.Ordinal);
+        Assert.Contains("@group(2) @binding(8) var<storage, read> localLights : array<LocalLightData>;", wgsl, StringComparison.Ordinal);
+        Assert.Contains("@group(2) @binding(9) var<storage, read> lightGrid : array<vec2<u32>>;", wgsl, StringComparison.Ordinal);
+        Assert.Contains("@group(2) @binding(10) var<storage, read> lightIndexList : array<u32>;", wgsl, StringComparison.Ordinal);
+        Assert.Contains("@group(2) @binding(11) var<storage, read> localShadowData : array<LocalShadowData>;", wgsl, StringComparison.Ordinal);
+        Assert.Contains("@group(2) @binding(12) var localShadowAtlas : texture_depth_2d;", wgsl, StringComparison.Ordinal);
     }
 }

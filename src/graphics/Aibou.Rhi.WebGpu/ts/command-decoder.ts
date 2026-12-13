@@ -56,8 +56,12 @@ export function submitCommandStream(streamView: MemoryView) {
     let morphHandle = 0;
     let normalHandle = 0;
     let objectDataHandle = 0;
-    // Slots 0-3 bind base color and lighting; slots 4-10 bind the remaining material state.textures.
-    const boundTex = new Array<number>(14).fill(0);
+    let localLightsHandle = 0;
+    let lightGridHandle = 0;
+    let lightIndexListHandle = 0;
+    let localShadowDataHandle = 0;
+    // Slots 0-3 bind base color and lighting; slots 4-10 bind material textures; slots 11-14 bind depth/hair/local-shadow textures.
+    const boundTex = new Array<number>(16).fill(0);
     let group0Dirty = true;
     let group1Dirty = true;
     let group2Dirty = true;
@@ -100,7 +104,19 @@ export function submitCommandStream(streamView: MemoryView) {
                 group1Dirty = false;
             }
             if (group2Dirty) {
-                const bg2 = getOrCreateLightingGroup2BindGroup((boundTex[1] ?? 0), (boundTex[2] ?? 0), (boundTex[3] ?? 0), (boundTex[11] ?? 0), (boundTex[12] ?? 0), (boundTex[13] ?? 0));
+                const bg2 = getOrCreateLightingGroup2BindGroup(
+                    (boundTex[1] ?? 0),
+                    (boundTex[2] ?? 0),
+                    (boundTex[3] ?? 0),
+                    (boundTex[11] ?? 0),
+                    (boundTex[12] ?? 0),
+                    (boundTex[13] ?? 0),
+                    localLightsHandle,
+                    lightGridHandle,
+                    lightIndexListHandle,
+                    localShadowDataHandle,
+                    (boundTex[14] ?? 0),
+                );
                 if (bg2) pass.setBindGroup(2, bg2);
                 group2Dirty = false;
             }
@@ -261,8 +277,21 @@ export function submitCommandStream(streamView: MemoryView) {
                     normalHandle = bufHandle;
                 } else if (slot === 12) {
                     objectDataHandle = bufHandle;
+                    group0Dirty = true;
+                } else if (slot === 13) {
+                    localLightsHandle = bufHandle;
+                    group2Dirty = true;
+                } else if (slot === 14) {
+                    lightGridHandle = bufHandle;
+                    group2Dirty = true;
+                } else if (slot === 15) {
+                    lightIndexListHandle = bufHandle;
+                    group2Dirty = true;
+                } else if (slot === 16) {
+                    localShadowDataHandle = bufHandle;
+                    group2Dirty = true;
                 }
-                group0Dirty = true;
+                if (slot < 13) group0Dirty = true;
                 break;
             }
             case 10: // SetUnorderedAccessBuffer
@@ -275,7 +304,7 @@ export function submitCommandStream(streamView: MemoryView) {
                 if (slot < boundTex.length) {
                     boundTex[slot] = texHandle;
                     group1Dirty = true;
-                    if ((slot >= 1 && slot <= 3) || (slot >= 11 && slot <= 13)) group2Dirty = true;
+                    if ((slot >= 1 && slot <= 3) || (slot >= 11 && slot <= 14)) group2Dirty = true;
                 }
                 break;
             }

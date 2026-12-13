@@ -368,14 +368,19 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         // Slot 6: Root UAV (u1, space0) - Secondary RWStructuredBuffer (Indirect draw args)
         // Slot 7: Descriptor table (u0..u4095, space2) - Bindless UAV texture heap (Hi-Z, compute outputs)
         // Slot 8: Root CBV (b2, space0) - Lighting & GI per-frame constants
-        D3D12_DESCRIPTOR_RANGE bindlessRange = new()
+        D3D12_DESCRIPTOR_RANGE* bindlessRanges = stackalloc D3D12_DESCRIPTOR_RANGE[5];
+        uint* bindlessSpaces = stackalloc uint[5] { 1u, 4u, 5u, 6u, 7u };
+        for (int r = 0; r < 5; r++)
         {
-            RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV,
-            NumDescriptors = MaxBindlessDescriptors,
-            BaseShaderRegister = 0,
-            RegisterSpace = 1,
-            OffsetInDescriptorsFromTableStart = 0
-        };
+            bindlessRanges[r] = new D3D12_DESCRIPTOR_RANGE
+            {
+                RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV,
+                NumDescriptors = MaxBindlessDescriptors,
+                BaseShaderRegister = 0,
+                RegisterSpace = bindlessSpaces[r],
+                OffsetInDescriptorsFromTableStart = 0
+            };
+        }
         D3D12_DESCRIPTOR_RANGE bindlessUavRange = new()
         {
             RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_UAV,
@@ -414,7 +419,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         {
             ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
             ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL,
-            DescriptorTable = new D3D12_ROOT_DESCRIPTOR_TABLE { NumDescriptorRanges = 1, pDescriptorRanges = &bindlessRange }
+            DescriptorTable = new D3D12_ROOT_DESCRIPTOR_TABLE { NumDescriptorRanges = 5, pDescriptorRanges = bindlessRanges }
         };
         rootParams[5] = new D3D12_ROOT_PARAMETER
         {
@@ -452,7 +457,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
             ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX,
             Descriptor = new D3D12_ROOT_DESCRIPTOR { ShaderRegister = 3, RegisterSpace = 0 }
         };
-        D3D12_DESCRIPTOR_RANGE indexedRange = bindlessRange;
+        D3D12_DESCRIPTOR_RANGE indexedRange = bindlessRanges[0];
         indexedRange.RegisterSpace = 3;
         rootParams[11] = new D3D12_ROOT_PARAMETER
         {

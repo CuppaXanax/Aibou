@@ -682,7 +682,8 @@ namespace Aibou.Shaders.Generator
                     return helper + "(" + instance + ")";
                 }
 
-                return Paren(instance) + "." + method + "(" + string.Join(", ", values) + ")";
+                string hlslSuffix = texture.Kind == ShaderTypeKind.DepthTexture2D && method is "Load" or "Sample" or "SampleLevel" ? ".x" : string.Empty;
+                return Paren(instance) + "." + method + "(" + string.Join(", ", values) + ")" + hlslSuffix;
             }
 
             string suffix = string.Empty;

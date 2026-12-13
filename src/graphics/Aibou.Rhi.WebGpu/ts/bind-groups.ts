@@ -50,24 +50,32 @@ export function getOrCreateMainGroup0BindGroup(cbHandle: number, boneHandle: num
     return bg;
 }
 
-export function getOrCreateLightingGroup2BindGroup(shadowHandle: number, iblHandle: number, giHandle: number, depthHandle: number, hairHandle: number, noHairHandle: number) {
+export function getOrCreateLightingGroup2BindGroup(
+    shadowHandle: number,
+    iblHandle: number,
+    giHandle: number,
+    depthHandle: number,
+    hairHandle: number,
+    noHairHandle: number,
+    localLightsHandle: number = 0,
+    lightGridHandle: number = 0,
+    lightIndexListHandle: number = 0,
+    localShadowDataHandle: number = 0,
+    localShadowAtlasHandle: number = 0,
+) {
     const sKey = shadowHandle || 0;
     const iKey = iblHandle || 0;
     const gKey = giHandle || 0;
     const dKey = depthHandle || 0;
     const hKey = hairHandle || 0;
     const nKey = noHairHandle || 0;
-    let m1 = state.lightingGroup2BindGroups.get(sKey);
-    if (!m1) { m1 = new Map(); state.lightingGroup2BindGroups.set(sKey, m1); }
-    let m2 = m1.get(iKey);
-    if (!m2) { m2 = new Map(); m1.set(iKey, m2); }
-    let m3 = m2.get(gKey);
-    if (!m3) { m3 = new Map(); m2.set(gKey, m3); }
-    let m4 = m3.get(dKey);
-    if (!m4) { m4 = new Map(); m3.set(dKey, m4); }
-    let m5 = m4.get(hKey);
-    if (!m5) { m5 = new Map(); m4.set(hKey, m5); }
-    let bg = m5.get(nKey);
+    const llKey = localLightsHandle || 0;
+    const lgKey = lightGridHandle || 0;
+    const liKey = lightIndexListHandle || 0;
+    const lsKey = localShadowDataHandle || 0;
+    const laKey = localShadowAtlasHandle || 0;
+    const cacheKey = `${sKey},${iKey},${gKey},${dKey},${hKey},${nKey},${llKey},${lgKey},${liKey},${lsKey},${laKey}`;
+    let bg = state.lightingGroup2BindGroups.get(cacheKey);
     if (bg) return bg;
 
     if (!state.gpuDevice || !state.lightingGroup2Layout) return null;
@@ -78,6 +86,11 @@ export function getOrCreateLightingGroup2BindGroup(shadowHandle: number, iblHand
     const depthView = (dKey !== 0 && state.textureViews.get(dKey)) || state.defaultZeroRgba16fView;
     const hairView = (hKey !== 0 && state.textureViews.get(hKey)) || state.defaultZeroRgba16fView;
     const noHairView = (nKey !== 0 && state.textureViews.get(nKey)) || state.defaultZeroRgba16fView;
+    const localLightsBuf = (llKey !== 0 && state.buffers.get(llKey)) || state.defaultClusterStorageBuffer;
+    const lightGridBuf = (lgKey !== 0 && state.buffers.get(lgKey)) || state.defaultClusterStorageBuffer;
+    const lightIndexListBuf = (liKey !== 0 && state.buffers.get(liKey)) || state.defaultClusterStorageBuffer;
+    const localShadowDataBuf = (lsKey !== 0 && state.buffers.get(lsKey)) || state.defaultClusterStorageBuffer;
+    const localShadowAtlasView = (laKey !== 0 && state.textureViews.get(laKey)) || state.defaultDepthView;
 
     bg = state.gpuDevice.createBindGroup({
         layout: state.lightingGroup2Layout,
@@ -90,9 +103,14 @@ export function getOrCreateLightingGroup2BindGroup(shadowHandle: number, iblHand
             { binding: 5, resource: requireResource(depthView) },
             { binding: 6, resource: requireResource(hairView) },
             { binding: 7, resource: requireResource(noHairView) },
+            { binding: 8, resource: { buffer: requireResource(localLightsBuf) } },
+            { binding: 9, resource: { buffer: requireResource(lightGridBuf) } },
+            { binding: 10, resource: { buffer: requireResource(lightIndexListBuf) } },
+            { binding: 11, resource: { buffer: requireResource(localShadowDataBuf) } },
+            { binding: 12, resource: requireResource(localShadowAtlasView) },
         ],
     });
-    m5.set(nKey, bg);
+    state.lightingGroup2BindGroups.set(cacheKey, bg);
     return bg;
 }
 

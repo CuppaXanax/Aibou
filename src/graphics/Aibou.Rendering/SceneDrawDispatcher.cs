@@ -37,12 +37,27 @@ internal sealed class SceneDrawDispatcher : IDisposable
     private readonly RhiBufferHandle[] _frameCbSlots = new RhiBufferHandle[3];
     private readonly RhiBufferHandle[] _lightingCbSlots = new RhiBufferHandle[3];
     private readonly RhiBufferHandle[] _objectBuffers = new RhiBufferHandle[3];
+    private readonly RhiBufferHandle[] _localLightBuffers = new RhiBufferHandle[3];
+    private readonly RhiBufferHandle[] _localShadowBuffers = new RhiBufferHandle[3];
+    private RhiBufferHandle _clusterAabbsBuffer;
+    private RhiBufferHandle _lightGridBuffer;
+    private RhiBufferHandle _lightIndexListBuffer;
     private const ulong FrameCbStride = 512;
     private const int MaxViewsPerFrame = 256;
-    private const ulong LightingCbStride = 2048;
+    private const ulong LightingCbStride = 1024;
+    private const uint LocalLightsExplicitSrvSlot = 13;
+    private const uint LightGridExplicitSrvSlot = 14;
+    private const uint LightIndexListExplicitSrvSlot = 15;
+    private const uint LocalShadowDataExplicitSrvSlot = 16;
+    private const uint LocalShadowAtlasTextureSlot = 14;
     private int _frameDrawCursor;
     private int _frameViewCursor;
     private int _currentFrameSlot;
+    internal bool ClusteredLightingReady { get; set; }
+    internal RhiBufferHandle CurrentLocalLightsBuffer => _localLightBuffers[_currentFrameSlot];
+    internal RhiBufferHandle ClusterAabbsBuffer => _clusterAabbsBuffer;
+    internal RhiBufferHandle LightGridBuffer => _lightGridBuffer;
+    internal RhiBufferHandle LightIndexListBuffer => _lightIndexListBuffer;
     private bool _useCustomMainOverride;
     private MainGeometryPass? _mainPass;
     private ShadowMapPass? _shadowPass;
@@ -102,6 +117,10 @@ internal sealed class SceneDrawDispatcher : IDisposable
     {
         ulong objectStride = (ulong)Unsafe.SizeOf<ObjectDataBlock>();
         ulong objectBufferBytes = objectStride * (ulong)_objectDataStaging.Length;
+        uint localLightStride = (uint)Unsafe.SizeOf<LocalLightGpuData>();
+        ulong localLightBytes = (ulong)localLightStride * RenderScene.MaxLocalLights;
+        uint localShadowStride = (uint)Unsafe.SizeOf<LocalShadowGpuData>();
+        ulong localShadowBytes = (ulong)localShadowStride * ClusterMath.MaxLocalShadowSlots;
         for (int i = 0; i < 3; i++)
         {
             _frameCbSlots[i] = _device.CreateBuffer(new RhiBufferDesc(
@@ -112,6 +131,34 @@ internal sealed class SceneDrawDispatcher : IDisposable
             _objectBuffers[i] = _device.CreateBuffer(new RhiBufferDesc(
                 objectBufferBytes, RhiBufferUsage.ShaderResource, RhiHeapType.Upload,
                 StructureStrideBytes: (uint)objectStride, DebugName: $"ObjectData_{i}"));
+            _localLightBuffers[i] = _device.CreateBuffer(new RhiBufferDesc(
+                localLightBytes, RhiBufferUsage.ShaderResource, RhiHeapType.Upload,
+                StructureStrideBytes: localLightStride, DebugName: $"LocalLights_{i}"));
+            _localShadowBuffers[i] = _device.CreateBuffer(new RhiBufferDesc(
+                localShadowBytes, RhiBufferUsage.ShaderResource, RhiHeapType.Upload,
+                StructureStrideBytes: localShadowStride, DebugName: $"LocalShadowData_{i}"));
+        }
+
+        if (_device.Capabilities.ShaderModelMajor >= 6)
+        {
+            _clusterAabbsBuffer = _device.CreateBuffer(new RhiBufferDesc(
+                (ulong)ClusterMath.TotalClusters * 32UL,
+                RhiBufferUsage.UnorderedAccess | RhiBufferUsage.ShaderResource,
+                RhiHeapType.Default,
+                StructureStrideBytes: 32u,
+                DebugName: "ClusterAabbs"));
+            _lightGridBuffer = _device.CreateBuffer(new RhiBufferDesc(
+                (ulong)ClusterMath.TotalClusters * 8UL,
+                RhiBufferUsage.UnorderedAccess | RhiBufferUsage.ShaderResource,
+                RhiHeapType.Default,
+                StructureStrideBytes: 8u,
+                DebugName: "LightGrid"));
+            _lightIndexListBuffer = _device.CreateBuffer(new RhiBufferDesc(
+                (ulong)ClusterMath.TotalClusters * ClusterMath.MaxLightsPerCluster * 4UL,
+                RhiBufferUsage.UnorderedAccess | RhiBufferUsage.ShaderResource,
+                RhiHeapType.Default,
+                StructureStrideBytes: 4u,
+                DebugName: "LightIndexList"));
         }
     }
     internal void BeginFrame(int slot)
@@ -119,6 +166,32 @@ internal sealed class SceneDrawDispatcher : IDisposable
         _currentFrameSlot = slot;
         _frameDrawCursor = 0;
         _frameViewCursor = 0;
+        ClusteredLightingReady = false;
+    }
+    internal void UploadClusterLightingBuffers()
+    {
+        int slot = _currentFrameSlot;
+        var lightBuf = _localLightBuffers[slot];
+        if (lightBuf.IsValid && _lightingBuilder.LocalLightCount > 0)
+        {
+            _device.UploadBufferData<LocalLightGpuData>(
+                lightBuf,
+                _lightingBuilder.LocalLightStaging.AsSpan(0, _lightingBuilder.LocalLightCount));
+        }
+
+        var shadowBuf = _localShadowBuffers[slot];
+        if (shadowBuf.IsValid && _lightingBuilder.ActiveLocalShadowCount > 0)
+        {
+            _device.UploadBufferData<LocalShadowGpuData>(
+                shadowBuf,
+                _lightingBuilder.LocalShadowStaging.AsSpan(0, _lightingBuilder.ActiveLocalShadowCount));
+        }
+
+        _lightingBlock.ClusterBuffers = new UInt4(
+            lightBuf.IsValid ? _device.GetBindlessIndex(lightBuf).Index : uint.MaxValue,
+            _lightGridBuffer.IsValid ? _device.GetBindlessIndex(_lightGridBuffer).Index : uint.MaxValue,
+            _lightIndexListBuffer.IsValid ? _device.GetBindlessIndex(_lightIndexListBuffer).Index : uint.MaxValue,
+            shadowBuf.IsValid ? _device.GetBindlessIndex(shadowBuf).Index : uint.MaxValue);
     }
     internal void UploadLightingConstants()
     {
@@ -218,7 +291,13 @@ internal sealed class SceneDrawDispatcher : IDisposable
             if (_frameCbSlots[i].IsValid) _device.DestroyBuffer(_frameCbSlots[i]);
             if (_lightingCbSlots[i].IsValid) _device.DestroyBuffer(_lightingCbSlots[i]);
             if (_objectBuffers[i].IsValid) _device.DestroyBuffer(_objectBuffers[i]);
+            if (_localLightBuffers[i].IsValid) _device.DestroyBuffer(_localLightBuffers[i]);
+            if (_localShadowBuffers[i].IsValid) _device.DestroyBuffer(_localShadowBuffers[i]);
         }
+
+        if (_clusterAabbsBuffer.IsValid) _device.DestroyBuffer(_clusterAabbsBuffer);
+        if (_lightGridBuffer.IsValid) _device.DestroyBuffer(_lightGridBuffer);
+        if (_lightIndexListBuffer.IsValid) _device.DestroyBuffer(_lightIndexListBuffer);
     }
     private FrameConstantBlock BuildViewConstants(
         in Matrix4x4 viewProj, in Matrix4x4 prevViewProj, in Matrix4x4 lightViewProj,
@@ -409,23 +488,26 @@ internal sealed class SceneDrawDispatcher : IDisposable
         FrustumPlanes frustum = FrustumPlanes.FromViewProjection(in view.ViewProj);
         bool noMotion = (view.Flags & RenderViewFlags.NoMotionVectors) != 0;
         int localLightTotal = shadowOnly ? 0 : _lightingBuilder.LocalLightCount;
+        bool useClustered = !shadowOnly && ShouldUseClusteredForView(ctx, in view);
         ulong viewCbOffset = UploadViewConstants(BuildViewConstants(
             Matrix4x4.Transpose(view.ViewProj),
             Matrix4x4.Transpose(view.PrevViewProj),
             Matrix4x4.Transpose(ctx.Scene.SunLight.LightViewProjection),
             view.Position,
             in ctx.Scene.SunLight,
-            new Vector4(localLightTotal, noMotion ? 1f : 0f, (float)ctx.TotalTimeSeconds, 0f),
+            new Vector4(localLightTotal, noMotion ? 1f : 0f, (float)ctx.TotalTimeSeconds, useClustered ? 1f : 0f),
             view.Viewport));
-        cmd.SetConstantBuffer(1, frameCb, viewCbOffset);
-        cmd.SetShaderResourceBuffer(RootSlots.ObjectData, objectBuf);
-
         RhiPipelineHandle activePipeline = RhiPipelineHandle.Invalid;
+        bool graphicsRootBound = false;
 
         if (_useCustomMainOverride && !depthPrePass)
         {
             activePipeline = shadowOnly ? ShadowOverridePipeline : (useStencil ? MainOverrideStencilPipeline : MainOverridePipeline);
             cmd.SetPipeline(activePipeline);
+            cmd.SetConstantBuffer(1, frameCb, viewCbOffset);
+            cmd.SetConstantBuffer(RootSlots.LightingCb, _lightingCbSlots[slot]);
+            cmd.SetShaderResourceBuffer(RootSlots.ObjectData, objectBuf);
+            graphicsRootBound = true;
         }
 
         for (int i = 0; i < instances.Length; i++)
@@ -544,6 +626,13 @@ internal sealed class SceneDrawDispatcher : IDisposable
                     {
                         cmd.SetPipeline(pipeline);
                         activePipeline = pipeline;
+                        if (!graphicsRootBound)
+                        {
+                            cmd.SetConstantBuffer(1, frameCb, viewCbOffset);
+                            cmd.SetConstantBuffer(RootSlots.LightingCb, _lightingCbSlots[slot]);
+                            cmd.SetShaderResourceBuffer(RootSlots.ObjectData, objectBuf);
+                            graphicsRootBound = true;
+                        }
                     }
                 }
 
@@ -776,13 +865,14 @@ internal sealed class SceneDrawDispatcher : IDisposable
         var frameCb = _frameCbSlots[slot];
         var currBoneBuf = _bones.CurrentBuffer;
         var prevBoneBuf = _bones.PreviousBuffer;
+        bool useClustered = ShouldUseClusteredForView(ctx, in view);
         ulong viewCbOffset = UploadViewConstants(BuildViewConstants(
             Matrix4x4.Transpose(view.ViewProj),
             Matrix4x4.Transpose(view.PrevViewProj),
             Matrix4x4.Transpose(ctx.Scene.SunLight.LightViewProjection),
             view.Position,
             in ctx.Scene.SunLight,
-            new Vector4(_lightingBuilder.LocalLightCount, 1f, (float)ctx.TotalTimeSeconds, 0f),
+            new Vector4(_lightingBuilder.LocalLightCount, 1f, (float)ctx.TotalTimeSeconds, useClustered ? 1f : 0f),
             view.Viewport));
         cmd.SetConstantBuffer(1, frameCb, viewCbOffset);
         cmd.SetShaderResourceBuffer(RootSlots.ObjectData, _objectBuffers[slot]);
@@ -911,9 +1001,15 @@ internal sealed class SceneDrawDispatcher : IDisposable
         }
     }
 
+    private bool ShouldUseClusteredForView(RenderGraphContext ctx, in RenderView view) =>
+        _options.EnableClusteredLighting &&
+        ClusteredLightingReady &&
+        (view.Flags & RenderViewFlags.ObliqueProjection) == 0 &&
+        view.ViewProj == ctx.Scene.Camera.ViewProjectionMatrix;
+
     internal void BindMainLightingResources(IRhiCommandList cmd, RhiTextureHandle shadow, RhiTextureHandle ibl, RhiTextureHandle gi,
         RhiTextureHandle sceneDepthCopy = default, RhiTextureHandle hairShadowMask = default,
-        RhiTextureHandle sceneDepthNoHair = default)
+        RhiTextureHandle sceneDepthNoHair = default, RhiTextureHandle localShadowAtlas = default)
     {
         _lightingBlock.TexIndices = new UInt4(
             shadow.IsValid ? _device.GetBindlessIndex(shadow).Index : uint.MaxValue,
@@ -924,13 +1020,15 @@ internal sealed class SceneDrawDispatcher : IDisposable
             sceneDepthCopy.IsValid ? _device.GetBindlessIndex(sceneDepthCopy).Index : uint.MaxValue,
             hairShadowMask.IsValid ? _device.GetBindlessIndex(hairShadowMask).Index : uint.MaxValue,
             sceneDepthNoHair.IsValid ? _device.GetBindlessIndex(sceneDepthNoHair).Index : uint.MaxValue, 0u);
+        _lightingBlock.LocalShadowTex = new UInt4(
+            localShadowAtlas.IsValid ? _device.GetBindlessIndex(localShadowAtlas).Index : uint.MaxValue, 0u, 0u, 0u);
         UploadLightingConstants();
-        BindMainLightingTextures(cmd, shadow, ibl, gi, sceneDepthCopy, hairShadowMask, sceneDepthNoHair);
+        BindMainLightingTextures(cmd, shadow, ibl, gi, sceneDepthCopy, hairShadowMask, sceneDepthNoHair, localShadowAtlas);
     }
 
     internal void BindMainLightingTextures(IRhiCommandList cmd, RhiTextureHandle shadow, RhiTextureHandle ibl, RhiTextureHandle gi,
         RhiTextureHandle sceneDepthCopy = default, RhiTextureHandle hairShadowMask = default,
-        RhiTextureHandle sceneDepthNoHair = default)
+        RhiTextureHandle sceneDepthNoHair = default, RhiTextureHandle localShadowAtlas = default)
     {
         cmd.SetConstantBuffer(RootSlots.LightingCb, _lightingCbSlots[_currentFrameSlot]);
         if (shadow.IsValid) cmd.SetTexture(1, shadow);
@@ -939,6 +1037,188 @@ internal sealed class SceneDrawDispatcher : IDisposable
         cmd.SetTexture(11, sceneDepthCopy);
         cmd.SetTexture(12, hairShadowMask);
         cmd.SetTexture(13, sceneDepthNoHair);
+        cmd.SetTexture(LocalShadowAtlasTextureSlot, localShadowAtlas);
+
+        if (_device.Capabilities.BindlessTier < 2)
+        {
+            int slot = _currentFrameSlot;
+            if (_localLightBuffers[slot].IsValid)
+                cmd.SetShaderResourceBuffer(LocalLightsExplicitSrvSlot, _localLightBuffers[slot]);
+            if (_lightGridBuffer.IsValid)
+                cmd.SetShaderResourceBuffer(LightGridExplicitSrvSlot, _lightGridBuffer);
+            if (_lightIndexListBuffer.IsValid)
+                cmd.SetShaderResourceBuffer(LightIndexListExplicitSrvSlot, _lightIndexListBuffer);
+            if (_localShadowBuffers[slot].IsValid)
+                cmd.SetShaderResourceBuffer(LocalShadowDataExplicitSrvSlot, _localShadowBuffers[slot]);
+        }
+    }
+
+    internal void ExecuteLocalShadowDraws(RenderGraphContext ctx, RhiTextureHandle localShadowAtlas, uint atlasSize)
+    {
+        var cmd = ctx.CommandList;
+        cmd.SetRenderTargets(ReadOnlySpan<RhiTextureHandle>.Empty, localShadowAtlas);
+        cmd.ClearDepthStencil(localShadowAtlas, 1.0f, 0);
+
+        int activeCount = _lightingBuilder.ActiveLocalShadowCount;
+        if (activeCount <= 0 || _content is null) return;
+
+        uint normalizedAtlasSize = ClusterMath.NormalizeLocalShadowAtlasSize(atlasSize);
+        uint tileSize = normalizedAtlasSize / 4u;
+        RhiPipelineHandle activePipeline = RhiPipelineHandle.Invalid;
+        if (_useCustomMainOverride)
+        {
+            activePipeline = ShadowOverridePipeline;
+            cmd.SetPipeline(activePipeline);
+        }
+        cmd.SetConstantBuffer(RootSlots.LightingCb, _lightingCbSlots[_currentFrameSlot]);
+
+        int slot = _currentFrameSlot;
+        var frameCb = _frameCbSlots[slot];
+        var currBoneBuf = _bones.CurrentBuffer;
+        var prevBoneBuf = _bones.PreviousBuffer;
+        var instances = ctx.Scene.GetInstancesSpan();
+        cmd.SetShaderResourceBuffer(RootSlots.ObjectData, _objectBuffers[slot]);
+
+        for (int s = 0; s < activeCount; s++)
+        {
+            uint ox = (uint)(s & 3) * tileSize;
+            uint oy = (uint)(s >> 2) * tileSize;
+            cmd.SetViewport(new RhiViewport(ox, oy, tileSize, tileSize));
+            cmd.SetScissor(new RhiScissorRect((int)ox, (int)oy, (int)(ox + tileSize), (int)(oy + tileSize)));
+
+            Matrix4x4 spotVp = _lightingBuilder.LocalShadowViewProj[s];
+            FrustumPlanes frustum = FrustumPlanes.FromViewProjection(in spotVp);
+            Matrix4x4 transposedVp = Matrix4x4.Transpose(spotVp);
+            ulong viewCbOffset = UploadViewConstants(BuildViewConstants(
+                default, default, transposedVp, Vector3.Zero, in ctx.Scene.SunLight, Vector4.Zero, default));
+            cmd.SetConstantBuffer(1, frameCb, viewCbOffset);
+
+            for (int i = 0; i < instances.Length; i++)
+            {
+                ref var inst = ref instances[i];
+                if (!inst.Active) continue;
+                if (!_content.TryGetMesh(inst.Mesh, out var mesh) || mesh is null) continue;
+                if (!_content.TryGetMaterial(inst.Material, out var mat) || mat is null) continue;
+                if (!IntersectsMesh(in frustum, mesh, in inst, null)) continue;
+
+                if (_frameDrawCursor >= _maxDrawsPerFrame)
+                {
+                    DrawsDroppedLastFrame++;
+                    continue;
+                }
+
+                var gpuMesh = GetOrUploadMesh(inst.Mesh, mesh);
+
+                uint indexStart = 0;
+                uint indexCount = (uint)mesh.Indices.Length;
+                if (mesh.Lods.Length > 0)
+                {
+                    int lodIdx = RenderScene.SelectLod(mesh, inst.WorldMatrix, ctx.Scene.Camera, inst.LodBias);
+                    var lod = mesh.Lods[lodIdx];
+                    indexStart = lod.IndexOffset;
+                    indexCount = lod.IndexCount;
+                }
+
+                uint boneCount = 0;
+                float morph0 = 0f;
+                ulong boneByteOffset = 0;
+                if (inst.Deformation.IsValid && _deformationProvider is not null &&
+                    _deformationProvider.TryGetDeformation(inst.Deformation, out var defData))
+                {
+                    boneCount = (uint)System.Math.Min(defData.CurrentBoneMatrices.Length, MaxBonesPerUpload);
+                    if (boneCount > 0)
+                    {
+                        boneByteOffset = _bones.GetBonePaletteOffset(inst.Deformation, in defData);
+                        if (boneByteOffset == ulong.MaxValue)
+                        {
+                            _bones.DropDraw();
+                            DrawsDroppedLastFrame++;
+                            continue;
+                        }
+                    }
+                    if (!defData.CurrentMorphWeights.IsEmpty)
+                    {
+                        morph0 = defData.CurrentMorphWeights[0];
+                    }
+                }
+
+                MaterialInstance? matInst = _materialRegistry?.Resolve(inst.Material, mat);
+                bool alphaTest = matInst is not null && (matInst.Features & ShaderFeatureFlags.AlphaTest) != 0;
+                if (alphaTest && matInst is not null)
+                {
+                    EnsureMaterialTexturesBound(matInst);
+                }
+
+                _frameDrawCursor++;
+                uint objIdx = _instanceObjectIndices[i];
+                uint activeMorphCount = _objectDataStaging[objIdx].ActiveMorphCount;
+
+                if (matInst is not null && !_useCustomMainOverride && _shaderLibrary is not null)
+                {
+                    ShaderFeatureFlags drawFlags = ShaderFeatureFlags.None;
+                    if (boneCount > 0) drawFlags |= ShaderFeatureFlags.Skinned;
+                    if (gpuMesh.MorphTargetCount > 0) drawFlags |= ShaderFeatureFlags.Morph;
+
+                    var shadowState = RenderStateKey.Create(
+                        matInst.RenderState.CullMode,
+                        RhiBlendMode.Opaque,
+                        RhiDepthMode.ReadWriteLessEqual);
+
+                    var psoKey = new PipelineVariantKey(
+                        matInst.Template.Shader.Id,
+                        ShaderPassId.ShadowCaster,
+                        PipelineVariantCache.TargetLayoutShadowCaster,
+                        shadowState,
+                        matInst.GetPermutationKey(ShaderPassId.ShadowCaster, drawFlags));
+
+                    RhiPipelineHandle pipeline = _shaderLibrary.Pipelines.Get(in psoKey);
+                    if (pipeline != activePipeline)
+                    {
+                        cmd.SetPipeline(pipeline);
+                        activePipeline = pipeline;
+                    }
+
+                    var dcb = new DrawConstantBlock
+                    {
+                        Material = matInst.Params,
+                        Draw = new DrawGpuParams
+                        {
+                            BoneCount = boneCount, Morph0 = morph0,
+                            Reserved = activeMorphCount,
+                            MorphTargetCount = gpuMesh.MorphTargetCount,
+                            MorphVertexCount = gpuMesh.MorphVertexCount,
+                            ObjectIndex = objIdx
+                        }
+                    };
+                    MemoryMarshal.Cast<DrawConstantBlock, uint>(MemoryMarshal.CreateReadOnlySpan(ref dcb, 1)).CopyTo(_rootConstScratch);
+                    cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 40));
+                    if (alphaTest)
+                    {
+                        cmd.SetTexture(0, matInst.BaseColorTexture);
+                    }
+                }
+                else
+                {
+                    var rc = new DrawRootConstants
+                    {
+                        MToonParams = new Vector4(0f, 0f, morph0, boneCount),
+                        BaseColorTexIdx = uint.MaxValue
+                    };
+                    MemoryMarshal.Cast<DrawRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1)).CopyTo(_rootConstScratch);
+                    cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 24));
+                }
+
+                cmd.SetShaderResourceBuffer(2, currBoneBuf, boneByteOffset);
+                cmd.SetShaderResourceBuffer(3, prevBoneBuf, boneByteOffset);
+                cmd.SetShaderResourceBuffer(RootSlots.MorphDeltas, gpuMesh.MorphDeltaBuffer);
+                cmd.SetVertexBuffer(0, gpuMesh.VertexBuffer, (uint)Unsafe.SizeOf<AibouVertex>());
+                cmd.SetIndexBuffer(gpuMesh.IndexBuffer, RhiFormat.R32_UInt);
+                cmd.DrawIndexedInstanced(indexCount, 1, indexStart, 0, 0);
+
+                ShadowDrawsLastFrame++;
+                DrawCallsLastFrame++;
+            }
+        }
     }
 
     internal void ExecuteShadowCascadeDraws(RenderGraphContext ctx, RhiTextureHandle shadowDepth, uint tileSize)

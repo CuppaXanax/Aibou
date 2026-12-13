@@ -28,10 +28,12 @@ internal sealed class MainGeometryPass(RendererOptions options) : IRenderPass, I
     private RenderGraphResourceId _depthCopy;
     private RenderGraphResourceId _hairShadowMask;
     private RenderGraphResourceId _shadowMap;
+    private RenderGraphResourceId _localShadowAtlas;
     private RenderGraphResourceId _iblAtlas;
     private RenderGraphResourceId _giProbesA;
     private RenderGraphResourceId _giProbesB;
     private bool _hasShadow;
+    private bool _hasLocalShadow;
     private bool _hasIbl;
     private bool _hasGi;
 
@@ -69,6 +71,13 @@ internal sealed class MainGeometryPass(RendererOptions options) : IRenderPass, I
         _shadowMap = builder.FindTexture("ShadowMap");
         builder.UseTexture(_shadowMap, RhiResourceState.ShaderResource);
 
+        _localShadowAtlas = builder.FindTexture("LocalShadowAtlas");
+        _hasLocalShadow = _localShadowAtlas.IsValid;
+        if (_hasLocalShadow)
+        {
+            builder.UseTexture(_localShadowAtlas, RhiResourceState.ShaderResource);
+        }
+
         _hasIbl = options.EnableSky;
         if (_hasIbl)
         {
@@ -94,6 +103,7 @@ internal sealed class MainGeometryPass(RendererOptions options) : IRenderPass, I
         var normalDepth = ctx.GetTexture(_normalDepth);
         var depth = ctx.GetTexture(_sceneDepth);
         var shadow = _hasShadow ? ctx.GetTexture(_shadowMap) : RhiTextureHandle.Invalid;
+        var localShadow = _hasLocalShadow ? ctx.GetTexture(_localShadowAtlas) : RhiTextureHandle.Invalid;
         var ibl = _hasIbl ? ctx.GetTexture(_iblAtlas) : RhiTextureHandle.Invalid;
         var gi = _hasGi
             ? (ctx.Renderer.GiParity == 0 ? ctx.GetTexture(_giProbesA) : ctx.GetTexture(_giProbesB))
@@ -103,7 +113,7 @@ internal sealed class MainGeometryPass(RendererOptions options) : IRenderPass, I
         uint h = ctx.Renderer.Options.RenderHeight;
 
         ctx.Renderer.Draws.BindMainLightingResources(ctx.CommandList, shadow, ibl, gi,
-            ctx.GetTexture(_depthCopy), ctx.GetTexture(_hairShadowMask));
+            ctx.GetTexture(_depthCopy), ctx.GetTexture(_hairShadowMask), localShadowAtlas: localShadow);
         ctx.Renderer.Draws.SetMainRenderTargets(ctx.CommandList, hdr, mv, indirect, normalDepth, depth);
         ctx.CommandList.ClearRenderTarget(hdr, options.EnableSky ? Color4.Transparent : Color4.CornflowerBlue);
         ctx.CommandList.ClearRenderTarget(mv, Color4.Transparent);
@@ -146,7 +156,7 @@ internal sealed class MainGeometryPass(RendererOptions options) : IRenderPass, I
             {
                 ctx.Renderer.Draws.SetMainRenderTargets(ctx.CommandList, hdr, mv, indirect, normalDepth, depth);
                 ctx.Renderer.Draws.BindMainLightingTextures(ctx.CommandList, shadow, ibl, gi,
-                    ctx.GetTexture(_depthCopy), ctx.GetTexture(_hairShadowMask));
+                    ctx.GetTexture(_depthCopy), ctx.GetTexture(_hairShadowMask), localShadowAtlas: localShadow);
             }
             ctx.Renderer.Draws.ExecuteViewDraws(ctx, in view, viewBit: 1u << v, shadowOnly: false);
             if (options.EnableSky)

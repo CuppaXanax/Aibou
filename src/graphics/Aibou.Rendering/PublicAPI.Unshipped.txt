@@ -293,10 +293,14 @@ Aibou.Rendering.RendererOptions.CascadeSplitLambda.get -> float
 Aibou.Rendering.RendererOptions.CascadeSplitLambda.set -> void
 Aibou.Rendering.RendererOptions.ClearColor.get -> Aibou.Core.Math.Color4?
 Aibou.Rendering.RendererOptions.ClearColor.set -> void
+Aibou.Rendering.RendererOptions.ClusterMaxDistance.get -> float
+Aibou.Rendering.RendererOptions.ClusterMaxDistance.set -> void
 Aibou.Rendering.RendererOptions.DebugView.get -> Aibou.Rendering.Lighting.LightingDebugView
 Aibou.Rendering.RendererOptions.DebugView.set -> void
 Aibou.Rendering.RendererOptions.EnableBloom.get -> bool
 Aibou.Rendering.RendererOptions.EnableBloom.set -> void
+Aibou.Rendering.RendererOptions.EnableClusteredLighting.get -> bool
+Aibou.Rendering.RendererOptions.EnableClusteredLighting.set -> void
 Aibou.Rendering.RendererOptions.EnableDepthPrePass.get -> bool
 Aibou.Rendering.RendererOptions.EnableDepthPrePass.set -> void
 Aibou.Rendering.RendererOptions.EnableFxaa.get -> bool
@@ -323,10 +327,14 @@ Aibou.Rendering.RendererOptions.InternalHeight.get -> uint
 Aibou.Rendering.RendererOptions.InternalHeight.set -> void
 Aibou.Rendering.RendererOptions.InternalWidth.get -> uint
 Aibou.Rendering.RendererOptions.InternalWidth.set -> void
+Aibou.Rendering.RendererOptions.LocalShadowAtlasSize.get -> uint
+Aibou.Rendering.RendererOptions.LocalShadowAtlasSize.set -> void
 Aibou.Rendering.RendererOptions.MaxDrawsPerFrame.get -> int
 Aibou.Rendering.RendererOptions.MaxDrawsPerFrame.set -> void
 Aibou.Rendering.RendererOptions.MaxSceneInstances.get -> int
 Aibou.Rendering.RendererOptions.MaxSceneInstances.set -> void
+Aibou.Rendering.RendererOptions.MaxShadowedSpotLights.get -> int
+Aibou.Rendering.RendererOptions.MaxShadowedSpotLights.set -> void
 Aibou.Rendering.RendererOptions.RendererOptions() -> void
 Aibou.Rendering.RendererOptions.RenderHeight.get -> uint
 Aibou.Rendering.RendererOptions.RenderWidth.get -> uint
@@ -665,6 +673,7 @@ Aibou.Rendering.Shaders.ShadingModelId.MToon = 1 -> Aibou.Rendering.Shaders.Shad
 Aibou.Rendering.Shaders.ShadingModelId.Pbr = 0 -> Aibou.Rendering.Shaders.ShadingModelId
 Aibou.Rendering.Shaders.ShadingModelId.Unlit = 2 -> Aibou.Rendering.Shaders.ShadingModelId
 Aibou.Rendering.SpotLight
+Aibou.Rendering.SpotLight.CastShadows -> bool
 Aibou.Rendering.SpotLight.Color -> System.Numerics.Vector3
 Aibou.Rendering.SpotLight.Direction -> System.Numerics.Vector3
 Aibou.Rendering.SpotLight.InnerCosAngle -> float
@@ -672,6 +681,7 @@ Aibou.Rendering.SpotLight.Intensity -> float
 Aibou.Rendering.SpotLight.OuterCosAngle -> float
 Aibou.Rendering.SpotLight.Position -> System.Numerics.Vector3
 Aibou.Rendering.SpotLight.Range -> float
+Aibou.Rendering.SpotLight.ShadowBias -> float
 Aibou.Rendering.SpotLight.SpotLight() -> void
 Aibou.Rendering.Sprites.IntRect
 Aibou.Rendering.Sprites.IntRect.Height.get -> int
@@ -819,7 +829,7 @@ const Aibou.Rendering.Lighting.IrradianceVolumeLayout.MaxDimZ = 32 -> int
 const Aibou.Rendering.Passes.UiOverlayPass.MaxQuads = 4096 -> int
 const Aibou.Rendering.RenderScene.DefaultMaxInstances = 8192 -> int
 const Aibou.Rendering.RenderScene.MaxInstances = 8192 -> int
-const Aibou.Rendering.RenderScene.MaxLocalLights = 16 -> int
+const Aibou.Rendering.RenderScene.MaxLocalLights = 1024 -> int
 const Aibou.Rendering.RenderScene.MaxViews = 8 -> int
 const Aibou.Rendering.RootSlots.LightingCb = 8 -> uint
 const Aibou.Rendering.RootSlots.MorphDeltas = 9 -> uint

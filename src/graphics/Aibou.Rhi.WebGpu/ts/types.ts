@@ -66,6 +66,7 @@ export interface WebGpuState {
     defaultLightingCbBuffer: GPUBuffer | null;
     defaultMorphBuffer: GPUBuffer | null;
     defaultObjectDataBuffer: GPUBuffer | null;
+    defaultClusterStorageBuffer: GPUBuffer | null;
     swapChainTextureHandle: number;
     rootConstantRingHandle: number;
     uploadScratch: Uint8Array<ArrayBuffer>;
@@ -87,7 +88,7 @@ export interface WebGpuState {
     textureBindGroups: Map<string, GPUBindGroup>;
     materialBindGroups: Map<string, GPUBindGroup>;
     mainGroup0BindGroups: Map<number, Map<number, Map<number, Map<string, GPUBindGroup>>>>;
-    lightingGroup2BindGroups: Map<number, Map<number, Map<number, Map<number, Map<number, Map<number, GPUBindGroup>>>>>>;
+    lightingGroup2BindGroups: Map<string, GPUBindGroup>;
     fullscreenGroup0BindGroups: Map<number, GPUBindGroup>;
     fullscreenGroup1BindGroups: Map<number, Map<number, Map<number, Map<number, GPUBindGroup>>>>;
     pipelines: Map<PipelineHandle, GPURenderPipeline>;

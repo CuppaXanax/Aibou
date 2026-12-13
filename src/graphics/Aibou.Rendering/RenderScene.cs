@@ -21,7 +21,7 @@ public sealed class RenderScene
     /// <summary>The constant max views value.</summary>
     public const int MaxViews = 8;
     /// <summary>The constant max local lights value.</summary>
-    public const int MaxLocalLights = 16;
+    public const int MaxLocalLights = 1024;
 
     private readonly RenderInstance[] _instances;
     private readonly ushort[] _generations;

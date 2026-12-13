@@ -107,6 +107,21 @@ internal static partial class BindingsModule
     [ShaderBinding(2, 7, SampleType = ShaderBindingSampleType.UnfilterableFloat, BindlessIndexField = "lightingConst.SceneDepthTex.z")]
     internal static GpuTexture2D<Float4> sceneDepthNoHairTex;
 
+    [ShaderBinding(2, 8, Space = 4, BindlessIndexField = "lightingConst.ClusterBuffers.x")]
+    internal static GpuStructuredBuffer<LocalLightData> localLights;
+
+    [ShaderBinding(2, 9, Space = 5, BindlessIndexField = "lightingConst.ClusterBuffers.y")]
+    internal static GpuStructuredBuffer<UInt2> lightGrid;
+
+    [ShaderBinding(2, 10, Space = 6, BindlessIndexField = "lightingConst.ClusterBuffers.z")]
+    internal static GpuStructuredBuffer<uint> lightIndexList;
+
+    [ShaderBinding(2, 11, Space = 7, BindlessIndexField = "lightingConst.ClusterBuffers.w")]
+    internal static GpuStructuredBuffer<LocalShadowData> localShadowData;
+
+    [ShaderBinding(2, 12, BindlessIndexField = "lightingConst.LocalShadowTex.x")]
+    internal static GpuDepthTexture2D localShadowAtlas;
+
     /// <summary>Loads the nearest hair caster's linear view depth at view-local normalized coordinates.</summary>
     /// <param name="uv">Normalized coordinates in the current viewport.</param>
     /// <returns>Linear view depth in world units.</returns>
@@ -244,7 +259,7 @@ internal static partial class BindingsModule
         if (drawConst.CustomTex0 == InvalidTextureIndex) return new Float4(1.0f);
         return custom0Tex.Sample(linearWrap, uv);
     }
-    /// <summary>One point or spot light in <see cref="LightingConstants.LocalLights"/>.</summary>
+    /// <summary>One point or spot light in the per-frame local light buffer.</summary>
     internal struct LocalLightData
     {
         /// <summary>The world position (xyz) and range (w).</summary>
@@ -256,8 +271,21 @@ internal static partial class BindingsModule
         /// <summary>The spot direction (xyz) and light type (w; greater than 0.5 for spot lights).</summary>
         public Float4 DirectionAndType;
 
-        /// <summary>The cosines of the outer (x) and inner (y) spot cone angles.</summary>
+        /// <summary>Inner cone cosine (x), outer cone cosine (y), shadow atlas slot (z; negative disables), and shadow bias (w).</summary>
         public Float4 SpotAngles;
+    }
+
+    /// <summary>Per-slot local spot-light shadow projection, atlas tile rectangle, and linear depth parameters.</summary>
+    internal struct LocalShadowData
+    {
+        /// <summary>Light-space view-projection matrix.</summary>
+        public Float4x4 ViewProj;
+
+        /// <summary>Atlas tile UV offset (xy) and UV scale (zw).</summary>
+        public Float4 AtlasRect;
+
+        /// <summary>Linear depth and world-unit bias parameters: x=near, y=far, z=2*tan(fov/2)/tileSize, w=worldBias.</summary>
+        public Float4 DepthParams;
     }
 
     /// <summary>Per-draw material constants.</summary>
@@ -500,8 +528,19 @@ internal static partial class BindingsModule
         /// <summary>Linear scene depth bindless index in x; max value when disabled.</summary>
         public UInt4 SceneDepthTex;
 
-        /// <summary>Per-frame point and spot lights.</summary>
-        [ArrayLength(16)]
-        public GpuArray<LocalLightData> LocalLights;
+        /// <summary>Logarithmic cluster Z parameters: x=sliceScale, y=sliceBias, z=clusterNear, w=clusterFar.</summary>
+        public Float4 ClusterZParams;
+
+        /// <summary>Cluster grid dimensions (xyz) and active local light count (w).</summary>
+        public UInt4 ClusterDims;
+
+        /// <summary>Bindless structured buffer indices: x=localLights, y=lightGrid, z=lightIndexList, w=localShadowData.</summary>
+        public UInt4 ClusterBuffers;
+
+        /// <summary>Local shadow atlas parameters: x=atlasSize, y=1/atlasSize, z=defaultBias, w=activeShadowCount.</summary>
+        public Float4 LocalShadowParams;
+
+        /// <summary>Bindless local shadow atlas depth texture index in x; max value disables local shadows.</summary>
+        public UInt4 LocalShadowTex;
     }
 }

@@ -33,6 +33,10 @@ internal sealed class LightingFrameBuilder
     public uint GiAtlasWidth;
     public uint GiAtlasHeight;
     public int LocalLightCount;
+    public int ActiveLocalShadowCount;
+    public readonly LocalLightGpuData[] LocalLightStaging = new LocalLightGpuData[RenderScene.MaxLocalLights];
+    public readonly LocalShadowGpuData[] LocalShadowStaging = new LocalShadowGpuData[ClusterMath.MaxLocalShadowSlots];
+    public readonly Matrix4x4[] LocalShadowViewProj = new Matrix4x4[ClusterMath.MaxLocalShadowSlots];
 
     /// <summary>
     /// Updates all per-frame lighting parameters and populates <paramref name="block"/> in place.
@@ -134,34 +138,130 @@ internal sealed class LightingFrameBuilder
         block.TexIndices = new UInt4(uint.MaxValue, uint.MaxValue, uint.MaxValue, flags);
         block.RsmTexIndices = new UInt4(uint.MaxValue, uint.MaxValue, uint.MaxValue, options.RsmSize);
 
-        // 4. Local point and spot lights (uploaded once per frame in LightingConstants)
+        // 4. Local point and spot lights (up to 1,024; points packed first, then spots)
         int localLightTotal = 0;
         int ptCount = System.Math.Min(scene.PointLightCount, RenderScene.MaxLocalLights);
         for (int p = 0; p < ptCount && localLightTotal < RenderScene.MaxLocalLights; p++)
         {
             ref readonly var pl = ref scene.PointLights[p];
-            block.LocalLights[localLightTotal++] = new LocalLightGpuData
+            LocalLightStaging[localLightTotal++] = new LocalLightGpuData
             {
                 PositionAndRange = new Vector4(pl.Position, pl.Range),
                 ColorAndIntensity = new Vector4(pl.Color, pl.Intensity),
                 DirectionAndType = Vector4.Zero,
-                SpotAngles = Vector4.Zero
+                SpotAngles = new Vector4(0f, 0f, -1f, 0f)
             };
         }
 
+        int spotBaseOffset = localLightTotal;
         int spCount = System.Math.Min(scene.SpotLightCount, RenderScene.MaxLocalLights);
+        int packedSpotCount = 0;
         for (int s = 0; s < spCount && localLightTotal < RenderScene.MaxLocalLights; s++)
         {
             ref readonly var sl = ref scene.SpotLights[s];
-            block.LocalLights[localLightTotal++] = new LocalLightGpuData
+            LocalLightStaging[localLightTotal++] = new LocalLightGpuData
             {
                 PositionAndRange = new Vector4(sl.Position, sl.Range),
                 ColorAndIntensity = new Vector4(sl.Color, sl.Intensity),
                 DirectionAndType = new Vector4(sl.Direction, 1f),
-                SpotAngles = new Vector4(sl.InnerCosAngle, sl.OuterCosAngle, 0f, 0f)
+                SpotAngles = new Vector4(sl.InnerCosAngle, sl.OuterCosAngle, -1f, sl.ShadowBias)
             };
+            packedSpotCount++;
         }
         LocalLightCount = localLightTotal;
+
+        // 5. Deterministic shadowed spot light selection (top N <= 16 intersecting camera frustum, 0 B alloc)
+        uint localAtlasSize = ClusterMath.NormalizeLocalShadowAtlasSize(options.LocalShadowAtlasSize);
+        uint localTileSize = localAtlasSize / 4u;
+        int maxShadows = System.Math.Clamp(options.MaxShadowedSpotLights, 0, ClusterMath.MaxLocalShadowSlots);
+        int activeShadows = 0;
+        if (maxShadows > 0 && packedSpotCount > 0)
+        {
+            Span<int> selectedSpots = stackalloc int[ClusterMath.MaxLocalShadowSlots];
+            Span<float> selectedScores = stackalloc float[ClusterMath.MaxLocalShadowSlots];
+            FrustumPlanes camFrustum = FrustumPlanes.FromViewProjection(in cam.ViewProjectionMatrix);
+
+            for (int s = 0; s < packedSpotCount; s++)
+            {
+                ref readonly var sl = ref scene.SpotLights[s];
+                if (!sl.CastShadows || sl.Range <= 0f || sl.Intensity <= 0f) continue;
+                if (!camFrustum.IntersectsSphere(sl.Position, sl.Range)) continue;
+
+                float score = ClusterMath.ComputeSpotShadowScore(cam.Position, sl.Position, sl.Intensity, sl.Range);
+                int insertAt = activeShadows;
+                for (int k = 0; k < activeShadows; k++)
+                {
+                    if (score > selectedScores[k] || (score == selectedScores[k] && s < selectedSpots[k]))
+                    {
+                        insertAt = k;
+                        break;
+                    }
+                }
+
+                if (insertAt >= maxShadows) continue;
+
+                int newCount = activeShadows < maxShadows ? activeShadows + 1 : maxShadows;
+                for (int k = newCount - 1; k > insertAt; k--)
+                {
+                    selectedSpots[k] = selectedSpots[k - 1];
+                    selectedScores[k] = selectedScores[k - 1];
+                }
+                selectedSpots[insertAt] = s;
+                selectedScores[insertAt] = score;
+                activeShadows = newCount;
+            }
+
+            const float twoDegreesRad = 2.0f * MathF.PI / 180.0f;
+            for (int slot = 0; slot < activeShadows; slot++)
+            {
+                int spotIdx = selectedSpots[slot];
+                ref readonly var sl = ref scene.SpotLights[spotIdx];
+                LocalLightStaging[spotBaseOffset + spotIdx].SpotAngles.Z = slot;
+
+                Vector3 dir = sl.Direction.LengthSquared() > 1e-8f
+                    ? Vector3.Normalize(sl.Direction)
+                    : -Vector3.UnitY;
+                Vector3 up = MathF.Abs(Vector3.Dot(dir, Vector3.UnitY)) > 0.99f
+                    ? Vector3.UnitZ
+                    : Vector3.UnitY;
+                Matrix4x4 view = Matrix4x4.CreateLookAt(sl.Position, sl.Position + dir, up);
+                float outerCos = System.Math.Clamp(sl.OuterCosAngle, -0.999f, 0.9999f);
+                float fov = MathF.Min(MathF.PI * 0.95f, 2.0f * MathF.Acos(outerCos) + twoDegreesRad);
+                float zNear = MathF.Max(0.05f, 0.01f * sl.Range);
+                float zFar = MathF.Max(zNear + 0.1f, sl.Range);
+                Matrix4x4 proj = Matrix4x4.CreatePerspectiveFieldOfView(fov, 1.0f, zNear, zFar);
+                Matrix4x4 vp = view * proj;
+                LocalShadowViewProj[slot] = vp;
+
+                int tileX = slot & 3;
+                int tileY = slot >> 2;
+                float texelWidthAtUnitDepth = (2.0f * MathF.Tan(fov * 0.5f)) / localTileSize;
+                float worldBias = sl.ShadowBias > 0.0f ? sl.ShadowBias : 0.005f;
+                LocalShadowStaging[slot] = new LocalShadowGpuData
+                {
+                    ViewProj = Matrix4x4.Transpose(vp),
+                    AtlasRect = new Vector4(tileX * 0.25f, tileY * 0.25f, 0.25f, 0.25f),
+                    DepthParams = new Vector4(zNear, zFar, texelWidthAtUnitDepth, worldBias)
+                };
+            }
+        }
+        ActiveLocalShadowCount = activeShadows;
+
+        // 6. Clustered lighting & local shadow atlas constants (bindless indices populated by SceneDrawDispatcher)
+        ClusterMath.ComputeZParams(
+            cam.NearPlane,
+            cam.FarPlane,
+            options.ClusterMaxDistance,
+            out float clusterNear,
+            out float clusterFar,
+            out float sliceScale,
+            out float sliceBias);
+        block.ClusterZParams = new Vector4(sliceScale, sliceBias, clusterNear, clusterFar);
+        block.ClusterDims = new UInt4(ClusterMath.GridX, ClusterMath.GridY, ClusterMath.GridZ, (uint)LocalLightCount);
+        block.ClusterBuffers = new UInt4(uint.MaxValue, uint.MaxValue, uint.MaxValue, uint.MaxValue);
+
+        block.LocalShadowParams = new Vector4(localAtlasSize, 1.0f / localAtlasSize, 0.005f, activeShadows);
+        block.LocalShadowTex = new UInt4(uint.MaxValue, 0u, 0u, 0u);
     }
 
     private void BuildRsmMatrix(in IrradianceVolumeDesc vol, in Matrix4x4 lightView, uint rsmSize, float casterExt)

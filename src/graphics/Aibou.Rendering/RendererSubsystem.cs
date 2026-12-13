@@ -159,6 +159,11 @@ public sealed class RendererSubsystem : IEngineSubsystem
                 _renderGraph.AddPass(new SkyIblBakePass());
             }
             _renderGraph.AddPass(new ShadowMapPass(_options.ShadowMapSize));
+            if (_options.MaxShadowedSpotLights > 0)
+            {
+                _renderGraph.AddPass(new LocalShadowPass(_options));
+            }
+            _renderGraph.AddPass(new ClusterLightCullPass(_options));
             if (_options.EnableProbeGi)
             {
                 _renderGraph.AddPass(new ReflectiveShadowMapPass(_options.RsmSize));
@@ -343,6 +348,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
 
         if (_options.UseDefault3DPasses)
         {
+            _draws.UploadClusterLightingBuffers();
             _draws.UploadLightingConstants();
             _draws.PrepareFrameObjects(Scene);
         }

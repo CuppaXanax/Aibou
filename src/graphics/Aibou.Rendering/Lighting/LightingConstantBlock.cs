@@ -4,9 +4,9 @@ using System.Runtime.InteropServices;
 namespace Aibou.Rendering.Lighting;
 
 /// <summary>
-/// Defines the per-frame constant buffer layout bound to root slot 8 (<c>b2, space0</c> in HLSL and <c>@group(0) @binding(4)</c> / <c>@binding(1)</c> in WGSL) for cascaded shadows, sky atmosphere, IBL, probe global illumination, and local lights.
+/// Defines the per-frame constant buffer layout bound to root slot 8 for cascaded shadows, sky atmosphere, IBL, probe global illumination, clustered local lighting, and local spot shadows.
 /// </summary>
-[StructLayout(LayoutKind.Sequential, Size = 1712)]
+[StructLayout(LayoutKind.Sequential, Size = 768)]
 internal struct LightingConstantBlock
 {
     /// <summary>Transposed light-space view-projection matrices for cascades 0 through 3.</summary>
@@ -69,6 +69,18 @@ internal struct LightingConstantBlock
     /// <summary>Linear scene-depth copy (x) and hair-shadow mask (y) bindless indices; max value disables each.</summary>
     public UInt4 SceneDepthTex;
 
-    /// <summary>Per-frame point and spot lights (16 × 64 bytes = 1,024 bytes).</summary>
-    public LocalLightArray LocalLights;
+    /// <summary>Logarithmic cluster Z parameters: x=sliceScale, y=sliceBias, z=clusterNear, w=clusterFar.</summary>
+    public Vector4 ClusterZParams;
+
+    /// <summary>Cluster grid dimensions and active light count: x=16, y=9, z=24, w=localLightCount.</summary>
+    public UInt4 ClusterDims;
+
+    /// <summary>Bindless structured buffer SRV indices: x=localLights, y=lightGrid, z=lightIndexList, w=localShadowData.</summary>
+    public UInt4 ClusterBuffers;
+
+    /// <summary>Local spot shadow atlas parameters: x=atlasSize, y=1/atlasSize, z=defaultBias, w=activeShadowCount.</summary>
+    public Vector4 LocalShadowParams;
+
+    /// <summary>Bindless local spot shadow atlas depth texture index in x; max value disables local shadows.</summary>
+    public UInt4 LocalShadowTex;
 }

@@ -138,6 +138,11 @@ export async function initWebGpu(canvas: HTMLCanvasElement) {
             { binding: 5, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
             { binding: 6, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
             { binding: 7, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
+            { binding: 8, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
+            { binding: 9, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
+            { binding: 10, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
+            { binding: 11, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
+            { binding: 12, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth' } },
         ],
     });
     state.fullscreenGroup0Layout = state.gpuDevice.createBindGroupLayout({
@@ -230,6 +235,10 @@ export async function initWebGpu(canvas: HTMLCanvasElement) {
     });
     state.defaultObjectDataBuffer = state.gpuDevice.createBuffer({
         size: 416,
+        usage: GPUBufferUsage.STORAGE,
+    });
+    state.defaultClusterStorageBuffer = state.gpuDevice.createBuffer({
+        size: 256,
         usage: GPUBufferUsage.STORAGE,
     });
 
@@ -364,6 +373,7 @@ export function destroyBuffer(handle: number) {
     if (buf) { buf.destroy(); state.buffers.delete(handle); }
     state.bufferSizes.delete(handle);
     state.mainGroup0BindGroups.clear();
+    state.lightingGroup2BindGroups.clear();
     state.fullscreenGroup0BindGroups.clear();
     if (handle === state.rootConstantRingHandle) state.postGroup0BindGroup = null;
 }

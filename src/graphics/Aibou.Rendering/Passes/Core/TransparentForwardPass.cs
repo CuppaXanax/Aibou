@@ -12,10 +12,12 @@ internal sealed class TransparentForwardPass(RendererOptions options) : IRenderP
     private RenderGraphResourceId _sceneDepth;
     private RenderGraphResourceId _sceneDepthNoHair;
     private RenderGraphResourceId _shadowMap;
+    private RenderGraphResourceId _localShadowAtlas;
     private RenderGraphResourceId _iblAtlas;
     private RenderGraphResourceId _giProbesA;
     private RenderGraphResourceId _giProbesB;
     private bool _hasShadow;
+    private bool _hasLocalShadow;
     private bool _hasIbl;
     private bool _hasGi;
 
@@ -43,6 +45,13 @@ internal sealed class TransparentForwardPass(RendererOptions options) : IRenderP
         _shadowMap = builder.FindTexture("ShadowMap");
         builder.UseTexture(_shadowMap, RhiResourceState.ShaderResource);
 
+        _localShadowAtlas = builder.FindTexture("LocalShadowAtlas");
+        _hasLocalShadow = _localShadowAtlas.IsValid;
+        if (_hasLocalShadow)
+        {
+            builder.UseTexture(_localShadowAtlas, RhiResourceState.ShaderResource);
+        }
+
         _hasIbl = options.EnableSky;
         if (_hasIbl)
         {
@@ -69,6 +78,7 @@ internal sealed class TransparentForwardPass(RendererOptions options) : IRenderP
         var hdr = ctx.GetTexture(_hdrColor);
         var depth = ctx.GetTexture(_sceneDepth);
         var shadow = _hasShadow ? ctx.GetTexture(_shadowMap) : RhiTextureHandle.Invalid;
+        var localShadow = _hasLocalShadow ? ctx.GetTexture(_localShadowAtlas) : RhiTextureHandle.Invalid;
         var ibl = _hasIbl ? ctx.GetTexture(_iblAtlas) : RhiTextureHandle.Invalid;
         var gi = _hasGi
             ? (ctx.Renderer.GiParity == 0 ? ctx.GetTexture(_giProbesA) : ctx.GetTexture(_giProbesB))
@@ -78,7 +88,7 @@ internal sealed class TransparentForwardPass(RendererOptions options) : IRenderP
         uint h = ctx.Renderer.Options.RenderHeight;
 
         ctx.Renderer.Draws.BindMainLightingResources(ctx.CommandList, shadow, ibl, gi,
-            sceneDepthNoHair: ctx.GetTexture(_sceneDepthNoHair));
+            sceneDepthNoHair: ctx.GetTexture(_sceneDepthNoHair), localShadowAtlas: localShadow);
         ctx.Renderer.Draws.SetTransparentRenderTargets(ctx.CommandList, hdr, depth);
 
         if (ctx.Scene.ViewCount <= 0)

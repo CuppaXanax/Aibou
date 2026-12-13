@@ -57,6 +57,26 @@ public sealed class RendererOptions
     public float ShadowCasterExtension { get; set; } = 50.0f;
 
     /// <summary>
+    /// Gets or sets whether clustered forward local light culling is enabled for the main perspective view.
+    /// </summary>
+    public bool EnableClusteredLighting { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets the maximum view-space depth in world units covered by the light cluster grid.
+    /// </summary>
+    public float ClusterMaxDistance { get; set; } = 200.0f;
+
+    /// <summary>
+    /// Gets or sets the maximum number of shadow-casting spot lights rendered per frame, clamped to the range 0 to 16.
+    /// </summary>
+    public int MaxShadowedSpotLights { get; set; } = 4;
+
+    /// <summary>
+    /// Gets or sets the square resolution in texels of the 4x4 local spot-light shadow atlas.
+    /// </summary>
+    public uint LocalShadowAtlasSize { get; set; } = 2048;
+
+    /// <summary>
     /// Gets or sets whether the physical Preetham sky and specular IBL passes are enabled. Read once during initialization.
     /// </summary>
     public bool EnableSky { get; set; } = true;

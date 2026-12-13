@@ -3,7 +3,7 @@ using System.Numerics;
 namespace Aibou.Rendering;
 
 /// <summary>
-/// Describes an unshadowed directional cone spot light evaluated during forward shading.
+/// Describes a directional cone spot light evaluated during forward shading with optional local shadow atlas casting.
 /// </summary>
 public struct SpotLight
 {
@@ -21,6 +21,10 @@ public struct SpotLight
     public float Intensity;
     /// <summary>The outer cos angle.</summary>
     public float OuterCosAngle;
+    /// <summary>Gets or sets a value indicating whether this spot light casts shadows into the local shadow atlas.</summary>
+    public bool CastShadows;
+    /// <summary>Gets or sets the depth bias applied when sampling this spot light's shadow tile. Zero uses the default bias.</summary>
+    public float ShadowBias;
 
     /// <summary>
     /// Creates a spot light with the specified position, direction, range, cone angles in radians, color, and intensity.

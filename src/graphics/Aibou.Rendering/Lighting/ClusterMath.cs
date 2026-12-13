@@ -1,0 +1,119 @@
+using System.Numerics;
+
+namespace Aibou.Rendering.Lighting;
+
+/// <summary>
+/// Shared 3D froxel cluster grid dimensions and logarithmic Z-slicing helpers mirroring the GPU cluster module.
+/// </summary>
+internal static class ClusterMath
+{
+    /// <summary>Number of horizontal screen-space cluster tiles.</summary>
+    public const uint GridX = 16u;
+
+    /// <summary>Number of vertical screen-space cluster tiles.</summary>
+    public const uint GridY = 9u;
+
+    /// <summary>Number of logarithmic depth slices.</summary>
+    public const uint GridZ = 24u;
+
+    /// <summary>Total number of clusters in the 3D froxel grid (16 x 9 x 24 = 3,456).</summary>
+    public const uint TotalClusters = GridX * GridY * GridZ;
+
+    /// <summary>Maximum number of local light indices stored per cluster.</summary>
+    public const uint MaxLightsPerCluster = 128u;
+
+    /// <summary>Maximum number of local spot-light shadow atlas slots (4 x 4 tiles).</summary>
+    public const int MaxLocalShadowSlots = 16;
+
+    /// <summary>
+    /// Computes the logarithmic depth-slicing scale, bias, and clamped near/far range for the cluster grid.
+    /// </summary>
+    /// <param name="cameraNear">Camera near clip plane distance.</param>
+    /// <param name="cameraFar">Camera far clip plane distance.</param>
+    /// <param name="clusterMaxDistance">Configured maximum clustering distance.</param>
+    /// <param name="near">Effective positive near distance.</param>
+    /// <param name="far">Effective positive far distance strictly greater than <paramref name="near"/>.</param>
+    /// <param name="sliceScale">Logarithmic slice scale factor <c>GridZ / ln(far / near)</c>.</param>
+    /// <param name="sliceBias">Logarithmic slice bias <c>-GridZ * ln(near) / ln(far / near)</c>.</param>
+    public static void ComputeZParams(
+        float cameraNear,
+        float cameraFar,
+        float clusterMaxDistance,
+        out float near,
+        out float far,
+        out float sliceScale,
+        out float sliceBias)
+    {
+        near = MathF.Max(cameraNear, 0.01f);
+        float maxFar = MathF.Min(cameraFar, MathF.Max(clusterMaxDistance, near + 0.1f));
+        far = MathF.Max(maxFar, near + 0.1f);
+        float invLogRatio = GridZ / MathF.Log(far / near);
+        sliceScale = invLogRatio;
+        sliceBias = -MathF.Log(near) * invLogRatio;
+    }
+
+    /// <summary>
+    /// Maps a positive linear view-space depth to its logarithmic cluster Z slice index in <c>[0, GridZ - 1]</c>.
+    /// </summary>
+    /// <param name="viewDepth">Positive linear view-space depth.</param>
+    /// <param name="near">Effective near distance from <see cref="ComputeZParams"/>.</param>
+    /// <param name="sliceScale">Logarithmic slice scale from <see cref="ComputeZParams"/>.</param>
+    /// <param name="sliceBias">Logarithmic slice bias from <see cref="ComputeZParams"/>.</param>
+    /// <returns>Clamped cluster Z slice index in <c>[0, 23]</c>.</returns>
+    public static uint ComputeSlice(float viewDepth, float near, float sliceScale, float sliceBias)
+    {
+        float z = MathF.Max(viewDepth, near);
+        float f = MathF.Floor(MathF.Log(z) * sliceScale + sliceBias);
+        int slice = (int)f;
+        if (slice < 0) return 0u;
+        if (slice >= (int)GridZ) return GridZ - 1u;
+        return (uint)slice;
+    }
+
+    /// <summary>
+    /// Computes the near and far linear view-space depths bounding a logarithmic cluster slice.
+    /// </summary>
+    /// <param name="slice">Slice index in <c>[0, GridZ - 1]</c>.</param>
+    /// <param name="near">Effective near distance.</param>
+    /// <param name="far">Effective far distance.</param>
+    /// <param name="sliceNear">Near boundary depth of the slice.</param>
+    /// <param name="sliceFar">Far boundary depth of the slice.</param>
+    public static void ComputeSliceBounds(uint slice, float near, float far, out float sliceNear, out float sliceFar)
+    {
+        float ratio = far / near;
+        sliceNear = near * MathF.Pow(ratio, slice / (float)GridZ);
+        sliceFar = near * MathF.Pow(ratio, (slice + 1u) / (float)GridZ);
+    }
+
+    /// <summary>
+    /// Computes the flat cluster buffer index from 3D cluster coordinates.
+    /// </summary>
+    /// <param name="x">Horizontal tile coordinate in <c>[0, 15]</c>.</param>
+    /// <param name="y">Vertical tile coordinate in <c>[0, 8]</c>.</param>
+    /// <param name="z">Depth slice coordinate in <c>[0, 23]</c>.</param>
+    /// <returns>Flat index in <c>[0, 3455]</c>.</returns>
+    public static uint FlattenIndex(uint x, uint y, uint z) =>
+        x + y * GridX + z * GridX * GridY;
+
+    /// <summary>
+    /// Computes the deterministic shadow priority score for a spot light.
+    /// </summary>
+    /// <param name="cameraPos">Camera world-space position.</param>
+    /// <param name="lightPos">Spot light world-space position.</param>
+    /// <param name="intensity">Spot light intensity.</param>
+    /// <param name="range">Spot light attenuation range.</param>
+    /// <returns>Priority score <c>intensity * range^2 / max(dist^2, 1)</c>.</returns>
+    public static float ComputeSpotShadowScore(Vector3 cameraPos, Vector3 lightPos, float intensity, float range)
+    {
+        float distSq = Vector3.DistanceSquared(cameraPos, lightPos);
+        return intensity * range * range / MathF.Max(distSq, 1.0f);
+    }
+
+    /// <summary>
+    /// Clamps and rounds the local shadow atlas dimension down to a multiple of 4 so each 4x4 tile has an exact integer pixel size.
+    /// </summary>
+    /// <param name="requestedSize">The configured atlas width and height in pixels.</param>
+    /// <returns>The normalized atlas dimension (at least 64 and divisible by 4).</returns>
+    public static uint NormalizeLocalShadowAtlasSize(uint requestedSize) =>
+        (System.Math.Max(64u, requestedSize) / 4u) * 4u;
+}
