@@ -106,6 +106,7 @@ public sealed class Win32Window : IWindow
             style = 0x0020,
             lpfnWndProc = Marshal.GetFunctionPointerForDelegate(_wndProc),
             hInstance = hInstance,
+            hCursor = LoadCursorW(nint.Zero, IDC_ARROW),
             lpszClassName = className
         };
         RegisterClassExW(ref wc);
@@ -426,6 +427,12 @@ public sealed class Win32Window : IWindow
     [DllImport("user32.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern bool TranslateMessage(ref MSG lpMsg);
+
+    private const nint IDC_ARROW = 32512;
+
+    [DllImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern nint LoadCursorW(nint hInstance, nint lpCursorName);
 
     [DllImport("user32.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
