@@ -50,6 +50,12 @@ public interface IPhysicsWorld3D : IDisposable
     void SetGravityFactor(PhysicsBodyHandle handle, float gravityFactor);
     /// <summary>Performs the activate body operation.</summary>
     void ActivateBody(PhysicsBodyHandle handle);
+    /// <summary>Deactivates (puts to sleep) the specified body.</summary>
+    void DeactivateBody(PhysicsBodyHandle handle);
+    /// <summary>Reads the position, rotation, velocities, and sleep state of a batch of bodies without allocating.</summary>
+    void ReadBodyStates(ReadOnlySpan<PhysicsBodyHandle> bodies, Span<BodyState> states);
+    /// <summary>Writes the position, rotation, velocities, and sleep state of a batch of bodies without allocating.</summary>
+    void WriteBodyStates(ReadOnlySpan<PhysicsBodyHandle> bodies, ReadOnlySpan<BodyState> states);
     /// <summary>Gets the user data.</summary>
     ulong GetUserData(PhysicsBodyHandle handle);
     /// <summary>Adds force.</summary>

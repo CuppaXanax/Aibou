@@ -28,6 +28,7 @@
     <ProjectReference Include="..\..\src\audio\Aibou.Audio\Aibou.Audio.csproj" />
     <ProjectReference Include="..\..\src\audio\Aibou.Audio.Web\Aibou.Audio.Web.csproj" />
     <ProjectReference Include="..\..\src\net\Aibou.Networking\Aibou.Networking.csproj" />
+    <ProjectReference Include="..\..\src\net\Aibou.Networking.Physics\Aibou.Networking.Physics.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Rhi\Aibou.Rhi.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Rhi.D3D12\Aibou.Rhi.D3D12.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Rhi.WebGpu\Aibou.Rhi.WebGpu.csproj" />

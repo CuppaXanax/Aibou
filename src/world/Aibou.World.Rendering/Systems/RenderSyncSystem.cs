@@ -44,6 +44,7 @@ public sealed class RenderSyncSystem : IWorldSystem
     public void ConfigureAccess(SystemAccessDescriptor access)
     {
         access.Read<Transform3DAccess>()
+              .Read<RenderPoseOffset>()
               .Read<CameraData>()
               .Read<DirectionalLightData>()
               .Write<RenderModelData>()
@@ -90,6 +91,7 @@ public sealed class RenderSyncSystem : IWorldSystem
         _renderer = renderer;
 
         var transforms = world.Transforms;
+        var offsetTable = world.Table<RenderPoseOffset>();
 
         // 1. Sync primary camera
         var camTable = world.Table<CameraData>();
@@ -99,7 +101,7 @@ public sealed class RenderSyncSystem : IWorldSystem
         {
             if (camValues[i].IsPrimary == 0) continue;
             ref var cam = ref scene.Camera;
-            Matrix4x4 worldMatrix = transforms.GetWorldMatrix(camEntities[i].SlotIndex);
+            Matrix4x4 worldMatrix = GetRenderWorldMatrix(transforms, offsetTable, camEntities[i]);
             cam.Position = worldMatrix.Translation;
 
             if (camValues[i].Orientation == CameraOrientationMode.EntityRotation)
@@ -144,11 +146,16 @@ public sealed class RenderSyncSystem : IWorldSystem
             for (int i = 0; i < modelValues.Length; i++)
             {
                 EntityId id = modelEntities[i];
+                Matrix4x4 worldMatrix = GetRenderWorldMatrix(transforms, offsetTable, id);
                 if (_modelBindings.TryGetValue(id.SlotIndex, out ModelBinding existing) && existing.Generation == id.Generation)
                 {
+                    uint[] existingIds = existing.InstanceIds;
+                    for (int p = 0; p < existingIds.Length; p++)
+                    {
+                        scene.UpdateTransform(existingIds[p], worldMatrix);
+                    }
                     continue;
                 }
-                Matrix4x4 worldMatrix = transforms.GetWorldMatrix(id.SlotIndex);
                 uint instId = scene.AddInstance(default, default, in worldMatrix);
                 _modelBindings[id.SlotIndex] = new ModelBinding(id.Generation, [instId]);
             }
@@ -159,7 +166,7 @@ public sealed class RenderSyncSystem : IWorldSystem
         {
             ref var m = ref modelValues[i];
             EntityId id = modelEntities[i];
-            Matrix4x4 worldMatrix = transforms.GetWorldMatrix(id.SlotIndex);
+            Matrix4x4 worldMatrix = GetRenderWorldMatrix(transforms, offsetTable, id);
 
             if (!_modelBindings.TryGetValue(id.SlotIndex, out ModelBinding binding) || binding.Generation != id.Generation)
             {
@@ -177,6 +184,29 @@ public sealed class RenderSyncSystem : IWorldSystem
                 renderer.Scene.UpdateTransform(boundInstances[p], worldMatrix);
             }
         }
+    }
+
+    private static Matrix4x4 GetRenderWorldMatrix(
+        TransformStorage transforms,
+        ComponentTable<RenderPoseOffset> offsetTable,
+        EntityId id)
+    {
+        Matrix4x4 worldMatrix = transforms.GetWorldMatrix(id.SlotIndex);
+        if (!offsetTable.Has(id))
+        {
+            return worldMatrix;
+        }
+
+        ref readonly RenderPoseOffset offset = ref offsetTable.GetRef(id);
+        Vector3 translation = worldMatrix.Translation;
+        if (offset.RotationOffset.LengthSquared() > 1e-6f && offset.RotationOffset != Quaternion.Identity)
+        {
+            worldMatrix.Translation = Vector3.Zero;
+            worldMatrix *= Matrix4x4.CreateFromQuaternion(Quaternion.Normalize(offset.RotationOffset));
+        }
+
+        worldMatrix.Translation = translation + offset.PositionOffset;
+        return worldMatrix;
     }
 
     private static uint[]? RegisterModelInScene(

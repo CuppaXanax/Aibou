@@ -60,6 +60,17 @@ Aibou.World.Components.DirectionalLightData.Color -> System.Numerics.Vector3
 Aibou.World.Components.DirectionalLightData.Direction -> System.Numerics.Vector3
 Aibou.World.Components.DirectionalLightData.DirectionalLightData() -> void
 Aibou.World.Components.DirectionalLightData.Intensity -> float
+Aibou.World.Components.RenderPoseOffset
+Aibou.World.Components.RenderPoseOffset.Equals(Aibou.World.Components.RenderPoseOffset other) -> bool
+Aibou.World.Components.RenderPoseOffset.PositionOffset -> System.Numerics.Vector3
+Aibou.World.Components.RenderPoseOffset.RenderPoseOffset() -> void
+Aibou.World.Components.RenderPoseOffset.RenderPoseOffset(System.Numerics.Vector3 positionOffset, System.Numerics.Quaternion rotationOffset) -> void
+Aibou.World.Components.RenderPoseOffset.RotationOffset -> System.Numerics.Quaternion
+override Aibou.World.Components.RenderPoseOffset.Equals(object? obj) -> bool
+override Aibou.World.Components.RenderPoseOffset.GetHashCode() -> int
+static Aibou.World.Components.RenderPoseOffset.Identity.get -> Aibou.World.Components.RenderPoseOffset
+static Aibou.World.Components.RenderPoseOffset.operator !=(Aibou.World.Components.RenderPoseOffset left, Aibou.World.Components.RenderPoseOffset right) -> bool
+static Aibou.World.Components.RenderPoseOffset.operator ==(Aibou.World.Components.RenderPoseOffset left, Aibou.World.Components.RenderPoseOffset right) -> bool
 Aibou.World.ComponentTable<T>
 Aibou.World.ComponentTable<T>.ComponentTable(int maxEntities, int initialDenseCapacity = 1024) -> void
 Aibou.World.ComponentTable<T>.Count.get -> int

@@ -32,6 +32,7 @@
   </Folder>
   <Folder Name="/src/net/">
     <Project Path="src/net/Aibou.Networking/Aibou.Networking.csproj" />
+    <Project Path="src/net/Aibou.Networking.Physics/Aibou.Networking.Physics.csproj" />
   </Folder>
   <Folder Name="/src/plugins/">
     <Project Path="src/plugins/Aibou.Plugin.Jolt/Aibou.Plugin.Jolt.csproj" />

@@ -54,6 +54,7 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.Audio.Web"] = ["Aibou.Audio", "Aibou.Core"],
         ["Aibou.Audio.Windows"] = ["Aibou.Audio", "Aibou.Core"],
         ["Aibou.Networking"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.World"],
+        ["Aibou.Networking.Physics"] = ["Aibou.Core", "Aibou.Networking", "Aibou.Physics", "Aibou.World"],
         ["Aibou.Platform"] = ["Aibou.Core"],
         ["Aibou.Platform.Web"] = ["Aibou.Core", "Aibou.Platform"],
         ["Aibou.Platform.Windows"] = ["Aibou.Core", "Aibou.Platform"],

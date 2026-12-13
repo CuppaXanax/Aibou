@@ -1,0 +1,64 @@
+#nullable enable
+Aibou.Networking.Physics.NetBodyState
+Aibou.Networking.Physics.NetBodyState.AngularVelocity -> System.Numerics.Vector3
+Aibou.Networking.Physics.NetBodyState.AtRest -> bool
+Aibou.Networking.Physics.NetBodyState.Equals(Aibou.Networking.Physics.NetBodyState other) -> bool
+Aibou.Networking.Physics.NetBodyState.LinearVelocity -> System.Numerics.Vector3
+Aibou.Networking.Physics.NetBodyState.NetBodyState() -> void
+Aibou.Networking.Physics.NetBodyState.NetBodyState(System.Numerics.Vector3 position, System.Numerics.Quaternion rotation, System.Numerics.Vector3 linearVelocity, System.Numerics.Vector3 angularVelocity, bool atRest) -> void
+Aibou.Networking.Physics.NetBodyState.NetBodyState(System.Numerics.Vector3 position, System.Numerics.Quaternion rotation, System.Numerics.Vector3 linearVelocity, System.Numerics.Vector3 angularVelocity, bool atRest, Aibou.Networking.NetTick snapshotTick) -> void
+Aibou.Networking.Physics.NetBodyState.Position -> System.Numerics.Vector3
+Aibou.Networking.Physics.NetBodyState.Rotation -> System.Numerics.Quaternion
+Aibou.Networking.Physics.NetBodyState.SnapshotTick -> Aibou.Networking.NetTick
+Aibou.Networking.Physics.NetBodyStateSerializer
+Aibou.Networking.Physics.NetBodyStateSerializer.AngularVelocityBitsPerAxis.get -> int
+Aibou.Networking.Physics.NetBodyStateSerializer.ComputeChangeMask(in Aibou.Networking.Physics.NetBodyState current, in Aibou.Networking.Physics.NetBodyState baseline) -> ulong
+Aibou.Networking.Physics.NetBodyStateSerializer.FieldCount.get -> int
+Aibou.Networking.Physics.NetBodyStateSerializer.LinearVelocityBitsPerAxis.get -> int
+Aibou.Networking.Physics.NetBodyStateSerializer.MaxAngularVelocity.get -> float
+Aibou.Networking.Physics.NetBodyStateSerializer.MaxLinearVelocity.get -> float
+Aibou.Networking.Physics.NetBodyStateSerializer.MaxPosition.get -> System.Numerics.Vector3
+Aibou.Networking.Physics.NetBodyStateSerializer.MinPosition.get -> System.Numerics.Vector3
+Aibou.Networking.Physics.NetBodyStateSerializer.NetBodyStateSerializer(System.Numerics.Vector3? minPosition = null, System.Numerics.Vector3? maxPosition = null, int positionBitsPerAxis = 20, int rotationBitsPerComponent = 10, float maxLinearVelocity = 64, int linearVelocityBitsPerAxis = 12, float maxAngularVelocity = 32, int angularVelocityBitsPerAxis = 11) -> void
+Aibou.Networking.Physics.NetBodyStateSerializer.PositionBitsPerAxis.get -> int
+Aibou.Networking.Physics.NetBodyStateSerializer.Quantize(in Aibou.Networking.Physics.NetBodyState source, out Aibou.Networking.Physics.NetBodyState quantized) -> void
+Aibou.Networking.Physics.NetBodyStateSerializer.RotationBitsPerComponent.get -> int
+Aibou.Networking.Physics.NetBodyStateSerializer.TryReadDelta(ref Aibou.Networking.NetBitReader reader, in Aibou.Networking.Physics.NetBodyState baseline, out Aibou.Networking.Physics.NetBodyState result) -> bool
+Aibou.Networking.Physics.NetBodyStateSerializer.TypeName.get -> string!
+Aibou.Networking.Physics.NetBodyStateSerializer.WriteDelta(ref Aibou.Networking.NetBitWriter writer, in Aibou.Networking.Physics.NetBodyState current, in Aibou.Networking.Physics.NetBodyState baseline, ulong changeMask) -> void
+Aibou.Networking.Physics.NetworkedPhysicsHostExtensions
+Aibou.Networking.Physics.PhysicsReplicationApplySystem
+Aibou.Networking.Physics.PhysicsReplicationApplySystem.Access.get -> Aibou.World.SystemAccessDescriptor!
+Aibou.Networking.Physics.PhysicsReplicationApplySystem.CurrentTick.get -> Aibou.Networking.NetTick
+Aibou.Networking.Physics.PhysicsReplicationApplySystem.CurrentTick.set -> void
+Aibou.Networking.Physics.PhysicsReplicationApplySystem.Execute(Aibou.World.EntityWorld! world, float deltaTime) -> void
+Aibou.Networking.Physics.PhysicsReplicationApplySystem.LastAppliedBodyCount.get -> int
+Aibou.Networking.Physics.PhysicsReplicationApplySystem.MaxExtrapolationTicks.get -> int
+Aibou.Networking.Physics.PhysicsReplicationApplySystem.MaxExtrapolationTicks.set -> void
+Aibou.Networking.Physics.PhysicsReplicationApplySystem.Phase.get -> Aibou.World.TickPhase
+Aibou.Networking.Physics.PhysicsReplicationApplySystem.PhysicsReplicationApplySystem(Aibou.Physics.IPhysicsWorld3D! physics, float positionTauSeconds = 0.1, float rotationTauSeconds = 0.08, float teleportPositionThreshold = 2, float teleportRotationThresholdRadians = 1.5707964) -> void
+Aibou.Networking.Physics.PhysicsReplicationApplySystem.PositionTauSeconds.get -> float
+Aibou.Networking.Physics.PhysicsReplicationApplySystem.PositionTauSeconds.set -> void
+Aibou.Networking.Physics.PhysicsReplicationApplySystem.RotationTauSeconds.get -> float
+Aibou.Networking.Physics.PhysicsReplicationApplySystem.RotationTauSeconds.set -> void
+Aibou.Networking.Physics.PhysicsReplicationApplySystem.TeleportPositionThreshold.get -> float
+Aibou.Networking.Physics.PhysicsReplicationApplySystem.TeleportPositionThreshold.set -> void
+Aibou.Networking.Physics.PhysicsReplicationApplySystem.TeleportRotationThresholdRadians.get -> float
+Aibou.Networking.Physics.PhysicsReplicationApplySystem.TeleportRotationThresholdRadians.set -> void
+Aibou.Networking.Physics.PhysicsReplicationCaptureSystem
+Aibou.Networking.Physics.PhysicsReplicationCaptureSystem.Access.get -> Aibou.World.SystemAccessDescriptor!
+Aibou.Networking.Physics.PhysicsReplicationCaptureSystem.CurrentTick.get -> Aibou.Networking.NetTick
+Aibou.Networking.Physics.PhysicsReplicationCaptureSystem.CurrentTick.set -> void
+Aibou.Networking.Physics.PhysicsReplicationCaptureSystem.Execute(Aibou.World.EntityWorld! world, float deltaTime) -> void
+Aibou.Networking.Physics.PhysicsReplicationCaptureSystem.LastCapturedBodyCount.get -> int
+Aibou.Networking.Physics.PhysicsReplicationCaptureSystem.Phase.get -> Aibou.World.TickPhase
+Aibou.Networking.Physics.PhysicsReplicationCaptureSystem.PhysicsReplicationCaptureSystem(Aibou.Physics.IPhysicsWorld3D! physics, Aibou.Networking.Physics.NetBodyStateSerializer? serializer = null, bool quantizeOnServer = false) -> void
+Aibou.Networking.Physics.PhysicsReplicationCaptureSystem.QuantizeOnServer.get -> bool
+Aibou.Networking.Physics.PhysicsReplicationCaptureSystem.QuantizeOnServer.set -> void
+override Aibou.Networking.Physics.NetBodyState.Equals(object? obj) -> bool
+override Aibou.Networking.Physics.NetBodyState.GetHashCode() -> int
+static Aibou.Networking.Physics.NetBodyState.operator !=(Aibou.Networking.Physics.NetBodyState left, Aibou.Networking.Physics.NetBodyState right) -> bool
+static Aibou.Networking.Physics.NetBodyState.operator ==(Aibou.Networking.Physics.NetBodyState left, Aibou.Networking.Physics.NetBodyState right) -> bool
+static Aibou.Networking.Physics.NetworkedPhysicsHostExtensions.AddNetworkedPhysics(this Aibou.Core.Hosting.AibouHostBuilder! builder, Aibou.Networking.ReplicationRole role, Aibou.Networking.Physics.NetBodyStateSerializer? serializer = null, bool quantizeOnServer = false) -> Aibou.Core.Hosting.AibouHostBuilder!
+static Aibou.Networking.Physics.NetworkedPhysicsHostExtensions.UseNetworkedPhysics(this Aibou.World.EntityWorld! world, Aibou.Physics.IPhysicsWorld3D! physics, Aibou.Networking.ReplicationRole role, Aibou.Networking.Physics.NetBodyStateSerializer? serializer = null, bool quantizeOnServer = false) -> void
+static Aibou.Networking.Physics.PhysicsReplicationApplySystem.DecayRenderPoseOffsets(Aibou.World.EntityWorld! world, float deltaTime, float positionTauSeconds = 0.1, float rotationTauSeconds = 0.08) -> void

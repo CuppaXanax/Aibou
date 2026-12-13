@@ -348,3 +348,131 @@ static Aibou.Networking.NetworkingHostExtensions.AddNetClient(this Aibou.Core.Ho
 static Aibou.Networking.NetworkingHostExtensions.AddNetServer(this Aibou.Core.Hosting.AibouHostBuilder! builder, System.Action<Aibou.Networking.NetServerOptions!>? configure = null) -> Aibou.Core.Hosting.AibouHostBuilder!
 static Aibou.Networking.PacketBuffer.operator !=(Aibou.Networking.PacketBuffer left, Aibou.Networking.PacketBuffer right) -> bool
 static Aibou.Networking.PacketBuffer.operator ==(Aibou.Networking.PacketBuffer left, Aibou.Networking.PacketBuffer right) -> bool
+Aibou.Networking.HitboxSnapshot
+Aibou.Networking.HitboxSnapshot.Axis -> System.Numerics.Vector3
+Aibou.Networking.HitboxSnapshot.Center -> System.Numerics.Vector3
+Aibou.Networking.HitboxSnapshot.Equals(Aibou.Networking.HitboxSnapshot other) -> bool
+Aibou.Networking.HitboxSnapshot.HalfHeight -> float
+Aibou.Networking.HitboxSnapshot.HitboxSnapshot() -> void
+Aibou.Networking.HitboxSnapshot.HitboxSnapshot(Aibou.Networking.NetEntityId netId, System.Numerics.Vector3 center, float radius, float halfHeight = 0, System.Numerics.Vector3? axis = null) -> void
+Aibou.Networking.HitboxSnapshot.NetId -> Aibou.Networking.NetEntityId
+Aibou.Networking.HitboxSnapshot.Radius -> float
+override Aibou.Networking.HitboxSnapshot.Equals(object? obj) -> bool
+override Aibou.Networking.HitboxSnapshot.GetHashCode() -> int
+static Aibou.Networking.HitboxSnapshot.operator !=(Aibou.Networking.HitboxSnapshot left, Aibou.Networking.HitboxSnapshot right) -> bool
+static Aibou.Networking.HitboxSnapshot.operator ==(Aibou.Networking.HitboxSnapshot left, Aibou.Networking.HitboxSnapshot right) -> bool
+Aibou.Networking.INetInputCommand<TSelf>
+Aibou.Networking.INetInputCommand<TSelf>.TryRead(ref Aibou.Networking.NetBitReader reader, out TSelf command) -> bool
+Aibou.Networking.INetInputCommand<TSelf>.Write(ref Aibou.Networking.NetBitWriter writer, in TSelf command) -> void
+Aibou.Networking.IPredictedSimulation<TInput, TState>
+Aibou.Networking.IPredictedSimulation<TInput, TState>.AreStatesWithinTolerance(in TState predicted, in TState authoritative, out System.Numerics.Vector3 positionError, out System.Numerics.Quaternion rotationError) -> bool
+Aibou.Networking.IPredictedSimulation<TInput, TState>.QuantizeState(in TState state, out TState quantized) -> void
+Aibou.Networking.IPredictedSimulation<TInput, TState>.Step(in TState currentState, in TInput input, float fixedDeltaTime, out TState nextState) -> void
+Aibou.Networking.InterpolationController
+Aibou.Networking.InterpolationController.Clear() -> void
+Aibou.Networking.InterpolationController.InterpolationController(int maxEntities = 2048, int ringCapacity = 32, double interpolationDelayTicks = 2, double maxExtrapolationTicks = 15) -> void
+Aibou.Networking.InterpolationController.InterpolationDelayTicks.get -> double
+Aibou.Networking.InterpolationController.InterpolationDelayTicks.set -> void
+Aibou.Networking.InterpolationController.MaxEntities.get -> int
+Aibou.Networking.InterpolationController.MaxExtrapolationTicks.get -> double
+Aibou.Networking.InterpolationController.MaxExtrapolationTicks.set -> void
+Aibou.Networking.InterpolationController.RecordSnapshot(Aibou.Networking.NetEntityId netId, Aibou.Networking.NetTick tick, System.Numerics.Vector3 position, System.Numerics.Quaternion rotation) -> void
+Aibou.Networking.InterpolationController.RemoveEntity(Aibou.Networking.NetEntityId netId) -> void
+Aibou.Networking.InterpolationController.RingCapacity.get -> int
+Aibou.Networking.InterpolationController.TrySample(Aibou.Networking.NetEntityId netId, double currentServerTickEstimate, out System.Numerics.Vector3 position, out System.Numerics.Quaternion rotation) -> bool
+Aibou.Networking.LagCompHit
+Aibou.Networking.LagCompHit.Distance.get -> float
+Aibou.Networking.LagCompHit.Equals(Aibou.Networking.LagCompHit other) -> bool
+Aibou.Networking.LagCompHit.LagCompHit() -> void
+Aibou.Networking.LagCompHit.LagCompHit(Aibou.Networking.NetEntityId netId, float distance, System.Numerics.Vector3 point, System.Numerics.Vector3 normal, Aibou.Networking.NetTick rewoundTick) -> void
+Aibou.Networking.LagCompHit.NetId.get -> Aibou.Networking.NetEntityId
+Aibou.Networking.LagCompHit.Normal.get -> System.Numerics.Vector3
+Aibou.Networking.LagCompHit.Point.get -> System.Numerics.Vector3
+Aibou.Networking.LagCompHit.RewoundTick.get -> Aibou.Networking.NetTick
+override Aibou.Networking.LagCompHit.Equals(object? obj) -> bool
+override Aibou.Networking.LagCompHit.GetHashCode() -> int
+static Aibou.Networking.LagCompHit.operator !=(Aibou.Networking.LagCompHit left, Aibou.Networking.LagCompHit right) -> bool
+static Aibou.Networking.LagCompHit.operator ==(Aibou.Networking.LagCompHit left, Aibou.Networking.LagCompHit right) -> bool
+Aibou.Networking.LagCompensator
+Aibou.Networking.LagCompensator.BeginTick(Aibou.Networking.NetTick tick) -> void
+Aibou.Networking.LagCompensator.Clear() -> void
+Aibou.Networking.LagCompensator.HistoryCapacity.get -> int
+Aibou.Networking.LagCompensator.LagCompensator(int historyCapacity = 64, int maxEntitiesPerTick = 128, int maxUnlagTicks = 15) -> void
+Aibou.Networking.LagCompensator.MaxEntitiesPerTick.get -> int
+Aibou.Networking.LagCompensator.MaxUnlagTicks.get -> int
+Aibou.Networking.LagCompensator.MaxUnlagTicks.set -> void
+Aibou.Networking.LagCompensator.RaycastRewound(Aibou.Networking.NetTick targetTick, Aibou.Networking.NetTick currentServerTick, System.Numerics.Vector3 origin, System.Numerics.Vector3 direction, float maxDistance, out Aibou.Networking.LagCompHit hit, Aibou.Networking.NetEntityId ignoreEntity = default(Aibou.Networking.NetEntityId)) -> bool
+Aibou.Networking.LagCompensator.RaycastRewound(Aibou.Networking.NetTick targetTick, float subTickAlpha, Aibou.Networking.NetTick currentServerTick, System.Numerics.Vector3 origin, System.Numerics.Vector3 direction, float maxDistance, out Aibou.Networking.LagCompHit hit, Aibou.Networking.NetEntityId ignoreEntity = default(Aibou.Networking.NetEntityId)) -> bool
+Aibou.Networking.LagCompensator.RecordTick(Aibou.Networking.NetTick tick, System.ReadOnlySpan<Aibou.Networking.HitboxSnapshot> hitboxes) -> void
+Aibou.Networking.LagCompensator.TryRecordHitbox(Aibou.Networking.NetTick tick, in Aibou.Networking.HitboxSnapshot hitbox) -> bool
+Aibou.Networking.NetInputBuffer<TInput>
+Aibou.Networking.NetInputBuffer<TInput>.Capacity.get -> int
+Aibou.Networking.NetInputBuffer<TInput>.Clear() -> void
+Aibou.Networking.NetInputBuffer<TInput>.ConsumedCount.get -> long
+Aibou.Networking.NetInputBuffer<TInput>.GetBufferedDepth(Aibou.Networking.NetTick currentServerTick) -> int
+Aibou.Networking.NetInputBuffer<TInput>.HasLatestTick.get -> bool
+Aibou.Networking.NetInputBuffer<TInput>.LatestTick.get -> Aibou.Networking.NetTick
+Aibou.Networking.NetInputBuffer<TInput>.MissCount.get -> long
+Aibou.Networking.NetInputBuffer<TInput>.MissRate.get -> double
+Aibou.Networking.NetInputBuffer<TInput>.NetInputBuffer(int capacity = 64) -> void
+Aibou.Networking.NetInputBuffer<TInput>.Push(Aibou.Networking.NetTick tick, in TInput input) -> void
+Aibou.Networking.NetInputBuffer<TInput>.ReadRedundantPacket(ref Aibou.Networking.NetBitReader reader) -> int
+Aibou.Networking.NetInputBuffer<TInput>.ReadRedundantPacket(ref Aibou.Networking.NetBitReader reader, Aibou.Networking.NetTick currentServerTick) -> int
+Aibou.Networking.NetInputBuffer<TInput>.TryConsume(Aibou.Networking.NetTick tick, out TInput input) -> bool
+Aibou.Networking.NetInputBuffer<TInput>.TryGet(Aibou.Networking.NetTick tick, out TInput input) -> bool
+Aibou.Networking.NetInputBuffer<TInput>.WriteRedundantPacket(ref Aibou.Networking.NetBitWriter writer, Aibou.Networking.NetTick latestTick, int redundancyCount = 4) -> int
+Aibou.Networking.NetTimeSync
+Aibou.Networking.NetTimeSync.EstimateServerTick(Aibou.Networking.NetTick localTick) -> Aibou.Networking.NetTick
+Aibou.Networking.NetTimeSync.EstimatedServerTickOffset.get -> double
+Aibou.Networking.NetTimeSync.JitterSeconds.get -> double
+Aibou.Networking.NetTimeSync.MaxDilation.get -> float
+Aibou.Networking.NetTimeSync.NetTimeSync(int targetLeadTicks = 2, float maxDilation = 0.05) -> void
+Aibou.Networking.NetTimeSync.RecordRttSample(double rttSeconds) -> void
+Aibou.Networking.NetTimeSync.RecordSyncSample(double clientSendTimeSeconds, double clientReceiveTimeSeconds, Aibou.Networking.NetTick serverTick, Aibou.Networking.NetTick clientTickAtReceive, int tickRateHz, int serverInputBufferDepth = -1) -> void
+Aibou.Networking.NetTimeSync.Reset() -> void
+Aibou.Networking.NetTimeSync.SampleCount.get -> int
+Aibou.Networking.NetTimeSync.SmoothedRttSeconds.get -> double
+Aibou.Networking.NetTimeSync.TargetLeadTicks.get -> int
+Aibou.Networking.NetTimeSync.TargetLeadTicks.set -> void
+Aibou.Networking.NetTimeSync.TimeDilationFactor.get -> float
+Aibou.Networking.NetTimeSync.UpdateDilationFromBufferDepth(int observedBufferDepth, float targetDepth = 2) -> void
+Aibou.Networking.PredictionController<TInput, TState>
+Aibou.Networking.PredictionController<TInput, TState>.Capacity.get -> int
+Aibou.Networking.PredictionController<TInput, TState>.CurrentState.get -> TState
+Aibou.Networking.PredictionController<TInput, TState>.CurrentTick.get -> Aibou.Networking.NetTick
+Aibou.Networking.PredictionController<TInput, TState>.DecayVisualError(float deltaTime, float positionTauSeconds = 0.1, float rotationTauSeconds = 0.08) -> void
+Aibou.Networking.PredictionController<TInput, TState>.FixedDeltaTime.get -> float
+Aibou.Networking.PredictionController<TInput, TState>.Initialize(Aibou.Networking.NetTick startTick, in TState initialState) -> void
+Aibou.Networking.PredictionController<TInput, TState>.IsResimulating.get -> bool
+Aibou.Networking.PredictionController<TInput, TState>.LastAuthoritativeTick.get -> Aibou.Networking.NetTick
+Aibou.Networking.PredictionController<TInput, TState>.PredictTick(Aibou.Networking.NetTick tick, in TInput input) -> TState
+Aibou.Networking.PredictionController<TInput, TState>.PredictionController(Aibou.Networking.IPredictedSimulation<TInput, TState>! simulation, float fixedDeltaTime, int capacity = 128) -> void
+Aibou.Networking.PredictionController<TInput, TState>.Reconcile(Aibou.Networking.NetTick serverTick, in TState serverState) -> bool
+Aibou.Networking.PredictionController<TInput, TState>.ReconciliationCount.get -> long
+Aibou.Networking.PredictionController<TInput, TState>.TeleportSnapThresholdMeters.get -> float
+Aibou.Networking.PredictionController<TInput, TState>.TeleportSnapThresholdMeters.set -> void
+Aibou.Networking.PredictionController<TInput, TState>.TotalReplayedTicks.get -> long
+Aibou.Networking.PredictionController<TInput, TState>.TryGetPredictedState(Aibou.Networking.NetTick tick, out TState state) -> bool
+Aibou.Networking.PredictionController<TInput, TState>.VisualPositionError.get -> System.Numerics.Vector3
+Aibou.Networking.PredictionController<TInput, TState>.VisualRotationError.get -> System.Numerics.Quaternion
+Aibou.Networking.SnapshotRing
+Aibou.Networking.SnapshotRing.Capacity.get -> int
+Aibou.Networking.SnapshotRing.Clear() -> void
+Aibou.Networking.SnapshotRing.Count.get -> int
+Aibou.Networking.SnapshotRing.NewestTick.get -> Aibou.Networking.NetTick
+Aibou.Networking.SnapshotRing.OldestTick.get -> Aibou.Networking.NetTick
+Aibou.Networking.SnapshotRing.Push(Aibou.Networking.NetTick tick, System.Numerics.Vector3 position, System.Numerics.Quaternion rotation) -> void
+Aibou.Networking.SnapshotRing.SnapshotRing(int capacity = 32) -> void
+Aibou.Networking.SnapshotRing.TryEvaluate(double renderTick, double maxExtrapolationTicks, out System.Numerics.Vector3 position, out System.Numerics.Quaternion rotation) -> bool
+Aibou.Networking.UdpNetTransport
+Aibou.Networking.UdpNetTransport.ActivePeerCount.get -> int
+Aibou.Networking.UdpNetTransport.BufferPool.get -> Aibou.Networking.PacketBufferPool!
+Aibou.Networking.UdpNetTransport.Disconnect(Aibou.Networking.NetConnectionId connectionId) -> void
+Aibou.Networking.UdpNetTransport.Dispose() -> void
+Aibou.Networking.UdpNetTransport.IsConnected.get -> bool
+Aibou.Networking.UdpNetTransport.IsServer.get -> bool
+Aibou.Networking.UdpNetTransport.LocalPort.get -> int
+Aibou.Networking.UdpNetTransport.TryPollEvent(out Aibou.Networking.NetTransportEvent transportEvent) -> bool
+Aibou.Networking.UdpNetTransport.TrySend(Aibou.Networking.NetConnectionId connectionId, Aibou.Networking.NetChannelKind channel, System.ReadOnlySpan<byte> payload) -> bool
+static Aibou.Networking.UdpNetTransport.CreateClient(System.Net.IPAddress! serverAddress, int serverPort, uint connectToken = 2712666114, double timeoutSeconds = 10, double heartbeatIntervalSeconds = 1, Aibou.Networking.PacketBufferPool? bufferPool = null) -> Aibou.Networking.UdpNetTransport!
+static Aibou.Networking.UdpNetTransport.CreateServer(System.Net.IPAddress! bindAddress, int port, int maxConnections = 64, uint connectToken = 2712666114, double timeoutSeconds = 10, double heartbeatIntervalSeconds = 1, Aibou.Networking.PacketBufferPool? bufferPool = null) -> Aibou.Networking.UdpNetTransport!

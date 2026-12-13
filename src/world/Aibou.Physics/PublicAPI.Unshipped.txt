@@ -3,6 +3,19 @@ Aibou.Physics.BodyMotionType
 Aibou.Physics.BodyMotionType.Dynamic = 2 -> Aibou.Physics.BodyMotionType
 Aibou.Physics.BodyMotionType.Kinematic = 1 -> Aibou.Physics.BodyMotionType
 Aibou.Physics.BodyMotionType.Static = 0 -> Aibou.Physics.BodyMotionType
+Aibou.Physics.BodyState
+Aibou.Physics.BodyState.AngularVelocity -> System.Numerics.Vector3
+Aibou.Physics.BodyState.Awake -> bool
+Aibou.Physics.BodyState.BodyState() -> void
+Aibou.Physics.BodyState.BodyState(System.Numerics.Vector3 position, System.Numerics.Quaternion rotation, System.Numerics.Vector3 linearVelocity, System.Numerics.Vector3 angularVelocity, bool awake) -> void
+Aibou.Physics.BodyState.Equals(Aibou.Physics.BodyState other) -> bool
+Aibou.Physics.BodyState.LinearVelocity -> System.Numerics.Vector3
+Aibou.Physics.BodyState.Position -> System.Numerics.Vector3
+Aibou.Physics.BodyState.Rotation -> System.Numerics.Quaternion
+override Aibou.Physics.BodyState.Equals(object? obj) -> bool
+override Aibou.Physics.BodyState.GetHashCode() -> int
+static Aibou.Physics.BodyState.operator !=(Aibou.Physics.BodyState left, Aibou.Physics.BodyState right) -> bool
+static Aibou.Physics.BodyState.operator ==(Aibou.Physics.BodyState left, Aibou.Physics.BodyState right) -> bool
 Aibou.Physics.Character3DDesc
 Aibou.Physics.Character3DDesc.Character3DDesc() -> void
 Aibou.Physics.Character3DDesc.Character3DDesc(float Radius, float HalfHeight, System.Numerics.Vector3 Position, float MaxSlopeAngleRadians = 0.7853982, float StepHeight = 0.35, float Mass = 70, float MaxStrength = 100, byte Layer = 0, byte InnerBodyLayer = 0, System.Numerics.Vector3 Up = default(System.Numerics.Vector3), ulong UserData = 0) -> void
@@ -145,6 +158,9 @@ Aibou.Physics.IPhysicsWorld2D.TryDequeueContactEvent(out Aibou.Physics.ContactEv
 Aibou.Physics.IPhysicsWorld2D.TryRaycast(System.Numerics.Vector2 origin, System.Numerics.Vector2 direction, float maxDistance, out Aibou.Physics.RaycastHit2D hit) -> bool
 Aibou.Physics.IPhysicsWorld3D
 Aibou.Physics.IPhysicsWorld3D.ActivateBody(Aibou.Physics.PhysicsBodyHandle handle) -> void
+Aibou.Physics.IPhysicsWorld3D.DeactivateBody(Aibou.Physics.PhysicsBodyHandle handle) -> void
+Aibou.Physics.IPhysicsWorld3D.ReadBodyStates(System.ReadOnlySpan<Aibou.Physics.PhysicsBodyHandle> bodies, System.Span<Aibou.Physics.BodyState> states) -> void
+Aibou.Physics.IPhysicsWorld3D.WriteBodyStates(System.ReadOnlySpan<Aibou.Physics.PhysicsBodyHandle> bodies, System.ReadOnlySpan<Aibou.Physics.BodyState> states) -> void
 Aibou.Physics.IPhysicsWorld3D.ActiveBodyCount.get -> int
 Aibou.Physics.IPhysicsWorld3D.ActiveSoftBodyCount.get -> int
 Aibou.Physics.IPhysicsWorld3D.AddAngularImpulse(Aibou.Physics.PhysicsBodyHandle handle, System.Numerics.Vector3 angularImpulse) -> void

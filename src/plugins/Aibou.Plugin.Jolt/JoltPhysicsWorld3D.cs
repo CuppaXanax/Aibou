@@ -553,6 +553,74 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         }
     }
 
+    /// <summary>Deactivates (puts to sleep) the specified body.</summary>
+    public void DeactivateBody(PhysicsBodyHandle handle)
+    {
+        if (_bodies.TryGetValue(handle.Value, out var body))
+        {
+            _physicsSystem.BodyInterface.DeactivateBody(body.ID);
+        }
+    }
+
+    /// <summary>Reads the position, rotation, velocities, and sleep state of a batch of bodies without allocating.</summary>
+    public void ReadBodyStates(ReadOnlySpan<PhysicsBodyHandle> bodies, Span<BodyState> states)
+    {
+        if (states.Length < bodies.Length)
+        {
+            throw new ArgumentException("Destination states span must be at least as long as bodies span.", nameof(states));
+        }
+
+        var bodyInterface = _physicsSystem.BodyInterface;
+        for (int i = 0; i < bodies.Length; i++)
+        {
+            PhysicsBodyHandle handle = bodies[i];
+            if (!handle.IsValid || !_bodies.TryGetValue(handle.Value, out var body))
+            {
+                states[i] = default;
+                continue;
+            }
+
+            BodyID id = body.ID;
+            states[i] = new BodyState(
+                bodyInterface.GetPosition(id),
+                bodyInterface.GetRotation(id),
+                bodyInterface.GetLinearVelocity(id),
+                bodyInterface.GetAngularVelocity(id),
+                bodyInterface.IsActive(id));
+        }
+    }
+
+    /// <summary>Writes the position, rotation, velocities, and sleep state of a batch of bodies without allocating.</summary>
+    public void WriteBodyStates(ReadOnlySpan<PhysicsBodyHandle> bodies, ReadOnlySpan<BodyState> states)
+    {
+        if (states.Length < bodies.Length)
+        {
+            throw new ArgumentException("Source states span must be at least as long as bodies span.", nameof(states));
+        }
+
+        var bodyInterface = _physicsSystem.BodyInterface;
+        for (int i = 0; i < bodies.Length; i++)
+        {
+            PhysicsBodyHandle handle = bodies[i];
+            if (!handle.IsValid || !_bodies.TryGetValue(handle.Value, out var body))
+            {
+                continue;
+            }
+
+            ref readonly BodyState st = ref states[i];
+            BodyID id = body.ID;
+            Quaternion rot = st.Rotation.LengthSquared() > 1e-6f ? Quaternion.Normalize(st.Rotation) : Quaternion.Identity;
+            Activation activation = st.Awake ? Activation.Activate : Activation.DontActivate;
+            bodyInterface.SetPositionAndRotation(id, st.Position, rot, activation);
+            bodyInterface.SetLinearVelocity(id, st.LinearVelocity);
+            bodyInterface.SetAngularVelocity(id, st.AngularVelocity);
+            if (!st.Awake)
+            {
+                bodyInterface.DeactivateBody(id);
+            }
+        }
+    }
+
     /// <summary>Gets the user data.</summary>
     public ulong GetUserData(PhysicsBodyHandle handle) =>
         TryGetBodyId(handle, out var bodyId) ? _physicsSystem.BodyInterface.GetUserData(bodyId) : 0UL;

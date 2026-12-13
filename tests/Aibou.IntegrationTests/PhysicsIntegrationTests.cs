@@ -203,4 +203,52 @@ public sealed class PhysicsIntegrationTests
         Assert.True(physics.TryRaycast(new Vector2(10, 5), -Vector2.UnitY, 20f, out var hit));
         Assert.InRange(hit.Point.Y, -0.1f, 0.1f);
     }
+
+    [Fact]
+    public void JoltPhysicsPlugin_BatchedBodyStates_AndDeactivateBody_RoundTripCleanly()
+    {
+        using var host = AibouHostBuilder.Create()
+            .UsePlugin<JoltPhysicsPlugin>()
+            .AddWorld(maxEntities: 64)
+            .Build();
+
+        host.Start();
+        var physics = host.Services.GetRequiredService<IPhysicsWorld3D>();
+
+        PhysicsBodyHandle bodyA = physics.CreateBody(RigidBody3DDesc.DynamicBox(new Vector3(0f, 5f, 0f), new Vector3(0.5f, 0.5f, 0.5f)));
+        PhysicsBodyHandle bodyB = physics.CreateBody(RigidBody3DDesc.DynamicSphere(new Vector3(3f, 8f, -2f), 0.5f));
+
+        Span<PhysicsBodyHandle> handles = stackalloc PhysicsBodyHandle[] { bodyA, bodyB };
+        Span<BodyState> writeStates = stackalloc BodyState[]
+        {
+            new BodyState(
+                new Vector3(10f, 4f, -6f),
+                Quaternion.CreateFromAxisAngle(Vector3.UnitY, 0.5f),
+                new Vector3(2f, -1f, 0.5f),
+                new Vector3(0f, 0.75f, 0f),
+                awake: true),
+            new BodyState(
+                new Vector3(-4f, 2f, 9f),
+                Quaternion.Identity,
+                Vector3.Zero,
+                Vector3.Zero,
+                awake: false)
+        };
+
+        physics.WriteBodyStates(handles, writeStates);
+
+        Span<BodyState> readStates = stackalloc BodyState[2];
+        physics.ReadBodyStates(handles, readStates);
+
+        Assert.True(Vector3.Distance(writeStates[0].Position, readStates[0].Position) < 0.001f);
+        Assert.True(Vector3.Distance(writeStates[0].LinearVelocity, readStates[0].LinearVelocity) < 0.001f);
+        Assert.True(Vector3.Distance(writeStates[0].AngularVelocity, readStates[0].AngularVelocity) < 0.001f);
+        Assert.True(readStates[0].Awake);
+
+        Assert.True(Vector3.Distance(writeStates[1].Position, readStates[1].Position) < 0.001f);
+        Assert.False(readStates[1].Awake);
+
+        physics.DeactivateBody(bodyA);
+        Assert.False(physics.IsAwake(bodyA));
+    }
 }
