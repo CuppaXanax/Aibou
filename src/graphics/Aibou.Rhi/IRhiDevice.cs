@@ -28,6 +28,23 @@ public interface IRhiDevice : IDisposable
     /// <summary>Performs the upload texture 2D operation.</summary>
     void UploadTexture2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height);
 
+    /// <summary>Uploads a sub-rectangle of pixel data into mip level 0 of a two-dimensional texture.</summary>
+    /// <param name="handle">Destination texture.</param>
+    /// <param name="rgbaPixels">Pixel bytes starting at the top-left corner of the region.</param>
+    /// <param name="x">Destination X offset in texels.</param>
+    /// <param name="y">Destination Y offset in texels.</param>
+    /// <param name="width">Region width in texels.</param>
+    /// <param name="height">Region height in texels.</param>
+    /// <param name="sourceRowStrideBytes">Row stride of <paramref name="rgbaPixels"/> in bytes, or <c>0</c> for tightly packed rows.</param>
+    void UploadTextureRegion2D(
+        RhiTextureHandle handle,
+        ReadOnlySpan<byte> rgbaPixels,
+        uint x,
+        uint y,
+        uint width,
+        uint height,
+        uint sourceRowStrideBytes = 0);
+
     /// <summary>Uploads a single mip level of a two-dimensional texture.</summary>
     /// <param name="handle">Destination texture.</param>
     /// <param name="rgbaPixels">Tightly packed texels.</param>

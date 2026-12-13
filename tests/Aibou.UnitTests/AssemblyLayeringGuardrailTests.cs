@@ -41,7 +41,7 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.Rhi"] = ["Aibou.Core"],
         ["Aibou.Rhi.D3D12"] = ["Aibou.Core", "Aibou.Rhi", "TerraFX.Interop.Windows"],
         ["Aibou.Rhi.WebGpu"] = ["Aibou.Core", "Aibou.Rhi"],
-        ["Aibou.Rendering"] = ["Aibou.Content", "Aibou.Core", "Aibou.Rhi", "Aibou.Shaders", "Aibou.Shaders.Generator"],
+        ["Aibou.Rendering"] = ["Aibou.Content", "Aibou.Core", "Aibou.Rhi", "Aibou.Shaders", "Aibou.Shaders.Generator", "Aibou.Surfaces"],
         ["Aibou.Shaders"] = [],
         ["Aibou.Animation"] = ["Aibou.Content", "Aibou.Core"],
         ["Aibou.World"] = ["Aibou.Abstractions", "Aibou.Core"],
@@ -150,16 +150,20 @@ public sealed class AssemblyLayeringGuardrailTests
         Assert.DoesNotContain("Aibou.Rhi", uiClosure);
 
         string[] forbiddenCategoriesForCoreAndGraphics = ["world", "audio", "net", "plugins", "platforms", "dev", "ui"];
+        string[] forbiddenCategoriesForRendering = ["world", "audio", "net", "plugins", "dev"];
         foreach (var (project, category) in categories)
         {
             if (category is not ("core" or "graphics")) continue;
 
+            string[] forbidden = string.Equals(project, "Aibou.Rendering", StringComparison.Ordinal)
+                ? forbiddenCategoriesForRendering
+                : forbiddenCategoriesForCoreAndGraphics;
             HashSet<string> closure = ComputeClosure(graph, project);
             foreach (string dep in closure)
             {
                 if (categories.TryGetValue(dep, out string? depCategory))
                 {
-                    Assert.DoesNotContain(depCategory, forbiddenCategoriesForCoreAndGraphics);
+                    Assert.DoesNotContain(depCategory, forbidden);
                 }
             }
         }

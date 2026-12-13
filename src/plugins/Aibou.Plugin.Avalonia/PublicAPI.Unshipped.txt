@@ -1,5 +1,9 @@
 #nullable enable
 Aibou.Plugin.Avalonia.AvaloniaHeadlessRuntime
+Aibou.Plugin.Avalonia.AvaloniaPlugin
+Aibou.Plugin.Avalonia.AvaloniaPlugin.AvaloniaPlugin() -> void
+Aibou.Plugin.Avalonia.AvaloniaPlugin.Configure(Aibou.Core.Hosting.AibouHostBuilder! builder) -> void
+Aibou.Plugin.Avalonia.AvaloniaPlugin.Name.get -> string!
 Aibou.Plugin.Avalonia.AvaloniaSurface
 Aibou.Plugin.Avalonia.AvaloniaSurface.AvaloniaSurface(Aibou.Surfaces.SurfaceId id, string! name, int width, int height, Avalonia.Controls.Control! content) -> void
 Aibou.Plugin.Avalonia.AvaloniaSurface.Content.get -> Avalonia.Controls.Control?

@@ -19,6 +19,7 @@ Aibou.Rhi.WebGpu.BrowserWebGpuBridge.SubmitCommandStream(System.ReadOnlySpan<byt
 Aibou.Rhi.WebGpu.BrowserWebGpuBridge.WriteBuffer(uint handle, System.ReadOnlySpan<byte> data, ulong dstOffsetBytes) -> void
 Aibou.Rhi.WebGpu.BrowserWebGpuBridge.WriteTexture2D(uint handle, System.ReadOnlySpan<byte> rgbaPixels, uint width, uint height) -> void
 Aibou.Rhi.WebGpu.BrowserWebGpuBridge.WriteTextureMip(uint handle, System.ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) -> void
+Aibou.Rhi.WebGpu.BrowserWebGpuBridge.WriteTextureRegion2D(uint handle, System.ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0) -> void
 Aibou.Rhi.WebGpu.IWebGpuNativeBridge
 Aibou.Rhi.WebGpu.IWebGpuNativeBridge.AdapterName.get -> string!
 Aibou.Rhi.WebGpu.IWebGpuNativeBridge.BeginFrame() -> void
@@ -37,6 +38,7 @@ Aibou.Rhi.WebGpu.IWebGpuNativeBridge.SubmitCommandStream(System.ReadOnlySpan<byt
 Aibou.Rhi.WebGpu.IWebGpuNativeBridge.WriteBuffer(uint handle, System.ReadOnlySpan<byte> data, ulong dstOffsetBytes) -> void
 Aibou.Rhi.WebGpu.IWebGpuNativeBridge.WriteTexture2D(uint handle, System.ReadOnlySpan<byte> rgbaPixels, uint width, uint height) -> void
 Aibou.Rhi.WebGpu.IWebGpuNativeBridge.WriteTextureMip(uint handle, System.ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) -> void
+Aibou.Rhi.WebGpu.IWebGpuNativeBridge.WriteTextureRegion2D(uint handle, System.ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0) -> void
 Aibou.Rhi.WebGpu.NullWebGpuBridge
 Aibou.Rhi.WebGpu.NullWebGpuBridge.AdapterName.get -> string!
 Aibou.Rhi.WebGpu.NullWebGpuBridge.BeginFrame() -> void
@@ -83,6 +85,7 @@ Aibou.Rhi.WebGpu.NullWebGpuBridge.TexturesCreated.get -> int
 Aibou.Rhi.WebGpu.NullWebGpuBridge.WriteBuffer(uint handle, System.ReadOnlySpan<byte> data, ulong dstOffsetBytes) -> void
 Aibou.Rhi.WebGpu.NullWebGpuBridge.WriteTexture2D(uint handle, System.ReadOnlySpan<byte> rgbaPixels, uint width, uint height) -> void
 Aibou.Rhi.WebGpu.NullWebGpuBridge.WriteTextureMip(uint handle, System.ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) -> void
+Aibou.Rhi.WebGpu.NullWebGpuBridge.WriteTextureRegion2D(uint handle, System.ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0) -> void
 Aibou.Rhi.WebGpu.PrecompiledWgslShaderCompiler
 Aibou.Rhi.WebGpu.PrecompiledWgslShaderCompiler.Compile(Aibou.Rhi.ShaderCompileRequest! request) -> Aibou.Rhi.ShaderCompileResult!
 Aibou.Rhi.WebGpu.PrecompiledWgslShaderCompiler.PrecompiledWgslShaderCompiler() -> void
@@ -148,6 +151,7 @@ Aibou.Rhi.WebGpu.WebGpuRhiDevice.TryReadbackTexture2D(Aibou.Rhi.RhiTextureHandle
 Aibou.Rhi.WebGpu.WebGpuRhiDevice.UploadBufferData<T>(Aibou.Rhi.RhiBufferHandle handle, System.ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) -> void
 Aibou.Rhi.WebGpu.WebGpuRhiDevice.UploadTexture2D(Aibou.Rhi.RhiTextureHandle handle, System.ReadOnlySpan<byte> rgbaPixels, uint width, uint height) -> void
 Aibou.Rhi.WebGpu.WebGpuRhiDevice.UploadTextureMip(Aibou.Rhi.RhiTextureHandle handle, System.ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) -> void
+Aibou.Rhi.WebGpu.WebGpuRhiDevice.UploadTextureRegion2D(Aibou.Rhi.RhiTextureHandle handle, System.ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0) -> void
 Aibou.Rhi.WebGpu.WebGpuRhiDevice.WaitIdle() -> void
 Aibou.Rhi.WebGpu.WebGpuRhiDevice.WebGpuRhiDevice(Aibou.Rhi.WebGpu.WebGpuRhiOptions! options, Aibou.Core.Memory.MemoryBudgetTracker? budgets = null) -> void
 Aibou.Rhi.WebGpu.WebGpuRhiOptions

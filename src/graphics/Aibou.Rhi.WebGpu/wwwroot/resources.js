@@ -459,6 +459,16 @@ function getBytesPerPixel(fmt) {
 export function writeTexture2D(handle, rgbaView, width, height) {
     writeTextureMip(handle, rgbaView, width, height, 0);
 }
+export function writeTextureRegion2D(handle, rgbaView, x, y, width, height, sourceRowStrideBytes) {
+    const tex = state.textures.get(handle);
+    if (!tex || !state.gpuDevice || rgbaView.byteLength === 0 || width <= 0 || height <= 0)
+        return;
+    const bytes = copyMemoryViewToScratch(rgbaView, false);
+    const fmt = state.textureFormats.get(handle) || 'rgba8unorm';
+    const bpp = getBytesPerPixel(fmt);
+    const srcStride = sourceRowStrideBytes > 0 ? sourceRowStrideBytes : width * bpp;
+    state.gpuDevice.queue.writeTexture({ texture: tex, mipLevel: 0, origin: { x, y, z: 0 } }, bytes, { bytesPerRow: srcStride }, { width, height, depthOrArrayLayers: 1 });
+}
 export function writeTextureMip(handle, rgbaView, width, height, mipLevel) {
     const tex = state.textures.get(handle);
     if (!tex || !state.gpuDevice || rgbaView.byteLength === 0)

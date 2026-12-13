@@ -1007,3 +1007,11 @@ static Aibou.Rhi.Shaders.Graph.BuiltInShaderGraphs.MToon() -> Aibou.Rhi.Shaders.
 static Aibou.Rhi.Shaders.Graph.BuiltInShaderGraphs.StandardPbr() -> Aibou.Rhi.Shaders.Graph.ShaderGraph!
 static Aibou.Rhi.Shaders.Graph.BuiltInShaderGraphs.Unlit() -> Aibou.Rhi.Shaders.Graph.ShaderGraph!
 static readonly Aibou.Rendering.Materials.MaterialParamId.Invalid -> Aibou.Rendering.Materials.MaterialParamId
+Aibou.Rendering.SurfaceGpuUploader
+Aibou.Rendering.SurfaceGpuUploader.Dispose() -> void
+Aibou.Rendering.SurfaceGpuUploader.Release(Aibou.Surfaces.SurfaceId id) -> void
+Aibou.Rendering.SurfaceGpuUploader.SurfaceGpuUploader(Aibou.Rhi.IRhiDevice! device) -> void
+Aibou.Rendering.SurfaceGpuUploader.Sync(Aibou.Surfaces.ISurface! surface) -> Aibou.Rhi.RhiTextureHandle
+Aibou.Rendering.SurfaceGpuUploader.TotalRegionUploads.get -> long
+Aibou.Rendering.SurfaceGpuUploader.TotalUploadedBytes.get -> long
+Aibou.Rendering.SurfaceGpuUploader.TryGetTexture(Aibou.Surfaces.SurfaceId id, out Aibou.Rhi.RhiTextureHandle handle) -> bool

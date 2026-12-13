@@ -239,6 +239,7 @@ public sealed class MaterialShaderTests
         public RhiTextureHandle CreateTexture(in RhiTextureDesc desc) { LastTextureDesc = desc; return new(1); }
         public void DestroyTexture(RhiTextureHandle handle) { }
         public void UploadTexture2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height) { }
+        public void UploadTextureRegion2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0) { }
         public void UploadTextureMip(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel)
         {
             Assert.Equal((uint)UploadedMips.Count, mipLevel);

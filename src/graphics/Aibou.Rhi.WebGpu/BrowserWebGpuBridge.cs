@@ -49,6 +49,14 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
     public void WriteTexture2D(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height)
         => WriteTextureMip(handle, rgbaPixels, width, height, 0);
 
+    /// <summary>Uploads a sub-rectangle of pixel data into mip level 0 of a two-dimensional texture.</summary>
+    public void WriteTextureRegion2D(uint handle, ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0)
+    {
+        if (rgbaPixels.IsEmpty || width == 0 || height == 0) return;
+        Span<byte> view = MemoryMarshal.CreateSpan(ref MemoryMarshal.GetReference(rgbaPixels), rgbaPixels.Length);
+        JsWriteTextureRegion2D((int)handle, view, (int)x, (int)y, (int)width, (int)height, (int)sourceRowStrideBytes);
+    }
+
     /// <summary>Performs the write texture mip operation.</summary>
     public void WriteTextureMip(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel)
     {
@@ -243,6 +251,9 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
 
     [JSImport("writeTexture2D", "aibouWebGpu")]
     private static partial void JsWriteTexture2D(int handle, [JSMarshalAs<JSType.MemoryView>] Span<byte> rgbaPixels, int width, int height);
+
+    [JSImport("writeTextureRegion2D", "aibouWebGpu")]
+    private static partial void JsWriteTextureRegion2D(int handle, [JSMarshalAs<JSType.MemoryView>] Span<byte> rgbaPixels, int x, int y, int width, int height, int sourceRowStrideBytes);
 
     [JSImport("writeTextureMip", "aibouWebGpu")]
     private static partial void JsWriteTextureMip(int handle, [JSMarshalAs<JSType.MemoryView>] Span<byte> rgbaPixels, int width, int height, int mipLevel);

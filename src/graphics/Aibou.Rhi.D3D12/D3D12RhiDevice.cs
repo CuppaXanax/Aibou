@@ -1241,6 +1241,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCapability
             DsvIndex = dsvIdx,
             BindlessIndex = bindless,
             BindlessUavIndex = bindlessUav,
+            CurrentState = initialState,
             Active = true
         };
 
@@ -1267,6 +1268,143 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCapability
     public void UploadTexture2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height)
         => UploadTextureMip(handle, rgbaPixels, width, height, 0);
 
+    /// <summary>Uploads a sub-rectangle of pixel data into mip level 0 of a two-dimensional texture.</summary>
+    public void UploadTextureRegion2D(
+        RhiTextureHandle handle,
+        ReadOnlySpan<byte> rgbaPixels,
+        uint x,
+        uint y,
+        uint width,
+        uint height,
+        uint sourceRowStrideBytes = 0)
+    {
+        if (width == 0 || height == 0)
+        {
+            return;
+        }
+
+        if (!handle.IsValid || handle.Value >= MaxTextures)
+        {
+            throw new ArgumentOutOfRangeException(nameof(handle), "Invalid texture handle.");
+        }
+
+        ref var entry = ref _textures[handle.Value];
+        if (!entry.Active || entry.Resource == null)
+        {
+            throw new ArgumentException("Texture handle is not active.", nameof(handle));
+        }
+
+        if ((ulong)x + width > entry.Width)
+        {
+            throw new ArgumentOutOfRangeException(nameof(width), "Upload region exceeds texture width.");
+        }
+
+        if ((ulong)y + height > entry.Height)
+        {
+            throw new ArgumentOutOfRangeException(nameof(height), "Upload region exceeds texture height.");
+        }
+
+        uint bytesPerPixel = GetBytesPerPixel(entry.Format);
+        uint dstRowBytes = width * bytesPerPixel;
+        uint srcStride = sourceRowStrideBytes == 0 ? dstRowBytes : sourceRowStrideBytes;
+        if (srcStride < dstRowBytes)
+        {
+            throw new ArgumentOutOfRangeException(nameof(sourceRowStrideBytes), "Source row stride must be at least width * bytesPerPixel.");
+        }
+
+        ulong requiredSourceBytes = ((ulong)(height - 1) * srcStride) + dstRowBytes;
+        if ((ulong)rgbaPixels.Length < requiredSourceBytes)
+        {
+            throw new ArgumentException("Source pixel span is smaller than required for the specified region and stride.", nameof(rgbaPixels));
+        }
+
+        _currentFrameUploadBytes += (ulong)dstRowBytes * height;
+        uint rowPitch = (dstRowBytes + 255u) & ~255u;
+        ulong uploadSize = (ulong)rowPitch * height;
+
+        ID3D12Resource* staging = CreateRawBufferResource(uploadSize, D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_STATE_GENERIC_READ, D3D12_RESOURCE_FLAG_NONE);
+        void* mapped = null;
+        var readRange = new D3D12_RANGE { Begin = 0, End = 0 };
+        Marshal.ThrowExceptionForHR(staging->Map(0, &readRange, &mapped));
+        fixed (byte* src = rgbaPixels)
+        {
+            for (uint row = 0; row < height; row++)
+            {
+                Buffer.MemoryCopy(
+                    src + ((nuint)row * srcStride),
+                    (byte*)mapped + ((nuint)row * rowPitch),
+                    rowPitch,
+                    dstRowBytes);
+            }
+        }
+        staging->Unmap(0, null);
+
+        ID3D12Resource* texRes = entry.Resource;
+        DXGI_FORMAT texFmt = ToDxgiFormat(entry.Format);
+        D3D12_RESOURCE_STATES stateBefore = entry.CurrentState;
+        const D3D12_RESOURCE_STATES srvState = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+
+        ExecuteImmediateUpload(cmd =>
+        {
+            if (stateBefore != D3D12_RESOURCE_STATE_COPY_DEST)
+            {
+                var toCopy = new D3D12_RESOURCE_BARRIER
+                {
+                    Type = D3D12_RESOURCE_BARRIER_TYPE.D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
+                    Transition = new D3D12_RESOURCE_TRANSITION_BARRIER
+                    {
+                        pResource = texRes,
+                        Subresource = TerraFX.Interop.DirectX.D3D12.D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+                        StateBefore = stateBefore,
+                        StateAfter = D3D12_RESOURCE_STATE_COPY_DEST
+                    }
+                };
+                cmd->ResourceBarrier(1, &toCopy);
+            }
+
+            var dstLoc = new D3D12_TEXTURE_COPY_LOCATION
+            {
+                pResource = texRes,
+                Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
+                SubresourceIndex = 0
+            };
+            var srcLoc = new D3D12_TEXTURE_COPY_LOCATION
+            {
+                pResource = staging,
+                Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
+                PlacedFootprint = new D3D12_PLACED_SUBRESOURCE_FOOTPRINT
+                {
+                    Offset = 0,
+                    Footprint = new D3D12_SUBRESOURCE_FOOTPRINT
+                    {
+                        Format = texFmt,
+                        Width = width,
+                        Height = height,
+                        Depth = 1,
+                        RowPitch = rowPitch
+                    }
+                }
+            };
+            cmd->CopyTextureRegion(&dstLoc, x, y, 0, &srcLoc, null);
+
+            var toSrv = new D3D12_RESOURCE_BARRIER
+            {
+                Type = D3D12_RESOURCE_BARRIER_TYPE.D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
+                Transition = new D3D12_RESOURCE_TRANSITION_BARRIER
+                {
+                    pResource = texRes,
+                    Subresource = TerraFX.Interop.DirectX.D3D12.D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+                    StateBefore = D3D12_RESOURCE_STATE_COPY_DEST,
+                    StateAfter = srvState
+                }
+            };
+            cmd->ResourceBarrier(1, &toSrv);
+        });
+
+        entry.CurrentState = srvState;
+        staging->Release();
+    }
+
     /// <summary>Performs the upload texture mip operation.</summary>
     public void UploadTextureMip(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel)
     {
@@ -1292,6 +1430,8 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCapability
 
         ID3D12Resource* texRes = entry.Resource;
         DXGI_FORMAT texFmt = ToDxgiFormat(entry.Format);
+        D3D12_RESOURCE_STATES stateBefore = entry.CurrentState;
+        const D3D12_RESOURCE_STATES srvState = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
         ExecuteImmediateUpload(cmd =>
         {
             var toCopy = new D3D12_RESOURCE_BARRIER
@@ -1301,8 +1441,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCapability
                 {
                     pResource = texRes,
                     Subresource = TerraFX.Interop.DirectX.D3D12.D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
-                    StateBefore = mipLevel == 0 ? D3D12_RESOURCE_STATE_COMMON
-                        : D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+                    StateBefore = stateBefore,
                     StateAfter = D3D12_RESOURCE_STATE_COPY_DEST
                 }
             };
@@ -1335,10 +1474,11 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCapability
 
             var toSrv = toCopy;
             toSrv.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST;
-            toSrv.Transition.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+            toSrv.Transition.StateAfter = srvState;
             cmd->ResourceBarrier(1, &toSrv);
         });
 
+        entry.CurrentState = srvState;
         staging->Release();
     }
 
@@ -2193,6 +2333,9 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCapability
 
         ID3D12Resource* srcRes = entry.Resource;
         DXGI_FORMAT srcFmt = ToDxgiFormat(entry.Format);
+        D3D12_RESOURCE_STATES readbackState = (entry.Usage & RhiTextureUsage.RenderTarget) != 0
+            ? D3D12_RESOURCE_STATE_RENDER_TARGET
+            : entry.CurrentState;
         uint w = width;
         uint h = height;
         ExecuteImmediateUpload(cmd =>
@@ -2204,7 +2347,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCapability
                 {
                     pResource = srcRes,
                     Subresource = TerraFX.Interop.DirectX.D3D12.D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
-                    StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET,
+                    StateBefore = readbackState,
                     StateAfter = D3D12_RESOURCE_STATE_COPY_SOURCE
                 }
             };
@@ -2237,7 +2380,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCapability
 
             var backToRt = toCopy;
             backToRt.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_SOURCE;
-            backToRt.Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
+            backToRt.Transition.StateAfter = readbackState;
             cmd->ResourceBarrier(1, &backToRt);
         });
 

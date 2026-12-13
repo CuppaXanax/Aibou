@@ -27,6 +27,8 @@ public interface IWebGpuNativeBridge : IDisposable
     void DestroyTexture(uint handle);
     /// <summary>Performs the write texture 2D operation.</summary>
     void WriteTexture2D(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height);
+    /// <summary>Uploads a sub-rectangle of pixel data into mip level 0 of a two-dimensional texture.</summary>
+    void WriteTextureRegion2D(uint handle, ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0);
     /// <summary>Performs the write texture mip operation.</summary>
     void WriteTextureMip(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel);
 

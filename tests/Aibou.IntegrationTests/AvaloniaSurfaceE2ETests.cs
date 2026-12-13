@@ -1,5 +1,8 @@
 using System.Numerics;
 using Aibou.Plugin.Avalonia;
+using Aibou.Rendering;
+using Aibou.Rhi;
+using Aibou.Rhi.D3D12;
 using Aibou.Surfaces;
 using Avalonia;
 using Avalonia.Controls;
@@ -110,6 +113,71 @@ public sealed class AvaloniaSurfaceE2ETests
         Assert.True(compositor.DispatchPointer2D(screenBtnPos, SurfacePointerEventKind.Up));
         Assert.Equal(1, buttonClicks);
         Assert.Equal("LAUNCHED #1", titleBlock.Text);
+    }
+
+    [Fact]
+    public void AvaloniaSurface_SyncsToD3D12WarpTexture_WithCleanSkip_AndDirtyRectUpdateOnR3Change()
+    {
+        AvaloniaHeadlessRuntime.EnsureInitialized();
+
+        using var labelText = new ReactiveProperty<string>("WARP READY");
+        var textBlock = new TextBlock
+        {
+            FontSize = 24,
+            Foreground = Brushes.White,
+            Margin = new Thickness(12)
+        };
+        using IDisposable sub = labelText.Subscribe(v => textBlock.Text = v);
+
+        var root = new Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(255, 20, 40, 80)),
+            Child = textBlock
+        };
+
+        using var host = new AvaloniaSurfaceHost();
+        AvaloniaSurface surface = host.CreateSurface(new SurfaceId(200), "avalonia-d3d12-warp", 256, 128, root);
+
+        using var device = new D3D12RhiDevice(new D3D12RhiOptions
+        {
+            AdapterPreference = RhiAdapterPreference.Software,
+            EnableDebugLayer = false,
+            InitialWidth = 256,
+            InitialHeight = 128
+        });
+        using var uploader = new SurfaceGpuUploader(device);
+
+        // Frame 1: Skia rasterization -> initial D3D12 texture creation & full upload.
+        surface.RenderFrame();
+        RhiTextureHandle tex = uploader.Sync(surface);
+        Assert.True(tex.IsValid);
+        Assert.Equal(1L, uploader.TotalRegionUploads);
+        Assert.Equal(256L * 128 * 4, uploader.TotalUploadedBytes);
+
+        byte[] gpuReadback1 = new byte[256 * 128 * 4];
+        Assert.True(device.TryReadbackTexture2D(tex, gpuReadback1, out uint rw1, out uint rh1));
+        Assert.Equal(256u, rw1);
+        Assert.Equal(128u, rh1);
+        Assert.True(surface.ReadRgba8Pixels().SequenceEqual(gpuReadback1));
+
+        // Clean frame: Sync skips GPU upload completely.
+        RhiTextureHandle texClean = uploader.Sync(surface);
+        Assert.Equal(tex, texClean);
+        Assert.Equal(1L, uploader.TotalRegionUploads);
+
+        // Mutate R3 state -> re-render Avalonia -> dirty-rect upload updates the existing D3D12 texture.
+        labelText.Value = "UPDATED 42";
+        surface.RenderFrame();
+        RhiTextureHandle texDirty = uploader.Sync(surface);
+        Assert.Equal(tex, texDirty);
+        Assert.Equal(2L, uploader.TotalRegionUploads);
+
+        byte[] gpuReadback2 = new byte[256 * 128 * 4];
+        Assert.True(device.TryReadbackTexture2D(tex, gpuReadback2, out uint rw2, out uint rh2));
+        Assert.Equal(256u, rw2);
+        Assert.Equal(128u, rh2);
+        Assert.True(surface.ReadRgba8Pixels().SequenceEqual(gpuReadback2));
+        Assert.True(CountChangedPixels(gpuReadback1, gpuReadback2) > 0);
     }
 
     private static int CountNonTransparentPixels(ReadOnlySpan<byte> rgba)

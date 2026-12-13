@@ -40,6 +40,7 @@ public sealed class WebGpuRhiDevice : IRhiDevice
     private readonly Dictionary<uint, BindlessDescriptorIndex> _bufferBindless = new();
     private readonly Dictionary<uint, BindlessDescriptorIndex> _textureBindless = new();
     private readonly Dictionary<uint, BindlessDescriptorIndex> _textureUavBindless = new();
+    private readonly Dictionary<uint, (uint Width, uint Height, RhiFormat Format)> _textureDescs = new();
 
     private uint _nextBufferId = 1;
     private uint _nextTextureId = 1;
@@ -208,6 +209,7 @@ public sealed class WebGpuRhiDevice : IRhiDevice
     {
         uint id = _nextTextureId++;
         _bridge.CreateTexture(id, in desc);
+        _textureDescs[id] = (desc.Width, desc.Height, desc.Format);
         if ((desc.Usage & RhiTextureUsage.ShaderResource) != 0)
             _textureBindless[id] = new BindlessDescriptorIndex(_nextBindlessSlot++);
         if ((desc.Usage & RhiTextureUsage.UnorderedAccess) != 0)
@@ -219,6 +221,7 @@ public sealed class WebGpuRhiDevice : IRhiDevice
     public void DestroyTexture(RhiTextureHandle handle)
     {
         _bridge.DestroyTexture(handle.Value);
+        _textureDescs.Remove(handle.Value);
         _textureBindless.Remove(handle.Value);
         _textureUavBindless.Remove(handle.Value);
     }
@@ -229,6 +232,64 @@ public sealed class WebGpuRhiDevice : IRhiDevice
         _currentFrameUploadBytes += (ulong)rgbaPixels.Length;
         _bridge.WriteTexture2D(handle.Value, rgbaPixels, width, height);
     }
+
+    /// <summary>Uploads a sub-rectangle of pixel data into mip level 0 of a two-dimensional texture.</summary>
+    public void UploadTextureRegion2D(
+        RhiTextureHandle handle,
+        ReadOnlySpan<byte> rgbaPixels,
+        uint x,
+        uint y,
+        uint width,
+        uint height,
+        uint sourceRowStrideBytes = 0)
+    {
+        if (width == 0 || height == 0)
+        {
+            return;
+        }
+
+        if (!_textureDescs.TryGetValue(handle.Value, out var texDesc))
+        {
+            throw new ArgumentException("Texture handle is not active.", nameof(handle));
+        }
+
+        if ((ulong)x + width > texDesc.Width)
+        {
+            throw new ArgumentOutOfRangeException(nameof(width), "Upload region exceeds texture width.");
+        }
+
+        if ((ulong)y + height > texDesc.Height)
+        {
+            throw new ArgumentOutOfRangeException(nameof(height), "Upload region exceeds texture height.");
+        }
+
+        uint bpp = GetBytesPerPixel(texDesc.Format);
+        uint dstRowBytes = width * bpp;
+        uint srcStride = sourceRowStrideBytes == 0 ? dstRowBytes : sourceRowStrideBytes;
+        if (srcStride < dstRowBytes)
+        {
+            throw new ArgumentOutOfRangeException(nameof(sourceRowStrideBytes), "Source row stride must be at least width * bytesPerPixel.");
+        }
+
+        ulong requiredBytes = ((ulong)(height - 1) * srcStride) + dstRowBytes;
+        if ((ulong)rgbaPixels.Length < requiredBytes)
+        {
+            throw new ArgumentException("Source pixel span is smaller than required for the specified region and stride.", nameof(rgbaPixels));
+        }
+
+        _currentFrameUploadBytes += (ulong)dstRowBytes * height;
+        int sliceLen = checked((int)requiredBytes);
+        _bridge.WriteTextureRegion2D(handle.Value, rgbaPixels[..sliceLen], x, y, width, height, srcStride);
+    }
+
+    private static uint GetBytesPerPixel(RhiFormat format) => format switch
+    {
+        RhiFormat.R8_UNorm or RhiFormat.R8_UInt => 1u,
+        RhiFormat.R16_UInt or RhiFormat.D16_UNorm => 2u,
+        RhiFormat.R16G16B16A16_Float => 8u,
+        RhiFormat.R32G32B32A32_Float => 16u,
+        _ => 4u
+    };
 
     /// <summary>Performs the upload texture mip operation.</summary>
     public void UploadTextureMip(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel)
