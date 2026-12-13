@@ -50,6 +50,10 @@
   <Folder Name="/src/dev/">
     <Project Path="src/dev/Aibou.Development/Aibou.Development.csproj" />
   </Folder>
+  <Folder Name="/src/testing/">
+    <Project Path="src/testing/Aibou.GameTest/Aibou.GameTest.csproj" />
+    <Project Path="src/testing/Aibou.GameTest.World/Aibou.GameTest.World.csproj" />
+  </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/Aibou.Samples.ReferenceApp/Aibou.Samples.ReferenceApp.csproj" />
   </Folder>

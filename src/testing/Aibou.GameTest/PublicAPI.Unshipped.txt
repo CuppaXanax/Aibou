@@ -1,0 +1,157 @@
+#nullable enable
+Aibou.GameTest.GameTestAttribute
+Aibou.GameTest.GameTestAttribute.Clients.get -> int
+Aibou.GameTest.GameTestAttribute.Clients.set -> void
+Aibou.GameTest.GameTestAttribute.DedicatedServer.get -> bool
+Aibou.GameTest.GameTestAttribute.DedicatedServer.set -> void
+Aibou.GameTest.GameTestAttribute.FixedDeltaTime.get -> float
+Aibou.GameTest.GameTestAttribute.FixedDeltaTime.set -> void
+Aibou.GameTest.GameTestAttribute.GameTestAttribute() -> void
+Aibou.GameTest.GameTestAttribute.LevelUri.get -> string?
+Aibou.GameTest.GameTestAttribute.LevelUri.set -> void
+Aibou.GameTest.GameTestAttribute.Seed.get -> int
+Aibou.GameTest.GameTestAttribute.Seed.set -> void
+Aibou.GameTest.GameTestAttribute.TimeoutTicks.get -> int
+Aibou.GameTest.GameTestAttribute.TimeoutTicks.set -> void
+Aibou.GameTest.GameTestContext
+Aibou.GameTest.GameTestContext.AdvanceSeconds(float seconds) -> void
+Aibou.GameTest.GameTestContext.AdvanceTicks(int count) -> void
+Aibou.GameTest.GameTestContext.AssertAlways(System.Func<bool>! invariant, int forTicks, string? message = null) -> void
+Aibou.GameTest.GameTestContext.AssertNever(System.Func<bool>! forbidden, int forTicks, string? message = null) -> void
+Aibou.GameTest.GameTestContext.BuildReplayArtifact(bool passed, string? failureMessage = null) -> Aibou.GameTest.GameTestReplayArtifact!
+Aibou.GameTest.GameTestContext.CurrentTick.get -> int
+Aibou.GameTest.GameTestContext.ElapsedSeconds.get -> double
+Aibou.GameTest.GameTestContext.EntitySnapshots.get -> System.Collections.Generic.IReadOnlyList<Aibou.GameTest.GameTestEntitySnapshot>!
+Aibou.GameTest.GameTestContext.FixedDeltaTime.get -> float
+Aibou.GameTest.GameTestContext.GameTestContext(string! testName = "UnnamedGameTest", float fixedDeltaTime = 0.016666668, int seed = 1337, Aibou.Input.SimulatedInputState? rawInput = null, Aibou.Input.InputManager? input = null) -> void
+Aibou.GameTest.GameTestContext.HoldAction(string! actionName, int durationTicks) -> void
+Aibou.GameTest.GameTestContext.Input.get -> Aibou.Input.InputManager!
+Aibou.GameTest.GameTestContext.OnBeforeFailureSnapshot -> System.Action?
+Aibou.GameTest.GameTestContext.OnTick -> System.Action<float>?
+Aibou.GameTest.GameTestContext.PressAction(string! actionName) -> void
+Aibou.GameTest.GameTestContext.PressKey(Aibou.Platform.KeyCode key, int durationTicks = 1) -> void
+Aibou.GameTest.GameTestContext.RawInput.get -> Aibou.Input.SimulatedInputState!
+Aibou.GameTest.GameTestContext.RecordedInputs.get -> System.Collections.Generic.IReadOnlyList<Aibou.GameTest.GameTestInputRecord>!
+Aibou.GameTest.GameTestContext.RecordEntitySnapshot(Aibou.GameTest.GameTestEntitySnapshot snapshot) -> void
+Aibou.GameTest.GameTestContext.RecordEvent(string! category, string! message) -> void
+Aibou.GameTest.GameTestContext.ScheduleAt(int tickOffset, System.Action! action) -> void
+Aibou.GameTest.GameTestContext.Seed.get -> int
+Aibou.GameTest.GameTestContext.SetAxis2D(string! actionName, System.Numerics.Vector2 value) -> void
+Aibou.GameTest.GameTestContext.SucceedWhen(System.Func<bool>! predicate, int timeoutTicks = 300, string? message = null) -> void
+Aibou.GameTest.GameTestContext.TestName.get -> string!
+Aibou.GameTest.GameTestContext.Timeline.get -> System.Collections.Generic.IReadOnlyList<Aibou.GameTest.GameTestTimelineEvent>!
+Aibou.GameTest.GameTestEntitySnapshot
+Aibou.GameTest.GameTestEntitySnapshot.EntityName.get -> string!
+Aibou.GameTest.GameTestEntitySnapshot.EntityName.init -> void
+Aibou.GameTest.GameTestEntitySnapshot.GameTestEntitySnapshot() -> void
+Aibou.GameTest.GameTestEntitySnapshot.GameTestEntitySnapshot(int Tick, string! HostRole, string! EntityName, float X, float Y, float Z) -> void
+Aibou.GameTest.GameTestEntitySnapshot.HostRole.get -> string!
+Aibou.GameTest.GameTestEntitySnapshot.HostRole.init -> void
+Aibou.GameTest.GameTestEntitySnapshot.Tick.get -> int
+Aibou.GameTest.GameTestEntitySnapshot.Tick.init -> void
+Aibou.GameTest.GameTestEntitySnapshot.X.get -> float
+Aibou.GameTest.GameTestEntitySnapshot.X.init -> void
+Aibou.GameTest.GameTestEntitySnapshot.Y.get -> float
+Aibou.GameTest.GameTestEntitySnapshot.Y.init -> void
+Aibou.GameTest.GameTestEntitySnapshot.Z.get -> float
+Aibou.GameTest.GameTestEntitySnapshot.Z.init -> void
+Aibou.GameTest.GameTestFailureException
+Aibou.GameTest.GameTestFailureException.FailedAtTick.get -> int
+Aibou.GameTest.GameTestFailureException.FailureReason.get -> string!
+Aibou.GameTest.GameTestFailureException.GameTestFailureException() -> void
+Aibou.GameTest.GameTestFailureException.GameTestFailureException(string! message) -> void
+Aibou.GameTest.GameTestFailureException.GameTestFailureException(string! message, System.Exception! innerException) -> void
+Aibou.GameTest.GameTestFailureException.GameTestFailureException(string! testName, int failedAtTick, string! failureReason, Aibou.GameTest.GameTestReplayArtifact? replayArtifact = null) -> void
+Aibou.GameTest.GameTestFailureException.ReplayArtifact.get -> Aibou.GameTest.GameTestReplayArtifact?
+Aibou.GameTest.GameTestFailureException.TestName.get -> string!
+Aibou.GameTest.GameTestInputRecord
+Aibou.GameTest.GameTestInputRecord.DurationTicks.get -> int
+Aibou.GameTest.GameTestInputRecord.DurationTicks.init -> void
+Aibou.GameTest.GameTestInputRecord.GameTestInputRecord() -> void
+Aibou.GameTest.GameTestInputRecord.GameTestInputRecord(int Tick, string! Kind, string! Target, int DurationTicks, float ValueX, float ValueY) -> void
+Aibou.GameTest.GameTestInputRecord.Kind.get -> string!
+Aibou.GameTest.GameTestInputRecord.Kind.init -> void
+Aibou.GameTest.GameTestInputRecord.Target.get -> string!
+Aibou.GameTest.GameTestInputRecord.Target.init -> void
+Aibou.GameTest.GameTestInputRecord.Tick.get -> int
+Aibou.GameTest.GameTestInputRecord.Tick.init -> void
+Aibou.GameTest.GameTestInputRecord.ValueX.get -> float
+Aibou.GameTest.GameTestInputRecord.ValueX.init -> void
+Aibou.GameTest.GameTestInputRecord.ValueY.get -> float
+Aibou.GameTest.GameTestInputRecord.ValueY.init -> void
+Aibou.GameTest.GameTestJsonContext
+~Aibou.GameTest.GameTestJsonContext.Boolean.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<bool>
+~Aibou.GameTest.GameTestJsonContext.GameTestEntitySnapshot.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Aibou.GameTest.GameTestEntitySnapshot>
+~Aibou.GameTest.GameTestJsonContext.GameTestInputRecord.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Aibou.GameTest.GameTestInputRecord>
+Aibou.GameTest.GameTestJsonContext.GameTestJsonContext() -> void
+Aibou.GameTest.GameTestJsonContext.GameTestJsonContext(System.Text.Json.JsonSerializerOptions! options) -> void
+~Aibou.GameTest.GameTestJsonContext.GameTestReplayArtifact.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Aibou.GameTest.GameTestReplayArtifact>
+~Aibou.GameTest.GameTestJsonContext.GameTestTimelineEvent.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Aibou.GameTest.GameTestTimelineEvent>
+~Aibou.GameTest.GameTestJsonContext.Int32.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<int>
+~Aibou.GameTest.GameTestJsonContext.ListGameTestEntitySnapshot.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.List<Aibou.GameTest.GameTestEntitySnapshot>>
+~Aibou.GameTest.GameTestJsonContext.ListGameTestInputRecord.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.List<Aibou.GameTest.GameTestInputRecord>>
+~Aibou.GameTest.GameTestJsonContext.ListGameTestTimelineEvent.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.List<Aibou.GameTest.GameTestTimelineEvent>>
+~Aibou.GameTest.GameTestJsonContext.Single.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<float>
+~Aibou.GameTest.GameTestJsonContext.String.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<string>
+override Aibou.GameTest.GameTestJsonContext.GetTypeInfo(System.Type! type) -> System.Text.Json.Serialization.Metadata.JsonTypeInfo?
+static Aibou.GameTest.GameTestJsonContext.Default.get -> Aibou.GameTest.GameTestJsonContext!
+Aibou.GameTest.GameTestJUnitWriter
+Aibou.GameTest.GameTestReplayArtifact
+Aibou.GameTest.GameTestReplayArtifact.EntitySnapshots.get -> System.Collections.Generic.List<Aibou.GameTest.GameTestEntitySnapshot>!
+Aibou.GameTest.GameTestReplayArtifact.EntitySnapshots.set -> void
+Aibou.GameTest.GameTestReplayArtifact.FailureMessage.get -> string?
+Aibou.GameTest.GameTestReplayArtifact.FailureMessage.set -> void
+Aibou.GameTest.GameTestReplayArtifact.FixedDeltaTime.get -> float
+Aibou.GameTest.GameTestReplayArtifact.FixedDeltaTime.set -> void
+Aibou.GameTest.GameTestReplayArtifact.GameTestReplayArtifact() -> void
+Aibou.GameTest.GameTestReplayArtifact.Inputs.get -> System.Collections.Generic.List<Aibou.GameTest.GameTestInputRecord>!
+Aibou.GameTest.GameTestReplayArtifact.Inputs.set -> void
+Aibou.GameTest.GameTestReplayArtifact.Passed.get -> bool
+Aibou.GameTest.GameTestReplayArtifact.Passed.set -> void
+Aibou.GameTest.GameTestReplayArtifact.Seed.get -> int
+Aibou.GameTest.GameTestReplayArtifact.Seed.set -> void
+Aibou.GameTest.GameTestReplayArtifact.TestName.get -> string!
+Aibou.GameTest.GameTestReplayArtifact.TestName.set -> void
+Aibou.GameTest.GameTestReplayArtifact.Timeline.get -> System.Collections.Generic.List<Aibou.GameTest.GameTestTimelineEvent>!
+Aibou.GameTest.GameTestReplayArtifact.Timeline.set -> void
+Aibou.GameTest.GameTestReplayArtifact.TotalTicks.get -> int
+Aibou.GameTest.GameTestReplayArtifact.TotalTicks.set -> void
+Aibou.GameTest.GameTestReplayArtifact.Version.get -> int
+Aibou.GameTest.GameTestReplayArtifact.Version.set -> void
+Aibou.GameTest.GameTestReplaySerializer
+Aibou.GameTest.GameTestResult
+Aibou.GameTest.GameTestResult.ElapsedMilliseconds.get -> double
+Aibou.GameTest.GameTestResult.FailureMessage.get -> string?
+Aibou.GameTest.GameTestResult.GameTestResult(string! testName, bool passed, int ticksExecuted, double elapsedMilliseconds, string? failureMessage = null, Aibou.GameTest.GameTestReplayArtifact? replay = null) -> void
+Aibou.GameTest.GameTestResult.Passed.get -> bool
+Aibou.GameTest.GameTestResult.Replay.get -> Aibou.GameTest.GameTestReplayArtifact?
+Aibou.GameTest.GameTestResult.TestName.get -> string!
+Aibou.GameTest.GameTestResult.TicksExecuted.get -> int
+Aibou.GameTest.GameTestTimelineEvent
+Aibou.GameTest.GameTestTimelineEvent.Category.get -> string!
+Aibou.GameTest.GameTestTimelineEvent.Category.init -> void
+Aibou.GameTest.GameTestTimelineEvent.GameTestTimelineEvent() -> void
+Aibou.GameTest.GameTestTimelineEvent.GameTestTimelineEvent(int Tick, string! Category, string! Message) -> void
+Aibou.GameTest.GameTestTimelineEvent.Message.get -> string!
+Aibou.GameTest.GameTestTimelineEvent.Message.init -> void
+Aibou.GameTest.GameTestTimelineEvent.Tick.get -> int
+Aibou.GameTest.GameTestTimelineEvent.Tick.init -> void
+Aibou.GameTest.NetworkConditionsAttribute
+Aibou.GameTest.NetworkConditionsAttribute.JitterMs.get -> int
+Aibou.GameTest.NetworkConditionsAttribute.JitterMs.set -> void
+Aibou.GameTest.NetworkConditionsAttribute.LatencyMs.get -> int
+Aibou.GameTest.NetworkConditionsAttribute.LatencyMs.set -> void
+Aibou.GameTest.NetworkConditionsAttribute.NetworkConditionsAttribute() -> void
+Aibou.GameTest.NetworkConditionsAttribute.PacketLoss.get -> float
+Aibou.GameTest.NetworkConditionsAttribute.PacketLoss.set -> void
+Aibou.GameTest.NetworkConditionsAttribute.ReorderChance.get -> float
+Aibou.GameTest.NetworkConditionsAttribute.ReorderChance.set -> void
+const Aibou.GameTest.GameTestReplaySerializer.FileExtension = ".aiboureplay.json" -> string!
+static Aibou.GameTest.GameTestJUnitWriter.WriteToFile(System.Collections.Generic.IReadOnlyList<Aibou.GameTest.GameTestResult!>! results, string! filePath, string! suiteName = "Aibou.GameTest") -> void
+static Aibou.GameTest.GameTestJUnitWriter.WriteToString(System.Collections.Generic.IReadOnlyList<Aibou.GameTest.GameTestResult!>! results, string! suiteName = "Aibou.GameTest") -> string!
+static Aibou.GameTest.GameTestReplaySerializer.Deserialize(string! json) -> Aibou.GameTest.GameTestReplayArtifact!
+static Aibou.GameTest.GameTestReplaySerializer.Deserialize(System.ReadOnlySpan<byte> utf8Json) -> Aibou.GameTest.GameTestReplayArtifact!
+static Aibou.GameTest.GameTestReplaySerializer.ReadFromFile(string! filePath) -> Aibou.GameTest.GameTestReplayArtifact!
+static Aibou.GameTest.GameTestReplaySerializer.Serialize(Aibou.GameTest.GameTestReplayArtifact! artifact) -> string!
+static Aibou.GameTest.GameTestReplaySerializer.SerializeUtf8(Aibou.GameTest.GameTestReplayArtifact! artifact) -> byte[]!
+static Aibou.GameTest.GameTestReplaySerializer.WriteToFile(Aibou.GameTest.GameTestReplayArtifact! artifact, string! filePath) -> void

@@ -1,0 +1,46 @@
+#nullable enable
+Aibou.GameTest.World.MultiplayerClientHandle
+Aibou.GameTest.World.MultiplayerClientHandle.ClientIndex.get -> int
+Aibou.GameTest.World.MultiplayerClientHandle.Dispose() -> void
+Aibou.GameTest.World.MultiplayerClientHandle.GetPosition(Aibou.World.EntityId id) -> System.Numerics.Vector3
+Aibou.GameTest.World.MultiplayerClientHandle.Input.get -> Aibou.Input.InputManager!
+Aibou.GameTest.World.MultiplayerClientHandle.RawInput.get -> Aibou.Input.SimulatedInputState!
+Aibou.GameTest.World.MultiplayerClientHandle.Replication.get -> Aibou.World.Networking.ReplicationManager!
+Aibou.GameTest.World.MultiplayerClientHandle.Transport.get -> Aibou.Networking.InProcessNetTransport!
+Aibou.GameTest.World.MultiplayerClientHandle.TryFindLocalEntity(Aibou.Networking.NetEntityId netId, out Aibou.World.EntityId localId) -> bool
+Aibou.GameTest.World.MultiplayerClientHandle.World.get -> Aibou.World.EntityWorld!
+Aibou.GameTest.World.MultiplayerGameTestFixture
+Aibou.GameTest.World.MultiplayerGameTestFixture.AdvanceTicks(int count) -> void
+Aibou.GameTest.World.MultiplayerGameTestFixture.AssertAlways(System.Func<bool>! invariant, int forTicks, string? message = null) -> void
+Aibou.GameTest.World.MultiplayerGameTestFixture.CaptureAllHostSnapshots() -> void
+Aibou.GameTest.World.MultiplayerGameTestFixture.Clients.get -> System.Collections.Generic.IReadOnlyList<Aibou.GameTest.World.MultiplayerClientHandle!>!
+Aibou.GameTest.World.MultiplayerGameTestFixture.Context.get -> Aibou.GameTest.GameTestContext!
+Aibou.GameTest.World.MultiplayerGameTestFixture.CurrentNetTick.get -> Aibou.Networking.NetTick
+Aibou.GameTest.World.MultiplayerGameTestFixture.CurrentTick.get -> int
+Aibou.GameTest.World.MultiplayerGameTestFixture.Dispose() -> void
+Aibou.GameTest.World.MultiplayerGameTestFixture.MultiplayerGameTestFixture(int clientCount = 2, string! testName = "MultiplayerGameTest", float fixedDeltaTime = 0.016666668, int seed = 1337, Aibou.Networking.NetConditionerOptions? serverToClientConditions = null, Aibou.Networking.NetConditionerOptions? clientToServerConditions = null, System.Action<Aibou.World.Networking.NetComponentRegistry!>? configureRegistry = null, int maxNetEntities = 1024, int maxLocalEntities = 4096, int maxPacketsPerTick = 16) -> void
+Aibou.GameTest.World.MultiplayerGameTestFixture.Registry.get -> Aibou.World.Networking.NetComponentRegistry!
+Aibou.GameTest.World.MultiplayerGameTestFixture.ServerReplication.get -> Aibou.World.Networking.ReplicationManager!
+Aibou.GameTest.World.MultiplayerGameTestFixture.ServerTransport.get -> Aibou.Networking.InProcessNetTransport!
+Aibou.GameTest.World.MultiplayerGameTestFixture.ServerWorld.get -> Aibou.World.EntityWorld!
+Aibou.GameTest.World.MultiplayerGameTestFixture.SucceedWhen(System.Func<bool>! predicate, int timeoutTicks = 300, string? message = null) -> void
+Aibou.GameTest.World.WorldGameTestFixture
+Aibou.GameTest.World.WorldGameTestFixture.AdvanceSeconds(float seconds) -> void
+Aibou.GameTest.World.WorldGameTestFixture.AdvanceTicks(int count) -> void
+Aibou.GameTest.World.WorldGameTestFixture.AssertAlways(System.Func<bool>! invariant, int forTicks, string? message = null) -> void
+Aibou.GameTest.World.WorldGameTestFixture.AssertNever(System.Func<bool>! forbidden, int forTicks, string? message = null) -> void
+Aibou.GameTest.World.WorldGameTestFixture.Context.get -> Aibou.GameTest.GameTestContext!
+Aibou.GameTest.World.WorldGameTestFixture.CurrentTick.get -> int
+Aibou.GameTest.World.WorldGameTestFixture.Dispose() -> void
+Aibou.GameTest.World.WorldGameTestFixture.GetPosition(Aibou.World.EntityId id) -> System.Numerics.Vector3
+Aibou.GameTest.World.WorldGameTestFixture.Input.get -> Aibou.Input.InputManager!
+Aibou.GameTest.World.WorldGameTestFixture.LoadedLevel.get -> Aibou.Levels.LevelInstance?
+Aibou.GameTest.World.WorldGameTestFixture.LoadLevelAsync(string! uri, Aibou.Content.IContentProvider! contentProvider, System.Action<Aibou.Levels.LevelLoader!>? configureLoader = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Levels.LevelInstance!>!
+Aibou.GameTest.World.WorldGameTestFixture.LoadLevelJsonAsync(string! json, System.Action<Aibou.Levels.LevelLoader!>? configureLoader = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Levels.LevelInstance!>!
+Aibou.GameTest.World.WorldGameTestFixture.RawInput.get -> Aibou.Input.SimulatedInputState!
+Aibou.GameTest.World.WorldGameTestFixture.RecordWorldSnapshot(string! hostRole = "Local") -> void
+Aibou.GameTest.World.WorldGameTestFixture.Spawn(string! name, Aibou.Core.Math.Transform? transform = null) -> Aibou.World.Entity
+Aibou.GameTest.World.WorldGameTestFixture.SucceedWhen(System.Func<bool>! predicate, int timeoutTicks = 300, string? message = null) -> void
+Aibou.GameTest.World.WorldGameTestFixture.TryFindEntity(string! name, out Aibou.World.EntityId id) -> bool
+Aibou.GameTest.World.WorldGameTestFixture.World.get -> Aibou.World.EntityWorld!
+Aibou.GameTest.World.WorldGameTestFixture.WorldGameTestFixture(string! testName = "WorldGameTest", float fixedDeltaTime = 0.016666668, int seed = 1337, int maxEntities = 4096, Aibou.World.WorldSpace space = Aibou.World.WorldSpace.Space3D) -> void

@@ -65,6 +65,8 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.Plugin.Box2D"] = ["Aibou.Core", "Aibou.Physics", "Aibou.World", "Box2D.NET"],
         ["Aibou.Plugin.Jolt"] = ["Aibou.Core", "Aibou.Physics", "Aibou.World", "JoltPhysicsSharp"],
         ["Aibou.Development"] = ["Aibou.Content", "Aibou.Core"],
+        ["Aibou.GameTest"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.Input", "Aibou.Platform"],
+        ["Aibou.GameTest.World"] = ["Aibou.Abstractions", "Aibou.Content", "Aibou.Core", "Aibou.GameTest", "Aibou.Input", "Aibou.Levels", "Aibou.Networking", "Aibou.Platform", "Aibou.World", "Aibou.World.Networking"],
     };
 
     [Fact]
@@ -128,7 +130,13 @@ public sealed class AssemblyLayeringGuardrailTests
         Assert.DoesNotContain("Aibou.Rhi", levelsClosure);
         Assert.DoesNotContain("Aibou.Animation", levelsClosure);
 
-        string[] forbiddenCategoriesForCoreAndGraphics = ["world", "audio", "net", "plugins", "platforms", "dev"];
+        HashSet<string> gameTestClosure = ComputeClosure(graph, "Aibou.GameTest");
+        Assert.DoesNotContain("Aibou.World", gameTestClosure);
+        Assert.DoesNotContain("Aibou.Levels", gameTestClosure);
+        Assert.DoesNotContain("Aibou.Networking", gameTestClosure);
+        Assert.DoesNotContain("Aibou.Rendering", gameTestClosure);
+
+        string[] forbiddenCategoriesForCoreAndGraphics = ["world", "audio", "net", "plugins", "platforms", "dev", "testing"];
         foreach (var (project, category) in categories)
         {
             if (category is not ("core" or "graphics")) continue;

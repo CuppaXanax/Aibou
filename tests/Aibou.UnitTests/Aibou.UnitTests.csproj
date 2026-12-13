@@ -43,5 +43,7 @@
     <ProjectReference Include="..\..\src\platforms\Aibou.Platform\Aibou.Platform.csproj" />
     <ProjectReference Include="..\..\src\platforms\Aibou.Platform.Web\Aibou.Platform.Web.csproj" />
     <ProjectReference Include="..\..\src\dev\Aibou.Development\Aibou.Development.csproj" />
+    <ProjectReference Include="..\..\src\testing\Aibou.GameTest\Aibou.GameTest.csproj" />
+    <ProjectReference Include="..\..\src\testing\Aibou.GameTest.World\Aibou.GameTest.World.csproj" />
   </ItemGroup>
 </Project>

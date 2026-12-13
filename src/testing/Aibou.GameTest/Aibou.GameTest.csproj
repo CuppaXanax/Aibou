@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Aibou.GameTest</AssemblyName>
+    <RootNamespace>Aibou.GameTest</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\core\Aibou.Abstractions\Aibou.Abstractions.csproj" />
+    <ProjectReference Include="..\..\core\Aibou.Core\Aibou.Core.csproj" />
+    <ProjectReference Include="..\..\platforms\Aibou.Platform\Aibou.Platform.csproj" />
+    <ProjectReference Include="..\..\platforms\Aibou.Input\Aibou.Input.csproj" />
+  </ItemGroup>
+</Project>
