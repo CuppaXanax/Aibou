@@ -4,7 +4,7 @@ namespace Aibou.Networking;
 
 /// <summary>
 /// Server-side query-based lag compensator storing a fixed ring buffer of per-entity bounding spheres/capsules across historical ticks.
-/// Performs exact ray-sphere and ray-capsule intersection against interpolated historical hitboxes without ever mutating live <see cref="Aibou.World.EntityWorld"/> or physics worlds, with zero steady-state allocations.
+/// Performs exact ray-sphere and ray-capsule intersection against interpolated historical hitboxes without ever mutating live ECS or physics worlds, with zero steady-state allocations.
 /// </summary>
 public sealed class LagCompensator
 {

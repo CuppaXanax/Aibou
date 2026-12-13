@@ -1,6 +1,7 @@
 using Aibou.Core.Hosting;
+using Aibou.Networking;
 
-namespace Aibou.Networking;
+namespace Aibou.World.Networking;
 
 /// <summary>
 /// Provides <see cref="AibouHostBuilder"/> extension methods for registering authoritative server and replicating client networking subsystems.

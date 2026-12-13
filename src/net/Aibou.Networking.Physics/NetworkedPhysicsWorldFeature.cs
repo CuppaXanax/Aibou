@@ -1,6 +1,7 @@
 using Aibou.Core.Hosting;
 using Aibou.Physics;
 using Aibou.World;
+using Aibou.World.Networking;
 
 namespace Aibou.Networking.Physics;
 

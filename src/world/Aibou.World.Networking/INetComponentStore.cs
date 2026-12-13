@@ -1,6 +1,7 @@
 using Aibou.World;
+using Aibou.Networking;
 
-namespace Aibou.Networking;
+namespace Aibou.World.Networking;
 
 internal interface INetComponentStore
 {

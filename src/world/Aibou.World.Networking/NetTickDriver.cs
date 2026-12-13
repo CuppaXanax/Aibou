@@ -1,8 +1,9 @@
 using Aibou.Core.Hosting;
 using Aibou.Core.Time;
 using Aibou.World;
+using Aibou.Networking;
 
-namespace Aibou.Networking;
+namespace Aibou.World.Networking;
 
 /// <summary>
 /// Authoritative integer-tick fixed-step driver for networked <see cref="EntityWorld"/> simulation.

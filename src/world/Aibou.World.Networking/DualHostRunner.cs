@@ -1,8 +1,9 @@
 using Aibou.Core.Hosting;
 using Aibou.Core.Jobs;
 using Aibou.World;
+using Aibou.Networking;
 
-namespace Aibou.Networking;
+namespace Aibou.World.Networking;
 
 /// <summary>
 /// Orchestrates an in-process headless Server <see cref="IAibouHost"/> and Client <see cref="IAibouHost"/> communicating over <see cref="InProcessNetTransport"/>, proving that single-player, listen-server, and dedicated-server modes execute the exact same gameplay and wire serialization pipeline.

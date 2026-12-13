@@ -8,5 +8,6 @@
     <ProjectReference Include="..\Aibou.Networking\Aibou.Networking.csproj" />
     <ProjectReference Include="..\..\world\Aibou.Physics\Aibou.Physics.csproj" />
     <ProjectReference Include="..\..\world\Aibou.World\Aibou.World.csproj" />
+    <ProjectReference Include="..\..\world\Aibou.World.Networking\Aibou.World.Networking.csproj" />
   </ItemGroup>
 </Project>

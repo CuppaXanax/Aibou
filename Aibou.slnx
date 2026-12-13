@@ -18,6 +18,7 @@
   </Folder>
   <Folder Name="/src/world/">
     <Project Path="src/world/Aibou.World/Aibou.World.csproj" />
+    <Project Path="src/world/Aibou.World.Networking/Aibou.World.Networking.csproj" />
     <Project Path="src/world/Aibou.World.Rendering/Aibou.World.Rendering.csproj" />
     <Project Path="src/world/Aibou.Animation/Aibou.Animation.csproj" />
     <Project Path="src/world/Aibou.Physics/Aibou.Physics.csproj" />

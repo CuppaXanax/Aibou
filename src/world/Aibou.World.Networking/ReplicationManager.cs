@@ -1,6 +1,7 @@
 using Aibou.World;
+using Aibou.Networking;
 
-namespace Aibou.Networking;
+namespace Aibou.World.Networking;
 
 /// <summary>
 /// Implements the Iris-inspired replication pipeline: SoA component polling, per-connection spawn/despawn state machines, acknowledged baseline tracking, delta-against-baseline encoding with automatic loss recovery, and bounds-checked client snapshot application with zero steady-state allocations.

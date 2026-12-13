@@ -7,7 +7,7 @@ namespace Aibou.Networking;
 public interface INetComponentSerializer<T> where T : unmanaged
 {
     /// <summary>
-    /// Gets the stable canonical component type name used to compute the deterministic <see cref="NetComponentRegistry.ProtocolHash"/>.
+    /// Gets the stable canonical component type name used to compute the deterministic protocol hash.
     /// </summary>
     string TypeName { get; }
 

@@ -4,6 +4,7 @@ using Aibou.Core.Memory;
 using Aibou.Core.Time;
 using Aibou.Networking;
 using Aibou.World;
+using Aibou.World.Networking;
 using Xunit;
 
 namespace Aibou.UnitTests;

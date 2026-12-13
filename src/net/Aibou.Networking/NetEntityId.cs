@@ -4,7 +4,7 @@ namespace Aibou.Networking;
 
 /// <summary>
 /// Represents a server-allocated 32-bit network entity identifier packing a 24-bit slot index and an 8-bit generation counter.
-/// Wire packets always transmit <see cref="NetEntityId"/> rather than host-local <see cref="Aibou.World.EntityId"/> values.
+/// Wire packets always transmit <see cref="NetEntityId"/> rather than host-local entity identifiers.
 /// </summary>
 public readonly struct NetEntityId : IEquatable<NetEntityId>
 {

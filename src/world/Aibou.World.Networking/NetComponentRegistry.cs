@@ -1,4 +1,6 @@
-namespace Aibou.Networking;
+using Aibou.Networking;
+
+namespace Aibou.World.Networking;
 
 /// <summary>
 /// Maintains an AOT-safe, reflection-free registry of replicated component serializers and computes a deterministic <see cref="ProtocolHash"/> verified on every packet header.

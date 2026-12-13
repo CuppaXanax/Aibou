@@ -45,6 +45,7 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.Shaders"] = [],
         ["Aibou.Animation"] = ["Aibou.Content", "Aibou.Core"],
         ["Aibou.World"] = ["Aibou.Abstractions", "Aibou.Core"],
+        ["Aibou.World.Networking"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.Networking", "Aibou.World"],
         ["Aibou.World.Rendering"] = ["Aibou.Abstractions", "Aibou.Animation", "Aibou.Content", "Aibou.Core", "Aibou.Rendering", "Aibou.World"],
         ["Aibou.Physics"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.World"],
         ["Aibou.Levels"] = ["Aibou.Content", "Aibou.Core", "Aibou.World", "MemoryPack"],
@@ -53,8 +54,8 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.Audio"] = ["Aibou.Core"],
         ["Aibou.Audio.Web"] = ["Aibou.Audio", "Aibou.Core"],
         ["Aibou.Audio.Windows"] = ["Aibou.Audio", "Aibou.Core"],
-        ["Aibou.Networking"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.World"],
-        ["Aibou.Networking.Physics"] = ["Aibou.Core", "Aibou.Networking", "Aibou.Physics", "Aibou.World"],
+        ["Aibou.Networking"] = ["Aibou.Abstractions", "Aibou.Core"],
+        ["Aibou.Networking.Physics"] = ["Aibou.Core", "Aibou.Networking", "Aibou.Physics", "Aibou.World", "Aibou.World.Networking"],
         ["Aibou.Platform"] = ["Aibou.Core"],
         ["Aibou.Platform.Web"] = ["Aibou.Core", "Aibou.Platform"],
         ["Aibou.Platform.Windows"] = ["Aibou.Core", "Aibou.Platform"],
@@ -103,6 +104,7 @@ public sealed class AssemblyLayeringGuardrailTests
         Assert.DoesNotContain("Aibou.Networking", runtimeClosure);
 
         HashSet<string> networkingClosure = ComputeClosure(graph, "Aibou.Networking");
+        Assert.DoesNotContain("Aibou.World", networkingClosure);
         Assert.DoesNotContain("Aibou.Rendering", networkingClosure);
         Assert.DoesNotContain("Aibou.Rhi", networkingClosure);
         Assert.DoesNotContain("Aibou.Physics", networkingClosure);

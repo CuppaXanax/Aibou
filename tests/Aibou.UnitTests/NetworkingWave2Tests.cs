@@ -11,6 +11,7 @@ using Aibou.Physics;
 using Aibou.Rendering;
 using Aibou.World;
 using Aibou.World.Components;
+using Aibou.World.Networking;
 using Aibou.World.Systems;
 using Xunit;
 

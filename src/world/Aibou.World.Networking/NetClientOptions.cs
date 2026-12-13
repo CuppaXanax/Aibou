@@ -1,4 +1,6 @@
-namespace Aibou.Networking;
+using Aibou.Networking;
+
+namespace Aibou.World.Networking;
 
 /// <summary>
 /// Configures client-side networking services registered via <see cref="NetworkingHostExtensions.AddNetClient"/>.

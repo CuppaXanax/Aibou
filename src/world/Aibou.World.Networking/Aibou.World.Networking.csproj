@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Aibou.World.Networking</AssemblyName>
+    <RootNamespace>Aibou.World.Networking</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\core\Aibou.Abstractions\Aibou.Abstractions.csproj" />
+    <ProjectReference Include="..\..\core\Aibou.Core\Aibou.Core.csproj" />
+    <ProjectReference Include="..\..\net\Aibou.Networking\Aibou.Networking.csproj" />
+    <ProjectReference Include="..\Aibou.World\Aibou.World.csproj" />
+  </ItemGroup>
+</Project>

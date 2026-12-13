@@ -1,4 +1,4 @@
-namespace Aibou.Networking;
+namespace Aibou.World.Networking;
 
 /// <summary>
 /// Specifies whether a <see cref="ReplicationManager"/> and <see cref="NetTickDriver"/> operate as an authoritative server or a replicating client.

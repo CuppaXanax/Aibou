@@ -1,7 +1,8 @@
 using System.Runtime.CompilerServices;
 using Aibou.World;
+using Aibou.Networking;
 
-namespace Aibou.Networking;
+namespace Aibou.World.Networking;
 
 /// <summary>
 /// Provides an O(1), allocation-free bidirectional mapping between server-allocated <see cref="NetEntityId"/> values and host-local <see cref="EntityId"/> values using flat arrays.
