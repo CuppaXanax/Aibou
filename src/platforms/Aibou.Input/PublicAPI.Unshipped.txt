@@ -1,0 +1,240 @@
+#nullable enable
+Aibou.Input.IInputManager
+Aibou.Input.IInputManager.ActiveContextName.get -> string?
+Aibou.Input.IInputManager.ActiveDeviceKind.get -> Aibou.Input.InputDeviceKind
+Aibou.Input.IInputManager.AddBinding(Aibou.Input.InputActionId actionId, Aibou.Input.InputBinding binding) -> void
+Aibou.Input.IInputManager.ClearBindings(Aibou.Input.InputActionId actionId) -> void
+Aibou.Input.IInputManager.CreateActionMap(string! name, bool consumeLowerContexts = false) -> Aibou.Input.InputActionMap!
+Aibou.Input.IInputManager.GetAxis1D(Aibou.Input.InputActionId actionId) -> float
+Aibou.Input.IInputManager.GetAxis2D(Aibou.Input.InputActionId actionId) -> System.Numerics.Vector2
+Aibou.Input.IInputManager.GetBindings(Aibou.Input.InputActionId actionId) -> System.Collections.Generic.IReadOnlyList<Aibou.Input.InputBinding>!
+Aibou.Input.IInputManager.GetState(Aibou.Input.InputActionId actionId) -> Aibou.Input.InputActionState
+Aibou.Input.IInputManager.InjectAxis1D(Aibou.Input.InputActionId actionId, float value) -> void
+Aibou.Input.IInputManager.InjectAxis2D(Aibou.Input.InputActionId actionId, System.Numerics.Vector2 value) -> void
+Aibou.Input.IInputManager.InjectButton(Aibou.Input.InputActionId actionId, bool down) -> void
+Aibou.Input.IInputManager.IsDown(Aibou.Input.InputActionId actionId) -> bool
+Aibou.Input.IInputManager.PopContext() -> bool
+Aibou.Input.IInputManager.PushContext(string! contextName) -> void
+Aibou.Input.IInputManager.Rebind(Aibou.Input.InputActionId actionId, int bindingIndex, Aibou.Input.InputBinding binding) -> void
+Aibou.Input.IInputManager.ResetBindingsToDefault() -> void
+Aibou.Input.IInputManager.SetContextActive(string! contextName, bool active) -> void
+Aibou.Input.IInputManager.TryGetActionId(string! actionName, out Aibou.Input.InputActionId id) -> bool
+Aibou.Input.IInputManager.TryGetActionMap(string! name, out Aibou.Input.InputActionMap? actionMap) -> bool
+Aibou.Input.IInputManager.Update(Aibou.Platform.IInputState! source, float deltaTimeSeconds) -> void
+Aibou.Input.IInputManager.WasPressed(Aibou.Input.InputActionId actionId) -> bool
+Aibou.Input.IInputManager.WasReleased(Aibou.Input.InputActionId actionId) -> bool
+Aibou.Input.InputActionId
+Aibou.Input.InputActionId.Index.get -> int
+Aibou.Input.InputActionId.Index.init -> void
+Aibou.Input.InputActionId.InputActionId() -> void
+Aibou.Input.InputActionId.InputActionId(int Index) -> void
+Aibou.Input.InputActionId.IsValid.get -> bool
+Aibou.Input.InputActionKind
+Aibou.Input.InputActionKind.Axis1D = 1 -> Aibou.Input.InputActionKind
+Aibou.Input.InputActionKind.Axis2D = 2 -> Aibou.Input.InputActionKind
+Aibou.Input.InputActionKind.Button = 0 -> Aibou.Input.InputActionKind
+Aibou.Input.InputActionMap
+Aibou.Input.InputActionMap.ActionIds.get -> System.Collections.Generic.IReadOnlyList<Aibou.Input.InputActionId>!
+Aibou.Input.InputActionMap.AddAxis1D(string! name, params System.ReadOnlySpan<Aibou.Input.InputBinding> bindings) -> Aibou.Input.InputActionId
+Aibou.Input.InputActionMap.AddAxis2D(string! name, params System.ReadOnlySpan<Aibou.Input.InputBinding> bindings) -> Aibou.Input.InputActionId
+Aibou.Input.InputActionMap.AddButton(string! name, params System.ReadOnlySpan<Aibou.Input.InputBinding> bindings) -> Aibou.Input.InputActionId
+Aibou.Input.InputActionMap.ConsumeLowerContexts.get -> bool
+Aibou.Input.InputActionMap.ConsumeLowerContexts.set -> void
+Aibou.Input.InputActionMap.Name.get -> string!
+Aibou.Input.InputActionState
+Aibou.Input.InputActionState.HoldDurationSeconds.get -> float
+Aibou.Input.InputActionState.HoldDurationSeconds.init -> void
+Aibou.Input.InputActionState.InputActionState() -> void
+Aibou.Input.InputActionState.InputActionState(bool IsDown, bool WasPressed, bool WasReleased, float Value, System.Numerics.Vector2 Value2D, float HoldDurationSeconds) -> void
+Aibou.Input.InputActionState.IsDown.get -> bool
+Aibou.Input.InputActionState.IsDown.init -> void
+Aibou.Input.InputActionState.Value.get -> float
+Aibou.Input.InputActionState.Value.init -> void
+Aibou.Input.InputActionState.Value2D.get -> System.Numerics.Vector2
+Aibou.Input.InputActionState.Value2D.init -> void
+Aibou.Input.InputActionState.WasPressed.get -> bool
+Aibou.Input.InputActionState.WasPressed.init -> void
+Aibou.Input.InputActionState.WasReleased.get -> bool
+Aibou.Input.InputActionState.WasReleased.init -> void
+Aibou.Input.InputBinding
+Aibou.Input.InputBinding.ControllerIndex.get -> int
+Aibou.Input.InputBinding.ControllerIndex.init -> void
+Aibou.Input.InputBinding.Deadzone.get -> float
+Aibou.Input.InputBinding.Deadzone.init -> void
+Aibou.Input.InputBinding.DownKey.get -> Aibou.Platform.KeyCode
+Aibou.Input.InputBinding.DownKey.init -> void
+Aibou.Input.InputBinding.GamepadButton.get -> Aibou.Platform.GamepadButtons
+Aibou.Input.InputBinding.GamepadButton.init -> void
+Aibou.Input.InputBinding.InputBinding() -> void
+Aibou.Input.InputBinding.Key.get -> Aibou.Platform.KeyCode
+Aibou.Input.InputBinding.Key.init -> void
+Aibou.Input.InputBinding.Kind.get -> Aibou.Input.InputBindingKind
+Aibou.Input.InputBinding.Kind.init -> void
+Aibou.Input.InputBinding.LeftKey.get -> Aibou.Platform.KeyCode
+Aibou.Input.InputBinding.LeftKey.init -> void
+Aibou.Input.InputBinding.ModifierKey.get -> Aibou.Platform.KeyCode
+Aibou.Input.InputBinding.ModifierKey.init -> void
+Aibou.Input.InputBinding.MouseButton.get -> Aibou.Platform.MouseButton
+Aibou.Input.InputBinding.MouseButton.init -> void
+Aibou.Input.InputBinding.NegativeKey.get -> Aibou.Platform.KeyCode
+Aibou.Input.InputBinding.NegativeKey.init -> void
+Aibou.Input.InputBinding.Normalize.get -> bool
+Aibou.Input.InputBinding.Normalize.init -> void
+Aibou.Input.InputBinding.PositiveKey.get -> Aibou.Platform.KeyCode
+Aibou.Input.InputBinding.PositiveKey.init -> void
+Aibou.Input.InputBinding.RightKey.get -> Aibou.Platform.KeyCode
+Aibou.Input.InputBinding.RightKey.init -> void
+Aibou.Input.InputBinding.Scale.get -> float
+Aibou.Input.InputBinding.Scale.init -> void
+Aibou.Input.InputBinding.Threshold.get -> float
+Aibou.Input.InputBinding.Threshold.init -> void
+Aibou.Input.InputBinding.UpKey.get -> Aibou.Platform.KeyCode
+Aibou.Input.InputBinding.UpKey.init -> void
+Aibou.Input.InputBindingKind
+Aibou.Input.InputBindingKind.Composite1D = 9 -> Aibou.Input.InputBindingKind
+Aibou.Input.InputBindingKind.Composite2D = 10 -> Aibou.Input.InputBindingKind
+Aibou.Input.InputBindingKind.GamepadButton = 4 -> Aibou.Input.InputBindingKind
+Aibou.Input.InputBindingKind.GamepadLeftStick = 5 -> Aibou.Input.InputBindingKind
+Aibou.Input.InputBindingKind.GamepadLeftTrigger = 7 -> Aibou.Input.InputBindingKind
+Aibou.Input.InputBindingKind.GamepadRightStick = 6 -> Aibou.Input.InputBindingKind
+Aibou.Input.InputBindingKind.GamepadRightTrigger = 8 -> Aibou.Input.InputBindingKind
+Aibou.Input.InputBindingKind.Key = 0 -> Aibou.Input.InputBindingKind
+Aibou.Input.InputBindingKind.MouseButton = 1 -> Aibou.Input.InputBindingKind
+Aibou.Input.InputBindingKind.MouseDelta = 2 -> Aibou.Input.InputBindingKind
+Aibou.Input.InputBindingKind.MouseScroll = 3 -> Aibou.Input.InputBindingKind
+Aibou.Input.InputBindingRecord
+Aibou.Input.InputBindingRecord.ControllerIndex.get -> int?
+Aibou.Input.InputBindingRecord.ControllerIndex.set -> void
+Aibou.Input.InputBindingRecord.Deadzone.get -> float?
+Aibou.Input.InputBindingRecord.Deadzone.set -> void
+Aibou.Input.InputBindingRecord.DownKey.get -> Aibou.Platform.KeyCode?
+Aibou.Input.InputBindingRecord.DownKey.set -> void
+Aibou.Input.InputBindingRecord.GamepadButton.get -> Aibou.Platform.GamepadButtons?
+Aibou.Input.InputBindingRecord.GamepadButton.set -> void
+Aibou.Input.InputBindingRecord.InputBindingRecord() -> void
+Aibou.Input.InputBindingRecord.Key.get -> Aibou.Platform.KeyCode?
+Aibou.Input.InputBindingRecord.Key.set -> void
+Aibou.Input.InputBindingRecord.Kind.get -> Aibou.Input.InputBindingKind
+Aibou.Input.InputBindingRecord.Kind.set -> void
+Aibou.Input.InputBindingRecord.LeftKey.get -> Aibou.Platform.KeyCode?
+Aibou.Input.InputBindingRecord.LeftKey.set -> void
+Aibou.Input.InputBindingRecord.ModifierKey.get -> Aibou.Platform.KeyCode?
+Aibou.Input.InputBindingRecord.ModifierKey.set -> void
+Aibou.Input.InputBindingRecord.MouseButton.get -> Aibou.Platform.MouseButton?
+Aibou.Input.InputBindingRecord.MouseButton.set -> void
+Aibou.Input.InputBindingRecord.NegativeKey.get -> Aibou.Platform.KeyCode?
+Aibou.Input.InputBindingRecord.NegativeKey.set -> void
+Aibou.Input.InputBindingRecord.Normalize.get -> bool?
+Aibou.Input.InputBindingRecord.Normalize.set -> void
+Aibou.Input.InputBindingRecord.PositiveKey.get -> Aibou.Platform.KeyCode?
+Aibou.Input.InputBindingRecord.PositiveKey.set -> void
+Aibou.Input.InputBindingRecord.RightKey.get -> Aibou.Platform.KeyCode?
+Aibou.Input.InputBindingRecord.RightKey.set -> void
+Aibou.Input.InputBindingRecord.Scale.get -> float?
+Aibou.Input.InputBindingRecord.Scale.set -> void
+Aibou.Input.InputBindingRecord.Threshold.get -> float?
+Aibou.Input.InputBindingRecord.Threshold.set -> void
+Aibou.Input.InputBindingRecord.ToBinding() -> Aibou.Input.InputBinding
+Aibou.Input.InputBindingRecord.UpKey.get -> Aibou.Platform.KeyCode?
+Aibou.Input.InputBindingRecord.UpKey.set -> void
+Aibou.Input.InputDeviceKind
+Aibou.Input.InputDeviceKind.Gamepad = 2 -> Aibou.Input.InputDeviceKind
+Aibou.Input.InputDeviceKind.KeyboardMouse = 1 -> Aibou.Input.InputDeviceKind
+Aibou.Input.InputDeviceKind.None = 0 -> Aibou.Input.InputDeviceKind
+Aibou.Input.InputDeviceKind.Simulated = 3 -> Aibou.Input.InputDeviceKind
+Aibou.Input.InputHostExtensions
+Aibou.Input.InputJsonContext
+~Aibou.Input.InputJsonContext.Boolean.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<bool>
+~Aibou.Input.InputJsonContext.DictionaryStringListInputBindingRecord.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<Aibou.Input.InputBindingRecord>>>
+~Aibou.Input.InputJsonContext.GamepadButtons.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Aibou.Platform.GamepadButtons>
+~Aibou.Input.InputJsonContext.InputBindingKind.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Aibou.Input.InputBindingKind>
+~Aibou.Input.InputJsonContext.InputBindingRecord.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Aibou.Input.InputBindingRecord>
+Aibou.Input.InputJsonContext.InputJsonContext() -> void
+Aibou.Input.InputJsonContext.InputJsonContext(System.Text.Json.JsonSerializerOptions! options) -> void
+~Aibou.Input.InputJsonContext.InputProfileDocument.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Aibou.Input.InputProfileDocument>
+~Aibou.Input.InputJsonContext.Int32.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<int>
+~Aibou.Input.InputJsonContext.KeyCode.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Aibou.Platform.KeyCode>
+~Aibou.Input.InputJsonContext.ListInputBindingRecord.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.List<Aibou.Input.InputBindingRecord>>
+~Aibou.Input.InputJsonContext.MouseButton.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Aibou.Platform.MouseButton>
+~Aibou.Input.InputJsonContext.NullableBoolean.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<bool?>
+~Aibou.Input.InputJsonContext.NullableGamepadButtons.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Aibou.Platform.GamepadButtons?>
+~Aibou.Input.InputJsonContext.NullableInt32.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<int?>
+~Aibou.Input.InputJsonContext.NullableKeyCode.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Aibou.Platform.KeyCode?>
+~Aibou.Input.InputJsonContext.NullableMouseButton.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Aibou.Platform.MouseButton?>
+~Aibou.Input.InputJsonContext.NullableSingle.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<float?>
+~Aibou.Input.InputJsonContext.Single.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<float>
+~Aibou.Input.InputJsonContext.String.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<string>
+override Aibou.Input.InputJsonContext.GetTypeInfo(System.Type! type) -> System.Text.Json.Serialization.Metadata.JsonTypeInfo?
+static Aibou.Input.InputJsonContext.Default.get -> Aibou.Input.InputJsonContext!
+Aibou.Input.InputManager
+Aibou.Input.InputManager.ActionCount.get -> int
+Aibou.Input.InputManager.ActiveContextName.get -> string?
+Aibou.Input.InputManager.ActiveDeviceKind.get -> Aibou.Input.InputDeviceKind
+Aibou.Input.InputManager.AddBinding(Aibou.Input.InputActionId actionId, Aibou.Input.InputBinding binding) -> void
+Aibou.Input.InputManager.ClearBindings(Aibou.Input.InputActionId actionId) -> void
+Aibou.Input.InputManager.CreateActionMap(string! name, bool consumeLowerContexts = false) -> Aibou.Input.InputActionMap!
+Aibou.Input.InputManager.GetAxis1D(Aibou.Input.InputActionId actionId) -> float
+Aibou.Input.InputManager.GetAxis2D(Aibou.Input.InputActionId actionId) -> System.Numerics.Vector2
+Aibou.Input.InputManager.GetBindings(Aibou.Input.InputActionId actionId) -> System.Collections.Generic.IReadOnlyList<Aibou.Input.InputBinding>!
+Aibou.Input.InputManager.GetState(Aibou.Input.InputActionId actionId) -> Aibou.Input.InputActionState
+Aibou.Input.InputManager.InjectAxis1D(Aibou.Input.InputActionId actionId, float value) -> void
+Aibou.Input.InputManager.InjectAxis2D(Aibou.Input.InputActionId actionId, System.Numerics.Vector2 value) -> void
+Aibou.Input.InputManager.InjectButton(Aibou.Input.InputActionId actionId, bool down) -> void
+Aibou.Input.InputManager.InputManager() -> void
+Aibou.Input.InputManager.IsDown(Aibou.Input.InputActionId actionId) -> bool
+Aibou.Input.InputManager.PopContext() -> bool
+Aibou.Input.InputManager.PushContext(string! contextName) -> void
+Aibou.Input.InputManager.Rebind(Aibou.Input.InputActionId actionId, int bindingIndex, Aibou.Input.InputBinding binding) -> void
+Aibou.Input.InputManager.ResetBindingsToDefault() -> void
+Aibou.Input.InputManager.SetContextActive(string! contextName, bool active) -> void
+Aibou.Input.InputManager.TryGetActionId(string! actionName, out Aibou.Input.InputActionId id) -> bool
+Aibou.Input.InputManager.TryGetActionMap(string! name, out Aibou.Input.InputActionMap? actionMap) -> bool
+Aibou.Input.InputManager.Update(Aibou.Platform.IInputState! source, float deltaTimeSeconds) -> void
+Aibou.Input.InputManager.WasPressed(Aibou.Input.InputActionId actionId) -> bool
+Aibou.Input.InputManager.WasReleased(Aibou.Input.InputActionId actionId) -> bool
+Aibou.Input.InputProfileDocument
+Aibou.Input.InputProfileDocument.Actions.get -> System.Collections.Generic.Dictionary<string!, System.Collections.Generic.List<Aibou.Input.InputBindingRecord!>!>!
+Aibou.Input.InputProfileDocument.Actions.set -> void
+Aibou.Input.InputProfileDocument.InputProfileDocument() -> void
+Aibou.Input.InputProfileDocument.Version.get -> int
+Aibou.Input.InputProfileDocument.Version.set -> void
+Aibou.Input.InputProfileSerializer
+Aibou.Input.SimulatedInputState
+Aibou.Input.SimulatedInputState.Clear() -> void
+Aibou.Input.SimulatedInputState.GetGamepad(int controllerIndex = 0) -> Aibou.Platform.GamepadState
+Aibou.Input.SimulatedInputState.IsKeyDown(Aibou.Platform.KeyCode key) -> bool
+Aibou.Input.SimulatedInputState.IsMouseButtonDown(Aibou.Platform.MouseButton button) -> bool
+Aibou.Input.SimulatedInputState.MouseDelta.get -> System.Numerics.Vector2
+Aibou.Input.SimulatedInputState.MousePosition.get -> System.Numerics.Vector2
+Aibou.Input.SimulatedInputState.NextFrame() -> void
+Aibou.Input.SimulatedInputState.PressKey(Aibou.Platform.KeyCode key) -> void
+Aibou.Input.SimulatedInputState.ReleaseKey(Aibou.Platform.KeyCode key) -> void
+Aibou.Input.SimulatedInputState.ScrollWheelDelta.get -> float
+Aibou.Input.SimulatedInputState.SetGamepad(int controllerIndex, in Aibou.Platform.GamepadState state) -> void
+Aibou.Input.SimulatedInputState.SetKey(Aibou.Platform.KeyCode key, bool down) -> void
+Aibou.Input.SimulatedInputState.SetMouseButton(Aibou.Platform.MouseButton button, bool down) -> void
+Aibou.Input.SimulatedInputState.SetMouseDelta(System.Numerics.Vector2 delta) -> void
+Aibou.Input.SimulatedInputState.SetMousePosition(System.Numerics.Vector2 position) -> void
+Aibou.Input.SimulatedInputState.SetScrollDelta(float delta) -> void
+Aibou.Input.SimulatedInputState.SimulatedInputState() -> void
+Aibou.Input.SimulatedInputState.WasKeyPressed(Aibou.Platform.KeyCode key) -> bool
+Aibou.Input.SimulatedInputState.WasKeyReleased(Aibou.Platform.KeyCode key) -> bool
+Aibou.Input.SimulatedInputState.WasMouseButtonPressed(Aibou.Platform.MouseButton button) -> bool
+Aibou.Input.SimulatedInputState.WasMouseButtonReleased(Aibou.Platform.MouseButton button) -> bool
+static Aibou.Input.InputActionId.Invalid.get -> Aibou.Input.InputActionId
+static Aibou.Input.InputBinding.FromComposite1D(Aibou.Platform.KeyCode negativeKey, Aibou.Platform.KeyCode positiveKey) -> Aibou.Input.InputBinding
+static Aibou.Input.InputBinding.FromComposite2D(Aibou.Platform.KeyCode up, Aibou.Platform.KeyCode down, Aibou.Platform.KeyCode left, Aibou.Platform.KeyCode right, bool normalize = true) -> Aibou.Input.InputBinding
+static Aibou.Input.InputBinding.FromGamepadButton(Aibou.Platform.GamepadButtons button, int controllerIndex = 0) -> Aibou.Input.InputBinding
+static Aibou.Input.InputBinding.FromGamepadLeftStick(float deadzone = 0.15, int controllerIndex = 0) -> Aibou.Input.InputBinding
+static Aibou.Input.InputBinding.FromGamepadRightStick(float deadzone = 0.15, int controllerIndex = 0) -> Aibou.Input.InputBinding
+static Aibou.Input.InputBinding.FromGamepadTrigger(bool left, float threshold = 0.1, int controllerIndex = 0) -> Aibou.Input.InputBinding
+static Aibou.Input.InputBinding.FromKey(Aibou.Platform.KeyCode key, Aibou.Platform.KeyCode modifierKey = Aibou.Platform.KeyCode.None) -> Aibou.Input.InputBinding
+static Aibou.Input.InputBinding.FromMouseButton(Aibou.Platform.MouseButton button) -> Aibou.Input.InputBinding
+static Aibou.Input.InputBinding.FromMouseDelta(float scale = 1) -> Aibou.Input.InputBinding
+static Aibou.Input.InputBinding.FromMouseScroll(float scale = 1) -> Aibou.Input.InputBinding
+static Aibou.Input.InputBindingRecord.FromBinding(in Aibou.Input.InputBinding binding) -> Aibou.Input.InputBindingRecord!
+static Aibou.Input.InputHostExtensions.AddInput(this Aibou.Core.Hosting.AibouHostBuilder! builder, System.Action<Aibou.Input.InputManager!>? configure = null) -> Aibou.Core.Hosting.AibouHostBuilder!
+static Aibou.Input.InputProfileSerializer.ExportProfile(Aibou.Input.InputManager! manager) -> Aibou.Input.InputProfileDocument!
+static Aibou.Input.InputProfileSerializer.ExportProfileJson(Aibou.Input.InputManager! manager) -> string!
+static Aibou.Input.InputProfileSerializer.ImportProfile(Aibou.Input.InputManager! manager, Aibou.Input.InputProfileDocument! document) -> void
+static Aibou.Input.InputProfileSerializer.ImportProfileJson(Aibou.Input.InputManager! manager, string! json) -> void
