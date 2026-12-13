@@ -1,7 +1,7 @@
 namespace Aibou.Shaders;
 
 /// <summary>
-/// Identifies the WebGPU sampler binding type of a shader sampler resource.
+/// Identifies the sampler binding type of a shader sampler resource.
 /// </summary>
 public enum ShaderBindingSamplerType
 {

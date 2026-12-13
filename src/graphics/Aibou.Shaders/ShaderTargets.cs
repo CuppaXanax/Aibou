@@ -18,12 +18,12 @@ public enum ShaderTargets
     None = 0,
 
     /// <summary>
-    /// High-Level Shading Language for Direct3D 12, compiled by DXC.
+    /// High-Level Shading Language (HLSL).
     /// </summary>
     Hlsl = 1,
 
     /// <summary>
-    /// WebGPU Shading Language for the browser WebGPU backend.
+    /// WGSL shading language for explicit-binding backends.
     /// </summary>
     Wgsl = 2,
 

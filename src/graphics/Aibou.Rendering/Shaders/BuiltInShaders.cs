@@ -6,7 +6,7 @@ namespace Aibou.Rendering.Shaders;
 
 /// <summary>
 /// Built-in scene, lighting, and 2D shaders. Every built-in shader is authored in C# with <c>[AibouShader]</c> /
-/// <c>[ShaderModule]</c> and generated to HLSL (SM 6.0, compiled via DXC) and WGSL at build time:
+/// <c>[ShaderModule]</c> and generated to HLSL (SM 6.0) and WGSL at build time:
 /// 1. MainScene (4-cascade CSM PCF, Preetham SH9 + octahedral IBL + SH-L1 probe GI, 4-MRT, RSM, skinned shadows)
 /// 2. Lighting (Preetham physical sky, GGX IBL octahedral strip bake, half-res GTAO, bilateral AO blur, indirect composite + debug views, RSM probe GI update)
 /// 3. PostProcess (bindless HDR exposure + ACES / AgX / NPR graphic tone mapping + vignette + piecewise sRGB encode + debug bypass)

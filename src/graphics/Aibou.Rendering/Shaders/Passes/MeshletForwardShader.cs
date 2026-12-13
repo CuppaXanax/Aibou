@@ -5,7 +5,7 @@ using static Aibou.Shaders.ShaderMath;
 namespace Aibou.Rendering.Shaders.Passes;
 
 /// <summary>
-/// Direct3D 12 mesh shading pass template (shader model 6.5): an amplification shader launches one mesh shader group per
+/// Mesh shading pass template (shader model 6.5): an amplification shader launches one mesh shader group per
 /// meshlet, and each mesh shader group emits a single colored triangle.
 /// </summary>
 [AibouShader("MeshletForward", Targets = ShaderTargets.Hlsl, LogicalPath = "Passes/MeshletForward", Template = true)]

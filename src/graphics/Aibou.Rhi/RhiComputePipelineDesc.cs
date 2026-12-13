@@ -8,7 +8,7 @@ namespace Aibou.Rhi;
 public sealed record RhiComputePipelineDesc
 {
     /// <summary>
-    /// Gets the compiled compute shader bytecode (DXIL or WGSL UTF-8 source).
+    /// Gets the compiled compute shader bytecode or UTF-8 shader module payload.
     /// </summary>
     public required ReadOnlyMemory<byte> ComputeShaderBytecode { get; init; }
 

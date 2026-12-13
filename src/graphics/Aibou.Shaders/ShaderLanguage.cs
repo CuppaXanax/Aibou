@@ -11,7 +11,7 @@ public enum ShaderLanguage
     Hlsl = 0,
 
     /// <summary>
-    /// WebGPU Shading Language.
+    /// WGSL shading language.
     /// </summary>
     Wgsl = 1,
 }

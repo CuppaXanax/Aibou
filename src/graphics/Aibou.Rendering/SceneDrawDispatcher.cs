@@ -251,7 +251,7 @@ internal sealed class SceneDrawDispatcher : IDisposable
         return cbOffset;
     }
 
-    // Bindless backends ignore fixed texture bindings; WebGPU uses slots 0 and 4-10.
+    // Bindless backends ignore fixed texture bindings; explicit-binding backends use slots 0 and 4-10.
     private static void BindMaterialTextures(IRhiCommandList cmd, MaterialInstance matInst)
     {
         cmd.SetTexture(0, matInst.BaseColorTexture);

@@ -644,7 +644,7 @@ Aibou.Rendering.Shaders.ShaderVariantCache.Clear() -> void
 Aibou.Rendering.Shaders.ShaderVariantCache.CompiledCount.get -> int
 Aibou.Rendering.Shaders.ShaderVariantCache.CompileFresh(in Aibou.Rendering.Shaders.ShaderVariantKey key) -> byte[]!
 Aibou.Rendering.Shaders.ShaderVariantCache.GetOrCompile(in Aibou.Rendering.Shaders.ShaderVariantKey key) -> byte[]!
-Aibou.Rendering.Shaders.ShaderVariantCache.ShaderVariantCache(Aibou.Rhi.IShaderCompiler! compiler, Aibou.Rendering.Shaders.ShaderPreprocessor! preprocessor, Aibou.Rendering.Shaders.IShaderSourceProvider! sourceProvider, System.Func<ushort, Aibou.Rendering.Shaders.ShaderAsset?>! assetLookup, bool isWebGpu) -> void
+Aibou.Rendering.Shaders.ShaderVariantCache.ShaderVariantCache(Aibou.Rhi.IShaderCompiler! compiler, Aibou.Rendering.Shaders.ShaderPreprocessor! preprocessor, Aibou.Rendering.Shaders.IShaderSourceProvider! sourceProvider, System.Func<ushort, Aibou.Rendering.Shaders.ShaderAsset?>! assetLookup, bool useWgsl) -> void
 Aibou.Rendering.Shaders.ShaderVariantKey
 Aibou.Rendering.Shaders.ShaderVariantKey.Equals(Aibou.Rendering.Shaders.ShaderVariantKey other) -> bool
 Aibou.Rendering.Shaders.ShaderVariantKey.ShaderVariantKey() -> void
@@ -930,7 +930,7 @@ static Aibou.Rendering.Shaders.ShaderPermutationKey.GetPassRelevantFeatures(Aibo
 static Aibou.Rendering.Shaders.ShaderPermutationKey.Normalize(Aibou.Rendering.Shaders.ShaderFeatureFlags features, Aibou.Rendering.Shaders.ShadingModelId shadingModel, Aibou.Rendering.Shaders.ShaderFeatureFlags templateSupportedFeatures, Aibou.Rendering.Shaders.ShaderPassId pass) -> Aibou.Rendering.Shaders.ShaderPermutationKey
 static Aibou.Rendering.Shaders.ShaderPermutationKey.operator !=(Aibou.Rendering.Shaders.ShaderPermutationKey left, Aibou.Rendering.Shaders.ShaderPermutationKey right) -> bool
 static Aibou.Rendering.Shaders.ShaderPermutationKey.operator ==(Aibou.Rendering.Shaders.ShaderPermutationKey left, Aibou.Rendering.Shaders.ShaderPermutationKey right) -> bool
-static Aibou.Rendering.Shaders.ShaderVariantCache.BuildDefineSet(in Aibou.Rendering.Shaders.ShaderPermutationKey permutation, bool isWebGpu) -> System.Collections.Generic.HashSet<string!>!
+static Aibou.Rendering.Shaders.ShaderVariantCache.BuildDefineSet(in Aibou.Rendering.Shaders.ShaderPermutationKey permutation, bool useWgsl) -> System.Collections.Generic.HashSet<string!>!
 static Aibou.Rendering.Shaders.ShaderVariantKey.operator !=(Aibou.Rendering.Shaders.ShaderVariantKey left, Aibou.Rendering.Shaders.ShaderVariantKey right) -> bool
 static Aibou.Rendering.Shaders.ShaderVariantKey.operator ==(Aibou.Rendering.Shaders.ShaderVariantKey left, Aibou.Rendering.Shaders.ShaderVariantKey right) -> bool
 static Aibou.Rendering.SpotLight.Create(System.Numerics.Vector3 position, System.Numerics.Vector3 direction, float range, float innerAngleRadians, float outerAngleRadians, System.Numerics.Vector3 color, float intensity = 1) -> Aibou.Rendering.SpotLight

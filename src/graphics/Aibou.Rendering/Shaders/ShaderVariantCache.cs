@@ -4,7 +4,7 @@ using Aibou.Rhi;
 namespace Aibou.Rendering.Shaders;
 
 /// <summary>
-/// Compiles and caches preprocessed HLSL DXIL bytecode or WGSL UTF-8 source modules keyed by <see cref="ShaderVariantKey"/>.
+/// Compiles and caches preprocessed HLSL bytecode or WGSL UTF-8 source modules keyed by <see cref="ShaderVariantKey"/>.
 /// </summary>
 public sealed class ShaderVariantCache
 {
@@ -35,7 +35,7 @@ public sealed class ShaderVariantCache
     private readonly ShaderPreprocessor _preprocessor;
     private readonly IShaderSourceProvider _sourceProvider;
     private readonly Func<ushort, ShaderAsset?> _assetLookup;
-    private readonly bool _isWebGpu;
+    private readonly bool _useWgsl;
     private readonly Dictionary<ShaderVariantKey, byte[]> _cache = new();
     private readonly HashSet<string> _warnedMissingWgslSurfaces = new(StringComparer.OrdinalIgnoreCase);
 
@@ -52,17 +52,17 @@ public sealed class ShaderVariantCache
         ShaderPreprocessor preprocessor,
         IShaderSourceProvider sourceProvider,
         Func<ushort, ShaderAsset?> assetLookup,
-        bool isWebGpu)
+        bool useWgsl)
     {
         _compiler = compiler ?? throw new ArgumentNullException(nameof(compiler));
         _preprocessor = preprocessor ?? throw new ArgumentNullException(nameof(preprocessor));
         _sourceProvider = sourceProvider ?? throw new ArgumentNullException(nameof(sourceProvider));
         _assetLookup = assetLookup ?? throw new ArgumentNullException(nameof(assetLookup));
-        _isWebGpu = isWebGpu;
+        _useWgsl = useWgsl;
     }
 
     /// <summary>
-    /// Returns cached shader bytecode (or preprocessed WGSL UTF-8 bytes on WebGPU), compiling on a cache miss.
+    /// Returns cached shader bytecode (or preprocessed WGSL UTF-8 bytes), compiling on a cache miss.
     /// </summary>
     public byte[] GetOrCompile(in ShaderVariantKey key)
     {
@@ -96,9 +96,9 @@ public sealed class ShaderVariantCache
             _ => throw new ArgumentOutOfRangeException(nameof(key))
         };
 
-        var defineSet = BuildDefineSet(key.Permutation, _isWebGpu);
+        var defineSet = BuildDefineSet(key.Permutation, _useWgsl);
 
-        if (_isWebGpu)
+        if (_useWgsl)
         {
             string wgslSurface = ResolveWgslSurfacePath(asset);
             var virtualIncludes = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -163,10 +163,10 @@ public sealed class ShaderVariantCache
     /// <summary>
     /// Builds the set of preprocessor macro names active for the given <paramref name="permutation"/>.
     /// </summary>
-    public static HashSet<string> BuildDefineSet(in ShaderPermutationKey permutation, bool isWebGpu)
+    public static HashSet<string> BuildDefineSet(in ShaderPermutationKey permutation, bool useWgsl)
     {
         var set = new HashSet<string>(StringComparer.Ordinal);
-        if (isWebGpu)
+        if (useWgsl)
         {
             set.Add("AIBOU_WEBGPU");
         }
@@ -195,7 +195,7 @@ public sealed class ShaderVariantCache
         if (!string.IsNullOrEmpty(asset.SurfaceWgslPath) && _warnedMissingWgslSurfaces.Add(asset.Name))
         {
             Trace.TraceWarning(
-                $"Aibou WebGPU shader '{asset.Name}' has no WGSL surface at '{asset.SurfaceWgslPath}'; falling back to '{FallbackStandardWgslSurface}'.");
+                $"Aibou WGSL shader '{asset.Name}' has no WGSL surface at '{asset.SurfaceWgslPath}'; falling back to '{FallbackStandardWgslSurface}'.");
         }
 
         return FallbackStandardWgslSurface;

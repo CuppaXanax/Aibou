@@ -6,12 +6,12 @@ namespace Aibou.Rhi.Shaders.Graph;
 public enum ShaderTargetLanguage : byte
 {
     /// <summary>
-    /// High-Level Shading Language for Direct3D 12.
+    /// High-Level Shading Language (HLSL).
     /// </summary>
     Hlsl = 0,
 
     /// <summary>
-    /// WebGPU Shading Language.
+    /// WGSL shading language.
     /// </summary>
     Wgsl = 1
 }

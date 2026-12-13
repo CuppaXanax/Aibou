@@ -193,7 +193,7 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
         };
         context.Device.UploadBufferData(cbBuf, MemoryMarshal.CreateReadOnlySpan(ref cb, 1));
 
-        // Note: D3D12 buffers implicitly decay to COMMON after ExecuteCommandLists and promote to UAV on first use.
+        // Note: GPU buffers implicitly decay to COMMON after command list execution and promote to UAV on first use.
 
         // 1. Clear Visibility Buffer & reset SW DispatchIndirect + HW DrawIndirect args
         cmd.SetPipeline(_clearPso);

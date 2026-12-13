@@ -26,9 +26,9 @@ public readonly record struct MaterialTextureSlotInfo
     public string? Alias { get; }
     /// <summary>Gets the shader constant field holding the texture index.</summary>
     public string IndexFieldName { get; }
-    /// <summary>Gets the WebGPU texture binding name.</summary>
+    /// <summary>Gets the WGSL texture binding name.</summary>
     public string WgslBindingName { get; }
-    /// <summary>Gets the WebGPU sampling helper name.</summary>
+    /// <summary>Gets the WGSL sampling helper name.</summary>
     public string WgslSampleHelper { get; }
     /// <summary>Gets the feature define controlling this slot, when applicable.</summary>
     public string? FeatureGateDefine { get; }

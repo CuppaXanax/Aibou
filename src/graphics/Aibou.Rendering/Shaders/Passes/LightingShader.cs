@@ -8,8 +8,8 @@ namespace Aibou.Rendering.Shaders.Passes;
 /// AO blur, indirect light composite with debug views, and reflective-shadow-map probe GI update.
 /// </summary>
 /// <remarks>
-/// Each pass reads its parameters from the eight <see cref="LightingRootConstants"/> registers. Direct3D 12 addresses its
-/// inputs through the bindless texture table, while WebGPU binds up to four inputs to fixed texture slots.
+/// Each pass reads its parameters from the eight <see cref="LightingRootConstants"/> registers. Bindless backends address their
+/// inputs through the bindless texture table, while explicit-binding backends bind up to four inputs to fixed texture slots.
 /// </remarks>
 [AibouShader("AibouLighting", LogicalPath = "Passes/Lighting")]
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1823:Avoid unused private fields", Justification = "Shader binding fields reserve explicit WGSL/HLSL bind-group layout slots for the shader source generator.")]

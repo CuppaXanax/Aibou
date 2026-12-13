@@ -27,12 +27,12 @@ public sealed class ShaderGraphCompilation
     public ImmutableArray<ShaderNodeId> LiveNodes { get; }
 
     /// <summary>
-    /// Gets the HLSL source that defines <c>SurfaceOutput EvaluateSurface(SurfaceInput i)</c> for Direct3D 12, or an empty string when not requested.
+    /// Gets the HLSL source that defines <c>SurfaceOutput EvaluateSurface(SurfaceInput i)</c> for HLSL-targeting backends, or an empty string when not requested.
     /// </summary>
     public string Hlsl { get; }
 
     /// <summary>
-    /// Gets the WGSL source that defines <c>fn EvaluateSurface(i : SurfaceInput) -> SurfaceOutput</c> for WebGPU, or an empty string when not requested.
+    /// Gets the WGSL source that defines <c>fn EvaluateSurface(i : SurfaceInput) -> SurfaceOutput</c> for WGSL-targeting backends, or an empty string when not requested.
     /// </summary>
     public string Wgsl { get; }
 }

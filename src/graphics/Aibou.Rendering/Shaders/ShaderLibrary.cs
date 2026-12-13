@@ -104,8 +104,8 @@ public sealed class ShaderLibrary
         }
 
         Preprocessor = new ShaderPreprocessor(SourceProvider);
-        bool isWebGpu = string.Equals(device.BackendName, "WebGPU", StringComparison.OrdinalIgnoreCase);
-        VariantCache = new ShaderVariantCache(compiler, Preprocessor, SourceProvider, GetAsset, isWebGpu);
+        bool useWgsl = string.Equals(device.BackendName, "WebGPU", StringComparison.OrdinalIgnoreCase);
+        VariantCache = new ShaderVariantCache(compiler, Preprocessor, SourceProvider, GetAsset, useWgsl);
         Pipelines = new PipelineVariantCache(device, VariantCache, GetAsset);
 
         if (includeBuiltInShaders)

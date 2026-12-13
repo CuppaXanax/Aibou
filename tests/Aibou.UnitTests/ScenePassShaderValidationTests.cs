@@ -58,7 +58,7 @@ public sealed class ScenePassShaderValidationTests
             ShaderPreprocessor preprocessor = CreatePreprocessor(graph, wgsl: false, out Dictionary<string, string> virtualIncludes);
             foreach (ShaderFeatureFlags features in Permutations)
             {
-                HashSet<string> defines = ShaderVariantCache.BuildDefineSet(new ShaderPermutationKey(features, model), isWebGpu: false);
+                HashSet<string> defines = ShaderVariantCache.BuildDefineSet(new ShaderPermutationKey(features, model), useWgsl: false);
                 foreach ((string path, string[] entries) in HlslPasses)
                 {
                     string flattened = preprocessor.Preprocess(path, defines, virtualIncludes, emitLineDirectives: false);
@@ -110,7 +110,7 @@ public sealed class ScenePassShaderValidationTests
             ShaderPreprocessor preprocessor = CreatePreprocessor(graph, wgsl: true, out Dictionary<string, string> virtualIncludes);
             foreach (ShaderFeatureFlags features in Permutations)
             {
-                HashSet<string> defines = ShaderVariantCache.BuildDefineSet(new ShaderPermutationKey(features, model), isWebGpu: true);
+                HashSet<string> defines = ShaderVariantCache.BuildDefineSet(new ShaderPermutationKey(features, model), useWgsl: true);
                 foreach (string path in WgslPasses)
                 {
                     string flattened = preprocessor.Preprocess(path, defines, virtualIncludes, emitLineDirectives: false);
