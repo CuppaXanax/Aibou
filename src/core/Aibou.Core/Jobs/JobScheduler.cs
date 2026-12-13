@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using System.Threading;
 
 namespace Aibou.Core.Jobs;
@@ -7,6 +8,13 @@ namespace Aibou.Core.Jobs;
 /// </summary>
 public sealed class JobScheduler : IDisposable
 {
+    [ThreadStatic]
+    private static JobScheduler? s_executingScheduler;
+
+    [ThreadStatic]
+    private static int s_executingWorkerIndex;
+
+    private readonly Lock _dispatchLock = new();
     private readonly Thread[] _workers;
     private readonly AutoResetEvent[] _wakeEvents;
     private readonly AutoResetEvent _allDoneEvent = new(false);
@@ -14,6 +22,7 @@ public sealed class JobScheduler : IDisposable
     private volatile bool _disposing;
 
     private JobRangeDelegate? _activeBody;
+    private Exception? _firstException;
     private int _totalItems;
     private int _batchSize;
     private int _nextIndex;
@@ -62,9 +71,23 @@ public sealed class JobScheduler : IDisposable
         JobRangeDelegate body,
         int adaptiveInlineThreshold = 16384)
     {
+        ArgumentNullException.ThrowIfNull(body);
+        ObjectDisposedException.ThrowIf(_disposing, this);
+
         if (totalItems <= 0)
         {
-            LastDispatchAllocatedBytes = 0;
+            if (!ReferenceEquals(s_executingScheduler, this))
+            {
+                LastDispatchAllocatedBytes = 0;
+            }
+            return JobHandle.Completed;
+        }
+
+        // Nested dispatch from inside an active worker or main-thread chunk executes inline
+        // so it cannot corrupt or deadlock the enclosing parallel dispatch.
+        if (ReferenceEquals(s_executingScheduler, this))
+        {
+            body(0, totalItems, s_executingWorkerIndex);
             return JobHandle.Completed;
         }
 
@@ -76,33 +99,66 @@ public sealed class JobScheduler : IDisposable
             return JobHandle.Completed;
         }
 
-        _activeBody = body;
-        _totalItems = totalItems;
-        _batchSize = System.Math.Max(1, batchSize);
-        Volatile.Write(ref _nextIndex, 0);
-        Volatile.Write(ref _activeWorkers, _workers.Length);
-
-        ulong gen = Interlocked.Increment(ref _dispatchGeneration);
-        for (int i = 0; i < _wakeEvents.Length; i++)
+        lock (_dispatchLock)
         {
-            _wakeEvents[i].Set();
+            ObjectDisposedException.ThrowIf(_disposing, this);
+
+            _activeBody = body;
+            _firstException = null;
+            _totalItems = totalItems;
+            _batchSize = System.Math.Max(1, batchSize);
+            Volatile.Write(ref _nextIndex, 0);
+            Volatile.Write(ref _activeWorkers, _workers.Length);
+
+            ulong gen = Interlocked.Increment(ref _dispatchGeneration);
+            for (int i = 0; i < _wakeEvents.Length; i++)
+            {
+                _wakeEvents[i].Set();
+            }
+
+            long mainBefore = GC.GetAllocatedBytesForCurrentThread();
+            var prevScheduler = s_executingScheduler;
+            int prevWorkerIndex = s_executingWorkerIndex;
+            s_executingScheduler = this;
+            s_executingWorkerIndex = 0;
+            try
+            {
+                DrainChunks(workerIndex: 0);
+            }
+#pragma warning disable CA1031 // Capture any user-job exception to rethrow after all workers complete.
+            catch (Exception ex)
+            {
+                Interlocked.CompareExchange(ref _firstException, ex, null);
+                Volatile.Write(ref _nextIndex, totalItems);
+            }
+#pragma warning restore CA1031
+            finally
+            {
+                s_executingScheduler = prevScheduler;
+                s_executingWorkerIndex = prevWorkerIndex;
+                _workerAllocDeltas[0] = GC.GetAllocatedBytesForCurrentThread() - mainBefore;
+            }
+
+            // Wait via kernel event signaled by the last worker (no Thread.Sleep(1) 15.6ms penalty)
+            _allDoneEvent.WaitOne();
+
+            long totalAlloc = 0;
+            for (int i = 0; i < _workerAllocDeltas.Length; i++)
+            {
+                totalAlloc += Volatile.Read(ref _workerAllocDeltas[i]);
+            }
+            LastDispatchAllocatedBytes = totalAlloc;
+            _activeBody = null;
+
+            Exception? fault = _firstException;
+            _firstException = null;
+            if (fault is not null)
+            {
+                ExceptionDispatchInfo.Throw(fault);
+            }
+
+            return new JobHandle(gen);
         }
-
-        long mainBefore = GC.GetAllocatedBytesForCurrentThread();
-        DrainChunks(workerIndex: 0);
-        _workerAllocDeltas[0] = GC.GetAllocatedBytesForCurrentThread() - mainBefore;
-
-        // Wait via kernel event signaled by the last worker (no Thread.Sleep(1) 15.6ms penalty)
-        _allDoneEvent.WaitOne();
-
-        long totalAlloc = 0;
-        for (int i = 0; i < _workerAllocDeltas.Length; i++)
-        {
-            totalAlloc += Volatile.Read(ref _workerAllocDeltas[i]);
-        }
-        LastDispatchAllocatedBytes = totalAlloc;
-        _activeBody = null;
-        return new JobHandle(gen);
     }
 
     private void WorkerLoop(int workerSlot)
@@ -116,11 +172,28 @@ public sealed class JobScheduler : IDisposable
             if (_disposing) break;
 
             long before = GC.GetAllocatedBytesForCurrentThread();
-            DrainChunks(workerIndex);
-            Volatile.Write(ref _workerAllocDeltas[workerIndex], GC.GetAllocatedBytesForCurrentThread() - before);
-            if (Interlocked.Decrement(ref _activeWorkers) == 0)
+            s_executingScheduler = this;
+            s_executingWorkerIndex = workerIndex;
+            try
             {
-                _allDoneEvent.Set();
+                DrainChunks(workerIndex);
+            }
+#pragma warning disable CA1031 // Capture any worker-job exception to rethrow on the dispatching thread without killing the worker.
+            catch (Exception ex)
+            {
+                Interlocked.CompareExchange(ref _firstException, ex, null);
+                Volatile.Write(ref _nextIndex, _totalItems);
+            }
+#pragma warning restore CA1031
+            finally
+            {
+                s_executingScheduler = null;
+                s_executingWorkerIndex = 0;
+                Volatile.Write(ref _workerAllocDeltas[workerIndex], GC.GetAllocatedBytesForCurrentThread() - before);
+                if (Interlocked.Decrement(ref _activeWorkers) == 0)
+                {
+                    _allDoneEvent.Set();
+                }
             }
         }
     }

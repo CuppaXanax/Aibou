@@ -49,4 +49,100 @@ public sealed class JobSchedulerTests
         Assert.False(sysA.ConflictsWith(sysB)); // Shared read<int> + disjoint writes -> parallel safe
         Assert.True(sysA.ConflictsWith(sysC));  // Write<float> conflicts with Read<float>
     }
+
+    [Fact]
+    public void JobScheduler_NestedDispatchFromWorkers_CompletesWithoutDeadlockOrCorruption()
+    {
+        using var scheduler = new JobScheduler(workerCount: 4);
+        const int outerCount = 64;
+        const int innerCount = 32;
+        int[] outerSums = new int[outerCount];
+
+        scheduler.DispatchParallelFor(outerCount, batchSize: 4, (start, end, _) =>
+        {
+            for (int i = start; i < end; i++)
+            {
+                int acc = 0;
+                scheduler.DispatchParallelFor(innerCount, batchSize: 4, (inStart, inEnd, _) =>
+                {
+                    for (int j = inStart; j < inEnd; j++) acc += j + 1;
+                }, adaptiveInlineThreshold: 0);
+                outerSums[i] = acc;
+            }
+        }, adaptiveInlineThreshold: 0);
+
+        int expected = innerCount * (innerCount + 1) / 2;
+        for (int i = 0; i < outerCount; i++)
+        {
+            Assert.Equal(expected, outerSums[i]);
+        }
+    }
+
+    [Fact]
+    public void JobScheduler_ConcurrentExternalCallers_SerializeCleanlyWithoutCorruption()
+    {
+        using var scheduler = new JobScheduler(workerCount: 4);
+        const int items = 256;
+        int[] resultsA = new int[items];
+        int[] resultsB = new int[items];
+
+        var t1 = new Thread(() =>
+        {
+            for (int round = 0; round < 10; round++)
+            {
+                scheduler.DispatchParallelFor(items, batchSize: 8, (s, e, _) =>
+                {
+                    for (int i = s; i < e; i++) resultsA[i]++;
+                }, adaptiveInlineThreshold: 0);
+            }
+        });
+
+        var t2 = new Thread(() =>
+        {
+            for (int round = 0; round < 10; round++)
+            {
+                scheduler.DispatchParallelFor(items, batchSize: 8, (s, e, _) =>
+                {
+                    for (int i = s; i < e; i++) resultsB[i]++;
+                }, adaptiveInlineThreshold: 0);
+            }
+        });
+
+        t1.Start();
+        t2.Start();
+        Assert.True(t1.Join(5000));
+        Assert.True(t2.Join(5000));
+
+        for (int i = 0; i < items; i++)
+        {
+            Assert.Equal(10, resultsA[i]);
+            Assert.Equal(10, resultsB[i]);
+        }
+    }
+
+    [Fact]
+    public void JobScheduler_WorkerException_PropagatesAndSchedulerRemainsHealthy()
+    {
+        using var scheduler = new JobScheduler(workerCount: 4);
+
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+        {
+            scheduler.DispatchParallelFor(1024, batchSize: 16, (s, e, _) =>
+            {
+                if (s == 512) throw new InvalidOperationException("Simulated worker fault");
+            }, adaptiveInlineThreshold: 0);
+        });
+        Assert.Equal("Simulated worker fault", ex.Message);
+
+        int[] counts = new int[256];
+        scheduler.DispatchParallelFor(counts.Length, batchSize: 8, (s, e, _) =>
+        {
+            for (int i = s; i < e; i++) counts[i] = i + 1;
+        }, adaptiveInlineThreshold: 0);
+
+        for (int i = 0; i < counts.Length; i++)
+        {
+            Assert.Equal(i + 1, counts[i]);
+        }
+    }
 }
