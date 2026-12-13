@@ -6,17 +6,28 @@ using Aibou.Core;
 
 namespace Aibou.Rendering;
 
+/// <summary>Represents render instance.</summary>
 public struct RenderInstance
 {
+    /// <summary>The ID.</summary>
     public uint Id;
+    /// <summary>The active.</summary>
     public bool Active;
+    /// <summary>The mesh.</summary>
     public AssetHandle<AibouMesh> Mesh;
+    /// <summary>The material.</summary>
     public AssetHandle<AibouMaterial> Material;
+    /// <summary>The world matrix.</summary>
     public Matrix4x4 WorldMatrix;
+    /// <summary>The previous world matrix.</summary>
     public Matrix4x4 PreviousWorldMatrix;
+    /// <summary>The deformation.</summary>
     public DeformationHandle Deformation;
+    /// <summary>The LOD bias.</summary>
     public float LodBias;
+    /// <summary>The last selected LOD.</summary>
     public int LastSelectedLod;
+    /// <summary>The view mask.</summary>
     public uint ViewMask;
 
     /// <summary>Head-bone forward direction; zero uses the mesh's world forward.</summary>

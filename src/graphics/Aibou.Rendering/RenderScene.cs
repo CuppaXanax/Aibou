@@ -13,9 +13,13 @@ namespace Aibou.Rendering;
 /// </summary>
 public sealed class RenderScene
 {
+    /// <summary>The constant default max instances value.</summary>
     public const int DefaultMaxInstances = 8192;
+    /// <summary>The constant max instances value.</summary>
     public const int MaxInstances = DefaultMaxInstances;
+    /// <summary>The constant max views value.</summary>
     public const int MaxViews = 8;
+    /// <summary>The constant max local lights value.</summary>
     public const int MaxLocalLights = 16;
 
     private readonly RenderInstance[] _instances;
@@ -25,7 +29,9 @@ public sealed class RenderScene
     private int _highWater;
     private int _activeCount;
 
+    /// <summary>The camera.</summary>
     public CameraState Camera = CameraState.CreateDefault();
+    /// <summary>The sun light.</summary>
     public DirectionalLight SunLight = DirectionalLight.CreateDefault();
 
     /// <summary>
@@ -112,17 +118,27 @@ public sealed class RenderScene
     /// </summary>
     public OutputEncoding OutputEncoding = OutputEncoding.Srgb;
 
+    /// <summary>The views.</summary>
     public readonly RenderView[] Views = new RenderView[MaxViews];
+    /// <summary>The view count.</summary>
     public int ViewCount;
+    /// <summary>The point lights.</summary>
     public readonly PointLight[] PointLights = new PointLight[MaxLocalLights];
+    /// <summary>The point light count.</summary>
     public int PointLightCount;
+    /// <summary>The spot lights.</summary>
     public readonly SpotLight[] SpotLights = new SpotLight[MaxLocalLights];
+    /// <summary>The spot light count.</summary>
     public int SpotLightCount;
+    /// <summary>The preserve main depth stencil.</summary>
     public bool PreserveMainDepthStencil;
 
+    /// <summary>Gets the capacity.</summary>
     public int Capacity => _instances.Length;
+    /// <summary>Gets the active instance count.</summary>
     public int ActiveInstanceCount => _activeCount;
 
+    /// <summary>Initializes a new instance of <see cref="RenderScene"/>.</summary>
     public RenderScene(int maxInstances = DefaultMaxInstances)
     {
         int capacity = System.Math.Clamp(maxInstances, 1, 65535);
@@ -132,6 +148,7 @@ public sealed class RenderScene
         Array.Fill(_generations, (ushort)1);
     }
 
+    /// <summary>Adds instance.</summary>
     public uint AddInstance(
         AssetHandle<AibouMesh> mesh,
         AssetHandle<AibouMaterial> material,
@@ -173,6 +190,7 @@ public sealed class RenderScene
         return id;
     }
 
+    /// <summary>Removes instance.</summary>
     public bool RemoveInstance(uint instanceId)
     {
         if (!TryResolveSlot(instanceId, out int slot))
@@ -187,6 +205,7 @@ public sealed class RenderScene
         return true;
     }
 
+    /// <summary>Updates transform.</summary>
     public bool UpdateTransform(uint instanceId, in Matrix4x4 newWorldMatrix)
     {
         if (!TryResolveSlot(instanceId, out int slot))
@@ -197,6 +216,7 @@ public sealed class RenderScene
         return true;
     }
 
+    /// <summary>Sets the view mask.</summary>
     public bool SetViewMask(uint instanceId, uint viewMask)
     {
         if (!TryResolveSlot(instanceId, out int slot))
@@ -206,6 +226,7 @@ public sealed class RenderScene
         return true;
     }
 
+    /// <summary>Attempts to get instance.</summary>
     public bool TryGetInstance(uint instanceId, out RenderInstance instance)
     {
         if (!TryResolveSlot(instanceId, out int slot))
@@ -218,6 +239,7 @@ public sealed class RenderScene
         return true;
     }
 
+    /// <summary>Gets the instances span.</summary>
     public Span<RenderInstance> GetInstancesSpan() => _instances.AsSpan(0, _highWater);
 
     private bool TryResolveSlot(uint instanceId, out int slot)
@@ -230,6 +252,7 @@ public sealed class RenderScene
         return inst.Active && inst.Id == instanceId;
     }
 
+    /// <summary>Performs the select LOD operation.</summary>
     public static int SelectLod(AibouMesh mesh, in Matrix4x4 worldMatrix, in CameraState camera, float lodBias)
     {
         if (mesh.Lods.Length <= 1) return 0;

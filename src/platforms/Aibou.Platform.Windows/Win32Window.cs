@@ -52,14 +52,22 @@ public sealed class Win32Window : IWindow
     private uint _pendingHeight;
     private CursorMode _cursorMode = CursorMode.Normal;
 
+    /// <summary>Gets or sets the native handle.</summary>
     public nint NativeHandle { get; private set; }
+    /// <summary>Gets or sets the width.</summary>
     public uint Width { get; private set; }
+    /// <summary>Gets or sets the height.</summary>
     public uint Height { get; private set; }
+    /// <summary>Gets or sets the DPI scale.</summary>
     public float DpiScale { get; private set; } = 1.0f;
+    /// <summary>Gets or sets the is closing.</summary>
     public bool IsClosing { get; private set; }
+    /// <summary>Gets or sets the is cursor captured.</summary>
     public bool IsCursorCaptured { get; private set; }
+    /// <summary>Gets or sets the has focus.</summary>
     public bool HasFocus { get; private set; } = true;
 
+    /// <summary>The cursor mode.</summary>
     public CursorMode CursorMode
     {
         get => _cursorMode;
@@ -78,6 +86,7 @@ public sealed class Win32Window : IWindow
         }
     }
 
+    /// <summary>Initializes a new instance of <see cref="Win32Window"/>.</summary>
     public Win32Window(WindowOptions options, WindowsInputState input)
     {
         _input = input;
@@ -86,7 +95,7 @@ public sealed class Win32Window : IWindow
         _wndProc = WndProc;
 
         // Enable Per-Monitor V2 DPI awareness when supported
-        try { SetProcessDpiAwarenessContext((nint)(-4)); } catch { /* ignore if already set */ }
+        try { SetProcessDpiAwarenessContext((nint)(-4)); } catch (EntryPointNotFoundException) { /* ignore on older Windows */ }
 
         nint hInstance = GetModuleHandleW(null);
         string className = $"AibouWin32Class_{Environment.ProcessId}_{GetHashCode()}";
@@ -127,6 +136,7 @@ public sealed class Win32Window : IWindow
         HasFocus = GetForegroundWindow() == NativeHandle;
     }
 
+    /// <summary>Performs the pump events operation.</summary>
     public bool PumpEvents()
     {
         _input.BeginFrame();
@@ -144,6 +154,7 @@ public sealed class Win32Window : IWindow
         return !IsClosing;
     }
 
+    /// <summary>Attempts to consume resize.</summary>
     public bool TryConsumeResize(out uint width, out uint height)
     {
         if (_resizePending && _pendingWidth > 0 && _pendingHeight > 0)
@@ -314,6 +325,7 @@ public sealed class Win32Window : IWindow
         }
     }
 
+    /// <summary>Releases all resources used by this instance.</summary>
     public void Dispose()
     {
         ReleaseCaptureInternal();
@@ -388,65 +400,86 @@ public sealed class Win32Window : IWindow
     }
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern nint GetModuleHandleW(string? lpModuleName);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern ushort RegisterClassExW(ref WNDCLASSEXW lpwcx);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern nint CreateWindowExW(uint dwExStyle, string lpClassName, string lpWindowName, uint dwStyle, int x, int y, int nWidth, int nHeight, nint hWndParent, nint hMenu, nint hInstance, nint lpParam);
 
     [DllImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern bool ShowWindow(nint hWnd, int nCmdShow);
 
     [DllImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern bool AdjustWindowRect(ref RECT lpRect, uint dwStyle, bool bMenu);
 
     [DllImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern bool PeekMessageW(out MSG lpMsg, nint hWnd, uint wMsgFilterMin, uint wMsgFilterMax, uint wRemoveMsg);
 
     [DllImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern bool TranslateMessage(ref MSG lpMsg);
 
     [DllImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern nint DispatchMessageW(ref MSG lpMsg);
 
     [DllImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern nint DefWindowProcW(nint hWnd, uint uMsg, nuint wParam, nint lParam);
 
     [DllImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern void PostQuitMessage(int nExitCode);
 
     [DllImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern bool DestroyWindow(nint hWnd);
 
     [DllImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern uint GetDpiForWindow(nint hWnd);
 
     [DllImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern bool SetProcessDpiAwarenessContext(nint value);
 
     [DllImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern bool RegisterRawInputDevices(ref RAWINPUTDEVICE pRawInputDevices, uint uiNumDevices, uint cbSize);
 
     [DllImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern unsafe uint GetRawInputData(nint hRawInput, uint uiCommand, void* pData, ref uint pcbSize, uint cbSizeHeader);
 
     [DllImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern bool ClipCursor(ref RECT lpRect);
 
     [DllImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern bool ClipCursor(nint lpRect);
 
     [DllImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern bool GetClientRect(nint hWnd, out RECT lpRect);
 
     [DllImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern bool ClientToScreen(nint hWnd, ref POINT lpPoint);
 
     [DllImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern nint SetCursor(nint hCursor);
 
     [DllImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern nint GetForegroundWindow();
 }

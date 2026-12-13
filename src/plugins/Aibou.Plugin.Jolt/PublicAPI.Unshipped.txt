@@ -1,0 +1,56 @@
+#nullable enable
+Aibou.Plugin.Jolt.JoltPhysicsPlugin
+Aibou.Plugin.Jolt.JoltPhysicsPlugin.Configure(Aibou.Core.Hosting.AibouHostBuilder! builder) -> void
+Aibou.Plugin.Jolt.JoltPhysicsPlugin.JoltPhysicsPlugin() -> void
+Aibou.Plugin.Jolt.JoltPhysicsPlugin.Name.get -> string!
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.ActivateBody(Aibou.Physics.PhysicsBodyHandle handle) -> void
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.ActiveBodyCount.get -> int
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.ActiveSoftBodyCount.get -> int
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.AddAngularImpulse(Aibou.Physics.PhysicsBodyHandle handle, System.Numerics.Vector3 angularImpulse) -> void
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.AddForce(Aibou.Physics.PhysicsBodyHandle handle, System.Numerics.Vector3 force) -> void
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.AddImpulse(Aibou.Physics.PhysicsBodyHandle handle, System.Numerics.Vector3 impulse) -> void
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.BodyCount.get -> int
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.ConstraintCount.get -> int
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.CreateBody(in Aibou.Physics.RigidBody3DDesc desc) -> Aibou.Physics.PhysicsBodyHandle
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.CreateCharacter(in Aibou.Physics.Character3DDesc desc) -> Aibou.Physics.PhysicsCharacterHandle
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.CreateConvexHullBody(System.ReadOnlySpan<System.Numerics.Vector3> points, Aibou.Physics.BodyMotionType motionType, System.Numerics.Vector3 position, System.Numerics.Quaternion rotation, float friction = 0.5, float restitution = 0.1, byte layer = 0, ulong userData = 0) -> Aibou.Physics.PhysicsBodyHandle
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.CreateDistanceConstraint(in Aibou.Physics.DistanceConstraint3DDesc desc) -> Aibou.Physics.PhysicsConstraintHandle
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.CreateHingeConstraint(in Aibou.Physics.HingeConstraint3DDesc desc) -> Aibou.Physics.PhysicsConstraintHandle
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.CreatePointConstraint(in Aibou.Physics.PointConstraint3DDesc desc) -> Aibou.Physics.PhysicsConstraintHandle
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.CreateSoftBodyCloth(in Aibou.Physics.SoftBodyCloth3DDesc desc) -> Aibou.Physics.PhysicsBodyHandle
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.CreateSwingTwistConstraint(in Aibou.Physics.SwingTwistConstraint3DDesc desc) -> Aibou.Physics.PhysicsConstraintHandle
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.CreateTriangleMeshBody(System.ReadOnlySpan<System.Numerics.Vector3> vertices, System.ReadOnlySpan<uint> indices, System.Numerics.Vector3 position, System.Numerics.Quaternion rotation, float friction = 0.5, float restitution = 0.1, byte layer = 0, ulong userData = 0) -> Aibou.Physics.PhysicsBodyHandle
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.DestroyBody(Aibou.Physics.PhysicsBodyHandle handle) -> void
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.DestroyCharacter(Aibou.Physics.PhysicsCharacterHandle handle) -> void
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.DestroyConstraint(Aibou.Physics.PhysicsConstraintHandle handle) -> void
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.Dispose() -> void
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.DrainContactEvents() -> void
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.GetAngularVelocity(Aibou.Physics.PhysicsBodyHandle handle) -> System.Numerics.Vector3
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.GetCharacterInnerBody(Aibou.Physics.PhysicsCharacterHandle handle) -> Aibou.Physics.PhysicsBodyHandle
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.GetCharacterPosition(Aibou.Physics.PhysicsCharacterHandle handle) -> System.Numerics.Vector3
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.GetCharacterVelocity(Aibou.Physics.PhysicsCharacterHandle handle) -> System.Numerics.Vector3
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.GetGroundState(Aibou.Physics.PhysicsCharacterHandle handle) -> Aibou.Physics.CharacterGroundState
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.GetLinearVelocity(Aibou.Physics.PhysicsBodyHandle handle) -> System.Numerics.Vector3
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.GetPosition(Aibou.Physics.PhysicsBodyHandle handle) -> System.Numerics.Vector3
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.GetRotation(Aibou.Physics.PhysicsBodyHandle handle) -> System.Numerics.Quaternion
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.GetUserData(Aibou.Physics.PhysicsBodyHandle handle) -> ulong
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.Gravity.get -> System.Numerics.Vector3
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.Gravity.set -> void
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.IgnoreCollision(Aibou.Physics.PhysicsBodyHandle bodyA, Aibou.Physics.PhysicsBodyHandle bodyB, bool ignore) -> void
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.IsAwake(Aibou.Physics.PhysicsBodyHandle handle) -> bool
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.JoltPhysicsWorld3D(System.Numerics.Vector3? gravity = null) -> void
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.MoveKinematic(Aibou.Physics.PhysicsBodyHandle handle, System.Numerics.Vector3 targetPosition, System.Numerics.Quaternion targetRotation, float deltaTimeSeconds) -> void
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.SetAngularVelocity(Aibou.Physics.PhysicsBodyHandle handle, System.Numerics.Vector3 angularVelocity) -> void
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.SetCharacterPosition(Aibou.Physics.PhysicsCharacterHandle handle, System.Numerics.Vector3 position) -> void
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.SetCharacterUp(Aibou.Physics.PhysicsCharacterHandle handle, System.Numerics.Vector3 up) -> void
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.SetCharacterVelocity(Aibou.Physics.PhysicsCharacterHandle handle, System.Numerics.Vector3 velocity) -> void
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.SetGravityFactor(Aibou.Physics.PhysicsBodyHandle handle, float gravityFactor) -> void
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.SetLayerCollision(byte layerA, byte layerB, bool enabled) -> void
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.SetLinearVelocity(Aibou.Physics.PhysicsBodyHandle handle, System.Numerics.Vector3 velocity) -> void
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.SetPositionAndRotation(Aibou.Physics.PhysicsBodyHandle handle, System.Numerics.Vector3 position, System.Numerics.Quaternion rotation) -> void
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.Step(float deltaTimeSeconds) -> void
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.TryDequeueContactEvent(out Aibou.Physics.ContactEvent3D contactEvent) -> bool
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.TryRaycast(System.Numerics.Vector3 origin, System.Numerics.Vector3 direction, float maxDistance, in Aibou.Physics.RaycastFilter3D filter, out Aibou.Physics.RaycastHit3D hit) -> bool
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.TryRaycast(System.Numerics.Vector3 origin, System.Numerics.Vector3 direction, float maxDistance, out Aibou.Physics.RaycastHit3D hit) -> bool
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.UpdateCharacter(Aibou.Physics.PhysicsCharacterHandle handle, float deltaTimeSeconds, System.Numerics.Vector3 desiredVelocity) -> void

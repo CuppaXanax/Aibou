@@ -4,11 +4,16 @@ using Aibou.Core.Math;
 
 namespace Aibou.Content.Assets;
 
+/// <summary>Represents aibou texture.</summary>
 public sealed class AibouTexture
 {
+    /// <summary>Gets or sets the name.</summary>
     public string Name { get; init; } = string.Empty;
+    /// <summary>Gets or sets the width.</summary>
     public uint Width { get; init; }
+    /// <summary>Gets or sets the height.</summary>
     public uint Height { get; init; }
+    /// <summary>Gets or sets the RGBA pixels.</summary>
     public byte[] RgbaPixels { get; init; } = [];
     /// <summary>Whether color channels use sRGB encoding rather than linear data values.</summary>
     public bool IsSrgb { get; set; } = true;
@@ -18,5 +23,6 @@ public sealed class AibouTexture
     public float AlphaCoverageCutoff { get; set; } = 0.5f;
     /// <summary>Whether generated alpha mips retain the base level's alpha-test coverage.</summary>
     public bool PreserveAlphaCoverage { get; set; } = true;
+    /// <summary>Gets the estimated bytes.</summary>
     public long EstimatedBytes => RgbaPixels.Length;
 }

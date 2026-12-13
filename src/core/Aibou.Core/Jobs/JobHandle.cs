@@ -5,6 +5,8 @@ namespace Aibou.Core.Jobs;
 /// </summary>
 public readonly record struct JobHandle(ulong Generation)
 {
+    /// <summary>Gets the completed.</summary>
     public static JobHandle Completed => default;
+    /// <summary>Gets the is valid.</summary>
     public bool IsValid => Generation != 0;
 }

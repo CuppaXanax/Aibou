@@ -13,11 +13,13 @@ public sealed class FrameProfiler
     private int _writeIndex;
     private int _count;
 
+    /// <summary>Initializes a new instance of <see cref="FrameProfiler"/>.</summary>
     public FrameProfiler(int capacity = 4096)
     {
         _samples = new FrameSample[capacity];
     }
 
+    /// <summary>Performs the record operation.</summary>
     public void Record(in FrameSample sample)
     {
         _samples[_writeIndex] = sample;
@@ -25,12 +27,14 @@ public sealed class FrameProfiler
         if (_count < _samples.Length) _count++;
     }
 
+    /// <summary>Resets the current state.</summary>
     public void Reset()
     {
         _writeIndex = 0;
         _count = 0;
     }
 
+    /// <summary>Performs the compute summary operation.</summary>
     public ProfilerSummary ComputeSummary(int warmupFramesToSkip = 10)
     {
         if (_count == 0)

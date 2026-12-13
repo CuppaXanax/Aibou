@@ -17,9 +17,12 @@ public sealed class Physics2DTriggerSystem(IPhysicsWorld2D physics) : IWorldSyst
     /// </summary>
     public static readonly SignalId TriggerExit = SignalId.From("TriggerExit");
 
+    /// <summary>Gets the phase.</summary>
     public TickPhase Phase => TickPhase.PostPhysics;
+    /// <summary>Gets the access.</summary>
     public SystemAccessDescriptor Access { get; } = new SystemAccessDescriptor().Read<RigidBody2DData>();
 
+    /// <summary>Performs the execute operation.</summary>
     public void Execute(EntityWorld world, float deltaTime)
     {
         var signals = world.Signals;

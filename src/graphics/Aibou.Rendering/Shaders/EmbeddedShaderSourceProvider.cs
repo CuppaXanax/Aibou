@@ -63,7 +63,7 @@ public sealed class EmbeddedShaderSourceProvider : IShaderSourceProvider
         {
             p = p[2..];
         }
-        while (p.StartsWith('/'))
+        while (p.StartsWith('/', StringComparison.Ordinal))
         {
             p = p[1..];
         }

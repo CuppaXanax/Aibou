@@ -5,6 +5,8 @@ namespace Aibou.Physics;
 /// </summary>
 public enum ContactEventType : byte
 {
+    /// <summary>The added option.</summary>
     Added = 0,
+    /// <summary>The removed option.</summary>
     Removed = 1
 }

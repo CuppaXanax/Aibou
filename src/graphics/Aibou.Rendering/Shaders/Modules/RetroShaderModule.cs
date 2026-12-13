@@ -1,5 +1,9 @@
+using System.Diagnostics.CodeAnalysis;
 using Aibou.Shaders;
 using static Aibou.Shaders.ShaderMath;
+
+[assembly: SuppressMessage("ApiDesign", "RS0016:Add public types and members to the declared API", Scope = "member", Target = "~F:Aibou.Rendering.Shaders.Modules.RetroShaderModule.Hlsl", Justification = "Source-generated multi-line HLSL shader literal cannot be tracked inline in PublicAPI.Unshipped.txt.")]
+[assembly: SuppressMessage("ApiDesign", "RS0016:Add public types and members to the declared API", Scope = "member", Target = "~F:Aibou.Rendering.Shaders.Modules.RetroShaderModule.Wgsl", Justification = "Source-generated multi-line WGSL shader literal cannot be tracked inline in PublicAPI.Unshipped.txt.")]
 
 namespace Aibou.Rendering.Shaders.Modules;
 

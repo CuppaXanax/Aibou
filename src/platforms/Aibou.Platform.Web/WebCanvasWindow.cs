@@ -11,15 +11,24 @@ public sealed class WebCanvasWindow : IWindow
     private uint _pendingHeight;
     private CursorMode _cursorMode = CursorMode.Normal;
 
+    /// <summary>Gets the canvas element ID.</summary>
     public string CanvasElementId { get; }
+    /// <summary>Gets the native handle.</summary>
     public nint NativeHandle => nint.Zero;
+    /// <summary>Gets or sets the width.</summary>
     public uint Width { get; private set; }
+    /// <summary>Gets or sets the height.</summary>
     public uint Height { get; private set; }
+    /// <summary>Gets or sets the DPI scale.</summary>
     public float DpiScale { get; private set; } = 1.0f;
+    /// <summary>Gets or sets the is closing.</summary>
     public bool IsClosing { get; private set; }
+    /// <summary>Gets or sets the is cursor captured.</summary>
     public bool IsCursorCaptured { get; private set; }
+    /// <summary>Gets or sets the has focus.</summary>
     public bool HasFocus { get; private set; } = true;
 
+    /// <summary>The cursor mode.</summary>
     public CursorMode CursorMode
     {
         get => _cursorMode;
@@ -38,6 +47,7 @@ public sealed class WebCanvasWindow : IWindow
         }
     }
 
+    /// <summary>Initializes a new instance of <see cref="WebCanvasWindow"/>.</summary>
     public WebCanvasWindow(WindowOptions options, WebInputState input, string canvasElementId = "aibou-canvas")
     {
         _input = input;
@@ -46,6 +56,7 @@ public sealed class WebCanvasWindow : IWindow
         Height = options.Height;
     }
 
+    /// <summary>Performs the notify dom resize operation.</summary>
     public void NotifyDomResize(uint width, uint height, float devicePixelRatio = 1.0f)
     {
         if (devicePixelRatio > 0f) DpiScale = devicePixelRatio;
@@ -57,12 +68,14 @@ public sealed class WebCanvasWindow : IWindow
         }
     }
 
+    /// <summary>Performs the notify pointer lock changed operation.</summary>
     public void NotifyPointerLockChanged(bool isLocked)
     {
         IsCursorCaptured = isLocked;
         _input.SetCursorCaptured(isLocked);
     }
 
+    /// <summary>Performs the notify focus changed operation.</summary>
     public void NotifyFocusChanged(bool hasFocus)
     {
         HasFocus = hasFocus;
@@ -74,14 +87,17 @@ public sealed class WebCanvasWindow : IWindow
         }
     }
 
+    /// <summary>Performs the request close operation.</summary>
     public void RequestClose() => IsClosing = true;
 
+    /// <summary>Performs the pump events operation.</summary>
     public bool PumpEvents()
     {
         _input.AdvanceFrame();
         return !IsClosing;
     }
 
+    /// <summary>Attempts to consume resize.</summary>
     public bool TryConsumeResize(out uint width, out uint height)
     {
         if (_resizePending)
@@ -98,5 +114,6 @@ public sealed class WebCanvasWindow : IWindow
         return false;
     }
 
+    /// <summary>Releases all resources used by this instance.</summary>
     public void Dispose() => IsClosing = true;
 }

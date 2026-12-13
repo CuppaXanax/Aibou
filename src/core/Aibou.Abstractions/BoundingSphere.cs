@@ -4,12 +4,16 @@ using System.Runtime.InteropServices;
 
 namespace Aibou.Core.Math;
 
+/// <summary>Represents bounding sphere.</summary>
 [StructLayout(LayoutKind.Sequential)]
 public readonly struct BoundingSphere(Vector3 center, float radius)
 {
+    /// <summary>The center.</summary>
     public readonly Vector3 Center = center;
+    /// <summary>The radius.</summary>
     public readonly float Radius = radius;
 
+    /// <summary>Performs the transform operation.</summary>
     public BoundingSphere Transform(in Matrix4x4 worldMatrix)
     {
         Vector3 worldCenter = Vector3.Transform(Center, worldMatrix);

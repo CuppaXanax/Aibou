@@ -18,6 +18,7 @@ public sealed unsafe class UnmanagedPool<T> : IDisposable where T : unmanaged
     private readonly long _allocatedBytes;
     private bool _disposed;
 
+    /// <summary>Initializes a new instance of <see cref="UnmanagedPool{T}"/>.</summary>
     public UnmanagedPool(int capacity, MemoryBudgetTracker? tracker = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(capacity);
@@ -44,9 +45,12 @@ public sealed unsafe class UnmanagedPool<T> : IDisposable where T : unmanaged
         _tracker?.RecordAllocation(MemoryDomain.UnmanagedPool, _allocatedBytes);
     }
 
+    /// <summary>Gets the capacity.</summary>
     public int Capacity => _capacity;
+    /// <summary>Gets the active count.</summary>
     public int ActiveCount => _activeCount;
 
+    /// <summary>Performs the allocate operation.</summary>
     public Handle<T> Allocate(in T initialValue = default)
     {
         if (_freeCount == 0)
@@ -61,6 +65,7 @@ public sealed unsafe class UnmanagedPool<T> : IDisposable where T : unmanaged
         return new Handle<T>(index, gen);
     }
 
+    /// <summary>Determines whether this instance is valid.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool IsValid(Handle<T> handle)
     {
@@ -69,6 +74,7 @@ public sealed unsafe class UnmanagedPool<T> : IDisposable where T : unmanaged
         return index < (uint)_capacity && _generations[index] == handle.Generation;
     }
 
+    /// <summary>Gets the ref.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref T GetRef(Handle<T> handle)
     {
@@ -79,6 +85,7 @@ public sealed unsafe class UnmanagedPool<T> : IDisposable where T : unmanaged
         return ref _items[handle.Index];
     }
 
+    /// <summary>Performs the free operation.</summary>
     public bool Free(Handle<T> handle)
     {
         if (!IsValid(handle)) return false;
@@ -92,6 +99,7 @@ public sealed unsafe class UnmanagedPool<T> : IDisposable where T : unmanaged
         return true;
     }
 
+    /// <summary>Releases all resources used by this instance.</summary>
     public void Dispose()
     {
         if (_disposed) return;
@@ -103,5 +111,6 @@ public sealed unsafe class UnmanagedPool<T> : IDisposable where T : unmanaged
         GC.SuppressFinalize(this);
     }
 
+    /// <summary>Performs the unmanaged pool operation.</summary>
     ~UnmanagedPool() => Dispose();
 }

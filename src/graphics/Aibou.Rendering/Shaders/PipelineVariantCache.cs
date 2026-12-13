@@ -142,6 +142,7 @@ public sealed class PipelineVariantCache
     /// <summary>
     /// Recompiles every live pipeline key into a staging map, keeping all existing pipelines intact if any compilation fails.
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Hot-reload intentionally captures any shader/pipeline compilation failure so previous pipelines remain active.")]
     public bool Reload()
     {
         Generation++;

@@ -1,0 +1,214 @@
+#nullable enable
+Aibou.Core.Diagnostics.FrameProfiler
+Aibou.Core.Diagnostics.FrameProfiler.ComputeSummary(int warmupFramesToSkip = 10) -> Aibou.Core.Diagnostics.ProfilerSummary
+Aibou.Core.Diagnostics.FrameProfiler.FrameProfiler(int capacity = 4096) -> void
+Aibou.Core.Diagnostics.FrameProfiler.Record(in Aibou.Core.Diagnostics.FrameSample sample) -> void
+Aibou.Core.Diagnostics.FrameProfiler.Reset() -> void
+Aibou.Core.Diagnostics.FrameProfilerMiddleware
+Aibou.Core.Diagnostics.FrameProfilerMiddleware.FrameProfilerMiddleware(Aibou.Core.Diagnostics.FrameProfiler! profiler) -> void
+Aibou.Core.Diagnostics.FrameProfilerMiddleware.Invoke(Aibou.Core.Hosting.FrameContext! context, Aibou.Core.Hosting.FrameDelegate! next) -> void
+Aibou.Core.Diagnostics.FrameSample
+Aibou.Core.Diagnostics.FrameSample.CpuFrameMs.get -> double
+Aibou.Core.Diagnostics.FrameSample.CpuFrameMs.init -> void
+Aibou.Core.Diagnostics.FrameSample.FrameIndex.get -> ulong
+Aibou.Core.Diagnostics.FrameSample.FrameIndex.init -> void
+Aibou.Core.Diagnostics.FrameSample.FrameSample() -> void
+Aibou.Core.Diagnostics.FrameSample.FrameSample(ulong FrameIndex, double CpuFrameMs, long ManagedAllocatedBytes, int Gen0Delta, int Gen1Delta, int Gen2Delta) -> void
+Aibou.Core.Diagnostics.FrameSample.Gen0Delta.get -> int
+Aibou.Core.Diagnostics.FrameSample.Gen0Delta.init -> void
+Aibou.Core.Diagnostics.FrameSample.Gen1Delta.get -> int
+Aibou.Core.Diagnostics.FrameSample.Gen1Delta.init -> void
+Aibou.Core.Diagnostics.FrameSample.Gen2Delta.get -> int
+Aibou.Core.Diagnostics.FrameSample.Gen2Delta.init -> void
+Aibou.Core.Diagnostics.FrameSample.ManagedAllocatedBytes.get -> long
+Aibou.Core.Diagnostics.FrameSample.ManagedAllocatedBytes.init -> void
+Aibou.Core.Diagnostics.PerfettoTraceRecorder
+Aibou.Core.Diagnostics.PerfettoTraceRecorder.BeginFrame(double startMs) -> void
+Aibou.Core.Diagnostics.PerfettoTraceRecorder.PerfettoTraceRecorder(int capacity = 8192) -> void
+Aibou.Core.Diagnostics.PerfettoTraceRecorder.RecordCounter(string! name, double value, double startMs = 0) -> void
+Aibou.Core.Diagnostics.PerfettoTraceRecorder.RecordCpuSpan(string! name, double startMs, double durationMs) -> void
+Aibou.Core.Diagnostics.PerfettoTraceRecorder.RecordGpuSpan(string! name, double startMs, double durationMs) -> void
+Aibou.Core.Diagnostics.PerfettoTraceRecorder.WriteJson(string! path) -> void
+Aibou.Core.Diagnostics.ProfilerSummary
+Aibou.Core.Diagnostics.ProfilerSummary.AvgFrameMs.get -> double
+Aibou.Core.Diagnostics.ProfilerSummary.AvgFrameMs.init -> void
+Aibou.Core.Diagnostics.ProfilerSummary.MaxFrameMs.get -> double
+Aibou.Core.Diagnostics.ProfilerSummary.MaxFrameMs.init -> void
+Aibou.Core.Diagnostics.ProfilerSummary.P50FrameMs.get -> double
+Aibou.Core.Diagnostics.ProfilerSummary.P50FrameMs.init -> void
+Aibou.Core.Diagnostics.ProfilerSummary.P95FrameMs.get -> double
+Aibou.Core.Diagnostics.ProfilerSummary.P95FrameMs.init -> void
+Aibou.Core.Diagnostics.ProfilerSummary.P99FrameMs.get -> double
+Aibou.Core.Diagnostics.ProfilerSummary.P99FrameMs.init -> void
+Aibou.Core.Diagnostics.ProfilerSummary.ProfilerSummary() -> void
+Aibou.Core.Diagnostics.ProfilerSummary.ProfilerSummary(int SampleCount, double AvgFrameMs, double P50FrameMs, double P95FrameMs, double P99FrameMs, double MaxFrameMs, long TotalManagedAllocatedBytes, long SteadyStateMaxFrameAllocatedBytes, int TotalGen0Collections, int TotalGen1Collections, int TotalGen2Collections) -> void
+Aibou.Core.Diagnostics.ProfilerSummary.SampleCount.get -> int
+Aibou.Core.Diagnostics.ProfilerSummary.SampleCount.init -> void
+Aibou.Core.Diagnostics.ProfilerSummary.SteadyStateMaxFrameAllocatedBytes.get -> long
+Aibou.Core.Diagnostics.ProfilerSummary.SteadyStateMaxFrameAllocatedBytes.init -> void
+Aibou.Core.Diagnostics.ProfilerSummary.TotalGen0Collections.get -> int
+Aibou.Core.Diagnostics.ProfilerSummary.TotalGen0Collections.init -> void
+Aibou.Core.Diagnostics.ProfilerSummary.TotalGen1Collections.get -> int
+Aibou.Core.Diagnostics.ProfilerSummary.TotalGen1Collections.init -> void
+Aibou.Core.Diagnostics.ProfilerSummary.TotalGen2Collections.get -> int
+Aibou.Core.Diagnostics.ProfilerSummary.TotalGen2Collections.init -> void
+Aibou.Core.Diagnostics.ProfilerSummary.TotalManagedAllocatedBytes.get -> long
+Aibou.Core.Diagnostics.ProfilerSummary.TotalManagedAllocatedBytes.init -> void
+Aibou.Core.Hosting.AibouHostBuilder
+Aibou.Core.Hosting.AibouHostBuilder.AddJobScheduler(int? workerCount = null) -> Aibou.Core.Hosting.AibouHostBuilder!
+Aibou.Core.Hosting.AibouHostBuilder.AddSingleton<TService>(System.Func<Aibou.Core.Hosting.IAibouServiceProvider!, TService!>! factory) -> Aibou.Core.Hosting.AibouHostBuilder!
+Aibou.Core.Hosting.AibouHostBuilder.AddSingleton<TService>(TService! instance) -> Aibou.Core.Hosting.AibouHostBuilder!
+Aibou.Core.Hosting.AibouHostBuilder.AddSubsystem<TSubsystem>(System.Func<Aibou.Core.Hosting.IAibouServiceProvider!, TSubsystem!>! factory) -> Aibou.Core.Hosting.AibouHostBuilder!
+Aibou.Core.Hosting.AibouHostBuilder.AibouHostBuilder() -> void
+Aibou.Core.Hosting.AibouHostBuilder.Build() -> Aibou.Core.Hosting.IAibouHost!
+Aibou.Core.Hosting.AibouHostBuilder.ConfigureFrameArena(nuint capacityBytes) -> Aibou.Core.Hosting.AibouHostBuilder!
+Aibou.Core.Hosting.AibouHostBuilder.UseFrameMiddleware<TMiddleware>(System.Func<Aibou.Core.Hosting.IAibouServiceProvider!, TMiddleware!>! factory) -> Aibou.Core.Hosting.AibouHostBuilder!
+Aibou.Core.Hosting.AibouHostBuilder.UsePlugin(Aibou.Core.Hosting.IAibouPlugin! plugin) -> Aibou.Core.Hosting.AibouHostBuilder!
+Aibou.Core.Hosting.AibouHostBuilder.UsePlugin<TPlugin>() -> Aibou.Core.Hosting.AibouHostBuilder!
+Aibou.Core.Hosting.FrameContext
+Aibou.Core.Hosting.FrameContext.DeltaTimeSeconds.get -> double
+Aibou.Core.Hosting.FrameContext.FrameArena.get -> Aibou.Core.Memory.LinearArena!
+Aibou.Core.Hosting.FrameContext.FrameContext(Aibou.Core.Memory.LinearArena! frameArena) -> void
+Aibou.Core.Hosting.FrameContext.FrameIndex.get -> ulong
+Aibou.Core.Hosting.FrameContext.ShouldExit.get -> bool
+Aibou.Core.Hosting.FrameContext.ShouldExit.set -> void
+Aibou.Core.Hosting.FrameContext.TotalTimeSeconds.get -> double
+Aibou.Core.Hosting.FrameDelegate
+Aibou.Core.Hosting.IAibouHost
+Aibou.Core.Hosting.IAibouHost.FrameCount.get -> ulong
+Aibou.Core.Hosting.IAibouHost.MemoryBudgets.get -> Aibou.Core.Memory.MemoryBudgetTracker!
+Aibou.Core.Hosting.IAibouHost.RunFrames(int frameCount, double fixedDeltaTimeSeconds = 0.016666666666666666) -> void
+Aibou.Core.Hosting.IAibouHost.Services.get -> Aibou.Core.Hosting.IAibouServiceProvider!
+Aibou.Core.Hosting.IAibouHost.Start() -> void
+Aibou.Core.Hosting.IAibouHost.Stop() -> void
+Aibou.Core.Hosting.IAibouHost.Tick(double deltaTimeSeconds) -> void
+Aibou.Core.Hosting.IAibouPlugin
+Aibou.Core.Hosting.IAibouPlugin.Configure(Aibou.Core.Hosting.AibouHostBuilder! builder) -> void
+Aibou.Core.Hosting.IAibouPlugin.Name.get -> string!
+Aibou.Core.Hosting.IAibouPlugin.Version.get -> System.Version!
+Aibou.Core.Hosting.IAibouServiceCollection
+Aibou.Core.Hosting.IAibouServiceCollection.AddSingleton<TService>(System.Func<Aibou.Core.Hosting.IAibouServiceProvider!, TService!>! factory) -> Aibou.Core.Hosting.IAibouServiceCollection!
+Aibou.Core.Hosting.IAibouServiceCollection.AddSingleton<TService>(TService! instance) -> Aibou.Core.Hosting.IAibouServiceCollection!
+Aibou.Core.Hosting.IAibouServiceCollection.AddSubsystem<TSubsystem>(System.Func<Aibou.Core.Hosting.IAibouServiceProvider!, TSubsystem!>! factory) -> Aibou.Core.Hosting.IAibouServiceCollection!
+Aibou.Core.Hosting.IAibouServiceCollection.UseFrameMiddleware<TMiddleware>(System.Func<Aibou.Core.Hosting.IAibouServiceProvider!, TMiddleware!>! factory) -> Aibou.Core.Hosting.IAibouServiceCollection!
+Aibou.Core.Hosting.IAibouServiceProvider
+Aibou.Core.Hosting.IAibouServiceProvider.GetRequiredService<T>() -> T!
+Aibou.Core.Hosting.IAibouServiceProvider.GetService<T>() -> T?
+Aibou.Core.Hosting.IAibouServiceProvider.GetServices<T>() -> System.Collections.Generic.IReadOnlyList<T!>!
+Aibou.Core.Hosting.IEngineSubsystem
+Aibou.Core.Hosting.IEngineSubsystem.ExecutionOrder.get -> int
+Aibou.Core.Hosting.IEngineSubsystem.Initialize(Aibou.Core.Hosting.IAibouServiceProvider! services) -> void
+Aibou.Core.Hosting.IEngineSubsystem.Name.get -> string!
+Aibou.Core.Hosting.IEngineSubsystem.Shutdown() -> void
+Aibou.Core.Hosting.IEngineSubsystem.Tick(Aibou.Core.Hosting.FrameContext! context) -> void
+Aibou.Core.Hosting.IFrameMiddleware
+Aibou.Core.Hosting.IFrameMiddleware.Invoke(Aibou.Core.Hosting.FrameContext! context, Aibou.Core.Hosting.FrameDelegate! next) -> void
+Aibou.Core.Jobs.JobHandle
+Aibou.Core.Jobs.JobHandle.Generation.get -> ulong
+Aibou.Core.Jobs.JobHandle.Generation.init -> void
+Aibou.Core.Jobs.JobHandle.IsValid.get -> bool
+Aibou.Core.Jobs.JobHandle.JobHandle() -> void
+Aibou.Core.Jobs.JobHandle.JobHandle(ulong Generation) -> void
+Aibou.Core.Jobs.JobRangeDelegate
+Aibou.Core.Jobs.JobScheduler
+Aibou.Core.Jobs.JobScheduler.DispatchParallelFor(int totalItems, int batchSize, Aibou.Core.Jobs.JobRangeDelegate! body, int adaptiveInlineThreshold = 16384) -> Aibou.Core.Jobs.JobHandle
+Aibou.Core.Jobs.JobScheduler.Dispose() -> void
+Aibou.Core.Jobs.JobScheduler.JobScheduler(int? workerCount = null) -> void
+Aibou.Core.Jobs.JobScheduler.LastDispatchAllocatedBytes.get -> long
+Aibou.Core.Jobs.JobScheduler.TotalConcurrency.get -> int
+Aibou.Core.Jobs.JobScheduler.WorkerCount.get -> int
+Aibou.Core.Memory.FixedRingQueue<T>
+Aibou.Core.Memory.FixedRingQueue<T>.Capacity.get -> int
+Aibou.Core.Memory.FixedRingQueue<T>.Clear() -> void
+Aibou.Core.Memory.FixedRingQueue<T>.Count.get -> int
+Aibou.Core.Memory.FixedRingQueue<T>.FixedRingQueue(int capacityPowerOfTwo) -> void
+Aibou.Core.Memory.FixedRingQueue<T>.TryDequeue(out T item) -> bool
+Aibou.Core.Memory.FixedRingQueue<T>.TryEnqueue(in T item) -> bool
+Aibou.Core.Memory.Handle<T>
+Aibou.Core.Memory.Handle<T>.Equals(Aibou.Core.Memory.Handle<T> other) -> bool
+Aibou.Core.Memory.Handle<T>.Generation.get -> byte
+Aibou.Core.Memory.Handle<T>.Handle() -> void
+Aibou.Core.Memory.Handle<T>.Handle(uint index, byte generation) -> void
+Aibou.Core.Memory.Handle<T>.Handle(uint rawValue) -> void
+Aibou.Core.Memory.Handle<T>.Index.get -> uint
+Aibou.Core.Memory.Handle<T>.IsValid.get -> bool
+Aibou.Core.Memory.LinearArena
+Aibou.Core.Memory.LinearArena.Allocate<T>(int count, bool zeroInit = false) -> System.Span<T>
+Aibou.Core.Memory.LinearArena.AllocateOne<T>(bool zeroInit = false) -> T
+Aibou.Core.Memory.LinearArena.AllocateRaw(nuint byteCount, nuint alignment = 16) -> void*
+Aibou.Core.Memory.LinearArena.CapacityBytes.get -> nuint
+Aibou.Core.Memory.LinearArena.Dispose() -> void
+Aibou.Core.Memory.LinearArena.HighWaterMarkBytes.get -> nuint
+Aibou.Core.Memory.LinearArena.LinearArena(nuint capacityBytes, nuint alignment = 64, Aibou.Core.Memory.MemoryBudgetTracker? tracker = null, Aibou.Core.Memory.MemoryDomain domain = Aibou.Core.Memory.MemoryDomain.UnmanagedArena) -> void
+Aibou.Core.Memory.LinearArena.Reset() -> void
+Aibou.Core.Memory.LinearArena.UsedBytes.get -> nuint
+Aibou.Core.Memory.MemoryBudgetTracker
+Aibou.Core.Memory.MemoryBudgetTracker.GetStats(Aibou.Core.Memory.MemoryDomain domain) -> Aibou.Core.Memory.MemoryDomainStats
+Aibou.Core.Memory.MemoryBudgetTracker.MemoryBudgetTracker() -> void
+Aibou.Core.Memory.MemoryBudgetTracker.RecordAllocation(Aibou.Core.Memory.MemoryDomain domain, long bytes) -> void
+Aibou.Core.Memory.MemoryBudgetTracker.RecordRelease(Aibou.Core.Memory.MemoryDomain domain, long bytes) -> void
+Aibou.Core.Memory.MemoryBudgetTracker.SetBudget(Aibou.Core.Memory.MemoryDomain domain, long budgetBytes) -> void
+Aibou.Core.Memory.MemoryBudgetTracker.TryReserve(Aibou.Core.Memory.MemoryDomain domain, long bytes, bool allowOverBudget = true) -> bool
+Aibou.Core.Memory.MemoryDomain
+Aibou.Core.Memory.MemoryDomain.AssetCache = 4 -> Aibou.Core.Memory.MemoryDomain
+Aibou.Core.Memory.MemoryDomain.Count = 5 -> Aibou.Core.Memory.MemoryDomain
+Aibou.Core.Memory.MemoryDomain.GpuResident = 2 -> Aibou.Core.Memory.MemoryDomain
+Aibou.Core.Memory.MemoryDomain.GpuUpload = 3 -> Aibou.Core.Memory.MemoryDomain
+Aibou.Core.Memory.MemoryDomain.UnmanagedArena = 0 -> Aibou.Core.Memory.MemoryDomain
+Aibou.Core.Memory.MemoryDomain.UnmanagedPool = 1 -> Aibou.Core.Memory.MemoryDomain
+Aibou.Core.Memory.MemoryDomainStats
+Aibou.Core.Memory.MemoryDomainStats.BudgetBytes.get -> long
+Aibou.Core.Memory.MemoryDomainStats.BudgetBytes.init -> void
+Aibou.Core.Memory.MemoryDomainStats.CurrentBytes.get -> long
+Aibou.Core.Memory.MemoryDomainStats.CurrentBytes.init -> void
+Aibou.Core.Memory.MemoryDomainStats.Domain.get -> Aibou.Core.Memory.MemoryDomain
+Aibou.Core.Memory.MemoryDomainStats.Domain.init -> void
+Aibou.Core.Memory.MemoryDomainStats.IsOverBudget.get -> bool
+Aibou.Core.Memory.MemoryDomainStats.MemoryDomainStats() -> void
+Aibou.Core.Memory.MemoryDomainStats.MemoryDomainStats(Aibou.Core.Memory.MemoryDomain Domain, long CurrentBytes, long PeakBytes, long BudgetBytes) -> void
+Aibou.Core.Memory.MemoryDomainStats.PeakBytes.get -> long
+Aibou.Core.Memory.MemoryDomainStats.PeakBytes.init -> void
+Aibou.Core.Memory.MemoryDomainStats.Utilization.get -> double
+Aibou.Core.Memory.UnmanagedPool<T>
+Aibou.Core.Memory.UnmanagedPool<T>.ActiveCount.get -> int
+Aibou.Core.Memory.UnmanagedPool<T>.Allocate(in T initialValue = default(T)) -> Aibou.Core.Memory.Handle<T>
+Aibou.Core.Memory.UnmanagedPool<T>.Capacity.get -> int
+Aibou.Core.Memory.UnmanagedPool<T>.Dispose() -> void
+Aibou.Core.Memory.UnmanagedPool<T>.Free(Aibou.Core.Memory.Handle<T> handle) -> bool
+Aibou.Core.Memory.UnmanagedPool<T>.GetRef(Aibou.Core.Memory.Handle<T> handle) -> T
+Aibou.Core.Memory.UnmanagedPool<T>.IsValid(Aibou.Core.Memory.Handle<T> handle) -> bool
+Aibou.Core.Memory.UnmanagedPool<T>.UnmanagedPool(int capacity, Aibou.Core.Memory.MemoryBudgetTracker? tracker = null) -> void
+Aibou.Core.Time.SimulationClock
+Aibou.Core.Time.SimulationClock.AddFixedStepCallback(System.Action<float>! callback, int order = 0) -> void
+Aibou.Core.Time.SimulationClock.BeginFrame(double rawDt) -> void
+Aibou.Core.Time.SimulationClock.BeginFrame(double rawDt, ulong frameIndex) -> void
+Aibou.Core.Time.SimulationClock.DeltaTime.get -> float
+Aibou.Core.Time.SimulationClock.FixedDeltaTime.get -> float
+Aibou.Core.Time.SimulationClock.FixedDeltaTime.set -> void
+Aibou.Core.Time.SimulationClock.FixedInterpolationAlpha.get -> float
+Aibou.Core.Time.SimulationClock.FixedStepIndex.get -> ulong
+Aibou.Core.Time.SimulationClock.FrameIndex.get -> ulong
+Aibou.Core.Time.SimulationClock.HasFixedStepDriver.get -> bool
+Aibou.Core.Time.SimulationClock.IsFixedStepDriver(object! owner) -> bool
+Aibou.Core.Time.SimulationClock.IsPaused.get -> bool
+Aibou.Core.Time.SimulationClock.IsPaused.set -> void
+Aibou.Core.Time.SimulationClock.MaxDeltaTime.get -> float
+Aibou.Core.Time.SimulationClock.MaxDeltaTime.set -> void
+Aibou.Core.Time.SimulationClock.ResetAccumulator() -> void
+Aibou.Core.Time.SimulationClock.SimulationClock() -> void
+Aibou.Core.Time.SimulationClock.SmoothedFps.get -> float
+Aibou.Core.Time.SimulationClock.TimeScale.get -> float
+Aibou.Core.Time.SimulationClock.TimeScale.set -> void
+Aibou.Core.Time.SimulationClock.TotalTime.get -> double
+Aibou.Core.Time.SimulationClock.TryClaimFixedStepDriver(object! owner) -> bool
+Aibou.Core.Time.SimulationClock.TryConsumeFixedStep() -> bool
+Aibou.Core.Time.SimulationClock.UnscaledDeltaTime.get -> float
+override Aibou.Core.Memory.Handle<T>.Equals(object? obj) -> bool
+override Aibou.Core.Memory.Handle<T>.GetHashCode() -> int
+override Aibou.Core.Memory.Handle<T>.ToString() -> string!
+readonly Aibou.Core.Memory.Handle<T>.RawValue -> uint
+static Aibou.Core.Hosting.AibouHostBuilder.Create() -> Aibou.Core.Hosting.AibouHostBuilder!
+static Aibou.Core.Jobs.JobHandle.Completed.get -> Aibou.Core.Jobs.JobHandle
+static Aibou.Core.Memory.Handle<T>.Invalid.get -> Aibou.Core.Memory.Handle<T>
+static Aibou.Core.Memory.Handle<T>.operator !=(Aibou.Core.Memory.Handle<T> a, Aibou.Core.Memory.Handle<T> b) -> bool
+static Aibou.Core.Memory.Handle<T>.operator ==(Aibou.Core.Memory.Handle<T> a, Aibou.Core.Memory.Handle<T> b) -> bool

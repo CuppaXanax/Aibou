@@ -12,6 +12,7 @@ public sealed class DxcShaderCompiler : IShaderCompiler
     private readonly string _dxcPath;
     private readonly string _cacheDir;
 
+    /// <summary>Initializes a new instance of <see cref="DxcShaderCompiler"/>.</summary>
     public DxcShaderCompiler(string? dxcPath = null, string? cacheDirectory = null)
     {
         _dxcPath = dxcPath ?? ResolveDxcPath();
@@ -30,6 +31,7 @@ public sealed class DxcShaderCompiler : IShaderCompiler
         return "dxc.exe";
     }
 
+    /// <summary>Performs the compile operation.</summary>
     public ShaderCompileResult Compile(ShaderCompileRequest request)
     {
         string profilePrefix = request.Stage switch
@@ -59,7 +61,7 @@ public sealed class DxcShaderCompiler : IShaderCompiler
         File.WriteAllText(tempSrc, request.Source, Encoding.UTF8);
 
         var args = new StringBuilder();
-        args.Append($"-T {target} -E {request.EntryPoint} -Fo \"{cacheFile}\" ");
+        args.Append(System.Globalization.CultureInfo.InvariantCulture, $"-T {target} -E {request.EntryPoint} -Fo \"{cacheFile}\" ");
         if (request.Defines is not null)
         {
             foreach (var kv in request.Defines)
@@ -67,7 +69,7 @@ public sealed class DxcShaderCompiler : IShaderCompiler
                 args.Append(string.IsNullOrEmpty(kv.Value) ? $"-D {kv.Key} " : $"-D {kv.Key}={kv.Value} ");
             }
         }
-        args.Append($"\"{tempSrc}\"");
+        args.Append(System.Globalization.CultureInfo.InvariantCulture, $"\"{tempSrc}\"");
 
         var psi = new ProcessStartInfo
         {
@@ -84,7 +86,7 @@ public sealed class DxcShaderCompiler : IShaderCompiler
         string stderr = proc.StandardError.ReadToEnd();
         proc.WaitForExit();
 
-        try { File.Delete(tempSrc); } catch { /* ignore cleanup failure */ }
+        try { File.Delete(tempSrc); } catch (IOException) { /* ignore cleanup failure */ } catch (UnauthorizedAccessException) { /* ignore cleanup failure */ }
 
         if (proc.ExitCode != 0 || !File.Exists(cacheFile))
         {
@@ -97,7 +99,7 @@ public sealed class DxcShaderCompiler : IShaderCompiler
     private static bool IsBelowShaderModel65(string profile)
     {
         if (string.IsNullOrWhiteSpace(profile)) return true;
-        int sep = profile.IndexOf('_');
+        int sep = profile.IndexOf('_', StringComparison.Ordinal);
         if (sep <= 0 || sep >= profile.Length - 1) return true;
         if (!int.TryParse(profile.AsSpan(0, sep), out int major)) return true;
         if (!int.TryParse(profile.AsSpan(sep + 1), out int minor)) return true;

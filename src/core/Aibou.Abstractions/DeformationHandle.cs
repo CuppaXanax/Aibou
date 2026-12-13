@@ -8,6 +8,8 @@ namespace Aibou.Abstractions;
 /// </summary>
 public readonly record struct DeformationHandle(uint Value)
 {
+    /// <summary>Gets the none.</summary>
     public static DeformationHandle None => default;
+    /// <summary>Gets the is valid.</summary>
     public bool IsValid => Value != 0;
 }

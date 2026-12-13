@@ -9,6 +9,7 @@ namespace Aibou.Content.Importers;
 /// </summary>
 public static class SampleAssetGenerator
 {
+    /// <summary>Performs the generate PBR GLTF 2g lb operation.</summary>
     public static byte[] GeneratePbrGltf2Glb()
     {
         // High-tessellation UV sphere for clear PBR lighting & multi-LOD demonstration
@@ -66,6 +67,7 @@ public static class SampleAssetGenerator
         return PackGlb(json, bin.ToArray());
     }
 
+    /// <summary>Performs the generate VRM 1h umanoid avatar operation.</summary>
     public static byte[] GenerateVrm1HumanoidAvatar()
     {
         // Stylized humanoid capsule/head/torso mesh with 4 bones (hips -> spine -> head, rightUpperArm)

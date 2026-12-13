@@ -33,6 +33,7 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
 
     public void EndProfileScope() => _device.EndProfileScope(this);
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1508:Avoid dead conditional code", Justification = "COM QueryInterface populates cl6 via address-of (&).")]
     public D3D12CommandList(D3D12RhiDevice device, RhiQueueType queueType, ID3D12GraphicsCommandList* native)
     {
         _device = device;

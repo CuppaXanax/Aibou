@@ -14,7 +14,7 @@ namespace Aibou.Rendering.Shaders.Passes;
 /// </summary>
 /// <remarks>
 /// The generated source is a template that <see cref="ShaderVariantCache"/> preprocesses with the material permutation
-/// defines and the <c>AibouSurface</c> virtual include that supplies <see cref="SurfaceModule.EvaluateSurface"/>.
+/// defines and the <c>AibouSurface</c> virtual include that supplies <c>EvaluateSurface</c>.
 /// </remarks>
 [AibouShader("ForwardMain", LogicalPath = "Passes/ForwardMain", Template = true)]
 [ShaderInclude("AibouSurface", IsSystem = true)]

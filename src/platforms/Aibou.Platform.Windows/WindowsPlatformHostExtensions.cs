@@ -7,6 +7,7 @@ namespace Aibou.Platform.Windows;
 /// </summary>
 public static class WindowsPlatformHostExtensions
 {
+    /// <summary>Performs the use windows platform operation.</summary>
     public static AibouHostBuilder UseWindowsPlatform(this AibouHostBuilder builder, Action<WindowOptions>? configure = null)
     {
         var opts = new WindowOptions();

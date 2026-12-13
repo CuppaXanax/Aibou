@@ -7,8 +7,10 @@ namespace Aibou.World.Components;
 /// </summary>
 public struct AnimatorData
 {
+    /// <summary>The handle.</summary>
     public DeformationHandle Handle;
 
+    /// <summary>Initializes a new instance of <see cref="AnimatorData"/>.</summary>
     public AnimatorData(DeformationHandle handle)
     {
         Handle = handle;

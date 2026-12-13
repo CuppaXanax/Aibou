@@ -339,7 +339,7 @@ public sealed class ShaderPreprocessor
 
         if (!isAngle)
         {
-            int lastSlash = currentPath.LastIndexOf('/');
+            int lastSlash = currentPath.LastIndexOf('/', StringComparison.Ordinal);
             if (lastSlash >= 0)
             {
                 string dir = currentPath[..(lastSlash + 1)];

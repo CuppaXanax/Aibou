@@ -24,15 +24,23 @@ public sealed class TransformStorage : ISpatialStorage
     private Matrix4x4[]? _worldMatrices;
     private Matrix4x4[]? _previousWorldMatrices;
 
+    /// <summary>Gets the capacity.</summary>
     public int Capacity => _positions.Length;
+    /// <summary>Gets the active count.</summary>
     public int ActiveCount => _registry.ActiveCount;
+    /// <summary>Gets the high water slot.</summary>
     public int HighWaterSlot => _registry.HighWaterSlot;
+    /// <summary>Gets the access token.</summary>
     public Type AccessToken => typeof(Transform3DAccess);
 
+    /// <summary>Gets the positions.</summary>
     public Span<Vector3> Positions => _positions.AsSpan(0, _registry.HighWaterSlot);
+    /// <summary>Gets the rotations.</summary>
     public Span<Quaternion> Rotations => _rotations.AsSpan(0, _registry.HighWaterSlot);
+    /// <summary>Gets the scales.</summary>
     public Span<Vector3> Scales => _scales.AsSpan(0, _registry.HighWaterSlot);
 
+    /// <summary>Initializes a new instance of <see cref="TransformStorage"/>.</summary>
     public TransformStorage(int capacity = 4096)
         : this(new EntityRegistry(capacity), ownsRegistry: true)
     {
@@ -63,6 +71,7 @@ public sealed class TransformStorage : ISpatialStorage
         }
     }
 
+    /// <summary>Performs the allocate operation.</summary>
     public EntityId Allocate(in Transform initialLocal)
     {
         EntityId id = _registry.Allocate();
@@ -75,6 +84,7 @@ public sealed class TransformStorage : ISpatialStorage
         return id;
     }
 
+    /// <summary>Performs the on allocated operation.</summary>
     public void OnAllocated(int slot)
     {
         _positions[slot] = Vector3.Zero;
@@ -84,6 +94,7 @@ public sealed class TransformStorage : ISpatialStorage
         _flags[slot] = FlagDirty;
     }
 
+    /// <summary>Performs the on freed operation.</summary>
     public void OnFreed(int slot)
     {
         int highWater = _registry.HighWaterSlot;
@@ -99,21 +110,27 @@ public sealed class TransformStorage : ISpatialStorage
         _parentSlots[slot] = -1;
     }
 
+    /// <summary>Determines whether this instance is valid.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool IsValid(EntityId id) => _registry.IsValid(id);
 
+    /// <summary>Determines whether this instance is root.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool IsRoot(EntityId id) => _registry.IsValid(id) && _parentSlots[id.SlotIndex] < 0;
 
+    /// <summary>Gets the position ref.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref Vector3 GetPositionRef(int slotIndex) => ref _positions[slotIndex];
 
+    /// <summary>Gets the rotation ref.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref Quaternion GetRotationRef(int slotIndex) => ref _rotations[slotIndex];
 
+    /// <summary>Gets the scale ref.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref Vector3 GetScaleRef(int slotIndex) => ref _scales[slotIndex];
 
+    /// <summary>Sets the transform.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void SetTransform(int slotIndex, in Transform value)
     {
@@ -123,9 +140,11 @@ public sealed class TransformStorage : ISpatialStorage
         _flags[slotIndex] |= FlagDirty;
     }
 
+    /// <summary>Performs the mark dirty operation.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void MarkDirty(int slotIndex) => _flags[slotIndex] |= FlagDirty;
 
+    /// <summary>Sets the parent.</summary>
     public void SetParent(EntityId child, EntityId parent)
     {
         if (!_registry.IsValid(child)) return;
@@ -136,6 +155,7 @@ public sealed class TransformStorage : ISpatialStorage
         _flags[child.SlotIndex] |= FlagDirty;
     }
 
+    /// <summary>Performs the free operation.</summary>
     public void Free(EntityId id)
     {
         if (!_registry.IsValid(id)) return;
@@ -232,6 +252,7 @@ public sealed class TransformStorage : ISpatialStorage
     /// </summary>
     public void PropagateWorldMatrices() => PropagateWorldMatricesRange(0, _registry.HighWaterSlot);
 
+    /// <summary>Performs the propagate operation.</summary>
     public void Propagate() => PropagateWorldMatrices();
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

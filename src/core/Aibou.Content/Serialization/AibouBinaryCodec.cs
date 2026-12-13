@@ -11,6 +11,7 @@ namespace Aibou.Content.Serialization;
 public static class AibouBinaryCodec
 {
     private const uint Magic = 0x55424941; // "AIBU"
+    /// <summary>The constant current schema version value.</summary>
     public const ushort CurrentSchemaVersion = 1;
 
     /// <summary>
@@ -158,6 +159,7 @@ public static class AibouBinaryCodec
         return new AibouSkeleton { Name = name, HeadBoneIndex = headBoneIndex, Joints = joints };
     }
 
+    /// <summary>Performs the write mesh operation.</summary>
     public static void WriteMesh(Stream stream, AibouMesh mesh)
     {
         using var bw = new BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true);
@@ -187,6 +189,7 @@ public static class AibouBinaryCodec
         bw.Write(mesh.HeadBoneIndex);
     }
 
+    /// <summary>Performs the read mesh operation.</summary>
     public static AibouMesh ReadMesh(Stream stream)
     {
         using var br = new BinaryReader(stream, System.Text.Encoding.UTF8, leaveOpen: true);

@@ -5,10 +5,15 @@ namespace Aibou.Platform;
 /// </summary>
 public interface IWindow : IDisposable
 {
+    /// <summary>Gets the native handle.</summary>
     nint NativeHandle { get; }
+    /// <summary>Gets the width.</summary>
     uint Width { get; }
+    /// <summary>Gets the height.</summary>
     uint Height { get; }
+    /// <summary>Gets the DPI scale.</summary>
     float DpiScale { get; }
+    /// <summary>Gets the is closing.</summary>
     bool IsClosing { get; }
 
     /// <summary>
@@ -26,6 +31,8 @@ public interface IWindow : IDisposable
     /// </summary>
     bool HasFocus { get; }
 
+    /// <summary>Performs the pump events operation.</summary>
     bool PumpEvents();
+    /// <summary>Attempts to consume resize.</summary>
     bool TryConsumeResize(out uint width, out uint height);
 }

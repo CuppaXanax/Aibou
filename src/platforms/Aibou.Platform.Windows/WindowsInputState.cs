@@ -21,16 +21,26 @@ public sealed class WindowsInputState : IInputState
     private float _scrollDelta;
     private bool _hasMousePos;
 
+    /// <summary>Gets the mouse position.</summary>
     public Vector2 MousePosition => _mousePosition;
+    /// <summary>Gets the mouse delta.</summary>
     public Vector2 MouseDelta => _mouseDelta;
+    /// <summary>Gets the scroll wheel delta.</summary>
     public float ScrollWheelDelta => _scrollDelta;
 
+    /// <summary>Determines whether this instance is key down.</summary>
     public bool IsKeyDown(KeyCode key) => (ushort)key < 256 && _currentKeys[(ushort)key];
+    /// <summary>Performs the was key pressed operation.</summary>
     public bool WasKeyPressed(KeyCode key) => (ushort)key < 256 && _currentKeys[(ushort)key] && !_previousKeys[(ushort)key];
+    /// <summary>Performs the was key released operation.</summary>
     public bool WasKeyReleased(KeyCode key) => (ushort)key < 256 && !_currentKeys[(ushort)key] && _previousKeys[(ushort)key];
+    /// <summary>Determines whether this instance is mouse button down.</summary>
     public bool IsMouseButtonDown(MouseButton button) => (byte)button < 3 && _mouseButtons[(byte)button];
+    /// <summary>Performs the was mouse button pressed operation.</summary>
     public bool WasMouseButtonPressed(MouseButton button) => (byte)button < 3 && _mouseButtons[(byte)button] && !_previousMouseButtons[(byte)button];
+    /// <summary>Performs the was mouse button released operation.</summary>
     public bool WasMouseButtonReleased(MouseButton button) => (byte)button < 3 && !_mouseButtons[(byte)button] && _previousMouseButtons[(byte)button];
+    /// <summary>Gets the gamepad.</summary>
     public GamepadState GetGamepad(int controllerIndex = 0) => (uint)controllerIndex < 4u ? _gamepads[controllerIndex] : default;
 
     internal void BeginFrame()
@@ -151,5 +161,6 @@ public sealed class WindowsInputState : IInputState
     }
 
     [DllImport("xinput1_4.dll", EntryPoint = "XInputGetState")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern uint XInputGetState(uint dwUserIndex, out XINPUT_STATE pState);
 }

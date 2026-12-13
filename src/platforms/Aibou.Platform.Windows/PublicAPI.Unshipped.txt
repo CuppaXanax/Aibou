@@ -1,0 +1,39 @@
+#nullable enable
+Aibou.Platform.Windows.Win32Window
+Aibou.Platform.Windows.Win32Window.CursorMode.get -> Aibou.Platform.CursorMode
+Aibou.Platform.Windows.Win32Window.CursorMode.set -> void
+Aibou.Platform.Windows.Win32Window.Dispose() -> void
+Aibou.Platform.Windows.Win32Window.DpiScale.get -> float
+Aibou.Platform.Windows.Win32Window.HasFocus.get -> bool
+Aibou.Platform.Windows.Win32Window.Height.get -> uint
+Aibou.Platform.Windows.Win32Window.IsClosing.get -> bool
+Aibou.Platform.Windows.Win32Window.IsCursorCaptured.get -> bool
+Aibou.Platform.Windows.Win32Window.NativeHandle.get -> nint
+Aibou.Platform.Windows.Win32Window.PumpEvents() -> bool
+Aibou.Platform.Windows.Win32Window.TryConsumeResize(out uint width, out uint height) -> bool
+Aibou.Platform.Windows.Win32Window.Width.get -> uint
+Aibou.Platform.Windows.Win32Window.Win32Window(Aibou.Platform.WindowOptions! options, Aibou.Platform.Windows.WindowsInputState! input) -> void
+Aibou.Platform.Windows.WindowsInputState
+Aibou.Platform.Windows.WindowsInputState.GetGamepad(int controllerIndex = 0) -> Aibou.Platform.GamepadState
+Aibou.Platform.Windows.WindowsInputState.IsKeyDown(Aibou.Platform.KeyCode key) -> bool
+Aibou.Platform.Windows.WindowsInputState.IsMouseButtonDown(Aibou.Platform.MouseButton button) -> bool
+Aibou.Platform.Windows.WindowsInputState.MouseDelta.get -> System.Numerics.Vector2
+Aibou.Platform.Windows.WindowsInputState.MousePosition.get -> System.Numerics.Vector2
+Aibou.Platform.Windows.WindowsInputState.ScrollWheelDelta.get -> float
+Aibou.Platform.Windows.WindowsInputState.WasKeyPressed(Aibou.Platform.KeyCode key) -> bool
+Aibou.Platform.Windows.WindowsInputState.WasKeyReleased(Aibou.Platform.KeyCode key) -> bool
+Aibou.Platform.Windows.WindowsInputState.WasMouseButtonPressed(Aibou.Platform.MouseButton button) -> bool
+Aibou.Platform.Windows.WindowsInputState.WasMouseButtonReleased(Aibou.Platform.MouseButton button) -> bool
+Aibou.Platform.Windows.WindowsInputState.WindowsInputState() -> void
+Aibou.Platform.Windows.WindowsPlatformHostExtensions
+Aibou.Platform.Windows.WindowsPlatformSubsystem
+Aibou.Platform.Windows.WindowsPlatformSubsystem.Dispose() -> void
+Aibou.Platform.Windows.WindowsPlatformSubsystem.ExecutionOrder.get -> int
+Aibou.Platform.Windows.WindowsPlatformSubsystem.Initialize(Aibou.Core.Hosting.IAibouServiceProvider! services) -> void
+Aibou.Platform.Windows.WindowsPlatformSubsystem.Input.get -> Aibou.Platform.IInputState!
+Aibou.Platform.Windows.WindowsPlatformSubsystem.Name.get -> string!
+Aibou.Platform.Windows.WindowsPlatformSubsystem.Shutdown() -> void
+Aibou.Platform.Windows.WindowsPlatformSubsystem.Tick(Aibou.Core.Hosting.FrameContext! context) -> void
+Aibou.Platform.Windows.WindowsPlatformSubsystem.Window.get -> Aibou.Platform.IWindow!
+Aibou.Platform.Windows.WindowsPlatformSubsystem.WindowsPlatformSubsystem(Aibou.Platform.WindowOptions! options) -> void
+static Aibou.Platform.Windows.WindowsPlatformHostExtensions.UseWindowsPlatform(this Aibou.Core.Hosting.AibouHostBuilder! builder, System.Action<Aibou.Platform.WindowOptions!>? configure = null) -> Aibou.Core.Hosting.AibouHostBuilder!

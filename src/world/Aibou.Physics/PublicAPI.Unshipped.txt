@@ -1,0 +1,422 @@
+#nullable enable
+Aibou.Physics.BodyMotionType
+Aibou.Physics.BodyMotionType.Dynamic = 2 -> Aibou.Physics.BodyMotionType
+Aibou.Physics.BodyMotionType.Kinematic = 1 -> Aibou.Physics.BodyMotionType
+Aibou.Physics.BodyMotionType.Static = 0 -> Aibou.Physics.BodyMotionType
+Aibou.Physics.Character3DDesc
+Aibou.Physics.Character3DDesc.Character3DDesc() -> void
+Aibou.Physics.Character3DDesc.Character3DDesc(float Radius, float HalfHeight, System.Numerics.Vector3 Position, float MaxSlopeAngleRadians = 0.7853982, float StepHeight = 0.35, float Mass = 70, float MaxStrength = 100, byte Layer = 0, byte InnerBodyLayer = 0, System.Numerics.Vector3 Up = default(System.Numerics.Vector3), ulong UserData = 0) -> void
+Aibou.Physics.Character3DDesc.HalfHeight.get -> float
+Aibou.Physics.Character3DDesc.HalfHeight.init -> void
+Aibou.Physics.Character3DDesc.InnerBodyLayer.get -> byte
+Aibou.Physics.Character3DDesc.InnerBodyLayer.init -> void
+Aibou.Physics.Character3DDesc.Layer.get -> byte
+Aibou.Physics.Character3DDesc.Layer.init -> void
+Aibou.Physics.Character3DDesc.Mass.get -> float
+Aibou.Physics.Character3DDesc.Mass.init -> void
+Aibou.Physics.Character3DDesc.MaxSlopeAngleRadians.get -> float
+Aibou.Physics.Character3DDesc.MaxSlopeAngleRadians.init -> void
+Aibou.Physics.Character3DDesc.MaxStrength.get -> float
+Aibou.Physics.Character3DDesc.MaxStrength.init -> void
+Aibou.Physics.Character3DDesc.Position.get -> System.Numerics.Vector3
+Aibou.Physics.Character3DDesc.Position.init -> void
+Aibou.Physics.Character3DDesc.Radius.get -> float
+Aibou.Physics.Character3DDesc.Radius.init -> void
+Aibou.Physics.Character3DDesc.StepHeight.get -> float
+Aibou.Physics.Character3DDesc.StepHeight.init -> void
+Aibou.Physics.Character3DDesc.Up.get -> System.Numerics.Vector3
+Aibou.Physics.Character3DDesc.Up.init -> void
+Aibou.Physics.Character3DDesc.UserData.get -> ulong
+Aibou.Physics.Character3DDesc.UserData.init -> void
+Aibou.Physics.Character3DInterpolationSystem
+Aibou.Physics.Character3DInterpolationSystem.Access.get -> Aibou.World.SystemAccessDescriptor!
+Aibou.Physics.Character3DInterpolationSystem.Character3DInterpolationSystem() -> void
+Aibou.Physics.Character3DInterpolationSystem.Execute(Aibou.World.EntityWorld! world, float deltaTime) -> void
+Aibou.Physics.Character3DInterpolationSystem.Phase.get -> Aibou.World.TickPhase
+Aibou.Physics.Character3DSystem
+Aibou.Physics.Character3DSystem.Access.get -> Aibou.World.SystemAccessDescriptor!
+Aibou.Physics.Character3DSystem.Character3DSystem(Aibou.Physics.IPhysicsWorld3D! physics) -> void
+Aibou.Physics.Character3DSystem.Execute(Aibou.World.EntityWorld! world, float deltaTime) -> void
+Aibou.Physics.Character3DSystem.Phase.get -> Aibou.World.TickPhase
+Aibou.Physics.CharacterController3DData
+Aibou.Physics.CharacterController3DData.Character -> Aibou.Physics.PhysicsCharacterHandle
+Aibou.Physics.CharacterController3DData.CharacterController3DData() -> void
+Aibou.Physics.CharacterController3DData.CharacterController3DData(Aibou.Physics.PhysicsCharacterHandle character, System.Numerics.Vector3 initialPosition) -> void
+Aibou.Physics.CharacterController3DData.CurrentPosition -> System.Numerics.Vector3
+Aibou.Physics.CharacterController3DData.DesiredVelocity -> System.Numerics.Vector3
+Aibou.Physics.CharacterController3DData.GroundState -> Aibou.Physics.CharacterGroundState
+Aibou.Physics.CharacterController3DData.HasPreviousPose -> byte
+Aibou.Physics.CharacterController3DData.PreviousPosition -> System.Numerics.Vector3
+Aibou.Physics.CharacterGroundState
+Aibou.Physics.CharacterGroundState.InAir = 3 -> Aibou.Physics.CharacterGroundState
+Aibou.Physics.CharacterGroundState.NotSupported = 2 -> Aibou.Physics.CharacterGroundState
+Aibou.Physics.CharacterGroundState.OnGround = 0 -> Aibou.Physics.CharacterGroundState
+Aibou.Physics.CharacterGroundState.OnSteepGround = 1 -> Aibou.Physics.CharacterGroundState
+Aibou.Physics.ColliderShape2D
+Aibou.Physics.ColliderShape2D.ColliderShape2D() -> void
+Aibou.Physics.ColliderShape2D.Kind
+Aibou.Physics.ColliderShape2D.Kind.Box = 0 -> Aibou.Physics.ColliderShape2D.Kind
+Aibou.Physics.ColliderShape2D.Kind.Capsule = 2 -> Aibou.Physics.ColliderShape2D.Kind
+Aibou.Physics.ColliderShape2D.Kind.Circle = 1 -> Aibou.Physics.ColliderShape2D.Kind
+Aibou.Physics.ColliderShape3D
+Aibou.Physics.ColliderShape3D.ColliderShape3D() -> void
+Aibou.Physics.ColliderShape3D.Kind
+Aibou.Physics.ColliderShape3D.Kind.Box = 0 -> Aibou.Physics.ColliderShape3D.Kind
+Aibou.Physics.ColliderShape3D.Kind.Capsule = 2 -> Aibou.Physics.ColliderShape3D.Kind
+Aibou.Physics.ColliderShape3D.Kind.Sphere = 1 -> Aibou.Physics.ColliderShape3D.Kind
+Aibou.Physics.ContactEvent2D
+Aibou.Physics.ContactEvent2D.BodyA.get -> Aibou.Physics.PhysicsBodyHandle
+Aibou.Physics.ContactEvent2D.BodyA.init -> void
+Aibou.Physics.ContactEvent2D.BodyB.get -> Aibou.Physics.PhysicsBodyHandle
+Aibou.Physics.ContactEvent2D.BodyB.init -> void
+Aibou.Physics.ContactEvent2D.ContactEvent2D() -> void
+Aibou.Physics.ContactEvent2D.ContactEvent2D(Aibou.Physics.PhysicsBodyHandle BodyA, Aibou.Physics.PhysicsBodyHandle BodyB, Aibou.Physics.ContactEventType Type, bool IsSensor) -> void
+Aibou.Physics.ContactEvent2D.IsSensor.get -> bool
+Aibou.Physics.ContactEvent2D.IsSensor.init -> void
+Aibou.Physics.ContactEvent2D.Type.get -> Aibou.Physics.ContactEventType
+Aibou.Physics.ContactEvent2D.Type.init -> void
+Aibou.Physics.ContactEvent3D
+Aibou.Physics.ContactEvent3D.BodyA.get -> Aibou.Physics.PhysicsBodyHandle
+Aibou.Physics.ContactEvent3D.BodyA.init -> void
+Aibou.Physics.ContactEvent3D.BodyB.get -> Aibou.Physics.PhysicsBodyHandle
+Aibou.Physics.ContactEvent3D.BodyB.init -> void
+Aibou.Physics.ContactEvent3D.ContactEvent3D() -> void
+Aibou.Physics.ContactEvent3D.ContactEvent3D(Aibou.Physics.PhysicsBodyHandle BodyA, Aibou.Physics.PhysicsBodyHandle BodyB, Aibou.Physics.ContactEventType Type, System.Numerics.Vector3 Normal, float PenetrationDepth, bool IsSensor) -> void
+Aibou.Physics.ContactEvent3D.IsSensor.get -> bool
+Aibou.Physics.ContactEvent3D.IsSensor.init -> void
+Aibou.Physics.ContactEvent3D.Normal.get -> System.Numerics.Vector3
+Aibou.Physics.ContactEvent3D.Normal.init -> void
+Aibou.Physics.ContactEvent3D.PenetrationDepth.get -> float
+Aibou.Physics.ContactEvent3D.PenetrationDepth.init -> void
+Aibou.Physics.ContactEvent3D.Type.get -> Aibou.Physics.ContactEventType
+Aibou.Physics.ContactEvent3D.Type.init -> void
+Aibou.Physics.ContactEventType
+Aibou.Physics.ContactEventType.Added = 0 -> Aibou.Physics.ContactEventType
+Aibou.Physics.ContactEventType.Removed = 1 -> Aibou.Physics.ContactEventType
+Aibou.Physics.DistanceConstraint3DDesc
+Aibou.Physics.DistanceConstraint3DDesc.BodyA.get -> Aibou.Physics.PhysicsBodyHandle
+Aibou.Physics.DistanceConstraint3DDesc.BodyA.init -> void
+Aibou.Physics.DistanceConstraint3DDesc.BodyB.get -> Aibou.Physics.PhysicsBodyHandle
+Aibou.Physics.DistanceConstraint3DDesc.BodyB.init -> void
+Aibou.Physics.DistanceConstraint3DDesc.DistanceConstraint3DDesc() -> void
+Aibou.Physics.DistanceConstraint3DDesc.DistanceConstraint3DDesc(Aibou.Physics.PhysicsBodyHandle BodyA, Aibou.Physics.PhysicsBodyHandle BodyB, System.Numerics.Vector3 WorldAnchorA, System.Numerics.Vector3 WorldAnchorB, float MinDistance, float MaxDistance) -> void
+Aibou.Physics.DistanceConstraint3DDesc.MaxDistance.get -> float
+Aibou.Physics.DistanceConstraint3DDesc.MaxDistance.init -> void
+Aibou.Physics.DistanceConstraint3DDesc.MinDistance.get -> float
+Aibou.Physics.DistanceConstraint3DDesc.MinDistance.init -> void
+Aibou.Physics.DistanceConstraint3DDesc.WorldAnchorA.get -> System.Numerics.Vector3
+Aibou.Physics.DistanceConstraint3DDesc.WorldAnchorA.init -> void
+Aibou.Physics.DistanceConstraint3DDesc.WorldAnchorB.get -> System.Numerics.Vector3
+Aibou.Physics.DistanceConstraint3DDesc.WorldAnchorB.init -> void
+Aibou.Physics.HingeConstraint3DDesc
+Aibou.Physics.HingeConstraint3DDesc.BodyA.get -> Aibou.Physics.PhysicsBodyHandle
+Aibou.Physics.HingeConstraint3DDesc.BodyA.init -> void
+Aibou.Physics.HingeConstraint3DDesc.BodyB.get -> Aibou.Physics.PhysicsBodyHandle
+Aibou.Physics.HingeConstraint3DDesc.BodyB.init -> void
+Aibou.Physics.HingeConstraint3DDesc.HingeConstraint3DDesc() -> void
+Aibou.Physics.HingeConstraint3DDesc.HingeConstraint3DDesc(Aibou.Physics.PhysicsBodyHandle BodyA, Aibou.Physics.PhysicsBodyHandle BodyB, System.Numerics.Vector3 WorldAnchor, System.Numerics.Vector3 WorldHingeAxis, float LimitsMinRadians = -3.1415927, float LimitsMaxRadians = 3.1415927, float MaxFrictionTorque = 0) -> void
+Aibou.Physics.HingeConstraint3DDesc.LimitsMaxRadians.get -> float
+Aibou.Physics.HingeConstraint3DDesc.LimitsMaxRadians.init -> void
+Aibou.Physics.HingeConstraint3DDesc.LimitsMinRadians.get -> float
+Aibou.Physics.HingeConstraint3DDesc.LimitsMinRadians.init -> void
+Aibou.Physics.HingeConstraint3DDesc.MaxFrictionTorque.get -> float
+Aibou.Physics.HingeConstraint3DDesc.MaxFrictionTorque.init -> void
+Aibou.Physics.HingeConstraint3DDesc.WorldAnchor.get -> System.Numerics.Vector3
+Aibou.Physics.HingeConstraint3DDesc.WorldAnchor.init -> void
+Aibou.Physics.HingeConstraint3DDesc.WorldHingeAxis.get -> System.Numerics.Vector3
+Aibou.Physics.HingeConstraint3DDesc.WorldHingeAxis.init -> void
+Aibou.Physics.IPhysicsWorld2D
+Aibou.Physics.IPhysicsWorld2D.ApplyImpulse(Aibou.Physics.PhysicsBodyHandle handle, System.Numerics.Vector2 impulse) -> void
+Aibou.Physics.IPhysicsWorld2D.BodyCount.get -> int
+Aibou.Physics.IPhysicsWorld2D.CreateBody(in Aibou.Physics.RigidBody2DDesc desc) -> Aibou.Physics.PhysicsBodyHandle
+Aibou.Physics.IPhysicsWorld2D.DestroyBody(Aibou.Physics.PhysicsBodyHandle handle) -> void
+Aibou.Physics.IPhysicsWorld2D.DrainContactEvents() -> void
+Aibou.Physics.IPhysicsWorld2D.GetAngle(Aibou.Physics.PhysicsBodyHandle handle) -> float
+Aibou.Physics.IPhysicsWorld2D.GetLinearVelocity(Aibou.Physics.PhysicsBodyHandle handle) -> System.Numerics.Vector2
+Aibou.Physics.IPhysicsWorld2D.GetPosition(Aibou.Physics.PhysicsBodyHandle handle) -> System.Numerics.Vector2
+Aibou.Physics.IPhysicsWorld2D.GetUserData(Aibou.Physics.PhysicsBodyHandle handle) -> ulong
+Aibou.Physics.IPhysicsWorld2D.Gravity.get -> System.Numerics.Vector2
+Aibou.Physics.IPhysicsWorld2D.Gravity.set -> void
+Aibou.Physics.IPhysicsWorld2D.MoveKinematic(Aibou.Physics.PhysicsBodyHandle handle, System.Numerics.Vector2 targetPosition, float targetAngleRadians, float deltaTimeSeconds) -> void
+Aibou.Physics.IPhysicsWorld2D.SetLinearVelocity(Aibou.Physics.PhysicsBodyHandle handle, System.Numerics.Vector2 velocity) -> void
+Aibou.Physics.IPhysicsWorld2D.SetTransform(Aibou.Physics.PhysicsBodyHandle handle, System.Numerics.Vector2 position, float angleRadians) -> void
+Aibou.Physics.IPhysicsWorld2D.Step(float deltaTimeSeconds) -> void
+Aibou.Physics.IPhysicsWorld2D.TryDequeueContactEvent(out Aibou.Physics.ContactEvent2D evt) -> bool
+Aibou.Physics.IPhysicsWorld2D.TryRaycast(System.Numerics.Vector2 origin, System.Numerics.Vector2 direction, float maxDistance, out Aibou.Physics.RaycastHit2D hit) -> bool
+Aibou.Physics.IPhysicsWorld3D
+Aibou.Physics.IPhysicsWorld3D.ActivateBody(Aibou.Physics.PhysicsBodyHandle handle) -> void
+Aibou.Physics.IPhysicsWorld3D.ActiveBodyCount.get -> int
+Aibou.Physics.IPhysicsWorld3D.ActiveSoftBodyCount.get -> int
+Aibou.Physics.IPhysicsWorld3D.AddAngularImpulse(Aibou.Physics.PhysicsBodyHandle handle, System.Numerics.Vector3 angularImpulse) -> void
+Aibou.Physics.IPhysicsWorld3D.AddForce(Aibou.Physics.PhysicsBodyHandle handle, System.Numerics.Vector3 force) -> void
+Aibou.Physics.IPhysicsWorld3D.AddImpulse(Aibou.Physics.PhysicsBodyHandle handle, System.Numerics.Vector3 impulse) -> void
+Aibou.Physics.IPhysicsWorld3D.BodyCount.get -> int
+Aibou.Physics.IPhysicsWorld3D.ConstraintCount.get -> int
+Aibou.Physics.IPhysicsWorld3D.CreateBody(in Aibou.Physics.RigidBody3DDesc desc) -> Aibou.Physics.PhysicsBodyHandle
+Aibou.Physics.IPhysicsWorld3D.CreateCharacter(in Aibou.Physics.Character3DDesc desc) -> Aibou.Physics.PhysicsCharacterHandle
+Aibou.Physics.IPhysicsWorld3D.CreateConvexHullBody(System.ReadOnlySpan<System.Numerics.Vector3> points, Aibou.Physics.BodyMotionType motionType, System.Numerics.Vector3 position, System.Numerics.Quaternion rotation, float friction = 0.5, float restitution = 0.1, byte layer = 0, ulong userData = 0) -> Aibou.Physics.PhysicsBodyHandle
+Aibou.Physics.IPhysicsWorld3D.CreateDistanceConstraint(in Aibou.Physics.DistanceConstraint3DDesc desc) -> Aibou.Physics.PhysicsConstraintHandle
+Aibou.Physics.IPhysicsWorld3D.CreateHingeConstraint(in Aibou.Physics.HingeConstraint3DDesc desc) -> Aibou.Physics.PhysicsConstraintHandle
+Aibou.Physics.IPhysicsWorld3D.CreatePointConstraint(in Aibou.Physics.PointConstraint3DDesc desc) -> Aibou.Physics.PhysicsConstraintHandle
+Aibou.Physics.IPhysicsWorld3D.CreateSoftBodyCloth(in Aibou.Physics.SoftBodyCloth3DDesc desc) -> Aibou.Physics.PhysicsBodyHandle
+Aibou.Physics.IPhysicsWorld3D.CreateSwingTwistConstraint(in Aibou.Physics.SwingTwistConstraint3DDesc desc) -> Aibou.Physics.PhysicsConstraintHandle
+Aibou.Physics.IPhysicsWorld3D.CreateTriangleMeshBody(System.ReadOnlySpan<System.Numerics.Vector3> vertices, System.ReadOnlySpan<uint> indices, System.Numerics.Vector3 position, System.Numerics.Quaternion rotation, float friction = 0.5, float restitution = 0.1, byte layer = 0, ulong userData = 0) -> Aibou.Physics.PhysicsBodyHandle
+Aibou.Physics.IPhysicsWorld3D.DestroyBody(Aibou.Physics.PhysicsBodyHandle handle) -> void
+Aibou.Physics.IPhysicsWorld3D.DestroyCharacter(Aibou.Physics.PhysicsCharacterHandle handle) -> void
+Aibou.Physics.IPhysicsWorld3D.DestroyConstraint(Aibou.Physics.PhysicsConstraintHandle handle) -> void
+Aibou.Physics.IPhysicsWorld3D.DrainContactEvents() -> void
+Aibou.Physics.IPhysicsWorld3D.GetAngularVelocity(Aibou.Physics.PhysicsBodyHandle handle) -> System.Numerics.Vector3
+Aibou.Physics.IPhysicsWorld3D.GetCharacterInnerBody(Aibou.Physics.PhysicsCharacterHandle handle) -> Aibou.Physics.PhysicsBodyHandle
+Aibou.Physics.IPhysicsWorld3D.GetCharacterPosition(Aibou.Physics.PhysicsCharacterHandle handle) -> System.Numerics.Vector3
+Aibou.Physics.IPhysicsWorld3D.GetCharacterVelocity(Aibou.Physics.PhysicsCharacterHandle handle) -> System.Numerics.Vector3
+Aibou.Physics.IPhysicsWorld3D.GetGroundState(Aibou.Physics.PhysicsCharacterHandle handle) -> Aibou.Physics.CharacterGroundState
+Aibou.Physics.IPhysicsWorld3D.GetLinearVelocity(Aibou.Physics.PhysicsBodyHandle handle) -> System.Numerics.Vector3
+Aibou.Physics.IPhysicsWorld3D.GetPosition(Aibou.Physics.PhysicsBodyHandle handle) -> System.Numerics.Vector3
+Aibou.Physics.IPhysicsWorld3D.GetRotation(Aibou.Physics.PhysicsBodyHandle handle) -> System.Numerics.Quaternion
+Aibou.Physics.IPhysicsWorld3D.GetUserData(Aibou.Physics.PhysicsBodyHandle handle) -> ulong
+Aibou.Physics.IPhysicsWorld3D.Gravity.get -> System.Numerics.Vector3
+Aibou.Physics.IPhysicsWorld3D.Gravity.set -> void
+Aibou.Physics.IPhysicsWorld3D.IgnoreCollision(Aibou.Physics.PhysicsBodyHandle bodyA, Aibou.Physics.PhysicsBodyHandle bodyB, bool ignore) -> void
+Aibou.Physics.IPhysicsWorld3D.IsAwake(Aibou.Physics.PhysicsBodyHandle handle) -> bool
+Aibou.Physics.IPhysicsWorld3D.MoveKinematic(Aibou.Physics.PhysicsBodyHandle handle, System.Numerics.Vector3 targetPosition, System.Numerics.Quaternion targetRotation, float deltaTimeSeconds) -> void
+Aibou.Physics.IPhysicsWorld3D.SetAngularVelocity(Aibou.Physics.PhysicsBodyHandle handle, System.Numerics.Vector3 angularVelocity) -> void
+Aibou.Physics.IPhysicsWorld3D.SetCharacterPosition(Aibou.Physics.PhysicsCharacterHandle handle, System.Numerics.Vector3 position) -> void
+Aibou.Physics.IPhysicsWorld3D.SetCharacterUp(Aibou.Physics.PhysicsCharacterHandle handle, System.Numerics.Vector3 up) -> void
+Aibou.Physics.IPhysicsWorld3D.SetCharacterVelocity(Aibou.Physics.PhysicsCharacterHandle handle, System.Numerics.Vector3 velocity) -> void
+Aibou.Physics.IPhysicsWorld3D.SetGravityFactor(Aibou.Physics.PhysicsBodyHandle handle, float gravityFactor) -> void
+Aibou.Physics.IPhysicsWorld3D.SetLayerCollision(byte layerA, byte layerB, bool enabled) -> void
+Aibou.Physics.IPhysicsWorld3D.SetLinearVelocity(Aibou.Physics.PhysicsBodyHandle handle, System.Numerics.Vector3 velocity) -> void
+Aibou.Physics.IPhysicsWorld3D.SetPositionAndRotation(Aibou.Physics.PhysicsBodyHandle handle, System.Numerics.Vector3 position, System.Numerics.Quaternion rotation) -> void
+Aibou.Physics.IPhysicsWorld3D.Step(float deltaTimeSeconds) -> void
+Aibou.Physics.IPhysicsWorld3D.TryDequeueContactEvent(out Aibou.Physics.ContactEvent3D contactEvent) -> bool
+Aibou.Physics.IPhysicsWorld3D.TryRaycast(System.Numerics.Vector3 origin, System.Numerics.Vector3 direction, float maxDistance, in Aibou.Physics.RaycastFilter3D filter, out Aibou.Physics.RaycastHit3D hit) -> bool
+Aibou.Physics.IPhysicsWorld3D.TryRaycast(System.Numerics.Vector3 origin, System.Numerics.Vector3 direction, float maxDistance, out Aibou.Physics.RaycastHit3D hit) -> bool
+Aibou.Physics.IPhysicsWorld3D.UpdateCharacter(Aibou.Physics.PhysicsCharacterHandle handle, float deltaTimeSeconds, System.Numerics.Vector3 desiredVelocity) -> void
+Aibou.Physics.Physics2DEntityExtensions
+Aibou.Physics.Physics2DSyncSystem
+Aibou.Physics.Physics2DSyncSystem.Access.get -> Aibou.World.SystemAccessDescriptor!
+Aibou.Physics.Physics2DSyncSystem.Execute(Aibou.World.EntityWorld! world, float deltaTime) -> void
+Aibou.Physics.Physics2DSyncSystem.Phase.get -> Aibou.World.TickPhase
+Aibou.Physics.Physics2DSyncSystem.Physics2DSyncSystem(Aibou.Physics.IPhysicsWorld2D! physics) -> void
+Aibou.Physics.Physics2DTriggerSystem
+Aibou.Physics.Physics2DTriggerSystem.Access.get -> Aibou.World.SystemAccessDescriptor!
+Aibou.Physics.Physics2DTriggerSystem.Execute(Aibou.World.EntityWorld! world, float deltaTime) -> void
+Aibou.Physics.Physics2DTriggerSystem.Phase.get -> Aibou.World.TickPhase
+Aibou.Physics.Physics2DTriggerSystem.Physics2DTriggerSystem(Aibou.Physics.IPhysicsWorld2D! physics) -> void
+Aibou.Physics.Physics2DWorldExtensions
+Aibou.Physics.Physics3DEntityExtensions
+Aibou.Physics.Physics3DSyncSystem
+Aibou.Physics.Physics3DSyncSystem.Access.get -> Aibou.World.SystemAccessDescriptor!
+Aibou.Physics.Physics3DSyncSystem.Execute(Aibou.World.EntityWorld! world, float deltaTime) -> void
+Aibou.Physics.Physics3DSyncSystem.LastSyncedBodyCount.get -> int
+Aibou.Physics.Physics3DSyncSystem.Phase.get -> Aibou.World.TickPhase
+Aibou.Physics.Physics3DSyncSystem.Physics3DSyncSystem(Aibou.Physics.IPhysicsWorld3D! physics) -> void
+Aibou.Physics.Physics3DTriggerSystem
+Aibou.Physics.Physics3DTriggerSystem.Access.get -> Aibou.World.SystemAccessDescriptor!
+Aibou.Physics.Physics3DTriggerSystem.Execute(Aibou.World.EntityWorld! world, float deltaTime) -> void
+Aibou.Physics.Physics3DTriggerSystem.Phase.get -> Aibou.World.TickPhase
+Aibou.Physics.Physics3DTriggerSystem.Physics3DTriggerSystem(Aibou.Physics.IPhysicsWorld3D! physics) -> void
+Aibou.Physics.Physics3DWorldExtensions
+Aibou.Physics.PhysicsBodyHandle
+Aibou.Physics.PhysicsBodyHandle.IsValid.get -> bool
+Aibou.Physics.PhysicsBodyHandle.PhysicsBodyHandle() -> void
+Aibou.Physics.PhysicsBodyHandle.PhysicsBodyHandle(ulong Value) -> void
+Aibou.Physics.PhysicsBodyHandle.Value.get -> ulong
+Aibou.Physics.PhysicsBodyHandle.Value.init -> void
+Aibou.Physics.PhysicsCharacterHandle
+Aibou.Physics.PhysicsCharacterHandle.IsValid.get -> bool
+Aibou.Physics.PhysicsCharacterHandle.PhysicsCharacterHandle() -> void
+Aibou.Physics.PhysicsCharacterHandle.PhysicsCharacterHandle(ulong Value) -> void
+Aibou.Physics.PhysicsCharacterHandle.Value.get -> ulong
+Aibou.Physics.PhysicsCharacterHandle.Value.init -> void
+Aibou.Physics.PhysicsConstraintHandle
+Aibou.Physics.PhysicsConstraintHandle.IsValid.get -> bool
+Aibou.Physics.PhysicsConstraintHandle.PhysicsConstraintHandle() -> void
+Aibou.Physics.PhysicsConstraintHandle.PhysicsConstraintHandle(ulong Value) -> void
+Aibou.Physics.PhysicsConstraintHandle.Value.get -> ulong
+Aibou.Physics.PhysicsConstraintHandle.Value.init -> void
+Aibou.Physics.PointConstraint3DDesc
+Aibou.Physics.PointConstraint3DDesc.BodyA.get -> Aibou.Physics.PhysicsBodyHandle
+Aibou.Physics.PointConstraint3DDesc.BodyA.init -> void
+Aibou.Physics.PointConstraint3DDesc.BodyB.get -> Aibou.Physics.PhysicsBodyHandle
+Aibou.Physics.PointConstraint3DDesc.BodyB.init -> void
+Aibou.Physics.PointConstraint3DDesc.PointConstraint3DDesc() -> void
+Aibou.Physics.PointConstraint3DDesc.PointConstraint3DDesc(Aibou.Physics.PhysicsBodyHandle BodyA, Aibou.Physics.PhysicsBodyHandle BodyB, System.Numerics.Vector3 WorldPivot) -> void
+Aibou.Physics.PointConstraint3DDesc.WorldPivot.get -> System.Numerics.Vector3
+Aibou.Physics.PointConstraint3DDesc.WorldPivot.init -> void
+Aibou.Physics.RaycastFilter3D
+Aibou.Physics.RaycastFilter3D.Ignore0.get -> Aibou.Physics.PhysicsBodyHandle
+Aibou.Physics.RaycastFilter3D.Ignore0.init -> void
+Aibou.Physics.RaycastFilter3D.Ignore1.get -> Aibou.Physics.PhysicsBodyHandle
+Aibou.Physics.RaycastFilter3D.Ignore1.init -> void
+Aibou.Physics.RaycastFilter3D.IncludeSensors.get -> bool
+Aibou.Physics.RaycastFilter3D.IncludeSensors.init -> void
+Aibou.Physics.RaycastFilter3D.LayerMask.get -> uint
+Aibou.Physics.RaycastFilter3D.LayerMask.init -> void
+Aibou.Physics.RaycastFilter3D.RaycastFilter3D() -> void
+Aibou.Physics.RaycastFilter3D.RaycastFilter3D(uint layerMask = 4294967295, Aibou.Physics.PhysicsBodyHandle ignore0 = default(Aibou.Physics.PhysicsBodyHandle), Aibou.Physics.PhysicsBodyHandle ignore1 = default(Aibou.Physics.PhysicsBodyHandle), bool includeSensors = false) -> void
+Aibou.Physics.RaycastHit2D
+Aibou.Physics.RaycastHit2D.Body.get -> Aibou.Physics.PhysicsBodyHandle
+Aibou.Physics.RaycastHit2D.Body.init -> void
+Aibou.Physics.RaycastHit2D.Fraction.get -> float
+Aibou.Physics.RaycastHit2D.Fraction.init -> void
+Aibou.Physics.RaycastHit2D.Normal.get -> System.Numerics.Vector2
+Aibou.Physics.RaycastHit2D.Normal.init -> void
+Aibou.Physics.RaycastHit2D.Point.get -> System.Numerics.Vector2
+Aibou.Physics.RaycastHit2D.Point.init -> void
+Aibou.Physics.RaycastHit2D.RaycastHit2D() -> void
+Aibou.Physics.RaycastHit2D.RaycastHit2D(Aibou.Physics.PhysicsBodyHandle Body, System.Numerics.Vector2 Point, System.Numerics.Vector2 Normal, float Fraction) -> void
+Aibou.Physics.RaycastHit3D
+Aibou.Physics.RaycastHit3D.Body.get -> Aibou.Physics.PhysicsBodyHandle
+Aibou.Physics.RaycastHit3D.Body.init -> void
+Aibou.Physics.RaycastHit3D.Fraction.get -> float
+Aibou.Physics.RaycastHit3D.Fraction.init -> void
+Aibou.Physics.RaycastHit3D.Normal.get -> System.Numerics.Vector3
+Aibou.Physics.RaycastHit3D.Normal.init -> void
+Aibou.Physics.RaycastHit3D.Point.get -> System.Numerics.Vector3
+Aibou.Physics.RaycastHit3D.Point.init -> void
+Aibou.Physics.RaycastHit3D.RaycastHit3D() -> void
+Aibou.Physics.RaycastHit3D.RaycastHit3D(Aibou.Physics.PhysicsBodyHandle Body, System.Numerics.Vector3 Point, System.Numerics.Vector3 Normal, float Fraction, ulong UserData = 0) -> void
+Aibou.Physics.RaycastHit3D.UserData.get -> ulong
+Aibou.Physics.RaycastHit3D.UserData.init -> void
+Aibou.Physics.RigidBody2DData
+Aibou.Physics.RigidBody2DData.Body -> Aibou.Physics.PhysicsBodyHandle
+Aibou.Physics.RigidBody2DData.MotionType -> Aibou.Physics.BodyMotionType
+Aibou.Physics.RigidBody2DData.RigidBody2DData() -> void
+Aibou.Physics.RigidBody2DData.RigidBody2DData(Aibou.Physics.PhysicsBodyHandle body, Aibou.Physics.BodyMotionType motionType) -> void
+Aibou.Physics.RigidBody2DDesc
+Aibou.Physics.RigidBody2DDesc.AngleRadians.get -> float
+Aibou.Physics.RigidBody2DDesc.AngleRadians.init -> void
+Aibou.Physics.RigidBody2DDesc.Density.get -> float
+Aibou.Physics.RigidBody2DDesc.Density.init -> void
+Aibou.Physics.RigidBody2DDesc.FixedRotation.get -> bool
+Aibou.Physics.RigidBody2DDesc.FixedRotation.init -> void
+Aibou.Physics.RigidBody2DDesc.Friction.get -> float
+Aibou.Physics.RigidBody2DDesc.Friction.init -> void
+Aibou.Physics.RigidBody2DDesc.GravityScale.get -> float
+Aibou.Physics.RigidBody2DDesc.GravityScale.init -> void
+Aibou.Physics.RigidBody2DDesc.IsBullet.get -> bool
+Aibou.Physics.RigidBody2DDesc.IsBullet.init -> void
+Aibou.Physics.RigidBody2DDesc.IsSensor.get -> bool
+Aibou.Physics.RigidBody2DDesc.IsSensor.init -> void
+Aibou.Physics.RigidBody2DDesc.Layer.get -> byte
+Aibou.Physics.RigidBody2DDesc.Layer.init -> void
+Aibou.Physics.RigidBody2DDesc.MotionType.get -> Aibou.Physics.BodyMotionType
+Aibou.Physics.RigidBody2DDesc.MotionType.init -> void
+Aibou.Physics.RigidBody2DDesc.Position.get -> System.Numerics.Vector2
+Aibou.Physics.RigidBody2DDesc.Position.init -> void
+Aibou.Physics.RigidBody2DDesc.Restitution.get -> float
+Aibou.Physics.RigidBody2DDesc.Restitution.init -> void
+Aibou.Physics.RigidBody2DDesc.RigidBody2DDesc() -> void
+Aibou.Physics.RigidBody2DDesc.RigidBody2DDesc(Aibou.Physics.ColliderShape2D Shape, Aibou.Physics.BodyMotionType MotionType, System.Numerics.Vector2 Position, float AngleRadians = 0, float Density = 1, float Friction = 0.5, float Restitution = 0.1, bool IsSensor = false, byte Layer = 0, float GravityScale = 1, bool FixedRotation = false, bool IsBullet = false, ulong UserData = 0) -> void
+Aibou.Physics.RigidBody2DDesc.Shape.get -> Aibou.Physics.ColliderShape2D
+Aibou.Physics.RigidBody2DDesc.Shape.init -> void
+Aibou.Physics.RigidBody2DDesc.UserData.get -> ulong
+Aibou.Physics.RigidBody2DDesc.UserData.init -> void
+Aibou.Physics.RigidBody3DData
+Aibou.Physics.RigidBody3DData.Body -> Aibou.Physics.PhysicsBodyHandle
+Aibou.Physics.RigidBody3DData.MotionType -> Aibou.Physics.BodyMotionType
+Aibou.Physics.RigidBody3DData.RigidBody3DData() -> void
+Aibou.Physics.RigidBody3DData.RigidBody3DData(Aibou.Physics.PhysicsBodyHandle body, Aibou.Physics.BodyMotionType motionType) -> void
+Aibou.Physics.RigidBody3DDesc
+Aibou.Physics.RigidBody3DDesc.Friction.get -> float
+Aibou.Physics.RigidBody3DDesc.Friction.init -> void
+Aibou.Physics.RigidBody3DDesc.GravityFactor.get -> float
+Aibou.Physics.RigidBody3DDesc.GravityFactor.init -> void
+Aibou.Physics.RigidBody3DDesc.IsSensor.get -> bool
+Aibou.Physics.RigidBody3DDesc.IsSensor.init -> void
+Aibou.Physics.RigidBody3DDesc.Layer.get -> byte
+Aibou.Physics.RigidBody3DDesc.Layer.init -> void
+Aibou.Physics.RigidBody3DDesc.Mass.get -> float
+Aibou.Physics.RigidBody3DDesc.Mass.init -> void
+Aibou.Physics.RigidBody3DDesc.MotionType.get -> Aibou.Physics.BodyMotionType
+Aibou.Physics.RigidBody3DDesc.MotionType.init -> void
+Aibou.Physics.RigidBody3DDesc.Position.get -> System.Numerics.Vector3
+Aibou.Physics.RigidBody3DDesc.Position.init -> void
+Aibou.Physics.RigidBody3DDesc.Restitution.get -> float
+Aibou.Physics.RigidBody3DDesc.Restitution.init -> void
+Aibou.Physics.RigidBody3DDesc.RigidBody3DDesc() -> void
+Aibou.Physics.RigidBody3DDesc.RigidBody3DDesc(Aibou.Physics.ColliderShape3D Shape, Aibou.Physics.BodyMotionType MotionType, System.Numerics.Vector3 Position, System.Numerics.Quaternion Rotation, float Restitution = 0.1, float Friction = 0.5, bool IsSensor = false, bool UseCcd = false, byte Layer = 0, ulong UserData = 0, float GravityFactor = 1, float Mass = 0) -> void
+Aibou.Physics.RigidBody3DDesc.Rotation.get -> System.Numerics.Quaternion
+Aibou.Physics.RigidBody3DDesc.Rotation.init -> void
+Aibou.Physics.RigidBody3DDesc.Shape.get -> Aibou.Physics.ColliderShape3D
+Aibou.Physics.RigidBody3DDesc.Shape.init -> void
+Aibou.Physics.RigidBody3DDesc.UseCcd.get -> bool
+Aibou.Physics.RigidBody3DDesc.UseCcd.init -> void
+Aibou.Physics.RigidBody3DDesc.UserData.get -> ulong
+Aibou.Physics.RigidBody3DDesc.UserData.init -> void
+Aibou.Physics.SoftBodyCloth3DDesc
+Aibou.Physics.SoftBodyCloth3DDesc.Compliance.get -> float
+Aibou.Physics.SoftBodyCloth3DDesc.Compliance.init -> void
+Aibou.Physics.SoftBodyCloth3DDesc.Friction.get -> float
+Aibou.Physics.SoftBodyCloth3DDesc.Friction.init -> void
+Aibou.Physics.SoftBodyCloth3DDesc.GridHeight.get -> int
+Aibou.Physics.SoftBodyCloth3DDesc.GridHeight.init -> void
+Aibou.Physics.SoftBodyCloth3DDesc.GridWidth.get -> int
+Aibou.Physics.SoftBodyCloth3DDesc.GridWidth.init -> void
+Aibou.Physics.SoftBodyCloth3DDesc.PinTopCorners.get -> bool
+Aibou.Physics.SoftBodyCloth3DDesc.PinTopCorners.init -> void
+Aibou.Physics.SoftBodyCloth3DDesc.Position.get -> System.Numerics.Vector3
+Aibou.Physics.SoftBodyCloth3DDesc.Position.init -> void
+Aibou.Physics.SoftBodyCloth3DDesc.Restitution.get -> float
+Aibou.Physics.SoftBodyCloth3DDesc.Restitution.init -> void
+Aibou.Physics.SoftBodyCloth3DDesc.SoftBodyCloth3DDesc() -> void
+Aibou.Physics.SoftBodyCloth3DDesc.SoftBodyCloth3DDesc(System.Numerics.Vector3 Position, int GridWidth = 16, int GridHeight = 16, float Spacing = 0.25, bool PinTopCorners = true, float Compliance = 0.0001, uint SolverIterations = 5, float Friction = 0.5, float Restitution = 0.05) -> void
+Aibou.Physics.SoftBodyCloth3DDesc.SolverIterations.get -> uint
+Aibou.Physics.SoftBodyCloth3DDesc.SolverIterations.init -> void
+Aibou.Physics.SoftBodyCloth3DDesc.Spacing.get -> float
+Aibou.Physics.SoftBodyCloth3DDesc.Spacing.init -> void
+Aibou.Physics.SwingTwistConstraint3DDesc
+Aibou.Physics.SwingTwistConstraint3DDesc.BodyA.get -> Aibou.Physics.PhysicsBodyHandle
+Aibou.Physics.SwingTwistConstraint3DDesc.BodyA.init -> void
+Aibou.Physics.SwingTwistConstraint3DDesc.BodyB.get -> Aibou.Physics.PhysicsBodyHandle
+Aibou.Physics.SwingTwistConstraint3DDesc.BodyB.init -> void
+Aibou.Physics.SwingTwistConstraint3DDesc.NormalHalfConeAngleRadians.get -> float
+Aibou.Physics.SwingTwistConstraint3DDesc.NormalHalfConeAngleRadians.init -> void
+Aibou.Physics.SwingTwistConstraint3DDesc.PlaneHalfConeAngleRadians.get -> float
+Aibou.Physics.SwingTwistConstraint3DDesc.PlaneHalfConeAngleRadians.init -> void
+Aibou.Physics.SwingTwistConstraint3DDesc.SwingTwistConstraint3DDesc() -> void
+Aibou.Physics.SwingTwistConstraint3DDesc.SwingTwistConstraint3DDesc(Aibou.Physics.PhysicsBodyHandle BodyA, Aibou.Physics.PhysicsBodyHandle BodyB, System.Numerics.Vector3 WorldPivot, System.Numerics.Vector3 WorldTwistAxis, float NormalHalfConeAngleRadians = 0.7, float PlaneHalfConeAngleRadians = 0.7, float TwistMinAngleRadians = -0.5, float TwistMaxAngleRadians = 0.5) -> void
+Aibou.Physics.SwingTwistConstraint3DDesc.TwistMaxAngleRadians.get -> float
+Aibou.Physics.SwingTwistConstraint3DDesc.TwistMaxAngleRadians.init -> void
+Aibou.Physics.SwingTwistConstraint3DDesc.TwistMinAngleRadians.get -> float
+Aibou.Physics.SwingTwistConstraint3DDesc.TwistMinAngleRadians.init -> void
+Aibou.Physics.SwingTwistConstraint3DDesc.WorldPivot.get -> System.Numerics.Vector3
+Aibou.Physics.SwingTwistConstraint3DDesc.WorldPivot.init -> void
+Aibou.Physics.SwingTwistConstraint3DDesc.WorldTwistAxis.get -> System.Numerics.Vector3
+Aibou.Physics.SwingTwistConstraint3DDesc.WorldTwistAxis.init -> void
+readonly Aibou.Physics.ColliderShape2D.HalfExtents -> System.Numerics.Vector2
+readonly Aibou.Physics.ColliderShape2D.HalfHeight -> float
+readonly Aibou.Physics.ColliderShape2D.Radius -> float
+readonly Aibou.Physics.ColliderShape2D.ShapeKind -> Aibou.Physics.ColliderShape2D.Kind
+readonly Aibou.Physics.ColliderShape3D.HalfExtents -> System.Numerics.Vector3
+readonly Aibou.Physics.ColliderShape3D.HalfHeight -> float
+readonly Aibou.Physics.ColliderShape3D.Radius -> float
+readonly Aibou.Physics.ColliderShape3D.ShapeKind -> Aibou.Physics.ColliderShape3D.Kind
+static Aibou.Physics.ColliderShape2D.Box(System.Numerics.Vector2 halfExtents) -> Aibou.Physics.ColliderShape2D
+static Aibou.Physics.ColliderShape2D.Capsule(float halfHeight, float radius) -> Aibou.Physics.ColliderShape2D
+static Aibou.Physics.ColliderShape2D.Circle(float radius) -> Aibou.Physics.ColliderShape2D
+static Aibou.Physics.ColliderShape3D.Box(System.Numerics.Vector3 halfExtents) -> Aibou.Physics.ColliderShape3D
+static Aibou.Physics.ColliderShape3D.Capsule(float radius, float halfHeight) -> Aibou.Physics.ColliderShape3D
+static Aibou.Physics.ColliderShape3D.Sphere(float radius) -> Aibou.Physics.ColliderShape3D
+static Aibou.Physics.Physics2DEntityExtensions.AddRigidBody2D(this Aibou.World.Entity entity, in Aibou.Physics.RigidBody2DDesc desc) -> Aibou.Physics.RigidBody2DData
+static Aibou.Physics.Physics2DEntityExtensions.TryGetEntity2D(this Aibou.World.EntityWorld! world, Aibou.Physics.PhysicsBodyHandle body, out Aibou.World.EntityId id) -> bool
+static Aibou.Physics.Physics2DWorldExtensions.UsePhysics2D(this Aibou.World.EntityWorld! world, Aibou.Physics.IPhysicsWorld2D! physics) -> void
+static Aibou.Physics.Physics3DEntityExtensions.AddMeshCollider3D(this Aibou.World.Entity entity, System.ReadOnlySpan<System.Numerics.Vector3> vertices, System.ReadOnlySpan<uint> indices, float friction = 0.5, float restitution = 0.1) -> Aibou.Physics.RigidBody3DData
+static Aibou.Physics.Physics3DEntityExtensions.AddRigidBody3D(this Aibou.World.Entity entity, in Aibou.Physics.RigidBody3DDesc desc) -> Aibou.Physics.RigidBody3DData
+static Aibou.Physics.Physics3DEntityExtensions.TryGetEntity(this Aibou.World.EntityWorld! world, Aibou.Physics.PhysicsBodyHandle body, out Aibou.World.EntityId id) -> bool
+static Aibou.Physics.Physics3DWorldExtensions.UsePhysics3D(this Aibou.World.EntityWorld! world, Aibou.Physics.IPhysicsWorld3D! physics) -> void
+static Aibou.Physics.PhysicsBodyHandle.Invalid.get -> Aibou.Physics.PhysicsBodyHandle
+static Aibou.Physics.PhysicsConstraintHandle.Invalid.get -> Aibou.Physics.PhysicsConstraintHandle
+static Aibou.Physics.RaycastFilter3D.Default.get -> Aibou.Physics.RaycastFilter3D
+static Aibou.Physics.RigidBody2DDesc.DynamicCircle(System.Numerics.Vector2 position, float radius, float restitution = 0.2) -> Aibou.Physics.RigidBody2DDesc
+static Aibou.Physics.RigidBody2DDesc.StaticBox(System.Numerics.Vector2 position, System.Numerics.Vector2 halfExtents) -> Aibou.Physics.RigidBody2DDesc
+static Aibou.Physics.RigidBody3DDesc.DynamicBox(System.Numerics.Vector3 position, System.Numerics.Vector3 halfExtents, float restitution = 0.1, float friction = 0.6) -> Aibou.Physics.RigidBody3DDesc
+static Aibou.Physics.RigidBody3DDesc.DynamicSphere(System.Numerics.Vector3 position, float radius, float restitution = 0.2) -> Aibou.Physics.RigidBody3DDesc
+static Aibou.Physics.RigidBody3DDesc.StaticBox(System.Numerics.Vector3 position, System.Numerics.Vector3 halfExtents) -> Aibou.Physics.RigidBody3DDesc
+static Aibou.Physics.RigidBody3DDesc.StaticSensorBox(System.Numerics.Vector3 position, System.Numerics.Vector3 halfExtents) -> Aibou.Physics.RigidBody3DDesc
+static readonly Aibou.Physics.Physics2DTriggerSystem.TriggerEnter -> Aibou.World.SignalId
+static readonly Aibou.Physics.Physics2DTriggerSystem.TriggerExit -> Aibou.World.SignalId
+static readonly Aibou.Physics.Physics3DTriggerSystem.TriggerEnter -> Aibou.World.SignalId
+static readonly Aibou.Physics.Physics3DTriggerSystem.TriggerExit -> Aibou.World.SignalId
+static readonly Aibou.Physics.PhysicsCharacterHandle.Invalid -> Aibou.Physics.PhysicsCharacterHandle

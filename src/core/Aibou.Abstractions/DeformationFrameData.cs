@@ -9,13 +9,20 @@ namespace Aibou.Abstractions;
 /// </summary>
 public readonly ref struct DeformationFrameData
 {
+    /// <summary>The current bone matrices.</summary>
     public readonly ReadOnlySpan<Matrix4x4> CurrentBoneMatrices;
+    /// <summary>The previous bone matrices.</summary>
     public readonly ReadOnlySpan<Matrix4x4> PreviousBoneMatrices;
+    /// <summary>The current morph weights.</summary>
     public readonly ReadOnlySpan<float> CurrentMorphWeights;
+    /// <summary>The previous morph weights.</summary>
     public readonly ReadOnlySpan<float> PreviousMorphWeights;
+    /// <summary>The local bounds.</summary>
     public readonly BoundingSphere LocalBounds;
+    /// <summary>The pose version.</summary>
     public readonly ulong PoseVersion;
 
+    /// <summary>Initializes a new instance of <see cref="DeformationFrameData"/>.</summary>
     public DeformationFrameData(
         ReadOnlySpan<Matrix4x4> currentBones,
         ReadOnlySpan<Matrix4x4> previousBones,

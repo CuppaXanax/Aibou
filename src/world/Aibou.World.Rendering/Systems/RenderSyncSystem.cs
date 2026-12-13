@@ -40,6 +40,7 @@ public sealed class RenderSyncSystem : IWorldSystem
     public TickPhase Phase => TickPhase.RenderSync;
 
     /// <inheritdoc />
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "Implements IWorldSystem.ConfigureAccess.")]
     public void ConfigureAccess(SystemAccessDescriptor access)
     {
         access.Read<Transform3DAccess>()

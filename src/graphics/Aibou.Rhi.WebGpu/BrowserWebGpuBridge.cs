@@ -12,19 +12,25 @@ namespace Aibou.Rhi.WebGpu;
 [SupportedOSPlatform("browser")]
 public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
 {
+    /// <summary>Gets the adapter name.</summary>
     public string AdapterName => JsGetAdapterName();
+    /// <summary>Gets the is software adapter.</summary>
     public bool IsSoftwareAdapter => false;
 
+    /// <summary>Gets the preferred canvas format.</summary>
     public RhiFormat PreferredCanvasFormat =>
         JsGetPreferredCanvasFormat() == "rgba8unorm"
             ? RhiFormat.R8G8B8A8_UNorm
             : RhiFormat.B8G8R8A8_UNorm;
 
+    /// <summary>Creates buffer.</summary>
     public void CreateBuffer(uint handle, in RhiBufferDesc desc) =>
         JsCreateBuffer((int)handle, (int)desc.SizeBytes, (int)desc.Usage);
 
+    /// <summary>Destroys buffer.</summary>
     public void DestroyBuffer(uint handle) => JsDestroyBuffer((int)handle);
 
+    /// <summary>Performs the write buffer operation.</summary>
     public void WriteBuffer(uint handle, ReadOnlySpan<byte> data, ulong dstOffsetBytes)
     {
         if (data.IsEmpty) return;
@@ -32,14 +38,18 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
         JsWriteBuffer((int)handle, view, (int)dstOffsetBytes);
     }
 
+    /// <summary>Creates texture.</summary>
     public void CreateTexture(uint handle, in RhiTextureDesc desc) =>
         JsCreateTexture((int)handle, (int)desc.Width, (int)desc.Height, (int)desc.Format, (int)desc.Usage, (int)desc.MipLevels);
 
+    /// <summary>Destroys texture.</summary>
     public void DestroyTexture(uint handle) => JsDestroyTexture((int)handle);
 
+    /// <summary>Performs the write texture 2D operation.</summary>
     public void WriteTexture2D(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height)
         => WriteTextureMip(handle, rgbaPixels, width, height, 0);
 
+    /// <summary>Performs the write texture mip operation.</summary>
     public void WriteTextureMip(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel)
     {
         if (rgbaPixels.IsEmpty) return;
@@ -47,6 +57,7 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
         JsWriteTextureMip((int)handle, view, (int)width, (int)height, (int)mipLevel);
     }
 
+    /// <summary>Creates graphics pipeline.</summary>
     public void CreateGraphicsPipeline(uint handle, RhiGraphicsPipelineDesc desc)
     {
         string wgsl = desc.VertexShaderBytecode.Length > 0
@@ -137,6 +148,7 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
             (int)desc.Topology);
     }
 
+    /// <summary>Creates compute pipeline.</summary>
     public void CreateComputePipeline(uint handle, RhiComputePipelineDesc desc)
     {
         string wgsl = desc.ComputeShaderBytecode.Length > 0
@@ -181,13 +193,17 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
         return data;
     }
 
+    /// <summary>Destroys pipeline.</summary>
     public void DestroyPipeline(uint handle) => JsDestroyPipeline((int)handle);
 
+    /// <summary>Performs the configure surface operation.</summary>
     public void ConfigureSurface(string canvasId, uint width, uint height) =>
         JsConfigureSurface(canvasId, (int)width, (int)height);
 
+    /// <summary>Performs the begin frame operation.</summary>
     public void BeginFrame() => JsBeginFrame();
 
+    /// <summary>Performs the submit command stream operation.</summary>
     public void SubmitCommandStream(ReadOnlySpan<byte> commandStream)
     {
         if (commandStream.IsEmpty) return;
@@ -195,8 +211,10 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
         JsSubmitCommandStream(view);
     }
 
+    /// <summary>Performs the submit and present operation.</summary>
     public void SubmitAndPresent() => JsSubmitAndPresent();
 
+    /// <summary>Releases all resources used by this instance.</summary>
     public void Dispose() { }
 
     [JSImport("getAdapterName", "aibouWebGpu")]

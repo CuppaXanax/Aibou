@@ -60,11 +60,14 @@ internal static unsafe partial class XAudio2Native
     }
 
     [LibraryImport("ole32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     public static partial int CoInitializeEx(nint reserved, uint dwCoInit);
 
     [LibraryImport("ole32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     public static partial void CoUninitialize();
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1508:Avoid dead conditional code", Justification = "Unmanaged function pointer populates enginePtr via address-of (&).")]
     public static bool TryCreateXAudio2(out nint xaudio2, out nint libraryHandle)
     {
         xaudio2 = 0;

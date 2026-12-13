@@ -10,6 +10,7 @@ using StbImageSharp;
 
 namespace Aibou.Content;
 
+/// <summary>Represents content manager.</summary>
 public sealed class ContentManager : IContentManager, IEngineSubsystem
 {
     private readonly ContentSystemOptions _options;
@@ -34,8 +35,11 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
     private uint _nextId;
     private ulong _currentFrame;
 
+    /// <summary>Gets the name.</summary>
     public string Name => "Aibou.Content";
+    /// <summary>Gets the execution order.</summary>
     public int ExecutionOrder => -50;
+    /// <summary>Gets the loaded model count.</summary>
     public int LoadedModelCount => _models.Count;
     /// <summary>Color quantization applied when textures are registered.</summary>
     public RetroTexturePolicy RetroTexturePolicy
@@ -44,6 +48,7 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         set => _options.RetroTexturePolicy = value;
     }
 
+    /// <summary>Initializes a new instance of <see cref="ContentManager"/>.</summary>
     public ContentManager(ContentSystemOptions options, MemoryBudgetTracker budgets)
     {
         _options = options;
@@ -53,7 +58,9 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         _importers.Add(new GltfVrmAssetImporter());
     }
 
+    /// <summary>Registers provider.</summary>
     public void RegisterProvider(IContentProvider provider) => _providers.Insert(0, provider);
+    /// <summary>Registers importer.</summary>
     public void RegisterImporter(IAssetImporter importer) => _importers.Insert(0, importer);
 
     /// <summary>
@@ -68,6 +75,7 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         }
     }
 
+    /// <summary>Performs the load material async operation.</summary>
     public async Task<AssetHandle<AibouMaterial>> LoadMaterialAsync(string uri, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(uri);
@@ -152,7 +160,7 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
             return relativeUri;
 
         string normalizedBase = baseUri.Replace('\\', '/');
-        int lastSlash = normalizedBase.LastIndexOf('/');
+        int lastSlash = normalizedBase.LastIndexOf('/', StringComparison.Ordinal);
         if (lastSlash < 0)
             return relativeUri.Replace('\\', '/');
 
@@ -180,19 +188,23 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         return prefix + string.Join('/', segments);
     }
 
+    /// <summary>Performs the initialize operation.</summary>
     public void Initialize(IAibouServiceProvider services)
     {
         foreach (var p in services.GetServices<IContentProvider>()) RegisterProvider(p);
         foreach (var imp in services.GetServices<IAssetImporter>()) RegisterImporter(imp);
     }
 
+    /// <summary>Performs the tick operation.</summary>
     public void Tick(FrameContext context)
     {
         _currentFrame = context.FrameIndex;
     }
 
+    /// <summary>Performs the shutdown operation.</summary>
     public void Shutdown() { }
 
+    /// <summary>Performs the load model async operation.</summary>
     public async Task<AssetHandle<AibouModel>> LoadModelAsync(string uri, CancellationToken cancellationToken = default)
     {
         if (_uriCache.TryGetValue(uri, out var existing) && _models.ContainsKey(existing.Id))
@@ -276,6 +288,7 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         return handle;
     }
 
+    /// <summary>Registers mesh.</summary>
     public AssetHandle<AibouMesh> RegisterMesh(AibouMesh mesh)
     {
         uint id = Interlocked.Increment(ref _nextId);
@@ -285,6 +298,7 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         return new AssetHandle<AibouMesh>(id);
     }
 
+    /// <summary>Registers material.</summary>
     public AssetHandle<AibouMaterial> RegisterMaterial(AibouMaterial material)
     {
         uint id = Interlocked.Increment(ref _nextId);
@@ -306,6 +320,7 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         return new AssetHandle<AibouMaterial>(id);
     }
 
+    /// <summary>Registers texture.</summary>
     public AssetHandle<AibouTexture> RegisterTexture(AibouTexture texture)
     {
         if (RetroTexturePolicy != RetroTexturePolicy.None)
@@ -331,6 +346,7 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         return new AssetHandle<AibouSkeleton>(id);
     }
 
+    /// <summary>Attempts to get model.</summary>
     public bool TryGetModel(AssetHandle<AibouModel> handle, out AibouModel? model)
     {
         if (_models.TryGetValue(handle.Id, out model))
@@ -341,16 +357,23 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         return false;
     }
 
+    /// <summary>Attempts to get mesh.</summary>
     public bool TryGetMesh(AssetHandle<AibouMesh> handle, out AibouMesh? mesh) => _meshes.TryGetValue(handle.Id, out mesh);
+    /// <summary>Attempts to get material.</summary>
     public bool TryGetMaterial(AssetHandle<AibouMaterial> handle, out AibouMaterial? material) => _materials.TryGetValue(handle.Id, out material);
     /// <inheritdoc />
     public bool TryGetMaterialFallback(AssetHandle<AibouMaterial> handle, out MaterialFallbackParameters parameters) =>
         _materialFallbacks.TryGetValue(handle.Id, out parameters);
+    /// <summary>Attempts to get texture.</summary>
     public bool TryGetTexture(AssetHandle<AibouTexture> handle, out AibouTexture? texture) => _textures.TryGetValue(handle.Id, out texture);
+    /// <summary>Attempts to get skeleton.</summary>
     public bool TryGetSkeleton(AssetHandle<AibouSkeleton> handle, out AibouSkeleton? skeleton) => _skeletons.TryGetValue(handle.Id, out skeleton);
+    /// <summary>Attempts to get animation clip.</summary>
     public bool TryGetAnimationClip(AssetHandle<AibouAnimationClip> handle, out AibouAnimationClip? clip) => _clips.TryGetValue(handle.Id, out clip);
+    /// <summary>Attempts to dequeue upload.</summary>
     public bool TryDequeueUpload(out GpuUploadTicket ticket) => _uploadQueue.TryDequeue(out ticket);
 
+    /// <summary>Performs the evict unused operation.</summary>
     public int EvictUnused(long targetBytesToFree)
     {
         long freed = 0;
@@ -374,6 +397,7 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         return evicted;
     }
 
+    /// <summary>Releases all resources used by this instance.</summary>
     public void Dispose()
     {
         _models.Clear();

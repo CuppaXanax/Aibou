@@ -1,9 +1,12 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Aibou.Rendering.Materials;
 
 /// <summary>
 /// Optional per-material NPR rendering features encoded in draw constants.
 /// </summary>
 [System.Flags]
+[SuppressMessage("Usage", "CA2217:Do not mark enums with FlagsAttribute", Justification = "IlmLayoutMask reserves a 2-bit bitfield alongside single-bit feature flags.")]
 public enum MaterialDrawFlags : uint
 {
     /// <summary>

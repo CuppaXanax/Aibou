@@ -2,4 +2,13 @@ using System.Runtime.InteropServices;
 
 namespace Aibou.Rhi;
 
-public readonly record struct RhiFenceHandle(uint Value) { public bool IsValid => Value != 0; public static RhiFenceHandle Invalid => default; }
+/// <summary>Represents an opaque RHI GPU fence handle.</summary>
+/// <param name="Value">The underlying non-zero handle identifier.</param>
+public readonly record struct RhiFenceHandle(uint Value)
+{
+    /// <summary>Gets a value indicating whether this handle refers to a valid fence.</summary>
+    public bool IsValid => Value != 0;
+
+    /// <summary>Gets the invalid sentinel handle.</summary>
+    public static RhiFenceHandle Invalid => default;
+}

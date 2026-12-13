@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Aibou.Shaders;
 
 /// <summary>
@@ -27,6 +29,7 @@ namespace Aibou.Shaders;
 /// </code>
 /// </example>
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
+[SuppressMessage("Design", "CA1019:Define accessors for attribute arguments", Justification = "Name intentionally supports both positional and named attribute syntax.")]
 public sealed class AibouShaderAttribute : Attribute
 {
     /// <summary>

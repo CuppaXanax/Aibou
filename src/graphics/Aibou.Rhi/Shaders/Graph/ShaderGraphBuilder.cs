@@ -418,6 +418,7 @@ public sealed class ShaderGraphBuilder
     /// </summary>
     /// <param name="thickness">The normalized film thickness (1 corresponds to roughly 1000 nanometers).</param>
     /// <param name="cosTheta">The cosine of the angle between the normal and the view direction.</param>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "Fluent ShaderGraphBuilder instance API.")]
     public Expr<Vector3> ThinFilm(Expr<float> thickness, Expr<float> cosTheta) =>
         Binary<float, float, Vector3>(ShaderNodeKind.ThinFilm, thickness, cosTheta);
 

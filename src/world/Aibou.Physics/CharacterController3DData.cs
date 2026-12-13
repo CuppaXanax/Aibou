@@ -7,13 +7,20 @@ namespace Aibou.Physics;
 /// </summary>
 public struct CharacterController3DData
 {
+    /// <summary>The character.</summary>
     public PhysicsCharacterHandle Character;
+    /// <summary>The desired velocity.</summary>
     public Vector3 DesiredVelocity;
+    /// <summary>The ground state.</summary>
     public CharacterGroundState GroundState;
+    /// <summary>The previous position.</summary>
     public Vector3 PreviousPosition;
+    /// <summary>The current position.</summary>
     public Vector3 CurrentPosition;
+    /// <summary>The has previous pose.</summary>
     public byte HasPreviousPose;
 
+    /// <summary>Initializes a new instance of <see cref="CharacterController3DData"/>.</summary>
     public CharacterController3DData(PhysicsCharacterHandle character, Vector3 initialPosition)
     {
         Character = character;

@@ -20,9 +20,11 @@ public readonly record struct RigidBody2DDesc(
     bool IsBullet = false,
     ulong UserData = 0)
 {
+    /// <summary>Performs the dynamic circle operation.</summary>
     public static RigidBody2DDesc DynamicCircle(Vector2 position, float radius, float restitution = 0.2f) =>
         new(ColliderShape2D.Circle(radius), BodyMotionType.Dynamic, position, 0f, 1.0f, 0.5f, restitution);
 
+    /// <summary>Performs the static box operation.</summary>
     public static RigidBody2DDesc StaticBox(Vector2 position, Vector2 halfExtents) =>
         new(ColliderShape2D.Box(halfExtents), BodyMotionType.Static, position);
 }

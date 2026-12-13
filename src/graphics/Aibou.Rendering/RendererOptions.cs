@@ -13,8 +13,11 @@ namespace Aibou.Rendering;
 /// </summary>
 public sealed class RendererOptions
 {
+    /// <summary>Gets or sets the strategy.</summary>
     public RenderStrategy Strategy { get; set; } = RenderStrategy.Hybrid;
+    /// <summary>Gets or sets the width.</summary>
     public uint Width { get; set; } = 1280;
+    /// <summary>Gets or sets the height.</summary>
     public uint Height { get; set; } = 720;
 
     /// <summary>Optional low-resolution 3D render target width; zero uses the backbuffer width.</summary>
@@ -118,7 +121,9 @@ public sealed class RendererOptions
     /// </summary>
     public LightingDebugView DebugView { get; set; } = LightingDebugView.None;
 
+    /// <summary>Gets or sets the enable temporal jitter.</summary>
     public bool EnableTemporalJitter { get; set; } = true;
+    /// <summary>Gets or sets the use default 3D passes.</summary>
     public bool UseDefault3DPasses { get; set; } = true;
 
     /// <summary>

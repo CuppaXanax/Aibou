@@ -9,9 +9,12 @@ namespace Aibou.Content.VirtualGeometry;
 /// </summary>
 public static class ClusterDagBuilder
 {
+    /// <summary>The constant max cluster triangles value.</summary>
     public const int MaxClusterTriangles = 124;
+    /// <summary>The constant group size value.</summary>
     public const int GroupSize = 4;
 
+    /// <summary>Performs the build operation.</summary>
     public static VirtualGeometryMesh Build(AibouMesh sourceMesh, int maxLevels = 4)
     {
         var vertices = sourceMesh.Vertices;

@@ -1,0 +1,13 @@
+#nullable enable
+Aibou.Levels.Collider2DFeature
+Aibou.Levels.Collider2DFeature.ApplyAsync(Aibou.World.Entity entity, Aibou.Levels.LevelEntityDesc! desc, Aibou.Levels.LevelLoadContext! context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Aibou.Levels.Collider2DFeature.Collider2DFeature() -> void
+Aibou.Levels.Collider2DFeature.Handles(Aibou.Levels.LevelEntityDesc! desc) -> bool
+Aibou.Levels.Collider2DFeature.Order.get -> int
+Aibou.Levels.Collider3DFeature
+Aibou.Levels.Collider3DFeature.ApplyAsync(Aibou.World.Entity entity, Aibou.Levels.LevelEntityDesc! desc, Aibou.Levels.LevelLoadContext! context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Aibou.Levels.Collider3DFeature.Collider3DFeature() -> void
+Aibou.Levels.Collider3DFeature.Handles(Aibou.Levels.LevelEntityDesc! desc) -> bool
+Aibou.Levels.Collider3DFeature.Order.get -> int
+Aibou.Levels.LevelPhysicsExtensions
+static Aibou.Levels.LevelPhysicsExtensions.AddPhysicsFeatures(this Aibou.Levels.LevelLoader! loader) -> Aibou.Levels.LevelLoader!

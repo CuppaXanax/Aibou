@@ -7,7 +7,7 @@ namespace Aibou.Rhi.Shaders.Graph;
 /// Describes a named parameter exposed by a <see cref="ShaderGraph"/> together with its resolved material binding.
 /// </summary>
 /// <remarks>
-/// Numeric parameters are stored in the 16 per-material custom scalars (<see cref="MaterialCustomArray"/>). Vector parameters
+/// Numeric parameters are stored in the 16 per-material custom scalars (<c>MaterialCustomArray</c>). Vector parameters
 /// occupy a whole four-component row so that they can be updated as a single <see cref="Vector4"/>. Texture parameters bind one
 /// of the eight material texture slots.
 /// </remarks>

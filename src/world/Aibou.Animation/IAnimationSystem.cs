@@ -8,16 +8,23 @@ using Aibou.Core.Math;
 
 namespace Aibou.Animation;
 
+/// <summary>Defines the contract for animation system operations.</summary>
 public interface IAnimationSystem : IDeformationProvider
 {
+    /// <summary>Creates instance.</summary>
     DeformationHandle CreateInstance(AssetHandle<AibouSkeleton> skeletonHandle, int morphTargetCount = 0, float baseBoundRadius = 1.0f);
+    /// <summary>Destroys instance.</summary>
     void DestroyInstance(DeformationHandle handle);
+    /// <summary>Performs the play clip operation.</summary>
     void PlayClip(DeformationHandle handle, AssetHandle<AibouAnimationClip> clipHandle, bool loop = true, float blendDurationSeconds = 0.0f);
     /// <summary>Overrides a primary joint's local pose after animation sampling.</summary>
     void SetJointLocalOverride(DeformationHandle handle, int jointIndex, Aibou.Core.Math.Transform local);
     /// <summary>Clears local pose overrides for a character.</summary>
     void ClearJointLocalOverrides(DeformationHandle handle);
+    /// <summary>Sets the morph weight override.</summary>
     void SetMorphWeightOverride(DeformationHandle handle, int morphIndex, float weight);
+    /// <summary>Clears morph overrides.</summary>
     void ClearMorphOverrides(DeformationHandle handle);
+    /// <summary>Gets the active instance count.</summary>
     int ActiveInstanceCount { get; }
 }

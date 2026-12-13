@@ -1,0 +1,539 @@
+#nullable enable
+Aibou.Content.AssetHandle<T>
+Aibou.Content.AssetHandle<T>.AssetHandle() -> void
+Aibou.Content.AssetHandle<T>.AssetHandle(uint id, uint generation = 1) -> void
+Aibou.Content.AssetHandle<T>.Equals(Aibou.Content.AssetHandle<T> other) -> bool
+Aibou.Content.AssetHandle<T>.IsValid.get -> bool
+Aibou.Content.AssetLoadState
+Aibou.Content.AssetLoadState.Evicted = 4 -> Aibou.Content.AssetLoadState
+Aibou.Content.AssetLoadState.Failed = 3 -> Aibou.Content.AssetLoadState
+Aibou.Content.AssetLoadState.Loaded = 2 -> Aibou.Content.AssetLoadState
+Aibou.Content.AssetLoadState.Loading = 1 -> Aibou.Content.AssetLoadState
+Aibou.Content.AssetLoadState.Unloaded = 0 -> Aibou.Content.AssetLoadState
+Aibou.Content.Assets.AibouAnimationClip
+Aibou.Content.Assets.AibouAnimationClip.AibouAnimationClip() -> void
+Aibou.Content.Assets.AibouAnimationClip.DurationSeconds.get -> float
+Aibou.Content.Assets.AibouAnimationClip.DurationSeconds.init -> void
+Aibou.Content.Assets.AibouAnimationClip.JointChannels.get -> Aibou.Content.Assets.JointAnimationChannel![]!
+Aibou.Content.Assets.AibouAnimationClip.JointChannels.init -> void
+Aibou.Content.Assets.AibouAnimationClip.MorphChannels.get -> Aibou.Content.Assets.MorphAnimationChannel![]!
+Aibou.Content.Assets.AibouAnimationClip.MorphChannels.init -> void
+Aibou.Content.Assets.AibouAnimationClip.Name.get -> string!
+Aibou.Content.Assets.AibouAnimationClip.Name.init -> void
+Aibou.Content.Assets.AibouMaterial
+Aibou.Content.Assets.AibouMaterial.AibouMaterial() -> void
+Aibou.Content.Assets.AibouMaterial.AlphaCutoff.get -> float
+Aibou.Content.Assets.AibouMaterial.AlphaCutoff.init -> void
+Aibou.Content.Assets.AibouMaterial.BlendMode.get -> Aibou.Content.Assets.MaterialBlendMode
+Aibou.Content.Assets.AibouMaterial.BlendMode.init -> void
+Aibou.Content.Assets.AibouMaterial.CullMode.get -> Aibou.Content.Assets.MaterialCullMode?
+Aibou.Content.Assets.AibouMaterial.CullMode.init -> void
+Aibou.Content.Assets.AibouMaterial.DoubleSided.get -> bool
+Aibou.Content.Assets.AibouMaterial.DoubleSided.init -> void
+Aibou.Content.Assets.AibouMaterial.FeatureOverrides.get -> string![]?
+Aibou.Content.Assets.AibouMaterial.FeatureOverrides.init -> void
+Aibou.Content.Assets.AibouMaterial.GetScalar(string! name, float defaultValue = 0) -> float
+Aibou.Content.Assets.AibouMaterial.GetTexture(string! name) -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouTexture!>
+Aibou.Content.Assets.AibouMaterial.GetVector(string! name, System.Numerics.Vector4 defaultValue = default(System.Numerics.Vector4)) -> System.Numerics.Vector4
+Aibou.Content.Assets.AibouMaterial.Name.get -> string!
+Aibou.Content.Assets.AibouMaterial.Name.init -> void
+Aibou.Content.Assets.AibouMaterial.Scalars.get -> System.Collections.Generic.Dictionary<string!, float>!
+Aibou.Content.Assets.AibouMaterial.Scalars.init -> void
+Aibou.Content.Assets.AibouMaterial.SetScalar(string! name, float value) -> void
+Aibou.Content.Assets.AibouMaterial.SetTexture(string! name, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouTexture!> value) -> void
+Aibou.Content.Assets.AibouMaterial.SetVector(string! name, System.Numerics.Vector4 value) -> void
+Aibou.Content.Assets.AibouMaterial.ShaderTemplate.get -> string?
+Aibou.Content.Assets.AibouMaterial.ShaderTemplate.init -> void
+Aibou.Content.Assets.AibouMaterial.ShadingModel.get -> Aibou.Content.Assets.MaterialShadingModel
+Aibou.Content.Assets.AibouMaterial.ShadingModel.init -> void
+Aibou.Content.Assets.AibouMaterial.Textures.get -> System.Collections.Generic.Dictionary<string!, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouTexture!>>!
+Aibou.Content.Assets.AibouMaterial.Textures.init -> void
+Aibou.Content.Assets.AibouMaterial.Vectors.get -> System.Collections.Generic.Dictionary<string!, System.Numerics.Vector4>!
+Aibou.Content.Assets.AibouMaterial.Vectors.init -> void
+Aibou.Content.Assets.AibouMesh
+Aibou.Content.Assets.AibouMesh.AibouMesh() -> void
+Aibou.Content.Assets.AibouMesh.Bounds.get -> Aibou.Core.Math.BoundingBox
+Aibou.Content.Assets.AibouMesh.Bounds.init -> void
+Aibou.Content.Assets.AibouMesh.EstimatedCpuBytes.get -> long
+Aibou.Content.Assets.AibouMesh.HeadBoneIndex.get -> int
+Aibou.Content.Assets.AibouMesh.HeadBoneIndex.set -> void
+Aibou.Content.Assets.AibouMesh.Indices.get -> uint[]!
+Aibou.Content.Assets.AibouMesh.Indices.init -> void
+Aibou.Content.Assets.AibouMesh.Lods.get -> Aibou.Content.Assets.MeshLod![]!
+Aibou.Content.Assets.AibouMesh.Lods.init -> void
+Aibou.Content.Assets.AibouMesh.MorphTargets.get -> Aibou.Content.Assets.AibouMorphTarget![]!
+Aibou.Content.Assets.AibouMesh.MorphTargets.init -> void
+Aibou.Content.Assets.AibouMesh.Name.get -> string!
+Aibou.Content.Assets.AibouMesh.Name.init -> void
+Aibou.Content.Assets.AibouMesh.Vertices.get -> Aibou.Content.Assets.AibouVertex[]!
+Aibou.Content.Assets.AibouMesh.Vertices.init -> void
+Aibou.Content.Assets.AibouModel
+Aibou.Content.Assets.AibouModel.AibouModel() -> void
+Aibou.Content.Assets.AibouModel.Animations.get -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouAnimationClip!>[]!
+Aibou.Content.Assets.AibouModel.Animations.init -> void
+Aibou.Content.Assets.AibouModel.Bounds.get -> Aibou.Core.Math.BoundingBox
+Aibou.Content.Assets.AibouModel.Bounds.init -> void
+Aibou.Content.Assets.AibouModel.ExpressionMorphMap.get -> System.Collections.Generic.Dictionary<string!, int>!
+Aibou.Content.Assets.AibouModel.ExpressionMorphMap.init -> void
+Aibou.Content.Assets.AibouModel.Materials.get -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!>[]!
+Aibou.Content.Assets.AibouModel.Materials.init -> void
+Aibou.Content.Assets.AibouModel.Meshes.get -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMesh!>[]!
+Aibou.Content.Assets.AibouModel.Meshes.init -> void
+Aibou.Content.Assets.AibouModel.Name.get -> string!
+Aibou.Content.Assets.AibouModel.Name.init -> void
+Aibou.Content.Assets.AibouModel.Primitives.get -> Aibou.Content.Assets.ModelPrimitiveBinding[]!
+Aibou.Content.Assets.AibouModel.Primitives.init -> void
+Aibou.Content.Assets.AibouModel.Skeleton.get -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouSkeleton!>
+Aibou.Content.Assets.AibouModel.Skeleton.init -> void
+Aibou.Content.Assets.AibouModel.SourceUri.get -> string!
+Aibou.Content.Assets.AibouModel.SourceUri.init -> void
+Aibou.Content.Assets.AibouMorphTarget
+Aibou.Content.Assets.AibouMorphTarget.AibouMorphTarget() -> void
+Aibou.Content.Assets.AibouMorphTarget.Name.get -> string!
+Aibou.Content.Assets.AibouMorphTarget.Name.init -> void
+Aibou.Content.Assets.AibouMorphTarget.NormalDeltas.get -> System.Numerics.Vector3[]!
+Aibou.Content.Assets.AibouMorphTarget.NormalDeltas.init -> void
+Aibou.Content.Assets.AibouMorphTarget.PositionDeltas.get -> System.Numerics.Vector3[]!
+Aibou.Content.Assets.AibouMorphTarget.PositionDeltas.init -> void
+Aibou.Content.Assets.AibouSkeleton
+Aibou.Content.Assets.AibouSkeleton.AibouSkeleton() -> void
+Aibou.Content.Assets.AibouSkeleton.HeadBoneIndex.get -> int
+Aibou.Content.Assets.AibouSkeleton.HeadBoneIndex.init -> void
+Aibou.Content.Assets.AibouSkeleton.Joints.get -> Aibou.Content.Assets.SkeletonJoint![]!
+Aibou.Content.Assets.AibouSkeleton.Joints.init -> void
+Aibou.Content.Assets.AibouSkeleton.Name.get -> string!
+Aibou.Content.Assets.AibouSkeleton.Name.init -> void
+Aibou.Content.Assets.AibouTexture
+Aibou.Content.Assets.AibouTexture.AibouTexture() -> void
+Aibou.Content.Assets.AibouTexture.AlphaCoverageCutoff.get -> float
+Aibou.Content.Assets.AibouTexture.AlphaCoverageCutoff.set -> void
+Aibou.Content.Assets.AibouTexture.EstimatedBytes.get -> long
+Aibou.Content.Assets.AibouTexture.GenerateMips.get -> bool
+Aibou.Content.Assets.AibouTexture.GenerateMips.set -> void
+Aibou.Content.Assets.AibouTexture.Height.get -> uint
+Aibou.Content.Assets.AibouTexture.Height.init -> void
+Aibou.Content.Assets.AibouTexture.IsSrgb.get -> bool
+Aibou.Content.Assets.AibouTexture.IsSrgb.set -> void
+Aibou.Content.Assets.AibouTexture.Name.get -> string!
+Aibou.Content.Assets.AibouTexture.Name.init -> void
+Aibou.Content.Assets.AibouTexture.PreserveAlphaCoverage.get -> bool
+Aibou.Content.Assets.AibouTexture.PreserveAlphaCoverage.set -> void
+Aibou.Content.Assets.AibouTexture.RgbaPixels.get -> byte[]!
+Aibou.Content.Assets.AibouTexture.RgbaPixels.init -> void
+Aibou.Content.Assets.AibouTexture.Width.get -> uint
+Aibou.Content.Assets.AibouTexture.Width.init -> void
+Aibou.Content.Assets.AibouVertex
+Aibou.Content.Assets.AibouVertex.AibouVertex() -> void
+Aibou.Content.Assets.AibouVertex.BoneIndex0 -> uint
+Aibou.Content.Assets.AibouVertex.BoneIndex1 -> uint
+Aibou.Content.Assets.AibouVertex.BoneIndex2 -> uint
+Aibou.Content.Assets.AibouVertex.BoneIndex3 -> uint
+Aibou.Content.Assets.AibouVertex.BoneWeights -> System.Numerics.Vector4
+Aibou.Content.Assets.AibouVertex.Color -> System.Numerics.Vector4
+Aibou.Content.Assets.AibouVertex.Normal -> System.Numerics.Vector3
+Aibou.Content.Assets.AibouVertex.Position -> System.Numerics.Vector3
+Aibou.Content.Assets.AibouVertex.Tangent -> System.Numerics.Vector4
+Aibou.Content.Assets.AibouVertex.TexCoord -> System.Numerics.Vector2
+Aibou.Content.Assets.AibouVertex.TexCoord1 -> System.Numerics.Vector2
+Aibou.Content.Assets.JointAnimationChannel
+Aibou.Content.Assets.JointAnimationChannel.JointAnimationChannel() -> void
+Aibou.Content.Assets.JointAnimationChannel.JointIndex.get -> int
+Aibou.Content.Assets.JointAnimationChannel.JointIndex.init -> void
+Aibou.Content.Assets.JointAnimationChannel.Rotations.get -> System.Numerics.Quaternion[]?
+Aibou.Content.Assets.JointAnimationChannel.Rotations.init -> void
+Aibou.Content.Assets.JointAnimationChannel.Scales.get -> System.Numerics.Vector3[]?
+Aibou.Content.Assets.JointAnimationChannel.Scales.init -> void
+Aibou.Content.Assets.JointAnimationChannel.Times.get -> float[]!
+Aibou.Content.Assets.JointAnimationChannel.Times.init -> void
+Aibou.Content.Assets.JointAnimationChannel.Translations.get -> System.Numerics.Vector3[]?
+Aibou.Content.Assets.JointAnimationChannel.Translations.init -> void
+Aibou.Content.Assets.MaterialBlendMode
+Aibou.Content.Assets.MaterialBlendMode.Additive = 2 -> Aibou.Content.Assets.MaterialBlendMode
+Aibou.Content.Assets.MaterialBlendMode.AlphaBlend = 1 -> Aibou.Content.Assets.MaterialBlendMode
+Aibou.Content.Assets.MaterialBlendMode.Opaque = 0 -> Aibou.Content.Assets.MaterialBlendMode
+Aibou.Content.Assets.MaterialCullMode
+Aibou.Content.Assets.MaterialCullMode.Back = 1 -> Aibou.Content.Assets.MaterialCullMode
+Aibou.Content.Assets.MaterialCullMode.Front = 2 -> Aibou.Content.Assets.MaterialCullMode
+Aibou.Content.Assets.MaterialCullMode.None = 0 -> Aibou.Content.Assets.MaterialCullMode
+Aibou.Content.Assets.MaterialFallbackParameters
+Aibou.Content.Assets.MaterialFallbackParameters.AlphaCutoff.get -> float
+Aibou.Content.Assets.MaterialFallbackParameters.AlphaCutoff.init -> void
+Aibou.Content.Assets.MaterialFallbackParameters.BaseColor.get -> System.Numerics.Vector4
+Aibou.Content.Assets.MaterialFallbackParameters.BaseColor.init -> void
+Aibou.Content.Assets.MaterialFallbackParameters.MaterialFallbackParameters() -> void
+Aibou.Content.Assets.MaterialFallbackParameters.MaterialParams.get -> System.Numerics.Vector4
+Aibou.Content.Assets.MaterialFallbackParameters.MaterialParams.init -> void
+Aibou.Content.Assets.MaterialFallbackParameters.MToonParams.get -> System.Numerics.Vector2
+Aibou.Content.Assets.MaterialFallbackParameters.MToonParams.init -> void
+Aibou.Content.Assets.MaterialFallbackParameters.RimColor.get -> System.Numerics.Vector4
+Aibou.Content.Assets.MaterialFallbackParameters.RimColor.init -> void
+Aibou.Content.Assets.MaterialFallbackParameters.ShadeColor.get -> System.Numerics.Vector4
+Aibou.Content.Assets.MaterialFallbackParameters.ShadeColor.init -> void
+Aibou.Content.Assets.MaterialParameterNames
+Aibou.Content.Assets.MaterialShadingModel
+Aibou.Content.Assets.MaterialShadingModel.Custom = 3 -> Aibou.Content.Assets.MaterialShadingModel
+Aibou.Content.Assets.MaterialShadingModel.MToon = 1 -> Aibou.Content.Assets.MaterialShadingModel
+Aibou.Content.Assets.MaterialShadingModel.PbrMetallicRoughness = 0 -> Aibou.Content.Assets.MaterialShadingModel
+Aibou.Content.Assets.MaterialShadingModel.Unlit = 2 -> Aibou.Content.Assets.MaterialShadingModel
+Aibou.Content.Assets.MeshletCluster
+Aibou.Content.Assets.MeshletCluster.Bounds -> Aibou.Core.Math.BoundingSphere
+Aibou.Content.Assets.MeshletCluster.ConeAxis -> System.Numerics.Vector3
+Aibou.Content.Assets.MeshletCluster.ConeCutoff -> float
+Aibou.Content.Assets.MeshletCluster.MeshletCluster() -> void
+Aibou.Content.Assets.MeshletCluster.ParentError -> float
+Aibou.Content.Assets.MeshletCluster.TriangleCount -> uint
+Aibou.Content.Assets.MeshletCluster.TriangleOffset -> uint
+Aibou.Content.Assets.MeshletCluster.VertexCount -> uint
+Aibou.Content.Assets.MeshletCluster.VertexOffset -> uint
+Aibou.Content.Assets.MeshLod
+Aibou.Content.Assets.MeshLod.IndexCount.get -> uint
+Aibou.Content.Assets.MeshLod.IndexCount.init -> void
+Aibou.Content.Assets.MeshLod.IndexOffset.get -> uint
+Aibou.Content.Assets.MeshLod.IndexOffset.init -> void
+Aibou.Content.Assets.MeshLod.LodIndex.get -> int
+Aibou.Content.Assets.MeshLod.LodIndex.init -> void
+Aibou.Content.Assets.MeshLod.MaxScreenSpaceError.get -> float
+Aibou.Content.Assets.MeshLod.MaxScreenSpaceError.init -> void
+Aibou.Content.Assets.MeshLod.Meshlets.get -> Aibou.Content.Assets.MeshletCluster[]!
+Aibou.Content.Assets.MeshLod.Meshlets.init -> void
+Aibou.Content.Assets.MeshLod.MeshLod() -> void
+Aibou.Content.Assets.ModelPrimitiveBinding
+Aibou.Content.Assets.ModelPrimitiveBinding.Material.get -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!>
+Aibou.Content.Assets.ModelPrimitiveBinding.Material.init -> void
+Aibou.Content.Assets.ModelPrimitiveBinding.Mesh.get -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMesh!>
+Aibou.Content.Assets.ModelPrimitiveBinding.Mesh.init -> void
+Aibou.Content.Assets.ModelPrimitiveBinding.ModelPrimitiveBinding() -> void
+Aibou.Content.Assets.ModelPrimitiveBinding.ModelPrimitiveBinding(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMesh!> Mesh, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> Material) -> void
+Aibou.Content.Assets.MorphAnimationChannel
+Aibou.Content.Assets.MorphAnimationChannel.MorphAnimationChannel() -> void
+Aibou.Content.Assets.MorphAnimationChannel.MorphTargetIndex.get -> int
+Aibou.Content.Assets.MorphAnimationChannel.MorphTargetIndex.init -> void
+Aibou.Content.Assets.MorphAnimationChannel.Times.get -> float[]!
+Aibou.Content.Assets.MorphAnimationChannel.Times.init -> void
+Aibou.Content.Assets.MorphAnimationChannel.Weights.get -> float[]!
+Aibou.Content.Assets.MorphAnimationChannel.Weights.init -> void
+Aibou.Content.Assets.SkeletonJoint
+Aibou.Content.Assets.SkeletonJoint.HumanoidBoneName.get -> string?
+Aibou.Content.Assets.SkeletonJoint.HumanoidBoneName.init -> void
+Aibou.Content.Assets.SkeletonJoint.InverseBindMatrix.get -> System.Numerics.Matrix4x4
+Aibou.Content.Assets.SkeletonJoint.InverseBindMatrix.init -> void
+Aibou.Content.Assets.SkeletonJoint.Name.get -> string!
+Aibou.Content.Assets.SkeletonJoint.Name.init -> void
+Aibou.Content.Assets.SkeletonJoint.ParentIndex.get -> int
+Aibou.Content.Assets.SkeletonJoint.ParentIndex.init -> void
+Aibou.Content.Assets.SkeletonJoint.PrimaryJointIndex.get -> int
+Aibou.Content.Assets.SkeletonJoint.PrimaryJointIndex.init -> void
+Aibou.Content.Assets.SkeletonJoint.RestLocalTransform.get -> Aibou.Core.Math.Transform
+Aibou.Content.Assets.SkeletonJoint.RestLocalTransform.init -> void
+Aibou.Content.Assets.SkeletonJoint.SkeletonJoint() -> void
+Aibou.Content.ContentHostExtensions
+Aibou.Content.ContentManager
+Aibou.Content.ContentManager.ContentManager(Aibou.Content.ContentSystemOptions! options, Aibou.Core.Memory.MemoryBudgetTracker! budgets) -> void
+Aibou.Content.ContentManager.Dispose() -> void
+Aibou.Content.ContentManager.EvictUnused(long targetBytesToFree) -> int
+Aibou.Content.ContentManager.ExecutionOrder.get -> int
+Aibou.Content.ContentManager.Initialize(Aibou.Core.Hosting.IAibouServiceProvider! services) -> void
+Aibou.Content.ContentManager.LoadedModelCount.get -> int
+Aibou.Content.ContentManager.LoadMaterialAsync(string! uri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!>>!
+Aibou.Content.ContentManager.LoadModelAsync(string! uri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouModel!>>!
+Aibou.Content.ContentManager.LoadTextureAsync(string! uri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouTexture!>>!
+Aibou.Content.ContentManager.Name.get -> string!
+Aibou.Content.ContentManager.RegisterImporter(Aibou.Content.Importers.IAssetImporter! importer) -> void
+Aibou.Content.ContentManager.RegisterMaterial(Aibou.Content.Assets.AibouMaterial! material) -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!>
+Aibou.Content.ContentManager.RegisterMaterialTemplateName(string! templateName) -> void
+Aibou.Content.ContentManager.RegisterMesh(Aibou.Content.Assets.AibouMesh! mesh) -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMesh!>
+Aibou.Content.ContentManager.RegisterProvider(Aibou.Content.IContentProvider! provider) -> void
+Aibou.Content.ContentManager.RegisterSkeleton(Aibou.Content.Assets.AibouSkeleton! skeleton) -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouSkeleton!>
+Aibou.Content.ContentManager.RegisterTexture(Aibou.Content.Assets.AibouTexture! texture) -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouTexture!>
+Aibou.Content.ContentManager.RetroTexturePolicy.get -> Aibou.Content.RetroTexturePolicy
+Aibou.Content.ContentManager.RetroTexturePolicy.set -> void
+Aibou.Content.ContentManager.Shutdown() -> void
+Aibou.Content.ContentManager.Tick(Aibou.Core.Hosting.FrameContext! context) -> void
+Aibou.Content.ContentManager.TryDequeueUpload(out Aibou.Content.GpuUploadTicket ticket) -> bool
+Aibou.Content.ContentManager.TryGetAnimationClip(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouAnimationClip!> handle, out Aibou.Content.Assets.AibouAnimationClip? clip) -> bool
+Aibou.Content.ContentManager.TryGetMaterial(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> handle, out Aibou.Content.Assets.AibouMaterial? material) -> bool
+Aibou.Content.ContentManager.TryGetMaterialFallback(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> handle, out Aibou.Content.Assets.MaterialFallbackParameters parameters) -> bool
+Aibou.Content.ContentManager.TryGetMesh(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMesh!> handle, out Aibou.Content.Assets.AibouMesh? mesh) -> bool
+Aibou.Content.ContentManager.TryGetModel(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouModel!> handle, out Aibou.Content.Assets.AibouModel? model) -> bool
+Aibou.Content.ContentManager.TryGetSkeleton(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouSkeleton!> handle, out Aibou.Content.Assets.AibouSkeleton? skeleton) -> bool
+Aibou.Content.ContentManager.TryGetTexture(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouTexture!> handle, out Aibou.Content.Assets.AibouTexture? texture) -> bool
+Aibou.Content.ContentSystemOptions
+Aibou.Content.ContentSystemOptions.CacheBudgetBytes.get -> long
+Aibou.Content.ContentSystemOptions.CacheBudgetBytes.set -> void
+Aibou.Content.ContentSystemOptions.ContentRoot.get -> string!
+Aibou.Content.ContentSystemOptions.ContentRoot.set -> void
+Aibou.Content.ContentSystemOptions.ContentSystemOptions() -> void
+Aibou.Content.ContentSystemOptions.RetroTexturePolicy.get -> Aibou.Content.RetroTexturePolicy
+Aibou.Content.ContentSystemOptions.RetroTexturePolicy.set -> void
+Aibou.Content.FileSystemContentProvider
+Aibou.Content.FileSystemContentProvider.CanHandle(string! uri) -> bool
+Aibou.Content.FileSystemContentProvider.FileSystemContentProvider(string? rootDirectory = null) -> void
+Aibou.Content.FileSystemContentProvider.Name.get -> string!
+Aibou.Content.FileSystemContentProvider.OpenReadAsync(string! uri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.IO.Stream!>!
+Aibou.Content.GeometryPreprocessor
+Aibou.Content.GpuUploadTicket
+Aibou.Content.GpuUploadTicket.AssetId.get -> uint
+Aibou.Content.GpuUploadTicket.AssetId.init -> void
+Aibou.Content.GpuUploadTicket.AssetKind.get -> string!
+Aibou.Content.GpuUploadTicket.AssetKind.init -> void
+Aibou.Content.GpuUploadTicket.GpuUploadTicket() -> void
+Aibou.Content.GpuUploadTicket.GpuUploadTicket(uint AssetId, string! AssetKind) -> void
+Aibou.Content.IContentManager
+Aibou.Content.IContentManager.EvictUnused(long targetBytesToFree) -> int
+Aibou.Content.IContentManager.LoadedModelCount.get -> int
+Aibou.Content.IContentManager.LoadMaterialAsync(string! uri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!>>!
+Aibou.Content.IContentManager.LoadModelAsync(string! uri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouModel!>>!
+Aibou.Content.IContentManager.LoadTextureAsync(string! uri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouTexture!>>!
+Aibou.Content.IContentManager.RegisterMaterial(Aibou.Content.Assets.AibouMaterial! material) -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!>
+Aibou.Content.IContentManager.RegisterMesh(Aibou.Content.Assets.AibouMesh! mesh) -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMesh!>
+Aibou.Content.IContentManager.RegisterTexture(Aibou.Content.Assets.AibouTexture! texture) -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouTexture!>
+Aibou.Content.IContentManager.TryDequeueUpload(out Aibou.Content.GpuUploadTicket ticket) -> bool
+Aibou.Content.IContentManager.TryGetAnimationClip(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouAnimationClip!> handle, out Aibou.Content.Assets.AibouAnimationClip? clip) -> bool
+Aibou.Content.IContentManager.TryGetMaterial(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> handle, out Aibou.Content.Assets.AibouMaterial? material) -> bool
+Aibou.Content.IContentManager.TryGetMaterialFallback(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> handle, out Aibou.Content.Assets.MaterialFallbackParameters parameters) -> bool
+Aibou.Content.IContentManager.TryGetMesh(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMesh!> handle, out Aibou.Content.Assets.AibouMesh? mesh) -> bool
+Aibou.Content.IContentManager.TryGetModel(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouModel!> handle, out Aibou.Content.Assets.AibouModel? model) -> bool
+Aibou.Content.IContentManager.TryGetSkeleton(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouSkeleton!> handle, out Aibou.Content.Assets.AibouSkeleton? skeleton) -> bool
+Aibou.Content.IContentManager.TryGetTexture(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouTexture!> handle, out Aibou.Content.Assets.AibouTexture? texture) -> bool
+Aibou.Content.IContentProvider
+Aibou.Content.IContentProvider.CanHandle(string! uri) -> bool
+Aibou.Content.IContentProvider.Name.get -> string!
+Aibou.Content.IContentProvider.OpenReadAsync(string! uri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.IO.Stream!>!
+Aibou.Content.Importers.AibouModelPackage
+Aibou.Content.Importers.AibouModelPackage.AibouModelPackage() -> void
+Aibou.Content.Importers.AibouModelPackage.Animations.get -> System.Collections.Generic.List<Aibou.Content.Assets.AibouAnimationClip!>!
+Aibou.Content.Importers.AibouModelPackage.ExpressionMorphMap.get -> System.Collections.Generic.Dictionary<string!, int>!
+Aibou.Content.Importers.AibouModelPackage.Materials.get -> System.Collections.Generic.List<Aibou.Content.Assets.AibouMaterial!>!
+Aibou.Content.Importers.AibouModelPackage.MaterialTextureIndices.get -> System.Collections.Generic.List<System.Collections.Generic.Dictionary<string!, int>!>!
+Aibou.Content.Importers.AibouModelPackage.Meshes.get -> System.Collections.Generic.List<Aibou.Content.Assets.AibouMesh!>!
+Aibou.Content.Importers.AibouModelPackage.MeshMaterialIndices.get -> System.Collections.Generic.List<int>!
+Aibou.Content.Importers.AibouModelPackage.Name.get -> string!
+Aibou.Content.Importers.AibouModelPackage.Name.init -> void
+Aibou.Content.Importers.AibouModelPackage.Skeleton.get -> Aibou.Content.Assets.AibouSkeleton?
+Aibou.Content.Importers.AibouModelPackage.Skeleton.set -> void
+Aibou.Content.Importers.AibouModelPackage.Textures.get -> System.Collections.Generic.List<Aibou.Content.Assets.AibouTexture!>!
+Aibou.Content.Importers.GltfVrmAssetImporter
+Aibou.Content.Importers.GltfVrmAssetImporter.CanImport(string! uri) -> bool
+Aibou.Content.Importers.GltfVrmAssetImporter.GltfVrmAssetImporter() -> void
+Aibou.Content.Importers.GltfVrmAssetImporter.ImportModelAsync(string! uri, System.IO.Stream! stream, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Content.Importers.AibouModelPackage!>!
+Aibou.Content.Importers.GltfVrmAssetImporter.Name.get -> string!
+Aibou.Content.Importers.IAssetImporter
+Aibou.Content.Importers.IAssetImporter.CanImport(string! uri) -> bool
+Aibou.Content.Importers.IAssetImporter.ImportModelAsync(string! uri, System.IO.Stream! stream, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Content.Importers.AibouModelPackage!>!
+Aibou.Content.Importers.IAssetImporter.Name.get -> string!
+Aibou.Content.Importers.SampleAssetGenerator
+Aibou.Content.Materials.MaterialAssetDto
+Aibou.Content.Materials.MaterialAssetDto.AlphaCutoff.get -> float
+Aibou.Content.Materials.MaterialAssetDto.AlphaCutoff.set -> void
+Aibou.Content.Materials.MaterialAssetDto.Blend.get -> Aibou.Content.Assets.MaterialBlendMode
+Aibou.Content.Materials.MaterialAssetDto.Blend.set -> void
+Aibou.Content.Materials.MaterialAssetDto.Cull.get -> Aibou.Content.Assets.MaterialCullMode?
+Aibou.Content.Materials.MaterialAssetDto.Cull.set -> void
+Aibou.Content.Materials.MaterialAssetDto.Custom.get -> System.Collections.Generic.Dictionary<string!, float>?
+Aibou.Content.Materials.MaterialAssetDto.Custom.set -> void
+Aibou.Content.Materials.MaterialAssetDto.Features.get -> string![]?
+Aibou.Content.Materials.MaterialAssetDto.Features.set -> void
+Aibou.Content.Materials.MaterialAssetDto.MaterialAssetDto() -> void
+Aibou.Content.Materials.MaterialAssetDto.Name.get -> string?
+Aibou.Content.Materials.MaterialAssetDto.Name.set -> void
+Aibou.Content.Materials.MaterialAssetDto.Params.get -> Aibou.Content.Materials.MaterialParamsDto?
+Aibou.Content.Materials.MaterialAssetDto.Params.set -> void
+Aibou.Content.Materials.MaterialAssetDto.Scalars.get -> System.Collections.Generic.Dictionary<string!, float>?
+Aibou.Content.Materials.MaterialAssetDto.Scalars.set -> void
+Aibou.Content.Materials.MaterialAssetDto.Template.get -> string?
+Aibou.Content.Materials.MaterialAssetDto.Template.set -> void
+Aibou.Content.Materials.MaterialAssetDto.Textures.get -> System.Collections.Generic.Dictionary<string!, string!>?
+Aibou.Content.Materials.MaterialAssetDto.Textures.set -> void
+Aibou.Content.Materials.MaterialAssetDto.Vectors.get -> System.Collections.Generic.Dictionary<string!, float[]!>?
+Aibou.Content.Materials.MaterialAssetDto.Vectors.set -> void
+Aibou.Content.Materials.MaterialAssetDto.Version.get -> int
+Aibou.Content.Materials.MaterialAssetDto.Version.set -> void
+Aibou.Content.Materials.MaterialAssetValidator
+Aibou.Content.Materials.MaterialJsonContext
+~Aibou.Content.Materials.MaterialJsonContext.DictionaryStringSingle.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.Dictionary<string, float>>
+~Aibou.Content.Materials.MaterialJsonContext.DictionaryStringSingleArray.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.Dictionary<string, float[]>>
+~Aibou.Content.Materials.MaterialJsonContext.DictionaryStringString.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.Dictionary<string, string>>
+~Aibou.Content.Materials.MaterialJsonContext.Int32.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<int>
+~Aibou.Content.Materials.MaterialJsonContext.MaterialAssetDto.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Aibou.Content.Materials.MaterialAssetDto>
+~Aibou.Content.Materials.MaterialJsonContext.MaterialBlendMode.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Aibou.Content.Assets.MaterialBlendMode>
+~Aibou.Content.Materials.MaterialJsonContext.MaterialCullMode.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Aibou.Content.Assets.MaterialCullMode>
+Aibou.Content.Materials.MaterialJsonContext.MaterialJsonContext() -> void
+Aibou.Content.Materials.MaterialJsonContext.MaterialJsonContext(System.Text.Json.JsonSerializerOptions! options) -> void
+~Aibou.Content.Materials.MaterialJsonContext.MaterialParamsDto.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Aibou.Content.Materials.MaterialParamsDto>
+~Aibou.Content.Materials.MaterialJsonContext.NullableMaterialCullMode.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Aibou.Content.Assets.MaterialCullMode?>
+~Aibou.Content.Materials.MaterialJsonContext.NullableSingle.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<float?>
+~Aibou.Content.Materials.MaterialJsonContext.Single.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<float>
+~Aibou.Content.Materials.MaterialJsonContext.SingleArray.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<float[]>
+~Aibou.Content.Materials.MaterialJsonContext.String.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<string>
+~Aibou.Content.Materials.MaterialJsonContext.StringArray.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<string[]>
+override Aibou.Content.Materials.MaterialJsonContext.GetTypeInfo(System.Type! type) -> System.Text.Json.Serialization.Metadata.JsonTypeInfo?
+static Aibou.Content.Materials.MaterialJsonContext.Default.get -> Aibou.Content.Materials.MaterialJsonContext!
+Aibou.Content.Materials.MaterialParamsDto
+Aibou.Content.Materials.MaterialParamsDto.BaseColor.get -> float[]?
+Aibou.Content.Materials.MaterialParamsDto.BaseColor.set -> void
+Aibou.Content.Materials.MaterialParamsDto.Emissive.get -> float[]?
+Aibou.Content.Materials.MaterialParamsDto.Emissive.set -> void
+Aibou.Content.Materials.MaterialParamsDto.EmissiveStrength.get -> float?
+Aibou.Content.Materials.MaterialParamsDto.EmissiveStrength.set -> void
+Aibou.Content.Materials.MaterialParamsDto.MaterialParamsDto() -> void
+Aibou.Content.Materials.MaterialParamsDto.Metallic.get -> float?
+Aibou.Content.Materials.MaterialParamsDto.Metallic.set -> void
+Aibou.Content.Materials.MaterialParamsDto.NormalScale.get -> float?
+Aibou.Content.Materials.MaterialParamsDto.NormalScale.set -> void
+Aibou.Content.Materials.MaterialParamsDto.OcclusionStrength.get -> float?
+Aibou.Content.Materials.MaterialParamsDto.OcclusionStrength.set -> void
+Aibou.Content.Materials.MaterialParamsDto.OutlineWidth.get -> float?
+Aibou.Content.Materials.MaterialParamsDto.OutlineWidth.set -> void
+Aibou.Content.Materials.MaterialParamsDto.RimColor.get -> float[]?
+Aibou.Content.Materials.MaterialParamsDto.RimColor.set -> void
+Aibou.Content.Materials.MaterialParamsDto.RimPower.get -> float?
+Aibou.Content.Materials.MaterialParamsDto.RimPower.set -> void
+Aibou.Content.Materials.MaterialParamsDto.Roughness.get -> float?
+Aibou.Content.Materials.MaterialParamsDto.Roughness.set -> void
+Aibou.Content.Materials.MaterialParamsDto.ShadeColor.get -> float[]?
+Aibou.Content.Materials.MaterialParamsDto.ShadeColor.set -> void
+Aibou.Content.Materials.MaterialParamsDto.ShadeShift.get -> float?
+Aibou.Content.Materials.MaterialParamsDto.ShadeShift.set -> void
+Aibou.Content.Materials.MaterialParamsDto.Toony.get -> float?
+Aibou.Content.Materials.MaterialParamsDto.Toony.set -> void
+Aibou.Content.Pak.AibouPakArchive
+Aibou.Content.Pak.AibouPakArchive.Contains(string! path) -> bool
+Aibou.Content.Pak.AibouPakArchive.Dispose() -> void
+Aibou.Content.Pak.AibouPakArchive.EntryCount.get -> int
+Aibou.Content.Pak.AibouPakArchive.OpenReadStream(string! path) -> System.IO.Stream!
+Aibou.Content.Pak.AibouPakArchive.Paths.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Aibou.Content.Pak.AibouPakArchive.ReadBytes(string! path) -> byte[]!
+Aibou.Content.Pak.AibouPakArchive.TryGetEntry(string! path, out Aibou.Content.Pak.PakEntry entry) -> bool
+Aibou.Content.Pak.PakContentProvider
+Aibou.Content.Pak.PakContentProvider.CanHandle(string! uri) -> bool
+Aibou.Content.Pak.PakContentProvider.Dispose() -> void
+Aibou.Content.Pak.PakContentProvider.Name.get -> string!
+Aibou.Content.Pak.PakContentProvider.OpenReadAsync(string! uri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.IO.Stream!>!
+Aibou.Content.Pak.PakContentProvider.PakContentProvider(Aibou.Content.Pak.AibouPakArchive! archive) -> void
+Aibou.Content.Pak.PakEntry
+Aibou.Content.Pak.PakEntry.CompressedSize.get -> int
+Aibou.Content.Pak.PakEntry.CompressedSize.init -> void
+Aibou.Content.Pak.PakEntry.IsCompressed.get -> bool
+Aibou.Content.Pak.PakEntry.IsCompressed.init -> void
+Aibou.Content.Pak.PakEntry.Offset.get -> long
+Aibou.Content.Pak.PakEntry.Offset.init -> void
+Aibou.Content.Pak.PakEntry.PakEntry() -> void
+Aibou.Content.Pak.PakEntry.PakEntry(string! Path, long Offset, int CompressedSize, int UncompressedSize, bool IsCompressed) -> void
+Aibou.Content.Pak.PakEntry.Path.get -> string!
+Aibou.Content.Pak.PakEntry.Path.init -> void
+Aibou.Content.Pak.PakEntry.UncompressedSize.get -> int
+Aibou.Content.Pak.PakEntry.UncompressedSize.init -> void
+Aibou.Content.RetroTexturePolicy
+Aibou.Content.RetroTexturePolicy.None = 0 -> Aibou.Content.RetroTexturePolicy
+Aibou.Content.RetroTexturePolicy.Rgb555 = 1 -> Aibou.Content.RetroTexturePolicy
+Aibou.Content.RetroTexturePolicy.Rgb555Dithered = 2 -> Aibou.Content.RetroTexturePolicy
+Aibou.Content.RetroTexturePolicy.Rgb555NoMips = 4 -> Aibou.Content.RetroTexturePolicy
+Aibou.Content.RetroTexturePolicy.Rgb555Stp1BitAlpha = 3 -> Aibou.Content.RetroTexturePolicy
+Aibou.Content.RetroTexturePolicy.Rgb555Stp1BitAlphaNoMips = 5 -> Aibou.Content.RetroTexturePolicy
+Aibou.Content.RetroTextureQuantizer
+Aibou.Content.Serialization.AibouBinaryCodec
+Aibou.Content.VirtualGeometry.ClusterDagBuilder
+Aibou.Content.VirtualGeometry.VirtualClusterNode
+Aibou.Content.VirtualGeometry.VirtualClusterNode.BoundsCenter -> System.Numerics.Vector3
+Aibou.Content.VirtualGeometry.VirtualClusterNode.BoundsRadius -> float
+Aibou.Content.VirtualGeometry.VirtualClusterNode.GroupId -> uint
+Aibou.Content.VirtualGeometry.VirtualClusterNode.IndexOffset -> uint
+Aibou.Content.VirtualGeometry.VirtualClusterNode.LodLevel -> uint
+Aibou.Content.VirtualGeometry.VirtualClusterNode.MaterialSlot -> uint
+Aibou.Content.VirtualGeometry.VirtualClusterNode.ParentBoundsCenter -> System.Numerics.Vector3
+Aibou.Content.VirtualGeometry.VirtualClusterNode.ParentBoundsRadius -> float
+Aibou.Content.VirtualGeometry.VirtualClusterNode.ParentError -> float
+Aibou.Content.VirtualGeometry.VirtualClusterNode.Reserved -> uint
+Aibou.Content.VirtualGeometry.VirtualClusterNode.SelfError -> float
+Aibou.Content.VirtualGeometry.VirtualClusterNode.TriangleCount -> uint
+Aibou.Content.VirtualGeometry.VirtualClusterNode.VirtualClusterNode() -> void
+Aibou.Content.VirtualGeometry.VirtualGeometryMesh
+Aibou.Content.VirtualGeometry.VirtualGeometryMesh.Bounds.get -> Aibou.Core.Math.BoundingBox
+Aibou.Content.VirtualGeometry.VirtualGeometryMesh.Bounds.init -> void
+Aibou.Content.VirtualGeometry.VirtualGeometryMesh.Clusters.get -> Aibou.Content.VirtualGeometry.VirtualClusterNode[]!
+Aibou.Content.VirtualGeometry.VirtualGeometryMesh.Clusters.init -> void
+Aibou.Content.VirtualGeometry.VirtualGeometryMesh.Indices.get -> uint[]!
+Aibou.Content.VirtualGeometry.VirtualGeometryMesh.Indices.init -> void
+Aibou.Content.VirtualGeometry.VirtualGeometryMesh.MaxLodLevel.get -> int
+Aibou.Content.VirtualGeometry.VirtualGeometryMesh.MaxLodLevel.init -> void
+Aibou.Content.VirtualGeometry.VirtualGeometryMesh.Name.get -> string!
+Aibou.Content.VirtualGeometry.VirtualGeometryMesh.Name.init -> void
+Aibou.Content.VirtualGeometry.VirtualGeometryMesh.Vertices.get -> Aibou.Content.Assets.AibouVertex[]!
+Aibou.Content.VirtualGeometry.VirtualGeometryMesh.Vertices.init -> void
+Aibou.Content.VirtualGeometry.VirtualGeometryMesh.VirtualGeometryMesh() -> void
+Aibou.Content.VirtualGeometry.VirtualGeometryPage
+Aibou.Content.VirtualGeometry.VirtualGeometryPage.ClusterCount.get -> uint
+Aibou.Content.VirtualGeometry.VirtualGeometryPage.ClusterCount.init -> void
+Aibou.Content.VirtualGeometry.VirtualGeometryPage.FirstCluster.get -> uint
+Aibou.Content.VirtualGeometry.VirtualGeometryPage.FirstCluster.init -> void
+Aibou.Content.VirtualGeometry.VirtualGeometryPage.IndexByteCount.get -> uint
+Aibou.Content.VirtualGeometry.VirtualGeometryPage.IndexByteCount.init -> void
+Aibou.Content.VirtualGeometry.VirtualGeometryPage.IsRootPage.get -> bool
+Aibou.Content.VirtualGeometry.VirtualGeometryPage.IsRootPage.init -> void
+Aibou.Content.VirtualGeometry.VirtualGeometryPage.LodLevel.get -> uint
+Aibou.Content.VirtualGeometry.VirtualGeometryPage.LodLevel.init -> void
+Aibou.Content.VirtualGeometry.VirtualGeometryPage.PageId.get -> uint
+Aibou.Content.VirtualGeometry.VirtualGeometryPage.PageId.init -> void
+Aibou.Content.VirtualGeometry.VirtualGeometryPage.VirtualGeometryPage() -> void
+Aibou.Content.VirtualGeometry.VirtualGeometryPageTable
+Aibou.Content.VirtualGeometry.VirtualGeometryPageTable.ChildPagesByPage.get -> uint[]![]!
+Aibou.Content.VirtualGeometry.VirtualGeometryPageTable.Pages.get -> Aibou.Content.VirtualGeometry.VirtualGeometryPage[]!
+Aibou.Content.VirtualGeometry.VirtualGeometryPageTable.ParentPageByPage.get -> uint[]!
+Aibou.Content.VirtualGeometry.VirtualGeometryPageTable.RootPageCount.get -> int
+const Aibou.Content.Assets.MaterialParameterNames.BaseColor = "baseColor" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.Custom0 = "custom0" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.Custom1 = "custom1" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.Emissive = "emissive" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.EmissiveStrength = "emissiveStrength" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.Ilm = "ilm" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.Metallic = "metallic" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.MetalRough = "metalRough" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.Normal = "normal" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.NormalScale = "normalScale" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.OcclusionStrength = "occlusionStrength" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.OutlineWidth = "outlineWidth" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.Ramp = "ramp" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.RimColor = "rimColor" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.RimPower = "rimPower" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.Roughness = "roughness" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.SdfFace = "sdfFace" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.ShadeColor = "shadeColor" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.ShadeShift = "shadeShift" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.Toony = "toony" -> string!
+const Aibou.Content.GeometryPreprocessor.MaxMeshletTriangles = 124 -> int
+const Aibou.Content.Pak.AibouPakArchive.FormatVersion = 1 -> ushort
+const Aibou.Content.Serialization.AibouBinaryCodec.CurrentSchemaVersion = 1 -> ushort
+const Aibou.Content.VirtualGeometry.ClusterDagBuilder.GroupSize = 4 -> int
+const Aibou.Content.VirtualGeometry.ClusterDagBuilder.MaxClusterTriangles = 124 -> int
+const Aibou.Content.VirtualGeometry.VirtualGeometryPageTable.DefaultClustersPerPage = 64 -> int
+override Aibou.Content.AssetHandle<T>.Equals(object? obj) -> bool
+override Aibou.Content.AssetHandle<T>.GetHashCode() -> int
+override Aibou.Content.AssetHandle<T>.ToString() -> string!
+readonly Aibou.Content.AssetHandle<T>.Generation -> uint
+readonly Aibou.Content.AssetHandle<T>.Id -> uint
+static Aibou.Content.AssetHandle<T>.Invalid.get -> Aibou.Content.AssetHandle<T>
+static Aibou.Content.AssetHandle<T>.operator !=(Aibou.Content.AssetHandle<T> a, Aibou.Content.AssetHandle<T> b) -> bool
+static Aibou.Content.AssetHandle<T>.operator ==(Aibou.Content.AssetHandle<T> a, Aibou.Content.AssetHandle<T> b) -> bool
+static Aibou.Content.ContentHostExtensions.AddContentProvider<TProvider>(this Aibou.Core.Hosting.AibouHostBuilder! builder, System.Func<Aibou.Core.Hosting.IAibouServiceProvider!, TProvider!>! factory) -> Aibou.Core.Hosting.AibouHostBuilder!
+static Aibou.Content.ContentHostExtensions.AddContentSystem(this Aibou.Core.Hosting.AibouHostBuilder! builder, System.Action<Aibou.Content.ContentSystemOptions!>? configure = null) -> Aibou.Core.Hosting.AibouHostBuilder!
+static Aibou.Content.GeometryPreprocessor.BuildLodsAndMeshlets(string! name, Aibou.Content.Assets.AibouVertex[]! vertices, uint[]! lod0Indices, Aibou.Content.Assets.AibouMorphTarget![]? morphTargets = null) -> Aibou.Content.Assets.AibouMesh!
+static Aibou.Content.GeometryPreprocessor.ComputeSmoothedNormals(Aibou.Content.Assets.AibouMesh! mesh) -> System.Numerics.Vector3[]!
+static Aibou.Content.Importers.SampleAssetGenerator.GeneratePbrGltf2Glb() -> byte[]!
+static Aibou.Content.Importers.SampleAssetGenerator.GenerateVrm1HumanoidAvatar() -> byte[]!
+static Aibou.Content.Materials.MaterialAssetValidator.ToMaterial(Aibou.Content.Materials.MaterialAssetDto! dto, string! fallbackName) -> Aibou.Content.Assets.AibouMaterial!
+static Aibou.Content.Materials.MaterialAssetValidator.Validate(Aibou.Content.Materials.MaterialAssetDto! dto, System.Collections.Generic.IReadOnlySet<string!>? additionalTemplates = null) -> void
+static Aibou.Content.Pak.AibouPakArchive.Create(System.IO.Stream! output, System.Collections.Generic.IEnumerable<(string! Path, byte[]! Data)>! entries, bool compress = true) -> void
+static Aibou.Content.Pak.AibouPakArchive.Open(System.IO.Stream! stream, bool leaveOpen = false) -> Aibou.Content.Pak.AibouPakArchive!
+static Aibou.Content.Pak.AibouPakArchive.OpenFile(string! filePath) -> Aibou.Content.Pak.AibouPakArchive!
+static Aibou.Content.RetroTextureQuantizer.QuantizeRgb555(Aibou.Content.Assets.AibouTexture! texture, bool dither = false, bool oneBitAlpha = false) -> void
+static Aibou.Content.RetroTextureQuantizer.QuantizeRgb555(System.Span<byte> rgba8Pixels, bool dither = false, bool oneBitAlpha = false) -> void
+static Aibou.Content.RetroTextureQuantizer.QuantizeRgb555(System.Span<byte> rgba8Pixels, int width, bool dither = false, bool oneBitAlpha = false) -> void
+static Aibou.Content.Serialization.AibouBinaryCodec.ReadMaterial(System.IO.Stream! stream) -> Aibou.Content.Assets.AibouMaterial!
+static Aibou.Content.Serialization.AibouBinaryCodec.ReadMesh(System.IO.Stream! stream) -> Aibou.Content.Assets.AibouMesh!
+static Aibou.Content.Serialization.AibouBinaryCodec.ReadSkeleton(System.IO.Stream! stream) -> Aibou.Content.Assets.AibouSkeleton!
+static Aibou.Content.Serialization.AibouBinaryCodec.WriteMaterial(System.IO.Stream! stream, Aibou.Content.Assets.AibouMaterial! material) -> void
+static Aibou.Content.Serialization.AibouBinaryCodec.WriteMesh(System.IO.Stream! stream, Aibou.Content.Assets.AibouMesh! mesh) -> void
+static Aibou.Content.Serialization.AibouBinaryCodec.WriteSkeleton(System.IO.Stream! stream, Aibou.Content.Assets.AibouSkeleton! skeleton) -> void
+static Aibou.Content.VirtualGeometry.ClusterDagBuilder.Build(Aibou.Content.Assets.AibouMesh! sourceMesh, int maxLevels = 4) -> Aibou.Content.VirtualGeometry.VirtualGeometryMesh!
+static Aibou.Content.VirtualGeometry.ClusterDagBuilder.CountCutClusters(Aibou.Content.VirtualGeometry.VirtualGeometryMesh! mesh, float errorThreshold) -> int
+static Aibou.Content.VirtualGeometry.VirtualGeometryPageTable.Build(Aibou.Content.VirtualGeometry.VirtualGeometryMesh! mesh, int clustersPerPage = 64) -> Aibou.Content.VirtualGeometry.VirtualGeometryPageTable!

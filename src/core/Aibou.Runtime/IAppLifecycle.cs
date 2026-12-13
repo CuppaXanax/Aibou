@@ -5,7 +5,10 @@ namespace Aibou.Runtime;
 /// </summary>
 public interface IAppLifecycle
 {
+    /// <summary>Gets the state.</summary>
     AppLifecycleState State { get; }
+    /// <summary>Occurs when state changed is raised.</summary>
     event Action<AppLifecycleState, AppLifecycleState>? StateChanged;
+    /// <summary>Performs the transition to operation.</summary>
     void TransitionTo(AppLifecycleState newState);
 }

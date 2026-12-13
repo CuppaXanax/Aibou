@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Aibou.Shaders;
 
 /// <summary>
@@ -6,6 +8,7 @@ namespace Aibou.Shaders;
 /// <remarks>
 /// The CPU implementation has no texel data: sampling returns 0 and depth comparisons return 1 (fully lit).
 /// </remarks>
+[SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "Shader DSL stub methods model GPU texture instance syntax for HLSL/WGSL translation.")]
 public readonly struct GpuDepthTexture2D
 {
     /// <summary>

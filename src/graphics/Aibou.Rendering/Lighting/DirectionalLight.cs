@@ -6,14 +6,21 @@ using Aibou.Core;
 
 namespace Aibou.Rendering;
 
+/// <summary>Represents directional light.</summary>
 public struct DirectionalLight
 {
+    /// <summary>The direction.</summary>
     public Vector3 Direction;
+    /// <summary>The color.</summary>
     public Vector3 Color;
+    /// <summary>The intensity.</summary>
     public float Intensity;
+    /// <summary>The casts shadows.</summary>
     public bool CastsShadows;
+    /// <summary>The light view projection.</summary>
     public Matrix4x4 LightViewProjection;
 
+    /// <summary>Creates default.</summary>
     public static DirectionalLight CreateDefault()
     {
         var dir = Vector3.Normalize(new Vector3(-0.55f, -0.8f, -0.45f));

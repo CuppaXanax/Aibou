@@ -10,6 +10,7 @@ public static class WebAudioHostExtensions
     /// <summary>
     /// Registers <see cref="WebAudioDevice"/> as the active <see cref="IAudioDevice"/> subsystem.
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "Device ownership transfers to AibouHost via AddSingleton and AddSubsystem.")]
     public static AibouHostBuilder UseWebAudio(
         this AibouHostBuilder builder,
         IWebAudioBridge? bridge = null,

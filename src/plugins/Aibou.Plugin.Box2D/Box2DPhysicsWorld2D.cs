@@ -34,8 +34,10 @@ public sealed class Box2DPhysicsWorld2D : IPhysicsWorld2D
 
     private bool _disposed;
 
+    /// <summary>Gets the body count.</summary>
     public int BodyCount => _bodyCount;
 
+    /// <summary>The gravity.</summary>
     public Vector2 Gravity
     {
         get
@@ -46,6 +48,7 @@ public sealed class Box2DPhysicsWorld2D : IPhysicsWorld2D
         set => b2World_SetGravity(_worldId, new B2Vec2(value.X, value.Y));
     }
 
+    /// <summary>Initializes a new instance of <see cref="Box2DPhysicsWorld2D"/>.</summary>
     public Box2DPhysicsWorld2D(Vector2? gravity = null)
     {
         for (int i = 0; i < InitialSlotCapacity; i++)
@@ -61,6 +64,7 @@ public sealed class Box2DPhysicsWorld2D : IPhysicsWorld2D
         _worldId = b2CreateWorld(in def);
     }
 
+    /// <summary>Creates body.</summary>
     public PhysicsBodyHandle CreateBody(in RigidBody2DDesc desc)
     {
         int slot = AllocateSlot();
@@ -119,6 +123,7 @@ public sealed class Box2DPhysicsWorld2D : IPhysicsWorld2D
         return handle;
     }
 
+    /// <summary>Destroys body.</summary>
     public void DestroyBody(PhysicsBodyHandle handle)
     {
         if (!TryResolveSlot(handle, out int slot))
@@ -140,6 +145,7 @@ public sealed class Box2DPhysicsWorld2D : IPhysicsWorld2D
         }
     }
 
+    /// <summary>Gets the position.</summary>
     public Vector2 GetPosition(PhysicsBodyHandle handle)
     {
         int slot = ResolveSlotOrThrow(handle);
@@ -147,6 +153,7 @@ public sealed class Box2DPhysicsWorld2D : IPhysicsWorld2D
         return new Vector2(p.X, p.Y);
     }
 
+    /// <summary>Gets the angle.</summary>
     public float GetAngle(PhysicsBodyHandle handle)
     {
         int slot = ResolveSlotOrThrow(handle);
@@ -154,12 +161,14 @@ public sealed class Box2DPhysicsWorld2D : IPhysicsWorld2D
         return b2Rot_GetAngle(r);
     }
 
+    /// <summary>Sets the transform.</summary>
     public void SetTransform(PhysicsBodyHandle handle, Vector2 position, float angleRadians)
     {
         int slot = ResolveSlotOrThrow(handle);
         b2Body_SetTransform(_bodyIds[slot], new B2Vec2(position.X, position.Y), b2MakeRot(angleRadians));
     }
 
+    /// <summary>Performs the move kinematic operation.</summary>
     public void MoveKinematic(PhysicsBodyHandle handle, Vector2 targetPosition, float targetAngleRadians, float deltaTimeSeconds)
     {
         if (!TryResolveSlot(handle, out int slot) || deltaTimeSeconds <= 0f)
@@ -169,6 +178,7 @@ public sealed class Box2DPhysicsWorld2D : IPhysicsWorld2D
         b2Body_SetTargetTransform(_bodyIds[slot], in target, deltaTimeSeconds, wake: true);
     }
 
+    /// <summary>Gets the linear velocity.</summary>
     public Vector2 GetLinearVelocity(PhysicsBodyHandle handle)
     {
         int slot = ResolveSlotOrThrow(handle);
@@ -176,21 +186,25 @@ public sealed class Box2DPhysicsWorld2D : IPhysicsWorld2D
         return new Vector2(v.X, v.Y);
     }
 
+    /// <summary>Sets the linear velocity.</summary>
     public void SetLinearVelocity(PhysicsBodyHandle handle, Vector2 velocity)
     {
         int slot = ResolveSlotOrThrow(handle);
         b2Body_SetLinearVelocity(_bodyIds[slot], new B2Vec2(velocity.X, velocity.Y));
     }
 
+    /// <summary>Performs the apply impulse operation.</summary>
     public void ApplyImpulse(PhysicsBodyHandle handle, Vector2 impulse)
     {
         int slot = ResolveSlotOrThrow(handle);
         b2Body_ApplyLinearImpulseToCenter(_bodyIds[slot], new B2Vec2(impulse.X, impulse.Y), wake: true);
     }
 
+    /// <summary>Gets the user data.</summary>
     public ulong GetUserData(PhysicsBodyHandle handle) =>
         TryResolveSlot(handle, out int slot) ? _userData[slot] : 0;
 
+    /// <summary>Attempts to raycast.</summary>
     public bool TryRaycast(Vector2 origin, Vector2 direction, float maxDistance, out RaycastHit2D hit)
     {
         Vector2 norm = Vector2.Normalize(direction);
@@ -216,6 +230,7 @@ public sealed class Box2DPhysicsWorld2D : IPhysicsWorld2D
         return false;
     }
 
+    /// <summary>Attempts to dequeue contact event.</summary>
     public bool TryDequeueContactEvent(out ContactEvent2D evt)
     {
         if (_eventCount == 0)
@@ -230,6 +245,7 @@ public sealed class Box2DPhysicsWorld2D : IPhysicsWorld2D
         return true;
     }
 
+    /// <summary>Performs the drain contact events operation.</summary>
     public void DrainContactEvents()
     {
         _eventHead = 0;
@@ -237,6 +253,7 @@ public sealed class Box2DPhysicsWorld2D : IPhysicsWorld2D
         _eventCount = 0;
     }
 
+    /// <summary>Performs the step operation.</summary>
     public void Step(float deltaTimeSeconds)
     {
         if (deltaTimeSeconds <= 0f) return;
@@ -299,7 +316,7 @@ public sealed class Box2DPhysicsWorld2D : IPhysicsWorld2D
         _eventCount++;
     }
 
-    private PhysicsBodyHandle ResolveHandleFromShape(B2ShapeId shapeId)
+    private static PhysicsBodyHandle ResolveHandleFromShape(B2ShapeId shapeId)
     {
         if (!b2Shape_IsValid(shapeId))
             return PhysicsBodyHandle.Invalid;
@@ -365,6 +382,7 @@ public sealed class Box2DPhysicsWorld2D : IPhysicsWorld2D
         return slot;
     }
 
+    /// <summary>Releases all resources used by this instance.</summary>
     public void Dispose()
     {
         if (_disposed) return;

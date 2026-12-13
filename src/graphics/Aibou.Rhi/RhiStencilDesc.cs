@@ -5,12 +5,19 @@ namespace Aibou.Rhi;
 /// </summary>
 public readonly record struct RhiStencilDesc
 {
+    /// <summary>Gets or sets the enabled.</summary>
     public bool Enabled { get; init; }
+    /// <summary>Gets or sets the read mask.</summary>
     public byte ReadMask { get; init; }
+    /// <summary>Gets or sets the write mask.</summary>
     public byte WriteMask { get; init; }
+    /// <summary>Gets or sets the compare.</summary>
     public RhiCompareFunc Compare { get; init; }
+    /// <summary>Gets or sets the pass op.</summary>
     public RhiStencilOp PassOp { get; init; }
+    /// <summary>Gets or sets the fail op.</summary>
     public RhiStencilOp FailOp { get; init; }
+    /// <summary>Gets or sets the depth fail op.</summary>
     public RhiStencilOp DepthFailOp { get; init; }
 
     /// <summary>

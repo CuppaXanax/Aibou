@@ -5,7 +5,10 @@ namespace Aibou.World;
 /// </summary>
 public interface IWorldSystem
 {
+    /// <summary>Gets the phase.</summary>
     TickPhase Phase { get; }
+    /// <summary>Gets the access.</summary>
     SystemAccessDescriptor? Access => null;
+    /// <summary>Performs the execute operation.</summary>
     void Execute(EntityWorld world, float deltaTime);
 }

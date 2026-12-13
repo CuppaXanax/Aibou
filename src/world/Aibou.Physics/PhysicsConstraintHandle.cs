@@ -5,6 +5,8 @@ namespace Aibou.Physics;
 /// </summary>
 public readonly record struct PhysicsConstraintHandle(ulong Value)
 {
+    /// <summary>Gets the invalid.</summary>
     public static PhysicsConstraintHandle Invalid => default;
+    /// <summary>Gets the is valid.</summary>
     public bool IsValid => Value != 0;
 }

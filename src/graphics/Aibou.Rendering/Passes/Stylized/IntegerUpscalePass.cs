@@ -52,6 +52,8 @@ public sealed class IntegerUpscalePass : IRenderPass, IDisposable
     /// <param name="letterboxColor">Color used for letterbox/pillarbox bars outside the centered integer-scaled viewport (default opaque black).</param>
     /// <param name="stage">Optional render pass stage (default <c>Overlay - 25</c>).</param>
     /// <param name="order">Optional ordering tie-breaker within <paramref name="stage"/>.</param>
+    /// <param name="targetWidth">Optional explicit destination width in pixels; <c>0</c> uses the renderer back-buffer width.</param>
+    /// <param name="targetHeight">Optional explicit destination height in pixels; <c>0</c> uses the renderer back-buffer height.</param>
     public IntegerUpscalePass(
         IRhiDevice device,
         string sourceTextureName,
@@ -102,14 +104,14 @@ public sealed class IntegerUpscalePass : IRenderPass, IDisposable
     }
 
     /// <inheritdoc />
-    public void Execute(RenderGraphContext ctx)
+    public void Execute(RenderGraphContext context)
     {
         if (_disposed) return;
 
-        RhiTextureHandle srcHandle = ctx.GetTexture(_source);
-        RhiTextureHandle dstHandle = ctx.GetTexture(_target);
-        uint targetW = _targetWidth > 0 ? _targetWidth : (ctx.Renderer?.Options.Width ?? 0);
-        uint targetH = _targetHeight > 0 ? _targetHeight : (ctx.Renderer?.Options.Height ?? 0);
+        RhiTextureHandle srcHandle = context.GetTexture(_source);
+        RhiTextureHandle dstHandle = context.GetTexture(_target);
+        uint targetW = _targetWidth > 0 ? _targetWidth : (context.Renderer?.Options.Width ?? 0);
+        uint targetH = _targetHeight > 0 ? _targetHeight : (context.Renderer?.Options.Height ?? 0);
         if (!srcHandle.IsValid || !dstHandle.IsValid || targetW == 0 || targetH == 0)
         {
             return;
@@ -125,7 +127,7 @@ public sealed class IntegerUpscalePass : IRenderPass, IDisposable
         uint offsetX = targetW > scaledW ? (targetW - scaledW) / 2u : 0u;
         uint offsetY = targetH > scaledH ? (targetH - scaledH) / 2u : 0u;
 
-        var cmd = ctx.CommandList;
+        var cmd = context.CommandList;
         _rtScratch[0] = dstHandle;
         cmd.SetRenderTargets(_rtScratch.AsSpan(0, 1));
         cmd.SetViewport(new RhiViewport(0, 0, targetW, targetH));

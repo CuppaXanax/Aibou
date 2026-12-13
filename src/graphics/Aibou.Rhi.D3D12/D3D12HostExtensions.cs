@@ -4,8 +4,10 @@ using Aibou.Rhi.Shaders.Graph;
 
 namespace Aibou.Rhi.D3D12;
 
+/// <summary>Represents d 3D 12h ost extensions.</summary>
 public static class D3D12HostExtensions
 {
+    /// <summary>Performs the use d 3D 12r hi operation.</summary>
     public static AibouHostBuilder UseD3D12Rhi(this AibouHostBuilder builder, Action<D3D12RhiOptions>? configure = null)
     {
         var options = new D3D12RhiOptions();

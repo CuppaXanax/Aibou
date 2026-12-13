@@ -2,4 +2,13 @@ using System.Runtime.InteropServices;
 
 namespace Aibou.Rhi;
 
-public readonly record struct RhiTextureHandle(uint Value) { public bool IsValid => Value != 0; public static RhiTextureHandle Invalid => default; }
+/// <summary>Represents an opaque RHI GPU texture handle.</summary>
+/// <param name="Value">The underlying non-zero handle identifier.</param>
+public readonly record struct RhiTextureHandle(uint Value)
+{
+    /// <summary>Gets a value indicating whether this handle refers to a valid texture.</summary>
+    public bool IsValid => Value != 0;
+
+    /// <summary>Gets the invalid sentinel handle.</summary>
+    public static RhiTextureHandle Invalid => default;
+}

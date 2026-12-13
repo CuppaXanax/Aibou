@@ -10,13 +10,18 @@ public sealed class WgslGraphEmitter : GraphEmitterBase
 {
     /// <summary>Gets the WGSL target language.</summary>
     public override ShaderTargetLanguage Language => ShaderTargetLanguage.Wgsl;
+    /// <inheritdoc />
     protected override string WhiteSample => "vec4<f32>(1.0, 1.0, 1.0, 1.0)";
+    /// <inheritdoc />
     protected override string SampleTexture(MaterialTextureSlotInfo metadata, string uv) =>
         $"{metadata.WgslSampleHelper}({uv})";
+    /// <inheritdoc />
     protected override string SampleThreePointTexture(MaterialTextureSlotInfo metadata, string sampler, string uv) =>
         $"SampleThreePoint({metadata.WgslBindingName}, {sampler}, {uv})";
+    /// <inheritdoc />
     protected override string TextureIndex(MaterialTextureSlotInfo metadata) => $"drawConst.{metadata.IndexFieldName}";
 
+    /// <inheritdoc />
     protected override void EmitMissingThreePoint(StringBuilder sb, in ShaderNode node, string name, string index, string fallback, string value)
     {
         AppendDeclaration(sb, name, node.ValueType, Language, isMutable: true).Append(fallback).Append(";\n");

@@ -1,0 +1,8 @@
+#nullable enable
+Aibou.Levels.LevelRenderingExtensions
+Aibou.Levels.ModelFeature
+Aibou.Levels.ModelFeature.ApplyAsync(Aibou.World.Entity entity, Aibou.Levels.LevelEntityDesc! desc, Aibou.Levels.LevelLoadContext! context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Aibou.Levels.ModelFeature.Handles(Aibou.Levels.LevelEntityDesc! desc) -> bool
+Aibou.Levels.ModelFeature.ModelFeature() -> void
+Aibou.Levels.ModelFeature.Order.get -> int
+static Aibou.Levels.LevelRenderingExtensions.AddModelFeature(this Aibou.Levels.LevelLoader! loader) -> Aibou.Levels.LevelLoader!

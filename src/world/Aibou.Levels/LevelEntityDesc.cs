@@ -29,7 +29,7 @@ public sealed partial class LevelEntityDesc
     public LevelTransformDesc? Transform { get; set; }
 
     /// <summary>
-    /// Gets or sets the optional model asset URI (such as a <c>.glb</c> resource) attached as <see cref="Aibou.World.Components.RenderModelData"/>.
+    /// Gets or sets the optional model asset URI (such as a <c>.glb</c> resource) attached as <c>RenderModelData</c>.
     /// </summary>
     public string? Model { get; set; }
 

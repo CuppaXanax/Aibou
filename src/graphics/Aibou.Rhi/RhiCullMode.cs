@@ -2,4 +2,15 @@ using System.Runtime.InteropServices;
 
 namespace Aibou.Rhi;
 
-public enum RhiCullMode : byte { None = 0, Front = 1, Back = 2 }
+/// <summary>Specifies RHI cull mode values.</summary>
+public enum RhiCullMode : byte
+{
+    /// <summary>Disable face culling.</summary>
+    None = 0,
+
+    /// <summary>Cull front-facing triangles.</summary>
+    Front = 1,
+
+    /// <summary>Cull back-facing triangles.</summary>
+    Back = 2
+}

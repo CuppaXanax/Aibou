@@ -1,0 +1,31 @@
+#nullable enable
+Aibou.World.Components.RenderModelData
+Aibou.World.Components.RenderModelData.LodBias -> float
+Aibou.World.Components.RenderModelData.Model -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouModel!>
+Aibou.World.Components.RenderModelData.RenderModelData() -> void
+Aibou.World.Components.SpriteRenderer2D
+Aibou.World.Components.SpriteRenderer2D.Flip -> Aibou.Rendering.Sprites.SpriteFlip
+Aibou.World.Components.SpriteRenderer2D.Origin -> System.Numerics.Vector2
+Aibou.World.Components.SpriteRenderer2D.Size -> System.Numerics.Vector2
+Aibou.World.Components.SpriteRenderer2D.SortLayer -> short
+Aibou.World.Components.SpriteRenderer2D.Source -> Aibou.Rendering.Sprites.IntRect
+Aibou.World.Components.SpriteRenderer2D.SpriteRenderer2D() -> void
+Aibou.World.Components.SpriteRenderer2D.Texture -> Aibou.Rendering.Sprites.SpriteTexture
+Aibou.World.Components.SpriteRenderer2D.Tint -> Aibou.Core.Math.Color4
+Aibou.World.EntityWorldAnimationExtensions
+Aibou.World.Systems.RenderSyncSystem
+Aibou.World.Systems.RenderSyncSystem.ConfigureAccess(Aibou.World.SystemAccessDescriptor! access) -> void
+Aibou.World.Systems.RenderSyncSystem.Execute(Aibou.World.EntityWorld! world, float deltaTime) -> void
+Aibou.World.Systems.RenderSyncSystem.Phase.get -> Aibou.World.TickPhase
+Aibou.World.Systems.RenderSyncSystem.RenderSyncSystem(Aibou.Rendering.RenderScene? sceneOverride = null) -> void
+Aibou.World.Systems.Sprite2DRenderSystem
+Aibou.World.Systems.Sprite2DRenderSystem.Access.get -> Aibou.World.SystemAccessDescriptor!
+Aibou.World.Systems.Sprite2DRenderSystem.Execute(Aibou.World.EntityWorld! world, float deltaTime) -> void
+Aibou.World.Systems.Sprite2DRenderSystem.Phase.get -> Aibou.World.TickPhase
+Aibou.World.Systems.Sprite2DRenderSystem.Sprite2DRenderSystem() -> void
+Aibou.World.WorldRenderingHostExtensions
+static Aibou.World.Components.RenderModelData.Create(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouModel!> model, float lodBias = 1) -> Aibou.World.Components.RenderModelData
+static Aibou.World.Components.SpriteRenderer2D.Create(Aibou.Rendering.Sprites.SpriteTexture texture, System.Numerics.Vector2 size = default(System.Numerics.Vector2), Aibou.Core.Math.Color4? tint = null, short sortLayer = 0) -> Aibou.World.Components.SpriteRenderer2D
+static Aibou.World.Components.SpriteRenderer2D.CreateSolid(System.Numerics.Vector2 size, Aibou.Core.Math.Color4 color, short sortLayer = 0) -> Aibou.World.Components.SpriteRenderer2D
+static Aibou.World.EntityWorldAnimationExtensions.BindModelAnimation(this Aibou.World.EntityWorld! world, Aibou.World.Entity entity, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouModel!> modelHandle, int morphTargetCount = 3) -> bool
+static Aibou.World.WorldRenderingHostExtensions.AddWorldRendering(this Aibou.Core.Hosting.AibouHostBuilder! builder) -> Aibou.Core.Hosting.AibouHostBuilder!

@@ -6,7 +6,7 @@ using Aibou.Content;
 using Aibou.Core.Hosting;
 using Aibou.Levels;
 using Aibou.Rendering.Shaders;
-using Aibou.Rendering.Ui;
+using Aibou.Rendering.UI;
 using Aibou.World;
 using MemoryPack;
 using Xunit;

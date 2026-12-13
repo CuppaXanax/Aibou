@@ -20,17 +20,27 @@ public sealed class Transform2DStorage : ISpatialStorage
     private readonly int[] _parentSlots;
     private readonly Matrix3x2[] _worldMatrices;
 
+    /// <summary>Gets the capacity.</summary>
     public int Capacity => _positions.Length;
+    /// <summary>Gets the active count.</summary>
     public int ActiveCount => _registry.ActiveCount;
+    /// <summary>Gets the high water slot.</summary>
     public int HighWaterSlot => _registry.HighWaterSlot;
+    /// <summary>Gets the access token.</summary>
     public Type AccessToken => typeof(Transform2DAccess);
 
+    /// <summary>Gets the positions.</summary>
     public Span<Vector2> Positions => _positions.AsSpan(0, _registry.HighWaterSlot);
+    /// <summary>Gets the rotations.</summary>
     public Span<float> Rotations => _rotations.AsSpan(0, _registry.HighWaterSlot);
+    /// <summary>Gets the scales.</summary>
     public Span<Vector2> Scales => _scales.AsSpan(0, _registry.HighWaterSlot);
+    /// <summary>Gets the depths.</summary>
     public Span<float> Depths => _depths.AsSpan(0, _registry.HighWaterSlot);
+    /// <summary>Gets the world matrices.</summary>
     public Span<Matrix3x2> WorldMatrices => _worldMatrices.AsSpan(0, _registry.HighWaterSlot);
 
+    /// <summary>Initializes a new instance of <see cref="Transform2DStorage"/>.</summary>
     public Transform2DStorage(int capacity = 4096)
         : this(new EntityRegistry(capacity), ownsRegistry: true)
     {
@@ -62,6 +72,7 @@ public sealed class Transform2DStorage : ISpatialStorage
         }
     }
 
+    /// <summary>Performs the allocate operation.</summary>
     public EntityId Allocate(in Transform2D initialLocal)
     {
         EntityId id = _registry.Allocate();
@@ -75,6 +86,7 @@ public sealed class Transform2DStorage : ISpatialStorage
         return id;
     }
 
+    /// <summary>Performs the on allocated operation.</summary>
     public void OnAllocated(int slot)
     {
         _positions[slot] = Vector2.Zero;
@@ -85,6 +97,7 @@ public sealed class Transform2DStorage : ISpatialStorage
         _worldMatrices[slot] = Matrix3x2.Identity;
     }
 
+    /// <summary>Performs the on freed operation.</summary>
     public void OnFreed(int slot)
     {
         int highWater = _registry.HighWaterSlot;
@@ -98,24 +111,31 @@ public sealed class Transform2DStorage : ISpatialStorage
         _parentSlots[slot] = -1;
     }
 
+    /// <summary>Determines whether this instance is valid.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool IsValid(EntityId id) => _registry.IsValid(id);
 
+    /// <summary>Determines whether this instance is root.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool IsRoot(EntityId id) => _registry.IsValid(id) && _parentSlots[id.SlotIndex] < 0;
 
+    /// <summary>Gets the position ref.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref Vector2 GetPositionRef(int slotIndex) => ref _positions[slotIndex];
 
+    /// <summary>Gets the rotation ref.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref float GetRotationRef(int slotIndex) => ref _rotations[slotIndex];
 
+    /// <summary>Gets the scale ref.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref Vector2 GetScaleRef(int slotIndex) => ref _scales[slotIndex];
 
+    /// <summary>Gets the depth ref.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref float GetDepthRef(int slotIndex) => ref _depths[slotIndex];
 
+    /// <summary>Gets the transform.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Transform2D GetTransform(int slotIndex) => new(
         _positions[slotIndex],
@@ -123,6 +143,7 @@ public sealed class Transform2DStorage : ISpatialStorage
         _scales[slotIndex],
         _depths[slotIndex]);
 
+    /// <summary>Sets the transform.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void SetTransform(int slotIndex, in Transform2D value)
     {
@@ -132,6 +153,7 @@ public sealed class Transform2DStorage : ISpatialStorage
         _depths[slotIndex] = value.Depth;
     }
 
+    /// <summary>Sets the parent.</summary>
     public void SetParent(EntityId child, EntityId parent)
     {
         if (!_registry.IsValid(child)) return;
@@ -141,6 +163,7 @@ public sealed class Transform2DStorage : ISpatialStorage
         _parentSlots[child.SlotIndex] = parentSlot;
     }
 
+    /// <summary>Performs the free operation.</summary>
     public void Free(EntityId id)
     {
         if (!_registry.IsValid(id)) return;
@@ -151,6 +174,7 @@ public sealed class Transform2DStorage : ISpatialStorage
         }
     }
 
+    /// <summary>Performs the free all operation.</summary>
     public void FreeAll()
     {
         int highWater = _registry.HighWaterSlot;

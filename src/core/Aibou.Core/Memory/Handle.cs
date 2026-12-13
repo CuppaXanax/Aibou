@@ -8,27 +8,40 @@ namespace Aibou.Core.Memory;
 /// </summary>
 public readonly struct Handle<T> : IEquatable<Handle<T>>
 {
+    /// <summary>The raw value.</summary>
     public readonly uint RawValue;
 
+    /// <summary>Gets the invalid.</summary>
     public static Handle<T> Invalid => default;
 
+    /// <summary>Initializes a new instance of <see cref="Handle{T}"/>.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Handle(uint index, byte generation)
     {
         RawValue = ((uint)generation << 24) | (index & 0x00FF_FFFFu);
     }
 
+    /// <summary>Initializes a new instance of <see cref="Handle{T}"/>.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Handle(uint rawValue) => RawValue = rawValue;
 
+    /// <summary>Gets the is valid.</summary>
     public bool IsValid => RawValue != 0;
+    /// <summary>Gets the index.</summary>
     public uint Index => RawValue & 0x00FF_FFFFu;
+    /// <summary>Gets the generation.</summary>
     public byte Generation => (byte)(RawValue >> 24);
 
+    /// <summary>Determines whether the specified value is equal to this instance.</summary>
     public bool Equals(Handle<T> other) => RawValue == other.RawValue;
+    /// <inheritdoc />
     public override bool Equals(object? obj) => obj is Handle<T> other && Equals(other);
+    /// <inheritdoc />
     public override int GetHashCode() => (int)RawValue;
+    /// <summary>Determines whether two instances are equal.</summary>
     public static bool operator ==(Handle<T> a, Handle<T> b) => a.RawValue == b.RawValue;
+    /// <summary>Determines whether two instances are not equal.</summary>
     public static bool operator !=(Handle<T> a, Handle<T> b) => a.RawValue != b.RawValue;
+    /// <inheritdoc />
     public override string ToString() => IsValid ? $"Handle<{typeof(T).Name}>({Index}:g{Generation})" : $"Handle<{typeof(T).Name}>(Invalid)";
 }

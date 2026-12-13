@@ -18,7 +18,7 @@ internal struct CompositeRootConstants
     /// <summary>Bindless texture index of the full-resolution NormalDepth buffer.</summary>
     public uint NormalDepthIdx;
 
-    /// <summary>Active <see cref="LightingDebugView"/> mode cast to <see cref="uint"/>.</summary>
+    /// <summary>Active <see cref="Aibou.Rendering.Lighting.LightingDebugView"/> mode cast to <see cref="uint"/>.</summary>
     public uint DebugView;
 
     /// <summary>Reciprocal full-resolution target dimensions.</summary>

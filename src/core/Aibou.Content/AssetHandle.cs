@@ -1,23 +1,35 @@
 namespace Aibou.Content;
 
+/// <summary>Represents asset handle t.</summary>
 public readonly struct AssetHandle<T> : IEquatable<AssetHandle<T>>
 {
+    /// <summary>The ID.</summary>
     public readonly uint Id;
+    /// <summary>The generation.</summary>
     public readonly uint Generation;
 
+    /// <summary>Gets the invalid.</summary>
     public static AssetHandle<T> Invalid => default;
+    /// <summary>Gets the is valid.</summary>
     public bool IsValid => Id != 0;
 
+    /// <summary>Initializes a new instance of <see cref="AssetHandle{T}"/>.</summary>
     public AssetHandle(uint id, uint generation = 1)
     {
         Id = id;
         Generation = generation;
     }
 
+    /// <summary>Determines whether the specified value is equal to this instance.</summary>
     public bool Equals(AssetHandle<T> other) => Id == other.Id && Generation == other.Generation;
+    /// <inheritdoc />
     public override bool Equals(object? obj) => obj is AssetHandle<T> other && Equals(other);
+    /// <inheritdoc />
     public override int GetHashCode() => HashCode.Combine(Id, Generation);
+    /// <summary>Determines whether two instances are equal.</summary>
     public static bool operator ==(AssetHandle<T> a, AssetHandle<T> b) => a.Equals(b);
+    /// <summary>Determines whether two instances are not equal.</summary>
     public static bool operator !=(AssetHandle<T> a, AssetHandle<T> b) => !a.Equals(b);
+    /// <inheritdoc />
     public override string ToString() => IsValid ? $"Asset<{typeof(T).Name}>({Id}:g{Generation})" : $"Asset<{typeof(T).Name}>(Invalid)";
 }

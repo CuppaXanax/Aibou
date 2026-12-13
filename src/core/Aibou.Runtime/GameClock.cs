@@ -27,15 +27,25 @@ public sealed class GameClock
     /// </summary>
     public SimulationClock SimulationClock => _clock;
 
+    /// <summary>Gets the unscaled delta time.</summary>
     public float UnscaledDeltaTime => _clock.UnscaledDeltaTime;
+    /// <summary>Gets the delta time.</summary>
     public float DeltaTime => _clock.DeltaTime;
+    /// <summary>Gets or sets the fixed delta time.</summary>
     public float FixedDeltaTime { get => _clock.FixedDeltaTime; set => _clock.FixedDeltaTime = value; }
+    /// <summary>Gets or sets the max delta time.</summary>
     public float MaxDeltaTime { get => _clock.MaxDeltaTime; set => _clock.MaxDeltaTime = value; }
+    /// <summary>Gets or sets the time scale.</summary>
     public float TimeScale { get => _clock.TimeScale; set => _clock.TimeScale = value; }
+    /// <summary>Gets or sets the is paused.</summary>
     public bool IsPaused { get => _clock.IsPaused; set => _clock.IsPaused = value; }
+    /// <summary>Gets the fixed interpolation alpha.</summary>
     public float FixedInterpolationAlpha => _clock.FixedInterpolationAlpha;
+    /// <summary>Gets the total time seconds.</summary>
     public double TotalTimeSeconds => _clock.TotalTime;
+    /// <summary>Gets the frame index.</summary>
     public ulong FrameIndex => _clock.FrameIndex;
+    /// <summary>Gets the smoothed FPS.</summary>
     public float SmoothedFps => _clock.SmoothedFps;
 
     internal void Advance(double rawDeltaSeconds, ulong frameIndex) =>

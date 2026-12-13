@@ -1,0 +1,55 @@
+#nullable enable
+Aibou.Runtime.AppLifecycle
+Aibou.Runtime.AppLifecycle.AppLifecycle() -> void
+Aibou.Runtime.AppLifecycle.State.get -> Aibou.Runtime.AppLifecycleState
+Aibou.Runtime.AppLifecycle.StateChanged -> System.Action<Aibou.Runtime.AppLifecycleState, Aibou.Runtime.AppLifecycleState>?
+Aibou.Runtime.AppLifecycle.TransitionTo(Aibou.Runtime.AppLifecycleState newState) -> void
+Aibou.Runtime.AppLifecycleState
+Aibou.Runtime.AppLifecycleState.Constrained = 1 -> Aibou.Runtime.AppLifecycleState
+Aibou.Runtime.AppLifecycleState.Running = 0 -> Aibou.Runtime.AppLifecycleState
+Aibou.Runtime.AppLifecycleState.Suspended = 2 -> Aibou.Runtime.AppLifecycleState
+Aibou.Runtime.AppLifecycleState.Terminating = 3 -> Aibou.Runtime.AppLifecycleState
+Aibou.Runtime.GameClock
+Aibou.Runtime.GameClock.DeltaTime.get -> float
+Aibou.Runtime.GameClock.FixedDeltaTime.get -> float
+Aibou.Runtime.GameClock.FixedDeltaTime.set -> void
+Aibou.Runtime.GameClock.FixedInterpolationAlpha.get -> float
+Aibou.Runtime.GameClock.FrameIndex.get -> ulong
+Aibou.Runtime.GameClock.GameClock() -> void
+Aibou.Runtime.GameClock.GameClock(Aibou.Core.Time.SimulationClock! clock) -> void
+Aibou.Runtime.GameClock.IsPaused.get -> bool
+Aibou.Runtime.GameClock.IsPaused.set -> void
+Aibou.Runtime.GameClock.MaxDeltaTime.get -> float
+Aibou.Runtime.GameClock.MaxDeltaTime.set -> void
+Aibou.Runtime.GameClock.SimulationClock.get -> Aibou.Core.Time.SimulationClock!
+Aibou.Runtime.GameClock.SmoothedFps.get -> float
+Aibou.Runtime.GameClock.TimeScale.get -> float
+Aibou.Runtime.GameClock.TimeScale.set -> void
+Aibou.Runtime.GameClock.TotalTimeSeconds.get -> double
+Aibou.Runtime.GameClock.UnscaledDeltaTime.get -> float
+Aibou.Runtime.IAppLifecycle
+Aibou.Runtime.IAppLifecycle.State.get -> Aibou.Runtime.AppLifecycleState
+Aibou.Runtime.IAppLifecycle.StateChanged -> System.Action<Aibou.Runtime.AppLifecycleState, Aibou.Runtime.AppLifecycleState>?
+Aibou.Runtime.IAppLifecycle.TransitionTo(Aibou.Runtime.AppLifecycleState newState) -> void
+Aibou.Runtime.IGameScene
+Aibou.Runtime.IGameScene.BlocksUpdateBelow.get -> bool
+Aibou.Runtime.IGameScene.Name.get -> string!
+Aibou.Runtime.IGameScene.OnEnter(Aibou.Core.Hosting.IAibouServiceProvider! services) -> void
+Aibou.Runtime.IGameScene.OnExit() -> void
+Aibou.Runtime.IGameScene.OnFixedUpdate(float fixedDeltaTime) -> void
+Aibou.Runtime.IGameScene.OnUpdate(float deltaTime) -> void
+Aibou.Runtime.RuntimeHostExtensions
+Aibou.Runtime.SceneStack
+Aibou.Runtime.SceneStack.ActiveScene.get -> Aibou.Runtime.IGameScene?
+Aibou.Runtime.SceneStack.Count.get -> int
+Aibou.Runtime.SceneStack.Dispose() -> void
+Aibou.Runtime.SceneStack.ExecutionOrder.get -> int
+Aibou.Runtime.SceneStack.Initialize(Aibou.Core.Hosting.IAibouServiceProvider! services) -> void
+Aibou.Runtime.SceneStack.Name.get -> string!
+Aibou.Runtime.SceneStack.Pop() -> void
+Aibou.Runtime.SceneStack.Push(Aibou.Runtime.IGameScene! scene) -> void
+Aibou.Runtime.SceneStack.Replace(Aibou.Runtime.IGameScene! scene) -> void
+Aibou.Runtime.SceneStack.SceneStack(Aibou.Runtime.GameClock! clock, Aibou.Runtime.IAppLifecycle! lifecycle) -> void
+Aibou.Runtime.SceneStack.Shutdown() -> void
+Aibou.Runtime.SceneStack.Tick(Aibou.Core.Hosting.FrameContext! context) -> void
+static Aibou.Runtime.RuntimeHostExtensions.AddRuntime(this Aibou.Core.Hosting.AibouHostBuilder! builder) -> Aibou.Core.Hosting.AibouHostBuilder!

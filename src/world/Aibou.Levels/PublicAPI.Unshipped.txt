@@ -1,0 +1,148 @@
+#nullable enable
+Aibou.Levels.ILevelComponentFactory
+Aibou.Levels.ILevelComponentFactory.Apply(Aibou.World.Entity entity, System.ReadOnlySpan<byte> payload) -> void
+Aibou.Levels.ILevelComponentFactory.TypeKey.get -> string!
+Aibou.Levels.ILevelEntityFeature
+Aibou.Levels.ILevelEntityFeature.ApplyAsync(Aibou.World.Entity entity, Aibou.Levels.LevelEntityDesc! desc, Aibou.Levels.LevelLoadContext! context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Aibou.Levels.ILevelEntityFeature.Handles(Aibou.Levels.LevelEntityDesc! desc) -> bool
+Aibou.Levels.ILevelEntityFeature.Order.get -> int
+Aibou.Levels.LevelCollider2DDesc
+Aibou.Levels.LevelCollider2DDesc.Bullet.get -> bool
+Aibou.Levels.LevelCollider2DDesc.Bullet.set -> void
+Aibou.Levels.LevelCollider2DDesc.Density.get -> float
+Aibou.Levels.LevelCollider2DDesc.Density.set -> void
+Aibou.Levels.LevelCollider2DDesc.Extents.get -> System.Numerics.Vector2
+Aibou.Levels.LevelCollider2DDesc.Extents.set -> void
+Aibou.Levels.LevelCollider2DDesc.FixedRotation.get -> bool
+Aibou.Levels.LevelCollider2DDesc.FixedRotation.set -> void
+Aibou.Levels.LevelCollider2DDesc.Friction.get -> float
+Aibou.Levels.LevelCollider2DDesc.Friction.set -> void
+Aibou.Levels.LevelCollider2DDesc.GravityScale.get -> float
+Aibou.Levels.LevelCollider2DDesc.GravityScale.set -> void
+Aibou.Levels.LevelCollider2DDesc.Kind.get -> string!
+Aibou.Levels.LevelCollider2DDesc.Kind.set -> void
+Aibou.Levels.LevelCollider2DDesc.Layer.get -> byte
+Aibou.Levels.LevelCollider2DDesc.Layer.set -> void
+Aibou.Levels.LevelCollider2DDesc.LevelCollider2DDesc() -> void
+Aibou.Levels.LevelCollider2DDesc.Motion.get -> string!
+Aibou.Levels.LevelCollider2DDesc.Motion.set -> void
+Aibou.Levels.LevelCollider2DDesc.Restitution.get -> float
+Aibou.Levels.LevelCollider2DDesc.Restitution.set -> void
+Aibou.Levels.LevelCollider2DDesc.Sensor.get -> bool
+Aibou.Levels.LevelCollider2DDesc.Sensor.set -> void
+Aibou.Levels.LevelColliderDesc
+Aibou.Levels.LevelColliderDesc.Extents.get -> System.Numerics.Vector3
+Aibou.Levels.LevelColliderDesc.Extents.set -> void
+Aibou.Levels.LevelColliderDesc.Friction.get -> float
+Aibou.Levels.LevelColliderDesc.Friction.set -> void
+Aibou.Levels.LevelColliderDesc.Kind.get -> string!
+Aibou.Levels.LevelColliderDesc.Kind.set -> void
+Aibou.Levels.LevelColliderDesc.Layer.get -> byte
+Aibou.Levels.LevelColliderDesc.Layer.set -> void
+Aibou.Levels.LevelColliderDesc.LevelColliderDesc() -> void
+Aibou.Levels.LevelColliderDesc.Mass.get -> float
+Aibou.Levels.LevelColliderDesc.Mass.set -> void
+Aibou.Levels.LevelColliderDesc.Mesh.get -> string?
+Aibou.Levels.LevelColliderDesc.Mesh.set -> void
+Aibou.Levels.LevelColliderDesc.Motion.get -> string!
+Aibou.Levels.LevelColliderDesc.Motion.set -> void
+Aibou.Levels.LevelColliderDesc.Restitution.get -> float
+Aibou.Levels.LevelColliderDesc.Restitution.set -> void
+Aibou.Levels.LevelColliderDesc.Sensor.get -> bool
+Aibou.Levels.LevelColliderDesc.Sensor.set -> void
+Aibou.Levels.LevelColliderDesc.UseCcd.get -> bool
+Aibou.Levels.LevelColliderDesc.UseCcd.set -> void
+Aibou.Levels.LevelComponentDesc
+Aibou.Levels.LevelComponentDesc.LevelComponentDesc() -> void
+Aibou.Levels.LevelComponentDesc.Payload.get -> byte[]!
+Aibou.Levels.LevelComponentDesc.Payload.set -> void
+Aibou.Levels.LevelComponentDesc.Type.get -> string!
+Aibou.Levels.LevelComponentDesc.Type.set -> void
+Aibou.Levels.LevelConnectionDesc
+Aibou.Levels.LevelConnectionDesc.Delay.get -> float
+Aibou.Levels.LevelConnectionDesc.Delay.set -> void
+Aibou.Levels.LevelConnectionDesc.From.get -> string!
+Aibou.Levels.LevelConnectionDesc.From.set -> void
+Aibou.Levels.LevelConnectionDesc.Input.get -> string!
+Aibou.Levels.LevelConnectionDesc.Input.set -> void
+Aibou.Levels.LevelConnectionDesc.LevelConnectionDesc() -> void
+Aibou.Levels.LevelConnectionDesc.Output.get -> string!
+Aibou.Levels.LevelConnectionDesc.Output.set -> void
+Aibou.Levels.LevelConnectionDesc.To.get -> string!
+Aibou.Levels.LevelConnectionDesc.To.set -> void
+Aibou.Levels.LevelDocument
+Aibou.Levels.LevelDocument.Connections.get -> Aibou.Levels.LevelConnectionDesc![]!
+Aibou.Levels.LevelDocument.Connections.set -> void
+Aibou.Levels.LevelDocument.Entities.get -> Aibou.Levels.LevelEntityDesc![]!
+Aibou.Levels.LevelDocument.Entities.set -> void
+Aibou.Levels.LevelDocument.LevelDocument() -> void
+Aibou.Levels.LevelDocument.Name.get -> string!
+Aibou.Levels.LevelDocument.Name.set -> void
+Aibou.Levels.LevelDocument.Version.get -> int
+Aibou.Levels.LevelDocument.Version.set -> void
+Aibou.Levels.LevelEntityDesc
+Aibou.Levels.LevelEntityDesc.Collider.get -> Aibou.Levels.LevelColliderDesc?
+Aibou.Levels.LevelEntityDesc.Collider.set -> void
+Aibou.Levels.LevelEntityDesc.Collider2D.get -> Aibou.Levels.LevelCollider2DDesc?
+Aibou.Levels.LevelEntityDesc.Collider2D.set -> void
+Aibou.Levels.LevelEntityDesc.Components.get -> Aibou.Levels.LevelComponentDesc![]?
+Aibou.Levels.LevelEntityDesc.Components.set -> void
+Aibou.Levels.LevelEntityDesc.Id.get -> string!
+Aibou.Levels.LevelEntityDesc.Id.set -> void
+Aibou.Levels.LevelEntityDesc.LevelEntityDesc() -> void
+Aibou.Levels.LevelEntityDesc.Model.get -> string?
+Aibou.Levels.LevelEntityDesc.Model.set -> void
+Aibou.Levels.LevelEntityDesc.Name.get -> string?
+Aibou.Levels.LevelEntityDesc.Name.set -> void
+Aibou.Levels.LevelEntityDesc.Parent.get -> string?
+Aibou.Levels.LevelEntityDesc.Parent.set -> void
+Aibou.Levels.LevelEntityDesc.Transform.get -> Aibou.Levels.LevelTransformDesc?
+Aibou.Levels.LevelEntityDesc.Transform.set -> void
+Aibou.Levels.LevelEntityDesc.Transform2D.get -> Aibou.Levels.LevelTransform2DDesc?
+Aibou.Levels.LevelEntityDesc.Transform2D.set -> void
+Aibou.Levels.LevelInstance
+Aibou.Levels.LevelInstance.ConnectionCount.get -> int
+Aibou.Levels.LevelInstance.Entities.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Aibou.World.EntityId>!
+Aibou.Levels.LevelInstance.EntityCount.get -> int
+Aibou.Levels.LevelInstance.GetEntity(string! id) -> Aibou.World.EntityId
+Aibou.Levels.LevelInstance.LevelInstance(string! name, int version, System.Collections.Generic.Dictionary<string!, Aibou.World.EntityId>! entities, int connectionCount) -> void
+Aibou.Levels.LevelInstance.Name.get -> string!
+Aibou.Levels.LevelInstance.TryGetEntity(string! id, out Aibou.World.EntityId entityId) -> bool
+Aibou.Levels.LevelInstance.Version.get -> int
+Aibou.Levels.LevelLoadContext
+Aibou.Levels.LevelLoadContext.ContentManager.get -> Aibou.Content.IContentManager?
+Aibou.Levels.LevelLoadContext.LevelLoadContext(Aibou.World.EntityWorld! world, Aibou.Content.IContentManager? contentManager, string? uri) -> void
+Aibou.Levels.LevelLoadContext.Uri.get -> string?
+Aibou.Levels.LevelLoadContext.World.get -> Aibou.World.EntityWorld!
+Aibou.Levels.LevelLoader
+Aibou.Levels.LevelLoader.LevelLoader(Aibou.Content.IContentProvider! contentProvider, Aibou.Content.IContentManager? contentManager = null) -> void
+Aibou.Levels.LevelLoader.LevelLoader(System.Collections.Generic.IEnumerable<Aibou.Content.IContentProvider!>! contentProviders, Aibou.Content.IContentManager? contentManager = null) -> void
+Aibou.Levels.LevelLoader.LoadAsync(Aibou.World.EntityWorld! world, string! uri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Levels.LevelInstance!>!
+Aibou.Levels.LevelLoader.LoadDocumentAsync(Aibou.World.EntityWorld! world, Aibou.Levels.LevelDocument! document, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Levels.LevelInstance!>!
+Aibou.Levels.LevelLoader.LoadFromBytesAsync(Aibou.World.EntityWorld! world, System.ReadOnlySpan<byte> data, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Levels.LevelInstance!>!
+Aibou.Levels.LevelLoader.RegisterComponentFactory(Aibou.Levels.ILevelComponentFactory! factory) -> Aibou.Levels.LevelLoader!
+Aibou.Levels.LevelLoader.ReloadAsync(Aibou.World.EntityWorld! world, string! uri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Levels.LevelInstance!>!
+Aibou.Levels.LevelLoader.UseFeature(Aibou.Levels.ILevelEntityFeature! feature) -> Aibou.Levels.LevelLoader!
+Aibou.Levels.LevelTransform2DDesc
+Aibou.Levels.LevelTransform2DDesc.Depth.get -> float
+Aibou.Levels.LevelTransform2DDesc.Depth.set -> void
+Aibou.Levels.LevelTransform2DDesc.LevelTransform2DDesc() -> void
+Aibou.Levels.LevelTransform2DDesc.Position.get -> System.Numerics.Vector2
+Aibou.Levels.LevelTransform2DDesc.Position.set -> void
+Aibou.Levels.LevelTransform2DDesc.Rotation.get -> float
+Aibou.Levels.LevelTransform2DDesc.Rotation.set -> void
+Aibou.Levels.LevelTransform2DDesc.Scale.get -> System.Numerics.Vector2
+Aibou.Levels.LevelTransform2DDesc.Scale.set -> void
+Aibou.Levels.LevelTransform2DDesc.ToTransform2D() -> Aibou.Core.Math.Transform2D
+Aibou.Levels.LevelTransformDesc
+Aibou.Levels.LevelTransformDesc.LevelTransformDesc() -> void
+Aibou.Levels.LevelTransformDesc.Position.get -> System.Numerics.Vector3
+Aibou.Levels.LevelTransformDesc.Position.set -> void
+Aibou.Levels.LevelTransformDesc.Rotation.get -> System.Numerics.Quaternion
+Aibou.Levels.LevelTransformDesc.Rotation.set -> void
+Aibou.Levels.LevelTransformDesc.Scale.get -> System.Numerics.Vector3
+Aibou.Levels.LevelTransformDesc.Scale.set -> void
+Aibou.Levels.LevelTransformDesc.ToTransform() -> Aibou.Core.Math.Transform
+static Aibou.Levels.LevelComponentDesc.Create<T>(string! type, T payload) -> Aibou.Levels.LevelComponentDesc!
+static Aibou.Levels.LevelLoader.Deserialize(System.ReadOnlySpan<byte> data) -> Aibou.Levels.LevelDocument!
+static Aibou.Levels.LevelLoader.Serialize(Aibou.Levels.LevelDocument! document) -> byte[]!

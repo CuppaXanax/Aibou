@@ -1,0 +1,91 @@
+# Aibou Engine — dotnet/runtime-grade .NET Framework Design Guidelines & code style rules
+
+root = true
+
+[*]
+charset = utf-8
+indent_style = space
+indent_size = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{json,yml,yaml,xml,csproj,props,targets,slnx}]
+indent_size = 2
+
+[*.cs]
+# File-scoped namespaces & clean C# style
+csharp_style_namespace_declarations = file_scoped:suggestion
+csharp_style_var_for_built_in_types = false:none
+csharp_style_var_when_type_is_apparent = false:none
+csharp_style_var_elsewhere = false:none
+csharp_prefer_braces = true:none
+dotnet_sort_system_directives_first = true
+dotnet_separate_import_directive_groups = false
+
+# Naming conventions
+dotnet_naming_rule.interfaces_should_be_begins_with_i.severity = suggestion
+dotnet_naming_rule.interfaces_should_be_begins_with_i.symbols = interface
+dotnet_naming_rule.interfaces_should_be_begins_with_i.style = begins_with_i
+dotnet_naming_symbols.interface.applicable_kinds = interface
+dotnet_naming_symbols.interface.applicable_accessibilities = public, internal, private, protected, protected_internal, private_protected
+dotnet_naming_style.begins_with_i.required_prefix = I
+dotnet_naming_style.begins_with_i.capitalization = pascal_case
+
+dotnet_naming_rule.types_should_be_pascal_case.severity = suggestion
+dotnet_naming_rule.types_should_be_pascal_case.symbols = types
+dotnet_naming_rule.types_should_be_pascal_case.style = pascal_case
+dotnet_naming_symbols.types.applicable_kinds = class, struct, interface, enum, delegate
+dotnet_naming_symbols.types.applicable_accessibilities = public, internal, private, protected, protected_internal, private_protected
+dotnet_naming_style.pascal_case.capitalization = pascal_case
+
+# ==============================================================================
+# Core .NET FDG, AOT/Trimming, Performance, Disposable, XML Doc & Public API rules
+# ==============================================================================
+dotnet_diagnostic.CA1709.severity = warning     # 2-letter acronyms must be uppercase (e.g. UI, IO)
+dotnet_diagnostic.CA1063.severity = warning     # Implement IDisposable correctly
+dotnet_diagnostic.CA2000.severity = warning     # Dispose objects before losing scope
+dotnet_diagnostic.CA2213.severity = warning     # Disposable fields should be disposed
+dotnet_diagnostic.CA1508.severity = warning     # Avoid dead conditional code
+dotnet_diagnostic.CA1802.severity = warning     # Use literals where appropriate
+dotnet_diagnostic.CA1805.severity = warning     # Do not initialize unnecessarily
+dotnet_diagnostic.CA1806.severity = warning     # Do not ignore method results
+dotnet_diagnostic.CA1822.severity = warning     # Mark members as static
+dotnet_diagnostic.CA1823.severity = warning     # Avoid unused private fields
+dotnet_diagnostic.CA5392.severity = warning     # Use DefaultDllImportSearchPaths attribute for P/Invokes
+dotnet_diagnostic.CS1591.severity = warning     # Missing XML comment for publicly visible type or member
+dotnet_diagnostic.CS1572.severity = warning     # XML comment has a param tag for a non-existent parameter
+dotnet_diagnostic.CS1573.severity = warning     # Parameter has no matching param tag in XML comment
+dotnet_diagnostic.CS1574.severity = warning     # XML comment has unresolved cref attribute
+dotnet_diagnostic.RS0016.severity = warning     # Add public types and members to the declared API
+dotnet_diagnostic.RS0017.severity = warning     # Remove deleted types and members from the declared API
+dotnet_diagnostic.RS0036.severity = warning     # Annotate nullability of public types and members in the declared API
+dotnet_diagnostic.RS0037.severity = warning     # Enable tracking of nullability of reference types in the declared API
+
+# ==============================================================================
+# Curated game-engine / high-performance / shader-DSL exceptions
+# ==============================================================================
+dotnet_diagnostic.CA1051.severity = none        # Blittable GPU/ECS/math structs intentionally expose public fields for layout & ref access
+dotnet_diagnostic.CA1815.severity = none        # Blittable ECS/GPU/descriptor structs intentionally omit value equality
+dotnet_diagnostic.CA1028.severity = none        # GPU/RHI/wire-format enums intentionally use byte/ushort/uint storage to match native layouts
+dotnet_diagnostic.CA1062.severity = none        # Nullable reference types (#nullable enable) enforce non-null contracts across src/
+dotnet_diagnostic.CA2225.severity = none        # Math and shader DSL operator overloads intentionally omit verbose named alternates
+dotnet_diagnostic.CA1819.severity = none        # Descriptor/bytecode/asset properties expose arrays for zero-copy GPU upload and serialization
+dotnet_diagnostic.CA1720.severity = none        # Shader DSL and RHI binding enums intentionally use GPU type names (Float, Uint)
+dotnet_diagnostic.CA1707.severity = none        # RhiFormat enum values follow standard DXGI/WebGPU underscore naming (e.g. R8G8B8A8_UNorm)
+dotnet_diagnostic.CA1716.severity = none        # Engine interfaces use idiomatic domain verbs (Stop, Step, Handles, next, loop)
+dotnet_diagnostic.CA1054.severity = none        # Virtual asset/module paths are allocation-free relative string identifiers, not System.Uri
+dotnet_diagnostic.CA1056.severity = none        # Virtual asset/module URI properties are relative string identifiers, not System.Uri
+dotnet_diagnostic.CA1000.severity = none        # Generic handles and shader expressions intentionally expose static sentinel/factory members
+dotnet_diagnostic.CA1002.severity = none        # Asset import DTOs expose List<T> for direct indexed/span access without wrapper overhead
+dotnet_diagnostic.CA1711.severity = none        # Engine types use idiomatic suffixes (Flags, Stack, Queue, Delegate, ServiceCollection)
+dotnet_diagnostic.CA1724.severity = none        # Aibou.Rendering.RenderGraph.RenderGraph is the canonical primary type of its namespace
+dotnet_diagnostic.CA2007.severity = none        # Engine async methods run under host/browser-WASM contexts without ConfigureAwait ceremony
+dotnet_diagnostic.CA1003.severity = none        # Engine lifecycle events intentionally use allocation-free Action delegates instead of EventHandler
+dotnet_diagnostic.CA1043.severity = none        # ShaderGraph[ShaderNodeId] intentionally indexes by strongly-typed node handle
+dotnet_diagnostic.CA1721.severity = none        # EntityWorld.Name (world name) and EntityWorld.GetName(Entity) are distinct, unambiguous APIs
+dotnet_diagnostic.CA2227.severity = none        # MaterialAssetDto JSON serialization DTOs require settable dictionary properties
+dotnet_diagnostic.RS0026.severity = none        # Unshipped v0.1.0 APIs intentionally provide overloaded methods with optional parameters
+dotnet_diagnostic.RS0027.severity = none        # Unshipped v0.1.0 APIs intentionally pair 3D/2D overloads where one has optional parameters
+
+[src/graphics/Aibou.Shaders/*.cs]
+dotnet_diagnostic.CA2231.severity = none        # Shader vector/matrix structs omit scalar bool ==/!= because HLSL/WGSL equality is component-wise

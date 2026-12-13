@@ -5,11 +5,16 @@ namespace Aibou.Content.VirtualGeometry;
 /// </summary>
 public sealed class VirtualGeometryPageTable
 {
+    /// <summary>The constant default clusters per page value.</summary>
     public const int DefaultClustersPerPage = 64;
 
+    /// <summary>Gets the pages.</summary>
     public VirtualGeometryPage[] Pages { get; }
+    /// <summary>Gets the child pages by page.</summary>
     public uint[][] ChildPagesByPage { get; }
+    /// <summary>Gets the parent page by page.</summary>
     public uint[] ParentPageByPage { get; }
+    /// <summary>Gets the root page count.</summary>
     public int RootPageCount { get; }
 
     private VirtualGeometryPageTable(
@@ -24,6 +29,7 @@ public sealed class VirtualGeometryPageTable
         RootPageCount = rootPageCount;
     }
 
+    /// <summary>Performs the build operation.</summary>
     public static VirtualGeometryPageTable Build(VirtualGeometryMesh mesh, int clustersPerPage = DefaultClustersPerPage)
     {
         var clusters = mesh.Clusters;

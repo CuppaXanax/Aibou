@@ -1,0 +1,92 @@
+#nullable enable
+Aibou.Audio.AudioHostExtensions
+Aibou.Audio.AudioPlayParams
+Aibou.Audio.AudioPlayParams.AudioPlayParams() -> void
+Aibou.Audio.AudioPlayParams.AudioPlayParams(float Volume = 1, float Pitch = 1, bool Loop = false, bool Spatial = false, System.Numerics.Vector3 Position = default(System.Numerics.Vector3), float MinDistance = 1, float MaxDistance = 50, float Pan = 0) -> void
+Aibou.Audio.AudioPlayParams.Loop.get -> bool
+Aibou.Audio.AudioPlayParams.Loop.init -> void
+Aibou.Audio.AudioPlayParams.MaxDistance.get -> float
+Aibou.Audio.AudioPlayParams.MaxDistance.init -> void
+Aibou.Audio.AudioPlayParams.MinDistance.get -> float
+Aibou.Audio.AudioPlayParams.MinDistance.init -> void
+Aibou.Audio.AudioPlayParams.Pan.get -> float
+Aibou.Audio.AudioPlayParams.Pan.init -> void
+Aibou.Audio.AudioPlayParams.Pitch.get -> float
+Aibou.Audio.AudioPlayParams.Pitch.init -> void
+Aibou.Audio.AudioPlayParams.Position.get -> System.Numerics.Vector3
+Aibou.Audio.AudioPlayParams.Position.init -> void
+Aibou.Audio.AudioPlayParams.Spatial.get -> bool
+Aibou.Audio.AudioPlayParams.Spatial.init -> void
+Aibou.Audio.AudioPlayParams.Volume.get -> float
+Aibou.Audio.AudioPlayParams.Volume.init -> void
+Aibou.Audio.AudioVoicePool
+Aibou.Audio.AudioVoicePool.Acquire(Aibou.Audio.SoundHandle sound, in Aibou.Audio.AudioPlayParams parameters, out int slotIndex, out bool stolen) -> Aibou.Audio.VoiceHandle
+Aibou.Audio.AudioVoicePool.ActiveCount.get -> int
+Aibou.Audio.AudioVoicePool.AudioVoicePool(int capacity = 32) -> void
+Aibou.Audio.AudioVoicePool.Capacity.get -> int
+Aibou.Audio.AudioVoicePool.Release(Aibou.Audio.VoiceHandle voice, out int slotIndex) -> bool
+Aibou.Audio.AudioVoicePool.ReleaseAll() -> void
+Aibou.Audio.AudioVoicePool.ReleaseSlot(int slotIndex) -> void
+Aibou.Audio.AudioVoicePool.StolenCount.get -> int
+Aibou.Audio.AudioVoicePool.TryGetPosition(Aibou.Audio.VoiceHandle voice, out System.Numerics.Vector3 position) -> bool
+Aibou.Audio.AudioVoicePool.TryGetSlot(Aibou.Audio.VoiceHandle voice, out int slotIndex) -> bool
+Aibou.Audio.AudioVoicePool.TryGetSlotState(int slotIndex, out Aibou.Audio.SoundHandle sound, out Aibou.Audio.AudioPlayParams parameters, out System.Numerics.Vector3 position) -> bool
+Aibou.Audio.AudioVoicePool.TrySetPosition(Aibou.Audio.VoiceHandle voice, System.Numerics.Vector3 position, out int slotIndex) -> bool
+Aibou.Audio.IAudioDevice
+Aibou.Audio.IAudioDevice.LoadSound(System.ReadOnlySpan<byte> wav16Pcm) -> Aibou.Audio.SoundHandle
+Aibou.Audio.IAudioDevice.MasterVolume.get -> float
+Aibou.Audio.IAudioDevice.MasterVolume.set -> void
+Aibou.Audio.IAudioDevice.Play(Aibou.Audio.SoundHandle sound, in Aibou.Audio.AudioPlayParams parameters) -> Aibou.Audio.VoiceHandle
+Aibou.Audio.IAudioDevice.SetListener(System.Numerics.Vector3 position, System.Numerics.Quaternion rotation) -> void
+Aibou.Audio.IAudioDevice.SetVoicePosition(Aibou.Audio.VoiceHandle voice, System.Numerics.Vector3 position) -> void
+Aibou.Audio.IAudioDevice.Stop(Aibou.Audio.VoiceHandle voice) -> void
+Aibou.Audio.NullAudioDevice
+Aibou.Audio.NullAudioDevice.ActiveVoiceCount.get -> int
+Aibou.Audio.NullAudioDevice.Dispose() -> void
+Aibou.Audio.NullAudioDevice.ExecutionOrder.get -> int
+Aibou.Audio.NullAudioDevice.Initialize(Aibou.Core.Hosting.IAibouServiceProvider! services) -> void
+Aibou.Audio.NullAudioDevice.IsVoiceActive(Aibou.Audio.VoiceHandle voice) -> bool
+Aibou.Audio.NullAudioDevice.ListenerPosition.get -> System.Numerics.Vector3
+Aibou.Audio.NullAudioDevice.ListenerRotation.get -> System.Numerics.Quaternion
+Aibou.Audio.NullAudioDevice.LoadedSoundCount.get -> int
+Aibou.Audio.NullAudioDevice.LoadSound(System.ReadOnlySpan<byte> wav16Pcm) -> Aibou.Audio.SoundHandle
+Aibou.Audio.NullAudioDevice.MasterVolume.get -> float
+Aibou.Audio.NullAudioDevice.MasterVolume.set -> void
+Aibou.Audio.NullAudioDevice.MaxVoices.get -> int
+Aibou.Audio.NullAudioDevice.Name.get -> string!
+Aibou.Audio.NullAudioDevice.NullAudioDevice(int maxVoices = 32) -> void
+Aibou.Audio.NullAudioDevice.Play(Aibou.Audio.SoundHandle sound, in Aibou.Audio.AudioPlayParams parameters) -> Aibou.Audio.VoiceHandle
+Aibou.Audio.NullAudioDevice.SetListener(System.Numerics.Vector3 position, System.Numerics.Quaternion rotation) -> void
+Aibou.Audio.NullAudioDevice.SetVoicePosition(Aibou.Audio.VoiceHandle voice, System.Numerics.Vector3 position) -> void
+Aibou.Audio.NullAudioDevice.Shutdown() -> void
+Aibou.Audio.NullAudioDevice.StolenVoiceCount.get -> int
+Aibou.Audio.NullAudioDevice.Stop(Aibou.Audio.VoiceHandle voice) -> void
+Aibou.Audio.NullAudioDevice.Tick(Aibou.Core.Hosting.FrameContext! context) -> void
+Aibou.Audio.NullAudioDevice.TryGetVoicePosition(Aibou.Audio.VoiceHandle voice, out System.Numerics.Vector3 position) -> bool
+Aibou.Audio.SoundHandle
+Aibou.Audio.SoundHandle.IsValid.get -> bool
+Aibou.Audio.SoundHandle.SoundHandle() -> void
+Aibou.Audio.SoundHandle.SoundHandle(uint Value) -> void
+Aibou.Audio.SoundHandle.Value.get -> uint
+Aibou.Audio.SoundHandle.Value.init -> void
+Aibou.Audio.VoiceHandle
+Aibou.Audio.VoiceHandle.IsValid.get -> bool
+Aibou.Audio.VoiceHandle.Value.get -> uint
+Aibou.Audio.VoiceHandle.Value.init -> void
+Aibou.Audio.VoiceHandle.VoiceHandle() -> void
+Aibou.Audio.VoiceHandle.VoiceHandle(uint Value) -> void
+Aibou.Audio.Wav16PcmData
+Aibou.Audio.Wav16PcmData.Channels.get -> int
+Aibou.Audio.Wav16PcmData.DurationSeconds.get -> double
+Aibou.Audio.Wav16PcmData.Pcm16Bytes.get -> byte[]!
+Aibou.Audio.Wav16PcmData.SampleFrameCount.get -> int
+Aibou.Audio.Wav16PcmData.SampleRate.get -> int
+Aibou.Audio.Wav16PcmData.ToInterleavedFloat32() -> float[]!
+Aibou.Audio.Wav16PcmData.Wav16PcmData(int sampleRate, int channels, byte[]! pcm16Bytes) -> void
+Aibou.Audio.Wav16PcmDecoder
+static Aibou.Audio.AudioHostExtensions.AddNullAudio(this Aibou.Core.Hosting.AibouHostBuilder! builder, int maxVoices = 32) -> Aibou.Core.Hosting.AibouHostBuilder!
+static Aibou.Audio.AudioPlayParams.Default.get -> Aibou.Audio.AudioPlayParams
+static Aibou.Audio.SoundHandle.Invalid.get -> Aibou.Audio.SoundHandle
+static Aibou.Audio.VoiceHandle.Invalid.get -> Aibou.Audio.VoiceHandle
+static Aibou.Audio.Wav16PcmDecoder.CreateSilentWav(int sampleRate = 44100, int channels = 1, int sampleFrames = 1024) -> byte[]!
+static Aibou.Audio.Wav16PcmDecoder.Decode(System.ReadOnlySpan<byte> wavBytes) -> Aibou.Audio.Wav16PcmData!

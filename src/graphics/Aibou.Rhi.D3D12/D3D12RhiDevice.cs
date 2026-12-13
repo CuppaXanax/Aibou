@@ -43,6 +43,7 @@ using static TerraFX.Interop.DirectX.DXGI_SWAP_EFFECT;
 
 namespace Aibou.Rhi.D3D12;
 
+/// <summary>Represents d 3D 12r hi device.</summary>
 public sealed unsafe class D3D12RhiDevice : IRhiDevice
 {
     private const int MaxBuffers = 2048;
@@ -131,18 +132,31 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
     private readonly DeferredReleaseEntry[] _deferredReleases = new DeferredReleaseEntry[MaxDeferredReleases];
     private int _deferredReleaseCount;
 
+    /// <summary>Gets the backend name.</summary>
     public string BackendName => "Direct3D 12";
+    /// <summary>Gets the capabilities.</summary>
     public RhiDeviceCapabilities Capabilities { get; }
+    /// <summary>Gets the current frame index.</summary>
     public ulong CurrentFrameIndex => _currentFrameIndex;
+    /// <summary>Gets the frame latency.</summary>
     public int FrameLatency => 3;
+    /// <summary>Gets the has swap chain.</summary>
     public bool HasSwapChain => _swapChain != null;
+    /// <summary>Gets the back buffer format.</summary>
     public RhiFormat BackBufferFormat => RhiFormat.R8G8B8A8_UNorm;
+    /// <summary>Gets or sets the last GPU frame time ms.</summary>
     public double LastGpuFrameTimeMs { get; private set; }
+    /// <summary>Gets or sets the last frame fence wait ms.</summary>
     public double LastFrameFenceWaitMs { get; private set; }
+    /// <summary>Gets or sets the last frame upload bytes.</summary>
     public ulong LastFrameUploadBytes { get; private set; }
+    /// <summary>Gets the last GPU pass timings.</summary>
     public ReadOnlySpan<GpuPassTiming> GetLastGpuPassTimings() => _lastGpuPassTimings.AsSpan(0, _lastGpuPassCount);
+    /// <summary>Gets the pending deferred releases.</summary>
     public int PendingDeferredReleases => _deferredReleaseCount;
 
+    /// <summary>Initializes a new instance of <see cref="D3D12RhiDevice"/>.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1508:Avoid dead conditional code", Justification = "D3D12GetDebugInterface populates debug via address-of (&).")]
     public D3D12RhiDevice(D3D12RhiOptions options, MemoryBudgetTracker? budgets = null)
     {
         _budgets = budgets;
@@ -188,6 +202,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         }
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1508:Avoid dead conditional code", Justification = "D3D12 COM APIs populate local pointers via address-of (&).")]
     private RhiDeviceCapabilities InitializeDeviceAndCapabilities(RhiAdapterPreference adapterPreference)
     {
         bool preferSoftware = adapterPreference == RhiAdapterPreference.Software;
@@ -305,6 +320,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         _fenceEvent = Windows.CreateEventW(null, BOOL.FALSE, BOOL.FALSE, null);
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1508:Avoid dead conditional code", Justification = "D3D12SerializeRootSignature populates errorBlob via address-of (&).")]
     private void InitializeDescriptorHeapsAndRootSignature()
     {
         Guid heapGuid = typeof(ID3D12DescriptorHeap).GUID;
@@ -616,6 +632,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         DispatchIndirectSignature = dispSig;
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1508:Avoid dead conditional code", Justification = "GetTimestampFrequency populates freq via address-of (&).")]
     private void InitializeTimestampQueries()
     {
         ulong freq = 0;
@@ -746,6 +763,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
             DebugName: "OffscreenBackBuffer"));
     }
 
+    /// <summary>Performs the configure swap chain operation.</summary>
     public void ConfigureSwapChain(nint windowHandle, uint width, uint height)
     {
         WaitIdle();
@@ -819,6 +837,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         }
     }
 
+    /// <summary>Performs the resize swap chain operation.</summary>
     public void ResizeSwapChain(uint width, uint height)
     {
         if (width == 0 || height == 0) return;
@@ -880,6 +899,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         }
     }
 
+    /// <summary>Gets the back buffer texture.</summary>
     public RhiTextureHandle GetBackBufferTexture()
     {
         if (_swapChain != null)
@@ -890,6 +910,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         return _offscreenBackBuffer;
     }
 
+    /// <summary>Performs the present operation.</summary>
     public void Present(bool vsync = true)
     {
         if (_swapChain != null)
@@ -924,6 +945,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         return res;
     }
 
+    /// <summary>Creates buffer.</summary>
     public RhiBufferHandle CreateBuffer(in RhiBufferDesc desc)
     {
         uint id = _nextBufferHandle++;
@@ -1000,6 +1022,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         return new RhiBufferHandle(id);
     }
 
+    /// <summary>Destroys buffer.</summary>
     public void DestroyBuffer(RhiBufferHandle handle)
     {
         if (!handle.IsValid || handle.Value >= MaxBuffers) return;
@@ -1022,6 +1045,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         entry.Active = false;
     }
 
+    /// <summary>Performs the upload buffer data operation.</summary>
     public void UploadBufferData<T>(RhiBufferHandle handle, ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) where T : unmanaged
     {
         if (data.IsEmpty) return;
@@ -1076,6 +1100,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         staging->Release();
     }
 
+    /// <summary>Creates texture.</summary>
     public RhiTextureHandle CreateTexture(in RhiTextureDesc desc)
     {
         uint id = _nextTextureHandle++;
@@ -1199,6 +1224,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         return new RhiTextureHandle(id);
     }
 
+    /// <summary>Destroys texture.</summary>
     public void DestroyTexture(RhiTextureHandle handle)
     {
         if (!handle.IsValid || handle.Value >= MaxTextures) return;
@@ -1213,9 +1239,11 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         entry.Active = false;
     }
 
+    /// <summary>Performs the upload texture 2D operation.</summary>
     public void UploadTexture2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height)
         => UploadTextureMip(handle, rgbaPixels, width, height, 0);
 
+    /// <summary>Performs the upload texture mip operation.</summary>
     public void UploadTextureMip(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel)
     {
         _currentFrameUploadBytes += (ulong)rgbaPixels.Length;
@@ -1290,6 +1318,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         staging->Release();
     }
 
+    /// <summary>Creates graphics pipeline.</summary>
     public RhiPipelineHandle CreateGraphicsPipeline(RhiGraphicsPipelineDesc desc)
     {
         uint id = AllocatePipelineSlot();
@@ -1391,6 +1420,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         return new RhiPipelineHandle(id);
     }
 
+    /// <summary>Creates compute pipeline.</summary>
     public RhiPipelineHandle CreateComputePipeline(RhiComputePipelineDesc desc)
     {
         uint id = AllocatePipelineSlot();
@@ -1409,6 +1439,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         return new RhiPipelineHandle(id);
     }
 
+    /// <summary>Creates mesh pipeline.</summary>
     public RhiPipelineHandle CreateMeshPipeline(RhiMeshPipelineDesc desc)
     {
         if (_device2 == null || Capabilities.MeshShaderTier < 1)
@@ -1503,6 +1534,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         return new RhiPipelineHandle(id);
     }
 
+    /// <summary>Destroys pipeline.</summary>
     public void DestroyPipeline(RhiPipelineHandle handle)
     {
         if (!handle.IsValid || handle.Value >= MaxPipelines) return;
@@ -1520,10 +1552,14 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         entry.Active = false;
     }
 
+    /// <summary>Gets the bindless index.</summary>
     public BindlessDescriptorIndex GetBindlessIndex(RhiBufferHandle handle) => _buffers[handle.Value].BindlessIndex;
+    /// <summary>Gets the bindless index.</summary>
     public BindlessDescriptorIndex GetBindlessIndex(RhiTextureHandle handle) => _textures[handle.Value].BindlessIndex;
+    /// <summary>Gets the bindless UAV index.</summary>
     public BindlessDescriptorIndex GetBindlessUavIndex(RhiTextureHandle handle) => _textures[handle.Value].BindlessUavIndex;
 
+    /// <summary>Performs the begin frame operation.</summary>
     public void BeginFrame()
     {
         LastFrameUploadBytes = _currentFrameUploadBytes;
@@ -1536,7 +1572,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         {
             long waitStart = Stopwatch.GetTimestamp();
             Marshal.ThrowExceptionForHR(_fence->SetEventOnCompletion(waitVal, _fenceEvent));
-            Windows.WaitForSingleObject(_fenceEvent, Windows.INFINITE);
+            _ = Windows.WaitForSingleObject(_fenceEvent, Windows.INFINITE);
             LastFrameFenceWaitMs = (Stopwatch.GetTimestamp() - waitStart) * 1000.0 / Stopwatch.Frequency;
         }
         else
@@ -1585,6 +1621,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         Marshal.ThrowExceptionForHR(_copyAllocators[_frameSlot]->Reset());
     }
 
+    /// <summary>Performs the acquire command list operation.</summary>
     public IRhiCommandList AcquireCommandList(RhiQueueType queueType = RhiQueueType.Graphics)
     {
         switch (queueType)
@@ -1642,6 +1679,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
             (uint)(_frameSlot * TimestampSlotsPerFrame + 3 + scope * 2));
     }
 
+    /// <summary>Performs the submit operation.</summary>
     public void Submit(IRhiCommandList commandList)
     {
         var d3dList = (D3D12CommandList)commandList;
@@ -1669,6 +1707,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         queue->ExecuteCommandLists(1, &raw);
     }
 
+    /// <summary>Performs the end frame operation.</summary>
     public void EndFrame()
     {
         ulong signalValue = ++_fenceValue;
@@ -1676,6 +1715,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         _frameFenceValues[_frameSlot] = signalValue;
     }
 
+    /// <summary>Performs the wait idle operation.</summary>
     public void WaitIdle()
     {
         ulong signalValue = ++_fenceValue;
@@ -1683,10 +1723,11 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         if (_fence->GetCompletedValue() < signalValue)
         {
             Marshal.ThrowExceptionForHR(_fence->SetEventOnCompletion(signalValue, _fenceEvent));
-            Windows.WaitForSingleObject(_fenceEvent, Windows.INFINITE);
+            _ = Windows.WaitForSingleObject(_fenceEvent, Windows.INFINITE);
         }
     }
 
+    /// <summary>Attempts to readback texture 2D.</summary>
     public bool TryReadbackTexture2D(RhiTextureHandle texture, Span<byte> destinationRgba, out uint width, out uint height)
     {
         ref var entry = ref _textures[texture.Value];
@@ -1988,6 +2029,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice
         _ => 4u
     };
 
+    /// <summary>Releases all resources used by this instance.</summary>
     public void Dispose()
     {
         if (_disposed) return;

@@ -17,11 +17,16 @@ public sealed class SceneStack : IEngineSubsystem
     private readonly Action<float> _fixedStepCallback;
     private IAibouServiceProvider _services = null!;
 
+    /// <summary>Gets the name.</summary>
     public string Name => "Aibou.Runtime.SceneStack";
+    /// <summary>Gets the execution order.</summary>
     public int ExecutionOrder => -40;
+    /// <summary>Gets the count.</summary>
     public int Count => _stack.Count;
+    /// <summary>Gets the active scene.</summary>
     public IGameScene? ActiveScene => _stack.Count > 0 ? _stack[^1] : null;
 
+    /// <summary>Initializes a new instance of <see cref="SceneStack"/>.</summary>
     public SceneStack(GameClock clock, IAppLifecycle lifecycle)
     {
         _clock = clock;
@@ -30,6 +35,7 @@ public sealed class SceneStack : IEngineSubsystem
         _fixedStepCallback = ExecuteFixedUpdate;
     }
 
+    /// <summary>Performs the initialize operation.</summary>
     public void Initialize(IAibouServiceProvider services)
     {
         _services = services;
@@ -37,15 +43,19 @@ public sealed class SceneStack : IEngineSubsystem
         FlushPendingTransitions();
     }
 
+    /// <summary>Performs the push operation.</summary>
     public void Push(IGameScene scene) => _pendingOps.Add((false, scene));
+    /// <summary>Performs the pop operation.</summary>
     public void Pop() => _pendingOps.Add((true, null));
 
+    /// <summary>Performs the replace operation.</summary>
     public void Replace(IGameScene scene)
     {
         if (_stack.Count > 0) _pendingOps.Add((true, null));
         _pendingOps.Add((false, scene));
     }
 
+    /// <summary>Performs the tick operation.</summary>
     public void Tick(FrameContext context)
     {
         FlushPendingTransitions();
@@ -122,6 +132,7 @@ public sealed class SceneStack : IEngineSubsystem
         _pendingOps.Clear();
     }
 
+    /// <summary>Performs the shutdown operation.</summary>
     public void Shutdown()
     {
         for (int i = _stack.Count - 1; i >= 0; i--)
@@ -132,5 +143,6 @@ public sealed class SceneStack : IEngineSubsystem
         _pendingOps.Clear();
     }
 
+    /// <summary>Releases all resources used by this instance.</summary>
     public void Dispose() => Shutdown();
 }

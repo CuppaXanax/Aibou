@@ -2,6 +2,17 @@ using System.Runtime.InteropServices;
 
 namespace Aibou.Rhi;
 
+/// <summary>Describes hardware and feature capabilities of an RHI graphics device.</summary>
+/// <param name="AdapterName">The graphics adapter display name.</param>
+/// <param name="DedicatedVideoMemoryBytes">The dedicated video memory in bytes.</param>
+/// <param name="IsSoftwareAdapter">Whether the adapter is a software rasterizer.</param>
+/// <param name="ShaderModelMajor">The supported major shader model version.</param>
+/// <param name="ShaderModelMinor">The supported minor shader model version.</param>
+/// <param name="BindlessTier">The supported bindless resource tier.</param>
+/// <param name="MeshShaderTier">The supported mesh shader tier.</param>
+/// <param name="RayTracingTier">The supported ray tracing tier.</param>
+/// <param name="SupportsIndirectDraw">Whether GPU-driven indirect draw is supported.</param>
+/// <param name="SupportsWaveOps">Whether shader wave/subgroup operations are supported.</param>
 public readonly record struct RhiDeviceCapabilities(
     string AdapterName,
     ulong DedicatedVideoMemoryBytes,

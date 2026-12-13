@@ -8,10 +8,16 @@ namespace Aibou.Content.VirtualGeometry;
 /// </summary>
 public sealed class VirtualGeometryMesh
 {
+    /// <summary>Gets or sets the name.</summary>
     public string Name { get; init; } = string.Empty;
+    /// <summary>Gets or sets the vertices.</summary>
     public AibouVertex[] Vertices { get; init; } = [];
+    /// <summary>Gets or sets the indices.</summary>
     public uint[] Indices { get; init; } = [];
+    /// <summary>Gets or sets the clusters.</summary>
     public VirtualClusterNode[] Clusters { get; init; } = [];
+    /// <summary>Gets or sets the max LOD level.</summary>
     public int MaxLodLevel { get; init; }
+    /// <summary>Gets or sets the bounds.</summary>
     public BoundingBox Bounds { get; init; }
 }

@@ -7,6 +7,7 @@ namespace Aibou.Platform.Web;
 /// </summary>
 public static class WebPlatformHostExtensions
 {
+    /// <summary>Performs the use web platform operation.</summary>
     public static AibouHostBuilder UseWebPlatform(
         this AibouHostBuilder builder,
         Action<WindowOptions>? configure = null,

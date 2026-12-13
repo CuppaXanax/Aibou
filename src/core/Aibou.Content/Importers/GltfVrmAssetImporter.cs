@@ -17,13 +17,17 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
     private const uint ChunkJson = 0x4E4F534A; // "JSON"
     private const uint ChunkBin = 0x004E4942;  // "BIN\0"
 
+    /// <summary>Gets the name.</summary>
     public string Name => "GltfVrmBinaryImporter";
 
+    /// <summary>Performs the can import operation.</summary>
     public bool CanImport(string uri) =>
         uri.EndsWith(".glb", StringComparison.OrdinalIgnoreCase) ||
         uri.EndsWith(".vrm", StringComparison.OrdinalIgnoreCase) ||
         uri.EndsWith(".gltf", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Performs the import model async operation.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "StbImageSharp throws System.Exception on malformed embedded glTF images; skip gracefully.")]
     public async Task<AibouModelPackage> ImportModelAsync(string uri, Stream stream, CancellationToken cancellationToken = default)
     {
         using var ms = new MemoryStream();

@@ -4,6 +4,7 @@ using Aibou.Core.Time;
 
 namespace Aibou.Core.Hosting;
 
+/// <summary>Represents aibou host builder.</summary>
 public sealed class AibouHostBuilder : IAibouServiceCollection
 {
     private readonly Dictionary<Type, List<Func<IAibouServiceProvider, object>>> _factories = new();
@@ -13,23 +14,28 @@ public sealed class AibouHostBuilder : IAibouServiceCollection
     private readonly HashSet<string> _pluginNames = new(StringComparer.OrdinalIgnoreCase);
     private nuint _frameArenaBytes = 8 * 1024 * 1024; // 8 MiB default per-frame transient arena
 
+    /// <summary>Performs the create operation.</summary>
     public static AibouHostBuilder Create() => new();
 
+    /// <summary>Performs the configure frame arena operation.</summary>
     public AibouHostBuilder ConfigureFrameArena(nuint capacityBytes)
     {
         _frameArenaBytes = capacityBytes;
         return this;
     }
 
+    /// <summary>Adds job scheduler.</summary>
     public AibouHostBuilder AddJobScheduler(int? workerCount = null)
     {
         AddSingleton(_ => new JobScheduler(workerCount));
         return this;
     }
 
+    /// <summary>Performs the use plugin operation.</summary>
     public AibouHostBuilder UsePlugin<TPlugin>() where TPlugin : class, IAibouPlugin, new() =>
         UsePlugin(new TPlugin());
 
+    /// <summary>Performs the use plugin operation.</summary>
     public AibouHostBuilder UsePlugin(IAibouPlugin plugin)
     {
         ArgumentNullException.ThrowIfNull(plugin);
@@ -42,18 +48,21 @@ public sealed class AibouHostBuilder : IAibouServiceCollection
         return this;
     }
 
+    /// <summary>Adds singleton.</summary>
     public AibouHostBuilder AddSingleton<TService>(TService instance) where TService : class
     {
         RegisterFactory(typeof(TService), _ => instance);
         return this;
     }
 
+    /// <summary>Adds singleton.</summary>
     public AibouHostBuilder AddSingleton<TService>(Func<IAibouServiceProvider, TService> factory) where TService : class
     {
         RegisterFactory(typeof(TService), sp => factory(sp));
         return this;
     }
 
+    /// <summary>Adds subsystem.</summary>
     public AibouHostBuilder AddSubsystem<TSubsystem>(Func<IAibouServiceProvider, TSubsystem> factory)
         where TSubsystem : class, IEngineSubsystem
     {
@@ -65,6 +74,7 @@ public sealed class AibouHostBuilder : IAibouServiceCollection
         return this;
     }
 
+    /// <summary>Performs the use frame middleware operation.</summary>
     public AibouHostBuilder UseFrameMiddleware<TMiddleware>(Func<IAibouServiceProvider, TMiddleware> factory)
         where TMiddleware : class, IFrameMiddleware
     {
@@ -90,6 +100,7 @@ public sealed class AibouHostBuilder : IAibouServiceCollection
         list.Add(factory);
     }
 
+    /// <summary>Performs the build operation.</summary>
     public IAibouHost Build()
     {
         var budgets = new MemoryBudgetTracker();

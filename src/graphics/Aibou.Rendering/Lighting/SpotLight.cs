@@ -7,12 +7,19 @@ namespace Aibou.Rendering;
 /// </summary>
 public struct SpotLight
 {
+    /// <summary>The position.</summary>
     public Vector3 Position;
+    /// <summary>The range.</summary>
     public float Range;
+    /// <summary>The direction.</summary>
     public Vector3 Direction;
+    /// <summary>The inner cos angle.</summary>
     public float InnerCosAngle;
+    /// <summary>The color.</summary>
     public Vector3 Color;
+    /// <summary>The intensity.</summary>
     public float Intensity;
+    /// <summary>The outer cos angle.</summary>
     public float OuterCosAngle;
 
     /// <summary>

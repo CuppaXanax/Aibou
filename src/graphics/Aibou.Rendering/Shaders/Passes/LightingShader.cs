@@ -12,6 +12,7 @@ namespace Aibou.Rendering.Shaders.Passes;
 /// inputs through the bindless texture table, while WebGPU binds up to four inputs to fixed texture slots.
 /// </remarks>
 [AibouShader("AibouLighting", LogicalPath = "Passes/Lighting")]
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1823:Avoid unused private fields", Justification = "Shader binding fields reserve explicit WGSL/HLSL bind-group layout slots for the shader source generator.")]
 internal static partial class LightingShader
 {
     private const float Pi = 3.14159265f;

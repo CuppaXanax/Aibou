@@ -15,6 +15,7 @@ public sealed class FixedRingQueue<T>
     private int _count;
     private readonly object _gate = new();
 
+    /// <summary>Initializes a new instance of <see cref="FixedRingQueue{T}"/>.</summary>
     public FixedRingQueue(int capacityPowerOfTwo)
     {
         if (capacityPowerOfTwo <= 0 || (capacityPowerOfTwo & (capacityPowerOfTwo - 1)) != 0)
@@ -26,12 +27,15 @@ public sealed class FixedRingQueue<T>
         _mask = capacityPowerOfTwo - 1;
     }
 
+    /// <summary>Gets the capacity.</summary>
     public int Capacity => _buffer.Length;
+    /// <summary>The count.</summary>
     public int Count
     {
         get { lock (_gate) return _count; }
     }
 
+    /// <summary>Attempts to enqueue.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryEnqueue(in T item)
     {
@@ -45,6 +49,7 @@ public sealed class FixedRingQueue<T>
         }
     }
 
+    /// <summary>Attempts to dequeue.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryDequeue(out T item)
     {
@@ -64,6 +69,7 @@ public sealed class FixedRingQueue<T>
         }
     }
 
+    /// <summary>Clears all entries.</summary>
     public void Clear()
     {
         lock (_gate)

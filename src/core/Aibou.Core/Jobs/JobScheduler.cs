@@ -20,10 +20,14 @@ public sealed class JobScheduler : IDisposable
     private int _activeWorkers;
     private ulong _dispatchGeneration;
 
+    /// <summary>Gets the worker count.</summary>
     public int WorkerCount => _workers.Length;
+    /// <summary>Gets the total concurrency.</summary>
     public int TotalConcurrency => _workers.Length + 1;
+    /// <summary>Gets or sets the last dispatch allocated bytes.</summary>
     public long LastDispatchAllocatedBytes { get; private set; }
 
+    /// <summary>Initializes a new instance of <see cref="JobScheduler"/>.</summary>
     public JobScheduler(int? workerCount = null)
     {
         int defaultCount = OperatingSystem.IsBrowser()
@@ -138,6 +142,7 @@ public sealed class JobScheduler : IDisposable
         }
     }
 
+    /// <summary>Releases all resources used by this instance.</summary>
     public void Dispose()
     {
         if (_disposing) return;

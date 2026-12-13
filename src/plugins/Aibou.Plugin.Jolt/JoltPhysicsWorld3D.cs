@@ -51,17 +51,23 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
     private bool _firstBodyCreated;
     private bool _disposed;
 
+    /// <summary>Gets the body count.</summary>
     public int BodyCount => _bodies.Count;
+    /// <summary>Gets the active body count.</summary>
     public int ActiveBodyCount => (int)_physicsSystem.GetNumActiveBodies(BodyType.Rigid);
+    /// <summary>Gets the active soft body count.</summary>
     public int ActiveSoftBodyCount => (int)_physicsSystem.GetNumActiveBodies(BodyType.Soft);
+    /// <summary>Gets the constraint count.</summary>
     public int ConstraintCount => _constraints.Count;
 
+    /// <summary>The gravity.</summary>
     public Vector3 Gravity
     {
         get => _physicsSystem.Gravity;
         set => _physicsSystem.Gravity = value;
     }
 
+    /// <summary>Initializes a new instance of <see cref="JoltPhysicsWorld3D"/>.</summary>
     public JoltPhysicsWorld3D(Vector3? gravity = null)
     {
         lock (_foundationGate)
@@ -140,6 +146,7 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         return new ObjectLayer((ushort)(logicalLayer * 2 + 1));
     }
 
+    /// <summary>Sets the layer collision.</summary>
     public void SetLayerCollision(byte layerA, byte layerB, bool enabled)
     {
         if (layerA >= LogicalLayerCount)
@@ -168,6 +175,7 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         }
     }
 
+    /// <summary>Performs the ignore collision operation.</summary>
     public void IgnoreCollision(PhysicsBodyHandle bodyA, PhysicsBodyHandle bodyB, bool ignore)
     {
         if (!TryGetBodyId(bodyA, out var idA) || !TryGetBodyId(bodyB, out var idB))
@@ -193,6 +201,7 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         return false;
     }
 
+    /// <summary>Creates body.</summary>
     public PhysicsBodyHandle CreateBody(in RigidBody3DDesc desc)
     {
         _firstBodyCreated = true;
@@ -244,6 +253,7 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         return handle;
     }
 
+    /// <summary>Creates triangle mesh body.</summary>
     public PhysicsBodyHandle CreateTriangleMeshBody(
         ReadOnlySpan<Vector3> vertices,
         ReadOnlySpan<uint> indices,
@@ -289,6 +299,7 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         return handle;
     }
 
+    /// <summary>Creates convex hull body.</summary>
     public PhysicsBodyHandle CreateConvexHullBody(
         ReadOnlySpan<Vector3> points,
         BodyMotionType motionType,
@@ -334,6 +345,7 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         return handle;
     }
 
+    /// <summary>Creates soft body cloth.</summary>
     public PhysicsBodyHandle CreateSoftBodyCloth(in SoftBodyCloth3DDesc desc)
     {
         _firstBodyCreated = true;
@@ -395,6 +407,8 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         return handle;
     }
 
+    /// <summary>Destroys body.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "Native body lifetime is managed by Jolt PhysicsSystem.BodyInterface.RemoveAndDestroyBody.")]
     public void DestroyBody(PhysicsBodyHandle handle)
     {
         if (!_bodies.Remove(handle.Value, out var body))
@@ -474,15 +488,19 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         }
     }
 
+    /// <summary>Determines whether this instance is awake.</summary>
     public bool IsAwake(PhysicsBodyHandle handle) =>
         _bodies.TryGetValue(handle.Value, out var body) && _physicsSystem.BodyInterface.IsActive(body.ID);
 
+    /// <summary>Gets the position.</summary>
     public Vector3 GetPosition(PhysicsBodyHandle handle) =>
         _physicsSystem.BodyInterface.GetPosition(_bodies[handle.Value].ID);
 
+    /// <summary>Gets the rotation.</summary>
     public Quaternion GetRotation(PhysicsBodyHandle handle) =>
         _physicsSystem.BodyInterface.GetRotation(_bodies[handle.Value].ID);
 
+    /// <summary>Sets the position and rotation.</summary>
     public void SetPositionAndRotation(PhysicsBodyHandle handle, Vector3 position, Quaternion rotation)
     {
         if (_bodies.TryGetValue(handle.Value, out var body))
@@ -491,18 +509,23 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         }
     }
 
+    /// <summary>Gets the linear velocity.</summary>
     public Vector3 GetLinearVelocity(PhysicsBodyHandle handle) =>
         _physicsSystem.BodyInterface.GetLinearVelocity(_bodies[handle.Value].ID);
 
+    /// <summary>Sets the linear velocity.</summary>
     public void SetLinearVelocity(PhysicsBodyHandle handle, Vector3 velocity) =>
         _physicsSystem.BodyInterface.SetLinearVelocity(_bodies[handle.Value].ID, velocity);
 
+    /// <summary>Gets the angular velocity.</summary>
     public Vector3 GetAngularVelocity(PhysicsBodyHandle handle) =>
         _physicsSystem.BodyInterface.GetAngularVelocity(_bodies[handle.Value].ID);
 
+    /// <summary>Sets the angular velocity.</summary>
     public void SetAngularVelocity(PhysicsBodyHandle handle, Vector3 angularVelocity) =>
         _physicsSystem.BodyInterface.SetAngularVelocity(_bodies[handle.Value].ID, angularVelocity);
 
+    /// <summary>Performs the move kinematic operation.</summary>
     public void MoveKinematic(PhysicsBodyHandle handle, Vector3 targetPosition, Quaternion targetRotation, float deltaTimeSeconds)
     {
         if (deltaTimeSeconds <= 0f) return;
@@ -512,6 +535,7 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         }
     }
 
+    /// <summary>Sets the gravity factor.</summary>
     public void SetGravityFactor(PhysicsBodyHandle handle, float gravityFactor)
     {
         if (_bodies.TryGetValue(handle.Value, out var body))
@@ -520,6 +544,7 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         }
     }
 
+    /// <summary>Performs the activate body operation.</summary>
     public void ActivateBody(PhysicsBodyHandle handle)
     {
         if (_bodies.TryGetValue(handle.Value, out var body))
@@ -528,18 +553,24 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         }
     }
 
+    /// <summary>Gets the user data.</summary>
     public ulong GetUserData(PhysicsBodyHandle handle) =>
         TryGetBodyId(handle, out var bodyId) ? _physicsSystem.BodyInterface.GetUserData(bodyId) : 0UL;
 
+    /// <summary>Adds force.</summary>
     public void AddForce(PhysicsBodyHandle handle, Vector3 force) =>
         _physicsSystem.BodyInterface.AddForce(_bodies[handle.Value].ID, force);
 
+    /// <summary>Adds impulse.</summary>
     public void AddImpulse(PhysicsBodyHandle handle, Vector3 impulse) =>
         _physicsSystem.BodyInterface.AddImpulse(_bodies[handle.Value].ID, impulse);
 
+    /// <summary>Adds angular impulse.</summary>
     public void AddAngularImpulse(PhysicsBodyHandle handle, Vector3 angularImpulse) =>
         _physicsSystem.BodyInterface.AddAngularImpulse(_bodies[handle.Value].ID, angularImpulse);
 
+    /// <summary>Creates character.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "CharacterVirtual ownership transfers to JoltCharacterEntry in _characters, which disposes it.")]
     public PhysicsCharacterHandle CreateCharacter(in Character3DDesc desc)
     {
         _firstBodyCreated = true;
@@ -588,6 +619,7 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         return new PhysicsCharacterHandle(charId);
     }
 
+    /// <summary>Updates character.</summary>
     public void UpdateCharacter(PhysicsCharacterHandle handle, float deltaTimeSeconds, Vector3 desiredVelocity)
     {
         if (deltaTimeSeconds <= 0f || !_characters.TryGetValue(handle.Value, out var entry))
@@ -648,9 +680,11 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
             null);
     }
 
+    /// <summary>Gets the character position.</summary>
     public Vector3 GetCharacterPosition(PhysicsCharacterHandle handle) =>
         _characters[handle.Value].Character.Position;
 
+    /// <summary>Sets the character position.</summary>
     public void SetCharacterPosition(PhysicsCharacterHandle handle, Vector3 position)
     {
         if (_characters.TryGetValue(handle.Value, out var entry))
@@ -659,9 +693,11 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         }
     }
 
+    /// <summary>Gets the character velocity.</summary>
     public Vector3 GetCharacterVelocity(PhysicsCharacterHandle handle) =>
         _characters[handle.Value].Character.LinearVelocity;
 
+    /// <summary>Sets the character velocity.</summary>
     public void SetCharacterVelocity(PhysicsCharacterHandle handle, Vector3 velocity)
     {
         if (_characters.TryGetValue(handle.Value, out var entry))
@@ -670,6 +706,7 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         }
     }
 
+    /// <summary>Gets the ground state.</summary>
     public CharacterGroundState GetGroundState(PhysicsCharacterHandle handle) =>
         _characters[handle.Value].Character.GroundState switch
         {
@@ -679,6 +716,7 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
             _ => CharacterGroundState.InAir
         };
 
+    /// <summary>Sets the character up.</summary>
     public void SetCharacterUp(PhysicsCharacterHandle handle, Vector3 up)
     {
         if (_characters.TryGetValue(handle.Value, out var entry) && up.LengthSquared() > 1e-6f)
@@ -687,9 +725,11 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         }
     }
 
+    /// <summary>Gets the character inner body.</summary>
     public PhysicsBodyHandle GetCharacterInnerBody(PhysicsCharacterHandle handle) =>
         _characters.TryGetValue(handle.Value, out var entry) ? entry.InnerBodyHandle : PhysicsBodyHandle.Invalid;
 
+    /// <summary>Destroys character.</summary>
     public void DestroyCharacter(PhysicsCharacterHandle handle)
     {
         if (!_characters.Remove(handle.Value, out var entry))
@@ -707,6 +747,7 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         entry.Dispose();
     }
 
+    /// <summary>Creates distance constraint.</summary>
     public PhysicsConstraintHandle CreateDistanceConstraint(in DistanceConstraint3DDesc desc)
     {
         var bodyA = _bodies[desc.BodyA.Value];
@@ -726,6 +767,7 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         return new PhysicsConstraintHandle(id);
     }
 
+    /// <summary>Creates hinge constraint.</summary>
     public PhysicsConstraintHandle CreateHingeConstraint(in HingeConstraint3DDesc desc)
     {
         var bodyA = _bodies[desc.BodyA.Value];
@@ -755,6 +797,7 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         return new PhysicsConstraintHandle(id);
     }
 
+    /// <summary>Creates point constraint.</summary>
     public PhysicsConstraintHandle CreatePointConstraint(in PointConstraint3DDesc desc)
     {
         var bodyA = _bodies[desc.BodyA.Value];
@@ -772,6 +815,7 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         return new PhysicsConstraintHandle(id);
     }
 
+    /// <summary>Creates swing twist constraint.</summary>
     public PhysicsConstraintHandle CreateSwingTwistConstraint(in SwingTwistConstraint3DDesc desc)
     {
         var bodyA = _bodies[desc.BodyA.Value];
@@ -802,6 +846,7 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         return new PhysicsConstraintHandle(id);
     }
 
+    /// <summary>Destroys constraint.</summary>
     public void DestroyConstraint(PhysicsConstraintHandle handle)
     {
         if (_constraints.Remove(handle.Value, out var entry))
@@ -811,14 +856,18 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         }
     }
 
+    /// <summary>Attempts to dequeue contact event.</summary>
     public bool TryDequeueContactEvent(out ContactEvent3D contactEvent) =>
         _contactEvents.TryDequeue(out contactEvent);
 
+    /// <summary>Performs the drain contact events operation.</summary>
     public void DrainContactEvents() => _contactEvents.Clear();
 
+    /// <summary>Attempts to raycast.</summary>
     public bool TryRaycast(Vector3 origin, Vector3 direction, float maxDistance, out RaycastHit3D hit) =>
         TryRaycast(origin, direction, maxDistance, RaycastFilter3D.Default, out hit);
 
+    /// <summary>Attempts to raycast.</summary>
     public bool TryRaycast(Vector3 origin, Vector3 direction, float maxDistance, in RaycastFilter3D filter, out RaycastHit3D hit)
     {
         Vector3 dir = Vector3.Normalize(direction) * maxDistance;
@@ -864,6 +913,7 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         return false;
     }
 
+    /// <summary>Performs the step operation.</summary>
     public void Step(float deltaTimeSeconds)
     {
         if (deltaTimeSeconds <= 0f) return;
@@ -959,6 +1009,7 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         }
     }
 
+    /// <summary>Releases all resources used by this instance.</summary>
     public void Dispose()
     {
         if (_disposed) return;
@@ -1009,6 +1060,9 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         _raycastBodyFilter.Dispose();
         _raycastLayerFilter.Dispose();
         _characterBodyFilter.Dispose();
+        _objectVsBroadPhaseFilter.Dispose();
+        _broadPhaseLayerInterface.Dispose();
+        _objectLayerPairFilter.Dispose();
         _tempAllocator.Dispose();
         _jobSystem.Dispose();
 

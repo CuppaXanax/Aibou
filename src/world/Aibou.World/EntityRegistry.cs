@@ -16,10 +16,14 @@ public sealed class EntityRegistry
     private int _freeCount;
     private int _highWaterSlot;
 
+    /// <summary>Gets the capacity.</summary>
     public int Capacity => _flags.Length;
+    /// <summary>Gets the active count.</summary>
     public int ActiveCount => _flags.Length - _freeCount;
+    /// <summary>Gets the high water slot.</summary>
     public int HighWaterSlot => _highWaterSlot;
 
+    /// <summary>Initializes a new instance of <see cref="EntityRegistry"/>.</summary>
     public EntityRegistry(int capacity = 4096)
     {
         _flags = new byte[capacity];
@@ -35,6 +39,7 @@ public sealed class EntityRegistry
         _highWaterSlot = 0;
     }
 
+    /// <summary>Performs the allocate operation.</summary>
     public EntityId Allocate()
     {
         if (_freeCount == 0)
@@ -48,14 +53,17 @@ public sealed class EntityRegistry
         return new EntityId(slot, gen);
     }
 
+    /// <summary>Determines whether this instance is valid.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool IsValid(EntityId id) =>
         id.IsValid && id.SlotIndex < _flags.Length && _generations[id.SlotIndex] == id.Generation && (_flags[id.SlotIndex] & FlagActive) != 0;
 
+    /// <summary>Determines whether this instance is slot active.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool IsSlotActive(int slotIndex) =>
         (uint)slotIndex < (uint)_flags.Length && (_flags[slotIndex] & FlagActive) != 0;
 
+    /// <summary>Attempts to get live ID.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryGetLiveId(int slotIndex, out EntityId id)
     {
@@ -68,6 +76,7 @@ public sealed class EntityRegistry
         return false;
     }
 
+    /// <summary>Performs the free operation.</summary>
     public void Free(EntityId id)
     {
         if (!IsValid(id)) return;

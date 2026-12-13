@@ -5,7 +5,10 @@ namespace Aibou.Core.Hosting;
 /// </summary>
 public interface IAibouPlugin
 {
+    /// <summary>Gets the name.</summary>
     string Name { get; }
+    /// <summary>Gets the version.</summary>
     Version Version => new(1, 0, 0);
+    /// <summary>Performs the configure operation.</summary>
     void Configure(AibouHostBuilder builder);
 }

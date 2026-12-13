@@ -7,11 +7,16 @@ namespace Aibou.Physics;
 /// </summary>
 public readonly struct ColliderShape2D
 {
+    /// <summary>Specifies kind values.</summary>
     public enum Kind : byte { Box = 0, Circle = 1, Capsule = 2 }
 
+    /// <summary>The shape kind.</summary>
     public readonly Kind ShapeKind;
+    /// <summary>The half extents.</summary>
     public readonly Vector2 HalfExtents;
+    /// <summary>The radius.</summary>
     public readonly float Radius;
+    /// <summary>The half height.</summary>
     public readonly float HalfHeight;
 
     private ColliderShape2D(Kind kind, Vector2 halfExtents, float radius, float halfHeight)
@@ -22,7 +27,10 @@ public readonly struct ColliderShape2D
         HalfHeight = halfHeight;
     }
 
+    /// <summary>Performs the box operation.</summary>
     public static ColliderShape2D Box(Vector2 halfExtents) => new(Kind.Box, halfExtents, 0f, 0f);
+    /// <summary>Performs the circle operation.</summary>
     public static ColliderShape2D Circle(float radius) => new(Kind.Circle, default, radius, 0f);
+    /// <summary>Performs the capsule operation.</summary>
     public static ColliderShape2D Capsule(float halfHeight, float radius) => new(Kind.Capsule, default, radius, halfHeight);
 }

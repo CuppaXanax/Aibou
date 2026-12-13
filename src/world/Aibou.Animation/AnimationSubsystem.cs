@@ -18,10 +18,14 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
     private readonly AnimationInstanceState[] _instances = new AnimationInstanceState[MaxInstances];
     private int _activeCount;
 
+    /// <summary>Gets the name.</summary>
     public string Name => "Aibou.Animation";
+    /// <summary>Gets the execution order.</summary>
     public int ExecutionOrder => -10; // Runs before rendering
+    /// <summary>Gets the active instance count.</summary>
     public int ActiveInstanceCount => _activeCount;
 
+    /// <summary>Initializes a new instance of <see cref="AnimationSubsystem"/>.</summary>
     public AnimationSubsystem(IContentManager content)
     {
         _content = content;
@@ -31,9 +35,12 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
         }
     }
 
+    /// <summary>Performs the initialize operation.</summary>
     public void Initialize(IAibouServiceProvider services) { }
+    /// <summary>Performs the shutdown operation.</summary>
     public void Shutdown() { }
 
+    /// <summary>Creates instance.</summary>
     public DeformationHandle CreateInstance(AssetHandle<AibouSkeleton> skeletonHandle, int morphTargetCount = 0, float baseBoundRadius = 1.0f)
     {
         if (!_content.TryGetSkeleton(skeletonHandle, out var skeleton) || skeleton is null)
@@ -52,6 +59,7 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
         throw new InvalidOperationException("Animation instance pool exhausted.");
     }
 
+    /// <summary>Destroys instance.</summary>
     public void DestroyInstance(DeformationHandle handle)
     {
         if (!handle.IsValid || handle.Value >= MaxInstances) return;
@@ -62,6 +70,7 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
         }
     }
 
+    /// <summary>Performs the play clip operation.</summary>
     public void PlayClip(DeformationHandle handle, AssetHandle<AibouAnimationClip> clipHandle, bool loop = true, float blendDurationSeconds = 0.0f)
     {
         if (!handle.IsValid || handle.Value >= MaxInstances) return;
@@ -88,6 +97,7 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
         inst.Loop = loop;
     }
 
+    /// <summary>Sets the morph weight override.</summary>
     public void SetMorphWeightOverride(DeformationHandle handle, int morphIndex, float weight)
     {
         if (!handle.IsValid || handle.Value >= MaxInstances) return;
@@ -97,6 +107,7 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
         inst.HasMorphOverride[morphIndex] = true;
     }
 
+    /// <summary>Clears morph overrides.</summary>
     public void ClearMorphOverrides(DeformationHandle handle)
     {
         if (!handle.IsValid || handle.Value >= MaxInstances) return;
@@ -123,6 +134,7 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
         if (inst.Active) Array.Clear(inst.HasJointOverride);
     }
 
+    /// <summary>Performs the tick operation.</summary>
     public void Tick(FrameContext context)
     {
         float dt = (float)context.DeltaTimeSeconds;
@@ -294,6 +306,7 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
         }
     }
 
+    /// <summary>Attempts to get deformation.</summary>
     public bool TryGetDeformation(DeformationHandle handle, out DeformationFrameData data)
     {
         if (!handle.IsValid || handle.Value >= MaxInstances || !_instances[handle.Value].Active)
@@ -313,5 +326,6 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
         return true;
     }
 
+    /// <summary>Releases all resources used by this instance.</summary>
     public void Dispose() { }
 }

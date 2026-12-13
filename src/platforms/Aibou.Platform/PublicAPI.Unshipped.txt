@@ -1,0 +1,133 @@
+#nullable enable
+Aibou.Platform.CursorMode
+Aibou.Platform.CursorMode.Captured = 2 -> Aibou.Platform.CursorMode
+Aibou.Platform.CursorMode.Hidden = 1 -> Aibou.Platform.CursorMode
+Aibou.Platform.CursorMode.Normal = 0 -> Aibou.Platform.CursorMode
+Aibou.Platform.GamepadButtons
+Aibou.Platform.GamepadButtons.A = 4096 -> Aibou.Platform.GamepadButtons
+Aibou.Platform.GamepadButtons.B = 8192 -> Aibou.Platform.GamepadButtons
+Aibou.Platform.GamepadButtons.Back = 32 -> Aibou.Platform.GamepadButtons
+Aibou.Platform.GamepadButtons.DPadDown = 2 -> Aibou.Platform.GamepadButtons
+Aibou.Platform.GamepadButtons.DPadLeft = 4 -> Aibou.Platform.GamepadButtons
+Aibou.Platform.GamepadButtons.DPadRight = 8 -> Aibou.Platform.GamepadButtons
+Aibou.Platform.GamepadButtons.DPadUp = 1 -> Aibou.Platform.GamepadButtons
+Aibou.Platform.GamepadButtons.LeftShoulder = 256 -> Aibou.Platform.GamepadButtons
+Aibou.Platform.GamepadButtons.LeftThumb = 64 -> Aibou.Platform.GamepadButtons
+Aibou.Platform.GamepadButtons.None = 0 -> Aibou.Platform.GamepadButtons
+Aibou.Platform.GamepadButtons.RightShoulder = 512 -> Aibou.Platform.GamepadButtons
+Aibou.Platform.GamepadButtons.RightThumb = 128 -> Aibou.Platform.GamepadButtons
+Aibou.Platform.GamepadButtons.Start = 16 -> Aibou.Platform.GamepadButtons
+Aibou.Platform.GamepadButtons.X = 16384 -> Aibou.Platform.GamepadButtons
+Aibou.Platform.GamepadButtons.Y = 32768 -> Aibou.Platform.GamepadButtons
+Aibou.Platform.GamepadState
+Aibou.Platform.GamepadState.GamepadState() -> void
+Aibou.Platform.GamepadState.GamepadState(bool connected, System.Numerics.Vector2 leftStick, System.Numerics.Vector2 rightStick, float leftTrigger, float rightTrigger, Aibou.Platform.GamepadButtons buttons) -> void
+Aibou.Platform.GamepadState.IsPressed(Aibou.Platform.GamepadButtons button) -> bool
+Aibou.Platform.IInputState
+Aibou.Platform.IInputState.GetGamepad(int controllerIndex = 0) -> Aibou.Platform.GamepadState
+Aibou.Platform.IInputState.IsKeyDown(Aibou.Platform.KeyCode key) -> bool
+Aibou.Platform.IInputState.IsMouseButtonDown(Aibou.Platform.MouseButton button) -> bool
+Aibou.Platform.IInputState.MouseDelta.get -> System.Numerics.Vector2
+Aibou.Platform.IInputState.MousePosition.get -> System.Numerics.Vector2
+Aibou.Platform.IInputState.ScrollWheelDelta.get -> float
+Aibou.Platform.IInputState.WasKeyPressed(Aibou.Platform.KeyCode key) -> bool
+Aibou.Platform.IInputState.WasKeyReleased(Aibou.Platform.KeyCode key) -> bool
+Aibou.Platform.IInputState.WasMouseButtonPressed(Aibou.Platform.MouseButton button) -> bool
+Aibou.Platform.IInputState.WasMouseButtonReleased(Aibou.Platform.MouseButton button) -> bool
+Aibou.Platform.IPlatformSubsystem
+Aibou.Platform.IPlatformSubsystem.Input.get -> Aibou.Platform.IInputState!
+Aibou.Platform.IPlatformSubsystem.Window.get -> Aibou.Platform.IWindow!
+Aibou.Platform.IWindow
+Aibou.Platform.IWindow.CursorMode.get -> Aibou.Platform.CursorMode
+Aibou.Platform.IWindow.CursorMode.set -> void
+Aibou.Platform.IWindow.DpiScale.get -> float
+Aibou.Platform.IWindow.HasFocus.get -> bool
+Aibou.Platform.IWindow.Height.get -> uint
+Aibou.Platform.IWindow.IsClosing.get -> bool
+Aibou.Platform.IWindow.IsCursorCaptured.get -> bool
+Aibou.Platform.IWindow.NativeHandle.get -> nint
+Aibou.Platform.IWindow.PumpEvents() -> bool
+Aibou.Platform.IWindow.TryConsumeResize(out uint width, out uint height) -> bool
+Aibou.Platform.IWindow.Width.get -> uint
+Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.A = 65 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.Alt = 18 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.B = 66 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.Backspace = 8 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.C = 67 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.Control = 17 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.D = 68 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.D0 = 48 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.D1 = 49 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.D2 = 50 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.D3 = 51 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.D4 = 52 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.D5 = 53 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.D6 = 54 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.D7 = 55 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.D8 = 56 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.D9 = 57 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.Down = 40 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.E = 69 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.Enter = 13 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.Escape = 27 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.F = 70 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.F1 = 112 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.F10 = 121 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.F11 = 122 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.F12 = 123 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.F2 = 113 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.F3 = 114 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.F4 = 115 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.F5 = 116 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.F6 = 117 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.F7 = 118 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.F8 = 119 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.F9 = 120 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.G = 71 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.H = 72 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.I = 73 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.J = 74 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.K = 75 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.L = 76 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.Left = 37 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.M = 77 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.N = 78 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.None = 0 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.O = 79 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.P = 80 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.Q = 81 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.R = 82 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.Right = 39 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.S = 83 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.Shift = 16 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.Space = 32 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.T = 84 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.Tab = 9 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.U = 85 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.Up = 38 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.V = 86 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.W = 87 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.X = 88 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.Y = 89 -> Aibou.Platform.KeyCode
+Aibou.Platform.KeyCode.Z = 90 -> Aibou.Platform.KeyCode
+Aibou.Platform.MouseButton
+Aibou.Platform.MouseButton.Left = 0 -> Aibou.Platform.MouseButton
+Aibou.Platform.MouseButton.Middle = 2 -> Aibou.Platform.MouseButton
+Aibou.Platform.MouseButton.Right = 1 -> Aibou.Platform.MouseButton
+Aibou.Platform.WindowOptions
+Aibou.Platform.WindowOptions.Height.get -> uint
+Aibou.Platform.WindowOptions.Height.set -> void
+Aibou.Platform.WindowOptions.Resizable.get -> bool
+Aibou.Platform.WindowOptions.Resizable.set -> void
+Aibou.Platform.WindowOptions.Title.get -> string!
+Aibou.Platform.WindowOptions.Title.set -> void
+Aibou.Platform.WindowOptions.Width.get -> uint
+Aibou.Platform.WindowOptions.Width.set -> void
+Aibou.Platform.WindowOptions.WindowOptions() -> void
+readonly Aibou.Platform.GamepadState.Buttons -> Aibou.Platform.GamepadButtons
+readonly Aibou.Platform.GamepadState.Connected -> bool
+readonly Aibou.Platform.GamepadState.LeftStick -> System.Numerics.Vector2
+readonly Aibou.Platform.GamepadState.LeftTrigger -> float
+readonly Aibou.Platform.GamepadState.RightStick -> System.Numerics.Vector2
+readonly Aibou.Platform.GamepadState.RightTrigger -> float

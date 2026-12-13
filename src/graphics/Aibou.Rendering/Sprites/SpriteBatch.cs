@@ -1,6 +1,6 @@
 using System.Numerics;
 using Aibou.Core.Math;
-using Aibou.Rendering.Ui;
+using Aibou.Rendering.UI;
 using Aibou.Rhi;
 
 namespace Aibou.Rendering.Sprites;

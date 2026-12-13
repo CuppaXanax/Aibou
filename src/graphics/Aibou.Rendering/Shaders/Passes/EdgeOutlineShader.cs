@@ -7,6 +7,7 @@ namespace Aibou.Rendering.Shaders.Passes;
 /// Detects normal and depth discontinuities with a full-screen Sobel kernel.
 /// </summary>
 [AibouShader("EdgeOutline", LogicalPath = "Passes/EdgeOutline")]
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1823:Avoid unused private fields", Justification = "Shader binding fields reserve explicit WGSL/HLSL bind-group layout slots for the shader source generator.")]
 internal static partial class EdgeOutlineShader
 {
     [ConstantBuffer]

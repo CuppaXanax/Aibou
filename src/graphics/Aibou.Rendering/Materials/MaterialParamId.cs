@@ -8,7 +8,7 @@ public readonly struct MaterialParamId : IEquatable<MaterialParamId>
     /// <summary>
     /// Represents an invalid parameter identifier.
     /// </summary>
-    public static readonly MaterialParamId Invalid = default;
+    public static readonly MaterialParamId Invalid;
 
     /// <summary>
     /// Gets the zero-based parameter index or custom scalar slot.

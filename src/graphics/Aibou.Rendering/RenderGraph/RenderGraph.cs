@@ -34,12 +34,16 @@ public sealed class RenderGraph : IDisposable
     private int _copyCount;
     private bool _passesSorted;
 
+    /// <summary>Gets the pass count.</summary>
     public int PassCount => _passes.Count;
+    /// <summary>Gets the passes.</summary>
     public IReadOnlyList<IRenderPass> Passes => _passes;
+    /// <summary>Gets or sets the last frame barrier count.</summary>
     public int LastFrameBarrierCount { get; private set; }
     /// <summary>Gets CPU timings from the latest frame and GPU timings from the last completed GPU frame.</summary>
     public ReadOnlySpan<RenderPassProfileEntry> LastPassProfiles => _lastPassProfiles.AsSpan(0, _lastPassProfileCount);
 
+    /// <summary>Initializes a new instance of <see cref="RenderGraph"/>.</summary>
     public RenderGraph(IRhiDevice device)
     {
         _device = device;
@@ -47,12 +51,14 @@ public sealed class RenderGraph : IDisposable
         _context.BindGraph(this);
     }
 
+    /// <summary>Adds pass.</summary>
     public void AddPass(IRenderPass pass)
     {
         _passes.Add(pass);
         _passesSorted = false;
     }
 
+    /// <summary>Performs the begin frame operation.</summary>
     public void BeginFrame()
     {
         _frameStartTimestamp = Stopwatch.GetTimestamp();
@@ -82,6 +88,7 @@ public sealed class RenderGraph : IDisposable
         }
     }
 
+    /// <summary>Performs the import external texture operation.</summary>
     public RenderGraphResourceId ImportExternalTexture(string name, RhiTextureHandle handle, RhiResourceState initialState)
     {
         int idx = _resourceCount++;
@@ -257,6 +264,7 @@ public sealed class RenderGraph : IDisposable
     internal RhiTextureHandle GetTextureHandle(RenderGraphResourceId id) =>
         id.IsValid && id.Index < _resourceCount ? _resources[id.Index].Handle : RhiTextureHandle.Invalid;
 
+    /// <summary>Performs the compile and execute operation.</summary>
     public void CompileAndExecute(IRhiCommandList cmd, RenderScene scene, RendererSubsystem renderer, ulong frameIndex, double totalTime)
     {
         // Phase 1: Setup declarations
@@ -394,6 +402,7 @@ public sealed class RenderGraph : IDisposable
         }
     }
 
+    /// <summary>Clears transient pool.</summary>
     public void ClearTransientPool()
     {
         foreach (var kv in _transientPool)
@@ -411,6 +420,7 @@ public sealed class RenderGraph : IDisposable
         _historyKeys.Clear();
     }
 
+    /// <summary>Releases all resources used by this instance.</summary>
     public void Dispose()
     {
         ClearTransientPool();

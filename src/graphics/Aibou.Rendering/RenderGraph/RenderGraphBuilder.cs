@@ -2,6 +2,7 @@ using Aibou.Rhi;
 
 namespace Aibou.Rendering.RenderGraph;
 
+/// <summary>Represents render graph builder.</summary>
 public sealed class RenderGraphBuilder
 {
     private readonly RenderGraph _graph;
@@ -10,8 +11,10 @@ public sealed class RenderGraphBuilder
     internal RenderGraphBuilder(RenderGraph graph) => _graph = graph;
     internal void SetCurrentPass(int passIndex) => _currentPassIndex = passIndex;
 
+    /// <summary>Performs the find texture operation.</summary>
     public RenderGraphResourceId FindTexture(string name) => _graph.FindTexture(name);
 
+    /// <summary>Performs the declare transient texture operation.</summary>
     public RenderGraphResourceId DeclareTransientTexture(string name, in RhiTextureDesc desc) =>
         _graph.DeclareTransientTexture(name, desc);
 
@@ -24,6 +27,7 @@ public sealed class RenderGraphBuilder
     public (RenderGraphResourceId Current, RenderGraphResourceId Previous) DeclareHistoryTexture(string name, in RhiTextureDesc desc) =>
         _graph.DeclareHistoryTexture(name, desc);
 
+    /// <summary>Performs the use texture operation.</summary>
     public void UseTexture(RenderGraphResourceId resource, RhiResourceState requiredState) =>
         _graph.RecordUsage(_currentPassIndex, resource.Index, requiredState);
 

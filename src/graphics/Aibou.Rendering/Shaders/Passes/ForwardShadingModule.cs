@@ -63,7 +63,7 @@ internal static class ForwardShadingModule
     /// permutations, defaulting to the physically based model.
     /// </summary>
     /// <param name="s">The surface output.</param>
-    /// <param name="worldPos">The world-space position of the shaded point.</param>
+    /// <param name="si">The surface input geometry and UV attributes.</param>
     /// <param name="v">The unit direction toward the viewer.</param>
     /// <param name="l">The unit direction toward the directional light.</param>
     /// <param name="shadowFactor">The directional light visibility.</param>

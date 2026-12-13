@@ -22,10 +22,15 @@ public abstract class GraphEmitterBase : IShaderGraphEmitter
     public void Value(StringBuilder sb, ShaderGraph graph, in ShaderNode node, string name, string?[] names, bool lighting) => EmitValue(sb, graph, node, name, names, Lang, lighting);
     /// <summary>Emits a texture sampling node.</summary>
     public void Texture(StringBuilder sb, in ShaderNode node, MaterialTextureSlot slot, string name, string?[] names) => EmitTextureNode(sb, node, slot, name, names);
+    /// <summary>Performs the sample texture operation.</summary>
     protected abstract string SampleTexture(MaterialTextureSlotInfo metadata, string uv);
+    /// <summary>Performs the sample three point texture operation.</summary>
     protected abstract string SampleThreePointTexture(MaterialTextureSlotInfo metadata, string sampler, string uv);
+    /// <summary>Performs the texture index operation.</summary>
     protected abstract string TextureIndex(MaterialTextureSlotInfo metadata);
+    /// <summary>Gets the white sample.</summary>
     protected abstract string WhiteSample { get; }
+    /// <summary>Performs the emit missing three point operation.</summary>
     protected abstract void EmitMissingThreePoint(StringBuilder sb, in ShaderNode node, string name, string index, string fallback, string value);
     /// <summary>Emits the surface output node.</summary>
     public void Surface(StringBuilder sb, ShaderGraph graph, in ShaderNode node, string?[] names) => EmitOutput(sb, graph, node, names, Lang);
@@ -181,6 +186,7 @@ public abstract class GraphEmitterBase : IShaderGraphEmitter
         }
     }
 
+    /// <summary>Performs the append declaration operation.</summary>
     protected static StringBuilder AppendDeclaration(StringBuilder sb, string name, ShaderValueType type, ShaderTargetLanguage lang, bool isMutable)
     {
         sb.Append("    ");
@@ -378,7 +384,7 @@ public abstract class GraphEmitterBase : IShaderGraphEmitter
             throw new ShaderGraphException($"Shader graph constants must be finite; found {value}.");
         }
         string text = value.ToString("R", CultureInfo.InvariantCulture);
-        if (!text.Contains('.') && !text.Contains('E'))
+        if (!text.Contains('.', StringComparison.Ordinal) && !text.Contains('E', StringComparison.Ordinal))
         {
             text += ".0";
         }
@@ -386,6 +392,7 @@ public abstract class GraphEmitterBase : IShaderGraphEmitter
         return value < 0f || (value == 0f && float.IsNegative(value)) ? "(" + text + ")" : text;
     }
 
+    /// <summary>Performs the sanitize comment operation.</summary>
     protected static string SanitizeComment(string text)
     {
         var sb = new StringBuilder(text.Length);

@@ -3,7 +3,7 @@ using Aibou.Core.Math;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Sprites;
-using Aibou.Rendering.Ui;
+using Aibou.Rendering.UI;
 using Aibou.Rhi;
 
 namespace Aibou.Rendering.Passes;

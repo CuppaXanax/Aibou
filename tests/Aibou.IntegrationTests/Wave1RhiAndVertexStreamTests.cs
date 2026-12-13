@@ -8,7 +8,7 @@ using Aibou.Rendering;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi.Shaders.Graph;
-using Aibou.Rendering.Ui;
+using Aibou.Rendering.UI;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
 using Xunit;

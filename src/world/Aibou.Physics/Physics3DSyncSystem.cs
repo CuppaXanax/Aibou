@@ -7,12 +7,16 @@ namespace Aibou.Physics;
 /// </summary>
 public sealed class Physics3DSyncSystem(IPhysicsWorld3D physics) : IWorldSystem
 {
+    /// <summary>Gets the phase.</summary>
     public TickPhase Phase => TickPhase.FixedPhysics;
+    /// <summary>Gets the access.</summary>
     public SystemAccessDescriptor Access { get; } = new SystemAccessDescriptor()
         .Write<RigidBody3DData>()
         .Write<Transform3DAccess>();
+    /// <summary>Gets or sets the last synced body count.</summary>
     public int LastSyncedBodyCount { get; private set; }
 
+    /// <summary>Performs the execute operation.</summary>
     public void Execute(EntityWorld world, float deltaTime)
     {
         var table = world.Table<RigidBody3DData>();

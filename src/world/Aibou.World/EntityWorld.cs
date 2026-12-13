@@ -31,6 +31,7 @@ public sealed class EntityWorld : IEngineSubsystem
     private IWorldSystem[]? _activeWave;
     private float _activeWaveDt;
     private readonly JobRangeDelegate _waveRunner;
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "Borrowed from host IAibouServiceProvider; the host owns JobScheduler lifetime.")]
     private JobScheduler? _jobScheduler;
     private SimulationClock _clock = new();
 
@@ -42,22 +43,33 @@ public sealed class EntityWorld : IEngineSubsystem
     private bool _inTick;
     private bool _resetRequested;
 
+    /// <summary>Gets the name.</summary>
     public string Name => "Aibou.World";
+    /// <summary>Gets the execution order.</summary>
     public int ExecutionOrder => -20;
 
+    /// <summary>Gets the registry.</summary>
     public EntityRegistry Registry { get; }
+    /// <summary>Gets the space.</summary>
     public WorldSpace Space { get; }
+    /// <summary>Gets the has transforms 3D.</summary>
     public bool HasTransforms3D => _transforms3D is not null;
+    /// <summary>Gets the has transforms 2D.</summary>
     public bool HasTransforms2D => _transforms2D is not null;
 
+    /// <summary>Gets the transforms.</summary>
     public TransformStorage Transforms => _transforms3D
         ?? throw new InvalidOperationException("World created without Space3D; use Transforms2D / Transform2D component.");
 
+    /// <summary>Gets the transforms 2D.</summary>
     public Transform2DStorage Transforms2D => _transforms2D
         ?? throw new InvalidOperationException("World created without Space2D; use Transforms / Space3D.");
 
+    /// <summary>Gets the signals.</summary>
     public SignalBus Signals { get; } = new();
+    /// <summary>Gets the clock.</summary>
     public SimulationClock Clock => _clock;
+    /// <summary>Gets or sets the services.</summary>
     public IAibouServiceProvider Services { get; private set; } = null!;
 
     /// <summary>
@@ -65,11 +77,16 @@ public sealed class EntityWorld : IEngineSubsystem
     /// </summary>
     public event Action? OnReset;
 
+    /// <summary>Gets or sets the fixed timestep.</summary>
     public float FixedTimestep { get => _clock.FixedDeltaTime; set => _clock.FixedDeltaTime = value; }
+    /// <summary>Gets or sets the time scale.</summary>
     public float TimeScale { get => _clock.TimeScale; set => _clock.TimeScale = value; }
+    /// <summary>Gets or sets the is paused.</summary>
     public bool IsPaused { get => _clock.IsPaused; set => _clock.IsPaused = value; }
+    /// <summary>Gets the entity count.</summary>
     public int EntityCount => Registry.ActiveCount;
 
+    /// <summary>Initializes a new instance of <see cref="EntityWorld"/>.</summary>
     public EntityWorld(int maxEntities = 131072, WorldSpace space = WorldSpace.Space3D)
     {
         _maxEntities = maxEntities;
@@ -92,6 +109,7 @@ public sealed class EntityWorld : IEngineSubsystem
         _waveRunner = ExecuteWaveRange;
     }
 
+    /// <summary>Performs the initialize operation.</summary>
     public void Initialize(IAibouServiceProvider services)
     {
         Services = services;
@@ -110,6 +128,7 @@ public sealed class EntityWorld : IEngineSubsystem
         }
     }
 
+    /// <summary>Performs the spawn operation.</summary>
     public Entity Spawn(string? name = null, Transform? initialTransform = null)
     {
         EntityId id = Registry.Allocate();
@@ -129,6 +148,7 @@ public sealed class EntityWorld : IEngineSubsystem
         return new Entity(this, id);
     }
 
+    /// <summary>Performs the spawn operation.</summary>
     public Entity Spawn(string? name, in Transform2D initialTransform)
     {
         EntityId id = Registry.Allocate();
@@ -145,6 +165,7 @@ public sealed class EntityWorld : IEngineSubsystem
         return new Entity(this, id);
     }
 
+    /// <summary>Performs the spawn actor operation.</summary>
     public TActor SpawnActor<TActor>(string? name = null, Transform? initialTransform = null) where TActor : Actor, new()
     {
         Entity entity = Spawn(name ?? typeof(TActor).Name, initialTransform);
@@ -155,6 +176,7 @@ public sealed class EntityWorld : IEngineSubsystem
         return actor;
     }
 
+    /// <summary>Performs the spawn actor operation.</summary>
     public TActor SpawnActor<TActor>(string? name, in Transform2D initialTransform) where TActor : Actor, new()
     {
         Entity entity = Spawn(name ?? typeof(TActor).Name, initialTransform);
@@ -165,6 +187,7 @@ public sealed class EntityWorld : IEngineSubsystem
         return actor;
     }
 
+    /// <summary>Performs the spawn actor operation.</summary>
     public Actor SpawnActor(string? name = null, Transform? initialTransform = null)
     {
         Entity entity = Spawn(name ?? "Actor", initialTransform);
@@ -175,6 +198,7 @@ public sealed class EntityWorld : IEngineSubsystem
         return actor;
     }
 
+    /// <summary>Performs the spawn actor operation.</summary>
     public Actor SpawnActor(string? name, in Transform2D initialTransform)
     {
         Entity entity = Spawn(name ?? "Actor", initialTransform);
@@ -240,11 +264,14 @@ public sealed class EntityWorld : IEngineSubsystem
         return default;
     }
 
+    /// <summary>Determines whether this instance is alive.</summary>
     public bool IsAlive(EntityId id) => Registry.IsValid(id);
 
+    /// <summary>Gets the name.</summary>
     public string GetName(EntityId id) =>
         IsAlive(id) && _names.TryGetValue(id.SlotIndex, out var name) ? name : string.Empty;
 
+    /// <summary>Performs the table operation.</summary>
     public ComponentTable<T> Table<T>() where T : unmanaged
     {
         Type key = typeof(T);
@@ -257,6 +284,7 @@ public sealed class EntityWorld : IEngineSubsystem
         return table;
     }
 
+    /// <summary>Adds system.</summary>
     public void AddSystem(IWorldSystem system)
     {
         switch (system.Phase)
@@ -269,6 +297,7 @@ public sealed class EntityWorld : IEngineSubsystem
         _wavesDirty = true;
     }
 
+    /// <summary>Performs the despawn operation.</summary>
     public void Despawn(EntityId id)
     {
         if (!IsAlive(id)) return;
@@ -323,6 +352,7 @@ public sealed class EntityWorld : IEngineSubsystem
         OnReset?.Invoke();
     }
 
+    /// <summary>Performs the tick operation.</summary>
     public void Tick(FrameContext context)
     {
         if (_wavesDirty)
@@ -444,10 +474,12 @@ public sealed class EntityWorld : IEngineSubsystem
         _pendingDespawn.Clear();
     }
 
+    /// <summary>Performs the shutdown operation.</summary>
     public void Shutdown()
     {
         Reset();
     }
 
+    /// <summary>Releases all resources used by this instance.</summary>
     public void Dispose() => Shutdown();
 }

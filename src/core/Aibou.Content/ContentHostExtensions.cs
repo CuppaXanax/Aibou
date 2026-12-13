@@ -6,8 +6,10 @@ using Aibou.Core.Memory;
 
 namespace Aibou.Content;
 
+/// <summary>Represents content host extensions.</summary>
 public static class ContentHostExtensions
 {
+    /// <summary>Adds content system.</summary>
     public static AibouHostBuilder AddContentSystem(this AibouHostBuilder builder, Action<ContentSystemOptions>? configure = null)
     {
         var opts = new ContentSystemOptions();
@@ -18,6 +20,7 @@ public static class ContentHostExtensions
         return builder;
     }
 
+    /// <summary>Adds content provider.</summary>
     public static AibouHostBuilder AddContentProvider<TProvider>(this AibouHostBuilder builder, Func<IAibouServiceProvider, TProvider> factory)
         where TProvider : class, IContentProvider
     {

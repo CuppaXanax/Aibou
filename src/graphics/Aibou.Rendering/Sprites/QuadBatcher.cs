@@ -2,7 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Aibou.Rendering.Shaders;
 using Aibou.Shaders.Generated;
-using Aibou.Rendering.Ui;
+using Aibou.Rendering.UI;
 using Aibou.Rhi;
 
 namespace Aibou.Rendering.Sprites;

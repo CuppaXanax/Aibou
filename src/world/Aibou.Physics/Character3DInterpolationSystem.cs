@@ -8,9 +8,12 @@ namespace Aibou.Physics;
 /// </summary>
 public sealed class Character3DInterpolationSystem : IWorldSystem
 {
+    /// <summary>Gets the phase.</summary>
     public TickPhase Phase => TickPhase.PostPhysics;
+    /// <summary>Gets the access.</summary>
     public SystemAccessDescriptor Access { get; } = new SystemAccessDescriptor().Read<CharacterController3DData>();
 
+    /// <summary>Performs the execute operation.</summary>
     public void Execute(EntityWorld world, float deltaTime)
     {
         float alpha = world.Clock.FixedInterpolationAlpha;

@@ -10,6 +10,7 @@ namespace Aibou.Content.Pak;
 public sealed class AibouPakArchive : IDisposable
 {
     private const uint Magic = 0x4B415041; // "APAK"
+    /// <summary>The constant format version value.</summary>
     public const ushort FormatVersion = 1;
 
     private readonly Stream _stream;
@@ -17,7 +18,9 @@ public sealed class AibouPakArchive : IDisposable
     private readonly Dictionary<string, PakEntry> _entries;
     private readonly object _readGate = new();
 
+    /// <summary>Gets the entry count.</summary>
     public int EntryCount => _entries.Count;
+    /// <summary>Gets the paths.</summary>
     public IReadOnlyCollection<string> Paths => _entries.Keys;
 
     private AibouPakArchive(Stream stream, bool leaveOpen, Dictionary<string, PakEntry> entries)
@@ -27,6 +30,7 @@ public sealed class AibouPakArchive : IDisposable
         _entries = entries;
     }
 
+    /// <summary>Performs the create operation.</summary>
     public static void Create(Stream output, IEnumerable<(string Path, byte[] Data)> entries, bool compress = true)
     {
         using var bw = new BinaryWriter(output, Encoding.UTF8, leaveOpen: true);
@@ -75,12 +79,14 @@ public sealed class AibouPakArchive : IDisposable
         bw.Write(Magic);
     }
 
+    /// <summary>Performs the open file operation.</summary>
     public static AibouPakArchive OpenFile(string filePath)
     {
         var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
         return Open(fs, leaveOpen: false);
     }
 
+    /// <summary>Performs the open operation.</summary>
     public static AibouPakArchive Open(Stream stream, bool leaveOpen = false)
     {
         if (stream.Length < 18)
@@ -115,10 +121,13 @@ public sealed class AibouPakArchive : IDisposable
         return new AibouPakArchive(stream, leaveOpen, entries);
     }
 
+    /// <summary>Performs the contains operation.</summary>
     public bool Contains(string path) => _entries.ContainsKey(NormalizePath(path));
 
+    /// <summary>Attempts to get entry.</summary>
     public bool TryGetEntry(string path, out PakEntry entry) => _entries.TryGetValue(NormalizePath(path), out entry);
 
+    /// <summary>Performs the read bytes operation.</summary>
     public byte[] ReadBytes(string path)
     {
         if (!TryGetEntry(path, out var entry))
@@ -140,10 +149,12 @@ public sealed class AibouPakArchive : IDisposable
         return output;
     }
 
+    /// <summary>Performs the open read stream operation.</summary>
     public Stream OpenReadStream(string path) => new MemoryStream(ReadBytes(path), writable: false);
 
     private static string NormalizePath(string path) => path.Replace('\\', '/').TrimStart('/');
 
+    /// <summary>Releases all resources used by this instance.</summary>
     public void Dispose()
     {
         if (!_leaveOpen) _stream.Dispose();

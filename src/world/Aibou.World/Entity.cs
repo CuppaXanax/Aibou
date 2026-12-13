@@ -9,7 +9,9 @@ namespace Aibou.World;
 /// </summary>
 public readonly struct Entity : IEquatable<Entity>
 {
+    /// <summary>Gets the world.</summary>
     public EntityWorld World { get; }
+    /// <summary>Gets the ID.</summary>
     public EntityId Id { get; }
 
     internal Entity(EntityWorld world, EntityId id)
@@ -18,8 +20,10 @@ public readonly struct Entity : IEquatable<Entity>
         Id = id;
     }
 
+    /// <summary>Gets the is alive.</summary>
     public bool IsAlive => World is not null && World.IsAlive(Id);
 
+    /// <summary>The position.</summary>
     public Vector3 Position
     {
         get => World.Transforms.GetPositionRef(Id.SlotIndex);
@@ -30,6 +34,7 @@ public readonly struct Entity : IEquatable<Entity>
         }
     }
 
+    /// <summary>The rotation.</summary>
     public Quaternion Rotation
     {
         get => World.Transforms.GetRotationRef(Id.SlotIndex);
@@ -40,6 +45,7 @@ public readonly struct Entity : IEquatable<Entity>
         }
     }
 
+    /// <summary>The scale.</summary>
     public Vector3 Scale
     {
         get => World.Transforms.GetScaleRef(Id.SlotIndex);
@@ -50,53 +56,72 @@ public readonly struct Entity : IEquatable<Entity>
         }
     }
 
+    /// <summary>Gets the world matrix.</summary>
     public Matrix4x4 WorldMatrix => World.Transforms.GetWorldMatrix(Id.SlotIndex);
 
+    /// <summary>The position 2D.</summary>
     public Vector2 Position2D
     {
         get => World.Transforms2D.GetPositionRef(Id.SlotIndex);
         set => World.Transforms2D.GetPositionRef(Id.SlotIndex) = value;
     }
 
+    /// <summary>The rotation 2D.</summary>
     public float Rotation2D
     {
         get => World.Transforms2D.GetRotationRef(Id.SlotIndex);
         set => World.Transforms2D.GetRotationRef(Id.SlotIndex) = value;
     }
 
+    /// <summary>The scale 2D.</summary>
     public Vector2 Scale2D
     {
         get => World.Transforms2D.GetScaleRef(Id.SlotIndex);
         set => World.Transforms2D.GetScaleRef(Id.SlotIndex) = value;
     }
 
+    /// <summary>The depth 2D.</summary>
     public float Depth2D
     {
         get => World.Transforms2D.GetDepthRef(Id.SlotIndex);
         set => World.Transforms2D.GetDepthRef(Id.SlotIndex) = value;
     }
 
+    /// <summary>The transform 2D.</summary>
     public Transform2D Transform2D
     {
         get => World.Transforms2D.GetTransform(Id.SlotIndex);
         set => World.Transforms2D.SetTransform(Id.SlotIndex, value);
     }
 
+    /// <summary>Gets the world matrix 2D.</summary>
     public Matrix3x2 WorldMatrix2D => World.Transforms2D.GetWorldMatrix(Id.SlotIndex);
 
+    /// <summary>Sets the parent.</summary>
     public void SetParent(Entity parent) => World.SetParent(Id, parent.IsAlive ? parent.Id : EntityId.Invalid);
+    /// <summary>Clears parent.</summary>
     public void ClearParent() => World.SetParent(Id, EntityId.Invalid);
 
+    /// <summary>Performs the set operation.</summary>
     public void Set<T>(in T value) where T : unmanaged => World.Table<T>().Set(Id, value);
+    /// <summary>Performs the has operation.</summary>
     public bool Has<T>() where T : unmanaged => World.Table<T>().Has(Id);
+    /// <summary>Gets the ref.</summary>
     public ref T GetRef<T>() where T : unmanaged => ref World.Table<T>().GetRef(Id);
+    /// <summary>Performs the remove operation.</summary>
     public bool Remove<T>() where T : unmanaged => World.Table<T>().Remove(Id);
 
+    /// <summary>Performs the destroy operation.</summary>
     public void Destroy() => World?.Despawn(Id);
 
+    /// <summary>Determines whether the specified value is equal to this instance.</summary>
     public bool Equals(Entity other) => ReferenceEquals(World, other.World) && Id == other.Id;
+    /// <inheritdoc />
     public override bool Equals(object? obj) => obj is Entity other && Equals(other);
+    /// <inheritdoc />
     public override int GetHashCode() => Id.GetHashCode();
+    /// <summary>Determines whether two instances are equal.</summary>
     public static bool operator ==(Entity a, Entity b) => a.Equals(b);
+    /// <summary>Determines whether two instances are not equal.</summary>
     public static bool operator !=(Entity a, Entity b) => !a.Equals(b);
 }

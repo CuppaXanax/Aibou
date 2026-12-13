@@ -1,0 +1,3123 @@
+#nullable enable
+Aibou.Shaders.AibouShaderAttribute
+Aibou.Shaders.AibouShaderAttribute.AibouShaderAttribute() -> void
+Aibou.Shaders.AibouShaderAttribute.AibouShaderAttribute(string! name) -> void
+Aibou.Shaders.AibouShaderAttribute.LogicalPath.get -> string?
+Aibou.Shaders.AibouShaderAttribute.LogicalPath.set -> void
+Aibou.Shaders.AibouShaderAttribute.Name.get -> string?
+Aibou.Shaders.AibouShaderAttribute.Name.set -> void
+Aibou.Shaders.AibouShaderAttribute.Targets.get -> Aibou.Shaders.ShaderTargets
+Aibou.Shaders.AibouShaderAttribute.Targets.set -> void
+Aibou.Shaders.AibouShaderAttribute.Template.get -> bool
+Aibou.Shaders.AibouShaderAttribute.Template.set -> void
+Aibou.Shaders.ArrayLengthAttribute
+Aibou.Shaders.ArrayLengthAttribute.ArrayLengthAttribute(int length) -> void
+Aibou.Shaders.ArrayLengthAttribute.Length.get -> int
+Aibou.Shaders.ConstantBufferAttribute
+Aibou.Shaders.ConstantBufferAttribute.ConstantBufferAttribute() -> void
+Aibou.Shaders.Float2
+Aibou.Shaders.Float2.Equals(Aibou.Shaders.Float2 other) -> bool
+Aibou.Shaders.Float2.Float2() -> void
+Aibou.Shaders.Float2.Float2(float value) -> void
+Aibou.Shaders.Float2.Float2(float x, float y) -> void
+Aibou.Shaders.Float2.g.get -> float
+Aibou.Shaders.Float2.g.set -> void
+Aibou.Shaders.Float2.gg.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float2.ggg.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float2.gggg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float2.gggr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float2.ggr.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float2.ggrg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float2.ggrr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float2.gr.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float2.gr.set -> void
+Aibou.Shaders.Float2.grg.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float2.grgg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float2.grgr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float2.grr.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float2.grrg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float2.grrr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float2.r.get -> float
+Aibou.Shaders.Float2.r.set -> void
+Aibou.Shaders.Float2.rg.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float2.rg.set -> void
+Aibou.Shaders.Float2.rgg.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float2.rggg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float2.rggr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float2.rgr.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float2.rgrg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float2.rgrr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float2.rr.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float2.rrg.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float2.rrgg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float2.rrgr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float2.rrr.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float2.rrrg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float2.rrrr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float2.this[int index].get -> float
+Aibou.Shaders.Float2.this[int index].set -> void
+Aibou.Shaders.Float2.x -> float
+Aibou.Shaders.Float2.xx.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float2.xxx.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float2.xxxx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float2.xxxy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float2.xxy.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float2.xxyx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float2.xxyy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float2.xy.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float2.xy.set -> void
+Aibou.Shaders.Float2.xyx.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float2.xyxx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float2.xyxy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float2.xyy.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float2.xyyx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float2.xyyy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float2.y -> float
+Aibou.Shaders.Float2.yx.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float2.yx.set -> void
+Aibou.Shaders.Float2.yxx.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float2.yxxx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float2.yxxy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float2.yxy.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float2.yxyx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float2.yxyy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float2.yy.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float2.yyx.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float2.yyxx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float2.yyxy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float2.yyy.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float2.yyyx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float2.yyyy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3
+Aibou.Shaders.Float3.b.get -> float
+Aibou.Shaders.Float3.b.set -> void
+Aibou.Shaders.Float3.bb.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float3.bbb.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.bbbb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.bbbg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.bbbr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.bbg.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.bbgb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.bbgg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.bbgr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.bbr.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.bbrb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.bbrg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.bbrr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.bg.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float3.bg.set -> void
+Aibou.Shaders.Float3.bgb.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.bgbb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.bgbg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.bgbr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.bgg.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.bggb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.bggg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.bggr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.bgr.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.bgr.set -> void
+Aibou.Shaders.Float3.bgrb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.bgrg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.bgrr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.br.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float3.br.set -> void
+Aibou.Shaders.Float3.brb.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.brbb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.brbg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.brbr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.brg.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.brg.set -> void
+Aibou.Shaders.Float3.brgb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.brgg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.brgr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.brr.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.brrb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.brrg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.brrr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.Equals(Aibou.Shaders.Float3 other) -> bool
+Aibou.Shaders.Float3.Float3() -> void
+Aibou.Shaders.Float3.Float3(Aibou.Shaders.Float2 xy, float z) -> void
+Aibou.Shaders.Float3.Float3(float value) -> void
+Aibou.Shaders.Float3.Float3(float x, Aibou.Shaders.Float2 yz) -> void
+Aibou.Shaders.Float3.Float3(float x, float y, float z) -> void
+Aibou.Shaders.Float3.g.get -> float
+Aibou.Shaders.Float3.g.set -> void
+Aibou.Shaders.Float3.gb.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float3.gb.set -> void
+Aibou.Shaders.Float3.gbb.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.gbbb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.gbbg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.gbbr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.gbg.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.gbgb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.gbgg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.gbgr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.gbr.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.gbr.set -> void
+Aibou.Shaders.Float3.gbrb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.gbrg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.gbrr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.gg.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float3.ggb.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.ggbb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.ggbg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.ggbr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.ggg.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.gggb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.gggg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.gggr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.ggr.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.ggrb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.ggrg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.ggrr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.gr.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float3.gr.set -> void
+Aibou.Shaders.Float3.grb.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.grb.set -> void
+Aibou.Shaders.Float3.grbb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.grbg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.grbr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.grg.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.grgb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.grgg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.grgr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.grr.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.grrb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.grrg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.grrr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.r.get -> float
+Aibou.Shaders.Float3.r.set -> void
+Aibou.Shaders.Float3.rb.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float3.rb.set -> void
+Aibou.Shaders.Float3.rbb.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.rbbb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.rbbg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.rbbr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.rbg.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.rbg.set -> void
+Aibou.Shaders.Float3.rbgb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.rbgg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.rbgr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.rbr.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.rbrb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.rbrg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.rbrr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.rg.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float3.rg.set -> void
+Aibou.Shaders.Float3.rgb.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.rgb.set -> void
+Aibou.Shaders.Float3.rgbb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.rgbg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.rgbr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.rgg.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.rggb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.rggg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.rggr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.rgr.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.rgrb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.rgrg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.rgrr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.rr.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float3.rrb.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.rrbb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.rrbg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.rrbr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.rrg.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.rrgb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.rrgg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.rrgr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.rrr.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.rrrb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.rrrg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.rrrr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.this[int index].get -> float
+Aibou.Shaders.Float3.this[int index].set -> void
+Aibou.Shaders.Float3.x -> float
+Aibou.Shaders.Float3.xx.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float3.xxx.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.xxxx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.xxxy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.xxxz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.xxy.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.xxyx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.xxyy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.xxyz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.xxz.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.xxzx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.xxzy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.xxzz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.xy.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float3.xy.set -> void
+Aibou.Shaders.Float3.xyx.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.xyxx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.xyxy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.xyxz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.xyy.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.xyyx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.xyyy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.xyyz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.xyz.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.xyz.set -> void
+Aibou.Shaders.Float3.xyzx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.xyzy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.xyzz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.xz.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float3.xz.set -> void
+Aibou.Shaders.Float3.xzx.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.xzxx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.xzxy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.xzxz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.xzy.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.xzy.set -> void
+Aibou.Shaders.Float3.xzyx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.xzyy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.xzyz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.xzz.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.xzzx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.xzzy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.xzzz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.y -> float
+Aibou.Shaders.Float3.yx.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float3.yx.set -> void
+Aibou.Shaders.Float3.yxx.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.yxxx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.yxxy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.yxxz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.yxy.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.yxyx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.yxyy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.yxyz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.yxz.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.yxz.set -> void
+Aibou.Shaders.Float3.yxzx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.yxzy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.yxzz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.yy.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float3.yyx.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.yyxx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.yyxy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.yyxz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.yyy.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.yyyx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.yyyy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.yyyz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.yyz.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.yyzx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.yyzy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.yyzz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.yz.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float3.yz.set -> void
+Aibou.Shaders.Float3.yzx.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.yzx.set -> void
+Aibou.Shaders.Float3.yzxx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.yzxy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.yzxz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.yzy.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.yzyx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.yzyy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.yzyz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.yzz.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.yzzx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.yzzy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.yzzz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.z -> float
+Aibou.Shaders.Float3.zx.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float3.zx.set -> void
+Aibou.Shaders.Float3.zxx.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.zxxx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.zxxy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.zxxz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.zxy.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.zxy.set -> void
+Aibou.Shaders.Float3.zxyx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.zxyy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.zxyz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.zxz.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.zxzx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.zxzy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.zxzz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.zy.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float3.zy.set -> void
+Aibou.Shaders.Float3.zyx.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.zyx.set -> void
+Aibou.Shaders.Float3.zyxx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.zyxy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.zyxz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.zyy.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.zyyx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.zyyy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.zyyz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.zyz.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.zyzx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.zyzy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.zyzz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.zz.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float3.zzx.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.zzxx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.zzxy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.zzxz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.zzy.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.zzyx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.zzyy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.zzyz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.zzz.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3.zzzx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.zzzy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3.zzzz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float3x3
+Aibou.Shaders.Float3x3.Equals(Aibou.Shaders.Float3x3 other) -> bool
+Aibou.Shaders.Float3x3.Float3x3() -> void
+Aibou.Shaders.Float3x3.Float3x3(Aibou.Shaders.Float3 row0, Aibou.Shaders.Float3 row1, Aibou.Shaders.Float3 row2) -> void
+Aibou.Shaders.Float3x3.Float3x3(float m00, float m01, float m02, float m10, float m11, float m12, float m20, float m21, float m22) -> void
+Aibou.Shaders.Float3x3.Float3x3(float value) -> void
+Aibou.Shaders.Float3x3.this[int row].get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float3x3.this[int row].set -> void
+Aibou.Shaders.Float4
+Aibou.Shaders.Float4.a.get -> float
+Aibou.Shaders.Float4.a.set -> void
+Aibou.Shaders.Float4.aa.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float4.aaa.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.aaaa.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.aaab.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.aaag.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.aaar.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.aab.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.aaba.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.aabb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.aabg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.aabr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.aag.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.aaga.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.aagb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.aagg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.aagr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.aar.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.aara.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.aarb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.aarg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.aarr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.ab.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float4.ab.set -> void
+Aibou.Shaders.Float4.aba.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.abaa.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.abab.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.abag.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.abar.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.abb.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.abba.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.abbb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.abbg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.abbr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.abg.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.abg.set -> void
+Aibou.Shaders.Float4.abga.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.abgb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.abgg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.abgr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.abgr.set -> void
+Aibou.Shaders.Float4.abr.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.abr.set -> void
+Aibou.Shaders.Float4.abra.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.abrb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.abrg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.abrg.set -> void
+Aibou.Shaders.Float4.abrr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.ag.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float4.ag.set -> void
+Aibou.Shaders.Float4.aga.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.agaa.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.agab.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.agag.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.agar.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.agb.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.agb.set -> void
+Aibou.Shaders.Float4.agba.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.agbb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.agbg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.agbr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.agbr.set -> void
+Aibou.Shaders.Float4.agg.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.agga.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.aggb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.aggg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.aggr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.agr.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.agr.set -> void
+Aibou.Shaders.Float4.agra.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.agrb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.agrb.set -> void
+Aibou.Shaders.Float4.agrg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.agrr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.ar.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float4.ar.set -> void
+Aibou.Shaders.Float4.ara.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.araa.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.arab.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.arag.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.arar.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.arb.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.arb.set -> void
+Aibou.Shaders.Float4.arba.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.arbb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.arbg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.arbg.set -> void
+Aibou.Shaders.Float4.arbr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.arg.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.arg.set -> void
+Aibou.Shaders.Float4.arga.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.argb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.argb.set -> void
+Aibou.Shaders.Float4.argg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.argr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.arr.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.arra.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.arrb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.arrg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.arrr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.b.get -> float
+Aibou.Shaders.Float4.b.set -> void
+Aibou.Shaders.Float4.ba.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float4.ba.set -> void
+Aibou.Shaders.Float4.baa.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.baaa.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.baab.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.baag.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.baar.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bab.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.baba.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.babb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.babg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.babr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bag.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.bag.set -> void
+Aibou.Shaders.Float4.baga.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bagb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bagg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bagr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bagr.set -> void
+Aibou.Shaders.Float4.bar.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.bar.set -> void
+Aibou.Shaders.Float4.bara.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.barb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.barg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.barg.set -> void
+Aibou.Shaders.Float4.barr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bb.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float4.bba.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.bbaa.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bbab.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bbag.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bbar.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bbb.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.bbba.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bbbb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bbbg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bbbr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bbg.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.bbga.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bbgb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bbgg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bbgr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bbr.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.bbra.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bbrb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bbrg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bbrr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bg.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float4.bg.set -> void
+Aibou.Shaders.Float4.bga.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.bga.set -> void
+Aibou.Shaders.Float4.bgaa.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bgab.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bgag.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bgar.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bgar.set -> void
+Aibou.Shaders.Float4.bgb.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.bgba.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bgbb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bgbg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bgbr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bgg.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.bgga.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bggb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bggg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bggr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bgr.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.bgr.set -> void
+Aibou.Shaders.Float4.bgra.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bgra.set -> void
+Aibou.Shaders.Float4.bgrb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bgrg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.bgrr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.br.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float4.br.set -> void
+Aibou.Shaders.Float4.bra.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.bra.set -> void
+Aibou.Shaders.Float4.braa.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.brab.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.brag.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.brag.set -> void
+Aibou.Shaders.Float4.brar.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.brb.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.brba.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.brbb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.brbg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.brbr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.brg.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.brg.set -> void
+Aibou.Shaders.Float4.brga.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.brga.set -> void
+Aibou.Shaders.Float4.brgb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.brgg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.brgr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.brr.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.brra.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.brrb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.brrg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.brrr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.Equals(Aibou.Shaders.Float4 other) -> bool
+Aibou.Shaders.Float4.Float4() -> void
+Aibou.Shaders.Float4.Float4(Aibou.Shaders.Float2 xy, Aibou.Shaders.Float2 zw) -> void
+Aibou.Shaders.Float4.Float4(Aibou.Shaders.Float2 xy, float z, float w) -> void
+Aibou.Shaders.Float4.Float4(Aibou.Shaders.Float3 xyz, float w) -> void
+Aibou.Shaders.Float4.Float4(float value) -> void
+Aibou.Shaders.Float4.Float4(float x, Aibou.Shaders.Float2 yz, float w) -> void
+Aibou.Shaders.Float4.Float4(float x, Aibou.Shaders.Float3 yzw) -> void
+Aibou.Shaders.Float4.Float4(float x, float y, Aibou.Shaders.Float2 zw) -> void
+Aibou.Shaders.Float4.Float4(float x, float y, float z, float w) -> void
+Aibou.Shaders.Float4.g.get -> float
+Aibou.Shaders.Float4.g.set -> void
+Aibou.Shaders.Float4.ga.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float4.ga.set -> void
+Aibou.Shaders.Float4.gaa.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.gaaa.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.gaab.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.gaag.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.gaar.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.gab.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.gab.set -> void
+Aibou.Shaders.Float4.gaba.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.gabb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.gabg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.gabr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.gabr.set -> void
+Aibou.Shaders.Float4.gag.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.gaga.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.gagb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.gagg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.gagr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.gar.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.gar.set -> void
+Aibou.Shaders.Float4.gara.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.garb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.garb.set -> void
+Aibou.Shaders.Float4.garg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.garr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.gb.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float4.gb.set -> void
+Aibou.Shaders.Float4.gba.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.gba.set -> void
+Aibou.Shaders.Float4.gbaa.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.gbab.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.gbag.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.gbar.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.gbar.set -> void
+Aibou.Shaders.Float4.gbb.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.gbba.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.gbbb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.gbbg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.gbbr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.gbg.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.gbga.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.gbgb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.gbgg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.gbgr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.gbr.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.gbr.set -> void
+Aibou.Shaders.Float4.gbra.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.gbra.set -> void
+Aibou.Shaders.Float4.gbrb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.gbrg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.gbrr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.gg.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float4.gga.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.ggaa.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.ggab.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.ggag.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.ggar.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.ggb.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.ggba.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.ggbb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.ggbg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.ggbr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.ggg.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.ggga.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.gggb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.gggg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.gggr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.ggr.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.ggra.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.ggrb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.ggrg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.ggrr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.gr.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float4.gr.set -> void
+Aibou.Shaders.Float4.gra.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.gra.set -> void
+Aibou.Shaders.Float4.graa.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.grab.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.grab.set -> void
+Aibou.Shaders.Float4.grag.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.grar.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.grb.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.grb.set -> void
+Aibou.Shaders.Float4.grba.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.grba.set -> void
+Aibou.Shaders.Float4.grbb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.grbg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.grbr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.grg.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.grga.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.grgb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.grgg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.grgr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.grr.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.grra.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.grrb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.grrg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.grrr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.r.get -> float
+Aibou.Shaders.Float4.r.set -> void
+Aibou.Shaders.Float4.ra.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float4.ra.set -> void
+Aibou.Shaders.Float4.raa.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.raaa.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.raab.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.raag.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.raar.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rab.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.rab.set -> void
+Aibou.Shaders.Float4.raba.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rabb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rabg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rabg.set -> void
+Aibou.Shaders.Float4.rabr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rag.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.rag.set -> void
+Aibou.Shaders.Float4.raga.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.ragb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.ragb.set -> void
+Aibou.Shaders.Float4.ragg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.ragr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rar.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.rara.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rarb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rarg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rarr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rb.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float4.rb.set -> void
+Aibou.Shaders.Float4.rba.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.rba.set -> void
+Aibou.Shaders.Float4.rbaa.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rbab.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rbag.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rbag.set -> void
+Aibou.Shaders.Float4.rbar.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rbb.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.rbba.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rbbb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rbbg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rbbr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rbg.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.rbg.set -> void
+Aibou.Shaders.Float4.rbga.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rbga.set -> void
+Aibou.Shaders.Float4.rbgb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rbgg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rbgr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rbr.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.rbra.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rbrb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rbrg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rbrr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rg.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float4.rg.set -> void
+Aibou.Shaders.Float4.rga.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.rga.set -> void
+Aibou.Shaders.Float4.rgaa.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rgab.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rgab.set -> void
+Aibou.Shaders.Float4.rgag.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rgar.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rgb.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.rgb.set -> void
+Aibou.Shaders.Float4.rgba.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rgba.set -> void
+Aibou.Shaders.Float4.rgbb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rgbg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rgbr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rgg.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.rgga.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rggb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rggg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rggr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rgr.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.rgra.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rgrb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rgrg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rgrr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rr.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float4.rra.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.rraa.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rrab.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rrag.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rrar.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rrb.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.rrba.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rrbb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rrbg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rrbr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rrg.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.rrga.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rrgb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rrgg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rrgr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rrr.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.rrra.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rrrb.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rrrg.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.rrrr.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.this[int index].get -> float
+Aibou.Shaders.Float4.this[int index].set -> void
+Aibou.Shaders.Float4.w -> float
+Aibou.Shaders.Float4.ww.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float4.www.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.wwww.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wwwx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wwwy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wwwz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wwx.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.wwxw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wwxx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wwxy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wwxz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wwy.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.wwyw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wwyx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wwyy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wwyz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wwz.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.wwzw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wwzx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wwzy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wwzz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wx.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float4.wx.set -> void
+Aibou.Shaders.Float4.wxw.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.wxww.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wxwx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wxwy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wxwz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wxx.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.wxxw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wxxx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wxxy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wxxz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wxy.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.wxy.set -> void
+Aibou.Shaders.Float4.wxyw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wxyx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wxyy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wxyz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wxyz.set -> void
+Aibou.Shaders.Float4.wxz.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.wxz.set -> void
+Aibou.Shaders.Float4.wxzw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wxzx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wxzy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wxzy.set -> void
+Aibou.Shaders.Float4.wxzz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wy.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float4.wy.set -> void
+Aibou.Shaders.Float4.wyw.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.wyww.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wywx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wywy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wywz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wyx.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.wyx.set -> void
+Aibou.Shaders.Float4.wyxw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wyxx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wyxy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wyxz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wyxz.set -> void
+Aibou.Shaders.Float4.wyy.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.wyyw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wyyx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wyyy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wyyz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wyz.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.wyz.set -> void
+Aibou.Shaders.Float4.wyzw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wyzx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wyzx.set -> void
+Aibou.Shaders.Float4.wyzy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wyzz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wz.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float4.wz.set -> void
+Aibou.Shaders.Float4.wzw.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.wzww.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wzwx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wzwy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wzwz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wzx.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.wzx.set -> void
+Aibou.Shaders.Float4.wzxw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wzxx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wzxy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wzxy.set -> void
+Aibou.Shaders.Float4.wzxz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wzy.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.wzy.set -> void
+Aibou.Shaders.Float4.wzyw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wzyx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wzyx.set -> void
+Aibou.Shaders.Float4.wzyy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wzyz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wzz.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.wzzw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wzzx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wzzy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.wzzz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.x -> float
+Aibou.Shaders.Float4.xw.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float4.xw.set -> void
+Aibou.Shaders.Float4.xww.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.xwww.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xwwx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xwwy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xwwz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xwx.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.xwxw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xwxx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xwxy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xwxz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xwy.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.xwy.set -> void
+Aibou.Shaders.Float4.xwyw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xwyx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xwyy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xwyz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xwyz.set -> void
+Aibou.Shaders.Float4.xwz.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.xwz.set -> void
+Aibou.Shaders.Float4.xwzw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xwzx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xwzy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xwzy.set -> void
+Aibou.Shaders.Float4.xwzz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xx.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float4.xxw.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.xxww.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xxwx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xxwy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xxwz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xxx.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.xxxw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xxxx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xxxy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xxxz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xxy.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.xxyw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xxyx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xxyy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xxyz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xxz.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.xxzw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xxzx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xxzy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xxzz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xy.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float4.xy.set -> void
+Aibou.Shaders.Float4.xyw.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.xyw.set -> void
+Aibou.Shaders.Float4.xyww.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xywx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xywy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xywz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xywz.set -> void
+Aibou.Shaders.Float4.xyx.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.xyxw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xyxx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xyxy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xyxz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xyy.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.xyyw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xyyx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xyyy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xyyz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xyz.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.xyz.set -> void
+Aibou.Shaders.Float4.xyzw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xyzw.set -> void
+Aibou.Shaders.Float4.xyzx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xyzy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xyzz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xz.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float4.xz.set -> void
+Aibou.Shaders.Float4.xzw.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.xzw.set -> void
+Aibou.Shaders.Float4.xzww.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xzwx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xzwy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xzwy.set -> void
+Aibou.Shaders.Float4.xzwz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xzx.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.xzxw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xzxx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xzxy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xzxz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xzy.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.xzy.set -> void
+Aibou.Shaders.Float4.xzyw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xzyw.set -> void
+Aibou.Shaders.Float4.xzyx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xzyy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xzyz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xzz.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.xzzw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xzzx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xzzy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.xzzz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.y -> float
+Aibou.Shaders.Float4.yw.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float4.yw.set -> void
+Aibou.Shaders.Float4.yww.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.ywww.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.ywwx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.ywwy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.ywwz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.ywx.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.ywx.set -> void
+Aibou.Shaders.Float4.ywxw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.ywxx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.ywxy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.ywxz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.ywxz.set -> void
+Aibou.Shaders.Float4.ywy.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.ywyw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.ywyx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.ywyy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.ywyz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.ywz.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.ywz.set -> void
+Aibou.Shaders.Float4.ywzw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.ywzx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.ywzx.set -> void
+Aibou.Shaders.Float4.ywzy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.ywzz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yx.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float4.yx.set -> void
+Aibou.Shaders.Float4.yxw.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.yxw.set -> void
+Aibou.Shaders.Float4.yxww.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yxwx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yxwy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yxwz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yxwz.set -> void
+Aibou.Shaders.Float4.yxx.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.yxxw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yxxx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yxxy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yxxz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yxy.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.yxyw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yxyx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yxyy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yxyz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yxz.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.yxz.set -> void
+Aibou.Shaders.Float4.yxzw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yxzw.set -> void
+Aibou.Shaders.Float4.yxzx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yxzy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yxzz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yy.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float4.yyw.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.yyww.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yywx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yywy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yywz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yyx.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.yyxw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yyxx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yyxy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yyxz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yyy.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.yyyw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yyyx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yyyy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yyyz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yyz.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.yyzw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yyzx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yyzy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yyzz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yz.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float4.yz.set -> void
+Aibou.Shaders.Float4.yzw.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.yzw.set -> void
+Aibou.Shaders.Float4.yzww.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yzwx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yzwx.set -> void
+Aibou.Shaders.Float4.yzwy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yzwz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yzx.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.yzx.set -> void
+Aibou.Shaders.Float4.yzxw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yzxw.set -> void
+Aibou.Shaders.Float4.yzxx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yzxy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yzxz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yzy.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.yzyw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yzyx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yzyy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yzyz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yzz.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.yzzw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yzzx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yzzy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.yzzz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.z -> float
+Aibou.Shaders.Float4.zw.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float4.zw.set -> void
+Aibou.Shaders.Float4.zww.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.zwww.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zwwx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zwwy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zwwz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zwx.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.zwx.set -> void
+Aibou.Shaders.Float4.zwxw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zwxx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zwxy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zwxy.set -> void
+Aibou.Shaders.Float4.zwxz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zwy.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.zwy.set -> void
+Aibou.Shaders.Float4.zwyw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zwyx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zwyx.set -> void
+Aibou.Shaders.Float4.zwyy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zwyz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zwz.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.zwzw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zwzx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zwzy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zwzz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zx.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float4.zx.set -> void
+Aibou.Shaders.Float4.zxw.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.zxw.set -> void
+Aibou.Shaders.Float4.zxww.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zxwx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zxwy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zxwy.set -> void
+Aibou.Shaders.Float4.zxwz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zxx.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.zxxw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zxxx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zxxy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zxxz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zxy.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.zxy.set -> void
+Aibou.Shaders.Float4.zxyw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zxyw.set -> void
+Aibou.Shaders.Float4.zxyx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zxyy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zxyz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zxz.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.zxzw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zxzx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zxzy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zxzz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zy.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float4.zy.set -> void
+Aibou.Shaders.Float4.zyw.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.zyw.set -> void
+Aibou.Shaders.Float4.zyww.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zywx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zywx.set -> void
+Aibou.Shaders.Float4.zywy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zywz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zyx.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.zyx.set -> void
+Aibou.Shaders.Float4.zyxw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zyxw.set -> void
+Aibou.Shaders.Float4.zyxx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zyxy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zyxz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zyy.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.zyyw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zyyx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zyyy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zyyz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zyz.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.zyzw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zyzx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zyzy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zyzz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zz.get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float4.zzw.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.zzww.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zzwx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zzwy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zzwz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zzx.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.zzxw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zzxx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zzxy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zzxz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zzy.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.zzyw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zzyx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zzyy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zzyz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zzz.get -> Aibou.Shaders.Float3
+Aibou.Shaders.Float4.zzzw.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zzzx.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zzzy.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4.zzzz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4x4
+Aibou.Shaders.Float4x4.Equals(Aibou.Shaders.Float4x4 other) -> bool
+Aibou.Shaders.Float4x4.Float4x4() -> void
+Aibou.Shaders.Float4x4.Float4x4(Aibou.Shaders.Float4 row0, Aibou.Shaders.Float4 row1, Aibou.Shaders.Float4 row2, Aibou.Shaders.Float4 row3) -> void
+Aibou.Shaders.Float4x4.Float4x4(float m00, float m01, float m02, float m03, float m10, float m11, float m12, float m13, float m20, float m21, float m22, float m23, float m30, float m31, float m32, float m33) -> void
+Aibou.Shaders.Float4x4.Float4x4(float value) -> void
+Aibou.Shaders.Float4x4.this[int row].get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float4x4.this[int row].set -> void
+Aibou.Shaders.GeneratedShaderArtifact
+Aibou.Shaders.GeneratedShaderArtifact.Bindings.get -> System.Collections.Generic.IReadOnlyList<Aibou.Shaders.ShaderBindingEntry>?
+Aibou.Shaders.GeneratedShaderArtifact.GeneratedShaderArtifact(Aibou.Shaders.ShaderLanguage language, string! source, string! logicalPath, string? profile = null, System.Collections.Generic.IReadOnlyList<Aibou.Shaders.ShaderBindingEntry>? bindings = null) -> void
+Aibou.Shaders.GeneratedShaderArtifact.Language.get -> Aibou.Shaders.ShaderLanguage
+Aibou.Shaders.GeneratedShaderArtifact.LogicalPath.get -> string!
+Aibou.Shaders.GeneratedShaderArtifact.Profile.get -> string?
+Aibou.Shaders.GeneratedShaderArtifact.Source.get -> string!
+Aibou.Shaders.GeneratedShaderEntry
+Aibou.Shaders.GeneratedShaderEntry.GeneratedShaderEntry(string! Name, Aibou.Shaders.ShaderStageKind Stage, int ThreadGroupSizeX = 0, int ThreadGroupSizeY = 0, int ThreadGroupSizeZ = 0) -> void
+Aibou.Shaders.GeneratedShaderEntry.Name.get -> string!
+Aibou.Shaders.GeneratedShaderEntry.Name.init -> void
+Aibou.Shaders.GeneratedShaderEntry.Stage.get -> Aibou.Shaders.ShaderStageKind
+Aibou.Shaders.GeneratedShaderEntry.Stage.init -> void
+Aibou.Shaders.GeneratedShaderEntry.ThreadGroupSizeX.get -> int
+Aibou.Shaders.GeneratedShaderEntry.ThreadGroupSizeX.init -> void
+Aibou.Shaders.GeneratedShaderEntry.ThreadGroupSizeY.get -> int
+Aibou.Shaders.GeneratedShaderEntry.ThreadGroupSizeY.init -> void
+Aibou.Shaders.GeneratedShaderEntry.ThreadGroupSizeZ.get -> int
+Aibou.Shaders.GeneratedShaderEntry.ThreadGroupSizeZ.init -> void
+Aibou.Shaders.GeneratedShaderModule
+Aibou.Shaders.GeneratedShaderModule.Artifacts.get -> System.Collections.Generic.IReadOnlyList<Aibou.Shaders.GeneratedShaderArtifact!>!
+Aibou.Shaders.GeneratedShaderModule.Entries.get -> System.Collections.Generic.IReadOnlyList<Aibou.Shaders.GeneratedShaderEntry!>!
+Aibou.Shaders.GeneratedShaderModule.FindEntry(string! name) -> Aibou.Shaders.GeneratedShaderEntry?
+Aibou.Shaders.GeneratedShaderModule.GeneratedShaderModule(string! name, System.Collections.Generic.IReadOnlyList<Aibou.Shaders.GeneratedShaderArtifact!>! artifacts, System.Collections.Generic.IReadOnlyList<Aibou.Shaders.GeneratedShaderEntry!>! entries) -> void
+Aibou.Shaders.GeneratedShaderModule.GetArtifact(Aibou.Shaders.ShaderLanguage language) -> Aibou.Shaders.GeneratedShaderArtifact?
+Aibou.Shaders.GeneratedShaderModule.Name.get -> string!
+Aibou.Shaders.GeneratedShaderModule.Targets.get -> Aibou.Shaders.ShaderTargets
+Aibou.Shaders.GeneratedShaderModule.TryGetArtifact(Aibou.Shaders.ShaderLanguage language, out Aibou.Shaders.GeneratedShaderArtifact? artifact) -> bool
+Aibou.Shaders.GpuArray<T>
+Aibou.Shaders.GpuArray<T>.GpuArray() -> void
+Aibou.Shaders.GpuArray<T>.this[int index].get -> T
+Aibou.Shaders.GpuArray<T>.this[uint index].get -> T
+Aibou.Shaders.GpuBindlessArray<T>
+Aibou.Shaders.GpuBindlessArray<T>.GpuBindlessArray() -> void
+Aibou.Shaders.GpuBindlessArray<T>.GpuBindlessArray(T[]! resources) -> void
+Aibou.Shaders.GpuBindlessArray<T>.this[uint index].get -> T
+Aibou.Shaders.GpuComparisonSampler
+Aibou.Shaders.GpuComparisonSampler.GpuComparisonSampler() -> void
+Aibou.Shaders.GpuDepthTexture2D
+Aibou.Shaders.GpuDepthTexture2D.GatherRed(Aibou.Shaders.GpuSampler sampler, Aibou.Shaders.Float2 uv) -> Aibou.Shaders.Float4
+Aibou.Shaders.GpuDepthTexture2D.GpuDepthTexture2D() -> void
+Aibou.Shaders.GpuDepthTexture2D.Load(Aibou.Shaders.Int3 location) -> float
+Aibou.Shaders.GpuDepthTexture2D.Sample(Aibou.Shaders.GpuSampler sampler, Aibou.Shaders.Float2 uv) -> float
+Aibou.Shaders.GpuDepthTexture2D.SampleCmp(Aibou.Shaders.GpuComparisonSampler sampler, Aibou.Shaders.Float2 uv, float compareValue) -> float
+Aibou.Shaders.GpuDepthTexture2D.SampleCmpLevelZero(Aibou.Shaders.GpuComparisonSampler sampler, Aibou.Shaders.Float2 uv, float compareValue) -> float
+Aibou.Shaders.GpuInterlocked
+Aibou.Shaders.GpuRwStructuredBuffer<T>
+Aibou.Shaders.GpuRwStructuredBuffer<T>.GpuRwStructuredBuffer() -> void
+Aibou.Shaders.GpuRwStructuredBuffer<T>.GpuRwStructuredBuffer(T[]! elements) -> void
+Aibou.Shaders.GpuRwStructuredBuffer<T>.this[int index].get -> T
+Aibou.Shaders.GpuRwStructuredBuffer<T>.this[uint index].get -> T
+Aibou.Shaders.GpuSampler
+Aibou.Shaders.GpuSampler.GpuSampler() -> void
+Aibou.Shaders.GpuStructuredBuffer<T>
+Aibou.Shaders.GpuStructuredBuffer<T>.GpuStructuredBuffer() -> void
+Aibou.Shaders.GpuStructuredBuffer<T>.GpuStructuredBuffer(T[]! elements) -> void
+Aibou.Shaders.GpuStructuredBuffer<T>.this[int index].get -> T
+Aibou.Shaders.GpuStructuredBuffer<T>.this[uint index].get -> T
+Aibou.Shaders.GpuTexture2D<T>
+Aibou.Shaders.GpuTexture2D<T>.GatherRed(Aibou.Shaders.GpuSampler sampler, Aibou.Shaders.Float2 uv) -> Aibou.Shaders.Float4
+Aibou.Shaders.GpuTexture2D<T>.GetDimensions(int mipLevel = 0) -> Aibou.Shaders.UInt2
+Aibou.Shaders.GpuTexture2D<T>.GetMipLevelCount() -> uint
+Aibou.Shaders.GpuTexture2D<T>.GpuTexture2D() -> void
+Aibou.Shaders.GpuTexture2D<T>.GpuTexture2D(T[]! texels, int width, int height) -> void
+Aibou.Shaders.GpuTexture2D<T>.Load(Aibou.Shaders.Int3 location) -> T
+Aibou.Shaders.GpuTexture2D<T>.Sample(Aibou.Shaders.GpuSampler sampler, Aibou.Shaders.Float2 uv) -> T
+Aibou.Shaders.GpuTexture2D<T>.SampleLevel(Aibou.Shaders.GpuSampler sampler, Aibou.Shaders.Float2 uv, float level) -> T
+Aibou.Shaders.GroupSharedAttribute
+Aibou.Shaders.GroupSharedAttribute.GroupSharedAttribute() -> void
+Aibou.Shaders.HlslBindingAttribute
+Aibou.Shaders.HlslBindingAttribute.HlslBindingAttribute(int register, int space = 0) -> void
+Aibou.Shaders.HlslBindingAttribute.Register.get -> int
+Aibou.Shaders.HlslBindingAttribute.Space.get -> int
+Aibou.Shaders.IfDefinedAttribute
+Aibou.Shaders.IfDefinedAttribute.IfDefinedAttribute(string! symbol) -> void
+Aibou.Shaders.IfDefinedAttribute.Symbol.get -> string!
+Aibou.Shaders.Int2
+Aibou.Shaders.Int2.Equals(Aibou.Shaders.Int2 other) -> bool
+Aibou.Shaders.Int2.Int2() -> void
+Aibou.Shaders.Int2.Int2(int value) -> void
+Aibou.Shaders.Int2.Int2(int x, int y) -> void
+Aibou.Shaders.Int2.this[int index].get -> int
+Aibou.Shaders.Int2.this[int index].set -> void
+Aibou.Shaders.Int2.x -> int
+Aibou.Shaders.Int2.xx.get -> Aibou.Shaders.Int2
+Aibou.Shaders.Int2.xxx.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int2.xxxx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int2.xxxy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int2.xxy.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int2.xxyx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int2.xxyy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int2.xy.get -> Aibou.Shaders.Int2
+Aibou.Shaders.Int2.xy.set -> void
+Aibou.Shaders.Int2.xyx.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int2.xyxx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int2.xyxy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int2.xyy.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int2.xyyx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int2.xyyy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int2.y -> int
+Aibou.Shaders.Int2.yx.get -> Aibou.Shaders.Int2
+Aibou.Shaders.Int2.yx.set -> void
+Aibou.Shaders.Int2.yxx.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int2.yxxx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int2.yxxy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int2.yxy.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int2.yxyx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int2.yxyy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int2.yy.get -> Aibou.Shaders.Int2
+Aibou.Shaders.Int2.yyx.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int2.yyxx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int2.yyxy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int2.yyy.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int2.yyyx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int2.yyyy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3
+Aibou.Shaders.Int3.Equals(Aibou.Shaders.Int3 other) -> bool
+Aibou.Shaders.Int3.Int3() -> void
+Aibou.Shaders.Int3.Int3(Aibou.Shaders.Int2 xy, int z) -> void
+Aibou.Shaders.Int3.Int3(int value) -> void
+Aibou.Shaders.Int3.Int3(int x, Aibou.Shaders.Int2 yz) -> void
+Aibou.Shaders.Int3.Int3(int x, int y, int z) -> void
+Aibou.Shaders.Int3.this[int index].get -> int
+Aibou.Shaders.Int3.this[int index].set -> void
+Aibou.Shaders.Int3.x -> int
+Aibou.Shaders.Int3.xx.get -> Aibou.Shaders.Int2
+Aibou.Shaders.Int3.xxx.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int3.xxxx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.xxxy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.xxxz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.xxy.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int3.xxyx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.xxyy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.xxyz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.xxz.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int3.xxzx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.xxzy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.xxzz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.xy.get -> Aibou.Shaders.Int2
+Aibou.Shaders.Int3.xy.set -> void
+Aibou.Shaders.Int3.xyx.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int3.xyxx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.xyxy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.xyxz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.xyy.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int3.xyyx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.xyyy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.xyyz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.xyz.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int3.xyz.set -> void
+Aibou.Shaders.Int3.xyzx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.xyzy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.xyzz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.xz.get -> Aibou.Shaders.Int2
+Aibou.Shaders.Int3.xz.set -> void
+Aibou.Shaders.Int3.xzx.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int3.xzxx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.xzxy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.xzxz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.xzy.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int3.xzy.set -> void
+Aibou.Shaders.Int3.xzyx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.xzyy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.xzyz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.xzz.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int3.xzzx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.xzzy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.xzzz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.y -> int
+Aibou.Shaders.Int3.yx.get -> Aibou.Shaders.Int2
+Aibou.Shaders.Int3.yx.set -> void
+Aibou.Shaders.Int3.yxx.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int3.yxxx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.yxxy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.yxxz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.yxy.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int3.yxyx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.yxyy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.yxyz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.yxz.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int3.yxz.set -> void
+Aibou.Shaders.Int3.yxzx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.yxzy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.yxzz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.yy.get -> Aibou.Shaders.Int2
+Aibou.Shaders.Int3.yyx.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int3.yyxx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.yyxy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.yyxz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.yyy.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int3.yyyx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.yyyy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.yyyz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.yyz.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int3.yyzx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.yyzy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.yyzz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.yz.get -> Aibou.Shaders.Int2
+Aibou.Shaders.Int3.yz.set -> void
+Aibou.Shaders.Int3.yzx.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int3.yzx.set -> void
+Aibou.Shaders.Int3.yzxx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.yzxy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.yzxz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.yzy.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int3.yzyx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.yzyy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.yzyz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.yzz.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int3.yzzx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.yzzy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.yzzz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.z -> int
+Aibou.Shaders.Int3.zx.get -> Aibou.Shaders.Int2
+Aibou.Shaders.Int3.zx.set -> void
+Aibou.Shaders.Int3.zxx.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int3.zxxx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.zxxy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.zxxz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.zxy.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int3.zxy.set -> void
+Aibou.Shaders.Int3.zxyx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.zxyy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.zxyz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.zxz.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int3.zxzx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.zxzy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.zxzz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.zy.get -> Aibou.Shaders.Int2
+Aibou.Shaders.Int3.zy.set -> void
+Aibou.Shaders.Int3.zyx.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int3.zyx.set -> void
+Aibou.Shaders.Int3.zyxx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.zyxy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.zyxz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.zyy.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int3.zyyx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.zyyy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.zyyz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.zyz.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int3.zyzx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.zyzy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.zyzz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.zz.get -> Aibou.Shaders.Int2
+Aibou.Shaders.Int3.zzx.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int3.zzxx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.zzxy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.zzxz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.zzy.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int3.zzyx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.zzyy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.zzyz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.zzz.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int3.zzzx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.zzzy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int3.zzzz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4
+Aibou.Shaders.Int4.Equals(Aibou.Shaders.Int4 other) -> bool
+Aibou.Shaders.Int4.Int4() -> void
+Aibou.Shaders.Int4.Int4(Aibou.Shaders.Int2 xy, Aibou.Shaders.Int2 zw) -> void
+Aibou.Shaders.Int4.Int4(Aibou.Shaders.Int2 xy, int z, int w) -> void
+Aibou.Shaders.Int4.Int4(Aibou.Shaders.Int3 xyz, int w) -> void
+Aibou.Shaders.Int4.Int4(int value) -> void
+Aibou.Shaders.Int4.Int4(int x, Aibou.Shaders.Int2 yz, int w) -> void
+Aibou.Shaders.Int4.Int4(int x, Aibou.Shaders.Int3 yzw) -> void
+Aibou.Shaders.Int4.Int4(int x, int y, Aibou.Shaders.Int2 zw) -> void
+Aibou.Shaders.Int4.Int4(int x, int y, int z, int w) -> void
+Aibou.Shaders.Int4.this[int index].get -> int
+Aibou.Shaders.Int4.this[int index].set -> void
+Aibou.Shaders.Int4.w -> int
+Aibou.Shaders.Int4.ww.get -> Aibou.Shaders.Int2
+Aibou.Shaders.Int4.www.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.wwww.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wwwx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wwwy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wwwz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wwx.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.wwxw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wwxx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wwxy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wwxz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wwy.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.wwyw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wwyx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wwyy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wwyz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wwz.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.wwzw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wwzx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wwzy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wwzz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wx.get -> Aibou.Shaders.Int2
+Aibou.Shaders.Int4.wx.set -> void
+Aibou.Shaders.Int4.wxw.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.wxww.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wxwx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wxwy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wxwz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wxx.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.wxxw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wxxx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wxxy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wxxz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wxy.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.wxy.set -> void
+Aibou.Shaders.Int4.wxyw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wxyx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wxyy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wxyz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wxyz.set -> void
+Aibou.Shaders.Int4.wxz.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.wxz.set -> void
+Aibou.Shaders.Int4.wxzw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wxzx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wxzy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wxzy.set -> void
+Aibou.Shaders.Int4.wxzz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wy.get -> Aibou.Shaders.Int2
+Aibou.Shaders.Int4.wy.set -> void
+Aibou.Shaders.Int4.wyw.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.wyww.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wywx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wywy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wywz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wyx.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.wyx.set -> void
+Aibou.Shaders.Int4.wyxw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wyxx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wyxy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wyxz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wyxz.set -> void
+Aibou.Shaders.Int4.wyy.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.wyyw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wyyx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wyyy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wyyz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wyz.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.wyz.set -> void
+Aibou.Shaders.Int4.wyzw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wyzx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wyzx.set -> void
+Aibou.Shaders.Int4.wyzy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wyzz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wz.get -> Aibou.Shaders.Int2
+Aibou.Shaders.Int4.wz.set -> void
+Aibou.Shaders.Int4.wzw.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.wzww.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wzwx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wzwy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wzwz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wzx.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.wzx.set -> void
+Aibou.Shaders.Int4.wzxw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wzxx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wzxy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wzxy.set -> void
+Aibou.Shaders.Int4.wzxz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wzy.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.wzy.set -> void
+Aibou.Shaders.Int4.wzyw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wzyx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wzyx.set -> void
+Aibou.Shaders.Int4.wzyy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wzyz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wzz.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.wzzw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wzzx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wzzy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.wzzz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.x -> int
+Aibou.Shaders.Int4.xw.get -> Aibou.Shaders.Int2
+Aibou.Shaders.Int4.xw.set -> void
+Aibou.Shaders.Int4.xww.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.xwww.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xwwx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xwwy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xwwz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xwx.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.xwxw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xwxx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xwxy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xwxz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xwy.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.xwy.set -> void
+Aibou.Shaders.Int4.xwyw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xwyx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xwyy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xwyz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xwyz.set -> void
+Aibou.Shaders.Int4.xwz.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.xwz.set -> void
+Aibou.Shaders.Int4.xwzw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xwzx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xwzy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xwzy.set -> void
+Aibou.Shaders.Int4.xwzz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xx.get -> Aibou.Shaders.Int2
+Aibou.Shaders.Int4.xxw.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.xxww.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xxwx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xxwy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xxwz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xxx.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.xxxw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xxxx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xxxy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xxxz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xxy.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.xxyw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xxyx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xxyy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xxyz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xxz.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.xxzw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xxzx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xxzy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xxzz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xy.get -> Aibou.Shaders.Int2
+Aibou.Shaders.Int4.xy.set -> void
+Aibou.Shaders.Int4.xyw.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.xyw.set -> void
+Aibou.Shaders.Int4.xyww.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xywx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xywy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xywz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xywz.set -> void
+Aibou.Shaders.Int4.xyx.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.xyxw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xyxx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xyxy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xyxz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xyy.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.xyyw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xyyx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xyyy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xyyz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xyz.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.xyz.set -> void
+Aibou.Shaders.Int4.xyzw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xyzw.set -> void
+Aibou.Shaders.Int4.xyzx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xyzy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xyzz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xz.get -> Aibou.Shaders.Int2
+Aibou.Shaders.Int4.xz.set -> void
+Aibou.Shaders.Int4.xzw.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.xzw.set -> void
+Aibou.Shaders.Int4.xzww.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xzwx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xzwy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xzwy.set -> void
+Aibou.Shaders.Int4.xzwz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xzx.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.xzxw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xzxx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xzxy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xzxz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xzy.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.xzy.set -> void
+Aibou.Shaders.Int4.xzyw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xzyw.set -> void
+Aibou.Shaders.Int4.xzyx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xzyy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xzyz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xzz.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.xzzw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xzzx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xzzy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.xzzz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.y -> int
+Aibou.Shaders.Int4.yw.get -> Aibou.Shaders.Int2
+Aibou.Shaders.Int4.yw.set -> void
+Aibou.Shaders.Int4.yww.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.ywww.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.ywwx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.ywwy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.ywwz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.ywx.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.ywx.set -> void
+Aibou.Shaders.Int4.ywxw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.ywxx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.ywxy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.ywxz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.ywxz.set -> void
+Aibou.Shaders.Int4.ywy.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.ywyw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.ywyx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.ywyy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.ywyz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.ywz.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.ywz.set -> void
+Aibou.Shaders.Int4.ywzw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.ywzx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.ywzx.set -> void
+Aibou.Shaders.Int4.ywzy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.ywzz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yx.get -> Aibou.Shaders.Int2
+Aibou.Shaders.Int4.yx.set -> void
+Aibou.Shaders.Int4.yxw.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.yxw.set -> void
+Aibou.Shaders.Int4.yxww.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yxwx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yxwy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yxwz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yxwz.set -> void
+Aibou.Shaders.Int4.yxx.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.yxxw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yxxx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yxxy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yxxz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yxy.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.yxyw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yxyx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yxyy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yxyz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yxz.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.yxz.set -> void
+Aibou.Shaders.Int4.yxzw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yxzw.set -> void
+Aibou.Shaders.Int4.yxzx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yxzy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yxzz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yy.get -> Aibou.Shaders.Int2
+Aibou.Shaders.Int4.yyw.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.yyww.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yywx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yywy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yywz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yyx.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.yyxw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yyxx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yyxy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yyxz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yyy.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.yyyw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yyyx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yyyy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yyyz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yyz.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.yyzw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yyzx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yyzy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yyzz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yz.get -> Aibou.Shaders.Int2
+Aibou.Shaders.Int4.yz.set -> void
+Aibou.Shaders.Int4.yzw.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.yzw.set -> void
+Aibou.Shaders.Int4.yzww.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yzwx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yzwx.set -> void
+Aibou.Shaders.Int4.yzwy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yzwz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yzx.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.yzx.set -> void
+Aibou.Shaders.Int4.yzxw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yzxw.set -> void
+Aibou.Shaders.Int4.yzxx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yzxy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yzxz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yzy.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.yzyw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yzyx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yzyy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yzyz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yzz.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.yzzw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yzzx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yzzy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.yzzz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.z -> int
+Aibou.Shaders.Int4.zw.get -> Aibou.Shaders.Int2
+Aibou.Shaders.Int4.zw.set -> void
+Aibou.Shaders.Int4.zww.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.zwww.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zwwx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zwwy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zwwz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zwx.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.zwx.set -> void
+Aibou.Shaders.Int4.zwxw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zwxx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zwxy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zwxy.set -> void
+Aibou.Shaders.Int4.zwxz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zwy.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.zwy.set -> void
+Aibou.Shaders.Int4.zwyw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zwyx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zwyx.set -> void
+Aibou.Shaders.Int4.zwyy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zwyz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zwz.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.zwzw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zwzx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zwzy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zwzz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zx.get -> Aibou.Shaders.Int2
+Aibou.Shaders.Int4.zx.set -> void
+Aibou.Shaders.Int4.zxw.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.zxw.set -> void
+Aibou.Shaders.Int4.zxww.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zxwx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zxwy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zxwy.set -> void
+Aibou.Shaders.Int4.zxwz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zxx.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.zxxw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zxxx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zxxy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zxxz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zxy.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.zxy.set -> void
+Aibou.Shaders.Int4.zxyw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zxyw.set -> void
+Aibou.Shaders.Int4.zxyx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zxyy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zxyz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zxz.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.zxzw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zxzx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zxzy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zxzz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zy.get -> Aibou.Shaders.Int2
+Aibou.Shaders.Int4.zy.set -> void
+Aibou.Shaders.Int4.zyw.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.zyw.set -> void
+Aibou.Shaders.Int4.zyww.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zywx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zywx.set -> void
+Aibou.Shaders.Int4.zywy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zywz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zyx.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.zyx.set -> void
+Aibou.Shaders.Int4.zyxw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zyxw.set -> void
+Aibou.Shaders.Int4.zyxx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zyxy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zyxz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zyy.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.zyyw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zyyx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zyyy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zyyz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zyz.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.zyzw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zyzx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zyzy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zyzz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zz.get -> Aibou.Shaders.Int2
+Aibou.Shaders.Int4.zzw.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.zzww.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zzwx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zzwy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zzwz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zzx.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.zzxw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zzxx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zzxy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zzxz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zzy.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.zzyw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zzyx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zzyy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zzyz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zzz.get -> Aibou.Shaders.Int3
+Aibou.Shaders.Int4.zzzw.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zzzx.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zzzy.get -> Aibou.Shaders.Int4
+Aibou.Shaders.Int4.zzzz.get -> Aibou.Shaders.Int4
+Aibou.Shaders.MeshIndicesAttribute
+Aibou.Shaders.MeshIndicesAttribute.MaxCount.get -> int
+Aibou.Shaders.MeshIndicesAttribute.MeshIndicesAttribute(int maxCount) -> void
+Aibou.Shaders.MeshPayloadAttribute
+Aibou.Shaders.MeshPayloadAttribute.MeshPayloadAttribute() -> void
+Aibou.Shaders.MeshVerticesAttribute
+Aibou.Shaders.MeshVerticesAttribute.MaxCount.get -> int
+Aibou.Shaders.MeshVerticesAttribute.MeshVerticesAttribute(int maxCount) -> void
+Aibou.Shaders.NoInterpolationAttribute
+Aibou.Shaders.NoInterpolationAttribute.NoInterpolationAttribute() -> void
+Aibou.Shaders.NoPerspectiveAttribute
+Aibou.Shaders.NoPerspectiveAttribute.NoPerspectiveAttribute() -> void
+Aibou.Shaders.NumThreadsAttribute
+Aibou.Shaders.NumThreadsAttribute.NumThreadsAttribute(int x, int y = 1, int z = 1) -> void
+Aibou.Shaders.NumThreadsAttribute.X.get -> int
+Aibou.Shaders.NumThreadsAttribute.Y.get -> int
+Aibou.Shaders.NumThreadsAttribute.Z.get -> int
+Aibou.Shaders.ShaderBindingEntry
+Aibou.Shaders.ShaderBindingEntry.Binding.get -> uint
+Aibou.Shaders.ShaderBindingEntry.Binding.init -> void
+Aibou.Shaders.ShaderBindingEntry.Group.get -> uint
+Aibou.Shaders.ShaderBindingEntry.Group.init -> void
+Aibou.Shaders.ShaderBindingEntry.HasDynamicOffset.get -> bool
+Aibou.Shaders.ShaderBindingEntry.HasDynamicOffset.init -> void
+Aibou.Shaders.ShaderBindingEntry.Kind.get -> Aibou.Shaders.ShaderBindingKind
+Aibou.Shaders.ShaderBindingEntry.Kind.init -> void
+Aibou.Shaders.ShaderBindingEntry.SamplerType.get -> Aibou.Shaders.ShaderBindingSamplerType
+Aibou.Shaders.ShaderBindingEntry.SamplerType.init -> void
+Aibou.Shaders.ShaderBindingEntry.SampleType.get -> Aibou.Shaders.ShaderBindingSampleType
+Aibou.Shaders.ShaderBindingEntry.SampleType.init -> void
+Aibou.Shaders.ShaderBindingEntry.ShaderBindingEntry() -> void
+Aibou.Shaders.ShaderBindingEntry.ShaderBindingEntry(uint Group, uint Binding, Aibou.Shaders.ShaderBindingKind Kind, Aibou.Shaders.ShaderBindingSampleType SampleType = Aibou.Shaders.ShaderBindingSampleType.None, Aibou.Shaders.ShaderBindingVisibility Visibility = Aibou.Shaders.ShaderBindingVisibility.AllGraphics, Aibou.Shaders.ShaderBindingSamplerType SamplerType = Aibou.Shaders.ShaderBindingSamplerType.None, bool HasDynamicOffset = false) -> void
+Aibou.Shaders.ShaderBindingEntry.Visibility.get -> Aibou.Shaders.ShaderBindingVisibility
+Aibou.Shaders.ShaderBindingEntry.Visibility.init -> void
+Aibou.Shaders.ShaderBindingKind
+Aibou.Shaders.ShaderBindingKind.ComparisonSampler = 6 -> Aibou.Shaders.ShaderBindingKind
+Aibou.Shaders.ShaderBindingKind.DepthTexture2D = 4 -> Aibou.Shaders.ShaderBindingKind
+Aibou.Shaders.ShaderBindingKind.ReadOnlyStorageBuffer = 1 -> Aibou.Shaders.ShaderBindingKind
+Aibou.Shaders.ShaderBindingKind.ReadWriteStorageBuffer = 2 -> Aibou.Shaders.ShaderBindingKind
+Aibou.Shaders.ShaderBindingKind.Sampler = 5 -> Aibou.Shaders.ShaderBindingKind
+Aibou.Shaders.ShaderBindingKind.Texture2D = 3 -> Aibou.Shaders.ShaderBindingKind
+Aibou.Shaders.ShaderBindingKind.UniformBuffer = 0 -> Aibou.Shaders.ShaderBindingKind
+Aibou.Shaders.ShaderBindingSamplerType
+Aibou.Shaders.ShaderBindingSamplerType.Comparison = 3 -> Aibou.Shaders.ShaderBindingSamplerType
+Aibou.Shaders.ShaderBindingSamplerType.Filtering = 1 -> Aibou.Shaders.ShaderBindingSamplerType
+Aibou.Shaders.ShaderBindingSamplerType.None = 0 -> Aibou.Shaders.ShaderBindingSamplerType
+Aibou.Shaders.ShaderBindingSamplerType.NonFiltering = 2 -> Aibou.Shaders.ShaderBindingSamplerType
+Aibou.Shaders.ShaderBindingSampleType
+Aibou.Shaders.ShaderBindingSampleType.Depth = 3 -> Aibou.Shaders.ShaderBindingSampleType
+Aibou.Shaders.ShaderBindingSampleType.Float = 1 -> Aibou.Shaders.ShaderBindingSampleType
+Aibou.Shaders.ShaderBindingSampleType.None = 0 -> Aibou.Shaders.ShaderBindingSampleType
+Aibou.Shaders.ShaderBindingSampleType.Sint = 4 -> Aibou.Shaders.ShaderBindingSampleType
+Aibou.Shaders.ShaderBindingSampleType.Uint = 5 -> Aibou.Shaders.ShaderBindingSampleType
+Aibou.Shaders.ShaderBindingSampleType.UnfilterableFloat = 2 -> Aibou.Shaders.ShaderBindingSampleType
+Aibou.Shaders.ShaderBindingVisibility
+Aibou.Shaders.ShaderBindingVisibility.All = Aibou.Shaders.ShaderBindingVisibility.AllGraphics | Aibou.Shaders.ShaderBindingVisibility.Compute -> Aibou.Shaders.ShaderBindingVisibility
+Aibou.Shaders.ShaderBindingVisibility.AllGraphics = Aibou.Shaders.ShaderBindingVisibility.Vertex | Aibou.Shaders.ShaderBindingVisibility.Fragment -> Aibou.Shaders.ShaderBindingVisibility
+Aibou.Shaders.ShaderBindingVisibility.Compute = 4 -> Aibou.Shaders.ShaderBindingVisibility
+Aibou.Shaders.ShaderBindingVisibility.Fragment = 2 -> Aibou.Shaders.ShaderBindingVisibility
+Aibou.Shaders.ShaderBindingVisibility.None = 0 -> Aibou.Shaders.ShaderBindingVisibility
+Aibou.Shaders.ShaderBindingVisibility.Vertex = 1 -> Aibou.Shaders.ShaderBindingVisibility
+Aibou.Shaders.ShaderDefines
+Aibou.Shaders.ShaderEntryAttribute
+Aibou.Shaders.ShaderEntryAttribute.ShaderEntryAttribute(Aibou.Shaders.ShaderStageKind stage) -> void
+Aibou.Shaders.ShaderEntryAttribute.Stage.get -> Aibou.Shaders.ShaderStageKind
+Aibou.Shaders.ShaderExternAttribute
+Aibou.Shaders.ShaderExternAttribute.HlslName.get -> string?
+Aibou.Shaders.ShaderExternAttribute.ShaderExternAttribute(string? hlslName, string? wgslName) -> void
+Aibou.Shaders.ShaderExternAttribute.WgslName.get -> string?
+Aibou.Shaders.ShaderIncludeAttribute
+Aibou.Shaders.ShaderIncludeAttribute.IsSystem.get -> bool
+Aibou.Shaders.ShaderIncludeAttribute.IsSystem.set -> void
+Aibou.Shaders.ShaderIncludeAttribute.Path.get -> string!
+Aibou.Shaders.ShaderIncludeAttribute.ShaderIncludeAttribute(string! path) -> void
+Aibou.Shaders.ShaderLanguage
+Aibou.Shaders.ShaderLanguage.Hlsl = 0 -> Aibou.Shaders.ShaderLanguage
+Aibou.Shaders.ShaderLanguage.Wgsl = 1 -> Aibou.Shaders.ShaderLanguage
+Aibou.Shaders.ShaderMath
+Aibou.Shaders.ShaderModuleAttribute
+Aibou.Shaders.ShaderModuleAttribute.LogicalPath.get -> string?
+Aibou.Shaders.ShaderModuleAttribute.ShaderModuleAttribute() -> void
+Aibou.Shaders.ShaderModuleAttribute.ShaderModuleAttribute(string! logicalPath) -> void
+Aibou.Shaders.ShaderStageKind
+Aibou.Shaders.ShaderStageKind.Amplification = 4 -> Aibou.Shaders.ShaderStageKind
+Aibou.Shaders.ShaderStageKind.Compute = 2 -> Aibou.Shaders.ShaderStageKind
+Aibou.Shaders.ShaderStageKind.Mesh = 3 -> Aibou.Shaders.ShaderStageKind
+Aibou.Shaders.ShaderStageKind.Pixel = 1 -> Aibou.Shaders.ShaderStageKind
+Aibou.Shaders.ShaderStageKind.Vertex = 0 -> Aibou.Shaders.ShaderStageKind
+Aibou.Shaders.ShaderTarget
+Aibou.Shaders.ShaderTargets
+Aibou.Shaders.ShaderTargets.Both = Aibou.Shaders.ShaderTargets.Hlsl | Aibou.Shaders.ShaderTargets.Wgsl -> Aibou.Shaders.ShaderTargets
+Aibou.Shaders.ShaderTargets.Hlsl = 1 -> Aibou.Shaders.ShaderTargets
+Aibou.Shaders.ShaderTargets.None = 0 -> Aibou.Shaders.ShaderTargets
+Aibou.Shaders.ShaderTargets.Wgsl = 2 -> Aibou.Shaders.ShaderTargets
+Aibou.Shaders.SvDispatchThreadIdAttribute
+Aibou.Shaders.SvDispatchThreadIdAttribute.SvDispatchThreadIdAttribute() -> void
+Aibou.Shaders.SvGroupIdAttribute
+Aibou.Shaders.SvGroupIdAttribute.SvGroupIdAttribute() -> void
+Aibou.Shaders.SvGroupThreadIdAttribute
+Aibou.Shaders.SvGroupThreadIdAttribute.SvGroupThreadIdAttribute() -> void
+Aibou.Shaders.SvInstanceIdAttribute
+Aibou.Shaders.SvInstanceIdAttribute.SvInstanceIdAttribute() -> void
+Aibou.Shaders.SvIsFrontFaceAttribute
+Aibou.Shaders.SvIsFrontFaceAttribute.SvIsFrontFaceAttribute() -> void
+Aibou.Shaders.SvPositionAttribute
+Aibou.Shaders.SvPositionAttribute.SvPositionAttribute() -> void
+Aibou.Shaders.SvTargetAttribute
+Aibou.Shaders.SvTargetAttribute.Index.get -> int
+Aibou.Shaders.SvTargetAttribute.SvTargetAttribute(int index = 0) -> void
+Aibou.Shaders.SvVertexIdAttribute
+Aibou.Shaders.SvVertexIdAttribute.SvVertexIdAttribute() -> void
+Aibou.Shaders.UInt2
+Aibou.Shaders.UInt2.Equals(Aibou.Shaders.UInt2 other) -> bool
+Aibou.Shaders.UInt2.this[int index].get -> uint
+Aibou.Shaders.UInt2.this[int index].set -> void
+Aibou.Shaders.UInt2.UInt2() -> void
+Aibou.Shaders.UInt2.UInt2(uint value) -> void
+Aibou.Shaders.UInt2.UInt2(uint x, uint y) -> void
+Aibou.Shaders.UInt2.x -> uint
+Aibou.Shaders.UInt2.xx.get -> Aibou.Shaders.UInt2
+Aibou.Shaders.UInt2.xxx.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt2.xxxx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt2.xxxy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt2.xxy.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt2.xxyx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt2.xxyy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt2.xy.get -> Aibou.Shaders.UInt2
+Aibou.Shaders.UInt2.xy.set -> void
+Aibou.Shaders.UInt2.xyx.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt2.xyxx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt2.xyxy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt2.xyy.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt2.xyyx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt2.xyyy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt2.y -> uint
+Aibou.Shaders.UInt2.yx.get -> Aibou.Shaders.UInt2
+Aibou.Shaders.UInt2.yx.set -> void
+Aibou.Shaders.UInt2.yxx.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt2.yxxx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt2.yxxy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt2.yxy.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt2.yxyx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt2.yxyy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt2.yy.get -> Aibou.Shaders.UInt2
+Aibou.Shaders.UInt2.yyx.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt2.yyxx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt2.yyxy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt2.yyy.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt2.yyyx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt2.yyyy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3
+Aibou.Shaders.UInt3.Equals(Aibou.Shaders.UInt3 other) -> bool
+Aibou.Shaders.UInt3.this[int index].get -> uint
+Aibou.Shaders.UInt3.this[int index].set -> void
+Aibou.Shaders.UInt3.UInt3() -> void
+Aibou.Shaders.UInt3.UInt3(Aibou.Shaders.UInt2 xy, uint z) -> void
+Aibou.Shaders.UInt3.UInt3(uint value) -> void
+Aibou.Shaders.UInt3.UInt3(uint x, Aibou.Shaders.UInt2 yz) -> void
+Aibou.Shaders.UInt3.UInt3(uint x, uint y, uint z) -> void
+Aibou.Shaders.UInt3.x -> uint
+Aibou.Shaders.UInt3.xx.get -> Aibou.Shaders.UInt2
+Aibou.Shaders.UInt3.xxx.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt3.xxxx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.xxxy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.xxxz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.xxy.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt3.xxyx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.xxyy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.xxyz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.xxz.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt3.xxzx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.xxzy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.xxzz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.xy.get -> Aibou.Shaders.UInt2
+Aibou.Shaders.UInt3.xy.set -> void
+Aibou.Shaders.UInt3.xyx.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt3.xyxx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.xyxy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.xyxz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.xyy.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt3.xyyx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.xyyy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.xyyz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.xyz.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt3.xyz.set -> void
+Aibou.Shaders.UInt3.xyzx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.xyzy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.xyzz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.xz.get -> Aibou.Shaders.UInt2
+Aibou.Shaders.UInt3.xz.set -> void
+Aibou.Shaders.UInt3.xzx.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt3.xzxx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.xzxy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.xzxz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.xzy.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt3.xzy.set -> void
+Aibou.Shaders.UInt3.xzyx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.xzyy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.xzyz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.xzz.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt3.xzzx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.xzzy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.xzzz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.y -> uint
+Aibou.Shaders.UInt3.yx.get -> Aibou.Shaders.UInt2
+Aibou.Shaders.UInt3.yx.set -> void
+Aibou.Shaders.UInt3.yxx.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt3.yxxx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.yxxy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.yxxz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.yxy.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt3.yxyx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.yxyy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.yxyz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.yxz.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt3.yxz.set -> void
+Aibou.Shaders.UInt3.yxzx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.yxzy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.yxzz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.yy.get -> Aibou.Shaders.UInt2
+Aibou.Shaders.UInt3.yyx.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt3.yyxx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.yyxy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.yyxz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.yyy.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt3.yyyx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.yyyy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.yyyz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.yyz.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt3.yyzx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.yyzy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.yyzz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.yz.get -> Aibou.Shaders.UInt2
+Aibou.Shaders.UInt3.yz.set -> void
+Aibou.Shaders.UInt3.yzx.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt3.yzx.set -> void
+Aibou.Shaders.UInt3.yzxx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.yzxy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.yzxz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.yzy.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt3.yzyx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.yzyy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.yzyz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.yzz.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt3.yzzx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.yzzy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.yzzz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.z -> uint
+Aibou.Shaders.UInt3.zx.get -> Aibou.Shaders.UInt2
+Aibou.Shaders.UInt3.zx.set -> void
+Aibou.Shaders.UInt3.zxx.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt3.zxxx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.zxxy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.zxxz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.zxy.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt3.zxy.set -> void
+Aibou.Shaders.UInt3.zxyx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.zxyy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.zxyz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.zxz.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt3.zxzx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.zxzy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.zxzz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.zy.get -> Aibou.Shaders.UInt2
+Aibou.Shaders.UInt3.zy.set -> void
+Aibou.Shaders.UInt3.zyx.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt3.zyx.set -> void
+Aibou.Shaders.UInt3.zyxx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.zyxy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.zyxz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.zyy.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt3.zyyx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.zyyy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.zyyz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.zyz.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt3.zyzx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.zyzy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.zyzz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.zz.get -> Aibou.Shaders.UInt2
+Aibou.Shaders.UInt3.zzx.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt3.zzxx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.zzxy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.zzxz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.zzy.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt3.zzyx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.zzyy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.zzyz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.zzz.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt3.zzzx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.zzzy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt3.zzzz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.Equals(Aibou.Shaders.UInt4 other) -> bool
+Aibou.Shaders.UInt4.this[int index].get -> uint
+Aibou.Shaders.UInt4.this[int index].set -> void
+Aibou.Shaders.UInt4.UInt4() -> void
+Aibou.Shaders.UInt4.UInt4(Aibou.Shaders.UInt2 xy, Aibou.Shaders.UInt2 zw) -> void
+Aibou.Shaders.UInt4.UInt4(Aibou.Shaders.UInt2 xy, uint z, uint w) -> void
+Aibou.Shaders.UInt4.UInt4(Aibou.Shaders.UInt3 xyz, uint w) -> void
+Aibou.Shaders.UInt4.UInt4(uint value) -> void
+Aibou.Shaders.UInt4.UInt4(uint x, Aibou.Shaders.UInt2 yz, uint w) -> void
+Aibou.Shaders.UInt4.UInt4(uint x, Aibou.Shaders.UInt3 yzw) -> void
+Aibou.Shaders.UInt4.UInt4(uint x, uint y, Aibou.Shaders.UInt2 zw) -> void
+Aibou.Shaders.UInt4.UInt4(uint x, uint y, uint z, uint w) -> void
+Aibou.Shaders.UInt4.w -> uint
+Aibou.Shaders.UInt4.ww.get -> Aibou.Shaders.UInt2
+Aibou.Shaders.UInt4.www.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.wwww.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wwwx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wwwy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wwwz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wwx.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.wwxw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wwxx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wwxy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wwxz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wwy.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.wwyw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wwyx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wwyy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wwyz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wwz.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.wwzw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wwzx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wwzy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wwzz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wx.get -> Aibou.Shaders.UInt2
+Aibou.Shaders.UInt4.wx.set -> void
+Aibou.Shaders.UInt4.wxw.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.wxww.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wxwx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wxwy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wxwz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wxx.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.wxxw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wxxx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wxxy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wxxz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wxy.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.wxy.set -> void
+Aibou.Shaders.UInt4.wxyw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wxyx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wxyy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wxyz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wxyz.set -> void
+Aibou.Shaders.UInt4.wxz.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.wxz.set -> void
+Aibou.Shaders.UInt4.wxzw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wxzx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wxzy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wxzy.set -> void
+Aibou.Shaders.UInt4.wxzz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wy.get -> Aibou.Shaders.UInt2
+Aibou.Shaders.UInt4.wy.set -> void
+Aibou.Shaders.UInt4.wyw.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.wyww.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wywx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wywy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wywz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wyx.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.wyx.set -> void
+Aibou.Shaders.UInt4.wyxw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wyxx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wyxy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wyxz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wyxz.set -> void
+Aibou.Shaders.UInt4.wyy.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.wyyw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wyyx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wyyy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wyyz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wyz.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.wyz.set -> void
+Aibou.Shaders.UInt4.wyzw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wyzx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wyzx.set -> void
+Aibou.Shaders.UInt4.wyzy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wyzz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wz.get -> Aibou.Shaders.UInt2
+Aibou.Shaders.UInt4.wz.set -> void
+Aibou.Shaders.UInt4.wzw.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.wzww.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wzwx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wzwy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wzwz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wzx.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.wzx.set -> void
+Aibou.Shaders.UInt4.wzxw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wzxx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wzxy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wzxy.set -> void
+Aibou.Shaders.UInt4.wzxz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wzy.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.wzy.set -> void
+Aibou.Shaders.UInt4.wzyw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wzyx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wzyx.set -> void
+Aibou.Shaders.UInt4.wzyy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wzyz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wzz.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.wzzw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wzzx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wzzy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.wzzz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.x -> uint
+Aibou.Shaders.UInt4.xw.get -> Aibou.Shaders.UInt2
+Aibou.Shaders.UInt4.xw.set -> void
+Aibou.Shaders.UInt4.xww.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.xwww.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xwwx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xwwy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xwwz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xwx.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.xwxw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xwxx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xwxy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xwxz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xwy.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.xwy.set -> void
+Aibou.Shaders.UInt4.xwyw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xwyx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xwyy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xwyz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xwyz.set -> void
+Aibou.Shaders.UInt4.xwz.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.xwz.set -> void
+Aibou.Shaders.UInt4.xwzw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xwzx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xwzy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xwzy.set -> void
+Aibou.Shaders.UInt4.xwzz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xx.get -> Aibou.Shaders.UInt2
+Aibou.Shaders.UInt4.xxw.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.xxww.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xxwx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xxwy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xxwz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xxx.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.xxxw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xxxx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xxxy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xxxz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xxy.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.xxyw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xxyx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xxyy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xxyz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xxz.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.xxzw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xxzx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xxzy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xxzz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xy.get -> Aibou.Shaders.UInt2
+Aibou.Shaders.UInt4.xy.set -> void
+Aibou.Shaders.UInt4.xyw.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.xyw.set -> void
+Aibou.Shaders.UInt4.xyww.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xywx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xywy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xywz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xywz.set -> void
+Aibou.Shaders.UInt4.xyx.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.xyxw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xyxx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xyxy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xyxz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xyy.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.xyyw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xyyx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xyyy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xyyz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xyz.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.xyz.set -> void
+Aibou.Shaders.UInt4.xyzw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xyzw.set -> void
+Aibou.Shaders.UInt4.xyzx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xyzy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xyzz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xz.get -> Aibou.Shaders.UInt2
+Aibou.Shaders.UInt4.xz.set -> void
+Aibou.Shaders.UInt4.xzw.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.xzw.set -> void
+Aibou.Shaders.UInt4.xzww.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xzwx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xzwy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xzwy.set -> void
+Aibou.Shaders.UInt4.xzwz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xzx.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.xzxw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xzxx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xzxy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xzxz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xzy.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.xzy.set -> void
+Aibou.Shaders.UInt4.xzyw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xzyw.set -> void
+Aibou.Shaders.UInt4.xzyx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xzyy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xzyz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xzz.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.xzzw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xzzx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xzzy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.xzzz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.y -> uint
+Aibou.Shaders.UInt4.yw.get -> Aibou.Shaders.UInt2
+Aibou.Shaders.UInt4.yw.set -> void
+Aibou.Shaders.UInt4.yww.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.ywww.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.ywwx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.ywwy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.ywwz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.ywx.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.ywx.set -> void
+Aibou.Shaders.UInt4.ywxw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.ywxx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.ywxy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.ywxz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.ywxz.set -> void
+Aibou.Shaders.UInt4.ywy.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.ywyw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.ywyx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.ywyy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.ywyz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.ywz.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.ywz.set -> void
+Aibou.Shaders.UInt4.ywzw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.ywzx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.ywzx.set -> void
+Aibou.Shaders.UInt4.ywzy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.ywzz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yx.get -> Aibou.Shaders.UInt2
+Aibou.Shaders.UInt4.yx.set -> void
+Aibou.Shaders.UInt4.yxw.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.yxw.set -> void
+Aibou.Shaders.UInt4.yxww.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yxwx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yxwy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yxwz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yxwz.set -> void
+Aibou.Shaders.UInt4.yxx.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.yxxw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yxxx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yxxy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yxxz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yxy.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.yxyw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yxyx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yxyy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yxyz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yxz.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.yxz.set -> void
+Aibou.Shaders.UInt4.yxzw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yxzw.set -> void
+Aibou.Shaders.UInt4.yxzx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yxzy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yxzz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yy.get -> Aibou.Shaders.UInt2
+Aibou.Shaders.UInt4.yyw.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.yyww.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yywx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yywy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yywz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yyx.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.yyxw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yyxx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yyxy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yyxz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yyy.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.yyyw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yyyx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yyyy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yyyz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yyz.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.yyzw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yyzx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yyzy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yyzz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yz.get -> Aibou.Shaders.UInt2
+Aibou.Shaders.UInt4.yz.set -> void
+Aibou.Shaders.UInt4.yzw.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.yzw.set -> void
+Aibou.Shaders.UInt4.yzww.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yzwx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yzwx.set -> void
+Aibou.Shaders.UInt4.yzwy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yzwz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yzx.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.yzx.set -> void
+Aibou.Shaders.UInt4.yzxw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yzxw.set -> void
+Aibou.Shaders.UInt4.yzxx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yzxy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yzxz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yzy.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.yzyw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yzyx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yzyy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yzyz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yzz.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.yzzw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yzzx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yzzy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.yzzz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.z -> uint
+Aibou.Shaders.UInt4.zw.get -> Aibou.Shaders.UInt2
+Aibou.Shaders.UInt4.zw.set -> void
+Aibou.Shaders.UInt4.zww.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.zwww.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zwwx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zwwy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zwwz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zwx.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.zwx.set -> void
+Aibou.Shaders.UInt4.zwxw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zwxx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zwxy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zwxy.set -> void
+Aibou.Shaders.UInt4.zwxz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zwy.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.zwy.set -> void
+Aibou.Shaders.UInt4.zwyw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zwyx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zwyx.set -> void
+Aibou.Shaders.UInt4.zwyy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zwyz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zwz.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.zwzw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zwzx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zwzy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zwzz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zx.get -> Aibou.Shaders.UInt2
+Aibou.Shaders.UInt4.zx.set -> void
+Aibou.Shaders.UInt4.zxw.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.zxw.set -> void
+Aibou.Shaders.UInt4.zxww.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zxwx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zxwy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zxwy.set -> void
+Aibou.Shaders.UInt4.zxwz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zxx.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.zxxw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zxxx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zxxy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zxxz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zxy.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.zxy.set -> void
+Aibou.Shaders.UInt4.zxyw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zxyw.set -> void
+Aibou.Shaders.UInt4.zxyx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zxyy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zxyz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zxz.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.zxzw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zxzx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zxzy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zxzz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zy.get -> Aibou.Shaders.UInt2
+Aibou.Shaders.UInt4.zy.set -> void
+Aibou.Shaders.UInt4.zyw.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.zyw.set -> void
+Aibou.Shaders.UInt4.zyww.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zywx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zywx.set -> void
+Aibou.Shaders.UInt4.zywy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zywz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zyx.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.zyx.set -> void
+Aibou.Shaders.UInt4.zyxw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zyxw.set -> void
+Aibou.Shaders.UInt4.zyxx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zyxy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zyxz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zyy.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.zyyw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zyyx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zyyy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zyyz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zyz.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.zyzw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zyzx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zyzy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zyzz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zz.get -> Aibou.Shaders.UInt2
+Aibou.Shaders.UInt4.zzw.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.zzww.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zzwx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zzwy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zzwz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zzx.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.zzxw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zzxx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zzxy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zzxz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zzy.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.zzyw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zzyx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zzyy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zzyz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zzz.get -> Aibou.Shaders.UInt3
+Aibou.Shaders.UInt4.zzzw.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zzzx.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zzzy.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.UInt4.zzzz.get -> Aibou.Shaders.UInt4
+Aibou.Shaders.VertexInputAttribute
+Aibou.Shaders.VertexInputAttribute.Location.get -> int
+Aibou.Shaders.VertexInputAttribute.Location.set -> void
+Aibou.Shaders.VertexInputAttribute.Semantic.get -> string!
+Aibou.Shaders.VertexInputAttribute.SemanticIndex.get -> int
+Aibou.Shaders.VertexInputAttribute.VertexInputAttribute(string! semantic, int semanticIndex = 0) -> void
+Aibou.Shaders.WgslBindingAttribute
+Aibou.Shaders.WgslBindingAttribute.Binding.get -> int
+Aibou.Shaders.WgslBindingAttribute.Group.get -> int
+Aibou.Shaders.WgslBindingAttribute.HasDynamicOffset.get -> bool
+Aibou.Shaders.WgslBindingAttribute.HasDynamicOffset.set -> void
+Aibou.Shaders.WgslBindingAttribute.SamplerType.get -> Aibou.Shaders.ShaderBindingSamplerType
+Aibou.Shaders.WgslBindingAttribute.SamplerType.set -> void
+Aibou.Shaders.WgslBindingAttribute.SampleType.get -> Aibou.Shaders.ShaderBindingSampleType
+Aibou.Shaders.WgslBindingAttribute.SampleType.set -> void
+Aibou.Shaders.WgslBindingAttribute.WgslBindingAttribute(int group, int binding) -> void
+override Aibou.Shaders.Float2.Equals(object? obj) -> bool
+override Aibou.Shaders.Float2.GetHashCode() -> int
+override Aibou.Shaders.Float2.ToString() -> string!
+override Aibou.Shaders.Float3.Equals(object? obj) -> bool
+override Aibou.Shaders.Float3.GetHashCode() -> int
+override Aibou.Shaders.Float3.ToString() -> string!
+override Aibou.Shaders.Float3x3.Equals(object? obj) -> bool
+override Aibou.Shaders.Float3x3.GetHashCode() -> int
+override Aibou.Shaders.Float3x3.ToString() -> string!
+override Aibou.Shaders.Float4.Equals(object? obj) -> bool
+override Aibou.Shaders.Float4.GetHashCode() -> int
+override Aibou.Shaders.Float4.ToString() -> string!
+override Aibou.Shaders.Float4x4.Equals(object? obj) -> bool
+override Aibou.Shaders.Float4x4.GetHashCode() -> int
+override Aibou.Shaders.Float4x4.ToString() -> string!
+override Aibou.Shaders.Int2.Equals(object? obj) -> bool
+override Aibou.Shaders.Int2.GetHashCode() -> int
+override Aibou.Shaders.Int2.ToString() -> string!
+override Aibou.Shaders.Int3.Equals(object? obj) -> bool
+override Aibou.Shaders.Int3.GetHashCode() -> int
+override Aibou.Shaders.Int3.ToString() -> string!
+override Aibou.Shaders.Int4.Equals(object? obj) -> bool
+override Aibou.Shaders.Int4.GetHashCode() -> int
+override Aibou.Shaders.Int4.ToString() -> string!
+override Aibou.Shaders.UInt2.Equals(object? obj) -> bool
+override Aibou.Shaders.UInt2.GetHashCode() -> int
+override Aibou.Shaders.UInt2.ToString() -> string!
+override Aibou.Shaders.UInt3.Equals(object? obj) -> bool
+override Aibou.Shaders.UInt3.GetHashCode() -> int
+override Aibou.Shaders.UInt3.ToString() -> string!
+override Aibou.Shaders.UInt4.Equals(object? obj) -> bool
+override Aibou.Shaders.UInt4.GetHashCode() -> int
+override Aibou.Shaders.UInt4.ToString() -> string!
+static Aibou.Shaders.Float2.explicit operator Aibou.Shaders.Float2(Aibou.Shaders.Int2 value) -> Aibou.Shaders.Float2
+static Aibou.Shaders.Float2.explicit operator Aibou.Shaders.Float2(Aibou.Shaders.UInt2 value) -> Aibou.Shaders.Float2
+static Aibou.Shaders.Float2.implicit operator Aibou.Shaders.Float2(float value) -> Aibou.Shaders.Float2
+static Aibou.Shaders.Float2.operator %(Aibou.Shaders.Float2 left, Aibou.Shaders.Float2 right) -> Aibou.Shaders.Float2
+static Aibou.Shaders.Float2.operator %(Aibou.Shaders.Float2 left, float right) -> Aibou.Shaders.Float2
+static Aibou.Shaders.Float2.operator %(float left, Aibou.Shaders.Float2 right) -> Aibou.Shaders.Float2
+static Aibou.Shaders.Float2.operator *(Aibou.Shaders.Float2 left, Aibou.Shaders.Float2 right) -> Aibou.Shaders.Float2
+static Aibou.Shaders.Float2.operator *(Aibou.Shaders.Float2 left, float right) -> Aibou.Shaders.Float2
+static Aibou.Shaders.Float2.operator *(float left, Aibou.Shaders.Float2 right) -> Aibou.Shaders.Float2
+static Aibou.Shaders.Float2.operator +(Aibou.Shaders.Float2 left, Aibou.Shaders.Float2 right) -> Aibou.Shaders.Float2
+static Aibou.Shaders.Float2.operator +(Aibou.Shaders.Float2 left, float right) -> Aibou.Shaders.Float2
+static Aibou.Shaders.Float2.operator +(float left, Aibou.Shaders.Float2 right) -> Aibou.Shaders.Float2
+static Aibou.Shaders.Float2.operator -(Aibou.Shaders.Float2 left, Aibou.Shaders.Float2 right) -> Aibou.Shaders.Float2
+static Aibou.Shaders.Float2.operator -(Aibou.Shaders.Float2 left, float right) -> Aibou.Shaders.Float2
+static Aibou.Shaders.Float2.operator -(Aibou.Shaders.Float2 value) -> Aibou.Shaders.Float2
+static Aibou.Shaders.Float2.operator -(float left, Aibou.Shaders.Float2 right) -> Aibou.Shaders.Float2
+static Aibou.Shaders.Float2.operator /(Aibou.Shaders.Float2 left, Aibou.Shaders.Float2 right) -> Aibou.Shaders.Float2
+static Aibou.Shaders.Float2.operator /(Aibou.Shaders.Float2 left, float right) -> Aibou.Shaders.Float2
+static Aibou.Shaders.Float2.operator /(float left, Aibou.Shaders.Float2 right) -> Aibou.Shaders.Float2
+static Aibou.Shaders.Float3.explicit operator Aibou.Shaders.Float3(Aibou.Shaders.Int3 value) -> Aibou.Shaders.Float3
+static Aibou.Shaders.Float3.explicit operator Aibou.Shaders.Float3(Aibou.Shaders.UInt3 value) -> Aibou.Shaders.Float3
+static Aibou.Shaders.Float3.implicit operator Aibou.Shaders.Float3(float value) -> Aibou.Shaders.Float3
+static Aibou.Shaders.Float3.operator %(Aibou.Shaders.Float3 left, Aibou.Shaders.Float3 right) -> Aibou.Shaders.Float3
+static Aibou.Shaders.Float3.operator %(Aibou.Shaders.Float3 left, float right) -> Aibou.Shaders.Float3
+static Aibou.Shaders.Float3.operator %(float left, Aibou.Shaders.Float3 right) -> Aibou.Shaders.Float3
+static Aibou.Shaders.Float3.operator *(Aibou.Shaders.Float3 left, Aibou.Shaders.Float3 right) -> Aibou.Shaders.Float3
+static Aibou.Shaders.Float3.operator *(Aibou.Shaders.Float3 left, float right) -> Aibou.Shaders.Float3
+static Aibou.Shaders.Float3.operator *(float left, Aibou.Shaders.Float3 right) -> Aibou.Shaders.Float3
+static Aibou.Shaders.Float3.operator +(Aibou.Shaders.Float3 left, Aibou.Shaders.Float3 right) -> Aibou.Shaders.Float3
+static Aibou.Shaders.Float3.operator +(Aibou.Shaders.Float3 left, float right) -> Aibou.Shaders.Float3
+static Aibou.Shaders.Float3.operator +(float left, Aibou.Shaders.Float3 right) -> Aibou.Shaders.Float3
+static Aibou.Shaders.Float3.operator -(Aibou.Shaders.Float3 left, Aibou.Shaders.Float3 right) -> Aibou.Shaders.Float3
+static Aibou.Shaders.Float3.operator -(Aibou.Shaders.Float3 left, float right) -> Aibou.Shaders.Float3
+static Aibou.Shaders.Float3.operator -(Aibou.Shaders.Float3 value) -> Aibou.Shaders.Float3
+static Aibou.Shaders.Float3.operator -(float left, Aibou.Shaders.Float3 right) -> Aibou.Shaders.Float3
+static Aibou.Shaders.Float3.operator /(Aibou.Shaders.Float3 left, Aibou.Shaders.Float3 right) -> Aibou.Shaders.Float3
+static Aibou.Shaders.Float3.operator /(Aibou.Shaders.Float3 left, float right) -> Aibou.Shaders.Float3
+static Aibou.Shaders.Float3.operator /(float left, Aibou.Shaders.Float3 right) -> Aibou.Shaders.Float3
+static Aibou.Shaders.Float3x3.Identity.get -> Aibou.Shaders.Float3x3
+static Aibou.Shaders.Float3x3.operator *(Aibou.Shaders.Float3x3 left, Aibou.Shaders.Float3x3 right) -> Aibou.Shaders.Float3x3
+static Aibou.Shaders.Float3x3.operator *(Aibou.Shaders.Float3x3 left, float right) -> Aibou.Shaders.Float3x3
+static Aibou.Shaders.Float3x3.operator *(float left, Aibou.Shaders.Float3x3 right) -> Aibou.Shaders.Float3x3
+static Aibou.Shaders.Float3x3.operator +(Aibou.Shaders.Float3x3 left, Aibou.Shaders.Float3x3 right) -> Aibou.Shaders.Float3x3
+static Aibou.Shaders.Float3x3.operator -(Aibou.Shaders.Float3x3 left, Aibou.Shaders.Float3x3 right) -> Aibou.Shaders.Float3x3
+static Aibou.Shaders.Float3x3.operator -(Aibou.Shaders.Float3x3 value) -> Aibou.Shaders.Float3x3
+static Aibou.Shaders.Float4.explicit operator Aibou.Shaders.Float4(Aibou.Shaders.Int4 value) -> Aibou.Shaders.Float4
+static Aibou.Shaders.Float4.explicit operator Aibou.Shaders.Float4(Aibou.Shaders.UInt4 value) -> Aibou.Shaders.Float4
+static Aibou.Shaders.Float4.implicit operator Aibou.Shaders.Float4(float value) -> Aibou.Shaders.Float4
+static Aibou.Shaders.Float4.operator %(Aibou.Shaders.Float4 left, Aibou.Shaders.Float4 right) -> Aibou.Shaders.Float4
+static Aibou.Shaders.Float4.operator %(Aibou.Shaders.Float4 left, float right) -> Aibou.Shaders.Float4
+static Aibou.Shaders.Float4.operator %(float left, Aibou.Shaders.Float4 right) -> Aibou.Shaders.Float4
+static Aibou.Shaders.Float4.operator *(Aibou.Shaders.Float4 left, Aibou.Shaders.Float4 right) -> Aibou.Shaders.Float4
+static Aibou.Shaders.Float4.operator *(Aibou.Shaders.Float4 left, float right) -> Aibou.Shaders.Float4
+static Aibou.Shaders.Float4.operator *(float left, Aibou.Shaders.Float4 right) -> Aibou.Shaders.Float4
+static Aibou.Shaders.Float4.operator +(Aibou.Shaders.Float4 left, Aibou.Shaders.Float4 right) -> Aibou.Shaders.Float4
+static Aibou.Shaders.Float4.operator +(Aibou.Shaders.Float4 left, float right) -> Aibou.Shaders.Float4
+static Aibou.Shaders.Float4.operator +(float left, Aibou.Shaders.Float4 right) -> Aibou.Shaders.Float4
+static Aibou.Shaders.Float4.operator -(Aibou.Shaders.Float4 left, Aibou.Shaders.Float4 right) -> Aibou.Shaders.Float4
+static Aibou.Shaders.Float4.operator -(Aibou.Shaders.Float4 left, float right) -> Aibou.Shaders.Float4
+static Aibou.Shaders.Float4.operator -(Aibou.Shaders.Float4 value) -> Aibou.Shaders.Float4
+static Aibou.Shaders.Float4.operator -(float left, Aibou.Shaders.Float4 right) -> Aibou.Shaders.Float4
+static Aibou.Shaders.Float4.operator /(Aibou.Shaders.Float4 left, Aibou.Shaders.Float4 right) -> Aibou.Shaders.Float4
+static Aibou.Shaders.Float4.operator /(Aibou.Shaders.Float4 left, float right) -> Aibou.Shaders.Float4
+static Aibou.Shaders.Float4.operator /(float left, Aibou.Shaders.Float4 right) -> Aibou.Shaders.Float4
+static Aibou.Shaders.Float4x4.Identity.get -> Aibou.Shaders.Float4x4
+static Aibou.Shaders.Float4x4.operator *(Aibou.Shaders.Float4x4 left, Aibou.Shaders.Float4x4 right) -> Aibou.Shaders.Float4x4
+static Aibou.Shaders.Float4x4.operator *(Aibou.Shaders.Float4x4 left, float right) -> Aibou.Shaders.Float4x4
+static Aibou.Shaders.Float4x4.operator *(float left, Aibou.Shaders.Float4x4 right) -> Aibou.Shaders.Float4x4
+static Aibou.Shaders.Float4x4.operator +(Aibou.Shaders.Float4x4 left, Aibou.Shaders.Float4x4 right) -> Aibou.Shaders.Float4x4
+static Aibou.Shaders.Float4x4.operator -(Aibou.Shaders.Float4x4 left, Aibou.Shaders.Float4x4 right) -> Aibou.Shaders.Float4x4
+static Aibou.Shaders.Float4x4.operator -(Aibou.Shaders.Float4x4 value) -> Aibou.Shaders.Float4x4
+static Aibou.Shaders.GpuInterlocked.Add(ref int destination, int value) -> void
+static Aibou.Shaders.GpuInterlocked.Add(ref int destination, int value, out int original) -> void
+static Aibou.Shaders.GpuInterlocked.Add(ref uint destination, uint value) -> void
+static Aibou.Shaders.GpuInterlocked.Add(ref uint destination, uint value, out uint original) -> void
+static Aibou.Shaders.GpuInterlocked.Add(ref ulong destination, ulong value) -> void
+static Aibou.Shaders.GpuInterlocked.Add(ref ulong destination, ulong value, out ulong original) -> void
+static Aibou.Shaders.GpuInterlocked.And(ref int destination, int value) -> void
+static Aibou.Shaders.GpuInterlocked.And(ref int destination, int value, out int original) -> void
+static Aibou.Shaders.GpuInterlocked.And(ref uint destination, uint value) -> void
+static Aibou.Shaders.GpuInterlocked.And(ref uint destination, uint value, out uint original) -> void
+static Aibou.Shaders.GpuInterlocked.And(ref ulong destination, ulong value) -> void
+static Aibou.Shaders.GpuInterlocked.And(ref ulong destination, ulong value, out ulong original) -> void
+static Aibou.Shaders.GpuInterlocked.CompareExchange(ref int destination, int comparand, int value, out int original) -> void
+static Aibou.Shaders.GpuInterlocked.CompareExchange(ref uint destination, uint comparand, uint value, out uint original) -> void
+static Aibou.Shaders.GpuInterlocked.Exchange(ref int destination, int value, out int original) -> void
+static Aibou.Shaders.GpuInterlocked.Exchange(ref uint destination, uint value, out uint original) -> void
+static Aibou.Shaders.GpuInterlocked.Exchange(ref ulong destination, ulong value, out ulong original) -> void
+static Aibou.Shaders.GpuInterlocked.Max(ref int destination, int value) -> void
+static Aibou.Shaders.GpuInterlocked.Max(ref int destination, int value, out int original) -> void
+static Aibou.Shaders.GpuInterlocked.Max(ref uint destination, uint value) -> void
+static Aibou.Shaders.GpuInterlocked.Max(ref uint destination, uint value, out uint original) -> void
+static Aibou.Shaders.GpuInterlocked.Max(ref ulong destination, ulong value) -> void
+static Aibou.Shaders.GpuInterlocked.Max(ref ulong destination, ulong value, out ulong original) -> void
+static Aibou.Shaders.GpuInterlocked.Min(ref int destination, int value) -> void
+static Aibou.Shaders.GpuInterlocked.Min(ref int destination, int value, out int original) -> void
+static Aibou.Shaders.GpuInterlocked.Min(ref uint destination, uint value) -> void
+static Aibou.Shaders.GpuInterlocked.Min(ref uint destination, uint value, out uint original) -> void
+static Aibou.Shaders.GpuInterlocked.Min(ref ulong destination, ulong value) -> void
+static Aibou.Shaders.GpuInterlocked.Min(ref ulong destination, ulong value, out ulong original) -> void
+static Aibou.Shaders.GpuInterlocked.Or(ref int destination, int value) -> void
+static Aibou.Shaders.GpuInterlocked.Or(ref int destination, int value, out int original) -> void
+static Aibou.Shaders.GpuInterlocked.Or(ref uint destination, uint value) -> void
+static Aibou.Shaders.GpuInterlocked.Or(ref uint destination, uint value, out uint original) -> void
+static Aibou.Shaders.GpuInterlocked.Or(ref ulong destination, ulong value) -> void
+static Aibou.Shaders.GpuInterlocked.Or(ref ulong destination, ulong value, out ulong original) -> void
+static Aibou.Shaders.GpuInterlocked.Xor(ref int destination, int value) -> void
+static Aibou.Shaders.GpuInterlocked.Xor(ref int destination, int value, out int original) -> void
+static Aibou.Shaders.GpuInterlocked.Xor(ref uint destination, uint value) -> void
+static Aibou.Shaders.GpuInterlocked.Xor(ref uint destination, uint value, out uint original) -> void
+static Aibou.Shaders.GpuInterlocked.Xor(ref ulong destination, ulong value) -> void
+static Aibou.Shaders.GpuInterlocked.Xor(ref ulong destination, ulong value, out ulong original) -> void
+static Aibou.Shaders.Int2.explicit operator Aibou.Shaders.Int2(Aibou.Shaders.Float2 value) -> Aibou.Shaders.Int2
+static Aibou.Shaders.Int2.explicit operator Aibou.Shaders.Int2(Aibou.Shaders.UInt2 value) -> Aibou.Shaders.Int2
+static Aibou.Shaders.Int2.implicit operator Aibou.Shaders.Int2(int value) -> Aibou.Shaders.Int2
+static Aibou.Shaders.Int2.operator %(Aibou.Shaders.Int2 left, Aibou.Shaders.Int2 right) -> Aibou.Shaders.Int2
+static Aibou.Shaders.Int2.operator %(Aibou.Shaders.Int2 left, int right) -> Aibou.Shaders.Int2
+static Aibou.Shaders.Int2.operator %(int left, Aibou.Shaders.Int2 right) -> Aibou.Shaders.Int2
+static Aibou.Shaders.Int2.operator &(Aibou.Shaders.Int2 left, Aibou.Shaders.Int2 right) -> Aibou.Shaders.Int2
+static Aibou.Shaders.Int2.operator &(Aibou.Shaders.Int2 left, int right) -> Aibou.Shaders.Int2
+static Aibou.Shaders.Int2.operator &(int left, Aibou.Shaders.Int2 right) -> Aibou.Shaders.Int2
+static Aibou.Shaders.Int2.operator *(Aibou.Shaders.Int2 left, Aibou.Shaders.Int2 right) -> Aibou.Shaders.Int2
+static Aibou.Shaders.Int2.operator *(Aibou.Shaders.Int2 left, int right) -> Aibou.Shaders.Int2
+static Aibou.Shaders.Int2.operator *(int left, Aibou.Shaders.Int2 right) -> Aibou.Shaders.Int2
+static Aibou.Shaders.Int2.operator +(Aibou.Shaders.Int2 left, Aibou.Shaders.Int2 right) -> Aibou.Shaders.Int2
+static Aibou.Shaders.Int2.operator +(Aibou.Shaders.Int2 left, int right) -> Aibou.Shaders.Int2
+static Aibou.Shaders.Int2.operator +(int left, Aibou.Shaders.Int2 right) -> Aibou.Shaders.Int2
+static Aibou.Shaders.Int2.operator -(Aibou.Shaders.Int2 left, Aibou.Shaders.Int2 right) -> Aibou.Shaders.Int2
+static Aibou.Shaders.Int2.operator -(Aibou.Shaders.Int2 left, int right) -> Aibou.Shaders.Int2
+static Aibou.Shaders.Int2.operator -(Aibou.Shaders.Int2 value) -> Aibou.Shaders.Int2
+static Aibou.Shaders.Int2.operator -(int left, Aibou.Shaders.Int2 right) -> Aibou.Shaders.Int2
+static Aibou.Shaders.Int2.operator /(Aibou.Shaders.Int2 left, Aibou.Shaders.Int2 right) -> Aibou.Shaders.Int2
+static Aibou.Shaders.Int2.operator /(Aibou.Shaders.Int2 left, int right) -> Aibou.Shaders.Int2
+static Aibou.Shaders.Int2.operator /(int left, Aibou.Shaders.Int2 right) -> Aibou.Shaders.Int2
+static Aibou.Shaders.Int2.operator <<(Aibou.Shaders.Int2 value, int shift) -> Aibou.Shaders.Int2
+static Aibou.Shaders.Int2.operator >>(Aibou.Shaders.Int2 value, int shift) -> Aibou.Shaders.Int2
+static Aibou.Shaders.Int2.operator ^(Aibou.Shaders.Int2 left, Aibou.Shaders.Int2 right) -> Aibou.Shaders.Int2
+static Aibou.Shaders.Int2.operator ^(Aibou.Shaders.Int2 left, int right) -> Aibou.Shaders.Int2
+static Aibou.Shaders.Int2.operator ^(int left, Aibou.Shaders.Int2 right) -> Aibou.Shaders.Int2
+static Aibou.Shaders.Int2.operator |(Aibou.Shaders.Int2 left, Aibou.Shaders.Int2 right) -> Aibou.Shaders.Int2
+static Aibou.Shaders.Int2.operator |(Aibou.Shaders.Int2 left, int right) -> Aibou.Shaders.Int2
+static Aibou.Shaders.Int2.operator |(int left, Aibou.Shaders.Int2 right) -> Aibou.Shaders.Int2
+static Aibou.Shaders.Int2.operator ~(Aibou.Shaders.Int2 value) -> Aibou.Shaders.Int2
+static Aibou.Shaders.Int3.explicit operator Aibou.Shaders.Int3(Aibou.Shaders.Float3 value) -> Aibou.Shaders.Int3
+static Aibou.Shaders.Int3.explicit operator Aibou.Shaders.Int3(Aibou.Shaders.UInt3 value) -> Aibou.Shaders.Int3
+static Aibou.Shaders.Int3.implicit operator Aibou.Shaders.Int3(int value) -> Aibou.Shaders.Int3
+static Aibou.Shaders.Int3.operator %(Aibou.Shaders.Int3 left, Aibou.Shaders.Int3 right) -> Aibou.Shaders.Int3
+static Aibou.Shaders.Int3.operator %(Aibou.Shaders.Int3 left, int right) -> Aibou.Shaders.Int3
+static Aibou.Shaders.Int3.operator %(int left, Aibou.Shaders.Int3 right) -> Aibou.Shaders.Int3
+static Aibou.Shaders.Int3.operator &(Aibou.Shaders.Int3 left, Aibou.Shaders.Int3 right) -> Aibou.Shaders.Int3
+static Aibou.Shaders.Int3.operator &(Aibou.Shaders.Int3 left, int right) -> Aibou.Shaders.Int3
+static Aibou.Shaders.Int3.operator &(int left, Aibou.Shaders.Int3 right) -> Aibou.Shaders.Int3
+static Aibou.Shaders.Int3.operator *(Aibou.Shaders.Int3 left, Aibou.Shaders.Int3 right) -> Aibou.Shaders.Int3
+static Aibou.Shaders.Int3.operator *(Aibou.Shaders.Int3 left, int right) -> Aibou.Shaders.Int3
+static Aibou.Shaders.Int3.operator *(int left, Aibou.Shaders.Int3 right) -> Aibou.Shaders.Int3
+static Aibou.Shaders.Int3.operator +(Aibou.Shaders.Int3 left, Aibou.Shaders.Int3 right) -> Aibou.Shaders.Int3
+static Aibou.Shaders.Int3.operator +(Aibou.Shaders.Int3 left, int right) -> Aibou.Shaders.Int3
+static Aibou.Shaders.Int3.operator +(int left, Aibou.Shaders.Int3 right) -> Aibou.Shaders.Int3
+static Aibou.Shaders.Int3.operator -(Aibou.Shaders.Int3 left, Aibou.Shaders.Int3 right) -> Aibou.Shaders.Int3
+static Aibou.Shaders.Int3.operator -(Aibou.Shaders.Int3 left, int right) -> Aibou.Shaders.Int3
+static Aibou.Shaders.Int3.operator -(Aibou.Shaders.Int3 value) -> Aibou.Shaders.Int3
+static Aibou.Shaders.Int3.operator -(int left, Aibou.Shaders.Int3 right) -> Aibou.Shaders.Int3
+static Aibou.Shaders.Int3.operator /(Aibou.Shaders.Int3 left, Aibou.Shaders.Int3 right) -> Aibou.Shaders.Int3
+static Aibou.Shaders.Int3.operator /(Aibou.Shaders.Int3 left, int right) -> Aibou.Shaders.Int3
+static Aibou.Shaders.Int3.operator /(int left, Aibou.Shaders.Int3 right) -> Aibou.Shaders.Int3
+static Aibou.Shaders.Int3.operator <<(Aibou.Shaders.Int3 value, int shift) -> Aibou.Shaders.Int3
+static Aibou.Shaders.Int3.operator >>(Aibou.Shaders.Int3 value, int shift) -> Aibou.Shaders.Int3
+static Aibou.Shaders.Int3.operator ^(Aibou.Shaders.Int3 left, Aibou.Shaders.Int3 right) -> Aibou.Shaders.Int3
+static Aibou.Shaders.Int3.operator ^(Aibou.Shaders.Int3 left, int right) -> Aibou.Shaders.Int3
+static Aibou.Shaders.Int3.operator ^(int left, Aibou.Shaders.Int3 right) -> Aibou.Shaders.Int3
+static Aibou.Shaders.Int3.operator |(Aibou.Shaders.Int3 left, Aibou.Shaders.Int3 right) -> Aibou.Shaders.Int3
+static Aibou.Shaders.Int3.operator |(Aibou.Shaders.Int3 left, int right) -> Aibou.Shaders.Int3
+static Aibou.Shaders.Int3.operator |(int left, Aibou.Shaders.Int3 right) -> Aibou.Shaders.Int3
+static Aibou.Shaders.Int3.operator ~(Aibou.Shaders.Int3 value) -> Aibou.Shaders.Int3
+static Aibou.Shaders.Int4.explicit operator Aibou.Shaders.Int4(Aibou.Shaders.Float4 value) -> Aibou.Shaders.Int4
+static Aibou.Shaders.Int4.explicit operator Aibou.Shaders.Int4(Aibou.Shaders.UInt4 value) -> Aibou.Shaders.Int4
+static Aibou.Shaders.Int4.implicit operator Aibou.Shaders.Int4(int value) -> Aibou.Shaders.Int4
+static Aibou.Shaders.Int4.operator %(Aibou.Shaders.Int4 left, Aibou.Shaders.Int4 right) -> Aibou.Shaders.Int4
+static Aibou.Shaders.Int4.operator %(Aibou.Shaders.Int4 left, int right) -> Aibou.Shaders.Int4
+static Aibou.Shaders.Int4.operator %(int left, Aibou.Shaders.Int4 right) -> Aibou.Shaders.Int4
+static Aibou.Shaders.Int4.operator &(Aibou.Shaders.Int4 left, Aibou.Shaders.Int4 right) -> Aibou.Shaders.Int4
+static Aibou.Shaders.Int4.operator &(Aibou.Shaders.Int4 left, int right) -> Aibou.Shaders.Int4
+static Aibou.Shaders.Int4.operator &(int left, Aibou.Shaders.Int4 right) -> Aibou.Shaders.Int4
+static Aibou.Shaders.Int4.operator *(Aibou.Shaders.Int4 left, Aibou.Shaders.Int4 right) -> Aibou.Shaders.Int4
+static Aibou.Shaders.Int4.operator *(Aibou.Shaders.Int4 left, int right) -> Aibou.Shaders.Int4
+static Aibou.Shaders.Int4.operator *(int left, Aibou.Shaders.Int4 right) -> Aibou.Shaders.Int4
+static Aibou.Shaders.Int4.operator +(Aibou.Shaders.Int4 left, Aibou.Shaders.Int4 right) -> Aibou.Shaders.Int4
+static Aibou.Shaders.Int4.operator +(Aibou.Shaders.Int4 left, int right) -> Aibou.Shaders.Int4
+static Aibou.Shaders.Int4.operator +(int left, Aibou.Shaders.Int4 right) -> Aibou.Shaders.Int4
+static Aibou.Shaders.Int4.operator -(Aibou.Shaders.Int4 left, Aibou.Shaders.Int4 right) -> Aibou.Shaders.Int4
+static Aibou.Shaders.Int4.operator -(Aibou.Shaders.Int4 left, int right) -> Aibou.Shaders.Int4
+static Aibou.Shaders.Int4.operator -(Aibou.Shaders.Int4 value) -> Aibou.Shaders.Int4
+static Aibou.Shaders.Int4.operator -(int left, Aibou.Shaders.Int4 right) -> Aibou.Shaders.Int4
+static Aibou.Shaders.Int4.operator /(Aibou.Shaders.Int4 left, Aibou.Shaders.Int4 right) -> Aibou.Shaders.Int4
+static Aibou.Shaders.Int4.operator /(Aibou.Shaders.Int4 left, int right) -> Aibou.Shaders.Int4
+static Aibou.Shaders.Int4.operator /(int left, Aibou.Shaders.Int4 right) -> Aibou.Shaders.Int4
+static Aibou.Shaders.Int4.operator <<(Aibou.Shaders.Int4 value, int shift) -> Aibou.Shaders.Int4
+static Aibou.Shaders.Int4.operator >>(Aibou.Shaders.Int4 value, int shift) -> Aibou.Shaders.Int4
+static Aibou.Shaders.Int4.operator ^(Aibou.Shaders.Int4 left, Aibou.Shaders.Int4 right) -> Aibou.Shaders.Int4
+static Aibou.Shaders.Int4.operator ^(Aibou.Shaders.Int4 left, int right) -> Aibou.Shaders.Int4
+static Aibou.Shaders.Int4.operator ^(int left, Aibou.Shaders.Int4 right) -> Aibou.Shaders.Int4
+static Aibou.Shaders.Int4.operator |(Aibou.Shaders.Int4 left, Aibou.Shaders.Int4 right) -> Aibou.Shaders.Int4
+static Aibou.Shaders.Int4.operator |(Aibou.Shaders.Int4 left, int right) -> Aibou.Shaders.Int4
+static Aibou.Shaders.Int4.operator |(int left, Aibou.Shaders.Int4 right) -> Aibou.Shaders.Int4
+static Aibou.Shaders.Int4.operator ~(Aibou.Shaders.Int4 value) -> Aibou.Shaders.Int4
+static Aibou.Shaders.ShaderDefines.IsDefined(string! symbol) -> bool
+static Aibou.Shaders.ShaderMath.Abs(Aibou.Shaders.Float2 x) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Abs(Aibou.Shaders.Float3 x) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Abs(Aibou.Shaders.Float4 x) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Abs(Aibou.Shaders.Int2 x) -> Aibou.Shaders.Int2
+static Aibou.Shaders.ShaderMath.Abs(Aibou.Shaders.Int3 x) -> Aibou.Shaders.Int3
+static Aibou.Shaders.ShaderMath.Abs(Aibou.Shaders.Int4 x) -> Aibou.Shaders.Int4
+static Aibou.Shaders.ShaderMath.Abs(float x) -> float
+static Aibou.Shaders.ShaderMath.Abs(int x) -> int
+static Aibou.Shaders.ShaderMath.Acos(Aibou.Shaders.Float2 x) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Acos(Aibou.Shaders.Float3 x) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Acos(Aibou.Shaders.Float4 x) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Acos(float x) -> float
+static Aibou.Shaders.ShaderMath.AsFloat(Aibou.Shaders.Int2 x) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.AsFloat(Aibou.Shaders.Int3 x) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.AsFloat(Aibou.Shaders.Int4 x) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.AsFloat(Aibou.Shaders.UInt2 x) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.AsFloat(Aibou.Shaders.UInt3 x) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.AsFloat(Aibou.Shaders.UInt4 x) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.AsFloat(int x) -> float
+static Aibou.Shaders.ShaderMath.AsFloat(uint x) -> float
+static Aibou.Shaders.ShaderMath.Asin(Aibou.Shaders.Float2 x) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Asin(Aibou.Shaders.Float3 x) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Asin(Aibou.Shaders.Float4 x) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Asin(float x) -> float
+static Aibou.Shaders.ShaderMath.AsInt(Aibou.Shaders.Float2 x) -> Aibou.Shaders.Int2
+static Aibou.Shaders.ShaderMath.AsInt(Aibou.Shaders.Float3 x) -> Aibou.Shaders.Int3
+static Aibou.Shaders.ShaderMath.AsInt(Aibou.Shaders.Float4 x) -> Aibou.Shaders.Int4
+static Aibou.Shaders.ShaderMath.AsInt(float x) -> int
+static Aibou.Shaders.ShaderMath.AsUInt(Aibou.Shaders.Float2 x) -> Aibou.Shaders.UInt2
+static Aibou.Shaders.ShaderMath.AsUInt(Aibou.Shaders.Float3 x) -> Aibou.Shaders.UInt3
+static Aibou.Shaders.ShaderMath.AsUInt(Aibou.Shaders.Float4 x) -> Aibou.Shaders.UInt4
+static Aibou.Shaders.ShaderMath.AsUInt(float x) -> uint
+static Aibou.Shaders.ShaderMath.Atan(Aibou.Shaders.Float2 x) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Atan(Aibou.Shaders.Float3 x) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Atan(Aibou.Shaders.Float4 x) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Atan(float x) -> float
+static Aibou.Shaders.ShaderMath.Atan2(Aibou.Shaders.Float2 y, Aibou.Shaders.Float2 x) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Atan2(Aibou.Shaders.Float3 y, Aibou.Shaders.Float3 x) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Atan2(Aibou.Shaders.Float4 y, Aibou.Shaders.Float4 x) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Atan2(float y, float x) -> float
+static Aibou.Shaders.ShaderMath.Ceil(Aibou.Shaders.Float2 x) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Ceil(Aibou.Shaders.Float3 x) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Ceil(Aibou.Shaders.Float4 x) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Ceil(float x) -> float
+static Aibou.Shaders.ShaderMath.Clamp(Aibou.Shaders.Float2 x, Aibou.Shaders.Float2 min, Aibou.Shaders.Float2 max) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Clamp(Aibou.Shaders.Float3 x, Aibou.Shaders.Float3 min, Aibou.Shaders.Float3 max) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Clamp(Aibou.Shaders.Float4 x, Aibou.Shaders.Float4 min, Aibou.Shaders.Float4 max) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Clamp(Aibou.Shaders.Int2 x, Aibou.Shaders.Int2 min, Aibou.Shaders.Int2 max) -> Aibou.Shaders.Int2
+static Aibou.Shaders.ShaderMath.Clamp(Aibou.Shaders.Int3 x, Aibou.Shaders.Int3 min, Aibou.Shaders.Int3 max) -> Aibou.Shaders.Int3
+static Aibou.Shaders.ShaderMath.Clamp(Aibou.Shaders.Int4 x, Aibou.Shaders.Int4 min, Aibou.Shaders.Int4 max) -> Aibou.Shaders.Int4
+static Aibou.Shaders.ShaderMath.Clamp(Aibou.Shaders.UInt2 x, Aibou.Shaders.UInt2 min, Aibou.Shaders.UInt2 max) -> Aibou.Shaders.UInt2
+static Aibou.Shaders.ShaderMath.Clamp(Aibou.Shaders.UInt3 x, Aibou.Shaders.UInt3 min, Aibou.Shaders.UInt3 max) -> Aibou.Shaders.UInt3
+static Aibou.Shaders.ShaderMath.Clamp(Aibou.Shaders.UInt4 x, Aibou.Shaders.UInt4 min, Aibou.Shaders.UInt4 max) -> Aibou.Shaders.UInt4
+static Aibou.Shaders.ShaderMath.Clamp(float x, float min, float max) -> float
+static Aibou.Shaders.ShaderMath.Clamp(int x, int min, int max) -> int
+static Aibou.Shaders.ShaderMath.Clamp(uint x, uint min, uint max) -> uint
+static Aibou.Shaders.ShaderMath.Cos(Aibou.Shaders.Float2 x) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Cos(Aibou.Shaders.Float3 x) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Cos(Aibou.Shaders.Float4 x) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Cos(float x) -> float
+static Aibou.Shaders.ShaderMath.Cross(Aibou.Shaders.Float3 a, Aibou.Shaders.Float3 b) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Ddx(Aibou.Shaders.Float2 x) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Ddx(Aibou.Shaders.Float3 x) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Ddx(Aibou.Shaders.Float4 x) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Ddx(float x) -> float
+static Aibou.Shaders.ShaderMath.Ddy(Aibou.Shaders.Float2 x) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Ddy(Aibou.Shaders.Float3 x) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Ddy(Aibou.Shaders.Float4 x) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Ddy(float x) -> float
+static Aibou.Shaders.ShaderMath.Discard() -> void
+static Aibou.Shaders.ShaderMath.DispatchMesh<T>(uint x, uint y, uint z, T payload) -> void
+static Aibou.Shaders.ShaderMath.Distance(Aibou.Shaders.Float2 a, Aibou.Shaders.Float2 b) -> float
+static Aibou.Shaders.ShaderMath.Distance(Aibou.Shaders.Float3 a, Aibou.Shaders.Float3 b) -> float
+static Aibou.Shaders.ShaderMath.Distance(Aibou.Shaders.Float4 a, Aibou.Shaders.Float4 b) -> float
+static Aibou.Shaders.ShaderMath.Dot(Aibou.Shaders.Float2 a, Aibou.Shaders.Float2 b) -> float
+static Aibou.Shaders.ShaderMath.Dot(Aibou.Shaders.Float3 a, Aibou.Shaders.Float3 b) -> float
+static Aibou.Shaders.ShaderMath.Dot(Aibou.Shaders.Float4 a, Aibou.Shaders.Float4 b) -> float
+static Aibou.Shaders.ShaderMath.Exp(Aibou.Shaders.Float2 x) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Exp(Aibou.Shaders.Float3 x) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Exp(Aibou.Shaders.Float4 x) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Exp(float x) -> float
+static Aibou.Shaders.ShaderMath.Exp2(Aibou.Shaders.Float2 x) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Exp2(Aibou.Shaders.Float3 x) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Exp2(Aibou.Shaders.Float4 x) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Exp2(float x) -> float
+static Aibou.Shaders.ShaderMath.Floor(Aibou.Shaders.Float2 x) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Floor(Aibou.Shaders.Float3 x) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Floor(Aibou.Shaders.Float4 x) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Floor(float x) -> float
+static Aibou.Shaders.ShaderMath.Frac(Aibou.Shaders.Float2 x) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Frac(Aibou.Shaders.Float3 x) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Frac(Aibou.Shaders.Float4 x) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Frac(float x) -> float
+static Aibou.Shaders.ShaderMath.Fwidth(Aibou.Shaders.Float2 x) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Fwidth(Aibou.Shaders.Float3 x) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Fwidth(Aibou.Shaders.Float4 x) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Fwidth(float x) -> float
+static Aibou.Shaders.ShaderMath.Length(Aibou.Shaders.Float2 v) -> float
+static Aibou.Shaders.ShaderMath.Length(Aibou.Shaders.Float3 v) -> float
+static Aibou.Shaders.ShaderMath.Length(Aibou.Shaders.Float4 v) -> float
+static Aibou.Shaders.ShaderMath.Lerp(Aibou.Shaders.Float2 a, Aibou.Shaders.Float2 b, Aibou.Shaders.Float2 t) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Lerp(Aibou.Shaders.Float2 a, Aibou.Shaders.Float2 b, float t) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Lerp(Aibou.Shaders.Float3 a, Aibou.Shaders.Float3 b, Aibou.Shaders.Float3 t) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Lerp(Aibou.Shaders.Float3 a, Aibou.Shaders.Float3 b, float t) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Lerp(Aibou.Shaders.Float4 a, Aibou.Shaders.Float4 b, Aibou.Shaders.Float4 t) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Lerp(Aibou.Shaders.Float4 a, Aibou.Shaders.Float4 b, float t) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Lerp(float a, float b, float t) -> float
+static Aibou.Shaders.ShaderMath.Log(Aibou.Shaders.Float2 x) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Log(Aibou.Shaders.Float3 x) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Log(Aibou.Shaders.Float4 x) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Log(float x) -> float
+static Aibou.Shaders.ShaderMath.Log2(Aibou.Shaders.Float2 x) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Log2(Aibou.Shaders.Float3 x) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Log2(Aibou.Shaders.Float4 x) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Log2(float x) -> float
+static Aibou.Shaders.ShaderMath.Mad(Aibou.Shaders.Float2 a, Aibou.Shaders.Float2 b, Aibou.Shaders.Float2 c) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Mad(Aibou.Shaders.Float3 a, Aibou.Shaders.Float3 b, Aibou.Shaders.Float3 c) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Mad(Aibou.Shaders.Float4 a, Aibou.Shaders.Float4 b, Aibou.Shaders.Float4 c) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Mad(float a, float b, float c) -> float
+static Aibou.Shaders.ShaderMath.Max(Aibou.Shaders.Float2 a, Aibou.Shaders.Float2 b) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Max(Aibou.Shaders.Float3 a, Aibou.Shaders.Float3 b) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Max(Aibou.Shaders.Float4 a, Aibou.Shaders.Float4 b) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Max(Aibou.Shaders.Int2 a, Aibou.Shaders.Int2 b) -> Aibou.Shaders.Int2
+static Aibou.Shaders.ShaderMath.Max(Aibou.Shaders.Int3 a, Aibou.Shaders.Int3 b) -> Aibou.Shaders.Int3
+static Aibou.Shaders.ShaderMath.Max(Aibou.Shaders.Int4 a, Aibou.Shaders.Int4 b) -> Aibou.Shaders.Int4
+static Aibou.Shaders.ShaderMath.Max(Aibou.Shaders.UInt2 a, Aibou.Shaders.UInt2 b) -> Aibou.Shaders.UInt2
+static Aibou.Shaders.ShaderMath.Max(Aibou.Shaders.UInt3 a, Aibou.Shaders.UInt3 b) -> Aibou.Shaders.UInt3
+static Aibou.Shaders.ShaderMath.Max(Aibou.Shaders.UInt4 a, Aibou.Shaders.UInt4 b) -> Aibou.Shaders.UInt4
+static Aibou.Shaders.ShaderMath.Max(float a, float b) -> float
+static Aibou.Shaders.ShaderMath.Max(int a, int b) -> int
+static Aibou.Shaders.ShaderMath.Max(uint a, uint b) -> uint
+static Aibou.Shaders.ShaderMath.Min(Aibou.Shaders.Float2 a, Aibou.Shaders.Float2 b) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Min(Aibou.Shaders.Float3 a, Aibou.Shaders.Float3 b) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Min(Aibou.Shaders.Float4 a, Aibou.Shaders.Float4 b) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Min(Aibou.Shaders.Int2 a, Aibou.Shaders.Int2 b) -> Aibou.Shaders.Int2
+static Aibou.Shaders.ShaderMath.Min(Aibou.Shaders.Int3 a, Aibou.Shaders.Int3 b) -> Aibou.Shaders.Int3
+static Aibou.Shaders.ShaderMath.Min(Aibou.Shaders.Int4 a, Aibou.Shaders.Int4 b) -> Aibou.Shaders.Int4
+static Aibou.Shaders.ShaderMath.Min(Aibou.Shaders.UInt2 a, Aibou.Shaders.UInt2 b) -> Aibou.Shaders.UInt2
+static Aibou.Shaders.ShaderMath.Min(Aibou.Shaders.UInt3 a, Aibou.Shaders.UInt3 b) -> Aibou.Shaders.UInt3
+static Aibou.Shaders.ShaderMath.Min(Aibou.Shaders.UInt4 a, Aibou.Shaders.UInt4 b) -> Aibou.Shaders.UInt4
+static Aibou.Shaders.ShaderMath.Min(float a, float b) -> float
+static Aibou.Shaders.ShaderMath.Min(int a, int b) -> int
+static Aibou.Shaders.ShaderMath.Min(uint a, uint b) -> uint
+static Aibou.Shaders.ShaderMath.Mul(Aibou.Shaders.Float3 v, Aibou.Shaders.Float3x3 m) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Mul(Aibou.Shaders.Float3x3 a, Aibou.Shaders.Float3x3 b) -> Aibou.Shaders.Float3x3
+static Aibou.Shaders.ShaderMath.Mul(Aibou.Shaders.Float3x3 m, Aibou.Shaders.Float3 v) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Mul(Aibou.Shaders.Float4 v, Aibou.Shaders.Float4x4 m) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Mul(Aibou.Shaders.Float4x4 a, Aibou.Shaders.Float4x4 b) -> Aibou.Shaders.Float4x4
+static Aibou.Shaders.ShaderMath.Mul(Aibou.Shaders.Float4x4 m, Aibou.Shaders.Float4 v) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.NonUniform(uint index) -> uint
+static Aibou.Shaders.ShaderMath.Normalize(Aibou.Shaders.Float2 v) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Normalize(Aibou.Shaders.Float3 v) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Normalize(Aibou.Shaders.Float4 v) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Pow(Aibou.Shaders.Float2 x, Aibou.Shaders.Float2 y) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Pow(Aibou.Shaders.Float3 x, Aibou.Shaders.Float3 y) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Pow(Aibou.Shaders.Float4 x, Aibou.Shaders.Float4 y) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Pow(float x, float y) -> float
+static Aibou.Shaders.ShaderMath.Reflect(Aibou.Shaders.Float2 i, Aibou.Shaders.Float2 n) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Reflect(Aibou.Shaders.Float3 i, Aibou.Shaders.Float3 n) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Reflect(Aibou.Shaders.Float4 i, Aibou.Shaders.Float4 n) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Round(Aibou.Shaders.Float2 x) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Round(Aibou.Shaders.Float3 x) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Round(Aibou.Shaders.Float4 x) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Round(float x) -> float
+static Aibou.Shaders.ShaderMath.Rsqrt(Aibou.Shaders.Float2 x) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Rsqrt(Aibou.Shaders.Float3 x) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Rsqrt(Aibou.Shaders.Float4 x) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Rsqrt(float x) -> float
+static Aibou.Shaders.ShaderMath.Saturate(Aibou.Shaders.Float2 x) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Saturate(Aibou.Shaders.Float3 x) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Saturate(Aibou.Shaders.Float4 x) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Saturate(float x) -> float
+static Aibou.Shaders.ShaderMath.Select<T>(bool condition, T whenTrue, T whenFalse) -> T
+static Aibou.Shaders.ShaderMath.SetMeshOutputCounts(uint vertexCount, uint primitiveCount) -> void
+static Aibou.Shaders.ShaderMath.Sign(Aibou.Shaders.Float2 x) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Sign(Aibou.Shaders.Float3 x) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Sign(Aibou.Shaders.Float4 x) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Sign(float x) -> float
+static Aibou.Shaders.ShaderMath.Sin(Aibou.Shaders.Float2 x) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Sin(Aibou.Shaders.Float3 x) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Sin(Aibou.Shaders.Float4 x) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Sin(float x) -> float
+static Aibou.Shaders.ShaderMath.Smoothstep(Aibou.Shaders.Float2 edge0, Aibou.Shaders.Float2 edge1, Aibou.Shaders.Float2 x) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Smoothstep(Aibou.Shaders.Float3 edge0, Aibou.Shaders.Float3 edge1, Aibou.Shaders.Float3 x) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Smoothstep(Aibou.Shaders.Float4 edge0, Aibou.Shaders.Float4 edge1, Aibou.Shaders.Float4 x) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Smoothstep(float edge0, float edge1, float x) -> float
+static Aibou.Shaders.ShaderMath.Sqrt(Aibou.Shaders.Float2 x) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Sqrt(Aibou.Shaders.Float3 x) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Sqrt(Aibou.Shaders.Float4 x) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Sqrt(float x) -> float
+static Aibou.Shaders.ShaderMath.Step(Aibou.Shaders.Float2 edge, Aibou.Shaders.Float2 x) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Step(Aibou.Shaders.Float3 edge, Aibou.Shaders.Float3 x) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Step(Aibou.Shaders.Float4 edge, Aibou.Shaders.Float4 x) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Step(float edge, float x) -> float
+static Aibou.Shaders.ShaderMath.Tan(Aibou.Shaders.Float2 x) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Tan(Aibou.Shaders.Float3 x) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Tan(Aibou.Shaders.Float4 x) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Tan(float x) -> float
+static Aibou.Shaders.ShaderMath.Transpose(Aibou.Shaders.Float3x3 m) -> Aibou.Shaders.Float3x3
+static Aibou.Shaders.ShaderMath.Transpose(Aibou.Shaders.Float4x4 m) -> Aibou.Shaders.Float4x4
+static Aibou.Shaders.ShaderMath.Trunc(Aibou.Shaders.Float2 x) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Trunc(Aibou.Shaders.Float3 x) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Trunc(Aibou.Shaders.Float4 x) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Trunc(float x) -> float
+static Aibou.Shaders.ShaderTarget.IsHlsl.get -> bool
+static Aibou.Shaders.ShaderTarget.IsWgsl.get -> bool
+static Aibou.Shaders.UInt2.explicit operator Aibou.Shaders.UInt2(Aibou.Shaders.Float2 value) -> Aibou.Shaders.UInt2
+static Aibou.Shaders.UInt2.explicit operator Aibou.Shaders.UInt2(Aibou.Shaders.Int2 value) -> Aibou.Shaders.UInt2
+static Aibou.Shaders.UInt2.implicit operator Aibou.Shaders.UInt2(uint value) -> Aibou.Shaders.UInt2
+static Aibou.Shaders.UInt2.operator %(Aibou.Shaders.UInt2 left, Aibou.Shaders.UInt2 right) -> Aibou.Shaders.UInt2
+static Aibou.Shaders.UInt2.operator %(Aibou.Shaders.UInt2 left, uint right) -> Aibou.Shaders.UInt2
+static Aibou.Shaders.UInt2.operator %(uint left, Aibou.Shaders.UInt2 right) -> Aibou.Shaders.UInt2
+static Aibou.Shaders.UInt2.operator &(Aibou.Shaders.UInt2 left, Aibou.Shaders.UInt2 right) -> Aibou.Shaders.UInt2
+static Aibou.Shaders.UInt2.operator &(Aibou.Shaders.UInt2 left, uint right) -> Aibou.Shaders.UInt2
+static Aibou.Shaders.UInt2.operator &(uint left, Aibou.Shaders.UInt2 right) -> Aibou.Shaders.UInt2
+static Aibou.Shaders.UInt2.operator *(Aibou.Shaders.UInt2 left, Aibou.Shaders.UInt2 right) -> Aibou.Shaders.UInt2
+static Aibou.Shaders.UInt2.operator *(Aibou.Shaders.UInt2 left, uint right) -> Aibou.Shaders.UInt2
+static Aibou.Shaders.UInt2.operator *(uint left, Aibou.Shaders.UInt2 right) -> Aibou.Shaders.UInt2
+static Aibou.Shaders.UInt2.operator +(Aibou.Shaders.UInt2 left, Aibou.Shaders.UInt2 right) -> Aibou.Shaders.UInt2
+static Aibou.Shaders.UInt2.operator +(Aibou.Shaders.UInt2 left, uint right) -> Aibou.Shaders.UInt2
+static Aibou.Shaders.UInt2.operator +(uint left, Aibou.Shaders.UInt2 right) -> Aibou.Shaders.UInt2
+static Aibou.Shaders.UInt2.operator -(Aibou.Shaders.UInt2 left, Aibou.Shaders.UInt2 right) -> Aibou.Shaders.UInt2
+static Aibou.Shaders.UInt2.operator -(Aibou.Shaders.UInt2 left, uint right) -> Aibou.Shaders.UInt2
+static Aibou.Shaders.UInt2.operator -(uint left, Aibou.Shaders.UInt2 right) -> Aibou.Shaders.UInt2
+static Aibou.Shaders.UInt2.operator /(Aibou.Shaders.UInt2 left, Aibou.Shaders.UInt2 right) -> Aibou.Shaders.UInt2
+static Aibou.Shaders.UInt2.operator /(Aibou.Shaders.UInt2 left, uint right) -> Aibou.Shaders.UInt2
+static Aibou.Shaders.UInt2.operator /(uint left, Aibou.Shaders.UInt2 right) -> Aibou.Shaders.UInt2
+static Aibou.Shaders.UInt2.operator <<(Aibou.Shaders.UInt2 value, int shift) -> Aibou.Shaders.UInt2
+static Aibou.Shaders.UInt2.operator >>(Aibou.Shaders.UInt2 value, int shift) -> Aibou.Shaders.UInt2
+static Aibou.Shaders.UInt2.operator ^(Aibou.Shaders.UInt2 left, Aibou.Shaders.UInt2 right) -> Aibou.Shaders.UInt2
+static Aibou.Shaders.UInt2.operator ^(Aibou.Shaders.UInt2 left, uint right) -> Aibou.Shaders.UInt2
+static Aibou.Shaders.UInt2.operator ^(uint left, Aibou.Shaders.UInt2 right) -> Aibou.Shaders.UInt2
+static Aibou.Shaders.UInt2.operator |(Aibou.Shaders.UInt2 left, Aibou.Shaders.UInt2 right) -> Aibou.Shaders.UInt2
+static Aibou.Shaders.UInt2.operator |(Aibou.Shaders.UInt2 left, uint right) -> Aibou.Shaders.UInt2
+static Aibou.Shaders.UInt2.operator |(uint left, Aibou.Shaders.UInt2 right) -> Aibou.Shaders.UInt2
+static Aibou.Shaders.UInt2.operator ~(Aibou.Shaders.UInt2 value) -> Aibou.Shaders.UInt2
+static Aibou.Shaders.UInt3.explicit operator Aibou.Shaders.UInt3(Aibou.Shaders.Float3 value) -> Aibou.Shaders.UInt3
+static Aibou.Shaders.UInt3.explicit operator Aibou.Shaders.UInt3(Aibou.Shaders.Int3 value) -> Aibou.Shaders.UInt3
+static Aibou.Shaders.UInt3.implicit operator Aibou.Shaders.UInt3(uint value) -> Aibou.Shaders.UInt3
+static Aibou.Shaders.UInt3.operator %(Aibou.Shaders.UInt3 left, Aibou.Shaders.UInt3 right) -> Aibou.Shaders.UInt3
+static Aibou.Shaders.UInt3.operator %(Aibou.Shaders.UInt3 left, uint right) -> Aibou.Shaders.UInt3
+static Aibou.Shaders.UInt3.operator %(uint left, Aibou.Shaders.UInt3 right) -> Aibou.Shaders.UInt3
+static Aibou.Shaders.UInt3.operator &(Aibou.Shaders.UInt3 left, Aibou.Shaders.UInt3 right) -> Aibou.Shaders.UInt3
+static Aibou.Shaders.UInt3.operator &(Aibou.Shaders.UInt3 left, uint right) -> Aibou.Shaders.UInt3
+static Aibou.Shaders.UInt3.operator &(uint left, Aibou.Shaders.UInt3 right) -> Aibou.Shaders.UInt3
+static Aibou.Shaders.UInt3.operator *(Aibou.Shaders.UInt3 left, Aibou.Shaders.UInt3 right) -> Aibou.Shaders.UInt3
+static Aibou.Shaders.UInt3.operator *(Aibou.Shaders.UInt3 left, uint right) -> Aibou.Shaders.UInt3
+static Aibou.Shaders.UInt3.operator *(uint left, Aibou.Shaders.UInt3 right) -> Aibou.Shaders.UInt3
+static Aibou.Shaders.UInt3.operator +(Aibou.Shaders.UInt3 left, Aibou.Shaders.UInt3 right) -> Aibou.Shaders.UInt3
+static Aibou.Shaders.UInt3.operator +(Aibou.Shaders.UInt3 left, uint right) -> Aibou.Shaders.UInt3
+static Aibou.Shaders.UInt3.operator +(uint left, Aibou.Shaders.UInt3 right) -> Aibou.Shaders.UInt3
+static Aibou.Shaders.UInt3.operator -(Aibou.Shaders.UInt3 left, Aibou.Shaders.UInt3 right) -> Aibou.Shaders.UInt3
+static Aibou.Shaders.UInt3.operator -(Aibou.Shaders.UInt3 left, uint right) -> Aibou.Shaders.UInt3
+static Aibou.Shaders.UInt3.operator -(uint left, Aibou.Shaders.UInt3 right) -> Aibou.Shaders.UInt3
+static Aibou.Shaders.UInt3.operator /(Aibou.Shaders.UInt3 left, Aibou.Shaders.UInt3 right) -> Aibou.Shaders.UInt3
+static Aibou.Shaders.UInt3.operator /(Aibou.Shaders.UInt3 left, uint right) -> Aibou.Shaders.UInt3
+static Aibou.Shaders.UInt3.operator /(uint left, Aibou.Shaders.UInt3 right) -> Aibou.Shaders.UInt3
+static Aibou.Shaders.UInt3.operator <<(Aibou.Shaders.UInt3 value, int shift) -> Aibou.Shaders.UInt3
+static Aibou.Shaders.UInt3.operator >>(Aibou.Shaders.UInt3 value, int shift) -> Aibou.Shaders.UInt3
+static Aibou.Shaders.UInt3.operator ^(Aibou.Shaders.UInt3 left, Aibou.Shaders.UInt3 right) -> Aibou.Shaders.UInt3
+static Aibou.Shaders.UInt3.operator ^(Aibou.Shaders.UInt3 left, uint right) -> Aibou.Shaders.UInt3
+static Aibou.Shaders.UInt3.operator ^(uint left, Aibou.Shaders.UInt3 right) -> Aibou.Shaders.UInt3
+static Aibou.Shaders.UInt3.operator |(Aibou.Shaders.UInt3 left, Aibou.Shaders.UInt3 right) -> Aibou.Shaders.UInt3
+static Aibou.Shaders.UInt3.operator |(Aibou.Shaders.UInt3 left, uint right) -> Aibou.Shaders.UInt3
+static Aibou.Shaders.UInt3.operator |(uint left, Aibou.Shaders.UInt3 right) -> Aibou.Shaders.UInt3
+static Aibou.Shaders.UInt3.operator ~(Aibou.Shaders.UInt3 value) -> Aibou.Shaders.UInt3
+static Aibou.Shaders.UInt4.explicit operator Aibou.Shaders.UInt4(Aibou.Shaders.Float4 value) -> Aibou.Shaders.UInt4
+static Aibou.Shaders.UInt4.explicit operator Aibou.Shaders.UInt4(Aibou.Shaders.Int4 value) -> Aibou.Shaders.UInt4
+static Aibou.Shaders.UInt4.implicit operator Aibou.Shaders.UInt4(uint value) -> Aibou.Shaders.UInt4
+static Aibou.Shaders.UInt4.operator %(Aibou.Shaders.UInt4 left, Aibou.Shaders.UInt4 right) -> Aibou.Shaders.UInt4
+static Aibou.Shaders.UInt4.operator %(Aibou.Shaders.UInt4 left, uint right) -> Aibou.Shaders.UInt4
+static Aibou.Shaders.UInt4.operator %(uint left, Aibou.Shaders.UInt4 right) -> Aibou.Shaders.UInt4
+static Aibou.Shaders.UInt4.operator &(Aibou.Shaders.UInt4 left, Aibou.Shaders.UInt4 right) -> Aibou.Shaders.UInt4
+static Aibou.Shaders.UInt4.operator &(Aibou.Shaders.UInt4 left, uint right) -> Aibou.Shaders.UInt4
+static Aibou.Shaders.UInt4.operator &(uint left, Aibou.Shaders.UInt4 right) -> Aibou.Shaders.UInt4
+static Aibou.Shaders.UInt4.operator *(Aibou.Shaders.UInt4 left, Aibou.Shaders.UInt4 right) -> Aibou.Shaders.UInt4
+static Aibou.Shaders.UInt4.operator *(Aibou.Shaders.UInt4 left, uint right) -> Aibou.Shaders.UInt4
+static Aibou.Shaders.UInt4.operator *(uint left, Aibou.Shaders.UInt4 right) -> Aibou.Shaders.UInt4
+static Aibou.Shaders.UInt4.operator +(Aibou.Shaders.UInt4 left, Aibou.Shaders.UInt4 right) -> Aibou.Shaders.UInt4
+static Aibou.Shaders.UInt4.operator +(Aibou.Shaders.UInt4 left, uint right) -> Aibou.Shaders.UInt4
+static Aibou.Shaders.UInt4.operator +(uint left, Aibou.Shaders.UInt4 right) -> Aibou.Shaders.UInt4
+static Aibou.Shaders.UInt4.operator -(Aibou.Shaders.UInt4 left, Aibou.Shaders.UInt4 right) -> Aibou.Shaders.UInt4
+static Aibou.Shaders.UInt4.operator -(Aibou.Shaders.UInt4 left, uint right) -> Aibou.Shaders.UInt4
+static Aibou.Shaders.UInt4.operator -(uint left, Aibou.Shaders.UInt4 right) -> Aibou.Shaders.UInt4
+static Aibou.Shaders.UInt4.operator /(Aibou.Shaders.UInt4 left, Aibou.Shaders.UInt4 right) -> Aibou.Shaders.UInt4
+static Aibou.Shaders.UInt4.operator /(Aibou.Shaders.UInt4 left, uint right) -> Aibou.Shaders.UInt4
+static Aibou.Shaders.UInt4.operator /(uint left, Aibou.Shaders.UInt4 right) -> Aibou.Shaders.UInt4
+static Aibou.Shaders.UInt4.operator <<(Aibou.Shaders.UInt4 value, int shift) -> Aibou.Shaders.UInt4
+static Aibou.Shaders.UInt4.operator >>(Aibou.Shaders.UInt4 value, int shift) -> Aibou.Shaders.UInt4
+static Aibou.Shaders.UInt4.operator ^(Aibou.Shaders.UInt4 left, Aibou.Shaders.UInt4 right) -> Aibou.Shaders.UInt4
+static Aibou.Shaders.UInt4.operator ^(Aibou.Shaders.UInt4 left, uint right) -> Aibou.Shaders.UInt4
+static Aibou.Shaders.UInt4.operator ^(uint left, Aibou.Shaders.UInt4 right) -> Aibou.Shaders.UInt4
+static Aibou.Shaders.UInt4.operator |(Aibou.Shaders.UInt4 left, Aibou.Shaders.UInt4 right) -> Aibou.Shaders.UInt4
+static Aibou.Shaders.UInt4.operator |(Aibou.Shaders.UInt4 left, uint right) -> Aibou.Shaders.UInt4
+static Aibou.Shaders.UInt4.operator |(uint left, Aibou.Shaders.UInt4 right) -> Aibou.Shaders.UInt4
+static Aibou.Shaders.UInt4.operator ~(Aibou.Shaders.UInt4 value) -> Aibou.Shaders.UInt4

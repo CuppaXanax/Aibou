@@ -13,8 +13,11 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
     private T[] _denseValues;
     private int _count;
 
+    /// <summary>Gets the count.</summary>
     public int Count => _count;
+    /// <summary>Gets the values.</summary>
     public Span<T> Values => _denseValues.AsSpan(0, _count);
+    /// <summary>Gets the entities.</summary>
     public ReadOnlySpan<EntityId> Entities => _denseEntities.AsSpan(0, _count);
 
     /// <summary>
@@ -23,6 +26,7 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
     /// </summary>
     public ComponentRemovedHandler<T>? Removed { get; set; }
 
+    /// <summary>Initializes a new instance of <see cref="ComponentTable{T}"/>.</summary>
     public ComponentTable(int maxEntities, int initialDenseCapacity = 1024)
     {
         _sparse = new int[maxEntities];
@@ -32,6 +36,7 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
         _denseValues = new T[cap];
     }
 
+    /// <summary>Performs the has operation.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool Has(EntityId id)
     {
@@ -41,6 +46,7 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
         return denseIdx >= 0 && _denseEntities[denseIdx] == id;
     }
 
+    /// <summary>Gets the ref.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref T GetRef(EntityId id)
     {
@@ -50,6 +56,7 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
         return ref _denseValues[denseIdx];
     }
 
+    /// <summary>Performs the set operation.</summary>
     public void Set(EntityId id, in T value)
     {
         int slot = id.SlotIndex;
@@ -74,6 +81,7 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
         _denseValues[idx] = value;
     }
 
+    /// <summary>Performs the remove operation.</summary>
     public bool Remove(EntityId id)
     {
         int slot = id.SlotIndex;

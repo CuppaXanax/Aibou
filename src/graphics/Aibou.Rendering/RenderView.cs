@@ -8,14 +8,23 @@ namespace Aibou.Rendering;
 /// </summary>
 public struct RenderView
 {
+    /// <summary>The view.</summary>
     public Matrix4x4 View;
+    /// <summary>The proj.</summary>
     public Matrix4x4 Proj;
+    /// <summary>The view proj.</summary>
     public Matrix4x4 ViewProj;
+    /// <summary>The prev view proj.</summary>
     public Matrix4x4 PrevViewProj;
+    /// <summary>The position.</summary>
     public Vector3 Position;
+    /// <summary>The viewport.</summary>
     public RhiViewport Viewport;
+    /// <summary>The stencil ref.</summary>
     public byte StencilRef;
+    /// <summary>The cull mask.</summary>
     public uint CullMask;
+    /// <summary>The flags.</summary>
     public RenderViewFlags Flags;
 
     /// <summary>

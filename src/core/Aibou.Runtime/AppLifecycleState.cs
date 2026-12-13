@@ -5,8 +5,12 @@ namespace Aibou.Runtime;
 /// </summary>
 public enum AppLifecycleState : byte
 {
+    /// <summary>The running option.</summary>
     Running = 0,
+    /// <summary>The constrained option.</summary>
     Constrained = 1,
+    /// <summary>The suspended option.</summary>
     Suspended = 2,
+    /// <summary>The terminating option.</summary>
     Terminating = 3
 }

@@ -1,0 +1,63 @@
+#nullable enable
+Aibou.Rhi.D3D12.D3D12HostExtensions
+Aibou.Rhi.D3D12.D3D12RhiDevice
+Aibou.Rhi.D3D12.D3D12RhiDevice.AcquireCommandList(Aibou.Rhi.RhiQueueType queueType = Aibou.Rhi.RhiQueueType.Graphics) -> Aibou.Rhi.IRhiCommandList!
+Aibou.Rhi.D3D12.D3D12RhiDevice.BackBufferFormat.get -> Aibou.Rhi.RhiFormat
+Aibou.Rhi.D3D12.D3D12RhiDevice.BackendName.get -> string!
+Aibou.Rhi.D3D12.D3D12RhiDevice.BeginFrame() -> void
+Aibou.Rhi.D3D12.D3D12RhiDevice.Capabilities.get -> Aibou.Rhi.RhiDeviceCapabilities
+Aibou.Rhi.D3D12.D3D12RhiDevice.ConfigureSwapChain(nint windowHandle, uint width, uint height) -> void
+Aibou.Rhi.D3D12.D3D12RhiDevice.CreateBuffer(in Aibou.Rhi.RhiBufferDesc desc) -> Aibou.Rhi.RhiBufferHandle
+Aibou.Rhi.D3D12.D3D12RhiDevice.CreateComputePipeline(Aibou.Rhi.RhiComputePipelineDesc! desc) -> Aibou.Rhi.RhiPipelineHandle
+Aibou.Rhi.D3D12.D3D12RhiDevice.CreateGraphicsPipeline(Aibou.Rhi.RhiGraphicsPipelineDesc! desc) -> Aibou.Rhi.RhiPipelineHandle
+Aibou.Rhi.D3D12.D3D12RhiDevice.CreateMeshPipeline(Aibou.Rhi.RhiMeshPipelineDesc! desc) -> Aibou.Rhi.RhiPipelineHandle
+Aibou.Rhi.D3D12.D3D12RhiDevice.CreateTexture(in Aibou.Rhi.RhiTextureDesc desc) -> Aibou.Rhi.RhiTextureHandle
+Aibou.Rhi.D3D12.D3D12RhiDevice.CurrentFrameIndex.get -> ulong
+Aibou.Rhi.D3D12.D3D12RhiDevice.D3D12RhiDevice(Aibou.Rhi.D3D12.D3D12RhiOptions! options, Aibou.Core.Memory.MemoryBudgetTracker? budgets = null) -> void
+Aibou.Rhi.D3D12.D3D12RhiDevice.DestroyBuffer(Aibou.Rhi.RhiBufferHandle handle) -> void
+Aibou.Rhi.D3D12.D3D12RhiDevice.DestroyPipeline(Aibou.Rhi.RhiPipelineHandle handle) -> void
+Aibou.Rhi.D3D12.D3D12RhiDevice.DestroyTexture(Aibou.Rhi.RhiTextureHandle handle) -> void
+Aibou.Rhi.D3D12.D3D12RhiDevice.Dispose() -> void
+Aibou.Rhi.D3D12.D3D12RhiDevice.EndFrame() -> void
+Aibou.Rhi.D3D12.D3D12RhiDevice.FrameLatency.get -> int
+Aibou.Rhi.D3D12.D3D12RhiDevice.GetBackBufferTexture() -> Aibou.Rhi.RhiTextureHandle
+Aibou.Rhi.D3D12.D3D12RhiDevice.GetBindlessIndex(Aibou.Rhi.RhiBufferHandle handle) -> Aibou.Rhi.BindlessDescriptorIndex
+Aibou.Rhi.D3D12.D3D12RhiDevice.GetBindlessIndex(Aibou.Rhi.RhiTextureHandle handle) -> Aibou.Rhi.BindlessDescriptorIndex
+Aibou.Rhi.D3D12.D3D12RhiDevice.GetBindlessUavIndex(Aibou.Rhi.RhiTextureHandle handle) -> Aibou.Rhi.BindlessDescriptorIndex
+Aibou.Rhi.D3D12.D3D12RhiDevice.GetLastGpuPassTimings() -> System.ReadOnlySpan<Aibou.Rhi.GpuPassTiming>
+Aibou.Rhi.D3D12.D3D12RhiDevice.HasSwapChain.get -> bool
+Aibou.Rhi.D3D12.D3D12RhiDevice.LastFrameFenceWaitMs.get -> double
+Aibou.Rhi.D3D12.D3D12RhiDevice.LastFrameUploadBytes.get -> ulong
+Aibou.Rhi.D3D12.D3D12RhiDevice.LastGpuFrameTimeMs.get -> double
+Aibou.Rhi.D3D12.D3D12RhiDevice.PendingDeferredReleases.get -> int
+Aibou.Rhi.D3D12.D3D12RhiDevice.Present(bool vsync = true) -> void
+Aibou.Rhi.D3D12.D3D12RhiDevice.ResizeSwapChain(uint width, uint height) -> void
+Aibou.Rhi.D3D12.D3D12RhiDevice.Submit(Aibou.Rhi.IRhiCommandList! commandList) -> void
+Aibou.Rhi.D3D12.D3D12RhiDevice.TryReadbackTexture2D(Aibou.Rhi.RhiTextureHandle texture, System.Span<byte> destinationRgba, out uint width, out uint height) -> bool
+Aibou.Rhi.D3D12.D3D12RhiDevice.UploadBufferData<T>(Aibou.Rhi.RhiBufferHandle handle, System.ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) -> void
+Aibou.Rhi.D3D12.D3D12RhiDevice.UploadTexture2D(Aibou.Rhi.RhiTextureHandle handle, System.ReadOnlySpan<byte> rgbaPixels, uint width, uint height) -> void
+Aibou.Rhi.D3D12.D3D12RhiDevice.UploadTextureMip(Aibou.Rhi.RhiTextureHandle handle, System.ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) -> void
+Aibou.Rhi.D3D12.D3D12RhiDevice.WaitIdle() -> void
+Aibou.Rhi.D3D12.D3D12RhiOptions
+Aibou.Rhi.D3D12.D3D12RhiOptions.AdapterPreference.get -> Aibou.Rhi.RhiAdapterPreference
+Aibou.Rhi.D3D12.D3D12RhiOptions.AdapterPreference.set -> void
+Aibou.Rhi.D3D12.D3D12RhiOptions.D3D12RhiOptions() -> void
+Aibou.Rhi.D3D12.D3D12RhiOptions.EnableDebugLayer.get -> bool
+Aibou.Rhi.D3D12.D3D12RhiOptions.EnableDebugLayer.set -> void
+Aibou.Rhi.D3D12.D3D12RhiOptions.InitialHeight.get -> uint
+Aibou.Rhi.D3D12.D3D12RhiOptions.InitialHeight.set -> void
+Aibou.Rhi.D3D12.D3D12RhiOptions.InitialWidth.get -> uint
+Aibou.Rhi.D3D12.D3D12RhiOptions.InitialWidth.set -> void
+Aibou.Rhi.D3D12.D3D12RhiOptions.WindowHandle.get -> nint
+Aibou.Rhi.D3D12.D3D12RhiOptions.WindowHandle.set -> void
+Aibou.Rhi.D3D12.DxcShaderCompiler
+Aibou.Rhi.D3D12.DxcShaderCompiler.Compile(Aibou.Rhi.ShaderCompileRequest! request) -> Aibou.Rhi.ShaderCompileResult!
+Aibou.Rhi.D3D12.DxcShaderCompiler.DxcShaderCompiler(string? dxcPath = null, string? cacheDirectory = null) -> void
+Aibou.Rhi.D3D12.HlslGraphEmitter
+Aibou.Rhi.D3D12.HlslGraphEmitter.HlslGraphEmitter() -> void
+override Aibou.Rhi.D3D12.HlslGraphEmitter.Begin(System.Text.StringBuilder! sb, Aibou.Rhi.Shaders.Graph.ShaderGraph! graph, bool retro) -> void
+override Aibou.Rhi.D3D12.HlslGraphEmitter.BeginLighting(System.Text.StringBuilder! sb) -> void
+override Aibou.Rhi.D3D12.HlslGraphEmitter.EndLighting(System.Text.StringBuilder! sb) -> void
+override Aibou.Rhi.D3D12.HlslGraphEmitter.Language.get -> Aibou.Rhi.Shaders.Graph.ShaderTargetLanguage
+override Aibou.Rhi.D3D12.HlslGraphEmitter.Lighting(System.Text.StringBuilder! sb, in Aibou.Rhi.Shaders.Graph.ShaderNode node, string?[]! names) -> void
+static Aibou.Rhi.D3D12.D3D12HostExtensions.UseD3D12Rhi(this Aibou.Core.Hosting.AibouHostBuilder! builder, System.Action<Aibou.Rhi.D3D12.D3D12RhiOptions!>? configure = null) -> Aibou.Core.Hosting.AibouHostBuilder!

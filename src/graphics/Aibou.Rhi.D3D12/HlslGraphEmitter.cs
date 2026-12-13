@@ -10,13 +10,18 @@ public sealed class HlslGraphEmitter : GraphEmitterBase
 {
     /// <summary>Gets the HLSL target language.</summary>
     public override ShaderTargetLanguage Language => ShaderTargetLanguage.Hlsl;
+    /// <inheritdoc />
     protected override string WhiteSample => "float4(1.0, 1.0, 1.0, 1.0)";
+    /// <inheritdoc />
     protected override string SampleTexture(MaterialTextureSlotInfo metadata, string uv) =>
         $"SampleMaterialTexture(i.Material.{metadata.IndexFieldName}, {uv})";
+    /// <inheritdoc />
     protected override string SampleThreePointTexture(MaterialTextureSlotInfo metadata, string sampler, string uv) =>
         $"SampleThreePoint(BindlessTextures[NonUniformResourceIndex(i.Material.{metadata.IndexFieldName})], {sampler}, {uv})";
+    /// <inheritdoc />
     protected override string TextureIndex(MaterialTextureSlotInfo metadata) => $"i.Material.{metadata.IndexFieldName}";
 
+    /// <inheritdoc />
     protected override void EmitMissingThreePoint(StringBuilder sb, in ShaderNode node, string name, string index, string fallback, string value) =>
         AppendDeclaration(sb, name, node.ValueType, Language, isMutable: false)
             .Append(index).Append(" == 0xffffffffu ? ").Append(fallback).Append(" : ").Append(value).Append(";\n");

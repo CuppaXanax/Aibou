@@ -8,8 +8,10 @@ namespace Aibou.Plugin.Jolt;
 /// </summary>
 public sealed class JoltPhysicsPlugin : IAibouPlugin
 {
+    /// <summary>Gets the name.</summary>
     public string Name => "Aibou.Plugin.Jolt";
 
+    /// <summary>Performs the configure operation.</summary>
     public void Configure(AibouHostBuilder builder)
     {
         builder.AddSingleton<IPhysicsWorld3D>(_ => new JoltPhysicsWorld3D());

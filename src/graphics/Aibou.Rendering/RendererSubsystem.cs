@@ -17,6 +17,7 @@ using Aibou.Rhi;
 
 namespace Aibou.Rendering;
 
+/// <summary>Represents renderer subsystem.</summary>
 public sealed class RendererSubsystem : IEngineSubsystem
 {
     private readonly RendererOptions _options;
@@ -51,10 +52,15 @@ public sealed class RendererSubsystem : IEngineSubsystem
     private bool _initialized;
     private bool _shutdown;
 
+    /// <summary>Gets the name.</summary>
     public string Name => "Aibou.Rendering";
+    /// <summary>Gets the execution order.</summary>
     public int ExecutionOrder => 100;
+    /// <summary>Gets the scene.</summary>
     public RenderScene Scene { get; }
+    /// <summary>Gets the options.</summary>
     public RendererOptions Options => _options;
+    /// <summary>Gets the RHI device.</summary>
     public IRhiDevice RhiDevice => _device;
 
     /// <summary>
@@ -67,15 +73,21 @@ public sealed class RendererSubsystem : IEngineSubsystem
     /// </summary>
     public MaterialRegistry? Materials => _materialRegistry;
 
+    /// <summary>Gets or sets the draw calls last frame.</summary>
     public int DrawCallsLastFrame { get; internal set; }
+    /// <summary>Gets or sets the shadow draws last frame.</summary>
     public int ShadowDrawsLastFrame { get; internal set; }
+    /// <summary>Gets or sets the draws dropped last frame.</summary>
     public int DrawsDroppedLastFrame { get; internal set; }
     private bool _warnedDrawOverflow;
 
     /// <summary>Number of skinned draws skipped because the frame's bone palette capacity was exhausted.</summary>
     public int SkinnedDrawsDroppedLastFrame => _bones.SkinnedDrawsDroppedLastFrame;
+    /// <summary>Gets the render graph passes count.</summary>
     public int RenderGraphPassesCount => _renderGraph.PassCount;
+    /// <summary>Gets the render graph passes.</summary>
     public IReadOnlyList<IRenderPass> RenderGraphPasses => _renderGraph.Passes;
+    /// <summary>Gets the render graph barriers last frame.</summary>
     public int RenderGraphBarriersLastFrame => _renderGraph.LastFrameBarrierCount;
     /// <summary>Gets CPU timings for the latest frame and GPU timings for the most recently completed GPU frame.</summary>
     public ReadOnlySpan<RenderPassProfileEntry> LastPassProfiles => _renderGraph.LastPassProfiles;
@@ -128,6 +140,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
         }
     }
 
+    /// <summary>Performs the initialize operation.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "Built-in render pass ownership transfers to _renderGraph, which disposes them on shutdown.")]
     public void Initialize(IAibouServiceProvider services)
     {
         ObjectDisposedException.ThrowIf(_shutdown, this);
@@ -199,6 +213,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         _initialized = true;
     }
 
+    /// <summary>Performs the resize operation.</summary>
     public void Resize(uint width, uint height)
     {
         if (width == 0 || height == 0) return;
@@ -285,6 +300,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         return Task.FromResult(ok);
     }
 
+    /// <summary>Performs the tick operation.</summary>
     public void Tick(FrameContext context)
     {
         if (!_initialized) return;
@@ -417,6 +433,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
     public Sprites.SpriteTexture GetOrUploadTexture(AssetHandle<AibouTexture> handle, bool generateMips = false) =>
         _uploader.GetOrUploadTexture(handle, generateMips);
 
+    /// <summary>Performs the shutdown operation.</summary>
     public void Shutdown()
     {
         if (_shutdown) return;
@@ -430,5 +447,6 @@ public sealed class RendererSubsystem : IEngineSubsystem
         _shutdown = true;
     }
 
+    /// <summary>Releases all resources used by this instance.</summary>
     public void Dispose() => Shutdown();
 }

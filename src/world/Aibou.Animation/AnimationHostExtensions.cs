@@ -8,8 +8,10 @@ using Aibou.Core.Math;
 
 namespace Aibou.Animation;
 
+/// <summary>Represents animation host extensions.</summary>
 public static class AnimationHostExtensions
 {
+    /// <summary>Adds animation system.</summary>
     public static AibouHostBuilder AddAnimationSystem(this AibouHostBuilder builder)
     {
         builder.AddSubsystem(sp => new AnimationSubsystem(sp.GetRequiredService<IContentManager>()));

@@ -8,11 +8,14 @@ namespace Aibou.Physics;
 /// </summary>
 public sealed class Physics2DSyncSystem(IPhysicsWorld2D physics) : IWorldSystem
 {
+    /// <summary>Gets the phase.</summary>
     public TickPhase Phase => TickPhase.FixedPhysics;
+    /// <summary>Gets the access.</summary>
     public SystemAccessDescriptor Access { get; } = new SystemAccessDescriptor()
         .Read<RigidBody2DData>()
         .Write<Transform2DAccess>();
 
+    /// <summary>Performs the execute operation.</summary>
     public void Execute(EntityWorld world, float deltaTime)
     {
         var table = world.Table<RigidBody2DData>();

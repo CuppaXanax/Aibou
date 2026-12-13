@@ -24,7 +24,7 @@ public sealed class ShaderLibrary
     /// </summary>
     public const string UnlitTemplateName = "Aibou/Unlit";
 
-    private static readonly ShaderFeatureFlags BuiltInSupportedFeatures =
+    private const ShaderFeatureFlags BuiltInSupportedFeatures =
         ShaderFeatureFlags.Skinned |
         ShaderFeatureFlags.Morph |
         ShaderFeatureFlags.AlphaTest |

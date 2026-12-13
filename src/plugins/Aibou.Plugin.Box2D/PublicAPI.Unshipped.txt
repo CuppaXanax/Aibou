@@ -1,0 +1,25 @@
+#nullable enable
+Aibou.Plugin.Box2D.Box2DPhysicsPlugin
+Aibou.Plugin.Box2D.Box2DPhysicsPlugin.Box2DPhysicsPlugin() -> void
+Aibou.Plugin.Box2D.Box2DPhysicsPlugin.Configure(Aibou.Core.Hosting.AibouHostBuilder! builder) -> void
+Aibou.Plugin.Box2D.Box2DPhysicsPlugin.Name.get -> string!
+Aibou.Plugin.Box2D.Box2DPhysicsWorld2D
+Aibou.Plugin.Box2D.Box2DPhysicsWorld2D.ApplyImpulse(Aibou.Physics.PhysicsBodyHandle handle, System.Numerics.Vector2 impulse) -> void
+Aibou.Plugin.Box2D.Box2DPhysicsWorld2D.BodyCount.get -> int
+Aibou.Plugin.Box2D.Box2DPhysicsWorld2D.Box2DPhysicsWorld2D(System.Numerics.Vector2? gravity = null) -> void
+Aibou.Plugin.Box2D.Box2DPhysicsWorld2D.CreateBody(in Aibou.Physics.RigidBody2DDesc desc) -> Aibou.Physics.PhysicsBodyHandle
+Aibou.Plugin.Box2D.Box2DPhysicsWorld2D.DestroyBody(Aibou.Physics.PhysicsBodyHandle handle) -> void
+Aibou.Plugin.Box2D.Box2DPhysicsWorld2D.Dispose() -> void
+Aibou.Plugin.Box2D.Box2DPhysicsWorld2D.DrainContactEvents() -> void
+Aibou.Plugin.Box2D.Box2DPhysicsWorld2D.GetAngle(Aibou.Physics.PhysicsBodyHandle handle) -> float
+Aibou.Plugin.Box2D.Box2DPhysicsWorld2D.GetLinearVelocity(Aibou.Physics.PhysicsBodyHandle handle) -> System.Numerics.Vector2
+Aibou.Plugin.Box2D.Box2DPhysicsWorld2D.GetPosition(Aibou.Physics.PhysicsBodyHandle handle) -> System.Numerics.Vector2
+Aibou.Plugin.Box2D.Box2DPhysicsWorld2D.GetUserData(Aibou.Physics.PhysicsBodyHandle handle) -> ulong
+Aibou.Plugin.Box2D.Box2DPhysicsWorld2D.Gravity.get -> System.Numerics.Vector2
+Aibou.Plugin.Box2D.Box2DPhysicsWorld2D.Gravity.set -> void
+Aibou.Plugin.Box2D.Box2DPhysicsWorld2D.MoveKinematic(Aibou.Physics.PhysicsBodyHandle handle, System.Numerics.Vector2 targetPosition, float targetAngleRadians, float deltaTimeSeconds) -> void
+Aibou.Plugin.Box2D.Box2DPhysicsWorld2D.SetLinearVelocity(Aibou.Physics.PhysicsBodyHandle handle, System.Numerics.Vector2 velocity) -> void
+Aibou.Plugin.Box2D.Box2DPhysicsWorld2D.SetTransform(Aibou.Physics.PhysicsBodyHandle handle, System.Numerics.Vector2 position, float angleRadians) -> void
+Aibou.Plugin.Box2D.Box2DPhysicsWorld2D.Step(float deltaTimeSeconds) -> void
+Aibou.Plugin.Box2D.Box2DPhysicsWorld2D.TryDequeueContactEvent(out Aibou.Physics.ContactEvent2D evt) -> bool
+Aibou.Plugin.Box2D.Box2DPhysicsWorld2D.TryRaycast(System.Numerics.Vector2 origin, System.Numerics.Vector2 direction, float maxDistance, out Aibou.Physics.RaycastHit2D hit) -> bool

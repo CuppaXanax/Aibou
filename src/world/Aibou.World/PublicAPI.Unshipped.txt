@@ -1,0 +1,302 @@
+#nullable enable
+Aibou.World.Actor
+Aibou.World.Actor.Actor() -> void
+Aibou.World.Actor.Depth2D.get -> float
+Aibou.World.Actor.Depth2D.set -> void
+Aibou.World.Actor.Destroy() -> void
+Aibou.World.Actor.Entity.get -> Aibou.World.Entity
+Aibou.World.Actor.GetRef<T>() -> T
+Aibou.World.Actor.Has<T>() -> bool
+Aibou.World.Actor.Id.get -> Aibou.World.EntityId
+Aibou.World.Actor.IsAlive.get -> bool
+Aibou.World.Actor.Name.get -> string!
+Aibou.World.Actor.Name.set -> void
+Aibou.World.Actor.Position.get -> System.Numerics.Vector3
+Aibou.World.Actor.Position.set -> void
+Aibou.World.Actor.Position2D.get -> System.Numerics.Vector2
+Aibou.World.Actor.Position2D.set -> void
+Aibou.World.Actor.Remove<T>() -> bool
+Aibou.World.Actor.Rotation.get -> System.Numerics.Quaternion
+Aibou.World.Actor.Rotation.set -> void
+Aibou.World.Actor.Rotation2D.get -> float
+Aibou.World.Actor.Rotation2D.set -> void
+Aibou.World.Actor.Scale.get -> System.Numerics.Vector3
+Aibou.World.Actor.Scale.set -> void
+Aibou.World.Actor.Scale2D.get -> System.Numerics.Vector2
+Aibou.World.Actor.Scale2D.set -> void
+Aibou.World.Actor.Set<T>(in T value) -> void
+Aibou.World.Actor.SetParent(Aibou.World.Actor? parent) -> void
+Aibou.World.Actor.SetParent(Aibou.World.Entity parent) -> void
+Aibou.World.Actor.Transform2D.get -> Aibou.Core.Math.Transform2D
+Aibou.World.Actor.Transform2D.set -> void
+Aibou.World.Actor.World.get -> Aibou.World.EntityWorld!
+Aibou.World.Actor.WorldMatrix.get -> System.Numerics.Matrix4x4
+Aibou.World.Actor.WorldMatrix2D.get -> System.Numerics.Matrix3x2
+Aibou.World.ComponentRemovedHandler<T>
+Aibou.World.Components.AnimatorData
+Aibou.World.Components.AnimatorData.AnimatorData() -> void
+Aibou.World.Components.AnimatorData.AnimatorData(Aibou.Abstractions.DeformationHandle handle) -> void
+Aibou.World.Components.AnimatorData.Handle -> Aibou.Abstractions.DeformationHandle
+Aibou.World.Components.Camera2D
+Aibou.World.Components.Camera2D.BuildViewMatrix(System.Numerics.Vector2 cameraWorldPosition, float cameraRotationRadians, float viewportWidth, float viewportHeight) -> System.Numerics.Matrix3x2
+Aibou.World.Components.Camera2D.Camera2D() -> void
+Aibou.World.Components.Camera2D.IsPrimary -> byte
+Aibou.World.Components.Camera2D.PixelsPerUnit -> float
+Aibou.World.Components.Camera2D.WorldToScreen(System.Numerics.Vector2 worldPosition, System.Numerics.Vector2 cameraWorldPosition, float cameraRotationRadians, float viewportWidth, float viewportHeight) -> System.Numerics.Vector2
+Aibou.World.Components.Camera2D.Zoom -> System.Numerics.Vector2
+Aibou.World.Components.CameraData
+Aibou.World.Components.CameraData.CameraData() -> void
+Aibou.World.Components.CameraData.FarPlane -> float
+Aibou.World.Components.CameraData.FovYRadians -> float
+Aibou.World.Components.CameraData.IsPrimary -> byte
+Aibou.World.Components.CameraData.LookAtTarget -> System.Numerics.Vector3
+Aibou.World.Components.CameraData.NearPlane -> float
+Aibou.World.Components.CameraData.Orientation -> Aibou.World.Components.CameraOrientationMode
+Aibou.World.Components.CameraOrientationMode
+Aibou.World.Components.CameraOrientationMode.EntityRotation = 1 -> Aibou.World.Components.CameraOrientationMode
+Aibou.World.Components.CameraOrientationMode.LookAtTarget = 0 -> Aibou.World.Components.CameraOrientationMode
+Aibou.World.Components.DirectionalLightData
+Aibou.World.Components.DirectionalLightData.Color -> System.Numerics.Vector3
+Aibou.World.Components.DirectionalLightData.Direction -> System.Numerics.Vector3
+Aibou.World.Components.DirectionalLightData.DirectionalLightData() -> void
+Aibou.World.Components.DirectionalLightData.Intensity -> float
+Aibou.World.ComponentTable<T>
+Aibou.World.ComponentTable<T>.ComponentTable(int maxEntities, int initialDenseCapacity = 1024) -> void
+Aibou.World.ComponentTable<T>.Count.get -> int
+Aibou.World.ComponentTable<T>.Entities.get -> System.ReadOnlySpan<Aibou.World.EntityId>
+Aibou.World.ComponentTable<T>.GetRef(Aibou.World.EntityId id) -> T
+Aibou.World.ComponentTable<T>.Has(Aibou.World.EntityId id) -> bool
+Aibou.World.ComponentTable<T>.Remove(Aibou.World.EntityId id) -> bool
+Aibou.World.ComponentTable<T>.Removed.get -> Aibou.World.ComponentRemovedHandler<T>?
+Aibou.World.ComponentTable<T>.Removed.set -> void
+Aibou.World.ComponentTable<T>.Set(Aibou.World.EntityId id, in T value) -> void
+Aibou.World.ComponentTable<T>.Values.get -> System.Span<T>
+Aibou.World.Entity
+Aibou.World.Entity.ClearParent() -> void
+Aibou.World.Entity.Depth2D.get -> float
+Aibou.World.Entity.Depth2D.set -> void
+Aibou.World.Entity.Destroy() -> void
+Aibou.World.Entity.Entity() -> void
+Aibou.World.Entity.Equals(Aibou.World.Entity other) -> bool
+Aibou.World.Entity.GetRef<T>() -> T
+Aibou.World.Entity.Has<T>() -> bool
+Aibou.World.Entity.Id.get -> Aibou.World.EntityId
+Aibou.World.Entity.IsAlive.get -> bool
+Aibou.World.Entity.Position.get -> System.Numerics.Vector3
+Aibou.World.Entity.Position.set -> void
+Aibou.World.Entity.Position2D.get -> System.Numerics.Vector2
+Aibou.World.Entity.Position2D.set -> void
+Aibou.World.Entity.Remove<T>() -> bool
+Aibou.World.Entity.Rotation.get -> System.Numerics.Quaternion
+Aibou.World.Entity.Rotation.set -> void
+Aibou.World.Entity.Rotation2D.get -> float
+Aibou.World.Entity.Rotation2D.set -> void
+Aibou.World.Entity.Scale.get -> System.Numerics.Vector3
+Aibou.World.Entity.Scale.set -> void
+Aibou.World.Entity.Scale2D.get -> System.Numerics.Vector2
+Aibou.World.Entity.Scale2D.set -> void
+Aibou.World.Entity.Set<T>(in T value) -> void
+Aibou.World.Entity.SetParent(Aibou.World.Entity parent) -> void
+Aibou.World.Entity.Transform2D.get -> Aibou.Core.Math.Transform2D
+Aibou.World.Entity.Transform2D.set -> void
+Aibou.World.Entity.World.get -> Aibou.World.EntityWorld!
+Aibou.World.Entity.WorldMatrix.get -> System.Numerics.Matrix4x4
+Aibou.World.Entity.WorldMatrix2D.get -> System.Numerics.Matrix3x2
+Aibou.World.EntityId
+Aibou.World.EntityId.EntityId() -> void
+Aibou.World.EntityId.EntityId(int slotIndex, byte generation) -> void
+Aibou.World.EntityId.Equals(Aibou.World.EntityId other) -> bool
+Aibou.World.EntityId.Generation.get -> byte
+Aibou.World.EntityId.IsValid.get -> bool
+Aibou.World.EntityId.SlotIndex.get -> int
+Aibou.World.EntityRegistry
+Aibou.World.EntityRegistry.ActiveCount.get -> int
+Aibou.World.EntityRegistry.Allocate() -> Aibou.World.EntityId
+Aibou.World.EntityRegistry.Capacity.get -> int
+Aibou.World.EntityRegistry.EntityRegistry(int capacity = 4096) -> void
+Aibou.World.EntityRegistry.Free(Aibou.World.EntityId id) -> void
+Aibou.World.EntityRegistry.FreeAll() -> void
+Aibou.World.EntityRegistry.HighWaterSlot.get -> int
+Aibou.World.EntityRegistry.IsSlotActive(int slotIndex) -> bool
+Aibou.World.EntityRegistry.IsValid(Aibou.World.EntityId id) -> bool
+Aibou.World.EntityRegistry.TryGetLiveId(int slotIndex, out Aibou.World.EntityId id) -> bool
+Aibou.World.EntityWorld
+Aibou.World.EntityWorld.AddSystem(Aibou.World.IWorldSystem! system) -> void
+Aibou.World.EntityWorld.Clock.get -> Aibou.Core.Time.SimulationClock!
+Aibou.World.EntityWorld.Despawn(Aibou.World.EntityId id) -> void
+Aibou.World.EntityWorld.Dispose() -> void
+Aibou.World.EntityWorld.EntityCount.get -> int
+Aibou.World.EntityWorld.EntityWorld(int maxEntities = 131072, Aibou.World.WorldSpace space = Aibou.World.WorldSpace.Space3D) -> void
+Aibou.World.EntityWorld.ExecutionOrder.get -> int
+Aibou.World.EntityWorld.FindByName(string! name) -> Aibou.World.Entity
+Aibou.World.EntityWorld.FixedTimestep.get -> float
+Aibou.World.EntityWorld.FixedTimestep.set -> void
+Aibou.World.EntityWorld.GetName(Aibou.World.EntityId id) -> string!
+Aibou.World.EntityWorld.HasTransforms2D.get -> bool
+Aibou.World.EntityWorld.HasTransforms3D.get -> bool
+Aibou.World.EntityWorld.Initialize(Aibou.Core.Hosting.IAibouServiceProvider! services) -> void
+Aibou.World.EntityWorld.IsAlive(Aibou.World.EntityId id) -> bool
+Aibou.World.EntityWorld.IsPaused.get -> bool
+Aibou.World.EntityWorld.IsPaused.set -> void
+Aibou.World.EntityWorld.Name.get -> string!
+Aibou.World.EntityWorld.OnReset -> System.Action?
+Aibou.World.EntityWorld.PropagateSpatial() -> void
+Aibou.World.EntityWorld.Registry.get -> Aibou.World.EntityRegistry!
+Aibou.World.EntityWorld.RequestReset() -> void
+Aibou.World.EntityWorld.Reset() -> void
+Aibou.World.EntityWorld.Services.get -> Aibou.Core.Hosting.IAibouServiceProvider!
+Aibou.World.EntityWorld.SetParent(Aibou.World.EntityId child, Aibou.World.EntityId parent) -> void
+Aibou.World.EntityWorld.Shutdown() -> void
+Aibou.World.EntityWorld.Signals.get -> Aibou.World.SignalBus!
+Aibou.World.EntityWorld.Space.get -> Aibou.World.WorldSpace
+Aibou.World.EntityWorld.Spawn(string? name = null, Aibou.Core.Math.Transform? initialTransform = null) -> Aibou.World.Entity
+Aibou.World.EntityWorld.Spawn(string? name, in Aibou.Core.Math.Transform2D initialTransform) -> Aibou.World.Entity
+Aibou.World.EntityWorld.SpawnActor(string? name = null, Aibou.Core.Math.Transform? initialTransform = null) -> Aibou.World.Actor!
+Aibou.World.EntityWorld.SpawnActor(string? name, in Aibou.Core.Math.Transform2D initialTransform) -> Aibou.World.Actor!
+Aibou.World.EntityWorld.SpawnActor<TActor>(string? name = null, Aibou.Core.Math.Transform? initialTransform = null) -> TActor!
+Aibou.World.EntityWorld.SpawnActor<TActor>(string? name, in Aibou.Core.Math.Transform2D initialTransform) -> TActor!
+Aibou.World.EntityWorld.Table<T>() -> Aibou.World.ComponentTable<T>!
+Aibou.World.EntityWorld.Tick(Aibou.Core.Hosting.FrameContext! context) -> void
+Aibou.World.EntityWorld.TimeScale.get -> float
+Aibou.World.EntityWorld.TimeScale.set -> void
+Aibou.World.EntityWorld.Transforms.get -> Aibou.World.TransformStorage!
+Aibou.World.EntityWorld.Transforms2D.get -> Aibou.World.Transform2DStorage!
+Aibou.World.EntityWorld.TryGetActor(Aibou.World.EntityId id, out Aibou.World.Actor! actor) -> bool
+Aibou.World.ISpatialStorage
+Aibou.World.ISpatialStorage.AccessToken.get -> System.Type!
+Aibou.World.ISpatialStorage.FreeAll() -> void
+Aibou.World.ISpatialStorage.OnAllocated(int slot) -> void
+Aibou.World.ISpatialStorage.OnFreed(int slot) -> void
+Aibou.World.ISpatialStorage.Propagate() -> void
+Aibou.World.ISpatialStorage.SetParent(Aibou.World.EntityId child, Aibou.World.EntityId parent) -> void
+Aibou.World.IWorldFeature
+Aibou.World.IWorldFeature.Configure(Aibou.World.EntityWorld! world, Aibou.Core.Hosting.IAibouServiceProvider! services) -> void
+Aibou.World.IWorldSystem
+Aibou.World.IWorldSystem.Access.get -> Aibou.World.SystemAccessDescriptor?
+Aibou.World.IWorldSystem.Execute(Aibou.World.EntityWorld! world, float deltaTime) -> void
+Aibou.World.IWorldSystem.Phase.get -> Aibou.World.TickPhase
+Aibou.World.Signal
+Aibou.World.Signal.Id.get -> Aibou.World.SignalId
+Aibou.World.Signal.Id.init -> void
+Aibou.World.Signal.Signal() -> void
+Aibou.World.Signal.Signal(Aibou.World.EntityId Source, Aibou.World.EntityId Target, Aibou.World.SignalId Id, float Value = 0) -> void
+Aibou.World.Signal.Source.get -> Aibou.World.EntityId
+Aibou.World.Signal.Source.init -> void
+Aibou.World.Signal.Target.get -> Aibou.World.EntityId
+Aibou.World.Signal.Target.init -> void
+Aibou.World.Signal.Value.get -> float
+Aibou.World.Signal.Value.init -> void
+Aibou.World.SignalBus
+Aibou.World.SignalBus.Connect(Aibou.World.EntityId source, Aibou.World.SignalId output, Aibou.World.EntityId target, Aibou.World.SignalId input, float delaySeconds = 0) -> void
+Aibou.World.SignalBus.Delivered.get -> System.ReadOnlySpan<Aibou.World.Signal>
+Aibou.World.SignalBus.DisconnectAll(Aibou.World.EntityId entity) -> void
+Aibou.World.SignalBus.DroppedCount.get -> int
+Aibou.World.SignalBus.Emit(in Aibou.World.Signal signal) -> void
+Aibou.World.SignalBus.SignalBus() -> void
+Aibou.World.SignalId
+Aibou.World.SignalId.SignalId() -> void
+Aibou.World.SignalId.SignalId(uint Value) -> void
+Aibou.World.SignalId.Value.get -> uint
+Aibou.World.SignalId.Value.init -> void
+Aibou.World.SystemAccessDescriptor
+Aibou.World.SystemAccessDescriptor.ConflictsWith(Aibou.World.SystemAccessDescriptor! other) -> bool
+Aibou.World.SystemAccessDescriptor.Read<T>() -> Aibou.World.SystemAccessDescriptor!
+Aibou.World.SystemAccessDescriptor.Reads.get -> System.Collections.Generic.IReadOnlyCollection<System.Type!>!
+Aibou.World.SystemAccessDescriptor.SystemAccessDescriptor() -> void
+Aibou.World.SystemAccessDescriptor.Write<T>() -> Aibou.World.SystemAccessDescriptor!
+Aibou.World.SystemAccessDescriptor.Writes.get -> System.Collections.Generic.IReadOnlyCollection<System.Type!>!
+Aibou.World.SystemWavePlanner
+Aibou.World.TickPhase
+Aibou.World.TickPhase.FixedPhysics = 1 -> Aibou.World.TickPhase
+Aibou.World.TickPhase.PostPhysics = 2 -> Aibou.World.TickPhase
+Aibou.World.TickPhase.PrePhysics = 0 -> Aibou.World.TickPhase
+Aibou.World.TickPhase.RenderSync = 3 -> Aibou.World.TickPhase
+Aibou.World.Transform2DAccess
+Aibou.World.Transform2DAccess.Transform2DAccess() -> void
+Aibou.World.Transform2DStorage
+Aibou.World.Transform2DStorage.AccessToken.get -> System.Type!
+Aibou.World.Transform2DStorage.ActiveCount.get -> int
+Aibou.World.Transform2DStorage.Allocate(in Aibou.Core.Math.Transform2D initialLocal) -> Aibou.World.EntityId
+Aibou.World.Transform2DStorage.Capacity.get -> int
+Aibou.World.Transform2DStorage.Depths.get -> System.Span<float>
+Aibou.World.Transform2DStorage.Free(Aibou.World.EntityId id) -> void
+Aibou.World.Transform2DStorage.FreeAll() -> void
+Aibou.World.Transform2DStorage.GetDepthRef(int slotIndex) -> float
+Aibou.World.Transform2DStorage.GetPositionRef(int slotIndex) -> System.Numerics.Vector2
+Aibou.World.Transform2DStorage.GetRotationRef(int slotIndex) -> float
+Aibou.World.Transform2DStorage.GetScaleRef(int slotIndex) -> System.Numerics.Vector2
+Aibou.World.Transform2DStorage.GetTransform(int slotIndex) -> Aibou.Core.Math.Transform2D
+Aibou.World.Transform2DStorage.GetWorldMatrix(int slotIndex) -> System.Numerics.Matrix3x2
+Aibou.World.Transform2DStorage.HighWaterSlot.get -> int
+Aibou.World.Transform2DStorage.IsRoot(Aibou.World.EntityId id) -> bool
+Aibou.World.Transform2DStorage.IsValid(Aibou.World.EntityId id) -> bool
+Aibou.World.Transform2DStorage.OnAllocated(int slot) -> void
+Aibou.World.Transform2DStorage.OnFreed(int slot) -> void
+Aibou.World.Transform2DStorage.Positions.get -> System.Span<System.Numerics.Vector2>
+Aibou.World.Transform2DStorage.Propagate() -> void
+Aibou.World.Transform2DStorage.Rotations.get -> System.Span<float>
+Aibou.World.Transform2DStorage.Scales.get -> System.Span<System.Numerics.Vector2>
+Aibou.World.Transform2DStorage.SetParent(Aibou.World.EntityId child, Aibou.World.EntityId parent) -> void
+Aibou.World.Transform2DStorage.SetTransform(int slotIndex, in Aibou.Core.Math.Transform2D value) -> void
+Aibou.World.Transform2DStorage.Transform2DStorage(int capacity = 4096) -> void
+Aibou.World.Transform2DStorage.WorldMatrices.get -> System.Span<System.Numerics.Matrix3x2>
+Aibou.World.Transform3DAccess
+Aibou.World.Transform3DAccess.Transform3DAccess() -> void
+Aibou.World.TransformStorage
+Aibou.World.TransformStorage.AccessToken.get -> System.Type!
+Aibou.World.TransformStorage.ActiveCount.get -> int
+Aibou.World.TransformStorage.Allocate(in Aibou.Core.Math.Transform initialLocal) -> Aibou.World.EntityId
+Aibou.World.TransformStorage.Capacity.get -> int
+Aibou.World.TransformStorage.EnsureWorldMatricesAllocated(bool includePreviousMatrices = false) -> void
+Aibou.World.TransformStorage.Free(Aibou.World.EntityId id) -> void
+Aibou.World.TransformStorage.FreeAll() -> void
+Aibou.World.TransformStorage.GetPositionRef(int slotIndex) -> System.Numerics.Vector3
+Aibou.World.TransformStorage.GetRotationRef(int slotIndex) -> System.Numerics.Quaternion
+Aibou.World.TransformStorage.GetScaleRef(int slotIndex) -> System.Numerics.Vector3
+Aibou.World.TransformStorage.GetWorldMatrix(int slotIndex) -> System.Numerics.Matrix4x4
+Aibou.World.TransformStorage.HighWaterSlot.get -> int
+Aibou.World.TransformStorage.IsRoot(Aibou.World.EntityId id) -> bool
+Aibou.World.TransformStorage.IsValid(Aibou.World.EntityId id) -> bool
+Aibou.World.TransformStorage.MarkDirty(int slotIndex) -> void
+Aibou.World.TransformStorage.OnAllocated(int slot) -> void
+Aibou.World.TransformStorage.OnFreed(int slot) -> void
+Aibou.World.TransformStorage.Positions.get -> System.Span<System.Numerics.Vector3>
+Aibou.World.TransformStorage.Propagate() -> void
+Aibou.World.TransformStorage.PropagateWorldMatrices() -> void
+Aibou.World.TransformStorage.PropagateWorldMatricesRange(int startInclusive, int endExclusive) -> void
+Aibou.World.TransformStorage.Rotations.get -> System.Span<System.Numerics.Quaternion>
+Aibou.World.TransformStorage.Scales.get -> System.Span<System.Numerics.Vector3>
+Aibou.World.TransformStorage.SetParent(Aibou.World.EntityId child, Aibou.World.EntityId parent) -> void
+Aibou.World.TransformStorage.SetTransform(int slotIndex, in Aibou.Core.Math.Transform value) -> void
+Aibou.World.TransformStorage.TransformStorage(int capacity = 4096) -> void
+Aibou.World.WorldHostExtensions
+Aibou.World.WorldSpace
+Aibou.World.WorldSpace.None = 0 -> Aibou.World.WorldSpace
+Aibou.World.WorldSpace.Space2D = 2 -> Aibou.World.WorldSpace
+Aibou.World.WorldSpace.Space3D = 1 -> Aibou.World.WorldSpace
+override Aibou.World.Entity.Equals(object? obj) -> bool
+override Aibou.World.Entity.GetHashCode() -> int
+override Aibou.World.EntityId.Equals(object? obj) -> bool
+override Aibou.World.EntityId.GetHashCode() -> int
+override Aibou.World.EntityId.ToString() -> string!
+readonly Aibou.World.EntityId.RawValue -> uint
+static Aibou.World.Components.Camera2D.CreatePrimary(float pixelsPerUnit = 32, System.Numerics.Vector2? zoom = null) -> Aibou.World.Components.Camera2D
+static Aibou.World.Components.CameraData.CreateFirstPerson(float fovYRadians = 1.4, float near = 0.03, float far = 500) -> Aibou.World.Components.CameraData
+static Aibou.World.Components.CameraData.CreatePrimary(System.Numerics.Vector3 lookAtTarget = default(System.Numerics.Vector3), float fovYRadians = 0.8975979) -> Aibou.World.Components.CameraData
+static Aibou.World.Components.DirectionalLightData.CreateDefault() -> Aibou.World.Components.DirectionalLightData
+static Aibou.World.Entity.operator !=(Aibou.World.Entity a, Aibou.World.Entity b) -> bool
+static Aibou.World.Entity.operator ==(Aibou.World.Entity a, Aibou.World.Entity b) -> bool
+static Aibou.World.EntityId.FromRawValue(uint rawValue) -> Aibou.World.EntityId
+static Aibou.World.EntityId.Invalid.get -> Aibou.World.EntityId
+static Aibou.World.EntityId.operator !=(Aibou.World.EntityId a, Aibou.World.EntityId b) -> bool
+static Aibou.World.EntityId.operator ==(Aibou.World.EntityId a, Aibou.World.EntityId b) -> bool
+static Aibou.World.SignalId.From(string! name) -> Aibou.World.SignalId
+static Aibou.World.SystemWavePlanner.BuildWaves(System.Collections.Generic.IReadOnlyList<Aibou.World.IWorldSystem!>! systems) -> Aibou.World.IWorldSystem![]![]!
+static Aibou.World.WorldHostExtensions.AddWorld(this Aibou.Core.Hosting.AibouHostBuilder! builder, int maxEntities = 131072, Aibou.World.WorldSpace space = Aibou.World.WorldSpace.Space3D) -> Aibou.Core.Hosting.AibouHostBuilder!
+static Aibou.World.WorldHostExtensions.AddWorld2D(this Aibou.Core.Hosting.AibouHostBuilder! builder, int maxEntities = 131072) -> Aibou.Core.Hosting.AibouHostBuilder!
+static Aibou.World.WorldHostExtensions.AddWorldNonSpatial(this Aibou.Core.Hosting.AibouHostBuilder! builder, int maxEntities = 131072) -> Aibou.Core.Hosting.AibouHostBuilder!
+virtual Aibou.World.Actor.OnDestroy() -> void
+virtual Aibou.World.Actor.OnFixedTick(float fixedDeltaTime) -> void
+virtual Aibou.World.Actor.OnSignal(in Aibou.World.Signal signal) -> void
+virtual Aibou.World.Actor.OnSpawn() -> void
+virtual Aibou.World.Actor.OnTick(float deltaTime) -> void

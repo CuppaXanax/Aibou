@@ -52,16 +52,27 @@ public sealed class WebGpuRhiDevice : IRhiDevice
     private ulong _currentFrameUploadBytes;
     private bool _disposed;
 
+    /// <summary>Gets the backend name.</summary>
     public string BackendName => "WebGPU";
+    /// <summary>Gets the capabilities.</summary>
     public RhiDeviceCapabilities Capabilities { get; }
+    /// <summary>Gets the current frame index.</summary>
     public ulong CurrentFrameIndex => _frameIndex;
+    /// <summary>Gets the frame latency.</summary>
     public int FrameLatency => 2;
+    /// <summary>Gets the has swap chain.</summary>
     public bool HasSwapChain => true;
+    /// <summary>Gets the back buffer format.</summary>
     public RhiFormat BackBufferFormat => _bridge.PreferredCanvasFormat;
+    /// <summary>Gets the last GPU frame time ms.</summary>
     public double LastGpuFrameTimeMs => 0.0;
+    /// <summary>Gets the last frame fence wait ms.</summary>
     public double LastFrameFenceWaitMs => 0.0;
+    /// <summary>Gets or sets the last frame upload bytes.</summary>
     public ulong LastFrameUploadBytes { get; private set; }
+    /// <summary>Gets the last GPU pass timings.</summary>
     public ReadOnlySpan<GpuPassTiming> GetLastGpuPassTimings() => ReadOnlySpan<GpuPassTiming>.Empty;
+    /// <summary>Gets the pending deferred releases.</summary>
     public int PendingDeferredReleases => 0;
 
     /// <summary>
@@ -69,6 +80,7 @@ public sealed class WebGpuRhiDevice : IRhiDevice
     /// </summary>
     public long RootConstantRingOverflows => _rootConstantRingOverflows;
 
+    /// <summary>Initializes a new instance of <see cref="WebGpuRhiDevice"/>.</summary>
     public WebGpuRhiDevice(WebGpuRhiOptions options, MemoryBudgetTracker? budgets = null)
     {
         _bridge = options.Bridge ?? new NullWebGpuBridge();
@@ -120,6 +132,7 @@ public sealed class WebGpuRhiDevice : IRhiDevice
         return (uint)offset;
     }
 
+    /// <summary>Creates buffer.</summary>
     public RhiBufferHandle CreateBuffer(in RhiBufferDesc desc)
     {
         uint id = _nextBufferId++;
@@ -131,6 +144,7 @@ public sealed class WebGpuRhiDevice : IRhiDevice
         return new RhiBufferHandle(id);
     }
 
+    /// <summary>Destroys buffer.</summary>
     public void DestroyBuffer(RhiBufferHandle handle)
     {
         if (_bufferSizes.Remove(handle.Value, out ulong size))
@@ -142,6 +156,7 @@ public sealed class WebGpuRhiDevice : IRhiDevice
         }
     }
 
+    /// <summary>Performs the upload buffer data operation.</summary>
     public void UploadBufferData<T>(RhiBufferHandle handle, ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) where T : unmanaged
     {
         ReadOnlySpan<byte> bytes = MemoryMarshal.AsBytes(data);
@@ -188,6 +203,7 @@ public sealed class WebGpuRhiDevice : IRhiDevice
         }
     }
 
+    /// <summary>Creates texture.</summary>
     public RhiTextureHandle CreateTexture(in RhiTextureDesc desc)
     {
         uint id = _nextTextureId++;
@@ -199,6 +215,7 @@ public sealed class WebGpuRhiDevice : IRhiDevice
         return new RhiTextureHandle(id);
     }
 
+    /// <summary>Destroys texture.</summary>
     public void DestroyTexture(RhiTextureHandle handle)
     {
         _bridge.DestroyTexture(handle.Value);
@@ -206,18 +223,21 @@ public sealed class WebGpuRhiDevice : IRhiDevice
         _textureUavBindless.Remove(handle.Value);
     }
 
+    /// <summary>Performs the upload texture 2D operation.</summary>
     public void UploadTexture2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height)
     {
         _currentFrameUploadBytes += (ulong)rgbaPixels.Length;
         _bridge.WriteTexture2D(handle.Value, rgbaPixels, width, height);
     }
 
+    /// <summary>Performs the upload texture mip operation.</summary>
     public void UploadTextureMip(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel)
     {
         _currentFrameUploadBytes += (ulong)rgbaPixels.Length;
         _bridge.WriteTextureMip(handle.Value, rgbaPixels, width, height, mipLevel);
     }
 
+    /// <summary>Creates graphics pipeline.</summary>
     public RhiPipelineHandle CreateGraphicsPipeline(RhiGraphicsPipelineDesc desc)
     {
         uint id = _nextPipelineId++;
@@ -225,6 +245,7 @@ public sealed class WebGpuRhiDevice : IRhiDevice
         return new RhiPipelineHandle(id);
     }
 
+    /// <summary>Creates compute pipeline.</summary>
     public RhiPipelineHandle CreateComputePipeline(RhiComputePipelineDesc desc)
     {
         uint id = _nextPipelineId++;
@@ -232,17 +253,22 @@ public sealed class WebGpuRhiDevice : IRhiDevice
         return new RhiPipelineHandle(id);
     }
 
+    /// <summary>Destroys pipeline.</summary>
     public void DestroyPipeline(RhiPipelineHandle handle) => _bridge.DestroyPipeline(handle.Value);
 
+    /// <summary>Gets the bindless index.</summary>
     public BindlessDescriptorIndex GetBindlessIndex(RhiBufferHandle handle) =>
         _bufferBindless.TryGetValue(handle.Value, out var idx) ? idx : BindlessDescriptorIndex.Invalid;
 
+    /// <summary>Gets the bindless index.</summary>
     public BindlessDescriptorIndex GetBindlessIndex(RhiTextureHandle handle) =>
         _textureBindless.TryGetValue(handle.Value, out var idx) ? idx : BindlessDescriptorIndex.Invalid;
 
+    /// <summary>Gets the bindless UAV index.</summary>
     public BindlessDescriptorIndex GetBindlessUavIndex(RhiTextureHandle handle) =>
         _textureUavBindless.TryGetValue(handle.Value, out var idx) ? idx : BindlessDescriptorIndex.Invalid;
 
+    /// <summary>Performs the begin frame operation.</summary>
     public void BeginFrame()
     {
         LastFrameUploadBytes = _currentFrameUploadBytes;
@@ -252,6 +278,7 @@ public sealed class WebGpuRhiDevice : IRhiDevice
         _bridge.BeginFrame();
     }
 
+    /// <summary>Performs the acquire command list operation.</summary>
     public IRhiCommandList AcquireCommandList(RhiQueueType queueType = RhiQueueType.Graphics)
     {
         var list = queueType == RhiQueueType.Compute ? _computeCmd : _graphicsCmd;
@@ -259,6 +286,7 @@ public sealed class WebGpuRhiDevice : IRhiDevice
         return list;
     }
 
+    /// <summary>Performs the submit operation.</summary>
     public void Submit(IRhiCommandList commandList)
     {
         FlushDirtyBuffers();
@@ -291,11 +319,15 @@ public sealed class WebGpuRhiDevice : IRhiDevice
         }
         _dirtyBufferCount = 0;
     }
+    /// <summary>Performs the end frame operation.</summary>
     public void EndFrame() { }
+    /// <summary>Performs the wait idle operation.</summary>
     public void WaitIdle() { }
 
+    /// <summary>Performs the configure swap chain operation.</summary>
     public void ConfigureSwapChain(nint windowHandle, uint width, uint height) => ResizeSwapChain(width, height);
 
+    /// <summary>Performs the resize swap chain operation.</summary>
     public void ResizeSwapChain(uint width, uint height)
     {
         if (width == 0 || height == 0) return;
@@ -304,9 +336,12 @@ public sealed class WebGpuRhiDevice : IRhiDevice
         _bridge.ConfigureSurface(_canvasId, width, height);
     }
 
+    /// <summary>Gets the back buffer texture.</summary>
     public RhiTextureHandle GetBackBufferTexture() => _backBuffer;
+    /// <summary>Performs the present operation.</summary>
     public void Present(bool vsync = true) => _bridge.SubmitAndPresent();
 
+    /// <summary>Attempts to readback texture 2D.</summary>
     public bool TryReadbackTexture2D(RhiTextureHandle texture, Span<byte> destinationRgba, out uint width, out uint height)
     {
         width = _width;
@@ -314,6 +349,7 @@ public sealed class WebGpuRhiDevice : IRhiDevice
         return false;
     }
 
+    /// <summary>Releases all resources used by this instance.</summary>
     public void Dispose()
     {
         if (_disposed) return;

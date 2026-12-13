@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -17,6 +18,7 @@ public sealed unsafe class LinearArena : IDisposable
     private readonly MemoryDomain _domain;
     private bool _disposed;
 
+    /// <summary>Initializes a new instance of <see cref="LinearArena"/>.</summary>
     public LinearArena(nuint capacityBytes, nuint alignment = 64, MemoryBudgetTracker? tracker = null, MemoryDomain domain = MemoryDomain.UnmanagedArena)
     {
         ArgumentOutOfRangeException.ThrowIfZero(capacityBytes);
@@ -29,11 +31,16 @@ public sealed unsafe class LinearArena : IDisposable
         _tracker?.RecordAllocation(_domain, (long)capacityBytes);
     }
 
+    /// <summary>Gets the capacity bytes.</summary>
     public nuint CapacityBytes => _capacity;
+    /// <summary>Gets the used bytes.</summary>
     public nuint UsedBytes => _offset;
+    /// <summary>Gets the high water mark bytes.</summary>
     public nuint HighWaterMarkBytes => _highWaterMark;
 
+    /// <summary>Performs the allocate raw operation.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    [SuppressMessage("Usage", "CA2201:Do not raise reserved exception types", Justification = "LinearArena intentionally signals native arena exhaustion with OutOfMemoryException.")]
     public void* AllocateRaw(nuint byteCount, nuint alignment = 16)
     {
         nuint alignedOffset = (_offset + (alignment - 1)) & ~(alignment - 1);
@@ -52,6 +59,7 @@ public sealed unsafe class LinearArena : IDisposable
         return _basePtr + alignedOffset;
     }
 
+    /// <summary>Performs the allocate operation.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Span<T> Allocate<T>(int count, bool zeroInit = false) where T : unmanaged
     {
@@ -66,6 +74,7 @@ public sealed unsafe class LinearArena : IDisposable
         return new Span<T>(ptr, count);
     }
 
+    /// <summary>Performs the allocate one operation.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref T AllocateOne<T>(bool zeroInit = false) where T : unmanaged
     {
@@ -77,12 +86,14 @@ public sealed unsafe class LinearArena : IDisposable
         return ref Unsafe.AsRef<T>(ptr);
     }
 
+    /// <summary>Resets the current state.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Reset()
     {
         _offset = 0;
     }
 
+    /// <summary>Releases all resources used by this instance.</summary>
     public void Dispose()
     {
         if (_disposed) return;
@@ -96,5 +107,6 @@ public sealed unsafe class LinearArena : IDisposable
         GC.SuppressFinalize(this);
     }
 
+    /// <summary>Performs the linear arena operation.</summary>
     ~LinearArena() => Dispose();
 }

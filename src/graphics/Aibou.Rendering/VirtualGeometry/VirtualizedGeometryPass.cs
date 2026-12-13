@@ -38,24 +38,33 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
     private readonly RhiResourceBarrier[] _barriers1 = new RhiResourceBarrier[1];
     private readonly RhiResourceBarrier[] _barriers2 = new RhiResourceBarrier[2];
 
+    /// <summary>Gets the name.</summary>
     public string Name => "VirtualizedGeometryVisBufferPass";
+    /// <summary>Gets the stage.</summary>
     public RenderPassStage Stage => RenderPassStage.Geometry;
+    /// <summary>Gets or sets the error threshold.</summary>
     public float ErrorThreshold { get; set; } = 1.5f;
+    /// <summary>Gets or sets the hw raster threshold px.</summary>
     public float HwRasterThresholdPx { get; set; } = 8.0f;
+    /// <summary>Gets or sets the visualization mode.</summary>
     public uint VisualizationMode { get; set; }
+    /// <summary>The debug cluster colors.</summary>
     public bool DebugClusterColors
     {
         get => VisualizationMode == 1u;
         set => VisualizationMode = value ? 1u : 0u;
     }
+    /// <summary>Gets or sets the page pool.</summary>
     public VirtualGeometryPagePool? PagePool { get; private set; }
 
+    /// <summary>Initializes a new instance of <see cref="VirtualizedGeometryPass"/>.</summary>
     public VirtualizedGeometryPass(uint width, uint height)
     {
         _width = width;
         _height = height;
     }
 
+    /// <summary>Performs the initialize operation.</summary>
     public void Initialize(IRhiDevice device, IShaderCompiler compiler, VirtualGeometryMesh dagMesh, int maxResidentPages = 0)
     {
         _device = device;
@@ -130,49 +139,51 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
         });
     }
 
+    /// <summary>Performs the setup operation.</summary>
     public void Setup(RenderGraphBuilder builder)
     {
         _backBuffer = builder.FindTexture("BackBuffer");
         builder.UseTexture(_backBuffer, RhiResourceState.RenderTarget);
     }
 
-    public void Execute(RenderGraphContext ctx)
+    /// <summary>Performs the execute operation.</summary>
+    public void Execute(RenderGraphContext context)
     {
         if (_clusterCount == 0 || !_visBuf.IsValid) return;
-        var cmd = ctx.CommandList;
+        var cmd = context.CommandList;
 
-        var proj = ctx.Scene.Camera.ProjectionMatrix;
+        var proj = context.Scene.Camera.ProjectionMatrix;
         float p00 = System.MathF.Abs(proj.M11);
         float p11 = System.MathF.Abs(proj.M22);
         float projScaleY = p11 * _height * 0.5f;
-        int frameSlot = (int)(ctx.FrameIndex % FrameSlots);
+        int frameSlot = (int)(context.FrameIndex % FrameSlots);
         var cbBuf = _cbs[frameSlot];
         uint pageFlagsBindlessIdx = 0u;
         uint useStreaming = 0u;
 
         if (PagePool is not null && _pageFlagsBufs[frameSlot].IsValid)
         {
-            PagePool.UpdateStreaming(ctx.Scene.Camera.Position, ErrorThreshold, projScaleY);
-            ctx.Device.UploadBufferData<uint>(_pageFlagsBufs[frameSlot], PagePool.GpuPageFlags);
+            PagePool.UpdateStreaming(context.Scene.Camera.Position, ErrorThreshold, projScaleY);
+            context.Device.UploadBufferData<uint>(_pageFlagsBufs[frameSlot], PagePool.GpuPageFlags);
             PagePool.MarkUploaded();
-            pageFlagsBindlessIdx = ctx.Device.GetBindlessIndex(_pageFlagsBufs[frameSlot]).Index;
+            pageFlagsBindlessIdx = context.Device.GetBindlessIndex(_pageFlagsBufs[frameSlot]).Index;
             useStreaming = 1u;
         }
 
         var cb = new VisBufferConstants
         {
-            ViewProj = Matrix4x4.Transpose(ctx.Scene.Camera.ViewProjectionMatrix),
-            CameraPos = new Vector4(ctx.Scene.Camera.Position, 1f),
+            ViewProj = Matrix4x4.Transpose(context.Scene.Camera.ViewProjectionMatrix),
+            CameraPos = new Vector4(context.Scene.Camera.Position, 1f),
             ViewportWidth = _width,
             ViewportHeight = _height,
             ClusterCount = _clusterCount,
-            IndicesBindlessIdx = ctx.Device.GetBindlessIndex(_indexBuf).Index,
+            IndicesBindlessIdx = context.Device.GetBindlessIndex(_indexBuf).Index,
             ErrorThresholdPixels = ErrorThreshold,
-            VisibleClustersBindlessIdx = ctx.Device.GetBindlessIndex(_visibleClustersBuf).Index,
+            VisibleClustersBindlessIdx = context.Device.GetBindlessIndex(_visibleClustersBuf).Index,
             ProjScaleY = projScaleY,
-            VertexNormalsBindlessIdx = ctx.Device.GetBindlessIndex(_vertexNormBuf).Index,
-            ClustersBindlessIdx = ctx.Device.GetBindlessIndex(_clusterBuf).Index,
-            VertexPositionsBindlessIdx = ctx.Device.GetBindlessIndex(_vertexPosBuf).Index,
+            VertexNormalsBindlessIdx = context.Device.GetBindlessIndex(_vertexNormBuf).Index,
+            ClustersBindlessIdx = context.Device.GetBindlessIndex(_clusterBuf).Index,
+            VertexPositionsBindlessIdx = context.Device.GetBindlessIndex(_vertexPosBuf).Index,
             DebugMode = VisualizationMode,
             FrustumScaleX = System.MathF.Sqrt(p00 * p00 + 1f),
             FrustumScaleY = System.MathF.Sqrt(p11 * p11 + 1f),
@@ -180,7 +191,7 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
             PageFlagsBindlessIdx = pageFlagsBindlessIdx,
             UsePageStreaming = useStreaming
         };
-        ctx.Device.UploadBufferData(cbBuf, MemoryMarshal.CreateReadOnlySpan(ref cb, 1));
+        context.Device.UploadBufferData(cbBuf, MemoryMarshal.CreateReadOnlySpan(ref cb, 1));
 
         // Note: D3D12 buffers implicitly decay to COMMON after ExecuteCommandLists and promote to UAV on first use.
 
@@ -234,7 +245,7 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
         _barriers1[0] = RhiResourceBarrier.Transition(_visBuf, RhiResourceState.UnorderedAccess, RhiResourceState.ShaderResource);
         cmd.ResourceBarrier(_barriers1);
 
-        _rtScratch[0] = ctx.GetTexture(_backBuffer);
+        _rtScratch[0] = context.GetTexture(_backBuffer);
         cmd.SetRenderTargets(_rtScratch);
         cmd.SetViewport(new RhiViewport(0, 0, _width, _height));
         cmd.SetScissor(new RhiScissorRect(0, 0, (int)_width, (int)_height));
@@ -245,6 +256,7 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
         cmd.DrawInstanced(3);
     }
 
+    /// <summary>Releases all resources used by this instance.</summary>
     public void Dispose()
     {
         if (_device is null) return;

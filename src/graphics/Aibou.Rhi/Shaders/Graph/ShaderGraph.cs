@@ -159,18 +159,17 @@ public sealed class ShaderGraph
                 {
                     throw new ShaderGraphException(node.Id, $"a graph must contain exactly one OutputSurface node; {output} is already the root.");
                 }
-
-                if (node.Kind == ShaderNodeKind.OutputLighting)
-                {
-                    if (lightingOutput.IsValid) throw new ShaderGraphException(node.Id, "a graph can contain only one OutputLighting node.");
-                    if (node.Inputs.Length != 2) throw new ShaderGraphException(node.Id, "OutputLighting requires two inputs.");
-                    lightingOutput = node.Id;
-                }
                 if (node.Inputs.Length != SurfaceFieldCount)
                 {
                     throw new ShaderGraphException(node.Id, $"OutputSurface requires {SurfaceFieldCount} inputs, found {node.Inputs.Length}.");
                 }
                 output = node.Id;
+            }
+            else if (node.Kind == ShaderNodeKind.OutputLighting)
+            {
+                if (lightingOutput.IsValid) throw new ShaderGraphException(node.Id, "a graph can contain only one OutputLighting node.");
+                if (node.Inputs.Length != 2) throw new ShaderGraphException(node.Id, "OutputLighting requires two inputs.");
+                lightingOutput = node.Id;
             }
 
             if (node.Kind == ShaderNodeKind.Parameter && string.IsNullOrWhiteSpace(node.ParameterName))

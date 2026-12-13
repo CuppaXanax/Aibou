@@ -8,7 +8,7 @@ public readonly record struct PhysicsCharacterHandle(ulong Value)
     /// <summary>
     /// Gets an invalid character handle representing no character.
     /// </summary>
-    public static readonly PhysicsCharacterHandle Invalid = default;
+    public static readonly PhysicsCharacterHandle Invalid;
 
     /// <summary>
     /// Gets a value indicating whether this handle refers to a created character.

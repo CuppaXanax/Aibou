@@ -8,65 +8,106 @@ namespace Aibou.Rhi.WebGpu;
 /// </summary>
 public sealed class NullWebGpuBridge : IWebGpuNativeBridge
 {
+    /// <summary>Gets the adapter name.</summary>
     public string AdapterName => "WebGPU Headless Null Bridge";
+    /// <summary>Gets the is software adapter.</summary>
     public bool IsSoftwareAdapter => true;
+    /// <summary>Gets or sets the preferred canvas format.</summary>
     public RhiFormat PreferredCanvasFormat { get; set; } = RhiFormat.B8G8R8A8_UNorm;
 
+    /// <summary>Gets or sets the buffers created.</summary>
     public int BuffersCreated { get; private set; }
+    /// <summary>Gets or sets the textures created.</summary>
     public int TexturesCreated { get; private set; }
+    /// <summary>Gets or sets the pipelines created.</summary>
     public int PipelinesCreated { get; private set; }
+    /// <summary>Gets or sets the submitted frames.</summary>
     public int SubmittedFrames { get; private set; }
+    /// <summary>Gets or sets the submitted command streams.</summary>
     public int SubmittedCommandStreams { get; private set; }
+    /// <summary>Gets or sets the last command stream bytes.</summary>
     public int LastCommandStreamBytes { get; private set; }
+    /// <summary>Gets or sets the recorded render passes.</summary>
     public int RecordedRenderPasses { get; private set; }
+    /// <summary>Gets or sets the recorded color clears.</summary>
     public int RecordedColorClears { get; private set; }
+    /// <summary>Gets or sets the recorded depth stencil clears.</summary>
     public int RecordedDepthStencilClears { get; private set; }
+    /// <summary>Gets or sets the recorded draw calls.</summary>
     public int RecordedDrawCalls { get; private set; }
+    /// <summary>Gets or sets the recorded dispatches.</summary>
     public int RecordedDispatches { get; private set; }
+    /// <summary>Gets or sets the recorded stencil refs.</summary>
     public int RecordedStencilRefs { get; private set; }
+    /// <summary>Gets or sets the last stencil ref.</summary>
     public uint LastStencilRef { get; private set; }
+    /// <summary>Gets or sets the recorded blend constants.</summary>
     public int RecordedBlendConstants { get; private set; }
+    /// <summary>Gets or sets the last blend constant.</summary>
     public Color4 LastBlendConstant { get; private set; }
+    /// <summary>Gets or sets the recorded texture binds.</summary>
     public int RecordedTextureBinds { get; private set; }
+    /// <summary>Gets or sets the last bound texture handle.</summary>
     public uint LastBoundTextureHandle { get; private set; }
+    /// <summary>Gets or sets the recorded root constant calls.</summary>
     public int RecordedRootConstantCalls { get; private set; }
+    /// <summary>Gets or sets the last root constant ring offset.</summary>
     public uint LastRootConstantRingOffset { get; private set; }
+    /// <summary>Gets or sets the recorded copies.</summary>
     public int RecordedCopies { get; private set; }
+    /// <summary>Gets or sets the buffer writes.</summary>
     public int BufferWrites { get; private set; }
+    /// <summary>Gets or sets the last graphics pipeline desc.</summary>
     public RhiGraphicsPipelineDesc? LastGraphicsPipelineDesc { get; private set; }
+    /// <summary>Gets or sets the last compute pipeline desc.</summary>
     public RhiComputePipelineDesc? LastComputePipelineDesc { get; private set; }
+    /// <summary>Gets or sets the surface width.</summary>
     public uint SurfaceWidth { get; private set; }
+    /// <summary>Gets or sets the surface height.</summary>
     public uint SurfaceHeight { get; private set; }
 
+    /// <summary>Creates buffer.</summary>
     public void CreateBuffer(uint handle, in RhiBufferDesc desc) => BuffersCreated++;
+    /// <summary>Destroys buffer.</summary>
     public void DestroyBuffer(uint handle) { }
+    /// <summary>Performs the write buffer operation.</summary>
     public void WriteBuffer(uint handle, ReadOnlySpan<byte> data, ulong dstOffsetBytes) => BufferWrites++;
+    /// <summary>Creates texture.</summary>
     public void CreateTexture(uint handle, in RhiTextureDesc desc) => TexturesCreated++;
+    /// <summary>Destroys texture.</summary>
     public void DestroyTexture(uint handle) { }
+    /// <summary>Performs the write texture 2D operation.</summary>
     public void WriteTexture2D(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height) { }
+    /// <summary>Performs the write texture mip operation.</summary>
     public void WriteTextureMip(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) { }
 
+    /// <summary>Creates graphics pipeline.</summary>
     public void CreateGraphicsPipeline(uint handle, RhiGraphicsPipelineDesc desc)
     {
         PipelinesCreated++;
         LastGraphicsPipelineDesc = desc;
     }
 
+    /// <summary>Creates compute pipeline.</summary>
     public void CreateComputePipeline(uint handle, RhiComputePipelineDesc desc)
     {
         PipelinesCreated++;
         LastComputePipelineDesc = desc;
     }
+    /// <summary>Destroys pipeline.</summary>
     public void DestroyPipeline(uint handle) { }
 
+    /// <summary>Performs the configure surface operation.</summary>
     public void ConfigureSurface(string canvasId, uint width, uint height)
     {
         SurfaceWidth = width;
         SurfaceHeight = height;
     }
 
+    /// <summary>Performs the begin frame operation.</summary>
     public void BeginFrame() { }
 
+    /// <summary>Performs the submit command stream operation.</summary>
     public void SubmitCommandStream(ReadOnlySpan<byte> commandStream)
     {
         SubmittedCommandStreams++;
@@ -195,6 +236,8 @@ public sealed class NullWebGpuBridge : IWebGpuNativeBridge
         }
     }
 
+    /// <summary>Performs the submit and present operation.</summary>
     public void SubmitAndPresent() => SubmittedFrames++;
+    /// <summary>Releases all resources used by this instance.</summary>
     public void Dispose() { }
 }

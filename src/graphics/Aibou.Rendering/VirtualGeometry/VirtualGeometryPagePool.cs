@@ -8,7 +8,9 @@ namespace Aibou.Rendering.VirtualGeometry;
 /// </summary>
 public sealed class VirtualGeometryPagePool
 {
+    /// <summary>The constant flag resident value.</summary>
     public const uint FlagResident = 1u << 0;
+    /// <summary>The constant flag all children resident value.</summary>
     public const uint FlagAllChildrenResident = 1u << 1;
 
     private readonly VirtualGeometryMesh _mesh;
@@ -21,20 +23,33 @@ public sealed class VirtualGeometryPagePool
     private int _requestCount;
     private ulong _frameCounter;
 
+    /// <summary>Gets the page table.</summary>
     public VirtualGeometryPageTable PageTable => _pageTable;
+    /// <summary>Gets the max resident pages.</summary>
     public int MaxResidentPages { get; }
+    /// <summary>Gets or sets the max loads per frame.</summary>
     public int MaxLoadsPerFrame { get; set; } = 8;
+    /// <summary>Gets or sets the resident page count.</summary>
     public int ResidentPageCount { get; private set; }
+    /// <summary>Gets the root page count.</summary>
     public int RootPageCount => _pageTable.RootPageCount;
+    /// <summary>Gets the total page count.</summary>
     public int TotalPageCount => _pageTable.Pages.Length;
+    /// <summary>Gets or sets the page faults last frame.</summary>
     public int PageFaultsLastFrame { get; private set; }
+    /// <summary>Gets or sets the total pages loaded.</summary>
     public long TotalPagesLoaded { get; private set; }
+    /// <summary>Gets or sets the total pages evicted.</summary>
     public long TotalPagesEvicted { get; private set; }
+    /// <summary>Gets or sets the resident index bytes.</summary>
     public ulong ResidentIndexBytes { get; private set; }
+    /// <summary>Gets or sets the is dirty.</summary>
     public bool IsDirty { get; private set; } = true;
 
+    /// <summary>Gets the GPU page flags.</summary>
     public ReadOnlySpan<uint> GpuPageFlags => _gpuPageFlags;
 
+    /// <summary>Initializes a new instance of <see cref="VirtualGeometryPagePool"/>.</summary>
     public VirtualGeometryPagePool(VirtualGeometryMesh mesh, VirtualGeometryPageTable pageTable, int maxResidentPages)
     {
         _mesh = mesh;
@@ -152,6 +167,7 @@ public sealed class VirtualGeometryPagePool
         }
     }
 
+    /// <summary>Performs the mark uploaded operation.</summary>
     public void MarkUploaded() => IsDirty = false;
 
     private int FindLruEvictionVictim()

@@ -8,5 +8,6 @@ namespace Aibou.Abstractions;
 /// </summary>
 public interface IDeformationProvider
 {
+    /// <summary>Attempts to get deformation.</summary>
     bool TryGetDeformation(DeformationHandle handle, out DeformationFrameData data);
 }
