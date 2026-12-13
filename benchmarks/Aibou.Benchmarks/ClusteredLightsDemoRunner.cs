@@ -3,10 +3,12 @@ using Aibou.Animation;
 using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Content.Importers;
+using Aibou.Core.Diagnostics;
 using Aibou.Core.Hosting;
 using Aibou.Platform;
 using Aibou.Platform.Windows;
 using Aibou.Rendering;
+using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
 using Aibou.Runtime;
 using Aibou.World;
@@ -20,6 +22,147 @@ namespace Aibou.Benchmarks;
 /// </summary>
 public static class ClusteredLightsDemoRunner
 {
+    public static Task RunBenchmarkAsync(string? tracePath = null)
+    {
+        Console.WriteLine("=== Aibou Clustered Forward+ (WumboLights) vs. Brute-Force Benchmark (1080p, D3D12) ===");
+        Console.WriteLine("Scene: Brushed-steel pillared gallery + Seed-san.vrm + Bloom + FXAA + 4 shadowed spotlights.");
+        Console.WriteLine($"{"Mode & Light Count",-34} | {"Lights",6} | {"CPU work",8} | {"GPU avg",8} | {"GPU max",8} | {"FPS",5} | {"Alloc/60f",10}");
+        Console.WriteLine(new string('-', 95));
+
+        RunScenario("Brute-Force  |  256 lights", 252, shadowedSpots: 4, clustered: false);
+        RunScenario("Clustered+   |  256 lights", 252, shadowedSpots: 4, clustered: true);
+        Console.WriteLine(new string('-', 95));
+        RunScenario("Brute-Force  |  512 lights", 508, shadowedSpots: 4, clustered: false);
+        RunScenario("Clustered+   |  512 lights", 508, shadowedSpots: 4, clustered: true);
+        Console.WriteLine(new string('-', 95));
+        RunScenario("Brute-Force  | 1024 lights", 1020, shadowedSpots: 4, clustered: false);
+        RunScenario("Clustered+   | 1024 lights", 1020, shadowedSpots: 4, clustered: true, printPasses: true, tracePath: tracePath);
+        return Task.CompletedTask;
+    }
+
+    private static void RunScenario(string label, int pointLightCount, int shadowedSpots, bool clustered, bool printPasses = false, string? tracePath = null)
+    {
+        const uint width = 1920;
+        const uint height = 1080;
+        string seedSanPath = @"D:\gamedev\aibou\assets\Seed-san.vrm";
+        var profiler = new FrameProfiler();
+
+        using var host = AibouHostBuilder.Create()
+            .UseD3D12Rhi(o => { o.InitialWidth = width; o.InitialHeight = height; })
+            .AddContentSystem(o => { o.ContentRoot = Path.GetDirectoryName(seedSanPath) ?? AppContext.BaseDirectory; })
+            .AddContentProvider(_ => new DemoAssetProvider())
+            .AddAnimationSystem()
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = width;
+                o.Height = height;
+                o.EnableClusteredLighting = clustered;
+                o.MaxShadowedSpotLights = shadowedSpots;
+                o.LocalShadowAtlasSize = 2048;
+                o.EnableTemporalJitter = false;
+                o.UseGlobalIllumination(false)
+                 .UsePostProcessing(bloom: true, fxaa: true);
+            })
+            .AddWorld(maxEntities: 2048)
+            .AddWorldRendering()
+            .UseFrameMiddleware(_ => new FrameProfilerMiddleware(profiler))
+            .Build();
+
+        host.Start();
+        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        var content = host.Services.GetRequiredService<IContentManager>();
+        var world = host.Services.GetRequiredService<EntityWorld>();
+
+        renderer.Scene.Tonemap = TonemapMode.Aces;
+        renderer.Scene.Exposure = 1.15f;
+        renderer.Scene.BloomThreshold = 0.85f;
+        renderer.Scene.BloomIntensity = 0.35f;
+
+        var floorMeshH = content.RegisterMesh(CreateBoxMesh("GalleryFloor", 34f, 0.4f, 34f));
+        var pillarMeshH = content.RegisterMesh(CreateBoxMesh("GalleryPillar", 0.7f, 4.5f, 0.7f));
+        var floorMat = new AibouMaterial { Name = "DarkSlate", ShadingModel = MaterialShadingModel.PbrMetallicRoughness };
+        floorMat.SetVector(MaterialParameterNames.BaseColor, new Vector4(0.18f, 0.20f, 0.24f, 1f));
+        floorMat.SetScalar(MaterialParameterNames.Metallic, 0.25f);
+        floorMat.SetScalar(MaterialParameterNames.Roughness, 0.38f);
+        var pillarMat = new AibouMaterial { Name = "BrushedSteel", ShadingModel = MaterialShadingModel.PbrMetallicRoughness };
+        pillarMat.SetVector(MaterialParameterNames.BaseColor, new Vector4(0.55f, 0.58f, 0.65f, 1f));
+        pillarMat.SetScalar(MaterialParameterNames.Metallic, 0.75f);
+        pillarMat.SetScalar(MaterialParameterNames.Roughness, 0.28f);
+        var floorMatH = content.RegisterMaterial(floorMat);
+        var pillarMatH = content.RegisterMaterial(pillarMat);
+
+        var floorWorld = Matrix4x4.CreateTranslation(0f, -0.2f, 0f);
+        renderer.Scene.AddInstance(floorMeshH, floorMatH, in floorWorld);
+        for (int i = 0; i < 16; i++)
+        {
+            float a = i * (MathF.PI * 2f / 16f);
+            float r = (i % 2 == 0) ? 5.5f : 10.5f;
+            var m = Matrix4x4.CreateTranslation(MathF.Cos(a) * r, 2.25f, MathF.Sin(a) * r);
+            renderer.Scene.AddInstance(pillarMeshH, pillarMatH, in m);
+        }
+
+        if (File.Exists(seedSanPath))
+        {
+            var vrm = content.LoadModelAsync(seedSanPath).GetAwaiter().GetResult();
+            var hero = world.Spawn("Hero");
+            hero.Position = Vector3.Zero;
+            hero.Scale = new Vector3(1.35f);
+            hero.Set(RenderModelData.Create(vrm));
+        }
+
+        var rng = new Random(42);
+        var scene = renderer.Scene;
+        scene.PointLightCount = pointLightCount;
+        for (int i = 0; i < pointLightCount; i++)
+        {
+            float radius = 1.8f + (float)Math.Pow(rng.NextDouble(), 0.7) * 14.0f;
+            float angle = (float)(rng.NextDouble() * Math.PI * 2.0);
+            float y = 0.45f + (float)rng.NextDouble() * 3.8f;
+            scene.PointLights[i] = new PointLight
+            {
+                Position = new Vector3(MathF.Cos(angle) * radius, y, MathF.Sin(angle) * radius),
+                Color = HsvToRgb((float)i / pointLightCount, 0.85f, 1.0f),
+                Intensity = 6.5f,
+                Range = 3.2f + (float)rng.NextDouble() * 2.8f
+            };
+        }
+
+        scene.SpotLightCount = shadowedSpots;
+        for (int s = 0; s < shadowedSpots; s++)
+        {
+            float sa = s * (MathF.PI * 0.5f);
+            var sp = new Vector3(MathF.Cos(sa) * 13.0f, 6.5f, MathF.Sin(sa) * 13.0f);
+            var aim = new Vector3(MathF.Cos(sa + MathF.PI) * 2.0f, 0.8f, MathF.Sin(sa + MathF.PI) * 2.0f);
+            var spot = SpotLight.Create(sp, aim - sp, 28.0f, 0.24f, 0.48f, new Vector3(1f, 0.9f, 0.8f), 42.0f);
+            spot.CastShadows = true;
+            scene.SpotLights[s] = spot;
+        }
+
+        var sun = world.Spawn("Moon");
+        var moonLight = DirectionalLightData.CreateDefault();
+        moonLight.Color = new Vector3(0.35f, 0.45f, 0.7f);
+        moonLight.Intensity = 0.12f;
+        sun.Set(moonLight);
+
+        var cam = world.Spawn("MainCam");
+        cam.Position = new Vector3(8.5f, 7.0f, 12.5f);
+        cam.Set(CameraData.CreatePrimary(new Vector3(0f, 1.4f, 0f)));
+
+        host.RunFrames(BenchmarkPassReport.WarmupFrames, 1.0 / 60.0);
+        rhi.WaitIdle();
+        profiler.Reset();
+
+        BenchmarkPassReport.RunMeasuredFrames(host, renderer, rhi, tracePath, out var metrics);
+        var summary = profiler.ComputeSummary(0);
+        double cpuWorkMs = System.Math.Max(0.0, summary.AvgFrameMs - metrics.AvgFenceWaitMs);
+        double frameMs = System.Math.Max(cpuWorkMs, metrics.AvgGpuMs);
+        double fps = frameMs > 0.0001 ? 1000.0 / frameMs : 0;
+        Console.WriteLine(
+            $"{label,-34} | {pointLightCount + shadowedSpots,6} | {cpuWorkMs,5:F2} ms | {metrics.AvgGpuMs,5:F2} ms | {metrics.MaxGpuMs,5:F2} ms | {fps,5:F0} | {metrics.AllocatedBytes,8} B");
+        if (printPasses) BenchmarkPassReport.Print(renderer, metrics.LastFrameUploadBytes);
+    }
+
     public static void RunWindowed(int pointLightCount = 512)
     {
         const uint width = 1280;

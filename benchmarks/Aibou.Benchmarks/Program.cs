@@ -89,6 +89,11 @@ public static class Program
             ClusteredLightsDemoRunner.RunWindowed(count);
             return;
         }
+        if (args.Contains("--clustered-lights"))
+        {
+            await ClusteredLightsDemoRunner.RunBenchmarkAsync(tracePath);
+            return;
+        }
         if (args.Contains("--eve-fleet-window"))
         {
             int ships = 25_000;
