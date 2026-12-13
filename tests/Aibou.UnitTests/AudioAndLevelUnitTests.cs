@@ -429,4 +429,26 @@ public sealed partial class AudioAndLevelUnitTests
             }
         }
     }
+
+    [Fact]
+    public void AssetTypeRegistry_LongestSuffixFirst_BeatsRegistrationOrderAndSupportsCustomTypes()
+    {
+        // Register generic ".json" BEFORE compound suffixes to prove longest-suffix-first precedence.
+        var registry = new AssetTypeRegistry()
+            .Register(new AssetTypeDescriptor("material", Aibou.Core.Reload.AssetKind.Material, [".json", ".aiboumat"]))
+            .Register(new AssetTypeDescriptor("level", Aibou.Core.Reload.AssetKind.Level, [".aiboulvl.json", ".aiboulvl"], ".aiboulvl"))
+            .Register(new AssetTypeDescriptor("quest", Aibou.Core.Reload.AssetKind.Level, [".quest.json"]));
+
+        Assert.True(registry.TryResolve("levels/arena.aiboulvl.json", out AssetTypeDescriptor? levelDesc));
+        Assert.Equal("level", levelDesc!.TypeKey);
+        Assert.Equal(Aibou.Core.Reload.AssetKind.Level, levelDesc.Kind);
+        Assert.Equal(".aiboulvl", levelDesc.CookedExtension);
+
+        Assert.True(registry.TryResolve("data/intro.quest.json", out AssetTypeDescriptor? questDesc));
+        Assert.Equal("quest", questDesc!.TypeKey);
+
+        Assert.Equal(Aibou.Core.Reload.AssetKind.Material, registry.InferAssetKind("materials/metal.json"));
+        Assert.Equal(Aibou.Core.Reload.AssetKind.Level, AssetTypeRegistry.Default.InferAssetKind("levels/test.AIBOULVL.JSON"));
+        Assert.Equal(Aibou.Core.Reload.AssetKind.None, registry.InferAssetKind("readme.md"));
+    }
 }

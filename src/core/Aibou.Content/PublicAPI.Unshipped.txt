@@ -10,6 +10,20 @@ Aibou.Content.AssetLoadState.Failed = 3 -> Aibou.Content.AssetLoadState
 Aibou.Content.AssetLoadState.Loaded = 2 -> Aibou.Content.AssetLoadState
 Aibou.Content.AssetLoadState.Loading = 1 -> Aibou.Content.AssetLoadState
 Aibou.Content.AssetLoadState.Unloaded = 0 -> Aibou.Content.AssetLoadState
+Aibou.Content.AssetTypeDescriptor
+Aibou.Content.AssetTypeDescriptor.AssetTypeDescriptor(string! typeKey, Aibou.Core.Reload.AssetKind kind, System.Collections.Generic.IReadOnlyList<string!>! extensions, string? cookedExtension = null) -> void
+Aibou.Content.AssetTypeDescriptor.CookedExtension.get -> string?
+Aibou.Content.AssetTypeDescriptor.Extensions.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Aibou.Content.AssetTypeDescriptor.Kind.get -> Aibou.Core.Reload.AssetKind
+Aibou.Content.AssetTypeDescriptor.TypeKey.get -> string!
+Aibou.Content.AssetTypeRegistry
+Aibou.Content.AssetTypeRegistry.AssetTypeRegistry() -> void
+Aibou.Content.AssetTypeRegistry.InferAssetKind(string? pathOrUri) -> Aibou.Core.Reload.AssetKind
+Aibou.Content.AssetTypeRegistry.Register(Aibou.Content.AssetTypeDescriptor! descriptor) -> Aibou.Content.AssetTypeRegistry!
+Aibou.Content.AssetTypeRegistry.RegisteredTypes.get -> System.Collections.Generic.IReadOnlyList<Aibou.Content.AssetTypeDescriptor!>!
+Aibou.Content.AssetTypeRegistry.TryResolve(string? pathOrUri, out Aibou.Content.AssetTypeDescriptor? descriptor) -> bool
+static Aibou.Content.AssetTypeRegistry.CreateDefault() -> Aibou.Content.AssetTypeRegistry!
+static Aibou.Content.AssetTypeRegistry.Default.get -> Aibou.Content.AssetTypeRegistry!
 Aibou.Content.Cooking.AssetCookContext
 Aibou.Content.Cooking.AssetCookContext.AssetCookContext(string! sourcePath, string! sourceRelativePath, string! outputPath, string! outputRelativePath, string! targetPlatform = "default", bool forceRebuild = false, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? properties = null) -> void
 Aibou.Content.Cooking.AssetCookContext.ForceRebuild.get -> bool

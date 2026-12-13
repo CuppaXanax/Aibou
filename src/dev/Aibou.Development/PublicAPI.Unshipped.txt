@@ -19,7 +19,7 @@ Aibou.Development.FileSystemChangeSource
 Aibou.Development.FileSystemChangeSource.ContentRoot.get -> string!
 Aibou.Development.FileSystemChangeSource.Dispose() -> void
 Aibou.Development.FileSystemChangeSource.DrainChanges(System.Action<Aibou.Core.Reload.AssetChange>! onChange) -> void
-Aibou.Development.FileSystemChangeSource.FileSystemChangeSource(string! contentRoot, System.TimeSpan? debounceWindow = null) -> void
+Aibou.Development.FileSystemChangeSource.FileSystemChangeSource(string! contentRoot, System.TimeSpan? debounceWindow = null, Aibou.Content.AssetTypeRegistry? assetTypes = null) -> void
 static Aibou.Development.FileSystemChangeSource.InferAssetKind(string? pathOrUri) -> Aibou.Core.Reload.AssetKind
 Aibou.Development.FileSystemChangeSource.IsWatching.get -> bool
 Aibou.Development.MetadataUpdateChangeSource

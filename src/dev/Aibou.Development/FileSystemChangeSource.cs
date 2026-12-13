@@ -1,3 +1,4 @@
+using Aibou.Content;
 using Aibou.Core.Reload;
 
 namespace Aibou.Development;
@@ -15,6 +16,7 @@ public sealed class FileSystemChangeSource : IChangeSource, IDisposable
     private readonly Dictionary<string, PendingChange> _pending = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<AssetChange> _readyScratch = new();
     private readonly List<string> _keysToRemove = new();
+    private readonly AssetTypeRegistry _assetTypes;
     private readonly long _debounceMs;
     private readonly FileSystemWatcher? _watcher;
     private int _pendingCount;
@@ -38,7 +40,10 @@ public sealed class FileSystemChangeSource : IChangeSource, IDisposable
     /// <param name="debounceWindow">
     /// Optional debounce window used to coalesce rapid bursts of editor events for the same file. Defaults to 75 ms.
     /// </param>
-    public FileSystemChangeSource(string contentRoot, TimeSpan? debounceWindow = null)
+    /// <param name="assetTypes">
+    /// Optional <see cref="AssetTypeRegistry"/> used to classify changed files. Defaults to <see cref="AssetTypeRegistry.Default"/>.
+    /// </param>
+    public FileSystemChangeSource(string contentRoot, TimeSpan? debounceWindow = null, AssetTypeRegistry? assetTypes = null)
     {
         ArgumentNullException.ThrowIfNull(contentRoot);
 
@@ -48,6 +53,7 @@ public sealed class FileSystemChangeSource : IChangeSource, IDisposable
             throw new ArgumentOutOfRangeException(nameof(debounceWindow), "Debounce window cannot be negative.");
         }
 
+        _assetTypes = assetTypes ?? AssetTypeRegistry.Default;
         _debounceMs = (long)effectiveDebounce.TotalMilliseconds;
         ContentRoot = string.IsNullOrWhiteSpace(contentRoot) ? string.Empty : Path.GetFullPath(contentRoot);
 
@@ -70,60 +76,12 @@ public sealed class FileSystemChangeSource : IChangeSource, IDisposable
     }
 
     /// <summary>
-    /// Infers the <see cref="AssetKind"/> for a file path or logical asset URI based on its file extension.
+    /// Infers the <see cref="AssetKind"/> for a file path or logical asset URI using <see cref="AssetTypeRegistry.Default"/>.
     /// </summary>
     /// <param name="pathOrUri">The file path or logical asset URI.</param>
     /// <returns>The inferred <see cref="AssetKind"/>, or <see cref="AssetKind.None"/> if unrecognized.</returns>
-    public static AssetKind InferAssetKind(string? pathOrUri)
-    {
-        if (string.IsNullOrWhiteSpace(pathOrUri))
-        {
-            return AssetKind.None;
-        }
-
-        ReadOnlySpan<char> extension = Path.GetExtension(pathOrUri.AsSpan());
-        if (extension.IsEmpty)
-        {
-            return AssetKind.None;
-        }
-
-        if (extension.Equals(".png", StringComparison.OrdinalIgnoreCase) ||
-            extension.Equals(".jpg", StringComparison.OrdinalIgnoreCase) ||
-            extension.Equals(".jpeg", StringComparison.OrdinalIgnoreCase) ||
-            extension.Equals(".tga", StringComparison.OrdinalIgnoreCase) ||
-            extension.Equals(".bmp", StringComparison.OrdinalIgnoreCase))
-        {
-            return AssetKind.Texture;
-        }
-
-        if (pathOrUri.EndsWith(".aiboulvl.json", StringComparison.OrdinalIgnoreCase) ||
-            extension.Equals(".aiboulvl", StringComparison.OrdinalIgnoreCase))
-        {
-            return AssetKind.Level;
-        }
-
-        if (extension.Equals(".aiboumat", StringComparison.OrdinalIgnoreCase) ||
-            extension.Equals(".json", StringComparison.OrdinalIgnoreCase))
-        {
-            return AssetKind.Material;
-        }
-
-        if (extension.Equals(".glb", StringComparison.OrdinalIgnoreCase) ||
-            extension.Equals(".gltf", StringComparison.OrdinalIgnoreCase) ||
-            extension.Equals(".vrm", StringComparison.OrdinalIgnoreCase) ||
-            extension.Equals(".pmx", StringComparison.OrdinalIgnoreCase))
-        {
-            return AssetKind.Model;
-        }
-
-        if (extension.Equals(".wav", StringComparison.OrdinalIgnoreCase) ||
-            extension.Equals(".ogg", StringComparison.OrdinalIgnoreCase))
-        {
-            return AssetKind.Audio;
-        }
-
-        return AssetKind.None;
-    }
+    public static AssetKind InferAssetKind(string? pathOrUri) =>
+        AssetTypeRegistry.Default.InferAssetKind(pathOrUri);
 
     /// <inheritdoc />
     public void DrainChanges(Action<AssetChange> onChange)
@@ -208,7 +166,7 @@ public sealed class FileSystemChangeSource : IChangeSource, IDisposable
             return;
         }
 
-        AssetKind kind = InferAssetKind(fullPath);
+        AssetKind kind = _assetTypes.InferAssetKind(fullPath);
         if (kind == AssetKind.None)
         {
             return;
