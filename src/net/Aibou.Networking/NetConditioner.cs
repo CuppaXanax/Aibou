@@ -6,10 +6,10 @@ namespace Aibou.Networking;
 public sealed class NetConditioner : IDisposable
 {
     private readonly DelayedPacket[] _slots;
-    private readonly float _packetLoss;
-    private readonly float _latencyMs;
-    private readonly float _jitterMs;
-    private readonly float _reorderChance;
+    private float _packetLoss;
+    private float _latencyMs;
+    private float _jitterMs;
+    private float _reorderChance;
     private ulong _rngState;
     private ulong _nextEnqueueOrder;
     private int _activeCount;
@@ -50,6 +50,20 @@ public sealed class NetConditioner : IDisposable
     /// Gets the total number of packets dropped by simulated loss or queue overflow.
     /// </summary>
     public long DroppedPacketCount { get; private set; }
+
+    /// <summary>
+    /// Updates the impairment parameters applied to subsequently enqueued packets without resetting the clock or PRNG state.
+    /// </summary>
+    /// <param name="options">The updated impairment configuration.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/>.</exception>
+    public void UpdateOptions(NetConditionerOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        _packetLoss = System.Math.Clamp(options.PacketLoss, 0f, 1f);
+        _latencyMs = System.Math.Max(0f, options.LatencyMs);
+        _jitterMs = System.Math.Max(0f, options.JitterMs);
+        _reorderChance = System.Math.Clamp(options.ReorderChance, 0f, 1f);
+    }
 
     /// <summary>
     /// Advances the internal conditioner clock by <paramref name="deltaTimeSeconds"/>.

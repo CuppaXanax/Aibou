@@ -107,6 +107,32 @@ internal sealed class NetComponentStore<T> : INetComponentStore where T : unmana
         }
     }
 
+    public long EstimatedMemoryBytes
+    {
+        get
+        {
+            long tSize = Unsafe.SizeOf<T>();
+            long total =
+                (_baselineValues.LongLength * tSize) +
+                (_baselineVersions.LongLength * sizeof(uint)) +
+                _currentSlot.LongLength +
+                (_currentVersion.LongLength * sizeof(uint)) +
+                (_nextVersion.LongLength * sizeof(uint)) +
+                (_lastRawValues.LongLength * tSize) +
+                _hasLastRaw.LongLength +
+                (_evictionFallbacks.LongLength * sizeof(long)) +
+                (_clientFieldKeys.LongLength * Unsafe.SizeOf<FieldOrderKey>());
+
+            for (int c = 0; c < _connBaselines.Length; c++)
+            {
+                total += _connBaselines[c].EstimatedMemoryBytes;
+                total += _connSentRefs[c].LongLength * Unsafe.SizeOf<SentBaselineRef>();
+            }
+
+            return total;
+        }
+    }
+
     public INetComponentStore CreateRuntimeInstance(
         int maxNetEntities,
         int maxConnections,
@@ -661,6 +687,11 @@ internal sealed class NetComponentStore<T> : INetComponentStore where T : unmana
             _versions = new uint[hashSize];
             Array.Fill(_keys, -1);
         }
+
+        public long EstimatedMemoryBytes =>
+            (_keys.LongLength * sizeof(int)) +
+            _slots.LongLength +
+            (_versions.LongLength * sizeof(uint));
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool TryGet(int key, out byte slot, out uint version)

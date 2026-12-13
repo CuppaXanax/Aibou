@@ -19,7 +19,7 @@ namespace Aibou.UnitTests;
 /// and deterministic <see cref="Fix64"/> RTS lockstep under 10% packet loss + jitter.
 /// </summary>
 [Collection("AllocationGate")]
-public sealed class NetworkingWave3Tests
+public sealed class NetSecurityAndLockstepTests
 {
     private struct RtsCommand : INetInputCommand<RtsCommand>, IEquatable<RtsCommand>
     {

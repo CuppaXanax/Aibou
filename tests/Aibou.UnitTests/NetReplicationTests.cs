@@ -15,7 +15,7 @@ namespace Aibou.UnitTests;
 /// dropped-tick immunity, dedicated-server purity, and steady-state zero-allocation verification.
 /// </summary>
 [Collection("AllocationGate")]
-public sealed class NetworkingWave1Tests
+public sealed class NetReplicationTests
 {
     [Fact]
     public void Bitstream_RandomWidths1To64_AndVarUInt_RoundTripExactly()

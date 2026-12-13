@@ -91,6 +91,37 @@ public sealed class PredictionController<TInput, TState>
     public long TotalReplayedTicks { get; private set; }
 
     /// <summary>
+    /// Gets the number of mispredictions detected since initialization or the last <see cref="ResetTelemetry"/> call.
+    /// </summary>
+    public long MispredictionCount { get; private set; }
+
+    /// <summary>
+    /// Gets the Euclidean position correction magnitude in meters from the most recent misprediction.
+    /// </summary>
+    public float LastCorrectionMagnitude { get; private set; }
+
+    /// <summary>
+    /// Gets the maximum Euclidean position correction magnitude in meters observed since initialization or the last <see cref="ResetTelemetry"/> call.
+    /// </summary>
+    public float MaxCorrectionMagnitude { get; private set; }
+
+    /// <summary>
+    /// Gets the cumulative sum of Euclidean position correction magnitudes in meters since initialization or the last <see cref="ResetTelemetry"/> call.
+    /// </summary>
+    public double TotalCorrectionMagnitude { get; private set; }
+
+    /// <summary>
+    /// Resets the prediction error telemetry counters (<see cref="MispredictionCount"/>, <see cref="LastCorrectionMagnitude"/>, <see cref="MaxCorrectionMagnitude"/>, and <see cref="TotalCorrectionMagnitude"/>) to zero without allocating.
+    /// </summary>
+    public void ResetTelemetry()
+    {
+        MispredictionCount = 0;
+        LastCorrectionMagnitude = 0f;
+        MaxCorrectionMagnitude = 0f;
+        TotalCorrectionMagnitude = 0.0;
+    }
+
+    /// <summary>
     /// Gets a value indicating whether the controller is currently replaying historical inputs during reconciliation.
     /// </summary>
     public bool IsResimulating { get; private set; }
@@ -132,6 +163,7 @@ public sealed class PredictionController<TInput, TState>
         VisualRotationError = Quaternion.Identity;
         ReconciliationCount = 0;
         TotalReplayedTicks = 0;
+        ResetTelemetry();
     }
 
     /// <summary>
@@ -212,6 +244,8 @@ public sealed class PredictionController<TInput, TState>
             _currentState = qServer;
             VisualPositionError = Vector3.Zero;
             VisualRotationError = Quaternion.Identity;
+            _simulation.AreStatesWithinTolerance(in previousCurrentState, in _currentState, out Vector3 snapDelta, out _);
+            RecordMispredictionTelemetry(snapDelta.Length());
             ReconciliationCount++;
             return true;
         }
@@ -270,6 +304,7 @@ public sealed class PredictionController<TInput, TState>
 
         // Compute visual error delta between the previously displayed state and the reconciled state.
         _simulation.AreStatesWithinTolerance(in previousCurrentState, in _currentState, out Vector3 posDelta, out Quaternion rotDelta);
+        RecordMispredictionTelemetry(posDelta.Length());
         Vector3 combinedPos = VisualPositionError + posDelta;
         if (combinedPos.Length() > TeleportSnapThresholdMeters)
         {
@@ -322,5 +357,18 @@ public sealed class PredictionController<TInput, TState>
         {
             VisualRotationError = Quaternion.Identity;
         }
+    }
+
+    private void RecordMispredictionTelemetry(float magnitude)
+    {
+        float safeMag = float.IsFinite(magnitude) && magnitude >= 0f ? magnitude : 0f;
+        MispredictionCount++;
+        LastCorrectionMagnitude = safeMag;
+        if (safeMag > MaxCorrectionMagnitude)
+        {
+            MaxCorrectionMagnitude = safeMag;
+        }
+
+        TotalCorrectionMagnitude += safeMag;
     }
 }

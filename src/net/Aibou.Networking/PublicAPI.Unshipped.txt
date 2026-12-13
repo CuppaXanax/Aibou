@@ -90,6 +90,7 @@ Aibou.Networking.NetConditioner.Enqueue(Aibou.Networking.NetConnectionId connect
 Aibou.Networking.NetConditioner.InFlightCount.get -> int
 Aibou.Networking.NetConditioner.NetConditioner(Aibou.Networking.NetConditionerOptions! options, int capacity = 2048) -> void
 Aibou.Networking.NetConditioner.TryDequeueReady(out Aibou.Networking.NetTransportEvent transportEvent) -> bool
+Aibou.Networking.NetConditioner.UpdateOptions(Aibou.Networking.NetConditionerOptions! options) -> void
 Aibou.Networking.NetConditionerOptions
 Aibou.Networking.NetConditionerOptions.IsActive.get -> bool
 Aibou.Networking.NetConditionerOptions.JitterMs.get -> float
@@ -337,12 +338,17 @@ Aibou.Networking.PredictionController<TInput, TState>.FixedDeltaTime.get -> floa
 Aibou.Networking.PredictionController<TInput, TState>.Initialize(Aibou.Networking.NetTick startTick, in TState initialState) -> void
 Aibou.Networking.PredictionController<TInput, TState>.IsResimulating.get -> bool
 Aibou.Networking.PredictionController<TInput, TState>.LastAuthoritativeTick.get -> Aibou.Networking.NetTick
+Aibou.Networking.PredictionController<TInput, TState>.LastCorrectionMagnitude.get -> float
+Aibou.Networking.PredictionController<TInput, TState>.MaxCorrectionMagnitude.get -> float
+Aibou.Networking.PredictionController<TInput, TState>.MispredictionCount.get -> long
 Aibou.Networking.PredictionController<TInput, TState>.PredictTick(Aibou.Networking.NetTick tick, in TInput input) -> TState
 Aibou.Networking.PredictionController<TInput, TState>.PredictionController(Aibou.Networking.IPredictedSimulation<TInput, TState>! simulation, float fixedDeltaTime, int capacity = 128) -> void
 Aibou.Networking.PredictionController<TInput, TState>.Reconcile(Aibou.Networking.NetTick serverTick, in TState serverState) -> bool
 Aibou.Networking.PredictionController<TInput, TState>.ReconciliationCount.get -> long
+Aibou.Networking.PredictionController<TInput, TState>.ResetTelemetry() -> void
 Aibou.Networking.PredictionController<TInput, TState>.TeleportSnapThresholdMeters.get -> float
 Aibou.Networking.PredictionController<TInput, TState>.TeleportSnapThresholdMeters.set -> void
+Aibou.Networking.PredictionController<TInput, TState>.TotalCorrectionMagnitude.get -> double
 Aibou.Networking.PredictionController<TInput, TState>.TotalReplayedTicks.get -> long
 Aibou.Networking.PredictionController<TInput, TState>.TryGetPredictedState(Aibou.Networking.NetTick tick, out TState state) -> bool
 Aibou.Networking.PredictionController<TInput, TState>.VisualPositionError.get -> System.Numerics.Vector3

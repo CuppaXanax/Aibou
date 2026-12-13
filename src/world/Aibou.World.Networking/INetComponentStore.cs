@@ -10,6 +10,7 @@ internal interface INetComponentStore
     int FieldCount { get; }
     ulong FullFieldMask { get; }
     long BaselineEvictionFallbackCount { get; }
+    long EstimatedMemoryBytes { get; }
 
     INetComponentStore CreateRuntimeInstance(
         int maxNetEntities,

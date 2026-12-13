@@ -18,6 +18,8 @@ internal sealed class SparseConnectionObjectTable
     public readonly byte[] ObjectState;
     public readonly int[] ObjectInFlightCount;
     public readonly uint[] LastRelevantFrame;
+    public readonly uint[] StateEnteredTick;
+    public readonly uint[] DirtySinceTick;
     public readonly ulong[] PendingDirtyMask;
     public readonly uint[] LastSeenVersion;
     public int Count;
@@ -43,11 +45,25 @@ internal sealed class SparseConnectionObjectTable
         ObjectState = new byte[capacity];
         ObjectInFlightCount = new int[capacity];
         LastRelevantFrame = new uint[capacity];
+        StateEnteredTick = new uint[capacity];
+        DirtySinceTick = new uint[capacity];
         PendingDirtyMask = new ulong[capacity * _componentCount];
         LastSeenVersion = new uint[capacity * _componentCount];
     }
 
     public int Capacity => _capacity;
+
+    public long EstimatedMemoryBytes =>
+        (_hashKeys.LongLength * sizeof(int)) +
+        (_hashDense.LongLength * sizeof(int)) +
+        (NetIndices.LongLength * sizeof(int)) +
+        ObjectState.LongLength +
+        (ObjectInFlightCount.LongLength * sizeof(int)) +
+        (LastRelevantFrame.LongLength * sizeof(uint)) +
+        (StateEnteredTick.LongLength * sizeof(uint)) +
+        (DirtySinceTick.LongLength * sizeof(uint)) +
+        (PendingDirtyMask.LongLength * sizeof(ulong)) +
+        (LastSeenVersion.LongLength * sizeof(uint));
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public int FindDenseIndex(int netIndex)
@@ -101,6 +117,8 @@ internal sealed class SparseConnectionObjectTable
         ObjectState[denseIdx] = 0;
         ObjectInFlightCount[denseIdx] = 0;
         LastRelevantFrame[denseIdx] = currentRelevantFrame;
+        StateEnteredTick[denseIdx] = 0;
+        DirtySinceTick[denseIdx] = 0;
         Array.Clear(PendingDirtyMask, denseIdx * _componentCount, _componentCount);
         Array.Clear(LastSeenVersion, denseIdx * _componentCount, _componentCount);
         InsertHash(netIndex, denseIdx);
@@ -160,6 +178,8 @@ internal sealed class SparseConnectionObjectTable
             ObjectState[denseIdx] = ObjectState[lastIdx];
             ObjectInFlightCount[denseIdx] = ObjectInFlightCount[lastIdx];
             LastRelevantFrame[denseIdx] = LastRelevantFrame[lastIdx];
+            StateEnteredTick[denseIdx] = StateEnteredTick[lastIdx];
+            DirtySinceTick[denseIdx] = DirtySinceTick[lastIdx];
             Array.Copy(PendingDirtyMask, lastIdx * _componentCount, PendingDirtyMask, denseIdx * _componentCount, _componentCount);
             Array.Copy(LastSeenVersion, lastIdx * _componentCount, LastSeenVersion, denseIdx * _componentCount, _componentCount);
             UpdateHash(movedKey, denseIdx);
@@ -168,6 +188,8 @@ internal sealed class SparseConnectionObjectTable
         ObjectState[lastIdx] = 0;
         ObjectInFlightCount[lastIdx] = 0;
         LastRelevantFrame[lastIdx] = 0;
+        StateEnteredTick[lastIdx] = 0;
+        DirtySinceTick[lastIdx] = 0;
         Array.Clear(PendingDirtyMask, lastIdx * _componentCount, _componentCount);
         Array.Clear(LastSeenVersion, lastIdx * _componentCount, _componentCount);
     }
@@ -193,6 +215,8 @@ internal sealed class SparseConnectionObjectTable
         Array.Clear(ObjectState, 0, Count);
         Array.Clear(ObjectInFlightCount, 0, Count);
         Array.Clear(LastRelevantFrame, 0, Count);
+        Array.Clear(StateEnteredTick, 0, Count);
+        Array.Clear(DirtySinceTick, 0, Count);
         Array.Clear(PendingDirtyMask, 0, Count * _componentCount);
         Array.Clear(LastSeenVersion, 0, Count * _componentCount);
         Count = 0;

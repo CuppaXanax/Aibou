@@ -23,7 +23,7 @@ namespace Aibou.UnitTests;
 /// <see cref="RenderPoseOffset"/> + <c>Aibou.Networking.Physics</c>, and 0 B steady-state allocations.
 /// </summary>
 [Collection("AllocationGate")]
-public sealed class NetworkingWave2Tests
+public sealed class NetPredictionAndPhysicsTests
 {
     private const float FixedDt = 1f / 60f;
     private const int TickRateHz = 60;

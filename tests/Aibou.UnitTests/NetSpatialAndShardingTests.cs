@@ -11,7 +11,7 @@ namespace Aibou.UnitTests;
 /// Unit and ADR-0010 exit tests for Networking Wave 4 (spatial interest, hysteresis, priority accumulator, sparse shared K-baselines, poll frequencies, threaded transport pump, and MMO multi-server sharding).
 /// </summary>
 [Collection("AllocationGate")]
-public sealed class NetworkingWave4Tests
+public sealed class NetSpatialAndShardingTests
 {
     private static NetComponentRegistry CreateTransformRegistry()
     {

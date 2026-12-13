@@ -224,6 +224,7 @@ public sealed class NetPriorityAccumulator
         private readonly int[] _keys;
         private readonly float[] _values;
         private int _count;
+        private int _evictionCursor;
 
         public readonly float[] ScratchScores;
 
@@ -330,18 +331,30 @@ public sealed class NetPriorityAccumulator
 
         private void EvictLowestPriority()
         {
+            const int MaxSamples = 16;
+            int len = _keys.Length;
             int lowestKey = -1;
             float lowestVal = float.PositiveInfinity;
-            for (int i = 0; i < _keys.Length; i++)
+            int sampled = 0;
+            int start = _evictionCursor & _hashMask;
+
+            for (int i = 0; i < len && sampled < MaxSamples; i++)
             {
-                int k = _keys[i];
-                if (k != -1 && _values[i] < lowestVal)
+                int slot = (start + i) & _hashMask;
+                int k = _keys[slot];
+                if (k != -1)
                 {
-                    lowestVal = _values[i];
-                    lowestKey = k;
+                    sampled++;
+                    float v = _values[slot];
+                    if (v < lowestVal)
+                    {
+                        lowestVal = v;
+                        lowestKey = k;
+                    }
                 }
             }
 
+            _evictionCursor = (start + MaxSamples) & _hashMask;
             if (lowestKey != -1)
             {
                 Remove(lowestKey);

@@ -12,6 +12,22 @@ public static class Program
         string? tracePath = traceIndex >= 0 ? args[traceIndex + 1] : null;
         if (tracePath is not null && !args.Contains("--anime-crowd") && !args.Contains("--eve-fleet"))
             throw new ArgumentException("--trace is supported with --anime-crowd and --eve-fleet.");
+        if (args.Contains("--netcode-prod"))
+        {
+            NetcodeProductionBenchmarkRunner.Run();
+            return;
+        }
+        if (args.Contains("--netcode-arena"))
+        {
+            int seconds = 5;
+            int idx = Array.IndexOf(args, "--netcode-arena");
+            if (idx >= 0 && idx + 1 < args.Length && int.TryParse(args[idx + 1], out int parsed) && parsed > 0)
+            {
+                seconds = parsed;
+            }
+            NetcodeProductionBenchmarkRunner.RunArenaSoak(seconds);
+            return;
+        }
         if (args.Contains("--netcode-scale"))
         {
             NetcodeScalingBenchmarkRunner.Run();

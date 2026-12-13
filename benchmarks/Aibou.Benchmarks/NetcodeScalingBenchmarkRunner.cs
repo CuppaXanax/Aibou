@@ -182,7 +182,7 @@ public static class NetcodeScalingBenchmarkRunner
         }
 
         long memAfter = ForceCollectAndMeasureBytes();
-        double memMb = Math.Max(0.0, (memAfter - memBefore) / (1024.0 * 1024.0));
+        double memMb = Math.Max(mgr.EstimatedPreallocatedMemoryBytes / (1024.0 * 1024.0), (memAfter - memBefore) / (1024.0 * 1024.0));
 
         // Warmup phase 1 (unbudgeted) so all initial in-scope entities complete WaitOnCreateAck -> Created.
         uint tick = 1;
@@ -860,7 +860,10 @@ public static class NetcodeScalingBenchmarkRunner
                     if (!reader.TryReadBits(1, out ulong compMask)) break;
                     if ((compMask & 1UL) != 0)
                     {
-                        if (!reader.TryReadBits(2, out ulong fieldMask)) break;
+                        if (!reader.TryReadBool(out bool hasValue)) break;
+                        if (!hasValue) continue;
+                        if (!reader.TryReadBits(2, out _)) break; // NetComponentStore incomingFieldMask
+                        if (!reader.TryReadBits(2, out ulong fieldMask)) break; // NetTransform3DSerializer delta mask
                         if ((fieldMask & 1UL) != 0) { reader.TryReadBits(20, out _); reader.TryReadBits(20, out _); reader.TryReadBits(20, out _); }
                         if ((fieldMask & 2UL) != 0) { reader.TryReadBits(32, out _); }
                     }
