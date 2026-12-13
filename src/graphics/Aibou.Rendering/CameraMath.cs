@@ -44,4 +44,28 @@ public static class CameraMath
         result.M43 = scaled.W;
         return result;
     }
+
+    /// <summary>
+    /// Computes the deterministic 16-sample Halton(2, 3) sub-pixel camera jitter offset in pixel units within <c>[-0.5, 0.5)</c>.
+    /// </summary>
+    /// <param name="frameIndex">Zero-based frame index; wraps deterministically every 16 frames.</param>
+    /// <returns>Sub-pixel offset in <c>[-0.5, 0.5)</c> along X and Y.</returns>
+    public static Vector2 ComputeHaltonJitter(ulong frameIndex)
+    {
+        uint sampleIndex = (uint)(frameIndex % 16UL) + 1u;
+        return new Vector2(Halton(sampleIndex, 2u) - 0.5f, Halton(sampleIndex, 3u) - 0.5f);
+    }
+
+    private static float Halton(uint index, uint radix)
+    {
+        float f = 1.0f;
+        float r = 0.0f;
+        while (index > 0u)
+        {
+            f /= radix;
+            r += f * (index % radix);
+            index /= radix;
+        }
+        return r;
+    }
 }

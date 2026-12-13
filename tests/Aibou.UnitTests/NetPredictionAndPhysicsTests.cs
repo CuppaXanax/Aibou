@@ -729,7 +729,7 @@ public sealed class NetPredictionAndPhysicsTests
             RunTick(t);
         }
 
-        AllocationGate.AssertZeroTotalAllocations(() =>
+        AllocationGate.AssertZeroAllocation(() =>
         {
             for (uint t = 33u; t <= 152u; t++)
             {

@@ -33,7 +33,7 @@ internal sealed class RetroPostPass(RendererOptions options, RenderScene scene) 
     /// <summary>Declares the full-resolution HDR source and persistent ping-pong targets.</summary>
     public void Setup(RenderGraphBuilder builder)
     {
-        _source = builder.FindTexture("HdrColor");
+        _source = PostProcessPass.FindHdrColor(builder, includeRetro: false);
         (_current, _previous) = builder.DeclareHistoryTexture("RetroColor",
             new RhiTextureDesc(options.RenderWidth, options.RenderHeight, RhiFormat.R16G16B16A16_Float,
                 RhiTextureUsage.CopyDst | RhiTextureUsage.ShaderResource, DebugName: "RetroColor"));

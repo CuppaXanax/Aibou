@@ -28,17 +28,39 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
     public string Name => "PostProcessPass";
     public RenderPassStage Stage => RenderPassStage.PostProcess;
 
+    /// <summary>
+    /// Resolves the latest HDR color texture produced by the active post-processing chain.
+    /// </summary>
+    internal static RenderGraphResourceId FindHdrColor(RenderGraphBuilder builder, bool includeRetro)
+    {
+        if (includeRetro)
+        {
+            var retro = builder.FindTexture("RetroGlow");
+            if (retro.IsValid) return retro;
+        }
+
+        var mb = builder.FindTexture("MotionBlurColor");
+        if (mb.IsValid) return mb;
+        var dof = builder.FindTexture("DofColor");
+        if (dof.IsValid) return dof;
+        var taa = builder.FindTexture("TaaHistory");
+        if (taa.IsValid) return taa;
+        var ssr = builder.FindTexture("SsrColor");
+        if (ssr.IsValid) return ssr;
+        return builder.FindTexture("HdrColor");
+    }
+
     public void Setup(RenderGraphBuilder builder)
     {
-        _hdrColor = builder.FindTexture("RetroGlow");
-        if (!_hdrColor.IsValid) _hdrColor = builder.FindTexture("HdrColor");
-        _backBuffer = options.EnableFxaa
-            ? builder.DeclareTransientTexture("LdrTarget", new RhiTextureDesc(options.RenderWidth,
-                options.RenderHeight, RhiFormat.R8G8B8A8_UNorm,
+        _hdrColor = FindHdrColor(builder, includeRetro: true);
+        bool usePostTarget = options.UseInternalResolution && !options.UseTemporalUpscaling;
+        _backBuffer = options.UseFxaaPass
+            ? builder.DeclareTransientTexture("LdrTarget", new RhiTextureDesc(options.PostWidth,
+                options.PostHeight, RhiFormat.R8G8B8A8_UNorm,
                 RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "LdrTarget"))
-            : options.UseInternalResolution
-            ? builder.DeclareTransientTexture("PostTarget", new RhiTextureDesc(options.RenderWidth,
-                options.RenderHeight, outputFormat, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource,
+            : usePostTarget
+            ? builder.DeclareTransientTexture("PostTarget", new RhiTextureDesc(options.PostWidth,
+                options.PostHeight, outputFormat, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource,
                 DebugName: "PostTarget"))
             : builder.FindTexture("BackBuffer");
         _bloomColor = builder.FindTexture("BloomTexture");
@@ -73,7 +95,7 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
             VertexShaderBytecode = postVs.Bytecode,
             PixelShaderBytecode = postPs.Bytecode,
             VertexLayout = [],
-            ColorTargetFormats = [renderer.Options.EnableFxaa ? RhiFormat.R8G8B8A8_UNorm : device.BackBufferFormat],
+            ColorTargetFormats = [renderer.Options.UseFxaaPass ? RhiFormat.R8G8B8A8_UNorm : device.BackBufferFormat],
             DepthMode = RhiDepthMode.Disabled,
             CullMode = RhiCullMode.None,
             BindingModel = RhiBindingModel.Post,
@@ -97,8 +119,8 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
         var cmd = ctx.CommandList;
         _mrtScratch[0] = backBuffer;
         cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1));
-        cmd.SetViewport(new RhiViewport(0, 0, ctx.Renderer.Options.RenderWidth, ctx.Renderer.Options.RenderHeight));
-        cmd.SetScissor(new RhiScissorRect(0, 0, (int)ctx.Renderer.Options.RenderWidth, (int)ctx.Renderer.Options.RenderHeight));
+        cmd.SetViewport(new RhiViewport(0, 0, ctx.Renderer.Options.PostWidth, ctx.Renderer.Options.PostHeight));
+        cmd.SetScissor(new RhiScissorRect(0, 0, (int)ctx.Renderer.Options.PostWidth, (int)ctx.Renderer.Options.PostHeight));
         cmd.SetPipeline(_postPipeline);
         cmd.SetTexture(0, hdrTarget);
         if (bloomTexture.IsValid) cmd.SetTexture(1, bloomTexture);

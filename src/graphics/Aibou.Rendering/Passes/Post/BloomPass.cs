@@ -35,12 +35,12 @@ internal sealed class BloomPass(RendererOptions options) : IRenderPass, IManaged
     /// <summary>Declares the HDR input and five transient pyramid textures.</summary>
     public void Setup(RenderGraphBuilder builder)
     {
-        _source = builder.FindTexture("HdrColor");
+        _source = PostProcessPass.FindHdrColor(builder, includeRetro: false);
         builder.UseTexture(_source, RhiResourceState.ShaderResource);
         for (int i = 0; i < Levels; i++)
         {
-            _widths[i] = System.Math.Max(1u, options.RenderWidth >> (i + 1));
-            _heights[i] = System.Math.Max(1u, options.RenderHeight >> (i + 1));
+            _widths[i] = System.Math.Max(1u, options.PostWidth >> (i + 1));
+            _heights[i] = System.Math.Max(1u, options.PostHeight >> (i + 1));
             _levels[i] = builder.DeclareTransientTexture(LevelNames[i],
                 new RhiTextureDesc(_widths[i], _heights[i], RhiFormat.R16G16B16A16_Float,
                     RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource,

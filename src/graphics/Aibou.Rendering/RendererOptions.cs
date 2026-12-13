@@ -36,6 +36,18 @@ public sealed class RendererOptions
     /// <summary>Gets the active 3D rendering height.</summary>
     public uint RenderHeight => UseInternalResolution ? InternalHeight : Height;
 
+    /// <summary>Gets whether TAA temporally upscales internal resolution directly to full output dimensions.</summary>
+    internal bool UseTemporalUpscaling => EnableTaa && UseInternalResolution && !EnableRetroPost;
+
+    /// <summary>Gets the active post-TAA HDR/LDR pass width.</summary>
+    internal uint PostWidth => UseTemporalUpscaling ? Width : RenderWidth;
+
+    /// <summary>Gets the active post-TAA HDR/LDR pass height.</summary>
+    internal uint PostHeight => UseTemporalUpscaling ? Height : RenderHeight;
+
+    /// <summary>Gets whether the display-space FXAA pass is scheduled (auto-skipped when TAA is active).</summary>
+    internal bool UseFxaaPass => EnableFxaa && !EnableTaa;
+
     /// <summary>
     /// Gets or sets the per-cascade shadow resolution in texels. The 2x2 cascade atlas has dimensions <c>2 * ShadowMapSize</c>.
     /// </summary>
@@ -110,6 +122,48 @@ public sealed class RendererOptions
 
     /// <summary>Enables the opt-in RGB555 dither and temporal history-feedback retro pass.</summary>
     public bool EnableRetroPost { get; set; }
+
+    /// <summary>Enables opt-in HDR temporal anti-aliasing and temporal upscaling.</summary>
+    public bool EnableTaa { get; set; }
+
+    /// <summary>Gets or sets the temporal history blend weight for TAA (clamped to <c>[0, 0.97]</c>).</summary>
+    public float TaaHistoryWeight { get; set; } = 0.9f;
+
+    /// <summary>Gets or sets the subtle contrast-adaptive sharpening strength applied after TAA resolve.</summary>
+    public float TaaSharpening { get; set; } = 0.15f;
+
+    /// <summary>Enables opt-in HDR screen-space reflections before TAA, depth of field, and bloom.</summary>
+    public bool EnableSsr { get; set; }
+
+    /// <summary>Gets or sets the screen-space reflection blend intensity.</summary>
+    public float SsrIntensity { get; set; } = 0.6f;
+
+    /// <summary>Gets or sets the maximum screen-space reflection raymarch distance in world units.</summary>
+    public float SsrMaxDistance { get; set; } = 32f;
+
+    /// <summary>Gets or sets the screen-space reflection depth thickness threshold in world units.</summary>
+    public float SsrThickness { get; set; } = 0.25f;
+
+    /// <summary>Enables opt-in per-object directional motion blur in HDR.</summary>
+    public bool EnableMotionBlur { get; set; }
+
+    /// <summary>Gets or sets the motion blur velocity scale multiplier.</summary>
+    public float MotionBlurIntensity { get; set; } = 0.5f;
+
+    /// <summary>Gets or sets the maximum motion blur sample radius in UV units.</summary>
+    public float MotionBlurMaxVelocity { get; set; } = 0.05f;
+
+    /// <summary>Enables opt-in thin-lens HDR bokeh depth of field.</summary>
+    public bool EnableDepthOfField { get; set; }
+
+    /// <summary>Gets or sets the depth-of-field focus plane distance in world units.</summary>
+    public float DofFocusDistance { get; set; } = 10f;
+
+    /// <summary>Gets or sets the depth-of-field focal range half-width in world units.</summary>
+    public float DofFocalRange { get; set; } = 6f;
+
+    /// <summary>Gets or sets the maximum depth-of-field bokeh disk radius in pixels.</summary>
+    public float DofMaxBlurRadius { get; set; } = 8f;
 
     /// <summary>
     /// Gets or sets the screen-space ink color.
@@ -217,6 +271,36 @@ public sealed class RendererOptions
     {
         EnableBloom = bloom;
         EnableFxaa = fxaa;
+        return this;
+    }
+
+    /// <summary>
+    /// Enables the full cinematic HDR post-processing suite (SSR, TAA, Bokeh Depth of Field, Per-Object Motion Blur, and Bloom)
+    /// with balanced filmic defaults and FXAA disabled in favor of TAA.
+    /// </summary>
+    /// <returns>This <see cref="RendererOptions"/> instance for chaining.</returns>
+    public RendererOptions UseCinematicPostPreset()
+    {
+        EnableSsr = true;
+        SsrIntensity = 0.6f;
+        SsrMaxDistance = 32f;
+        SsrThickness = 0.25f;
+
+        EnableTaa = true;
+        TaaHistoryWeight = 0.9f;
+        TaaSharpening = 0.15f;
+
+        EnableDepthOfField = true;
+        DofFocusDistance = 10f;
+        DofFocalRange = 6f;
+        DofMaxBlurRadius = 8f;
+
+        EnableMotionBlur = true;
+        MotionBlurIntensity = 0.5f;
+        MotionBlurMaxVelocity = 0.05f;
+
+        EnableBloom = true;
+        EnableFxaa = false;
         return this;
     }
 }

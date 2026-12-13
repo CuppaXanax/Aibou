@@ -33,9 +33,10 @@ internal sealed class FxaaPass(RendererOptions options, RhiFormat outputFormat) 
     public void Setup(RenderGraphBuilder builder)
     {
         _source = builder.FindTexture("LdrTarget");
-        _target = options.UseInternalResolution
-            ? builder.DeclareTransientTexture("PostTarget", new RhiTextureDesc(options.RenderWidth,
-                options.RenderHeight, outputFormat, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource,
+        bool usePostTarget = options.UseInternalResolution && !options.UseTemporalUpscaling;
+        _target = usePostTarget
+            ? builder.DeclareTransientTexture("PostTarget", new RhiTextureDesc(options.PostWidth,
+                options.PostHeight, outputFormat, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource,
                 DebugName: "PostTarget"))
             : builder.FindTexture("BackBuffer");
         builder.UseTexture(_source, RhiResourceState.ShaderResource);
@@ -88,8 +89,8 @@ internal sealed class FxaaPass(RendererOptions options, RhiFormat outputFormat) 
         var cmd = ctx.CommandList;
         _mrtScratch[0] = output;
         cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1));
-        cmd.SetViewport(new RhiViewport(0, 0, ctx.Renderer.Options.RenderWidth, ctx.Renderer.Options.RenderHeight));
-        cmd.SetScissor(new RhiScissorRect(0, 0, (int)ctx.Renderer.Options.RenderWidth, (int)ctx.Renderer.Options.RenderHeight));
+        cmd.SetViewport(new RhiViewport(0, 0, ctx.Renderer.Options.PostWidth, ctx.Renderer.Options.PostHeight));
+        cmd.SetScissor(new RhiScissorRect(0, 0, (int)ctx.Renderer.Options.PostWidth, (int)ctx.Renderer.Options.PostHeight));
         cmd.SetPipeline(_fxaaPipeline);
         cmd.SetTexture(0, ldr);
         var constants = new FxaaRootConstants

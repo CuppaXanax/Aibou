@@ -27,15 +27,23 @@ public struct CameraState
     public uint ViewportHeight;
     /// <summary>The jitter offset.</summary>
     public Vector2 JitterOffset;
+    /// <summary>The previous frame's jitter offset.</summary>
+    public Vector2 PreviousJitterOffset;
 
     /// <summary>The view matrix.</summary>
     public Matrix4x4 ViewMatrix;
-    /// <summary>The projection matrix.</summary>
+    /// <summary>The projection matrix (with sub-pixel jitter applied when enabled).</summary>
     public Matrix4x4 ProjectionMatrix;
-    /// <summary>The view projection matrix.</summary>
+    /// <summary>The unjittered projection matrix for motion vectors and depth reconstruction.</summary>
+    public Matrix4x4 UnjitteredProjectionMatrix;
+    /// <summary>The view projection matrix (with sub-pixel jitter applied when enabled).</summary>
     public Matrix4x4 ViewProjectionMatrix;
+    /// <summary>The unjittered view projection matrix.</summary>
+    public Matrix4x4 UnjitteredViewProjectionMatrix;
     /// <summary>The previous view projection matrix.</summary>
     public Matrix4x4 PreviousViewProjectionMatrix;
+    /// <summary>The previous unjittered view projection matrix.</summary>
+    public Matrix4x4 PreviousUnjitteredViewProjectionMatrix;
 
     /// <summary>Creates default.</summary>
     public static CameraState CreateDefault(uint width = 1280, uint height = 720) => new()
@@ -56,17 +64,23 @@ public struct CameraState
         PreviousViewProjectionMatrix = ViewProjectionMatrix == default
             ? Matrix4x4.Identity
             : ViewProjectionMatrix;
+        PreviousUnjitteredViewProjectionMatrix = UnjitteredViewProjectionMatrix == default
+            ? Matrix4x4.Identity
+            : UnjitteredViewProjectionMatrix;
+        PreviousJitterOffset = JitterOffset;
 
         float aspect = ViewportHeight > 0 ? (float)ViewportWidth / ViewportHeight : 16f / 9f;
         ViewMatrix = Matrix4x4.CreateLookAt(Position, Target, Up);
-        ProjectionMatrix = Matrix4x4.CreatePerspectiveFieldOfView(FovYRadians, aspect, NearPlane, FarPlane);
+        UnjitteredProjectionMatrix = Matrix4x4.CreatePerspectiveFieldOfView(FovYRadians, aspect, NearPlane, FarPlane);
+        UnjitteredViewProjectionMatrix = ViewMatrix * UnjitteredProjectionMatrix;
+        ProjectionMatrix = UnjitteredProjectionMatrix;
 
         if (enableJitter && ViewportWidth > 0 && ViewportHeight > 0)
         {
-            // Halton(2,3) 8-sample sub-pixel jitter for temporal rendering readiness
-            uint idx = (uint)(frameIndex & 7);
-            float jx = ((idx * 0.5f) % 1.0f - 0.5f) / ViewportWidth;
-            float jy = ((idx * 0.333333f) % 1.0f - 0.5f) / ViewportHeight;
+            // Deterministic 16-sample Halton(2,3) sub-pixel jitter for temporal anti-aliasing and upscaling.
+            Vector2 halton = CameraMath.ComputeHaltonJitter(frameIndex);
+            float jx = halton.X / ViewportWidth;
+            float jy = halton.Y / ViewportHeight;
             JitterOffset = new Vector2(jx, jy);
             ProjectionMatrix.M31 += jx * 2f;
             ProjectionMatrix.M32 += jy * 2f;
@@ -80,6 +94,10 @@ public struct CameraState
         if (PreviousViewProjectionMatrix == Matrix4x4.Identity)
         {
             PreviousViewProjectionMatrix = ViewProjectionMatrix;
+        }
+        if (PreviousUnjitteredViewProjectionMatrix == Matrix4x4.Identity)
+        {
+            PreviousUnjitteredViewProjectionMatrix = UnjitteredViewProjectionMatrix;
         }
     }
 }

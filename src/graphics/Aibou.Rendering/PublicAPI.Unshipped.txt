@@ -7,9 +7,13 @@ Aibou.Rendering.CameraState.FovYRadians -> float
 Aibou.Rendering.CameraState.JitterOffset -> System.Numerics.Vector2
 Aibou.Rendering.CameraState.NearPlane -> float
 Aibou.Rendering.CameraState.Position -> System.Numerics.Vector3
+Aibou.Rendering.CameraState.PreviousJitterOffset -> System.Numerics.Vector2
+Aibou.Rendering.CameraState.PreviousUnjitteredViewProjectionMatrix -> System.Numerics.Matrix4x4
 Aibou.Rendering.CameraState.PreviousViewProjectionMatrix -> System.Numerics.Matrix4x4
 Aibou.Rendering.CameraState.ProjectionMatrix -> System.Numerics.Matrix4x4
 Aibou.Rendering.CameraState.Target -> System.Numerics.Vector3
+Aibou.Rendering.CameraState.UnjitteredProjectionMatrix -> System.Numerics.Matrix4x4
+Aibou.Rendering.CameraState.UnjitteredViewProjectionMatrix -> System.Numerics.Matrix4x4
 Aibou.Rendering.CameraState.Up -> System.Numerics.Vector3
 Aibou.Rendering.CameraState.UpdateMatrices(ulong frameIndex, bool enableJitter) -> void
 Aibou.Rendering.CameraState.ViewMatrix -> System.Numerics.Matrix4x4
@@ -361,6 +365,35 @@ Aibou.Rendering.RendererOptions.UseDefault3DPasses.set -> void
 Aibou.Rendering.RendererOptions.UseGlobalIllumination(bool enabled = true) -> Aibou.Rendering.RendererOptions!
 Aibou.Rendering.RendererOptions.UseInternalResolution.get -> bool
 Aibou.Rendering.RendererOptions.UsePostProcessing(bool bloom = true, bool fxaa = true) -> Aibou.Rendering.RendererOptions!
+Aibou.Rendering.RendererOptions.UseCinematicPostPreset() -> Aibou.Rendering.RendererOptions!
+Aibou.Rendering.RendererOptions.EnableTaa.get -> bool
+Aibou.Rendering.RendererOptions.EnableTaa.set -> void
+Aibou.Rendering.RendererOptions.TaaHistoryWeight.get -> float
+Aibou.Rendering.RendererOptions.TaaHistoryWeight.set -> void
+Aibou.Rendering.RendererOptions.TaaSharpening.get -> float
+Aibou.Rendering.RendererOptions.TaaSharpening.set -> void
+Aibou.Rendering.RendererOptions.EnableSsr.get -> bool
+Aibou.Rendering.RendererOptions.EnableSsr.set -> void
+Aibou.Rendering.RendererOptions.SsrIntensity.get -> float
+Aibou.Rendering.RendererOptions.SsrIntensity.set -> void
+Aibou.Rendering.RendererOptions.SsrMaxDistance.get -> float
+Aibou.Rendering.RendererOptions.SsrMaxDistance.set -> void
+Aibou.Rendering.RendererOptions.SsrThickness.get -> float
+Aibou.Rendering.RendererOptions.SsrThickness.set -> void
+Aibou.Rendering.RendererOptions.EnableMotionBlur.get -> bool
+Aibou.Rendering.RendererOptions.EnableMotionBlur.set -> void
+Aibou.Rendering.RendererOptions.MotionBlurIntensity.get -> float
+Aibou.Rendering.RendererOptions.MotionBlurIntensity.set -> void
+Aibou.Rendering.RendererOptions.MotionBlurMaxVelocity.get -> float
+Aibou.Rendering.RendererOptions.MotionBlurMaxVelocity.set -> void
+Aibou.Rendering.RendererOptions.EnableDepthOfField.get -> bool
+Aibou.Rendering.RendererOptions.EnableDepthOfField.set -> void
+Aibou.Rendering.RendererOptions.DofFocusDistance.get -> float
+Aibou.Rendering.RendererOptions.DofFocusDistance.set -> void
+Aibou.Rendering.RendererOptions.DofFocalRange.get -> float
+Aibou.Rendering.RendererOptions.DofFocalRange.set -> void
+Aibou.Rendering.RendererOptions.DofMaxBlurRadius.get -> float
+Aibou.Rendering.RendererOptions.DofMaxBlurRadius.set -> void
 Aibou.Rendering.RendererOptions.UseRetroPipeline(uint internalWidth = 320, uint internalHeight = 240) -> Aibou.Rendering.RendererOptions!
 Aibou.Rendering.RendererOptions.UseStylizedNpr(bool screenSpaceOutlines = false) -> Aibou.Rendering.RendererOptions!
 Aibou.Rendering.RendererOptions.Width.get -> uint
@@ -886,6 +919,7 @@ readonly Aibou.Rendering.Shaders.ShaderVariantKey.Pass -> Aibou.Rendering.Shader
 readonly Aibou.Rendering.Shaders.ShaderVariantKey.Permutation -> Aibou.Rendering.Shaders.ShaderPermutationKey
 readonly Aibou.Rendering.Shaders.ShaderVariantKey.ShaderId -> ushort
 readonly Aibou.Rendering.Shaders.ShaderVariantKey.Stage -> Aibou.Rhi.ShaderStage
+static Aibou.Rendering.CameraMath.ComputeHaltonJitter(ulong frameIndex) -> System.Numerics.Vector2
 static Aibou.Rendering.CameraMath.CreateObliqueProjection(in System.Numerics.Matrix4x4 proj, System.Numerics.Vector4 viewSpaceClipPlane) -> System.Numerics.Matrix4x4
 static Aibou.Rendering.CameraState.CreateDefault(uint width = 1280, uint height = 720) -> Aibou.Rendering.CameraState
 static Aibou.Rendering.DirectionalLight.CreateDefault() -> Aibou.Rendering.DirectionalLight

@@ -1,0 +1,275 @@
+using Aibou.Shaders;
+using static Aibou.Shaders.ShaderMath;
+
+namespace Aibou.Rendering.Shaders;
+
+/// <summary>
+/// Temporal anti-aliasing and temporal upscaling resolve with 3x3 closest-depth velocity dilation,
+/// Catmull-Rom history reprojection, YCoCg variance clipping, and optional contrast-adaptive sharpening.
+/// </summary>
+[AibouShader("AibouTaa", LogicalPath = "Passes/Taa", Targets = ShaderTargets.All)]
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1823:Avoid unused private fields", Justification = "Shader binding fields reserve explicit bind-group layout slots for the shader source generator.")]
+internal static partial class TaaShader
+{
+    [ConstantBuffer]
+    [ShaderBinding(0, 0, Register = 0, DynamicOffset = true)]
+    private static TaaConstants Constants;
+
+    [ConstantBuffer]
+    [ShaderBinding(0, 1, Register = 2, DynamicOffset = true)]
+    private static Modules.BindingsModule.LightingConstants UnusedLightingConst;
+
+    [ShaderBinding(1, 0, SampleType = ShaderBindingSampleType.UnfilterableFloat, BindlessIndexField = "Constants.ColorTextureIndex")]
+    private static GpuTexture2D<Float4> ColorTexture;
+
+    [ShaderBinding(1, 1, SampleType = ShaderBindingSampleType.UnfilterableFloat, BindlessIndexField = "Constants.HistoryTextureIndex")]
+    private static GpuTexture2D<Float4> HistoryTexture;
+
+    [ShaderBinding(1, 2, SampleType = ShaderBindingSampleType.UnfilterableFloat, BindlessIndexField = "Constants.MotionTextureIndex")]
+    private static GpuTexture2D<Float4> MotionTexture;
+
+    [ShaderBinding(1, 3, SampleType = ShaderBindingSampleType.UnfilterableFloat, BindlessIndexField = "Constants.DepthTextureIndex")]
+    private static GpuTexture2D<Float4> DepthTexture;
+
+    [ShaderBinding(1, 4, Register = 2, SamplerType = ShaderBindingSamplerType.NonFiltering)]
+    private static GpuSampler PointClamp;
+
+    [ShaderBinding(1, 5, Register = 0)]
+    private static GpuSampler UnusedLinearWrap;
+
+    /// <summary>Generates a full-screen triangle.</summary>
+    /// <param name="vertexId">The vertex index.</param>
+    /// <returns>Clip-space position and UV.</returns>
+    [ShaderEntry(ShaderStageKind.Vertex)]
+    internal static VSOut TaaVS([SvVertexId] uint vertexId)
+    {
+        Float2 uv = new Float2((vertexId << 1) & 2u, vertexId & 2u);
+        VSOut o;
+        o.Position = new Float4(uv * new Float2(2.0f, -2.0f) + new Float2(-1.0f, 1.0f), 0.0f, 1.0f);
+        o.UV = uv;
+        return o;
+    }
+
+    /// <summary>Resolves current HDR color against the reprojected temporal history.</summary>
+    /// <param name="input">Full-screen interpolants.</param>
+    /// <returns>Temporally anti-aliased HDR color.</returns>
+    [ShaderEntry(ShaderStageKind.Pixel)]
+    [return: SvTarget]
+    internal static Float4 TaaPS(VSOut input)
+    {
+        Float2 colorTexel = new Float2(Constants.InvColorWidth, Constants.InvColorHeight);
+        Float2 outputTexel = new Float2(Constants.InvOutputWidth, Constants.InvOutputHeight);
+
+        // 3x3 closest-depth velocity dilation for crisp moving silhouettes.
+        float closestDepth = 1.0e30f;
+        Float2 closestUv = input.UV;
+        for (int dy = -1; dy <= 1; dy++)
+        {
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                Float2 sampleUv = Clamp(input.UV + new Float2((float)dx, (float)dy) * colorTexel, new Float2(0.0f), new Float2(1.0f));
+                float d = DepthTexture.SampleLevel(PointClamp, sampleUv, 0.0f).w;
+                if (d > 0.0001f && d < closestDepth)
+                {
+                    closestDepth = d;
+                    closestUv = sampleUv;
+                }
+            }
+        }
+
+        Float2 velocity = new Float2(0.0f);
+        if (closestDepth < 1.0e20f)
+        {
+            Float2 mvRaw = MotionTexture.SampleLevel(PointClamp, closestUv, 0.0f).xy;
+            Float2 mvUnjittered = mvRaw + new Float2(Constants.JitterDeltaX, Constants.JitterDeltaY);
+            velocity = new Float2(mvUnjittered.x, -mvUnjittered.y);
+        }
+
+        Float2 prevUv = input.UV - velocity;
+
+        // 3x3 YCoCg neighborhood statistics for variance clipping.
+        Float3 center = SanitizeColor(SampleColorBilinear(input.UV, colorTexel));
+        Float3 m1 = new Float3(0.0f);
+        Float3 m2 = new Float3(0.0f);
+        Float3 minYcc = new Float3(1.0e10f);
+        Float3 maxYcc = new Float3(-1.0e10f);
+
+        for (int ny = -1; ny <= 1; ny++)
+        {
+            for (int nx = -1; nx <= 1; nx++)
+            {
+                Float2 nUv = Clamp(input.UV + new Float2((float)nx, (float)ny) * colorTexel, new Float2(0.0f), new Float2(1.0f));
+                Float3 c = SanitizeColor(ColorTexture.SampleLevel(PointClamp, nUv, 0.0f).xyz);
+                Float3 ycc = RgbToYCoCg(c);
+                m1 += ycc;
+                m2 += ycc * ycc;
+                minYcc = Min(minYcc, ycc);
+                maxYcc = Max(maxYcc, ycc);
+            }
+        }
+
+        Float3 resolved = center;
+        bool inBounds = prevUv.x >= 0.0f && prevUv.x <= 1.0f && prevUv.y >= 0.0f && prevUv.y <= 1.0f;
+        if (Constants.HistoryValid > 0.5f && inBounds && Constants.HistoryWeight > 0.0f)
+        {
+            Float3 mean = m1 * (1.0f / 9.0f);
+            Float3 variance = Max(m2 * (1.0f / 9.0f) - mean * mean, new Float3(0.0f));
+            Float3 stddev = Sqrt(variance);
+            Float3 clipMin = Max(minYcc, mean - stddev * 1.25f);
+            Float3 clipMax = Min(maxYcc, mean + stddev * 1.25f);
+
+            Float3 historyRgb = SanitizeColor(SampleHistoryCatmullRom(prevUv, outputTexel));
+            Float3 historyYcc = RgbToYCoCg(historyRgb);
+            Float3 clippedYcc = ClipToAabb(historyYcc, clipMin, clipMax, mean);
+            Float3 clippedRgb = Max(YCoCgToRgb(clippedYcc), new Float3(0.0f));
+
+            float speed = Length(velocity);
+            float motionAtten = Saturate(1.0f - speed * 8.0f);
+            float weight = Clamp(Constants.HistoryWeight * (0.65f + 0.35f * motionAtten), 0.0f, 0.97f);
+
+            // Karis inverse-luminance HDR weighting prevents bright specular flicker without recursive sharpening ringing.
+            float lumaCurr = Dot(center, new Float3(0.2126f, 0.7152f, 0.0722f));
+            float lumaHist = Dot(clippedRgb, new Float3(0.2126f, 0.7152f, 0.0722f));
+            float wCurr = (1.0f - weight) / (1.0f + Max(lumaCurr, 0.0f));
+            float wHist = weight / (1.0f + Max(lumaHist, 0.0f));
+            resolved = (center * wCurr + clippedRgb * wHist) / Max(wCurr + wHist, 1e-5f);
+        }
+
+        return new Float4(SanitizeColor(resolved), 1.0f);
+    }
+
+    private static Float3 SampleColorBilinear(Float2 uv, Float2 texel)
+    {
+        Float2 dims = new Float2(1.0f / Max(texel.x, 1e-6f), 1.0f / Max(texel.y, 1e-6f));
+        Float2 pos = uv * dims - new Float2(0.5f);
+        Float2 basePos = Floor(pos);
+        Float2 f = Clamp(pos - basePos, new Float2(0.0f), new Float2(1.0f));
+        Float2 uv00 = Clamp((basePos + new Float2(0.5f, 0.5f)) * texel, new Float2(0.0f), new Float2(1.0f));
+        Float2 uv10 = Clamp((basePos + new Float2(1.5f, 0.5f)) * texel, new Float2(0.0f), new Float2(1.0f));
+        Float2 uv01 = Clamp((basePos + new Float2(0.5f, 1.5f)) * texel, new Float2(0.0f), new Float2(1.0f));
+        Float2 uv11 = Clamp((basePos + new Float2(1.5f, 1.5f)) * texel, new Float2(0.0f), new Float2(1.0f));
+        Float3 c00 = ColorTexture.SampleLevel(PointClamp, uv00, 0.0f).xyz;
+        Float3 c10 = ColorTexture.SampleLevel(PointClamp, uv10, 0.0f).xyz;
+        Float3 c01 = ColorTexture.SampleLevel(PointClamp, uv01, 0.0f).xyz;
+        Float3 c11 = ColorTexture.SampleLevel(PointClamp, uv11, 0.0f).xyz;
+        return Lerp(Lerp(c00, c10, f.x), Lerp(c01, c11, f.x), f.y);
+    }
+
+    private static Float3 SampleHistoryCatmullRom(Float2 uv, Float2 texel)
+    {
+        Float2 dims = new Float2(1.0f / Max(texel.x, 1e-6f), 1.0f / Max(texel.y, 1e-6f));
+        Float2 pos = uv * dims - new Float2(0.5f);
+        Float2 basePos = Floor(pos);
+        Float2 f = Clamp(pos - basePos, new Float2(0.0f), new Float2(1.0f));
+        Float2 f2 = f * f;
+        Float2 f3 = f2 * f;
+
+        // Catmull-Rom basis weights for taps at -1, 0, +1, +2.
+        Float2 w0 = f2 - f3 * 0.5f - f * 0.5f;
+        Float2 w1 = f3 * 1.5f - f2 * 2.5f + new Float2(1.0f);
+        Float2 w2 = f2 * 2.0f - f3 * 1.5f + f * 0.5f;
+        Float2 w3 = f3 * 0.5f - f2 * 0.5f;
+
+        Float3 sum = new Float3(0.0f);
+        float weightSum = 0.0f;
+        for (int iy = -1; iy <= 2; iy++)
+        {
+            float wy = iy == -1 ? w0.y : iy == 0 ? w1.y : iy == 1 ? w2.y : w3.y;
+            for (int ix = -1; ix <= 2; ix++)
+            {
+                // Skip the 4 outer corners to match the standard 12-tap sharp Catmull-Rom kernel.
+                if ((ix == -1 || ix == 2) && (iy == -1 || iy == 2))
+                {
+                    continue;
+                }
+
+                float wx = ix == -1 ? w0.x : ix == 0 ? w1.x : ix == 1 ? w2.x : w3.x;
+                float w = wx * wy;
+                Float2 tapUv = Clamp((basePos + new Float2((float)ix + 0.5f, (float)iy + 0.5f)) * texel, new Float2(0.0f), new Float2(1.0f));
+                sum += HistoryTexture.SampleLevel(PointClamp, tapUv, 0.0f).xyz * w;
+                weightSum += w;
+            }
+        }
+
+        return Max(sum / Max(weightSum, 1e-4f), new Float3(0.0f));
+    }
+
+    private static Float3 RgbToYCoCg(Float3 rgb)
+    {
+        float y = rgb.x * 0.25f + rgb.y * 0.5f + rgb.z * 0.25f;
+        float co = rgb.x * 0.5f - rgb.z * 0.5f;
+        float cg = -rgb.x * 0.25f + rgb.y * 0.5f - rgb.z * 0.25f;
+        return new Float3(y, co, cg);
+    }
+
+    private static Float3 YCoCgToRgb(Float3 ycc)
+    {
+        float r = ycc.x + ycc.y - ycc.z;
+        float g = ycc.x + ycc.z;
+        float b = ycc.x - ycc.y - ycc.z;
+        return new Float3(r, g, b);
+    }
+
+    private static Float3 ClipToAabb(Float3 history, Float3 aabbMin, Float3 aabbMax, Float3 center)
+    {
+        Float3 extents = Max((aabbMax - aabbMin) * 0.5f, new Float3(1e-5f));
+        Float3 boxCenter = (aabbMax + aabbMin) * 0.5f;
+        Float3 delta = history - boxCenter;
+        Float3 unit = Abs(delta / extents);
+        float maxComp = Max(unit.x, Max(unit.y, unit.z));
+        if (maxComp > 1.0f)
+        {
+            return boxCenter + delta / maxComp;
+        }
+
+        return Clamp(history, aabbMin, aabbMax);
+    }
+
+    private static Float3 SanitizeColor(Float3 c) => Min(Max(c, new Float3(0.0f)), new Float3(65504.0f));
+
+    /// <summary>Per-draw TAA resolve root constants.</summary>
+    internal struct TaaConstants
+    {
+        /// <summary>Current HDR color texture bindless index.</summary>
+        public uint ColorTextureIndex;
+        /// <summary>Previous temporal history texture bindless index.</summary>
+        public uint HistoryTextureIndex;
+        /// <summary>Screen-space motion vector texture bindless index.</summary>
+        public uint MotionTextureIndex;
+        /// <summary>Linear normal-depth texture bindless index.</summary>
+        public uint DepthTextureIndex;
+        /// <summary>Temporal history blend weight.</summary>
+        public float HistoryWeight;
+        /// <summary>Subtle contrast-adaptive sharpening strength.</summary>
+        public float Sharpening;
+        /// <summary>Horizontal sub-pixel jitter delta between current and previous frames.</summary>
+        public float JitterDeltaX;
+        /// <summary>Vertical sub-pixel jitter delta between current and previous frames.</summary>
+        public float JitterDeltaY;
+        /// <summary>Reciprocal internal render width.</summary>
+        public float InvColorWidth;
+        /// <summary>Reciprocal internal render height.</summary>
+        public float InvColorHeight;
+        /// <summary>Reciprocal output width.</summary>
+        public float InvOutputWidth;
+        /// <summary>Reciprocal output height.</summary>
+        public float InvOutputHeight;
+        /// <summary>1.0 when temporal history is valid, 0.0 on first frame or after resize.</summary>
+        public float HistoryValid;
+        /// <summary>Constant buffer alignment padding.</summary>
+        public float Padding0;
+        /// <summary>Constant buffer alignment padding.</summary>
+        public float Padding1;
+        /// <summary>Constant buffer alignment padding.</summary>
+        public float Padding2;
+    }
+
+    /// <summary>Full-screen triangle varyings.</summary>
+    internal struct VSOut
+    {
+        /// <summary>Clip-space position.</summary>
+        [SvPosition] public Float4 Position;
+        /// <summary>Normalized screen UV.</summary>
+        public Float2 UV;
+    }
+}

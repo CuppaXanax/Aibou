@@ -181,6 +181,10 @@ public sealed class RendererSubsystem : IEngineSubsystem
             _renderGraph.AddPass(new IndirectCompositePass(_options));
             _renderGraph.AddPass(new EdgeOutlinePass());
             _renderGraph.AddPass(new TransparentForwardPass(_options));
+            if (_options.EnableSsr) _renderGraph.AddPass(new SsrPass(_options));
+            if (_options.EnableTaa) _renderGraph.AddPass(new TaaPass(_options));
+            if (_options.EnableDepthOfField) _renderGraph.AddPass(new DepthOfFieldPass(_options));
+            if (_options.EnableMotionBlur) _renderGraph.AddPass(new MotionBlurPass(_options));
             if (_options.EnableBloom) _renderGraph.AddPass(new BloomPass(_options));
             if (_options.EnableRetroPost)
             {
@@ -188,8 +192,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
                 _renderGraph.AddPass(new RetroFeedbackHistoryPass(Scene));
             }
             _renderGraph.AddPass(new PostProcessPass(_options, _device.BackBufferFormat));
-            if (_options.EnableFxaa) _renderGraph.AddPass(new FxaaPass(_options, _device.BackBufferFormat));
-            if (_options.UseInternalResolution)
+            if (_options.UseFxaaPass) _renderGraph.AddPass(new FxaaPass(_options, _device.BackBufferFormat));
+            if (_options.UseInternalResolution && !_options.UseTemporalUpscaling)
             {
                 var upscalePass = new IntegerUpscalePass(_device, "PostTarget",
                     _options.RenderWidth, _options.RenderHeight, _compiler,
@@ -231,7 +235,10 @@ public sealed class RendererSubsystem : IEngineSubsystem
         Scene.Camera.ViewportHeight = _options.RenderHeight;
         _renderGraph.ClearTransientPool();
         foreach (var pass in _renderGraph.Passes)
+        {
             if (pass is RetroPostPass retro) retro.ResetHistory();
+            else if (pass is TaaPass taa) taa.ResetHistory();
+        }
         _device.ResizeSwapChain(width, height);
         _lightingBuilder.IblDirty = true;
         _giFrameCount = 0;
@@ -331,7 +338,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
             }
         }
 
-        Scene.Camera.UpdateMatrices(context.FrameIndex, _options.EnableTemporalJitter);
+        Scene.Camera.UpdateMatrices(context.FrameIndex, _options.EnableTemporalJitter || _options.EnableTaa);
 
         if (_options.UseDefault3DPasses)
         {
