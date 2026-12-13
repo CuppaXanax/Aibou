@@ -436,3 +436,23 @@ static readonly Aibou.Physics.Physics2DTriggerSystem.TriggerExit -> Aibou.World.
 static readonly Aibou.Physics.Physics3DTriggerSystem.TriggerEnter -> Aibou.World.SignalId
 static readonly Aibou.Physics.Physics3DTriggerSystem.TriggerExit -> Aibou.World.SignalId
 static readonly Aibou.Physics.PhysicsCharacterHandle.Invalid -> Aibou.Physics.PhysicsCharacterHandle
+Aibou.Physics.IPhysicsWorld3D.SetJointDrive(Aibou.Physics.PhysicsConstraintHandle constraint, in Aibou.Physics.JointDrive drive) -> void
+Aibou.Physics.IPhysicsWorld3D.SetJointDrives(System.ReadOnlySpan<Aibou.Physics.PhysicsConstraintHandle> constraints, System.ReadOnlySpan<Aibou.Physics.JointDrive> drives) -> void
+Aibou.Physics.JointDrive
+Aibou.Physics.JointDrive.Damping.get -> float
+Aibou.Physics.JointDrive.Damping.init -> void
+Aibou.Physics.JointDrive.JointDrive() -> void
+Aibou.Physics.JointDrive.JointDrive(System.Numerics.Quaternion TargetLocal, float Stiffness, float Damping, float MaxTorque, Aibou.Physics.JointDriveMode Mode) -> void
+Aibou.Physics.JointDrive.MaxTorque.get -> float
+Aibou.Physics.JointDrive.MaxTorque.init -> void
+Aibou.Physics.JointDrive.Mode.get -> Aibou.Physics.JointDriveMode
+Aibou.Physics.JointDrive.Mode.init -> void
+Aibou.Physics.JointDrive.Stiffness.get -> float
+Aibou.Physics.JointDrive.Stiffness.init -> void
+Aibou.Physics.JointDrive.TargetLocal.get -> System.Numerics.Quaternion
+Aibou.Physics.JointDrive.TargetLocal.init -> void
+static Aibou.Physics.JointDrive.Disabled.get -> Aibou.Physics.JointDrive
+Aibou.Physics.JointDriveMode
+Aibou.Physics.JointDriveMode.Off = 0 -> Aibou.Physics.JointDriveMode
+Aibou.Physics.JointDriveMode.Position = 1 -> Aibou.Physics.JointDriveMode
+Aibou.Physics.JointDriveMode.Velocity = 2 -> Aibou.Physics.JointDriveMode

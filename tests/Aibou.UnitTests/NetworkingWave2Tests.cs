@@ -1291,6 +1291,8 @@ public sealed class NetworkingWave2Tests
         public PhysicsConstraintHandle CreateHingeConstraint(in HingeConstraint3DDesc desc) => PhysicsConstraintHandle.Invalid;
         public PhysicsConstraintHandle CreatePointConstraint(in PointConstraint3DDesc desc) => PhysicsConstraintHandle.Invalid;
         public PhysicsConstraintHandle CreateSwingTwistConstraint(in SwingTwistConstraint3DDesc desc) => PhysicsConstraintHandle.Invalid;
+        public void SetJointDrive(PhysicsConstraintHandle constraint, in JointDrive drive) { }
+        public void SetJointDrives(ReadOnlySpan<PhysicsConstraintHandle> constraints, ReadOnlySpan<JointDrive> drives) { }
         public void DestroyConstraint(PhysicsConstraintHandle handle) { }
         public bool TryDequeueContactEvent(out ContactEvent3D contactEvent) { contactEvent = default; return false; }
         public void DrainContactEvents() { }

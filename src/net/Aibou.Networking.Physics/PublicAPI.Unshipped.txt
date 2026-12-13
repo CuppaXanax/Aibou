@@ -62,3 +62,106 @@ static Aibou.Networking.Physics.NetBodyState.operator ==(Aibou.Networking.Physic
 static Aibou.Networking.Physics.NetworkedPhysicsHostExtensions.AddNetworkedPhysics(this Aibou.Core.Hosting.AibouHostBuilder! builder, Aibou.World.Networking.ReplicationRole role, Aibou.Networking.Physics.NetBodyStateSerializer? serializer = null, bool quantizeOnServer = false) -> Aibou.Core.Hosting.AibouHostBuilder!
 static Aibou.Networking.Physics.NetworkedPhysicsHostExtensions.UseNetworkedPhysics(this Aibou.World.EntityWorld! world, Aibou.Physics.IPhysicsWorld3D! physics, Aibou.World.Networking.ReplicationRole role, Aibou.Networking.Physics.NetBodyStateSerializer? serializer = null, bool quantizeOnServer = false) -> void
 static Aibou.Networking.Physics.PhysicsReplicationApplySystem.DecayRenderPoseOffsets(Aibou.World.EntityWorld! world, float deltaTime, float positionTauSeconds = 0.1, float rotationTauSeconds = 0.08) -> void
+Aibou.Networking.Physics.AuthorityTransferDecision
+Aibou.Networking.Physics.AuthorityTransferDecision.DeniedContested = 1 -> Aibou.Networking.Physics.AuthorityTransferDecision
+Aibou.Networking.Physics.AuthorityTransferDecision.DeniedInvalidEntity = 2 -> Aibou.Networking.Physics.AuthorityTransferDecision
+Aibou.Networking.Physics.AuthorityTransferDecision.DeniedInvalidRequester = 3 -> Aibou.Networking.Physics.AuthorityTransferDecision
+Aibou.Networking.Physics.AuthorityTransferDecision.Granted = 0 -> Aibou.Networking.Physics.AuthorityTransferDecision
+Aibou.Networking.Physics.AuthorityTransferManager
+Aibou.Networking.Physics.AuthorityTransferManager.AuthorityTransferManager(Aibou.Networking.Physics.AuthorityValidationOptions? options = null, int initialCapacity = 128) -> void
+Aibou.Networking.Physics.AuthorityTransferManager.DeniedContentionCount.get -> long
+Aibou.Networking.Physics.AuthorityTransferManager.GetAuthority(Aibou.Networking.NetEntityId entityId, out Aibou.Networking.NetConnectionId owner, out uint epoch) -> void
+Aibou.Networking.Physics.AuthorityTransferManager.Options.get -> Aibou.Networking.Physics.AuthorityValidationOptions!
+Aibou.Networking.Physics.AuthorityTransferManager.RejectedStaleEpochCount.get -> long
+Aibou.Networking.Physics.AuthorityTransferManager.ReleaseAuthority(Aibou.Networking.NetEntityId entityId, Aibou.Networking.NetConnectionId owner, uint epoch) -> bool
+Aibou.Networking.Physics.AuthorityTransferManager.RequestAuthority(Aibou.Networking.NetEntityId entityId, Aibou.Networking.NetConnectionId requester, Aibou.Networking.NetTick currentTick) -> Aibou.Networking.Physics.AuthorityTransferResult
+Aibou.Networking.Physics.AuthorityTransferManager.RequestAuthority(Aibou.Networking.NetEntityId entityId, Aibou.Networking.NetConnectionId requester, Aibou.Networking.NetTick currentTick, in Aibou.Networking.Physics.NetBodyState initialState) -> Aibou.Networking.Physics.AuthorityTransferResult
+Aibou.Networking.Physics.AuthorityTransferManager.RevokeAllForOwner(Aibou.Networking.NetConnectionId owner) -> int
+Aibou.Networking.Physics.AuthorityTransferManager.RevokedViolationCount.get -> long
+Aibou.Networking.Physics.AuthorityTransferManager.TickTimeouts(Aibou.Networking.NetTick currentTick) -> void
+Aibou.Networking.Physics.AuthorityTransferManager.TryValidateStateUpdate(Aibou.Networking.NetEntityId entityId, Aibou.Networking.NetConnectionId sender, uint epoch, in Aibou.Networking.Physics.NetBodyState state, Aibou.Networking.NetTick currentTick, float fixedDeltaTime, out bool authorityRevoked) -> bool
+Aibou.Networking.Physics.AuthorityTransferResult
+Aibou.Networking.Physics.AuthorityTransferResult.AuthorityTransferResult() -> void
+Aibou.Networking.Physics.AuthorityTransferResult.AuthorityTransferResult(Aibou.Networking.Physics.AuthorityTransferDecision Decision, Aibou.Networking.NetEntityId EntityId, Aibou.Networking.NetConnectionId Owner, uint Epoch) -> void
+Aibou.Networking.Physics.AuthorityTransferResult.Decision.get -> Aibou.Networking.Physics.AuthorityTransferDecision
+Aibou.Networking.Physics.AuthorityTransferResult.Decision.init -> void
+Aibou.Networking.Physics.AuthorityTransferResult.EntityId.get -> Aibou.Networking.NetEntityId
+Aibou.Networking.Physics.AuthorityTransferResult.EntityId.init -> void
+Aibou.Networking.Physics.AuthorityTransferResult.Epoch.get -> uint
+Aibou.Networking.Physics.AuthorityTransferResult.Epoch.init -> void
+Aibou.Networking.Physics.AuthorityTransferResult.IsGranted.get -> bool
+Aibou.Networking.Physics.AuthorityTransferResult.Owner.get -> Aibou.Networking.NetConnectionId
+Aibou.Networking.Physics.AuthorityTransferResult.Owner.init -> void
+Aibou.Networking.Physics.AuthorityValidationOptions
+Aibou.Networking.Physics.AuthorityValidationOptions.AuthorityValidationOptions() -> void
+Aibou.Networking.Physics.AuthorityValidationOptions.InactivityTimeoutTicks.get -> uint
+Aibou.Networking.Physics.AuthorityValidationOptions.InactivityTimeoutTicks.set -> void
+Aibou.Networking.Physics.AuthorityValidationOptions.MaxAngularSpeed.get -> float
+Aibou.Networking.Physics.AuthorityValidationOptions.MaxAngularSpeed.set -> void
+Aibou.Networking.Physics.AuthorityValidationOptions.MaxLinearAcceleration.get -> float
+Aibou.Networking.Physics.AuthorityValidationOptions.MaxLinearAcceleration.set -> void
+Aibou.Networking.Physics.AuthorityValidationOptions.MaxLinearSpeed.get -> float
+Aibou.Networking.Physics.AuthorityValidationOptions.MaxLinearSpeed.set -> void
+Aibou.Networking.Physics.AuthorityValidationOptions.TeleportSlackMeters.get -> float
+Aibou.Networking.Physics.AuthorityValidationOptions.TeleportSlackMeters.set -> void
+Aibou.Networking.Physics.AuthorityValidationOptions.WorldMax.get -> System.Numerics.Vector3
+Aibou.Networking.Physics.AuthorityValidationOptions.WorldMax.set -> void
+Aibou.Networking.Physics.AuthorityValidationOptions.WorldMin.get -> System.Numerics.Vector3
+Aibou.Networking.Physics.AuthorityValidationOptions.WorldMin.set -> void
+Aibou.Networking.Physics.NetRagdoll
+Aibou.Networking.Physics.NetRagdoll.AnimTargetId -> ushort
+Aibou.Networking.Physics.NetRagdoll.AnimTime -> float
+Aibou.Networking.Physics.NetRagdoll.Equals(Aibou.Networking.Physics.NetRagdoll other) -> bool
+Aibou.Networking.Physics.NetRagdoll.GetLimbRotation(int index) -> System.Numerics.Quaternion
+Aibou.Networking.Physics.NetRagdoll.LimbChangeMask -> ushort
+Aibou.Networking.Physics.NetRagdoll.LimbCount -> byte
+Aibou.Networking.Physics.NetRagdoll.Limbs -> Aibou.Networking.Physics.NetRagdollLimbRotations
+Aibou.Networking.Physics.NetRagdoll.Mode -> Aibou.Networking.Physics.RagdollMode
+Aibou.Networking.Physics.NetRagdoll.MuscleStrength -> float
+Aibou.Networking.Physics.NetRagdoll.NetRagdoll() -> void
+Aibou.Networking.Physics.NetRagdoll.Root -> Aibou.Networking.Physics.NetBodyState
+Aibou.Networking.Physics.NetRagdoll.SetLimbRotation(int index, System.Numerics.Quaternion rotation) -> void
+const Aibou.Networking.Physics.NetRagdoll.MaxLimbs = 16 -> int
+override Aibou.Networking.Physics.NetRagdoll.Equals(object? obj) -> bool
+override Aibou.Networking.Physics.NetRagdoll.GetHashCode() -> int
+static Aibou.Networking.Physics.NetRagdoll.operator !=(Aibou.Networking.Physics.NetRagdoll left, Aibou.Networking.Physics.NetRagdoll right) -> bool
+static Aibou.Networking.Physics.NetRagdoll.operator ==(Aibou.Networking.Physics.NetRagdoll left, Aibou.Networking.Physics.NetRagdoll right) -> bool
+Aibou.Networking.Physics.NetRagdollLimbRotations
+Aibou.Networking.Physics.NetRagdollLimbRotations.NetRagdollLimbRotations() -> void
+Aibou.Networking.Physics.NetRagdollSerializer
+Aibou.Networking.Physics.NetRagdollSerializer.ComputeChangeMask(in Aibou.Networking.Physics.NetRagdoll current, in Aibou.Networking.Physics.NetRagdoll baseline) -> ulong
+Aibou.Networking.Physics.NetRagdollSerializer.FieldCount.get -> int
+Aibou.Networking.Physics.NetRagdollSerializer.LimbRotationBitsPerComponent.get -> int
+Aibou.Networking.Physics.NetRagdollSerializer.MaxAngularVelocity.get -> float
+Aibou.Networking.Physics.NetRagdollSerializer.MaxLinearVelocity.get -> float
+Aibou.Networking.Physics.NetRagdollSerializer.MaxPosition.get -> System.Numerics.Vector3
+Aibou.Networking.Physics.NetRagdollSerializer.MinPosition.get -> System.Numerics.Vector3
+Aibou.Networking.Physics.NetRagdollSerializer.NetRagdollSerializer(System.Numerics.Vector3? minPosition = null, System.Numerics.Vector3? maxPosition = null, int positionBitsPerAxis = 20, int limbRotationBitsPerComponent = 10, float maxLinearVelocity = 64, float maxAngularVelocity = 32) -> void
+Aibou.Networking.Physics.NetRagdollSerializer.PositionBitsPerAxis.get -> int
+Aibou.Networking.Physics.NetRagdollSerializer.Quantize(in Aibou.Networking.Physics.NetRagdoll source, out Aibou.Networking.Physics.NetRagdoll quantized) -> void
+Aibou.Networking.Physics.NetRagdollSerializer.TryReadDelta(ref Aibou.Networking.NetBitReader reader, in Aibou.Networking.Physics.NetRagdoll baseline, out Aibou.Networking.Physics.NetRagdoll result) -> bool
+Aibou.Networking.Physics.NetRagdollSerializer.TryReadTieredDelta(ref Aibou.Networking.NetBitReader reader, Aibou.Networking.Physics.RagdollTier tier, in Aibou.Networking.Physics.NetRagdoll baseline, out Aibou.Networking.Physics.NetRagdoll result) -> bool
+Aibou.Networking.Physics.NetRagdollSerializer.TypeName.get -> string!
+Aibou.Networking.Physics.NetRagdollSerializer.WriteDelta(ref Aibou.Networking.NetBitWriter writer, in Aibou.Networking.Physics.NetRagdoll current, in Aibou.Networking.Physics.NetRagdoll baseline, ulong changeMask) -> void
+Aibou.Networking.Physics.NetRagdollSerializer.WriteTieredDelta(ref Aibou.Networking.NetBitWriter writer, Aibou.Networking.Physics.RagdollTier tier, in Aibou.Networking.Physics.NetRagdoll current, in Aibou.Networking.Physics.NetRagdoll baseline) -> void
+static Aibou.Networking.Physics.NetRagdollSerializer.ComputeLimbChangeMask(in Aibou.Networking.Physics.NetRagdoll current, in Aibou.Networking.Physics.NetRagdoll baseline) -> ushort
+static Aibou.Networking.Physics.NetRagdollSerializer.SelectTier(float distanceMeters, Aibou.Networking.Physics.RagdollTier previousTier, bool isOwnerOrInteracting = false) -> Aibou.Networking.Physics.RagdollTier
+Aibou.Networking.Physics.RagdollImpulse
+Aibou.Networking.Physics.RagdollImpulse.Impulse.get -> System.Numerics.Vector3
+Aibou.Networking.Physics.RagdollImpulse.Impulse.init -> void
+Aibou.Networking.Physics.RagdollImpulse.LimbIndex.get -> byte
+Aibou.Networking.Physics.RagdollImpulse.LimbIndex.init -> void
+Aibou.Networking.Physics.RagdollImpulse.RagdollImpulse() -> void
+Aibou.Networking.Physics.RagdollImpulse.RagdollImpulse(byte LimbIndex, System.Numerics.Vector3 Impulse) -> void
+static Aibou.Networking.Physics.RagdollImpulse.TryRead(ref Aibou.Networking.NetBitReader reader, out Aibou.Networking.Physics.RagdollImpulse impulse) -> bool
+static Aibou.Networking.Physics.RagdollImpulse.Write(ref Aibou.Networking.NetBitWriter writer, in Aibou.Networking.Physics.RagdollImpulse impulse) -> void
+Aibou.Networking.Physics.RagdollMode
+Aibou.Networking.Physics.RagdollMode.Active = 1 -> Aibou.Networking.Physics.RagdollMode
+Aibou.Networking.Physics.RagdollMode.Animated = 0 -> Aibou.Networking.Physics.RagdollMode
+Aibou.Networking.Physics.RagdollMode.GetUp = 4 -> Aibou.Networking.Physics.RagdollMode
+Aibou.Networking.Physics.RagdollMode.Grabbing = 3 -> Aibou.Networking.Physics.RagdollMode
+Aibou.Networking.Physics.RagdollMode.Limp = 2 -> Aibou.Networking.Physics.RagdollMode
+Aibou.Networking.Physics.RagdollTier
+Aibou.Networking.Physics.RagdollTier.Far = 2 -> Aibou.Networking.Physics.RagdollTier
+Aibou.Networking.Physics.RagdollTier.Mid = 1 -> Aibou.Networking.Physics.RagdollTier
+Aibou.Networking.Physics.RagdollTier.Near = 0 -> Aibou.Networking.Physics.RagdollTier

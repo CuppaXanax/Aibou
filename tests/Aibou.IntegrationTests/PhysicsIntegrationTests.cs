@@ -251,4 +251,98 @@ public sealed class PhysicsIntegrationTests
         physics.DeactivateBody(bodyA);
         Assert.False(physics.IsAwake(bodyA));
     }
+
+    [Fact]
+    public void JoltPhysicsPlugin_SetJointDrive_DrivesLimbTowardTargetLocal()
+    {
+        using var host = AibouHostBuilder.Create()
+            .UsePlugin<JoltPhysicsPlugin>()
+            .AddWorld(maxEntities: 64)
+            .Build();
+
+        host.Start();
+        var physics = host.Services.GetRequiredService<IPhysicsWorld3D>();
+
+        PhysicsBodyHandle torso = physics.CreateBody(RigidBody3DDesc.StaticBox(new Vector3(0f, 5f, 0f), new Vector3(0.25f, 0.5f, 0.2f)));
+        PhysicsBodyHandle arm = physics.CreateBody(RigidBody3DDesc.DynamicBox(new Vector3(0.65f, 5f, 0f), new Vector3(0.25f, 0.08f, 0.08f)));
+        PhysicsConstraintHandle shoulder = physics.CreateSwingTwistConstraint(new SwingTwistConstraint3DDesc(
+            torso,
+            arm,
+            WorldPivot: new Vector3(0.35f, 5f, 0f),
+            WorldTwistAxis: Vector3.UnitX,
+            NormalHalfConeAngleRadians: 1.2f,
+            PlaneHalfConeAngleRadians: 1.2f,
+            TwistMinAngleRadians: -0.8f,
+            TwistMaxAngleRadians: 0.8f));
+
+        Quaternion targetRot = Quaternion.CreateFromAxisAngle(Vector3.UnitY, 0.5f);
+        var drive = new JointDrive(targetRot, Stiffness: 15f, Damping: 4f, MaxTorque: 50f, JointDriveMode.Position);
+        physics.SetJointDrive(shoulder, in drive);
+
+        for (int step = 0; step < 60; step++)
+        {
+            physics.Step(1f / 60f);
+        }
+
+        Quaternion armRot = physics.GetRotation(arm);
+        Assert.True(float.IsFinite(armRot.X) && float.IsFinite(armRot.W));
+        Assert.True(armRot.Y > 0.10f, $"Expected joint drive to rotate arm toward +Y target, got {armRot}");
+    }
+
+    [Fact]
+    public void JoltPhysicsPlugin_SetJointDrive_LightLimbStabilityAndInvalidDriveRejection()
+    {
+        using var host = AibouHostBuilder.Create()
+            .UsePlugin<JoltPhysicsPlugin>()
+            .AddWorld(maxEntities: 64)
+            .Build();
+
+        host.Start();
+        var physics = host.Services.GetRequiredService<IPhysicsWorld3D>();
+
+        PhysicsBodyHandle anchor = physics.CreateBody(RigidBody3DDesc.StaticBox(new Vector3(0f, 5f, 0f), new Vector3(0.2f, 0.2f, 0.2f)));
+        // Very light limb: 0.05m cube (half-extents 0.025m), tiny rotational inertia (~1e-4 kg*m^2).
+        PhysicsBodyHandle lightLimb = physics.CreateBody(RigidBody3DDesc.DynamicBox(new Vector3(0.25f, 5f, 0f), new Vector3(0.025f, 0.025f, 0.025f)));
+        PhysicsConstraintHandle joint = physics.CreateSwingTwistConstraint(new SwingTwistConstraint3DDesc(
+            anchor,
+            lightLimb,
+            WorldPivot: new Vector3(0.22f, 5f, 0f),
+            WorldTwistAxis: Vector3.UnitX,
+            NormalHalfConeAngleRadians: 1.2f,
+            PlaneHalfConeAngleRadians: 1.2f,
+            TwistMinAngleRadians: -0.8f,
+            TwistMaxAngleRadians: 0.8f));
+
+        // Invalid drive parameters must be rejected.
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            physics.SetJointDrive(joint, new JointDrive(Quaternion.Identity, float.NaN, 1f, 10f, JointDriveMode.Position)));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            physics.SetJointDrive(joint, new JointDrive(Quaternion.Identity, 10f, -1f, 10f, JointDriveMode.Position)));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            physics.SetJointDrive(joint, new JointDrive(Quaternion.Identity, 10f, 1f, -5f, JointDriveMode.Position)));
+        Assert.Throws<ArgumentException>(() =>
+            physics.SetJointDrive(joint, new JointDrive(new Quaternion(0f, 0f, 0f, 0f), 10f, 1f, 10f, JointDriveMode.Position)));
+        Assert.Throws<ArgumentException>(() =>
+            physics.SetJointDrive(joint, new JointDrive(new Quaternion(float.NaN, 0f, 0f, 1f), 10f, 1f, 10f, JointDriveMode.Position)));
+
+        // High stiffness/damping on tiny inertia limb must remain 100% stable (no explicit-PD explosion/jitter).
+        Quaternion targetRot = Quaternion.CreateFromAxisAngle(Vector3.UnitY, 0.45f);
+        var drive = new JointDrive(targetRot, Stiffness: 200f, Damping: 20f, MaxTorque: 50f, JointDriveMode.Position);
+        physics.SetJointDrive(joint, in drive);
+
+        for (int step = 0; step < 120; step++)
+        {
+            physics.Step(1f / 60f);
+            Quaternion rot = physics.GetRotation(lightLimb);
+            Vector3 angVel = physics.GetAngularVelocity(lightLimb);
+            Assert.True(float.IsFinite(rot.X) && float.IsFinite(rot.Y) && float.IsFinite(rot.Z) && float.IsFinite(rot.W));
+            Assert.True(float.IsFinite(angVel.X) && float.IsFinite(angVel.Y) && float.IsFinite(angVel.Z));
+            Assert.True(angVel.Length() < 100f, $"Light limb angular velocity exploded at step {step}: {angVel}");
+        }
+
+        Quaternion finalRot = physics.GetRotation(lightLimb);
+        Vector3 finalAngVel = physics.GetAngularVelocity(lightLimb);
+        Assert.True(finalRot.Y > 0.15f, $"Expected light limb to converge toward +Y target, got {finalRot}");
+        Assert.True(finalAngVel.Length() < 5f, $"Expected light limb to settle cleanly without jitter, got {finalAngVel}");
+    }
 }

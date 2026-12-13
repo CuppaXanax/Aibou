@@ -32,6 +32,7 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
     private readonly Dictionary<ulong, Shape> _shapesByBody = new();
     private readonly Dictionary<ulong, SoftBodySharedSettings> _softBodySettingsByBody = new();
     private readonly Dictionary<ulong, (Constraint Constraint, ulong BodyA, ulong BodyB)> _constraints = new();
+    private readonly Dictionary<ulong, JointDrive> _jointDrives = new();
     private readonly List<ulong> _scratchConstraintIds = new(8);
     private readonly Dictionary<ulong, JoltCharacterEntry> _characters = new();
     private readonly FixedRingQueue<ContactEvent3D> _contactEvents = new(4096);
@@ -914,9 +915,80 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         return new PhysicsConstraintHandle(id);
     }
 
+    /// <summary>Configures the angular motor drive on a single constraint.</summary>
+    public void SetJointDrive(PhysicsConstraintHandle constraint, in JointDrive drive)
+    {
+        ValidateJointDrive(in drive);
+
+        if (!_constraints.ContainsKey(constraint.Value))
+        {
+            return;
+        }
+
+        if (drive.Mode == JointDriveMode.Off)
+        {
+            _jointDrives.Remove(constraint.Value);
+            return;
+        }
+
+        Quaternion normalizedTarget = drive.Mode == JointDriveMode.Position
+            ? Quaternion.Normalize(drive.TargetLocal)
+            : Quaternion.Identity;
+
+        _jointDrives[constraint.Value] = new JointDrive(
+            normalizedTarget,
+            drive.Stiffness,
+            drive.Damping,
+            drive.MaxTorque,
+            drive.Mode);
+    }
+
+    private static void ValidateJointDrive(in JointDrive drive)
+    {
+        if (!float.IsFinite(drive.Stiffness) || drive.Stiffness < 0f)
+        {
+            throw new ArgumentOutOfRangeException(nameof(drive), "JointDrive.Stiffness must be finite and non-negative.");
+        }
+
+        if (!float.IsFinite(drive.Damping) || drive.Damping < 0f)
+        {
+            throw new ArgumentOutOfRangeException(nameof(drive), "JointDrive.Damping must be finite and non-negative.");
+        }
+
+        if (!float.IsFinite(drive.MaxTorque) || drive.MaxTorque < 0f)
+        {
+            throw new ArgumentOutOfRangeException(nameof(drive), "JointDrive.MaxTorque must be finite and non-negative.");
+        }
+
+        if (drive.Mode == JointDriveMode.Position)
+        {
+            Quaternion q = drive.TargetLocal;
+            if (!float.IsFinite(q.X) || !float.IsFinite(q.Y) || !float.IsFinite(q.Z) || !float.IsFinite(q.W))
+            {
+                throw new ArgumentException("JointDrive.TargetLocal must have finite components.", nameof(drive));
+            }
+
+            if (q.LengthSquared() < 1e-6f)
+            {
+                throw new ArgumentException("JointDrive.TargetLocal must be a non-zero quaternion.", nameof(drive));
+            }
+        }
+    }
+
+    /// <summary>Configures angular motor drives on a batch of constraints without allocating.</summary>
+    public void SetJointDrives(ReadOnlySpan<PhysicsConstraintHandle> constraints, ReadOnlySpan<JointDrive> drives)
+    {
+        int count = System.Math.Min(constraints.Length, drives.Length);
+        for (int i = 0; i < count; i++)
+        {
+            SetJointDrive(constraints[i], in drives[i]);
+        }
+    }
+
     /// <summary>Destroys constraint.</summary>
     public void DestroyConstraint(PhysicsConstraintHandle handle)
     {
+        _jointDrives.Remove(handle.Value);
         if (_constraints.Remove(handle.Value, out var entry))
         {
             _physicsSystem.RemoveConstraint(entry.Constraint);
@@ -985,7 +1057,150 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
     public void Step(float deltaTimeSeconds)
     {
         if (deltaTimeSeconds <= 0f) return;
+        if (_jointDrives.Count > 0)
+        {
+            ApplyJointDrives(deltaTimeSeconds);
+        }
         _physicsSystem.Update(deltaTimeSeconds, collisionSteps: 1, _tempAllocator, _jobSystem);
+    }
+
+    private void ApplyJointDrives(float deltaTimeSeconds)
+    {
+        const float MaxStiffnessStability = 0.45f; // kp * dt^2 < 0.5
+        const float MaxDampingStability = 0.45f;   // kd * dt < 0.5
+
+        BodyInterface bodyInterface = _physicsSystem.BodyInterface;
+        float invDt = 1f / deltaTimeSeconds;
+        float invDtSq = invDt * invDt;
+
+        foreach (KeyValuePair<ulong, JointDrive> kv in _jointDrives)
+        {
+            JointDrive drive = kv.Value;
+            if (drive.Mode == JointDriveMode.Off || drive.MaxTorque <= 0f)
+            {
+                continue;
+            }
+
+            if (!_constraints.TryGetValue(kv.Key, out var entry))
+            {
+                continue;
+            }
+
+            if (!_bodies.TryGetValue(entry.BodyA, out Body? bodyA) ||
+                !_bodies.TryGetValue(entry.BodyB, out Body? bodyB))
+            {
+                continue;
+            }
+
+            bool dynA = bodyA.IsDynamic;
+            bool dynB = bodyB.IsDynamic;
+            if (!dynA && !dynB)
+            {
+                continue;
+            }
+
+            Quaternion rotA = bodyInterface.GetRotation(bodyA.ID);
+            Quaternion rotB = bodyInterface.GetRotation(bodyB.ID);
+            Vector3 angVelA = bodyInterface.GetAngularVelocity(bodyA.ID);
+            Vector3 angVelB = bodyInterface.GetAngularVelocity(bodyB.ID);
+            Vector3 relAngVel = angVelB - angVelA;
+
+            Vector3 worldError = Vector3.Zero;
+            if (drive.Mode == JointDriveMode.Position)
+            {
+                Quaternion currentLocal = Quaternion.Normalize(Quaternion.Inverse(rotA) * rotB);
+                Quaternion error = drive.TargetLocal * Quaternion.Inverse(currentLocal);
+                if (error.W < 0f)
+                {
+                    error = new Quaternion(-error.X, -error.Y, -error.Z, -error.W);
+                }
+
+                Vector3 imag = new(error.X, error.Y, error.Z);
+                float sinHalf = imag.Length();
+                Vector3 localAxisAngle = sinHalf > 1e-6f
+                    ? imag * (2f * MathF.Atan2(sinHalf, error.W) / sinHalf)
+                    : Vector3.Zero;
+
+                worldError = Vector3.Transform(localAxisAngle, rotA);
+            }
+
+            // B10: Inertia-aware critically-damped clamped impulse.
+            // Compute separate world-space effective inverse inertias along the spring error axis
+            // and the relative angular velocity axis so anisotropic limbs (e.g., thin forearms where
+            // bend inertia >> twist inertia) never overshoot or jitter on either axis.
+            Matrix4x4 invIA = dynA ? bodyA.GetInverseInertia() : default;
+            Matrix4x4 invIB = dynB ? bodyB.GetInverseInertia() : default;
+
+            float maxKp = MaxStiffnessStability * invDtSq;
+            float maxKd = MaxDampingStability * invDt;
+            Vector3 angularImpulse = Vector3.Zero;
+
+            if (drive.Mode == JointDriveMode.Position && worldError.LengthSquared() > 1e-8f)
+            {
+                Vector3 errDir = Vector3.Normalize(worldError);
+                float invIEffSpring = 0f;
+                if (dynA)
+                {
+                    invIEffSpring += System.Math.Max(0f, Vector3.Dot(errDir, Vector3.TransformNormal(errDir, invIA)));
+                }
+
+                if (dynB)
+                {
+                    invIEffSpring += System.Math.Max(0f, Vector3.Dot(errDir, Vector3.TransformNormal(errDir, invIB)));
+                }
+
+                if (invIEffSpring > 1e-9f)
+                {
+                    float kp = System.Math.Min(drive.Stiffness * invIEffSpring, maxKp);
+                    angularImpulse += (worldError * (kp * deltaTimeSeconds)) / invIEffSpring;
+                }
+            }
+
+            if (relAngVel.LengthSquared() > 1e-8f)
+            {
+                Vector3 velDir = Vector3.Normalize(relAngVel);
+                float invIEffDamp = 0f;
+                if (dynA)
+                {
+                    invIEffDamp += System.Math.Max(0f, Vector3.Dot(velDir, Vector3.TransformNormal(velDir, invIA)));
+                }
+
+                if (dynB)
+                {
+                    invIEffDamp += System.Math.Max(0f, Vector3.Dot(velDir, Vector3.TransformNormal(velDir, invIB)));
+                }
+
+                if (invIEffDamp > 1e-9f)
+                {
+                    float kd = System.Math.Min(drive.Damping * invIEffDamp, maxKd);
+                    angularImpulse -= (relAngVel * (kd * deltaTimeSeconds)) / invIEffDamp;
+                }
+            }
+
+            float maxImpulse = drive.MaxTorque * deltaTimeSeconds;
+            float impSq = angularImpulse.LengthSquared();
+            if (impSq > maxImpulse * maxImpulse)
+            {
+                angularImpulse *= maxImpulse / MathF.Sqrt(impSq);
+            }
+
+            if (impSq <= 1e-12f)
+            {
+                continue;
+            }
+
+            if (dynB)
+            {
+                bodyInterface.ActivateBody(bodyB.ID);
+                bodyInterface.AddAngularImpulse(bodyB.ID, angularImpulse);
+            }
+
+            if (dynA)
+            {
+                bodyInterface.ActivateBody(bodyA.ID);
+                bodyInterface.AddAngularImpulse(bodyA.ID, -angularImpulse);
+            }
+        }
     }
 
     private ValidateResult HandleContactValidate(

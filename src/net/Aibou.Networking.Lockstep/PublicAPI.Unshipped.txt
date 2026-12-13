@@ -1,0 +1,140 @@
+#nullable enable
+Aibou.Networking.Lockstep.Fix64
+Aibou.Networking.Lockstep.Fix64.CompareTo(Aibou.Networking.Lockstep.Fix64 other) -> int
+Aibou.Networking.Lockstep.Fix64.Equals(Aibou.Networking.Lockstep.Fix64 other) -> bool
+Aibou.Networking.Lockstep.Fix64.Fix64() -> void
+Aibou.Networking.Lockstep.Fix64.RawValue.get -> long
+Aibou.Networking.Lockstep.Fix64.ToDouble() -> double
+Aibou.Networking.Lockstep.Fix64.ToFloat() -> float
+Aibou.Networking.Lockstep.Fix64.ToIntFloor() -> int
+Aibou.Networking.Lockstep.FixVector2
+Aibou.Networking.Lockstep.FixVector2.Equals(Aibou.Networking.Lockstep.FixVector2 other) -> bool
+Aibou.Networking.Lockstep.FixVector2.FixVector2() -> void
+Aibou.Networking.Lockstep.FixVector2.FixVector2(Aibou.Networking.Lockstep.Fix64 x, Aibou.Networking.Lockstep.Fix64 y) -> void
+Aibou.Networking.Lockstep.FixVector2.Length() -> Aibou.Networking.Lockstep.Fix64
+Aibou.Networking.Lockstep.FixVector2.LengthSquared() -> Aibou.Networking.Lockstep.Fix64
+Aibou.Networking.Lockstep.FixVector2.X -> Aibou.Networking.Lockstep.Fix64
+Aibou.Networking.Lockstep.FixVector2.Y -> Aibou.Networking.Lockstep.Fix64
+Aibou.Networking.Lockstep.FixVector3
+Aibou.Networking.Lockstep.FixVector3.Equals(Aibou.Networking.Lockstep.FixVector3 other) -> bool
+Aibou.Networking.Lockstep.FixVector3.FixVector3() -> void
+Aibou.Networking.Lockstep.FixVector3.FixVector3(Aibou.Networking.Lockstep.Fix64 x, Aibou.Networking.Lockstep.Fix64 y, Aibou.Networking.Lockstep.Fix64 z) -> void
+Aibou.Networking.Lockstep.FixVector3.Length() -> Aibou.Networking.Lockstep.Fix64
+Aibou.Networking.Lockstep.FixVector3.LengthSquared() -> Aibou.Networking.Lockstep.Fix64
+Aibou.Networking.Lockstep.FixVector3.X -> Aibou.Networking.Lockstep.Fix64
+Aibou.Networking.Lockstep.FixVector3.Y -> Aibou.Networking.Lockstep.Fix64
+Aibou.Networking.Lockstep.FixVector3.Z -> Aibou.Networking.Lockstep.Fix64
+Aibou.Networking.Lockstep.LockstepCommandFrame<TCommand>
+Aibou.Networking.Lockstep.LockstepCommandFrame<TCommand>.Commands.get -> System.ReadOnlySpan<TCommand>
+Aibou.Networking.Lockstep.LockstepCommandFrame<TCommand>.GetCommand(int peerIndex) -> TCommand
+Aibou.Networking.Lockstep.LockstepCommandFrame<TCommand>.LockstepCommandFrame() -> void
+Aibou.Networking.Lockstep.LockstepCommandFrame<TCommand>.PeerCount.get -> int
+Aibou.Networking.Lockstep.LockstepCommandFrame<TCommand>.Turn.get -> uint
+Aibou.Networking.Lockstep.LockstepDesyncEvent
+Aibou.Networking.Lockstep.LockstepDesyncEvent.LocalChecksum.get -> uint
+Aibou.Networking.Lockstep.LockstepDesyncEvent.LocalChecksum.init -> void
+Aibou.Networking.Lockstep.LockstepDesyncEvent.LockstepDesyncEvent() -> void
+Aibou.Networking.Lockstep.LockstepDesyncEvent.LockstepDesyncEvent(uint Turn, int RemotePeerIndex, uint LocalChecksum, uint RemoteChecksum) -> void
+Aibou.Networking.Lockstep.LockstepDesyncEvent.RemoteChecksum.get -> uint
+Aibou.Networking.Lockstep.LockstepDesyncEvent.RemoteChecksum.init -> void
+Aibou.Networking.Lockstep.LockstepDesyncEvent.RemotePeerIndex.get -> int
+Aibou.Networking.Lockstep.LockstepDesyncEvent.RemotePeerIndex.init -> void
+Aibou.Networking.Lockstep.LockstepDesyncEvent.Turn.get -> uint
+Aibou.Networking.Lockstep.LockstepDesyncEvent.Turn.init -> void
+Aibou.Networking.Lockstep.LockstepSession<TCommand>
+Aibou.Networking.Lockstep.LockstepSession<TCommand>.BroadcastRecentCommands() -> void
+Aibou.Networking.Lockstep.LockstepSession<TCommand>.CurrentTurn.get -> uint
+Aibou.Networking.Lockstep.LockstepSession<TCommand>.DesyncDetected.get -> bool
+Aibou.Networking.Lockstep.LockstepSession<TCommand>.InputDelayTurns.get -> int
+Aibou.Networking.Lockstep.LockstepSession<TCommand>.LocalPeerIndex.get -> int
+Aibou.Networking.Lockstep.LockstepSession<TCommand>.LockstepSession(Aibou.Networking.INetTransport! transport, int localPeerIndex, int peerCount, int inputDelayTurns = 2, int redundantHistoryCount = 8, int ringCapacity = 128) -> void
+Aibou.Networking.Lockstep.LockstepSession<TCommand>.NextLocalInputTurn.get -> uint
+Aibou.Networking.Lockstep.LockstepSession<TCommand>.PeerCount.get -> int
+Aibou.Networking.Lockstep.LockstepSession<TCommand>.PollNetwork() -> void
+Aibou.Networking.Lockstep.LockstepSession<TCommand>.RecordTurnChecksum(uint turn, uint stateChecksum) -> void
+Aibou.Networking.Lockstep.LockstepSession<TCommand>.SetPeerConnection(int peerIndex, Aibou.Networking.NetConnectionId connectionId) -> void
+Aibou.Networking.Lockstep.LockstepSession<TCommand>.SubmitLocalCommand(in TCommand command) -> bool
+Aibou.Networking.Lockstep.LockstepSession<TCommand>.SubmitLocalCommand(in TCommand command, out uint assignedTurn) -> bool
+Aibou.Networking.Lockstep.LockstepSession<TCommand>.TryAdvanceTurn(out Aibou.Networking.Lockstep.LockstepCommandFrame<TCommand> frame) -> bool
+Aibou.Networking.Lockstep.LockstepSession<TCommand>.TryDequeueDesync(out Aibou.Networking.Lockstep.LockstepDesyncEvent desyncEvent) -> bool
+const Aibou.Networking.Lockstep.Fix64.FractionalBits = 32 -> int
+override Aibou.Networking.Lockstep.Fix64.Equals(object? obj) -> bool
+override Aibou.Networking.Lockstep.Fix64.GetHashCode() -> int
+override Aibou.Networking.Lockstep.Fix64.ToString() -> string!
+override Aibou.Networking.Lockstep.FixVector2.Equals(object? obj) -> bool
+override Aibou.Networking.Lockstep.FixVector2.GetHashCode() -> int
+override Aibou.Networking.Lockstep.FixVector2.ToString() -> string!
+override Aibou.Networking.Lockstep.FixVector3.Equals(object? obj) -> bool
+override Aibou.Networking.Lockstep.FixVector3.GetHashCode() -> int
+override Aibou.Networking.Lockstep.FixVector3.ToString() -> string!
+static Aibou.Networking.Lockstep.Fix64.Abs(Aibou.Networking.Lockstep.Fix64 value) -> Aibou.Networking.Lockstep.Fix64
+static Aibou.Networking.Lockstep.Fix64.Add(Aibou.Networking.Lockstep.Fix64 left, Aibou.Networking.Lockstep.Fix64 right) -> Aibou.Networking.Lockstep.Fix64
+static Aibou.Networking.Lockstep.Fix64.Clamp(Aibou.Networking.Lockstep.Fix64 value, Aibou.Networking.Lockstep.Fix64 min, Aibou.Networking.Lockstep.Fix64 max) -> Aibou.Networking.Lockstep.Fix64
+static Aibou.Networking.Lockstep.Fix64.Divide(Aibou.Networking.Lockstep.Fix64 left, Aibou.Networking.Lockstep.Fix64 right) -> Aibou.Networking.Lockstep.Fix64
+static Aibou.Networking.Lockstep.Fix64.Epsilon.get -> Aibou.Networking.Lockstep.Fix64
+static Aibou.Networking.Lockstep.Fix64.FromDouble(double value) -> Aibou.Networking.Lockstep.Fix64
+static Aibou.Networking.Lockstep.Fix64.FromFloat(float value) -> Aibou.Networking.Lockstep.Fix64
+static Aibou.Networking.Lockstep.Fix64.FromInt(int value) -> Aibou.Networking.Lockstep.Fix64
+static Aibou.Networking.Lockstep.Fix64.FromRaw(long rawValue) -> Aibou.Networking.Lockstep.Fix64
+static Aibou.Networking.Lockstep.Fix64.Half.get -> Aibou.Networking.Lockstep.Fix64
+static Aibou.Networking.Lockstep.Fix64.Max(Aibou.Networking.Lockstep.Fix64 a, Aibou.Networking.Lockstep.Fix64 b) -> Aibou.Networking.Lockstep.Fix64
+static Aibou.Networking.Lockstep.Fix64.MaxValue.get -> Aibou.Networking.Lockstep.Fix64
+static Aibou.Networking.Lockstep.Fix64.Min(Aibou.Networking.Lockstep.Fix64 a, Aibou.Networking.Lockstep.Fix64 b) -> Aibou.Networking.Lockstep.Fix64
+static Aibou.Networking.Lockstep.Fix64.MinValue.get -> Aibou.Networking.Lockstep.Fix64
+static Aibou.Networking.Lockstep.Fix64.Multiply(Aibou.Networking.Lockstep.Fix64 left, Aibou.Networking.Lockstep.Fix64 right) -> Aibou.Networking.Lockstep.Fix64
+static Aibou.Networking.Lockstep.Fix64.Negate(Aibou.Networking.Lockstep.Fix64 value) -> Aibou.Networking.Lockstep.Fix64
+static Aibou.Networking.Lockstep.Fix64.NegativeOne.get -> Aibou.Networking.Lockstep.Fix64
+static Aibou.Networking.Lockstep.Fix64.One.get -> Aibou.Networking.Lockstep.Fix64
+static Aibou.Networking.Lockstep.Fix64.operator !=(Aibou.Networking.Lockstep.Fix64 left, Aibou.Networking.Lockstep.Fix64 right) -> bool
+static Aibou.Networking.Lockstep.Fix64.operator *(Aibou.Networking.Lockstep.Fix64 left, Aibou.Networking.Lockstep.Fix64 right) -> Aibou.Networking.Lockstep.Fix64
+static Aibou.Networking.Lockstep.Fix64.operator +(Aibou.Networking.Lockstep.Fix64 left, Aibou.Networking.Lockstep.Fix64 right) -> Aibou.Networking.Lockstep.Fix64
+static Aibou.Networking.Lockstep.Fix64.operator -(Aibou.Networking.Lockstep.Fix64 left, Aibou.Networking.Lockstep.Fix64 right) -> Aibou.Networking.Lockstep.Fix64
+static Aibou.Networking.Lockstep.Fix64.operator -(Aibou.Networking.Lockstep.Fix64 value) -> Aibou.Networking.Lockstep.Fix64
+static Aibou.Networking.Lockstep.Fix64.operator /(Aibou.Networking.Lockstep.Fix64 left, Aibou.Networking.Lockstep.Fix64 right) -> Aibou.Networking.Lockstep.Fix64
+static Aibou.Networking.Lockstep.Fix64.operator <(Aibou.Networking.Lockstep.Fix64 left, Aibou.Networking.Lockstep.Fix64 right) -> bool
+static Aibou.Networking.Lockstep.Fix64.operator <=(Aibou.Networking.Lockstep.Fix64 left, Aibou.Networking.Lockstep.Fix64 right) -> bool
+static Aibou.Networking.Lockstep.Fix64.operator ==(Aibou.Networking.Lockstep.Fix64 left, Aibou.Networking.Lockstep.Fix64 right) -> bool
+static Aibou.Networking.Lockstep.Fix64.operator >(Aibou.Networking.Lockstep.Fix64 left, Aibou.Networking.Lockstep.Fix64 right) -> bool
+static Aibou.Networking.Lockstep.Fix64.operator >=(Aibou.Networking.Lockstep.Fix64 left, Aibou.Networking.Lockstep.Fix64 right) -> bool
+static Aibou.Networking.Lockstep.Fix64.Sqrt(Aibou.Networking.Lockstep.Fix64 value) -> Aibou.Networking.Lockstep.Fix64
+static Aibou.Networking.Lockstep.Fix64.Subtract(Aibou.Networking.Lockstep.Fix64 left, Aibou.Networking.Lockstep.Fix64 right) -> Aibou.Networking.Lockstep.Fix64
+static Aibou.Networking.Lockstep.Fix64.Zero.get -> Aibou.Networking.Lockstep.Fix64
+static Aibou.Networking.Lockstep.FixVector2.Add(Aibou.Networking.Lockstep.FixVector2 left, Aibou.Networking.Lockstep.FixVector2 right) -> Aibou.Networking.Lockstep.FixVector2
+static Aibou.Networking.Lockstep.FixVector2.Divide(Aibou.Networking.Lockstep.FixVector2 value, Aibou.Networking.Lockstep.Fix64 scalar) -> Aibou.Networking.Lockstep.FixVector2
+static Aibou.Networking.Lockstep.FixVector2.Dot(Aibou.Networking.Lockstep.FixVector2 a, Aibou.Networking.Lockstep.FixVector2 b) -> Aibou.Networking.Lockstep.Fix64
+static Aibou.Networking.Lockstep.FixVector2.Multiply(Aibou.Networking.Lockstep.FixVector2 value, Aibou.Networking.Lockstep.Fix64 scalar) -> Aibou.Networking.Lockstep.FixVector2
+static Aibou.Networking.Lockstep.FixVector2.Negate(Aibou.Networking.Lockstep.FixVector2 value) -> Aibou.Networking.Lockstep.FixVector2
+static Aibou.Networking.Lockstep.FixVector2.Normalize(Aibou.Networking.Lockstep.FixVector2 value) -> Aibou.Networking.Lockstep.FixVector2
+static Aibou.Networking.Lockstep.FixVector2.operator !=(Aibou.Networking.Lockstep.FixVector2 left, Aibou.Networking.Lockstep.FixVector2 right) -> bool
+static Aibou.Networking.Lockstep.FixVector2.operator *(Aibou.Networking.Lockstep.Fix64 scalar, Aibou.Networking.Lockstep.FixVector2 value) -> Aibou.Networking.Lockstep.FixVector2
+static Aibou.Networking.Lockstep.FixVector2.operator *(Aibou.Networking.Lockstep.FixVector2 value, Aibou.Networking.Lockstep.Fix64 scalar) -> Aibou.Networking.Lockstep.FixVector2
+static Aibou.Networking.Lockstep.FixVector2.operator +(Aibou.Networking.Lockstep.FixVector2 left, Aibou.Networking.Lockstep.FixVector2 right) -> Aibou.Networking.Lockstep.FixVector2
+static Aibou.Networking.Lockstep.FixVector2.operator -(Aibou.Networking.Lockstep.FixVector2 left, Aibou.Networking.Lockstep.FixVector2 right) -> Aibou.Networking.Lockstep.FixVector2
+static Aibou.Networking.Lockstep.FixVector2.operator -(Aibou.Networking.Lockstep.FixVector2 value) -> Aibou.Networking.Lockstep.FixVector2
+static Aibou.Networking.Lockstep.FixVector2.operator /(Aibou.Networking.Lockstep.FixVector2 value, Aibou.Networking.Lockstep.Fix64 scalar) -> Aibou.Networking.Lockstep.FixVector2
+static Aibou.Networking.Lockstep.FixVector2.operator ==(Aibou.Networking.Lockstep.FixVector2 left, Aibou.Networking.Lockstep.FixVector2 right) -> bool
+static Aibou.Networking.Lockstep.FixVector2.Subtract(Aibou.Networking.Lockstep.FixVector2 left, Aibou.Networking.Lockstep.FixVector2 right) -> Aibou.Networking.Lockstep.FixVector2
+static Aibou.Networking.Lockstep.FixVector2.UnitX.get -> Aibou.Networking.Lockstep.FixVector2
+static Aibou.Networking.Lockstep.FixVector2.UnitY.get -> Aibou.Networking.Lockstep.FixVector2
+static Aibou.Networking.Lockstep.FixVector2.Zero.get -> Aibou.Networking.Lockstep.FixVector2
+static Aibou.Networking.Lockstep.FixVector3.Add(Aibou.Networking.Lockstep.FixVector3 left, Aibou.Networking.Lockstep.FixVector3 right) -> Aibou.Networking.Lockstep.FixVector3
+static Aibou.Networking.Lockstep.FixVector3.Cross(Aibou.Networking.Lockstep.FixVector3 a, Aibou.Networking.Lockstep.FixVector3 b) -> Aibou.Networking.Lockstep.FixVector3
+static Aibou.Networking.Lockstep.FixVector3.Divide(Aibou.Networking.Lockstep.FixVector3 value, Aibou.Networking.Lockstep.Fix64 scalar) -> Aibou.Networking.Lockstep.FixVector3
+static Aibou.Networking.Lockstep.FixVector3.Dot(Aibou.Networking.Lockstep.FixVector3 a, Aibou.Networking.Lockstep.FixVector3 b) -> Aibou.Networking.Lockstep.Fix64
+static Aibou.Networking.Lockstep.FixVector3.Multiply(Aibou.Networking.Lockstep.FixVector3 value, Aibou.Networking.Lockstep.Fix64 scalar) -> Aibou.Networking.Lockstep.FixVector3
+static Aibou.Networking.Lockstep.FixVector3.Negate(Aibou.Networking.Lockstep.FixVector3 value) -> Aibou.Networking.Lockstep.FixVector3
+static Aibou.Networking.Lockstep.FixVector3.Normalize(Aibou.Networking.Lockstep.FixVector3 value) -> Aibou.Networking.Lockstep.FixVector3
+static Aibou.Networking.Lockstep.FixVector3.operator !=(Aibou.Networking.Lockstep.FixVector3 left, Aibou.Networking.Lockstep.FixVector3 right) -> bool
+static Aibou.Networking.Lockstep.FixVector3.operator *(Aibou.Networking.Lockstep.Fix64 scalar, Aibou.Networking.Lockstep.FixVector3 value) -> Aibou.Networking.Lockstep.FixVector3
+static Aibou.Networking.Lockstep.FixVector3.operator *(Aibou.Networking.Lockstep.FixVector3 value, Aibou.Networking.Lockstep.Fix64 scalar) -> Aibou.Networking.Lockstep.FixVector3
+static Aibou.Networking.Lockstep.FixVector3.operator +(Aibou.Networking.Lockstep.FixVector3 left, Aibou.Networking.Lockstep.FixVector3 right) -> Aibou.Networking.Lockstep.FixVector3
+static Aibou.Networking.Lockstep.FixVector3.operator -(Aibou.Networking.Lockstep.FixVector3 left, Aibou.Networking.Lockstep.FixVector3 right) -> Aibou.Networking.Lockstep.FixVector3
+static Aibou.Networking.Lockstep.FixVector3.operator -(Aibou.Networking.Lockstep.FixVector3 value) -> Aibou.Networking.Lockstep.FixVector3
+static Aibou.Networking.Lockstep.FixVector3.operator /(Aibou.Networking.Lockstep.FixVector3 value, Aibou.Networking.Lockstep.Fix64 scalar) -> Aibou.Networking.Lockstep.FixVector3
+static Aibou.Networking.Lockstep.FixVector3.operator ==(Aibou.Networking.Lockstep.FixVector3 left, Aibou.Networking.Lockstep.FixVector3 right) -> bool
+static Aibou.Networking.Lockstep.FixVector3.Subtract(Aibou.Networking.Lockstep.FixVector3 left, Aibou.Networking.Lockstep.FixVector3 right) -> Aibou.Networking.Lockstep.FixVector3
+static Aibou.Networking.Lockstep.FixVector3.UnitX.get -> Aibou.Networking.Lockstep.FixVector3
+static Aibou.Networking.Lockstep.FixVector3.UnitY.get -> Aibou.Networking.Lockstep.FixVector3
+static Aibou.Networking.Lockstep.FixVector3.UnitZ.get -> Aibou.Networking.Lockstep.FixVector3
+static Aibou.Networking.Lockstep.FixVector3.Zero.get -> Aibou.Networking.Lockstep.FixVector3
+static Aibou.Networking.Lockstep.LockstepSession<TCommand>.ComputeChecksum(System.ReadOnlySpan<byte> stateBytes) -> uint

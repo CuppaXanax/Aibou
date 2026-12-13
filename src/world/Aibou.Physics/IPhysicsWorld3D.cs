@@ -99,6 +99,10 @@ public interface IPhysicsWorld3D : IDisposable
     PhysicsConstraintHandle CreatePointConstraint(in PointConstraint3DDesc desc);
     /// <summary>Creates swing twist constraint.</summary>
     PhysicsConstraintHandle CreateSwingTwistConstraint(in SwingTwistConstraint3DDesc desc);
+    /// <summary>Configures the angular motor drive on a single constraint.</summary>
+    void SetJointDrive(PhysicsConstraintHandle constraint, in JointDrive drive);
+    /// <summary>Configures angular motor drives on a batch of constraints without allocating.</summary>
+    void SetJointDrives(ReadOnlySpan<PhysicsConstraintHandle> constraints, ReadOnlySpan<JointDrive> drives);
     /// <summary>Destroys constraint.</summary>
     void DestroyConstraint(PhysicsConstraintHandle handle);
 

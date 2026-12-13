@@ -27,8 +27,17 @@ public sealed class UdpNetTransport : INetTransport
     private const int ConnectChallengeSize = 21; // [type:1][magic:4][cookie:8][clientSalt:8]
     private const int ConnectResponseSize = 25;  // [type:1][magic:4][token:4][clientSalt:8][cookie:8]
     private const int ConnectAcceptSize = 17;    // [type:1][magic:4][connId:4][sessionSalt:8]
+    private const int AeadConnectAcceptSize = 41; // [type:1][magic:4][connId:4][sessionSalt:8][serverSalt:8][hmacTag:16]
+    private const int ConnectAcceptMacSize = 16;
     private const int ControlSize = 17;          // [type:1][magic:4][connId:4][sessionSalt:8]
     private const int DataHeaderSize = 10;       // [type:1][channel:1][sessionSalt:8]
+    private const int AeadTagSize = 16;
+    private const int AeadNonceSize = 12;
+    private const int AeadDataHeaderSize = 18;   // [type:1][channel:1][sessionSalt:8][counter:8]
+    private const int AeadControlHeaderSize = 17; // [type:1][sessionSalt:8][counter:8]
+    private const int AeadControlPlaintextSize = 8; // [magic:4][connId:4]
+    private const int AeadControlPacketSize = AeadControlHeaderSize + AeadControlPlaintextSize + AeadTagSize;
+    private const int EncryptionKeySize = 32;
 
     private enum ClientHandshakeState : byte
     {
@@ -54,13 +63,15 @@ public sealed class UdpNetTransport : INetTransport
     private readonly long _challengeExpireTicks;
     private readonly ulong _serverSecret0;
     private readonly ulong _serverSecret1;
-    private readonly ulong _clientSalt;
+    private readonly byte[]? _psk;
 
+    private ulong _clientSalt;
     private ulong _saltRngState;
     private ulong _challengeCookie;
     private long _lastConnectSendTicks;
     private long _challengeReceivedTicks;
     private long _lastMaintenanceTicks;
+    private long _rejectedPacketCount;
     private ClientHandshakeState _handshakeState;
     private bool _clientConnected;
     private bool _userDisconnected;
@@ -74,7 +85,13 @@ public sealed class UdpNetTransport : INetTransport
         public long LastReceivedTicks;
         public long LastSentTicks;
         public ulong ClientSalt;
+        public ulong ServerSalt;
         public ulong SessionSalt;
+        public ulong SendCounter;
+        public ulong MaxReceivedCounter;
+        public ulong ReplayWindowMask;
+        public ChaCha20Poly1305? SendAead;
+        public ChaCha20Poly1305? RecvAead;
     }
 
     private UdpNetTransport(
@@ -85,15 +102,16 @@ public sealed class UdpNetTransport : INetTransport
         double heartbeatIntervalSeconds,
         double timeoutSeconds,
         PacketBufferPool? bufferPool,
-        SocketAddress? remoteServerAddress)
+        SocketAddress? remoteServerAddress,
+        ReadOnlySpan<byte> encryptionKey)
     {
         IsServer = isServer;
         _socket = socket;
         _pool = bufferPool ?? new PacketBufferPool(capacity: 2048);
         _ownsPool = bufferPool is null;
         _events = new SpscRing<NetTransportEvent>(2048);
-        _recvBuffer = new byte[_pool.BufferSize + DataHeaderSize + 32];
-        _sendBuffer = new byte[_pool.BufferSize + DataHeaderSize + 32];
+        _recvBuffer = new byte[_pool.BufferSize + AeadDataHeaderSize + AeadTagSize + 32];
+        _sendBuffer = new byte[_pool.BufferSize + AeadDataHeaderSize + AeadTagSize + 32];
         _recvAddress = new SocketAddress(AddressFamily.InterNetwork);
         _connectToken = connectToken;
         _heartbeatIntervalTicks = (long)(heartbeatIntervalSeconds * Stopwatch.Frequency);
@@ -101,6 +119,21 @@ public sealed class UdpNetTransport : INetTransport
         _connectRetryTicks = (long)(0.1 * Stopwatch.Frequency);
         _cookieBucketTicks = 10L * Stopwatch.Frequency;
         _challengeExpireTicks = 2L * Stopwatch.Frequency;
+
+        if (!encryptionKey.IsEmpty)
+        {
+            if (encryptionKey.Length != EncryptionKeySize)
+            {
+                throw new ArgumentException($"EncryptionKey must be exactly {EncryptionKeySize} bytes.", nameof(encryptionKey));
+            }
+
+            if (OperatingSystem.IsBrowser() || !ChaCha20Poly1305.IsSupported)
+            {
+                throw new PlatformNotSupportedException("ChaCha20Poly1305 AEAD is not supported on this platform.");
+            }
+
+            _psk = encryptionKey.ToArray();
+        }
 
         long fiftyMs = System.Math.Max(1L, Stopwatch.Frequency / 20L);
         long minPeriod = System.Math.Min(_heartbeatIntervalTicks, _timeoutTicks);
@@ -154,6 +187,16 @@ public sealed class UdpNetTransport : INetTransport
     /// Gets a value indicating whether a client transport has completed its handshake with the server.
     /// </summary>
     public bool IsConnected => !IsServer && _clientConnected;
+
+    /// <summary>
+    /// Gets a value indicating whether ChaCha20-Poly1305 AEAD packet authentication and encryption is enabled.
+    /// </summary>
+    public bool IsEncrypted => _psk is not null;
+
+    /// <summary>
+    /// Gets the number of packets silently rejected due to AEAD authentication failure or replay detection.
+    /// </summary>
+    public long RejectedPacketCount => _rejectedPacketCount;
 
     /// <summary>
     /// Gets the number of currently active authenticated peer slots.
@@ -211,7 +254,52 @@ public sealed class UdpNetTransport : INetTransport
             heartbeatIntervalSeconds: heartbeatIntervalSeconds,
             timeoutSeconds: timeoutSeconds,
             bufferPool: bufferPool,
-            remoteServerAddress: null);
+            remoteServerAddress: null,
+            encryptionKey: ReadOnlySpan<byte>.Empty);
+    }
+
+    /// <summary>
+    /// Creates a non-blocking UDP server transport configured with <paramref name="options"/>, including optional 32-byte ChaCha20-Poly1305 AEAD encryption.
+    /// </summary>
+    public static UdpNetTransport CreateServer(
+        IPAddress bindAddress,
+        int port,
+        UdpNetTransportOptions options)
+    {
+        ThrowIfBrowser();
+        ArgumentNullException.ThrowIfNull(bindAddress);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentOutOfRangeException.ThrowIfNegative(port);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(port, 65535);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxConnections);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.TimeoutSeconds);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.HeartbeatIntervalSeconds);
+
+        ReadOnlySpan<byte> key = options.EncryptionKey is null ? ReadOnlySpan<byte>.Empty : options.EncryptionKey;
+        if (!key.IsEmpty && key.Length != EncryptionKeySize)
+        {
+            throw new ArgumentException($"EncryptionKey must be exactly {EncryptionKeySize} bytes.", nameof(options));
+        }
+
+        Socket socket = CreateUdpSocket(bindAddress, port);
+        try
+        {
+            return new UdpNetTransport(
+                isServer: true,
+                socket: socket,
+                maxConnections: options.MaxConnections,
+                connectToken: options.ConnectToken,
+                heartbeatIntervalSeconds: options.HeartbeatIntervalSeconds,
+                timeoutSeconds: options.TimeoutSeconds,
+                bufferPool: options.BufferPool,
+                remoteServerAddress: null,
+                encryptionKey: key);
+        }
+        catch
+        {
+            socket.Dispose();
+            throw;
+        }
     }
 
     /// <summary>
@@ -242,7 +330,52 @@ public sealed class UdpNetTransport : INetTransport
             heartbeatIntervalSeconds: heartbeatIntervalSeconds,
             timeoutSeconds: timeoutSeconds,
             bufferPool: bufferPool,
-            remoteServerAddress: remoteAddr);
+            remoteServerAddress: remoteAddr,
+            encryptionKey: ReadOnlySpan<byte>.Empty);
+    }
+
+    /// <summary>
+    /// Creates a non-blocking UDP client transport configured with <paramref name="options"/>, including optional 32-byte ChaCha20-Poly1305 AEAD encryption.
+    /// </summary>
+    public static UdpNetTransport CreateClient(
+        IPAddress serverAddress,
+        int serverPort,
+        UdpNetTransportOptions options)
+    {
+        ThrowIfBrowser();
+        ArgumentNullException.ThrowIfNull(serverAddress);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(serverPort);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(serverPort, 65535);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.TimeoutSeconds);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.HeartbeatIntervalSeconds);
+
+        ReadOnlySpan<byte> key = options.EncryptionKey is null ? ReadOnlySpan<byte>.Empty : options.EncryptionKey;
+        if (!key.IsEmpty && key.Length != EncryptionKeySize)
+        {
+            throw new ArgumentException($"EncryptionKey must be exactly {EncryptionKeySize} bytes.", nameof(options));
+        }
+
+        Socket socket = CreateUdpSocket(IPAddress.Any, 0);
+        SocketAddress remoteAddr = new IPEndPoint(serverAddress, serverPort).Serialize();
+        try
+        {
+            return new UdpNetTransport(
+                isServer: false,
+                socket: socket,
+                maxConnections: 1,
+                connectToken: options.ConnectToken,
+                heartbeatIntervalSeconds: options.HeartbeatIntervalSeconds,
+                timeoutSeconds: options.TimeoutSeconds,
+                bufferPool: options.BufferPool,
+                remoteServerAddress: remoteAddr,
+                encryptionKey: key);
+        }
+        catch
+        {
+            socket.Dispose();
+            throw;
+        }
     }
 
     /// <inheritdoc />
@@ -275,6 +408,43 @@ public sealed class UdpNetTransport : INetTransport
         ref PeerSlot peer = ref _peers[connectionId.Value];
         if (!peer.Active)
         {
+            return false;
+        }
+
+        if (_psk is not null)
+        {
+            ChaCha20Poly1305? sendAead = peer.SendAead;
+            if (sendAead is null)
+            {
+                return false;
+            }
+
+            int totalLength = AeadDataHeaderSize + payload.Length + AeadTagSize;
+            if (totalLength > _sendBuffer.Length)
+            {
+                return false;
+            }
+
+            ulong counter = ++peer.SendCounter;
+            Span<byte> aad = _sendBuffer.AsSpan(0, AeadDataHeaderSize);
+            aad[0] = PacketData;
+            aad[1] = (byte)channel;
+            BinaryPrimitives.WriteUInt64LittleEndian(aad.Slice(2, 8), peer.SessionSalt);
+            BinaryPrimitives.WriteUInt64LittleEndian(aad.Slice(10, 8), counter);
+
+            Span<byte> nonce = stackalloc byte[AeadNonceSize];
+            WriteNonce(nonce, counter);
+
+            Span<byte> ciphertext = _sendBuffer.AsSpan(AeadDataHeaderSize, payload.Length);
+            Span<byte> tag = _sendBuffer.AsSpan(AeadDataHeaderSize + payload.Length, AeadTagSize);
+            sendAead.Encrypt(nonce, payload, ciphertext, tag, aad);
+
+            if (TrySendRaw(_sendBuffer.AsSpan(0, totalLength), peer.Address))
+            {
+                peer.LastSentTicks = Stopwatch.GetTimestamp();
+                return true;
+            }
+
             return false;
         }
 
@@ -321,15 +491,9 @@ public sealed class UdpNetTransport : INetTransport
             return;
         }
 
-        Span<byte> buf = _sendBuffer.AsSpan(0, ControlSize);
-        buf[0] = PacketDisconnect;
-        BinaryPrimitives.WriteUInt32LittleEndian(buf.Slice(1, 4), ProtocolMagic);
-        BinaryPrimitives.WriteUInt32LittleEndian(buf.Slice(5, 4), connectionId.Value);
-        BinaryPrimitives.WriteUInt64LittleEndian(buf.Slice(9, 8), peer.SessionSalt);
-        TrySendRaw(buf, peer.Address);
+        SendControlPacket(PacketDisconnect, ref peer);
 
-        peer.Active = false;
-        peer.SessionSalt = 0UL;
+        ClearPeerSession(ref peer);
         if (!IsServer)
         {
             _clientConnected = false;
@@ -352,10 +516,18 @@ public sealed class UdpNetTransport : INetTransport
             {
                 Disconnect(_peers[i].ConnectionId);
             }
+            else
+            {
+                DisposePeerAead(ref _peers[i]);
+            }
         }
 
         _disposed = true;
         _socket.Dispose();
+        if (_psk is not null)
+        {
+            CryptographicOperations.ZeroMemory(_psk);
+        }
 
         while (_events.TryDequeue(out NetTransportEvent ev))
         {
@@ -422,6 +594,7 @@ public sealed class UdpNetTransport : INetTransport
                 if (now - _challengeReceivedTicks >= _challengeExpireTicks)
                 {
                     _handshakeState = ClientHandshakeState.SendingRequest;
+                    _clientSalt = GenerateFreshClientSalt();
                     SendConnectRequest(now);
                 }
                 else if (now - _lastConnectSendTicks >= _connectRetryTicks)
@@ -456,12 +629,13 @@ public sealed class UdpNetTransport : INetTransport
 
             if (now - peer.LastReceivedTicks >= _timeoutTicks)
             {
-                peer.Active = false;
-                peer.SessionSalt = 0UL;
+                ClearPeerSession(ref peer);
                 if (!IsServer)
                 {
                     _clientConnected = false;
                     _handshakeState = ClientHandshakeState.SendingRequest;
+                    _clientSalt = GenerateFreshClientSalt();
+                    _challengeCookie = 0UL;
                 }
 
                 _events.TryEnqueue(new NetTransportEvent(NetTransportEventKind.Disconnected, peer.ConnectionId, NetChannelKind.Control));
@@ -470,7 +644,7 @@ public sealed class UdpNetTransport : INetTransport
 
             if (now - peer.LastSentTicks >= _heartbeatIntervalTicks)
             {
-                SendHeartbeat(peer.ConnectionId, peer.SessionSalt, peer.Address);
+                SendControlPacket(PacketHeartbeat, ref peer);
                 peer.LastSentTicks = now;
             }
         }
@@ -584,13 +758,17 @@ public sealed class UdpNetTransport : INetTransport
             if (existing.ClientSalt == clientSalt)
             {
                 existing.LastReceivedTicks = now;
-                SendConnectAccept(existing.ConnectionId, existing.SessionSalt, sender);
+                SendConnectAccept(existing.ConnectionId, existing.ClientSalt, existing.ServerSalt, existing.SessionSalt, sender);
+                return;
             }
 
-            return;
+            // Client timed out and reconnected with a fresh clientSalt from the same endpoint:
+            // tear down the previous session and derive fresh per-session AEAD keys with a new serverSalt.
+            ClearPeerSession(ref existing);
+            _events.TryEnqueue(new NetTransportEvent(NetTransportEventKind.Disconnected, existing.ConnectionId, NetChannelKind.Control));
         }
 
-        int freeSlot = FindFreePeerSlot();
+        int freeSlot = existingSlot > 0 ? existingSlot : FindFreePeerSlot();
         if (freeSlot <= 0)
         {
             return;
@@ -606,23 +784,88 @@ public sealed class UdpNetTransport : INetTransport
         ref PeerSlot peer = ref _peers[freeSlot];
         peer.Active = true;
         peer.ClientSalt = clientSalt;
+        peer.ServerSalt = serverSalt;
         peer.SessionSalt = sessionSalt;
+        peer.SendCounter = 0UL;
+        peer.MaxReceivedCounter = 0UL;
+        peer.ReplayWindowMask = 0UL;
         peer.LastReceivedTicks = now;
         peer.LastSentTicks = now;
         CopySocketAddress(sender, peer.Address);
 
-        SendConnectAccept(peer.ConnectionId, peer.SessionSalt, peer.Address);
+        if (_psk is not null)
+        {
+            DeriveSessionKeys(ref peer, clientSalt, serverSalt);
+        }
+
+        SendConnectAccept(peer.ConnectionId, clientSalt, serverSalt, peer.SessionSalt, peer.Address);
         _events.TryEnqueue(new NetTransportEvent(NetTransportEventKind.Connected, peer.ConnectionId, NetChannelKind.Control));
     }
 
     private void HandleConnectAccept(ReadOnlySpan<byte> datagram, SocketAddress sender, long now)
     {
-        if (IsServer || _userDisconnected || datagram.Length < ConnectAcceptSize)
+        if (IsServer || _userDisconnected || _clientConnected)
         {
             return;
         }
 
         if (!SocketAddressesEqual(_peers[1].Address, sender))
+        {
+            return;
+        }
+
+        if (_psk is not null)
+        {
+            if (datagram.Length != AeadConnectAcceptSize)
+            {
+                _rejectedPacketCount++;
+                return;
+            }
+
+            uint aeadMagic = BinaryPrimitives.ReadUInt32LittleEndian(datagram.Slice(1, 4));
+            ulong aeadSessionSalt = BinaryPrimitives.ReadUInt64LittleEndian(datagram.Slice(9, 8));
+            ulong serverSalt = BinaryPrimitives.ReadUInt64LittleEndian(datagram.Slice(17, 8));
+            if (aeadMagic != ProtocolMagic || aeadSessionSalt == 0UL || serverSalt == 0UL)
+            {
+                _rejectedPacketCount++;
+                return;
+            }
+
+            ulong expectedSessionSalt = _clientSalt ^ serverSalt;
+            if (expectedSessionSalt == 0UL)
+            {
+                expectedSessionSalt = 1UL;
+            }
+
+            if (aeadSessionSalt != expectedSessionSalt)
+            {
+                _rejectedPacketCount++;
+                return;
+            }
+
+            Span<byte> expectedMac = stackalloc byte[ConnectAcceptMacSize];
+            ComputeConnectAcceptMac(_psk, datagram.Slice(0, 25), _clientSalt, expectedMac);
+            if (!CryptographicOperations.FixedTimeEquals(expectedMac, datagram.Slice(25, ConnectAcceptMacSize)))
+            {
+                _rejectedPacketCount++;
+                return;
+            }
+
+            ref PeerSlot clientPeer = ref _peers[1];
+            clientPeer.LastReceivedTicks = now;
+            clientPeer.ClientSalt = _clientSalt;
+            clientPeer.ServerSalt = serverSalt;
+            clientPeer.SessionSalt = aeadSessionSalt;
+            clientPeer.Active = true;
+            DeriveSessionKeys(ref clientPeer, _clientSalt, serverSalt);
+
+            _clientConnected = true;
+            _handshakeState = ClientHandshakeState.Connected;
+            _events.TryEnqueue(new NetTransportEvent(NetTransportEventKind.Connected, clientPeer.ConnectionId, NetChannelKind.Control));
+            return;
+        }
+
+        if (datagram.Length < ConnectAcceptSize)
         {
             return;
         }
@@ -636,29 +879,17 @@ public sealed class UdpNetTransport : INetTransport
 
         _peers[1].LastReceivedTicks = now;
         _peers[1].SessionSalt = sessionSalt;
-        if (!_clientConnected)
-        {
-            _clientConnected = true;
-            _handshakeState = ClientHandshakeState.Connected;
-            _peers[1].Active = true;
-            _events.TryEnqueue(new NetTransportEvent(NetTransportEventKind.Connected, _peers[1].ConnectionId, NetChannelKind.Control));
-        }
+        _clientConnected = true;
+        _handshakeState = ClientHandshakeState.Connected;
+        _peers[1].Active = true;
+        _peers[1].SendCounter = 0UL;
+        _peers[1].MaxReceivedCounter = 0UL;
+        _peers[1].ReplayWindowMask = 0UL;
+        _events.TryEnqueue(new NetTransportEvent(NetTransportEventKind.Connected, _peers[1].ConnectionId, NetChannelKind.Control));
     }
 
     private void HandleDisconnect(ReadOnlySpan<byte> datagram, SocketAddress sender)
     {
-        if (datagram.Length < ControlSize)
-        {
-            return;
-        }
-
-        uint magic = BinaryPrimitives.ReadUInt32LittleEndian(datagram.Slice(1, 4));
-        ulong sessionSalt = BinaryPrimitives.ReadUInt64LittleEndian(datagram.Slice(9, 8));
-        if (magic != ProtocolMagic || sessionSalt == 0UL)
-        {
-            return;
-        }
-
         int slot = FindPeerByAddress(sender);
         if (slot <= 0)
         {
@@ -666,13 +897,12 @@ public sealed class UdpNetTransport : INetTransport
         }
 
         ref PeerSlot peer = ref _peers[slot];
-        if (peer.SessionSalt != sessionSalt)
+        if (!TryAuthenticateControlPacket(datagram, ref peer))
         {
             return;
         }
 
-        peer.Active = false;
-        peer.SessionSalt = 0UL;
+        ClearPeerSession(ref peer);
         if (!IsServer)
         {
             _clientConnected = false;
@@ -684,27 +914,100 @@ public sealed class UdpNetTransport : INetTransport
 
     private void HandleHeartbeat(ReadOnlySpan<byte> datagram, SocketAddress sender, long now)
     {
-        if (datagram.Length < ControlSize)
-        {
-            return;
-        }
-
-        uint magic = BinaryPrimitives.ReadUInt32LittleEndian(datagram.Slice(1, 4));
-        ulong sessionSalt = BinaryPrimitives.ReadUInt64LittleEndian(datagram.Slice(9, 8));
-        if (magic != ProtocolMagic || sessionSalt == 0UL)
-        {
-            return;
-        }
-
         int slot = FindPeerByAddress(sender);
-        if (slot > 0 && _peers[slot].SessionSalt == sessionSalt)
+        if (slot <= 0)
         {
-            _peers[slot].LastReceivedTicks = now;
+            return;
+        }
+
+        ref PeerSlot peer = ref _peers[slot];
+        if (TryAuthenticateControlPacket(datagram, ref peer))
+        {
+            peer.LastReceivedTicks = now;
         }
     }
 
     private void HandleData(ReadOnlySpan<byte> datagram, SocketAddress sender, long now)
     {
+        if (_psk is not null)
+        {
+            if (datagram.Length < AeadDataHeaderSize + AeadTagSize)
+            {
+                _rejectedPacketCount++;
+                return;
+            }
+
+            ulong aeadSalt = BinaryPrimitives.ReadUInt64LittleEndian(datagram.Slice(2, 8));
+            ulong counter = BinaryPrimitives.ReadUInt64LittleEndian(datagram.Slice(10, 8));
+            if (aeadSalt == 0UL || counter == 0UL)
+            {
+                _rejectedPacketCount++;
+                return;
+            }
+
+            int aeadSlot = FindPeerByAddress(sender);
+            if (aeadSlot <= 0)
+            {
+                return;
+            }
+
+            ref PeerSlot aeadPeer = ref _peers[aeadSlot];
+            ChaCha20Poly1305? recvAead = aeadPeer.RecvAead;
+            if (aeadPeer.SessionSalt != aeadSalt || recvAead is null)
+            {
+                _rejectedPacketCount++;
+                return;
+            }
+
+            if (IsCounterReplay(counter, aeadPeer.MaxReceivedCounter, aeadPeer.ReplayWindowMask))
+            {
+                _rejectedPacketCount++;
+                return;
+            }
+
+            int encryptedLength = datagram.Length - AeadDataHeaderSize - AeadTagSize;
+            if (encryptedLength > _pool.BufferSize)
+            {
+                return;
+            }
+
+            if (!_pool.TryRent(out PacketBuffer decryptedBuffer))
+            {
+                return;
+            }
+
+            Span<byte> nonce = stackalloc byte[AeadNonceSize];
+            WriteNonce(nonce, counter);
+
+            ReadOnlySpan<byte> aad = datagram.Slice(0, AeadDataHeaderSize);
+            ReadOnlySpan<byte> ciphertext = datagram.Slice(AeadDataHeaderSize, encryptedLength);
+            ReadOnlySpan<byte> tag = datagram.Slice(AeadDataHeaderSize + encryptedLength, AeadTagSize);
+            Span<byte> plaintext = decryptedBuffer.BufferSpan.Slice(0, encryptedLength);
+
+            try
+            {
+                recvAead.Decrypt(nonce, ciphertext, tag, plaintext, aad);
+            }
+            catch (CryptographicException)
+            {
+                decryptedBuffer.Release();
+                _rejectedPacketCount++;
+                return;
+            }
+
+            RecordCounter(counter, ref aeadPeer.MaxReceivedCounter, ref aeadPeer.ReplayWindowMask);
+            aeadPeer.LastReceivedTicks = now;
+
+            decryptedBuffer = decryptedBuffer.WithLength(encryptedLength);
+            var aeadChannel = (NetChannelKind)datagram[1];
+            if (!_events.TryEnqueue(new NetTransportEvent(NetTransportEventKind.Data, aeadPeer.ConnectionId, aeadChannel, decryptedBuffer)))
+            {
+                decryptedBuffer.Release();
+            }
+
+            return;
+        }
+
         if (datagram.Length < DataHeaderSize)
         {
             return;
@@ -783,8 +1086,21 @@ public sealed class UdpNetTransport : INetTransport
         _lastConnectSendTicks = now;
     }
 
-    private void SendConnectAccept(NetConnectionId assignedId, ulong sessionSalt, SocketAddress target)
+    private void SendConnectAccept(NetConnectionId assignedId, ulong clientSalt, ulong serverSalt, ulong sessionSalt, SocketAddress target)
     {
+        if (_psk is not null)
+        {
+            Span<byte> aeadBuf = _sendBuffer.AsSpan(0, AeadConnectAcceptSize);
+            aeadBuf[0] = PacketConnectAccept;
+            BinaryPrimitives.WriteUInt32LittleEndian(aeadBuf.Slice(1, 4), ProtocolMagic);
+            BinaryPrimitives.WriteUInt32LittleEndian(aeadBuf.Slice(5, 4), assignedId.Value);
+            BinaryPrimitives.WriteUInt64LittleEndian(aeadBuf.Slice(9, 8), sessionSalt);
+            BinaryPrimitives.WriteUInt64LittleEndian(aeadBuf.Slice(17, 8), serverSalt);
+            ComputeConnectAcceptMac(_psk, aeadBuf.Slice(0, 25), clientSalt, aeadBuf.Slice(25, ConnectAcceptMacSize));
+            TrySendRaw(aeadBuf, target);
+            return;
+        }
+
         Span<byte> buf = _sendBuffer.AsSpan(0, ConnectAcceptSize);
         buf[0] = PacketConnectAccept;
         BinaryPrimitives.WriteUInt32LittleEndian(buf.Slice(1, 4), ProtocolMagic);
@@ -793,14 +1109,221 @@ public sealed class UdpNetTransport : INetTransport
         TrySendRaw(buf, target);
     }
 
-    private void SendHeartbeat(NetConnectionId connectionId, ulong sessionSalt, SocketAddress target)
+    private void SendControlPacket(byte packetType, ref PeerSlot peer)
     {
+        if (_psk is not null)
+        {
+            ChaCha20Poly1305? sendAead = peer.SendAead;
+            if (sendAead is null)
+            {
+                return;
+            }
+
+            ulong counter = ++peer.SendCounter;
+            Span<byte> aad = _sendBuffer.AsSpan(0, AeadControlHeaderSize);
+            aad[0] = packetType;
+            BinaryPrimitives.WriteUInt64LittleEndian(aad.Slice(1, 8), peer.SessionSalt);
+            BinaryPrimitives.WriteUInt64LittleEndian(aad.Slice(9, 8), counter);
+
+            Span<byte> plaintext = stackalloc byte[AeadControlPlaintextSize];
+            BinaryPrimitives.WriteUInt32LittleEndian(plaintext.Slice(0, 4), ProtocolMagic);
+            BinaryPrimitives.WriteUInt32LittleEndian(plaintext.Slice(4, 4), peer.ConnectionId.Value);
+
+            Span<byte> nonce = stackalloc byte[AeadNonceSize];
+            WriteNonce(nonce, counter);
+
+            Span<byte> ciphertext = _sendBuffer.AsSpan(AeadControlHeaderSize, AeadControlPlaintextSize);
+            Span<byte> tag = _sendBuffer.AsSpan(AeadControlHeaderSize + AeadControlPlaintextSize, AeadTagSize);
+            sendAead.Encrypt(nonce, plaintext, ciphertext, tag, aad);
+            TrySendRaw(_sendBuffer.AsSpan(0, AeadControlPacketSize), peer.Address);
+            return;
+        }
+
         Span<byte> buf = _sendBuffer.AsSpan(0, ControlSize);
-        buf[0] = PacketHeartbeat;
+        buf[0] = packetType;
         BinaryPrimitives.WriteUInt32LittleEndian(buf.Slice(1, 4), ProtocolMagic);
-        BinaryPrimitives.WriteUInt32LittleEndian(buf.Slice(5, 4), connectionId.Value);
-        BinaryPrimitives.WriteUInt64LittleEndian(buf.Slice(9, 8), sessionSalt);
-        TrySendRaw(buf, target);
+        BinaryPrimitives.WriteUInt32LittleEndian(buf.Slice(5, 4), peer.ConnectionId.Value);
+        BinaryPrimitives.WriteUInt64LittleEndian(buf.Slice(9, 8), peer.SessionSalt);
+        TrySendRaw(buf, peer.Address);
+    }
+
+    private bool TryAuthenticateControlPacket(ReadOnlySpan<byte> datagram, ref PeerSlot peer)
+    {
+        if (_psk is not null)
+        {
+            ChaCha20Poly1305? recvAead = peer.RecvAead;
+            if (recvAead is null || datagram.Length != AeadControlPacketSize)
+            {
+                _rejectedPacketCount++;
+                return false;
+            }
+
+            ulong sessionSalt = BinaryPrimitives.ReadUInt64LittleEndian(datagram.Slice(1, 8));
+            ulong counter = BinaryPrimitives.ReadUInt64LittleEndian(datagram.Slice(9, 8));
+            if (sessionSalt == 0UL || counter == 0UL || peer.SessionSalt != sessionSalt)
+            {
+                _rejectedPacketCount++;
+                return false;
+            }
+
+            if (IsCounterReplay(counter, peer.MaxReceivedCounter, peer.ReplayWindowMask))
+            {
+                _rejectedPacketCount++;
+                return false;
+            }
+
+            Span<byte> nonce = stackalloc byte[AeadNonceSize];
+            WriteNonce(nonce, counter);
+
+            ReadOnlySpan<byte> aad = datagram.Slice(0, AeadControlHeaderSize);
+            ReadOnlySpan<byte> ciphertext = datagram.Slice(AeadControlHeaderSize, AeadControlPlaintextSize);
+            ReadOnlySpan<byte> tag = datagram.Slice(AeadControlHeaderSize + AeadControlPlaintextSize, AeadTagSize);
+            Span<byte> plaintext = stackalloc byte[AeadControlPlaintextSize];
+
+            try
+            {
+                recvAead.Decrypt(nonce, ciphertext, tag, plaintext, aad);
+            }
+            catch (CryptographicException)
+            {
+                _rejectedPacketCount++;
+                return false;
+            }
+
+            uint magic = BinaryPrimitives.ReadUInt32LittleEndian(plaintext.Slice(0, 4));
+            if (magic != ProtocolMagic)
+            {
+                _rejectedPacketCount++;
+                return false;
+            }
+
+            RecordCounter(counter, ref peer.MaxReceivedCounter, ref peer.ReplayWindowMask);
+            return true;
+        }
+
+        if (datagram.Length < ControlSize)
+        {
+            return false;
+        }
+
+        uint plainMagic = BinaryPrimitives.ReadUInt32LittleEndian(datagram.Slice(1, 4));
+        ulong plainSalt = BinaryPrimitives.ReadUInt64LittleEndian(datagram.Slice(9, 8));
+        return plainMagic == ProtocolMagic && plainSalt != 0UL && peer.SessionSalt == plainSalt;
+    }
+
+    private void DeriveSessionKeys(ref PeerSlot peer, ulong clientSalt, ulong serverSalt)
+    {
+        DisposePeerAead(ref peer);
+
+        Span<byte> salt = stackalloc byte[16];
+        BinaryPrimitives.WriteUInt64LittleEndian(salt.Slice(0, 8), clientSalt);
+        BinaryPrimitives.WriteUInt64LittleEndian(salt.Slice(8, 8), serverSalt);
+
+        Span<byte> c2sKey = stackalloc byte[EncryptionKeySize];
+        Span<byte> s2cKey = stackalloc byte[EncryptionKeySize];
+        try
+        {
+            HKDF.DeriveKey(HashAlgorithmName.SHA256, _psk!, c2sKey, salt, "aibou-udp-c2s"u8);
+            HKDF.DeriveKey(HashAlgorithmName.SHA256, _psk!, s2cKey, salt, "aibou-udp-s2c"u8);
+
+            if (IsServer)
+            {
+                peer.SendAead = new ChaCha20Poly1305(s2cKey);
+                peer.RecvAead = new ChaCha20Poly1305(c2sKey);
+            }
+            else
+            {
+                peer.SendAead = new ChaCha20Poly1305(c2sKey);
+                peer.RecvAead = new ChaCha20Poly1305(s2cKey);
+            }
+
+            peer.SendCounter = 0UL;
+            peer.MaxReceivedCounter = 0UL;
+            peer.ReplayWindowMask = 0UL;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(c2sKey);
+            CryptographicOperations.ZeroMemory(s2cKey);
+        }
+    }
+
+    private static void ClearPeerSession(ref PeerSlot peer)
+    {
+        peer.Active = false;
+        peer.ClientSalt = 0UL;
+        peer.ServerSalt = 0UL;
+        peer.SessionSalt = 0UL;
+        peer.SendCounter = 0UL;
+        peer.MaxReceivedCounter = 0UL;
+        peer.ReplayWindowMask = 0UL;
+        DisposePeerAead(ref peer);
+    }
+
+    private static void DisposePeerAead(ref PeerSlot peer)
+    {
+        peer.SendAead?.Dispose();
+        peer.SendAead = null;
+        peer.RecvAead?.Dispose();
+        peer.RecvAead = null;
+    }
+
+    private static ulong GenerateFreshClientSalt()
+    {
+        Span<byte> bytes = stackalloc byte[8];
+        RandomNumberGenerator.Fill(bytes);
+        return BinaryPrimitives.ReadUInt64LittleEndian(bytes) | 1UL;
+    }
+
+    private static void ComputeConnectAcceptMac(
+        ReadOnlySpan<byte> psk,
+        ReadOnlySpan<byte> header25,
+        ulong clientSalt,
+        Span<byte> destination16)
+    {
+        Span<byte> macInput = stackalloc byte[33];
+        header25.CopyTo(macInput.Slice(0, 25));
+        BinaryPrimitives.WriteUInt64LittleEndian(macInput.Slice(25, 8), clientSalt);
+
+        Span<byte> fullMac = stackalloc byte[32];
+        HMACSHA256.HashData(psk, macInput, fullMac);
+        fullMac.Slice(0, ConnectAcceptMacSize).CopyTo(destination16);
+    }
+
+    private static void WriteNonce(Span<byte> nonce, ulong counter)
+    {
+        BinaryPrimitives.WriteUInt32LittleEndian(nonce.Slice(0, 4), 0u);
+        BinaryPrimitives.WriteUInt64LittleEndian(nonce.Slice(4, 8), counter);
+    }
+
+    private static bool IsCounterReplay(ulong counter, ulong maxReceived, ulong windowMask)
+    {
+        if (counter > maxReceived)
+        {
+            return false;
+        }
+
+        ulong diff = maxReceived - counter;
+        if (diff >= 64UL)
+        {
+            return true;
+        }
+
+        return (windowMask & (1UL << (int)diff)) != 0UL;
+    }
+
+    private static void RecordCounter(ulong counter, ref ulong maxReceived, ref ulong windowMask)
+    {
+        if (counter > maxReceived)
+        {
+            ulong shift = counter - maxReceived;
+            windowMask = shift >= 64UL ? 1UL : ((windowMask << (int)shift) | 1UL);
+            maxReceived = counter;
+        }
+        else
+        {
+            windowMask |= 1UL << (int)(maxReceived - counter);
+        }
     }
 
     private ulong ComputeChallengeCookie(SocketAddress remoteAddress, long timeBucket, ulong clientSalt)

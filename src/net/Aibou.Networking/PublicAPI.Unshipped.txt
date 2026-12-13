@@ -368,3 +368,87 @@ Aibou.Networking.UdpNetTransport.TryPollEvent(out Aibou.Networking.NetTransportE
 Aibou.Networking.UdpNetTransport.TrySend(Aibou.Networking.NetConnectionId connectionId, Aibou.Networking.NetChannelKind channel, System.ReadOnlySpan<byte> payload) -> bool
 static Aibou.Networking.UdpNetTransport.CreateClient(System.Net.IPAddress! serverAddress, int serverPort, uint connectToken = 2712666114, double timeoutSeconds = 10, double heartbeatIntervalSeconds = 1, Aibou.Networking.PacketBufferPool? bufferPool = null) -> Aibou.Networking.UdpNetTransport!
 static Aibou.Networking.UdpNetTransport.CreateServer(System.Net.IPAddress! bindAddress, int port, int maxConnections = 64, uint connectToken = 2712666114, double timeoutSeconds = 10, double heartbeatIntervalSeconds = 1, Aibou.Networking.PacketBufferPool? bufferPool = null) -> Aibou.Networking.UdpNetTransport!
+Aibou.Networking.IHostMigrationProvider
+Aibou.Networking.IHostMigrationProvider.CanPromoteToHost.get -> bool
+Aibou.Networking.IHostMigrationProvider.SelectBackupHost(System.ReadOnlySpan<string!> activePeerIds) -> string!
+Aibou.Networking.IHostMigrationProvider.TryRestoreMigrationSnapshot(System.ReadOnlySpan<byte> snapshot) -> bool
+Aibou.Networking.IHostMigrationProvider.WriteMigrationSnapshot(System.Span<byte> destination) -> int
+Aibou.Networking.ISignalingClient
+Aibou.Networking.ISignalingClient.ConnectAsync(System.Uri! endpoint, string! sessionId, string! authToken, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Aibou.Networking.ISignalingClient.IsConnected.get -> bool
+Aibou.Networking.ISignalingClient.LocalPeerId.get -> string!
+Aibou.Networking.ISignalingClient.RequestTurnCredentialAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Aibou.Networking.TurnCredential>
+Aibou.Networking.ISignalingClient.SendAsync(Aibou.Networking.SignalingMessage message, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Aibou.Networking.ISignalingClient.TryDequeueMessage(out Aibou.Networking.SignalingMessage message) -> bool
+Aibou.Networking.IceServerConfig
+Aibou.Networking.IceServerConfig.Credential.get -> string?
+Aibou.Networking.IceServerConfig.Credential.init -> void
+Aibou.Networking.IceServerConfig.IceServerConfig() -> void
+Aibou.Networking.IceServerConfig.IceServerConfig(string! Url, string? Username = null, string? Credential = null) -> void
+Aibou.Networking.IceServerConfig.Url.get -> string!
+Aibou.Networking.IceServerConfig.Url.init -> void
+Aibou.Networking.IceServerConfig.Username.get -> string?
+Aibou.Networking.IceServerConfig.Username.init -> void
+Aibou.Networking.SignalingMessage
+Aibou.Networking.SignalingMessage.Kind.get -> Aibou.Networking.SignalingMessageKind
+Aibou.Networking.SignalingMessage.Kind.init -> void
+Aibou.Networking.SignalingMessage.Payload.get -> string!
+Aibou.Networking.SignalingMessage.Payload.init -> void
+Aibou.Networking.SignalingMessage.SenderPeerId.get -> string!
+Aibou.Networking.SignalingMessage.SenderPeerId.init -> void
+Aibou.Networking.SignalingMessage.SignalingMessage() -> void
+Aibou.Networking.SignalingMessage.SignalingMessage(Aibou.Networking.SignalingMessageKind Kind, string! SenderPeerId, string! TargetPeerId, string! Payload) -> void
+Aibou.Networking.SignalingMessage.TargetPeerId.get -> string!
+Aibou.Networking.SignalingMessage.TargetPeerId.init -> void
+Aibou.Networking.SignalingMessageKind
+Aibou.Networking.SignalingMessageKind.Answer = 1 -> Aibou.Networking.SignalingMessageKind
+Aibou.Networking.SignalingMessageKind.HostMigration = 5 -> Aibou.Networking.SignalingMessageKind
+Aibou.Networking.SignalingMessageKind.IceCandidate = 2 -> Aibou.Networking.SignalingMessageKind
+Aibou.Networking.SignalingMessageKind.Offer = 0 -> Aibou.Networking.SignalingMessageKind
+Aibou.Networking.SignalingMessageKind.PeerJoined = 3 -> Aibou.Networking.SignalingMessageKind
+Aibou.Networking.SignalingMessageKind.PeerLeft = 4 -> Aibou.Networking.SignalingMessageKind
+Aibou.Networking.TurnCredential
+Aibou.Networking.TurnCredential.ExpiresAtUtc.get -> System.DateTimeOffset
+Aibou.Networking.TurnCredential.ExpiresAtUtc.init -> void
+Aibou.Networking.TurnCredential.IsExpired(System.DateTimeOffset utcNow) -> bool
+Aibou.Networking.TurnCredential.Password.get -> string!
+Aibou.Networking.TurnCredential.Password.init -> void
+Aibou.Networking.TurnCredential.RelayUrl.get -> string!
+Aibou.Networking.TurnCredential.RelayUrl.init -> void
+Aibou.Networking.TurnCredential.ToIceServerConfig() -> Aibou.Networking.IceServerConfig
+Aibou.Networking.TurnCredential.TurnCredential() -> void
+Aibou.Networking.TurnCredential.TurnCredential(string! Username, string! Password, System.DateTimeOffset ExpiresAtUtc, string! RelayUrl) -> void
+Aibou.Networking.TurnCredential.Username.get -> string!
+Aibou.Networking.TurnCredential.Username.init -> void
+override Aibou.Networking.TurnCredential.ToString() -> string!
+Aibou.Networking.UdpNetTransport.IsEncrypted.get -> bool
+Aibou.Networking.UdpNetTransport.RejectedPacketCount.get -> long
+static Aibou.Networking.UdpNetTransport.CreateClient(System.Net.IPAddress! serverAddress, int serverPort, Aibou.Networking.UdpNetTransportOptions! options) -> Aibou.Networking.UdpNetTransport!
+static Aibou.Networking.UdpNetTransport.CreateServer(System.Net.IPAddress! bindAddress, int port, Aibou.Networking.UdpNetTransportOptions! options) -> Aibou.Networking.UdpNetTransport!
+Aibou.Networking.UdpNetTransportOptions
+Aibou.Networking.UdpNetTransportOptions.BufferPool.get -> Aibou.Networking.PacketBufferPool?
+Aibou.Networking.UdpNetTransportOptions.BufferPool.set -> void
+Aibou.Networking.UdpNetTransportOptions.ConnectToken.get -> uint
+Aibou.Networking.UdpNetTransportOptions.ConnectToken.set -> void
+Aibou.Networking.UdpNetTransportOptions.EncryptionKey.get -> byte[]?
+Aibou.Networking.UdpNetTransportOptions.EncryptionKey.set -> void
+Aibou.Networking.UdpNetTransportOptions.HeartbeatIntervalSeconds.get -> double
+Aibou.Networking.UdpNetTransportOptions.HeartbeatIntervalSeconds.set -> void
+Aibou.Networking.UdpNetTransportOptions.MaxConnections.get -> int
+Aibou.Networking.UdpNetTransportOptions.MaxConnections.set -> void
+Aibou.Networking.UdpNetTransportOptions.TimeoutSeconds.get -> double
+Aibou.Networking.UdpNetTransportOptions.TimeoutSeconds.set -> void
+Aibou.Networking.UdpNetTransportOptions.UdpNetTransportOptions() -> void
+Aibou.Networking.WebSocketNetTransport
+Aibou.Networking.WebSocketNetTransport.ActivePeerCount.get -> int
+Aibou.Networking.WebSocketNetTransport.BufferPool.get -> Aibou.Networking.PacketBufferPool!
+Aibou.Networking.WebSocketNetTransport.Disconnect(Aibou.Networking.NetConnectionId connectionId) -> void
+Aibou.Networking.WebSocketNetTransport.Dispose() -> void
+Aibou.Networking.WebSocketNetTransport.IsConnected.get -> bool
+Aibou.Networking.WebSocketNetTransport.IsServer.get -> bool
+Aibou.Networking.WebSocketNetTransport.LocalPort.get -> int
+Aibou.Networking.WebSocketNetTransport.TryPollEvent(out Aibou.Networking.NetTransportEvent transportEvent) -> bool
+Aibou.Networking.WebSocketNetTransport.TrySend(Aibou.Networking.NetConnectionId connectionId, Aibou.Networking.NetChannelKind channel, System.ReadOnlySpan<byte> payload) -> bool
+static Aibou.Networking.WebSocketNetTransport.CreateClient(System.Uri! serverUri, Aibou.Networking.PacketBufferPool? bufferPool = null, int ringCapacity = 512) -> Aibou.Networking.WebSocketNetTransport!
+static Aibou.Networking.WebSocketNetTransport.CreateServer(int port = 0, int maxConnections = 64, Aibou.Networking.PacketBufferPool? bufferPool = null, int ringCapacity = 512) -> Aibou.Networking.WebSocketNetTransport!
+static Aibou.Networking.WebSocketNetTransport.CreateServer(string! httpPrefix, int maxConnections = 64, Aibou.Networking.PacketBufferPool? bufferPool = null, int ringCapacity = 512) -> Aibou.Networking.WebSocketNetTransport!

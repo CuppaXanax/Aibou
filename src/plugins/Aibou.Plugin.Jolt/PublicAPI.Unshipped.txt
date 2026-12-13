@@ -57,3 +57,5 @@ Aibou.Plugin.Jolt.JoltPhysicsWorld3D.TryDequeueContactEvent(out Aibou.Physics.Co
 Aibou.Plugin.Jolt.JoltPhysicsWorld3D.TryRaycast(System.Numerics.Vector3 origin, System.Numerics.Vector3 direction, float maxDistance, in Aibou.Physics.RaycastFilter3D filter, out Aibou.Physics.RaycastHit3D hit) -> bool
 Aibou.Plugin.Jolt.JoltPhysicsWorld3D.TryRaycast(System.Numerics.Vector3 origin, System.Numerics.Vector3 direction, float maxDistance, out Aibou.Physics.RaycastHit3D hit) -> bool
 Aibou.Plugin.Jolt.JoltPhysicsWorld3D.UpdateCharacter(Aibou.Physics.PhysicsCharacterHandle handle, float deltaTimeSeconds, System.Numerics.Vector3 desiredVelocity) -> void
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.SetJointDrive(Aibou.Physics.PhysicsConstraintHandle constraint, in Aibou.Physics.JointDrive drive) -> void
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.SetJointDrives(System.ReadOnlySpan<Aibou.Physics.PhysicsConstraintHandle> constraints, System.ReadOnlySpan<Aibou.Physics.JointDrive> drives) -> void
