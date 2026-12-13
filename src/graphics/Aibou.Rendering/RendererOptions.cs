@@ -144,6 +144,21 @@ public sealed class RendererOptions
     /// <summary>Gets or sets the screen-space reflection depth thickness threshold in world units.</summary>
     public float SsrThickness { get; set; } = 0.25f;
 
+    /// <summary>Enables opt-in inline hardware ray-traced directional shadows when supported by the graphics device.</summary>
+    public bool EnableRayTracedShadows { get; set; }
+
+    /// <summary>Enables opt-in inline hardware ray-traced reflections when supported by the graphics device.</summary>
+    public bool EnableRayTracedReflections { get; set; }
+
+    /// <summary>Gets or sets the surface normal and minimum-distance bias in world units for hardware shadow rays.</summary>
+    public float RtShadowBias { get; set; } = 0.02f;
+
+    /// <summary>Gets or sets the maximum trace distance in world units for hardware shadow and reflection rays.</summary>
+    public float RtShadowMaxDistance { get; set; } = 128f;
+
+    /// <summary>Gets or sets the Fresnel blend intensity for hardware ray-traced reflections.</summary>
+    public float RtReflectionIntensity { get; set; } = 0.5f;
+
     /// <summary>Enables opt-in per-object directional motion blur in HDR.</summary>
     public bool EnableMotionBlur { get; set; }
 

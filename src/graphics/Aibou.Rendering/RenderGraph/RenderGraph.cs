@@ -321,7 +321,7 @@ public sealed class RenderGraph : IDisposable
                 int rIdx = _usages[u].ResourceIndex;
                 RhiResourceState desired = _usages[u].DesiredState;
                 RhiResourceState current = _resources[rIdx].CurrentState;
-                if (current != desired && barrierCount < _barrierScratch.Length)
+                if ((current != desired || desired == RhiResourceState.UnorderedAccess) && barrierCount < _barrierScratch.Length)
                 {
                     _barrierScratch[barrierCount++] = RhiResourceBarrier.Transition(_resources[rIdx].Handle, current, desired);
                     _resources[rIdx].CurrentState = desired;

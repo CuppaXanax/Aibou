@@ -54,6 +54,48 @@ public static class ShaderMath
     public static uint WaveReadLaneFirst(uint value) => value;
 
     /// <summary>
+    /// Traces an inline hardware shadow ray against <paramref name="tlas"/> and returns whether any opaque triangle occludes the segment.
+    /// </summary>
+    /// <param name="tlas">The top-level acceleration structure.</param>
+    /// <param name="origin">The world-space ray origin.</param>
+    /// <param name="direction">The normalized world-space ray direction.</param>
+    /// <param name="tMin">The minimum parametric ray distance.</param>
+    /// <param name="tMax">The maximum parametric ray distance.</param>
+    /// <returns><see langword="true"/> if an occluder was hit; otherwise <see langword="false"/>.</returns>
+    /// <remarks>Translated to an inline ray query on Shader Model 6.5 HLSL and a no-op <c>false</c> stub on WGSL.</remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool TraceShadowRay(GpuAccelerationStructure tlas, Float3 origin, Float3 direction, float tMin, float tMax)
+    {
+        _ = tlas;
+        _ = origin;
+        _ = direction;
+        _ = tMin;
+        _ = tMax;
+        return false;
+    }
+
+    /// <summary>
+    /// Traces an inline hardware closest-hit ray against <paramref name="tlas"/> and returns the committed triangle intersection details.
+    /// </summary>
+    /// <param name="tlas">The top-level acceleration structure.</param>
+    /// <param name="origin">The world-space ray origin.</param>
+    /// <param name="direction">The normalized world-space ray direction.</param>
+    /// <param name="tMin">The minimum parametric ray distance.</param>
+    /// <param name="tMax">The maximum parametric ray distance.</param>
+    /// <returns>The <see cref="RayQueryHit"/> describing the closest committed triangle hit, or a default miss result.</returns>
+    /// <remarks>Translated to an inline ray query on Shader Model 6.5 HLSL and a no-op miss stub on WGSL.</remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static RayQueryHit TraceClosestHitRay(GpuAccelerationStructure tlas, Float3 origin, Float3 direction, float tMin, float tMax)
+    {
+        _ = tlas;
+        _ = origin;
+        _ = direction;
+        _ = tMin;
+        _ = tMax;
+        return default;
+    }
+
+    /// <summary>
     /// Returns the absolute value of each component.
     /// </summary>
     /// <param name="x">The input value.</param>

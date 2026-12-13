@@ -14,6 +14,7 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
 {
     private readonly D3D12RhiDevice _device;
     internal ID3D12GraphicsCommandList* Native;
+    internal ID3D12GraphicsCommandList4* Native4;
     private ID3D12GraphicsCommandList6* _native6;
     internal bool IsOpen;
     private RhiPipelineKind? _boundKind;
@@ -44,6 +45,13 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
 
         if (native != null)
         {
+            Guid cl4Guid = typeof(ID3D12GraphicsCommandList4).GUID;
+            ID3D12GraphicsCommandList4* cl4 = null;
+            if (native->QueryInterface(&cl4Guid, (void**)&cl4) >= 0 && cl4 != null)
+            {
+                Native4 = cl4;
+            }
+
             Guid cl6Guid = typeof(ID3D12GraphicsCommandList6).GUID;
             ID3D12GraphicsCommandList6* cl6 = null;
             if (native->QueryInterface(&cl6Guid, (void**)&cl6) >= 0 && cl6 != null)
@@ -53,12 +61,18 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
         }
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Interoperability", "CA1416:Validate platform compatibility", Justification = "ID3D12GraphicsCommandList4 is dynamically obtained via COM QueryInterface.")]
     internal void ReleaseNative()
     {
         if (_native6 != null)
         {
             _native6->Release();
             _native6 = null;
+        }
+        if (Native4 != null)
+        {
+            Native4->Release();
+            Native4 = null;
         }
         if (Native != null)
         {

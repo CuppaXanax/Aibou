@@ -24,10 +24,12 @@ namespace Aibou.Shaders.Generator
         Struct,
         Texture2D,
         DepthTexture2D,
+        RwTexture2D,
         Sampler,
         ComparisonSampler,
         StructuredBuffer,
         RwStructuredBuffer,
+        AccelerationStructure,
         Bindless,
         Span,
         FixedArray,
@@ -65,8 +67,8 @@ namespace Aibou.Shaders.Generator
 
         public bool IsValue => IsNumericValue || Kind == ShaderTypeKind.Struct;
 
-        public bool IsResource => Kind is ShaderTypeKind.Texture2D or ShaderTypeKind.DepthTexture2D or ShaderTypeKind.Sampler
-            or ShaderTypeKind.ComparisonSampler or ShaderTypeKind.StructuredBuffer or ShaderTypeKind.RwStructuredBuffer or ShaderTypeKind.Bindless;
+        public bool IsResource => Kind is ShaderTypeKind.Texture2D or ShaderTypeKind.DepthTexture2D or ShaderTypeKind.RwTexture2D or ShaderTypeKind.Sampler
+            or ShaderTypeKind.ComparisonSampler or ShaderTypeKind.StructuredBuffer or ShaderTypeKind.RwStructuredBuffer or ShaderTypeKind.AccelerationStructure or ShaderTypeKind.Bindless;
 
         public bool IsInteger => Scalar is ShaderTypeKind.Int or ShaderTypeKind.UInt or ShaderTypeKind.ULong;
     }
@@ -338,8 +340,11 @@ namespace Aibou.Shaders.Generator
                     case "GpuComparisonSampler": return new ShaderType(ShaderTypeKind.ComparisonSampler, type);
                     case "GpuDepthTexture2D": return new ShaderType(ShaderTypeKind.DepthTexture2D, type);
                     case "GpuTexture2D`1": return Generic(ShaderTypeKind.Texture2D, named);
+                    case "GpuRwTexture2D`1": return Generic(ShaderTypeKind.RwTexture2D, named);
                     case "GpuStructuredBuffer`1": return Generic(ShaderTypeKind.StructuredBuffer, named);
                     case "GpuRwStructuredBuffer`1": return Generic(ShaderTypeKind.RwStructuredBuffer, named);
+                    case "GpuAccelerationStructure": return new ShaderType(ShaderTypeKind.AccelerationStructure, type);
+                    case "RayQueryHit": return new ShaderType(ShaderTypeKind.Struct, type);
                     case "GpuBindlessArray`1": return Generic(ShaderTypeKind.Bindless, named);
                     case "GpuArray`1": return Generic(ShaderTypeKind.FixedArray, named);
                 }

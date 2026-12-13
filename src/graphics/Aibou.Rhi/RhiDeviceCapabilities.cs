@@ -23,4 +23,8 @@ public readonly record struct RhiDeviceCapabilities(
     int MeshShaderTier,
     int RayTracingTier,
     bool SupportsIndirectDraw,
-    bool SupportsWaveOps);
+    bool SupportsWaveOps)
+{
+    /// <summary>Gets a value indicating whether hardware inline ray-tracing queries and acceleration structures are supported.</summary>
+    public bool SupportsRayTracing => RayTracingTier >= 1;
+}

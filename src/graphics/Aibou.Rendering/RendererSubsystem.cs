@@ -96,6 +96,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
     internal bool UpdateGiThisFrame { get; private set; }
     internal uint GiAtlasWidth => _lightingBuilder.GiAtlasWidth;
     internal uint GiAtlasHeight => _lightingBuilder.GiAtlasHeight;
+    internal RayTracingSceneCache? RayTracingScene { get; private set; }
+    internal GpuResourceUploader Uploader => _uploader;
 
     /// <summary>
     /// Initializes a renderer with the active graphics backend and its optional shader services.
@@ -171,7 +173,10 @@ public sealed class RendererSubsystem : IEngineSubsystem
             }
             if (_options.EnableHairShadow) _renderGraph.AddPass(new HairShadowPass(_options));
             if (_options.EnableDepthPrePass) _renderGraph.AddPass(new DepthPrePass(_options));
-            _renderGraph.AddPass(new MainGeometryPass(_options));
+            bool rtActive = (_options.EnableRayTracedShadows || _options.EnableRayTracedReflections) &&
+                _device.Capabilities.SupportsRayTracing &&
+                _device is IRhiRayTracingCapability;
+            _renderGraph.AddPass(new MainGeometryPass(_options, enableHdrUav: rtActive));
             _renderGraph.AddPass(new OutlinePass());
             if (_options.EnableSsao)
             {
@@ -179,6 +184,14 @@ public sealed class RendererSubsystem : IEngineSubsystem
                 _renderGraph.AddPass(new AoBlurPass(_options));
             }
             _renderGraph.AddPass(new IndirectCompositePass(_options));
+            if ((_options.EnableRayTracedShadows || _options.EnableRayTracedReflections) &&
+                _device.Capabilities.SupportsRayTracing &&
+                _device is IRhiRayTracingCapability rtCap)
+            {
+                RayTracingScene = new RayTracingSceneCache(rtCap, _options.MaxSceneInstances);
+                if (_options.EnableRayTracedShadows) _renderGraph.AddPass(new RayTracedShadowsPass(_options));
+                if (_options.EnableRayTracedReflections) _renderGraph.AddPass(new RayTracedReflectionsPass(_options));
+            }
             _renderGraph.AddPass(new EdgeOutlinePass());
             _renderGraph.AddPass(new TransparentForwardPass(_options));
             if (_options.EnableSsr) _renderGraph.AddPass(new SsrPass(_options));
@@ -453,6 +466,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
         if (_shutdown) return;
         _device.WaitIdle();
         _renderGraph.Dispose();
+        RayTracingScene?.Dispose();
+        RayTracingScene = null;
         _uploader.Dispose();
         _bones.Dispose();
         _draws.Dispose();

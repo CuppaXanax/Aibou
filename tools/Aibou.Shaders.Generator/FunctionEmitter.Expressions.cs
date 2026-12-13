@@ -609,6 +609,11 @@ namespace Aibou.Shaders.Generator
                 return TextureText(invocation, owner);
             }
 
+            if (owner.Kind == ShaderTypeKind.RwTexture2D && invocation.Instance is not null)
+            {
+                return RwTextureText(invocation);
+            }
+
             IArgumentOperation[] args = SortedArguments(invocation);
             AttributeData? external = TranslationContext.GetAttribute(method, "ShaderExternAttribute");
             string name;
@@ -721,6 +726,35 @@ namespace Aibou.Shaders.Generator
             }
         }
 
+        private string RwTextureText(IInvocationOperation invocation)
+        {
+            string instance = Translate(invocation.Instance!);
+            IArgumentOperation[] args = SortedArguments(invocation);
+            string[] values = new string[args.Length];
+            for (int i = 0; i < args.Length; i++)
+            {
+                values[i] = Translate(args[i].Value);
+            }
+
+            string method = invocation.TargetMethod.Name;
+            if (IsHlsl)
+            {
+                return method switch
+                {
+                    "Load" => Paren(instance) + "[" + values[0] + "]",
+                    "Store" => Paren(instance) + "[" + values[0] + "] = " + values[1],
+                    _ => UnsupportedText(invocation.TargetMethod.ToDisplayString(), invocation),
+                };
+            }
+
+            return method switch
+            {
+                "Load" => "textureLoad(" + instance + ", " + values[0] + ")",
+                "Store" => "textureStore(" + instance + ", " + values[0] + ", " + values[1] + ")",
+                _ => UnsupportedText(invocation.TargetMethod.ToDisplayString(), invocation),
+            };
+        }
+
         private static readonly Dictionary<string, (string Hlsl, string Wgsl)> s_intrinsics = new(StringComparer.Ordinal)
         {
             ["Abs"] = ("abs", "abs"),
@@ -812,6 +846,10 @@ namespace Aibou.Shaders.Generator
                     }
 
                     return name + "(" + string.Join(", ", values) + ")";
+                case "TraceShadowRay":
+                    return _m.RequestTraceShadowRayHelper() + "(" + string.Join(", ", values) + ")";
+                case "TraceClosestHitRay":
+                    return _m.RequestTraceClosestHitRayHelper(invocation.TargetMethod.ReturnType, invocation.Syntax.GetLocation()) + "(" + string.Join(", ", values) + ")";
             }
 
             if (!s_intrinsics.TryGetValue(name, out (string Hlsl, string Wgsl) mapping))

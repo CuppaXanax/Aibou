@@ -18,7 +18,7 @@ namespace Aibou.Rendering.Passes;
 /// <summary>
 /// Renders lit scene geometry into four render targets (direct HDR color, motion vectors, indirect lighting, and world normal/linear depth) and draws the physical sky background during <see cref="RenderPassStage.Geometry"/>.
 /// </summary>
-internal sealed class MainGeometryPass(RendererOptions options) : IRenderPass, IManagedPipelinePass
+internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUav = false) : IRenderPass, IManagedPipelinePass
 {
     private RenderGraphResourceId _hdrColor;
     private RenderGraphResourceId _motionVectors;
@@ -45,8 +45,13 @@ internal sealed class MainGeometryPass(RendererOptions options) : IRenderPass, I
     {
         uint width = options.RenderWidth;
         uint height = options.RenderHeight;
+        RhiTextureUsage hdrUsage = RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource | RhiTextureUsage.CopySrc;
+        if (enableHdrUav)
+        {
+            hdrUsage |= RhiTextureUsage.UnorderedAccess;
+        }
         _hdrColor = builder.DeclareTransientTexture("HdrColor", new RhiTextureDesc(
-            width, height, RhiFormat.R16G16B16A16_Float, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource | RhiTextureUsage.CopySrc, DebugName: "HdrColor"));
+            width, height, RhiFormat.R16G16B16A16_Float, hdrUsage, DebugName: "HdrColor"));
         _motionVectors = builder.DeclareTransientTexture("MotionVectors", new RhiTextureDesc(
             width, height, RhiFormat.R16G16_Float, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "MotionVectors"));
         _indirectColor = builder.DeclareTransientTexture("IndirectColor", new RhiTextureDesc(

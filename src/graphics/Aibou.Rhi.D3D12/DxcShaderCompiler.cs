@@ -44,7 +44,10 @@ public sealed class DxcShaderCompiler : IShaderCompiler
             _ => throw new ArgumentOutOfRangeException(nameof(request))
         };
         string profile = request.TargetProfile;
-        if (request.Stage is ShaderStage.Mesh or ShaderStage.Amplification && IsBelowShaderModel65(profile))
+        bool requiresSm65 = request.Stage is ShaderStage.Mesh or ShaderStage.Amplification
+            || (request.Stage is ShaderStage.Compute or ShaderStage.Pixel
+                && request.Source.Contains("RayQuery", StringComparison.Ordinal));
+        if (requiresSm65 && IsBelowShaderModel65(profile))
         {
             profile = "6_5";
         }

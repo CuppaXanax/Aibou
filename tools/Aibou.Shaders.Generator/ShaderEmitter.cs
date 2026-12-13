@@ -128,6 +128,8 @@ namespace Aibou.Shaders.Generator
 
         public bool UsesInt64 { get; set; }
 
+        public bool UsesRayQuery { get; set; }
+
         public IReadOnlyList<DiagnosticInfo> Diagnostics => _diagnostics;
 
         public IReadOnlyList<BindingInfo> Bindings => _bindings.Values
@@ -409,6 +411,10 @@ namespace Aibou.Shaders.Generator
                     return "texture_2d<" + ScalarName(type.Scalar) + ">";
                 case ShaderTypeKind.DepthTexture2D:
                     return IsHlsl ? "Texture2D<float>" : "texture_depth_2d";
+                case ShaderTypeKind.RwTexture2D:
+                    return IsHlsl ? "RWTexture2D<" + TypeName(type.Element!, location) + ">" : "texture_storage_2d<rgba16float, read_write>";
+                case ShaderTypeKind.AccelerationStructure:
+                    return IsHlsl ? "RaytracingAccelerationStructure" : "u32";
                 case ShaderTypeKind.Sampler:
                     return IsHlsl ? "SamplerState" : "sampler";
                 case ShaderTypeKind.ComparisonSampler:
@@ -898,7 +904,7 @@ namespace Aibou.Shaders.Generator
                 string registerClass = resource.Kind switch
                 {
                     ShaderTypeKind.Sampler or ShaderTypeKind.ComparisonSampler => "s",
-                    ShaderTypeKind.RwStructuredBuffer => "u",
+                    ShaderTypeKind.RwStructuredBuffer or ShaderTypeKind.RwTexture2D => "u",
                     _ => "t",
                 };
                 string suffix = type.Kind == ShaderTypeKind.Bindless ? "[]" : string.Empty;
@@ -910,6 +916,11 @@ namespace Aibou.Shaders.Generator
             {
                 TypeName(type, location);
                 return info;
+            }
+
+            if (resource.Kind == ShaderTypeKind.AccelerationStructure)
+            {
+                return new GlobalInfo(GlobalKind.Resource, "0u", type);
             }
 
             if (hasBinding && _wgslResourceNames.TryGetValue((spec.Group, spec.Slot), out string? existingResource))
@@ -1052,6 +1063,97 @@ namespace Aibou.Shaders.Generator
             return name;
         }
 
+        public string RequestTraceShadowRayHelper()
+        {
+            UsesRayQuery = true;
+            const string name = "aibou_trace_shadow_ray";
+            if (_texDimsHelpers.Add(name))
+            {
+                if (IsHlsl)
+                {
+                    _globals.Line("bool " + name + "(RaytracingAccelerationStructure tlas, float3 origin, float3 direction, float tMin, float tMax)");
+                    _globals.Line("{");
+                    _globals.Indent++;
+                    _globals.Line("RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_CLOSEST_HIT_SHADER> q;");
+                    _globals.Line("RayDesc ray;");
+                    _globals.Line("ray.Origin = origin;");
+                    _globals.Line("ray.Direction = direction;");
+                    _globals.Line("ray.TMin = tMin;");
+                    _globals.Line("ray.TMax = tMax;");
+                    _globals.Line("q.TraceRayInline(tlas, RAY_FLAG_NONE, 0xFFu, ray);");
+                    _globals.Line("while (q.Proceed()) { }");
+                    _globals.Line("return q.CommittedStatus() == COMMITTED_TRIANGLE_HIT;");
+                    _globals.Indent--;
+                    _globals.Line("}");
+                    _globals.Line(string.Empty);
+                }
+                else
+                {
+                    _globals.Line("fn " + name + "(tlas : u32, origin : vec3<f32>, direction : vec3<f32>, tMin : f32, tMax : f32) -> bool");
+                    _globals.Line("{");
+                    _globals.Indent++;
+                    _globals.Line("return false;");
+                    _globals.Indent--;
+                    _globals.Line("}");
+                    _globals.Line(string.Empty);
+                }
+            }
+
+            return name;
+        }
+
+        public string RequestTraceClosestHitRayHelper(ITypeSymbol hitType, Location? location)
+        {
+            UsesRayQuery = true;
+            string hitStructName = RequestStruct(hitType, location);
+            const string name = "aibou_trace_closest_hit_ray";
+            if (_texDimsHelpers.Add(name))
+            {
+                if (IsHlsl)
+                {
+                    _globals.Line(hitStructName + " " + name + "(RaytracingAccelerationStructure tlas, float3 origin, float3 direction, float tMin, float tMax)");
+                    _globals.Line("{");
+                    _globals.Indent++;
+                    _globals.Line("RayQuery<RAY_FLAG_NONE> q;");
+                    _globals.Line("RayDesc ray;");
+                    _globals.Line("ray.Origin = origin;");
+                    _globals.Line("ray.Direction = direction;");
+                    _globals.Line("ray.TMin = tMin;");
+                    _globals.Line("ray.TMax = tMax;");
+                    _globals.Line("q.TraceRayInline(tlas, RAY_FLAG_NONE, 0xFFu, ray);");
+                    _globals.Line("while (q.Proceed()) { }");
+                    _globals.Line(hitStructName + " hit = (" + hitStructName + ")0;");
+                    _globals.Line("if (q.CommittedStatus() == COMMITTED_TRIANGLE_HIT)");
+                    _globals.Line("{");
+                    _globals.Indent++;
+                    _globals.Line("hit.Hit = true;");
+                    _globals.Line("hit.Distance = q.CommittedRayT();");
+                    _globals.Line("hit.InstanceId = q.CommittedInstanceID();");
+                    _globals.Line("hit.PrimitiveIndex = q.CommittedPrimitiveIndex();");
+                    _globals.Line("hit.Barycentrics = q.CommittedTriangleBarycentrics();");
+                    _globals.Indent--;
+                    _globals.Line("}");
+                    _globals.Line("return hit;");
+                    _globals.Indent--;
+                    _globals.Line("}");
+                    _globals.Line(string.Empty);
+                }
+                else
+                {
+                    _globals.Line("fn " + name + "(tlas : u32, origin : vec3<f32>, direction : vec3<f32>, tMin : f32, tMax : f32) -> " + hitStructName);
+                    _globals.Line("{");
+                    _globals.Indent++;
+                    _globals.Line("var hit : " + hitStructName + ";");
+                    _globals.Line("return hit;");
+                    _globals.Indent--;
+                    _globals.Line("}");
+                    _globals.Line(string.Empty);
+                }
+            }
+
+            return name;
+        }
+
         private readonly struct ShaderBindingSpec
         {
             public ShaderBindingSpec(int group, int slot, int register, int space, bool dynamicOffset, int sampleType, int samplerType, string? bindlessIndexField)
@@ -1158,6 +1260,19 @@ namespace Aibou.Shaders.Generator
                 return "BindlessBuffers_" + inner + (bindlessSpace == 1 ? string.Empty : "_space" + bindlessSpace.ToString(CultureInfo.InvariantCulture));
             }
 
+            if (resource.Kind == ShaderTypeKind.AccelerationStructure)
+            {
+                hlslElementType = "RaytracingAccelerationStructure";
+                return "BindlessAccel_space" + bindlessSpace.ToString(CultureInfo.InvariantCulture);
+            }
+
+            if (resource.Kind == ShaderTypeKind.RwTexture2D)
+            {
+                string inner = TypeName(resource.Element!, location);
+                hlslElementType = "RWTexture2D<" + inner + ">";
+                return "BindlessRwTextures_" + inner + "_space" + bindlessSpace.ToString(CultureInfo.InvariantCulture);
+            }
+
             hlslElementType = TypeName(resource, location);
             return "BindlessResources_space" + bindlessSpace.ToString(CultureInfo.InvariantCulture);
         }
@@ -1171,7 +1286,8 @@ namespace Aibou.Shaders.Generator
             }
 
             _bindlessTables[(hlslElementType, bindlessSpace)] = tableName;
-            _globals.Line(hlslElementType + " " + tableName + "[] : register(t0, space" + bindlessSpace.ToString(CultureInfo.InvariantCulture) + ");");
+            string registerPrefix = resource.Kind is ShaderTypeKind.RwStructuredBuffer or ShaderTypeKind.RwTexture2D ? "u" : "t";
+            _globals.Line(hlslElementType + " " + tableName + "[] : register(" + registerPrefix + "0, space" + bindlessSpace.ToString(CultureInfo.InvariantCulture) + ");");
             return tableName;
         }
 

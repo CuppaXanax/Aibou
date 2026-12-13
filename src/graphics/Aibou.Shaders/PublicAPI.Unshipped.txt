@@ -1243,11 +1243,25 @@ Aibou.Shaders.GpuDepthTexture2D.Sample(Aibou.Shaders.GpuSampler sampler, Aibou.S
 Aibou.Shaders.GpuDepthTexture2D.SampleCmp(Aibou.Shaders.GpuComparisonSampler sampler, Aibou.Shaders.Float2 uv, float compareValue) -> float
 Aibou.Shaders.GpuDepthTexture2D.SampleCmpLevelZero(Aibou.Shaders.GpuComparisonSampler sampler, Aibou.Shaders.Float2 uv, float compareValue) -> float
 Aibou.Shaders.GpuInterlocked
+Aibou.Shaders.GpuAccelerationStructure
+Aibou.Shaders.GpuAccelerationStructure.GpuAccelerationStructure() -> void
 Aibou.Shaders.GpuRwStructuredBuffer<T>
 Aibou.Shaders.GpuRwStructuredBuffer<T>.GpuRwStructuredBuffer() -> void
 Aibou.Shaders.GpuRwStructuredBuffer<T>.GpuRwStructuredBuffer(T[]! elements) -> void
 Aibou.Shaders.GpuRwStructuredBuffer<T>.this[int index].get -> T
 Aibou.Shaders.GpuRwStructuredBuffer<T>.this[uint index].get -> T
+Aibou.Shaders.GpuRwTexture2D<T>
+Aibou.Shaders.GpuRwTexture2D<T>.GpuRwTexture2D() -> void
+Aibou.Shaders.GpuRwTexture2D<T>.GpuRwTexture2D(T[]! texels, uint width) -> void
+Aibou.Shaders.GpuRwTexture2D<T>.Load(Aibou.Shaders.UInt2 coord) -> T
+Aibou.Shaders.GpuRwTexture2D<T>.Store(Aibou.Shaders.UInt2 coord, T value) -> void
+Aibou.Shaders.RayQueryHit
+Aibou.Shaders.RayQueryHit.Barycentrics -> Aibou.Shaders.Float2
+Aibou.Shaders.RayQueryHit.Distance -> float
+Aibou.Shaders.RayQueryHit.Hit -> bool
+Aibou.Shaders.RayQueryHit.InstanceId -> uint
+Aibou.Shaders.RayQueryHit.PrimitiveIndex -> uint
+Aibou.Shaders.RayQueryHit.RayQueryHit() -> void
 Aibou.Shaders.GpuSampler
 Aibou.Shaders.GpuSampler.GpuSampler() -> void
 Aibou.Shaders.GpuStructuredBuffer<T>
@@ -2854,6 +2868,8 @@ static Aibou.Shaders.ShaderMath.WaveActiveCountBits(bool expr) -> uint
 static Aibou.Shaders.ShaderMath.WaveIsFirstLane() -> bool
 static Aibou.Shaders.ShaderMath.WavePrefixCountBits(bool expr) -> uint
 static Aibou.Shaders.ShaderMath.WaveReadLaneFirst(uint value) -> uint
+static Aibou.Shaders.ShaderMath.TraceClosestHitRay(Aibou.Shaders.GpuAccelerationStructure tlas, Aibou.Shaders.Float3 origin, Aibou.Shaders.Float3 direction, float tMin, float tMax) -> Aibou.Shaders.RayQueryHit
+static Aibou.Shaders.ShaderMath.TraceShadowRay(Aibou.Shaders.GpuAccelerationStructure tlas, Aibou.Shaders.Float3 origin, Aibou.Shaders.Float3 direction, float tMin, float tMax) -> bool
 static Aibou.Shaders.ShaderMath.AsInt(Aibou.Shaders.Float2 x) -> Aibou.Shaders.Int2
 static Aibou.Shaders.ShaderMath.AsInt(Aibou.Shaders.Float3 x) -> Aibou.Shaders.Int3
 static Aibou.Shaders.ShaderMath.AsInt(Aibou.Shaders.Float4 x) -> Aibou.Shaders.Int4

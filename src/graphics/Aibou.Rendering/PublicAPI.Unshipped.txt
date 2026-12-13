@@ -380,6 +380,16 @@ Aibou.Rendering.RendererOptions.SsrMaxDistance.get -> float
 Aibou.Rendering.RendererOptions.SsrMaxDistance.set -> void
 Aibou.Rendering.RendererOptions.SsrThickness.get -> float
 Aibou.Rendering.RendererOptions.SsrThickness.set -> void
+Aibou.Rendering.RendererOptions.EnableRayTracedShadows.get -> bool
+Aibou.Rendering.RendererOptions.EnableRayTracedShadows.set -> void
+Aibou.Rendering.RendererOptions.EnableRayTracedReflections.get -> bool
+Aibou.Rendering.RendererOptions.EnableRayTracedReflections.set -> void
+Aibou.Rendering.RendererOptions.RtShadowBias.get -> float
+Aibou.Rendering.RendererOptions.RtShadowBias.set -> void
+Aibou.Rendering.RendererOptions.RtShadowMaxDistance.get -> float
+Aibou.Rendering.RendererOptions.RtShadowMaxDistance.set -> void
+Aibou.Rendering.RendererOptions.RtReflectionIntensity.get -> float
+Aibou.Rendering.RendererOptions.RtReflectionIntensity.set -> void
 Aibou.Rendering.RendererOptions.EnableMotionBlur.get -> bool
 Aibou.Rendering.RendererOptions.EnableMotionBlur.set -> void
 Aibou.Rendering.RendererOptions.MotionBlurIntensity.get -> float

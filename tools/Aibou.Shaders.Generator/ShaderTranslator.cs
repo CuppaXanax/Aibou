@@ -92,6 +92,7 @@ namespace Aibou.Shaders.Generator
             string? hlsl = null;
             string? wgsl = null;
             bool usesInt64 = false;
+            bool usesRayQuery = false;
             var bindingInfos = new List<BindingInfo>();
             if ((targets & 1) != 0)
             {
@@ -99,6 +100,7 @@ namespace Aibou.Shaders.Generator
                 var emitter = new ShaderEmitter(context, ShaderLanguage.Hlsl, new HashSet<IFieldSymbol>(SymbolEqualityComparer.Default), mode, hlslPath);
                 hlsl = emitter.Emit(entries);
                 usesInt64 |= emitter.UsesInt64;
+                usesRayQuery |= emitter.UsesRayQuery;
                 context.AddRange(emitter.Diagnostics);
             }
 
@@ -162,7 +164,7 @@ namespace Aibou.Shaders.Generator
                 wgslPath,
                 canEmit ? hlsl : null,
                 canEmit ? wgsl : null,
-                entryInfos.Any(e => e.Stage is 3 or 4) ? "6_5" : usesInt64 ? "6_6" : "6_0",
+                usesInt64 ? "6_6" : (usesRayQuery || entryInfos.Any(e => e.Stage is 3 or 4)) ? "6_5" : "6_0",
                 new EquatableArray<EntryInfo>(entryInfos.ToImmutableArray()),
                 new EquatableArray<BindingInfo>(bindingInfos.ToImmutableArray()),
                 new EquatableArray<DiagnosticInfo>(context.Diagnostics.ToImmutableArray()),

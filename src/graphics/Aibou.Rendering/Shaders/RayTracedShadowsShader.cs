@@ -1,0 +1,95 @@
+using Aibou.Shaders;
+using static Aibou.Shaders.ShaderMath;
+
+namespace Aibou.Rendering.Shaders;
+
+/// <summary>
+/// Compute shader that traces inline hardware shadow rays against the scene top-level acceleration structure
+/// and attenuates occluded direct sunlight in HDR color.
+/// </summary>
+[AibouShader("AibouRayTracedShadows", Targets = ShaderTargets.All)]
+internal static partial class RayTracedShadowsShader
+{
+    internal struct ConstantsData
+    {
+        public Float4x4 InvViewProj;
+        public Float4 CameraPosAndBias;
+        public Float4 CameraForwardAndMaxDist;
+        public Float4 ToLightAndShadowFactor;
+        public uint NormalDepthIndex;
+        public uint HdrColorUavIndex;
+        public uint TlasSrvIndex;
+        public uint Width;
+        public uint Height;
+        public uint Pad0;
+        public uint Pad1;
+        public uint Pad2;
+    }
+
+    [ConstantBuffer]
+    [ShaderBinding(0, 0)]
+    private static ConstantsData Constants;
+
+    [ShaderBinding(1, 0, Space = 1, BindlessIndexField = "Constants.NormalDepthIndex")]
+    private static GpuTexture2D<Float4> NormalDepthTexture;
+
+    [ShaderBinding(1, 1, Space = 2, BindlessIndexField = "Constants.HdrColorUavIndex")]
+    private static GpuRwTexture2D<Float4> HdrColorTexture;
+
+    [ShaderBinding(1, 2, Space = 7, BindlessIndexField = "Constants.TlasSrvIndex")]
+    private static GpuAccelerationStructure SceneTlas;
+
+    /// <summary>Dispatches per-pixel inline shadow ray queries against the scene acceleration structure.</summary>
+    /// <param name="dtid">The dispatch thread coordinate.</param>
+    [ShaderEntry(ShaderStageKind.Compute)]
+    [NumThreads(8, 8, 1)]
+    public static void RayTracedShadowsCS([SvDispatchThreadId] UInt3 dtid)
+    {
+        uint px = dtid.x;
+        uint py = dtid.y;
+        if (px >= Constants.Width || py >= Constants.Height)
+        {
+            return;
+        }
+
+        Float4 normalDepth = NormalDepthTexture.Load(new Int3((int)px, (int)py, 0));
+        float viewDepth = normalDepth.w;
+        float normalLenSq = Dot(normalDepth.xyz, normalDepth.xyz);
+        if (viewDepth <= 0.0005f || normalLenSq <= 1e-5f)
+        {
+            return;
+        }
+
+        Float3 normal = normalDepth.xyz / Sqrt(normalLenSq);
+        Float3 toLight = Constants.ToLightAndShadowFactor.xyz;
+        if (Dot(normal, toLight) <= 0.001f)
+        {
+            return;
+        }
+
+        Float2 uv = new Float2(((float)px + 0.5f) / (float)Constants.Width, ((float)py + 0.5f) / (float)Constants.Height);
+        Float2 ndc = new Float2(uv.x * 2.0f - 1.0f, 1.0f - uv.y * 2.0f);
+        Float4 worldFar = Mul(new Float4(ndc.x, ndc.y, 1.0f, 1.0f), Constants.InvViewProj);
+        float invW = 1.0f / (Abs(worldFar.w) > 1e-5f ? worldFar.w : 1.0f);
+        Float3 farPos = worldFar.xyz * invW;
+
+        Float3 camPos = Constants.CameraPosAndBias.xyz;
+        Float3 camForward = Constants.CameraForwardAndMaxDist.xyz;
+        Float3 viewRay = Normalize(farPos - camPos);
+        float cosAngle = Max(Dot(viewRay, camForward), 0.001f);
+        Float3 worldPos = camPos + viewRay * (viewDepth / cosAngle);
+
+        float bias = Constants.CameraPosAndBias.w;
+        float maxDist = Constants.CameraForwardAndMaxDist.w;
+        Float3 origin = worldPos + normal * bias;
+
+        bool occluded = TraceShadowRay(SceneTlas, origin, toLight, bias, maxDist);
+        if (occluded)
+        {
+            UInt2 coord = new UInt2(px, py);
+            Float4 hdr = HdrColorTexture.Load(coord);
+            float shadowFactor = Constants.ToLightAndShadowFactor.w;
+            HdrColorTexture.Store(coord, new Float4(hdr.xyz * shadowFactor, hdr.w));
+        }
+    }
+}
