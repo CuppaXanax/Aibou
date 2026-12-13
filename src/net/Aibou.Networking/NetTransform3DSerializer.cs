@@ -9,6 +9,19 @@ public sealed class NetTransform3DSerializer : INetComponentSerializer<NetTransf
 {
     private const ulong PositionBit = 1UL << 0;
     private const ulong RotationBit = 1UL << 1;
+    private const float InvSqrt2 = 0.7071067811865475f;
+
+    private readonly double _posMaxInteger;
+    private readonly double _posInvRangeX;
+    private readonly double _posInvRangeY;
+    private readonly double _posInvRangeZ;
+    private readonly double _posStepX;
+    private readonly double _posStepY;
+    private readonly double _posStepZ;
+    private readonly double _rotMaxInteger;
+    private readonly double _rotInvRange;
+    private readonly double _rotStep;
+    private readonly Quaternion _identityQuantized;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="NetTransform3DSerializer"/> class.
@@ -40,6 +53,29 @@ public sealed class NetTransform3DSerializer : INetComponentSerializer<NetTransf
         MaxPosition = max;
         PositionBitsPerAxis = positionBitsPerAxis;
         RotationBitsPerComponent = rotationBitsPerComponent;
+
+        _posMaxInteger = positionBitsPerAxis == 32 ? uint.MaxValue : (double)((1UL << positionBitsPerAxis) - 1UL);
+        double rangeX = (double)max.X - min.X;
+        double rangeY = (double)max.Y - min.Y;
+        double rangeZ = (double)max.Z - min.Z;
+        _posInvRangeX = _posMaxInteger / rangeX;
+        _posInvRangeY = _posMaxInteger / rangeY;
+        _posInvRangeZ = _posMaxInteger / rangeZ;
+        _posStepX = rangeX / _posMaxInteger;
+        _posStepY = rangeY / _posMaxInteger;
+        _posStepZ = rangeZ / _posMaxInteger;
+
+        _rotMaxInteger = (double)((1UL << rotationBitsPerComponent) - 1UL);
+        const double rotRange = 2.0 * InvSqrt2;
+        _rotInvRange = _rotMaxInteger / rotRange;
+        _rotStep = rotRange / _rotMaxInteger;
+
+        float zeroD = QuantizeRotComponent(0f, out _);
+        float w = MathF.Sqrt(System.Math.Max(0f, 1f - 3f * zeroD * zeroD));
+        var idQ = new Quaternion(zeroD, zeroD, zeroD, w);
+        float idLenSq = idQ.X * idQ.X + idQ.Y * idQ.Y + idQ.Z * idQ.Z + idQ.W * idQ.W;
+        float idInvLen = 1.0f / MathF.Sqrt(idLenSq);
+        _identityQuantized = new Quaternion(idQ.X * idInvLen, idQ.Y * idInvLen, idQ.Z * idInvLen, idQ.W * idInvLen);
     }
 
     /// <summary>
@@ -71,16 +107,115 @@ public sealed class NetTransform3DSerializer : INetComponentSerializer<NetTransf
     /// <inheritdoc />
     public void Quantize(in NetTransform3D source, out NetTransform3D quantized)
     {
-        Span<byte> scratch = stackalloc byte[32];
-        var writer = new NetBitWriter(scratch);
-        writer.WriteQuantizedVector3(source.Position, MinPosition, MaxPosition, PositionBitsPerAxis);
-        writer.WriteSmallestThreeQuaternion(source.Rotation, RotationBitsPerComponent);
-        int bytes = writer.Flush();
+        Vector3 pos = new(
+            QuantizeAxis(source.Position.X, MinPosition.X, MaxPosition.X, _posInvRangeX, _posStepX, _posMaxInteger),
+            QuantizeAxis(source.Position.Y, MinPosition.Y, MaxPosition.Y, _posInvRangeY, _posStepY, _posMaxInteger),
+            QuantizeAxis(source.Position.Z, MinPosition.Z, MaxPosition.Z, _posInvRangeZ, _posStepZ, _posMaxInteger));
 
-        var reader = new NetBitReader(scratch.Slice(0, bytes));
-        Vector3 pos = reader.ReadQuantizedVector3(MinPosition, MaxPosition, PositionBitsPerAxis);
-        Quaternion rot = reader.ReadSmallestThreeQuaternion(RotationBitsPerComponent);
+        Quaternion rot = QuantizeQuaternion(source.Rotation);
         quantized = new NetTransform3D(pos, rot);
+    }
+
+    private static float QuantizeAxis(float value, float min, float max, double invRange, double step, double maxInt)
+    {
+        float clamped = float.IsFinite(value) ? System.Math.Clamp(value, min, max) : min;
+        double scaled = System.Math.Round(((double)clamped - min) * invRange);
+        if (scaled <= 0.0) return min;
+        if (scaled >= maxInt) return max;
+        return (float)(min + scaled * step);
+    }
+
+    private Quaternion QuantizeQuaternion(Quaternion value)
+    {
+        if (value == Quaternion.Identity)
+        {
+            return _identityQuantized;
+        }
+
+        Quaternion q = value;
+        float lenSq = q.X * q.X + q.Y * q.Y + q.Z * q.Z + q.W * q.W;
+        if (!float.IsFinite(lenSq) || lenSq < 1e-12f)
+        {
+            q = Quaternion.Identity;
+        }
+        else
+        {
+            float invLen = 1.0f / MathF.Sqrt(lenSq);
+            q = new Quaternion(q.X * invLen, q.Y * invLen, q.Z * invLen, q.W * invLen);
+        }
+
+        float ax = MathF.Abs(q.X);
+        float ay = MathF.Abs(q.Y);
+        float az = MathF.Abs(q.Z);
+        float aw = MathF.Abs(q.W);
+
+        int largest = 0;
+        float maxAbs = ax;
+        if (ay > maxAbs) { largest = 1; maxAbs = ay; }
+        if (az > maxAbs) { largest = 2; maxAbs = az; }
+        if (aw > maxAbs) { largest = 3; }
+
+        float sign = largest switch
+        {
+            0 => q.X < 0f ? -1f : 1f,
+            1 => q.Y < 0f ? -1f : 1f,
+            2 => q.Z < 0f ? -1f : 1f,
+            _ => q.W < 0f ? -1f : 1f,
+        };
+
+        float c0, c1, c2;
+        switch (largest)
+        {
+            case 0: c0 = q.Y * sign; c1 = q.Z * sign; c2 = q.W * sign; break;
+            case 1: c0 = q.X * sign; c1 = q.Z * sign; c2 = q.W * sign; break;
+            case 2: c0 = q.X * sign; c1 = q.Y * sign; c2 = q.W * sign; break;
+            default: c0 = q.X * sign; c1 = q.Y * sign; c2 = q.Z * sign; break;
+        }
+
+        float d0 = QuantizeRotComponent(c0, out ulong q0);
+        float d1 = QuantizeRotComponent(c1, out ulong q1);
+        float d2 = QuantizeRotComponent(c2, out ulong q2);
+
+        ulong center = 1UL << (RotationBitsPerComponent - 1);
+        float dLargest = 0f;
+        for (int iter = 0; iter < 4; iter++)
+        {
+            float sumSq = d0 * d0 + d1 * d1 + d2 * d2;
+            dLargest = sumSq < 1.0f ? MathF.Sqrt(1.0f - sumSq) : 0.0f;
+
+            bool nudged = false;
+            if (MathF.Abs(d0) >= dLargest) { q0 = q0 >= center ? q0 - 1 : q0 + 1; d0 = (float)(-InvSqrt2 + q0 * _rotStep); nudged = true; }
+            if (MathF.Abs(d1) >= dLargest) { q1 = q1 >= center ? q1 - 1 : q1 + 1; d1 = (float)(-InvSqrt2 + q1 * _rotStep); nudged = true; }
+            if (MathF.Abs(d2) >= dLargest) { q2 = q2 >= center ? q2 - 1 : q2 + 1; d2 = (float)(-InvSqrt2 + q2 * _rotStep); nudged = true; }
+            if (!nudged) break;
+        }
+
+        Quaternion result = largest switch
+        {
+            0 => new Quaternion(dLargest, d0, d1, d2),
+            1 => new Quaternion(d0, dLargest, d1, d2),
+            2 => new Quaternion(d0, d1, dLargest, d2),
+            _ => new Quaternion(d0, d1, d2, dLargest),
+        };
+
+        float resLenSq = result.X * result.X + result.Y * result.Y + result.Z * result.Z + result.W * result.W;
+        if (resLenSq > 1e-12f)
+        {
+            float invLen = 1.0f / MathF.Sqrt(resLenSq);
+            return new Quaternion(result.X * invLen, result.Y * invLen, result.Z * invLen, result.W * invLen);
+        }
+
+        return Quaternion.Identity;
+    }
+
+    private float QuantizeRotComponent(float value, out ulong code)
+    {
+        float clamped = float.IsFinite(value) ? System.Math.Clamp(value, -InvSqrt2, InvSqrt2) : -InvSqrt2;
+        double scaled = System.Math.Round(((double)clamped + InvSqrt2) * _rotInvRange);
+        if (scaled <= 0.0) { code = 0UL; return -InvSqrt2; }
+        if (scaled >= _rotMaxInteger) { code = (ulong)_rotMaxInteger; return InvSqrt2; }
+        code = (ulong)scaled;
+        return (float)(-InvSqrt2 + code * _rotStep);
     }
 
     /// <inheritdoc />

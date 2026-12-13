@@ -175,6 +175,65 @@ internal sealed class NetComponentStore<T> : INetComponentStore where T : unmana
         return PollEntityFromTable(_cachedTable!, entityId, netIndex, out changedMask);
     }
 
+    public void PollRange(
+        int[] activeNetIndices,
+        EntityId[] slotEntities,
+        bool[] slotPendingDestroy,
+        int[] pollFrequency,
+        uint[] lastPolledTick,
+        bool[] hasPolledOnce,
+        bool hasCustomPollFrequency,
+        uint tickVal,
+        int start,
+        int end)
+    {
+        ComponentTable<T> table = _cachedTable!;
+        if (!hasCustomPollFrequency)
+        {
+            for (int i = start; i < end; i++)
+            {
+                int netIndex = activeNetIndices[i];
+                if (slotPendingDestroy[netIndex])
+                {
+                    continue;
+                }
+
+                EntityId entityId = slotEntities[netIndex];
+                if (!entityId.IsValid)
+                {
+                    continue;
+                }
+
+                PollEntityFromTable(table, entityId, netIndex, out _);
+            }
+
+            return;
+        }
+
+        for (int i = start; i < end; i++)
+        {
+            int netIndex = activeNetIndices[i];
+            if (slotPendingDestroy[netIndex])
+            {
+                continue;
+            }
+
+            int freq = pollFrequency[netIndex];
+            if (freq > 1 && hasPolledOnce[netIndex] && unchecked(tickVal - lastPolledTick[netIndex]) < (uint)freq)
+            {
+                continue;
+            }
+
+            EntityId entityId = slotEntities[netIndex];
+            if (!entityId.IsValid)
+            {
+                continue;
+            }
+
+            PollEntityFromTable(table, entityId, netIndex, out _);
+        }
+    }
+
     private bool PollEntityFromTable(ComponentTable<T> table, EntityId entityId, int netIndex, out ulong changedMask)
     {
         if (!table.Has(entityId))
@@ -240,12 +299,35 @@ internal sealed class NetComponentStore<T> : INetComponentStore where T : unmana
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool RawEquals(in T a, in T b)
     {
-        ReadOnlySpan<byte> sa = MemoryMarshal.CreateReadOnlySpan(
-            ref Unsafe.As<T, byte>(ref Unsafe.AsRef(in a)),
-            Unsafe.SizeOf<T>());
-        ReadOnlySpan<byte> sb = MemoryMarshal.CreateReadOnlySpan(
-            ref Unsafe.As<T, byte>(ref Unsafe.AsRef(in b)),
-            Unsafe.SizeOf<T>());
+        int size = Unsafe.SizeOf<T>();
+        ref byte ra = ref Unsafe.As<T, byte>(ref Unsafe.AsRef(in a));
+        ref byte rb = ref Unsafe.As<T, byte>(ref Unsafe.AsRef(in b));
+        if (size == 4)
+        {
+            return Unsafe.ReadUnaligned<uint>(ref ra) == Unsafe.ReadUnaligned<uint>(ref rb);
+        }
+
+        if (size == 8)
+        {
+            return Unsafe.ReadUnaligned<ulong>(ref ra) == Unsafe.ReadUnaligned<ulong>(ref rb);
+        }
+
+        if (size == 16)
+        {
+            return Unsafe.ReadUnaligned<ulong>(ref ra) == Unsafe.ReadUnaligned<ulong>(ref rb)
+                && Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref ra, 8)) == Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref rb, 8));
+        }
+
+        if (size == 28)
+        {
+            return Unsafe.ReadUnaligned<ulong>(ref ra) == Unsafe.ReadUnaligned<ulong>(ref rb)
+                && Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref ra, 8)) == Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref rb, 8))
+                && Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref ra, 16)) == Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref rb, 16))
+                && Unsafe.ReadUnaligned<uint>(ref Unsafe.Add(ref ra, 24)) == Unsafe.ReadUnaligned<uint>(ref Unsafe.Add(ref rb, 24));
+        }
+
+        ReadOnlySpan<byte> sa = MemoryMarshal.CreateReadOnlySpan(ref ra, size);
+        ReadOnlySpan<byte> sb = MemoryMarshal.CreateReadOnlySpan(ref rb, size);
         return sa.SequenceEqual(sb);
     }
 

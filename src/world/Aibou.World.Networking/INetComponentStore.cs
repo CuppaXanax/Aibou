@@ -26,6 +26,17 @@ internal interface INetComponentStore
     void EndPoll();
     bool PollEntity(EntityWorld world, EntityId entityId, int netIndex, out ulong changedMask);
     bool PollEntityPrepared(EntityId entityId, int netIndex, out ulong changedMask);
+    void PollRange(
+        int[] activeNetIndices,
+        EntityId[] slotEntities,
+        bool[] slotPendingDestroy,
+        int[] pollFrequency,
+        uint[] lastPolledTick,
+        bool[] hasPolledOnce,
+        bool hasCustomPollFrequency,
+        uint tickVal,
+        int start,
+        int end);
     bool HasCurrent(int netIndex);
     uint GetCurrentVersion(int netIndex);
     ulong ComputeMaskAgainstAckedBaseline(int connSlot, int netIndex);

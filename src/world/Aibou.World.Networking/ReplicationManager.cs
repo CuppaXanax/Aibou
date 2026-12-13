@@ -38,6 +38,7 @@ public sealed class ReplicationManager
     private readonly int[] _freeNetIndices;
     private int _freeNetCount;
     private readonly NetEntityId[] _slotNetIds;
+    private readonly EntityId[] _slotEntities;
     private readonly bool[] _slotActive;
     private readonly bool[] _slotPendingDestroy;
     private readonly int[] _activeNetIndices;
@@ -48,6 +49,7 @@ public sealed class ReplicationManager
     private readonly int[] _pollFrequency;
     private readonly uint[] _lastPolledTick;
     private readonly bool[] _hasPolledOnce;
+    private bool _hasCustomPollFrequency;
     private readonly NetInterestPolicy[] _interestPolicies;
     private readonly NetConnectionId[] _entityOwners;
     private readonly uint[] _entityTeamMasks;
@@ -154,6 +156,7 @@ public sealed class ReplicationManager
         _netGenerations = new byte[maxNetEntities];
         _freeNetIndices = new int[maxNetEntities];
         _slotNetIds = new NetEntityId[maxNetEntities];
+        _slotEntities = new EntityId[maxNetEntities];
         _slotActive = new bool[maxNetEntities];
         _slotPendingDestroy = new bool[maxNetEntities];
         _activeNetIndices = new int[maxNetEntities];
@@ -314,6 +317,7 @@ public sealed class ReplicationManager
         }
 
         _slotNetIds[netIndex] = netId;
+        _slotEntities[netIndex] = entityId;
         _slotActive[netIndex] = true;
         _slotPendingDestroy[netIndex] = false;
         _activePosByNetIndex[netIndex] = _activeObjectCount;
@@ -371,6 +375,10 @@ public sealed class ReplicationManager
         if (netId.IsValid && (uint)netId.Index < (uint)_maxNetEntities && _slotActive[netId.Index])
         {
             _pollFrequency[netId.Index] = pollIntervalTicks;
+            if (pollIntervalTicks > 1)
+            {
+                _hasCustomPollFrequency = true;
+            }
         }
     }
 
@@ -465,6 +473,7 @@ public sealed class ReplicationManager
         }
 
         _slotPendingDestroy[netIndex] = true;
+        _slotEntities[netIndex] = EntityId.Invalid;
         EntityMap.Unbind(_slotNetIds[netIndex]);
         InterestFilter?.Grid.Remove(netIndex);
         InterestFilter?.ClearObject(netIndex);
@@ -577,8 +586,8 @@ public sealed class ReplicationManager
                 continue;
             }
 
-            NetEntityId netId = _slotNetIds[netIndex];
-            if (!EntityMap.TryGetEntity(netId, out EntityId entityId) || !world.IsAlive(entityId))
+            EntityId entityId = _slotEntities[netIndex];
+            if (!entityId.IsValid || !world.IsAlive(entityId))
             {
                 StopReplicatingNetIndex(netIndex);
             }
@@ -712,33 +721,27 @@ public sealed class ReplicationManager
     {
         _ = workerIndex;
         uint tickVal = _pollTickRef.Value;
+        bool hasCustomFreq = _hasCustomPollFrequency;
         int storeCount = _stores.Length;
 
         for (int s = 0; s < storeCount; s++)
         {
-            INetComponentStore store = _stores[s];
-            for (int i = start; i < end; i++)
-            {
-                int netIndex = _activeNetIndices[i];
-                if (_slotPendingDestroy[netIndex])
-                {
-                    continue;
-                }
+            _stores[s].PollRange(
+                _activeNetIndices,
+                _slotEntities,
+                _slotPendingDestroy,
+                _pollFrequency,
+                _lastPolledTick,
+                _hasPolledOnce,
+                hasCustomFreq,
+                tickVal,
+                start,
+                end);
+        }
 
-                int freq = _pollFrequency[netIndex];
-                if (freq > 1 && _hasPolledOnce[netIndex] && unchecked(tickVal - _lastPolledTick[netIndex]) < (uint)freq)
-                {
-                    continue;
-                }
-
-                NetEntityId netId = _slotNetIds[netIndex];
-                if (!EntityMap.TryGetEntity(netId, out EntityId entityId))
-                {
-                    continue;
-                }
-
-                store.PollEntityPrepared(entityId, netIndex, out _);
-            }
+        if (!hasCustomFreq)
+        {
+            return;
         }
 
         for (int i = start; i < end; i++)
@@ -1772,6 +1775,7 @@ public sealed class ReplicationManager
         _slotActive[netIndex] = false;
         _slotPendingDestroy[netIndex] = false;
         _slotNetIds[netIndex] = NetEntityId.Invalid;
+        _slotEntities[netIndex] = EntityId.Invalid;
 
         int pos = _activePosByNetIndex[netIndex];
         if (pos >= 0)
