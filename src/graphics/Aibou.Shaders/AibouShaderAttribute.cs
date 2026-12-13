@@ -15,7 +15,7 @@ namespace Aibou.Shaders;
 /// <para>
 /// The class must be declared <see langword="static"/> and <see langword="partial"/>. Shader code may only use blittable value
 /// types from <c>Aibou.Shaders</c>, primitive numeric types, structures declared in source, and the members of
-/// <see cref="ShaderMath"/>, <see cref="ShaderTarget"/>, <see cref="ShaderDefines"/>, and <see cref="GpuInterlocked"/>.
+/// <see cref="ShaderMath"/>, <see cref="ShaderDefines"/>, and <see cref="GpuInterlocked"/>.
 /// </para>
 /// </remarks>
 /// <example>

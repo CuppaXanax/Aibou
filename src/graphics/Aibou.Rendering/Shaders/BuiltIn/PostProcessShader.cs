@@ -10,24 +10,19 @@ namespace Aibou.Rendering.Shaders.BuiltIn;
 internal static partial class PostProcessShader
 {
     [ConstantBuffer]
-    [HlslBinding(0)]
-    [WgslBinding(0, 0, HasDynamicOffset = true)]
+    [ShaderBinding(0, 0, DynamicOffset = true)]
     private static PostConstants Constants;
 
-    [HlslBinding(0, 1)]
-    private static GpuBindlessArray<GpuTexture2D<Float4>> BindlessTextures;
-
-    [WgslBinding(1, 0)]
+    [ShaderBinding(1, 0, BindlessIndexField = "Constants.HdrTextureIndex")]
     private static GpuTexture2D<Float4> HdrTexture;
 
-    [WgslBinding(1, 7)]
+    [ShaderBinding(1, 7, BindlessIndexField = "Constants.BloomTextureIndex")]
     private static GpuTexture2D<Float4> BloomTexture;
 
-    [WgslBinding(1, 8)]
+    [ShaderBinding(1, 8, BindlessIndexField = "Constants.ColorGradingLutIndex")]
     private static GpuTexture2D<Float4> ColorGradingTexture;
 
-    [HlslBinding(1)]
-    [WgslBinding(1, 1)]
+    [ShaderBinding(1, 1, Register = 1)]
     private static GpuSampler LinearClamp;
 
     [ShaderEntry(ShaderStageKind.Vertex)]
@@ -47,15 +42,7 @@ internal static partial class PostProcessShader
         Float3 hdr = SampleHdr(input.UV);
         if (Constants.BloomIntensity > 0.0f)
         {
-            if (ShaderTarget.IsWgsl)
-            {
-                hdr += BloomTexture.Sample(LinearClamp, input.UV).xyz * Constants.BloomIntensity;
-            }
-            else
-            {
-                hdr += BindlessTextures[ShaderMath.NonUniform(Constants.BloomTextureIndex)].Sample(LinearClamp, input.UV).xyz
-                    * Constants.BloomIntensity;
-            }
+            hdr += BloomTexture.Sample(LinearClamp, input.UV).xyz * Constants.BloomIntensity;
         }
 
         Float3 mapped;
@@ -102,16 +89,14 @@ internal static partial class PostProcessShader
                 ShaderMath.Saturate(Constants.ColorGradingLutIntensity));
         if ((Constants.Flags & 32u) != 0u)
         {
-            UInt2 dimensions = ShaderTarget.IsWgsl ? HdrTexture.GetDimensions()
-                : BindlessTextures[ShaderMath.NonUniform(Constants.HdrTextureIndex)].GetDimensions();
+            UInt2 dimensions = HdrTexture.GetDimensions();
             uint line = (uint)ShaderMath.Floor(input.UV.y * (float)dimensions.y);
             float field = (line & 1u) == (Constants.FrameIndex & 1u) ? 0.0f : 1.0f;
             output = ShaderMath.Lerp(output, (output + SampleDisplayColor(input.UV + new Float2(0.0f, 1.0f / (float)dimensions.y))) * 0.5f, field);
         }
         if ((Constants.Flags & 4u) != 0u && Constants.OutputEncoding != 1u)
         {
-            UInt2 dimensions = ShaderTarget.IsWgsl ? HdrTexture.GetDimensions()
-                : BindlessTextures[ShaderMath.NonUniform(Constants.HdrTextureIndex)].GetDimensions();
+            UInt2 dimensions = HdrTexture.GetDimensions();
             Float2 pixel = input.UV * new Float2((float)dimensions.x, (float)dimensions.y);
             if ((Constants.Flags & 8u) != 0u)
             {
@@ -146,10 +131,8 @@ internal static partial class PostProcessShader
         float blue = ShaderMath.Floor(position.z);
         Float2 uv0 = new Float2((position.x + blue * 16.0f + 0.5f) / 256.0f, (position.y + 0.5f) / 16.0f);
         Float2 uv1 = uv0 + new Float2(16.0f / 256.0f, 0.0f);
-        Float3 a = ShaderTarget.IsWgsl ? ColorGradingTexture.SampleLevel(LinearClamp, uv0, 0.0f).xyz
-            : BindlessTextures[ShaderMath.NonUniform(Constants.ColorGradingLutIndex)].SampleLevel(LinearClamp, uv0, 0.0f).xyz;
-        Float3 b = ShaderTarget.IsWgsl ? ColorGradingTexture.SampleLevel(LinearClamp, uv1, 0.0f).xyz
-            : BindlessTextures[ShaderMath.NonUniform(Constants.ColorGradingLutIndex)].SampleLevel(LinearClamp, uv1, 0.0f).xyz;
+        Float3 a = ColorGradingTexture.SampleLevel(LinearClamp, uv0, 0.0f).xyz;
+        Float3 b = ColorGradingTexture.SampleLevel(LinearClamp, uv1, 0.0f).xyz;
         return ShaderMath.Lerp(a, b, position.z - blue);
     }
 
@@ -158,9 +141,7 @@ internal static partial class PostProcessShader
         Float3 hdr = SampleHdr(uv);
         if (Constants.BloomIntensity > 0.0f)
         {
-            hdr += (ShaderTarget.IsWgsl ? BloomTexture.SampleLevel(LinearClamp, uv, 0.0f).xyz
-                : BindlessTextures[ShaderMath.NonUniform(Constants.BloomTextureIndex)].SampleLevel(LinearClamp, uv, 0.0f).xyz)
-                * Constants.BloomIntensity;
+            hdr += BloomTexture.SampleLevel(LinearClamp, uv, 0.0f).xyz * Constants.BloomIntensity;
         }
         Float3 exposed = hdr * Constants.Exposure;
         Float3 mapped = Constants.TonemapMode == 1u ? AgX(exposed)
@@ -177,14 +158,7 @@ internal static partial class PostProcessShader
         return display;
     }
 
-    private static Float3 SampleHdr(Float2 uv)
-    {
-        if (ShaderTarget.IsWgsl)
-        {
-            return HdrTexture.Sample(LinearClamp, uv).xyz;
-        }
-        return BindlessTextures[ShaderMath.NonUniform(Constants.HdrTextureIndex)].Sample(LinearClamp, uv).xyz;
-    }
+    private static Float3 SampleHdr(Float2 uv) => HdrTexture.Sample(LinearClamp, uv).xyz;
 
     private static Float3 AcesFilm(Float3 x)
     {

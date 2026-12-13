@@ -85,20 +85,8 @@ internal static partial class IblModule
         float fracL = fLevel - (float)l0;
         Float2 uv0 = new Float2(((float)l0 + inset.x) * 0.2f, inset.y);
         Float2 uv1 = new Float2(((float)l1 + inset.x) * 0.2f, inset.y);
-        Float3 c0;
-        Float3 c1;
-        if (ShaderTarget.IsWgsl)
-        {
-            c0 = iblAtlasTex.SampleLevel(linearClamp, uv0, 0.0f).xyz;
-            c1 = iblAtlasTex.SampleLevel(linearClamp, uv1, 0.0f).xyz;
-        }
-        else
-        {
-            GpuTexture2D<Float4> ibl = BindlessTextures[NonUniform(lightingConst.TexIndices.y)];
-            c0 = ibl.SampleLevel(linearClamp, uv0, 0.0f).xyz;
-            c1 = ibl.SampleLevel(linearClamp, uv1, 0.0f).xyz;
-        }
-
+        Float3 c0 = iblAtlasTex.SampleLevel(linearClamp, uv0, 0.0f).xyz;
+        Float3 c1 = iblAtlasTex.SampleLevel(linearClamp, uv1, 0.0f).xyz;
         return Lerp(c0, c1, fracL);
     }
 }

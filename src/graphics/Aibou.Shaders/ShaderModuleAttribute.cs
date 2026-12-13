@@ -13,8 +13,7 @@ namespace Aibou.Shaders;
 /// every structure, static field, and method of the class (except <see cref="ShaderExternAttribute"/> methods) into a standalone
 /// include file that starts with <c>#pragma once</c> and publishes it to shader source providers under that path. Members keep
 /// their C# names, so hand-written or graph-generated shader code can <c>#include</c> the module and call them. Resources and
-/// constant buffers are emitted only for the languages for which they declare a <see cref="HlslBindingAttribute"/> or
-/// <see cref="WgslBindingAttribute"/>. Source modules and shader templates (<see cref="AibouShaderAttribute.Template"/>) that
+/// constant buffers are emitted according to their <see cref="ShaderBindingAttribute"/> declarations. Source modules and shader templates (<see cref="AibouShaderAttribute.Template"/>) that
 /// reference members of a source module emit an <c>#include</c> directive with a relative path instead of copying the member.
 /// A source module must be a non-nested <see langword="static"/> <see langword="partial"/> class, because the generator adds
 /// <c>public const string Hlsl</c> and <c>Wgsl</c> fields that contain the generated include files.

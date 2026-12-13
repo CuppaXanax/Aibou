@@ -9,23 +9,32 @@ namespace Aibou.Rendering.VirtualGeometry;
 [AibouShader(Name = "AibouVisBuffer", Targets = ShaderTargets.Hlsl)]
 internal static partial class VisBufferShader
 {
-    [HlslBinding(0)]
+    [ShaderBinding(0, 0)]
     private static GpuStructuredBuffer<ClusterNode> Clusters;
 
-    [HlslBinding(0, 1)]
-    private static GpuBindlessArray<GpuStructuredBuffer<uint>> BindlessUints;
+    [ShaderBinding(1, 0, BindlessIndexField = "Constants.VisibleClustersBindlessIdx")]
+    private static GpuStructuredBuffer<uint> VisibleClusters;
 
-    [HlslBinding(0)]
+    [ShaderBinding(1, 1, BindlessIndexField = "Constants.IndicesBindlessIdx")]
+    private static GpuStructuredBuffer<uint> Indices;
+
+    [ShaderBinding(1, 2, BindlessIndexField = "Constants.VertexPositionsBindlessIdx")]
+    private static GpuStructuredBuffer<uint> VertexPositions;
+
+    [ShaderBinding(1, 3, BindlessIndexField = "Constants.VertexNormalsBindlessIdx")]
+    private static GpuStructuredBuffer<uint> VertexNormals;
+
+    [ShaderBinding(0, 0)]
     private static GpuRwStructuredBuffer<ulong> VisBufferUav;
 
-    [HlslBinding(1)]
+    [ShaderBinding(0, 1)]
     private static GpuRwStructuredBuffer<uint> IndirectArgsUav;
 
-    [HlslBinding(1)]
+    [ShaderBinding(0, 1)]
     private static GpuStructuredBuffer<UInt2> VisBufferSrv;
 
     [ConstantBuffer]
-    [HlslBinding(1)]
+    [ShaderBinding(0, 1)]
     private static VisibilityConstants Constants;
 
     private static Float3 LoadVec3(GpuStructuredBuffer<uint> buf, uint vertexIdx)
@@ -75,8 +84,7 @@ internal static partial class VisBufferShader
     public static HwVisOut HwVisVS([SvVertexId] uint vid, [SvInstanceId] uint iid)
     {
         HwVisOut o;
-        GpuStructuredBuffer<uint> visibleClusters = BindlessUints[ShaderMath.NonUniform(Constants.VisibleClustersBindlessIdx)];
-        uint clusterIdx = visibleClusters[Constants.ClusterCount + iid];
+        uint clusterIdx = VisibleClusters[Constants.ClusterCount + iid];
         ClusterNode c = Clusters[clusterIdx];
         uint triIdx = vid / 3u;
         if (triIdx >= c.TriangleCount)
@@ -86,10 +94,8 @@ internal static partial class VisBufferShader
             return o;
         }
 
-        GpuStructuredBuffer<uint> indices = BindlessUints[ShaderMath.NonUniform(Constants.IndicesBindlessIdx)];
-        GpuStructuredBuffer<uint> positions = BindlessUints[ShaderMath.NonUniform(Constants.VertexPositionsBindlessIdx)];
-        uint vIdx = indices[c.IndexOffset + vid];
-        Float3 p = LoadVec3(positions, vIdx);
+        uint vIdx = Indices[c.IndexOffset + vid];
+        Float3 p = LoadVec3(VertexPositions, vIdx);
         o.Pos = ShaderMath.Mul(new Float4(p, 1.0f), Constants.ViewProj);
         o.Payload = 0x80000000u | ((clusterIdx + 1u) << 7) | (triIdx & 0x7Fu);
         return o;
@@ -119,8 +125,7 @@ internal static partial class VisBufferShader
     [NumThreads(64, 1, 1)]
     public static void DagSwRasterCS([SvGroupId] UInt3 groupId, [SvGroupThreadId] UInt3 localId)
     {
-        GpuStructuredBuffer<uint> visibleClusters = BindlessUints[ShaderMath.NonUniform(Constants.VisibleClustersBindlessIdx)];
-        uint clusterIdx = visibleClusters[groupId.x];
+        uint clusterIdx = VisibleClusters[groupId.x];
         if (clusterIdx >= Constants.ClusterCount)
         {
             return;
@@ -129,14 +134,12 @@ internal static partial class VisBufferShader
         ClusterNode c = Clusters[clusterIdx];
 
         // Each thread in the group rasterizes up to 2 triangles of this visible cluster.
-        GpuStructuredBuffer<uint> indices = BindlessUints[ShaderMath.NonUniform(Constants.IndicesBindlessIdx)];
-        GpuStructuredBuffer<uint> positions = BindlessUints[ShaderMath.NonUniform(Constants.VertexPositionsBindlessIdx)];
         for (uint t = localId.x; t < c.TriangleCount; t += 64u)
         {
             uint baseIdx = c.IndexOffset + t * 3u;
-            Float3 p0 = LoadVec3(positions, indices[baseIdx + 0u]);
-            Float3 p1 = LoadVec3(positions, indices[baseIdx + 1u]);
-            Float3 p2 = LoadVec3(positions, indices[baseIdx + 2u]);
+            Float3 p0 = LoadVec3(VertexPositions, Indices[baseIdx + 0u]);
+            Float3 p1 = LoadVec3(VertexPositions, Indices[baseIdx + 1u]);
+            Float3 p2 = LoadVec3(VertexPositions, Indices[baseIdx + 2u]);
 
             Float4 c0 = ShaderMath.Mul(new Float4(p0, 1.0f), Constants.ViewProj);
             Float4 c1 = ShaderMath.Mul(new Float4(p1, 1.0f), Constants.ViewProj);
@@ -243,19 +246,15 @@ internal static partial class VisBufferShader
         }
 
         // Material-aware Visibility Buffer shading: reconstruct triangle, analytic barycentrics, & smooth PBR normal.
-        GpuStructuredBuffer<uint> indices = BindlessUints[ShaderMath.NonUniform(Constants.IndicesBindlessIdx)];
-        GpuStructuredBuffer<uint> positions = BindlessUints[ShaderMath.NonUniform(Constants.VertexPositionsBindlessIdx)];
-        GpuStructuredBuffer<uint> normals = BindlessUints[ShaderMath.NonUniform(Constants.VertexNormalsBindlessIdx)];
-
         ClusterNode c = Clusters[clusterIdx];
         uint baseIdx = c.IndexOffset + triIdx * 3u;
-        uint i0 = indices[baseIdx + 0u];
-        uint i1 = indices[baseIdx + 1u];
-        uint i2 = indices[baseIdx + 2u];
+        uint i0 = Indices[baseIdx + 0u];
+        uint i1 = Indices[baseIdx + 1u];
+        uint i2 = Indices[baseIdx + 2u];
 
-        Float3 p0 = LoadVec3(positions, i0);
-        Float3 p1 = LoadVec3(positions, i1);
-        Float3 p2 = LoadVec3(positions, i2);
+        Float3 p0 = LoadVec3(VertexPositions, i0);
+        Float3 p1 = LoadVec3(VertexPositions, i1);
+        Float3 p2 = LoadVec3(VertexPositions, i2);
 
         Float4 c0 = ShaderMath.Mul(new Float4(p0, 1.0f), Constants.ViewProj);
         Float4 c1 = ShaderMath.Mul(new Float4(p1, 1.0f), Constants.ViewProj);
@@ -285,9 +284,9 @@ internal static partial class VisBufferShader
             w2 = pw2 * invSum;
         }
 
-        Float3 n0 = LoadVec3(normals, i0);
-        Float3 n1 = LoadVec3(normals, i1);
-        Float3 n2 = LoadVec3(normals, i2);
+        Float3 n0 = LoadVec3(VertexNormals, i0);
+        Float3 n1 = LoadVec3(VertexNormals, i1);
+        Float3 n2 = LoadVec3(VertexNormals, i2);
         Float3 n = ShaderMath.Normalize(n0 * w0 + n1 * w1 + n2 * w2 + new Float3(0.0f, 1e-5f, 0.0f));
         Float3 worldPos = p0 * w0 + p1 * w1 + p2 * w2;
 

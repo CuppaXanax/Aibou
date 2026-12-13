@@ -7,9 +7,9 @@ namespace Aibou.Rendering.Shaders.Modules;
 /// the <c>Hlsl/Aibou/Bindings.hlsli</c> and <c>Wgsl/Aibou/Bindings.wgsli</c> include files.
 /// </summary>
 /// <remarks>
-/// HLSL binds material, shadow, IBL, and probe textures through the bindless <see cref="BindlessTextures"/> table, while
-/// WGSL binds one fixed texture per slot. Constant buffer layouts are identical in both languages and are verified against
-/// the C# field layout by the shader generator.
+/// Bindless-capable backends lower texture fields with <c>BindlessIndexField</c> through an auto-declared bindless descriptor
+/// table, while explicit-slot backends bind one fixed texture per slot. Constant buffer layouts are identical in both languages
+/// and are verified against the C# field layout by the shader generator.
 /// </remarks>
 [ShaderModule("Aibou/Bindings")]
 internal static partial class BindingsModule
@@ -18,110 +18,93 @@ internal static partial class BindingsModule
     internal const uint InvalidTextureIndex = 0xFFFFFFFFu;
 
     [ConstantBuffer]
-    [HlslBinding(0)]
-    [WgslBinding(0, 0, HasDynamicOffset = true)]
+    [ShaderBinding(0, 0, Register = 0, DynamicOffset = true)]
     internal static DrawConstants drawConst;
 
     [ConstantBuffer]
-    [HlslBinding(1)]
-    [WgslBinding(0, 1, HasDynamicOffset = true)]
+    [ShaderBinding(0, 1, Register = 1, DynamicOffset = true)]
     internal static FrameConstants frameConst;
 
-    [HlslBinding(0)]
-    [WgslBinding(0, 2, HasDynamicOffset = true)]
+    [ShaderBinding(0, 2, Register = 0, DynamicOffset = true)]
     internal static GpuStructuredBuffer<Float4x4> currBones;
 
-    [HlslBinding(1)]
-    [WgslBinding(0, 3, HasDynamicOffset = true)]
+    [ShaderBinding(0, 3, Register = 1, DynamicOffset = true)]
     internal static GpuStructuredBuffer<Float4x4> prevBones;
 
-    [HlslBinding(2)]
-    [WgslBinding(0, 5)]
+    [ShaderBinding(0, 5, Register = 2)]
     internal static GpuStructuredBuffer<Float4> morphDeltas;
 
-    [HlslBinding(3)]
-    [WgslBinding(0, 6)]
+    [ShaderBinding(0, 6, Register = 3)]
     internal static GpuStructuredBuffer<Float4> smoothedNormals;
 
-    [HlslBinding(4)]
-    [WgslBinding(0, 7)]
+    [ShaderBinding(0, 7, Register = 4)]
     internal static GpuStructuredBuffer<ObjectData> objectData;
 
     [ConstantBuffer]
-    [HlslBinding(2)]
-    [WgslBinding(0, 4, HasDynamicOffset = true)]
+    [ShaderBinding(0, 4, Register = 2, DynamicOffset = true)]
     internal static LightingConstants lightingConst;
 
-    [HlslBinding(0, 1)]
-    internal static GpuBindlessArray<GpuTexture2D<Float4>> BindlessTextures;
-
-    [HlslBinding(0)]
-    [WgslBinding(1, 1)]
+    [ShaderBinding(1, 1, Register = 0)]
     internal static GpuSampler linearWrap;
 
-    [HlslBinding(1)]
-    [WgslBinding(2, 3)]
+    [ShaderBinding(2, 3, Register = 1)]
     internal static GpuSampler linearClamp;
 
-    [HlslBinding(4)]
-    [WgslBinding(1, 9)]
+    [ShaderBinding(1, 9, Register = 4)]
     internal static GpuSampler linearMirror;
 
-    [HlslBinding(5)]
-    [WgslBinding(1, 10, SamplerType = ShaderBindingSamplerType.NonFiltering)]
+    [ShaderBinding(1, 10, Register = 5, SamplerType = ShaderBindingSamplerType.NonFiltering)]
     internal static GpuSampler pointMirror;
 
-    [HlslBinding(3)]
-    [WgslBinding(1, 11, SamplerType = ShaderBindingSamplerType.NonFiltering)]
+    [ShaderBinding(1, 11, Register = 3, SamplerType = ShaderBindingSamplerType.NonFiltering)]
     internal static GpuSampler pointWrap;
 
-    [HlslBinding(2)]
-    [WgslBinding(1, 12, SamplerType = ShaderBindingSamplerType.NonFiltering)]
+    [ShaderBinding(1, 12, Register = 2, SamplerType = ShaderBindingSamplerType.NonFiltering)]
     internal static GpuSampler pointClamp;
 
-    [WgslBinding(1, 0)]
+    [ShaderBinding(1, 0, BindlessIndexField = "drawConst.BaseTex")]
     internal static GpuTexture2D<Float4> baseColorTex;
 
-    [WgslBinding(1, 2)]
+    [ShaderBinding(1, 2, BindlessIndexField = "drawConst.NormalTex")]
     internal static GpuTexture2D<Float4> normalTex;
 
-    [WgslBinding(1, 3)]
+    [ShaderBinding(1, 3, BindlessIndexField = "drawConst.MetalRoughTex")]
     internal static GpuTexture2D<Float4> metalRoughTex;
 
-    [WgslBinding(1, 4)]
+    [ShaderBinding(1, 4, BindlessIndexField = "drawConst.EmissiveTex")]
     internal static GpuTexture2D<Float4> emissiveTex;
 
-    [WgslBinding(1, 5)]
+    [ShaderBinding(1, 5, BindlessIndexField = "drawConst.RampTex")]
     internal static GpuTexture2D<Float4> rampTex;
 
-    [WgslBinding(1, 6)]
+    [ShaderBinding(1, 6, BindlessIndexField = "drawConst.IlmTex")]
     internal static GpuTexture2D<Float4> ilmTex;
 
-    [WgslBinding(1, 7)]
+    [ShaderBinding(1, 7, BindlessIndexField = "drawConst.SdfFaceTex")]
     internal static GpuTexture2D<Float4> sdfFaceTex;
 
-    [WgslBinding(1, 8)]
+    [ShaderBinding(1, 8, BindlessIndexField = "drawConst.CustomTex0")]
     internal static GpuTexture2D<Float4> custom0Tex;
 
-    [WgslBinding(2, 0)]
+    [ShaderBinding(2, 0, BindlessIndexField = "lightingConst.TexIndices.x")]
     internal static GpuDepthTexture2D shadowMapTex;
 
-    [WgslBinding(2, 1, SamplerType = ShaderBindingSamplerType.NonFiltering)]
+    [ShaderBinding(2, 1, Register = 1, SamplerType = ShaderBindingSamplerType.NonFiltering)]
     internal static GpuSampler shadowSampler;
 
-    [WgslBinding(2, 2)]
+    [ShaderBinding(2, 2, BindlessIndexField = "lightingConst.TexIndices.y")]
     internal static GpuTexture2D<Float4> iblAtlasTex;
 
-    [WgslBinding(2, 4, SampleType = ShaderBindingSampleType.UnfilterableFloat)]
+    [ShaderBinding(2, 4, SampleType = ShaderBindingSampleType.UnfilterableFloat, BindlessIndexField = "lightingConst.TexIndices.z")]
     internal static GpuTexture2D<Float4> giProbesTex;
 
-    [WgslBinding(2, 5, SampleType = ShaderBindingSampleType.UnfilterableFloat)]
+    [ShaderBinding(2, 5, SampleType = ShaderBindingSampleType.UnfilterableFloat, BindlessIndexField = "lightingConst.SceneDepthTex.x")]
     internal static GpuTexture2D<Float4> sceneDepthCopyTex;
 
-    [WgslBinding(2, 6, SampleType = ShaderBindingSampleType.UnfilterableFloat)]
+    [ShaderBinding(2, 6, SampleType = ShaderBindingSampleType.UnfilterableFloat, BindlessIndexField = "lightingConst.SceneDepthTex.y")]
     internal static GpuTexture2D<Float4> hairShadowMaskTex;
 
-    [WgslBinding(2, 7, SampleType = ShaderBindingSampleType.UnfilterableFloat)]
+    [ShaderBinding(2, 7, SampleType = ShaderBindingSampleType.UnfilterableFloat, BindlessIndexField = "lightingConst.SceneDepthTex.z")]
     internal static GpuTexture2D<Float4> sceneDepthNoHairTex;
 
     /// <summary>Loads the nearest hair caster's linear view depth at view-local normalized coordinates.</summary>
@@ -133,8 +116,7 @@ internal static partial class BindingsModule
         Int3 pixel = new Int3(
             (int)ShaderMath.Clamp(viewport.x + uv.x * viewport.z, viewport.x, viewport.x + viewport.z - 1.0f),
             (int)ShaderMath.Clamp(viewport.y + uv.y * viewport.w, viewport.y, viewport.y + viewport.w - 1.0f), 0);
-        return ShaderTarget.IsWgsl ? hairShadowMaskTex.Load(pixel).x
-            : BindlessTextures[ShaderMath.NonUniform(lightingConst.SceneDepthTex.y)].Load(pixel).x;
+        return hairShadowMaskTex.Load(pixel).x;
     }
 
     /// <summary>Loads linear view depth at view-local normalized coordinates, or zero when no prepass is active.</summary>
@@ -147,8 +129,7 @@ internal static partial class BindingsModule
         Int3 pixel = new Int3(
             (int)ShaderMath.Clamp(viewport.x + uv.x * viewport.z, viewport.x, viewport.x + viewport.z - 1.0f),
             (int)ShaderMath.Clamp(viewport.y + uv.y * viewport.w, viewport.y, viewport.y + viewport.w - 1.0f), 0);
-        return ShaderTarget.IsWgsl ? sceneDepthCopyTex.Load(pixel).x
-            : BindlessTextures[ShaderMath.NonUniform(lightingConst.SceneDepthTex.x)].Load(pixel).x;
+        return sceneDepthCopyTex.Load(pixel).x;
     }
 
     /// <summary>Loads opaque linear depth excluding hair for the eye overlay.</summary>
@@ -161,8 +142,7 @@ internal static partial class BindingsModule
         Int3 pixel = new Int3(
             (int)ShaderMath.Clamp(viewport.x + uv.x * viewport.z, viewport.x, viewport.x + viewport.z - 1.0f),
             (int)ShaderMath.Clamp(viewport.y + uv.y * viewport.w, viewport.y, viewport.y + viewport.w - 1.0f), 0);
-        return ShaderTarget.IsWgsl ? sceneDepthNoHairTex.Load(pixel).x
-            : BindlessTextures[ShaderMath.NonUniform(lightingConst.SceneDepthTex.z)].Load(pixel).x;
+        return sceneDepthNoHairTex.Load(pixel).x;
     }
 
     /// <summary>
@@ -171,43 +151,26 @@ internal static partial class BindingsModule
     /// <param name="texIdx">The bindless index of the material texture.</param>
     /// <param name="uv">The texture coordinate.</param>
     /// <returns>The sampled texel.</returns>
-    /// <remarks>
-    /// WebGPU binds the eight material textures to fixed slots, so every slot is sampled in uniform control flow and the
-    /// texel whose material index matches <paramref name="texIdx"/> is selected afterwards.
-    /// </remarks>
     internal static Float4 SampleMaterialTexture(uint texIdx, Float2 uv)
     {
-        Float4 white = new Float4(1.0f);
-        if (ShaderTarget.IsWgsl)
-        {
-            Float4 baseTexel = AibouSampleBaseColorTexture(uv);
-            Float4 normalTexel = AibouSampleNormalTexture(uv);
-            Float4 metalRoughTexel = AibouSampleMetalRoughTexture(uv);
-            Float4 emissiveTexel = AibouSampleEmissiveTexture(uv);
-            Float4 rampTexel = AibouSampleRampTexture(uv);
-            Float4 ilmTexel = AibouSampleIlmTexture(uv);
-            Float4 sdfFaceTexel = AibouSampleSdfFaceTexture(uv);
-            Float4 custom0Texel = AibouSampleCustom0Texture(uv);
-            Float4 texel = baseTexel;
-            texel = texIdx == drawConst.NormalTex ? normalTexel : texel;
-            texel = texIdx == drawConst.MetalRoughTex ? metalRoughTexel : texel;
-            texel = texIdx == drawConst.EmissiveTex ? emissiveTexel : texel;
-            texel = texIdx == drawConst.RampTex ? rampTexel : texel;
-            texel = texIdx == drawConst.IlmTex ? ilmTexel : texel;
-            texel = texIdx == drawConst.SdfFaceTex ? sdfFaceTexel : texel;
-            texel = texIdx == drawConst.CustomTex0 ? custom0Texel : texel;
-            texel = texIdx == drawConst.BaseTex ? baseTexel : texel;
-            return texIdx == InvalidTextureIndex ? white : texel;
-        }
-        else
-        {
-            if (texIdx == InvalidTextureIndex)
-            {
-                return white;
-            }
-
-            return BindlessTextures[ShaderMath.NonUniform(texIdx)].Sample(linearWrap, uv);
-        }
+        Float4 baseTexel = AibouSampleBaseColorTexture(uv);
+        Float4 normalTexel = AibouSampleNormalTexture(uv);
+        Float4 metalRoughTexel = AibouSampleMetalRoughTexture(uv);
+        Float4 emissiveTexel = AibouSampleEmissiveTexture(uv);
+        Float4 rampTexel = AibouSampleRampTexture(uv);
+        Float4 ilmTexel = AibouSampleIlmTexture(uv);
+        Float4 sdfFaceTexel = AibouSampleSdfFaceTexture(uv);
+        Float4 custom0Texel = AibouSampleCustom0Texture(uv);
+        Float4 texel = baseTexel;
+        texel = texIdx == drawConst.NormalTex ? normalTexel : texel;
+        texel = texIdx == drawConst.MetalRoughTex ? metalRoughTexel : texel;
+        texel = texIdx == drawConst.EmissiveTex ? emissiveTexel : texel;
+        texel = texIdx == drawConst.RampTex ? rampTexel : texel;
+        texel = texIdx == drawConst.IlmTex ? ilmTexel : texel;
+        texel = texIdx == drawConst.SdfFaceTex ? sdfFaceTexel : texel;
+        texel = texIdx == drawConst.CustomTex0 ? custom0Texel : texel;
+        texel = texIdx == drawConst.BaseTex ? baseTexel : texel;
+        return texIdx == InvalidTextureIndex ? new Float4(1.0f) : texel;
     }
 
     /// <summary>Samples the material base color texture, or returns white when it is unbound.</summary>
@@ -215,15 +178,8 @@ internal static partial class BindingsModule
     /// <returns>The sampled texel.</returns>
     internal static Float4 AibouSampleBaseColorTexture(Float2 uv)
     {
-        if (ShaderTarget.IsWgsl)
-        {
-            Float4 texel = baseColorTex.Sample(linearWrap, uv);
-            return drawConst.BaseTex == InvalidTextureIndex ? new Float4(1.0f) : texel;
-        }
-        else
-        {
-            return SampleMaterialTexture(drawConst.BaseTex, uv);
-        }
+        if (drawConst.BaseTex == InvalidTextureIndex) return new Float4(1.0f);
+        return baseColorTex.Sample(linearWrap, uv);
     }
 
     /// <summary>Samples the material normal texture, or returns white when it is unbound.</summary>
@@ -231,15 +187,8 @@ internal static partial class BindingsModule
     /// <returns>The sampled texel.</returns>
     internal static Float4 AibouSampleNormalTexture(Float2 uv)
     {
-        if (ShaderTarget.IsWgsl)
-        {
-            Float4 texel = normalTex.Sample(linearWrap, uv);
-            return drawConst.NormalTex == InvalidTextureIndex ? new Float4(1.0f) : texel;
-        }
-        else
-        {
-            return SampleMaterialTexture(drawConst.NormalTex, uv);
-        }
+        if (drawConst.NormalTex == InvalidTextureIndex) return new Float4(1.0f);
+        return normalTex.Sample(linearWrap, uv);
     }
 
     /// <summary>Samples the material metallic-roughness texture, or returns white when it is unbound.</summary>
@@ -247,15 +196,8 @@ internal static partial class BindingsModule
     /// <returns>The sampled texel.</returns>
     internal static Float4 AibouSampleMetalRoughTexture(Float2 uv)
     {
-        if (ShaderTarget.IsWgsl)
-        {
-            Float4 texel = metalRoughTex.Sample(linearWrap, uv);
-            return drawConst.MetalRoughTex == InvalidTextureIndex ? new Float4(1.0f) : texel;
-        }
-        else
-        {
-            return SampleMaterialTexture(drawConst.MetalRoughTex, uv);
-        }
+        if (drawConst.MetalRoughTex == InvalidTextureIndex) return new Float4(1.0f);
+        return metalRoughTex.Sample(linearWrap, uv);
     }
 
     /// <summary>Samples the material emissive texture, or returns white when it is unbound.</summary>
@@ -263,82 +205,45 @@ internal static partial class BindingsModule
     /// <returns>The sampled texel.</returns>
     internal static Float4 AibouSampleEmissiveTexture(Float2 uv)
     {
-        if (ShaderTarget.IsWgsl)
-        {
-            Float4 texel = emissiveTex.Sample(linearWrap, uv);
-            return drawConst.EmissiveTex == InvalidTextureIndex ? new Float4(1.0f) : texel;
-        }
-        else
-        {
-            return SampleMaterialTexture(drawConst.EmissiveTex, uv);
-        }
+        if (drawConst.EmissiveTex == InvalidTextureIndex) return new Float4(1.0f);
+        return emissiveTex.Sample(linearWrap, uv);
     }
 
     /// <summary>Samples the toon ramp with a clamped sampler, or returns white when unbound.</summary>
-        /// <param name="uv">The ramp coordinate.</param>
-        /// <returns>The sampled texel.</returns>
-        internal static Float4 AibouSampleRampTexture(Float2 uv)
-        {
-            if (ShaderTarget.IsWgsl)
-            {
-                Float4 texel = rampTex.SampleLevel(linearClamp, uv, 0.0f);
-                return drawConst.RampTex == InvalidTextureIndex ? new Float4(1.0f) : texel;
-            }
-            else
-            {
-                return drawConst.RampTex == InvalidTextureIndex
-                    ? new Float4(1.0f)
-                    : BindlessTextures[ShaderMath.NonUniform(drawConst.RampTex)].SampleLevel(linearClamp, uv, 0.0f);
-            }
-        }
+    /// <param name="uv">The ramp coordinate.</param>
+    /// <returns>The sampled texel.</returns>
+    internal static Float4 AibouSampleRampTexture(Float2 uv)
+    {
+        if (drawConst.RampTex == InvalidTextureIndex) return new Float4(1.0f);
+        return rampTex.SampleLevel(linearClamp, uv, 0.0f);
+    }
 
-        /// <summary>Samples the illustration lighting map, or returns white when unbound.</summary>
-        /// <param name="uv">The texture coordinate.</param>
-        /// <returns>The sampled texel.</returns>
-        internal static Float4 AibouSampleIlmTexture(Float2 uv)
-        {
-            if (ShaderTarget.IsWgsl)
-            {
-                Float4 texel = ilmTex.Sample(linearWrap, uv);
-                return drawConst.IlmTex == InvalidTextureIndex ? new Float4(1.0f) : texel;
-            }
-            else
-            {
-                return SampleMaterialTexture(drawConst.IlmTex, uv);
-            }
-        }
+    /// <summary>Samples the illustration lighting map, or returns white when unbound.</summary>
+    /// <param name="uv">The texture coordinate.</param>
+    /// <returns>The sampled texel.</returns>
+    internal static Float4 AibouSampleIlmTexture(Float2 uv)
+    {
+        if (drawConst.IlmTex == InvalidTextureIndex) return new Float4(1.0f);
+        return ilmTex.Sample(linearWrap, uv);
+    }
 
-        /// <summary>Samples the face shadow distance field, or returns white when unbound.</summary>
-        /// <param name="uv">The texture coordinate.</param>
-        /// <returns>The sampled texel.</returns>
-        internal static Float4 AibouSampleSdfFaceTexture(Float2 uv)
-        {
-            if (ShaderTarget.IsWgsl)
-            {
-                Float4 texel = sdfFaceTex.Sample(linearWrap, uv);
-                return drawConst.SdfFaceTex == InvalidTextureIndex ? new Float4(1.0f) : texel;
-            }
-            else
-            {
-                return SampleMaterialTexture(drawConst.SdfFaceTex, uv);
-            }
-        }
+    /// <summary>Samples the face shadow distance field, or returns white when unbound.</summary>
+    /// <param name="uv">The texture coordinate.</param>
+    /// <returns>The sampled texel.</returns>
+    internal static Float4 AibouSampleSdfFaceTexture(Float2 uv)
+    {
+        if (drawConst.SdfFaceTex == InvalidTextureIndex) return new Float4(1.0f);
+        return sdfFaceTex.Sample(linearWrap, uv);
+    }
 
-        /// <summary>Samples the custom material texture, or returns white when unbound.</summary>
-        /// <param name="uv">The texture coordinate.</param>
-        /// <returns>The sampled texel.</returns>
-        internal static Float4 AibouSampleCustom0Texture(Float2 uv)
-        {
-            if (ShaderTarget.IsWgsl)
-            {
-                Float4 texel = custom0Tex.Sample(linearWrap, uv);
-                return drawConst.CustomTex0 == InvalidTextureIndex ? new Float4(1.0f) : texel;
-            }
-            else
-            {
-                return SampleMaterialTexture(drawConst.CustomTex0, uv);
-            }
-        }
+    /// <summary>Samples the custom material texture, or returns white when unbound.</summary>
+    /// <param name="uv">The texture coordinate.</param>
+    /// <returns>The sampled texel.</returns>
+    internal static Float4 AibouSampleCustom0Texture(Float2 uv)
+    {
+        if (drawConst.CustomTex0 == InvalidTextureIndex) return new Float4(1.0f);
+        return custom0Tex.Sample(linearWrap, uv);
+    }
     /// <summary>One point or spot light in <see cref="LightingConstants.LocalLights"/>.</summary>
     internal struct LocalLightData
     {

@@ -54,22 +54,9 @@ internal static partial class ProbeGiModule
                     float w = wx * wy * wz;
                     int pi = Min(baseIdx.x + dx, dimX - 1);
                     int txBase = pi * 3;
-                    Float4 shR;
-                    Float4 shG;
-                    Float4 shB;
-                    if (ShaderTarget.IsWgsl)
-                    {
-                        shR = giProbesTex.Load(new Int3(txBase, ty, 0));
-                        shG = giProbesTex.Load(new Int3(txBase + 1, ty, 0));
-                        shB = giProbesTex.Load(new Int3(txBase + 2, ty, 0));
-                    }
-                    else
-                    {
-                        GpuTexture2D<Float4> probes = BindlessTextures[NonUniform(lightingConst.TexIndices.z)];
-                        shR = probes.Load(new Int3(txBase, ty, 0));
-                        shG = probes.Load(new Int3(txBase + 1, ty, 0));
-                        shB = probes.Load(new Int3(txBase + 2, ty, 0));
-                    }
+                    Float4 shR = giProbesTex.Load(new Int3(txBase, ty, 0));
+                    Float4 shG = giProbesTex.Load(new Int3(txBase + 1, ty, 0));
+                    Float4 shB = giProbesTex.Load(new Int3(txBase + 2, ty, 0));
 
                     Float3 irr = new Float3(
                         Max(0.0f, shR.x * 0.28209479f + (shR.y * n.y + shR.z * n.z + shR.w * n.x) * 0.48860251f),

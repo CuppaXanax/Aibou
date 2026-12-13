@@ -86,6 +86,9 @@ namespace Aibou.Shaders.Generator
         private readonly List<string> _includes = new();
         private readonly Dictionary<(int Group, int Binding), BindingInfo> _bindings = new();
         private readonly HashSet<string> _texDimsHelpers = new(StringComparer.Ordinal);
+        private readonly Dictionary<(string ElementType, int Space), string> _bindlessTables = new();
+        private readonly Dictionary<(int Register, int Space), string> _hlslSamplers = new();
+        private readonly Dictionary<(int Group, int Slot), string> _wgslResourceNames = new();
 
         public ShaderEmitter(TranslationContext context, ShaderLanguage language, HashSet<IFieldSymbol> atomicFields, EmitMode mode = EmitMode.Flatten, string? ownPath = null)
         {
@@ -220,7 +223,7 @@ namespace Aibou.Shaders.Generator
             ShaderType type = Context.Classify(field.Type);
             if (IsConstantBufferField(field) || type.IsResource)
             {
-                return TranslationContext.HasAttribute(field, IsHlsl ? "HlslBindingAttribute" : "WgslBindingAttribute");
+                return TranslationContext.HasAttribute(field, "ShaderBindingAttribute");
             }
 
             return true;
@@ -417,7 +420,7 @@ namespace Aibou.Shaders.Generator
                 case ShaderTypeKind.Bindless:
                     if (IsWgsl)
                     {
-                        WgslUnsupported("Bindless resource arrays are not supported in WGSL; branch on ShaderTarget.IsWgsl and bind a fixed resource instead", location);
+                        WgslUnsupported("Bindless resource arrays are not supported in WGSL; use [ShaderBinding(..., BindlessIndexField = ...)] on a resource field instead", location);
                     }
 
                     return TypeName(type.Element!, location);
@@ -717,11 +720,12 @@ namespace Aibou.Shaders.Generator
         {
             ShaderType type = Context.Classify(field.Type);
             string name = ReservedNames.Mangle(field.Name, Language);
+            bool hasBinding = TryGetShaderBinding(field, out ShaderBindingSpec spec);
             if (IsConstantBufferField(field))
             {
-                if (!TranslationContext.HasAttribute(field, IsHlsl ? "HlslBindingAttribute" : "WgslBindingAttribute"))
+                if (!hasBinding)
                 {
-                    Unsupported("The constant buffer '" + field.Name + "' has no " + (IsHlsl ? "[HlslBinding]" : "[WgslBinding]") + " and is not available in this language", location);
+                    Unsupported("The constant buffer '" + field.Name + "' has no [ShaderBinding] attribute", location);
                 }
 
                 var info = new GlobalInfo(GlobalKind.ConstantBuffer, name, type);
@@ -744,9 +748,20 @@ namespace Aibou.Shaders.Generator
 
             if (type.IsResource)
             {
-                if (!TranslationContext.HasAttribute(field, IsHlsl ? "HlslBindingAttribute" : "WgslBindingAttribute"))
+                if (!hasBinding)
                 {
-                    Unsupported("The resource '" + field.Name + "' has no " + (IsHlsl ? "[HlslBinding]" : "[WgslBinding]") + " and is not available in this language", location);
+                    Unsupported("The resource '" + field.Name + "' has no [ShaderBinding] attribute", location);
+                }
+                else if (IsHlsl && !string.IsNullOrEmpty(spec.BindlessIndexField))
+                {
+                    string tableName = BindlessTableName(type, spec.Space, location, out _, out _);
+                    string hlslIndex = ResolveBindlessIndexExpression(field, spec.BindlessIndexField!, location, requestCbuffers: false);
+                    return new GlobalInfo(GlobalKind.Resource, tableName + "[NonUniformResourceIndex(" + hlslIndex + ")]", type);
+                }
+                else if (IsHlsl && type.Kind is ShaderTypeKind.Sampler or ShaderTypeKind.ComparisonSampler)
+                {
+                    string canonical = CanonicalExternalHlslSamplerName(field, spec);
+                    return new GlobalInfo(GlobalKind.Resource, canonical, type);
                 }
                 else if (IsWgsl)
                 {
@@ -758,6 +773,40 @@ namespace Aibou.Shaders.Generator
 
             bool constant = field.IsConst || (field.IsReadOnly && FieldInitializer(field) is not null);
             return new GlobalInfo(constant ? GlobalKind.Constant : GlobalKind.Private, name, type);
+        }
+
+        private string CanonicalExternalHlslSamplerName(IFieldSymbol field, ShaderBindingSpec spec)
+        {
+            int reg = spec.Register >= 0 ? spec.Register : spec.Slot;
+            if (field.ContainingType is { } owner)
+            {
+                foreach (ISymbol member in owner.GetMembers())
+                {
+                    if (member is not IFieldSymbol { IsStatic: true, IsImplicitlyDeclared: false } candidate)
+                    {
+                        continue;
+                    }
+
+                    ShaderType candidateType = Context.Classify(candidate.Type);
+                    if (candidateType.Kind is not (ShaderTypeKind.Sampler or ShaderTypeKind.ComparisonSampler))
+                    {
+                        continue;
+                    }
+
+                    if (!TryGetShaderBinding(candidate, out ShaderBindingSpec candidateSpec))
+                    {
+                        continue;
+                    }
+
+                    int candidateReg = candidateSpec.Register >= 0 ? candidateSpec.Register : candidateSpec.Slot;
+                    if (candidateReg == reg && candidateSpec.Space == spec.Space)
+                    {
+                        return ReservedNames.Mangle(candidate.Name, Language);
+                    }
+                }
+            }
+
+            return ReservedNames.Mangle(field.Name, Language);
         }
 
         private GlobalInfo EmitConstantBuffer(IFieldSymbol field, ShaderType type, Location? location, SourceWriter writer)
@@ -825,8 +874,27 @@ namespace Aibou.Shaders.Generator
                 }
             }
 
+            bool hasBinding = TryGetShaderBinding(field, out ShaderBindingSpec spec);
             if (IsHlsl)
             {
+                if (hasBinding && !string.IsNullOrEmpty(spec.BindlessIndexField))
+                {
+                    string tableName = EnsureBindlessTable(resource, spec.Space, location);
+                    string hlslIndex = ResolveBindlessIndexExpression(field, spec.BindlessIndexField!, location, requestCbuffers: true);
+                    return new GlobalInfo(GlobalKind.Resource, tableName + "[NonUniformResourceIndex(" + hlslIndex + ")]", type);
+                }
+
+                if (hasBinding && resource.Kind is ShaderTypeKind.Sampler or ShaderTypeKind.ComparisonSampler)
+                {
+                    int reg = spec.Register >= 0 ? spec.Register : spec.Slot;
+                    if (_hlslSamplers.TryGetValue((reg, spec.Space), out string? existingSampler))
+                    {
+                        return new GlobalInfo(GlobalKind.Resource, existingSampler, type);
+                    }
+
+                    _hlslSamplers[(reg, spec.Space)] = info.Name;
+                }
+
                 string registerClass = resource.Kind switch
                 {
                     ShaderTypeKind.Sampler or ShaderTypeKind.ComparisonSampler => "s",
@@ -844,7 +912,17 @@ namespace Aibou.Shaders.Generator
                 return info;
             }
 
+            if (hasBinding && _wgslResourceNames.TryGetValue((spec.Group, spec.Slot), out string? existingResource))
+            {
+                return new GlobalInfo(GlobalKind.Resource, existingResource, type);
+            }
+
             string binding = WgslBinding(field, location);
+            if (hasBinding)
+            {
+                _wgslResourceNames[(spec.Group, spec.Slot)] = info.Name;
+            }
+
             RecordResourceWgslBinding(field, resource);
             switch (resource.Kind)
             {
@@ -974,29 +1052,231 @@ namespace Aibou.Shaders.Generator
             return name;
         }
 
+        private readonly struct ShaderBindingSpec
+        {
+            public ShaderBindingSpec(int group, int slot, int register, int space, bool dynamicOffset, int sampleType, int samplerType, string? bindlessIndexField)
+            {
+                Group = group;
+                Slot = slot;
+                Register = register;
+                Space = space;
+                DynamicOffset = dynamicOffset;
+                SampleType = sampleType;
+                SamplerType = samplerType;
+                BindlessIndexField = bindlessIndexField;
+            }
+
+            public int Group { get; }
+
+            public int Slot { get; }
+
+            public int Register { get; }
+
+            public int Space { get; }
+
+            public bool DynamicOffset { get; }
+
+            public int SampleType { get; }
+
+            public int SamplerType { get; }
+
+            public string? BindlessIndexField { get; }
+        }
+
+        private static bool TryGetShaderBinding(IFieldSymbol field, out ShaderBindingSpec spec)
+        {
+            AttributeData? attribute = TranslationContext.GetAttribute(field, "ShaderBindingAttribute");
+            if (attribute is null || attribute.ConstructorArguments.Length < 2)
+            {
+                spec = default;
+                return false;
+            }
+
+            int group = attribute.ConstructorArguments[0].Value is int g ? g : 0;
+            int slot = attribute.ConstructorArguments[1].Value is int s ? s : 0;
+            int register = -1;
+            int space = 0;
+            bool dynamicOffset = false;
+            int sampleType = 0;
+            int samplerType = 0;
+            string? bindlessIndexField = null;
+
+            foreach (KeyValuePair<string, TypedConstant> named in attribute.NamedArguments)
+            {
+                switch (named.Key)
+                {
+                    case "Register" when named.Value.Value is int r:
+                        register = r;
+                        break;
+                    case "Space" when named.Value.Value is int sp:
+                        space = sp;
+                        break;
+                    case "DynamicOffset" when named.Value.Value is bool dyn:
+                        dynamicOffset = dyn;
+                        break;
+                    case "SampleType" when named.Value.Value is int st:
+                        sampleType = st;
+                        break;
+                    case "SamplerType" when named.Value.Value is int smt:
+                        samplerType = smt;
+                        break;
+                    case "BindlessIndexField" when named.Value.Value is string bif && bif.Length > 0:
+                        bindlessIndexField = bif;
+                        break;
+                }
+            }
+
+            spec = new ShaderBindingSpec(group, slot, register, space, dynamicOffset, sampleType, samplerType, bindlessIndexField);
+            return true;
+        }
+
+        private string BindlessTableName(ShaderType resource, int specSpace, Location? location, out string hlslElementType, out int bindlessSpace)
+        {
+            bindlessSpace = specSpace > 0 ? specSpace : 1;
+            if (resource.Kind == ShaderTypeKind.DepthTexture2D)
+            {
+                hlslElementType = "Texture2D<float4>";
+                return bindlessSpace == 1 ? "BindlessTextures" : "BindlessTextures_space" + bindlessSpace.ToString(CultureInfo.InvariantCulture);
+            }
+
+            if (resource.Kind == ShaderTypeKind.Texture2D)
+            {
+                string inner = TypeName(resource.Element!, location);
+                hlslElementType = "Texture2D<" + inner + ">";
+                if (inner == "float4")
+                {
+                    return bindlessSpace == 1 ? "BindlessTextures" : "BindlessTextures_space" + bindlessSpace.ToString(CultureInfo.InvariantCulture);
+                }
+
+                return "BindlessTextures_" + inner + (bindlessSpace == 1 ? string.Empty : "_space" + bindlessSpace.ToString(CultureInfo.InvariantCulture));
+            }
+
+            if (resource.Kind == ShaderTypeKind.StructuredBuffer)
+            {
+                string inner = TypeName(resource.Element!, location);
+                hlslElementType = "StructuredBuffer<" + inner + ">";
+                return "BindlessBuffers_" + inner + (bindlessSpace == 1 ? string.Empty : "_space" + bindlessSpace.ToString(CultureInfo.InvariantCulture));
+            }
+
+            hlslElementType = TypeName(resource, location);
+            return "BindlessResources_space" + bindlessSpace.ToString(CultureInfo.InvariantCulture);
+        }
+
+        private string EnsureBindlessTable(ShaderType resource, int specSpace, Location? location)
+        {
+            string tableName = BindlessTableName(resource, specSpace, location, out string hlslElementType, out int bindlessSpace);
+            if (_bindlessTables.TryGetValue((hlslElementType, bindlessSpace), out string? existing))
+            {
+                return existing;
+            }
+
+            _bindlessTables[(hlslElementType, bindlessSpace)] = tableName;
+            _globals.Line(hlslElementType + " " + tableName + "[] : register(t0, space" + bindlessSpace.ToString(CultureInfo.InvariantCulture) + ");");
+            return tableName;
+        }
+
+        private string ResolveBindlessIndexExpression(IFieldSymbol resourceField, string expr, Location? location, bool requestCbuffers)
+        {
+            string result = expr;
+            INamedTypeSymbol? owner = resourceField.ContainingType;
+            if (owner is null)
+            {
+                return result;
+            }
+
+            foreach (IFieldSymbol candidate in owner.GetMembers().OfType<IFieldSymbol>())
+            {
+                if (!candidate.IsStatic || !IsConstantBufferField(candidate))
+                {
+                    continue;
+                }
+
+                string prefix = candidate.Name + ".";
+                if (result.IndexOf(prefix, StringComparison.Ordinal) < 0)
+                {
+                    continue;
+                }
+
+                GlobalInfo? cbInfo = requestCbuffers ? RequestGlobal(candidate, location) : null;
+                result = ReplaceCbufferAccess(result, candidate, cbInfo);
+            }
+
+            return result;
+        }
+
+        private static string ReplaceCbufferAccess(string text, IFieldSymbol cbField, GlobalInfo? cbInfo)
+        {
+            string prefix = cbField.Name + ".";
+            List<IFieldSymbol> members = InstanceFields(cbField.Type);
+            var sb = new System.Text.StringBuilder(text.Length);
+            int i = 0;
+            while (i < text.Length)
+            {
+                int idx = text.IndexOf(prefix, i, StringComparison.Ordinal);
+                if (idx < 0)
+                {
+                    sb.Append(text, i, text.Length - i);
+                    break;
+                }
+
+                bool validBoundary = idx == 0 || !(char.IsLetterOrDigit(text[idx - 1]) || text[idx - 1] == '_');
+                if (!validBoundary)
+                {
+                    sb.Append(text, i, idx - i + 1);
+                    i = idx + 1;
+                    continue;
+                }
+
+                sb.Append(text, i, idx - i);
+                int memberStart = idx + prefix.Length;
+                int memberEnd = memberStart;
+                while (memberEnd < text.Length && (char.IsLetterOrDigit(text[memberEnd]) || text[memberEnd] == '_'))
+                {
+                    memberEnd++;
+                }
+
+                string memberName = text.Substring(memberStart, memberEnd - memberStart);
+                string replacement = ReservedNames.Mangle(memberName, ShaderLanguage.Hlsl);
+                foreach (IFieldSymbol member in members)
+                {
+                    if (member.Name == memberName)
+                    {
+                        if (cbInfo is not null && cbInfo.Members.TryGetValue(member.OriginalDefinition, out string? mapped))
+                        {
+                            replacement = mapped;
+                        }
+
+                        break;
+                    }
+                }
+
+                sb.Append(replacement);
+                i = memberEnd;
+            }
+
+            return sb.ToString();
+        }
+
         private string HlslRegister(IFieldSymbol field, string registerClass)
         {
-            AttributeData? attribute = TranslationContext.GetAttribute(field, "HlslBindingAttribute");
-            if (attribute is null || attribute.ConstructorArguments.Length == 0)
+            if (!TryGetShaderBinding(field, out ShaderBindingSpec spec))
             {
                 return string.Empty;
             }
 
-            int register = attribute.ConstructorArguments[0].Value is int r ? r : 0;
-            int space = attribute.ConstructorArguments.Length > 1 && attribute.ConstructorArguments[1].Value is int s ? s : 0;
-            return " : register(" + registerClass + register.ToString(CultureInfo.InvariantCulture) + ", space" + space.ToString(CultureInfo.InvariantCulture) + ")";
+            int register = spec.Register >= 0 ? spec.Register : spec.Slot;
+            return " : register(" + registerClass + register.ToString(CultureInfo.InvariantCulture) + ", space" + spec.Space.ToString(CultureInfo.InvariantCulture) + ")";
         }
 
         private string WgslBinding(IFieldSymbol field, Location? location)
         {
-            AttributeData? attribute = TranslationContext.GetAttribute(field, "WgslBindingAttribute");
-            if (attribute is null || attribute.ConstructorArguments.Length < 2)
+            if (!TryGetShaderBinding(field, out ShaderBindingSpec spec))
             {
-                WgslUnsupported("The resource '" + field.Name + "' is used in WGSL but has no [WgslBinding(group, binding)]", location);
+                WgslUnsupported("The resource '" + field.Name + "' is used in WGSL but has no [ShaderBinding(group, slot)]", location);
                 return string.Empty;
             }
 
-            return "@group(" + attribute.ConstructorArguments[0].Value + ") @binding(" + attribute.ConstructorArguments[1].Value + ") ";
+            return "@group(" + spec.Group.ToString(CultureInfo.InvariantCulture) + ") @binding(" + spec.Slot.ToString(CultureInfo.InvariantCulture) + ") ";
         }
 
         private void RecordResourceWgslBinding(IFieldSymbol field, ShaderType resource)
@@ -1047,33 +1327,22 @@ namespace Aibou.Shaders.Generator
 
         private void RecordWgslBinding(IFieldSymbol field, int kind, int sampleType, int samplerType = 0)
         {
-            AttributeData? attribute = TranslationContext.GetAttribute(field, "WgslBindingAttribute");
-            if (attribute is null || attribute.ConstructorArguments.Length < 2)
+            if (!TryGetShaderBinding(field, out ShaderBindingSpec spec))
             {
                 return;
             }
 
-            int group = attribute.ConstructorArguments[0].Value is int g ? g : 0;
-            int binding = attribute.ConstructorArguments[1].Value is int b ? b : 0;
-            bool hasDynamicOffset = false;
-
-            foreach (KeyValuePair<string, TypedConstant> named in attribute.NamedArguments)
+            if (spec.SampleType != 0)
             {
-                if (named.Key == "HasDynamicOffset" && named.Value.Value is bool dyn)
-                {
-                    hasDynamicOffset = dyn;
-                }
-                else if (named.Key == "SampleType" && named.Value.Value is int st && st != 0)
-                {
-                    sampleType = st;
-                }
-                else if (named.Key == "SamplerType" && named.Value.Value is int smt && smt != 0)
-                {
-                    samplerType = smt;
-                }
+                sampleType = spec.SampleType;
             }
 
-            _bindings[(group, binding)] = new BindingInfo(group, binding, kind, sampleType, samplerType, Visibility: 3, hasDynamicOffset);
+            if (spec.SamplerType != 0)
+            {
+                samplerType = spec.SamplerType;
+            }
+
+            _bindings[(spec.Group, spec.Slot)] = new BindingInfo(spec.Group, spec.Slot, kind, sampleType, samplerType, Visibility: 3, spec.DynamicOffset);
         }
 
         // ---------------------------------------------------------------- functions

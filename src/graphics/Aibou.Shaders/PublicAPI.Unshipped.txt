@@ -1266,10 +1266,6 @@ Aibou.Shaders.GpuTexture2D<T>.Sample(Aibou.Shaders.GpuSampler sampler, Aibou.Sha
 Aibou.Shaders.GpuTexture2D<T>.SampleLevel(Aibou.Shaders.GpuSampler sampler, Aibou.Shaders.Float2 uv, float level) -> T
 Aibou.Shaders.GroupSharedAttribute
 Aibou.Shaders.GroupSharedAttribute.GroupSharedAttribute() -> void
-Aibou.Shaders.HlslBindingAttribute
-Aibou.Shaders.HlslBindingAttribute.HlslBindingAttribute(int register, int space = 0) -> void
-Aibou.Shaders.HlslBindingAttribute.Register.get -> int
-Aibou.Shaders.HlslBindingAttribute.Space.get -> int
 Aibou.Shaders.IfDefinedAttribute
 Aibou.Shaders.IfDefinedAttribute.IfDefinedAttribute(string! symbol) -> void
 Aibou.Shaders.IfDefinedAttribute.Symbol.get -> string!
@@ -1952,9 +1948,24 @@ Aibou.Shaders.ShaderStageKind
 Aibou.Shaders.ShaderStageKind.Amplification = 4 -> Aibou.Shaders.ShaderStageKind
 Aibou.Shaders.ShaderStageKind.Compute = 2 -> Aibou.Shaders.ShaderStageKind
 Aibou.Shaders.ShaderStageKind.Mesh = 3 -> Aibou.Shaders.ShaderStageKind
+Aibou.Shaders.ShaderBindingAttribute
+Aibou.Shaders.ShaderBindingAttribute.BindlessIndexField.get -> string?
+Aibou.Shaders.ShaderBindingAttribute.BindlessIndexField.set -> void
+Aibou.Shaders.ShaderBindingAttribute.DynamicOffset.get -> bool
+Aibou.Shaders.ShaderBindingAttribute.DynamicOffset.set -> void
+Aibou.Shaders.ShaderBindingAttribute.Group.get -> int
+Aibou.Shaders.ShaderBindingAttribute.Register.get -> int
+Aibou.Shaders.ShaderBindingAttribute.Register.set -> void
+Aibou.Shaders.ShaderBindingAttribute.SamplerType.get -> Aibou.Shaders.ShaderBindingSamplerType
+Aibou.Shaders.ShaderBindingAttribute.SamplerType.set -> void
+Aibou.Shaders.ShaderBindingAttribute.SampleType.get -> Aibou.Shaders.ShaderBindingSampleType
+Aibou.Shaders.ShaderBindingAttribute.SampleType.set -> void
+Aibou.Shaders.ShaderBindingAttribute.ShaderBindingAttribute(int group, int slot) -> void
+Aibou.Shaders.ShaderBindingAttribute.Slot.get -> int
+Aibou.Shaders.ShaderBindingAttribute.Space.get -> int
+Aibou.Shaders.ShaderBindingAttribute.Space.set -> void
 Aibou.Shaders.ShaderStageKind.Pixel = 1 -> Aibou.Shaders.ShaderStageKind
 Aibou.Shaders.ShaderStageKind.Vertex = 0 -> Aibou.Shaders.ShaderStageKind
-Aibou.Shaders.ShaderTarget
 Aibou.Shaders.ShaderTargets
 Aibou.Shaders.ShaderTargets.Both = Aibou.Shaders.ShaderTargets.Hlsl | Aibou.Shaders.ShaderTargets.Wgsl -> Aibou.Shaders.ShaderTargets
 Aibou.Shaders.ShaderTargets.Hlsl = 1 -> Aibou.Shaders.ShaderTargets
@@ -2576,16 +2587,6 @@ Aibou.Shaders.VertexInputAttribute.Location.set -> void
 Aibou.Shaders.VertexInputAttribute.Semantic.get -> string!
 Aibou.Shaders.VertexInputAttribute.SemanticIndex.get -> int
 Aibou.Shaders.VertexInputAttribute.VertexInputAttribute(string! semantic, int semanticIndex = 0) -> void
-Aibou.Shaders.WgslBindingAttribute
-Aibou.Shaders.WgslBindingAttribute.Binding.get -> int
-Aibou.Shaders.WgslBindingAttribute.Group.get -> int
-Aibou.Shaders.WgslBindingAttribute.HasDynamicOffset.get -> bool
-Aibou.Shaders.WgslBindingAttribute.HasDynamicOffset.set -> void
-Aibou.Shaders.WgslBindingAttribute.SamplerType.get -> Aibou.Shaders.ShaderBindingSamplerType
-Aibou.Shaders.WgslBindingAttribute.SamplerType.set -> void
-Aibou.Shaders.WgslBindingAttribute.SampleType.get -> Aibou.Shaders.ShaderBindingSampleType
-Aibou.Shaders.WgslBindingAttribute.SampleType.set -> void
-Aibou.Shaders.WgslBindingAttribute.WgslBindingAttribute(int group, int binding) -> void
 override Aibou.Shaders.Float2.Equals(object? obj) -> bool
 override Aibou.Shaders.Float2.GetHashCode() -> int
 override Aibou.Shaders.Float2.ToString() -> string!
@@ -3029,8 +3030,6 @@ static Aibou.Shaders.ShaderMath.Trunc(Aibou.Shaders.Float2 x) -> Aibou.Shaders.F
 static Aibou.Shaders.ShaderMath.Trunc(Aibou.Shaders.Float3 x) -> Aibou.Shaders.Float3
 static Aibou.Shaders.ShaderMath.Trunc(Aibou.Shaders.Float4 x) -> Aibou.Shaders.Float4
 static Aibou.Shaders.ShaderMath.Trunc(float x) -> float
-static Aibou.Shaders.ShaderTarget.IsHlsl.get -> bool
-static Aibou.Shaders.ShaderTarget.IsWgsl.get -> bool
 static Aibou.Shaders.UInt2.explicit operator Aibou.Shaders.UInt2(Aibou.Shaders.Float2 value) -> Aibou.Shaders.UInt2
 static Aibou.Shaders.UInt2.explicit operator Aibou.Shaders.UInt2(Aibou.Shaders.Int2 value) -> Aibou.Shaders.UInt2
 static Aibou.Shaders.UInt2.implicit operator Aibou.Shaders.UInt2(uint value) -> Aibou.Shaders.UInt2

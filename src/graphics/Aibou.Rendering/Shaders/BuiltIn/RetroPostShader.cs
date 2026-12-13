@@ -7,21 +7,16 @@ namespace Aibou.Rendering.Shaders.BuiltIn;
 internal static partial class RetroPostShader
 {
     [ConstantBuffer]
-    [HlslBinding(0)]
-    [WgslBinding(0, 0, HasDynamicOffset = true)]
+    [ShaderBinding(0, 0, DynamicOffset = true)]
     private static RetroConstants Constants;
 
-    [HlslBinding(0, 1)]
-    private static GpuBindlessArray<GpuTexture2D<Float4>> BindlessTextures;
-
-    [WgslBinding(1, 0)]
+    [ShaderBinding(1, 0, BindlessIndexField = "Constants.SceneTextureIndex")]
     private static GpuTexture2D<Float4> SceneTexture;
 
-    [WgslBinding(1, 7)]
+    [ShaderBinding(1, 7, BindlessIndexField = "Constants.HistoryTextureIndex")]
     private static GpuTexture2D<Float4> HistoryTexture;
 
-    [HlslBinding(1)]
-    [WgslBinding(1, 1)]
+    [ShaderBinding(1, 1, Register = 1)]
     private static GpuSampler LinearClamp;
 
     [ShaderEntry(ShaderStageKind.Vertex)]
@@ -38,20 +33,10 @@ internal static partial class RetroPostShader
     [return: SvTarget]
     internal static Float4 RetroPS(VSOut input)
     {
-        Float3 color;
-        if (ShaderTarget.IsWgsl)
-        {
-            color = SceneTexture.Sample(LinearClamp, input.UV).xyz;
-        }
-        else
-        {
-            color = BindlessTextures[ShaderMath.NonUniform(Constants.SceneTextureIndex)].Sample(LinearClamp, input.UV).xyz;
-        }
+        Float3 color = SceneTexture.Sample(LinearClamp, input.UV).xyz;
         if (Constants.FeedbackStrength > 0.0f)
         {
-            UInt2 dimensions = ShaderTarget.IsWgsl
-                ? HistoryTexture.GetDimensions()
-                : BindlessTextures[ShaderMath.NonUniform(Constants.HistoryTextureIndex)].GetDimensions();
+            UInt2 dimensions = HistoryTexture.GetDimensions();
             Float2 texel = new Float2(1.0f / (float)dimensions.x, 1.0f / (float)dimensions.y);
             Float3 glow = Bright(SampleHistory(input.UV), Constants.DitherLevels) * 0.5f
                 + (Bright(SampleHistory(input.UV + texel * new Float2(-1.0f, 0.0f)), Constants.DitherLevels)
@@ -69,11 +54,7 @@ internal static partial class RetroPostShader
         return color * (ShaderMath.Max(luminance - threshold, 0.0f) / ShaderMath.Max(luminance, 1e-4f));
     }
 
-    private static Float3 SampleHistory(Float2 uv)
-    {
-        if (ShaderTarget.IsWgsl) return HistoryTexture.SampleLevel(LinearClamp, uv, 0.0f).xyz;
-        return BindlessTextures[ShaderMath.NonUniform(Constants.HistoryTextureIndex)].SampleLevel(LinearClamp, uv, 0.0f).xyz;
-    }
+    private static Float3 SampleHistory(Float2 uv) => HistoryTexture.SampleLevel(LinearClamp, uv, 0.0f).xyz;
 
     /// <summary>Per-draw retro post constants.</summary>
     internal struct RetroConstants

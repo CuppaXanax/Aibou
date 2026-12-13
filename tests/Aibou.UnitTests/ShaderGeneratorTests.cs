@@ -108,8 +108,7 @@ public sealed class ShaderGeneratorTests
             internal static partial class BasicShader
             {
                 [ConstantBuffer]
-                [HlslBinding(2)]
-                [WgslBinding(0, 3)]
+                [ShaderBinding(0, 3, Register = 2)]
                 private static Constants Cb;
 
                 [ShaderEntry(ShaderStageKind.Vertex)]
@@ -171,32 +170,41 @@ public sealed class ShaderGeneratorTests
     }
 
     [Fact]
-    public void ShaderTargetAndDefines_FoldPerBackendAndEmitPreprocessorBlocks()
+    public void ShaderDefinesAndBindlessLowering_EmitBackendSpecificCode()
     {
         GeneratorRun run = Run("""
             [AibouShader(Name = "Branchy")]
             internal static partial class BranchyShader
             {
+                [ConstantBuffer]
+                [ShaderBinding(0, 0, DynamicOffset = true)]
+                private static DrawParams Constants;
+
+                [ShaderBinding(1, 0, BindlessIndexField = "Constants.TextureIndex")]
+                private static GpuTexture2D<Float4> Albedo;
+
+                [ShaderBinding(1, 1, Register = 0)]
+                private static GpuSampler LinearSampler;
+
                 [ShaderEntry(ShaderStageKind.Pixel)]
                 [return: SvTarget]
                 public static Float4 MainPS(PSIn position)
                 {
-                    float value;
-                    if (ShaderTarget.IsWgsl)
-                    {
-                        value = 0.125f;
-                    }
-                    else
-                    {
-                        value = 0.375f;
-                    }
-
+                    Float4 color = Albedo.Sample(LinearSampler, new Float2(0.5f, 0.5f));
                     if (ShaderDefines.IsDefined("FANCY_MODE"))
                     {
-                        value += 0.5f;
+                        color += new Float4(0.5f, 0.5f, 0.5f, 0.0f);
                     }
 
-                    return new Float4(value, value, value, 1.0f);
+                    return color;
+                }
+
+                internal struct DrawParams
+                {
+                    public uint TextureIndex;
+                    public uint Pad0;
+                    public uint Pad1;
+                    public uint Pad2;
                 }
             }
             """);
@@ -205,11 +213,13 @@ public sealed class ShaderGeneratorTests
         string hlsl = run.Const("Hlsl");
         string wgsl = run.Const("Wgsl");
 
-        Assert.Contains("0.375", hlsl);
-        Assert.DoesNotContain("0.125", hlsl);
-        Assert.Contains("0.125", wgsl);
-        Assert.DoesNotContain("0.375", wgsl);
+        Assert.Contains("Texture2D<float4> BindlessTextures[] : register(t0, space1);", hlsl);
+        Assert.Contains("BindlessTextures[NonUniformResourceIndex(TextureIndex)].Sample(LinearSampler,", hlsl);
         Assert.Contains("#ifdef FANCY_MODE", hlsl);
+
+        Assert.Contains("@group(1) @binding(0) var Albedo : texture_2d<f32>;", wgsl);
+        Assert.Contains("textureSample(Albedo, LinearSampler,", wgsl);
+        Assert.DoesNotContain("BindlessTextures", wgsl);
     }
 
     [Fact]
@@ -297,8 +307,7 @@ public sealed class ShaderGeneratorTests
     public void UlongAtomicsInWgslTarget_ReportAibou010_ButHlslOnlyShadersUseShaderModel66()
     {
         const string body = """
-                [HlslBinding(0)]
-                [WgslBinding(0, 0)]
+                [ShaderBinding(0, 0)]
                 private static GpuRwStructuredBuffer<ulong> Target;
 
                 [ShaderEntry(ShaderStageKind.Compute)]
@@ -659,12 +668,10 @@ public sealed class ShaderGeneratorTests
             [AibouShader(Name = "RetroAffineDims")]
             internal static partial class RetroAffineDimsShader
             {
-                [HlslBinding(0)]
-                [WgslBinding(1, 0)]
+                [ShaderBinding(1, 0)]
                 private static GpuTexture2D<Float4> Albedo;
 
-                [HlslBinding(0)]
-                [WgslBinding(1, 1)]
+                [ShaderBinding(1, 1, Register = 0)]
                 private static GpuSampler PointSampler;
 
                 [ShaderEntry(ShaderStageKind.Vertex)]
@@ -787,28 +794,22 @@ public sealed class ShaderGeneratorTests
             internal static partial class CustomManifestGraphicsShader
             {
                 [ConstantBuffer]
-                [HlslBinding(0)]
-                [WgslBinding(0, 0, HasDynamicOffset = true)]
+                [ShaderBinding(0, 0, DynamicOffset = true)]
                 private static Params P;
 
-                [HlslBinding(0)]
-                [WgslBinding(1, 0, SampleType = ShaderBindingSampleType.UnfilterableFloat)]
+                [ShaderBinding(1, 0, SampleType = ShaderBindingSampleType.UnfilterableFloat)]
                 private static GpuTexture2D<Float4> Albedo;
 
-                [HlslBinding(1)]
-                [WgslBinding(1, 1)]
+                [ShaderBinding(1, 1)]
                 private static GpuDepthTexture2D ShadowMap;
 
-                [HlslBinding(0)]
-                [WgslBinding(1, 2, SamplerType = ShaderBindingSamplerType.NonFiltering)]
+                [ShaderBinding(1, 2, Register = 0, SamplerType = ShaderBindingSamplerType.NonFiltering)]
                 private static GpuSampler PointSampler;
 
-                [HlslBinding(1)]
-                [WgslBinding(1, 3)]
+                [ShaderBinding(1, 3, Register = 1)]
                 private static GpuComparisonSampler ShadowSampler;
 
-                [HlslBinding(2)]
-                [WgslBinding(2, 0)]
+                [ShaderBinding(2, 0, Register = 2)]
                 private static GpuStructuredBuffer<Float4> Palette;
 
                 [ShaderEntry(ShaderStageKind.Vertex)]
@@ -866,8 +867,7 @@ public sealed class ShaderGeneratorTests
             [AibouShader(Name = "CustomManifestCompute")]
             internal static partial class CustomManifestComputeShader
             {
-                [HlslBinding(0)]
-                [WgslBinding(0, 0)]
+                [ShaderBinding(0, 0)]
                 private static GpuRwStructuredBuffer<uint> OutputBuf;
 
                 [ShaderEntry(ShaderStageKind.Compute)]

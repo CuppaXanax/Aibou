@@ -10,14 +10,10 @@ namespace Aibou.Rendering.Shaders.BuiltIn;
 internal static partial class IntegerUpscaleShader
 {
     [ConstantBuffer]
-    [HlslBinding(0)]
-    [WgslBinding(0, 0, HasDynamicOffset = true)]
+    [ShaderBinding(0, 0, DynamicOffset = true)]
     private static UpscaleConstants Constants;
 
-    [HlslBinding(0, 1)]
-    private static GpuBindlessArray<GpuTexture2D<Float4>> BindlessTextures;
-
-    [WgslBinding(1, 0)]
+    [ShaderBinding(1, 0, BindlessIndexField = "Constants.SourceTextureIndex")]
     private static GpuTexture2D<Float4> SourceTexture;
 
     [ShaderEntry(ShaderStageKind.Vertex)]
@@ -50,13 +46,7 @@ internal static partial class IntegerUpscaleShader
         int sx = (px - ox) / scale;
         int sy = (py - oy) / scale;
         Int3 coord = new Int3(sx, sy, 0);
-
-        if (ShaderTarget.IsWgsl)
-        {
-            return SourceTexture.Load(coord);
-        }
-
-        return BindlessTextures[ShaderMath.NonUniform(Constants.SourceTextureIndex)].Load(coord);
+        return SourceTexture.Load(coord);
     }
 
     /// <summary>Integer upscale parameters (12 DWORDs).</summary>

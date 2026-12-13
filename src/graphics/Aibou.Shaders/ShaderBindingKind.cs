@@ -1,7 +1,7 @@
 namespace Aibou.Shaders;
 
 /// <summary>
-/// Identifies the resource binding kind of a shader binding declared with <see cref="WgslBindingAttribute"/>.
+/// Identifies the resource binding kind of a shader binding declared with <see cref="ShaderBindingAttribute"/>.
 /// </summary>
 public enum ShaderBindingKind
 {

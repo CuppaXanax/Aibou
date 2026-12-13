@@ -86,7 +86,6 @@ namespace Aibou.Shaders.Generator
             Compilation = compilation;
             ShaderClass = shaderType;
             ShaderMath = compilation.GetTypeByMetadataName("Aibou.Shaders.ShaderMath");
-            ShaderTarget = compilation.GetTypeByMetadataName("Aibou.Shaders.ShaderTarget");
             ShaderDefines = compilation.GetTypeByMetadataName("Aibou.Shaders.ShaderDefines");
             GpuInterlocked = compilation.GetTypeByMetadataName("Aibou.Shaders.GpuInterlocked");
         }
@@ -96,8 +95,6 @@ namespace Aibou.Shaders.Generator
         public INamedTypeSymbol ShaderClass { get; }
 
         public INamedTypeSymbol? ShaderMath { get; }
-
-        public INamedTypeSymbol? ShaderTarget { get; }
 
         public INamedTypeSymbol? ShaderDefines { get; }
 

@@ -9,18 +9,13 @@ namespace Aibou.Rendering.Shaders.BuiltIn;
 internal static partial class UiOverlayShader
 {
     [ConstantBuffer]
-    [HlslBinding(0)]
-    [WgslBinding(0, 0, HasDynamicOffset = true)]
+    [ShaderBinding(0, 0, DynamicOffset = true)]
     private static UiConstants Constants;
 
-    [HlslBinding(0, 1)]
-    private static GpuBindlessArray<GpuTexture2D<Float4>> BindlessTextures;
-
-    [WgslBinding(1, 0)]
+    [ShaderBinding(1, 0, BindlessIndexField = "Constants.TextureIndex")]
     private static GpuTexture2D<Float4> UiTexture;
 
-    [HlslBinding(1)]
-    [WgslBinding(1, 1)]
+    [ShaderBinding(1, 1, Register = 1)]
     private static GpuSampler LinearClamp;
 
     [ShaderEntry(ShaderStageKind.Vertex)]
@@ -39,16 +34,7 @@ internal static partial class UiOverlayShader
     [return: SvTarget]
     public static Float4 UiPS(VSOut input)
     {
-        Float4 texel;
-        if (ShaderTarget.IsWgsl)
-        {
-            texel = UiTexture.Sample(LinearClamp, input.TexCoord);
-        }
-        else
-        {
-            texel = BindlessTextures[ShaderMath.NonUniform(Constants.TextureIndex)].Sample(LinearClamp, input.TexCoord);
-        }
-
+        Float4 texel = UiTexture.Sample(LinearClamp, input.TexCoord);
         return texel * input.Color;
     }
 

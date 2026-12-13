@@ -7,7 +7,7 @@ namespace Aibou.Shaders;
 /// <remarks>
 /// <para>
 /// Bindless arrays are only available in HLSL. The generator reports <c>AIBOU010</c> when a bindless array is reachable from WGSL
-/// code; use <see cref="ShaderTarget.IsWgsl"/> to select a fixed binding for WGSL instead.
+/// code; prefer declaring a resource field with <see cref="ShaderBindingAttribute.BindlessIndexField"/> for cross-backend shaders.
 /// </para>
 /// <para>
 /// Wrap indices that may differ across a wave in <see cref="ShaderMath.NonUniform(uint)"/>.

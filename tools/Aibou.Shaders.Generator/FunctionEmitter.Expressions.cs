@@ -260,16 +260,6 @@ namespace Aibou.Shaders.Generator
             IPropertySymbol symbol = property.Property;
             if (symbol.IsStatic)
             {
-                if (IsType(symbol.ContainingType, Ctx.ShaderTarget))
-                {
-                    return symbol.Name switch
-                    {
-                        "IsHlsl" => IsHlsl ? "true" : "false",
-                        "IsWgsl" => IsWgsl ? "true" : "false",
-                        _ => UnsupportedText("ShaderTarget." + symbol.Name, property),
-                    };
-                }
-
                 ShaderType owner = Ctx.Classify(symbol.ContainingType);
                 if (owner.Kind == ShaderTypeKind.Matrix && symbol.Name == "Identity")
                 {
@@ -539,9 +529,6 @@ namespace Aibou.Shaders.Generator
             {
                 case { ConstantValue: { HasValue: true, Value: bool constant } }:
                     value = constant;
-                    return true;
-                case IPropertyReferenceOperation { Property.IsStatic: true } property when IsType(property.Property.ContainingType, Ctx.ShaderTarget):
-                    value = property.Property.Name == "IsHlsl" ? IsHlsl : IsWgsl;
                     return true;
                 case IInvocationOperation invocation when IsWgsl && !_m.Preprocessed && IsType(invocation.TargetMethod.ContainingType, Ctx.ShaderDefines):
                     value = false;

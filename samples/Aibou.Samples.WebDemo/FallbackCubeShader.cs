@@ -12,10 +12,10 @@ namespace Aibou.Samples.WebDemo;
 internal static partial class FallbackCubeShader
 {
     [ConstantBuffer]
-    [WgslBinding(0, 0)]
+    [ShaderBinding(0, 0)]
     private static CameraUniform Camera;
 
-    [WgslBinding(0, 1)]
+    [ShaderBinding(0, 1)]
     private static GpuStructuredBuffer<InstanceData> Instances;
 
     [ShaderEntry(ShaderStageKind.Vertex)]

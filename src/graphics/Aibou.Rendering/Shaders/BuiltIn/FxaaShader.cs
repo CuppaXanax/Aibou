@@ -7,18 +7,13 @@ namespace Aibou.Rendering.Shaders.BuiltIn;
 internal static partial class FxaaShader
 {
     [ConstantBuffer]
-    [HlslBinding(0)]
-    [WgslBinding(0, 0, HasDynamicOffset = true)]
+    [ShaderBinding(0, 0, DynamicOffset = true)]
     private static FxaaConstants Constants;
 
-    [HlslBinding(0, 1)]
-    private static GpuBindlessArray<GpuTexture2D<Float4>> BindlessTextures;
-
-    [WgslBinding(1, 0)]
+    [ShaderBinding(1, 0, BindlessIndexField = "Constants.LdrTextureIndex")]
     private static GpuTexture2D<Float4> LdrTexture;
 
-    [HlslBinding(1)]
-    [WgslBinding(1, 1)]
+    [ShaderBinding(1, 1, Register = 1)]
     private static GpuSampler LinearClamp;
 
     /// <summary>Generates a full-screen triangle.</summary>
@@ -43,8 +38,7 @@ internal static partial class FxaaShader
     {
         Float3 center = SampleLdr(input.UV);
         if (Constants.Enabled == 0u) return new Float4(center, 1.0f);
-        UInt2 dimensions = ShaderTarget.IsWgsl ? LdrTexture.GetDimensions()
-            : BindlessTextures[ShaderMath.NonUniform(Constants.LdrTextureIndex)].GetDimensions();
+        UInt2 dimensions = LdrTexture.GetDimensions();
         Float2 texel = new Float2(1.0f / (float)dimensions.x, 1.0f / (float)dimensions.y);
         Float3 nw = SampleLdr(input.UV + texel * new Float2(-1.0f, -1.0f));
         Float3 ne = SampleLdr(input.UV + texel * new Float2(1.0f, -1.0f));
@@ -71,9 +65,7 @@ internal static partial class FxaaShader
         return new Float4(wideLuma < lo || wideLuma > hi ? pair : wider, 1.0f);
     }
 
-    private static Float3 SampleLdr(Float2 uv) => ShaderTarget.IsWgsl
-        ? LdrTexture.SampleLevel(LinearClamp, uv, 0.0f).xyz
-        : BindlessTextures[ShaderMath.NonUniform(Constants.LdrTextureIndex)].SampleLevel(LinearClamp, uv, 0.0f).xyz;
+    private static Float3 SampleLdr(Float2 uv) => LdrTexture.SampleLevel(LinearClamp, uv, 0.0f).xyz;
 
     private static float Luma(Float3 color) =>
         ShaderMath.Dot(color, new Float3(0.299f, 0.587f, 0.114f));

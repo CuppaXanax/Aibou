@@ -9,41 +9,31 @@ namespace Aibou.Rendering.Shaders.BuiltIn;
 internal static partial class SpriteBatchShader
 {
     [ConstantBuffer]
-    [HlslBinding(0)]
-    [WgslBinding(0, 0, HasDynamicOffset = true)]
+    [ShaderBinding(0, 0, DynamicOffset = true)]
     private static SpriteConstants Constants;
 
-    [HlslBinding(0, 1)]
-    private static GpuBindlessArray<GpuTexture2D<Float4>> BindlessTextures;
-
-    [WgslBinding(1, 0)]
+    [ShaderBinding(1, 0, BindlessIndexField = "Constants.TextureIndex")]
     private static GpuTexture2D<Float4> SpriteTexture;
 
-    [WgslBinding(1, 8)]
+    [ShaderBinding(1, 8, BindlessIndexField = "(Constants.SamplerMode >> 3) & 0x07ffffffu")]
     private static GpuTexture2D<Float4> PaletteTexture;
 
-    [HlslBinding(0)]
-    [WgslBinding(1, 3)]
+    [ShaderBinding(1, 3, Register = 0)]
     private static GpuSampler LinearWrap;
 
-    [HlslBinding(1)]
-    [WgslBinding(1, 1)]
+    [ShaderBinding(1, 1, Register = 1)]
     private static GpuSampler LinearClamp;
 
-    [HlslBinding(2)]
-    [WgslBinding(1, 2, SamplerType = ShaderBindingSamplerType.NonFiltering)]
+    [ShaderBinding(1, 2, Register = 2, SamplerType = ShaderBindingSamplerType.NonFiltering)]
     private static GpuSampler PointClamp;
 
-    [HlslBinding(3)]
-    [WgslBinding(1, 4, SamplerType = ShaderBindingSamplerType.NonFiltering)]
+    [ShaderBinding(1, 4, Register = 3, SamplerType = ShaderBindingSamplerType.NonFiltering)]
     private static GpuSampler PointWrap;
 
-    [HlslBinding(4)]
-    [WgslBinding(1, 5)]
+    [ShaderBinding(1, 5, Register = 4)]
     private static GpuSampler LinearMirror;
 
-    [HlslBinding(5)]
-    [WgslBinding(1, 6, SamplerType = ShaderBindingSamplerType.NonFiltering)]
+    [ShaderBinding(1, 6, Register = 5, SamplerType = ShaderBindingSamplerType.NonFiltering)]
     private static GpuSampler PointMirror;
 
     [ShaderEntry(ShaderStageKind.Vertex)]
@@ -64,25 +54,20 @@ internal static partial class SpriteBatchShader
     {
         if ((Constants.SamplerMode & 0x40000000u) != 0u)
         {
-            UInt2 dimensions = ShaderTarget.IsWgsl ? SpriteTexture.GetDimensions()
-                : BindlessTextures[ShaderMath.NonUniform(Constants.TextureIndex)].GetDimensions();
+            UInt2 dimensions = SpriteTexture.GetDimensions();
             Int2 pixel = new Int2((int)ShaderMath.Clamp(ShaderMath.Floor(input.TexCoord.x * (float)dimensions.x), 0.0f, (float)dimensions.x - 1.0f),
                 (int)ShaderMath.Clamp(ShaderMath.Floor(input.TexCoord.y * (float)dimensions.y), 0.0f, (float)dimensions.y - 1.0f));
-            Float4 normalized = ShaderTarget.IsWgsl ? SpriteTexture.Load(new Int3(pixel.x, pixel.y, 0))
-                : BindlessTextures[ShaderMath.NonUniform(Constants.TextureIndex)].Load(new Int3(pixel.x, pixel.y, 0));
+            Float4 normalized = SpriteTexture.Load(new Int3(pixel.x, pixel.y, 0));
             uint index = (uint)ShaderMath.Clamp(ShaderMath.Floor(normalized.x * 255.0f + 0.5f), 0.0f, 255.0f);
             if (index == 0u && Constants.Index0Transparent != 0u) return new Float4(0.0f);
             uint cycleStart = Constants.PaletteCycleRange & 255u;
             uint cycleLength = Constants.PaletteCycleRange >> 8;
             if (cycleLength > 0u && index >= cycleStart && index < cycleStart + cycleLength)
                 index = cycleStart + ((index - cycleStart + Constants.PaletteIndexOffset) % cycleLength);
-            uint paletteIndex = (Constants.SamplerMode >> 3) & 0x07ffffffu;
-            UInt2 paletteSize = ShaderTarget.IsWgsl ? PaletteTexture.GetDimensions()
-                : BindlessTextures[ShaderMath.NonUniform(paletteIndex)].GetDimensions();
+            UInt2 paletteSize = PaletteTexture.GetDimensions();
             index = ShaderMath.Min(index, ShaderMath.Max(paletteSize.x, 1u) - 1u);
             int row = (int)ShaderMath.Min(Constants.PaletteRow, paletteSize.y - 1u);
-            Float4 palette = ShaderTarget.IsWgsl ? PaletteTexture.Load(new Int3((int)index, row, 0))
-                : BindlessTextures[ShaderMath.NonUniform(paletteIndex)].Load(new Int3((int)index, row, 0));
+            Float4 palette = PaletteTexture.Load(new Int3((int)index, row, 0));
             return palette * input.Color;
         }
         Float4 texel;
@@ -114,15 +99,7 @@ internal static partial class SpriteBatchShader
         return texel * input.Color;
     }
 
-    private static Float4 SampleSprite(GpuSampler sampler, Float2 uv)
-    {
-        if (ShaderTarget.IsWgsl)
-        {
-            return SpriteTexture.SampleLevel(sampler, uv, 0.0f);
-        }
-
-        return BindlessTextures[ShaderMath.NonUniform(Constants.TextureIndex)].SampleLevel(sampler, uv, 0.0f);
-    }
+    private static Float4 SampleSprite(GpuSampler sampler, Float2 uv) => SpriteTexture.SampleLevel(sampler, uv, 0.0f);
 
     /// <summary>Per-batch sprite constants (matches <c>SpriteBatchPass</c> push data).</summary>
     internal struct SpriteConstants

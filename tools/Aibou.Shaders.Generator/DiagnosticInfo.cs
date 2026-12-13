@@ -75,7 +75,7 @@ namespace Aibou.Shaders.Generator
             Category,
             DiagnosticSeverity.Error,
             isEnabledByDefault: true,
-            description: "The shader targets WGSL but uses a feature that WGSL does not support. Restrict the shader to ShaderTargets.Hlsl or branch on ShaderTarget.IsWgsl.");
+            description: "The shader targets WGSL but uses a feature that WGSL does not support. Restrict the shader to ShaderTargets.Hlsl or use [ShaderBinding(..., BindlessIndexField = ...)].");
 
         public static readonly DiagnosticDescriptor IfDefinedOnConstantBufferField = new(
             "AIBOU020",

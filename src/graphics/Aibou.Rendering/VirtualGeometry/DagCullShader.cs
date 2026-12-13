@@ -8,20 +8,20 @@ namespace Aibou.Rendering.VirtualGeometry;
 [AibouShader(Name = "AibouDagCull", Targets = ShaderTargets.Hlsl)]
 internal static partial class DagCullShader
 {
-    [HlslBinding(0)]
+    [ShaderBinding(0, 0)]
     private static GpuStructuredBuffer<ClusterNode> Clusters;
 
-    [HlslBinding(0, 1)]
-    private static GpuBindlessArray<GpuStructuredBuffer<uint>> BindlessUints;
+    [ShaderBinding(1, 0, BindlessIndexField = "Constants.PageFlagsBindlessIdx")]
+    private static GpuStructuredBuffer<uint> PageFlags;
 
-    [HlslBinding(0)]
+    [ShaderBinding(0, 0)]
     private static GpuRwStructuredBuffer<uint> VisibleClustersUav;
 
-    [HlslBinding(1)]
+    [ShaderBinding(0, 1)]
     private static GpuRwStructuredBuffer<uint> IndirectArgsUav;
 
     [ConstantBuffer]
-    [HlslBinding(1)]
+    [ShaderBinding(0, 1)]
     private static VisibilityConstants Constants;
 
     private static float ProjectedPixelError(Float3 center, float radius, float worldError)
@@ -46,8 +46,7 @@ internal static partial class DagCullShader
         bool allChildrenResident = true;
         if (Constants.UsePageStreaming != 0u)
         {
-            GpuStructuredBuffer<uint> pageFlags = BindlessUints[ShaderMath.NonUniform(Constants.PageFlagsBindlessIdx)];
-            uint flags = pageFlags[c.Reserved];
+            uint flags = PageFlags[c.Reserved];
             if ((flags & 1u) == 0u)
             {
                 return;

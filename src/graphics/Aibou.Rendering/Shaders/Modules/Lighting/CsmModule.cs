@@ -60,25 +60,10 @@ internal static partial class CsmModule
         Float2 atlasUv = (tileUv + new Float2((float)(c & 1u), (float)(c >> 1))) * 0.5f;
         float zRef = ndc.z - lightingConst.ShadowParams.z;
         float invAtlas = lightingConst.ShadowParams.y;
-        Float4 g0;
-        Float4 g1;
-        Float4 g2;
-        Float4 g3;
-        if (ShaderTarget.IsWgsl)
-        {
-            g0 = shadowMapTex.GatherRed(shadowSampler, atlasUv + new Float2(-0.5f, -0.5f) * invAtlas);
-            g1 = shadowMapTex.GatherRed(shadowSampler, atlasUv + new Float2(0.5f, -0.5f) * invAtlas);
-            g2 = shadowMapTex.GatherRed(shadowSampler, atlasUv + new Float2(-0.5f, 0.5f) * invAtlas);
-            g3 = shadowMapTex.GatherRed(shadowSampler, atlasUv + new Float2(0.5f, 0.5f) * invAtlas);
-        }
-        else
-        {
-            GpuTexture2D<Float4> sm = BindlessTextures[NonUniform(lightingConst.TexIndices.x)];
-            g0 = sm.GatherRed(linearClamp, atlasUv + new Float2(-0.5f, -0.5f) * invAtlas);
-            g1 = sm.GatherRed(linearClamp, atlasUv + new Float2(0.5f, -0.5f) * invAtlas);
-            g2 = sm.GatherRed(linearClamp, atlasUv + new Float2(-0.5f, 0.5f) * invAtlas);
-            g3 = sm.GatherRed(linearClamp, atlasUv + new Float2(0.5f, 0.5f) * invAtlas);
-        }
+        Float4 g0 = shadowMapTex.GatherRed(shadowSampler, atlasUv + new Float2(-0.5f, -0.5f) * invAtlas);
+        Float4 g1 = shadowMapTex.GatherRed(shadowSampler, atlasUv + new Float2(0.5f, -0.5f) * invAtlas);
+        Float4 g2 = shadowMapTex.GatherRed(shadowSampler, atlasUv + new Float2(-0.5f, 0.5f) * invAtlas);
+        Float4 g3 = shadowMapTex.GatherRed(shadowSampler, atlasUv + new Float2(0.5f, 0.5f) * invAtlas);
 
         Float4 zRef4 = new Float4(zRef);
         Float4 s = Step(zRef4, g0) + Step(zRef4, g1) + Step(zRef4, g2) + Step(zRef4, g3);

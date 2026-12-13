@@ -6,8 +6,8 @@ namespace Aibou.Shaders;
 /// <typeparam name="T">The texel type returned by sampling: <see cref="float"/>, <see cref="Float2"/>, <see cref="Float3"/>, or <see cref="Float4"/>.</typeparam>
 /// <remarks>
 /// <para>
-/// Declare textures as <see langword="static"/> fields of a shader class with <see cref="HlslBindingAttribute"/> and
-/// <see cref="WgslBindingAttribute"/>, or obtain them from a <see cref="GpuBindlessArray{T}"/> in HLSL-only code.
+/// Declare textures as <see langword="static"/> fields of a shader class with <see cref="ShaderBindingAttribute"/>, optionally
+/// setting <see cref="ShaderBindingAttribute.BindlessIndexField"/> for bindless-capable backends.
 /// </para>
 /// <para>
 /// The CPU implementation stores an optional texel array so that shader helpers can be unit tested. Sampling on the CPU performs

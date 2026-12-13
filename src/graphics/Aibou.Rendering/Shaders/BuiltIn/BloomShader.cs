@@ -8,18 +8,13 @@ namespace Aibou.Rendering.Shaders.BuiltIn;
 internal static partial class BloomShader
 {
     [ConstantBuffer]
-    [HlslBinding(0)]
-    [WgslBinding(0, 0, HasDynamicOffset = true)]
+    [ShaderBinding(0, 0, DynamicOffset = true)]
     private static BloomConstants Constants;
 
-    [HlslBinding(0, 1)]
-    private static GpuBindlessArray<GpuTexture2D<Float4>> BindlessTextures;
-
-    [WgslBinding(1, 0)]
+    [ShaderBinding(1, 0, BindlessIndexField = "Constants.SourceTextureIndex")]
     private static GpuTexture2D<Float4> SourceTexture;
 
-    [HlslBinding(1)]
-    [WgslBinding(1, 1)]
+    [ShaderBinding(1, 1, Register = 1)]
     private static GpuSampler LinearClamp;
 
     [ShaderEntry(ShaderStageKind.Vertex)]
@@ -36,9 +31,7 @@ internal static partial class BloomShader
     [return: SvTarget]
     internal static Float4 BloomPS(VSOut input)
     {
-        UInt2 dimensions = ShaderTarget.IsWgsl
-            ? SourceTexture.GetDimensions()
-            : BindlessTextures[NonUniform(Constants.SourceTextureIndex)].GetDimensions();
+        UInt2 dimensions = SourceTexture.GetDimensions();
         Float2 texel = new Float2(1.0f / (float)dimensions.x, 1.0f / (float)dimensions.y);
         Float3 result;
         if (Constants.Mode != 1u)
@@ -93,11 +86,7 @@ internal static partial class BloomShader
         return new Float4(result, 1.0f);
     }
 
-    private static Float3 Sample(Float2 uv)
-    {
-        if (ShaderTarget.IsWgsl) return SourceTexture.SampleLevel(LinearClamp, uv, 0.0f).xyz;
-        return BindlessTextures[NonUniform(Constants.SourceTextureIndex)].SampleLevel(LinearClamp, uv, 0.0f).xyz;
-    }
+    private static Float3 Sample(Float2 uv) => SourceTexture.SampleLevel(LinearClamp, uv, 0.0f).xyz;
 
     private static Float3 Prefilter(Float3 c, float threshold, float softKnee)
     {

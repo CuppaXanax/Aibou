@@ -18,36 +18,38 @@ internal static partial class LightingShader
     private const float Pi = 3.14159265f;
 
     [ConstantBuffer]
-    [HlslBinding(0)]
-    [WgslBinding(0, 0, HasDynamicOffset = true)]
+    [ShaderBinding(0, 0, Register = 0, DynamicOffset = true)]
     private static LightingRootConstants rc;
 
     [ConstantBuffer]
-    [HlslBinding(2)]
-    [WgslBinding(0, 1, HasDynamicOffset = true)]
+    [ShaderBinding(0, 1, Register = 2, DynamicOffset = true)]
     private static Modules.BindingsModule.LightingConstants lightingConst;
 
-    [HlslBinding(0, 1)]
-    private static GpuBindlessArray<GpuTexture2D<Float4>> BindlessTextures;
-
-    [WgslBinding(1, 0, SampleType = ShaderBindingSampleType.UnfilterableFloat)]
+    [ShaderBinding(1, 0, SampleType = ShaderBindingSampleType.UnfilterableFloat, BindlessIndexField = "rc.R0.x")]
     private static GpuTexture2D<Float4> tex0;
 
-    [WgslBinding(1, 1, SampleType = ShaderBindingSampleType.UnfilterableFloat)]
+    [ShaderBinding(1, 1, SampleType = ShaderBindingSampleType.UnfilterableFloat, BindlessIndexField = "rc.R0.y")]
     private static GpuTexture2D<Float4> tex1;
 
-    [WgslBinding(1, 2, SampleType = ShaderBindingSampleType.UnfilterableFloat)]
+    [ShaderBinding(1, 2, SampleType = ShaderBindingSampleType.UnfilterableFloat, BindlessIndexField = "rc.R0.z")]
     private static GpuTexture2D<Float4> tex2;
 
-    [WgslBinding(1, 3, SampleType = ShaderBindingSampleType.UnfilterableFloat)]
+    [ShaderBinding(1, 3, SampleType = ShaderBindingSampleType.UnfilterableFloat, BindlessIndexField = "rc.R0.x")]
     private static GpuTexture2D<Float4> tex3;
 
-    [HlslBinding(1)]
-    [WgslBinding(1, 4, SamplerType = ShaderBindingSamplerType.NonFiltering)]
+    [ShaderBinding(1, 0, SampleType = ShaderBindingSampleType.UnfilterableFloat, BindlessIndexField = "lightingConst.RsmTexIndices.x")]
+    private static GpuTexture2D<Float4> rsmAlbedoTex;
+
+    [ShaderBinding(1, 1, SampleType = ShaderBindingSampleType.UnfilterableFloat, BindlessIndexField = "lightingConst.RsmTexIndices.y")]
+    private static GpuTexture2D<Float4> rsmNormalTex;
+
+    [ShaderBinding(1, 2, SampleType = ShaderBindingSampleType.UnfilterableFloat, BindlessIndexField = "lightingConst.RsmTexIndices.z")]
+    private static GpuTexture2D<Float4> rsmPosTex;
+
+    [ShaderBinding(1, 4, Register = 1, SamplerType = ShaderBindingSamplerType.NonFiltering)]
     private static GpuSampler linearClamp;
 
-    [HlslBinding(0)]
-    [WgslBinding(1, 5)]
+    [ShaderBinding(1, 5, Register = 0)]
     private static GpuSampler linearWrap;
 
     /// <summary>
@@ -143,7 +145,6 @@ internal static partial class LightingShader
     [return: SvTarget]
     public static Float2 GtaoPS(FullscreenVSOut input)
     {
-        uint normalDepthIdx = rc.R0.x;
         uint frameIndex = rc.R0.y;
         Float2 invHalfRes = new Float2(AsFloat(rc.R0.z), AsFloat(rc.R0.w));
         Float4 projInfo = AsFloat(rc.R1);
@@ -151,7 +152,7 @@ internal static partial class LightingShader
         Float4 viewRow1 = AsFloat(rc.R3);
         Float4 viewRow2 = AsFloat(rc.R4);
         Float4 gtaoParams = AsFloat(rc.R5);
-        Float4 nd = SampleSlot0(normalDepthIdx, input.UV);
+        Float4 nd = tex0.SampleLevel(linearClamp, input.UV, 0.0f);
         float centerDepth = nd.w;
         if (centerDepth <= 0.0001f || centerDepth > gtaoParams.z)
         {
@@ -191,8 +192,8 @@ internal static partial class LightingShader
                 Float2 off = dir * (fracK * screenRadiusPx) * invHalfRes;
                 Float2 uv0 = Saturate(input.UV + off);
                 Float2 uv1 = Saturate(input.UV - off);
-                float d0 = SampleSlot0(normalDepthIdx, uv0).w;
-                float d1 = SampleSlot0(normalDepthIdx, uv1).w;
+                float d0 = tex0.SampleLevel(linearClamp, uv0, 0.0f).w;
+                float d1 = tex0.SampleLevel(linearClamp, uv1, 0.0f).w;
                 if (d0 > 0.0001f)
                 {
                     hMax0 = Max(hMax0, HorizonCosine(uv0, d0, p, v, projInfo, worldRadius, gtaoParams.w));
@@ -226,10 +227,9 @@ internal static partial class LightingShader
     [return: SvTarget]
     public static Float2 AoBlurPS(FullscreenVSOut input)
     {
-        uint aoRawIdx = rc.R0.x;
         float depthSigma = Max(AsFloat(rc.R0.y), 0.001f);
         Float2 invHalfRes = new Float2(AsFloat(rc.R0.z), AsFloat(rc.R0.w));
-        Float2 center = SampleSlot0(aoRawIdx, input.UV).xy;
+        Float2 center = tex0.SampleLevel(linearClamp, input.UV, 0.0f).xy;
         float centerD = center.y;
         if (centerD <= 0.0001f)
         {
@@ -244,7 +244,7 @@ internal static partial class LightingShader
             for (int x = -2; x <= 2; x++)
             {
                 Float2 uv = Saturate(input.UV + new Float2((float)x, (float)y) * invHalfRes);
-                Float2 s = SampleSlot0(aoRawIdx, uv).xy;
+                Float2 s = tex0.SampleLevel(linearClamp, uv, 0.0f).xy;
                 float spatialW = Exp(-0.5f * (float)(x * x + y * y) / 2.25f);
                 float depthW = s.y > 0.0001f ? Exp(-Abs(s.y - centerD) * invDepthDenom) : 0.0f;
                 float w = spatialW * depthW;
@@ -268,31 +268,17 @@ internal static partial class LightingShader
     [return: SvTarget]
     public static Float4 CompositePS(FullscreenVSOut input)
     {
-        uint indirectIdx = rc.R0.x;
         uint aoFinalIdx = rc.R0.y;
-        uint normalDepthIdx = rc.R0.z;
         uint debugView = rc.R0.w;
         uint flags = rc.R2.x;
-        Float4 indirect;
-        Float2 aoSample;
-        Float4 nd;
-        if (ShaderTarget.IsWgsl)
+        Float4 indirect = tex0.SampleLevel(linearClamp, input.UV, 0.0f);
+        Float2 aoSample = new Float2(1.0f);
+        if (aoFinalIdx != 0xFFFFFFFFu)
         {
-            indirect = tex0.SampleLevel(linearClamp, input.UV, 0.0f);
             aoSample = tex1.SampleLevel(linearClamp, input.UV, 0.0f).xy;
-            nd = tex2.SampleLevel(linearClamp, input.UV, 0.0f);
         }
-        else
-        {
-            indirect = BindlessTextures[NonUniform(indirectIdx)].SampleLevel(linearClamp, input.UV, 0.0f);
-            aoSample = new Float2(1.0f);
-            if (aoFinalIdx != 0xFFFFFFFFu)
-            {
-                aoSample = BindlessTextures[NonUniform(aoFinalIdx)].SampleLevel(linearClamp, input.UV, 0.0f).xy;
-            }
 
-            nd = BindlessTextures[NonUniform(normalDepthIdx)].SampleLevel(linearClamp, input.UV, 0.0f);
-        }
+        Float4 nd = tex2.SampleLevel(linearClamp, input.UV, 0.0f);
 
         bool skipAo = indirect.w < 0.0f;
         float shadowVis = skipAo ? -indirect.w - 0.001f : indirect.w;
@@ -387,14 +373,14 @@ internal static partial class LightingShader
             uint gy = (s >> 3) & 7u;
             Float2 jitter = Hash23((uint)tx + gx * 17u, (uint)ty + gy * 31u, frameIndex + s);
             Float2 uv = (new Float2((float)gx, (float)gy) + jitter) * 0.125f;
-            Float4 posS = SampleSlot2(lightingConst.RsmTexIndices.z, uv);
+            Float4 posS = rsmPosTex.SampleLevel(linearClamp, uv, 0.0f);
             if (posS.w < 0.5f)
             {
                 continue;
             }
 
-            Float3 alb = SampleSlot0(lightingConst.RsmTexIndices.x, uv).xyz;
-            Float3 nrm = Normalize(SampleSlot1(lightingConst.RsmTexIndices.y, uv).xyz * 2.0f - 1.0f);
+            Float3 alb = rsmAlbedoTex.SampleLevel(linearClamp, uv, 0.0f).xyz;
+            Float3 nrm = Normalize(rsmNormalTex.SampleLevel(linearClamp, uv, 0.0f).xyz * 2.0f - 1.0f);
             Float3 toProbe = probePos - posS.xyz;
             float dist2 = Dot(toProbe, toProbe);
             float dist = Sqrt(Max(dist2, 1e-6f));
@@ -413,53 +399,8 @@ internal static partial class LightingShader
             return sh;
         }
 
-        Float4 prev;
-        if (ShaderTarget.IsWgsl)
-        {
-            prev = tex3.Load(new Int3(tx, ty, 0));
-        }
-        else
-        {
-            prev = BindlessTextures[NonUniform(prevAtlasIdx)].Load(new Int3(tx, ty, 0));
-        }
-
+        Float4 prev = tex3.Load(new Int3(tx, ty, 0));
         return Lerp(prev, sh, hysteresis);
-    }
-
-    private static Float4 SampleSlot0(uint bindlessIndex, Float2 uv)
-    {
-        if (ShaderTarget.IsWgsl)
-        {
-            return tex0.SampleLevel(linearClamp, uv, 0.0f);
-        }
-        else
-        {
-            return BindlessTextures[NonUniform(bindlessIndex)].SampleLevel(linearClamp, uv, 0.0f);
-        }
-    }
-
-    private static Float4 SampleSlot1(uint bindlessIndex, Float2 uv)
-    {
-        if (ShaderTarget.IsWgsl)
-        {
-            return tex1.SampleLevel(linearClamp, uv, 0.0f);
-        }
-        else
-        {
-            return BindlessTextures[NonUniform(bindlessIndex)].SampleLevel(linearClamp, uv, 0.0f);
-        }
-    }
-
-    private static Float4 SampleSlot2(uint bindlessIndex, Float2 uv)
-    {
-        if (ShaderTarget.IsWgsl)
-        {
-            return tex2.SampleLevel(linearClamp, uv, 0.0f);
-        }
-        else
-        {
-            return BindlessTextures[NonUniform(bindlessIndex)].SampleLevel(linearClamp, uv, 0.0f);
-        }
     }
 
     private static float HorizonCosine(Float2 uv, float depth, Float3 p, Float3 v, Float4 projInfo, float worldRadius, float falloffScale)

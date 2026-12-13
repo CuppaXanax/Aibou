@@ -11,36 +11,29 @@ namespace Aibou.Rendering.Shaders.Passes;
 internal static partial class EdgeOutlineShader
 {
     [ConstantBuffer]
-    [HlslBinding(0)]
-    [WgslBinding(0, 0, HasDynamicOffset = true)]
+    [ShaderBinding(0, 0, Register = 0, DynamicOffset = true)]
     private static OutlineConstants constants;
 
     [ConstantBuffer]
-    [HlslBinding(2)]
-    [WgslBinding(0, 1, HasDynamicOffset = true)]
+    [ShaderBinding(0, 1, Register = 2, DynamicOffset = true)]
     private static Modules.BindingsModule.LightingConstants lightingConst;
 
-    [HlslBinding(0, 1)]
-    private static GpuBindlessArray<GpuTexture2D<Float4>> textures;
-
-    [WgslBinding(1, 0, SampleType = ShaderBindingSampleType.UnfilterableFloat)]
+    [ShaderBinding(1, 0, SampleType = ShaderBindingSampleType.UnfilterableFloat, BindlessIndexField = "constants.TextureIndex")]
     private static GpuTexture2D<Float4> normalDepth;
 
-    [WgslBinding(1, 1, SampleType = ShaderBindingSampleType.UnfilterableFloat)]
+    [ShaderBinding(1, 1, SampleType = ShaderBindingSampleType.UnfilterableFloat)]
     private static GpuTexture2D<Float4> unusedTexture1;
 
-    [WgslBinding(1, 2, SampleType = ShaderBindingSampleType.UnfilterableFloat)]
+    [ShaderBinding(1, 2, SampleType = ShaderBindingSampleType.UnfilterableFloat)]
     private static GpuTexture2D<Float4> unusedTexture2;
 
-    [WgslBinding(1, 3, SampleType = ShaderBindingSampleType.UnfilterableFloat)]
+    [ShaderBinding(1, 3, SampleType = ShaderBindingSampleType.UnfilterableFloat)]
     private static GpuTexture2D<Float4> unusedTexture3;
 
-    [HlslBinding(1)]
-    [WgslBinding(1, 4, SamplerType = ShaderBindingSamplerType.NonFiltering)]
+    [ShaderBinding(1, 4, Register = 1, SamplerType = ShaderBindingSamplerType.NonFiltering)]
     private static GpuSampler linearClamp;
 
-    [HlslBinding(0)]
-    [WgslBinding(1, 5)]
+    [ShaderBinding(1, 5, Register = 0)]
     private static GpuSampler unusedLinearWrap;
 
     /// <summary>
@@ -58,12 +51,7 @@ internal static partial class EdgeOutlineShader
         return output;
     }
 
-    private static Float4 ReadNormalDepth(Float2 uv)
-    {
-        if (ShaderTarget.IsWgsl)
-            return normalDepth.SampleLevel(linearClamp, uv, 0.0f);
-        return textures[NonUniform(constants.TextureIndex)].SampleLevel(linearClamp, uv, 0.0f);
-    }
+    private static Float4 ReadNormalDepth(Float2 uv) => normalDepth.SampleLevel(linearClamp, uv, 0.0f);
 
     /// <summary>
     /// Composites configurable ink where 3-by-3 normal or depth gradients cross their thresholds.
