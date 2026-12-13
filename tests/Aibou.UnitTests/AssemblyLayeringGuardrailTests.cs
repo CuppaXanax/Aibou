@@ -57,6 +57,7 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.Networking"] = ["Aibou.Abstractions", "Aibou.Core"],
         ["Aibou.Networking.Lockstep"] = ["Aibou.Core", "Aibou.Networking"],
         ["Aibou.Networking.Physics"] = ["Aibou.Core", "Aibou.Networking", "Aibou.Physics", "Aibou.World", "Aibou.World.Networking"],
+        ["Aibou.Networking.Sharding"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.Networking"],
         ["Aibou.Platform"] = ["Aibou.Core"],
         ["Aibou.Platform.Web"] = ["Aibou.Core", "Aibou.Platform"],
         ["Aibou.Platform.Windows"] = ["Aibou.Core", "Aibou.Platform"],

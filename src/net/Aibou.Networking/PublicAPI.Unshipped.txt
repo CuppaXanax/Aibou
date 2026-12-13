@@ -452,3 +452,72 @@ Aibou.Networking.WebSocketNetTransport.TrySend(Aibou.Networking.NetConnectionId 
 static Aibou.Networking.WebSocketNetTransport.CreateClient(System.Uri! serverUri, Aibou.Networking.PacketBufferPool? bufferPool = null, int ringCapacity = 512) -> Aibou.Networking.WebSocketNetTransport!
 static Aibou.Networking.WebSocketNetTransport.CreateServer(int port = 0, int maxConnections = 64, Aibou.Networking.PacketBufferPool? bufferPool = null, int ringCapacity = 512) -> Aibou.Networking.WebSocketNetTransport!
 static Aibou.Networking.WebSocketNetTransport.CreateServer(string! httpPrefix, int maxConnections = 64, Aibou.Networking.PacketBufferPool? bufferPool = null, int ringCapacity = 512) -> Aibou.Networking.WebSocketNetTransport!
+Aibou.Networking.INetInterestFilter
+Aibou.Networking.INetInterestFilter.AdvanceWriteFrame(int connectionSlot) -> void
+Aibou.Networking.INetInterestFilter.ClearConnection(int connectionSlot) -> void
+Aibou.Networking.INetInterestFilter.ClearObject(int objectIndex) -> void
+Aibou.Networking.INetInterestFilter.EvaluateRelevancy(int connectionSlot, in Aibou.Networking.NetConnectionView view, int objectIndex, Aibou.Networking.NetInterestPolicy policy, Aibou.Networking.NetConnectionId ownerConnectionId, uint objectTeamMask) -> bool
+Aibou.Networking.NetConnectionView
+Aibou.Networking.NetConnectionView.ConnectionId.get -> Aibou.Networking.NetConnectionId
+Aibou.Networking.NetConnectionView.Equals(Aibou.Networking.NetConnectionView other) -> bool
+Aibou.Networking.NetConnectionView.NetConnectionView() -> void
+Aibou.Networking.NetConnectionView.NetConnectionView(Aibou.Networking.NetConnectionId connectionId, float viewX, float viewZ, float viewRadius, uint teamMask = 4294967295) -> void
+Aibou.Networking.NetConnectionView.TeamMask.get -> uint
+Aibou.Networking.NetConnectionView.ViewRadius.get -> float
+Aibou.Networking.NetConnectionView.ViewX.get -> float
+Aibou.Networking.NetConnectionView.ViewZ.get -> float
+override Aibou.Networking.NetConnectionView.Equals(object? obj) -> bool
+override Aibou.Networking.NetConnectionView.GetHashCode() -> int
+static Aibou.Networking.NetConnectionView.operator !=(Aibou.Networking.NetConnectionView left, Aibou.Networking.NetConnectionView right) -> bool
+static Aibou.Networking.NetConnectionView.operator ==(Aibou.Networking.NetConnectionView left, Aibou.Networking.NetConnectionView right) -> bool
+Aibou.Networking.NetInterestPolicy
+Aibou.Networking.NetInterestPolicy.AlwaysRelevant = 0 -> Aibou.Networking.NetInterestPolicy
+Aibou.Networking.NetInterestPolicy.OwnerOnly = 1 -> Aibou.Networking.NetInterestPolicy
+Aibou.Networking.NetInterestPolicy.Spatial = 2 -> Aibou.Networking.NetInterestPolicy
+Aibou.Networking.NetInterestPolicy.TeamMask = 3 -> Aibou.Networking.NetInterestPolicy
+Aibou.Networking.NetPriorityAccumulator
+Aibou.Networking.NetPriorityAccumulator.Accumulate(int connectionSlot, int objectIndex, float basePriority, float distanceSquared, float viewRadiusSquared, bool isOwner = false) -> float
+Aibou.Networking.NetPriorityAccumulator.ClearConnection(int connectionSlot) -> void
+Aibou.Networking.NetPriorityAccumulator.ClearObject(int objectIndex) -> void
+Aibou.Networking.NetPriorityAccumulator.GetPriority(int connectionSlot, int objectIndex) -> float
+Aibou.Networking.NetPriorityAccumulator.MaxConnections.get -> int
+Aibou.Networking.NetPriorityAccumulator.MaxTrackedPerConnection.get -> int
+Aibou.Networking.NetPriorityAccumulator.NetPriorityAccumulator(int maxConnections, int maxTrackedPerConnection = 1024, int objectCountLimiter = 2147483647) -> void
+Aibou.Networking.NetPriorityAccumulator.ObjectCountLimiter.get -> int
+Aibou.Networking.NetPriorityAccumulator.ObjectCountLimiter.set -> void
+Aibou.Networking.NetPriorityAccumulator.Remove(int connectionSlot, int objectIndex) -> void
+Aibou.Networking.NetPriorityAccumulator.ResetPriority(int connectionSlot, int objectIndex) -> void
+Aibou.Networking.NetPriorityAccumulator.SelectTopK(int connectionSlot, System.ReadOnlySpan<int> candidates, System.Span<int> selectedIndices, int maxCount) -> int
+Aibou.Networking.SpatialInterestFilter
+Aibou.Networking.SpatialInterestFilter.AdvanceWriteFrame(int connectionSlot) -> void
+Aibou.Networking.SpatialInterestFilter.ClearConnection(int connectionSlot) -> void
+Aibou.Networking.SpatialInterestFilter.ClearObject(int objectIndex) -> void
+Aibou.Networking.SpatialInterestFilter.EvaluateRelevancy(int connectionSlot, in Aibou.Networking.NetConnectionView view, int objectIndex, Aibou.Networking.NetInterestPolicy policy, Aibou.Networking.NetConnectionId ownerConnectionId, uint objectTeamMask) -> bool
+Aibou.Networking.SpatialInterestFilter.FrameCountBeforeCulling.get -> int
+Aibou.Networking.SpatialInterestFilter.FrameCountBeforeCulling.set -> void
+Aibou.Networking.SpatialInterestFilter.GatherRelevantObjects(int connectionSlot, in Aibou.Networking.NetConnectionView view, System.Span<int> results, System.ReadOnlySpan<int> alwaysRelevantObjects = default(System.ReadOnlySpan<int>)) -> int
+Aibou.Networking.SpatialInterestFilter.Grid.get -> Aibou.Networking.SpatialInterestGrid!
+Aibou.Networking.SpatialInterestFilter.MaxConnections.get -> int
+Aibou.Networking.SpatialInterestFilter.MaxTrackedPerConnection.get -> int
+Aibou.Networking.SpatialInterestFilter.SpatialInterestFilter(Aibou.Networking.SpatialInterestGrid! grid, int maxConnections, int frameCountBeforeCulling = 4, int maxTrackedPerConnection = 1024) -> void
+Aibou.Networking.SpatialInterestGrid
+const Aibou.Networking.SpatialInterestGrid.BucketCount = 65536 -> int
+Aibou.Networking.SpatialInterestGrid.CellSize.get -> float
+Aibou.Networking.SpatialInterestGrid.Clear() -> void
+Aibou.Networking.SpatialInterestGrid.Count.get -> int
+Aibou.Networking.SpatialInterestGrid.MaxObjects.get -> int
+Aibou.Networking.SpatialInterestGrid.QueryRadius(float x, float z, float radius, System.Span<int> results) -> int
+Aibou.Networking.SpatialInterestGrid.Remove(int objectIndex) -> void
+Aibou.Networking.SpatialInterestGrid.SpatialInterestGrid(int maxObjects, float cellSize = 64) -> void
+Aibou.Networking.SpatialInterestGrid.TryGetPosition(int objectIndex, out float x, out float z) -> bool
+Aibou.Networking.SpatialInterestGrid.UpdatePosition(int objectIndex, float x, float z) -> void
+Aibou.Networking.ThreadedTransportPump
+Aibou.Networking.ThreadedTransportPump.BufferPool.get -> Aibou.Networking.PacketBufferPool!
+Aibou.Networking.ThreadedTransportPump.Disconnect(Aibou.Networking.NetConnectionId connectionId) -> void
+Aibou.Networking.ThreadedTransportPump.Dispose() -> void
+Aibou.Networking.ThreadedTransportPump.DroppedUnreliableCount.get -> long
+Aibou.Networking.ThreadedTransportPump.IsServer.get -> bool
+Aibou.Networking.ThreadedTransportPump.IsThreaded.get -> bool
+Aibou.Networking.ThreadedTransportPump.ThreadedTransportPump(Aibou.Networking.INetTransport! inner, int ringCapacity = 4096, bool ownsInner = true) -> void
+Aibou.Networking.ThreadedTransportPump.TryPollEvent(out Aibou.Networking.NetTransportEvent transportEvent) -> bool
+Aibou.Networking.ThreadedTransportPump.TrySend(Aibou.Networking.NetConnectionId connectionId, Aibou.Networking.NetChannelKind channel, System.ReadOnlySpan<byte> payload) -> bool

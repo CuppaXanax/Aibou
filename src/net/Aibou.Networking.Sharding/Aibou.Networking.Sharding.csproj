@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>MMO multi-server sharding, monotonic-epoch fenced authority transfer, S2S border-band replication, and soft-state client gateway.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\core\Aibou.Abstractions\Aibou.Abstractions.csproj" />
+    <ProjectReference Include="..\..\core\Aibou.Core\Aibou.Core.csproj" />
+    <ProjectReference Include="..\Aibou.Networking\Aibou.Networking.csproj" />
+  </ItemGroup>
+</Project>

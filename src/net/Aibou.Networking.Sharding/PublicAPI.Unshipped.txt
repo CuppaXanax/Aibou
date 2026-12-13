@@ -1,0 +1,154 @@
+#nullable enable
+Aibou.Networking.Sharding.ShardAuthorityTransfer
+Aibou.Networking.Sharding.ShardAuthorityTransfer.Epoch.get -> uint
+Aibou.Networking.Sharding.ShardAuthorityTransfer.Epoch.init -> void
+Aibou.Networking.Sharding.ShardAuthorityTransfer.Kind.get -> Aibou.Networking.Sharding.ShardTransferMessageKind
+Aibou.Networking.Sharding.ShardAuthorityTransfer.Kind.init -> void
+Aibou.Networking.Sharding.ShardAuthorityTransfer.NetId.get -> Aibou.Networking.NetEntityId
+Aibou.Networking.Sharding.ShardAuthorityTransfer.NetId.init -> void
+Aibou.Networking.Sharding.ShardAuthorityTransfer.Sequence.get -> uint
+Aibou.Networking.Sharding.ShardAuthorityTransfer.Sequence.init -> void
+Aibou.Networking.Sharding.ShardAuthorityTransfer.ShardAuthorityTransfer() -> void
+Aibou.Networking.Sharding.ShardAuthorityTransfer.ShardAuthorityTransfer(Aibou.Networking.Sharding.ShardTransferMessageKind Kind, Aibou.Networking.NetEntityId NetId, Aibou.Networking.Sharding.ShardId SourceShard, Aibou.Networking.Sharding.ShardId TargetShard, uint Epoch, uint Tick, float X, float Y, float Z, float Vx, float Vy, float Vz, uint Sequence) -> void
+Aibou.Networking.Sharding.ShardAuthorityTransfer.SourceShard.get -> Aibou.Networking.Sharding.ShardId
+Aibou.Networking.Sharding.ShardAuthorityTransfer.SourceShard.init -> void
+Aibou.Networking.Sharding.ShardAuthorityTransfer.TargetShard.get -> Aibou.Networking.Sharding.ShardId
+Aibou.Networking.Sharding.ShardAuthorityTransfer.TargetShard.init -> void
+Aibou.Networking.Sharding.ShardAuthorityTransfer.Tick.get -> uint
+Aibou.Networking.Sharding.ShardAuthorityTransfer.Tick.init -> void
+static Aibou.Networking.Sharding.ShardAuthorityTransfer.TryRead(System.ReadOnlySpan<byte> payload, out Aibou.Networking.Sharding.ShardAuthorityTransfer message) -> bool
+Aibou.Networking.Sharding.ShardAuthorityTransfer.Vx.get -> float
+Aibou.Networking.Sharding.ShardAuthorityTransfer.Vx.init -> void
+Aibou.Networking.Sharding.ShardAuthorityTransfer.Vy.get -> float
+Aibou.Networking.Sharding.ShardAuthorityTransfer.Vy.init -> void
+Aibou.Networking.Sharding.ShardAuthorityTransfer.Vz.get -> float
+Aibou.Networking.Sharding.ShardAuthorityTransfer.Vz.init -> void
+Aibou.Networking.Sharding.ShardAuthorityTransfer.Write(System.Span<byte> destination) -> int
+Aibou.Networking.Sharding.ShardAuthorityTransfer.X.get -> float
+Aibou.Networking.Sharding.ShardAuthorityTransfer.X.init -> void
+Aibou.Networking.Sharding.ShardAuthorityTransfer.Y.get -> float
+Aibou.Networking.Sharding.ShardAuthorityTransfer.Y.init -> void
+Aibou.Networking.Sharding.ShardAuthorityTransfer.Z.get -> float
+Aibou.Networking.Sharding.ShardAuthorityTransfer.Z.init -> void
+const Aibou.Networking.Sharding.ShardAuthorityTransfer.MaxWireBytes = 64 -> int
+Aibou.Networking.Sharding.ShardBounds
+Aibou.Networking.Sharding.ShardBounds.BorderBandWidth.get -> float
+Aibou.Networking.Sharding.ShardBounds.Contains(float x, float z) -> bool
+Aibou.Networking.Sharding.ShardBounds.IntersectsExtended(float x, float z) -> bool
+Aibou.Networking.Sharding.ShardBounds.IsNearBorder(float x, float z) -> bool
+Aibou.Networking.Sharding.ShardBounds.MaxX.get -> float
+Aibou.Networking.Sharding.ShardBounds.MaxZ.get -> float
+Aibou.Networking.Sharding.ShardBounds.MinX.get -> float
+Aibou.Networking.Sharding.ShardBounds.MinZ.get -> float
+Aibou.Networking.Sharding.ShardBounds.ShardBounds() -> void
+Aibou.Networking.Sharding.ShardBounds.ShardBounds(Aibou.Networking.Sharding.ShardId shardId, float minX, float maxX, float minZ, float maxZ, float borderBandWidth) -> void
+Aibou.Networking.Sharding.ShardBounds.ShardId.get -> Aibou.Networking.Sharding.ShardId
+Aibou.Networking.Sharding.ShardClientSession
+Aibou.Networking.Sharding.ShardClientSession.PlayerEntityId.get -> Aibou.Networking.NetEntityId
+Aibou.Networking.Sharding.ShardClientSession.PlayerEntityId.init -> void
+Aibou.Networking.Sharding.ShardClientSession.PrimaryShard.get -> Aibou.Networking.Sharding.ShardId
+Aibou.Networking.Sharding.ShardClientSession.PrimaryShard.init -> void
+Aibou.Networking.Sharding.ShardClientSession.SessionToken.get -> ulong
+Aibou.Networking.Sharding.ShardClientSession.SessionToken.init -> void
+Aibou.Networking.Sharding.ShardClientSession.ShardClientSession() -> void
+Aibou.Networking.Sharding.ShardClientSession.ShardClientSession(ulong SessionToken, Aibou.Networking.NetEntityId PlayerEntityId, Aibou.Networking.Sharding.ShardId PrimaryShard, float ViewRadius) -> void
+Aibou.Networking.Sharding.ShardClientSession.ViewRadius.get -> float
+Aibou.Networking.Sharding.ShardClientSession.ViewRadius.init -> void
+Aibou.Networking.Sharding.ShardDirectory
+Aibou.Networking.Sharding.ShardDirectory.EntityCount.get -> int
+Aibou.Networking.Sharding.ShardDirectory.FindBorderNeighborShards(float x, float z, Aibou.Networking.Sharding.ShardId primaryShard, System.Span<Aibou.Networking.Sharding.ShardId> results) -> int
+Aibou.Networking.Sharding.ShardDirectory.RegisterEntity(Aibou.Networking.NetEntityId netId, Aibou.Networking.Sharding.ShardId initialShard) -> Aibou.Networking.Sharding.ShardEntityLease
+Aibou.Networking.Sharding.ShardDirectory.RegisterSession(Aibou.Networking.Sharding.ShardClientSession session) -> void
+Aibou.Networking.Sharding.ShardDirectory.RegisterShardBounds(Aibou.Networking.Sharding.ShardBounds bounds) -> void
+Aibou.Networking.Sharding.ShardDirectory.RemoveSession(ulong sessionToken) -> bool
+Aibou.Networking.Sharding.ShardDirectory.SessionCount.get -> int
+Aibou.Networking.Sharding.ShardDirectory.ShardDirectory() -> void
+Aibou.Networking.Sharding.ShardDirectory.TryAbortTransfer(Aibou.Networking.NetEntityId netId, Aibou.Networking.Sharding.ShardId expectedSource, uint abortedEpoch, out Aibou.Networking.Sharding.ShardEntityLease currentLease) -> bool
+Aibou.Networking.Sharding.ShardDirectory.TryCommitTransfer(Aibou.Networking.NetEntityId netId, Aibou.Networking.Sharding.ShardId expectedSource, Aibou.Networking.Sharding.ShardId targetShard, uint targetEpoch, out Aibou.Networking.Sharding.ShardEntityLease currentLease) -> bool
+Aibou.Networking.Sharding.ShardDirectory.TryFindPrimaryShard(float x, float z, out Aibou.Networking.Sharding.ShardId shardId) -> bool
+Aibou.Networking.Sharding.ShardDirectory.TryGetLease(Aibou.Networking.NetEntityId netId, out Aibou.Networking.Sharding.ShardEntityLease lease) -> bool
+Aibou.Networking.Sharding.ShardDirectory.TryGetSession(ulong sessionToken, out Aibou.Networking.Sharding.ShardClientSession session) -> bool
+Aibou.Networking.Sharding.ShardDirectory.UnregisterEntity(Aibou.Networking.NetEntityId netId) -> bool
+Aibou.Networking.Sharding.ShardDirectory.UpdateSessionPrimaryShard(ulong sessionToken, Aibou.Networking.Sharding.ShardId newPrimaryShard) -> bool
+Aibou.Networking.Sharding.ShardEntityLease
+Aibou.Networking.Sharding.ShardEntityLease.Epoch.get -> uint
+Aibou.Networking.Sharding.ShardEntityLease.Epoch.init -> void
+Aibou.Networking.Sharding.ShardEntityLease.IsValid.get -> bool
+Aibou.Networking.Sharding.ShardEntityLease.OwnerShard.get -> Aibou.Networking.Sharding.ShardId
+Aibou.Networking.Sharding.ShardEntityLease.OwnerShard.init -> void
+Aibou.Networking.Sharding.ShardEntityLease.ShardEntityLease() -> void
+Aibou.Networking.Sharding.ShardEntityLease.ShardEntityLease(Aibou.Networking.Sharding.ShardId OwnerShard, uint Epoch) -> void
+Aibou.Networking.Sharding.ShardEntityRole
+Aibou.Networking.Sharding.ShardEntityRole.Authoritative = 1 -> Aibou.Networking.Sharding.ShardEntityRole
+Aibou.Networking.Sharding.ShardEntityRole.BorderProxy = 3 -> Aibou.Networking.Sharding.ShardEntityRole
+Aibou.Networking.Sharding.ShardEntityRole.None = 0 -> Aibou.Networking.Sharding.ShardEntityRole
+Aibou.Networking.Sharding.ShardEntityRole.TransferringOut = 2 -> Aibou.Networking.Sharding.ShardEntityRole
+Aibou.Networking.Sharding.ShardEntityState
+Aibou.Networking.Sharding.ShardEntityState.AuthoritativeShard.get -> Aibou.Networking.Sharding.ShardId
+Aibou.Networking.Sharding.ShardEntityState.AuthoritativeShard.init -> void
+Aibou.Networking.Sharding.ShardEntityState.Epoch.get -> uint
+Aibou.Networking.Sharding.ShardEntityState.Epoch.init -> void
+Aibou.Networking.Sharding.ShardEntityState.NetId.get -> Aibou.Networking.NetEntityId
+Aibou.Networking.Sharding.ShardEntityState.NetId.init -> void
+Aibou.Networking.Sharding.ShardEntityState.Sequence.get -> uint
+Aibou.Networking.Sharding.ShardEntityState.Sequence.init -> void
+Aibou.Networking.Sharding.ShardEntityState.ShardEntityState() -> void
+Aibou.Networking.Sharding.ShardEntityState.ShardEntityState(Aibou.Networking.NetEntityId NetId, Aibou.Networking.Sharding.ShardId AuthoritativeShard, uint Epoch, float X, float Y, float Z, float Vx, float Vy, float Vz, uint Sequence) -> void
+Aibou.Networking.Sharding.ShardEntityState.Vx.get -> float
+Aibou.Networking.Sharding.ShardEntityState.Vx.init -> void
+Aibou.Networking.Sharding.ShardEntityState.Vy.get -> float
+Aibou.Networking.Sharding.ShardEntityState.Vy.init -> void
+Aibou.Networking.Sharding.ShardEntityState.Vz.get -> float
+Aibou.Networking.Sharding.ShardEntityState.Vz.init -> void
+Aibou.Networking.Sharding.ShardEntityState.X.get -> float
+Aibou.Networking.Sharding.ShardEntityState.X.init -> void
+Aibou.Networking.Sharding.ShardEntityState.Y.get -> float
+Aibou.Networking.Sharding.ShardEntityState.Y.init -> void
+Aibou.Networking.Sharding.ShardEntityState.Z.get -> float
+Aibou.Networking.Sharding.ShardEntityState.Z.init -> void
+Aibou.Networking.Sharding.ShardGateway
+Aibou.Networking.Sharding.ShardGateway.AttachedClientCount.get -> int
+Aibou.Networking.Sharding.ShardGateway.BuildMergedView(ulong sessionToken, System.Span<Aibou.Networking.Sharding.ShardEntityState> results) -> int
+Aibou.Networking.Sharding.ShardGateway.ConnectClient(Aibou.Networking.NetConnectionId clientConnection, ulong sessionToken, Aibou.Networking.NetEntityId playerEntityId, float viewRadius) -> bool
+Aibou.Networking.Sharding.ShardGateway.Directory.get -> Aibou.Networking.Sharding.ShardDirectory!
+Aibou.Networking.Sharding.ShardGateway.FrameCountBeforeCulling.get -> int
+Aibou.Networking.Sharding.ShardGateway.GatewayId.get -> string!
+Aibou.Networking.Sharding.ShardGateway.IsOnline.get -> bool
+Aibou.Networking.Sharding.ShardGateway.RegisterShard(Aibou.Networking.Sharding.ShardNode! shard) -> void
+Aibou.Networking.Sharding.ShardGateway.ResumeClient(Aibou.Networking.NetConnectionId newClientConnection, ulong sessionToken, out Aibou.Networking.Sharding.ShardClientSession resumedSession) -> bool
+Aibou.Networking.Sharding.ShardGateway.RouteClientMoveInput(ulong sessionToken, float targetX, float targetY, float targetZ, Aibou.Networking.NetTick tick) -> bool
+Aibou.Networking.Sharding.ShardGateway.ShardGateway(string! gatewayId, Aibou.Networking.Sharding.ShardDirectory! directory, int frameCountBeforeCulling = 4) -> void
+Aibou.Networking.Sharding.ShardGateway.SimulateCrash() -> void
+Aibou.Networking.Sharding.ShardId
+Aibou.Networking.Sharding.ShardId.IsValid.get -> bool
+Aibou.Networking.Sharding.ShardId.ShardId() -> void
+Aibou.Networking.Sharding.ShardId.ShardId(ushort Value) -> void
+override Aibou.Networking.Sharding.ShardId.ToString() -> string!
+Aibou.Networking.Sharding.ShardId.Value.get -> ushort
+Aibou.Networking.Sharding.ShardId.Value.init -> void
+static Aibou.Networking.Sharding.ShardId.Invalid.get -> Aibou.Networking.Sharding.ShardId
+Aibou.Networking.Sharding.ShardNode
+Aibou.Networking.Sharding.ShardNode.AddPeerLink(Aibou.Networking.Sharding.ShardId peerShard, Aibou.Networking.INetTransport! transport, Aibou.Networking.NetConnectionId peerConnectionId) -> void
+Aibou.Networking.Sharding.ShardNode.Bounds.get -> Aibou.Networking.Sharding.ShardBounds
+Aibou.Networking.Sharding.ShardNode.CopyTrackedStates(System.Span<Aibou.Networking.Sharding.ShardEntityState> destination) -> int
+Aibou.Networking.Sharding.ShardNode.Directory.get -> Aibou.Networking.Sharding.ShardDirectory!
+Aibou.Networking.Sharding.ShardNode.GetEntityRole(Aibou.Networking.NetEntityId netId) -> Aibou.Networking.Sharding.ShardEntityRole
+Aibou.Networking.Sharding.ShardNode.IsEffectiveAuthority(Aibou.Networking.NetEntityId netId) -> bool
+Aibou.Networking.Sharding.ShardNode.MoveEntity(Aibou.Networking.NetEntityId netId, float x, float y, float z, Aibou.Networking.NetTick tick, float vx = 0, float vy = 0, float vz = 0) -> bool
+Aibou.Networking.Sharding.ShardNode.ShardId.get -> Aibou.Networking.Sharding.ShardId
+Aibou.Networking.Sharding.ShardNode.ShardNode(Aibou.Networking.Sharding.ShardBounds bounds, Aibou.Networking.Sharding.ShardDirectory! directory, int transferTimeoutTicks = 12) -> void
+Aibou.Networking.Sharding.ShardNode.SpawnAuthoritativeEntity(Aibou.Networking.NetEntityId netId, float x, float y, float z) -> Aibou.Networking.Sharding.ShardEntityState
+Aibou.Networking.Sharding.ShardNode.StepTick(Aibou.Networking.NetTick tick) -> void
+Aibou.Networking.Sharding.ShardNode.TransferTimeoutTicks.get -> int
+Aibou.Networking.Sharding.ShardNode.TransfersAborted.get -> long
+Aibou.Networking.Sharding.ShardNode.TransfersAcceptedIn.get -> long
+Aibou.Networking.Sharding.ShardNode.TransfersCommittedOut.get -> long
+Aibou.Networking.Sharding.ShardNode.TryGetEntityState(Aibou.Networking.NetEntityId netId, out Aibou.Networking.Sharding.ShardEntityState state) -> bool
+Aibou.Networking.Sharding.ShardTransferMessageKind
+Aibou.Networking.Sharding.ShardTransferMessageKind.Abort = 4 -> Aibou.Networking.Sharding.ShardTransferMessageKind
+Aibou.Networking.Sharding.ShardTransferMessageKind.Accept = 2 -> Aibou.Networking.Sharding.ShardTransferMessageKind
+Aibou.Networking.Sharding.ShardTransferMessageKind.Commit = 3 -> Aibou.Networking.Sharding.ShardTransferMessageKind
+Aibou.Networking.Sharding.ShardTransferMessageKind.None = 0 -> Aibou.Networking.Sharding.ShardTransferMessageKind
+Aibou.Networking.Sharding.ShardTransferMessageKind.Prepare = 1 -> Aibou.Networking.Sharding.ShardTransferMessageKind
+Aibou.Networking.Sharding.ShardTransferMessageKind.ProxyRemove = 6 -> Aibou.Networking.Sharding.ShardTransferMessageKind
+Aibou.Networking.Sharding.ShardTransferMessageKind.ProxySync = 5 -> Aibou.Networking.Sharding.ShardTransferMessageKind

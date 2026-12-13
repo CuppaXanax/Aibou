@@ -83,22 +83,40 @@ Aibou.World.Networking.NetTickDriver.Transport.get -> Aibou.Networking.INetTrans
 Aibou.World.Networking.NetworkingHostExtensions
 Aibou.World.Networking.ReplicationManager
 Aibou.World.Networking.ReplicationManager.ActiveConnectionCount.get -> int
+Aibou.World.Networking.ReplicationManager.BaselineEvictionFallbackCount.get -> long
+Aibou.World.Networking.ReplicationManager.BaselineRingDepth.get -> int
 Aibou.World.Networking.ReplicationManager.DecodePacket(System.ReadOnlySpan<byte> payload, Aibou.World.EntityWorld? world = null) -> bool
 Aibou.World.Networking.ReplicationManager.EntityMap.get -> Aibou.World.Networking.NetEntityMap!
 Aibou.World.Networking.ReplicationManager.FlushTick(Aibou.World.EntityWorld! world, Aibou.Networking.INetTransport! transport, Aibou.Networking.NetTick tick) -> void
+Aibou.World.Networking.ReplicationManager.GetPollFrequency(Aibou.Networking.NetEntityId netId) -> int
+Aibou.World.Networking.ReplicationManager.InterestFilter.get -> Aibou.Networking.SpatialInterestFilter?
+Aibou.World.Networking.ReplicationManager.InterestFilter.set -> void
+Aibou.World.Networking.ReplicationManager.JobScheduler.get -> Aibou.Core.Jobs.JobScheduler?
+Aibou.World.Networking.ReplicationManager.JobScheduler.set -> void
+Aibou.World.Networking.ReplicationManager.MaxInScopePerConnection.get -> int
 Aibou.World.Networking.ReplicationManager.MaxPacketsPerTick.get -> int
 Aibou.World.Networking.ReplicationManager.MaxPacketsPerTick.set -> void
 Aibou.World.Networking.ReplicationManager.PacketsDropped.get -> long
 Aibou.World.Networking.ReplicationManager.PacketsReceived.get -> long
 Aibou.World.Networking.ReplicationManager.PacketsSent.get -> long
 Aibou.World.Networking.ReplicationManager.PollWorld(Aibou.World.EntityWorld! world) -> void
+Aibou.World.Networking.ReplicationManager.PollWorld(Aibou.World.EntityWorld! world, Aibou.Networking.NetTick tick) -> void
+Aibou.World.Networking.ReplicationManager.PriorityAccumulator.get -> Aibou.Networking.NetPriorityAccumulator?
+Aibou.World.Networking.ReplicationManager.PriorityAccumulator.set -> void
 Aibou.World.Networking.ReplicationManager.ProcessTransportEvents(Aibou.Networking.INetTransport! transport, Aibou.World.EntityWorld! world) -> void
 Aibou.World.Networking.ReplicationManager.Registry.get -> Aibou.World.Networking.NetComponentRegistry!
 Aibou.World.Networking.ReplicationManager.Replicate(Aibou.World.EntityId entityId) -> Aibou.Networking.NetEntityId
 Aibou.World.Networking.ReplicationManager.ReplicatedEntityCount.get -> int
 Aibou.World.Networking.ReplicationManager.ReplicationManager(Aibou.World.Networking.ReplicationRole role, Aibou.World.Networking.NetComponentRegistry! registry, int maxNetEntities = 2048, int maxLocalEntities = 131072, int maxConnections = 8, int maxPacketsPerTick = 16) -> void
+Aibou.World.Networking.ReplicationManager.ReplicationManager(Aibou.World.Networking.ReplicationRole role, Aibou.World.Networking.NetComponentRegistry! registry, int maxNetEntities, int maxLocalEntities, int maxConnections, int maxPacketsPerTick, int baselineRingDepth, int maxInScopePerConnection) -> void
 Aibou.World.Networking.ReplicationManager.Role.get -> Aibou.World.Networking.ReplicationRole
+Aibou.World.Networking.ReplicationManager.SetConnectionBitBudget(Aibou.Networking.NetConnectionId connectionId, int bitsPerSendTick) -> void
+Aibou.World.Networking.ReplicationManager.SetConnectionView(Aibou.Networking.NetConnectionId connectionId, in Aibou.Networking.NetConnectionView view) -> void
+Aibou.World.Networking.ReplicationManager.SetPollFrequency(Aibou.Networking.NetEntityId netId, int pollIntervalTicks) -> void
+Aibou.World.Networking.ReplicationManager.SetPollFrequency(Aibou.World.EntityId entityId, int pollIntervalTicks) -> void
+Aibou.World.Networking.ReplicationManager.SetReplicationPolicy(Aibou.Networking.NetEntityId netId, Aibou.Networking.NetInterestPolicy policy, Aibou.Networking.NetConnectionId owner = default(Aibou.Networking.NetConnectionId), uint teamMask = 4294967295, float basePriority = 1) -> void
 Aibou.World.Networking.ReplicationManager.StopReplicating(Aibou.World.EntityId entityId) -> void
+Aibou.World.Networking.ReplicationManager.TotalBytesSent.get -> long
 Aibou.World.Networking.ReplicationRole
 Aibou.World.Networking.ReplicationRole.Client = 1 -> Aibou.World.Networking.ReplicationRole
 Aibou.World.Networking.ReplicationRole.Server = 0 -> Aibou.World.Networking.ReplicationRole

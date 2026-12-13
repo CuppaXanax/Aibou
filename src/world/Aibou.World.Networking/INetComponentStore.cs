@@ -9,15 +9,25 @@ internal interface INetComponentStore
     string TypeName { get; }
     int FieldCount { get; }
     ulong FullFieldMask { get; }
+    long BaselineEvictionFallbackCount { get; }
 
-    INetComponentStore CreateRuntimeInstance(int maxNetEntities, int maxConnections, int sentSnapshotRingCapacity);
+    INetComponentStore CreateRuntimeInstance(
+        int maxNetEntities,
+        int maxConnections,
+        int sentSnapshotRingCapacity,
+        int baselineRingDepth,
+        int maxInScopePerConnection);
 
     void ClearEntity(int netIndex, int maxConnections);
-    void ClearConnection(int connSlot, int maxNetEntities);
+    void ClearConnection(int connSlot);
     void ClearClientFieldOrder(int netIndex);
 
+    void PreparePoll(EntityWorld world);
+    void EndPoll();
     bool PollEntity(EntityWorld world, EntityId entityId, int netIndex, out ulong changedMask);
+    bool PollEntityPrepared(EntityId entityId, int netIndex, out ulong changedMask);
     bool HasCurrent(int netIndex);
+    uint GetCurrentVersion(int netIndex);
     ulong ComputeMaskAgainstAckedBaseline(int connSlot, int netIndex);
 
     ulong WriteComponent(

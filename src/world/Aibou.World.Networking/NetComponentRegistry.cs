@@ -70,12 +70,22 @@ public sealed class NetComponentRegistry
         return registry;
     }
 
-    internal INetComponentStore[] CreateRuntimeStores(int maxNetEntities, int maxConnections, int sentSnapshotRingCapacity)
+    internal INetComponentStore[] CreateRuntimeStores(
+        int maxNetEntities,
+        int maxConnections,
+        int sentSnapshotRingCapacity,
+        int baselineRingDepth = 4,
+        int maxInScopePerConnection = 1024)
     {
         var runtime = new INetComponentStore[_stores.Count];
         for (int i = 0; i < _stores.Count; i++)
         {
-            runtime[i] = _stores[i].CreateRuntimeInstance(maxNetEntities, maxConnections, sentSnapshotRingCapacity);
+            runtime[i] = _stores[i].CreateRuntimeInstance(
+                maxNetEntities,
+                maxConnections,
+                sentSnapshotRingCapacity,
+                baselineRingDepth,
+                maxInScopePerConnection);
         }
 
         return runtime;

@@ -1,10 +1,11 @@
-using Aibou.World;
+using Aibou.Core.Jobs;
 using Aibou.Networking;
+using Aibou.World;
 
 namespace Aibou.World.Networking;
 
 /// <summary>
-/// Implements the Iris-inspired replication pipeline: SoA component polling, per-connection spawn/despawn state machines, acknowledged baseline tracking, delta-against-baseline encoding with automatic loss recovery, and bounds-checked client snapshot application with zero steady-state allocations.
+/// Implements the Iris-inspired replication pipeline: SoA component polling with poll-frequency classes, shared K-baseline rings with per-connection sparse baseline sets, spatial interest filtering with hysteresis, priority accumulation, bit-budgeted serialization, and optional parallel per-connection writes via <see cref="JobScheduler"/> with zero steady-state allocations.
 /// </summary>
 public sealed class ReplicationManager
 {
@@ -21,17 +22,16 @@ public sealed class ReplicationManager
     private const byte ObjCreated = 2;
     private const byte ObjWaitOnDestroyAck = 3;
 
-    private const int SentPacketRingSize = 512;
-    private const int SentPacketRingMask = SentPacketRingSize - 1;
-    private const int SentRecordRingCapacity = 32768;
-    private const int SentRecordRingMask = SentRecordRingCapacity - 1;
-    private const int MaxRecordsPerPacket = 512;
     private const int ResendTimeoutTicks = 20;
+    private const int MaxRecordsPerPacket = 512;
 
     private readonly INetComponentStore[] _stores;
     private readonly int _maxNetEntities;
     private readonly int _maxConnections;
-    private readonly byte[] _sendBuffer;
+    private readonly int _sentPacketRingSize;
+    private readonly int _sentPacketRingMask;
+    private readonly int _sentRecordRingCapacity;
+    private readonly int _sentRecordRingMask;
 
     // Server-side network entity allocation & active list (flat arrays, 0 B steady-state).
     private readonly byte[] _netGenerations;
@@ -44,14 +44,36 @@ public sealed class ReplicationManager
     private readonly int[] _activePosByNetIndex;
     private int _activeObjectCount;
 
-    // Per-connection state (server uses 0.._maxConnections-1; client uses slot 0).
-    private readonly ConnectionState[] _connections;
+    // Per-entity Wave 4 metadata (poll frequency, interest policy, priority).
+    private readonly int[] _pollFrequency;
+    private readonly uint[] _lastPolledTick;
+    private readonly bool[] _hasPolledOnce;
+    private readonly NetInterestPolicy[] _interestPolicies;
+    private readonly NetConnectionId[] _entityOwners;
+    private readonly uint[] _entityTeamMasks;
+    private readonly float[] _entityBasePriorities;
+    private readonly int[] _alwaysRelevantBuffer;
+    private int _alwaysRelevantCount;
+    private readonly int[] _ownerOnlyBuffer;
+    private int _ownerOnlyCount;
+    private uint _internalPollTick;
 
-    // Client-side per-netIndex destroyed-generation tombstones (0 = none) to reject stale reordered creates (B3).
+    // Per-connection sparse state (server uses 0.._maxConnections-1; client uses slot 0).
+    private readonly ConnectionState[] _connections;
+    private readonly int[] _activeConnectionSlots;
+
+    // Client-side per-netIndex destroyed-generation tombstones (0 = none) + destroy tick to reject stale reordered creates while permitting scope re-entry.
     private readonly byte[] _clientDestroyedGen;
+    private readonly uint[] _clientDestroyedTick;
+
+    // Cached delegates for allocation-free JobScheduler dispatches.
+    private readonly JobRangeDelegate _parallelPollDelegate;
+    private readonly JobRangeDelegate _parallelWriteDelegate;
+    private NetTick _pollTickRef;
+    private NetTick _parallelWriteTick;
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="ReplicationManager"/> class.
+    /// Initializes a new instance of the <see cref="ReplicationManager"/> class using the default shared K-baseline ring depth (4) and sparse per-connection scope cap.
     /// </summary>
     /// <param name="role">Whether this manager runs on the authoritative server or a client.</param>
     /// <param name="registry">The component registry defining the replicated schema and <see cref="NetComponentRegistry.ProtocolHash"/>.</param>
@@ -66,22 +88,68 @@ public sealed class ReplicationManager
         int maxLocalEntities = 131072,
         int maxConnections = 8,
         int maxPacketsPerTick = 16)
+        : this(
+            role,
+            registry,
+            maxNetEntities,
+            maxLocalEntities,
+            maxConnections,
+            maxPacketsPerTick,
+            baselineRingDepth: 4,
+            maxInScopePerConnection: maxConnections <= 16 ? System.Math.Max(1024, maxNetEntities) : 1024)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="ReplicationManager"/> class with explicit shared K-baseline ring depth and per-connection sparse scope capacity.
+    /// </summary>
+    /// <param name="role">Whether this manager runs on the authoritative server or a client.</param>
+    /// <param name="registry">The component registry defining the replicated schema and <see cref="NetComponentRegistry.ProtocolHash"/>.</param>
+    /// <param name="maxNetEntities">The maximum number of simultaneously replicated network entities.</param>
+    /// <param name="maxLocalEntities">The maximum number of host-local ECS entity slots.</param>
+    /// <param name="maxConnections">The maximum number of concurrent peer connections.</param>
+    /// <param name="maxPacketsPerTick">The maximum number of MTU packets emitted per connection per fixed tick.</param>
+    /// <param name="baselineRingDepth">The number of shared baseline snapshots retained per object (K, default 4).</param>
+    /// <param name="maxInScopePerConnection">The maximum number of in-scope objects tracked per connection in sparse tables (default 1024).</param>
+    public ReplicationManager(
+        ReplicationRole role,
+        NetComponentRegistry registry,
+        int maxNetEntities,
+        int maxLocalEntities,
+        int maxConnections,
+        int maxPacketsPerTick,
+        int baselineRingDepth,
+        int maxInScopePerConnection)
     {
         ArgumentNullException.ThrowIfNull(registry);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxNetEntities);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxLocalEntities);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxConnections);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxPacketsPerTick);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(baselineRingDepth);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxInScopePerConnection);
 
         Role = role;
         Registry = registry;
         _maxNetEntities = maxNetEntities;
         _maxConnections = maxConnections;
         MaxPacketsPerTick = maxPacketsPerTick;
+        BaselineRingDepth = baselineRingDepth;
+        MaxInScopePerConnection = maxInScopePerConnection;
+
+        // Keep per-connection sent rings compact when scaling to 1,000+ MMO connections.
+        _sentPacketRingSize = maxConnections > 64 ? 64 : 512;
+        _sentPacketRingMask = _sentPacketRingSize - 1;
+        _sentRecordRingCapacity = maxConnections > 64 ? 1024 : 32768;
+        _sentRecordRingMask = _sentRecordRingCapacity - 1;
 
         EntityMap = new NetEntityMap(maxNetEntities, maxLocalEntities);
-        _stores = registry.CreateRuntimeStores(maxNetEntities, maxConnections, SentRecordRingCapacity);
-        _sendBuffer = new byte[PacketBufferPool.SafePayloadBudget];
+        _stores = registry.CreateRuntimeStores(
+            maxNetEntities,
+            maxConnections,
+            _sentRecordRingCapacity,
+            baselineRingDepth,
+            maxInScopePerConnection);
 
         _netGenerations = new byte[maxNetEntities];
         _freeNetIndices = new int[maxNetEntities];
@@ -92,6 +160,19 @@ public sealed class ReplicationManager
         _activePosByNetIndex = new int[maxNetEntities];
         Array.Fill(_activePosByNetIndex, -1);
 
+        _pollFrequency = new int[maxNetEntities];
+        Array.Fill(_pollFrequency, 1);
+        _lastPolledTick = new uint[maxNetEntities];
+        _hasPolledOnce = new bool[maxNetEntities];
+        _interestPolicies = new NetInterestPolicy[maxNetEntities];
+        _entityOwners = new NetConnectionId[maxNetEntities];
+        _entityTeamMasks = new uint[maxNetEntities];
+        Array.Fill(_entityTeamMasks, uint.MaxValue);
+        _entityBasePriorities = new float[maxNetEntities];
+        Array.Fill(_entityBasePriorities, 1.0f);
+        _alwaysRelevantBuffer = new int[maxNetEntities];
+        _ownerOnlyBuffer = new int[maxNetEntities];
+
         for (int i = 0; i < maxNetEntities; i++)
         {
             _netGenerations[i] = 1;
@@ -100,43 +181,58 @@ public sealed class ReplicationManager
         _freeNetCount = maxNetEntities;
 
         int compCount = System.Math.Max(1, _stores.Length);
+        int maxPreparedPackets = System.Math.Clamp(maxPacketsPerTick, 1, maxConnections > 64 ? 2 : 32);
         _connections = new ConnectionState[maxConnections];
         for (int i = 0; i < maxConnections; i++)
         {
-            _connections[i] = new ConnectionState(maxNetEntities, compCount);
+            _connections[i] = new ConnectionState(
+                i,
+                maxInScopePerConnection,
+                compCount,
+                _sentPacketRingSize,
+                _sentRecordRingCapacity,
+                maxPreparedPackets);
         }
 
+        _activeConnectionSlots = new int[maxConnections];
         _clientDestroyedGen = new byte[maxNetEntities];
+        _clientDestroyedTick = new uint[maxNetEntities];
+
+        _parallelPollDelegate = ExecuteParallelPollRange;
+        _parallelWriteDelegate = ExecuteParallelWriteRange;
     }
 
-    /// <summary>
-    /// Gets whether this manager operates as a server or client.
-    /// </summary>
+    /// <summary>Gets whether this manager operates as a server or client.</summary>
     public ReplicationRole Role { get; }
 
-    /// <summary>
-    /// Gets the component registry used by this manager.
-    /// </summary>
+    /// <summary>Gets the component registry used by this manager.</summary>
     public NetComponentRegistry Registry { get; }
 
-    /// <summary>
-    /// Gets the O(1) bidirectional <see cref="NetEntityId"/> to <see cref="EntityId"/> mapping table.
-    /// </summary>
+    /// <summary>Gets the O(1) bidirectional <see cref="NetEntityId"/> to <see cref="EntityId"/> mapping table.</summary>
     public NetEntityMap EntityMap { get; }
 
-    /// <summary>
-    /// Gets or sets the maximum number of MTU-sized packets sent per connection during a single fixed tick.
-    /// </summary>
+    /// <summary>Gets the shared K-baseline ring depth per object.</summary>
+    public int BaselineRingDepth { get; }
+
+    /// <summary>Gets the maximum number of in-scope objects tracked per connection in sparse tables.</summary>
+    public int MaxInScopePerConnection { get; }
+
+    /// <summary>Gets or sets the maximum number of MTU-sized packets sent per connection during a single fixed tick.</summary>
     public int MaxPacketsPerTick { get; set; }
 
-    /// <summary>
-    /// Gets the number of currently replicated active entities on a server, or mapped entities on a client.
-    /// </summary>
+    /// <summary>Gets or sets the optional <see cref="SpatialInterestFilter"/> used to scope replicated objects per connection.</summary>
+    public SpatialInterestFilter? InterestFilter { get; set; }
+
+    /// <summary>Gets or sets the optional <see cref="NetPriorityAccumulator"/> used for prioritized, anti-starvation serialization.</summary>
+    public NetPriorityAccumulator? PriorityAccumulator { get; set; }
+
+    /// <summary>Gets or sets the optional <see cref="JobScheduler"/> used for parallel component polling and parallel per-connection writes.</summary>
+    public JobScheduler? JobScheduler { get; set; }
+
+    /// <summary>Gets the number of currently replicated active entities on a server, or mapped entities on a client.</summary>
     public int ReplicatedEntityCount => Role == ReplicationRole.Server ? _activeObjectCount : EntityMap.Count;
 
-    /// <summary>
-    /// Gets the number of currently active peer connections tracked by this manager.
-    /// </summary>
+    /// <summary>Gets the number of currently active peer connections tracked by this manager.</summary>
     public int ActiveConnectionCount
     {
         get
@@ -150,27 +246,35 @@ public sealed class ReplicationManager
         }
     }
 
-    /// <summary>
-    /// Gets the total number of packets transmitted by this manager.
-    /// </summary>
+    /// <summary>Gets the total number of packets transmitted by this manager.</summary>
     public long PacketsSent { get; private set; }
 
-    /// <summary>
-    /// Gets the total number of valid packets processed by this manager.
-    /// </summary>
+    /// <summary>Gets the total number of bytes transmitted across all packets by this manager.</summary>
+    public long TotalBytesSent { get; private set; }
+
+    /// <summary>Gets the total number of valid packets processed by this manager.</summary>
     public long PacketsReceived { get; private set; }
 
-    /// <summary>
-    /// Gets the total number of malformed or protocol-mismatched packets dropped by this manager.
-    /// </summary>
+    /// <summary>Gets the total number of malformed or protocol-mismatched packets dropped by this manager.</summary>
     public long PacketsDropped { get; private set; }
+
+    /// <summary>Gets the cumulative count of delta writes that fell back to the default-state baseline due to shared K-baseline ring eviction.</summary>
+    public long BaselineEvictionFallbackCount
+    {
+        get
+        {
+            long sum = 0;
+            for (int s = 0; s < _stores.Length; s++)
+            {
+                sum += _stores[s].BaselineEvictionFallbackCount;
+            }
+            return sum;
+        }
+    }
 
     /// <summary>
     /// Registers a server-side <see cref="EntityId"/> for replication and allocates a stable <see cref="NetEntityId"/>.
     /// </summary>
-    /// <param name="entityId">The live server-side entity identifier.</param>
-    /// <returns>The allocated <see cref="NetEntityId"/>.</returns>
-    /// <exception cref="InvalidOperationException">Called on a client manager or entity capacity is exhausted.</exception>
     public NetEntityId Replicate(EntityId entityId)
     {
         if (Role != ReplicationRole.Server)
@@ -188,7 +292,6 @@ public sealed class ReplicationManager
             return existing;
         }
 
-        // B4: If entityId.SlotIndex is still mapped to an older EntityId generation, stop replicating that stale net slot first.
         if (EntityMap.TryGetNetIdByEntitySlot(entityId.SlotIndex, out NetEntityId staleNetId, out EntityId staleEntity) &&
             staleEntity != entityId)
         {
@@ -216,28 +319,124 @@ public sealed class ReplicationManager
         _activePosByNetIndex[netIndex] = _activeObjectCount;
         _activeNetIndices[_activeObjectCount++] = netIndex;
 
+        _pollFrequency[netIndex] = 1;
+        _lastPolledTick[netIndex] = 0;
+        _hasPolledOnce[netIndex] = false;
+        _interestPolicies[netIndex] = InterestFilter is not null ? NetInterestPolicy.Spatial : NetInterestPolicy.AlwaysRelevant;
+        _entityOwners[netIndex] = NetConnectionId.Invalid;
+        _entityTeamMasks[netIndex] = uint.MaxValue;
+        _entityBasePriorities[netIndex] = 1.0f;
+
         for (int s = 0; s < _stores.Length; s++)
         {
             _stores[s].ClearEntity(netIndex, _maxConnections);
         }
 
-        for (int c = 0; c < _connections.Length; c++)
+        if (InterestFilter is null)
         {
-            ConnectionState conn = _connections[c];
-            if (!conn.Active) continue;
-            conn.ObjectState[netIndex] = ObjWaitOnCreateAck;
-            conn.ObjectInFlightCount[netIndex] = 0;
-            conn.SetAllComponentsDirty(netIndex, _stores);
+            for (int c = 0; c < _connections.Length; c++)
+            {
+                ConnectionState conn = _connections[c];
+                if (!conn.Active) continue;
+                if (conn.Objects.TryGetOrAdd(netIndex, conn.RelevantMarkFrame, ObjWaitOnCreateAck, out int denseIdx, out _))
+                {
+                    conn.Objects.ObjectState[denseIdx] = ObjWaitOnCreateAck;
+                    conn.Objects.ObjectInFlightCount[denseIdx] = 0;
+                    conn.Objects.SetAllComponentsDirty(denseIdx, _stores);
+                }
+            }
         }
 
         return netId;
     }
 
     /// <summary>
-    /// Stops replicating <paramref name="entityId"/> and schedules reliable destroy replication to all active connections.
-    /// The underlying <see cref="NetEntityId"/> slot is released only after every connection acknowledges destruction.
+    /// Configures the poll frequency class (in ticks between polls) for a replicated entity.
+    /// Use values greater than 1 (for example, 30) for static or low-frequency props.
     /// </summary>
-    /// <param name="entityId">The server-side entity identifier to stop replicating.</param>
+    public void SetPollFrequency(EntityId entityId, int pollIntervalTicks)
+    {
+        if (EntityMap.TryGetNetId(entityId, out NetEntityId netId))
+        {
+            SetPollFrequency(netId, pollIntervalTicks);
+        }
+    }
+
+    /// <summary>
+    /// Configures the poll frequency class (in ticks between polls) for <paramref name="netId"/>.
+    /// </summary>
+    public void SetPollFrequency(NetEntityId netId, int pollIntervalTicks)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pollIntervalTicks);
+        if (netId.IsValid && (uint)netId.Index < (uint)_maxNetEntities && _slotActive[netId.Index])
+        {
+            _pollFrequency[netId.Index] = pollIntervalTicks;
+        }
+    }
+
+    /// <summary>
+    /// Gets the configured poll interval in ticks for <paramref name="netId"/>.
+    /// </summary>
+    public int GetPollFrequency(NetEntityId netId)
+    {
+        if (netId.IsValid && (uint)netId.Index < (uint)_maxNetEntities && _slotActive[netId.Index])
+        {
+            return _pollFrequency[netId.Index];
+        }
+
+        return 1;
+    }
+
+    /// <summary>
+    /// Configures the interest policy, ownership, team visibility mask, and base replication priority for <paramref name="netId"/>.
+    /// </summary>
+    public void SetReplicationPolicy(
+        NetEntityId netId,
+        NetInterestPolicy policy,
+        NetConnectionId owner = default,
+        uint teamMask = uint.MaxValue,
+        float basePriority = 1.0f)
+    {
+        if (!netId.IsValid || (uint)netId.Index >= (uint)_maxNetEntities || !_slotActive[netId.Index])
+        {
+            return;
+        }
+
+        int idx = netId.Index;
+        _interestPolicies[idx] = policy;
+        _entityOwners[idx] = owner;
+        _entityTeamMasks[idx] = teamMask;
+        _entityBasePriorities[idx] = basePriority > 0f && float.IsFinite(basePriority) ? basePriority : 1.0f;
+    }
+
+    /// <summary>
+    /// Updates the spatial view parameters for <paramref name="connectionId"/> used by <see cref="InterestFilter"/> and <see cref="PriorityAccumulator"/>.
+    /// </summary>
+    public void SetConnectionView(NetConnectionId connectionId, in NetConnectionView view)
+    {
+        int slot = FindConnectionSlot(connectionId);
+        if (slot >= 0)
+        {
+            _connections[slot].View = view;
+        }
+    }
+
+    /// <summary>
+    /// Sets the per-send-tick bit budget for <paramref name="connectionId"/>. Pass 0 to use the full safe MTU payload budget.
+    /// </summary>
+    public void SetConnectionBitBudget(NetConnectionId connectionId, int bitsPerSendTick)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(bitsPerSendTick);
+        int slot = FindConnectionSlot(connectionId);
+        if (slot >= 0)
+        {
+            _connections[slot].BitBudgetPerTick = bitsPerSendTick;
+        }
+    }
+
+    /// <summary>
+    /// Stops replicating <paramref name="entityId"/> and schedules reliable destroy replication to all active connections.
+    /// </summary>
     public void StopReplicating(EntityId entityId)
     {
         if (Role != ReplicationRole.Server)
@@ -267,6 +466,9 @@ public sealed class ReplicationManager
 
         _slotPendingDestroy[netIndex] = true;
         EntityMap.Unbind(_slotNetIds[netIndex]);
+        InterestFilter?.Grid.Remove(netIndex);
+        InterestFilter?.ClearObject(netIndex);
+        PriorityAccumulator?.ClearObject(netIndex);
 
         bool anyWaiting = false;
         for (int c = 0; c < _connections.Length; c++)
@@ -274,24 +476,25 @@ public sealed class ReplicationManager
             ConnectionState conn = _connections[c];
             if (!conn.Active) continue;
 
-            byte state = conn.ObjectState[netIndex];
+            int denseIdx = conn.Objects.FindDenseIndex(netIndex);
+            if (denseIdx < 0) continue;
+
+            byte state = conn.Objects.ObjectState[denseIdx];
             if (state == ObjWaitOnCreateAck)
             {
-                if (conn.ObjectInFlightCount[netIndex] > 0)
+                if (conn.Objects.ObjectInFlightCount[denseIdx] > 0)
                 {
-                    // B3: Keep ObjectInFlightCount intact so OpDestroy waits until the in-flight OpCreate is acked or lost.
-                    conn.ObjectState[netIndex] = ObjWaitOnDestroyAck;
+                    conn.Objects.ObjectState[denseIdx] = ObjWaitOnDestroyAck;
                     anyWaiting = true;
                 }
                 else
                 {
-                    // Create was never transmitted to this connection.
-                    conn.ObjectState[netIndex] = ObjInvalid;
+                    conn.Objects.RemoveAtDense(denseIdx);
                 }
             }
             else if (state == ObjCreated)
             {
-                conn.ObjectState[netIndex] = ObjWaitOnDestroyAck;
+                conn.Objects.ObjectState[denseIdx] = ObjWaitOnDestroyAck;
                 anyWaiting = true;
             }
             else if (state == ObjWaitOnDestroyAck)
@@ -309,8 +512,6 @@ public sealed class ReplicationManager
     /// <summary>
     /// Polls all pending events from <paramref name="transport"/>, updating connection lifecycles, processing acknowledgments, and applying client snapshots into <paramref name="world"/>.
     /// </summary>
-    /// <param name="transport">The network transport to poll.</param>
-    /// <param name="world">The local <see cref="EntityWorld"/>.</param>
     public void ProcessTransportEvents(INetTransport transport, EntityWorld world)
     {
         ArgumentNullException.ThrowIfNull(transport);
@@ -342,21 +543,24 @@ public sealed class ReplicationManager
 
     /// <summary>
     /// Decodes a raw wire packet without throwing exceptions or allocating managed memory.
-    /// Intended for both runtime packet handling and direct fuzz testing.
     /// </summary>
-    /// <param name="payload">The raw packet bytes.</param>
-    /// <param name="world">Optional <see cref="EntityWorld"/> to apply decoded entity operations into; pass <see langword="null"/> for validation/fuzzing only.</param>
-    /// <returns><see langword="true"/> if the packet had a valid header, matching <see cref="NetComponentRegistry.ProtocolHash"/>, and well-formed payload; otherwise, <see langword="false"/>.</returns>
     public bool DecodePacket(ReadOnlySpan<byte> payload, EntityWorld? world = null)
     {
         return DecodePacketInternal(payload, world, connSlot: -1, out _);
     }
 
     /// <summary>
-    /// Executes one server-side SoA poll of all replicated entities against <paramref name="world"/>, quantizing components and marking per-connection dirty masks.
+    /// Executes one server-side SoA poll of all replicated entities against <paramref name="world"/> using an internal monotonic poll counter.
     /// </summary>
-    /// <param name="world">The authoritative server <see cref="EntityWorld"/>.</param>
     public void PollWorld(EntityWorld world)
+    {
+        PollWorld(world, new NetTick(++_internalPollTick));
+    }
+
+    /// <summary>
+    /// Executes one server-side SoA poll of all replicated entities against <paramref name="world"/> for <paramref name="tick"/>, honoring per-entity poll frequency classes and utilizing <see cref="JobScheduler"/> when configured.
+    /// </summary>
+    public void PollWorld(EntityWorld world, NetTick tick)
     {
         ArgumentNullException.ThrowIfNull(world);
         if (Role != ReplicationRole.Server)
@@ -364,7 +568,6 @@ public sealed class ReplicationManager
             return;
         }
 
-        int storeCount = _stores.Length;
         for (int i = _activeObjectCount - 1; i >= 0; i--)
         {
             int netIndex = _activeNetIndices[i];
@@ -378,33 +581,46 @@ public sealed class ReplicationManager
             if (!EntityMap.TryGetEntity(netId, out EntityId entityId) || !world.IsAlive(entityId))
             {
                 StopReplicatingNetIndex(netIndex);
-                continue;
             }
+        }
 
-            for (int s = 0; s < storeCount; s++)
+        int count = _activeObjectCount;
+        if (count == 0)
+        {
+            return;
+        }
+
+        // Resolve all ECS ComponentTable<T> references on the main thread before dispatching worker threads.
+        for (int s = 0; s < _stores.Length; s++)
+        {
+            _stores[s].PreparePoll(world);
+        }
+
+        _pollTickRef = tick;
+        try
+        {
+            JobScheduler? jobs = JobScheduler;
+            if (jobs is not null && count >= 512)
             {
-                if (_stores[s].PollEntity(world, entityId, netIndex, out ulong changedMask) && changedMask != 0UL)
-                {
-                    for (int c = 0; c < _connections.Length; c++)
-                    {
-                        ConnectionState conn = _connections[c];
-                        if (!conn.Active) continue;
-                        if (conn.ObjectState[netIndex] is ObjCreated or ObjWaitOnCreateAck)
-                        {
-                            conn.PendingDirtyMask[netIndex * storeCount + s] |= changedMask;
-                        }
-                    }
-                }
+                jobs.DispatchParallelFor(count, batchSize: 256, _parallelPollDelegate, adaptiveInlineThreshold: 512);
+            }
+            else
+            {
+                ExecuteParallelPollRange(0, count, 0);
+            }
+        }
+        finally
+        {
+            for (int s = 0; s < _stores.Length; s++)
+            {
+                _stores[s].EndPoll();
             }
         }
     }
 
     /// <summary>
-    /// Flushes replication work for <paramref name="tick"/>: on a server, polls <paramref name="world"/> and emits delta snapshot packets; on a client, emits acknowledgment packets.
+    /// Flushes replication work for <paramref name="tick"/>: on a server, polls <paramref name="world"/> and emits delta snapshot packets (optionally in parallel across connections via <see cref="JobScheduler"/>); on a client, emits acknowledgment packets.
     /// </summary>
-    /// <param name="world">The local <see cref="EntityWorld"/>.</param>
-    /// <param name="transport">The transport used to transmit packets.</param>
-    /// <param name="tick">The current authoritative simulation tick.</param>
     public void FlushTick(EntityWorld world, INetTransport transport, NetTick tick)
     {
         ArgumentNullException.ThrowIfNull(world);
@@ -412,12 +628,74 @@ public sealed class ReplicationManager
 
         if (Role == ReplicationRole.Server)
         {
-            PollWorld(world);
+            PollWorld(world, tick);
+
+            _alwaysRelevantCount = 0;
+            _ownerOnlyCount = 0;
+            if (InterestFilter is not null)
+            {
+                for (int i = 0; i < _activeObjectCount; i++)
+                {
+                    int netIndex = _activeNetIndices[i];
+                    if (_slotPendingDestroy[netIndex])
+                    {
+                        continue;
+                    }
+
+                    NetInterestPolicy policy = _interestPolicies[netIndex];
+                    if (policy == NetInterestPolicy.AlwaysRelevant)
+                    {
+                        _alwaysRelevantBuffer[_alwaysRelevantCount++] = netIndex;
+                    }
+                    else if (policy == NetInterestPolicy.OwnerOnly && _entityOwners[netIndex].IsValid)
+                    {
+                        _ownerOnlyBuffer[_ownerOnlyCount++] = netIndex;
+                    }
+                }
+            }
+
+            int activeConns = 0;
             for (int c = 0; c < _connections.Length; c++)
             {
-                ConnectionState conn = _connections[c];
-                if (!conn.Active) continue;
-                WriteServerPacketsForConnection(c, conn, transport, tick);
+                if (_connections[c].Active)
+                {
+                    _activeConnectionSlots[activeConns++] = c;
+                }
+            }
+
+            if (activeConns == 0)
+            {
+                return;
+            }
+
+            JobScheduler? jobs = JobScheduler;
+            if (jobs is not null && activeConns >= 2)
+            {
+                _parallelWriteTick = tick;
+                jobs.DispatchParallelFor(activeConns, batchSize: 16, _parallelWriteDelegate, adaptiveInlineThreshold: 2);
+
+                for (int i = 0; i < activeConns; i++)
+                {
+                    ConnectionState conn = _connections[_activeConnectionSlots[i]];
+                    for (int p = 0; p < conn.PreparedPacketCount; p++)
+                    {
+                        int len = conn.PreparedPacketLengths[p];
+                        if (len > 0 && transport.TrySend(conn.ConnectionId, NetChannelKind.Unreliable, conn.PreparedBuffers[p].AsSpan(0, len)))
+                        {
+                            PacketsSent++;
+                            TotalBytesSent += len;
+                        }
+                    }
+                    conn.PreparedPacketCount = 0;
+                }
+            }
+            else
+            {
+                for (int i = 0; i < activeConns; i++)
+                {
+                    int c = _activeConnectionSlots[i];
+                    WriteServerPacketsForConnection(c, _connections[c], transport, tick, deferSend: false);
+                }
             }
         }
         else
@@ -427,6 +705,69 @@ public sealed class ReplicationManager
             {
                 SendClientAckPacket(clientConn, transport, tick);
             }
+        }
+    }
+
+    private void ExecuteParallelPollRange(int start, int end, int workerIndex)
+    {
+        _ = workerIndex;
+        uint tickVal = _pollTickRef.Value;
+        int storeCount = _stores.Length;
+
+        for (int s = 0; s < storeCount; s++)
+        {
+            INetComponentStore store = _stores[s];
+            for (int i = start; i < end; i++)
+            {
+                int netIndex = _activeNetIndices[i];
+                if (_slotPendingDestroy[netIndex])
+                {
+                    continue;
+                }
+
+                int freq = _pollFrequency[netIndex];
+                if (freq > 1 && _hasPolledOnce[netIndex] && unchecked(tickVal - _lastPolledTick[netIndex]) < (uint)freq)
+                {
+                    continue;
+                }
+
+                NetEntityId netId = _slotNetIds[netIndex];
+                if (!EntityMap.TryGetEntity(netId, out EntityId entityId))
+                {
+                    continue;
+                }
+
+                store.PollEntityPrepared(entityId, netIndex, out _);
+            }
+        }
+
+        for (int i = start; i < end; i++)
+        {
+            int netIndex = _activeNetIndices[i];
+            if (_slotPendingDestroy[netIndex])
+            {
+                continue;
+            }
+
+            int freq = _pollFrequency[netIndex];
+            if (freq > 1 && _hasPolledOnce[netIndex] && unchecked(tickVal - _lastPolledTick[netIndex]) < (uint)freq)
+            {
+                continue;
+            }
+
+            _lastPolledTick[netIndex] = tickVal;
+            _hasPolledOnce[netIndex] = true;
+        }
+    }
+
+    private void ExecuteParallelWriteRange(int start, int end, int workerIndex)
+    {
+        _ = workerIndex;
+        NetTick tick = _parallelWriteTick;
+        for (int i = start; i < end; i++)
+        {
+            int c = _activeConnectionSlots[i];
+            WriteServerPacketsForConnection(c, _connections[c], transport: null, tick, deferSend: true);
         }
     }
 
@@ -460,18 +801,25 @@ public sealed class ReplicationManager
 
         for (int s = 0; s < _stores.Length; s++)
         {
-            _stores[s].ClearConnection(slot, _maxNetEntities);
+            _stores[s].ClearConnection(slot);
         }
 
-        if (Role == ReplicationRole.Server)
+        InterestFilter?.ClearConnection(slot);
+        PriorityAccumulator?.ClearConnection(slot);
+
+        if (Role == ReplicationRole.Server && InterestFilter is null)
         {
-            for (int i = 0; i < _activeObjectCount; i++)
+            int limit = System.Math.Min(_activeObjectCount, conn.Objects.Capacity);
+            for (int i = 0; i < limit; i++)
             {
                 int netIndex = _activeNetIndices[i];
                 if (_slotPendingDestroy[netIndex]) continue;
-                conn.ObjectState[netIndex] = ObjWaitOnCreateAck;
-                conn.ObjectInFlightCount[netIndex] = 0;
-                conn.SetAllComponentsDirty(netIndex, _stores);
+                if (conn.Objects.TryGetOrAdd(netIndex, conn.RelevantMarkFrame, ObjWaitOnCreateAck, out int denseIdx, out _))
+                {
+                    conn.Objects.ObjectState[denseIdx] = ObjWaitOnCreateAck;
+                    conn.Objects.ObjectInFlightCount[denseIdx] = 0;
+                    conn.Objects.SetAllComponentsDirty(denseIdx, _stores);
+                }
             }
         }
     }
@@ -484,8 +832,11 @@ public sealed class ReplicationManager
         _connections[slot].Clear();
         for (int s = 0; s < _stores.Length; s++)
         {
-            _stores[s].ClearConnection(slot, _maxNetEntities);
+            _stores[s].ClearConnection(slot);
         }
+
+        InterestFilter?.ClearConnection(slot);
+        PriorityAccumulator?.ClearConnection(slot);
 
         if (Role == ReplicationRole.Server)
         {
@@ -577,11 +928,16 @@ public sealed class ReplicationManager
                 {
                     if (world is not null)
                     {
-                        // B3: Record destroyed generation tombstone to reject any stale reordered create.
                         byte prevTomb = _clientDestroyedGen[netId.Index];
                         if (prevTomb == 0 || !IsGenerationAtOrBefore(netId.Generation, prevTomb))
                         {
                             _clientDestroyedGen[netId.Index] = netId.Generation;
+                            _clientDestroyedTick[netId.Index] = header.Tick;
+                        }
+                        else if (prevTomb == netId.Generation &&
+                                 new NetTick(header.Tick).IsNewerThan(new NetTick(_clientDestroyedTick[netId.Index])))
+                        {
+                            _clientDestroyedTick[netId.Index] = header.Tick;
                         }
 
                         if (EntityMap.TryGetEntity(netId, out EntityId existingLocal))
@@ -610,6 +966,16 @@ public sealed class ReplicationManager
                     byte tomb = _clientDestroyedGen[netId.Index];
                     bool rejectedByTombstone = tomb != 0 && IsGenerationAtOrBefore(netId.Generation, tomb);
 
+                    if (rejectedByTombstone &&
+                        isCreate &&
+                        netId.Generation == tomb &&
+                        new NetTick(header.Tick).IsNewerThan(new NetTick(_clientDestroyedTick[netId.Index])))
+                    {
+                        // Legitimate scope re-entry of a still-alive entity at a strictly newer server tick.
+                        rejectedByTombstone = false;
+                        _clientDestroyedGen[netId.Index] = 0;
+                    }
+
                     if (!rejectedByTombstone)
                     {
                         if (isCreate)
@@ -620,7 +986,6 @@ public sealed class ReplicationManager
                                 targetEntity = spawned.Id;
                                 EntityMap.TryBind(netId, targetEntity, out EntityId evictedByNetSlot, out EntityId evictedByEntitySlot);
 
-                                // B3: Despawn any stale local entity evicted from EntityMap so zero ghosts can ever remain.
                                 if (evictedByNetSlot.IsValid && evictedByNetSlot != targetEntity && world.IsAlive(evictedByNetSlot))
                                 {
                                     world.Despawn(evictedByNetSlot);
@@ -673,34 +1038,246 @@ public sealed class ReplicationManager
         return true;
     }
 
-    private void WriteServerPacketsForConnection(int connSlot, ConnectionState conn, INetTransport transport, NetTick tick)
+    private void WriteServerPacketsForConnection(
+        int connSlot,
+        ConnectionState conn,
+        INetTransport? transport,
+        NetTick tick,
+        bool deferSend)
     {
         ExpireTimedOutPackets(connSlot, conn, tick);
 
         int storeCount = _stores.Length;
-        int packetsWritten = 0;
-        int totalObjects = _activeObjectCount;
-        if (totalObjects == 0)
+        int totalActiveObjects = _activeObjectCount;
+        if (totalActiveObjects == 0 && conn.Objects.Count == 0)
         {
             return;
         }
 
+        SpatialInterestFilter? filter = InterestFilter;
+        NetPriorityAccumulator? prioritizer = PriorityAccumulator;
+
+        int candidateCount;
+        if (filter is not null)
+        {
+            uint markFrame = ++conn.RelevantMarkFrame;
+            if (markFrame == 0)
+            {
+                markFrame = ++conn.RelevantMarkFrame;
+            }
+
+            int rawCount = filter.GatherRelevantObjects(
+                connSlot,
+                in conn.View,
+                conn.ScratchRelevant,
+                _alwaysRelevantBuffer.AsSpan(0, _alwaysRelevantCount));
+
+            // B1: Enforce OwnerOnly and TeamMask policies on all gathered candidates.
+            candidateCount = 0;
+            for (int i = 0; i < rawCount; i++)
+            {
+                int netIndex = conn.ScratchRelevant[i];
+                if (!_slotActive[netIndex] || _slotPendingDestroy[netIndex])
+                {
+                    continue;
+                }
+
+                NetInterestPolicy policy = _interestPolicies[netIndex];
+                if (policy == NetInterestPolicy.OwnerOnly)
+                {
+                    if (!_entityOwners[netIndex].IsValid || _entityOwners[netIndex] != conn.ConnectionId)
+                    {
+                        continue;
+                    }
+                }
+                else if (policy == NetInterestPolicy.TeamMask)
+                {
+                    if ((conn.View.TeamMask & _entityTeamMasks[netIndex]) == 0u)
+                    {
+                        continue;
+                    }
+                }
+
+                conn.ScratchRelevant[candidateCount++] = netIndex;
+            }
+
+            // B1: Ensure OwnerOnly entities owned by this connection are included even outside spatial radius.
+            for (int i = 0; i < _ownerOnlyCount && candidateCount < conn.ScratchRelevant.Length; i++)
+            {
+                int netIndex = _ownerOnlyBuffer[i];
+                if (_entityOwners[netIndex] != conn.ConnectionId)
+                {
+                    continue;
+                }
+
+                bool alreadyPresent = false;
+                for (int j = 0; j < candidateCount; j++)
+                {
+                    if (conn.ScratchRelevant[j] == netIndex)
+                    {
+                        alreadyPresent = true;
+                        break;
+                    }
+                }
+
+                if (!alreadyPresent)
+                {
+                    conn.ScratchRelevant[candidateCount++] = netIndex;
+                }
+            }
+
+            // Stamp and add/sync all currently relevant objects.
+            for (int i = 0; i < candidateCount; i++)
+            {
+                int netIndex = conn.ScratchRelevant[i];
+                if (!conn.Objects.TryGetOrAdd(netIndex, markFrame, ObjWaitOnCreateAck, out int denseIdx, out bool added))
+                {
+                    continue;
+                }
+
+                conn.Objects.LastRelevantFrame[denseIdx] = markFrame;
+                if (added)
+                {
+                    conn.Objects.ObjectState[denseIdx] = ObjWaitOnCreateAck;
+                    conn.Objects.ObjectInFlightCount[denseIdx] = 0;
+                    conn.Objects.SetAllComponentsDirty(denseIdx, _stores);
+                }
+                else if (conn.Objects.ObjectState[denseIdx] == ObjWaitOnDestroyAck)
+                {
+                    if (conn.Objects.ObjectInFlightCount[denseIdx] == 0)
+                    {
+                        // Re-enter via OpCreate so a client that already processed a timed-out OpDestroy
+                        // cleanly respawns the entity (and a client that still has it safely updates it).
+                        conn.Objects.ObjectState[denseIdx] = ObjWaitOnCreateAck;
+                        conn.Objects.SetAllComponentsDirty(denseIdx, _stores);
+                    }
+                }
+                else
+                {
+                    SyncObjectDirtyFromStoreVersions(conn, denseIdx, netIndex, storeCount);
+                }
+            }
+
+            // B2: Transition out-of-scope tracked objects to ObjWaitOnDestroyAck (scope-exit destroy)
+            // and always include every ObjWaitOnDestroyAck entry in the write list so far-away clients ack OpDestroy.
+            for (int d = conn.Objects.Count - 1; d >= 0; d--)
+            {
+                int objNetIdx = conn.Objects.NetIndices[d];
+                byte st = conn.Objects.ObjectState[d];
+
+                if (conn.Objects.LastRelevantFrame[d] != markFrame)
+                {
+                    if (st == ObjWaitOnCreateAck)
+                    {
+                        if (conn.Objects.ObjectInFlightCount[d] == 0)
+                        {
+                            conn.Objects.RemoveAtDense(d);
+                            prioritizer?.Remove(connSlot, objNetIdx);
+                            continue;
+                        }
+
+                        conn.Objects.ObjectState[d] = ObjWaitOnDestroyAck;
+                        st = ObjWaitOnDestroyAck;
+                    }
+                    else if (st == ObjCreated)
+                    {
+                        conn.Objects.ObjectState[d] = ObjWaitOnDestroyAck;
+                        st = ObjWaitOnDestroyAck;
+                    }
+                }
+
+                if (st == ObjWaitOnDestroyAck && candidateCount < conn.ScratchRelevant.Length)
+                {
+                    conn.ScratchRelevant[candidateCount++] = objNetIdx;
+                }
+            }
+        }
+        else
+        {
+            candidateCount = conn.Objects.Count;
+            for (int i = 0; i < candidateCount; i++)
+            {
+                int netIndex = conn.Objects.NetIndices[i];
+                conn.ScratchRelevant[i] = netIndex;
+                SyncObjectDirtyFromStoreVersions(conn, i, netIndex, storeCount);
+            }
+        }
+
+        int effectiveBitBudget = conn.BitBudgetPerTick > 0
+            ? System.Math.Min(conn.BitBudgetPerTick, PacketBufferPool.SafePayloadBudget * 8)
+            : PacketBufferPool.SafePayloadBudget * 8;
+
+        int writeListCount;
+        int[] writeList;
+        if (prioritizer is not null && candidateCount > 0)
+        {
+            float viewX = conn.View.ViewX;
+            float viewZ = conn.View.ViewZ;
+            float viewRadiusSq = conn.View.ViewRadius * conn.View.ViewRadius;
+            int dirtyCount = 0;
+
+            for (int i = 0; i < candidateCount; i++)
+            {
+                int netIndex = conn.ScratchRelevant[i];
+                int denseIdx = conn.Objects.FindDenseIndex(netIndex);
+                if (denseIdx < 0 || !NeedsObjectWrite(conn, denseIdx, storeCount))
+                {
+                    continue;
+                }
+
+                float distSq = 0f;
+                if (filter is not null && filter.Grid.TryGetPosition(netIndex, out float ox, out float oz))
+                {
+                    float dx = ox - viewX;
+                    float dz = oz - viewZ;
+                    distSq = (dx * dx) + (dz * dz);
+                }
+
+                bool isDestroy = conn.Objects.ObjectState[denseIdx] == ObjWaitOnDestroyAck;
+                bool isOwner = _entityOwners[netIndex].IsValid && _entityOwners[netIndex] == conn.ConnectionId;
+                float basePrio = isDestroy ? 1000f : _entityBasePriorities[netIndex];
+                prioritizer.Accumulate(connSlot, netIndex, basePrio, isDestroy ? 0f : distSq, viewRadiusSq, isOwner);
+                conn.ScratchDirty[dirtyCount++] = netIndex;
+            }
+
+            int desiredK = System.Math.Min(dirtyCount, System.Math.Max(16, effectiveBitBudget / 48));
+            writeListCount = prioritizer.SelectTopK(connSlot, conn.ScratchDirty.AsSpan(0, dirtyCount), conn.ScratchSelected, desiredK);
+            writeList = conn.ScratchSelected;
+        }
+        else
+        {
+            writeListCount = candidateCount;
+            writeList = conn.ScratchRelevant;
+        }
+
+        if (writeListCount == 0)
+        {
+            return;
+        }
+
+        int maxPackets = deferSend
+            ? System.Math.Min(MaxPacketsPerTick, conn.PreparedBuffers.Length)
+            : MaxPacketsPerTick;
+
+        int packetsWritten = 0;
         int scannedTotal = 0;
-        while (packetsWritten < MaxPacketsPerTick && scannedTotal < totalObjects)
+        int cursor = prioritizer is not null ? 0 : (conn.ObjectCursor % writeListCount);
+        conn.PreparedPacketCount = 0;
+
+        while (packetsWritten < maxPackets && scannedTotal < writeListCount)
         {
             long nextPacketSeq = conn.NextPacketSeq;
             ushort seq = unchecked((ushort)nextPacketSeq);
-            int sentPacketSlot = (int)(nextPacketSeq & SentPacketRingMask);
+            int sentPacketSlot = (int)(nextPacketSeq & _sentPacketRingMask);
             if (conn.SentPackets[sentPacketSlot].Active)
             {
                 MarkPacketLost(connSlot, conn, ref conn.SentPackets[sentPacketSlot]);
             }
 
-            // B5: Force-expire oldest pending packets if free record capacity is insufficient so active records are NEVER overwritten.
-            while ((conn.SentRecordHead - conn.SentRecordTail) > SentRecordRingCapacity - MaxRecordsPerPacket &&
+            while ((conn.SentRecordHead - conn.SentRecordTail) > _sentRecordRingCapacity - MaxRecordsPerPacket &&
                    conn.OldestUnreclaimedPacketSeq < conn.NextPacketSeq)
             {
-                int oldestSlot = (int)(conn.OldestUnreclaimedPacketSeq & SentPacketRingMask);
+                int oldestSlot = (int)(conn.OldestUnreclaimedPacketSeq & _sentPacketRingMask);
                 if (conn.SentPackets[oldestSlot].Active)
                 {
                     MarkPacketLost(connSlot, conn, ref conn.SentPackets[oldestSlot]);
@@ -711,7 +1288,8 @@ public sealed class ReplicationManager
                 }
             }
 
-            var writer = new NetBitWriter(_sendBuffer);
+            byte[] packetBuf = deferSend ? conn.PreparedBuffers[packetsWritten] : conn.PreparedBuffers[0];
+            var writer = new NetBitWriter(packetBuf);
             var header = new NetPacketHeader(
                 Registry.ProtocolHash,
                 seq,
@@ -725,24 +1303,31 @@ public sealed class ReplicationManager
             int recordCount = 0;
             int maxObjectsInPacket = 0;
 
-            while (scannedTotal < totalObjects)
+            while (scannedTotal < writeListCount)
             {
-                if ((recordStart + recordCount - conn.SentRecordTail) >= SentRecordRingCapacity)
+                if ((recordStart + recordCount - conn.SentRecordTail) >= _sentRecordRingCapacity)
                 {
                     break;
                 }
 
-                if (conn.ObjectCursor >= totalObjects)
+                if (cursor >= writeListCount)
                 {
-                    conn.ObjectCursor = 0;
+                    cursor = 0;
                 }
 
-                int netIndex = _activeNetIndices[conn.ObjectCursor];
-                byte objState = conn.ObjectState[netIndex];
+                int netIndex = writeList[cursor];
+                int denseIdx = conn.Objects.FindDenseIndex(netIndex);
+                if (denseIdx < 0)
+                {
+                    cursor++;
+                    scannedTotal++;
+                    continue;
+                }
 
+                byte objState = conn.Objects.ObjectState[denseIdx];
                 if (objState == ObjInvalid)
                 {
-                    conn.ObjectCursor++;
+                    cursor++;
                     scannedTotal++;
                     continue;
                 }
@@ -750,10 +1335,11 @@ public sealed class ReplicationManager
                 bool needsWrite = false;
                 byte op = OpEnd;
                 ulong compMaskToSend = 0;
+                int maskBase = denseIdx * System.Math.Max(1, storeCount);
 
                 if (objState == ObjWaitOnCreateAck)
                 {
-                    if (conn.ObjectInFlightCount[netIndex] == 0)
+                    if (conn.Objects.ObjectInFlightCount[denseIdx] == 0)
                     {
                         needsWrite = true;
                         op = OpCreate;
@@ -762,8 +1348,7 @@ public sealed class ReplicationManager
                 }
                 else if (objState == ObjWaitOnDestroyAck)
                 {
-                    // B3 + B5: Never transmit OpDestroy while any prior packet (especially OpCreate) is still in flight.
-                    if (conn.ObjectInFlightCount[netIndex] == 0)
+                    if (conn.Objects.ObjectInFlightCount[denseIdx] == 0)
                     {
                         needsWrite = true;
                         op = OpDestroy;
@@ -773,7 +1358,7 @@ public sealed class ReplicationManager
                 {
                     for (int s = 0; s < storeCount; s++)
                     {
-                        if (conn.PendingDirtyMask[netIndex * storeCount + s] != 0UL)
+                        if (conn.Objects.PendingDirtyMask[maskBase + s] != 0UL)
                         {
                             compMaskToSend |= 1UL << s;
                         }
@@ -788,14 +1373,13 @@ public sealed class ReplicationManager
 
                 if (!needsWrite)
                 {
-                    conn.ObjectCursor++;
+                    cursor++;
                     scannedTotal++;
                     continue;
                 }
 
-                // Reserve 2 bits for OpEnd terminator when checking MTU budget.
                 NetBitWriterMark mark = writer.Mark();
-                int snapshotSlot = (int)((recordStart + recordCount) & SentRecordRingMask);
+                int snapshotSlot = (int)((recordStart + recordCount) & _sentRecordRingMask);
 
                 writer.WriteBits(op, 2);
                 writer.WriteUInt32(_slotNetIds[netIndex].RawValue);
@@ -812,7 +1396,7 @@ public sealed class ReplicationManager
                         if ((compMaskToSend & (1UL << s)) == 0) continue;
                         ulong changeMask = op == OpCreate
                             ? _stores[s].FullFieldMask
-                            : conn.PendingDirtyMask[netIndex * storeCount + s];
+                            : conn.Objects.PendingDirtyMask[maskBase + s];
                         ulong sentFieldMask = _stores[s].WriteComponent(
                             ref writer,
                             connSlot,
@@ -820,17 +1404,16 @@ public sealed class ReplicationManager
                             op == OpCreate,
                             changeMask,
                             snapshotSlot);
-                        conn.SentFieldMasks[snapshotSlot * storeCount + s] = sentFieldMask;
+                        conn.SentFieldMasks[(snapshotSlot * System.Math.Max(1, storeCount)) + s] = sentFieldMask;
                     }
                 }
 
-                if (writer.Overflowed || writer.RemainingBits < 2)
+                if (writer.Overflowed || writer.BitPosition + 2 > effectiveBitBudget || writer.RemainingBits < 2)
                 {
                     writer.Rewind(mark);
                     if (maxObjectsInPacket == 0)
                     {
-                        // Single object exceeded MTU; skip to avoid infinite loop.
-                        conn.ObjectCursor++;
+                        cursor++;
                         scannedTotal++;
                     }
                     break;
@@ -845,7 +1428,7 @@ public sealed class ReplicationManager
                     snapshotSlot);
                 recordCount++;
                 maxObjectsInPacket++;
-                conn.ObjectInFlightCount[netIndex]++;
+                conn.Objects.ObjectInFlightCount[denseIdx]++;
 
                 if (op is OpUpdate or OpCreate)
                 {
@@ -853,12 +1436,14 @@ public sealed class ReplicationManager
                     {
                         if ((compMaskToSend & (1UL << s)) != 0)
                         {
-                            conn.PendingDirtyMask[netIndex * storeCount + s] = 0UL;
+                            conn.Objects.PendingDirtyMask[maskBase + s] = 0UL;
                         }
                     }
                 }
 
-                conn.ObjectCursor++;
+                prioritizer?.ResetPriority(connSlot, netIndex);
+
+                cursor++;
                 scannedTotal++;
             }
 
@@ -880,19 +1465,83 @@ public sealed class ReplicationManager
                 recordStart: recordStart,
                 recordCount: recordCount);
 
-            if (transport.TrySend(conn.ConnectionId, NetChannelKind.Unreliable, _sendBuffer.AsSpan(0, byteLength)))
+            if (deferSend)
+            {
+                conn.PreparedPacketLengths[packetsWritten] = byteLength;
+                conn.PreparedPacketCount = packetsWritten + 1;
+            }
+            else if (transport is not null &&
+                     transport.TrySend(conn.ConnectionId, NetChannelKind.Unreliable, packetBuf.AsSpan(0, byteLength)))
             {
                 PacketsSent++;
+                TotalBytesSent += byteLength;
             }
 
             packetsWritten++;
+            if (conn.BitBudgetPerTick > 0)
+            {
+                break;
+            }
         }
+
+        if (prioritizer is null)
+        {
+            conn.ObjectCursor = cursor;
+        }
+    }
+
+    private void SyncObjectDirtyFromStoreVersions(ConnectionState conn, int denseIdx, int netIndex, int storeCount)
+    {
+        byte state = conn.Objects.ObjectState[denseIdx];
+        if (state is not (ObjCreated or ObjWaitOnCreateAck))
+        {
+            return;
+        }
+
+        int baseIdx = denseIdx * System.Math.Max(1, storeCount);
+        for (int s = 0; s < storeCount; s++)
+        {
+            uint storeVer = _stores[s].GetCurrentVersion(netIndex);
+            if (storeVer != conn.Objects.LastSeenVersion[baseIdx + s])
+            {
+                conn.Objects.LastSeenVersion[baseIdx + s] = storeVer;
+                ulong diff = _stores[s].ComputeMaskAgainstAckedBaseline(conn.SlotIndex, netIndex);
+                if (diff != 0UL || storeVer == 0u)
+                {
+                    conn.Objects.PendingDirtyMask[baseIdx + s] |= diff != 0UL ? diff : _stores[s].FullFieldMask;
+                }
+            }
+        }
+    }
+
+    private static bool NeedsObjectWrite(ConnectionState conn, int denseIdx, int storeCount)
+    {
+        byte state = conn.Objects.ObjectState[denseIdx];
+        if (state is ObjWaitOnCreateAck or ObjWaitOnDestroyAck)
+        {
+            return conn.Objects.ObjectInFlightCount[denseIdx] == 0;
+        }
+
+        if (state == ObjCreated)
+        {
+            int maskBase = denseIdx * System.Math.Max(1, storeCount);
+            for (int s = 0; s < storeCount; s++)
+            {
+                if (conn.Objects.PendingDirtyMask[maskBase + s] != 0UL)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private void SendClientAckPacket(ConnectionState conn, INetTransport transport, NetTick tick)
     {
         ushort seq = ++conn.LocalSequence;
-        var writer = new NetBitWriter(_sendBuffer);
+        byte[] buf = conn.PreparedBuffers[0];
+        var writer = new NetBitWriter(buf);
         var header = new NetPacketHeader(
             Registry.ProtocolHash,
             seq,
@@ -903,16 +1552,17 @@ public sealed class ReplicationManager
         header.Write(ref writer);
         int byteLength = writer.Flush();
 
-        if (transport.TrySend(conn.ConnectionId, NetChannelKind.Control, _sendBuffer.AsSpan(0, byteLength)))
+        if (transport.TrySend(conn.ConnectionId, NetChannelKind.Control, buf.AsSpan(0, byteLength)))
         {
             PacketsSent++;
+            TotalBytesSent += byteLength;
             conn.NeedsAckSend = false;
         }
     }
 
     private void ProcessServerAcks(int connSlot, ConnectionState conn, ushort ack, uint ackBits)
     {
-        for (int i = 0; i < SentPacketRingSize; i++)
+        for (int i = 0; i < _sentPacketRingSize; i++)
         {
             ref SentPacketRecord rec = ref conn.SentPackets[i];
             if (!rec.Active) continue;
@@ -931,7 +1581,7 @@ public sealed class ReplicationManager
 
     private void ExpireTimedOutPackets(int connSlot, ConnectionState conn, NetTick currentTick)
     {
-        for (int i = 0; i < SentPacketRingSize; i++)
+        for (int i = 0; i < _sentPacketRingSize; i++)
         {
             ref SentPacketRecord rec = ref conn.SentPackets[i];
             if (!rec.Active) continue;
@@ -947,10 +1597,11 @@ public sealed class ReplicationManager
     {
         rec.Active = false;
         int storeCount = _stores.Length;
+        int stride = System.Math.Max(1, storeCount);
 
         for (int r = 0; r < rec.RecordCount; r++)
         {
-            SentObjectRecord objRec = conn.SentRecords[(int)((rec.RecordStart + r) & SentRecordRingMask)];
+            SentObjectRecord objRec = conn.SentRecords[(int)((rec.RecordStart + r) & _sentRecordRingMask)];
             if (objRec.Sequence != rec.Sequence)
             {
                 continue;
@@ -962,16 +1613,23 @@ public sealed class ReplicationManager
                 continue;
             }
 
-            if (conn.ObjectInFlightCount[netIndex] > 0)
+            int denseIdx = conn.Objects.FindDenseIndex(netIndex);
+            if (denseIdx < 0)
             {
-                conn.ObjectInFlightCount[netIndex]--;
+                continue;
+            }
+
+            if (conn.Objects.ObjectInFlightCount[denseIdx] > 0)
+            {
+                conn.Objects.ObjectInFlightCount[denseIdx]--;
             }
 
             if (objRec.Op == OpDestroy)
             {
-                if (conn.ObjectState[netIndex] == ObjWaitOnDestroyAck)
+                if (conn.Objects.ObjectState[denseIdx] == ObjWaitOnDestroyAck)
                 {
-                    conn.ObjectState[netIndex] = ObjInvalid;
+                    conn.Objects.RemoveAtDense(denseIdx);
+                    PriorityAccumulator?.Remove(connSlot, netIndex);
                     if (_slotPendingDestroy[netIndex])
                     {
                         TryCompleteDestroy(netIndex);
@@ -980,17 +1638,16 @@ public sealed class ReplicationManager
                 continue;
             }
 
-            if (objRec.Op == OpCreate && conn.ObjectState[netIndex] == ObjWaitOnCreateAck)
+            if (objRec.Op == OpCreate && conn.Objects.ObjectState[denseIdx] == ObjWaitOnCreateAck)
             {
-                conn.ObjectState[netIndex] = ObjCreated;
+                conn.Objects.ObjectState[denseIdx] = ObjCreated;
             }
 
-            // B1: Merge ONLY the fields in SentFieldMask into the acked baseline (never overwrite un-sent fields).
             for (int s = 0; s < storeCount; s++)
             {
                 if ((objRec.ComponentMask & (1u << s)) != 0)
                 {
-                    ulong sentFieldMask = conn.SentFieldMasks[objRec.SnapshotSlot * storeCount + s];
+                    ulong sentFieldMask = conn.SentFieldMasks[(objRec.SnapshotSlot * stride) + s];
                     _stores[s].PromoteBaselineFromSent(connSlot, netIndex, objRec.SnapshotSlot, sentFieldMask);
                 }
             }
@@ -1001,12 +1658,14 @@ public sealed class ReplicationManager
 
     private void MarkPacketLost(int connSlot, ConnectionState conn, ref SentPacketRecord rec)
     {
+        _ = connSlot;
         rec.Active = false;
         int storeCount = _stores.Length;
+        int stride = System.Math.Max(1, storeCount);
 
         for (int r = 0; r < rec.RecordCount; r++)
         {
-            SentObjectRecord objRec = conn.SentRecords[(int)((rec.RecordStart + r) & SentRecordRingMask)];
+            SentObjectRecord objRec = conn.SentRecords[(int)((rec.RecordStart + r) & _sentRecordRingMask)];
             if (objRec.Sequence != rec.Sequence)
             {
                 continue;
@@ -1018,20 +1677,26 @@ public sealed class ReplicationManager
                 continue;
             }
 
-            if (conn.ObjectInFlightCount[netIndex] > 0)
+            int denseIdx = conn.Objects.FindDenseIndex(netIndex);
+            if (denseIdx < 0)
             {
-                conn.ObjectInFlightCount[netIndex]--;
+                continue;
             }
 
-            // B1: Iris-semantics partial-field loss recovery — OR exact SentFieldMask directly back into PendingDirtyMask.
-            if (objRec.Op == OpUpdate && conn.ObjectState[netIndex] == ObjCreated)
+            if (conn.Objects.ObjectInFlightCount[denseIdx] > 0)
             {
+                conn.Objects.ObjectInFlightCount[denseIdx]--;
+            }
+
+            if (objRec.Op == OpUpdate && conn.Objects.ObjectState[denseIdx] == ObjCreated)
+            {
+                int maskBase = denseIdx * stride;
                 for (int s = 0; s < storeCount; s++)
                 {
                     if ((objRec.ComponentMask & (1u << s)) != 0)
                     {
-                        conn.PendingDirtyMask[netIndex * storeCount + s] |=
-                            conn.SentFieldMasks[objRec.SnapshotSlot * storeCount + s];
+                        conn.Objects.PendingDirtyMask[maskBase + s] |=
+                            conn.SentFieldMasks[(objRec.SnapshotSlot * stride) + s];
                     }
                 }
             }
@@ -1040,11 +1705,11 @@ public sealed class ReplicationManager
         ReclaimSentRecordTail(conn);
     }
 
-    private static void ReclaimSentRecordTail(ConnectionState conn)
+    private void ReclaimSentRecordTail(ConnectionState conn)
     {
         while (conn.OldestUnreclaimedPacketSeq < conn.NextPacketSeq)
         {
-            int slot = (int)(conn.OldestUnreclaimedPacketSeq & SentPacketRingMask);
+            int slot = (int)(conn.OldestUnreclaimedPacketSeq & _sentPacketRingMask);
             if (conn.SentPackets[slot].Active)
             {
                 break;
@@ -1054,7 +1719,7 @@ public sealed class ReplicationManager
 
         if (conn.OldestUnreclaimedPacketSeq < conn.NextPacketSeq)
         {
-            int oldestSlot = (int)(conn.OldestUnreclaimedPacketSeq & SentPacketRingMask);
+            int oldestSlot = (int)(conn.OldestUnreclaimedPacketSeq & _sentPacketRingMask);
             conn.SentRecordTail = conn.SentPackets[oldestSlot].RecordStart;
         }
         else
@@ -1078,7 +1743,6 @@ public sealed class ReplicationManager
             return true;
         }
 
-        // Generations cycle 1..255 (skipping 0); forward distance 1..127 is newer, >=128 is older.
         int forwardDist = candidate >= tombstone
             ? candidate - tombstone
             : (255 - tombstone) + candidate;
@@ -1089,7 +1753,10 @@ public sealed class ReplicationManager
     {
         for (int c = 0; c < _connections.Length; c++)
         {
-            if (_connections[c].Active && _connections[c].ObjectState[netIndex] != ObjInvalid)
+            ConnectionState conn = _connections[c];
+            if (!conn.Active) continue;
+            int denseIdx = conn.Objects.FindDenseIndex(netIndex);
+            if (denseIdx >= 0 && conn.Objects.ObjectState[denseIdx] != ObjInvalid)
             {
                 return;
             }
@@ -1123,6 +1790,10 @@ public sealed class ReplicationManager
         {
             _stores[s].ClearEntity(netIndex, _maxConnections);
         }
+
+        InterestFilter?.Grid.Remove(netIndex);
+        InterestFilter?.ClearObject(netIndex);
+        PriorityAccumulator?.ClearObject(netIndex);
 
         byte nextGen = unchecked((byte)(_netGenerations[netIndex] + 1));
         if (nextGen == 0) nextGen = 1;
@@ -1200,8 +1871,12 @@ public sealed class ReplicationManager
 
     private sealed class ConnectionState
     {
+        public readonly int SlotIndex;
         public bool Active;
         public NetConnectionId ConnectionId;
+        public NetConnectionView View;
+        public uint RelevantMarkFrame;
+        public int BitBudgetPerTick;
         public ushort LocalSequence;
         public long NextPacketSeq = 1;
         public long OldestUnreclaimedPacketSeq = 1;
@@ -1212,22 +1887,40 @@ public sealed class ReplicationManager
         public int ObjectCursor;
         public long SentRecordHead;
         public long SentRecordTail;
+        public int PreparedPacketCount;
 
-        public readonly byte[] ObjectState;
-        public readonly int[] ObjectInFlightCount;
-        public readonly ulong[] PendingDirtyMask;
+        public readonly SparseConnectionObjectTable Objects;
         public readonly SentPacketRecord[] SentPackets;
         public readonly SentObjectRecord[] SentRecords;
         public readonly ulong[] SentFieldMasks;
+        public readonly int[] ScratchRelevant;
+        public readonly int[] ScratchDirty;
+        public readonly int[] ScratchSelected;
+        public readonly byte[][] PreparedBuffers;
+        public readonly int[] PreparedPacketLengths;
 
-        public ConnectionState(int maxNetEntities, int componentCount)
+        public ConnectionState(
+            int slotIndex,
+            int maxInScope,
+            int componentCount,
+            int sentPacketRingSize,
+            int sentRecordRingCapacity,
+            int maxPreparedPackets)
         {
-            ObjectState = new byte[maxNetEntities];
-            ObjectInFlightCount = new int[maxNetEntities];
-            PendingDirtyMask = new ulong[maxNetEntities * componentCount];
-            SentPackets = new SentPacketRecord[SentPacketRingSize];
-            SentRecords = new SentObjectRecord[SentRecordRingCapacity];
-            SentFieldMasks = new ulong[SentRecordRingCapacity * componentCount];
+            SlotIndex = slotIndex;
+            Objects = new SparseConnectionObjectTable(maxInScope, componentCount);
+            SentPackets = new SentPacketRecord[sentPacketRingSize];
+            SentRecords = new SentObjectRecord[sentRecordRingCapacity];
+            SentFieldMasks = new ulong[sentRecordRingCapacity * componentCount];
+            ScratchRelevant = new int[maxInScope];
+            ScratchDirty = new int[maxInScope];
+            ScratchSelected = new int[maxInScope];
+            PreparedBuffers = new byte[maxPreparedPackets][];
+            PreparedPacketLengths = new int[maxPreparedPackets];
+            for (int i = 0; i < maxPreparedPackets; i++)
+            {
+                PreparedBuffers[i] = new byte[PacketBufferPool.SafePayloadBudget];
+            }
         }
 
         public void Reset(NetConnectionId connectionId)
@@ -1235,12 +1928,15 @@ public sealed class ReplicationManager
             Clear();
             Active = true;
             ConnectionId = connectionId;
+            View = new NetConnectionView(connectionId, 0f, 0f, 256f);
         }
 
         public void Clear()
         {
             Active = false;
             ConnectionId = NetConnectionId.Invalid;
+            View = default;
+            BitBudgetPerTick = 0;
             LocalSequence = 0;
             NextPacketSeq = 1;
             OldestUnreclaimedPacketSeq = 1;
@@ -1251,23 +1947,12 @@ public sealed class ReplicationManager
             ObjectCursor = 0;
             SentRecordHead = 0;
             SentRecordTail = 0;
+            PreparedPacketCount = 0;
 
-            Array.Clear(ObjectState, 0, ObjectState.Length);
-            Array.Clear(ObjectInFlightCount, 0, ObjectInFlightCount.Length);
-            Array.Clear(PendingDirtyMask, 0, PendingDirtyMask.Length);
+            Objects.Clear();
             Array.Clear(SentPackets, 0, SentPackets.Length);
             Array.Clear(SentRecords, 0, SentRecords.Length);
             Array.Clear(SentFieldMasks, 0, SentFieldMasks.Length);
-        }
-
-        public void SetAllComponentsDirty(int netIndex, INetComponentStore[] stores)
-        {
-            int count = stores.Length;
-            int baseIdx = netIndex * count;
-            for (int s = 0; s < count; s++)
-            {
-                PendingDirtyMask[baseIdx + s] = stores[s].FullFieldMask;
-            }
         }
     }
 }
