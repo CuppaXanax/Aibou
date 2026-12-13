@@ -321,6 +321,11 @@ Aibou.Content.Importers.IAssetImporter
 Aibou.Content.Importers.IAssetImporter.CanImport(string! uri) -> bool
 Aibou.Content.Importers.IAssetImporter.ImportModelAsync(string! uri, System.IO.Stream! stream, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Content.Importers.AibouModelPackage!>!
 Aibou.Content.Importers.IAssetImporter.Name.get -> string!
+Aibou.Content.Importers.PmxAssetImporter
+Aibou.Content.Importers.PmxAssetImporter.CanImport(string! uri) -> bool
+Aibou.Content.Importers.PmxAssetImporter.ImportModelAsync(string! uri, System.IO.Stream! stream, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Content.Importers.AibouModelPackage!>!
+Aibou.Content.Importers.PmxAssetImporter.Name.get -> string!
+Aibou.Content.Importers.PmxAssetImporter.PmxAssetImporter() -> void
 Aibou.Content.Importers.SampleAssetGenerator
 Aibou.Content.Materials.MaterialAssetDto
 Aibou.Content.Materials.MaterialAssetDto.AlphaCutoff.get -> float
@@ -491,6 +496,7 @@ const Aibou.Content.Assets.MaterialParameterNames.MetalRough = "metalRough" -> s
 const Aibou.Content.Assets.MaterialParameterNames.Normal = "normal" -> string!
 const Aibou.Content.Assets.MaterialParameterNames.NormalScale = "normalScale" -> string!
 const Aibou.Content.Assets.MaterialParameterNames.OcclusionStrength = "occlusionStrength" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.OutlineColor = "outlineColor" -> string!
 const Aibou.Content.Assets.MaterialParameterNames.OutlineWidth = "outlineWidth" -> string!
 const Aibou.Content.Assets.MaterialParameterNames.Ramp = "ramp" -> string!
 const Aibou.Content.Assets.MaterialParameterNames.RimColor = "rimColor" -> string!

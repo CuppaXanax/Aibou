@@ -8,7 +8,15 @@ namespace Aibou.Physics;
 public readonly struct ColliderShape3D
 {
     /// <summary>Specifies kind values.</summary>
-    public enum Kind : byte { Box = 0, Sphere = 1, Capsule = 2 }
+    public enum Kind : byte
+    {
+        /// <summary>Axis-aligned box shape.</summary>
+        Box = 0,
+        /// <summary>Spherical shape.</summary>
+        Sphere = 1,
+        /// <summary>Capsule shape.</summary>
+        Capsule = 2
+    }
 
     /// <summary>The shape kind.</summary>
     public readonly Kind ShapeKind;

@@ -171,6 +171,11 @@ public sealed class MaterialRegistry
         var renderState = RenderStateKey.Create(cullMode, blendMode, depthMode);
 
         var instance = new MaterialInstance(template, features, renderState);
+        if (material.Vectors.TryGetValue(MaterialParameterNames.OutlineColor, out Vector4 outlineColor) &&
+            outlineColor.W > 0f)
+        {
+            instance.OutlineColor = new Vector3(outlineColor.X, outlineColor.Y, outlineColor.Z);
+        }
         Vector4 emissive = material.GetVector(MaterialParameterNames.Emissive);
         float emissiveStrength = material.GetScalar(MaterialParameterNames.EmissiveStrength, 1f);
         float custom0 = material.GetScalar(MaterialParameterNames.Custom0);

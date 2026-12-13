@@ -58,6 +58,10 @@ public static class MaterialParameterNames
     /// </summary>
     public const string OutlineWidth = "outlineWidth";
     /// <summary>
+    /// Outline ink color.
+    /// </summary>
+    public const string OutlineColor = "outlineColor";
+    /// <summary>
     /// Normal map texture.
     /// </summary>
     public const string Normal = "normal";
