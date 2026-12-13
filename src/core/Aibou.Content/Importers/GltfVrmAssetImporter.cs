@@ -351,7 +351,15 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
             if (mtoon.TryGetProperty("parametricRimColorFactor", out var rcf) && rcf.GetArrayLength() >= 3)
                 rimColor = new Vector3(rcf[0].GetSingle(), rcf[1].GetSingle(), rcf[2].GetSingle());
             if (mtoon.TryGetProperty("parametricRimFresnelPowerFactor", out var rpf)) rimPower = rpf.GetSingle();
-            if (mtoon.TryGetProperty("outlineWidthFactor", out var owf)) outlineWidth = owf.GetSingle();
+            string? outlineMode = mtoon.TryGetProperty("outlineWidthMode", out var owm) ? owm.GetString() : null;
+            if (!string.Equals(outlineMode, "none", StringComparison.OrdinalIgnoreCase) &&
+                mtoon.TryGetProperty("outlineWidthFactor", out var owf))
+            {
+                float rawWidth = owf.GetSingle();
+                outlineWidth = string.Equals(outlineMode, "screenCoordinates", StringComparison.OrdinalIgnoreCase)
+                    ? rawWidth * 0.005f
+                    : rawWidth;
+            }
         }
 
         return new AibouMaterial
