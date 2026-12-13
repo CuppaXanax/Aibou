@@ -1,12 +1,13 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Aibou.World;
 
-namespace Aibou.Samples.WebDemo;
+namespace Aibou.Samples.Shared;
 
 /// <summary>
 /// Animates a 3D swarm of Structure-of-Arrays entities in <see cref="EntityWorld"/> across selectable Wave, Vortex, and Galaxy formations.
 /// </summary>
-internal sealed class SwarmSimulationSystem : IWorldSystem
+public sealed class SwarmSimulationSystem : IWorldSystem
 {
     public const int GridSide = 32;
     public const int EntityCount = GridSide * GridSide; // 1,024 live ECS entities
@@ -35,6 +36,33 @@ internal sealed class SwarmSimulationSystem : IWorldSystem
         if (!Paused)
             _time += MathF.Min(deltaTime, 0.05f);
         UpdateTransforms(world);
+    }
+
+    /// <summary>
+    /// Packs world matrices and procedural RGBA colors for all swarm entities into a flat float buffer (20 floats per instance).
+    /// </summary>
+    public int WriteInstanceData(EntityWorld world, float elapsedSeconds, Span<float> destination)
+    {
+        world.Transforms.PropagateWorldMatrices();
+        var transforms = world.Transforms;
+        int count = _entities.Length;
+
+        for (int i = 0; i < count; i++)
+        {
+            Matrix4x4 m = transforms.GetWorldMatrix(_entities[i].SlotIndex);
+            int dst = i * 20;
+            MemoryMarshal.Cast<Matrix4x4, float>(MemoryMarshal.CreateReadOnlySpan(ref m, 1))
+                .CopyTo(destination.Slice(dst, 16));
+
+            float h = ((float)(i % GridSide) / GridSide + elapsedSeconds * 0.06f) % 1.0f;
+            float v = (float)(i / GridSide) / GridSide;
+            destination[dst + 16] = 0.45f + 0.50f * MathF.Sin(h * 6.2831f + 0.0f);
+            destination[dst + 17] = 0.45f + 0.50f * MathF.Sin(h * 6.2831f + 2.094f);
+            destination[dst + 18] = 0.55f + 0.40f * MathF.Sin(v * 6.2831f + 4.188f);
+            destination[dst + 19] = 1.0f;
+        }
+
+        return count;
     }
 
     private void UpdateTransforms(EntityWorld world)

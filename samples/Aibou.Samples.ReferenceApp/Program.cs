@@ -12,6 +12,7 @@ using Aibou.Rendering;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
+using Aibou.Samples.Shared;
 using Aibou.World;
 using Aibou.World.Components;
 
@@ -252,12 +253,8 @@ public static class Program
         // Bind D3D12 swapchain to the platform window HWND
         rhi.ConfigureSwapChain(platform.Window.NativeHandle, platform.Window.Width, platform.Window.Height);
 
-        // Spawn camera & directional light entities using pure ECS data components
-        var camera = world.Spawn("MainCamera");
-        camera.Set(CameraData.CreatePrimary());
-
-        var sun = world.Spawn("SunLight");
-        sun.Set(DirectionalLightData.CreateDefault());
+        // Spawn camera & directional light entities using shared cross-platform scene setup
+        var camera = SampleSceneSetup.SpawnDefaultCameraAndSun(world);
 
         Console.WriteLine($"Launching live D3D12 window on {rhi.Capabilities.AdapterName} (DPI={platform.Window.DpiScale:F2}x)...");
         Console.WriteLine($"Loading VRM asynchronously: {vrmPath}");
@@ -334,10 +331,7 @@ public static class Program
                 }
             }
 
-            camera.Position = center + new Vector3(
-                MathF.Sin(yaw) * MathF.Cos(pitch) * dist,
-                MathF.Sin(pitch) * dist,
-                MathF.Cos(yaw) * MathF.Cos(pitch) * dist);
+            camera.Position = SampleSceneSetup.ComputeOrbitCameraPosition(center, yaw, pitch, dist);
             camera.GetRef<CameraData>().LookAtTarget = center + new Vector3(0, radius * 0.08f, 0);
 
             host.Tick(dt);

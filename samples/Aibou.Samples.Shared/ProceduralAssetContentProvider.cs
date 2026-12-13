@@ -1,7 +1,7 @@
 using Aibou.Content;
 using Aibou.Content.Importers;
 
-namespace Aibou.Samples.ReferenceApp;
+namespace Aibou.Samples.Shared;
 
 /// <summary>
 /// Provides an application-defined <see cref="IContentProvider"/> that serves procedurally generated glTF 2.0 assets asynchronously.

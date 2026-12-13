@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Aibou.Samples.Shared</AssemblyName>
+    <RootNamespace>Aibou.Samples.Shared</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\core\Aibou.Core\Aibou.Core.csproj" />
+    <ProjectReference Include="..\..\src\core\Aibou.Content\Aibou.Content.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.Rhi\Aibou.Rhi.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.Rendering\Aibou.Rendering.csproj" />
+    <ProjectReference Include="..\..\src\world\Aibou.World\Aibou.World.csproj" />
+    <ProjectReference Include="..\..\src\world\Aibou.Physics\Aibou.Physics.csproj" />
+  </ItemGroup>
+</Project>

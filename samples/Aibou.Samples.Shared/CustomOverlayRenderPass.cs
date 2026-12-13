@@ -1,7 +1,7 @@
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rhi;
 
-namespace Aibou.Samples.ReferenceApp;
+namespace Aibou.Samples.Shared;
 
 /// <summary>
 /// Demonstrates an application-defined <see cref="IRenderPass"/> executed during <see cref="RenderPassStage.Overlay"/>.
