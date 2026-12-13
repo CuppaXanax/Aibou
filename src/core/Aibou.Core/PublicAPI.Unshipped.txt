@@ -1,4 +1,27 @@
 #nullable enable
+Aibou.Core.Accessibility.AccessibilitySettings
+Aibou.Core.Accessibility.AccessibilitySettings.AccessibilitySettings() -> void
+Aibou.Core.Accessibility.AccessibilitySettings.ColorBlindMode.get -> Aibou.Core.Accessibility.ColorBlindMode
+Aibou.Core.Accessibility.AccessibilitySettings.ColorBlindMode.set -> void
+Aibou.Core.Accessibility.AccessibilitySettings.ColorBlindStrength.get -> float
+Aibou.Core.Accessibility.AccessibilitySettings.ColorBlindStrength.set -> void
+Aibou.Core.Accessibility.AccessibilitySettings.EffectiveMotionScale.get -> float
+Aibou.Core.Accessibility.AccessibilitySettings.HighContrast.get -> bool
+Aibou.Core.Accessibility.AccessibilitySettings.HighContrast.set -> void
+Aibou.Core.Accessibility.AccessibilitySettings.MotionScale.get -> float
+Aibou.Core.Accessibility.AccessibilitySettings.MotionScale.set -> void
+Aibou.Core.Accessibility.AccessibilitySettings.ReducedMotion.get -> bool
+Aibou.Core.Accessibility.AccessibilitySettings.ReducedMotion.set -> void
+Aibou.Core.Accessibility.AccessibilitySettings.SubtitleScale.get -> float
+Aibou.Core.Accessibility.AccessibilitySettings.SubtitleScale.set -> void
+Aibou.Core.Accessibility.ColorBlindMode
+Aibou.Core.Accessibility.ColorBlindMode.DeuteranopiaCorrection = 2 -> Aibou.Core.Accessibility.ColorBlindMode
+Aibou.Core.Accessibility.ColorBlindMode.DeuteranopiaSimulation = 5 -> Aibou.Core.Accessibility.ColorBlindMode
+Aibou.Core.Accessibility.ColorBlindMode.None = 0 -> Aibou.Core.Accessibility.ColorBlindMode
+Aibou.Core.Accessibility.ColorBlindMode.ProtanopiaCorrection = 1 -> Aibou.Core.Accessibility.ColorBlindMode
+Aibou.Core.Accessibility.ColorBlindMode.ProtanopiaSimulation = 4 -> Aibou.Core.Accessibility.ColorBlindMode
+Aibou.Core.Accessibility.ColorBlindMode.TritanopiaCorrection = 3 -> Aibou.Core.Accessibility.ColorBlindMode
+Aibou.Core.Accessibility.ColorBlindMode.TritanopiaSimulation = 6 -> Aibou.Core.Accessibility.ColorBlindMode
 Aibou.Core.Diagnostics.FrameProfiler
 Aibou.Core.Diagnostics.FrameProfiler.ComputeSummary(int warmupFramesToSkip = 10) -> Aibou.Core.Diagnostics.ProfilerSummary
 Aibou.Core.Diagnostics.FrameProfiler.FrameProfiler(int capacity = 4096) -> void
@@ -117,6 +140,28 @@ Aibou.Core.Jobs.JobScheduler.JobScheduler(int? workerCount = null) -> void
 Aibou.Core.Jobs.JobScheduler.LastDispatchAllocatedBytes.get -> long
 Aibou.Core.Jobs.JobScheduler.TotalConcurrency.get -> int
 Aibou.Core.Jobs.JobScheduler.WorkerCount.get -> int
+Aibou.Core.Localization.ILocalizationService
+Aibou.Core.Localization.ILocalizationService.CultureChanged -> System.Action<System.Globalization.CultureInfo!>?
+Aibou.Core.Localization.ILocalizationService.CurrentCulture.get -> System.Globalization.CultureInfo!
+Aibou.Core.Localization.ILocalizationService.CurrentCulture.set -> void
+Aibou.Core.Localization.ILocalizationService.Format(string! key, params System.ReadOnlySpan<object?> args) -> string!
+Aibou.Core.Localization.ILocalizationService.Get(string! key) -> string!
+Aibou.Core.Localization.ILocalizationService.RegisterTable(Aibou.Core.Localization.StringTable! table) -> void
+Aibou.Core.Localization.ILocalizationService.TryGet(string! key, out string! value) -> bool
+Aibou.Core.Localization.LocalizationService
+Aibou.Core.Localization.LocalizationService.CultureChanged -> System.Action<System.Globalization.CultureInfo!>?
+Aibou.Core.Localization.LocalizationService.CurrentCulture.get -> System.Globalization.CultureInfo!
+Aibou.Core.Localization.LocalizationService.CurrentCulture.set -> void
+Aibou.Core.Localization.LocalizationService.Format(string! key, params System.ReadOnlySpan<object?> args) -> string!
+Aibou.Core.Localization.LocalizationService.Get(string! key) -> string!
+Aibou.Core.Localization.LocalizationService.LocalizationService(System.Globalization.CultureInfo? initialCulture = null, string! fallbackCultureName = "en") -> void
+Aibou.Core.Localization.LocalizationService.RegisterTable(Aibou.Core.Localization.StringTable! table) -> void
+Aibou.Core.Localization.LocalizationService.TryGet(string! key, out string! value) -> bool
+Aibou.Core.Localization.StringTable
+Aibou.Core.Localization.StringTable.CultureName.get -> string!
+Aibou.Core.Localization.StringTable.Entries.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Aibou.Core.Localization.StringTable.StringTable(string! cultureName, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! entries) -> void
+Aibou.Core.Localization.StringTable.TryGet(string! key, out string! value) -> bool
 Aibou.Core.Memory.FixedRingQueue<T>
 Aibou.Core.Memory.FixedRingQueue<T>.Capacity.get -> int
 Aibou.Core.Memory.FixedRingQueue<T>.Clear() -> void

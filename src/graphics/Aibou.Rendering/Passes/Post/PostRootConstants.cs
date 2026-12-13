@@ -46,10 +46,10 @@ internal struct PostRootConstants
 
     /// <summary>Temporal interlace field parity source.</summary>
     public uint FrameIndex;
-    /// <summary>Constant buffer padding.</summary>
-    public uint Padding0;
-    /// <summary>Constant buffer padding.</summary>
-    public uint Padding1;
+    /// <summary>Color-vision deficiency filter mode (<see cref="Aibou.Core.Accessibility.ColorBlindMode"/>).</summary>
+    public uint ColorBlindMode;
+    /// <summary>Color-vision deficiency filter strength, from zero to one.</summary>
+    public float ColorBlindStrength;
     /// <summary>Constant buffer padding.</summary>
     public uint Padding2;
 }

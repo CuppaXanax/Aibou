@@ -468,6 +468,8 @@ Aibou.Rendering.RenderScene.FogEnd -> float
 Aibou.Rendering.RenderScene.FogStart -> float
 Aibou.Rendering.RenderScene.GetInstancesSpan() -> System.Span<Aibou.Rendering.RenderInstance>
 Aibou.Rendering.RenderScene.GiVolume -> Aibou.Rendering.Lighting.IrradianceVolumeDesc
+Aibou.Rendering.RenderScene.ColorBlindMode -> Aibou.Core.Accessibility.ColorBlindMode
+Aibou.Rendering.RenderScene.ColorBlindStrength -> float
 Aibou.Rendering.RenderScene.OutputEncoding -> Aibou.Rendering.OutputEncoding
 Aibou.Rendering.RenderScene.PointLightCount -> int
 Aibou.Rendering.RenderScene.PreserveMainDepthStencil -> bool

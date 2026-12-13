@@ -82,6 +82,11 @@ internal static partial class PostProcessShader
             }
         }
 
+        if (Constants.ColorBlindMode != 0u && Constants.ColorBlindStrength > 0.001f)
+        {
+            mapped = ApplyColorBlindFilter(mapped, Constants.ColorBlindMode, ShaderMath.Saturate(Constants.ColorBlindStrength));
+        }
+
         Float3 output = Constants.OutputEncoding == 0u ? LinearToSrgb(mapped) : ShaderMath.Saturate(mapped);
         if ((Constants.Flags & 1u) == 0u && Constants.OutputEncoding == 0u &&
             Constants.ColorGradingLutIndex != uint.MaxValue && Constants.ColorGradingLutIntensity > 0.0f)
@@ -152,6 +157,10 @@ internal static partial class PostProcessShader
             Float2 centered = uv - 0.5f;
             mapped *= ShaderMath.Saturate(1.0f - ShaderMath.Dot(centered, centered) * Constants.VignetteStrength);
         }
+        if (Constants.ColorBlindMode != 0u && Constants.ColorBlindStrength > 0.001f)
+        {
+            mapped = ApplyColorBlindFilter(mapped, Constants.ColorBlindMode, ShaderMath.Saturate(Constants.ColorBlindStrength));
+        }
         Float3 display = Constants.OutputEncoding == 0u ? LinearToSrgb(mapped) : ShaderMath.Saturate(mapped);
         if (Constants.OutputEncoding == 0u && Constants.ColorGradingLutIndex != uint.MaxValue && Constants.ColorGradingLutIntensity > 0.0f)
             display = ShaderMath.Lerp(display, SampleColorGradingLut(display), ShaderMath.Saturate(Constants.ColorGradingLutIntensity));
@@ -208,6 +217,48 @@ internal static partial class PostProcessShader
         return ShaderMath.Saturate(ShaderMath.Lerp(new Float3(luma, luma, luma), c, 1.2f));
     }
 
+    private static Float3 ApplyColorBlindFilter(Float3 color, uint mode, float strength)
+    {
+        Float3 simulated;
+        if (mode == 1u || mode == 4u)
+        {
+            simulated = new Float3(
+                ShaderMath.Dot(color, new Float3(0.152286f, 1.052583f, -0.204868f)),
+                ShaderMath.Dot(color, new Float3(0.114503f, 0.786281f, 0.099216f)),
+                ShaderMath.Dot(color, new Float3(-0.003882f, -0.048116f, 1.051998f)));
+        }
+        else if (mode == 2u || mode == 5u)
+        {
+            simulated = new Float3(
+                ShaderMath.Dot(color, new Float3(0.367322f, 0.860646f, -0.227968f)),
+                ShaderMath.Dot(color, new Float3(0.280085f, 0.672501f, 0.047413f)),
+                ShaderMath.Dot(color, new Float3(-0.011820f, 0.042940f, 0.968881f)));
+        }
+        else
+        {
+            simulated = new Float3(
+                ShaderMath.Dot(color, new Float3(1.255528f, -0.076749f, -0.178779f)),
+                ShaderMath.Dot(color, new Float3(-0.078411f, 0.930809f, 0.147602f)),
+                ShaderMath.Dot(color, new Float3(0.004733f, 0.691367f, 0.303900f)));
+        }
+
+        Float3 target;
+        if (mode <= 3u)
+        {
+            Float3 error = color - simulated;
+            Float3 shift = mode == 3u
+                ? new Float3(error.x + 0.7f * error.z, error.y + 0.7f * error.z, 0.0f)
+                : new Float3(0.0f, 0.7f * error.x + error.y, 0.7f * error.x + error.z);
+            target = ShaderMath.Saturate(color + shift);
+        }
+        else
+        {
+            target = ShaderMath.Saturate(simulated);
+        }
+
+        return ShaderMath.Lerp(color, target, strength);
+    }
+
     private static Float3 LinearToSrgb(Float3 c)
     {
         c = ShaderMath.Saturate(c);
@@ -232,8 +283,8 @@ internal static partial class PostProcessShader
         public float ColorGradingLutIntensity;
         public float RetroDitherLevels;
         public uint FrameIndex;
-        public uint Padding0;
-        public uint Padding1;
+        public uint ColorBlindMode;
+        public float ColorBlindStrength;
         public uint Padding2;
     }
 

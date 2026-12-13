@@ -1,48 +1,71 @@
-# Staged Roadmap Toward AAA-Class Rendering & Engine Capabilities
+# Project Aibou Roadmap
 
-This roadmap outlines the technical progression from the Aibou prototype to UE5-class rendering and production readiness, including dependencies and key risks.
+This living roadmap tracks implemented capabilities, current gaps, and the next steps across Aibou's engine, tools, and ecosystem.
+North star: opinionated infrastructure, unopinionated gameplay; managed-first .NET 11 + AOT; dual Windows/D3D12 & Web/WebGPU; 100% pure C# shaders; zero steady-state allocations.
 
-## Stage 1: Prototype Foundation (Current — Demonstrated)
-- Core hosting/DI, static memory provisioning (`LinearArena`, `UnmanagedPool<T>`, `FixedRingQueue<T>`), memory budgets, and frame telemetry.
-- Explicit Direct3D 12 RHI (`Aibou.Rhi.D3D12`) with bindless descriptor heap, multi-queue, fences, and DXC compilation.
-- Extensible Render Graph with automatic barrier synthesis and custom pass injection.
-- PBR + MToon materials, directional shadows, HDR post-processing, motion-vector infrastructure, and conventional LOD selection.
-- Decoupled content pipeline (`.aiboubin`), async loading, custom providers, glTF 2.0 + VRM 1.0 importers.
-- Independent animation subsystem (skeletal playback, blending, morph targets, prev/curr pose contracts).
-- Single-implementation Native AOT COM-inspired ABI with Rust and C++ consumers.
+Status reflects repository and session-history evidence at the time of writing. “Done” means the stated foundation exists, not that every production-quality extension is complete.
 
-## Stage 2: GPU-Driven Rendering & Advanced Lighting (Months 2–4)
-- **Dependencies:** Stage 1 bindless heap, `ExecuteIndirect`, and Render Graph.
-- **Deliverables:**
-  - Two-phase Hi-Z occlusion culling compute pass emitting `DrawIndexedIndirect` argument buffers.
-  - Clustered Forward+ / Deferred lighting with tiled light culling and full IBL (prefiltered environment maps + BRDF LUT).
-  - Cascaded Shadow Maps (CSM) / Virtual Shadow Maps (VSM) page table foundation.
-  - Full TAA resolve pass consuming Stage 1 motion vectors and projection jitter; plugin hooks for FSR 3 / XeSS / DLSS.
-  - GPU compute skinning & morph-target deformation pass writing directly into resident vertex buffers.
-- **Risks:** Driver variance in `ExecuteIndirect` and SM 6.6 wave intrinsics across GPU vendors; requires automated GPU frame-diff CI.
+## Master Status Table
 
-## Stage 3: Virtualized Geometry (Nanite-Class) & Streaming (Months 5–8)
-- **Dependencies:** Stage 2 GPU-driven culling, async transfer queue, `.aiboubin` offline cooker.
-- **Deliverables:**
-  - Offline meshlet DAG builder (METIS-style cluster partitioning, edge-collapse simplification, parent/child screen-space error bounds).
-  - Virtualized geometry page cache & GPU feedback buffer driving async Copy-queue streaming.
-  - Visibility Buffer (VisBuffer) pass with hybrid Hardware Mesh Shaders (`DispatchMesh`) + Compute Software Rasterizer for sub-pixel triangles.
-  - Material evaluation pass resolving VisBuffer triangle IDs into PBR/MToon shading via bindless material tables.
-- **Risks:** High complexity in cluster crack-free LOD transitions and deformed/skinned virtualized geometry; memory bandwidth pressure on integrated/ARM GPUs.
-
-## Stage 4: Hardware & Hybrid Ray Tracing (Months 9–12)
-- **Dependencies:** Stage 2 GPU skinning, Stage 1 `IRhiRayTracingCommandList` contracts.
-- **Deliverables:**
-  - DXR 1.1 inline ray queries (`RayQuery`) and ray-generation pipelines.
-  - Async BLAS building/refitting (for skinned/morphed meshes) and per-frame TLAS rebuilds.
-  - Hybrid lighting tiers: Tier 0 (raster + SDF/probe GI), Tier 1 (RT shadows + reflections), Tier 2 (RT diffuse/specular GI + ReSTIR), Tier 3 (reference path tracer).
-  - Spatiotemporal variance-guided filtering (SVGF / NRD-style denoiser) consuming Stage 1 motion vectors and depth/normal history.
-- **Risks:** Hardware RT availability and BVH refit cost on mobile/ARM64 GPUs; requires graceful feature-tier degradation.
-
-## Stage 5: Cross-Platform Vulkan Backend & Ecosystem Tooling (Months 12+)
-- **Dependencies:** Stable `Aibou.Rhi` contract.
-- **Deliverables:**
-  - `Aibou.Rhi.Vulkan` (Vulkan 1.3, `VK_KHR_dynamic_rendering`, `VK_EXT_descriptor_indexing`, timeline semaphores, SPIR-V via DXC).
-  - Offline asset cooker CLI (`aibou-cook`) with incremental dependency graph builds.
-  - Animation graph compiler, IK solvers, retargeting, and VRM 1.0 spring-bone physics.
-  - Automated Native AOT ABI compatibility verifier and C#/Rust/C++ projection generator.
+| Area / Feature | Status | Current Reality / Notes | Target / Next Step |
+|---|---|---|---|
+| **Core & Hosting** |  |  |  |
+| Managed-first .NET 11 foundation and AOT-compatible libraries | ✅ Done | C# engine assemblies target .NET 11; hot paths favor explicit ownership, fixed-capacity structures, and low allocation. | Keep AOT/trimming compatibility and allocation checks in the build gate as the public API grows. |
+| Layered host, lifecycle, and opt-in composition | ✅ Done | `AibouHostBuilder`, `Aibou.Runtime`, `SceneStack`, `GameClock`, `IAppLifecycle`, and `IAibouPlugin`; bare `AddRenderGraph()` is separate from `AddStandard3DRenderer()`. | Preserve the standalone-floor invariant: each layer remains usable without higher-level engine features. |
+| ECS, persistent jobs, and dimension-agnostic worlds | ✅ Done | `EntityWorld`, SoA transforms, `SystemAccessDescriptor`, parallel `SystemWavePlanner`, and 2D/non-spatial world entry points are implemented. | Continue scaling and profiling mixed 2D/3D workloads without introducing hot-path allocations. |
+| Architecture and API guardrails | ✅ Done | Analyzer rules cover vendor leakage and one top-level type per file; tests enforce assembly boundaries, platform boundaries, and shader-source policy. | Keep guardrails synchronized with new projects and public API changes. |
+| Plugin ecosystem and Native AOT distribution | 🟡 Partial | `IAibouPlugin` supports engine extensions and physics backends are plugins. AOT compatibility is a design constraint; a general-purpose plugin/package distribution workflow is not complete. | Document stable plugin contracts and validate trimming/AOT behavior in consumer applications. |
+| Language-neutral Native AOT projections | 🔮 Future / Deferred | A COM-inspired ABI with Rust/C++ consumers was prototyped, then removed to keep the engine managed-first and avoid maintaining a second public surface. | Reconsider idiomatic language projections only when concrete external consumers justify the ABI and compatibility cost. |
+| **Rendering & Shaders** |  |  |  |
+| Windows D3D12 and browser WebGPU RHI | ✅ Done | Both RHI implementations, render graph integration, explicit resource and command abstractions, and browser bridge paths exist. | Continue cross-backend parity and device-specific validation. |
+| Pure C# shader authoring and compilation | ✅ Done | `[AibouShader]` / `[ShaderModule]`, the `Aibou.Shaders` DSL, `ShaderGraph` DAG, and Roslyn generation produce HLSL and WGSL; repository guardrails reject raw shader sources in engine/sample code. | Expand diagnostics, authoring ergonomics, and compiler coverage while retaining one source of truth. |
+| PBR, MToon/NPR, material variants, and custom lighting | 🟡 Partial | Data-driven material variants, PBR, MToon, custom ShaderGraph lighting, outlines, ramps, ILM, SDF face shading, hair shadows, and multi-view rendering are present. | Close remaining look-dev gaps: richer material lobes, shadowed local lights, clustered light limits, and artist-facing iteration. |
+| Global illumination and scalable lighting | 🟡 Partial | Preetham sky/IBL, cascaded shadow maps, GTAO, reflective shadow maps, and DDGI probe lighting exist. | Build clustered Forward+ / deferred light assignment and scale beyond current per-view local-light limits; evaluate MegaLights-style many-light rendering. |
+| Virtualized geometry and Visibility Buffer | 🟡 Partial | Cluster DAG building, GPU culling, hybrid hardware/software rasterization, VisBuffer resolve, QEM simplification, and LRU page streaming are implemented, with stress and interactive demos. | Harden asset cooking, streaming under memory pressure, and animated/deformed geometry integration; broaden GPU validation. |
+| Compute skin cache and deformation | 📋 Planned | CPU-side animation, morph targets, bone palettes, and render synchronization exist; a persistent GPU compute skin cache is not established. | Design cache lifetime/update policy and integrate compute skinning/morphing without breaking zero-allocation goals. |
+| Multithreaded command recording | 📋 Planned | World systems run in parallel; the renderer still needs a deliberate parallel command-recording design. | Prototype per-thread command contexts, resource ownership, and deterministic submission on both RHIs. |
+| Temporal rendering, ray tracing, and upscaling | 📋 Planned | Motion/history infrastructure and render-graph history textures exist; full TAA, hardware ray-tracing pipelines, denoising, and upscaler integrations remain future work. | Add temporal resolve first, then tiered RT/upscaling paths where supported, with graceful fallbacks. |
+| **Look-Dev Styles & Visual Targets** |  |  |  |
+| Anime / stylized NPR foundations | 🟡 Partial | Outline, ramp/ILM shading, MToon, face SDF, hair-shadow and eyes-through-hair techniques are available; the anime-crowd viewer provides a live evaluation scene. | Close the Hi-Fi RUSH / Trigun Stampede gaps: screen-space halftone/crosshatch, per-material shadow colors, specular bands, camera-aware line weight, stepped/smear animation, rim masks, skin warmth, and expressive decals/deformation. |
+| Retro and pixel-era rendering | ✅ Done | PS1/PS2/3dfx/N64-style texture policies, palette cycles, affine UVs, vertex snapping, dithering, feedback effects, and integer upscaling are implemented. | Preserve tested per-platform behavior and add curated comparison scenes. |
+| Reference-driven look-dev | 📋 Planned | Targets discussed include HoYo/Genshin, *Final Fantasy VII Remake/Rebirth*, *Marvel Rivals*, *Trigun Stampede*, *Guilty Gear*, *Hi-Fi RUSH*, Nintendo and *Super Mario Sunshine* (including Dolphin / `libsm64` curiosity), Pixar/RenderMan, MetaHuman realism, Source Filmmaker/Source 2, and Disney/*Hazbin Hotel*/*My Little Pony* rubber-hose/toon looks. These are references, not claims of fidelity or licensing. | Maintain distinct scenes and scorecards for anime, Nintendo/Pixar-lite stylized PBR, photoreal, hero-shooter readability, 2D-to-3D toon, and playful/retro art direction; keep reference assets and showcase rights clear. |
+| Reference captures and renderer-contract demos | 📋 Planned | HoYo wiki-render matching and *Final Fantasy VII Remake* / *Marvel Rivals* model benchmarks were discussed; so were a `libsm64` vertex-feed experiment and a *Super Mario Sunshine* scene compared with Dolphin output or a mock renderer contract. | Build rights-cleared, reproducible comparison scenes and capture baselines; keep emulator/renderer-contract demos optional and separate from engine requirements. |
+| Cross-style post and material quality | 🟡 Partial | Bloom, FXAA, color-grading LUTs, tone mapping, retro post, and substantial NPR controls exist; TAA, broader grading workflow, and several advanced PBR material models remain outstanding. | Prioritize a consistent post pipeline, then clearcoat/sheen/transmission, skin SSS, hair response, and light-linking as validated needs. |
+| Shader/emulator experiments | 🔮 Future / Deferred | Running an emulator or operating-system workload in mesh/compute shaders was raised as a curiosity, not an engine requirement or implemented feature. | Keep as an isolated research/demo experiment; do not make it a dependency for core rendering or product milestones. |
+| **World / Physics / Animation** |  |  |  |
+| ECS world, transforms, and runtime synchronization | ✅ Done | Pure ECS data model, thin `Actor` facade, SoA transforms, renderer sync, and 2D/non-spatial variants are implemented. | Keep gameplay ergonomics high without making gameplay objects part of engine hot paths. |
+| Jolt 3D and Box2D 2D physics | ✅ Done | Optional physics plugins include contacts/sensors, constraints, character virtual movement, mesh/convex shapes, ragdolls, and XPBD cloth. | Expand integration coverage and ensure consistent behavior across native and WebAssembly targets. |
+| Portal/gameplay-oriented simulation APIs | 🟡 Partial | Signal bus, simulation clock, raycast/teleport/kinematic movement, collision filtering, and trigger systems have been added. | Validate end-to-end gameplay patterns and document stable APIs with small samples. |
+| Skeletal playback, morphs, and pose sync | 🟡 Partial | Animation is decoupled from rendering and supports skeletal playback, blending, morphs, multi-skin rigs, and pose overrides. | Improve authoring workflows and connect animation reliably to virtual geometry and GPU deformation. |
+| VRMA humanoid animation and spring bones | 📋 Planned | VRM model import and animation foundations exist; a complete VRMA workflow and spring-bone simulation are not evidenced as complete. | Add VRMA import/retargeting and configurable spring-bone simulation with deterministic update behavior. |
+| **Content & Importers** |  |  |  |
+| Runtime assets, providers, and archives | ✅ Done | Typed content handles, asynchronous providers, versioned in-place reload, `.aiboubin` serialization, and Zstandard `.aiboupak` archives are implemented. | Extend streaming and dependency invalidation while preserving resilient fallback behavior. |
+| glTF 2.0 and VRM import | ✅ Done | Import supports sparse accessors, embedded texture decode, multi-skin skeleton normalization, morphs, and VRM material data. | Continue expanding validation against real-world assets and edge cases. |
+| Native PMX 2.0 / 2.1 import | ✅ Done | Native binary importer handles PMX geometry, BDEF/SDEF/QDEF skinning data, MToon materials, skeletons, and vertex morphs. | Validate representative model coverage and document unsupported PMX features explicitly. |
+| Virtual-geometry cooking and broader asset tooling | 🟡 Partial | Runtime virtual-geometry structures and page streaming exist; a complete standalone cooker/dependency build pipeline is not established. | Deliver an incremental offline cooker and reproducible asset validation workflow. |
+| **Audio** |  |  |  |
+| Cross-platform audio foundation | ✅ Done | `Aibou.Audio` has Windows XAudio2, WebAudio, and null devices; 2D pan and basic playback APIs are present. | Add focused examples and continue validating lifecycle behavior on both targets. |
+| Spatial audio, mixing, and advanced authoring | 📋 Planned | A production spatial mixer, DSP/effects graph, and full authoring workflow are not evidenced as complete. | Define optional capabilities and plugin boundaries before adding advanced audio features. |
+| **Platform & Input** |  |  |  |
+| Windows platform and D3D12 desktop | ✅ Done | Win32 windowing, resize, keyboard/mouse, raw mouse, and XInput controller input are implemented. | Expand device/input coverage and exercise long-running desktop workflows. |
+| WebAssembly + WebGPU platform | ✅ Done | Browser canvas/input, WebGPU command bridge, browser demo, and Jolt WebAssembly build path are present; single-threaded SIMD is the proven default. | Keep threaded WebAssembly opt-in until runtime/GC behavior is reliable; continue real-browser regression testing. |
+| Unified `Aibou.Input` abstraction | 📋 Planned | Input currently lives in platform-specific facilities rather than a complete standalone action/input layer. | Shape device-independent actions, rebinding, contexts, and controller mappings without leaking platform types. |
+| Vulkan and Metal backends | 🔮 Future / Deferred | D3D12 and WebGPU are the current first-class targets; Vulkan is architected as a possible next RHI, and Metal is not implemented. | Stabilize common RHI needs and target demand before committing to additional backends. |
+| Remote-device hot reload targets | 🟡 Partial | Development hot reload supports content updates, shader pipeline swaps, and WebSocket byte-push plumbing. | Validate end-to-end workflows on Xbox One X DevKit, Retroid Pocket 5, and Quest 2; device support is not implied by the transport alone. |
+| **UI / a11y / i18n** |  |  |  |
+| Lightweight accessibility and localization foundation | ✅ Done | Basic `AccessibilitySettings` / `ColorBlindMode` post-process support and `ILocalizationService` / `StringTable` foundation are being committed alongside this roadmap. | Keep the core surface lightweight and usable independently of a full UI framework. |
+| `Aibou.UI` and bring-your-own UI integrations | 📋 Planned | `UiOverlayPass` is a small overlay, not a complete UI framework. Proposed integrations include ImGui, Avalonia, Skia, and WebView as optional plugins. | Define a renderer-neutral UI/plugin contract and demonstrate each integration without mandatory dependencies. |
+| Full accessibility, screen readers, and international text | 📋 Planned (with Aibou.UI) | UI Automation / ARIA screen-reader integration and HarfBuzz-backed RTL/CJK shaping are not part of the lightweight foundation. | Build accessible semantics, navigation, localization tooling, bidirectional layout, and complex-script shaping into the UI layer. |
+| **Networking / Netcode** |  |  |  |
+| Iris-inspired multiplayer architecture | 📋 Planned | No first-party networking or netcode implementation is present. Iris is an inspiration, not an adopted dependency or committed API contract. | Specify the API and replication model first; prototype transport-independent state replication, prediction/interpolation, and authoritative-session patterns. |
+| Transport, rollback, and online services | 🔮 Future / Deferred | Transport selection, rollback strategy, matchmaking, and service integrations remain open. | Revisit after a small deterministic multiplayer sample establishes requirements and platform constraints. |
+| **DevEx / Profiling / Hot Reload** |  |  |  |
+| Benchmarks and live stress demonstrations | ✅ Done | ECS scale, GPU-driven fleet, anime crowd, physics, mixed end-to-end, shader showcase, and virtual-geometry benchmark/window runners exist. | Keep measurements reproducible and distinguish synthetic stress results from production-device expectations. |
+| CPU/GPU profiling and trace export | ✅ Done | Per-pass CPU/GPU timestamps, upload-bandwidth reporting, and Perfetto trace export are implemented. | Add representative captures and continue checking measurement overhead and allocation behavior. |
+| Development hot reload | 🟡 Partial | Dev-only `Aibou.Development` has debounced file watching, .NET metadata updates, content reload, GPU cache re-upload, shader PSO swapping, and remote byte-push plumbing. | Exercise failure/reconnect cases and complete the named-device workflows; keep development features trimmable/opt-in. |
+| CI, tests, and performance gates | 🟡 Partial | Unit/integration suites, architecture guardrails, and dual-target BVT are present; session history reports 194/194 tests passing at that checkpoint. | Keep Windows and browser publish gates current and add automated GPU image comparisons across representative hardware. |
+| **Packaging / Ecosystem / Demos** |  |  |  |
+| Reference and browser demos | ✅ Done | Native ReferenceApp and interactive browser WebDemo are present; benchmark windows cover several engine systems. | Turn the most informative demos into maintained walkthroughs and visual regression fixtures. |
+| Separate Showcase Site repository | 📋 Planned | A separate repository for a GitHub Pages showcase site was discussed; it is not part of this repository. | Create a public-facing site with demos, screenshots, capability notes, and links to source packages. |
+| NuGet packages and release workflow | 📋 Planned | Engine projects are separated into domain assemblies, but a polished multi-package publishing and versioning workflow is not evidenced as complete. | Define package boundaries, compatibility policy, symbols/docs, and automated release validation. |
+| Documentation and contributor onboarding | 🟡 Partial | Architecture docs, ADRs, capability matrix, evaluation, and BVT scripts exist. | Keep this roadmap current and add concise setup, extension, sample, and contribution guides. |

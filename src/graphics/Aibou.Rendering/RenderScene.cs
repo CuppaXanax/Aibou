@@ -3,6 +3,7 @@ using Aibou.Abstractions;
 using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Core;
+using Aibou.Core.Accessibility;
 using Aibou.Rendering.Lighting;
 using Aibou.Rhi;
 
@@ -117,6 +118,17 @@ public sealed class RenderScene
     /// Display transfer encoding applied by the post-process pass. The default is <see cref="OutputEncoding.Srgb"/>.
     /// </summary>
     public OutputEncoding OutputEncoding = OutputEncoding.Srgb;
+
+    /// <summary>
+    /// Color-vision deficiency correction or simulation filter applied by the post-process pass. The default is
+    /// <see cref="ColorBlindMode.None"/>.
+    /// </summary>
+    public ColorBlindMode ColorBlindMode;
+
+    /// <summary>
+    /// Blending strength of the active <see cref="ColorBlindMode"/> filter, from zero to one. The default is 1.0.
+    /// </summary>
+    public float ColorBlindStrength = 1.0f;
 
     /// <summary>The views.</summary>
     public readonly RenderView[] Views = new RenderView[MaxViews];

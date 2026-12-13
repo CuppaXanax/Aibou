@@ -123,7 +123,9 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
             ColorGradingLutIndex = ctx.Scene.ColorGradingLut.IsValid ? ctx.Renderer.RhiDevice.GetBindlessIndex(ctx.Scene.ColorGradingLut).Index : uint.MaxValue,
             ColorGradingLutIntensity = ctx.Scene.ColorGradingLutIntensity,
             RetroDitherLevels = ctx.Scene.RetroDitherLevels,
-            FrameIndex = (uint)ctx.FrameIndex
+            FrameIndex = (uint)ctx.FrameIndex,
+            ColorBlindMode = (uint)ctx.Scene.ColorBlindMode,
+            ColorBlindStrength = ctx.Scene.ColorBlindStrength
         };
         MemoryMarshal.Cast<PostRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1)).CopyTo(_rootConstScratch);
         cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 16));
