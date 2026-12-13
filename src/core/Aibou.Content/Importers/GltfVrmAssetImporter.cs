@@ -274,6 +274,7 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
         float metallic = 0.0f;
         float roughness = 0.8f;
         float alphaCutoff = 0.0f;
+        MaterialBlendMode blendMode = MaterialBlendMode.Opaque;
         bool doubleSided = mat.TryGetProperty("doubleSided", out var ds) && ds.GetBoolean();
 
         if (mat.TryGetProperty("alphaMode", out var am))
@@ -285,7 +286,7 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
             }
             else if (string.Equals(mode, "BLEND", StringComparison.OrdinalIgnoreCase))
             {
-                alphaCutoff = 0.1f; // Soft cutout fallback in opaque pass
+                blendMode = MaterialBlendMode.AlphaBlend;
             }
         }
 
@@ -357,6 +358,7 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
         {
             Name = name,
             ShadingModel = shadingModel,
+            BlendMode = blendMode,
             Vectors = new(StringComparer.OrdinalIgnoreCase)
             {
                 [MaterialParameterNames.BaseColor] = baseColor,

@@ -112,14 +112,27 @@ public static class GeometryPreprocessor
         // Never simplify low-poly meshes (e.g., 12-triangle cubes) where collapsing edges breaks silhouettes.
         if (triCount < 128 || triCount <= targetTris) return (uint[])src.Clone();
 
+        float maxEdgeLen = 0f;
         var tris = new (uint I0, uint I1, uint I2)[triCount];
         for (int t = 0; t < triCount; t++)
         {
             int b = t * 3;
-            tris[t] = (src[b], src[b + 1], src[b + 2]);
+            uint i0 = src[b], i1 = src[b + 1], i2 = src[b + 2];
+            tris[t] = (i0, i1, i2);
+            Vector3 p0 = vertices[i0].Position;
+            Vector3 p1 = vertices[i1].Position;
+            Vector3 p2 = vertices[i2].Position;
+            float e0 = Vector3.Distance(p0, p1);
+            float e1 = Vector3.Distance(p1, p2);
+            float e2 = Vector3.Distance(p2, p0);
+            if (e0 > maxEdgeLen) maxEdgeLen = e0;
+            if (e1 > maxEdgeLen) maxEdgeLen = e1;
+            if (e2 > maxEdgeLen) maxEdgeLen = e2;
         }
 
-        var simplified = ClusterGroupSimplifier.Simplify(vertices, tris, targetTris, out _);
+        // Prevent conventional LOD collapses from stretching giant sliver triangles across garments/limbs.
+        float collapseEdgeCap = maxEdgeLen > 1e-5f ? maxEdgeLen * 2.2f : float.PositiveInfinity;
+        var simplified = ClusterGroupSimplifier.Simplify(vertices, tris, targetTris, out _, collapseEdgeCap);
         if (simplified.Length == 0) return (uint[])src.Clone();
 
         var result = new uint[simplified.Length * 3];

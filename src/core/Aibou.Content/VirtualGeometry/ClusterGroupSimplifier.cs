@@ -46,7 +46,8 @@ internal static class ClusterGroupSimplifier
         AibouVertex[] vertices,
         ReadOnlySpan<(uint I0, uint I1, uint I2)> groupTris,
         int targetTriCount,
-        out float maxCollapseError)
+        out float maxCollapseError,
+        float maxEdgeLength = float.PositiveInfinity)
     {
         maxCollapseError = 0f;
         int triCount = groupTris.Length;
@@ -154,6 +155,7 @@ internal static class ClusterGroupSimplifier
             planeCounts,
             vertAlive,
             vertGen,
+            maxEdgeLength,
             ref aliveTris,
             ref maxCollapseError);
 
@@ -177,9 +179,11 @@ internal static class ClusterGroupSimplifier
         int[] planeCounts,
         bool[] vertAlive,
         int[] vertGen,
+        float maxEdgeLength,
         ref int aliveTris,
         ref float maxCollapseError)
     {
+        float maxEdgeLenSq = float.IsInfinity(maxEdgeLength) ? float.PositiveInfinity : maxEdgeLength * maxEdgeLength;
         var pq = new PriorityQueue<(int U, int V, int GenU, int GenV, float Err), float>(aliveTris * 3);
 
         void EnqueueHalfEdge(int u, int v)
@@ -192,6 +196,7 @@ internal static class ClusterGroupSimplifier
             int totalPlanes = System.Math.Max(1, planeCounts[u] + planeCounts[v]);
             float rmsSq = q.Evaluate(positions[v]) / totalPlanes;
             float edgeLen = Vector3.Distance(positions[u], positions[v]);
+            if (edgeLen > maxEdgeLength) return;
             float err = MathF.Max(MathF.Sqrt(MathF.Max(0f, rmsSq)), edgeLen * 0.005f);
             pq.Enqueue((u, v, vertGen[u], vertGen[v], err), err);
         }
@@ -210,7 +215,7 @@ internal static class ClusterGroupSimplifier
             if (!vertAlive[u] || !vertAlive[v] || vertGen[u] != item.GenU || vertGen[v] != item.GenV)
                 continue;
 
-            if (WouldFlipNormals(u, v, positions, t0, t1, t2, triAlive, vertTris[u]))
+            if (WouldFlipNormalsOrOverstretch(u, v, positions, t0, t1, t2, triAlive, vertTris[u], maxEdgeLenSq))
                 continue;
 
             // Execute half-edge collapse u -> v
@@ -256,12 +261,13 @@ internal static class ClusterGroupSimplifier
         }
     }
 
-    private static bool WouldFlipNormals(
+    private static bool WouldFlipNormalsOrOverstretch(
         int u, int v,
         List<Vector3> positions,
         int[] t0, int[] t1, int[] t2,
         bool[] triAlive,
-        List<int> uTris)
+        List<int> uTris,
+        float maxEdgeLenSq)
     {
         Vector3 pv = positions[v];
         for (int k = 0; k < uTris.Count; k++)
@@ -277,6 +283,14 @@ internal static class ClusterGroupSimplifier
             Vector3 na = a == u ? pv : pa;
             Vector3 nb = b == u ? pv : pb;
             Vector3 nc = c == u ? pv : pc;
+            if (!float.IsInfinity(maxEdgeLenSq) &&
+                (Vector3.DistanceSquared(na, nb) > maxEdgeLenSq ||
+                 Vector3.DistanceSquared(nb, nc) > maxEdgeLenSq ||
+                 Vector3.DistanceSquared(nc, na) > maxEdgeLenSq))
+            {
+                return true;
+            }
+
             Vector3 newN = Vector3.Cross(nb - na, nc - na);
 
             float oldLenSq = oldN.LengthSquared();
