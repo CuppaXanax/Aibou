@@ -169,6 +169,14 @@ Aibou.Core.Memory.FixedRingQueue<T>.Count.get -> int
 Aibou.Core.Memory.FixedRingQueue<T>.FixedRingQueue(int capacityPowerOfTwo) -> void
 Aibou.Core.Memory.FixedRingQueue<T>.TryDequeue(out T item) -> bool
 Aibou.Core.Memory.FixedRingQueue<T>.TryEnqueue(in T item) -> bool
+Aibou.Core.Memory.SpscRing<T>
+Aibou.Core.Memory.SpscRing<T>.Capacity.get -> int
+Aibou.Core.Memory.SpscRing<T>.Clear() -> void
+Aibou.Core.Memory.SpscRing<T>.Count.get -> int
+Aibou.Core.Memory.SpscRing<T>.IsEmpty.get -> bool
+Aibou.Core.Memory.SpscRing<T>.SpscRing(int capacityPowerOfTwo) -> void
+Aibou.Core.Memory.SpscRing<T>.TryDequeue(out T item) -> bool
+Aibou.Core.Memory.SpscRing<T>.TryEnqueue(in T item) -> bool
 Aibou.Core.Memory.Handle<T>
 Aibou.Core.Memory.Handle<T>.Equals(Aibou.Core.Memory.Handle<T> other) -> bool
 Aibou.Core.Memory.Handle<T>.Generation.get -> byte
@@ -267,6 +275,7 @@ Aibou.Core.Time.SimulationClock.IsPaused.get -> bool
 Aibou.Core.Time.SimulationClock.IsPaused.set -> void
 Aibou.Core.Time.SimulationClock.MaxDeltaTime.get -> float
 Aibou.Core.Time.SimulationClock.MaxDeltaTime.set -> void
+Aibou.Core.Time.SimulationClock.PublishFixedStep(long fixedStepCount, float interpolationAlpha) -> void
 Aibou.Core.Time.SimulationClock.ResetAccumulator() -> void
 Aibou.Core.Time.SimulationClock.SimulationClock() -> void
 Aibou.Core.Time.SimulationClock.SmoothedFps.get -> float

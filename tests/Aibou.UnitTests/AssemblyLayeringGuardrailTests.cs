@@ -53,6 +53,7 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.Audio"] = ["Aibou.Core"],
         ["Aibou.Audio.Web"] = ["Aibou.Audio", "Aibou.Core"],
         ["Aibou.Audio.Windows"] = ["Aibou.Audio", "Aibou.Core"],
+        ["Aibou.Networking"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.World"],
         ["Aibou.Platform"] = ["Aibou.Core"],
         ["Aibou.Platform.Web"] = ["Aibou.Core", "Aibou.Platform"],
         ["Aibou.Platform.Windows"] = ["Aibou.Core", "Aibou.Platform"],
@@ -94,9 +95,20 @@ public sealed class AssemblyLayeringGuardrailTests
 
         HashSet<string> worldClosure = ComputeClosure(graph, "Aibou.World");
         Assert.Subset(new HashSet<string>(["Aibou.Abstractions", "Aibou.Core"], StringComparer.Ordinal), worldClosure);
+        Assert.DoesNotContain("Aibou.Networking", worldClosure);
 
         HashSet<string> runtimeClosure = ComputeClosure(graph, "Aibou.Runtime");
         Assert.Subset(new HashSet<string>(["Aibou.Abstractions", "Aibou.Core"], StringComparer.Ordinal), runtimeClosure);
+        Assert.DoesNotContain("Aibou.Networking", runtimeClosure);
+
+        HashSet<string> networkingClosure = ComputeClosure(graph, "Aibou.Networking");
+        Assert.DoesNotContain("Aibou.Rendering", networkingClosure);
+        Assert.DoesNotContain("Aibou.Rhi", networkingClosure);
+        Assert.DoesNotContain("Aibou.Physics", networkingClosure);
+        Assert.DoesNotContain("Aibou.Platform", networkingClosure);
+        Assert.DoesNotContain("Aibou.Audio", networkingClosure);
+        Assert.DoesNotContain("Aibou.Levels", networkingClosure);
+        Assert.DoesNotContain("Aibou.Animation", networkingClosure);
 
         HashSet<string> physicsClosure = ComputeClosure(graph, "Aibou.Physics");
         Assert.DoesNotContain("Aibou.Rendering", physicsClosure);
@@ -110,7 +122,7 @@ public sealed class AssemblyLayeringGuardrailTests
         Assert.DoesNotContain("Aibou.Rhi", levelsClosure);
         Assert.DoesNotContain("Aibou.Animation", levelsClosure);
 
-        string[] forbiddenCategoriesForCoreAndGraphics = ["world", "audio", "plugins", "platforms", "dev"];
+        string[] forbiddenCategoriesForCoreAndGraphics = ["world", "audio", "net", "plugins", "platforms", "dev"];
         foreach (var (project, category) in categories)
         {
             if (category is not ("core" or "graphics")) continue;

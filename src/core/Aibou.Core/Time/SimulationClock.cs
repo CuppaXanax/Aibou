@@ -167,6 +167,19 @@ public sealed class SimulationClock
     }
 
     /// <summary>
+    /// Publishes an externally driven fixed simulation step count and interpolation alpha, updating <see cref="FixedStepIndex"/> and <see cref="FixedInterpolationAlpha"/>.
+    /// </summary>
+    /// <param name="fixedStepCount">The cumulative number of fixed simulation steps executed by the external fixed-step driver.</param>
+    /// <param name="interpolationAlpha">The normalized interpolation alpha in the range [0, 1] between the previous and next fixed simulation steps.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="fixedStepCount"/> is negative.</exception>
+    public void PublishFixedStep(long fixedStepCount, float interpolationAlpha)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(fixedStepCount);
+        FixedStepIndex = (ulong)fixedStepCount;
+        FixedInterpolationAlpha = System.Math.Clamp(interpolationAlpha, 0f, 1f);
+    }
+
+    /// <summary>
     /// Resets the accumulated fixed-step remainder and interpolation alpha to zero.
     /// </summary>
     public void ResetAccumulator()

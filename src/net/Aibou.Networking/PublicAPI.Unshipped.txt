@@ -1,0 +1,350 @@
+#nullable enable
+Aibou.Networking.DualHostRunner
+Aibou.Networking.DualHostRunner.ClientHost.get -> Aibou.Core.Hosting.IAibouHost!
+Aibou.Networking.DualHostRunner.ClientReplication.get -> Aibou.Networking.ReplicationManager!
+Aibou.Networking.DualHostRunner.ClientTickDriver.get -> Aibou.Networking.NetTickDriver!
+Aibou.Networking.DualHostRunner.ClientTransport.get -> Aibou.Networking.InProcessNetTransport!
+Aibou.Networking.DualHostRunner.ClientWorld.get -> Aibou.World.EntityWorld!
+Aibou.Networking.DualHostRunner.Dispose() -> void
+Aibou.Networking.DualHostRunner.RunFrames(int frameCount, double deltaTimeSeconds = 0.016666666666666666) -> void
+Aibou.Networking.DualHostRunner.ServerHost.get -> Aibou.Core.Hosting.IAibouHost!
+Aibou.Networking.DualHostRunner.ServerReplication.get -> Aibou.Networking.ReplicationManager!
+Aibou.Networking.DualHostRunner.ServerTickDriver.get -> Aibou.Networking.NetTickDriver!
+Aibou.Networking.DualHostRunner.ServerTransport.get -> Aibou.Networking.InProcessNetTransport!
+Aibou.Networking.DualHostRunner.ServerWorld.get -> Aibou.World.EntityWorld!
+Aibou.Networking.DualHostRunner.Start() -> void
+Aibou.Networking.DualHostRunner.Tick(double deltaTimeSeconds) -> void
+Aibou.Networking.INetComponentSerializer<T>
+Aibou.Networking.INetComponentSerializer<T>.ComputeChangeMask(in T current, in T baseline) -> ulong
+Aibou.Networking.INetComponentSerializer<T>.FieldCount.get -> int
+Aibou.Networking.INetComponentSerializer<T>.Quantize(in T source, out T quantized) -> void
+Aibou.Networking.INetComponentSerializer<T>.TryReadDelta(ref Aibou.Networking.NetBitReader reader, in T baseline, out T result) -> bool
+Aibou.Networking.INetComponentSerializer<T>.TypeName.get -> string!
+Aibou.Networking.INetComponentSerializer<T>.WriteDelta(ref Aibou.Networking.NetBitWriter writer, in T current, in T baseline, ulong changeMask) -> void
+Aibou.Networking.INetTransport
+Aibou.Networking.INetTransport.BufferPool.get -> Aibou.Networking.PacketBufferPool!
+Aibou.Networking.INetTransport.Disconnect(Aibou.Networking.NetConnectionId connectionId) -> void
+Aibou.Networking.INetTransport.IsServer.get -> bool
+Aibou.Networking.INetTransport.TryPollEvent(out Aibou.Networking.NetTransportEvent transportEvent) -> bool
+Aibou.Networking.INetTransport.TrySend(Aibou.Networking.NetConnectionId connectionId, Aibou.Networking.NetChannelKind channel, System.ReadOnlySpan<byte> payload) -> bool
+Aibou.Networking.InProcessNetTransport
+Aibou.Networking.InProcessNetTransport.AdvanceConditioner(double deltaTimeSeconds) -> void
+Aibou.Networking.InProcessNetTransport.AttachClient(Aibou.Networking.NetConditionerOptions? serverToClientOptions = null, int ringCapacity = 2048) -> Aibou.Networking.InProcessNetTransport!
+Aibou.Networking.InProcessNetTransport.BufferPool.get -> Aibou.Networking.PacketBufferPool!
+Aibou.Networking.InProcessNetTransport.Disconnect(Aibou.Networking.NetConnectionId connectionId) -> void
+Aibou.Networking.InProcessNetTransport.Dispose() -> void
+Aibou.Networking.InProcessNetTransport.InboundConditioner.get -> Aibou.Networking.NetConditioner?
+Aibou.Networking.InProcessNetTransport.IsServer.get -> bool
+Aibou.Networking.InProcessNetTransport.TryPollEvent(out Aibou.Networking.NetTransportEvent transportEvent) -> bool
+Aibou.Networking.InProcessNetTransport.TrySend(Aibou.Networking.NetConnectionId connectionId, Aibou.Networking.NetChannelKind channel, System.ReadOnlySpan<byte> payload) -> bool
+Aibou.Networking.NetBitReader
+Aibou.Networking.NetBitReader.BitPosition.get -> int
+Aibou.Networking.NetBitReader.HasError.get -> bool
+Aibou.Networking.NetBitReader.NetBitReader() -> void
+Aibou.Networking.NetBitReader.NetBitReader(System.ReadOnlySpan<byte> buffer) -> void
+Aibou.Networking.NetBitReader.ReadBits(int bitCount) -> ulong
+Aibou.Networking.NetBitReader.ReadBool() -> bool
+Aibou.Networking.NetBitReader.ReadByte() -> byte
+Aibou.Networking.NetBitReader.ReadInt32() -> int
+Aibou.Networking.NetBitReader.ReadQuantizedFloat(float min, float max, int bits) -> float
+Aibou.Networking.NetBitReader.ReadQuantizedVector3(in System.Numerics.Vector3 min, in System.Numerics.Vector3 max, int bitsPerAxis) -> System.Numerics.Vector3
+Aibou.Networking.NetBitReader.ReadSmallestThreeQuaternion(int bitsPerComponent = 10) -> System.Numerics.Quaternion
+Aibou.Networking.NetBitReader.ReadUInt16() -> ushort
+Aibou.Networking.NetBitReader.ReadUInt32() -> uint
+Aibou.Networking.NetBitReader.ReadVarUInt() -> uint
+Aibou.Networking.NetBitReader.RemainingBits.get -> int
+Aibou.Networking.NetBitReader.SetError() -> void
+Aibou.Networking.NetBitReader.TotalBits.get -> int
+Aibou.Networking.NetBitReader.TryReadBits(int bitCount, out ulong value) -> bool
+Aibou.Networking.NetBitReader.TryReadBool(out bool value) -> bool
+Aibou.Networking.NetBitReader.TryReadByte(out byte value) -> bool
+Aibou.Networking.NetBitReader.TryReadInt32(out int value) -> bool
+Aibou.Networking.NetBitReader.TryReadQuantizedFloat(float min, float max, int bits, out float value) -> bool
+Aibou.Networking.NetBitReader.TryReadQuantizedVector3(in System.Numerics.Vector3 min, in System.Numerics.Vector3 max, int bitsPerAxis, out System.Numerics.Vector3 value) -> bool
+Aibou.Networking.NetBitReader.TryReadSmallestThreeQuaternion(out System.Numerics.Quaternion value, int bitsPerComponent = 10) -> bool
+Aibou.Networking.NetBitReader.TryReadUInt16(out ushort value) -> bool
+Aibou.Networking.NetBitReader.TryReadUInt32(out uint value) -> bool
+Aibou.Networking.NetBitReader.TryReadVarUInt(out uint value) -> bool
+Aibou.Networking.NetBitWriter
+Aibou.Networking.NetBitWriter.BitPosition.get -> int
+Aibou.Networking.NetBitWriter.ByteLength.get -> int
+Aibou.Networking.NetBitWriter.CapacityBits.get -> int
+Aibou.Networking.NetBitWriter.Flush() -> int
+Aibou.Networking.NetBitWriter.HasError.get -> bool
+Aibou.Networking.NetBitWriter.Mark() -> Aibou.Networking.NetBitWriterMark
+Aibou.Networking.NetBitWriter.NetBitWriter() -> void
+Aibou.Networking.NetBitWriter.NetBitWriter(System.Span<byte> buffer) -> void
+Aibou.Networking.NetBitWriter.Overflowed.get -> bool
+Aibou.Networking.NetBitWriter.RemainingBits.get -> int
+Aibou.Networking.NetBitWriter.Rewind(Aibou.Networking.NetBitWriterMark mark) -> void
+Aibou.Networking.NetBitWriter.WriteBits(ulong value, int bitCount) -> void
+Aibou.Networking.NetBitWriter.WriteBool(bool value) -> void
+Aibou.Networking.NetBitWriter.WriteByte(byte value) -> void
+Aibou.Networking.NetBitWriter.WriteInt32(int value) -> void
+Aibou.Networking.NetBitWriter.WriteQuantizedFloat(float value, float min, float max, int bits) -> void
+Aibou.Networking.NetBitWriter.WriteQuantizedVector3(in System.Numerics.Vector3 value, in System.Numerics.Vector3 min, in System.Numerics.Vector3 max, int bitsPerAxis) -> void
+Aibou.Networking.NetBitWriter.WriteSmallestThreeQuaternion(in System.Numerics.Quaternion value, int bitsPerComponent = 10) -> void
+Aibou.Networking.NetBitWriter.WriteUInt16(ushort value) -> void
+Aibou.Networking.NetBitWriter.WriteUInt32(uint value) -> void
+Aibou.Networking.NetBitWriter.WriteVarUInt(uint value) -> void
+Aibou.Networking.NetBitWriterMark
+Aibou.Networking.NetBitWriterMark.BitPosition.get -> int
+Aibou.Networking.NetBitWriterMark.Equals(Aibou.Networking.NetBitWriterMark other) -> bool
+Aibou.Networking.NetBitWriterMark.NetBitWriterMark() -> void
+Aibou.Networking.NetChannelKind
+Aibou.Networking.NetChannelKind.Control = 2 -> Aibou.Networking.NetChannelKind
+Aibou.Networking.NetChannelKind.ReliableOrdered = 1 -> Aibou.Networking.NetChannelKind
+Aibou.Networking.NetChannelKind.Unreliable = 0 -> Aibou.Networking.NetChannelKind
+Aibou.Networking.NetClientOptions
+Aibou.Networking.NetClientOptions.MaxCatchUpTicksPerFrame.get -> int
+Aibou.Networking.NetClientOptions.MaxCatchUpTicksPerFrame.set -> void
+Aibou.Networking.NetClientOptions.MaxLocalEntities.get -> int
+Aibou.Networking.NetClientOptions.MaxLocalEntities.set -> void
+Aibou.Networking.NetClientOptions.MaxNetEntities.get -> int
+Aibou.Networking.NetClientOptions.MaxNetEntities.set -> void
+Aibou.Networking.NetClientOptions.NetClientOptions() -> void
+Aibou.Networking.NetClientOptions.Registry.get -> Aibou.Networking.NetComponentRegistry?
+Aibou.Networking.NetClientOptions.Registry.set -> void
+Aibou.Networking.NetClientOptions.TickRateHz.get -> int
+Aibou.Networking.NetClientOptions.TickRateHz.set -> void
+Aibou.Networking.NetClientOptions.Transport.get -> Aibou.Networking.INetTransport?
+Aibou.Networking.NetClientOptions.Transport.set -> void
+Aibou.Networking.NetComponentRegistry
+Aibou.Networking.NetComponentRegistry.Count.get -> int
+Aibou.Networking.NetComponentRegistry.NetComponentRegistry() -> void
+Aibou.Networking.NetComponentRegistry.ProtocolHash.get -> uint
+Aibou.Networking.NetComponentRegistry.Register<T>(Aibou.Networking.INetComponentSerializer<T>! serializer) -> int
+Aibou.Networking.NetConditioner
+Aibou.Networking.NetConditioner.Advance(double deltaTimeSeconds) -> void
+Aibou.Networking.NetConditioner.Clear() -> void
+Aibou.Networking.NetConditioner.CurrentTimeSeconds.get -> double
+Aibou.Networking.NetConditioner.Dispose() -> void
+Aibou.Networking.NetConditioner.DroppedPacketCount.get -> long
+Aibou.Networking.NetConditioner.Enqueue(Aibou.Networking.NetConnectionId connectionId, Aibou.Networking.NetChannelKind channel, Aibou.Networking.PacketBuffer packet) -> bool
+Aibou.Networking.NetConditioner.InFlightCount.get -> int
+Aibou.Networking.NetConditioner.NetConditioner(Aibou.Networking.NetConditionerOptions! options, int capacity = 2048) -> void
+Aibou.Networking.NetConditioner.TryDequeueReady(out Aibou.Networking.NetTransportEvent transportEvent) -> bool
+Aibou.Networking.NetConditionerOptions
+Aibou.Networking.NetConditionerOptions.IsActive.get -> bool
+Aibou.Networking.NetConditionerOptions.JitterMs.get -> float
+Aibou.Networking.NetConditionerOptions.JitterMs.set -> void
+Aibou.Networking.NetConditionerOptions.LatencyMs.get -> float
+Aibou.Networking.NetConditionerOptions.LatencyMs.set -> void
+Aibou.Networking.NetConditionerOptions.NetConditionerOptions() -> void
+Aibou.Networking.NetConditionerOptions.PacketLoss.get -> float
+Aibou.Networking.NetConditionerOptions.PacketLoss.set -> void
+Aibou.Networking.NetConditionerOptions.ReorderChance.get -> float
+Aibou.Networking.NetConditionerOptions.ReorderChance.set -> void
+Aibou.Networking.NetConditionerOptions.Seed.get -> int
+Aibou.Networking.NetConditionerOptions.Seed.set -> void
+Aibou.Networking.NetConnectionId
+Aibou.Networking.NetConnectionId.Equals(Aibou.Networking.NetConnectionId other) -> bool
+Aibou.Networking.NetConnectionId.IsValid.get -> bool
+Aibou.Networking.NetConnectionId.NetConnectionId() -> void
+Aibou.Networking.NetConnectionId.NetConnectionId(uint value) -> void
+Aibou.Networking.NetConnectionId.Value.get -> uint
+Aibou.Networking.NetEntityId
+Aibou.Networking.NetEntityId.Equals(Aibou.Networking.NetEntityId other) -> bool
+Aibou.Networking.NetEntityId.Generation.get -> byte
+Aibou.Networking.NetEntityId.Index.get -> int
+Aibou.Networking.NetEntityId.IsValid.get -> bool
+Aibou.Networking.NetEntityId.NetEntityId() -> void
+Aibou.Networking.NetEntityId.NetEntityId(int index, byte generation) -> void
+Aibou.Networking.NetEntityId.RawValue.get -> uint
+Aibou.Networking.NetEntityMap
+Aibou.Networking.NetEntityMap.Clear() -> void
+Aibou.Networking.NetEntityMap.Count.get -> int
+Aibou.Networking.NetEntityMap.MaxLocalEntities.get -> int
+Aibou.Networking.NetEntityMap.MaxNetEntities.get -> int
+Aibou.Networking.NetEntityMap.NetEntityMap(int maxNetEntities = 16384, int maxLocalEntities = 131072) -> void
+Aibou.Networking.NetEntityMap.TryBind(Aibou.Networking.NetEntityId netId, Aibou.World.EntityId entityId) -> bool
+Aibou.Networking.NetEntityMap.TryGetEntity(Aibou.Networking.NetEntityId netId, out Aibou.World.EntityId entityId) -> bool
+Aibou.Networking.NetEntityMap.TryGetNetId(Aibou.World.EntityId entityId, out Aibou.Networking.NetEntityId netId) -> bool
+Aibou.Networking.NetEntityMap.Unbind(Aibou.Networking.NetEntityId netId) -> bool
+Aibou.Networking.NetEntityMap.UnbindByEntity(Aibou.World.EntityId entityId) -> bool
+Aibou.Networking.NetPacketHeader
+Aibou.Networking.NetPacketHeader.Ack.get -> ushort
+Aibou.Networking.NetPacketHeader.AckBits.get -> uint
+Aibou.Networking.NetPacketHeader.Equals(Aibou.Networking.NetPacketHeader other) -> bool
+Aibou.Networking.NetPacketHeader.Flags.get -> byte
+Aibou.Networking.NetPacketHeader.NetPacketHeader() -> void
+Aibou.Networking.NetPacketHeader.NetPacketHeader(uint protocolHash, ushort sequence, ushort ack, uint ackBits, uint tick, byte flags) -> void
+Aibou.Networking.NetPacketHeader.ProtocolHash.get -> uint
+Aibou.Networking.NetPacketHeader.Sequence.get -> ushort
+Aibou.Networking.NetPacketHeader.Tick.get -> uint
+Aibou.Networking.NetPacketHeader.Write(ref Aibou.Networking.NetBitWriter writer) -> void
+Aibou.Networking.NetServerOptions
+Aibou.Networking.NetServerOptions.MaxCatchUpTicksPerFrame.get -> int
+Aibou.Networking.NetServerOptions.MaxCatchUpTicksPerFrame.set -> void
+Aibou.Networking.NetServerOptions.MaxConnections.get -> int
+Aibou.Networking.NetServerOptions.MaxConnections.set -> void
+Aibou.Networking.NetServerOptions.MaxLocalEntities.get -> int
+Aibou.Networking.NetServerOptions.MaxLocalEntities.set -> void
+Aibou.Networking.NetServerOptions.MaxNetEntities.get -> int
+Aibou.Networking.NetServerOptions.MaxNetEntities.set -> void
+Aibou.Networking.NetServerOptions.MaxPacketsPerTick.get -> int
+Aibou.Networking.NetServerOptions.MaxPacketsPerTick.set -> void
+Aibou.Networking.NetServerOptions.NetServerOptions() -> void
+Aibou.Networking.NetServerOptions.Registry.get -> Aibou.Networking.NetComponentRegistry?
+Aibou.Networking.NetServerOptions.Registry.set -> void
+Aibou.Networking.NetServerOptions.TickRateHz.get -> int
+Aibou.Networking.NetServerOptions.TickRateHz.set -> void
+Aibou.Networking.NetServerOptions.Transport.get -> Aibou.Networking.INetTransport?
+Aibou.Networking.NetServerOptions.Transport.set -> void
+Aibou.Networking.NetTick
+Aibou.Networking.NetTick.Add(uint delta) -> Aibou.Networking.NetTick
+Aibou.Networking.NetTick.CompareTo(Aibou.Networking.NetTick other) -> int
+Aibou.Networking.NetTick.Difference(Aibou.Networking.NetTick other) -> int
+Aibou.Networking.NetTick.Equals(Aibou.Networking.NetTick other) -> bool
+Aibou.Networking.NetTick.IsNewerThan(Aibou.Networking.NetTick other) -> bool
+Aibou.Networking.NetTick.NetTick() -> void
+Aibou.Networking.NetTick.NetTick(uint value) -> void
+Aibou.Networking.NetTick.Value.get -> uint
+Aibou.Networking.NetTickDriver
+Aibou.Networking.NetTickDriver.CurrentTick.get -> Aibou.Networking.NetTick
+Aibou.Networking.NetTickDriver.Dispose() -> void
+Aibou.Networking.NetTickDriver.ExecutionOrder.get -> int
+Aibou.Networking.NetTickDriver.FixedDeltaTime.get -> float
+Aibou.Networking.NetTickDriver.Initialize(Aibou.Core.Hosting.IAibouServiceProvider! services) -> void
+Aibou.Networking.NetTickDriver.MaxCatchUpTicksPerFrame.get -> int
+Aibou.Networking.NetTickDriver.MaxCatchUpTicksPerFrame.set -> void
+Aibou.Networking.NetTickDriver.Name.get -> string!
+Aibou.Networking.NetTickDriver.NetTickDriver(Aibou.Networking.ReplicationRole role, Aibou.Networking.INetTransport! transport, Aibou.Networking.ReplicationManager! replication, int tickRateHz = 60, int maxCatchUpTicksPerFrame = 64) -> void
+Aibou.Networking.NetTickDriver.Replication.get -> Aibou.Networking.ReplicationManager!
+Aibou.Networking.NetTickDriver.Role.get -> Aibou.Networking.ReplicationRole
+Aibou.Networking.NetTickDriver.Shutdown() -> void
+Aibou.Networking.NetTickDriver.StepStandaloneFrame(Aibou.World.EntityWorld! world, Aibou.Core.Time.SimulationClock! clock, double deltaTimeSeconds) -> void
+Aibou.Networking.NetTickDriver.Tick(Aibou.Core.Hosting.FrameContext! context) -> void
+Aibou.Networking.NetTickDriver.TickRateHz.get -> int
+Aibou.Networking.NetTickDriver.TotalFixedSteps.get -> long
+Aibou.Networking.NetTickDriver.Transport.get -> Aibou.Networking.INetTransport!
+Aibou.Networking.NetTransform3D
+Aibou.Networking.NetTransform3D.Equals(Aibou.Networking.NetTransform3D other) -> bool
+Aibou.Networking.NetTransform3D.NetTransform3D() -> void
+Aibou.Networking.NetTransform3D.NetTransform3D(System.Numerics.Vector3 position, System.Numerics.Quaternion rotation) -> void
+Aibou.Networking.NetTransform3D.Position.get -> System.Numerics.Vector3
+Aibou.Networking.NetTransform3D.Position.set -> void
+Aibou.Networking.NetTransform3D.Rotation.get -> System.Numerics.Quaternion
+Aibou.Networking.NetTransform3D.Rotation.set -> void
+Aibou.Networking.NetTransform3DSerializer
+Aibou.Networking.NetTransform3DSerializer.ComputeChangeMask(in Aibou.Networking.NetTransform3D current, in Aibou.Networking.NetTransform3D baseline) -> ulong
+Aibou.Networking.NetTransform3DSerializer.FieldCount.get -> int
+Aibou.Networking.NetTransform3DSerializer.MaxPosition.get -> System.Numerics.Vector3
+Aibou.Networking.NetTransform3DSerializer.MinPosition.get -> System.Numerics.Vector3
+Aibou.Networking.NetTransform3DSerializer.NetTransform3DSerializer(System.Numerics.Vector3? minPosition = null, System.Numerics.Vector3? maxPosition = null, int positionBitsPerAxis = 20, int rotationBitsPerComponent = 10) -> void
+Aibou.Networking.NetTransform3DSerializer.PositionBitsPerAxis.get -> int
+Aibou.Networking.NetTransform3DSerializer.Quantize(in Aibou.Networking.NetTransform3D source, out Aibou.Networking.NetTransform3D quantized) -> void
+Aibou.Networking.NetTransform3DSerializer.RotationBitsPerComponent.get -> int
+Aibou.Networking.NetTransform3DSerializer.TryReadDelta(ref Aibou.Networking.NetBitReader reader, in Aibou.Networking.NetTransform3D baseline, out Aibou.Networking.NetTransform3D result) -> bool
+Aibou.Networking.NetTransform3DSerializer.TypeName.get -> string!
+Aibou.Networking.NetTransform3DSerializer.WriteDelta(ref Aibou.Networking.NetBitWriter writer, in Aibou.Networking.NetTransform3D current, in Aibou.Networking.NetTransform3D baseline, ulong changeMask) -> void
+Aibou.Networking.NetTransportEvent
+Aibou.Networking.NetTransportEvent.Channel.get -> Aibou.Networking.NetChannelKind
+Aibou.Networking.NetTransportEvent.ConnectionId.get -> Aibou.Networking.NetConnectionId
+Aibou.Networking.NetTransportEvent.Equals(Aibou.Networking.NetTransportEvent other) -> bool
+Aibou.Networking.NetTransportEvent.Kind.get -> Aibou.Networking.NetTransportEventKind
+Aibou.Networking.NetTransportEvent.NetTransportEvent() -> void
+Aibou.Networking.NetTransportEvent.NetTransportEvent(Aibou.Networking.NetTransportEventKind kind, Aibou.Networking.NetConnectionId connectionId, Aibou.Networking.NetChannelKind channel = Aibou.Networking.NetChannelKind.Unreliable, Aibou.Networking.PacketBuffer packet = default(Aibou.Networking.PacketBuffer)) -> void
+Aibou.Networking.NetTransportEvent.Packet.get -> Aibou.Networking.PacketBuffer
+Aibou.Networking.NetTransportEventKind
+Aibou.Networking.NetTransportEventKind.Connected = 0 -> Aibou.Networking.NetTransportEventKind
+Aibou.Networking.NetTransportEventKind.Data = 2 -> Aibou.Networking.NetTransportEventKind
+Aibou.Networking.NetTransportEventKind.Disconnected = 1 -> Aibou.Networking.NetTransportEventKind
+Aibou.Networking.NetworkingHostExtensions
+Aibou.Networking.PacketBuffer
+Aibou.Networking.PacketBuffer.BufferSpan.get -> System.Span<byte>
+Aibou.Networking.PacketBuffer.Capacity.get -> int
+Aibou.Networking.PacketBuffer.Equals(Aibou.Networking.PacketBuffer other) -> bool
+Aibou.Networking.PacketBuffer.IsValid.get -> bool
+Aibou.Networking.PacketBuffer.Length.get -> int
+Aibou.Networking.PacketBuffer.PacketBuffer() -> void
+Aibou.Networking.PacketBuffer.Payload.get -> System.ReadOnlySpan<byte>
+Aibou.Networking.PacketBuffer.Release() -> void
+Aibou.Networking.PacketBuffer.SlotIndex.get -> int
+Aibou.Networking.PacketBuffer.WithLength(int length) -> Aibou.Networking.PacketBuffer
+Aibou.Networking.PacketBufferPool
+Aibou.Networking.PacketBufferPool.AvailableCount.get -> int
+Aibou.Networking.PacketBufferPool.BufferSize.get -> int
+Aibou.Networking.PacketBufferPool.Capacity.get -> int
+Aibou.Networking.PacketBufferPool.Dispose() -> void
+Aibou.Networking.PacketBufferPool.InUseCount.get -> int
+Aibou.Networking.PacketBufferPool.PacketBufferPool(int capacity = 2048, int bufferSize = 1280) -> void
+Aibou.Networking.PacketBufferPool.Rent() -> Aibou.Networking.PacketBuffer
+Aibou.Networking.PacketBufferPool.Return(Aibou.Networking.PacketBuffer buffer) -> void
+Aibou.Networking.PacketBufferPool.TryRent(out Aibou.Networking.PacketBuffer buffer) -> bool
+Aibou.Networking.ReplicationManager
+Aibou.Networking.ReplicationManager.ActiveConnectionCount.get -> int
+Aibou.Networking.ReplicationManager.DecodePacket(System.ReadOnlySpan<byte> payload, Aibou.World.EntityWorld? world = null) -> bool
+Aibou.Networking.ReplicationManager.EntityMap.get -> Aibou.Networking.NetEntityMap!
+Aibou.Networking.ReplicationManager.FlushTick(Aibou.World.EntityWorld! world, Aibou.Networking.INetTransport! transport, Aibou.Networking.NetTick tick) -> void
+Aibou.Networking.ReplicationManager.MaxPacketsPerTick.get -> int
+Aibou.Networking.ReplicationManager.MaxPacketsPerTick.set -> void
+Aibou.Networking.ReplicationManager.PacketsDropped.get -> long
+Aibou.Networking.ReplicationManager.PacketsReceived.get -> long
+Aibou.Networking.ReplicationManager.PacketsSent.get -> long
+Aibou.Networking.ReplicationManager.PollWorld(Aibou.World.EntityWorld! world) -> void
+Aibou.Networking.ReplicationManager.ProcessTransportEvents(Aibou.Networking.INetTransport! transport, Aibou.World.EntityWorld! world) -> void
+Aibou.Networking.ReplicationManager.Registry.get -> Aibou.Networking.NetComponentRegistry!
+Aibou.Networking.ReplicationManager.Replicate(Aibou.World.EntityId entityId) -> Aibou.Networking.NetEntityId
+Aibou.Networking.ReplicationManager.ReplicatedEntityCount.get -> int
+Aibou.Networking.ReplicationManager.ReplicationManager(Aibou.Networking.ReplicationRole role, Aibou.Networking.NetComponentRegistry! registry, int maxNetEntities = 2048, int maxLocalEntities = 131072, int maxConnections = 8, int maxPacketsPerTick = 16) -> void
+Aibou.Networking.ReplicationManager.Role.get -> Aibou.Networking.ReplicationRole
+Aibou.Networking.ReplicationManager.StopReplicating(Aibou.World.EntityId entityId) -> void
+Aibou.Networking.ReplicationRole
+Aibou.Networking.ReplicationRole.Client = 1 -> Aibou.Networking.ReplicationRole
+Aibou.Networking.ReplicationRole.Server = 0 -> Aibou.Networking.ReplicationRole
+const Aibou.Networking.NetComponentRegistry.MaxComponentTypes = 32 -> int
+const Aibou.Networking.NetPacketHeader.HeaderBitSize = 136 -> int
+const Aibou.Networking.NetPacketHeader.HeaderByteSize = 17 -> int
+const Aibou.Networking.PacketBufferPool.DefaultBufferSize = 1280 -> int
+const Aibou.Networking.PacketBufferPool.SafePayloadBudget = 1200 -> int
+override Aibou.Networking.NetBitWriterMark.Equals(object? obj) -> bool
+override Aibou.Networking.NetBitWriterMark.GetHashCode() -> int
+override Aibou.Networking.NetConnectionId.Equals(object? obj) -> bool
+override Aibou.Networking.NetConnectionId.GetHashCode() -> int
+override Aibou.Networking.NetConnectionId.ToString() -> string!
+override Aibou.Networking.NetEntityId.Equals(object? obj) -> bool
+override Aibou.Networking.NetEntityId.GetHashCode() -> int
+override Aibou.Networking.NetEntityId.ToString() -> string!
+override Aibou.Networking.NetPacketHeader.Equals(object? obj) -> bool
+override Aibou.Networking.NetPacketHeader.GetHashCode() -> int
+override Aibou.Networking.NetTick.Equals(object? obj) -> bool
+override Aibou.Networking.NetTick.GetHashCode() -> int
+override Aibou.Networking.NetTick.ToString() -> string!
+override Aibou.Networking.NetTransform3D.Equals(object? obj) -> bool
+override Aibou.Networking.NetTransform3D.GetHashCode() -> int
+override Aibou.Networking.NetTransportEvent.Equals(object? obj) -> bool
+override Aibou.Networking.NetTransportEvent.GetHashCode() -> int
+override Aibou.Networking.PacketBuffer.Equals(object? obj) -> bool
+override Aibou.Networking.PacketBuffer.GetHashCode() -> int
+static Aibou.Networking.DualHostRunner.Create(System.Action<Aibou.Core.Hosting.AibouHostBuilder!>? configureShared = null, System.Action<Aibou.Core.Hosting.AibouHostBuilder!>? configureServer = null, System.Action<Aibou.Core.Hosting.AibouHostBuilder!>? configureClient = null, Aibou.Networking.NetComponentRegistry? registry = null, Aibou.Networking.NetConditionerOptions? serverToClientConditioner = null, Aibou.Networking.NetConditionerOptions? clientToServerConditioner = null, int tickRateHz = 60, int maxNetEntities = 2048, int maxPacketsPerTick = 16, Aibou.Core.Jobs.JobScheduler? sharedJobs = null, bool ownsSharedJobs = false) -> Aibou.Networking.DualHostRunner!
+static Aibou.Networking.InProcessNetTransport.CreatePair(Aibou.Networking.NetConditionerOptions? serverToClientOptions = null, Aibou.Networking.NetConditionerOptions? clientToServerOptions = null, int ringCapacity = 2048, int poolCapacity = 4096, int maxClients = 16) -> (Aibou.Networking.InProcessNetTransport! Server, Aibou.Networking.InProcessNetTransport! Client)
+static Aibou.Networking.NetBitWriterMark.operator !=(Aibou.Networking.NetBitWriterMark left, Aibou.Networking.NetBitWriterMark right) -> bool
+static Aibou.Networking.NetBitWriterMark.operator ==(Aibou.Networking.NetBitWriterMark left, Aibou.Networking.NetBitWriterMark right) -> bool
+static Aibou.Networking.NetComponentRegistry.CreateDefault(Aibou.Networking.NetTransform3DSerializer? transformSerializer = null) -> Aibou.Networking.NetComponentRegistry!
+static Aibou.Networking.NetConnectionId.Invalid.get -> Aibou.Networking.NetConnectionId
+static Aibou.Networking.NetConnectionId.operator !=(Aibou.Networking.NetConnectionId left, Aibou.Networking.NetConnectionId right) -> bool
+static Aibou.Networking.NetConnectionId.operator ==(Aibou.Networking.NetConnectionId left, Aibou.Networking.NetConnectionId right) -> bool
+static Aibou.Networking.NetEntityId.FromRawValue(uint rawValue) -> Aibou.Networking.NetEntityId
+static Aibou.Networking.NetEntityId.Invalid.get -> Aibou.Networking.NetEntityId
+static Aibou.Networking.NetEntityId.operator !=(Aibou.Networking.NetEntityId left, Aibou.Networking.NetEntityId right) -> bool
+static Aibou.Networking.NetEntityId.operator ==(Aibou.Networking.NetEntityId left, Aibou.Networking.NetEntityId right) -> bool
+static Aibou.Networking.NetPacketHeader.operator !=(Aibou.Networking.NetPacketHeader left, Aibou.Networking.NetPacketHeader right) -> bool
+static Aibou.Networking.NetPacketHeader.operator ==(Aibou.Networking.NetPacketHeader left, Aibou.Networking.NetPacketHeader right) -> bool
+static Aibou.Networking.NetPacketHeader.TryRead(ref Aibou.Networking.NetBitReader reader, out Aibou.Networking.NetPacketHeader header) -> bool
+static Aibou.Networking.NetTick.operator !=(Aibou.Networking.NetTick left, Aibou.Networking.NetTick right) -> bool
+static Aibou.Networking.NetTick.operator +(Aibou.Networking.NetTick tick, uint delta) -> Aibou.Networking.NetTick
+static Aibou.Networking.NetTick.operator ++(Aibou.Networking.NetTick tick) -> Aibou.Networking.NetTick
+static Aibou.Networking.NetTick.operator <(Aibou.Networking.NetTick left, Aibou.Networking.NetTick right) -> bool
+static Aibou.Networking.NetTick.operator <=(Aibou.Networking.NetTick left, Aibou.Networking.NetTick right) -> bool
+static Aibou.Networking.NetTick.operator ==(Aibou.Networking.NetTick left, Aibou.Networking.NetTick right) -> bool
+static Aibou.Networking.NetTick.operator >(Aibou.Networking.NetTick left, Aibou.Networking.NetTick right) -> bool
+static Aibou.Networking.NetTick.operator >=(Aibou.Networking.NetTick left, Aibou.Networking.NetTick right) -> bool
+static Aibou.Networking.NetTransform3D.operator !=(Aibou.Networking.NetTransform3D left, Aibou.Networking.NetTransform3D right) -> bool
+static Aibou.Networking.NetTransform3D.operator ==(Aibou.Networking.NetTransform3D left, Aibou.Networking.NetTransform3D right) -> bool
+static Aibou.Networking.NetTransportEvent.operator !=(Aibou.Networking.NetTransportEvent left, Aibou.Networking.NetTransportEvent right) -> bool
+static Aibou.Networking.NetTransportEvent.operator ==(Aibou.Networking.NetTransportEvent left, Aibou.Networking.NetTransportEvent right) -> bool
+static Aibou.Networking.NetworkingHostExtensions.AddNetClient(this Aibou.Core.Hosting.AibouHostBuilder! builder, System.Action<Aibou.Networking.NetClientOptions!>? configure = null) -> Aibou.Core.Hosting.AibouHostBuilder!
+static Aibou.Networking.NetworkingHostExtensions.AddNetServer(this Aibou.Core.Hosting.AibouHostBuilder! builder, System.Action<Aibou.Networking.NetServerOptions!>? configure = null) -> Aibou.Core.Hosting.AibouHostBuilder!
+static Aibou.Networking.PacketBuffer.operator !=(Aibou.Networking.PacketBuffer left, Aibou.Networking.PacketBuffer right) -> bool
+static Aibou.Networking.PacketBuffer.operator ==(Aibou.Networking.PacketBuffer left, Aibou.Networking.PacketBuffer right) -> bool

@@ -30,6 +30,9 @@
     <Project Path="src/audio/Aibou.Audio.Windows/Aibou.Audio.Windows.csproj" />
     <Project Path="src/audio/Aibou.Audio.Web/Aibou.Audio.Web.csproj" />
   </Folder>
+  <Folder Name="/src/net/">
+    <Project Path="src/net/Aibou.Networking/Aibou.Networking.csproj" />
+  </Folder>
   <Folder Name="/src/plugins/">
     <Project Path="src/plugins/Aibou.Plugin.Jolt/Aibou.Plugin.Jolt.csproj" />
     <Project Path="src/plugins/Aibou.Plugin.Box2D/Aibou.Plugin.Box2D.csproj" />

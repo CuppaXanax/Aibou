@@ -352,48 +352,67 @@ public sealed class EntityWorld : IEngineSubsystem
         OnReset?.Invoke();
     }
 
-    /// <summary>Performs the tick operation.</summary>
-    public void Tick(FrameContext context)
+    /// <summary>
+    /// Begins a simulation frame by rebuilding dirty system waves, pumping gameplay signals, executing <see cref="TickPhase.PrePhysics"/> systems, and invoking <see cref="Actor.OnTick"/>.
+    /// </summary>
+    /// <param name="variableDt">The variable frame delta time in seconds.</param>
+    public void BeginFrame(float variableDt)
     {
-        if (_wavesDirty)
-        {
-            _prePhysicsWaves = SystemWavePlanner.BuildWaves(_prePhysicsSystems);
-            _fixedPhysicsWaves = SystemWavePlanner.BuildWaves(_fixedPhysicsSystems);
-            _postPhysicsWaves = SystemWavePlanner.BuildWaves(_postPhysicsSystems);
-            _renderSyncWaves = SystemWavePlanner.BuildWaves(_renderSyncSystems);
-            _wavesDirty = false;
-        }
-
-        _clock.BeginFrame(context.DeltaTimeSeconds, context.FrameIndex);
-        float dt = _clock.DeltaTime;
+        EnsureWavesBuilt();
 
         _inTick = true;
         try
         {
-            Signals.Pump(this, dt);
-
-            RunWaves(_prePhysicsWaves, dt);
+            Signals.Pump(this, variableDt);
+            RunWaves(_prePhysicsWaves, variableDt);
             for (int i = 0; i < _actors.Count; i++)
             {
-                _actors[i].OnTick(dt);
+                _actors[i].OnTick(variableDt);
             }
+        }
+        finally
+        {
+            _inTick = false;
+        }
+    }
 
-            if (_clock.IsFixedStepDriver(this))
+    /// <summary>
+    /// Executes exactly one fixed-timestep simulation step (<see cref="Actor.OnFixedTick"/> and <see cref="TickPhase.FixedPhysics"/> waves) without mutating the <see cref="SimulationClock"/> accumulator.
+    /// </summary>
+    /// <param name="fixedDt">The fixed simulation step duration in seconds.</param>
+    public void StepFixed(float fixedDt)
+    {
+        EnsureWavesBuilt();
+
+        _inTick = true;
+        try
+        {
+            for (int i = 0; i < _actors.Count; i++)
             {
-                float fixedDt = _clock.FixedDeltaTime;
-                while (_clock.TryConsumeFixedStep())
-                {
-                    for (int i = 0; i < _actors.Count; i++)
-                    {
-                        _actors[i].OnFixedTick(fixedDt);
-                    }
-                    RunWaves(_fixedPhysicsWaves, fixedDt);
-                }
+                _actors[i].OnFixedTick(fixedDt);
             }
+            RunWaves(_fixedPhysicsWaves, fixedDt);
+        }
+        finally
+        {
+            _inTick = false;
+        }
+    }
 
-            RunWaves(_postPhysicsWaves, dt);
+    /// <summary>
+    /// Completes a simulation frame by executing <see cref="TickPhase.PostPhysics"/> waves, propagating spatial hierarchies, executing <see cref="TickPhase.RenderSync"/> waves, and flushing deferred entity despawns.
+    /// </summary>
+    /// <param name="variableDt">The variable frame delta time in seconds.</param>
+    public void EndFrame(float variableDt)
+    {
+        EnsureWavesBuilt();
+
+        _inTick = true;
+        try
+        {
+            RunWaves(_postPhysicsWaves, variableDt);
             PropagateSpatial();
-            RunWaves(_renderSyncWaves, dt);
+            RunWaves(_renderSyncWaves, variableDt);
             FlushPendingDespawns();
         }
         finally
@@ -406,6 +425,37 @@ public sealed class EntityWorld : IEngineSubsystem
             _resetRequested = false;
             Reset();
         }
+    }
+
+    /// <summary>Performs the tick operation.</summary>
+    public void Tick(FrameContext context)
+    {
+        _clock.BeginFrame(context.DeltaTimeSeconds, context.FrameIndex);
+        float dt = _clock.DeltaTime;
+
+        BeginFrame(dt);
+
+        if (_clock.IsFixedStepDriver(this))
+        {
+            float fixedDt = _clock.FixedDeltaTime;
+            while (_clock.TryConsumeFixedStep())
+            {
+                StepFixed(fixedDt);
+            }
+        }
+
+        EndFrame(dt);
+    }
+
+    private void EnsureWavesBuilt()
+    {
+        if (!_wavesDirty) return;
+
+        _prePhysicsWaves = SystemWavePlanner.BuildWaves(_prePhysicsSystems);
+        _fixedPhysicsWaves = SystemWavePlanner.BuildWaves(_fixedPhysicsSystems);
+        _postPhysicsWaves = SystemWavePlanner.BuildWaves(_postPhysicsSystems);
+        _renderSyncWaves = SystemWavePlanner.BuildWaves(_renderSyncSystems);
+        _wavesDirty = false;
     }
 
     private void RunWaves(IWorldSystem[][] waves, float dt)

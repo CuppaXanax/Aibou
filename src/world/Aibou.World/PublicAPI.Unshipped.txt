@@ -143,7 +143,10 @@ Aibou.World.EntityWorld.OnReset -> System.Action?
 Aibou.World.EntityWorld.PropagateSpatial() -> void
 Aibou.World.EntityWorld.Registry.get -> Aibou.World.EntityRegistry!
 Aibou.World.EntityWorld.RequestReset() -> void
+Aibou.World.EntityWorld.BeginFrame(float variableDt) -> void
+Aibou.World.EntityWorld.EndFrame(float variableDt) -> void
 Aibou.World.EntityWorld.Reset() -> void
+Aibou.World.EntityWorld.StepFixed(float fixedDt) -> void
 Aibou.World.EntityWorld.Services.get -> Aibou.Core.Hosting.IAibouServiceProvider!
 Aibou.World.EntityWorld.SetParent(Aibou.World.EntityId child, Aibou.World.EntityId parent) -> void
 Aibou.World.EntityWorld.Shutdown() -> void
