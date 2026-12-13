@@ -6,6 +6,7 @@ using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Core;
 using Aibou.Core.Hosting;
+using Aibou.Core.Reload;
 using Aibou.Core.Math;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Materials;
@@ -136,7 +137,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         if (_compiler is not null)
         {
             _shaderLibrary = new ShaderLibrary(_device, _compiler, shaderSourceOverride, _options.IncludeBuiltInShaders, _graphEmitter);
-            _materialRegistry = new MaterialRegistry(_shaderLibrary);
+            _materialRegistry = new MaterialRegistry(_shaderLibrary, _content);
         }
     }
 
@@ -317,7 +318,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
             int uploadsThisFrame = 0;
             while (uploadsThisFrame < 4 && _content.TryDequeueUpload(out var ticket))
             {
-                if (ticket.AssetKind == "Mesh" && _content.TryGetMesh(new AssetHandle<AibouMesh>(ticket.AssetId), out var mesh) && mesh is not null)
+                if (ticket.Kind == AssetKind.Mesh && _content.TryGetMesh(new AssetHandle<AibouMesh>(ticket.AssetId), out var mesh) && mesh is not null)
                 {
                     _uploader.EnsureMeshUploaded(ticket.AssetId, mesh);
                     uploadsThisFrame++;

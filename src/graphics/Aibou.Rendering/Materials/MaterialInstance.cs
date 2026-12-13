@@ -13,7 +13,14 @@ namespace Aibou.Rendering.Materials;
 /// </summary>
 public sealed class MaterialInstance
 {
+    [InlineArray(8)]
+    private struct BoundTextureVersionArray
+    {
+        private uint _e0;
+    }
+
     private readonly AssetHandle<AibouTexture>[] _assetTextures = new AssetHandle<AibouTexture>[8];
+    private BoundTextureVersionArray _boundTextureVersions;
 
     /// <summary>
     /// Gets the content texture handle cached at material creation.
@@ -28,6 +35,30 @@ public sealed class MaterialInstance
     /// <param name="slot">The texture slot.</param>
     /// <param name="handle">The content texture handle.</param>
     public void SetAssetTexture(MaterialTextureSlot slot, AssetHandle<AibouTexture> handle) => _assetTextures[(int)slot] = handle;
+
+    /// <summary>
+    /// Gets the content version of the texture currently bound to the specified slot.
+    /// </summary>
+    /// <param name="slot">The texture slot.</param>
+    /// <returns>The bound texture's content version, or zero when unbound.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public uint GetBoundTextureVersion(MaterialTextureSlot slot) => _boundTextureVersions[(int)slot];
+
+    /// <summary>
+    /// Records the content version of the texture bound to the specified slot without allocating.
+    /// </summary>
+    /// <param name="slot">The texture slot.</param>
+    /// <param name="version">The bound texture's content version.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void SetBoundTextureVersion(MaterialTextureSlot slot, uint version) => _boundTextureVersions[(int)slot] = version;
+
+    internal void SetFeaturesInPlace(ShaderFeatureFlags features)
+    {
+        Features = features & Template.SupportedFeatures;
+        RecomputePassKeys();
+    }
+
+    internal void BumpVersion() => Version++;
     private readonly ShaderPermutationKey[] _passKeys = new ShaderPermutationKey[(int)ShaderPassId.Count];
     private uint _drawFlags;
     private float _depthRimWidth = 0.025f;

@@ -1,8 +1,5 @@
-using System.Collections.Concurrent;
 using Aibou.Content.Assets;
-using Aibou.Content.Importers;
-using Aibou.Core.Hosting;
-using Aibou.Core.Memory;
+using Aibou.Core.Reload;
 
 namespace Aibou.Content;
 
@@ -34,6 +31,46 @@ public interface IContentManager
     bool TryGetSkeleton(AssetHandle<AibouSkeleton> handle, out AibouSkeleton? skeleton);
     /// <summary>Attempts to get animation clip.</summary>
     bool TryGetAnimationClip(AssetHandle<AibouAnimationClip> handle, out AibouAnimationClip? clip);
+    /// <summary>Gets the current content version of the specified mesh handle, or zero when invalid or evicted.</summary>
+    /// <param name="handle">The mesh asset handle.</param>
+    /// <returns>The monotonically increasing slot version, or <c>0</c> if the handle is invalid.</returns>
+    uint GetMeshVersion(AssetHandle<AibouMesh> handle);
+    /// <summary>Gets the current content version of the specified texture handle, or zero when invalid or evicted.</summary>
+    /// <param name="handle">The texture asset handle.</param>
+    /// <returns>The monotonically increasing slot version, or <c>0</c> if the handle is invalid.</returns>
+    uint GetTextureVersion(AssetHandle<AibouTexture> handle);
+    /// <summary>Gets the current content version of the specified material handle, or zero when invalid or evicted.</summary>
+    /// <param name="handle">The material asset handle.</param>
+    /// <returns>The monotonically increasing slot version, or <c>0</c> if the handle is invalid.</returns>
+    uint GetMaterialVersion(AssetHandle<AibouMaterial> handle);
+    /// <summary>Gets the current content version of the specified model handle, or zero when invalid or evicted.</summary>
+    /// <param name="handle">The model asset handle.</param>
+    /// <returns>The monotonically increasing slot version, or <c>0</c> if the handle is invalid.</returns>
+    uint GetModelVersion(AssetHandle<AibouModel> handle);
+    /// <summary>
+    /// Asynchronously re-reads an already loaded asset from the registered <see cref="IContentProvider"/> chain
+    /// and queues an in-place swap to be applied by <see cref="CommitReloads"/>.
+    /// </summary>
+    /// <param name="uri">The logical URI of the previously loaded asset.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns><see langword="true"/> if a reload was decoded and queued; otherwise <see langword="false"/>.</returns>
+    Task<bool> ReloadAsync(string uri, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Asynchronously decodes raw asset bytes pushed from a local or remote source for an already loaded asset
+    /// and queues an in-place swap to be applied by <see cref="CommitReloads"/>.
+    /// </summary>
+    /// <param name="uri">The logical URI of the previously loaded asset.</param>
+    /// <param name="data">The raw encoded asset bytes.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns><see langword="true"/> if a reload was decoded and queued; otherwise <see langword="false"/>.</returns>
+    Task<bool> ReloadFromBytesAsync(string uri, ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Commits all pending decoded reloads at a safe frame boundary, updating asset slots in place,
+    /// incrementing versions, adjusting memory budgets, and notifying dependents.
+    /// </summary>
+    /// <param name="onChange">Optional callback invoked for each committed asset change and cascaded dependent.</param>
+    /// <returns>The number of asset slots committed.</returns>
+    int CommitReloads(Action<AssetChange>? onChange = null);
     /// <summary>Registers mesh.</summary>
     AssetHandle<AibouMesh> RegisterMesh(AibouMesh mesh);
     /// <summary>Registers material.</summary>

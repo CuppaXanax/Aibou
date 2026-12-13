@@ -178,6 +178,34 @@ Aibou.Core.Memory.UnmanagedPool<T>.Free(Aibou.Core.Memory.Handle<T> handle) -> b
 Aibou.Core.Memory.UnmanagedPool<T>.GetRef(Aibou.Core.Memory.Handle<T> handle) -> T
 Aibou.Core.Memory.UnmanagedPool<T>.IsValid(Aibou.Core.Memory.Handle<T> handle) -> bool
 Aibou.Core.Memory.UnmanagedPool<T>.UnmanagedPool(int capacity, Aibou.Core.Memory.MemoryBudgetTracker? tracker = null) -> void
+Aibou.Core.Reload.AssetChange
+Aibou.Core.Reload.AssetChange.AssetChange() -> void
+Aibou.Core.Reload.AssetChange.AssetChange(Aibou.Core.Reload.AssetKind Kind, uint AssetId, uint Version, string? Uri = null, System.ReadOnlyMemory<byte>? Payload = null) -> void
+Aibou.Core.Reload.AssetChange.AssetId.get -> uint
+Aibou.Core.Reload.AssetChange.AssetId.init -> void
+Aibou.Core.Reload.AssetChange.Kind.get -> Aibou.Core.Reload.AssetKind
+Aibou.Core.Reload.AssetChange.Kind.init -> void
+Aibou.Core.Reload.AssetChange.Payload.get -> System.ReadOnlyMemory<byte>?
+Aibou.Core.Reload.AssetChange.Payload.init -> void
+Aibou.Core.Reload.AssetChange.Uri.get -> string?
+Aibou.Core.Reload.AssetChange.Uri.init -> void
+Aibou.Core.Reload.AssetChange.Version.get -> uint
+Aibou.Core.Reload.AssetChange.Version.init -> void
+Aibou.Core.Reload.AssetKind
+Aibou.Core.Reload.AssetKind.Audio = 6 -> Aibou.Core.Reload.AssetKind
+Aibou.Core.Reload.AssetKind.Code = 8 -> Aibou.Core.Reload.AssetKind
+Aibou.Core.Reload.AssetKind.Level = 7 -> Aibou.Core.Reload.AssetKind
+Aibou.Core.Reload.AssetKind.Material = 3 -> Aibou.Core.Reload.AssetKind
+Aibou.Core.Reload.AssetKind.Mesh = 1 -> Aibou.Core.Reload.AssetKind
+Aibou.Core.Reload.AssetKind.Model = 4 -> Aibou.Core.Reload.AssetKind
+Aibou.Core.Reload.AssetKind.None = 0 -> Aibou.Core.Reload.AssetKind
+Aibou.Core.Reload.AssetKind.Shader = 5 -> Aibou.Core.Reload.AssetKind
+Aibou.Core.Reload.AssetKind.Texture = 2 -> Aibou.Core.Reload.AssetKind
+Aibou.Core.Reload.HotReloadFeature
+Aibou.Core.Reload.IChangeSink
+Aibou.Core.Reload.IChangeSink.OnAssetChanged(in Aibou.Core.Reload.AssetChange change) -> void
+Aibou.Core.Reload.IChangeSource
+Aibou.Core.Reload.IChangeSource.DrainChanges(System.Action<Aibou.Core.Reload.AssetChange>! onChange) -> void
 Aibou.Core.Time.SimulationClock
 Aibou.Core.Time.SimulationClock.AddFixedStepCallback(System.Action<float>! callback, int order = 0) -> void
 Aibou.Core.Time.SimulationClock.BeginFrame(double rawDt) -> void
@@ -212,3 +240,4 @@ static Aibou.Core.Jobs.JobHandle.Completed.get -> Aibou.Core.Jobs.JobHandle
 static Aibou.Core.Memory.Handle<T>.Invalid.get -> Aibou.Core.Memory.Handle<T>
 static Aibou.Core.Memory.Handle<T>.operator !=(Aibou.Core.Memory.Handle<T> a, Aibou.Core.Memory.Handle<T> b) -> bool
 static Aibou.Core.Memory.Handle<T>.operator ==(Aibou.Core.Memory.Handle<T> a, Aibou.Core.Memory.Handle<T> b) -> bool
+static Aibou.Core.Reload.HotReloadFeature.IsSupported.get -> bool

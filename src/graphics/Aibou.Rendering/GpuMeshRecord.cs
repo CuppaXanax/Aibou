@@ -23,5 +23,6 @@ internal struct GpuMeshRecord
     public uint MorphVertexCount;
     public uint VertexCount;
     public uint IndexCount;
+    public uint Version;
     public bool Uploaded;
 }

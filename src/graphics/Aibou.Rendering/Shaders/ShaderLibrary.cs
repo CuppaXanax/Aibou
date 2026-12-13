@@ -170,6 +170,72 @@ public sealed class ShaderLibrary
     }
 
     /// <summary>
+    /// Updates an already-registered shader graph in place, preserving its numeric shader identifier,
+    /// regenerating its backend surface source, and invalidating only that shader's cached pipeline variants.
+    /// </summary>
+    /// <param name="graph">The updated shader graph whose <see cref="ShaderGraph.Name"/> matches an existing shader.</param>
+    /// <returns>
+    /// <see langword="true"/> when the shader graph was compiled and its pipeline variants were swapped cleanly;
+    /// <see langword="false"/> if no shader with that name is registered or if compilation failed (in which case the last-known-good shader and pipelines remain active).
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="graph"/> is <see langword="null"/>.</exception>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Hot-reload intentionally captures graph compilation errors and preserves the previous shader state.")]
+    public bool UpdateShaderGraph(ShaderGraph graph)
+    {
+        ArgumentNullException.ThrowIfNull(graph);
+
+        if (!_assetsByName.TryGetValue(graph.Name, out ShaderAsset? existing))
+            return false;
+
+        if (_graphEmitter is null)
+        {
+            Pipelines.RecordReloadError($"Cannot update shader graph '{graph.Name}' without an active shader graph emitter.");
+            return false;
+        }
+
+        ShaderGraphCompilation compilation;
+        try
+        {
+            compilation = ShaderGraphCompiler.Compile(graph, _graphEmitter);
+        }
+        catch (Exception ex)
+        {
+            Pipelines.RecordReloadError($"[{graph.Name}] {ex.Message}");
+            return false;
+        }
+
+        string primaryPath = GetGeneratedSurfacePath(graph.Name, wgsl: false);
+        string secondaryPath = GetGeneratedSurfacePath(graph.Name, wgsl: true);
+
+        bool hadPrimary = InMemorySources.TryReadSource(primaryPath, out string? prevPrimary);
+        bool hadSecondary = InMemorySources.TryReadSource(secondaryPath, out string? prevSecondary);
+        ShaderGraphCompilation? prevCompilation = existing.GraphCompilation;
+
+        if (compilation.Hlsl.Length > 0) InMemorySources.SetSource(primaryPath, compilation.Hlsl);
+        if (compilation.Wgsl.Length > 0) InMemorySources.SetSource(secondaryPath, compilation.Wgsl);
+        existing.GraphCompilation = compilation;
+
+        _ = Pipelines.InvalidateShader(existing.Id);
+        if (Pipelines.LastReloadError is not null)
+        {
+            if (hadPrimary && prevPrimary is not null)
+                InMemorySources.SetSource(primaryPath, prevPrimary);
+            else
+                InMemorySources.RemoveSource(primaryPath);
+
+            if (hadSecondary && prevSecondary is not null)
+                InMemorySources.SetSource(secondaryPath, prevSecondary);
+            else
+                InMemorySources.RemoveSource(secondaryPath);
+
+            existing.GraphCompilation = prevCompilation;
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// Returns the logical source path under which the surface generated from a shader graph named <paramref name="graphName"/> is stored.
     /// </summary>
     /// <param name="graphName">The shader graph name.</param>

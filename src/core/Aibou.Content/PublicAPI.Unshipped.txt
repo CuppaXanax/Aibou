@@ -228,10 +228,15 @@ Aibou.Content.Assets.SkeletonJoint.RestLocalTransform.init -> void
 Aibou.Content.Assets.SkeletonJoint.SkeletonJoint() -> void
 Aibou.Content.ContentHostExtensions
 Aibou.Content.ContentManager
+Aibou.Content.ContentManager.CommitReloads(System.Action<Aibou.Core.Reload.AssetChange>? onChange = null) -> int
 Aibou.Content.ContentManager.ContentManager(Aibou.Content.ContentSystemOptions! options, Aibou.Core.Memory.MemoryBudgetTracker! budgets) -> void
 Aibou.Content.ContentManager.Dispose() -> void
 Aibou.Content.ContentManager.EvictUnused(long targetBytesToFree) -> int
 Aibou.Content.ContentManager.ExecutionOrder.get -> int
+Aibou.Content.ContentManager.GetMaterialVersion(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> handle) -> uint
+Aibou.Content.ContentManager.GetMeshVersion(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMesh!> handle) -> uint
+Aibou.Content.ContentManager.GetModelVersion(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouModel!> handle) -> uint
+Aibou.Content.ContentManager.GetTextureVersion(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouTexture!> handle) -> uint
 Aibou.Content.ContentManager.Initialize(Aibou.Core.Hosting.IAibouServiceProvider! services) -> void
 Aibou.Content.ContentManager.LoadedModelCount.get -> int
 Aibou.Content.ContentManager.LoadMaterialAsync(string! uri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!>>!
@@ -245,6 +250,8 @@ Aibou.Content.ContentManager.RegisterMesh(Aibou.Content.Assets.AibouMesh! mesh) 
 Aibou.Content.ContentManager.RegisterProvider(Aibou.Content.IContentProvider! provider) -> void
 Aibou.Content.ContentManager.RegisterSkeleton(Aibou.Content.Assets.AibouSkeleton! skeleton) -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouSkeleton!>
 Aibou.Content.ContentManager.RegisterTexture(Aibou.Content.Assets.AibouTexture! texture) -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouTexture!>
+Aibou.Content.ContentManager.ReloadAsync(string! uri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Aibou.Content.ContentManager.ReloadFromBytesAsync(string! uri, System.ReadOnlyMemory<byte> data, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
 Aibou.Content.ContentManager.RetroTexturePolicy.get -> Aibou.Content.RetroTexturePolicy
 Aibou.Content.ContentManager.RetroTexturePolicy.set -> void
 Aibou.Content.ContentManager.Shutdown() -> void
@@ -274,12 +281,19 @@ Aibou.Content.GeometryPreprocessor
 Aibou.Content.GpuUploadTicket
 Aibou.Content.GpuUploadTicket.AssetId.get -> uint
 Aibou.Content.GpuUploadTicket.AssetId.init -> void
-Aibou.Content.GpuUploadTicket.AssetKind.get -> string!
-Aibou.Content.GpuUploadTicket.AssetKind.init -> void
 Aibou.Content.GpuUploadTicket.GpuUploadTicket() -> void
-Aibou.Content.GpuUploadTicket.GpuUploadTicket(uint AssetId, string! AssetKind) -> void
+Aibou.Content.GpuUploadTicket.GpuUploadTicket(uint AssetId, Aibou.Core.Reload.AssetKind Kind, uint Version = 1) -> void
+Aibou.Content.GpuUploadTicket.Kind.get -> Aibou.Core.Reload.AssetKind
+Aibou.Content.GpuUploadTicket.Kind.init -> void
+Aibou.Content.GpuUploadTicket.Version.get -> uint
+Aibou.Content.GpuUploadTicket.Version.init -> void
 Aibou.Content.IContentManager
+Aibou.Content.IContentManager.CommitReloads(System.Action<Aibou.Core.Reload.AssetChange>? onChange = null) -> int
 Aibou.Content.IContentManager.EvictUnused(long targetBytesToFree) -> int
+Aibou.Content.IContentManager.GetMaterialVersion(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> handle) -> uint
+Aibou.Content.IContentManager.GetMeshVersion(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMesh!> handle) -> uint
+Aibou.Content.IContentManager.GetModelVersion(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouModel!> handle) -> uint
+Aibou.Content.IContentManager.GetTextureVersion(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouTexture!> handle) -> uint
 Aibou.Content.IContentManager.LoadedModelCount.get -> int
 Aibou.Content.IContentManager.LoadMaterialAsync(string! uri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!>>!
 Aibou.Content.IContentManager.LoadModelAsync(string! uri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouModel!>>!
@@ -287,6 +301,8 @@ Aibou.Content.IContentManager.LoadTextureAsync(string! uri, System.Threading.Can
 Aibou.Content.IContentManager.RegisterMaterial(Aibou.Content.Assets.AibouMaterial! material) -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!>
 Aibou.Content.IContentManager.RegisterMesh(Aibou.Content.Assets.AibouMesh! mesh) -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMesh!>
 Aibou.Content.IContentManager.RegisterTexture(Aibou.Content.Assets.AibouTexture! texture) -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouTexture!>
+Aibou.Content.IContentManager.ReloadAsync(string! uri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Aibou.Content.IContentManager.ReloadFromBytesAsync(string! uri, System.ReadOnlyMemory<byte> data, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
 Aibou.Content.IContentManager.TryDequeueUpload(out Aibou.Content.GpuUploadTicket ticket) -> bool
 Aibou.Content.IContentManager.TryGetAnimationClip(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouAnimationClip!> handle, out Aibou.Content.Assets.AibouAnimationClip? clip) -> bool
 Aibou.Content.IContentManager.TryGetMaterial(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> handle, out Aibou.Content.Assets.AibouMaterial? material) -> bool

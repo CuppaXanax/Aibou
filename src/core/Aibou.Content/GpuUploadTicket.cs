@@ -1,10 +1,9 @@
-using System.Collections.Concurrent;
-using Aibou.Content.Assets;
-using Aibou.Content.Importers;
-using Aibou.Core.Hosting;
-using Aibou.Core.Memory;
+using Aibou.Core.Reload;
 
 namespace Aibou.Content;
 
-/// <summary>Represents GPU upload ticket.</summary>
-public readonly record struct GpuUploadTicket(uint AssetId, string AssetKind);
+/// <summary>Represents a queued GPU upload request for a versioned content asset.</summary>
+/// <param name="AssetId">The numeric identifier of the asset slot.</param>
+/// <param name="Kind">The category of asset to upload.</param>
+/// <param name="Version">The content version of the asset at the time the ticket was enqueued.</param>
+public readonly record struct GpuUploadTicket(uint AssetId, AssetKind Kind, uint Version = 1);

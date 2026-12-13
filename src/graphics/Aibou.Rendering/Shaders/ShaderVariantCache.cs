@@ -156,6 +156,34 @@ public sealed class ShaderVariantCache
     }
 
     /// <summary>
+    /// Removes all cached compiled variants belonging to the specified shader identifier.
+    /// </summary>
+    /// <param name="shaderId">The numeric shader identifier to evict.</param>
+    /// <returns>The number of cached shader variants removed.</returns>
+    public int InvalidateShader(ushort shaderId)
+    {
+        List<ShaderVariantKey>? toRemove = null;
+        foreach (var key in _cache.Keys)
+        {
+            if (key.ShaderId == shaderId)
+            {
+                toRemove ??= new List<ShaderVariantKey>();
+                toRemove.Add(key);
+            }
+        }
+
+        if (toRemove is null)
+            return 0;
+
+        for (int i = 0; i < toRemove.Count; i++)
+        {
+            _cache.Remove(toRemove[i]);
+        }
+
+        return toRemove.Count;
+    }
+
+    /// <summary>
     /// Clears all cached compiled shader variants.
     /// </summary>
     public void Clear() => _cache.Clear();

@@ -8,10 +8,12 @@ namespace Aibou.Rendering;
 
 internal sealed class GpuResourceUploader : IDisposable
 {
+    private readonly record struct GpuTextureRecord(RhiTextureHandle Handle, uint Version);
+
     private readonly IRhiDevice _device;
     private readonly IContentManager? _content;
     private readonly Dictionary<uint, GpuMeshRecord> _meshCache = new();
-    private readonly Dictionary<(uint Id, bool Mips, bool Srgb), RhiTextureHandle> _textureCache = new();
+    private readonly Dictionary<(uint Id, bool Mips, bool Srgb), GpuTextureRecord> _textureCache = new();
     private RhiBufferHandle _zeroMorphDeltaBuffer;
 
     internal Dictionary<uint, GpuMeshRecord> MeshCache => _meshCache;
@@ -54,7 +56,11 @@ internal sealed class GpuResourceUploader : IDisposable
 
     private bool EnsureMeshUploadedCore(uint meshId, AibouMesh mesh)
     {
-        if (_meshCache.TryGetValue(meshId, out var existing) && existing.Uploaded)
+        uint currentVersion = _content is not null ? _content.GetMeshVersion(new AssetHandle<AibouMesh>(meshId)) : 1u;
+        if (currentVersion == 0u) currentVersion = 1u;
+
+        bool hasExisting = _meshCache.TryGetValue(meshId, out var existing);
+        if (hasExisting && existing.Uploaded && existing.Version == currentVersion)
             return true;
 
         var vb = _device.CreateBuffer(new RhiBufferDesc(
@@ -95,6 +101,17 @@ internal sealed class GpuResourceUploader : IDisposable
                 RhiHeapType.Default, StructureStrideBytes: 16, DebugName: $"OutlineNormals_{mesh.Name}"));
             _device.UploadBufferData(normalBuffer, packedNormals);
         }
+
+        if (hasExisting && existing.Uploaded)
+        {
+            if (existing.VertexBuffer.IsValid) _device.DestroyBuffer(existing.VertexBuffer);
+            if (existing.IndexBuffer.IsValid) _device.DestroyBuffer(existing.IndexBuffer);
+            if (existing.MorphDeltaBuffer.IsValid && existing.MorphDeltaBuffer != _zeroMorphDeltaBuffer)
+                _device.DestroyBuffer(existing.MorphDeltaBuffer);
+            if (existing.SmoothedNormalBuffer.IsValid && existing.SmoothedNormalBuffer != _zeroMorphDeltaBuffer)
+                _device.DestroyBuffer(existing.SmoothedNormalBuffer);
+        }
+
         _meshCache[meshId] = new GpuMeshRecord
         {
             VertexBuffer = vb,
@@ -105,6 +122,7 @@ internal sealed class GpuResourceUploader : IDisposable
             MorphVertexCount = (uint)mesh.Vertices.Length,
             VertexCount = (uint)mesh.Vertices.Length,
             IndexCount = (uint)mesh.Indices.Length,
+            Version = currentVersion,
             Uploaded = true
         };
         return true;
@@ -115,13 +133,16 @@ internal sealed class GpuResourceUploader : IDisposable
         if (!texHandle.IsValid || _content is null) return RhiTextureHandle.Invalid;
         if (_content.TryGetTexture(texHandle, out var cpuTex) && cpuTex is not null && cpuTex.Width > 0 && cpuTex.Height > 0)
         {
+            uint currentVersion = _content.GetTextureVersion(texHandle);
+            if (currentVersion == 0u) currentVersion = 1u;
             bool mips = generateMips && cpuTex.GenerateMips;
             bool srgb = colorTexture && cpuTex.IsSrgb;
             var cacheKey = (texHandle.Id, mips, srgb);
-            if (_textureCache.TryGetValue(cacheKey, out var gpuTex))
-                return gpuTex;
+            bool hasExisting = _textureCache.TryGetValue(cacheKey, out var cached);
+            if (hasExisting && cached.Version == currentVersion)
+                return cached.Handle;
             uint mipLevels = mips ? (uint)(System.Numerics.BitOperations.Log2(System.Math.Max(cpuTex.Width, cpuTex.Height)) + 1) : 1u;
-            gpuTex = _device.CreateTexture(new RhiTextureDesc(
+            RhiTextureHandle gpuTex = _device.CreateTexture(new RhiTextureDesc(
                 cpuTex.Width, cpuTex.Height,
                 RhiFormat.R8G8B8A8_UNorm,
                 RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst,
@@ -172,7 +193,9 @@ internal sealed class GpuResourceUploader : IDisposable
                 width = nextWidth;
                 height = nextHeight;
             }
-            _textureCache[cacheKey] = gpuTex;
+            if (hasExisting && cached.Handle.IsValid)
+                _device.DestroyTexture(cached.Handle);
+            _textureCache[cacheKey] = new GpuTextureRecord(gpuTex, currentVersion);
             return gpuTex;
         }
         return RhiTextureHandle.Invalid;
@@ -236,7 +259,7 @@ internal sealed class GpuResourceUploader : IDisposable
         }
         _meshCache.Clear();
         if (_zeroMorphDeltaBuffer.IsValid) _device.DestroyBuffer(_zeroMorphDeltaBuffer);
-        foreach (var kv in _textureCache) _device.DestroyTexture(kv.Value);
+        foreach (var kv in _textureCache) _device.DestroyTexture(kv.Value.Handle);
         _textureCache.Clear();
     }
 }

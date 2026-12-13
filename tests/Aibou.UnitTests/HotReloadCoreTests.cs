@@ -1,0 +1,390 @@
+using System.Numerics;
+using System.Text;
+using Aibou.Content;
+using Aibou.Content.Assets;
+using Aibou.Core.Memory;
+using Aibou.Core.Reload;
+using Aibou.Rendering;
+using Aibou.Rendering.Materials;
+using Aibou.Rendering.Shaders;
+using Aibou.Rhi;
+using Aibou.Rhi.D3D12;
+using Aibou.Rhi.Materials;
+using Aibou.Rhi.Shaders.Graph;
+using Xunit;
+
+namespace Aibou.UnitTests;
+
+[Collection("AllocationGate")]
+public sealed class HotReloadCoreTests
+{
+    [Fact]
+    public async Task ContentManager_ReloadFromBytes_PreservesHandle_BumpsVersion_AndCascadesTextureToMaterial()
+    {
+        byte[] texV1 = CreateMinimalBmpRgba(2, 2, 255, 0, 0, 255);
+        byte[] texV2 = CreateMinimalBmpRgba(2, 2, 0, 255, 0, 255);
+        const string matJson = """
+        {
+          "version": 1,
+          "template": "Aibou/Standard",
+          "vectors": { "BaseColor": [1.0, 0.5, 0.25, 1.0] },
+          "textures": { "BaseColor": "albedo.bmp" }
+        }
+        """;
+
+        var provider = new InMemoryProvider();
+        provider.Set("materials/albedo.bmp", texV1);
+        provider.Set("materials/hero.mat.json", Encoding.UTF8.GetBytes(matJson));
+
+        var content = new ContentManager(new ContentSystemOptions(), new MemoryBudgetTracker());
+        content.RegisterProvider(provider);
+
+        AssetHandle<AibouMaterial> matHandle = await content.LoadMaterialAsync("materials/hero.mat.json");
+        Assert.True(content.TryGetMaterial(matHandle, out AibouMaterial? mat));
+        Assert.NotNull(mat);
+        AssetHandle<AibouTexture> texHandle = mat!.GetTexture(MaterialParameterNames.BaseColor);
+        Assert.True(texHandle.IsValid);
+        Assert.Equal(1u, content.GetTextureVersion(texHandle));
+        Assert.Equal(1u, content.GetMaterialVersion(matHandle));
+
+        // Generation validation: mismatched generation must fail TryGet and return 0 version.
+        var staleHandle = new AssetHandle<AibouTexture>(texHandle.Id, texHandle.Generation + 1);
+        Assert.False(content.TryGetTexture(staleHandle, out _));
+        Assert.Equal(0u, content.GetTextureVersion(staleHandle));
+
+        // Push updated texture bytes remotely (no local filesystem needed).
+        bool staged = await content.ReloadFromBytesAsync("materials/albedo.bmp", texV2);
+        Assert.True(staged);
+
+        // Before CommitReloads, version is still 1.
+        Assert.Equal(1u, content.GetTextureVersion(texHandle));
+
+        var changes = new List<AssetChange>();
+        int committed = content.CommitReloads(change => changes.Add(change));
+
+        Assert.Equal(1, committed);
+        Assert.Equal(2u, content.GetTextureVersion(texHandle));
+        Assert.True(content.TryGetTexture(texHandle, out AibouTexture? reloadedTex));
+        Assert.NotNull(reloadedTex);
+        // Handle identity unchanged; pixel data updated from red to green.
+        Assert.Equal((byte)0, reloadedTex!.RgbaPixels[0]);
+        Assert.Equal((byte)255, reloadedTex.RgbaPixels[1]);
+
+        // Texture change + cascaded Material change both emitted.
+        Assert.Contains(changes, c => c.Kind == AssetKind.Texture && c.AssetId == texHandle.Id && c.Version == 2u);
+        Assert.Contains(changes, c => c.Kind == AssetKind.Material && c.AssetId == matHandle.Id);
+
+        // Steady-state CommitReloads allocates 0 B when nothing is pending.
+        AllocationGate.AssertZeroAllocation(() => _ = content.CommitReloads());
+    }
+
+    [Fact]
+    public async Task GpuResourceUploader_DestroysOldTextureAndUploadsNew_OnVersionBump_AndZeroAllocatesWhenUnchanged()
+    {
+        byte[] texV1 = CreateMinimalBmpRgba(4, 4, 200, 10, 10, 255);
+        byte[] texV2 = CreateMinimalBmpRgba(4, 4, 10, 200, 10, 255);
+
+        var provider = new InMemoryProvider();
+        provider.Set("textures/tile.bmp", texV1);
+
+        var content = new ContentManager(new ContentSystemOptions(), new MemoryBudgetTracker());
+        content.RegisterProvider(provider);
+
+        AssetHandle<AibouTexture> texHandle = await content.LoadTextureAsync("textures/tile.bmp");
+        var device = new TrackingFakeRhiDevice();
+        using var uploader = new GpuResourceUploader(device, content);
+
+        RhiTextureHandle gpuV1 = uploader.EnsureTextureUploaded(texHandle, generateMips: false);
+        Assert.True(gpuV1.IsValid);
+        Assert.Equal(1, device.TexturesCreated);
+        Assert.Equal(0, device.TexturesDestroyed);
+
+        // Steady-state: unchanged version performs 0 creates, 0 destroys, and 0 B managed allocations.
+        int createsBefore = device.TexturesCreated;
+        int destroysBefore = device.TexturesDestroyed;
+        AllocationGate.AssertZeroAllocation(() =>
+        {
+            RhiTextureHandle cached = uploader.EnsureTextureUploaded(texHandle, generateMips: false);
+            if (cached != gpuV1)
+                throw new InvalidOperationException("Unexpected GPU handle change while version is unchanged.");
+        });
+        Assert.Equal(createsBefore, device.TexturesCreated);
+        Assert.Equal(destroysBefore, device.TexturesDestroyed);
+
+        // Reload texture bytes and commit -> version bumps to 2.
+        Assert.True(await content.ReloadFromBytesAsync("textures/tile.bmp", texV2));
+        Assert.Equal(1, content.CommitReloads());
+        Assert.Equal(2u, content.GetTextureVersion(texHandle));
+
+        // Next EnsureTextureUploaded creates a new GPU texture and destroys the old one.
+        RhiTextureHandle gpuV2 = uploader.EnsureTextureUploaded(texHandle, generateMips: false);
+        Assert.True(gpuV2.IsValid);
+        Assert.NotEqual(gpuV1, gpuV2);
+        Assert.Equal(2, device.TexturesCreated);
+        Assert.Equal(1, device.TexturesDestroyed);
+        Assert.Contains(gpuV1, device.DestroyedTextures);
+    }
+
+    [Fact]
+    public async Task MaterialRegistry_UpdatesMaterialInstanceInPlace_WhenMaterialReloads()
+    {
+        const string matV1 = """
+        {
+          "version": 1,
+          "template": "Aibou/Standard",
+          "alphaCutoff": 0.0,
+          "scalars": { "Roughness": 0.8 },
+          "vectors": { "BaseColor": [1.0, 0.0, 0.0, 1.0] }
+        }
+        """;
+        const string matV2 = """
+        {
+          "version": 1,
+          "template": "Aibou/Standard",
+          "alphaCutoff": 0.5,
+          "scalars": { "Roughness": 0.2 },
+          "vectors": { "BaseColor": [0.0, 0.0, 1.0, 1.0] }
+        }
+        """;
+
+        var provider = new InMemoryProvider();
+        provider.Set("materials/armor.mat.json", Encoding.UTF8.GetBytes(matV1));
+
+        var content = new ContentManager(new ContentSystemOptions(), new MemoryBudgetTracker());
+        content.RegisterProvider(provider);
+
+        AssetHandle<AibouMaterial> matHandle = await content.LoadMaterialAsync("materials/armor.mat.json");
+        Assert.True(content.TryGetMaterial(matHandle, out AibouMaterial? loadedV1));
+
+        var device = new TrackingFakeRhiDevice();
+        var compiler = new ToggleableShaderCompiler();
+        var shaderLibrary = new ShaderLibrary(device, compiler, includeBuiltInShaders: true, graphEmitter: new HlslGraphEmitter());
+        var registry = new MaterialRegistry(shaderLibrary, content);
+
+        MaterialInstance instanceV1 = registry.Resolve(matHandle, loadedV1!);
+        uint versionBefore = instanceV1.Version;
+        Assert.Equal(new Vector4(1f, 0f, 0f, 1f), instanceV1.Params.BaseColor);
+        Assert.Equal(0.8f, instanceV1.Params.Surface.Y, 4);
+        Assert.Equal(ShaderFeatureFlags.None, instanceV1.Features & ShaderFeatureFlags.AlphaTest);
+
+        // Steady-state resolve allocates 0 B when material version is unchanged.
+        AllocationGate.AssertZeroAllocation(() => _ = registry.Resolve(matHandle, loadedV1!));
+
+        // Hot-reload material from updated JSON bytes.
+        Assert.True(await content.ReloadFromBytesAsync("materials/armor.mat.json", Encoding.UTF8.GetBytes(matV2)));
+        Assert.Equal(1, content.CommitReloads());
+        Assert.Equal(2u, content.GetMaterialVersion(matHandle));
+        Assert.True(content.TryGetMaterial(matHandle, out AibouMaterial? loadedV2));
+
+        MaterialInstance instanceV2 = registry.Resolve(matHandle, loadedV2!);
+
+        // Same MaterialInstance object updated in place!
+        Assert.Same(instanceV1, instanceV2);
+        Assert.True(instanceV2.Version > versionBefore);
+        Assert.Equal(new Vector4(0f, 0f, 1f, 1f), instanceV2.Params.BaseColor);
+        Assert.Equal(0.2f, instanceV2.Params.Surface.Y, 4);
+        Assert.Equal(ShaderFeatureFlags.AlphaTest, instanceV2.Features & ShaderFeatureFlags.AlphaTest);
+    }
+
+    [Fact]
+    public void ShaderLibrary_UpdateShaderGraph_PreservesShaderId_SwapsOnlyThatShaderPso_AndRetainsLastKnownGoodOnError()
+    {
+        var device = new TrackingFakeRhiDevice();
+        var compiler = new ToggleableShaderCompiler();
+        var shaderLibrary = new ShaderLibrary(device, compiler, includeBuiltInShaders: true, graphEmitter: new HlslGraphEmitter());
+
+        ShaderGraph customV1 = BuildSolidColorGraph("Custom/HotReloadTest", new Vector3(1f, 0f, 0f));
+        ShaderAsset customAsset = shaderLibrary.RegisterShaderGraph(customV1, ShadingModelId.Pbr);
+        ushort originalShaderId = customAsset.Id;
+
+        ShaderAsset standardAsset = shaderLibrary.FindByName(ShaderLibrary.StandardTemplateName)!;
+        var state = RenderStateKey.Create(RhiCullMode.Back, RhiBlendMode.Opaque, RhiDepthMode.ReadWriteLessEqual);
+
+        var customPsoKey = new PipelineVariantKey(
+            originalShaderId,
+            ShaderPassId.ForwardMain,
+            PipelineVariantCache.TargetLayoutForwardMain,
+            state,
+            new ShaderPermutationKey(ShaderFeatureFlags.None, ShadingModelId.Pbr));
+
+        var standardPsoKey = new PipelineVariantKey(
+            standardAsset.Id,
+            ShaderPassId.ForwardMain,
+            PipelineVariantCache.TargetLayoutForwardMain,
+            state,
+            new ShaderPermutationKey(ShaderFeatureFlags.None, ShadingModelId.Pbr));
+
+        RhiPipelineHandle customPsoV1 = shaderLibrary.Pipelines.Get(in customPsoKey);
+        RhiPipelineHandle standardPsoV1 = shaderLibrary.Pipelines.Get(in standardPsoKey);
+        Assert.True(customPsoV1.IsValid);
+        Assert.True(standardPsoV1.IsValid);
+
+        // 1. Valid update: keeps ShaderId, swaps ONLY custom shader's PSO, leaves Standard PSO untouched.
+        ShaderGraph customV2 = BuildSolidColorGraph("Custom/HotReloadTest", new Vector3(0f, 1f, 0f));
+        bool updated = shaderLibrary.UpdateShaderGraph(customV2);
+        Assert.True(updated);
+        Assert.Null(shaderLibrary.Pipelines.LastReloadError);
+        Assert.Equal(originalShaderId, shaderLibrary.FindByName("Custom/HotReloadTest")!.Id);
+
+        RhiPipelineHandle customPsoV2 = shaderLibrary.Pipelines.Get(in customPsoKey);
+        RhiPipelineHandle standardPsoAfter = shaderLibrary.Pipelines.Get(in standardPsoKey);
+        Assert.NotEqual(customPsoV1, customPsoV2);
+        Assert.Equal(standardPsoV1, standardPsoAfter);
+        Assert.Contains(customPsoV1, device.DestroyedPipelines);
+        Assert.DoesNotContain(standardPsoV1, device.DestroyedPipelines);
+
+        // 2. Failing update: compiler throws -> returns false, records LastReloadError, retains last-known-good PSO!
+        compiler.ShouldFail = true;
+        ShaderGraph customV3 = BuildSolidColorGraph("Custom/HotReloadTest", new Vector3(0f, 0f, 1f));
+        bool failedUpdate = shaderLibrary.UpdateShaderGraph(customV3);
+        Assert.False(failedUpdate);
+        Assert.NotNull(shaderLibrary.Pipelines.LastReloadError);
+        Assert.Contains("Simulated shader compile error", shaderLibrary.Pipelines.LastReloadError, StringComparison.Ordinal);
+
+        // Last-known-good PSO is still active and was NOT destroyed.
+        RhiPipelineHandle customPsoStillGood = shaderLibrary.Pipelines.Get(in customPsoKey);
+        Assert.Equal(customPsoV2, customPsoStillGood);
+        Assert.DoesNotContain(customPsoV2, device.DestroyedPipelines);
+    }
+
+    private static ShaderGraph BuildSolidColorGraph(string name, Vector3 color)
+    {
+        var g = new ShaderGraphBuilder(name);
+        g.Surface(
+            albedo: g.Constant(color),
+            alpha: g.Constant(1f),
+            roughness: g.Constant(0.5f),
+            metallic: g.Constant(0f));
+        return g.Build();
+    }
+
+    private static byte[] CreateMinimalBmpRgba(int width, int height, byte r, byte g, byte b, byte a)
+    {
+        int pixelBytes = width * height * 4;
+        int fileSize = 54 + pixelBytes;
+        byte[] data = new byte[fileSize];
+
+        // BITMAPFILEHEADER (14 bytes)
+        data[0] = (byte)'B';
+        data[1] = (byte)'M';
+        BitConverter.TryWriteBytes(data.AsSpan(2, 4), fileSize);
+        BitConverter.TryWriteBytes(data.AsSpan(10, 4), 54);
+
+        // BITMAPINFOHEADER (40 bytes)
+        BitConverter.TryWriteBytes(data.AsSpan(14, 4), 40);
+        BitConverter.TryWriteBytes(data.AsSpan(18, 4), width);
+        BitConverter.TryWriteBytes(data.AsSpan(22, 4), -height); // top-down
+        BitConverter.TryWriteBytes(data.AsSpan(26, 2), (short)1);
+        BitConverter.TryWriteBytes(data.AsSpan(28, 2), (short)32);
+        BitConverter.TryWriteBytes(data.AsSpan(34, 4), pixelBytes);
+
+        // BGRA pixels
+        for (int i = 54; i < fileSize; i += 4)
+        {
+            data[i] = b;
+            data[i + 1] = g;
+            data[i + 2] = r;
+            data[i + 3] = a;
+        }
+
+        return data;
+    }
+
+    private sealed class InMemoryProvider : IContentProvider
+    {
+        private readonly Dictionary<string, byte[]> _files = new(StringComparer.OrdinalIgnoreCase);
+
+        public string Name => "InMemoryTest";
+
+        public void Set(string uri, byte[] bytes) => _files[uri.Replace('\\', '/')] = bytes;
+
+        public bool CanHandle(string uri) => _files.ContainsKey(uri.Replace('\\', '/'));
+
+        public Task<Stream> OpenReadAsync(string uri, CancellationToken cancellationToken = default)
+        {
+            if (!_files.TryGetValue(uri.Replace('\\', '/'), out byte[]? bytes))
+                throw new FileNotFoundException(uri);
+            return Task.FromResult<Stream>(new MemoryStream(bytes, writable: false));
+        }
+    }
+
+    private sealed class ToggleableShaderCompiler : IShaderCompiler
+    {
+        public bool ShouldFail { get; set; }
+
+        public ShaderCompileResult Compile(ShaderCompileRequest request)
+        {
+            if (ShouldFail)
+                throw new InvalidOperationException("Simulated shader compile error");
+            return new ShaderCompileResult(Encoding.UTF8.GetBytes(request.Source), request.EntryPoint, FromCache: false);
+        }
+    }
+
+    private sealed class TrackingFakeRhiDevice : IRhiDevice
+    {
+        private uint _nextBuffer = 1;
+        private uint _nextTexture = 1;
+        private uint _nextPipeline = 1;
+
+        public int TexturesCreated { get; private set; }
+        public int TexturesDestroyed { get; private set; }
+        public List<RhiTextureHandle> DestroyedTextures { get; } = new();
+        public List<RhiPipelineHandle> DestroyedPipelines { get; } = new();
+
+        public string BackendName => "Fake";
+        public RhiDeviceCapabilities Capabilities { get; } = new(
+            "Fake", 0, true, 6, 6, 3, 0, 0, true, false);
+        public int PendingDeferredReleases => 0;
+        public int FrameLatency => 2;
+        public ulong CurrentFrameIndex => 0;
+        public bool HasSwapChain => false;
+        public RhiFormat BackBufferFormat => RhiFormat.R8G8B8A8_UNorm;
+        public double LastGpuFrameTimeMs => 0.0;
+        public double LastFrameFenceWaitMs => 0.0;
+        public ulong LastFrameUploadBytes => 0;
+        public ReadOnlySpan<GpuPassTiming> GetLastGpuPassTimings() => ReadOnlySpan<GpuPassTiming>.Empty;
+
+        public RhiBufferHandle CreateBuffer(in RhiBufferDesc desc) => new(_nextBuffer++);
+        public void DestroyBuffer(RhiBufferHandle handle) { }
+        public void UploadBufferData<T>(RhiBufferHandle handle, ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) where T : unmanaged { }
+
+        public RhiTextureHandle CreateTexture(in RhiTextureDesc desc)
+        {
+            TexturesCreated++;
+            return new RhiTextureHandle(_nextTexture++);
+        }
+
+        public void DestroyTexture(RhiTextureHandle handle)
+        {
+            TexturesDestroyed++;
+            DestroyedTextures.Add(handle);
+        }
+
+        public void UploadTexture2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height) { }
+        public void UploadTextureMip(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) { }
+
+        public RhiPipelineHandle CreateGraphicsPipeline(RhiGraphicsPipelineDesc desc) => new(_nextPipeline++);
+        public RhiPipelineHandle CreateComputePipeline(RhiComputePipelineDesc desc) => new(_nextPipeline++);
+        public void DestroyPipeline(RhiPipelineHandle handle) => DestroyedPipelines.Add(handle);
+
+        public BindlessDescriptorIndex GetBindlessIndex(RhiBufferHandle handle) => new(0);
+        public BindlessDescriptorIndex GetBindlessIndex(RhiTextureHandle handle) => new(0);
+        public BindlessDescriptorIndex GetBindlessUavIndex(RhiTextureHandle handle) => new(0);
+        public void BeginFrame() { }
+        public void EndFrame() { }
+        public void ConfigureSwapChain(nint windowHandle, uint width, uint height) { }
+        public IRhiCommandList AcquireCommandList(RhiQueueType queue = RhiQueueType.Graphics) => throw new NotSupportedException();
+        public void Submit(IRhiCommandList commandList) { }
+        public void Present(bool vsync = true) { }
+        public void ResizeSwapChain(uint width, uint height) { }
+        public void WaitIdle() { }
+        public RhiTextureHandle GetBackBufferTexture() => new(1);
+        public bool TryReadbackTexture2D(RhiTextureHandle texture, Span<byte> destinationRgba, out uint width, out uint height)
+        {
+            width = 0;
+            height = 0;
+            return false;
+        }
+        public void Dispose() { }
+    }
+}

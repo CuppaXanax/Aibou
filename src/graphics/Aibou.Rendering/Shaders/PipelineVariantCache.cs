@@ -94,9 +94,21 @@ public sealed class PipelineVariantCache
     public int Generation { get; private set; }
 
     /// <summary>
-    /// Gets the compilation errors recorded by the most recent <see cref="Reload"/> attempt, or empty if the reload succeeded.
+    /// Gets the compilation errors recorded by the most recent <see cref="Reload"/> or <see cref="InvalidateShader"/> attempt, or empty if the reload succeeded.
     /// </summary>
     public IReadOnlyList<string> LastReloadErrors => _lastReloadErrors;
+
+    /// <summary>
+    /// Gets the first compilation error message from the most recent reload or invalidation attempt, or <see langword="null"/> if it succeeded.
+    /// </summary>
+    public string? LastReloadError { get; private set; }
+
+    internal void RecordReloadError(string error)
+    {
+        _lastReloadErrors.Clear();
+        _lastReloadErrors.Add(error);
+        LastReloadError = error;
+    }
 
     /// <summary>
     /// Initializes a new <see cref="PipelineVariantCache"/>.
@@ -147,6 +159,7 @@ public sealed class PipelineVariantCache
     {
         Generation++;
         _lastReloadErrors.Clear();
+        LastReloadError = null;
 
         if (_pipelines.Count == 0)
         {
@@ -169,6 +182,7 @@ public sealed class PipelineVariantCache
 
         if (_lastReloadErrors.Count > 0)
         {
+            LastReloadError = _lastReloadErrors[0];
             foreach (var handle in staged.Values)
             {
                 if (handle.IsValid)
@@ -192,6 +206,79 @@ public sealed class PipelineVariantCache
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Recompiles and atomically swaps only the cached pipeline variants belonging to <paramref name="shaderId"/>,
+    /// leaving unrelated pipelines untouched and retaining the last-known-good pipelines if compilation fails.
+    /// </summary>
+    /// <param name="shaderId">The numeric identifier of the shader whose variants should be invalidated and rebuilt.</param>
+    /// <returns>The number of pipeline variants swapped, or zero if none matched or if compilation failed.</returns>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Hot-reload intentionally captures any shader/pipeline compilation failure so previous pipelines remain active.")]
+    public int InvalidateShader(ushort shaderId)
+    {
+        Generation++;
+        _lastReloadErrors.Clear();
+        LastReloadError = null;
+
+        List<PipelineVariantKey>? matchingKeys = null;
+        foreach (var key in _pipelines.Keys)
+        {
+            if (key.ShaderId == shaderId)
+            {
+                matchingKeys ??= new List<PipelineVariantKey>();
+                matchingKeys.Add(key);
+            }
+        }
+
+        if (matchingKeys is null)
+        {
+            _shaderCache.InvalidateShader(shaderId);
+            return 0;
+        }
+
+        var staged = new Dictionary<PipelineVariantKey, RhiPipelineHandle>(matchingKeys.Count);
+        for (int i = 0; i < matchingKeys.Count; i++)
+        {
+            PipelineVariantKey key = matchingKeys[i];
+            try
+            {
+                staged[key] = CreatePipeline(in key, useCache: false);
+            }
+            catch (Exception ex)
+            {
+                _lastReloadErrors.Add($"[{key.ShaderId}/{key.Pass}] {ex.Message}");
+            }
+        }
+
+        if (_lastReloadErrors.Count > 0)
+        {
+            LastReloadError = _lastReloadErrors[0];
+            foreach (var handle in staged.Values)
+            {
+                if (handle.IsValid)
+                {
+                    _device.DestroyPipeline(handle);
+                }
+            }
+            return 0;
+        }
+
+        _shaderCache.InvalidateShader(shaderId);
+
+        int swapped = 0;
+        foreach (var kv in staged)
+        {
+            RhiPipelineHandle oldHandle = _pipelines[kv.Key];
+            _pipelines[kv.Key] = kv.Value;
+            if (oldHandle.IsValid)
+            {
+                _device.DestroyPipeline(oldHandle);
+            }
+            swapped++;
+        }
+
+        return swapped;
     }
 
     /// <summary>

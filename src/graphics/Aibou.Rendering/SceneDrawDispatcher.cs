@@ -7,6 +7,7 @@ using Aibou.Content.Assets;
 using Aibou.Core;
 using Aibou.Core.Hosting;
 using Aibou.Core.Math;
+using Aibou.Core.Reload;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Passes;
@@ -266,62 +267,57 @@ internal sealed class SceneDrawDispatcher : IDisposable
 
     private void EnsureMaterialTexturesBound(MaterialInstance matInst)
     {
-        var baseColor = matInst.GetAssetTexture(MaterialTextureSlot.BaseColor);
-        var normal = matInst.GetAssetTexture(MaterialTextureSlot.Normal);
-        var emissive = matInst.GetAssetTexture(MaterialTextureSlot.Emissive);
-        var metalRough = matInst.GetAssetTexture(MaterialTextureSlot.MetalRough);
-        var ramp = matInst.GetAssetTexture(MaterialTextureSlot.Ramp);
-        var ilm = matInst.GetAssetTexture(MaterialTextureSlot.Ilm);
-        var sdfFace = matInst.GetAssetTexture(MaterialTextureSlot.SdfFace);
-        var custom0 = matInst.GetAssetTexture(MaterialTextureSlot.Custom0);
-        if (baseColor.IsValid && !matInst.BaseColorTexture.IsValid)
+        EnsureMaterialTextureSlotBound(matInst, MaterialTextureSlot.BaseColor, matInst.BaseColorTexture);
+        EnsureMaterialTextureSlotBound(matInst, MaterialTextureSlot.Normal, matInst.NormalTexture, colorTexture: false);
+        EnsureMaterialTextureSlotBound(matInst, MaterialTextureSlot.Emissive, matInst.EmissiveTexture);
+        EnsureMaterialTextureSlotBound(matInst, MaterialTextureSlot.MetalRough, matInst.MetalRoughTexture, colorTexture: false);
+        EnsureMaterialTextureSlotBound(matInst, MaterialTextureSlot.Ramp, matInst.RampTexture, generateMips: false);
+        EnsureMaterialTextureSlotBound(matInst, MaterialTextureSlot.Ilm, matInst.IlmTexture, colorTexture: false);
+        EnsureMaterialTextureSlotBound(matInst, MaterialTextureSlot.SdfFace, matInst.SdfFaceTexture, colorTexture: false);
+        EnsureMaterialTextureSlotBound(matInst, MaterialTextureSlot.Custom0, matInst.Custom0Texture);
+    }
+
+    private void EnsureMaterialTextureSlotBound(
+        MaterialInstance matInst,
+        MaterialTextureSlot slot,
+        RhiTextureHandle boundHandle,
+        bool generateMips = true,
+        bool colorTexture = true)
+    {
+        var texHandle = matInst.GetAssetTexture(slot);
+        if (!texHandle.IsValid) return;
+
+        uint currentVersion = HotReloadFeature.IsSupported && _content is not null
+            ? _content.GetTextureVersion(texHandle)
+            : 1u;
+        if (currentVersion == 0u) currentVersion = 1u;
+
+        if (boundHandle.IsValid && (!HotReloadFeature.IsSupported || matInst.GetBoundTextureVersion(slot) == currentVersion))
+            return;
+
+        var tex = _uploader.EnsureTextureUploaded(texHandle, generateMips, colorTexture);
+        if (tex.IsValid)
         {
-            var tex = _uploader.EnsureTextureUploaded(baseColor);
-            if (tex.IsValid)
-                matInst.SetTexture(MaterialTextureSlot.BaseColor, tex, _device.GetBindlessIndex(tex).Index);
+            matInst.SetTexture(slot, tex, _device.GetBindlessIndex(tex).Index);
+            matInst.SetBoundTextureVersion(slot, currentVersion);
         }
-        if (normal.IsValid && !matInst.NormalTexture.IsValid)
+    }
+
+    private GpuMeshRecord GetOrUploadMesh(AssetHandle<AibouMesh> handle, AibouMesh mesh)
+    {
+        uint meshVersion = HotReloadFeature.IsSupported && _content is not null
+            ? _content.GetMeshVersion(handle)
+            : 1u;
+        if (meshVersion == 0u) meshVersion = 1u;
+
+        if (!_meshCache.TryGetValue(handle.Id, out var gpuMesh) ||
+            (HotReloadFeature.IsSupported && gpuMesh.Version != meshVersion))
         {
-            var tex = _uploader.EnsureTextureUploaded(normal, colorTexture: false);
-            if (tex.IsValid)
-                matInst.SetTexture(MaterialTextureSlot.Normal, tex, _device.GetBindlessIndex(tex).Index);
+            _uploader.EnsureMeshUploaded(handle.Id, mesh);
+            gpuMesh = _meshCache[handle.Id];
         }
-        if (emissive.IsValid && !matInst.EmissiveTexture.IsValid)
-        {
-            var tex = _uploader.EnsureTextureUploaded(emissive);
-            if (tex.IsValid)
-                matInst.SetTexture(MaterialTextureSlot.Emissive, tex, _device.GetBindlessIndex(tex).Index);
-        }
-        if (metalRough.IsValid && !matInst.MetalRoughTexture.IsValid)
-        {
-            var tex = _uploader.EnsureTextureUploaded(metalRough, colorTexture: false);
-            if (tex.IsValid)
-                matInst.SetTexture(MaterialTextureSlot.MetalRough, tex, _device.GetBindlessIndex(tex).Index);
-        }
-        if (ramp.IsValid && !matInst.RampTexture.IsValid)
-        {
-            var tex = _uploader.EnsureTextureUploaded(ramp, generateMips: false);
-            if (tex.IsValid)
-                matInst.SetTexture(MaterialTextureSlot.Ramp, tex, _device.GetBindlessIndex(tex).Index);
-        }
-        if (ilm.IsValid && !matInst.IlmTexture.IsValid)
-        {
-            var tex = _uploader.EnsureTextureUploaded(ilm, colorTexture: false);
-            if (tex.IsValid)
-                matInst.SetTexture(MaterialTextureSlot.Ilm, tex, _device.GetBindlessIndex(tex).Index);
-        }
-        if (sdfFace.IsValid && !matInst.SdfFaceTexture.IsValid)
-        {
-            var tex = _uploader.EnsureTextureUploaded(sdfFace, colorTexture: false);
-            if (tex.IsValid)
-                matInst.SetTexture(MaterialTextureSlot.SdfFace, tex, _device.GetBindlessIndex(tex).Index);
-        }
-        if (custom0.IsValid && !matInst.Custom0Texture.IsValid)
-        {
-            var tex = _uploader.EnsureTextureUploaded(custom0);
-            if (tex.IsValid)
-                matInst.SetTexture(MaterialTextureSlot.Custom0, tex, _device.GetBindlessIndex(tex).Index);
-        }
+
+        return gpuMesh;
     }
 
     internal bool HasTransparentDrawsInScene(RenderScene scene)
@@ -458,11 +454,7 @@ internal sealed class SceneDrawDispatcher : IDisposable
                 continue;
             }
 
-            if (!_meshCache.TryGetValue(inst.Mesh.Id, out var gpuMesh))
-            {
-                _uploader.EnsureMeshUploaded(inst.Mesh.Id, mesh);
-                gpuMesh = _meshCache[inst.Mesh.Id];
-            }
+            var gpuMesh = GetOrUploadMesh(inst.Mesh, mesh);
 
             uint indexStart = 0;
             uint indexCount = (uint)mesh.Indices.Length;
@@ -672,11 +664,7 @@ internal sealed class SceneDrawDispatcher : IDisposable
                     EnsureMaterialTexturesBound(mat);
                     if (!_content.TryGetMesh(inst.Mesh, out AibouMesh? mesh) || mesh is null) continue;
                     if (_frameDrawCursor >= _maxDrawsPerFrame) { DrawsDroppedLastFrame++; continue; }
-                    if (!_meshCache.TryGetValue(inst.Mesh.Id, out GpuMeshRecord gpuMesh))
-                    {
-                        _uploader.EnsureMeshUploaded(inst.Mesh.Id, mesh);
-                        gpuMesh = _meshCache[inst.Mesh.Id];
-                    }
+                    GpuMeshRecord gpuMesh = GetOrUploadMesh(inst.Mesh, mesh);
 
                     uint indexStart = 0;
                     uint indexCount = (uint)mesh.Indices.Length;
@@ -813,11 +801,7 @@ internal sealed class SceneDrawDispatcher : IDisposable
                 continue;
             }
 
-            if (!_meshCache.TryGetValue(inst.Mesh.Id, out var gpuMesh))
-            {
-                _uploader.EnsureMeshUploaded(inst.Mesh.Id, mesh);
-                gpuMesh = _meshCache[inst.Mesh.Id];
-            }
+            var gpuMesh = GetOrUploadMesh(inst.Mesh, mesh);
 
             uint indexStart = 0;
             uint indexCount = (uint)mesh.Indices.Length;
@@ -1016,11 +1000,7 @@ internal sealed class SceneDrawDispatcher : IDisposable
                     continue;
                 }
 
-                if (!_meshCache.TryGetValue(inst.Mesh.Id, out var gpuMesh))
-                {
-                    _uploader.EnsureMeshUploaded(inst.Mesh.Id, mesh);
-                    gpuMesh = _meshCache[inst.Mesh.Id];
-                }
+                var gpuMesh = GetOrUploadMesh(inst.Mesh, mesh);
 
                 uint indexStart = 0;
                 uint indexCount = (uint)mesh.Indices.Length;
@@ -1197,11 +1177,7 @@ internal sealed class SceneDrawDispatcher : IDisposable
                 continue;
             }
 
-            if (!_meshCache.TryGetValue(inst.Mesh.Id, out var gpuMesh))
-            {
-                _uploader.EnsureMeshUploaded(inst.Mesh.Id, mesh);
-                gpuMesh = _meshCache[inst.Mesh.Id];
-            }
+            var gpuMesh = GetOrUploadMesh(inst.Mesh, mesh);
 
             (uint indexStart, uint indexCount) = SelectRsmLodRange(mesh);
             uint boneCount = 0;
