@@ -137,11 +137,13 @@ public static class EveFleetBenchmarkRunner
         await RunGpuDrivenFleetAsync("GPU Indirect | CPU-Synced ECS", FleetSimMode.CpuSyncedEcs, 1_000, Header);
         await RunGpuDrivenFleetAsync("GPU Indirect | CPU-Synced ECS", FleetSimMode.CpuSyncedEcs, 10_000, Header);
         await RunGpuDrivenFleetAsync("GPU Indirect | CPU-Synced ECS", FleetSimMode.CpuSyncedEcs, 50_000, Header);
+        await RunGpuDrivenFleetAsync("GPU Indirect | CPU-Synced ECS", FleetSimMode.CpuSyncedEcs, 200_000, Header);
 
         Console.WriteLine(new string('-', RowWidth));
         Console.WriteLine("[3] GPU Indirect — 100% GPU-Resident Orbits (OrbitCS advances angles + tangent headings on GPU)");
         await RunGpuDrivenFleetAsync("GPU Indirect | GPU-Resident", FleetSimMode.GpuResident, 10_000, Header);
-        await RunGpuDrivenFleetAsync("GPU Indirect | GPU-Resident", FleetSimMode.GpuResident, 50_000, Header, tracePath);
+        await RunGpuDrivenFleetAsync("GPU Indirect | GPU-Resident", FleetSimMode.GpuResident, 50_000, Header);
+        await RunGpuDrivenFleetAsync("GPU Indirect | GPU-Resident", FleetSimMode.GpuResident, 200_000, Header, tracePath);
     }
 
     public static void RunWindowed(int shipCount = 25_000)
