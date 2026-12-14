@@ -110,6 +110,7 @@ async function boot() {
         document.getElementById('btn-jolt').onclick = () => selectScene(2);
         document.getElementById('btn-anime').onclick = () => selectScene(3);
         document.getElementById('btn-swarm').onclick = () => selectScene(4);
+        document.getElementById('btn-vfx').onclick = () => selectScene(5);
         document.getElementById('btn-next').onclick = async () => {
             await app.NextScene();
             await syncCameraFromScene();

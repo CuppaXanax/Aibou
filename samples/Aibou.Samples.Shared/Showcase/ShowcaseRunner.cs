@@ -33,6 +33,7 @@ public sealed class ShowcaseRunner
             new PhysicsTowerShowcaseScene(),
             new AnimeMToonShowcaseScene(),
             new EcsSwarmShowcaseScene(),
+            new VfxShowcaseScene(),
         ];
         SelectScene(initialSceneIndex);
     }

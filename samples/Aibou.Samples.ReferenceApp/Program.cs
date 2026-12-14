@@ -310,6 +310,7 @@ public static class Program
             else if (input.WasKeyPressed(KeyCode.D3)) { runner.SelectScene(2); userInteracted = false; }
             else if (input.WasKeyPressed(KeyCode.D4)) { runner.SelectScene(3); userInteracted = false; }
             else if (input.WasKeyPressed(KeyCode.D5)) { runner.SelectScene(4); userInteracted = false; }
+            else if (input.WasKeyPressed(KeyCode.D6)) { runner.SelectScene(5); userInteracted = false; }
             else if (input.WasKeyPressed(KeyCode.Tab)) { runner.NextScene(); userInteracted = false; }
 
             if (runner.ActiveSceneIndex != prevScene)
