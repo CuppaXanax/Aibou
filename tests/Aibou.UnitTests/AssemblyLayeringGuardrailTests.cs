@@ -149,8 +149,8 @@ public sealed class AssemblyLayeringGuardrailTests
         Assert.DoesNotContain("Aibou.Rendering", uiClosure);
         Assert.DoesNotContain("Aibou.Rhi", uiClosure);
 
-        string[] forbiddenCategoriesForCoreAndGraphics = ["world", "audio", "net", "plugins", "platforms", "dev", "ui"];
-        string[] forbiddenCategoriesForRendering = ["world", "audio", "net", "plugins", "dev"];
+        string[] forbiddenCategoriesForCoreAndGraphics = ["animation", "world", "audio", "net", "plugins", "platforms", "dev", "ui"];
+        string[] forbiddenCategoriesForRendering = ["animation", "world", "audio", "net", "plugins", "dev"];
         foreach (var (project, category) in categories)
         {
             if (category is not ("core" or "graphics")) continue;

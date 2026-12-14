@@ -16,11 +16,13 @@
     <Project Path="tools/Aibou.Analyzers/Aibou.Analyzers.csproj" />
     <Project Path="tools/Aibou.Shaders.Generator/Aibou.Shaders.Generator.csproj" />
   </Folder>
+  <Folder Name="/src/animation/">
+    <Project Path="src/animation/Aibou.Animation/Aibou.Animation.csproj" />
+  </Folder>
   <Folder Name="/src/world/">
     <Project Path="src/world/Aibou.World/Aibou.World.csproj" />
     <Project Path="src/world/Aibou.World.Networking/Aibou.World.Networking.csproj" />
     <Project Path="src/world/Aibou.World.Rendering/Aibou.World.Rendering.csproj" />
-    <Project Path="src/world/Aibou.Animation/Aibou.Animation.csproj" />
     <Project Path="src/world/Aibou.Physics/Aibou.Physics.csproj" />
     <Project Path="src/world/Aibou.Levels/Aibou.Levels.csproj" />
     <Project Path="src/world/Aibou.Levels.Physics/Aibou.Levels.Physics.csproj" />

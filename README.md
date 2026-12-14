@@ -12,7 +12,7 @@ Aibou is a general-purpose, managed-first game engine written in modern C# and .
 | `src/graphics/Aibou.Rhi.D3D12` | Direct3D 12 backend (`TerraFX.Interop.Windows` + `DxcShaderCompiler`) with hardware adapter selection, software fallback, GPU timestamp queries, and bindless SRV heap. |
 | `src/graphics/Aibou.Rendering` | Extensible zero-alloc `RenderGraph` with automatic barrier synthesis, PBR + VRM 1.0 MToon shading, shadows, motion vectors, ACES HDR post-processing, and conventional LOD selection. |
 | `src/core/Aibou.Content` | Decoupled asset & content pipeline: typed `AssetHandle<T>`, async loading, LRU eviction, `.aiboubin` binary codec, LOD + meshlet preprocessing, and Native AOT-safe glTF 2.0 + VRM 1.0 importers. |
-| `src/world/Aibou.Animation` | Independent skeletal & morph-target animation subsystem (zero renderer dependency) exposing double-buffered prev/curr poses via `IDeformationProvider`. |
+| `src/animation/Aibou.Animation` | Independent skeletal & morph-target animation subsystem (zero renderer dependency) exposing double-buffered prev/curr poses via `IDeformationProvider`. |
 | `src/world/Aibou.World` | Optional World subsystem with generational `EntityId`, contiguous `TransformStorage`, unmanaged sparse-set `ComponentTable<T>`, phase-scheduled `IWorldSystem`, and `Actor` facade. |
 | `samples/Aibou.Samples.ReferenceApp` | Managed C# reference application (headless benchmark + live interactive Direct3D 12 Win32 window rendering VRM 1.0 avatars). |
 | `tests/Aibou.Tests` | xUnit test suite with `coverlet.collector` coverage, 0-byte steady-state allocation regression tests, and a 100,000-entity simulation benchmark. |

@@ -1,0 +1,192 @@
+#nullable enable
+Aibou.Animation.AnimationHostExtensions
+Aibou.Animation.AnimationSubsystem
+Aibou.Animation.AnimationSubsystem.ActiveInstanceCount.get -> int
+Aibou.Animation.AnimationSubsystem.AnimationSubsystem(Aibou.Content.IContentManager! content) -> void
+Aibou.Animation.AnimationSubsystem.ClearJointLocalOverrides(Aibou.Abstractions.DeformationHandle handle) -> void
+Aibou.Animation.AnimationSubsystem.ClearMorphOverrides(Aibou.Abstractions.DeformationHandle handle) -> void
+Aibou.Animation.AnimationSubsystem.CreateInstance(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouSkeleton!> skeletonHandle, int morphTargetCount = 0, float baseBoundRadius = 1) -> Aibou.Abstractions.DeformationHandle
+Aibou.Animation.AnimationSubsystem.DestroyInstance(Aibou.Abstractions.DeformationHandle handle) -> void
+Aibou.Animation.AnimationSubsystem.Dispose() -> void
+Aibou.Animation.AnimationSubsystem.ExecutionOrder.get -> int
+Aibou.Animation.AnimationSubsystem.Initialize(Aibou.Core.Hosting.IAibouServiceProvider! services) -> void
+Aibou.Animation.AnimationSubsystem.Name.get -> string!
+Aibou.Animation.AnimationSubsystem.PlayClip(Aibou.Abstractions.DeformationHandle handle, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouAnimationClip!> clipHandle, bool loop = true, float blendDurationSeconds = 0) -> void
+Aibou.Animation.AnimationSubsystem.SetJointLocalOverride(Aibou.Abstractions.DeformationHandle handle, int jointIndex, Aibou.Core.Math.Transform local) -> void
+Aibou.Animation.AnimationSubsystem.SetMorphWeightOverride(Aibou.Abstractions.DeformationHandle handle, int morphIndex, float weight) -> void
+Aibou.Animation.AnimationSubsystem.Shutdown() -> void
+Aibou.Animation.AnimationSubsystem.Tick(Aibou.Core.Hosting.FrameContext! context) -> void
+Aibou.Animation.AnimationSubsystem.TryGetDeformation(Aibou.Abstractions.DeformationHandle handle, out Aibou.Abstractions.DeformationFrameData data) -> bool
+Aibou.Animation.IAnimationSystem
+Aibou.Animation.IAnimationSystem.ActiveInstanceCount.get -> int
+Aibou.Animation.IAnimationSystem.ClearJointLocalOverrides(Aibou.Abstractions.DeformationHandle handle) -> void
+Aibou.Animation.IAnimationSystem.ClearMorphOverrides(Aibou.Abstractions.DeformationHandle handle) -> void
+Aibou.Animation.IAnimationSystem.CreateInstance(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouSkeleton!> skeletonHandle, int morphTargetCount = 0, float baseBoundRadius = 1) -> Aibou.Abstractions.DeformationHandle
+Aibou.Animation.IAnimationSystem.DestroyInstance(Aibou.Abstractions.DeformationHandle handle) -> void
+Aibou.Animation.IAnimationSystem.PlayClip(Aibou.Abstractions.DeformationHandle handle, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouAnimationClip!> clipHandle, bool loop = true, float blendDurationSeconds = 0) -> void
+Aibou.Animation.IAnimationSystem.SetJointLocalOverride(Aibou.Abstractions.DeformationHandle handle, int jointIndex, Aibou.Core.Math.Transform local) -> void
+Aibou.Animation.IAnimationSystem.SetMorphWeightOverride(Aibou.Abstractions.DeformationHandle handle, int morphIndex, float weight) -> void
+static Aibou.Animation.AnimationHostExtensions.AddAnimationSystem(this Aibou.Core.Hosting.AibouHostBuilder! builder) -> Aibou.Core.Hosting.AibouHostBuilder!
+Aibou.Animation.Blending.AnimationState
+Aibou.Animation.Blending.AnimationState.AnimationState(string! name, int stateIndex, int clipIndex, bool loop = true, float speed = 1) -> void
+Aibou.Animation.Blending.AnimationState.ClipIndex.get -> int
+Aibou.Animation.Blending.AnimationState.Loop.get -> bool
+Aibou.Animation.Blending.AnimationState.Name.get -> string!
+Aibou.Animation.Blending.AnimationState.Speed.get -> float
+Aibou.Animation.Blending.AnimationState.Speed.set -> void
+Aibou.Animation.Blending.AnimationState.StateIndex.get -> int
+Aibou.Animation.Blending.AnimationStateMachine
+Aibou.Animation.Blending.AnimationStateMachine.ActiveStateIndex.get -> int
+Aibou.Animation.Blending.AnimationStateMachine.ActiveStateTime.get -> float
+Aibou.Animation.Blending.AnimationStateMachine.AddState(string! name, int clipIndex, bool loop = true, float speed = 1) -> Aibou.Animation.Blending.AnimationState!
+Aibou.Animation.Blending.AnimationStateMachine.AnimationStateMachine() -> void
+Aibou.Animation.Blending.AnimationStateMachine.BlendAlpha.get -> float
+Aibou.Animation.Blending.AnimationStateMachine.CrossFadeTo(string! stateName, float durationSeconds) -> void
+Aibou.Animation.Blending.AnimationStateMachine.GetState(int stateIndex) -> Aibou.Animation.Blending.AnimationState!
+Aibou.Animation.Blending.AnimationStateMachine.IsTransitioning.get -> bool
+Aibou.Animation.Blending.AnimationStateMachine.PreviousStateIndex.get -> int
+Aibou.Animation.Blending.AnimationStateMachine.PreviousStateTime.get -> float
+Aibou.Animation.Blending.AnimationStateMachine.SetState(string! stateName) -> void
+Aibou.Animation.Blending.AnimationStateMachine.StateCount.get -> int
+Aibou.Animation.Blending.AnimationStateMachine.Update(float deltaTimeSeconds, out int activeStateIndex, out int previousStateIndex, out float blendAlpha) -> void
+Aibou.Animation.Blending.BlendTree1D
+Aibou.Animation.Blending.BlendTree1D.BlendTree1D(System.ReadOnlySpan<Aibou.Animation.Blending.BlendTree1DNode> nodes) -> void
+Aibou.Animation.Blending.BlendTree1D.Evaluate(float parameter, out int indexA, out int indexB, out float weightB) -> void
+Aibou.Animation.Blending.BlendTree1D.EvaluatePose(float parameter, System.ReadOnlySpan<Aibou.Animation.Blending.SkeletonPose!> poses, Aibou.Animation.Blending.SkeletonPose! dst) -> void
+Aibou.Animation.Blending.BlendTree1D.NodeCount.get -> int
+Aibou.Animation.Blending.BlendTree1D.Nodes.get -> System.ReadOnlySpan<Aibou.Animation.Blending.BlendTree1DNode>
+Aibou.Animation.Blending.BlendTree1DNode
+Aibou.Animation.Blending.BlendTree1DNode.BlendTree1DNode() -> void
+Aibou.Animation.Blending.BlendTree1DNode.BlendTree1DNode(float Threshold, int ClipIndex) -> void
+Aibou.Animation.Blending.BlendTree1DNode.ClipIndex.get -> int
+Aibou.Animation.Blending.BlendTree1DNode.ClipIndex.init -> void
+Aibou.Animation.Blending.BlendTree1DNode.Threshold.get -> float
+Aibou.Animation.Blending.BlendTree1DNode.Threshold.init -> void
+Aibou.Animation.Blending.BlendTree2D
+Aibou.Animation.Blending.BlendTree2D.BlendTree2D(System.ReadOnlySpan<Aibou.Animation.Blending.BlendTree2DNode> nodes) -> void
+Aibou.Animation.Blending.BlendTree2D.ComputeWeights(System.Numerics.Vector2 parameter, System.Span<float> weights) -> void
+Aibou.Animation.Blending.BlendTree2D.EvaluatePose(System.Numerics.Vector2 parameter, System.ReadOnlySpan<Aibou.Animation.Blending.SkeletonPose!> poses, System.Span<float> scratchWeights, Aibou.Animation.Blending.SkeletonPose! dst) -> void
+Aibou.Animation.Blending.BlendTree2D.NodeCount.get -> int
+Aibou.Animation.Blending.BlendTree2D.Nodes.get -> System.ReadOnlySpan<Aibou.Animation.Blending.BlendTree2DNode>
+Aibou.Animation.Blending.BlendTree2DNode
+Aibou.Animation.Blending.BlendTree2DNode.BlendTree2DNode() -> void
+Aibou.Animation.Blending.BlendTree2DNode.BlendTree2DNode(System.Numerics.Vector2 Position, int ClipIndex) -> void
+Aibou.Animation.Blending.BlendTree2DNode.ClipIndex.get -> int
+Aibou.Animation.Blending.BlendTree2DNode.ClipIndex.init -> void
+Aibou.Animation.Blending.BlendTree2DNode.Position.get -> System.Numerics.Vector2
+Aibou.Animation.Blending.BlendTree2DNode.Position.init -> void
+Aibou.Animation.Blending.BoneMask
+Aibou.Animation.Blending.BoneMask.BoneMask(int jointCount, float defaultWeight = 1) -> void
+Aibou.Animation.Blending.BoneMask.GetWeight(int jointIndex) -> float
+Aibou.Animation.Blending.BoneMask.JointCount.get -> int
+Aibou.Animation.Blending.BoneMask.SetAll(float weight) -> void
+Aibou.Animation.Blending.BoneMask.SetSubtreeWeight(Aibou.Content.Assets.AibouSkeleton! skeleton, int rootJoint, float weight) -> void
+Aibou.Animation.Blending.BoneMask.SetWeight(int jointIndex, float weight) -> void
+Aibou.Animation.Blending.BoneMask.Weights.get -> System.ReadOnlySpan<float>
+Aibou.Animation.Blending.PoseBlender
+static Aibou.Animation.Blending.PoseBlender.BlendAdditive(Aibou.Animation.Blending.SkeletonPose! basePose, Aibou.Animation.Blending.SkeletonPose! additivePose, Aibou.Animation.Blending.SkeletonPose! refPose, float weight, Aibou.Animation.Blending.SkeletonPose! dst, Aibou.Animation.Blending.BoneMask? mask = null) -> void
+static Aibou.Animation.Blending.PoseBlender.BlendOverride(Aibou.Animation.Blending.SkeletonPose! a, Aibou.Animation.Blending.SkeletonPose! b, float alpha, Aibou.Animation.Blending.SkeletonPose! dst, Aibou.Animation.Blending.BoneMask? mask = null) -> void
+Aibou.Animation.Blending.SkeletonPose
+Aibou.Animation.Blending.SkeletonPose.ComputeGlobalPose(Aibou.Content.Assets.AibouSkeleton! skeleton, System.Span<System.Numerics.Vector3> globalPositions, System.Span<System.Numerics.Quaternion> globalRotations) -> void
+Aibou.Animation.Blending.SkeletonPose.CopyFrom(Aibou.Animation.Blending.SkeletonPose! source) -> void
+Aibou.Animation.Blending.SkeletonPose.JointCount.get -> int
+Aibou.Animation.Blending.SkeletonPose.LocalPositions.get -> System.Numerics.Vector3[]!
+Aibou.Animation.Blending.SkeletonPose.LocalRotations.get -> System.Numerics.Quaternion[]!
+Aibou.Animation.Blending.SkeletonPose.LocalScales.get -> System.Numerics.Vector3[]!
+Aibou.Animation.Blending.SkeletonPose.ResetToBindPose(Aibou.Content.Assets.AibouSkeleton! skeleton) -> void
+Aibou.Animation.Blending.SkeletonPose.SkeletonPose(Aibou.Content.Assets.AibouSkeleton! skeleton) -> void
+Aibou.Animation.Blending.SkeletonPose.SkeletonPose(int jointCount) -> void
+Aibou.Animation.Humanoid.HumanoidAvatarMap
+Aibou.Animation.Humanoid.HumanoidAvatarMap.BindHipsPosition.get -> System.Numerics.Vector3
+const Aibou.Animation.Humanoid.HumanoidAvatarMap.BoneCount = 22 -> int
+static Aibou.Animation.Humanoid.HumanoidAvatarMap.BuildFromSkeleton(Aibou.Content.Assets.AibouSkeleton! skeleton) -> Aibou.Animation.Humanoid.HumanoidAvatarMap!
+Aibou.Animation.Humanoid.HumanoidAvatarMap.CaptureBindPose(Aibou.Content.Assets.AibouSkeleton! skeleton) -> void
+Aibou.Animation.Humanoid.HumanoidAvatarMap.GetJointIndex(Aibou.Animation.Humanoid.HumanoidBone bone) -> int
+Aibou.Animation.Humanoid.HumanoidAvatarMap.HipsHeight.get -> float
+Aibou.Animation.Humanoid.HumanoidAvatarMap.HumanoidAvatarMap() -> void
+Aibou.Animation.Humanoid.HumanoidAvatarMap.SetBone(Aibou.Animation.Humanoid.HumanoidBone bone, int jointIndex) -> void
+Aibou.Animation.Humanoid.HumanoidAvatarMap.TryGetJointIndex(Aibou.Animation.Humanoid.HumanoidBone bone, out int jointIndex) -> bool
+Aibou.Animation.Humanoid.HumanoidBone
+Aibou.Animation.Humanoid.HumanoidBone.Chest = 2 -> Aibou.Animation.Humanoid.HumanoidBone
+Aibou.Animation.Humanoid.HumanoidBone.Head = 5 -> Aibou.Animation.Humanoid.HumanoidBone
+Aibou.Animation.Humanoid.HumanoidBone.Hips = 0 -> Aibou.Animation.Humanoid.HumanoidBone
+Aibou.Animation.Humanoid.HumanoidBone.LeftFoot = 16 -> Aibou.Animation.Humanoid.HumanoidBone
+Aibou.Animation.Humanoid.HumanoidBone.LeftHand = 9 -> Aibou.Animation.Humanoid.HumanoidBone
+Aibou.Animation.Humanoid.HumanoidBone.LeftLowerArm = 8 -> Aibou.Animation.Humanoid.HumanoidBone
+Aibou.Animation.Humanoid.HumanoidBone.LeftLowerLeg = 15 -> Aibou.Animation.Humanoid.HumanoidBone
+Aibou.Animation.Humanoid.HumanoidBone.LeftShoulder = 6 -> Aibou.Animation.Humanoid.HumanoidBone
+Aibou.Animation.Humanoid.HumanoidBone.LeftToes = 17 -> Aibou.Animation.Humanoid.HumanoidBone
+Aibou.Animation.Humanoid.HumanoidBone.LeftUpperArm = 7 -> Aibou.Animation.Humanoid.HumanoidBone
+Aibou.Animation.Humanoid.HumanoidBone.LeftUpperLeg = 14 -> Aibou.Animation.Humanoid.HumanoidBone
+Aibou.Animation.Humanoid.HumanoidBone.Neck = 4 -> Aibou.Animation.Humanoid.HumanoidBone
+Aibou.Animation.Humanoid.HumanoidBone.RightFoot = 20 -> Aibou.Animation.Humanoid.HumanoidBone
+Aibou.Animation.Humanoid.HumanoidBone.RightHand = 13 -> Aibou.Animation.Humanoid.HumanoidBone
+Aibou.Animation.Humanoid.HumanoidBone.RightLowerArm = 12 -> Aibou.Animation.Humanoid.HumanoidBone
+Aibou.Animation.Humanoid.HumanoidBone.RightLowerLeg = 19 -> Aibou.Animation.Humanoid.HumanoidBone
+Aibou.Animation.Humanoid.HumanoidBone.RightShoulder = 10 -> Aibou.Animation.Humanoid.HumanoidBone
+Aibou.Animation.Humanoid.HumanoidBone.RightToes = 21 -> Aibou.Animation.Humanoid.HumanoidBone
+Aibou.Animation.Humanoid.HumanoidBone.RightUpperArm = 11 -> Aibou.Animation.Humanoid.HumanoidBone
+Aibou.Animation.Humanoid.HumanoidBone.RightUpperLeg = 18 -> Aibou.Animation.Humanoid.HumanoidBone
+Aibou.Animation.Humanoid.HumanoidBone.Spine = 1 -> Aibou.Animation.Humanoid.HumanoidBone
+Aibou.Animation.Humanoid.HumanoidBone.UpperChest = 3 -> Aibou.Animation.Humanoid.HumanoidBone
+Aibou.Animation.Humanoid.VrmaRetargeter
+Aibou.Animation.Humanoid.VrmaRetargeter.HipsScaleRatio.get -> float
+Aibou.Animation.Humanoid.VrmaRetargeter.Retarget(Aibou.Animation.Blending.SkeletonPose! sourcePose, Aibou.Animation.Blending.SkeletonPose! targetPose) -> void
+Aibou.Animation.Humanoid.VrmaRetargeter.VrmaRetargeter(Aibou.Animation.Humanoid.HumanoidAvatarMap! sourceMap, Aibou.Animation.Humanoid.HumanoidAvatarMap! targetMap) -> void
+Aibou.Animation.IK.FabrikIKSolver
+static Aibou.Animation.IK.FabrikIKSolver.Solve(System.Span<System.Numerics.Vector3> jointPositions, System.ReadOnlySpan<float> boneLengths, System.Numerics.Vector3 target, int maxIterations = 10, float tolerance = 0.0001, bool pinRoot = true, float maxConeAngleRadians = 3.1415927) -> int
+Aibou.Animation.IK.LookAtConstraint
+Aibou.Animation.IK.LookAtConstraint.Apply(Aibou.Animation.Blending.SkeletonPose! pose, Aibou.Content.Assets.AibouSkeleton! skeleton, int jointIndex, System.Numerics.Vector3 worldTarget, float deltaTimeSeconds) -> void
+Aibou.Animation.IK.LookAtConstraint.Apply(Aibou.Animation.Blending.SkeletonPose! pose, Aibou.Content.Assets.AibouSkeleton! skeleton, int jointIndex, System.Numerics.Vector3 worldTarget, float deltaTimeSeconds, System.Numerics.Matrix4x4 rootWorldTransform) -> void
+Aibou.Animation.IK.LookAtConstraint.LocalForwardAxis.get -> System.Numerics.Vector3
+Aibou.Animation.IK.LookAtConstraint.LocalForwardAxis.set -> void
+Aibou.Animation.IK.LookAtConstraint.LookAtConstraint() -> void
+Aibou.Animation.IK.LookAtConstraint.MaxPitchRadians.get -> float
+Aibou.Animation.IK.LookAtConstraint.MaxPitchRadians.set -> void
+Aibou.Animation.IK.LookAtConstraint.MaxYawRadians.get -> float
+Aibou.Animation.IK.LookAtConstraint.MaxYawRadians.set -> void
+Aibou.Animation.IK.LookAtConstraint.Reset() -> void
+Aibou.Animation.IK.LookAtConstraint.SmoothSpeed.get -> float
+Aibou.Animation.IK.LookAtConstraint.SmoothSpeed.set -> void
+Aibou.Animation.IK.LookAtConstraint.Weight.get -> float
+Aibou.Animation.IK.LookAtConstraint.Weight.set -> void
+Aibou.Animation.IK.LookAtConstraint.WorldUpAxis.get -> System.Numerics.Vector3
+Aibou.Animation.IK.LookAtConstraint.WorldUpAxis.set -> void
+Aibou.Animation.IK.TwoBoneIKSolver
+static Aibou.Animation.IK.TwoBoneIKSolver.Solve(System.Numerics.Vector3 rootPos, System.Numerics.Vector3 midPos, System.Numerics.Vector3 tipPos, System.Numerics.Vector3 targetPos, System.Numerics.Vector3 poleTarget, float weight, out System.Numerics.Quaternion rootDeltaRot, out System.Numerics.Quaternion midDeltaRot) -> void
+static Aibou.Animation.IK.TwoBoneIKSolver.SolveInPose(Aibou.Animation.Blending.SkeletonPose! pose, Aibou.Content.Assets.AibouSkeleton! skeleton, int rootJoint, int midJoint, int tipJoint, System.Numerics.Vector3 targetWorldPos, System.Numerics.Vector3 poleWorldPos, float weight = 1) -> void
+static Aibou.Animation.IK.TwoBoneIKSolver.SolveInPose(Aibou.Animation.Blending.SkeletonPose! pose, Aibou.Content.Assets.AibouSkeleton! skeleton, int rootJoint, int midJoint, int tipJoint, System.Numerics.Vector3 targetWorldPos, System.Numerics.Vector3 poleWorldPos, float weight, System.Numerics.Matrix4x4 rootWorldTransform) -> void
+Aibou.Animation.Procedural.ProceduralFootPlacer
+static Aibou.Animation.Procedural.ProceduralFootPlacer.ComputeFootPlacement(System.Numerics.Vector3 hipWorldPos, System.Numerics.Vector3 groundHitPos, System.Numerics.Vector3 groundNormal, float footHeightOffset, float maxLegReach, out System.Numerics.Vector3 clampedFootTarget, out float pelvisDropRequired) -> void
+static Aibou.Animation.Procedural.ProceduralFootPlacer.ComputePelvisDrop(float leftFootHeight, float rightFootHeight, float nominalPelvisHeight, float maxLegReach, float maxDrop = 0.5) -> float
+static Aibou.Animation.Procedural.ProceduralFootPlacer.EvaluateStrideArc(System.Numerics.Vector3 startFootPos, System.Numerics.Vector3 endFootPos, float phase, float stepHeight) -> System.Numerics.Vector3
+Aibou.Animation.Procedural.ProceduralSpringDamper
+static Aibou.Animation.Procedural.ProceduralSpringDamper.Step(ref float value, ref float velocity, float target, float angularFrequency, float dampingRatio, float deltaTimeSeconds) -> void
+static Aibou.Animation.Procedural.ProceduralSpringDamper.Step(ref System.Numerics.Vector3 value, ref System.Numerics.Vector3 velocity, System.Numerics.Vector3 target, float angularFrequency, float dampingRatio, float deltaTimeSeconds) -> void
+Aibou.Animation.Spring.SpringBoneCollider
+Aibou.Animation.Spring.SpringBoneCollider.CenterA -> System.Numerics.Vector3
+Aibou.Animation.Spring.SpringBoneCollider.CenterB -> System.Numerics.Vector3
+static Aibou.Animation.Spring.SpringBoneCollider.CreateCapsule(System.Numerics.Vector3 centerA, System.Numerics.Vector3 centerB, float radius) -> Aibou.Animation.Spring.SpringBoneCollider
+static Aibou.Animation.Spring.SpringBoneCollider.CreateSphere(System.Numerics.Vector3 center, float radius) -> Aibou.Animation.Spring.SpringBoneCollider
+Aibou.Animation.Spring.SpringBoneCollider.Kind -> Aibou.Animation.Spring.SpringBoneColliderKind
+Aibou.Animation.Spring.SpringBoneCollider.Radius -> float
+Aibou.Animation.Spring.SpringBoneCollider.SpringBoneCollider() -> void
+Aibou.Animation.Spring.SpringBoneColliderKind
+Aibou.Animation.Spring.SpringBoneColliderKind.Capsule = 1 -> Aibou.Animation.Spring.SpringBoneColliderKind
+Aibou.Animation.Spring.SpringBoneColliderKind.Sphere = 0 -> Aibou.Animation.Spring.SpringBoneColliderKind
+Aibou.Animation.Spring.SpringBoneJointConfig
+Aibou.Animation.Spring.SpringBoneJointConfig.BoneLength -> float
+Aibou.Animation.Spring.SpringBoneJointConfig.Drag -> float
+Aibou.Animation.Spring.SpringBoneJointConfig.GravityDirection -> System.Numerics.Vector3
+Aibou.Animation.Spring.SpringBoneJointConfig.GravityPower -> float
+Aibou.Animation.Spring.SpringBoneJointConfig.HitRadius -> float
+Aibou.Animation.Spring.SpringBoneJointConfig.JointIndex -> int
+Aibou.Animation.Spring.SpringBoneJointConfig.SpringBoneJointConfig() -> void
+Aibou.Animation.Spring.SpringBoneJointConfig.Stiffness -> float
+Aibou.Animation.Spring.SpringBoneSolver
+Aibou.Animation.Spring.SpringBoneSolver.Configs.get -> System.ReadOnlySpan<Aibou.Animation.Spring.SpringBoneJointConfig>
+Aibou.Animation.Spring.SpringBoneSolver.GetCurrentTailPosition(int springIndex) -> System.Numerics.Vector3
+Aibou.Animation.Spring.SpringBoneSolver.JointCount.get -> int
+Aibou.Animation.Spring.SpringBoneSolver.Reset() -> void
+Aibou.Animation.Spring.SpringBoneSolver.SpringBoneSolver(System.ReadOnlySpan<Aibou.Animation.Spring.SpringBoneJointConfig> joints, float fixedSubstepSeconds = 0.008333334, int maxSubsteps = 8) -> void
+Aibou.Animation.Spring.SpringBoneSolver.Step(float deltaTimeSeconds, System.ReadOnlySpan<Aibou.Animation.Spring.SpringBoneCollider> colliders, System.Numerics.Vector3 windForce, Aibou.Animation.Blending.SkeletonPose! pose, Aibou.Content.Assets.AibouSkeleton! skeleton, System.Numerics.Matrix4x4 rootWorldTransform) -> void
