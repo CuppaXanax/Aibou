@@ -84,7 +84,7 @@ public sealed class ContentTests
             writer.Write(bin);
         }
         buffer.Position = 0;
-        var pkg = await new GltfVrmAssetImporter().ImportModelAsync("late-parent.vrm", buffer);
+        var pkg = await new VrmAssetImporter().ImportModelAsync("late-parent.vrm", buffer);
         Assert.NotNull(pkg.Skeleton);
         int head = pkg.Skeleton.HeadBoneIndex;
         int neck = Array.FindIndex(pkg.Skeleton.Joints, joint => joint.Name == "Spine");
@@ -102,10 +102,17 @@ public sealed class ContentTests
     [Fact]
     public async Task GltfAndVrmImporters_ProduceDecoupledRuntimeAssetsAndCookRoundTrip()
     {
-        var importer = new GltfVrmAssetImporter();
+        var gltfImporter = new GltfAssetImporter();
+        var vrmImporter = new VrmAssetImporter();
+
+        Assert.True(gltfImporter.CanImport("test.glb"));
+        Assert.False(gltfImporter.CanImport("avatar.vrm"));
+        Assert.False(gltfImporter.CanImport("scene.gltf"));
+        Assert.True(vrmImporter.CanImport("avatar.vrm"));
+        Assert.False(vrmImporter.CanImport("test.glb"));
 
         using var pbrStream = new MemoryStream(SampleAssetGenerator.GeneratePbrGltf2Glb());
-        var pbrPkg = await importer.ImportModelAsync("test.glb", pbrStream);
+        var pbrPkg = await gltfImporter.ImportModelAsync("test.glb", pbrStream);
         Assert.Single(pbrPkg.Meshes);
         Assert.Equal(3, pbrPkg.Meshes[0].Lods.Length);
         Assert.NotEmpty(pbrPkg.Meshes[0].Lods[0].Meshlets);
@@ -127,7 +134,7 @@ public sealed class ContentTests
         Assert.Throws<InvalidDataException>(() => AibouBinaryCodec.ReadMesh(badStream));
 
         using var vrmStream = new MemoryStream(SampleAssetGenerator.GenerateVrm1HumanoidAvatar());
-        var vrmPkg = await importer.ImportModelAsync("avatar.vrm", vrmStream);
+        var vrmPkg = await vrmImporter.ImportModelAsync("avatar.vrm", vrmStream);
         Assert.Equal(MaterialShadingModel.MToon, vrmPkg.Materials[0].ShadingModel);
         Assert.True(vrmPkg.Materials[0].Vectors.ContainsKey(MaterialParameterNames.ShadeColor));
         Assert.NotNull(vrmPkg.Skeleton);
@@ -271,7 +278,7 @@ public sealed class ContentTests
             writer.Write(bin);
         }
         buffer.Position = 0;
-        var pkg = await new GltfVrmAssetImporter().ImportModelAsync("two-skins.vrm", buffer);
+        var pkg = await new VrmAssetImporter().ImportModelAsync("two-skins.vrm", buffer);
         Assert.NotNull(pkg.Skeleton);
         Assert.Equal(2, pkg.Skeleton.HeadBoneIndex);
         Assert.Equal(6, pkg.Skeleton.Joints.Length);
@@ -315,7 +322,7 @@ public sealed class ContentTests
         if (vrmZero)
         {
             using var vrm1Stream = new MemoryStream(SampleAssetGenerator.GenerateVrm1HumanoidAvatar());
-            AibouMesh canonical = (await new GltfVrmAssetImporter().ImportModelAsync("baseline.vrm", vrm1Stream)).Meshes[0];
+            AibouMesh canonical = (await new VrmAssetImporter().ImportModelAsync("baseline.vrm", vrm1Stream)).Meshes[0];
             AibouVertex original = canonical.Vertices.First(vertex =>
                 MathF.Abs(vertex.Position.X) > 0.05f && MathF.Abs(vertex.Position.Z) > 0.05f);
             Assert.Equal(-original.Position.X, sourceVertex.Position.X, 5);

@@ -100,7 +100,8 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         _budgets = budgets;
         _budgets.SetBudget(MemoryDomain.AssetCache, options.CacheBudgetBytes);
         _providers.Add(new FileSystemContentProvider(options.ContentRoot));
-        _importers.Add(new GltfVrmAssetImporter());
+        _importers.Add(new GltfAssetImporter());
+        _importers.Add(new VrmAssetImporter());
         _importers.Add(new PmxAssetImporter());
     }
 

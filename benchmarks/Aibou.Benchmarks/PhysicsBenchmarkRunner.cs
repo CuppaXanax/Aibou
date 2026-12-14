@@ -68,7 +68,7 @@ public static class PhysicsBenchmarkRunner
 
         // Build procedural unit cube & sphere meshes in ContentManager
         var cubeMesh = content.RegisterMesh(CreateUnitCubeMesh());
-        var sphereImporter = new GltfVrmAssetImporter();
+        var sphereImporter = new GltfAssetImporter();
         using var glbMs = new MemoryStream(SampleAssetGenerator.GeneratePbrGltf2Glb());
         var spherePkg = sphereImporter.ImportModelAsync("sphere.glb", glbMs).GetAwaiter().GetResult();
         var sphereMesh = content.RegisterMesh(spherePkg.Meshes[0]);

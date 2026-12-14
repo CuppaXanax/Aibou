@@ -378,20 +378,30 @@ Aibou.Content.Importers.AibouModelPackage.Name.init -> void
 Aibou.Content.Importers.AibouModelPackage.Skeleton.get -> Aibou.Content.Assets.AibouSkeleton?
 Aibou.Content.Importers.AibouModelPackage.Skeleton.set -> void
 Aibou.Content.Importers.AibouModelPackage.Textures.get -> System.Collections.Generic.List<Aibou.Content.Assets.AibouTexture!>!
-Aibou.Content.Importers.GltfVrmAssetImporter
-Aibou.Content.Importers.GltfVrmAssetImporter.CanImport(string! uri) -> bool
-Aibou.Content.Importers.GltfVrmAssetImporter.GltfVrmAssetImporter() -> void
-Aibou.Content.Importers.GltfVrmAssetImporter.ImportModelAsync(string! uri, System.IO.Stream! stream, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Content.Importers.AibouModelPackage!>!
-Aibou.Content.Importers.GltfVrmAssetImporter.Name.get -> string!
+Aibou.Content.Importers.GltfAssetImporter
+Aibou.Content.Importers.GltfAssetImporter.CanImport(string! uri) -> bool
+Aibou.Content.Importers.GltfAssetImporter.GltfAssetImporter() -> void
+Aibou.Content.Importers.GltfAssetImporter.GltfAssetImporter(System.Collections.Generic.IReadOnlyList<Aibou.Content.Importers.IGltfExtensionHandler!>? extensionHandlers) -> void
+Aibou.Content.Importers.GltfAssetImporter.ImportModelAsync(string! uri, System.IO.Stream! stream, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Content.Importers.AibouModelPackage!>!
+Aibou.Content.Importers.GltfAssetImporter.Name.get -> string!
 Aibou.Content.Importers.IAssetImporter
 Aibou.Content.Importers.IAssetImporter.CanImport(string! uri) -> bool
 Aibou.Content.Importers.IAssetImporter.ImportModelAsync(string! uri, System.IO.Stream! stream, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Content.Importers.AibouModelPackage!>!
 Aibou.Content.Importers.IAssetImporter.Name.get -> string!
+Aibou.Content.Importers.IGltfExtensionHandler
+Aibou.Content.Importers.IGltfExtensionHandler.OnDocumentParsed(System.Text.Json.JsonElement root, Aibou.Content.Importers.AibouModelPackage! package, System.Collections.Generic.IDictionary<int, string!>! humanoidBoneMap) -> void
+Aibou.Content.Importers.IGltfExtensionHandler.OnMaterialParsed(System.Text.Json.JsonElement materialElement, Aibou.Content.Assets.AibouMaterial! material) -> Aibou.Content.Assets.AibouMaterial!
+Aibou.Content.Importers.IGltfExtensionHandler.ShouldRotateRoot180Y(System.Text.Json.JsonElement root) -> bool
 Aibou.Content.Importers.PmxAssetImporter
 Aibou.Content.Importers.PmxAssetImporter.CanImport(string! uri) -> bool
 Aibou.Content.Importers.PmxAssetImporter.ImportModelAsync(string! uri, System.IO.Stream! stream, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Content.Importers.AibouModelPackage!>!
 Aibou.Content.Importers.PmxAssetImporter.Name.get -> string!
 Aibou.Content.Importers.PmxAssetImporter.PmxAssetImporter() -> void
+Aibou.Content.Importers.VrmAssetImporter
+Aibou.Content.Importers.VrmAssetImporter.CanImport(string! uri) -> bool
+Aibou.Content.Importers.VrmAssetImporter.ImportModelAsync(string! uri, System.IO.Stream! stream, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Content.Importers.AibouModelPackage!>!
+Aibou.Content.Importers.VrmAssetImporter.Name.get -> string!
+Aibou.Content.Importers.VrmAssetImporter.VrmAssetImporter() -> void
 Aibou.Content.Importers.SampleAssetGenerator
 Aibou.Content.Materials.MaterialAssetDto
 Aibou.Content.Materials.MaterialAssetDto.AlphaCutoff.get -> float

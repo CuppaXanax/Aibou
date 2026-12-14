@@ -9,7 +9,7 @@ public sealed class VirtualGeometryDagTests
     [Fact]
     public async Task ClusterDagBuilder_ProducesMonotonicMultiLevelHierarchyAndValidCuts()
     {
-        var importer = new GltfVrmAssetImporter();
+        var importer = new GltfAssetImporter();
         using var ms = new MemoryStream(SampleAssetGenerator.GeneratePbrGltf2Glb());
         var pkg = await importer.ImportModelAsync("sphere.glb", ms);
 

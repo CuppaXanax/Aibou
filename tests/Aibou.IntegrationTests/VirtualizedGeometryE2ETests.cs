@@ -32,7 +32,7 @@ public sealed class VirtualizedGeometryE2ETests
         var compiler = host.Services.GetRequiredService<IShaderCompiler>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
 
-        var importer = new GltfVrmAssetImporter();
+        var importer = new GltfAssetImporter();
         using var ms = new MemoryStream(SampleAssetGenerator.GeneratePbrGltf2Glb());
         var pkg = await importer.ImportModelAsync("sphere.glb", ms);
         var dag = ClusterDagBuilder.Build(pkg.Meshes[0], maxLevels: 4);
@@ -85,7 +85,7 @@ public sealed class VirtualizedGeometryE2ETests
         var compiler = host.Services.GetRequiredService<IShaderCompiler>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
 
-        var importer = new GltfVrmAssetImporter();
+        var importer = new GltfAssetImporter();
         using var ms = new MemoryStream(SampleAssetGenerator.GeneratePbrGltf2Glb());
         var pkg = await importer.ImportModelAsync("sphere.glb", ms);
         var dag = ClusterDagBuilder.Build(pkg.Meshes[0], maxLevels: 5);
@@ -146,14 +146,14 @@ public sealed class VirtualizedGeometryE2ETests
         Aibou.Content.Assets.AibouMesh sourceMesh;
         if (File.Exists(vrmPath))
         {
-            var importer = new GltfVrmAssetImporter();
+            var importer = new VrmAssetImporter();
             await using var fs = File.OpenRead(vrmPath);
             var pkg = await importer.ImportModelAsync(vrmPath, fs);
             sourceMesh = pkg.Meshes.OrderByDescending(m => m.Indices.Length).First();
         }
         else
         {
-            var importer = new GltfVrmAssetImporter();
+            var importer = new GltfAssetImporter();
             using var ms = new MemoryStream(SampleAssetGenerator.GeneratePbrGltf2Glb());
             sourceMesh = (await importer.ImportModelAsync("sphere.glb", ms)).Meshes[0];
         }

@@ -9,22 +9,36 @@ using StbImageSharp;
 namespace Aibou.Content.Importers;
 
 /// <summary>
-/// Imports binary glTF 2.0 (<c>.glb</c>) and VRM 1.0 (<c>.vrm</c>) assets into runtime <see cref="AibouModelPackage"/> data, including PBR and MToon materials, embedded textures, skeletons, sparse morph targets, and animation clips.
+/// Imports binary glTF 2.0 (<c>.glb</c>) assets into runtime <see cref="AibouModelPackage"/> data, including PBR materials, embedded textures, skeletons, sparse morph targets, and animation clips.
+/// Composable via <see cref="IGltfExtensionHandler"/> for glTF-based formats such as <see cref="VrmAssetImporter"/>.
 /// </summary>
-public sealed class GltfVrmAssetImporter : IAssetImporter
+public sealed class GltfAssetImporter : IAssetImporter
 {
     private const uint GlbMagic = 0x46546C67; // "glTF"
     private const uint ChunkJson = 0x4E4F534A; // "JSON"
     private const uint ChunkBin = 0x004E4942;  // "BIN\0"
 
-    /// <summary>Gets the name.</summary>
-    public string Name => "GltfVrmBinaryImporter";
+    private readonly IReadOnlyList<IGltfExtensionHandler> _extensionHandlers;
 
-    /// <summary>Performs the can import operation.</summary>
+    /// <summary>Initializes a new <see cref="GltfAssetImporter"/> with no extension handlers.</summary>
+    public GltfAssetImporter()
+        : this(null)
+    {
+    }
+
+    /// <summary>Initializes a new <see cref="GltfAssetImporter"/> with optional glTF extension handlers.</summary>
+    /// <param name="extensionHandlers">Optional list of extension handlers invoked during document and material parsing.</param>
+    public GltfAssetImporter(IReadOnlyList<IGltfExtensionHandler>? extensionHandlers)
+    {
+        _extensionHandlers = extensionHandlers ?? Array.Empty<IGltfExtensionHandler>();
+    }
+
+    /// <summary>Gets the importer name.</summary>
+    public string Name => "GltfBinaryImporter";
+
+    /// <summary>Returns <see langword="true"/> for binary glTF 2.0 (<c>.glb</c>) asset URIs.</summary>
     public bool CanImport(string uri) =>
-        uri.EndsWith(".glb", StringComparison.OrdinalIgnoreCase) ||
-        uri.EndsWith(".vrm", StringComparison.OrdinalIgnoreCase) ||
-        uri.EndsWith(".gltf", StringComparison.OrdinalIgnoreCase);
+        uri.EndsWith(".glb", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Performs the import model async operation.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "StbImageSharp throws System.Exception on malformed embedded glTF images; skip gracefully.")]
@@ -35,7 +49,7 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
         byte[] bytes = ms.ToArray();
 
         if (bytes.Length < 20)
-            throw new InvalidDataException($"Asset '{uri}' is too small to be a valid GLB/VRM file.");
+            throw new InvalidDataException($"Asset '{uri}' is too small to be a valid GLB file.");
 
         uint magic = BitConverter.ToUInt32(bytes, 0);
         if (magic != GlbMagic)
@@ -60,9 +74,15 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
         using JsonDocument doc = JsonDocument.Parse(jsonBytes);
         JsonElement root = doc.RootElement;
         var pkg = new AibouModelPackage { Name = Path.GetFileNameWithoutExtension(uri) };
-        bool normalizeVrm0 = root.TryGetProperty("extensions", out var facingExtensions) &&
-            facingExtensions.TryGetProperty("VRM", out _) &&
-            !facingExtensions.TryGetProperty("VRMC_vrm", out _);
+        bool rotateRoot180Y = false;
+        for (int h = 0; h < _extensionHandlers.Count; h++)
+        {
+            if (_extensionHandlers[h].ShouldRotateRoot180Y(root))
+            {
+                rotateRoot180Y = true;
+                break;
+            }
+        }
 
         // 0. Parse Embedded Images & Textures (PNG/JPEG -> RGBA8 via StbImageSharp)
         var imageIndexToTexIndex = new Dictionary<int, int>();
@@ -114,12 +134,17 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
             }
         }
 
-        // 1. Parse Materials (PBR + VRMC_materials_mtoon + baseColorTexture)
+        // 1. Parse Materials (PBR + baseColorTexture + extension handlers)
         if (root.TryGetProperty("materials", out var matsEl))
         {
             foreach (var mat in matsEl.EnumerateArray())
             {
-                pkg.Materials.Add(ParseMaterial(mat, textureIndexToPkgIndex, out var materialTextures));
+                AibouMaterial parsedMat = ParseMaterial(mat, textureIndexToPkgIndex, out var materialTextures);
+                for (int h = 0; h < _extensionHandlers.Count; h++)
+                {
+                    parsedMat = _extensionHandlers[h].OnMaterialParsed(mat, parsedMat);
+                }
+                pkg.Materials.Add(parsedMat);
                 pkg.MaterialTextureIndices.Add(materialTextures);
             }
         }
@@ -142,7 +167,7 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
                     foreach (var prim in primsEl.EnumerateArray())
                     {
                         int matIdx = prim.TryGetProperty("material", out var matProp) ? matProp.GetInt32() : 0;
-                        pkg.Meshes.Add(ParsePrimitive($"{meshName}_p{primIdx}", root, prim, binBytes.Span, normalizeVrm0));
+                        pkg.Meshes.Add(ParsePrimitive($"{meshName}_p{primIdx}", root, prim, binBytes.Span, rotateRoot180Y));
                         pkg.MeshMaterialIndices.Add(matIdx);
                         primIdx++;
                     }
@@ -151,47 +176,11 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
             }
         }
 
-        // 3. Parse VRM 1.0 metadata (VRMC_vrm humanoid bones & expressions)
+        // 3. Run document-level extension handlers (e.g., humanoid bone maps, facial expressions)
         var humanoidMap = new Dictionary<int, string>();
-        if (root.TryGetProperty("extensions", out var extEl) &&
-            extEl.TryGetProperty("VRMC_vrm", out var vrmEl))
+        for (int h = 0; h < _extensionHandlers.Count; h++)
         {
-            if (vrmEl.TryGetProperty("humanoid", out var humEl) &&
-                humEl.TryGetProperty("humanBones", out var bonesEl))
-            {
-                foreach (var prop in bonesEl.EnumerateObject())
-                {
-                    if (prop.Value.TryGetProperty("node", out var nodeIdxEl))
-                    {
-                        humanoidMap[nodeIdxEl.GetInt32()] = prop.Name;
-                    }
-                }
-            }
-
-            if (vrmEl.TryGetProperty("expressions", out var exprEl) &&
-                exprEl.TryGetProperty("preset", out var presetEl))
-            {
-                foreach (var prop in presetEl.EnumerateObject())
-                {
-                    if (prop.Value.TryGetProperty("morphTargetBinds", out var bindsEl) && bindsEl.GetArrayLength() > 0)
-                    {
-                        var firstBind = bindsEl[0];
-                        if (firstBind.TryGetProperty("index", out var morphIdxEl))
-                        {
-                            pkg.ExpressionMorphMap[prop.Name] = morphIdxEl.GetInt32();
-                        }
-                    }
-                }
-            }
-        }
-        if (normalizeVrm0 && root.TryGetProperty("extensions", out var vrmExtensions) &&
-            vrmExtensions.TryGetProperty("VRM", out var vrm0El) &&
-            vrm0El.TryGetProperty("humanoid", out var vrm0Humanoid) &&
-            vrm0Humanoid.TryGetProperty("humanBones", out var vrm0Bones))
-        {
-            foreach (var bone in vrm0Bones.EnumerateArray())
-                if (bone.TryGetProperty("node", out var node) && bone.TryGetProperty("bone", out var name))
-                    humanoidMap[node.GetInt32()] = name.GetString() ?? string.Empty;
+            _extensionHandlers[h].OnDocumentParsed(root, pkg, humanoidMap);
         }
 
         // 4. Parse Skeleton / Skins
@@ -199,7 +188,7 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
         Dictionary<(int Skin, int Node), int>? skinJointBindings = null;
         if (root.TryGetProperty("skins", out var skinsEl) && skinsEl.GetArrayLength() > 0)
         {
-            pkg.Skeleton = ParseSkeleton(root, skinsEl, binBytes.Span, humanoidMap, normalizeVrm0,
+            pkg.Skeleton = ParseSkeleton(root, skinsEl, binBytes.Span, humanoidMap, rotateRoot180Y,
                 out nodeToJoint, out skinJointBindings);
             if (root.TryGetProperty("nodes", out var nodes))
             {
@@ -259,7 +248,7 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
         {
             foreach (var animEl in animsEl.EnumerateArray())
             {
-                pkg.Animations.Add(ParseAnimation(root, animEl, binBytes.Span, normalizeVrm0, nodeToJoint, skinJointBindings));
+                pkg.Animations.Add(ParseAnimation(root, animEl, binBytes.Span, rotateRoot180Y, nodeToJoint, skinJointBindings));
             }
         }
 
@@ -339,28 +328,6 @@ public sealed class GltfVrmAssetImporter : IAssetImporter
             ext.TryGetProperty("KHR_materials_emissive_strength", out var emissiveExtension) &&
             emissiveExtension.TryGetProperty("emissiveStrength", out var emission))
             emissiveStrength = emission.GetSingle();
-
-        if (mat.TryGetProperty("extensions", out ext) &&
-            ext.TryGetProperty("VRMC_materials_mtoon", out var mtoon))
-        {
-            shadingModel = MaterialShadingModel.MToon;
-            if (mtoon.TryGetProperty("shadeColorFactor", out var scf) && scf.GetArrayLength() >= 3)
-                shadeColor = new Vector4(scf[0].GetSingle(), scf[1].GetSingle(), scf[2].GetSingle(), 1f);
-            if (mtoon.TryGetProperty("shadingShiftFactor", out var ssf)) shadingShift = ssf.GetSingle();
-            if (mtoon.TryGetProperty("shadingToonyFactor", out var stf)) shadingToony = stf.GetSingle();
-            if (mtoon.TryGetProperty("parametricRimColorFactor", out var rcf) && rcf.GetArrayLength() >= 3)
-                rimColor = new Vector3(rcf[0].GetSingle(), rcf[1].GetSingle(), rcf[2].GetSingle());
-            if (mtoon.TryGetProperty("parametricRimFresnelPowerFactor", out var rpf)) rimPower = rpf.GetSingle();
-            string? outlineMode = mtoon.TryGetProperty("outlineWidthMode", out var owm) ? owm.GetString() : null;
-            if (!string.Equals(outlineMode, "none", StringComparison.OrdinalIgnoreCase) &&
-                mtoon.TryGetProperty("outlineWidthFactor", out var owf))
-            {
-                float rawWidth = owf.GetSingle();
-                outlineWidth = string.Equals(outlineMode, "screenCoordinates", StringComparison.OrdinalIgnoreCase)
-                    ? rawWidth * 0.005f
-                    : rawWidth;
-            }
-        }
 
         return new AibouMaterial
         {

@@ -72,7 +72,7 @@ public static class GpuDrivenStressRunner
         var compiler = host.Services.GetRequiredService<IShaderCompiler>();
 
         // Extract a low-poly LOD2 mesh (from our glTF PBR sphere) for instanced rendering
-        var importer = new GltfVrmAssetImporter();
+        var importer = new GltfAssetImporter();
         using var ms = new MemoryStream(SampleAssetGenerator.GeneratePbrGltf2Glb());
         var pkg = await importer.ImportModelAsync("inst.glb", ms);
         var mesh = pkg.Meshes[0];
