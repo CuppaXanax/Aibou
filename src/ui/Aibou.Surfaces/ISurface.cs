@@ -1,7 +1,7 @@
 namespace Aibou.Surfaces;
 
 /// <summary>
-/// Represents a renderer-agnostic 2D pixel surface that can be composited in screen space or world space and receive pointer events.
+/// Represents a renderer-agnostic 2D pixel surface that can be composited in screen space or world space and receive pointer and focus events.
 /// </summary>
 public interface ISurface
 {
@@ -34,4 +34,8 @@ public interface ISurface
     /// <summary>Routes a surface-local pointer event to this surface.</summary>
     /// <param name="pointerEvent">The pointer event in surface-local pixel coordinates.</param>
     void HandlePointerEvent(in SurfacePointerEvent pointerEvent);
+
+    /// <summary>Notifies this surface that it gained or lost compositor focus.</summary>
+    /// <param name="hasFocus"><see langword="true"/> when the surface becomes focused; <see langword="false"/> when focus moves elsewhere or is cleared.</param>
+    void HandleFocusChanged(bool hasFocus);
 }

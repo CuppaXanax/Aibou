@@ -51,6 +51,16 @@ public class PixelSurface : ISurface
     /// </summary>
     public Action<SurfacePointerEvent>? PointerEventHandler { get; set; }
 
+    /// <summary>
+    /// Gets or sets an optional callback invoked whenever compositor focus enters or leaves this surface.
+    /// </summary>
+    public Action<bool>? FocusChangedHandler { get; set; }
+
+    /// <summary>
+    /// Gets a value indicating whether this surface currently holds compositor focus.
+    /// </summary>
+    public bool HasFocus { get; private set; }
+
     /// <inheritdoc />
     public ReadOnlySpan<byte> ReadRgba8Pixels() => _pixels;
 
@@ -183,11 +193,32 @@ public class PixelSurface : ISurface
         PointerEventHandler?.Invoke(pointerEvent);
     }
 
+    /// <inheritdoc />
+    public void HandleFocusChanged(bool hasFocus)
+    {
+        if (HasFocus == hasFocus)
+        {
+            return;
+        }
+
+        HasFocus = hasFocus;
+        OnFocusChanged(hasFocus);
+        FocusChangedHandler?.Invoke(hasFocus);
+    }
+
     /// <summary>
     /// Called when a pointer event is routed to this surface, before invoking <see cref="PointerEventHandler"/>.
     /// </summary>
     /// <param name="pointerEvent">The pointer event in surface-local pixel coordinates.</param>
     protected virtual void OnPointerEvent(in SurfacePointerEvent pointerEvent)
+    {
+    }
+
+    /// <summary>
+    /// Called when compositor focus enters or leaves this surface, before invoking <see cref="FocusChangedHandler"/>.
+    /// </summary>
+    /// <param name="hasFocus"><see langword="true"/> if focus was gained; <see langword="false"/> if lost.</param>
+    protected virtual void OnFocusChanged(bool hasFocus)
     {
     }
 

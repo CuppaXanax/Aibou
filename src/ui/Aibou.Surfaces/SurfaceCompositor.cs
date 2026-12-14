@@ -41,7 +41,7 @@ public sealed class SurfaceCompositor
         bool removed = _layers.Remove(layer);
         if (removed && ReferenceEquals(FocusedSurface, layer.Surface))
         {
-            FocusedSurface = null;
+            SetFocusedSurface(null);
         }
 
         return removed;
@@ -62,7 +62,7 @@ public sealed class SurfaceCompositor
                 _layers.RemoveAt(i);
                 if (ReferenceEquals(FocusedSurface, surface))
                 {
-                    FocusedSurface = null;
+                    SetFocusedSurface(null);
                 }
 
                 return true;
@@ -79,14 +79,25 @@ public sealed class SurfaceCompositor
     {
         _layers.Clear();
         _visibleLayers.Clear();
-        FocusedSurface = null;
+        SetFocusedSurface(null);
     }
 
     /// <summary>
-    /// Explicitly sets or clears <see cref="FocusedSurface"/>.
+    /// Explicitly sets or clears <see cref="FocusedSurface"/>, notifying the previous and new surfaces via <see cref="ISurface.HandleFocusChanged"/>.
     /// </summary>
     /// <param name="surface">The surface to focus, or <see langword="null"/> to clear focus.</param>
-    public void SetFocusedSurface(ISurface? surface) => FocusedSurface = surface;
+    public void SetFocusedSurface(ISurface? surface)
+    {
+        if (ReferenceEquals(FocusedSurface, surface))
+        {
+            return;
+        }
+
+        ISurface? previous = FocusedSurface;
+        FocusedSurface = surface;
+        previous?.HandleFocusChanged(false);
+        surface?.HandleFocusChanged(true);
+    }
 
     /// <summary>
     /// Returns all currently visible layers sorted in ascending <see cref="SurfaceLayer.ZOrder"/> with zero steady-state allocations.
@@ -246,7 +257,7 @@ public sealed class SurfaceCompositor
         {
             if (kind == SurfacePointerEventKind.Down)
             {
-                FocusedSurface = null;
+                SetFocusedSurface(null);
             }
 
             return false;
@@ -254,7 +265,7 @@ public sealed class SurfaceCompositor
 
         if (kind == SurfacePointerEventKind.Down)
         {
-            FocusedSurface = hit.Layer.Surface;
+            SetFocusedSurface(hit.Layer.Surface);
         }
 
         SurfacePointerEvent ev = new(kind, hit.LocalX, hit.LocalY, button, scrollDelta);
@@ -282,7 +293,7 @@ public sealed class SurfaceCompositor
         {
             if (kind == SurfacePointerEventKind.Down)
             {
-                FocusedSurface = null;
+                SetFocusedSurface(null);
             }
 
             return false;
@@ -290,7 +301,7 @@ public sealed class SurfaceCompositor
 
         if (kind == SurfacePointerEventKind.Down)
         {
-            FocusedSurface = hit.Layer.Surface;
+            SetFocusedSurface(hit.Layer.Surface);
         }
 
         SurfacePointerEvent ev = new(kind, hit.LocalX, hit.LocalY, button, scrollDelta);

@@ -51,6 +51,44 @@ public sealed class SurfacesAndUiTests
     }
 
     [Fact]
+    public void SurfaceCompositor_NotifiesSurfacesOnFocusGainAndLoss()
+    {
+        var a = new PixelSurface(new SurfaceId(10), "panelA", 100, 100);
+        var b = new PixelSurface(new SurfaceId(11), "panelB", 100, 100);
+        var eventsA = new List<bool>();
+        var eventsB = new List<bool>();
+        a.FocusChangedHandler = eventsA.Add;
+        b.FocusChangedHandler = eventsB.Add;
+
+        var compositor = new SurfaceCompositor();
+        compositor.AddLayer(SurfaceLayer.CreateScreen2D(a, new Vector2(0, 0), new Vector2(100, 100), zOrder: 0));
+        compositor.AddLayer(SurfaceLayer.CreateScreen2D(b, new Vector2(200, 0), new Vector2(100, 100), zOrder: 0));
+
+        // Click panel A -> A gains focus.
+        Assert.True(compositor.DispatchPointer2D(new Vector2(50, 50), SurfacePointerEventKind.Down));
+        Assert.True(a.HasFocus);
+        Assert.False(b.HasFocus);
+        Assert.Equal([true], eventsA);
+
+        // Clicking A again does not fire duplicate focus events.
+        Assert.True(compositor.DispatchPointer2D(new Vector2(55, 55), SurfacePointerEventKind.Down));
+        Assert.Single(eventsA);
+
+        // Click panel B -> A loses focus, B gains focus.
+        Assert.True(compositor.DispatchPointer2D(new Vector2(250, 50), SurfacePointerEventKind.Down));
+        Assert.False(a.HasFocus);
+        Assert.True(b.HasFocus);
+        Assert.Equal([true, false], eventsA);
+        Assert.Equal([true], eventsB);
+
+        // Removing focused layer B clears focus and notifies B(false).
+        Assert.True(compositor.RemoveLayer(b.Id));
+        Assert.False(b.HasFocus);
+        Assert.Null(compositor.FocusedSurface);
+        Assert.Equal([true, false], eventsB);
+    }
+
+    [Fact]
     public void SurfaceCompositor_HitTests2DByZOrder_AndTracksFocus()
     {
         var backSurface = new PixelSurface(new SurfaceId(1), "back", 200, 100);

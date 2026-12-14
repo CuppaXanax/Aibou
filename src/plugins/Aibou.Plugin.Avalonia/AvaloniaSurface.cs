@@ -95,6 +95,27 @@ public sealed class AvaloniaSurface : PixelSurface, IDisposable
     }
 
     /// <inheritdoc />
+    protected override void OnFocusChanged(bool hasFocus)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (hasFocus)
+        {
+            _window.Activate();
+            _window.Focus();
+        }
+        else
+        {
+            _window.FocusManager?.ClearFocus();
+        }
+
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    /// <inheritdoc />
     protected override void OnPointerEvent(in SurfacePointerEvent pointerEvent)
     {
         if (_disposed)

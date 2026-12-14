@@ -1,6 +1,7 @@
 #nullable enable
 Aibou.Surfaces.ISurface
 Aibou.Surfaces.ISurface.ConsumeDirtyRect() -> Aibou.Surfaces.SurfaceDirtyRect
+Aibou.Surfaces.ISurface.HandleFocusChanged(bool hasFocus) -> void
 Aibou.Surfaces.ISurface.HandlePointerEvent(in Aibou.Surfaces.SurfacePointerEvent pointerEvent) -> void
 Aibou.Surfaces.ISurface.Height.get -> int
 Aibou.Surfaces.ISurface.Id.get -> Aibou.Surfaces.SurfaceId
@@ -13,7 +14,11 @@ Aibou.Surfaces.PixelSurface
 Aibou.Surfaces.PixelSurface.Clear(uint rgba) -> void
 Aibou.Surfaces.PixelSurface.ConsumeDirtyRect() -> Aibou.Surfaces.SurfaceDirtyRect
 Aibou.Surfaces.PixelSurface.FillRect(int x, int y, int width, int height, uint rgba) -> void
+Aibou.Surfaces.PixelSurface.FocusChangedHandler.get -> System.Action<bool>?
+Aibou.Surfaces.PixelSurface.FocusChangedHandler.set -> void
+Aibou.Surfaces.PixelSurface.HandleFocusChanged(bool hasFocus) -> void
 Aibou.Surfaces.PixelSurface.HandlePointerEvent(in Aibou.Surfaces.SurfacePointerEvent pointerEvent) -> void
+Aibou.Surfaces.PixelSurface.HasFocus.get -> bool
 Aibou.Surfaces.PixelSurface.Height.get -> int
 Aibou.Surfaces.PixelSurface.Id.get -> Aibou.Surfaces.SurfaceId
 Aibou.Surfaces.PixelSurface.IsDirty.get -> bool
@@ -127,4 +132,5 @@ static Aibou.Surfaces.SurfaceDirtyRect.Empty.get -> Aibou.Surfaces.SurfaceDirtyR
 static Aibou.Surfaces.SurfaceId.Invalid.get -> Aibou.Surfaces.SurfaceId
 static Aibou.Surfaces.SurfaceLayer.CreateScreen2D(Aibou.Surfaces.ISurface! surface, System.Numerics.Vector2 positionPx, System.Numerics.Vector2 sizePx, int zOrder = 0, float opacity = 1, bool interactive = true, bool visible = true) -> Aibou.Surfaces.SurfaceLayer!
 static Aibou.Surfaces.SurfaceLayer.CreateWorld3D(Aibou.Surfaces.ISurface! surface, Aibou.Surfaces.SurfaceTransform3D transform, int zOrder = 0, float opacity = 1, bool interactive = true, bool visible = true) -> Aibou.Surfaces.SurfaceLayer!
+virtual Aibou.Surfaces.PixelSurface.OnFocusChanged(bool hasFocus) -> void
 virtual Aibou.Surfaces.PixelSurface.OnPointerEvent(in Aibou.Surfaces.SurfacePointerEvent pointerEvent) -> void

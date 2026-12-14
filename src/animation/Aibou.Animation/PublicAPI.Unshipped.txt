@@ -96,11 +96,186 @@ Aibou.Animation.Blending.SkeletonPose.LocalScales.get -> System.Numerics.Vector3
 Aibou.Animation.Blending.SkeletonPose.ResetToBindPose(Aibou.Content.Assets.AibouSkeleton! skeleton) -> void
 Aibou.Animation.Blending.SkeletonPose.SkeletonPose(Aibou.Content.Assets.AibouSkeleton! skeleton) -> void
 Aibou.Animation.Blending.SkeletonPose.SkeletonPose(int jointCount) -> void
+Aibou.Animation.Curves.AnimationCue
+Aibou.Animation.Curves.AnimationCue.AnimationCue() -> void
+Aibou.Animation.Curves.AnimationCue.AnimationCue(float Time, string! Name, int Tag = 0, float Payload = 0) -> void
+Aibou.Animation.Curves.AnimationCue.Name.get -> string!
+Aibou.Animation.Curves.AnimationCue.Name.init -> void
+Aibou.Animation.Curves.AnimationCue.Payload.get -> float
+Aibou.Animation.Curves.AnimationCue.Payload.init -> void
+Aibou.Animation.Curves.AnimationCue.Tag.get -> int
+Aibou.Animation.Curves.AnimationCue.Tag.init -> void
+Aibou.Animation.Curves.AnimationCue.Time.get -> float
+Aibou.Animation.Curves.AnimationCue.Time.init -> void
+Aibou.Animation.Curves.AnimationTimeline
+Aibou.Animation.Curves.AnimationTimeline.AddCue(Aibou.Animation.Curves.AnimationCue cue) -> void
+Aibou.Animation.Curves.AnimationTimeline.AddCue(float time, string! name, int tag = 0, float payload = 0) -> void
+Aibou.Animation.Curves.AnimationTimeline.AddFloatTrack(string! name, Aibou.Animation.Curves.FloatCurve! curve) -> int
+Aibou.Animation.Curves.AnimationTimeline.AddQuaternionTrack(string! name, Aibou.Animation.Curves.QuaternionCurve! curve) -> int
+Aibou.Animation.Curves.AnimationTimeline.AddVector2Track(string! name, Aibou.Animation.Curves.Vector2Curve! curve) -> int
+Aibou.Animation.Curves.AnimationTimeline.AddVector3Track(string! name, Aibou.Animation.Curves.Vector3Curve! curve) -> int
+Aibou.Animation.Curves.AnimationTimeline.AddVector4Track(string! name, Aibou.Animation.Curves.Vector4Curve! curve) -> int
+Aibou.Animation.Curves.AnimationTimeline.AnimationTimeline() -> void
+Aibou.Animation.Curves.AnimationTimeline.ClearCues() -> void
+Aibou.Animation.Curves.AnimationTimeline.CueCount.get -> int
+Aibou.Animation.Curves.AnimationTimeline.Cues.get -> System.ReadOnlySpan<Aibou.Animation.Curves.AnimationCue>
+Aibou.Animation.Curves.AnimationTimeline.Duration.get -> float
+Aibou.Animation.Curves.AnimationTimeline.Duration.set -> void
+Aibou.Animation.Curves.AnimationTimeline.FloatTrackCount.get -> int
+Aibou.Animation.Curves.AnimationTimeline.GetFloatTrack(int trackIndex) -> Aibou.Animation.Curves.FloatCurve!
+Aibou.Animation.Curves.AnimationTimeline.GetQuaternionTrack(int trackIndex) -> Aibou.Animation.Curves.QuaternionCurve!
+Aibou.Animation.Curves.AnimationTimeline.GetVector2Track(int trackIndex) -> Aibou.Animation.Curves.Vector2Curve!
+Aibou.Animation.Curves.AnimationTimeline.GetVector3Track(int trackIndex) -> Aibou.Animation.Curves.Vector3Curve!
+Aibou.Animation.Curves.AnimationTimeline.GetVector4Track(int trackIndex) -> Aibou.Animation.Curves.Vector4Curve!
+Aibou.Animation.Curves.AnimationTimeline.QuaternionTrackCount.get -> int
+Aibou.Animation.Curves.AnimationTimeline.SampleFloat(int trackIndex, float time) -> float
+Aibou.Animation.Curves.AnimationTimeline.SampleQuaternion(int trackIndex, float time) -> System.Numerics.Quaternion
+Aibou.Animation.Curves.AnimationTimeline.SampleVector2(int trackIndex, float time) -> System.Numerics.Vector2
+Aibou.Animation.Curves.AnimationTimeline.SampleVector3(int trackIndex, float time) -> System.Numerics.Vector3
+Aibou.Animation.Curves.AnimationTimeline.SampleVector4(int trackIndex, float time) -> System.Numerics.Vector4
+Aibou.Animation.Curves.AnimationTimeline.TryGetFloatTrackIndex(string! trackName, out int trackIndex) -> bool
+Aibou.Animation.Curves.AnimationTimeline.TryGetQuaternionTrackIndex(string! trackName, out int trackIndex) -> bool
+Aibou.Animation.Curves.AnimationTimeline.TryGetVector2TrackIndex(string! trackName, out int trackIndex) -> bool
+Aibou.Animation.Curves.AnimationTimeline.TryGetVector3TrackIndex(string! trackName, out int trackIndex) -> bool
+Aibou.Animation.Curves.AnimationTimeline.TryGetVector4TrackIndex(string! trackName, out int trackIndex) -> bool
+Aibou.Animation.Curves.AnimationTimeline.TrySampleFloat(string! trackName, float time, out float value) -> bool
+Aibou.Animation.Curves.AnimationTimeline.TrySampleQuaternion(string! trackName, float time, out System.Numerics.Quaternion value) -> bool
+Aibou.Animation.Curves.AnimationTimeline.TrySampleVector2(string! trackName, float time, out System.Numerics.Vector2 value) -> bool
+Aibou.Animation.Curves.AnimationTimeline.TrySampleVector3(string! trackName, float time, out System.Numerics.Vector3 value) -> bool
+Aibou.Animation.Curves.AnimationTimeline.TrySampleVector4(string! trackName, float time, out System.Numerics.Vector4 value) -> bool
+Aibou.Animation.Curves.AnimationTimeline.Vector2TrackCount.get -> int
+Aibou.Animation.Curves.AnimationTimeline.Vector3TrackCount.get -> int
+Aibou.Animation.Curves.AnimationTimeline.Vector4TrackCount.get -> int
+Aibou.Animation.Curves.AnimationTimeline.WrapMode.get -> Aibou.Animation.Curves.CurveWrapMode
+Aibou.Animation.Curves.AnimationTimeline.WrapMode.set -> void
+Aibou.Animation.Curves.CurveInterpolationMode
+Aibou.Animation.Curves.CurveInterpolationMode.CubicHermite = 2 -> Aibou.Animation.Curves.CurveInterpolationMode
+Aibou.Animation.Curves.CurveInterpolationMode.Linear = 1 -> Aibou.Animation.Curves.CurveInterpolationMode
+Aibou.Animation.Curves.CurveInterpolationMode.Step = 0 -> Aibou.Animation.Curves.CurveInterpolationMode
+Aibou.Animation.Curves.CurveWrapMode
+Aibou.Animation.Curves.CurveWrapMode.Clamp = 0 -> Aibou.Animation.Curves.CurveWrapMode
+Aibou.Animation.Curves.CurveWrapMode.Loop = 1 -> Aibou.Animation.Curves.CurveWrapMode
+Aibou.Animation.Curves.CurveWrapMode.PingPong = 2 -> Aibou.Animation.Curves.CurveWrapMode
+Aibou.Animation.Curves.FloatCurve
+Aibou.Animation.Curves.FloatCurve.AddKey(Aibou.Animation.Curves.Keyframe<float> key) -> void
+Aibou.Animation.Curves.FloatCurve.AddKey(float time, float value, Aibou.Animation.Curves.CurveInterpolationMode interpolation = Aibou.Animation.Curves.CurveInterpolationMode.Linear) -> void
+Aibou.Animation.Curves.FloatCurve.Clear() -> void
+Aibou.Animation.Curves.FloatCurve.Duration.get -> float
+Aibou.Animation.Curves.FloatCurve.Evaluate(float time) -> float
+Aibou.Animation.Curves.FloatCurve.FloatCurve() -> void
+Aibou.Animation.Curves.FloatCurve.FloatCurve(System.ReadOnlySpan<Aibou.Animation.Curves.Keyframe<float>> keys, Aibou.Animation.Curves.CurveWrapMode preWrap = Aibou.Animation.Curves.CurveWrapMode.Clamp, Aibou.Animation.Curves.CurveWrapMode postWrap = Aibou.Animation.Curves.CurveWrapMode.Clamp) -> void
+Aibou.Animation.Curves.FloatCurve.KeyCount.get -> int
+Aibou.Animation.Curves.FloatCurve.Keys.get -> System.ReadOnlySpan<Aibou.Animation.Curves.Keyframe<float>>
+Aibou.Animation.Curves.FloatCurve.PostWrap.get -> Aibou.Animation.Curves.CurveWrapMode
+Aibou.Animation.Curves.FloatCurve.PostWrap.set -> void
+Aibou.Animation.Curves.FloatCurve.PreWrap.get -> Aibou.Animation.Curves.CurveWrapMode
+Aibou.Animation.Curves.FloatCurve.PreWrap.set -> void
+Aibou.Animation.Curves.Keyframe<T>
+Aibou.Animation.Curves.Keyframe<T>.InTangent.get -> T
+Aibou.Animation.Curves.Keyframe<T>.InTangent.init -> void
+Aibou.Animation.Curves.Keyframe<T>.Interpolation.get -> Aibou.Animation.Curves.CurveInterpolationMode
+Aibou.Animation.Curves.Keyframe<T>.Interpolation.init -> void
+Aibou.Animation.Curves.Keyframe<T>.Keyframe() -> void
+Aibou.Animation.Curves.Keyframe<T>.Keyframe(float Time, T Value, T InTangent = default(T), T OutTangent = default(T), Aibou.Animation.Curves.CurveInterpolationMode Interpolation = Aibou.Animation.Curves.CurveInterpolationMode.Linear) -> void
+Aibou.Animation.Curves.Keyframe<T>.OutTangent.get -> T
+Aibou.Animation.Curves.Keyframe<T>.OutTangent.init -> void
+Aibou.Animation.Curves.Keyframe<T>.Time.get -> float
+Aibou.Animation.Curves.Keyframe<T>.Time.init -> void
+Aibou.Animation.Curves.Keyframe<T>.Value.get -> T
+Aibou.Animation.Curves.Keyframe<T>.Value.init -> void
+Aibou.Animation.Curves.QuaternionCurve
+Aibou.Animation.Curves.QuaternionCurve.AddKey(Aibou.Animation.Curves.Keyframe<System.Numerics.Quaternion> key) -> void
+Aibou.Animation.Curves.QuaternionCurve.AddKey(float time, System.Numerics.Quaternion value, Aibou.Animation.Curves.CurveInterpolationMode interpolation = Aibou.Animation.Curves.CurveInterpolationMode.Linear) -> void
+Aibou.Animation.Curves.QuaternionCurve.Clear() -> void
+Aibou.Animation.Curves.QuaternionCurve.Duration.get -> float
+Aibou.Animation.Curves.QuaternionCurve.Evaluate(float time) -> System.Numerics.Quaternion
+Aibou.Animation.Curves.QuaternionCurve.KeyCount.get -> int
+Aibou.Animation.Curves.QuaternionCurve.Keys.get -> System.ReadOnlySpan<Aibou.Animation.Curves.Keyframe<System.Numerics.Quaternion>>
+Aibou.Animation.Curves.QuaternionCurve.PostWrap.get -> Aibou.Animation.Curves.CurveWrapMode
+Aibou.Animation.Curves.QuaternionCurve.PostWrap.set -> void
+Aibou.Animation.Curves.QuaternionCurve.PreWrap.get -> Aibou.Animation.Curves.CurveWrapMode
+Aibou.Animation.Curves.QuaternionCurve.PreWrap.set -> void
+Aibou.Animation.Curves.QuaternionCurve.QuaternionCurve() -> void
+Aibou.Animation.Curves.QuaternionCurve.QuaternionCurve(System.ReadOnlySpan<Aibou.Animation.Curves.Keyframe<System.Numerics.Quaternion>> keys, Aibou.Animation.Curves.CurveWrapMode preWrap = Aibou.Animation.Curves.CurveWrapMode.Clamp, Aibou.Animation.Curves.CurveWrapMode postWrap = Aibou.Animation.Curves.CurveWrapMode.Clamp) -> void
+Aibou.Animation.Curves.TimelinePlayer
+Aibou.Animation.Curves.TimelinePlayer.Advance(float deltaTime, System.Action<Aibou.Animation.Curves.AnimationCue>? onCueFired = null) -> void
+Aibou.Animation.Curves.TimelinePlayer.CurrentTime.get -> float
+Aibou.Animation.Curves.TimelinePlayer.IsFinished.get -> bool
+Aibou.Animation.Curves.TimelinePlayer.IsPlaying.get -> bool
+Aibou.Animation.Curves.TimelinePlayer.IsPlaying.set -> void
+Aibou.Animation.Curves.TimelinePlayer.Pause() -> void
+Aibou.Animation.Curves.TimelinePlayer.Play() -> void
+Aibou.Animation.Curves.TimelinePlayer.Reset() -> void
+Aibou.Animation.Curves.TimelinePlayer.SampleFloat(int trackIndex) -> float
+Aibou.Animation.Curves.TimelinePlayer.SampleQuaternion(int trackIndex) -> System.Numerics.Quaternion
+Aibou.Animation.Curves.TimelinePlayer.SampleVector2(int trackIndex) -> System.Numerics.Vector2
+Aibou.Animation.Curves.TimelinePlayer.SampleVector3(int trackIndex) -> System.Numerics.Vector3
+Aibou.Animation.Curves.TimelinePlayer.SampleVector4(int trackIndex) -> System.Numerics.Vector4
+Aibou.Animation.Curves.TimelinePlayer.Seek(float time) -> void
+Aibou.Animation.Curves.TimelinePlayer.Speed.get -> float
+Aibou.Animation.Curves.TimelinePlayer.Speed.set -> void
+Aibou.Animation.Curves.TimelinePlayer.Timeline.get -> Aibou.Animation.Curves.AnimationTimeline!
+Aibou.Animation.Curves.TimelinePlayer.TimelinePlayer(Aibou.Animation.Curves.AnimationTimeline! timeline) -> void
+Aibou.Animation.Curves.TimelinePlayer.TryGetFloatTrackIndex(string! trackName, out int trackIndex) -> bool
+Aibou.Animation.Curves.TimelinePlayer.TryGetQuaternionTrackIndex(string! trackName, out int trackIndex) -> bool
+Aibou.Animation.Curves.TimelinePlayer.TryGetVector2TrackIndex(string! trackName, out int trackIndex) -> bool
+Aibou.Animation.Curves.TimelinePlayer.TryGetVector3TrackIndex(string! trackName, out int trackIndex) -> bool
+Aibou.Animation.Curves.TimelinePlayer.TryGetVector4TrackIndex(string! trackName, out int trackIndex) -> bool
+Aibou.Animation.Curves.TimelinePlayer.TrySampleFloat(string! trackName, out float value) -> bool
+Aibou.Animation.Curves.TimelinePlayer.TrySampleQuaternion(string! trackName, out System.Numerics.Quaternion value) -> bool
+Aibou.Animation.Curves.TimelinePlayer.TrySampleVector2(string! trackName, out System.Numerics.Vector2 value) -> bool
+Aibou.Animation.Curves.TimelinePlayer.TrySampleVector3(string! trackName, out System.Numerics.Vector3 value) -> bool
+Aibou.Animation.Curves.TimelinePlayer.TrySampleVector4(string! trackName, out System.Numerics.Vector4 value) -> bool
+Aibou.Animation.Curves.Vector2Curve
+Aibou.Animation.Curves.Vector2Curve.AddKey(Aibou.Animation.Curves.Keyframe<System.Numerics.Vector2> key) -> void
+Aibou.Animation.Curves.Vector2Curve.AddKey(float time, System.Numerics.Vector2 value, Aibou.Animation.Curves.CurveInterpolationMode interpolation = Aibou.Animation.Curves.CurveInterpolationMode.Linear) -> void
+Aibou.Animation.Curves.Vector2Curve.Clear() -> void
+Aibou.Animation.Curves.Vector2Curve.Duration.get -> float
+Aibou.Animation.Curves.Vector2Curve.Evaluate(float time) -> System.Numerics.Vector2
+Aibou.Animation.Curves.Vector2Curve.KeyCount.get -> int
+Aibou.Animation.Curves.Vector2Curve.Keys.get -> System.ReadOnlySpan<Aibou.Animation.Curves.Keyframe<System.Numerics.Vector2>>
+Aibou.Animation.Curves.Vector2Curve.PostWrap.get -> Aibou.Animation.Curves.CurveWrapMode
+Aibou.Animation.Curves.Vector2Curve.PostWrap.set -> void
+Aibou.Animation.Curves.Vector2Curve.PreWrap.get -> Aibou.Animation.Curves.CurveWrapMode
+Aibou.Animation.Curves.Vector2Curve.PreWrap.set -> void
+Aibou.Animation.Curves.Vector2Curve.Vector2Curve() -> void
+Aibou.Animation.Curves.Vector2Curve.Vector2Curve(System.ReadOnlySpan<Aibou.Animation.Curves.Keyframe<System.Numerics.Vector2>> keys, Aibou.Animation.Curves.CurveWrapMode preWrap = Aibou.Animation.Curves.CurveWrapMode.Clamp, Aibou.Animation.Curves.CurveWrapMode postWrap = Aibou.Animation.Curves.CurveWrapMode.Clamp) -> void
+Aibou.Animation.Curves.Vector3Curve
+Aibou.Animation.Curves.Vector3Curve.AddKey(Aibou.Animation.Curves.Keyframe<System.Numerics.Vector3> key) -> void
+Aibou.Animation.Curves.Vector3Curve.AddKey(float time, System.Numerics.Vector3 value, Aibou.Animation.Curves.CurveInterpolationMode interpolation = Aibou.Animation.Curves.CurveInterpolationMode.Linear) -> void
+Aibou.Animation.Curves.Vector3Curve.Clear() -> void
+Aibou.Animation.Curves.Vector3Curve.Duration.get -> float
+Aibou.Animation.Curves.Vector3Curve.Evaluate(float time) -> System.Numerics.Vector3
+Aibou.Animation.Curves.Vector3Curve.KeyCount.get -> int
+Aibou.Animation.Curves.Vector3Curve.Keys.get -> System.ReadOnlySpan<Aibou.Animation.Curves.Keyframe<System.Numerics.Vector3>>
+Aibou.Animation.Curves.Vector3Curve.PostWrap.get -> Aibou.Animation.Curves.CurveWrapMode
+Aibou.Animation.Curves.Vector3Curve.PostWrap.set -> void
+Aibou.Animation.Curves.Vector3Curve.PreWrap.get -> Aibou.Animation.Curves.CurveWrapMode
+Aibou.Animation.Curves.Vector3Curve.PreWrap.set -> void
+Aibou.Animation.Curves.Vector3Curve.Vector3Curve() -> void
+Aibou.Animation.Curves.Vector3Curve.Vector3Curve(System.ReadOnlySpan<Aibou.Animation.Curves.Keyframe<System.Numerics.Vector3>> keys, Aibou.Animation.Curves.CurveWrapMode preWrap = Aibou.Animation.Curves.CurveWrapMode.Clamp, Aibou.Animation.Curves.CurveWrapMode postWrap = Aibou.Animation.Curves.CurveWrapMode.Clamp) -> void
+Aibou.Animation.Curves.Vector4Curve
+Aibou.Animation.Curves.Vector4Curve.AddKey(Aibou.Animation.Curves.Keyframe<System.Numerics.Vector4> key) -> void
+Aibou.Animation.Curves.Vector4Curve.AddKey(float time, System.Numerics.Vector4 value, Aibou.Animation.Curves.CurveInterpolationMode interpolation = Aibou.Animation.Curves.CurveInterpolationMode.Linear) -> void
+Aibou.Animation.Curves.Vector4Curve.Clear() -> void
+Aibou.Animation.Curves.Vector4Curve.Duration.get -> float
+Aibou.Animation.Curves.Vector4Curve.Evaluate(float time) -> System.Numerics.Vector4
+Aibou.Animation.Curves.Vector4Curve.KeyCount.get -> int
+Aibou.Animation.Curves.Vector4Curve.Keys.get -> System.ReadOnlySpan<Aibou.Animation.Curves.Keyframe<System.Numerics.Vector4>>
+Aibou.Animation.Curves.Vector4Curve.PostWrap.get -> Aibou.Animation.Curves.CurveWrapMode
+Aibou.Animation.Curves.Vector4Curve.PostWrap.set -> void
+Aibou.Animation.Curves.Vector4Curve.PreWrap.get -> Aibou.Animation.Curves.CurveWrapMode
+Aibou.Animation.Curves.Vector4Curve.PreWrap.set -> void
+Aibou.Animation.Curves.Vector4Curve.Vector4Curve() -> void
+Aibou.Animation.Curves.Vector4Curve.Vector4Curve(System.ReadOnlySpan<Aibou.Animation.Curves.Keyframe<System.Numerics.Vector4>> keys, Aibou.Animation.Curves.CurveWrapMode preWrap = Aibou.Animation.Curves.CurveWrapMode.Clamp, Aibou.Animation.Curves.CurveWrapMode postWrap = Aibou.Animation.Curves.CurveWrapMode.Clamp) -> void
 Aibou.Animation.Humanoid.HumanoidAvatarMap
 Aibou.Animation.Humanoid.HumanoidAvatarMap.BindHipsPosition.get -> System.Numerics.Vector3
 const Aibou.Animation.Humanoid.HumanoidAvatarMap.BoneCount = 22 -> int
 static Aibou.Animation.Humanoid.HumanoidAvatarMap.BuildFromSkeleton(Aibou.Content.Assets.AibouSkeleton! skeleton) -> Aibou.Animation.Humanoid.HumanoidAvatarMap!
 Aibou.Animation.Humanoid.HumanoidAvatarMap.CaptureBindPose(Aibou.Content.Assets.AibouSkeleton! skeleton) -> void
+static Aibou.Animation.Humanoid.HumanoidAvatarMap.FromMixamo(Aibou.Content.Assets.AibouSkeleton! skeleton) -> Aibou.Animation.Humanoid.HumanoidAvatarMap!
+static Aibou.Animation.Humanoid.HumanoidAvatarMap.FromUnityHumanoid(Aibou.Content.Assets.AibouSkeleton! skeleton) -> Aibou.Animation.Humanoid.HumanoidAvatarMap!
+static Aibou.Animation.Humanoid.HumanoidAvatarMap.FromUnrealMannequin(Aibou.Content.Assets.AibouSkeleton! skeleton) -> Aibou.Animation.Humanoid.HumanoidAvatarMap!
 Aibou.Animation.Humanoid.HumanoidAvatarMap.GetJointIndex(Aibou.Animation.Humanoid.HumanoidBone bone) -> int
 Aibou.Animation.Humanoid.HumanoidAvatarMap.HipsHeight.get -> float
 Aibou.Animation.Humanoid.HumanoidAvatarMap.HumanoidAvatarMap() -> void
