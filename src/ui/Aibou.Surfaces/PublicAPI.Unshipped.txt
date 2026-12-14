@@ -13,6 +13,10 @@ Aibou.Surfaces.ISurface.Name.get -> string!
 Aibou.Surfaces.ISurface.ReadRgba8Pixels() -> System.ReadOnlySpan<byte>
 Aibou.Surfaces.ISurface.Version.get -> ulong
 Aibou.Surfaces.ISurface.Width.get -> int
+Aibou.Surfaces.IGpuSurface
+Aibou.Surfaces.IGpuSurface.GpuTextureId.get -> uint
+Aibou.Surfaces.IGpuSurface.HasGpuTexture.get -> bool
+Aibou.Surfaces.IGpuSurface.TryConsumeDirtyRect(out Aibou.Surfaces.SurfaceDirtyRect rect) -> bool
 Aibou.Surfaces.PixelSurface
 Aibou.Surfaces.PixelSurface.AlphaMode.get -> Aibou.Surfaces.SurfaceAlphaMode
 Aibou.Surfaces.PixelSurface.Clear(uint rgba) -> void
@@ -46,6 +50,7 @@ Aibou.Surfaces.PixelSurface.TextInputHandler.set -> void
 Aibou.Surfaces.PixelSurface.Version.get -> ulong
 Aibou.Surfaces.PixelSurface.Width.get -> int
 Aibou.Surfaces.PixelSurface.WriteRgba8Pixels() -> System.Span<byte>
+Aibou.Surfaces.PixelSurface.WritableRgba8Memory.get -> System.Memory<byte>
 Aibou.Surfaces.SurfaceAlphaMode
 Aibou.Surfaces.SurfaceAlphaMode.Premultiplied = 0 -> Aibou.Surfaces.SurfaceAlphaMode
 Aibou.Surfaces.SurfaceAlphaMode.Straight = 1 -> Aibou.Surfaces.SurfaceAlphaMode

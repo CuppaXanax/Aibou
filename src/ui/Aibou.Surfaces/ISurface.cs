@@ -26,9 +26,9 @@ public interface ISurface
     /// <summary>Gets a value indicating whether any pixel region has changed since the last <see cref="ConsumeDirtyRect"/> call.</summary>
     bool IsDirty { get; }
 
-    /// <summary>Returns a read-only view of the tightly packed RGBA8 pixel buffer (4 bytes per pixel, top-to-bottom).</summary>
-    /// <returns>A read-only byte span of length <c>Width * Height * 4</c>.</returns>
-    ReadOnlySpan<byte> ReadRgba8Pixels();
+    /// <summary>Returns a read-only view of tightly packed RGBA8 pixels when the surface has CPU-readable storage.</summary>
+    /// <returns>A read-only byte span of length <c>Width * Height * 4</c>, or an empty span when CPU pixels are unavailable.</returns>
+    ReadOnlySpan<byte> ReadRgba8Pixels() => ReadOnlySpan<byte>.Empty;
 
     /// <summary>Returns the accumulated dirty pixel rectangle and clears the dirty flag.</summary>
     /// <returns>The union of all dirty rectangles recorded since the previous call, or <see cref="SurfaceDirtyRect.Empty"/> if clean.</returns>

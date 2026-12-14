@@ -1,0 +1,143 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+using Aibou.Drawing;
+using Aibou.Drawing.Gpu;
+using Aibou.Drawing.Software;
+using Aibou.Platform;
+using Aibou.Rendering;
+using Aibou.Rhi;
+using Aibou.Rhi.WebGpu;
+using Aibou.Surfaces;
+using Xunit;
+
+namespace Aibou.UnitTests;
+
+public sealed class DrawingCompositionTests
+{
+    [Fact]
+    public void DisplayListCacheReusesCurvedPathMeshesAcrossTransformsAndEvictsExplicitly()
+    {
+        using DrawingDisplayListCache cache = new() { MaxEntries = 1 };
+        using SoftwareDrawingDevice device = new() { DisplayListCache = cache };
+        using SoftwareDrawingTarget target = (SoftwareDrawingTarget)device.CreateTarget(64, 32);
+        DrawingPath curvedPath = new DrawingPathBuilder()
+            .MoveTo(new Vector2(1, 1))
+            .CubicTo(new Vector2(8, 0), new Vector2(12, 12), new Vector2(20, 8))
+            .LineTo(new Vector2(1, 12))
+            .Close()
+            .Build();
+        DrawingDisplayList curvedList = new DrawingDisplayListBuilder()
+            .FillPath(curvedPath, DrawingBrush.Solid(DrawingColor.Red))
+            .StrokePath(curvedPath, DrawingBrush.Solid(DrawingColor.White), new DrawingStrokeStyle(1.5f))
+            .Build();
+
+        using (SoftwareDrawingCanvas canvas = device.BeginDraw(target))
+        {
+            canvas.DrawDisplayList(curvedList);
+            canvas.Translate(24, 0);
+            canvas.DrawDisplayList(curvedList);
+        }
+
+        Assert.Equal(1, cache.CacheMisses);
+        Assert.Equal(1, cache.CacheHits);
+        Assert.Equal(2, cache.TessellationCount);
+        Assert.True(target.Image.Buffer.Span[2 * target.Image.RowStrideBytes + 6 * 4 + 3] > 0);
+        Assert.True(target.Image.Buffer.Span[2 * target.Image.RowStrideBytes + 30 * 4 + 3] > 0);
+
+        DrawingDisplayList secondList = new DrawingDisplayListBuilder()
+            .FillPath(DrawingPath.CreateEllipse(new DrawingEllipse(new Vector2(4, 4), 3, 3)), DrawingBrush.Solid(DrawingColor.Blue))
+            .Build();
+        using (SoftwareDrawingCanvas canvas = device.BeginDraw(target))
+        {
+            canvas.DrawDisplayList(secondList);
+        }
+
+        Assert.Equal(1, cache.EntryCount);
+        Assert.False(cache.Evict(curvedList));
+        Assert.True(cache.Evict(secondList));
+        Assert.Equal(0, cache.EntryCount);
+
+        cache.MaxEntries = 2;
+        using (SoftwareDrawingCanvas canvas = device.BeginDraw(target))
+        {
+            canvas.DrawDisplayList(curvedList);
+        }
+        cache.Clear();
+        Assert.Equal(0, cache.EntryCount);
+    }
+
+    [Fact]
+    public void SoftwareDrawingSurfaceRendersInPlaceSkipsCleanFramesAndUploadsOnlyDirtyBounds()
+    {
+        var bridge = new NullWebGpuBridge();
+        using WebGpuRhiDevice rhi = new(new WebGpuRhiOptions { Bridge = bridge });
+        using SurfaceGpuUploader uploader = new(rhi);
+        using SoftwareDrawingDevice device = new();
+        using SoftwareDrawingSurface surface = new(device, new SurfaceId(501), "drawing-cpu", 64, 32);
+        Assert.True(MemoryMarshal.TryGetArray(surface.WritableRgba8Memory, out ArraySegment<byte> surfaceBuffer));
+        Assert.True(MemoryMarshal.TryGetArray(surface.Target.Image.Buffer, out ArraySegment<byte> targetBuffer));
+        Assert.Same(surfaceBuffer.Array, targetBuffer.Array);
+
+        int draws = 0;
+        Assert.True(surface.Render(canvas =>
+        {
+            draws++;
+            canvas.FillRect(new DrawingRect(4, 3, 8, 4), DrawingBrush.Solid(DrawingColor.CornflowerBlue));
+        }));
+        Assert.False(surface.NeedsRedraw);
+        Assert.False(surface.Render(_ => draws++));
+        Assert.Equal(1, draws);
+
+        _ = uploader.Sync(surface);
+        long fullSurfaceUpload = 64L * 32 * 4;
+        Assert.Equal(fullSurfaceUpload, uploader.TotalUploadedBytes);
+
+        surface.Invalidate();
+        Assert.True(surface.Render(canvas =>
+            canvas.FillRect(new DrawingRect(20, 10, 8, 4), DrawingBrush.Solid(DrawingColor.White))));
+        Assert.False(surface.NeedsRedraw);
+        _ = uploader.Sync(surface);
+
+        Assert.Equal(fullSurfaceUpload + (8L * 4 * 4), uploader.TotalUploadedBytes);
+        Assert.True(uploader.TotalUploadedBytes - fullSurfaceUpload < fullSurfaceUpload);
+        Assert.Equal(2L, uploader.TotalRegionUploads);
+    }
+
+    [Fact]
+    public void GpuDrawingSurfaceRoutesInputAndUploaderUsesTextureWithoutCpuReadback()
+    {
+        var bridge = new NullWebGpuBridge();
+        using WebGpuRhiDevice rhi = new(new WebGpuRhiOptions { Bridge = bridge });
+        using GpuDrawingDevice drawingDevice = new(rhi, new PrecompiledWgslShaderCompiler());
+        using GpuDrawingSurface surface = new(drawingDevice, new SurfaceId(502), "drawing-gpu", 48, 24);
+        using SurfaceGpuUploader uploader = new(rhi);
+
+        int pointerEvents = 0;
+        int keyEvents = 0;
+        int textEvents = 0;
+        surface.PointerEventHandler = _ => pointerEvents++;
+        surface.KeyEventHandler = _ => keyEvents++;
+        surface.TextInputHandler = _ => textEvents++;
+        SurfaceCompositor compositor = new();
+        compositor.AddLayer(new SurfaceLayer(surface, Vector2.Zero, new Vector2(48, 24)));
+        Assert.True(compositor.DispatchPointer2D(new Vector2(8, 6), SurfacePointerEventKind.Down));
+        Assert.Same(surface, compositor.FocusedSurface);
+        Assert.True(compositor.DispatchKey(new SurfaceKeyEvent(KeyCode.A, true)));
+        Assert.True(compositor.DispatchTextInput(new SurfaceTextInputEvent("a")));
+        Assert.True(pointerEvents > 0);
+        Assert.Equal(1, keyEvents);
+        Assert.Equal(1, textEvents);
+
+        Assert.True(surface.Render(canvas => canvas.Clear(DrawingColor.Transparent)));
+        Assert.False(surface.NeedsRedraw);
+        Assert.False(surface.Render(_ => throw new InvalidOperationException("A clean surface must skip drawing.")));
+        Assert.True(surface.HasGpuTexture);
+        Assert.True(surface.ReadRgba8Pixels().IsEmpty);
+        RhiTextureHandle texture = uploader.Sync(surface);
+        Assert.Equal(new RhiTextureHandle(surface.GpuTextureId), texture);
+        Assert.Equal(0L, uploader.TotalRegionUploads);
+        Assert.Equal(0L, uploader.TotalUploadedBytes);
+        Assert.False(uploader.TryGetTexture(surface.Id, out _));
+        AllocationGate.AssertZeroAllocation(() => _ = uploader.Sync(surface));
+    }
+}

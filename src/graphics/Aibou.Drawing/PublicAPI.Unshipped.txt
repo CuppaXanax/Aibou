@@ -1,0 +1,481 @@
+#nullable enable
+Aibou.Drawing.DrawingAlphaMode
+Aibou.Drawing.DrawingAlphaMode.Premultiplied = 0 -> Aibou.Drawing.DrawingAlphaMode
+Aibou.Drawing.DrawingAlphaMode.Straight = 1 -> Aibou.Drawing.DrawingAlphaMode
+Aibou.Drawing.DrawingAntialiasMode
+Aibou.Drawing.DrawingAntialiasMode.None = 0 -> Aibou.Drawing.DrawingAntialiasMode
+Aibou.Drawing.DrawingAntialiasMode.PerPrimitive = 1 -> Aibou.Drawing.DrawingAntialiasMode
+Aibou.Drawing.DrawingBlendMode
+Aibou.Drawing.DrawingBlendMode.Additive = 8 -> Aibou.Drawing.DrawingBlendMode
+Aibou.Drawing.DrawingBlendMode.Clear = 7 -> Aibou.Drawing.DrawingBlendMode
+Aibou.Drawing.DrawingBlendMode.DestinationIn = 5 -> Aibou.Drawing.DrawingBlendMode
+Aibou.Drawing.DrawingBlendMode.DestinationOut = 6 -> Aibou.Drawing.DrawingBlendMode
+Aibou.Drawing.DrawingBlendMode.DestinationOver = 2 -> Aibou.Drawing.DrawingBlendMode
+Aibou.Drawing.DrawingBlendMode.Multiply = 9 -> Aibou.Drawing.DrawingBlendMode
+Aibou.Drawing.DrawingBlendMode.Screen = 10 -> Aibou.Drawing.DrawingBlendMode
+Aibou.Drawing.DrawingBlendMode.Source = 1 -> Aibou.Drawing.DrawingBlendMode
+Aibou.Drawing.DrawingBlendMode.SourceIn = 3 -> Aibou.Drawing.DrawingBlendMode
+Aibou.Drawing.DrawingBlendMode.SourceOut = 4 -> Aibou.Drawing.DrawingBlendMode
+Aibou.Drawing.DrawingBlendMode.SourceOver = 0 -> Aibou.Drawing.DrawingBlendMode
+Aibou.Drawing.DrawingBooleanOp
+Aibou.Drawing.DrawingBooleanOp.Difference = 2 -> Aibou.Drawing.DrawingBooleanOp
+Aibou.Drawing.DrawingBooleanOp.ExclusiveOr = 3 -> Aibou.Drawing.DrawingBooleanOp
+Aibou.Drawing.DrawingBooleanOp.Intersection = 1 -> Aibou.Drawing.DrawingBooleanOp
+Aibou.Drawing.DrawingBooleanOp.Union = 0 -> Aibou.Drawing.DrawingBooleanOp
+Aibou.Drawing.DrawingBrush
+Aibou.Drawing.DrawingBrush.Color.get -> Aibou.Drawing.DrawingColor
+Aibou.Drawing.DrawingBrush.End.get -> System.Numerics.Vector2
+Aibou.Drawing.DrawingBrush.ExtendMode.get -> Aibou.Drawing.DrawingExtendMode
+Aibou.Drawing.DrawingBrush.ImageSource.get -> Aibou.Drawing.IDrawingImage?
+Aibou.Drawing.DrawingBrush.Kind.get -> Aibou.Drawing.DrawingBrushKind
+Aibou.Drawing.DrawingBrush.Opacity.get -> float
+Aibou.Drawing.DrawingBrush.Radius.get -> float
+Aibou.Drawing.DrawingBrush.Start.get -> System.Numerics.Vector2
+Aibou.Drawing.DrawingBrush.Stops.get -> System.ReadOnlyMemory<Aibou.Drawing.DrawingGradientStop>
+Aibou.Drawing.DrawingBrush.Transform.get -> System.Numerics.Matrix3x2
+Aibou.Drawing.DrawingBrushKind
+Aibou.Drawing.DrawingBrushKind.Image = 3 -> Aibou.Drawing.DrawingBrushKind
+Aibou.Drawing.DrawingBrushKind.LinearGradient = 1 -> Aibou.Drawing.DrawingBrushKind
+Aibou.Drawing.DrawingBrushKind.RadialGradient = 2 -> Aibou.Drawing.DrawingBrushKind
+Aibou.Drawing.DrawingBrushKind.Solid = 0 -> Aibou.Drawing.DrawingBrushKind
+Aibou.Drawing.DrawingColor
+Aibou.Drawing.DrawingColor.DrawingColor() -> void
+Aibou.Drawing.DrawingColor.DrawingColor(float r, float g, float b, float a = 1) -> void
+Aibou.Drawing.DrawingColor.Equals(Aibou.Drawing.DrawingColor other) -> bool
+override Aibou.Drawing.DrawingColor.Equals(object? obj) -> bool
+override Aibou.Drawing.DrawingColor.GetHashCode() -> int
+Aibou.Drawing.DrawingColor.ToPremultiplied() -> Aibou.Drawing.DrawingColor
+Aibou.Drawing.DrawingColor.ToRgba8Premultiplied() -> uint
+Aibou.Drawing.DrawingColor.ToRgba8Straight() -> uint
+Aibou.Drawing.DrawingColor.ToStraight() -> Aibou.Drawing.DrawingColor
+Aibou.Drawing.DrawingColor.SrgbToLinear() -> Aibou.Drawing.DrawingColor
+Aibou.Drawing.DrawingColor.LinearToSrgb() -> Aibou.Drawing.DrawingColor
+Aibou.Drawing.DrawingColorMatrix
+Aibou.Drawing.DrawingColorMatrix.DrawingColorMatrix() -> void
+Aibou.Drawing.DrawingColorMatrix.DrawingColorMatrix(float m11, float m12, float m13, float m14, float m21, float m22, float m23, float m24, float m31, float m32, float m33, float m34, float m41, float m42, float m43, float m44, float m51, float m52, float m53, float m54) -> void
+Aibou.Drawing.DrawingColorMatrix.Equals(Aibou.Drawing.DrawingColorMatrix other) -> bool
+override Aibou.Drawing.DrawingColorMatrix.Equals(object? obj) -> bool
+override Aibou.Drawing.DrawingColorMatrix.GetHashCode() -> int
+Aibou.Drawing.DrawingContour
+Aibou.Drawing.DrawingContour.DrawingContour(System.Numerics.Vector2[]! points, bool isClosed) -> void
+Aibou.Drawing.DrawingContour.IsClosed.get -> bool
+Aibou.Drawing.DrawingContour.Points.get -> System.ReadOnlyMemory<System.Numerics.Vector2>
+Aibou.Drawing.DrawingContour.Span.get -> System.ReadOnlySpan<System.Numerics.Vector2>
+Aibou.Drawing.DrawingDisplayList
+Aibou.Drawing.DrawingDisplayList.Bounds.get -> Aibou.Drawing.DrawingRect
+Aibou.Drawing.DrawingDisplayList.CommandCount.get -> int
+Aibou.Drawing.DrawingDisplayList.Replay(Aibou.Drawing.IDrawingCanvas! canvas) -> void
+Aibou.Drawing.DrawingDisplayList.Replay(Aibou.Drawing.IDrawingCanvas! canvas, System.Numerics.Matrix3x2 transform, float opacity = 1) -> void
+Aibou.Drawing.DrawingDisplayList.Replay(Aibou.Drawing.IDrawingCanvas! canvas, Aibou.Drawing.DrawingDisplayListCache! cache, System.Numerics.Matrix3x2 transform, float opacity = 1) -> void
+Aibou.Drawing.DrawingDisplayListCache
+Aibou.Drawing.DrawingDisplayListCache.CacheHits.get -> long
+Aibou.Drawing.DrawingDisplayListCache.CacheMisses.get -> long
+Aibou.Drawing.DrawingDisplayListCache.Clear() -> void
+Aibou.Drawing.DrawingDisplayListCache.Dispose() -> void
+Aibou.Drawing.DrawingDisplayListCache.DrawingDisplayListCache() -> void
+Aibou.Drawing.DrawingDisplayListCache.EntryCount.get -> int
+Aibou.Drawing.DrawingDisplayListCache.Evict(Aibou.Drawing.DrawingDisplayList! displayList) -> bool
+Aibou.Drawing.DrawingDisplayListCache.MaxEntries.get -> int
+Aibou.Drawing.DrawingDisplayListCache.MaxEntries.set -> void
+Aibou.Drawing.DrawingDisplayListCache.TessellationCount.get -> long
+Aibou.Drawing.DrawingDisplayListBuilder
+Aibou.Drawing.DrawingDisplayListBuilder.Build() -> Aibou.Drawing.DrawingDisplayList!
+Aibou.Drawing.DrawingDisplayListBuilder.Clear(Aibou.Drawing.DrawingColor color) -> Aibou.Drawing.DrawingDisplayListBuilder!
+Aibou.Drawing.DrawingDisplayListBuilder.ClipPath(Aibou.Drawing.DrawingPath! path) -> Aibou.Drawing.DrawingDisplayListBuilder!
+Aibou.Drawing.DrawingDisplayListBuilder.ClipRect(Aibou.Drawing.DrawingRect rect) -> Aibou.Drawing.DrawingDisplayListBuilder!
+Aibou.Drawing.DrawingDisplayListBuilder.DrawDisplayList(Aibou.Drawing.DrawingDisplayList! displayList) -> Aibou.Drawing.DrawingDisplayListBuilder!
+Aibou.Drawing.DrawingDisplayListBuilder.DrawGlyphRun(Aibou.Drawing.DrawingGlyphRun! glyphRun, System.Numerics.Vector2 origin, Aibou.Drawing.DrawingBrush! brush) -> Aibou.Drawing.DrawingDisplayListBuilder!
+Aibou.Drawing.DrawingDisplayListBuilder.DrawImage(Aibou.Drawing.IDrawingImage! image, Aibou.Drawing.DrawingRect source, Aibou.Drawing.DrawingRect destination, float opacity = 1) -> Aibou.Drawing.DrawingDisplayListBuilder!
+Aibou.Drawing.DrawingDisplayListBuilder.DrawLine(System.Numerics.Vector2 start, System.Numerics.Vector2 end, Aibou.Drawing.DrawingBrush! brush, Aibou.Drawing.DrawingStrokeStyle! style) -> Aibou.Drawing.DrawingDisplayListBuilder!
+Aibou.Drawing.DrawingDisplayListBuilder.DrawingDisplayListBuilder() -> void
+Aibou.Drawing.DrawingDisplayListBuilder.FillEllipse(Aibou.Drawing.DrawingEllipse ellipse, Aibou.Drawing.DrawingBrush! brush) -> Aibou.Drawing.DrawingDisplayListBuilder!
+Aibou.Drawing.DrawingDisplayListBuilder.FillPath(Aibou.Drawing.DrawingPath! path, Aibou.Drawing.DrawingBrush! brush) -> Aibou.Drawing.DrawingDisplayListBuilder!
+Aibou.Drawing.DrawingDisplayListBuilder.FillRect(Aibou.Drawing.DrawingRect rect, Aibou.Drawing.DrawingBrush! brush) -> Aibou.Drawing.DrawingDisplayListBuilder!
+Aibou.Drawing.DrawingDisplayListBuilder.FillRoundedRect(Aibou.Drawing.DrawingRoundedRect rect, Aibou.Drawing.DrawingBrush! brush) -> Aibou.Drawing.DrawingDisplayListBuilder!
+Aibou.Drawing.DrawingDisplayListBuilder.PopLayer() -> Aibou.Drawing.DrawingDisplayListBuilder!
+Aibou.Drawing.DrawingDisplayListBuilder.PushLayer(Aibou.Drawing.DrawingLayerDesc description) -> Aibou.Drawing.DrawingDisplayListBuilder!
+Aibou.Drawing.DrawingDisplayListBuilder.Reset() -> void
+Aibou.Drawing.DrawingDisplayListBuilder.Restore() -> Aibou.Drawing.DrawingDisplayListBuilder!
+Aibou.Drawing.DrawingDisplayListBuilder.Rotate(float radians) -> Aibou.Drawing.DrawingDisplayListBuilder!
+Aibou.Drawing.DrawingDisplayListBuilder.Save() -> Aibou.Drawing.DrawingDisplayListBuilder!
+Aibou.Drawing.DrawingDisplayListBuilder.Scale(float x, float y) -> Aibou.Drawing.DrawingDisplayListBuilder!
+Aibou.Drawing.DrawingDisplayListBuilder.SetTransform(System.Numerics.Matrix3x2 transform) -> Aibou.Drawing.DrawingDisplayListBuilder!
+Aibou.Drawing.DrawingDisplayListBuilder.Skew(float xRadians, float yRadians) -> Aibou.Drawing.DrawingDisplayListBuilder!
+Aibou.Drawing.DrawingDisplayListBuilder.StrokeEllipse(Aibou.Drawing.DrawingEllipse ellipse, Aibou.Drawing.DrawingBrush! brush, Aibou.Drawing.DrawingStrokeStyle! style) -> Aibou.Drawing.DrawingDisplayListBuilder!
+Aibou.Drawing.DrawingDisplayListBuilder.StrokePath(Aibou.Drawing.DrawingPath! path, Aibou.Drawing.DrawingBrush! brush, Aibou.Drawing.DrawingStrokeStyle! style) -> Aibou.Drawing.DrawingDisplayListBuilder!
+Aibou.Drawing.DrawingDisplayListBuilder.StrokeRect(Aibou.Drawing.DrawingRect rect, Aibou.Drawing.DrawingBrush! brush, Aibou.Drawing.DrawingStrokeStyle! style) -> Aibou.Drawing.DrawingDisplayListBuilder!
+Aibou.Drawing.DrawingDisplayListBuilder.StrokeRoundedRect(Aibou.Drawing.DrawingRoundedRect rect, Aibou.Drawing.DrawingBrush! brush, Aibou.Drawing.DrawingStrokeStyle! style) -> Aibou.Drawing.DrawingDisplayListBuilder!
+Aibou.Drawing.DrawingDisplayListBuilder.Transform(System.Numerics.Matrix3x2 transform) -> Aibou.Drawing.DrawingDisplayListBuilder!
+Aibou.Drawing.DrawingDisplayListBuilder.Translate(float x, float y) -> Aibou.Drawing.DrawingDisplayListBuilder!
+Aibou.Drawing.DrawingEllipse
+Aibou.Drawing.DrawingEllipse.DrawingEllipse() -> void
+Aibou.Drawing.DrawingEllipse.DrawingEllipse(System.Numerics.Vector2 center, float radiusX, float radiusY) -> void
+Aibou.Drawing.DrawingExtendMode
+Aibou.Drawing.DrawingExtendMode.Clamp = 0 -> Aibou.Drawing.DrawingExtendMode
+Aibou.Drawing.DrawingExtendMode.Mirror = 2 -> Aibou.Drawing.DrawingExtendMode
+Aibou.Drawing.DrawingExtendMode.Repeat = 1 -> Aibou.Drawing.DrawingExtendMode
+Aibou.Drawing.DrawingFillRule
+Aibou.Drawing.DrawingFillRule.EvenOdd = 1 -> Aibou.Drawing.DrawingFillRule
+Aibou.Drawing.DrawingFillRule.NonZero = 0 -> Aibou.Drawing.DrawingFillRule
+Aibou.Drawing.DrawingGlyphMetrics
+Aibou.Drawing.DrawingGlyphMetrics.DrawingGlyphMetrics() -> void
+Aibou.Drawing.DrawingGlyphMetrics.DrawingGlyphMetrics(float advance, System.Numerics.Vector2 bearing, Aibou.Drawing.DrawingRect bounds) -> void
+Aibou.Drawing.DrawingGlyphRun
+Aibou.Drawing.DrawingGlyphRun.DrawingGlyphRun(Aibou.Drawing.IDrawingFontFace! fontFace, float fontSize, System.ReadOnlySpan<Aibou.Drawing.DrawingPositionedGlyph> glyphs) -> void
+Aibou.Drawing.DrawingGlyphRun.FontFace.get -> Aibou.Drawing.IDrawingFontFace!
+Aibou.Drawing.DrawingGlyphRun.FontSize.get -> float
+Aibou.Drawing.DrawingGlyphRun.Glyphs.get -> System.ReadOnlyMemory<Aibou.Drawing.DrawingPositionedGlyph>
+Aibou.Drawing.DrawingGradientStop
+Aibou.Drawing.DrawingGradientStop.DrawingGradientStop() -> void
+Aibou.Drawing.DrawingGradientStop.DrawingGradientStop(float offset, Aibou.Drawing.DrawingColor color) -> void
+Aibou.Drawing.DrawingImageEffect
+Aibou.Drawing.DrawingImageEffect.Color.get -> Aibou.Drawing.DrawingColor
+Aibou.Drawing.DrawingImageEffect.Kind.get -> Aibou.Drawing.DrawingImageEffectKind
+Aibou.Drawing.DrawingImageEffect.Mask.get -> Aibou.Drawing.IDrawingImage?
+Aibou.Drawing.DrawingImageEffect.Matrix.get -> Aibou.Drawing.DrawingColorMatrix
+Aibou.Drawing.DrawingImageEffect.Offset.get -> System.Numerics.Vector2
+Aibou.Drawing.DrawingImageEffect.Radius.get -> float
+Aibou.Drawing.DrawingImageEffectKind
+Aibou.Drawing.DrawingImageEffectKind.AlphaMask = 3 -> Aibou.Drawing.DrawingImageEffectKind
+Aibou.Drawing.DrawingImageEffectKind.ColorMatrix = 2 -> Aibou.Drawing.DrawingImageEffectKind
+Aibou.Drawing.DrawingImageEffectKind.DropShadow = 1 -> Aibou.Drawing.DrawingImageEffectKind
+Aibou.Drawing.DrawingImageEffectKind.GaussianBlur = 0 -> Aibou.Drawing.DrawingImageEffectKind
+Aibou.Drawing.DrawingImageEffectKind.LuminanceMask = 4 -> Aibou.Drawing.DrawingImageEffectKind
+Aibou.Drawing.DrawingLayerDesc
+Aibou.Drawing.DrawingLayerDesc.DrawingLayerDesc() -> void
+Aibou.Drawing.DrawingLayerDesc.DrawingLayerDesc(float opacity = 1, Aibou.Drawing.DrawingBlendMode blendMode = Aibou.Drawing.DrawingBlendMode.SourceOver, Aibou.Drawing.IDrawingImage? mask = null, Aibou.Drawing.DrawingMaskMode maskMode = Aibou.Drawing.DrawingMaskMode.Alpha, Aibou.Drawing.DrawingImageEffect? effect = null) -> void
+Aibou.Drawing.DrawingLineCap
+Aibou.Drawing.DrawingLineCap.Butt = 0 -> Aibou.Drawing.DrawingLineCap
+Aibou.Drawing.DrawingLineCap.Round = 1 -> Aibou.Drawing.DrawingLineCap
+Aibou.Drawing.DrawingLineCap.Square = 2 -> Aibou.Drawing.DrawingLineCap
+Aibou.Drawing.DrawingLineJoin
+Aibou.Drawing.DrawingLineJoin.Bevel = 1 -> Aibou.Drawing.DrawingLineJoin
+Aibou.Drawing.DrawingLineJoin.Miter = 0 -> Aibou.Drawing.DrawingLineJoin
+Aibou.Drawing.DrawingLineJoin.Round = 2 -> Aibou.Drawing.DrawingLineJoin
+Aibou.Drawing.DrawingMaskMode
+Aibou.Drawing.DrawingMaskMode.Alpha = 0 -> Aibou.Drawing.DrawingMaskMode
+Aibou.Drawing.DrawingMaskMode.Luminance = 1 -> Aibou.Drawing.DrawingMaskMode
+Aibou.Drawing.DrawingMesh2D
+Aibou.Drawing.DrawingMesh2D.DrawingMesh2D(System.Numerics.Vector2[]! vertices, int[]! indices) -> void
+Aibou.Drawing.DrawingMesh2D.Transform(System.Numerics.Matrix3x2 transform) -> Aibou.Drawing.DrawingMesh2D!
+Aibou.Drawing.DrawingMesh2D.Indices.get -> int[]!
+Aibou.Drawing.DrawingMesh2D.Vertices.get -> System.Numerics.Vector2[]!
+Aibou.Drawing.DrawingPath
+Aibou.Drawing.DrawingPath.Bounds.get -> Aibou.Drawing.DrawingRect
+Aibou.Drawing.DrawingPath.Contours.get -> Aibou.Drawing.DrawingContour![]!
+Aibou.Drawing.DrawingPath.FillRule.get -> Aibou.Drawing.DrawingFillRule
+Aibou.Drawing.DrawingPath.Points.get -> System.ReadOnlyMemory<System.Numerics.Vector2>
+Aibou.Drawing.DrawingPath.Reverse() -> Aibou.Drawing.DrawingPath!
+Aibou.Drawing.DrawingPath.Transform(System.Numerics.Matrix3x2 transform) -> Aibou.Drawing.DrawingPath!
+Aibou.Drawing.DrawingPath.Verbs.get -> System.ReadOnlyMemory<Aibou.Drawing.DrawingPathVerb>
+Aibou.Drawing.DrawingPathBoolean
+Aibou.Drawing.DrawingPathBuilder
+Aibou.Drawing.DrawingPathBuilder.AddCircle(System.Numerics.Vector2 center, float radius) -> Aibou.Drawing.DrawingPathBuilder!
+Aibou.Drawing.DrawingPathBuilder.AddEllipse(Aibou.Drawing.DrawingEllipse ellipse) -> Aibou.Drawing.DrawingPathBuilder!
+Aibou.Drawing.DrawingPathBuilder.AddRect(Aibou.Drawing.DrawingRect rect) -> Aibou.Drawing.DrawingPathBuilder!
+Aibou.Drawing.DrawingPathBuilder.AddRoundedRect(Aibou.Drawing.DrawingRoundedRect rounded) -> Aibou.Drawing.DrawingPathBuilder!
+Aibou.Drawing.DrawingPathBuilder.ArcTo(System.Numerics.Vector2 end, float radiusX, float radiusY, float rotation = 0, bool largeArc = false, bool clockwise = true) -> Aibou.Drawing.DrawingPathBuilder!
+Aibou.Drawing.DrawingPathBuilder.Build() -> Aibou.Drawing.DrawingPath!
+Aibou.Drawing.DrawingPathBuilder.Close() -> Aibou.Drawing.DrawingPathBuilder!
+Aibou.Drawing.DrawingPathBuilder.CubicTo(System.Numerics.Vector2 control1, System.Numerics.Vector2 control2, System.Numerics.Vector2 end) -> Aibou.Drawing.DrawingPathBuilder!
+Aibou.Drawing.DrawingPathBuilder.DrawingPathBuilder() -> void
+Aibou.Drawing.DrawingPathBuilder.FillRule.get -> Aibou.Drawing.DrawingFillRule
+Aibou.Drawing.DrawingPathBuilder.FillRule.set -> void
+Aibou.Drawing.DrawingPathBuilder.LineTo(System.Numerics.Vector2 point) -> Aibou.Drawing.DrawingPathBuilder!
+Aibou.Drawing.DrawingPathBuilder.MoveTo(System.Numerics.Vector2 point) -> Aibou.Drawing.DrawingPathBuilder!
+Aibou.Drawing.DrawingPathBuilder.QuadTo(System.Numerics.Vector2 control, System.Numerics.Vector2 end) -> Aibou.Drawing.DrawingPathBuilder!
+Aibou.Drawing.DrawingPathBuilder.Reset() -> void
+Aibou.Drawing.DrawingPathFlattener
+Aibou.Drawing.DrawingPathHitTester
+Aibou.Drawing.DrawingPathMeasurer
+Aibou.Drawing.DrawingPathMeasurer.ContourLengths.get -> System.ReadOnlyMemory<float>
+Aibou.Drawing.DrawingPathMeasurer.DrawingPathMeasurer(Aibou.Drawing.DrawingPath! path, float tolerance = 0.25) -> void
+Aibou.Drawing.DrawingPathMeasurer.SampleAtDistance(float distance, out System.Numerics.Vector2 position, out System.Numerics.Vector2 tangent) -> bool
+Aibou.Drawing.DrawingPathMeasurer.SampleAtNormalized(float t, out System.Numerics.Vector2 position, out System.Numerics.Vector2 tangent) -> bool
+Aibou.Drawing.DrawingPathMeasurer.TotalLength.get -> float
+Aibou.Drawing.DrawingPathMeasurer.Trim(float startDist, float endDist) -> Aibou.Drawing.DrawingPath!
+Aibou.Drawing.DrawingPathTessellator
+Aibou.Drawing.DrawingPathVerb
+Aibou.Drawing.DrawingPathVerb.Close = 4 -> Aibou.Drawing.DrawingPathVerb
+Aibou.Drawing.DrawingPathVerb.CubicTo = 3 -> Aibou.Drawing.DrawingPathVerb
+Aibou.Drawing.DrawingPathVerb.LineTo = 1 -> Aibou.Drawing.DrawingPathVerb
+Aibou.Drawing.DrawingPathVerb.MoveTo = 0 -> Aibou.Drawing.DrawingPathVerb
+Aibou.Drawing.DrawingPathVerb.QuadTo = 2 -> Aibou.Drawing.DrawingPathVerb
+Aibou.Drawing.DrawingPixelFormat
+Aibou.Drawing.DrawingPixelFormat.A8Unorm = 3 -> Aibou.Drawing.DrawingPixelFormat
+Aibou.Drawing.DrawingPixelFormat.Bgra8Unorm = 2 -> Aibou.Drawing.DrawingPixelFormat
+Aibou.Drawing.DrawingPixelFormat.Rgba8Unorm = 0 -> Aibou.Drawing.DrawingPixelFormat
+Aibou.Drawing.DrawingPixelFormat.Rgba8UnormSrgb = 1 -> Aibou.Drawing.DrawingPixelFormat
+Aibou.Drawing.DrawingPositionedGlyph
+Aibou.Drawing.DrawingPositionedGlyph.DrawingPositionedGlyph() -> void
+Aibou.Drawing.DrawingPositionedGlyph.DrawingPositionedGlyph(uint glyphId, System.Numerics.Vector2 position, Aibou.Drawing.DrawingGlyphMetrics metrics) -> void
+Aibou.Drawing.DrawingRect
+Aibou.Drawing.DrawingRect.Contains(System.Numerics.Vector2 point) -> bool
+Aibou.Drawing.DrawingRect.DrawingRect() -> void
+Aibou.Drawing.DrawingRect.DrawingRect(float x, float y, float width, float height) -> void
+Aibou.Drawing.DrawingRect.Equals(Aibou.Drawing.DrawingRect other) -> bool
+override Aibou.Drawing.DrawingRect.Equals(object? obj) -> bool
+override Aibou.Drawing.DrawingRect.GetHashCode() -> int
+Aibou.Drawing.DrawingRect.Inflate(float amount) -> Aibou.Drawing.DrawingRect
+Aibou.Drawing.DrawingRect.Intersects(Aibou.Drawing.DrawingRect other) -> bool
+Aibou.Drawing.DrawingRect.IsEmpty.get -> bool
+Aibou.Drawing.DrawingRect.Max.get -> System.Numerics.Vector2
+Aibou.Drawing.DrawingRect.Min.get -> System.Numerics.Vector2
+Aibou.Drawing.DrawingRect.Union(Aibou.Drawing.DrawingRect other) -> Aibou.Drawing.DrawingRect
+Aibou.Drawing.DrawingRoundedRect
+Aibou.Drawing.DrawingRoundedRect.DrawingRoundedRect() -> void
+Aibou.Drawing.DrawingRoundedRect.DrawingRoundedRect(Aibou.Drawing.DrawingRect rect, float radiusX, float radiusY) -> void
+Aibou.Drawing.DrawingSamplingMode
+Aibou.Drawing.DrawingSamplingMode.Cubic = 2 -> Aibou.Drawing.DrawingSamplingMode
+Aibou.Drawing.DrawingSamplingMode.Linear = 1 -> Aibou.Drawing.DrawingSamplingMode
+Aibou.Drawing.DrawingSamplingMode.Nearest = 0 -> Aibou.Drawing.DrawingSamplingMode
+Aibou.Drawing.DrawingStrokeStyle
+Aibou.Drawing.DrawingStrokeStyle.DashOffset.get -> float
+Aibou.Drawing.DrawingStrokeStyle.DashPattern.get -> System.ReadOnlyMemory<float>
+Aibou.Drawing.DrawingStrokeStyle.DrawingStrokeStyle(float width = 1, Aibou.Drawing.DrawingLineCap lineCap = Aibou.Drawing.DrawingLineCap.Butt, Aibou.Drawing.DrawingLineJoin lineJoin = Aibou.Drawing.DrawingLineJoin.Miter, float miterLimit = 10, System.ReadOnlySpan<float> dashPattern = default(System.ReadOnlySpan<float>), float dashOffset = 0) -> void
+Aibou.Drawing.DrawingStrokeStyle.LineCap.get -> Aibou.Drawing.DrawingLineCap
+Aibou.Drawing.DrawingStrokeStyle.LineJoin.get -> Aibou.Drawing.DrawingLineJoin
+Aibou.Drawing.DrawingStrokeStyle.MiterLimit.get -> float
+Aibou.Drawing.DrawingStrokeStyle.Width.get -> float
+Aibou.Drawing.DrawingTargetCapabilities
+Aibou.Drawing.DrawingTargetCapabilities.CpuRead = 1 -> Aibou.Drawing.DrawingTargetCapabilities
+Aibou.Drawing.DrawingTargetCapabilities.CpuWrite = 2 -> Aibou.Drawing.DrawingTargetCapabilities
+Aibou.Drawing.DrawingTargetCapabilities.GpuRender = 4 -> Aibou.Drawing.DrawingTargetCapabilities
+Aibou.Drawing.DrawingTargetCapabilities.GpuSample = 8 -> Aibou.Drawing.DrawingTargetCapabilities
+Aibou.Drawing.DrawingTargetCapabilities.None = 0 -> Aibou.Drawing.DrawingTargetCapabilities
+Aibou.Drawing.DrawingTargetCapabilities.Readback = 16 -> Aibou.Drawing.DrawingTargetCapabilities
+Aibou.Drawing.DrawingTargetCapabilities.RegionUpdate = 32 -> Aibou.Drawing.DrawingTargetCapabilities
+Aibou.Drawing.DrawingTextAlignment
+Aibou.Drawing.DrawingTextAlignment.Center = 1 -> Aibou.Drawing.DrawingTextAlignment
+Aibou.Drawing.DrawingTextAlignment.End = 2 -> Aibou.Drawing.DrawingTextAlignment
+Aibou.Drawing.DrawingTextAlignment.Justified = 3 -> Aibou.Drawing.DrawingTextAlignment
+Aibou.Drawing.DrawingTextAlignment.Left = 0 -> Aibou.Drawing.DrawingTextAlignment
+Aibou.Drawing.DrawingTextAlignment.Right = 2 -> Aibou.Drawing.DrawingTextAlignment
+Aibou.Drawing.DrawingTextAlignment.Start = 0 -> Aibou.Drawing.DrawingTextAlignment
+Aibou.Drawing.DrawingTextMetrics
+Aibou.Drawing.DrawingTextMetrics.DrawingTextMetrics() -> void
+Aibou.Drawing.DrawingTextMetrics.DrawingTextMetrics(float width, float height, float baseline, int lineCount) -> void
+Aibou.Drawing.DrawingTextStyle
+Aibou.Drawing.DrawingTextStyle.DrawingTextStyle() -> void
+Aibou.Drawing.DrawingTextStyle.DrawingTextStyle(Aibou.Drawing.IDrawingFontFace! fontFace, float fontSize, Aibou.Drawing.DrawingColor color) -> void
+Aibou.Drawing.DrawingTextStyle.Alignment.get -> Aibou.Drawing.DrawingTextAlignment
+Aibou.Drawing.DrawingTextStyle.Alignment.init -> void
+Aibou.Drawing.DrawingTextStyle.LetterSpacing.get -> float
+Aibou.Drawing.DrawingTextStyle.LetterSpacing.init -> void
+Aibou.Drawing.DrawingTextStyle.LineHeight.get -> float
+Aibou.Drawing.DrawingTextStyle.LineHeight.init -> void
+Aibou.Drawing.DrawingTextStyle.MaxWidth.get -> float
+Aibou.Drawing.DrawingTextStyle.MaxWidth.init -> void
+Aibou.Drawing.IDrawingCanvas
+Aibou.Drawing.IDrawingCanvas.AntialiasMode.get -> Aibou.Drawing.DrawingAntialiasMode
+Aibou.Drawing.IDrawingCanvas.AntialiasMode.set -> void
+Aibou.Drawing.IDrawingCanvas.BlendMode.get -> Aibou.Drawing.DrawingBlendMode
+Aibou.Drawing.IDrawingCanvas.BlendMode.set -> void
+Aibou.Drawing.IDrawingCanvas.Clear(Aibou.Drawing.DrawingColor color) -> void
+Aibou.Drawing.IDrawingCanvas.ClipPath(Aibou.Drawing.DrawingPath! path) -> void
+Aibou.Drawing.IDrawingCanvas.ClipRect(Aibou.Drawing.DrawingRect rect) -> void
+Aibou.Drawing.IDrawingCanvas.DrawDisplayList(Aibou.Drawing.DrawingDisplayList! displayList) -> void
+Aibou.Drawing.IDrawingCanvas.DrawGlyphRun(Aibou.Drawing.DrawingGlyphRun! glyphRun, System.Numerics.Vector2 origin, Aibou.Drawing.DrawingBrush! brush) -> void
+Aibou.Drawing.IDrawingCanvas.DrawImage(Aibou.Drawing.IDrawingImage! image, Aibou.Drawing.DrawingRect source, Aibou.Drawing.DrawingRect destination, float opacity = 1) -> void
+Aibou.Drawing.IDrawingCanvas.DrawLine(System.Numerics.Vector2 start, System.Numerics.Vector2 end, Aibou.Drawing.DrawingBrush! brush, in Aibou.Drawing.DrawingStrokeStyle! style) -> void
+Aibou.Drawing.IDrawingCanvas.FillEllipse(Aibou.Drawing.DrawingEllipse ellipse, Aibou.Drawing.DrawingBrush! brush) -> void
+Aibou.Drawing.IDrawingCanvas.FillPath(Aibou.Drawing.DrawingPath! path, Aibou.Drawing.DrawingBrush! brush) -> void
+Aibou.Drawing.IDrawingCanvas.FillPath(Aibou.Drawing.DrawingPath! path, Aibou.Drawing.DrawingBrush! brush, Aibou.Drawing.DrawingMesh2D? preTessellatedMesh) -> void
+Aibou.Drawing.IDrawingCanvas.FillRect(Aibou.Drawing.DrawingRect rect, Aibou.Drawing.DrawingBrush! brush) -> void
+Aibou.Drawing.IDrawingCanvas.FillRoundedRect(Aibou.Drawing.DrawingRoundedRect rect, Aibou.Drawing.DrawingBrush! brush) -> void
+Aibou.Drawing.IDrawingCanvas.Opacity.get -> float
+Aibou.Drawing.IDrawingCanvas.Opacity.set -> void
+Aibou.Drawing.IDrawingCanvas.PopLayer() -> void
+Aibou.Drawing.IDrawingCanvas.PushLayer(in Aibou.Drawing.DrawingLayerDesc description) -> void
+Aibou.Drawing.IDrawingCanvas.Restore() -> void
+Aibou.Drawing.IDrawingCanvas.Rotate(float radians) -> void
+Aibou.Drawing.IDrawingCanvas.SamplingMode.get -> Aibou.Drawing.DrawingSamplingMode
+Aibou.Drawing.IDrawingCanvas.SamplingMode.set -> void
+Aibou.Drawing.IDrawingCanvas.Save() -> void
+Aibou.Drawing.IDrawingCanvas.Scale(float x, float y) -> void
+Aibou.Drawing.IDrawingCanvas.SetTransform(System.Numerics.Matrix3x2 transform) -> void
+Aibou.Drawing.IDrawingCanvas.Skew(float xRadians, float yRadians) -> void
+Aibou.Drawing.IDrawingCanvas.StrokeEllipse(Aibou.Drawing.DrawingEllipse ellipse, Aibou.Drawing.DrawingBrush! brush, in Aibou.Drawing.DrawingStrokeStyle! style) -> void
+Aibou.Drawing.IDrawingCanvas.StrokePath(Aibou.Drawing.DrawingPath! path, Aibou.Drawing.DrawingBrush! brush, in Aibou.Drawing.DrawingStrokeStyle! style) -> void
+Aibou.Drawing.IDrawingCanvas.StrokePath(Aibou.Drawing.DrawingPath! path, Aibou.Drawing.DrawingBrush! brush, in Aibou.Drawing.DrawingStrokeStyle! style, Aibou.Drawing.DrawingMesh2D? preTessellatedMesh) -> void
+Aibou.Drawing.IDrawingCanvas.StrokeRect(Aibou.Drawing.DrawingRect rect, Aibou.Drawing.DrawingBrush! brush, in Aibou.Drawing.DrawingStrokeStyle! style) -> void
+Aibou.Drawing.IDrawingCanvas.StrokeRoundedRect(Aibou.Drawing.DrawingRoundedRect rect, Aibou.Drawing.DrawingBrush! brush, in Aibou.Drawing.DrawingStrokeStyle! style) -> void
+Aibou.Drawing.IDrawingCanvas.Transform(System.Numerics.Matrix3x2 transform) -> void
+Aibou.Drawing.IDrawingCanvas.Translate(float x, float y) -> void
+Aibou.Drawing.IDrawingDevice
+Aibou.Drawing.IDrawingDevice.CreateTarget(int width, int height, Aibou.Drawing.DrawingPixelFormat format = Aibou.Drawing.DrawingPixelFormat.Rgba8Unorm, Aibou.Drawing.DrawingAlphaMode alphaMode = Aibou.Drawing.DrawingAlphaMode.Premultiplied) -> Aibou.Drawing.IDrawingTarget!
+Aibou.Drawing.IDrawingDevice.CreateImage(int width, int height, Aibou.Drawing.DrawingPixelFormat format, Aibou.Drawing.DrawingAlphaMode alphaMode, System.ReadOnlySpan<byte> pixels = default(System.ReadOnlySpan<byte>), int rowStrideBytes = 0) -> Aibou.Drawing.IDrawingImage!
+Aibou.Drawing.IDrawingFontFace
+Aibou.Drawing.IDrawingFontFace.FamilyName.get -> string!
+Aibou.Drawing.IDrawingFontFace.Ascent.get -> float
+Aibou.Drawing.IDrawingFontFace.Descent.get -> float
+Aibou.Drawing.IDrawingFontFace.LineGap.get -> float
+Aibou.Drawing.IDrawingFontFace.UnitsPerEm.get -> float
+Aibou.Drawing.IDrawingFontFace.GetGlyphMetrics(uint glyphId, float fontSize) -> Aibou.Drawing.DrawingGlyphMetrics
+Aibou.Drawing.IDrawingFontFace.TryGetGlyphId(int codePoint, out uint glyphId) -> bool
+Aibou.Drawing.IDrawingFontFace.TryGetGlyphOutline(uint glyphId, float fontSize, Aibou.Drawing.DrawingPathBuilder! builder) -> bool
+Aibou.Drawing.IDrawingImage
+Aibou.Drawing.IDrawingImage.AlphaMode.get -> Aibou.Drawing.DrawingAlphaMode
+Aibou.Drawing.IDrawingImage.Height.get -> int
+Aibou.Drawing.IDrawingImage.PixelFormat.get -> Aibou.Drawing.DrawingPixelFormat
+Aibou.Drawing.IDrawingImage.Width.get -> int
+Aibou.Drawing.IDrawingTarget
+Aibou.Drawing.IDrawingTarget.Capabilities.get -> Aibou.Drawing.DrawingTargetCapabilities
+Aibou.Drawing.IDrawingTarget.CreateCanvas() -> Aibou.Drawing.IDrawingCanvas!
+Aibou.Drawing.IDrawingTarget.TryReadPixels(System.Span<byte> destination, int rowStrideBytes) -> bool
+Aibou.Drawing.IDrawingTextShaper
+Aibou.Drawing.IDrawingTextShaper.Measure(System.ReadOnlySpan<char> text, in Aibou.Drawing.DrawingTextStyle style, float maxWidth = Infinity) -> Aibou.Drawing.DrawingTextMetrics
+Aibou.Drawing.IDrawingTextShaper.Shape(System.ReadOnlySpan<char> text, in Aibou.Drawing.DrawingTextStyle style) -> Aibou.Drawing.DrawingGlyphRun!
+Aibou.Drawing.BasicDrawingTextShaper
+Aibou.Drawing.BasicDrawingTextShaper.BasicDrawingTextShaper() -> void
+Aibou.Drawing.BasicDrawingTextShaper.Measure(System.ReadOnlySpan<char> text, in Aibou.Drawing.DrawingTextStyle style, float maxWidth = Infinity) -> Aibou.Drawing.DrawingTextMetrics
+Aibou.Drawing.BasicDrawingTextShaper.Shape(System.ReadOnlySpan<char> text, in Aibou.Drawing.DrawingTextStyle style) -> Aibou.Drawing.DrawingGlyphRun!
+Aibou.Drawing.DrawingFontFallbackChain
+Aibou.Drawing.DrawingFontFallbackChain.DrawingFontFallbackChain(params Aibou.Drawing.IDrawingFontFace![]! faces) -> void
+Aibou.Drawing.DrawingFontFallbackChain.Ascent.get -> float
+Aibou.Drawing.DrawingFontFallbackChain.Descent.get -> float
+Aibou.Drawing.DrawingFontFallbackChain.FaceCount.get -> int
+Aibou.Drawing.DrawingFontFallbackChain.FamilyName.get -> string!
+Aibou.Drawing.DrawingFontFallbackChain.LineGap.get -> float
+Aibou.Drawing.DrawingFontFallbackChain.UnitsPerEm.get -> float
+Aibou.Drawing.DrawingFontFallbackChain.GetGlyphMetrics(uint glyphId, float fontSize) -> Aibou.Drawing.DrawingGlyphMetrics
+Aibou.Drawing.DrawingFontFallbackChain.GetKerning(uint leftGlyphId, uint rightGlyphId, float fontSize) -> float
+Aibou.Drawing.DrawingFontFallbackChain.TryGetGlyphId(int codePoint, out uint glyphId) -> bool
+Aibou.Drawing.DrawingFontFallbackChain.TryGetGlyphOutline(uint glyphId, float fontSize, Aibou.Drawing.DrawingPathBuilder! builder) -> bool
+Aibou.Drawing.DrawingGlyphCache
+Aibou.Drawing.DrawingGlyphCache.DrawingGlyphCache(int maxEntries = 512) -> void
+Aibou.Drawing.DrawingGlyphCache.CacheHits.get -> long
+Aibou.Drawing.DrawingGlyphCache.CacheMisses.get -> long
+Aibou.Drawing.DrawingGlyphCache.Count.get -> int
+Aibou.Drawing.DrawingGlyphCache.MaxEntries.get -> int
+Aibou.Drawing.DrawingGlyphCache.Clear() -> void
+Aibou.Drawing.DrawingGlyphCache.Dispose() -> void
+Aibou.Drawing.DrawingGlyphCache.GetOrCreateOutline(Aibou.Drawing.IDrawingFontFace! fontFace, uint glyphId, float fontSize, System.Func<float, Aibou.Drawing.DrawingPath?>! create) -> Aibou.Drawing.DrawingPath?
+Aibou.Drawing.DrawingGlyphCache.GetOrCreateMesh(Aibou.Drawing.IDrawingFontFace! fontFace, uint glyphId, float fontSize, System.Func<Aibou.Drawing.DrawingMesh2D?>! create) -> Aibou.Drawing.DrawingMesh2D?
+Aibou.Drawing.DrawingGlyphCache.StoreCoverage(Aibou.Drawing.IDrawingFontFace! fontFace, uint glyphId, float fontSize, System.ReadOnlySpan<byte> coverage) -> void
+Aibou.Drawing.DrawingGlyphCache.TryGetCoverage(Aibou.Drawing.IDrawingFontFace! fontFace, uint glyphId, float fontSize, System.Span<byte> destination, out int bytesWritten) -> bool
+Aibou.Drawing.DrawingGlyphCache.TryGetOutline(Aibou.Drawing.IDrawingFontFace! fontFace, uint glyphId, float fontSize, out Aibou.Drawing.DrawingPath? outline) -> bool
+Aibou.Drawing.IDrawingKerningFontFace
+Aibou.Drawing.IDrawingKerningFontFace.GetKerning(uint leftGlyphId, uint rightGlyphId, float fontSize) -> float
+Aibou.Drawing.TrueTypeFontFace
+Aibou.Drawing.TrueTypeFontFace.TrueTypeFontFace(System.IO.Stream! stream) -> void
+Aibou.Drawing.TrueTypeFontFace.TrueTypeFontFace(System.ReadOnlySpan<byte> data) -> void
+Aibou.Drawing.TrueTypeFontFace.Ascent.get -> float
+Aibou.Drawing.TrueTypeFontFace.Descent.get -> float
+Aibou.Drawing.TrueTypeFontFace.FamilyName.get -> string!
+Aibou.Drawing.TrueTypeFontFace.LineGap.get -> float
+Aibou.Drawing.TrueTypeFontFace.UnitsPerEm.get -> float
+Aibou.Drawing.TrueTypeFontFace.Dispose() -> void
+Aibou.Drawing.TrueTypeFontFace.GetGlyphMetrics(uint glyphId, float fontSize) -> Aibou.Drawing.DrawingGlyphMetrics
+Aibou.Drawing.TrueTypeFontFace.GetKerning(uint leftGlyphId, uint rightGlyphId, float fontSize) -> float
+Aibou.Drawing.TrueTypeFontFace.TryGetGlyphId(int codePoint, out uint glyphId) -> bool
+Aibou.Drawing.TrueTypeFontFace.TryGetGlyphOutline(uint glyphId, float fontSize, Aibou.Drawing.DrawingPathBuilder! builder) -> bool
+Aibou.Drawing.VectorBuiltinFontFace
+Aibou.Drawing.VectorBuiltinFontFace.VectorBuiltinFontFace() -> void
+Aibou.Drawing.VectorBuiltinFontFace.Ascent.get -> float
+Aibou.Drawing.VectorBuiltinFontFace.Descent.get -> float
+Aibou.Drawing.VectorBuiltinFontFace.FamilyName.get -> string!
+Aibou.Drawing.VectorBuiltinFontFace.LineGap.get -> float
+Aibou.Drawing.VectorBuiltinFontFace.UnitsPerEm.get -> float
+Aibou.Drawing.VectorBuiltinFontFace.GetGlyphMetrics(uint glyphId, float fontSize) -> Aibou.Drawing.DrawingGlyphMetrics
+Aibou.Drawing.VectorBuiltinFontFace.TryGetGlyphId(int codePoint, out uint glyphId) -> bool
+Aibou.Drawing.VectorBuiltinFontFace.TryGetGlyphOutline(uint glyphId, float fontSize, Aibou.Drawing.DrawingPathBuilder! builder) -> bool
+readonly Aibou.Drawing.DrawingColor.A -> float
+readonly Aibou.Drawing.DrawingColor.B -> float
+readonly Aibou.Drawing.DrawingColor.G -> float
+readonly Aibou.Drawing.DrawingColor.R -> float
+readonly Aibou.Drawing.DrawingColorMatrix.M11 -> float
+readonly Aibou.Drawing.DrawingColorMatrix.M12 -> float
+readonly Aibou.Drawing.DrawingColorMatrix.M13 -> float
+readonly Aibou.Drawing.DrawingColorMatrix.M14 -> float
+readonly Aibou.Drawing.DrawingColorMatrix.M21 -> float
+readonly Aibou.Drawing.DrawingColorMatrix.M22 -> float
+readonly Aibou.Drawing.DrawingColorMatrix.M23 -> float
+readonly Aibou.Drawing.DrawingColorMatrix.M24 -> float
+readonly Aibou.Drawing.DrawingColorMatrix.M31 -> float
+readonly Aibou.Drawing.DrawingColorMatrix.M32 -> float
+readonly Aibou.Drawing.DrawingColorMatrix.M33 -> float
+readonly Aibou.Drawing.DrawingColorMatrix.M34 -> float
+readonly Aibou.Drawing.DrawingColorMatrix.M41 -> float
+readonly Aibou.Drawing.DrawingColorMatrix.M42 -> float
+readonly Aibou.Drawing.DrawingColorMatrix.M43 -> float
+readonly Aibou.Drawing.DrawingColorMatrix.M44 -> float
+readonly Aibou.Drawing.DrawingColorMatrix.M51 -> float
+readonly Aibou.Drawing.DrawingColorMatrix.M52 -> float
+readonly Aibou.Drawing.DrawingColorMatrix.M53 -> float
+readonly Aibou.Drawing.DrawingColorMatrix.M54 -> float
+readonly Aibou.Drawing.DrawingEllipse.Center -> System.Numerics.Vector2
+readonly Aibou.Drawing.DrawingEllipse.RadiusX -> float
+readonly Aibou.Drawing.DrawingEllipse.RadiusY -> float
+readonly Aibou.Drawing.DrawingGlyphMetrics.Advance -> float
+readonly Aibou.Drawing.DrawingGlyphMetrics.Bearing -> System.Numerics.Vector2
+readonly Aibou.Drawing.DrawingGlyphMetrics.Bounds -> Aibou.Drawing.DrawingRect
+readonly Aibou.Drawing.DrawingGradientStop.Color -> Aibou.Drawing.DrawingColor
+readonly Aibou.Drawing.DrawingGradientStop.Offset -> float
+readonly Aibou.Drawing.DrawingLayerDesc.BlendMode -> Aibou.Drawing.DrawingBlendMode
+readonly Aibou.Drawing.DrawingLayerDesc.Effect -> Aibou.Drawing.DrawingImageEffect?
+readonly Aibou.Drawing.DrawingLayerDesc.Mask -> Aibou.Drawing.IDrawingImage?
+readonly Aibou.Drawing.DrawingLayerDesc.MaskMode -> Aibou.Drawing.DrawingMaskMode
+readonly Aibou.Drawing.DrawingLayerDesc.Opacity -> float
+readonly Aibou.Drawing.DrawingPositionedGlyph.GlyphId -> uint
+readonly Aibou.Drawing.DrawingPositionedGlyph.Metrics -> Aibou.Drawing.DrawingGlyphMetrics
+readonly Aibou.Drawing.DrawingPositionedGlyph.Position -> System.Numerics.Vector2
+readonly Aibou.Drawing.DrawingRect.Height -> float
+readonly Aibou.Drawing.DrawingRect.Width -> float
+readonly Aibou.Drawing.DrawingRect.X -> float
+readonly Aibou.Drawing.DrawingRect.Y -> float
+readonly Aibou.Drawing.DrawingRoundedRect.RadiusX -> float
+readonly Aibou.Drawing.DrawingRoundedRect.RadiusY -> float
+readonly Aibou.Drawing.DrawingRoundedRect.Rect -> Aibou.Drawing.DrawingRect
+readonly Aibou.Drawing.DrawingTextMetrics.Baseline -> float
+readonly Aibou.Drawing.DrawingTextMetrics.Height -> float
+readonly Aibou.Drawing.DrawingTextMetrics.LineCount -> int
+readonly Aibou.Drawing.DrawingTextMetrics.Width -> float
+readonly Aibou.Drawing.DrawingTextStyle.Color -> Aibou.Drawing.DrawingColor
+readonly Aibou.Drawing.DrawingTextStyle.FontFace -> Aibou.Drawing.IDrawingFontFace!
+readonly Aibou.Drawing.DrawingTextStyle.FontSize -> float
+static Aibou.Drawing.DrawingBrush.Image(Aibou.Drawing.IDrawingImage! image, System.Numerics.Matrix3x2 transform, float opacity = 1) -> Aibou.Drawing.DrawingBrush!
+static Aibou.Drawing.DrawingBrush.Image(Aibou.Drawing.IDrawingImage! image, System.Numerics.Matrix3x2 transform, Aibou.Drawing.DrawingExtendMode extendMode, float opacity = 1) -> Aibou.Drawing.DrawingBrush!
+static Aibou.Drawing.DrawingBrush.LinearGradient(System.Numerics.Vector2 start, System.Numerics.Vector2 end, System.ReadOnlySpan<Aibou.Drawing.DrawingGradientStop> stops, Aibou.Drawing.DrawingExtendMode extendMode = Aibou.Drawing.DrawingExtendMode.Clamp, System.Numerics.Matrix3x2 transform = default(System.Numerics.Matrix3x2), float opacity = 1) -> Aibou.Drawing.DrawingBrush!
+static Aibou.Drawing.DrawingBrush.RadialGradient(System.Numerics.Vector2 center, float radius, System.ReadOnlySpan<Aibou.Drawing.DrawingGradientStop> stops, Aibou.Drawing.DrawingExtendMode extendMode = Aibou.Drawing.DrawingExtendMode.Clamp, System.Numerics.Matrix3x2 transform = default(System.Numerics.Matrix3x2), float opacity = 1) -> Aibou.Drawing.DrawingBrush!
+static Aibou.Drawing.DrawingBrush.Solid(Aibou.Drawing.DrawingColor color, float opacity = 1) -> Aibou.Drawing.DrawingBrush!
+static Aibou.Drawing.DrawingColor.Black.get -> Aibou.Drawing.DrawingColor
+static Aibou.Drawing.DrawingColor.Blue.get -> Aibou.Drawing.DrawingColor
+static Aibou.Drawing.DrawingColor.CornflowerBlue.get -> Aibou.Drawing.DrawingColor
+static Aibou.Drawing.DrawingColor.operator ==(Aibou.Drawing.DrawingColor left, Aibou.Drawing.DrawingColor right) -> bool
+static Aibou.Drawing.DrawingColor.operator !=(Aibou.Drawing.DrawingColor left, Aibou.Drawing.DrawingColor right) -> bool
+static Aibou.Drawing.DrawingColorMatrix.operator ==(Aibou.Drawing.DrawingColorMatrix left, Aibou.Drawing.DrawingColorMatrix right) -> bool
+static Aibou.Drawing.DrawingColorMatrix.operator !=(Aibou.Drawing.DrawingColorMatrix left, Aibou.Drawing.DrawingColorMatrix right) -> bool
+static Aibou.Drawing.DrawingRect.operator ==(Aibou.Drawing.DrawingRect left, Aibou.Drawing.DrawingRect right) -> bool
+static Aibou.Drawing.DrawingRect.operator !=(Aibou.Drawing.DrawingRect left, Aibou.Drawing.DrawingRect right) -> bool
+static Aibou.Drawing.DrawingColor.FromBgra8Premultiplied(uint bgra) -> Aibou.Drawing.DrawingColor
+static Aibou.Drawing.DrawingColor.FromRgba8Premultiplied(uint rgba) -> Aibou.Drawing.DrawingColor
+static Aibou.Drawing.DrawingColor.FromRgba8Straight(uint rgba) -> Aibou.Drawing.DrawingColor
+static Aibou.Drawing.DrawingColor.Green.get -> Aibou.Drawing.DrawingColor
+static Aibou.Drawing.DrawingColor.LinearToSrgb(float value) -> float
+static Aibou.Drawing.DrawingColor.Red.get -> Aibou.Drawing.DrawingColor
+static Aibou.Drawing.DrawingColor.SrgbToLinear(float value) -> float
+static Aibou.Drawing.DrawingColor.Transparent.get -> Aibou.Drawing.DrawingColor
+static Aibou.Drawing.DrawingColor.White.get -> Aibou.Drawing.DrawingColor
+static Aibou.Drawing.DrawingColorMatrix.Grayscale.get -> Aibou.Drawing.DrawingColorMatrix
+static Aibou.Drawing.DrawingColorMatrix.Identity.get -> Aibou.Drawing.DrawingColorMatrix
+static Aibou.Drawing.DrawingColorMatrix.Saturation(float amount) -> Aibou.Drawing.DrawingColorMatrix
+static Aibou.Drawing.DrawingColorMatrix.Sepia.get -> Aibou.Drawing.DrawingColorMatrix
+static Aibou.Drawing.DrawingImageEffect.AlphaMask(Aibou.Drawing.IDrawingImage! image) -> Aibou.Drawing.DrawingImageEffect!
+static Aibou.Drawing.DrawingImageEffect.ColorMatrix(Aibou.Drawing.DrawingColorMatrix matrix) -> Aibou.Drawing.DrawingImageEffect!
+static Aibou.Drawing.DrawingImageEffect.DropShadow(float radius, System.Numerics.Vector2 offset, Aibou.Drawing.DrawingColor color) -> Aibou.Drawing.DrawingImageEffect!
+static Aibou.Drawing.DrawingImageEffect.GaussianBlur(float radius) -> Aibou.Drawing.DrawingImageEffect!
+static Aibou.Drawing.DrawingImageEffect.LuminanceMask(Aibou.Drawing.IDrawingImage! image) -> Aibou.Drawing.DrawingImageEffect!
+static Aibou.Drawing.DrawingPath.CreateCircle(System.Numerics.Vector2 center, float radius) -> Aibou.Drawing.DrawingPath!
+static Aibou.Drawing.DrawingPath.CreateEllipse(Aibou.Drawing.DrawingEllipse ellipse) -> Aibou.Drawing.DrawingPath!
+static Aibou.Drawing.DrawingPath.CreatePolygon(System.ReadOnlySpan<System.Numerics.Vector2> points) -> Aibou.Drawing.DrawingPath!
+static Aibou.Drawing.DrawingPath.CreatePolyline(System.ReadOnlySpan<System.Numerics.Vector2> points) -> Aibou.Drawing.DrawingPath!
+static Aibou.Drawing.DrawingPath.CreateRect(Aibou.Drawing.DrawingRect rect) -> Aibou.Drawing.DrawingPath!
+static Aibou.Drawing.DrawingPath.CreateRoundedRect(Aibou.Drawing.DrawingRoundedRect rect) -> Aibou.Drawing.DrawingPath!
+static Aibou.Drawing.DrawingPathBoolean.Combine(Aibou.Drawing.DrawingPath! first, Aibou.Drawing.DrawingPath! second, Aibou.Drawing.DrawingBooleanOp operation, float tolerance = 0.25) -> Aibou.Drawing.DrawingPath!
+static Aibou.Drawing.DrawingPathFlattener.Flatten(Aibou.Drawing.DrawingPath! path, float tolerance = 0.25) -> Aibou.Drawing.DrawingContour![]!
+static Aibou.Drawing.DrawingPathHitTester.HitTestFill(Aibou.Drawing.DrawingPath! path, System.Numerics.Vector2 point, float tolerance = 0) -> bool
+static Aibou.Drawing.DrawingPathHitTester.HitTestStroke(Aibou.Drawing.DrawingPath! path, System.Numerics.Vector2 point, in Aibou.Drawing.DrawingStrokeStyle! style, float tolerance = 0) -> bool
+static Aibou.Drawing.DrawingPathTessellator.TessellateFill(Aibou.Drawing.DrawingPath! path, System.Collections.Generic.List<System.Numerics.Vector2>! vertices, System.Collections.Generic.List<int>! indices, float tolerance = 0.25) -> void
+static Aibou.Drawing.DrawingPathTessellator.TessellateFill(Aibou.Drawing.DrawingPath! path, float tolerance = 0.25) -> Aibou.Drawing.DrawingMesh2D!
+static Aibou.Drawing.DrawingPathTessellator.TessellateStroke(Aibou.Drawing.DrawingPath! path, in Aibou.Drawing.DrawingStrokeStyle! style, float tolerance = 0.25) -> Aibou.Drawing.DrawingMesh2D!

@@ -4,7 +4,7 @@ using Aibou.Core.Hosting;
 namespace Aibou.Samples.Shared.Showcase;
 
 /// <summary>
-/// Cross-platform showcase coordinator hosting the exact same 5 real <see cref="Aibou.Rendering.RendererSubsystem"/> scenes
+/// Cross-platform showcase coordinator hosting the exact same 7 real <see cref="Aibou.Rendering.RendererSubsystem"/> scenes
 /// across Windows D3D12 (<c>Aibou.Samples.ReferenceApp</c>) and Browser WebGPU + MT-WASM (<c>Aibou.Samples.WebDemo</c>).
 /// </summary>
 public sealed class ShowcaseRunner
@@ -34,6 +34,7 @@ public sealed class ShowcaseRunner
             new AnimeMToonShowcaseScene(),
             new EcsSwarmShowcaseScene(),
             new VfxShowcaseScene(),
+            new DrawingShowcaseScene(),
         ];
         SelectScene(initialSceneIndex);
     }

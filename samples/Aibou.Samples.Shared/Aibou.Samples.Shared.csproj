@@ -9,6 +9,8 @@
     <ProjectReference Include="..\..\src\graphics\Aibou.Rhi\Aibou.Rhi.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Rendering\Aibou.Rendering.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Vfx\Aibou.Vfx.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.Drawing\Aibou.Drawing.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.Drawing.Software\Aibou.Drawing.Software.csproj" />
     <ProjectReference Include="..\..\src\animation\Aibou.Animation\Aibou.Animation.csproj" />
     <ProjectReference Include="..\..\src\world\Aibou.World\Aibou.World.csproj" />
     <ProjectReference Include="..\..\src\world\Aibou.World.Rendering\Aibou.World.Rendering.csproj" />

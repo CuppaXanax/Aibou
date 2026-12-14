@@ -6,6 +6,9 @@
     <Project Path="src/core/Aibou.Runtime/Aibou.Runtime.csproj" />
   </Folder>
   <Folder Name="/src/graphics/">
+    <Project Path="src/graphics/Aibou.Drawing/Aibou.Drawing.csproj" />
+    <Project Path="src/graphics/Aibou.Drawing.Gpu/Aibou.Drawing.Gpu.csproj" />
+    <Project Path="src/graphics/Aibou.Drawing.Software/Aibou.Drawing.Software.csproj" />
     <Project Path="src/graphics/Aibou.Rhi/Aibou.Rhi.csproj" />
     <Project Path="src/graphics/Aibou.Rhi.D3D12/Aibou.Rhi.D3D12.csproj" />
     <Project Path="src/graphics/Aibou.Rhi.WebGpu/Aibou.Rhi.WebGpu.csproj" />

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Aibou.Drawing.Software</AssemblyName>
+    <RootNamespace>Aibou.Drawing.Software</RootNamespace>
+    <IsAotCompatible>true</IsAotCompatible>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-all</AnalysisLevel>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\core\Aibou.Abstractions\Aibou.Abstractions.csproj" />
+    <ProjectReference Include="..\..\core\Aibou.Core\Aibou.Core.csproj" />
+    <ProjectReference Include="..\Aibou.Drawing\Aibou.Drawing.csproj" />
+    <ProjectReference Include="..\..\ui\Aibou.Surfaces\Aibou.Surfaces.csproj" />
+  </ItemGroup>
+</Project>

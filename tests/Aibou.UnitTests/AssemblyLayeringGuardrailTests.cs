@@ -42,6 +42,9 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.Rhi.D3D12"] = ["Aibou.Core", "Aibou.Rhi", "TerraFX.Interop.Windows"],
         ["Aibou.Rhi.WebGpu"] = ["Aibou.Core", "Aibou.Rhi"],
         ["Aibou.Rendering"] = ["Aibou.Content", "Aibou.Core", "Aibou.Rhi", "Aibou.Shaders", "Aibou.Shaders.Generator", "Aibou.Surfaces"],
+        ["Aibou.Drawing"] = ["Aibou.Abstractions", "Aibou.Core"],
+        ["Aibou.Drawing.Gpu"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.Drawing", "Aibou.Rhi", "Aibou.Shaders", "Aibou.Shaders.Generator", "Aibou.Surfaces"],
+        ["Aibou.Drawing.Software"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.Drawing", "Aibou.Surfaces"],
         ["Aibou.Shaders"] = [],
         ["Aibou.Vfx"] = ["Aibou.Abstractions", "Aibou.Animation", "Aibou.Core", "Aibou.Rhi", "Aibou.Shaders", "Aibou.Shaders.Generator"],
         ["Aibou.Animation"] = ["Aibou.Content", "Aibou.Core"],
@@ -156,6 +159,7 @@ public sealed class AssemblyLayeringGuardrailTests
         string[] forbiddenCategoriesForCoreAndGraphics = ["animation", "world", "audio", "net", "plugins", "platforms", "dev", "ui"];
         string[] forbiddenCategoriesForRendering = ["animation", "world", "audio", "net", "plugins", "dev"];
         string[] forbiddenCategoriesForVfx = ["world", "audio", "net", "plugins", "platforms", "dev", "ui"];
+        string[] forbiddenCategoriesForDrawingSurfaceAdapters = ["animation", "world", "audio", "net", "plugins", "dev"];
         foreach (var (project, category) in categories)
         {
             if (category is not ("core" or "graphics")) continue;
@@ -164,6 +168,7 @@ public sealed class AssemblyLayeringGuardrailTests
             {
                 "Aibou.Rendering" => forbiddenCategoriesForRendering,
                 "Aibou.Vfx" => forbiddenCategoriesForVfx,
+                "Aibou.Drawing.Gpu" or "Aibou.Drawing.Software" => forbiddenCategoriesForDrawingSurfaceAdapters,
                 _ => forbiddenCategoriesForCoreAndGraphics,
             };
             HashSet<string> closure = ComputeClosure(graph, project);

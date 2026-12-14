@@ -98,6 +98,11 @@ public class PixelSurface : ISurface
     public Span<byte> WriteRgba8Pixels() => _pixels;
 
     /// <summary>
+    /// Returns writable memory over the tightly packed RGBA8 pixel buffer. Call <see cref="MarkDirty(SurfaceDirtyRect)"/> after writing.
+    /// </summary>
+    public Memory<byte> WritableRgba8Memory => _pixels;
+
+    /// <summary>
     /// Resizes the backing pixel buffer, clearing its contents and marking the entire surface dirty.
     /// </summary>
     /// <param name="width">New width in pixels; must be positive.</param>

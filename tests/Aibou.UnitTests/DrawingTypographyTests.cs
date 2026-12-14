@@ -1,0 +1,388 @@
+using System.Buffers.Binary;
+using System.Numerics;
+using System.Text;
+using Aibou.Drawing;
+using Aibou.Drawing.Software;
+using Xunit;
+
+namespace Aibou.UnitTests;
+
+public sealed class DrawingTypographyTests
+{
+    [Fact]
+    public void BuiltinFaceShapesAndRendersPrintableText()
+    {
+        VectorBuiltinFontFace face = new();
+        Assert.True(face.TryGetGlyphId('A', out uint glyphId));
+        Assert.True(face.GetGlyphMetrics(glyphId, 20).Advance > 0);
+        DrawingPathBuilder builder = new();
+        Assert.True(face.TryGetGlyphOutline(glyphId, 20, builder));
+        Assert.NotEmpty(builder.Build().Verbs.ToArray());
+        Assert.All(Enumerable.Range(32, 95), codePoint => Assert.True(face.TryGetGlyphId(codePoint, out _)));
+        Assert.True(face.TryGetGlyphOutline('O', 20, builder));
+        Assert.Contains(DrawingPathVerb.CubicTo, builder.Build().Verbs.ToArray());
+
+        BasicDrawingTextShaper shaper = new();
+        DrawingTextStyle style = new(face, 16, DrawingColor.White);
+        DrawingGlyphRun run = shaper.Shape("Hello Aibou 123!".AsSpan(), style);
+        using SoftwareDrawingDevice device = new();
+        using SoftwareDrawingTarget target = (SoftwareDrawingTarget)device.CreateTarget(220, 48);
+        using (SoftwareDrawingCanvas canvas = device.BeginDraw(target))
+        {
+            canvas.Clear(DrawingColor.Transparent);
+            canvas.DrawGlyphRun(run, new Vector2(4, 28), DrawingBrush.Solid(DrawingColor.White));
+            canvas.DrawGlyphRun(run, new Vector2(4, 28), DrawingBrush.Solid(DrawingColor.White));
+        }
+        Assert.Contains(target.Image.Buffer.Span.ToArray(), static value => value != 0);
+        Assert.True(device.GlyphCache.CacheMisses > 0);
+        Assert.True(device.GlyphCache.CacheHits > 0);
+    }
+
+    [Fact]
+    public void TrueTypeFaceLoadsSyntheticFontAndExtractsAndRendersGlyphs()
+    {
+        using TrueTypeFontFace face = new(CreateMinimalFont());
+        Assert.Equal("Test Sans", face.FamilyName);
+        Assert.True(face.TryGetGlyphId('A', out uint glyphId));
+        Assert.Equal(1u, glyphId);
+        Assert.True(face.TryGetGlyphId(0x1f600, out uint supplementaryGlyphId));
+        Assert.Equal(1u, supplementaryGlyphId);
+        Assert.False(face.TryGetGlyphId('B', out _));
+        DrawingGlyphMetrics metrics = face.GetGlyphMetrics(glyphId, 20);
+        Assert.Equal(12, metrics.Advance, 3);
+        Assert.Equal(10, metrics.Bounds.Width, 3);
+        Assert.Equal(-1, face.GetKerning(glyphId, glyphId, 20), 3);
+        DrawingPathBuilder builder = new();
+        Assert.True(face.TryGetGlyphOutline(glyphId, 20, builder));
+        Assert.Contains(DrawingPathVerb.LineTo, builder.Build().Verbs.ToArray());
+        Assert.True(face.TryGetGlyphOutline(2, 20, builder));
+        Assert.Equal(2, builder.Build().Bounds.X, 3);
+
+        BasicDrawingTextShaper shaper = new();
+        DrawingGlyphRun run = shaper.Shape("A".AsSpan(), new DrawingTextStyle(face, 20, DrawingColor.White));
+        using SoftwareDrawingDevice device = new();
+        using SoftwareDrawingTarget target = (SoftwareDrawingTarget)device.CreateTarget(32, 32);
+        using (SoftwareDrawingCanvas canvas = device.BeginDraw(target))
+        {
+            canvas.Clear(DrawingColor.Transparent);
+            canvas.DrawGlyphRun(run, new Vector2(8, 24), DrawingBrush.Solid(DrawingColor.White));
+        }
+        Assert.Contains(target.Image.Buffer.Span.ToArray(), static value => value != 0);
+    }
+
+    [Fact]
+    public void TrueTypeFaceLoadsAnInstalledSystemFontWhenAvailable()
+    {
+        string? path = new[]
+        {
+            @"C:\Windows\Fonts\segoeui.ttf",
+            @"C:\Windows\Fonts\arial.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
+            "/Library/Fonts/Arial.ttf"
+        }.FirstOrDefault(File.Exists);
+        if (path is null) return;
+        using FileStream stream = File.OpenRead(path);
+        using TrueTypeFontFace face = new(stream);
+        Assert.True(face.TryGetGlyphId('A', out uint glyphId));
+        Assert.True(glyphId > 0);
+        Assert.True(face.TryGetGlyphOutline(glyphId, 18, new DrawingPathBuilder()));
+    }
+
+    [Fact]
+    public void ShaperMeasuresAlignmentWrappingAndFallbackResolution()
+    {
+        using TrueTypeFontFace primary = new(CreateMinimalFont());
+        VectorBuiltinFontFace fallback = new();
+        DrawingFontFallbackChain chain = new(primary, fallback);
+        Assert.True(chain.TryGetGlyphId('A', out uint primaryId));
+        Assert.Equal(1u, primaryId >> 24);
+        Assert.True(chain.TryGetGlyphId('B', out uint fallbackId));
+        Assert.Equal(2u, fallbackId >> 24);
+        Assert.Equal(fallback.GetGlyphMetrics('B', 10).Advance, chain.GetGlyphMetrics(fallbackId, 10).Advance);
+        DrawingPathBuilder fallbackOutline = new();
+        Assert.True(chain.TryGetGlyphOutline(fallbackId, 10, fallbackOutline));
+        Assert.NotEmpty(fallbackOutline.Build().Verbs.ToArray());
+
+        BasicDrawingTextShaper shaper = new();
+        DrawingTextStyle leftStyle = new(chain, 10, DrawingColor.White) { Alignment = DrawingTextAlignment.Left, MaxWidth = 30 };
+        DrawingTextStyle centerStyle = new(chain, 10, DrawingColor.White) { Alignment = DrawingTextAlignment.Center, MaxWidth = 30 };
+        DrawingTextStyle rightStyle = new(chain, 10, DrawingColor.White) { Alignment = DrawingTextAlignment.Right, MaxWidth = 30 };
+        DrawingGlyphRun left = shaper.Shape("AA".AsSpan(), leftStyle);
+        DrawingGlyphRun center = shaper.Shape("AA".AsSpan(), centerStyle);
+        DrawingGlyphRun right = shaper.Shape("AA".AsSpan(), rightStyle);
+        Assert.Equal(0, left.Glyphs.Span[0].Position.X);
+        Assert.True(center.Glyphs.Span[0].Position.X > left.Glyphs.Span[0].Position.X);
+        Assert.True(right.Glyphs.Span[0].Position.X > center.Glyphs.Span[0].Position.X);
+        Assert.Equal(5.5f, left.Glyphs.Span[1].Position.X, 3);
+        DrawingGlyphRun spacedHorizontal = shaper.Shape("AA".AsSpan(),
+            new DrawingTextStyle(chain, 10, DrawingColor.White) { LetterSpacing = 2 });
+        Assert.Equal(7.5f, spacedHorizontal.Glyphs.Span[1].Position.X, 3);
+        DrawingTextStyle spaced = new(chain, 10, DrawingColor.White)
+        {
+            LetterSpacing = 2,
+            LineHeight = 24,
+            MaxWidth = 100
+        };
+        DrawingGlyphRun spacedRun = shaper.Shape("A\nA".AsSpan(), spaced);
+        Assert.Equal(24, spacedRun.Glyphs.Span[1].Position.Y, 3);
+
+        DrawingTextMetrics measured = shaper.Measure("A A A".AsSpan(), leftStyle, maxWidth: 12);
+        Assert.True(measured.LineCount > 1);
+        Assert.True(measured.Width > 0);
+        Assert.True(measured.Height > 0);
+        Assert.True(measured.Baseline > 0);
+        Assert.Equal(2, shaper.Shape("A😀".AsSpan(), leftStyle).Glyphs.Length);
+    }
+
+    [Fact]
+    public void ShaperDoesNotWrapAnOverflowingSpaceOntoItsOwnLine()
+    {
+        VectorBuiltinFontFace face = new();
+        BasicDrawingTextShaper shaper = new();
+        DrawingTextMetrics measured = shaper.Measure("hello world".AsSpan(),
+            new DrawingTextStyle(face, 1000, DrawingColor.White), maxWidth: 3300);
+
+        Assert.Equal(2, measured.LineCount);
+    }
+
+    [Fact]
+    public void NestedFallbackChainsResolveGlyphMetricsAndOutlines()
+    {
+        using TrueTypeFontFace primary = new(CreateMinimalFont());
+        VectorBuiltinFontFace fallback = new();
+        DrawingFontFallbackChain nested = new(new DrawingFontFallbackChain(primary, fallback));
+
+        Assert.Equal(2, nested.FaceCount);
+        Assert.True(nested.TryGetGlyphId('B', out uint glyphId));
+        Assert.Equal(2u, glyphId >> 24);
+        Assert.Equal(fallback.GetGlyphMetrics('B', 10).Advance, nested.GetGlyphMetrics(glyphId, 10).Advance);
+        DrawingPathBuilder builder = new();
+        Assert.True(nested.TryGetGlyphOutline(glyphId, 10, builder));
+        Assert.NotEmpty(builder.Build().Verbs.ToArray());
+    }
+
+    [Fact]
+    public void GlyphCacheReportsHitsMissesCoverageAndEvictsLeastRecentlyUsed()
+    {
+        VectorBuiltinFontFace face = new();
+        using DrawingGlyphCache cache = new(1);
+        int creates = 0;
+        DrawingPath? Create(float quantizedSize)
+        {
+            creates++;
+            DrawingPathBuilder builder = new();
+            face.TryGetGlyphOutline('A', quantizedSize, builder);
+            return builder.Build();
+        }
+        DrawingPath? first = cache.GetOrCreateOutline(face, 'A', 12, Create);
+        Assert.Same(first, cache.GetOrCreateOutline(face, 'A', 12, Create));
+        Assert.Equal(1, creates);
+        Assert.Equal(1, cache.CacheMisses);
+        Assert.Equal(1, cache.CacheHits);
+        cache.StoreCoverage(face, 'A', 12, [1, 2, 3]);
+        Span<byte> coverage = stackalloc byte[3];
+        Assert.True(cache.TryGetCoverage(face, 'A', 12, coverage, out int written));
+        Assert.Equal(3, written);
+        Assert.Equal(new byte[] { 1, 2, 3 }, coverage.ToArray());
+        int meshCreations = 0;
+        DrawingMesh2D? mesh = cache.GetOrCreateMesh(face, 'A', 12, () =>
+        {
+            meshCreations++;
+            return DrawingPathTessellator.TessellateFill(first!);
+        });
+        Assert.Same(mesh, cache.GetOrCreateMesh(face, 'A', 12, () => throw new InvalidOperationException()));
+        Assert.Equal(1, meshCreations);
+        cache.GetOrCreateOutline(face, 'B', 12, Create);
+        Assert.Equal(1, cache.Count);
+        Assert.False(cache.TryGetOutline(face, 'A', 12, out _));
+        cache.Clear();
+        Assert.Equal(0, cache.Count);
+        Assert.Equal(0, cache.CacheHits);
+        Assert.Equal(0, cache.CacheMisses);
+    }
+
+    private static byte[] CreateMinimalFont()
+    {
+        Dictionary<string, byte[]> tables = new(StringComparer.Ordinal)
+        {
+            ["cmap"] = CreateCmap(),
+            ["glyf"] = CreateGlyphData(),
+            ["head"] = CreateHead(),
+            ["hhea"] = CreateHhea(),
+            ["hmtx"] = CreateHmtx(),
+            ["kern"] = CreateKern(),
+            ["loca"] = CreateLoca(),
+            ["maxp"] = CreateMaxp(),
+            ["name"] = CreateName()
+        };
+        string[] names = tables.Keys.Order(StringComparer.Ordinal).ToArray();
+        int tableStart = 12 + names.Length * 16;
+        int total = tableStart;
+        foreach (string name in names) total = Align4(total + tables[name].Length);
+        byte[] font = new byte[total];
+        WriteU32(font, 0, 0x00010000);
+        WriteU16(font, 4, (ushort)names.Length);
+        int offset = tableStart;
+        for (int i = 0; i < names.Length; i++)
+        {
+            string name = names[i];
+            byte[] data = tables[name];
+            int record = 12 + i * 16;
+            WriteU32(font, record, Tag(name));
+            WriteU32(font, record + 8, (uint)offset);
+            WriteU32(font, record + 12, (uint)data.Length);
+            data.CopyTo(font, offset);
+            offset = Align4(offset + data.Length);
+        }
+        return font;
+    }
+
+    private static byte[] CreateHead()
+    {
+        byte[] data = new byte[54];
+        WriteU32(data, 0, 0x00010000);
+        WriteU32(data, 12, 0x5f0f3cf5);
+        WriteU16(data, 18, 1000);
+        WriteU16(data, 36, 0);
+        WriteU16(data, 38, 0);
+        WriteU16(data, 40, 600);
+        WriteU16(data, 42, 700);
+        WriteU16(data, 50, 1);
+        return data;
+    }
+
+    private static byte[] CreateHhea()
+    {
+        byte[] data = new byte[36];
+        WriteU32(data, 0, 0x00010000);
+        WriteU16(data, 4, 800);
+        WriteU16(data, 6, unchecked((ushort)-200));
+        WriteU16(data, 8, 200);
+        WriteU16(data, 34, 3);
+        return data;
+    }
+
+    private static byte[] CreateMaxp()
+    {
+        byte[] data = new byte[6];
+        WriteU32(data, 0, 0x00010000);
+        WriteU16(data, 4, 3);
+        return data;
+    }
+
+    private static byte[] CreateHmtx()
+    {
+        byte[] data = new byte[12];
+        WriteU16(data, 0, 500);
+        WriteU16(data, 4, 600);
+        WriteU16(data, 8, 600);
+        return data;
+    }
+
+    private static byte[] CreateLoca()
+    {
+        byte[] data = new byte[16];
+        WriteU32(data, 8, 34);
+        WriteU32(data, 12, 52);
+        return data;
+    }
+
+    private static byte[] CreateGlyphData()
+    {
+        byte[] data = new byte[52];
+        WriteU16(data, 0, 1);
+        WriteU16(data, 2, 0);
+        WriteU16(data, 4, 0);
+        WriteU16(data, 6, 500);
+        WriteU16(data, 8, 700);
+        WriteU16(data, 10, 3);
+        WriteU16(data, 12, 0);
+        data[14] = data[15] = data[16] = data[17] = 1;
+        WriteI16(data, 18, 0);
+        WriteI16(data, 20, 500);
+        WriteI16(data, 22, 0);
+        WriteI16(data, 24, -500);
+        WriteI16(data, 26, 0);
+        WriteI16(data, 28, 0);
+        WriteI16(data, 30, 700);
+        WriteI16(data, 32, 0);
+        WriteU16(data, 34, unchecked((ushort)-1));
+        WriteU16(data, 36, 100);
+        WriteU16(data, 38, 0);
+        WriteU16(data, 40, 600);
+        WriteU16(data, 42, 700);
+        WriteU16(data, 44, 3);
+        WriteU16(data, 46, 1);
+        WriteI16(data, 48, 100);
+        WriteI16(data, 50, 0);
+        return data;
+    }
+
+    private static byte[] CreateCmap()
+    {
+        byte[] data = new byte[80];
+        WriteU16(data, 2, 2);
+        WriteU16(data, 4, 3);
+        WriteU16(data, 6, 1);
+        WriteU32(data, 8, 20);
+        WriteU16(data, 12, 3);
+        WriteU16(data, 14, 10);
+        WriteU32(data, 16, 52);
+        WriteU16(data, 20, 4);
+        WriteU16(data, 22, 32);
+        WriteU16(data, 26, 4);
+        WriteU16(data, 28, 4);
+        WriteU16(data, 30, 1);
+        WriteU16(data, 32, 0);
+        WriteU16(data, 34, 65);
+        WriteU16(data, 36, 0xffff);
+        WriteU16(data, 40, 65);
+        WriteU16(data, 42, 0xffff);
+        WriteU16(data, 44, unchecked((ushort)-64));
+        WriteU16(data, 46, 1);
+        WriteU16(data, 52, 12);
+        WriteU32(data, 56, 28);
+        WriteU32(data, 64, 1);
+        WriteU32(data, 68, 0x1f600);
+        WriteU32(data, 72, 0x1f600);
+        WriteU32(data, 76, 1);
+        return data;
+    }
+
+    private static byte[] CreateKern()
+    {
+        byte[] data = new byte[24];
+        WriteU16(data, 2, 1);
+        WriteU16(data, 6, 20);
+        WriteU16(data, 8, 1);
+        WriteU16(data, 10, 1);
+        WriteU16(data, 12, 6);
+        WriteU32(data, 18, 0x00010001);
+        WriteI16(data, 22, -50);
+        return data;
+    }
+
+    private static byte[] CreateName()
+    {
+        byte[] family = Encoding.BigEndianUnicode.GetBytes("Test Sans");
+        byte[] data = new byte[18 + family.Length];
+        WriteU16(data, 2, 1);
+        WriteU16(data, 4, 18);
+        WriteU16(data, 6, 3);
+        WriteU16(data, 8, 1);
+        WriteU16(data, 10, 0x0409);
+        WriteU16(data, 12, 1);
+        WriteU16(data, 14, (ushort)family.Length);
+        WriteU16(data, 16, 0);
+        family.CopyTo(data, 18);
+        return data;
+    }
+
+    private static uint Tag(string name) =>
+        ((uint)name[0] << 24) | ((uint)name[1] << 16) | ((uint)name[2] << 8) | name[3];
+    private static int Align4(int value) => (value + 3) & ~3;
+    private static void WriteU16(Span<byte> data, int offset, ushort value) => BinaryPrimitives.WriteUInt16BigEndian(data.Slice(offset, 2), value);
+    private static void WriteI16(Span<byte> data, int offset, short value) => BinaryPrimitives.WriteInt16BigEndian(data.Slice(offset, 2), value);
+    private static void WriteU32(Span<byte> data, int offset, uint value) => BinaryPrimitives.WriteUInt32BigEndian(data.Slice(offset, 4), value);
+}

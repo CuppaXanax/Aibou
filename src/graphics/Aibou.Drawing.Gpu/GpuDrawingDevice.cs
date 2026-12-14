@@ -1,0 +1,239 @@
+using System.Runtime.CompilerServices;
+using Aibou.Core.Math;
+using Aibou.Rhi;
+using Aibou.Shaders;
+
+namespace Aibou.Drawing.Gpu;
+
+/// <summary>First-party GPU drawing device using the RHI and generated shader modules.</summary>
+public sealed class GpuDrawingDevice : IDrawingDevice
+{
+    internal const int MaximumVertices = 65536;
+    internal const int MaximumIndices = 98304;
+    private readonly IShaderCompiler _compiler;
+    private readonly Dictionary<(RhiFormat Format, DrawingBlendMode Mode), RhiPipelineHandle> _pipelines = [];
+    private readonly byte[] _vertexBytecode;
+    private readonly byte[] _pixelBytecode;
+    private readonly DrawingQuadVertex[] _vertices = new DrawingQuadVertex[MaximumVertices];
+    private readonly uint[] _indices = new uint[MaximumIndices];
+    private readonly RhiBufferHandle[] _vertexBuffers = new RhiBufferHandle[3];
+    private readonly RhiBufferHandle[] _indexBuffers = new RhiBufferHandle[3];
+    private int _nextUploadSlot;
+    private bool _disposed;
+
+    /// <summary>Creates a GPU drawing device and compiles its fill shader.</summary>
+    public GpuDrawingDevice(IRhiDevice device, IShaderCompiler compiler)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(compiler);
+        Device = device;
+        _compiler = compiler;
+        int artifactIndex = device.BackendName.Contains("Web", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+        if (!DrawingShaders.TryGetArtifact(DrawingShaders.Fill, (ShaderLanguage)artifactIndex, out GeneratedShaderArtifact? artifact))
+            throw new InvalidOperationException("The generated drawing shader artifact is unavailable.");
+        _vertexBytecode = compiler.Compile(new ShaderCompileRequest(
+            "AibouDrawingFillVS", artifact!.Source, "FillVS", ShaderStage.Vertex)).Bytecode;
+        _pixelBytecode = compiler.Compile(new ShaderCompileRequest(
+            "AibouDrawingFillPS", artifact!.Source, "FillPS", ShaderStage.Pixel)).Bytecode;
+        try
+        {
+            for (int i = 0; i < _vertexBuffers.Length; i++)
+            {
+                _vertexBuffers[i] = CreateVertexBuffer();
+                _indexBuffers[i] = CreateIndexBuffer();
+            }
+        }
+        catch
+        {
+            foreach (RhiBufferHandle buffer in _vertexBuffers)
+                if (buffer.IsValid) Device.DestroyBuffer(buffer);
+            foreach (RhiBufferHandle buffer in _indexBuffers)
+                if (buffer.IsValid) Device.DestroyBuffer(buffer);
+            throw;
+        }
+    }
+
+    /// <summary>Gets the underlying RHI device.</summary>
+    public IRhiDevice Device { get; }
+
+    /// <summary>Gets or sets the optional display-list path geometry cache used during replay.</summary>
+    public DrawingDisplayListCache? DisplayListCache { get; set; }
+    /// <summary>Gets the bounded glyph-outline cache used during text drawing.</summary>
+    public DrawingGlyphCache GlyphCache { get; } = new();
+
+    /// <inheritdoc />
+    public IDrawingTarget CreateTarget(int width, int height, DrawingPixelFormat format = DrawingPixelFormat.Rgba8Unorm,
+        DrawingAlphaMode alphaMode = DrawingAlphaMode.Premultiplied)
+    {
+        ThrowIfDisposed();
+        ValidateSize(width, height);
+        RhiTextureHandle texture = Device.CreateTexture(new RhiTextureDesc(
+            (uint)width, (uint)height, ToRhiFormat(format),
+            RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource | RhiTextureUsage.CopySrc,
+            DebugName: "DrawingTarget"));
+        return new GpuDrawingTarget(this, texture, width, height, true, format, alphaMode);
+    }
+
+    /// <summary>Wraps a compatible externally-owned render texture.</summary>
+    public GpuDrawingTarget WrapTexture(RhiTextureHandle texture, int width, int height,
+        DrawingPixelFormat format = DrawingPixelFormat.Rgba8Unorm,
+        DrawingAlphaMode alphaMode = DrawingAlphaMode.Premultiplied)
+    {
+        ThrowIfDisposed();
+        ValidateSize(width, height);
+        if (!texture.IsValid) throw new ArgumentException("A valid texture handle is required.", nameof(texture));
+        return new GpuDrawingTarget(this, texture, width, height, false, format, alphaMode);
+    }
+
+    /// <inheritdoc />
+    public IDrawingImage CreateImage(int width, int height, DrawingPixelFormat format, DrawingAlphaMode alphaMode,
+        ReadOnlySpan<byte> pixels = default, int rowStrideBytes = 0)
+    {
+        ThrowIfDisposed();
+        ValidateSize(width, height);
+        int bytesPerPixel = format == DrawingPixelFormat.A8Unorm ? 1 : 4;
+        int tightStride = checked(width * bytesPerPixel);
+        if (rowStrideBytes == 0) rowStrideBytes = tightStride;
+        ArgumentOutOfRangeException.ThrowIfLessThan(rowStrideBytes, tightStride);
+        if (!pixels.IsEmpty && pixels.Length < checked(rowStrideBytes * height))
+            throw new ArgumentException("Pixel data is shorter than the requested dimensions and row stride.", nameof(pixels));
+
+        RhiTextureHandle texture = Device.CreateTexture(new RhiTextureDesc(
+            (uint)width, (uint)height, ToRhiFormat(format),
+            RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst,
+            DebugName: "DrawingImage"));
+        GpuDrawingImage image = new(Device, texture, width, height, true, format, alphaMode);
+        if (!pixels.IsEmpty)
+        {
+            if (alphaMode == DrawingAlphaMode.Premultiplied || bytesPerPixel == 1)
+                Device.UploadTextureRegion2D(texture, pixels, 0, 0, (uint)width, (uint)height, (uint)rowStrideBytes);
+            else
+            {
+                byte[] premultiplied = new byte[checked(tightStride * height)];
+                for (int y = 0; y < height; y++)
+                {
+                    ReadOnlySpan<byte> sourceRow = pixels.Slice(y * rowStrideBytes, tightStride);
+                    Span<byte> destinationRow = premultiplied.AsSpan(y * tightStride, tightStride);
+                    for (int x = 0; x < width; x++)
+                    {
+                        int offset = x * 4;
+                        byte alpha = sourceRow[offset + 3];
+                        destinationRow[offset] = (byte)((sourceRow[offset] * alpha + 127) / 255);
+                        destinationRow[offset + 1] = (byte)((sourceRow[offset + 1] * alpha + 127) / 255);
+                        destinationRow[offset + 2] = (byte)((sourceRow[offset + 2] * alpha + 127) / 255);
+                        destinationRow[offset + 3] = alpha;
+                    }
+                }
+                Device.UploadTextureRegion2D(texture, premultiplied, 0, 0, (uint)width, (uint)height, (uint)tightStride);
+            }
+        }
+        return image;
+    }
+
+    /// <summary>Begins drawing with a command list owned and submitted by the canvas.</summary>
+    public GpuDrawingCanvas BeginDraw(IDrawingTarget target)
+    {
+        ThrowIfDisposed();
+        GpuDrawingTarget gpuTarget = RequireTarget(target);
+        return new GpuDrawingCanvas(this, gpuTarget, Device.AcquireCommandList(RhiQueueType.Graphics), true);
+    }
+
+    /// <summary>Begins drawing into a caller-owned command list without submitting it.</summary>
+    public GpuDrawingCanvas BeginDraw(IDrawingTarget target, IRhiCommandList externalCommandList)
+    {
+        ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(externalCommandList);
+        if (externalCommandList.QueueType != RhiQueueType.Graphics)
+            throw new ArgumentException("A graphics command list is required.", nameof(externalCommandList));
+        return new GpuDrawingCanvas(this, RequireTarget(target), externalCommandList, false);
+    }
+
+    private RhiBufferHandle CreateVertexBuffer() =>
+        Device.CreateBuffer(new RhiBufferDesc((ulong)MaximumVertices * (uint)Unsafe.SizeOf<DrawingQuadVertex>(),
+            RhiBufferUsage.Vertex, RhiHeapType.Upload, DebugName: "DrawingVertices"));
+
+    private RhiBufferHandle CreateIndexBuffer() =>
+        Device.CreateBuffer(new RhiBufferDesc((ulong)MaximumIndices * sizeof(uint),
+            RhiBufferUsage.Index, RhiHeapType.Upload, DebugName: "DrawingIndices"));
+
+    internal (DrawingQuadVertex[] Vertices, uint[] Indices, RhiBufferHandle VertexBuffer, RhiBufferHandle IndexBuffer)
+        AcquireUploadBuffers()
+    {
+        int slot = _nextUploadSlot;
+        _nextUploadSlot = (_nextUploadSlot + 1) % _vertexBuffers.Length;
+        return (_vertices, _indices, _vertexBuffers[slot], _indexBuffers[slot]);
+    }
+
+    internal RhiPipelineHandle GetPipeline(RhiFormat format, DrawingBlendMode mode)
+    {
+        var key = (format, mode);
+        if (_pipelines.TryGetValue(key, out RhiPipelineHandle cached) && cached.IsValid) return cached;
+
+        RhiBlendDesc blend = mode switch
+        {
+            DrawingBlendMode.Source => RhiBlendDesc.Opaque,
+            DrawingBlendMode.Additive => RhiBlendDesc.Additive,
+            DrawingBlendMode.Multiply => RhiBlendDesc.Multiply,
+            _ => RhiBlendDesc.PremultipliedAlpha
+        };
+        RhiPipelineHandle pipeline = Device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        {
+            VertexShaderBytecode = _vertexBytecode,
+            PixelShaderBytecode = _pixelBytecode,
+            VertexLayout =
+            [
+                new RhiVertexElement("POSITION", 0, RhiVertexFormat.Float2, 0),
+                new RhiVertexElement("TEXCOORD", 0, RhiVertexFormat.Float2, 8),
+                new RhiVertexElement("COLOR", 0, RhiVertexFormat.Float4, 16)
+            ],
+            VertexStrideBytes = (uint)Unsafe.SizeOf<DrawingQuadVertex>(),
+            ColorTargetFormats = [format],
+            DepthTargetFormat = RhiFormat.Unknown,
+            CullMode = RhiCullMode.None,
+            BlendState = blend,
+            DepthMode = RhiDepthMode.Disabled,
+            Stencil = RhiStencilDesc.Disabled,
+            RootConstant32BitCount = 40,
+            BindingModel = RhiBindingModel.Auto,
+            VertexEntryPoint = "FillVS",
+            PixelEntryPoint = "FillPS",
+            DebugName = "DrawingFill"
+        });
+        _pipelines[key] = pipeline;
+        return pipeline;
+    }
+
+    internal static RhiFormat ToRhiFormat(DrawingPixelFormat format) => format switch
+    {
+        DrawingPixelFormat.Rgba8UnormSrgb => RhiFormat.R8G8B8A8_UNorm_Srgb,
+        DrawingPixelFormat.Bgra8Unorm => RhiFormat.B8G8R8A8_UNorm,
+        DrawingPixelFormat.A8Unorm => RhiFormat.R8_UNorm,
+        _ => RhiFormat.R8G8B8A8_UNorm
+    };
+
+    internal static GpuDrawingTarget RequireTarget(IDrawingTarget target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        return target as GpuDrawingTarget ?? throw new ArgumentException("The target must be backed by this GPU drawing device.", nameof(target));
+    }
+
+    private static void ValidateSize(int width, int height)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+    }
+
+    private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        GlyphCache.Dispose();
+        foreach (RhiPipelineHandle pipeline in _pipelines.Values) Device.DestroyPipeline(pipeline);
+        _pipelines.Clear();
+        foreach (RhiBufferHandle buffer in _vertexBuffers) Device.DestroyBuffer(buffer);
+        foreach (RhiBufferHandle buffer in _indexBuffers) Device.DestroyBuffer(buffer);
+    }
+}

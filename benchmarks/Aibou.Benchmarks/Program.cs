@@ -17,6 +17,11 @@ public static class Program
             VfxBenchmarkRunner.Run();
             return;
         }
+        if (args.Contains("--drawing"))
+        {
+            DrawingBenchmarkRunner.Run();
+            return;
+        }
         if (args.Contains("--math"))
         {
             MathBenchmarkRunner.Run();

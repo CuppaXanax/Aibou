@@ -4,7 +4,7 @@ using Aibou.Surfaces;
 namespace Aibou.Rendering;
 
 /// <summary>
-/// Synchronizes dirty pixel regions of <see cref="ISurface"/> instances onto GPU textures via <see cref="IRhiDevice"/>.
+/// Synchronizes CPU-backed surface pixels onto GPU textures and directly exposes textures from GPU-backed surfaces.
 /// </summary>
 public sealed class SurfaceGpuUploader : IDisposable
 {
@@ -49,6 +49,18 @@ public sealed class SurfaceGpuUploader : IDisposable
         if (width <= 0 || height <= 0)
         {
             throw new ArgumentOutOfRangeException(nameof(surface), "Surface dimensions must be positive.");
+        }
+
+        if (surface is IGpuSurface { HasGpuTexture: true } gpuSurface)
+        {
+            if (gpuSurface.GpuTextureId == 0)
+            {
+                throw new ArgumentException("A GPU-backed surface must expose a valid texture identifier.", nameof(surface));
+            }
+
+            Release(id);
+            _ = gpuSurface.TryConsumeDirtyRect(out _);
+            return new RhiTextureHandle(gpuSurface.GpuTextureId);
         }
 
         bool recreated = false;

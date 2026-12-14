@@ -1,0 +1,84 @@
+#nullable enable
+Aibou.Drawing.Software.SoftwareDrawingDevice
+Aibou.Drawing.Software.SoftwareDrawingDevice.SoftwareDrawingDevice() -> void
+Aibou.Drawing.Software.SoftwareDrawingDevice.BeginDraw(Aibou.Drawing.IDrawingTarget! target) -> Aibou.Drawing.Software.SoftwareDrawingCanvas!
+Aibou.Drawing.Software.SoftwareDrawingDevice.CreateImage(int width, int height, Aibou.Drawing.DrawingPixelFormat format, Aibou.Drawing.DrawingAlphaMode alphaMode, System.ReadOnlySpan<byte> pixels = default(System.ReadOnlySpan<byte>), int rowStrideBytes = 0) -> Aibou.Drawing.IDrawingImage!
+Aibou.Drawing.Software.SoftwareDrawingDevice.CreateTarget(int width, int height, Aibou.Drawing.DrawingPixelFormat format = Aibou.Drawing.DrawingPixelFormat.Rgba8Unorm, Aibou.Drawing.DrawingAlphaMode alphaMode = Aibou.Drawing.DrawingAlphaMode.Premultiplied) -> Aibou.Drawing.IDrawingTarget!
+Aibou.Drawing.Software.SoftwareDrawingDevice.CreateTargetFromBuffer(System.Memory<byte> buffer, int width, int height, int rowStrideBytes, Aibou.Drawing.DrawingPixelFormat format = Aibou.Drawing.DrawingPixelFormat.Rgba8Unorm, Aibou.Drawing.DrawingAlphaMode alphaMode = Aibou.Drawing.DrawingAlphaMode.Premultiplied) -> Aibou.Drawing.Software.SoftwareDrawingTarget!
+Aibou.Drawing.Software.SoftwareDrawingDevice.DisplayListCache.get -> Aibou.Drawing.DrawingDisplayListCache?
+Aibou.Drawing.Software.SoftwareDrawingDevice.DisplayListCache.set -> void
+Aibou.Drawing.Software.SoftwareDrawingDevice.GlyphCache.get -> Aibou.Drawing.DrawingGlyphCache!
+Aibou.Drawing.Software.SoftwareDrawingDevice.Dispose() -> void
+Aibou.Drawing.Software.SoftwareDrawingImage
+Aibou.Drawing.Software.SoftwareDrawingImage.AlphaMode.get -> Aibou.Drawing.DrawingAlphaMode
+Aibou.Drawing.Software.SoftwareDrawingImage.Buffer.get -> System.Memory<byte>
+Aibou.Drawing.Software.SoftwareDrawingImage.Dispose() -> void
+Aibou.Drawing.Software.SoftwareDrawingImage.Height.get -> int
+Aibou.Drawing.Software.SoftwareDrawingImage.IsDisposed.get -> bool
+Aibou.Drawing.Software.SoftwareDrawingImage.PixelFormat.get -> Aibou.Drawing.DrawingPixelFormat
+Aibou.Drawing.Software.SoftwareDrawingImage.RowStrideBytes.get -> int
+Aibou.Drawing.Software.SoftwareDrawingImage.SoftwareDrawingImage(int width, int height, Aibou.Drawing.DrawingPixelFormat format = Aibou.Drawing.DrawingPixelFormat.Rgba8Unorm, Aibou.Drawing.DrawingAlphaMode alphaMode = Aibou.Drawing.DrawingAlphaMode.Premultiplied) -> void
+Aibou.Drawing.Software.SoftwareDrawingImage.SoftwareDrawingImage(System.Memory<byte> buffer, int width, int height, int rowStrideBytes, Aibou.Drawing.DrawingPixelFormat format = Aibou.Drawing.DrawingPixelFormat.Rgba8Unorm, Aibou.Drawing.DrawingAlphaMode alphaMode = Aibou.Drawing.DrawingAlphaMode.Premultiplied) -> void
+Aibou.Drawing.Software.SoftwareDrawingImage.UpdateRegion(Aibou.Drawing.DrawingRect region, System.ReadOnlySpan<byte> pixels, int rowStrideBytes, Aibou.Drawing.DrawingPixelFormat sourceFormat, Aibou.Drawing.DrawingAlphaMode sourceAlphaMode) -> void
+Aibou.Drawing.Software.SoftwareDrawingImage.Width.get -> int
+Aibou.Drawing.Software.SoftwareDrawingImage.Blit(Aibou.Drawing.Software.SoftwareDrawingImage! source, Aibou.Drawing.DrawingRect sourceRegion, int destinationX, int destinationY) -> void
+Aibou.Drawing.Software.SoftwareDrawingTarget
+Aibou.Drawing.Software.SoftwareDrawingTarget.AlphaMode.get -> Aibou.Drawing.DrawingAlphaMode
+Aibou.Drawing.Software.SoftwareDrawingTarget.Capabilities.get -> Aibou.Drawing.DrawingTargetCapabilities
+Aibou.Drawing.Software.SoftwareDrawingTarget.ConsumeDirtyBounds() -> Aibou.Drawing.DrawingRect?
+Aibou.Drawing.Software.SoftwareDrawingTarget.CreateCanvas() -> Aibou.Drawing.IDrawingCanvas!
+Aibou.Drawing.Software.SoftwareDrawingTarget.DirtyBounds.get -> Aibou.Drawing.DrawingRect?
+Aibou.Drawing.Software.SoftwareDrawingTarget.Dispose() -> void
+Aibou.Drawing.Software.SoftwareDrawingTarget.Height.get -> int
+Aibou.Drawing.Software.SoftwareDrawingTarget.Image.get -> Aibou.Drawing.Software.SoftwareDrawingImage!
+Aibou.Drawing.Software.SoftwareDrawingTarget.PixelFormat.get -> Aibou.Drawing.DrawingPixelFormat
+Aibou.Drawing.Software.SoftwareDrawingTarget.SoftwareDrawingTarget(Aibou.Drawing.Software.SoftwareDrawingImage! image) -> void
+Aibou.Drawing.Software.SoftwareDrawingTarget.TryReadPixels(System.Span<byte> destination, int rowStrideBytes) -> bool
+Aibou.Drawing.Software.SoftwareDrawingTarget.UpdateRegion(Aibou.Drawing.DrawingRect region, System.ReadOnlySpan<byte> pixels, int rowStrideBytes, Aibou.Drawing.DrawingPixelFormat sourceFormat, Aibou.Drawing.DrawingAlphaMode sourceAlphaMode) -> void
+Aibou.Drawing.Software.SoftwareDrawingTarget.Width.get -> int
+Aibou.Drawing.Software.SoftwareDrawingCanvas
+Aibou.Drawing.Software.SoftwareDrawingCanvas.AntialiasMode.get -> Aibou.Drawing.DrawingAntialiasMode
+Aibou.Drawing.Software.SoftwareDrawingCanvas.AntialiasMode.set -> void
+Aibou.Drawing.Software.SoftwareDrawingCanvas.BlendMode.get -> Aibou.Drawing.DrawingBlendMode
+Aibou.Drawing.Software.SoftwareDrawingCanvas.BlendMode.set -> void
+Aibou.Drawing.Software.SoftwareDrawingCanvas.Clear(Aibou.Drawing.DrawingColor color) -> void
+Aibou.Drawing.Software.SoftwareDrawingCanvas.ClipPath(Aibou.Drawing.DrawingPath! path) -> void
+Aibou.Drawing.Software.SoftwareDrawingCanvas.ClipRect(Aibou.Drawing.DrawingRect rect) -> void
+Aibou.Drawing.Software.SoftwareDrawingCanvas.Dispose() -> void
+Aibou.Drawing.Software.SoftwareDrawingCanvas.DrawDisplayList(Aibou.Drawing.DrawingDisplayList! displayList) -> void
+Aibou.Drawing.Software.SoftwareDrawingCanvas.DrawGlyphRun(Aibou.Drawing.DrawingGlyphRun! glyphRun, System.Numerics.Vector2 origin, Aibou.Drawing.DrawingBrush! brush) -> void
+Aibou.Drawing.Software.SoftwareDrawingCanvas.DrawImage(Aibou.Drawing.IDrawingImage! image, Aibou.Drawing.DrawingRect source, Aibou.Drawing.DrawingRect destination, float opacity = 1) -> void
+Aibou.Drawing.Software.SoftwareDrawingCanvas.DrawLine(System.Numerics.Vector2 start, System.Numerics.Vector2 end, Aibou.Drawing.DrawingBrush! brush, in Aibou.Drawing.DrawingStrokeStyle! style) -> void
+Aibou.Drawing.Software.SoftwareDrawingCanvas.FillEllipse(Aibou.Drawing.DrawingEllipse ellipse, Aibou.Drawing.DrawingBrush! brush) -> void
+Aibou.Drawing.Software.SoftwareDrawingCanvas.FillPath(Aibou.Drawing.DrawingPath! path, Aibou.Drawing.DrawingBrush! brush) -> void
+Aibou.Drawing.Software.SoftwareDrawingCanvas.FillPath(Aibou.Drawing.DrawingPath! path, Aibou.Drawing.DrawingBrush! brush, Aibou.Drawing.DrawingMesh2D? preTessellatedMesh) -> void
+Aibou.Drawing.Software.SoftwareDrawingCanvas.FillRect(Aibou.Drawing.DrawingRect rect, Aibou.Drawing.DrawingBrush! brush) -> void
+Aibou.Drawing.Software.SoftwareDrawingCanvas.FillRoundedRect(Aibou.Drawing.DrawingRoundedRect rect, Aibou.Drawing.DrawingBrush! brush) -> void
+Aibou.Drawing.Software.SoftwareDrawingCanvas.Opacity.get -> float
+Aibou.Drawing.Software.SoftwareDrawingCanvas.Opacity.set -> void
+Aibou.Drawing.Software.SoftwareDrawingCanvas.PopLayer() -> void
+Aibou.Drawing.Software.SoftwareDrawingCanvas.PushLayer(in Aibou.Drawing.DrawingLayerDesc description) -> void
+Aibou.Drawing.Software.SoftwareDrawingCanvas.Restore() -> void
+Aibou.Drawing.Software.SoftwareDrawingCanvas.Rotate(float radians) -> void
+Aibou.Drawing.Software.SoftwareDrawingCanvas.SamplingMode.get -> Aibou.Drawing.DrawingSamplingMode
+Aibou.Drawing.Software.SoftwareDrawingCanvas.SamplingMode.set -> void
+Aibou.Drawing.Software.SoftwareDrawingCanvas.Save() -> void
+Aibou.Drawing.Software.SoftwareDrawingCanvas.Scale(float x, float y) -> void
+Aibou.Drawing.Software.SoftwareDrawingCanvas.SetTransform(System.Numerics.Matrix3x2 transform) -> void
+Aibou.Drawing.Software.SoftwareDrawingCanvas.Skew(float xRadians, float yRadians) -> void
+Aibou.Drawing.Software.SoftwareDrawingCanvas.StrokeEllipse(Aibou.Drawing.DrawingEllipse ellipse, Aibou.Drawing.DrawingBrush! brush, in Aibou.Drawing.DrawingStrokeStyle! style) -> void
+Aibou.Drawing.Software.SoftwareDrawingCanvas.StrokePath(Aibou.Drawing.DrawingPath! path, Aibou.Drawing.DrawingBrush! brush, in Aibou.Drawing.DrawingStrokeStyle! style) -> void
+Aibou.Drawing.Software.SoftwareDrawingCanvas.StrokePath(Aibou.Drawing.DrawingPath! path, Aibou.Drawing.DrawingBrush! brush, in Aibou.Drawing.DrawingStrokeStyle! style, Aibou.Drawing.DrawingMesh2D? preTessellatedMesh) -> void
+Aibou.Drawing.Software.SoftwareDrawingCanvas.StrokeRect(Aibou.Drawing.DrawingRect rect, Aibou.Drawing.DrawingBrush! brush, in Aibou.Drawing.DrawingStrokeStyle! style) -> void
+Aibou.Drawing.Software.SoftwareDrawingCanvas.StrokeRoundedRect(Aibou.Drawing.DrawingRoundedRect rect, Aibou.Drawing.DrawingBrush! brush, in Aibou.Drawing.DrawingStrokeStyle! style) -> void
+Aibou.Drawing.Software.SoftwareDrawingCanvas.Transform(System.Numerics.Matrix3x2 transform) -> void
+Aibou.Drawing.Software.SoftwareDrawingCanvas.Translate(float x, float y) -> void
+Aibou.Drawing.Software.SoftwareDrawingSurface
+Aibou.Drawing.Software.SoftwareDrawingSurface.Dispose() -> void
+Aibou.Drawing.Software.SoftwareDrawingSurface.Invalidate() -> void
+Aibou.Drawing.Software.SoftwareDrawingSurface.NeedsRedraw.get -> bool
+Aibou.Drawing.Software.SoftwareDrawingSurface.Render(System.Action<Aibou.Drawing.IDrawingCanvas!>! draw) -> bool
+Aibou.Drawing.Software.SoftwareDrawingSurface.Render(Aibou.Drawing.DrawingDisplayList! displayList) -> bool
+Aibou.Drawing.Software.SoftwareDrawingSurface.Resize(int width, int height) -> void
+Aibou.Drawing.Software.SoftwareDrawingSurface.SoftwareDrawingSurface(Aibou.Drawing.Software.SoftwareDrawingDevice! device, Aibou.Surfaces.SurfaceId id, string! name, int width, int height) -> void
+Aibou.Drawing.Software.SoftwareDrawingSurface.Target.get -> Aibou.Drawing.Software.SoftwareDrawingTarget!

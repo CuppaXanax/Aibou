@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Aibou.Drawing.Gpu</AssemblyName>
+    <RootNamespace>Aibou.Drawing.Gpu</RootNamespace>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-all</AnalysisLevel>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\core\Aibou.Abstractions\Aibou.Abstractions.csproj" />
+    <ProjectReference Include="..\..\core\Aibou.Core\Aibou.Core.csproj" />
+    <ProjectReference Include="..\Aibou.Drawing\Aibou.Drawing.csproj" />
+    <ProjectReference Include="..\Aibou.Rhi\Aibou.Rhi.csproj" />
+    <ProjectReference Include="..\Aibou.Shaders\Aibou.Shaders.csproj" />
+    <ProjectReference Include="..\..\ui\Aibou.Surfaces\Aibou.Surfaces.csproj" />
+    <ProjectReference Include="..\..\..\tools\Aibou.Shaders.Generator\Aibou.Shaders.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>
