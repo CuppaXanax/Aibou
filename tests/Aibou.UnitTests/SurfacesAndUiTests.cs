@@ -89,6 +89,69 @@ public sealed class SurfacesAndUiTests
     }
 
     [Fact]
+    public void SurfaceCompositor_RoutesPointerCapture_EnterLeave_Keyboard_AndTextInput()
+    {
+        var a = new PixelSurface(new SurfaceId(31), "panelA", 100, 100);
+        var b = new PixelSurface(new SurfaceId(32), "panelB", 100, 100);
+        var pointerA = new List<SurfacePointerEvent>();
+        var pointerB = new List<SurfacePointerEvent>();
+        var keysA = new List<SurfaceKeyEvent>();
+        var textA = new List<string>();
+        a.PointerEventHandler = pointerA.Add;
+        b.PointerEventHandler = pointerB.Add;
+        a.KeyEventHandler = keysA.Add;
+        a.TextInputHandler = e => textA.Add(e.Text);
+
+        var compositor = new SurfaceCompositor();
+        compositor.AddLayer(SurfaceLayer.CreateScreen2D(a, new Vector2(0, 0), new Vector2(100, 100), zOrder: 0));
+        compositor.AddLayer(SurfaceLayer.CreateScreen2D(b, new Vector2(200, 0), new Vector2(100, 100), zOrder: 0));
+
+        // Hover A -> Enter A
+        Assert.True(compositor.DispatchPointer2D(new Vector2(20, 20), SurfacePointerEventKind.Move));
+        Assert.Same(a, compositor.HoveredSurface);
+        Assert.Contains(pointerA, e => e.Kind == SurfacePointerEventKind.Enter);
+
+        // Press on A -> captures pointer to A; drag outside onto B -> Move & Up still go to A!
+        Assert.True(compositor.DispatchPointer2D(new Vector2(20, 20), SurfacePointerEventKind.Down));
+        Assert.Same(a, compositor.CapturedSurface);
+        Assert.True(compositor.DispatchPointer2D(new Vector2(250, 50), SurfacePointerEventKind.Move));
+        Assert.Empty(pointerB);
+        Assert.True(compositor.DispatchPointer2D(new Vector2(250, 50), SurfacePointerEventKind.Up));
+        Assert.Null(compositor.CapturedSurface);
+        Assert.Same(b, compositor.HoveredSurface);
+        Assert.Contains(pointerA, e => e.Kind == SurfacePointerEventKind.Up && e.LocalX > 200f);
+        Assert.Contains(pointerA, e => e.Kind == SurfacePointerEventKind.Leave);
+        Assert.Contains(pointerB, e => e.Kind == SurfacePointerEventKind.Enter);
+
+        // Keyboard + text input route to FocusedSurface (still A)
+        Assert.True(compositor.DispatchKey(new SurfaceKeyEvent(KeyCode.A, IsDown: true, SurfaceKeyModifiers.Shift)));
+        Assert.True(compositor.DispatchTextInput(new SurfaceTextInputEvent("Hello")));
+        Assert.Single(keysA);
+        Assert.Equal(KeyCode.A, keysA[0].Key);
+        Assert.Equal(["Hello"], textA);
+    }
+
+    [Fact]
+    public void PixelSurface_SupportsExplicitPremultipliedAndStraightAlphaModes()
+    {
+        var premul = new PixelSurface(new SurfaceId(41), "premul", 2, 2, SurfaceAlphaMode.Premultiplied);
+        premul.Clear(0xFF804080);
+        ReadOnlySpan<byte> p = premul.ReadRgba8Pixels();
+        Assert.Equal(128, p[0]); // 255 * 128 / 255
+        Assert.Equal(64, p[1]);  // 128 * 128 / 255
+        Assert.Equal(32, p[2]);  // 64 * 128 / 255
+        Assert.Equal(128, p[3]);
+
+        var straight = new PixelSurface(new SurfaceId(42), "straight", 2, 2, SurfaceAlphaMode.Straight);
+        straight.Clear(0xFF804080);
+        ReadOnlySpan<byte> s = straight.ReadRgba8Pixels();
+        Assert.Equal(255, s[0]);
+        Assert.Equal(128, s[1]);
+        Assert.Equal(64, s[2]);
+        Assert.Equal(128, s[3]);
+    }
+
+    [Fact]
     public void SurfaceCompositor_HitTests2DByZOrder_AndTracksFocus()
     {
         var backSurface = new PixelSurface(new SurfaceId(1), "back", 200, 100);
@@ -387,9 +450,11 @@ public sealed class SurfacesAndUiTests
         Assert.Equal((128L * 64 * 4) + (32L * 12 * 4), uploader.TotalUploadedBytes);
         Assert.Equal(2, bridge.RegionUploads.Count);
         Assert.Equal((16u, 24u, 32u, 12u, 128u * 4u), bridge.RegionUploads[1]);
-        Assert.Equal((byte)0xFF, bridge.LastFirstPixelR);
-        Assert.Equal((byte)0x88, bridge.LastFirstPixelG);
-        Assert.Equal((byte)0x44, bridge.LastFirstPixelB);
+        // PixelSurface defaults to premultiplied alpha: 0xFF8844CC -> (0xCC, 0x6D, 0x36, 0xCC)
+        Assert.Equal(SurfaceAlphaMode.Premultiplied, surface.AlphaMode);
+        Assert.Equal((byte)0xCC, bridge.LastFirstPixelR);
+        Assert.Equal((byte)0x6D, bridge.LastFirstPixelG);
+        Assert.Equal((byte)0x36, bridge.LastFirstPixelB);
         Assert.Equal((byte)0xCC, bridge.LastFirstPixelA);
 
         // Steady-state clean Sync must allocate 0 B.

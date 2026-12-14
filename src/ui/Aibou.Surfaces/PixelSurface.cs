@@ -16,6 +16,19 @@ public class PixelSurface : ISurface
     /// <param name="width">Initial width in pixels; must be positive.</param>
     /// <param name="height">Initial height in pixels; must be positive.</param>
     public PixelSurface(SurfaceId id, string name, int width, int height)
+        : this(id, name, width, height, SurfaceAlphaMode.Premultiplied)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new <see cref="PixelSurface"/> with the specified identifier, name, pixel dimensions, and alpha representation.
+    /// </summary>
+    /// <param name="id">The unique surface identifier.</param>
+    /// <param name="name">The diagnostic name of the surface.</param>
+    /// <param name="width">Initial width in pixels; must be positive.</param>
+    /// <param name="height">Initial height in pixels; must be positive.</param>
+    /// <param name="alphaMode">Alpha channel representation for the RGBA8 buffer.</param>
+    public PixelSurface(SurfaceId id, string name, int width, int height, SurfaceAlphaMode alphaMode)
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
@@ -25,6 +38,7 @@ public class PixelSurface : ISurface
         Name = name;
         Width = width;
         Height = height;
+        AlphaMode = alphaMode;
         _pixels = new byte[checked(width * height * 4)];
     }
 
@@ -41,6 +55,9 @@ public class PixelSurface : ISurface
     public int Height { get; private set; }
 
     /// <inheritdoc />
+    public SurfaceAlphaMode AlphaMode { get; }
+
+    /// <inheritdoc />
     public ulong Version { get; private set; }
 
     /// <inheritdoc />
@@ -55,6 +72,16 @@ public class PixelSurface : ISurface
     /// Gets or sets an optional callback invoked whenever compositor focus enters or leaves this surface.
     /// </summary>
     public Action<bool>? FocusChangedHandler { get; set; }
+
+    /// <summary>
+    /// Gets or sets an optional callback invoked whenever a keyboard event is routed to this focused surface.
+    /// </summary>
+    public Action<SurfaceKeyEvent>? KeyEventHandler { get; set; }
+
+    /// <summary>
+    /// Gets or sets an optional callback invoked whenever committed text/IME input is routed to this focused surface.
+    /// </summary>
+    public Action<SurfaceTextInputEvent>? TextInputHandler { get; set; }
 
     /// <summary>
     /// Gets a value indicating whether this surface currently holds compositor focus.
@@ -93,15 +120,13 @@ public class PixelSurface : ISurface
     }
 
     /// <summary>
-    /// Fills the entire surface with a packed RGBA8 color (<c>0xRRGGBBAA</c>) and marks the entire surface dirty.
+    /// Fills the entire surface with a packed straight-alpha RGBA8 color (<c>0xRRGGBBAA</c>), premultiplying RGB when
+    /// <see cref="AlphaMode"/> is <see cref="SurfaceAlphaMode.Premultiplied"/>, and marks the entire surface dirty.
     /// </summary>
-    /// <param name="rgba">Packed RGBA8 color where the most significant byte is red and the least significant byte is alpha.</param>
+    /// <param name="rgba">Packed straight-alpha RGBA8 color where the most significant byte is red and the least significant byte is alpha.</param>
     public void Clear(uint rgba)
     {
-        byte r = (byte)(rgba >> 24);
-        byte g = (byte)(rgba >> 16);
-        byte b = (byte)(rgba >> 8);
-        byte a = (byte)rgba;
+        UnpackColor(rgba, out byte r, out byte g, out byte b, out byte a);
 
         byte[] buffer = _pixels;
         for (int i = 0; i < buffer.Length; i += 4)
@@ -116,13 +141,14 @@ public class PixelSurface : ISurface
     }
 
     /// <summary>
-    /// Fills a clipped rectangle with a packed RGBA8 color (<c>0xRRGGBBAA</c>) and records it in the dirty region.
+    /// Fills a clipped rectangle with a packed straight-alpha RGBA8 color (<c>0xRRGGBBAA</c>), premultiplying RGB when
+    /// <see cref="AlphaMode"/> is <see cref="SurfaceAlphaMode.Premultiplied"/>, and records it in the dirty region.
     /// </summary>
     /// <param name="x">Left edge in pixels.</param>
     /// <param name="y">Top edge in pixels.</param>
     /// <param name="width">Width in pixels.</param>
     /// <param name="height">Height in pixels.</param>
-    /// <param name="rgba">Packed RGBA8 color where the most significant byte is red and the least significant byte is alpha.</param>
+    /// <param name="rgba">Packed straight-alpha RGBA8 color where the most significant byte is red and the least significant byte is alpha.</param>
     public void FillRect(int x, int y, int width, int height, uint rgba)
     {
         SurfaceDirtyRect clipped = ClipRect(new SurfaceDirtyRect(x, y, width, height));
@@ -131,10 +157,7 @@ public class PixelSurface : ISurface
             return;
         }
 
-        byte r = (byte)(rgba >> 24);
-        byte g = (byte)(rgba >> 16);
-        byte b = (byte)(rgba >> 8);
-        byte a = (byte)rgba;
+        UnpackColor(rgba, out byte r, out byte g, out byte b, out byte a);
 
         byte[] buffer = _pixels;
         int stride = Width * 4;
@@ -206,6 +229,20 @@ public class PixelSurface : ISurface
         FocusChangedHandler?.Invoke(hasFocus);
     }
 
+    /// <inheritdoc />
+    public void HandleKeyEvent(in SurfaceKeyEvent keyEvent)
+    {
+        OnKeyEvent(in keyEvent);
+        KeyEventHandler?.Invoke(keyEvent);
+    }
+
+    /// <inheritdoc />
+    public void HandleTextInput(in SurfaceTextInputEvent textEvent)
+    {
+        OnTextInput(in textEvent);
+        TextInputHandler?.Invoke(textEvent);
+    }
+
     /// <summary>
     /// Called when a pointer event is routed to this surface, before invoking <see cref="PointerEventHandler"/>.
     /// </summary>
@@ -220,6 +257,43 @@ public class PixelSurface : ISurface
     /// <param name="hasFocus"><see langword="true"/> if focus was gained; <see langword="false"/> if lost.</param>
     protected virtual void OnFocusChanged(bool hasFocus)
     {
+    }
+
+    /// <summary>
+    /// Called when a keyboard event is routed to this surface, before invoking <see cref="KeyEventHandler"/>.
+    /// </summary>
+    /// <param name="keyEvent">The keyboard event.</param>
+    protected virtual void OnKeyEvent(in SurfaceKeyEvent keyEvent)
+    {
+    }
+
+    /// <summary>
+    /// Called when a committed text/IME input event is routed to this surface, before invoking <see cref="TextInputHandler"/>.
+    /// </summary>
+    /// <param name="textEvent">The text input event.</param>
+    protected virtual void OnTextInput(in SurfaceTextInputEvent textEvent)
+    {
+    }
+
+    private void UnpackColor(uint rgba, out byte r, out byte g, out byte b, out byte a)
+    {
+        byte sr = (byte)(rgba >> 24);
+        byte sg = (byte)(rgba >> 16);
+        byte sb = (byte)(rgba >> 8);
+        a = (byte)rgba;
+
+        if (AlphaMode == SurfaceAlphaMode.Premultiplied && a < 255)
+        {
+            r = (byte)((sr * a + 127) / 255);
+            g = (byte)((sg * a + 127) / 255);
+            b = (byte)((sb * a + 127) / 255);
+        }
+        else
+        {
+            r = sr;
+            g = sg;
+            b = sb;
+        }
     }
 
     private SurfaceDirtyRect ClipRect(SurfaceDirtyRect rect)

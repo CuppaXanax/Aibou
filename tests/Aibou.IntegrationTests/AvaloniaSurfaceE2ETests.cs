@@ -178,6 +178,63 @@ public sealed class AvaloniaSurfaceE2ETests
         Assert.Equal(128u, rh2);
         Assert.True(surface.ReadRgba8Pixels().SequenceEqual(gpuReadback2));
         Assert.True(CountChangedPixels(gpuReadback1, gpuReadback2) > 0);
+
+        // Idle frames skip Skia rasterization completely (0 B GPU upload).
+        long renderedBefore = surface.RenderedFramesCount;
+        long uploadsBefore = uploader.TotalRegionUploads;
+        Assert.False(surface.RenderFrame(force: false));
+        Assert.False(surface.RenderFrame(force: false));
+        Assert.Equal(renderedBefore, surface.RenderedFramesCount);
+        Assert.True(surface.SkippedFramesCount >= 2);
+        Assert.Equal(uploadsBefore, uploader.TotalRegionUploads);
+
+        // Clean removal disposes the Avalonia surface.
+        Assert.True(host.RemoveSurface(surface.Id));
+        Assert.Empty(host.Surfaces);
+    }
+
+    [Fact]
+    public void AvaloniaSurface_SupportsKeyboardTextInput_AndEnforcesUiThreadOwnership()
+    {
+        AvaloniaHeadlessRuntime.EnsureInitialized();
+
+        var textBox = new TextBox
+        {
+            Width = 200,
+            Height = 36,
+            Text = string.Empty
+        };
+
+        using var host = new AvaloniaSurfaceHost();
+        AvaloniaSurface surface = host.CreateSurface(new SurfaceId(201), "avalonia-input", 256, 128, textBox);
+        Assert.Equal(SurfaceAlphaMode.Premultiplied, surface.AlphaMode);
+        surface.RenderFrame();
+
+        var compositor = new SurfaceCompositor();
+        compositor.AddLayer(SurfaceLayer.CreateScreen2D(surface, new Vector2(0, 0), new Vector2(256, 128), zOrder: 0));
+
+        // Focus surface & TextBox via compositor click, then send text input and Backspace key.
+        Assert.True(compositor.DispatchPointer2D(new Vector2(64, 18), SurfacePointerEventKind.Down));
+        Assert.True(compositor.DispatchPointer2D(new Vector2(64, 18), SurfacePointerEventKind.Up));
+        textBox.Focus();
+
+        Assert.True(compositor.DispatchTextInput(new SurfaceTextInputEvent("Aibou!")));
+        Assert.Equal("Aibou!", textBox.Text);
+
+        Assert.True(compositor.DispatchKey(new SurfaceKeyEvent(Aibou.Platform.KeyCode.Backspace, IsDown: true)));
+        Assert.True(compositor.DispatchKey(new SurfaceKeyEvent(Aibou.Platform.KeyCode.Backspace, IsDown: false)));
+        Assert.Equal("Aibou", textBox.Text);
+
+        // Calling VerifyUiThread from a background thread must fail fast.
+        Exception? bgException = null;
+        var thread = new Thread(() =>
+        {
+            try { AvaloniaHeadlessRuntime.VerifyUiThread("BackgroundTest"); }
+            catch (Exception ex) { bgException = ex; }
+        });
+        thread.Start();
+        thread.Join();
+        Assert.IsType<InvalidOperationException>(bgException);
     }
 
     private static int CountNonTransparentPixels(ReadOnlySpan<byte> rgba)

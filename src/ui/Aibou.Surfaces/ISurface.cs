@@ -17,6 +17,9 @@ public interface ISurface
     /// <summary>Gets the surface height in pixels.</summary>
     int Height { get; }
 
+    /// <summary>Gets how RGB channels relate to alpha in the RGBA8 pixel buffer (defaults to <see cref="SurfaceAlphaMode.Premultiplied"/>).</summary>
+    SurfaceAlphaMode AlphaMode { get; }
+
     /// <summary>Gets a monotonically increasing content revision counter incremented whenever pixel data changes.</summary>
     ulong Version { get; }
 
@@ -38,4 +41,12 @@ public interface ISurface
     /// <summary>Notifies this surface that it gained or lost compositor focus.</summary>
     /// <param name="hasFocus"><see langword="true"/> when the surface becomes focused; <see langword="false"/> when focus moves elsewhere or is cleared.</param>
     void HandleFocusChanged(bool hasFocus);
+
+    /// <summary>Routes a keyboard press or release event to this focused surface.</summary>
+    /// <param name="keyEvent">The keyboard event.</param>
+    void HandleKeyEvent(in SurfaceKeyEvent keyEvent);
+
+    /// <summary>Routes a committed text/IME input event to this focused surface.</summary>
+    /// <param name="textEvent">The text input event.</param>
+    void HandleTextInput(in SurfaceTextInputEvent textEvent);
 }

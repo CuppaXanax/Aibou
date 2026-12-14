@@ -41,11 +41,66 @@ public sealed class AvaloniaSurfaceHost : IDisposable
     }
 
     /// <summary>
-    /// Renders all hosted <see cref="AvaloniaSurface"/> instances into their RGBA8 buffers.
+    /// Removes a hosted <see cref="AvaloniaSurface"/> from this host and optionally disposes its window and render target.
+    /// </summary>
+    /// <param name="surface">The surface to remove.</param>
+    /// <param name="dispose">When <see langword="true"/>, disposes <paramref name="surface"/> upon removal.</param>
+    /// <returns><see langword="true"/> if the surface was found and removed; otherwise <see langword="false"/>.</returns>
+    public bool RemoveSurface(AvaloniaSurface surface, bool dispose = true)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(surface);
+        AvaloniaHeadlessRuntime.VerifyUiThread(nameof(RemoveSurface));
+
+        if (!_surfaces.Remove(surface))
+        {
+            return false;
+        }
+
+        if (dispose)
+        {
+            surface.Dispose();
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Removes the hosted <see cref="AvaloniaSurface"/> matching <paramref name="surfaceId"/> and optionally disposes it.
+    /// </summary>
+    /// <param name="surfaceId">Identifier of the surface to remove.</param>
+    /// <param name="dispose">When <see langword="true"/>, disposes the removed surface.</param>
+    /// <returns><see langword="true"/> if a matching surface was removed; otherwise <see langword="false"/>.</returns>
+    public bool RemoveSurface(SurfaceId surfaceId, bool dispose = true)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        AvaloniaHeadlessRuntime.VerifyUiThread(nameof(RemoveSurface));
+
+        for (int i = 0; i < _surfaces.Count; i++)
+        {
+            if (_surfaces[i].Id == surfaceId)
+            {
+                AvaloniaSurface removed = _surfaces[i];
+                _surfaces.RemoveAt(i);
+                if (dispose)
+                {
+                    removed.Dispose();
+                }
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Renders all hosted <see cref="AvaloniaSurface"/> instances that require rasterization into their RGBA8 buffers.
     /// </summary>
     public void RenderAll()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        AvaloniaHeadlessRuntime.VerifyUiThread(nameof(RenderAll));
 
         for (int i = 0; i < _surfaces.Count; i++)
         {

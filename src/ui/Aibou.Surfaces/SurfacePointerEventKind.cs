@@ -15,5 +15,11 @@ public enum SurfacePointerEventKind
     Up = 2,
 
     /// <summary>The pointer scroll wheel changed.</summary>
-    Scroll = 3
+    Scroll = 3,
+
+    /// <summary>The pointer entered the surface bounds.</summary>
+    Enter = 4,
+
+    /// <summary>The pointer left the surface bounds.</summary>
+    Leave = 5
 }

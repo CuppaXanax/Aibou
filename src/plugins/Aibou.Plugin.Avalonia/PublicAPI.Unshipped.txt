@@ -9,13 +9,24 @@ Aibou.Plugin.Avalonia.AvaloniaSurface.AvaloniaSurface(Aibou.Surfaces.SurfaceId i
 Aibou.Plugin.Avalonia.AvaloniaSurface.Content.get -> Avalonia.Controls.Control?
 Aibou.Plugin.Avalonia.AvaloniaSurface.Content.set -> void
 Aibou.Plugin.Avalonia.AvaloniaSurface.Dispose() -> void
+Aibou.Plugin.Avalonia.AvaloniaSurface.Invalidate() -> void
+Aibou.Plugin.Avalonia.AvaloniaSurface.NeedsRender.get -> bool
 Aibou.Plugin.Avalonia.AvaloniaSurface.RenderFrame() -> void
+Aibou.Plugin.Avalonia.AvaloniaSurface.RenderFrame(bool force) -> bool
+Aibou.Plugin.Avalonia.AvaloniaSurface.RenderedFramesCount.get -> long
+Aibou.Plugin.Avalonia.AvaloniaSurface.SkippedFramesCount.get -> long
 Aibou.Plugin.Avalonia.AvaloniaSurface.Window.get -> Avalonia.Controls.Window!
 Aibou.Plugin.Avalonia.AvaloniaSurfaceHost
 Aibou.Plugin.Avalonia.AvaloniaSurfaceHost.AvaloniaSurfaceHost() -> void
 Aibou.Plugin.Avalonia.AvaloniaSurfaceHost.CreateSurface(Aibou.Surfaces.SurfaceId id, string! name, int width, int height, Avalonia.Controls.Control! content) -> Aibou.Plugin.Avalonia.AvaloniaSurface!
 Aibou.Plugin.Avalonia.AvaloniaSurfaceHost.Dispose() -> void
+Aibou.Plugin.Avalonia.AvaloniaSurfaceHost.RemoveSurface(Aibou.Plugin.Avalonia.AvaloniaSurface! surface, bool dispose = true) -> bool
+Aibou.Plugin.Avalonia.AvaloniaSurfaceHost.RemoveSurface(Aibou.Surfaces.SurfaceId surfaceId, bool dispose = true) -> bool
 Aibou.Plugin.Avalonia.AvaloniaSurfaceHost.RenderAll() -> void
 Aibou.Plugin.Avalonia.AvaloniaSurfaceHost.Surfaces.get -> System.Collections.Generic.IReadOnlyList<Aibou.Plugin.Avalonia.AvaloniaSurface!>!
+static Aibou.Plugin.Avalonia.AvaloniaHeadlessRuntime.CheckUiThread() -> bool
 static Aibou.Plugin.Avalonia.AvaloniaHeadlessRuntime.EnsureInitialized() -> void
+static Aibou.Plugin.Avalonia.AvaloniaHeadlessRuntime.IsHostedExternally.get -> bool
 static Aibou.Plugin.Avalonia.AvaloniaHeadlessRuntime.IsInitialized.get -> bool
+static Aibou.Plugin.Avalonia.AvaloniaHeadlessRuntime.OwnerThreadId.get -> int
+static Aibou.Plugin.Avalonia.AvaloniaHeadlessRuntime.VerifyUiThread(string! operation) -> void
