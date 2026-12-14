@@ -63,10 +63,12 @@ internal sealed class GpuResourceUploader : IDisposable
         if (hasExisting && existing.Uploaded && existing.Version == currentVersion)
             return true;
 
+        uint vertexStride = (uint)Unsafe.SizeOf<AibouVertex>();
         var vb = _device.CreateBuffer(new RhiBufferDesc(
-            (ulong)(mesh.Vertices.Length * Unsafe.SizeOf<AibouVertex>()),
-            RhiBufferUsage.Vertex | RhiBufferUsage.CopyDst,
+            (ulong)(mesh.Vertices.Length * (int)vertexStride),
+            RhiBufferUsage.Vertex | RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
             RhiHeapType.Default,
+            StructureStrideBytes: vertexStride,
             DebugName: $"VB_{mesh.Name}"));
         _device.UploadBufferData<AibouVertex>(vb, mesh.Vertices);
 

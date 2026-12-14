@@ -16,9 +16,10 @@ internal static partial class VertexFactoryModule
     /// </summary>
     /// <param name="b">The bone indices.</param>
     /// <param name="w">The bone weights.</param>
+    /// <param name="boneBaseIndex">Base matrix index into the frame's bone palette buffer.</param>
     /// <param name="boneCount">The number of bones in the palette; zero yields the identity matrix.</param>
     /// <returns>The blended skinning matrix.</returns>
-    internal static Float4x4 ComputeSkinCurr(UInt4 b, Float4 w, uint boneCount)
+    internal static Float4x4 ComputeSkinCurr(UInt4 b, Float4 w, uint boneBaseIndex, uint boneCount)
     {
         if (boneCount == 0u)
         {
@@ -26,10 +27,10 @@ internal static partial class VertexFactoryModule
         }
 
         uint last = boneCount - 1u;
-        return currBones[Min(b.x, last)] * w.x
-            + currBones[Min(b.y, last)] * w.y
-            + currBones[Min(b.z, last)] * w.z
-            + currBones[Min(b.w, last)] * w.w;
+        return currBones[boneBaseIndex + Min(b.x, last)] * w.x
+            + currBones[boneBaseIndex + Min(b.y, last)] * w.y
+            + currBones[boneBaseIndex + Min(b.z, last)] * w.z
+            + currBones[boneBaseIndex + Min(b.w, last)] * w.w;
     }
 
     /// <summary>
@@ -37,9 +38,10 @@ internal static partial class VertexFactoryModule
     /// </summary>
     /// <param name="b">The bone indices.</param>
     /// <param name="w">The bone weights.</param>
+    /// <param name="boneBaseIndex">Base matrix index into the frame's bone palette buffer.</param>
     /// <param name="boneCount">The number of bones in the palette; zero yields the identity matrix.</param>
     /// <returns>The blended skinning matrix.</returns>
-    internal static Float4x4 ComputeSkinPrev(UInt4 b, Float4 w, uint boneCount)
+    internal static Float4x4 ComputeSkinPrev(UInt4 b, Float4 w, uint boneBaseIndex, uint boneCount)
     {
         if (boneCount == 0u)
         {
@@ -47,10 +49,10 @@ internal static partial class VertexFactoryModule
         }
 
         uint last = boneCount - 1u;
-        return prevBones[Min(b.x, last)] * w.x
-            + prevBones[Min(b.y, last)] * w.y
-            + prevBones[Min(b.z, last)] * w.z
-            + prevBones[Min(b.w, last)] * w.w;
+        return prevBones[boneBaseIndex + Min(b.x, last)] * w.x
+            + prevBones[boneBaseIndex + Min(b.y, last)] * w.y
+            + prevBones[boneBaseIndex + Min(b.z, last)] * w.z
+            + prevBones[boneBaseIndex + Min(b.w, last)] * w.w;
     }
 
     /// <summary>
@@ -91,8 +93,15 @@ internal static partial class VertexFactoryModule
             }
         }
 
-        Float4x4 skinCurr = ComputeSkinCurr(input.Bones, input.Weights, drawConst.BoneCount);
-        Float4x4 skinPrev = ComputeSkinPrev(input.Bones, input.Weights, drawConst.BoneCount);
+        Float4x4 skinCurr = IdentityMatrix();
+        Float4x4 skinPrev = IdentityMatrix();
+        if (ShaderDefines.IsDefined("AIBOU_SKINNED"))
+        {
+            uint boneCount = obj.BoneCount > 0u ? obj.BoneCount : drawConst.BoneCount;
+            uint boneBase = obj.BoneCount > 0u ? obj.BoneBaseIndex : 0u;
+            skinCurr = ComputeSkinCurr(input.Bones, input.Weights, boneBase, boneCount);
+            skinPrev = ComputeSkinPrev(input.Bones, input.Weights, boneBase, boneCount);
+        }
         Float4 worldPos = Mul(Mul(skinCurr, new Float4(localPos, 1.0f)), obj.World);
         Float4 prevWorldPos = Mul(Mul(skinPrev, new Float4(prevLocalPos, 1.0f)), obj.PrevWorld);
         Float3 skinNormal = Mul(skinCurr, new Float4(Normalize(localNormal), 0.0f)).xyz;

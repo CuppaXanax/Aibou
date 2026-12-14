@@ -303,6 +303,10 @@ Aibou.Rendering.RendererOptions.ClusterMaxDistance.set -> void
 Aibou.Rendering.RendererOptions.DebugView.get -> Aibou.Rendering.Lighting.LightingDebugView
 Aibou.Rendering.RendererOptions.DebugView.set -> void
 Aibou.Rendering.RendererOptions.EnableBloom.get -> bool
+Aibou.Rendering.RendererOptions.EnableComputeSkinCache.get -> bool
+Aibou.Rendering.RendererOptions.EnableComputeSkinCache.set -> void
+Aibou.Rendering.RendererOptions.SkinCacheVertexCapacity.get -> uint
+Aibou.Rendering.RendererOptions.SkinCacheVertexCapacity.set -> void
 Aibou.Rendering.RendererOptions.EnableBloom.set -> void
 Aibou.Rendering.RendererOptions.EnableClusteredLighting.get -> bool
 Aibou.Rendering.RendererOptions.EnableClusteredLighting.set -> void
@@ -431,6 +435,8 @@ Aibou.Rendering.RendererSubsystem.RhiDevice.get -> Aibou.Rhi.IRhiDevice!
 Aibou.Rendering.RendererSubsystem.Scene.get -> Aibou.Rendering.RenderScene!
 Aibou.Rendering.RendererSubsystem.ShaderLibrary.get -> Aibou.Rendering.Shaders.ShaderLibrary?
 Aibou.Rendering.RendererSubsystem.ShadowDrawsLastFrame.get -> int
+Aibou.Rendering.RendererSubsystem.SkinCacheMeshesLastFrame.get -> int
+Aibou.Rendering.RendererSubsystem.SkinCacheVerticesLastFrame.get -> uint
 Aibou.Rendering.RendererSubsystem.Shutdown() -> void
 Aibou.Rendering.RendererSubsystem.SkinnedDrawsDroppedLastFrame.get -> int
 Aibou.Rendering.RendererSubsystem.Tick(Aibou.Core.Hosting.FrameContext! context) -> void

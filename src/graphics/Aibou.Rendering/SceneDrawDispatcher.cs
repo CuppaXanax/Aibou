@@ -57,7 +57,7 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
         int maxDrawsPerFrame)
     {
         _renderer = renderer;
-        _frameUploader = new FrameObjectUploader(renderer, device, options, scene, content, deformationProvider);
+        _frameUploader = new FrameObjectUploader(renderer, device, options, scene, content, deformationProvider, bones);
         _encoder = new DrawBatchEncoder(renderer, device, content, deformationProvider, uploader, bones, maxDrawsPerFrame);
         _geometry = new GeometryPassDispatcher(renderer, options, content, _frameUploader, _encoder);
         _shadows = new ShadowPassDispatcher(renderer, device, content, _frameUploader, _encoder);

@@ -134,6 +134,22 @@ internal sealed class DrawBatchEncoder
         cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 24));
     }
 
+    internal bool TryGetPreSkinnedVertexBuffer(
+        in RenderInstance inst,
+        out RhiBufferHandle vertexBuffer,
+        out uint byteOffset)
+    {
+        var cache = _renderer.SkinCache;
+        if (cache is not null && cache.TryGetCachedVertexBuffer(inst.Deformation, inst.Mesh.Id, out vertexBuffer, out byteOffset))
+        {
+            return true;
+        }
+
+        vertexBuffer = RhiBufferHandle.Invalid;
+        byteOffset = 0;
+        return false;
+    }
+
     internal void BindSkinningAndGeometryAndDraw(
         IRhiCommandList cmd,
         in GpuMeshRecord gpuMesh,
@@ -141,7 +157,9 @@ internal sealed class DrawBatchEncoder
         bool bindSmoothedNormals,
         uint indexStart,
         uint indexCount,
-        uint instanceCount)
+        uint instanceCount,
+        RhiBufferHandle vertexBufferOverride = default,
+        uint vertexBufferByteOffset = 0)
     {
         cmd.SetShaderResourceBuffer(2, _bones.CurrentBuffer, boneByteOffset);
         cmd.SetShaderResourceBuffer(3, _bones.PreviousBuffer, boneByteOffset);
@@ -151,7 +169,8 @@ internal sealed class DrawBatchEncoder
             cmd.SetShaderResourceBuffer(RootSlots.SmoothedNormals, gpuMesh.SmoothedNormalBuffer);
         }
 
-        cmd.SetVertexBuffer(0, gpuMesh.VertexBuffer, (uint)Unsafe.SizeOf<AibouVertex>());
+        RhiBufferHandle vb = vertexBufferOverride.IsValid ? vertexBufferOverride : gpuMesh.VertexBuffer;
+        cmd.SetVertexBuffer(0, vb, (uint)Unsafe.SizeOf<AibouVertex>(), vertexBufferByteOffset);
         cmd.SetIndexBuffer(gpuMesh.IndexBuffer, RhiFormat.R32_UInt);
         cmd.DrawIndexedInstanced(indexCount, instanceCount, indexStart, 0, 0);
     }

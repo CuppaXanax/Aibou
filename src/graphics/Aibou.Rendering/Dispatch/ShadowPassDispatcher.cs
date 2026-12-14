@@ -261,7 +261,7 @@ internal sealed class ShadowPassDispatcher
 
             cmd.SetTexture(0, boundTex);
             _encoder.BindSkinningAndGeometryAndDraw(
-                cmd, in gpuMesh, boneByteOffset, bindSmoothedNormals: false, indexStart, indexCount, instanceCount: 1);
+                cmd, in gpuMesh, matInst is not null && !useCustomMainOverride && ShaderLibrary is not null ? 0UL : boneByteOffset, bindSmoothedNormals: false, indexStart, indexCount, instanceCount: 1);
             _encoder.RecordDrawCall();
         }
     }
@@ -310,8 +310,14 @@ internal sealed class ShadowPassDispatcher
                 indexCount = lod.IndexCount;
             }
 
-            if (!_encoder.TryResolveDeformation(in inst, out uint boneCount, out ulong boneByteOffset, out float morph0))
+            bool preSkinned = _encoder.TryGetPreSkinnedVertexBuffer(in inst, out RhiBufferHandle cachedVb, out uint cachedVbOffset);
+            uint boneCount = 0;
+            ulong boneByteOffset = 0;
+            float morph0 = 0f;
+            if (!preSkinned && !_encoder.TryResolveDeformation(in inst, out boneCount, out boneByteOffset, out morph0))
                 continue;
+            uint effectiveMorphTargetCount = preSkinned ? 0u : gpuMesh.MorphTargetCount;
+            uint effectiveMorphVertexCount = preSkinned ? 0u : gpuMesh.MorphVertexCount;
 
             MaterialInstance? matInst = MaterialRegistry?.Resolve(inst.Material, mat);
             bool alphaTest = matInst is not null && (matInst.Features & ShaderFeatureFlags.AlphaTest) != 0;
@@ -321,14 +327,14 @@ internal sealed class ShadowPassDispatcher
             }
 
             uint objIdx = _frameUploader.GetObjectIndex(i);
-            uint activeMorphCount = _frameUploader.GetActiveMorphCount(objIdx);
+            uint activeMorphCount = preSkinned ? 0u : _frameUploader.GetActiveMorphCount(objIdx);
 
             RhiPipelineHandle pipeline = activePipeline;
             if (matInst is not null && !useCustomMainOverride && ShaderLibrary is not null)
             {
                 ShaderFeatureFlags drawFlags = ShaderFeatureFlags.None;
                 if (boneCount > 0) drawFlags |= ShaderFeatureFlags.Skinned;
-                if (gpuMesh.MorphTargetCount > 0) drawFlags |= ShaderFeatureFlags.Morph;
+                if (effectiveMorphTargetCount > 0) drawFlags |= ShaderFeatureFlags.Morph;
 
                 var shadowState = RenderStateKey.Create(
                     matInst.RenderState.CullMode,
@@ -345,12 +351,11 @@ internal sealed class ShadowPassDispatcher
                 pipeline = ShaderLibrary.Pipelines.Get(in psoKey);
             }
 
-            bool canBatch = _frameUploader.GetStagedStaticGroup(s) == 0
+            bool canBatch = _frameUploader.GetStagedStaticGroup(s) <= 1
                 && matInst is not null
+                && !preSkinned
                 && !useCustomMainOverride
-                && ShaderLibrary is not null
-                && boneCount == 0
-                && gpuMesh.MorphTargetCount == 0;
+                && ShaderLibrary is not null;
 
             if (canBatch)
             {
@@ -413,8 +418,8 @@ internal sealed class ShadowPassDispatcher
                         BoneCount = boneCount,
                         Morph0 = morph0,
                         Reserved = activeMorphCount,
-                        MorphTargetCount = gpuMesh.MorphTargetCount,
-                        MorphVertexCount = gpuMesh.MorphVertexCount,
+                        MorphTargetCount = effectiveMorphTargetCount,
+                        MorphVertexCount = effectiveMorphVertexCount,
                         ObjectIndex = objIdx
                     }
                 });
@@ -433,7 +438,8 @@ internal sealed class ShadowPassDispatcher
             }
 
             _encoder.BindSkinningAndGeometryAndDraw(
-                cmd, in gpuMesh, boneByteOffset, bindSmoothedNormals: false, indexStart, indexCount, instanceCount: 1);
+                cmd, in gpuMesh, matInst is not null && !useCustomMainOverride && ShaderLibrary is not null ? 0UL : boneByteOffset, bindSmoothedNormals: false, indexStart, indexCount, instanceCount: 1,
+                vertexBufferOverride: cachedVb, vertexBufferByteOffset: cachedVbOffset);
             _encoder.RecordDrawCall(isShadow: true);
         }
 
@@ -473,8 +479,8 @@ internal sealed class ShadowPassDispatcher
                 BoneCount = 0,
                 Morph0 = 0f,
                 Reserved = 0,
-                MorphTargetCount = 0,
-                MorphVertexCount = 0,
+                MorphTargetCount = gpuMesh.MorphTargetCount,
+                MorphVertexCount = gpuMesh.MorphVertexCount,
                 ObjectIndex = startObjectIndex
             }
         });

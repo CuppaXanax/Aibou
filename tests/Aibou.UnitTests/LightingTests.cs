@@ -118,7 +118,7 @@ public sealed class LightingTests
             "MorphIndices0", "MorphIndices1",
             "HeadForward", "HeadRight", "HairSpecColor", "OutlineColor",
             "FaceLightDirection", "DepthRimParams", "HairOverlayParams",
-            "ActiveMorphCount", "Pad0", "Pad1", "Pad2"
+            "ActiveMorphCount", "BoneBaseIndex", "BoneCount", "Pad2"
         ]);
     }
 

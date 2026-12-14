@@ -31,6 +31,7 @@ internal sealed class FrameObjectUploader : IDisposable
     private readonly RenderScene _scene;
     private readonly IContentManager? _content;
     private readonly IDeformationProvider? _deformationProvider;
+    private readonly BonePaletteAllocator _bones;
 
     private readonly ObjectStageSortKey[] _stageSortScratch;
     private readonly ObjectDataBlock[] _objectDataStaging;
@@ -70,7 +71,8 @@ internal sealed class FrameObjectUploader : IDisposable
         RendererOptions options,
         RenderScene scene,
         IContentManager? content,
-        IDeformationProvider? deformationProvider)
+        IDeformationProvider? deformationProvider,
+        BonePaletteAllocator bones)
     {
         _renderer = renderer;
         _device = device;
@@ -78,6 +80,7 @@ internal sealed class FrameObjectUploader : IDisposable
         _scene = scene;
         _content = content;
         _deformationProvider = deformationProvider;
+        _bones = bones;
 
         int objectCapacity = options.UseDefault3DPasses ? System.Math.Max(1, options.MaxSceneInstances) : 1;
         _stageSortScratch = new ObjectStageSortKey[objectCapacity];
@@ -198,14 +201,12 @@ internal sealed class FrameObjectUploader : IDisposable
             if (_content.TryGetMaterial(inst.Material, out var mat) && mat is not null)
                 matInst = MaterialRegistry?.Resolve(inst.Material, mat);
 
-            byte staticGroup = (!inst.Deformation.IsValid &&
-                mesh.MorphTargets.Length == 0 &&
-                matInst is not null &&
-                matInst.RenderState.BlendMode == RhiBlendMode.Opaque)
-                ? (byte)0
-                : (byte)1;
+            // Group 0 = unskinned opaque, Group 1 = skinned/morphed opaque (both auto-instanced by Mesh+Material), Group 2 = transparent
+            byte batchGroup = matInst is null || matInst.RenderState.BlendMode != RhiBlendMode.Opaque
+                ? (byte)2
+                : (!inst.Deformation.IsValid && mesh.MorphTargets.Length == 0 ? (byte)0 : (byte)1);
 
-            _stageSortScratch[stageCount++] = new ObjectStageSortKey(i, inst.Mesh.Id, inst.Material.Id, staticGroup);
+            _stageSortScratch[stageCount++] = new ObjectStageSortKey(i, inst.Mesh.Id, inst.Material.Id, batchGroup);
         }
 
         if (stageCount > 1)
@@ -242,6 +243,16 @@ internal sealed class FrameObjectUploader : IDisposable
             obj = default;
             obj.World = Matrix4x4.Transpose(inst.WorldMatrix);
             obj.PrevWorld = Matrix4x4.Transpose(inst.PreviousWorldMatrix);
+            if (hasDeform && defData.CurrentBoneMatrices.Length > 0)
+            {
+                uint boneCount = (uint)System.Math.Min(defData.CurrentBoneMatrices.Length, BonePaletteAllocator.MaxBonesPerUpload);
+                ulong boneByteOffset = _bones.GetBonePaletteOffset(inst.Deformation, in defData);
+                if (boneByteOffset != ulong.MaxValue)
+                {
+                    obj.BoneBaseIndex = (uint)(boneByteOffset / 64UL);
+                    obj.BoneCount = boneCount;
+                }
+            }
             if (matInst is not null)
                 obj.MaterialCustom = matInst.CustomData;
 

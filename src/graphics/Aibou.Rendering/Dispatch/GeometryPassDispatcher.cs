@@ -181,8 +181,14 @@ internal sealed class GeometryPassDispatcher
                 indexCount = lod.IndexCount;
             }
 
-            if (!_encoder.TryResolveDeformation(in inst, out uint boneCount, out ulong boneByteOffset, out float morph0))
+            bool preSkinned = _encoder.TryGetPreSkinnedVertexBuffer(in inst, out RhiBufferHandle cachedVb, out uint cachedVbOffset);
+            uint boneCount = 0;
+            ulong boneByteOffset = 0;
+            float morph0 = 0f;
+            if (!preSkinned && !_encoder.TryResolveDeformation(in inst, out boneCount, out boneByteOffset, out morph0))
                 continue;
+            uint effectiveMorphTargetCount = preSkinned ? 0u : gpuMesh.MorphTargetCount;
+            uint effectiveMorphVertexCount = preSkinned ? 0u : gpuMesh.MorphVertexCount;
 
             uint objIdx = _frameUploader.GetObjectIndex(i);
             uint activeMorphCount = _frameUploader.GetActiveMorphCount(objIdx);
@@ -203,7 +209,7 @@ internal sealed class GeometryPassDispatcher
                 {
                     ShaderFeatureFlags drawFlags = ShaderFeatureFlags.None;
                     if (boneCount > 0) drawFlags |= ShaderFeatureFlags.Skinned;
-                    if (gpuMesh.MorphTargetCount > 0) drawFlags |= ShaderFeatureFlags.Morph;
+                    if (effectiveMorphTargetCount > 0) drawFlags |= ShaderFeatureFlags.Morph;
 
                     ShaderPassId passId = depthPrePass ? ShaderPassId.DepthPrePass
                         : shadowOnly ? ShaderPassId.ShadowCaster : ShaderPassId.ForwardMain;
@@ -242,10 +248,9 @@ internal sealed class GeometryPassDispatcher
                 }
             }
 
-            bool canBatch = _frameUploader.GetStagedStaticGroup(s) == 0
+            bool canBatch = _frameUploader.GetStagedStaticGroup(s) <= 1
                 && matInst is not null
-                && boneCount == 0
-                && gpuMesh.MorphTargetCount == 0
+                && !preSkinned
                 && (!useCustomMainOverride || depthPrePass);
 
             if (canBatch)
@@ -321,9 +326,9 @@ internal sealed class GeometryPassDispatcher
                         BoneCount = boneCount,
                         Morph0 = morph0,
                         DrawFlags = matInst.DrawFlags,
-                        Reserved = activeMorphCount,
-                        MorphTargetCount = gpuMesh.MorphTargetCount,
-                        MorphVertexCount = gpuMesh.MorphVertexCount,
+                        Reserved = preSkinned ? 0u : activeMorphCount,
+                        MorphTargetCount = effectiveMorphTargetCount,
+                        MorphVertexCount = effectiveMorphVertexCount,
                         ObjectIndex = objIdx
                     }
                 });
@@ -349,7 +354,8 @@ internal sealed class GeometryPassDispatcher
             }
 
             _encoder.BindSkinningAndGeometryAndDraw(
-                cmd, in gpuMesh, boneByteOffset, bindSmoothedNormals: true, indexStart, indexCount, instanceCount: 1);
+                cmd, in gpuMesh, matInst is not null ? 0UL : boneByteOffset, bindSmoothedNormals: true, indexStart, indexCount, instanceCount: 1,
+                vertexBufferOverride: cachedVb, vertexBufferByteOffset: cachedVbOffset);
             _encoder.RecordDrawCall();
         }
 
@@ -402,8 +408,21 @@ internal sealed class GeometryPassDispatcher
             uint viewBit = 1u << v;
             uint cullMask = view.CullMask == 0 ? uint.MaxValue : view.CullMask;
 
-            for (int i = 0; i < instances.Length; i++)
+            bool hasPendingBatch = false;
+            uint batchMeshId = 0;
+            uint batchMaterialId = 0;
+            RhiPipelineHandle batchPipeline = RhiPipelineHandle.Invalid;
+            uint batchIndexStart = 0;
+            uint batchIndexCount = 0;
+            uint batchStartObjIdx = 0;
+            uint batchCount = 0;
+            GpuMeshRecord batchGpuMesh = default;
+            MaterialInstance? batchMatInst = null;
+
+            int stagedCount = _frameUploader.StagedInstanceCount;
+            for (int s = 0; s < stagedCount; s++)
             {
+                int i = _frameUploader.GetStagedInstanceIndex(s);
                 ref readonly RenderInstance inst = ref instances[i];
                 if (!inst.Active || (inst.ViewMask & viewBit & cullMask) == 0) continue;
                 if (!_content.TryGetMaterial(inst.Material, out AibouMaterial? material) || material is null) continue;
@@ -411,11 +430,17 @@ internal sealed class GeometryPassDispatcher
                 if (mat.RenderState.BlendMode != RhiBlendMode.Opaque || mat.Params.Npr.W <= 0.0001f) continue;
                 _encoder.EnsureMaterialTexturesBound(mat);
                 if (!_content.TryGetMesh(inst.Mesh, out AibouMesh? mesh) || mesh is null) continue;
-                if (!_encoder.TryResolveDeformation(in inst, out uint boneCount, out ulong boneOffset, out float morph0))
+
+                bool preSkinned = _encoder.TryGetPreSkinnedVertexBuffer(in inst, out RhiBufferHandle cachedVb, out uint cachedVbOffset);
+                uint boneCount = 0;
+                ulong boneOffset = 0;
+                float morph0 = 0f;
+                if (!preSkinned && !_encoder.TryResolveDeformation(in inst, out boneCount, out boneOffset, out morph0))
                     continue;
-                if (!_encoder.TryConsumeDrawSlot()) continue;
 
                 GpuMeshRecord gpuMesh = _encoder.GetOrUploadMesh(inst.Mesh, mesh);
+                uint effectiveMorphTargetCount = preSkinned ? 0u : gpuMesh.MorphTargetCount;
+                uint effectiveMorphVertexCount = preSkinned ? 0u : gpuMesh.MorphVertexCount;
 
                 uint indexStart = 0;
                 uint indexCount = (uint)mesh.Indices.Length;
@@ -427,11 +452,11 @@ internal sealed class GeometryPassDispatcher
                 }
 
                 uint objIdx = _frameUploader.GetObjectIndex(i);
-                uint activeMorphCount = _frameUploader.GetActiveMorphCount(objIdx);
+                uint activeMorphCount = preSkinned ? 0u : _frameUploader.GetActiveMorphCount(objIdx);
 
                 ShaderFeatureFlags features = ShaderFeatureFlags.None;
                 if (boneCount > 0) features |= ShaderFeatureFlags.Skinned;
-                if (gpuMesh.MorphTargetCount > 0) features |= ShaderFeatureFlags.Morph;
+                if (effectiveMorphTargetCount > 0) features |= ShaderFeatureFlags.Morph;
                 if ((mat.Features & ShaderFeatureFlags.AlphaTest) != 0)
                     features |= ShaderFeatureFlags.AlphaTest;
 
@@ -446,6 +471,50 @@ internal sealed class GeometryPassDispatcher
                 var key = new PipelineVariantKey(outlineAsset.Id, ShaderPassId.Outline,
                     PipelineVariantCache.TargetLayoutOutline, state, permutation);
                 RhiPipelineHandle pipeline = ShaderLibrary.Pipelines.Get(in key);
+
+                bool canBatch = !preSkinned && _frameUploader.GetStagedStaticGroup(s) <= 1;
+                if (canBatch)
+                {
+                    if (hasPendingBatch
+                        && batchMeshId == inst.Mesh.Id
+                        && batchMaterialId == inst.Material.Id
+                        && batchPipeline == pipeline
+                        && batchIndexStart == indexStart
+                        && batchIndexCount == indexCount
+                        && objIdx == batchStartObjIdx + batchCount)
+                    {
+                        batchCount++;
+                        continue;
+                    }
+
+                    if (hasPendingBatch)
+                    {
+                        FlushOutlineBatch(cmd, ref activePipeline, batchPipeline, batchMatInst!, batchGpuMesh,
+                            batchIndexStart, batchIndexCount, batchStartObjIdx, batchCount);
+                    }
+
+                    hasPendingBatch = true;
+                    batchMeshId = inst.Mesh.Id;
+                    batchMaterialId = inst.Material.Id;
+                    batchPipeline = pipeline;
+                    batchIndexStart = indexStart;
+                    batchIndexCount = indexCount;
+                    batchStartObjIdx = objIdx;
+                    batchCount = 1;
+                    batchGpuMesh = gpuMesh;
+                    batchMatInst = mat;
+                    continue;
+                }
+
+                if (hasPendingBatch)
+                {
+                    FlushOutlineBatch(cmd, ref activePipeline, batchPipeline, batchMatInst!, batchGpuMesh,
+                        batchIndexStart, batchIndexCount, batchStartObjIdx, batchCount);
+                    hasPendingBatch = false;
+                }
+
+                if (!_encoder.TryConsumeDrawSlot()) continue;
+
                 if (pipeline != activePipeline)
                 {
                     cmd.SetPipeline(pipeline);
@@ -461,17 +530,63 @@ internal sealed class GeometryPassDispatcher
                         Morph0 = morph0,
                         DrawFlags = mat.DrawFlags,
                         Reserved = activeMorphCount,
-                        MorphTargetCount = gpuMesh.MorphTargetCount,
-                        MorphVertexCount = gpuMesh.MorphVertexCount,
+                        MorphTargetCount = effectiveMorphTargetCount,
+                        MorphVertexCount = effectiveMorphVertexCount,
                         ObjectIndex = objIdx
                     }
                 });
                 DrawBatchEncoder.BindMaterialTextures(cmd, mat);
                 _encoder.BindSkinningAndGeometryAndDraw(
-                    cmd, in gpuMesh, boneOffset, bindSmoothedNormals: true, indexStart, indexCount, instanceCount: 1);
+                    cmd, in gpuMesh, boneByteOffset: 0UL, bindSmoothedNormals: true, indexStart, indexCount, instanceCount: 1,
+                    vertexBufferOverride: cachedVb, vertexBufferByteOffset: cachedVbOffset);
                 _encoder.RecordDrawCall();
             }
+
+            if (hasPendingBatch)
+            {
+                FlushOutlineBatch(cmd, ref activePipeline, batchPipeline, batchMatInst!, batchGpuMesh,
+                    batchIndexStart, batchIndexCount, batchStartObjIdx, batchCount);
+            }
         }
+    }
+
+    private void FlushOutlineBatch(
+        IRhiCommandList cmd,
+        ref RhiPipelineHandle activePipeline,
+        RhiPipelineHandle pipeline,
+        MaterialInstance mat,
+        GpuMeshRecord gpuMesh,
+        uint indexStart,
+        uint indexCount,
+        uint startObjectIndex,
+        uint instanceCount)
+    {
+        if (!_encoder.TryConsumeDrawSlot()) return;
+
+        if (pipeline != activePipeline)
+        {
+            cmd.SetPipeline(pipeline);
+            activePipeline = pipeline;
+        }
+
+        _encoder.WriteDrawConstants(cmd, new DrawConstantBlock
+        {
+            Material = mat.Params,
+            Draw = new DrawGpuParams
+            {
+                BoneCount = 0,
+                Morph0 = 0f,
+                DrawFlags = mat.DrawFlags,
+                Reserved = 0,
+                MorphTargetCount = gpuMesh.MorphTargetCount,
+                MorphVertexCount = gpuMesh.MorphVertexCount,
+                ObjectIndex = startObjectIndex
+            }
+        });
+        DrawBatchEncoder.BindMaterialTextures(cmd, mat);
+        _encoder.BindSkinningAndGeometryAndDraw(
+            cmd, in gpuMesh, boneByteOffset: 0UL, bindSmoothedNormals: true, indexStart, indexCount, instanceCount);
+        _encoder.RecordDrawCall();
     }
 
     internal void ExecuteTransparentDraws(RenderGraphContext ctx, in RenderView view, uint viewBit)
@@ -604,7 +719,7 @@ internal sealed class GeometryPassDispatcher
             });
             DrawBatchEncoder.BindMaterialTextures(cmd, matInst);
             _encoder.BindSkinningAndGeometryAndDraw(
-                cmd, in gpuMesh, boneByteOffset, bindSmoothedNormals: false, indexStart, indexCount, instanceCount: 1);
+                cmd, in gpuMesh, boneByteOffset: 0UL, bindSmoothedNormals: false, indexStart, indexCount, instanceCount: 1);
             _encoder.RecordDrawCall();
         }
     }
@@ -654,8 +769,8 @@ internal sealed class GeometryPassDispatcher
                 Morph0 = 0f,
                 DrawFlags = matInst.DrawFlags,
                 Reserved = 0,
-                MorphTargetCount = 0,
-                MorphVertexCount = 0,
+                MorphTargetCount = gpuMesh.MorphTargetCount,
+                MorphVertexCount = gpuMesh.MorphVertexCount,
                 ObjectIndex = startObjectIndex
             }
         });

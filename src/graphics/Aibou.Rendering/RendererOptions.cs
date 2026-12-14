@@ -49,6 +49,18 @@ public sealed class RendererOptions
     internal bool UseFxaaPass => EnableFxaa && !EnableTaa;
 
     /// <summary>
+    /// Gets or sets whether the GPU compute skin cache runs once per frame before raster passes,
+    /// skinning and morphing each animated mesh in compute so downstream shadow, depth, main, outline, and RSM passes
+    /// read pre-deformed vertices with zero vertex-shader skinning ALU.
+    /// </summary>
+    public bool EnableComputeSkinCache { get; set; }
+
+    /// <summary>
+    /// Gets or sets the maximum number of pre-skinned vertices allocated per frame slot in the GPU compute skin cache.
+    /// </summary>
+    public uint SkinCacheVertexCapacity { get; set; } = 262_144;
+
+    /// <summary>
     /// Gets or sets the per-cascade shadow resolution in texels. The 2x2 cascade atlas has dimensions <c>2 * ShadowMapSize</c>.
     /// </summary>
     public uint ShadowMapSize { get; set; } = 1024;

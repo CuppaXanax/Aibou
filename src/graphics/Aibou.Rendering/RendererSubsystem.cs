@@ -27,6 +27,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
     private readonly IShaderGraphEmitter? _graphEmitter;
     internal IShaderCompiler? Compiler => _compiler;
     private readonly IContentManager? _content;
+    private readonly IDeformationProvider? _deformationProvider;
 
     private readonly RenderGraph.RenderGraph _renderGraph;
     private readonly GpuResourceUploader _uploader;
@@ -43,9 +44,15 @@ public sealed class RendererSubsystem : IEngineSubsystem
 
     private ShaderLibrary? _shaderLibrary;
     private MaterialRegistry? _materialRegistry;
+    private Skinning.GpuSkinCache? _skinCache;
 
     /// <summary>Number of distinct deformation palettes uploaded during the most recent frame.</summary>
     public int UniqueSkinnedPalettesLastFrame => _bones.UniqueSkinnedPalettesLastFrame;
+    /// <summary>Gets the number of unique deformed meshes pre-skinned in the GPU compute skin cache during the most recent frame.</summary>
+    public int SkinCacheMeshesLastFrame => _skinCache?.CachedMeshCountLastFrame ?? 0;
+    /// <summary>Gets the total number of pre-skinned vertices written to the GPU compute skin cache during the most recent frame.</summary>
+    public uint SkinCacheVerticesLastFrame => _skinCache?.CachedVertexCountLastFrame ?? 0;
+    internal Skinning.GpuSkinCache? SkinCache => _skinCache;
     private int _giFrameCount;
     private uint _lastGiAtlasWidth;
     private uint _lastGiAtlasHeight;
@@ -124,6 +131,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         _graphEmitter = graphEmitter;
         if (graphEmitter is not null) BuiltInShaders.ConfigureGraphEmitter(graphEmitter);
         _content = content;
+        _deformationProvider = deformationProvider;
         int sceneCapacity = options.UseDefault3DPasses ? options.MaxSceneInstances : 1;
         Scene = new RenderScene(sceneCapacity);
         if (options.ScreenSpaceOutlineColor != Vector3.Zero)
@@ -155,6 +163,15 @@ public sealed class RendererSubsystem : IEngineSubsystem
             _uploader.Initialize();
             _bones.Initialize();
             _draws.Initialize();
+            if (_options.EnableComputeSkinCache && _compiler is not null)
+            {
+                _skinCache = new Skinning.GpuSkinCache(_device, _compiler, _options.SkinCacheVertexCapacity);
+                _skinCache.Initialize();
+                if (_skinCache.IsEnabled)
+                {
+                    _renderGraph.AddPass(new SkinCachePass());
+                }
+            }
 
             if (_options.EnableSky)
             {
@@ -335,6 +352,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         DrawsDroppedLastFrame = 0;
         int frameSlot = (int)(context.FrameIndex % 3UL);
         _bones.BeginFrame(frameSlot);
+        _skinCache?.BeginFrame(frameSlot);
         _draws.BeginFrame(frameSlot);
 
         // Drain any newly loaded meshes from ContentManager upload queue (bounded per frame)
@@ -460,6 +478,9 @@ public sealed class RendererSubsystem : IEngineSubsystem
     public Sprites.SpriteTexture GetOrUploadTexture(AssetHandle<AibouTexture> handle, bool generateMips = false) =>
         _uploader.GetOrUploadTexture(handle, generateMips);
 
+    internal void ExecuteSkinCache(IRhiCommandList cmd) =>
+        _skinCache?.DispatchFrame(cmd, Scene, _content, _deformationProvider, _bones, _uploader);
+
     /// <summary>Performs the shutdown operation.</summary>
     public void Shutdown()
     {
@@ -469,6 +490,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         RayTracingScene?.Dispose();
         RayTracingScene = null;
         _uploader.Dispose();
+        _skinCache?.Dispose();
         _bones.Dispose();
         _draws.Dispose();
         _shaderLibrary?.Pipelines.Clear();

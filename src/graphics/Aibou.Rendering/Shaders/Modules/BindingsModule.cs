@@ -453,11 +453,11 @@ internal static partial class BindingsModule
         /// <summary>Number of active morph targets selected for this object.</summary>
         public uint ActiveMorphCount;
 
-        /// <summary>Structured-buffer alignment padding.</summary>
-        public uint Pad0;
+        /// <summary>Base matrix index into the frame's shared bone palette buffer.</summary>
+        public uint BoneBaseIndex;
 
-        /// <summary>Structured-buffer alignment padding.</summary>
-        public uint Pad1;
+        /// <summary>Number of active bones for this object's skeleton (0 when unskinned).</summary>
+        public uint BoneCount;
 
         /// <summary>Structured-buffer alignment padding.</summary>
         public uint Pad2;

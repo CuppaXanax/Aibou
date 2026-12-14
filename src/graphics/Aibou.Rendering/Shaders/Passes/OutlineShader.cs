@@ -57,9 +57,19 @@ internal static partial class OutlineShader
             }
         }
 
-        Float4x4 skinCurr = ComputeSkinCurr(input.Bones, input.Weights, drawConst.BoneCount);
-        Float4 worldPos = Mul(Mul(skinCurr, new Float4(localPos, 1.0f)), obj.World);
-        Float3 skinnedNormal = Mul(skinCurr, new Float4(Normalize(localNormal), 0.0f)).xyz;
+        Float3 skinnedPos = localPos;
+        Float3 skinnedNormal = Normalize(localNormal);
+        uint boneCount = 0u;
+        uint boneBase = 0u;
+        if (ShaderDefines.IsDefined("AIBOU_SKINNED"))
+        {
+            boneCount = obj.BoneCount > 0u ? obj.BoneCount : drawConst.BoneCount;
+            boneBase = obj.BoneCount > 0u ? obj.BoneBaseIndex : 0u;
+            Float4x4 skinCurr = ComputeSkinCurr(input.Bones, input.Weights, boneBase, boneCount);
+            skinnedPos = Mul(skinCurr, new Float4(localPos, 1.0f)).xyz;
+            skinnedNormal = Mul(skinCurr, new Float4(skinnedNormal, 0.0f)).xyz;
+        }
+        Float4 worldPos = Mul(new Float4(skinnedPos, 1.0f), obj.World);
         Float3 worldNormal = Normalize(Mul(new Float4(skinnedNormal, 0.0f), obj.World).xyz);
 
         float distance = Length(worldPos.xyz - frameConst.CameraPos.xyz);
@@ -70,9 +80,15 @@ internal static partial class OutlineShader
         Float4 prevClip = currClip;
         if (frameConst.LocalLightCounts.y <= 0.5f)
         {
-            Float4x4 skinPrev = ComputeSkinPrev(input.Bones, input.Weights, drawConst.BoneCount);
-            Float4 prevWorldPos = Mul(Mul(skinPrev, new Float4(prevLocalPos, 1.0f)), obj.PrevWorld);
-            Float3 prevSkinNormal = Mul(skinPrev, new Float4(Normalize(prevLocalNormal), 0.0f)).xyz;
+            Float3 prevSkinnedPos = prevLocalPos;
+            Float3 prevSkinNormal = Normalize(prevLocalNormal);
+            if (ShaderDefines.IsDefined("AIBOU_SKINNED"))
+            {
+                Float4x4 skinPrev = ComputeSkinPrev(input.Bones, input.Weights, boneBase, boneCount);
+                prevSkinnedPos = Mul(skinPrev, new Float4(prevLocalPos, 1.0f)).xyz;
+                prevSkinNormal = Mul(skinPrev, new Float4(prevSkinNormal, 0.0f)).xyz;
+            }
+            Float4 prevWorldPos = Mul(new Float4(prevSkinnedPos, 1.0f), obj.PrevWorld);
             Float3 prevWorldNormal = Normalize(Mul(new Float4(prevSkinNormal, 0.0f), obj.PrevWorld).xyz);
             prevClip = Mul(new Float4(prevWorldPos.xyz + prevWorldNormal * width, 1.0f), frameConst.PrevViewProj);
         }
