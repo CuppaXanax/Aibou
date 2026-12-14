@@ -335,3 +335,134 @@ static Aibou.Core.Math.WorldPosition.operator +(Aibou.Core.Math.WorldPosition le
 static Aibou.Core.Math.WorldPosition.operator +(Aibou.Core.Math.WorldPosition left, System.Numerics.Vector3 offset) -> Aibou.Core.Math.WorldPosition
 static Aibou.Core.Math.WorldPosition.operator -(Aibou.Core.Math.WorldPosition left, Aibou.Core.Math.WorldPosition right) -> Aibou.Core.Math.WorldPosition
 static Aibou.Core.Math.WorldPosition.operator -(Aibou.Core.Math.WorldPosition left, System.Numerics.Vector3 offset) -> Aibou.Core.Math.WorldPosition
+Aibou.Core.Math.EasingMath
+static Aibou.Core.Math.EasingMath.EaseInCubic(float t) -> float
+static Aibou.Core.Math.EasingMath.EaseInOutCubic(float t) -> float
+static Aibou.Core.Math.EasingMath.EaseInOutQuad(float t) -> float
+static Aibou.Core.Math.EasingMath.EaseInQuad(float t) -> float
+static Aibou.Core.Math.EasingMath.EaseOutBack(float t) -> float
+static Aibou.Core.Math.EasingMath.EaseOutCubic(float t) -> float
+static Aibou.Core.Math.EasingMath.EaseOutElastic(float t) -> float
+static Aibou.Core.Math.EasingMath.EaseOutQuad(float t) -> float
+static Aibou.Core.Math.EasingMath.Linear(float t) -> float
+static Aibou.Core.Math.EasingMath.SmootherStep(float t) -> float
+static Aibou.Core.Math.EasingMath.SmoothStep(float t) -> float
+Aibou.Core.Math.GeometryMath
+static Aibou.Core.Math.GeometryMath.BarycentricCoordinates(System.Numerics.Vector3 p, System.Numerics.Vector3 a, System.Numerics.Vector3 b, System.Numerics.Vector3 c) -> System.Numerics.Vector3
+static Aibou.Core.Math.GeometryMath.BuildOrthonormalBasis(System.Numerics.Vector3 normal, out System.Numerics.Vector3 tangent, out System.Numerics.Vector3 bitangent) -> void
+static Aibou.Core.Math.GeometryMath.ClosestPointOnSegment(System.Numerics.Vector3 p, System.Numerics.Vector3 a, System.Numerics.Vector3 b) -> System.Numerics.Vector3
+static Aibou.Core.Math.GeometryMath.DistanceSquaredToSegment(System.Numerics.Vector3 p, System.Numerics.Vector3 a, System.Numerics.Vector3 b) -> float
+static Aibou.Core.Math.GeometryMath.TryIntersectRayBox(System.Numerics.Vector3 origin, System.Numerics.Vector3 direction, in Aibou.Core.Math.BoundingBox box, out float tMin, out float tMax) -> bool
+static Aibou.Core.Math.GeometryMath.TryIntersectRayPlane(System.Numerics.Vector3 rayOrigin, System.Numerics.Vector3 rayDirection, System.Numerics.Vector3 planePoint, System.Numerics.Vector3 planeNormal, out float distance) -> bool
+static Aibou.Core.Math.GeometryMath.TryIntersectRaySphere(System.Numerics.Vector3 rayOrigin, System.Numerics.Vector3 rayDirection, System.Numerics.Vector3 sphereCenter, float sphereRadius, out float distance) -> bool
+static Aibou.Core.Math.GeometryMath.TryIntersectRayTriangle(System.Numerics.Vector3 rayOrigin, System.Numerics.Vector3 rayDirection, System.Numerics.Vector3 v0, System.Numerics.Vector3 v1, System.Numerics.Vector3 v2, out float distance, out System.Numerics.Vector2 barycentricUv) -> bool
+Aibou.Core.Math.Mathf
+const Aibou.Core.Math.Mathf.DefaultDoubleEpsilon = 1E-12 -> double
+const Aibou.Core.Math.Mathf.DefaultEpsilon = 1E-05 -> float
+const Aibou.Core.Math.Mathf.Deg2Rad = 0.017453292 -> float
+const Aibou.Core.Math.Mathf.Deg2RadDouble = 0.017453292519943295 -> double
+const Aibou.Core.Math.Mathf.Rad2Deg = 57.295776 -> float
+const Aibou.Core.Math.Mathf.Rad2DegDouble = 57.29577951308232 -> double
+static Aibou.Core.Math.Mathf.DeltaAngleRadians(double current, double target) -> double
+static Aibou.Core.Math.Mathf.DeltaAngleRadians(float current, float target) -> float
+static Aibou.Core.Math.Mathf.InverseLerp(double a, double b, double value) -> double
+static Aibou.Core.Math.Mathf.InverseLerp(float a, float b, float value) -> float
+static Aibou.Core.Math.Mathf.IsNearlyZero(double value, double epsilon = 1E-12) -> bool
+static Aibou.Core.Math.Mathf.IsNearlyZero(float value, float epsilon = 1E-05) -> bool
+static Aibou.Core.Math.Mathf.MoveTowards(double current, double target, double maxDelta) -> double
+static Aibou.Core.Math.Mathf.MoveTowards(float current, float target, float maxDelta) -> float
+static Aibou.Core.Math.Mathf.MoveTowardsAngleRadians(double current, double target, double maxRadiansDelta) -> double
+static Aibou.Core.Math.Mathf.MoveTowardsAngleRadians(float current, float target, float maxRadiansDelta) -> float
+static Aibou.Core.Math.Mathf.NearlyEquals(double a, double b, double epsilon = 1E-12) -> bool
+static Aibou.Core.Math.Mathf.NearlyEquals(float a, float b, float epsilon = 1E-05) -> bool
+static Aibou.Core.Math.Mathf.PingPong(double value, double length) -> double
+static Aibou.Core.Math.Mathf.PingPong(float value, float length) -> float
+static Aibou.Core.Math.Mathf.Remap(double value, double inMin, double inMax, double outMin, double outMax) -> double
+static Aibou.Core.Math.Mathf.Remap(float value, float inMin, float inMax, float outMin, float outMax) -> float
+static Aibou.Core.Math.Mathf.Repeat(double value, double length) -> double
+static Aibou.Core.Math.Mathf.Repeat(float value, float length) -> float
+static Aibou.Core.Math.Mathf.SmoothDamp(double current, double target, ref double currentVelocity, double smoothTime, double maxSpeed, double deltaTime) -> double
+static Aibou.Core.Math.Mathf.SmoothDamp(float current, float target, ref float currentVelocity, float smoothTime, float maxSpeed, float deltaTime) -> float
+static Aibou.Core.Math.Mathf.WrapAngleRadians(double radians) -> double
+static Aibou.Core.Math.Mathf.WrapAngleRadians(float radians) -> float
+Aibou.Core.Math.MatrixMathExtensions
+static Aibou.Core.Math.MatrixMathExtensions.TransformDirection(this System.Numerics.Matrix4x4 matrix, System.Numerics.Vector3 direction) -> System.Numerics.Vector3
+static Aibou.Core.Math.MatrixMathExtensions.TransformNormal(this System.Numerics.Matrix4x4 matrix, System.Numerics.Vector3 normal) -> System.Numerics.Vector3
+static Aibou.Core.Math.MatrixMathExtensions.TransformPoint(this System.Numerics.Matrix4x4 matrix, System.Numerics.Vector3 point) -> System.Numerics.Vector3
+static Aibou.Core.Math.MatrixMathExtensions.TryDecomposeTrs(this System.Numerics.Matrix4x4 matrix, out System.Numerics.Vector3 translation, out System.Numerics.Quaternion rotation, out System.Numerics.Vector3 scale) -> bool
+static Aibou.Core.Math.MatrixMathExtensions.TryInverse(this System.Numerics.Matrix4x4 matrix, out System.Numerics.Matrix4x4 inverse) -> bool
+Aibou.Core.Math.QuaternionMathExtensions
+static Aibou.Core.Math.QuaternionMathExtensions.AngleRadians(this System.Numerics.Quaternion a, System.Numerics.Quaternion b) -> float
+static Aibou.Core.Math.QuaternionMathExtensions.DecomposeSwingTwist(this System.Numerics.Quaternion rotation, System.Numerics.Vector3 twistAxis, out System.Numerics.Quaternion swing, out System.Numerics.Quaternion twist) -> void
+static Aibou.Core.Math.QuaternionMathExtensions.FromEulerAnglesYxz(System.Numerics.Vector3 radians) -> System.Numerics.Quaternion
+static Aibou.Core.Math.QuaternionMathExtensions.FromToRotation(System.Numerics.Vector3 from, System.Numerics.Vector3 to) -> System.Numerics.Quaternion
+static Aibou.Core.Math.QuaternionMathExtensions.LookRotation(System.Numerics.Vector3 forward) -> System.Numerics.Quaternion
+static Aibou.Core.Math.QuaternionMathExtensions.LookRotation(System.Numerics.Vector3 forward, System.Numerics.Vector3 up) -> System.Numerics.Quaternion
+static Aibou.Core.Math.QuaternionMathExtensions.RotateTowards(this System.Numerics.Quaternion from, System.Numerics.Quaternion to, float maxRadiansDelta) -> System.Numerics.Quaternion
+static Aibou.Core.Math.QuaternionMathExtensions.ToEulerAnglesYxz(this System.Numerics.Quaternion q) -> System.Numerics.Vector3
+Aibou.Core.Math.SplineMath
+static Aibou.Core.Math.SplineMath.CatmullRom(System.Numerics.Vector3 p0, System.Numerics.Vector3 p1, System.Numerics.Vector3 p2, System.Numerics.Vector3 p3, float t) -> System.Numerics.Vector3
+static Aibou.Core.Math.SplineMath.CatmullRom(float p0, float p1, float p2, float p3, float t) -> float
+static Aibou.Core.Math.SplineMath.CubicBezier(System.Numerics.Vector3 p0, System.Numerics.Vector3 p1, System.Numerics.Vector3 p2, System.Numerics.Vector3 p3, float t) -> System.Numerics.Vector3
+static Aibou.Core.Math.SplineMath.CubicBezier(float p0, float p1, float p2, float p3, float t) -> float
+static Aibou.Core.Math.SplineMath.CubicBezierTangent(System.Numerics.Vector3 p0, System.Numerics.Vector3 p1, System.Numerics.Vector3 p2, System.Numerics.Vector3 p3, float t) -> System.Numerics.Vector3
+static Aibou.Core.Math.SplineMath.CubicBezierTangent(float p0, float p1, float p2, float p3, float t) -> float
+static Aibou.Core.Math.SplineMath.Hermite(System.Numerics.Vector3 p0, System.Numerics.Vector3 m0, System.Numerics.Vector3 p1, System.Numerics.Vector3 m1, float t) -> System.Numerics.Vector3
+static Aibou.Core.Math.SplineMath.Hermite(float p0, float m0, float p1, float m1, float t) -> float
+Aibou.Core.Math.VectorMathExtensions
+static Aibou.Core.Math.VectorMathExtensions.AngleRadians(this System.Numerics.Vector2 from, System.Numerics.Vector2 to) -> float
+static Aibou.Core.Math.VectorMathExtensions.AngleRadians(this System.Numerics.Vector3 from, System.Numerics.Vector3 to) -> float
+static Aibou.Core.Math.VectorMathExtensions.ClampMagnitude(this System.Numerics.Vector2 value, float maxLength) -> System.Numerics.Vector2
+static Aibou.Core.Math.VectorMathExtensions.ClampMagnitude(this System.Numerics.Vector3 value, float maxLength) -> System.Numerics.Vector3
+static Aibou.Core.Math.VectorMathExtensions.DistanceSquaredXZ(this System.Numerics.Vector3 a, System.Numerics.Vector3 b) -> float
+static Aibou.Core.Math.VectorMathExtensions.FindBestAxisVectors(this System.Numerics.Vector3 normal, out System.Numerics.Vector3 axis1, out System.Numerics.Vector3 axis2) -> void
+static Aibou.Core.Math.VectorMathExtensions.HeadingRadians(this System.Numerics.Vector3 direction) -> float
+static Aibou.Core.Math.VectorMathExtensions.IsNearlyZero(this System.Numerics.Vector2 value, float epsilon = 1E-05) -> bool
+static Aibou.Core.Math.VectorMathExtensions.IsNearlyZero(this System.Numerics.Vector3 value, float epsilon = 1E-05) -> bool
+static Aibou.Core.Math.VectorMathExtensions.MirrorByPlane(this System.Numerics.Vector3 value, System.Numerics.Vector3 planeNormal) -> System.Numerics.Vector3
+static Aibou.Core.Math.VectorMathExtensions.MoveTowards(this System.Numerics.Vector2 current, System.Numerics.Vector2 target, float maxDistanceDelta) -> System.Numerics.Vector2
+static Aibou.Core.Math.VectorMathExtensions.MoveTowards(this System.Numerics.Vector3 current, System.Numerics.Vector3 target, float maxDistanceDelta) -> System.Numerics.Vector3
+static Aibou.Core.Math.VectorMathExtensions.NearlyEquals(this System.Numerics.Vector2 a, System.Numerics.Vector2 b, float epsilon = 1E-05) -> bool
+static Aibou.Core.Math.VectorMathExtensions.NearlyEquals(this System.Numerics.Vector3 a, System.Numerics.Vector3 b, float epsilon = 1E-05) -> bool
+static Aibou.Core.Math.VectorMathExtensions.NormalizeSafe(this System.Numerics.Vector2 value, System.Numerics.Vector2 fallback = default(System.Numerics.Vector2)) -> System.Numerics.Vector2
+static Aibou.Core.Math.VectorMathExtensions.NormalizeSafe(this System.Numerics.Vector3 value, System.Numerics.Vector3 fallback = default(System.Numerics.Vector3)) -> System.Numerics.Vector3
+static Aibou.Core.Math.VectorMathExtensions.NormalizeXZ(this System.Numerics.Vector3 value, System.Numerics.Vector3 fallback = default(System.Numerics.Vector3)) -> System.Numerics.Vector3
+static Aibou.Core.Math.VectorMathExtensions.OrthoNormalize(ref System.Numerics.Vector3 normal, ref System.Numerics.Vector3 tangent) -> void
+static Aibou.Core.Math.VectorMathExtensions.Perpendicular(this System.Numerics.Vector2 value) -> System.Numerics.Vector2
+static Aibou.Core.Math.VectorMathExtensions.Project(this System.Numerics.Vector3 vector, System.Numerics.Vector3 onNormal) -> System.Numerics.Vector3
+static Aibou.Core.Math.VectorMathExtensions.ProjectOnPlane(this System.Numerics.Vector3 vector, System.Numerics.Vector3 planeNormal) -> System.Numerics.Vector3
+static Aibou.Core.Math.VectorMathExtensions.Rotate(this System.Numerics.Vector2 value, float radians) -> System.Numerics.Vector2
+static Aibou.Core.Math.VectorMathExtensions.RotateTowards(this System.Numerics.Vector3 current, System.Numerics.Vector3 target, float maxRadiansDelta, float maxMagnitudeDelta) -> System.Numerics.Vector3
+static Aibou.Core.Math.VectorMathExtensions.SignedAngleRadians(this System.Numerics.Vector2 from, System.Numerics.Vector2 to) -> float
+static Aibou.Core.Math.VectorMathExtensions.SignedAngleRadians(this System.Numerics.Vector3 from, System.Numerics.Vector3 to, System.Numerics.Vector3 axis) -> float
+static Aibou.Core.Math.VectorMathExtensions.Slerp(this System.Numerics.Vector3 a, System.Numerics.Vector3 b, float t) -> System.Numerics.Vector3
+static Aibou.Core.Math.VectorMathExtensions.SmoothDamp(this System.Numerics.Vector2 current, System.Numerics.Vector2 target, ref System.Numerics.Vector2 currentVelocity, float smoothTime, float maxSpeed, float deltaTime) -> System.Numerics.Vector2
+static Aibou.Core.Math.VectorMathExtensions.SmoothDamp(this System.Numerics.Vector3 current, System.Numerics.Vector3 target, ref System.Numerics.Vector3 currentVelocity, float smoothTime, float maxSpeed, float deltaTime) -> System.Numerics.Vector3
+static Aibou.Core.Math.VectorMathExtensions.SnapToGrid(this System.Numerics.Vector2 value, float gridSize) -> System.Numerics.Vector2
+static Aibou.Core.Math.VectorMathExtensions.SnapToGrid(this System.Numerics.Vector3 value, float gridSize) -> System.Numerics.Vector3
+static Aibou.Core.Math.VectorMathExtensions.TryNormalize(this System.Numerics.Vector2 value, out System.Numerics.Vector2 normalized) -> bool
+static Aibou.Core.Math.VectorMathExtensions.TryNormalize(this System.Numerics.Vector3 value, out System.Numerics.Vector3 normalized) -> bool
+Aibou.Core.Math.Simd.SimdMath
+static Aibou.Core.Math.Simd.SimdMath.ActiveVectorFloatWidth.get -> int
+static Aibou.Core.Math.Simd.SimdMath.ComputeBounds(System.ReadOnlySpan<System.Numerics.Vector3> points, out System.Numerics.Vector3 min, out System.Numerics.Vector3 max) -> void
+static Aibou.Core.Math.Simd.SimdMath.ComputeBoundsSoA(System.ReadOnlySpan<float> px, System.ReadOnlySpan<float> py, System.ReadOnlySpan<float> pz, out System.Numerics.Vector3 min, out System.Numerics.Vector3 max) -> void
+static Aibou.Core.Math.Simd.SimdMath.DequantizeFloats(System.ReadOnlySpan<uint> src, float min, float max, int bits, System.Span<float> dst) -> void
+static Aibou.Core.Math.Simd.SimdMath.DistanceSquared(System.ReadOnlySpan<System.Numerics.Vector3> positions, System.Numerics.Vector3 origin, System.Span<float> results) -> void
+static Aibou.Core.Math.Simd.SimdMath.DistanceSquaredSoA(System.ReadOnlySpan<float> px, System.ReadOnlySpan<float> py, System.ReadOnlySpan<float> pz, System.Numerics.Vector3 origin, System.Span<float> results) -> void
+static Aibou.Core.Math.Simd.SimdMath.Dot(System.ReadOnlySpan<System.Numerics.Vector3> a, System.ReadOnlySpan<System.Numerics.Vector3> b, System.Span<float> results) -> void
+static Aibou.Core.Math.Simd.SimdMath.DotSoA(System.ReadOnlySpan<float> ax, System.ReadOnlySpan<float> ay, System.ReadOnlySpan<float> az, System.ReadOnlySpan<float> bx, System.ReadOnlySpan<float> by, System.ReadOnlySpan<float> bz, System.Span<float> results) -> void
+static Aibou.Core.Math.Simd.SimdMath.Integrate(System.Span<System.Numerics.Vector3> positions, System.ReadOnlySpan<System.Numerics.Vector3> velocities, float deltaTime) -> void
+static Aibou.Core.Math.Simd.SimdMath.IntegrateSoA(System.Span<float> posX, System.Span<float> posY, System.Span<float> posZ, System.ReadOnlySpan<float> velX, System.ReadOnlySpan<float> velY, System.ReadOnlySpan<float> velZ, float deltaTime) -> void
+static Aibou.Core.Math.Simd.SimdMath.IntersectAabb(System.ReadOnlySpan<System.Numerics.Vector3> mins, System.ReadOnlySpan<System.Numerics.Vector3> maxs, System.Numerics.Vector3 queryMin, System.Numerics.Vector3 queryMax, System.Span<byte> hitFlags) -> void
+static Aibou.Core.Math.Simd.SimdMath.IsVector128Accelerated.get -> bool
+static Aibou.Core.Math.Simd.SimdMath.IsVector256Accelerated.get -> bool
+static Aibou.Core.Math.Simd.SimdMath.IsVector512Accelerated.get -> bool
+static Aibou.Core.Math.Simd.SimdMath.Lerp(System.ReadOnlySpan<System.Numerics.Vector3> a, System.ReadOnlySpan<System.Numerics.Vector3> b, float t, System.Span<System.Numerics.Vector3> dst) -> void
+static Aibou.Core.Math.Simd.SimdMath.Lerp(System.ReadOnlySpan<float> a, System.ReadOnlySpan<float> b, float t, System.Span<float> dst) -> void
+static Aibou.Core.Math.Simd.SimdMath.MultiplyAdd(System.ReadOnlySpan<float> a, System.ReadOnlySpan<float> b, float scalar, System.Span<float> dst) -> void
+static Aibou.Core.Math.Simd.SimdMath.NlerpQuaternions(System.ReadOnlySpan<System.Numerics.Quaternion> a, System.ReadOnlySpan<System.Numerics.Quaternion> b, float t, System.Span<System.Numerics.Quaternion> dst) -> void
+static Aibou.Core.Math.Simd.SimdMath.NormalizeSafe(System.ReadOnlySpan<System.Numerics.Vector3> src, System.Span<System.Numerics.Vector3> dst) -> void
+static Aibou.Core.Math.Simd.SimdMath.NormalizeSafeSoA(System.ReadOnlySpan<float> srcX, System.ReadOnlySpan<float> srcY, System.ReadOnlySpan<float> srcZ, System.Span<float> dstX, System.Span<float> dstY, System.Span<float> dstZ) -> void
+static Aibou.Core.Math.Simd.SimdMath.QuantizeFloats(System.ReadOnlySpan<float> src, float min, float max, int bits, System.Span<uint> dst) -> void
+static Aibou.Core.Math.Simd.SimdMath.TransformPoints(System.ReadOnlySpan<System.Numerics.Vector3> src, in System.Numerics.Matrix4x4 matrix, System.Span<System.Numerics.Vector3> dst) -> void
+static Aibou.Core.Math.Simd.SimdMath.TransformPointsSoA(System.ReadOnlySpan<float> srcX, System.ReadOnlySpan<float> srcY, System.ReadOnlySpan<float> srcZ, in System.Numerics.Matrix4x4 matrix, System.Span<float> dstX, System.Span<float> dstY, System.Span<float> dstZ) -> void
