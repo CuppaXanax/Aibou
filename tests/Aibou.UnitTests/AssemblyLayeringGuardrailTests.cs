@@ -44,6 +44,7 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.Rendering"] = ["Aibou.Content", "Aibou.Core", "Aibou.Rhi", "Aibou.Shaders", "Aibou.Shaders.Generator", "Aibou.Surfaces"],
         ["Aibou.Shaders"] = [],
         ["Aibou.Animation"] = ["Aibou.Content", "Aibou.Core"],
+        ["Aibou.Animation.Rigging"] = ["Aibou.Abstractions", "Aibou.Animation", "Aibou.Content", "Aibou.Core"],
         ["Aibou.World"] = ["Aibou.Abstractions", "Aibou.Core"],
         ["Aibou.World.Networking"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.Networking", "Aibou.World"],
         ["Aibou.World.Rendering"] = ["Aibou.Abstractions", "Aibou.Animation", "Aibou.Content", "Aibou.Core", "Aibou.Rendering", "Aibou.World"],

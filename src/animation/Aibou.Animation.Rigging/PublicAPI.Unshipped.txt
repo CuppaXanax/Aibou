@@ -1,0 +1,398 @@
+#nullable enable
+Aibou.Animation.Rigging.ControlRig
+Aibou.Animation.Rigging.ControlRig.AddBackwardBinding(Aibou.Animation.Rigging.RigBackwardBinding binding) -> void
+Aibou.Animation.Rigging.ControlRig.AddModule(Aibou.Animation.Rigging.Modules.IRigModule! module) -> void
+Aibou.Animation.Rigging.ControlRig.AddNode(Aibou.Animation.Rigging.IRigNode! node) -> void
+Aibou.Animation.Rigging.ControlRig.BackwardBindings.get -> System.Collections.Generic.IReadOnlyList<Aibou.Animation.Rigging.RigBackwardBinding>!
+Aibou.Animation.Rigging.ControlRig.ControlRig(Aibou.Content.Assets.AibouSkeleton! skeleton) -> void
+Aibou.Animation.Rigging.ControlRig.ElapsedTime.get -> float
+Aibou.Animation.Rigging.ControlRig.Evaluate(float deltaTime) -> void
+Aibou.Animation.Rigging.ControlRig.EvaluateBackwards() -> void
+Aibou.Animation.Rigging.ControlRig.Hierarchy.get -> Aibou.Animation.Rigging.RigHierarchy!
+Aibou.Animation.Rigging.ControlRig.Nodes.get -> System.Collections.Generic.IReadOnlyList<Aibou.Animation.Rigging.IRigNode!>!
+Aibou.Animation.Rigging.ControlRig.SetControlBool(string! controlName, bool value) -> void
+Aibou.Animation.Rigging.ControlRig.SetControlFloat(string! controlName, float value) -> void
+Aibou.Animation.Rigging.ControlRig.SetControlGlobalTransform(string! controlName, Aibou.Core.Math.Transform globalTransform) -> void
+Aibou.Animation.Rigging.ControlRig.SetControlTransform(string! controlName, Aibou.Core.Math.Transform localTransform) -> void
+Aibou.Animation.Rigging.IRigNode
+Aibou.Animation.Rigging.IRigNode.Enabled.get -> bool
+Aibou.Animation.Rigging.IRigNode.Enabled.set -> void
+Aibou.Animation.Rigging.IRigNode.Evaluate(Aibou.Animation.Rigging.RigEvaluationContext! context) -> void
+Aibou.Animation.Rigging.IRigNode.Name.get -> string!
+Aibou.Animation.Rigging.Modules.BipedRigModule
+Aibou.Animation.Rigging.Modules.BipedRigModule.BipedRigModule() -> void
+Aibou.Animation.Rigging.Modules.BipedRigModule.Build(Aibou.Animation.Rigging.ControlRig! rig) -> void
+Aibou.Animation.Rigging.Modules.BipedRigModule.HeadBoneIndex.get -> int
+Aibou.Animation.Rigging.Modules.BipedRigModule.HeadBoneIndex.init -> void
+Aibou.Animation.Rigging.Modules.BipedRigModule.LeftFootBoneIndex.get -> int
+Aibou.Animation.Rigging.Modules.BipedRigModule.LeftFootBoneIndex.init -> void
+Aibou.Animation.Rigging.Modules.BipedRigModule.LeftForearmTwistBoneIndices.get -> int[]!
+Aibou.Animation.Rigging.Modules.BipedRigModule.LeftForearmTwistBoneIndices.init -> void
+Aibou.Animation.Rigging.Modules.BipedRigModule.LeftHandBoneIndex.get -> int
+Aibou.Animation.Rigging.Modules.BipedRigModule.LeftHandBoneIndex.init -> void
+Aibou.Animation.Rigging.Modules.BipedRigModule.LeftLowerArmBoneIndex.get -> int
+Aibou.Animation.Rigging.Modules.BipedRigModule.LeftLowerArmBoneIndex.init -> void
+Aibou.Animation.Rigging.Modules.BipedRigModule.LeftLowerLegBoneIndex.get -> int
+Aibou.Animation.Rigging.Modules.BipedRigModule.LeftLowerLegBoneIndex.init -> void
+Aibou.Animation.Rigging.Modules.BipedRigModule.LeftUpperArmBoneIndex.get -> int
+Aibou.Animation.Rigging.Modules.BipedRigModule.LeftUpperArmBoneIndex.init -> void
+Aibou.Animation.Rigging.Modules.BipedRigModule.LeftUpperLegBoneIndex.get -> int
+Aibou.Animation.Rigging.Modules.BipedRigModule.LeftUpperLegBoneIndex.init -> void
+Aibou.Animation.Rigging.Modules.BipedRigModule.Name.get -> string!
+Aibou.Animation.Rigging.Modules.BipedRigModule.Name.init -> void
+Aibou.Animation.Rigging.Modules.BipedRigModule.PelvisBoneIndex.get -> int
+Aibou.Animation.Rigging.Modules.BipedRigModule.PelvisBoneIndex.init -> void
+Aibou.Animation.Rigging.Modules.BipedRigModule.RightFootBoneIndex.get -> int
+Aibou.Animation.Rigging.Modules.BipedRigModule.RightFootBoneIndex.init -> void
+Aibou.Animation.Rigging.Modules.BipedRigModule.RightForearmTwistBoneIndices.get -> int[]!
+Aibou.Animation.Rigging.Modules.BipedRigModule.RightForearmTwistBoneIndices.init -> void
+Aibou.Animation.Rigging.Modules.BipedRigModule.RightHandBoneIndex.get -> int
+Aibou.Animation.Rigging.Modules.BipedRigModule.RightHandBoneIndex.init -> void
+Aibou.Animation.Rigging.Modules.BipedRigModule.RightLowerArmBoneIndex.get -> int
+Aibou.Animation.Rigging.Modules.BipedRigModule.RightLowerArmBoneIndex.init -> void
+Aibou.Animation.Rigging.Modules.BipedRigModule.RightLowerLegBoneIndex.get -> int
+Aibou.Animation.Rigging.Modules.BipedRigModule.RightLowerLegBoneIndex.init -> void
+Aibou.Animation.Rigging.Modules.BipedRigModule.RightUpperArmBoneIndex.get -> int
+Aibou.Animation.Rigging.Modules.BipedRigModule.RightUpperArmBoneIndex.init -> void
+Aibou.Animation.Rigging.Modules.BipedRigModule.RightUpperLegBoneIndex.get -> int
+Aibou.Animation.Rigging.Modules.BipedRigModule.RightUpperLegBoneIndex.init -> void
+Aibou.Animation.Rigging.Modules.BipedRigModule.SpineBoneIndices.get -> int[]!
+Aibou.Animation.Rigging.Modules.BipedRigModule.SpineBoneIndices.init -> void
+Aibou.Animation.Rigging.Modules.IRigModule
+Aibou.Animation.Rigging.Modules.IRigModule.Build(Aibou.Animation.Rigging.ControlRig! rig) -> void
+Aibou.Animation.Rigging.Modules.IRigModule.Name.get -> string!
+Aibou.Animation.Rigging.Modules.QuadrupedRigModule
+Aibou.Animation.Rigging.Modules.QuadrupedRigModule.BackLeftPawBoneIndex.get -> int
+Aibou.Animation.Rigging.Modules.QuadrupedRigModule.BackLeftPawBoneIndex.init -> void
+Aibou.Animation.Rigging.Modules.QuadrupedRigModule.BackRightPawBoneIndex.get -> int
+Aibou.Animation.Rigging.Modules.QuadrupedRigModule.BackRightPawBoneIndex.init -> void
+Aibou.Animation.Rigging.Modules.QuadrupedRigModule.Build(Aibou.Animation.Rigging.ControlRig! rig) -> void
+Aibou.Animation.Rigging.Modules.QuadrupedRigModule.FrontLeftPawBoneIndex.get -> int
+Aibou.Animation.Rigging.Modules.QuadrupedRigModule.FrontLeftPawBoneIndex.init -> void
+Aibou.Animation.Rigging.Modules.QuadrupedRigModule.FrontRightPawBoneIndex.get -> int
+Aibou.Animation.Rigging.Modules.QuadrupedRigModule.FrontRightPawBoneIndex.init -> void
+Aibou.Animation.Rigging.Modules.QuadrupedRigModule.HeadBoneIndex.get -> int
+Aibou.Animation.Rigging.Modules.QuadrupedRigModule.HeadBoneIndex.init -> void
+Aibou.Animation.Rigging.Modules.QuadrupedRigModule.Name.get -> string!
+Aibou.Animation.Rigging.Modules.QuadrupedRigModule.Name.init -> void
+Aibou.Animation.Rigging.Modules.QuadrupedRigModule.QuadrupedRigModule() -> void
+Aibou.Animation.Rigging.Modules.QuadrupedRigModule.RootBoneIndex.get -> int
+Aibou.Animation.Rigging.Modules.QuadrupedRigModule.RootBoneIndex.init -> void
+Aibou.Animation.Rigging.Modules.QuadrupedRigModule.SpineBoneIndices.get -> int[]!
+Aibou.Animation.Rigging.Modules.QuadrupedRigModule.SpineBoneIndices.init -> void
+Aibou.Animation.Rigging.Modules.QuadrupedRigModule.TailBoneIndices.get -> int[]!
+Aibou.Animation.Rigging.Modules.QuadrupedRigModule.TailBoneIndices.init -> void
+Aibou.Animation.Rigging.Modules.ToonLimbRigModule
+Aibou.Animation.Rigging.Modules.ToonLimbRigModule.BoneIndices.get -> int[]!
+Aibou.Animation.Rigging.Modules.ToonLimbRigModule.BoneIndices.init -> void
+Aibou.Animation.Rigging.Modules.ToonLimbRigModule.Build(Aibou.Animation.Rigging.ControlRig! rig) -> void
+Aibou.Animation.Rigging.Modules.ToonLimbRigModule.EndControlName.get -> string!
+Aibou.Animation.Rigging.Modules.ToonLimbRigModule.LimbName.get -> string!
+Aibou.Animation.Rigging.Modules.ToonLimbRigModule.LimbName.init -> void
+Aibou.Animation.Rigging.Modules.ToonLimbRigModule.MidControlName.get -> string!
+Aibou.Animation.Rigging.Modules.ToonLimbRigModule.Name.get -> string!
+Aibou.Animation.Rigging.Modules.ToonLimbRigModule.SpringDamping.get -> float
+Aibou.Animation.Rigging.Modules.ToonLimbRigModule.SpringDamping.init -> void
+Aibou.Animation.Rigging.Modules.ToonLimbRigModule.SpringFrequency.get -> float
+Aibou.Animation.Rigging.Modules.ToonLimbRigModule.SpringFrequency.init -> void
+Aibou.Animation.Rigging.Modules.ToonLimbRigModule.StartControlName.get -> string!
+Aibou.Animation.Rigging.Modules.ToonLimbRigModule.StretchAxis.get -> System.Numerics.Vector3
+Aibou.Animation.Rigging.Modules.ToonLimbRigModule.StretchAxis.init -> void
+Aibou.Animation.Rigging.Modules.ToonLimbRigModule.StretchCurveName.get -> string!
+Aibou.Animation.Rigging.Modules.ToonLimbRigModule.ToonLimbRigModule() -> void
+Aibou.Animation.Rigging.Nodes.AimConstraintNode
+Aibou.Animation.Rigging.Nodes.AimConstraintNode.AimConstraintNode(string! name, Aibou.Animation.Rigging.RigElementKey targetElement, Aibou.Animation.Rigging.RigElementKey aimTargetControl) -> void
+Aibou.Animation.Rigging.Nodes.AimConstraintNode.AimTargetControl.get -> Aibou.Animation.Rigging.RigElementKey
+Aibou.Animation.Rigging.Nodes.AimConstraintNode.Enabled.get -> bool
+Aibou.Animation.Rigging.Nodes.AimConstraintNode.Enabled.set -> void
+Aibou.Animation.Rigging.Nodes.AimConstraintNode.Evaluate(Aibou.Animation.Rigging.RigEvaluationContext! context) -> void
+Aibou.Animation.Rigging.Nodes.AimConstraintNode.LocalForwardAxis.get -> System.Numerics.Vector3
+Aibou.Animation.Rigging.Nodes.AimConstraintNode.LocalForwardAxis.set -> void
+Aibou.Animation.Rigging.Nodes.AimConstraintNode.LocalUpAxis.get -> System.Numerics.Vector3
+Aibou.Animation.Rigging.Nodes.AimConstraintNode.LocalUpAxis.set -> void
+Aibou.Animation.Rigging.Nodes.AimConstraintNode.MaxPitchRadians.get -> float
+Aibou.Animation.Rigging.Nodes.AimConstraintNode.MaxPitchRadians.set -> void
+Aibou.Animation.Rigging.Nodes.AimConstraintNode.MaxYawRadians.get -> float
+Aibou.Animation.Rigging.Nodes.AimConstraintNode.MaxYawRadians.set -> void
+Aibou.Animation.Rigging.Nodes.AimConstraintNode.Name.get -> string!
+Aibou.Animation.Rigging.Nodes.AimConstraintNode.TargetElement.get -> Aibou.Animation.Rigging.RigElementKey
+Aibou.Animation.Rigging.Nodes.AimConstraintNode.Weight.get -> float
+Aibou.Animation.Rigging.Nodes.AimConstraintNode.Weight.set -> void
+Aibou.Animation.Rigging.Nodes.AimConstraintNode.WorldUpAxis.get -> System.Numerics.Vector3
+Aibou.Animation.Rigging.Nodes.AimConstraintNode.WorldUpAxis.set -> void
+Aibou.Animation.Rigging.Nodes.FullBodyIKEffector
+Aibou.Animation.Rigging.Nodes.FullBodyIKEffector.BoneIndex.get -> int
+Aibou.Animation.Rigging.Nodes.FullBodyIKEffector.BoneIndex.init -> void
+Aibou.Animation.Rigging.Nodes.FullBodyIKEffector.FullBodyIKEffector() -> void
+Aibou.Animation.Rigging.Nodes.FullBodyIKEffector.FullBodyIKEffector(int BoneIndex, Aibou.Animation.Rigging.RigElementKey TargetControl, float PositionWeight = 1, float RotationWeight = 0) -> void
+Aibou.Animation.Rigging.Nodes.FullBodyIKEffector.PositionWeight.get -> float
+Aibou.Animation.Rigging.Nodes.FullBodyIKEffector.PositionWeight.init -> void
+Aibou.Animation.Rigging.Nodes.FullBodyIKEffector.RotationWeight.get -> float
+Aibou.Animation.Rigging.Nodes.FullBodyIKEffector.RotationWeight.init -> void
+Aibou.Animation.Rigging.Nodes.FullBodyIKEffector.TargetControl.get -> Aibou.Animation.Rigging.RigElementKey
+Aibou.Animation.Rigging.Nodes.FullBodyIKEffector.TargetControl.init -> void
+Aibou.Animation.Rigging.Nodes.FullBodyIKNode
+Aibou.Animation.Rigging.Nodes.FullBodyIKNode.Effectors.get -> System.ReadOnlySpan<Aibou.Animation.Rigging.Nodes.FullBodyIKEffector>
+Aibou.Animation.Rigging.Nodes.FullBodyIKNode.Enabled.get -> bool
+Aibou.Animation.Rigging.Nodes.FullBodyIKNode.Enabled.set -> void
+Aibou.Animation.Rigging.Nodes.FullBodyIKNode.Evaluate(Aibou.Animation.Rigging.RigEvaluationContext! context) -> void
+Aibou.Animation.Rigging.Nodes.FullBodyIKNode.FullBodyIKNode(string! name, System.ReadOnlySpan<Aibou.Animation.Rigging.Nodes.FullBodyIKEffector> effectors, int boneCount = 0) -> void
+Aibou.Animation.Rigging.Nodes.FullBodyIKNode.Iterations.get -> int
+Aibou.Animation.Rigging.Nodes.FullBodyIKNode.Iterations.set -> void
+Aibou.Animation.Rigging.Nodes.FullBodyIKNode.Name.get -> string!
+Aibou.Animation.Rigging.Nodes.FullBodyIKNode.PinRoot.get -> bool
+Aibou.Animation.Rigging.Nodes.FullBodyIKNode.PinRoot.set -> void
+Aibou.Animation.Rigging.Nodes.FullBodyIKNode.RootBoneIndex.get -> int
+Aibou.Animation.Rigging.Nodes.FullBodyIKNode.RootBoneIndex.set -> void
+Aibou.Animation.Rigging.Nodes.FullBodyIKNode.SetBoneStiffness(int boneIndex, float stiffness) -> void
+Aibou.Animation.Rigging.Nodes.FullBodyIKNode.Tolerance.get -> float
+Aibou.Animation.Rigging.Nodes.FullBodyIKNode.Tolerance.set -> void
+Aibou.Animation.Rigging.Nodes.FullBodyIKNode.Weight.get -> float
+Aibou.Animation.Rigging.Nodes.FullBodyIKNode.Weight.set -> void
+Aibou.Animation.Rigging.Nodes.ParentConstraintNode
+Aibou.Animation.Rigging.Nodes.ParentConstraintNode.Enabled.get -> bool
+Aibou.Animation.Rigging.Nodes.ParentConstraintNode.Enabled.set -> void
+Aibou.Animation.Rigging.Nodes.ParentConstraintNode.Evaluate(Aibou.Animation.Rigging.RigEvaluationContext! context) -> void
+Aibou.Animation.Rigging.Nodes.ParentConstraintNode.Name.get -> string!
+Aibou.Animation.Rigging.Nodes.ParentConstraintNode.ParentConstraintNode(string! name, Aibou.Animation.Rigging.RigElementKey targetElement, System.ReadOnlySpan<Aibou.Animation.Rigging.Nodes.ParentConstraintSource> sources) -> void
+Aibou.Animation.Rigging.Nodes.ParentConstraintNode.SetSourceOffset(int sourceIndex, Aibou.Core.Math.Transform offset) -> void
+Aibou.Animation.Rigging.Nodes.ParentConstraintNode.SetSourceWeight(int sourceIndex, float weight) -> void
+Aibou.Animation.Rigging.Nodes.ParentConstraintNode.Sources.get -> System.ReadOnlySpan<Aibou.Animation.Rigging.Nodes.ParentConstraintSource>
+Aibou.Animation.Rigging.Nodes.ParentConstraintNode.TargetElement.get -> Aibou.Animation.Rigging.RigElementKey
+Aibou.Animation.Rigging.Nodes.ParentConstraintNode.Weight.get -> float
+Aibou.Animation.Rigging.Nodes.ParentConstraintNode.Weight.set -> void
+Aibou.Animation.Rigging.Nodes.ParentConstraintSource
+Aibou.Animation.Rigging.Nodes.ParentConstraintSource.Offset.get -> Aibou.Core.Math.Transform
+Aibou.Animation.Rigging.Nodes.ParentConstraintSource.Offset.init -> void
+Aibou.Animation.Rigging.Nodes.ParentConstraintSource.Parent.get -> Aibou.Animation.Rigging.RigElementKey
+Aibou.Animation.Rigging.Nodes.ParentConstraintSource.Parent.init -> void
+Aibou.Animation.Rigging.Nodes.ParentConstraintSource.ParentConstraintSource() -> void
+Aibou.Animation.Rigging.Nodes.ParentConstraintSource.ParentConstraintSource(Aibou.Animation.Rigging.RigElementKey parent, float weight = 1) -> void
+Aibou.Animation.Rigging.Nodes.ParentConstraintSource.ParentConstraintSource(Aibou.Animation.Rigging.RigElementKey Parent, float Weight, Aibou.Core.Math.Transform Offset) -> void
+Aibou.Animation.Rigging.Nodes.ParentConstraintSource.Weight.get -> float
+Aibou.Animation.Rigging.Nodes.ParentConstraintSource.Weight.init -> void
+Aibou.Animation.Rigging.Nodes.SplineIKCurveKind
+Aibou.Animation.Rigging.Nodes.SplineIKCurveKind.CatmullRom = 0 -> Aibou.Animation.Rigging.Nodes.SplineIKCurveKind
+Aibou.Animation.Rigging.Nodes.SplineIKCurveKind.CubicBezier = 1 -> Aibou.Animation.Rigging.Nodes.SplineIKCurveKind
+Aibou.Animation.Rigging.Nodes.SplineIKNode
+Aibou.Animation.Rigging.Nodes.SplineIKNode.AllowStretch.get -> bool
+Aibou.Animation.Rigging.Nodes.SplineIKNode.AllowStretch.set -> void
+Aibou.Animation.Rigging.Nodes.SplineIKNode.BoneForwardAxis.get -> System.Numerics.Vector3
+Aibou.Animation.Rigging.Nodes.SplineIKNode.BoneForwardAxis.set -> void
+Aibou.Animation.Rigging.Nodes.SplineIKNode.CurveKind.get -> Aibou.Animation.Rigging.Nodes.SplineIKCurveKind
+Aibou.Animation.Rigging.Nodes.SplineIKNode.CurveKind.set -> void
+Aibou.Animation.Rigging.Nodes.SplineIKNode.Enabled.get -> bool
+Aibou.Animation.Rigging.Nodes.SplineIKNode.Enabled.set -> void
+Aibou.Animation.Rigging.Nodes.SplineIKNode.Evaluate(Aibou.Animation.Rigging.RigEvaluationContext! context) -> void
+Aibou.Animation.Rigging.Nodes.SplineIKNode.Name.get -> string!
+Aibou.Animation.Rigging.Nodes.SplineIKNode.SplineIKNode(string! name, System.ReadOnlySpan<int> boneIndices, System.ReadOnlySpan<Aibou.Animation.Rigging.RigElementKey> controlKeys) -> void
+Aibou.Animation.Rigging.Nodes.SplineIKNode.StretchRatioOutputCurveName.get -> string?
+Aibou.Animation.Rigging.Nodes.SplineIKNode.StretchRatioOutputCurveName.set -> void
+Aibou.Animation.Rigging.Nodes.SplineIKNode.Weight.get -> float
+Aibou.Animation.Rigging.Nodes.SplineIKNode.Weight.set -> void
+Aibou.Animation.Rigging.Nodes.SplineIKNode.WorldUpAxis.get -> System.Numerics.Vector3
+Aibou.Animation.Rigging.Nodes.SplineIKNode.WorldUpAxis.set -> void
+Aibou.Animation.Rigging.Nodes.SpringControlNode
+Aibou.Animation.Rigging.Nodes.SpringControlNode.AngularFrequency.get -> float
+Aibou.Animation.Rigging.Nodes.SpringControlNode.AngularFrequency.set -> void
+Aibou.Animation.Rigging.Nodes.SpringControlNode.ApplyToPosition.get -> bool
+Aibou.Animation.Rigging.Nodes.SpringControlNode.ApplyToPosition.set -> void
+Aibou.Animation.Rigging.Nodes.SpringControlNode.ApplyToScale.get -> bool
+Aibou.Animation.Rigging.Nodes.SpringControlNode.ApplyToScale.set -> void
+Aibou.Animation.Rigging.Nodes.SpringControlNode.CurrentPosition.get -> System.Numerics.Vector3
+Aibou.Animation.Rigging.Nodes.SpringControlNode.DampingRatio.get -> float
+Aibou.Animation.Rigging.Nodes.SpringControlNode.DampingRatio.set -> void
+Aibou.Animation.Rigging.Nodes.SpringControlNode.Enabled.get -> bool
+Aibou.Animation.Rigging.Nodes.SpringControlNode.Enabled.set -> void
+Aibou.Animation.Rigging.Nodes.SpringControlNode.Evaluate(Aibou.Animation.Rigging.RigEvaluationContext! context) -> void
+Aibou.Animation.Rigging.Nodes.SpringControlNode.Name.get -> string!
+Aibou.Animation.Rigging.Nodes.SpringControlNode.PositionVelocity.get -> System.Numerics.Vector3
+Aibou.Animation.Rigging.Nodes.SpringControlNode.Reset() -> void
+Aibou.Animation.Rigging.Nodes.SpringControlNode.SpringControlNode(string! name, Aibou.Animation.Rigging.RigElementKey targetElement) -> void
+Aibou.Animation.Rigging.Nodes.SpringControlNode.TargetElement.get -> Aibou.Animation.Rigging.RigElementKey
+Aibou.Animation.Rigging.Nodes.SpringControlNode.Weight.get -> float
+Aibou.Animation.Rigging.Nodes.SpringControlNode.Weight.set -> void
+Aibou.Animation.Rigging.Nodes.SquashStretchNode
+Aibou.Animation.Rigging.Nodes.SquashStretchNode.DriverCurveName.get -> string?
+Aibou.Animation.Rigging.Nodes.SquashStretchNode.DriverCurveName.set -> void
+Aibou.Animation.Rigging.Nodes.SquashStretchNode.Enabled.get -> bool
+Aibou.Animation.Rigging.Nodes.SquashStretchNode.Enabled.set -> void
+Aibou.Animation.Rigging.Nodes.SquashStretchNode.Evaluate(Aibou.Animation.Rigging.RigEvaluationContext! context) -> void
+Aibou.Animation.Rigging.Nodes.SquashStretchNode.MaxScale.get -> float
+Aibou.Animation.Rigging.Nodes.SquashStretchNode.MaxScale.set -> void
+Aibou.Animation.Rigging.Nodes.SquashStretchNode.MinScale.get -> float
+Aibou.Animation.Rigging.Nodes.SquashStretchNode.MinScale.set -> void
+Aibou.Animation.Rigging.Nodes.SquashStretchNode.Name.get -> string!
+Aibou.Animation.Rigging.Nodes.SquashStretchNode.SquashStretchNode(string! name, System.ReadOnlySpan<int> boneIndices) -> void
+Aibou.Animation.Rigging.Nodes.SquashStretchNode.StretchAxis.get -> System.Numerics.Vector3
+Aibou.Animation.Rigging.Nodes.SquashStretchNode.StretchAxis.set -> void
+Aibou.Animation.Rigging.Nodes.SquashStretchNode.StretchRatio.get -> float
+Aibou.Animation.Rigging.Nodes.SquashStretchNode.StretchRatio.set -> void
+Aibou.Animation.Rigging.Nodes.SquashStretchNode.VolumePreservation.get -> float
+Aibou.Animation.Rigging.Nodes.SquashStretchNode.VolumePreservation.set -> void
+Aibou.Animation.Rigging.Nodes.TwistDistributionNode
+Aibou.Animation.Rigging.Nodes.TwistDistributionNode.DriverBoneIndex.get -> int
+Aibou.Animation.Rigging.Nodes.TwistDistributionNode.Enabled.get -> bool
+Aibou.Animation.Rigging.Nodes.TwistDistributionNode.Enabled.set -> void
+Aibou.Animation.Rigging.Nodes.TwistDistributionNode.Evaluate(Aibou.Animation.Rigging.RigEvaluationContext! context) -> void
+Aibou.Animation.Rigging.Nodes.TwistDistributionNode.Name.get -> string!
+Aibou.Animation.Rigging.Nodes.TwistDistributionNode.TwistAxis.get -> System.Numerics.Vector3
+Aibou.Animation.Rigging.Nodes.TwistDistributionNode.TwistAxis.set -> void
+Aibou.Animation.Rigging.Nodes.TwistDistributionNode.TwistDistributionNode(string! name, int driverBoneIndex, System.ReadOnlySpan<int> twistBoneIndices) -> void
+Aibou.Animation.Rigging.Nodes.TwistDistributionNode.TwistDistributionNode(string! name, int driverBoneIndex, System.ReadOnlySpan<int> twistBoneIndices, System.ReadOnlySpan<float> twistWeights) -> void
+Aibou.Animation.Rigging.Nodes.TwistDistributionNode.Weight.get -> float
+Aibou.Animation.Rigging.Nodes.TwistDistributionNode.Weight.set -> void
+Aibou.Animation.Rigging.Nodes.TwoBoneIKNode
+Aibou.Animation.Rigging.Nodes.TwoBoneIKNode.BlendCurveName.get -> string?
+Aibou.Animation.Rigging.Nodes.TwoBoneIKNode.BlendCurveName.set -> void
+Aibou.Animation.Rigging.Nodes.TwoBoneIKNode.EffectorControl.get -> Aibou.Animation.Rigging.RigElementKey
+Aibou.Animation.Rigging.Nodes.TwoBoneIKNode.Enabled.get -> bool
+Aibou.Animation.Rigging.Nodes.TwoBoneIKNode.Enabled.set -> void
+Aibou.Animation.Rigging.Nodes.TwoBoneIKNode.Evaluate(Aibou.Animation.Rigging.RigEvaluationContext! context) -> void
+Aibou.Animation.Rigging.Nodes.TwoBoneIKNode.MatchEffectorRotation.get -> bool
+Aibou.Animation.Rigging.Nodes.TwoBoneIKNode.MatchEffectorRotation.set -> void
+Aibou.Animation.Rigging.Nodes.TwoBoneIKNode.MaxStretch.get -> float
+Aibou.Animation.Rigging.Nodes.TwoBoneIKNode.MaxStretch.set -> void
+Aibou.Animation.Rigging.Nodes.TwoBoneIKNode.MidBoneIndex.get -> int
+Aibou.Animation.Rigging.Nodes.TwoBoneIKNode.Name.get -> string!
+Aibou.Animation.Rigging.Nodes.TwoBoneIKNode.PoleControl.get -> Aibou.Animation.Rigging.RigElementKey
+Aibou.Animation.Rigging.Nodes.TwoBoneIKNode.RootBoneIndex.get -> int
+Aibou.Animation.Rigging.Nodes.TwoBoneIKNode.StretchRatioOutputCurveName.get -> string?
+Aibou.Animation.Rigging.Nodes.TwoBoneIKNode.StretchRatioOutputCurveName.set -> void
+Aibou.Animation.Rigging.Nodes.TwoBoneIKNode.TipBoneIndex.get -> int
+Aibou.Animation.Rigging.Nodes.TwoBoneIKNode.TwoBoneIKNode(string! name, int rootBoneIndex, int midBoneIndex, int tipBoneIndex, Aibou.Animation.Rigging.RigElementKey effectorControl, Aibou.Animation.Rigging.RigElementKey poleControl) -> void
+Aibou.Animation.Rigging.Nodes.TwoBoneIKNode.Weight.get -> float
+Aibou.Animation.Rigging.Nodes.TwoBoneIKNode.Weight.set -> void
+Aibou.Animation.Rigging.RigBackwardBinding
+Aibou.Animation.Rigging.RigBackwardBinding.BoneIndex.get -> int
+Aibou.Animation.Rigging.RigBackwardBinding.BoneIndex.init -> void
+Aibou.Animation.Rigging.RigBackwardBinding.ControlKey.get -> Aibou.Animation.Rigging.RigElementKey
+Aibou.Animation.Rigging.RigBackwardBinding.ControlKey.init -> void
+Aibou.Animation.Rigging.RigBackwardBinding.Offset.get -> Aibou.Core.Math.Transform
+Aibou.Animation.Rigging.RigBackwardBinding.Offset.init -> void
+Aibou.Animation.Rigging.RigBackwardBinding.RigBackwardBinding() -> void
+Aibou.Animation.Rigging.RigBackwardBinding.RigBackwardBinding(Aibou.Animation.Rigging.RigElementKey controlKey, int boneIndex) -> void
+Aibou.Animation.Rigging.RigBackwardBinding.RigBackwardBinding(Aibou.Animation.Rigging.RigElementKey ControlKey, int BoneIndex, Aibou.Core.Math.Transform Offset) -> void
+Aibou.Animation.Rigging.RigControlDescriptor
+Aibou.Animation.Rigging.RigControlDescriptor.ControlType.get -> Aibou.Animation.Rigging.RigControlType
+Aibou.Animation.Rigging.RigControlDescriptor.ControlType.init -> void
+Aibou.Animation.Rigging.RigControlDescriptor.GizmoColor.get -> System.Numerics.Vector4
+Aibou.Animation.Rigging.RigControlDescriptor.GizmoColor.init -> void
+Aibou.Animation.Rigging.RigControlDescriptor.GizmoScale.get -> float
+Aibou.Animation.Rigging.RigControlDescriptor.GizmoScale.init -> void
+Aibou.Animation.Rigging.RigControlDescriptor.GizmoShape.get -> Aibou.Animation.Rigging.RigGizmoShape
+Aibou.Animation.Rigging.RigControlDescriptor.GizmoShape.init -> void
+Aibou.Animation.Rigging.RigControlDescriptor.InitialBoolValue.get -> bool
+Aibou.Animation.Rigging.RigControlDescriptor.InitialBoolValue.init -> void
+Aibou.Animation.Rigging.RigControlDescriptor.InitialFloatValue.get -> float
+Aibou.Animation.Rigging.RigControlDescriptor.InitialFloatValue.init -> void
+Aibou.Animation.Rigging.RigControlDescriptor.InitialTransform.get -> Aibou.Core.Math.Transform
+Aibou.Animation.Rigging.RigControlDescriptor.InitialTransform.init -> void
+Aibou.Animation.Rigging.RigControlDescriptor.MaxFloat.get -> float
+Aibou.Animation.Rigging.RigControlDescriptor.MaxFloat.init -> void
+Aibou.Animation.Rigging.RigControlDescriptor.MaxTranslation.get -> System.Numerics.Vector3
+Aibou.Animation.Rigging.RigControlDescriptor.MaxTranslation.init -> void
+Aibou.Animation.Rigging.RigControlDescriptor.MinFloat.get -> float
+Aibou.Animation.Rigging.RigControlDescriptor.MinFloat.init -> void
+Aibou.Animation.Rigging.RigControlDescriptor.MinTranslation.get -> System.Numerics.Vector3
+Aibou.Animation.Rigging.RigControlDescriptor.MinTranslation.init -> void
+Aibou.Animation.Rigging.RigControlDescriptor.Name.get -> string!
+Aibou.Animation.Rigging.RigControlDescriptor.Name.init -> void
+Aibou.Animation.Rigging.RigControlDescriptor.ParentKey.get -> Aibou.Animation.Rigging.RigElementKey
+Aibou.Animation.Rigging.RigControlDescriptor.ParentKey.init -> void
+Aibou.Animation.Rigging.RigControlDescriptor.RigControlDescriptor() -> void
+Aibou.Animation.Rigging.RigControlType
+Aibou.Animation.Rigging.RigControlType.Bool = 4 -> Aibou.Animation.Rigging.RigControlType
+Aibou.Animation.Rigging.RigControlType.Float = 3 -> Aibou.Animation.Rigging.RigControlType
+Aibou.Animation.Rigging.RigControlType.Position = 1 -> Aibou.Animation.Rigging.RigControlType
+Aibou.Animation.Rigging.RigControlType.Rotation = 2 -> Aibou.Animation.Rigging.RigControlType
+Aibou.Animation.Rigging.RigControlType.Transform = 0 -> Aibou.Animation.Rigging.RigControlType
+Aibou.Animation.Rigging.RigElementKey
+Aibou.Animation.Rigging.RigElementKey.IsValid.get -> bool
+Aibou.Animation.Rigging.RigElementKey.Kind.get -> Aibou.Animation.Rigging.RigElementKind
+Aibou.Animation.Rigging.RigElementKey.Kind.init -> void
+Aibou.Animation.Rigging.RigElementKey.Name.get -> string!
+Aibou.Animation.Rigging.RigElementKey.Name.init -> void
+Aibou.Animation.Rigging.RigElementKey.RigElementKey() -> void
+Aibou.Animation.Rigging.RigElementKey.RigElementKey(Aibou.Animation.Rigging.RigElementKind Kind, string! Name) -> void
+Aibou.Animation.Rigging.RigElementKind
+Aibou.Animation.Rigging.RigElementKind.Bone = 0 -> Aibou.Animation.Rigging.RigElementKind
+Aibou.Animation.Rigging.RigElementKind.Control = 1 -> Aibou.Animation.Rigging.RigElementKind
+Aibou.Animation.Rigging.RigElementKind.Curve = 3 -> Aibou.Animation.Rigging.RigElementKind
+Aibou.Animation.Rigging.RigElementKind.Null = 2 -> Aibou.Animation.Rigging.RigElementKind
+Aibou.Animation.Rigging.RigEvaluationContext
+Aibou.Animation.Rigging.RigEvaluationContext.DeltaTime.get -> float
+Aibou.Animation.Rigging.RigEvaluationContext.ElapsedTime.get -> float
+Aibou.Animation.Rigging.RigEvaluationContext.Hierarchy.get -> Aibou.Animation.Rigging.RigHierarchy!
+Aibou.Animation.Rigging.RigEvaluationContext.RigEvaluationContext(Aibou.Animation.Rigging.RigHierarchy! hierarchy) -> void
+Aibou.Animation.Rigging.RigGizmoShape
+Aibou.Animation.Rigging.RigGizmoShape.Arrow = 3 -> Aibou.Animation.Rigging.RigGizmoShape
+Aibou.Animation.Rigging.RigGizmoShape.Box = 0 -> Aibou.Animation.Rigging.RigGizmoShape
+Aibou.Animation.Rigging.RigGizmoShape.Circle = 2 -> Aibou.Animation.Rigging.RigGizmoShape
+Aibou.Animation.Rigging.RigGizmoShape.Pyramid = 4 -> Aibou.Animation.Rigging.RigGizmoShape
+Aibou.Animation.Rigging.RigGizmoShape.Sphere = 1 -> Aibou.Animation.Rigging.RigGizmoShape
+Aibou.Animation.Rigging.RigHierarchy
+Aibou.Animation.Rigging.RigHierarchy.AddControl(Aibou.Animation.Rigging.RigControlDescriptor! descriptor) -> int
+Aibou.Animation.Rigging.RigHierarchy.AddCurve(string! name, float initialValue = 0) -> int
+Aibou.Animation.Rigging.RigHierarchy.AddNull(string! name, Aibou.Core.Math.Transform initialLocalTransform, Aibou.Animation.Rigging.RigElementKey parentKey = default(Aibou.Animation.Rigging.RigElementKey)) -> int
+Aibou.Animation.Rigging.RigHierarchy.BoneCount.get -> int
+Aibou.Animation.Rigging.RigHierarchy.ControlCount.get -> int
+Aibou.Animation.Rigging.RigHierarchy.CurveCount.get -> int
+Aibou.Animation.Rigging.RigHierarchy.ExportToPose(Aibou.Animation.Blending.SkeletonPose! pose) -> void
+Aibou.Animation.Rigging.RigHierarchy.GetBoneGlobalTransform(int boneIndex) -> Aibou.Core.Math.Transform
+Aibou.Animation.Rigging.RigHierarchy.GetBoneInitialLocalTransform(int boneIndex) -> Aibou.Core.Math.Transform
+Aibou.Animation.Rigging.RigHierarchy.GetBoneLocalTransform(int boneIndex) -> Aibou.Core.Math.Transform
+Aibou.Animation.Rigging.RigHierarchy.GetBoneName(int boneIndex) -> string!
+Aibou.Animation.Rigging.RigHierarchy.GetBoneParentIndex(int boneIndex) -> int
+Aibou.Animation.Rigging.RigHierarchy.GetControlBool(string! controlName) -> bool
+Aibou.Animation.Rigging.RigHierarchy.GetControlDescriptor(int controlIndex) -> Aibou.Animation.Rigging.RigControlDescriptor!
+Aibou.Animation.Rigging.RigHierarchy.GetControlFloat(string! controlName) -> float
+Aibou.Animation.Rigging.RigHierarchy.GetCurve(string! curveName) -> float
+Aibou.Animation.Rigging.RigHierarchy.GetGlobalTransform(Aibou.Animation.Rigging.RigElementKey key) -> Aibou.Core.Math.Transform
+Aibou.Animation.Rigging.RigHierarchy.GetLocalTransform(Aibou.Animation.Rigging.RigElementKey key) -> Aibou.Core.Math.Transform
+Aibou.Animation.Rigging.RigHierarchy.ImportFromPose(Aibou.Animation.Blending.SkeletonPose! pose) -> void
+Aibou.Animation.Rigging.RigHierarchy.NullCount.get -> int
+Aibou.Animation.Rigging.RigHierarchy.ResetBonesToInitialPose() -> void
+Aibou.Animation.Rigging.RigHierarchy.RigHierarchy(Aibou.Content.Assets.AibouSkeleton! skeleton) -> void
+Aibou.Animation.Rigging.RigHierarchy.SetBoneGlobalTransform(int boneIndex, Aibou.Core.Math.Transform globalTransform) -> void
+Aibou.Animation.Rigging.RigHierarchy.SetBoneLocalTransform(int boneIndex, Aibou.Core.Math.Transform localTransform) -> void
+Aibou.Animation.Rigging.RigHierarchy.SetControlBool(string! controlName, bool value) -> void
+Aibou.Animation.Rigging.RigHierarchy.SetControlFloat(string! controlName, float value) -> void
+Aibou.Animation.Rigging.RigHierarchy.SetCurve(string! curveName, float value) -> void
+Aibou.Animation.Rigging.RigHierarchy.SetGlobalTransform(Aibou.Animation.Rigging.RigElementKey key, Aibou.Core.Math.Transform globalTransform) -> void
+Aibou.Animation.Rigging.RigHierarchy.SetLocalTransform(Aibou.Animation.Rigging.RigElementKey key, Aibou.Core.Math.Transform localTransform) -> void
+Aibou.Animation.Rigging.RigHierarchy.Skeleton.get -> Aibou.Content.Assets.AibouSkeleton!
+Aibou.Animation.Rigging.RigHierarchy.TryFindBoneIndex(string! boneName, out int boneIndex) -> bool
+Aibou.Animation.Rigging.RigHierarchy.TryFindIndex(Aibou.Animation.Rigging.RigElementKey key, out int index) -> bool
+Aibou.Animation.Rigging.RigHierarchy.TryGetScalar(string! name, out float value) -> bool
+const Aibou.Animation.Rigging.Modules.BipedRigModule.ChestControlName = "Chest_CTRL" -> string!
+const Aibou.Animation.Rigging.Modules.BipedRigModule.HeadAimControlName = "HeadAim_CTRL" -> string!
+const Aibou.Animation.Rigging.Modules.BipedRigModule.LeftArmIKBlendControlName = "LeftArm_IKBlend" -> string!
+const Aibou.Animation.Rigging.Modules.BipedRigModule.LeftArmPoleControlName = "LeftArm_Pole_CTRL" -> string!
+const Aibou.Animation.Rigging.Modules.BipedRigModule.LeftFootControlName = "LeftFoot_IK_CTRL" -> string!
+const Aibou.Animation.Rigging.Modules.BipedRigModule.LeftHandControlName = "LeftHand_IK_CTRL" -> string!
+const Aibou.Animation.Rigging.Modules.BipedRigModule.LeftLegIKBlendControlName = "LeftLeg_IKBlend" -> string!
+const Aibou.Animation.Rigging.Modules.BipedRigModule.LeftLegPoleControlName = "LeftLeg_Pole_CTRL" -> string!
+const Aibou.Animation.Rigging.Modules.BipedRigModule.PelvisControlName = "Pelvis_CTRL" -> string!
+const Aibou.Animation.Rigging.Modules.BipedRigModule.RightArmIKBlendControlName = "RightArm_IKBlend" -> string!
+const Aibou.Animation.Rigging.Modules.BipedRigModule.RightArmPoleControlName = "RightArm_Pole_CTRL" -> string!
+const Aibou.Animation.Rigging.Modules.BipedRigModule.RightFootControlName = "RightFoot_IK_CTRL" -> string!
+const Aibou.Animation.Rigging.Modules.BipedRigModule.RightHandControlName = "RightHand_IK_CTRL" -> string!
+const Aibou.Animation.Rigging.Modules.BipedRigModule.RightLegIKBlendControlName = "RightLeg_IKBlend" -> string!
+const Aibou.Animation.Rigging.Modules.BipedRigModule.RightLegPoleControlName = "RightLeg_Pole_CTRL" -> string!
+const Aibou.Animation.Rigging.Modules.BipedRigModule.SpineMidControlName = "SpineMid_CTRL" -> string!
+const Aibou.Animation.Rigging.Modules.BipedRigModule.SpineStartControlName = "SpineStart_CTRL" -> string!
+const Aibou.Animation.Rigging.Modules.QuadrupedRigModule.BackLeftPawControlName = "BackLeftPaw_CTRL" -> string!
+const Aibou.Animation.Rigging.Modules.QuadrupedRigModule.BackRightPawControlName = "BackRightPaw_CTRL" -> string!
+const Aibou.Animation.Rigging.Modules.QuadrupedRigModule.ChestControlName = "Chest_CTRL" -> string!
+const Aibou.Animation.Rigging.Modules.QuadrupedRigModule.FrontLeftPawControlName = "FrontLeftPaw_CTRL" -> string!
+const Aibou.Animation.Rigging.Modules.QuadrupedRigModule.FrontRightPawControlName = "FrontRightPaw_CTRL" -> string!
+const Aibou.Animation.Rigging.Modules.QuadrupedRigModule.HeadAimControlName = "HeadAim_CTRL" -> string!
+const Aibou.Animation.Rigging.Modules.QuadrupedRigModule.RootControlName = "Root_CTRL" -> string!
+const Aibou.Animation.Rigging.Modules.QuadrupedRigModule.SpineMidControlName = "SpineMid_CTRL" -> string!
+const Aibou.Animation.Rigging.Modules.QuadrupedRigModule.TailMidControlName = "TailMid_CTRL" -> string!
+const Aibou.Animation.Rigging.Modules.QuadrupedRigModule.TailTipControlName = "TailTip_CTRL" -> string!
+static Aibou.Animation.Rigging.RigElementKey.Bone(string! name) -> Aibou.Animation.Rigging.RigElementKey
+static Aibou.Animation.Rigging.RigElementKey.Control(string! name) -> Aibou.Animation.Rigging.RigElementKey
+static Aibou.Animation.Rigging.RigElementKey.Curve(string! name) -> Aibou.Animation.Rigging.RigElementKey
+static Aibou.Animation.Rigging.RigElementKey.Null(string! name) -> Aibou.Animation.Rigging.RigElementKey
