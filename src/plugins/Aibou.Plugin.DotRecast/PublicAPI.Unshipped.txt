@@ -1,0 +1,32 @@
+#nullable enable
+Aibou.Plugin.DotRecast.DotRecastHostExtensions
+Aibou.Plugin.DotRecast.DotRecastNavigationPlugin
+Aibou.Plugin.DotRecast.DotRecastNavigationPlugin.Configure(Aibou.Core.Hosting.AibouHostBuilder! builder) -> void
+Aibou.Plugin.DotRecast.DotRecastNavigationPlugin.DotRecastNavigationPlugin() -> void
+Aibou.Plugin.DotRecast.DotRecastNavigationPlugin.Name.get -> string!
+Aibou.Plugin.DotRecast.DotRecastNavigationWorld
+Aibou.Plugin.DotRecast.DotRecastNavigationWorld.ActiveAgentCount.get -> int
+Aibou.Plugin.DotRecast.DotRecastNavigationWorld.ActiveObstacleCount.get -> int
+Aibou.Plugin.DotRecast.DotRecastNavigationWorld.AddAgent(System.Numerics.Vector3 position, in Aibou.Navigation.NavAgentParams parameters) -> Aibou.Navigation.NavAgentHandle
+Aibou.Plugin.DotRecast.DotRecastNavigationWorld.AddObstacle(System.Numerics.Vector3 position, float radius, float height) -> Aibou.Navigation.NavObstacleHandle
+Aibou.Plugin.DotRecast.DotRecastNavigationWorld.BakeNavMesh(in Aibou.Navigation.NavMeshBakeSettings settings, System.ReadOnlySpan<System.Numerics.Vector3> vertices, System.ReadOnlySpan<int> triangleIndices, System.ReadOnlySpan<Aibou.Navigation.NavOffMeshLink> offMeshLinks = default(System.ReadOnlySpan<Aibou.Navigation.NavOffMeshLink>)) -> Aibou.Navigation.NavMeshHandle
+Aibou.Plugin.DotRecast.DotRecastNavigationWorld.Dispose() -> void
+Aibou.Plugin.DotRecast.DotRecastNavigationWorld.DotRecastNavigationWorld() -> void
+Aibou.Plugin.DotRecast.DotRecastNavigationWorld.FindPath(System.Numerics.Vector3 start, System.Numerics.Vector3 end, System.Span<System.Numerics.Vector3> waypointBuffer, out int waypointCount, Aibou.Navigation.NavQueryFilter? filter = null) -> Aibou.Navigation.NavPathStatus
+Aibou.Plugin.DotRecast.DotRecastNavigationWorld.HasActiveNavMesh.get -> bool
+Aibou.Plugin.DotRecast.DotRecastNavigationWorld.LoadNavMesh(System.ReadOnlySpan<byte> cookedBytes) -> Aibou.Navigation.NavMeshHandle
+Aibou.Plugin.DotRecast.DotRecastNavigationWorld.MoveTo(Aibou.Navigation.NavAgentHandle handle, System.Numerics.Vector3 target) -> bool
+Aibou.Plugin.DotRecast.DotRecastNavigationWorld.OnOriginShifted(System.Numerics.Vector3 localShiftDelta, in Aibou.Core.Math.WorldOrigin newOrigin) -> void
+Aibou.Plugin.DotRecast.DotRecastNavigationWorld.Raycast(System.Numerics.Vector3 start, System.Numerics.Vector3 end, out Aibou.Navigation.NavRaycastHit hit, Aibou.Navigation.NavQueryFilter? filter = null) -> bool
+Aibou.Plugin.DotRecast.DotRecastNavigationWorld.RemoveAgent(Aibou.Navigation.NavAgentHandle handle) -> void
+Aibou.Plugin.DotRecast.DotRecastNavigationWorld.RemoveObstacle(Aibou.Navigation.NavObstacleHandle handle) -> void
+Aibou.Plugin.DotRecast.DotRecastNavigationWorld.RequestPathAsync(System.Numerics.Vector3 start, System.Numerics.Vector3 end, Aibou.Navigation.NavQueryFilter? filter = null) -> Aibou.Navigation.NavPathRequestHandle
+Aibou.Plugin.DotRecast.DotRecastNavigationWorld.SamplePosition(System.Numerics.Vector3 position, System.Numerics.Vector3 searchExtents, out Aibou.Navigation.NavPointHit hit, Aibou.Navigation.NavQueryFilter? filter = null) -> bool
+Aibou.Plugin.DotRecast.DotRecastNavigationWorld.SerializeNavMesh(Aibou.Navigation.NavMeshHandle handle) -> byte[]!
+Aibou.Plugin.DotRecast.DotRecastNavigationWorld.Step(float deltaTime) -> void
+Aibou.Plugin.DotRecast.DotRecastNavigationWorld.StopAgent(Aibou.Navigation.NavAgentHandle handle) -> bool
+Aibou.Plugin.DotRecast.DotRecastNavigationWorld.TryGetAgentState(Aibou.Navigation.NavAgentHandle handle, out Aibou.Navigation.NavAgentState state) -> bool
+Aibou.Plugin.DotRecast.DotRecastNavigationWorld.TryGetAsyncPathResult(Aibou.Navigation.NavPathRequestHandle request, System.Span<System.Numerics.Vector3> waypointBuffer, out int waypointCount, out Aibou.Navigation.NavPathStatus status) -> bool
+Aibou.Plugin.DotRecast.DotRecastNavigationWorld.UnloadNavMesh(Aibou.Navigation.NavMeshHandle handle) -> void
+Aibou.Plugin.DotRecast.DotRecastNavigationWorld.WarpAgent(Aibou.Navigation.NavAgentHandle handle, System.Numerics.Vector3 position) -> bool
+static Aibou.Plugin.DotRecast.DotRecastHostExtensions.UseDotRecastNavigation(this Aibou.Core.Hosting.AibouHostBuilder! builder) -> Aibou.Core.Hosting.AibouHostBuilder!

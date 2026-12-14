@@ -1,0 +1,221 @@
+#nullable enable
+Aibou.Navigation.INavigationWorld
+Aibou.Navigation.INavigationWorld.ActiveAgentCount.get -> int
+Aibou.Navigation.INavigationWorld.ActiveObstacleCount.get -> int
+Aibou.Navigation.INavigationWorld.AddAgent(System.Numerics.Vector3 position, in Aibou.Navigation.NavAgentParams parameters) -> Aibou.Navigation.NavAgentHandle
+Aibou.Navigation.INavigationWorld.AddObstacle(System.Numerics.Vector3 position, float radius, float height) -> Aibou.Navigation.NavObstacleHandle
+Aibou.Navigation.INavigationWorld.BakeNavMesh(in Aibou.Navigation.NavMeshBakeSettings settings, System.ReadOnlySpan<System.Numerics.Vector3> vertices, System.ReadOnlySpan<int> triangleIndices, System.ReadOnlySpan<Aibou.Navigation.NavOffMeshLink> offMeshLinks = default(System.ReadOnlySpan<Aibou.Navigation.NavOffMeshLink>)) -> Aibou.Navigation.NavMeshHandle
+Aibou.Navigation.INavigationWorld.FindPath(System.Numerics.Vector3 start, System.Numerics.Vector3 end, System.Span<System.Numerics.Vector3> waypointBuffer, out int waypointCount, Aibou.Navigation.NavQueryFilter? filter = null) -> Aibou.Navigation.NavPathStatus
+Aibou.Navigation.INavigationWorld.HasActiveNavMesh.get -> bool
+Aibou.Navigation.INavigationWorld.LoadNavMesh(System.ReadOnlySpan<byte> cookedBytes) -> Aibou.Navigation.NavMeshHandle
+Aibou.Navigation.INavigationWorld.MoveTo(Aibou.Navigation.NavAgentHandle handle, System.Numerics.Vector3 target) -> bool
+Aibou.Navigation.INavigationWorld.Raycast(System.Numerics.Vector3 start, System.Numerics.Vector3 end, out Aibou.Navigation.NavRaycastHit hit, Aibou.Navigation.NavQueryFilter? filter = null) -> bool
+Aibou.Navigation.INavigationWorld.RemoveAgent(Aibou.Navigation.NavAgentHandle handle) -> void
+Aibou.Navigation.INavigationWorld.RemoveObstacle(Aibou.Navigation.NavObstacleHandle handle) -> void
+Aibou.Navigation.INavigationWorld.RequestPathAsync(System.Numerics.Vector3 start, System.Numerics.Vector3 end, Aibou.Navigation.NavQueryFilter? filter = null) -> Aibou.Navigation.NavPathRequestHandle
+Aibou.Navigation.INavigationWorld.SamplePosition(System.Numerics.Vector3 position, System.Numerics.Vector3 searchExtents, out Aibou.Navigation.NavPointHit hit, Aibou.Navigation.NavQueryFilter? filter = null) -> bool
+Aibou.Navigation.INavigationWorld.SerializeNavMesh(Aibou.Navigation.NavMeshHandle handle) -> byte[]!
+Aibou.Navigation.INavigationWorld.Step(float deltaTime) -> void
+Aibou.Navigation.INavigationWorld.StopAgent(Aibou.Navigation.NavAgentHandle handle) -> bool
+Aibou.Navigation.INavigationWorld.TryGetAgentState(Aibou.Navigation.NavAgentHandle handle, out Aibou.Navigation.NavAgentState state) -> bool
+Aibou.Navigation.INavigationWorld.TryGetAsyncPathResult(Aibou.Navigation.NavPathRequestHandle request, System.Span<System.Numerics.Vector3> waypointBuffer, out int waypointCount, out Aibou.Navigation.NavPathStatus status) -> bool
+Aibou.Navigation.INavigationWorld.UnloadNavMesh(Aibou.Navigation.NavMeshHandle handle) -> void
+Aibou.Navigation.INavigationWorld.WarpAgent(Aibou.Navigation.NavAgentHandle handle, System.Numerics.Vector3 position) -> bool
+Aibou.Navigation.NavAgentData
+Aibou.Navigation.NavAgentData.Agent -> Aibou.Navigation.NavAgentHandle
+Aibou.Navigation.NavAgentData.HasTarget -> byte
+Aibou.Navigation.NavAgentData.NavAgentData() -> void
+Aibou.Navigation.NavAgentData.NavAgentData(Aibou.Navigation.NavAgentHandle agent, bool syncRotationToVelocity = true) -> void
+Aibou.Navigation.NavAgentData.Status -> Aibou.Navigation.NavAgentStatus
+Aibou.Navigation.NavAgentData.SyncRotationToVelocity -> byte
+Aibou.Navigation.NavAgentData.TargetPosition -> System.Numerics.Vector3
+Aibou.Navigation.NavAgentData.Velocity -> System.Numerics.Vector3
+Aibou.Navigation.NavAgentHandle
+Aibou.Navigation.NavAgentHandle.IsValid.get -> bool
+Aibou.Navigation.NavAgentHandle.NavAgentHandle() -> void
+Aibou.Navigation.NavAgentHandle.NavAgentHandle(uint Value) -> void
+Aibou.Navigation.NavAgentHandle.Value.get -> uint
+Aibou.Navigation.NavAgentHandle.Value.init -> void
+Aibou.Navigation.NavAgentParams
+Aibou.Navigation.NavAgentParams.AvoidanceQuality.get -> byte
+Aibou.Navigation.NavAgentParams.AvoidanceQuality.init -> void
+Aibou.Navigation.NavAgentParams.CollisionQueryRange.get -> float
+Aibou.Navigation.NavAgentParams.CollisionQueryRange.init -> void
+Aibou.Navigation.NavAgentParams.Height.get -> float
+Aibou.Navigation.NavAgentParams.Height.init -> void
+Aibou.Navigation.NavAgentParams.MaxAcceleration.get -> float
+Aibou.Navigation.NavAgentParams.MaxAcceleration.init -> void
+Aibou.Navigation.NavAgentParams.MaxSpeed.get -> float
+Aibou.Navigation.NavAgentParams.MaxSpeed.init -> void
+Aibou.Navigation.NavAgentParams.NavAgentParams() -> void
+Aibou.Navigation.NavAgentParams.NavAgentParams(float Radius = 0.6, float Height = 2, float MaxAcceleration = 8, float MaxSpeed = 3.5, float CollisionQueryRange = 7.2, float PathOptimizationRange = 18, float SeparationWeight = 2, byte AvoidanceQuality = 3) -> void
+Aibou.Navigation.NavAgentParams.PathOptimizationRange.get -> float
+Aibou.Navigation.NavAgentParams.PathOptimizationRange.init -> void
+Aibou.Navigation.NavAgentParams.Radius.get -> float
+Aibou.Navigation.NavAgentParams.Radius.init -> void
+Aibou.Navigation.NavAgentParams.SeparationWeight.get -> float
+Aibou.Navigation.NavAgentParams.SeparationWeight.init -> void
+Aibou.Navigation.NavAgentState
+Aibou.Navigation.NavAgentState.DesiredVelocity.get -> System.Numerics.Vector3
+Aibou.Navigation.NavAgentState.DesiredVelocity.init -> void
+Aibou.Navigation.NavAgentState.HasTarget.get -> bool
+Aibou.Navigation.NavAgentState.HasTarget.init -> void
+Aibou.Navigation.NavAgentState.IsOnOffMeshLink.get -> bool
+Aibou.Navigation.NavAgentState.IsOnOffMeshLink.init -> void
+Aibou.Navigation.NavAgentState.NavAgentState() -> void
+Aibou.Navigation.NavAgentState.NavAgentState(System.Numerics.Vector3 Position, System.Numerics.Vector3 Velocity, System.Numerics.Vector3 DesiredVelocity, System.Numerics.Vector3 TargetPosition, Aibou.Navigation.NavAgentStatus Status, bool HasTarget, bool IsOnOffMeshLink) -> void
+Aibou.Navigation.NavAgentState.Position.get -> System.Numerics.Vector3
+Aibou.Navigation.NavAgentState.Position.init -> void
+Aibou.Navigation.NavAgentState.Status.get -> Aibou.Navigation.NavAgentStatus
+Aibou.Navigation.NavAgentState.Status.init -> void
+Aibou.Navigation.NavAgentState.TargetPosition.get -> System.Numerics.Vector3
+Aibou.Navigation.NavAgentState.TargetPosition.init -> void
+Aibou.Navigation.NavAgentState.Velocity.get -> System.Numerics.Vector3
+Aibou.Navigation.NavAgentState.Velocity.init -> void
+Aibou.Navigation.NavAgentStatus
+Aibou.Navigation.NavAgentStatus.Blocked = 4 -> Aibou.Navigation.NavAgentStatus
+Aibou.Navigation.NavAgentStatus.Idle = 1 -> Aibou.Navigation.NavAgentStatus
+Aibou.Navigation.NavAgentStatus.Invalid = 0 -> Aibou.Navigation.NavAgentStatus
+Aibou.Navigation.NavAgentStatus.Moving = 2 -> Aibou.Navigation.NavAgentStatus
+Aibou.Navigation.NavAgentStatus.OffMeshLink = 3 -> Aibou.Navigation.NavAgentStatus
+Aibou.Navigation.NavAgentSystem
+Aibou.Navigation.NavAgentSystem.Access.get -> Aibou.World.SystemAccessDescriptor!
+Aibou.Navigation.NavAgentSystem.Execute(Aibou.World.EntityWorld! world, float deltaTime) -> void
+Aibou.Navigation.NavAgentSystem.NavAgentSystem(Aibou.Navigation.INavigationWorld! navigation) -> void
+Aibou.Navigation.NavAgentSystem.Phase.get -> Aibou.World.TickPhase
+Aibou.Navigation.NavigationEntityExtensions
+Aibou.Navigation.NavMeshBakeSettings
+Aibou.Navigation.NavMeshBakeSettings.AgentHeight.get -> float
+Aibou.Navigation.NavMeshBakeSettings.AgentHeight.init -> void
+Aibou.Navigation.NavMeshBakeSettings.AgentMaxClimb.get -> float
+Aibou.Navigation.NavMeshBakeSettings.AgentMaxClimb.init -> void
+Aibou.Navigation.NavMeshBakeSettings.AgentMaxSlopeDegrees.get -> float
+Aibou.Navigation.NavMeshBakeSettings.AgentMaxSlopeDegrees.init -> void
+Aibou.Navigation.NavMeshBakeSettings.AgentRadius.get -> float
+Aibou.Navigation.NavMeshBakeSettings.AgentRadius.init -> void
+Aibou.Navigation.NavMeshBakeSettings.CellHeight.get -> float
+Aibou.Navigation.NavMeshBakeSettings.CellHeight.init -> void
+Aibou.Navigation.NavMeshBakeSettings.CellSize.get -> float
+Aibou.Navigation.NavMeshBakeSettings.CellSize.init -> void
+Aibou.Navigation.NavMeshBakeSettings.DetailSampleDist.get -> float
+Aibou.Navigation.NavMeshBakeSettings.DetailSampleDist.init -> void
+Aibou.Navigation.NavMeshBakeSettings.DetailSampleMaxError.get -> float
+Aibou.Navigation.NavMeshBakeSettings.DetailSampleMaxError.init -> void
+Aibou.Navigation.NavMeshBakeSettings.EdgeMaxError.get -> float
+Aibou.Navigation.NavMeshBakeSettings.EdgeMaxError.init -> void
+Aibou.Navigation.NavMeshBakeSettings.EdgeMaxLength.get -> float
+Aibou.Navigation.NavMeshBakeSettings.EdgeMaxLength.init -> void
+Aibou.Navigation.NavMeshBakeSettings.MaxVertsPerPoly.get -> int
+Aibou.Navigation.NavMeshBakeSettings.MaxVertsPerPoly.init -> void
+Aibou.Navigation.NavMeshBakeSettings.NavMeshBakeSettings() -> void
+Aibou.Navigation.NavMeshBakeSettings.NavMeshBakeSettings(float CellSize = 0.3, float CellHeight = 0.2, float AgentHeight = 2, float AgentRadius = 0.6, float AgentMaxClimb = 0.9, float AgentMaxSlopeDegrees = 45, int RegionMinArea = 8, int RegionMergeArea = 20, float EdgeMaxLength = 12, float EdgeMaxError = 1.3, int MaxVertsPerPoly = 6, float DetailSampleDist = 6, float DetailSampleMaxError = 1) -> void
+Aibou.Navigation.NavMeshBakeSettings.RegionMergeArea.get -> int
+Aibou.Navigation.NavMeshBakeSettings.RegionMergeArea.init -> void
+Aibou.Navigation.NavMeshBakeSettings.RegionMinArea.get -> int
+Aibou.Navigation.NavMeshBakeSettings.RegionMinArea.init -> void
+Aibou.Navigation.NavMeshHandle
+Aibou.Navigation.NavMeshHandle.IsValid.get -> bool
+Aibou.Navigation.NavMeshHandle.NavMeshHandle() -> void
+Aibou.Navigation.NavMeshHandle.NavMeshHandle(uint Value) -> void
+Aibou.Navigation.NavMeshHandle.Value.get -> uint
+Aibou.Navigation.NavMeshHandle.Value.init -> void
+Aibou.Navigation.NavObstacleHandle
+Aibou.Navigation.NavObstacleHandle.IsValid.get -> bool
+Aibou.Navigation.NavObstacleHandle.NavObstacleHandle() -> void
+Aibou.Navigation.NavObstacleHandle.NavObstacleHandle(uint Value) -> void
+Aibou.Navigation.NavObstacleHandle.Value.get -> uint
+Aibou.Navigation.NavObstacleHandle.Value.init -> void
+Aibou.Navigation.NavOffMeshLink
+Aibou.Navigation.NavOffMeshLink.AreaId.get -> byte
+Aibou.Navigation.NavOffMeshLink.AreaId.init -> void
+Aibou.Navigation.NavOffMeshLink.Bidirectional.get -> bool
+Aibou.Navigation.NavOffMeshLink.Bidirectional.init -> void
+Aibou.Navigation.NavOffMeshLink.End.get -> System.Numerics.Vector3
+Aibou.Navigation.NavOffMeshLink.End.init -> void
+Aibou.Navigation.NavOffMeshLink.Flags.get -> ushort
+Aibou.Navigation.NavOffMeshLink.Flags.init -> void
+Aibou.Navigation.NavOffMeshLink.NavOffMeshLink() -> void
+Aibou.Navigation.NavOffMeshLink.NavOffMeshLink(System.Numerics.Vector3 Start, System.Numerics.Vector3 End, float Radius = 0.6, bool Bidirectional = true, byte AreaId = 0, ushort Flags = 1, int UserId = 0) -> void
+Aibou.Navigation.NavOffMeshLink.Radius.get -> float
+Aibou.Navigation.NavOffMeshLink.Radius.init -> void
+Aibou.Navigation.NavOffMeshLink.Start.get -> System.Numerics.Vector3
+Aibou.Navigation.NavOffMeshLink.Start.init -> void
+Aibou.Navigation.NavOffMeshLink.UserId.get -> int
+Aibou.Navigation.NavOffMeshLink.UserId.init -> void
+Aibou.Navigation.NavPathRequestHandle
+Aibou.Navigation.NavPathRequestHandle.IsValid.get -> bool
+Aibou.Navigation.NavPathRequestHandle.NavPathRequestHandle() -> void
+Aibou.Navigation.NavPathRequestHandle.NavPathRequestHandle(uint Value) -> void
+Aibou.Navigation.NavPathRequestHandle.Value.get -> uint
+Aibou.Navigation.NavPathRequestHandle.Value.init -> void
+Aibou.Navigation.NavPathStatus
+Aibou.Navigation.NavPathStatus.Complete = 1 -> Aibou.Navigation.NavPathStatus
+Aibou.Navigation.NavPathStatus.Failed = 3 -> Aibou.Navigation.NavPathStatus
+Aibou.Navigation.NavPathStatus.Invalid = 4 -> Aibou.Navigation.NavPathStatus
+Aibou.Navigation.NavPathStatus.Partial = 2 -> Aibou.Navigation.NavPathStatus
+Aibou.Navigation.NavPathStatus.Pending = 0 -> Aibou.Navigation.NavPathStatus
+Aibou.Navigation.NavPointHit
+Aibou.Navigation.NavPointHit.IsValid.get -> bool
+Aibou.Navigation.NavPointHit.IsValid.init -> void
+Aibou.Navigation.NavPointHit.NavPointHit() -> void
+Aibou.Navigation.NavPointHit.NavPointHit(System.Numerics.Vector3 Position, ulong PolygonRef, bool IsValid) -> void
+Aibou.Navigation.NavPointHit.PolygonRef.get -> ulong
+Aibou.Navigation.NavPointHit.PolygonRef.init -> void
+Aibou.Navigation.NavPointHit.Position.get -> System.Numerics.Vector3
+Aibou.Navigation.NavPointHit.Position.init -> void
+Aibou.Navigation.NavQueryFilter
+Aibou.Navigation.NavQueryFilter.AreaCosts.get -> System.ReadOnlySpan<float>
+Aibou.Navigation.NavQueryFilter.ExcludeFlags.get -> ushort
+Aibou.Navigation.NavQueryFilter.ExcludeFlags.set -> void
+Aibou.Navigation.NavQueryFilter.GetAreaCost(int areaId) -> float
+Aibou.Navigation.NavQueryFilter.IncludeFlags.get -> ushort
+Aibou.Navigation.NavQueryFilter.IncludeFlags.set -> void
+Aibou.Navigation.NavQueryFilter.NavQueryFilter() -> void
+Aibou.Navigation.NavQueryFilter.SetAreaCost(int areaId, float cost) -> void
+Aibou.Navigation.NavRaycastHit
+Aibou.Navigation.NavRaycastHit.Fraction.get -> float
+Aibou.Navigation.NavRaycastHit.Fraction.init -> void
+Aibou.Navigation.NavRaycastHit.Hit.get -> bool
+Aibou.Navigation.NavRaycastHit.Hit.init -> void
+Aibou.Navigation.NavRaycastHit.HitNormal.get -> System.Numerics.Vector3
+Aibou.Navigation.NavRaycastHit.HitNormal.init -> void
+Aibou.Navigation.NavRaycastHit.HitPoint.get -> System.Numerics.Vector3
+Aibou.Navigation.NavRaycastHit.HitPoint.init -> void
+Aibou.Navigation.NavRaycastHit.NavRaycastHit() -> void
+Aibou.Navigation.NavRaycastHit.NavRaycastHit(bool Hit, float Fraction, System.Numerics.Vector3 HitPoint, System.Numerics.Vector3 HitNormal) -> void
+Aibou.Navigation.NullNavigationWorld
+Aibou.Navigation.NullNavigationWorld.ActiveAgentCount.get -> int
+Aibou.Navigation.NullNavigationWorld.ActiveObstacleCount.get -> int
+Aibou.Navigation.NullNavigationWorld.AddAgent(System.Numerics.Vector3 position, in Aibou.Navigation.NavAgentParams parameters) -> Aibou.Navigation.NavAgentHandle
+Aibou.Navigation.NullNavigationWorld.AddObstacle(System.Numerics.Vector3 position, float radius, float height) -> Aibou.Navigation.NavObstacleHandle
+Aibou.Navigation.NullNavigationWorld.BakeNavMesh(in Aibou.Navigation.NavMeshBakeSettings settings, System.ReadOnlySpan<System.Numerics.Vector3> vertices, System.ReadOnlySpan<int> triangleIndices, System.ReadOnlySpan<Aibou.Navigation.NavOffMeshLink> offMeshLinks = default(System.ReadOnlySpan<Aibou.Navigation.NavOffMeshLink>)) -> Aibou.Navigation.NavMeshHandle
+Aibou.Navigation.NullNavigationWorld.Dispose() -> void
+Aibou.Navigation.NullNavigationWorld.FindPath(System.Numerics.Vector3 start, System.Numerics.Vector3 end, System.Span<System.Numerics.Vector3> waypointBuffer, out int waypointCount, Aibou.Navigation.NavQueryFilter? filter = null) -> Aibou.Navigation.NavPathStatus
+Aibou.Navigation.NullNavigationWorld.HasActiveNavMesh.get -> bool
+Aibou.Navigation.NullNavigationWorld.LoadNavMesh(System.ReadOnlySpan<byte> cookedBytes) -> Aibou.Navigation.NavMeshHandle
+Aibou.Navigation.NullNavigationWorld.MoveTo(Aibou.Navigation.NavAgentHandle handle, System.Numerics.Vector3 target) -> bool
+Aibou.Navigation.NullNavigationWorld.NullNavigationWorld() -> void
+Aibou.Navigation.NullNavigationWorld.OnOriginShifted(System.Numerics.Vector3 localShiftDelta, in Aibou.Core.Math.WorldOrigin newOrigin) -> void
+Aibou.Navigation.NullNavigationWorld.Raycast(System.Numerics.Vector3 start, System.Numerics.Vector3 end, out Aibou.Navigation.NavRaycastHit hit, Aibou.Navigation.NavQueryFilter? filter = null) -> bool
+Aibou.Navigation.NullNavigationWorld.RemoveAgent(Aibou.Navigation.NavAgentHandle handle) -> void
+Aibou.Navigation.NullNavigationWorld.RemoveObstacle(Aibou.Navigation.NavObstacleHandle handle) -> void
+Aibou.Navigation.NullNavigationWorld.RequestPathAsync(System.Numerics.Vector3 start, System.Numerics.Vector3 end, Aibou.Navigation.NavQueryFilter? filter = null) -> Aibou.Navigation.NavPathRequestHandle
+Aibou.Navigation.NullNavigationWorld.SamplePosition(System.Numerics.Vector3 position, System.Numerics.Vector3 searchExtents, out Aibou.Navigation.NavPointHit hit, Aibou.Navigation.NavQueryFilter? filter = null) -> bool
+Aibou.Navigation.NullNavigationWorld.SerializeNavMesh(Aibou.Navigation.NavMeshHandle handle) -> byte[]!
+Aibou.Navigation.NullNavigationWorld.Step(float deltaTime) -> void
+Aibou.Navigation.NullNavigationWorld.StopAgent(Aibou.Navigation.NavAgentHandle handle) -> bool
+Aibou.Navigation.NullNavigationWorld.TryGetAgentState(Aibou.Navigation.NavAgentHandle handle, out Aibou.Navigation.NavAgentState state) -> bool
+Aibou.Navigation.NullNavigationWorld.TryGetAsyncPathResult(Aibou.Navigation.NavPathRequestHandle request, System.Span<System.Numerics.Vector3> waypointBuffer, out int waypointCount, out Aibou.Navigation.NavPathStatus status) -> bool
+Aibou.Navigation.NullNavigationWorld.UnloadNavMesh(Aibou.Navigation.NavMeshHandle handle) -> void
+Aibou.Navigation.NullNavigationWorld.WarpAgent(Aibou.Navigation.NavAgentHandle handle, System.Numerics.Vector3 position) -> bool
+const Aibou.Navigation.NavQueryFilter.MaxAreas = 64 -> int
+static Aibou.Navigation.NavAgentHandle.Invalid.get -> Aibou.Navigation.NavAgentHandle
+static Aibou.Navigation.NavAgentParams.Default.get -> Aibou.Navigation.NavAgentParams
+static Aibou.Navigation.NavigationEntityExtensions.AddNavAgent(this Aibou.World.Entity entity, Aibou.Navigation.INavigationWorld! navigation, in Aibou.Navigation.NavAgentParams parameters = default(Aibou.Navigation.NavAgentParams), bool syncRotationToVelocity = true) -> Aibou.Navigation.NavAgentHandle
+static Aibou.Navigation.NavigationEntityExtensions.MoveTo(this Aibou.World.Entity entity, Aibou.Navigation.INavigationWorld! navigation, System.Numerics.Vector3 target) -> bool
+static Aibou.Navigation.NavigationEntityExtensions.StopNavigation(this Aibou.World.Entity entity, Aibou.Navigation.INavigationWorld! navigation) -> bool
+static Aibou.Navigation.NavMeshBakeSettings.Default.get -> Aibou.Navigation.NavMeshBakeSettings
+static Aibou.Navigation.NavMeshHandle.Invalid.get -> Aibou.Navigation.NavMeshHandle
+static Aibou.Navigation.NavObstacleHandle.Invalid.get -> Aibou.Navigation.NavObstacleHandle
+static Aibou.Navigation.NavPathRequestHandle.Invalid.get -> Aibou.Navigation.NavPathRequestHandle
+static Aibou.Navigation.NavQueryFilter.Default.get -> Aibou.Navigation.NavQueryFilter!

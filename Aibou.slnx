@@ -26,6 +26,7 @@
     <Project Path="src/world/Aibou.World.Networking/Aibou.World.Networking.csproj" />
     <Project Path="src/world/Aibou.World.Rendering/Aibou.World.Rendering.csproj" />
     <Project Path="src/world/Aibou.Physics/Aibou.Physics.csproj" />
+    <Project Path="src/world/Aibou.Navigation/Aibou.Navigation.csproj" />
     <Project Path="src/world/Aibou.Levels/Aibou.Levels.csproj" />
     <Project Path="src/world/Aibou.Levels.Physics/Aibou.Levels.Physics.csproj" />
     <Project Path="src/world/Aibou.Levels.Rendering/Aibou.Levels.Rendering.csproj" />
@@ -45,6 +46,7 @@
     <Project Path="src/plugins/Aibou.Plugin.Avalonia/Aibou.Plugin.Avalonia.csproj" />
     <Project Path="src/plugins/Aibou.Plugin.Jolt/Aibou.Plugin.Jolt.csproj" />
     <Project Path="src/plugins/Aibou.Plugin.Box2D/Aibou.Plugin.Box2D.csproj" />
+    <Project Path="src/plugins/Aibou.Plugin.DotRecast/Aibou.Plugin.DotRecast.csproj" />
   </Folder>
   <Folder Name="/src/ui/">
     <Project Path="src/ui/Aibou.Surfaces/Aibou.Surfaces.csproj" />
