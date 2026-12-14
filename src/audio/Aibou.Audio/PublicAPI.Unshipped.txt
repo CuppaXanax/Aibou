@@ -32,6 +32,122 @@ Aibou.Audio.AudioVoicePool.TryGetPosition(Aibou.Audio.VoiceHandle voice, out Sys
 Aibou.Audio.AudioVoicePool.TryGetSlot(Aibou.Audio.VoiceHandle voice, out int slotIndex) -> bool
 Aibou.Audio.AudioVoicePool.TryGetSlotState(int slotIndex, out Aibou.Audio.SoundHandle sound, out Aibou.Audio.AudioPlayParams parameters, out System.Numerics.Vector3 position) -> bool
 Aibou.Audio.AudioVoicePool.TrySetPosition(Aibou.Audio.VoiceHandle voice, System.Numerics.Vector3 position, out int slotIndex) -> bool
+Aibou.Audio.Dialogue.DialogueCue
+Aibou.Audio.Dialogue.DialogueCue.DialogueCue() -> void
+Aibou.Audio.Dialogue.DialogueCue.DialogueCue(string! LineId, Aibou.Audio.SoundHandle Sound, int Priority = 0, Aibou.Audio.Dialogue.DialogueInterruptPolicy InterruptPolicy = Aibou.Audio.Dialogue.DialogueInterruptPolicy.Queue, float DurationSeconds = 0) -> void
+Aibou.Audio.Dialogue.DialogueCue.DurationSeconds.get -> float
+Aibou.Audio.Dialogue.DialogueCue.DurationSeconds.init -> void
+Aibou.Audio.Dialogue.DialogueCue.InterruptPolicy.get -> Aibou.Audio.Dialogue.DialogueInterruptPolicy
+Aibou.Audio.Dialogue.DialogueCue.InterruptPolicy.init -> void
+Aibou.Audio.Dialogue.DialogueCue.LineId.get -> string!
+Aibou.Audio.Dialogue.DialogueCue.LineId.init -> void
+Aibou.Audio.Dialogue.DialogueCue.Priority.get -> int
+Aibou.Audio.Dialogue.DialogueCue.Priority.init -> void
+Aibou.Audio.Dialogue.DialogueCue.Sound.get -> Aibou.Audio.SoundHandle
+Aibou.Audio.Dialogue.DialogueCue.Sound.init -> void
+Aibou.Audio.Dialogue.DialogueInterruptPolicy
+Aibou.Audio.Dialogue.DialogueInterruptPolicy.InterruptAll = 2 -> Aibou.Audio.Dialogue.DialogueInterruptPolicy
+Aibou.Audio.Dialogue.DialogueInterruptPolicy.InterruptLowerPriority = 1 -> Aibou.Audio.Dialogue.DialogueInterruptPolicy
+Aibou.Audio.Dialogue.DialogueInterruptPolicy.Queue = 0 -> Aibou.Audio.Dialogue.DialogueInterruptPolicy
+Aibou.Audio.Dialogue.DialogueManager
+Aibou.Audio.Dialogue.DialogueManager.ActiveLineId.get -> string?
+Aibou.Audio.Dialogue.DialogueManager.ActivePriority.get -> int
+Aibou.Audio.Dialogue.DialogueManager.ActiveVoice.get -> Aibou.Audio.VoiceHandle
+Aibou.Audio.Dialogue.DialogueManager.Clear() -> void
+Aibou.Audio.Dialogue.DialogueManager.CurrentLevel.get -> float
+Aibou.Audio.Dialogue.DialogueManager.CurrentMouthOpen.get -> float
+Aibou.Audio.Dialogue.DialogueManager.DialogueManager(Aibou.Audio.IAudioDevice? audioDevice = null, Aibou.Audio.Dialogue.VoiceEnvelopeFollower? envelopeFollower = null, int maxQueueCapacity = 32) -> void
+Aibou.Audio.Dialogue.DialogueManager.Enqueue(in Aibou.Audio.Dialogue.DialogueCue cue) -> bool
+Aibou.Audio.Dialogue.DialogueManager.EnvelopeFollower.get -> Aibou.Audio.Dialogue.VoiceEnvelopeFollower!
+Aibou.Audio.Dialogue.DialogueManager.IsSpeaking.get -> bool
+Aibou.Audio.Dialogue.DialogueManager.QueuedCount.get -> int
+Aibou.Audio.Dialogue.DialogueManager.StopCurrent() -> void
+Aibou.Audio.Dialogue.DialogueManager.Update(float deltaSeconds, System.ReadOnlySpan<float> voiceAudioSamples = default(System.ReadOnlySpan<float>), int sampleRate = 48000) -> void
+Aibou.Audio.Dialogue.VoiceEnvelopeFollower
+Aibou.Audio.Dialogue.VoiceEnvelopeFollower.AttackSeconds.get -> float
+Aibou.Audio.Dialogue.VoiceEnvelopeFollower.AttackSeconds.set -> void
+Aibou.Audio.Dialogue.VoiceEnvelopeFollower.Gain.get -> float
+Aibou.Audio.Dialogue.VoiceEnvelopeFollower.Gain.set -> void
+Aibou.Audio.Dialogue.VoiceEnvelopeFollower.Level.get -> float
+Aibou.Audio.Dialogue.VoiceEnvelopeFollower.MouthOpen.get -> float
+Aibou.Audio.Dialogue.VoiceEnvelopeFollower.NoiseFloor.get -> float
+Aibou.Audio.Dialogue.VoiceEnvelopeFollower.NoiseFloor.set -> void
+Aibou.Audio.Dialogue.VoiceEnvelopeFollower.Process(System.ReadOnlySpan<float> samples, int sampleRate) -> float
+Aibou.Audio.Dialogue.VoiceEnvelopeFollower.ProcessSample(float sample, int sampleRate) -> float
+Aibou.Audio.Dialogue.VoiceEnvelopeFollower.ReleaseSeconds.get -> float
+Aibou.Audio.Dialogue.VoiceEnvelopeFollower.ReleaseSeconds.set -> void
+Aibou.Audio.Dialogue.VoiceEnvelopeFollower.Reset() -> void
+Aibou.Audio.Dialogue.VoiceEnvelopeFollower.VoiceEnvelopeFollower(float attackSeconds = 0.01, float releaseSeconds = 0.08, float noiseFloor = 0.01, float gain = 4) -> void
+Aibou.Audio.Dsp.BiquadFilterEffect
+Aibou.Audio.Dsp.BiquadFilterEffect.BiquadFilterEffect(Aibou.Audio.Dsp.BiquadFilterMode mode = Aibou.Audio.Dsp.BiquadFilterMode.LowPass, float cutoffHz = 1000, float q = 0.70710677, float gainDb = 0) -> void
+Aibou.Audio.Dsp.BiquadFilterEffect.CutoffHz.get -> float
+Aibou.Audio.Dsp.BiquadFilterEffect.CutoffHz.set -> void
+Aibou.Audio.Dsp.BiquadFilterEffect.Enabled.get -> bool
+Aibou.Audio.Dsp.BiquadFilterEffect.Enabled.set -> void
+Aibou.Audio.Dsp.BiquadFilterEffect.GainDb.get -> float
+Aibou.Audio.Dsp.BiquadFilterEffect.GainDb.set -> void
+Aibou.Audio.Dsp.BiquadFilterEffect.Mode.get -> Aibou.Audio.Dsp.BiquadFilterMode
+Aibou.Audio.Dsp.BiquadFilterEffect.Mode.set -> void
+Aibou.Audio.Dsp.BiquadFilterEffect.Process(System.Span<float> interleavedStereo, int sampleRate) -> void
+Aibou.Audio.Dsp.BiquadFilterEffect.Q.get -> float
+Aibou.Audio.Dsp.BiquadFilterEffect.Q.set -> void
+Aibou.Audio.Dsp.BiquadFilterEffect.Reset() -> void
+Aibou.Audio.Dsp.BiquadFilterMode
+Aibou.Audio.Dsp.BiquadFilterMode.BandPass = 2 -> Aibou.Audio.Dsp.BiquadFilterMode
+Aibou.Audio.Dsp.BiquadFilterMode.HighPass = 1 -> Aibou.Audio.Dsp.BiquadFilterMode
+Aibou.Audio.Dsp.BiquadFilterMode.HighShelf = 4 -> Aibou.Audio.Dsp.BiquadFilterMode
+Aibou.Audio.Dsp.BiquadFilterMode.LowPass = 0 -> Aibou.Audio.Dsp.BiquadFilterMode
+Aibou.Audio.Dsp.BiquadFilterMode.LowShelf = 3 -> Aibou.Audio.Dsp.BiquadFilterMode
+Aibou.Audio.Dsp.DynamicsCompressorEffect
+Aibou.Audio.Dsp.DynamicsCompressorEffect.AttackSeconds.get -> float
+Aibou.Audio.Dsp.DynamicsCompressorEffect.AttackSeconds.set -> void
+Aibou.Audio.Dsp.DynamicsCompressorEffect.CurrentGainReductionDb.get -> float
+Aibou.Audio.Dsp.DynamicsCompressorEffect.DynamicsCompressorEffect(float thresholdDb = -12, float ratio = 4, float attackSeconds = 0.005, float releaseSeconds = 0.1, float makeupGainDb = 0) -> void
+Aibou.Audio.Dsp.DynamicsCompressorEffect.Enabled.get -> bool
+Aibou.Audio.Dsp.DynamicsCompressorEffect.Enabled.set -> void
+Aibou.Audio.Dsp.DynamicsCompressorEffect.MakeupGainDb.get -> float
+Aibou.Audio.Dsp.DynamicsCompressorEffect.MakeupGainDb.set -> void
+Aibou.Audio.Dsp.DynamicsCompressorEffect.Process(System.Span<float> interleavedStereo, int sampleRate) -> void
+Aibou.Audio.Dsp.DynamicsCompressorEffect.Ratio.get -> float
+Aibou.Audio.Dsp.DynamicsCompressorEffect.Ratio.set -> void
+Aibou.Audio.Dsp.DynamicsCompressorEffect.ReleaseSeconds.get -> float
+Aibou.Audio.Dsp.DynamicsCompressorEffect.ReleaseSeconds.set -> void
+Aibou.Audio.Dsp.DynamicsCompressorEffect.Reset() -> void
+Aibou.Audio.Dsp.DynamicsCompressorEffect.ThresholdDb.get -> float
+Aibou.Audio.Dsp.DynamicsCompressorEffect.ThresholdDb.set -> void
+Aibou.Audio.Dsp.IAudioEffect
+Aibou.Audio.Dsp.IAudioEffect.Enabled.get -> bool
+Aibou.Audio.Dsp.IAudioEffect.Enabled.set -> void
+Aibou.Audio.Dsp.IAudioEffect.Process(System.Span<float> interleavedStereo, int sampleRate) -> void
+Aibou.Audio.Dsp.IAudioEffect.Reset() -> void
+Aibou.Audio.Dsp.SchroederReverbEffect
+Aibou.Audio.Dsp.SchroederReverbEffect.Damping.get -> float
+Aibou.Audio.Dsp.SchroederReverbEffect.Damping.set -> void
+Aibou.Audio.Dsp.SchroederReverbEffect.Enabled.get -> bool
+Aibou.Audio.Dsp.SchroederReverbEffect.Enabled.set -> void
+Aibou.Audio.Dsp.SchroederReverbEffect.Process(System.Span<float> interleavedStereo, int sampleRate) -> void
+Aibou.Audio.Dsp.SchroederReverbEffect.Reset() -> void
+Aibou.Audio.Dsp.SchroederReverbEffect.RoomSize.get -> float
+Aibou.Audio.Dsp.SchroederReverbEffect.RoomSize.set -> void
+Aibou.Audio.Dsp.SchroederReverbEffect.SchroederReverbEffect(float roomSize = 0.5, float damping = 0.5, float wetMix = 0.33, float stereoSpread = 1, int maxSampleRate = 96000) -> void
+Aibou.Audio.Dsp.SchroederReverbEffect.StereoSpread.get -> float
+Aibou.Audio.Dsp.SchroederReverbEffect.StereoSpread.set -> void
+Aibou.Audio.Dsp.SchroederReverbEffect.WetMix.get -> float
+Aibou.Audio.Dsp.SchroederReverbEffect.WetMix.set -> void
+Aibou.Audio.Dsp.StereoDelayEffect
+Aibou.Audio.Dsp.StereoDelayEffect.DelaySeconds.get -> float
+Aibou.Audio.Dsp.StereoDelayEffect.DelaySeconds.set -> void
+Aibou.Audio.Dsp.StereoDelayEffect.Enabled.get -> bool
+Aibou.Audio.Dsp.StereoDelayEffect.Enabled.set -> void
+Aibou.Audio.Dsp.StereoDelayEffect.Feedback.get -> float
+Aibou.Audio.Dsp.StereoDelayEffect.Feedback.set -> void
+Aibou.Audio.Dsp.StereoDelayEffect.PingPong.get -> bool
+Aibou.Audio.Dsp.StereoDelayEffect.PingPong.set -> void
+Aibou.Audio.Dsp.StereoDelayEffect.Process(System.Span<float> interleavedStereo, int sampleRate) -> void
+Aibou.Audio.Dsp.StereoDelayEffect.Reset() -> void
+Aibou.Audio.Dsp.StereoDelayEffect.StereoDelayEffect(float delaySeconds = 0.25, float feedback = 0.35, float wetMix = 0.35, bool pingPong = false, float maxDelaySeconds = 2, int maxSampleRate = 96000) -> void
+Aibou.Audio.Dsp.StereoDelayEffect.WetMix.get -> float
+Aibou.Audio.Dsp.StereoDelayEffect.WetMix.set -> void
 Aibou.Audio.IAudioDevice
 Aibou.Audio.IAudioDevice.LoadSound(System.ReadOnlySpan<byte> wav16Pcm) -> Aibou.Audio.SoundHandle
 Aibou.Audio.IAudioDevice.MasterVolume.get -> float
@@ -40,6 +156,132 @@ Aibou.Audio.IAudioDevice.Play(Aibou.Audio.SoundHandle sound, in Aibou.Audio.Audi
 Aibou.Audio.IAudioDevice.SetListener(System.Numerics.Vector3 position, System.Numerics.Quaternion rotation) -> void
 Aibou.Audio.IAudioDevice.SetVoicePosition(Aibou.Audio.VoiceHandle voice, System.Numerics.Vector3 position) -> void
 Aibou.Audio.IAudioDevice.Stop(Aibou.Audio.VoiceHandle voice) -> void
+Aibou.Audio.Mixing.AudioBus
+Aibou.Audio.Mixing.AudioBus.AddEffect(Aibou.Audio.Dsp.IAudioEffect! effect) -> void
+Aibou.Audio.Mixing.AudioBus.AudioBus(Aibou.Audio.Mixing.AudioBusId id, string! name, Aibou.Audio.Mixing.AudioBusId parentId) -> void
+Aibou.Audio.Mixing.AudioBus.CurrentDuckGain.get -> float
+Aibou.Audio.Mixing.AudioBus.CurrentRmsLevel.get -> float
+Aibou.Audio.Mixing.AudioBus.EffectCount.get -> int
+Aibou.Audio.Mixing.AudioBus.Id.get -> Aibou.Audio.Mixing.AudioBusId
+Aibou.Audio.Mixing.AudioBus.Muted.get -> bool
+Aibou.Audio.Mixing.AudioBus.Muted.set -> void
+Aibou.Audio.Mixing.AudioBus.Name.get -> string!
+Aibou.Audio.Mixing.AudioBus.ParentId.get -> Aibou.Audio.Mixing.AudioBusId
+Aibou.Audio.Mixing.AudioBus.RemoveEffect(Aibou.Audio.Dsp.IAudioEffect! effect) -> bool
+Aibou.Audio.Mixing.AudioBus.Solo.get -> bool
+Aibou.Audio.Mixing.AudioBus.Solo.set -> void
+Aibou.Audio.Mixing.AudioBus.Volume.get -> float
+Aibou.Audio.Mixing.AudioBus.Volume.set -> void
+Aibou.Audio.Mixing.AudioBusId
+Aibou.Audio.Mixing.AudioBusId.AudioBusId() -> void
+Aibou.Audio.Mixing.AudioBusId.AudioBusId(int Value) -> void
+Aibou.Audio.Mixing.AudioBusId.Value.get -> int
+Aibou.Audio.Mixing.AudioBusId.Value.init -> void
+Aibou.Audio.Mixing.AudioDuckingRule
+Aibou.Audio.Mixing.AudioDuckingRule.AttackSeconds.get -> float
+Aibou.Audio.Mixing.AudioDuckingRule.AttackSeconds.init -> void
+Aibou.Audio.Mixing.AudioDuckingRule.AudioDuckingRule() -> void
+Aibou.Audio.Mixing.AudioDuckingRule.AudioDuckingRule(Aibou.Audio.Mixing.AudioBusId SourceBus, Aibou.Audio.Mixing.AudioBusId TargetBus, float DuckGain = 0.35, float ThresholdLinear = 0.02, float AttackSeconds = 0.05, float ReleaseSeconds = 0.3) -> void
+Aibou.Audio.Mixing.AudioDuckingRule.DuckGain.get -> float
+Aibou.Audio.Mixing.AudioDuckingRule.DuckGain.init -> void
+Aibou.Audio.Mixing.AudioDuckingRule.ReleaseSeconds.get -> float
+Aibou.Audio.Mixing.AudioDuckingRule.ReleaseSeconds.init -> void
+Aibou.Audio.Mixing.AudioDuckingRule.SourceBus.get -> Aibou.Audio.Mixing.AudioBusId
+Aibou.Audio.Mixing.AudioDuckingRule.SourceBus.init -> void
+Aibou.Audio.Mixing.AudioDuckingRule.TargetBus.get -> Aibou.Audio.Mixing.AudioBusId
+Aibou.Audio.Mixing.AudioDuckingRule.TargetBus.init -> void
+Aibou.Audio.Mixing.AudioDuckingRule.ThresholdLinear.get -> float
+Aibou.Audio.Mixing.AudioDuckingRule.ThresholdLinear.init -> void
+Aibou.Audio.Mixing.AudioMixer
+Aibou.Audio.Mixing.AudioMixer.ActiveVoiceCount.get -> int
+Aibou.Audio.Mixing.AudioMixer.AddDuckingRule(Aibou.Audio.Mixing.AudioDuckingRule rule) -> void
+Aibou.Audio.Mixing.AudioMixer.AudioMixer(int maxVoices = 64) -> void
+Aibou.Audio.Mixing.AudioMixer.BusCount.get -> int
+Aibou.Audio.Mixing.AudioMixer.GetBus(Aibou.Audio.Mixing.AudioBusId id) -> Aibou.Audio.Mixing.AudioBus!
+Aibou.Audio.Mixing.AudioMixer.IsVoiceActive(Aibou.Audio.VoiceHandle voice) -> bool
+Aibou.Audio.Mixing.AudioMixer.MasterBus.get -> Aibou.Audio.Mixing.AudioBus!
+Aibou.Audio.Mixing.AudioMixer.MaxVoices.get -> int
+Aibou.Audio.Mixing.AudioMixer.MixFrame(System.Span<float> interleavedStereo, int sampleRate) -> void
+Aibou.Audio.Mixing.AudioMixer.Play(System.ReadOnlySpan<float> stereoOrMonoPcm, int channels, int sampleRate, in Aibou.Audio.Mixing.AudioMixPlayParams parameters) -> Aibou.Audio.VoiceHandle
+Aibou.Audio.Mixing.AudioMixer.RegisterBus(Aibou.Audio.Mixing.AudioBusId id, string! name, Aibou.Audio.Mixing.AudioBusId parentId) -> Aibou.Audio.Mixing.AudioBus!
+Aibou.Audio.Mixing.AudioMixer.SetListener(System.Numerics.Vector3 position, System.Numerics.Quaternion rotation, System.Numerics.Vector3 velocity = default(System.Numerics.Vector3)) -> void
+Aibou.Audio.Mixing.AudioMixer.SetVoiceOcclusion(Aibou.Audio.VoiceHandle voice, float occlusion) -> bool
+Aibou.Audio.Mixing.AudioMixer.SetVoicePosition(Aibou.Audio.VoiceHandle voice, System.Numerics.Vector3 position, System.Numerics.Vector3 velocity = default(System.Numerics.Vector3)) -> bool
+Aibou.Audio.Mixing.AudioMixer.StolenVoiceCount.get -> int
+Aibou.Audio.Mixing.AudioMixer.Stop(Aibou.Audio.VoiceHandle voice) -> void
+Aibou.Audio.Mixing.AudioMixer.StopAll() -> void
+Aibou.Audio.Mixing.AudioMixer.TryGetBus(Aibou.Audio.Mixing.AudioBusId id, out Aibou.Audio.Mixing.AudioBus? bus) -> bool
+Aibou.Audio.Mixing.AudioMixPlayParams
+Aibou.Audio.Mixing.AudioMixPlayParams.Attenuation.get -> Aibou.Audio.Spatial.AudioAttenuationModel
+Aibou.Audio.Mixing.AudioMixPlayParams.Attenuation.init -> void
+Aibou.Audio.Mixing.AudioMixPlayParams.AudioMixPlayParams() -> void
+Aibou.Audio.Mixing.AudioMixPlayParams.AudioMixPlayParams(Aibou.Audio.Mixing.AudioBusId Bus = default(Aibou.Audio.Mixing.AudioBusId), Aibou.Audio.Mixing.AudioVoicePriority Priority = Aibou.Audio.Mixing.AudioVoicePriority.Normal, float Volume = 1, float Pitch = 1, bool Loop = false, bool Spatial = false, System.Numerics.Vector3 Position = default(System.Numerics.Vector3), System.Numerics.Vector3 Velocity = default(System.Numerics.Vector3), float MinDistance = 1, float MaxDistance = 50, float Occlusion = 0, Aibou.Audio.Spatial.AudioAttenuationModel Attenuation = Aibou.Audio.Spatial.AudioAttenuationModel.InverseDistance) -> void
+Aibou.Audio.Mixing.AudioMixPlayParams.Bus.get -> Aibou.Audio.Mixing.AudioBusId
+Aibou.Audio.Mixing.AudioMixPlayParams.Bus.init -> void
+Aibou.Audio.Mixing.AudioMixPlayParams.Loop.get -> bool
+Aibou.Audio.Mixing.AudioMixPlayParams.Loop.init -> void
+Aibou.Audio.Mixing.AudioMixPlayParams.MaxDistance.get -> float
+Aibou.Audio.Mixing.AudioMixPlayParams.MaxDistance.init -> void
+Aibou.Audio.Mixing.AudioMixPlayParams.MinDistance.get -> float
+Aibou.Audio.Mixing.AudioMixPlayParams.MinDistance.init -> void
+Aibou.Audio.Mixing.AudioMixPlayParams.Occlusion.get -> float
+Aibou.Audio.Mixing.AudioMixPlayParams.Occlusion.init -> void
+Aibou.Audio.Mixing.AudioMixPlayParams.Pitch.get -> float
+Aibou.Audio.Mixing.AudioMixPlayParams.Pitch.init -> void
+Aibou.Audio.Mixing.AudioMixPlayParams.Position.get -> System.Numerics.Vector3
+Aibou.Audio.Mixing.AudioMixPlayParams.Position.init -> void
+Aibou.Audio.Mixing.AudioMixPlayParams.Priority.get -> Aibou.Audio.Mixing.AudioVoicePriority
+Aibou.Audio.Mixing.AudioMixPlayParams.Priority.init -> void
+Aibou.Audio.Mixing.AudioMixPlayParams.Spatial.get -> bool
+Aibou.Audio.Mixing.AudioMixPlayParams.Spatial.init -> void
+Aibou.Audio.Mixing.AudioMixPlayParams.Velocity.get -> System.Numerics.Vector3
+Aibou.Audio.Mixing.AudioMixPlayParams.Velocity.init -> void
+Aibou.Audio.Mixing.AudioMixPlayParams.Volume.get -> float
+Aibou.Audio.Mixing.AudioMixPlayParams.Volume.init -> void
+Aibou.Audio.Mixing.AudioVoicePriority
+Aibou.Audio.Mixing.AudioVoicePriority.Critical = 3 -> Aibou.Audio.Mixing.AudioVoicePriority
+Aibou.Audio.Mixing.AudioVoicePriority.High = 2 -> Aibou.Audio.Mixing.AudioVoicePriority
+Aibou.Audio.Mixing.AudioVoicePriority.Low = 0 -> Aibou.Audio.Mixing.AudioVoicePriority
+Aibou.Audio.Mixing.AudioVoicePriority.Normal = 1 -> Aibou.Audio.Mixing.AudioVoicePriority
+Aibou.Audio.Music.IAudioStreamSource
+Aibou.Audio.Music.IAudioStreamSource.Channels.get -> int
+Aibou.Audio.Music.IAudioStreamSource.PositionFrames.get -> long
+Aibou.Audio.Music.IAudioStreamSource.ReadInterleavedFloat(System.Span<float> destination) -> int
+Aibou.Audio.Music.IAudioStreamSource.SampleRate.get -> int
+Aibou.Audio.Music.IAudioStreamSource.Seek(long frameIndex) -> void
+Aibou.Audio.Music.IAudioStreamSource.TotalFrames.get -> long
+Aibou.Audio.Music.MusicClock
+Aibou.Audio.Music.MusicClock.AdvanceSamples(long sampleCount) -> void
+Aibou.Audio.Music.MusicClock.BeatInBar.get -> int
+Aibou.Audio.Music.MusicClock.BeatPhase.get -> double
+Aibou.Audio.Music.MusicClock.BeatsPerBar.get -> int
+Aibou.Audio.Music.MusicClock.BeatsPerBar.set -> void
+Aibou.Audio.Music.MusicClock.Bpm.get -> double
+Aibou.Audio.Music.MusicClock.Bpm.set -> void
+Aibou.Audio.Music.MusicClock.CurrentBar.get -> long
+Aibou.Audio.Music.MusicClock.CurrentBeat.get -> long
+Aibou.Audio.Music.MusicClock.CurrentSample.get -> long
+Aibou.Audio.Music.MusicClock.CurrentSeconds.get -> double
+Aibou.Audio.Music.MusicClock.MusicClock(int sampleRate = 48000, double bpm = 120, int beatsPerBar = 4) -> void
+Aibou.Audio.Music.MusicClock.OnBar -> System.Action<long>?
+Aibou.Audio.Music.MusicClock.OnBeat -> System.Action<long>?
+Aibou.Audio.Music.MusicClock.Reset() -> void
+Aibou.Audio.Music.MusicClock.SampleRate.get -> int
+Aibou.Audio.Music.MusicClock.SamplesPerBeat.get -> double
+Aibou.Audio.Music.MusicClock.TimeToNextBarSeconds.get -> double
+Aibou.Audio.Music.MusicClock.TimeToNextBeatSeconds.get -> double
+Aibou.Audio.Music.PcmStreamSource
+Aibou.Audio.Music.PcmStreamSource.Channels.get -> int
+Aibou.Audio.Music.PcmStreamSource.Loop.get -> bool
+Aibou.Audio.Music.PcmStreamSource.Loop.set -> void
+Aibou.Audio.Music.PcmStreamSource.PcmStreamSource(Aibou.Audio.Wav16PcmData! wavData, bool loop = false) -> void
+Aibou.Audio.Music.PcmStreamSource.PcmStreamSource(byte[]! pcm16Bytes, int sampleRate, int channels, bool loop = false) -> void
+Aibou.Audio.Music.PcmStreamSource.PcmStreamSource(float[]! interleavedFloat32, int sampleRate, int channels, bool loop = false) -> void
+Aibou.Audio.Music.PcmStreamSource.PositionFrames.get -> long
+Aibou.Audio.Music.PcmStreamSource.ReadInterleavedFloat(System.Span<float> destination) -> int
+Aibou.Audio.Music.PcmStreamSource.SampleRate.get -> int
+Aibou.Audio.Music.PcmStreamSource.Seek(long frameIndex) -> void
+Aibou.Audio.Music.PcmStreamSource.TotalFrames.get -> long
 Aibou.Audio.NullAudioDevice
 Aibou.Audio.NullAudioDevice.ActiveVoiceCount.get -> int
 Aibou.Audio.NullAudioDevice.Dispose() -> void
@@ -69,6 +311,30 @@ Aibou.Audio.SoundHandle.SoundHandle() -> void
 Aibou.Audio.SoundHandle.SoundHandle(uint Value) -> void
 Aibou.Audio.SoundHandle.Value.get -> uint
 Aibou.Audio.SoundHandle.Value.init -> void
+Aibou.Audio.Spatial.AudioAttenuationModel
+Aibou.Audio.Spatial.AudioAttenuationModel.InverseDistance = 1 -> Aibou.Audio.Spatial.AudioAttenuationModel
+Aibou.Audio.Spatial.AudioAttenuationModel.Linear = 0 -> Aibou.Audio.Spatial.AudioAttenuationModel
+Aibou.Audio.Spatial.AudioAttenuationModel.Logarithmic = 2 -> Aibou.Audio.Spatial.AudioAttenuationModel
+Aibou.Audio.Spatial.AudioAttenuationModel.SmoothRollOff = 3 -> Aibou.Audio.Spatial.AudioAttenuationModel
+Aibou.Audio.Spatial.SpatialAudioCalculator
+const Aibou.Audio.Spatial.SpatialAudioCalculator.FullyOccludedCutoffHz = 500 -> float
+const Aibou.Audio.Spatial.SpatialAudioCalculator.MaxDopplerPitch = 2 -> float
+const Aibou.Audio.Spatial.SpatialAudioCalculator.MinDopplerPitch = 0.5 -> float
+const Aibou.Audio.Spatial.SpatialAudioCalculator.SpeedOfSound = 343 -> float
+const Aibou.Audio.Spatial.SpatialAudioCalculator.UnoccludedCutoffHz = 20000 -> float
+Aibou.Audio.Spatial.SpatialAudioResult
+Aibou.Audio.Spatial.SpatialAudioResult.DistanceAttenuation.get -> float
+Aibou.Audio.Spatial.SpatialAudioResult.DistanceAttenuation.init -> void
+Aibou.Audio.Spatial.SpatialAudioResult.DopplerPitchScale.get -> float
+Aibou.Audio.Spatial.SpatialAudioResult.DopplerPitchScale.init -> void
+Aibou.Audio.Spatial.SpatialAudioResult.LeftGain.get -> float
+Aibou.Audio.Spatial.SpatialAudioResult.LeftGain.init -> void
+Aibou.Audio.Spatial.SpatialAudioResult.OcclusionCutoffHz.get -> float
+Aibou.Audio.Spatial.SpatialAudioResult.OcclusionCutoffHz.init -> void
+Aibou.Audio.Spatial.SpatialAudioResult.RightGain.get -> float
+Aibou.Audio.Spatial.SpatialAudioResult.RightGain.init -> void
+Aibou.Audio.Spatial.SpatialAudioResult.SpatialAudioResult() -> void
+Aibou.Audio.Spatial.SpatialAudioResult.SpatialAudioResult(float LeftGain, float RightGain, float DistanceAttenuation, float DopplerPitchScale, float OcclusionCutoffHz) -> void
 Aibou.Audio.VoiceHandle
 Aibou.Audio.VoiceHandle.IsValid.get -> bool
 Aibou.Audio.VoiceHandle.Value.get -> uint
@@ -86,7 +352,21 @@ Aibou.Audio.Wav16PcmData.Wav16PcmData(int sampleRate, int channels, byte[]! pcm1
 Aibou.Audio.Wav16PcmDecoder
 static Aibou.Audio.AudioHostExtensions.AddNullAudio(this Aibou.Core.Hosting.AibouHostBuilder! builder, int maxVoices = 32) -> Aibou.Core.Hosting.AibouHostBuilder!
 static Aibou.Audio.AudioPlayParams.Default.get -> Aibou.Audio.AudioPlayParams
+static Aibou.Audio.Dialogue.DialogueManager.Bus.get -> Aibou.Audio.Mixing.AudioBusId
+static Aibou.Audio.Dsp.SchroederReverbEffect.CreateCathedral() -> Aibou.Audio.Dsp.SchroederReverbEffect!
+static Aibou.Audio.Dsp.SchroederReverbEffect.CreateCave() -> Aibou.Audio.Dsp.SchroederReverbEffect!
+static Aibou.Audio.Dsp.SchroederReverbEffect.CreateSmallRoom() -> Aibou.Audio.Dsp.SchroederReverbEffect!
+static Aibou.Audio.Mixing.AudioBusId.Ambience.get -> Aibou.Audio.Mixing.AudioBusId
+static Aibou.Audio.Mixing.AudioBusId.Master.get -> Aibou.Audio.Mixing.AudioBusId
+static Aibou.Audio.Mixing.AudioBusId.Music.get -> Aibou.Audio.Mixing.AudioBusId
+static Aibou.Audio.Mixing.AudioBusId.Sfx.get -> Aibou.Audio.Mixing.AudioBusId
+static Aibou.Audio.Mixing.AudioBusId.Ui.get -> Aibou.Audio.Mixing.AudioBusId
+static Aibou.Audio.Mixing.AudioBusId.Voice.get -> Aibou.Audio.Mixing.AudioBusId
+static Aibou.Audio.Mixing.AudioMixPlayParams.Default.get -> Aibou.Audio.Mixing.AudioMixPlayParams
 static Aibou.Audio.SoundHandle.Invalid.get -> Aibou.Audio.SoundHandle
+static Aibou.Audio.Spatial.SpatialAudioCalculator.Compute(System.Numerics.Vector3 listenerPosition, System.Numerics.Quaternion listenerRotation, System.Numerics.Vector3 listenerVelocity, System.Numerics.Vector3 sourcePosition, System.Numerics.Vector3 sourceVelocity, float minDistance = 1, float maxDistance = 50, Aibou.Audio.Spatial.AudioAttenuationModel attenuationModel = Aibou.Audio.Spatial.AudioAttenuationModel.InverseDistance, float occlusion = 0, float dopplerFactor = 1) -> Aibou.Audio.Spatial.SpatialAudioResult
+static Aibou.Audio.Spatial.SpatialAudioCalculator.ComputeAttenuation(float distance, float minDistance, float maxDistance, Aibou.Audio.Spatial.AudioAttenuationModel model) -> float
+static Aibou.Audio.Spatial.SpatialAudioCalculator.ComputeOcclusionCutoffHz(float occlusion) -> float
 static Aibou.Audio.VoiceHandle.Invalid.get -> Aibou.Audio.VoiceHandle
 static Aibou.Audio.Wav16PcmDecoder.CreateSilentWav(int sampleRate = 44100, int channels = 1, int sampleFrames = 1024) -> byte[]!
 static Aibou.Audio.Wav16PcmDecoder.Decode(System.ReadOnlySpan<byte> wavBytes) -> Aibou.Audio.Wav16PcmData!
