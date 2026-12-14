@@ -21,6 +21,34 @@ public sealed class NetSpatialAndShardingTests
     }
 
     [Fact]
+    public void SpatialInterestGrid_ConfigurableBucketCount_RoundsToPowerOfTwoAndHandlesHashCollisions()
+    {
+        var defaultGrid = new SpatialInterestGrid(maxObjects: 64);
+        Assert.Equal(SpatialInterestGrid.DefaultBucketCount, defaultGrid.BucketCount);
+
+        var arenaGrid = new SpatialInterestGrid(maxObjects: 64, cellSize: 32f, bucketCount: 4096);
+        Assert.Equal(4096, arenaGrid.BucketCount);
+
+        var roundedGrid = new SpatialInterestGrid(maxObjects: 64, cellSize: 32f, bucketCount: 100);
+        Assert.Equal(128, roundedGrid.BucketCount);
+
+        // Even with the minimum 16 buckets (heavy hash collisions across distant cells),
+        // exact (cx, cz) cell filtering guarantees zero false positives.
+        var tinyGrid = new SpatialInterestGrid(maxObjects: 128, cellSize: 16f, bucketCount: 1);
+        Assert.Equal(SpatialInterestGrid.MinBucketCount, tinyGrid.BucketCount);
+
+        for (int i = 0; i < 128; i++)
+        {
+            tinyGrid.UpdatePosition(i, i * 25f, (i % 7) * 30f);
+        }
+
+        Span<int> hits = stackalloc int[128];
+        int count = tinyGrid.QueryRadius(0f, 0f, 20f, hits);
+        Assert.Equal(1, count);
+        Assert.Equal(0, hits[0]);
+    }
+
+    [Fact]
     public void SpatialInterestGrid_10000Movers_AccurateRadiusQuery_AndZeroSteadyStateAllocations()
     {
         const int objectCount = 10_000;

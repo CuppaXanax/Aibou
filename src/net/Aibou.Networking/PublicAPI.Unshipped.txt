@@ -507,7 +507,7 @@ Aibou.Networking.SpatialInterestFilter.MaxConnections.get -> int
 Aibou.Networking.SpatialInterestFilter.MaxTrackedPerConnection.get -> int
 Aibou.Networking.SpatialInterestFilter.SpatialInterestFilter(Aibou.Networking.SpatialInterestGrid! grid, int maxConnections, int frameCountBeforeCulling = 4, int maxTrackedPerConnection = 1024) -> void
 Aibou.Networking.SpatialInterestGrid
-const Aibou.Networking.SpatialInterestGrid.BucketCount = 65536 -> int
+Aibou.Networking.SpatialInterestGrid.BucketCount.get -> int
 Aibou.Networking.SpatialInterestGrid.CellSize.get -> float
 Aibou.Networking.SpatialInterestGrid.Clear() -> void
 Aibou.Networking.SpatialInterestGrid.Count.get -> int
@@ -515,9 +515,11 @@ Aibou.Networking.SpatialInterestGrid.MaxObjects.get -> int
 Aibou.Networking.SpatialInterestGrid.QueryRadius(float x, float z, float radius, System.Span<int> results) -> int
 Aibou.Networking.SpatialInterestGrid.Remove(int objectIndex) -> void
 Aibou.Networking.SpatialInterestGrid.ShiftOrigin(float deltaX, float deltaZ) -> void
-Aibou.Networking.SpatialInterestGrid.SpatialInterestGrid(int maxObjects, float cellSize = 64) -> void
+Aibou.Networking.SpatialInterestGrid.SpatialInterestGrid(int maxObjects, float cellSize = 64, int bucketCount = 65536) -> void
 Aibou.Networking.SpatialInterestGrid.TryGetPosition(int objectIndex, out float x, out float z) -> bool
 Aibou.Networking.SpatialInterestGrid.UpdatePosition(int objectIndex, float x, float z) -> void
+const Aibou.Networking.SpatialInterestGrid.DefaultBucketCount = 65536 -> int
+const Aibou.Networking.SpatialInterestGrid.MinBucketCount = 16 -> int
 Aibou.Networking.ThreadedTransportPump
 Aibou.Networking.ThreadedTransportPump.BufferPool.get -> Aibou.Networking.PacketBufferPool!
 Aibou.Networking.ThreadedTransportPump.Disconnect(Aibou.Networking.NetConnectionId connectionId) -> void

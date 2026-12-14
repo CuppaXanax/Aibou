@@ -1,19 +1,24 @@
+using System.Numerics;
 using System.Runtime.CompilerServices;
 
 namespace Aibou.Networking;
 
 /// <summary>
-/// Provides an allocation-free, unbounded uniform 2D XZ spatial hash grid using flat intrusive linked-list arrays (<c>cellHead[]</c>, <c>next[]</c>, <c>prev[]</c>) wrapped to 2^16 buckets with O(moved) cell updates.
+/// Provides an allocation-free, unbounded uniform 2D XZ spatial hash grid using flat intrusive linked-list arrays (<c>cellHead[]</c>, <c>next[]</c>, <c>prev[]</c>) with a configurable power-of-two bucket count and O(moved) cell updates.
 /// </summary>
 public sealed class SpatialInterestGrid
 {
     /// <summary>
-    /// The fixed number of hash buckets (2^16 = 65,536).
+    /// The default number of hash buckets (2^16 = 65,536).
     /// </summary>
-    public const int BucketCount = 1 << 16;
+    public const int DefaultBucketCount = 1 << 16;
 
-    private const int BucketMask = BucketCount - 1;
+    /// <summary>
+    /// The minimum supported number of hash buckets (16).
+    /// </summary>
+    public const int MinBucketCount = 16;
 
+    private readonly int _bucketMask;
     private readonly float _invCellSize;
     private readonly int[] _cellHead;
     private readonly int[] _next;
@@ -30,8 +35,9 @@ public sealed class SpatialInterestGrid
     /// </summary>
     /// <param name="maxObjects">The maximum number of indexed objects supported.</param>
     /// <param name="cellSize">The uniform XZ cell edge length in world units. Defaults to 64 meters.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxObjects"/> or <paramref name="cellSize"/> is invalid.</exception>
-    public SpatialInterestGrid(int maxObjects, float cellSize = 64f)
+    /// <param name="bucketCount">The hash bucket table size (clamped to at least <see cref="MinBucketCount"/> and rounded up to the next power of two). Defaults to <see cref="DefaultBucketCount"/> (65,536).</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxObjects"/>, <paramref name="cellSize"/>, or <paramref name="bucketCount"/> is invalid.</exception>
+    public SpatialInterestGrid(int maxObjects, float cellSize = 64f, int bucketCount = DefaultBucketCount)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxObjects);
         if (cellSize <= 0f || !float.IsFinite(cellSize))
@@ -39,11 +45,18 @@ public sealed class SpatialInterestGrid
             throw new ArgumentOutOfRangeException(nameof(cellSize), "cellSize must be finite and positive.");
         }
 
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(bucketCount);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(bucketCount, 1 << 26);
+
+        int effectiveBuckets = (int)BitOperations.RoundUpToPowerOf2((uint)System.Math.Max(MinBucketCount, bucketCount));
+        BucketCount = effectiveBuckets;
+        _bucketMask = effectiveBuckets - 1;
+
         MaxObjects = maxObjects;
         CellSize = cellSize;
         _invCellSize = 1f / cellSize;
 
-        _cellHead = new int[BucketCount];
+        _cellHead = new int[effectiveBuckets];
         Array.Fill(_cellHead, -1);
 
         _next = new int[maxObjects];
@@ -59,6 +72,11 @@ public sealed class SpatialInterestGrid
         _posZ = new float[maxObjects];
         _present = new bool[maxObjects];
     }
+
+    /// <summary>
+    /// Gets the number of power-of-two hash buckets allocated by this grid.
+    /// </summary>
+    public int BucketCount { get; }
 
     /// <summary>
     /// Gets the maximum number of indexed objects supported by this grid.
@@ -307,6 +325,6 @@ public sealed class SpatialInterestGrid
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int HashCell(int cx, int cz) =>
-        unchecked(((cx * 73856093) ^ (cz * 19349663)) & BucketMask);
+    private int HashCell(int cx, int cz) =>
+        unchecked(((cx * 73856093) ^ (cz * 19349663)) & _bucketMask);
 }
