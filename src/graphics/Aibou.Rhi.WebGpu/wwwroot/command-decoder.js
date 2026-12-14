@@ -1,8 +1,19 @@
 import { state } from './state.js';
 import { copyMemoryViewToScratch } from './resources.js';
 import { getOrCreatePostGroup0BindGroup, getOrCreateTextureBindGroup, getOrCreateFullscreenGroup0BindGroup, getOrCreateFullscreenGroup1BindGroup, getOrCreateMainGroup0BindGroup, getOrCreateMaterialBindGroup, getOrCreateLightingGroup2BindGroup } from './bind-groups.js';
+let deferredPresent = false;
+let frameInProgress = false;
+let latestCommandBytes = null;
+export function setDeferredPresent(enabled) {
+    deferredPresent = enabled;
+    if (!enabled) {
+        latestCommandBytes = null;
+        frameInProgress = false;
+    }
+}
 export function beginFrame() {
     state.pendingEncoders = [];
+    frameInProgress = true;
 }
 function passUsesExplicitPipeline(dv, startPos) {
     let p = startPos;
@@ -51,6 +62,25 @@ export function submitCommandStream(streamView) {
     if (!state.gpuDevice || !state.gpuContext || streamView.byteLength === 0)
         return;
     const bytes = copyMemoryViewToScratch(streamView, true);
+    if (deferredPresent) {
+        latestCommandBytes = bytes.slice();
+        return;
+    }
+    executeCommandBytes(bytes);
+}
+export function presentLatestFrame() {
+    if (!state.gpuDevice || !state.gpuContext || !latestCommandBytes || frameInProgress)
+        return;
+    state.pendingEncoders = [];
+    executeCommandBytes(latestCommandBytes);
+    if (state.pendingEncoders.length > 0) {
+        state.gpuDevice.queue.submit(state.pendingEncoders);
+        state.pendingEncoders = [];
+    }
+}
+function executeCommandBytes(bytes) {
+    if (!state.gpuDevice || !state.gpuContext)
+        return;
     const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     let pos = 0;
     const encoder = state.gpuDevice.createCommandEncoder();
@@ -471,6 +501,7 @@ export function submitCommandStream(streamView) {
     state.pendingEncoders.push(encoder.finish());
 }
 export function submitAndPresent() {
+    frameInProgress = false;
     if (!state.gpuDevice || state.pendingEncoders.length === 0)
         return;
     state.gpuDevice.queue.submit(state.pendingEncoders);

@@ -122,8 +122,11 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         _raycastBodyFilter = new JoltRaycastBodyFilter(_isSensorByBodyId);
         _characterBodyFilter = new JoltCharacterBodyFilter(_ignoredPairs);
 
-        // Single-threaded job system on browser-wasm where joltc.a is built without pthreads.
-        int threadCount = OperatingSystem.IsBrowser() ? 0 : -1;
+        // Cap native physics worker threads on browser-wasm (0 in ST-WASM, at most 2 in MT-WASM)
+        // so Jolt never starves the fixed Emscripten pthread pool.
+        int threadCount = OperatingSystem.IsBrowser()
+            ? (Environment.ProcessorCount > 1 ? System.Math.Clamp(Environment.ProcessorCount - 1, 1, 2) : 0)
+            : -1;
         _jobSystem = new JobSystemThreadPool(new JobSystemThreadPoolConfig
         {
             maxJobs = 2048,

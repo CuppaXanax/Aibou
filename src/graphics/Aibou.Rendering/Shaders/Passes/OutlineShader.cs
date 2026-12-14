@@ -19,11 +19,13 @@ internal static partial class OutlineShader
     /// </summary>
     /// <param name="input">The source vertex.</param>
     /// <param name="vertexId">The source vertex index.</param>
+    /// <param name="instanceId">The zero-based instance index within the draw call.</param>
     /// <returns>The outline interpolants.</returns>
     [ShaderEntry(ShaderStageKind.Vertex)]
-    public static OutlineOutput OutlineVS(VSInput input, [SvVertexId] uint vertexId)
+    public static OutlineOutput OutlineVS(VSInput input, [SvVertexId] uint vertexId, [SvInstanceId] uint instanceId)
     {
-        ObjectData obj = objectData[drawConst.ObjectIndex];
+        uint objectIndex = drawConst.ObjectIndex + instanceId;
+        ObjectData obj = objectData[objectIndex];
         Float3 localPos = input.Position;
         Float3 prevLocalPos = localPos;
         Float3 localNormal = smoothedNormals[vertexId].xyz;
@@ -88,6 +90,7 @@ internal static partial class OutlineShader
         output.FogFactor = frameConst.FogParams.y > frameConst.FogParams.x
             ? Saturate((distance - frameConst.FogParams.x) /
                 Max(frameConst.FogParams.y - frameConst.FogParams.x, 0.001f)) : 0.0f;
+        output.ObjectIndex = objectIndex;
         return output;
     }
 
@@ -99,7 +102,7 @@ internal static partial class OutlineShader
     [ShaderEntry(ShaderStageKind.Pixel)]
     public static OutlinePSOutput OutlinePS(OutlineOutput input)
     {
-        ObjectData obj = objectData[drawConst.ObjectIndex];
+        ObjectData obj = objectData[input.ObjectIndex];
         if (ShaderDefines.IsDefined("AIBOU_ALPHA_TEST"))
         {
             float alpha = input.Alpha * AibouSampleBaseColorTexture(input.TexCoord).w;
@@ -159,6 +162,10 @@ internal static partial class OutlineShader
 
         /// <summary>The vertex depth-cue factor.</summary>
         public float FogFactor;
+
+        /// <summary>The resolved index into the per-frame <c>objectData</c> structured buffer.</summary>
+        [NoInterpolation]
+        public uint ObjectIndex;
     }
 
     /// <summary>The outline contribution to the four opaque render targets.</summary>

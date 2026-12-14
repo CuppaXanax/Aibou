@@ -58,11 +58,13 @@ internal static partial class VertexFactoryModule
     /// </summary>
     /// <param name="input">The vertex attributes.</param>
     /// <param name="vertexId">The vertex index in the morph delta buffer.</param>
+    /// <param name="instanceId">The zero-based instance index within the draw call.</param>
     /// <returns>The interpolants consumed by the scene pixel shaders.</returns>
-    internal static VSOutput EvaluateVertexFactory(VSInput input, uint vertexId)
+    internal static VSOutput EvaluateVertexFactory(VSInput input, uint vertexId, uint instanceId)
     {
         VSOutput o = default;
-        ObjectData obj = objectData[drawConst.ObjectIndex];
+        uint objectIndex = drawConst.ObjectIndex + instanceId;
+        ObjectData obj = objectData[objectIndex];
         Float3 localPos = input.Position;
         Float3 prevLocalPos = localPos;
         Float3 localNormal = input.Normal;
@@ -124,6 +126,7 @@ internal static partial class VertexFactoryModule
         }
         o.Color = input.Color;
         o.TexCoord1 = input.TexCoord1;
+        o.ObjectIndex = objectIndex;
         return o;
     }
 
@@ -209,6 +212,10 @@ internal static partial class VertexFactoryModule
 
         /// <summary>The secondary texture coordinate.</summary>
         public Float2 TexCoord1;
+
+        /// <summary>The resolved index into the per-frame <c>objectData</c> structured buffer.</summary>
+        [NoInterpolation]
+        public uint ObjectIndex;
     }
 
     /// <summary>The interpolants of the reflective shadow map pass.</summary>

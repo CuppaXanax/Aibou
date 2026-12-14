@@ -294,9 +294,11 @@ function recreateFallbackDepthTexture() {
     });
 }
 function rebuildFallbackBindGroupIfReady() {
+    if (!state.fallbackPipeline || !state.gpuDevice || !state.fallbackBindGroupLayout)
+        return;
     const camBuf = state.buffers.get(state.fallbackCameraBufHandle);
     const instBuf = state.buffers.get(state.fallbackInstanceBufHandle);
-    if (!camBuf || !instBuf || !state.gpuDevice || !state.fallbackBindGroupLayout)
+    if (!camBuf || !instBuf)
         return;
     state.fallbackBindGroup = state.gpuDevice.createBindGroup({
         layout: state.fallbackBindGroupLayout,

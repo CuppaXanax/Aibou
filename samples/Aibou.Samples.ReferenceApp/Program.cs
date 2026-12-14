@@ -6,13 +6,16 @@ using Aibou.Content.Importers;
 using Aibou.Core.Diagnostics;
 using Aibou.Core.Hosting;
 using Aibou.Core.Memory;
+using Aibou.Physics;
 using Aibou.Platform;
 using Aibou.Platform.Windows;
+using Aibou.Plugin.Jolt;
 using Aibou.Rendering;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
 using Aibou.Samples.Shared;
+using Aibou.Samples.Shared.Showcase;
 using Aibou.World;
 using Aibou.World.Components;
 
@@ -202,20 +205,19 @@ public static class Program
     {
         string vrmPath = ParseStringArg(args, "--vrm", @"D:\gamedev\aibou\assets\Seed-san.vrm");
         bool preferSoftware = args.Contains("--software");
+        int initialScene = ParseIntArg(args, "--scene", 0);
         const uint width = 1280;
         const uint height = 720;
 
-        if (!File.Exists(vrmPath))
-        {
-            Console.Error.WriteLine($"VRM file not found: {vrmPath}");
-            return 1;
-        }
+        string contentRoot = File.Exists(vrmPath)
+            ? (Path.GetDirectoryName(Path.GetFullPath(vrmPath)) ?? AppContext.BaseDirectory)
+            : AppContext.BaseDirectory;
 
         // Stay strictly on the creating OS thread (no await) so Win32 PeekMessageW pumps this HWND's queue.
         using IAibouHost host = AibouHostBuilder.Create()
             .UseWindowsPlatform(opts =>
             {
-                opts.Title = $"Aibou Engine — Direct3D 12 ({Path.GetFileName(vrmPath)}) | Drag/Pad Orbit, Wheel Zoom, F5 Reload Shaders, ESC Exit";
+                opts.Title = "Aibou Engine — Direct3D 12 Showcase | [1-5]/Tab Scene, Space Action, P Pause, R Reset, Drag Orbit, Wheel Zoom, F5 Reload, ESC Exit";
                 opts.Width = width;
                 opts.Height = height;
                 opts.Resizable = true;
@@ -228,18 +230,26 @@ public static class Program
             })
             .AddContentSystem(opts =>
             {
-                opts.ContentRoot = Path.GetDirectoryName(Path.GetFullPath(vrmPath)) ?? AppContext.BaseDirectory;
+                opts.ContentRoot = contentRoot;
             })
             .AddAnimationSystem()
-            .AddRenderer(opts =>
+            .AddStandard3DRenderer(opts =>
             {
                 opts.Width = width;
                 opts.Height = height;
-                opts.Strategy = RenderStrategy.Hybrid;
+                opts.EnableClusteredLighting = true;
+                opts.MaxShadowedSpotLights = 4;
+                opts.LocalShadowAtlasSize = 2048;
+                opts.EnableSky = true;
+                opts.EnableSsao = true;
+                opts.EnableProbeGi = false;
+                opts.EnableBloom = true;
+                opts.EnableFxaa = true;
                 opts.EnableTemporalJitter = false;
             })
-            .AddWorld()
+            .AddWorld(maxEntities: 2048)
             .AddWorldRendering()
+            .UsePlugin<JoltPhysicsPlugin>()
             .Build();
 
         host.Start();
@@ -247,34 +257,38 @@ public static class Program
         var platform = host.Services.GetRequiredService<IPlatformSubsystem>();
         var rhi = host.Services.GetRequiredService<IRhiDevice>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
-        var content = host.Services.GetRequiredService<IContentManager>();
+        var content = host.Services.GetRequiredService<ContentManager>();
         var world = host.Services.GetRequiredService<EntityWorld>();
+        var physics = host.Services.GetService<IPhysicsWorld3D>();
+        var animation = host.Services.GetService<IAnimationSystem>();
 
         // Bind D3D12 swapchain to the platform window HWND
         rhi.ConfigureSwapChain(platform.Window.NativeHandle, platform.Window.Width, platform.Window.Height);
 
-        // Spawn camera & directional light entities using shared cross-platform scene setup
-        var camera = SampleSceneSetup.SpawnDefaultCameraAndSun(world);
+        var ctx = new ShowcaseContext
+        {
+            Renderer = renderer,
+            Content = content,
+            World = world,
+            Physics = physics,
+            Animation = animation,
+            VrmAssetUri = File.Exists(vrmPath) ? Path.GetFullPath(vrmPath) : null
+        };
+        var runner = new ShowcaseRunner(ctx, initialSceneIndex: initialScene);
 
-        Console.WriteLine($"Launching live D3D12 window on {rhi.Capabilities.AdapterName} (DPI={platform.Window.DpiScale:F2}x)...");
-        Console.WriteLine($"Loading VRM asynchronously: {vrmPath}");
+        Console.WriteLine($"Launching unified Aibou Showcase on {rhi.Capabilities.AdapterName} (DPI={platform.Window.DpiScale:F2}x)");
+        Console.WriteLine("  [1] Clustered Lights  [2] ShaderGraph Orb  [3] Jolt 3D Tower  [4] Anime / MToon  [5] ECS Swarm");
+        Console.WriteLine("  [Tab] Next Scene  [Space] Primary Action / Cannonball  [P] Pause  [R] Reset Camera  [F5] Reload Shaders  [ESC] Exit");
+        Console.WriteLine($"Active scene: [{runner.ActiveSceneIndex + 1}] {runner.ActiveScene.DisplayName}");
 
-        Task<AssetHandle<AibouModel>> loadTask = Task.Run(() => content.LoadModelAsync(vrmPath));
-        bool modelSpawned = false;
-        Vector3 center = new(0, 0.8f, 0);
-        float radius = 1.2f;
-        float yaw = 0.0f;
-        float pitch = 0.08f;
-        float dist = 2.4f;
         bool userInteracted = false;
-
         var sw = System.Diagnostics.Stopwatch.StartNew();
         double lastTime = sw.Elapsed.TotalSeconds;
 
         while (!platform.Window.IsClosing)
         {
             double now = sw.Elapsed.TotalSeconds;
-            double dt = System.Math.Clamp(now - lastTime, 0.0001, 0.1);
+            double dt = System.Math.Clamp(now - lastTime, 0.0001, 0.05);
             lastTime = now;
 
             if (platform.Window.TryConsumeResize(out uint newW, out uint newH))
@@ -290,51 +304,55 @@ public static class Program
                 Console.WriteLine("Reloaded shaders live.");
             }
 
+            int prevScene = runner.ActiveSceneIndex;
+            if (input.WasKeyPressed(KeyCode.D1)) { runner.SelectScene(0); userInteracted = false; }
+            else if (input.WasKeyPressed(KeyCode.D2)) { runner.SelectScene(1); userInteracted = false; }
+            else if (input.WasKeyPressed(KeyCode.D3)) { runner.SelectScene(2); userInteracted = false; }
+            else if (input.WasKeyPressed(KeyCode.D4)) { runner.SelectScene(3); userInteracted = false; }
+            else if (input.WasKeyPressed(KeyCode.D5)) { runner.SelectScene(4); userInteracted = false; }
+            else if (input.WasKeyPressed(KeyCode.Tab)) { runner.NextScene(); userInteracted = false; }
+
+            if (runner.ActiveSceneIndex != prevScene)
+            {
+                Console.WriteLine($"Active scene: [{runner.ActiveSceneIndex + 1}] {runner.ActiveScene.DisplayName}");
+            }
+
+            if (input.WasKeyPressed(KeyCode.Space))
+                runner.TriggerPrimaryAction();
+            if (input.WasKeyPressed(KeyCode.P))
+                runner.TogglePause();
+            if (input.WasKeyPressed(KeyCode.R))
+            {
+                runner.ResetCamera();
+                userInteracted = false;
+            }
+
             if (input.IsMouseButtonDown(MouseButton.Left))
             {
                 userInteracted = true;
-                yaw -= input.MouseDelta.X * 0.008f;
-                pitch = System.Math.Clamp(pitch + input.MouseDelta.Y * 0.006f, -1.2f, 1.2f);
+                ctx.Yaw -= input.MouseDelta.X * 0.008f;
+                ctx.Pitch = System.Math.Clamp(ctx.Pitch + input.MouseDelta.Y * 0.006f, -1.25f, 1.25f);
             }
 
             var pad = input.GetGamepad(0);
             if (pad.Connected && pad.RightStick.LengthSquared() > 0.01f)
             {
                 userInteracted = true;
-                yaw -= pad.RightStick.X * (float)dt * 2.0f;
-                pitch = System.Math.Clamp(pitch - pad.RightStick.Y * (float)dt * 1.5f, -1.2f, 1.2f);
+                ctx.Yaw -= pad.RightStick.X * (float)dt * 2.0f;
+                ctx.Pitch = System.Math.Clamp(ctx.Pitch - pad.RightStick.Y * (float)dt * 1.5f, -1.25f, 1.25f);
             }
 
             if (MathF.Abs(input.ScrollWheelDelta) > 0.001f)
             {
-                dist = System.Math.Clamp(dist - input.ScrollWheelDelta * 0.18f, 0.7f, 8.0f);
+                ctx.Distance = System.Math.Clamp(ctx.Distance - input.ScrollWheelDelta * 0.6f, 1.5f, 65.0f);
             }
 
             if (!userInteracted)
             {
-                yaw += (float)dt * 0.45f;
+                ctx.Yaw += (float)dt * 0.22f;
             }
 
-            if (!modelSpawned && loadTask.IsCompleted)
-            {
-                modelSpawned = true;
-                var modelHandle = loadTask.GetAwaiter().GetResult();
-                if (content.TryGetModel(modelHandle, out var model) && model is not null)
-                {
-                    var avatar = world.Spawn(model.Name);
-                    avatar.Set(RenderModelData.Create(modelHandle, lodBias: 0.25f));
-
-                    center = model.Bounds.Center;
-                    radius = System.Math.Max(0.4f, model.Bounds.Extents.Length());
-                    dist = radius * 2.2f;
-                    Console.WriteLine($"Loaded '{model.Name}' into Entity {avatar.Id}: {model.Primitives.Length} primitives, {model.Materials.Length} materials.");
-                }
-            }
-
-            camera.Position = SampleSceneSetup.ComputeOrbitCameraPosition(center, yaw, pitch, dist);
-            camera.GetRef<CameraData>().LookAtTarget = center + new Vector3(0, radius * 0.08f, 0);
-
-            host.Tick(dt);
+            runner.StepFrame(host, (float)dt);
         }
 
         rhi.WaitIdle();

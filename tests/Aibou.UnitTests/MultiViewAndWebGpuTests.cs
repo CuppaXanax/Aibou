@@ -186,6 +186,169 @@ public sealed class MultiViewAndWebGpuTests
     }
 
     [Fact]
+    public void SceneDrawDispatcher_Batches100IdenticalStaticInstances_IntoSingleDrawIndexedInstancedAtZeroAlloc()
+    {
+        var bridge = new InstancingRecordingWebGpuBridge { PreferredCanvasFormat = RhiFormat.R8G8B8A8_UNorm };
+        using var host = AibouHostBuilder.Create()
+            .UseWebPlatform(o => { o.Width = 320; o.Height = 180; })
+            .UseWebGpuRhi(o => { o.InitialWidth = 320; o.InitialHeight = 180; o.Bridge = bridge; })
+            .AddContentSystem()
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = 320;
+                o.Height = 180;
+                o.EnableSky = false;
+                o.EnableSsao = false;
+                o.EnableProbeGi = false;
+                o.EnableBloom = false;
+                o.EnableDepthPrePass = false;
+                o.EnableFxaa = false;
+            })
+            .Build();
+
+        host.Start();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+
+        var mesh = content.RegisterMesh(new AibouMesh
+        {
+            Name = "UnitCubeTri",
+            Vertices =
+            [
+                new AibouVertex { Position = new(-0.5f, -0.5f, 0f), Normal = Vector3.UnitZ },
+                new AibouVertex { Position = new(0.5f, -0.5f, 0f), Normal = Vector3.UnitZ },
+                new AibouVertex { Position = new(0f, 0.5f, 0f), Normal = Vector3.UnitZ },
+            ],
+            Indices = [0, 1, 2],
+            Bounds = new BoundingBox(new(-0.5f, -0.5f, 0f), new(0.5f, 0.5f, 0f))
+        });
+        var mat = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "InstancedMat",
+            Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = Vector4.One }
+        });
+
+        // Position camera so all 100 instances are inside the frustum
+        renderer.Scene.Camera.Position = new Vector3(0f, 0f, 20f);
+        renderer.Scene.Camera.Target = Vector3.Zero;
+        for (int i = 0; i < 100; i++)
+        {
+            float x = ((i % 10) - 4.5f) * 0.5f;
+            float y = ((i / 10) - 4.5f) * 0.5f;
+            renderer.Scene.AddInstance(mesh, mat, Matrix4x4.CreateTranslation(x, y, 0f));
+        }
+
+        bridge.ResetFrameCounters();
+        host.RunFrames(1);
+
+        // 4 directional shadow cascades + 1 main view pass = at most 5 batched DrawIndexedInstanced calls (never 100+!)
+        // and the main geometry pass must issue a single DrawIndexedInstanced(3, 100, ...) call.
+        Assert.InRange(bridge.IndexedDrawCallsThisFrame, 1, 5);
+        Assert.Equal(100u, bridge.MaxIndexedInstanceCountThisFrame);
+        Assert.Equal(3u, bridge.LastIndexedIndexCount);
+
+        AllocationGate.AssertZeroTotalAllocations(() => host.RunFrames(1), warmupFrames: 15, measuredFrames: 30);
+    }
+
+    private sealed class InstancingRecordingWebGpuBridge : IWebGpuNativeBridge
+    {
+        private readonly NullWebGpuBridge _inner = new();
+        public string AdapterName => _inner.AdapterName;
+        public bool IsSoftwareAdapter => _inner.IsSoftwareAdapter;
+        public RhiFormat PreferredCanvasFormat
+        {
+            get => _inner.PreferredCanvasFormat;
+            set => _inner.PreferredCanvasFormat = value;
+        }
+        public int IndexedDrawCallsThisFrame { get; private set; }
+        public uint MaxIndexedInstanceCountThisFrame { get; private set; }
+        public uint LastIndexedIndexCount { get; private set; }
+
+        public void ResetFrameCounters()
+        {
+            IndexedDrawCallsThisFrame = 0;
+            MaxIndexedInstanceCountThisFrame = 0;
+            LastIndexedIndexCount = 0;
+        }
+
+        public void CreateBuffer(uint handle, in RhiBufferDesc desc) => _inner.CreateBuffer(handle, in desc);
+        public void DestroyBuffer(uint handle) => _inner.DestroyBuffer(handle);
+        public void WriteBuffer(uint handle, ReadOnlySpan<byte> data, ulong dstOffsetBytes) => _inner.WriteBuffer(handle, data, dstOffsetBytes);
+        public void CreateTexture(uint handle, in RhiTextureDesc desc) => _inner.CreateTexture(handle, in desc);
+        public void DestroyTexture(uint handle) => _inner.DestroyTexture(handle);
+        public void WriteTexture2D(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height) => _inner.WriteTexture2D(handle, rgbaPixels, width, height);
+        public void WriteTextureRegion2D(uint handle, ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0) => _inner.WriteTextureRegion2D(handle, rgbaPixels, x, y, width, height, sourceRowStrideBytes);
+        public void WriteTextureMip(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) => _inner.WriteTextureMip(handle, rgbaPixels, width, height, mipLevel);
+        public void CreateGraphicsPipeline(uint handle, RhiGraphicsPipelineDesc desc) => _inner.CreateGraphicsPipeline(handle, desc);
+        public void CreateComputePipeline(uint handle, RhiComputePipelineDesc desc) => _inner.CreateComputePipeline(handle, desc);
+        public void DestroyPipeline(uint handle) => _inner.DestroyPipeline(handle);
+        public void ConfigureSurface(string canvasId, uint width, uint height) => _inner.ConfigureSurface(canvasId, width, height);
+        public void BeginFrame() => _inner.BeginFrame();
+        public void SubmitAndPresent() => _inner.SubmitAndPresent();
+        public void Dispose() => _inner.Dispose();
+
+        public void SubmitCommandStream(ReadOnlySpan<byte> commandStream)
+        {
+            _inner.SubmitCommandStream(commandStream);
+            int pos = 0;
+            while (pos < commandStream.Length)
+            {
+                var op = (WebGpuCommandOpcode)commandStream[pos++];
+                switch (op)
+                {
+                    case WebGpuCommandOpcode.BeginRenderPass:
+                    {
+                        byte colorCount = commandStream[pos++];
+                        for (int i = 0; i < colorCount; i++)
+                        {
+                            pos += 4;
+                            if (commandStream[pos++] != 0)
+                                pos += 16;
+                        }
+                        uint depthHandle = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(commandStream.Slice(pos, 4));
+                        pos += 4;
+                        if (depthHandle != 0 && commandStream[pos++] != 0)
+                            pos += 5;
+                        break;
+                    }
+                    case WebGpuCommandOpcode.EndRenderPass: break;
+                    case WebGpuCommandOpcode.SetViewport: pos += 24; break;
+                    case WebGpuCommandOpcode.SetScissor: pos += 16; break;
+                    case WebGpuCommandOpcode.SetPipeline:
+                    case WebGpuCommandOpcode.SetStencilReference: pos += 4; break;
+                    case WebGpuCommandOpcode.SetRootConstants:
+                    case WebGpuCommandOpcode.DrawIndexedIndirect:
+                    case WebGpuCommandOpcode.DrawIndirect:
+                    case WebGpuCommandOpcode.Dispatch: pos += 12; break;
+                    case WebGpuCommandOpcode.SetConstantBuffer:
+                    case WebGpuCommandOpcode.SetShaderResourceBuffer:
+                    case WebGpuCommandOpcode.SetUnorderedAccessBuffer:
+                    case WebGpuCommandOpcode.SetVertexBuffer:
+                    case WebGpuCommandOpcode.DrawInstanced:
+                    case WebGpuCommandOpcode.SetBlendConstant: pos += 16; break;
+                    case WebGpuCommandOpcode.SetTexture:
+                    case WebGpuCommandOpcode.CopyTexture: pos += 8; break;
+                    case WebGpuCommandOpcode.SetIndexBuffer: pos += 9; break;
+                    case WebGpuCommandOpcode.DrawIndexedInstanced:
+                    {
+                        uint indexCount = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(commandStream.Slice(pos, 4));
+                        uint instanceCount = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(commandStream.Slice(pos + 4, 4));
+                        IndexedDrawCallsThisFrame++;
+                        LastIndexedIndexCount = indexCount;
+                        if (instanceCount > MaxIndexedInstanceCountThisFrame)
+                            MaxIndexedInstanceCountThisFrame = instanceCount;
+                        pos += 20;
+                        break;
+                    }
+                    case WebGpuCommandOpcode.CopyBuffer:
+                    case WebGpuCommandOpcode.CopyTextureRegion: pos += 32; break;
+                    default: throw new InvalidOperationException($"Unexpected opcode: {op}");
+                }
+            }
+        }
+    }
+
+    [Fact]
     public void OptionalPostEffects_RunOnWebGpuWithoutFrameAllocations()
     {
         var bridge = new NullWebGpuBridge { PreferredCanvasFormat = RhiFormat.R8G8B8A8_UNorm };

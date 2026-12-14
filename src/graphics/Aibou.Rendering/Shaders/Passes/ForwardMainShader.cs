@@ -25,11 +25,12 @@ internal static partial class ForwardMainShader
     /// </summary>
     /// <param name="input">The vertex attributes.</param>
     /// <param name="vertexId">The index into the morph delta buffer.</param>
+    /// <param name="instanceId">The zero-based instance index within the draw call.</param>
     /// <returns>The scene interpolants.</returns>
     [ShaderEntry(ShaderStageKind.Vertex)]
-    public static VSOutput MainVS(VSInput input, [SvVertexId] uint vertexId)
+    public static VSOutput MainVS(VSInput input, [SvVertexId] uint vertexId, [SvInstanceId] uint instanceId)
     {
-        return EvaluateVertexFactory(input, vertexId);
+        return EvaluateVertexFactory(input, vertexId, instanceId);
     }
 
     /// <summary>

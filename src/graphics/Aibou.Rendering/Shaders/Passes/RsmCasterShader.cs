@@ -17,11 +17,12 @@ internal static partial class RsmCasterShader
     /// </summary>
     /// <param name="input">The vertex attributes.</param>
     /// <param name="vertexId">The index into the morph delta buffer.</param>
+    /// <param name="instanceId">The zero-based instance index within the draw call.</param>
     /// <returns>The RSM interpolants.</returns>
     [ShaderEntry(ShaderStageKind.Vertex)]
-    public static RsmVSOutput RsmVS(VSInput input, [SvVertexId] uint vertexId)
+    public static RsmVSOutput RsmVS(VSInput input, [SvVertexId] uint vertexId, [SvInstanceId] uint instanceId)
     {
-        VSOutput vertex = EvaluateVertexFactory(input, vertexId);
+        VSOutput vertex = EvaluateVertexFactory(input, vertexId, instanceId);
         RsmVSOutput o = default;
         o.Position = Mul(new Float4(vertex.WorldPos, 1.0f), frameConst.LightViewProj);
         o.WorldPos = vertex.WorldPos;

@@ -156,6 +156,102 @@ public sealed class ScenePassShaderValidationTests
         Assert.True(failures.IsEmpty, string.Join(Environment.NewLine, failures));
     }
 
+    [Fact]
+    public void NebulaOrbAndPedestal_EmitValidNagaCheckedWgsl_AndRegisterInWebGpuShaderLibrary()
+    {
+        string? naga = TryResolveNaga();
+        if (naga is null)
+        {
+            return;
+        }
+
+        var orb = BuildNebulaOrbGraph();
+        var pedestal = BuildPedestalGraph();
+
+        // Verify both register and compile cleanly via WebGPU ShaderLibrary + PrecompiledWgslShaderCompiler
+        var bridge = new Aibou.Rhi.WebGpu.NullWebGpuBridge { PreferredCanvasFormat = Aibou.Rhi.RhiFormat.R8G8B8A8_UNorm };
+        using var device = new Aibou.Rhi.WebGpu.WebGpuRhiDevice(new Aibou.Rhi.WebGpu.WebGpuRhiOptions
+        {
+            InitialWidth = 128,
+            InitialHeight = 128,
+            Bridge = bridge
+        });
+        var shaderLibrary = new ShaderLibrary(
+            device,
+            new Aibou.Rhi.WebGpu.PrecompiledWgslShaderCompiler(),
+            graphEmitter: new Aibou.Rhi.WebGpu.WgslGraphEmitter());
+        var orbAsset = shaderLibrary.RegisterShaderGraph(orb, ShadingModelId.Pbr);
+        var pedAsset = shaderLibrary.RegisterShaderGraph(pedestal, ShadingModelId.Pbr);
+        Assert.NotNull(orbAsset);
+        Assert.NotNull(pedAsset);
+
+        // Validate the full flattened ForwardMain WGSL for both graphs using Naga
+        string tempDir = Path.Combine(AppContext.BaseDirectory, "naga-graph-validation-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            HashSet<string> defines = ShaderVariantCache.BuildDefineSet(new ShaderPermutationKey(ShaderFeatureFlags.None, ShadingModelId.Pbr), useWgsl: true);
+            foreach (ShaderGraph graph in new[] { orb, pedestal })
+            {
+                ShaderPreprocessor preprocessor = CreatePreprocessor(graph, wgsl: true, out Dictionary<string, string> virtualIncludes);
+                string flattened = preprocessor.Preprocess("Wgsl/Passes/ForwardMain.wgsl", defines, virtualIncludes, emitLineDirectives: false);
+                string file = Path.Combine(tempDir, Sanitize(graph.Name) + ".wgsl");
+                File.WriteAllText(file, flattened, NoBom);
+                (int exitCode, string log) = Run(naga, $"\"{file}\"");
+                Assert.True(exitCode == 0, $"{graph.Name} WGSL failed Naga validation:{Environment.NewLine}{log}");
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    private static ShaderGraph BuildNebulaOrbGraph()
+    {
+        var g = new ShaderGraphBuilder("Custom/NebulaOrb");
+        Expr<float> time = g.Param("SimTime", 0f);
+        Expr<float> preset = g.Param("Preset", 0f);
+        Expr<System.Numerics.Vector2> position = g.WorldPos().Xz;
+        Expr<float> radius = g.Length(position);
+        Expr<float> pulse = 0.5f + 0.5f * g.Sin(time * 1.7f + radius * 5f);
+        Expr<float> ring = g.Pow(2.7182817f, g.Abs(radius - 1.1f) * -8f);
+        Expr<System.Numerics.Vector3> nebula = g.Lerp<System.Numerics.Vector3>(new System.Numerics.Vector3(0.18f, 0.04f, 0.62f), new System.Numerics.Vector3(0.02f, 0.72f, 1.1f), pulse);
+        Expr<System.Numerics.Vector3> soap = g.Lerp<System.Numerics.Vector3>(new System.Numerics.Vector3(0.72f, 0.82f, 1.05f), new System.Numerics.Vector3(0.12f, 0.78f, 0.82f), pulse);
+        Expr<System.Numerics.Vector3> portal = g.Lerp<System.Numerics.Vector3>(new System.Numerics.Vector3(0.04f, 0.72f, 1.25f), new System.Numerics.Vector3(1.3f, 0.3f, 0.04f), pulse);
+        Expr<System.Numerics.Vector3> geode = g.Lerp<System.Numerics.Vector3>(new System.Numerics.Vector3(0.18f, 0.025f, 0.01f), new System.Numerics.Vector3(1.5f, 0.52f, 0.05f), pulse);
+        Expr<System.Numerics.Vector3> color = g.Lerp(nebula, soap, g.Saturate(preset));
+        color = g.Lerp(color, portal, g.Saturate(preset - 1f));
+        color = g.Lerp(color, geode, g.Saturate(preset - 2f));
+        Expr<System.Numerics.Vector3> emissive = color * (0.25f + ring * 1.2f);
+        g.Surface(albedo: color, metallic: 0.78f, roughness: 0.12f, emissive: emissive);
+        return g.Build();
+    }
+
+    private static ShaderGraph BuildPedestalGraph()
+    {
+        var g = new ShaderGraphBuilder("Custom/Pedestal");
+        Expr<float> t = g.Param("SimTime", 0f);
+        Expr<System.Numerics.Vector2> p = g.WorldPos().Xz;
+        Expr<float> r = g.Length(p);
+
+        Expr<System.Numerics.Vector2> grid = g.Abs(g.Frac(p * 0.5f - 0.5f) - 0.5f) / g.Param("LineWidth", 0.04f);
+        Expr<float> lineMask = 1f - g.Saturate(g.Min(grid.X, grid.Y));
+        Expr<float> pulse = 0.75f + 0.25f * g.Sin(t * 2.5f);
+        Expr<float> ring = g.Pow(2.7182817f, g.Abs(r - 2.15f) * -8f) * pulse;
+        Expr<float> ring2 = g.Pow(2.7182817f, g.Abs(r - 3.6f) * -10f) * 0.35f;
+
+        Expr<System.Numerics.Vector3> albedo = g.Lerp(g.Param("TileColor", new System.Numerics.Vector3(0.06f, 0.07f, 0.095f)), new System.Numerics.Vector3(0.14f, 0.17f, 0.22f), lineMask * 0.35f);
+        Expr<System.Numerics.Vector3> emissive = g.Param("InnerRingColor", new System.Numerics.Vector3(0.12f, 0.65f, 1.25f)) * ring
+            + g.Param("OuterRingColor", new System.Numerics.Vector3(0.75f, 0.22f, 0.95f)) * ring2;
+
+        g.Surface(albedo: albedo, metallic: 0.65f, roughness: g.Lerp<float>(0.18f, 0.42f, lineMask), emissive: emissive);
+        return g.Build();
+    }
+
     private static IEnumerable<(ShaderGraph Graph, ShadingModelId Model)> BuiltInGraphs()
     {
         yield return (BuiltInShaderGraphs.StandardPbr(), ShadingModelId.Pbr);

@@ -184,6 +184,9 @@ internal static partial class SurfaceModule
 
         /// <summary>The material constants.</summary>
         public MaterialGpuParams Material;
+
+        /// <summary>The resolved index into the per-frame <c>objectData</c> structured buffer.</summary>
+        public uint ObjectIndex;
     }
 
     /// <summary>The shading inputs produced by <see cref="EvaluateSurface"/>.</summary>

@@ -161,7 +161,7 @@ export function createGraphicsPipeline(handle: number, wgslCode: string, vsEntry
 
     const depthFmt = FORMAT_MAP[depthFormat];
     let depthStencil: GPUDepthStencilState | undefined;
-    if (depthFmt) {
+    if (depthFmt && (depthMode !== 0 || (stencilFlags & 1) !== 0)) {
         const depthWriteEnabled = depthMode === 1 || depthMode === 3;
         const depthCompare = depthMode === 0 ? 'always' : depthMode === 3 ? 'always' : 'less-equal';
         depthStencil = { format: depthFmt, depthWriteEnabled, depthCompare };

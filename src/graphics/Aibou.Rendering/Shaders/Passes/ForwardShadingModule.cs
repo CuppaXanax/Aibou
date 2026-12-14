@@ -40,6 +40,7 @@ internal static class ForwardShadingModule
         si.ViewDir = Normalize(frameConst.CameraPos.xyz - input.WorldPos);
         si.ScreenPos = input.Position;
         si.Material = LoadMaterialGpuParams();
+        si.ObjectIndex = input.ObjectIndex;
         return si;
     }
 

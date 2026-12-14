@@ -178,15 +178,29 @@ public sealed class AssemblyLayeringGuardrailTests
             Assert.DoesNotContain("Aibou.Development", closure);
         }
 
+        string sharedSamplesCsproj = Path.Combine(repoRoot, "samples", "Aibou.Samples.Shared", "Aibou.Samples.Shared.csproj");
+        if (File.Exists(sharedSamplesCsproj))
+        {
+            graph["Aibou.Samples.Shared"] = ParseCsprojDependencies(sharedSamplesCsproj);
+            HashSet<string> sharedClosure = ComputeClosure(graph, "Aibou.Samples.Shared");
+            Assert.DoesNotContain("Aibou.Rhi.D3D12", sharedClosure);
+            Assert.DoesNotContain("Aibou.Platform.Windows", sharedClosure);
+            Assert.DoesNotContain("Aibou.Rhi.WebGpu", sharedClosure);
+            Assert.DoesNotContain("Aibou.Platform.Web", sharedClosure);
+            Assert.DoesNotContain("Aibou.Development", sharedClosure);
+        }
+
         string webDemoCsproj = Path.Combine(repoRoot, "samples", "Aibou.Samples.WebDemo", "Aibou.Samples.WebDemo.csproj");
         if (File.Exists(webDemoCsproj))
         {
             graph["Aibou.Samples.WebDemo"] = ParseCsprojDependencies(webDemoCsproj);
             HashSet<string> webDemoClosure = ComputeClosure(graph, "Aibou.Samples.WebDemo");
-            Assert.DoesNotContain("Aibou.Rendering", webDemoClosure);
+            Assert.Contains("Aibou.Rendering", webDemoClosure);
+            Assert.DoesNotContain("Aibou.Rhi.D3D12", webDemoClosure);
+            Assert.DoesNotContain("Aibou.Platform.Windows", webDemoClosure);
             Assert.DoesNotContain("Aibou.Development", webDemoClosure);
 
-            // The WebDemo authors its fallback WGSL in C#; the shader DSL must stay free of renderer dependencies.
+            // The shader DSL must stay free of renderer dependencies.
             Assert.Empty(ComputeClosure(graph, "Aibou.Shaders"));
         }
     }

@@ -6,6 +6,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <WasmMainJSPath>wwwroot/main.js</WasmMainJSPath>
     <WasmEnableSIMD>true</WasmEnableSIMD>
+    <WasmEnableThreads>true</WasmEnableThreads>
     <WasmAllowUndefinedSymbols Condition="'$(IsPublishing)' != 'true'">true</WasmAllowUndefinedSymbols>
     <RunAOTCompilation>false</RunAOTCompilation>
     <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
@@ -14,26 +15,30 @@
   <ItemGroup>
     <ProjectReference Include="..\Aibou.Samples.Shared\Aibou.Samples.Shared.csproj" />
     <ProjectReference Include="..\..\src\core\Aibou.Core\Aibou.Core.csproj" />
+    <ProjectReference Include="..\..\src\core\Aibou.Content\Aibou.Content.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Rhi\Aibou.Rhi.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Rhi.WebGpu\Aibou.Rhi.WebGpu.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.Rendering\Aibou.Rendering.csproj" />
     <ProjectReference Include="..\..\src\platforms\Aibou.Platform\Aibou.Platform.csproj" />
     <ProjectReference Include="..\..\src\platforms\Aibou.Platform.Web\Aibou.Platform.Web.csproj" />
+    <ProjectReference Include="..\..\src\world\Aibou.Animation\Aibou.Animation.csproj" />
     <ProjectReference Include="..\..\src\world\Aibou.World\Aibou.World.csproj" />
+    <ProjectReference Include="..\..\src\world\Aibou.World.Rendering\Aibou.World.Rendering.csproj" />
     <ProjectReference Include="..\..\src\world\Aibou.Physics\Aibou.Physics.csproj" />
     <ProjectReference Include="..\..\src\world\Aibou.Levels\Aibou.Levels.csproj" />
     <ProjectReference Include="..\..\src\audio\Aibou.Audio\Aibou.Audio.csproj" />
     <ProjectReference Include="..\..\src\audio\Aibou.Audio.Web\Aibou.Audio.Web.csproj" />
     <ProjectReference Include="..\..\src\plugins\Aibou.Plugin.Jolt\Aibou.Plugin.Jolt.csproj" />
-    <ProjectReference Include="..\..\src\graphics\Aibou.Shaders\Aibou.Shaders.csproj" />
-    <ProjectReference Include="..\..\tools\Aibou.Shaders.Generator\Aibou.Shaders.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <PropertyGroup>
-    <JoltCWasmLibDir>$(MSBuildThisFileDirectory)..\..\external\joltc\build-wasm\lib</JoltCWasmLibDir>
+    <JoltCWasmLibDir Condition="'$(WasmEnableThreads)' == 'true'">$(MSBuildThisFileDirectory)..\..\external\joltc\build-wasm-mt\lib</JoltCWasmLibDir>
+    <JoltCWasmLibDir Condition="'$(WasmEnableThreads)' != 'true'">$(MSBuildThisFileDirectory)..\..\external\joltc\build-wasm\lib</JoltCWasmLibDir>
+    <JoltCWasmThreadFlag Condition="'$(WasmEnableThreads)' == 'true'">-EnableThreads</JoltCWasmThreadFlag>
   </PropertyGroup>
 
   <Target Name="EnsureJoltCWasm" BeforeTargets="BeforeBuild" Condition="!Exists('$(JoltCWasmLibDir)\joltc.a') or !Exists('$(JoltCWasmLibDir)\libJolt.a')">
-    <Exec Command="pwsh -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)..\..\scripts\build-joltc-wasm.ps1&quot;" />
+    <Exec Command="pwsh -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)..\..\scripts\build-joltc-wasm.ps1&quot; $(JoltCWasmThreadFlag)" />
   </Target>
 
   <!-- Workaround for JoltPhysicsSharp 2.30.0 declaring both void and nint P/Invoke overloads of JPH_ContactListener_SetProcs -->
@@ -49,5 +54,6 @@
   <ItemGroup>
     <Content Include="..\..\src\graphics\Aibou.Rhi.WebGpu\wwwroot\*.js" Link="wwwroot\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\src\audio\Aibou.Audio.Web\wwwroot\aibou-audio.js" Link="wwwroot\aibou-audio.js" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\assets\Seed-san.vrm" Link="wwwroot\assets\Seed-san.vrm" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\assets\Seed-san.vrm')" />
   </ItemGroup>
 </Project>

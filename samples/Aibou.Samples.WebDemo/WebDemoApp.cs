@@ -1,159 +1,188 @@
 using System.Diagnostics;
-using System.Numerics;
-using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.JavaScript;
 using System.Runtime.Versioning;
+using Aibou.Animation;
+using Aibou.Content;
 using Aibou.Core.Hosting;
-using Aibou.Core.Math;
 using Aibou.Physics;
 using Aibou.Platform.Web;
 using Aibou.Plugin.Jolt;
-using Aibou.Rhi;
+using Aibou.Rendering;
 using Aibou.Rhi.WebGpu;
-using Aibou.Samples.Shared;
+using Aibou.Samples.Shared.Showcase;
 using Aibou.World;
 
 namespace Aibou.Samples.WebDemo;
 
 /// <summary>
-/// Browser WebAssembly host entry point exposing Aibou engine lifecycle, SoA ECS swarm, Jolt 3D WASM physics, and per-frame WebGPU rendering to JavaScript.
+/// Browser WebAssembly host entry point hosting the real <see cref="RendererSubsystem"/> and shared
+/// <see cref="ShowcaseRunner"/> scenes over WebGPU, .NET 11 MT-WASM, and Jolt 3D physics.
 /// </summary>
 [SupportedOSPlatform("browser")]
 public static partial class WebDemoApp
 {
-    private static IAibouHost? _host;
-    private static IRhiDevice? _rhi;
-    private static EntityWorld? _world;
-    private static SwarmSimulationSystem? _swarm;
-    private static IPhysicsWorld3D? _physics;
-    private static readonly PhysicsTowerSimulation _tower = new();
-    private static RhiBufferHandle _cameraBuf;
-    private static RhiBufferHandle _instanceBuf;
+    private const string SeedSanMemoryUri = "aibou-mem://Seed-san.vrm";
 
-    private static readonly float[] _cameraData = new float[20];
-    private static readonly float[] _instanceData = new float[SwarmSimulationSystem.EntityCount * 20];
-    private static float _elapsed;
-    private static bool _physicsMode;
+    private static readonly InMemoryBytesContentProvider _memProvider = new();
+    private static IAibouHost? _host;
+    private static RendererSubsystem? _renderer;
+    private static ShowcaseRunner? _runner;
+    private static uint _width;
+    private static uint _height;
 
     [JSExport]
-    public static void Initialize(int width, int height)
+    public static Task Initialize(int width, int height)
     {
+        _width = (uint)System.Math.Max(1, width);
+        _height = (uint)System.Math.Max(1, height);
         var bridge = new BrowserWebGpuBridge();
 
         _host = AibouHostBuilder.Create()
             .UseWebPlatform(o =>
             {
-                o.Title = "Aibou WebGPU Demo";
-                o.Width = (uint)width;
-                o.Height = (uint)height;
+                o.Title = "Aibou Engine — WebGPU Showcase";
+                o.Width = _width;
+                o.Height = _height;
             })
             .UseWebGpuRhi(o =>
             {
                 o.CanvasElementId = "aibou-canvas";
-                o.InitialWidth = (uint)width;
-                o.InitialHeight = (uint)height;
+                o.InitialWidth = _width;
+                o.InitialHeight = _height;
                 o.Bridge = bridge;
             })
-            .UsePlugin<JoltPhysicsPlugin>()
+            .AddContentSystem()
+            .AddContentProvider(_ => _memProvider)
+            .AddAnimationSystem()
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = _width;
+                o.Height = _height;
+                o.EnableClusteredLighting = false;
+                o.MaxShadowedSpotLights = 2;
+                o.LocalShadowAtlasSize = 1024;
+                o.ShadowMapSize = 1024;
+                o.EnableSky = true;
+                o.EnableSsao = false;
+                o.EnableProbeGi = false;
+                o.EnableBloom = true;
+                o.EnableFxaa = false;
+                o.EnableTemporalJitter = false;
+            })
             .AddWorld(maxEntities: 2048)
+            .AddWorldRendering()
+            .UsePlugin<JoltPhysicsPlugin>()
             .Build();
 
         _host.Start();
-        _rhi = _host.Services.GetRequiredService<IRhiDevice>();
-        SetFallbackShader(FallbackCubeShader.Wgsl, nameof(FallbackCubeShader.FallbackVS), nameof(FallbackCubeShader.FallbackPS));
-        _world = _host.Services.GetRequiredService<EntityWorld>();
-        _physics = _host.Services.GetRequiredService<IPhysicsWorld3D>();
-        _swarm = SampleSceneSetup.AttachSwarm(_world);
 
-        _cameraBuf = _rhi.CreateBuffer(new RhiBufferDesc(256, RhiBufferUsage.Constant, RhiHeapType.Upload));
-        _instanceBuf = _rhi.CreateBuffer(new RhiBufferDesc(
-            (ulong)(_instanceData.Length * sizeof(float)),
-            RhiBufferUsage.ShaderResource,
-            RhiHeapType.Upload,
-            80));
-    }
+        _renderer = _host.Services.GetRequiredService<RendererSubsystem>();
+        var content = _host.Services.GetRequiredService<ContentManager>();
+        var world = _host.Services.GetRequiredService<EntityWorld>();
+        var physics = _host.Services.GetService<IPhysicsWorld3D>();
+        var animation = _host.Services.GetService<IAnimationSystem>();
 
-    [JSImport("setFallbackShader", "aibouWebGpu")]
-    private static partial void SetFallbackShader(string wgsl, string vertexEntry, string fragmentEntry);
-
-    [JSExport]
-    public static void SetPattern(int pattern)
-    {
-        if (pattern == 3)
+        var ctx = new ShowcaseContext
         {
-            _physicsMode = true;
-            if (_physics is not null)
-                _tower.ResetTower(_physics);
-            return;
-        }
-        _physicsMode = false;
-        if (_swarm is not null)
-            _swarm.Pattern = pattern;
+            Renderer = _renderer,
+            Content = content,
+            World = world,
+            Physics = physics,
+            Animation = animation,
+            VrmAssetUri = _memProvider.Contains(SeedSanMemoryUri) ? SeedSanMemoryUri : null
+        };
+        _runner = new ShowcaseRunner(ctx, initialSceneIndex: 0);
+        return Task.CompletedTask;
     }
 
     [JSExport]
-    public static void FireCannonball()
+    public static Task RegisterVrmBytes(byte[] vrmBytes)
     {
-        if (_physics is null || !_physicsMode)
-            return;
+        if (vrmBytes is null || vrmBytes.Length == 0)
+            return Task.CompletedTask;
 
-        _tower.FireCannonball(_physics, SwarmSimulationSystem.EntityCount);
+        _memProvider.RegisterBytes(SeedSanMemoryUri, vrmBytes);
+        if (_runner is not null)
+            _runner.Context.VrmAssetUri = SeedSanMemoryUri;
+        return Task.CompletedTask;
     }
 
     [JSExport]
-    public static void TogglePause()
+    public static Task SelectScene(int index)
     {
-        if (_physicsMode) _tower.Paused = !_tower.Paused;
-        else if (_swarm is not null) _swarm.Paused = !_swarm.Paused;
+        _runner?.SelectScene(index);
+        return Task.CompletedTask;
     }
 
     [JSExport]
-    public static double StepFrame(float dt, float yaw, float pitch, float distance, int width, int height)
+    public static Task NextScene()
     {
-        if (_host is null || _rhi is null || _world is null || _swarm is null)
-            return 0.0;
+        _runner?.NextScene();
+        return Task.CompletedTask;
+    }
+
+    [JSExport]
+    public static Task TriggerPrimaryAction()
+    {
+        _runner?.TriggerPrimaryAction();
+        return Task.CompletedTask;
+    }
+
+    [JSExport]
+    public static Task TogglePause()
+    {
+        _runner?.TogglePause();
+        return Task.CompletedTask;
+    }
+
+    [JSExport]
+    public static Task ResetCamera()
+    {
+        _runner?.ResetCamera();
+        return Task.CompletedTask;
+    }
+
+    [JSExport]
+    public static Task<double> StepFrame(float dt, float yaw, float pitch, float distance, int width, int height)
+    {
+        if (_host is null || _renderer is null || _runner is null)
+            return Task.FromResult(0.0);
 
         long t0 = Stopwatch.GetTimestamp();
-        _elapsed += dt;
 
-        float aspect = MathF.Max(0.1f, (float)width / MathF.Max(1, height));
-        var target = _physicsMode ? new Vector3(0f, 4.5f, 0f) : Vector3.Zero;
-        var camPos = SampleSceneSetup.ComputeOrbitCameraPosition(target, yaw, pitch, distance, verticalOffset: 1.5f);
-        var view = Matrix4x4.CreateLookAt(camPos, target, Vector3.UnitY);
-        var proj = Matrix4x4.CreatePerspectiveFieldOfView(MathF.PI / 3.5f, aspect, 0.1f, 150f);
-        var viewProj = view * proj;
-
-        MemoryMarshal.Cast<Matrix4x4, float>(MemoryMarshal.CreateReadOnlySpan(ref viewProj, 1)).CopyTo(_cameraData);
-        _cameraData[16] = camPos.X;
-        _cameraData[17] = camPos.Y;
-        _cameraData[18] = camPos.Z;
-        _cameraData[19] = _elapsed;
-
-        int drawCount;
-        if (_physicsMode && _physics is not null)
+        uint w = (uint)System.Math.Max(1, width);
+        uint h = (uint)System.Math.Max(1, height);
+        if (w != _width || h != _height)
         {
-            drawCount = _tower.StepAndWriteInstanceData(_physics, 1f / 60f, _instanceData);
-        }
-        else
-        {
-            _host.RunFrames(1);
-            drawCount = _swarm.WriteInstanceData(_world, _elapsed, _instanceData);
+            _width = w;
+            _height = h;
+            _renderer.Resize(w, h);
         }
 
-        _rhi.BeginFrame();
-        _rhi.UploadBufferData<float>(_cameraBuf, _cameraData);
-        _rhi.UploadBufferData<float>(_instanceBuf, _instanceData.AsSpan(0, drawCount * 20));
+        _runner.Context.Yaw = yaw;
+        _runner.Context.Pitch = pitch;
+        _runner.Context.Distance = distance;
+        _runner.StepFrame(_host, dt);
 
-        var cmd = _rhi.AcquireCommandList(RhiQueueType.Graphics);
-        cmd.ClearRenderTarget(_rhi.GetBackBufferTexture(), new Color4(0.05f, 0.07f, 0.12f, 1.0f));
-        cmd.DrawIndexedInstanced(36, (uint)drawCount);
-        _rhi.Submit(cmd);
-        _rhi.Present();
-
-        return (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency;
+        return Task.FromResult((Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency);
     }
 
     [JSExport]
-    public static int GetEntityCount() => _physicsMode ? _tower.BodyCount : SwarmSimulationSystem.EntityCount;
+    public static Task<float> GetCameraYaw() => Task.FromResult(_runner?.Context.Yaw ?? 0.55f);
+
+    [JSExport]
+    public static Task<float> GetCameraPitch() => Task.FromResult(_runner?.Context.Pitch ?? 0.36f);
+
+    [JSExport]
+    public static Task<float> GetCameraDistance() => Task.FromResult(_runner?.Context.Distance ?? 16.0f);
+
+    [JSExport]
+    public static Task<string> GetActiveSceneName() => Task.FromResult(_runner?.ActiveScene.DisplayName ?? "Loading");
+
+    [JSExport]
+    public static Task<int> GetEntityCount() => Task.FromResult(_runner?.ActiveEntityCount ?? 0);
+
+    [JSExport]
+    public static Task<int> GetProcessorCount() => Task.FromResult(Environment.ProcessorCount);
 }
 

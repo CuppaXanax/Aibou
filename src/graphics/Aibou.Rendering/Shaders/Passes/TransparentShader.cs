@@ -21,11 +21,12 @@ internal static partial class TransparentShader
     /// </summary>
     /// <param name="input">The vertex attributes.</param>
     /// <param name="vertexId">The index into the morph delta buffer.</param>
+    /// <param name="instanceId">The zero-based instance index within the draw call.</param>
     /// <returns>The scene interpolants.</returns>
     [ShaderEntry(ShaderStageKind.Vertex)]
-    public static VSOutput MainVS(VSInput input, [SvVertexId] uint vertexId)
+    public static VSOutput MainVS(VSInput input, [SvVertexId] uint vertexId, [SvInstanceId] uint instanceId)
     {
-        return EvaluateVertexFactory(input, vertexId);
+        return EvaluateVertexFactory(input, vertexId, instanceId);
     }
 
     /// <summary>
@@ -46,7 +47,7 @@ internal static partial class TransparentShader
         float viewDepth = Max(Dot(input.WorldPos - frameConst.CameraPos.xyz, lightingConst.CameraForward.xyz), 0.001f);
         float shadowFactor = SampleShadowCascade(input.WorldPos, n, viewDepth);
         ShadeSurface(s, si, si.ViewDir, l, shadowFactor, out Float3 directColor, out Float3 indirectColor);
-        ObjectData obj = objectData[drawConst.ObjectIndex];
+        ObjectData obj = objectData[input.ObjectIndex];
         float alpha = (drawConst.DrawFlags & (1u << 11)) != 0u
             ? s.Alpha * Saturate(obj.HairOverlayParams.y) : s.Alpha;
         if ((drawConst.DrawFlags & (1u << 11)) != 0u)

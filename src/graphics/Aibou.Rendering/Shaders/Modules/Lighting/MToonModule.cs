@@ -39,7 +39,7 @@ internal static partial class MToonModule
     /// <param name="indirectColor">When this method returns, contains the ambient radiance.</param>
     internal static void ShadeMToonSurface(SurfaceOutput s, SurfaceInput si, Float3 v, Float3 l, float shadowFactor, out Float3 directColor, out Float3 indirectColor)
     {
-        ObjectData obj = objectData[drawConst.ObjectIndex];
+        ObjectData obj = objectData[si.ObjectIndex];
         Float3 n = Normalize(s.Normal);
         float nDotL = Dot(n, l);
         float nDotV = Saturate(Dot(n, v));

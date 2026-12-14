@@ -12,11 +12,12 @@ internal static partial class DepthPrePassShader
     /// <summary>Transforms a skinned or morphed vertex into camera clip space.</summary>
     /// <param name="input">The mesh vertex.</param>
     /// <param name="vertexId">The source vertex index.</param>
+    /// <param name="instanceId">The zero-based instance index within the draw call.</param>
     /// <returns>Depth and alpha-test interpolants.</returns>
     [ShaderEntry(ShaderStageKind.Vertex)]
-    public static DepthInput DepthVS(VSInput input, [SvVertexId] uint vertexId)
+    public static DepthInput DepthVS(VSInput input, [SvVertexId] uint vertexId, [SvInstanceId] uint instanceId)
     {
-        VSOutput vertex = EvaluateVertexFactory(input, vertexId);
+        VSOutput vertex = EvaluateVertexFactory(input, vertexId, instanceId);
         DepthInput output = default;
         output.Position = vertex.CurrClip;
         output.WorldPos = vertex.WorldPos;
