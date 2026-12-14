@@ -15,7 +15,7 @@ namespace Aibou.Rendering;
 /// Thin internal coordinator wiring <see cref="FrameObjectUploader"/>, <see cref="DrawBatchEncoder"/>,
 /// <see cref="GeometryPassDispatcher"/>, and <see cref="ShadowPassDispatcher"/> for <see cref="RendererSubsystem"/>.
 /// </summary>
-internal sealed class SceneDrawDispatcher : IDisposable
+internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
 {
     private readonly RendererSubsystem _renderer;
     private readonly FrameObjectUploader _frameUploader;
@@ -204,6 +204,26 @@ internal sealed class SceneDrawDispatcher : IDisposable
         in RenderInstance inst,
         MaterialInstance? material) =>
         DrawBatchEncoder.IntersectsMesh(in frustum, mesh, in inst, material);
+
+    public void DrawView(RenderGraphContext context, in RenderView view, in SceneDrawFilter filter) =>
+        ExecuteViewDraws(
+            context,
+            in view,
+            filter.ViewBit,
+            filter.ShadowOnly,
+            filter.DepthPrePass,
+            filter.HairShadowOnly,
+            filter.ExcludeHairDepth,
+            filter.HairOnly);
+
+    public void DrawTransparent(RenderGraphContext context, in RenderView view, uint viewBit = 1u) =>
+        ExecuteTransparentDraws(context, in view, viewBit);
+
+    public void DrawShadowCascades(RenderGraphContext context, RhiTextureHandle shadowDepth, uint tileSize) =>
+        ExecuteShadowCascadeDraws(context, shadowDepth, tileSize);
+
+    public void DrawLocalShadows(RenderGraphContext context, RhiTextureHandle localShadowAtlas, uint atlasSize) =>
+        ExecuteLocalShadowDraws(context, localShadowAtlas, atlasSize);
 
     public void Dispose() => _frameUploader.Dispose();
 }

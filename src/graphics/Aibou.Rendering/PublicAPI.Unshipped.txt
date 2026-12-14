@@ -464,7 +464,31 @@ Aibou.Rendering.RenderGraph.RenderGraphContext.CommandList.get -> Aibou.Rhi.IRhi
 Aibou.Rendering.RenderGraph.RenderGraphContext.Device.get -> Aibou.Rhi.IRhiDevice!
 Aibou.Rendering.RenderGraph.RenderGraphContext.FrameIndex.get -> ulong
 Aibou.Rendering.RenderGraph.RenderGraphContext.GetTexture(Aibou.Rendering.RenderGraph.RenderGraphResourceId id) -> Aibou.Rhi.RhiTextureHandle
+Aibou.Rendering.ISceneDrawList
+Aibou.Rendering.ISceneDrawList.DrawLocalShadows(Aibou.Rendering.RenderGraph.RenderGraphContext! context, Aibou.Rhi.RhiTextureHandle localShadowAtlas, uint atlasSize) -> void
+Aibou.Rendering.ISceneDrawList.DrawShadowCascades(Aibou.Rendering.RenderGraph.RenderGraphContext! context, Aibou.Rhi.RhiTextureHandle shadowDepth, uint tileSize) -> void
+Aibou.Rendering.ISceneDrawList.DrawTransparent(Aibou.Rendering.RenderGraph.RenderGraphContext! context, in Aibou.Rendering.RenderView view, uint viewBit = 1) -> void
+Aibou.Rendering.ISceneDrawList.DrawView(Aibou.Rendering.RenderGraph.RenderGraphContext! context, in Aibou.Rendering.RenderView view, in Aibou.Rendering.SceneDrawFilter filter) -> void
+Aibou.Rendering.SceneDrawFilter
+Aibou.Rendering.SceneDrawFilter.DepthPrePass.get -> bool
+Aibou.Rendering.SceneDrawFilter.DepthPrePass.init -> void
+Aibou.Rendering.SceneDrawFilter.ExcludeHairDepth.get -> bool
+Aibou.Rendering.SceneDrawFilter.ExcludeHairDepth.init -> void
+Aibou.Rendering.SceneDrawFilter.HairOnly.get -> bool
+Aibou.Rendering.SceneDrawFilter.HairOnly.init -> void
+Aibou.Rendering.SceneDrawFilter.HairShadowOnly.get -> bool
+Aibou.Rendering.SceneDrawFilter.HairShadowOnly.init -> void
+Aibou.Rendering.SceneDrawFilter.SceneDrawFilter() -> void
+Aibou.Rendering.SceneDrawFilter.SceneDrawFilter(uint ViewBit = 1, bool ShadowOnly = false, bool DepthPrePass = false, bool HairShadowOnly = false, bool ExcludeHairDepth = false, bool HairOnly = false) -> void
+Aibou.Rendering.SceneDrawFilter.ShadowOnly.get -> bool
+Aibou.Rendering.SceneDrawFilter.ShadowOnly.init -> void
+Aibou.Rendering.SceneDrawFilter.ViewBit.get -> uint
+Aibou.Rendering.SceneDrawFilter.ViewBit.init -> void
+static Aibou.Rendering.SceneDrawFilter.DepthOnly.get -> Aibou.Rendering.SceneDrawFilter
+static Aibou.Rendering.SceneDrawFilter.Opaque.get -> Aibou.Rendering.SceneDrawFilter
+static Aibou.Rendering.SceneDrawFilter.ShadowCaster.get -> Aibou.Rendering.SceneDrawFilter
 Aibou.Rendering.RenderGraph.RenderGraphContext.Renderer.get -> Aibou.Rendering.RendererSubsystem!
+Aibou.Rendering.RenderGraph.RenderGraphContext.SceneDraws.get -> Aibou.Rendering.ISceneDrawList!
 Aibou.Rendering.RenderGraph.RenderGraphContext.RenderGraphContext() -> void
 Aibou.Rendering.RenderGraph.RenderGraphContext.Scene.get -> Aibou.Rendering.RenderScene!
 Aibou.Rendering.RenderGraph.RenderGraphContext.TotalTimeSeconds.get -> double
