@@ -1,0 +1,694 @@
+using System.Numerics;
+using Aibou.Content;
+using Aibou.Content.Assets;
+using Aibou.Core.Math;
+using Aibou.Rendering.Materials;
+using Aibou.Rendering.Passes;
+using Aibou.Rendering.RenderGraph;
+using Aibou.Rendering.Shaders;
+using Aibou.Rhi;
+using Aibou.Rhi.Materials;
+
+namespace Aibou.Rendering.Dispatch;
+
+/// <summary>
+/// Dispatches opaque forward/depth/hair views, hull outlines, and back-to-front sorted transparent geometry passes.
+/// </summary>
+internal sealed class GeometryPassDispatcher
+{
+    private readonly RendererSubsystem _renderer;
+    private readonly RendererOptions _options;
+    private readonly IContentManager? _content;
+    private readonly FrameObjectUploader _frameUploader;
+    private readonly DrawBatchEncoder _encoder;
+    private readonly TransparentDrawSortKey[] _transparentSortScratch;
+
+    private MaterialRegistry? MaterialRegistry => _renderer.Materials;
+    private ShaderLibrary? ShaderLibrary => _renderer.ShaderLibrary;
+
+    internal GeometryPassDispatcher(
+        RendererSubsystem renderer,
+        RendererOptions options,
+        IContentManager? content,
+        FrameObjectUploader frameUploader,
+        DrawBatchEncoder encoder)
+    {
+        _renderer = renderer;
+        _options = options;
+        _content = content;
+        _frameUploader = frameUploader;
+        _encoder = encoder;
+        _transparentSortScratch = new TransparentDrawSortKey[options.UseDefault3DPasses
+            ? System.Math.Max(64, options.MaxSceneInstances)
+            : 1];
+    }
+
+    internal bool HasTransparentDrawsInScene(RenderScene scene)
+    {
+        if (_content is null || MaterialRegistry is null) return false;
+        var instances = scene.GetInstancesSpan();
+        for (int i = 0; i < instances.Length; i++)
+        {
+            ref readonly var inst = ref instances[i];
+            if (!inst.Active) continue;
+            if (!_content.TryGetMaterial(inst.Material, out var mat) || mat is null) continue;
+            var matInst = MaterialRegistry.Resolve(inst.Material, mat);
+            if (matInst.RenderState.BlendMode != RhiBlendMode.Opaque)
+                return true;
+        }
+        return false;
+    }
+
+    internal bool HasVisibleEyesThroughHairOverlay(RenderScene scene) =>
+        HasOptInMaterial(scene, MaterialDrawFlags.EyesThroughHairOverlay, opaqueOnly: false);
+
+    internal bool HasHairShadowCasters(RenderScene scene) =>
+        HasOptInMaterial(scene, MaterialDrawFlags.HairShadowCaster);
+
+    internal bool HasOutlines(RenderScene scene)
+    {
+        if (_content is null || MaterialRegistry is null) return false;
+        var instances = scene.GetInstancesSpan();
+        for (int i = 0; i < instances.Length; i++)
+        {
+            ref readonly var inst = ref instances[i];
+            if (!inst.Active || inst.ViewMask == 0) continue;
+            if (!_content.TryGetMaterial(inst.Material, out var material) || material is null) continue;
+            var mat = MaterialRegistry.Resolve(inst.Material, material);
+            if (mat.RenderState.BlendMode == RhiBlendMode.Opaque && mat.Params.Npr.W > 0.0001f)
+                return true;
+        }
+        return false;
+    }
+
+    internal void ExecuteViewDraws(
+        RenderGraphContext ctx,
+        in RenderView view,
+        uint viewBit,
+        bool shadowOnly,
+        bool useCustomMainOverride,
+        RhiPipelineHandle mainOverridePipeline,
+        RhiPipelineHandle mainOverrideStencilPipeline,
+        RhiPipelineHandle shadowOverridePipeline,
+        bool depthPrePass = false,
+        bool hairShadowOnly = false,
+        bool excludeHairDepth = false,
+        bool hairOnly = false)
+    {
+        var cmd = ctx.CommandList;
+        bool useStencil = !shadowOnly && (view.Flags & RenderViewFlags.StencilTestEqual) != 0;
+        if (useStencil)
+        {
+            cmd.SetStencilReference(view.StencilRef);
+        }
+
+        if (_content is null) return;
+
+        var frameCb = _frameUploader.CurrentFrameCb;
+        var lightingCb = _frameUploader.LightingConstantBuffer;
+        var objectBuf = _frameUploader.CurrentObjectBuffer;
+        var instances = ctx.Scene.GetInstancesSpan();
+
+        uint cullMask = view.CullMask == 0 ? uint.MaxValue : view.CullMask;
+        FrustumPlanes frustum = FrustumPlanes.FromViewProjection(in view.ViewProj);
+        bool noMotion = (view.Flags & RenderViewFlags.NoMotionVectors) != 0;
+        int localLightTotal = shadowOnly ? 0 : _renderer.LightingBuilder.LocalLightCount;
+        bool useClustered = !shadowOnly && ShouldUseClusteredForView(ctx, in view);
+        ulong viewCbOffset = _frameUploader.UploadViewConstants(_frameUploader.BuildViewConstants(
+            Matrix4x4.Transpose(view.ViewProj),
+            Matrix4x4.Transpose(view.PrevViewProj),
+            Matrix4x4.Transpose(ctx.Scene.SunLight.LightViewProjection),
+            view.Position,
+            in ctx.Scene.SunLight,
+            new Vector4(localLightTotal, noMotion ? 1f : 0f, (float)ctx.TotalTimeSeconds, useClustered ? 1f : 0f),
+            view.Viewport));
+
+        RhiPipelineHandle activePipeline = RhiPipelineHandle.Invalid;
+        bool graphicsRootBound = false;
+
+        if (useCustomMainOverride && !depthPrePass)
+        {
+            activePipeline = shadowOnly ? shadowOverridePipeline : (useStencil ? mainOverrideStencilPipeline : mainOverridePipeline);
+            cmd.SetPipeline(activePipeline);
+            cmd.SetConstantBuffer(1, frameCb, viewCbOffset);
+            cmd.SetConstantBuffer(RootSlots.LightingCb, lightingCb);
+            cmd.SetShaderResourceBuffer(RootSlots.ObjectData, objectBuf);
+            graphicsRootBound = true;
+        }
+
+        bool hasPendingBatch = false;
+        uint batchMeshId = 0;
+        uint batchMaterialId = 0;
+        RhiPipelineHandle batchPipeline = RhiPipelineHandle.Invalid;
+        uint batchIndexStart = 0;
+        uint batchIndexCount = 0;
+        uint batchStartObjIdx = 0;
+        uint batchCount = 0;
+        GpuMeshRecord batchGpuMesh = default;
+        MaterialInstance? batchMatInst = null;
+        bool batchHasStencil = false;
+        byte batchStencilRef = 0;
+
+        int stagedCount = _frameUploader.StagedInstanceCount;
+        for (int s = 0; s < stagedCount; s++)
+        {
+            int i = _frameUploader.GetStagedInstanceIndex(s);
+            ref var inst = ref instances[i];
+            if (!inst.Active) continue;
+            if (!shadowOnly && ((inst.ViewMask & viewBit) == 0 || (inst.ViewMask & cullMask) == 0)) continue;
+            if (!_content.TryGetMesh(inst.Mesh, out var mesh) || mesh is null) continue;
+            if (!_content.TryGetMaterial(inst.Material, out var mat) || mat is null) continue;
+
+            MaterialInstance? matInst = MaterialRegistry?.Resolve(inst.Material, mat);
+            if (hairShadowOnly && (matInst is null || !matInst.CastsHairShadow)) continue;
+            bool isHair = matInst is not null &&
+                (matInst.CastsHairShadow || matInst.RenderState.StencilPreset == RenderStateKey.StencilPresetWrite);
+            if ((excludeHairDepth && isHair) || (hairOnly && !isHair)) continue;
+            if (!shadowOnly && matInst is not null && matInst.RenderState.BlendMode != RhiBlendMode.Opaque)
+                continue;
+            if (!DrawBatchEncoder.IntersectsMesh(in frustum, mesh, in inst, matInst)) continue;
+
+            var gpuMesh = _encoder.GetOrUploadMesh(inst.Mesh, mesh);
+
+            uint indexStart = 0;
+            uint indexCount = (uint)mesh.Indices.Length;
+            if (mesh.Lods.Length > 0)
+            {
+                int lodIdx = RenderScene.SelectLod(mesh, inst.WorldMatrix, ctx.Scene.Camera, inst.LodBias);
+                inst.LastSelectedLod = lodIdx;
+                var lod = mesh.Lods[lodIdx];
+                indexStart = lod.IndexOffset;
+                indexCount = lod.IndexCount;
+            }
+
+            if (!_encoder.TryResolveDeformation(in inst, out uint boneCount, out ulong boneByteOffset, out float morph0))
+                continue;
+
+            uint objIdx = _frameUploader.GetObjectIndex(i);
+            uint activeMorphCount = _frameUploader.GetActiveMorphCount(objIdx);
+
+            RhiTextureHandle boundTex = RhiTextureHandle.Invalid;
+            RhiPipelineHandle pipeline = activePipeline;
+            bool hasStencil = false;
+            byte stencilRef = 0;
+            if (matInst is not null)
+            {
+                if (!shadowOnly || (matInst.Features & ShaderFeatureFlags.AlphaTest) != 0)
+                {
+                    _encoder.EnsureMaterialTexturesBound(matInst);
+                    boundTex = matInst.BaseColorTexture;
+                }
+
+                if ((!useCustomMainOverride || depthPrePass) && ShaderLibrary is not null)
+                {
+                    ShaderFeatureFlags drawFlags = ShaderFeatureFlags.None;
+                    if (boneCount > 0) drawFlags |= ShaderFeatureFlags.Skinned;
+                    if (gpuMesh.MorphTargetCount > 0) drawFlags |= ShaderFeatureFlags.Morph;
+
+                    ShaderPassId passId = depthPrePass ? ShaderPassId.DepthPrePass
+                        : shadowOnly ? ShaderPassId.ShadowCaster : ShaderPassId.ForwardMain;
+                    byte targetLayout = depthPrePass ? PipelineVariantCache.TargetLayoutDepthPrePass : shadowOnly
+                        ? PipelineVariantCache.TargetLayoutShadowCaster
+                        : PipelineVariantCache.TargetLayoutForwardMain;
+
+                    var state = depthPrePass
+                        ? RenderStateKey.Create(matInst.RenderState.CullMode, RhiBlendMode.Opaque,
+                            RhiDepthMode.ReadWriteLessEqual,
+                            useStencil ? RenderStateKey.StencilPresetTestEqual : RenderStateKey.StencilPresetDisabled)
+                        : useStencil
+                        ? RenderStateKey.Create(
+                            matInst.RenderState.CullMode,
+                            matInst.RenderState.BlendMode,
+                            matInst.RenderState.DepthMode,
+                            RenderStateKey.StencilPresetTestEqual,
+                            matInst.RenderState.ColorWriteEnabled,
+                            matInst.RenderState.Topology)
+                        : matInst.RenderState;
+
+                    if (state.StencilPreset != RenderStateKey.StencilPresetDisabled)
+                    {
+                        hasStencil = true;
+                        stencilRef = useStencil ? view.StencilRef : matInst.StencilRef;
+                    }
+
+                    var psoKey = new PipelineVariantKey(
+                        matInst.Template.Shader.Id,
+                        passId,
+                        targetLayout,
+                        state,
+                        matInst.GetPermutationKey(passId, drawFlags));
+
+                    pipeline = ShaderLibrary.Pipelines.Get(in psoKey);
+                }
+            }
+
+            bool canBatch = _frameUploader.GetStagedStaticGroup(s) == 0
+                && matInst is not null
+                && boneCount == 0
+                && gpuMesh.MorphTargetCount == 0
+                && (!useCustomMainOverride || depthPrePass);
+
+            if (canBatch)
+            {
+                if (hasPendingBatch
+                    && batchMeshId == inst.Mesh.Id
+                    && batchMaterialId == inst.Material.Id
+                    && batchPipeline == pipeline
+                    && batchIndexStart == indexStart
+                    && batchIndexCount == indexCount
+                    && objIdx == batchStartObjIdx + batchCount)
+                {
+                    batchCount++;
+                    continue;
+                }
+
+                if (hasPendingBatch)
+                {
+                    FlushViewBatch(cmd, frameCb, viewCbOffset, lightingCb, objectBuf, shadowOnly,
+                        ref activePipeline, ref graphicsRootBound,
+                        batchPipeline, batchHasStencil, batchStencilRef, batchMatInst!, batchGpuMesh,
+                        batchIndexStart, batchIndexCount, batchStartObjIdx, batchCount);
+                }
+
+                hasPendingBatch = true;
+                batchMeshId = inst.Mesh.Id;
+                batchMaterialId = inst.Material.Id;
+                batchPipeline = pipeline;
+                batchIndexStart = indexStart;
+                batchIndexCount = indexCount;
+                batchStartObjIdx = objIdx;
+                batchCount = 1;
+                batchGpuMesh = gpuMesh;
+                batchMatInst = matInst;
+                batchHasStencil = hasStencil;
+                batchStencilRef = stencilRef;
+                continue;
+            }
+
+            if (hasPendingBatch)
+            {
+                FlushViewBatch(cmd, frameCb, viewCbOffset, lightingCb, objectBuf, shadowOnly,
+                    ref activePipeline, ref graphicsRootBound,
+                    batchPipeline, batchHasStencil, batchStencilRef, batchMatInst!, batchGpuMesh,
+                    batchIndexStart, batchIndexCount, batchStartObjIdx, batchCount);
+                hasPendingBatch = false;
+            }
+
+            if (!_encoder.TryConsumeDrawSlot()) continue;
+
+            if (matInst is not null)
+            {
+                if (hasStencil) cmd.SetStencilReference(stencilRef);
+
+                if ((!useCustomMainOverride || depthPrePass) && ShaderLibrary is not null && pipeline != activePipeline)
+                {
+                    cmd.SetPipeline(pipeline);
+                    activePipeline = pipeline;
+                    if (!graphicsRootBound)
+                    {
+                        cmd.SetConstantBuffer(1, frameCb, viewCbOffset);
+                        cmd.SetConstantBuffer(RootSlots.LightingCb, lightingCb);
+                        cmd.SetShaderResourceBuffer(RootSlots.ObjectData, objectBuf);
+                        graphicsRootBound = true;
+                    }
+                }
+
+                _encoder.WriteDrawConstants(cmd, new DrawConstantBlock
+                {
+                    Material = matInst.Params,
+                    Draw = new DrawGpuParams
+                    {
+                        BoneCount = boneCount,
+                        Morph0 = morph0,
+                        DrawFlags = matInst.DrawFlags,
+                        Reserved = activeMorphCount,
+                        MorphTargetCount = gpuMesh.MorphTargetCount,
+                        MorphVertexCount = gpuMesh.MorphVertexCount,
+                        ObjectIndex = objIdx
+                    }
+                });
+            }
+            else
+            {
+                _content.TryGetMaterialFallback(inst.Material, out var fallback);
+                _encoder.WriteFallbackConstants(cmd, new DrawRootConstants
+                {
+                    BaseColor = fallback.BaseColor,
+                    ShadeColor = fallback.ShadeColor,
+                    MaterialParams = fallback.MaterialParams,
+                    MToonParams = new Vector4(fallback.MToonParams, morph0, boneCount),
+                    RimColor = new Vector4(fallback.RimColor.X, fallback.RimColor.Y, fallback.RimColor.Z, fallback.AlphaCutoff),
+                    BaseColorTexIdx = uint.MaxValue
+                });
+            }
+
+            if (!shadowOnly)
+            {
+                if (matInst is not null) DrawBatchEncoder.BindMaterialTextures(cmd, matInst);
+                else cmd.SetTexture(0, boundTex);
+            }
+
+            _encoder.BindSkinningAndGeometryAndDraw(
+                cmd, in gpuMesh, boneByteOffset, bindSmoothedNormals: true, indexStart, indexCount, instanceCount: 1);
+            _encoder.RecordDrawCall();
+        }
+
+        if (hasPendingBatch)
+        {
+            FlushViewBatch(cmd, frameCb, viewCbOffset, lightingCb, objectBuf, shadowOnly,
+                ref activePipeline, ref graphicsRootBound,
+                batchPipeline, batchHasStencil, batchStencilRef, batchMatInst!, batchGpuMesh,
+                batchIndexStart, batchIndexCount, batchStartObjIdx, batchCount);
+        }
+    }
+
+    internal void ExecuteOutlineDraws(
+        RenderGraphContext ctx,
+        RhiTextureHandle hdrColor,
+        RhiTextureHandle motionVectors,
+        RhiTextureHandle indirectColor,
+        RhiTextureHandle normalDepth,
+        RhiTextureHandle depth)
+    {
+        if (_content is null || MaterialRegistry is null || ShaderLibrary is null) return;
+        var cmd = ctx.CommandList;
+        _encoder.SetMainRenderTargets(cmd, hdrColor, motionVectors, indirectColor, normalDepth, depth);
+        var instances = ctx.Scene.GetInstancesSpan();
+        int viewCount = System.Math.Max(1, ctx.Scene.ViewCount);
+        RhiPipelineHandle activePipeline = RhiPipelineHandle.Invalid;
+        var frameCb = _frameUploader.CurrentFrameCb;
+        cmd.SetShaderResourceBuffer(RootSlots.ObjectData, _frameUploader.CurrentObjectBuffer);
+
+        for (int v = 0; v < viewCount; v++)
+        {
+            RenderView view = ctx.Scene.ViewCount == 0
+                ? RenderView.FromCamera(in ctx.Scene.Camera) : ctx.Scene.Views[v];
+            RhiViewport viewport = view.Viewport.Width > 0 && view.Viewport.Height > 0
+                ? view.Viewport : new RhiViewport(0, 0, _options.RenderWidth, _options.RenderHeight);
+            cmd.SetViewport(in viewport);
+            cmd.SetScissor(new RhiScissorRect((int)viewport.X, (int)viewport.Y,
+                (int)(viewport.X + viewport.Width), (int)(viewport.Y + viewport.Height)));
+            ulong viewCbOffset = _frameUploader.UploadViewConstants(_frameUploader.BuildViewConstants(
+                Matrix4x4.Transpose(view.ViewProj),
+                Matrix4x4.Transpose(view.PrevViewProj),
+                Matrix4x4.Transpose(ctx.Scene.SunLight.LightViewProjection),
+                view.Position,
+                in ctx.Scene.SunLight,
+                new Vector4(0f,
+                    (view.Flags & RenderViewFlags.NoMotionVectors) != 0 ? 1f : 0f,
+                    (float)ctx.TotalTimeSeconds, 0f),
+                view.Viewport));
+            cmd.SetConstantBuffer(1, frameCb, viewCbOffset);
+            uint viewBit = 1u << v;
+            uint cullMask = view.CullMask == 0 ? uint.MaxValue : view.CullMask;
+
+            for (int i = 0; i < instances.Length; i++)
+            {
+                ref readonly RenderInstance inst = ref instances[i];
+                if (!inst.Active || (inst.ViewMask & viewBit & cullMask) == 0) continue;
+                if (!_content.TryGetMaterial(inst.Material, out AibouMaterial? material) || material is null) continue;
+                MaterialInstance mat = MaterialRegistry.Resolve(inst.Material, material);
+                if (mat.RenderState.BlendMode != RhiBlendMode.Opaque || mat.Params.Npr.W <= 0.0001f) continue;
+                _encoder.EnsureMaterialTexturesBound(mat);
+                if (!_content.TryGetMesh(inst.Mesh, out AibouMesh? mesh) || mesh is null) continue;
+                if (!_encoder.TryResolveDeformation(in inst, out uint boneCount, out ulong boneOffset, out float morph0))
+                    continue;
+                if (!_encoder.TryConsumeDrawSlot()) continue;
+
+                GpuMeshRecord gpuMesh = _encoder.GetOrUploadMesh(inst.Mesh, mesh);
+
+                uint indexStart = 0;
+                uint indexCount = (uint)mesh.Indices.Length;
+                if (mesh.Lods.Length > 0)
+                {
+                    int lod = RenderScene.SelectLod(mesh, inst.WorldMatrix, ctx.Scene.Camera, inst.LodBias);
+                    indexStart = mesh.Lods[lod].IndexOffset;
+                    indexCount = mesh.Lods[lod].IndexCount;
+                }
+
+                uint objIdx = _frameUploader.GetObjectIndex(i);
+                uint activeMorphCount = _frameUploader.GetActiveMorphCount(objIdx);
+
+                ShaderFeatureFlags features = ShaderFeatureFlags.None;
+                if (boneCount > 0) features |= ShaderFeatureFlags.Skinned;
+                if (gpuMesh.MorphTargetCount > 0) features |= ShaderFeatureFlags.Morph;
+                if ((mat.Features & ShaderFeatureFlags.AlphaTest) != 0)
+                    features |= ShaderFeatureFlags.AlphaTest;
+
+                var state = RenderStateKey.Create(RhiCullMode.Front, RhiBlendMode.Opaque, RhiDepthMode.ReadWriteLessEqual);
+                ShaderAsset? outlineAsset = mat.Template.Shader.GetPass(ShaderPassId.Outline) is not null
+                    ? mat.Template.Shader
+                    : ShaderLibrary.FindByName(ShaderLibrary.StandardTemplateName);
+                if (outlineAsset is null) continue;
+
+                var permutation = ShaderPermutationKey.Normalize(features, mat.Template.ShadingModel,
+                    outlineAsset.SupportedFeatures, ShaderPassId.Outline);
+                var key = new PipelineVariantKey(outlineAsset.Id, ShaderPassId.Outline,
+                    PipelineVariantCache.TargetLayoutOutline, state, permutation);
+                RhiPipelineHandle pipeline = ShaderLibrary.Pipelines.Get(in key);
+                if (pipeline != activePipeline)
+                {
+                    cmd.SetPipeline(pipeline);
+                    activePipeline = pipeline;
+                }
+
+                _encoder.WriteDrawConstants(cmd, new DrawConstantBlock
+                {
+                    Material = mat.Params,
+                    Draw = new DrawGpuParams
+                    {
+                        BoneCount = boneCount,
+                        Morph0 = morph0,
+                        DrawFlags = mat.DrawFlags,
+                        Reserved = activeMorphCount,
+                        MorphTargetCount = gpuMesh.MorphTargetCount,
+                        MorphVertexCount = gpuMesh.MorphVertexCount,
+                        ObjectIndex = objIdx
+                    }
+                });
+                DrawBatchEncoder.BindMaterialTextures(cmd, mat);
+                _encoder.BindSkinningAndGeometryAndDraw(
+                    cmd, in gpuMesh, boneOffset, bindSmoothedNormals: true, indexStart, indexCount, instanceCount: 1);
+                _encoder.RecordDrawCall();
+            }
+        }
+    }
+
+    internal void ExecuteTransparentDraws(RenderGraphContext ctx, in RenderView view, uint viewBit)
+    {
+        if (_content is null || MaterialRegistry is null || ShaderLibrary is null) return;
+        var cmd = ctx.CommandList;
+        bool useStencil = (view.Flags & RenderViewFlags.StencilTestEqual) != 0;
+        if (useStencil)
+        {
+            cmd.SetStencilReference(view.StencilRef);
+        }
+
+        var instances = ctx.Scene.GetInstancesSpan();
+        uint cullMask = view.CullMask == 0 ? uint.MaxValue : view.CullMask;
+        int sortCount = 0;
+
+        for (int i = 0; i < instances.Length && sortCount < _transparentSortScratch.Length; i++)
+        {
+            ref readonly var inst = ref instances[i];
+            if (!inst.Active) continue;
+            if ((inst.ViewMask & viewBit) == 0 || (inst.ViewMask & cullMask) == 0) continue;
+            if (!_content.TryGetMaterial(inst.Material, out var mat) || mat is null) continue;
+
+            var matInst = MaterialRegistry.Resolve(inst.Material, mat);
+            if (matInst.RenderState.BlendMode == RhiBlendMode.Opaque) continue;
+
+            Vector3 worldPos = inst.WorldMatrix.Translation;
+            float distSq = Vector3.DistanceSquared(view.Position, worldPos);
+            _transparentSortScratch[sortCount++] = new TransparentDrawSortKey(i, distSq);
+        }
+
+        if (sortCount == 0) return;
+
+        MemoryExtensions.Sort(_transparentSortScratch.AsSpan(0, sortCount), default(TransparentDrawSortKeyComparer));
+
+        var frameCb = _frameUploader.CurrentFrameCb;
+        bool useClustered = ShouldUseClusteredForView(ctx, in view);
+        ulong viewCbOffset = _frameUploader.UploadViewConstants(_frameUploader.BuildViewConstants(
+            Matrix4x4.Transpose(view.ViewProj),
+            Matrix4x4.Transpose(view.PrevViewProj),
+            Matrix4x4.Transpose(ctx.Scene.SunLight.LightViewProjection),
+            view.Position,
+            in ctx.Scene.SunLight,
+            new Vector4(_renderer.LightingBuilder.LocalLightCount, 1f, (float)ctx.TotalTimeSeconds, useClustered ? 1f : 0f),
+            view.Viewport));
+        cmd.SetConstantBuffer(1, frameCb, viewCbOffset);
+        cmd.SetShaderResourceBuffer(RootSlots.ObjectData, _frameUploader.CurrentObjectBuffer);
+        RhiPipelineHandle activePipeline = RhiPipelineHandle.Invalid;
+
+        for (int sIdx = 0; sIdx < sortCount; sIdx++)
+        {
+            int idx = _transparentSortScratch[sIdx].InstanceIndex;
+            ref var inst = ref instances[idx];
+            if (!_content.TryGetMesh(inst.Mesh, out var mesh) || mesh is null) continue;
+            if (!_content.TryGetMaterial(inst.Material, out var mat) || mat is null) continue;
+            if (!_encoder.TryResolveDeformation(in inst, out uint boneCount, out ulong boneByteOffset, out float morph0))
+                continue;
+            if (!_encoder.TryConsumeDrawSlot()) continue;
+
+            var gpuMesh = _encoder.GetOrUploadMesh(inst.Mesh, mesh);
+
+            uint indexStart = 0;
+            uint indexCount = (uint)mesh.Indices.Length;
+            if (mesh.Lods.Length > 0)
+            {
+                int lodIdx = RenderScene.SelectLod(mesh, inst.WorldMatrix, ctx.Scene.Camera, inst.LodBias);
+                inst.LastSelectedLod = lodIdx;
+                var lod = mesh.Lods[lodIdx];
+                indexStart = lod.IndexOffset;
+                indexCount = lod.IndexCount;
+            }
+
+            var matInst = MaterialRegistry.Resolve(inst.Material, mat);
+            _encoder.EnsureMaterialTexturesBound(matInst);
+
+            uint objIdx = _frameUploader.GetObjectIndex(idx);
+            uint activeMorphCount = _frameUploader.GetActiveMorphCount(objIdx);
+
+            ShaderFeatureFlags drawFlags = ShaderFeatureFlags.None;
+            if (boneCount > 0) drawFlags |= ShaderFeatureFlags.Skinned;
+            if (gpuMesh.MorphTargetCount > 0) drawFlags |= ShaderFeatureFlags.Morph;
+
+            var state = useStencil
+                ? RenderStateKey.Create(
+                    matInst.RenderState.CullMode,
+                    matInst.RenderState.BlendMode,
+                    RhiDepthMode.ReadOnlyLessEqual,
+                    RenderStateKey.StencilPresetTestEqual,
+                    colorWrite: true,
+                    topology: matInst.RenderState.Topology)
+                : matInst.RenderState.StencilPreset == RenderStateKey.StencilPresetDisabled
+                    ? RenderStateKey.Create(
+                        matInst.RenderState.CullMode,
+                        matInst.RenderState.BlendMode,
+                        RhiDepthMode.ReadOnlyLessEqual,
+                        colorWrite: true,
+                        topology: matInst.RenderState.Topology)
+                    : matInst.RenderState;
+
+            if (state.StencilPreset != RenderStateKey.StencilPresetDisabled)
+                cmd.SetStencilReference(useStencil ? view.StencilRef : matInst.StencilRef);
+
+            var psoKey = new PipelineVariantKey(
+                matInst.Template.Shader.Id,
+                ShaderPassId.Transparent,
+                PipelineVariantCache.TargetLayoutTransparent,
+                state,
+                matInst.GetPermutationKey(ShaderPassId.Transparent, drawFlags));
+
+            RhiPipelineHandle pipeline = ShaderLibrary.Pipelines.Get(in psoKey);
+            if (pipeline != activePipeline)
+            {
+                cmd.SetPipeline(pipeline);
+                activePipeline = pipeline;
+            }
+
+            _encoder.WriteDrawConstants(cmd, new DrawConstantBlock
+            {
+                Material = matInst.Params,
+                Draw = new DrawGpuParams
+                {
+                    BoneCount = boneCount,
+                    Morph0 = morph0,
+                    DrawFlags = matInst.DrawFlags,
+                    Reserved = activeMorphCount,
+                    MorphTargetCount = gpuMesh.MorphTargetCount,
+                    MorphVertexCount = gpuMesh.MorphVertexCount,
+                    ObjectIndex = objIdx
+                }
+            });
+            DrawBatchEncoder.BindMaterialTextures(cmd, matInst);
+            _encoder.BindSkinningAndGeometryAndDraw(
+                cmd, in gpuMesh, boneByteOffset, bindSmoothedNormals: false, indexStart, indexCount, instanceCount: 1);
+            _encoder.RecordDrawCall();
+        }
+    }
+
+    private void FlushViewBatch(
+        IRhiCommandList cmd,
+        RhiBufferHandle frameCb,
+        ulong viewCbOffset,
+        RhiBufferHandle lightingCb,
+        RhiBufferHandle objectBuf,
+        bool shadowOnly,
+        ref RhiPipelineHandle activePipeline,
+        ref bool graphicsRootBound,
+        RhiPipelineHandle pipeline,
+        bool hasStencil,
+        byte stencilRef,
+        MaterialInstance matInst,
+        GpuMeshRecord gpuMesh,
+        uint indexStart,
+        uint indexCount,
+        uint startObjectIndex,
+        uint instanceCount)
+    {
+        if (!_encoder.TryConsumeDrawSlot()) return;
+
+        if (hasStencil) cmd.SetStencilReference(stencilRef);
+
+        if (ShaderLibrary is not null && pipeline != activePipeline)
+        {
+            cmd.SetPipeline(pipeline);
+            activePipeline = pipeline;
+            if (!graphicsRootBound)
+            {
+                cmd.SetConstantBuffer(1, frameCb, viewCbOffset);
+                cmd.SetConstantBuffer(RootSlots.LightingCb, lightingCb);
+                cmd.SetShaderResourceBuffer(RootSlots.ObjectData, objectBuf);
+                graphicsRootBound = true;
+            }
+        }
+
+        _encoder.WriteDrawConstants(cmd, new DrawConstantBlock
+        {
+            Material = matInst.Params,
+            Draw = new DrawGpuParams
+            {
+                BoneCount = 0,
+                Morph0 = 0f,
+                DrawFlags = matInst.DrawFlags,
+                Reserved = 0,
+                MorphTargetCount = 0,
+                MorphVertexCount = 0,
+                ObjectIndex = startObjectIndex
+            }
+        });
+        if (!shadowOnly)
+        {
+            DrawBatchEncoder.BindMaterialTextures(cmd, matInst);
+        }
+
+        _encoder.BindSkinningAndGeometryAndDraw(
+            cmd, in gpuMesh, boneByteOffset: 0, bindSmoothedNormals: true, indexStart, indexCount, instanceCount);
+        _encoder.RecordDrawCall();
+    }
+
+    private bool HasOptInMaterial(RenderScene scene, MaterialDrawFlags flag, bool opaqueOnly = true)
+    {
+        if (_content is null || MaterialRegistry is null) return false;
+        var instances = scene.GetInstancesSpan();
+        for (int i = 0; i < instances.Length; i++)
+        {
+            ref readonly var inst = ref instances[i];
+            if (!inst.Active || inst.ViewMask == 0) continue;
+            if (!_content.TryGetMaterial(inst.Material, out var material) || material is null) continue;
+            var mat = MaterialRegistry.Resolve(inst.Material, material);
+            if ((!opaqueOnly || mat.RenderState.BlendMode == RhiBlendMode.Opaque) &&
+                (mat.DrawFlags & (uint)flag) != 0)
+                return true;
+        }
+        return false;
+    }
+
+    private bool ShouldUseClusteredForView(RenderGraphContext ctx, in RenderView view) =>
+        _options.EnableClusteredLighting &&
+        _frameUploader.ClusteredLightingReady &&
+        (view.Flags & RenderViewFlags.ObliqueProjection) == 0 &&
+        view.ViewProj == ctx.Scene.Camera.ViewProjectionMatrix;
+}

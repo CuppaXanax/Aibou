@@ -1,0 +1,296 @@
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using Aibou.Abstractions;
+using Aibou.Content;
+using Aibou.Content.Assets;
+using Aibou.Core.Math;
+using Aibou.Core.Reload;
+using Aibou.Rendering.Materials;
+using Aibou.Rendering.Shaders;
+using Aibou.Rhi;
+using Aibou.Rhi.Materials;
+
+namespace Aibou.Rendering.Dispatch;
+
+/// <summary>
+/// Shared draw-encoding, deformation lookup, mesh/texture upload resolution, frustum culling,
+/// and root-constant / geometry-binding helper used by all geometry, shadow, outline, and RSM pass dispatchers.
+/// </summary>
+internal sealed class DrawBatchEncoder
+{
+    private const int MaxBonesPerUpload = BonePaletteAllocator.MaxBonesPerUpload;
+    private const uint NormalTextureBindingSlot = 4;
+    private const uint MetalRoughTextureBindingSlot = 5;
+    private const uint EmissiveTextureBindingSlot = 6;
+    private const uint RampTextureBindingSlot = 7;
+    private const uint IlmTextureBindingSlot = 8;
+    private const uint SdfFaceTextureBindingSlot = 9;
+    private const uint Custom0TextureBindingSlot = 10;
+
+    private readonly RendererSubsystem _renderer;
+    private readonly IRhiDevice _device;
+    private readonly IContentManager? _content;
+    private readonly IDeformationProvider? _deformationProvider;
+    private readonly GpuResourceUploader _uploader;
+    private readonly BonePaletteAllocator _bones;
+    private readonly int _maxDrawsPerFrame;
+    private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[4];
+    private readonly uint[] _rootConstScratch = new uint[40];
+
+    private int _frameDrawCursor;
+
+    internal BonePaletteAllocator Bones => _bones;
+
+    internal DrawBatchEncoder(
+        RendererSubsystem renderer,
+        IRhiDevice device,
+        IContentManager? content,
+        IDeformationProvider? deformationProvider,
+        GpuResourceUploader uploader,
+        BonePaletteAllocator bones,
+        int maxDrawsPerFrame)
+    {
+        _renderer = renderer;
+        _device = device;
+        _content = content;
+        _deformationProvider = deformationProvider;
+        _uploader = uploader;
+        _bones = bones;
+        _maxDrawsPerFrame = maxDrawsPerFrame;
+    }
+
+    internal void BeginFrame() => _frameDrawCursor = 0;
+
+    internal bool TryConsumeDrawSlot()
+    {
+        if (_frameDrawCursor >= _maxDrawsPerFrame)
+        {
+            _renderer.DrawsDroppedLastFrame++;
+            return false;
+        }
+
+        _frameDrawCursor++;
+        return true;
+    }
+
+    internal void RecordDrawCall(bool isShadow = false)
+    {
+        if (isShadow)
+        {
+            _renderer.ShadowDrawsLastFrame++;
+        }
+
+        _renderer.DrawCallsLastFrame++;
+    }
+
+    internal bool TryResolveDeformation(
+        in RenderInstance inst,
+        out uint boneCount,
+        out ulong boneByteOffset,
+        out float morph0)
+    {
+        boneCount = 0;
+        boneByteOffset = 0;
+        morph0 = 0f;
+
+        if (!inst.Deformation.IsValid || _deformationProvider is null ||
+            !_deformationProvider.TryGetDeformation(inst.Deformation, out var defData))
+        {
+            return true;
+        }
+
+        boneCount = (uint)System.Math.Min(defData.CurrentBoneMatrices.Length, MaxBonesPerUpload);
+        if (boneCount > 0)
+        {
+            boneByteOffset = _bones.GetBonePaletteOffset(inst.Deformation, in defData);
+            if (boneByteOffset == ulong.MaxValue)
+            {
+                _bones.DropDraw();
+                _renderer.DrawsDroppedLastFrame++;
+                return false;
+            }
+        }
+
+        if (!defData.CurrentMorphWeights.IsEmpty)
+        {
+            morph0 = defData.CurrentMorphWeights[0];
+        }
+
+        return true;
+    }
+
+    internal void WriteDrawConstants(IRhiCommandList cmd, in DrawConstantBlock dcb)
+    {
+        DrawConstantBlock copy = dcb;
+        MemoryMarshal.Cast<DrawConstantBlock, uint>(MemoryMarshal.CreateReadOnlySpan(ref copy, 1)).CopyTo(_rootConstScratch);
+        cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 40));
+    }
+
+    internal void WriteFallbackConstants(IRhiCommandList cmd, in DrawRootConstants rc)
+    {
+        DrawRootConstants copy = rc;
+        MemoryMarshal.Cast<DrawRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref copy, 1)).CopyTo(_rootConstScratch);
+        cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 24));
+    }
+
+    internal void BindSkinningAndGeometryAndDraw(
+        IRhiCommandList cmd,
+        in GpuMeshRecord gpuMesh,
+        ulong boneByteOffset,
+        bool bindSmoothedNormals,
+        uint indexStart,
+        uint indexCount,
+        uint instanceCount)
+    {
+        cmd.SetShaderResourceBuffer(2, _bones.CurrentBuffer, boneByteOffset);
+        cmd.SetShaderResourceBuffer(3, _bones.PreviousBuffer, boneByteOffset);
+        cmd.SetShaderResourceBuffer(RootSlots.MorphDeltas, gpuMesh.MorphDeltaBuffer);
+        if (bindSmoothedNormals)
+        {
+            cmd.SetShaderResourceBuffer(RootSlots.SmoothedNormals, gpuMesh.SmoothedNormalBuffer);
+        }
+
+        cmd.SetVertexBuffer(0, gpuMesh.VertexBuffer, (uint)Unsafe.SizeOf<AibouVertex>());
+        cmd.SetIndexBuffer(gpuMesh.IndexBuffer, RhiFormat.R32_UInt);
+        cmd.DrawIndexedInstanced(indexCount, instanceCount, indexStart, 0, 0);
+    }
+
+    // Bindless backends ignore fixed texture bindings; explicit-binding backends use slots 0 and 4-10.
+    internal static void BindMaterialTextures(IRhiCommandList cmd, MaterialInstance matInst)
+    {
+        cmd.SetTexture(0, matInst.BaseColorTexture);
+        cmd.SetTexture(NormalTextureBindingSlot, matInst.NormalTexture);
+        cmd.SetTexture(MetalRoughTextureBindingSlot, matInst.MetalRoughTexture);
+        cmd.SetTexture(EmissiveTextureBindingSlot, matInst.EmissiveTexture);
+        cmd.SetTexture(RampTextureBindingSlot, matInst.RampTexture);
+        cmd.SetTexture(IlmTextureBindingSlot, matInst.IlmTexture);
+        cmd.SetTexture(SdfFaceTextureBindingSlot, matInst.SdfFaceTexture);
+        cmd.SetTexture(Custom0TextureBindingSlot, matInst.Custom0Texture);
+    }
+
+    internal void EnsureMaterialTexturesBound(MaterialInstance matInst)
+    {
+        EnsureMaterialTextureSlotBound(matInst, MaterialTextureSlot.BaseColor, matInst.BaseColorTexture);
+        EnsureMaterialTextureSlotBound(matInst, MaterialTextureSlot.Normal, matInst.NormalTexture, colorTexture: false);
+        EnsureMaterialTextureSlotBound(matInst, MaterialTextureSlot.Emissive, matInst.EmissiveTexture);
+        EnsureMaterialTextureSlotBound(matInst, MaterialTextureSlot.MetalRough, matInst.MetalRoughTexture, colorTexture: false);
+        EnsureMaterialTextureSlotBound(matInst, MaterialTextureSlot.Ramp, matInst.RampTexture, generateMips: false);
+        EnsureMaterialTextureSlotBound(matInst, MaterialTextureSlot.Ilm, matInst.IlmTexture, colorTexture: false);
+        EnsureMaterialTextureSlotBound(matInst, MaterialTextureSlot.SdfFace, matInst.SdfFaceTexture, colorTexture: false);
+        EnsureMaterialTextureSlotBound(matInst, MaterialTextureSlot.Custom0, matInst.Custom0Texture);
+    }
+
+    internal GpuMeshRecord GetOrUploadMesh(AssetHandle<AibouMesh> handle, AibouMesh mesh)
+    {
+        uint meshVersion = HotReloadFeature.IsSupported && _content is not null
+            ? _content.GetMeshVersion(handle)
+            : 1u;
+        if (meshVersion == 0u) meshVersion = 1u;
+
+        var cache = _uploader.MeshCache;
+        if (!cache.TryGetValue(handle.Id, out var gpuMesh) ||
+            (HotReloadFeature.IsSupported && gpuMesh.Version != meshVersion))
+        {
+            _uploader.EnsureMeshUploaded(handle.Id, mesh);
+            gpuMesh = cache[handle.Id];
+        }
+
+        return gpuMesh;
+    }
+
+    internal void SetMainRenderTargets(
+        IRhiCommandList cmd,
+        RhiTextureHandle hdrColor,
+        RhiTextureHandle motionVectors,
+        RhiTextureHandle indirectColor,
+        RhiTextureHandle normalDepth,
+        RhiTextureHandle depth)
+    {
+        _mrtScratch[0] = hdrColor;
+        _mrtScratch[1] = motionVectors;
+        _mrtScratch[2] = indirectColor;
+        _mrtScratch[3] = normalDepth;
+        cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 4), depth);
+    }
+
+    internal void SetTransparentRenderTargets(IRhiCommandList cmd, RhiTextureHandle hdrColor, RhiTextureHandle depth)
+    {
+        _mrtScratch[0] = hdrColor;
+        cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1), depth);
+    }
+
+    internal void SetRsmRenderTargets(
+        IRhiCommandList cmd,
+        RhiTextureHandle rsmAlbedo,
+        RhiTextureHandle rsmNormal,
+        RhiTextureHandle rsmPosition,
+        RhiTextureHandle rsmDepth)
+    {
+        _mrtScratch[0] = rsmAlbedo;
+        _mrtScratch[1] = rsmNormal;
+        _mrtScratch[2] = rsmPosition;
+        cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 3), rsmDepth);
+    }
+
+    internal static (uint IndexStart, uint IndexCount) SelectRsmLodRange(AibouMesh mesh)
+    {
+        if (mesh.Lods.Length > 0)
+        {
+            var lod = mesh.Lods[^1];
+            return (lod.IndexOffset, lod.IndexCount);
+        }
+
+        return (0u, (uint)mesh.Indices.Length);
+    }
+
+    internal static bool IntersectsMesh(
+        in FrustumPlanes frustum,
+        AibouMesh mesh,
+        in RenderInstance inst,
+        MaterialInstance? material)
+    {
+        float radius = mesh.Bounds.Extents.Length();
+        if (radius <= 0f) return true;
+        float scale = ComputeMaxAxisScale(in inst.WorldMatrix);
+        float margin = material is not null ? material.Params.Npr.W * scale : 0f;
+        if (inst.Deformation.IsValid || mesh.MorphTargets.Length > 0)
+            radius *= 1.25f;
+        Vector3 center = Vector3.Transform(mesh.Bounds.Center, inst.WorldMatrix);
+        return frustum.IntersectsSphere(center, radius * scale + margin);
+    }
+
+    private void EnsureMaterialTextureSlotBound(
+        MaterialInstance matInst,
+        MaterialTextureSlot slot,
+        RhiTextureHandle boundHandle,
+        bool generateMips = true,
+        bool colorTexture = true)
+    {
+        var texHandle = matInst.GetAssetTexture(slot);
+        if (!texHandle.IsValid) return;
+
+        uint currentVersion = HotReloadFeature.IsSupported && _content is not null
+            ? _content.GetTextureVersion(texHandle)
+            : 1u;
+        if (currentVersion == 0u) currentVersion = 1u;
+
+        if (boundHandle.IsValid && (!HotReloadFeature.IsSupported || matInst.GetBoundTextureVersion(slot) == currentVersion))
+            return;
+
+        var tex = _uploader.EnsureTextureUploaded(texHandle, generateMips, colorTexture);
+        if (tex.IsValid)
+        {
+            matInst.SetTexture(slot, tex, _device.GetBindlessIndex(tex).Index);
+            matInst.SetBoundTextureVersion(slot, currentVersion);
+        }
+    }
+
+    private static float ComputeMaxAxisScale(in Matrix4x4 m)
+    {
+        float sx = MathF.Sqrt(m.M11 * m.M11 + m.M12 * m.M12 + m.M13 * m.M13);
+        float sy = MathF.Sqrt(m.M21 * m.M21 + m.M22 * m.M22 + m.M23 * m.M23);
+        float sz = MathF.Sqrt(m.M31 * m.M31 + m.M32 * m.M32 + m.M33 * m.M33);
+        return System.Math.Max(sx, System.Math.Max(sy, sz));
+    }
+}
