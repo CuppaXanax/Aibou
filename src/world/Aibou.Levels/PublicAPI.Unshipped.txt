@@ -161,3 +161,102 @@ static Aibou.Levels.LevelLoader.DeserializeJson(System.ReadOnlySpan<byte> utf8Js
 static Aibou.Levels.LevelLoader.Serialize(Aibou.Levels.LevelDocument! document) -> byte[]!
 static Aibou.Levels.LevelLoader.SerializeJson(Aibou.Levels.LevelDocument! document) -> string!
 static Aibou.Levels.LevelLoader.SerializeJsonUtf8(Aibou.Levels.LevelDocument! document) -> byte[]!
+Aibou.Levels.Prefabs.PrefabCooker
+Aibou.Levels.Prefabs.PrefabCooker.CanCook(string! sourcePath) -> bool
+Aibou.Levels.Prefabs.PrefabCooker.CookAsync(Aibou.Content.Cooking.AssetCookContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Aibou.Content.Cooking.AssetCookResult>
+Aibou.Levels.Prefabs.PrefabCooker.GetCookedRelativePath(string! sourceRelativePath) -> string!
+Aibou.Levels.Prefabs.PrefabCooker.Name.get -> string!
+Aibou.Levels.Prefabs.PrefabCooker.PrefabCooker() -> void
+const Aibou.Levels.Prefabs.PrefabCooker.AuthoringExtension = ".aibouprefab.json" -> string!
+const Aibou.Levels.Prefabs.PrefabCooker.CookedExtension = ".aibouprefab" -> string!
+static Aibou.Levels.Prefabs.PrefabCooker.CookBytes(System.ReadOnlySpan<byte> utf8Json) -> byte[]!
+Aibou.Levels.Prefabs.PrefabDocument
+Aibou.Levels.Prefabs.PrefabDocument.BasePrefabUri.get -> string?
+Aibou.Levels.Prefabs.PrefabDocument.BasePrefabUri.set -> void
+Aibou.Levels.Prefabs.PrefabDocument.Connections.get -> Aibou.Levels.LevelConnectionDesc![]!
+Aibou.Levels.Prefabs.PrefabDocument.Connections.set -> void
+Aibou.Levels.Prefabs.PrefabDocument.Entities.get -> Aibou.Levels.LevelEntityDesc![]!
+Aibou.Levels.Prefabs.PrefabDocument.Entities.set -> void
+Aibou.Levels.Prefabs.PrefabDocument.Name.get -> string!
+Aibou.Levels.Prefabs.PrefabDocument.Name.set -> void
+Aibou.Levels.Prefabs.PrefabDocument.Overrides.get -> Aibou.Levels.Prefabs.PrefabPropertyOverride![]?
+Aibou.Levels.Prefabs.PrefabDocument.Overrides.set -> void
+Aibou.Levels.Prefabs.PrefabDocument.PrefabDocument() -> void
+Aibou.Levels.Prefabs.PrefabDocument.Version.get -> int
+Aibou.Levels.Prefabs.PrefabDocument.Version.set -> void
+Aibou.Levels.Prefabs.PrefabPropertyOverride
+Aibou.Levels.Prefabs.PrefabPropertyOverride.Components.get -> Aibou.Levels.LevelComponentDesc![]?
+Aibou.Levels.Prefabs.PrefabPropertyOverride.Components.set -> void
+Aibou.Levels.Prefabs.PrefabPropertyOverride.EntityId.get -> string!
+Aibou.Levels.Prefabs.PrefabPropertyOverride.EntityId.set -> void
+Aibou.Levels.Prefabs.PrefabPropertyOverride.Model.get -> string?
+Aibou.Levels.Prefabs.PrefabPropertyOverride.Model.set -> void
+Aibou.Levels.Prefabs.PrefabPropertyOverride.PrefabPropertyOverride() -> void
+Aibou.Levels.Prefabs.PrefabPropertyOverride.Removed.get -> bool
+Aibou.Levels.Prefabs.PrefabPropertyOverride.Removed.set -> void
+Aibou.Levels.Prefabs.PrefabPropertyOverride.Transform.get -> Aibou.Levels.LevelTransformDesc?
+Aibou.Levels.Prefabs.PrefabPropertyOverride.Transform.set -> void
+Aibou.Levels.Prefabs.PrefabResolver
+Aibou.Levels.Prefabs.PrefabResolver.LoadDocumentAsync(string! uri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Levels.Prefabs.PrefabDocument!>!
+Aibou.Levels.Prefabs.PrefabResolver.PrefabResolver(Aibou.Content.IContentProvider! contentProvider, Aibou.Levels.LevelLoader! levelLoader) -> void
+Aibou.Levels.Prefabs.PrefabResolver.PrefabResolver(System.Collections.Generic.IEnumerable<Aibou.Content.IContentProvider!>! contentProviders, Aibou.Levels.LevelLoader! levelLoader) -> void
+Aibou.Levels.Prefabs.PrefabResolver.ResolveAsync(string! uri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Levels.LevelDocument!>!
+Aibou.Levels.Prefabs.PrefabResolver.SpawnPrefabAsync(Aibou.World.EntityWorld! world, string! uri, Aibou.Core.Math.Transform? rootTransform = null, string? idPrefix = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Levels.LevelInstance!>!
+Aibou.Levels.Prefabs.PrefabSerializer
+static Aibou.Levels.Prefabs.PrefabSerializer.Deserialize(System.ReadOnlySpan<byte> data) -> Aibou.Levels.Prefabs.PrefabDocument!
+static Aibou.Levels.Prefabs.PrefabSerializer.DeserializeJson(string! json) -> Aibou.Levels.Prefabs.PrefabDocument!
+static Aibou.Levels.Prefabs.PrefabSerializer.DeserializeJson(System.ReadOnlySpan<byte> utf8Json) -> Aibou.Levels.Prefabs.PrefabDocument!
+static Aibou.Levels.Prefabs.PrefabSerializer.Serialize(Aibou.Levels.Prefabs.PrefabDocument! document) -> byte[]!
+static Aibou.Levels.Prefabs.PrefabSerializer.SerializeJson(Aibou.Levels.Prefabs.PrefabDocument! document) -> string!
+static Aibou.Levels.Prefabs.PrefabSerializer.SerializeJsonUtf8(Aibou.Levels.Prefabs.PrefabDocument! document) -> byte[]!
+Aibou.Levels.Streaming.ILevelCellPersistence
+Aibou.Levels.Streaming.ILevelCellPersistence.OnCellLoaded(Aibou.Levels.Streaming.LevelCellCoord coord, Aibou.Levels.LevelInstance! instance, Aibou.World.EntityWorld! world) -> void
+Aibou.Levels.Streaming.ILevelCellPersistence.OnCellUnloading(Aibou.Levels.Streaming.LevelCellCoord coord, Aibou.Levels.LevelInstance! instance, Aibou.World.EntityWorld! world) -> void
+Aibou.Levels.Streaming.LevelCellCoord
+Aibou.Levels.Streaming.LevelCellCoord.LevelCellCoord() -> void
+Aibou.Levels.Streaming.LevelCellCoord.LevelCellCoord(int X, int Z) -> void
+Aibou.Levels.Streaming.LevelCellCoord.ToKey() -> string!
+Aibou.Levels.Streaming.LevelCellCoord.X.get -> int
+Aibou.Levels.Streaming.LevelCellCoord.X.init -> void
+Aibou.Levels.Streaming.LevelCellCoord.Z.get -> int
+Aibou.Levels.Streaming.LevelCellCoord.Z.init -> void
+Aibou.Levels.Streaming.LevelCellDescriptor
+Aibou.Levels.Streaming.LevelCellDescriptor.Coord.get -> Aibou.Levels.Streaming.LevelCellCoord
+Aibou.Levels.Streaming.LevelCellDescriptor.Coord.set -> void
+Aibou.Levels.Streaming.LevelCellDescriptor.LevelCellDescriptor() -> void
+Aibou.Levels.Streaming.LevelCellDescriptor.LevelUri.get -> string!
+Aibou.Levels.Streaming.LevelCellDescriptor.LevelUri.set -> void
+Aibou.Levels.Streaming.LevelCellDescriptor.WorldOffset.get -> System.Numerics.Vector3
+Aibou.Levels.Streaming.LevelCellDescriptor.WorldOffset.set -> void
+Aibou.Levels.Streaming.LevelCellState
+Aibou.Levels.Streaming.LevelCellState.Failed = 4 -> Aibou.Levels.Streaming.LevelCellState
+Aibou.Levels.Streaming.LevelCellState.Loaded = 2 -> Aibou.Levels.Streaming.LevelCellState
+Aibou.Levels.Streaming.LevelCellState.Loading = 1 -> Aibou.Levels.Streaming.LevelCellState
+Aibou.Levels.Streaming.LevelCellState.Unloaded = 0 -> Aibou.Levels.Streaming.LevelCellState
+Aibou.Levels.Streaming.LevelCellState.Unloading = 3 -> Aibou.Levels.Streaming.LevelCellState
+Aibou.Levels.Streaming.LevelStreamer
+Aibou.Levels.Streaming.LevelStreamer.CurrentOrigin.get -> Aibou.Core.Math.WorldOrigin
+Aibou.Levels.Streaming.LevelStreamer.Dispose() -> void
+Aibou.Levels.Streaming.LevelStreamer.FlushPendingLoadsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Aibou.Levels.Streaming.LevelStreamer.GetCellState(Aibou.Levels.Streaming.LevelCellCoord coord) -> Aibou.Levels.Streaming.LevelCellState
+Aibou.Levels.Streaming.LevelStreamer.LevelStreamer(Aibou.World.EntityWorld! world, Aibou.Levels.LevelLoader! levelLoader, Aibou.Levels.Streaming.LevelStreamingManifest! manifest, Aibou.Levels.Streaming.ILevelCellPersistence? persistence = null, Aibou.Core.Math.WorldOrigin initialOrigin = default(Aibou.Core.Math.WorldOrigin)) -> void
+Aibou.Levels.Streaming.LevelStreamer.LoadedCellCount.get -> int
+Aibou.Levels.Streaming.LevelStreamer.LoadingCellCount.get -> int
+Aibou.Levels.Streaming.LevelStreamer.OnOriginShifted(System.Numerics.Vector3 localShiftDelta, in Aibou.Core.Math.WorldOrigin newOrigin) -> void
+Aibou.Levels.Streaming.LevelStreamer.TryGetLoadedInstance(Aibou.Levels.Streaming.LevelCellCoord coord, out Aibou.Levels.LevelInstance? instance) -> bool
+Aibou.Levels.Streaming.LevelStreamer.Update(System.Numerics.Vector3 focalLocalPosition) -> void
+Aibou.Levels.Streaming.LevelStreamingManifest
+Aibou.Levels.Streaming.LevelStreamingManifest.Cells.get -> Aibou.Levels.Streaming.LevelCellDescriptor![]!
+Aibou.Levels.Streaming.LevelStreamingManifest.Cells.set -> void
+Aibou.Levels.Streaming.LevelStreamingManifest.CellSize.get -> float
+Aibou.Levels.Streaming.LevelStreamingManifest.CellSize.set -> void
+Aibou.Levels.Streaming.LevelStreamingManifest.LevelStreamingManifest() -> void
+Aibou.Levels.Streaming.LevelStreamingManifest.LoadRadius.get -> float
+Aibou.Levels.Streaming.LevelStreamingManifest.LoadRadius.set -> void
+Aibou.Levels.Streaming.LevelStreamingManifest.UnloadRadius.get -> float
+Aibou.Levels.Streaming.LevelStreamingManifest.UnloadRadius.set -> void
+const Aibou.Levels.Streaming.LevelStreamingManifest.ManifestExtension = ".aiboustrm.json" -> string!
+static Aibou.Levels.Streaming.LevelStreamingManifest.DeserializeJson(string! json) -> Aibou.Levels.Streaming.LevelStreamingManifest!
+static Aibou.Levels.Streaming.LevelStreamingManifest.DeserializeJson(System.ReadOnlySpan<byte> utf8Json) -> Aibou.Levels.Streaming.LevelStreamingManifest!
+static Aibou.Levels.Streaming.LevelStreamingManifest.SerializeJson(Aibou.Levels.Streaming.LevelStreamingManifest! manifest) -> string!
+static Aibou.Levels.Streaming.LevelStreamingManifest.SerializeJsonUtf8(Aibou.Levels.Streaming.LevelStreamingManifest! manifest) -> byte[]!

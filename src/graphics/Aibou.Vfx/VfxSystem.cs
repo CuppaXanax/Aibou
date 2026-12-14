@@ -1,0 +1,100 @@
+namespace Aibou.Vfx;
+
+/// <summary>
+/// Manages and steps a collection of <see cref="ParticleEmitter"/> and <see cref="RibbonTrail"/> instances
+/// with zero steady-state managed allocations.
+/// </summary>
+public sealed class VfxSystem
+{
+    private readonly List<ParticleEmitter> _emitters = [];
+    private readonly List<RibbonTrail> _ribbons = [];
+
+    /// <summary>Gets the number of registered particle emitters.</summary>
+    public int EmitterCount => _emitters.Count;
+
+    /// <summary>Gets the number of registered ribbon trails.</summary>
+    public int RibbonCount => _ribbons.Count;
+
+    /// <summary>Gets the total number of currently active particles across all registered emitters.</summary>
+    public int TotalActiveParticles
+    {
+        get
+        {
+            int total = 0;
+            for (int i = 0; i < _emitters.Count; i++)
+            {
+                total += _emitters[i].ActiveCount;
+            }
+
+            return total;
+        }
+    }
+
+    /// <summary>
+    /// Creates, registers, and returns a new <see cref="ParticleEmitter"/> from <paramref name="descriptor"/>.
+    /// </summary>
+    /// <param name="descriptor">Emitter configuration descriptor.</param>
+    /// <param name="seed">Deterministic PRNG seed for the emitter.</param>
+    /// <returns>The created and registered <see cref="ParticleEmitter"/>.</returns>
+    public ParticleEmitter AddEmitter(VfxEmitterDescriptor descriptor, uint seed = 0x12345678u)
+    {
+        ParticleEmitter emitter = new(descriptor, seed);
+        _emitters.Add(emitter);
+        return emitter;
+    }
+
+    /// <summary>Registers an existing <see cref="ParticleEmitter"/> with this system.</summary>
+    /// <param name="emitter">Emitter instance to register.</param>
+    public void AddEmitter(ParticleEmitter emitter)
+    {
+        ArgumentNullException.ThrowIfNull(emitter);
+        _emitters.Add(emitter);
+    }
+
+    /// <summary>
+    /// Creates, registers, and returns a new <see cref="RibbonTrail"/>.
+    /// </summary>
+    /// <param name="capacity">Maximum number of trail anchor points.</param>
+    /// <param name="lifetimeSeconds">Anchor point lifetime in seconds.</param>
+    /// <param name="baseWidth">Base ribbon width in world units.</param>
+    /// <returns>The created and registered <see cref="RibbonTrail"/>.</returns>
+    public RibbonTrail AddRibbon(int capacity = 64, float lifetimeSeconds = 1f, float baseWidth = 0.25f)
+    {
+        RibbonTrail ribbon = new(capacity, lifetimeSeconds, baseWidth);
+        _ribbons.Add(ribbon);
+        return ribbon;
+    }
+
+    /// <summary>Registers an existing <see cref="RibbonTrail"/> with this system.</summary>
+    /// <param name="ribbon">Ribbon instance to register.</param>
+    public void AddRibbon(RibbonTrail ribbon)
+    {
+        ArgumentNullException.ThrowIfNull(ribbon);
+        _ribbons.Add(ribbon);
+    }
+
+    /// <summary>
+    /// Advances all registered emitters and ribbon trails by <paramref name="deltaTime"/> seconds with zero steady-state allocations.
+    /// </summary>
+    /// <param name="deltaTime">Simulation time step in seconds.</param>
+    /// <param name="onEvent">Optional particle event callback forwarded to each emitter.</param>
+    public void Step(float deltaTime, Action<VfxParticleEvent>? onEvent = null)
+    {
+        for (int i = 0; i < _emitters.Count; i++)
+        {
+            _emitters[i].Step(deltaTime, onEvent);
+        }
+
+        for (int i = 0; i < _ribbons.Count; i++)
+        {
+            _ribbons[i].Update(deltaTime);
+        }
+    }
+
+    /// <summary>Removes all registered emitters and ribbon trails from this system.</summary>
+    public void Clear()
+    {
+        _emitters.Clear();
+        _ribbons.Clear();
+    }
+}

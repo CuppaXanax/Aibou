@@ -1,0 +1,491 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Numerics;
+using Aibou.Core.Math;
+using Aibou.World;
+
+namespace Aibou.Levels.Streaming;
+
+/// <summary>
+/// Manages spatial cell level streaming with hysteresis (<see cref="LevelStreamingManifest.LoadRadius"/> vs <see cref="LevelStreamingManifest.UnloadRadius"/>),
+/// asynchronous cell loading, persistence hooks, floating-origin tracking (<see cref="IWorldOriginShiftListener"/>),
+/// and zero steady-state managed allocations when no cell transitions occur.
+/// </summary>
+public sealed class LevelStreamer : IWorldOriginShiftListener, IDisposable
+{
+    private struct CellSlot
+    {
+        public LevelCellCoord Coord;
+        public string LevelUri;
+        public double GlobalX;
+        public double GlobalY;
+        public double GlobalZ;
+        public Vector3 LocalOffset;
+        public LevelCellState State;
+        public bool PendingUnload;
+        public LevelInstance? Instance;
+        public Task? InFlightTask;
+    }
+
+    private readonly EntityWorld _world;
+    private readonly LevelLoader _levelLoader;
+    private readonly ILevelCellPersistence? _persistence;
+    private readonly CellSlot[] _cells;
+    private readonly Dictionary<LevelCellCoord, int> _coordToIndex;
+    private readonly float _loadRadiusSq;
+    private readonly float _unloadRadiusSq;
+    private readonly Lock _stateLock = new();
+    private readonly SemaphoreSlim _worldGate = new(1, 1);
+    private readonly CancellationTokenSource _disposeCts = new();
+    private WorldOrigin _currentOrigin;
+    private int _loadedCellCount;
+    private int _loadingCellCount;
+    private bool _disposed;
+
+    /// <summary>
+    /// Gets the number of cells currently in the <see cref="LevelCellState.Loaded"/> state.
+    /// </summary>
+    public int LoadedCellCount => Volatile.Read(ref _loadedCellCount);
+
+    /// <summary>
+    /// Gets the number of cells currently in the <see cref="LevelCellState.Loading"/> state.
+    /// </summary>
+    public int LoadingCellCount => Volatile.Read(ref _loadingCellCount);
+
+    /// <summary>
+    /// Gets the current double-precision global floating origin tracked by this streamer.
+    /// </summary>
+    public WorldOrigin CurrentOrigin
+    {
+        get
+        {
+            lock (_stateLock)
+            {
+                return _currentOrigin;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="LevelStreamer"/> class.
+    /// </summary>
+    /// <param name="world">The target <see cref="EntityWorld"/> populated and cleaned up by streamed cells.</param>
+    /// <param name="levelLoader">The <see cref="LevelLoader"/> used to load cell level documents.</param>
+    /// <param name="manifest">The streaming manifest describing cell coordinates, URIs, world offsets, and hysteresis radii.</param>
+    /// <param name="persistence">An optional <see cref="ILevelCellPersistence"/> callback receiver invoked on cell load and unload.</param>
+    /// <param name="initialOrigin">The initial global <see cref="WorldOrigin"/> matching the manifest's coordinate frame.</param>
+    public LevelStreamer(
+        EntityWorld world,
+        LevelLoader levelLoader,
+        LevelStreamingManifest manifest,
+        ILevelCellPersistence? persistence = null,
+        WorldOrigin initialOrigin = default)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        ArgumentNullException.ThrowIfNull(levelLoader);
+        ArgumentNullException.ThrowIfNull(manifest);
+
+        if (manifest.CellSize <= 0f || !float.IsFinite(manifest.CellSize))
+        {
+            throw new ArgumentOutOfRangeException(nameof(manifest), "Manifest CellSize must be finite and positive.");
+        }
+
+        if (manifest.LoadRadius < 0f || !float.IsFinite(manifest.LoadRadius))
+        {
+            throw new ArgumentOutOfRangeException(nameof(manifest), "Manifest LoadRadius must be finite and non-negative.");
+        }
+
+        if (manifest.UnloadRadius < manifest.LoadRadius || !float.IsFinite(manifest.UnloadRadius))
+        {
+            throw new ArgumentOutOfRangeException(nameof(manifest), "Manifest UnloadRadius must be finite and greater than or equal to LoadRadius.");
+        }
+
+        _world = world;
+        _levelLoader = levelLoader;
+        _persistence = persistence;
+        _currentOrigin = initialOrigin;
+        _loadRadiusSq = manifest.LoadRadius * manifest.LoadRadius;
+        _unloadRadiusSq = manifest.UnloadRadius * manifest.UnloadRadius;
+
+        LevelCellDescriptor[] descriptors = manifest.Cells ?? [];
+        _cells = new CellSlot[descriptors.Length];
+        _coordToIndex = new Dictionary<LevelCellCoord, int>(descriptors.Length);
+
+        for (int i = 0; i < descriptors.Length; i++)
+        {
+            LevelCellDescriptor desc = descriptors[i]
+                ?? throw new ArgumentException($"Manifest contains a null cell descriptor at index {i}.", nameof(manifest));
+            if (string.IsNullOrWhiteSpace(desc.LevelUri))
+            {
+                throw new ArgumentException($"Manifest cell {desc.Coord.ToKey()} has an empty LevelUri.", nameof(manifest));
+            }
+
+            if (!_coordToIndex.TryAdd(desc.Coord, i))
+            {
+                throw new ArgumentException($"Manifest contains duplicate cell coordinate {desc.Coord.ToKey()}.", nameof(manifest));
+            }
+
+            _cells[i] = new CellSlot
+            {
+                Coord = desc.Coord,
+                LevelUri = desc.LevelUri,
+                GlobalX = initialOrigin.X + desc.WorldOffset.X,
+                GlobalY = initialOrigin.Y + desc.WorldOffset.Y,
+                GlobalZ = initialOrigin.Z + desc.WorldOffset.Z,
+                LocalOffset = desc.WorldOffset,
+                State = LevelCellState.Unloaded
+            };
+        }
+    }
+
+    /// <summary>
+    /// Returns the current <see cref="LevelCellState"/> of the cell at <paramref name="coord"/>,
+    /// or <see cref="LevelCellState.Unloaded"/> if <paramref name="coord"/> is not registered in the manifest.
+    /// </summary>
+    /// <param name="coord">The spatial cell coordinate.</param>
+    /// <returns>The current lifecycle state of the cell.</returns>
+    public LevelCellState GetCellState(LevelCellCoord coord)
+    {
+        if (!_coordToIndex.TryGetValue(coord, out int index))
+        {
+            return LevelCellState.Unloaded;
+        }
+
+        lock (_stateLock)
+        {
+            return _cells[index].State;
+        }
+    }
+
+    /// <summary>
+    /// Attempts to retrieve the active <see cref="LevelInstance"/> for a currently loaded cell.
+    /// </summary>
+    /// <param name="coord">The spatial cell coordinate.</param>
+    /// <param name="instance">Receives the loaded <see cref="LevelInstance"/> when the cell is loaded; otherwise <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> if the cell is currently loaded; otherwise <see langword="false"/>.</returns>
+    public bool TryGetLoadedInstance(LevelCellCoord coord, [NotNullWhen(true)] out LevelInstance? instance)
+    {
+        if (!_coordToIndex.TryGetValue(coord, out int index))
+        {
+            instance = null;
+            return false;
+        }
+
+        lock (_stateLock)
+        {
+            if (_cells[index].State == LevelCellState.Loaded && _cells[index].Instance is { } loaded)
+            {
+                instance = loaded;
+                return true;
+            }
+        }
+
+        instance = null;
+        return false;
+    }
+
+    /// <inheritdoc />
+    public void OnOriginShifted(Vector3 localShiftDelta, in WorldOrigin newOrigin)
+    {
+        lock (_stateLock)
+        {
+            _currentOrigin = newOrigin;
+            for (int i = 0; i < _cells.Length; i++)
+            {
+                _cells[i].LocalOffset = new Vector3(
+                    (float)(_cells[i].GlobalX - newOrigin.X),
+                    (float)(_cells[i].GlobalY - newOrigin.Y),
+                    (float)(_cells[i].GlobalZ - newOrigin.Z));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Evaluates cell distances relative to <paramref name="focalLocalPosition"/> with load/unload hysteresis,
+    /// starting asynchronous loads for entering cells and despawning exiting cells.
+    /// Allocates 0 bytes when no cell transitions occur.
+    /// </summary>
+    /// <param name="focalLocalPosition">The focal point (such as player or camera) in current local-space coordinates.</param>
+    public void Update(Vector3 focalLocalPosition)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        for (int i = 0; i < _cells.Length; i++)
+        {
+            LevelCellState state;
+            Vector3 localOffset;
+            lock (_stateLock)
+            {
+                state = _cells[i].State;
+                localOffset = _cells[i].LocalOffset;
+            }
+
+            float distSq = Vector3.DistanceSquared(focalLocalPosition, localOffset);
+
+            if (state == LevelCellState.Unloaded)
+            {
+                if (distSq <= _loadRadiusSq)
+                {
+                    StartLoadCell(i);
+                }
+            }
+            else if (state == LevelCellState.Loaded)
+            {
+                if (distSq > _unloadRadiusSq)
+                {
+                    UnloadCell(i);
+                }
+            }
+            else if (state == LevelCellState.Loading)
+            {
+                if (distSq > _unloadRadiusSq)
+                {
+                    lock (_stateLock)
+                    {
+                        if (_cells[i].State == LevelCellState.Loading)
+                        {
+                            _cells[i].PendingUnload = true;
+                        }
+                    }
+                }
+                else if (distSq <= _loadRadiusSq)
+                {
+                    lock (_stateLock)
+                    {
+                        if (_cells[i].State == LevelCellState.Loading)
+                        {
+                            _cells[i].PendingUnload = false;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Asynchronously waits until all currently in-flight cell load operations initiated by <see cref="Update"/> have completed.
+    /// </summary>
+    /// <param name="cancellationToken">A token to observe while awaiting pending loads.</param>
+    /// <returns>A task that completes when no cells remain in the <see cref="LevelCellState.Loading"/> state.</returns>
+    public async Task FlushPendingLoadsAsync(CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        while (true)
+        {
+            List<Task>? pending = null;
+            lock (_stateLock)
+            {
+                for (int i = 0; i < _cells.Length; i++)
+                {
+                    Task? task = _cells[i].InFlightTask;
+                    if (task is not null && !task.IsCompleted)
+                    {
+                        pending ??= [];
+                        pending.Add(task);
+                    }
+                }
+            }
+
+            if (pending is null || pending.Count == 0)
+            {
+                return;
+            }
+
+            await Task.WhenAll(pending).WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        lock (_stateLock)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+        }
+
+        _disposeCts.Cancel();
+        _disposeCts.Dispose();
+        _worldGate.Dispose();
+    }
+
+    private void StartLoadCell(int index)
+    {
+        string levelUri;
+        lock (_stateLock)
+        {
+            if (_disposed || _cells[index].State != LevelCellState.Unloaded)
+            {
+                return;
+            }
+
+            _cells[index].State = LevelCellState.Loading;
+            _cells[index].PendingUnload = false;
+            levelUri = _cells[index].LevelUri;
+            Interlocked.Increment(ref _loadingCellCount);
+            _cells[index].InFlightTask = LoadCellAsync(index, levelUri, _disposeCts.Token);
+        }
+    }
+
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Background cell loads record LevelCellState.Failed instead of faulting unobserved tasks.")]
+    private async Task LoadCellAsync(int index, string levelUri, CancellationToken cancellationToken)
+    {
+        bool gateAcquired = false;
+        try
+        {
+            await _worldGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            gateAcquired = true;
+
+            bool shouldAbort;
+            lock (_stateLock)
+            {
+                shouldAbort = _disposed || _cells[index].PendingUnload || cancellationToken.IsCancellationRequested;
+                if (shouldAbort)
+                {
+                    _cells[index].State = LevelCellState.Unloaded;
+                    _cells[index].PendingUnload = false;
+                    _cells[index].InFlightTask = null;
+                    Interlocked.Decrement(ref _loadingCellCount);
+                    return;
+                }
+            }
+
+            LevelInstance instance = await _levelLoader.LoadAsync(_world, levelUri, cancellationToken).ConfigureAwait(false);
+
+            Vector3 localOffset;
+            LevelCellCoord coord;
+            lock (_stateLock)
+            {
+                if (_disposed || _cells[index].PendingUnload || cancellationToken.IsCancellationRequested)
+                {
+                    DespawnInstanceEntities(instance);
+                    _cells[index].State = LevelCellState.Unloaded;
+                    _cells[index].PendingUnload = false;
+                    _cells[index].InFlightTask = null;
+                    Interlocked.Decrement(ref _loadingCellCount);
+                    return;
+                }
+
+                localOffset = _cells[index].LocalOffset;
+                coord = _cells[index].Coord;
+            }
+
+            if (localOffset != Vector3.Zero && _world.HasTransforms3D)
+            {
+                foreach (KeyValuePair<string, EntityId> kvp in instance.Entities)
+                {
+                    EntityId entityId = kvp.Value;
+                    if (_world.IsAlive(entityId) && _world.Transforms.IsRoot(entityId))
+                    {
+                        _world.Transforms.GetPositionRef(entityId.SlotIndex) += localOffset;
+                        _world.Transforms.MarkDirty(entityId.SlotIndex);
+                    }
+                }
+
+                _world.PropagateSpatial();
+            }
+
+            lock (_stateLock)
+            {
+                _cells[index].Instance = instance;
+                _cells[index].State = LevelCellState.Loaded;
+                _cells[index].InFlightTask = null;
+                Interlocked.Decrement(ref _loadingCellCount);
+                Interlocked.Increment(ref _loadedCellCount);
+            }
+
+            _persistence?.OnCellLoaded(coord, instance, _world);
+        }
+        catch (OperationCanceledException) when (_disposed || cancellationToken.IsCancellationRequested)
+        {
+            lock (_stateLock)
+            {
+                if (_cells[index].State == LevelCellState.Loading)
+                {
+                    _cells[index].State = LevelCellState.Unloaded;
+                    _cells[index].PendingUnload = false;
+                    _cells[index].InFlightTask = null;
+                    Interlocked.Decrement(ref _loadingCellCount);
+                }
+            }
+        }
+        catch (Exception)
+        {
+            lock (_stateLock)
+            {
+                if (_cells[index].State == LevelCellState.Loading)
+                {
+                    _cells[index].State = LevelCellState.Failed;
+                    _cells[index].PendingUnload = false;
+                    _cells[index].InFlightTask = null;
+                    Interlocked.Decrement(ref _loadingCellCount);
+                }
+            }
+        }
+        finally
+        {
+            if (gateAcquired && !_disposed)
+            {
+                _worldGate.Release();
+            }
+        }
+    }
+
+    private void UnloadCell(int index)
+    {
+        LevelInstance instance;
+        LevelCellCoord coord;
+        lock (_stateLock)
+        {
+            if (_cells[index].State != LevelCellState.Loaded || _cells[index].Instance is null)
+            {
+                return;
+            }
+
+            _cells[index].State = LevelCellState.Unloading;
+            instance = _cells[index].Instance!;
+            coord = _cells[index].Coord;
+        }
+
+        _persistence?.OnCellUnloading(coord, instance, _world);
+
+        _worldGate.Wait();
+        try
+        {
+            DespawnInstanceEntities(instance);
+        }
+        finally
+        {
+            _worldGate.Release();
+        }
+
+        lock (_stateLock)
+        {
+            _cells[index].Instance = null;
+            _cells[index].State = LevelCellState.Unloaded;
+            Interlocked.Decrement(ref _loadedCellCount);
+        }
+    }
+
+    private void DespawnInstanceEntities(LevelInstance instance)
+    {
+        bool any = false;
+        foreach (KeyValuePair<string, EntityId> kvp in instance.Entities)
+        {
+            if (_world.IsAlive(kvp.Value))
+            {
+                _world.Despawn(kvp.Value);
+                any = true;
+            }
+        }
+
+        if (any)
+        {
+            _world.EndFrame(0f);
+        }
+    }
+}

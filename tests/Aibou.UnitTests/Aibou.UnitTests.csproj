@@ -38,6 +38,7 @@
     <ProjectReference Include="..\..\src\graphics\Aibou.Rhi.WebGpu\Aibou.Rhi.WebGpu.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Rendering\Aibou.Rendering.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Shaders\Aibou.Shaders.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.Vfx\Aibou.Vfx.csproj" />
     <ProjectReference Include="..\..\tools\Aibou.Analyzers\Aibou.Analyzers.csproj" />
     <ProjectReference Include="..\..\tools\Aibou.Shaders.Generator\Aibou.Shaders.Generator.csproj" />
     <ProjectReference Include="..\..\src\platforms\Aibou.Input\Aibou.Input.csproj" />

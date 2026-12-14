@@ -1,0 +1,159 @@
+#nullable enable
+Aibou.Vfx.GpuParticleSimConstants
+Aibou.Vfx.Shaders.VfxShaders
+static Aibou.Vfx.Shaders.VfxShaders.ParticleSimHlsl.get -> string!
+static Aibou.Vfx.Shaders.VfxShaders.ParticleSimModule.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.Vfx.Shaders.VfxShaders.ParticleSimWgsl.get -> string!
+Aibou.Vfx.GpuParticleSimConstants.DragFloorBounceAndTime -> Aibou.Shaders.Float4
+Aibou.Vfx.GpuParticleSimConstants.EnableFloorCollision -> uint
+Aibou.Vfx.GpuParticleSimConstants.GpuParticleSimConstants() -> void
+Aibou.Vfx.GpuParticleSimConstants.GravityAndDeltaTime -> Aibou.Shaders.Float4
+Aibou.Vfx.GpuParticleSimConstants.Pad0 -> uint
+Aibou.Vfx.GpuParticleSimConstants.Pad1 -> uint
+Aibou.Vfx.GpuParticleSimConstants.ParticleCount -> uint
+Aibou.Vfx.GpuParticleSimConstants.TurbulenceAndPad -> Aibou.Shaders.Float4
+Aibou.Vfx.ParticleEmitter
+Aibou.Vfx.ParticleEmitter.ActiveCount.get -> int
+Aibou.Vfx.ParticleEmitter.ActiveParticles.get -> System.ReadOnlySpan<Aibou.Vfx.VfxParticle>
+Aibou.Vfx.ParticleEmitter.BounceRestitution.get -> float
+Aibou.Vfx.ParticleEmitter.BounceRestitution.set -> void
+Aibou.Vfx.ParticleEmitter.Capacity.get -> int
+Aibou.Vfx.ParticleEmitter.Descriptor.get -> Aibou.Vfx.VfxEmitterDescriptor!
+Aibou.Vfx.ParticleEmitter.ElapsedTime.get -> float
+Aibou.Vfx.ParticleEmitter.Emit(int count, System.Action<Aibou.Vfx.VfxParticleEvent>? onEvent = null) -> void
+Aibou.Vfx.ParticleEmitter.EnableFloorCollision.get -> bool
+Aibou.Vfx.ParticleEmitter.EnableFloorCollision.set -> void
+Aibou.Vfx.ParticleEmitter.FloorY.get -> float
+Aibou.Vfx.ParticleEmitter.FloorY.set -> void
+Aibou.Vfx.ParticleEmitter.IsPlaying.get -> bool
+Aibou.Vfx.ParticleEmitter.IsPlaying.set -> void
+Aibou.Vfx.ParticleEmitter.ParticleEmitter(Aibou.Vfx.VfxEmitterDescriptor! descriptor, uint seed = 305419896) -> void
+Aibou.Vfx.ParticleEmitter.Position.get -> System.Numerics.Vector3
+Aibou.Vfx.ParticleEmitter.Position.set -> void
+Aibou.Vfx.ParticleEmitter.Reset() -> void
+Aibou.Vfx.ParticleEmitter.Rotation.get -> System.Numerics.Quaternion
+Aibou.Vfx.ParticleEmitter.Rotation.set -> void
+Aibou.Vfx.ParticleEmitter.Step(float deltaTime, System.Action<Aibou.Vfx.VfxParticleEvent>? onEvent = null) -> void
+Aibou.Vfx.RibbonTrail
+Aibou.Vfx.RibbonTrail.BaseColor.get -> System.Numerics.Vector4
+Aibou.Vfx.RibbonTrail.BaseColor.set -> void
+Aibou.Vfx.RibbonTrail.BaseWidth.get -> float
+Aibou.Vfx.RibbonTrail.BaseWidth.set -> void
+Aibou.Vfx.RibbonTrail.BuildMesh(System.Numerics.Vector3 cameraPosition, System.Span<Aibou.Vfx.RibbonVertex> outVertices, System.Span<uint> outIndices, out int vertexCount, out int indexCount) -> void
+Aibou.Vfx.RibbonTrail.Capacity.get -> int
+Aibou.Vfx.RibbonTrail.Clear() -> void
+Aibou.Vfx.RibbonTrail.ColorOverLifetime.get -> Aibou.Animation.Curves.Vector4Curve?
+Aibou.Vfx.RibbonTrail.ColorOverLifetime.set -> void
+Aibou.Vfx.RibbonTrail.LifetimeSeconds.get -> float
+Aibou.Vfx.RibbonTrail.LifetimeSeconds.set -> void
+Aibou.Vfx.RibbonTrail.PointCount.get -> int
+Aibou.Vfx.RibbonTrail.PushPoint(System.Numerics.Vector3 position, float ageSeconds = 0) -> void
+Aibou.Vfx.RibbonTrail.RibbonTrail(int capacity = 64, float lifetimeSeconds = 1, float baseWidth = 0.25) -> void
+Aibou.Vfx.RibbonTrail.Update(float deltaTime) -> void
+Aibou.Vfx.RibbonTrail.WidthOverLifetime.get -> Aibou.Animation.Curves.FloatCurve?
+Aibou.Vfx.RibbonTrail.WidthOverLifetime.set -> void
+Aibou.Vfx.RibbonVertex
+Aibou.Vfx.RibbonVertex.Color -> System.Numerics.Vector4
+Aibou.Vfx.RibbonVertex.Normal -> System.Numerics.Vector3
+Aibou.Vfx.RibbonVertex.Position -> System.Numerics.Vector3
+Aibou.Vfx.RibbonVertex.RibbonVertex() -> void
+Aibou.Vfx.RibbonVertex.Uv -> System.Numerics.Vector2
+Aibou.Vfx.VfxBurst
+Aibou.Vfx.VfxBurst.Count.get -> int
+Aibou.Vfx.VfxBurst.Count.init -> void
+Aibou.Vfx.VfxBurst.Cycles.get -> int
+Aibou.Vfx.VfxBurst.Cycles.init -> void
+Aibou.Vfx.VfxBurst.Interval.get -> float
+Aibou.Vfx.VfxBurst.Interval.init -> void
+Aibou.Vfx.VfxBurst.Time.get -> float
+Aibou.Vfx.VfxBurst.Time.init -> void
+Aibou.Vfx.VfxBurst.VfxBurst() -> void
+Aibou.Vfx.VfxBurst.VfxBurst(float Time, int Count, int Cycles = 1, float Interval = 0) -> void
+Aibou.Vfx.VfxEmitterDescriptor
+Aibou.Vfx.VfxEmitterDescriptor.Bursts.get -> Aibou.Vfx.VfxBurst[]!
+Aibou.Vfx.VfxEmitterDescriptor.Bursts.set -> void
+Aibou.Vfx.VfxEmitterDescriptor.ColorOverLifetime.get -> Aibou.Animation.Curves.Vector4Curve?
+Aibou.Vfx.VfxEmitterDescriptor.ColorOverLifetime.set -> void
+Aibou.Vfx.VfxEmitterDescriptor.ConeAngleRadians.get -> float
+Aibou.Vfx.VfxEmitterDescriptor.ConeAngleRadians.set -> void
+Aibou.Vfx.VfxEmitterDescriptor.Drag.get -> float
+Aibou.Vfx.VfxEmitterDescriptor.Drag.set -> void
+Aibou.Vfx.VfxEmitterDescriptor.Duration.get -> float
+Aibou.Vfx.VfxEmitterDescriptor.Duration.set -> void
+Aibou.Vfx.VfxEmitterDescriptor.EmissionRate.get -> float
+Aibou.Vfx.VfxEmitterDescriptor.EmissionRate.set -> void
+Aibou.Vfx.VfxEmitterDescriptor.Gravity.get -> System.Numerics.Vector3
+Aibou.Vfx.VfxEmitterDescriptor.Gravity.set -> void
+Aibou.Vfx.VfxEmitterDescriptor.InitialColor.get -> System.Numerics.Vector4
+Aibou.Vfx.VfxEmitterDescriptor.InitialColor.set -> void
+Aibou.Vfx.VfxEmitterDescriptor.Looping.get -> bool
+Aibou.Vfx.VfxEmitterDescriptor.Looping.set -> void
+Aibou.Vfx.VfxEmitterDescriptor.MaxLifetime.get -> float
+Aibou.Vfx.VfxEmitterDescriptor.MaxLifetime.set -> void
+Aibou.Vfx.VfxEmitterDescriptor.MaxParticles.get -> int
+Aibou.Vfx.VfxEmitterDescriptor.MaxParticles.set -> void
+Aibou.Vfx.VfxEmitterDescriptor.MaxSize.get -> float
+Aibou.Vfx.VfxEmitterDescriptor.MaxSize.set -> void
+Aibou.Vfx.VfxEmitterDescriptor.MaxSpeed.get -> float
+Aibou.Vfx.VfxEmitterDescriptor.MaxSpeed.set -> void
+Aibou.Vfx.VfxEmitterDescriptor.MinLifetime.get -> float
+Aibou.Vfx.VfxEmitterDescriptor.MinLifetime.set -> void
+Aibou.Vfx.VfxEmitterDescriptor.MinSize.get -> float
+Aibou.Vfx.VfxEmitterDescriptor.MinSize.set -> void
+Aibou.Vfx.VfxEmitterDescriptor.MinSpeed.get -> float
+Aibou.Vfx.VfxEmitterDescriptor.MinSpeed.set -> void
+Aibou.Vfx.VfxEmitterDescriptor.Name.get -> string!
+Aibou.Vfx.VfxEmitterDescriptor.Name.set -> void
+Aibou.Vfx.VfxEmitterDescriptor.Shape.get -> Aibou.Vfx.VfxEmitterShape
+Aibou.Vfx.VfxEmitterDescriptor.Shape.set -> void
+Aibou.Vfx.VfxEmitterDescriptor.ShapeExtents.get -> System.Numerics.Vector3
+Aibou.Vfx.VfxEmitterDescriptor.ShapeExtents.set -> void
+Aibou.Vfx.VfxEmitterDescriptor.SizeOverLifetime.get -> Aibou.Animation.Curves.FloatCurve?
+Aibou.Vfx.VfxEmitterDescriptor.SizeOverLifetime.set -> void
+Aibou.Vfx.VfxEmitterDescriptor.TurbulenceStrength.get -> float
+Aibou.Vfx.VfxEmitterDescriptor.TurbulenceStrength.set -> void
+Aibou.Vfx.VfxEmitterDescriptor.VfxEmitterDescriptor() -> void
+Aibou.Vfx.VfxEmitterDescriptor.WorldSpace.get -> bool
+Aibou.Vfx.VfxEmitterDescriptor.WorldSpace.set -> void
+Aibou.Vfx.VfxEmitterShape
+Aibou.Vfx.VfxEmitterShape.Box = 3 -> Aibou.Vfx.VfxEmitterShape
+Aibou.Vfx.VfxEmitterShape.Cone = 2 -> Aibou.Vfx.VfxEmitterShape
+Aibou.Vfx.VfxEmitterShape.Point = 0 -> Aibou.Vfx.VfxEmitterShape
+Aibou.Vfx.VfxEmitterShape.Sphere = 1 -> Aibou.Vfx.VfxEmitterShape
+Aibou.Vfx.VfxParticle
+Aibou.Vfx.VfxParticle.Age -> float
+Aibou.Vfx.VfxParticle.Alive -> uint
+Aibou.Vfx.VfxParticle.AngularVelocity -> float
+Aibou.Vfx.VfxParticle.Color -> System.Numerics.Vector4
+Aibou.Vfx.VfxParticle.Lifetime -> float
+Aibou.Vfx.VfxParticle.NormalizedAge.get -> float
+Aibou.Vfx.VfxParticle.Position -> System.Numerics.Vector3
+Aibou.Vfx.VfxParticle.Rotation -> float
+Aibou.Vfx.VfxParticle.Size -> float
+Aibou.Vfx.VfxParticle.Velocity -> System.Numerics.Vector3
+Aibou.Vfx.VfxParticle.VfxParticle() -> void
+Aibou.Vfx.VfxParticleEvent
+Aibou.Vfx.VfxParticleEvent.Kind.get -> Aibou.Vfx.VfxParticleEventKind
+Aibou.Vfx.VfxParticleEvent.Kind.init -> void
+Aibou.Vfx.VfxParticleEvent.Position.get -> System.Numerics.Vector3
+Aibou.Vfx.VfxParticleEvent.Position.init -> void
+Aibou.Vfx.VfxParticleEvent.Velocity.get -> System.Numerics.Vector3
+Aibou.Vfx.VfxParticleEvent.Velocity.init -> void
+Aibou.Vfx.VfxParticleEvent.VfxParticleEvent() -> void
+Aibou.Vfx.VfxParticleEvent.VfxParticleEvent(Aibou.Vfx.VfxParticleEventKind Kind, System.Numerics.Vector3 Position, System.Numerics.Vector3 Velocity) -> void
+Aibou.Vfx.VfxParticleEventKind
+Aibou.Vfx.VfxParticleEventKind.Collision = 2 -> Aibou.Vfx.VfxParticleEventKind
+Aibou.Vfx.VfxParticleEventKind.Death = 1 -> Aibou.Vfx.VfxParticleEventKind
+Aibou.Vfx.VfxParticleEventKind.Spawn = 0 -> Aibou.Vfx.VfxParticleEventKind
+Aibou.Vfx.VfxSystem
+Aibou.Vfx.VfxSystem.AddEmitter(Aibou.Vfx.ParticleEmitter! emitter) -> void
+Aibou.Vfx.VfxSystem.AddEmitter(Aibou.Vfx.VfxEmitterDescriptor! descriptor, uint seed = 305419896) -> Aibou.Vfx.ParticleEmitter!
+Aibou.Vfx.VfxSystem.AddRibbon(Aibou.Vfx.RibbonTrail! ribbon) -> void
+Aibou.Vfx.VfxSystem.AddRibbon(int capacity = 64, float lifetimeSeconds = 1, float baseWidth = 0.25) -> Aibou.Vfx.RibbonTrail!
+Aibou.Vfx.VfxSystem.Clear() -> void
+Aibou.Vfx.VfxSystem.EmitterCount.get -> int
+Aibou.Vfx.VfxSystem.RibbonCount.get -> int
+Aibou.Vfx.VfxSystem.Step(float deltaTime, System.Action<Aibou.Vfx.VfxParticleEvent>? onEvent = null) -> void
+Aibou.Vfx.VfxSystem.TotalActiveParticles.get -> int
+Aibou.Vfx.VfxSystem.VfxSystem() -> void
+

@@ -239,7 +239,7 @@ public sealed class LevelLoader
         }
     }
 
-    private static bool LooksLikeJsonObject(ReadOnlySpan<byte> data)
+    internal static bool LooksLikeJsonObject(ReadOnlySpan<byte> data)
     {
         int i = 0;
         if (data.Length >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF)
@@ -291,7 +291,7 @@ public sealed class LevelLoader
         return false;
     }
 
-    private static async Task<(byte[] Buffer, int Length)> ReadToPooledBufferAsync(Stream stream, CancellationToken cancellationToken)
+    internal static async Task<(byte[] Buffer, int Length)> ReadToPooledBufferAsync(Stream stream, CancellationToken cancellationToken)
     {
         int capacity = 4096;
         if (stream.CanSeek)

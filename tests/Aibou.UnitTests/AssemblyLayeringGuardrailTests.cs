@@ -43,6 +43,7 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.Rhi.WebGpu"] = ["Aibou.Core", "Aibou.Rhi"],
         ["Aibou.Rendering"] = ["Aibou.Content", "Aibou.Core", "Aibou.Rhi", "Aibou.Shaders", "Aibou.Shaders.Generator", "Aibou.Surfaces"],
         ["Aibou.Shaders"] = [],
+        ["Aibou.Vfx"] = ["Aibou.Abstractions", "Aibou.Animation", "Aibou.Core", "Aibou.Rhi", "Aibou.Shaders", "Aibou.Shaders.Generator"],
         ["Aibou.Animation"] = ["Aibou.Content", "Aibou.Core"],
         ["Aibou.Animation.Rigging"] = ["Aibou.Abstractions", "Aibou.Animation", "Aibou.Content", "Aibou.Core"],
         ["Aibou.World"] = ["Aibou.Abstractions", "Aibou.Core"],
@@ -152,13 +153,17 @@ public sealed class AssemblyLayeringGuardrailTests
 
         string[] forbiddenCategoriesForCoreAndGraphics = ["animation", "world", "audio", "net", "plugins", "platforms", "dev", "ui"];
         string[] forbiddenCategoriesForRendering = ["animation", "world", "audio", "net", "plugins", "dev"];
+        string[] forbiddenCategoriesForVfx = ["world", "audio", "net", "plugins", "platforms", "dev", "ui"];
         foreach (var (project, category) in categories)
         {
             if (category is not ("core" or "graphics")) continue;
 
-            string[] forbidden = string.Equals(project, "Aibou.Rendering", StringComparison.Ordinal)
-                ? forbiddenCategoriesForRendering
-                : forbiddenCategoriesForCoreAndGraphics;
+            string[] forbidden = project switch
+            {
+                "Aibou.Rendering" => forbiddenCategoriesForRendering,
+                "Aibou.Vfx" => forbiddenCategoriesForVfx,
+                _ => forbiddenCategoriesForCoreAndGraphics,
+            };
             HashSet<string> closure = ComputeClosure(graph, project);
             foreach (string dep in closure)
             {

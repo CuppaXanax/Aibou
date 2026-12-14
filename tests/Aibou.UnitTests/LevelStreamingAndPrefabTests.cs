@@ -1,0 +1,519 @@
+using System.Numerics;
+using Aibou.Content;
+using Aibou.Content.Cooking;
+using Aibou.Core.Math;
+using Aibou.Levels;
+using Aibou.Levels.Prefabs;
+using Aibou.Levels.Streaming;
+using Aibou.World;
+using MemoryPack;
+using Xunit;
+
+namespace Aibou.UnitTests;
+
+[Collection("AllocationGate")]
+public sealed partial class LevelStreamingAndPrefabTests
+{
+    private sealed class MemoryContentProvider : IContentProvider
+    {
+        private readonly Dictionary<string, byte[]> _files = new(StringComparer.OrdinalIgnoreCase);
+
+        public string Name => "Memory";
+
+        public void Add(string uri, byte[] bytes) => _files[uri] = bytes;
+
+        public bool CanHandle(string uri) => _files.ContainsKey(uri);
+
+        public Task<Stream> OpenReadAsync(string uri, CancellationToken cancellationToken = default)
+        {
+            if (!_files.TryGetValue(uri, out byte[]? data))
+            {
+                throw new FileNotFoundException($"Memory asset not found: {uri}");
+            }
+
+            return Task.FromResult<Stream>(new MemoryStream(data, writable: false));
+        }
+    }
+
+    [MemoryPackable]
+    private partial struct HealthComponent
+    {
+        public int MaxHealth;
+    }
+
+    private sealed class HealthComponentFactory : ILevelComponentFactory
+    {
+        public string TypeKey => "Health";
+
+        public void Apply(Entity entity, ReadOnlySpan<byte> payload)
+        {
+            entity.Set(MemoryPackSerializer.Deserialize<HealthComponent>(payload));
+        }
+    }
+
+    private sealed class RecordingModelFeature : ILevelEntityFeature
+    {
+        public Dictionary<EntityId, string> AppliedModels { get; } = [];
+
+        public int Order => 0;
+
+        public bool Handles(LevelEntityDesc desc) => !string.IsNullOrEmpty(desc.Model);
+
+        public ValueTask ApplyAsync(Entity entity, LevelEntityDesc desc, LevelLoadContext context, CancellationToken cancellationToken)
+        {
+            AppliedModels[entity.Id] = desc.Model!;
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class RecordingPersistence : ILevelCellPersistence
+    {
+        public List<LevelCellCoord> LoadedCells { get; } = [];
+        public List<LevelCellCoord> UnloadingCells { get; } = [];
+        public List<int> UnloadingAliveEntityCounts { get; } = [];
+
+        public void OnCellLoaded(LevelCellCoord coord, LevelInstance instance, EntityWorld world)
+        {
+            LoadedCells.Add(coord);
+        }
+
+        public void OnCellUnloading(LevelCellCoord coord, LevelInstance instance, EntityWorld world)
+        {
+            UnloadingCells.Add(coord);
+            int alive = 0;
+            foreach (KeyValuePair<string, EntityId> kvp in instance.Entities)
+            {
+                if (world.IsAlive(kvp.Value))
+                {
+                    alive++;
+                }
+            }
+
+            UnloadingAliveEntityCounts.Add(alive);
+        }
+    }
+
+    [Fact]
+    public void PrefabSerializer_AndPrefabCooker_RoundTripDiffableJsonAndCookedBinary()
+    {
+        var prefab = new PrefabDocument
+        {
+            Version = 1,
+            Name = "WatchTower",
+            BasePrefabUri = "prefabs/base_tower.aibouprefab.json",
+            Entities =
+            [
+                new LevelEntityDesc
+                {
+                    Id = "root",
+                    Name = "TowerRoot",
+                    Transform = new LevelTransformDesc
+                    {
+                        Position = new Vector3(1f, 2f, 3f),
+                        Rotation = Quaternion.Identity,
+                        Scale = new Vector3(1f, 2f, 1f)
+                    },
+                    Model = "models/tower.glb",
+                    Components = [LevelComponentDesc.Create("Health", new HealthComponent { MaxHealth = 250 })]
+                }
+            ],
+            Connections =
+            [
+                new LevelConnectionDesc
+                {
+                    From = "root",
+                    Output = "OnDamaged",
+                    To = "root",
+                    Input = "Flash",
+                    Delay = 0.25f
+                }
+            ],
+            Overrides =
+            [
+                new PrefabPropertyOverride
+                {
+                    EntityId = "banner",
+                    Model = "models/banner_red.glb",
+                    Transform = new LevelTransformDesc { Position = new Vector3(0f, 5f, 0f) }
+                },
+                new PrefabPropertyOverride
+                {
+                    EntityId = "old_torch",
+                    Removed = true
+                }
+            ]
+        };
+
+        string json = PrefabSerializer.SerializeJson(prefab);
+        Assert.Contains("\"basePrefabUri\": \"prefabs/base_tower.aibouprefab.json\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"removed\": true", json, StringComparison.Ordinal);
+
+        PrefabDocument fromJson = PrefabSerializer.DeserializeJson(json);
+        Assert.Equal(1, fromJson.Version);
+        Assert.Equal("WatchTower", fromJson.Name);
+        Assert.Equal("prefabs/base_tower.aibouprefab.json", fromJson.BasePrefabUri);
+        Assert.Single(fromJson.Entities);
+        Assert.Equal(new Vector3(1f, 2f, 3f), fromJson.Entities[0].Transform!.Position);
+        Assert.Equal(2, fromJson.Overrides!.Length);
+        Assert.True(fromJson.Overrides[1].Removed);
+
+        // Cooker path mapping and in-memory cooking to binary MemoryPack
+        var cooker = new PrefabCooker();
+        Assert.True(cooker.CanCook("prefabs/watch_tower.aibouprefab.json"));
+        Assert.False(cooker.CanCook("levels/level1.aiboulvl.json"));
+        Assert.Equal("prefabs/watch_tower.aibouprefab", cooker.GetCookedRelativePath("prefabs/watch_tower.aibouprefab.json"));
+
+        byte[] utf8Json = PrefabSerializer.SerializeJsonUtf8(prefab);
+        byte[] cookedBytes = PrefabCooker.CookBytes(utf8Json);
+        Assert.True(cookedBytes.Length > 0);
+
+        PrefabDocument fromCooked = PrefabSerializer.Deserialize(cookedBytes);
+        Assert.Equal("WatchTower", fromCooked.Name);
+        Assert.Equal(prefab.BasePrefabUri, fromCooked.BasePrefabUri);
+        Assert.Equal(2, fromCooked.Overrides!.Length);
+        Assert.Equal("models/banner_red.glb", fromCooked.Overrides[0].Model);
+        Assert.True(fromCooked.Overrides[1].Removed);
+    }
+
+    [Fact]
+    public async Task PrefabResolver_VariantInheritance_AppliesOverridesRemovalsCycleCheckAndPrefixedSpawning()
+    {
+        var provider = new MemoryContentProvider();
+
+        var basePrefab = new PrefabDocument
+        {
+            Version = 1,
+            Name = "BaseTurret",
+            Entities =
+            [
+                new LevelEntityDesc
+                {
+                    Id = "base",
+                    Transform = new LevelTransformDesc { Position = new Vector3(0f, 1f, 0f) },
+                    Model = "models/turret_base.glb",
+                    Components = [LevelComponentDesc.Create("Health", new HealthComponent { MaxHealth = 100 })]
+                },
+                new LevelEntityDesc
+                {
+                    Id = "barrel",
+                    Parent = "base",
+                    Transform = new LevelTransformDesc { Position = new Vector3(0f, 2f, 0f) },
+                    Model = "models/barrel_std.glb"
+                },
+                new LevelEntityDesc
+                {
+                    Id = "shield",
+                    Parent = "base",
+                    Transform = new LevelTransformDesc { Position = new Vector3(0f, 0f, 1f) }
+                },
+                new LevelEntityDesc
+                {
+                    Id = "shield_trim",
+                    Parent = "shield",
+                    Transform = new LevelTransformDesc { Position = new Vector3(0f, 0.5f, 0f) }
+                }
+            ],
+            Connections =
+            [
+                new LevelConnectionDesc { From = "base", Output = "OnFire", To = "barrel", Input = "Recoil" },
+                new LevelConnectionDesc { From = "shield", Output = "OnBreak", To = "base", Input = "Alert" }
+            ]
+        };
+
+        var eliteVariant = new PrefabDocument
+        {
+            Version = 1,
+            Name = "EliteTurret",
+            BasePrefabUri = "prefabs/base_turret.aibouprefab.json",
+            Entities =
+            [
+                new LevelEntityDesc
+                {
+                    Id = "beacon",
+                    Parent = "base",
+                    Transform = new LevelTransformDesc { Position = new Vector3(0f, 3f, 0f) }
+                }
+            ],
+            Overrides =
+            [
+                new PrefabPropertyOverride
+                {
+                    EntityId = "base",
+                    Components = [LevelComponentDesc.Create("Health", new HealthComponent { MaxHealth = 500 })]
+                },
+                new PrefabPropertyOverride
+                {
+                    EntityId = "barrel",
+                    Model = "models/barrel_plasma.glb",
+                    Transform = new LevelTransformDesc { Position = new Vector3(0f, 2.5f, 0.5f) }
+                },
+                new PrefabPropertyOverride
+                {
+                    EntityId = "shield",
+                    Removed = true
+                }
+            ]
+        };
+
+        provider.Add("prefabs/base_turret.aibouprefab.json", PrefabSerializer.SerializeJsonUtf8(basePrefab));
+        provider.Add("prefabs/elite_turret.aibouprefab.json", PrefabSerializer.SerializeJsonUtf8(eliteVariant));
+
+        // Cycle pair: A -> B -> A
+        provider.Add("prefabs/cycle_a.aibouprefab.json", PrefabSerializer.SerializeJsonUtf8(new PrefabDocument
+        {
+            Name = "CycleA",
+            BasePrefabUri = "prefabs/cycle_b.aibouprefab.json"
+        }));
+        provider.Add("prefabs/cycle_b.aibouprefab.json", PrefabSerializer.SerializeJsonUtf8(new PrefabDocument
+        {
+            Name = "CycleB",
+            BasePrefabUri = "prefabs/cycle_a.aibouprefab.json"
+        }));
+
+        var modelFeature = new RecordingModelFeature();
+        var loader = new LevelLoader(provider)
+            .RegisterComponentFactory(new HealthComponentFactory())
+            .UseFeature(modelFeature);
+        var resolver = new PrefabResolver(provider, loader);
+
+        // Verify cycle detection
+        await Assert.ThrowsAsync<InvalidDataException>(() => resolver.ResolveAsync("prefabs/cycle_a.aibouprefab.json"));
+
+        // Verify flattened document resolution
+        LevelDocument resolved = await resolver.ResolveAsync("prefabs/elite_turret.aibouprefab.json");
+        Assert.Equal("EliteTurret", resolved.Name);
+        Assert.Equal(3, resolved.Entities.Length); // base, barrel, beacon (shield + shield_trim removed)
+        Assert.DoesNotContain(resolved.Entities, e => e.Id is "shield" or "shield_trim");
+        Assert.Single(resolved.Connections); // shield -> base connection stripped
+
+        // Spawn two prefixed instances with distinct root transforms into the same EntityWorld
+        using var world = new EntityWorld(maxEntities: 64);
+        LevelInstance instA = await resolver.SpawnPrefabAsync(
+            world,
+            "prefabs/elite_turret.aibouprefab.json",
+            rootTransform: new Transform(new Vector3(10f, 0f, 0f), Quaternion.Identity, Vector3.One),
+            idPrefix: "t1/");
+        LevelInstance instB = await resolver.SpawnPrefabAsync(
+            world,
+            "prefabs/elite_turret.aibouprefab.json",
+            rootTransform: new Transform(new Vector3(-20f, 0f, 5f), Quaternion.Identity, Vector3.One),
+            idPrefix: "t2/");
+
+        EntityId baseA = instA.GetEntity("t1/base");
+        EntityId barrelA = instA.GetEntity("t1/barrel");
+        EntityId baseB = instB.GetEntity("t2/base");
+        Assert.NotEqual(baseA, baseB);
+
+        // Root transform applied to root entity ("base" had local Y=1)
+        Assert.Equal(new Vector3(10f, 1f, 0f), world.Transforms.GetPositionRef(baseA.SlotIndex));
+        Assert.Equal(new Vector3(-20f, 1f, 5f), world.Transforms.GetPositionRef(baseB.SlotIndex));
+
+        // Child transform preserved relative to parent & overridden model applied
+        Assert.Equal(new Vector3(0f, 2.5f, 0.5f), world.Transforms.GetPositionRef(barrelA.SlotIndex));
+        Assert.Equal("models/barrel_plasma.glb", modelFeature.AppliedModels[barrelA]);
+
+        // Overridden Health component applied
+        Assert.Equal(500, world.Table<HealthComponent>().GetRef(baseA).MaxHealth);
+        Assert.Equal(500, world.Table<HealthComponent>().GetRef(baseB).MaxHealth);
+        Assert.Equal(1, instA.ConnectionCount);
+        Assert.Equal(1, instB.ConnectionCount);
+    }
+
+    [Fact]
+    public async Task LevelStreamer_HysteresisLoadUnloadAndPersistence_WorksCleanly()
+    {
+        var provider = new MemoryContentProvider();
+        provider.Add("cells/0_0.aiboulvl", LevelLoader.Serialize(new LevelDocument
+        {
+            Name = "Cell_0_0",
+            Entities =
+            [
+                new LevelEntityDesc
+                {
+                    Id = "origin_rock",
+                    Transform = new LevelTransformDesc { Position = new Vector3(1f, 0f, 2f) }
+                }
+            ]
+        }));
+        provider.Add("cells/1_0.aiboulvl", LevelLoader.Serialize(new LevelDocument
+        {
+            Name = "Cell_1_0",
+            Entities =
+            [
+                new LevelEntityDesc
+                {
+                    Id = "east_tree",
+                    Transform = new LevelTransformDesc { Position = new Vector3(5f, 0f, 0f) }
+                }
+            ]
+        }));
+
+        var manifest = new LevelStreamingManifest
+        {
+            CellSize = 256f,
+            LoadRadius = 200f,
+            UnloadRadius = 300f,
+            Cells =
+            [
+                new LevelCellDescriptor { Coord = new LevelCellCoord(0, 0), LevelUri = "cells/0_0.aiboulvl", WorldOffset = Vector3.Zero },
+                new LevelCellDescriptor { Coord = new LevelCellCoord(1, 0), LevelUri = "cells/1_0.aiboulvl", WorldOffset = new Vector3(256f, 0f, 0f) }
+            ]
+        };
+
+        // Verify manifest diffable JSON round-trip
+        string manifestJson = LevelStreamingManifest.SerializeJson(manifest);
+        LevelStreamingManifest roundTripped = LevelStreamingManifest.DeserializeJson(manifestJson);
+        Assert.Equal(256f, roundTripped.CellSize);
+        Assert.Equal(200f, roundTripped.LoadRadius);
+        Assert.Equal(300f, roundTripped.UnloadRadius);
+        Assert.Equal(2, roundTripped.Cells.Length);
+        Assert.Equal("1,0", roundTripped.Cells[1].Coord.ToKey());
+
+        using var world = new EntityWorld(maxEntities: 64);
+        var loader = new LevelLoader(provider);
+        var persistence = new RecordingPersistence();
+        using var streamer = new LevelStreamer(world, loader, roundTripped, persistence);
+
+        // 1. Focal at (0,0,0): cell (0,0) is at distance 0 (<= 200 => loads); cell (1,0) is at distance 256 (> 200 => stays unloaded)
+        streamer.Update(Vector3.Zero);
+        await streamer.FlushPendingLoadsAsync();
+
+        Assert.Equal(LevelCellState.Loaded, streamer.GetCellState(new LevelCellCoord(0, 0)));
+        Assert.Equal(LevelCellState.Unloaded, streamer.GetCellState(new LevelCellCoord(1, 0)));
+        Assert.Equal(1, streamer.LoadedCellCount);
+        Assert.Equal(0, streamer.LoadingCellCount);
+        Assert.Single(persistence.LoadedCells);
+        Assert.True(streamer.TryGetLoadedInstance(new LevelCellCoord(0, 0), out LevelInstance? cell00));
+        EntityId rockId = cell00.GetEntity("origin_rock");
+        Assert.True(world.IsAlive(rockId));
+
+        // 2. Move focal to X=250: cell (0,0) is at dist 250 (between LoadRadius 200 and UnloadRadius 300 => hysteresis keeps it Loaded!)
+        //    cell (1,0) is at dist 6 (<= 200 => loads!)
+        streamer.Update(new Vector3(250f, 0f, 0f));
+        await streamer.FlushPendingLoadsAsync();
+
+        Assert.Equal(LevelCellState.Loaded, streamer.GetCellState(new LevelCellCoord(0, 0)));
+        Assert.Equal(LevelCellState.Loaded, streamer.GetCellState(new LevelCellCoord(1, 0)));
+        Assert.Equal(2, streamer.LoadedCellCount);
+        Assert.True(streamer.TryGetLoadedInstance(new LevelCellCoord(1, 0), out LevelInstance? cell10));
+        EntityId treeId = cell10.GetEntity("east_tree");
+        Assert.Equal(new Vector3(261f, 0f, 0f), world.Transforms.GetPositionRef(treeId.SlotIndex));
+
+        // 3. Move focal to X=350: cell (0,0) is at dist 350 (> UnloadRadius 300 => unloads cleanly & despawns entities!)
+        streamer.Update(new Vector3(350f, 0f, 0f));
+        await streamer.FlushPendingLoadsAsync();
+
+        Assert.Equal(LevelCellState.Unloaded, streamer.GetCellState(new LevelCellCoord(0, 0)));
+        Assert.Equal(LevelCellState.Loaded, streamer.GetCellState(new LevelCellCoord(1, 0)));
+        Assert.Equal(1, streamer.LoadedCellCount);
+        Assert.False(world.IsAlive(rockId));
+        Assert.True(world.IsAlive(treeId));
+        Assert.Single(persistence.UnloadingCells);
+        Assert.Equal(new LevelCellCoord(0, 0), persistence.UnloadingCells[0]);
+        Assert.Equal(1, persistence.UnloadingAliveEntityCounts[0]);
+    }
+
+    [Fact]
+    public async Task LevelStreamer_FloatingOriginShift_KeepsCellDistancesAndSpawnOffsetsExact()
+    {
+        var provider = new MemoryContentProvider();
+        provider.Add("cells/near.aiboulvl", LevelLoader.Serialize(new LevelDocument
+        {
+            Name = "Near",
+            Entities = [new LevelEntityDesc { Id = "near_marker", Transform = new LevelTransformDesc { Position = Vector3.Zero } }]
+        }));
+        provider.Add("cells/far.aiboulvl", LevelLoader.Serialize(new LevelDocument
+        {
+            Name = "Far",
+            Entities = [new LevelEntityDesc { Id = "far_marker", Transform = new LevelTransformDesc { Position = new Vector3(4f, 0f, 0f) } }]
+        }));
+
+        var manifest = new LevelStreamingManifest
+        {
+            CellSize = 256f,
+            LoadRadius = 300f,
+            UnloadRadius = 400f,
+            Cells =
+            [
+                new LevelCellDescriptor { Coord = new LevelCellCoord(0, 0), LevelUri = "cells/near.aiboulvl", WorldOffset = Vector3.Zero },
+                new LevelCellDescriptor { Coord = new LevelCellCoord(10, 0), LevelUri = "cells/far.aiboulvl", WorldOffset = new Vector3(2560f, 0f, 0f) }
+            ]
+        };
+
+        using var world = new EntityWorld(maxEntities: 64);
+        var loader = new LevelLoader(provider);
+        using var streamer = new LevelStreamer(world, loader, manifest);
+        var originController = new WorldOriginController(shiftThreshold: 2000f);
+        originController.RegisterListener(world);
+        originController.RegisterListener(streamer);
+
+        // Start near origin: (0,0) loads, (10,0) stays unloaded
+        streamer.Update(Vector3.Zero);
+        await streamer.FlushPendingLoadsAsync();
+        Assert.Equal(LevelCellState.Loaded, streamer.GetCellState(new LevelCellCoord(0, 0)));
+        Assert.Equal(LevelCellState.Unloaded, streamer.GetCellState(new LevelCellCoord(10, 0)));
+
+        // Travel to local X = 2500 -> triggers Floating Origin shift! Local focal becomes (0,0,0), CurrentOrigin.X == 2500
+        Vector3 focalLocal = new(2500f, 0f, 0f);
+        bool shifted = originController.TryRecenter(focalLocal, out Vector3 delta);
+        Assert.True(shifted);
+        focalLocal += delta;
+        Assert.Equal(Vector3.Zero, focalLocal);
+        Assert.Equal(2500.0, streamer.CurrentOrigin.X, precision: 6);
+
+        // Update with recentered local focal (0,0,0):
+        // Cell (0,0) is now at local X = -2500 (> UnloadRadius 400 => unloads)
+        // Cell (10,0) is now at local X = +60 (<= LoadRadius 300 => loads, and its entity spawns at local X = 60 + 4 = 64!)
+        streamer.Update(focalLocal);
+        await streamer.FlushPendingLoadsAsync();
+
+        Assert.Equal(LevelCellState.Unloaded, streamer.GetCellState(new LevelCellCoord(0, 0)));
+        Assert.Equal(LevelCellState.Loaded, streamer.GetCellState(new LevelCellCoord(10, 0)));
+        Assert.True(streamer.TryGetLoadedInstance(new LevelCellCoord(10, 0), out LevelInstance? farInstance));
+        EntityId farMarker = farInstance.GetEntity("far_marker");
+        Assert.Equal(new Vector3(64f, 0f, 0f), world.Transforms.GetPositionRef(farMarker.SlotIndex));
+    }
+
+    [Fact]
+    public async Task LevelStreamer_SteadyStateUpdate_AllocatesZeroBytes()
+    {
+        var provider = new MemoryContentProvider();
+        provider.Add("cells/0_0.aiboulvl", LevelLoader.Serialize(new LevelDocument
+        {
+            Name = "Cell_0_0",
+            Entities = [new LevelEntityDesc { Id = "e0" }]
+        }));
+        provider.Add("cells/2_0.aiboulvl", LevelLoader.Serialize(new LevelDocument
+        {
+            Name = "Cell_2_0",
+            Entities = [new LevelEntityDesc { Id = "e1" }]
+        }));
+
+        var manifest = new LevelStreamingManifest
+        {
+            CellSize = 256f,
+            LoadRadius = 200f,
+            UnloadRadius = 300f,
+            Cells =
+            [
+                new LevelCellDescriptor { Coord = new LevelCellCoord(0, 0), LevelUri = "cells/0_0.aiboulvl", WorldOffset = Vector3.Zero },
+                new LevelCellDescriptor { Coord = new LevelCellCoord(2, 0), LevelUri = "cells/2_0.aiboulvl", WorldOffset = new Vector3(512f, 0f, 0f) }
+            ]
+        };
+
+        using var world = new EntityWorld(maxEntities: 64);
+        var loader = new LevelLoader(provider);
+        using var streamer = new LevelStreamer(world, loader, manifest);
+
+        // Prime initial cell load so steady-state Update has no transitions
+        streamer.Update(Vector3.Zero);
+        await streamer.FlushPendingLoadsAsync();
+        Assert.Equal(LevelCellState.Loaded, streamer.GetCellState(new LevelCellCoord(0, 0)));
+
+        var focal = new Vector3(10f, 0f, 5f);
+        AllocationGate.AssertZeroAllocation(() =>
+        {
+            streamer.Update(focal);
+        });
+    }
+}
