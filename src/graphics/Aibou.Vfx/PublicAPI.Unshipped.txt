@@ -1,9 +1,7 @@
 #nullable enable
 Aibou.Vfx.GpuParticleSimConstants
 Aibou.Vfx.Shaders.VfxShaders
-static Aibou.Vfx.Shaders.VfxShaders.ParticleSimHlsl.get -> string!
-static Aibou.Vfx.Shaders.VfxShaders.ParticleSimModule.get -> Aibou.Shaders.GeneratedShaderModule!
-static Aibou.Vfx.Shaders.VfxShaders.ParticleSimWgsl.get -> string!
+static Aibou.Vfx.Shaders.VfxShaders.ParticleSim.get -> Aibou.Shaders.GeneratedShaderModule!
 Aibou.Vfx.GpuParticleSimConstants.DragFloorBounceAndTime -> Aibou.Shaders.Float4
 Aibou.Vfx.GpuParticleSimConstants.EnableFloorCollision -> uint
 Aibou.Vfx.GpuParticleSimConstants.GpuParticleSimConstants() -> void

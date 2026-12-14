@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using Aibou.Animation.Curves;
+using Aibou.Shaders;
 using Aibou.Vfx;
 using Aibou.Vfx.Shaders;
 using Xunit;
@@ -323,14 +324,16 @@ public sealed class VfxTests
     }
 
     [Fact]
-    public void VfxParticleSimShader_GeneratesHlslAndWgsl_WithComputeEntryPoint()
+    public void VfxParticleSimShader_GeneratesBackendArtifacts_WithComputeEntryPoint()
     {
-        Assert.False(string.IsNullOrWhiteSpace(VfxShaders.ParticleSimHlsl));
-        Assert.False(string.IsNullOrWhiteSpace(VfxShaders.ParticleSimWgsl));
-        Assert.Contains("VfxParticleSimCS", VfxShaders.ParticleSimHlsl, StringComparison.Ordinal);
-        Assert.Contains("VfxParticleSimCS", VfxShaders.ParticleSimWgsl, StringComparison.Ordinal);
-        Assert.Equal("AibouVfxParticleSim", VfxShaders.ParticleSimModule.Name);
-        Assert.Equal(2, VfxShaders.ParticleSimModule.Artifacts.Count);
+        GeneratedShaderModule module = VfxShaders.ParticleSim;
+        Assert.Equal("AibouVfxParticleSim", module.Name);
+        Assert.Equal(2, module.Artifacts.Count);
+        foreach (GeneratedShaderArtifact artifact in module.Artifacts)
+        {
+            Assert.False(string.IsNullOrWhiteSpace(artifact.Source));
+            Assert.Contains("VfxParticleSimCS", artifact.Source, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
