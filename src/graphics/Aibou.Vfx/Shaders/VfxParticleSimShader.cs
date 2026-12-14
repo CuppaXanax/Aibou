@@ -28,7 +28,7 @@ internal static partial class VfxParticleSimShader
     [ShaderBinding(0, 0)]
     private static GpuParticleSimConstants Constants;
 
-    [ShaderBinding(0, 1)]
+    [ShaderBinding(0, 1, Register = 0)]
     private static GpuRwStructuredBuffer<GpuParticle> ParticlesUav;
 
     /// <summary>

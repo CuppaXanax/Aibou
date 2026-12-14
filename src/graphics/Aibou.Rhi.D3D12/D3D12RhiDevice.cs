@@ -131,6 +131,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCapability
 
     private ulong _currentFrameIndex;
     private int _frameSlot;
+    private bool _frameActive;
     private bool _disposed;
 
     // Persistent mapped upload staging ring + fence-retired deferred COM release queue
@@ -1093,35 +1094,48 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCapability
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void UploadBufferDataStaged<T>(ID3D12Resource* dstRes, ReadOnlySpan<T> data, ulong dstOffsetBytes, ulong byteCount) where T : unmanaged
     {
-        if (TryReserveUploadRing(byteCount, 16, out ulong ringOffset))
+        // Chunk large DEFAULT-heap uploads into 4 MB slices to avoid single-shot CopyBufferRegion TDRs on mobile/integrated GPUs.
+        const ulong MaxChunkBytes = 4UL * 1024UL * 1024UL;
+        fixed (T* srcBase = data)
         {
-            fixed (T* src = data)
+            byte* srcBytes = (byte*)srcBase;
+            ulong copied = 0;
+            while (copied < byteCount)
             {
-                Buffer.MemoryCopy(src, _uploadRingMappedPtr + ringOffset, (long)byteCount, (long)byteCount);
+                ulong chunk = System.Math.Min(MaxChunkBytes, byteCount - copied);
+                if (TryReserveUploadRing(chunk, 16, out ulong ringOffset))
+                {
+                    Buffer.MemoryCopy(srcBytes + copied, _uploadRingMappedPtr + ringOffset, (long)chunk, (long)chunk);
+                    ID3D12Resource* ringRes = _uploadRingResource;
+                    ulong dstOff = dstOffsetBytes + copied;
+                    ulong len = chunk;
+                    ulong srcOff = ringOffset;
+                    ExecuteImmediateUpload(cmd =>
+                    {
+                        cmd->CopyBufferRegion(dstRes, dstOff, ringRes, srcOff, len);
+                    });
+                }
+                else
+                {
+                    ID3D12Resource* staging = CreateRawBufferResource(chunk, D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_STATE_GENERIC_READ, D3D12_RESOURCE_FLAG_NONE);
+                    void* mapped = null;
+                    var readRange = new D3D12_RANGE { Begin = 0, End = 0 };
+                    Marshal.ThrowExceptionForHR(staging->Map(0, &readRange, &mapped));
+                    Buffer.MemoryCopy(srcBytes + copied, mapped, (long)chunk, (long)chunk);
+                    staging->Unmap(0, null);
+
+                    ulong dstOff = dstOffsetBytes + copied;
+                    ulong len = chunk;
+                    ExecuteImmediateUpload(cmd =>
+                    {
+                        cmd->CopyBufferRegion(dstRes, dstOff, staging, 0, len);
+                    });
+                    staging->Release();
+                }
+
+                copied += chunk;
             }
-            ID3D12Resource* ringRes = _uploadRingResource;
-            ExecuteImmediateUpload(cmd =>
-            {
-                cmd->CopyBufferRegion(dstRes, dstOffsetBytes, ringRes, ringOffset, byteCount);
-            });
-            return;
         }
-
-        ID3D12Resource* staging = CreateRawBufferResource(byteCount, D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_STATE_GENERIC_READ, D3D12_RESOURCE_FLAG_NONE);
-        void* mapped = null;
-        var readRange = new D3D12_RANGE { Begin = 0, End = 0 };
-        Marshal.ThrowExceptionForHR(staging->Map(0, &readRange, &mapped));
-        fixed (T* src = data)
-        {
-            Buffer.MemoryCopy(src, mapped, (long)byteCount, (long)byteCount);
-        }
-        staging->Unmap(0, null);
-
-        ExecuteImmediateUpload(cmd =>
-        {
-            cmd->CopyBufferRegion(dstRes, dstOffsetBytes, staging, 0, byteCount);
-        });
-        staging->Release();
     }
 
     /// <summary>Creates texture.</summary>
@@ -2153,6 +2167,13 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCapability
     /// <summary>Performs the begin frame operation.</summary>
     public void BeginFrame()
     {
+        if (_frameActive)
+        {
+            // Ensure the previous frame slot's fence is signaled before advancing so we never reset an in-flight command allocator.
+            EndFrame();
+        }
+        _frameActive = true;
+
         LastFrameUploadBytes = _currentFrameUploadBytes;
         _currentFrameUploadBytes = 0;
         _currentFrameIndex++;
@@ -2304,6 +2325,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCapability
         ulong signalValue = ++_fenceValue;
         Marshal.ThrowExceptionForHR(_graphicsQueue->Signal(_fence, signalValue));
         _frameFenceValues[_frameSlot] = signalValue;
+        _frameActive = false;
     }
 
     /// <summary>Performs the wait idle operation.</summary>
@@ -2311,10 +2333,21 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCapability
     {
         ulong signalValue = ++_fenceValue;
         Marshal.ThrowExceptionForHR(_graphicsQueue->Signal(_fence, signalValue));
-        if (_fence->GetCompletedValue() < signalValue)
+        ulong completed = _fence->GetCompletedValue();
+        if (completed == ulong.MaxValue)
+        {
+            int reason = _device->GetDeviceRemovedReason();
+            throw new InvalidOperationException($"D3D12 device removed (GetDeviceRemovedReason = 0x{reason:X8}).");
+        }
+        if (completed < signalValue)
         {
             Marshal.ThrowExceptionForHR(_fence->SetEventOnCompletion(signalValue, _fenceEvent));
             _ = Windows.WaitForSingleObject(_fenceEvent, Windows.INFINITE);
+            if (_fence->GetCompletedValue() == ulong.MaxValue)
+            {
+                int reason = _device->GetDeviceRemovedReason();
+                throw new InvalidOperationException($"D3D12 device removed during WaitIdle (GetDeviceRemovedReason = 0x{reason:X8}).");
+            }
         }
     }
 

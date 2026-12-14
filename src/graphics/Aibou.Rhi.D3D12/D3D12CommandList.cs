@@ -117,7 +117,6 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
             {
                 Native->SetComputeRootSignature(_device.RootSignature);
                 Native->SetComputeRootDescriptorTable(4, heapStart);
-                Native->SetComputeRootDescriptorTable(11, heapStart);
                 Native->SetComputeRootDescriptorTable(7, heapStart);
                 _computeRootSigBound = true;
                 _boundKind = RhiPipelineKind.Compute;
@@ -264,7 +263,6 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
             var heapStart = _device.ShaderVisibleSrvHeap->GetGPUDescriptorHandleForHeapStart();
             Native->SetComputeRootSignature(_device.RootSignature);
             Native->SetComputeRootDescriptorTable(4, heapStart);
-            Native->SetComputeRootDescriptorTable(11, heapStart);
             Native->SetComputeRootDescriptorTable(7, heapStart);
             _computeRootSigBound = true;
         }
