@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Numerics;
 using System.Diagnostics.CodeAnalysis;
 
@@ -133,6 +134,7 @@ public sealed class SoftwareDrawingCanvas : IDrawingCanvas
         ArgumentNullException.ThrowIfNull(brush);
         ThrowIfDisposed();
         if (!Matrix3x2.Invert(_state.Transform, out Matrix3x2 inverse)) return;
+        Matrix3x2 brushInverse = GetBrushInverse(brush);
         DrawingRect bounds = TransformBounds(rect, _state.Transform);
         int left = Math.Clamp((int)MathF.Floor(bounds.X), 0, _target.Width);
         int top = Math.Clamp((int)MathF.Floor(bounds.Y), 0, _target.Height);
@@ -155,6 +157,9 @@ public sealed class SoftwareDrawingCanvas : IDrawingCanvas
             for (int y = top; y < bottom; y++)
             for (int x = left; x < right; x++)
             {
+                int pixelIndex = y * _target.Width + x;
+                byte[]? clip = _state.Clip;
+                if (clip is not null && clip[pixelIndex] == 0) continue;
                 int hit = 0;
                 if (_state.AntialiasMode == DrawingAntialiasMode.PerPrimitive)
                 {
@@ -164,8 +169,8 @@ public sealed class SoftwareDrawingCanvas : IDrawingCanvas
                 }
                 else if (ContainsRect(Vector2.Transform(new Vector2(x + .5f, y + .5f), inverse), rect)) hit = 16;
                 float coverage = hit / 16f;
-                if (_state.Clip is not null) coverage *= _state.Clip[y * _target.Width + x] / 255f;
-                if (coverage > 0) Composite(x, y, SampleBrush(brush, Vector2.Transform(new Vector2(x + .5f, y + .5f), inverse), snapshotImage), coverage);
+                if (clip is not null) coverage *= clip[pixelIndex] / 255f;
+                if (coverage > 0) Composite(x, y, SampleBrush(brush, Vector2.Transform(new Vector2(x + .5f, y + .5f), inverse), brushInverse, snapshotImage), coverage);
             }
             _target.MarkDirty(bounds);
         }
@@ -207,8 +212,7 @@ public sealed class SoftwareDrawingCanvas : IDrawingCanvas
         if (preTessellatedMesh is not null)
         {
             if (preTessellatedMesh.Indices.Length < 3) return;
-            DrawingRect meshBounds = BoundsOf(preTessellatedMesh.Vertices);
-            DrawPrimitive(point => ContainsMesh(preTessellatedMesh, point), meshBounds, brush);
+            DrawMeshPrimitive(preTessellatedMesh, brush);
             return;
         }
         DrawingContour[] contours = path.Contours;
@@ -227,8 +231,7 @@ public sealed class SoftwareDrawingCanvas : IDrawingCanvas
         ThrowIfDisposed();
         DrawingMesh2D mesh = preTessellatedMesh ?? DrawingPathTessellator.TessellateStroke(path, style);
         if (mesh.Indices.Length < 3) return;
-        DrawingRect bounds = BoundsOf(mesh.Vertices);
-        DrawPrimitive(point => ContainsMesh(mesh, point), bounds, brush);
+        DrawMeshPrimitive(mesh, brush);
     }
 
     /// <inheritdoc />
@@ -255,7 +258,7 @@ public sealed class SoftwareDrawingCanvas : IDrawingCanvas
         try
         {
             _rasterPredicate = point => ContainsRect(point, destination);
-            Raster(bounds, (px, py, coverage) =>
+            Raster(bounds, inverse, (px, py, coverage) =>
             {
                 Vector2 p = Vector2.Transform(new Vector2(px + .5f, py + .5f), inverse);
                 float u = (p.X - destination.X) / destination.Width, v = (p.Y - destination.Y) / destination.Height;
@@ -320,6 +323,8 @@ public sealed class SoftwareDrawingCanvas : IDrawingCanvas
     private void DrawPrimitive(Func<Vector2, bool> contains, DrawingRect localBounds, DrawingBrush brush)
     {
         ThrowIfDisposed();
+        if (!Matrix3x2.Invert(_state.Transform, out Matrix3x2 inverse)) return;
+        Matrix3x2 brushInverse = GetBrushInverse(brush);
         _rasterPredicate = contains;
         DrawingRect bounds = TransformBounds(localBounds, _state.Transform);
         SoftwareDrawingImage? snapshotImage = null;
@@ -336,9 +341,9 @@ public sealed class SoftwareDrawingCanvas : IDrawingCanvas
         }
         try
         {
-            Raster(bounds, (x, y, coverage) =>
+            Raster(bounds, inverse, (x, y, coverage) =>
             {
-                DrawingColor color = SampleBrush(brush, InversePoint(x + .5f, y + .5f), snapshotImage);
+                DrawingColor color = SampleBrush(brush, Vector2.Transform(new Vector2(x + .5f, y + .5f), inverse), brushInverse, snapshotImage);
                 Composite(x, y, color, coverage);
             });
             _target.MarkDirty(bounds);
@@ -350,9 +355,126 @@ public sealed class SoftwareDrawingCanvas : IDrawingCanvas
         }
     }
 
-    private void Raster(DrawingRect bounds, Action<int, int, float> paint)
+    private void DrawMeshPrimitive(DrawingMesh2D mesh, DrawingBrush brush)
     {
         if (!Matrix3x2.Invert(_state.Transform, out Matrix3x2 inverse)) return;
+        Vector2[] vertices = mesh.Vertices;
+        int[] indices = mesh.Indices;
+        Vector2[] deviceVertices = ArrayPool<Vector2>.Shared.Rent(vertices.Length);
+        ushort[] mask = Array.Empty<ushort>();
+        SoftwareDrawingImage? snapshotImage = null;
+        byte[]? snapshotBuffer = null;
+        try
+        {
+            float minX = float.PositiveInfinity, minY = float.PositiveInfinity;
+            float maxX = float.NegativeInfinity, maxY = float.NegativeInfinity;
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                Vector2 point = Vector2.Transform(vertices[i], _state.Transform);
+                deviceVertices[i] = point;
+                minX = MathF.Min(minX, point.X);
+                minY = MathF.Min(minY, point.Y);
+                maxX = MathF.Max(maxX, point.X);
+                maxY = MathF.Max(maxY, point.Y);
+            }
+
+            int left = Math.Clamp((int)MathF.Floor(minX), 0, _target.Width);
+            int top = Math.Clamp((int)MathF.Floor(minY), 0, _target.Height);
+            int right = Math.Clamp((int)MathF.Ceiling(maxX), 0, _target.Width);
+            int bottom = Math.Clamp((int)MathF.Ceiling(maxY), 0, _target.Height);
+            int width = right - left, height = bottom - top;
+            if (width <= 0 || height <= 0) return;
+
+            int maskLength = checked(width * height);
+            mask = ArrayPool<ushort>.Shared.Rent(maskLength);
+            mask.AsSpan(0, maskLength).Clear();
+            Matrix3x2 brushInverse = GetBrushInverse(brush);
+
+            if (brush.Kind == DrawingBrushKind.Image && brush.ImageSource is SoftwareDrawingImage sourceImage)
+            {
+                sourceImage.ThrowIfDisposed();
+                if (SoftwareDrawingImage.StorageAliases(sourceImage, _target.Image))
+                {
+                    snapshotBuffer = _device?.Rent(sourceImage.Buffer.Length) ?? new byte[sourceImage.Buffer.Length];
+                    sourceImage.Buffer.Span.CopyTo(snapshotBuffer);
+                    snapshotImage = new SoftwareDrawingImage(snapshotBuffer, sourceImage.Width, sourceImage.Height,
+                        sourceImage.RowStrideBytes, sourceImage.PixelFormat, sourceImage.AlphaMode);
+                }
+            }
+
+            bool antialias = _state.AntialiasMode == DrawingAntialiasMode.PerPrimitive;
+            for (int triangle = 0; triangle + 2 < indices.Length; triangle += 3)
+            {
+                Vector2 a = deviceVertices[indices[triangle]];
+                Vector2 b = deviceVertices[indices[triangle + 1]];
+                Vector2 c = deviceVertices[indices[triangle + 2]];
+                Vector2 ab = b - a, bc = c - b, ca = a - c;
+                if (Cross(ab, c - a) == 0) continue;
+
+                int triangleLeft = Math.Max(left, (int)MathF.Floor(MathF.Min(a.X, MathF.Min(b.X, c.X))));
+                int triangleTop = Math.Max(top, (int)MathF.Floor(MathF.Min(a.Y, MathF.Min(b.Y, c.Y))));
+                int triangleRight = Math.Min(right, (int)MathF.Ceiling(MathF.Max(a.X, MathF.Max(b.X, c.X))));
+                int triangleBottom = Math.Min(bottom, (int)MathF.Ceiling(MathF.Max(a.Y, MathF.Max(b.Y, c.Y))));
+                for (int y = triangleTop; y < triangleBottom; y++)
+                for (int x = triangleLeft; x < triangleRight; x++)
+                {
+                    int localIndex = (y - top) * width + x - left;
+                    if (antialias)
+                    {
+                        ushort hits = 0;
+                        for (int sy = 0; sy < 4; sy++)
+                        for (int sx = 0; sx < 4; sx++)
+                        {
+                            Vector2 point = new(x + (sx + .5f) * .25f, y + (sy + .5f) * .25f);
+                            float edgeAB = Cross(ab, point - a);
+                            float edgeBC = Cross(bc, point - b);
+                            float edgeCA = Cross(ca, point - c);
+                            if ((edgeAB >= 0 && edgeBC >= 0 && edgeCA >= 0) ||
+                                (edgeAB <= 0 && edgeBC <= 0 && edgeCA <= 0))
+                                hits |= (ushort)(1 << (sy * 4 + sx));
+                        }
+                        mask[localIndex] |= hits;
+                    }
+                    else
+                    {
+                        Vector2 point = new(x + .5f, y + .5f);
+                        float edgeAB = Cross(ab, point - a);
+                        float edgeBC = Cross(bc, point - b);
+                        float edgeCA = Cross(ca, point - c);
+                        if ((edgeAB >= 0 && edgeBC >= 0 && edgeCA >= 0) ||
+                            (edgeAB <= 0 && edgeBC <= 0 && edgeCA <= 0))
+                            mask[localIndex] = ushort.MaxValue;
+                    }
+                }
+            }
+
+            byte[]? clip = _state.Clip;
+            Span<ushort> coverageMask = mask.AsSpan(0, maskLength);
+            for (int y = top; y < bottom; y++)
+            for (int x = left; x < right; x++)
+            {
+                int pixelIndex = y * _target.Width + x;
+                if (clip is not null && clip[pixelIndex] == 0) continue;
+                ushort bits = coverageMask[(y - top) * width + x - left];
+                if (bits == 0) continue;
+                float coverage = antialias ? BitOperations.PopCount((uint)bits) / 16f : 1f;
+                if (clip is not null) coverage *= clip[pixelIndex] / 255f;
+                Vector2 localPoint = Vector2.Transform(new Vector2(x + .5f, y + .5f), inverse);
+                Composite(x, y, SampleBrush(brush, localPoint, brushInverse, snapshotImage), coverage);
+            }
+            _target.MarkDirty(new DrawingRect(left, top, width, height));
+        }
+        finally
+        {
+            snapshotImage?.Dispose();
+            if (snapshotBuffer is not null) _device?.Return(snapshotBuffer);
+            if (mask.Length != 0) ArrayPool<ushort>.Shared.Return(mask);
+            ArrayPool<Vector2>.Shared.Return(deviceVertices);
+        }
+    }
+
+    private void Raster(DrawingRect bounds, Matrix3x2 inverse, Action<int, int, float> paint)
+    {
         int left = Math.Clamp((int)MathF.Floor(bounds.X), 0, _target.Width);
         int top = Math.Clamp((int)MathF.Floor(bounds.Y), 0, _target.Height);
         int right = Math.Clamp((int)MathF.Ceiling(bounds.X + bounds.Width), 0, _target.Width);
@@ -360,10 +482,13 @@ public sealed class SoftwareDrawingCanvas : IDrawingCanvas
         for (int y = top; y < bottom; y++)
         for (int x = left; x < right; x++)
         {
+            int pixelIndex = y * _target.Width + x;
+            byte[]? clip = _state.Clip;
+            if (clip is not null && clip[pixelIndex] == 0) continue;
             float coverage = _state.AntialiasMode == DrawingAntialiasMode.PerPrimitive
                 ? MeasureCoverage(x, y, inverse, _rasterPredicate)
                 : (_rasterPredicate(Vector2.Transform(new Vector2(x + .5f, y + .5f), inverse)) ? 1 : 0);
-            if (_state.Clip is not null) coverage *= _state.Clip[y * _target.Width + x] / 255f;
+            if (clip is not null) coverage *= clip[pixelIndex] / 255f;
             if (coverage > 0) paint(x, y, coverage);
         }
     }
@@ -378,9 +503,6 @@ public sealed class SoftwareDrawingCanvas : IDrawingCanvas
             if (contains(Vector2.Transform(new Vector2(x + (sx + .5f) * .25f, y + (sy + .5f) * .25f), inverse))) count++;
         return count / 16f;
     }
-
-    private Vector2 InversePoint(float x, float y) =>
-        Matrix3x2.Invert(_state.Transform, out Matrix3x2 inverse) ? Vector2.Transform(new Vector2(x, y), inverse) : new(float.NaN, float.NaN);
 
     private byte[] CreateClipMask(Func<float, float, bool> contains, DrawingRect localBounds)
     {
@@ -448,20 +570,6 @@ public sealed class SoftwareDrawingCanvas : IDrawingCanvas
         return new DrawingRect(minX, minY, maxX - minX, maxY - minY);
     }
 
-    private static bool ContainsMesh(DrawingMesh2D mesh, Vector2 point)
-    {
-        ReadOnlySpan<Vector2> vertices = mesh.Vertices;
-        ReadOnlySpan<int> indices = mesh.Indices;
-        for (int i = 0; i + 2 < indices.Length; i += 3)
-        {
-            Vector2 a = vertices[indices[i]], b = vertices[indices[i + 1]], c = vertices[indices[i + 2]];
-            if (Cross(b - a, c - a) == 0) continue;
-            float ab = Cross(b - a, point - a), bc = Cross(c - b, point - b), ca = Cross(a - c, point - c);
-            if ((ab >= 0 && bc >= 0 && ca >= 0) || (ab <= 0 && bc <= 0 && ca <= 0)) return true;
-        }
-        return false;
-    }
-
     private static float Cross(Vector2 a, Vector2 b) => a.X * b.Y - a.Y * b.X;
 
     private void Composite(int x, int y, DrawingColor source, float coverage)
@@ -487,9 +595,11 @@ public sealed class SoftwareDrawingCanvas : IDrawingCanvas
         SoftwarePixelCodec.Write(result.ToStraight(), pixel, _target.PixelFormat, _target.AlphaMode);
     }
 
-    private DrawingColor SampleBrush(DrawingBrush brush, Vector2 point, SoftwareDrawingImage? imageOverride = null)
+    private static Matrix3x2 GetBrushInverse(DrawingBrush brush) =>
+        Matrix3x2.Invert(brush.Transform, out Matrix3x2 inverse) ? inverse : Matrix3x2.Identity;
+
+    private DrawingColor SampleBrush(DrawingBrush brush, Vector2 point, Matrix3x2 inverse, SoftwareDrawingImage? imageOverride = null)
     {
-        if (!Matrix3x2.Invert(brush.Transform, out Matrix3x2 inverse)) inverse = Matrix3x2.Identity;
         point = Vector2.Transform(point, inverse);
         DrawingColor color;
         switch (brush.Kind)

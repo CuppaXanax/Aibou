@@ -7,28 +7,35 @@ namespace Aibou.Rendering;
 internal sealed class BonePaletteAllocator : IDisposable
 {
     internal const int MaxBonesPerUpload = 512;
-    internal const int MaxSkinnedPalettesPerFrame = 256;
+    internal const int DefaultMaxSkinnedPalettesPerFrame = 1024;
     internal const ulong BonePaletteStrideBytes = (ulong)(MaxBonesPerUpload * 64);
-    private const int DirectTableCapacity = 1024;
+    private readonly int _maxPalettesPerFrame;
     private readonly IRhiDevice _device;
     private readonly Matrix4x4[] _identityBones = new Matrix4x4[MaxBonesPerUpload];
     private readonly RhiBufferHandle[] _currBoneBuffers = new RhiBufferHandle[3];
     private readonly RhiBufferHandle[] _prevBoneBuffers = new RhiBufferHandle[3];
-    private readonly int[] _handleToSlot = new int[DirectTableCapacity];
-    private readonly uint[] _handleToFrameTag = new uint[DirectTableCapacity];
-    private readonly DeformationHandle[] _overflowHandles = new DeformationHandle[MaxSkinnedPalettesPerFrame];
-    private readonly int[] _overflowSlots = new int[MaxSkinnedPalettesPerFrame];
+    private readonly int[] _handleToSlot;
+    private readonly uint[] _handleToFrameTag;
+    private readonly DeformationHandle[] _overflowHandles;
+    private readonly int[] _overflowSlots;
     private int _overflowCount;
     private uint _frameTag;
     private int _frameSkinCursor;
     private int _currentFrameSlot;
+    internal int MaxSkinnedPalettesPerFrame => _maxPalettesPerFrame;
     internal int UniqueSkinnedPalettesLastFrame => _frameSkinCursor;
     internal int SkinnedDrawsDroppedLastFrame { get; set; }
     internal RhiBufferHandle CurrentBuffer => _currBoneBuffers[_currentFrameSlot];
     internal RhiBufferHandle PreviousBuffer => _prevBoneBuffers[_currentFrameSlot];
-    internal BonePaletteAllocator(IRhiDevice device)
+    internal BonePaletteAllocator(IRhiDevice device, int maxPalettesPerFrame = DefaultMaxSkinnedPalettesPerFrame)
     {
         _device = device;
+        _maxPalettesPerFrame = System.Math.Max(1, maxPalettesPerFrame);
+        int directCapacity = System.Math.Max(1024, _maxPalettesPerFrame * 2);
+        _handleToSlot = new int[directCapacity];
+        _handleToFrameTag = new uint[directCapacity];
+        _overflowHandles = new DeformationHandle[_maxPalettesPerFrame];
+        _overflowSlots = new int[_maxPalettesPerFrame];
         Array.Fill(_identityBones, Matrix4x4.Identity);
     }
 
@@ -37,11 +44,11 @@ internal sealed class BonePaletteAllocator : IDisposable
         for (int i = 0; i < 3; i++)
         {
             _currBoneBuffers[i] = _device.CreateBuffer(new RhiBufferDesc(
-                BonePaletteStrideBytes * MaxSkinnedPalettesPerFrame,
+                BonePaletteStrideBytes * (ulong)_maxPalettesPerFrame,
                 RhiBufferUsage.ShaderResource, RhiHeapType.Upload,
                 StructureStrideBytes: 64, DebugName: $"CurrBones_{i}"));
             _prevBoneBuffers[i] = _device.CreateBuffer(new RhiBufferDesc(
-                BonePaletteStrideBytes * MaxSkinnedPalettesPerFrame,
+                BonePaletteStrideBytes * (ulong)_maxPalettesPerFrame,
                 RhiBufferUsage.ShaderResource, RhiHeapType.Upload,
                 StructureStrideBytes: 64, DebugName: $"PrevBones_{i}"));
             _device.UploadBufferData<Matrix4x4>(_currBoneBuffers[i], _identityBones);

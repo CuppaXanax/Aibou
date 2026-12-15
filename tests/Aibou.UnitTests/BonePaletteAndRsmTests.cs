@@ -60,15 +60,15 @@ public sealed class BonePaletteAndRsmTests
         var data = new DeformationFrameData(bones, bones, default, default, new BoundingSphere(Vector3.Zero, 1f), 1UL);
 
         allocator.BeginFrame(0);
-        for (uint i = 1; i <= BonePaletteAllocator.MaxSkinnedPalettesPerFrame; i++)
+        for (uint i = 1; i <= (uint)allocator.MaxSkinnedPalettesPerFrame; i++)
         {
             ulong off = allocator.GetBonePaletteOffset(new DeformationHandle(i), in data);
             Assert.Equal((ulong)(i - 1) * BonePaletteAllocator.BonePaletteStrideBytes, off);
         }
 
-        ulong overflow = allocator.GetBonePaletteOffset(new DeformationHandle(900), in data);
+        ulong overflow = allocator.GetBonePaletteOffset(new DeformationHandle((uint)allocator.MaxSkinnedPalettesPerFrame + 10u), in data);
         Assert.Equal(ulong.MaxValue, overflow);
-        Assert.Equal(BonePaletteAllocator.MaxSkinnedPalettesPerFrame, allocator.UniqueSkinnedPalettesLastFrame);
+        Assert.Equal(allocator.MaxSkinnedPalettesPerFrame, allocator.UniqueSkinnedPalettesLastFrame);
     }
 
     [Fact]

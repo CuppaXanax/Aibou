@@ -27,8 +27,14 @@ public sealed class DrawingShowcaseScene : IShowcaseScene
     private DrawingPathMeasurer? _pathMeasurer;
     private DrawingGlyphRun? _headline;
     private DrawingGlyphRun? _footer;
+    private byte[]? _staticPixels;
     private float _time;
     private bool _initialized;
+
+    private const int StrokeBandX = 20;
+    private const int StrokeBandY = 85;
+    private const int StrokeBandWidth = 600;
+    private const int StrokeBandHeight = 188;
 
     public string Id => "drawing-showcase";
     public string DisplayName => "2D Drawing on 3D";
@@ -50,8 +56,9 @@ public sealed class DrawingShowcaseScene : IShowcaseScene
 
         _surface = new SoftwareDrawingSurface(_drawing, new SurfaceId(607), "DrawingShowcase", SurfaceWidth, SurfaceHeight);
         _surfaceUploader = new SurfaceGpuUploader(ctx.Renderer.RhiDevice);
-        _surface.Render(canvas => DrawArtwork(canvas, 0));
+        _surface.Render(DrawStaticArtwork);
         _surfaceTexture = _surfaceUploader.Sync(_surface);
+        _staticPixels = _surface.ReadRgba8Pixels().ToArray();
         _panelMaterial!.SetTexture(MaterialTextureSlot.BaseColor, _surfaceTexture,
             ctx.Renderer.RhiDevice.GetBindlessIndex(_surfaceTexture).Index);
 
@@ -75,13 +82,16 @@ public sealed class DrawingShowcaseScene : IShowcaseScene
 
     public void Update(ShowcaseContext ctx, float dt)
     {
-        if (!ctx.Paused)
-            _time += dt;
+        if (ctx.Paused)
+            return;
+        _time += dt;
         if (_surface is null || _surfaceUploader is null)
             return;
 
+        RestoreStrokeBand();
+        _surface.MarkDirty(new SurfaceDirtyRect(StrokeBandX, StrokeBandY, StrokeBandWidth, StrokeBandHeight));
         _surface.Invalidate();
-        _surface.Render(canvas => DrawArtwork(canvas, _time));
+        _surface.Render(DrawAnimatedStroke);
         _surfaceUploader.Sync(_surface);
     }
 
@@ -96,6 +106,7 @@ public sealed class DrawingShowcaseScene : IShowcaseScene
         _surface = null;
         _surfaceUploader?.Dispose();
         _surfaceUploader = null;
+        _staticPixels = null;
         _surfaceTexture = default;
         ctx.Renderer.Scene.PointLightCount = 0;
         ctx.Renderer.Scene.SpotLightCount = 0;
@@ -114,7 +125,7 @@ public sealed class DrawingShowcaseScene : IShowcaseScene
             .CubicTo(new Vector2(130, 75), new Vector2(210, 350), new Vector2(310, 190))
             .CubicTo(new Vector2(405, 35), new Vector2(480, 330), new Vector2(610, 125))
             .Build();
-        _pathMeasurer = new DrawingPathMeasurer(_animatedPath, 0.2f);
+        _pathMeasurer = new DrawingPathMeasurer(_animatedPath, 0.75f);
 
         DrawingPath flower = new DrawingPathBuilder()
             .MoveTo(new Vector2(0, -42))
@@ -155,7 +166,7 @@ public sealed class DrawingShowcaseScene : IShowcaseScene
             ?? throw new InvalidOperationException("The Drawing showcase requires the renderer's material registry.");
     }
 
-    private void DrawArtwork(IDrawingCanvas canvas, float time)
+    private void DrawStaticArtwork(IDrawingCanvas canvas)
     {
         canvas.Clear(new DrawingColor(0.025f, 0.04f, 0.085f));
         canvas.FillRect(new DrawingRect(0, 0, SurfaceWidth, SurfaceHeight),
@@ -179,20 +190,6 @@ public sealed class DrawingShowcaseScene : IShowcaseScene
         canvas.Restore();
 
         canvas.DrawDisplayList(_ornament!);
-        float progress = 0.08f + (0.5f + 0.5f * MathF.Sin(time * 1.25f)) * 0.84f;
-        DrawingPath trim = _pathMeasurer!.Trim(0, _pathMeasurer.TotalLength * progress);
-        canvas.PushLayer(new DrawingLayerDesc(0.94f, DrawingBlendMode.SourceOver));
-        canvas.ClipPath(DrawingPath.CreateRoundedRect(new DrawingRoundedRect(new DrawingRect(20, 85, 600, 188), 18, 18)));
-        canvas.StrokePath(trim,
-            DrawingBrush.LinearGradient(new Vector2(25, 190), new Vector2(610, 130),
-            [
-                new DrawingGradientStop(0, new DrawingColor(0.15f, 0.8f, 1f)),
-                new DrawingGradientStop(0.52f, new DrawingColor(0.65f, 0.42f, 1f)),
-                new DrawingGradientStop(1, new DrawingColor(1f, 0.37f, 0.72f))
-            ]),
-            new DrawingStrokeStyle(7, DrawingLineCap.Round, DrawingLineJoin.Round));
-        canvas.PopLayer();
-
         canvas.FillEllipse(new DrawingEllipse(new Vector2(62, 322), 11, 11),
             DrawingBrush.RadialGradient(new Vector2(58, 318), 18,
             [
@@ -206,6 +203,35 @@ public sealed class DrawingShowcaseScene : IShowcaseScene
             new DrawingStrokeStyle(2));
         canvas.DrawGlyphRun(_footer!,
             new Vector2(95, 366), DrawingBrush.Solid(new DrawingColor(0.49f, 0.66f, 0.84f)));
+    }
+
+    private void RestoreStrokeBand()
+    {
+        byte[] staticPixels = _staticPixels!;
+        Span<byte> pixels = _surface!.WriteRgba8Pixels();
+        int stride = SurfaceWidth * 4;
+        int rowLength = StrokeBandWidth * 4;
+        for (int y = StrokeBandY; y < StrokeBandY + StrokeBandHeight; y++)
+        {
+            int offset = y * stride + StrokeBandX * 4;
+            staticPixels.AsSpan(offset, rowLength).CopyTo(pixels.Slice(offset, rowLength));
+        }
+    }
+
+    private void DrawAnimatedStroke(IDrawingCanvas canvas)
+    {
+        float progress = 0.08f + (0.5f + 0.5f * MathF.Sin(_time * 1.25f)) * 0.84f;
+        DrawingPath trim = _pathMeasurer!.Trim(0, _pathMeasurer.TotalLength * progress);
+        canvas.Opacity = 0.94f;
+        canvas.ClipRect(new DrawingRect(StrokeBandX, StrokeBandY, StrokeBandWidth, StrokeBandHeight));
+        canvas.StrokePath(trim,
+            DrawingBrush.LinearGradient(new Vector2(25, 190), new Vector2(610, 130),
+            [
+                new DrawingGradientStop(0, new DrawingColor(0.15f, 0.8f, 1f)),
+                new DrawingGradientStop(0.52f, new DrawingColor(0.65f, 0.42f, 1f)),
+                new DrawingGradientStop(1, new DrawingColor(1f, 0.37f, 0.72f))
+            ]),
+            new DrawingStrokeStyle(7, DrawingLineCap.Round, DrawingLineJoin.Bevel));
     }
 
     private static AibouMesh CreatePanelMesh()

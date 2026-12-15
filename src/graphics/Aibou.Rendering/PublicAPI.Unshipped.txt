@@ -342,6 +342,8 @@ Aibou.Rendering.RendererOptions.MaxDrawsPerFrame.get -> int
 Aibou.Rendering.RendererOptions.MaxDrawsPerFrame.set -> void
 Aibou.Rendering.RendererOptions.MaxSceneInstances.get -> int
 Aibou.Rendering.RendererOptions.MaxSceneInstances.set -> void
+Aibou.Rendering.RendererOptions.MaxSkinnedPalettesPerFrame.get -> int
+Aibou.Rendering.RendererOptions.MaxSkinnedPalettesPerFrame.set -> void
 Aibou.Rendering.RendererOptions.MaxShadowedSpotLights.get -> int
 Aibou.Rendering.RendererOptions.MaxShadowedSpotLights.set -> void
 Aibou.Rendering.RendererOptions.RendererOptions() -> void

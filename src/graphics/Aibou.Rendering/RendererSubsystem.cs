@@ -141,7 +141,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         Scene.Camera.ViewportWidth = options.RenderWidth;
         Scene.Camera.ViewportHeight = options.RenderHeight;
         _uploader = new GpuResourceUploader(device, content);
-        _bones = new BonePaletteAllocator(device);
+        _bones = new BonePaletteAllocator(device, options.MaxSkinnedPalettesPerFrame);
         _draws = new SceneDrawDispatcher(this, device, options, Scene, content, deformationProvider,
             _uploader, _bones, System.Math.Max(256, options.MaxDrawsPerFrame));
 

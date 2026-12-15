@@ -49,6 +49,11 @@ public sealed class RendererOptions
     internal bool UseFxaaPass => EnableFxaa && !EnableTaa;
 
     /// <summary>
+    /// Gets or sets the maximum number of unique skinned bone palettes uploaded per frame (defaults to <c>1024</c>).
+    /// </summary>
+    public int MaxSkinnedPalettesPerFrame { get; set; } = 1024;
+
+    /// <summary>
     /// Gets or sets whether the GPU compute skin cache runs once per frame before raster passes,
     /// skinning and morphing each animated mesh in compute so downstream shadow, depth, main, outline, and RSM passes
     /// read pre-deformed vertices with zero vertex-shader skinning ALU.
