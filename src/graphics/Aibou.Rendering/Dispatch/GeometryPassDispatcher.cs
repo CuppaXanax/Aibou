@@ -164,8 +164,11 @@ internal sealed class GeometryPassDispatcher
             bool isHair = matInst is not null &&
                 (matInst.CastsHairShadow || matInst.RenderState.StencilPreset == RenderStateKey.StencilPresetWrite);
             if ((excludeHairDepth && isHair) || (hairOnly && !isHair)) continue;
-            if (!shadowOnly && matInst is not null && matInst.RenderState.BlendMode != RhiBlendMode.Opaque)
+            if (matInst is not null && matInst.RenderState.BlendMode != RhiBlendMode.Opaque)
+            {
+                // AlphaBlend / Additive materials are rendered in TransparentForwardPass and do not cast opaque depth shadows.
                 continue;
+            }
             if (!DrawBatchEncoder.IntersectsMesh(in frustum, mesh, in inst, matInst)) continue;
 
             var gpuMesh = _encoder.GetOrUploadMesh(inst.Mesh, mesh);

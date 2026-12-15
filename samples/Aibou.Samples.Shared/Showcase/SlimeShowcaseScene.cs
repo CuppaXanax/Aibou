@@ -441,27 +441,45 @@ public sealed class SlimeShowcaseScene : IShowcaseScene
             float sinPhi = MathF.Sin(phi);
             float cosPhi = MathF.Cos(phi);
 
-            // Smooth, C1-continuous squishy dome profile resting cleanly on Y = 0 (no discontinuous seam!)
+            // Smooth, C1-continuous squishy dome profile resting cleanly on Y = 0
             float h = 0.5f * (1.0f + cosPhi); // 1 at top pole -> 0 at bottom pole
             float y = MathF.Pow(h, 0.72f) * 1.38f;
             float belly = 1.0f + 0.14f * MathF.Exp(-MathF.Pow((v - 0.62f) * 3.8f, 2f));
             float rad = sinPhi * belly;
 
+            // Analytic tangent along phi for exact outward surface normal (zero normal mismatch!)
+            float eps = 1e-3f;
+            float vNext = MathF.Min(1f, v + eps);
+            float vPrev = MathF.Max(0f, v - eps);
+            float phiNext = vNext * MathF.PI;
+            float phiPrev = vPrev * MathF.PI;
+            float yNext = MathF.Pow(0.5f * (1f + MathF.Cos(phiNext)), 0.72f) * 1.38f;
+            float yPrev = MathF.Pow(0.5f * (1f + MathF.Cos(phiPrev)), 0.72f) * 1.38f;
+            float rNext = MathF.Sin(phiNext) * (1f + 0.14f * MathF.Exp(-MathF.Pow((vNext - 0.62f) * 3.8f, 2f)));
+            float rPrev = MathF.Sin(phiPrev) * (1f + 0.14f * MathF.Exp(-MathF.Pow((vPrev - 0.62f) * 3.8f, 2f)));
+            float dy = yNext - yPrev;
+            float dr = rNext - rPrev;
+            // As phi increases (top -> bottom), dy < 0; outward normal = (-dy * radial + dr * up)
+            float nRad = -dy;
+            float nUp = dr;
+
             for (int s = 0; s <= slices; s++)
             {
                 float u = (float)s / slices;
                 float theta = u * MathF.PI * 2f;
-                float x = rad * MathF.Cos(theta);
-                float z = rad * MathF.Sin(theta);
+                float cosT = MathF.Cos(theta);
+                float sinT = MathF.Sin(theta);
+                float x = rad * cosT;
+                float z = rad * sinT;
                 Vector3 pos = new(x, y, z);
-                Vector3 nrm = Vector3.Normalize(new Vector3(x, MathF.Max(cosPhi, -0.35f), z));
+                Vector3 nrm = Vector3.Normalize(new Vector3(nRad * cosT, nUp, nRad * sinT));
 
                 verts.Add(new AibouVertex
                 {
                     Position = pos,
                     Normal = nrm,
                     TexCoord = new Vector2(u, v),
-                    Tangent = new Vector4(-MathF.Sin(theta), 0f, MathF.Cos(theta), 1f),
+                    Tangent = new Vector4(-sinT, 0f, cosT, 1f),
                     Color = Vector4.One
                 });
             }
@@ -476,9 +494,9 @@ public sealed class SlimeShowcaseScene : IShowcaseScene
                 uint b = (uint)((r + 1) * stride + s);
                 uint c = (uint)((r + 1) * stride + s + 1);
                 uint d = (uint)(r * stride + s + 1);
-                // Outward-facing winding matching ShowcaseMeshFactory.CreateSphereMesh
-                indices.Add(a); indices.Add(b); indices.Add(c);
-                indices.Add(a); indices.Add(c); indices.Add(d);
+                // Outward-facing CCW winding (FrontCounterClockwise = TRUE on D3D12 & WebGPU)
+                indices.Add(a); indices.Add(c); indices.Add(b);
+                indices.Add(a); indices.Add(d); indices.Add(c);
             }
         }
 
