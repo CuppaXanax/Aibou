@@ -22,6 +22,9 @@ internal sealed class AnimationInstanceState
     public float BlendElapsed;
     public float BlendDuration;
     public bool Loop = true;
+    public bool SkeletonDirty = true;
+    public bool MorphDirty = true;
+    public bool PreviousPoseNeedsSync;
     public float BaseBoundRadius = 1.0f;
     public ulong PoseVersion;
 

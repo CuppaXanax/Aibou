@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Aibou.Abstractions;
 using Aibou.Content;
+using Aibou.Content.Assets;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
@@ -34,6 +35,8 @@ internal sealed class FrameObjectUploader : IDisposable
     private readonly BonePaletteAllocator _bones;
 
     private readonly ObjectStageSortKey[] _stageSortScratch;
+    private readonly ResolvedStageData[] _resolvedStageScratch;
+    private readonly byte[] _lodScratch;
     private readonly ObjectDataBlock[] _objectDataStaging;
     private readonly uint[] _instanceObjectIndices;
     private int _stagedInstanceCount;
@@ -84,6 +87,8 @@ internal sealed class FrameObjectUploader : IDisposable
 
         int objectCapacity = options.UseDefault3DPasses ? System.Math.Max(1, options.MaxSceneInstances) : 1;
         _stageSortScratch = new ObjectStageSortKey[objectCapacity];
+        _resolvedStageScratch = new ResolvedStageData[objectCapacity];
+        _lodScratch = new byte[objectCapacity];
         _objectDataStaging = new ObjectDataBlock[objectCapacity];
         _instanceObjectIndices = new uint[objectCapacity];
     }
@@ -148,6 +153,8 @@ internal sealed class FrameObjectUploader : IDisposable
 
     internal int GetStagedInstanceIndex(int stageSlot) => _stageSortScratch[stageSlot].InstanceIndex;
     internal byte GetStagedStaticGroup(int stageSlot) => _stageSortScratch[stageSlot].StaticGroup;
+    internal byte GetStagedLod(int stageSlot) => _stageSortScratch[stageSlot].LodIdx;
+    internal byte GetInstanceLod(int instanceIndex) => _lodScratch[instanceIndex];
     internal uint GetObjectIndex(int instanceIndex) => _instanceObjectIndices[instanceIndex];
     internal uint GetActiveMorphCount(uint objectIndex) => _objectDataStaging[objectIndex].ActiveMorphCount;
 
@@ -183,9 +190,17 @@ internal sealed class FrameObjectUploader : IDisposable
     internal void PrepareFrameObjects(RenderScene scene)
     {
         _stagedInstanceCount = 0;
-        if (_content is null) return;
+        if (_content is null)
+        {
+            _bones.FlushUploads();
+            return;
+        }
         var objectBuf = _objectBuffers[_currentFrameSlot];
-        if (!objectBuf.IsValid) return;
+        if (!objectBuf.IsValid)
+        {
+            _bones.FlushUploads();
+            return;
+        }
 
         var instances = scene.GetInstancesSpan();
         int stageCount = 0;
@@ -206,7 +221,14 @@ internal sealed class FrameObjectUploader : IDisposable
                 ? (byte)2
                 : (!inst.Deformation.IsValid && mesh.MorphTargets.Length == 0 ? (byte)0 : (byte)1);
 
-            _stageSortScratch[stageCount++] = new ObjectStageSortKey(i, inst.Mesh.Id, inst.Material.Id, batchGroup);
+            int selectedLod = mesh.Lods.Length > 0
+                ? RenderScene.SelectLod(mesh, inst.WorldMatrix, scene.Camera, inst.LodBias)
+                : 0;
+            byte lodIdx = (byte)System.Math.Clamp(selectedLod, 0, byte.MaxValue);
+            _resolvedStageScratch[i] = new ResolvedStageData(mesh, matInst);
+            _lodScratch[i] = lodIdx;
+            _stageSortScratch[stageCount++] =
+                new ObjectStageSortKey(i, inst.Mesh.Id, inst.Material.Id, batchGroup, lodIdx);
         }
 
         if (stageCount > 1)
@@ -219,12 +241,11 @@ internal sealed class FrameObjectUploader : IDisposable
         for (int s = 0; s < stageCount; s++)
         {
             int i = _stageSortScratch[s].InstanceIndex;
-            ref readonly var inst = ref instances[i];
-            if (!_content.TryGetMesh(inst.Mesh, out var mesh) || mesh is null) continue;
-
-            MaterialInstance? matInst = null;
-            if (_content.TryGetMaterial(inst.Material, out var mat) && mat is not null)
-                matInst = MaterialRegistry?.Resolve(inst.Material, mat);
+            ref var inst = ref instances[i];
+            ResolvedStageData resolved = _resolvedStageScratch[i];
+            AibouMesh mesh = resolved.Mesh;
+            MaterialInstance? matInst = resolved.Material;
+            inst.LastSelectedLod = _lodScratch[i];
 
             float morph0 = 0f;
             ReadOnlySpan<float> morphCurr = default;
@@ -300,6 +321,8 @@ internal sealed class FrameObjectUploader : IDisposable
         {
             _device.UploadBufferData<ObjectDataBlock>(objectBuf, _objectDataStaging.AsSpan(0, stageCount));
         }
+
+        _bones.FlushUploads();
     }
 
     internal FrameConstantBlock BuildViewConstants(
@@ -397,12 +420,20 @@ internal sealed class FrameObjectUploader : IDisposable
         if (_lightIndexListBuffer.IsValid) _device.DestroyBuffer(_lightIndexListBuffer);
     }
 
-    private readonly struct ObjectStageSortKey(int instanceIndex, uint meshId, uint materialId, byte staticGroup)
+    private readonly struct ResolvedStageData(AibouMesh mesh, MaterialInstance? material)
+    {
+        public readonly AibouMesh Mesh = mesh;
+        public readonly MaterialInstance? Material = material;
+    }
+
+    private readonly struct ObjectStageSortKey(
+        int instanceIndex, uint meshId, uint materialId, byte staticGroup, byte lodIdx)
     {
         public readonly int InstanceIndex = instanceIndex;
         public readonly uint MeshId = meshId;
         public readonly uint MaterialId = materialId;
         public readonly byte StaticGroup = staticGroup;
+        public readonly byte LodIdx = lodIdx;
     }
 
     private readonly struct ObjectStageSortKeyComparer : IComparer<ObjectStageSortKey>
@@ -414,6 +445,8 @@ internal sealed class FrameObjectUploader : IDisposable
             c = a.MeshId.CompareTo(b.MeshId);
             if (c != 0) return c;
             c = a.MaterialId.CompareTo(b.MaterialId);
+            if (c != 0) return c;
+            c = a.LodIdx.CompareTo(b.LodIdx);
             if (c != 0) return c;
             return a.InstanceIndex.CompareTo(b.InstanceIndex);
         }

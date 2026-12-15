@@ -4,6 +4,7 @@ using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Core;
 using Aibou.Core.Hosting;
+using Aibou.Core.Jobs;
 using Aibou.Core.Math;
 
 namespace Aibou.Animation;
@@ -18,7 +19,13 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
 
     private readonly IContentManager _content;
     private readonly AnimationInstanceState[] _instances;
+    private readonly int[] _activeEvalIndices;
+    private readonly JobRangeDelegate _evaluateRange;
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2213:Disposable fields should be disposed", Justification = "Borrowed from IAibouServiceProvider; the host owns JobScheduler lifetime.")]
+    private JobScheduler? _jobScheduler;
     private int _activeCount;
+    private int _activeEvalCount;
+    private float _tickDeltaTime;
 
     /// <summary>Gets the name.</summary>
     public string Name => "Aibou.Animation";
@@ -41,6 +48,8 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
         ArgumentOutOfRangeException.ThrowIfLessThan(maxInstances, 2);
         _content = content;
         _instances = new AnimationInstanceState[maxInstances];
+        _activeEvalIndices = new int[maxInstances];
+        _evaluateRange = EvaluateActiveRange;
         for (int i = 0; i < _instances.Length; i++)
         {
             _instances[i] = new AnimationInstanceState();
@@ -48,7 +57,7 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
     }
 
     /// <summary>Performs the initialize operation.</summary>
-    public void Initialize(IAibouServiceProvider services) { }
+    public void Initialize(IAibouServiceProvider services) => _jobScheduler = services.GetService<JobScheduler>();
     /// <summary>Performs the shutdown operation.</summary>
     public void Shutdown() { }
 
@@ -64,6 +73,7 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
             {
                 _instances[i].InitializeIdentity(skeleton, morphTargetCount, baseBoundRadius);
                 EvaluateSkinning(_instances[i], copyToPrevious: true);
+                _instances[i].SkeletonDirty = false;
                 _activeCount++;
                 return new DeformationHandle((uint)i);
             }
@@ -90,6 +100,8 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
         if (!inst.Active) return;
 
         if (!_content.TryGetAnimationClip(clipHandle, out var clip) || clip is null) return;
+        bool previousClipHadJointChannels = inst.CurrentClip is not null &&
+            inst.CurrentClip.JointChannels.Length > 0;
 
         if (blendDurationSeconds > 0f && inst.CurrentClip is not null)
         {
@@ -107,6 +119,9 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
         inst.CurrentClip = clip;
         inst.CurrentTime = 0f;
         inst.Loop = loop;
+        if (previousClipHadJointChannels || clip.JointChannels.Length > 0)
+            inst.SkeletonDirty = true;
+        inst.MorphDirty = true;
     }
 
     /// <summary>Sets the morph weight override.</summary>
@@ -117,6 +132,7 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
         if (!inst.Active || morphIndex < 0 || morphIndex >= AnimationInstanceState.MaxMorphs) return;
         inst.MorphOverrides[morphIndex] = System.Math.Clamp(weight, 0f, 1f);
         inst.HasMorphOverride[morphIndex] = true;
+        inst.MorphDirty = true;
     }
 
     /// <summary>Clears morph overrides.</summary>
@@ -126,6 +142,7 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
         var inst = _instances[handle.Value];
         if (!inst.Active) return;
         Array.Clear(inst.HasMorphOverride);
+        inst.MorphDirty = true;
     }
 
     /// <inheritdoc />
@@ -136,6 +153,7 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
         if (!inst.Active || (uint)jointIndex >= (uint)inst.BoneCount) return;
         inst.JointOverrides[jointIndex] = local;
         inst.HasJointOverride[jointIndex] = true;
+        inst.SkeletonDirty = true;
     }
 
     /// <inheritdoc />
@@ -143,90 +161,136 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
     {
         if (!handle.IsValid || handle.Value >= _instances.Length) return;
         var inst = _instances[handle.Value];
-        if (inst.Active) Array.Clear(inst.HasJointOverride);
+        if (inst.Active)
+        {
+            Array.Clear(inst.HasJointOverride);
+            inst.SkeletonDirty = true;
+        }
     }
 
     /// <summary>Performs the tick operation.</summary>
     public void Tick(FrameContext context)
     {
-        float dt = (float)context.DeltaTimeSeconds;
+        _tickDeltaTime = (float)context.DeltaTimeSeconds;
+        _activeEvalCount = 0;
+        int skeletalCount = 0;
         for (int i = 1; i < _instances.Length; i++)
         {
             var inst = _instances[i];
             if (!inst.Active) continue;
 
-            // Preserve previous frame pose for temporal rendering / motion vectors
-            Array.Copy(inst.CurrentSkinMatrices, inst.PreviousSkinMatrices, inst.BoneCount);
-            if (inst.MorphCount > 0)
-            {
-                Array.Copy(inst.CurrentMorphWeights, inst.PreviousMorphWeights, inst.MorphCount);
-            }
+            _activeEvalIndices[_activeEvalCount++] = i;
+            if (inst.SkeletonDirty ||
+                (inst.CurrentClip is not null && inst.CurrentClip.JointChannels.Length > 0) ||
+                (inst.BlendFromClip is not null && inst.BlendFromClip.JointChannels.Length > 0))
+                skeletalCount++;
+        }
 
-            // Reset to rest pose
+        if (skeletalCount >= 32 && !OperatingSystem.IsBrowser() && _jobScheduler is not null)
+            _jobScheduler.DispatchParallelFor(_activeEvalCount, batchSize: 1, _evaluateRange, adaptiveInlineThreshold: 1);
+        else
+            EvaluateActiveRange(0, _activeEvalCount, 0);
+    }
+
+    private void EvaluateActiveRange(int start, int end, int workerIndex)
+    {
+        _ = workerIndex;
+        for (int item = start; item < end; item++)
+            EvaluateInstance(_instances[_activeEvalIndices[item]], _tickDeltaTime);
+    }
+
+    private static void EvaluateInstance(AnimationInstanceState inst, float dt)
+    {
+        bool hasClip = inst.CurrentClip is not null;
+        bool evaluateSkeleton = inst.SkeletonDirty ||
+            (hasClip && inst.CurrentClip!.JointChannels.Length > 0) ||
+            (inst.BlendFromClip is not null && inst.BlendFromClip.JointChannels.Length > 0);
+        bool updateMorphs = hasClip || inst.MorphDirty;
+
+        if (evaluateSkeleton)
+        {
+            Array.Copy(inst.CurrentSkinMatrices, inst.PreviousSkinMatrices, inst.BoneCount);
+        }
+        else if (inst.PreviousPoseNeedsSync)
+        {
+            Array.Copy(inst.CurrentSkinMatrices, inst.PreviousSkinMatrices, inst.BoneCount);
+            inst.PreviousPoseNeedsSync = false;
+        }
+
+        if (inst.MorphCount > 0)
+            Array.Copy(inst.CurrentMorphWeights, inst.PreviousMorphWeights, inst.MorphCount);
+
+        if (evaluateSkeleton)
+        {
             for (int b = 0; b < inst.BoneCount; b++)
-            {
                 inst.LocalTransforms[b] = inst.Skeleton.Joints[b].RestLocalTransform;
-            }
+        }
+
+        if (updateMorphs)
             Array.Clear(inst.CurrentMorphWeights, 0, inst.MorphCount);
 
-            if (inst.CurrentClip is not null)
+        if (hasClip)
+        {
+            inst.CurrentTime += dt;
+            if (inst.Loop && inst.CurrentClip!.DurationSeconds > 0f)
+                inst.CurrentTime %= inst.CurrentClip.DurationSeconds;
+            else
+                inst.CurrentTime = System.Math.Min(inst.CurrentTime, inst.CurrentClip!.DurationSeconds);
+
+            SampleClip(inst.CurrentClip!, inst.CurrentTime, inst.LocalTransforms,
+                updateMorphs ? inst.CurrentMorphWeights : Span<float>.Empty, inst.BoneCount, inst.MorphCount);
+
+            if (evaluateSkeleton && inst.BlendFromClip is not null && inst.BlendDuration > 0f)
             {
-                inst.CurrentTime += dt;
-                if (inst.Loop && inst.CurrentClip.DurationSeconds > 0f)
+                inst.BlendElapsed += dt;
+                float alpha = System.Math.Clamp(inst.BlendElapsed / inst.BlendDuration, 0f, 1f);
+                if (alpha >= 1f)
                 {
-                    inst.CurrentTime %= inst.CurrentClip.DurationSeconds;
+                    inst.BlendFromClip = null;
                 }
                 else
                 {
-                    inst.CurrentTime = System.Math.Min(inst.CurrentTime, inst.CurrentClip.DurationSeconds);
-                }
+                    for (int b = 0; b < inst.BoneCount; b++)
+                        inst.BlendLocalTransforms[b] = inst.Skeleton.Joints[b].RestLocalTransform;
 
-                SampleClip(inst.CurrentClip, inst.CurrentTime, inst.LocalTransforms, inst.CurrentMorphWeights, inst.BoneCount, inst.MorphCount);
+                    inst.BlendFromTime = (inst.BlendFromTime + dt) %
+                        System.Math.Max(0.001f, inst.BlendFromClip.DurationSeconds);
+                    SampleClip(inst.BlendFromClip, inst.BlendFromTime, inst.BlendLocalTransforms,
+                        Span<float>.Empty, inst.BoneCount, 0);
 
-                // Cross-fade blending if active
-                if (inst.BlendFromClip is not null && inst.BlendDuration > 0f)
-                {
-                    inst.BlendElapsed += dt;
-                    float alpha = System.Math.Clamp(inst.BlendElapsed / inst.BlendDuration, 0f, 1f);
-                    if (alpha >= 1f)
+                    for (int b = 0; b < inst.BoneCount; b++)
                     {
-                        inst.BlendFromClip = null;
-                    }
-                    else
-                    {
-                        for (int b = 0; b < inst.BoneCount; b++)
-                            inst.BlendLocalTransforms[b] = inst.Skeleton.Joints[b].RestLocalTransform;
-
-                        inst.BlendFromTime = (inst.BlendFromTime + dt) % System.Math.Max(0.001f, inst.BlendFromClip.DurationSeconds);
-                        SampleClip(inst.BlendFromClip, inst.BlendFromTime, inst.BlendLocalTransforms, Span<float>.Empty, inst.BoneCount, 0);
-
-                        for (int b = 0; b < inst.BoneCount; b++)
-                        {
-                            inst.LocalTransforms[b] = new Transform(
-                                Vector3.Lerp(inst.BlendLocalTransforms[b].Position, inst.LocalTransforms[b].Position, alpha),
-                                Quaternion.Slerp(inst.BlendLocalTransforms[b].Rotation, inst.LocalTransforms[b].Rotation, alpha),
-                                Vector3.Lerp(inst.BlendLocalTransforms[b].Scale, inst.LocalTransforms[b].Scale, alpha));
-                        }
+                        inst.LocalTransforms[b] = new Transform(
+                            Vector3.Lerp(inst.BlendLocalTransforms[b].Position, inst.LocalTransforms[b].Position, alpha),
+                            Quaternion.Slerp(inst.BlendLocalTransforms[b].Rotation, inst.LocalTransforms[b].Rotation, alpha),
+                            Vector3.Lerp(inst.BlendLocalTransforms[b].Scale, inst.LocalTransforms[b].Scale, alpha));
                     }
                 }
             }
+        }
 
-            // Apply explicit facial expression / morph overrides
+        if (updateMorphs)
+        {
             for (int m = 0; m < inst.MorphCount; m++)
             {
                 if (inst.HasMorphOverride[m])
-                {
                     inst.CurrentMorphWeights[m] = inst.MorphOverrides[m];
-                }
             }
+            inst.MorphDirty = false;
+        }
 
+        if (evaluateSkeleton)
+        {
             for (int b = 0; b < inst.BoneCount; b++)
                 if (inst.HasJointOverride[b])
                     inst.LocalTransforms[b] = inst.JointOverrides[b];
 
             EvaluateSkinning(inst, copyToPrevious: false);
-            inst.PoseVersion++;
+            inst.SkeletonDirty = false;
+            inst.PreviousPoseNeedsSync = true;
         }
+
+        inst.PoseVersion++;
     }
 
     private static void SampleClip(
@@ -280,19 +344,20 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
             return;
         }
 
-        for (int i = 0; i < times.Length - 1; i++)
+        int low = 0;
+        int high = times.Length - 1;
+        while (low < high - 1)
         {
-            if (time >= times[i] && time <= times[i + 1])
-            {
-                k0 = i;
-                k1 = i + 1;
-                float span = times[k1] - times[k0];
-                t = span > 1e-6f ? (time - times[k0]) / span : 0f;
-                return;
-            }
+            int mid = low + ((high - low) >> 1);
+            if (time < times[mid])
+                high = mid;
+            else
+                low = mid;
         }
-        k0 = k1 = times.Length - 1;
-        t = 0f;
+        k0 = low;
+        k1 = high;
+        float span = times[k1] - times[k0];
+        t = span > 1e-6f ? (time - times[k0]) / span : 0f;
     }
 
     private static void EvaluateSkinning(AnimationInstanceState inst, bool copyToPrevious)

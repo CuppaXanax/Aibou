@@ -177,8 +177,7 @@ internal sealed class GeometryPassDispatcher
             uint indexCount = (uint)mesh.Indices.Length;
             if (mesh.Lods.Length > 0)
             {
-                int lodIdx = RenderScene.SelectLod(mesh, inst.WorldMatrix, ctx.Scene.Camera, inst.LodBias);
-                inst.LastSelectedLod = lodIdx;
+                int lodIdx = _frameUploader.GetStagedLod(s);
                 var lod = mesh.Lods[lodIdx];
                 indexStart = lod.IndexOffset;
                 indexCount = lod.IndexCount;
@@ -392,6 +391,7 @@ internal sealed class GeometryPassDispatcher
         {
             RenderView view = ctx.Scene.ViewCount == 0
                 ? RenderView.FromCamera(in ctx.Scene.Camera) : ctx.Scene.Views[v];
+            FrustumPlanes frustum = FrustumPlanes.FromViewProjection(in view.ViewProj);
             RhiViewport viewport = view.Viewport.Width > 0 && view.Viewport.Height > 0
                 ? view.Viewport : new RhiViewport(0, 0, _options.RenderWidth, _options.RenderHeight);
             cmd.SetViewport(in viewport);
@@ -431,8 +431,16 @@ internal sealed class GeometryPassDispatcher
                 if (!_content.TryGetMaterial(inst.Material, out AibouMaterial? material) || material is null) continue;
                 MaterialInstance mat = MaterialRegistry.Resolve(inst.Material, material);
                 if (mat.RenderState.BlendMode != RhiBlendMode.Opaque || mat.Params.Npr.W <= 0.0001f) continue;
-                _encoder.EnsureMaterialTexturesBound(mat);
                 if (!_content.TryGetMesh(inst.Mesh, out AibouMesh? mesh) || mesh is null) continue;
+                if (!DrawBatchEncoder.IntersectsMesh(in frustum, mesh, in inst, mat)) continue;
+                if (_options.OutlineMaxDistance > 0f)
+                {
+                    Vector3 center = Vector3.Transform(mesh.Bounds.Center, inst.WorldMatrix);
+                    if (Vector3.DistanceSquared(view.Position, center) >
+                        _options.OutlineMaxDistance * _options.OutlineMaxDistance)
+                        continue;
+                }
+                _encoder.EnsureMaterialTexturesBound(mat);
 
                 bool preSkinned = _encoder.TryGetPreSkinnedVertexBuffer(in inst, out RhiBufferHandle cachedVb, out uint cachedVbOffset);
                 uint boneCount = 0;
@@ -449,7 +457,7 @@ internal sealed class GeometryPassDispatcher
                 uint indexCount = (uint)mesh.Indices.Length;
                 if (mesh.Lods.Length > 0)
                 {
-                    int lod = RenderScene.SelectLod(mesh, inst.WorldMatrix, ctx.Scene.Camera, inst.LodBias);
+                    int lod = _frameUploader.GetStagedLod(s);
                     indexStart = mesh.Lods[lod].IndexOffset;
                     indexCount = mesh.Lods[lod].IndexCount;
                 }
@@ -604,6 +612,7 @@ internal sealed class GeometryPassDispatcher
 
         var instances = ctx.Scene.GetInstancesSpan();
         uint cullMask = view.CullMask == 0 ? uint.MaxValue : view.CullMask;
+        FrustumPlanes frustum = FrustumPlanes.FromViewProjection(in view.ViewProj);
         int sortCount = 0;
 
         for (int i = 0; i < instances.Length && sortCount < _transparentSortScratch.Length; i++)
@@ -615,6 +624,11 @@ internal sealed class GeometryPassDispatcher
 
             var matInst = MaterialRegistry.Resolve(inst.Material, mat);
             if (matInst.RenderState.BlendMode == RhiBlendMode.Opaque) continue;
+            if (!_content.TryGetMesh(inst.Mesh, out var mesh) || mesh is null) continue;
+            if (!DrawBatchEncoder.IntersectsMesh(in frustum, mesh, in inst, matInst)) continue;
+            if (_options.TransparentMinScreenRadiusPx > 0f &&
+                GetProjectedSphereRadiusPixels(mesh, in inst, in view) < _options.TransparentMinScreenRadiusPx)
+                continue;
 
             Vector3 worldPos = inst.WorldMatrix.Translation;
             float distSq = Vector3.DistanceSquared(view.Position, worldPos);
@@ -655,8 +669,7 @@ internal sealed class GeometryPassDispatcher
             uint indexCount = (uint)mesh.Indices.Length;
             if (mesh.Lods.Length > 0)
             {
-                int lodIdx = RenderScene.SelectLod(mesh, inst.WorldMatrix, ctx.Scene.Camera, inst.LodBias);
-                inst.LastSelectedLod = lodIdx;
+                int lodIdx = _frameUploader.GetInstanceLod(idx);
                 var lod = mesh.Lods[lodIdx];
                 indexStart = lod.IndexOffset;
                 indexCount = lod.IndexCount;
@@ -725,6 +738,37 @@ internal sealed class GeometryPassDispatcher
                 cmd, in gpuMesh, boneByteOffset: 0UL, bindSmoothedNormals: false, indexStart, indexCount, instanceCount: 1);
             _encoder.RecordDrawCall();
         }
+    }
+
+    private float GetProjectedSphereRadiusPixels(AibouMesh mesh, in RenderInstance inst, in RenderView view)
+    {
+        float localRadius = mesh.Bounds.Extents.Length();
+        if (localRadius <= 0f) return float.PositiveInfinity;
+
+        float projM22 = MathF.Abs(view.Proj.M22);
+        if (projM22 <= 1e-6f) return float.PositiveInfinity;
+
+        float sx = MathF.Sqrt(inst.WorldMatrix.M11 * inst.WorldMatrix.M11 +
+            inst.WorldMatrix.M12 * inst.WorldMatrix.M12 + inst.WorldMatrix.M13 * inst.WorldMatrix.M13);
+        float sy = MathF.Sqrt(inst.WorldMatrix.M21 * inst.WorldMatrix.M21 +
+            inst.WorldMatrix.M22 * inst.WorldMatrix.M22 + inst.WorldMatrix.M23 * inst.WorldMatrix.M23);
+        float sz = MathF.Sqrt(inst.WorldMatrix.M31 * inst.WorldMatrix.M31 +
+            inst.WorldMatrix.M32 * inst.WorldMatrix.M32 + inst.WorldMatrix.M33 * inst.WorldMatrix.M33);
+        float radius = localRadius * System.Math.Max(sx, System.Math.Max(sy, sz));
+        if (inst.Deformation.IsValid || mesh.MorphTargets.Length > 0) radius *= 1.25f;
+
+        float viewportHeight = view.Viewport.Height > 0f ? view.Viewport.Height : _options.RenderHeight;
+        bool isOrtho = MathF.Abs(view.Proj.M44 - 1f) < 1e-4f && MathF.Abs(view.Proj.M34) < 1e-4f;
+        if (isOrtho)
+        {
+            return radius * projM22 * viewportHeight * 0.5f;
+        }
+
+        Vector3 center = Vector3.Transform(mesh.Bounds.Center, inst.WorldMatrix);
+        Vector3 viewCenter = Vector3.Transform(center, view.View);
+        float depth = MathF.Abs(viewCenter.Z) - radius;
+        if (depth <= 1e-4f) return float.PositiveInfinity;
+        return radius * projM22 * viewportHeight / (2f * depth);
     }
 
     private void FlushViewBatch(

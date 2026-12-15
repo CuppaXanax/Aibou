@@ -53,6 +53,12 @@ public sealed class RendererOptions
     /// </summary>
     public int MaxSkinnedPalettesPerFrame { get; set; } = 1024;
 
+    /// <summary>Gets or sets the maximum distance for hull outlines; zero disables distance culling.</summary>
+    public float OutlineMaxDistance { get; set; }
+
+    /// <summary>Gets or sets the minimum projected radius in pixels for transparent overlays; zero disables size culling.</summary>
+    public float TransparentMinScreenRadiusPx { get; set; }
+
     /// <summary>
     /// Gets or sets whether the GPU compute skin cache runs once per frame before raster passes,
     /// skinning and morphing each animated mesh in compute so downstream shadow, depth, main, outline, and RSM passes

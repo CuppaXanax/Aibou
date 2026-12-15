@@ -72,6 +72,8 @@ public static class AnimeCrowdBenchmarkRunner
                 o.MaxSceneInstances = maxInstances;
                 o.MaxDrawsPerFrame = maxDraws;
                 o.RsmUpdateInterval = 4;
+                o.OutlineMaxDistance = 18f;
+                o.TransparentMinScreenRadiusPx = 6f;
                 o.EnableTemporalJitter = false;
                 o.UseGlobalIllumination(true)
                  .UseStylizedNpr(screenSpaceOutlines: true)
@@ -101,6 +103,11 @@ public static class AnimeCrowdBenchmarkRunner
         {
             ConfigureAnimeMaterials(content, renderer, model);
         }
+        var syntheticClips = model is { Animations.Length: 0 }
+            ? RegisterSyntheticIdleClips(host.Services.GetRequiredService<ContentManager>(), model)
+            : [];
+        var random = new Random(0xA1B0);
+        var animation = host.Services.GetRequiredService<IAnimationSystem>();
 
         int cols = (int)MathF.Ceiling(MathF.Sqrt(characterCount));
         int rows = (characterCount + cols - 1) / Math.Max(cols, 1);
@@ -113,6 +120,10 @@ public static class AnimeCrowdBenchmarkRunner
             var avatar = world.Spawn($"Anime_{i}");
             avatar.Position = new Vector3((col - (cols - 1) * 0.5f) * 1.4f, 0f, -(row - (rows - 1) * 0.5f) * 1.6f);
             world.BindModelAnimation(avatar, vrmHandle);
+            if (syntheticClips.Length > 0 && avatar.Has<AnimatorData>())
+                animation.PlayClip(
+                    avatar.GetRef<AnimatorData>().Handle,
+                    syntheticClips[random.Next(syntheticClips.Length)]);
             avatar.Set(RenderModelData.Create(vrmHandle));
         }
 
@@ -171,6 +182,8 @@ public static class AnimeCrowdBenchmarkRunner
                 o.MaxDrawsPerFrame = maxDraws;
                 o.MaxSkinnedPalettesPerFrame = System.Math.Max(1024, characterCount);
                 o.RsmUpdateInterval = 4;
+                o.OutlineMaxDistance = 18f;
+                o.TransparentMinScreenRadiusPx = 6f;
                 o.UseGlobalIllumination(true)
                  .UseStylizedNpr(screenSpaceOutlines: true)
                  .UsePostProcessing(bloom: true, fxaa: true);
@@ -202,6 +215,11 @@ public static class AnimeCrowdBenchmarkRunner
         {
             ConfigureAnimeMaterials(content, renderer, model);
         }
+        var syntheticClips = model is { Animations.Length: 0 }
+            ? RegisterSyntheticIdleClips(host.Services.GetRequiredService<ContentManager>(), model)
+            : [];
+        var random = new Random(0xA1B0);
+        var animation = host.Services.GetRequiredService<IAnimationSystem>();
 
         // Arrange crowd in a compact grid facing the camera
         int cols = (int)MathF.Ceiling(MathF.Sqrt(characterCount));
@@ -215,6 +233,10 @@ public static class AnimeCrowdBenchmarkRunner
             var avatar = world.Spawn($"Anime_{i}");
             avatar.Position = new Vector3((col - (cols - 1) * 0.5f) * 1.4f, 0f, -row * 1.6f);
             world.BindModelAnimation(avatar, vrmHandle);
+            if (syntheticClips.Length > 0 && avatar.Has<AnimatorData>())
+                animation.PlayClip(
+                    avatar.GetRef<AnimatorData>().Handle,
+                    syntheticClips[random.Next(syntheticClips.Length)]);
             avatar.Set(RenderModelData.Create(vrmHandle));
         }
 
@@ -241,7 +263,7 @@ public static class AnimeCrowdBenchmarkRunner
 
         Console.WriteLine(
             $"{label,-28} | {characterCount,5} | {renderer.DrawCallsLastFrame,6} | {cpuWorkMs,5:F2} ms | {metrics.AvgGpuMs,5:F2} ms | {metrics.P99GpuMs,5:F2} ms | {fps,5:F0} | {dropped,9} | {metrics.AllocatedBytes,8} B");
-        if (characterCount == 25 || characterCount == 100)
+        if (characterCount == 25 || characterCount == 100 || characterCount == 1000)
             BenchmarkPassReport.Print(renderer, metrics.LastFrameUploadBytes);
         if (trace is not null) BenchmarkPassReport.CompleteTrace(host, rhi, trace, tracePath!);
     }
@@ -285,10 +307,11 @@ public static class AnimeCrowdBenchmarkRunner
         float radiusZ = System.Math.Max(2.5f, rows * 0.95f);
         float centerZ = -(rows - 1) * 0.8f;
 
-        scene.PointLightCount = RenderScene.MaxLocalLights;
-        for (int i = 0; i < RenderScene.MaxLocalLights; i++)
+        const int crowdLightCount = 16;
+        scene.PointLightCount = crowdLightCount;
+        for (int i = 0; i < crowdLightCount; i++)
         {
-            float angle = i * (MathF.PI * 2.0f / RenderScene.MaxLocalLights);
+            float angle = i * (MathF.PI * 2.0f / crowdLightCount);
             float x = MathF.Cos(angle) * radiusX;
             float z = centerZ + MathF.Sin(angle) * radiusZ;
             float y = 1.3f + (i % 3) * 0.65f;
@@ -301,6 +324,67 @@ public static class AnimeCrowdBenchmarkRunner
             };
             scene.PointLights[i] = PointLight.Create(new Vector3(x, y, z), 7.5f, color, 1.6f);
         }
+    }
+
+    private static AssetHandle<AibouAnimationClip>[] RegisterSyntheticIdleClips(ContentManager content, AibouModel model)
+    {
+        if (!content.TryGetSkeleton(model.Skeleton, out var skeleton) || skeleton is null)
+            return [];
+
+        const int phaseCount = 16;
+        const float duration = 2f;
+        float[] times = [0f, 0.5f, 1f, 1.5f, 2f];
+        var joints = new List<(int Index, float Amplitude, Vector3 Axis)>();
+        for (int i = 0; i < skeleton.Joints.Length; i++)
+        {
+            string jointName = skeleton.Joints[i].HumanoidBoneName ?? skeleton.Joints[i].Name;
+            if (jointName.Contains("spine", StringComparison.OrdinalIgnoreCase)
+                || jointName.Contains("chest", StringComparison.OrdinalIgnoreCase))
+                joints.Add((i, 0.035f, Vector3.UnitZ));
+            else if (jointName.Contains("head", StringComparison.OrdinalIgnoreCase)
+                || jointName.Contains("neck", StringComparison.OrdinalIgnoreCase))
+                joints.Add((i, 0.025f, Vector3.UnitY));
+            else if (jointName.Contains("arm", StringComparison.OrdinalIgnoreCase))
+            {
+                float sign = jointName.Contains("left", StringComparison.OrdinalIgnoreCase) ? 1f : -1f;
+                joints.Add((i, 0.04f, new Vector3(0f, 0f, sign)));
+            }
+        }
+
+        if (joints.Count == 0) return [];
+
+        var handles = new AssetHandle<AibouAnimationClip>[phaseCount];
+        for (int phaseIndex = 0; phaseIndex < phaseCount; phaseIndex++)
+        {
+            float phase = phaseIndex * (MathF.Tau / phaseCount);
+            var channels = new JointAnimationChannel[joints.Count];
+            for (int jointIndex = 0; jointIndex < joints.Count; jointIndex++)
+            {
+                var (index, amplitude, axis) = joints[jointIndex];
+                var rotations = new Quaternion[times.Length];
+                for (int key = 0; key < times.Length; key++)
+                {
+                    float angle = MathF.Sin(phase + times[key] * MathF.Tau / duration) * amplitude;
+                    rotations[key] = Quaternion.CreateFromAxisAngle(axis, angle);
+                }
+
+                channels[jointIndex] = new JointAnimationChannel
+                {
+                    JointIndex = index,
+                    Times = times,
+                    Rotations = rotations
+                };
+            }
+
+            handles[phaseIndex] = content.RegisterAnimationClip(new AibouAnimationClip
+            {
+                Name = $"AnimeCrowdIdle_{phaseIndex}",
+                DurationSeconds = duration,
+                JointChannels = channels
+            });
+        }
+
+        return handles;
     }
 
     private sealed class CrowdMorphSystem(IAnimationSystem animation) : IWorldSystem

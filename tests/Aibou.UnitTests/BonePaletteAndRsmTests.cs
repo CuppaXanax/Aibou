@@ -1,9 +1,14 @@
 using System.Numerics;
 using Aibou.Abstractions;
+using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Core.Math;
+using Aibou.Core.Hosting;
+using Aibou.Platform.Web;
 using Aibou.Rendering;
+using Aibou.Rendering.Materials;
 using Aibou.Rhi;
+using Aibou.Rhi.WebGpu;
 using Xunit;
 
 namespace Aibou.UnitTests;
@@ -30,13 +35,14 @@ public sealed class BonePaletteAndRsmTests
         ulong offOverflow2 = allocator.GetBonePaletteOffset(new DeformationHandle(2048), in data);
 
         Assert.Equal(0UL, offA1);
-        Assert.Equal(BonePaletteAllocator.BonePaletteStrideBytes, offB1);
+        Assert.Equal(2UL * BonePaletteAllocator.BoneMatrixSizeBytes, offB1);
         Assert.Equal(offA1, offA2);
-        Assert.Equal(2UL * BonePaletteAllocator.BonePaletteStrideBytes, offOverflow1);
+        Assert.Equal(4UL * BonePaletteAllocator.BoneMatrixSizeBytes, offOverflow1);
         Assert.Equal(offOverflow1, offOverflow2);
         Assert.Equal(3, allocator.UniqueSkinnedPalettesLastFrame);
-        // 3 unique palettes * 2 uploads (curr + prev) = 6 uploads.
-        Assert.Equal(6, device.UploadCallCount);
+        Assert.Equal(0, device.UploadCallCount);
+        allocator.FlushUploads();
+        Assert.Equal(2, device.UploadCallCount);
 
         // Next frame resets slots without needing Array.Clear.
         allocator.BeginFrame(1);
@@ -44,9 +50,10 @@ public sealed class BonePaletteAndRsmTests
         ulong offBNext = allocator.GetBonePaletteOffset(new DeformationHandle(42), in data);
         ulong offANext = allocator.GetBonePaletteOffset(new DeformationHandle(5), in data);
         Assert.Equal(0UL, offBNext);
-        Assert.Equal(BonePaletteAllocator.BonePaletteStrideBytes, offANext);
+        Assert.Equal(2UL * BonePaletteAllocator.BoneMatrixSizeBytes, offANext);
         Assert.Equal(2, allocator.UniqueSkinnedPalettesLastFrame);
-        Assert.Equal(10, device.UploadCallCount);
+        allocator.FlushUploads();
+        Assert.Equal(4, device.UploadCallCount);
     }
 
     [Fact]
@@ -63,12 +70,39 @@ public sealed class BonePaletteAndRsmTests
         for (uint i = 1; i <= (uint)allocator.MaxSkinnedPalettesPerFrame; i++)
         {
             ulong off = allocator.GetBonePaletteOffset(new DeformationHandle(i), in data);
-            Assert.Equal((ulong)(i - 1) * BonePaletteAllocator.BonePaletteStrideBytes, off);
+            Assert.Equal((ulong)(i - 1) * BonePaletteAllocator.BoneMatrixSizeBytes, off);
         }
 
         ulong overflow = allocator.GetBonePaletteOffset(new DeformationHandle((uint)allocator.MaxSkinnedPalettesPerFrame + 10u), in data);
         Assert.Equal(ulong.MaxValue, overflow);
         Assert.Equal(allocator.MaxSkinnedPalettesPerFrame, allocator.UniqueSkinnedPalettesLastFrame);
+    }
+
+    [Fact]
+    public void BonePaletteAllocator_PacksVariableLengthPalettesAndBulkUploadsExactlyTwice()
+    {
+        var device = new UploadCountingRhiDevice();
+        using var allocator = new BonePaletteAllocator(device, maxPalettesPerFrame: 8);
+        allocator.Initialize();
+        device.UploadCallCount = 0;
+
+        Matrix4x4[] twoBones = [Matrix4x4.Identity, Matrix4x4.CreateTranslation(1f, 0f, 0f)];
+        Matrix4x4[] oneBone = [Matrix4x4.Identity];
+        var twoBoneData = new DeformationFrameData(
+            twoBones, twoBones, default, default, new BoundingSphere(Vector3.Zero, 1f), 1UL);
+        var oneBoneData = new DeformationFrameData(
+            oneBone, oneBone, default, default, new BoundingSphere(Vector3.Zero, 1f), 1UL);
+
+        allocator.BeginFrame(0);
+        Assert.Equal(0UL, allocator.GetBonePaletteOffset(new DeformationHandle(1), in twoBoneData));
+        Assert.Equal(128UL, allocator.GetBonePaletteOffset(new DeformationHandle(2), in oneBoneData));
+        Assert.Equal(192UL, allocator.GetBonePaletteOffset(new DeformationHandle(3), in twoBoneData));
+        Assert.Equal(5, allocator.BoneMatrixCountLastFrame);
+        Assert.Equal(0, device.UploadCallCount);
+
+        allocator.FlushUploads();
+        Assert.Equal(2, device.UploadCallCount);
+        Assert.Equal(8 * BonePaletteAllocator.MaxBonesPerPaletteArenaEntry, allocator.MaxBonesPerFrame);
     }
 
     [Fact]
@@ -146,6 +180,116 @@ public sealed class BonePaletteAndRsmTests
         Assert.True(SceneDrawDispatcher.IntersectsMesh(in rsmFrustum, mesh, in inside, null));
         Assert.False(SceneDrawDispatcher.IntersectsMesh(in rsmFrustum, mesh, in outside, null));
     }
+
+    [Fact]
+    public void OutlineAndTransparentPasses_CullFrustumAndConfiguredThresholds()
+    {
+        var bridge = new NullWebGpuBridge { PreferredCanvasFormat = RhiFormat.R8G8B8A8_UNorm };
+        using var host = AibouHostBuilder.Create()
+            .UseWebPlatform(o => { o.Width = 64; o.Height = 64; })
+            .UseWebGpuRhi(o => { o.InitialWidth = 64; o.InitialHeight = 64; o.Bridge = bridge; })
+            .AddContentSystem()
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = 64;
+                o.Height = 64;
+                o.EnableSky = false;
+                o.EnableSsao = false;
+                o.EnableProbeGi = false;
+            })
+            .Build();
+        host.Start();
+
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        renderer.Scene.SunLight.CastsShadows = false;
+        var content = host.Services.GetRequiredService<ContentManager>();
+        var mesh = content.RegisterMesh(CreateBoundedTriangle());
+        var outlineMaterialAsset = new AibouMaterial { Name = "OutlineCull", Scalars = { [MaterialParameterNames.OutlineWidth] = 0.02f } };
+        var outlineMaterial = content.RegisterMaterial(outlineMaterialAsset);
+
+        host.RunFrames(1);
+        int noGeometryDraws = renderer.DrawCallsLastFrame;
+        renderer.Scene.AddInstance(mesh, outlineMaterial, Matrix4x4.Identity);
+        host.RunFrames(1);
+        int unlimitedOutlineDraws = renderer.DrawCallsLastFrame;
+        Assert.True(unlimitedOutlineDraws > 0);
+
+        renderer.Options.OutlineMaxDistance = 1f;
+        renderer.Scene.GetInstancesSpan()[0].WorldMatrix = Matrix4x4.CreateTranslation(0f, 0f, -4f);
+        host.RunFrames(1);
+        Assert.Equal(unlimitedOutlineDraws - 1, renderer.DrawCallsLastFrame);
+
+        renderer.Scene.GetInstancesSpan()[0].WorldMatrix = Matrix4x4.CreateTranslation(100f, 0f, 0f);
+        host.RunFrames(1);
+        Assert.Equal(noGeometryDraws, renderer.DrawCallsLastFrame);
+
+        renderer.Options.OutlineMaxDistance = 0f;
+        var transparentMaterial = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "TransparentCull",
+            BlendMode = MaterialBlendMode.AlphaBlend
+        });
+        renderer.Scene.AddInstance(mesh, transparentMaterial, Matrix4x4.Identity);
+        host.RunFrames(1);
+        Assert.True(renderer.DrawCallsLastFrame > 0);
+
+        renderer.Options.TransparentMinScreenRadiusPx = 1000f;
+        host.RunFrames(1);
+        Assert.Equal(noGeometryDraws, renderer.DrawCallsLastFrame);
+
+        renderer.Options.TransparentMinScreenRadiusPx = 0f;
+        renderer.Scene.GetInstancesSpan()[1].WorldMatrix = Matrix4x4.CreateTranslation(100f, 0f, 0f);
+        host.RunFrames(1);
+        Assert.Equal(noGeometryDraws, renderer.DrawCallsLastFrame);
+    }
+
+    [Fact]
+    public void ExecuteRsmDraws_InstancingKeepsDrawCountFlatForCompatibleInstances()
+    {
+        var bridge = new NullWebGpuBridge { PreferredCanvasFormat = RhiFormat.R8G8B8A8_UNorm };
+        using var host = AibouHostBuilder.Create()
+            .UseWebPlatform(o => { o.Width = 64; o.Height = 64; })
+            .UseWebGpuRhi(o => { o.InitialWidth = 64; o.InitialHeight = 64; o.Bridge = bridge; })
+            .AddContentSystem()
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = 64;
+                o.Height = 64;
+                o.EnableSky = false;
+                o.EnableSsao = false;
+                o.EnableProbeGi = true;
+                o.RsmUpdateInterval = 1;
+            })
+            .Build();
+        host.Start();
+
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        var mesh = content.RegisterMesh(CreateBoundedTriangle());
+        var material = content.RegisterMaterial(new AibouMaterial { Name = "RsmBatch" });
+        host.RunFrames(2);
+
+        renderer.Scene.AddInstance(mesh, material, Matrix4x4.CreateTranslation(-0.2f, 0f, 0f));
+        host.RunFrames(1);
+        int singleCharacterDraws = renderer.DrawCallsLastFrame;
+        renderer.Scene.AddInstance(mesh, material, Matrix4x4.CreateTranslation(0.2f, 0f, 0f));
+        renderer.Scene.AddInstance(mesh, material, Matrix4x4.CreateTranslation(0f, 0f, -0.2f));
+        host.RunFrames(1);
+
+        Assert.Equal(singleCharacterDraws, renderer.DrawCallsLastFrame);
+    }
+
+    private static AibouMesh CreateBoundedTriangle() => new()
+    {
+        Vertices =
+        [
+            new AibouVertex { Position = new(-0.5f, -0.5f, 0f), Normal = Vector3.UnitZ },
+            new AibouVertex { Position = new(0.5f, -0.5f, 0f), Normal = Vector3.UnitZ },
+            new AibouVertex { Position = new(0f, 0.5f, 0f), Normal = Vector3.UnitZ }
+        ],
+        Indices = [0, 1, 2],
+        Bounds = new BoundingBox(new Vector3(-0.5f), new Vector3(0.5f))
+    };
 
     private sealed class UploadCountingRhiDevice : IRhiDevice
     {
