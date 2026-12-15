@@ -153,14 +153,21 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
         builder.UseTexture(_backBuffer, RhiResourceState.RenderTarget);
     }
 
-    /// <inheritdoc />
-    public void Execute(RenderGraphContext context)
+    /// <summary>Prepares the overlay pipeline before the first frame, optionally during asynchronous browser warmup.</summary>
+    public void Warmup(RendererSubsystem renderer)
+    {
+        ArgumentNullException.ThrowIfNull(renderer);
+        InitializeShaders(renderer);
+        _batcher.GetOrCreatePipeline(RhiBlendMode.AlphaBlend);
+    }
+
+    private void InitializeShaders(RendererSubsystem renderer)
     {
         if (!_shaderInitialized)
         {
             string uiHlsl = (_sources is not null && _sources.TryReadSource(BuiltInShaders.UiOverlayHlslPath, out string overrideSrc))
                 ? overrideSrc
-                : (context.Renderer.ShaderLibrary is not null && context.Renderer.ShaderLibrary.SourceProvider.TryReadSource(BuiltInShaders.UiOverlayHlslPath, out string libSrc))
+                : (renderer.ShaderLibrary is not null && renderer.ShaderLibrary.SourceProvider.TryReadSource(BuiltInShaders.UiOverlayHlslPath, out string libSrc))
                     ? libSrc
                     : BuiltInShaders.UiOverlayHlsl;
 
@@ -173,7 +180,12 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
                 "UiOverlay");
             _shaderInitialized = true;
         }
+    }
 
+    /// <inheritdoc />
+    public void Execute(RenderGraphContext context)
+    {
+        InitializeShaders(context.Renderer);
         int quadCount = _quadCount;
         int batchCount = _batchCount;
         QuadsDrawnLastFrame = quadCount;

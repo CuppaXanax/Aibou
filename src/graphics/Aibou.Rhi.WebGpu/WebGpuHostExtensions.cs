@@ -20,7 +20,7 @@ public static class WebGpuHostExtensions
         var opts = new WebGpuRhiOptions();
         configure?.Invoke(opts);
         builder.AddSingleton(opts);
-        builder.AddSingleton<IShaderCompiler>(_ => new PrecompiledWgslShaderCompiler());
+        builder.AddSingleton<IShaderCompiler>(_ => opts.ShaderCompiler ?? new PrecompiledWgslShaderCompiler());
         builder.AddSingleton<IShaderGraphEmitter>(_ => new WgslGraphEmitter());
         builder.AddSingleton<IRhiDevice>(sp => new WebGpuRhiDevice(opts, sp.GetService<MemoryBudgetTracker>()));
         return builder;

@@ -1,6 +1,53 @@
 import { state } from './state.js';
 import { copyMemoryViewToScratch } from './resources.js';
 import { FORMAT_MAP, VERTEX_FORMAT_MAP, BLEND_FACTOR_MAP, BLEND_OP_MAP, SAMPLE_TYPE_MAP, SAMPLER_TYPE_MAP, COMPARE_MAP, STENCIL_OP_MAP, CULL_MAP, TOPOLOGY_MAP } from './formats.js';
+const deviceModules = new WeakMap();
+let warmup;
+const pending = new Map();
+function shaderModule(device, code) {
+    let modules = deviceModules.get(device);
+    if (!modules) {
+        modules = new Map();
+        deviceModules.set(device, modules);
+    }
+    const cached = modules.get(code);
+    if (cached)
+        return cached;
+    const module = device.createShaderModule({ code });
+    if (modules.size >= 128)
+        modules.delete(modules.keys().next().value);
+    modules.set(code, module);
+    return module;
+}
+// The managed setup callback allocates handles synchronously. No frame may use them until this resolves.
+export async function warmupPipelines(setup) {
+    if (warmup)
+        throw new Error('Pipeline warmup is already in progress.');
+    const jobs = [];
+    warmup = jobs;
+    try {
+        setup();
+    }
+    catch (error) {
+        await Promise.allSettled(jobs);
+        throw error;
+    }
+    finally {
+        warmup = undefined;
+    }
+    await Promise.all(jobs);
+}
+function enqueue(handle, job, pipelines) {
+    const token = {};
+    pending.set(handle, token);
+    warmup.push(job.then(pipeline => {
+        if (pending.get(handle) === token)
+            pipelines.set(handle, pipeline);
+    }).finally(() => {
+        if (pending.get(handle) === token)
+            pending.delete(handle);
+    }));
+}
 function decodeVertexBuffersLayout(vertexElementsView, vertexStrideBytes) {
     if (!vertexElementsView || vertexElementsView.byteLength === 0) {
         return { buffers: [], elementCount: 0 };
@@ -150,7 +197,7 @@ function getOrCreateDynamicPipelineLayout(bindingEntriesView) {
 export function createGraphicsPipeline(handle, wgslCode, vsEntry, fsEntry, vertexElementsView, vertexStrideBytes, colorFormat0, colorFormat1, colorFormat2, colorFormat3, depthFormat, cullMode, targetBlendsView, depthMode, stencilFlags, stencilMasks, bindingModel, bindingEntriesView, topology) {
     if (!state.gpuDevice || !wgslCode)
         return;
-    const module = state.gpuDevice.createShaderModule({ code: wgslCode });
+    const module = shaderModule(state.gpuDevice, wgslCode);
     const decodedVertex = decodeVertexBuffersLayout(vertexElementsView, vertexStrideBytes);
     const decodedBlends = decodeTargetBlends(targetBlendsView);
     const targets = [];
@@ -203,7 +250,7 @@ export function createGraphicsPipeline(handle, wgslCode, vsEntry, fsEntry, verte
     }
     if (!layout)
         return;
-    const pipeline = state.gpuDevice.createRenderPipeline({
+    const descriptor = {
         layout,
         vertex: {
             module,
@@ -213,18 +260,26 @@ export function createGraphicsPipeline(handle, wgslCode, vsEntry, fsEntry, verte
         ...(targets.length > 0 && { fragment: { module, entryPoint: fsEntry || 'PSMain', targets } }),
         primitive: { topology: TOPOLOGY_MAP[topology] || 'triangle-list', frontFace: 'ccw', cullMode: CULL_MAP[cullMode] || 'back' },
         ...(depthStencil && { depthStencil }),
-    });
-    state.pipelines.set(handle, pipeline);
+    };
+    if (warmup)
+        enqueue(handle, state.gpuDevice.createRenderPipelineAsync(descriptor), state.pipelines);
+    else
+        state.pipelines.set(handle, state.gpuDevice.createRenderPipeline(descriptor));
     state.pipelineKinds.set(handle, kind);
 }
 export function createComputePipeline(handle, wgslCode, entryPoint, bindingEntriesView) {
     if (!state.gpuDevice || !wgslCode)
         return;
-    const module = state.gpuDevice.createShaderModule({ code: wgslCode });
+    const module = shaderModule(state.gpuDevice, wgslCode);
     const layout = getOrCreateDynamicPipelineLayout(bindingEntriesView) || 'auto';
-    state.computePipelines.set(handle, state.gpuDevice.createComputePipeline({ layout, compute: { module, entryPoint: entryPoint || 'CSMain' } }));
+    const descriptor = { layout, compute: { module, entryPoint: entryPoint || 'CSMain' } };
+    if (warmup)
+        enqueue(handle, state.gpuDevice.createComputePipelineAsync(descriptor), state.computePipelines);
+    else
+        state.computePipelines.set(handle, state.gpuDevice.createComputePipeline(descriptor));
 }
 export function destroyPipeline(handle) {
+    pending.delete(handle);
     state.pipelines.delete(handle);
     state.pipelineKinds.delete(handle);
     state.computePipelines.delete(handle);

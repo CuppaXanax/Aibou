@@ -3,6 +3,8 @@ namespace Aibou.Rhi.D3D12;
 /// <summary>Represents d 3D 12r hi options.</summary>
 public sealed class D3D12RhiOptions
 {
+    /// <summary>Optional capture or packaged shader compiler. Defaults to development DXC.</summary>
+    public IShaderCompiler? ShaderCompiler { get; set; }
     /// <summary>Gets or sets the enable debug layer.</summary>
     public bool EnableDebugLayer { get; set; }
     /// <summary>Gets or sets the adapter preference.</summary>

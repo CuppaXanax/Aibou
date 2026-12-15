@@ -22,6 +22,45 @@ namespace Aibou.UnitTests;
 public sealed class MaterialShaderTests
 {
     [Fact]
+    public void ShaderArchive_ReplaysFlattenedWgslWithoutSourceOrFallback()
+    {
+        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions { Bridge = new NullWebGpuBridge() });
+        var capture = ShaderVariantArchive.Capture("wgsl", new PrecompiledWgslShaderCompiler());
+        var source = new ShaderLibrary(device, capture, graphEmitter: new WgslGraphEmitter());
+        var asset = source.FindByName(ShaderLibrary.StandardTemplateName)!;
+        var key = new ShaderVariantKey(asset.Id, ShaderPassId.ForwardMain, ShaderStage.Vertex, default);
+        byte[] compiled = source.VariantCache.GetOrCompile(key);
+        byte[] data = capture.ToArray();
+        var packaged = ShaderVariantArchive.Open("wgsl", data);
+        var replay = new ShaderLibrary(device, packaged, graphEmitter: new WgslGraphEmitter());
+        Assert.True(replay.SourceProvider.Remove(replay.BuiltInSources!));
+        Assert.Equal(compiled, replay.VariantCache.GetOrCompile(key));
+        Assert.Throws<InvalidOperationException>(() => replay.VariantCache.GetOrCompile(
+            new ShaderVariantKey(asset.Id, key.Pass, ShaderStage.Pixel, default)));
+        Assert.Throws<InvalidDataException>(() => ShaderVariantArchive.Open("dxil", data));
+        data[^1] ^= 1;
+        Assert.Throws<InvalidDataException>(() => ShaderVariantArchive.Open("wgsl", data));
+    }
+
+    [Fact]
+    public void ShaderArchive_IsCanonicalAndSharesIdenticalStageModules()
+    {
+        var vertex = new ShaderCompileRequest("UI", BuiltInShaders.UiOverlayWgsl, "UiVS", ShaderStage.Vertex,
+            new Dictionary<string, string> { ["B"] = "2", ["A"] = "1" });
+        var pixel = vertex with { Stage = ShaderStage.Pixel, EntryPoint = "UiPS" };
+        var first = ShaderVariantArchive.Capture("wgsl", new PrecompiledWgslShaderCompiler());
+        first.Compile(vertex);
+        first.Compile(pixel);
+        var second = ShaderVariantArchive.Capture("wgsl", new PrecompiledWgslShaderCompiler());
+        second.Compile(pixel);
+        second.Compile(vertex with { Defines = new Dictionary<string, string> { ["A"] = "1", ["B"] = "2" } });
+        Assert.Equal(first.ToArray(), second.ToArray());
+        var replay = ShaderVariantArchive.Open("wgsl", first.ToArray());
+        Assert.Same(replay.Compile(vertex).Bytecode, replay.Compile(pixel).Bytecode);
+        Assert.Throws<InvalidOperationException>(() => replay.Compile(vertex with { Source = vertex.Source + "\n" }));
+    }
+
+    [Fact]
     public void MaterialParameters_AreCaseInsensitiveAndDefaultToInvalidTexture()
     {
         var material = new AibouMaterial();

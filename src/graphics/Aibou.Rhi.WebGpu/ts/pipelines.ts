@@ -3,6 +3,50 @@ import { copyMemoryViewToScratch } from './resources.js';
 import { FORMAT_MAP, VERTEX_FORMAT_MAP, BLEND_FACTOR_MAP, BLEND_OP_MAP, SAMPLE_TYPE_MAP, SAMPLER_TYPE_MAP, COMPARE_MAP, STENCIL_OP_MAP, CULL_MAP, TOPOLOGY_MAP } from './formats.js';
 import type { BindingManifestEntry, MemoryView, PipelineKind } from './types.js';
 
+const deviceModules = new WeakMap<GPUDevice, Map<string, GPUShaderModule>>();
+let warmup: Promise<void>[] | undefined;
+const pending = new Map<number, object>();
+
+function shaderModule(device: GPUDevice, code: string) {
+    let modules = deviceModules.get(device);
+    if (!modules) {
+        modules = new Map();
+        deviceModules.set(device, modules);
+    }
+    const cached = modules.get(code);
+    if (cached) return cached;
+    const module = device.createShaderModule({ code });
+    if (modules.size >= 128) modules.delete(modules.keys().next().value!);
+    modules.set(code, module);
+    return module;
+}
+
+// The managed setup callback allocates handles synchronously. No frame may use them until this resolves.
+export async function warmupPipelines(setup: () => void) {
+    if (warmup) throw new Error('Pipeline warmup is already in progress.');
+    const jobs: Promise<void>[] = [];
+    warmup = jobs;
+    try {
+        setup();
+    } catch (error) {
+        await Promise.allSettled(jobs);
+        throw error;
+    } finally {
+        warmup = undefined;
+    }
+    await Promise.all(jobs);
+}
+
+function enqueue<T>(handle: number, job: Promise<T>, pipelines: Map<number, T>) {
+    const token = {};
+    pending.set(handle, token);
+    warmup!.push(job.then(pipeline => {
+        if (pending.get(handle) === token) pipelines.set(handle, pipeline);
+    }).finally(() => {
+        if (pending.get(handle) === token) pending.delete(handle);
+    }));
+}
+
 function decodeVertexBuffersLayout(vertexElementsView: MemoryView | null, vertexStrideBytes: number) {
     if (!vertexElementsView || vertexElementsView.byteLength === 0) {
         return { buffers: [], elementCount: 0 };
@@ -145,7 +189,7 @@ function getOrCreateDynamicPipelineLayout(bindingEntriesView: MemoryView | null)
 export function createGraphicsPipeline(handle: number, wgslCode: string, vsEntry: string, fsEntry: string, vertexElementsView: MemoryView | null, vertexStrideBytes: number, colorFormat0: number, colorFormat1: number, colorFormat2: number, colorFormat3: number, depthFormat: number, cullMode: number, targetBlendsView: MemoryView | null, depthMode: number, stencilFlags: number, stencilMasks: number, bindingModel: number, bindingEntriesView: MemoryView | null, topology: number) {
     if (!state.gpuDevice || !wgslCode) return;
 
-    const module = state.gpuDevice.createShaderModule({ code: wgslCode });
+    const module = shaderModule(state.gpuDevice, wgslCode);
     const decodedVertex = decodeVertexBuffersLayout(vertexElementsView, vertexStrideBytes);
     const decodedBlends = decodeTargetBlends(targetBlendsView);
 
@@ -197,7 +241,7 @@ export function createGraphicsPipeline(handle: number, wgslCode: string, vsEntry
     }
 
     if (!layout) return;
-    const pipeline = state.gpuDevice.createRenderPipeline({
+    const descriptor: GPURenderPipelineDescriptor = {
         layout,
         vertex: {
             module,
@@ -207,19 +251,23 @@ export function createGraphicsPipeline(handle: number, wgslCode: string, vsEntry
         ...(targets.length > 0 && { fragment: { module, entryPoint: fsEntry || 'PSMain', targets } }),
         primitive: { topology: TOPOLOGY_MAP[topology] || 'triangle-list', frontFace: 'ccw', cullMode: CULL_MAP[cullMode] || 'back' },
         ...(depthStencil && { depthStencil }),
-    });
-    state.pipelines.set(handle, pipeline);
+    };
+    if (warmup) enqueue(handle, state.gpuDevice.createRenderPipelineAsync(descriptor), state.pipelines);
+    else state.pipelines.set(handle, state.gpuDevice.createRenderPipeline(descriptor));
     state.pipelineKinds.set(handle, kind);
 }
 
 export function createComputePipeline(handle: number, wgslCode: string, entryPoint: string, bindingEntriesView: MemoryView | null) {
     if (!state.gpuDevice || !wgslCode) return;
-    const module = state.gpuDevice.createShaderModule({ code: wgslCode });
+    const module = shaderModule(state.gpuDevice, wgslCode);
     const layout = getOrCreateDynamicPipelineLayout(bindingEntriesView) || 'auto';
-    state.computePipelines.set(handle, state.gpuDevice.createComputePipeline({ layout, compute: { module, entryPoint: entryPoint || 'CSMain' } }));
+    const descriptor: GPUComputePipelineDescriptor = { layout, compute: { module, entryPoint: entryPoint || 'CSMain' } };
+    if (warmup) enqueue(handle, state.gpuDevice.createComputePipelineAsync(descriptor), state.computePipelines);
+    else state.computePipelines.set(handle, state.gpuDevice.createComputePipeline(descriptor));
 }
 
 export function destroyPipeline(handle: number) {
+    pending.delete(handle);
     state.pipelines.delete(handle);
     state.pipelineKinds.delete(handle);
     state.computePipelines.delete(handle);

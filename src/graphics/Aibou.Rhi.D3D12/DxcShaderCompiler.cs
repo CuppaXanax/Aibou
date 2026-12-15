@@ -54,13 +54,13 @@ public sealed class DxcShaderCompiler : IShaderCompiler
         string target = $"{profilePrefix}_{profile}";
 
         string key = ComputePermutationKey(request, target);
-        string cacheFile = Path.Combine(_cacheDir, $"{request.Name}_{key}.dxil");
+        string cacheFile = Path.Combine(_cacheDir, $"{key}.dxil");
         if (File.Exists(cacheFile))
         {
             return new ShaderCompileResult(File.ReadAllBytes(cacheFile), key, FromCache: true);
         }
 
-        string tempSrc = Path.Combine(_cacheDir, $"{request.Name}_{key}.hlsl");
+        string tempSrc = Path.Combine(_cacheDir, $"{key}.hlsl");
         File.WriteAllText(tempSrc, request.Source, Encoding.UTF8);
 
         var args = new StringBuilder();

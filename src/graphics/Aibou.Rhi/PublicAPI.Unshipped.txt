@@ -96,6 +96,12 @@ Aibou.Rhi.IRhiRayTracingCapability.GetAccelerationStructureSrvIndex(Aibou.Rhi.Rh
 Aibou.Rhi.IRhiRayTracingCapability.UpdateTopLevelAS(Aibou.Rhi.IRhiCommandList! commandList, Aibou.Rhi.RhiAccelerationStructureHandle tlas, System.ReadOnlySpan<Aibou.Rhi.RhiRayTracingInstance> instances) -> void
 Aibou.Rhi.IShaderCompiler
 Aibou.Rhi.IShaderCompiler.Compile(Aibou.Rhi.ShaderCompileRequest! request) -> Aibou.Rhi.ShaderCompileResult!
+Aibou.Rhi.ShaderVariantArchive
+Aibou.Rhi.ShaderVariantArchive.Compile(Aibou.Rhi.ShaderCompileRequest! request) -> Aibou.Rhi.ShaderCompileResult!
+Aibou.Rhi.ShaderVariantArchive.Resolve(string! variant, System.Func<Aibou.Rhi.ShaderCompileRequest!>! prepare) -> Aibou.Rhi.ShaderCompileResult!
+Aibou.Rhi.ShaderVariantArchive.ToArray() -> byte[]!
+static Aibou.Rhi.ShaderVariantArchive.Capture(string! format, Aibou.Rhi.IShaderCompiler! compiler) -> Aibou.Rhi.ShaderVariantArchive!
+static Aibou.Rhi.ShaderVariantArchive.Open(string! format, byte[]! data) -> Aibou.Rhi.ShaderVariantArchive!
 Aibou.Rhi.Materials.MaterialTextureSlot
 Aibou.Rhi.Materials.MaterialTextureSlot.BaseColor = 0 -> Aibou.Rhi.Materials.MaterialTextureSlot
 Aibou.Rhi.Materials.MaterialTextureSlot.Custom0 = 7 -> Aibou.Rhi.Materials.MaterialTextureSlot

@@ -96,6 +96,24 @@ public sealed class ShaderVariantCache
             _ => throw new ArgumentOutOfRangeException(nameof(key))
         };
 
+        ShaderCompileResult result;
+        if (_compiler is ShaderVariantArchive archive)
+        {
+            var variant = key;
+            string path = _useWgsl ? pass.WgslPath : pass.HlslPath;
+            string identity = $"pass:{asset.Name}:{path}:{key.Pass}:{key.Stage}:{entryPoint}:{key.Permutation.Features:X}:{key.Permutation.ShadingModel}";
+            result = archive.Resolve(identity, () => Prepare(asset, pass, variant, entryPoint));
+        }
+        else
+        {
+            result = _compiler.Compile(Prepare(asset, pass, key, entryPoint));
+        }
+        CompiledCount++;
+        return result.Bytecode;
+    }
+
+    private ShaderCompileRequest Prepare(ShaderAsset asset, ShaderPassSource pass, ShaderVariantKey key, string entryPoint)
+    {
         var defineSet = BuildDefineSet(key.Permutation, _useWgsl);
 
         if (_useWgsl)
@@ -111,10 +129,7 @@ public sealed class ShaderVariantCache
                 virtualIncludes,
                 emitLineDirectives: false);
             string wgslShaderName = $"{asset.Name.Replace('/', '_')}_{key.Pass}_{key.Stage}_{key.Permutation.Features:X}_{key.Permutation.ShadingModel}";
-            ShaderCompileResult wgslResult = _compiler.Compile(new ShaderCompileRequest(
-                wgslShaderName, flattenedWgsl, entryPoint, key.Stage));
-            CompiledCount++;
-            return wgslResult.Bytecode;
+            return new ShaderCompileRequest(wgslShaderName, flattenedWgsl, entryPoint, key.Stage);
         }
 
         string flattenedHlsl;
@@ -144,15 +159,13 @@ public sealed class ShaderVariantCache
 
         string targetProfile = key.Stage is ShaderStage.Mesh or ShaderStage.Amplification ? "6_5" : "6_0";
         string shaderName = $"{asset.Name.Replace('/', '_')}_{key.Pass}_{key.Stage}_{key.Permutation.Features:X}_{key.Permutation.ShadingModel}";
-        var result = _compiler.Compile(new ShaderCompileRequest(
+        return new ShaderCompileRequest(
             shaderName,
             flattenedHlsl,
             entryPoint,
             key.Stage,
             defineDict,
-            targetProfile));
-        CompiledCount++;
-        return result.Bytecode;
+            targetProfile);
     }
 
     /// <summary>

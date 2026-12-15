@@ -163,6 +163,8 @@ Aibou.Rhi.WebGpu.WebGpuRhiOptions.CanvasElementId.get -> string!
 Aibou.Rhi.WebGpu.WebGpuRhiOptions.CanvasElementId.set -> void
 Aibou.Rhi.WebGpu.WebGpuRhiOptions.InitialHeight.get -> uint
 Aibou.Rhi.WebGpu.WebGpuRhiOptions.InitialHeight.set -> void
+Aibou.Rhi.WebGpu.WebGpuRhiOptions.ShaderCompiler.get -> Aibou.Rhi.IShaderCompiler?
+Aibou.Rhi.WebGpu.WebGpuRhiOptions.ShaderCompiler.set -> void
 Aibou.Rhi.WebGpu.WebGpuRhiOptions.InitialWidth.get -> uint
 Aibou.Rhi.WebGpu.WebGpuRhiOptions.InitialWidth.set -> void
 Aibou.Rhi.WebGpu.WebGpuRhiOptions.RootConstantRingSlots.get -> int

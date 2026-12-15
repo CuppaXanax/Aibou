@@ -52,6 +52,8 @@ Aibou.Rhi.D3D12.D3D12RhiOptions.EnableDebugLayer.get -> bool
 Aibou.Rhi.D3D12.D3D12RhiOptions.EnableDebugLayer.set -> void
 Aibou.Rhi.D3D12.D3D12RhiOptions.InitialHeight.get -> uint
 Aibou.Rhi.D3D12.D3D12RhiOptions.InitialHeight.set -> void
+Aibou.Rhi.D3D12.D3D12RhiOptions.ShaderCompiler.get -> Aibou.Rhi.IShaderCompiler?
+Aibou.Rhi.D3D12.D3D12RhiOptions.ShaderCompiler.set -> void
 Aibou.Rhi.D3D12.D3D12RhiOptions.InitialWidth.get -> uint
 Aibou.Rhi.D3D12.D3D12RhiOptions.InitialWidth.set -> void
 Aibou.Rhi.D3D12.D3D12RhiOptions.WindowHandle.get -> nint

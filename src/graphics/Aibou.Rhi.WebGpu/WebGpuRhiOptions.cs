@@ -5,6 +5,8 @@ namespace Aibou.Rhi.WebGpu;
 /// </summary>
 public sealed class WebGpuRhiOptions
 {
+    /// <summary>Optional capture or packaged shader compiler. Defaults to development WGSL encoding.</summary>
+    public IShaderCompiler? ShaderCompiler { get; set; }
     /// <summary>Gets or sets the canvas element ID.</summary>
     public string CanvasElementId { get; set; } = "aibou-canvas";
     /// <summary>Gets or sets the initial width.</summary>

@@ -286,6 +286,7 @@ Aibou.Rendering.Passes.UiOverlayPass.QueuedQuadCount.get -> int
 Aibou.Rendering.Passes.UiOverlayPass.Setup(Aibou.Rendering.RenderGraph.RenderGraphBuilder! builder) -> void
 Aibou.Rendering.Passes.UiOverlayPass.Stage.get -> Aibou.Rendering.RenderGraph.RenderPassStage
 Aibou.Rendering.Passes.UiOverlayPass.UiOverlayPass(Aibou.Rhi.IRhiDevice! device, Aibou.Rhi.IShaderCompiler? compiler = null, Aibou.Rendering.Shaders.IShaderSourceProvider? sources = null) -> void
+Aibou.Rendering.Passes.UiOverlayPass.Warmup(Aibou.Rendering.RendererSubsystem! renderer) -> void
 Aibou.Rendering.PointLight
 Aibou.Rendering.PointLight.Color -> System.Numerics.Vector3
 Aibou.Rendering.PointLight.Intensity -> float
