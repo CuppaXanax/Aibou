@@ -154,7 +154,7 @@ internal sealed class GpuResourceUploader : IDisposable
             uint width = cpuTex.Width;
             uint height = cpuTex.Height;
             RetroTexturePolicy retroPolicy = (_content as ContentManager)?.RetroTexturePolicy ?? RetroTexturePolicy.None;
-            bool preserveCoverage = cpuTex.PreserveAlphaCoverage && cpuTex.AlphaCoverageCutoff > 0f &&
+            bool preserveCoverage = mipLevels > 1 && cpuTex.PreserveAlphaCoverage && cpuTex.AlphaCoverageCutoff > 0f &&
                 cpuTex.AlphaCoverageCutoff <= 1f && HasNonOpaqueAlpha(pixels);
             float cutoff = cpuTex.AlphaCoverageCutoff * 255f;
             float baseCoverage = preserveCoverage ? AlphaCoverage(pixels, cutoff, 1f) : 0f;

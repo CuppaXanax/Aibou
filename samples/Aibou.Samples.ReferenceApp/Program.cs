@@ -11,6 +11,7 @@ using Aibou.Platform;
 using Aibou.Platform.Windows;
 using Aibou.Plugin.Jolt;
 using Aibou.Rendering;
+using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
@@ -203,7 +204,7 @@ public static class Program
 
     private static int RunInteractiveWindow(string[] args)
     {
-        string vrmPath = ParseStringArg(args, "--vrm", @"D:\gamedev\aibou\assets\Seed-san.vrm");
+        string vrmPath = ParseStringArg(args, "--vrm", Path.Combine("assets", "Seed-san.vrm"));
         bool preferSoftware = args.Contains("--software");
         int initialScene = ParseIntArg(args, "--scene", 0);
         const uint width = 1280;
@@ -247,6 +248,7 @@ public static class Program
                 opts.EnableFxaa = true;
                 opts.EnableTemporalJitter = false;
             })
+            .AddUiOverlay()
             .AddWorld(maxEntities: 2048)
             .AddWorldRendering()
             .UsePlugin<JoltPhysicsPlugin>()
@@ -271,9 +273,10 @@ public static class Program
             Content = content,
             World = world,
             Physics = physics,
-            Animation = animation,
-            VrmAssetUri = File.Exists(vrmPath) ? Path.GetFullPath(vrmPath) : null
+            Animation = animation
         };
+        if (File.Exists(vrmPath)) ctx.PreloadAvatar(Path.GetFullPath(vrmPath));
+        var overlay = host.Services.GetRequiredService<UiOverlayPass>();
         var runner = new ShowcaseRunner(ctx, initialSceneIndex: initialScene);
 
         Console.WriteLine($"Launching unified Aibou Showcase on {rhi.Capabilities.AdapterName} (DPI={platform.Window.DpiScale:F2}x)");
@@ -353,6 +356,8 @@ public static class Program
                 ctx.Yaw += (float)dt * 0.22f;
             }
 
+            if (runner.ActiveScene is AnimeMToonShowcaseScene { Loading: true })
+                overlay.DrawText(new(24, 24), "LOADING AVATAR...", Aibou.Core.Math.Color4.White, 2);
             runner.StepFrame(host, (float)dt);
         }
 

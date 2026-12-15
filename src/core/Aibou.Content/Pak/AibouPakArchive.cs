@@ -150,7 +150,11 @@ public sealed class AibouPakArchive : IDisposable
     }
 
     /// <summary>Performs the open read stream operation.</summary>
-    public Stream OpenReadStream(string path) => new MemoryStream(ReadBytes(path), writable: false);
+    public Stream OpenReadStream(string path)
+    {
+        byte[] data = ReadBytes(path);
+        return new MemoryStream(data, 0, data.Length, writable: false, publiclyVisible: true);
+    }
 
     private static string NormalizePath(string path) => path.Replace('\\', '/').TrimStart('/');
 

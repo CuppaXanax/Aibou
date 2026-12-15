@@ -17,9 +17,7 @@ public sealed class AnimeMToonShowcaseScene : IShowcaseScene
     private readonly List<(uint InstanceId, Vector3 BasePos, Vector3 Scale, float BobAmp, float Phase)> _totemParts = [];
     private EntityId _vrmEntity;
     private bool _hasVrmEntity;
-    private Task<AssetHandle<AibouModel>>? _vrmLoadTask;
-    private string? _loadedVrmUri;
-    private AssetHandle<AibouModel> _cachedVrmModel;
+    public bool Loading { get; private set; }
 
     private bool _assetsInitialized;
     private AssetHandle<AibouMesh> _sphereMesh;
@@ -35,7 +33,7 @@ public sealed class AnimeMToonShowcaseScene : IShowcaseScene
     private int _moodIndex;
 
     public string Id => "anime-mtoon";
-    public string DisplayName => _hasVrmEntity ? "Anime / Seed-san (VRM)" : "Anime / MToon";
+    public string DisplayName => Loading ? "Loading avatar..." : _hasVrmEntity ? "Anime / Seed-san (VRM)" : "Anime / MToon";
     public int ActiveEntityCount => _staticInstances.Count + _totemParts.Count + (_hasVrmEntity ? 1 : 0);
 
     public void Enter(ShowcaseContext ctx)
@@ -56,11 +54,8 @@ public sealed class AnimeMToonShowcaseScene : IShowcaseScene
         var pedWorld = Matrix4x4.CreateTranslation(0f, -0.15f, 0f);
         _staticInstances.Add(scene.AddInstance(_cylinderMesh, _pedestalMat, in pedWorld));
 
-        TryStartOrSpawnVrm(ctx);
-        if (!_hasVrmEntity)
-            SpawnStylizedTotem(ctx);
-
         ctx.SetCameraPreset(new Vector3(0f, 1.05f, 0f), yaw: 0.25f, pitch: 0.14f, distance: 3.6f);
+        ShowAvatar(ctx);
     }
 
     public void Update(ShowcaseContext ctx, float dt)
@@ -68,9 +63,8 @@ public sealed class AnimeMToonShowcaseScene : IShowcaseScene
         if (!ctx.Paused)
             _simTime += dt;
 
-        // Check if a VRM URI became available after entering or finished loading asynchronously
-        if (!_hasVrmEntity)
-            TryStartOrSpawnVrm(ctx);
+        if (Loading)
+            ShowAvatar(ctx);
 
         if (_hasVrmEntity && ctx.World.IsAlive(_vrmEntity))
         {
@@ -118,38 +112,14 @@ public sealed class AnimeMToonShowcaseScene : IShowcaseScene
         scene.SpotLightCount = 0;
     }
 
-    private void TryStartOrSpawnVrm(ShowcaseContext ctx)
+    private void ShowAvatar(ShowcaseContext ctx)
     {
-        string? uri = ctx.VrmAssetUri;
-        if (string.IsNullOrWhiteSpace(uri))
-            return;
-
-        if (_cachedVrmModel.IsValid && string.Equals(_loadedVrmUri, uri, StringComparison.OrdinalIgnoreCase))
-        {
-            SpawnVrmModel(ctx, _cachedVrmModel);
-            return;
-        }
-
-        if (_vrmLoadTask is null || !string.Equals(_loadedVrmUri, uri, StringComparison.OrdinalIgnoreCase))
-        {
-            _loadedVrmUri = uri;
-            _vrmLoadTask = ctx.Content.LoadModelAsync(uri);
-        }
-
-        if (_vrmLoadTask.IsCompleted)
-        {
-            if (_vrmLoadTask.IsCompletedSuccessfully)
-            {
-                _cachedVrmModel = _vrmLoadTask.Result;
-                SpawnVrmModel(ctx, _cachedVrmModel);
-            }
-            else
-            {
-                // Keep fallback stylized MToon bust active if VRM load fails
-                _vrmLoadTask = null;
-                _loadedVrmUri = null;
-            }
-        }
+        Loading = ctx.VrmDownloadPending || ctx.Avatar is { IsCompleted: false };
+        if (Loading) return;
+        if (ctx.Avatar is { IsCompletedSuccessfully: true } avatar && avatar.Result.IsValid)
+            SpawnVrmModel(ctx, avatar.Result);
+        else
+            SpawnStylizedTotem(ctx);
     }
 
     private void SpawnVrmModel(ShowcaseContext ctx, AssetHandle<AibouModel> handle)

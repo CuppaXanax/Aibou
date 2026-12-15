@@ -43,12 +43,30 @@ public static class GeometryPreprocessor
         string name,
         AibouVertex[] vertices,
         uint[] lod0Indices,
-        AibouMorphTarget[]? morphTargets = null)
+        AibouMorphTarget[]? morphTargets = null) =>
+        BuildLodsAndMeshlets(name, vertices, lod0Indices, morphTargets, generateLods: true);
+
+    internal static AibouMesh BuildLodsAndMeshlets(
+        string name, AibouVertex[] vertices, uint[] lod0Indices, AibouMorphTarget[]? morphTargets, bool generateLods)
     {
         var bounds = BoundingBox.Empty;
         for (int i = 0; i < vertices.Length; i++)
         {
             bounds.Encapsulate(vertices[i].Position);
+        }
+
+        var original = new MeshLod
+        {
+            IndexCount = (uint)lod0Indices.Length,
+            Meshlets = BuildMeshlets(vertices, lod0Indices, 0, parentError: 0f)
+        };
+        if (!generateLods)
+        {
+            return new AibouMesh
+            {
+                Name = name, Vertices = vertices, Indices = lod0Indices,
+                Lods = [original], Bounds = bounds, MorphTargets = morphTargets ?? []
+            };
         }
 
         // Build LOD0, LOD1 (~50%), LOD2 (~20%), and LOD3 (~6% crowd far-LOD) via watertight boundary-locked QEM simplification,
@@ -73,14 +91,7 @@ public static class GeometryPreprocessor
 
         var lods = new MeshLod[]
         {
-            new()
-            {
-                LodIndex = 0,
-                MaxScreenSpaceError = 0.0f,
-                IndexOffset = offset0,
-                IndexCount = (uint)lod0Indices.Length,
-                Meshlets = BuildMeshlets(vertices, lod0Indices, offset0, parentError: 0f)
-            },
+            original,
             new()
             {
                 LodIndex = 1,

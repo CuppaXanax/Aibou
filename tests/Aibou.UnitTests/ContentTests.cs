@@ -14,6 +14,23 @@ namespace Aibou.UnitTests;
 public sealed class ContentTests
 {
     [Fact]
+    public async Task CloseUpVrm_PreservesOriginalGeometryWithoutSimplifiedLods()
+    {
+        byte[] data = SampleAssetGenerator.GenerateVrm1HumanoidAvatar();
+        using var normal = new MemoryStream(data);
+        using var exposed = new MemoryStream([0, 0, .. data], 1, data.Length + 1, false, true) { Position = 1 };
+        var full = await new VrmAssetImporter().ImportModelAsync("avatar.vrm", normal);
+        var quick = await new VrmAssetImporter { GenerateLods = false }.ImportModelAsync("avatar.vrm", exposed);
+        var mesh = quick.Meshes[0];
+        var lod = Assert.Single(mesh.Lods);
+        Assert.NotEmpty(lod.Meshlets);
+        Assert.Equal(full.Meshes[0].Indices[..(int)full.Meshes[0].Lods[0].IndexCount], mesh.Indices);
+        Assert.Equal(full.Meshes[0].MorphTargets.Length, mesh.MorphTargets.Length);
+        Assert.Equal(full.Meshes[0].Bounds, mesh.Bounds);
+        Assert.Equal(exposed.Length, exposed.Position);
+    }
+
+    [Fact]
     public async Task ProceduralGlb_ReusesGeometryAndRoundTripsLodZeroAndPaint()
     {
         var vertices = new[] { Vector3.Zero, Vector3.UnitX, Vector3.UnitY }.Select(p => new AibouVertex

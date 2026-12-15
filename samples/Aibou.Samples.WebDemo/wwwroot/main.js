@@ -63,6 +63,9 @@ canvas.addEventListener('wheel', (e) => {
 async function boot() {
     try {
         fitCanvas();
+        const avatar = fetch('./assets/Seed-san.vrm', { priority: 'low' })
+            .then(res => res.ok ? res.arrayBuffer() : null)
+            .catch(() => null);
         statusEl.textContent = 'Initializing WebGPU...';
         const adapterName = await aibouWebGpu.initWebGpu(canvas);
         adapterEl.textContent = adapterName;
@@ -84,11 +87,7 @@ async function boot() {
         // Present WebGPU frames synchronously inside rAF so MT-WASM worker ticks never cause blank vsync flashes.
         aibouWebGpu.setDeferredPresent(true);
 
-        // Fetch Seed-san.vrm asynchronously in the background if served alongside the app.
-        fetch('./assets/Seed-san.vrm')
-            .then((res) => (res.ok ? res.arrayBuffer() : null))
-            .then((buf) => (buf ? app.RegisterVrmBytes(new Uint8Array(buf)) : null))
-            .catch(() => { /* Optional asset; MToon fallback renders cleanly without it. */ });
+        avatar.then(bytes => app.RegisterVrmBytes(new Uint8Array(bytes ?? 0))).catch(console.error);
 
         const syncCameraFromScene = async () => {
             yaw = await app.GetCameraYaw();

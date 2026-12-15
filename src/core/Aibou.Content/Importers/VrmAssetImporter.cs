@@ -13,6 +13,13 @@ public sealed class VrmAssetImporter : IAssetImporter
 {
     private readonly GltfAssetImporter _gltfImporter;
 
+    /// <summary>Disable simplification for close-up avatars that only need the original mesh and meshlets.</summary>
+    public bool GenerateLods
+    {
+        get => _gltfImporter.GenerateLods;
+        init => _gltfImporter.GenerateLods = value;
+    }
+
     /// <summary>Initializes a new <see cref="VrmAssetImporter"/>.</summary>
     public VrmAssetImporter()
     {

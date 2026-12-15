@@ -1,6 +1,8 @@
 using System.Numerics;
 using Aibou.Animation;
 using Aibou.Content;
+using Aibou.Content.Assets;
+using Aibou.Content.Importers;
 using Aibou.Physics;
 using Aibou.Rendering;
 using Aibou.World;
@@ -26,10 +28,37 @@ public sealed class ShowcaseContext
     public float Distance { get; set; } = 16.0f;
     public Vector3 Target { get; set; } = new(0f, 1.4f, 0f);
 
-    /// <summary>
-    /// Optional URI (file path or in-memory content URI) pointing to <c>Seed-san.vrm</c> for the Anime / MToon showcase.
-    /// </summary>
-    public string? VrmAssetUri { get; set; }
+    public bool VrmDownloadPending { get; set; }
+    internal Task<AssetHandle<AibouModel>>? Avatar { get; private set; }
+
+    public void PreloadAvatar(string uri, bool generateTextureMips = true)
+    {
+        if (Avatar != null) return;
+        Content.RegisterImporter(new VrmAssetImporter { GenerateLods = false });
+        Avatar = Task.Run(async () =>
+        {
+            try
+            {
+                var handle = await Content.LoadModelAsync(uri);
+                if (!generateTextureMips && Content.TryGetModel(handle, out var model) && model != null)
+                {
+                    foreach (var materialHandle in model.Materials)
+                    {
+                        if (!Content.TryGetMaterial(materialHandle, out var material) || material == null) continue;
+                        foreach (var textureHandle in material.Textures.Values)
+                            if (Content.TryGetTexture(textureHandle, out var texture) && texture != null)
+                                texture.GenerateMips = false;
+                    }
+                }
+                return handle;
+            }
+            catch (Exception error)
+            {
+                Console.Error.WriteLine($"Avatar import failed: {error.Message}");
+                return default;
+            }
+        });
+    }
 
     public void SetCameraPreset(Vector3 target, float yaw, float pitch, float distance)
     {

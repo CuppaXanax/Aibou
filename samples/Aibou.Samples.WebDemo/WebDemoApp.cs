@@ -89,7 +89,7 @@ public static partial class WebDemoApp
             World = world,
             Physics = physics,
             Animation = animation,
-            VrmAssetUri = _memProvider.Contains(SeedSanMemoryUri) ? SeedSanMemoryUri : null
+            VrmDownloadPending = true
         };
         _runner = new ShowcaseRunner(ctx, initialSceneIndex: 0);
         return Task.CompletedTask;
@@ -98,12 +98,14 @@ public static partial class WebDemoApp
     [JSExport]
     public static Task RegisterVrmBytes(byte[] vrmBytes)
     {
-        if (vrmBytes is null || vrmBytes.Length == 0)
-            return Task.CompletedTask;
-
-        _memProvider.RegisterBytes(SeedSanMemoryUri, vrmBytes);
-        if (_runner is not null)
-            _runner.Context.VrmAssetUri = SeedSanMemoryUri;
+        if (_runner is null) return Task.CompletedTask;
+        if (vrmBytes.Length > 0)
+        {
+            _memProvider.RegisterBytes(SeedSanMemoryUri, vrmBytes);
+            // This single close-up model doesn't need CPU mip generation on its first WebGPU frame.
+            _runner.Context.PreloadAvatar(SeedSanMemoryUri, generateTextureMips: false);
+        }
+        _runner.Context.VrmDownloadPending = false;
         return Task.CompletedTask;
     }
 

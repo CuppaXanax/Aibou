@@ -19,6 +19,7 @@ public sealed class GltfAssetImporter : IAssetImporter
     private const uint ChunkBin = 0x004E4942;  // "BIN\0"
 
     private readonly IReadOnlyList<IGltfExtensionHandler> _extensionHandlers;
+    internal bool GenerateLods { get; set; } = true;
 
     /// <summary>Initializes a new <see cref="GltfAssetImporter"/> with no extension handlers.</summary>
     public GltfAssetImporter()
@@ -44,14 +45,24 @@ public sealed class GltfAssetImporter : IAssetImporter
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "StbImageSharp throws System.Exception on malformed embedded glTF images; skip gracefully.")]
     public async Task<AibouModelPackage> ImportModelAsync(string uri, Stream stream, CancellationToken cancellationToken = default)
     {
-        using var ms = new MemoryStream();
-        await stream.CopyToAsync(ms, cancellationToken).ConfigureAwait(false);
-        byte[] bytes = ms.ToArray();
+        cancellationToken.ThrowIfCancellationRequested();
+        ReadOnlyMemory<byte> bytes;
+        if (stream is MemoryStream memory && memory.TryGetBuffer(out var segment))
+        {
+            bytes = segment.AsMemory((int)memory.Position);
+            memory.Position = memory.Length;
+        }
+        else
+        {
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms, cancellationToken).ConfigureAwait(false);
+            bytes = ms.GetBuffer().AsMemory(0, (int)ms.Length);
+        }
 
         if (bytes.Length < 20)
             throw new InvalidDataException($"Asset '{uri}' is too small to be a valid GLB file.");
 
-        uint magic = BitConverter.ToUInt32(bytes, 0);
+        uint magic = BitConverter.ToUInt32(bytes.Span);
         if (magic != GlbMagic)
             throw new InvalidDataException($"Asset '{uri}' does not start with GLB magic header.");
 
@@ -61,13 +72,13 @@ public sealed class GltfAssetImporter : IAssetImporter
 
         while (pos + 8 <= bytes.Length)
         {
-            uint chunkLen = BitConverter.ToUInt32(bytes, pos);
-            uint chunkType = BitConverter.ToUInt32(bytes, pos + 4);
+            uint chunkLen = BitConverter.ToUInt32(bytes.Span[pos..]);
+            uint chunkType = BitConverter.ToUInt32(bytes.Span[(pos + 4)..]);
             pos += 8;
             if (pos + chunkLen > bytes.Length) break;
 
-            if (chunkType == ChunkJson) jsonBytes = bytes.AsMemory(pos, (int)chunkLen);
-            else if (chunkType == ChunkBin) binBytes = bytes.AsMemory(pos, (int)chunkLen);
+            if (chunkType == ChunkJson) jsonBytes = bytes.Slice(pos, (int)chunkLen);
+            else if (chunkType == ChunkBin) binBytes = bytes.Slice(pos, (int)chunkLen);
             pos += (int)chunkLen;
         }
 
@@ -426,7 +437,7 @@ public sealed class GltfAssetImporter : IAssetImporter
         };
     }
 
-    private static AibouMesh ParsePrimitive(string meshName, JsonElement root, JsonElement prim, ReadOnlySpan<byte> bin, bool normalizeVrm0)
+    private AibouMesh ParsePrimitive(string meshName, JsonElement root, JsonElement prim, ReadOnlySpan<byte> bin, bool normalizeVrm0)
     {
         var attrs = prim.GetProperty("attributes");
         Vector3[] positions = ReadVec3Array(root, attrs.GetProperty("POSITION").GetInt32(), bin);
@@ -505,7 +516,7 @@ public sealed class GltfAssetImporter : IAssetImporter
             }
         }
 
-        return GeometryPreprocessor.BuildLodsAndMeshlets(meshName, vertices, indices, morphs.ToArray());
+        return GeometryPreprocessor.BuildLodsAndMeshlets(meshName, vertices, indices, morphs.ToArray(), GenerateLods);
     }
 
     private static uint RemapJoint(uint localIndex, uint[] localToUnified) =>

@@ -421,6 +421,8 @@ Aibou.Content.Importers.PmxAssetImporter.Name.get -> string!
 Aibou.Content.Importers.PmxAssetImporter.PmxAssetImporter() -> void
 Aibou.Content.Importers.VrmAssetImporter
 Aibou.Content.Importers.VrmAssetImporter.CanImport(string! uri) -> bool
+Aibou.Content.Importers.VrmAssetImporter.GenerateLods.get -> bool
+Aibou.Content.Importers.VrmAssetImporter.GenerateLods.init -> void
 Aibou.Content.Importers.VrmAssetImporter.ImportModelAsync(string! uri, System.IO.Stream! stream, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Content.Importers.AibouModelPackage!>!
 Aibou.Content.Importers.VrmAssetImporter.Name.get -> string!
 Aibou.Content.Importers.VrmAssetImporter.VrmAssetImporter() -> void
