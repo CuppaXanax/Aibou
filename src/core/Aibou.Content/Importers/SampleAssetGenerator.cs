@@ -318,27 +318,8 @@ public static class SampleAssetGenerator
 
     private static byte[] PackGlb(string json, byte[] binData)
     {
-        byte[] jsonBytes = Encoding.UTF8.GetBytes(json);
-        int jsonPad = (4 - (jsonBytes.Length & 3)) & 3;
-        int binPad = (4 - (binData.Length & 3)) & 3;
-        int totalLen = 12 + 8 + jsonBytes.Length + jsonPad + 8 + binData.Length + binPad;
-
-        using var ms = new MemoryStream(totalLen);
-        using var bw = new BinaryWriter(ms);
-        bw.Write(0x46546C67u); // "glTF"
-        bw.Write(2u);          // version 2
-        bw.Write((uint)totalLen);
-
-        bw.Write((uint)(jsonBytes.Length + jsonPad));
-        bw.Write(0x4E4F534Au); // "JSON"
-        bw.Write(jsonBytes);
-        for (int i = 0; i < jsonPad; i++) bw.Write((byte)0x20);
-
-        bw.Write((uint)(binData.Length + binPad));
-        bw.Write(0x004E4942u); // "BIN\0"
-        bw.Write(binData);
-        for (int i = 0; i < binPad; i++) bw.Write((byte)0);
-
+        using var ms = new MemoryStream();
+        GlbContainer.Write(ms, Encoding.UTF8.GetBytes(json), binData);
         return ms.ToArray();
     }
 }

@@ -1,6 +1,7 @@
 using System.Numerics;
 using Aibou.Content;
 using Aibou.Content.Assets;
+using Aibou.Content.Exporters;
 using Aibou.Content.Importers;
 using Aibou.Content.Serialization;
 using Aibou.Core.Hosting;
@@ -12,6 +13,116 @@ namespace Aibou.UnitTests;
 
 public sealed class ContentTests
 {
+    [Fact]
+    public async Task ProceduralGlb_ReusesGeometryAndRoundTripsLodZeroAndPaint()
+    {
+        var vertices = new[] { Vector3.Zero, Vector3.UnitX, Vector3.UnitY }.Select(p => new AibouVertex
+        {
+            Position = p, Normal = Vector3.UnitZ, Tangent = new(1, 0, 0, -1),
+            TexCoord = new(p.X, p.Y), TexCoord1 = new(p.Y, p.X), Color = new(.125f, .5f, .75f, 1)
+        }).ToArray();
+        var mesh = new AibouMesh
+        {
+            Name = "Ear", Vertices = vertices, Indices = [2, 1, 0, 0, 1, 2],
+            Lods = [new() { LodIndex = 1, IndexCount = 3 }, new() { LodIndex = 0, IndexOffset = 3, IndexCount = 3 }]
+        };
+        var gold = new AibouMaterial
+        {
+            Name = "Brass", AlphaCutoff = .42f, DoubleSided = true,
+            Scalars = { [MaterialParameterNames.Metallic] = .54f },
+            Vectors = { [MaterialParameterNames.Emissive] = new(4, 2, 1, 0) }
+        };
+        var scene = new GltfSceneBuilder();
+        int head = scene.AddNode("Head \"雪\"");
+        scene.AddNode("Ear.L", mesh, gold, parent: head);
+        scene.AddNode("Ear.R", mesh, parent: head);
+        using var glb = new MemoryStream();
+        scene.WriteGlb(glb);
+        byte[] first = glb.ToArray();
+        using var text = new MemoryStream();
+        scene.WriteGltf(text);
+        var root = JsonNode.Parse(text.ToArray())!;
+        string uri = (string)root["buffers"]![0]!["uri"]!;
+        var payload = Convert.FromBase64String(uri[(uri.IndexOf(',') + 1)..]);
+        int jsonSize = BitConverter.ToInt32(first, 12);
+        Assert.Equal(0, jsonSize % 4);
+        Assert.Equal(first.Length, BitConverter.ToInt32(first, 8));
+        Assert.Equal(payload, first[(28 + jsonSize)..]);
+        Assert.Equal(3 * (12 + 12 + 16 + 8 + 8 + 16) + 12, payload.Length);
+        Assert.Equal(1f, (float)root["accessors"]![0]!["max"]![1]!);
+        glb.Position = 0;
+        var model = await new GltfAssetImporter().ImportModelAsync("ears.glb", glb);
+        Assert.Equal("Head \"雪\"", model.Nodes[0].Name);
+        Assert.Equal([0, 1], model.MeshMaterialIndices);
+        Assert.Equal(.54f, model.Materials[0].GetScalar(MaterialParameterNames.Metallic));
+        Assert.Equal(.42f, model.Materials[0].AlphaCutoff);
+        Assert.True(model.Materials[0].DoubleSided);
+        Assert.Equal(4, model.Materials[0].GetScalar(MaterialParameterNames.EmissiveStrength));
+        Assert.Equal(new Vector4(1, .5f, .25f, 0), model.Materials[0].GetVector(MaterialParameterNames.Emissive));
+        Assert.All(model.Meshes, imported =>
+        {
+            Assert.Equal(3u, imported.Lods[0].IndexCount);
+            Assert.Equal(new uint[] { 0, 1, 2 }, imported.Indices[..3]);
+            Assert.Equal(vertices[1].TexCoord1, imported.Vertices[1].TexCoord1);
+            Assert.Equal(vertices[1].Color, imported.Vertices[1].Color);
+            Assert.Equal(vertices[1].Tangent, imported.Vertices[1].Tangent);
+        });
+        using var second = new MemoryStream();
+        scene.WriteGlb(second);
+        Assert.Equal(first, second.ToArray());
+    }
+
+    [Fact]
+    public async Task ContentManager_InstancesSharedRigidPartsAtParentRelativePivots()
+    {
+        var mesh = new AibouMesh
+        {
+            Vertices = [new(), new() { Position = Vector3.UnitX }, new() { Position = Vector3.UnitY }],
+            Indices = [0, 1, 2]
+        };
+        var scene = new GltfSceneBuilder();
+        int parent = scene.AddNode("Root", localTransform: new(new(5, 6, 7), Quaternion.Identity, new(2, 3, 1)));
+        scene.AddNode("Left", mesh, localTransform: new(-Vector3.UnitX, Quaternion.Identity, Vector3.One), parent: parent);
+        scene.AddNode("Right", mesh, localTransform: new(Vector3.UnitX, Quaternion.Identity, Vector3.One), parent: parent);
+        using var stream = new MemoryStream();
+        scene.WriteGlb(stream);
+        using var host = AibouHostBuilder.Create().AddContentSystem()
+            .AddContentProvider(_ => new MemoryTestProvider(stream.ToArray())).Build();
+        host.Start();
+        var content = host.Services.GetRequiredService<IContentManager>();
+        var handle = await content.LoadModelAsync("mem://puppet.glb");
+        Assert.True(content.TryGetModel(handle, out var model));
+        Assert.Single(model!.Primitives);
+        Assert.Equal(3, model.Nodes.Length);
+        Assert.Equal(0, model.Nodes[2].ParentIndex);
+        Assert.Equal(0, model.Nodes[1].FirstPrimitive);
+        Assert.Equal(0, model.Nodes[2].FirstPrimitive);
+        Assert.Equal(new Vector3(3, 6, 7), model.Bounds.Min);
+        Assert.Equal(new Vector3(9, 9, 7), model.Bounds.Max);
+    }
+
+    [Fact]
+    public void ProceduralScene_RejectsInvalidAndUnsupportedInputsBeforeWriting()
+    {
+        var scene = new GltfSceneBuilder();
+        Assert.Throws<ArgumentOutOfRangeException>(() => scene.AddNode("Loop", parent: 0));
+        var mesh = new AibouMesh
+        {
+            Name = "Rim", Vertices = [new(), new() { Position = Vector3.UnitX }, new() { Position = Vector3.UnitY }],
+            Indices = [0, 1, 3]
+        };
+        scene.AddNode("Rim", mesh);
+        using var stream = new MemoryStream();
+        Assert.Contains("Rim", Assert.Throws<InvalidDataException>(() => scene.WriteGlb(stream)).Message);
+        mesh.Indices[2] = 2;
+        mesh.Vertices[0].Position.X = float.NaN;
+        Assert.Throws<InvalidDataException>(() => scene.WriteGltf(stream));
+        mesh.Vertices[0].Position.X = 0;
+        scene.AddNode("Ribbon", mesh, new AibouMaterial { ShaderTemplate = "Custom/Pattern" });
+        Assert.Throws<NotSupportedException>(() => scene.WriteGlb(stream));
+        Assert.Equal(0, stream.Length);
+    }
+
     [Fact]
     public void RegisterMaterial_CachesFallbackParametersBeforeRendering()
     {
@@ -366,7 +477,7 @@ public sealed class ContentTests
         Assert.True(content.LoadedModelCount < 2);
     }
 
-    private sealed class MemoryTestProvider : IContentProvider
+    private sealed class MemoryTestProvider(byte[]? glb = null) : IContentProvider
     {
         public string Name => "MemoryTest";
         public bool CanHandle(string uri) => uri.StartsWith("mem://", StringComparison.OrdinalIgnoreCase);
@@ -374,7 +485,7 @@ public sealed class ContentTests
         {
             byte[] bytes = uri.EndsWith(".vrm", StringComparison.OrdinalIgnoreCase)
                 ? SampleAssetGenerator.GenerateVrm1HumanoidAvatar()
-                : SampleAssetGenerator.GeneratePbrGltf2Glb();
+                : glb ?? SampleAssetGenerator.GeneratePbrGltf2Glb();
             return Task.FromResult<Stream>(new MemoryStream(bytes, writable: false));
         }
     }

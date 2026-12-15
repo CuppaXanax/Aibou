@@ -17,6 +17,8 @@ public sealed class AibouModel
     public AssetHandle<AibouMaterial>[] Materials { get; init; } = [];
     /// <summary>Gets or sets the primitives.</summary>
     public ModelPrimitiveBinding[] Primitives { get; init; } = [];
+    /// <summary>Gets the default rigid scene in parent-first order, or an empty array for flat or skinned assets.</summary>
+    public ModelNode[] Nodes { get; init; } = [];
     /// <summary>Gets or sets the bounds.</summary>
     public BoundingBox Bounds { get; init; }
     /// <summary>Gets or sets the skeleton.</summary>

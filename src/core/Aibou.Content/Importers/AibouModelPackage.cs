@@ -15,6 +15,41 @@ public sealed class AibouModelPackage
     public string Name { get; init; } = string.Empty;
     /// <summary>Gets the meshes.</summary>
     public List<AibouMesh> Meshes { get; } = [];
+    /// <summary>Gets the rigid scene in parent-first order. Node primitive ranges index <see cref="Meshes"/>.</summary>
+    public List<ModelNode> Nodes { get; } = [];
+
+    internal BoundingBox ComputeBounds()
+    {
+        BoundingBox result = BoundingBox.Empty;
+        if (Nodes.Count == 0)
+        {
+            foreach (var mesh in Meshes)
+            {
+                result.Encapsulate(mesh.Bounds.Min);
+                result.Encapsulate(mesh.Bounds.Max);
+            }
+            return result;
+        }
+
+        var world = new Matrix4x4[Nodes.Count];
+        for (int i = 0; i < Nodes.Count; ++i)
+        {
+            ModelNode node = Nodes[i];
+            world[i] = node.LocalTransform.ToMatrix();
+            if (node.ParentIndex >= 0) world[i] *= world[node.ParentIndex];
+            for (int j = 0; j < node.PrimitiveCount; ++j)
+            {
+                BoundingBox box = Meshes[node.FirstPrimitive + j].Bounds;
+                for (int corner = 0; corner < 8; ++corner)
+                {
+                    Vector3 p = new((corner & 1) == 0 ? box.Min.X : box.Max.X,
+                        (corner & 2) == 0 ? box.Min.Y : box.Max.Y, (corner & 4) == 0 ? box.Min.Z : box.Max.Z);
+                    result.Encapsulate(Vector3.Transform(p, world[i]));
+                }
+            }
+        }
+        return result;
+    }
     /// <summary>Gets the mesh material indices.</summary>
     public List<int> MeshMaterialIndices { get; } = [];
     /// <summary>Gets the materials.</summary>

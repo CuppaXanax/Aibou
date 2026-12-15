@@ -131,6 +131,8 @@ Aibou.Content.Assets.AibouModel.Meshes.get -> Aibou.Content.AssetHandle<Aibou.Co
 Aibou.Content.Assets.AibouModel.Meshes.init -> void
 Aibou.Content.Assets.AibouModel.Name.get -> string!
 Aibou.Content.Assets.AibouModel.Name.init -> void
+Aibou.Content.Assets.AibouModel.Nodes.get -> Aibou.Content.Assets.ModelNode[]!
+Aibou.Content.Assets.AibouModel.Nodes.init -> void
 Aibou.Content.Assets.AibouModel.Primitives.get -> Aibou.Content.Assets.ModelPrimitiveBinding[]!
 Aibou.Content.Assets.AibouModel.Primitives.init -> void
 Aibou.Content.Assets.AibouModel.Skeleton.get -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouSkeleton!>
@@ -247,6 +249,19 @@ Aibou.Content.Assets.MeshLod.MaxScreenSpaceError.init -> void
 Aibou.Content.Assets.MeshLod.Meshlets.get -> Aibou.Content.Assets.MeshletCluster[]!
 Aibou.Content.Assets.MeshLod.Meshlets.init -> void
 Aibou.Content.Assets.MeshLod.MeshLod() -> void
+Aibou.Content.Assets.ModelNode
+Aibou.Content.Assets.ModelNode.FirstPrimitive.get -> int
+Aibou.Content.Assets.ModelNode.FirstPrimitive.init -> void
+Aibou.Content.Assets.ModelNode.LocalTransform.get -> Aibou.Core.Math.Transform
+Aibou.Content.Assets.ModelNode.LocalTransform.init -> void
+Aibou.Content.Assets.ModelNode.ModelNode() -> void
+Aibou.Content.Assets.ModelNode.ModelNode(string! Name, int ParentIndex, Aibou.Core.Math.Transform LocalTransform, int FirstPrimitive, int PrimitiveCount) -> void
+Aibou.Content.Assets.ModelNode.Name.get -> string!
+Aibou.Content.Assets.ModelNode.Name.init -> void
+Aibou.Content.Assets.ModelNode.ParentIndex.get -> int
+Aibou.Content.Assets.ModelNode.ParentIndex.init -> void
+Aibou.Content.Assets.ModelNode.PrimitiveCount.get -> int
+Aibou.Content.Assets.ModelNode.PrimitiveCount.init -> void
 Aibou.Content.Assets.ModelPrimitiveBinding
 Aibou.Content.Assets.ModelPrimitiveBinding.Material.get -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!>
 Aibou.Content.Assets.ModelPrimitiveBinding.Material.init -> void
@@ -323,6 +338,11 @@ Aibou.Content.ContentSystemOptions.ContentRoot.set -> void
 Aibou.Content.ContentSystemOptions.ContentSystemOptions() -> void
 Aibou.Content.ContentSystemOptions.RetroTexturePolicy.get -> Aibou.Content.RetroTexturePolicy
 Aibou.Content.ContentSystemOptions.RetroTexturePolicy.set -> void
+Aibou.Content.Exporters.GltfSceneBuilder
+Aibou.Content.Exporters.GltfSceneBuilder.AddNode(string! name, Aibou.Content.Assets.AibouMesh? mesh = null, Aibou.Content.Assets.AibouMaterial? material = null, Aibou.Core.Math.Transform? localTransform = null, int parent = -1) -> int
+Aibou.Content.Exporters.GltfSceneBuilder.GltfSceneBuilder() -> void
+Aibou.Content.Exporters.GltfSceneBuilder.WriteGlb(System.IO.Stream! destination) -> void
+Aibou.Content.Exporters.GltfSceneBuilder.WriteGltf(System.IO.Stream! destination) -> void
 Aibou.Content.FileSystemContentProvider
 Aibou.Content.FileSystemContentProvider.CanHandle(string! uri) -> bool
 Aibou.Content.FileSystemContentProvider.FileSystemContentProvider(string? rootDirectory = null) -> void
@@ -376,6 +396,7 @@ Aibou.Content.Importers.AibouModelPackage.Meshes.get -> System.Collections.Gener
 Aibou.Content.Importers.AibouModelPackage.MeshMaterialIndices.get -> System.Collections.Generic.List<int>!
 Aibou.Content.Importers.AibouModelPackage.Name.get -> string!
 Aibou.Content.Importers.AibouModelPackage.Name.init -> void
+Aibou.Content.Importers.AibouModelPackage.Nodes.get -> System.Collections.Generic.List<Aibou.Content.Assets.ModelNode>!
 Aibou.Content.Importers.AibouModelPackage.Skeleton.get -> Aibou.Content.Assets.AibouSkeleton?
 Aibou.Content.Importers.AibouModelPackage.Skeleton.set -> void
 Aibou.Content.Importers.AibouModelPackage.Textures.get -> System.Collections.Generic.List<Aibou.Content.Assets.AibouTexture!>!

@@ -301,12 +301,9 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
 
         var meshHandles = new AssetHandle<AibouMesh>[pkg.Meshes.Count];
         var primitives = new ModelPrimitiveBinding[pkg.Meshes.Count];
-        var combinedBounds = Core.Math.BoundingBox.Empty;
         for (int i = 0; i < pkg.Meshes.Count; i++)
         {
             meshHandles[i] = RegisterMesh(pkg.Meshes[i]);
-            combinedBounds.Encapsulate(pkg.Meshes[i].Bounds.Min);
-            combinedBounds.Encapsulate(pkg.Meshes[i].Bounds.Max);
 
             int matIdx = i < pkg.MeshMaterialIndices.Count ? pkg.MeshMaterialIndices[i] : 0;
             if (matIdx < 0 || matIdx >= matHandles.Length) matIdx = 0;
@@ -337,7 +334,8 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
             Meshes = meshHandles,
             Materials = matHandles,
             Primitives = primitives,
-            Bounds = combinedBounds,
+            Nodes = pkg.Nodes.ToArray(),
+            Bounds = pkg.ComputeBounds(),
             Skeleton = skelHandle,
             Animations = animHandles,
             ExpressionMorphMap = new Dictionary<string, int>(pkg.ExpressionMorphMap, StringComparer.OrdinalIgnoreCase)
@@ -486,7 +484,6 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
             var meshHandles = new AssetHandle<AibouMesh>[pkg.Meshes.Count];
             var meshUpdates = new List<(uint MeshId, AibouMesh Mesh)>();
             var primitives = new ModelPrimitiveBinding[pkg.Meshes.Count];
-            var combinedBounds = Core.Math.BoundingBox.Empty;
             for (int i = 0; i < pkg.Meshes.Count; i++)
             {
                 if (i < existingModel.Meshes.Length && _meshes.ContainsKey(existingModel.Meshes[i].Id))
@@ -498,9 +495,6 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
                 {
                     meshHandles[i] = RegisterMesh(pkg.Meshes[i]);
                 }
-
-                combinedBounds.Encapsulate(pkg.Meshes[i].Bounds.Min);
-                combinedBounds.Encapsulate(pkg.Meshes[i].Bounds.Max);
 
                 int matIdx = i < pkg.MeshMaterialIndices.Count ? pkg.MeshMaterialIndices[i] : 0;
                 if (matIdx < 0 || matIdx >= matHandles.Length) matIdx = 0;
@@ -514,7 +508,8 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
                 Meshes = meshHandles,
                 Materials = matHandles,
                 Primitives = primitives,
-                Bounds = combinedBounds,
+                Nodes = pkg.Nodes.ToArray(),
+                Bounds = pkg.ComputeBounds(),
                 Skeleton = existingModel.Skeleton,
                 Animations = existingModel.Animations,
                 ExpressionMorphMap = new Dictionary<string, int>(pkg.ExpressionMorphMap, StringComparer.OrdinalIgnoreCase)

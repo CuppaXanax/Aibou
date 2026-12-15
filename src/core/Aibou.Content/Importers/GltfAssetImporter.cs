@@ -243,6 +243,9 @@ public sealed class GltfAssetImporter : IAssetImporter
             }
         }
 
+        if (pkg.Skeleton is null && !rotateRoot180Y && pkg.Meshes.Count != 0)
+            ReadRigidScene(root, pkg);
+
         // 5. Parse Animations (skeletal TRS + morph weights)
         if (root.TryGetProperty("animations", out var animsEl))
         {
@@ -253,6 +256,71 @@ public sealed class GltfAssetImporter : IAssetImporter
         }
 
         return pkg;
+    }
+
+    private static void ReadRigidScene(JsonElement root, AibouModelPackage package)
+    {
+        if (!root.TryGetProperty("scenes", out var scenes) || scenes.GetArrayLength() == 0 ||
+            !root.TryGetProperty("nodes", out var nodes)) return;
+        int scene = root.TryGetProperty("scene", out var selected) ? selected.GetInt32() : 0;
+        if ((uint)scene >= (uint)scenes.GetArrayLength()) throw new InvalidDataException("Invalid default scene index.");
+        if (!scenes[scene].TryGetProperty("nodes", out var roots)) return;
+
+        // Each glTF mesh maps to one or more consecutive primitive definitions in the package.
+        JsonElement meshes = root.GetProperty("meshes");
+        var offsets = new int[meshes.GetArrayLength() + 1];
+        for (int i = 0; i < offsets.Length - 1; ++i)
+            offsets[i + 1] = offsets[i] + meshes[i].GetProperty("primitives").GetArrayLength();
+
+        var pending = new Queue<(int Index, int Parent)>();
+        var visited = new bool[nodes.GetArrayLength()];
+        foreach (var index in roots.EnumerateArray()) pending.Enqueue((index.GetInt32(), -1));
+        while (pending.TryDequeue(out var entry))
+        {
+            if ((uint)entry.Index >= (uint)visited.Length || visited[entry.Index])
+                throw new InvalidDataException($"Missing or repeated rigid node {entry.Index}.");
+            visited[entry.Index] = true;
+            JsonElement node = nodes[entry.Index];
+            string name = node.TryGetProperty("name", out var label) ? label.GetString() ?? string.Empty : $"Node_{entry.Index}";
+            int first = -1, count = 0;
+            if (node.TryGetProperty("mesh", out var reference))
+            {
+                int mesh = reference.GetInt32();
+                if ((uint)mesh >= (uint)meshes.GetArrayLength())
+                    throw new InvalidDataException($"Node '{name}' references missing mesh {mesh}.");
+                first = offsets[mesh];
+                count = offsets[mesh + 1] - first;
+            }
+            int parent = package.Nodes.Count;
+            package.Nodes.Add(new ModelNode(name, entry.Parent, ReadLocalTransform(node, name), first, count));
+            if (node.TryGetProperty("children", out var children))
+                foreach (var child in children.EnumerateArray()) pending.Enqueue((child.GetInt32(), parent));
+        }
+        if (!package.Nodes.Exists(static node => node.PrimitiveCount > 0)) package.Nodes.Clear();
+    }
+
+    private static Transform ReadLocalTransform(JsonElement node, string name)
+    {
+        Vector3 t = Vector3.Zero;
+        Quaternion r = Quaternion.Identity;
+        Vector3 s = Vector3.One;
+        if (node.TryGetProperty("translation", out var te) && te.GetArrayLength() == 3)
+            t = new Vector3(te[0].GetSingle(), te[1].GetSingle(), te[2].GetSingle());
+        if (node.TryGetProperty("rotation", out var re) && re.GetArrayLength() == 4)
+            r = new Quaternion(re[0].GetSingle(), re[1].GetSingle(), re[2].GetSingle(), re[3].GetSingle());
+        if (node.TryGetProperty("scale", out var se) && se.GetArrayLength() == 3)
+            s = new Vector3(se[0].GetSingle(), se[1].GetSingle(), se[2].GetSingle());
+        if (node.TryGetProperty("matrix", out var m) && m.GetArrayLength() == 16)
+        {
+            Matrix4x4 matrix = new(
+                m[0].GetSingle(), m[1].GetSingle(), m[2].GetSingle(), m[3].GetSingle(),
+                m[4].GetSingle(), m[5].GetSingle(), m[6].GetSingle(), m[7].GetSingle(),
+                m[8].GetSingle(), m[9].GetSingle(), m[10].GetSingle(), m[11].GetSingle(),
+                m[12].GetSingle(), m[13].GetSingle(), m[14].GetSingle(), m[15].GetSingle());
+            if (!Matrix4x4.Decompose(matrix, out s, out r, out t))
+                throw new InvalidDataException($"Node '{name}' has a non-decomposable transform.");
+        }
+        return new Transform(t, r, s);
     }
 
     private static AibouMaterial ParseMaterial(JsonElement mat, Dictionary<int, int> textureIndexToPkgIndex, out Dictionary<string, int> materialTextures)
@@ -515,29 +583,11 @@ public sealed class GltfAssetImporter : IAssetImporter
             var node = nodesEl[nodeIdx];
             string jName = node.TryGetProperty("name", out var jn) ? jn.GetString() ?? $"Joint_{i}" : $"Joint_{i}";
 
-            Vector3 t = Vector3.Zero;
-            Quaternion r = Quaternion.Identity;
-            Vector3 s = Vector3.One;
-            if (node.TryGetProperty("translation", out var te) && te.GetArrayLength() == 3)
-                t = new Vector3(te[0].GetSingle(), te[1].GetSingle(), te[2].GetSingle());
-            if (node.TryGetProperty("rotation", out var re) && re.GetArrayLength() == 4)
-                r = new Quaternion(re[0].GetSingle(), re[1].GetSingle(), re[2].GetSingle(), re[3].GetSingle());
-            if (node.TryGetProperty("scale", out var se) && se.GetArrayLength() == 3)
-                s = new Vector3(se[0].GetSingle(), se[1].GetSingle(), se[2].GetSingle());
-            if (node.TryGetProperty("matrix", out var matrixEl) && matrixEl.GetArrayLength() == 16)
-            {
-                Matrix4x4 matrix = new(
-                    matrixEl[0].GetSingle(), matrixEl[1].GetSingle(), matrixEl[2].GetSingle(), matrixEl[3].GetSingle(),
-                    matrixEl[4].GetSingle(), matrixEl[5].GetSingle(), matrixEl[6].GetSingle(), matrixEl[7].GetSingle(),
-                    matrixEl[8].GetSingle(), matrixEl[9].GetSingle(), matrixEl[10].GetSingle(), matrixEl[11].GetSingle(),
-                    matrixEl[12].GetSingle(), matrixEl[13].GetSingle(), matrixEl[14].GetSingle(), matrixEl[15].GetSingle());
-                if (!Matrix4x4.Decompose(matrix, out s, out r, out t))
-                    throw new InvalidDataException($"Joint '{jName}' has a non-decomposable transform.");
-            }
+            Transform local = ReadLocalTransform(node, jName);
             if (normalizeVrm0)
             {
-                t = RotateYHalfTurn(t);
-                r = RotateYHalfTurn(r);
+                local.Position = RotateYHalfTurn(local.Position);
+                local.Rotation = RotateYHalfTurn(local.Rotation);
             }
 
             int parentJoint = parentOfNode.TryGetValue(nodeIdx, out int pNode) && nodeToJointIndex.TryGetValue(pNode, out int pj)
@@ -551,7 +601,7 @@ public sealed class GltfAssetImporter : IAssetImporter
                 ParentIndex = parentJoint,
                 PrimaryJointIndex = nodeToJointIndex[nodeIdx] == i ? -1 : nodeToJointIndex[nodeIdx],
                 InverseBindMatrix = inverseBindMatrices[i],
-                RestLocalTransform = new Transform(t, r, s),
+                RestLocalTransform = local,
                 HumanoidBoneName = humanoidName
             };
         }

@@ -11,7 +11,7 @@ Aibou is a general-purpose, managed-first game engine written in modern C# and .
 | `src/graphics/Aibou.Rhi` | Backend-independent Rendering Hardware Interface contracts (explicit barriers, Graphics/Compute/Transfer queues, bindless descriptor indices, indirect execution, RT/MeshShader capability tiers). |
 | `src/graphics/Aibou.Rhi.D3D12` | Direct3D 12 backend (`TerraFX.Interop.Windows` + `DxcShaderCompiler`) with hardware adapter selection, software fallback, GPU timestamp queries, and bindless SRV heap. |
 | `src/graphics/Aibou.Rendering` | Extensible zero-alloc `RenderGraph` with automatic barrier synthesis, PBR + VRM 1.0 MToon shading, shadows, motion vectors, ACES HDR post-processing, and conventional LOD selection. |
-| `src/core/Aibou.Content` | Decoupled asset & content pipeline: typed `AssetHandle<T>`, async loading, LRU eviction, `.aiboubin` binary codec, LOD + meshlet preprocessing, and Native AOT-safe glTF 2.0 + VRM 1.0 importers. |
+| `src/core/Aibou.Content` | Decoupled asset & content pipeline: typed `AssetHandle<T>`, async loading, LRU eviction, `.aiboubin` binary codec, LOD + meshlet preprocessing, rigid GLB/glTF baking, and Native AOT-safe glTF 2.0 + VRM 1.0 importers. |
 | `src/animation/Aibou.Animation` | Independent skeletal & morph-target animation subsystem (zero renderer dependency) exposing double-buffered prev/curr poses via `IDeformationProvider`. |
 | `src/world/Aibou.World` | Optional World subsystem with generational `EntityId`, contiguous `TransformStorage`, unmanaged sparse-set `ComponentTable<T>`, phase-scheduled `IWorldSystem`, and `Actor` facade. |
 | `samples/Aibou.Samples.ReferenceApp` | Managed C# reference application (headless benchmark + live interactive Direct3D 12 Win32 window rendering VRM 1.0 avatars). |
@@ -65,3 +65,39 @@ dotnet run --project benchmarks\Aibou.Benchmarks -c Release -- --eve-fleet --tra
 fleet scenario. D3D12 pass timestamps arrive after its three-frame query latency;
 WebGPU reports an empty GPU pass span because its bridge does not expose timestamp
 queries. CPU pass timing and upload counters remain available on WebGPU.
+
+## Bake procedural parts without a renderer
+
+Keep the C# recipe as the source. Pass ordinary `AibouMesh` and `AibouMaterial`
+objects to `Aibou.Content.Exporters.GltfSceneBuilder` **before** registering
+runtime handles. Place a pivot at a joint and offset the child geometry from it:
+
+```csharp
+var scene = new GltfSceneBuilder();
+int pivot = scene.AddNode("Hinge");
+scene.AddNode("Door", panelMesh, brass,
+    new Aibou.Core.Math.Transform(Vector3.UnitX, Quaternion.Identity, Vector3.One), pivot);
+using var output = File.Create("door.glb");
+scene.WriteGlb(output);
+```
+
+Reusing a mesh object shares vertex/index data, even across different paints.
+Supply CCW triangles, local transforms and untextured metallic-roughness materials.
+Normals and tangents can be omitted for the entire mesh. `WriteGlb` exports LOD 0,
+not the concatenated simplification levels. `WriteGltf` writes inspectable JSON
+with embedded bytes for external tools; Aibou's importer accepts **binary GLB**.
+Neither path exports textures, shader graphs, skins, morphs or animation. Provide
+an explicit portable paint and a rigid pose. A `.vrm` file requires more than a
+mesh: humanoid bone mapping, skinning and avatar metadata are separate concerns.
+
+On GLB load, use `AibouModel.Nodes` for rigid instances. In parent-first order,
+compute `world[i] = node.LocalTransform.ToMatrix() * parentWorld` (identity for a root).
+Draw `node.PrimitiveCount` bindings from `model.Primitives` starting at
+`node.FirstPrimitive` using that matrix. An empty node array retains the flat
+primitive path. Nodes are instances, so multiple nodes can use the same binding.
+
+Try the [Bellhop puppet recipe](demos/Bellhop/Puppet.cs) without starting the game:
+
+```powershell
+dotnet run -c Release --project demos\Bellhop\Bellhop.csproj -- --bake-pip demos\Bellhop\bin\Pip.glb
+```
