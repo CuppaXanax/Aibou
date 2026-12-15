@@ -16,7 +16,7 @@ Aibou is a general-purpose, managed-first game engine written in modern C# and .
 | `src/world/Aibou.World` | Optional World subsystem with generational `EntityId`, contiguous `TransformStorage`, unmanaged sparse-set `ComponentTable<T>`, phase-scheduled `IWorldSystem`, and `Actor` facade. |
 | `samples/Aibou.Samples.ReferenceApp` | Managed C# reference application (headless benchmark + live interactive Direct3D 12 Win32 window rendering VRM 1.0 avatars). |
 | `tests/Aibou.Tests` | xUnit test suite with `coverlet.collector` coverage, 0-byte steady-state allocation regression tests, and a 100,000-entity simulation benchmark. |
-| `benchmarks/Aibou.Benchmarks` | `BenchmarkDotNet` micro- and macro-benchmark suite (`LinearArena`, `UnmanagedPool<T>`, 100k-entity `World` tick). |
+| `tests/Aibou.Benchmarks` | `BenchmarkDotNet` micro- and macro-benchmark suite (`LinearArena`, `UnmanagedPool<T>`, 100k-entity `World` tick). |
 
 ## Architecture & Evaluation Deliverables
 
@@ -57,8 +57,8 @@ dotnet run --project samples\Aibou.Samples.ReferenceApp -c Release -- --window -
 
 # Profile CPU/GPU render passes, uploads, draw calls, barriers, and GC counters.
 # Open the generated Chrome Trace JSON in https://ui.perfetto.dev.
-dotnet run --project benchmarks\Aibou.Benchmarks -c Release -- --anime-crowd --trace crowd.json
-dotnet run --project benchmarks\Aibou.Benchmarks -c Release -- --eve-fleet --trace fleet.json
+dotnet run --project tests\Aibou.Benchmarks -c Release -- --anime-crowd --trace crowd.json
+dotnet run --project tests\Aibou.Benchmarks -c Release -- --eve-fleet --trace fleet.json
 ```
 
 `--trace` records the 60 measured frames of the 25-character crowd or 50,000-ship

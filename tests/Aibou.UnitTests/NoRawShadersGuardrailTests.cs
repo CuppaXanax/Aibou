@@ -12,7 +12,7 @@ namespace Aibou.UnitTests;
 /// </summary>
 public sealed partial class NoRawShadersGuardrailTests
 {
-    private static readonly string[] ScannedRoots = ["src", "samples", "benchmarks"];
+    private static readonly string[] ScannedRoots = ["src", "samples", "demos", "tests/Aibou.Benchmarks"];
 
     private static readonly string[] BannedExtensions = [".hlsl", ".hlsli", ".wgsl", ".wgsli", ".glsl", ".slang", ".fx", ".metal"];
 
@@ -106,7 +106,7 @@ public sealed partial class NoRawShadersGuardrailTests
         Assert.False(IsExempt("tools/Aibou.Shaders.GeneratorExtras/Foo.cs"));
         Assert.False(IsExempt("src/graphics/Aibou.Rendering/Shaders/Graph/ShaderGraph.cs"));
         Assert.False(IsExempt("samples/Aibou.Samples.ReferenceApp/Program.cs"));
-        Assert.False(IsExempt("benchmarks/Aibou.Benchmarks/Program.cs"));
+        Assert.False(IsExempt("tests/Aibou.Benchmarks/Program.cs"));
     }
 
     [Fact]
