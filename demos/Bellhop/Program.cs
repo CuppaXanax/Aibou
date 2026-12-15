@@ -1,0 +1,202 @@
+using System.Diagnostics;
+using System.Numerics;
+using Aibou.Audio;
+using Aibou.Audio.Windows;
+using Aibou.Content;
+using Aibou.Core.Hosting;
+using Aibou.Drawing.Software;
+using Aibou.Input;
+using Aibou.Platform;
+using Aibou.Platform.Windows;
+using Aibou.Rendering;
+using Aibou.Rendering.Passes;
+using Aibou.Rhi;
+using Aibou.Rhi.D3D12;
+using Aibou.Surfaces;
+using static Aibou.Input.InputBinding;
+
+[assembly: System.Runtime.Versioning.SupportedOSPlatform("windows10.0")]
+
+namespace Bellhop;
+
+static class Program
+{
+    static void Main(string[] args)
+    {
+        if (args is ["--bake-pip", var path])
+        {
+            Puppet.Bake(path);
+            return;
+        }
+        if (args.Contains("--bake-pip"))
+            throw new ArgumentException("Usage: --bake-pip <output.glb|output.gltf>");
+        if (args.Contains("--rehearse"))
+        {
+            Rehearsal.Verify();
+            return;
+        }
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10))
+            throw new PlatformNotSupportedException("Bellhop needs Windows 10 or later with Direct3D 12.");
+        bool smoke = args.Contains("--smoke");
+        bool windowed = !smoke || args.Contains("--window");
+        const uint width = 1280, height = 720;
+        var builder = AibouHostBuilder.Create();
+        if (windowed)
+            builder.UseWindowsPlatform(o =>
+            {
+                o.Title = "BELLHOP!  •  The Last Wake-Up Call     |     Hotel Hush";
+                o.Width = width;
+                o.Height = height;
+                o.Resizable = false;
+            });
+        using var host = builder
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = width;
+                o.InitialHeight = height;
+                if (args.Contains("--software")) o.AdapterPreference = RhiAdapterPreference.Software;
+            })
+            .UseWindowsAudio(48)
+            .UseSoftwareDrawing()
+            .AddContentSystem(o => o.ContentRoot = AppContext.BaseDirectory)
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = width;
+                o.Height = height;
+                o.EnableTemporalJitter = false;
+                o.EnableSky = false;
+                o.EnableProbeGi = false;
+                o.EnableSsao = false;
+                o.EnableClusteredLighting = true;
+                o.MaxShadowedSpotLights = 0;
+                o.ShadowDistance = 43;
+                o.EnableBloom = true;
+                o.EnableFxaa = true;
+                o.EnableScreenSpaceOutlines = true;
+            })
+            .AddUiOverlay()
+            .Build();
+        host.Start();
+        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        var platform = host.Services.GetService<IPlatformSubsystem>();
+        if (platform != null)
+            rhi.ConfigureSwapChain(platform.Window.NativeHandle, platform.Window.Width, platform.Window.Height);
+        var stage = new Hotel(renderer, host.Services.GetRequiredService<ContentManager>());
+        var ui = host.Services.GetRequiredService<UiOverlayPass>();
+        var surfaces = host.Services.GetRequiredService<IDrawingSurfaceFactory>();
+        using var bill = new Playbill(ui, rhi, surfaces);
+        var orchestra = new Orchestra(host.Services.GetRequiredService<IAudioDevice>());
+        var game = new Shift { Play = orchestra.Play };
+        var keys = new Controls();
+        Console.WriteLine($"Hotel Hush | {rhi.BackendName} on {rhi.Capabilities.AdapterName} | " +
+            $"Audio endpoint: {host.Services.GetRequiredService<XAudio2AudioDevice>().HasAudioEndpoint}");
+
+        void Frame(float dt, bool mute)
+        {
+            orchestra.Update(game, mute);
+            stage.Draw(game, dt);
+            bill.Draw(game, keys.Pad, renderer.Options.Width);
+            host.Tick(dt);
+        }
+
+        try
+        {
+            if (smoke)
+            {
+                int frames = 0;
+                Frame(1f / 60, true);
+                void CheckImage()
+                {
+                    if (windowed) return;
+                    rhi.WaitIdle();
+                    byte[] image = new byte[width * height * 4];
+                    if (!rhi.TryReadbackTexture2D(rhi.GetBackBufferTexture(), image, out uint w, out uint h) ||
+                        w != width || h != height || image.Distinct().Count() < 32)
+                        throw new InvalidOperationException("Missing or flat D3D12 image.");
+                }
+                CheckImage();
+                Rehearsal.Run(game, true, () =>
+                {
+                    Frame(.05f, false);
+                    frames++;
+                    if (ui.QuadsDrawnLastFrame == 0 || renderer.DrawCallsLastFrame == 0 || renderer.DrawsDroppedLastFrame > 0)
+                        throw new InvalidOperationException("Missing stage or HUD.");
+                    if (game.Locked && game.Note == 0) CheckImage();
+                });
+                CheckImage();
+                Console.WriteLine($"D3D12 smoke passed, {frames + 1} frames. Final draws: {renderer.DrawCallsLastFrame} + {ui.QuadsDrawnLastFrame} UI quads.");
+                return;
+            }
+            var clock = Stopwatch.StartNew();
+            double last = 0;
+            while (!platform!.Window.IsClosing)
+            {
+                double now = clock.Elapsed.TotalSeconds;
+                float dt = (float)Math.Clamp(now - last, .0001, .05);
+                last = now;
+                if (platform.Window.TryConsumeResize(out uint w, out uint h) && w > 0 && h > 0)
+                    renderer.Resize(w, h);
+                var source = platform.Input;
+                if (source.WasKeyPressed(KeyCode.Escape) ||
+                    source.GetGamepad().IsPressed(GamepadButtons.Back | GamepadButtons.Start)) break;
+                var orders = keys.Read(source, renderer.Scene.Camera, game.Player, dt);
+                if (!platform.Window.HasFocus)
+                {
+                    if (game.Playing) game.Paused = true;
+                    orders = default;
+                }
+                bool toggleSound = source.WasKeyPressed(KeyCode.M) || game.Playing && keys.Pad && orders.Alternate;
+                game.Step(dt, orders);
+                Frame(dt, toggleSound);
+            }
+        }
+        finally { rhi.WaitIdle(); }
+    }
+}
+
+sealed class Controls
+{
+    readonly InputManager input = new();
+    readonly InputActionId move, aim, toss, jump, dash, accept, alternate, pause, restart;
+    public bool Pad => input.ActiveDeviceKind == InputDeviceKind.Gamepad;
+
+    public Controls()
+    {
+        var map = input.CreateActionMap("Lobby");
+        move = map.AddAxis2D("Walk", FromComposite2D(KeyCode.W, KeyCode.S, KeyCode.A, KeyCode.D),
+            FromComposite2D(KeyCode.Up, KeyCode.Down, KeyCode.Left, KeyCode.Right), FromGamepadLeftStick(.035f));
+        aim = map.AddAxis2D("Aim", FromGamepadRightStick(.065f));
+        toss = map.AddButton("Toss", FromMouseButton(MouseButton.Left), FromKey(KeyCode.J),
+            FromGamepadButton(GamepadButtons.X), FromGamepadTrigger(left: false, threshold: .25f));
+        jump = map.AddButton("Hop", FromKey(KeyCode.Space), FromGamepadButton(GamepadButtons.A));
+        dash = map.AddButton("Dash", FromMouseButton(MouseButton.Right), FromKey(KeyCode.Shift),
+            FromGamepadButton(GamepadButtons.B), FromGamepadButton(GamepadButtons.RightShoulder));
+        accept = map.AddButton("Check in", FromKey(KeyCode.Enter), FromGamepadButton(GamepadButtons.A));
+        alternate = map.AddButton("Charge", FromKey(KeyCode.F), FromGamepadButton(GamepadButtons.Y));
+        pause = map.AddButton("Pause", FromKey(KeyCode.P), FromGamepadButton(GamepadButtons.Start));
+        restart = map.AddButton("Restart", FromKey(KeyCode.R), FromGamepadButton(GamepadButtons.Back));
+        input.PushContext("Lobby");
+    }
+
+    public Orders Read(IInputState source, CameraState camera, Vector2 player, float dt)
+    {
+        input.Update(source, dt);
+        Vector2 ground = new(1, -1);
+        Vector2 pointing = input.GetAxis2D(aim) * ground;
+        if (!Pad && !source.IsKeyDown(KeyCode.J) && Matrix4x4.Invert(camera.UnjitteredViewProjectionMatrix, out var inv))
+        {
+            var cursor = source.MousePosition / new Vector2(camera.ViewportWidth, camera.ViewportHeight);
+            Vector4 p = Vector4.Transform(new Vector4(cursor * new Vector2(2, -2) + new Vector2(-1, 1), .5f, 1), inv);
+            Vector3 ray = new Vector3(p.X, p.Y, p.Z) / p.W - camera.Position;
+            if (ray.Y < 0)
+            {
+                var hit = camera.Position + ray * ((.95f - camera.Position.Y) / ray.Y);
+                pointing = new Vector2(hit.X, hit.Z) - player;
+            }
+        }
+        return new(input.GetAxis2D(move) * ground, pointing, input.IsDown(toss), input.WasPressed(toss),
+            input.WasPressed(jump), input.WasPressed(dash), input.WasPressed(accept), input.WasPressed(alternate),
+            input.WasPressed(pause), input.WasPressed(restart));
+    }
+}

@@ -303,6 +303,7 @@ Aibou.Drawing.IDrawingCanvas.StrokeRoundedRect(Aibou.Drawing.DrawingRoundedRect 
 Aibou.Drawing.IDrawingCanvas.Transform(System.Numerics.Matrix3x2 transform) -> void
 Aibou.Drawing.IDrawingCanvas.Translate(float x, float y) -> void
 Aibou.Drawing.IDrawingDevice
+Aibou.Drawing.IDrawingDevice.BeginDraw(Aibou.Drawing.IDrawingTarget! target) -> Aibou.Drawing.IDrawingCanvas!
 Aibou.Drawing.IDrawingDevice.CreateTarget(int width, int height, Aibou.Drawing.DrawingPixelFormat format = Aibou.Drawing.DrawingPixelFormat.Rgba8Unorm, Aibou.Drawing.DrawingAlphaMode alphaMode = Aibou.Drawing.DrawingAlphaMode.Premultiplied) -> Aibou.Drawing.IDrawingTarget!
 Aibou.Drawing.IDrawingDevice.CreateImage(int width, int height, Aibou.Drawing.DrawingPixelFormat format, Aibou.Drawing.DrawingAlphaMode alphaMode, System.ReadOnlySpan<byte> pixels = default(System.ReadOnlySpan<byte>), int rowStrideBytes = 0) -> Aibou.Drawing.IDrawingImage!
 Aibou.Drawing.IDrawingFontFace

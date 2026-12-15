@@ -1,4 +1,11 @@
 #nullable enable
+Aibou.Surfaces.IDrawingSurface
+Aibou.Surfaces.IDrawingSurface.Invalidate() -> void
+Aibou.Surfaces.IDrawingSurface.NeedsRedraw.get -> bool
+Aibou.Surfaces.IDrawingSurface.Render(Aibou.Drawing.DrawingDisplayList! displayList) -> bool
+Aibou.Surfaces.IDrawingSurface.Render(System.Action<Aibou.Drawing.IDrawingCanvas!>! draw) -> bool
+Aibou.Surfaces.IDrawingSurfaceFactory
+Aibou.Surfaces.IDrawingSurfaceFactory.CreateSurface(Aibou.Surfaces.SurfaceId id, string! name, int width, int height) -> Aibou.Surfaces.IDrawingSurface!
 Aibou.Surfaces.ISurface
 Aibou.Surfaces.ISurface.AlphaMode.get -> Aibou.Surfaces.SurfaceAlphaMode
 Aibou.Surfaces.ISurface.ConsumeDirtyRect() -> Aibou.Surfaces.SurfaceDirtyRect

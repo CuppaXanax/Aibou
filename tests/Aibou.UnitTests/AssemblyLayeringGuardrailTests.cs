@@ -72,7 +72,7 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.Plugin.Box2D"] = ["Aibou.Core", "Aibou.Physics", "Aibou.World", "Box2D.NET"],
         ["Aibou.Plugin.DotRecast"] = ["Aibou.Core", "Aibou.Navigation", "DotRecast.Detour", "DotRecast.Detour.Crowd", "DotRecast.Recast"],
         ["Aibou.Plugin.Jolt"] = ["Aibou.Core", "Aibou.Physics", "Aibou.World", "JoltPhysicsSharp"],
-        ["Aibou.Surfaces"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.Input", "Aibou.Platform"],
+        ["Aibou.Surfaces"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.Drawing", "Aibou.Input", "Aibou.Platform"],
         ["Aibou.UI"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.Input", "Aibou.Platform", "Aibou.Surfaces", "R3"],
         ["Aibou.Development"] = ["Aibou.Content", "Aibou.Core"],
         ["Aibou.GameTest"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.Input", "Aibou.Platform"],

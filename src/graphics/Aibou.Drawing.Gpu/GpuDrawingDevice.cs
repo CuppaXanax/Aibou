@@ -138,6 +138,8 @@ public sealed class GpuDrawingDevice : IDrawingDevice
         return new GpuDrawingCanvas(this, gpuTarget, Device.AcquireCommandList(RhiQueueType.Graphics), true);
     }
 
+    IDrawingCanvas IDrawingDevice.BeginDraw(IDrawingTarget target) => BeginDraw(target);
+
     /// <summary>Begins drawing into a caller-owned command list without submitting it.</summary>
     public GpuDrawingCanvas BeginDraw(IDrawingTarget target, IRhiCommandList externalCommandList)
     {

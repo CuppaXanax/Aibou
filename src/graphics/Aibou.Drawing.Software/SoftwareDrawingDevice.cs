@@ -51,6 +51,8 @@ public sealed class SoftwareDrawingDevice : IDrawingDevice
         return new SoftwareDrawingCanvas(softwareTarget, this);
     }
 
+    IDrawingCanvas IDrawingDevice.BeginDraw(IDrawingTarget target) => BeginDraw(target);
+
     internal byte[] Rent(int minimumLength)
     {
         int bestIndex = -1;

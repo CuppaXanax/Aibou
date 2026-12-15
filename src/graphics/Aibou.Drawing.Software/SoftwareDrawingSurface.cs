@@ -3,7 +3,7 @@ using Aibou.Surfaces;
 namespace Aibou.Drawing.Software;
 
 /// <summary>A CPU-backed surface that renders directly into its premultiplied pixel buffer.</summary>
-public sealed class SoftwareDrawingSurface : PixelSurface, IDisposable
+public sealed class SoftwareDrawingSurface : PixelSurface, IDrawingSurface
 {
     private readonly SoftwareDrawingDevice _device;
     private bool _needsRedraw = true;

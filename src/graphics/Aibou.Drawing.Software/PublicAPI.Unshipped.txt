@@ -1,5 +1,10 @@
 #nullable enable
 Aibou.Drawing.Software.SoftwareDrawingDevice
+Aibou.Drawing.Software.SoftwareDrawingHostExtensions
+static Aibou.Drawing.Software.SoftwareDrawingHostExtensions.UseSoftwareDrawing(this Aibou.Core.Hosting.AibouHostBuilder! builder) -> Aibou.Core.Hosting.AibouHostBuilder!
+Aibou.Drawing.Software.SoftwareDrawingSurfaceFactory
+Aibou.Drawing.Software.SoftwareDrawingSurfaceFactory.CreateSurface(Aibou.Surfaces.SurfaceId id, string! name, int width, int height) -> Aibou.Surfaces.IDrawingSurface!
+Aibou.Drawing.Software.SoftwareDrawingSurfaceFactory.SoftwareDrawingSurfaceFactory(Aibou.Drawing.Software.SoftwareDrawingDevice! device) -> void
 Aibou.Drawing.Software.SoftwareDrawingDevice.SoftwareDrawingDevice() -> void
 Aibou.Drawing.Software.SoftwareDrawingDevice.BeginDraw(Aibou.Drawing.IDrawingTarget! target) -> Aibou.Drawing.Software.SoftwareDrawingCanvas!
 Aibou.Drawing.Software.SoftwareDrawingDevice.CreateImage(int width, int height, Aibou.Drawing.DrawingPixelFormat format, Aibou.Drawing.DrawingAlphaMode alphaMode, System.ReadOnlySpan<byte> pixels = default(System.ReadOnlySpan<byte>), int rowStrideBytes = 0) -> Aibou.Drawing.IDrawingImage!

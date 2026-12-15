@@ -3,7 +3,7 @@ using Aibou.Surfaces;
 namespace Aibou.Drawing.Gpu;
 
 /// <summary>A GPU-backed surface rendered directly to a texture without allocating or reading back CPU pixels.</summary>
-public sealed class GpuDrawingSurface : IGpuSurface, IDisposable
+public sealed class GpuDrawingSurface : IGpuSurface, IDrawingSurface
 {
     private SurfaceDirtyRect _dirtyRect;
     private bool _needsRedraw = true;
