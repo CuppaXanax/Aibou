@@ -28,7 +28,7 @@ public static class DrawingPathTessellator
             for (int j = 0; j < rings.Count; j++)
             {
                 if (i == j || MathF.Abs(SignedArea(rings[j])) <= MathF.Abs(SignedArea(rings[i]))) continue;
-                if (!PointInRing(rings[j], rings[i][0])) continue;
+                if (!RingStrictlyContains(rings[j], rings[i])) continue;
                 float area = MathF.Abs(SignedArea(rings[j]));
                 if (area < parentArea) { parents[i] = j; parentArea = area; }
             }
@@ -303,6 +303,15 @@ public static class DrawingPathTessellator
     private static float SignedArea(List<Vector2> p) { float area = 0; for (int i = 0; i < p.Count; i++) { Vector2 a = p[i], b = p[(i + 1) % p.Count]; area += a.X * b.Y - b.X * a.Y; } return area * .5f; }
     private static float Cross(Vector2 a, Vector2 b, Vector2 c) => (b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X);
     private static bool InTriangle(Vector2 p, Vector2 a, Vector2 b, Vector2 c) => Cross(a, b, p) >= -1e-6f && Cross(b, c, p) >= -1e-6f && Cross(c, a, p) >= -1e-6f;
+    private static bool RingStrictlyContains(List<Vector2> outer, List<Vector2> inner)
+    {
+        for (int i = 0; i < inner.Count; i++)
+        {
+            if (!PointInRing(outer, inner[i])) return false;
+        }
+        return true;
+    }
+
     private static bool PointInRing(List<Vector2> ring, Vector2 point)
     {
         bool inside = false;
