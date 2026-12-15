@@ -35,6 +35,7 @@ public sealed class ShowcaseRunner
             new EcsSwarmShowcaseScene(),
             new VfxShowcaseScene(),
             new DrawingShowcaseScene(),
+            new SlimeShowcaseScene(),
         ];
         SelectScene(initialSceneIndex);
     }
