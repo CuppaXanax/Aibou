@@ -1,0 +1,140 @@
+# From idea to upload
+
+Use a Windows checkout, PowerShell 7.2+ and .NET 11. Run these commands from the
+repository root. Games stay under `demos` so they can reference the engine projects
+without a package feed. Commit the generated game folder, not `artifacts`.
+
+```powershell
+.\scripts\jam.ps1 new Moonlight
+.\scripts\jam.ps1 run Moonlight
+```
+
+`new` uses the local `aibou-jam` .NET template without registering it globally.
+Use a new name beginning with a letter, then letters, digits or underscores.
+The starter is a timing game: tap or press Space when the marker crosses the white
+zone. Both hosts use a direct UNORM clear of XNA CornflowerBlue (`#6495ED`).
+Edit `Game.cs` and add files under `Shared` for shared code; keep platform setup in `Windows` and `Web`.
+`Game.Draw` receives total elapsed seconds, held input and pixel dimensions.
+`Game.Content` is the running host's content manager.
+
+Open `demos\Moonlight` as the VS Code workspace with the C# debugger installed.
+F5 cooks, builds and launches Windows. **Run Task** offers **Aibou: publish ZIP**
+and **Aibou: deploy to itch.io**. F5 itself never uploads.
+
+## Use dotnet new directly
+
+The script uses an isolated template registry. To make all templates in this checkout
+available to the normal SDK instead, run:
+
+```powershell
+dotnet new install .\templates
+dotnet new list aibou
+dotnet new aibou-jam -n Moonlight -o demos\Moonlight
+```
+
+`aibou-jam` is currently the only template. Future sibling template folders with
+`.template.config\template.json` are discovered together. For offline installation,
+`dotnet pack templates\Aibou.Templates.csproj -o artifacts\templates` builds one
+template package. Pass the resulting `.nupkg` path to `dotnet new install` instead
+of the directory. The package contains templates, **not** the engine or the publishing
+tools; generate games under `demos` in a matching checkout.
+
+## Content
+
+Put only distributable game files in `Content`. `build`, `run`, `publish` and `deploy`
+cook automatically. Run `.\scripts\jam.ps1 cook Moonlight` to check assets alone.
+The standalone equivalent is:
+
+```powershell
+dotnet run --project tools\Aibou.Cook -c Release -- demos\Moonlight\Content artifacts\Moonlight\cook
+```
+
+The SHA-256 manifest and `content.pak` cache are reused until inputs change.
+Removed files disappear on repack. Duplicate output paths and malformed supported
+assets fail the cook. Levels and prefabs drop their final `.json` and become binary.
+Both hosts mount the pack: use `await Game.Content.LoadTextureAsync("pak://Art/hero.png")`
+or `LoadModelAsync("pak://Models/room.glb")` during initialization, not per frame.
+Use `pak://Start.aiboulvl` for the example level. Paths inside archives use `/`.
+
+Images, GLB, VRM, PMX and PCM16 WAV are validated, then stored as source bytes,
+not GPU-ready data. Export text glTF to GLB first. Ogg validation checks the header
+only; use PCM16 WAV with `IAudioDevice`. Other files pass through. The web starter
+downloads the whole pack alongside the runtime; keep it small. This isn't a
+range-streaming asset server.
+
+## Publish locally
+
+```powershell
+.\scripts\jam.ps1 run Moonlight -Smoke
+.\scripts\jam.ps1 publish Moonlight win-x64
+.\scripts\jam.ps1 publish Moonlight win-arm64
+.\scripts\jam.ps1 publish Moonlight web
+.\scripts\jam.ps1 publish Bellhop win-x64
+```
+
+Each invocation creates a fresh unpacked build and replaces `artifacts\<name>\<name>-<target>.zip`
+only after success. The script prints the unpacked path. Old staging directories
+can be removed when no longer needed.
+
+**Windows:** use a machine that can execute the chosen RID and D3D12 WARP.
+Development and publishing require `dxc.exe` on PATH or under `VULKAN_SDK\Bin`.
+The player gets the .NET runtime, native dependencies and captured DXIL, not the SDK.
+Publishing runs `<name>.exe --smoke --software --capture-shaders` and then
+`<name>.exe --smoke --software` using only `shaders.bin`. Existing games can use
+`demos\<name>\<name>.csproj` if they implement the same capture and smoke contract
+as Bellhop.
+
+**Browser:** install `dotnet workload install wasm-tools`. The bridge build uses
+Node/npm (or the BVT fallback) and `npm ci`. The starter is single-threaded,
+without Jolt, shared memory or isolation headers. Serve the unpacked directory
+over HTTPS or localhost with `application/wasm`; don't open `index.html` as a file.
+WebGPU is required. Every web publish uses Playwright Core with installed Edge
+(`$env:AIBOU_BROWSER = 'chrome'` for installed Chrome) to capture flattened WGSL,
+then replay the package in a fresh browser in a cross-origin iframe under a subpath.
+The browser must still compile WGSL for its GPU. The bridge caches modules by
+device and source and awaits asynchronous pipeline creation during startup.
+
+## Shader coverage
+
+`jam.ps1 publish` sets `AibouPackagedProject` to the game project name. This enables
+`AIBOU_PACKAGED` in that host only. Plain `dotnet run` and `dotnet publish` default
+to development compilers, regardless of files in the output directory.
+Set `ShaderCompiler` on the RHI options to select `ShaderVariantArchive.Capture`
+or `ShaderVariantArchive.Open` explicitly. Capture includes development cache hits.
+The archive contains a deterministic variant manifest, a deduplicated module table
+and a checksum. The renderer resolves named pass permutations before preprocessing.
+
+**Capture is coverage-based.** Include additional material and scene permutations
+in startup via `renderer.ShaderLibrary.Pipelines.Warmup(keys)` or exercise them in
+the capture run. On web, create pipelines inside the synchronous callback to
+`warmupPipelines` and await completion before submitting draws. The template warms
+the HUD this way. A missing variant fails explicitly, without falling back to a
+compiler. Check hardware-specific features separately before submission.
+
+## Deploy explicitly
+
+```powershell
+.\scripts\jam.ps1 deploy Moonlight web -Itch studio/moonlight
+.\scripts\jam.ps1 deploy Moonlight win-x64 -Itch studio/moonlight
+.\scripts\jam.ps1 deploy Moonlight win-x64 -SteamAppId 123456 -SteamDepotId 123457 -SteamUser studio_build
+```
+
+Replace the example identifiers. `deploy` rebuilds before uploading. Install the
+appropriate uploader on PATH and authenticate it separately. Do not put passwords
+or API keys in commands, project files or tasks.
+
+* [itch.io](https://itch.io/docs/butler/pushing.html): create the page and log in
+  with `butler login`. Channels are `html5`, `windows-x64` and `windows-arm64`.
+  Select HTML as the project type, mark the web upload playable in-browser,
+  configure the embed and check the draft before making the page public.
+* [SteamPipe](https://partner.steamgames.com/doc/sdk/uploading): configure the app,
+  depot, access and launch executable first. Use the Steamworks content builder's
+  SteamCMD with an authenticated build account. The generated VDF maps the build
+  folder to one depot. The command uploads a build; it does **not** set a live
+  branch or release the store page.
+
+Keep packaging downstream of the staged build. [DotnetPackaging](https://github.com/SuperJMN/DotnetPackaging)
+is an optional future MSIX/installer step, not required for portable ZIPs.
+Xbox needs a separate platform host, GDK packaging, identity and device validation
+after [partner onboarding](https://docs.xbox.com/home/onboarding); a Windows ZIP
+or generic MSIX is not an Xbox build.

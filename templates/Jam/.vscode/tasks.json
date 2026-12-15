@@ -1,0 +1,31 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Aibou: build",
+      "type": "process",
+      "command": "pwsh",
+      "args": ["-NoProfile", "-File", "${workspaceFolder}\\..\\..\\scripts\\jam.ps1", "build", "JamStarter"],
+      "problemMatcher": "$msCompile",
+      "group": { "kind": "build", "isDefault": true }
+    },
+    {
+      "label": "Aibou: publish ZIP",
+      "type": "process",
+      "command": "pwsh",
+      "args": ["-NoProfile", "-File", "${workspaceFolder}\\..\\..\\scripts\\jam.ps1", "publish", "JamStarter", "${input:target}"],
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "Aibou: deploy to itch.io",
+      "type": "process",
+      "command": "pwsh",
+      "args": ["-NoProfile", "-File", "${workspaceFolder}\\..\\..\\scripts\\jam.ps1", "deploy", "JamStarter", "${input:target}", "-Itch", "${input:itch}"],
+      "problemMatcher": "$msCompile"
+    }
+  ],
+  "inputs": [
+    { "id": "target", "type": "pickString", "description": "Build target", "options": ["win-x64", "win-arm64", "web"] },
+    { "id": "itch", "type": "promptString", "description": "itch.io destination (owner/slug)" }
+  ]
+}

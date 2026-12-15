@@ -3,6 +3,7 @@ bin/
 obj/
 node_modules/
 /.node-bootstrap/
+/artifacts/
 *.user
 *.suo
 *.cache

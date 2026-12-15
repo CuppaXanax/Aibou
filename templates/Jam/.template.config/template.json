@@ -1,0 +1,14 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "Aibou",
+  "identity": "Aibou.Jam",
+  "name": "Aibou jam game (inside demos)",
+  "shortName": "aibou-jam",
+  "sourceName": "JamStarter",
+  "preferNameDirectory": true,
+  "tags": { "language": "C#", "type": "project" },
+  "sources": [{
+    "copyOnly": ["Windows/Program.cs", "Web/Program.cs"],
+    "exclude": ["**/bin/**", "**/obj/**", "**/.template.config/**", "**/*.user"]
+  }]
+}

@@ -2,6 +2,23 @@
 
 Aibou is a general-purpose, managed-first game engine written in modern C# and .NET 11 with full Native AOT compatibility (`<IsAotCompatible>true</IsAotCompatible>`).
 
+## Start a jam game
+
+From the repository root on Windows with PowerShell 7.2+, .NET 11 and `dxc.exe`:
+
+```powershell
+.\scripts\jam.ps1 new Moonlight
+.\scripts\jam.ps1 run Moonlight
+.\scripts\jam.ps1 publish Moonlight win-x64
+.\scripts\jam.ps1 publish Moonlight web
+```
+
+Prefer `dotnet new`? Install the checkout's templates with `dotnet new install .\templates`,
+then use `dotnet new aibou-jam -n Moonlight -o demos\Moonlight` instead of `jam.ps1 new`.
+Edit `demos\Moonlight\Game.cs` or open `demos\Moonlight` in VS Code and press F5.
+The [jam workflow](docs/jam.md) covers browser prerequisites, cooking, offline shaders,
+itch.io and SteamPipe. Local publishing writes `artifacts\Moonlight` and never uploads.
+
 ## Solution Structure
 
 | Project | Role |
@@ -15,7 +32,7 @@ Aibou is a general-purpose, managed-first game engine written in modern C# and .
 | `src/animation/Aibou.Animation` | Independent skeletal & morph-target animation subsystem (zero renderer dependency) exposing double-buffered prev/curr poses via `IDeformationProvider`. |
 | `src/world/Aibou.World` | Optional World subsystem with generational `EntityId`, contiguous `TransformStorage`, unmanaged sparse-set `ComponentTable<T>`, phase-scheduled `IWorldSystem`, and `Actor` facade. |
 | `samples/Aibou.Samples.ReferenceApp` | Managed C# reference application (headless benchmark + live interactive Direct3D 12 Win32 window rendering VRM 1.0 avatars). |
-| `tests/Aibou.Tests` | xUnit test suite with `coverlet.collector` coverage, 0-byte steady-state allocation regression tests, and a 100,000-entity simulation benchmark. |
+| `tests/Aibou.UnitTests`, `tests/Aibou.IntegrationTests` | xUnit tests, allocation regressions and end-to-end engine tests. |
 | `tests/Aibou.Benchmarks` | `BenchmarkDotNet` micro- and macro-benchmark suite (`LinearArena`, `UnmanagedPool<T>`, 100k-entity `World` tick). |
 
 ## Architecture & Evaluation Deliverables
@@ -44,7 +61,7 @@ Node.js distribution into the ignored `.node-bootstrap` directory.
 
 ```powershell
 # Run unit & zero-allocation regression tests
-dotnet test tests\Aibou.Tests\Aibou.Tests.csproj -c Release
+dotnet test tests\Aibou.UnitTests -c Release
 
 # Run managed C# Reference Application on Direct3D 12
 dotnet run --project samples\Aibou.Samples.ReferenceApp\Aibou.Samples.ReferenceApp.csproj -c Release -- --frames 360 --dump-frame

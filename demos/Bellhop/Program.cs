@@ -38,6 +38,14 @@ static class Program
         if (!OperatingSystem.IsWindowsVersionAtLeast(10))
             throw new PlatformNotSupportedException("Bellhop needs Windows 10 or later with Direct3D 12.");
         bool smoke = args.Contains("--smoke");
+        ShaderVariantArchive? shaders = null;
+#if AIBOU_PACKAGED
+        string archivePath = Path.Combine(AppContext.BaseDirectory, "shaders.bin");
+        bool capture = smoke && args.Contains("--capture-shaders");
+        shaders = capture
+            ? ShaderVariantArchive.Capture("dxil", new DxcShaderCompiler())
+            : ShaderVariantArchive.Open("dxil", File.ReadAllBytes(archivePath));
+#endif
         bool windowed = !smoke || args.Contains("--window");
         const uint width = 1280, height = 720;
         var builder = AibouHostBuilder.Create();
@@ -52,6 +60,7 @@ static class Program
         using var host = builder
             .UseD3D12Rhi(o =>
             {
+                o.ShaderCompiler = shaders;
                 o.InitialWidth = width;
                 o.InitialHeight = height;
                 if (args.Contains("--software")) o.AdapterPreference = RhiAdapterPreference.Software;
@@ -126,6 +135,9 @@ static class Program
                 });
                 CheckImage();
                 Console.WriteLine($"D3D12 smoke passed, {frames + 1} frames. Final draws: {renderer.DrawCallsLastFrame} + {ui.QuadsDrawnLastFrame} UI quads.");
+#if AIBOU_PACKAGED
+                if (capture) File.WriteAllBytes(archivePath, shaders.ToArray());
+#endif
                 return;
             }
             var clock = Stopwatch.StartNew();

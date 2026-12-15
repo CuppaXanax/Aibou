@@ -1,0 +1,13 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Play JamStarter",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "Aibou: build",
+      "program": "${workspaceFolder}\\Windows\\bin\\Debug\\net11.0\\JamStarter.dll",
+      "cwd": "${workspaceFolder}"
+    }
+  ]
+}

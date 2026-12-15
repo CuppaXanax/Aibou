@@ -11,7 +11,8 @@
 #>
 [CmdletBinding()]
 param(
-    [switch]$PublishWeb
+    [switch]$PublishWeb,
+    [switch]$BridgesOnly
 )
 
 $ErrorActionPreference = "Stop"
@@ -91,12 +92,15 @@ Invoke-Step "0/4 TypeScript Web Bridges (strict tsc)" {
     }
 
     if (!(Test-Path (Join-Path $repoRoot "node_modules\typescript\bin\tsc")) -or
-        !(Test-Path (Join-Path $repoRoot "node_modules\@webgpu\types\dist\index.d.ts"))) {
+        !(Test-Path (Join-Path $repoRoot "node_modules\@webgpu\types\dist\index.d.ts")) -or
+        !(Test-Path (Join-Path $repoRoot "node_modules\playwright-core\package.json"))) {
         & npm.cmd ci --prefix $repoRoot --no-audit --no-fund
         if ($LASTEXITCODE -ne 0) { throw "npm ci failed." }
     }
     & npm.cmd run build:ts --prefix $repoRoot
 }
+
+if ($BridgesOnly) { return }
 
 Invoke-Step "1/4 Build Windows Solution (Aibou.slnx)" {
     dotnet build (Join-Path $repoRoot "Aibou.slnx") -c Release --nologo --verbosity minimal

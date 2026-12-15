@@ -1,6 +1,7 @@
 <Project>
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
+    <DefineConstants Condition="'$(AibouPackagedProject)' == '$(MSBuildProjectName)'">$(DefineConstants);AIBOU_PACKAGED</DefineConstants>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

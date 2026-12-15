@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Jam</RootNamespace>
+    <Engine>$(MSBuildThisFileDirectory)..\..\..\src</Engine>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\*.cs;..\Shared\**\*.cs" />
+    <ProjectReference Include="$(Engine)\audio\Aibou.Audio.Windows\Aibou.Audio.Windows.csproj" />
+    <ProjectReference Include="$(Engine)\graphics\Aibou.Rendering\Aibou.Rendering.csproj" />
+    <ProjectReference Include="$(Engine)\graphics\Aibou.Rhi.D3D12\Aibou.Rhi.D3D12.csproj" />
+    <ProjectReference Include="$(Engine)\platforms\Aibou.Platform.Windows\Aibou.Platform.Windows.csproj" />
+  </ItemGroup>
+</Project>
