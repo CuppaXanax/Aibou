@@ -2357,9 +2357,11 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCapability
         ref var entry = ref _textures[texture.Value];
         width = entry.Width;
         height = entry.Height;
-        uint rowPitch = ((width * 4u) + 255u) & ~255u;
+        uint bytesPerPixel = entry.Format == RhiFormat.R8_UNorm ? 1u : 4u;
+        uint rowBytes = width * bytesPerPixel;
+        uint rowPitch = (rowBytes + 255u) & ~255u;
         ulong totalSize = (ulong)rowPitch * height;
-        if ((uint)destinationRgba.Length < width * height * 4) return false;
+        if ((uint)destinationRgba.Length < rowBytes * height) return false;
 
         WaitIdle();
         ID3D12Resource* readback = CreateRawBufferResource(totalSize, D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_FLAG_NONE);
@@ -2423,7 +2425,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCapability
         {
             for (uint y = 0; y < height; y++)
             {
-                Buffer.MemoryCopy((byte*)mapped + y * rowPitch, dst + y * width * 4, width * 4, width * 4);
+                Buffer.MemoryCopy((byte*)mapped + y * rowPitch, dst + y * rowBytes, rowBytes, rowBytes);
             }
         }
         var empty = new D3D12_RANGE { Begin = 0, End = 0 };
