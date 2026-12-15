@@ -88,24 +88,24 @@ public sealed class SlimeShowcaseScene : IShowcaseScene
 
         var scene = ctx.Renderer.Scene;
         scene.Tonemap = TonemapMode.Aces;
-        scene.Exposure = 1.12f;
-        scene.BloomThreshold = 0.92f;
-        scene.BloomIntensity = 0.28f;
+        scene.Exposure = 0.85f;
+        scene.BloomThreshold = 1.35f;
+        scene.BloomIntensity = 0.16f;
 
-        // Bright sunlit studio sky + warm key light + cool fill point light
-        scene.Sky.Turbidity = 2.1f;
-        scene.Sky.IblIntensity = 1.45f;
-        scene.SunLight.Direction = Vector3.Normalize(new Vector3(-0.55f, -0.58f, -0.60f));
-        scene.SunLight.Color = new Vector3(1.0f, 0.96f, 0.88f);
-        scene.SunLight.Intensity = 3.4f;
+        // Rich studio lighting with crisp rim contrast so translucent jelly slimes pop
+        scene.Sky.Turbidity = 3.2f;
+        scene.Sky.IblIntensity = 0.72f;
+        scene.SunLight.Direction = Vector3.Normalize(new Vector3(-0.55f, -0.62f, -0.56f));
+        scene.SunLight.Color = new Vector3(1.0f, 0.95f, 0.88f);
+        scene.SunLight.Intensity = 2.1f;
         scene.SunLight.CastsShadows = true;
 
         scene.PointLights[0] = new PointLight
         {
-            Position = new Vector3(0f, 2.8f, 2.4f),
-            Range = 14f,
-            Color = new Vector3(0.75f, 0.90f, 1.0f),
-            Intensity = 2.4f
+            Position = new Vector3(0f, 2.8f, 2.6f),
+            Range = 12f,
+            Color = new Vector3(0.75f, 0.88f, 1.0f),
+            Intensity = 1.6f
         };
         scene.PointLightCount = 1;
         scene.SpotLightCount = 0;
@@ -307,8 +307,8 @@ public sealed class SlimeShowcaseScene : IShowcaseScene
         _floorMat = content.RegisterMaterial(new AibouMaterial
         {
             Name = "Showcase_SlimeFloorMat",
-            Vectors = { [MaterialParameterNames.BaseColor] = new Vector4(0.86f, 0.88f, 0.92f, 1f) },
-            Scalars = { [MaterialParameterNames.Metallic] = 0.05f, [MaterialParameterNames.Roughness] = 0.42f }
+            Vectors = { [MaterialParameterNames.BaseColor] = new Vector4(0.07f, 0.085f, 0.115f, 1f) },
+            Scalars = { [MaterialParameterNames.Metallic] = 0.18f, [MaterialParameterNames.Roughness] = 0.34f }
         });
 
         _eyeBlackMat = content.RegisterMaterial(new AibouMaterial
@@ -411,12 +411,12 @@ public sealed class SlimeShowcaseScene : IShowcaseScene
         // 2. Subtle jelly surface shimmer traveling upward across the skin.
         Expr<float> ripple = 0.5f + 0.5f * g.Sin(g.WorldPos().Y * 9.0f - time * 3.4f);
 
-        // 3. Soft translucent body color + backlit subsurface glow + bright wet rim.
-        Expr<Vector3> albedo = g.Lerp(jellyColor * 0.78f, rimTint, fresnel * 0.60f);
-        Expr<Vector3> emissive = jellyColor * (0.20f + ripple * 0.08f) + rimTint * (fresnel * 0.72f);
+        // 3. Rich translucent jelly body + subtle subsurface glow + crisp glossy rim.
+        Expr<Vector3> albedo = g.Lerp(jellyColor * 0.65f, rimTint * 0.90f, fresnel * 0.55f);
+        Expr<Vector3> emissive = jellyColor * (0.10f + ripple * 0.05f) + rimTint * (fresnel * 0.38f);
 
-        // 4. Translucent center -> denser rim alpha.
-        Expr<float> alpha = g.Saturate(g.Lerp(baseAlpha, 0.94f, fresnel));
+        // 4. Clear jelly center -> dense glossy rim alpha.
+        Expr<float> alpha = g.Saturate(g.Lerp(baseAlpha, 0.95f, fresnel));
 
         g.Surface(albedo: albedo, metallic: 0.05f, roughness: 0.06f, emissive: emissive, alpha: alpha);
         return g.Build();
