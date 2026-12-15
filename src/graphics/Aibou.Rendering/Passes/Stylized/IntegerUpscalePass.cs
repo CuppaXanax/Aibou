@@ -92,6 +92,8 @@ public sealed class IntegerUpscalePass : IRenderPass, IDisposable
     public void Setup(RenderGraphBuilder builder)
     {
         _source = builder.FindTexture(_sourceTextureName);
+        if (!_source.IsValid && _sourceTextureName == "PostTarget")
+            _source = builder.FindTexture("CustomPostAfterTonemapping");
         _target = builder.FindTexture(_targetTextureName);
         if (_source.IsValid)
         {

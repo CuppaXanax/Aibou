@@ -32,6 +32,7 @@ internal sealed class DepthOfFieldPass(RendererOptions options) : IRenderPass, I
     public void Setup(RenderGraphBuilder builder)
     {
         _source = builder.FindTexture("TaaHistory");
+        if (!_source.IsValid) _source = builder.FindTexture("CustomPostBeforeTemporal");
         if (!_source.IsValid) _source = builder.FindTexture("SsrColor");
         if (!_source.IsValid) _source = builder.FindTexture("HdrColor");
         _normalDepth = builder.FindTexture("NormalDepth");

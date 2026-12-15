@@ -190,7 +190,9 @@ public sealed class ShaderGraphTests
         }
         foreach (ShaderNodeKind kind in Enum.GetValues<ShaderNodeKind>())
         {
-            if (kind is ShaderNodeKind.AffineUv0 or ShaderNodeKind.SampleThreePoint) continue;
+            if (kind is ShaderNodeKind.AffineUv0 or ShaderNodeKind.SampleThreePoint or
+                ShaderNodeKind.SceneColor or ShaderNodeKind.SceneDepth or ShaderNodeKind.ScreenResolution or
+                ShaderNodeKind.Saturation or ShaderNodeKind.Contrast or ShaderNodeKind.OutputColor) continue;
             Assert.Contains(kind, used);
         }
 

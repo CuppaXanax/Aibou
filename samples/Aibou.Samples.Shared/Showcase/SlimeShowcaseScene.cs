@@ -4,6 +4,7 @@ using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Rendering;
 using Aibou.Rendering.Materials;
+using Aibou.Rendering.PostProcess;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi.Shaders.Graph;
 
@@ -87,17 +88,19 @@ public sealed class SlimeShowcaseScene : IShowcaseScene
         _simTime = 0f;
 
         var scene = ctx.Renderer.Scene;
-        scene.Tonemap = TonemapMode.Aces;
-        scene.Exposure = 0.85f;
-        scene.BloomThreshold = 1.35f;
-        scene.BloomIntensity = 0.16f;
+        PostProcessProfile candyProfile = PostProcessProfile.CreateNintendo();
+        candyProfile.Exposure = 0.95f;
+        candyProfile.BloomIntensity = 0.08f;
+        candyProfile.BloomThreshold = 1.6f;
+        candyProfile.TonemapSettings = new TonemapSettings { Saturation = 1.18f, Contrast = 1.06f };
+        scene.ApplyPostProcessProfile(candyProfile);
 
         // Rich studio lighting with crisp rim contrast so translucent jelly slimes pop
         scene.Sky.Turbidity = 3.2f;
-        scene.Sky.IblIntensity = 0.72f;
+        scene.Sky.IblIntensity = 0.35f;
         scene.SunLight.Direction = Vector3.Normalize(new Vector3(-0.55f, -0.62f, -0.56f));
         scene.SunLight.Color = new Vector3(1.0f, 0.95f, 0.88f);
-        scene.SunLight.Intensity = 2.1f;
+        scene.SunLight.Intensity = 1.45f;
         scene.SunLight.CastsShadows = true;
 
         scene.PointLights[0] = new PointLight
@@ -105,7 +108,7 @@ public sealed class SlimeShowcaseScene : IShowcaseScene
             Position = new Vector3(0f, 2.8f, 2.6f),
             Range = 12f,
             Color = new Vector3(0.75f, 0.88f, 1.0f),
-            Intensity = 1.6f
+            Intensity = 0.55f
         };
         scene.PointLightCount = 1;
         scene.SpotLightCount = 0;
@@ -332,11 +335,11 @@ public sealed class SlimeShowcaseScene : IShowcaseScene
         // Five jewel-toned slimes arranged in a cheerful studio semicircle
         (Vector3 Pos, float Radius, Vector3 Jelly, Vector3 Rim, Vector3 Core)[] specs =
         [
-            (new Vector3(0.0f, 0f, 0.35f),   1.05f, new Vector3(0.12f, 0.86f, 0.46f), new Vector3(0.68f, 1.00f, 0.82f), new Vector3(0.06f, 0.42f, 0.22f)), // Emerald Hero
-            (new Vector3(-2.15f, 0f, -0.35f), 0.78f, new Vector3(0.95f, 0.34f, 0.56f), new Vector3(1.00f, 0.80f, 0.88f), new Vector3(0.55f, 0.10f, 0.26f)), // Sakura Berry
-            (new Vector3(2.15f, 0f, -0.35f),  0.80f, new Vector3(0.18f, 0.62f, 0.98f), new Vector3(0.75f, 0.94f, 1.00f), new Vector3(0.06f, 0.24f, 0.56f)), // Sky Mint
-            (new Vector3(-1.25f, 0f, -1.65f), 0.68f, new Vector3(0.98f, 0.68f, 0.14f), new Vector3(1.00f, 0.94f, 0.68f), new Vector3(0.62f, 0.32f, 0.04f)), // Yuzu Citrus
-            (new Vector3(1.25f, 0f, -1.65f),  0.72f, new Vector3(0.62f, 0.32f, 0.98f), new Vector3(0.88f, 0.76f, 1.00f), new Vector3(0.28f, 0.10f, 0.56f)), // Cosmic Grape
+            (new Vector3(0.0f, 0f, 0.35f),   1.05f, new Vector3(0.04f, 0.95f, 0.28f), new Vector3(0.42f, 1.00f, 0.58f), new Vector3(0.02f, 0.38f, 0.12f)), // Emerald Hero
+            (new Vector3(-2.15f, 0f, -0.35f), 0.78f, new Vector3(0.98f, 0.12f, 0.38f), new Vector3(1.00f, 0.54f, 0.70f), new Vector3(0.48f, 0.04f, 0.15f)), // Sakura Berry
+            (new Vector3(2.15f, 0f, -0.35f),  0.80f, new Vector3(0.02f, 0.46f, 0.98f), new Vector3(0.38f, 0.78f, 1.00f), new Vector3(0.02f, 0.15f, 0.52f)), // Sky Mint
+            (new Vector3(-1.25f, 0f, -1.65f), 0.68f, new Vector3(1.00f, 0.48f, 0.02f), new Vector3(1.00f, 0.78f, 0.30f), new Vector3(0.52f, 0.20f, 0.01f)), // Yuzu Citrus
+            (new Vector3(1.25f, 0f, -1.65f),  0.72f, new Vector3(0.52f, 0.12f, 0.98f), new Vector3(0.74f, 0.48f, 1.00f), new Vector3(0.22f, 0.04f, 0.46f)), // Cosmic Grape
         ];
 
         for (int i = 0; i < specs.Length; i++)

@@ -36,10 +36,15 @@ public abstract class GraphEmitterBase : IShaderGraphEmitter
     public void Surface(StringBuilder sb, ShaderGraph graph, in ShaderNode node, string?[] names) => EmitOutput(sb, graph, node, names, Lang);
     /// <summary>Emits the custom lighting output node.</summary>
     public abstract void Lighting(StringBuilder sb, in ShaderNode node, string?[] names);
+    /// <summary>Emits the post-process color output node.</summary>
+    public void OutputColor(StringBuilder sb, in ShaderNode node, string?[] names) =>
+        sb.Append("    return ").Append(names[node.Inputs[0].Node.Value]).Append(";\n");
     /// <summary>Begins a surface function for the graph.</summary>
     public abstract void Begin(StringBuilder sb, ShaderGraph graph, bool retro);
     /// <summary>Ends the surface function.</summary>
     public void EndSurface(StringBuilder sb) => sb.Append("    return s;\n}\n");
+    /// <summary>Ends a PostProcess function.</summary>
+    public void EndPostProcess(StringBuilder sb) => sb.Append("}\n");
     /// <summary>Begins the optional custom lighting function.</summary>
     public abstract void BeginLighting(StringBuilder sb);
     /// <summary>Ends the custom lighting function.</summary>
@@ -63,9 +68,13 @@ public abstract class GraphEmitterBase : IShaderGraphEmitter
             ShaderNodeKind.Uv0 => "i.TexCoord",
             ShaderNodeKind.AffineUv0 => "i.AffineTexCoord",
             ShaderNodeKind.Uv1 => "i.TexCoord1",
+            ShaderNodeKind.ScreenUv when graph.Domain == MaterialDomain.PostProcess => "ScreenUv",
             ShaderNodeKind.ScreenUv => hlsl
                 ? "(i.ScreenPos.xy - ViewportRect.xy) / max(ViewportRect.zw, float2(1.0, 1.0))"
                 : "(i.ScreenPos.xy - frameConst.ViewportRect.xy) / max(frameConst.ViewportRect.zw, vec2<f32>(1.0, 1.0))",
+            ShaderNodeKind.SceneColor => "SceneColor",
+            ShaderNodeKind.SceneDepth => "SceneDepth",
+            ShaderNodeKind.ScreenResolution => "ScreenResolution",
             ShaderNodeKind.FragmentDepth => "i.ScreenPos.z",
             ShaderNodeKind.SampleSceneDepth => $"SampleSceneDepth({Arg(graph, node, names, 0)})",
             ShaderNodeKind.VertexColor => "i.VertexColor",
@@ -88,6 +97,8 @@ public abstract class GraphEmitterBase : IShaderGraphEmitter
             ShaderNodeKind.Saturate => hlsl
                 ? $"saturate({Arg(graph, node, names, 0)})"
                 : $"clamp({Arg(graph, node, names, 0)}, {Splat("0.0", ShaderValueType.Float, t, lang)}, {Splat("1.0", ShaderValueType.Float, t, lang)})",
+            ShaderNodeKind.Saturation => SaturationExpression(graph, node, names, lang),
+            ShaderNodeKind.Contrast => $"(({Arg(graph, node, names, 0)} - {Splat("0.5", ShaderValueType.Float, ShaderValueType.Float3, lang)}) * {Arg(graph, node, names, 1)} + {Splat("0.5", ShaderValueType.Float, ShaderValueType.Float3, lang)})",
             ShaderNodeKind.Sin => Call("sin", graph, node, names, lang, t),
             ShaderNodeKind.Cos => Call("cos", graph, node, names, lang, t),
             ShaderNodeKind.Abs => Call("abs", graph, node, names, lang, t),
@@ -112,6 +123,18 @@ public abstract class GraphEmitterBase : IShaderGraphEmitter
         };
 
         AppendDeclaration(sb, name, t, lang, isMutable: false).Append(expr).Append(";\n");
+    }
+
+    private static string SaturationExpression(ShaderGraph graph, in ShaderNode node, string?[] names, ShaderTargetLanguage lang)
+    {
+        string color = Arg(graph, node, names, 0);
+        string amount = Arg(graph, node, names, 1);
+        string weights = lang == ShaderTargetLanguage.Hlsl
+            ? "float3(0.2126, 0.7152, 0.0722)"
+            : "vec3<f32>(0.2126, 0.7152, 0.0722)";
+        string luminance = Splat($"dot({color}, {weights})", ShaderValueType.Float,
+            ShaderValueType.Float3, lang);
+        return $"{(lang == ShaderTargetLanguage.Hlsl ? "lerp" : "mix")}({luminance}, {color}, {amount})";
     }
 
     private void EmitTextureNode(StringBuilder sb, in ShaderNode node, MaterialTextureSlot slot, string name, string?[] names)
@@ -203,6 +226,13 @@ public abstract class GraphEmitterBase : IShaderGraphEmitter
         int offset = parameter!.CustomOffset;
         int row = offset / 4;
         int component = offset % 4;
+        if (graph.Domain == MaterialDomain.PostProcess)
+        {
+            string componentName = "xyzw"[component].ToString();
+            return node.ValueType == ShaderValueType.Float
+                ? $"MaterialCustom{row}.{componentName}"
+                : $"MaterialCustom{row}.{(node.ValueType == ShaderValueType.Float2 ? "xy" : node.ValueType == ShaderValueType.Float3 ? "xyz" : "xyzw")}";
+        }
         string baseExpr = "objectData[i.ObjectIndex].MaterialCustom["
             + row.ToString(CultureInfo.InvariantCulture) + "]";
         return node.ValueType switch

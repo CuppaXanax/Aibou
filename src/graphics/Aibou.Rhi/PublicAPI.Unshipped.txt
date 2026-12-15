@@ -952,3 +952,29 @@ static Aibou.Rhi.Shaders.Graph.ShaderNode.GetSwizzleComponent(uint payload, int 
 static Aibou.Rhi.Shaders.Graph.ShaderNode.GetSwizzleLength(uint payload) -> int
 static Aibou.Rhi.Shaders.Graph.ShaderNodeId.None.get -> Aibou.Rhi.Shaders.Graph.ShaderNodeId
 static Aibou.Rhi.Shaders.Graph.ShaderPort.None.get -> Aibou.Rhi.Shaders.Graph.ShaderPort
+Aibou.Rhi.Shaders.Graph.MaterialDomain
+Aibou.Rhi.Shaders.Graph.MaterialDomain.Canvas = 4 -> Aibou.Rhi.Shaders.Graph.MaterialDomain
+Aibou.Rhi.Shaders.Graph.MaterialDomain.Decal = 2 -> Aibou.Rhi.Shaders.Graph.MaterialDomain
+Aibou.Rhi.Shaders.Graph.MaterialDomain.Particle = 5 -> Aibou.Rhi.Shaders.Graph.MaterialDomain
+Aibou.Rhi.Shaders.Graph.MaterialDomain.PostProcess = 1 -> Aibou.Rhi.Shaders.Graph.MaterialDomain
+Aibou.Rhi.Shaders.Graph.MaterialDomain.Surface = 0 -> Aibou.Rhi.Shaders.Graph.MaterialDomain
+Aibou.Rhi.Shaders.Graph.MaterialDomain.Volume = 3 -> Aibou.Rhi.Shaders.Graph.MaterialDomain
+Aibou.Rhi.Shaders.Graph.ShaderGraph.Domain.get -> Aibou.Rhi.Shaders.Graph.MaterialDomain
+static Aibou.Rhi.Shaders.Graph.ShaderGraph.Create(string! name, System.ReadOnlySpan<Aibou.Rhi.Shaders.Graph.ShaderNode> nodes, Aibou.Rhi.Shaders.Graph.MaterialDomain domain) -> Aibou.Rhi.Shaders.Graph.ShaderGraph!
+Aibou.Rhi.Shaders.Graph.ShaderGraphBuilder.Domain.get -> Aibou.Rhi.Shaders.Graph.MaterialDomain
+Aibou.Rhi.Shaders.Graph.ShaderGraphBuilder.OutputColor(Aibou.Rhi.Shaders.Graph.Expr<System.Numerics.Vector3> color) -> Aibou.Rhi.Shaders.Graph.ShaderNodeId
+Aibou.Rhi.Shaders.Graph.ShaderGraphBuilder.Saturation(Aibou.Rhi.Shaders.Graph.Expr<System.Numerics.Vector3> color, Aibou.Rhi.Shaders.Graph.Expr<float> amount) -> Aibou.Rhi.Shaders.Graph.Expr<System.Numerics.Vector3>
+Aibou.Rhi.Shaders.Graph.ShaderGraphBuilder.Contrast(Aibou.Rhi.Shaders.Graph.Expr<System.Numerics.Vector3> color, Aibou.Rhi.Shaders.Graph.Expr<float> amount) -> Aibou.Rhi.Shaders.Graph.Expr<System.Numerics.Vector3>
+Aibou.Rhi.Shaders.Graph.ShaderGraphBuilder.SceneColor() -> Aibou.Rhi.Shaders.Graph.Expr<System.Numerics.Vector3>
+Aibou.Rhi.Shaders.Graph.ShaderGraphBuilder.ScreenResolution() -> Aibou.Rhi.Shaders.Graph.Expr<System.Numerics.Vector2>
+Aibou.Rhi.Shaders.Graph.ShaderGraphBuilder.ShaderGraphBuilder(string! name, Aibou.Rhi.Shaders.Graph.MaterialDomain domain) -> void
+Aibou.Rhi.Shaders.Graph.GraphEmitterBase.EndPostProcess(System.Text.StringBuilder! sb) -> void
+Aibou.Rhi.Shaders.Graph.GraphEmitterBase.OutputColor(System.Text.StringBuilder! sb, in Aibou.Rhi.Shaders.Graph.ShaderNode node, string?[]! names) -> void
+Aibou.Rhi.Shaders.Graph.IShaderGraphEmitter.EndPostProcess(System.Text.StringBuilder! sb) -> void
+Aibou.Rhi.Shaders.Graph.IShaderGraphEmitter.OutputColor(System.Text.StringBuilder! sb, in Aibou.Rhi.Shaders.Graph.ShaderNode node, string?[]! names) -> void
+Aibou.Rhi.Shaders.Graph.ShaderNodeKind.SceneColor = 54 -> Aibou.Rhi.Shaders.Graph.ShaderNodeKind
+Aibou.Rhi.Shaders.Graph.ShaderNodeKind.SceneDepth = 55 -> Aibou.Rhi.Shaders.Graph.ShaderNodeKind
+Aibou.Rhi.Shaders.Graph.ShaderNodeKind.ScreenResolution = 56 -> Aibou.Rhi.Shaders.Graph.ShaderNodeKind
+Aibou.Rhi.Shaders.Graph.ShaderNodeKind.Saturation = 57 -> Aibou.Rhi.Shaders.Graph.ShaderNodeKind
+Aibou.Rhi.Shaders.Graph.ShaderNodeKind.Contrast = 58 -> Aibou.Rhi.Shaders.Graph.ShaderNodeKind
+Aibou.Rhi.Shaders.Graph.ShaderNodeKind.OutputColor = 59 -> Aibou.Rhi.Shaders.Graph.ShaderNodeKind

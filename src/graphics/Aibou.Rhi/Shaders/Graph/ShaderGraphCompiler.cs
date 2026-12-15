@@ -121,7 +121,10 @@ public static class ShaderGraphCompiler
         var sb = new StringBuilder(4096);
         emitter.Begin(sb, graph, order.Any(id => graph[id].Kind == ShaderNodeKind.SampleThreePoint));
         EmitStage(graph, order, graph.Output, emitter, sb, lighting: false);
-        emitter.EndSurface(sb);
+        if (graph.Domain == MaterialDomain.PostProcess)
+            emitter.EndPostProcess(sb);
+        else
+            emitter.EndSurface(sb);
         if (graph.HasCustomLighting)
         {
             emitter.BeginLighting(sb);
@@ -151,6 +154,11 @@ public static class ShaderGraphCompiler
             if (node.Kind == ShaderNodeKind.OutputSurface)
             {
                 emitter.Surface(sb, graph, node, names);
+                continue;
+            }
+            if (node.Kind == ShaderNodeKind.OutputColor)
+            {
+                emitter.OutputColor(sb, node, names);
                 continue;
             }
             if (node.Kind == ShaderNodeKind.OutputLighting)

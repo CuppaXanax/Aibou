@@ -69,6 +69,10 @@ internal static partial class PostProcessShader
             {
                 mapped = ShaderMath.Saturate(exposed);
             }
+            else if (Constants.TonemapMode == 4u)
+            {
+                mapped = FilmicParametric(exposed);
+            }
             else
             {
                 mapped = AcesFilm(exposed);
@@ -86,6 +90,8 @@ internal static partial class PostProcessShader
         {
             mapped = ApplyColorBlindFilter(mapped, Constants.ColorBlindMode, ShaderMath.Saturate(Constants.ColorBlindStrength));
         }
+        if ((Constants.Flags & 1u) == 0u)
+            mapped = ApplyTonemapGrade(mapped);
 
         Float3 output = Constants.OutputEncoding == 0u ? LinearToSrgb(mapped) : ShaderMath.Saturate(mapped);
         if ((Constants.Flags & 1u) == 0u && Constants.OutputEncoding == 0u &&
@@ -148,21 +154,34 @@ internal static partial class PostProcessShader
         {
             hdr += BloomTexture.SampleLevel(LinearClamp, uv, 0.0f).xyz * Constants.BloomIntensity;
         }
-        Float3 exposed = hdr * Constants.Exposure;
-        Float3 mapped = Constants.TonemapMode == 1u ? AgX(exposed)
-            : Constants.TonemapMode == 2u ? NprGraphic(exposed)
-            : Constants.TonemapMode == 3u ? ShaderMath.Saturate(exposed) : AcesFilm(exposed);
-        if (Constants.OutputEncoding != 2u)
+        bool debugBypass = (Constants.Flags & 1u) != 0u;
+        Float3 mapped;
+        if (debugBypass || Constants.TonemapMode == 3u && Constants.OutputEncoding == 2u)
         {
-            Float2 centered = uv - 0.5f;
-            mapped *= ShaderMath.Saturate(1.0f - ShaderMath.Dot(centered, centered) * Constants.VignetteStrength);
+            mapped = ShaderMath.Saturate(hdr);
+        }
+        else
+        {
+            Float3 exposed = hdr * Constants.Exposure;
+            mapped = Constants.TonemapMode == 1u ? AgX(exposed)
+                : Constants.TonemapMode == 2u ? NprGraphic(exposed)
+                : Constants.TonemapMode == 3u ? ShaderMath.Saturate(exposed)
+                : Constants.TonemapMode == 4u ? FilmicParametric(exposed) : AcesFilm(exposed);
+            if (Constants.OutputEncoding != 2u)
+            {
+                Float2 centered = uv - 0.5f;
+                mapped *= ShaderMath.Saturate(1.0f - ShaderMath.Dot(centered, centered) * Constants.VignetteStrength);
+            }
         }
         if (Constants.ColorBlindMode != 0u && Constants.ColorBlindStrength > 0.001f)
         {
             mapped = ApplyColorBlindFilter(mapped, Constants.ColorBlindMode, ShaderMath.Saturate(Constants.ColorBlindStrength));
         }
+        if (!debugBypass)
+            mapped = ApplyTonemapGrade(mapped);
         Float3 display = Constants.OutputEncoding == 0u ? LinearToSrgb(mapped) : ShaderMath.Saturate(mapped);
-        if (Constants.OutputEncoding == 0u && Constants.ColorGradingLutIndex != uint.MaxValue && Constants.ColorGradingLutIntensity > 0.0f)
+        if (!debugBypass && Constants.OutputEncoding == 0u &&
+            Constants.ColorGradingLutIndex != uint.MaxValue && Constants.ColorGradingLutIntensity > 0.0f)
             display = ShaderMath.Lerp(display, SampleColorGradingLut(display), ShaderMath.Saturate(Constants.ColorGradingLutIntensity));
         return display;
     }
@@ -205,6 +224,48 @@ internal static partial class PostProcessShader
         c = AgxContrast(c);
         c = ShaderMath.Mul(c, outset);
         return ShaderMath.Saturate(ShaderMath.Pow(ShaderMath.Max(c, 0.0f), 2.2f));
+    }
+
+    private static Float3 FilmicParametric(Float3 color)
+    {
+        float slope = ShaderMath.Max(Constants.TonemapSlope, 0.0001f);
+        float toe = ShaderMath.Max(Constants.TonemapToe, 0.0001f);
+        float shoulder = ShaderMath.Max(Constants.TonemapShoulder, 0.0001f);
+        float whiteClip = ShaderMath.Max(Constants.TonemapWhiteClip, 0.0001f);
+        float blackClip = ShaderMath.Max(Constants.TonemapBlackClip, 0.0f);
+        return new Float3(
+            FilmToneMap(color.x, slope, toe, shoulder, blackClip, whiteClip),
+            FilmToneMap(color.y, slope, toe, shoulder, blackClip, whiteClip),
+            FilmToneMap(color.z, slope, toe, shoulder, blackClip, whiteClip));
+    }
+
+    private static float FilmToneMap(float color, float slope, float toe, float shoulder,
+        float blackClip, float whiteClip)
+    {
+        float logInput = ShaderMath.Log2(1.0f + ShaderMath.Max(color, 0.0f) * slope) + blackClip;
+        float blackInput = blackClip;
+        float mapped = FilmToneCurve(logInput, toe, shoulder);
+        float black = FilmToneCurve(blackInput, toe, shoulder);
+        float response = ShaderMath.Max(mapped - black, 0.0f);
+        return response / (response + whiteClip);
+    }
+
+    private static float FilmToneCurve(float logInput, float toe, float shoulder)
+    {
+        float shoulderStart = toe + 1.0f;
+        if (logInput <= toe)
+            return logInput * logInput / (2.0f * toe);
+        if (logInput <= shoulderStart)
+            return logInput - toe * 0.5f;
+        return toe * 0.5f + 1.0f + (logInput - shoulderStart) / shoulder;
+    }
+
+    private static Float3 ApplyTonemapGrade(Float3 color)
+    {
+        float luminance = ShaderMath.Dot(color, new Float3(0.2126f, 0.7152f, 0.0722f));
+        color = ShaderMath.Lerp(new Float3(luminance), color, Constants.TonemapSaturation);
+        color = (color - 0.5f) * Constants.TonemapContrast + 0.5f;
+        return ShaderMath.Saturate(color * Constants.TonemapTint);
     }
 
     private static Float3 NprGraphic(Float3 color)
@@ -286,6 +347,16 @@ internal static partial class PostProcessShader
         public uint ColorBlindMode;
         public float ColorBlindStrength;
         public uint Padding2;
+        public float TonemapSlope;
+        public float TonemapToe;
+        public float TonemapShoulder;
+        public float TonemapBlackClip;
+        public float TonemapWhiteClip;
+        public float TonemapSaturation;
+        public float TonemapContrast;
+        public uint TonemapPadding;
+        public Float3 TonemapTint;
+        public uint TonemapTailPadding;
     }
 
     /// <summary>Full-screen triangle varyings.</summary>

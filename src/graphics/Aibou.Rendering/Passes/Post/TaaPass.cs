@@ -40,7 +40,8 @@ internal sealed class TaaPass(RendererOptions options) : IRenderPass, IManagedPi
     /// <summary>Declares the HDR input, motion/depth inputs, and ping-pong TAA history targets.</summary>
     public void Setup(RenderGraphBuilder builder)
     {
-        _source = builder.FindTexture("SsrColor");
+        _source = builder.FindTexture("CustomPostBeforeTemporal");
+        if (!_source.IsValid) _source = builder.FindTexture("SsrColor");
         if (!_source.IsValid) _source = builder.FindTexture("HdrColor");
         _motionVectors = builder.FindTexture("MotionVectors");
         _normalDepth = builder.FindTexture("NormalDepth");

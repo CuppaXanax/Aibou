@@ -12,6 +12,7 @@ using Aibou.Rendering.Materials;
 using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
+using Aibou.Rendering.PostProcess;
 using Aibou.Rhi;
 
 namespace Aibou.Rendering.Passes;
@@ -19,7 +20,7 @@ namespace Aibou.Rendering.Passes;
 /// <summary>
 /// Resolves the HDR scene color buffer into the output backbuffer with tone mapping, vignette, and display encoding during <see cref="RenderPassStage.PostProcess"/>.
 /// </summary>
-internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputFormat) : IRenderPass, IManagedPipelinePass
+internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputFormat, RenderScene scene) : IRenderPass, IManagedPipelinePass
 {
     private RenderGraphResourceId _hdrColor;
     private RenderGraphResourceId _backBuffer;
@@ -27,12 +28,15 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
 
     public string Name => "PostProcessPass";
     public RenderPassStage Stage => RenderPassStage.PostProcess;
+    public int Order => -1;
 
     /// <summary>
     /// Resolves the latest HDR color texture produced by the active post-processing chain.
     /// </summary>
     internal static RenderGraphResourceId FindHdrColor(RenderGraphBuilder builder, bool includeRetro)
     {
+        var customBeforeTone = builder.FindTexture("CustomPostBeforeTonemapping");
+        if (customBeforeTone.IsValid) return customBeforeTone;
         if (includeRetro)
         {
             var retro = builder.FindTexture("RetroGlow");
@@ -45,6 +49,8 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
         if (dof.IsValid) return dof;
         var taa = builder.FindTexture("TaaHistory");
         if (taa.IsValid) return taa;
+        var customBeforeTemporal = builder.FindTexture("CustomPostBeforeTemporal");
+        if (customBeforeTemporal.IsValid) return customBeforeTemporal;
         var ssr = builder.FindTexture("SsrColor");
         if (ssr.IsValid) return ssr;
         return builder.FindTexture("HdrColor");
@@ -54,6 +60,8 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
     {
         _hdrColor = FindHdrColor(builder, includeRetro: true);
         bool usePostTarget = options.UseInternalResolution && !options.UseTemporalUpscaling;
+        bool hasAfterTonemappingMaterials = HasActiveMaterials(scene.PostProcessMaterials,
+            PostProcessStage.AfterTonemapping);
         _backBuffer = options.UseFxaaPass
             ? builder.DeclareTransientTexture("LdrTarget", new RhiTextureDesc(options.PostWidth,
                 options.PostHeight, RhiFormat.R8G8B8A8_UNorm,
@@ -62,11 +70,27 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
             ? builder.DeclareTransientTexture("PostTarget", new RhiTextureDesc(options.PostWidth,
                 options.PostHeight, outputFormat, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource,
                 DebugName: "PostTarget"))
+            : hasAfterTonemappingMaterials
+            ? builder.DeclareTransientTexture("PostToneMapped", new RhiTextureDesc(options.PostWidth,
+                options.PostHeight, outputFormat, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource,
+                DebugName: "PostToneMapped"))
             : builder.FindTexture("BackBuffer");
         _bloomColor = builder.FindTexture("BloomTexture");
         if (_bloomColor.IsValid) builder.UseTexture(_bloomColor, RhiResourceState.ShaderResource);
         builder.UseTexture(_hdrColor, RhiResourceState.ShaderResource);
         builder.UseTexture(_backBuffer, RhiResourceState.RenderTarget);
+    }
+
+    private static bool HasActiveMaterials(List<PostProcessMaterialEntry> entries, PostProcessStage stage)
+    {
+        for (int i = 0; i < entries.Count; i++)
+        {
+            PostProcessMaterialEntry entry = entries[i];
+            if (entry.Enabled && entry.Weight > 0f && entry.Stage == stage &&
+                entry.Material.Template.Domain == Aibou.Rhi.Shaders.Graph.MaterialDomain.PostProcess)
+                return true;
+        }
+        return false;
     }
 
     public void Execute(RenderGraphContext ctx)
@@ -147,10 +171,20 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
             RetroDitherLevels = ctx.Scene.RetroDitherLevels,
             FrameIndex = (uint)ctx.FrameIndex,
             ColorBlindMode = (uint)ctx.Scene.ColorBlindMode,
-            ColorBlindStrength = ctx.Scene.ColorBlindStrength
+            ColorBlindStrength = ctx.Scene.ColorBlindStrength,
+            TonemapSlope = ctx.Scene.TonemapSettings.Slope,
+            TonemapToe = ctx.Scene.TonemapSettings.Toe,
+            TonemapShoulder = ctx.Scene.TonemapSettings.Shoulder,
+            TonemapBlackClip = ctx.Scene.TonemapSettings.BlackClip,
+            TonemapWhiteClip = ctx.Scene.TonemapSettings.WhiteClip,
+            TonemapSaturation = ctx.Scene.TonemapSettings.Saturation,
+            TonemapContrast = ctx.Scene.TonemapSettings.Contrast,
+            TonemapPadding = 0,
+            TonemapTint = ctx.Scene.TonemapSettings.Tint,
+            TonemapTailPadding = 0
         };
         MemoryMarshal.Cast<PostRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1)).CopyTo(_rootConstScratch);
-        cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 16));
+        cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 28));
         cmd.DrawInstanced(3);
         ctx.Renderer.IncrementDrawCalls();
     }

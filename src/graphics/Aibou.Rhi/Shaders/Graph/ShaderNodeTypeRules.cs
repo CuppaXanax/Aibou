@@ -95,6 +95,12 @@ internal static class ShaderNodeTypeRules
                 if (!Arity(inputTypes, 1, ref error)) return ShaderValueType.Void;
                 return inputTypes[0] == ShaderValueType.Float2 ? ShaderValueType.Float
                     : Fail("SampleSceneDepth expects Float2 screen coordinates", ref error);
+            case ShaderNodeKind.SceneColor:
+                return Arity(inputTypes, 0, ref error) ? ShaderValueType.Float3 : ShaderValueType.Void;
+            case ShaderNodeKind.SceneDepth:
+                return Arity(inputTypes, 0, ref error) ? ShaderValueType.Float : ShaderValueType.Void;
+            case ShaderNodeKind.ScreenResolution:
+                return Arity(inputTypes, 0, ref error) ? ShaderValueType.Float2 : ShaderValueType.Void;
             case ShaderNodeKind.LocalLightsPbr:
             case ShaderNodeKind.LocalLightsToon:
                 return Arity(inputTypes, 0, ref error) ? ShaderValueType.Float3 : ShaderValueType.Void;
@@ -169,6 +175,12 @@ internal static class ShaderNodeTypeRules
             case ShaderNodeKind.Sqrt:
                 if (!Arity(inputTypes, 1, ref error)) return ShaderValueType.Void;
                 return Numeric(node.Kind, inputTypes[0], ref error);
+            case ShaderNodeKind.Saturation:
+            case ShaderNodeKind.Contrast:
+                if (!Arity(inputTypes, 2, ref error)) return ShaderValueType.Void;
+                return inputTypes[0] == ShaderValueType.Float3 && inputTypes[1] == ShaderValueType.Float
+                    ? ShaderValueType.Float3
+                    : Fail($"{node.Kind} expects (Float3, Float)", ref error);
 
             case ShaderNodeKind.Normalize:
                 if (!Arity(inputTypes, 1, ref error)) return ShaderValueType.Void;
@@ -263,6 +275,11 @@ internal static class ShaderNodeTypeRules
                     }
                 }
                 return ShaderValueType.Void;
+            case ShaderNodeKind.OutputColor:
+                if (!Arity(inputTypes, 1, ref error)) return ShaderValueType.Void;
+                return inputTypes[0] == ShaderValueType.Float3
+                    ? ShaderValueType.Void
+                    : Fail("OutputColor expects a Float3 color", ref error);
 
             case ShaderNodeKind.OutputLighting:
                 if (!Arity(inputTypes, 2, ref error)) return ShaderValueType.Void;

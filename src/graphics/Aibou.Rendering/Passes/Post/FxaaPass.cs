@@ -32,7 +32,8 @@ internal sealed class FxaaPass(RendererOptions options, RhiFormat outputFormat) 
     /// <inheritdoc />
     public void Setup(RenderGraphBuilder builder)
     {
-        _source = builder.FindTexture("LdrTarget");
+        _source = builder.FindTexture("CustomPostAfterTonemapping");
+        if (!_source.IsValid) _source = builder.FindTexture("LdrTarget");
         bool usePostTarget = options.UseInternalResolution && !options.UseTemporalUpscaling;
         _target = usePostTarget
             ? builder.DeclareTransientTexture("PostTarget", new RhiTextureDesc(options.PostWidth,

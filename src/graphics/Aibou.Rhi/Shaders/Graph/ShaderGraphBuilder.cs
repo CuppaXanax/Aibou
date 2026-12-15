@@ -39,15 +39,26 @@ public sealed class ShaderGraphBuilder
     /// </summary>
     /// <param name="name">The name of the graph to build.</param>
     public ShaderGraphBuilder(string name)
+        : this(name, MaterialDomain.Surface)
+    {
+    }
+
+    /// <summary>Initializes a graph builder for the specified material domain.</summary>
+    public ShaderGraphBuilder(string name, MaterialDomain domain)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((int)domain, (int)MaterialDomain.Particle);
         Name = name;
+        Domain = domain;
     }
 
     /// <summary>
     /// Gets the name of the graph under construction.
     /// </summary>
     public string Name { get; }
+
+    /// <summary>Gets the material domain of the graph under construction.</summary>
+    public MaterialDomain Domain { get; }
 
     /// <summary>
     /// Gets the number of nodes added so far.
@@ -70,11 +81,27 @@ public sealed class ShaderGraphBuilder
     /// <summary>Returns normalized screen-space texture coordinates.</summary>
     public Expr<Vector2> ScreenUv() => Leaf<Vector2>(ShaderNodeKind.ScreenUv);
 
+    /// <summary>Returns the current scene color for a post-process graph.</summary>
+    public Expr<Vector3> SceneColor() => PostProcessLeaf<Vector3>(ShaderNodeKind.SceneColor);
+
+    /// <summary>Returns the current target resolution in pixels for a post-process graph.</summary>
+    public Expr<Vector2> ScreenResolution() => PostProcessLeaf<Vector2>(ShaderNodeKind.ScreenResolution);
+
+    /// <summary>Adjusts saturation around perceptual luminance.</summary>
+    public Expr<Vector3> Saturation(Expr<Vector3> color, Expr<float> amount) =>
+        PostProcessNode(ShaderNodeKind.Saturation, Resolve(color), Resolve(amount));
+
+    /// <summary>Adjusts contrast around middle gray.</summary>
+    public Expr<Vector3> Contrast(Expr<Vector3> color, Expr<float> amount) =>
+        PostProcessNode(ShaderNodeKind.Contrast, Resolve(color), Resolve(amount));
+
     /// <summary>Returns the current fragment's rasterized device-space depth.</summary>
     public Expr<float> FragmentDepth() => Leaf<float>(ShaderNodeKind.FragmentDepth);
 
-    /// <summary>Returns the linear scene depth at this fragment's screen coordinate.</summary>
-    public Expr<float> SceneDepth() => SampleSceneDepth(ScreenUv());
+    /// <summary>Returns scene depth, sampled at the current screen coordinate for surface graphs.</summary>
+    public Expr<float> SceneDepth() => Domain == MaterialDomain.PostProcess
+        ? PostProcessLeaf<float>(ShaderNodeKind.SceneDepth)
+        : SampleSceneDepth(ScreenUv());
 
     /// <summary>Samples linear view depth at normalized screen coordinates (zero without a depth prepass).</summary>
     /// <param name="uv">Normalized screen coordinates.</param>
@@ -534,6 +561,8 @@ public sealed class ShaderGraphBuilder
         Expr<Vector3> shadeColor = default,
         Expr<Vector3> rimColor = default)
     {
+        if (Domain == MaterialDomain.PostProcess)
+            throw new InvalidOperationException("PostProcess graphs must use OutputColor.");
         if (_output.IsValid)
         {
             throw new InvalidOperationException($"Shader graph '{Name}' already has an output surface.");
@@ -555,6 +584,17 @@ public sealed class ShaderGraphBuilder
         return _output;
     }
 
+    /// <summary>Defines the full-screen color output of a PostProcess graph.</summary>
+    public ShaderNodeId OutputColor(Expr<Vector3> color)
+    {
+        if (Domain != MaterialDomain.PostProcess)
+            throw new InvalidOperationException("OutputColor is valid only for the PostProcess domain.");
+        if (_output.IsValid)
+            throw new InvalidOperationException($"Shader graph '{Name}' already has an output.");
+        _output = AddNode(ShaderNodeKind.OutputColor, ShaderValueType.Void, [Resolve(color)]).Node;
+        return _output;
+    }
+
     /// <summary>
     /// Validates the nodes and creates the immutable <see cref="ShaderGraph"/>.
     /// </summary>
@@ -564,9 +604,11 @@ public sealed class ShaderGraphBuilder
     {
         if (!_output.IsValid)
         {
-            throw new InvalidOperationException($"Shader graph '{Name}' has no output surface; call Surface before Build.");
+            throw new InvalidOperationException(Domain == MaterialDomain.PostProcess
+                ? $"Shader graph '{Name}' has no output color; call OutputColor before Build."
+                : $"Shader graph '{Name}' has no output surface; call Surface before Build.");
         }
-        return ShaderGraph.Create(Name, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_nodes));
+        return ShaderGraph.Create(Name, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_nodes), Domain);
     }
 
     // ------------------------------------------------------------------ Internals
@@ -663,7 +705,26 @@ public sealed class ShaderGraphBuilder
             port = AddNode(kind, ShaderNodeTypeRules.TypeOf<T>(), [], payload: payload);
             _leaves.Add((kind, payload), port);
         }
+
         return new Expr<T>(this, port);
+    }
+
+    private Expr<T> PostProcessLeaf<T>(ShaderNodeKind kind) where T : unmanaged
+    {
+        EnsurePostProcessDomain();
+        return Leaf<T>(kind);
+    }
+
+    private Expr<Vector3> PostProcessNode(ShaderNodeKind kind, ShaderPort color, ShaderPort amount)
+    {
+        EnsurePostProcessDomain();
+        return new Expr<Vector3>(this, AddNode(kind, ShaderValueType.Float3, [color, amount]));
+    }
+
+    private void EnsurePostProcessDomain()
+    {
+        if (Domain != MaterialDomain.PostProcess)
+            throw new InvalidOperationException("Full-screen post-process nodes require the PostProcess material domain.");
     }
 
     private Expr<T> Material<T>(ShaderMaterialInput input)

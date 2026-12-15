@@ -10,6 +10,7 @@ using Aibou.Core.Reload;
 using Aibou.Core.Math;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Materials;
+using Aibou.Rendering.PostProcess;
 using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
@@ -221,7 +222,13 @@ public sealed class RendererSubsystem : IEngineSubsystem
                 _renderGraph.AddPass(new RetroPostPass(_options, Scene));
                 _renderGraph.AddPass(new RetroFeedbackHistoryPass(Scene));
             }
-            _renderGraph.AddPass(new PostProcessPass(_options, _device.BackBufferFormat));
+            _renderGraph.AddPass(new CustomPostProcessPass(_options, Scene,
+                PostProcessStage.BeforeTemporal, RhiFormat.R16G16B16A16_Float));
+            _renderGraph.AddPass(new CustomPostProcessPass(_options, Scene,
+                PostProcessStage.BeforeTonemapping, RhiFormat.R16G16B16A16_Float));
+            _renderGraph.AddPass(new PostProcessPass(_options, _device.BackBufferFormat, Scene));
+            _renderGraph.AddPass(new CustomPostProcessPass(_options, Scene,
+                PostProcessStage.AfterTonemapping, _device.BackBufferFormat));
             if (_options.UseFxaaPass) _renderGraph.AddPass(new FxaaPass(_options, _device.BackBufferFormat));
             if (_options.UseInternalResolution && !_options.UseTemporalUpscaling)
             {

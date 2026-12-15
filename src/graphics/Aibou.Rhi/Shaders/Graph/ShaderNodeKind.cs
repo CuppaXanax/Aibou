@@ -255,5 +255,18 @@ public enum ShaderNodeKind : byte
     SampleThreePoint = 52,
 
     /// <summary>Loads linear view depth from the opt-in scene depth prepass at normalized UV.</summary>
-    SampleSceneDepth = 53
+    SampleSceneDepth = 53,
+
+    /// <summary>Scene color supplied to a full-screen post-process graph.</summary>
+    SceneColor = 54,
+    /// <summary>Scene depth supplied to a full-screen post-process graph.</summary>
+    SceneDepth = 55,
+    /// <summary>Screen resolution in pixels.</summary>
+    ScreenResolution = 56,
+    /// <summary>Adjusts color saturation around luminance.</summary>
+    Saturation = 57,
+    /// <summary>Adjusts color contrast around middle gray.</summary>
+    Contrast = 58,
+    /// <summary>The full-screen post-process graph output.</summary>
+    OutputColor = 59
 }

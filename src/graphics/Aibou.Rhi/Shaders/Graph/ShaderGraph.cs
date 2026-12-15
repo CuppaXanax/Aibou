@@ -35,6 +35,7 @@ public sealed class ShaderGraph
 
     private ShaderGraph(
         string name,
+        MaterialDomain domain,
         ImmutableArray<ShaderNode> nodes,
         ShaderNodeId output,
         ShaderNodeId lightingOutput,
@@ -43,6 +44,7 @@ public sealed class ShaderGraph
         ulong contentHash)
     {
         Name = name;
+        Domain = domain;
         Nodes = nodes;
         Output = output;
         LightingOutput = lightingOutput;
@@ -55,6 +57,9 @@ public sealed class ShaderGraph
     /// Gets the graph name. Registered graphs use the name as the shader template name.
     /// </summary>
     public string Name { get; }
+
+    /// <summary>Gets the rendering context for this graph.</summary>
+    public MaterialDomain Domain { get; }
 
     /// <summary>
     /// Gets the nodes. The node at index <c>i</c> has the identifier <c>i</c>.
@@ -113,11 +118,16 @@ public sealed class ShaderGraph
     /// <returns>The validated graph.</returns>
     /// <exception cref="ShaderGraphException">The node list is not a valid shader graph.</exception>
     public static ShaderGraph Create(string name, ReadOnlySpan<ShaderNode> nodes)
+        => Create(name, nodes, MaterialDomain.Surface);
+
+    /// <summary>Validates a node list and creates a graph in the specified material domain.</summary>
+    public static ShaderGraph Create(string name, ReadOnlySpan<ShaderNode> nodes, MaterialDomain domain)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((int)domain, (int)MaterialDomain.Particle);
 
         ImmutableArray<ShaderNode> nodeArray = ImmutableArray.Create(nodes);
-        ShaderNodeId output = ValidateStructure(nodeArray);
+        ShaderNodeId output = ValidateStructure(nodeArray, domain);
         ShaderNodeId lightingOutput = ShaderNodeId.None;
         foreach (ShaderNode node in nodeArray)
         {
@@ -138,16 +148,23 @@ public sealed class ShaderGraph
         var parametersByName = new Dictionary<string, ShaderGraphParameter>(StringComparer.OrdinalIgnoreCase);
         ImmutableArray<ShaderGraphParameter> parameters = BuildParameterTable(nodeArray, live, parametersByName);
         ulong hash = ComputeContentHash(nodeArray);
-        return new ShaderGraph(name, nodeArray, output, lightingOutput, parameters, parametersByName, hash);
+        return new ShaderGraph(name, domain, nodeArray, output, lightingOutput, parameters, parametersByName, hash);
     }
 
-    private static ShaderNodeId ValidateStructure(ImmutableArray<ShaderNode> nodes)
+    private static ShaderNodeId ValidateStructure(ImmutableArray<ShaderNode> nodes, MaterialDomain domain)
     {
         ShaderNodeId output = ShaderNodeId.None;
+        ShaderNodeId colorOutput = ShaderNodeId.None;
         ShaderNodeId lightingOutput = ShaderNodeId.None;
         for (int i = 0; i < nodes.Length; i++)
         {
             ShaderNode node = nodes[i];
+            if (node.Kind is ShaderNodeKind.SceneColor or ShaderNodeKind.SceneDepth or
+                ShaderNodeKind.ScreenResolution or ShaderNodeKind.Saturation or ShaderNodeKind.Contrast)
+            {
+                if (domain != MaterialDomain.PostProcess)
+                    throw new ShaderGraphException(node.Id, $"{node.Kind} requires the PostProcess domain.");
+            }
             if (node.Id.Value != i)
             {
                 throw new ShaderGraphException(node.Id, $"node identifier must equal its index {i}.");
@@ -155,6 +172,8 @@ public sealed class ShaderGraph
 
             if (node.Kind == ShaderNodeKind.OutputSurface)
             {
+                if (domain == MaterialDomain.PostProcess)
+                    throw new ShaderGraphException(node.Id, "PostProcess graphs must use OutputColor.");
                 if (output.IsValid)
                 {
                     throw new ShaderGraphException(node.Id, $"a graph must contain exactly one OutputSurface node; {output} is already the root.");
@@ -164,6 +183,16 @@ public sealed class ShaderGraph
                     throw new ShaderGraphException(node.Id, $"OutputSurface requires {SurfaceFieldCount} inputs, found {node.Inputs.Length}.");
                 }
                 output = node.Id;
+            }
+            else if (node.Kind == ShaderNodeKind.OutputColor)
+            {
+                if (domain != MaterialDomain.PostProcess)
+                    throw new ShaderGraphException(node.Id, "OutputColor is valid only for the PostProcess domain.");
+                if (colorOutput.IsValid)
+                    throw new ShaderGraphException(node.Id, "a graph must contain exactly one OutputColor node.");
+                if (node.Inputs.Length != 1 || node.ValueType != ShaderValueType.Void)
+                    throw new ShaderGraphException(node.Id, "OutputColor requires one input.");
+                colorOutput = node.Id;
             }
             else if (node.Kind == ShaderNodeKind.OutputLighting)
             {
@@ -182,7 +211,7 @@ public sealed class ShaderGraph
                 ShaderPort port = node.Inputs[p];
                 if (!port.IsConnected)
                 {
-                    if (node.Kind != ShaderNodeKind.OutputSurface)
+                    if (node.Kind is not (ShaderNodeKind.OutputSurface or ShaderNodeKind.OutputColor))
                     {
                         throw new ShaderGraphException(node.Id, $"input {p} is unconnected; only OutputSurface inputs are optional.");
                     }
@@ -196,14 +225,20 @@ public sealed class ShaderGraph
                 {
                     throw new ShaderGraphException(node.Id, $"input {p} references output slot {port.OutputSlot}; nodes expose only slot 0.");
                 }
-                if (nodes[port.Node.Value].Kind is ShaderNodeKind.OutputSurface or ShaderNodeKind.OutputLighting)
+                if (nodes[port.Node.Value].Kind is ShaderNodeKind.OutputSurface or ShaderNodeKind.OutputColor or ShaderNodeKind.OutputLighting)
                 {
                     throw new ShaderGraphException(node.Id, $"input {p} references the OutputSurface node, which produces no value.");
                 }
             }
         }
 
-        if (!output.IsValid)
+        if (domain == MaterialDomain.PostProcess)
+        {
+            if (!colorOutput.IsValid)
+                throw new ShaderGraphException("A PostProcess shader graph must contain an OutputColor node.");
+            output = colorOutput;
+        }
+        else if (!output.IsValid)
         {
             throw new ShaderGraphException("A shader graph must contain an OutputSurface node.");
         }

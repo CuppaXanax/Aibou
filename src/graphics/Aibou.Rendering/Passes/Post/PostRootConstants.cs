@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Numerics;
 
 namespace Aibou.Rendering.Passes;
 
@@ -52,4 +53,24 @@ internal struct PostRootConstants
     public float ColorBlindStrength;
     /// <summary>Constant buffer padding.</summary>
     public uint Padding2;
+    /// <summary>Parametric filmic slope.</summary>
+    public float TonemapSlope;
+    /// <summary>Parametric filmic toe.</summary>
+    public float TonemapToe;
+    /// <summary>Parametric filmic shoulder.</summary>
+    public float TonemapShoulder;
+    /// <summary>Parametric black clip.</summary>
+    public float TonemapBlackClip;
+    /// <summary>Parametric white clip.</summary>
+    public float TonemapWhiteClip;
+    /// <summary>Post-tone-map saturation.</summary>
+    public float TonemapSaturation;
+    /// <summary>Post-tone-map contrast.</summary>
+    public float TonemapContrast;
+    /// <summary>Alignment padding before the tint vector.</summary>
+    public uint TonemapPadding;
+    /// <summary>Post-tone-map RGB tint.</summary>
+    public Vector3 TonemapTint;
+    /// <summary>Trailing constant buffer alignment padding.</summary>
+    public uint TonemapTailPadding;
 }

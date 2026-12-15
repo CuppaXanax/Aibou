@@ -15,6 +15,8 @@ public interface IShaderGraphEmitter
     void Begin(StringBuilder sb, ShaderGraph graph, bool retro);
     /// <summary>Ends the surface function.</summary>
     void EndSurface(StringBuilder sb);
+    /// <summary>Ends a full-screen post-process graph.</summary>
+    void EndPostProcess(StringBuilder sb) => sb.Append("}\n");
     /// <summary>Begins the optional custom lighting function.</summary>
     void BeginLighting(StringBuilder sb);
     /// <summary>Ends the custom lighting function.</summary>
@@ -27,6 +29,9 @@ public interface IShaderGraphEmitter
     void Texture(StringBuilder sb, in ShaderNode node, MaterialTextureSlot slot, string name, string?[] names);
     /// <summary>Emits the surface output node.</summary>
     void Surface(StringBuilder sb, ShaderGraph graph, in ShaderNode node, string?[] names);
+    /// <summary>Emits the post-process color output node.</summary>
+    void OutputColor(StringBuilder sb, in ShaderNode node, string?[] names) =>
+        throw new NotSupportedException("This emitter does not support PostProcess graphs.");
     /// <summary>Emits the custom lighting output node.</summary>
     void Lighting(StringBuilder sb, in ShaderNode node, string?[] names);
 }

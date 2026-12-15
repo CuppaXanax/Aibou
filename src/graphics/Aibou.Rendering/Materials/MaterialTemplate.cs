@@ -26,6 +26,9 @@ public sealed class MaterialTemplate
     /// </summary>
     public ShaderAsset Shader { get; }
 
+    /// <summary>Gets the rendering domain of the backing shader asset.</summary>
+    public MaterialDomain Domain { get; }
+
     /// <summary>
     /// Gets the shading model identifier associated with this template.
     /// </summary>
@@ -69,6 +72,7 @@ public sealed class MaterialTemplate
 
         Name = name;
         Shader = shader;
+        Domain = shader.Graph?.Domain ?? MaterialDomain.Surface;
         ShadingModel = shadingModel;
         SupportedFeatures = shader.SupportedFeatures;
         DefaultParams = defaultParams ?? MaterialGpuParams.CreateDefault();

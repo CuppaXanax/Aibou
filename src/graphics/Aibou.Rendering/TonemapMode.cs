@@ -25,5 +25,8 @@ public enum TonemapMode : uint
     /// <summary>
     /// No tone mapping curve is applied; colors are clamped to [0, 1] without hue or contrast shifts.
     /// </summary>
-    None = 3
+    None = 3,
+
+    /// <summary>UE-style parametric filmic curve with configurable toe, shoulder, and grading.</summary>
+    FilmicParametric = 4
 }

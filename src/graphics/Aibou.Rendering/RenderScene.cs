@@ -6,6 +6,8 @@ using Aibou.Core;
 using Aibou.Core.Accessibility;
 using Aibou.Rendering.Lighting;
 using Aibou.Rhi;
+using Aibou.Rendering.Materials;
+using Aibou.Rendering.PostProcess;
 
 namespace Aibou.Rendering;
 
@@ -113,6 +115,19 @@ public sealed class RenderScene
     /// Tone mapping operator applied by the post-process pass. The default is <see cref="TonemapMode.Aces"/>.
     /// </summary>
     public TonemapMode Tonemap = TonemapMode.Aces;
+
+    /// <summary>Parametric filmic tone-mapping controls.</summary>
+    public TonemapSettings TonemapSettings = TonemapSettings.Default;
+
+    /// <summary>Active programmable post-process material entries.</summary>
+    public List<PostProcessMaterialEntry> PostProcessMaterials { get; } = new(8);
+
+    /// <summary>Applies a post-process profile to this scene.</summary>
+    public void ApplyPostProcessProfile(PostProcessProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        profile.ApplyTo(this);
+    }
 
     /// <summary>
     /// Display transfer encoding applied by the post-process pass. The default is <see cref="OutputEncoding.Srgb"/>.

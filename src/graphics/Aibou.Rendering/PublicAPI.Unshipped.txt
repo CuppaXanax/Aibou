@@ -1045,3 +1045,74 @@ Aibou.Rendering.SurfaceGpuUploader.Sync(Aibou.Surfaces.ISurface! surface) -> Aib
 Aibou.Rendering.SurfaceGpuUploader.TotalRegionUploads.get -> long
 Aibou.Rendering.SurfaceGpuUploader.TotalUploadedBytes.get -> long
 Aibou.Rendering.SurfaceGpuUploader.TryGetTexture(Aibou.Surfaces.SurfaceId id, out Aibou.Rhi.RhiTextureHandle handle) -> bool
+Aibou.Rendering.RenderScene.ApplyPostProcessProfile(Aibou.Rendering.PostProcess.PostProcessProfile! profile) -> void
+Aibou.Rendering.RenderScene.PostProcessMaterials.get -> System.Collections.Generic.List<Aibou.Rendering.PostProcess.PostProcessMaterialEntry>!
+Aibou.Rendering.RenderScene.TonemapSettings -> Aibou.Rendering.TonemapSettings
+Aibou.Rendering.Materials.MaterialTemplate.Domain.get -> Aibou.Rhi.Shaders.Graph.MaterialDomain
+Aibou.Rendering.TonemapMode.FilmicParametric = 4 -> Aibou.Rendering.TonemapMode
+Aibou.Rendering.TonemapSettings
+Aibou.Rendering.TonemapSettings.BlackClip -> float
+Aibou.Rendering.TonemapSettings.Contrast -> float
+static Aibou.Rendering.TonemapSettings.Default.get -> Aibou.Rendering.TonemapSettings
+Aibou.Rendering.TonemapSettings.Equals(Aibou.Rendering.TonemapSettings other) -> bool
+override Aibou.Rendering.TonemapSettings.Equals(object? obj) -> bool
+override Aibou.Rendering.TonemapSettings.GetHashCode() -> int
+static Aibou.Rendering.TonemapSettings.Lerp(in Aibou.Rendering.TonemapSettings a, in Aibou.Rendering.TonemapSettings b, float t) -> Aibou.Rendering.TonemapSettings
+static Aibou.Rendering.TonemapSettings.operator ==(Aibou.Rendering.TonemapSettings left, Aibou.Rendering.TonemapSettings right) -> bool
+static Aibou.Rendering.TonemapSettings.operator !=(Aibou.Rendering.TonemapSettings left, Aibou.Rendering.TonemapSettings right) -> bool
+Aibou.Rendering.TonemapSettings.Saturation -> float
+Aibou.Rendering.TonemapSettings.Shoulder -> float
+Aibou.Rendering.TonemapSettings.Slope -> float
+Aibou.Rendering.TonemapSettings.Tint -> System.Numerics.Vector3
+Aibou.Rendering.TonemapSettings.Toe -> float
+Aibou.Rendering.TonemapSettings.TonemapSettings() -> void
+Aibou.Rendering.TonemapSettings.WhiteClip -> float
+Aibou.Rendering.PostProcess.PostProcessStage
+Aibou.Rendering.PostProcess.PostProcessStage.AfterTonemapping = 2 -> Aibou.Rendering.PostProcess.PostProcessStage
+Aibou.Rendering.PostProcess.PostProcessStage.BeforeTemporal = 0 -> Aibou.Rendering.PostProcess.PostProcessStage
+Aibou.Rendering.PostProcess.PostProcessStage.BeforeTonemapping = 1 -> Aibou.Rendering.PostProcess.PostProcessStage
+Aibou.Rendering.PostProcess.PostProcessMaterialEntry
+Aibou.Rendering.PostProcess.PostProcessMaterialEntry.Material.get -> Aibou.Rendering.Materials.MaterialInstance!
+Aibou.Rendering.PostProcess.PostProcessMaterialEntry.Stage.get -> Aibou.Rendering.PostProcess.PostProcessStage
+Aibou.Rendering.PostProcess.PostProcessMaterialEntry.Enabled.get -> bool
+Aibou.Rendering.PostProcess.PostProcessMaterialEntry.Weight.get -> float
+Aibou.Rendering.PostProcess.PostProcessMaterialEntry.PostProcessMaterialEntry(Aibou.Rendering.Materials.MaterialInstance! material, Aibou.Rendering.PostProcess.PostProcessStage stage, bool enabled = true, float weight = 1) -> void
+Aibou.Rendering.PostProcess.PostProcessMaterialEntry.PostProcessMaterialEntry() -> void
+Aibou.Rendering.PostProcess.PostProcessProfile
+Aibou.Rendering.PostProcess.PostProcessProfile.PostProcessProfile(string! name = "Default") -> void
+Aibou.Rendering.PostProcess.PostProcessProfile.Name.get -> string!
+Aibou.Rendering.PostProcess.PostProcessProfile.Exposure.get -> float
+Aibou.Rendering.PostProcess.PostProcessProfile.Exposure.set -> void
+Aibou.Rendering.PostProcess.PostProcessProfile.Tonemap.get -> Aibou.Rendering.TonemapMode
+Aibou.Rendering.PostProcess.PostProcessProfile.Tonemap.set -> void
+Aibou.Rendering.PostProcess.PostProcessProfile.TonemapSettings.get -> Aibou.Rendering.TonemapSettings
+Aibou.Rendering.PostProcess.PostProcessProfile.TonemapSettings.set -> void
+Aibou.Rendering.PostProcess.PostProcessProfile.BloomIntensity.get -> float
+Aibou.Rendering.PostProcess.PostProcessProfile.BloomIntensity.set -> void
+Aibou.Rendering.PostProcess.PostProcessProfile.BloomThreshold.get -> float
+Aibou.Rendering.PostProcess.PostProcessProfile.BloomThreshold.set -> void
+Aibou.Rendering.PostProcess.PostProcessProfile.VignetteIntensity.get -> float
+Aibou.Rendering.PostProcess.PostProcessProfile.VignetteIntensity.set -> void
+Aibou.Rendering.PostProcess.PostProcessProfile.VignetteSmoothness.get -> float
+Aibou.Rendering.PostProcess.PostProcessProfile.VignetteSmoothness.set -> void
+Aibou.Rendering.PostProcess.PostProcessProfile.Materials.get -> System.Collections.Generic.IReadOnlyList<Aibou.Rendering.PostProcess.PostProcessMaterialEntry>!
+Aibou.Rendering.PostProcess.PostProcessProfile.AddMaterial(Aibou.Rendering.Materials.MaterialInstance! material, Aibou.Rendering.PostProcess.PostProcessStage stage, bool enabled = true, float weight = 1) -> void
+Aibou.Rendering.PostProcess.PostProcessProfile.ClearMaterials() -> void
+Aibou.Rendering.PostProcess.PostProcessProfile.ApplyTo(Aibou.Rendering.RenderScene! scene) -> void
+Aibou.Rendering.PostProcess.PostProcessProfile.BlendInto(Aibou.Rendering.PostProcess.PostProcessProfile! destination, Aibou.Rendering.PostProcess.PostProcessProfile! other, float weight) -> void
+static Aibou.Rendering.PostProcess.PostProcessProfile.CreateNintendo() -> Aibou.Rendering.PostProcess.PostProcessProfile!
+static Aibou.Rendering.PostProcess.PostProcessProfile.CreateAnime() -> Aibou.Rendering.PostProcess.PostProcessProfile!
+static Aibou.Rendering.PostProcess.PostProcessProfile.CreateCinematic() -> Aibou.Rendering.PostProcess.PostProcessProfile!
+static Aibou.Rendering.PostProcess.PostProcessProfile.CreateAgXStudio() -> Aibou.Rendering.PostProcess.PostProcessProfile!
+static Aibou.Rendering.PostProcess.PostProcessProfile.CreateHorror() -> Aibou.Rendering.PostProcess.PostProcessProfile!
+static Aibou.Rendering.PostProcess.PostProcessProfile.CreateDream() -> Aibou.Rendering.PostProcess.PostProcessProfile!
+Aibou.Rendering.PostProcess.PostProcessVolume
+Aibou.Rendering.PostProcess.PostProcessVolume.PostProcessVolume() -> void
+Aibou.Rendering.PostProcess.PostProcessVolume.PostProcessVolume(Aibou.Core.Math.BoundingBox bounds, Aibou.Rendering.PostProcess.PostProcessProfile! profile, float blendDistance = 0, int priority = 0, bool isUnbound = false) -> void
+Aibou.Rendering.PostProcess.PostProcessVolume.Bounds -> Aibou.Core.Math.BoundingBox
+Aibou.Rendering.PostProcess.PostProcessVolume.Profile -> Aibou.Rendering.PostProcess.PostProcessProfile!
+Aibou.Rendering.PostProcess.PostProcessVolume.BlendDistance -> float
+Aibou.Rendering.PostProcess.PostProcessVolume.Priority -> int
+Aibou.Rendering.PostProcess.PostProcessVolume.IsUnbound -> bool
+Aibou.Rendering.PostProcess.PostProcessVolumeBlender
+static Aibou.Rendering.PostProcess.PostProcessVolumeBlender.Evaluate(System.Numerics.Vector3 cameraPos, System.ReadOnlySpan<Aibou.Rendering.PostProcess.PostProcessVolume> volumes, Aibou.Rendering.PostProcess.PostProcessProfile! baseProfile, Aibou.Rendering.PostProcess.PostProcessProfile! output) -> void
