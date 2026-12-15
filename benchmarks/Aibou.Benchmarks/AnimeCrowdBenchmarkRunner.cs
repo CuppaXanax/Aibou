@@ -30,14 +30,17 @@ public static class AnimeCrowdBenchmarkRunner
     {
         Console.WriteLine("=== Aibou Full-Stack Anime/NPR Crowd Stress Benchmark (Direct3D 12) ===");
         Console.WriteLine("Stack: 4x CSM + Sky/IBL + 16 LocalLights + GTAO + ProbeGI (RsmUpdateInterval=4) + DepthPrePass + HairShadow + Morphs + Outlines + EdgeLines + Bloom + FXAA");
-        Console.WriteLine($"{"Scenario",-28} | {"Chars",5} | {"Prims",5} | {"CPU work",8} | {"GPU avg",8} | {"GPU p99",8} | {"FPS",5} | {"MaxDrop",9} | {"Alloc/60f",10}");
-        Console.WriteLine(new string('-', 111));
+        Console.WriteLine($"{"Scenario",-28} | {"Chars",5} | {"Draws",6} | {"CPU work",8} | {"GPU avg",8} | {"GPU p99",8} | {"FPS",5} | {"MaxDrop",9} | {"Alloc/60f",10}");
+        Console.WriteLine(new string('-', 112));
 
         await RunScenarioAsync("1x   Seed-san | 1080p", 1, 1920, 1080);
         await RunScenarioAsync("10x  Seed-san | 1080p", 10, 1920, 1080);
         await RunScenarioAsync("25x  Seed-san | 1080p", 25, 1920, 1080, tracePath);
         await RunScenarioAsync("50x  Seed-san | 1080p", 50, 1920, 1080);
         await RunScenarioAsync("100x Seed-san | 1080p", 100, 1920, 1080);
+        await RunScenarioAsync("250x Seed-san | 1080p", 250, 1920, 1080);
+        await RunScenarioAsync("500x Seed-san | 1080p", 500, 1920, 1080);
+        await RunScenarioAsync("1000x Seed-san | 1080p", 1000, 1920, 1080);
         await RunScenarioAsync("1x   Seed-san | 4K", 1, 3840, 2160);
         await RunScenarioAsync("10x  Seed-san | 4K", 10, 3840, 2160);
     }
@@ -166,6 +169,7 @@ public static class AnimeCrowdBenchmarkRunner
                 o.Height = height;
                 o.MaxSceneInstances = maxInstances;
                 o.MaxDrawsPerFrame = maxDraws;
+                o.MaxSkinnedPalettesPerFrame = System.Math.Max(1024, characterCount);
                 o.RsmUpdateInterval = 4;
                 o.UseGlobalIllumination(true)
                  .UseStylizedNpr(screenSpaceOutlines: true)
@@ -236,7 +240,7 @@ public static class AnimeCrowdBenchmarkRunner
         string dropped = $"{metrics.MaxDrawsDropped}/{metrics.MaxSkinnedDrawsDropped}";
 
         Console.WriteLine(
-            $"{label,-28} | {characterCount,5} | {characterCount * primsPerChar,5} | {cpuWorkMs,5:F2} ms | {metrics.AvgGpuMs,5:F2} ms | {metrics.P99GpuMs,5:F2} ms | {fps,5:F0} | {dropped,9} | {metrics.AllocatedBytes,8} B");
+            $"{label,-28} | {characterCount,5} | {renderer.DrawCallsLastFrame,6} | {cpuWorkMs,5:F2} ms | {metrics.AvgGpuMs,5:F2} ms | {metrics.P99GpuMs,5:F2} ms | {fps,5:F0} | {dropped,9} | {metrics.AllocatedBytes,8} B");
         if (characterCount == 25 || characterCount == 100)
             BenchmarkPassReport.Print(renderer, metrics.LastFrameUploadBytes);
         if (trace is not null) BenchmarkPassReport.CompleteTrace(host, rhi, trace, tracePath!);

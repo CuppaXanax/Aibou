@@ -13,9 +13,11 @@ namespace Aibou.Animation;
 /// </summary>
 public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
 {
-    private const int MaxInstances = 256;
+    /// <summary>Default maximum number of concurrent animated instances.</summary>
+    public const int DefaultMaxInstances = 2048;
+
     private readonly IContentManager _content;
-    private readonly AnimationInstanceState[] _instances = new AnimationInstanceState[MaxInstances];
+    private readonly AnimationInstanceState[] _instances;
     private int _activeCount;
 
     /// <summary>Gets the name.</summary>
@@ -24,12 +26,22 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
     public int ExecutionOrder => -10; // Runs before rendering
     /// <summary>Gets the active instance count.</summary>
     public int ActiveInstanceCount => _activeCount;
+    /// <summary>Gets the maximum number of concurrent animated instances supported by this pool.</summary>
+    public int MaxInstanceCapacity => _instances.Length;
 
-    /// <summary>Initializes a new instance of <see cref="AnimationSubsystem"/>.</summary>
+    /// <summary>Initializes a new instance of <see cref="AnimationSubsystem"/> with <see cref="DefaultMaxInstances"/> capacity.</summary>
     public AnimationSubsystem(IContentManager content)
+        : this(content, DefaultMaxInstances)
     {
+    }
+
+    /// <summary>Initializes a new instance of <see cref="AnimationSubsystem"/> with an explicit instance pool capacity.</summary>
+    public AnimationSubsystem(IContentManager content, int maxInstances)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxInstances, 2);
         _content = content;
-        for (int i = 0; i < MaxInstances; i++)
+        _instances = new AnimationInstanceState[maxInstances];
+        for (int i = 0; i < _instances.Length; i++)
         {
             _instances[i] = new AnimationInstanceState();
         }
@@ -46,7 +58,7 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
         if (!_content.TryGetSkeleton(skeletonHandle, out var skeleton) || skeleton is null)
             throw new InvalidOperationException($"Skeleton handle {skeletonHandle} not found.");
 
-        for (int i = 1; i < MaxInstances; i++)
+        for (int i = 1; i < _instances.Length; i++)
         {
             if (!_instances[i].Active)
             {
@@ -62,7 +74,7 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
     /// <summary>Destroys instance.</summary>
     public void DestroyInstance(DeformationHandle handle)
     {
-        if (!handle.IsValid || handle.Value >= MaxInstances) return;
+        if (!handle.IsValid || handle.Value >= _instances.Length) return;
         if (_instances[handle.Value].Active)
         {
             _instances[handle.Value].Active = false;
@@ -73,7 +85,7 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
     /// <summary>Performs the play clip operation.</summary>
     public void PlayClip(DeformationHandle handle, AssetHandle<AibouAnimationClip> clipHandle, bool loop = true, float blendDurationSeconds = 0.0f)
     {
-        if (!handle.IsValid || handle.Value >= MaxInstances) return;
+        if (!handle.IsValid || handle.Value >= _instances.Length) return;
         var inst = _instances[handle.Value];
         if (!inst.Active) return;
 
@@ -100,7 +112,7 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
     /// <summary>Sets the morph weight override.</summary>
     public void SetMorphWeightOverride(DeformationHandle handle, int morphIndex, float weight)
     {
-        if (!handle.IsValid || handle.Value >= MaxInstances) return;
+        if (!handle.IsValid || handle.Value >= _instances.Length) return;
         var inst = _instances[handle.Value];
         if (!inst.Active || morphIndex < 0 || morphIndex >= AnimationInstanceState.MaxMorphs) return;
         inst.MorphOverrides[morphIndex] = System.Math.Clamp(weight, 0f, 1f);
@@ -110,7 +122,7 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
     /// <summary>Clears morph overrides.</summary>
     public void ClearMorphOverrides(DeformationHandle handle)
     {
-        if (!handle.IsValid || handle.Value >= MaxInstances) return;
+        if (!handle.IsValid || handle.Value >= _instances.Length) return;
         var inst = _instances[handle.Value];
         if (!inst.Active) return;
         Array.Clear(inst.HasMorphOverride);
@@ -119,7 +131,7 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
     /// <inheritdoc />
     public void SetJointLocalOverride(DeformationHandle handle, int jointIndex, Transform local)
     {
-        if (!handle.IsValid || handle.Value >= MaxInstances) return;
+        if (!handle.IsValid || handle.Value >= _instances.Length) return;
         var inst = _instances[handle.Value];
         if (!inst.Active || (uint)jointIndex >= (uint)inst.BoneCount) return;
         inst.JointOverrides[jointIndex] = local;
@@ -129,7 +141,7 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
     /// <inheritdoc />
     public void ClearJointLocalOverrides(DeformationHandle handle)
     {
-        if (!handle.IsValid || handle.Value >= MaxInstances) return;
+        if (!handle.IsValid || handle.Value >= _instances.Length) return;
         var inst = _instances[handle.Value];
         if (inst.Active) Array.Clear(inst.HasJointOverride);
     }
@@ -138,7 +150,7 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
     public void Tick(FrameContext context)
     {
         float dt = (float)context.DeltaTimeSeconds;
-        for (int i = 1; i < MaxInstances; i++)
+        for (int i = 1; i < _instances.Length; i++)
         {
             var inst = _instances[i];
             if (!inst.Active) continue;
@@ -309,7 +321,7 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
     /// <summary>Attempts to get deformation.</summary>
     public bool TryGetDeformation(DeformationHandle handle, out DeformationFrameData data)
     {
-        if (!handle.IsValid || handle.Value >= MaxInstances || !_instances[handle.Value].Active)
+        if (!handle.IsValid || handle.Value >= _instances.Length || !_instances[handle.Value].Active)
         {
             data = default;
             return false;

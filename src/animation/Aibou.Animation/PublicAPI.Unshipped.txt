@@ -3,6 +3,9 @@ Aibou.Animation.AnimationHostExtensions
 Aibou.Animation.AnimationSubsystem
 Aibou.Animation.AnimationSubsystem.ActiveInstanceCount.get -> int
 Aibou.Animation.AnimationSubsystem.AnimationSubsystem(Aibou.Content.IContentManager! content) -> void
+Aibou.Animation.AnimationSubsystem.AnimationSubsystem(Aibou.Content.IContentManager! content, int maxInstances) -> void
+const Aibou.Animation.AnimationSubsystem.DefaultMaxInstances = 2048 -> int
+Aibou.Animation.AnimationSubsystem.MaxInstanceCapacity.get -> int
 Aibou.Animation.AnimationSubsystem.ClearJointLocalOverrides(Aibou.Abstractions.DeformationHandle handle) -> void
 Aibou.Animation.AnimationSubsystem.ClearMorphOverrides(Aibou.Abstractions.DeformationHandle handle) -> void
 Aibou.Animation.AnimationSubsystem.CreateInstance(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouSkeleton!> skeletonHandle, int morphTargetCount = 0, float baseBoundRadius = 1) -> Aibou.Abstractions.DeformationHandle
@@ -27,6 +30,7 @@ Aibou.Animation.IAnimationSystem.PlayClip(Aibou.Abstractions.DeformationHandle h
 Aibou.Animation.IAnimationSystem.SetJointLocalOverride(Aibou.Abstractions.DeformationHandle handle, int jointIndex, Aibou.Core.Math.Transform local) -> void
 Aibou.Animation.IAnimationSystem.SetMorphWeightOverride(Aibou.Abstractions.DeformationHandle handle, int morphIndex, float weight) -> void
 static Aibou.Animation.AnimationHostExtensions.AddAnimationSystem(this Aibou.Core.Hosting.AibouHostBuilder! builder) -> Aibou.Core.Hosting.AibouHostBuilder!
+static Aibou.Animation.AnimationHostExtensions.AddAnimationSystem(this Aibou.Core.Hosting.AibouHostBuilder! builder, int maxInstances) -> Aibou.Core.Hosting.AibouHostBuilder!
 Aibou.Animation.Blending.AnimationState
 Aibou.Animation.Blending.AnimationState.AnimationState(string! name, int stateIndex, int clipIndex, bool loop = true, float speed = 1) -> void
 Aibou.Animation.Blending.AnimationState.ClipIndex.get -> int
