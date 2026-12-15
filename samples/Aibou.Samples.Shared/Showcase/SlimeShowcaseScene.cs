@@ -362,6 +362,7 @@ public sealed class SlimeShowcaseScene : IShowcaseScene
                 ShaderTemplate = renderer.ShaderLibrary is not null ? SlimeTemplateName : null,
                 ShadingModel = MaterialShadingModel.PbrMetallicRoughness,
                 BlendMode = MaterialBlendMode.AlphaBlend,
+                CullMode = MaterialCullMode.Back,
                 Vectors =
                 {
                     [MaterialParameterNames.BaseColor] = new Vector4(spec.Jelly, 0.62f),
@@ -440,11 +441,9 @@ public sealed class SlimeShowcaseScene : IShowcaseScene
             float sinPhi = MathF.Sin(phi);
             float cosPhi = MathF.Cos(phi);
 
-            // Slightly wider lower belly & gently flattened base so it sits like real jelly on Y = 0
-            float yRaw = cosPhi;
-            float y = yRaw < -0.55f
-                ? 0.0f + (yRaw + 1.0f) * 0.22f
-                : (yRaw + 0.55f) * 0.88f + 0.10f;
+            // Smooth, C1-continuous squishy dome profile resting cleanly on Y = 0 (no discontinuous seam!)
+            float h = 0.5f * (1.0f + cosPhi); // 1 at top pole -> 0 at bottom pole
+            float y = MathF.Pow(h, 0.72f) * 1.38f;
             float belly = 1.0f + 0.14f * MathF.Exp(-MathF.Pow((v - 0.62f) * 3.8f, 2f));
             float rad = sinPhi * belly;
 
@@ -477,8 +476,9 @@ public sealed class SlimeShowcaseScene : IShowcaseScene
                 uint b = (uint)((r + 1) * stride + s);
                 uint c = (uint)((r + 1) * stride + s + 1);
                 uint d = (uint)(r * stride + s + 1);
-                indices.Add(a); indices.Add(c); indices.Add(b);
-                indices.Add(a); indices.Add(d); indices.Add(c);
+                // Outward-facing winding matching ShowcaseMeshFactory.CreateSphereMesh
+                indices.Add(a); indices.Add(b); indices.Add(c);
+                indices.Add(a); indices.Add(c); indices.Add(d);
             }
         }
 
