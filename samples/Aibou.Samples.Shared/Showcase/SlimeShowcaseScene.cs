@@ -441,9 +441,9 @@ public sealed class SlimeShowcaseScene : IShowcaseScene
             float sinPhi = MathF.Sin(phi);
             float cosPhi = MathF.Cos(phi);
 
-            // Smooth, C1-continuous squishy dome profile resting cleanly on Y = 0
+            // Smooth, C1-continuous plump gumdrop profile resting flat on Y = 0 (exponent > 1 flattens the base!)
             float h = 0.5f * (1.0f + cosPhi); // 1 at top pole -> 0 at bottom pole
-            float y = MathF.Pow(h, 0.72f) * 1.38f;
+            float y = MathF.Pow(h, 1.45f) * 1.48f;
             float belly = 1.0f + 0.14f * MathF.Exp(-MathF.Pow((v - 0.62f) * 3.8f, 2f));
             float rad = sinPhi * belly;
 
@@ -453,8 +453,8 @@ public sealed class SlimeShowcaseScene : IShowcaseScene
             float vPrev = MathF.Max(0f, v - eps);
             float phiNext = vNext * MathF.PI;
             float phiPrev = vPrev * MathF.PI;
-            float yNext = MathF.Pow(0.5f * (1f + MathF.Cos(phiNext)), 0.72f) * 1.38f;
-            float yPrev = MathF.Pow(0.5f * (1f + MathF.Cos(phiPrev)), 0.72f) * 1.38f;
+            float yNext = MathF.Pow(0.5f * (1f + MathF.Cos(phiNext)), 1.45f) * 1.48f;
+            float yPrev = MathF.Pow(0.5f * (1f + MathF.Cos(phiPrev)), 1.45f) * 1.48f;
             float rNext = MathF.Sin(phiNext) * (1f + 0.14f * MathF.Exp(-MathF.Pow((vNext - 0.62f) * 3.8f, 2f)));
             float rPrev = MathF.Sin(phiPrev) * (1f + 0.14f * MathF.Exp(-MathF.Pow((vPrev - 0.62f) * 3.8f, 2f)));
             float dy = yNext - yPrev;
