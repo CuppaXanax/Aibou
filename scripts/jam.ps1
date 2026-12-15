@@ -58,7 +58,7 @@ if ($Action -eq 'deploy') {
 $content = Join-Path $game 'Content'
 $hasContent = Test-Path $content -PathType Container
 if ($hasContent -or $Action -eq 'cook') {
-    Invoke-Tool dotnet @('run','--project',"$root\tools\Aibou.Cook",'-c','Release','--',$content,$cook)
+    Invoke-Tool dotnet @('run','--project',"$root\tools\Aibou.Cooker",'-c','Release','--',$content,$cook)
 }
 if ($Action -eq 'cook') { return }
 

@@ -6,7 +6,7 @@ using Aibou.Levels;
 using Aibou.Levels.Prefabs;
 using StbImageSharp;
 
-namespace Aibou.Cook;
+namespace Aibou.Cooker;
 
 internal static class AssetValidation
 {

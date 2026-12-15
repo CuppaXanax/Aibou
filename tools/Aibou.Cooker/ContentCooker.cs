@@ -6,7 +6,7 @@ using Aibou.Content.Pak;
 using Aibou.Levels;
 using Aibou.Levels.Prefabs;
 
-namespace Aibou.Cook;
+namespace Aibou.Cooker;
 
 internal sealed record Asset(string SourcePath, string Path, string SourceSha256, long SourceBytes, long CookedBytes);
 internal sealed record Manifest(int AibouCookVersion, string PakSha256, Asset[] Assets);

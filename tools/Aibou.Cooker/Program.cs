@@ -1,8 +1,8 @@
-using Aibou.Cook;
+using Aibou.Cooker;
 
 if (args.Length != 2 || args.Any(string.IsNullOrWhiteSpace))
 {
-    Console.Error.WriteLine("Usage: dotnet run --project tools\\Aibou.Cook -- <ContentDirectory> <outputDirectory>");
+    Console.Error.WriteLine("Usage: dotnet run --project tools\\Aibou.Cooker -- <ContentDirectory> <outputDirectory>");
     return 2;
 }
 
@@ -14,6 +14,6 @@ try
 }
 catch (Exception ex)
 {
-    Console.Error.WriteLine($"Aibou.Cook: {ex.Message}");
+    Console.Error.WriteLine($"Aibou.Cooker: {ex.Message}");
     return 1;
 }

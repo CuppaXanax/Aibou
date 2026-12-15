@@ -46,7 +46,7 @@ cook automatically. Run `.\scripts\jam.ps1 cook Moonlight` to check assets alone
 The standalone equivalent is:
 
 ```powershell
-dotnet run --project tools\Aibou.Cook -c Release -- demos\Moonlight\Content artifacts\Moonlight\cook
+dotnet run --project tools\Aibou.Cooker -c Release -- demos\Moonlight\Content artifacts\Moonlight\cook
 ```
 
 The SHA-256 manifest and `content.pak` cache are reused until inputs change.

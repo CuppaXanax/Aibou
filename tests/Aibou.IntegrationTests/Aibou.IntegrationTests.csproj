@@ -43,6 +43,6 @@
     <ProjectReference Include="..\..\src\plugins\Aibou.Plugin.Jolt\Aibou.Plugin.Jolt.csproj" />
     <ProjectReference Include="..\..\src\plugins\Aibou.Plugin.Box2D\Aibou.Plugin.Box2D.csproj" />
     <ProjectReference Include="..\..\src\plugins\Aibou.Plugin.Avalonia\Aibou.Plugin.Avalonia.csproj" />
-    <ProjectReference Include="..\..\tools\Aibou.Cook\Aibou.Cook.csproj" />
+    <ProjectReference Include="..\..\tools\Aibou.Cooker\Aibou.Cooker.csproj" />
   </ItemGroup>
 </Project>
