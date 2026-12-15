@@ -320,6 +320,11 @@ internal sealed class ShadowPassDispatcher
             uint effectiveMorphVertexCount = preSkinned ? 0u : gpuMesh.MorphVertexCount;
 
             MaterialInstance? matInst = MaterialRegistry?.Resolve(inst.Material, mat);
+            if (matInst is not null && matInst.RenderState.BlendMode != RhiBlendMode.Opaque)
+            {
+                // Transparent (AlphaBlend / Additive) surfaces do not cast hard opaque depth shadows.
+                continue;
+            }
             bool alphaTest = matInst is not null && (matInst.Features & ShaderFeatureFlags.AlphaTest) != 0;
             if (alphaTest && matInst is not null)
             {
