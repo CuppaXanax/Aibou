@@ -35,9 +35,9 @@ public sealed class BonePaletteAndRsmTests
         ulong offOverflow2 = allocator.GetBonePaletteOffset(new DeformationHandle(2048), in data);
 
         Assert.Equal(0UL, offA1);
-        Assert.Equal(2UL * BonePaletteAllocator.BoneMatrixSizeBytes, offB1);
+        Assert.Equal(4UL * BonePaletteAllocator.BoneMatrixSizeBytes, offB1);
         Assert.Equal(offA1, offA2);
-        Assert.Equal(4UL * BonePaletteAllocator.BoneMatrixSizeBytes, offOverflow1);
+        Assert.Equal(8UL * BonePaletteAllocator.BoneMatrixSizeBytes, offOverflow1);
         Assert.Equal(offOverflow1, offOverflow2);
         Assert.Equal(3, allocator.UniqueSkinnedPalettesLastFrame);
         Assert.Equal(0, device.UploadCallCount);
@@ -50,7 +50,7 @@ public sealed class BonePaletteAndRsmTests
         ulong offBNext = allocator.GetBonePaletteOffset(new DeformationHandle(42), in data);
         ulong offANext = allocator.GetBonePaletteOffset(new DeformationHandle(5), in data);
         Assert.Equal(0UL, offBNext);
-        Assert.Equal(2UL * BonePaletteAllocator.BoneMatrixSizeBytes, offANext);
+        Assert.Equal(4UL * BonePaletteAllocator.BoneMatrixSizeBytes, offANext);
         Assert.Equal(2, allocator.UniqueSkinnedPalettesLastFrame);
         allocator.FlushUploads();
         Assert.Equal(4, device.UploadCallCount);
@@ -70,7 +70,7 @@ public sealed class BonePaletteAndRsmTests
         for (uint i = 1; i <= (uint)allocator.MaxSkinnedPalettesPerFrame; i++)
         {
             ulong off = allocator.GetBonePaletteOffset(new DeformationHandle(i), in data);
-            Assert.Equal((ulong)(i - 1) * BonePaletteAllocator.BoneMatrixSizeBytes, off);
+            Assert.Equal((ulong)(i - 1) * 4UL * BonePaletteAllocator.BoneMatrixSizeBytes, off);
         }
 
         ulong overflow = allocator.GetBonePaletteOffset(new DeformationHandle((uint)allocator.MaxSkinnedPalettesPerFrame + 10u), in data);
@@ -95,9 +95,9 @@ public sealed class BonePaletteAndRsmTests
 
         allocator.BeginFrame(0);
         Assert.Equal(0UL, allocator.GetBonePaletteOffset(new DeformationHandle(1), in twoBoneData));
-        Assert.Equal(128UL, allocator.GetBonePaletteOffset(new DeformationHandle(2), in oneBoneData));
-        Assert.Equal(192UL, allocator.GetBonePaletteOffset(new DeformationHandle(3), in twoBoneData));
-        Assert.Equal(5, allocator.BoneMatrixCountLastFrame);
+        Assert.Equal(256UL, allocator.GetBonePaletteOffset(new DeformationHandle(2), in oneBoneData));
+        Assert.Equal(512UL, allocator.GetBonePaletteOffset(new DeformationHandle(3), in twoBoneData));
+        Assert.Equal(12, allocator.BoneMatrixCountLastFrame);
         Assert.Equal(0, device.UploadCallCount);
 
         allocator.FlushUploads();

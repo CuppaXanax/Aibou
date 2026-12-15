@@ -114,7 +114,7 @@ public sealed class ContentTests
         using var pbrStream = new MemoryStream(SampleAssetGenerator.GeneratePbrGltf2Glb());
         var pbrPkg = await gltfImporter.ImportModelAsync("test.glb", pbrStream);
         Assert.Single(pbrPkg.Meshes);
-        Assert.Equal(3, pbrPkg.Meshes[0].Lods.Length);
+        Assert.Equal(4, pbrPkg.Meshes[0].Lods.Length);
         Assert.NotEmpty(pbrPkg.Meshes[0].Lods[0].Meshlets);
         Assert.Equal(MaterialShadingModel.PbrMetallicRoughness, pbrPkg.Materials[0].ShadingModel);
         Assert.Equal(0.28f, pbrPkg.Materials[0].GetScalar(MaterialParameterNames.Roughness));

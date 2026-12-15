@@ -294,6 +294,7 @@ Aibou.Content.ContentManager.LoadModelAsync(string! uri, System.Threading.Cancel
 Aibou.Content.ContentManager.LoadTextureAsync(string! uri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouTexture!>>!
 Aibou.Content.ContentManager.Name.get -> string!
 Aibou.Content.ContentManager.RegisterImporter(Aibou.Content.Importers.IAssetImporter! importer) -> void
+Aibou.Content.ContentManager.RegisterAnimationClip(Aibou.Content.Assets.AibouAnimationClip! clip) -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouAnimationClip!>
 Aibou.Content.ContentManager.RegisterMaterial(Aibou.Content.Assets.AibouMaterial! material) -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!>
 Aibou.Content.ContentManager.RegisterMaterialTemplateName(string! templateName) -> void
 Aibou.Content.ContentManager.RegisterMesh(Aibou.Content.Assets.AibouMesh! mesh) -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMesh!>

@@ -66,9 +66,9 @@ public sealed class PmxImporterTests
 
         Assert.Equal("Body", bodyMesh.Name);
         Assert.Equal("Hair", hairMesh.Name);
-        Assert.Equal(3, bodyMesh.Lods.Length);
+        Assert.Equal(4, bodyMesh.Lods.Length);
         Assert.NotEmpty(bodyMesh.Lods[0].Meshlets);
-        Assert.Equal(3, hairMesh.Lods.Length);
+        Assert.Equal(4, hairMesh.Lods.Length);
         Assert.NotEmpty(hairMesh.Lods[0].Meshlets);
 
         // Coordinate conversion (0.08f scale + Z flip) on vertex 0 of Body:

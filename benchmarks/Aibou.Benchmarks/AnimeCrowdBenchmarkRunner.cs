@@ -71,9 +71,12 @@ public static class AnimeCrowdBenchmarkRunner
                 o.Height = height;
                 o.MaxSceneInstances = maxInstances;
                 o.MaxDrawsPerFrame = maxDraws;
+                o.MaxSkinnedPalettesPerFrame = System.Math.Max(1024, characterCount + 64);
                 o.RsmUpdateInterval = 4;
                 o.OutlineMaxDistance = 18f;
+                o.HairShadowMaxDistance = 18f;
                 o.TransparentMinScreenRadiusPx = 6f;
+                o.SmallFeatureMinScreenRadiusPx = 3.5f;
                 o.EnableTemporalJitter = false;
                 o.UseGlobalIllumination(true)
                  .UseStylizedNpr(screenSpaceOutlines: true)
@@ -183,6 +186,8 @@ public static class AnimeCrowdBenchmarkRunner
                 o.MaxSkinnedPalettesPerFrame = System.Math.Max(1024, characterCount);
                 o.RsmUpdateInterval = 4;
                 o.OutlineMaxDistance = 18f;
+                o.HairShadowMaxDistance = 18f;
+                o.SmallFeatureMinScreenRadiusPx = 3.5f;
                 o.TransparentMinScreenRadiusPx = 6f;
                 o.UseGlobalIllumination(true)
                  .UseStylizedNpr(screenSpaceOutlines: true)

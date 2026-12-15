@@ -417,17 +417,32 @@ internal sealed class ShadowPassDispatcher
         MaterialInstance? batchMatInst = null;
         bool batchAlphaTest = false;
 
-        int stagedCount = _frameUploader.StagedInstanceCount;
-        for (int s = 0; s < stagedCount; s++)
+        int opaqueCount = _frameUploader.OpaqueStagedCount;
+        uint cachedMeshId = 0;
+        GpuMeshRecord cachedGpuMesh = default;
+        uint cachedPsoMeshId = 0;
+        uint cachedPsoMatId = 0;
+        ShaderFeatureFlags cachedPsoFlags = (ShaderFeatureFlags)uint.MaxValue;
+        RhiPipelineHandle cachedPso = RhiPipelineHandle.Invalid;
+        uint cachedTexMatId = 0;
+
+        for (int s = 0; s < opaqueCount; s++)
         {
             int i = _frameUploader.GetStagedInstanceIndex(s);
             ref var inst = ref instances[i];
             if (!inst.Active) continue;
-            if (!_content.TryGetMesh(inst.Mesh, out var mesh) || mesh is null) continue;
-            if (!_content.TryGetMaterial(inst.Material, out var mat) || mat is null) continue;
+            ref readonly var resolved = ref _frameUploader.GetStagedResolved(i);
+            if (!resolved.IsOpaque) continue;
+            var mesh = resolved.Mesh;
+            MaterialInstance? matInst = resolved.Material;
             if (!DrawBatchEncoder.IntersectsMesh(in frustum, mesh, in inst, null)) continue;
 
-            var gpuMesh = _encoder.GetOrUploadMesh(inst.Mesh, mesh);
+            if (inst.Mesh.Id != cachedMeshId)
+            {
+                cachedGpuMesh = _encoder.GetOrUploadMesh(inst.Mesh, mesh);
+                cachedMeshId = inst.Mesh.Id;
+            }
+            var gpuMesh = cachedGpuMesh;
 
             uint indexStart = 0;
             uint indexCount = (uint)mesh.Indices.Length;
@@ -452,16 +467,11 @@ internal sealed class ShadowPassDispatcher
             uint effectiveMorphTargetCount = preSkinned ? 0u : gpuMesh.MorphTargetCount;
             uint effectiveMorphVertexCount = preSkinned ? 0u : gpuMesh.MorphVertexCount;
 
-            MaterialInstance? matInst = MaterialRegistry?.Resolve(inst.Material, mat);
-            if (matInst is not null && matInst.RenderState.BlendMode != RhiBlendMode.Opaque)
-            {
-                // Transparent (AlphaBlend / Additive) surfaces do not cast hard opaque depth shadows.
-                continue;
-            }
             bool alphaTest = matInst is not null && (matInst.Features & ShaderFeatureFlags.AlphaTest) != 0;
-            if (alphaTest && matInst is not null)
+            if (alphaTest && matInst is not null && inst.Material.Id != cachedTexMatId)
             {
                 _encoder.EnsureMaterialTexturesBound(matInst);
+                cachedTexMatId = inst.Material.Id;
             }
 
             uint objIdx = _frameUploader.GetObjectIndex(i);
@@ -474,19 +484,30 @@ internal sealed class ShadowPassDispatcher
                 if (boneCount > 0) drawFlags |= ShaderFeatureFlags.Skinned;
                 if (effectiveMorphTargetCount > 0) drawFlags |= ShaderFeatureFlags.Morph;
 
-                var shadowState = RenderStateKey.Create(
-                    matInst.RenderState.CullMode,
-                    RhiBlendMode.Opaque,
-                    RhiDepthMode.ReadWriteLessEqual);
+                if (inst.Material.Id == cachedPsoMatId && inst.Mesh.Id == cachedPsoMeshId && drawFlags == cachedPsoFlags)
+                {
+                    pipeline = cachedPso;
+                }
+                else
+                {
+                    var shadowState = RenderStateKey.Create(
+                        matInst.RenderState.CullMode,
+                        RhiBlendMode.Opaque,
+                        RhiDepthMode.ReadWriteLessEqual);
 
-                var psoKey = new PipelineVariantKey(
-                    matInst.Template.Shader.Id,
-                    ShaderPassId.ShadowCaster,
-                    PipelineVariantCache.TargetLayoutShadowCaster,
-                    shadowState,
-                    matInst.GetPermutationKey(ShaderPassId.ShadowCaster, drawFlags));
+                    var psoKey = new PipelineVariantKey(
+                        matInst.Template.Shader.Id,
+                        ShaderPassId.ShadowCaster,
+                        PipelineVariantCache.TargetLayoutShadowCaster,
+                        shadowState,
+                        matInst.GetPermutationKey(ShaderPassId.ShadowCaster, drawFlags));
 
-                pipeline = ShaderLibrary.Pipelines.Get(in psoKey);
+                    pipeline = ShaderLibrary.Pipelines.Get(in psoKey);
+                    cachedPsoMeshId = inst.Mesh.Id;
+                    cachedPsoMatId = inst.Material.Id;
+                    cachedPsoFlags = drawFlags;
+                    cachedPso = pipeline;
+                }
             }
 
             bool canBatch = _frameUploader.GetStagedStaticGroup(s) <= 1

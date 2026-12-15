@@ -56,6 +56,12 @@ public sealed class RendererOptions
     /// <summary>Gets or sets the maximum distance for hull outlines; zero disables distance culling.</summary>
     public float OutlineMaxDistance { get; set; }
 
+    /// <summary>Gets or sets the maximum camera distance in world units for casting stylized hair shadows (<c>0</c> = unlimited).</summary>
+    public float HairShadowMaxDistance { get; set; }
+
+    /// <summary>Gets or sets the minimum projected screen-space bounding-sphere radius in pixels for opaque sub-meshes (<c>0</c> = unlimited).</summary>
+    public float SmallFeatureMinScreenRadiusPx { get; set; }
+
     /// <summary>Gets or sets the minimum projected radius in pixels for transparent overlays; zero disables size culling.</summary>
     public float TransparentMinScreenRadiusPx { get; set; }
 

@@ -43,7 +43,10 @@ internal sealed class GeometryPassDispatcher
             : 1];
     }
 
-    internal bool HasTransparentDrawsInScene(RenderScene scene)
+    internal bool HasTransparentDrawsInScene(RenderScene scene) =>
+        _frameUploader.StagedInstanceCount > 0 ? _frameUploader.HasStagedTransparent : HasTransparentDrawsInSceneSlow(scene);
+
+    private bool HasTransparentDrawsInSceneSlow(RenderScene scene)
     {
         if (_content is null || MaterialRegistry is null) return false;
         var instances = scene.GetInstancesSpan();
@@ -60,12 +63,19 @@ internal sealed class GeometryPassDispatcher
     }
 
     internal bool HasVisibleEyesThroughHairOverlay(RenderScene scene) =>
-        HasOptInMaterial(scene, MaterialDrawFlags.EyesThroughHairOverlay, opaqueOnly: false);
+        _frameUploader.StagedInstanceCount > 0
+            ? _frameUploader.HasStagedEyesOverlay
+            : HasOptInMaterial(scene, MaterialDrawFlags.EyesThroughHairOverlay, opaqueOnly: false);
 
     internal bool HasHairShadowCasters(RenderScene scene) =>
-        HasOptInMaterial(scene, MaterialDrawFlags.HairShadowCaster);
+        _frameUploader.StagedInstanceCount > 0
+            ? _frameUploader.HasStagedHairShadow
+            : HasOptInMaterial(scene, MaterialDrawFlags.HairShadowCaster);
 
-    internal bool HasOutlines(RenderScene scene)
+    internal bool HasOutlines(RenderScene scene) =>
+        _frameUploader.StagedInstanceCount > 0 ? _frameUploader.HasStagedOutline : HasOutlinesSlow(scene);
+
+    private bool HasOutlinesSlow(RenderScene scene)
     {
         if (_content is null || MaterialRegistry is null) return false;
         var instances = scene.GetInstancesSpan();
@@ -149,29 +159,55 @@ internal sealed class GeometryPassDispatcher
         bool batchHasStencil = false;
         byte batchStencilRef = 0;
 
-        int stagedCount = _frameUploader.StagedInstanceCount;
-        for (int s = 0; s < stagedCount; s++)
+        int opaqueCount = _frameUploader.OpaqueStagedCount;
+        uint cachedMeshId = 0;
+        GpuMeshRecord cachedGpuMesh = default;
+        uint cachedPsoMeshId = 0;
+        uint cachedPsoMatId = 0;
+        ShaderFeatureFlags cachedPsoFlags = (ShaderFeatureFlags)uint.MaxValue;
+        RhiPipelineHandle cachedPso = RhiPipelineHandle.Invalid;
+        bool cachedPsoHasStencil = false;
+        byte cachedPsoStencilRef = 0;
+        uint cachedTexMatId = 0;
+
+        for (int s = 0; s < opaqueCount; s++)
         {
             int i = _frameUploader.GetStagedInstanceIndex(s);
             ref var inst = ref instances[i];
             if (!inst.Active) continue;
             if (!shadowOnly && ((inst.ViewMask & viewBit) == 0 || (inst.ViewMask & cullMask) == 0)) continue;
-            if (!_content.TryGetMesh(inst.Mesh, out var mesh) || mesh is null) continue;
-            if (!_content.TryGetMaterial(inst.Material, out var mat) || mat is null) continue;
 
-            MaterialInstance? matInst = MaterialRegistry?.Resolve(inst.Material, mat);
-            if (hairShadowOnly && (matInst is null || !matInst.CastsHairShadow)) continue;
-            bool isHair = matInst is not null &&
-                (matInst.CastsHairShadow || matInst.RenderState.StencilPreset == RenderStateKey.StencilPresetWrite);
+            ref readonly var resolved = ref _frameUploader.GetStagedResolved(i);
+            AibouMesh mesh = resolved.Mesh;
+            MaterialInstance? matInst = resolved.Material;
+            if (matInst is null && _content.TryGetMaterial(inst.Material, out var fallbackMat) && fallbackMat is not null)
+                matInst = MaterialRegistry?.Resolve(inst.Material, fallbackMat);
+            if (matInst is null && !useCustomMainOverride) continue;
+
+            if (hairShadowOnly && !resolved.CastsHairShadow) continue;
+            bool isHair = resolved.IsHair;
             if ((excludeHairDepth && isHair) || (hairOnly && !isHair)) continue;
-            if (matInst is not null && matInst.RenderState.BlendMode != RhiBlendMode.Opaque)
+            if (!resolved.IsOpaque) continue;
+
+            if (!DrawBatchEncoder.IntersectsMesh(in frustum, mesh, in inst, matInst)) continue;
+            if (hairShadowOnly && _options.HairShadowMaxDistance > 0f)
             {
-                // AlphaBlend / Additive materials are rendered in TransparentForwardPass and do not cast opaque depth shadows.
+                Vector3 center = Vector3.Transform(mesh.Bounds.Center, inst.WorldMatrix);
+                if (Vector3.DistanceSquared(view.Position, center) > _options.HairShadowMaxDistance * _options.HairShadowMaxDistance)
+                    continue;
+            }
+            if (!shadowOnly && _options.SmallFeatureMinScreenRadiusPx > 0f &&
+                GetProjectedSphereRadiusPixels(mesh, in inst, in view) < _options.SmallFeatureMinScreenRadiusPx)
+            {
                 continue;
             }
-            if (!DrawBatchEncoder.IntersectsMesh(in frustum, mesh, in inst, matInst)) continue;
 
-            var gpuMesh = _encoder.GetOrUploadMesh(inst.Mesh, mesh);
+            if (inst.Mesh.Id != cachedMeshId)
+            {
+                cachedGpuMesh = _encoder.GetOrUploadMesh(inst.Mesh, mesh);
+                cachedMeshId = inst.Mesh.Id;
+            }
+            var gpuMesh = cachedGpuMesh;
 
             uint indexStart = 0;
             uint indexCount = (uint)mesh.Indices.Length;
@@ -203,7 +239,11 @@ internal sealed class GeometryPassDispatcher
             {
                 if (!shadowOnly || (matInst.Features & ShaderFeatureFlags.AlphaTest) != 0)
                 {
-                    _encoder.EnsureMaterialTexturesBound(matInst);
+                    if (inst.Material.Id != cachedTexMatId)
+                    {
+                        _encoder.EnsureMaterialTexturesBound(matInst);
+                        cachedTexMatId = inst.Material.Id;
+                    }
                     boundTex = matInst.BaseColorTexture;
                 }
 
@@ -213,40 +253,55 @@ internal sealed class GeometryPassDispatcher
                     if (boneCount > 0) drawFlags |= ShaderFeatureFlags.Skinned;
                     if (effectiveMorphTargetCount > 0) drawFlags |= ShaderFeatureFlags.Morph;
 
-                    ShaderPassId passId = depthPrePass ? ShaderPassId.DepthPrePass
-                        : shadowOnly ? ShaderPassId.ShadowCaster : ShaderPassId.ForwardMain;
-                    byte targetLayout = depthPrePass ? PipelineVariantCache.TargetLayoutDepthPrePass : shadowOnly
-                        ? PipelineVariantCache.TargetLayoutShadowCaster
-                        : PipelineVariantCache.TargetLayoutForwardMain;
-
-                    var state = depthPrePass
-                        ? RenderStateKey.Create(matInst.RenderState.CullMode, RhiBlendMode.Opaque,
-                            RhiDepthMode.ReadWriteLessEqual,
-                            useStencil ? RenderStateKey.StencilPresetTestEqual : RenderStateKey.StencilPresetDisabled)
-                        : useStencil
-                        ? RenderStateKey.Create(
-                            matInst.RenderState.CullMode,
-                            matInst.RenderState.BlendMode,
-                            matInst.RenderState.DepthMode,
-                            RenderStateKey.StencilPresetTestEqual,
-                            matInst.RenderState.ColorWriteEnabled,
-                            matInst.RenderState.Topology)
-                        : matInst.RenderState;
-
-                    if (state.StencilPreset != RenderStateKey.StencilPresetDisabled)
+                    if (inst.Material.Id == cachedPsoMatId && inst.Mesh.Id == cachedPsoMeshId && drawFlags == cachedPsoFlags)
                     {
-                        hasStencil = true;
-                        stencilRef = useStencil ? view.StencilRef : matInst.StencilRef;
+                        pipeline = cachedPso;
+                        hasStencil = cachedPsoHasStencil;
+                        stencilRef = cachedPsoStencilRef;
                     }
+                    else
+                    {
+                        ShaderPassId passId = depthPrePass ? ShaderPassId.DepthPrePass
+                            : shadowOnly ? ShaderPassId.ShadowCaster : ShaderPassId.ForwardMain;
+                        byte targetLayout = depthPrePass ? PipelineVariantCache.TargetLayoutDepthPrePass : shadowOnly
+                            ? PipelineVariantCache.TargetLayoutShadowCaster
+                            : PipelineVariantCache.TargetLayoutForwardMain;
 
-                    var psoKey = new PipelineVariantKey(
-                        matInst.Template.Shader.Id,
-                        passId,
-                        targetLayout,
-                        state,
-                        matInst.GetPermutationKey(passId, drawFlags));
+                        var state = depthPrePass
+                            ? RenderStateKey.Create(matInst.RenderState.CullMode, RhiBlendMode.Opaque,
+                                RhiDepthMode.ReadWriteLessEqual,
+                                useStencil ? RenderStateKey.StencilPresetTestEqual : RenderStateKey.StencilPresetDisabled)
+                            : useStencil
+                            ? RenderStateKey.Create(
+                                matInst.RenderState.CullMode,
+                                matInst.RenderState.BlendMode,
+                                matInst.RenderState.DepthMode,
+                                RenderStateKey.StencilPresetTestEqual,
+                                matInst.RenderState.ColorWriteEnabled,
+                                matInst.RenderState.Topology)
+                            : matInst.RenderState;
 
-                    pipeline = ShaderLibrary.Pipelines.Get(in psoKey);
+                        if (state.StencilPreset != RenderStateKey.StencilPresetDisabled)
+                        {
+                            hasStencil = true;
+                            stencilRef = useStencil ? view.StencilRef : matInst.StencilRef;
+                        }
+
+                        var psoKey = new PipelineVariantKey(
+                            matInst.Template.Shader.Id,
+                            passId,
+                            targetLayout,
+                            state,
+                            matInst.GetPermutationKey(passId, drawFlags));
+
+                        pipeline = ShaderLibrary.Pipelines.Get(in psoKey);
+                        cachedPsoMeshId = inst.Mesh.Id;
+                        cachedPsoMatId = inst.Material.Id;
+                        cachedPsoFlags = drawFlags;
+                        cachedPso = pipeline;
+                        cachedPsoHasStencil = hasStencil;
+                        cachedPsoStencilRef = stencilRef;
+                    }
                 }
             }
 
@@ -422,16 +477,16 @@ internal sealed class GeometryPassDispatcher
             GpuMeshRecord batchGpuMesh = default;
             MaterialInstance? batchMatInst = null;
 
-            int stagedCount = _frameUploader.StagedInstanceCount;
-            for (int s = 0; s < stagedCount; s++)
+            int opaqueCount = _frameUploader.OpaqueStagedCount;
+            for (int s = 0; s < opaqueCount; s++)
             {
                 int i = _frameUploader.GetStagedInstanceIndex(s);
                 ref readonly RenderInstance inst = ref instances[i];
                 if (!inst.Active || (inst.ViewMask & viewBit & cullMask) == 0) continue;
-                if (!_content.TryGetMaterial(inst.Material, out AibouMaterial? material) || material is null) continue;
-                MaterialInstance mat = MaterialRegistry.Resolve(inst.Material, material);
-                if (mat.RenderState.BlendMode != RhiBlendMode.Opaque || mat.Params.Npr.W <= 0.0001f) continue;
-                if (!_content.TryGetMesh(inst.Mesh, out AibouMesh? mesh) || mesh is null) continue;
+                ref readonly var resolved = ref _frameUploader.GetStagedResolved(i);
+                if (!resolved.HasOutline || resolved.Material is null) continue;
+                MaterialInstance mat = resolved.Material;
+                AibouMesh mesh = resolved.Mesh;
                 if (!DrawBatchEncoder.IntersectsMesh(in frustum, mesh, in inst, mat)) continue;
                 if (_options.OutlineMaxDistance > 0f)
                 {
@@ -615,16 +670,19 @@ internal sealed class GeometryPassDispatcher
         FrustumPlanes frustum = FrustumPlanes.FromViewProjection(in view.ViewProj);
         int sortCount = 0;
 
-        for (int i = 0; i < instances.Length && sortCount < _transparentSortScratch.Length; i++)
+        int transparentStart = _frameUploader.OpaqueStagedCount;
+        int stagedCount = _frameUploader.StagedInstanceCount;
+        for (int s = transparentStart; s < stagedCount && sortCount < _transparentSortScratch.Length; s++)
         {
+            int i = _frameUploader.GetStagedInstanceIndex(s);
             ref readonly var inst = ref instances[i];
             if (!inst.Active) continue;
             if ((inst.ViewMask & viewBit) == 0 || (inst.ViewMask & cullMask) == 0) continue;
-            if (!_content.TryGetMaterial(inst.Material, out var mat) || mat is null) continue;
+            ref readonly var resolved = ref _frameUploader.GetStagedResolved(i);
+            if (!resolved.IsTransparent || resolved.Material is null) continue;
 
-            var matInst = MaterialRegistry.Resolve(inst.Material, mat);
-            if (matInst.RenderState.BlendMode == RhiBlendMode.Opaque) continue;
-            if (!_content.TryGetMesh(inst.Mesh, out var mesh) || mesh is null) continue;
+            var matInst = resolved.Material;
+            var mesh = resolved.Mesh;
             if (!DrawBatchEncoder.IntersectsMesh(in frustum, mesh, in inst, matInst)) continue;
             if (_options.TransparentMinScreenRadiusPx > 0f &&
                 GetProjectedSphereRadiusPixels(mesh, in inst, in view) < _options.TransparentMinScreenRadiusPx)

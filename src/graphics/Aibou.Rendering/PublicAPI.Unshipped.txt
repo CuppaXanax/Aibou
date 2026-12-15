@@ -294,8 +294,12 @@ Aibou.Rendering.PointLight.Position -> System.Numerics.Vector3
 Aibou.Rendering.PointLight.Range -> float
 Aibou.Rendering.RendererHostExtensions
 Aibou.Rendering.RendererOptions
+Aibou.Rendering.RendererOptions.HairShadowMaxDistance.get -> float
+Aibou.Rendering.RendererOptions.HairShadowMaxDistance.set -> void
 Aibou.Rendering.RendererOptions.OutlineMaxDistance.get -> float
 Aibou.Rendering.RendererOptions.OutlineMaxDistance.set -> void
+Aibou.Rendering.RendererOptions.SmallFeatureMinScreenRadiusPx.get -> float
+Aibou.Rendering.RendererOptions.SmallFeatureMinScreenRadiusPx.set -> void
 Aibou.Rendering.RendererOptions.TransparentMinScreenRadiusPx.get -> float
 Aibou.Rendering.RendererOptions.TransparentMinScreenRadiusPx.set -> void
 Aibou.Rendering.RendererOptions.CascadeSplitLambda.get -> float

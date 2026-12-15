@@ -946,6 +946,7 @@ static Aibou.Rhi.Shaders.Graph.ExprExtensions.extension<T>(Aibou.Rhi.Shaders.Gra
 static Aibou.Rhi.Shaders.Graph.GraphEmitterBase.AppendDeclaration(System.Text.StringBuilder! sb, string! name, Aibou.Rhi.Shaders.Graph.ShaderValueType type, Aibou.Rhi.Shaders.Graph.ShaderTargetLanguage lang, bool isMutable) -> System.Text.StringBuilder!
 static Aibou.Rhi.Shaders.Graph.GraphEmitterBase.SanitizeComment(string! text) -> string!
 static Aibou.Rhi.Shaders.Graph.ShaderGraph.Create(string! name, System.ReadOnlySpan<Aibou.Rhi.Shaders.Graph.ShaderNode> nodes) -> Aibou.Rhi.Shaders.Graph.ShaderGraph!
+static Aibou.Rhi.Shaders.Graph.ShaderGraphCompiler.BuildPostProcessPassSources(Aibou.Rhi.Shaders.Graph.ShaderGraphCompilation! compilation) -> (string! Hlsl, string! Wgsl)
 static Aibou.Rhi.Shaders.Graph.ShaderGraphCompiler.Compile(Aibou.Rhi.Shaders.Graph.ShaderGraph! graph, params Aibou.Rhi.Shaders.Graph.IShaderGraphEmitter![]! emitters) -> Aibou.Rhi.Shaders.Graph.ShaderGraphCompilation!
 static Aibou.Rhi.Shaders.Graph.ShaderNode.EncodeSwizzle(System.ReadOnlySpan<byte> components) -> uint
 static Aibou.Rhi.Shaders.Graph.ShaderNode.GetSwizzleComponent(uint payload, int position) -> int

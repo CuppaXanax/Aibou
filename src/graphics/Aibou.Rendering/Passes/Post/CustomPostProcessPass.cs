@@ -183,69 +183,8 @@ internal sealed class CustomPostProcessPass(RendererOptions options, RenderScene
         return pipeline;
     }
 
-    private static (string Hlsl, string Wgsl) BuildSources(ShaderGraphCompilation compilation)
-    {
-        var hlsl = new StringBuilder(compilation.Hlsl.Length + 1200).Append(compilation.Hlsl);
-        hlsl.Append("""
-
-            Texture2D<float4> BindlessTex2D[] : register(t0, space1);
-            SamplerState LinearClamp : register(s1, space0);
-            cbuffer CustomPostConstants : register(b0, space0) { float4 MaterialCustom[4]; float4 CustomPostWeight; };
-            struct CustomPostVertexOut { float4 Position : SV_Position; float2 UV : TEXCOORD0; };
-            CustomPostVertexOut CustomPostVS(uint vertexId : SV_VertexID)
-            {
-                float2 uv = float2((vertexId << 1) & 2, vertexId & 2);
-                CustomPostVertexOut output;
-                output.Position = float4(uv * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);
-                output.UV = uv;
-                return output;
-            }
-            float4 CustomPostPS(CustomPostVertexOut input) : SV_Target0
-            {
-                uint width, height;
-                uint SceneTexIndex = asuint(CustomPostWeight.y);
-                uint DepthTexIndex = asuint(CustomPostWeight.z);
-                BindlessTex2D[SceneTexIndex].GetDimensions(width, height);
-                float3 color = BindlessTex2D[SceneTexIndex].SampleLevel(LinearClamp, input.UV, 0.0).xyz;
-                float sceneDepth = BindlessTex2D[DepthTexIndex].SampleLevel(LinearClamp, input.UV, 0.0).x;
-                float3 processed = EvaluatePostProcess(color, sceneDepth, input.UV, float2(width, height),
-                    MaterialCustom[0], MaterialCustom[1], MaterialCustom[2], MaterialCustom[3]);
-                return float4(lerp(color, processed, CustomPostWeight.x), 1.0);
-            }
-            """);
-
-        var wgsl = new StringBuilder(compilation.Wgsl.Length + 1400).Append(compilation.Wgsl);
-        wgsl.Append("""
-
-            @group(0) @binding(0) var<uniform> CustomPostConstants : array<vec4<f32>, 5>;
-            @group(1) @binding(0) var SceneTexture : texture_2d<f32>;
-            @group(1) @binding(1) var LinearClamp : sampler;
-            @group(1) @binding(2) var SceneDepthTexture : texture_2d<f32>;
-            struct CustomPostVertexOut {
-                @builtin(position) Position : vec4<f32>,
-                @location(0) UV : vec2<f32>,
-            };
-            @vertex
-            fn CustomPostVS(@builtin(vertex_index) vertexId : u32) -> CustomPostVertexOut {
-                let uv = vec2<f32>(f32((vertexId << 1u) & 2u), f32(vertexId & 2u));
-                var output : CustomPostVertexOut;
-                output.Position = vec4<f32>(uv * vec2<f32>(2.0, -2.0) + vec2<f32>(-1.0, 1.0), 0.0, 1.0);
-                output.UV = uv;
-                return output;
-            }
-            @fragment
-            fn CustomPostPS(input : CustomPostVertexOut) -> @location(0) vec4<f32> {
-                let dimensions = textureDimensions(SceneTexture);
-                let color = textureSample(SceneTexture, LinearClamp, input.UV).xyz;
-                let sceneDepth = textureSampleLevel(SceneDepthTexture, LinearClamp, input.UV, 0.0).x;
-                let processed = EvaluatePostProcess(color, sceneDepth, input.UV,
-                    vec2<f32>(f32(dimensions.x), f32(dimensions.y)),
-                    CustomPostConstants[0], CustomPostConstants[1], CustomPostConstants[2], CustomPostConstants[3]);
-                return vec4<f32>(mix(color, processed, CustomPostConstants[4].x), 1.0);
-            }
-            """);
-        return (hlsl.ToString(), wgsl.ToString());
-    }
+    private static (string Hlsl, string Wgsl) BuildSources(ShaderGraphCompilation compilation) =>
+        ShaderGraphCompiler.BuildPostProcessPassSources(compilation);
 
     private void DrawFullscreen(RenderGraphContext ctx, MaterialInstance material, float weight,
         RhiTextureHandle source, RhiTextureHandle target, RhiPipelineHandle pipeline, bool targetIsShaderResource)

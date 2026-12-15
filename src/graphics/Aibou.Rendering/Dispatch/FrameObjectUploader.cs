@@ -26,6 +26,13 @@ internal sealed class FrameObjectUploader : IDisposable
     private const uint LocalShadowDataExplicitSrvSlot = 16;
     private const uint LocalShadowAtlasTextureSlot = 14;
 
+    private const byte StageFlagOpaque = 1 << 0;
+    private const byte StageFlagHair = 1 << 1;
+    private const byte StageFlagHairShadow = 1 << 2;
+    private const byte StageFlagOutline = 1 << 3;
+    private const byte StageFlagTransparent = 1 << 4;
+    private const byte StageFlagEyesOverlay = 1 << 5;
+
     private readonly RendererSubsystem _renderer;
     private readonly IRhiDevice _device;
     private readonly RendererOptions _options;
@@ -40,6 +47,8 @@ internal sealed class FrameObjectUploader : IDisposable
     private readonly ObjectDataBlock[] _objectDataStaging;
     private readonly uint[] _instanceObjectIndices;
     private int _stagedInstanceCount;
+    private int _opaqueStagedCount;
+    private byte _sceneStageFlagsMask;
 
     private readonly RhiBufferHandle[] _frameCbSlots = new RhiBufferHandle[3];
     private readonly RhiBufferHandle[] _lightingCbSlots = new RhiBufferHandle[3];
@@ -56,6 +65,11 @@ internal sealed class FrameObjectUploader : IDisposable
     internal bool ClusteredLightingReady { get; set; }
     internal int CurrentFrameSlot => _currentFrameSlot;
     internal int StagedInstanceCount => _stagedInstanceCount;
+    internal int OpaqueStagedCount => _opaqueStagedCount;
+    internal bool HasStagedTransparent => (_sceneStageFlagsMask & StageFlagTransparent) != 0;
+    internal bool HasStagedHairShadow => (_sceneStageFlagsMask & StageFlagHairShadow) != 0;
+    internal bool HasStagedOutline => (_sceneStageFlagsMask & StageFlagOutline) != 0;
+    internal bool HasStagedEyesOverlay => (_sceneStageFlagsMask & StageFlagEyesOverlay) != 0;
     internal RhiBufferHandle CurrentFrameCb => _frameCbSlots[_currentFrameSlot];
     internal RhiBufferHandle LightingConstantBuffer => _lightingCbSlots[_currentFrameSlot];
     internal RhiBufferHandle CurrentObjectBuffer => _objectBuffers[_currentFrameSlot];
@@ -148,12 +162,15 @@ internal sealed class FrameObjectUploader : IDisposable
         _currentFrameSlot = slot;
         _frameViewCursor = 0;
         _stagedInstanceCount = 0;
+        _opaqueStagedCount = 0;
+        _sceneStageFlagsMask = 0;
         ClusteredLightingReady = false;
     }
 
     internal int GetStagedInstanceIndex(int stageSlot) => _stageSortScratch[stageSlot].InstanceIndex;
     internal byte GetStagedStaticGroup(int stageSlot) => _stageSortScratch[stageSlot].StaticGroup;
     internal byte GetStagedLod(int stageSlot) => _stageSortScratch[stageSlot].LodIdx;
+    internal ref readonly ResolvedStageData GetStagedResolved(int instanceIndex) => ref _resolvedStageScratch[instanceIndex];
     internal byte GetInstanceLod(int instanceIndex) => _lodScratch[instanceIndex];
     internal uint GetObjectIndex(int instanceIndex) => _instanceObjectIndices[instanceIndex];
     internal uint GetActiveMorphCount(uint objectIndex) => _objectDataStaging[objectIndex].ActiveMorphCount;
@@ -206,26 +223,64 @@ internal sealed class FrameObjectUploader : IDisposable
         int stageCount = 0;
         int limit = System.Math.Min(instances.Length, _objectDataStaging.Length);
 
+        byte sceneMask = 0;
+        uint lastMeshId = 0;
+        AibouMesh? lastMesh = null;
+        uint lastMatId = 0;
+        MaterialInstance? lastMatInst = null;
+
         for (int i = 0; i < limit; i++)
         {
             ref readonly var inst = ref instances[i];
             if (!inst.Active) continue;
-            if (!_content.TryGetMesh(inst.Mesh, out var mesh) || mesh is null) continue;
 
-            MaterialInstance? matInst = null;
-            if (_content.TryGetMaterial(inst.Material, out var mat) && mat is not null)
-                matInst = MaterialRegistry?.Resolve(inst.Material, mat);
+            AibouMesh? mesh;
+            if (inst.Mesh.Id == lastMeshId && lastMesh is not null)
+            {
+                mesh = lastMesh;
+            }
+            else
+            {
+                if (!_content.TryGetMesh(inst.Mesh, out mesh) || mesh is null) continue;
+                lastMeshId = inst.Mesh.Id;
+                lastMesh = mesh;
+            }
+
+            MaterialInstance? matInst;
+            if (inst.Material.Id == lastMatId && lastMatId != 0)
+            {
+                matInst = lastMatInst;
+            }
+            else
+            {
+                matInst = null;
+                if (_content.TryGetMaterial(inst.Material, out var mat) && mat is not null)
+                    matInst = MaterialRegistry?.Resolve(inst.Material, mat);
+                lastMatId = inst.Material.Id;
+                lastMatInst = matInst;
+            }
 
             // Group 0 = unskinned opaque, Group 1 = skinned/morphed opaque (both auto-instanced by Mesh+Material), Group 2 = transparent
-            byte batchGroup = matInst is null || matInst.RenderState.BlendMode != RhiBlendMode.Opaque
+            bool isOpaque = matInst is null || matInst.RenderState.BlendMode == RhiBlendMode.Opaque;
+            byte batchGroup = !isOpaque
                 ? (byte)2
                 : (!inst.Deformation.IsValid && mesh.MorphTargets.Length == 0 ? (byte)0 : (byte)1);
+
+            byte flags = isOpaque ? StageFlagOpaque : StageFlagTransparent;
+            if (matInst is not null)
+            {
+                if (matInst.CastsHairShadow) flags |= StageFlagHairShadow | StageFlagHair;
+                else if (matInst.RenderState.StencilPreset == RenderStateKey.StencilPresetWrite) flags |= StageFlagHair;
+                if (isOpaque && matInst.Params.Npr.W > 0.0001f) flags |= StageFlagOutline;
+                if ((matInst.DrawFlags & (uint)MaterialDrawFlags.EyesThroughHairOverlay) != 0) flags |= StageFlagEyesOverlay;
+            }
+            sceneMask |= flags;
 
             int selectedLod = mesh.Lods.Length > 0
                 ? RenderScene.SelectLod(mesh, inst.WorldMatrix, scene.Camera, inst.LodBias)
                 : 0;
             byte lodIdx = (byte)System.Math.Clamp(selectedLod, 0, byte.MaxValue);
-            _resolvedStageScratch[i] = new ResolvedStageData(mesh, matInst);
+            _resolvedStageScratch[i] = new ResolvedStageData(mesh, matInst, flags);
             _lodScratch[i] = lodIdx;
             _stageSortScratch[stageCount++] =
                 new ObjectStageSortKey(i, inst.Mesh.Id, inst.Material.Id, batchGroup, lodIdx);
@@ -237,6 +292,18 @@ internal sealed class FrameObjectUploader : IDisposable
         }
 
         _stagedInstanceCount = stageCount;
+        _sceneStageFlagsMask = sceneMask;
+        int opaqueEnd = stageCount;
+        for (int s = stageCount - 1; s >= 0; s--)
+        {
+            if (_stageSortScratch[s].StaticGroup < 2)
+            {
+                opaqueEnd = s + 1;
+                break;
+            }
+            if (s == 0) opaqueEnd = 0;
+        }
+        _opaqueStagedCount = opaqueEnd;
 
         for (int s = 0; s < stageCount; s++)
         {
@@ -420,10 +487,17 @@ internal sealed class FrameObjectUploader : IDisposable
         if (_lightIndexListBuffer.IsValid) _device.DestroyBuffer(_lightIndexListBuffer);
     }
 
-    private readonly struct ResolvedStageData(AibouMesh mesh, MaterialInstance? material)
+    internal readonly struct ResolvedStageData(AibouMesh mesh, MaterialInstance? material, byte flags)
     {
         public readonly AibouMesh Mesh = mesh;
         public readonly MaterialInstance? Material = material;
+        public readonly byte Flags = flags;
+
+        public bool IsOpaque => (Flags & StageFlagOpaque) != 0;
+        public bool IsHair => (Flags & StageFlagHair) != 0;
+        public bool CastsHairShadow => (Flags & StageFlagHairShadow) != 0;
+        public bool HasOutline => (Flags & StageFlagOutline) != 0;
+        public bool IsTransparent => (Flags & StageFlagTransparent) != 0;
     }
 
     private readonly struct ObjectStageSortKey(

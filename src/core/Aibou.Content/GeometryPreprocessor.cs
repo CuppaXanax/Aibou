@@ -51,13 +51,14 @@ public static class GeometryPreprocessor
             bounds.Encapsulate(vertices[i].Position);
         }
 
-        // Build LOD0, LOD1 (~50% triangles), LOD2 (~25% triangles) via watertight boundary-locked QEM simplification,
+        // Build LOD0, LOD1 (~50%), LOD2 (~20%), and LOD3 (~6% crowd far-LOD) via watertight boundary-locked QEM simplification,
         // concatenated into a single index buffer so LOD switching requires zero buffer rebinding.
         int lod0Tris = lod0Indices.Length / 3;
-        uint[] lod1Indices = SimplifyIndicesQem(vertices, lod0Indices, System.Math.Max(1, lod0Tris / 2));
-        uint[] lod2Indices = SimplifyIndicesQem(vertices, lod1Indices, System.Math.Max(1, lod0Tris / 4));
+        uint[] lod1Indices = SimplifyIndicesQem(vertices, lod0Indices, System.Math.Max(1, lod0Tris / 2), lockBoundaries: true, unrestrictedEdgeCap: false);
+        uint[] lod2Indices = SimplifyIndicesQem(vertices, lod1Indices, System.Math.Max(1, lod0Tris / 5), lockBoundaries: false, unrestrictedEdgeCap: false);
+        uint[] lod3Indices = SimplifyIndicesQem(vertices, lod2Indices, System.Math.Max(1, lod0Tris / 16), lockBoundaries: false, unrestrictedEdgeCap: true);
 
-        var combinedIndices = new uint[lod0Indices.Length + lod1Indices.Length + lod2Indices.Length];
+        var combinedIndices = new uint[lod0Indices.Length + lod1Indices.Length + lod2Indices.Length + lod3Indices.Length];
         uint offset0 = 0;
         Array.Copy(lod0Indices, 0, combinedIndices, (int)offset0, lod0Indices.Length);
 
@@ -67,12 +68,15 @@ public static class GeometryPreprocessor
         uint offset2 = offset1 + (uint)lod1Indices.Length;
         Array.Copy(lod2Indices, 0, combinedIndices, (int)offset2, lod2Indices.Length);
 
+        uint offset3 = offset2 + (uint)lod2Indices.Length;
+        Array.Copy(lod3Indices, 0, combinedIndices, (int)offset3, lod3Indices.Length);
+
         var lods = new MeshLod[]
         {
             new()
             {
                 LodIndex = 0,
-                MaxScreenSpaceError = 1.0f,
+                MaxScreenSpaceError = 0.0f,
                 IndexOffset = offset0,
                 IndexCount = (uint)lod0Indices.Length,
                 Meshlets = BuildMeshlets(vertices, lod0Indices, offset0, parentError: 0f)
@@ -80,18 +84,26 @@ public static class GeometryPreprocessor
             new()
             {
                 LodIndex = 1,
-                MaxScreenSpaceError = 4.0f,
+                MaxScreenSpaceError = 1.5f,
                 IndexOffset = offset1,
                 IndexCount = (uint)lod1Indices.Length,
-                Meshlets = BuildMeshlets(vertices, lod1Indices, offset1, parentError: 2.0f)
+                Meshlets = BuildMeshlets(vertices, lod1Indices, offset1, parentError: 1.5f)
             },
             new()
             {
                 LodIndex = 2,
-                MaxScreenSpaceError = 12.0f,
+                MaxScreenSpaceError = 3.5f,
                 IndexOffset = offset2,
                 IndexCount = (uint)lod2Indices.Length,
-                Meshlets = BuildMeshlets(vertices, lod2Indices, offset2, parentError: 8.0f)
+                Meshlets = BuildMeshlets(vertices, lod2Indices, offset2, parentError: 3.5f)
+            },
+            new()
+            {
+                LodIndex = 3,
+                MaxScreenSpaceError = 6.5f,
+                IndexOffset = offset3,
+                IndexCount = (uint)lod3Indices.Length,
+                Meshlets = BuildMeshlets(vertices, lod3Indices, offset3, parentError: 6.5f)
             }
         };
 
@@ -106,7 +118,7 @@ public static class GeometryPreprocessor
         };
     }
 
-    private static uint[] SimplifyIndicesQem(AibouVertex[] vertices, uint[] src, int targetTris)
+    private static uint[] SimplifyIndicesQem(AibouVertex[] vertices, uint[] src, int targetTris, bool lockBoundaries = true, bool unrestrictedEdgeCap = false)
     {
         int triCount = src.Length / 3;
         // Never simplify low-poly meshes (e.g., 12-triangle cubes) where collapsing edges breaks silhouettes.
@@ -130,9 +142,9 @@ public static class GeometryPreprocessor
             if (e2 > maxEdgeLen) maxEdgeLen = e2;
         }
 
-        // Prevent conventional LOD collapses from stretching giant sliver triangles across garments/limbs.
-        float collapseEdgeCap = maxEdgeLen > 1e-5f ? maxEdgeLen * 2.2f : float.PositiveInfinity;
-        var simplified = ClusterGroupSimplifier.Simplify(vertices, tris, targetTris, out _, collapseEdgeCap);
+        // Prevent near LOD collapses from stretching giant sliver triangles across garments/limbs; allow far crowd LOD3 full freedom.
+        float collapseEdgeCap = !unrestrictedEdgeCap && maxEdgeLen > 1e-5f ? maxEdgeLen * 2.2f : float.PositiveInfinity;
+        var simplified = ClusterGroupSimplifier.Simplify(vertices, tris, targetTris, out _, collapseEdgeCap, lockBoundaries);
         if (simplified.Length == 0) return (uint[])src.Clone();
 
         var result = new uint[simplified.Length * 3];

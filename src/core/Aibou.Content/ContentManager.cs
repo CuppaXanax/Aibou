@@ -729,6 +729,17 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         return new AssetHandle<AibouSkeleton>(id);
     }
 
+    /// <summary>Registers a runtime-generated animation clip.</summary>
+    /// <param name="clip">The animation clip to register.</param>
+    /// <returns>The clip's content handle.</returns>
+    public AssetHandle<AibouAnimationClip> RegisterAnimationClip(AibouAnimationClip clip)
+    {
+        ArgumentNullException.ThrowIfNull(clip);
+        uint id = Interlocked.Increment(ref _nextId);
+        _clips[id] = new AssetSlot<AibouAnimationClip>(clip);
+        return new AssetHandle<AibouAnimationClip>(id);
+    }
+
     /// <inheritdoc />
     public uint GetMeshVersion(AssetHandle<AibouMesh> handle) =>
         handle.IsValid && _meshes.TryGetValue(handle.Id, out var slot) && slot.Generation == handle.Generation ? slot.Version : 0u;

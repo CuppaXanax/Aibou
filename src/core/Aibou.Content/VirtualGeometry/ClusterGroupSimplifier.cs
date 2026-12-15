@@ -47,7 +47,19 @@ internal static class ClusterGroupSimplifier
         ReadOnlySpan<(uint I0, uint I1, uint I2)> groupTris,
         int targetTriCount,
         out float maxCollapseError,
-        float maxEdgeLength = float.PositiveInfinity)
+        float maxEdgeLength = float.PositiveInfinity) =>
+        Simplify(vertices, groupTris, targetTriCount, out maxCollapseError, maxEdgeLength, lockBoundaries: true);
+
+    /// <summary>
+    /// Simplifies a triangle group via Garland-Heckbert QEM edge collapses, optionally allowing open/UV boundary edges to collapse for aggressive far-LOD generation.
+    /// </summary>
+    public static (uint I0, uint I1, uint I2)[] Simplify(
+        AibouVertex[] vertices,
+        ReadOnlySpan<(uint I0, uint I1, uint I2)> groupTris,
+        int targetTriCount,
+        out float maxCollapseError,
+        float maxEdgeLength,
+        bool lockBoundaries)
     {
         maxCollapseError = 0f;
         int triCount = groupTris.Length;
@@ -107,14 +119,17 @@ internal static class ClusterGroupSimplifier
         }
 
         var isBoundary = new bool[vCount];
-        foreach (var kv in edgeCounts)
+        if (lockBoundaries)
         {
-            if (kv.Value == 1)
+            foreach (var kv in edgeCounts)
             {
-                int a = (int)(kv.Key >> 32);
-                int b = (int)(uint)kv.Key;
-                isBoundary[a] = true;
-                isBoundary[b] = true;
+                if (kv.Value == 1)
+                {
+                    int a = (int)(kv.Key >> 32);
+                    int b = (int)(uint)kv.Key;
+                    isBoundary[a] = true;
+                    isBoundary[b] = true;
+                }
             }
         }
 
