@@ -9,16 +9,16 @@ public interface IInputState
 {
     /// <summary>Determines whether this instance is key down.</summary>
     bool IsKeyDown(KeyCode key);
-    /// <summary>Performs the was key pressed operation.</summary>
+    /// <summary>Reports whether the key was pressed during the current input frame.</summary>
     bool WasKeyPressed(KeyCode key);
-    /// <summary>Performs the was key released operation.</summary>
+    /// <summary>Reports whether the key was released during the current input frame.</summary>
     bool WasKeyReleased(KeyCode key);
 
     /// <summary>Determines whether this instance is mouse button down.</summary>
     bool IsMouseButtonDown(MouseButton button);
-    /// <summary>Performs the was mouse button pressed operation.</summary>
+    /// <summary>Reports whether the mouse button was pressed during the current input frame.</summary>
     bool WasMouseButtonPressed(MouseButton button);
-    /// <summary>Performs the was mouse button released operation.</summary>
+    /// <summary>Reports whether the mouse button was released during the current input frame.</summary>
     bool WasMouseButtonReleased(MouseButton button);
     /// <summary>Gets the mouse position.</summary>
     Vector2 MousePosition { get; }

@@ -6,7 +6,7 @@ using Aibou.Core.Memory;
 
 namespace Aibou.Content;
 
-/// <summary>Represents content system options.</summary>
+/// <summary>Configures asset caching, decode concurrency and limits, GPU upload buffering, and the content root.</summary>
 public sealed class ContentSystemOptions
 {
     /// <summary>Color quantization applied to textures registered with the content manager.</summary>

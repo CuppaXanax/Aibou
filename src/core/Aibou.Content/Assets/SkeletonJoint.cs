@@ -4,10 +4,10 @@ using Aibou.Core.Math;
 
 namespace Aibou.Content.Assets;
 
-/// <summary>Represents skeleton joint.</summary>
+/// <summary>One joint in a skeleton hierarchy, with its rest transform and inverse bind matrix.</summary>
 public sealed class SkeletonJoint
 {
-    /// <summary>Gets or sets the name.</summary>
+    /// <summary>Gets or sets the joint's name in the source skeleton.</summary>
     public string Name { get; init; } = string.Empty;
     /// <summary>Gets or sets the parent index.</summary>
     public int ParentIndex { get; init; } = -1;

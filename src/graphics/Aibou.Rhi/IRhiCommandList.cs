@@ -2,7 +2,9 @@ using Aibou.Core.Math;
 
 namespace Aibou.Rhi;
 
-/// <summary>Defines the contract for RHI command list operations.</summary>
+/// <summary>
+/// Records commands for one backend queue. Recording does not execute them; submit the list through its owning <see cref="IRhiDevice"/> for backend processing, which may be headless rather than GPU execution.
+/// </summary>
 public interface IRhiCommandList
 {
     /// <summary>Gets the queue type.</summary>
@@ -14,7 +16,7 @@ public interface IRhiCommandList
     /// <summary>Ends the current GPU profiling interval.</summary>
     void EndProfileScope();
 
-    /// <summary>Performs the resource barrier operation.</summary>
+    /// <summary>Records resource state transitions and synchronization barriers.</summary>
     void ResourceBarrier(ReadOnlySpan<RhiResourceBarrier> barriers);
     /// <summary>Sets the render targets.</summary>
     void SetRenderTargets(ReadOnlySpan<RhiTextureHandle> colorTargets, RhiTextureHandle depthTarget = default);
@@ -47,22 +49,22 @@ public interface IRhiCommandList
     void SetUnorderedAccessBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0);
     /// <summary>Sets the texture.</summary>
     void SetTexture(uint slot, RhiTextureHandle texture);
-    /// <summary>Sets the vertex buffer.</summary>
+    /// <summary>Binds a vertex buffer and its stride and byte offset for subsequent draws.</summary>
     void SetVertexBuffer(uint slot, RhiBufferHandle buffer, uint strideBytes, uint offsetBytes = 0);
-    /// <summary>Sets the index buffer.</summary>
+    /// <summary>Binds an index buffer, format, and byte offset for subsequent indexed draws.</summary>
     void SetIndexBuffer(RhiBufferHandle buffer, RhiFormat format = RhiFormat.R32_UInt, uint offsetBytes = 0);
 
-    /// <summary>Performs the draw indexed instanced operation.</summary>
+    /// <summary>Records an indexed draw for the specified number of instances.</summary>
     void DrawIndexedInstanced(uint indexCount, uint instanceCount = 1, uint startIndex = 0, int baseVertex = 0, uint startInstance = 0);
-    /// <summary>Performs the draw instanced operation.</summary>
+    /// <summary>Records a non-indexed draw for the specified number of instances.</summary>
     void DrawInstanced(uint vertexCount, uint instanceCount = 1, uint startVertex = 0, uint startInstance = 0);
-    /// <summary>Performs the draw indexed indirect operation.</summary>
+    /// <summary>Records indexed draw commands using arguments stored in a GPU buffer.</summary>
     void DrawIndexedIndirect(RhiBufferHandle argsBuffer, uint maxCommandCount, uint argsOffsetBytes = 0);
-    /// <summary>Performs the draw indirect operation.</summary>
+    /// <summary>Records draw commands using arguments stored in a GPU buffer.</summary>
     void DrawIndirect(RhiBufferHandle argsBuffer, uint maxCommandCount = 1, uint argsOffsetBytes = 0);
-    /// <summary>Performs the dispatch operation.</summary>
+    /// <summary>Records a compute dispatch with the specified thread-group counts.</summary>
     void Dispatch(uint groupCountX, uint groupCountY, uint groupCountZ);
-    /// <summary>Performs the dispatch indirect operation.</summary>
+    /// <summary>Records a compute dispatch whose group counts are read from a GPU argument buffer.</summary>
     void DispatchIndirect(RhiBufferHandle argsBuffer, uint argsOffsetBytes = 0);
 
     /// <summary>
@@ -74,9 +76,14 @@ public interface IRhiCommandList
     void DispatchMesh(uint groupCountX, uint groupCountY, uint groupCountZ) =>
         throw new NotSupportedException("This command list does not support DispatchMesh.");
 
-    /// <summary>Performs the copy buffer operation.</summary>
+    /// <summary>Records a copy of <paramref name="sizeBytes"/> bytes from the source buffer range to the destination buffer range.</summary>
+    /// <param name="dst">Destination buffer handle.</param>
+    /// <param name="dstOffset">Destination byte offset.</param>
+    /// <param name="src">Source buffer handle.</param>
+    /// <param name="srcOffset">Source byte offset.</param>
+    /// <param name="sizeBytes">Number of bytes to copy.</param>
     void CopyBuffer(RhiBufferHandle dst, ulong dstOffset, RhiBufferHandle src, ulong srcOffset, ulong sizeBytes);
-    /// <summary>Performs the copy texture operation.</summary>
+    /// <summary>Records a copy of the source texture into the destination texture.</summary>
     void CopyTexture(RhiTextureHandle dst, RhiTextureHandle src);
 
     /// <summary>

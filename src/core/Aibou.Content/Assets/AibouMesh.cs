@@ -5,12 +5,12 @@ using Aibou.Core.Math;
 
 namespace Aibou.Content.Assets;
 
-/// <summary>Represents aibou mesh.</summary>
+/// <summary>Mesh asset containing indexed vertices, LOD ranges, bounds, and optional morph targets.</summary>
 public sealed class AibouMesh
 {
     /// <summary>The head joint index for this mesh's skin, or -1 when unavailable.</summary>
     public int HeadBoneIndex { get; set; } = -1;
-    /// <summary>Gets or sets the name.</summary>
+    /// <summary>Gets or sets the mesh's display name.</summary>
     public string Name { get; init; } = string.Empty;
     /// <summary>Gets or sets the vertices.</summary>
     public AibouVertex[] Vertices { get; init; } = [];

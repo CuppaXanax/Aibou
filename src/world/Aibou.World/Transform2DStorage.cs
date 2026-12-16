@@ -72,7 +72,7 @@ public sealed class Transform2DStorage : ISpatialStorage
         }
     }
 
-    /// <summary>Performs the allocate operation.</summary>
+    /// <summary>Allocates an entity slot and initializes its local transform from <paramref name="initialLocal"/>.</summary>
     public EntityId Allocate(in Transform2D initialLocal)
     {
         EntityId id = _registry.Allocate();
@@ -86,7 +86,7 @@ public sealed class Transform2DStorage : ISpatialStorage
         return id;
     }
 
-    /// <summary>Performs the on allocated operation.</summary>
+    /// <summary>Initializes per-entity storage when the registry allocates a slot.</summary>
     public void OnAllocated(int slot)
     {
         _positions[slot] = Vector2.Zero;
@@ -97,7 +97,7 @@ public sealed class Transform2DStorage : ISpatialStorage
         _worldMatrices[slot] = Matrix3x2.Identity;
     }
 
-    /// <summary>Performs the on freed operation.</summary>
+    /// <summary>Clears per-entity storage when the registry releases a slot.</summary>
     public void OnFreed(int slot)
     {
         int highWater = _registry.HighWaterSlot;
@@ -163,7 +163,7 @@ public sealed class Transform2DStorage : ISpatialStorage
         _parentSlots[child.SlotIndex] = parentSlot;
     }
 
-    /// <summary>Performs the free operation.</summary>
+    /// <summary>Clears the entity's spatial data and detaches its children; frees the registry slot only when this storage owns the registry.</summary>
     public void Free(EntityId id)
     {
         if (!_registry.IsValid(id)) return;
@@ -174,7 +174,7 @@ public sealed class Transform2DStorage : ISpatialStorage
         }
     }
 
-    /// <summary>Performs the free all operation.</summary>
+    /// <summary>Releases all allocated entries and resets the storage.</summary>
     public void FreeAll()
     {
         int highWater = _registry.HighWaterSlot;

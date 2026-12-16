@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace Aibou.Rhi;
 
-/// <summary>Represents RHI graphics pipeline desc.</summary>
+/// <summary>Immutable configuration for creating a graphics pipeline, including shaders, vertex input, attachments, fixed-function state, and bindings.</summary>
 public sealed record RhiGraphicsPipelineDesc
 {
     /// <summary>Gets or sets the vertex shader bytecode.</summary>
@@ -33,7 +33,7 @@ public sealed record RhiGraphicsPipelineDesc
     public bool ColorWriteEnabled { get; init; } = true;
     /// <summary>Gets or sets the topology.</summary>
     public RhiPrimitiveTopology Topology { get; init; } = RhiPrimitiveTopology.TriangleList;
-    /// <summary>Gets or sets the root constant 32b it count.</summary>
+    /// <summary>Number of 32-bit values reserved for root constants.</summary>
     public uint RootConstant32BitCount { get; init; } = 32;
     /// <summary>Gets or sets the binding model.</summary>
     public RhiBindingModel BindingModel { get; init; } = RhiBindingModel.Auto;

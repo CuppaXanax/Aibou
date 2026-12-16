@@ -38,7 +38,7 @@ public sealed class DxcShaderCompiler : IShaderCompiler
         return "dxc.exe";
     }
 
-    /// <summary>Performs the compile operation.</summary>
+    /// <summary>Compiles the supplied source into the requested shader stage.</summary>
     public ShaderCompileResult Compile(ShaderCompileRequest request)
     {
         string profile = request.TargetProfile;

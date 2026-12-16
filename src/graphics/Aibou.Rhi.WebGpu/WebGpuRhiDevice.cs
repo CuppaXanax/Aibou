@@ -160,7 +160,7 @@ public sealed class WebGpuRhiDevice : IRhiDevice
         }
     }
 
-    /// <summary>Performs the upload buffer data operation.</summary>
+    /// <summary>Uploads the supplied unmanaged elements to a GPU buffer at a byte offset.</summary>
     public void UploadBufferData<T>(RhiBufferHandle handle, ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) where T : unmanaged
     {
         ReadOnlySpan<byte> bytes = MemoryMarshal.AsBytes(data);
@@ -229,7 +229,7 @@ public sealed class WebGpuRhiDevice : IRhiDevice
         _textureUavBindless.Remove(handle.Value);
     }
 
-    /// <summary>Performs the upload texture 2D operation.</summary>
+    /// <summary>Uploads tightly packed RGBA8 pixels to mip level 0 of a 2D texture.</summary>
     public void UploadTexture2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height)
     {
         _currentFrameUploadBytes += (ulong)rgbaPixels.Length;
@@ -294,7 +294,7 @@ public sealed class WebGpuRhiDevice : IRhiDevice
         _ => 4u
     };
 
-    /// <summary>Performs the upload texture mip operation.</summary>
+    /// <summary>Uploads tightly packed RGBA8 pixels to the specified mip level.</summary>
     public void UploadTextureMip(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel)
     {
         _currentFrameUploadBytes += (ulong)rgbaPixels.Length;
@@ -332,7 +332,7 @@ public sealed class WebGpuRhiDevice : IRhiDevice
     public BindlessDescriptorIndex GetBindlessUavIndex(RhiTextureHandle handle) =>
         _textureUavBindless.TryGetValue(handle.Value, out var idx) ? idx : BindlessDescriptorIndex.Invalid;
 
-    /// <summary>Performs the begin frame operation.</summary>
+    /// <summary>Resets per-frame upload and root-constant bookkeeping, advances the frame index, and notifies the configured bridge.</summary>
     public void BeginFrame()
     {
         LastFrameUploadBytes = _currentFrameUploadBytes;
@@ -342,7 +342,7 @@ public sealed class WebGpuRhiDevice : IRhiDevice
         _bridge.BeginFrame();
     }
 
-    /// <summary>Performs the acquire command list operation.</summary>
+    /// <summary>Acquires a command list for recording work on the requested queue.</summary>
     public IRhiCommandList AcquireCommandList(RhiQueueType queueType = RhiQueueType.Graphics)
     {
         var list = queueType == RhiQueueType.Compute ? _computeCmd : _graphicsCmd;
@@ -350,7 +350,7 @@ public sealed class WebGpuRhiDevice : IRhiDevice
         return list;
     }
 
-    /// <summary>Performs the submit operation.</summary>
+    /// <summary>Flushes staged buffer writes and forwards recorded commands to the configured bridge for processing.</summary>
     public void Submit(IRhiCommandList commandList)
     {
         FlushDirtyBuffers();
@@ -383,15 +383,15 @@ public sealed class WebGpuRhiDevice : IRhiDevice
         }
         _dirtyBufferCount = 0;
     }
-    /// <summary>Performs the end frame operation.</summary>
+    /// <summary>No-op: this backend does not require an explicit frame-end call.</summary>
     public void EndFrame() { }
-    /// <summary>Performs the wait idle operation.</summary>
+    /// <summary>No-op: this backend exposes no synchronous wait for WebGPU queue completion.</summary>
     public void WaitIdle() { }
 
-    /// <summary>Performs the configure swap chain operation.</summary>
+    /// <summary>Creates or configures the swap chain for the window and its initial dimensions.</summary>
     public void ConfigureSwapChain(nint windowHandle, uint width, uint height) => ResizeSwapChain(width, height);
 
-    /// <summary>Performs the resize swap chain operation.</summary>
+    /// <summary>Resizes the swap-chain buffers to the new pixel dimensions.</summary>
     public void ResizeSwapChain(uint width, uint height)
     {
         if (width == 0 || height == 0) return;
@@ -402,7 +402,7 @@ public sealed class WebGpuRhiDevice : IRhiDevice
 
     /// <summary>Gets the back buffer texture.</summary>
     public RhiTextureHandle GetBackBufferTexture() => _backBuffer;
-    /// <summary>Performs the present operation.</summary>
+    /// <summary>Forwards presentation to the configured bridge; this backend does not pass <paramref name="vsync"/> through.</summary>
     public void Present(bool vsync = true) => _bridge.SubmitAndPresent();
 
     /// <summary>Attempts to readback texture 2D.</summary>

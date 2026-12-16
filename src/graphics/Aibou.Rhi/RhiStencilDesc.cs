@@ -5,7 +5,7 @@ namespace Aibou.Rhi;
 /// </summary>
 public readonly record struct RhiStencilDesc
 {
-    /// <summary>Gets or sets the enabled.</summary>
+    /// <summary>Gets or sets whether stencil testing and stencil writes are enabled.</summary>
     public bool Enabled { get; init; }
     /// <summary>Gets or sets the read mask.</summary>
     public byte ReadMask { get; init; }

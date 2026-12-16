@@ -193,7 +193,7 @@ public sealed class Box2DPhysicsWorld2D : IPhysicsWorld2D
         }
     }
 
-    /// <summary>Performs the move kinematic operation.</summary>
+    /// <summary>Moves the kinematic body toward the target pose during the next physics step.</summary>
     public void MoveKinematic(PhysicsBodyHandle handle, Vector2 targetPosition, float targetAngleRadians, float deltaTimeSeconds)
     {
         if (!TryResolveSlot(handle, out int slot) || deltaTimeSeconds <= 0f)
@@ -218,7 +218,7 @@ public sealed class Box2DPhysicsWorld2D : IPhysicsWorld2D
         b2Body_SetLinearVelocity(_bodyIds[slot], new B2Vec2(velocity.X, velocity.Y));
     }
 
-    /// <summary>Performs the apply impulse operation.</summary>
+    /// <summary>Applies an impulse to the specified body.</summary>
     public void ApplyImpulse(PhysicsBodyHandle handle, Vector2 impulse)
     {
         int slot = ResolveSlotOrThrow(handle);
@@ -270,7 +270,7 @@ public sealed class Box2DPhysicsWorld2D : IPhysicsWorld2D
         return true;
     }
 
-    /// <summary>Performs the drain contact events operation.</summary>
+    /// <summary>Discards pending contact events that have not yet been returned by <see cref="TryDequeueContactEvent"/>.</summary>
     public void DrainContactEvents()
     {
         _eventHead = 0;
@@ -278,7 +278,7 @@ public sealed class Box2DPhysicsWorld2D : IPhysicsWorld2D
         _eventCount = 0;
     }
 
-    /// <summary>Performs the step operation.</summary>
+    /// <summary>Advances the physics simulation by the supplied time step in seconds.</summary>
     public void Step(float deltaTimeSeconds)
     {
         if (deltaTimeSeconds <= 0f) return;

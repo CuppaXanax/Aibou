@@ -35,10 +35,10 @@ public readonly struct ColliderShape2D
         HalfHeight = halfHeight;
     }
 
-    /// <summary>Performs the box operation.</summary>
+    /// <summary>Creates a box collider shape from the supplied dimensions.</summary>
     public static ColliderShape2D Box(Vector2 halfExtents) => new(Kind.Box, halfExtents, 0f, 0f);
-    /// <summary>Performs the circle operation.</summary>
+    /// <summary>Creates a circular collider shape with the supplied radius.</summary>
     public static ColliderShape2D Circle(float radius) => new(Kind.Circle, default, radius, 0f);
-    /// <summary>Performs the capsule operation.</summary>
+    /// <summary>Creates a capsule collider shape from the supplied dimensions.</summary>
     public static ColliderShape2D Capsule(float halfHeight, float radius) => new(Kind.Capsule, default, radius, halfHeight);
 }

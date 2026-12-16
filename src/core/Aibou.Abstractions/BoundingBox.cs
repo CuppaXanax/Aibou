@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 
 namespace Aibou.Core.Math;
 
-/// <summary>Represents bounding box.</summary>
+/// <summary>Defines an axis-aligned 3D box by its minimum and maximum corners.</summary>
 [StructLayout(LayoutKind.Sequential)]
 public struct BoundingBox(Vector3 min, Vector3 max)
 {
@@ -23,7 +23,7 @@ public struct BoundingBox(Vector3 min, Vector3 max)
         new Vector3(float.MaxValue),
         new Vector3(float.MinValue));
 
-    /// <summary>Performs the encapsulate operation.</summary>
+    /// <summary>Expands this bounding box to include the specified point or bounds.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Encapsulate(Vector3 point)
     {

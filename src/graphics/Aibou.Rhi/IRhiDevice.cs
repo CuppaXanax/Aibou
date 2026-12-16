@@ -2,32 +2,41 @@ using Aibou.Core.Math;
 
 namespace Aibou.Rhi;
 
-/// <summary>Defines the contract for RHI device operations.</summary>
+/// <summary>
+/// Owns GPU resources and frame submission for one rendering backend. Handles are scoped to this device; destroy calls invalidate them immediately, while a backend may defer native release until queued GPU work completes.
+/// </summary>
 public interface IRhiDevice : IDisposable
 {
-    /// <summary>Gets the backend name.</summary>
+    /// <summary>Gets the backend identifier used for diagnostics.</summary>
     string BackendName { get; }
-    /// <summary>Gets the capabilities.</summary>
+    /// <summary>Gets the hardware and backend capabilities used to select supported rendering paths.</summary>
     RhiDeviceCapabilities Capabilities { get; }
     /// <summary>Gets the typed shader target selected for this device.</summary>
     RhiShaderTarget ShaderTarget => Capabilities.ShaderTarget;
-    /// <summary>Gets the current frame index.</summary>
+    /// <summary>Gets the zero-based frame index most recently begun by this device.</summary>
     ulong CurrentFrameIndex { get; }
-    /// <summary>Gets the frame latency.</summary>
+    /// <summary>Gets the number of frames the backend may have in flight.</summary>
     int FrameLatency { get; }
 
-    /// <summary>Creates buffer.</summary>
+    /// <summary>Creates a GPU buffer described by <paramref name="desc"/> and returns a handle owned by this device.</summary>
     RhiBufferHandle CreateBuffer(in RhiBufferDesc desc);
-    /// <summary>Destroys buffer.</summary>
+    /// <summary>Invalidates the device-side buffer handle and delegates native resource lifetime to the backend, which may defer release while submitted work uses it.</summary>
     void DestroyBuffer(RhiBufferHandle handle);
-    /// <summary>Performs the upload buffer data operation.</summary>
+    /// <summary>Uploads the supplied unmanaged elements to a GPU buffer at a byte offset.</summary>
+    /// <param name="handle">Destination buffer created by this device.</param>
+    /// <param name="data">Contiguous source elements to upload.</param>
+    /// <param name="dstOffsetBytes">Destination offset in bytes.</param>
     void UploadBufferData<T>(RhiBufferHandle handle, ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) where T : unmanaged;
 
-    /// <summary>Creates texture.</summary>
+    /// <summary>Creates a GPU texture described by <paramref name="desc"/> and returns a handle owned by this device.</summary>
     RhiTextureHandle CreateTexture(in RhiTextureDesc desc);
-    /// <summary>Destroys texture.</summary>
+    /// <summary>Invalidates the device-side texture handle and delegates native resource lifetime to the backend, which may defer release while submitted work uses it.</summary>
     void DestroyTexture(RhiTextureHandle handle);
-    /// <summary>Performs the upload texture 2D operation.</summary>
+    /// <summary>Uploads tightly packed RGBA8 pixels to mip level 0 of a 2D texture.</summary>
+    /// <param name="handle">Destination texture created by this device.</param>
+    /// <param name="rgbaPixels">Source bytes in row-major RGBA order.</param>
+    /// <param name="width">Source width in texels.</param>
+    /// <param name="height">Source height in texels.</param>
     void UploadTexture2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height);
 
     /// <summary>Uploads a sub-rectangle of pixel data into mip level 0 of a two-dimensional texture.</summary>
@@ -55,9 +64,9 @@ public interface IRhiDevice : IDisposable
     /// <param name="mipLevel">Zero-based mip level.</param>
     void UploadTextureMip(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel);
 
-    /// <summary>Creates graphics pipeline.</summary>
+    /// <summary>Creates a graphics pipeline from shader bytecode and fixed-function state in <paramref name="desc"/>.</summary>
     RhiPipelineHandle CreateGraphicsPipeline(RhiGraphicsPipelineDesc desc);
-    /// <summary>Creates compute pipeline.</summary>
+    /// <summary>Creates a compute pipeline from shader bytecode and bindings in <paramref name="desc"/>.</summary>
     RhiPipelineHandle CreateComputePipeline(RhiComputePipelineDesc desc);
 
     /// <summary>
@@ -68,41 +77,41 @@ public interface IRhiDevice : IDisposable
     RhiPipelineHandle CreateMeshPipeline(RhiMeshPipelineDesc desc) =>
         throw new NotSupportedException($"Backend '{BackendName}' does not support mesh shader pipelines.");
 
-    /// <summary>Destroys pipeline.</summary>
+    /// <summary>Invalidates the device-side pipeline handle and delegates native state lifetime to the backend, which may defer release while submitted work uses it.</summary>
     void DestroyPipeline(RhiPipelineHandle handle);
 
-    /// <summary>Gets the bindless index.</summary>
+    /// <summary>Gets the bindless shader-resource descriptor index for a buffer created by this device.</summary>
     BindlessDescriptorIndex GetBindlessIndex(RhiBufferHandle handle);
-    /// <summary>Gets the bindless index.</summary>
+    /// <summary>Gets the bindless shader-resource descriptor index for a texture created by this device.</summary>
     BindlessDescriptorIndex GetBindlessIndex(RhiTextureHandle handle);
-    /// <summary>Gets the bindless UAV index.</summary>
+    /// <summary>Gets the bindless unordered-access descriptor index for a texture created by this device.</summary>
     BindlessDescriptorIndex GetBindlessUavIndex(RhiTextureHandle handle);
 
-    /// <summary>Performs the begin frame operation.</summary>
+    /// <summary>Begins a new frame and prepares backend frame-scoped state; GPU synchronization behavior is backend-dependent.</summary>
     void BeginFrame();
-    /// <summary>Performs the acquire command list operation.</summary>
+    /// <summary>Acquires a command list for recording work on the requested queue.</summary>
     IRhiCommandList AcquireCommandList(RhiQueueType queueType = RhiQueueType.Graphics);
-    /// <summary>Performs the submit operation.</summary>
+    /// <summary>Hands the recorded command list to the backend for processing; whether that processing executes GPU work depends on the backend.</summary>
     void Submit(IRhiCommandList commandList);
-    /// <summary>Performs the end frame operation.</summary>
+    /// <summary>Signals frame completion to the backend when explicit frame closure is supported; some backends treat this as a no-op.</summary>
     void EndFrame();
-    /// <summary>Performs the wait idle operation.</summary>
+    /// <summary>Waits for submitted GPU work when the backend exposes a synchronous idle wait; a backend without one may return immediately.</summary>
     void WaitIdle();
 
-    /// <summary>Performs the configure swap chain operation.</summary>
+    /// <summary>Creates or configures the swap chain for the window and its initial dimensions.</summary>
     void ConfigureSwapChain(nint windowHandle, uint width, uint height);
-    /// <summary>Performs the resize swap chain operation.</summary>
+    /// <summary>Resizes the swap-chain buffers to the new pixel dimensions.</summary>
     void ResizeSwapChain(uint width, uint height);
-    /// <summary>Gets the has swap chain.</summary>
+    /// <summary>Reports whether a window swap chain is configured for presentation.</summary>
     bool HasSwapChain { get; }
     /// <summary>Gets the back buffer format.</summary>
     RhiFormat BackBufferFormat { get; }
-    /// <summary>Gets the back buffer texture.</summary>
+    /// <summary>Gets the current back-buffer texture handle; valid only while its swap chain remains configured.</summary>
     RhiTextureHandle GetBackBufferTexture();
-    /// <summary>Performs the present operation.</summary>
+    /// <summary>Requests presentation of the current back buffer; vertical-sync behavior depends on the backend, which may ignore <paramref name="vsync"/>.</summary>
     void Present(bool vsync = true);
 
-    /// <summary>Attempts to readback texture 2D.</summary>
+    /// <summary>Attempts to synchronously copy a 2D texture into caller-owned RGBA8 storage.</summary>
     bool TryReadbackTexture2D(RhiTextureHandle texture, Span<byte> destinationRgba, out uint width, out uint height);
     /// <summary>Gets the last GPU frame time ms.</summary>
     double LastGpuFrameTimeMs { get; }

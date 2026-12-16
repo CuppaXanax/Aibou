@@ -8,7 +8,7 @@ namespace Aibou.Content.VirtualGeometry;
 /// </summary>
 public sealed class VirtualGeometryMesh
 {
-    /// <summary>Gets or sets the name.</summary>
+    /// <summary>Gets or sets the source mesh's display name.</summary>
     public string Name { get; init; } = string.Empty;
     /// <summary>Gets or sets the vertices.</summary>
     public AibouVertex[] Vertices { get; init; } = [];

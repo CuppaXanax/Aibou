@@ -50,33 +50,33 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     private bool _inTick;
     private bool _resetRequested;
 
-    /// <summary>Gets the name.</summary>
+    /// <summary>Gets the stable identifier used to register and diagnose this world subsystem.</summary>
     public string Name => "Aibou.World";
     /// <summary>Gets the execution order.</summary>
     public int ExecutionOrder => -20;
 
-    /// <summary>Gets the registry.</summary>
+    /// <summary>Gets the entity registry that allocates generational entity identifiers for this world.</summary>
     public EntityRegistry Registry { get; }
-    /// <summary>Gets the space.</summary>
+    /// <summary>Gets the spatial domains enabled for this world.</summary>
     public WorldSpace Space { get; }
-    /// <summary>Gets the has transforms 3D.</summary>
+    /// <summary>Reports whether 3D transform storage was enabled when this world was created.</summary>
     public bool HasTransforms3D => _transforms3D is not null;
-    /// <summary>Gets the has transforms 2D.</summary>
+    /// <summary>Reports whether 2D transform storage was enabled when this world was created.</summary>
     public bool HasTransforms2D => _transforms2D is not null;
 
-    /// <summary>Gets the transforms.</summary>
+    /// <summary>Gets 3D transform storage; throws <see cref="InvalidOperationException"/> if this world was created without <see cref="WorldSpace.Space3D"/>.</summary>
     public TransformStorage Transforms => _transforms3D
         ?? throw new InvalidOperationException("World created without Space3D; use Transforms2D / Transform2D component.");
 
-    /// <summary>Gets the transforms 2D.</summary>
+    /// <summary>Gets 2D transform storage; throws <see cref="InvalidOperationException"/> if this world was created without <see cref="WorldSpace.Space2D"/>.</summary>
     public Transform2DStorage Transforms2D => _transforms2D
         ?? throw new InvalidOperationException("World created without Space2D; use Transforms / Space3D.");
 
-    /// <summary>Gets the signals.</summary>
+    /// <summary>Gets the signal bus used to publish and deliver gameplay signals in this world.</summary>
     public SignalBus Signals { get; } = new();
-    /// <summary>Gets the clock.</summary>
+    /// <summary>Gets the simulation clock that drives this world's fixed-step phase.</summary>
     public SimulationClock Clock => _clock;
-    /// <summary>Gets or sets the services.</summary>
+    /// <summary>Gets the host service provider supplied when this world is initialized.</summary>
     public IAibouServiceProvider Services { get; private set; } = null!;
 
     /// <summary>
@@ -84,13 +84,13 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     /// </summary>
     public event Action? OnReset;
 
-    /// <summary>Gets or sets the fixed timestep.</summary>
+    /// <summary>Gets or sets the fixed simulation-step duration in seconds.</summary>
     public float FixedTimestep { get => _clock.FixedDeltaTime; set => _clock.FixedDeltaTime = value; }
-    /// <summary>Gets or sets the time scale.</summary>
+    /// <summary>Gets or sets the multiplier applied to simulation time; zero pauses simulation time without changing <see cref="IsPaused"/>.</summary>
     public float TimeScale { get => _clock.TimeScale; set => _clock.TimeScale = value; }
-    /// <summary>Gets or sets the is paused.</summary>
+    /// <summary>Gets or sets whether simulation steps are paused.</summary>
     public bool IsPaused { get => _clock.IsPaused; set => _clock.IsPaused = value; }
-    /// <summary>Gets the entity count.</summary>
+    /// <summary>Gets the number of currently live entities.</summary>
     public int EntityCount => Registry.ActiveCount;
 
     /// <summary>Queues a world mutation for the next commit boundary.</summary>
@@ -170,7 +170,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
         _waveRunner = ExecuteWaveRange;
     }
 
-    /// <summary>Performs the initialize operation.</summary>
+    /// <summary>Initializes world features and captures host services before the world begins ticking.</summary>
     public void Initialize(IAibouServiceProvider services)
     {
         Services = services;
@@ -189,7 +189,10 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
         }
     }
 
-    /// <summary>Performs the spawn operation.</summary>
+    /// <summary>Allocates a live entity, initializes enabled spatial storage, and optionally assigns its name and 3D transform.</summary>
+    /// <param name="name">Optional name for load-time lookup.</param>
+    /// <param name="initialTransform">Optional initial 3D local transform.</param>
+    /// <exception cref="InvalidOperationException">The entity registry has reached its configured capacity.</exception>
     public Entity Spawn(string? name = null, Transform? initialTransform = null)
     {
         EntityId id = Registry.Allocate();
@@ -209,7 +212,10 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
         return new Entity(this, id);
     }
 
-    /// <summary>Performs the spawn operation.</summary>
+    /// <summary>Allocates a live entity, initializes enabled spatial storage, and assigns its 2D transform.</summary>
+    /// <param name="name">Optional name for load-time lookup.</param>
+    /// <param name="initialTransform">Initial 2D local transform.</param>
+    /// <exception cref="InvalidOperationException">The entity registry has reached its configured capacity.</exception>
     public Entity Spawn(string? name, in Transform2D initialTransform)
     {
         EntityId id = Registry.Allocate();
@@ -226,7 +232,9 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
         return new Entity(this, id);
     }
 
-    /// <summary>Performs the spawn actor operation.</summary>
+    /// <summary>Creates an actor and entity, registers the actor, then invokes <see cref="Actor.OnSpawn"/> immediately.</summary>
+    /// <param name="name">Optional actor and entity name; defaults to the actor type name.</param>
+    /// <param name="initialTransform">Optional initial 3D local transform.</param>
     public TActor SpawnActor<TActor>(string? name = null, Transform? initialTransform = null) where TActor : Actor, new()
     {
         Entity entity = Spawn(name ?? typeof(TActor).Name, initialTransform);
@@ -237,7 +245,9 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
         return actor;
     }
 
-    /// <summary>Performs the spawn actor operation.</summary>
+    /// <summary>Creates an actor and entity, registers the actor, then invokes <see cref="Actor.OnSpawn"/> immediately.</summary>
+    /// <param name="name">Optional actor and entity name; defaults to the actor type name.</param>
+    /// <param name="initialTransform">Initial 2D local transform.</param>
     public TActor SpawnActor<TActor>(string? name, in Transform2D initialTransform) where TActor : Actor, new()
     {
         Entity entity = Spawn(name ?? typeof(TActor).Name, initialTransform);
@@ -248,7 +258,9 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
         return actor;
     }
 
-    /// <summary>Performs the spawn actor operation.</summary>
+    /// <summary>Creates a base <see cref="Actor"/> and entity, registers it, then invokes <see cref="Actor.OnSpawn"/> immediately.</summary>
+    /// <param name="name">Optional actor and entity name; defaults to <c>Actor</c>.</param>
+    /// <param name="initialTransform">Optional initial 3D local transform.</param>
     public Actor SpawnActor(string? name = null, Transform? initialTransform = null)
     {
         Entity entity = Spawn(name ?? "Actor", initialTransform);
@@ -259,7 +271,9 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
         return actor;
     }
 
-    /// <summary>Performs the spawn actor operation.</summary>
+    /// <summary>Creates a base <see cref="Actor"/> and entity, registers it, then invokes <see cref="Actor.OnSpawn"/> immediately.</summary>
+    /// <param name="name">Optional actor and entity name; defaults to <c>Actor</c>.</param>
+    /// <param name="initialTransform">Initial 2D local transform.</param>
     public Actor SpawnActor(string? name, in Transform2D initialTransform)
     {
         Entity entity = Spawn(name ?? "Actor", initialTransform);
@@ -340,11 +354,11 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     /// <summary>Determines whether this instance is alive.</summary>
     public bool IsAlive(EntityId id) => Registry.IsValid(id);
 
-    /// <summary>Gets the name.</summary>
+    /// <summary>Returns the registered name for a live entity, or an empty string when it has no name or is no longer alive.</summary>
     public string GetName(EntityId id) =>
         IsAlive(id) && _names.TryGetValue(id.SlotIndex, out var name) ? name : string.Empty;
 
-    /// <summary>Performs the table operation.</summary>
+    /// <summary>Returns the component table for <typeparamref name="T"/>, creating it on first access.</summary>
     public ComponentTable<T> Table<T>() where T : unmanaged
     {
         Type key = typeof(T);
@@ -357,7 +371,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
         return table;
     }
 
-    /// <summary>Adds system.</summary>
+    /// <summary>Registers a system in its declared phase and rebuilds phase execution waves before the next tick.</summary>
     public void AddSystem(IWorldSystem system)
     {
         switch (system.Phase)
@@ -370,7 +384,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
         _wavesDirty = true;
     }
 
-    /// <summary>Performs the despawn operation.</summary>
+    /// <summary>Schedules a live entity for destruction at the next safe mutation boundary.</summary>
     public void Despawn(EntityId id)
     {
         if (!IsAlive(id)) return;
@@ -503,7 +517,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
         }
     }
 
-    /// <summary>Performs the tick operation.</summary>
+    /// <summary>Advances this subsystem for the current frame.</summary>
     public void Tick(FrameContext context)
     {
         _clock.BeginFrame(context.DeltaTimeSeconds, context.FrameIndex);

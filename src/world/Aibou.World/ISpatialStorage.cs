@@ -5,13 +5,13 @@ namespace Aibou.World;
 /// </summary>
 public interface ISpatialStorage
 {
-    /// <summary>Performs the on allocated operation.</summary>
+    /// <summary>Initializes per-entity storage when the registry allocates a slot.</summary>
     void OnAllocated(int slot);
-    /// <summary>Performs the on freed operation.</summary>
+    /// <summary>Clears per-entity storage when the registry releases a slot.</summary>
     void OnFreed(int slot);
-    /// <summary>Performs the free all operation.</summary>
+    /// <summary>Releases all allocated entries and resets the storage.</summary>
     void FreeAll();
-    /// <summary>Performs the propagate operation.</summary>
+    /// <summary>Propagates local transforms through the hierarchy to compute world transforms.</summary>
     void Propagate();
     /// <summary>Sets the parent.</summary>
     void SetParent(EntityId child, EntityId parent);

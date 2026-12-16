@@ -2,5 +2,5 @@ using Aibou.Core.Memory;
 
 namespace Aibou.Core.Hosting;
 
-/// <summary>Represents the frame delegate callback delegate.</summary>
+/// <summary>Callback invoked by the host with frame timing and index information.</summary>
 public delegate void FrameDelegate(FrameContext context);

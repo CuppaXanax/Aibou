@@ -30,15 +30,15 @@ public sealed class WindowsInputState : IInputState
 
     /// <summary>Determines whether this instance is key down.</summary>
     public bool IsKeyDown(KeyCode key) => (ushort)key < 256 && _currentKeys[(ushort)key];
-    /// <summary>Performs the was key pressed operation.</summary>
+    /// <summary>Reports whether the key was pressed during the current input frame.</summary>
     public bool WasKeyPressed(KeyCode key) => (ushort)key < 256 && _currentKeys[(ushort)key] && !_previousKeys[(ushort)key];
-    /// <summary>Performs the was key released operation.</summary>
+    /// <summary>Reports whether the key was released during the current input frame.</summary>
     public bool WasKeyReleased(KeyCode key) => (ushort)key < 256 && !_currentKeys[(ushort)key] && _previousKeys[(ushort)key];
     /// <summary>Determines whether this instance is mouse button down.</summary>
     public bool IsMouseButtonDown(MouseButton button) => (byte)button < 3 && _mouseButtons[(byte)button];
-    /// <summary>Performs the was mouse button pressed operation.</summary>
+    /// <summary>Reports whether the mouse button was pressed during the current input frame.</summary>
     public bool WasMouseButtonPressed(MouseButton button) => (byte)button < 3 && _mouseButtons[(byte)button] && !_previousMouseButtons[(byte)button];
-    /// <summary>Performs the was mouse button released operation.</summary>
+    /// <summary>Reports whether the mouse button was released during the current input frame.</summary>
     public bool WasMouseButtonReleased(MouseButton button) => (byte)button < 3 && !_mouseButtons[(byte)button] && _previousMouseButtons[(byte)button];
     /// <summary>Gets the gamepad.</summary>
     public GamepadState GetGamepad(int controllerIndex = 0) => (uint)controllerIndex < 4u ? _gamepads[controllerIndex] : default;

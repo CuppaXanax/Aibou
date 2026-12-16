@@ -14,7 +14,7 @@ using Aibou.Rhi;
 
 namespace Aibou.Rendering;
 
-/// <summary>Represents renderer host extensions.</summary>
+/// <summary>Host-builder extensions for registering render graphs, renderer passes, and shader source overrides.</summary>
 public static class RendererHostExtensions
 {
     /// <summary>
@@ -39,7 +39,7 @@ public static class RendererHostExtensions
         return RegisterRenderer(builder, opts);
     }
 
-    /// <summary>Adds renderer.</summary>
+    /// <summary>Registers the standard 3D renderer and its default pass stack.</summary>
     public static AibouHostBuilder AddRenderer(this AibouHostBuilder builder, Action<RendererOptions>? configure = null) =>
         AddStandard3DRenderer(builder, configure);
 
@@ -86,7 +86,7 @@ public static class RendererHostExtensions
         return builder;
     }
 
-    /// <summary>Adds render pass.</summary>
+    /// <summary>Registers a factory for a render pass singleton.</summary>
     public static AibouHostBuilder AddRenderPass<TPass>(this AibouHostBuilder builder, Func<IAibouServiceProvider, TPass> factory)
         where TPass : class, IRenderPass
     {

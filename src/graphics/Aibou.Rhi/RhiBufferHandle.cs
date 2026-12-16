@@ -6,7 +6,7 @@ namespace Aibou.Rhi;
 /// <param name="Value">The underlying non-zero handle identifier.</param>
 public readonly record struct RhiBufferHandle(uint Value)
 {
-    /// <summary>Gets a value indicating whether this handle refers to a valid buffer.</summary>
+    /// <summary>Returns <see langword="true"/> when <see cref="Value"/> is nonzero; it does not check whether the buffer remains allocated on a device.</summary>
     public bool IsValid => Value != 0;
 
     /// <summary>Gets the invalid sentinel handle.</summary>

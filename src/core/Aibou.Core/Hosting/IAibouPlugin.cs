@@ -5,10 +5,10 @@ namespace Aibou.Core.Hosting;
 /// </summary>
 public interface IAibouPlugin
 {
-    /// <summary>Gets the name.</summary>
+    /// <summary>Gets the stable identifier used to register and diagnose this plugin.</summary>
     string Name { get; }
     /// <summary>Gets the version.</summary>
     Version Version => new(1, 0, 0);
-    /// <summary>Performs the configure operation.</summary>
+    /// <summary>Registers this plugin's services and engine subsystems with the host builder.</summary>
     void Configure(AibouHostBuilder builder);
 }

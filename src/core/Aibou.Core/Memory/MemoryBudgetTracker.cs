@@ -3,7 +3,7 @@ using Aibou.Core.Diagnostics;
 
 namespace Aibou.Core.Memory;
 
-/// <summary>Represents memory budget tracker.</summary>
+/// <summary>Tracks current and peak allocations and configured byte budgets by memory domain using thread-safe counters.</summary>
 public sealed class MemoryBudgetTracker
 {
     private readonly long[] _current = new long[(int)MemoryDomain.Count];
@@ -41,7 +41,7 @@ public sealed class MemoryBudgetTracker
         return true;
     }
 
-    /// <summary>Performs the record allocation operation.</summary>
+    /// <summary>Adds the allocation size to the selected memory-domain budget.</summary>
     public void RecordAllocation(MemoryDomain domain, long bytes)
     {
         ValidateDomain(domain);
@@ -53,7 +53,7 @@ public sealed class MemoryBudgetTracker
         EngineDiagnostics.RecordMemoryChange(domain, bytes, next, Volatile.Read(ref _budget[idx]));
     }
 
-    /// <summary>Performs the record release operation.</summary>
+    /// <summary>Subtracts the released size from the selected memory-domain budget.</summary>
     public void RecordRelease(MemoryDomain domain, long bytes)
     {
         ValidateDomain(domain);

@@ -2,21 +2,21 @@ using Aibou.Core.Hosting;
 
 namespace Aibou.World;
 
-/// <summary>Represents world host extensions.</summary>
+/// <summary>Host-builder extensions for registering spatial, 2D, or non-spatial entity worlds.</summary>
 public static class WorldHostExtensions
 {
-    /// <summary>Adds world.</summary>
+    /// <summary>Registers an entity world with the requested capacity and spatial domains.</summary>
     public static AibouHostBuilder AddWorld(this AibouHostBuilder builder, int maxEntities = 131072, WorldSpace space = WorldSpace.Space3D)
     {
         builder.AddSubsystem(_ => new EntityWorld(maxEntities, space));
         return builder;
     }
 
-    /// <summary>Adds world 2D.</summary>
+    /// <summary>Registers an entity world with 2D transform storage only.</summary>
     public static AibouHostBuilder AddWorld2D(this AibouHostBuilder builder, int maxEntities = 131072) =>
         builder.AddWorld(maxEntities, WorldSpace.Space2D);
 
-    /// <summary>Adds world non spatial.</summary>
+    /// <summary>Registers an entity world without spatial transform storage.</summary>
     public static AibouHostBuilder AddWorldNonSpatial(this AibouHostBuilder builder, int maxEntities = 131072) =>
         builder.AddWorld(maxEntities, WorldSpace.None);
 }

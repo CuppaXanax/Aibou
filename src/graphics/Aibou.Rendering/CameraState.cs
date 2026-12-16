@@ -6,7 +6,7 @@ using Aibou.Core;
 
 namespace Aibou.Rendering;
 
-/// <summary>Represents camera state.</summary>
+/// <summary>Stores camera pose, projection parameters, viewport size, and current/previous jittered and unjittered matrices for rendering.</summary>
 public struct CameraState
 {
     /// <summary>The position.</summary>

@@ -71,7 +71,7 @@ public sealed class TransformStorage : ISpatialStorage
         }
     }
 
-    /// <summary>Performs the allocate operation.</summary>
+    /// <summary>Allocates an entity slot and initializes its local transform from <paramref name="initialLocal"/>.</summary>
     public EntityId Allocate(in Transform initialLocal)
     {
         EntityId id = _registry.Allocate();
@@ -84,7 +84,7 @@ public sealed class TransformStorage : ISpatialStorage
         return id;
     }
 
-    /// <summary>Performs the on allocated operation.</summary>
+    /// <summary>Initializes per-entity storage when the registry allocates a slot.</summary>
     public void OnAllocated(int slot)
     {
         _positions[slot] = Vector3.Zero;
@@ -94,7 +94,7 @@ public sealed class TransformStorage : ISpatialStorage
         _flags[slot] = FlagDirty;
     }
 
-    /// <summary>Performs the on freed operation.</summary>
+    /// <summary>Clears per-entity storage when the registry releases a slot.</summary>
     public void OnFreed(int slot)
     {
         int highWater = _registry.HighWaterSlot;
@@ -140,7 +140,7 @@ public sealed class TransformStorage : ISpatialStorage
         _flags[slotIndex] |= FlagDirty;
     }
 
-    /// <summary>Performs the mark dirty operation.</summary>
+    /// <summary>Marks the transform and its descendants for world-transform recomputation.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void MarkDirty(int slotIndex) => _flags[slotIndex] |= FlagDirty;
 
@@ -155,7 +155,7 @@ public sealed class TransformStorage : ISpatialStorage
         _flags[child.SlotIndex] |= FlagDirty;
     }
 
-    /// <summary>Performs the free operation.</summary>
+    /// <summary>Clears the entity's spatial data and detaches its children; frees the registry slot only when this storage owns the registry.</summary>
     public void Free(EntityId id)
     {
         if (!_registry.IsValid(id)) return;
@@ -252,7 +252,7 @@ public sealed class TransformStorage : ISpatialStorage
     /// </summary>
     public void PropagateWorldMatrices() => PropagateWorldMatricesRange(0, _registry.HighWaterSlot);
 
-    /// <summary>Performs the propagate operation.</summary>
+    /// <summary>Propagates local transforms through the hierarchy to compute world transforms.</summary>
     public void Propagate() => PropagateWorldMatrices();
 
     /// <summary>

@@ -14,7 +14,7 @@ public static class ClusterDagBuilder
     /// <summary>The constant group size value.</summary>
     public const int GroupSize = 4;
 
-    /// <summary>Performs the build operation.</summary>
+    /// <summary>Builds a hierarchical meshlet cluster DAG from the mesh's base LOD, up to <paramref name="maxLevels"/> levels.</summary>
     public static VirtualGeometryMesh Build(AibouMesh sourceMesh, int maxLevels = 4)
     {
         var vertices = sourceMesh.Vertices;

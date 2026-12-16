@@ -17,7 +17,7 @@ public interface IAnimationSystem : IDeformationProvider
     DeformationHandle CreateInstance(AssetHandle<AibouSkeleton> skeletonHandle, int morphTargetCount = 0, float baseBoundRadius = 1.0f);
     /// <summary>Destroys instance.</summary>
     void DestroyInstance(DeformationHandle handle);
-    /// <summary>Performs the play clip operation.</summary>
+    /// <summary>Starts the specified animation clip on the target entity.</summary>
     void PlayClip(DeformationHandle handle, AssetHandle<AibouAnimationClip> clipHandle, bool loop = true, float blendDurationSeconds = 0.0f);
     /// <summary>Overrides a primary joint's local pose after animation sampling.</summary>
     void SetJointLocalOverride(DeformationHandle handle, int jointIndex, Aibou.Core.Math.Transform local);

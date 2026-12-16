@@ -38,7 +38,7 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
     private readonly RhiResourceBarrier[] _barriers1 = new RhiResourceBarrier[1];
     private readonly RhiResourceBarrier[] _barriers2 = new RhiResourceBarrier[2];
 
-    /// <summary>Gets the name.</summary>
+    /// <summary>Gets the pass name used in render-graph diagnostics and GPU timing scopes.</summary>
     public string Name => "VirtualizedGeometryVisBufferPass";
     /// <summary>Gets the stage.</summary>
     public RenderPassStage Stage => RenderPassStage.Geometry;
@@ -64,7 +64,7 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
         _height = height;
     }
 
-    /// <summary>Performs the initialize operation.</summary>
+    /// <summary>Initializes this subsystem with the host services before its first tick.</summary>
     public void Initialize(IRhiDevice device, IShaderCompiler compiler, VirtualGeometryMesh dagMesh, int maxResidentPages = 0)
     {
         _device = device;
@@ -139,14 +139,14 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
         });
     }
 
-    /// <summary>Performs the setup operation.</summary>
+    /// <summary>Creates per-frame resources and configures the pass before execution.</summary>
     public void Setup(RenderGraphBuilder builder)
     {
         _backBuffer = builder.FindTexture("BackBuffer");
         builder.UseTexture(_backBuffer, RhiResourceState.RenderTarget);
     }
 
-    /// <summary>Performs the execute operation.</summary>
+    /// <summary>Runs this system for its scheduled world phase.</summary>
     public void Execute(RenderGraphContext context)
     {
         if (_clusterCount == 0 || !_visBuf.IsValid) return;

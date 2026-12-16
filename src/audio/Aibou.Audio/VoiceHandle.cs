@@ -11,7 +11,7 @@ public readonly record struct VoiceHandle(uint Value)
     public static VoiceHandle Invalid => default;
 
     /// <summary>
-    /// Gets a value indicating whether this handle refers to a potentially active voice.
+    /// Returns <see langword="true"/> when <see cref="Value"/> is nonzero; it does not verify that the voice remains active in the pool.
     /// </summary>
     public bool IsValid => Value != 0;
 

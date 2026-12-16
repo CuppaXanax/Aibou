@@ -35,10 +35,10 @@ public readonly struct ColliderShape3D
         HalfHeight = halfHeight;
     }
 
-    /// <summary>Performs the box operation.</summary>
+    /// <summary>Creates a box collider shape from the supplied dimensions.</summary>
     public static ColliderShape3D Box(Vector3 halfExtents) => new(Kind.Box, halfExtents, 0f, 0f);
-    /// <summary>Performs the sphere operation.</summary>
+    /// <summary>Creates a spherical collider shape with the supplied radius.</summary>
     public static ColliderShape3D Sphere(float radius) => new(Kind.Sphere, default, radius, 0f);
-    /// <summary>Performs the capsule operation.</summary>
+    /// <summary>Creates a capsule collider shape from the supplied dimensions.</summary>
     public static ColliderShape3D Capsule(float radius, float halfHeight) => new(Kind.Capsule, default, radius, halfHeight);
 }

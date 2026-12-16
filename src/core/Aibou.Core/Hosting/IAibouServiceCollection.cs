@@ -11,6 +11,6 @@ public interface IAibouServiceCollection
     IAibouServiceCollection AddSingleton<TService>(Func<IAibouServiceProvider, TService> factory) where TService : class;
     /// <summary>Adds subsystem.</summary>
     IAibouServiceCollection AddSubsystem<TSubsystem>(Func<IAibouServiceProvider, TSubsystem> factory) where TSubsystem : class, IEngineSubsystem;
-    /// <summary>Performs the use frame middleware operation.</summary>
+    /// <summary>Registers frame middleware to run in the host's frame pipeline.</summary>
     IAibouServiceCollection UseFrameMiddleware<TMiddleware>(Func<IAibouServiceProvider, TMiddleware> factory) where TMiddleware : class, IFrameMiddleware;
 }

@@ -6,7 +6,7 @@ using Aibou.Core;
 
 namespace Aibou.Rendering;
 
-/// <summary>Represents directional light.</summary>
+/// <summary>Describes a directional light's direction, color, intensity, shadow setting, and light-space projection.</summary>
 public struct DirectionalLight
 {
     /// <summary>The direction.</summary>

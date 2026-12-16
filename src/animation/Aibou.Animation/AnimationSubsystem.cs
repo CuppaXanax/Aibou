@@ -27,7 +27,7 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
     private int _activeEvalCount;
     private float _tickDeltaTime;
 
-    /// <summary>Gets the name.</summary>
+    /// <inheritdoc />
     public string Name => "Aibou.Animation";
     /// <summary>Gets the execution order.</summary>
     public int ExecutionOrder => -10; // Runs before rendering
@@ -60,9 +60,9 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
         }
     }
 
-    /// <summary>Performs the initialize operation.</summary>
+    /// <summary>Initializes this subsystem with the host services before its first tick.</summary>
     public void Initialize(IAibouServiceProvider services) => _jobScheduler = services.GetService<JobScheduler>();
-    /// <summary>Performs the shutdown operation.</summary>
+    /// <summary>Releases subsystem resources after the host stops ticking it.</summary>
     public void Shutdown() { }
 
     /// <summary>Creates instance.</summary>
@@ -96,7 +96,7 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
         }
     }
 
-    /// <summary>Performs the play clip operation.</summary>
+    /// <summary>Starts the specified animation clip on the target entity.</summary>
     public void PlayClip(DeformationHandle handle, AssetHandle<AibouAnimationClip> clipHandle, bool loop = true, float blendDurationSeconds = 0.0f)
     {
         if (!handle.IsValid || handle.Value >= _instances.Length) return;
@@ -172,7 +172,7 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
         }
     }
 
-    /// <summary>Performs the tick operation.</summary>
+    /// <summary>Advances this subsystem for the current frame.</summary>
     public void Tick(FrameContext context)
     {
         _tickDeltaTime = UpdatePolicy switch

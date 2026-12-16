@@ -18,18 +18,18 @@ public interface IWebGpuNativeBridge : IDisposable
     void CreateBuffer(uint handle, in RhiBufferDesc desc);
     /// <summary>Destroys buffer.</summary>
     void DestroyBuffer(uint handle);
-    /// <summary>Performs the write buffer operation.</summary>
+    /// <summary>Writes the supplied bytes to a buffer at the specified byte offset.</summary>
     void WriteBuffer(uint handle, ReadOnlySpan<byte> data, ulong dstOffsetBytes);
 
     /// <summary>Creates texture.</summary>
     void CreateTexture(uint handle, in RhiTextureDesc desc);
     /// <summary>Destroys texture.</summary>
     void DestroyTexture(uint handle);
-    /// <summary>Performs the write texture 2D operation.</summary>
+    /// <summary>Uploads RGBA pixel data to mip level 0 of a two-dimensional texture.</summary>
     void WriteTexture2D(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height);
     /// <summary>Uploads a sub-rectangle of pixel data into mip level 0 of a two-dimensional texture.</summary>
     void WriteTextureRegion2D(uint handle, ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0);
-    /// <summary>Performs the write texture mip operation.</summary>
+    /// <summary>Uploads RGBA pixel data to the specified texture mip level.</summary>
     void WriteTextureMip(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel);
 
     /// <summary>Creates graphics pipeline.</summary>
@@ -39,12 +39,12 @@ public interface IWebGpuNativeBridge : IDisposable
     /// <summary>Destroys pipeline.</summary>
     void DestroyPipeline(uint handle);
 
-    /// <summary>Performs the configure surface operation.</summary>
+    /// <summary>Configures the rendering surface for the requested window and dimensions.</summary>
     void ConfigureSurface(string canvasId, uint width, uint height);
-    /// <summary>Performs the begin frame operation.</summary>
+    /// <summary>Notifies the host bridge that the device is beginning a frame.</summary>
     void BeginFrame();
-    /// <summary>Performs the submit command stream operation.</summary>
+    /// <summary>Processes the encoded command stream; a browser bridge forwards it for GPU execution, while a headless bridge may decode it for validation only.</summary>
     void SubmitCommandStream(ReadOnlySpan<byte> commandStream);
-    /// <summary>Performs the submit and present operation.</summary>
+    /// <summary>Completes the bridge's frame submission/presentation step; headless implementations may only record that the step occurred.</summary>
     void SubmitAndPresent();
 }

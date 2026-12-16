@@ -8,7 +8,7 @@ using Aibou.Core.Math;
 
 namespace Aibou.Animation;
 
-/// <summary>Represents animation host extensions.</summary>
+/// <summary>Host-builder extensions for registering the animation and deformation services.</summary>
 public static class AnimationHostExtensions
 {
     /// <summary>Adds animation system.</summary>

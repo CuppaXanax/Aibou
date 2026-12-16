@@ -31,7 +31,7 @@ public interface IWindow : IDisposable
     /// </summary>
     bool HasFocus { get; }
 
-    /// <summary>Performs the pump events operation.</summary>
+    /// <summary>Processes pending window-system events and updates input state.</summary>
     bool PumpEvents();
     /// <summary>Attempts to consume resize.</summary>
     bool TryConsumeResize(out uint width, out uint height);

@@ -101,6 +101,6 @@ public interface IContentManager
     long EvictedBytes { get; }
     /// <summary>Gets the loaded model count.</summary>
     int LoadedModelCount { get; }
-    /// <summary>Performs the evict unused operation.</summary>
+    /// <summary>Evicts cached assets that have no active references.</summary>
     int EvictUnused(long targetBytesToFree);
 }

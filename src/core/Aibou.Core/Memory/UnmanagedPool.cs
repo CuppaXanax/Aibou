@@ -50,7 +50,7 @@ public sealed unsafe class UnmanagedPool<T> : IDisposable where T : unmanaged
     /// <summary>Gets the active count.</summary>
     public int ActiveCount => _activeCount;
 
-    /// <summary>Performs the allocate operation.</summary>
+    /// <summary>Allocates a pool slot initialized with <paramref name="initialValue"/>; throws <see cref="InvalidOperationException"/> when the fixed capacity is exhausted.</summary>
     public Handle<T> Allocate(in T initialValue = default)
     {
         if (_freeCount == 0)
@@ -74,7 +74,7 @@ public sealed unsafe class UnmanagedPool<T> : IDisposable where T : unmanaged
         return index < (uint)_capacity && _generations[index] == handle.Generation;
     }
 
-    /// <summary>Gets the ref.</summary>
+    /// <summary>Returns a mutable reference to the value for a live handle; throws <see cref="InvalidOperationException"/> for stale or invalid handles.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref T GetRef(Handle<T> handle)
     {
@@ -85,7 +85,7 @@ public sealed unsafe class UnmanagedPool<T> : IDisposable where T : unmanaged
         return ref _items[handle.Index];
     }
 
-    /// <summary>Performs the free operation.</summary>
+    /// <summary>Releases the allocation associated with the supplied handle.</summary>
     public bool Free(Handle<T> handle)
     {
         if (!IsValid(handle)) return false;
@@ -111,6 +111,6 @@ public sealed unsafe class UnmanagedPool<T> : IDisposable where T : unmanaged
         GC.SuppressFinalize(this);
     }
 
-    /// <summary>Performs the unmanaged pool operation.</summary>
+    /// <summary>Releases the unmanaged pool when it is disposed.</summary>
     ~UnmanagedPool() => Dispose();
 }

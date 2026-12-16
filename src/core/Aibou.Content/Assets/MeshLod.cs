@@ -4,7 +4,7 @@ using Aibou.Core.Math;
 
 namespace Aibou.Content.Assets;
 
-/// <summary>Represents mesh LOD.</summary>
+/// <summary>Index range and meshlet set for one level of detail, with its screen-space error bound.</summary>
 public sealed class MeshLod
 {
     /// <summary>Gets or sets the LOD index.</summary>

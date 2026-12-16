@@ -6,7 +6,7 @@ using Aibou.Core.Memory;
 
 namespace Aibou.Content;
 
-/// <summary>Represents content host extensions.</summary>
+/// <summary>Host-builder extensions for configuring the content manager and registering content providers.</summary>
 public static class ContentHostExtensions
 {
     /// <summary>Adds content system.</summary>

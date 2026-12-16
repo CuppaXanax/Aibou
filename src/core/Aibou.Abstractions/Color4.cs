@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 
 namespace Aibou.Core.Math;
 
-/// <summary>Represents color 4.</summary>
+/// <summary>Stores four floating-point red, green, blue, and alpha color channels.</summary>
 [StructLayout(LayoutKind.Sequential)]
 public readonly struct Color4(float r, float g, float b, float a = 1f)
 {

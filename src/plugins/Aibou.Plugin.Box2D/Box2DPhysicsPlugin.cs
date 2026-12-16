@@ -8,10 +8,10 @@ namespace Aibou.Plugin.Box2D;
 /// </summary>
 public sealed class Box2DPhysicsPlugin : IAibouPlugin
 {
-    /// <summary>Gets the name.</summary>
+    /// <inheritdoc />
     public string Name => "Aibou.Plugin.Box2D";
 
-    /// <summary>Performs the configure operation.</summary>
+    /// <summary>Registers this plugin's services and engine subsystems with the host builder.</summary>
     public void Configure(AibouHostBuilder builder)
     {
         builder.AddSingleton<IPhysicsWorld2D>(_ => new Box2DPhysicsWorld2D());

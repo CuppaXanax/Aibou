@@ -198,7 +198,7 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         }
     }
 
-    /// <summary>Performs the ignore collision operation.</summary>
+    /// <summary>Enables or disables collision filtering between the specified bodies.</summary>
     public void IgnoreCollision(PhysicsBodyHandle bodyA, PhysicsBodyHandle bodyB, bool ignore)
     {
         if (!TryGetBodyId(bodyA, out var idA) || !TryGetBodyId(bodyB, out var idB))
@@ -577,7 +577,7 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
     public void SetAngularVelocity(PhysicsBodyHandle handle, Vector3 angularVelocity) =>
         _physicsSystem.BodyInterface.SetAngularVelocity(_bodies[handle.Value].ID, angularVelocity);
 
-    /// <summary>Performs the move kinematic operation.</summary>
+    /// <summary>Moves the kinematic body toward the target pose during the next physics step.</summary>
     public void MoveKinematic(PhysicsBodyHandle handle, Vector3 targetPosition, Quaternion targetRotation, float deltaTimeSeconds)
     {
         if (deltaTimeSeconds <= 0f) return;
@@ -596,7 +596,7 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         }
     }
 
-    /// <summary>Performs the activate body operation.</summary>
+    /// <summary>Wakes the body so it participates in simulation.</summary>
     public void ActivateBody(PhysicsBodyHandle handle)
     {
         if (_bodies.TryGetValue(handle.Value, out var body))
@@ -1051,7 +1051,7 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
     public bool TryDequeueContactEvent(out ContactEvent3D contactEvent) =>
         _contactEvents.TryDequeue(out contactEvent);
 
-    /// <summary>Performs the drain contact events operation.</summary>
+    /// <summary>Discards pending contact events that have not yet been returned by <see cref="TryDequeueContactEvent"/>.</summary>
     public void DrainContactEvents() => _contactEvents.Clear();
 
     /// <summary>Attempts to raycast.</summary>
@@ -1104,7 +1104,7 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         return false;
     }
 
-    /// <summary>Performs the step operation.</summary>
+    /// <summary>Advances the physics simulation by the supplied time step in seconds.</summary>
     public void Step(float deltaTimeSeconds)
     {
         if (deltaTimeSeconds <= 0f) return;

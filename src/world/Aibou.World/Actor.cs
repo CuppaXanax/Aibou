@@ -19,11 +19,11 @@ public class Actor
     }
     /// <summary>Gets the ID.</summary>
     public EntityId Id => _entity.Id;
-    /// <summary>Gets the world.</summary>
+    /// <summary>Gets the world that owns this actor's entity.</summary>
     public EntityWorld World => _entity.World;
-    /// <summary>Gets or sets the name.</summary>
+    /// <summary>Gets or sets this actor's name, also used as its entity's registered name.</summary>
     public string Name { get; set; } = string.Empty;
-    /// <summary>Gets the is alive.</summary>
+    /// <summary>Gets whether this actor's entity is still live in its world.</summary>
     public bool IsAlive => _entity.IsAlive;
 
     /// <summary>Initializes a new instance of <see cref="Actor"/>.</summary>
@@ -96,26 +96,26 @@ public class Actor
     /// <summary>Sets the parent.</summary>
     public void SetParent(Entity parent) => _entity.SetParent(parent);
 
-    /// <summary>Performs the set operation.</summary>
+    /// <summary>Sets the component value for this entity.</summary>
     public void Set<T>(in T value) where T : unmanaged => _entity.Set(value);
-    /// <summary>Performs the has operation.</summary>
+    /// <summary>Reports whether this entity has the requested component.</summary>
     public bool Has<T>() where T : unmanaged => _entity.Has<T>();
-    /// <summary>Gets the ref.</summary>
+    /// <summary>Returns a mutable reference to this actor entity's component value; throws <see cref="InvalidOperationException"/> if the component is absent.</summary>
     public ref T GetRef<T>() where T : unmanaged => ref _entity.GetRef<T>();
-    /// <summary>Performs the remove operation.</summary>
+    /// <summary>Removes this entity's component of the requested type, if present.</summary>
     public bool Remove<T>() where T : unmanaged => _entity.Remove<T>();
 
-    /// <summary>Performs the destroy operation.</summary>
+    /// <summary>Queues this actor's entity for destruction at the world's next safe mutation boundary.</summary>
     public void Destroy() => _entity.Destroy();
 
-    /// <summary>Performs the on spawn operation.</summary>
+    /// <summary>Runs this actor's callback after its entity has been created.</summary>
     public virtual void OnSpawn() { }
-    /// <summary>Performs the on tick operation.</summary>
+    /// <summary>Updates this actor during the current world tick.</summary>
     public virtual void OnTick(float deltaTime) { }
-    /// <summary>Performs the on fixed tick operation.</summary>
+    /// <summary>Updates this actor once for the current fixed simulation step.</summary>
     public virtual void OnFixedTick(float fixedDeltaTime) { }
-    /// <summary>Performs the on signal operation.</summary>
+    /// <summary>Receives a signal delivered to this actor.</summary>
     public virtual void OnSignal(in Signal signal) { }
-    /// <summary>Performs the on destroy operation.</summary>
+    /// <summary>Runs this actor's destruction callback before its entity is retired.</summary>
     public virtual void OnDestroy() { }
 }

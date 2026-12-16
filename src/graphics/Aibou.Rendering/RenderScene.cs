@@ -334,7 +334,7 @@ public sealed class RenderScene
         return inst.Active && inst.Id == instanceId;
     }
 
-    /// <summary>Performs the select LOD operation.</summary>
+    /// <summary>Selects the level of detail appropriate for the object and view.</summary>
     public static int SelectLod(AibouMesh mesh, in Matrix4x4 worldMatrix, in CameraState camera, float lodBias)
     {
         if (mesh.Lods.Length <= 1) return 0;

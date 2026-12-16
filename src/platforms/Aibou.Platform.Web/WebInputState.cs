@@ -30,32 +30,32 @@ public sealed class WebInputState : IInputState
 
     /// <summary>Determines whether this instance is key down.</summary>
     public bool IsKeyDown(KeyCode key) => (ushort)key < 256 && _currentKeys[(ushort)key];
-    /// <summary>Performs the was key pressed operation.</summary>
+    /// <summary>Reports whether the key was pressed during the current input frame.</summary>
     public bool WasKeyPressed(KeyCode key) => (ushort)key < 256 && _currentKeys[(ushort)key] && !_previousKeys[(ushort)key];
-    /// <summary>Performs the was key released operation.</summary>
+    /// <summary>Reports whether the key was released during the current input frame.</summary>
     public bool WasKeyReleased(KeyCode key) => (ushort)key < 256 && !_currentKeys[(ushort)key] && _previousKeys[(ushort)key];
     /// <summary>Determines whether this instance is mouse button down.</summary>
     public bool IsMouseButtonDown(MouseButton button) => (byte)button < 3 && _mouseButtons[(byte)button];
-    /// <summary>Performs the was mouse button pressed operation.</summary>
+    /// <summary>Reports whether the mouse button was pressed during the current input frame.</summary>
     public bool WasMouseButtonPressed(MouseButton button) => (byte)button < 3 && _mouseButtons[(byte)button] && !_previousMouseButtons[(byte)button];
-    /// <summary>Performs the was mouse button released operation.</summary>
+    /// <summary>Reports whether the mouse button was released during the current input frame.</summary>
     public bool WasMouseButtonReleased(MouseButton button) => (byte)button < 3 && !_mouseButtons[(byte)button] && _previousMouseButtons[(byte)button];
     /// <summary>Gets the gamepad.</summary>
     public GamepadState GetGamepad(int controllerIndex = 0) => (uint)controllerIndex < 4u ? _gamepads[controllerIndex] : default;
 
-    /// <summary>Performs the on dom key operation.</summary>
+    /// <summary>Updates keyboard state from a browser key event.</summary>
     public void OnDomKey(KeyCode key, bool down)
     {
         if ((ushort)key < 256) _currentKeys[(ushort)key] = down;
     }
 
-    /// <summary>Performs the on dom pointer button operation.</summary>
+    /// <summary>Updates pointer-button state from a browser event.</summary>
     public void OnDomPointerButton(MouseButton button, bool down)
     {
         if ((byte)button < 3) _mouseButtons[(byte)button] = down;
     }
 
-    /// <summary>Performs the on dom pointer move operation.</summary>
+    /// <summary>Updates pointer position and movement from a browser event.</summary>
     public void OnDomPointerMove(float x, float y, float movementX = 0f, float movementY = 0f)
     {
         _mousePosition = new Vector2(x, y);
@@ -68,10 +68,10 @@ public sealed class WebInputState : IInputState
         _rawMovementDelta.Y += movementY;
     }
 
-    /// <summary>Performs the on dom wheel operation.</summary>
+    /// <summary>Accumulates browser wheel input for the current input frame.</summary>
     public void OnDomWheel(float deltaY) => _scrollDelta += deltaY;
 
-    /// <summary>Performs the on dom gamepad operation.</summary>
+    /// <summary>Updates gamepad state from the browser gamepad event.</summary>
     public void OnDomGamepad(int index, in GamepadState state)
     {
         if ((uint)index < 4u) _gamepads[index] = state;

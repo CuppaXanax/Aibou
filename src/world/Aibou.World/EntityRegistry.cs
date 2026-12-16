@@ -39,7 +39,7 @@ public sealed class EntityRegistry
         _highWaterSlot = 0;
     }
 
-    /// <summary>Performs the allocate operation.</summary>
+    /// <summary>Allocates a generational entity identifier; throws <see cref="InvalidOperationException"/> when the registry reaches capacity.</summary>
     public EntityId Allocate()
     {
         if (_freeCount == 0)
@@ -76,7 +76,7 @@ public sealed class EntityRegistry
         return false;
     }
 
-    /// <summary>Performs the free operation.</summary>
+    /// <summary>Releases the live entity slot and advances its generation so stale identifiers no longer resolve.</summary>
     public void Free(EntityId id)
     {
         if (!IsValid(id)) return;

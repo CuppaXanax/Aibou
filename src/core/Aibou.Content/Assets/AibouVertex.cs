@@ -4,7 +4,7 @@ using Aibou.Core.Math;
 
 namespace Aibou.Content.Assets;
 
-/// <summary>Represents aibou vertex.</summary>
+/// <summary>GPU-oriented vertex layout with position, normal, UVs, tangent, skinning influences, and color.</summary>
 [StructLayout(LayoutKind.Sequential)]
 public struct AibouVertex
 {

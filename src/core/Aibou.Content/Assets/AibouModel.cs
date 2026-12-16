@@ -4,10 +4,10 @@ using Aibou.Core.Math;
 
 namespace Aibou.Content.Assets;
 
-/// <summary>Represents aibou model.</summary>
+/// <summary>Model asset that groups mesh and material handles with primitive bindings, scene nodes, skeleton, animations, and expressions.</summary>
 public sealed class AibouModel
 {
-    /// <summary>Gets or sets the name.</summary>
+    /// <summary>Gets or sets the model's display name.</summary>
     public string Name { get; init; } = string.Empty;
     /// <summary>Gets or sets the source URI.</summary>
     public string SourceUri { get; init; } = string.Empty;

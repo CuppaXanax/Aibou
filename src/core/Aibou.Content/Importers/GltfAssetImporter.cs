@@ -41,7 +41,7 @@ public sealed class GltfAssetImporter : IAssetImporter
     public bool CanImport(string uri) =>
         uri.EndsWith(".glb", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Performs the import model async operation.</summary>
+    /// <summary>Loads and imports a model asynchronously, returning the imported asset when complete.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "StbImageSharp throws System.Exception on malformed embedded glTF images; skip gracefully.")]
     public async Task<AibouModelPackage> ImportModelAsync(string uri, Stream stream, CancellationToken cancellationToken = default)
     {

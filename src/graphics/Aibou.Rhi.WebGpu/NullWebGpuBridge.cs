@@ -21,9 +21,9 @@ public sealed class NullWebGpuBridge : IWebGpuNativeBridge
     public int TexturesCreated { get; private set; }
     /// <summary>Gets or sets the pipelines created.</summary>
     public int PipelinesCreated { get; private set; }
-    /// <summary>Gets or sets the submitted frames.</summary>
+    /// <summary>Gets the number of headless frame-finalization calls recorded; no frame is displayed.</summary>
     public int SubmittedFrames { get; private set; }
-    /// <summary>Gets or sets the submitted command streams.</summary>
+    /// <summary>Gets the number of command streams decoded by this headless bridge.</summary>
     public int SubmittedCommandStreams { get; private set; }
     /// <summary>Gets or sets the last command stream bytes.</summary>
     public int LastCommandStreamBytes { get; private set; }
@@ -70,17 +70,17 @@ public sealed class NullWebGpuBridge : IWebGpuNativeBridge
     public void CreateBuffer(uint handle, in RhiBufferDesc desc) => BuffersCreated++;
     /// <summary>Destroys buffer.</summary>
     public void DestroyBuffer(uint handle) { }
-    /// <summary>Performs the write buffer operation.</summary>
+    /// <summary>Counts the buffer-write request without storing the supplied bytes.</summary>
     public void WriteBuffer(uint handle, ReadOnlySpan<byte> data, ulong dstOffsetBytes) => BufferWrites++;
     /// <summary>Creates texture.</summary>
     public void CreateTexture(uint handle, in RhiTextureDesc desc) => TexturesCreated++;
     /// <summary>Destroys texture.</summary>
     public void DestroyTexture(uint handle) { }
-    /// <summary>Performs the write texture 2D operation.</summary>
+    /// <summary>No-op: the headless bridge does not store texture pixel data.</summary>
     public void WriteTexture2D(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height) { }
-    /// <summary>Uploads a sub-rectangle of pixel data into mip level 0 of a two-dimensional texture.</summary>
+    /// <summary>No-op: the headless bridge does not store texture pixel data.</summary>
     public void WriteTextureRegion2D(uint handle, ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0) { }
-    /// <summary>Performs the write texture mip operation.</summary>
+    /// <summary>No-op: the headless bridge does not store texture pixel data.</summary>
     public void WriteTextureMip(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) { }
 
     /// <summary>Creates graphics pipeline.</summary>
@@ -99,17 +99,18 @@ public sealed class NullWebGpuBridge : IWebGpuNativeBridge
     /// <summary>Destroys pipeline.</summary>
     public void DestroyPipeline(uint handle) { }
 
-    /// <summary>Performs the configure surface operation.</summary>
+    /// <summary>Configures the rendering surface for the requested window and dimensions.</summary>
     public void ConfigureSurface(string canvasId, uint width, uint height)
     {
         SurfaceWidth = width;
         SurfaceHeight = height;
     }
 
-    /// <summary>Performs the begin frame operation.</summary>
+    /// <summary>No-op: the headless bridge has no frame resources or GPU work to synchronize.</summary>
     public void BeginFrame() { }
 
-    /// <summary>Performs the submit command stream operation.</summary>
+    /// <summary>Decodes the command stream and updates headless validation counters without submitting GPU work.</summary>
+    /// <exception cref="InvalidOperationException">The stream contains an unknown command opcode.</exception>
     public void SubmitCommandStream(ReadOnlySpan<byte> commandStream)
     {
         SubmittedCommandStreams++;
@@ -238,7 +239,7 @@ public sealed class NullWebGpuBridge : IWebGpuNativeBridge
         }
     }
 
-    /// <summary>Performs the submit and present operation.</summary>
+    /// <summary>Records a simulated frame-finalization call; this bridge does not execute GPU work or display a frame.</summary>
     public void SubmitAndPresent() => SubmittedFrames++;
     /// <summary>Releases all resources used by this instance.</summary>
     public void Dispose() { }

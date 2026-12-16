@@ -7,6 +7,6 @@ namespace Aibou.Core.Hosting;
 /// </summary>
 public interface IFrameMiddleware
 {
-    /// <summary>Performs the invoke operation.</summary>
+    /// <summary>Invokes the next frame middleware in the pipeline.</summary>
     void Invoke(FrameContext context, FrameDelegate next);
 }

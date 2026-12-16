@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace Aibou.Rhi;
 
-/// <summary>Represents RHI resource barrier.</summary>
+/// <summary>Describes a texture or buffer state transition to record before using that resource in another GPU access state.</summary>
 [StructLayout(LayoutKind.Sequential)]
 public readonly struct RhiResourceBarrier
 {
@@ -23,11 +23,11 @@ public readonly struct RhiResourceBarrier
         After = after;
     }
 
-    /// <summary>Performs the transition operation.</summary>
+    /// <summary>Creates a transition for a texture from <paramref name="before"/> to <paramref name="after"/>.</summary>
     public static RhiResourceBarrier Transition(RhiTextureHandle texture, RhiResourceState before, RhiResourceState after) =>
         new(texture, RhiBufferHandle.Invalid, before, after);
 
-    /// <summary>Performs the transition operation.</summary>
+    /// <summary>Creates a transition for a buffer from <paramref name="before"/> to <paramref name="after"/>.</summary>
     public static RhiResourceBarrier Transition(RhiBufferHandle buffer, RhiResourceState before, RhiResourceState after) =>
         new(RhiTextureHandle.Invalid, buffer, before, after);
 }

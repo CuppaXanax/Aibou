@@ -7,6 +7,6 @@ public readonly record struct NavPathRequestHandle(uint Value)
     /// <summary>Represents an invalid or unassigned path request handle.</summary>
     public static NavPathRequestHandle Invalid => default;
 
-    /// <summary>Gets a value indicating whether this handle refers to a valid path request slot.</summary>
+    /// <summary>Returns <see langword="true"/> when <see cref="Value"/> is nonzero; it does not report whether the request is still pending or completed.</summary>
     public bool IsValid => Value != 0;
 }
