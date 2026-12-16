@@ -24,3 +24,4 @@ AIBOU017 | Aibou.Api | Warning | Mutable public collections
 AIBOU018 | Aibou.Architecture | Warning | Portable-to-platform implementation dependencies
 AIBOU019 | Aibou.Documentation | Warning | Placeholder documentation
 AIBOU020 | Aibou.Maintainability | Warning | Unjustified suppressions
+AIBOU080 | Aibou.Maintainability | Info | Executable statements sharing a line
