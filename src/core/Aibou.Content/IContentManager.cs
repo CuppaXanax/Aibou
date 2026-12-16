@@ -3,14 +3,16 @@ using Aibou.Core.Reload;
 
 namespace Aibou.Content;
 
-/// <summary>Defines the contract for content manager operations.</summary>
+/// <summary>Loads assets and exposes their versioned handles.</summary>
+/// <remarks>Concurrent loads of the same kind and normalized URI share work. Cancellation stops an
+/// individual wait, not the shared decode. A cache hit can complete synchronously.</remarks>
 public interface IContentManager
 {
-    /// <summary>Performs the load model async operation.</summary>
+    /// <summary>Imports a model and registers its component assets before returning its handle.</summary>
     Task<AssetHandle<AibouModel>> LoadModelAsync(string uri, CancellationToken cancellationToken = default);
-    /// <summary>Performs the load material async operation.</summary>
+    /// <summary>Validates a material and resolves its texture references relative to the material URI.</summary>
     Task<AssetHandle<AibouMaterial>> LoadMaterialAsync(string uri, CancellationToken cancellationToken = default);
-    /// <summary>Performs the load texture async operation.</summary>
+    /// <summary>Decodes a texture to RGBA pixels. GPU residency is separate from CPU loading.</summary>
     Task<AssetHandle<AibouTexture>> LoadTextureAsync(string uri, CancellationToken cancellationToken = default);
     /// <summary>Attempts to get model.</summary>
     bool TryGetModel(AssetHandle<AibouModel> handle, out AibouModel? model);
@@ -79,6 +81,24 @@ public interface IContentManager
     AssetHandle<AibouTexture> RegisterTexture(AibouTexture texture);
     /// <summary>Attempts to dequeue upload.</summary>
     bool TryDequeueUpload(out GpuUploadTicket ticket);
+    /// <summary>Gets the number of pending GPU upload tickets.</summary>
+    int PendingUploadCount { get; }
+    /// <summary>Gets the number of upload tickets discarded after queue overflow.</summary>
+    long DroppedUploadCount { get; }
+    /// <summary>Gets the number of overflow upload tickets recovered for later draining.</summary>
+    long RecoveredUploadCount { get; }
+    /// <summary>Gets the number of load requests.</summary>
+    long LoadRequestCount { get; }
+    /// <summary>Gets the number of requests joined to an existing load.</summary>
+    long SharedLoadCount { get; }
+    /// <summary>Gets the number of cancelled waiters.</summary>
+    long CancelledLoadWaiterCount { get; }
+    /// <summary>Gets the number of failed loads.</summary>
+    long FailedLoadCount { get; }
+    /// <summary>Gets the number of evicted assets.</summary>
+    long EvictedAssetCount { get; }
+    /// <summary>Gets the number of bytes reclaimed through eviction.</summary>
+    long EvictedBytes { get; }
     /// <summary>Gets the loaded model count.</summary>
     int LoadedModelCount { get; }
     /// <summary>Performs the evict unused operation.</summary>

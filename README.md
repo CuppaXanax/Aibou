@@ -19,6 +19,37 @@ Edit `demos\Moonlight\Game.cs` or open `demos\Moonlight` in VS Code and press F5
 The [jam workflow](docs/jam.md) covers browser prerequisites, cooking, offline shaders,
 itch.io and SteamPipe. Local publishing writes `artifacts\Moonlight` and never uploads.
 
+## Compose a host
+
+Use `AibouHostBuilder` directly for a platform-owned loop, or reference
+`Aibou.GameApplication` for layered configuration and a managed loop. The
+[headless sample](samples/Aibou.Samples.GameApplication/Program.cs) runs one
+frame without a window or graphics backend. With `Aibou.Extensions.Cysharp`
+referenced, a deterministic run looks like this:
+
+```csharp
+using Aibou.Extensions.Cysharp;
+using Aibou.GameApplication;
+
+await using var game = GameApplicationBuilder.Create(args)
+    .Configure(options => options.FixedDeltaTimeSeconds = 1.0 / 60)
+    .UseCysharp()
+    .Build();
+game.RunFrames(60);
+```
+
+Later layers override earlier ones; `--Aibou:FixedDeltaTimeSeconds=0.02`
+wins over both. Use `ConfigureHost` before `Build()` to add services, phases,
+subsystems and frame middleware. The host borrows supplied instances and
+disposes factory-created services. A stopped host cannot restart.
+
+`UseCysharp()` supplies a lazy ZLogger factory unless one already exists.
+ZLinq is a per-query choice (`AsValueEnumerable()`), not a switch that changes
+existing LINQ. For a Microsoft Generic Host, reference `Aibou.Extensions.Hosting`
+and call `AddAibouGameApplication()` on the host builder. Neither extension
+is required by Core. See [framework contracts](docs/adr/ADR-0012-framework-contracts.md)
+and the [refactor checklist](M1.REFACTOR.PLAN.MD).
+
 ## Solution Structure
 
 | Project | Role |
@@ -81,6 +112,13 @@ dotnet run --project tests\Aibou.Benchmarks -c Release -- --eve-fleet --trace fl
 dotnet run --project tests\Aibou.Benchmarks -c Release -- --scene-suite
 dotnet run --project tests\Aibou.Benchmarks -c Release -- --scene-suite battle --passes
 dotnet run --project tests\Aibou.Benchmarks -c Release -- --scene-window street
+
+# Deterministic CPU performance floors (adapter-independent; thresholds can be
+# overridden with AIBOU_PERF_MAX_* environment variables).
+dotnet run --project tests\Aibou.Benchmarks -c Release -- --perf-floor
+
+# Short fixed-input virtual-geometry tuning/budget profile (requires D3D12).
+dotnet run --project tests\Aibou.Benchmarks -c Release -- --vg-bench --ci
 ```
 
 `--scene-suite [scene]` and `--scene-window <scene>` accept `skyline`, `battle`,

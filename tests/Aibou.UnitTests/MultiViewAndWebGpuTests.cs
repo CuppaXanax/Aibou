@@ -139,7 +139,7 @@ public sealed class MultiViewAndWebGpuTests
         var compiler = new PrecompiledWgslShaderCompiler();
 
         // Verify WGSL twins exist and preserve entry-point & feature parity with HLSL BuiltInShaders
-        var mainResult = compiler.Compile(new ShaderCompileRequest("AibouMainVS", BuiltInShaders.MainSceneWgsl, "VSMain", ShaderStage.Vertex));
+        var mainResult = compiler.Compile(new ShaderCompileRequest("AibouMainVS", ShaderGraphTestEmitters.WgslSources.MainSceneWgsl, "VSMain", ShaderStage.Vertex));
         var postResult = compiler.Compile(new ShaderCompileRequest("AibouPostPS", BuiltInShaders.PostProcessWgsl, "PSPost", ShaderStage.Pixel));
         string mainWgsl = Encoding.UTF8.GetString(mainResult.Bytecode);
         string postWgsl = Encoding.UTF8.GetString(postResult.Bytecode);
@@ -297,20 +297,20 @@ public sealed class MultiViewAndWebGpuTests
                 switch (op)
                 {
                     case WebGpuCommandOpcode.BeginRenderPass:
-                    {
-                        byte colorCount = commandStream[pos++];
-                        for (int i = 0; i < colorCount; i++)
                         {
+                            byte colorCount = commandStream[pos++];
+                            for (int i = 0; i < colorCount; i++)
+                            {
+                                pos += 4;
+                                if (commandStream[pos++] != 0)
+                                    pos += 16;
+                            }
+                            uint depthHandle = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(commandStream.Slice(pos, 4));
                             pos += 4;
-                            if (commandStream[pos++] != 0)
-                                pos += 16;
+                            if (depthHandle != 0 && commandStream[pos++] != 0)
+                                pos += 5;
+                            break;
                         }
-                        uint depthHandle = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(commandStream.Slice(pos, 4));
-                        pos += 4;
-                        if (depthHandle != 0 && commandStream[pos++] != 0)
-                            pos += 5;
-                        break;
-                    }
                     case WebGpuCommandOpcode.EndRenderPass: break;
                     case WebGpuCommandOpcode.SetViewport: pos += 24; break;
                     case WebGpuCommandOpcode.SetScissor: pos += 16; break;
@@ -330,16 +330,16 @@ public sealed class MultiViewAndWebGpuTests
                     case WebGpuCommandOpcode.CopyTexture: pos += 8; break;
                     case WebGpuCommandOpcode.SetIndexBuffer: pos += 9; break;
                     case WebGpuCommandOpcode.DrawIndexedInstanced:
-                    {
-                        uint indexCount = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(commandStream.Slice(pos, 4));
-                        uint instanceCount = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(commandStream.Slice(pos + 4, 4));
-                        IndexedDrawCallsThisFrame++;
-                        LastIndexedIndexCount = indexCount;
-                        if (instanceCount > MaxIndexedInstanceCountThisFrame)
-                            MaxIndexedInstanceCountThisFrame = instanceCount;
-                        pos += 20;
-                        break;
-                    }
+                        {
+                            uint indexCount = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(commandStream.Slice(pos, 4));
+                            uint instanceCount = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(commandStream.Slice(pos + 4, 4));
+                            IndexedDrawCallsThisFrame++;
+                            LastIndexedIndexCount = indexCount;
+                            if (instanceCount > MaxIndexedInstanceCountThisFrame)
+                                MaxIndexedInstanceCountThisFrame = instanceCount;
+                            pos += 20;
+                            break;
+                        }
                     case WebGpuCommandOpcode.CopyBuffer:
                     case WebGpuCommandOpcode.CopyTextureRegion: pos += 32; break;
                     default: throw new InvalidOperationException($"Unexpected opcode: {op}");

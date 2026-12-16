@@ -1,4 +1,63 @@
 #nullable enable
+Aibou.Core.Diagnostics.DeterministicAttribute
+Aibou.Core.Diagnostics.DeterministicAttribute.DeterministicAttribute() -> void
+Aibou.Core.Diagnostics.AllocationFreeAttribute
+Aibou.Core.Diagnostics.AllocationFreeAttribute.AllocationFreeAttribute() -> void
+Aibou.Core.Diagnostics.FrameThreadOnlyAttribute
+Aibou.Core.Diagnostics.FrameThreadOnlyAttribute.FrameThreadOnlyAttribute() -> void
+Aibou.Core.Diagnostics.HotPathAttribute
+Aibou.Core.Diagnostics.HotPathAttribute.HotPathAttribute() -> void
+Aibou.Core.Diagnostics.MustUseReturnValueAttribute
+Aibou.Core.Diagnostics.MustUseReturnValueAttribute.MustUseReturnValueAttribute() -> void
+Aibou.Core.Diagnostics.WorldMutationAttribute
+Aibou.Core.Diagnostics.WorldMutationAttribute.WorldMutationAttribute() -> void
+Aibou.Core.Memory.MemoryProfile
+Aibou.Core.Memory.MemoryProfile.Default = 0 -> Aibou.Core.Memory.MemoryProfile
+Aibou.Core.Memory.MemoryProfile.LowMemory = 1 -> Aibou.Core.Memory.MemoryProfile
+Aibou.Core.Memory.MemoryProfile.HighThroughput = 2 -> Aibou.Core.Memory.MemoryProfile
+Aibou.Core.Memory.MemoryProfileExtensions
+static Aibou.Core.Memory.MemoryProfileExtensions.GetBudget(this Aibou.Core.Memory.MemoryProfile profile, Aibou.Core.Memory.MemoryDomain domain) -> long
+Aibou.Core.Time.TimeDomain
+Aibou.Core.Time.TimeDomain.Real = 0 -> Aibou.Core.Time.TimeDomain
+Aibou.Core.Time.TimeDomain.Unscaled = 1 -> Aibou.Core.Time.TimeDomain
+Aibou.Core.Time.TimeDomain.Simulation = 2 -> Aibou.Core.Time.TimeDomain
+Aibou.Core.Time.TimeDomain.Fixed = 3 -> Aibou.Core.Time.TimeDomain
+Aibou.Core.Time.TimeDomain.Interpolation = 4 -> Aibou.Core.Time.TimeDomain
+Aibou.Core.Time.TimeDomain.Animation = 5 -> Aibou.Core.Time.TimeDomain
+Aibou.Core.Time.TimeDomain.Network = 6 -> Aibou.Core.Time.TimeDomain
+Aibou.Core.Time.SimulationClock.MaxCatchUpSteps.get -> int
+Aibou.Core.Time.SimulationClock.MaxCatchUpSteps.set -> void
+Aibou.Core.Time.SimulationClock.FixedDeltaTime.get -> float
+Aibou.Core.Time.SimulationClock.FixedDeltaTime.set -> void
+Aibou.Core.Time.SimulationClock.SmoothingFactor.get -> float
+Aibou.Core.Time.SimulationClock.SmoothingFactor.set -> void
+Aibou.Core.Time.SimulationClock.RawDeltaTime.get -> double
+Aibou.Core.Time.SimulationClock.FixedAccumulator.get -> float
+Aibou.Core.Time.SimulationClock.DroppedFixedTime.get -> double
+Aibou.Core.Time.SimulationClock.GetDelta(Aibou.Core.Time.TimeDomain domain) -> double
+Aibou.Core.Time.SimulationClock.ConsumeFixedSteps(int maxSteps) -> int
+Aibou.Core.Time.SimulationClock.DropExcessFixedTime(float maxAccumulatorSeconds) -> void
+Aibou.Core.Hosting.FrameContext.WallClockDeltaTimeSeconds.get -> double
+Aibou.Core.Hosting.FrameContext.SimulationDeltaTimeSeconds.get -> float
+Aibou.Core.Hosting.FrameContext.FixedDeltaTimeSeconds.get -> float
+Aibou.Core.Hosting.FrameContext.RenderDeltaTimeSeconds.get -> float
+Aibou.Core.Hosting.FrameContext.AnimationDeltaTimeSeconds.get -> float
+Aibou.Core.Hosting.FrameContext.NetworkDeltaTimeSeconds.get -> double
+Aibou.Core.Hosting.FrameContext.FixedInterpolationAlpha.get -> float
+Aibou.Core.Hosting.FrameContext.GetDeltaTime(Aibou.Core.Time.TimeDomain domain) -> double
+Aibou.Core.Hosting.AibouHostBuilder.ConfigureMemoryProfile(Aibou.Core.Memory.MemoryProfile profile) -> Aibou.Core.Hosting.AibouHostBuilder!
+Aibou.Core.Memory.MemoryBudgetTracker.ApplyProfile(Aibou.Core.Memory.MemoryProfile profile) -> void
+Aibou.Core.Diagnostics.AibouEventSource
+Aibou.Core.Diagnostics.AibouEventSource.FrameCompleted(long frameIndex, double durationMs, long managedAllocatedBytes) -> void
+static Aibou.Core.Diagnostics.AibouEventSource.Log.get -> Aibou.Core.Diagnostics.AibouEventSource!
+Aibou.Core.Diagnostics.AibouEventSource.MemoryBudgetExceeded(int domain, long currentBytes, long budgetBytes) -> void
+Aibou.Core.Diagnostics.EngineDiagnostics
+static Aibou.Core.Diagnostics.EngineDiagnostics.ActivitySource.get -> System.Diagnostics.ActivitySource!
+const Aibou.Core.Diagnostics.EngineDiagnostics.ActivitySourceName = "Aibou.Core" -> string!
+static Aibou.Core.Diagnostics.EngineDiagnostics.EventSource.get -> Aibou.Core.Diagnostics.AibouEventSource!
+const Aibou.Core.Diagnostics.EngineDiagnostics.EventSourceName = "Aibou-Core" -> string!
+static Aibou.Core.Diagnostics.EngineDiagnostics.Meter.get -> System.Diagnostics.Metrics.Meter!
+const Aibou.Core.Diagnostics.EngineDiagnostics.MeterName = "Aibou.Core" -> string!
 Aibou.Core.Accessibility.AccessibilitySettings
 Aibou.Core.Accessibility.AccessibilitySettings.AccessibilitySettings() -> void
 Aibou.Core.Accessibility.AccessibilitySettings.ColorBlindMode.get -> Aibou.Core.Accessibility.ColorBlindMode
@@ -99,6 +158,7 @@ Aibou.Core.Hosting.FrameContext.TotalTimeSeconds.get -> double
 Aibou.Core.Hosting.FrameDelegate
 Aibou.Core.Hosting.IAibouHost
 Aibou.Core.Hosting.IAibouHost.FrameCount.get -> ulong
+Aibou.Core.Hosting.IAibouHost.IsExitRequested.get -> bool
 Aibou.Core.Hosting.IAibouHost.MemoryBudgets.get -> Aibou.Core.Memory.MemoryBudgetTracker!
 Aibou.Core.Hosting.IAibouHost.RunFrames(int frameCount, double fixedDeltaTimeSeconds = 0.016666666666666666) -> void
 Aibou.Core.Hosting.IAibouHost.Services.get -> Aibou.Core.Hosting.IAibouServiceProvider!
@@ -264,8 +324,6 @@ Aibou.Core.Time.SimulationClock.AddFixedStepCallback(System.Action<float>! callb
 Aibou.Core.Time.SimulationClock.BeginFrame(double rawDt) -> void
 Aibou.Core.Time.SimulationClock.BeginFrame(double rawDt, ulong frameIndex) -> void
 Aibou.Core.Time.SimulationClock.DeltaTime.get -> float
-Aibou.Core.Time.SimulationClock.FixedDeltaTime.get -> float
-Aibou.Core.Time.SimulationClock.FixedDeltaTime.set -> void
 Aibou.Core.Time.SimulationClock.FixedInterpolationAlpha.get -> float
 Aibou.Core.Time.SimulationClock.FixedStepIndex.get -> ulong
 Aibou.Core.Time.SimulationClock.FrameIndex.get -> ulong
@@ -466,3 +524,15 @@ static Aibou.Core.Math.Simd.SimdMath.NormalizeSafeSoA(System.ReadOnlySpan<float>
 static Aibou.Core.Math.Simd.SimdMath.QuantizeFloats(System.ReadOnlySpan<float> src, float min, float max, int bits, System.Span<uint> dst) -> void
 static Aibou.Core.Math.Simd.SimdMath.TransformPoints(System.ReadOnlySpan<System.Numerics.Vector3> src, in System.Numerics.Matrix4x4 matrix, System.Span<System.Numerics.Vector3> dst) -> void
 static Aibou.Core.Math.Simd.SimdMath.TransformPointsSoA(System.ReadOnlySpan<float> srcX, System.ReadOnlySpan<float> srcY, System.ReadOnlySpan<float> srcZ, in System.Numerics.Matrix4x4 matrix, System.Span<float> dstX, System.Span<float> dstY, System.Span<float> dstZ) -> void
+Aibou.Core.Hosting.HostPhaseOptions
+Aibou.Core.Hosting.HostPhaseOptions.After.get -> System.Collections.Generic.IList<string!>!
+Aibou.Core.Hosting.HostPhaseOptions.Before.get -> System.Collections.Generic.IList<string!>!
+Aibou.Core.Hosting.HostPhaseOptions.Aliases.get -> System.Collections.Generic.IList<string!>!
+Aibou.Core.Hosting.HostPhaseOptions.HostPhaseOptions() -> void
+Aibou.Core.Hosting.AibouHostBuilder.TryAddSingleton<TService>(System.Func<Aibou.Core.Hosting.IAibouServiceProvider!, TService!>! factory) -> bool
+Aibou.Core.Hosting.AibouHostBuilder.ReplaceSingleton<TService>(System.Func<Aibou.Core.Hosting.IAibouServiceProvider!, TService!>! factory) -> Aibou.Core.Hosting.AibouHostBuilder!
+Aibou.Core.Hosting.AibouHostBuilder.AddSingletonAlias<TService, TTarget>() -> Aibou.Core.Hosting.AibouHostBuilder!
+Aibou.Core.Hosting.AibouHostBuilder.AddPhase(string! name, System.Action<Aibou.Core.Hosting.HostPhaseOptions!>? configure = null) -> Aibou.Core.Hosting.AibouHostBuilder!
+Aibou.Core.Hosting.AibouHostBuilder.TryAddPhase(string! name, System.Action<Aibou.Core.Hosting.HostPhaseOptions!>? configure = null) -> bool
+Aibou.Core.Hosting.AibouHostBuilder.AddPhaseAlias(string! alias, string! phase) -> Aibou.Core.Hosting.AibouHostBuilder!
+Aibou.Core.Hosting.AibouHostBuilder.AddSubsystem<TSubsystem>(System.Func<Aibou.Core.Hosting.IAibouServiceProvider!, TSubsystem!>! factory, string! phase, int executionOrder = 0) -> Aibou.Core.Hosting.AibouHostBuilder!

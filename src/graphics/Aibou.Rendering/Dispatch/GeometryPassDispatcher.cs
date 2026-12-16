@@ -433,11 +433,11 @@ internal sealed class GeometryPassDispatcher
         RhiTextureHandle normalDepth,
         RhiTextureHandle depth)
     {
+        int viewCount = ValidateViewCount(ctx.Scene);
         if (_content is null || MaterialRegistry is null || ShaderLibrary is null) return;
         var cmd = ctx.CommandList;
         _encoder.SetMainRenderTargets(cmd, hdrColor, motionVectors, indirectColor, normalDepth, depth);
         var instances = ctx.Scene.GetInstancesSpan();
-        int viewCount = System.Math.Max(1, ctx.Scene.ViewCount);
         RhiPipelineHandle activePipeline = RhiPipelineHandle.Invalid;
         var frameCb = _frameUploader.CurrentFrameCb;
         cmd.SetShaderResourceBuffer(RootSlots.ObjectData, _frameUploader.CurrentObjectBuffer);
@@ -497,6 +497,7 @@ internal sealed class GeometryPassDispatcher
                         _options.OutlineMaxDistance * _options.OutlineMaxDistance)
                         continue;
                 }
+
                 _encoder.EnsureMaterialTexturesBound(mat);
 
                 bool preSkinned = _encoder.TryGetPreSkinnedVertexBuffer(in inst, out RhiBufferHandle cachedVb, out uint cachedVbOffset);
@@ -914,4 +915,12 @@ internal sealed class GeometryPassDispatcher
         _frameUploader.ClusteredLightingReady &&
         (view.Flags & RenderViewFlags.ObliqueProjection) == 0 &&
         view.ViewProj == ctx.Scene.Camera.ViewProjectionMatrix;
+
+    private static int ValidateViewCount(RenderScene scene)
+    {
+        if (scene.ViewCount < 0 || scene.ViewCount > RenderScene.MaxViews)
+            throw new InvalidOperationException(
+                $"RenderScene.ViewCount must be between 0 and {RenderScene.MaxViews}, but was {scene.ViewCount}.");
+        return System.Math.Max(1, scene.ViewCount);
+    }
 }

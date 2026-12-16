@@ -35,7 +35,8 @@ public sealed class FixedRingQueue<T>
         get { lock (_gate) return _count; }
     }
 
-    /// <summary>Attempts to enqueue.</summary>
+    /// <summary>Returns false without modifying the queue when all slots are occupied.</summary>
+    [Diagnostics.MustUseReturnValue]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryEnqueue(in T item)
     {

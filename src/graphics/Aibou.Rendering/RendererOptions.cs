@@ -4,6 +4,7 @@ using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Core;
 using Aibou.Rendering.Lighting;
+using Aibou.Rendering.RenderGraph;
 
 namespace Aibou.Rendering;
 
@@ -13,12 +14,16 @@ namespace Aibou.Rendering;
 /// </summary>
 public sealed class RendererOptions
 {
+    private readonly List<Action<RenderPassRecipe>> _recipeConfigurators = [];
     /// <summary>Gets or sets the strategy.</summary>
     public RenderStrategy Strategy { get; set; } = RenderStrategy.Hybrid;
     /// <summary>Gets or sets the width.</summary>
     public uint Width { get; set; } = 1280;
     /// <summary>Gets or sets the height.</summary>
     public uint Height { get; set; } = 720;
+
+    /// <summary>Gets or sets whether presentation waits for the display refresh when the device has a swap chain.</summary>
+    public bool VSync { get; set; } = true;
 
     /// <summary>Optional low-resolution 3D render target width; zero uses the backbuffer width.</summary>
     public uint InternalWidth { get; set; }
@@ -260,9 +265,66 @@ public sealed class RendererOptions
     public int MaxDrawsPerFrame { get; set; } = 16384;
 
     /// <summary>
+    /// Gets or sets the maximum number of content GPU upload tickets drained by the renderer per frame.
+    /// A value of zero disables renderer-driven content uploads.
+    /// </summary>
+    public int MaxContentUploadsPerFrame { get; set; } = 4;
+
+    /// <summary>Soft byte limit for queued mesh uploads. Zero disables the limit; the first mesh always makes progress.</summary>
+    public long MaxContentUploadBytesPerFrame { get; set; }
+
+    /// <summary>Soft elapsed time limit for queued mesh uploads. Zero disables the limit. In-progress uploads are never interrupted.</summary>
+    public TimeSpan ContentUploadTimeBudget { get; set; }
+
+    /// <summary>
     /// Gets or sets the maximum number of scene instances statically provisioned in <see cref="RenderScene"/>.
     /// </summary>
     public int MaxSceneInstances { get; set; } = 8192;
+
+    /// <summary>Registers a mutation applied to the default 3D pass recipe during renderer initialization.</summary>
+    public RendererOptions ConfigureDefault3DRecipe(Action<RenderPassRecipe> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        _recipeConfigurators.Add(configure);
+        return this;
+    }
+
+    internal void ApplyDefault3DRecipe(RenderPassRecipe recipe)
+    {
+        try
+        {
+            foreach (Action<RenderPassRecipe> configure in _recipeConfigurators) configure(recipe);
+        }
+        catch
+        {
+            recipe.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>Validates dimensions and resource capacities before renderer creation.</summary>
+    public void Validate()
+    {
+        if (Width == 0 || Height == 0) throw new ArgumentOutOfRangeException(nameof(Width), "Output dimensions must be non-zero.");
+        if ((InternalWidth == 0) != (InternalHeight == 0))
+            throw new ArgumentException("InternalWidth and InternalHeight must both be zero or both be non-zero.");
+        if (InternalWidth >= Width && InternalWidth != 0 || InternalHeight >= Height && InternalHeight != 0)
+            throw new ArgumentException("Internal dimensions must be smaller than output dimensions.");
+        if (MaxContentUploadsPerFrame < 0) throw new ArgumentOutOfRangeException(nameof(MaxContentUploadsPerFrame));
+        if (MaxContentUploadBytesPerFrame < 0) throw new ArgumentOutOfRangeException(nameof(MaxContentUploadBytesPerFrame));
+        if (ContentUploadTimeBudget < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(ContentUploadTimeBudget));
+        if (!UseDefault3DPasses) return;
+        if (MaxDrawsPerFrame <= 0) throw new ArgumentOutOfRangeException(nameof(MaxDrawsPerFrame));
+        if (MaxSceneInstances <= 0) throw new ArgumentOutOfRangeException(nameof(MaxSceneInstances));
+        if (MaxSkinnedPalettesPerFrame < 0) throw new ArgumentOutOfRangeException(nameof(MaxSkinnedPalettesPerFrame));
+        if (SkinCacheVertexCapacity == 0) throw new ArgumentOutOfRangeException(nameof(SkinCacheVertexCapacity));
+        if (ShadowMapSize == 0 || LocalShadowAtlasSize == 0 || RsmSize == 0)
+            throw new ArgumentOutOfRangeException(nameof(ShadowMapSize), "Shadow and RSM sizes must be non-zero.");
+        if (ShadowDistance <= 0 || ClusterMaxDistance <= 0) throw new ArgumentOutOfRangeException(nameof(ShadowDistance));
+        if (TaaHistoryWeight < 0 || TaaHistoryWeight > 0.97f) throw new ArgumentOutOfRangeException(nameof(TaaHistoryWeight));
+        if (CascadeSplitLambda < 0 || CascadeSplitLambda > 1) throw new ArgumentOutOfRangeException(nameof(CascadeSplitLambda));
+        if (RsmUpdateInterval == 0) throw new ArgumentOutOfRangeException(nameof(RsmUpdateInterval));
+    }
 
     /// <summary>
     /// Enables or disables the physical sky, screen-space ambient occlusion, and probe global illumination passes together.

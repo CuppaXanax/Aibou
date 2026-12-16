@@ -35,6 +35,10 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
     public int ActiveInstanceCount => _activeCount;
     /// <summary>Gets the maximum number of concurrent animated instances supported by this pool.</summary>
     public int MaxInstanceCapacity => _instances.Length;
+    /// <summary>Gets or sets the timing policy used by animation evaluation.</summary>
+    public AnimationUpdatePolicy UpdatePolicy { get; set; } = AnimationUpdatePolicy.Simulation;
+    /// <summary>Gets the delta supplied to the most recent evaluation.</summary>
+    public float LastDeltaTime => _tickDeltaTime;
 
     /// <summary>Initializes a new instance of <see cref="AnimationSubsystem"/> with <see cref="DefaultMaxInstances"/> capacity.</summary>
     public AnimationSubsystem(IContentManager content)
@@ -171,7 +175,13 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
     /// <summary>Performs the tick operation.</summary>
     public void Tick(FrameContext context)
     {
-        _tickDeltaTime = (float)context.DeltaTimeSeconds;
+        _tickDeltaTime = UpdatePolicy switch
+        {
+            AnimationUpdatePolicy.Simulation => context.AnimationDeltaTimeSeconds,
+            AnimationUpdatePolicy.Unscaled => context.RenderDeltaTimeSeconds,
+            AnimationUpdatePolicy.Manual => 0f,
+            _ => throw new InvalidOperationException("Unknown animation update policy.")
+        };
         _activeEvalCount = 0;
         int skeletalCount = 0;
         for (int i = 1; i < _instances.Length; i++)

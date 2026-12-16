@@ -1,0 +1,77 @@
+using System.Diagnostics;
+using System.Numerics;
+using Aibou.Core.Memory;
+using Aibou.World;
+
+namespace Aibou.Benchmarks;
+
+/// <summary>Runs deterministic CPU-side floors without requiring a graphics adapter.</summary>
+internal static class PerformanceFloorRunner
+{
+    public static void Run()
+    {
+        PerformanceBudget budget = PerformanceBudget.FromEnvironment();
+        Console.WriteLine("=== Aibou Engine Performance Floors ===");
+        Console.WriteLine($"Budget: allocations <= {budget.MaxMeasuredAllocations:N0} B; " +
+                          $"arena {budget.MaxArenaMs:F0} ms; pool {budget.MaxPoolMs:F0} ms; world {budget.MaxWorldMs:F0} ms");
+
+        using (var arena = new LinearArena(1024 * 1024))
+        {
+            Measure("LinearArena", budget.ArenaIterations, budget.MaxArenaMs, () =>
+            {
+                arena.Reset();
+                _ = arena.Allocate<Matrix4x4>(1024);
+            }, budget.MaxMeasuredAllocations);
+        }
+
+        using (var pool = new UnmanagedPool<Matrix4x4>(4096))
+        {
+            Measure("UnmanagedPool", budget.PoolIterations, budget.MaxPoolMs, () =>
+            {
+                var handle = pool.Allocate(Matrix4x4.Identity);
+                if (!pool.Free(handle))
+                    throw new InvalidOperationException("UnmanagedPool failed to free a benchmark allocation.");
+            }, budget.MaxMeasuredAllocations, budget.PoolIterations);
+        }
+
+        using (var world = new EntityWorld(maxEntities: 131072))
+        {
+            var table = world.Table<Velocity>();
+            for (int i = 0; i < 100_000; i++)
+            {
+                var entity = world.Spawn();
+                table.Set(entity.Id, new Velocity { Linear = new Vector3(1, 0.5f, -0.25f) });
+            }
+
+            Measure("WorldVelocityTick", budget.WorldIterations, budget.MaxWorldMs, () =>
+            {
+                var velocities = table.Values;
+                var entities = table.Entities;
+                var positions = world.Transforms.Positions;
+                for (int i = 0; i < velocities.Length; i++)
+                    positions[entities[i].SlotIndex] += velocities[i].Linear * (1.0f / 60.0f);
+            }, budget.MaxMeasuredAllocations, budget.WorldIterations);
+        }
+    }
+
+    private static void Measure(string name, int iterations, double maxMs, Action action, long maxAllocations, int? reportIterations = null)
+    {
+        action();
+        long beforeAlloc = GC.GetAllocatedBytesForCurrentThread();
+        long start = Stopwatch.GetTimestamp();
+        for (int i = 0; i < iterations; i++)
+            action();
+        double elapsedMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        long allocations = GC.GetAllocatedBytesForCurrentThread() - beforeAlloc;
+        Console.WriteLine($"  {name,-20} {elapsedMs,8:F1} ms | {allocations,10:N0} B | {(reportIterations ?? iterations):N0} iterations");
+        if (elapsedMs > maxMs)
+            throw new InvalidOperationException($"{name} exceeded its {maxMs:F0} ms performance floor.");
+        if (allocations > maxAllocations)
+            throw new InvalidOperationException($"{name} allocated {allocations:N0} B; budget is {maxAllocations:N0} B.");
+    }
+
+    private struct Velocity
+    {
+        public Vector3 Linear;
+    }
+}

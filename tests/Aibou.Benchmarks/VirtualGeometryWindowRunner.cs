@@ -16,8 +16,11 @@ namespace Aibou.Benchmarks;
 /// </summary>
 public static class VirtualGeometryWindowRunner
 {
-    public static void RunWindowed()
+    public static void RunWindowed(float errorThresholdPixels = 0.75f)
     {
+        if (!float.IsFinite(errorThresholdPixels) || errorThresholdPixels <= 0)
+            throw new ArgumentOutOfRangeException(nameof(errorThresholdPixels));
+        Console.WriteLine($"Virtual geometry screen-space error: {errorThresholdPixels:R} px");
         const uint width = 1280;
         const uint height = 720;
 
@@ -27,7 +30,7 @@ public static class VirtualGeometryWindowRunner
 
         var vgPass = new VirtualizedGeometryPass(width, height)
         {
-            ErrorThreshold = 0.75f,
+            ErrorThreshold = errorThresholdPixels,
             HwRasterThresholdPx = 12.0f,
             VisualizationMode = 0u
         };

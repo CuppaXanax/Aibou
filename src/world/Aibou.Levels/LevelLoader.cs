@@ -72,6 +72,17 @@ public sealed class LevelLoader
         ArgumentNullException.ThrowIfNull(world);
         ArgumentException.ThrowIfNullOrWhiteSpace(uri);
 
+        LevelLoadPreparation prepared = await PrepareAsync(uri, cancellationToken).ConfigureAwait(false);
+        return await CommitAsync(world, prepared, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Reads and deserializes a level without mutating a world.
+    /// </summary>
+    public async Task<LevelLoadPreparation> PrepareAsync(string uri, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(uri);
+
         IContentProvider? provider = null;
         for (int i = 0; i < _providers.Count; i++)
         {
@@ -99,7 +110,46 @@ public sealed class LevelLoader
             }
         }
 
-        return await LoadDocumentCoreAsync(world, document, uri, cancellationToken).ConfigureAwait(false);
+        return new LevelLoadPreparation(document, uri);
+    }
+
+    internal async Task<LevelLoadPreparation> PrepareStreamAsync(string uri, CancellationToken cancellationToken)
+    {
+        var result = await PrepareAsync(uri, cancellationToken).ConfigureAwait(false);
+        foreach (var feature in _features.OrderBy(static f => f.Order))
+        {
+            for (int i = 0; i < result.Document.Entities.Length; i++)
+            {
+                var desc = result.Document.Entities[i];
+                if (!feature.Handles(desc)) continue;
+                if (feature is not IStreamingLevelFeature streaming)
+                    throw new NotSupportedException($"Streaming requires {nameof(IStreamingLevelFeature)} for {feature.GetType().Name}.");
+                var apply = await streaming.PrepareAsync(desc, _contentManager, cancellationToken).ConfigureAwait(false);
+                result.Mutations.Add((i, apply));
+            }
+        }
+        return result;
+    }
+
+    internal LevelInstance CommitStream(EntityWorld world, LevelLoadPreparation prepared, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var result = LoadDocumentCoreAsync(world, prepared.Document, prepared.Uri, cancellationToken, prepared);
+        if (!result.IsCompleted) throw new InvalidOperationException("Prepared level commits must complete synchronously.");
+        return result.GetAwaiter().GetResult();
+    }
+
+    /// <summary>
+    /// Commits previously prepared level data to <paramref name="world"/>.
+    /// </summary>
+    public Task<LevelInstance> CommitAsync(
+        EntityWorld world,
+        LevelLoadPreparation preparation,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        ArgumentNullException.ThrowIfNull(preparation);
+        return LoadDocumentCoreAsync(world, preparation.Document, preparation.Uri, cancellationToken);
     }
 
     /// <summary>
@@ -352,7 +402,8 @@ public sealed class LevelLoader
         EntityWorld world,
         LevelDocument document,
         string? uri,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        LevelLoadPreparation? prepared = null)
     {
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(document);
@@ -361,127 +412,152 @@ public sealed class LevelLoader
 
         var idMap = new Dictionary<string, EntityId>(document.Entities.Length, StringComparer.Ordinal);
         var spawnedEntities = new Entity[document.Entities.Length];
-
-        // 1. Spawn entities with local transforms
-        for (int i = 0; i < document.Entities.Length; i++)
+        try
         {
-            LevelEntityDesc desc = document.Entities[i];
-            if (string.IsNullOrWhiteSpace(desc.Id))
-                throw new InvalidDataException($"Level '{document.Name}' contains an entity with an empty id at index {i}.");
-            if (idMap.ContainsKey(desc.Id))
-                throw new InvalidDataException($"Level '{document.Name}' contains duplicate entity id '{desc.Id}'.");
 
-            string entityName = string.IsNullOrEmpty(desc.Name) ? desc.Id : desc.Name;
-            Entity entity;
-            if (desc.Transform2D is not null)
+            // 1. Spawn entities with local transforms
+            for (int i = 0; i < document.Entities.Length; i++)
             {
-                entity = world.Spawn(entityName, desc.Transform2D.ToTransform2D());
-            }
-            else if (desc.Transform is not null)
-            {
-                entity = world.Spawn(entityName, desc.Transform.ToTransform());
-            }
-            else
-            {
-                entity = world.Spawn(entityName);
-            }
-            idMap[desc.Id] = entity.Id;
-            spawnedEntities[i] = entity;
-        }
+                LevelEntityDesc desc = document.Entities[i];
+                if (string.IsNullOrWhiteSpace(desc.Id))
+                    throw new InvalidDataException($"Level '{document.Name}' contains an entity with an empty id at index {i}.");
+                if (idMap.ContainsKey(desc.Id))
+                    throw new InvalidDataException($"Level '{document.Name}' contains duplicate entity id '{desc.Id}'.");
 
-        // 2. Wire parent-child hierarchy and propagate world matrices before running entity features
-        for (int i = 0; i < document.Entities.Length; i++)
-        {
-            string? parentId = document.Entities[i].Parent;
-            if (string.IsNullOrEmpty(parentId)) continue;
-
-            if (!idMap.TryGetValue(parentId, out EntityId resolvedParent))
-                throw new InvalidDataException($"Entity '{document.Entities[i].Id}' references unknown parent '{parentId}'.");
-
-            world.SetParent(spawnedEntities[i].Id, resolvedParent);
-        }
-        world.PropagateSpatial();
-
-        // 3. Validate and run registered entity features sorted by Order
-        ILevelEntityFeature[] sortedFeatures = _features.Count > 0
-            ? _features.OrderBy(f => f.Order).ToArray()
-            : [];
-
-        for (int i = 0; i < document.Entities.Length; i++)
-        {
-            LevelEntityDesc desc = document.Entities[i];
-            if (!string.IsNullOrEmpty(desc.Model) && !HasFeatureHandling(sortedFeatures, new LevelEntityDesc { Id = desc.Id, Model = desc.Model }))
-            {
-                throw new InvalidOperationException(
-                    $"Entity '{desc.Id}' specifies model '{desc.Model}', but no ILevelEntityFeature handling Model is registered in LevelLoader.");
-            }
-
-            if (desc.Collider is not null && !HasFeatureHandling(sortedFeatures, new LevelEntityDesc { Id = desc.Id, Collider = desc.Collider }))
-            {
-                throw new InvalidOperationException(
-                    $"Entity '{desc.Id}' specifies a 3D Collider, but no ILevelEntityFeature handling Collider is registered in LevelLoader.");
-            }
-
-            if (desc.Collider2D is not null && !HasFeatureHandling(sortedFeatures, new LevelEntityDesc { Id = desc.Id, Collider2D = desc.Collider2D }))
-            {
-                throw new InvalidOperationException(
-                    $"Entity '{desc.Id}' specifies a 2D Collider2D, but no ILevelEntityFeature handling Collider2D is registered in LevelLoader.");
-            }
-        }
-
-        if (sortedFeatures.Length > 0)
-        {
-            var context = new LevelLoadContext(world, _contentManager, uri);
-            for (int f = 0; f < sortedFeatures.Length; f++)
-            {
-                ILevelEntityFeature feature = sortedFeatures[f];
-                for (int i = 0; i < document.Entities.Length; i++)
+                string entityName = string.IsNullOrEmpty(desc.Name) ? desc.Id : desc.Name;
+                Entity entity;
+                if (desc.Transform2D is not null)
                 {
-                    LevelEntityDesc desc = document.Entities[i];
-                    if (feature.Handles(desc))
+                    entity = world.Spawn(entityName, desc.Transform2D.ToTransform2D());
+                }
+                else if (desc.Transform is not null)
+                {
+                    entity = world.Spawn(entityName, desc.Transform.ToTransform());
+                }
+                else
+                {
+                    entity = world.Spawn(entityName);
+                }
+                idMap[desc.Id] = entity.Id;
+                spawnedEntities[i] = entity;
+            }
+
+            // 2. Wire parent-child hierarchy and propagate world matrices before running entity features
+            for (int i = 0; i < document.Entities.Length; i++)
+            {
+                string? parentId = document.Entities[i].Parent;
+                if (string.IsNullOrEmpty(parentId)) continue;
+
+                if (!idMap.TryGetValue(parentId, out EntityId resolvedParent))
+                    throw new InvalidDataException($"Entity '{document.Entities[i].Id}' references unknown parent '{parentId}'.");
+
+                world.SetParent(spawnedEntities[i].Id, resolvedParent);
+            }
+            world.PropagateSpatial();
+
+            // 3. Validate and run registered entity features sorted by Order
+            ILevelEntityFeature[] sortedFeatures = _features.Count > 0
+                ? _features.OrderBy(f => f.Order).ToArray()
+                : [];
+
+            for (int i = 0; i < document.Entities.Length; i++)
+            {
+                LevelEntityDesc desc = document.Entities[i];
+                if (!string.IsNullOrEmpty(desc.Model) && !HasFeatureHandling(sortedFeatures, new LevelEntityDesc { Id = desc.Id, Model = desc.Model }))
+                {
+                    throw new InvalidOperationException(
+                        $"Entity '{desc.Id}' specifies model '{desc.Model}', but no ILevelEntityFeature handling Model is registered in LevelLoader.");
+                }
+
+                if (desc.Collider is not null && !HasFeatureHandling(sortedFeatures, new LevelEntityDesc { Id = desc.Id, Collider = desc.Collider }))
+                {
+                    throw new InvalidOperationException(
+                        $"Entity '{desc.Id}' specifies a 3D Collider, but no ILevelEntityFeature handling Collider is registered in LevelLoader.");
+                }
+
+                if (desc.Collider2D is not null && !HasFeatureHandling(sortedFeatures, new LevelEntityDesc { Id = desc.Id, Collider2D = desc.Collider2D }))
+                {
+                    throw new InvalidOperationException(
+                        $"Entity '{desc.Id}' specifies a 2D Collider2D, but no ILevelEntityFeature handling Collider2D is registered in LevelLoader.");
+                }
+            }
+
+            if (prepared is not null)
+            {
+                foreach (var (index, apply) in prepared.Mutations)
+                    apply(spawnedEntities[index]);
+            }
+            else if (sortedFeatures.Length > 0)
+            {
+                var context = new LevelLoadContext(world, _contentManager, uri);
+                for (int f = 0; f < sortedFeatures.Length; f++)
+                {
+                    ILevelEntityFeature feature = sortedFeatures[f];
+                    for (int i = 0; i < document.Entities.Length; i++)
                     {
-                        await feature.ApplyAsync(spawnedEntities[i], desc, context, cancellationToken).ConfigureAwait(false);
+                        LevelEntityDesc desc = document.Entities[i];
+                        if (feature.Handles(desc))
+                        {
+                            await feature.ApplyAsync(spawnedEntities[i], desc, context, cancellationToken).ConfigureAwait(false);
+                        }
                     }
                 }
             }
-        }
 
-        // 4. Apply custom component factories
-        for (int i = 0; i < document.Entities.Length; i++)
-        {
-            LevelComponentDesc[]? components = document.Entities[i].Components;
-            if (components is null || components.Length == 0) continue;
-
-            for (int c = 0; c < components.Length; c++)
+            // 4. Apply custom component factories
+            for (int i = 0; i < document.Entities.Length; i++)
             {
-                LevelComponentDesc comp = components[c];
-                if (!_componentFactories.TryGetValue(comp.Type, out var factory))
-                    throw new InvalidOperationException($"No ILevelComponentFactory registered for component type '{comp.Type}' on entity '{document.Entities[i].Id}'.");
+                LevelComponentDesc[]? components = document.Entities[i].Components;
+                if (components is null || components.Length == 0) continue;
 
-                factory.Apply(spawnedEntities[i], comp.Payload);
+                for (int c = 0; c < components.Length; c++)
+                {
+                    LevelComponentDesc comp = components[c];
+                    if (!_componentFactories.TryGetValue(comp.Type, out var factory))
+                        throw new InvalidOperationException($"No ILevelComponentFactory registered for component type '{comp.Type}' on entity '{document.Entities[i].Id}'.");
+
+                    factory.Apply(spawnedEntities[i], comp.Payload);
+                }
             }
-        }
 
-        // 5. Wire SignalBus connections
-        int connectionCount = 0;
-        for (int i = 0; i < document.Connections.Length; i++)
+            // 5. Wire SignalBus connections
+            int connectionCount = 0;
+            for (int i = 0; i < document.Connections.Length; i++)
+            {
+                LevelConnectionDesc conn = document.Connections[i];
+                if (!idMap.TryGetValue(conn.From, out EntityId fromId))
+                    throw new InvalidDataException($"Connection {i} references unknown source entity '{conn.From}'.");
+                if (!idMap.TryGetValue(conn.To, out EntityId toId))
+                    throw new InvalidDataException($"Connection {i} references unknown target entity '{conn.To}'.");
+
+                world.Signals.Connect(
+                    fromId,
+                    SignalId.From(conn.Output),
+                    toId,
+                    SignalId.From(conn.Input),
+                    conn.Delay);
+                connectionCount++;
+            }
+
+            return new LevelInstance(document.Name, document.Version, idMap, connectionCount);
+        }
+        catch
         {
-            LevelConnectionDesc conn = document.Connections[i];
-            if (!idMap.TryGetValue(conn.From, out EntityId fromId))
-                throw new InvalidDataException($"Connection {i} references unknown source entity '{conn.From}'.");
-            if (!idMap.TryGetValue(conn.To, out EntityId toId))
-                throw new InvalidDataException($"Connection {i} references unknown target entity '{conn.To}'.");
+            bool any = false;
+            for (int i = 0; i < spawnedEntities.Length; i++)
+            {
+                EntityId id = spawnedEntities[i].Id;
+                if (id.IsValid && world.IsAlive(id))
+                {
+                    world.Despawn(id);
+                    any = true;
+                }
+            }
 
-            world.Signals.Connect(
-                fromId,
-                SignalId.From(conn.Output),
-                toId,
-                SignalId.From(conn.Input),
-                conn.Delay);
-            connectionCount++;
+            if (any)
+                world.RetireCommands();
+            throw;
         }
-
-        return new LevelInstance(document.Name, document.Version, idMap, connectionCount);
     }
 
     private static bool HasFeatureHandling(ILevelEntityFeature[] features, LevelEntityDesc probe)

@@ -11,6 +11,7 @@ Aibou.Development.DevelopmentHotReloadOptions.EnableMetadataUpdates.get -> bool
 Aibou.Development.DevelopmentHotReloadOptions.EnableMetadataUpdates.set -> void
 Aibou.Development.DevelopmentHotReloadOptions.OnReloadError.get -> System.Action<System.Exception!>?
 Aibou.Development.DevelopmentHotReloadOptions.OnReloadError.set -> void
+Aibou.Development.DevelopmentHotReloadOptions.Validate() -> void
 Aibou.Development.DevelopmentHotReloadOptions.RemoteEndpoint.get -> System.Uri?
 Aibou.Development.DevelopmentHotReloadOptions.RemoteEndpoint.set -> void
 Aibou.Development.DevelopmentHotReloadOptions.RemoteReconnectDelay.get -> System.TimeSpan

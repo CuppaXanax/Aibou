@@ -7,7 +7,7 @@ namespace Aibou.Levels;
 /// <summary>
 /// Hydrates <see cref="LevelEntityDesc.Collider2D"/> definitions into entity-owned 2D rigid bodies.
 /// </summary>
-public sealed class Collider2DFeature : ILevelEntityFeature
+public sealed class Collider2DFeature : IStreamingLevelFeature
 {
     /// <inheritdoc />
     public int Order => 210;
@@ -18,8 +18,18 @@ public sealed class Collider2DFeature : ILevelEntityFeature
     /// <inheritdoc />
     public ValueTask ApplyAsync(Entity entity, LevelEntityDesc desc, LevelLoadContext context, CancellationToken cancellationToken)
     {
+        Prepare(desc)(entity);
+        return ValueTask.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public ValueTask<Action<Entity>> PrepareAsync(LevelEntityDesc desc, Aibou.Content.IContentManager? content, CancellationToken cancellationToken) =>
+        ValueTask.FromResult(Prepare(desc));
+
+    private static Action<Entity> Prepare(LevelEntityDesc desc)
+    {
         LevelCollider2DDesc? collider = desc.Collider2D;
-        if (collider is null) return ValueTask.CompletedTask;
+        if (collider is null) return static _ => { };
 
         string kind = collider.Kind?.Trim() ?? "box";
         ColliderShape2D shape = ParseShape2D(kind, collider.Extents);
@@ -40,8 +50,7 @@ public sealed class Collider2DFeature : ILevelEntityFeature
             IsBullet: collider.Bullet,
             UserData: 0);
 
-        entity.AddRigidBody2D(in bodyDesc);
-        return ValueTask.CompletedTask;
+        return entity => entity.AddRigidBody2D(in bodyDesc);
     }
 
     private static ColliderShape2D ParseShape2D(string kind, Vector2 extents)

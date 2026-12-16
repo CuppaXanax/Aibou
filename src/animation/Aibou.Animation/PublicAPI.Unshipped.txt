@@ -1,4 +1,8 @@
 #nullable enable
+Aibou.Animation.AnimationUpdatePolicy
+Aibou.Animation.AnimationUpdatePolicy.Simulation = 0 -> Aibou.Animation.AnimationUpdatePolicy
+Aibou.Animation.AnimationUpdatePolicy.Unscaled = 1 -> Aibou.Animation.AnimationUpdatePolicy
+Aibou.Animation.AnimationUpdatePolicy.Manual = 2 -> Aibou.Animation.AnimationUpdatePolicy
 Aibou.Animation.AnimationHostExtensions
 Aibou.Animation.AnimationSubsystem
 Aibou.Animation.AnimationSubsystem.ActiveInstanceCount.get -> int
@@ -6,6 +10,9 @@ Aibou.Animation.AnimationSubsystem.AnimationSubsystem(Aibou.Content.IContentMana
 Aibou.Animation.AnimationSubsystem.AnimationSubsystem(Aibou.Content.IContentManager! content, int maxInstances) -> void
 const Aibou.Animation.AnimationSubsystem.DefaultMaxInstances = 2048 -> int
 Aibou.Animation.AnimationSubsystem.MaxInstanceCapacity.get -> int
+Aibou.Animation.AnimationSubsystem.UpdatePolicy.get -> Aibou.Animation.AnimationUpdatePolicy
+Aibou.Animation.AnimationSubsystem.UpdatePolicy.set -> void
+Aibou.Animation.AnimationSubsystem.LastDeltaTime.get -> float
 Aibou.Animation.AnimationSubsystem.ClearJointLocalOverrides(Aibou.Abstractions.DeformationHandle handle) -> void
 Aibou.Animation.AnimationSubsystem.ClearMorphOverrides(Aibou.Abstractions.DeformationHandle handle) -> void
 Aibou.Animation.AnimationSubsystem.CreateInstance(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouSkeleton!> skeletonHandle, int morphTargetCount = 0, float baseBoundRadius = 1) -> Aibou.Abstractions.DeformationHandle
@@ -22,6 +29,8 @@ Aibou.Animation.AnimationSubsystem.Tick(Aibou.Core.Hosting.FrameContext! context
 Aibou.Animation.AnimationSubsystem.TryGetDeformation(Aibou.Abstractions.DeformationHandle handle, out Aibou.Abstractions.DeformationFrameData data) -> bool
 Aibou.Animation.IAnimationSystem
 Aibou.Animation.IAnimationSystem.ActiveInstanceCount.get -> int
+Aibou.Animation.IAnimationSystem.UpdatePolicy.get -> Aibou.Animation.AnimationUpdatePolicy
+Aibou.Animation.IAnimationSystem.UpdatePolicy.set -> void
 Aibou.Animation.IAnimationSystem.ClearJointLocalOverrides(Aibou.Abstractions.DeformationHandle handle) -> void
 Aibou.Animation.IAnimationSystem.ClearMorphOverrides(Aibou.Abstractions.DeformationHandle handle) -> void
 Aibou.Animation.IAnimationSystem.CreateInstance(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouSkeleton!> skeletonHandle, int morphTargetCount = 0, float baseBoundRadius = 1) -> Aibou.Abstractions.DeformationHandle

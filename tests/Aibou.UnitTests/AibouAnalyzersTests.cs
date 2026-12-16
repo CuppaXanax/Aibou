@@ -263,6 +263,278 @@ public sealed class AibouAnalyzersTests
     }
 
     [Fact]
+    public async Task SemanticAuditAnalyzer_FlagsRawShaderLiteral()
+    {
+        const string source = """"
+            namespace Aibou.Rendering;
+
+            public static class UnsafeCode
+            {
+                public static string Source = """float4 main() : SV_Target { return 0; }""";
+            }
+            """";
+
+        ImmutableArray<Diagnostic> diagnostics = await RunAnalyzerAsync(
+            new SemanticAuditAnalyzer(),
+            "Aibou.Rendering",
+            source,
+            filePath: @"src\graphics\Aibou.Rendering\UnsafeCode.cs");
+
+        Assert.Contains(diagnostics, d => d.Id == "AIBOU006");
+    }
+
+    [Fact]
+    public async Task SemanticAuditAnalyzer_EnforcesDeterministicAndAllocationFreeContracts()
+    {
+        const string source = """
+            namespace Aibou.Core.Diagnostics
+            {
+                public sealed class DeterministicAttribute : System.Attribute { }
+                public sealed class AllocationFreeAttribute : System.Attribute { }
+                public sealed class MustUseReturnValueAttribute : System.Attribute { }
+                public sealed class HotPathAttribute : System.Attribute { }
+                public sealed class FrameThreadOnlyAttribute : System.Attribute { }
+                public sealed class WorldMutationAttribute : System.Attribute { }
+            }
+
+            public static class Simulation
+            {
+                [Aibou.Core.Diagnostics.Deterministic, Aibou.Core.Diagnostics.AllocationFree]
+                public static int Step()
+                {
+                    var values = new int[1];
+                    return System.DateTime.UtcNow.Millisecond + System.Random.Shared.Next() + values.Length;
+                }
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await RunAnalyzerAsync(
+            new SemanticAuditAnalyzer(),
+            "Aibou.World",
+            source);
+
+        Assert.Contains(diagnostics, d => d.Id == "AIBOU011");
+        Assert.Contains(diagnostics, d => d.Id == "AIBOU013");
+    }
+
+    [Fact]
+    public async Task SemanticAuditAnalyzer_AllowsUnmarkedMethods()
+    {
+        const string source = """
+            public static class OrdinaryCode
+            {
+                public static void Run()
+                {
+                    var values = new int[1];
+                    _ = DateTime.UtcNow.Millisecond + Random.Shared.Next() + values.Length;
+                }
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await RunAnalyzerAsync(
+            new SemanticAuditAnalyzer(),
+            "Aibou.World",
+            source);
+
+        Assert.Empty(diagnostics);
+    }
+
+    [Fact]
+    public async Task SemanticAuditAnalyzer_EnforcesThreadingAndFormattingContracts()
+    {
+        const string source = """
+            using System.Threading;
+            using System.Threading.Tasks;
+            namespace Aibou.Core.Diagnostics
+            {
+                public sealed class HotPathAttribute : System.Attribute { }
+                public sealed class FrameThreadOnlyAttribute : System.Attribute { }
+                public sealed class AllocationFreeAttribute : System.Attribute { }
+            }
+
+            public static class Contracts
+            {
+                [Aibou.Core.Diagnostics.FrameThreadOnly]
+                public static void WaitFor(Task<int> task)
+                {
+                    task.Wait();
+                    _ = task.Result;
+                }
+
+                [Aibou.Core.Diagnostics.HotPath]
+                public static void Tick(Task task)
+                {
+                    Thread.Sleep(1);
+                    System.Action capture = () => task.GetHashCode();
+                    lock (task) { }
+                }
+
+                [Aibou.Core.Diagnostics.AllocationFree]
+                public static string Format(int[] values)
+                {
+                    object boxed = values.Length;
+                    string text = $"{values.Length}";
+                    return text + boxed;
+                }
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await RunAnalyzerAsync(
+            new SemanticAuditAnalyzer(),
+            "Aibou.Core",
+            source);
+
+        foreach (string id in new[] { "AIBOU010", "AIBOU011", "AIBOU016" })
+            Assert.Contains(diagnostics, d => d.Id == id);
+    }
+
+    [Fact]
+    public async Task SemanticAuditAnalyzer_EnforcesPortableHostBoundariesAndSkipsGeneratedCode()
+    {
+        const string source = """
+            namespace Aibou.Core.Diagnostics
+            {
+                public sealed class HotPathAttribute : System.Attribute { }
+                public sealed class WorldMutationAttribute : System.Attribute { }
+            }
+            namespace Aibou.Core.Hosting { public interface IAibouServiceProvider { object GetService(); } }
+            namespace Aibou.World { public class EntityWorld { public void Spawn() { } } }
+            namespace Aibou.Platform.Windows { public class Window { } }
+            public class Engine
+            {
+                public static int Current;
+                public System.Collections.Generic.List<int> Handles { get; } = new();
+                /// <summary>Performs the tick operation.</summary>
+                [Aibou.Core.Diagnostics.HotPath]
+                public void Tick(Aibou.Core.Hosting.IAibouServiceProvider services, Aibou.World.EntityWorld world)
+                {
+                    services.GetService();
+                    world.Spawn();
+                    System.Threading.Tasks.Task.Delay(10);
+                    _ = new Aibou.Platform.Windows.Window();
+                }
+                [Aibou.Core.Diagnostics.WorldMutation]
+                public void Commit(Aibou.World.EntityWorld world) => world.Spawn();
+            }
+            """;
+        var analyzer = new SemanticAuditAnalyzer();
+        var diagnostics = await RunAnalyzerAsync(analyzer, "Aibou.Core", source);
+        foreach (string id in new[] { "AIBOU009", "AIBOU012", "AIBOU014", "AIBOU015", "AIBOU017", "AIBOU018", "AIBOU019" })
+            Assert.Single(diagnostics, d => d.Id == id);
+        Assert.Empty(await RunAnalyzerAsync(analyzer, "Aibou.Core", source, "Engine.g.cs"));
+    }
+
+    [Fact]
+    public async Task SemanticAuditAnalyzer_IgnoresMetadataValueTypesAndNonCapturingCallbacks()
+    {
+        const string source = """
+            namespace Aibou.Core.Diagnostics
+            {
+                public sealed class HotPathAttribute : System.Attribute { }
+                public sealed class AllocationFreeAttribute : System.Attribute { }
+            }
+            public static class Loop
+            {
+                [Aibou.Core.Diagnostics.AllocationFree]
+                public static System.Guid Make() => new System.Guid();
+                [Aibou.Core.Diagnostics.HotPath]
+                public static System.Action Callback() => static () => { };
+            }
+            """;
+        var diagnostics = await RunAnalyzerAsync(new SemanticAuditAnalyzer(), "Aibou.Core", source);
+        Assert.DoesNotContain(diagnostics, d => d.Id is "AIBOU011" or "AIBOU016");
+    }
+
+    [Fact]
+    public async Task SemanticAuditAnalyzer_UsesSymbolIdentityForBackendAliases()
+    {
+        const string source = """
+            using Device = Aibou.Rhi.IRhiDevice;
+            namespace Aibou.Rhi
+            {
+                public interface IRhiDevice { string BackendName { get; } }
+            }
+
+            public static class Dispatch
+            {
+                public static string Read(Device device) => device.BackendName;
+                public static bool Select(Device device) => device.BackendName == "WebGPU";
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await RunAnalyzerAsync(
+            new SemanticAuditAnalyzer(),
+            "Aibou.Rendering",
+            source);
+
+        Diagnostic diag = Assert.Single(diagnostics);
+        Assert.Equal("AIBOU007", diag.Id);
+    }
+
+    [Fact]
+    public async Task SemanticAuditAnalyzer_RequiresMandatoryResultsAndSuppressionsJustification()
+    {
+        const string source = """
+            using System.Diagnostics.CodeAnalysis;
+            namespace Aibou.Core.Diagnostics
+            {
+                public sealed class MustUseReturnValueAttribute : System.Attribute { }
+            }
+
+            public static class Api
+            {
+                [Aibou.Core.Diagnostics.MustUseReturnValue]
+                public static bool TryGet() => true;
+
+                [SuppressMessage("Aibou", "AIBOU999")]
+                public static void MissingJustification() { }
+
+                [SuppressMessage("Aibou", "AIBOU999", Justification = "documented")]
+                public static void Justified() { }
+
+                public static void Run()
+                {
+                    TryGet();
+                    _ = TryGet();
+                }
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await RunAnalyzerAsync(
+            new SemanticAuditAnalyzer(),
+            "Aibou.Core",
+            source);
+
+        Assert.Single(diagnostics, d => d.Id == "AIBOU008");
+        Assert.Single(diagnostics, d => d.Id == "AIBOU020");
+    }
+
+    [Fact]
+    public async Task SemanticAuditAnalyzer_DeterministicRuleAcceptsAliasedNonClockProperties()
+    {
+        const string source = """
+            using Clock = System.DateTime;
+            namespace Aibou.Core.Diagnostics
+            {
+                public sealed class DeterministicAttribute : System.Attribute { }
+            }
+
+            public static class Simulation
+            {
+                [Aibou.Core.Diagnostics.Deterministic]
+                public static int Step(int value) => value + Clock.DaysInMonth(2026, 12);
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await RunAnalyzerAsync(
+            new SemanticAuditAnalyzer(),
+            "Aibou.World",
+            source);
+
+        Assert.DoesNotContain(diagnostics, d => d.Id == "AIBOU013");
+    }
+
+    [Fact]
     public void RepoSources_ContainNoHardcodedAbsoluteFilesystemPaths()
     {
         string root = FindRepoRoot();

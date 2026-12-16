@@ -11,12 +11,19 @@ public sealed class DxcShaderCompiler : IShaderCompiler
 {
     private readonly string _dxcPath;
     private readonly string _cacheDir;
+    private readonly RhiShaderTarget _defaultTarget;
 
     /// <summary>Initializes a new instance of <see cref="DxcShaderCompiler"/>.</summary>
-    public DxcShaderCompiler(string? dxcPath = null, string? cacheDirectory = null)
+    public DxcShaderCompiler(
+        string? dxcPath = null,
+        string? cacheDirectory = null,
+        RhiShaderTarget? defaultTarget = null)
     {
         _dxcPath = dxcPath ?? ResolveDxcPath();
         _cacheDir = cacheDirectory ?? Path.Combine(Path.GetTempPath(), "aibou-shader-cache");
+        _defaultTarget = defaultTarget ?? RhiShaderTarget.Hlsl6_6;
+        if (!_defaultTarget.IsHlsl)
+            throw new ArgumentException("DXC requires an HLSL shader target.", nameof(defaultTarget));
         Directory.CreateDirectory(_cacheDir);
     }
 
@@ -34,16 +41,11 @@ public sealed class DxcShaderCompiler : IShaderCompiler
     /// <summary>Performs the compile operation.</summary>
     public ShaderCompileResult Compile(ShaderCompileRequest request)
     {
-        string profilePrefix = request.Stage switch
-        {
-            ShaderStage.Vertex => "vs",
-            ShaderStage.Pixel => "ps",
-            ShaderStage.Compute => "cs",
-            ShaderStage.Mesh => "ms",
-            ShaderStage.Amplification => "as",
-            _ => throw new ArgumentOutOfRangeException(nameof(request))
-        };
         string profile = request.TargetProfile;
+        if (string.IsNullOrWhiteSpace(profile) ||
+            (string.Equals(profile, "6_0", StringComparison.Ordinal) &&
+             !string.Equals(_defaultTarget.Profile, "6_0", StringComparison.Ordinal)))
+            profile = _defaultTarget.Profile;
         bool requiresSm65 = request.Stage is ShaderStage.Mesh or ShaderStage.Amplification
             || (request.Stage is ShaderStage.Compute or ShaderStage.Pixel
                 && request.Source.Contains("RayQuery", StringComparison.Ordinal));
@@ -51,7 +53,7 @@ public sealed class DxcShaderCompiler : IShaderCompiler
         {
             profile = "6_5";
         }
-        string target = $"{profilePrefix}_{profile}";
+        string target = $"{GetStagePrefix(request.Stage)}_{profile}";
 
         string key = ComputePermutationKey(request, target);
         string cacheFile = Path.Combine(_cacheDir, $"{key}.dxil");
@@ -98,6 +100,16 @@ public sealed class DxcShaderCompiler : IShaderCompiler
 
         return new ShaderCompileResult(File.ReadAllBytes(cacheFile), key, FromCache: false);
     }
+
+    private static string GetStagePrefix(ShaderStage stage) => stage switch
+    {
+        ShaderStage.Vertex => "vs",
+        ShaderStage.Pixel => "ps",
+        ShaderStage.Compute => "cs",
+        ShaderStage.Mesh => "ms",
+        ShaderStage.Amplification => "as",
+        _ => throw new ArgumentOutOfRangeException(nameof(stage))
+    };
 
     private static bool IsBelowShaderModel65(string profile)
     {

@@ -8,7 +8,7 @@ namespace Aibou.Levels;
 /// <summary>
 /// Hydrates <see cref="LevelEntityDesc.Model"/> URIs by loading them through <see cref="IContentManager"/> and attaching <see cref="RenderModelData"/>.
 /// </summary>
-public sealed class ModelFeature : ILevelEntityFeature
+public sealed class ModelFeature : IStreamingLevelFeature
 {
     /// <inheritdoc />
     public int Order => 100;
@@ -19,13 +19,20 @@ public sealed class ModelFeature : ILevelEntityFeature
     /// <inheritdoc />
     public async ValueTask ApplyAsync(Entity entity, LevelEntityDesc desc, LevelLoadContext context, CancellationToken cancellationToken)
     {
-        string? modelUri = desc.Model;
-        if (string.IsNullOrEmpty(modelUri)) return;
+        var apply = await PrepareAsync(desc, context.ContentManager, cancellationToken).ConfigureAwait(false);
+        apply(entity);
+    }
 
-        if (context.ContentManager is null)
+    /// <inheritdoc />
+    public async ValueTask<Action<Entity>> PrepareAsync(LevelEntityDesc desc, IContentManager? content, CancellationToken cancellationToken)
+    {
+        string? modelUri = desc.Model;
+        if (string.IsNullOrEmpty(modelUri)) return static _ => { };
+
+        if (content is null)
             throw new InvalidOperationException($"Entity '{desc.Id}' specifies model '{modelUri}', but no IContentManager was provided to LevelLoader.");
 
-        AssetHandle<AibouModel> handle = await context.ContentManager.LoadModelAsync(modelUri, cancellationToken).ConfigureAwait(false);
-        entity.Set(RenderModelData.Create(handle));
+        AssetHandle<AibouModel> handle = await content.LoadModelAsync(modelUri, cancellationToken).ConfigureAwait(false);
+        return entity => entity.Set(RenderModelData.Create(handle));
     }
 }

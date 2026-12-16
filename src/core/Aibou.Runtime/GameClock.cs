@@ -29,6 +29,8 @@ public sealed class GameClock
 
     /// <summary>Gets the unscaled delta time.</summary>
     public float UnscaledDeltaTime => _clock.UnscaledDeltaTime;
+    /// <summary>Gets the raw wall-clock delta before clamping.</summary>
+    public double RawDeltaTime => _clock.RawDeltaTime;
     /// <summary>Gets the delta time.</summary>
     public float DeltaTime => _clock.DeltaTime;
     /// <summary>Gets or sets the fixed delta time.</summary>
@@ -47,6 +49,12 @@ public sealed class GameClock
     public ulong FrameIndex => _clock.FrameIndex;
     /// <summary>Gets the smoothed FPS.</summary>
     public float SmoothedFps => _clock.SmoothedFps;
+    /// <summary>Gets or sets the FPS smoothing factor.</summary>
+    public float SmoothingFactor { get => _clock.SmoothingFactor; set => _clock.SmoothingFactor = value; }
+    /// <summary>Gets the fixed time discarded by catch-up limits.</summary>
+    public double DroppedFixedTime => _clock.DroppedFixedTime;
+    /// <summary>Gets the current delta for a named time domain.</summary>
+    public double GetDelta(Aibou.Core.Time.TimeDomain domain) => _clock.GetDelta(domain);
 
     internal void Advance(double rawDeltaSeconds, ulong frameIndex) =>
         _clock.BeginFrame(rawDeltaSeconds, frameIndex);

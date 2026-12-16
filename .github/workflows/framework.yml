@@ -1,0 +1,83 @@
+name: Framework contracts
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '20 4 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  framework:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Find the Windows SDK shader compiler
+        shell: pwsh
+        run: |
+          $compiler = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\dxc.exe" |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$compiler) { throw 'Windows SDK dxc.exe not found' }
+          $compiler.DirectoryName >> $env:GITHUB_PATH
+      - run: npm ci
+      - run: .\scripts\bvt.ps1 -BridgesOnly
+      - run: node --test tests\browser\platform.test.mjs tests\browser\bindings.test.mjs
+      - run: git diff --exit-code -- src
+      - run: dotnet build Aibou.slnx -c Release
+      - name: Verify formatting of changed C# files
+        if: github.event_name == 'pull_request'
+        shell: pwsh
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          $files = @(git diff --name-only --diff-filter=ACMR "$env:BASE...HEAD" -- '*.cs')
+          if ($LASTEXITCODE) { throw 'Cannot compute changed files' }
+          if ($files.Count) { dotnet format whitespace Aibou.slnx --no-restore --verify-no-changes --include @files }
+      - run: dotnet test Aibou.slnx -c Release --no-build --blame-hang-timeout 3m --logger trx
+      - name: Native AOT consumer
+        run: |
+          dotnet publish samples\Aibou.Samples.GameApplication -c Release -r win-x64 -p:PublishAot=true -o artifacts\aot
+          if ($LASTEXITCODE) { throw 'Native AOT publish failed' }
+          .\artifacts\aot\Aibou.Samples.GameApplication.exe
+      - run: .\scripts\jam.ps1 new FrameworkSmoke
+      - run: .\scripts\jam.ps1 publish FrameworkSmoke win-x64
+      - run: dotnet workload install wasm-tools
+      - run: .\scripts\jam.ps1 publish FrameworkSmoke web
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: framework-results
+          path: tests/**/TestResults/*.trx
+
+  performance:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+      - run: dotnet run -c Release --project tests\Aibou.Benchmarks -- --perf-floor
+      - run: dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --filter '*UploadQueryBenchmarks*' --job short
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: query-trends
+          path: BenchmarkDotNet.Artifacts/results/

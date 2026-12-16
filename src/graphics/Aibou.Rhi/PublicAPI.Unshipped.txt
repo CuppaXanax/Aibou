@@ -57,6 +57,7 @@ Aibou.Rhi.IRhiDevice.BackBufferFormat.get -> Aibou.Rhi.RhiFormat
 Aibou.Rhi.IRhiDevice.BackendName.get -> string!
 Aibou.Rhi.IRhiDevice.BeginFrame() -> void
 Aibou.Rhi.IRhiDevice.Capabilities.get -> Aibou.Rhi.RhiDeviceCapabilities
+Aibou.Rhi.IRhiDevice.ShaderTarget.get -> Aibou.Rhi.RhiShaderTarget
 Aibou.Rhi.IRhiDevice.ConfigureSwapChain(nint windowHandle, uint width, uint height) -> void
 Aibou.Rhi.IRhiDevice.CreateBuffer(in Aibou.Rhi.RhiBufferDesc desc) -> Aibou.Rhi.RhiBufferHandle
 Aibou.Rhi.IRhiDevice.CreateComputePipeline(Aibou.Rhi.RhiComputePipelineDesc! desc) -> Aibou.Rhi.RhiPipelineHandle
@@ -315,6 +316,8 @@ Aibou.Rhi.RhiDeviceCapabilities.SupportsIndirectDraw.init -> void
 Aibou.Rhi.RhiDeviceCapabilities.SupportsRayTracing.get -> bool
 Aibou.Rhi.RhiDeviceCapabilities.SupportsWaveOps.get -> bool
 Aibou.Rhi.RhiDeviceCapabilities.SupportsWaveOps.init -> void
+Aibou.Rhi.RhiDeviceCapabilities.ShaderTarget.get -> Aibou.Rhi.RhiShaderTarget
+Aibou.Rhi.RhiDeviceCapabilities.ShaderTarget.init -> void
 Aibou.Rhi.RhiRayTracingInstance
 Aibou.Rhi.RhiRayTracingInstance.BlasHandle -> Aibou.Rhi.RhiAccelerationStructureHandle
 Aibou.Rhi.RhiRayTracingInstance.InstanceId -> uint
@@ -985,3 +988,15 @@ Aibou.Rhi.Shaders.Graph.ShaderNodeKind.ScreenResolution = 56 -> Aibou.Rhi.Shader
 Aibou.Rhi.Shaders.Graph.ShaderNodeKind.Saturation = 57 -> Aibou.Rhi.Shaders.Graph.ShaderNodeKind
 Aibou.Rhi.Shaders.Graph.ShaderNodeKind.Contrast = 58 -> Aibou.Rhi.Shaders.Graph.ShaderNodeKind
 Aibou.Rhi.Shaders.Graph.ShaderNodeKind.OutputColor = 59 -> Aibou.Rhi.Shaders.Graph.ShaderNodeKind
+Aibou.Rhi.RhiShaderLanguage
+Aibou.Rhi.RhiShaderLanguage.Hlsl = 0 -> Aibou.Rhi.RhiShaderLanguage
+Aibou.Rhi.RhiShaderLanguage.Wgsl = 1 -> Aibou.Rhi.RhiShaderLanguage
+Aibou.Rhi.RhiShaderTarget
+Aibou.Rhi.RhiShaderTarget.RhiShaderTarget() -> void
+Aibou.Rhi.RhiShaderTarget.RhiShaderTarget(Aibou.Rhi.RhiShaderLanguage language, string! profile) -> void
+Aibou.Rhi.RhiShaderTarget.Language.get -> Aibou.Rhi.RhiShaderLanguage
+Aibou.Rhi.RhiShaderTarget.Profile.get -> string!
+Aibou.Rhi.RhiShaderTarget.IsHlsl.get -> bool
+Aibou.Rhi.RhiShaderTarget.IsWgsl.get -> bool
+static Aibou.Rhi.RhiShaderTarget.Hlsl6_6.get -> Aibou.Rhi.RhiShaderTarget
+static Aibou.Rhi.RhiShaderTarget.Wgsl.get -> Aibou.Rhi.RhiShaderTarget

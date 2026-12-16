@@ -11,6 +11,11 @@ Aibou.Runtime.AppLifecycleState.Suspended = 2 -> Aibou.Runtime.AppLifecycleState
 Aibou.Runtime.AppLifecycleState.Terminating = 3 -> Aibou.Runtime.AppLifecycleState
 Aibou.Runtime.GameClock
 Aibou.Runtime.GameClock.DeltaTime.get -> float
+Aibou.Runtime.GameClock.RawDeltaTime.get -> double
+Aibou.Runtime.GameClock.SmoothingFactor.get -> float
+Aibou.Runtime.GameClock.SmoothingFactor.set -> void
+Aibou.Runtime.GameClock.DroppedFixedTime.get -> double
+Aibou.Runtime.GameClock.GetDelta(Aibou.Core.Time.TimeDomain domain) -> double
 Aibou.Runtime.GameClock.FixedDeltaTime.get -> float
 Aibou.Runtime.GameClock.FixedDeltaTime.set -> void
 Aibou.Runtime.GameClock.FixedInterpolationAlpha.get -> float

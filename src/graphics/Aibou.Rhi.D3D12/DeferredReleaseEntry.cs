@@ -8,4 +8,7 @@ internal struct DeferredReleaseEntry
     public nint ComObjectPtr;
     public ulong RetireFenceValue;
     public uint PipelineSlotToFree;
+    public uint BindlessSlotToFree;
+    public uint BindlessUavSlotToFree;
+    public uint AccelSlotToFree;
 }

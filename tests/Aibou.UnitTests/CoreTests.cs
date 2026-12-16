@@ -3,12 +3,42 @@ using Aibou.Core.Diagnostics;
 using Aibou.Core.Hosting;
 using Aibou.Core.Math;
 using Aibou.Core.Memory;
+using Aibou.Core.Time;
 using Xunit;
 
 namespace Aibou.UnitTests;
 
 public sealed class CoreTests
 {
+    [Fact]
+    public void SimulationClock_ExposesDomainsAndSmoothsFps()
+    {
+        var clock = new SimulationClock { SmoothingFactor = 1f, FixedDeltaTime = 0.02f };
+        clock.BeginFrame(0.5, 1);
+
+        Assert.Equal(0.1f, clock.UnscaledDeltaTime);
+        Assert.Equal(0.1, clock.GetDelta(TimeDomain.Unscaled), precision: 3);
+        Assert.Equal(clock.DeltaTime, clock.GetDelta(TimeDomain.Simulation), precision: 3);
+        Assert.Equal(10f, clock.SmoothedFps, precision: 3);
+        Assert.Equal(0.08f, clock.FixedAccumulator, precision: 3);
+        Assert.Equal(4, clock.ConsumeFixedSteps(8));
+        Assert.True(clock.DroppedFixedTime > 0.0);
+        clock.MaxCatchUpSteps = 2;
+        clock.BeginFrame(0.5, 2);
+        Assert.Equal(2, clock.ConsumeFixedSteps(8));
+        Assert.Throws<ArgumentOutOfRangeException>(() => clock.MaxCatchUpSteps = 0);
+    }
+
+    [Fact]
+    public void MemoryProfiles_ApplyAndRejectInvalidDomains()
+    {
+        var tracker = new MemoryBudgetTracker();
+        tracker.ApplyProfile(MemoryProfile.LowMemory);
+        Assert.Equal(32L * 1024 * 1024, tracker.GetStats(MemoryDomain.UnmanagedArena).BudgetBytes);
+        Assert.Throws<ArgumentOutOfRangeException>(() => tracker.GetStats((MemoryDomain)99));
+        Assert.Throws<ArgumentOutOfRangeException>(() => tracker.SetBudget(MemoryDomain.AssetCache, -1));
+    }
+
     [Fact]
     public void LinearArena_AllocatesResetsAndTracksBudget()
     {
@@ -105,5 +135,53 @@ public sealed class CoreTests
         var summary = profiler.ComputeSummary(warmupFramesToSkip: 5);
         Assert.Equal(20, summary.SampleCount);
         Assert.True(summary.P99FrameMs >= summary.P50FrameMs);
+    }
+
+    [Fact]
+    public void HostBuilder_NamedPhasesAliasesAndStableOrderAreDeterministic()
+    {
+        var order = new List<string>();
+        using IAibouHost host = AibouHostBuilder.Create()
+            .AddPhase("Simulation", o => o.After.Add("Input"))
+            .AddPhase("Input", o => o.Aliases.Add("InputAlias"))
+            .AddSubsystem(_ => new RecordingSubsystem("late", order), "Simulation")
+            .AddSubsystem(_ => new RecordingSubsystem("early", order), "InputAlias")
+            .AddSubsystem(_ => new RecordingSubsystem("same-a", order), "InputAlias")
+            .AddSubsystem(_ => new RecordingSubsystem("same-b", order), "InputAlias")
+            .Build();
+
+        host.Tick(1.0 / 60.0);
+        Assert.Equal(["early", "same-a", "same-b", "late"], order);
+    }
+
+    [Fact]
+    public void HostBuilder_PhaseCyclesRollBackCreatedSubsystems()
+    {
+        var disposed = new List<string>();
+        var builder = AibouHostBuilder.Create()
+            .AddPhase("A", o => o.After.Add("B"))
+            .AddPhase("B", o => o.After.Add("A"))
+            .AddSubsystem(_ => new DisposableSubsystem("one", disposed), "A");
+
+        Assert.Throws<InvalidOperationException>(() => builder.Build());
+        Assert.Equal(["one"], disposed);
+    }
+
+    private sealed class RecordingSubsystem(string name, List<string> order) : IEngineSubsystem
+    {
+        public string Name => name;
+        public void Initialize(IAibouServiceProvider services) { }
+        public void Tick(FrameContext context) => order.Add(name);
+        public void Shutdown() { }
+        public void Dispose() { }
+    }
+
+    private sealed class DisposableSubsystem(string name, List<string> disposed) : IEngineSubsystem
+    {
+        public string Name => name;
+        public void Initialize(IAibouServiceProvider services) { }
+        public void Tick(FrameContext context) { }
+        public void Shutdown() { }
+        public void Dispose() => disposed.Add(name);
     }
 }

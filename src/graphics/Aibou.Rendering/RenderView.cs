@@ -1,4 +1,5 @@
 using System.Numerics;
+using Aibou.Core.Math;
 using Aibou.Rhi;
 
 namespace Aibou.Rendering;
@@ -26,20 +27,35 @@ public struct RenderView
     public uint CullMask;
     /// <summary>The flags.</summary>
     public RenderViewFlags Flags;
+    /// <summary>Gets the view-space bounds represented by this view.</summary>
+    public BoundingBox ViewBounds;
+
+    /// <summary>Gets the active presentation rectangle.</summary>
+    public readonly RenderPresentation Presentation => new(
+        (uint)MathF.Max(0, Viewport.Width), (uint)MathF.Max(0, Viewport.Height),
+        (uint)MathF.Max(0, Viewport.Width), (uint)MathF.Max(0, Viewport.Height));
 
     /// <summary>
     /// Creates a <see cref="RenderView"/> derived from a <see cref="CameraState"/>.
     /// </summary>
-    public static RenderView FromCamera(in CameraState camera) => new()
+    public static RenderView FromCamera(in CameraState camera)
     {
-        View = camera.ViewMatrix,
-        Proj = camera.ProjectionMatrix,
-        ViewProj = camera.ViewProjectionMatrix,
-        PrevViewProj = camera.PreviousViewProjectionMatrix,
-        Position = camera.Position,
-        Viewport = new RhiViewport(0f, 0f, camera.ViewportWidth, camera.ViewportHeight),
-        StencilRef = 0,
-        CullMask = uint.MaxValue,
-        Flags = RenderViewFlags.None
-    };
+        float aspect = camera.ViewportHeight == 0 ? 1f : (float)camera.ViewportWidth / camera.ViewportHeight;
+        float farY = camera.FarPlane * MathF.Tan(camera.FovYRadians * 0.5f);
+        float farX = farY * aspect;
+        return new RenderView
+        {
+            View = camera.ViewMatrix,
+            Proj = camera.ProjectionMatrix,
+            ViewProj = camera.ViewProjectionMatrix,
+            PrevViewProj = camera.PreviousViewProjectionMatrix,
+            Position = camera.Position,
+            Viewport = new RhiViewport(0f, 0f, camera.ViewportWidth, camera.ViewportHeight),
+            StencilRef = 0,
+            CullMask = uint.MaxValue,
+            Flags = RenderViewFlags.None,
+            ViewBounds = new BoundingBox(new Vector3(-farX, -farY, camera.NearPlane),
+                new Vector3(farX, farY, camera.FarPlane))
+        };
+    }
 }

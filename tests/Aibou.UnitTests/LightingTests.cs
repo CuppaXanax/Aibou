@@ -100,7 +100,7 @@ public sealed class LightingTests
             "LocalShadowTex"
         ];
 
-        string mainWgsl = BuiltInShaders.MainSceneWgsl;
+        string mainWgsl = ShaderGraphTestEmitters.WgslSources.MainSceneWgsl;
         string lightingWgsl = BuiltInShaders.LightingWgsl;
 
         AssertStructFields(mainWgsl, "LightingConstants", expectedFields);
@@ -520,7 +520,9 @@ public sealed class LightingTests
     {
         using var device = new WebGpuRhiDevice(new WebGpuRhiOptions
         {
-            InitialWidth = 32, InitialHeight = 32, Bridge = new NullWebGpuBridge()
+            InitialWidth = 32,
+            InitialHeight = 32,
+            Bridge = new NullWebGpuBridge()
         });
         var graph = new RenderGraph(device);
         var pass = new DisposalProbePass();
@@ -584,22 +586,22 @@ public sealed class LightingTests
                 switch (op)
                 {
                     case WebGpuCommandOpcode.BeginRenderPass:
-                    {
-                        inPass = true;
-                        byte colorCount = commandStream[pos++];
-                        for (int i = 0; i < colorCount; i++)
                         {
+                            inPass = true;
+                            byte colorCount = commandStream[pos++];
+                            for (int i = 0; i < colorCount; i++)
+                            {
+                                pos += 4;
+                                if (commandStream[pos++] != 0) pos += 16;
+                            }
+                            uint depthHandle = BinaryPrimitives.ReadUInt32LittleEndian(commandStream.Slice(pos, 4));
                             pos += 4;
-                            if (commandStream[pos++] != 0) pos += 16;
+                            if (depthHandle != 0)
+                            {
+                                if (commandStream[pos++] != 0) pos += 5;
+                            }
+                            break;
                         }
-                        uint depthHandle = BinaryPrimitives.ReadUInt32LittleEndian(commandStream.Slice(pos, 4));
-                        pos += 4;
-                        if (depthHandle != 0)
-                        {
-                            if (commandStream[pos++] != 0) pos += 5;
-                        }
-                        break;
-                    }
                     case WebGpuCommandOpcode.EndRenderPass:
                         inPass = false;
                         break;
@@ -617,23 +619,23 @@ public sealed class LightingTests
                         pos += 12;
                         break;
                     case WebGpuCommandOpcode.SetConstantBuffer:
-                    {
-                        uint slot = BinaryPrimitives.ReadUInt32LittleEndian(commandStream.Slice(pos, 4));
-                        if (slot == RootSlots.LightingCb) Slot8CbBindings++;
-                        pos += 16;
-                        break;
-                    }
+                        {
+                            uint slot = BinaryPrimitives.ReadUInt32LittleEndian(commandStream.Slice(pos, 4));
+                            if (slot == RootSlots.LightingCb) Slot8CbBindings++;
+                            pos += 16;
+                            break;
+                        }
                     case WebGpuCommandOpcode.SetShaderResourceBuffer:
                     case WebGpuCommandOpcode.SetUnorderedAccessBuffer:
                         pos += 16;
                         break;
                     case WebGpuCommandOpcode.SetTexture:
-                    {
-                        uint slot = BinaryPrimitives.ReadUInt32LittleEndian(commandStream.Slice(pos, 4));
-                        if (inPass && slot >= 1u && slot <= 3u) SetTexSlots1To3InRenderPass++;
-                        pos += 8;
-                        break;
-                    }
+                        {
+                            uint slot = BinaryPrimitives.ReadUInt32LittleEndian(commandStream.Slice(pos, 4));
+                            if (inPass && slot >= 1u && slot <= 3u) SetTexSlots1To3InRenderPass++;
+                            pos += 8;
+                            break;
+                        }
                     case WebGpuCommandOpcode.SetVertexBuffer:
                         pos += 16;
                         break;
@@ -728,7 +730,7 @@ public sealed class LightingTests
         Assert.Contains("colorFormat3", pipelines, StringComparison.Ordinal);
 
         // Verify the generated main scene WGSL @group(2) bindings match lightingGroup2Layout types 1:1
-        string wgsl = BuiltInShaders.MainSceneWgsl;
+        string wgsl = ShaderGraphTestEmitters.WgslSources.MainSceneWgsl;
         Assert.Contains("@group(2) @binding(0) var shadowMapTex : texture_depth_2d;", wgsl, StringComparison.Ordinal);
         Assert.Contains("@group(2) @binding(1) var shadowSampler : sampler;", wgsl, StringComparison.Ordinal);
         Assert.Contains("@group(2) @binding(2) var iblAtlasTex : texture_2d<f32>;", wgsl, StringComparison.Ordinal);

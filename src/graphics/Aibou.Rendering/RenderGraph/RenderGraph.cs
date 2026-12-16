@@ -15,7 +15,8 @@ public sealed class RenderGraph : IDisposable
     private const int MaxProfiledPasses = 64;
 
     private readonly IRhiDevice _device;
-    private readonly List<IRenderPass> _passes = [];
+    private readonly List<PassEntry> _passes = [];
+    private readonly List<IRenderPass> _passView = [];
     private readonly GraphTextureNode[] _resources = new GraphTextureNode[MaxResources];
     private readonly ResourceUsageEntry[] _usages = new ResourceUsageEntry[MaxUsages];
     private readonly GraphCopyEntry[] _copies = new GraphCopyEntry[MaxCopies];
@@ -32,12 +33,15 @@ public sealed class RenderGraph : IDisposable
     private int _resourceCount;
     private int _usageCount;
     private int _copyCount;
+    private int _nextPassIndex;
     private bool _passesSorted;
 
     /// <summary>Gets the pass count.</summary>
     public int PassCount => _passes.Count;
     /// <summary>Gets the passes.</summary>
-    public IReadOnlyList<IRenderPass> Passes => _passes;
+    public IReadOnlyList<IRenderPass> Passes => _passView;
+    /// <summary>Gets the cost of the latest compiled frame.</summary>
+    public RenderGraphCost LastFrameCost { get; private set; }
     /// <summary>Gets or sets the last frame barrier count.</summary>
     public int LastFrameBarrierCount { get; private set; }
     /// <summary>Gets CPU timings from the latest frame and GPU timings from the last completed GPU frame.</summary>
@@ -52,10 +56,29 @@ public sealed class RenderGraph : IDisposable
     }
 
     /// <summary>Adds pass.</summary>
-    public void AddPass(IRenderPass pass)
+    public void AddPass(IRenderPass pass, bool ownsPass = true)
     {
-        _passes.Add(pass);
+        ArgumentNullException.ThrowIfNull(pass);
+        if (_passes.Any(p => ReferenceEquals(p.Pass, pass)))
+            throw new InvalidOperationException("A render pass instance may only be added to one graph.");
+        _passes.Add(new PassEntry(pass, ownsPass, _nextPassIndex++));
+        _passView.Add(pass);
         _passesSorted = false;
+    }
+
+    /// <summary>Removes a pass and disposes it when this graph owns it.</summary>
+    public bool RemovePass(IRenderPass pass, bool dispose = true)
+    {
+        for (int i = 0; i < _passes.Count; i++)
+        {
+            if (!ReferenceEquals(_passes[i].Pass, pass)) continue;
+            PassEntry entry = _passes[i];
+            _passes.RemoveAt(i);
+            _passView.RemoveAt(i);
+            if (dispose && entry.OwnsPass && entry.Pass is IDisposable disposable) disposable.Dispose();
+            return true;
+        }
+        return false;
     }
 
     /// <summary>Performs the begin frame operation.</summary>
@@ -81,9 +104,12 @@ public sealed class RenderGraph : IDisposable
         {
             _passes.Sort(static (a, b) =>
             {
-                int cmp = a.Stage.CompareTo(b.Stage);
-                return cmp != 0 ? cmp : a.Order.CompareTo(b.Order);
+                int cmp = a.Pass.Stage.CompareTo(b.Pass.Stage);
+                cmp = cmp != 0 ? cmp : a.Pass.Order.CompareTo(b.Pass.Order);
+                return cmp != 0 ? cmp : a.Registration.CompareTo(b.Registration);
             });
+            _passView.Clear();
+            for (int i = 0; i < _passes.Count; i++) _passView.Add(_passes[i].Pass);
             _passesSorted = true;
         }
     }
@@ -271,7 +297,7 @@ public sealed class RenderGraph : IDisposable
         for (int p = 0; p < _passes.Count; p++)
         {
             _builder.SetCurrentPass(p);
-            _passes[p].Setup(_builder);
+            _passes[p].Pass.Setup(_builder);
         }
 
         // Phase 2: Execute passes with automatic barrier synthesis
@@ -334,7 +360,7 @@ public sealed class RenderGraph : IDisposable
                 LastFrameBarrierCount += barrierCount;
             }
 
-            IRenderPass pass = _passes[p];
+            IRenderPass pass = _passes[p].Pass;
             long t0 = Stopwatch.GetTimestamp();
             cmd.BeginProfileScope(pass.Name);
             try
@@ -379,6 +405,7 @@ public sealed class RenderGraph : IDisposable
                     _resources[r].CurrentState = RhiResourceState.Present;
                     LastFrameBarrierCount++;
                 }
+                LastFrameCost = new RenderGraphCost(_passes.Count, _resourceCount, _usageCount, _copyCount, LastFrameBarrierCount);
             }
             else if (_resources[r].HistoryKey is { } histKey)
             {
@@ -424,8 +451,11 @@ public sealed class RenderGraph : IDisposable
     public void Dispose()
     {
         ClearTransientPool();
-        foreach (IRenderPass pass in _passes)
-            if (pass is IDisposable disposable) disposable.Dispose();
+        foreach (PassEntry entry in _passes)
+            if (entry.OwnsPass && entry.Pass is IDisposable disposable) disposable.Dispose();
         _passes.Clear();
+        _passView.Clear();
     }
+
+    private readonly record struct PassEntry(IRenderPass Pass, bool OwnsPass, int Registration);
 }

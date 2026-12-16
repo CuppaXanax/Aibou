@@ -10,12 +10,15 @@ internal sealed class AibouHost : IAibouHost
     private readonly FrameContext _frameContext;
     private readonly LinearArena _frameArena;
     private readonly SimulationClock _clock;
+    private readonly AibouServiceProvider _serviceProvider;
     private bool _started;
+    private bool _stopped;
     private bool _disposed;
 
     public IAibouServiceProvider Services { get; }
     public MemoryBudgetTracker MemoryBudgets { get; }
     public ulong FrameCount => _frameContext.FrameIndex;
+    public bool IsExitRequested => _frameContext.ShouldExit;
 
     public AibouHost(
         IAibouServiceProvider services,
@@ -25,6 +28,7 @@ internal sealed class AibouHost : IAibouHost
         IEngineSubsystem[] subsystems,
         IFrameMiddleware[] middlewares)
     {
+        _serviceProvider = (AibouServiceProvider)services;
         Services = services;
         MemoryBudgets = budgets;
         _clock = clock;
@@ -45,14 +49,26 @@ internal sealed class AibouHost : IAibouHost
 
     public void Start()
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_stopped) throw new InvalidOperationException("A stopped host cannot be restarted. Build a new host.");
         if (_started) return;
-        for (int i = 0; i < _subsystems.Length; i++)
+        int initialized = 0;
+        try
         {
-            _subsystems[i].Initialize(Services);
+            for (; initialized < _subsystems.Length; initialized++)
+                _subsystems[initialized].Initialize(Services);
+        }
+        catch (Exception startError)
+        {
+            _stopped = true;
+            try { Shutdown(initialized); }
+            catch (Exception cleanupError) { throw new AggregateException(startError, cleanupError); }
+            throw;
         }
         _started = true;
     }
 
+    [Diagnostics.HotPath, Diagnostics.FrameThreadOnly]
     public void Tick(double deltaTimeSeconds)
     {
         if (!_started) Start();
@@ -60,8 +76,14 @@ internal sealed class AibouHost : IAibouHost
         _frameArena.Reset();
         _frameContext.FrameIndex++;
         _frameContext.DeltaTimeSeconds = deltaTimeSeconds;
-        _frameContext.TotalTimeSeconds += deltaTimeSeconds;
         _clock.BeginFrame(deltaTimeSeconds, _frameContext.FrameIndex);
+        _frameContext.TotalTimeSeconds += deltaTimeSeconds;
+        _frameContext.WallClockDeltaTimeSeconds = _clock.RawDeltaTime;
+        _frameContext.SimulationDeltaTimeSeconds = _clock.DeltaTime;
+        _frameContext.FixedDeltaTimeSeconds = _clock.FixedDeltaTime;
+        _frameContext.RenderDeltaTimeSeconds = _clock.UnscaledDeltaTime;
+        _frameContext.AnimationDeltaTimeSeconds = _clock.DeltaTime;
+        _frameContext.FixedInterpolationAlpha = _clock.FixedInterpolationAlpha;
 
         _pipeline(_frameContext);
     }
@@ -78,13 +100,24 @@ internal sealed class AibouHost : IAibouHost
     public void Stop()
     {
         if (!_started) return;
-        for (int i = _subsystems.Length - 1; i >= 0; i--)
-        {
-            _subsystems[i].Shutdown();
-        }
         _started = false;
+        _stopped = true;
+        Shutdown(_subsystems.Length);
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "Report all failures after every initialized subsystem has shut down.")]
+    private void Shutdown(int initialized)
+    {
+        List<Exception>? failures = null;
+        for (int i = initialized - 1; i >= 0; i--)
+        {
+            try { _subsystems[i].Shutdown(); }
+            catch (Exception ex) { (failures ??= []).Add(ex); }
+        }
+        if (failures is not null) throw new AggregateException(failures);
+    }
+
+    [Diagnostics.AllocationFree]
     private void ExecuteSubsystems(FrameContext context)
     {
         for (int i = 0; i < _subsystems.Length; i++)
@@ -97,11 +130,23 @@ internal sealed class AibouHost : IAibouHost
     {
         if (_disposed) return;
         _disposed = true;
-        Stop();
-        for (int i = _subsystems.Length - 1; i >= 0; i--)
+        try { Stop(); }
+        finally
         {
-            _subsystems[i].Dispose();
+            try { _serviceProvider.Dispose(); }
+            finally { _frameArena.Dispose(); }
         }
-        _frameArena.Dispose();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        try { Stop(); }
+        finally
+        {
+            try { await _serviceProvider.DisposeAsync().ConfigureAwait(false); }
+            finally { _frameArena.Dispose(); }
+        }
     }
 }

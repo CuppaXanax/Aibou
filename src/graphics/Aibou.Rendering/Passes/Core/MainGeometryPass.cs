@@ -129,7 +129,11 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
             ctx.CommandList.ClearDepthStencil(depth, 1.0f, 0);
         }
 
-        if (ctx.Scene.ViewCount <= 0)
+        if (ctx.Scene.ViewCount < 0 || ctx.Scene.ViewCount > RenderScene.MaxViews)
+            throw new InvalidOperationException(
+                $"RenderScene.ViewCount must be between 0 and {RenderScene.MaxViews}, but was {ctx.Scene.ViewCount}.");
+
+        if (ctx.Scene.ViewCount == 0)
         {
             var defaultView = RenderView.FromCamera(in ctx.Scene.Camera);
             ctx.CommandList.SetViewport(new RhiViewport(0, 0, w, h));
@@ -142,7 +146,7 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
             return;
         }
 
-        int viewCount = System.Math.Min(ctx.Scene.ViewCount, RenderScene.MaxViews);
+        int viewCount = ctx.Scene.ViewCount;
         for (int v = 0; v < viewCount; v++)
         {
             ref readonly var view = ref ctx.Scene.Views[v];
@@ -259,8 +263,10 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
         }
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         var vertexLayout = ScenePipelineVertexLayout.Create();
-        var mainVs = compiler.Compile(new ShaderCompileRequest("AibouMainVS", BuiltInShaders.SelectSource(device, source, BuiltInShaders.MainSceneWgsl), "MainVS", ShaderStage.Vertex));
-        var mainPs = compiler.Compile(new ShaderCompileRequest("AibouMainPS", BuiltInShaders.SelectSource(device, source, BuiltInShaders.MainSceneWgsl), "MainPS", ShaderStage.Pixel));
+        BuiltInShaderSources builtIn = renderer.BuiltInShaderSources
+            ?? throw new InvalidOperationException("A graph emitter is required for built-in scene shaders.");
+        var mainVs = compiler.Compile(new ShaderCompileRequest("AibouMainVS", BuiltInShaders.SelectSource(device, source, () => builtIn.MainSceneWgsl), "MainVS", ShaderStage.Vertex));
+        var mainPs = compiler.Compile(new ShaderCompileRequest("AibouMainPS", BuiltInShaders.SelectSource(device, source, () => builtIn.MainSceneWgsl), "MainPS", ShaderStage.Pixel));
         RhiFormat[] mainFormats =
         [
             RhiFormat.R16G16B16A16_Float,
@@ -270,47 +276,47 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
         ];
         var old__mainPipeline = _mainPipeline;
         var old__mainStencilPipeline = _mainStencilPipeline;
-            _mainPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        _mainPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        {
+            VertexShaderBytecode = mainVs.Bytecode,
+            PixelShaderBytecode = mainPs.Bytecode,
+            VertexLayout = vertexLayout,
+            VertexStrideBytes = (uint)Unsafe.SizeOf<AibouVertex>(),
+            ColorTargetFormats = mainFormats,
+            DepthTargetFormat = RhiFormat.D24_UNorm_S8_UInt,
+            CullMode = RhiCullMode.None,
+            DepthMode = RhiDepthMode.ReadWriteLessEqual,
+            Stencil = RhiStencilDesc.Disabled,
+            BindingModel = RhiBindingModel.Main,
+            VertexEntryPoint = "MainVS",
+            PixelEntryPoint = "MainPS",
+            DebugName = "MainPbrMToonPSO"
+        });
+        _mainStencilPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        {
+            VertexShaderBytecode = mainVs.Bytecode,
+            PixelShaderBytecode = mainPs.Bytecode,
+            VertexLayout = vertexLayout,
+            VertexStrideBytes = (uint)Unsafe.SizeOf<AibouVertex>(),
+            ColorTargetFormats = mainFormats,
+            DepthTargetFormat = RhiFormat.D24_UNorm_S8_UInt,
+            CullMode = RhiCullMode.None,
+            DepthMode = RhiDepthMode.ReadWriteLessEqual,
+            Stencil = new RhiStencilDesc
             {
-                VertexShaderBytecode = mainVs.Bytecode,
-                PixelShaderBytecode = mainPs.Bytecode,
-                VertexLayout = vertexLayout,
-                VertexStrideBytes = (uint)Unsafe.SizeOf<AibouVertex>(),
-                ColorTargetFormats = mainFormats,
-                DepthTargetFormat = RhiFormat.D24_UNorm_S8_UInt,
-                CullMode = RhiCullMode.None,
-                DepthMode = RhiDepthMode.ReadWriteLessEqual,
-                Stencil = RhiStencilDesc.Disabled,
-                BindingModel = RhiBindingModel.Main,
-                VertexEntryPoint = "MainVS",
-                PixelEntryPoint = "MainPS",
-                DebugName = "MainPbrMToonPSO"
-            });
-            _mainStencilPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
-            {
-                VertexShaderBytecode = mainVs.Bytecode,
-                PixelShaderBytecode = mainPs.Bytecode,
-                VertexLayout = vertexLayout,
-                VertexStrideBytes = (uint)Unsafe.SizeOf<AibouVertex>(),
-                ColorTargetFormats = mainFormats,
-                DepthTargetFormat = RhiFormat.D24_UNorm_S8_UInt,
-                CullMode = RhiCullMode.None,
-                DepthMode = RhiDepthMode.ReadWriteLessEqual,
-                Stencil = new RhiStencilDesc
-                {
-                    Enabled = true,
-                    ReadMask = 0xFF,
-                    WriteMask = 0x00,
-                    Compare = RhiCompareFunc.Equal,
-                    PassOp = RhiStencilOp.Keep,
-                    FailOp = RhiStencilOp.Keep,
-                    DepthFailOp = RhiStencilOp.Keep
-                },
-                BindingModel = RhiBindingModel.Main,
-                VertexEntryPoint = "MainVS",
-                PixelEntryPoint = "MainPS",
-                DebugName = "MainPbrMToonStencilPSO"
-            });
+                Enabled = true,
+                ReadMask = 0xFF,
+                WriteMask = 0x00,
+                Compare = RhiCompareFunc.Equal,
+                PassOp = RhiStencilOp.Keep,
+                FailOp = RhiStencilOp.Keep,
+                DepthFailOp = RhiStencilOp.Keep
+            },
+            BindingModel = RhiBindingModel.Main,
+            VertexEntryPoint = "MainVS",
+            PixelEntryPoint = "MainPS",
+            DebugName = "MainPbrMToonStencilPSO"
+        });
         if (old__mainPipeline.IsValid) device.DestroyPipeline(old__mainPipeline);
         if (old__mainStencilPipeline.IsValid) device.DestroyPipeline(old__mainStencilPipeline);
     }

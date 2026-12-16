@@ -17,18 +17,34 @@ public sealed class FrameProfilerMiddleware(FrameProfiler profiler) : IFrameMidd
         int g2Before = GC.CollectionCount(2);
         long t0 = Stopwatch.GetTimestamp();
 
-        next(context);
+        Activity? activity = EngineDiagnostics.ActivitySource.HasListeners()
+            ? EngineDiagnostics.ActivitySource.StartActivity("Aibou.Frame")
+            : null;
+        activity?.SetTag("aibou.frame.index", context.FrameIndex);
+        activity?.SetTag("aibou.frame.delta_seconds", context.DeltaTimeSeconds);
 
-        long t1 = Stopwatch.GetTimestamp();
-        long allocAfter = GC.GetAllocatedBytesForCurrentThread();
-        int g0Delta = GC.CollectionCount(0) - g0Before;
-        int g1Delta = GC.CollectionCount(1) - g1Before;
-        int g2Delta = GC.CollectionCount(2) - g2Before;
+        try
+        {
+            next(context);
+        }
+        finally
+        {
+            long t1 = Stopwatch.GetTimestamp();
+            long allocAfter = GC.GetAllocatedBytesForCurrentThread();
+            int g0Delta = GC.CollectionCount(0) - g0Before;
+            int g1Delta = GC.CollectionCount(1) - g1Before;
+            int g2Delta = GC.CollectionCount(2) - g2Before;
 
-        profiler.Record(new FrameSample(
-            context.FrameIndex,
-            (t1 - t0) * TicksToMs,
-            System.Math.Max(0, allocAfter - allocBefore),
-            g0Delta, g1Delta, g2Delta));
+            var sample = new FrameSample(
+                context.FrameIndex,
+                (t1 - t0) * TicksToMs,
+                System.Math.Max(0, allocAfter - allocBefore),
+                g0Delta, g1Delta, g2Delta);
+            profiler.Record(sample);
+            EngineDiagnostics.RecordFrame(sample);
+            activity?.SetTag("aibou.frame.duration_ms", sample.CpuFrameMs);
+            activity?.SetTag("aibou.frame.managed_allocated_bytes", sample.ManagedAllocatedBytes);
+            activity?.Stop();
+        }
     }
 }

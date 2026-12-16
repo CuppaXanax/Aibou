@@ -53,23 +53,25 @@ internal sealed class ShadowMapPass(uint cascadeSize) : IRenderPass, IDisposable
         }
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         var vertexLayout = ScenePipelineVertexLayout.Create();
-        var shadowVs = compiler.Compile(new ShaderCompileRequest("AibouShadowVS", BuiltInShaders.SelectSource(device, source, BuiltInShaders.ShadowCasterWgsl), "ShadowVS", ShaderStage.Vertex));
+        BuiltInShaderSources builtIn = renderer.BuiltInShaderSources
+            ?? throw new InvalidOperationException("A graph emitter is required for built-in shadow shaders.");
+        var shadowVs = compiler.Compile(new ShaderCompileRequest("AibouShadowVS", BuiltInShaders.SelectSource(device, source, () => builtIn.ShadowCasterWgsl), "ShadowVS", ShaderStage.Vertex));
         var old__shadowPipeline = _shadowPipeline;
-            _shadowPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
-            {
-                VertexShaderBytecode = shadowVs.Bytecode,
-                PixelShaderBytecode = ReadOnlyMemory<byte>.Empty,
-                VertexLayout = vertexLayout,
-                VertexStrideBytes = (uint)Unsafe.SizeOf<AibouVertex>(),
-                ColorTargetFormats = [],
-                DepthTargetFormat = RhiFormat.D32_Float,
-                CullMode = RhiCullMode.None,
-                DepthMode = RhiDepthMode.ReadWriteLessEqual,
-                BindingModel = RhiBindingModel.Main,
-                VertexEntryPoint = "ShadowVS",
-                PixelEntryPoint = string.Empty,
-                DebugName = "ShadowDepthPSO"
-            });
+        _shadowPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        {
+            VertexShaderBytecode = shadowVs.Bytecode,
+            PixelShaderBytecode = ReadOnlyMemory<byte>.Empty,
+            VertexLayout = vertexLayout,
+            VertexStrideBytes = (uint)Unsafe.SizeOf<AibouVertex>(),
+            ColorTargetFormats = [],
+            DepthTargetFormat = RhiFormat.D32_Float,
+            CullMode = RhiCullMode.None,
+            DepthMode = RhiDepthMode.ReadWriteLessEqual,
+            BindingModel = RhiBindingModel.Main,
+            VertexEntryPoint = "ShadowVS",
+            PixelEntryPoint = string.Empty,
+            DebugName = "ShadowDepthPSO"
+        });
         if (old__shadowPipeline.IsValid) device.DestroyPipeline(old__shadowPipeline);
     }
 

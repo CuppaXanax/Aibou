@@ -11,6 +11,8 @@ namespace Aibou.Animation;
 /// <summary>Defines the contract for animation system operations.</summary>
 public interface IAnimationSystem : IDeformationProvider
 {
+    /// <summary>Gets or sets the timing policy used by the animation subsystem.</summary>
+    AnimationUpdatePolicy UpdatePolicy { get; set; }
     /// <summary>Creates instance.</summary>
     DeformationHandle CreateInstance(AssetHandle<AibouSkeleton> skeletonHandle, int morphTargetCount = 0, float baseBoundRadius = 1.0f);
     /// <summary>Destroys instance.</summary>

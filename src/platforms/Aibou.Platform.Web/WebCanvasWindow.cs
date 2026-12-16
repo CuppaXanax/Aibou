@@ -36,7 +36,7 @@ public sealed class WebCanvasWindow : IWindow
         {
             if (_cursorMode == value) return;
             _cursorMode = value;
-            if (OperatingSystem.IsBrowser() && WebPlatformInterop.IsInitialized)
+            if (OperatingSystem.IsBrowser() && WebPlatformInterop.IsActive(this))
             {
                 WebPlatformInterop.SetCursorMode(CanvasElementId, (int)value);
             }
@@ -115,5 +115,9 @@ public sealed class WebCanvasWindow : IWindow
     }
 
     /// <summary>Releases all resources used by this instance.</summary>
-    public void Dispose() => IsClosing = true;
+    public void Dispose()
+    {
+        IsClosing = true;
+        if (OperatingSystem.IsBrowser()) WebPlatformInterop.Release(this);
+    }
 }

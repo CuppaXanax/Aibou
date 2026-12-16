@@ -12,8 +12,10 @@ public static class D3D12HostExtensions
     {
         var options = new D3D12RhiOptions();
         configure?.Invoke(options);
+        if (!options.ShaderTarget.IsHlsl)
+            throw new ArgumentException("The Direct3D 12 backend requires an HLSL shader target.", nameof(configure));
         builder.AddSingleton(options);
-        builder.AddSingleton<IShaderCompiler>(_ => options.ShaderCompiler ?? new DxcShaderCompiler());
+        builder.AddSingleton<IShaderCompiler>(_ => options.ShaderCompiler ?? new DxcShaderCompiler(defaultTarget: options.ShaderTarget));
         builder.AddSingleton<IShaderGraphEmitter>(_ => new HlslGraphEmitter());
         builder.AddSingleton<IRhiDevice>(sp => new D3D12RhiDevice(options, sp.GetService<MemoryBudgetTracker>()));
         return builder;

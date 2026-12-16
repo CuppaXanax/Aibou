@@ -1,0 +1,3 @@
+#nullable enable
+Aibou.Extensions.Hosting.AibouHostingExtensions
+static Aibou.Extensions.Hosting.AibouHostingExtensions.AddAibouGameApplication(this Microsoft.Extensions.Hosting.IHostApplicationBuilder! builder, System.Action<Aibou.GameApplication.GameApplicationBuilder!>? configure = null) -> Microsoft.Extensions.Hosting.IHostApplicationBuilder!

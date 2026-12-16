@@ -25,6 +25,9 @@ public readonly record struct RhiDeviceCapabilities(
     bool SupportsIndirectDraw,
     bool SupportsWaveOps)
 {
+    /// <summary>Gets the typed shader target selected for this device.</summary>
+    public RhiShaderTarget ShaderTarget { get; init; }
+
     /// <summary>Gets a value indicating whether hardware inline ray-tracing queries and acceleration structures are supported.</summary>
     public bool SupportsRayTracing => RayTracingTier >= 1;
 }

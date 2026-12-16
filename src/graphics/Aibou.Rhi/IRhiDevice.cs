@@ -9,6 +9,8 @@ public interface IRhiDevice : IDisposable
     string BackendName { get; }
     /// <summary>Gets the capabilities.</summary>
     RhiDeviceCapabilities Capabilities { get; }
+    /// <summary>Gets the typed shader target selected for this device.</summary>
+    RhiShaderTarget ShaderTarget => Capabilities.ShaderTarget;
     /// <summary>Gets the current frame index.</summary>
     ulong CurrentFrameIndex { get; }
     /// <summary>Gets the frame latency.</summary>

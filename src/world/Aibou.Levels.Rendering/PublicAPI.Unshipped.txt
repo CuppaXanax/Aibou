@@ -5,4 +5,5 @@ Aibou.Levels.ModelFeature.ApplyAsync(Aibou.World.Entity entity, Aibou.Levels.Lev
 Aibou.Levels.ModelFeature.Handles(Aibou.Levels.LevelEntityDesc! desc) -> bool
 Aibou.Levels.ModelFeature.ModelFeature() -> void
 Aibou.Levels.ModelFeature.Order.get -> int
+Aibou.Levels.ModelFeature.PrepareAsync(Aibou.Levels.LevelEntityDesc! desc, Aibou.Content.IContentManager? content, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Action<Aibou.World.Entity>!>
 static Aibou.Levels.LevelRenderingExtensions.AddModelFeature(this Aibou.Levels.LevelLoader! loader) -> Aibou.Levels.LevelLoader!

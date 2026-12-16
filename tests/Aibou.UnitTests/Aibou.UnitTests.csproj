@@ -46,6 +46,8 @@
     <ProjectReference Include="..\..\src\graphics\Aibou.Vfx\Aibou.Vfx.csproj" />
     <ProjectReference Include="..\..\tools\Aibou.Analyzers\Aibou.Analyzers.csproj" />
     <ProjectReference Include="..\..\tools\Aibou.Shaders.Generator\Aibou.Shaders.Generator.csproj" />
+    <ProjectReference Include="..\..\tools\Aibou.Components.Generator\Aibou.Components.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="true" />
+    <ProjectReference Include="..\..\src\core\Aibou.ComponentModel\Aibou.ComponentModel.csproj" />
     <ProjectReference Include="..\..\src\platforms\Aibou.Input\Aibou.Input.csproj" />
     <ProjectReference Include="..\..\src\platforms\Aibou.Platform\Aibou.Platform.csproj" />
     <ProjectReference Include="..\..\src\platforms\Aibou.Platform.Web\Aibou.Platform.Web.csproj" />
@@ -56,4 +58,13 @@
     <ProjectReference Include="..\..\src\ui\Aibou.Surfaces\Aibou.Surfaces.csproj" />
     <ProjectReference Include="..\..\src\ui\Aibou.UI\Aibou.UI.csproj" />
   </ItemGroup>
+  <Target Name="CollectLayeringGraph" AfterTargets="Build">
+    <ItemGroup>
+      <_EngineProject Include="..\..\src\*\*\*.csproj" />
+    </ItemGroup>
+    <MSBuild Projects="@(_EngineProject)" Targets="AibouCollectDependencies" Properties="DisableTransitiveProjectReferences=true" BuildInParallel="true">
+      <Output TaskParameter="TargetOutputs" ItemName="_EngineDependency" />
+    </MSBuild>
+    <WriteLinesToFile File="$(TargetDir)Aibou.dependencies" Lines="@(_EngineDependency)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
 </Project>

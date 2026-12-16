@@ -90,6 +90,48 @@ public sealed class WorldTests
     }
 
     [Fact]
+    public async Task WorldShutdownCancelsWaitersAndResetsOnlyOnce()
+    {
+        using var world = new EntityWorld(maxEntities: 16);
+        int resets = 0;
+        world.OnReset += () => resets++;
+        var waiting = world.WaitForCommandAsync();
+        world.Shutdown();
+        world.Dispose();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
+        Assert.Equal(1, resets);
+        Assert.Throws<ObjectDisposedException>(() => world.EnqueueCommand(_ => { }));
+    }
+
+    [Fact]
+    public void WorldPreventsNestedCommitsAndRecoversAfterAnException()
+    {
+        using var world = new EntityWorld(maxEntities: 16);
+        world.EnqueueCommand(w => w.CommitCommands());
+        world.EnqueueCommand(w => w.Spawn("next"));
+        Assert.Throws<InvalidOperationException>(() => world.CommitCommands());
+        Assert.Equal(1, world.CommitCommands());
+        Assert.Equal(1, world.EntityCount);
+    }
+
+    [Fact]
+    public void World_CommandQueueCommitsAtBoundaryAndRetiresDeferredDespawn()
+    {
+        using var world = new EntityWorld(maxEntities: 16);
+        EntityId spawned = EntityId.Invalid;
+        world.EnqueueCommand(w => spawned = w.Spawn("queued").Id);
+
+        Assert.Equal(0, world.EntityCount);
+        Assert.Equal(1, world.CommitCommands());
+        Assert.True(world.IsAlive(spawned));
+
+        world.Despawn(spawned);
+        Assert.True(world.IsAlive(spawned));
+        world.RetireCommands();
+        Assert.False(world.IsAlive(spawned));
+    }
+
+    [Fact]
     public void World_100kEntities_ZeroGcSimulationAndActorInterop()
     {
         const int count = 100_000;

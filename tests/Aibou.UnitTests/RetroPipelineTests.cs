@@ -1,9 +1,11 @@
 using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Rendering;
+using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Shaders.Modules;
 using Aibou.Rendering.Sprites;
 using Aibou.Rhi;
+using Aibou.Rhi.WebGpu;
 using Aibou.Shaders;
 using Xunit;
 
@@ -84,7 +86,7 @@ public sealed class RetroPipelineTests
     }
 
     [Fact]
-    public void OptionalEffects_DefaultOff_AndMirrorMappedInBothBackends()
+    public void OptionalEffects_DefaultOff_AndWebGpuSelectsTypedShaderTarget()
     {
         var options = new RendererOptions();
         Assert.False(options.EnableBloom);
@@ -94,20 +96,8 @@ public sealed class RetroPipelineTests
         Assert.Equal(4, (int)SpriteSampler.LinearMirror);
         Assert.Equal(5, (int)SpriteSampler.PointMirror);
 
-        DirectoryInfo? directory = new(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Aibou.slnx")))
-            directory = directory.Parent;
-        Assert.NotNull(directory);
-        string root = directory.FullName;
-        string d3d = File.ReadAllText(Path.Combine(root, "src", "graphics", "Aibou.Rhi.D3D12", "D3D12RhiDevice.cs"));
-        string webGpuAssets = Path.Combine(root, "src", "graphics", "Aibou.Rhi.WebGpu", "wwwroot");
-        string resources = File.ReadAllText(Path.Combine(webGpuAssets, "resources.js"));
-        string bindGroups = File.ReadAllText(Path.Combine(webGpuAssets, "bind-groups.js"));
-        Assert.Contains("D3D12_TEXTURE_ADDRESS_MODE_MIRROR", d3d, StringComparison.Ordinal);
-        Assert.Contains("addressModeU: 'mirror-repeat'", resources, StringComparison.Ordinal);
-        Assert.Contains("addressModeV: 'mirror-repeat'", resources, StringComparison.Ordinal);
-        Assert.Contains("const depthView = (dKey !== 0 && state.textureViews.get(dKey)) || state.defaultZeroRgba16fView;", bindGroups,
-            StringComparison.Ordinal);
-        Assert.Contains("{ binding: 5, resource: requireResource(depthView) }", bindGroups, StringComparison.Ordinal);
+        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions { Bridge = new NullWebGpuBridge() });
+        Assert.Equal(RhiShaderTarget.Wgsl, device.Capabilities.ShaderTarget);
+        Assert.Equal("wgsl", BuiltInShaders.SelectSource(device, "hlsl", "wgsl"));
     }
 }

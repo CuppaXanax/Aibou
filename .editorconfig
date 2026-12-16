@@ -89,3 +89,39 @@ dotnet_diagnostic.RS0027.severity = none        # Unshipped v0.1.0 APIs intentio
 
 [src/graphics/Aibou.Shaders/*.cs]
 dotnet_diagnostic.CA2231.severity = none        # Shader vector/matrix structs omit scalar bool ==/!= because HLSL/WGSL equality is component-wise
+
+# Focused Aibou semantic audit rules. Opt-in rules are enabled only in the
+# source scopes where their marker attributes carry an explicit contract.
+[src/**/*.cs]
+dotnet_diagnostic.AIBOU006.severity = warning
+dotnet_diagnostic.AIBOU007.severity = error
+dotnet_diagnostic.AIBOU008.severity = error
+dotnet_diagnostic.AIBOU009.severity = warning
+dotnet_diagnostic.AIBOU010.severity = error
+dotnet_diagnostic.AIBOU011.severity = warning
+dotnet_diagnostic.AIBOU012.severity = suggestion
+dotnet_diagnostic.AIBOU013.severity = suggestion
+dotnet_diagnostic.AIBOU014.severity = suggestion
+dotnet_diagnostic.AIBOU015.severity = suggestion
+dotnet_diagnostic.AIBOU016.severity = suggestion
+dotnet_diagnostic.AIBOU017.severity = suggestion
+dotnet_diagnostic.AIBOU018.severity = suggestion
+dotnet_diagnostic.AIBOU019.severity = suggestion
+dotnet_diagnostic.AIBOU020.severity = suggestion
+
+[tests/**/*.cs]
+dotnet_diagnostic.AIBOU006.severity = none
+dotnet_diagnostic.AIBOU007.severity = none
+dotnet_diagnostic.AIBOU008.severity = none
+dotnet_diagnostic.AIBOU009.severity = none
+dotnet_diagnostic.AIBOU010.severity = none
+dotnet_diagnostic.AIBOU011.severity = none
+dotnet_diagnostic.AIBOU012.severity = none
+dotnet_diagnostic.AIBOU013.severity = none
+dotnet_diagnostic.AIBOU014.severity = none
+dotnet_diagnostic.AIBOU015.severity = none
+dotnet_diagnostic.AIBOU016.severity = none
+dotnet_diagnostic.AIBOU017.severity = none
+dotnet_diagnostic.AIBOU018.severity = none
+dotnet_diagnostic.AIBOU019.severity = none
+dotnet_diagnostic.AIBOU020.severity = none

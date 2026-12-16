@@ -133,6 +133,10 @@ Aibou.World.EntityRegistry.IsValid(Aibou.World.EntityId id) -> bool
 Aibou.World.EntityRegistry.TryGetLiveId(int slotIndex, out Aibou.World.EntityId id) -> bool
 Aibou.World.EntityWorld
 Aibou.World.EntityWorld.AddSystem(Aibou.World.IWorldSystem! system) -> void
+Aibou.World.EntityWorld.EnqueueCommand(System.Action<Aibou.World.EntityWorld!>! command, System.Action? onDiscarded = null) -> void
+Aibou.World.EntityWorld.CommitCommands() -> int
+Aibou.World.EntityWorld.WaitForCommandAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Aibou.World.EntityWorld.RetireCommands() -> void
 Aibou.World.EntityWorld.Clock.get -> Aibou.Core.Time.SimulationClock!
 Aibou.World.EntityWorld.Despawn(Aibou.World.EntityId id) -> void
 Aibou.World.EntityWorld.Dispose() -> void

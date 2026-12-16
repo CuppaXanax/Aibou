@@ -1,0 +1,235 @@
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using Aibou.Core.Memory;
+using TerraFX.Interop.DirectX;
+using TerraFX.Interop.Windows;
+using static TerraFX.Interop.DirectX.D3D_FEATURE_LEVEL;
+using static TerraFX.Interop.DirectX.D3D_PRIMITIVE_TOPOLOGY;
+using static TerraFX.Interop.DirectX.D3D_ROOT_SIGNATURE_VERSION;
+using static TerraFX.Interop.DirectX.D3D12_COMMAND_LIST_TYPE;
+using static TerraFX.Interop.DirectX.D3D12_COMPARISON_FUNC;
+using static TerraFX.Interop.DirectX.D3D12_CPU_PAGE_PROPERTY;
+using static TerraFX.Interop.DirectX.D3D12_CULL_MODE;
+using static TerraFX.Interop.DirectX.D3D12_DEPTH_WRITE_MASK;
+using static TerraFX.Interop.DirectX.D3D12_DESCRIPTOR_HEAP_FLAGS;
+using static TerraFX.Interop.DirectX.D3D12_DESCRIPTOR_HEAP_TYPE;
+using static TerraFX.Interop.DirectX.D3D12_DESCRIPTOR_RANGE_TYPE;
+using static TerraFX.Interop.DirectX.D3D12_FEATURE;
+using static TerraFX.Interop.DirectX.D3D12_FENCE_FLAGS;
+using static TerraFX.Interop.DirectX.D3D12_FILL_MODE;
+using static TerraFX.Interop.DirectX.D3D12_FILTER;
+using static TerraFX.Interop.DirectX.D3D12_HEAP_FLAGS;
+using static TerraFX.Interop.DirectX.D3D12_HEAP_TYPE;
+using static TerraFX.Interop.DirectX.D3D12_INDIRECT_ARGUMENT_TYPE;
+using static TerraFX.Interop.DirectX.D3D12_INPUT_CLASSIFICATION;
+using static TerraFX.Interop.DirectX.D3D12_MEMORY_POOL;
+using static TerraFX.Interop.DirectX.D3D12_PRIMITIVE_TOPOLOGY_TYPE;
+using static TerraFX.Interop.DirectX.D3D12_QUERY_HEAP_TYPE;
+using static TerraFX.Interop.DirectX.D3D12_QUERY_TYPE;
+using static TerraFX.Interop.DirectX.D3D12_RESOURCE_DIMENSION;
+using static TerraFX.Interop.DirectX.D3D12_RESOURCE_FLAGS;
+using static TerraFX.Interop.DirectX.D3D12_RESOURCE_STATES;
+using static TerraFX.Interop.DirectX.D3D12_ROOT_PARAMETER_TYPE;
+using static TerraFX.Interop.DirectX.D3D12_ROOT_SIGNATURE_FLAGS;
+using static TerraFX.Interop.DirectX.D3D12_SHADER_VISIBILITY;
+using static TerraFX.Interop.DirectX.D3D12_SRV_DIMENSION;
+using static TerraFX.Interop.DirectX.D3D12_TEXTURE_ADDRESS_MODE;
+using static TerraFX.Interop.DirectX.D3D12_TEXTURE_COPY_TYPE;
+using static TerraFX.Interop.DirectX.D3D12_TEXTURE_LAYOUT;
+using static TerraFX.Interop.DirectX.DXGI_ADAPTER_FLAG;
+using static TerraFX.Interop.DirectX.DXGI_FORMAT;
+using static TerraFX.Interop.DirectX.DXGI_SWAP_EFFECT;
+
+namespace Aibou.Rhi.D3D12;
+
+public sealed unsafe partial class D3D12RhiDevice
+{
+    private void CreateOffscreenBackBuffer(uint width, uint height)
+    {
+        if (_offscreenBackBuffer.IsValid) DestroyTexture(_offscreenBackBuffer);
+        _offscreenBackBuffer = CreateTexture(new RhiTextureDesc(
+            width, height,
+            RhiFormat.R8G8B8A8_UNorm,
+            RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource | RhiTextureUsage.CopySrc,
+            DebugName: "OffscreenBackBuffer"));
+    }
+    /// <summary>Configures the window swap chain.</summary>
+    public void ConfigureSwapChain(nint windowHandle, uint width, uint height)
+    {
+        WaitIdle();
+        _backBufferWidth = width;
+        _backBufferHeight = height;
+
+        if (windowHandle == nint.Zero)
+        {
+            CreateOffscreenBackBuffer(width, height);
+            return;
+        }
+
+        if (_swapChain != null)
+        {
+            for (int i = 0; i < FrameLatency; i++)
+            {
+                if (_swapChainTextures[i].IsValid) DestroyTexture(_swapChainTextures[i]);
+                _swapChainTextures[i] = RhiTextureHandle.Invalid;
+            }
+            _swapChain->Release();
+            _swapChain = null;
+        }
+
+        _tearingSupported = QueryTearingSupport();
+        uint swapChainFlags = _tearingSupported ? (uint)DXGI_SWAP_CHAIN_FLAG.DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0u;
+
+        var scDesc = new DXGI_SWAP_CHAIN_DESC1
+        {
+            Width = width,
+            Height = height,
+            Format = DXGI_FORMAT_R8G8B8A8_UNORM,
+            SampleDesc = new DXGI_SAMPLE_DESC { Count = 1, Quality = 0 },
+            BufferUsage = DXGI.DXGI_USAGE_RENDER_TARGET_OUTPUT,
+            BufferCount = (uint)FrameLatency,
+            SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD,
+            Flags = swapChainFlags
+        };
+
+        IDXGISwapChain1* sc1 = null;
+        Marshal.ThrowExceptionForHR(_factory->CreateSwapChainForHwnd(
+            (IUnknown*)_graphicsQueue,
+            (HWND)windowHandle,
+            &scDesc, null, null, &sc1));
+
+        Guid sc3Guid = typeof(IDXGISwapChain3).GUID;
+        IDXGISwapChain3* sc3 = null;
+        Marshal.ThrowExceptionForHR(sc1->QueryInterface(&sc3Guid, (void**)&sc3));
+        sc1->Release();
+        _swapChain = sc3;
+
+        Guid resGuid = typeof(ID3D12Resource).GUID;
+        for (uint i = 0; i < FrameLatency; i++)
+        {
+            ID3D12Resource* bb = null;
+            Marshal.ThrowExceptionForHR(_swapChain->GetBuffer(i, &resGuid, (void**)&bb));
+            int rtvIdx = _nextRtvIndex++;
+            var rtvHandle = GetRtvCpuHandle(rtvIdx);
+            _device->CreateRenderTargetView(bb, null, rtvHandle);
+
+            uint id = _nextTextureHandle++;
+            _textures[id] = new TextureEntry
+            {
+                Resource = bb,
+                Width = width,
+                Height = height,
+                Format = RhiFormat.R8G8B8A8_UNorm,
+                Usage = RhiTextureUsage.RenderTarget | RhiTextureUsage.CopySrc,
+                RtvIndex = rtvIdx,
+                DsvIndex = -1,
+                BindlessIndex = BindlessDescriptorIndex.Invalid,
+                IsSwapChainBackBuffer = true,
+                Active = true
+            };
+            _swapChainTextures[i] = new RhiTextureHandle(id);
+        }
+    }
+    /// <summary>Resizes the swap chain or offscreen back buffer.</summary>
+    public void ResizeSwapChain(uint width, uint height)
+    {
+        if (width == 0 || height == 0) return;
+        if (width == _backBufferWidth && height == _backBufferHeight) return;
+
+        WaitIdle();
+        FlushDeferredReleases(ulong.MaxValue);
+        _backBufferWidth = width;
+        _backBufferHeight = height;
+
+        if (_swapChain == null)
+        {
+            CreateOffscreenBackBuffer(width, height);
+            return;
+        }
+
+        // Release all swapchain backbuffer COM refs before ResizeBuffers
+        for (int i = 0; i < FrameLatency; i++)
+        {
+            var h = _swapChainTextures[i];
+            if (h.IsValid)
+            {
+                ref var tex = ref _textures[h.Value];
+                if (tex.Resource != null)
+                {
+                    tex.Resource->Release();
+                    tex.Resource = null;
+                }
+                tex.Active = false;
+            }
+        }
+
+        uint resizeFlags = _tearingSupported ? (uint)DXGI_SWAP_CHAIN_FLAG.DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0u;
+        Marshal.ThrowExceptionForHR(_swapChain->ResizeBuffers((uint)FrameLatency, width, height, DXGI_FORMAT_R8G8B8A8_UNORM, resizeFlags));
+
+        Guid resGuid = typeof(ID3D12Resource).GUID;
+        for (uint i = 0; i < FrameLatency; i++)
+        {
+            ID3D12Resource* bb = null;
+            Marshal.ThrowExceptionForHR(_swapChain->GetBuffer(i, &resGuid, (void**)&bb));
+            var h = _swapChainTextures[i];
+            int rtvIdx = h.IsValid ? _textures[h.Value].RtvIndex : _nextRtvIndex++;
+            _device->CreateRenderTargetView(bb, null, GetRtvCpuHandle(rtvIdx));
+
+            uint id = h.IsValid ? h.Value : _nextTextureHandle++;
+            _textures[id] = new TextureEntry
+            {
+                Resource = bb,
+                Width = width,
+                Height = height,
+                Format = RhiFormat.R8G8B8A8_UNorm,
+                Usage = RhiTextureUsage.RenderTarget | RhiTextureUsage.CopySrc,
+                RtvIndex = rtvIdx,
+                DsvIndex = -1,
+                BindlessIndex = BindlessDescriptorIndex.Invalid,
+                IsSwapChainBackBuffer = true,
+                Active = true
+            };
+            _swapChainTextures[i] = new RhiTextureHandle(id);
+        }
+    }
+    /// <summary>Gets the current presentation texture.</summary>
+    public RhiTextureHandle GetBackBufferTexture()
+    {
+        if (_swapChain != null)
+        {
+            uint idx = _swapChain->GetCurrentBackBufferIndex();
+            return _swapChainTextures[idx];
+        }
+        return _offscreenBackBuffer;
+    }
+    /// <summary>Presents the current swap-chain back buffer.</summary>
+    public void Present(bool vsync = true)
+    {
+        if (_swapChain != null)
+        {
+            uint flags = !vsync && _tearingSupported ? DXGI.DXGI_PRESENT_ALLOW_TEARING : 0u;
+            _swapChain->Present(vsync ? 1u : 0u, flags);
+        }
+    }
+    private bool QueryTearingSupport()
+    {
+        if (_factory == null) return false;
+        Guid factory5Guid = typeof(IDXGIFactory5).GUID;
+        void* rawFactory5 = null;
+        if (_factory->QueryInterface(&factory5Guid, &rawFactory5).FAILED)
+            return false;
+        IDXGIFactory5* factory5 = (IDXGIFactory5*)rawFactory5;
+        try
+        {
+            int allowTearing;
+            if (factory5->CheckFeatureSupport(DXGI_FEATURE.DXGI_FEATURE_PRESENT_ALLOW_TEARING, &allowTearing, sizeof(int)).FAILED)
+                return false;
+            return allowTearing != 0;
+        }
+        finally
+        {
+            factory5->Release();
+        }
+    }
+}

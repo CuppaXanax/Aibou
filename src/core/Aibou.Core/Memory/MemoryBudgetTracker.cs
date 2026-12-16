@@ -1,4 +1,5 @@
 using System.Threading;
+using Aibou.Core.Diagnostics;
 
 namespace Aibou.Core.Memory;
 
@@ -10,25 +11,22 @@ public sealed class MemoryBudgetTracker
     private readonly long[] _budget = new long[(int)MemoryDomain.Count];
 
     /// <summary>Initializes a new instance of <see cref="MemoryBudgetTracker"/>.</summary>
-    public MemoryBudgetTracker()
-    {
-        SetBudget(MemoryDomain.UnmanagedArena, 64L * 1024 * 1024);
-        SetBudget(MemoryDomain.UnmanagedPool, 128L * 1024 * 1024);
-        SetBudget(MemoryDomain.GpuResident, 1024L * 1024 * 1024);
-        SetBudget(MemoryDomain.GpuUpload, 64L * 1024 * 1024);
-        SetBudget(MemoryDomain.AssetCache, 512L * 1024 * 1024);
-    }
+    public MemoryBudgetTracker() => ApplyProfile(MemoryProfile.Default);
 
     /// <summary>Sets the budget.</summary>
     public void SetBudget(MemoryDomain domain, long budgetBytes)
     {
+        ValidateDomain(domain);
+        ArgumentOutOfRangeException.ThrowIfNegative(budgetBytes);
         Volatile.Write(ref _budget[(int)domain], budgetBytes);
     }
 
     /// <summary>Attempts to reserve.</summary>
     public bool TryReserve(MemoryDomain domain, long bytes, bool allowOverBudget = true)
     {
-        if (bytes <= 0) return true;
+        ValidateDomain(domain);
+        ArgumentOutOfRangeException.ThrowIfNegative(bytes);
+        if (bytes == 0) return true;
         int idx = (int)domain;
         long budget = Volatile.Read(ref _budget[idx]);
         long next = Interlocked.Add(ref _current[idx], bytes);
@@ -39,39 +37,62 @@ public sealed class MemoryBudgetTracker
         }
 
         UpdatePeak(idx, next);
+        EngineDiagnostics.RecordMemoryChange(domain, bytes, next, budget);
         return true;
     }
 
     /// <summary>Performs the record allocation operation.</summary>
     public void RecordAllocation(MemoryDomain domain, long bytes)
     {
-        if (bytes <= 0) return;
+        ValidateDomain(domain);
+        ArgumentOutOfRangeException.ThrowIfNegative(bytes);
+        if (bytes == 0) return;
         int idx = (int)domain;
         long next = Interlocked.Add(ref _current[idx], bytes);
         UpdatePeak(idx, next);
+        EngineDiagnostics.RecordMemoryChange(domain, bytes, next, Volatile.Read(ref _budget[idx]));
     }
 
     /// <summary>Performs the record release operation.</summary>
     public void RecordRelease(MemoryDomain domain, long bytes)
     {
-        if (bytes <= 0) return;
+        ValidateDomain(domain);
+        ArgumentOutOfRangeException.ThrowIfNegative(bytes);
+        if (bytes == 0) return;
         int idx = (int)domain;
-        long next = Interlocked.Add(ref _current[idx], -bytes);
-        if (next < 0)
+        long current, next;
+        do
         {
-            Interlocked.Exchange(ref _current[idx], 0);
+            current = Volatile.Read(ref _current[idx]);
+            next = System.Math.Max(0L, current - bytes);
         }
+        while (Interlocked.CompareExchange(ref _current[idx], next, current) != current);
+        EngineDiagnostics.RecordMemoryChange(domain, next - current, next, Volatile.Read(ref _budget[idx]));
     }
 
     /// <summary>Gets the stats.</summary>
     public MemoryDomainStats GetStats(MemoryDomain domain)
     {
+        ValidateDomain(domain);
         int idx = (int)domain;
         return new MemoryDomainStats(
             domain,
             Volatile.Read(ref _current[idx]),
             Volatile.Read(ref _peak[idx]),
             Volatile.Read(ref _budget[idx]));
+    }
+
+    /// <summary>Applies a named set of budgets.</summary>
+    public void ApplyProfile(MemoryProfile profile)
+    {
+        for (int i = 0; i < (int)MemoryDomain.Count; i++)
+            SetBudget((MemoryDomain)i, profile.GetBudget((MemoryDomain)i));
+    }
+
+    private static void ValidateDomain(MemoryDomain domain)
+    {
+        if ((uint)domain >= (uint)MemoryDomain.Count)
+            throw new ArgumentOutOfRangeException(nameof(domain));
     }
 
     private void UpdatePeak(int idx, long candidate)

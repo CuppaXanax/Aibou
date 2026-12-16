@@ -34,7 +34,6 @@ public sealed class LevelStreamer : IWorldOriginShiftListener, IDisposable
     private readonly float _loadRadiusSq;
     private readonly float _unloadRadiusSq;
     private readonly Lock _stateLock = new();
-    private readonly SemaphoreSlim _worldGate = new(1, 1);
     private readonly CancellationTokenSource _disposeCts = new();
     private WorldOrigin _currentOrigin;
     private int _loadedCellCount;
@@ -262,7 +261,8 @@ public sealed class LevelStreamer : IWorldOriginShiftListener, IDisposable
     }
 
     /// <summary>
-    /// Asynchronously waits until all currently in-flight cell load operations initiated by <see cref="Update"/> have completed.
+    /// Pumps world commands until current cell transitions finish. Use only with exclusive ownership of a stopped
+    /// simulation, for example during startup. During play let <see cref="EntityWorld.BeginFrame"/> commit instead.
     /// </summary>
     /// <param name="cancellationToken">A token to observe while awaiting pending loads.</param>
     /// <returns>A task that completes when no cells remain in the <see cref="LevelCellState.Loading"/> state.</returns>
@@ -272,6 +272,8 @@ public sealed class LevelStreamer : IWorldOriginShiftListener, IDisposable
 
         while (true)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            _world.CommitCommands();
             List<Task>? pending = null;
             lock (_stateLock)
             {
@@ -291,7 +293,10 @@ public sealed class LevelStreamer : IWorldOriginShiftListener, IDisposable
                 return;
             }
 
-            await Task.WhenAll(pending).WaitAsync(cancellationToken).ConfigureAwait(false);
+            Task[] waits = new Task[pending.Count + 1];
+            pending.CopyTo(waits, 0);
+            waits[^1] = _world.WaitForCommandAsync(cancellationToken);
+            await Task.WhenAny(waits).ConfigureAwait(true);
         }
     }
 
@@ -310,7 +315,6 @@ public sealed class LevelStreamer : IWorldOriginShiftListener, IDisposable
 
         _disposeCts.Cancel();
         _disposeCts.Dispose();
-        _worldGate.Dispose();
     }
 
     private void StartLoadCell(int index)
@@ -334,12 +338,8 @@ public sealed class LevelStreamer : IWorldOriginShiftListener, IDisposable
     [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Background cell loads record LevelCellState.Failed instead of faulting unobserved tasks.")]
     private async Task LoadCellAsync(int index, string levelUri, CancellationToken cancellationToken)
     {
-        bool gateAcquired = false;
         try
         {
-            await _worldGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-            gateAcquired = true;
-
             bool shouldAbort;
             lock (_stateLock)
             {
@@ -354,53 +354,74 @@ public sealed class LevelStreamer : IWorldOriginShiftListener, IDisposable
                 }
             }
 
-            LevelInstance instance = await _levelLoader.LoadAsync(_world, levelUri, cancellationToken).ConfigureAwait(false);
-
-            Vector3 localOffset;
-            LevelCellCoord coord;
-            lock (_stateLock)
+            LevelLoadPreparation preparation = await _levelLoader.PrepareStreamAsync(levelUri, cancellationToken).ConfigureAwait(false);
+            var committed = new TaskCompletionSource<LevelInstance>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _world.EnqueueCommand(world =>
             {
-                if (_disposed || _cells[index].PendingUnload || cancellationToken.IsCancellationRequested)
+                try
                 {
-                    DespawnInstanceEntities(instance);
-                    _cells[index].State = LevelCellState.Unloaded;
-                    _cells[index].PendingUnload = false;
-                    _cells[index].InFlightTask = null;
-                    Interlocked.Decrement(ref _loadingCellCount);
-                    return;
-                }
-
-                localOffset = _cells[index].LocalOffset;
-                coord = _cells[index].Coord;
-            }
-
-            if (localOffset != Vector3.Zero && _world.HasTransforms3D)
-            {
-                foreach (KeyValuePair<string, EntityId> kvp in instance.Entities)
-                {
-                    EntityId entityId = kvp.Value;
-                    if (_world.IsAlive(entityId) && _world.Transforms.IsRoot(entityId))
+                    lock (_stateLock)
                     {
-                        _world.Transforms.GetPositionRef(entityId.SlotIndex) += localOffset;
-                        _world.Transforms.MarkDirty(entityId.SlotIndex);
+                        if (_disposed || _cells[index].PendingUnload || cancellationToken.IsCancellationRequested)
+                        {
+                            committed.TrySetCanceled();
+                            return;
+                        }
                     }
+                    LevelInstance instance = _levelLoader.CommitStream(world, preparation, cancellationToken);
+
+                    Vector3 localOffset;
+                    LevelCellCoord coord;
+                    lock (_stateLock)
+                    {
+                        if (_disposed || _cells[index].PendingUnload || cancellationToken.IsCancellationRequested)
+                        {
+                            DespawnInstanceEntities(instance);
+                            _cells[index].State = LevelCellState.Unloaded;
+                            _cells[index].PendingUnload = false;
+                            _cells[index].InFlightTask = null;
+                            Interlocked.Decrement(ref _loadingCellCount);
+                            committed.TrySetCanceled();
+                            return;
+                        }
+
+                        localOffset = _cells[index].LocalOffset;
+                        coord = _cells[index].Coord;
+                    }
+
+                    if (localOffset != Vector3.Zero && world.HasTransforms3D)
+                    {
+                        foreach (KeyValuePair<string, EntityId> kvp in instance.Entities)
+                        {
+                            EntityId entityId = kvp.Value;
+                            if (world.IsAlive(entityId) && world.Transforms.IsRoot(entityId))
+                            {
+                                world.Transforms.GetPositionRef(entityId.SlotIndex) += localOffset;
+                                world.Transforms.MarkDirty(entityId.SlotIndex);
+                            }
+                        }
+                        world.PropagateSpatial();
+                    }
+
+                    lock (_stateLock)
+                    {
+                        _cells[index].Instance = instance;
+                        _cells[index].State = LevelCellState.Loaded;
+                        _cells[index].InFlightTask = null;
+                        Interlocked.Decrement(ref _loadingCellCount);
+                        Interlocked.Increment(ref _loadedCellCount);
+                    }
+                    _persistence?.OnCellLoaded(coord, instance, world);
+                    committed.TrySetResult(instance);
                 }
-
-                _world.PropagateSpatial();
-            }
-
-            lock (_stateLock)
-            {
-                _cells[index].Instance = instance;
-                _cells[index].State = LevelCellState.Loaded;
-                _cells[index].InFlightTask = null;
-                Interlocked.Decrement(ref _loadingCellCount);
-                Interlocked.Increment(ref _loadedCellCount);
-            }
-
-            _persistence?.OnCellLoaded(coord, instance, _world);
+                catch (Exception ex)
+                {
+                    committed.TrySetException(ex);
+                }
+            }, () => committed.TrySetCanceled());
+            await committed.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (_disposed || cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException)
         {
             lock (_stateLock)
             {
@@ -426,13 +447,6 @@ public sealed class LevelStreamer : IWorldOriginShiftListener, IDisposable
                 }
             }
         }
-        finally
-        {
-            if (gateAcquired && !_disposed)
-            {
-                _worldGate.Release();
-            }
-        }
     }
 
     private void UnloadCell(int index)
@@ -451,24 +465,32 @@ public sealed class LevelStreamer : IWorldOriginShiftListener, IDisposable
             coord = _cells[index].Coord;
         }
 
-        _persistence?.OnCellUnloading(coord, instance, _world);
-
-        _worldGate.Wait();
-        try
-        {
-            DespawnInstanceEntities(instance);
-        }
-        finally
-        {
-            _worldGate.Release();
-        }
-
+        var retired = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (_stateLock)
         {
-            _cells[index].Instance = null;
-            _cells[index].State = LevelCellState.Unloaded;
-            Interlocked.Decrement(ref _loadedCellCount);
+            _cells[index].InFlightTask = retired.Task;
         }
+        _world.EnqueueCommand(world =>
+        {
+            try
+            {
+                _persistence?.OnCellUnloading(coord, instance, world);
+                DespawnInstanceEntities(instance);
+                lock (_stateLock)
+                {
+                    _cells[index].Instance = null;
+                    _cells[index].InFlightTask = null;
+                    _cells[index].State = LevelCellState.Unloaded;
+                    Interlocked.Decrement(ref _loadedCellCount);
+                }
+                retired.TrySetResult();
+            }
+            catch (Exception ex)
+            {
+                retired.TrySetException(ex);
+                throw;
+            }
+        }, () => retired.TrySetCanceled());
     }
 
     private void DespawnInstanceEntities(LevelInstance instance)
@@ -485,7 +507,7 @@ public sealed class LevelStreamer : IWorldOriginShiftListener, IDisposable
 
         if (any)
         {
-            _world.EndFrame(0f);
+            _world.RetireCommands();
         }
     }
 }

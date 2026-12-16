@@ -1,0 +1,384 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.Operations;
+
+namespace Aibou.Analyzers;
+
+/// <summary>Semantic audit rules for engine contracts and legacy architecture debt.</summary>
+[DiagnosticAnalyzer(LanguageNames.CSharp)]
+public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
+{
+    private const string DiagnosticsNamespace = "Aibou.Core.Diagnostics.";
+    private static readonly DiagnosticDescriptor RawShader = Rule("AIBOU006", "Raw C# shader literal", "Raw shader source must be authored through the shader DSL", "Aibou.Shaders", DiagnosticSeverity.Warning);
+    private static readonly DiagnosticDescriptor BackendDispatch = Rule("AIBOU007", "Backend-name dispatch", "Dispatch through typed shader/device capabilities instead of backend name '{0}'", "Aibou.Architecture", DiagnosticSeverity.Info);
+    private static readonly DiagnosticDescriptor MustUse = Rule("AIBOU008", "Ignored mandatory result", "The return value of '{0}' must be observed", "Aibou.Correctness", DiagnosticSeverity.Info);
+    private static readonly DiagnosticDescriptor ServiceResolution = Rule("AIBOU009", "Service resolution in a hot path", "Service resolution is not allowed in a method marked [HotPath]", "Aibou.Performance", DiagnosticSeverity.Info);
+    private static readonly DiagnosticDescriptor BlockingFrame = Rule("AIBOU010", "Blocking frame operation", "Blocking operation '{0}' is not allowed in a method marked [FrameThreadOnly]", "Aibou.Threading", DiagnosticSeverity.Info);
+    private static readonly DiagnosticDescriptor Allocation = Rule("AIBOU011", "Managed allocation in an allocation-free method", "This operation can allocate managed memory in a method marked [AllocationFree]", "Aibou.Performance", DiagnosticSeverity.Info);
+    private static readonly DiagnosticDescriptor StaticState = Rule("AIBOU012", "Mutable host-scoped static state", "Mutable static field '{0}' is not allowed in portable host code", "Aibou.Architecture", DiagnosticSeverity.Info);
+    private static readonly DiagnosticDescriptor WallClock = Rule("AIBOU013", "Wall-clock access in deterministic code", "Wall-clock source '{0}' is not allowed in a method marked [Deterministic]", "Aibou.Determinism", DiagnosticSeverity.Info);
+    private static readonly DiagnosticDescriptor UnownedAsync = Rule("AIBOU014", "Unowned asynchronous work", "Task-returning operation '{0}' is started without an owner", "Aibou.Threading", DiagnosticSeverity.Info);
+    private static readonly DiagnosticDescriptor WorldMutation = Rule("AIBOU015", "Structural mutation outside a commit context", "World mutation '{0}' must be performed from a method marked [WorldMutation]", "Aibou.World", DiagnosticSeverity.Info);
+    private static readonly DiagnosticDescriptor DelegateCapture = Rule("AIBOU016", "Hot-path delegate capture", "Delegate capture is not allowed in a method marked [HotPath]", "Aibou.Performance", DiagnosticSeverity.Info);
+    private static readonly DiagnosticDescriptor MutableCollection = Rule("AIBOU017", "Mutable public collection", "Public member '{0}' exposes a mutable collection; expose a read-only view", "Aibou.Api", DiagnosticSeverity.Info);
+    private static readonly DiagnosticDescriptor PlatformDependency = Rule("AIBOU018", "Platform dependency in portable code", "Portable code references implementation symbol '{0}'", "Aibou.Architecture", DiagnosticSeverity.Info);
+    private static readonly DiagnosticDescriptor PlaceholderDocumentation = Rule("AIBOU019", "Placeholder documentation", "Public symbol '{0}' has placeholder documentation", "Aibou.Documentation", DiagnosticSeverity.Info);
+    private static readonly DiagnosticDescriptor UnjustifiedSuppression = Rule("AIBOU020", "Unjustified suppression", "SuppressMessageAttribute requires a non-empty Justification", "Aibou.Maintainability", DiagnosticSeverity.Info);
+
+    private static readonly ImmutableArray<DiagnosticDescriptor> Supported = ImmutableArray.Create(
+        RawShader, BackendDispatch, MustUse, ServiceResolution, BlockingFrame, Allocation,
+        StaticState, WallClock, UnownedAsync, WorldMutation, DelegateCapture,
+        MutableCollection, PlatformDependency, PlaceholderDocumentation, UnjustifiedSuppression);
+
+    private static readonly string[] WorldMutationNames =
+        { "Spawn", "Despawn", "Destroy", "Add", "Remove", "Set", "CreateEntity", "DestroyEntity" };
+
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => Supported;
+
+    public override void Initialize(AnalysisContext context)
+    {
+        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
+        context.EnableConcurrentExecution();
+        context.RegisterOperationAction(AnalyzeLiteral, OperationKind.Literal);
+        context.RegisterOperationAction(AnalyzeInvocation, OperationKind.Invocation);
+        context.RegisterOperationAction(AnalyzePropertyReference, OperationKind.PropertyReference);
+        context.RegisterOperationAction(AnalyzeObjectCreation, OperationKind.ObjectCreation);
+        context.RegisterOperationAction(AnalyzeArrayCreation, OperationKind.ArrayCreation);
+        context.RegisterOperationAction(AnalyzeDelegateCreation, OperationKind.DelegateCreation);
+        context.RegisterOperationAction(AnalyzeAnonymousFunction, OperationKind.AnonymousFunction);
+        context.RegisterOperationAction(AnalyzeConversion, OperationKind.Conversion);
+        context.RegisterOperationAction(AnalyzeInterpolatedString, OperationKind.InterpolatedString);
+        context.RegisterOperationAction(AnalyzeLock, OperationKind.Lock);
+        context.RegisterSymbolAction(AnalyzeField, SymbolKind.Field);
+        context.RegisterSymbolAction(AnalyzeProperty, SymbolKind.Property);
+        context.RegisterSymbolAction(AnalyzeNamedType, SymbolKind.NamedType);
+        context.RegisterSymbolAction(AnalyzeMethod, SymbolKind.Method);
+        context.RegisterSymbolAction(AnalyzeEvent, SymbolKind.Event);
+        context.RegisterSymbolAction(AnalyzeSuppression, SymbolKind.NamedType, SymbolKind.Method, SymbolKind.Property, SymbolKind.Field, SymbolKind.Event);
+    }
+
+    private static void AnalyzeLiteral(OperationAnalysisContext context)
+    {
+        if (IsGenerated(context.Operation.Syntax.SyntaxTree.FilePath) || IsRawShaderExempt(context.Operation.Syntax.SyntaxTree.FilePath))
+            return;
+
+        if (context.Operation is ILiteralOperation { ConstantValue: { HasValue: true, Value: string text } }
+            && ContainsRawShader(text))
+            Report(context, RawShader, context.Operation);
+    }
+
+    private static void AnalyzeInvocation(OperationAnalysisContext context)
+    {
+        var operation = (IInvocationOperation)context.Operation;
+        IMethodSymbol method = operation.TargetMethod;
+        IMethodSymbol? containing = context.ContainingSymbol as IMethodSymbol;
+
+        if (HasAttribute(method, "Aibou.Core.Diagnostics.MustUseReturnValueAttribute")
+            && operation.Parent is IExpressionStatementOperation)
+            Report(context, MustUse, operation, method.Name);
+
+        if (containing is not null && HasAttribute(containing, DiagnosticsNamespace + "HotPathAttribute")
+            && IsServiceResolution(method))
+            Report(context, ServiceResolution, operation);
+
+        if (containing is not null && HasAttribute(containing, DiagnosticsNamespace + "FrameThreadOnlyAttribute")
+            && IsBlocking(method))
+            Report(context, BlockingFrame, operation, method.Name);
+
+        if (containing is not null && HasAttribute(containing, DiagnosticsNamespace + "DeterministicAttribute")
+            && IsWallClockMethod(method))
+            Report(context, WallClock, operation, method.ToDisplayString());
+
+        if (IsTaskType(method.ReturnType) && operation.Parent is IExpressionStatementOperation)
+            Report(context, UnownedAsync, operation, method.Name);
+
+        if (containing is not null && !HasAttribute(containing, DiagnosticsNamespace + "WorldMutationAttribute")
+            && IsWorldMutation(method))
+            Report(context, WorldMutation, operation, method.Name);
+
+        if (IsPlatformSymbol(method) && !IsPlatformAssembly(context.Compilation.Assembly))
+            Report(context, PlatformDependency, operation, method.ToDisplayString());
+    }
+
+    private static void AnalyzePropertyReference(OperationAnalysisContext context)
+    {
+        var operation = (IPropertyReferenceOperation)context.Operation;
+        IPropertySymbol property = operation.Property;
+        IMethodSymbol? containing = context.ContainingSymbol as IMethodSymbol;
+
+        if (IsBackendName(property) && !IsPlatformAssembly(context.Compilation.Assembly) && IsDispatch(operation))
+            Report(context, BackendDispatch, operation, property.ContainingType.Name);
+
+        if (containing is not null && HasAttribute(containing, DiagnosticsNamespace + "FrameThreadOnlyAttribute")
+            && string.Equals(property.Name, "Result", StringComparison.Ordinal)
+            && IsTaskType(property.ContainingType))
+            Report(context, BlockingFrame, operation, property.Name);
+
+        if (containing is not null && HasAttribute(containing, DiagnosticsNamespace + "DeterministicAttribute")
+            && IsWallClockProperty(property))
+            Report(context, WallClock, operation, property.ToDisplayString());
+
+        if (IsPlatformSymbol(property) && !IsPlatformAssembly(context.Compilation.Assembly))
+            Report(context, PlatformDependency, operation, property.ToDisplayString());
+    }
+
+    private static void AnalyzeObjectCreation(OperationAnalysisContext context)
+    {
+        var operation = (IObjectCreationOperation)context.Operation;
+        if (operation.Parent is IAttributeOperation) return;
+        IMethodSymbol? containing = context.ContainingSymbol as IMethodSymbol;
+        if (operation.Type?.IsReferenceType == true && containing is not null &&
+            HasAttribute(containing, DiagnosticsNamespace + "AllocationFreeAttribute"))
+            Report(context, Allocation, operation);
+        if (operation.Constructor is not null
+            && IsPlatformSymbol(operation.Constructor)
+            && !IsPlatformAssembly(context.Compilation.Assembly))
+            Report(context, PlatformDependency, operation, operation.Constructor.ToDisplayString());
+    }
+
+    private static void AnalyzeArrayCreation(OperationAnalysisContext context)
+    {
+        if (context.ContainingSymbol is IMethodSymbol method
+            && HasAttribute(method, DiagnosticsNamespace + "AllocationFreeAttribute"))
+            Report(context, Allocation, context.Operation);
+    }
+
+    private static void AnalyzeDelegateCreation(OperationAnalysisContext context)
+    {
+        if (context.ContainingSymbol is IMethodSymbol method
+            && HasAttribute(method, DiagnosticsNamespace + "AllocationFreeAttribute"))
+            Report(context, Allocation, context.Operation);
+    }
+
+    private static void AnalyzeAnonymousFunction(OperationAnalysisContext context)
+    {
+        var operation = (IAnonymousFunctionOperation)context.Operation;
+        if (context.ContainingSymbol is IMethodSymbol method
+            && HasAttribute(method, DiagnosticsNamespace + "HotPathAttribute")
+            && !operation.Symbol.IsStatic
+            && operation.SemanticModel?.AnalyzeDataFlow(operation.Syntax)?.CapturedInside.Length > 0)
+            Report(context, DelegateCapture, operation);
+    }
+
+    private static void AnalyzeConversion(OperationAnalysisContext context)
+    {
+        var operation = (IConversionOperation)context.Operation;
+        if (context.ContainingSymbol is IMethodSymbol method
+            && HasAttribute(method, DiagnosticsNamespace + "AllocationFreeAttribute")
+            && operation.Operand.Type?.IsValueType == true
+            && operation.Type?.IsValueType != true)
+            Report(context, Allocation, operation);
+    }
+
+    private static void AnalyzeInterpolatedString(OperationAnalysisContext context)
+    {
+        if (context.ContainingSymbol is IMethodSymbol method
+            && HasAttribute(method, DiagnosticsNamespace + "AllocationFreeAttribute"))
+            Report(context, Allocation, context.Operation);
+    }
+
+    private static void AnalyzeLock(OperationAnalysisContext context)
+    {
+        if (context.ContainingSymbol is IMethodSymbol method
+            && HasAttribute(method, DiagnosticsNamespace + "FrameThreadOnlyAttribute"))
+            Report(context, BlockingFrame, context.Operation, "lock");
+    }
+
+    private static void AnalyzeField(SymbolAnalysisContext context)
+    {
+        var field = (IFieldSymbol)context.Symbol;
+        if (field.IsStatic && !field.IsConst && !field.IsReadOnly && IsPortableAssembly(context.Compilation.Assembly))
+            Report(context, StaticState, field, field.Name);
+        if (field.DeclaredAccessibility == Accessibility.Public && IsMutableCollection(field.Type))
+            Report(context, MutableCollection, field, field.Name);
+        if (field.DeclaredAccessibility == Accessibility.Public && HasPlaceholderDocumentation(field))
+            Report(context, PlaceholderDocumentation, field, field.Name);
+    }
+
+    private static void AnalyzeProperty(SymbolAnalysisContext context)
+    {
+        var property = (IPropertySymbol)context.Symbol;
+        if (property.DeclaredAccessibility == Accessibility.Public && IsMutableCollection(property.Type))
+            Report(context, MutableCollection, property, property.Name);
+        if (property.DeclaredAccessibility == Accessibility.Public && HasPlaceholderDocumentation(property))
+            Report(context, PlaceholderDocumentation, property, property.Name);
+    }
+
+    private static void AnalyzeNamedType(SymbolAnalysisContext context)
+    {
+        var type = (INamedTypeSymbol)context.Symbol;
+        if (type.DeclaredAccessibility == Accessibility.Public && HasPlaceholderDocumentation(type))
+            Report(context, PlaceholderDocumentation, type, type.Name);
+    }
+
+    private static void AnalyzeMethod(SymbolAnalysisContext context)
+    {
+        var method = (IMethodSymbol)context.Symbol;
+        if (method.DeclaredAccessibility == Accessibility.Public && HasPlaceholderDocumentation(method))
+            Report(context, PlaceholderDocumentation, method, method.Name);
+        if (method.IsAsync && method.ReturnsVoid)
+            Report(context, UnownedAsync, method, method.Name);
+    }
+
+    private static void AnalyzeEvent(SymbolAnalysisContext context)
+    {
+        var symbol = (IEventSymbol)context.Symbol;
+        if (symbol.DeclaredAccessibility == Accessibility.Public && HasPlaceholderDocumentation(symbol))
+            Report(context, PlaceholderDocumentation, symbol, symbol.Name);
+    }
+
+    private static void AnalyzeSuppression(SymbolAnalysisContext context)
+    {
+        foreach (AttributeData attribute in context.Symbol.GetAttributes())
+        {
+            if (!IsAttribute(attribute, "System.Diagnostics.CodeAnalysis.SuppressMessageAttribute"))
+                continue;
+
+            KeyValuePair<string, TypedConstant>? justification = attribute.NamedArguments
+                .FirstOrDefault(pair => string.Equals(pair.Key, "Justification", StringComparison.Ordinal));
+            object? value = justification.HasValue ? justification.Value.Value.Value : null;
+            if (value is not string text || string.IsNullOrWhiteSpace(text))
+                Report(context, UnjustifiedSuppression, context.Symbol);
+        }
+    }
+
+    private static bool HasAttribute(ISymbol symbol, string metadataName)
+        => symbol.GetAttributes().Any(attribute => IsAttribute(attribute, metadataName));
+
+    private static bool IsAttribute(AttributeData attribute, string metadataName)
+        => string.Equals(attribute.AttributeClass?.ToDisplayString(), metadataName, StringComparison.Ordinal);
+
+    private static bool IsDispatch(IOperation operation)
+    {
+        while (operation.Parent is IArgumentOperation or IConversionOperation) operation = operation.Parent;
+        return operation.Parent is IBinaryOperation or ISwitchOperation or ISwitchExpressionOperation or IIsPatternOperation
+            or IInvocationOperation { TargetMethod.Name: "Equals" or "Contains" or "StartsWith" or "EndsWith" or "Compare" or "CompareTo" };
+    }
+
+    private static bool IsBackendName(IPropertySymbol property)
+        => string.Equals(property.Name, "BackendName", StringComparison.Ordinal)
+            && string.Equals(property.ContainingType.ToDisplayString(), "Aibou.Rhi.IRhiDevice", StringComparison.Ordinal);
+
+    private static bool IsServiceResolution(IMethodSymbol method)
+        => (method.Name is "GetService" or "GetRequiredService" or "GetServices")
+            && (method.ContainingType.ToDisplayString() is "Aibou.Core.Hosting.IAibouServiceProvider"
+                or "Aibou.Core.Hosting.AibouServiceProvider");
+
+    private static bool IsBlocking(IMethodSymbol method)
+        => method.ContainingType.ToDisplayString() switch
+        {
+            _ when method.Name == "GetResult" && method.ContainingType.OriginalDefinition.ToDisplayString() is
+                "System.Runtime.CompilerServices.TaskAwaiter" or "System.Runtime.CompilerServices.TaskAwaiter<TResult>"
+                or "System.Runtime.CompilerServices.ValueTaskAwaiter" or "System.Runtime.CompilerServices.ValueTaskAwaiter<TResult>" => true,
+            "System.Threading.Thread" when method.Name == "Sleep" => true,
+            "System.Threading.Tasks.Task" when method.Name is "Wait" or "WaitAll" or "WaitAny" => true,
+            "System.Threading.Monitor" when method.Name is "Enter" or "Wait" => true,
+            "System.Threading.WaitHandle" when method.Name.StartsWith("Wait", StringComparison.Ordinal) => true,
+            _ => false,
+        };
+
+    private static bool IsWallClockMethod(IMethodSymbol method)
+        => string.Equals(method.ContainingType.ToDisplayString(), "System.Diagnostics.Stopwatch", StringComparison.Ordinal)
+            && method.Name == "GetTimestamp";
+
+    private static bool IsWallClockProperty(IPropertySymbol property)
+        => (property.ContainingType.ToDisplayString() is "System.DateTime" or "System.DateTimeOffset"
+            && property.Name is "Now" or "UtcNow")
+            || (property.ContainingType.ToDisplayString() == "System.Environment"
+                && property.Name is "TickCount" or "TickCount64");
+
+    private static bool IsTaskType(ITypeSymbol type)
+        => type.OriginalDefinition.ToDisplayString() is "System.Threading.Tasks.Task"
+            or "System.Threading.Tasks.Task<TResult>"
+            or "System.Threading.Tasks.ValueTask"
+            or "System.Threading.Tasks.ValueTask<TResult>";
+
+    private static bool IsWorldMutation(IMethodSymbol method)
+        => (method.ContainingType.ToDisplayString() is "Aibou.World.EntityWorld"
+            or "Aibou.World.EntityCommandBuffer")
+            && WorldMutationNames.Contains(method.Name, StringComparer.Ordinal);
+
+    private static bool IsPlatformSymbol(ISymbol symbol)
+    {
+        string ns = symbol.ContainingNamespace?.ToDisplayString() ?? string.Empty;
+        return ns.StartsWith("Aibou.Rhi.D3D12", StringComparison.Ordinal)
+            || ns.StartsWith("Aibou.Rhi.WebGpu", StringComparison.Ordinal)
+            || ns.StartsWith("Aibou.Platform.Windows", StringComparison.Ordinal)
+            || ns.StartsWith("Aibou.Platform.Web", StringComparison.Ordinal)
+            || ns.StartsWith("Aibou.Audio.Windows", StringComparison.Ordinal)
+            || ns.StartsWith("Aibou.Audio.Web", StringComparison.Ordinal)
+            || ns.StartsWith("TerraFX.", StringComparison.Ordinal)
+            || ns.StartsWith("Avalonia.", StringComparison.Ordinal)
+            || ns.StartsWith("Jolt.", StringComparison.Ordinal);
+    }
+
+    private static bool IsPlatformAssembly(IAssemblySymbol assembly)
+        => assembly.Name.EndsWith(".D3D12", StringComparison.OrdinalIgnoreCase)
+            || assembly.Name.EndsWith(".WebGpu", StringComparison.OrdinalIgnoreCase)
+            || assembly.Name.EndsWith(".Windows", StringComparison.OrdinalIgnoreCase)
+            || assembly.Name.EndsWith(".Web", StringComparison.OrdinalIgnoreCase)
+            || assembly.Name.StartsWith("Aibou.Plugin.", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsPortableAssembly(IAssemblySymbol assembly)
+        => !IsPlatformAssembly(assembly) && !assembly.Name.Equals("Aibou.Analyzers", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsMutableCollection(ITypeSymbol type)
+    {
+        string name = type.OriginalDefinition?.ToDisplayString() ?? string.Empty;
+        return name.StartsWith("System.Collections.Generic.List<", StringComparison.Ordinal)
+            || name.StartsWith("System.Collections.Generic.Dictionary<", StringComparison.Ordinal)
+            || name.StartsWith("System.Collections.Generic.HashSet<", StringComparison.Ordinal)
+            || name is "System.Collections.IList" or "System.Collections.ICollection" or "System.Collections.IDictionary"
+            || name.StartsWith("System.Collections.Generic.IList<", StringComparison.Ordinal)
+            || name.StartsWith("System.Collections.Generic.ICollection<", StringComparison.Ordinal)
+            || name.StartsWith("System.Collections.Generic.IDictionary<", StringComparison.Ordinal);
+    }
+
+    private static bool HasPlaceholderDocumentation(ISymbol symbol)
+    {
+        string? xml = symbol.GetDocumentationCommentXml();
+        if (xml is null || xml.Length == 0)
+            return false;
+        return xml.IndexOf("<summary>Performs the ", StringComparison.OrdinalIgnoreCase) >= 0
+            && xml.IndexOf(" operation.</summary>", StringComparison.OrdinalIgnoreCase) >= 0
+            || xml.IndexOf("TODO", StringComparison.OrdinalIgnoreCase) >= 0
+            || xml.IndexOf("TBD", StringComparison.OrdinalIgnoreCase) >= 0
+            || xml.IndexOf("placeholder", StringComparison.OrdinalIgnoreCase) >= 0
+            || xml.IndexOf("not documented", StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+    private static bool ContainsRawShader(string text)
+        => text.IndexOf("SV_Target", StringComparison.OrdinalIgnoreCase) >= 0
+            || text.IndexOf("SV_Position", StringComparison.OrdinalIgnoreCase) >= 0
+            || text.IndexOf("[numthreads", StringComparison.OrdinalIgnoreCase) >= 0
+            || text.IndexOf("@workgroup_size", StringComparison.OrdinalIgnoreCase) >= 0
+            || text.IndexOf("@vertex", StringComparison.OrdinalIgnoreCase) >= 0
+            || text.IndexOf("@fragment", StringComparison.OrdinalIgnoreCase) >= 0
+            || text.IndexOf("@compute", StringComparison.OrdinalIgnoreCase) >= 0;
+
+    public static bool ContainsRawShaderLiteral(string text) => ContainsRawShader(text);
+
+    private static void Report(OperationAnalysisContext context, DiagnosticDescriptor rule, IOperation operation, params object[] args)
+        => context.ReportDiagnostic(Diagnostic.Create(rule, operation.Syntax.GetLocation(), args));
+
+    private static void Report(SymbolAnalysisContext context, DiagnosticDescriptor rule, ISymbol symbol, params object[] args)
+        => context.ReportDiagnostic(Diagnostic.Create(rule, symbol.Locations.FirstOrDefault(), args));
+
+    private static DiagnosticDescriptor Rule(string id, string title, string message, string category, DiagnosticSeverity severity)
+        => new(id, title, message, category, severity, true);
+
+    private static bool IsGenerated(string? path)
+        => !string.IsNullOrEmpty(path)
+            && (path!.Replace('\\', '/').IndexOf("/obj/", StringComparison.OrdinalIgnoreCase) >= 0
+                || path.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase)
+                || path.EndsWith(".g.i.cs", StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsRawShaderExempt(string? path)
+        => !string.IsNullOrEmpty(path)
+            && (path!.Replace('\\', '/').IndexOf("tools/Aibou.Shaders.Generator/", StringComparison.OrdinalIgnoreCase) >= 0
+                || path.Replace('\\', '/').EndsWith("src/graphics/Aibou.Rhi/Shaders/Graph/ShaderGraphCompiler.cs", StringComparison.OrdinalIgnoreCase));
+}

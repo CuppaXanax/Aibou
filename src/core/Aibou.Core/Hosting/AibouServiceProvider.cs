@@ -1,53 +1,90 @@
-using Aibou.Core.Memory;
-
 namespace Aibou.Core.Hosting;
 
-/// <summary>
-/// Resolves registered engine services during host initialization so per-frame execution performs no container lookups or reflection.
-/// </summary>
-internal sealed class AibouServiceProvider : IAibouServiceProvider
+internal sealed class AibouServiceProvider(
+    Dictionary<Type, List<Func<IAibouServiceProvider, object>>> factories,
+    HashSet<object> borrowed) : IAibouServiceProvider, IDisposable, IAsyncDisposable
 {
-    private readonly Dictionary<Type, List<Func<IAibouServiceProvider, object>>> _factories;
-    private readonly Dictionary<Type, List<object>> _resolved = new();
-
-    public AibouServiceProvider(Dictionary<Type, List<Func<IAibouServiceProvider, object>>> factories)
-    {
-        _factories = factories;
-    }
+    private readonly Dictionary<Delegate, object> _instances = new(ReferenceEqualityComparer.Instance);
+    private readonly List<Delegate> _path = [];
+    private readonly List<Type> _types = [];
+    private readonly HashSet<object> _tracked = new(ReferenceEqualityComparer.Instance);
+    private readonly List<object> _owned = [];
+    private readonly Lock _gate = new();
+    private bool _disposed;
 
     public T GetRequiredService<T>() where T : class =>
         GetService<T>() ?? throw new InvalidOperationException($"Required service '{typeof(T).FullName}' is not registered.");
 
     public T? GetService<T>() where T : class
     {
-        var list = ResolveAll(typeof(T));
-        return list.Count > 0 ? (T)list[^1] : null;
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return factories.TryGetValue(typeof(T), out var registrations)
+            ? (T)Resolve(registrations[^1], typeof(T)) : null;
     }
 
     public IReadOnlyList<T> GetServices<T>() where T : class
     {
-        var list = ResolveAll(typeof(T));
-        var result = new T[list.Count];
-        for (int i = 0; i < list.Count; i++) result[i] = (T)list[i];
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!factories.TryGetValue(typeof(T), out var registrations)) return [];
+        var result = new T[registrations.Count];
+        for (int i = 0; i < result.Length; i++)
+            result[i] = (T)Resolve(registrations[i], typeof(T));
         return result;
     }
 
-    private static readonly List<object> EmptyList = [];
-
-    private List<object> ResolveAll(Type serviceType)
+    internal object Resolve(Func<IAibouServiceProvider, object> factory, Type serviceType)
     {
-        if (_resolved.TryGetValue(serviceType, out var cached))
-            return cached;
-
-        if (!_factories.TryGetValue(serviceType, out var factoryList))
-            return EmptyList;
-
-        var instances = new List<object>(factoryList.Count);
-        _resolved[serviceType] = instances;
-        foreach (var factory in factoryList)
+        lock (_gate)
         {
-            instances.Add(factory(this));
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_instances.TryGetValue(factory, out object? cached)) return cached;
+            if (_path.Contains(factory, ReferenceEqualityComparer.Instance))
+                throw new InvalidOperationException($"Cyclic service dependency: {string.Join(" -> ", _types.Append(serviceType).Select(t => t.FullName))}.");
+            _path.Add(factory);
+            _types.Add(serviceType);
+            try
+            {
+                object value = factory(this) ?? throw new InvalidOperationException($"Null result for '{serviceType}'.");
+                if (value is IDisposable or IAsyncDisposable && !borrowed.Contains(value) && _tracked.Add(value))
+                    _owned.Add(value);
+                _instances.Add(factory, value);
+                return value;
+            }
+            finally
+            {
+                _path.RemoveAt(_path.Count - 1);
+                _types.RemoveAt(_types.Count - 1);
+            }
         }
-        return instances;
+    }
+
+    public void Dispose() => ReleaseAsync(false).AsTask().GetAwaiter().GetResult();
+    public ValueTask DisposeAsync() => ReleaseAsync(true);
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "Release all independent resources before propagating cleanup failures.")]
+    private async ValueTask ReleaseAsync(bool asynchronous)
+    {
+        lock (_gate)
+        {
+            if (_disposed) return;
+            _disposed = true;
+        }
+        List<Exception>? failures = null;
+        for (int i = _owned.Count - 1; i >= 0; i--)
+        {
+            object value = _owned[i];
+            try
+            {
+                if (value is IAsyncDisposable asyncDisposable && (asynchronous || value is not IDisposable))
+                    await asyncDisposable.DisposeAsync().ConfigureAwait(false);
+                else
+                    ((IDisposable)value).Dispose();
+            }
+            catch (Exception ex) { (failures ??= []).Add(ex); }
+        }
+        _owned.Clear();
+        _instances.Clear();
+        _tracked.Clear();
+        if (failures is not null) throw new AggregateException(failures);
     }
 }

@@ -1,4 +1,8 @@
 #nullable enable
+Aibou.Rendering.RendererOptions.MaxContentUploadBytesPerFrame.get -> long
+Aibou.Rendering.RendererOptions.MaxContentUploadBytesPerFrame.set -> void
+Aibou.Rendering.RendererOptions.ContentUploadTimeBudget.get -> System.TimeSpan
+Aibou.Rendering.RendererOptions.ContentUploadTimeBudget.set -> void
 Aibou.Rendering.CameraMath
 Aibou.Rendering.CameraState
 Aibou.Rendering.CameraState.CameraState() -> void
@@ -339,6 +343,8 @@ Aibou.Rendering.RendererOptions.EnableTemporalJitter.get -> bool
 Aibou.Rendering.RendererOptions.EnableTemporalJitter.set -> void
 Aibou.Rendering.RendererOptions.Height.get -> uint
 Aibou.Rendering.RendererOptions.Height.set -> void
+Aibou.Rendering.RendererOptions.VSync.get -> bool
+Aibou.Rendering.RendererOptions.VSync.set -> void
 Aibou.Rendering.RendererOptions.IncludeBuiltInShaders.get -> bool
 Aibou.Rendering.RendererOptions.IncludeBuiltInShaders.set -> void
 Aibou.Rendering.RendererOptions.InternalHeight.get -> uint
@@ -349,6 +355,8 @@ Aibou.Rendering.RendererOptions.LocalShadowAtlasSize.get -> uint
 Aibou.Rendering.RendererOptions.LocalShadowAtlasSize.set -> void
 Aibou.Rendering.RendererOptions.MaxDrawsPerFrame.get -> int
 Aibou.Rendering.RendererOptions.MaxDrawsPerFrame.set -> void
+Aibou.Rendering.RendererOptions.MaxContentUploadsPerFrame.get -> int
+Aibou.Rendering.RendererOptions.MaxContentUploadsPerFrame.set -> void
 Aibou.Rendering.RendererOptions.MaxSceneInstances.get -> int
 Aibou.Rendering.RendererOptions.MaxSceneInstances.set -> void
 Aibou.Rendering.RendererOptions.MaxSkinnedPalettesPerFrame.get -> int
@@ -427,6 +435,7 @@ Aibou.Rendering.RendererOptions.Width.set -> void
 Aibou.Rendering.RendererSubsystem
 Aibou.Rendering.RendererSubsystem.Dispose() -> void
 Aibou.Rendering.RendererSubsystem.DrawCallsLastFrame.get -> int
+Aibou.Rendering.RendererSubsystem.ContentUploadsLastFrame.get -> int
 Aibou.Rendering.RendererSubsystem.DrawsDroppedLastFrame.get -> int
 Aibou.Rendering.RendererSubsystem.ExecutionOrder.get -> int
 Aibou.Rendering.RendererSubsystem.GetOrUploadTexture(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouTexture!> handle, bool generateMips = false) -> Aibou.Rendering.Sprites.SpriteTexture
@@ -435,6 +444,7 @@ Aibou.Rendering.RendererSubsystem.LastPassProfiles.get -> System.ReadOnlySpan<Ai
 Aibou.Rendering.RendererSubsystem.Materials.get -> Aibou.Rendering.Materials.MaterialRegistry?
 Aibou.Rendering.RendererSubsystem.Name.get -> string!
 Aibou.Rendering.RendererSubsystem.Options.get -> Aibou.Rendering.RendererOptions!
+Aibou.Rendering.RendererSubsystem.Presentation.get -> Aibou.Rendering.RenderPresentation
 Aibou.Rendering.RendererSubsystem.ReloadShaders(string? customMainHlslSource = null, string? customPostHlslSource = null) -> void
 Aibou.Rendering.RendererSubsystem.ReloadShadersAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
 Aibou.Rendering.RendererSubsystem.RendererSubsystem(Aibou.Rendering.RendererOptions! options, Aibou.Rhi.IRhiDevice! device, Aibou.Rhi.IShaderCompiler? compiler = null, Aibou.Content.IContentManager? content = null, Aibou.Abstractions.IDeformationProvider? deformationProvider = null, Aibou.Rendering.Shaders.IShaderSourceProvider? shaderSourceOverride = null, Aibou.Rhi.Shaders.Graph.IShaderGraphEmitter? graphEmitter = null) -> void
@@ -459,17 +469,19 @@ Aibou.Rendering.RenderGraph.IRenderPass.Order.get -> int
 Aibou.Rendering.RenderGraph.IRenderPass.Setup(Aibou.Rendering.RenderGraph.RenderGraphBuilder! builder) -> void
 Aibou.Rendering.RenderGraph.IRenderPass.Stage.get -> Aibou.Rendering.RenderGraph.RenderPassStage
 Aibou.Rendering.RenderGraph.RenderGraph
-Aibou.Rendering.RenderGraph.RenderGraph.AddPass(Aibou.Rendering.RenderGraph.IRenderPass! pass) -> void
+Aibou.Rendering.RenderGraph.RenderGraph.AddPass(Aibou.Rendering.RenderGraph.IRenderPass! pass, bool ownsPass = true) -> void
 Aibou.Rendering.RenderGraph.RenderGraph.BeginFrame() -> void
 Aibou.Rendering.RenderGraph.RenderGraph.ClearTransientPool() -> void
 Aibou.Rendering.RenderGraph.RenderGraph.CompileAndExecute(Aibou.Rhi.IRhiCommandList! cmd, Aibou.Rendering.RenderScene! scene, Aibou.Rendering.RendererSubsystem! renderer, ulong frameIndex, double totalTime) -> void
 Aibou.Rendering.RenderGraph.RenderGraph.Dispose() -> void
 Aibou.Rendering.RenderGraph.RenderGraph.ImportExternalTexture(string! name, Aibou.Rhi.RhiTextureHandle handle, Aibou.Rhi.RhiResourceState initialState) -> Aibou.Rendering.RenderGraph.RenderGraphResourceId
 Aibou.Rendering.RenderGraph.RenderGraph.LastFrameBarrierCount.get -> int
+Aibou.Rendering.RenderGraph.RenderGraph.LastFrameCost.get -> Aibou.Rendering.RenderGraph.RenderGraphCost
 Aibou.Rendering.RenderGraph.RenderGraph.LastPassProfiles.get -> System.ReadOnlySpan<Aibou.Rendering.RenderGraph.RenderPassProfileEntry>
 Aibou.Rendering.RenderGraph.RenderGraph.PassCount.get -> int
 Aibou.Rendering.RenderGraph.RenderGraph.Passes.get -> System.Collections.Generic.IReadOnlyList<Aibou.Rendering.RenderGraph.IRenderPass!>!
 Aibou.Rendering.RenderGraph.RenderGraph.RenderGraph(Aibou.Rhi.IRhiDevice! device) -> void
+Aibou.Rendering.RenderGraph.RenderGraph.RemovePass(Aibou.Rendering.RenderGraph.IRenderPass! pass, bool dispose = true) -> bool
 Aibou.Rendering.RenderGraph.RenderGraphBuilder
 Aibou.Rendering.RenderGraph.RenderGraphBuilder.CopyTexture(Aibou.Rendering.RenderGraph.RenderGraphResourceId src, Aibou.Rendering.RenderGraph.RenderGraphResourceId dst) -> void
 Aibou.Rendering.RenderGraph.RenderGraphBuilder.DeclareHistoryTexture(string! name, in Aibou.Rhi.RhiTextureDesc desc) -> (Aibou.Rendering.RenderGraph.RenderGraphResourceId Current, Aibou.Rendering.RenderGraph.RenderGraphResourceId Previous)
@@ -604,6 +616,8 @@ Aibou.Rendering.RenderView.RenderView() -> void
 Aibou.Rendering.RenderView.StencilRef -> byte
 Aibou.Rendering.RenderView.View -> System.Numerics.Matrix4x4
 Aibou.Rendering.RenderView.Viewport -> Aibou.Rhi.RhiViewport
+Aibou.Rendering.RenderView.ViewBounds -> Aibou.Core.Math.BoundingBox
+Aibou.Rendering.RenderView.Presentation.get -> Aibou.Rendering.RenderPresentation
 Aibou.Rendering.RenderView.ViewProj -> System.Numerics.Matrix4x4
 Aibou.Rendering.RenderViewFlags
 Aibou.Rendering.RenderViewFlags.NoMotionVectors = 1 -> Aibou.Rendering.RenderViewFlags
@@ -748,7 +762,7 @@ Aibou.Rendering.Shaders.ShaderVariantCache.CompiledCount.get -> int
 Aibou.Rendering.Shaders.ShaderVariantCache.CompileFresh(in Aibou.Rendering.Shaders.ShaderVariantKey key) -> byte[]!
 Aibou.Rendering.Shaders.ShaderVariantCache.GetOrCompile(in Aibou.Rendering.Shaders.ShaderVariantKey key) -> byte[]!
 Aibou.Rendering.Shaders.ShaderVariantCache.InvalidateShader(ushort shaderId) -> int
-Aibou.Rendering.Shaders.ShaderVariantCache.ShaderVariantCache(Aibou.Rhi.IShaderCompiler! compiler, Aibou.Rendering.Shaders.ShaderPreprocessor! preprocessor, Aibou.Rendering.Shaders.IShaderSourceProvider! sourceProvider, System.Func<ushort, Aibou.Rendering.Shaders.ShaderAsset?>! assetLookup, bool useWgsl) -> void
+Aibou.Rendering.Shaders.ShaderVariantCache.ShaderVariantCache(Aibou.Rhi.IShaderCompiler! compiler, Aibou.Rendering.Shaders.ShaderPreprocessor! preprocessor, Aibou.Rendering.Shaders.IShaderSourceProvider! sourceProvider, System.Func<ushort, Aibou.Rendering.Shaders.ShaderAsset?>! assetLookup, Aibou.Rhi.RhiShaderTarget target) -> void
 Aibou.Rendering.Shaders.ShaderVariantKey
 Aibou.Rendering.Shaders.ShaderVariantKey.Equals(Aibou.Rendering.Shaders.ShaderVariantKey other) -> bool
 Aibou.Rendering.Shaders.ShaderVariantKey.ShaderVariantKey() -> void
@@ -1004,22 +1018,25 @@ static Aibou.Rendering.RendererHostExtensions.AddUiOverlay(this Aibou.Core.Hosti
 static Aibou.Rendering.RenderGraph.RenderGraphResourceId.Invalid.get -> Aibou.Rendering.RenderGraph.RenderGraphResourceId
 static Aibou.Rendering.RenderScene.SelectLod(Aibou.Content.Assets.AibouMesh! mesh, in System.Numerics.Matrix4x4 worldMatrix, in Aibou.Rendering.CameraState camera, float lodBias) -> int
 static Aibou.Rendering.RenderView.FromCamera(in Aibou.Rendering.CameraState camera) -> Aibou.Rendering.RenderView
-static Aibou.Rendering.Shaders.BuiltInShaders.ConfigureGraphEmitter(Aibou.Rhi.Shaders.Graph.IShaderGraphEmitter! emitter) -> void
+static Aibou.Rendering.Shaders.BuiltInShaders.CreateSources(Aibou.Rhi.Shaders.Graph.IShaderGraphEmitter! emitter) -> Aibou.Rendering.Shaders.BuiltInShaderSources!
 static Aibou.Rendering.Shaders.BuiltInShaders.IntegerUpscaleHlsl.get -> string!
 static Aibou.Rendering.Shaders.BuiltInShaders.IntegerUpscaleWgsl.get -> string!
 static Aibou.Rendering.Shaders.BuiltInShaders.LightingHlsl.get -> string!
 static Aibou.Rendering.Shaders.BuiltInShaders.LightingWgsl.get -> string!
-static Aibou.Rendering.Shaders.BuiltInShaders.MainSceneHlsl.get -> string!
-static Aibou.Rendering.Shaders.BuiltInShaders.MainSceneWgsl.get -> string!
 static Aibou.Rendering.Shaders.BuiltInShaders.PostProcessHlsl.get -> string!
 static Aibou.Rendering.Shaders.BuiltInShaders.PostProcessWgsl.get -> string!
-static Aibou.Rendering.Shaders.BuiltInShaders.RsmCasterWgsl.get -> string!
 static Aibou.Rendering.Shaders.BuiltInShaders.SelectSource(Aibou.Rhi.IRhiDevice! device, string! hlsl, string! wgsl) -> string!
-static Aibou.Rendering.Shaders.BuiltInShaders.ShadowCasterWgsl.get -> string!
+static Aibou.Rendering.Shaders.BuiltInShaders.SelectSource(Aibou.Rhi.IRhiDevice! device, string! hlsl, System.Func<string!>! wgsl) -> string!
 static Aibou.Rendering.Shaders.BuiltInShaders.SpriteBatchHlsl.get -> string!
 static Aibou.Rendering.Shaders.BuiltInShaders.SpriteBatchWgsl.get -> string!
 static Aibou.Rendering.Shaders.BuiltInShaders.UiOverlayHlsl.get -> string!
 static Aibou.Rendering.Shaders.BuiltInShaders.UiOverlayWgsl.get -> string!
+Aibou.Rendering.Shaders.BuiltInShaderSources
+Aibou.Rendering.Shaders.BuiltInShaderSources.BuiltInShaderSources(Aibou.Rhi.Shaders.Graph.IShaderGraphEmitter! emitter) -> void
+Aibou.Rendering.Shaders.BuiltInShaderSources.MainSceneHlsl.get -> string!
+Aibou.Rendering.Shaders.BuiltInShaderSources.MainSceneWgsl.get -> string!
+Aibou.Rendering.Shaders.BuiltInShaderSources.RsmCasterWgsl.get -> string!
+Aibou.Rendering.Shaders.BuiltInShaderSources.ShadowCasterWgsl.get -> string!
 static Aibou.Rendering.Shaders.Modules.RetroShaderModule.Apply3dfx22BitDacFilter(Aibou.Shaders.Float3 farLeft, Aibou.Shaders.Float3 left, Aibou.Shaders.Float3 center, Aibou.Shaders.Float3 right, Aibou.Shaders.Float3 farRight) -> Aibou.Shaders.Float3
 static Aibou.Rendering.Shaders.Modules.RetroShaderModule.ApplyOrderedBayer2x2Dither(Aibou.Shaders.Float3 color, Aibou.Shaders.Float2 pixelPos, float levels) -> Aibou.Shaders.Float3
 static Aibou.Rendering.Shaders.Modules.RetroShaderModule.ApplyOrderedBayer4x4Dither(Aibou.Shaders.Float3 color, Aibou.Shaders.Float2 pixelPos, float levels) -> Aibou.Shaders.Float3
@@ -1038,6 +1055,7 @@ static Aibou.Rendering.Shaders.ShaderPermutationKey.Normalize(Aibou.Rendering.Sh
 static Aibou.Rendering.Shaders.ShaderPermutationKey.operator !=(Aibou.Rendering.Shaders.ShaderPermutationKey left, Aibou.Rendering.Shaders.ShaderPermutationKey right) -> bool
 static Aibou.Rendering.Shaders.ShaderPermutationKey.operator ==(Aibou.Rendering.Shaders.ShaderPermutationKey left, Aibou.Rendering.Shaders.ShaderPermutationKey right) -> bool
 static Aibou.Rendering.Shaders.ShaderVariantCache.BuildDefineSet(in Aibou.Rendering.Shaders.ShaderPermutationKey permutation, bool useWgsl) -> System.Collections.Generic.HashSet<string!>!
+static Aibou.Rendering.Shaders.ShaderVariantCache.BuildDefineSet(in Aibou.Rendering.Shaders.ShaderPermutationKey permutation, Aibou.Rhi.RhiShaderTarget target) -> System.Collections.Generic.HashSet<string!>!
 static Aibou.Rendering.Shaders.ShaderVariantKey.operator !=(Aibou.Rendering.Shaders.ShaderVariantKey left, Aibou.Rendering.Shaders.ShaderVariantKey right) -> bool
 static Aibou.Rendering.Shaders.ShaderVariantKey.operator ==(Aibou.Rendering.Shaders.ShaderVariantKey left, Aibou.Rendering.Shaders.ShaderVariantKey right) -> bool
 static Aibou.Rendering.SpotLight.Create(System.Numerics.Vector3 position, System.Numerics.Vector3 direction, float range, float innerAngleRadians, float outerAngleRadians, System.Numerics.Vector3 color, float intensity = 1) -> Aibou.Rendering.SpotLight
@@ -1127,3 +1145,57 @@ Aibou.Rendering.PostProcess.PostProcessVolume.Priority -> int
 Aibou.Rendering.PostProcess.PostProcessVolume.IsUnbound -> bool
 Aibou.Rendering.PostProcess.PostProcessVolumeBlender
 static Aibou.Rendering.PostProcess.PostProcessVolumeBlender.Evaluate(System.Numerics.Vector3 cameraPos, System.ReadOnlySpan<Aibou.Rendering.PostProcess.PostProcessVolume> volumes, Aibou.Rendering.PostProcess.PostProcessProfile! baseProfile, Aibou.Rendering.PostProcess.PostProcessProfile! output) -> void
+Aibou.Rendering.RenderPresentation
+Aibou.Rendering.RenderPresentation.RenderPresentation() -> void
+Aibou.Rendering.RenderPresentation.RenderPresentation(uint outputWidth, uint outputHeight, uint renderWidth, uint renderHeight) -> void
+Aibou.Rendering.RenderPresentation.OutputWidth.get -> uint
+Aibou.Rendering.RenderPresentation.OutputHeight.get -> uint
+Aibou.Rendering.RenderPresentation.RenderWidth.get -> uint
+Aibou.Rendering.RenderPresentation.RenderHeight.get -> uint
+Aibou.Rendering.RenderPresentation.OutputAspectRatio.get -> float
+Aibou.Rendering.RenderPresentation.OutputViewport.get -> Aibou.Rhi.RhiViewport
+Aibou.Rendering.RenderPresentation.RenderViewport.get -> Aibou.Rhi.RhiViewport
+Aibou.Rendering.GeometryDecomposition
+Aibou.Rendering.GeometryDecomposition.GeometryDecomposition() -> void
+Aibou.Rendering.GeometryDecomposition.GeometryDecomposition(Aibou.Core.Math.BoundingBox bounds) -> void
+Aibou.Rendering.GeometryDecomposition.GeometryDecomposition(System.Numerics.Vector3 center, System.Numerics.Vector3 extents) -> void
+Aibou.Rendering.GeometryDecomposition.Bounds.get -> Aibou.Core.Math.BoundingBox
+Aibou.Rendering.GeometryDecomposition.Sphere.get -> Aibou.Core.Math.BoundingSphere
+Aibou.Rendering.GeometryDecomposition.GetCorners(System.Span<System.Numerics.Vector3> corners) -> void
+Aibou.Rendering.GeometryDecomposition.Intersects(in Aibou.Rendering.RenderView view) -> bool
+Aibou.Rendering.RenderGraph.RenderGraphCost
+Aibou.Rendering.RenderGraph.RenderGraphCost.RenderGraphCost() -> void
+Aibou.Rendering.RenderGraph.RenderGraphCost.RenderGraphCost(int passes, int resources, int usages, int copies, int barriers) -> void
+Aibou.Rendering.RenderGraph.RenderGraphCost.Passes.get -> int
+Aibou.Rendering.RenderGraph.RenderGraphCost.Resources.get -> int
+Aibou.Rendering.RenderGraph.RenderGraphCost.Usages.get -> int
+Aibou.Rendering.RenderGraph.RenderGraphCost.Copies.get -> int
+Aibou.Rendering.RenderGraph.RenderGraphCost.Barriers.get -> int
+Aibou.Rendering.RenderGraph.RenderGraphCost.IsBare.get -> bool
+Aibou.Rendering.RenderGraph.RenderPassRecipe
+Aibou.Rendering.RenderGraph.RenderPassRecipe.RenderPassRecipe() -> void
+Aibou.Rendering.RenderGraph.RenderPassRecipe.RenderPassRecipe(System.Collections.Generic.IEnumerable<Aibou.Rendering.RenderGraph.IRenderPass!>! passes) -> void
+Aibou.Rendering.RenderGraph.RenderPassRecipe.Passes.get -> System.Collections.Generic.IReadOnlyList<Aibou.Rendering.RenderGraph.IRenderPass!>!
+Aibou.Rendering.RenderGraph.RenderPassRecipe.Count.get -> int
+Aibou.Rendering.RenderGraph.RenderPassRecipe.Add(Aibou.Rendering.RenderGraph.IRenderPass! pass) -> Aibou.Rendering.RenderGraph.RenderPassRecipe!
+Aibou.Rendering.RenderGraph.RenderPassRecipe.Add(string! phase, Aibou.Rendering.RenderGraph.IRenderPass! pass) -> Aibou.Rendering.RenderGraph.RenderPassRecipe!
+Aibou.Rendering.RenderGraph.RenderPassRecipe.Add(Aibou.Rendering.RenderGraph.IRenderPass! pass, string! phase) -> Aibou.Rendering.RenderGraph.RenderPassRecipe!
+Aibou.Rendering.RenderGraph.RenderPassRecipe.AddPhase(string! name, System.Action<Aibou.Rendering.RenderGraph.RenderPassPhaseOptions!>? configure = null) -> Aibou.Rendering.RenderGraph.RenderPassRecipe!
+Aibou.Rendering.RenderGraph.RenderPassRecipe.TryAdd(Aibou.Rendering.RenderGraph.IRenderPass! pass) -> bool
+Aibou.Rendering.RenderGraph.RenderPassRecipe.TryAdd(string! phase, Aibou.Rendering.RenderGraph.IRenderPass! pass) -> bool
+Aibou.Rendering.RenderGraph.RenderPassRecipe.TryAdd(Aibou.Rendering.RenderGraph.IRenderPass! pass, string! phase) -> bool
+Aibou.Rendering.RenderGraph.RenderPassRecipe.TryAddPhase(string! name, System.Action<Aibou.Rendering.RenderGraph.RenderPassPhaseOptions!>? configure = null) -> bool
+Aibou.Rendering.RenderGraph.RenderPassRecipe.AddPhaseAlias(string! alias, string! phase) -> Aibou.Rendering.RenderGraph.RenderPassRecipe!
+Aibou.Rendering.RenderGraph.RenderPassRecipe.InsertBefore(string! name, Aibou.Rendering.RenderGraph.IRenderPass! pass) -> bool
+Aibou.Rendering.RenderGraph.RenderPassRecipe.InsertAfter(string! name, Aibou.Rendering.RenderGraph.IRenderPass! pass) -> bool
+Aibou.Rendering.RenderGraph.RenderPassRecipe.Replace(string! name, Aibou.Rendering.RenderGraph.IRenderPass! replacement) -> bool
+Aibou.Rendering.RenderGraph.RenderPassRecipe.Remove(string! name) -> bool
+Aibou.Rendering.RenderGraph.RenderPassRecipe.TryReplace(string! name, Aibou.Rendering.RenderGraph.IRenderPass! replacement) -> bool
+Aibou.Rendering.RenderGraph.RenderPassRecipe.Dispose() -> void
+Aibou.Rendering.RenderGraph.RenderPassPhaseOptions
+Aibou.Rendering.RenderGraph.RenderPassPhaseOptions.After.get -> System.Collections.Generic.IList<string!>!
+Aibou.Rendering.RenderGraph.RenderPassPhaseOptions.Before.get -> System.Collections.Generic.IList<string!>!
+Aibou.Rendering.RenderGraph.RenderPassPhaseOptions.Aliases.get -> System.Collections.Generic.IList<string!>!
+Aibou.Rendering.RenderGraph.RenderPassPhaseOptions.RenderPassPhaseOptions() -> void
+Aibou.Rendering.RendererOptions.ConfigureDefault3DRecipe(System.Action<Aibou.Rendering.RenderGraph.RenderPassRecipe!>! configure) -> Aibou.Rendering.RendererOptions!
+Aibou.Rendering.RendererOptions.Validate() -> void

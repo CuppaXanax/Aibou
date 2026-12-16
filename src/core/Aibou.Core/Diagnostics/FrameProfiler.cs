@@ -16,6 +16,7 @@ public sealed class FrameProfiler
     /// <summary>Initializes a new instance of <see cref="FrameProfiler"/>.</summary>
     public FrameProfiler(int capacity = 4096)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(capacity);
         _samples = new FrameSample[capacity];
     }
 

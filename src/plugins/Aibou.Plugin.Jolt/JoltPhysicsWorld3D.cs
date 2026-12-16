@@ -36,6 +36,10 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
     private readonly List<ulong> _scratchConstraintIds = new(8);
     private readonly Dictionary<ulong, JoltCharacterEntry> _characters = new();
     private readonly FixedRingQueue<ContactEvent3D> _contactEvents = new(4096);
+    private long _droppedContacts;
+
+    /// <summary>Gets the lifetime number of contact notifications dropped because the consumer fell behind.</summary>
+    public long DroppedContactCount => Interlocked.Read(ref _droppedContacts);
 
     private readonly JoltIgnoredPairSet _ignoredPairs = new();
     private readonly JoltRaycastBodyFilter _raycastBodyFilter;
@@ -485,7 +489,7 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
                         Vector3.Zero,
                         0f,
                         entry.IsSensor);
-                    _contactEvents.TryEnqueue(in evt);
+                    if (!_contactEvents.TryEnqueue(in evt)) Interlocked.Increment(ref _droppedContacts);
                 }
             }
             _scratchPairKeys.Clear();
@@ -1282,7 +1286,7 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
                 manifold.WorldSpaceNormal,
                 manifold.PenetrationDepth,
                 isSensor);
-            _contactEvents.TryEnqueue(in evt);
+            if (!_contactEvents.TryEnqueue(in evt)) Interlocked.Increment(ref _droppedContacts);
         }
     }
 
@@ -1320,7 +1324,7 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         if (emitRemoved)
         {
             var evt = new ContactEvent3D(h1, h2, ContactEventType.Removed, Vector3.Zero, 0f, isSensor);
-            _contactEvents.TryEnqueue(in evt);
+            if (!_contactEvents.TryEnqueue(in evt)) Interlocked.Increment(ref _droppedContacts);
         }
     }
 

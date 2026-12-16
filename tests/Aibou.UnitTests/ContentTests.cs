@@ -35,17 +35,25 @@ public sealed class ContentTests
     {
         var vertices = new[] { Vector3.Zero, Vector3.UnitX, Vector3.UnitY }.Select(p => new AibouVertex
         {
-            Position = p, Normal = Vector3.UnitZ, Tangent = new(1, 0, 0, -1),
-            TexCoord = new(p.X, p.Y), TexCoord1 = new(p.Y, p.X), Color = new(.125f, .5f, .75f, 1)
+            Position = p,
+            Normal = Vector3.UnitZ,
+            Tangent = new(1, 0, 0, -1),
+            TexCoord = new(p.X, p.Y),
+            TexCoord1 = new(p.Y, p.X),
+            Color = new(.125f, .5f, .75f, 1)
         }).ToArray();
         var mesh = new AibouMesh
         {
-            Name = "Ear", Vertices = vertices, Indices = [2, 1, 0, 0, 1, 2],
+            Name = "Ear",
+            Vertices = vertices,
+            Indices = [2, 1, 0, 0, 1, 2],
             Lods = [new() { LodIndex = 1, IndexCount = 3 }, new() { LodIndex = 0, IndexOffset = 3, IndexCount = 3 }]
         };
         var gold = new AibouMaterial
         {
-            Name = "Brass", AlphaCutoff = .42f, DoubleSided = true,
+            Name = "Brass",
+            AlphaCutoff = .42f,
+            DoubleSided = true,
             Scalars = { [MaterialParameterNames.Metallic] = .54f },
             Vectors = { [MaterialParameterNames.Emissive] = new(4, 2, 1, 0) }
         };
@@ -125,7 +133,8 @@ public sealed class ContentTests
         Assert.Throws<ArgumentOutOfRangeException>(() => scene.AddNode("Loop", parent: 0));
         var mesh = new AibouMesh
         {
-            Name = "Rim", Vertices = [new(), new() { Position = Vector3.UnitX }, new() { Position = Vector3.UnitY }],
+            Name = "Rim",
+            Vertices = [new(), new() { Position = Vector3.UnitX }, new() { Position = Vector3.UnitY }],
             Indices = [0, 1, 3]
         };
         scene.AddNode("Rim", mesh);
@@ -168,13 +177,116 @@ public sealed class ContentTests
         var content = host.Services.GetRequiredService<ContentManager>();
         var handle = content.RegisterTexture(new AibouTexture
         {
-            Width = 2, Height = 1, RgbaPixels = [128, 128, 128, 127, 128, 128, 128, 128]
+            Width = 2,
+            Height = 1,
+            RgbaPixels = [128, 128, 128, 127, 128, 128, 128, 128]
         });
         Assert.True(content.TryGetTexture(handle, out var texture));
         Assert.Equal((byte)0, texture!.RgbaPixels[3]);
         Assert.Equal((byte)255, texture.RgbaPixels[7]);
         Assert.Contains(texture.RgbaPixels[0], Enumerable.Range(0, 32)
             .Select(code => (byte)((code * 255 + 15) / 31)));
+    }
+
+    [Fact]
+    public async Task NonSeekableLoadsStopAtLimitAndCanRetry()
+    {
+        byte[] glb = SampleAssetGenerator.GeneratePbrGltf2Glb();
+        var provider = new StreamingProvider(glb);
+        using var host = AibouHostBuilder.Create().AddContentSystem(o => o.MaxAssetBytes = glb.Length)
+            .AddContentProvider(_ => provider).Build();
+        host.Start();
+        var content = host.Services.GetRequiredService<IContentManager>();
+        await Assert.ThrowsAsync<InvalidDataException>(() => content.LoadModelAsync("mem://bounded.glb"));
+        Assert.Equal(glb.Length + 1, provider.FirstReadBytes);
+        Assert.True((await content.LoadModelAsync("mem://bounded.glb")).IsValid);
+    }
+
+    private sealed class StreamingProvider(byte[] bytes) : IContentProvider
+    {
+        private ForwardStream? _first;
+        public long FirstReadBytes => _first!.BytesRead;
+        public string Name => "stream";
+        public bool CanHandle(string uri) => true;
+        public Task<Stream> OpenReadAsync(string uri, CancellationToken cancellationToken = default) =>
+            Task.FromResult<Stream>(_first is null ? _first = new ForwardStream([.. bytes, 1, 2, 3]) : new ForwardStream(bytes));
+
+        private sealed class ForwardStream(byte[] data) : MemoryStream(data, writable: false)
+        {
+            public override bool CanSeek => false;
+            public long BytesRead { get; private set; }
+            public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                int read = Read(buffer.Span);
+                BytesRead += read;
+                return ValueTask.FromResult(read);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task ContentManager_SingleFlightsConcurrentModelLoads()
+    {
+        byte[] source = SampleAssetGenerator.GeneratePbrGltf2Glb();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var provider = new MemoryTestProvider(source, release.Task);
+        using var host = AibouHostBuilder.Create().AddContentSystem()
+            .AddContentProvider(_ => provider).Build();
+        host.Start();
+        var content = (ContentManager)host.Services.GetRequiredService<IContentManager>();
+
+        Task<AssetHandle<AibouModel>>[] loads = Enumerable.Range(0, 100)
+            .Select(_ => content.LoadModelAsync("mem://shared.glb")).ToArray();
+        release.SetResult();
+        AssetHandle<AibouModel>[] handles = await Task.WhenAll(loads);
+
+        Assert.All(handles, handle => Assert.Equal(handles[0], handle));
+        Assert.Equal(1, provider.Reads);
+        Assert.Equal(100, content.LoadRequestCount);
+        Assert.Equal(99, content.SharedLoadCount);
+    }
+
+    [Fact]
+    public async Task ContentManager_CancelledWaiterDoesNotPoisonSharedLoad()
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var provider = new MemoryTestProvider(ready: release.Task);
+        using var host = AibouHostBuilder.Create().AddContentSystem()
+            .AddContentProvider(_ => provider).Build();
+        host.Start();
+        var content = (ContentManager)host.Services.GetRequiredService<IContentManager>();
+        using var cancellation = new CancellationTokenSource();
+        var cancelled = content.LoadModelAsync("mem://cancelled.glb", cancellation.Token);
+        var survivor = content.LoadModelAsync("mem://cancelled.glb");
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelled);
+        release.SetResult();
+        AssetHandle<AibouModel> handle = await survivor;
+
+        Assert.Equal(1, provider.Reads);
+        Assert.True(handle.IsValid);
+        Assert.True(content.CancelledLoadWaiterCount >= 1);
+    }
+
+    [Fact]
+    public void ContentManager_BoundsUploadQueueAndReportsOverflow()
+    {
+        using var host = AibouHostBuilder.Create()
+            .AddContentSystem(options => options.UploadQueueCapacity = 1).Build();
+        host.Start();
+        var content = (ContentManager)host.Services.GetRequiredService<IContentManager>();
+        content.RegisterMesh(new AibouMesh { Vertices = [new(), new(), new()], Indices = [0, 1, 2] });
+        content.RegisterMesh(new AibouMesh { Vertices = [new(), new(), new()], Indices = [0, 1, 2] });
+
+        Assert.Equal(2, content.PendingUploadCount);
+        Assert.Equal(1, content.DroppedUploadCount);
+        Assert.True(content.TryDequeueUpload(out var first));
+        Assert.True(content.TryDequeueUpload(out var second));
+        Assert.NotEqual(first.AssetId, second.AssetId);
+        Assert.Equal(0, content.PendingUploadCount);
+        Assert.Equal(1, content.RecoveredUploadCount);
     }
 
     [Theory]
@@ -508,16 +620,20 @@ public sealed class ContentTests
         Assert.True(content.LoadedModelCount < 2);
     }
 
-    private sealed class MemoryTestProvider(byte[]? glb = null) : IContentProvider
+    private sealed class MemoryTestProvider(byte[]? glb = null, Task? ready = null) : IContentProvider
     {
+        private int _reads;
+        public int Reads => Volatile.Read(ref _reads);
         public string Name => "MemoryTest";
         public bool CanHandle(string uri) => uri.StartsWith("mem://", StringComparison.OrdinalIgnoreCase);
-        public Task<Stream> OpenReadAsync(string uri, CancellationToken cancellationToken = default)
+        public async Task<Stream> OpenReadAsync(string uri, CancellationToken cancellationToken = default)
         {
+            Interlocked.Increment(ref _reads);
+            if (ready is not null) await ready.WaitAsync(cancellationToken);
             byte[] bytes = uri.EndsWith(".vrm", StringComparison.OrdinalIgnoreCase)
                 ? SampleAssetGenerator.GenerateVrm1HumanoidAvatar()
                 : glb ?? SampleAssetGenerator.GeneratePbrGltf2Glb();
-            return Task.FromResult<Stream>(new MemoryStream(bytes, writable: false));
+            return new MemoryStream(bytes, writable: false);
         }
     }
 }

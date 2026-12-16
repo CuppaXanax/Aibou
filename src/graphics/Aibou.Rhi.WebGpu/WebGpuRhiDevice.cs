@@ -107,7 +107,10 @@ public sealed class WebGpuRhiDevice : IRhiDevice
             MeshShaderTier: 0,
             RayTracingTier: 0,
             SupportsIndirectDraw: true,
-            SupportsWaveOps: false);
+            SupportsWaveOps: false)
+        {
+            ShaderTarget = RhiShaderTarget.Wgsl
+        };
 
         _bridge.ConfigureSurface(_canvasId, _width, _height);
         _rootConstantRingGpu = CreateBuffer(new RhiBufferDesc(

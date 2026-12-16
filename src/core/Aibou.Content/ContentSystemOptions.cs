@@ -13,6 +13,14 @@ public sealed class ContentSystemOptions
     public RetroTexturePolicy RetroTexturePolicy { get; set; } = RetroTexturePolicy.None;
     /// <summary>Gets or sets the cache budget bytes.</summary>
     public long CacheBudgetBytes { get; set; } = 256L * 1024 * 1024;
+    /// <summary>Maximum number of concurrent decode operations.</summary>
+    public int MaxConcurrentLoads { get; set; } = 4;
+    /// <summary>Maximum encoded asset size accepted by a load or reload.</summary>
+    public long MaxAssetBytes { get; set; } = 256L * 1024 * 1024;
+    /// <summary>Maximum time allowed for a shared decode operation.</summary>
+    public TimeSpan LoadTimeout { get; set; } = TimeSpan.FromMinutes(2);
+    /// <summary>Capacity of the bounded renderer upload queue.</summary>
+    public int UploadQueueCapacity { get; set; } = 1024;
     /// <summary>Gets or sets the content root.</summary>
     public string ContentRoot { get; set; } = AppContext.BaseDirectory;
 }

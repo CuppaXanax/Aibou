@@ -133,9 +133,9 @@ public sealed class ScenePassShaderValidationTests
 
         foreach ((string name, string wgsl) in new[]
         {
-            ("BuiltInMainScene", BuiltInShaders.MainSceneWgsl),
-            ("BuiltInShadowCaster", BuiltInShaders.ShadowCasterWgsl),
-            ("BuiltInRsmCaster", BuiltInShaders.RsmCasterWgsl),
+            ("BuiltInMainScene", ShaderGraphTestEmitters.WgslSources.MainSceneWgsl),
+            ("BuiltInShadowCaster", ShaderGraphTestEmitters.WgslSources.ShadowCasterWgsl),
+            ("BuiltInRsmCaster", ShaderGraphTestEmitters.WgslSources.RsmCasterWgsl),
         })
         {
             string file = Path.Combine(workDir, name + ".wgsl");

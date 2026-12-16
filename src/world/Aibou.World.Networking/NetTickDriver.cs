@@ -81,7 +81,16 @@ public sealed class NetTickDriver : IEngineSubsystem
     /// <summary>
     /// Gets or sets the maximum number of fixed simulation ticks executed in one frame to catch up after a hitch.
     /// </summary>
-    public int MaxCatchUpTicksPerFrame { get; set; }
+    public int MaxCatchUpTicksPerFrame
+    {
+        get => _maxCatchUpTicksPerFrame;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
+            _maxCatchUpTicksPerFrame = value;
+        }
+    }
+    private int _maxCatchUpTicksPerFrame;
 
     /// <summary>
     /// Gets the current wrapping authoritative <see cref="NetTick"/>.
@@ -100,7 +109,8 @@ public sealed class NetTickDriver : IEngineSubsystem
         _world = services.GetRequiredService<EntityWorld>();
         _clock = services.GetRequiredService<SimulationClock>();
         _clock.FixedDeltaTime = FixedDeltaTime;
-        _clock.TryClaimFixedStepDriver(this);
+        if (!_clock.TryClaimFixedStepDriver(this))
+            throw new InvalidOperationException("Another subsystem already owns fixed-step consumption for this clock.");
     }
 
     /// <inheritdoc />
@@ -112,7 +122,7 @@ public sealed class NetTickDriver : IEngineSubsystem
             return;
         }
 
-        double rawDt = context.DeltaTimeSeconds;
+        double rawDt = context.NetworkDeltaTimeSeconds;
         if (rawDt > 0.0)
         {
             _inProcessTransport?.AdvanceConditioner(rawDt);
@@ -161,7 +171,8 @@ public sealed class NetTickDriver : IEngineSubsystem
         _world = world;
         _clock = clock;
         clock.FixedDeltaTime = FixedDeltaTime;
-        clock.TryClaimFixedStepDriver(this);
+        if (!clock.TryClaimFixedStepDriver(this))
+            throw new InvalidOperationException("Another subsystem already owns fixed-step consumption for this clock.");
 
         float varDt = (float)System.Math.Clamp(deltaTimeSeconds, 0.0, clock.MaxDeltaTime > 0f ? clock.MaxDeltaTime : 0.1f);
         world.BeginFrame(varDt);

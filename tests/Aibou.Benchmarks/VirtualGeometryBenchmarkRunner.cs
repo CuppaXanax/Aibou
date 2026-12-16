@@ -17,6 +17,55 @@ namespace Aibou.Benchmarks;
 /// </summary>
 public static class VirtualGeometryBenchmarkRunner
 {
+    /// <summary>Runs the short, fixed-input hardware profile used for tuning and CI smoke checks.</summary>
+    public static void RunCiBudget()
+    {
+        VirtualGeometryBenchmarkProfile profile = new();
+        Console.WriteLine("=== Aibou Virtual Geometry CI Budget ===");
+        Console.WriteLine($"Input: grid={profile.GridDivisions}², {profile.Width}x{profile.Height}, " +
+                          $"distance={profile.CameraDistance:F1}m, error={profile.ErrorThresholdPixels:F2}px, " +
+                          $"pages={profile.MaxResidentPages}, loads/frame={profile.MaxLoadsPerFrame}");
+
+        var mesh = GenerateDisplacedGridMesh("VirtualGeometryCi", profile.GridDivisions, size: 12f);
+        var dag = ClusterDagBuilder.Build(mesh, maxLevels: 7);
+        var vgPass = new VirtualizedGeometryPass(profile.Width, profile.Height)
+        {
+            ErrorThreshold = profile.ErrorThresholdPixels
+        };
+
+        using var host = AibouHostBuilder.Create()
+            .UseD3D12Rhi(o => { o.InitialWidth = profile.Width; o.InitialHeight = profile.Height; })
+            .AddRenderGraph(o => { o.Width = profile.Width; o.Height = profile.Height; })
+            .AddRenderPass(_ => vgPass)
+            .Build();
+        host.Start();
+        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var compiler = host.Services.GetRequiredService<IShaderCompiler>();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        vgPass.Initialize(rhi, compiler, dag, profile.MaxResidentPages);
+        var pagePool = vgPass.PagePool ?? throw new InvalidOperationException("Virtual geometry page pool was not initialized.");
+        pagePool.MaxLoadsPerFrame = profile.MaxLoadsPerFrame;
+        renderer.Scene.Camera.Position = new Vector3(0, profile.CameraDistance * 0.55f, profile.CameraDistance);
+        renderer.Scene.Camera.Target = Vector3.Zero;
+
+        host.RunFrames(profile.WarmupFrames);
+        rhi.WaitIdle();
+        long before = GC.GetTotalAllocatedBytes(precise: true);
+        host.RunFrames(profile.MeasuredFrames);
+        rhi.WaitIdle();
+        long allocations = GC.GetTotalAllocatedBytes(precise: true) - before;
+        int coveredPixels = CountRasterizedPixels(rhi, profile.Width, profile.Height);
+        Console.WriteLine($"  DAG clusters={dag.Clusters.Length:N0} | resident pages={pagePool.ResidentPageCount}/{profile.MaxResidentPages} | " +
+                          $"allocations={allocations:N0} B | covered pixels={coveredPixels:N0}");
+
+        if (pagePool.ResidentPageCount > profile.MaxResidentPages)
+            throw new InvalidOperationException("Virtual geometry resident page budget was exceeded.");
+        if (allocations != 0)
+            throw new InvalidOperationException($"Virtual geometry steady-state allocated {allocations:N0} B.");
+        if (coveredPixels < profile.MinimumCoveredPixels)
+            throw new InvalidOperationException($"Virtual geometry covered {coveredPixels:N0} pixels; expected at least {profile.MinimumCoveredPixels:N0}.");
+    }
+
     public static void RunAll()
     {
         Console.WriteLine("=== Aibou Virtualized Geometry Stress Suite (Direct3D 12 Visibility Buffer) ===");

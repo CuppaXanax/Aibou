@@ -24,8 +24,7 @@ public static class DevelopmentHostExtensions
 
         var options = new DevelopmentHotReloadOptions();
         configure?.Invoke(options);
-
-        var ownedDisposables = new List<IDisposable>(2);
+        options.Validate();
 
         builder.AddSingleton(options);
 
@@ -37,9 +36,7 @@ public static class DevelopmentHostExtensions
         builder.AddSingleton<IChangeSource>(sp =>
         {
             string? contentRoot = options.ContentRoot ?? sp.GetService<ContentSystemOptions>()?.ContentRoot;
-            var source = new FileSystemChangeSource(contentRoot ?? string.Empty, options.DebounceWindow);
-            ownedDisposables.Add(source);
-            return source;
+            return new FileSystemChangeSource(contentRoot ?? string.Empty, options.DebounceWindow);
         });
 
         if (options.RemoteEndpoint is not null)
@@ -48,12 +45,9 @@ public static class DevelopmentHostExtensions
             {
                 var remote = new RemoteChangeSource(options.RemoteEndpoint, options.RemoteReconnectDelay);
                 remote.Start();
-                ownedDisposables.Add(remote);
                 return remote;
             });
         }
-
-        builder.AddSubsystem(_ => new DevelopmentHotReloadLifecycleSubsystem(ownedDisposables));
 
         builder.UseFrameMiddleware(sp => new ReloadPumpMiddleware(
             sp.GetServices<IChangeSource>(),
@@ -64,37 +58,4 @@ public static class DevelopmentHostExtensions
         return builder;
     }
 
-    private sealed class DevelopmentHotReloadLifecycleSubsystem : IEngineSubsystem
-    {
-        private readonly List<IDisposable> _disposables;
-        private bool _disposed;
-
-        public string Name => "Aibou.Development.HotReload";
-        public int ExecutionOrder => int.MaxValue;
-
-        public DevelopmentHotReloadLifecycleSubsystem(List<IDisposable> disposables)
-        {
-            _disposables = disposables;
-        }
-
-        public void Initialize(IAibouServiceProvider services) { }
-        public void Tick(FrameContext context) { }
-        public void Shutdown() { }
-
-        public void Dispose()
-        {
-            if (_disposed)
-            {
-                return;
-            }
-
-            _disposed = true;
-            for (int i = 0; i < _disposables.Count; i++)
-            {
-                _disposables[i].Dispose();
-            }
-
-            _disposables.Clear();
-        }
-    }
 }

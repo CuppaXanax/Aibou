@@ -5,6 +5,8 @@ public sealed class D3D12RhiOptions
 {
     /// <summary>Optional capture or packaged shader compiler. Defaults to development DXC.</summary>
     public IShaderCompiler? ShaderCompiler { get; set; }
+    /// <summary>Gets or sets the shader model used when a compile request does not specify a profile.</summary>
+    public RhiShaderTarget ShaderTarget { get; set; } = RhiShaderTarget.Hlsl6_6;
     /// <summary>Gets or sets the enable debug layer.</summary>
     public bool EnableDebugLayer { get; set; }
     /// <summary>Gets or sets the adapter preference.</summary>

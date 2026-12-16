@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Collections.Concurrent;
 using Aibou.Core.Hosting;
 using Aibou.Core.Jobs;
 using Aibou.Core.Math;
@@ -39,6 +40,11 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     private readonly List<Actor> _actors = [];
     private readonly Dictionary<int, Actor> _entityActors = new();
     private readonly List<EntityId> _pendingDespawn = [];
+    private readonly ConcurrentQueue<(Action<EntityWorld> Execute, Action? OnDiscarded)> _commands = new();
+    private readonly object _commandSignalLock = new();
+    private TaskCompletionSource? _commandSignal;
+    private bool _shutdown;
+    private int _committing;
     private readonly Dictionary<int, string> _names = new();
 
     private bool _inTick;
@@ -86,6 +92,60 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     public bool IsPaused { get => _clock.IsPaused; set => _clock.IsPaused = value; }
     /// <summary>Gets the entity count.</summary>
     public int EntityCount => Registry.ActiveCount;
+
+    /// <summary>Queues a world mutation for the next commit boundary.</summary>
+    public void EnqueueCommand(Action<EntityWorld> command, Action? onDiscarded = null)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        lock (_commandSignalLock)
+        {
+            ObjectDisposedException.ThrowIf(_shutdown, this);
+            _commands.Enqueue((command, onDiscarded));
+            _commandSignal?.TrySetResult();
+            _commandSignal = null;
+        }
+    }
+
+    /// <summary>Commits queued world mutations outside a simulation tick.</summary>
+    [Aibou.Core.Diagnostics.WorldMutation, Aibou.Core.Diagnostics.FrameThreadOnly]
+    public int CommitCommands()
+    {
+        if (_inTick || Interlocked.CompareExchange(ref _committing, 1, 0) != 0)
+            throw new InvalidOperationException("World commands cannot be committed during a tick or another commit.");
+        try
+        {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _shutdown), this);
+            int committed = 0;
+            while (_commands.TryDequeue(out var command))
+            {
+                command.Execute(this);
+                committed++;
+            }
+            return committed;
+        }
+        finally { Volatile.Write(ref _committing, 0); }
+    }
+
+    /// <summary>Waits for prepared work without blocking the simulation thread.</summary>
+    public Task WaitForCommandAsync(CancellationToken cancellationToken = default)
+    {
+        lock (_commandSignalLock)
+        {
+            ObjectDisposedException.ThrowIf(_shutdown, this);
+            if (!_commands.IsEmpty)
+                return Task.CompletedTask;
+            _commandSignal ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            return _commandSignal.Task.WaitAsync(cancellationToken);
+        }
+    }
+
+    /// <summary>Retires deferred entity destruction at a safe mutation boundary.</summary>
+    public void RetireCommands()
+    {
+        if (_inTick)
+            throw new InvalidOperationException("World commands cannot be retired while a world tick is executing.");
+        FlushPendingDespawns();
+    }
 
     /// <summary>Initializes a new instance of <see cref="EntityWorld"/>.</summary>
     public EntityWorld(int maxEntities = 131072, WorldSpace space = WorldSpace.Space3D)
@@ -360,6 +420,8 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
         Registry.FreeAll();
         _names.Clear();
         _pendingDespawn.Clear();
+        while (_commands.TryDequeue(out var command))
+            command.OnDiscarded?.Invoke();
         Signals.Clear();
         _clock.ResetAccumulator();
         OnReset?.Invoke();
@@ -371,6 +433,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     /// <param name="variableDt">The variable frame delta time in seconds.</param>
     public void BeginFrame(float variableDt)
     {
+        CommitCommands();
         EnsureWavesBuilt();
 
         _inTick = true;
@@ -537,9 +600,19 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
         _pendingDespawn.Clear();
     }
 
-    /// <summary>Performs the shutdown operation.</summary>
+    /// <summary>Closes the command queue, cancels waiters and resets the world once. Use Reset for a reusable world.</summary>
     public void Shutdown()
     {
+        lock (_commandSignalLock)
+        {
+            if (_shutdown) return;
+            if (_inTick || Interlocked.CompareExchange(ref _committing, 1, 0) != 0)
+                throw new InvalidOperationException("Cannot shut down a world during a tick or commit.");
+            Volatile.Write(ref _shutdown, true);
+            Volatile.Write(ref _committing, 0);
+            _commandSignal?.TrySetCanceled();
+            _commandSignal = null;
+        }
         Reset();
     }
 

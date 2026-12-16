@@ -68,6 +68,11 @@ public static class Program
             EcsScaleRunner.Run();
             return;
         }
+        if (args.Contains("--perf-floor"))
+        {
+            PerformanceFloorRunner.Run();
+            return;
+        }
         if (args.Contains("--gpu-driven"))
         {
             await GpuDrivenStressRunner.RunAllAsync();
@@ -95,12 +100,21 @@ public static class Program
         }
         if (args.Contains("--vg-bench"))
         {
-            VirtualGeometryBenchmarkRunner.RunAll();
+            if (args.Contains("--ci"))
+                VirtualGeometryBenchmarkRunner.RunCiBudget();
+            else
+                VirtualGeometryBenchmarkRunner.RunAll();
             return;
         }
         if (args.Contains("--visbuffer-window"))
         {
-            VirtualGeometryWindowRunner.RunWindowed();
+            int index = Array.IndexOf(args, "--error-px");
+            float threshold = 0.75f;
+            if (index >= 0 && (index + 1 >= args.Length ||
+                !float.TryParse(args[index + 1], System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out threshold)))
+                throw new ArgumentException("--error-px requires a positive number of pixels.");
+            VirtualGeometryWindowRunner.RunWindowed(threshold);
             return;
         }
         if (args.Contains("--shader-window"))

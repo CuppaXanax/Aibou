@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Aibou.Analyzers;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
@@ -56,7 +57,7 @@ public sealed partial class NoRawShadersGuardrailTests
             SyntaxTree tree = CSharpSyntaxTree.ParseText(File.ReadAllText(file));
             foreach (SyntaxToken token in tree.GetRoot().DescendantTokens(descendIntoTrivia: false))
             {
-                if (IsStringLiteralToken(token) && RawShaderPattern().IsMatch(token.Text))
+                if (IsStringLiteralToken(token) && SemanticAuditAnalyzer.ContainsRawShaderLiteral(token.ValueText))
                 {
                     int line = token.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
                     offenders.Add($"{relative}({line}): {Truncate(token.Text)}");

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Aibou.Samples.GameApplication</AssemblyName>
+    <RootNamespace>Aibou.Samples.GameApplication</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\core\Aibou.GameApplication\Aibou.GameApplication.csproj" />
+    <ProjectReference Include="..\..\src\core\Aibou.Abstractions\Aibou.Abstractions.csproj" />
+  </ItemGroup>
+</Project>

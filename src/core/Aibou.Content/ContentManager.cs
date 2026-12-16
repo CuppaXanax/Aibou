@@ -65,6 +65,10 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
     private readonly ConcurrentDictionary<string, AssetHandle<AibouMaterial>> _materialUriCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, AssetHandle<AibouTexture>> _textureUriCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<uint, long> _lastUsedFrame = new();
+    private readonly ConcurrentDictionary<string, Lazy<Task<AssetHandle<AibouModel>>>> _modelFlights = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, Lazy<Task<AssetHandle<AibouMaterial>>>> _materialFlights = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, Lazy<Task<AssetHandle<AibouTexture>>>> _textureFlights = new(StringComparer.OrdinalIgnoreCase);
+    private readonly SemaphoreSlim _loadGate;
 
     private readonly object _dependencyLock = new();
     private readonly Dictionary<uint, HashSet<uint>> _textureToMaterials = new();
@@ -75,10 +79,20 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
     private readonly Dictionary<uint, (uint[] Meshes, uint[] Materials, uint[] Textures)> _modelDependencies = new();
 
     private readonly ConcurrentQueue<PendingReload> _pendingReloads = new();
-    private readonly FixedRingQueue<GpuUploadTicket> _uploadQueue = new(1024);
+    private readonly FixedRingQueue<GpuUploadTicket> _uploadQueue;
+    private readonly object _uploadGate = new();
+    private readonly Dictionary<(uint Id, AssetKind Kind), GpuUploadTicket> _overflowUploads = new();
     private uint _nextId;
     private long _reloadSequence;
     private ulong _currentFrame;
+    private long _loadRequests;
+    private long _sharedLoads;
+    private long _cancelledWaiters;
+    private long _failedLoads;
+    private long _droppedUploads;
+    private long _recoveredUploads;
+    private long _evictedAssets;
+    private long _evictedBytes;
 
     /// <summary>Gets the name.</summary>
     public string Name => "Aibou.Content";
@@ -86,6 +100,24 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
     public int ExecutionOrder => -50;
     /// <summary>Gets the loaded model count.</summary>
     public int LoadedModelCount => _models.Count;
+    /// <summary>Gets the number of pending GPU upload tickets.</summary>
+    public int PendingUploadCount { get { lock (_uploadGate) return _uploadQueue.Count + _overflowUploads.Count; } }
+    /// <summary>Gets the number of tickets diverted to the recovery backlog because the ring was full.</summary>
+    public long DroppedUploadCount => Interlocked.Read(ref _droppedUploads);
+    /// <summary>Gets the number of overflow upload tickets recovered for later draining.</summary>
+    public long RecoveredUploadCount => Interlocked.Read(ref _recoveredUploads);
+    /// <summary>Gets the number of load requests, including cache hits and shared waiters.</summary>
+    public long LoadRequestCount => Interlocked.Read(ref _loadRequests);
+    /// <summary>Gets the number of requests joined to an existing load.</summary>
+    public long SharedLoadCount => Interlocked.Read(ref _sharedLoads);
+    /// <summary>Gets the number of cancelled load waiters.</summary>
+    public long CancelledLoadWaiterCount => Interlocked.Read(ref _cancelledWaiters);
+    /// <summary>Gets the number of failed loads.</summary>
+    public long FailedLoadCount => Interlocked.Read(ref _failedLoads);
+    /// <summary>Gets the number of evicted assets.</summary>
+    public long EvictedAssetCount => Interlocked.Read(ref _evictedAssets);
+    /// <summary>Gets the bytes reclaimed by eviction.</summary>
+    public long EvictedBytes => Interlocked.Read(ref _evictedBytes);
     /// <summary>Color quantization applied when textures are registered.</summary>
     public RetroTexturePolicy RetroTexturePolicy
     {
@@ -98,6 +130,14 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
     {
         _options = options;
         _budgets = budgets;
+        if (options.MaxConcurrentLoads <= 0) throw new ArgumentOutOfRangeException(nameof(options), "MaxConcurrentLoads must be positive.");
+        if (options.MaxAssetBytes <= 0) throw new ArgumentOutOfRangeException(nameof(options), "MaxAssetBytes must be positive.");
+        if (options.LoadTimeout.TotalMilliseconds is < 1 or > 4294967294)
+            throw new ArgumentOutOfRangeException(nameof(options), "LoadTimeout must fit a cancellation timer and be at least one millisecond.");
+        if (options.UploadQueueCapacity <= 0 || (options.UploadQueueCapacity & (options.UploadQueueCapacity - 1)) != 0)
+            throw new ArgumentException("UploadQueueCapacity must be a positive power of two.", nameof(options));
+        _loadGate = new SemaphoreSlim(options.MaxConcurrentLoads);
+        _uploadQueue = new FixedRingQueue<GpuUploadTicket>(options.UploadQueueCapacity);
         _budgets.SetBudget(MemoryDomain.AssetCache, options.CacheBudgetBytes);
         _providers.Add(new FileSystemContentProvider(options.ContentRoot));
         _importers.Add(new GltfAssetImporter());
@@ -123,38 +163,45 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
     }
 
     /// <summary>Performs the load material async operation.</summary>
-    public async Task<AssetHandle<AibouMaterial>> LoadMaterialAsync(string uri, CancellationToken cancellationToken = default)
+    public Task<AssetHandle<AibouMaterial>> LoadMaterialAsync(string uri, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(uri);
         string normalizedUri = NormalizeUri(uri);
-
+        Interlocked.Increment(ref _loadRequests);
         if (_materialUriCache.TryGetValue(normalizedUri, out var existing) && _materials.ContainsKey(existing.Id))
-        {
-            return existing;
-        }
+            return Task.FromResult(existing);
 
-        IContentProvider provider = _providers.FirstOrDefault(p => p.CanHandle(uri))
-            ?? throw new InvalidOperationException($"No IContentProvider registered for URI '{uri}'.");
+        return JoinLoadAsync(normalizedUri, _materialFlights, _materialUriCache, _materials, LoadMaterialCoreAsync, cancellationToken);
+    }
 
+    private async Task<AssetHandle<AibouMaterial>> LoadMaterialCoreAsync(string normalizedUri)
+    {
+        using CancellationTokenSource timeout = new(_options.LoadTimeout);
+        await _loadGate.WaitAsync(timeout.Token).ConfigureAwait(false);
         MaterialAssetDto? dto;
-        await using (Stream stream = await provider.OpenReadAsync(uri, cancellationToken).ConfigureAwait(false))
+        try
         {
-            dto = await JsonSerializer.DeserializeAsync(stream, MaterialJsonContext.Default.MaterialAssetDto, cancellationToken).ConfigureAwait(false);
+            IContentProvider provider = _providers.FirstOrDefault(p => p.CanHandle(normalizedUri))
+                ?? throw new InvalidOperationException($"No IContentProvider registered for URI '{normalizedUri}'.");
+
+            await using (Stream stream = await AssetReader.OpenAsync(provider, normalizedUri, _options.MaxAssetBytes, timeout.Token).ConfigureAwait(false))
+            {
+                dto = await JsonSerializer.DeserializeAsync(stream, MaterialJsonContext.Default.MaterialAssetDto, timeout.Token).ConfigureAwait(false);
+            }
         }
+        catch { Interlocked.Increment(ref _failedLoads); throw; }
+        finally { _loadGate.Release(); }
 
         if (dto is null)
-            throw new InvalidDataException($"Material file '{uri}' deserialized to null.");
-
+            throw new InvalidDataException($"Material file '{normalizedUri}' deserialized to null.");
         MaterialAssetValidator.Validate(dto, _customMaterialTemplates);
         AibouMaterial material = MaterialAssetValidator.ToMaterial(dto, Path.GetFileNameWithoutExtension(normalizedUri));
-
         if (dto.Textures is not null)
         {
             foreach (var (name, textureUri) in dto.Textures)
                 if (!string.IsNullOrWhiteSpace(textureUri))
-                    material.SetTexture(name, await LoadTextureRelativeAsync(normalizedUri, textureUri, cancellationToken).ConfigureAwait(false));
+                    material.SetTexture(name, await LoadTextureRelativeAsync(normalizedUri, textureUri, timeout.Token).ConfigureAwait(false));
         }
-
         var handle = RegisterMaterial(material);
         if (_materials.TryGetValue(handle.Id, out var slot))
             slot.Uri = normalizedUri;
@@ -165,37 +212,42 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
     /// <summary>
     /// Loads and decodes a 2D texture image (PNG/JPEG/BMP/TGA) from the registered <see cref="IContentProvider"/> chain into an RGBA8 <see cref="AibouTexture"/>.
     /// </summary>
-    public async Task<AssetHandle<AibouTexture>> LoadTextureAsync(string uri, CancellationToken cancellationToken = default)
+    public Task<AssetHandle<AibouTexture>> LoadTextureAsync(string uri, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(uri);
         string normalizedUri = NormalizeUri(uri);
-
+        Interlocked.Increment(ref _loadRequests);
         if (_textureUriCache.TryGetValue(normalizedUri, out var existing) && _textures.ContainsKey(existing.Id))
+            return Task.FromResult(existing);
+        return JoinLoadAsync(normalizedUri, _textureFlights, _textureUriCache, _textures, LoadTextureCoreAsync, cancellationToken);
+    }
+
+    private async Task<AssetHandle<AibouTexture>> LoadTextureCoreAsync(string normalizedUri)
+    {
+        using CancellationTokenSource timeout = new(_options.LoadTimeout);
+        await _loadGate.WaitAsync(timeout.Token).ConfigureAwait(false);
+        try
         {
-            return existing;
+            IContentProvider provider = _providers.FirstOrDefault(p => p.CanHandle(normalizedUri))
+                ?? throw new InvalidOperationException($"No IContentProvider registered for texture URI '{normalizedUri}'.");
+
+            await using Stream stream = await AssetReader.OpenAsync(provider, normalizedUri, _options.MaxAssetBytes, timeout.Token).ConfigureAwait(false);
+            ImageResult image = ImageResult.FromStream(stream, ColorComponents.RedGreenBlueAlpha);
+            var tex = new AibouTexture
+            {
+                Name = Path.GetFileName(normalizedUri),
+                Width = (uint)image.Width,
+                Height = (uint)image.Height,
+                RgbaPixels = image.Data
+            };
+            var handle = RegisterTexture(tex);
+            if (_textures.TryGetValue(handle.Id, out var slot))
+                slot.Uri = normalizedUri;
+            _textureUriCache[normalizedUri] = handle;
+            return handle;
         }
-
-        IContentProvider provider = _providers.FirstOrDefault(p => p.CanHandle(uri))
-            ?? throw new InvalidOperationException($"No IContentProvider registered for texture URI '{uri}'.");
-
-        await using Stream stream = await provider.OpenReadAsync(uri, cancellationToken).ConfigureAwait(false);
-        using var ms = new MemoryStream();
-        await stream.CopyToAsync(ms, cancellationToken).ConfigureAwait(false);
-        ms.Position = 0;
-
-        ImageResult image = ImageResult.FromStream(ms, ColorComponents.RedGreenBlueAlpha);
-        var tex = new AibouTexture
-        {
-            Name = Path.GetFileName(normalizedUri),
-            Width = (uint)image.Width,
-            Height = (uint)image.Height,
-            RgbaPixels = image.Data
-        };
-        var handle = RegisterTexture(tex);
-        if (_textures.TryGetValue(handle.Id, out var slot))
-            slot.Uri = normalizedUri;
-        _textureUriCache[normalizedUri] = handle;
-        return handle;
+        catch { Interlocked.Increment(ref _failedLoads); throw; }
+        finally { _loadGate.Release(); }
     }
 
     private Task<AssetHandle<AibouTexture>> LoadTextureRelativeAsync(
@@ -205,6 +257,40 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
     {
         string resolvedUri = ResolveRelativeUri(baseUri, textureUri);
         return LoadTextureAsync(resolvedUri, cancellationToken);
+    }
+
+    private async Task<AssetHandle<T>> JoinLoadAsync<T>(
+        string uri,
+        ConcurrentDictionary<string, Lazy<Task<AssetHandle<T>>>> flights,
+        ConcurrentDictionary<string, AssetHandle<T>> cache,
+        ConcurrentDictionary<uint, AssetSlot<T>> slots,
+        Func<string, Task<AssetHandle<T>>> load,
+        CancellationToken cancellationToken)
+    {
+        async Task<AssetHandle<T>> LoadOnceAsync()
+        {
+            try
+            {
+                // A previous flight may have published between the first cache lookup and GetOrAdd.
+                if (cache.TryGetValue(uri, out var handle) && slots.ContainsKey(handle.Id)) return handle;
+                return await load(uri).ConfigureAwait(false);
+            }
+            finally { flights.TryRemove(uri, out _); }
+        }
+
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var candidate = new Lazy<Task<AssetHandle<T>>>(LoadOnceAsync);
+            var flight = flights.GetOrAdd(uri, candidate);
+            if (!ReferenceEquals(flight, candidate)) Interlocked.Increment(ref _sharedLoads);
+            return await flight.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            Interlocked.Increment(ref _cancelledWaiters);
+            throw;
+        }
     }
 
     private static string NormalizeUri(string uri) => uri.Replace('\\', '/');
@@ -264,24 +350,36 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
     public void Shutdown() { }
 
     /// <summary>Performs the load model async operation.</summary>
-    public async Task<AssetHandle<AibouModel>> LoadModelAsync(string uri, CancellationToken cancellationToken = default)
+    public Task<AssetHandle<AibouModel>> LoadModelAsync(string uri, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(uri);
         string normalizedUri = NormalizeUri(uri);
-
+        Interlocked.Increment(ref _loadRequests);
         if (_uriCache.TryGetValue(normalizedUri, out var existing) && _models.ContainsKey(existing.Id))
         {
             _lastUsedFrame[existing.Id] = (long)_currentFrame;
-            return existing;
+            return Task.FromResult(existing);
         }
+        return JoinLoadAsync(normalizedUri, _modelFlights, _uriCache, _models, LoadModelCoreAsync, cancellationToken);
+    }
 
-        IContentProvider provider = _providers.FirstOrDefault(p => p.CanHandle(uri))
-            ?? throw new InvalidOperationException($"No IContentProvider registered for URI '{uri}'.");
-        IAssetImporter importer = _importers.FirstOrDefault(i => i.CanImport(uri))
-            ?? throw new InvalidOperationException($"No IAssetImporter registered for URI '{uri}'.");
+    private async Task<AssetHandle<AibouModel>> LoadModelCoreAsync(string normalizedUri)
+    {
+        using CancellationTokenSource timeout = new(_options.LoadTimeout);
+        await _loadGate.WaitAsync(timeout.Token).ConfigureAwait(false);
+        AibouModelPackage pkg;
+        try
+        {
+            IContentProvider provider = _providers.FirstOrDefault(p => p.CanHandle(normalizedUri))
+            ?? throw new InvalidOperationException($"No IContentProvider registered for URI '{normalizedUri}'.");
+            IAssetImporter importer = _importers.FirstOrDefault(i => i.CanImport(normalizedUri))
+            ?? throw new InvalidOperationException($"No IAssetImporter registered for URI '{normalizedUri}'.");
 
-        await using Stream stream = await provider.OpenReadAsync(uri, cancellationToken).ConfigureAwait(false);
-        AibouModelPackage pkg = await importer.ImportModelAsync(uri, stream, cancellationToken).ConfigureAwait(false);
+            await using Stream stream = await AssetReader.OpenAsync(provider, normalizedUri, _options.MaxAssetBytes, timeout.Token).ConfigureAwait(false);
+            pkg = await importer.ImportModelAsync(normalizedUri, stream, timeout.Token).ConfigureAwait(false);
+        }
+        catch { Interlocked.Increment(ref _failedLoads); throw; }
+        finally { _loadGate.Release(); }
 
         var texHandles = new AssetHandle<AibouTexture>[pkg.Textures.Count];
         for (int i = 0; i < pkg.Textures.Count; i++)
@@ -373,7 +471,7 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         if (provider is null)
             return false;
 
-        await using Stream stream = await provider.OpenReadAsync(uri, cancellationToken).ConfigureAwait(false);
+        await using Stream stream = await AssetReader.OpenAsync(provider, uri, _options.MaxAssetBytes, cancellationToken).ConfigureAwait(false);
         using var ms = new MemoryStream();
         await stream.CopyToAsync(ms, cancellationToken).ConfigureAwait(false);
         return await ReloadFromBytesAsync(uri, ms.GetBuffer().AsMemory(0, (int)ms.Length), cancellationToken).ConfigureAwait(false);
@@ -387,6 +485,8 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
             return false;
 
         cancellationToken.ThrowIfCancellationRequested();
+        if (data.Length > _options.MaxAssetBytes)
+            throw new InvalidDataException($"Asset '{uri}' exceeds the configured {_options.MaxAssetBytes} byte limit.");
         string normalizedUri = NormalizeUri(uri);
         long sequence = Interlocked.Increment(ref _reloadSequence);
 
@@ -608,7 +708,7 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
 
                         _budgets.RecordRelease(MemoryDomain.AssetCache, oldMesh.EstimatedCpuBytes);
                         _budgets.RecordAllocation(MemoryDomain.AssetCache, pending.Mesh.EstimatedCpuBytes);
-                        _uploadQueue.TryEnqueue(new GpuUploadTicket(pending.AssetId, AssetKind.Mesh, newVersion));
+                        QueueUpload(new GpuUploadTicket(pending.AssetId, AssetKind.Mesh, newVersion));
                         committed++;
 
                         if (onChange is not null)
@@ -639,7 +739,7 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
                                     uint meshVer = ++subMeshSlot.Version;
                                     _budgets.RecordRelease(MemoryDomain.AssetCache, oldSubMesh.EstimatedCpuBytes);
                                     _budgets.RecordAllocation(MemoryDomain.AssetCache, newMesh.EstimatedCpuBytes);
-                                    _uploadQueue.TryEnqueue(new GpuUploadTicket(meshId, AssetKind.Mesh, meshVer));
+                                    QueueUpload(new GpuUploadTicket(meshId, AssetKind.Mesh, meshVer));
                                     onChange?.Invoke(new AssetChange(AssetKind.Mesh, meshId, meshVer, subMeshSlot.Uri));
                                 }
                             }
@@ -686,7 +786,7 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         uint id = Interlocked.Increment(ref _nextId);
         _meshes[id] = new AssetSlot<AibouMesh>(mesh);
         _budgets.RecordAllocation(MemoryDomain.AssetCache, mesh.EstimatedCpuBytes);
-        _uploadQueue.TryEnqueue(new GpuUploadTicket(id, AssetKind.Mesh, 1u));
+        QueueUpload(new GpuUploadTicket(id, AssetKind.Mesh, 1u));
         return new AssetHandle<AibouMesh>(id);
     }
 
@@ -839,11 +939,60 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
     }
 
     /// <summary>Attempts to dequeue upload.</summary>
-    public bool TryDequeueUpload(out GpuUploadTicket ticket) => _uploadQueue.TryDequeue(out ticket);
+    public bool TryDequeueUpload(out GpuUploadTicket ticket)
+    {
+        lock (_uploadGate)
+        {
+            if (!_uploadQueue.TryDequeue(out ticket))
+            {
+                PromoteOverflowUpload();
+                if (!_uploadQueue.TryDequeue(out ticket))
+                    return false;
+            }
+
+            PromoteOverflowUpload();
+            return true;
+        }
+    }
+
+    private void QueueUpload(in GpuUploadTicket ticket)
+    {
+        lock (_uploadGate)
+        {
+            if (_uploadQueue.TryEnqueue(ticket))
+                return;
+
+            _overflowUploads[(ticket.AssetId, ticket.Kind)] = ticket;
+            Interlocked.Increment(ref _droppedUploads);
+        }
+    }
+
+    private void PromoteOverflowUpload()
+    {
+        if (_overflowUploads.Count == 0 || _uploadQueue.Count >= _uploadQueue.Capacity)
+            return;
+
+        (uint Id, AssetKind Kind) selectedKey = default;
+        GpuUploadTicket selectedTicket = default;
+        bool found = false;
+        foreach (var pair in _overflowUploads)
+        {
+            selectedKey = pair.Key;
+            selectedTicket = pair.Value;
+            found = true;
+            break;
+        }
+        if (found && _uploadQueue.TryEnqueue(selectedTicket))
+        {
+            _overflowUploads.Remove(selectedKey);
+            Interlocked.Increment(ref _recoveredUploads);
+        }
+    }
 
     /// <summary>Performs the evict unused operation.</summary>
     public int EvictUnused(long targetBytesToFree)
     {
+        if (targetBytesToFree <= 0) return 0;
         long freed = 0;
         int evicted = 0;
         foreach (var kv in _lastUsedFrame.OrderBy(k => k.Value))
@@ -851,14 +1000,60 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
             if (freed >= targetBytesToFree) break;
             if (_models.TryRemove(kv.Key, out var modelSlot))
             {
+                long freedBefore = freed;
+                if (modelSlot.Uri is not null)
+                    _uriCache.TryRemove(modelSlot.Uri, out _);
+                _lastUsedFrame.TryRemove(kv.Key, out _);
+                (uint[] Meshes, uint[] Materials, uint[] Textures) dependencies;
+                lock (_dependencyLock)
+                {
+                    _modelDependencies.Remove(kv.Key, out dependencies);
+                    if (dependencies.Meshes is null)
+                        dependencies = (modelSlot.Asset.Meshes.Select(h => h.Id).ToArray(),
+                            modelSlot.Asset.Materials.Select(h => h.Id).ToArray(), []);
+                    foreach (uint id in dependencies.Meshes)
+                        if (_meshToModels.TryGetValue(id, out var meshes)) meshes.Remove(kv.Key);
+                    foreach (uint id in dependencies.Materials)
+                        if (_materialToModels.TryGetValue(id, out var materials)) materials.Remove(kv.Key);
+                    foreach (uint id in dependencies.Textures)
+                        if (_textureToModels.TryGetValue(id, out var textures)) textures.Remove(kv.Key);
+                }
                 foreach (var mh in modelSlot.Asset.Meshes)
                 {
-                    if (_meshes.TryRemove(mh.Id, out var meshSlot))
+                    bool referenced;
+                    lock (_dependencyLock)
+                        referenced = _meshToModels.TryGetValue(mh.Id, out var users) && users.Count != 0;
+                    if (!referenced && _meshes.TryRemove(mh.Id, out var meshSlot))
                     {
                         freed += meshSlot.Asset.EstimatedCpuBytes;
                         _budgets.RecordRelease(MemoryDomain.AssetCache, meshSlot.Asset.EstimatedCpuBytes);
                     }
                 }
+                foreach (var mat in modelSlot.Asset.Materials)
+                {
+                    bool referenced;
+                    lock (_dependencyLock)
+                        referenced = _materialToModels.TryGetValue(mat.Id, out var users) && users.Count != 0;
+                    if (!referenced && _materials.TryRemove(mat.Id, out var materialSlot))
+                    {
+                        if (materialSlot.Uri is not null) _materialUriCache.TryRemove(materialSlot.Uri, out _);
+                        _materialFallbacks.TryRemove(mat.Id, out _);
+                    }
+                }
+                foreach (var tex in dependencies.Textures)
+                {
+                    bool referenced;
+                    lock (_dependencyLock)
+                        referenced = _textureToModels.TryGetValue(tex, out var users) && users.Count != 0;
+                    if (!referenced && _textures.TryRemove(tex, out var textureSlot))
+                    {
+                        if (textureSlot.Uri is not null) _textureUriCache.TryRemove(textureSlot.Uri, out _);
+                        freed += textureSlot.Asset.EstimatedBytes;
+                        _budgets.RecordRelease(MemoryDomain.AssetCache, textureSlot.Asset.EstimatedBytes);
+                    }
+                }
+                Interlocked.Increment(ref _evictedAssets);
+                Interlocked.Add(ref _evictedBytes, freed - freedBefore);
                 evicted++;
             }
         }
@@ -876,6 +1071,11 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         _skeletons.Clear();
         _clips.Clear();
         _uploadQueue.Clear();
+        lock (_uploadGate) _overflowUploads.Clear();
+        _modelFlights.Clear();
+        _materialFlights.Clear();
+        _textureFlights.Clear();
+        _loadGate.Dispose();
         while (_pendingReloads.TryDequeue(out _)) { }
         lock (_dependencyLock)
         {

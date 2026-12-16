@@ -1,4 +1,5 @@
 #nullable enable
+Aibou.Plugin.Jolt.JoltPhysicsWorld3D.DroppedContactCount.get -> long
 Aibou.Plugin.Jolt.JoltPhysicsPlugin
 Aibou.Plugin.Jolt.JoltPhysicsPlugin.Configure(Aibou.Core.Hosting.AibouHostBuilder! builder) -> void
 Aibou.Plugin.Jolt.JoltPhysicsPlugin.JoltPhysicsPlugin() -> void

@@ -52,6 +52,8 @@ Aibou.Rhi.D3D12.D3D12RhiOptions.EnableDebugLayer.get -> bool
 Aibou.Rhi.D3D12.D3D12RhiOptions.EnableDebugLayer.set -> void
 Aibou.Rhi.D3D12.D3D12RhiOptions.InitialHeight.get -> uint
 Aibou.Rhi.D3D12.D3D12RhiOptions.InitialHeight.set -> void
+Aibou.Rhi.D3D12.D3D12RhiOptions.ShaderTarget.get -> Aibou.Rhi.RhiShaderTarget
+Aibou.Rhi.D3D12.D3D12RhiOptions.ShaderTarget.set -> void
 Aibou.Rhi.D3D12.D3D12RhiOptions.ShaderCompiler.get -> Aibou.Rhi.IShaderCompiler?
 Aibou.Rhi.D3D12.D3D12RhiOptions.ShaderCompiler.set -> void
 Aibou.Rhi.D3D12.D3D12RhiOptions.InitialWidth.get -> uint
@@ -60,7 +62,7 @@ Aibou.Rhi.D3D12.D3D12RhiOptions.WindowHandle.get -> nint
 Aibou.Rhi.D3D12.D3D12RhiOptions.WindowHandle.set -> void
 Aibou.Rhi.D3D12.DxcShaderCompiler
 Aibou.Rhi.D3D12.DxcShaderCompiler.Compile(Aibou.Rhi.ShaderCompileRequest! request) -> Aibou.Rhi.ShaderCompileResult!
-Aibou.Rhi.D3D12.DxcShaderCompiler.DxcShaderCompiler(string? dxcPath = null, string? cacheDirectory = null) -> void
+Aibou.Rhi.D3D12.DxcShaderCompiler.DxcShaderCompiler(string? dxcPath = null, string? cacheDirectory = null, Aibou.Rhi.RhiShaderTarget? defaultTarget = null) -> void
 Aibou.Rhi.D3D12.HlslGraphEmitter
 Aibou.Rhi.D3D12.HlslGraphEmitter.HlslGraphEmitter() -> void
 override Aibou.Rhi.D3D12.HlslGraphEmitter.Begin(System.Text.StringBuilder! sb, Aibou.Rhi.Shaders.Graph.ShaderGraph! graph, bool retro) -> void

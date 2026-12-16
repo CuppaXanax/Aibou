@@ -68,24 +68,26 @@ internal sealed class ReflectiveShadowMapPass(uint size) : IRenderPass, IDisposa
         }
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         var vertexLayout = ScenePipelineVertexLayout.Create();
-        var rsmVs = compiler.Compile(new ShaderCompileRequest("AibouRsmVS", BuiltInShaders.SelectSource(device, source, BuiltInShaders.RsmCasterWgsl), "RsmVS", ShaderStage.Vertex));
-        var rsmPs = compiler.Compile(new ShaderCompileRequest("AibouRsmPS", BuiltInShaders.SelectSource(device, source, BuiltInShaders.RsmCasterWgsl), "RsmPS", ShaderStage.Pixel));
+        BuiltInShaderSources builtIn = renderer.BuiltInShaderSources
+            ?? throw new InvalidOperationException("A graph emitter is required for built-in RSM shaders.");
+        var rsmVs = compiler.Compile(new ShaderCompileRequest("AibouRsmVS", BuiltInShaders.SelectSource(device, source, () => builtIn.RsmCasterWgsl), "RsmVS", ShaderStage.Vertex));
+        var rsmPs = compiler.Compile(new ShaderCompileRequest("AibouRsmPS", BuiltInShaders.SelectSource(device, source, () => builtIn.RsmCasterWgsl), "RsmPS", ShaderStage.Pixel));
         var old__rsmPipeline = _rsmPipeline;
-            _rsmPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
-            {
-                VertexShaderBytecode = rsmVs.Bytecode,
-                PixelShaderBytecode = rsmPs.Bytecode,
-                VertexLayout = vertexLayout,
-                VertexStrideBytes = (uint)Unsafe.SizeOf<AibouVertex>(),
-                ColorTargetFormats = [RhiFormat.R8G8B8A8_UNorm, RhiFormat.R8G8B8A8_UNorm, RhiFormat.R16G16B16A16_Float],
-                DepthTargetFormat = RhiFormat.D32_Float,
-                CullMode = RhiCullMode.None,
-                DepthMode = RhiDepthMode.ReadWriteLessEqual,
-                BindingModel = RhiBindingModel.Main,
-                VertexEntryPoint = "RsmVS",
-                PixelEntryPoint = "RsmPS",
-                DebugName = "ReflectiveShadowMapPSO"
-            });
+        _rsmPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        {
+            VertexShaderBytecode = rsmVs.Bytecode,
+            PixelShaderBytecode = rsmPs.Bytecode,
+            VertexLayout = vertexLayout,
+            VertexStrideBytes = (uint)Unsafe.SizeOf<AibouVertex>(),
+            ColorTargetFormats = [RhiFormat.R8G8B8A8_UNorm, RhiFormat.R8G8B8A8_UNorm, RhiFormat.R16G16B16A16_Float],
+            DepthTargetFormat = RhiFormat.D32_Float,
+            CullMode = RhiCullMode.None,
+            DepthMode = RhiDepthMode.ReadWriteLessEqual,
+            BindingModel = RhiBindingModel.Main,
+            VertexEntryPoint = "RsmVS",
+            PixelEntryPoint = "RsmPS",
+            DebugName = "ReflectiveShadowMapPSO"
+        });
         if (old__rsmPipeline.IsValid) device.DestroyPipeline(old__rsmPipeline);
     }
 

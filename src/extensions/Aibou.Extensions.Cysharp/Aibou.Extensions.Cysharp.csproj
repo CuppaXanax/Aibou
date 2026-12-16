@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\core\Aibou.GameApplication\Aibou.GameApplication.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Logging" Version="11.0.0" />
+    <PackageReference Include="ZLogger" Version="2.6.2" />
+    <PackageReference Include="ZLinq" Version="1.6.1" />
+  </ItemGroup>
+</Project>

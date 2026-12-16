@@ -36,6 +36,10 @@ public sealed class AssemblyLayeringGuardrailTests
     {
         ["Aibou.Abstractions"] = [],
         ["Aibou.Core"] = ["Aibou.Abstractions"],
+        ["Aibou.ComponentModel"] = [],
+        ["Aibou.GameApplication"] = ["Aibou.Core"],
+        ["Aibou.Extensions.Hosting"] = ["Aibou.GameApplication", "Microsoft.AspNetCore.App"],
+        ["Aibou.Extensions.Cysharp"] = ["Aibou.GameApplication", "Microsoft.Extensions.Logging", "ZLogger", "ZLinq"],
         ["Aibou.Content"] = ["Aibou.Core", "StbImageSharp"],
         ["Aibou.Runtime"] = ["Aibou.Abstractions", "Aibou.Core"],
         ["Aibou.Rhi"] = ["Aibou.Core"],
@@ -195,7 +199,7 @@ public sealed class AssemblyLayeringGuardrailTests
         string sharedSamplesCsproj = Path.Combine(repoRoot, "samples", "Aibou.Samples.Shared", "Aibou.Samples.Shared.csproj");
         if (File.Exists(sharedSamplesCsproj))
         {
-            graph["Aibou.Samples.Shared"] = ParseCsprojDependencies(sharedSamplesCsproj);
+            graph["Aibou.Samples.Shared"] = SampleDependencies(sharedSamplesCsproj);
             HashSet<string> sharedClosure = ComputeClosure(graph, "Aibou.Samples.Shared");
             Assert.DoesNotContain("Aibou.Rhi.D3D12", sharedClosure);
             Assert.DoesNotContain("Aibou.Platform.Windows", sharedClosure);
@@ -207,7 +211,7 @@ public sealed class AssemblyLayeringGuardrailTests
         string webDemoCsproj = Path.Combine(repoRoot, "samples", "Aibou.Samples.WebDemo", "Aibou.Samples.WebDemo.csproj");
         if (File.Exists(webDemoCsproj))
         {
-            graph["Aibou.Samples.WebDemo"] = ParseCsprojDependencies(webDemoCsproj);
+            graph["Aibou.Samples.WebDemo"] = SampleDependencies(webDemoCsproj);
             HashSet<string> webDemoClosure = ComputeClosure(graph, "Aibou.Samples.WebDemo");
             Assert.Contains("Aibou.Rendering", webDemoClosure);
             Assert.DoesNotContain("Aibou.Rhi.D3D12", webDemoClosure);
@@ -323,41 +327,29 @@ public sealed class AssemblyLayeringGuardrailTests
         foreach (string csproj in Directory.EnumerateFiles(srcRoot, "*.csproj", SearchOption.AllDirectories))
         {
             string projectName = Path.GetFileNameWithoutExtension(csproj);
-            graph[projectName] = ParseCsprojDependencies(csproj);
+            graph[projectName] = new HashSet<string>(StringComparer.Ordinal);
 
             string rel = Path.GetRelativePath(srcRoot, csproj);
             string category = rel.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0];
             categories[projectName] = category;
         }
 
+        foreach (string edge in File.ReadLines(Path.Combine(AppContext.BaseDirectory, "Aibou.dependencies")))
+        {
+            string[] pair = edge.Split('|');
+            graph[pair[0]].Add(pair[1]);
+        }
+
         return (graph, categories);
     }
 
-    private static HashSet<string> ParseCsprojDependencies(string csprojPath)
-    {
-        XDocument doc = XDocument.Load(csprojPath);
-        var deps = new HashSet<string>(StringComparer.Ordinal);
-
-        foreach (XElement pr in doc.Descendants("ProjectReference"))
-        {
-            string? inc = pr.Attribute("Include")?.Value;
-            if (!string.IsNullOrWhiteSpace(inc))
-            {
-                deps.Add(Path.GetFileNameWithoutExtension(inc));
-            }
-        }
-
-        foreach (XElement pkg in doc.Descendants("PackageReference"))
-        {
-            string? inc = pkg.Attribute("Include")?.Value;
-            if (!string.IsNullOrWhiteSpace(inc))
-            {
-                deps.Add(inc);
-            }
-        }
-
-        return deps;
-    }
+    private static HashSet<string> SampleDependencies(string path) =>
+        XDocument.Load(path).Descendants()
+            .Where(e => e.Name.LocalName is "ProjectReference" or "PackageReference" && e.Attribute("Include") is not null)
+            .Select(e => e.Name.LocalName == "ProjectReference"
+                ? Path.GetFileNameWithoutExtension(e.Attribute("Include")!.Value)
+                : e.Attribute("Include")!.Value)
+            .ToHashSet(StringComparer.Ordinal);
 
     private static HashSet<string> ComputeClosure(Dictionary<string, HashSet<string>> graph, string start)
     {

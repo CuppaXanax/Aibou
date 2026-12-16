@@ -1,0 +1,27 @@
+#nullable enable
+Aibou.GameApplication.GameApplication
+Aibou.GameApplication.GameApplication.Configuration.get -> Aibou.GameApplication.GameApplicationConfiguration!
+Aibou.GameApplication.GameApplication.Dispose() -> void
+Aibou.GameApplication.GameApplication.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Aibou.GameApplication.GameApplication.Host.get -> Aibou.Core.Hosting.IAibouHost!
+Aibou.GameApplication.GameApplication.Run(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> void
+Aibou.GameApplication.GameApplication.RunFrames(int frameCount) -> void
+Aibou.GameApplication.GameApplication.Start() -> void
+Aibou.GameApplication.GameApplication.Stop() -> void
+Aibou.GameApplication.GameApplicationBuilder
+Aibou.GameApplication.GameApplicationBuilder.AddConfigurationLayer(System.Action<Aibou.GameApplication.GameApplicationConfiguration!>! configure) -> Aibou.GameApplication.GameApplicationBuilder!
+Aibou.GameApplication.GameApplicationBuilder.AddConfigurationLayer(System.Collections.Generic.IReadOnlyDictionary<string!, string?>! values) -> Aibou.GameApplication.GameApplicationBuilder!
+Aibou.GameApplication.GameApplicationBuilder.Args.get -> string![]!
+Aibou.GameApplication.GameApplicationBuilder.Build() -> Aibou.GameApplication.GameApplication!
+Aibou.GameApplication.GameApplicationBuilder.Configure(System.Action<Aibou.GameApplication.GameApplicationConfiguration!>! configure) -> Aibou.GameApplication.GameApplicationBuilder!
+Aibou.GameApplication.GameApplicationBuilder.ConfigureHost(System.Action<Aibou.Core.Hosting.AibouHostBuilder!>! configure) -> Aibou.GameApplication.GameApplicationBuilder!
+Aibou.GameApplication.GameApplicationBuilder.HostBuilder.get -> Aibou.Core.Hosting.AibouHostBuilder!
+Aibou.GameApplication.GameApplicationConfiguration
+Aibou.GameApplication.GameApplicationConfiguration.FixedDeltaTimeSeconds.get -> double
+Aibou.GameApplication.GameApplicationConfiguration.FixedDeltaTimeSeconds.set -> void
+Aibou.GameApplication.GameApplicationConfiguration.GameApplicationConfiguration() -> void
+Aibou.GameApplication.GameApplicationConfiguration.MaxDeltaTimeSeconds.get -> double
+Aibou.GameApplication.GameApplicationConfiguration.MaxDeltaTimeSeconds.set -> void
+Aibou.GameApplication.GameApplicationConfiguration.Name.get -> string!
+Aibou.GameApplication.GameApplicationConfiguration.Name.set -> void
+static Aibou.GameApplication.GameApplicationBuilder.Create(string![]? args = null) -> Aibou.GameApplication.GameApplicationBuilder!

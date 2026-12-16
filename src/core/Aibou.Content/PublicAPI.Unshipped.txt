@@ -304,6 +304,15 @@ Aibou.Content.ContentManager.GetModelVersion(Aibou.Content.AssetHandle<Aibou.Con
 Aibou.Content.ContentManager.GetTextureVersion(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouTexture!> handle) -> uint
 Aibou.Content.ContentManager.Initialize(Aibou.Core.Hosting.IAibouServiceProvider! services) -> void
 Aibou.Content.ContentManager.LoadedModelCount.get -> int
+Aibou.Content.ContentManager.PendingUploadCount.get -> int
+Aibou.Content.ContentManager.DroppedUploadCount.get -> long
+Aibou.Content.ContentManager.RecoveredUploadCount.get -> long
+Aibou.Content.ContentManager.LoadRequestCount.get -> long
+Aibou.Content.ContentManager.SharedLoadCount.get -> long
+Aibou.Content.ContentManager.CancelledLoadWaiterCount.get -> long
+Aibou.Content.ContentManager.FailedLoadCount.get -> long
+Aibou.Content.ContentManager.EvictedAssetCount.get -> long
+Aibou.Content.ContentManager.EvictedBytes.get -> long
 Aibou.Content.ContentManager.LoadMaterialAsync(string! uri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!>>!
 Aibou.Content.ContentManager.LoadModelAsync(string! uri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouModel!>>!
 Aibou.Content.ContentManager.LoadTextureAsync(string! uri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouTexture!>>!
@@ -333,6 +342,14 @@ Aibou.Content.ContentManager.TryGetTexture(Aibou.Content.AssetHandle<Aibou.Conte
 Aibou.Content.ContentSystemOptions
 Aibou.Content.ContentSystemOptions.CacheBudgetBytes.get -> long
 Aibou.Content.ContentSystemOptions.CacheBudgetBytes.set -> void
+Aibou.Content.ContentSystemOptions.MaxConcurrentLoads.get -> int
+Aibou.Content.ContentSystemOptions.MaxConcurrentLoads.set -> void
+Aibou.Content.ContentSystemOptions.MaxAssetBytes.get -> long
+Aibou.Content.ContentSystemOptions.MaxAssetBytes.set -> void
+Aibou.Content.ContentSystemOptions.LoadTimeout.get -> System.TimeSpan
+Aibou.Content.ContentSystemOptions.LoadTimeout.set -> void
+Aibou.Content.ContentSystemOptions.UploadQueueCapacity.get -> int
+Aibou.Content.ContentSystemOptions.UploadQueueCapacity.set -> void
 Aibou.Content.ContentSystemOptions.ContentRoot.get -> string!
 Aibou.Content.ContentSystemOptions.ContentRoot.set -> void
 Aibou.Content.ContentSystemOptions.ContentSystemOptions() -> void
@@ -366,6 +383,15 @@ Aibou.Content.IContentManager.GetMeshVersion(Aibou.Content.AssetHandle<Aibou.Con
 Aibou.Content.IContentManager.GetModelVersion(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouModel!> handle) -> uint
 Aibou.Content.IContentManager.GetTextureVersion(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouTexture!> handle) -> uint
 Aibou.Content.IContentManager.LoadedModelCount.get -> int
+Aibou.Content.IContentManager.PendingUploadCount.get -> int
+Aibou.Content.IContentManager.DroppedUploadCount.get -> long
+Aibou.Content.IContentManager.RecoveredUploadCount.get -> long
+Aibou.Content.IContentManager.LoadRequestCount.get -> long
+Aibou.Content.IContentManager.SharedLoadCount.get -> long
+Aibou.Content.IContentManager.CancelledLoadWaiterCount.get -> long
+Aibou.Content.IContentManager.FailedLoadCount.get -> long
+Aibou.Content.IContentManager.EvictedAssetCount.get -> long
+Aibou.Content.IContentManager.EvictedBytes.get -> long
 Aibou.Content.IContentManager.LoadMaterialAsync(string! uri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!>>!
 Aibou.Content.IContentManager.LoadModelAsync(string! uri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouModel!>>!
 Aibou.Content.IContentManager.LoadTextureAsync(string! uri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouTexture!>>!

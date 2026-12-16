@@ -9,7 +9,7 @@ namespace Aibou.Levels;
 /// <summary>
 /// Hydrates <see cref="LevelEntityDesc.Collider"/> definitions into entity-owned 3D rigid bodies and triangle-mesh colliders.
 /// </summary>
-public sealed class Collider3DFeature : ILevelEntityFeature
+public sealed class Collider3DFeature : IStreamingLevelFeature
 {
     /// <inheritdoc />
     public int Order => 200;
@@ -20,31 +20,37 @@ public sealed class Collider3DFeature : ILevelEntityFeature
     /// <inheritdoc />
     public async ValueTask ApplyAsync(Entity entity, LevelEntityDesc desc, LevelLoadContext context, CancellationToken cancellationToken)
     {
+        var apply = await PrepareAsync(desc, context.ContentManager, cancellationToken).ConfigureAwait(false);
+        apply(entity);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<Action<Entity>> PrepareAsync(LevelEntityDesc desc, IContentManager? content, CancellationToken cancellationToken)
+    {
         LevelColliderDesc? collider = desc.Collider;
-        if (collider is null) return;
+        if (collider is null) return static _ => { };
 
         string kind = collider.Kind?.Trim() ?? "box";
         if (string.Equals(kind, "mesh", StringComparison.OrdinalIgnoreCase))
         {
-            if (context.ContentManager is null)
+            if (content is null)
                 throw new InvalidOperationException("Mesh colliders require an IContentManager in LevelLoader.");
 
             string? meshUri = !string.IsNullOrEmpty(collider.Mesh) ? collider.Mesh : desc.Model;
             AssetHandle<AibouModel> meshModelHandle = default;
             if (!string.IsNullOrEmpty(meshUri))
             {
-                meshModelHandle = await context.ContentManager.LoadModelAsync(meshUri, cancellationToken).ConfigureAwait(false);
+                meshModelHandle = await content.LoadModelAsync(meshUri, cancellationToken).ConfigureAwait(false);
             }
 
-            if (!meshModelHandle.IsValid || !context.ContentManager.TryGetModel(meshModelHandle, out AibouModel? model) || model is null)
-                throw new InvalidOperationException($"Mesh collider on entity '{entity.World.GetName(entity.Id)}' has no valid model geometry.");
+            if (!meshModelHandle.IsValid || !content.TryGetModel(meshModelHandle, out AibouModel? model) || model is null)
+                throw new InvalidOperationException($"Mesh collider on entity '{desc.Id}' has no valid model geometry.");
 
-            ExtractCombinedMeshGeometry(model, context.ContentManager, out Vector3[] vertices, out uint[] indices);
+            ExtractCombinedMeshGeometry(model, content, out Vector3[] vertices, out uint[] indices);
             if (vertices.Length == 0 || indices.Length < 3)
-                throw new InvalidOperationException($"Mesh collider on entity '{entity.World.GetName(entity.Id)}' produced empty triangle geometry.");
+                throw new InvalidOperationException($"Mesh collider on entity '{desc.Id}' produced empty triangle geometry.");
 
-            entity.AddMeshCollider3D(vertices, indices, collider.Friction, collider.Restitution);
-            return;
+            return entity => entity.AddMeshCollider3D(vertices, indices, collider.Friction, collider.Restitution);
         }
 
         ColliderShape3D shape = ParseShape(kind, collider.Extents);
@@ -64,7 +70,7 @@ public sealed class Collider3DFeature : ILevelEntityFeature
             GravityFactor: 1.0f,
             Mass: collider.Mass);
 
-        entity.AddRigidBody3D(in bodyDesc);
+        return entity => entity.AddRigidBody3D(in bodyDesc);
     }
 
     private static ColliderShape3D ParseShape(string kind, Vector3 extents)

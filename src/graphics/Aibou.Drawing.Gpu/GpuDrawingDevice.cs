@@ -28,8 +28,10 @@ public sealed class GpuDrawingDevice : IDrawingDevice
         ArgumentNullException.ThrowIfNull(compiler);
         Device = device;
         _compiler = compiler;
-        int artifactIndex = device.BackendName.Contains("Web", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
-        if (!DrawingShaders.TryGetArtifact(DrawingShaders.Fill, (ShaderLanguage)artifactIndex, out GeneratedShaderArtifact? artifact))
+        ShaderLanguage language = device.ShaderTarget.Language == RhiShaderLanguage.Wgsl
+            ? ShaderLanguage.Wgsl
+            : ShaderLanguage.Hlsl;
+        if (!DrawingShaders.TryGetArtifact(DrawingShaders.Fill, language, out GeneratedShaderArtifact? artifact))
             throw new InvalidOperationException("The generated drawing shader artifact is unavailable.");
         _vertexBytecode = compiler.Compile(new ShaderCompileRequest(
             "AibouDrawingFillVS", artifact!.Source, "FillVS", ShaderStage.Vertex)).Bytecode;

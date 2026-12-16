@@ -516,4 +516,47 @@ public sealed partial class LevelStreamingAndPrefabTests
             streamer.Update(focal);
         });
     }
+
+    [Fact]
+    public async Task LevelStreamer_FrameBoundaryCommitsWithoutExplicitFlush()
+    {
+        var provider = new MemoryContentProvider();
+        provider.Add("cells/frame.aiboulvl", LevelLoader.Serialize(new LevelDocument
+        {
+            Name = "Frame",
+            Entities = [new LevelEntityDesc { Id = "frame_entity" }]
+        }));
+
+        using var world = new EntityWorld(maxEntities: 16);
+        using var streamer = new LevelStreamer(world, new LevelLoader(provider), new LevelStreamingManifest
+        {
+            CellSize = 1f,
+            LoadRadius = 10f,
+            UnloadRadius = 20f,
+            Cells = [new LevelCellDescriptor
+            {
+                Coord = new LevelCellCoord(0, 0),
+                LevelUri = "cells/frame.aiboulvl"
+            }]
+        });
+
+        streamer.Update(Vector3.Zero);
+        Assert.Equal(LevelCellState.Loading, streamer.GetCellState(new LevelCellCoord(0, 0)));
+
+        await world.WaitForCommandAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(0, world.EntityCount);
+        streamer.Update(new Vector3(100, 0, 0));
+        await streamer.FlushPendingLoadsAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(0, world.EntityCount);
+        Assert.Equal(0, streamer.LoadingCellCount);
+
+        streamer.Update(Vector3.Zero);
+        await world.WaitForCommandAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(0, world.EntityCount);
+        world.BeginFrame(1f / 60f);
+        world.EndFrame(1f / 60f);
+
+        Assert.Equal(LevelCellState.Loaded, streamer.GetCellState(new LevelCellCoord(0, 0)));
+        Assert.Equal(1, streamer.LoadedCellCount);
+    }
 }

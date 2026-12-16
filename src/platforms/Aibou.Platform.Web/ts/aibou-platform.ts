@@ -23,7 +23,7 @@ interface DotnetGlobal {
     getDotnetRuntime?: (index: number) => DotnetRuntime | null;
 }
 
-const armedCanvases = new Map<string, { mode: number; callbacks: PlatformCallbacks }>();
+const armedCanvases = new Map<string, { mode: number; callbacks: PlatformCallbacks; listeners: AbortController }>();
 let cachedInterop: PlatformInterop | null = null;
 
 async function resolveInterop() {
@@ -57,15 +57,17 @@ export function attachPlatformCanvas(canvas: HTMLCanvasElement, callbacks: Platf
     if (!canvas || armedCanvases.has(canvas.id)) return;
     const state = {
         mode: 0,
+        listeners: new AbortController(),
         callbacks: callbacks || {}
     };
+    const options = { signal: state.listeners.signal };
     armedCanvases.set(canvas.id, state);
 
     canvas.addEventListener('pointerdown', () => {
         if (state.mode === 2 && document.pointerLockElement !== canvas) {
             requestLockWithFallback(canvas);
         }
-    });
+    }, options);
 
     canvas.addEventListener('pointermove', (e: PointerEvent) => {
         if (state.callbacks.onPointerMove) {
@@ -73,7 +75,7 @@ export function attachPlatformCanvas(canvas: HTMLCanvasElement, callbacks: Platf
         } else if (cachedInterop) {
             cachedInterop.OnPointerMove(e.clientX, e.clientY, e.movementX || 0, e.movementY || 0);
         }
-    });
+    }, options);
 
     document.addEventListener('pointerlockchange', () => {
         const locked = document.pointerLockElement === canvas;
@@ -82,7 +84,7 @@ export function attachPlatformCanvas(canvas: HTMLCanvasElement, callbacks: Platf
         } else if (cachedInterop) {
             cachedInterop.OnPointerLockChanged(locked);
         }
-    });
+    }, options);
 
     window.addEventListener('focus', () => {
         if (state.callbacks.onFocusChanged) {
@@ -90,7 +92,7 @@ export function attachPlatformCanvas(canvas: HTMLCanvasElement, callbacks: Platf
         } else if (cachedInterop) {
             cachedInterop.OnFocusChanged(true);
         }
-    });
+    }, options);
 
     window.addEventListener('blur', () => {
         if (state.callbacks.onFocusChanged) {
@@ -98,15 +100,20 @@ export function attachPlatformCanvas(canvas: HTMLCanvasElement, callbacks: Platf
         } else if (cachedInterop) {
             cachedInterop.OnFocusChanged(false);
         }
-    });
+    }, options);
+}
+
+export function detach(canvasElementId: string) {
+    armedCanvases.get(canvasElementId)?.listeners.abort();
+    armedCanvases.delete(canvasElementId);
+    if (document.pointerLockElement?.id === canvasElementId) document.exitPointerLock();
 }
 
 export function attach(canvasElementId: string) {
     resolveInterop();
     const canvas = document.getElementById(canvasElementId);
-    if (canvas instanceof HTMLCanvasElement) {
-        attachPlatformCanvas(canvas, {});
-    }
+    if (!(canvas instanceof HTMLCanvasElement)) throw new Error(`Canvas '${canvasElementId}' not found.`);
+    attachPlatformCanvas(canvas, {});
 }
 
 export function setCursorMode(canvasElementId: string, cursorMode: number) {

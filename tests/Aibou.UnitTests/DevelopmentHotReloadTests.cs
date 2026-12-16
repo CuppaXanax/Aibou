@@ -16,6 +16,23 @@ namespace Aibou.UnitTests;
 public sealed class DevelopmentHotReloadTests
 {
     [Fact]
+    public void DevelopmentHotReloadOptions_RejectInvalidValuesBeforeRegistration()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DevelopmentHotReloadOptions
+        {
+            DebounceWindow = TimeSpan.Zero
+        }.Validate());
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DevelopmentHotReloadOptions
+        {
+            RemoteReconnectDelay = TimeSpan.Zero
+        }.Validate());
+        Assert.Throws<ArgumentException>(() => new DevelopmentHotReloadOptions
+        {
+            RemoteEndpoint = new Uri("http://localhost:5179/")
+        }.Validate());
+    }
+
+    [Fact]
     public async Task FileSystemChangeSource_DebouncesBurstAndTempRename_IntoSingleAssetChange()
     {
         string tempRoot = Path.Combine(Path.GetTempPath(), "aibou-fs-reload-" + Guid.NewGuid().ToString("N"));

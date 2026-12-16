@@ -15,21 +15,6 @@ namespace Aibou.Rendering.Shaders;
 /// </summary>
 public static class BuiltInShaders
 {
-    private static IShaderGraphEmitter? s_hlslEmitter;
-    private static IShaderGraphEmitter? s_wgslEmitter;
-
-    /// <summary>
-    /// Configures the emitter used to compile built-in graph surfaces for the active backend.
-    /// </summary>
-    /// <param name="emitter">The active backend's graph emitter.</param>
-    public static void ConfigureGraphEmitter(IShaderGraphEmitter emitter)
-    {
-        ArgumentNullException.ThrowIfNull(emitter);
-        if (emitter.Language == ShaderTargetLanguage.Hlsl) s_hlslEmitter = emitter;
-        else if (emitter.Language == ShaderTargetLanguage.Wgsl) s_wgslEmitter = emitter;
-        else throw new ArgumentOutOfRangeException(nameof(emitter));
-    }
-
     /// <summary>
     /// Selects the shader source expected by the active graphics backend.
     /// </summary>
@@ -38,7 +23,11 @@ public static class BuiltInShaders
     /// <param name="wgsl">The WGSL shader source.</param>
     /// <returns>The source for the active graphics device.</returns>
     public static string SelectSource(IRhiDevice device, string hlsl, string wgsl) =>
-        string.Equals(device.BackendName, "WebGPU", StringComparison.OrdinalIgnoreCase) ? wgsl : hlsl;
+        device.ShaderTarget.IsWgsl ? wgsl : hlsl;
+
+    /// <summary>Selects a source while evaluating only the active target's value.</summary>
+    public static string SelectSource(IRhiDevice device, string hlsl, Func<string> wgsl) =>
+        device.ShaderTarget.IsWgsl ? wgsl() : hlsl;
 
     /// <summary>
     /// Logical shader source path for the built-in full-screen lighting HLSL pass.
@@ -64,36 +53,6 @@ public static class BuiltInShaders
     /// Logical shader source path for the built-in integer upscale HLSL pass.
     /// </summary>
     public const string IntegerUpscaleHlslPath = "Hlsl/Passes/IntegerUpscale.hlsl";
-
-    private static readonly Lazy<string> LazyMainSceneHlsl = new(() => FlattenStandardPass("Hlsl/Passes/ForwardMain.hlsl", wgsl: false));
-
-    private static readonly Lazy<string> LazyMainSceneWgsl = new(() => FlattenStandardPass("Wgsl/Passes/ForwardMain.wgsl", wgsl: true));
-
-    private static readonly Lazy<string> LazyShadowCasterWgsl = new(() => FlattenStandardPass("Wgsl/Passes/ShadowCaster.wgsl", wgsl: true));
-
-    private static readonly Lazy<string> LazyRsmCasterWgsl = new(() => FlattenStandardPass("Wgsl/Passes/RsmCaster.wgsl", wgsl: true));
-
-    /// <summary>
-    /// Gets the lazily flattened HLSL source for the default forward main scene shader.
-    /// </summary>
-    public static string MainSceneHlsl => LazyMainSceneHlsl.Value;
-
-    /// <summary>
-    /// Gets the lazily flattened WGSL source for the default forward main scene shader (entry points <c>MainVS</c> and
-    /// <c>MainPS</c>).
-    /// </summary>
-    public static string MainSceneWgsl => LazyMainSceneWgsl.Value;
-
-    /// <summary>
-    /// Gets the lazily flattened WGSL source for the default shadow caster shader (entry point <c>ShadowVS</c>).
-    /// </summary>
-    public static string ShadowCasterWgsl => LazyShadowCasterWgsl.Value;
-
-    /// <summary>
-    /// Gets the lazily flattened WGSL source for the default reflective shadow map caster shader (entry points
-    /// <c>RsmVS</c> and <c>RsmPS</c>).
-    /// </summary>
-    public static string RsmCasterWgsl => LazyRsmCasterWgsl.Value;
 
     /// <summary>
     /// Gets the HLSL source for full-screen lighting, sky, IBL, GTAO, and probe GI passes.
@@ -145,21 +104,6 @@ public static class BuiltInShaders
     /// </summary>
     public static string IntegerUpscaleWgsl => BuiltIn.IntegerUpscaleShader.Wgsl;
 
-    private static string FlattenStandardPass(string passPath, bool wgsl)
-    {
-        var surfaces = new InMemoryShaderSourceProvider();
-        string surfacePath = ShaderLibrary.GetGeneratedSurfacePath(ShaderLibrary.StandardTemplateName, wgsl);
-        IShaderGraphEmitter emitter = (wgsl ? s_wgslEmitter : s_hlslEmitter)
-            ?? throw new InvalidOperationException("The active backend must configure its graph emitter before using built-in graph shaders.");
-        ShaderGraphCompilation compilation = ShaderGraphCompiler.Compile(BuiltInShaderGraphs.StandardPbr(), emitter);
-        surfaces.SetSource(surfacePath, wgsl ? compilation.Wgsl : compilation.Hlsl);
-        var provider = new CompositeShaderSourceProvider(surfaces, new GeneratedShaderSourceProvider());
-        var preprocessor = new ShaderPreprocessor(provider);
-        var virtualIncludes = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["AibouSurface"] = surfacePath
-        };
-        IReadOnlySet<string>? defines = wgsl ? new HashSet<string>(StringComparer.Ordinal) { "AIBOU_WEBGPU" } : null;
-        return preprocessor.Preprocess(passPath, defines, virtualIncludes, emitLineDirectives: !wgsl);
-    }
+    /// <summary>Creates host-local flattened sources for the built-in graph-backed passes.</summary>
+    public static BuiltInShaderSources CreateSources(IShaderGraphEmitter emitter) => new(emitter);
 }

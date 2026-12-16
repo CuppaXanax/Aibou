@@ -35,6 +35,7 @@ public sealed class ShaderVariantCache
     private readonly ShaderPreprocessor _preprocessor;
     private readonly IShaderSourceProvider _sourceProvider;
     private readonly Func<ushort, ShaderAsset?> _assetLookup;
+    private readonly RhiShaderTarget _target;
     private readonly bool _useWgsl;
     private readonly Dictionary<ShaderVariantKey, byte[]> _cache = new();
     private readonly HashSet<string> _warnedMissingWgslSurfaces = new(StringComparer.OrdinalIgnoreCase);
@@ -52,13 +53,14 @@ public sealed class ShaderVariantCache
         ShaderPreprocessor preprocessor,
         IShaderSourceProvider sourceProvider,
         Func<ushort, ShaderAsset?> assetLookup,
-        bool useWgsl)
+        RhiShaderTarget target)
     {
         _compiler = compiler ?? throw new ArgumentNullException(nameof(compiler));
         _preprocessor = preprocessor ?? throw new ArgumentNullException(nameof(preprocessor));
         _sourceProvider = sourceProvider ?? throw new ArgumentNullException(nameof(sourceProvider));
         _assetLookup = assetLookup ?? throw new ArgumentNullException(nameof(assetLookup));
-        _useWgsl = useWgsl;
+        _target = target;
+        _useWgsl = target.IsWgsl;
     }
 
     /// <summary>
@@ -114,7 +116,7 @@ public sealed class ShaderVariantCache
 
     private ShaderCompileRequest Prepare(ShaderAsset asset, ShaderPassSource pass, ShaderVariantKey key, string entryPoint)
     {
-        var defineSet = BuildDefineSet(key.Permutation, _useWgsl);
+        var defineSet = BuildDefineSet(key.Permutation, _target);
 
         if (_useWgsl)
         {
@@ -225,6 +227,10 @@ public sealed class ShaderVariantCache
         set.Add(ShadingModelDefineNames[sm]);
         return set;
     }
+
+    /// <summary>Builds the preprocessor defines for a typed RHI shader target.</summary>
+    public static HashSet<string> BuildDefineSet(in ShaderPermutationKey permutation, RhiShaderTarget target) =>
+        BuildDefineSet(permutation, target.IsWgsl);
 
     private string ResolveWgslSurfacePath(ShaderAsset asset)
     {

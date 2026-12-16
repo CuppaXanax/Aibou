@@ -1,0 +1,28 @@
+#nullable enable
+Aibou.ComponentModel.ComponentAttribute
+Aibou.ComponentModel.ComponentAttribute.ComponentAttribute() -> void
+Aibou.ComponentModel.ComponentAttribute.Name.get -> string?
+Aibou.ComponentModel.ComponentAttribute.Name.set -> void
+Aibou.ComponentModel.ComponentAttribute.Version.get -> int
+Aibou.ComponentModel.ComponentAttribute.Version.set -> void
+Aibou.ComponentModel.ComponentFieldAttribute
+Aibou.ComponentModel.ComponentFieldAttribute.ComponentFieldAttribute() -> void
+Aibou.ComponentModel.ComponentFieldAttribute.Name.get -> string?
+Aibou.ComponentModel.ComponentFieldAttribute.Name.set -> void
+Aibou.ComponentModel.ComponentFieldAttribute.Order.get -> int
+Aibou.ComponentModel.ComponentFieldAttribute.Order.set -> void
+Aibou.ComponentModel.ComponentFieldAttribute.Transient.get -> bool
+Aibou.ComponentModel.ComponentFieldAttribute.Transient.set -> void
+Aibou.ComponentModel.ComponentFieldMetadata
+Aibou.ComponentModel.ComponentFieldMetadata.ComponentFieldMetadata() -> void
+Aibou.ComponentModel.ComponentFieldMetadata.ComponentFieldMetadata(string! name, string! typeName, int order, bool isTransient) -> void
+Aibou.ComponentModel.ComponentFieldMetadata.IsTransient.get -> bool
+Aibou.ComponentModel.ComponentFieldMetadata.Name.get -> string!
+Aibou.ComponentModel.ComponentFieldMetadata.Order.get -> int
+Aibou.ComponentModel.ComponentFieldMetadata.TypeName.get -> string!
+Aibou.ComponentModel.ComponentMetadata
+Aibou.ComponentModel.ComponentMetadata.ComponentMetadata(string! typeName, string! name, int version, System.ReadOnlyMemory<Aibou.ComponentModel.ComponentFieldMetadata> fields) -> void
+Aibou.ComponentModel.ComponentMetadata.Fields.get -> System.ReadOnlyMemory<Aibou.ComponentModel.ComponentFieldMetadata>
+Aibou.ComponentModel.ComponentMetadata.Name.get -> string!
+Aibou.ComponentModel.ComponentMetadata.TypeName.get -> string!
+Aibou.ComponentModel.ComponentMetadata.Version.get -> int
