@@ -26,7 +26,10 @@ public sealed class GameApplication : IDisposable, IAsyncDisposable
     public void Start()
     {
         if (_started)
+        {
+            _host.Start();
             return;
+        }
         using Activity? activity = EngineDiagnostics.ActivitySource.StartActivity("Aibou.Application.Startup");
         activity?.SetTag("aibou.application.name", _configuration.Name);
         try

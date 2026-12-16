@@ -15,8 +15,10 @@ Aibou.GameApplication.GameApplicationBuilder.AddConfigurationLayer(Aibou.GameApp
 Aibou.GameApplication.GameApplicationBuilder.AddConfigurationLayer(Aibou.GameApplication.GameApplicationConfigurationLayer layer, System.Collections.Generic.IReadOnlyDictionary<string!, string?>! values) -> Aibou.GameApplication.GameApplicationBuilder!
 Aibou.GameApplication.GameApplicationBuilder.Args.get -> string![]!
 Aibou.GameApplication.GameApplicationBuilder.Build() -> Aibou.GameApplication.GameApplication!
+Aibou.GameApplication.GameApplicationBuilder.Build(Aibou.GameApplication.GameApplicationConfiguration! effectiveConfiguration) -> Aibou.GameApplication.GameApplication!
 Aibou.GameApplication.GameApplicationBuilder.Configure(System.Action<Aibou.GameApplication.GameApplicationConfiguration!>! configure) -> Aibou.GameApplication.GameApplicationBuilder!
 Aibou.GameApplication.GameApplicationBuilder.ConfigureHost(System.Action<Aibou.Core.Hosting.AibouHostBuilder!>! configure) -> Aibou.GameApplication.GameApplicationBuilder!
+Aibou.GameApplication.GameApplicationBuilder.GetConfigurationSnapshot() -> Aibou.GameApplication.GameApplicationConfiguration!
 Aibou.GameApplication.GameApplicationBuilder.HostBuilder.get -> Aibou.Core.Hosting.AibouHostBuilder!
 Aibou.GameApplication.GameApplicationConfiguration
 Aibou.GameApplication.GameApplicationConfiguration.FixedDeltaTimeSeconds.get -> double

@@ -14,33 +14,42 @@ public static class AibouHostingExtensions
     /// Registers an Aibou game application as a hosted service. Generic-host configuration is
     /// applied after the supplied application layers, so deployment settings win by default.
     /// The validated host snapshot is also available as <see cref="IOptions{TOptions}"/> for
-    /// <see cref="GameApplicationConfiguration"/>.
+    /// <see cref="GameApplicationConfiguration"/>. Additional options configuration participates
+    /// in normal dependency-injection registration order.
     /// </summary>
     public static IHostApplicationBuilder AddAibouGameApplication(
         this IHostApplicationBuilder builder,
         Action<GameApplicationBuilder>? configure = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
+        var applicationBuilder = GameApplicationBuilder.Create();
+        configure?.Invoke(applicationBuilder);
+        GameApplicationConfiguration applicationConfiguration =
+            applicationBuilder.GetConfigurationSnapshot();
         IConfiguration configuration = builder.Configuration;
+
+        var baseline = new ConfigureNamedOptions<GameApplicationConfiguration>(
+            Options.DefaultName,
+            options => Copy(applicationConfiguration, options));
+        int configureIndex = 0;
+        while (configureIndex < builder.Services.Count &&
+            builder.Services[configureIndex].ServiceType != typeof(IConfigureOptions<GameApplicationConfiguration>))
+            configureIndex++;
+        builder.Services.Insert(
+            configureIndex,
+            ServiceDescriptor.Singleton<IConfigureOptions<GameApplicationConfiguration>>(baseline));
+
         builder.Services.AddOptions<GameApplicationConfiguration>()
             .Configure(options => ApplyConfiguration(options, configuration))
             .Validate(IsValid, "The effective Aibou application configuration is invalid.")
             .ValidateOnStart();
 
-        builder.Services.AddOptions<AibouHostingOptions>()
-            .Configure(options => ApplyConfiguration(options, configuration));
-
         builder.Services.AddSingleton(sp =>
         {
-            var application = GameApplicationBuilder.Create();
-            configure?.Invoke(application);
-            AibouHostingOptions options =
-                sp.GetRequiredService<IOptions<AibouHostingOptions>>().Value;
-            application.AddConfigurationLayer(
-                GameApplicationConfigurationLayer.CommandLine,
-                target => Copy(options, target));
-            application.HostBuilder.AddSingleton(sp.GetRequiredService<ILoggerFactory>());
-            return application.Build();
+            GameApplicationConfiguration options =
+                sp.GetRequiredService<IOptions<GameApplicationConfiguration>>().Value;
+            applicationBuilder.HostBuilder.AddSingleton(sp.GetRequiredService<ILoggerFactory>());
+            return applicationBuilder.Build(options);
         });
         builder.Services.AddHostedService(sp => new AibouGameApplicationHostedService(
             sp.GetRequiredService<GameApplication.GameApplication>(),
@@ -49,7 +58,7 @@ public static class AibouHostingExtensions
         return builder;
     }
 
-    private static void ApplyConfiguration(AibouHostingOptions options, IConfiguration configuration)
+    private static void ApplyConfiguration(GameApplicationConfiguration options, IConfiguration configuration)
     {
         IConfigurationSection root = configuration.GetSection("Aibou");
         foreach (GameApplicationConfigurationLayer layer in Enum.GetValues<GameApplicationConfigurationLayer>())
@@ -64,21 +73,14 @@ public static class AibouHostingExtensions
         }
     }
 
-    private static void ApplyConfiguration(GameApplicationConfiguration options, IConfiguration configuration)
-    {
-        var overrides = new AibouHostingOptions();
-        ApplyConfiguration(overrides, configuration);
-        Copy(overrides, options);
-    }
-
-    private static void ApplySection(AibouHostingOptions options, IConfigurationSection section)
+    private static void ApplySection(GameApplicationConfiguration options, IConfigurationSection section)
     {
         foreach (IConfigurationSection setting in section.GetChildren())
             if (setting.Value is not null)
                 ApplySetting(options, setting.Key, setting.Value);
     }
 
-    private static void ApplySetting(AibouHostingOptions options, string key, string value)
+    private static void ApplySetting(GameApplicationConfiguration options, string key, string value)
     {
         if (key.Equals(nameof(GameApplicationConfiguration.Name), StringComparison.OrdinalIgnoreCase))
             options.Name = value;
@@ -101,10 +103,10 @@ public static class AibouHostingExtensions
         }
     }
 
-    private static void Copy(AibouHostingOptions source, GameApplicationConfiguration target)
+    private static void Copy(GameApplicationConfiguration source, GameApplicationConfiguration target)
     {
-        if (source.Name is not null) target.Name = source.Name;
-        if (source.FixedDeltaTimeSeconds is double fixedDelta) target.FixedDeltaTimeSeconds = fixedDelta;
-        if (source.MaxDeltaTimeSeconds is double maxDelta) target.MaxDeltaTimeSeconds = maxDelta;
+        target.Name = source.Name;
+        target.FixedDeltaTimeSeconds = source.FixedDeltaTimeSeconds;
+        target.MaxDeltaTimeSeconds = source.MaxDeltaTimeSeconds;
     }
 }

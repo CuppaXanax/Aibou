@@ -80,15 +80,34 @@ public sealed class GameApplicationTests
         builder.Configuration["Aibou:Development:Name"] = "development";
         builder.Configuration["Aibou:Player:Name"] = "player";
         builder.Configuration["Aibou:CommandLine:Name"] = "command-line";
+        builder.Configuration["Aibou:MaxDeltaTimeSeconds"] = "0.01";
+        int configureCalls = 0;
+        int layerCalls = 0;
         builder.AddAibouGameApplication(game =>
-            game.AddConfigurationLayer(GameApplicationConfigurationLayer.Game, o => o.Name = "game-code"));
+        {
+            configureCalls++;
+            game.AddConfigurationLayer(GameApplicationConfigurationLayer.Game, o =>
+            {
+                layerCalls++;
+                o.Name = "game-code";
+                o.FixedDeltaTimeSeconds = 0.005;
+            });
+        });
 
         using var host = builder.Build();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         await host.StartAsync(timeout.Token);
-        Assert.Equal("command-line", host.Services.GetRequiredService<GameApplication>().Configuration.Name);
-        Assert.Equal("command-line",
-            host.Services.GetRequiredService<IOptions<GameApplicationConfiguration>>().Value.Name);
+        GameApplication app = host.Services.GetRequiredService<GameApplication>();
+        GameApplicationConfiguration options =
+            host.Services.GetRequiredService<IOptions<GameApplicationConfiguration>>().Value;
+        Assert.Equal(1, configureCalls);
+        Assert.Equal(1, layerCalls);
+        Assert.Equal("command-line", app.Configuration.Name);
+        Assert.Equal(app.Configuration.Name, options.Name);
+        Assert.Equal(0.005, app.Configuration.FixedDeltaTimeSeconds);
+        Assert.Equal(app.Configuration.FixedDeltaTimeSeconds, options.FixedDeltaTimeSeconds);
+        Assert.Equal(0.01, app.Configuration.MaxDeltaTimeSeconds);
+        Assert.Equal(app.Configuration.MaxDeltaTimeSeconds, options.MaxDeltaTimeSeconds);
         await host.StopAsync(timeout.Token);
 
         var invalidBuilder = Host.CreateEmptyApplicationBuilder(null);
@@ -97,6 +116,48 @@ public sealed class GameApplicationTests
         invalidBuilder.AddAibouGameApplication();
         using var invalidHost = invalidBuilder.Build();
         await Assert.ThrowsAsync<OptionsValidationException>(() => invalidHost.StartAsync());
+    }
+
+    [Fact]
+    public void Options_customization_is_applied_to_the_same_application_snapshot()
+    {
+        int configurationCalls = 0;
+        var builder = Host.CreateEmptyApplicationBuilder(null);
+        builder.Services.Configure<GameApplicationConfiguration>(options => options.Name = "options custom");
+        builder.AddAibouGameApplication(game =>
+            game.AddConfigurationLayer(o =>
+            {
+                configurationCalls++;
+                o.FixedDeltaTimeSeconds = 0.005;
+            }));
+        builder.Services.Configure<GameApplicationConfiguration>(options => options.MaxDeltaTimeSeconds = 0.02);
+
+        using var host = builder.Build();
+        GameApplication app = host.Services.GetRequiredService<GameApplication>();
+        GameApplicationConfiguration options =
+            host.Services.GetRequiredService<IOptions<GameApplicationConfiguration>>().Value;
+
+        Assert.Equal(1, configurationCalls);
+        Assert.Equal("options custom", app.Configuration.Name);
+        Assert.Equal(app.Configuration.Name, options.Name);
+        Assert.Equal(app.Configuration.FixedDeltaTimeSeconds, options.FixedDeltaTimeSeconds);
+        Assert.Equal(0.02, app.Configuration.MaxDeltaTimeSeconds);
+        Assert.Equal(app.Configuration.MaxDeltaTimeSeconds, options.MaxDeltaTimeSeconds);
+    }
+
+    [Fact]
+    public void Start_checks_host_lifecycle_after_direct_stop_and_disposal()
+    {
+        using var stopped = GameApplicationBuilder.Create().Build();
+        stopped.Start();
+        stopped.Host.Stop();
+        Assert.Throws<InvalidOperationException>(stopped.Start);
+        stopped.Dispose();
+
+        using var disposed = GameApplicationBuilder.Create().Build();
+        disposed.Start();
+        disposed.Dispose();
+        Assert.Throws<ObjectDisposedException>(disposed.Start);
     }
 
     [Fact]

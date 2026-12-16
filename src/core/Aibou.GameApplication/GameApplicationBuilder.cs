@@ -11,6 +11,7 @@ public sealed class GameApplicationBuilder
         Enumerable.Range(0, Enum.GetValues<GameApplicationConfigurationLayer>().Length)
             .Select(static _ => new List<Action<GameApplicationConfiguration>>())
             .ToArray();
+    private GameApplicationConfiguration? _configurationSnapshot;
 
     private GameApplicationBuilder(string[] args)
     {
@@ -36,6 +37,7 @@ public sealed class GameApplicationBuilder
         Action<GameApplicationConfiguration> configure)
     {
         ArgumentNullException.ThrowIfNull(configure);
+        EnsureConfigurationNotFrozen();
         if (!Enum.IsDefined(layer))
             throw new ArgumentOutOfRangeException(nameof(layer));
         _layers[(int)layer].Add(configure);
@@ -81,9 +83,16 @@ public sealed class GameApplicationBuilder
         return this;
     }
 
-    /// <summary>Builds the application and validates its effective configuration.</summary>
-    public GameApplication Build()
+    /// <summary>
+    /// Gets a snapshot of the configured values. Validation occurs when the final configuration is
+    /// built, after any higher-precedence integrations have applied their settings. Configuration
+    /// delegates are evaluated once; further configuration layers cannot be added after this call.
+    /// </summary>
+    public GameApplicationConfiguration GetConfigurationSnapshot()
     {
+        if (_configurationSnapshot is not null)
+            return _configurationSnapshot.Clone();
+
         var configuration = new GameApplicationConfiguration();
         foreach (List<Action<GameApplicationConfiguration>> layer in _layers)
             foreach (Action<GameApplicationConfiguration> configure in layer)
@@ -95,13 +104,34 @@ public sealed class GameApplicationBuilder
             if (separator < 0) throw new FormatException("Expected --Aibou:Key=value.");
             Apply(configuration, arg[8..separator], arg[(separator + 1)..]);
         }
-        configuration.Validate();
-        var snapshot = configuration.Clone();
+        _configurationSnapshot = configuration.Clone();
+        return _configurationSnapshot.Clone();
+    }
+
+    /// <summary>Builds the application using this builder's effective configuration.</summary>
+    public GameApplication Build() => Build(GetConfigurationSnapshot());
+
+    /// <summary>
+    /// Builds the application using a previously finalized configuration, for integrations that
+    /// apply additional configuration providers before constructing the host.
+    /// </summary>
+    public GameApplication Build(GameApplicationConfiguration effectiveConfiguration)
+    {
+        ArgumentNullException.ThrowIfNull(effectiveConfiguration);
+        effectiveConfiguration.Validate();
+        var snapshot = effectiveConfiguration.Clone();
+        _configurationSnapshot = snapshot.Clone();
         HostBuilder.TryAddSingleton(_ => new SimulationClock
         {
             FixedDeltaTime = (float)snapshot.FixedDeltaTimeSeconds,
             MaxDeltaTime = (float)snapshot.MaxDeltaTimeSeconds
         });
         return new GameApplication(snapshot, HostBuilder.Build());
+    }
+
+    private void EnsureConfigurationNotFrozen()
+    {
+        if (_configurationSnapshot is not null)
+            throw new InvalidOperationException("Configuration layers cannot be added after the effective snapshot is created.");
     }
 }
