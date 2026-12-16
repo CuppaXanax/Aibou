@@ -199,6 +199,25 @@ Aibou.Input.InputProfileDocument.InputProfileDocument() -> void
 Aibou.Input.InputProfileDocument.Version.get -> int
 Aibou.Input.InputProfileDocument.Version.set -> void
 Aibou.Input.InputProfileSerializer
+Aibou.Input.InputRecording
+Aibou.Input.InputRecording.CaptureFrame(Aibou.Platform.IInputState! source) -> void
+Aibou.Input.InputRecording.CreatePlayer() -> Aibou.Input.InputRecordingPlayer!
+Aibou.Input.InputRecording.FrameCount.get -> int
+Aibou.Input.InputRecording.InputRecording() -> void
+Aibou.Input.InputRecordingPlayer
+Aibou.Input.InputRecordingPlayer.CurrentFrameIndex.get -> int
+Aibou.Input.InputRecordingPlayer.GetGamepad(int controllerIndex = 0) -> Aibou.Platform.GamepadState
+Aibou.Input.InputRecordingPlayer.IsKeyDown(Aibou.Platform.KeyCode key) -> bool
+Aibou.Input.InputRecordingPlayer.IsMouseButtonDown(Aibou.Platform.MouseButton button) -> bool
+Aibou.Input.InputRecordingPlayer.MouseDelta.get -> System.Numerics.Vector2
+Aibou.Input.InputRecordingPlayer.MousePosition.get -> System.Numerics.Vector2
+Aibou.Input.InputRecordingPlayer.MoveNext() -> bool
+Aibou.Input.InputRecordingPlayer.Reset() -> void
+Aibou.Input.InputRecordingPlayer.ScrollWheelDelta.get -> float
+Aibou.Input.InputRecordingPlayer.WasKeyPressed(Aibou.Platform.KeyCode key) -> bool
+Aibou.Input.InputRecordingPlayer.WasKeyReleased(Aibou.Platform.KeyCode key) -> bool
+Aibou.Input.InputRecordingPlayer.WasMouseButtonPressed(Aibou.Platform.MouseButton button) -> bool
+Aibou.Input.InputRecordingPlayer.WasMouseButtonReleased(Aibou.Platform.MouseButton button) -> bool
 Aibou.Input.SimulatedInputState
 Aibou.Input.SimulatedInputState.Clear() -> void
 Aibou.Input.SimulatedInputState.GetGamepad(int controllerIndex = 0) -> Aibou.Platform.GamepadState

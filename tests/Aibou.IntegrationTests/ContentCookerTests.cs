@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Text.Json;
 using Aibou.Audio;
 using Aibou.Content.Importers;
 using Aibou.Content.Pak;
@@ -77,5 +79,83 @@ public sealed class ContentCookerTests : IDisposable
         File.WriteAllText(Pak, "user data");
         await Assert.ThrowsAsync<IOException>(() => ContentCooker.BuildAsync(Source, Output));
         Assert.Equal("user data", File.ReadAllText(Pak));
+    }
+
+    [Fact]
+    public async Task BuildEmitsActivitySpansForCookAndAssetCacheResults()
+    {
+        var activities = new List<Activity>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == "Aibou.Core",
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = activities.Add
+        };
+        ActivitySource.AddActivityListener(listener);
+
+        File.WriteAllBytes(Path.Combine(Source, "tone.wav"), Wav16PcmDecoder.CreateSilentWav());
+        Assert.Equal((1, 0), await ContentCooker.BuildAsync(Source, Output));
+        Assert.Equal((0, 1), await ContentCooker.BuildAsync(Source, Output));
+
+        Activity[] roots = activities.Where(activity => activity.OperationName == "Aibou.ContentCook").ToArray();
+        Activity[] assets = activities.Where(activity => activity.OperationName == "Aibou.ContentCook.Asset").ToArray();
+        Assert.Equal(2, roots.Length);
+        Assert.Equal(2, assets.Length);
+        Assert.Equal("tone.wav", assets[0].GetTagItem("aibou.cooker.source"));
+        Assert.Equal(false, assets[0].GetTagItem("aibou.cooker.cache_hit"));
+        Assert.Equal(true, assets[1].GetTagItem("aibou.cooker.cache_hit"));
+        Assert.Equal(1, roots[0].GetTagItem("aibou.cooker.assets_cooked"));
+        Assert.Equal(1, roots[1].GetTagItem("aibou.cooker.assets_reused"));
+    }
+
+    [Fact]
+    public async Task BuildStopsActivityWhenPathValidationThrows()
+    {
+        var stopped = new List<Activity>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == "Aibou.Core",
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = stopped.Add
+        };
+        ActivitySource.AddActivityListener(listener);
+
+        await Assert.ThrowsAsync<ArgumentNullException>(() => ContentCooker.BuildAsync(null!, Output));
+
+        Assert.Contains(stopped, activity => activity.OperationName == "Aibou.ContentCook");
+    }
+
+    [Fact]
+    public async Task ManifestRecordsDeterministicLevelAndPrefabDependencies()
+    {
+        Directory.CreateDirectory(Path.Combine(Source, "models"));
+        File.WriteAllBytes(Path.Combine(Source, "models", "hero.glb"), SampleAssetGenerator.GeneratePbrGltf2Glb());
+        File.WriteAllText(
+            Path.Combine(Source, "level.aiboulvl.json"),
+            LevelLoader.SerializeJson(new LevelDocument
+            {
+                Name = "Level",
+                Entities = [new LevelEntityDesc { Id = "hero", Model = "models/hero.glb" }]
+            }));
+        File.WriteAllText(
+            Path.Combine(Source, "derived.aibouprefab.json"),
+            PrefabSerializer.SerializeJson(new PrefabDocument
+            {
+                Name = "Derived",
+                BasePrefabUri = "prefabs/base.aibouprefab",
+                Entities = [new LevelEntityDesc { Id = "hero", Model = "models/hero.glb" }],
+                Overrides = [new PrefabPropertyOverride { EntityId = "hero", Model = "models/hero-variant.glb" }]
+            }));
+
+        await ContentCooker.BuildAsync(Source, Output);
+
+        using JsonDocument manifest = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(Output, "manifest.json")));
+        JsonElement assets = manifest.RootElement.GetProperty("assets");
+        JsonElement level = Assert.Single(assets.EnumerateArray(), asset => asset.GetProperty("sourcePath").GetString() == "level.aiboulvl.json");
+        JsonElement prefab = Assert.Single(assets.EnumerateArray(), asset => asset.GetProperty("sourcePath").GetString() == "derived.aibouprefab.json");
+        Assert.Equal(["models/hero.glb"], level.GetProperty("dependencies").EnumerateArray().Select(value => value.GetString()!).ToArray());
+        Assert.Equal(
+            ["models/hero-variant.glb", "models/hero.glb", "prefabs/base.aibouprefab"],
+            prefab.GetProperty("dependencies").EnumerateArray().Select(value => value.GetString()!).ToArray());
     }
 }
