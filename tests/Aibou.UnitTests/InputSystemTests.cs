@@ -255,6 +255,70 @@ public sealed class InputSystemTests
     }
 
     [Fact]
+    public void InputRecording_ReplaysKeyboardMouseAndGamepadFramesThroughInputPipeline()
+    {
+        var source = new SimulatedInputState();
+        var recording = new InputRecording();
+        source.SetMousePosition(new Vector2(12f, 34f));
+        source.SetMouseDelta(new Vector2(2f, -3f));
+        source.SetScrollDelta(1.5f);
+        source.PressKey(KeyCode.F);
+        source.SetMouseButton(MouseButton.Right, true);
+        source.SetGamepad(1, new GamepadState(
+            connected: true,
+            leftStick: new Vector2(0.25f, -0.5f),
+            rightStick: Vector2.Zero,
+            leftTrigger: 0.3f,
+            rightTrigger: 0f,
+            buttons: GamepadButtons.A));
+        recording.CaptureFrame(source);
+
+        source.NextFrame();
+        source.ReleaseKey(KeyCode.F);
+        source.SetMouseButton(MouseButton.Right, false);
+        source.SetMouseDelta(Vector2.Zero);
+        source.SetScrollDelta(0f);
+        source.SetGamepad(1, default);
+        recording.CaptureFrame(source);
+
+        Assert.Equal(2, recording.FrameCount);
+        InputRecordingPlayer player = recording.CreatePlayer();
+        Assert.Equal(-1, player.CurrentFrameIndex);
+
+        var input = new InputManager();
+        InputActionMap map = input.CreateActionMap("Gameplay");
+        InputActionId fire = map.AddButton(
+            "Fire",
+            InputBinding.FromKey(KeyCode.F),
+            InputBinding.FromGamepadButton(GamepadButtons.A, controllerIndex: 1));
+        input.PushContext("Gameplay");
+
+        Assert.True(player.MoveNext());
+        Assert.Equal(0, player.CurrentFrameIndex);
+        Assert.True(player.WasKeyPressed(KeyCode.F));
+        Assert.True(player.WasMouseButtonPressed(MouseButton.Right));
+        Assert.Equal(new Vector2(12f, 34f), player.MousePosition);
+        Assert.Equal(new Vector2(2f, -3f), player.MouseDelta);
+        Assert.Equal(1.5f, player.ScrollWheelDelta);
+        Assert.Equal(new Vector2(0.25f, -0.5f), player.GetGamepad(1).LeftStick);
+        input.Update(player, 0.016f);
+        Assert.True(input.IsDown(fire));
+        Assert.True(input.WasPressed(fire));
+
+        Assert.True(player.MoveNext());
+        Assert.True(player.WasKeyReleased(KeyCode.F));
+        Assert.True(player.WasMouseButtonReleased(MouseButton.Right));
+        input.Update(player, 0.016f);
+        Assert.False(input.IsDown(fire));
+        Assert.True(input.WasReleased(fire));
+        Assert.False(player.MoveNext());
+
+        player.Reset();
+        Assert.True(player.MoveNext());
+        Assert.True(player.IsKeyDown(KeyCode.F));
+    }
+
+    [Fact]
     public void InputHostExtensions_RegistersInputManagerServices()
     {
         InputActionId actionId = InputActionId.Invalid;

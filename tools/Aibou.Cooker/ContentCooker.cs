@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Aibou.Core.Diagnostics;
 using Aibou.Content.Cooking;
 using Aibou.Content.Pak;
 using Aibou.Levels;
@@ -8,7 +10,7 @@ using Aibou.Levels.Prefabs;
 
 namespace Aibou.Cooker;
 
-internal sealed record Asset(string SourcePath, string Path, string SourceSha256, long SourceBytes, long CookedBytes);
+internal sealed record Asset(string SourcePath, string Path, string SourceSha256, long SourceBytes, long CookedBytes, string[] Dependencies);
 internal sealed record Manifest(int AibouCookVersion, string PakSha256, Asset[] Assets);
 
 [JsonSerializable(typeof(Manifest))]
@@ -17,9 +19,36 @@ internal partial class CookJson : JsonSerializerContext;
 
 public static class ContentCooker
 {
-    private const int Version = 1;
+    private const int Version = 2;
 
     public static async Task<(int Cooked, int Reused)> BuildAsync(string source, string output)
+    {
+        Activity? activity = EngineDiagnostics.ActivitySource.HasListeners()
+            ? EngineDiagnostics.ActivitySource.StartActivity("Aibou.ContentCook")
+            : null;
+        activity?.SetTag("aibou.cooker.source", Path.GetFullPath(source));
+        activity?.SetTag("aibou.cooker.output", Path.GetFullPath(output));
+
+        try
+        {
+            (int cooked, int reused) = await BuildCoreAsync(source, output).ConfigureAwait(false);
+            activity?.SetTag("aibou.cooker.assets_cooked", cooked);
+            activity?.SetTag("aibou.cooker.assets_reused", reused);
+            return (cooked, reused);
+        }
+        catch (Exception exception)
+        {
+            activity?.SetStatus(ActivityStatusCode.Error, exception.Message);
+            activity?.SetTag("exception.type", exception.GetType().FullName);
+            throw;
+        }
+        finally
+        {
+            activity?.Stop();
+        }
+    }
+
+    private static async Task<(int Cooked, int Reused)> BuildCoreAsync(string source, string output)
     {
         source = Path.GetFullPath(source);
         output = Path.GetFullPath(output);
@@ -47,6 +76,12 @@ public static class ContentCooker
         {
             IAssetCooker? cooker = pipeline.FindCooker(file);
             string path = cooker?.GetCookedRelativePath(file) ?? file;
+            using Activity? assetActivity = EngineDiagnostics.ActivitySource.HasListeners()
+                ? EngineDiagnostics.ActivitySource.StartActivity("Aibou.ContentCook.Asset")
+                : null;
+            assetActivity?.SetTag("aibou.cooker.source", file);
+            assetActivity?.SetTag("aibou.cooker.output", path);
+            assetActivity?.SetTag("aibou.cooker.name", cooker?.Name ?? "Copy");
             if (path.Contains('\\') || !paths.Add(path))
                 throw new InvalidDataException($"Invalid or duplicate archive path '{path}' from '{file}'.");
 
@@ -57,6 +92,9 @@ public static class ContentCooker
                 {
                     assets.Add(cached);
                     reused++;
+                    assetActivity?.SetTag("aibou.cooker.cache_hit", true);
+                    assetActivity?.SetTag("aibou.cooker.source_bytes", cached.SourceBytes);
+                    assetActivity?.SetTag("aibou.cooker.cooked_bytes", cached.CookedBytes);
                     continue;
                 }
 
@@ -72,10 +110,16 @@ public static class ContentCooker
                     changed.Add(path, cooked);
                 else
                     await AssetValidation.ValidateAsync(file, bytes);
-                assets.Add(new Asset(file, path, hash, bytes.Length, cooked?.Length ?? bytes.Length));
+                string[] dependencies = GetDependencies(cooker, bytes);
+                assets.Add(new Asset(file, path, hash, bytes.Length, cooked?.Length ?? bytes.Length, dependencies));
+                assetActivity?.SetTag("aibou.cooker.cache_hit", false);
+                assetActivity?.SetTag("aibou.cooker.source_bytes", bytes.Length);
+                assetActivity?.SetTag("aibou.cooker.cooked_bytes", cooked?.Length ?? bytes.Length);
             }
             catch (Exception ex)
             {
+                assetActivity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+                assetActivity?.SetTag("exception.type", ex.GetType().FullName);
                 throw new InvalidDataException($"Cannot cook '{file}': {ex.Message}", ex);
             }
         }
@@ -136,5 +180,40 @@ public static class ContentCooker
     {
         using var stream = File.OpenRead(path);
         return Convert.ToHexString(SHA256.HashData(stream));
+    }
+
+    private static string[] GetDependencies(IAssetCooker? cooker, byte[] sourceBytes)
+    {
+        var dependencies = new HashSet<string>(StringComparer.Ordinal);
+        if (cooker is LevelCooker)
+        {
+            LevelDocument document = LevelLoader.DeserializeJson(sourceBytes);
+            foreach (var entity in document.Entities)
+            {
+                if (!string.IsNullOrWhiteSpace(entity.Model))
+                    dependencies.Add(entity.Model);
+            }
+        }
+        else if (cooker is PrefabCooker)
+        {
+            PrefabDocument document = PrefabSerializer.DeserializeJson(sourceBytes);
+            if (!string.IsNullOrWhiteSpace(document.BasePrefabUri))
+                dependencies.Add(document.BasePrefabUri);
+            foreach (var entity in document.Entities)
+            {
+                if (!string.IsNullOrWhiteSpace(entity.Model))
+                    dependencies.Add(entity.Model);
+            }
+            if (document.Overrides is not null)
+            {
+                foreach (var propertyOverride in document.Overrides)
+                {
+                    if (!string.IsNullOrWhiteSpace(propertyOverride.Model))
+                        dependencies.Add(propertyOverride.Model);
+                }
+            }
+        }
+
+        return dependencies.Order(StringComparer.Ordinal).ToArray();
     }
 }
