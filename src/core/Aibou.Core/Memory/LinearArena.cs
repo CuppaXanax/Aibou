@@ -38,7 +38,7 @@ public sealed unsafe class LinearArena : IDisposable
     /// <summary>Gets the high water mark bytes.</summary>
     public nuint HighWaterMarkBytes => _highWaterMark;
 
-    /// <summary>Performs the allocate raw operation.</summary>
+    /// <summary>Reserves an aligned byte range from the arena; throws <see cref="OutOfMemoryException"/> when capacity is exhausted.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     [SuppressMessage("Usage", "CA2201:Do not raise reserved exception types", Justification = "LinearArena intentionally signals native arena exhaustion with OutOfMemoryException.")]
     public void* AllocateRaw(nuint byteCount, nuint alignment = 16)
@@ -59,7 +59,7 @@ public sealed unsafe class LinearArena : IDisposable
         return _basePtr + alignedOffset;
     }
 
-    /// <summary>Performs the allocate operation.</summary>
+    /// <summary>Reserves storage from the preallocated arena and returns it as a typed span.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Span<T> Allocate<T>(int count, bool zeroInit = false) where T : unmanaged
     {
@@ -74,7 +74,7 @@ public sealed unsafe class LinearArena : IDisposable
         return new Span<T>(ptr, count);
     }
 
-    /// <summary>Performs the allocate one operation.</summary>
+    /// <summary>Reserves aligned arena storage for one unmanaged value and returns it by reference.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref T AllocateOne<T>(bool zeroInit = false) where T : unmanaged
     {
@@ -107,6 +107,6 @@ public sealed unsafe class LinearArena : IDisposable
         GC.SuppressFinalize(this);
     }
 
-    /// <summary>Performs the linear arena operation.</summary>
+    /// <summary>Releases the arena if it has not already been disposed.</summary>
     ~LinearArena() => Dispose();
 }

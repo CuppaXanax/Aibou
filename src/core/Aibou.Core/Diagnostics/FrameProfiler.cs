@@ -20,7 +20,7 @@ public sealed class FrameProfiler
         _samples = new FrameSample[capacity];
     }
 
-    /// <summary>Performs the record operation.</summary>
+    /// <summary>Records a frame timing sample for the named scope.</summary>
     public void Record(in FrameSample sample)
     {
         _samples[_writeIndex] = sample;
@@ -35,7 +35,7 @@ public sealed class FrameProfiler
         _count = 0;
     }
 
-    /// <summary>Performs the compute summary operation.</summary>
+    /// <summary>Computes aggregate timing and frame statistics from the recorded samples.</summary>
     public ProfilerSummary ComputeSummary(int warmupFramesToSkip = 10)
     {
         if (_count == 0)

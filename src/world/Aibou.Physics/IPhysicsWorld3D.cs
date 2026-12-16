@@ -7,7 +7,7 @@ namespace Aibou.Physics;
 /// </summary>
 public interface IPhysicsWorld3D : IDisposable
 {
-    /// <summary>Gets or sets the gravity.</summary>
+    /// <summary>Gets or sets world gravity in units per second squared.</summary>
     Vector3 Gravity { get; set; }
     /// <summary>Gets the body count.</summary>
     int BodyCount { get; }
@@ -18,37 +18,41 @@ public interface IPhysicsWorld3D : IDisposable
     /// <summary>Gets the constraint count.</summary>
     int ConstraintCount { get; }
 
-    /// <summary>Creates body.</summary>
+    /// <summary>Creates a rigid body from <paramref name="desc"/> and returns a handle owned by this physics world.</summary>
     PhysicsBodyHandle CreateBody(in RigidBody3DDesc desc);
-    /// <summary>Creates triangle mesh body.</summary>
+    /// <summary>Creates a triangle-mesh rigid body from world-space vertices and indices.</summary>
     PhysicsBodyHandle CreateTriangleMeshBody(ReadOnlySpan<Vector3> vertices, ReadOnlySpan<uint> indices, Vector3 position, Quaternion rotation, float friction = 0.5f, float restitution = 0.1f, byte layer = 0, ulong userData = 0);
-    /// <summary>Creates convex hull body.</summary>
+    /// <summary>Creates a convex rigid body from the supplied points and motion type.</summary>
     PhysicsBodyHandle CreateConvexHullBody(ReadOnlySpan<Vector3> points, BodyMotionType motionType, Vector3 position, Quaternion rotation, float friction = 0.5f, float restitution = 0.1f, byte layer = 0, ulong userData = 0);
-    /// <summary>Creates soft body cloth.</summary>
+    /// <summary>Creates a cloth soft body from the supplied mesh and simulation parameters.</summary>
     PhysicsBodyHandle CreateSoftBodyCloth(in SoftBodyCloth3DDesc desc);
-    /// <summary>Destroys body.</summary>
+    /// <summary>Immediately removes the body and invalidates its handle.</summary>
     void DestroyBody(PhysicsBodyHandle handle);
-    /// <summary>Determines whether this instance is awake.</summary>
+    /// <summary>Reports whether the body is awake and participating in simulation.</summary>
     bool IsAwake(PhysicsBodyHandle handle);
-    /// <summary>Gets the position.</summary>
+    /// <summary>Gets the body's world position.</summary>
     Vector3 GetPosition(PhysicsBodyHandle handle);
-    /// <summary>Gets the rotation.</summary>
+    /// <summary>Gets the body's world rotation as a quaternion.</summary>
     Quaternion GetRotation(PhysicsBodyHandle handle);
-    /// <summary>Sets the position and rotation.</summary>
+    /// <summary>Immediately sets the body's world position and rotation.</summary>
     void SetPositionAndRotation(PhysicsBodyHandle handle, Vector3 position, Quaternion rotation);
-    /// <summary>Gets the linear velocity.</summary>
+    /// <summary>Gets the body's linear velocity in units per second.</summary>
     Vector3 GetLinearVelocity(PhysicsBodyHandle handle);
-    /// <summary>Sets the linear velocity.</summary>
+    /// <summary>Sets the body's linear velocity in units per second.</summary>
     void SetLinearVelocity(PhysicsBodyHandle handle, Vector3 velocity);
-    /// <summary>Gets the angular velocity.</summary>
+    /// <summary>Gets the body's angular velocity in radians per second.</summary>
     Vector3 GetAngularVelocity(PhysicsBodyHandle handle);
-    /// <summary>Sets the angular velocity.</summary>
+    /// <summary>Sets the body's angular velocity in radians per second.</summary>
     void SetAngularVelocity(PhysicsBodyHandle handle, Vector3 angularVelocity);
-    /// <summary>Performs the move kinematic operation.</summary>
+    /// <summary>Sets a kinematic target pose for the next step; <paramref name="deltaTimeSeconds"/> is measured in seconds.</summary>
+    /// <param name="handle">Handle of the kinematic body to move.</param>
+    /// <param name="targetPosition">Target world-space position in world units.</param>
+    /// <param name="targetRotation">Target world-space orientation.</param>
+    /// <param name="deltaTimeSeconds">Duration of the upcoming simulation step.</param>
     void MoveKinematic(PhysicsBodyHandle handle, Vector3 targetPosition, Quaternion targetRotation, float deltaTimeSeconds);
     /// <summary>Sets the gravity factor.</summary>
     void SetGravityFactor(PhysicsBodyHandle handle, float gravityFactor);
-    /// <summary>Performs the activate body operation.</summary>
+    /// <summary>Wakes the body so it participates in simulation.</summary>
     void ActivateBody(PhysicsBodyHandle handle);
     /// <summary>Deactivates (puts to sleep) the specified body.</summary>
     void DeactivateBody(PhysicsBodyHandle handle);
@@ -56,7 +60,7 @@ public interface IPhysicsWorld3D : IDisposable
     void ReadBodyStates(ReadOnlySpan<PhysicsBodyHandle> bodies, Span<BodyState> states);
     /// <summary>Writes the position, rotation, velocities, and sleep state of a batch of bodies without allocating.</summary>
     void WriteBodyStates(ReadOnlySpan<PhysicsBodyHandle> bodies, ReadOnlySpan<BodyState> states);
-    /// <summary>Gets the user data.</summary>
+    /// <summary>Gets the application-defined user data stored with the body.</summary>
     ulong GetUserData(PhysicsBodyHandle handle);
     /// <summary>Adds force.</summary>
     void AddForce(PhysicsBodyHandle handle, Vector3 force);
@@ -67,7 +71,7 @@ public interface IPhysicsWorld3D : IDisposable
 
     /// <summary>Sets the layer collision.</summary>
     void SetLayerCollision(byte layerA, byte layerB, bool enabled);
-    /// <summary>Performs the ignore collision operation.</summary>
+    /// <summary>Enables or disables collision filtering between the specified bodies.</summary>
     void IgnoreCollision(PhysicsBodyHandle bodyA, PhysicsBodyHandle bodyB, bool ignore);
 
     /// <summary>Creates character.</summary>
@@ -108,13 +112,22 @@ public interface IPhysicsWorld3D : IDisposable
 
     /// <summary>Attempts to dequeue contact event.</summary>
     bool TryDequeueContactEvent(out ContactEvent3D contactEvent);
-    /// <summary>Performs the drain contact events operation.</summary>
+    /// <summary>Discards all contact events that are currently pending in the dequeue queue.</summary>
     void DrainContactEvents();
-    /// <summary>Attempts to raycast.</summary>
+    /// <summary>Tests a ray from <paramref name="origin"/> along <paramref name="direction"/> up to <paramref name="maxDistance"/> world units; returns <see langword="true"/> when a body is hit.</summary>
+    /// <param name="origin">Ray origin in world units.</param>
+    /// <param name="direction">Ray direction; the backend normalizes it.</param>
+    /// <param name="maxDistance">Maximum ray length in world units.</param>
+    /// <param name="hit">Receives the closest hit, or the default value when no body is hit.</param>
     bool TryRaycast(Vector3 origin, Vector3 direction, float maxDistance, out RaycastHit3D hit);
-    /// <summary>Attempts to raycast.</summary>
+    /// <summary>Tests a ray up to <paramref name="maxDistance"/> world units, applying the specified layer, sensor, and ignored-body filters.</summary>
+    /// <param name="origin">Ray origin in world units.</param>
+    /// <param name="direction">Ray direction; the backend normalizes it.</param>
+    /// <param name="maxDistance">Maximum ray length in world units.</param>
+    /// <param name="filter">Layer, sensor, and body-exclusion settings.</param>
+    /// <param name="hit">Receives the closest matching hit, or the default value when no body is hit.</param>
     bool TryRaycast(Vector3 origin, Vector3 direction, float maxDistance, in RaycastFilter3D filter, out RaycastHit3D hit);
-    /// <summary>Performs the step operation.</summary>
+    /// <summary>Advances the physics simulation by the supplied time step in seconds.</summary>
     void Step(float deltaTimeSeconds);
     /// <summary>
     /// Shifts all active bodies and character controllers by <paramref name="localShiftDelta"/> without waking sleeping bodies or altering velocities.

@@ -10,14 +10,14 @@ public sealed class WindowsPlatformSubsystem : IPlatformSubsystem
     private readonly Win32Window _window;
     private readonly WindowsInputState _input;
 
-    /// <summary>Gets the name.</summary>
+    /// <inheritdoc />
     public string Name => "Aibou.Platform.Windows";
     /// <summary>Gets the execution order.</summary>
     public int ExecutionOrder => -100; // Runs first each frame
 
-    /// <summary>Gets the window.</summary>
+    /// <inheritdoc />
     public IWindow Window => _window;
-    /// <summary>Gets the input.</summary>
+    /// <inheritdoc />
     public IInputState Input => _input;
 
     /// <summary>Initializes a new instance of <see cref="WindowsPlatformSubsystem"/>.</summary>
@@ -27,10 +27,10 @@ public sealed class WindowsPlatformSubsystem : IPlatformSubsystem
         _window = new Win32Window(options, _input);
     }
 
-    /// <summary>Performs the initialize operation.</summary>
+    /// <summary>Initializes this subsystem with the host services before its first tick.</summary>
     public void Initialize(IAibouServiceProvider services) { }
 
-    /// <summary>Performs the tick operation.</summary>
+    /// <summary>Advances this subsystem for the current frame.</summary>
     public void Tick(FrameContext context)
     {
         if (!_window.PumpEvents())
@@ -39,7 +39,7 @@ public sealed class WindowsPlatformSubsystem : IPlatformSubsystem
         }
     }
 
-    /// <summary>Performs the shutdown operation.</summary>
+    /// <summary>Releases subsystem resources after the host stops ticking it.</summary>
     public void Shutdown() { }
     /// <summary>Releases all resources used by this instance.</summary>
     public void Dispose() => _window.Dispose();

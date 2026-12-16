@@ -13,8 +13,8 @@ public readonly record struct MemoryDomainStats(
     long PeakBytes,
     long BudgetBytes)
 {
-    /// <summary>Gets the utilization.</summary>
+    /// <summary>Gets current bytes as a fraction of the configured budget, or zero when no budget is set.</summary>
     public double Utilization => BudgetBytes > 0 ? (double)CurrentBytes / BudgetBytes : 0.0;
-    /// <summary>Gets the is over budget.</summary>
+    /// <summary>Gets whether current usage exceeds a non-zero configured budget.</summary>
     public bool IsOverBudget => BudgetBytes > 0 && CurrentBytes > BudgetBytes;
 }

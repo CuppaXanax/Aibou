@@ -47,11 +47,11 @@ public sealed class AibouHostBuilder : IAibouServiceCollection
         return this;
     }
 
-    /// <summary>Performs the use plugin operation.</summary>
+    /// <summary>Registers a plugin for configuration when the host is built.</summary>
     public AibouHostBuilder UsePlugin<TPlugin>() where TPlugin : class, IAibouPlugin, new() =>
         UsePlugin(new TPlugin());
 
-    /// <summary>Performs the use plugin operation.</summary>
+    /// <summary>Registers a plugin for configuration when the host is built.</summary>
     public AibouHostBuilder UsePlugin(IAibouPlugin plugin)
     {
         EnsureNotBuilt();

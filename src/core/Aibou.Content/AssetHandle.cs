@@ -1,6 +1,6 @@
 namespace Aibou.Content;
 
-/// <summary>Represents asset handle t.</summary>
+/// <summary>Typed generational identifier for a content-manager asset; the generation prevents a reused slot from validating an old handle.</summary>
 public readonly struct AssetHandle<T> : IEquatable<AssetHandle<T>>
 {
     /// <summary>The ID.</summary>
@@ -8,9 +8,9 @@ public readonly struct AssetHandle<T> : IEquatable<AssetHandle<T>>
     /// <summary>The generation.</summary>
     public readonly uint Generation;
 
-    /// <summary>Gets the invalid.</summary>
+    /// <summary>Gets the sentinel value that does not identify a resource.</summary>
     public static AssetHandle<T> Invalid => default;
-    /// <summary>Gets the is valid.</summary>
+    /// <summary>Reports whether this handle or identifier is assigned and valid.</summary>
     public bool IsValid => Id != 0;
 
     /// <summary>Initializes a new instance of <see cref="AssetHandle{T}"/>.</summary>

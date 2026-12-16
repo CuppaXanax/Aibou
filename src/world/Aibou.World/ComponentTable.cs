@@ -13,11 +13,11 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
     private T[] _denseValues;
     private int _count;
 
-    /// <summary>Gets the count.</summary>
+    /// <summary>Gets the number of entities that currently have a component in this table.</summary>
     public int Count => _count;
-    /// <summary>Gets the values.</summary>
+    /// <summary>Gets the live component values in dense storage order; each value corresponds to the entity at the same index in <see cref="Entities"/>.</summary>
     public Span<T> Values => _denseValues.AsSpan(0, _count);
-    /// <summary>Gets the entities.</summary>
+    /// <summary>Gets entity identifiers in the same dense order as <see cref="Values"/>.</summary>
     public ReadOnlySpan<EntityId> Entities => _denseEntities.AsSpan(0, _count);
 
     /// <summary>
@@ -36,7 +36,7 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
         _denseValues = new T[cap];
     }
 
-    /// <summary>Performs the has operation.</summary>
+    /// <summary>Reports whether this entity has the requested component.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool Has(EntityId id)
     {
@@ -46,7 +46,7 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
         return denseIdx >= 0 && _denseEntities[denseIdx] == id;
     }
 
-    /// <summary>Gets the ref.</summary>
+    /// <summary>Returns a mutable reference to the component value; throws <see cref="InvalidOperationException"/> if the entity has no matching component.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref T GetRef(EntityId id)
     {
@@ -56,7 +56,7 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
         return ref _denseValues[denseIdx];
     }
 
-    /// <summary>Performs the set operation.</summary>
+    /// <summary>Sets the component value for this entity.</summary>
     public void Set(EntityId id, in T value)
     {
         int slot = id.SlotIndex;
@@ -81,7 +81,7 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
         _denseValues[idx] = value;
     }
 
-    /// <summary>Performs the remove operation.</summary>
+    /// <summary>Removes this entity's component of the requested type, if present.</summary>
     public bool Remove(EntityId id)
     {
         int slot = id.SlotIndex;

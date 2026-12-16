@@ -30,7 +30,10 @@ public sealed class AibouPakArchive : IDisposable
         _entries = entries;
     }
 
-    /// <summary>Performs the create operation.</summary>
+    /// <summary>Writes an indexed <c>.aiboupak</c> archive to <paramref name="output"/> from the supplied path/data entries.</summary>
+    /// <param name="output">Writable, seekable stream that receives the archive.</param>
+    /// <param name="entries">Archive paths and uncompressed entry bytes.</param>
+    /// <param name="compress">When <see langword="true"/>, compresses entries larger than 64 bytes when compression reduces their size.</param>
     public static void Create(Stream output, IEnumerable<(string Path, byte[] Data)> entries, bool compress = true)
     {
         using var bw = new BinaryWriter(output, Encoding.UTF8, leaveOpen: true);
@@ -79,14 +82,15 @@ public sealed class AibouPakArchive : IDisposable
         bw.Write(Magic);
     }
 
-    /// <summary>Performs the open file operation.</summary>
+    /// <summary>Opens the archive at <paramref name="filePath"/> for reading and owns the opened file stream.</summary>
     public static AibouPakArchive OpenFile(string filePath)
     {
         var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
         return Open(fs, leaveOpen: false);
     }
 
-    /// <summary>Performs the open operation.</summary>
+    /// <summary>Reads an archive index from <paramref name="stream"/>; the stream is disposed with the archive unless <paramref name="leaveOpen"/> is <see langword="true"/>.</summary>
+    /// <exception cref="InvalidDataException">The stream is too small, has invalid header or footer data, or uses an unsupported format version.</exception>
     public static AibouPakArchive Open(Stream stream, bool leaveOpen = false)
     {
         if (stream.Length < 18)
@@ -121,13 +125,14 @@ public sealed class AibouPakArchive : IDisposable
         return new AibouPakArchive(stream, leaveOpen, entries);
     }
 
-    /// <summary>Performs the contains operation.</summary>
+    /// <summary>Reports whether the archive contains an entry with the specified path.</summary>
     public bool Contains(string path) => _entries.ContainsKey(NormalizePath(path));
 
     /// <summary>Attempts to get entry.</summary>
     public bool TryGetEntry(string path, out PakEntry entry) => _entries.TryGetValue(NormalizePath(path), out entry);
 
-    /// <summary>Performs the read bytes operation.</summary>
+    /// <summary>Reads and, when needed, decompresses an entry into a new byte array.</summary>
+    /// <exception cref="FileNotFoundException">No archive entry has the requested path.</exception>
     public byte[] ReadBytes(string path)
     {
         if (!TryGetEntry(path, out var entry))
@@ -149,7 +154,7 @@ public sealed class AibouPakArchive : IDisposable
         return output;
     }
 
-    /// <summary>Performs the open read stream operation.</summary>
+    /// <summary>Opens a read-only stream for the specified archive entry.</summary>
     public Stream OpenReadStream(string path)
     {
         byte[] data = ReadBytes(path);

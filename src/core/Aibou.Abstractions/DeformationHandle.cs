@@ -10,6 +10,6 @@ public readonly record struct DeformationHandle(uint Value)
 {
     /// <summary>Gets the none.</summary>
     public static DeformationHandle None => default;
-    /// <summary>Gets the is valid.</summary>
+    /// <summary>Reports whether this handle or identifier is assigned and valid.</summary>
     public bool IsValid => Value != 0;
 }

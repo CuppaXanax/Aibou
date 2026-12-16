@@ -7,14 +7,14 @@ namespace Aibou.Physics;
 /// </summary>
 public sealed class Character3DSystem(IPhysicsWorld3D physics) : IWorldSystem
 {
-    /// <summary>Gets the phase.</summary>
+    /// <inheritdoc />
     public TickPhase Phase => TickPhase.FixedPhysics;
-    /// <summary>Gets the access.</summary>
+    /// <inheritdoc />
     public SystemAccessDescriptor Access { get; } = new SystemAccessDescriptor()
         .Write<CharacterController3DData>()
         .Write<RigidBody3DData>();
 
-    /// <summary>Performs the execute operation.</summary>
+    /// <summary>Runs this system for its scheduled world phase.</summary>
     public void Execute(EntityWorld world, float deltaTime)
     {
         var table = world.Table<CharacterController3DData>();

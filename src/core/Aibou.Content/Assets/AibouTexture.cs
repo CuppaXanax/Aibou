@@ -4,16 +4,16 @@ using Aibou.Core.Math;
 
 namespace Aibou.Content.Assets;
 
-/// <summary>Represents aibou texture.</summary>
+/// <summary>CPU-side texture asset storing tightly packed RGBA8 pixels and mip-generation color and alpha policies.</summary>
 public sealed class AibouTexture
 {
-    /// <summary>Gets or sets the name.</summary>
+    /// <summary>Gets or sets the texture's display name.</summary>
     public string Name { get; init; } = string.Empty;
-    /// <summary>Gets or sets the width.</summary>
+    /// <summary>Gets or sets the image width in pixels.</summary>
     public uint Width { get; init; }
-    /// <summary>Gets or sets the height.</summary>
+    /// <summary>Gets or sets the image height in pixels.</summary>
     public uint Height { get; init; }
-    /// <summary>Gets or sets the RGBA pixels.</summary>
+    /// <summary>Gets or sets the tightly packed red, green, blue, alpha pixel bytes.</summary>
     public byte[] RgbaPixels { get; init; } = [];
     /// <summary>Whether color channels use sRGB encoding rather than linear data values.</summary>
     public bool IsSrgb { get; set; } = true;

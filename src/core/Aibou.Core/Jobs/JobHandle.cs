@@ -7,6 +7,6 @@ public readonly record struct JobHandle(ulong Generation)
 {
     /// <summary>Gets the completed.</summary>
     public static JobHandle Completed => default;
-    /// <summary>Gets the is valid.</summary>
+    /// <summary>Reports whether this handle or identifier is assigned and valid.</summary>
     public bool IsValid => Generation != 0;
 }

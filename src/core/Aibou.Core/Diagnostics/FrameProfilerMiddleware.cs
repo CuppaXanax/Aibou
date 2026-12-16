@@ -3,12 +3,12 @@ using Aibou.Core.Hosting;
 
 namespace Aibou.Core.Diagnostics;
 
-/// <summary>Represents frame profiler middleware.</summary>
+/// <summary>Frame middleware that records CPU timing samples for the wrapped frame pipeline.</summary>
 public sealed class FrameProfilerMiddleware(FrameProfiler profiler) : IFrameMiddleware
 {
     private static readonly double TicksToMs = 1000.0 / Stopwatch.Frequency;
 
-    /// <summary>Performs the invoke operation.</summary>
+    /// <summary>Invokes the next frame middleware in the pipeline.</summary>
     public void Invoke(FrameContext context, FrameDelegate next)
     {
         long allocBefore = GC.GetAllocatedBytesForCurrentThread();

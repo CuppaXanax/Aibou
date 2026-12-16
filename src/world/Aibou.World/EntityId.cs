@@ -9,13 +9,13 @@ public readonly struct EntityId : IEquatable<EntityId>
     /// <summary>The raw value.</summary>
     public readonly uint RawValue;
 
-    /// <summary>Gets the invalid.</summary>
+    /// <summary>Gets the sentinel identifier that does not refer to an entity.</summary>
     public static EntityId Invalid => default;
-    /// <summary>Gets the is valid.</summary>
+    /// <summary>Gets whether this identifier contains a non-sentinel slot and generation.</summary>
     public bool IsValid => RawValue != 0;
-    /// <summary>Gets the slot index.</summary>
+    /// <summary>Gets the entity's registry slot index.</summary>
     public int SlotIndex => (int)(RawValue & 0x00FF_FFFFu);
-    /// <summary>Gets the generation.</summary>
+    /// <summary>Gets the slot generation used to reject identifiers from earlier allocations.</summary>
     public byte Generation => (byte)(RawValue >> 24);
 
     /// <summary>Initializes a new instance of <see cref="EntityId"/>.</summary>

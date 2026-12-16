@@ -2,7 +2,7 @@ using Aibou.Rhi;
 
 namespace Aibou.Rendering.RenderGraph;
 
-/// <summary>Represents render graph context.</summary>
+/// <summary>Provides the device, command list, scene, renderer, and frame timing to a render-graph pass while it executes.</summary>
 public sealed class RenderGraphContext
 {
     /// <summary>Gets or sets the device.</summary>
@@ -22,6 +22,6 @@ public sealed class RenderGraphContext
 
     private RenderGraph _graph = null!;
     internal void BindGraph(RenderGraph graph) => _graph = graph;
-    /// <summary>Gets the texture.</summary>
+    /// <summary>Gets the device texture handle for a graph resource declared or imported into this graph.</summary>
     public RhiTextureHandle GetTexture(RenderGraphResourceId id) => _graph.GetTextureHandle(id);
 }

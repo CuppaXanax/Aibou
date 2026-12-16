@@ -56,7 +56,7 @@ public sealed class WebCanvasWindow : IWindow
         Height = options.Height;
     }
 
-    /// <summary>Performs the notify dom resize operation.</summary>
+    /// <summary>Updates the canvas dimensions after a browser resize notification.</summary>
     public void NotifyDomResize(uint width, uint height, float devicePixelRatio = 1.0f)
     {
         if (devicePixelRatio > 0f) DpiScale = devicePixelRatio;
@@ -68,14 +68,14 @@ public sealed class WebCanvasWindow : IWindow
         }
     }
 
-    /// <summary>Performs the notify pointer lock changed operation.</summary>
+    /// <summary>Updates pointer-lock state after a browser notification.</summary>
     public void NotifyPointerLockChanged(bool isLocked)
     {
         IsCursorCaptured = isLocked;
         _input.SetCursorCaptured(isLocked);
     }
 
-    /// <summary>Performs the notify focus changed operation.</summary>
+    /// <summary>Updates window focus state and clears transient input when focus is lost.</summary>
     public void NotifyFocusChanged(bool hasFocus)
     {
         HasFocus = hasFocus;
@@ -87,10 +87,10 @@ public sealed class WebCanvasWindow : IWindow
         }
     }
 
-    /// <summary>Performs the request close operation.</summary>
+    /// <summary>Requests that the host close this window.</summary>
     public void RequestClose() => IsClosing = true;
 
-    /// <summary>Performs the pump events operation.</summary>
+    /// <summary>Processes pending window-system events and updates input state.</summary>
     public bool PumpEvents()
     {
         _input.AdvanceFrame();

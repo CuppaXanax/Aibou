@@ -6,7 +6,7 @@ using Aibou.Core;
 
 namespace Aibou.Rendering;
 
-/// <summary>Represents render instance.</summary>
+/// <summary>Per-frame renderable mesh/material instance with current and previous transforms, deformation state, LOD selection, and view visibility.</summary>
 public struct RenderInstance
 {
     /// <summary>The ID.</summary>

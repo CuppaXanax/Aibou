@@ -13,21 +13,21 @@ public sealed class SystemAccessDescriptor
     /// <summary>Gets the writes.</summary>
     public IReadOnlyCollection<Type> Writes => _writes;
 
-    /// <summary>Performs the read operation.</summary>
+    /// <summary>Declares that this system reads components of type <typeparamref name="T"/>.</summary>
     public SystemAccessDescriptor Read<T>()
     {
         _reads.Add(typeof(T));
         return this;
     }
 
-    /// <summary>Performs the write operation.</summary>
+    /// <summary>Declares that this system writes components of type <typeparamref name="T"/>.</summary>
     public SystemAccessDescriptor Write<T>()
     {
         _writes.Add(typeof(T));
         return this;
     }
 
-    /// <summary>Performs the conflicts with operation.</summary>
+    /// <summary>Reports whether the declared read/write access sets conflict with another system.</summary>
     public bool ConflictsWith(SystemAccessDescriptor other)
     {
         foreach (var w in _writes)

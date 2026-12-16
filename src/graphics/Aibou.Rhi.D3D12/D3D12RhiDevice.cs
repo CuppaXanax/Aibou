@@ -43,7 +43,7 @@ using static TerraFX.Interop.DirectX.DXGI_SWAP_EFFECT;
 
 namespace Aibou.Rhi.D3D12;
 
-/// <summary>Represents d 3D 12r hi device.</summary>
+/// <summary>Direct3D 12 implementation of the rendering hardware interface and ray-tracing capability contracts.</summary>
 public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCapability
 {
     private const int MaxBuffers = 2048;
@@ -716,11 +716,11 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
 
 
 
-    /// <summary>Performs the present operation.</summary>
+    /// <summary>Presents the rendered back buffer, optionally waiting for vertical sync.</summary>
 
 
 
-    /// <summary>Performs the upload buffer data operation.</summary>
+    /// <summary>Uploads the supplied unmanaged elements to a GPU buffer at a byte offset.</summary>
     public void UploadBufferData<T>(RhiBufferHandle handle, ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) where T : unmanaged
     {
         if (data.IsEmpty) return;
@@ -798,7 +798,7 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
 
 
 
-    /// <summary>Performs the acquire command list operation.</summary>
+    /// <summary>Acquires a command list for recording work on the requested queue.</summary>
 
 
 

@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 
 namespace Aibou.Core.Math;
 
-/// <summary>Represents transform.</summary>
+/// <summary>Represents a 3D local transform composed of position, quaternion rotation, and scale.</summary>
 [StructLayout(LayoutKind.Sequential)]
 public struct Transform
 {

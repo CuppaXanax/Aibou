@@ -1,10 +1,10 @@
 namespace Aibou.Content;
 
-/// <summary>Represents file system content provider.</summary>
+/// <summary>Resolves content URIs beneath a configured filesystem root and opens their files for asynchronous reads.</summary>
 public sealed class FileSystemContentProvider : IContentProvider
 {
     private readonly string _rootDirectory;
-    /// <summary>Gets the name.</summary>
+    /// <inheritdoc />
     public string Name => "FileSystem";
 
     /// <summary>Initializes a new instance of <see cref="FileSystemContentProvider"/>.</summary>
@@ -13,12 +13,12 @@ public sealed class FileSystemContentProvider : IContentProvider
         _rootDirectory = rootDirectory ?? AppContext.BaseDirectory;
     }
 
-    /// <summary>Performs the can handle operation.</summary>
+    /// <summary>Reports whether this provider can resolve the specified content URI.</summary>
     public bool CanHandle(string uri) =>
         !uri.Contains("://", StringComparison.Ordinal) ||
         uri.StartsWith("file://", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Performs the open read async operation.</summary>
+    /// <summary>Opens the requested content URI for asynchronous reading.</summary>
     public Task<Stream> OpenReadAsync(string uri, CancellationToken cancellationToken = default)
     {
         string path = uri.StartsWith("file://", StringComparison.OrdinalIgnoreCase)

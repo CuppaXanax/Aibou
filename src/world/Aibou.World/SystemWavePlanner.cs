@@ -5,7 +5,7 @@ namespace Aibou.World;
 /// </summary>
 public static class SystemWavePlanner
 {
-    /// <summary>Performs the build waves operation.</summary>
+    /// <summary>Groups systems into dependency-safe execution waves.</summary>
     public static IWorldSystem[][] BuildWaves(IReadOnlyList<IWorldSystem> systems)
     {
         if (systems.Count == 0) return [];

@@ -30,7 +30,7 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
     /// <summary>Destroys buffer.</summary>
     public void DestroyBuffer(uint handle) => JsDestroyBuffer((int)handle);
 
-    /// <summary>Performs the write buffer operation.</summary>
+    /// <summary>Writes a buffer resource declaration to the generated shader source.</summary>
     public void WriteBuffer(uint handle, ReadOnlySpan<byte> data, ulong dstOffsetBytes)
     {
         if (data.IsEmpty) return;
@@ -45,7 +45,7 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
     /// <summary>Destroys texture.</summary>
     public void DestroyTexture(uint handle) => JsDestroyTexture((int)handle);
 
-    /// <summary>Performs the write texture 2D operation.</summary>
+    /// <summary>Writes a two-dimensional texture declaration to the generated shader source.</summary>
     public void WriteTexture2D(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height)
         => WriteTextureMip(handle, rgbaPixels, width, height, 0);
 
@@ -57,7 +57,7 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
         JsWriteTextureRegion2D((int)handle, view, (int)x, (int)y, (int)width, (int)height, (int)sourceRowStrideBytes);
     }
 
-    /// <summary>Performs the write texture mip operation.</summary>
+    /// <summary>Writes a texture mip-level declaration to the generated shader source.</summary>
     public void WriteTextureMip(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel)
     {
         if (rgbaPixels.IsEmpty) return;
@@ -204,14 +204,14 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
     /// <summary>Destroys pipeline.</summary>
     public void DestroyPipeline(uint handle) => JsDestroyPipeline((int)handle);
 
-    /// <summary>Performs the configure surface operation.</summary>
+    /// <summary>Configures the rendering surface for the requested window and dimensions.</summary>
     public void ConfigureSurface(string canvasId, uint width, uint height) =>
         JsConfigureSurface(canvasId, (int)width, (int)height);
 
-    /// <summary>Performs the begin frame operation.</summary>
+    /// <summary>Begins a frame and waits for the frame resources that are safe to reuse.</summary>
     public void BeginFrame() => JsBeginFrame();
 
-    /// <summary>Performs the submit command stream operation.</summary>
+    /// <summary>Submits the recorded command stream to the GPU queue.</summary>
     public void SubmitCommandStream(ReadOnlySpan<byte> commandStream)
     {
         if (commandStream.IsEmpty) return;
@@ -219,7 +219,7 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
         JsSubmitCommandStream(view);
     }
 
-    /// <summary>Performs the submit and present operation.</summary>
+    /// <summary>Submits the recorded GPU work and presents the completed frame.</summary>
     public void SubmitAndPresent() => JsSubmitAndPresent();
 
     /// <summary>Releases all resources used by this instance.</summary>

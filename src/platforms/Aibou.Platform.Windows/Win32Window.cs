@@ -137,7 +137,7 @@ public sealed class Win32Window : IWindow
         HasFocus = GetForegroundWindow() == NativeHandle;
     }
 
-    /// <summary>Performs the pump events operation.</summary>
+    /// <summary>Processes pending window-system events and updates input state.</summary>
     public bool PumpEvents()
     {
         _input.BeginFrame();

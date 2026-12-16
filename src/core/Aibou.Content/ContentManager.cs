@@ -12,7 +12,7 @@ using StbImageSharp;
 
 namespace Aibou.Content;
 
-/// <summary>Represents content manager.</summary>
+/// <summary>Loads and caches versioned assets, resolves provider/importer dependencies, queues GPU uploads, and applies reloads at frame boundaries.</summary>
 public sealed class ContentManager : IContentManager, IEngineSubsystem
 {
     private sealed class AssetSlot<T>
@@ -94,7 +94,7 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
     private long _evictedAssets;
     private long _evictedBytes;
 
-    /// <summary>Gets the name.</summary>
+    /// <summary>Gets the stable identifier used to register and diagnose this subsystem.</summary>
     public string Name => "Aibou.Content";
     /// <summary>Gets the execution order.</summary>
     public int ExecutionOrder => -50;
@@ -162,7 +162,7 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         }
     }
 
-    /// <summary>Performs the load material async operation.</summary>
+    /// <summary>Loads a material asynchronously and resolves its referenced dependencies.</summary>
     public Task<AssetHandle<AibouMaterial>> LoadMaterialAsync(string uri, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(uri);
@@ -329,14 +329,14 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         return prefix + string.Join('/', segments);
     }
 
-    /// <summary>Performs the initialize operation.</summary>
+    /// <summary>Initializes this subsystem with the host services before its first tick.</summary>
     public void Initialize(IAibouServiceProvider services)
     {
         foreach (var p in services.GetServices<IContentProvider>()) RegisterProvider(p);
         foreach (var imp in services.GetServices<IAssetImporter>()) RegisterImporter(imp);
     }
 
-    /// <summary>Performs the tick operation.</summary>
+    /// <summary>Advances this subsystem for the current frame.</summary>
     public void Tick(FrameContext context)
     {
         _currentFrame = context.FrameIndex;
@@ -346,10 +346,10 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         }
     }
 
-    /// <summary>Performs the shutdown operation.</summary>
+    /// <summary>Releases subsystem resources after the host stops ticking it.</summary>
     public void Shutdown() { }
 
-    /// <summary>Performs the load model async operation.</summary>
+    /// <summary>Loads a model asynchronously and resolves its referenced dependencies.</summary>
     public Task<AssetHandle<AibouModel>> LoadModelAsync(string uri, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(uri);
@@ -989,7 +989,7 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         }
     }
 
-    /// <summary>Performs the evict unused operation.</summary>
+    /// <summary>Evicts cached assets that have no active references.</summary>
     public int EvictUnused(long targetBytesToFree)
     {
         if (targetBytesToFree <= 0) return 0;

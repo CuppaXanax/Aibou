@@ -7,8 +7,8 @@ namespace Aibou.Platform;
 /// </summary>
 public interface IPlatformSubsystem : IEngineSubsystem
 {
-    /// <summary>Gets the window.</summary>
+    /// <summary>Provides the platform window used to manage the host window and its lifecycle.</summary>
     IWindow Window { get; }
-    /// <summary>Gets the input.</summary>
+    /// <summary>Provides the current platform input state.</summary>
     IInputState Input { get; }
 }

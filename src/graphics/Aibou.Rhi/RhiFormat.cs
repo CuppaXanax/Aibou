@@ -7,32 +7,32 @@ public enum RhiFormat : byte
 {
     /// <summary>The unknown option.</summary>
     Unknown = 0,
-    /// <summary>The r 8g 8b 8a 8 u norm option.</summary>
+    /// <summary>Four 8-bit unsigned normalized channels in red, green, blue, alpha order.</summary>
     R8G8B8A8_UNorm = 1,
-    /// <summary>The r 8g 8b 8a 8 u norm SRGB option.</summary>
+    /// <summary>Four 8-bit channels in red, green, blue, alpha order with sRGB color-space conversion.</summary>
     R8G8B8A8_UNorm_Srgb = 2,
-    /// <summary>The b 8g 8r 8a 8 u norm option.</summary>
+    /// <summary>Four 8-bit unsigned normalized channels in blue, green, red, alpha order.</summary>
     B8G8R8A8_UNorm = 3,
-    /// <summary>The r 16g 16b 16a 16 float option.</summary>
+    /// <summary>Four 16-bit floating-point channels in red, green, blue, alpha order.</summary>
     R16G16B16A16_Float = 4,
-    /// <summary>The r 16g 16 float option.</summary>
+    /// <summary>Two 16-bit floating-point channels in red, green order.</summary>
     R16G16_Float = 5,
-    /// <summary>The r 32g 32b 32a 32 float option.</summary>
+    /// <summary>Four 32-bit floating-point channels in red, green, blue, alpha order.</summary>
     R32G32B32A32_Float = 6,
-    /// <summary>The r 32 float option.</summary>
+    /// <summary>One 32-bit floating-point channel.</summary>
     R32_Float = 7,
-    /// <summary>The d 32 float option.</summary>
+    /// <summary>32-bit floating-point depth.</summary>
     D32_Float = 8,
-    /// <summary>The d 24 u norm s 8 u int option.</summary>
+    /// <summary>24-bit unsigned normalized depth and 8-bit unsigned integer stencil.</summary>
     D24_UNorm_S8_UInt = 9,
-    /// <summary>The r 16 u int option.</summary>
+    /// <summary>One 16-bit unsigned integer channel.</summary>
     R16_UInt = 10,
-    /// <summary>The r 32 u int option.</summary>
+    /// <summary>One 32-bit unsigned integer channel.</summary>
     R32_UInt = 11,
-    /// <summary>The r 8 u norm option.</summary>
+    /// <summary>One 8-bit unsigned normalized channel.</summary>
     R8_UNorm = 12,
-    /// <summary>The r 8 u int option.</summary>
+    /// <summary>One 8-bit unsigned integer channel.</summary>
     R8_UInt = 13,
-    /// <summary>The d 16 u norm option.</summary>
+    /// <summary>16-bit unsigned normalized depth.</summary>
     D16_UNorm = 14
 }

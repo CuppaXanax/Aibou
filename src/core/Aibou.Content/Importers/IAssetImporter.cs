@@ -11,10 +11,10 @@ namespace Aibou.Content.Importers;
 /// <summary>Defines the contract for asset importer operations.</summary>
 public interface IAssetImporter
 {
-    /// <summary>Gets the name.</summary>
+    /// <summary>Gets the importer identifier used for diagnostics and source-format selection.</summary>
     string Name { get; }
-    /// <summary>Performs the can import operation.</summary>
+    /// <summary>Reports whether this importer supports the specified asset source.</summary>
     bool CanImport(string uri);
-    /// <summary>Performs the import model async operation.</summary>
+    /// <summary>Loads and imports a model asynchronously, returning the imported asset when complete.</summary>
     Task<AibouModelPackage> ImportModelAsync(string uri, Stream stream, CancellationToken cancellationToken = default);
 }

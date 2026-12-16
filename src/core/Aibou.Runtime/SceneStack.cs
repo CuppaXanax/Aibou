@@ -17,11 +17,11 @@ public sealed class SceneStack : IEngineSubsystem
     private readonly Action<float> _fixedStepCallback;
     private IAibouServiceProvider _services = null!;
 
-    /// <summary>Gets the name.</summary>
+    /// <summary>Gets the stable identifier used to register and diagnose this subsystem.</summary>
     public string Name => "Aibou.Runtime.SceneStack";
     /// <summary>Gets the execution order.</summary>
     public int ExecutionOrder => -40;
-    /// <summary>Gets the count.</summary>
+    /// <summary>Gets the number of active scenes, including overlays.</summary>
     public int Count => _stack.Count;
     /// <summary>Gets the active scene.</summary>
     public IGameScene? ActiveScene => _stack.Count > 0 ? _stack[^1] : null;
@@ -35,7 +35,7 @@ public sealed class SceneStack : IEngineSubsystem
         _fixedStepCallback = ExecuteFixedUpdate;
     }
 
-    /// <summary>Performs the initialize operation.</summary>
+    /// <summary>Initializes this subsystem with the host services before its first tick.</summary>
     public void Initialize(IAibouServiceProvider services)
     {
         _services = services;
@@ -43,19 +43,19 @@ public sealed class SceneStack : IEngineSubsystem
         FlushPendingTransitions();
     }
 
-    /// <summary>Performs the push operation.</summary>
+    /// <summary>Queues the scene to enter at the next transition flush.</summary>
     public void Push(IGameScene scene) => _pendingOps.Add((false, scene));
-    /// <summary>Performs the pop operation.</summary>
+    /// <summary>Queues removal of the top scene for the next transition flush.</summary>
     public void Pop() => _pendingOps.Add((true, null));
 
-    /// <summary>Performs the replace operation.</summary>
+    /// <summary>Queues the current scene's exit and the replacement scene's entry for the next transition flush.</summary>
     public void Replace(IGameScene scene)
     {
         if (_stack.Count > 0) _pendingOps.Add((true, null));
         _pendingOps.Add((false, scene));
     }
 
-    /// <summary>Performs the tick operation.</summary>
+    /// <summary>Advances this subsystem for the current frame.</summary>
     public void Tick(FrameContext context)
     {
         FlushPendingTransitions();
@@ -132,7 +132,7 @@ public sealed class SceneStack : IEngineSubsystem
         _pendingOps.Clear();
     }
 
-    /// <summary>Performs the shutdown operation.</summary>
+    /// <summary>Releases subsystem resources after the host stops ticking it.</summary>
     public void Shutdown()
     {
         for (int i = _stack.Count - 1; i >= 0; i--)

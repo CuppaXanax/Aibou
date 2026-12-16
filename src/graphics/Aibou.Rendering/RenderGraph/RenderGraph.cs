@@ -81,7 +81,7 @@ public sealed class RenderGraph : IDisposable
         return false;
     }
 
-    /// <summary>Performs the begin frame operation.</summary>
+    /// <summary>Begins a frame and waits for the frame resources that are safe to reuse.</summary>
     public void BeginFrame()
     {
         _frameStartTimestamp = Stopwatch.GetTimestamp();
@@ -114,7 +114,7 @@ public sealed class RenderGraph : IDisposable
         }
     }
 
-    /// <summary>Performs the import external texture operation.</summary>
+    /// <summary>Imports an external texture resource and returns its backend handle.</summary>
     public RenderGraphResourceId ImportExternalTexture(string name, RhiTextureHandle handle, RhiResourceState initialState)
     {
         int idx = _resourceCount++;
@@ -290,7 +290,7 @@ public sealed class RenderGraph : IDisposable
     internal RhiTextureHandle GetTextureHandle(RenderGraphResourceId id) =>
         id.IsValid && id.Index < _resourceCount ? _resources[id.Index].Handle : RhiTextureHandle.Invalid;
 
-    /// <summary>Performs the compile and execute operation.</summary>
+    /// <summary>Compiles the graph and executes its generated work.</summary>
     public void CompileAndExecute(IRhiCommandList cmd, RenderScene scene, RendererSubsystem renderer, ulong frameIndex, double totalTime)
     {
         // Phase 1: Setup declarations

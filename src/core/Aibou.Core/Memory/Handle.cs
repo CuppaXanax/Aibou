@@ -11,7 +11,7 @@ public readonly struct Handle<T> : IEquatable<Handle<T>>
     /// <summary>The raw value.</summary>
     public readonly uint RawValue;
 
-    /// <summary>Gets the invalid.</summary>
+    /// <summary>Gets the sentinel value that does not identify a resource.</summary>
     public static Handle<T> Invalid => default;
 
     /// <summary>Initializes a new instance of <see cref="Handle{T}"/>.</summary>
@@ -25,11 +25,11 @@ public readonly struct Handle<T> : IEquatable<Handle<T>>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Handle(uint rawValue) => RawValue = rawValue;
 
-    /// <summary>Gets the is valid.</summary>
+    /// <summary>Reports whether this handle or identifier is assigned and valid.</summary>
     public bool IsValid => RawValue != 0;
-    /// <summary>Gets the index.</summary>
+    /// <summary>Gets the index of the allocated slot in its unmanaged pool.</summary>
     public uint Index => RawValue & 0x00FF_FFFFu;
-    /// <summary>Gets the generation.</summary>
+    /// <summary>Gets the slot generation used to reject stale handles.</summary>
     public byte Generation => (byte)(RawValue >> 24);
 
     /// <summary>Determines whether the specified value is equal to this instance.</summary>

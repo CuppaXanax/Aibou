@@ -9,7 +9,7 @@ namespace Aibou.World;
 /// </summary>
 public readonly struct Entity : IEquatable<Entity>
 {
-    /// <summary>Gets the world.</summary>
+    /// <summary>Gets the world that owns this entity and its component tables.</summary>
     public EntityWorld World { get; }
     /// <summary>Gets the ID.</summary>
     public EntityId Id { get; }
@@ -20,7 +20,7 @@ public readonly struct Entity : IEquatable<Entity>
         Id = id;
     }
 
-    /// <summary>Gets the is alive.</summary>
+    /// <summary>Gets whether this identifier still refers to a live entity in its world.</summary>
     public bool IsAlive => World is not null && World.IsAlive(Id);
 
     /// <summary>The position.</summary>
@@ -102,16 +102,16 @@ public readonly struct Entity : IEquatable<Entity>
     /// <summary>Clears parent.</summary>
     public void ClearParent() => World.SetParent(Id, EntityId.Invalid);
 
-    /// <summary>Performs the set operation.</summary>
+    /// <summary>Sets the component value for this entity.</summary>
     public void Set<T>(in T value) where T : unmanaged => World.Table<T>().Set(Id, value);
-    /// <summary>Performs the has operation.</summary>
+    /// <summary>Reports whether this entity has the requested component.</summary>
     public bool Has<T>() where T : unmanaged => World.Table<T>().Has(Id);
-    /// <summary>Gets the ref.</summary>
+    /// <summary>Returns a mutable reference to this entity's component value; throws <see cref="InvalidOperationException"/> if the component is absent.</summary>
     public ref T GetRef<T>() where T : unmanaged => ref World.Table<T>().GetRef(Id);
-    /// <summary>Performs the remove operation.</summary>
+    /// <summary>Removes this entity's component of the requested type, if present.</summary>
     public bool Remove<T>() where T : unmanaged => World.Table<T>().Remove(Id);
 
-    /// <summary>Performs the destroy operation.</summary>
+    /// <summary>Queues this entity for destruction at the world's next safe mutation boundary.</summary>
     public void Destroy() => World?.Despawn(Id);
 
     /// <summary>Determines whether the specified value is equal to this instance.</summary>

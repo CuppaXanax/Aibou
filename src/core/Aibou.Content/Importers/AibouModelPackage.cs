@@ -8,10 +8,10 @@ using StbImageSharp;
 
 namespace Aibou.Content.Importers;
 
-/// <summary>Represents aibou model package.</summary>
+/// <summary>Decoded model-import staging data containing meshes, scene nodes, materials, textures, skeleton, animations, and expressions.</summary>
 public sealed class AibouModelPackage
 {
-    /// <summary>Gets or sets the name.</summary>
+    /// <summary>Gets or sets the imported model's display name.</summary>
     public string Name { get; init; } = string.Empty;
     /// <summary>Gets the meshes.</summary>
     public List<AibouMesh> Meshes { get; } = [];

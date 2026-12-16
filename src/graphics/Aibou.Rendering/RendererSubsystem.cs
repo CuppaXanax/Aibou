@@ -20,7 +20,7 @@ using Aibou.Rhi;
 
 namespace Aibou.Rendering;
 
-/// <summary>Represents renderer subsystem.</summary>
+/// <summary>Owns the render graph, GPU upload path, shader and material caches, and frame rendering lifecycle for the host.</summary>
 public sealed class RendererSubsystem : IEngineSubsystem
 {
     private readonly RendererOptions _options;
@@ -66,13 +66,13 @@ public sealed class RendererSubsystem : IEngineSubsystem
     private bool _initialized;
     private bool _shutdown;
 
-    /// <summary>Gets the name.</summary>
+    /// <summary>Gets the stable identifier used to register and diagnose this subsystem.</summary>
     public string Name => "Aibou.Rendering";
     /// <summary>Gets the execution order.</summary>
     public int ExecutionOrder => 100;
     /// <summary>Gets the scene.</summary>
     public RenderScene Scene { get; }
-    /// <summary>Gets the options.</summary>
+    /// <summary>Gets the renderer configuration used to create frame resources and select rendering paths.</summary>
     public RendererOptions Options => _options;
     /// <summary>Gets the current output and render-space presentation.</summary>
     public RenderPresentation Presentation => new(_options.Width, _options.Height, _options.RenderWidth, _options.RenderHeight);
@@ -166,7 +166,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         }
     }
 
-    /// <summary>Performs the initialize operation.</summary>
+    /// <summary>Initializes this subsystem with the host services before its first tick.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "Built-in render pass ownership transfers to _renderGraph, which disposes them on shutdown.")]
     public void Initialize(IAibouServiceProvider services)
     {
@@ -277,7 +277,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         _initialized = true;
     }
 
-    /// <summary>Performs the resize operation.</summary>
+    /// <summary>Resizes the surface to the specified pixel dimensions.</summary>
     public void Resize(uint width, uint height)
     {
         if (width == 0 || height == 0) return;
@@ -369,7 +369,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         return Task.FromResult(ok);
     }
 
-    /// <summary>Performs the tick operation.</summary>
+    /// <summary>Advances this subsystem for the current frame.</summary>
     public void Tick(FrameContext context)
     {
         if (!_initialized) return;
@@ -522,7 +522,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
             _skinCache.DispatchFrame(cmd, Scene, _content, _deformationProvider, _bones, _uploader);
     }
 
-    /// <summary>Performs the shutdown operation.</summary>
+    /// <summary>Releases subsystem resources after the host stops ticking it.</summary>
     public void Shutdown()
     {
         if (_shutdown) return;

@@ -29,7 +29,7 @@ public sealed class VirtualGeometryPageTable
         RootPageCount = rootPageCount;
     }
 
-    /// <summary>Performs the build operation.</summary>
+    /// <summary>Partitions a virtual-geometry mesh into pages and builds parent/child page dependency tables.</summary>
     public static VirtualGeometryPageTable Build(VirtualGeometryMesh mesh, int clustersPerPage = DefaultClustersPerPage)
     {
         var clusters = mesh.Clusters;

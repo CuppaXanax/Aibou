@@ -3,10 +3,10 @@ namespace Aibou.Content;
 /// <summary>Defines the contract for content provider operations.</summary>
 public interface IContentProvider
 {
-    /// <summary>Gets the name.</summary>
+    /// <summary>Gets the provider identifier used for diagnostics and URI-provider selection.</summary>
     string Name { get; }
-    /// <summary>Performs the can handle operation.</summary>
+    /// <summary>Reports whether this provider can resolve the specified content URI.</summary>
     bool CanHandle(string uri);
-    /// <summary>Performs the open read async operation.</summary>
+    /// <summary>Opens the requested content URI for asynchronous reading.</summary>
     Task<Stream> OpenReadAsync(string uri, CancellationToken cancellationToken = default);
 }

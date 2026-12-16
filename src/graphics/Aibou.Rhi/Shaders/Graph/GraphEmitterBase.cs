@@ -22,15 +22,15 @@ public abstract class GraphEmitterBase : IShaderGraphEmitter
     public void Value(StringBuilder sb, ShaderGraph graph, in ShaderNode node, string name, string?[] names, bool lighting) => EmitValue(sb, graph, node, name, names, Lang, lighting);
     /// <summary>Emits a texture sampling node.</summary>
     public void Texture(StringBuilder sb, in ShaderNode node, MaterialTextureSlot slot, string name, string?[] names) => EmitTextureNode(sb, node, slot, name, names);
-    /// <summary>Performs the sample texture operation.</summary>
+    /// <summary>Emits a shader expression that samples a texture at the supplied coordinates.</summary>
     protected abstract string SampleTexture(MaterialTextureSlotInfo metadata, string uv);
-    /// <summary>Performs the sample three point texture operation.</summary>
+    /// <summary>Emits the three-point filtered texture sampling expression.</summary>
     protected abstract string SampleThreePointTexture(MaterialTextureSlotInfo metadata, string sampler, string uv);
-    /// <summary>Performs the texture index operation.</summary>
+    /// <summary>Returns the bindless descriptor index for the texture.</summary>
     protected abstract string TextureIndex(MaterialTextureSlotInfo metadata);
     /// <summary>Gets the white sample.</summary>
     protected abstract string WhiteSample { get; }
-    /// <summary>Performs the emit missing three point operation.</summary>
+    /// <summary>Emits a fallback sample expression when a three-point texture sample is unavailable.</summary>
     protected abstract void EmitMissingThreePoint(StringBuilder sb, in ShaderNode node, string name, string index, string fallback, string value);
     /// <summary>Emits the surface output node.</summary>
     public void Surface(StringBuilder sb, ShaderGraph graph, in ShaderNode node, string?[] names) => EmitOutput(sb, graph, node, names, Lang);
@@ -209,7 +209,7 @@ public abstract class GraphEmitterBase : IShaderGraphEmitter
         }
     }
 
-    /// <summary>Performs the append declaration operation.</summary>
+    /// <summary>Appends a declaration to the generated shader source.</summary>
     protected static StringBuilder AppendDeclaration(StringBuilder sb, string name, ShaderValueType type, ShaderTargetLanguage lang, bool isMutable)
     {
         sb.Append("    ");
@@ -420,7 +420,7 @@ public abstract class GraphEmitterBase : IShaderGraphEmitter
         return value < 0f || (value == 0f && float.IsNegative(value)) ? "(" + text + ")" : text;
     }
 
-    /// <summary>Performs the sanitize comment operation.</summary>
+    /// <summary>Escapes comment delimiters so text is safe to emit in generated shader source.</summary>
     protected static string SanitizeComment(string text)
     {
         var sb = new StringBuilder(text.Length);

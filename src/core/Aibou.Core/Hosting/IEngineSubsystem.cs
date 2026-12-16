@@ -7,14 +7,14 @@ namespace Aibou.Core.Hosting;
 /// </summary>
 public interface IEngineSubsystem : IDisposable
 {
-    /// <summary>Gets the name.</summary>
+    /// <summary>Gets the stable identifier used to register and diagnose this subsystem.</summary>
     string Name { get; }
     /// <summary>Gets the execution order.</summary>
     int ExecutionOrder => 0;
-    /// <summary>Performs the initialize operation.</summary>
+    /// <summary>Initializes this subsystem with the host services before its first tick.</summary>
     void Initialize(IAibouServiceProvider services);
-    /// <summary>Performs the tick operation.</summary>
+    /// <summary>Advances this subsystem for the current frame.</summary>
     void Tick(FrameContext context);
-    /// <summary>Performs the shutdown operation.</summary>
+    /// <summary>Releases subsystem resources after the host stops ticking it.</summary>
     void Shutdown();
 }

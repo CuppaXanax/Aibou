@@ -70,17 +70,17 @@ public sealed class NullWebGpuBridge : IWebGpuNativeBridge
     public void CreateBuffer(uint handle, in RhiBufferDesc desc) => BuffersCreated++;
     /// <summary>Destroys buffer.</summary>
     public void DestroyBuffer(uint handle) { }
-    /// <summary>Performs the write buffer operation.</summary>
+    /// <summary>Writes a buffer resource declaration to the generated shader source.</summary>
     public void WriteBuffer(uint handle, ReadOnlySpan<byte> data, ulong dstOffsetBytes) => BufferWrites++;
     /// <summary>Creates texture.</summary>
     public void CreateTexture(uint handle, in RhiTextureDesc desc) => TexturesCreated++;
     /// <summary>Destroys texture.</summary>
     public void DestroyTexture(uint handle) { }
-    /// <summary>Performs the write texture 2D operation.</summary>
+    /// <summary>Writes a two-dimensional texture declaration to the generated shader source.</summary>
     public void WriteTexture2D(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height) { }
     /// <summary>Uploads a sub-rectangle of pixel data into mip level 0 of a two-dimensional texture.</summary>
     public void WriteTextureRegion2D(uint handle, ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0) { }
-    /// <summary>Performs the write texture mip operation.</summary>
+    /// <summary>Writes a texture mip-level declaration to the generated shader source.</summary>
     public void WriteTextureMip(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) { }
 
     /// <summary>Creates graphics pipeline.</summary>
@@ -99,17 +99,17 @@ public sealed class NullWebGpuBridge : IWebGpuNativeBridge
     /// <summary>Destroys pipeline.</summary>
     public void DestroyPipeline(uint handle) { }
 
-    /// <summary>Performs the configure surface operation.</summary>
+    /// <summary>Configures the rendering surface for the requested window and dimensions.</summary>
     public void ConfigureSurface(string canvasId, uint width, uint height)
     {
         SurfaceWidth = width;
         SurfaceHeight = height;
     }
 
-    /// <summary>Performs the begin frame operation.</summary>
+    /// <summary>Begins a frame and waits for the frame resources that are safe to reuse.</summary>
     public void BeginFrame() { }
 
-    /// <summary>Performs the submit command stream operation.</summary>
+    /// <summary>Submits the recorded command stream to the GPU queue.</summary>
     public void SubmitCommandStream(ReadOnlySpan<byte> commandStream)
     {
         SubmittedCommandStreams++;
@@ -238,7 +238,7 @@ public sealed class NullWebGpuBridge : IWebGpuNativeBridge
         }
     }
 
-    /// <summary>Performs the submit and present operation.</summary>
+    /// <summary>Submits the recorded GPU work and presents the completed frame.</summary>
     public void SubmitAndPresent() => SubmittedFrames++;
     /// <summary>Releases all resources used by this instance.</summary>
     public void Dispose() { }

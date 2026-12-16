@@ -5,8 +5,8 @@ namespace Aibou.Physics;
 /// </summary>
 public readonly record struct PhysicsBodyHandle(ulong Value)
 {
-    /// <summary>Gets the invalid.</summary>
+    /// <summary>Gets the sentinel value that does not identify a resource.</summary>
     public static PhysicsBodyHandle Invalid => default;
-    /// <summary>Gets the is valid.</summary>
+    /// <summary>Reports whether this handle or identifier is assigned and valid.</summary>
     public bool IsValid => Value != 0;
 }

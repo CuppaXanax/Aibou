@@ -167,7 +167,7 @@ public sealed class VirtualGeometryPagePool
         }
     }
 
-    /// <summary>Performs the mark uploaded operation.</summary>
+    /// <summary>Marks the page as uploaded and available for GPU use.</summary>
     public void MarkUploaded() => IsDirty = false;
 
     private int FindLruEvictionVictim()

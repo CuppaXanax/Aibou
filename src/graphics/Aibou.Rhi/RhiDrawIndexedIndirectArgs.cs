@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace Aibou.Rhi;
 
-/// <summary>Represents RHI draw indexed indirect args.</summary>
+/// <summary>GPU-compatible argument layout for one indexed indirect draw command.</summary>
 [StructLayout(LayoutKind.Sequential)]
 public struct RhiDrawIndexedIndirectArgs
 {

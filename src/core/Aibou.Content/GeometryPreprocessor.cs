@@ -38,7 +38,7 @@ public static class GeometryPreprocessor
     /// <summary>The constant max meshlet triangles value.</summary>
     public const int MaxMeshletTriangles = 124;
 
-    /// <summary>Performs the build lods and meshlets operation.</summary>
+    /// <summary>Builds levels of detail and meshlets for the input geometry.</summary>
     public static AibouMesh BuildLodsAndMeshlets(
         string name,
         AibouVertex[] vertices,
