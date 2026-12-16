@@ -50,6 +50,9 @@ jobs:
           if ($LASTEXITCODE) { throw 'Cannot compute changed files' }
           if ($files.Count) { dotnet format whitespace Aibou.slnx --no-restore --verify-no-changes --include @files }
       - run: dotnet test Aibou.slnx -c Release --no-build --blame-hang-timeout 3m --logger trx
+      - name: Repeat resource, streaming, replay and loopback scenarios
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: .\scripts\framework-stress.ps1
       - run: .\scripts\verify-package-api.ps1
       - name: Native AOT consumer
         run: |
@@ -67,6 +70,7 @@ jobs:
           path: |
             tests/**/TestResults/*.trx
             artifacts/starter-report/
+            artifacts/stress/*.trx
 
   performance:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
