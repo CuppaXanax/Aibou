@@ -5,6 +5,12 @@ Aibou.ComponentModel.ComponentAttribute.Name.get -> string?
 Aibou.ComponentModel.ComponentAttribute.Name.set -> void
 Aibou.ComponentModel.ComponentAttribute.Version.get -> int
 Aibou.ComponentModel.ComponentAttribute.Version.set -> void
+Aibou.ComponentModel.ComponentAttribute.GenerateCodec.get -> bool
+Aibou.ComponentModel.ComponentAttribute.GenerateCodec.set -> void
+Aibou.ComponentModel.ComponentAttribute.GenerateEditorBindings.get -> bool
+Aibou.ComponentModel.ComponentAttribute.GenerateEditorBindings.set -> void
+Aibou.ComponentModel.ComponentAttribute.GenerateNetworkCodec.get -> bool
+Aibou.ComponentModel.ComponentAttribute.GenerateNetworkCodec.set -> void
 Aibou.ComponentModel.ComponentFieldAttribute
 Aibou.ComponentModel.ComponentFieldAttribute.ComponentFieldAttribute() -> void
 Aibou.ComponentModel.ComponentFieldAttribute.Name.get -> string?
@@ -20,6 +26,77 @@ Aibou.ComponentModel.ComponentFieldMetadata.IsTransient.get -> bool
 Aibou.ComponentModel.ComponentFieldMetadata.Name.get -> string!
 Aibou.ComponentModel.ComponentFieldMetadata.Order.get -> int
 Aibou.ComponentModel.ComponentFieldMetadata.TypeName.get -> string!
+Aibou.ComponentModel.ComponentMetadataDescriptor<T>
+Aibou.ComponentModel.ComponentMetadataDescriptor<T>.ComponentMetadataDescriptor(Aibou.ComponentModel.ComponentMetadata! metadata, System.Func<T>! factory, System.ReadOnlyMemory<Aibou.ComponentModel.ComponentFieldBinding<T>!> fields, Aibou.ComponentModel.IComponentCodec<T>? codec) -> void
+Aibou.ComponentModel.ComponentMetadataDescriptor<T>.Codec.get -> Aibou.ComponentModel.IComponentCodec<T>?
+Aibou.ComponentModel.ComponentMetadataDescriptor<T>.Factory.get -> System.Func<T>!
+Aibou.ComponentModel.ComponentMetadataDescriptor<T>.Fields.get -> System.ReadOnlyMemory<Aibou.ComponentModel.ComponentFieldBinding<T>!>
+Aibou.ComponentModel.ComponentMetadataDescriptor<T>.Metadata.get -> Aibou.ComponentModel.ComponentMetadata!
+Aibou.ComponentModel.ComponentFieldBinding<T>
+Aibou.ComponentModel.ComponentFieldBinding<T>.ComponentFieldBinding(Aibou.ComponentModel.ComponentFieldMetadata metadata, Aibou.ComponentModel.ComponentFieldGetter<T>! getter, Aibou.ComponentModel.ComponentFieldSetter<T>! setter) -> void
+Aibou.ComponentModel.ComponentFieldBinding<T>.Getter.get -> Aibou.ComponentModel.ComponentFieldGetter<T>!
+Aibou.ComponentModel.ComponentFieldBinding<T>.Metadata.get -> Aibou.ComponentModel.ComponentFieldMetadata
+Aibou.ComponentModel.ComponentFieldBinding<T>.Setter.get -> Aibou.ComponentModel.ComponentFieldSetter<T>!
+Aibou.ComponentModel.ComponentFieldGetter<T>
+Aibou.ComponentModel.ComponentFieldSetter<T>
+Aibou.ComponentModel.IComponentCodec<T>
+Aibou.ComponentModel.IComponentCodec<T>.Read(System.IO.BinaryReader! reader) -> T
+Aibou.ComponentModel.IComponentCodec<T>.TypeName.get -> string!
+Aibou.ComponentModel.IComponentCodec<T>.Version.get -> int
+Aibou.ComponentModel.IComponentCodec<T>.Write(System.IO.BinaryWriter! writer, in T value) -> void
+Aibou.ComponentModel.AssetReferenceAttribute
+Aibou.ComponentModel.AssetReferenceAttribute.AssetReferenceAttribute(string! path) -> void
+Aibou.ComponentModel.AssetReferenceAttribute.Path.get -> string!
+Aibou.ComponentModel.ConfigurationBindingAttribute
+Aibou.ComponentModel.ConfigurationBindingAttribute.ConfigurationBindingAttribute(string! key) -> void
+Aibou.ComponentModel.ConfigurationBindingAttribute.Key.get -> string!
+Aibou.ComponentModel.ConsoleCommandAttribute
+Aibou.ComponentModel.ConsoleCommandAttribute.ConsoleCommandAttribute(string! name) -> void
+Aibou.ComponentModel.ConsoleCommandAttribute.Name.get -> string!
+Aibou.ComponentModel.GeneratedAssetReference
+Aibou.ComponentModel.GeneratedAssetReference.GeneratedAssetReference(string! path, string! declaringTypeName, string! memberName) -> void
+Aibou.ComponentModel.GeneratedAssetReference.DeclaringTypeName.get -> string!
+Aibou.ComponentModel.GeneratedAssetReference.MemberName.get -> string!
+Aibou.ComponentModel.GeneratedAssetReference.Path.get -> string!
+Aibou.ComponentModel.GeneratedConfigurationApplier
+Aibou.ComponentModel.GeneratedConfigurationBinding
+Aibou.ComponentModel.GeneratedConfigurationBinding.GeneratedConfigurationBinding(string! key, string! declaringTypeName, string! memberName, Aibou.ComponentModel.GeneratedConfigurationApplier! apply) -> void
+Aibou.ComponentModel.GeneratedConfigurationBinding.Apply.get -> Aibou.ComponentModel.GeneratedConfigurationApplier!
+Aibou.ComponentModel.GeneratedConfigurationBinding.DeclaringTypeName.get -> string!
+Aibou.ComponentModel.GeneratedConfigurationBinding.Key.get -> string!
+Aibou.ComponentModel.GeneratedConfigurationBinding.MemberName.get -> string!
+Aibou.ComponentModel.GeneratedConsoleCommand
+Aibou.ComponentModel.GeneratedConsoleCommand.GeneratedConsoleCommand(string! name, string! declaringTypeName, string! methodName, int parameterCount, Aibou.ComponentModel.GeneratedConsoleCommandInvoker! invoke) -> void
+Aibou.ComponentModel.GeneratedConsoleCommand.DeclaringTypeName.get -> string!
+Aibou.ComponentModel.GeneratedConsoleCommand.Invoke(System.ReadOnlySpan<string!> arguments) -> void
+Aibou.ComponentModel.GeneratedConsoleCommand.MethodName.get -> string!
+Aibou.ComponentModel.GeneratedConsoleCommand.Name.get -> string!
+Aibou.ComponentModel.GeneratedConsoleCommand.ParameterCount.get -> int
+Aibou.ComponentModel.GeneratedConsoleCommandInvoker
+Aibou.ComponentModel.GeneratedMaterialBinding
+Aibou.ComponentModel.GeneratedMaterialBinding.GeneratedMaterialBinding(string! parameterName, string! declaringTypeName, string! memberName, Aibou.ComponentModel.GeneratedValueGetter! getter, Aibou.ComponentModel.GeneratedValueSetter! setter) -> void
+Aibou.ComponentModel.GeneratedMaterialBinding.DeclaringTypeName.get -> string!
+Aibou.ComponentModel.GeneratedMaterialBinding.Getter.get -> Aibou.ComponentModel.GeneratedValueGetter!
+Aibou.ComponentModel.GeneratedMaterialBinding.MemberName.get -> string!
+Aibou.ComponentModel.GeneratedMaterialBinding.ParameterName.get -> string!
+Aibou.ComponentModel.GeneratedMaterialBinding.Setter.get -> Aibou.ComponentModel.GeneratedValueSetter!
+Aibou.ComponentModel.GeneratedValueGetter
+Aibou.ComponentModel.GeneratedValueSetter
+Aibou.ComponentModel.MaterialBindingAttribute
+Aibou.ComponentModel.MaterialBindingAttribute.MaterialBindingAttribute(string! name) -> void
+Aibou.ComponentModel.MaterialBindingAttribute.Name.get -> string!
+Aibou.ComponentModel.SystemDependencyAttribute
+Aibou.ComponentModel.SystemDependencyAttribute.SystemDependencyAttribute(System.Type! dependencyType, bool before = false) -> void
+Aibou.ComponentModel.SystemDependencyAttribute.Before.get -> bool
+Aibou.ComponentModel.SystemDependencyAttribute.DependencyType.get -> System.Type!
+Aibou.ComponentModel.SystemDependencyMetadata
+Aibou.ComponentModel.SystemDependencyMetadata.SystemDependencyMetadata() -> void
+Aibou.ComponentModel.SystemDependencyMetadata.SystemDependencyMetadata(string! systemTypeName, string! dependencyTypeName, bool before) -> void
+Aibou.ComponentModel.SystemDependencyMetadata.Before.get -> bool
+Aibou.ComponentModel.SystemDependencyMetadata.DependencyTypeName.get -> string!
+Aibou.ComponentModel.SystemDependencyMetadata.SystemTypeName.get -> string!
+Aibou.ComponentModel.SystemDependencyOrder
+static Aibou.ComponentModel.SystemDependencyOrder.Order(System.ReadOnlySpan<string!> systems, System.ReadOnlySpan<Aibou.ComponentModel.SystemDependencyMetadata> dependencies) -> string![]!
 Aibou.ComponentModel.ComponentMetadata
 Aibou.ComponentModel.ComponentMetadata.ComponentMetadata(string! typeName, string! name, int version, System.ReadOnlyMemory<Aibou.ComponentModel.ComponentFieldMetadata> fields) -> void
 Aibou.ComponentModel.ComponentMetadata.Fields.get -> System.ReadOnlyMemory<Aibou.ComponentModel.ComponentFieldMetadata>

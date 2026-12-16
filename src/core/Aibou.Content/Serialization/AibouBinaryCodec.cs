@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Aibou.Content.Assets;
+using Aibou.ComponentModel;
 using Aibou.Core.Math;
 
 namespace Aibou.Content.Serialization;
@@ -11,8 +12,42 @@ namespace Aibou.Content.Serialization;
 public static class AibouBinaryCodec
 {
     private const uint Magic = 0x55424941; // "AIBU"
+    private const byte GeneratedComponentAssetType = 127;
     /// <summary>The constant current schema version value.</summary>
     public const ushort CurrentSchemaVersion = 1;
+
+    /// <summary>Writes a generated component codec as a framed cooked asset.</summary>
+    public static void WriteComponent<T>(Stream stream, IComponentCodec<T> codec, in T value)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        ArgumentNullException.ThrowIfNull(codec);
+        using var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true);
+        writer.Write(Magic);
+        writer.Write(CurrentSchemaVersion);
+        writer.Write(GeneratedComponentAssetType);
+        writer.Write(codec.TypeName);
+        writer.Write(codec.Version);
+        codec.Write(writer, in value);
+    }
+
+    /// <summary>Reads and validates a framed cooked component asset with its generated codec.</summary>
+    public static T ReadComponent<T>(Stream stream, IComponentCodec<T> codec)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        ArgumentNullException.ThrowIfNull(codec);
+        using var reader = new BinaryReader(stream, System.Text.Encoding.UTF8, leaveOpen: true);
+        if (reader.ReadUInt32() != Magic) throw new InvalidDataException("Invalid .aiboubin magic header.");
+        ushort version = reader.ReadUInt16();
+        if (version != CurrentSchemaVersion) throw new InvalidDataException($"Unsupported .aiboubin schema version {version}.");
+        if (reader.ReadByte() != GeneratedComponentAssetType) throw new InvalidDataException("Expected generated component asset type.");
+        string typeName = reader.ReadString();
+        if (!string.Equals(typeName, codec.TypeName, StringComparison.Ordinal))
+            throw new InvalidDataException($"Expected generated component '{codec.TypeName}', got '{typeName}'.");
+        int componentVersion = reader.ReadInt32();
+        if (componentVersion != codec.Version)
+            throw new InvalidDataException($"Unsupported {typeName} schema version {componentVersion}.");
+        return codec.Read(reader);
+    }
 
     /// <summary>
     /// Writes a named-parameter material asset in schema version one.

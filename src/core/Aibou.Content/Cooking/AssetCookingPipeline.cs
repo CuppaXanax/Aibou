@@ -1,3 +1,5 @@
+using Aibou.ComponentModel;
+
 namespace Aibou.Content.Cooking;
 
 /// <summary>
@@ -104,6 +106,57 @@ public sealed class AssetCookingPipeline
             properties);
 
         return await cooker.CookAsync(context, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Cooks every generated asset reference relative to <paramref name="sourceRoot"/>.</summary>
+    public async ValueTask<IReadOnlyList<AssetCookResult>> CookReferencesAsync(
+        ReadOnlyMemory<GeneratedAssetReference> references,
+        string sourceRoot,
+        string outputRoot,
+        string targetPlatform = "default",
+        bool forceRebuild = false,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceRoot);
+        ArgumentException.ThrowIfNullOrWhiteSpace(outputRoot);
+        ArgumentException.ThrowIfNullOrWhiteSpace(targetPlatform);
+        string fullSourceRoot = Path.GetFullPath(sourceRoot);
+        string rootPrefix = Path.EndsInDirectorySeparator(fullSourceRoot)
+            ? fullSourceRoot
+            : fullSourceRoot + Path.DirectorySeparatorChar;
+        StringComparison comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        var results = new List<AssetCookResult>(references.Length);
+        var seen = new HashSet<string>(comparison == StringComparison.OrdinalIgnoreCase
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal);
+        GeneratedAssetReference[] referenceArray = references.ToArray();
+        foreach (GeneratedAssetReference reference in referenceArray)
+        {
+            string relative = reference.Path.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
+            if (Path.IsPathRooted(relative) ||
+                (relative.Length >= 2 && char.IsLetter(relative[0]) && relative[1] == ':'))
+                throw new InvalidDataException($"Generated asset reference '{reference.Path}' must be relative to the source root.");
+
+            string fullPath = Path.GetFullPath(Path.Combine(fullSourceRoot, relative));
+            if (!fullPath.StartsWith(rootPrefix, comparison))
+                throw new InvalidDataException($"Generated asset reference '{reference.Path}' escapes the source root.");
+            if (!seen.Add(fullPath))
+                continue;
+            if (!File.Exists(fullPath))
+                throw new FileNotFoundException($"Generated asset reference '{reference.Path}' was not found.", fullPath);
+
+            results.Add(await CookFileAsync(
+                fullSourceRoot,
+                fullPath,
+                outputRoot,
+                targetPlatform,
+                forceRebuild,
+                cancellationToken: cancellationToken).ConfigureAwait(false));
+        }
+
+        return results;
     }
 
     /// <summary>

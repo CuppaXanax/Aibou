@@ -58,6 +58,9 @@
     <ProjectReference Include="..\..\src\ui\Aibou.Surfaces\Aibou.Surfaces.csproj" />
     <ProjectReference Include="..\..\src\ui\Aibou.UI\Aibou.UI.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Update="assets\generated-feature.asset" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
   <Target Name="CollectLayeringGraph" AfterTargets="Build">
     <ItemGroup>
       <_EngineProject Include="..\..\src\*\*\*.csproj" />

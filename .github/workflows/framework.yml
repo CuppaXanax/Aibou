@@ -59,6 +59,12 @@ jobs:
           dotnet publish samples\Aibou.Samples.GameApplication -c Release -r win-x64 -p:PublishAot=true -o artifacts\aot
           if ($LASTEXITCODE) { throw 'Native AOT publish failed' }
           .\artifacts\aot\Aibou.Samples.GameApplication.exe
+      - name: Native AOT generated component and replication codecs
+        run: |
+          dotnet publish tests\Aibou.ComponentModel.AotSmoke -c Release -r win-x64 -o artifacts\aot-components
+          if ($LASTEXITCODE) { throw 'Native AOT component publish failed' }
+          .\artifacts\aot-components\Aibou.ComponentModel.AotSmoke.exe
+          if ($LASTEXITCODE) { throw 'Generated codec smoke failed' }
       - name: Native AOT Generic Host consumer
         run: |
           dotnet publish samples\Aibou.Samples.Hosting -c Release -r win-x64 -p:PublishAot=true -o artifacts\aot-hosting
