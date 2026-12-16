@@ -70,6 +70,16 @@ Aibou.Animation.MotionCapture.CaptureScalarChannel.CaptureScalarChannel(string! 
 Aibou.Animation.MotionCapture.CaptureScalarChannel.Name.get -> string!
 Aibou.Animation.MotionCapture.CaptureScalarChannel.Name.init -> void
 Aibou.Animation.MotionCapture.CaptureScalarChannel.Value.get -> float
+Aibou.Animation.MotionCapture.CaptureTimingDiagnostics
+Aibou.Animation.MotionCapture.CaptureTimingDiagnostics.CaptureTimingDiagnostics(Aibou.Core.Time.FrameRate sessionTimebase, Aibou.Core.Time.FrameRate nominalCaptureRate) -> void
+Aibou.Animation.MotionCapture.CaptureTimingDiagnostics.DuplicateTimestampCount.get -> long
+Aibou.Animation.MotionCapture.CaptureTimingDiagnostics.JitterSampleCount.get -> long
+Aibou.Animation.MotionCapture.CaptureTimingDiagnostics.LatestTimestampTicks.get -> long
+Aibou.Animation.MotionCapture.CaptureTimingDiagnostics.MaximumAbsoluteJitterTicks.get -> double
+Aibou.Animation.MotionCapture.CaptureTimingDiagnostics.MeanAbsoluteJitterTicks.get -> double
+Aibou.Animation.MotionCapture.CaptureTimingDiagnostics.Record(long timestampTicks) -> void
+Aibou.Animation.MotionCapture.CaptureTimingDiagnostics.ReorderedSampleCount.get -> long
+Aibou.Animation.MotionCapture.CaptureTimingDiagnostics.SampleCount.get -> long
 Aibou.Animation.MotionCapture.CaptureScalarChannel.Value.init -> void
 Aibou.Animation.MotionCapture.MotionCaptureFrame
 Aibou.Animation.MotionCapture.MotionCaptureFrame.ActorId.get -> string!
@@ -119,6 +129,17 @@ Aibou.Animation.MotionCapture.VmcPoseSample.Value.init -> void
 Aibou.Animation.MotionCapture.VmcPoseSample.GetNameBytes(System.ReadOnlySpan<byte> packet) -> System.ReadOnlySpan<byte>
 Aibou.Animation.MotionCapture.VmcPoseSample.VmcPoseSample() -> void
 Aibou.Animation.MotionCapture.VmcPoseSample.VmcPoseSample(Aibou.Animation.MotionCapture.VmcPoseKind Kind, int NameOffset, int NameByteLength, System.Numerics.Vector3 Position, System.Numerics.Quaternion Rotation, System.Numerics.Vector3 Scale, System.Numerics.Vector3 Offset, float Value) -> void
+Aibou.Animation.MotionCapture.UdpMotionCaptureReceiver
+Aibou.Animation.MotionCapture.UdpMotionCaptureReceiver.BoundEndPoint.get -> System.Net.IPEndPoint?
+Aibou.Animation.MotionCapture.UdpMotionCaptureReceiver.Buffer.get -> Aibou.Animation.MotionCapture.BoundedMotionCaptureBuffer!
+Aibou.Animation.MotionCapture.UdpMotionCaptureReceiver.Diagnostics.get -> Aibou.Animation.MotionCapture.CaptureTimingDiagnostics!
+Aibou.Animation.MotionCapture.UdpMotionCaptureReceiver.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Aibou.Animation.MotionCapture.UdpMotionCaptureReceiver.IgnoredDatagramCount.get -> long
+Aibou.Animation.MotionCapture.UdpMotionCaptureReceiver.MalformedDatagramCount.get -> long
+Aibou.Animation.MotionCapture.UdpMotionCaptureReceiver.ReceivedDatagramCount.get -> long
+Aibou.Animation.MotionCapture.UdpMotionCaptureReceiver.RejectedFrameCount.get -> long
+Aibou.Animation.MotionCapture.UdpMotionCaptureReceiver.RunAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Aibou.Animation.MotionCapture.UdpMotionCaptureReceiver.UdpMotionCaptureReceiver(System.Net.IPEndPoint! localEndPoint, string! actorId, string! streamId, int streamOrder, Aibou.Animation.MotionCapture.CaptureClockMapping clockMapping, Aibou.Core.Time.FrameRate sessionTimebase, int bufferCapacity, Aibou.Core.Time.FrameRate nominalCaptureRate, System.Func<long>? deviceClock = null, Aibou.Animation.MotionCapture.CaptureOverflowPolicy overflowPolicy = Aibou.Animation.MotionCapture.CaptureOverflowPolicy.DropOldest) -> void
 const Aibou.Animation.MotionCapture.MotionCaptureTake.MaximumActors = 256 -> int
 const Aibou.Animation.MotionCapture.MotionCaptureTake.MaximumAudioScalars = 16000000 -> int
 const Aibou.Animation.MotionCapture.MotionCaptureTake.MaximumAudioTracks = 256 -> int

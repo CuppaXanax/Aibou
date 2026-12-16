@@ -30,7 +30,10 @@ public sealed class MotionCaptureE2ETests
             [new CaptureClockMapping("vmc-a", 0, new FrameRate(120), 0), new CaptureClockMapping("vmc-b", 40, new FrameRate(60), 0)],
             [new CaptureActorCalibration("Seed-san", Vector3.Zero, Quaternion.Identity, 1f)],
             frames,
-            [new CaptureAudioTrack("", "room", 0, new FrameRate(48000), 1, [0.2f, 0.4f])],
+            [
+                new CaptureAudioTrack("Seed-san", "dialogue-a", 0, new FrameRate(30), 1, [0.1f, 0.2f, 0.3f, 0.4f]),
+                new CaptureAudioTrack("Seed-san-partner-stream", "dialogue-b", 0, new FrameRate(30), 1, [0.7f, 0.8f, 0.9f, 1f])
+            ],
             [CaptureMarker.Create(5, "cue", "middle")],
             [CaptureGap.Create("vmc-b", 11, 14)]);
 
@@ -52,7 +55,20 @@ public sealed class MotionCaptureE2ETests
         Assert.Equal(1f, seedSanReplay.RootPosition.X);
         otherActorReplay.Evaluate(5, pose);
         Assert.Equal(2f, otherActorReplay.RootPosition.X);
-        Assert.Equal(2, restored.AudioTracks[0].SampleFrameCount);
+        Assert.Equal(4, restored.AudioTracks[0].SampleFrameCount);
         Assert.Equal(1, restored.Markers.Length);
+
+        var seedSanAudio = new MotionCaptureAudioReplay(restored, "Seed-san");
+        var partnerAudio = new MotionCaptureAudioReplay(restored, "Seed-san-partner-stream");
+        float[] seedSanSamples = new float[2];
+        float[] partnerSamples = new float[2];
+        Assert.Equal(1, seedSanAudio.TrackCount);
+        Assert.Equal(1, partnerAudio.TrackCount);
+        Assert.True(seedSanAudio.CopyAt(0, 1, seedSanSamples, out int seedSanCopied));
+        Assert.True(partnerAudio.CopyAt(0, 1, partnerSamples, out int partnerCopied));
+        Assert.Equal(2, seedSanCopied);
+        Assert.Equal(2, partnerCopied);
+        Assert.Equal(new float[] { 0.2f, 0.3f }, seedSanSamples);
+        Assert.Equal(new float[] { 0.8f, 0.9f }, partnerSamples);
     }
 }

@@ -18,10 +18,21 @@ public sealed class MotionCaptureReplay
 
     /// <summary>Prepares actor frame bindings against a skeleton before entering the evaluation path.</summary>
     public MotionCaptureReplay(MotionCaptureTake take, string actorId, AibouSkeleton skeleton)
+        : this(take, actorId, skeleton, MotionCaptureNameMap.Identity)
+    {
+    }
+
+    /// <summary>Prepares actor bindings with an optional humanoid and ARKit name map.</summary>
+    public MotionCaptureReplay(
+        MotionCaptureTake take,
+        string actorId,
+        AibouSkeleton skeleton,
+        MotionCaptureNameMap nameMap)
     {
         ArgumentNullException.ThrowIfNull(take);
         ArgumentException.ThrowIfNullOrWhiteSpace(actorId);
         ArgumentNullException.ThrowIfNull(skeleton);
+        ArgumentNullException.ThrowIfNull(nameMap);
         _take = take;
         _skeleton = skeleton;
         bool actorExists = false;
@@ -72,7 +83,7 @@ public sealed class MotionCaptureReplay
             var present = new bool[skeleton.Joints.Length];
             foreach (CaptureBonePose bone in frame.Bones)
             {
-                if (!jointLookup.TryGetValue(bone.Name, out int joint))
+                if (!jointLookup.TryGetValue(nameMap.MapBoneName(bone.Name), out int joint))
                 {
                     continue;
                 }
@@ -83,7 +94,16 @@ public sealed class MotionCaptureReplay
                 present[joint] = true;
             }
 
-            boundFrames.Add(new BoundFrame(frame, frame.TimestampTicks, frame.RootPosition, frame.RootRotation, positions, rotations, scales, present));
+            CaptureScalarChannel[] channels = MapChannels(frame.Channels, nameMap);
+            boundFrames.Add(new BoundFrame(
+                frame.TimestampTicks,
+                frame.RootPosition,
+                frame.RootRotation,
+                positions,
+                rotations,
+                scales,
+                present,
+                channels));
         }
 
         if (boundFrames.Count == 0)
@@ -241,8 +261,8 @@ public sealed class MotionCaptureReplay
             amount = (float)((double)(timestampTicks - start) / delta);
         }
 
-        ReadOnlySpan<CaptureScalarChannel> a = _frames[left].Source.Channels;
-        ReadOnlySpan<CaptureScalarChannel> b = _frames[right].Source.Channels;
+        ReadOnlySpan<CaptureScalarChannel> a = _frames[left].Channels;
+        ReadOnlySpan<CaptureScalarChannel> b = _frames[right].Channels;
         int ai = 0;
         int bi = 0;
         int count = 0;
@@ -353,13 +373,52 @@ public sealed class MotionCaptureReplay
             ? Quaternion.Identity
             : Quaternion.Normalize(value);
 
+    private static CaptureScalarChannel[] MapChannels(
+        ReadOnlySpan<CaptureScalarChannel> source,
+        MotionCaptureNameMap nameMap)
+    {
+        if (ReferenceEquals(nameMap, MotionCaptureNameMap.Identity))
+        {
+            return source.ToArray();
+        }
+
+        var mapped = new List<CaptureScalarChannel>(source.Length);
+        foreach (CaptureScalarChannel channel in source)
+        {
+            string name = nameMap.MapChannelName(channel.Name);
+            int existing = -1;
+            for (int i = 0; i < mapped.Count; i++)
+            {
+                if (StringComparer.Ordinal.Equals(mapped[i].Name, name))
+                {
+                    existing = i;
+                    break;
+                }
+            }
+
+            var value = new CaptureScalarChannel(name, channel.Value);
+            if (existing < 0)
+            {
+                mapped.Add(value);
+            }
+            else
+            {
+                mapped[existing] = value;
+            }
+        }
+
+        CaptureScalarChannel[] result = mapped.ToArray();
+        Array.Sort(result, static (a, b) => StringComparer.Ordinal.Compare(a.Name, b.Name));
+        return result;
+    }
+
     private sealed record BoundFrame(
-        MotionCaptureFrame Source,
         long TimestampTicks,
         Vector3 RootPosition,
         Quaternion RootRotation,
         Vector3[] Positions,
         Quaternion[] Rotations,
         Vector3[] Scales,
-        bool[] Present);
+        bool[] Present,
+        CaptureScalarChannel[] Channels);
 }
