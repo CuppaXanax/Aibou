@@ -73,6 +73,16 @@ public static class Program
             PerformanceFloorRunner.Run();
             return;
         }
+        if (args.Contains("--perf-contracts"))
+        {
+            PerformanceContractRunner.Run(args);
+            return;
+        }
+        if (args.Contains("--perf-epic12"))
+        {
+            await Epic12PerformanceRunner.RunAsync(args);
+            return;
+        }
         if (args.Contains("--gpu-driven"))
         {
             await GpuDrivenStressRunner.RunAllAsync();
