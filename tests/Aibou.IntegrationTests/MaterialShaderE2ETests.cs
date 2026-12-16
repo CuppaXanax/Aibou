@@ -155,6 +155,7 @@ public sealed class MaterialShaderE2ETests
         Assert.NotEqual(before, after);
         Assert.True(Pixel(after, width, 103, 64).R > Pixel(before, width, 103, 64).R);
         AllocationGate.AssertZeroTotalAllocations(() => host.RunFrames(1), warmupFrames: 5, measuredFrames: 10);
+        AllocationGate.AssertZeroAllocation(() => host.RunFrames(1), warmupFrames: 15, measuredFrames: 30);
     }
 
     [Fact]

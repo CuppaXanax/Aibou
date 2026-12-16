@@ -3,6 +3,11 @@ Aibou.Rendering.RendererOptions.MaxContentUploadBytesPerFrame.get -> long
 Aibou.Rendering.RendererOptions.MaxContentUploadBytesPerFrame.set -> void
 Aibou.Rendering.RendererOptions.ContentUploadTimeBudget.get -> System.TimeSpan
 Aibou.Rendering.RendererOptions.ContentUploadTimeBudget.set -> void
+Aibou.Rendering.RendererOptions.MeshFirstUse.get -> Aibou.Rendering.MeshFirstUsePolicy
+Aibou.Rendering.RendererOptions.MeshFirstUse.set -> void
+Aibou.Rendering.MeshFirstUsePolicy
+Aibou.Rendering.MeshFirstUsePolicy.Immediate = 0 -> Aibou.Rendering.MeshFirstUsePolicy
+Aibou.Rendering.MeshFirstUsePolicy.QueuedOnly = 1 -> Aibou.Rendering.MeshFirstUsePolicy
 Aibou.Rendering.CameraMath
 Aibou.Rendering.CameraState
 Aibou.Rendering.CameraState.CameraState() -> void
@@ -458,10 +463,21 @@ Aibou.Rendering.RendererSubsystem.ShaderLibrary.get -> Aibou.Rendering.Shaders.S
 Aibou.Rendering.RendererSubsystem.ShadowDrawsLastFrame.get -> int
 Aibou.Rendering.RendererSubsystem.SkinCacheMeshesLastFrame.get -> int
 Aibou.Rendering.RendererSubsystem.SkinCacheVerticesLastFrame.get -> uint
+Aibou.Rendering.RendererSubsystem.RendererMetrics.get -> Aibou.Rendering.RendererMetrics!
 Aibou.Rendering.RendererSubsystem.Shutdown() -> void
 Aibou.Rendering.RendererSubsystem.SkinnedDrawsDroppedLastFrame.get -> int
 Aibou.Rendering.RendererSubsystem.Tick(Aibou.Core.Hosting.FrameContext! context) -> void
 Aibou.Rendering.RendererSubsystem.UniqueSkinnedPalettesLastFrame.get -> int
+Aibou.Rendering.RendererMetrics
+Aibou.Rendering.RendererMetrics.CpuFrameMilliseconds.get -> double
+Aibou.Rendering.RendererMetrics.DrawCallsLastFrame.get -> long
+Aibou.Rendering.RendererMetrics.EntitiesLastFrame.get -> long
+Aibou.Rendering.RendererMetrics.GpuAssetResidentBytes.get -> long
+Aibou.Rendering.RendererMetrics.GpuAssetResidentResources.get -> long
+Aibou.Rendering.RendererMetrics.GpuFrameMilliseconds.get -> double
+Aibou.Rendering.RendererMetrics.InstanceId.get -> string!
+Aibou.Rendering.RendererMetrics.ManagedAllocatedBytesLastFrame.get -> long
+Aibou.Rendering.RendererMetrics.PipelineMissesLastFrame.get -> long
 Aibou.Rendering.RenderGraph.IRenderPass
 Aibou.Rendering.RenderGraph.IRenderPass.Execute(Aibou.Rendering.RenderGraph.RenderGraphContext! context) -> void
 Aibou.Rendering.RenderGraph.IRenderPass.Name.get -> string!

@@ -165,6 +165,16 @@ public sealed class RenderScene
     /// <summary>Gets the active instance count.</summary>
     public int ActiveInstanceCount => _activeCount;
 
+    internal void ValidateFrameCapacities()
+    {
+        if (ViewCount < 0 || ViewCount > MaxViews)
+            throw new InvalidOperationException($"RenderScene.ViewCount must be between 0 and {MaxViews}, but was {ViewCount}.");
+        if (PointLightCount < 0 || PointLightCount > MaxLocalLights)
+            throw new InvalidOperationException($"RenderScene.PointLightCount must be between 0 and {MaxLocalLights}, but was {PointLightCount}.");
+        if (SpotLightCount < 0 || SpotLightCount > MaxLocalLights)
+            throw new InvalidOperationException($"RenderScene.SpotLightCount must be between 0 and {MaxLocalLights}, but was {SpotLightCount}.");
+    }
+
     /// <summary>Initializes a new instance of <see cref="RenderScene"/>.</summary>
     public RenderScene(int maxInstances = DefaultMaxInstances)
     {

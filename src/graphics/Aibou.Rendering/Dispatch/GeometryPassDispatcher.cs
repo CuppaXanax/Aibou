@@ -204,7 +204,7 @@ internal sealed class GeometryPassDispatcher
 
             if (inst.Mesh.Id != cachedMeshId)
             {
-                cachedGpuMesh = _encoder.GetOrUploadMesh(inst.Mesh, mesh);
+                if (!_encoder.TryGetOrUploadMesh(inst.Mesh, mesh, out cachedGpuMesh)) continue;
                 cachedMeshId = inst.Mesh.Id;
             }
             var gpuMesh = cachedGpuMesh;
@@ -433,7 +433,7 @@ internal sealed class GeometryPassDispatcher
         RhiTextureHandle normalDepth,
         RhiTextureHandle depth)
     {
-        int viewCount = ValidateViewCount(ctx.Scene);
+        int viewCount = System.Math.Max(1, ctx.Scene.ViewCount);
         if (_content is null || MaterialRegistry is null || ShaderLibrary is null) return;
         var cmd = ctx.CommandList;
         _encoder.SetMainRenderTargets(cmd, hdrColor, motionVectors, indirectColor, normalDepth, depth);
@@ -507,7 +507,7 @@ internal sealed class GeometryPassDispatcher
                 if (!preSkinned && !_encoder.TryResolveDeformation(in inst, out boneCount, out boneOffset, out morph0))
                     continue;
 
-                GpuMeshRecord gpuMesh = _encoder.GetOrUploadMesh(inst.Mesh, mesh);
+                if (!_encoder.TryGetOrUploadMesh(inst.Mesh, mesh, out GpuMeshRecord gpuMesh)) continue;
                 uint effectiveMorphTargetCount = preSkinned ? 0u : gpuMesh.MorphTargetCount;
                 uint effectiveMorphVertexCount = preSkinned ? 0u : gpuMesh.MorphVertexCount;
 
@@ -725,7 +725,7 @@ internal sealed class GeometryPassDispatcher
                 continue;
             if (!_encoder.TryConsumeDrawSlot()) continue;
 
-            var gpuMesh = _encoder.GetOrUploadMesh(inst.Mesh, mesh);
+            if (!_encoder.TryGetOrUploadMesh(inst.Mesh, mesh, out var gpuMesh)) continue;
 
             uint indexStart = 0;
             uint indexCount = (uint)mesh.Indices.Length;
@@ -916,11 +916,4 @@ internal sealed class GeometryPassDispatcher
         (view.Flags & RenderViewFlags.ObliqueProjection) == 0 &&
         view.ViewProj == ctx.Scene.Camera.ViewProjectionMatrix;
 
-    private static int ValidateViewCount(RenderScene scene)
-    {
-        if (scene.ViewCount < 0 || scene.ViewCount > RenderScene.MaxViews)
-            throw new InvalidOperationException(
-                $"RenderScene.ViewCount must be between 0 and {RenderScene.MaxViews}, but was {scene.ViewCount}.");
-        return System.Math.Max(1, scene.ViewCount);
-    }
 }

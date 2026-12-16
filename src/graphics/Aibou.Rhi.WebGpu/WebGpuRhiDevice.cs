@@ -151,9 +151,10 @@ public sealed class WebGpuRhiDevice : IRhiDevice
     /// <summary>Destroys buffer.</summary>
     public void DestroyBuffer(RhiBufferHandle handle)
     {
-        if (_bufferSizes.Remove(handle.Value, out ulong size))
+        if (_bufferSizes.TryGetValue(handle.Value, out ulong size))
         {
             _bridge.DestroyBuffer(handle.Value);
+            _bufferSizes.Remove(handle.Value);
             _bufferStaging.Remove(handle.Value);
             _bufferBindless.Remove(handle.Value);
             _budgets?.RecordRelease(MemoryDomain.GpuResident, (long)size);

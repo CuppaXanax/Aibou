@@ -33,6 +33,7 @@ internal sealed class GpuSkinCache : IDisposable
     private readonly IRhiDevice _device;
     private readonly IShaderCompiler _compiler;
     private readonly uint _vertexCapacity;
+    private readonly MeshFirstUsePolicy _meshFirstUse;
     private readonly RhiBufferHandle[] _cacheBuffers = new RhiBufferHandle[3];
     private readonly RhiResourceState[] _bufferStates = new RhiResourceState[3];
     private readonly CacheEntry[] _entries = new CacheEntry[MaxEntriesPerFrame];
@@ -48,11 +49,12 @@ internal sealed class GpuSkinCache : IDisposable
     internal int CachedMeshCountLastFrame { get; private set; }
     internal uint CachedVertexCountLastFrame { get; private set; }
 
-    internal GpuSkinCache(IRhiDevice device, IShaderCompiler compiler, uint vertexCapacity)
+    internal GpuSkinCache(IRhiDevice device, IShaderCompiler compiler, uint vertexCapacity, MeshFirstUsePolicy meshFirstUse)
     {
         _device = device;
         _compiler = compiler;
         _vertexCapacity = System.Math.Max(1024u, vertexCapacity);
+        _meshFirstUse = meshFirstUse;
     }
 
     internal void Initialize()
@@ -160,8 +162,12 @@ internal sealed class GpuSkinCache : IDisposable
                 continue;
             }
 
-            uploader.EnsureMeshUploaded(inst.Mesh.Id, mesh);
-            if (!uploader.MeshCache.TryGetValue(inst.Mesh.Id, out GpuMeshRecord gpuMesh) || !gpuMesh.VertexBuffer.IsValid)
+            if (_meshFirstUse == MeshFirstUsePolicy.Immediate)
+                uploader.EnsureMeshUploaded(inst.Mesh.Id, mesh);
+            bool meshReady = _meshFirstUse == MeshFirstUsePolicy.QueuedOnly
+                ? uploader.TryGetCurrentUploadedMesh(inst.Mesh.Id, out GpuMeshRecord gpuMesh)
+                : uploader.TryGetUploadedMesh(inst.Mesh.Id, out gpuMesh);
+            if (!meshReady || !gpuMesh.VertexBuffer.IsValid)
             {
                 continue;
             }

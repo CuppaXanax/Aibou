@@ -33,32 +33,41 @@ public sealed class RendererSubsystem : IEngineSubsystem
     private readonly IContentManager? _content;
     private readonly IDeformationProvider? _deformationProvider;
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2213:Disposable fields should be disposed",
+        Justification = "Shutdown owns ordered teardown and attempts every graph release.")]
     private readonly RenderGraph.RenderGraph _renderGraph;
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2213:Disposable fields should be disposed",
+        Justification = "Shutdown owns ordered teardown and attempts every resource-set release.")]
+    private readonly RendererResourceSet _resources;
     private readonly GpuResourceUploader _uploader;
     private GpuUploadTicket? _deferredUpload;
-    private readonly BonePaletteAllocator? _bones;
-    private readonly SceneDrawDispatcher? _draws;
-    internal SceneDrawDispatcher Draws => _draws
+    internal SceneDrawDispatcher Draws => _resources.Draws
         ?? throw new InvalidOperationException("Scene drawing is unavailable for a bare render graph.");
-    internal LightingFrameBuilder LightingBuilder => _lightingBuilder;
+    internal LightingFrameBuilder LightingBuilder => _lightingBuilder
+        ?? throw new InvalidOperationException("Lighting is unavailable for a bare render graph.");
     internal ref LightingConstantBlock LightingBlock => ref _lightingBlock;
-    internal RhiBufferHandle LightingConstantBuffer => _draws?.LightingConstantBuffer ?? RhiBufferHandle.Invalid;
+    internal RhiBufferHandle LightingConstantBuffer => _resources.Draws?.LightingConstantBuffer ?? RhiBufferHandle.Invalid;
     internal void IncrementDrawCalls() => DrawCallsLastFrame++;
     internal int GiFrameCount => _giFrameCount;
-    private readonly LightingFrameBuilder _lightingBuilder = new();
+    private readonly LightingFrameBuilder? _lightingBuilder;
     private LightingConstantBlock _lightingBlock;
 
     private ShaderLibrary? _shaderLibrary;
     private MaterialRegistry? _materialRegistry;
-    private Skinning.GpuSkinCache? _skinCache;
+    internal Skinning.GpuSkinCache? SkinCache => _resources.SkinCache;
+    private readonly RendererMetrics _metrics = new();
 
     /// <summary>Number of distinct deformation palettes uploaded during the most recent frame.</summary>
-    public int UniqueSkinnedPalettesLastFrame => _bones?.UniqueSkinnedPalettesLastFrame ?? 0;
+    public int UniqueSkinnedPalettesLastFrame => _resources.Bones?.UniqueSkinnedPalettesLastFrame ?? 0;
     /// <summary>Gets the number of unique deformed meshes pre-skinned in the GPU compute skin cache during the most recent frame.</summary>
-    public int SkinCacheMeshesLastFrame => _skinCache?.CachedMeshCountLastFrame ?? 0;
+    public int SkinCacheMeshesLastFrame => SkinCache?.CachedMeshCountLastFrame ?? 0;
     /// <summary>Gets the total number of pre-skinned vertices written to the GPU compute skin cache during the most recent frame.</summary>
-    public uint SkinCacheVerticesLastFrame => _skinCache?.CachedVertexCountLastFrame ?? 0;
-    internal Skinning.GpuSkinCache? SkinCache => _skinCache;
+    public uint SkinCacheVerticesLastFrame => SkinCache?.CachedVertexCountLastFrame ?? 0;
+    internal RendererMetrics Metrics => _metrics;
+    internal void CreateSkinCache()
+    {
+        if (_compiler is not null) _resources.CreateSkinCache(_compiler);
+    }
     private int _giFrameCount;
     private uint _lastGiAtlasWidth;
     private uint _lastGiAtlasHeight;
@@ -78,6 +87,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
     public RenderPresentation Presentation => new(_options.Width, _options.Height, _options.RenderWidth, _options.RenderHeight);
     /// <summary>Gets the RHI device.</summary>
     public IRhiDevice RhiDevice => _device;
+    /// <summary>Gets per-instance frame timing, allocation, draw, pipeline, and GPU residency metrics.</summary>
+    public RendererMetrics RendererMetrics => _metrics;
 
     /// <summary>
     /// Gets the modular shader library managing shader assets, preprocessing, and pipeline permutation caches, or <see langword="null"/> when no shader compiler is configured.
@@ -100,7 +111,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
     private bool _warnedDrawOverflow;
 
     /// <summary>Number of skinned draws skipped because the frame's bone palette capacity was exhausted.</summary>
-    public int SkinnedDrawsDroppedLastFrame => _bones?.SkinnedDrawsDroppedLastFrame ?? 0;
+    public int SkinnedDrawsDroppedLastFrame => _resources.Bones?.SkinnedDrawsDroppedLastFrame ?? 0;
     /// <summary>Gets the render graph passes count.</summary>
     public int RenderGraphPassesCount => _renderGraph.PassCount;
     /// <summary>Gets the render graph passes.</summary>
@@ -111,8 +122,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
     public ReadOnlySpan<RenderPassProfileEntry> LastPassProfiles => _renderGraph.LastPassProfiles;
     internal int GiParity { get; private set; }
     internal bool UpdateGiThisFrame { get; private set; }
-    internal uint GiAtlasWidth => _lightingBuilder.GiAtlasWidth;
-    internal uint GiAtlasHeight => _lightingBuilder.GiAtlasHeight;
+    internal uint GiAtlasWidth => _lightingBuilder?.GiAtlasWidth ?? 0;
+    internal uint GiAtlasHeight => _lightingBuilder?.GiAtlasHeight ?? 0;
     internal RayTracingSceneCache? RayTracingScene { get; private set; }
     internal GpuResourceUploader Uploader => _uploader;
 
@@ -136,6 +147,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
         IShaderGraphEmitter? graphEmitter = null)
     {
         options.Validate();
+        if (options.MeshFirstUse == MeshFirstUsePolicy.QueuedOnly && content is null)
+            throw new ArgumentException("Queued-only mesh first use requires a content manager to provide queued uploads.", nameof(content));
         _options = options;
         _device = device;
         _compiler = compiler;
@@ -143,6 +156,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         _builtInShaderSources = graphEmitter is null ? null : BuiltInShaders.CreateSources(graphEmitter);
         _content = content;
         _deformationProvider = deformationProvider;
+        _lightingBuilder = options.UseDefault3DPasses ? new LightingFrameBuilder() : null;
         int sceneCapacity = options.UseDefault3DPasses ? options.MaxSceneInstances : 1;
         Scene = new RenderScene(sceneCapacity);
         if (options.ScreenSpaceOutlineColor != Vector3.Zero)
@@ -150,14 +164,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
         _renderGraph = new RenderGraph.RenderGraph(device);
         Scene.Camera.ViewportWidth = options.RenderWidth;
         Scene.Camera.ViewportHeight = options.RenderHeight;
-        _uploader = new GpuResourceUploader(device, content);
-        if (options.UseDefault3DPasses)
-        {
-            var bones = new BonePaletteAllocator(device, options.MaxSkinnedPalettesPerFrame);
-            _bones = bones;
-            _draws = new SceneDrawDispatcher(this, device, options, Scene, content, deformationProvider,
-                _uploader, bones, System.Math.Max(256, options.MaxDrawsPerFrame));
-        }
+        _resources = new RendererResourceSet(this, device, options, Scene, content, deformationProvider);
+        _uploader = _resources.Uploader;
 
         if (_compiler is not null)
         {
@@ -168,92 +176,38 @@ public sealed class RendererSubsystem : IEngineSubsystem
 
     /// <summary>Initializes this subsystem with the host services before its first tick.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "Built-in render pass ownership transfers to _renderGraph, which disposes them on shutdown.")]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA1031:Do not catch general exception types",
+        Justification = "Initialization rollback must dispose all partially constructed renderer services before rethrowing.")]
     public void Initialize(IAibouServiceProvider services)
     {
         ObjectDisposedException.ThrowIf(_shutdown, this);
         if (_initialized) return;
 
+        try
+        {
+            InitializeCore(services);
+        }
+        catch (Exception initializationFailure)
+        {
+            try { Shutdown(); }
+            catch (Exception cleanupFailure)
+            {
+                throw new AggregateException("Renderer initialization and rollback both failed.",
+                    initializationFailure, cleanupFailure);
+            }
+            throw;
+        }
+    }
+
+    private void InitializeCore(IAibouServiceProvider services)
+    {
         if (_options.UseDefault3DPasses)
         {
-            using var recipe = new RenderPassRecipe();
-            _uploader.Initialize();
-            _bones!.Initialize();
-            _draws!.Initialize();
-            if (_options.EnableComputeSkinCache && _compiler is not null)
-            {
-                _skinCache = new Skinning.GpuSkinCache(_device, _compiler, _options.SkinCacheVertexCapacity);
-                _skinCache.Initialize();
-                if (_skinCache.IsEnabled)
-                {
-                    recipe.Add(new SkinCachePass());
-                }
-            }
-
-            if (_options.EnableSky)
-            {
-                recipe.Add(new SkyIblBakePass());
-            }
-            recipe.Add(new ShadowMapPass(_options.ShadowMapSize));
-            if (_options.MaxShadowedSpotLights > 0)
-            {
-                recipe.Add(new LocalShadowPass(_options));
-            }
-            recipe.Add(new ClusterLightCullPass(_options));
-            if (_options.EnableProbeGi)
-            {
-                recipe.Add(new ReflectiveShadowMapPass(_options.RsmSize));
-                recipe.Add(new ProbeGiUpdatePass(this));
-            }
-            if (_options.EnableHairShadow) recipe.Add(new HairShadowPass(_options));
-            if (_options.EnableDepthPrePass) recipe.Add(new DepthPrePass(_options));
-            bool rtActive = (_options.EnableRayTracedShadows || _options.EnableRayTracedReflections) &&
-                _device.Capabilities.SupportsRayTracing &&
-                _device is IRhiRayTracingCapability;
-            recipe.Add(new MainGeometryPass(_options, enableHdrUav: rtActive));
-            recipe.Add(new OutlinePass());
-            if (_options.EnableSsao)
-            {
-                recipe.Add(new AmbientOcclusionPass(_options));
-                recipe.Add(new AoBlurPass(_options));
-            }
-            recipe.Add(new IndirectCompositePass(_options));
-            if ((_options.EnableRayTracedShadows || _options.EnableRayTracedReflections) &&
-                _device.Capabilities.SupportsRayTracing &&
-                _device is IRhiRayTracingCapability rtCap)
-            {
-                RayTracingScene = new RayTracingSceneCache(rtCap, _options.MaxSceneInstances);
-                if (_options.EnableRayTracedShadows) recipe.Add(new RayTracedShadowsPass(_options));
-                if (_options.EnableRayTracedReflections) recipe.Add(new RayTracedReflectionsPass(_options));
-            }
-            recipe.Add(new EdgeOutlinePass());
-            recipe.Add(new TransparentForwardPass(_options));
-            if (_options.EnableSsr) recipe.Add(new SsrPass(_options));
-            if (_options.EnableTaa) recipe.Add(new TaaPass(_options));
-            if (_options.EnableDepthOfField) recipe.Add(new DepthOfFieldPass(_options));
-            if (_options.EnableMotionBlur) recipe.Add(new MotionBlurPass(_options));
-            if (_options.EnableBloom) recipe.Add(new BloomPass(_options));
-            if (_options.EnableRetroPost)
-            {
-                recipe.Add(new RetroPostPass(_options, Scene));
-                recipe.Add(new RetroFeedbackHistoryPass(Scene));
-            }
-            recipe.Add(new CustomPostProcessPass(_options, Scene,
-                PostProcessStage.BeforeTemporal, RhiFormat.R16G16B16A16_Float));
-            recipe.Add(new CustomPostProcessPass(_options, Scene,
-                PostProcessStage.BeforeTonemapping, RhiFormat.R16G16B16A16_Float));
-            recipe.Add(new PostProcessPass(_options, _device.BackBufferFormat, Scene));
-            recipe.Add(new CustomPostProcessPass(_options, Scene,
-                PostProcessStage.AfterTonemapping, _device.BackBufferFormat));
-            if (_options.UseFxaaPass) recipe.Add(new FxaaPass(_options, _device.BackBufferFormat));
-            if (_options.UseInternalResolution && !_options.UseTemporalUpscaling)
-            {
-                var upscalePass = new IntegerUpscalePass(_device, "PostTarget",
-                    _options.RenderWidth, _options.RenderHeight, _compiler,
-                    stage: RenderPassStage.PostProcess, order: 10);
-                recipe.Add(upscalePass);
-            }
-            _options.ApplyDefault3DRecipe(recipe);
-            recipe.AddTo(_renderGraph);
+            _resources.Initialize();
+            _metrics.UpdateGpuResidency(_uploader.ResidentBytes, _uploader.ResidentResources);
+            RenderPassComposition composition = DefaultRenderPassComposer.Compose(this, _options, _device);
+            RayTracingScene = composition.RayTracingScene;
+            using (composition.Recipe) composition.Recipe.AddTo(_renderGraph);
         }
         else if (_options.ClearColor.HasValue)
         {
@@ -268,9 +222,9 @@ public sealed class RendererSubsystem : IEngineSubsystem
 
         if (_options.UseDefault3DPasses)
         {
-            foreach (var pass in _renderGraph.Passes) _draws!.AttachPass(pass);
+            foreach (var pass in _renderGraph.Passes) _resources.Draws!.AttachPass(pass);
             _customMainSource = null;
-            _draws!.ConfigureMainOverride(null);
+            _resources.Draws!.ConfigureMainOverride(null);
             foreach (var pass in _renderGraph.Passes)
                 InitializeBuiltInPass(pass);
         }
@@ -294,7 +248,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
             else if (pass is TaaPass taa) taa.ResetHistory();
         }
         _device.ResizeSwapChain(width, height);
-        _lightingBuilder.IblDirty = true;
+        if (_lightingBuilder is not null) _lightingBuilder.IblDirty = true;
         _giFrameCount = 0;
     }
 
@@ -336,7 +290,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
 
         if (!_options.UseDefault3DPasses) return;
         _customMainSource = customMainHlslSource;
-        _draws!.ConfigureMainOverride(customMainHlslSource);
+        _resources.Draws!.ConfigureMainOverride(customMainHlslSource);
         foreach (var pass in _renderGraph.Passes)
             InitializeBuiltInPass(pass, customPostHlslSource);
 
@@ -373,14 +327,18 @@ public sealed class RendererSubsystem : IEngineSubsystem
     public void Tick(FrameContext context)
     {
         if (!_initialized) return;
+        long frameStart = Stopwatch.GetTimestamp();
+        long allocationStart = GC.GetAllocatedBytesForCurrentThread();
+        long pipelineMissesAtStart = _shaderLibrary?.Pipelines.MissCount ?? 0;
+        if (_options.UseDefault3DPasses) Scene.ValidateFrameCapacities();
         DrawCallsLastFrame = 0;
         ShadowDrawsLastFrame = 0;
         DrawsDroppedLastFrame = 0;
         ContentUploadsLastFrame = 0;
         int frameSlot = (int)(context.FrameIndex % 3UL);
-        _bones?.BeginFrame(frameSlot);
-        _skinCache?.BeginFrame(frameSlot);
-        _draws?.BeginFrame(frameSlot);
+        _resources.Bones?.BeginFrame(frameSlot);
+        SkinCache?.BeginFrame(frameSlot);
+        _resources.Draws?.BeginFrame(frameSlot);
 
         if (_content is not null && _options.UseDefault3DPasses)
         {
@@ -411,7 +369,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
 
         if (_options.UseDefault3DPasses)
         {
-            _lightingBuilder.Build(Scene, _options, ref _lightingBlock);
+            _lightingBuilder!.Build(Scene, _options, ref _lightingBlock);
             if (_lightingBuilder.GiAtlasWidth != _lastGiAtlasWidth || _lightingBuilder.GiAtlasHeight != _lastGiAtlasHeight)
             {
                 _lastGiAtlasWidth = _lightingBuilder.GiAtlasWidth;
@@ -424,9 +382,9 @@ public sealed class RendererSubsystem : IEngineSubsystem
 
         if (_options.UseDefault3DPasses)
         {
-            _draws!.UploadClusterLightingBuffers();
-            _draws.UploadLightingConstants();
-            _draws.PrepareFrameObjects(Scene);
+            _resources.Draws!.UploadClusterLightingBuffers();
+            _resources.Draws.UploadLightingConstants();
+            _resources.Draws.PrepareFrameObjects(Scene);
         }
         var cmd = _device.AcquireCommandList(RhiQueueType.Graphics);
 
@@ -452,6 +410,17 @@ public sealed class RendererSubsystem : IEngineSubsystem
         _device.Submit(cmd);
         _device.EndFrame();
         _device.Present(vsync: _options.VSync);
+        double gpuMilliseconds = 0;
+        foreach (RenderPassProfileEntry profile in _renderGraph.LastPassProfiles)
+            gpuMilliseconds += profile.GpuDurationMs;
+        _metrics.UpdateGpuResidency(_uploader.ResidentBytes, _uploader.ResidentResources);
+        _metrics.RecordFrame(
+            Stopwatch.GetElapsedTime(frameStart).TotalMilliseconds,
+            gpuMilliseconds,
+            GC.GetAllocatedBytesForCurrentThread() - allocationStart,
+            DrawCallsLastFrame,
+            System.Math.Max(0, (_shaderLibrary?.Pipelines.MissCount ?? pipelineMissesAtStart) - pipelineMissesAtStart),
+            Scene.ActiveInstanceCount);
 
         if (DrawsDroppedLastFrame > 0 && !_warnedDrawOverflow)
         {
@@ -513,32 +482,48 @@ public sealed class RendererSubsystem : IEngineSubsystem
     }
 
     /// <summary>Uploads a content texture to the GPU if necessary.</summary>
-    public Sprites.SpriteTexture GetOrUploadTexture(AssetHandle<AibouTexture> handle, bool generateMips = false) =>
-        _uploader.GetOrUploadTexture(handle, generateMips);
+    public Sprites.SpriteTexture GetOrUploadTexture(AssetHandle<AibouTexture> handle, bool generateMips = false)
+    {
+        Sprites.SpriteTexture texture = _uploader.GetOrUploadTexture(handle, generateMips);
+        _metrics.UpdateGpuResidency(_uploader.ResidentBytes, _uploader.ResidentResources);
+        return texture;
+    }
 
     internal void ExecuteSkinCache(IRhiCommandList cmd)
     {
-        if (_skinCache is not null && _bones is not null)
-            _skinCache.DispatchFrame(cmd, Scene, _content, _deformationProvider, _bones, _uploader);
+        if (SkinCache is not null && _resources.Bones is not null)
+            SkinCache.DispatchFrame(cmd, Scene, _content, _deformationProvider, _resources.Bones, _uploader);
     }
 
-    /// <summary>Releases subsystem resources after the host stops ticking it.</summary>
+    /// <summary>Waits for the device to become idle and releases all renderer-owned resources, even if a release fails.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA1031:Do not catch general exception types",
+        Justification = "Renderer teardown attempts all independent resource releases and rethrows the first failure afterward.")]
     public void Shutdown()
     {
         if (_shutdown) return;
-        _device.WaitIdle();
-        _renderGraph.Dispose();
-        RayTracingScene?.Dispose();
-        RayTracingScene = null;
-        _uploader.Dispose();
-        _skinCache?.Dispose();
-        _bones?.Dispose();
-        _draws?.Dispose();
-        _shaderLibrary?.Pipelines.Clear();
-        _initialized = false;
         _shutdown = true;
+        Exception? firstFailure = null;
+        Cleanup(_device.WaitIdle);
+        Cleanup(_renderGraph.Dispose);
+        if (RayTracingScene is not null) Cleanup(RayTracingScene.Dispose);
+        RayTracingScene = null;
+        Cleanup(_resources.Dispose);
+        if (_shaderLibrary is not null) Cleanup(_shaderLibrary.Pipelines.Clear);
+        _metrics.UpdateGpuResidency(0, 0);
+        _initialized = false;
+        Cleanup(_metrics.Shutdown);
+        if (firstFailure is not null)
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(firstFailure).Throw();
+
+        void Cleanup(Action cleanup)
+        {
+            try { cleanup(); }
+            catch (Exception ex) { firstFailure ??= ex; }
+        }
     }
 
     /// <summary>Releases all resources used by this instance.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2213:Disposable fields should be disposed",
+        Justification = "Shutdown owns ordered teardown and attempts every renderer resource even when a release fails.")]
     public void Dispose() => Shutdown();
 }
