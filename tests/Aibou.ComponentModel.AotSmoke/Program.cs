@@ -1,5 +1,7 @@
 using Aibou.ComponentModel;
 using Aibou.ComponentModel.Generated;
+using Aibou.Networking;
+using Aibou.World.Networking;
 
 namespace Aibou.ComponentModel.AotSmoke;
 
@@ -8,6 +10,13 @@ public struct AotCodecProbe
 {
     public int Value;
     public string Label { get; set; }
+}
+
+[Component(Name = "AotNetworkProbe", Version = 1, GenerateNetworkCodec = true)]
+public struct AotNetworkProbe
+{
+    public int Score;
+    public bool Alive;
 }
 
 public static class Program
@@ -32,6 +41,51 @@ public static class Program
         stream.Position = 0;
         using var reader = new BinaryReader(stream);
         AotCodecProbe decoded = codec.Read(reader);
-        return decoded.Value == 42 && decoded.Label == "generated" ? 0 : 2;
+        if (decoded.Value != 42 || decoded.Label != "generated")
+            return 2;
+
+        if (!GeneratedComponentMetadataRegistry.TryGetNetworkSerializer<AotNetworkProbe>(out var serializer) ||
+            serializer is null)
+        {
+            return 3;
+        }
+
+        var registry = new NetComponentRegistry();
+        registry.Register(serializer);
+        if (registry.Count != 1 || registry.ProtocolHash == 2166136261u)
+            return 4;
+
+        AotNetworkProbe baseline = default;
+        var current = new AotNetworkProbe { Score = 0x01020304, Alive = true };
+        ulong mask = serializer.ComputeChangeMask(in current, in baseline);
+        if (mask != 3UL)
+            return 5;
+
+        Span<byte> packet = stackalloc byte[16];
+        var warmWriter = new NetBitWriter(packet);
+        serializer.WriteDelta(ref warmWriter, in current, in baseline, mask);
+        int byteLength = warmWriter.Flush();
+        var warmReader = new NetBitReader(packet[..byteLength]);
+        if (!serializer.TryReadDelta(ref warmReader, in baseline, out AotNetworkProbe warmDecoded) ||
+            warmDecoded.Score != current.Score || warmDecoded.Alive != current.Alive)
+        {
+            return 6;
+        }
+
+        long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 32; i++)
+        {
+            var writer = new NetBitWriter(packet);
+            serializer.WriteDelta(ref writer, in current, in baseline, mask);
+            int written = writer.Flush();
+            var networkReader = new NetBitReader(packet[..written]);
+            if (!serializer.TryReadDelta(ref networkReader, in baseline, out AotNetworkProbe roundTrip) ||
+                roundTrip.Score != current.Score || roundTrip.Alive != current.Alive)
+            {
+                return 7;
+            }
+        }
+
+        return GC.GetAllocatedBytesForCurrentThread() == allocatedBefore ? 0 : 8;
     }
 }

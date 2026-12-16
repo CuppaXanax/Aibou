@@ -129,6 +129,21 @@ public sealed class ComponentMetadataGeneratorTests
     }
 
     [Fact]
+    public void NetworkCodecGeneration_IsOptIn()
+    {
+        GeneratorRun run = Run("""
+            using Aibou.ComponentModel;
+            namespace Example;
+            [Component]
+            public struct LocalOnly { public int Value; }
+            """);
+
+        string generated = run.GeneratedSources.Single().SourceText.ToString();
+        Assert.DoesNotContain("INetComponentSerializer", generated);
+        Assert.DoesNotContain("TryGetNetworkSerializer", generated);
+    }
+
+    [Fact]
     public void InvalidComponentShapesAndDuplicateNames_ProduceDiagnosticsWithoutBrokenOutput()
     {
         GeneratorRun run = Run("""

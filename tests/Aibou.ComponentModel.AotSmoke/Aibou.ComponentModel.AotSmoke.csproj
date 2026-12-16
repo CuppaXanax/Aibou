@@ -9,6 +9,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\core\Aibou.ComponentModel\Aibou.ComponentModel.csproj" />
+    <ProjectReference Include="..\..\src\net\Aibou.Networking\Aibou.Networking.csproj" />
+    <ProjectReference Include="..\..\src\world\Aibou.World.Networking\Aibou.World.Networking.csproj" />
     <ProjectReference Include="..\..\tools\Aibou.Components.Generator\Aibou.Components.Generator.csproj"
                       OutputItemType="Analyzer"
                       ReferenceOutputAssembly="true" />
