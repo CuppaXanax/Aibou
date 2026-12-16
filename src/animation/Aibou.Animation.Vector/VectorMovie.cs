@@ -6,13 +6,24 @@ namespace Aibou.Animation.Vector;
 /// <summary>Validated vector-symbol composition with deterministic drawing and C# frame events.</summary>
 public sealed class VectorMovie
 {
+    private const int DefaultMaximumPreparedMorphSamples = 16_384;
     private readonly Dictionary<string, VectorSymbol> _symbols;
+    private readonly Dictionary<(VectorSymbol Symbol, VectorPathElement Element), DrawingPath[]> _preparedMorphSamples;
     private readonly IReadOnlyDictionary<string, VectorSymbol> _symbolView;
 
     /// <summary>Creates a movie, validates nested-symbol cycles and animation bindings, then publishes its symbols.</summary>
     public VectorMovie(IEnumerable<VectorSymbol> symbols)
+        : this(symbols, DefaultMaximumPreparedMorphSamples)
+    {
+    }
+
+    /// <summary>
+    /// Creates a movie and prepares frame-quantized path morphs, rejecting aggregate sample counts above the supplied limit.
+    /// </summary>
+    public VectorMovie(IEnumerable<VectorSymbol> symbols, int maxPreparedMorphSamples)
     {
         ArgumentNullException.ThrowIfNull(symbols);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxPreparedMorphSamples);
         _symbols = new Dictionary<string, VectorSymbol>(StringComparer.Ordinal);
         foreach (VectorSymbol symbol in symbols)
         {
@@ -33,6 +44,15 @@ public sealed class VectorMovie
         {
             ValidateTracks(symbol);
         }
+
+        long requiredMorphSamples = CountPreparedMorphSamples(allSymbols);
+        if (requiredMorphSamples > maxPreparedMorphSamples)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxPreparedMorphSamples),
+                $"Movie needs {requiredMorphSamples} prepared morph samples, exceeding the limit of {maxPreparedMorphSamples}.");
+        }
+
+        _preparedMorphSamples = PrepareMorphSamples(allSymbols);
 
         foreach (VectorSymbol symbol in allSymbols)
         {
@@ -104,7 +124,7 @@ public sealed class VectorMovie
         }
     }
 
-    private static void DrawSymbol(VectorSymbol symbol, IDrawingCanvas canvas, float time, Vector2 cameraOffset, VectorRigPose? rig, int depth)
+    private void DrawSymbol(VectorSymbol symbol, IDrawingCanvas canvas, float time, Vector2 cameraOffset, VectorRigPose? rig, int depth)
     {
         if (depth > 64)
         {
@@ -117,7 +137,8 @@ public sealed class VectorMovie
             switch (element)
             {
                 case VectorPathElement path:
-                    DrawPath(path, FindTransform(symbol, path.Transform, path.Name, path.Bone, time, rig), canvas, time, cameraOffset);
+                    DrawPath(symbol, path, FindTransform(symbol, path.Transform, path.Name, path.Bone, time, rig),
+                        canvas, time, cameraOffset);
                     break;
                 case VectorTextElement text:
                     DrawText(text, FindTransform(symbol, text.Transform, text.Name, text.Bone, time, rig), canvas, cameraOffset);
@@ -150,13 +171,25 @@ public sealed class VectorMovie
         }
     }
 
-    private static void DrawPath(VectorPathElement element, VectorTransform2D transform, IDrawingCanvas canvas, float time, Vector2 cameraOffset)
+    private void DrawPath(VectorSymbol symbol, VectorPathElement element, VectorTransform2D transform,
+        IDrawingCanvas canvas, float time, Vector2 cameraOffset)
     {
         canvas.Save();
         try
         {
             ApplyTransform(canvas, transform, element.ParallaxDepth, cameraOffset);
-            DrawingPath path = element.Morph is null ? element.Path : element.Morph.Sample(time);
+            DrawingPath path = element.Path;
+            if (element.Morph is not null)
+            {
+                if (!_preparedMorphSamples.TryGetValue((symbol, element), out DrawingPath[]? samples))
+                {
+                    throw new InvalidOperationException("The vector path morph was not prepared for this movie.");
+                }
+
+                int frame = FrameIndex(symbol, time);
+                path = samples[frame];
+            }
+
             canvas.FillPath(path, element.Fill);
             if (element.Stroke is not null)
             {
@@ -309,6 +342,67 @@ public sealed class VectorMovie
                 throw new ArgumentException($"Animation target '{track.TargetName}' does not exist in symbol '{symbol.Name}'.");
             }
         }
+    }
+
+    private static long CountPreparedMorphSamples(IEnumerable<VectorSymbol> symbols)
+    {
+        long count = 0;
+        foreach (VectorSymbol symbol in symbols)
+        {
+            for (int i = 0; i < symbol.Elements.Count; i++)
+            {
+                if (symbol.Elements[i] is VectorPathElement { Morph: not null })
+                {
+                    count += symbol.FrameCount;
+                }
+            }
+        }
+
+        return count;
+    }
+
+    private static Dictionary<(VectorSymbol Symbol, VectorPathElement Element), DrawingPath[]> PrepareMorphSamples(
+        IEnumerable<VectorSymbol> symbols)
+    {
+        Dictionary<(VectorSymbol Symbol, VectorPathElement Element), DrawingPath[]> prepared = [];
+        foreach (VectorSymbol symbol in symbols)
+        {
+            for (int i = 0; i < symbol.Elements.Count; i++)
+            {
+                if (symbol.Elements[i] is not VectorPathElement { Morph: not null } path ||
+                    prepared.ContainsKey((symbol, path)))
+                {
+                    continue;
+                }
+
+                DrawingPath[] samples = new DrawingPath[symbol.FrameCount];
+                for (int frame = 0; frame < samples.Length; frame++)
+                {
+                    samples[frame] = path.Morph!.Sample(frame / (float)symbol.FramesPerSecond);
+                }
+
+                prepared.Add((symbol, path), samples);
+            }
+        }
+
+        return prepared;
+    }
+
+    private static int FrameIndex(VectorSymbol symbol, float time)
+    {
+        float framePosition = time * symbol.FramesPerSecond;
+        if (framePosition <= 0)
+        {
+            return 0;
+        }
+
+        int lastFrame = symbol.FrameCount - 1;
+        if (framePosition >= lastFrame)
+        {
+            return lastFrame;
+        }
+
+        return (int)framePosition;
     }
 
     private static void ValidateElement(VectorTransform2D transform, float depth, string? elementName, string symbolName)

@@ -81,9 +81,14 @@ child duration to the parent duration, with optional speed and time offset.
 Scripts dispatch on that derived child clock. Nested instances can clip children
 with a rectangle and/or path. `VectorInteractiveStateMachine` provides named,
 trigger-driven transitions between movie symbols. `VectorPathMorph` validates
-matching path topology; its `Sample` method creates an immutable path and
-allocates. `VectorPathTrim` offers authoring-time trim with optional seam wrap;
-stroke dash patterns remain available through `DrawingStrokeStyle`.
+matching path topology; its authoring-time `Sample` method creates an immutable
+path and allocates. `VectorMovie` prepares immutable morph paths at each owning
+symbol frame during construction, quantizes draw times by flooring to that
+symbol's frame index, and bounds aggregate prepared paths to 16,384 by default.
+Use the overload with `maxPreparedMorphSamples` to tune or tighten this limit;
+the movie checks the required count before materializing any samples.
+`VectorPathTrim` offers authoring-time trim with optional seam wrap; stroke dash
+patterns remain available through `DrawingStrokeStyle`.
 
 ## Integration boundary
 
