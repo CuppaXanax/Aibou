@@ -24,16 +24,13 @@ itch.io and SteamPipe. Local publishing writes `artifacts\Moonlight` and never u
 Use `AibouHostBuilder` directly for a platform-owned loop, or reference
 `Aibou.GameApplication` for layered configuration and a managed loop. The
 [headless sample](samples/Aibou.Samples.GameApplication/Program.cs) runs one
-frame without a window or graphics backend. With `Aibou.Extensions.Cysharp`
-referenced, a deterministic run looks like this:
+frame without a window or graphics backend. A deterministic run looks like this:
 
 ```csharp
-using Aibou.Extensions.Cysharp;
 using Aibou.GameApplication;
 
 await using var game = GameApplicationBuilder.Create(args)
     .Configure(options => options.FixedDeltaTimeSeconds = 1.0 / 60)
-    .UseCysharp()
     .Build();
 game.RunFrames(60);
 ```
@@ -43,11 +40,10 @@ wins over both. Use `ConfigureHost` before `Build()` to add services, phases,
 subsystems and frame middleware. The host borrows supplied instances and
 disposes factory-created services. A stopped host cannot restart.
 
-`UseCysharp()` supplies a lazy ZLogger factory unless one already exists.
-ZLinq is a per-query choice (`AsValueEnumerable()`), not a switch that changes
-existing LINQ. For a Microsoft Generic Host, reference `Aibou.Extensions.Hosting`
-and call `AddAibouGameApplication()` on the host builder. Neither extension
-is required by Core. See [framework contracts](docs/adr/ADR-0012-framework-contracts.md)
+For a Microsoft Generic Host, reference `Aibou.Extensions.Hosting` and call
+`AddAibouGameApplication()` on the host builder. Configure logging providers
+on that host. Use ZLinq directly per query (`AsValueEnumerable()`) if desired.
+See [framework contracts](docs/adr/ADR-0012-framework-contracts.md)
 and the [refactor checklist](M1.REFACTOR.PLAN.MD).
 
 ## Solution Structure

@@ -9,7 +9,6 @@
   </Folder>
   <Folder Name="/src/extensions/">
     <Project Path="src/extensions/Aibou.Extensions.Hosting/Aibou.Extensions.Hosting.csproj" />
-    <Project Path="src/extensions/Aibou.Extensions.Cysharp/Aibou.Extensions.Cysharp.csproj" />
   </Folder>
   <Folder Name="/src/graphics/">
     <Project Path="src/graphics/Aibou.Drawing/Aibou.Drawing.csproj" />

@@ -10,7 +10,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\core\Aibou.GameApplication\Aibou.GameApplication.csproj" />
-    <ProjectReference Include="..\..\src\extensions\Aibou.Extensions.Cysharp\Aibou.Extensions.Cysharp.csproj" />
     <ProjectReference Include="..\..\src\extensions\Aibou.Extensions.Hosting\Aibou.Extensions.Hosting.csproj" />
   </ItemGroup>
 </Project>

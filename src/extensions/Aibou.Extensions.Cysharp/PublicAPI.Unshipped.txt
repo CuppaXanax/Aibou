@@ -1,4 +1,0 @@
-#nullable enable
-Aibou.Extensions.Cysharp.CysharpExtensions
-static Aibou.Extensions.Cysharp.CysharpExtensions.UseCysharp(this Aibou.Core.Hosting.AibouHostBuilder! builder, System.Action<Microsoft.Extensions.Logging.ILoggingBuilder!>? configureLogging = null) -> Aibou.Core.Hosting.AibouHostBuilder!
-static Aibou.Extensions.Cysharp.CysharpExtensions.UseCysharp(this Aibou.GameApplication.GameApplicationBuilder! builder, System.Action<Microsoft.Extensions.Logging.ILoggingBuilder!>? configureLogging = null) -> Aibou.GameApplication.GameApplicationBuilder!

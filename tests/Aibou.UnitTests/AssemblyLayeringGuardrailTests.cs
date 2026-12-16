@@ -39,7 +39,6 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.ComponentModel"] = [],
         ["Aibou.GameApplication"] = ["Aibou.Core"],
         ["Aibou.Extensions.Hosting"] = ["Aibou.GameApplication", "Microsoft.AspNetCore.App"],
-        ["Aibou.Extensions.Cysharp"] = ["Aibou.GameApplication", "Microsoft.Extensions.Logging", "ZLogger", "ZLinq"],
         ["Aibou.Content"] = ["Aibou.Core", "StbImageSharp"],
         ["Aibou.Runtime"] = ["Aibou.Abstractions", "Aibou.Core"],
         ["Aibou.Rhi"] = ["Aibou.Core"],

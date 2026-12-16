@@ -61,17 +61,19 @@ pinned packages, never a path to a developer's checkout. Keep `R3` at UI
 boundaries and `MemoryPack` in versioned level serialization. Do not change
 wire or file formats just to standardize library names.
 
-Reference `src\extensions\Aibou.Extensions.Cysharp\Aibou.Extensions.Cysharp.csproj`
-from the consumer, not from Core:
+Reference ZLogger, Microsoft.Extensions.Logging and ZLinq directly from the
+consumer, not from Core. No Aibou-specific adapter is needed:
 
 ```csharp
-using Aibou.Extensions.Cysharp;
 using Aibou.GameApplication;
 using Microsoft.Extensions.Logging;
 using ZLinq;
 using ZLogger;
 
-using var app = GameApplicationBuilder.Create(args).UseCysharp().Build();
+using var app = GameApplicationBuilder.Create(args)
+    .ConfigureHost(host => host.AddSingleton<ILoggerFactory>(_ =>
+        LoggerFactory.Create(logging => logging.AddZLoggerConsole())))
+    .Build();
 var log = app.Host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("game");
 int[] sizes = [32, 0, 128];
 int bytes = sizes.AsValueEnumerable().Where(static n => n > 0).Sum();
@@ -79,9 +81,8 @@ log.ZLogInformation($"Pending upload: {bytes} bytes");
 app.RunFrames(1);
 ```
 
-`UseCysharp()` installs a lazy ZLogger console factory if one is not already
-registered. Pass `logging => logging.AddZLoggerFile("game.log")` to choose a
-different sink. Dispose the host to flush an owned factory. `AsValueEnumerable`
+The host disposes the logger factory created by the registration. When using
+Microsoft Generic Host, configure its logging builder instead. `AsValueEnumerable`
 is a compile-time choice, not a global LINQ replacement.
 
 On Windows ARM64 (.NET 11.0.1), the mesh residency filter and byte sum gave
