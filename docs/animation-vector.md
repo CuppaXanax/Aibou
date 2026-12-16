@@ -1,0 +1,82 @@
+# Aibou.Animation.Vector
+
+`Aibou.Animation.Vector` composes `Aibou.Drawing` paths and shaped glyph runs into
+validated, nested symbols. It depends only on `Aibou.Animation` and
+`Aibou.Drawing`; it does not register a host loop or renderer.
+
+## Golden path
+
+The runnable `samples/Aibou.Samples.VectorAnimation` program imports
+`GoldenPath.svg`, rasterizes its layered hills and sun with
+`Aibou.Drawing.Software`, then writes a binary PPM image:
+
+```powershell
+dotnet run --project samples\Aibou.Samples.VectorAnimation
+```
+
+The sample uses only CPU rasterization and produces `golden-path.ppm` in the
+current directory. Set SVG and output paths with the first and second arguments.
+The integration test renders the same fixture and checks that camera parallax
+changes the raster.
+
+## Authoring
+
+```csharp
+using System.Numerics;
+using Aibou.Animation.Vector;
+using Aibou.Drawing;
+
+VectorSymbol hero = new("hero", 128, 128, framesPerSecond: 24, frameCount: 48)
+    .Add(new VectorPathElement(path, DrawingBrush.Solid(DrawingColor.CornflowerBlue),
+        new VectorTransform2D(new Vector2(16, 8), 0, Vector2.One))
+    {
+        Name = "body",
+        Bone = "torso",
+        ParallaxDepth = 0.8f
+    })
+    .Animate(new VectorTransformTrack("body",
+    [
+        new VectorTransformKeyframe(0, VectorTransform2D.Identity),
+        new VectorTransformKeyframe(1, new(new Vector2(12, 0), 0.1f, Vector2.One))
+    ]))
+    .OnFrame(12, context => Console.WriteLine($"Frame {context.Frame}"));
+
+VectorMovie movie = new([hero]);
+movie.Draw("hero", canvas, timeSeconds: 0.5f, cameraOffset: new Vector2(4, 0), rig: pose);
+movie.DispatchScripts("hero", previousTime: 0.4f, currentTime: 0.6f);
+```
+
+Build symbols and validate them before publication. A `VectorMovie` rejects
+duplicate symbol names, nested-symbol cycles, and transform tracks whose named
+targets are absent; published symbol authoring lists cannot be changed. Transform
+tracks interpolate position, scale, opacity and shortest-path rotation and clamp
+outside their key range. Frame scripts are explicit C# delegates and are invoked
+only by `DispatchScripts` on crossed frames in `(previousTime, currentTime]`.
+Drawing and scrubbing never dispatch scripts.
+
+`VectorRig` evaluates named parented 2D bones and offers a planar two-bone IK
+angle solver. For warmed zero-allocation pose evaluation, create a pose once with
+`CreatePose()` and reuse it with `Evaluate(pose)`. Element `Bone` names bind to
+the corresponding evaluated pose.
+Typography is renderer-neutral: shape text with `IDrawingTextShaper` and attach
+the resulting `DrawingGlyphRun` as a `VectorTextElement`. Parallax depth is
+multiplied by the supplied camera offset per element.
+
+## SVG import subset
+
+`VectorSvgImporter.Import` reads root `width`/`height` and filled `<path>`
+elements, including `id` and `data-parallax` attributes. Supported path commands
+are absolute/relative `M`, `L`, `H`, `V`, `C`, `Q`, and `Z`; fills support
+`#RGB`, `#RRGGBB`, black, white, red, green, blue, and `none`. Unsupported path
+commands, colors, and malformed numbers fail explicitly. XML DTD and external
+entity resolution are disabled. This is intentionally not full SVG/CSS,
+gradients, masks, filters, images, or Lottie compatibility.
+
+## Integration boundary
+
+The integration entry points are `VectorMovie.Draw`, `VectorMovie.DispatchScripts`,
+`VectorSymbol`, `VectorPathElement`, `VectorTextElement`, `VectorSymbolInstance`,
+`VectorTransformTrack`, `VectorRig`, and `VectorSvgImporter`. Host code owns the
+canvas, clock, and user state; pass prepared time in seconds and call script
+dispatch separately from rendering. No changes are made to solution registration,
+layering smoke tests, benchmarks, host applications, or cinematic bridges.

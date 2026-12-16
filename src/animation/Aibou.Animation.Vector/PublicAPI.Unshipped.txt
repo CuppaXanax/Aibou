@@ -1,0 +1,118 @@
+#nullable enable
+Aibou.Animation.Vector.VectorMovie
+Aibou.Animation.Vector.VectorMovie.DispatchScripts(string! symbolName, float previousTime, float currentTime, object? userState = null) -> void
+Aibou.Animation.Vector.VectorMovie.Draw(string! symbolName, Aibou.Drawing.IDrawingCanvas! canvas, float timeSeconds, System.Numerics.Vector2 cameraOffset = default(System.Numerics.Vector2), Aibou.Animation.Vector.VectorRigPose? rig = null) -> void
+Aibou.Animation.Vector.VectorMovie.GetSymbol(string! name) -> Aibou.Animation.Vector.VectorSymbol!
+Aibou.Animation.Vector.VectorMovie.Symbols.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Aibou.Animation.Vector.VectorSymbol!>!
+Aibou.Animation.Vector.VectorMovie.VectorMovie(System.Collections.Generic.IEnumerable<Aibou.Animation.Vector.VectorSymbol!>! symbols) -> void
+Aibou.Animation.Vector.VectorPathElement
+Aibou.Animation.Vector.VectorPathElement.Bone.get -> string?
+Aibou.Animation.Vector.VectorPathElement.Bone.init -> void
+Aibou.Animation.Vector.VectorPathElement.Fill.get -> Aibou.Drawing.DrawingBrush!
+Aibou.Animation.Vector.VectorPathElement.Name.get -> string?
+Aibou.Animation.Vector.VectorPathElement.Name.init -> void
+Aibou.Animation.Vector.VectorPathElement.ParallaxDepth.get -> float
+Aibou.Animation.Vector.VectorPathElement.ParallaxDepth.init -> void
+Aibou.Animation.Vector.VectorPathElement.Path.get -> Aibou.Drawing.DrawingPath!
+Aibou.Animation.Vector.VectorPathElement.Stroke.get -> Aibou.Drawing.DrawingBrush?
+Aibou.Animation.Vector.VectorPathElement.Stroke.init -> void
+Aibou.Animation.Vector.VectorPathElement.StrokeStyle.get -> Aibou.Drawing.DrawingStrokeStyle!
+Aibou.Animation.Vector.VectorPathElement.StrokeStyle.init -> void
+Aibou.Animation.Vector.VectorPathElement.Transform.get -> Aibou.Animation.Vector.VectorTransform2D
+Aibou.Animation.Vector.VectorPathElement.VectorPathElement(Aibou.Drawing.DrawingPath! path, Aibou.Drawing.DrawingBrush! fill, Aibou.Animation.Vector.VectorTransform2D transform) -> void
+Aibou.Animation.Vector.VectorRig
+Aibou.Animation.Vector.VectorRig.Bones.get -> System.ReadOnlyMemory<Aibou.Animation.Vector.VectorRigBone>
+Aibou.Animation.Vector.VectorRig.CreatePose() -> Aibou.Animation.Vector.VectorRigPose!
+Aibou.Animation.Vector.VectorRig.Evaluate() -> Aibou.Animation.Vector.VectorRigPose!
+Aibou.Animation.Vector.VectorRig.Evaluate(Aibou.Animation.Vector.VectorRigPose! pose) -> void
+static Aibou.Animation.Vector.VectorRig.SolveTwoBone(System.Numerics.Vector2 target, float upperLength, float lowerLength) -> (float RootAngle, float JointAngle)
+Aibou.Animation.Vector.VectorRig.VectorRig(System.Collections.Generic.IEnumerable<Aibou.Animation.Vector.VectorRigBone>! bones) -> void
+Aibou.Animation.Vector.VectorRigBone
+Aibou.Animation.Vector.VectorRigBone.VectorRigBone() -> void
+Aibou.Animation.Vector.VectorRigBone.Length.get -> float
+Aibou.Animation.Vector.VectorRigBone.Length.init -> void
+Aibou.Animation.Vector.VectorRigBone.Name.get -> string!
+Aibou.Animation.Vector.VectorRigBone.Name.init -> void
+Aibou.Animation.Vector.VectorRigBone.Parent.get -> string?
+Aibou.Animation.Vector.VectorRigBone.Parent.init -> void
+Aibou.Animation.Vector.VectorRigBone.Position.get -> System.Numerics.Vector2
+Aibou.Animation.Vector.VectorRigBone.Position.init -> void
+Aibou.Animation.Vector.VectorRigBone.Rotation.get -> float
+Aibou.Animation.Vector.VectorRigBone.Rotation.init -> void
+Aibou.Animation.Vector.VectorRigBone.VectorRigBone(string! Name, string? Parent, System.Numerics.Vector2 Position, float Rotation, float Length) -> void
+Aibou.Animation.Vector.VectorRigPose
+Aibou.Animation.Vector.VectorRigPose.TryGetTransform(string! boneName, out Aibou.Animation.Vector.VectorTransform2D transform) -> bool
+Aibou.Animation.Vector.VectorScriptContext
+Aibou.Animation.Vector.VectorScriptContext.VectorScriptContext() -> void
+Aibou.Animation.Vector.VectorScriptContext.Frame.get -> int
+Aibou.Animation.Vector.VectorScriptContext.Frame.init -> void
+Aibou.Animation.Vector.VectorScriptContext.Symbol.get -> Aibou.Animation.Vector.VectorSymbol!
+Aibou.Animation.Vector.VectorScriptContext.Symbol.init -> void
+Aibou.Animation.Vector.VectorScriptContext.TimeSeconds.get -> float
+Aibou.Animation.Vector.VectorScriptContext.TimeSeconds.init -> void
+Aibou.Animation.Vector.VectorScriptContext.UserState.get -> object?
+Aibou.Animation.Vector.VectorScriptContext.UserState.init -> void
+Aibou.Animation.Vector.VectorScriptContext.VectorScriptContext(Aibou.Animation.Vector.VectorSymbol! Symbol, int Frame, float TimeSeconds, object? UserState) -> void
+Aibou.Animation.Vector.VectorSymbol
+Aibou.Animation.Vector.VectorSymbol.Add(Aibou.Animation.Vector.VectorPathElement! element) -> Aibou.Animation.Vector.VectorSymbol!
+Aibou.Animation.Vector.VectorSymbol.Add(Aibou.Animation.Vector.VectorSymbolInstance! element) -> Aibou.Animation.Vector.VectorSymbol!
+Aibou.Animation.Vector.VectorSymbol.Add(Aibou.Animation.Vector.VectorTextElement! element) -> Aibou.Animation.Vector.VectorSymbol!
+Aibou.Animation.Vector.VectorSymbol.Animate(Aibou.Animation.Vector.VectorTransformTrack! track) -> Aibou.Animation.Vector.VectorSymbol!
+Aibou.Animation.Vector.VectorSymbol.Elements.get -> System.Collections.Generic.IReadOnlyList<object!>!
+Aibou.Animation.Vector.VectorSymbol.FrameCount.get -> int
+Aibou.Animation.Vector.VectorSymbol.FramesPerSecond.get -> int
+Aibou.Animation.Vector.VectorSymbol.Height.get -> float
+Aibou.Animation.Vector.VectorSymbol.Name.get -> string!
+Aibou.Animation.Vector.VectorSymbol.OnFrame(int frame, System.Action<Aibou.Animation.Vector.VectorScriptContext>! script) -> Aibou.Animation.Vector.VectorSymbol!
+Aibou.Animation.Vector.VectorSymbol.Tracks.get -> System.Collections.Generic.IReadOnlyList<Aibou.Animation.Vector.VectorTransformTrack!>!
+Aibou.Animation.Vector.VectorSymbol.VectorSymbol(string! name, float width, float height, int framesPerSecond = 24, int frameCount = 1) -> void
+Aibou.Animation.Vector.VectorSymbol.Width.get -> float
+Aibou.Animation.Vector.VectorSymbolInstance
+Aibou.Animation.Vector.VectorSymbolInstance.Bone.get -> string?
+Aibou.Animation.Vector.VectorSymbolInstance.Bone.init -> void
+Aibou.Animation.Vector.VectorSymbolInstance.Name.get -> string?
+Aibou.Animation.Vector.VectorSymbolInstance.Name.init -> void
+Aibou.Animation.Vector.VectorSymbolInstance.ParallaxDepth.get -> float
+Aibou.Animation.Vector.VectorSymbolInstance.ParallaxDepth.init -> void
+Aibou.Animation.Vector.VectorSymbolInstance.Symbol.get -> Aibou.Animation.Vector.VectorSymbol!
+Aibou.Animation.Vector.VectorSymbolInstance.Transform.get -> Aibou.Animation.Vector.VectorTransform2D
+Aibou.Animation.Vector.VectorSymbolInstance.VectorSymbolInstance(Aibou.Animation.Vector.VectorSymbol! symbol, Aibou.Animation.Vector.VectorTransform2D transform) -> void
+Aibou.Animation.Vector.VectorSvgImporter
+static Aibou.Animation.Vector.VectorSvgImporter.Import(string! svg, string! symbolName = "svg") -> Aibou.Animation.Vector.VectorSymbol!
+static Aibou.Animation.Vector.VectorSvgImporter.ParsePath(string! data) -> Aibou.Drawing.DrawingPath!
+Aibou.Animation.Vector.VectorTextElement
+Aibou.Animation.Vector.VectorTextElement.Bone.get -> string?
+Aibou.Animation.Vector.VectorTextElement.Bone.init -> void
+Aibou.Animation.Vector.VectorTextElement.Glyphs.get -> Aibou.Drawing.DrawingGlyphRun!
+Aibou.Animation.Vector.VectorTextElement.Name.get -> string?
+Aibou.Animation.Vector.VectorTextElement.Name.init -> void
+Aibou.Animation.Vector.VectorTextElement.Paint.get -> Aibou.Drawing.DrawingBrush!
+Aibou.Animation.Vector.VectorTextElement.ParallaxDepth.get -> float
+Aibou.Animation.Vector.VectorTextElement.ParallaxDepth.init -> void
+Aibou.Animation.Vector.VectorTextElement.Transform.get -> Aibou.Animation.Vector.VectorTransform2D
+Aibou.Animation.Vector.VectorTextElement.VectorTextElement(Aibou.Drawing.DrawingGlyphRun! glyphs, Aibou.Drawing.DrawingBrush! paint, Aibou.Animation.Vector.VectorTransform2D transform) -> void
+Aibou.Animation.Vector.VectorTransform2D
+Aibou.Animation.Vector.VectorTransform2D.VectorTransform2D() -> void
+static Aibou.Animation.Vector.VectorTransform2D.Identity.get -> Aibou.Animation.Vector.VectorTransform2D
+Aibou.Animation.Vector.VectorTransform2D.Opacity.get -> float
+Aibou.Animation.Vector.VectorTransform2D.Opacity.init -> void
+Aibou.Animation.Vector.VectorTransform2D.Position.get -> System.Numerics.Vector2
+Aibou.Animation.Vector.VectorTransform2D.Position.init -> void
+Aibou.Animation.Vector.VectorTransform2D.Rotation.get -> float
+Aibou.Animation.Vector.VectorTransform2D.Rotation.init -> void
+Aibou.Animation.Vector.VectorTransform2D.Scale.get -> System.Numerics.Vector2
+Aibou.Animation.Vector.VectorTransform2D.Scale.init -> void
+Aibou.Animation.Vector.VectorTransform2D.ToMatrix() -> System.Numerics.Matrix3x2
+Aibou.Animation.Vector.VectorTransform2D.VectorTransform2D(System.Numerics.Vector2 Position, float Rotation, System.Numerics.Vector2 Scale, float Opacity = 1) -> void
+Aibou.Animation.Vector.VectorTransformKeyframe
+Aibou.Animation.Vector.VectorTransformKeyframe.VectorTransformKeyframe() -> void
+Aibou.Animation.Vector.VectorTransformKeyframe.Time.get -> float
+Aibou.Animation.Vector.VectorTransformKeyframe.Time.init -> void
+Aibou.Animation.Vector.VectorTransformKeyframe.Value.get -> Aibou.Animation.Vector.VectorTransform2D
+Aibou.Animation.Vector.VectorTransformKeyframe.Value.init -> void
+Aibou.Animation.Vector.VectorTransformKeyframe.VectorTransformKeyframe(float Time, Aibou.Animation.Vector.VectorTransform2D Value) -> void
+Aibou.Animation.Vector.VectorTransformTrack
+static Aibou.Animation.Vector.VectorTransformTrack.FromTimeline(string! targetName, Aibou.Animation.Curves.AnimationTimeline! timeline, int positionTrackIndex, int rotationTrackIndex = -1, System.Numerics.Vector2? scale = null, float opacity = 1) -> Aibou.Animation.Vector.VectorTransformTrack!
+Aibou.Animation.Vector.VectorTransformTrack.Sample(float time) -> Aibou.Animation.Vector.VectorTransform2D
+Aibou.Animation.Vector.VectorTransformTrack.TargetName.get -> string!
+Aibou.Animation.Vector.VectorTransformTrack.VectorTransformTrack(string! targetName, System.ReadOnlySpan<Aibou.Animation.Vector.VectorTransformKeyframe> keys) -> void
