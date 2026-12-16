@@ -43,7 +43,7 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
 
     private readonly JoltIgnoredPairSet _ignoredPairs = new();
     private readonly JoltRaycastBodyFilter _raycastBodyFilter;
-    private readonly JoltRaycastObjectLayerFilter _raycastLayerFilter = new();
+    private readonly JoltRaycastObjectLayerFilter _raycastLayerFilter;
     private readonly JoltCharacterBodyFilter _characterBodyFilter;
 
     private readonly object _contactGate = new();
@@ -77,67 +77,82 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
     {
         lock (_foundationGate)
         {
-            if (_foundationRefCount++ == 0)
+            if (_foundationRefCount == 0 && !Foundation.Init(false))
+                throw new InvalidOperationException("Failed to initialize Jolt Physics foundation.");
+            _foundationRefCount++;
+        }
+
+        try
+        {
+            _raycastLayerFilter = new JoltRaycastObjectLayerFilter();
+            _objectLayerPairFilter = new ObjectLayerPairFilterTable(TotalObjectLayers);
+            _broadPhaseLayerInterface = new BroadPhaseLayerInterfaceTable(TotalObjectLayers, 2);
+
+            for (byte layer = 0; layer < LogicalLayerCount; layer++)
             {
-                if (!Foundation.Init(false))
-                    throw new InvalidOperationException("Failed to initialize Jolt Physics foundation.");
+                _broadPhaseLayerInterface.MapObjectToBroadPhaseLayer(StaticObjectLayer(layer), BpNonMoving);
+                _broadPhaseLayerInterface.MapObjectToBroadPhaseLayer(MovingObjectLayer(layer), BpMoving);
             }
-        }
 
-        _objectLayerPairFilter = new ObjectLayerPairFilterTable(TotalObjectLayers);
-        _broadPhaseLayerInterface = new BroadPhaseLayerInterfaceTable(TotalObjectLayers, 2);
-
-        for (byte layer = 0; layer < LogicalLayerCount; layer++)
-        {
-            _broadPhaseLayerInterface.MapObjectToBroadPhaseLayer(StaticObjectLayer(layer), BpNonMoving);
-            _broadPhaseLayerInterface.MapObjectToBroadPhaseLayer(MovingObjectLayer(layer), BpMoving);
-        }
-
-        for (byte a = 0; a < LogicalLayerCount; a++)
-        {
-            for (byte b = a; b < LogicalLayerCount; b++)
+            for (byte a = 0; a < LogicalLayerCount; a++)
             {
-                _objectLayerPairFilter.EnableCollision(MovingObjectLayer(a), StaticObjectLayer(b));
-                _objectLayerPairFilter.EnableCollision(StaticObjectLayer(a), MovingObjectLayer(b));
-                _objectLayerPairFilter.EnableCollision(MovingObjectLayer(a), MovingObjectLayer(b));
+                for (byte b = a; b < LogicalLayerCount; b++)
+                {
+                    _objectLayerPairFilter.EnableCollision(MovingObjectLayer(a), StaticObjectLayer(b));
+                    _objectLayerPairFilter.EnableCollision(StaticObjectLayer(a), MovingObjectLayer(b));
+                    _objectLayerPairFilter.EnableCollision(MovingObjectLayer(a), MovingObjectLayer(b));
+                }
             }
+
+            _objectVsBroadPhaseFilter = new ObjectVsBroadPhaseLayerFilterTable(
+                _broadPhaseLayerInterface, 2, _objectLayerPairFilter, TotalObjectLayers);
+
+            var settings = new PhysicsSystemSettings
+            {
+                MaxBodies = 65536,
+                MaxBodyPairs = 65536,
+                MaxContactConstraints = 65536,
+                NumBodyMutexes = 0,
+                ObjectLayerPairFilter = _objectLayerPairFilter,
+                BroadPhaseLayerInterface = _broadPhaseLayerInterface,
+                ObjectVsBroadPhaseLayerFilter = _objectVsBroadPhaseFilter
+            };
+
+            _physicsSystem = new PhysicsSystem(settings);
+            _physicsSystem.Gravity = gravity ?? new Vector3(0f, -9.81f, 0f);
+            _physicsSystem.OnContactValidate += HandleContactValidate;
+            _physicsSystem.OnContactAdded += HandleContactAdded;
+            _physicsSystem.OnContactRemoved += HandleContactRemoved;
+
+            _raycastBodyFilter = new JoltRaycastBodyFilter(_isSensorByBodyId);
+            _characterBodyFilter = new JoltCharacterBodyFilter(_ignoredPairs);
+
+            // Cap native physics worker threads on browser-wasm (0 in ST-WASM, at most 2 in MT-WASM)
+            // so Jolt never starves the fixed Emscripten pthread pool.
+            int threadCount = OperatingSystem.IsBrowser()
+                ? (Environment.ProcessorCount > 1 ? System.Math.Clamp(Environment.ProcessorCount - 1, 1, 2) : 0)
+                : -1;
+            _jobSystem = new JobSystemThreadPool(new JobSystemThreadPoolConfig
+            {
+                maxJobs = 2048,
+                maxBarriers = 8,
+                numThreads = threadCount
+            });
+            _tempAllocator = TempAllocator.CreateDefault();
         }
-
-        _objectVsBroadPhaseFilter = new ObjectVsBroadPhaseLayerFilterTable(
-            _broadPhaseLayerInterface, 2, _objectLayerPairFilter, TotalObjectLayers);
-
-        var settings = new PhysicsSystemSettings
+        catch
         {
-            MaxBodies = 65536,
-            MaxBodyPairs = 65536,
-            MaxContactConstraints = 65536,
-            NumBodyMutexes = 0,
-            ObjectLayerPairFilter = _objectLayerPairFilter,
-            BroadPhaseLayerInterface = _broadPhaseLayerInterface,
-            ObjectVsBroadPhaseLayerFilter = _objectVsBroadPhaseFilter
-        };
-
-        _physicsSystem = new PhysicsSystem(settings);
-        _physicsSystem.Gravity = gravity ?? new Vector3(0f, -9.81f, 0f);
-        _physicsSystem.OnContactValidate += HandleContactValidate;
-        _physicsSystem.OnContactAdded += HandleContactAdded;
-        _physicsSystem.OnContactRemoved += HandleContactRemoved;
-
-        _raycastBodyFilter = new JoltRaycastBodyFilter(_isSensorByBodyId);
-        _characterBodyFilter = new JoltCharacterBodyFilter(_ignoredPairs);
-
-        // Cap native physics worker threads on browser-wasm (0 in ST-WASM, at most 2 in MT-WASM)
-        // so Jolt never starves the fixed Emscripten pthread pool.
-        int threadCount = OperatingSystem.IsBrowser()
-            ? (Environment.ProcessorCount > 1 ? System.Math.Clamp(Environment.ProcessorCount - 1, 1, 2) : 0)
-            : -1;
-        _jobSystem = new JobSystemThreadPool(new JobSystemThreadPoolConfig
-        {
-            maxJobs = 2048,
-            maxBarriers = 8,
-            numThreads = threadCount
-        });
-        _tempAllocator = TempAllocator.CreateDefault();
+            _jobSystem?.Dispose();
+            _characterBodyFilter?.Dispose();
+            _raycastBodyFilter?.Dispose();
+            _physicsSystem?.Dispose();
+            _objectVsBroadPhaseFilter?.Dispose();
+            _broadPhaseLayerInterface?.Dispose();
+            _objectLayerPairFilter?.Dispose();
+            _raycastLayerFilter?.Dispose();
+            ReleaseFoundation();
+            throw;
+        }
     }
 
     private static ObjectLayer StaticObjectLayer(byte logicalLayer)
@@ -1384,7 +1399,11 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         _objectLayerPairFilter.Dispose();
         _tempAllocator.Dispose();
         _jobSystem.Dispose();
+        ReleaseFoundation();
+    }
 
+    private static void ReleaseFoundation()
+    {
         lock (_foundationGate)
         {
             if (--_foundationRefCount == 0)

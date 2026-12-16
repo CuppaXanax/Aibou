@@ -21,6 +21,20 @@ namespace Aibou.IntegrationTests;
 public sealed class JoltPortalPhysicsTests
 {
     [Fact]
+    public void DisposingOneHostKeepsOtherPhysicsWorldUsable()
+    {
+        using var first = AibouHostBuilder.Create().UsePlugin<JoltPhysicsPlugin>().Build();
+        using var second = AibouHostBuilder.Create().UsePlugin<JoltPhysicsPlugin>().Build();
+        var retiring = first.Services.GetRequiredService<IPhysicsWorld3D>();
+        var remaining = second.Services.GetRequiredService<IPhysicsWorld3D>();
+        Assert.NotSame(retiring, remaining);
+        first.Dispose();
+        var body = remaining.CreateBody(new RigidBody3DDesc(
+            ColliderShape3D.Box(Vector3.One), BodyMotionType.Static, Vector3.UnitY, Quaternion.Identity));
+        Assert.Equal(Vector3.UnitY, remaining.GetPosition(body));
+    }
+
+    [Fact]
     public void Raycast_AllSixBoxFaces_ReturnsAccurateSurfaceNormalsAndUserData()
     {
         using var physics = new JoltPhysicsWorld3D(Vector3.Zero);
@@ -381,7 +395,7 @@ public sealed class JoltPortalPhysicsTests
     {
         using var physics = new JoltPhysicsWorld3D(new Vector3(0f, -9.81f, 0f));
         var renderScene = new RenderScene();
-        var world = new EntityWorld();
+        using var world = new EntityWorld();
         var builder = new AibouHostBuilder();
         // Intentionally do NOT register IPhysicsWorld3D in DI; UsePhysics3D must bind it directly.
         builder.AddSubsystem(_ => world);
@@ -449,7 +463,7 @@ public sealed class JoltAllocationGateTests
     public void Character3DSystem_And_TriggerSystem_WalkingInAndOutOfSensor_ZeroTotalAllocations()
     {
         using var physics = new JoltPhysicsWorld3D(new Vector3(0f, -9.81f, 0f));
-        var world = new EntityWorld();
+        using var world = new EntityWorld();
         var builder = new AibouHostBuilder();
         builder.AddSubsystem(_ => world);
         using var host = builder.Build();
