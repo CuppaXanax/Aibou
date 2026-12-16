@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="64">
+  <path id="sky" fill="#192b52" d="M0 0 H96 V64 H0 Z" />
+  <path id="distant-hill" data-parallax="0.35" fill="#426d82" d="M0 42 Q24 18 48 42 Q72 66 96 42 V64 H0 Z" />
+  <path id="foreground-hill" data-parallax="0.8" fill="#d78a56" d="M0 54 Q25 35 50 54 Q75 73 96 54 V64 H0 Z" />
+  <path id="sun" fill="#ffd47a" d="M67 13 C74 13 80 19 80 26 C80 33 74 39 67 39 C60 39 54 33 54 26 C54 19 60 13 67 13 Z" />
+</svg>

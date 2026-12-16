@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Aibou.Animation.Vector</AssemblyName>
+    <RootNamespace>Aibou.Animation.Vector</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Aibou.Animation\Aibou.Animation.csproj" />
+    <ProjectReference Include="..\..\graphics\Aibou.Drawing\Aibou.Drawing.csproj" />
+  </ItemGroup>
+</Project>

@@ -32,6 +32,7 @@
     <ProjectReference Include="..\..\src\production\Aibou.Compositing\Aibou.Compositing.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Rendering\Aibou.Rendering.csproj" />
     <ProjectReference Include="..\..\src\animation\Aibou.Animation\Aibou.Animation.csproj" />
+    <ProjectReference Include="..\..\src\animation\Aibou.Animation.Vector\Aibou.Animation.Vector.csproj" />
     <ProjectReference Include="..\..\src\world\Aibou.World\Aibou.World.csproj" />
     <ProjectReference Include="..\..\src\world\Aibou.World.Networking\Aibou.World.Networking.csproj" />
     <ProjectReference Include="..\..\src\world\Aibou.World.Rendering\Aibou.World.Rendering.csproj" />
@@ -48,5 +49,8 @@
     <ProjectReference Include="..\..\src\plugins\Aibou.Plugin.Box2D\Aibou.Plugin.Box2D.csproj" />
     <ProjectReference Include="..\..\src\plugins\Aibou.Plugin.Avalonia\Aibou.Plugin.Avalonia.csproj" />
     <ProjectReference Include="..\..\tools\Aibou.Cooker\Aibou.Cooker.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\..\samples\Aibou.Samples.VectorAnimation\GoldenPath.svg" Link="Fixtures\GoldenPath.svg" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
