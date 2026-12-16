@@ -360,14 +360,14 @@ internal static class Epic12PerformanceRunner
         const int height = 8;
         byte[] scanlines = new byte[height * (1 + width * 4)];
         for (int y = 0; y < height; y++)
-        for (int x = 0; x < width; x++)
-        {
-            int offset = y * (1 + width * 4) + 1 + x * 4;
-            scanlines[offset] = (byte)(x < 4 ? 240 : 20);
-            scanlines[offset + 1] = (byte)(y < 4 ? 80 : 200);
-            scanlines[offset + 2] = 120;
-            scanlines[offset + 3] = 255;
-        }
+            for (int x = 0; x < width; x++)
+            {
+                int offset = y * (1 + width * 4) + 1 + x * 4;
+                scanlines[offset] = (byte)(x < 4 ? 240 : 20);
+                scanlines[offset + 1] = (byte)(y < 4 ? 80 : 200);
+                scanlines[offset + 2] = 120;
+                scanlines[offset + 3] = 255;
+            }
 
         using var compressed = new MemoryStream();
         using (var zlib = new ZLibStream(compressed, CompressionLevel.Fastest, leaveOpen: true))

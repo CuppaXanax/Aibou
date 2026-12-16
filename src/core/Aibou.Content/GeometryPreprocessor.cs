@@ -64,8 +64,12 @@ public static class GeometryPreprocessor
         {
             return new AibouMesh
             {
-                Name = name, Vertices = vertices, Indices = lod0Indices,
-                Lods = [original], Bounds = bounds, MorphTargets = morphTargets ?? []
+                Name = name,
+                Vertices = vertices,
+                Indices = lod0Indices,
+                Lods = [original],
+                Bounds = bounds,
+                MorphTargets = morphTargets ?? []
             };
         }
 

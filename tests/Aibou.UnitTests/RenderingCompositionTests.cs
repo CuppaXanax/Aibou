@@ -252,11 +252,15 @@ public sealed class RenderingCompositionTests
     {
         using var firstDevice = new WebGpuRhiDevice(new WebGpuRhiOptions
         {
-            InitialWidth = 32, InitialHeight = 32, Bridge = new NullWebGpuBridge()
+            InitialWidth = 32,
+            InitialHeight = 32,
+            Bridge = new NullWebGpuBridge()
         });
         using var secondDevice = new WebGpuRhiDevice(new WebGpuRhiOptions
         {
-            InitialWidth = 32, InitialHeight = 32, Bridge = new NullWebGpuBridge()
+            InitialWidth = 32,
+            InitialHeight = 32,
+            Bridge = new NullWebGpuBridge()
         });
         using var first = new RendererSubsystem(new RendererOptions { UseDefault3DPasses = false }, firstDevice,
             graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());

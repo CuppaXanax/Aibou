@@ -770,9 +770,9 @@ public sealed class ComponentMetadataGenerator : IIncrementalGenerator
             "Double" => "reader.ReadDouble()",
             "Char" => "reader.ReadChar()",
             "String" => "reader.ReadBoolean() ? reader.ReadString() : null!",
-            "Enum" => "("+field.TypeName+")reader.ReadInt64()",
-            "EnumUInt64" => "("+field.TypeName+")reader.ReadUInt64()",
-            _ => "default("+field.TypeName+")",
+            "Enum" => "(" + field.TypeName + ")reader.ReadInt64()",
+            "EnumUInt64" => "(" + field.TypeName + ")reader.ReadUInt64()",
+            _ => "default(" + field.TypeName + ")",
         };
         sb.Append("            value.").Append(EscapeIdentifier(field.MemberName)).Append(" = ").Append(value).AppendLine(";");
     }

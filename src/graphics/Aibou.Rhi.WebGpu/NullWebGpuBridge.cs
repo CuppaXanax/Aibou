@@ -123,32 +123,32 @@ public sealed class NullWebGpuBridge : IWebGpuNativeBridge
             switch (op)
             {
                 case WebGpuCommandOpcode.BeginRenderPass:
-                {
-                    RecordedRenderPasses++;
-                    byte colorCount = commandStream[pos++];
-                    for (int i = 0; i < colorCount; i++)
                     {
-                        pos += 4; // texture handle
-                        byte clearFlag = commandStream[pos++];
-                        if (clearFlag != 0)
+                        RecordedRenderPasses++;
+                        byte colorCount = commandStream[pos++];
+                        for (int i = 0; i < colorCount; i++)
                         {
-                            RecordedColorClears++;
-                            pos += 16; // RGBA floats
+                            pos += 4; // texture handle
+                            byte clearFlag = commandStream[pos++];
+                            if (clearFlag != 0)
+                            {
+                                RecordedColorClears++;
+                                pos += 16; // RGBA floats
+                            }
                         }
-                    }
-                    uint depthHandle = BinaryPrimitives.ReadUInt32LittleEndian(commandStream.Slice(pos, 4));
-                    pos += 4;
-                    if (depthHandle != 0)
-                    {
-                        byte depthClear = commandStream[pos++];
-                        if (depthClear != 0)
+                        uint depthHandle = BinaryPrimitives.ReadUInt32LittleEndian(commandStream.Slice(pos, 4));
+                        pos += 4;
+                        if (depthHandle != 0)
                         {
-                            RecordedDepthStencilClears++;
-                            pos += 5; // float depth + byte stencil
+                            byte depthClear = commandStream[pos++];
+                            if (depthClear != 0)
+                            {
+                                RecordedDepthStencilClears++;
+                                pos += 5; // float depth + byte stencil
+                            }
                         }
+                        break;
                     }
-                    break;
-                }
                 case WebGpuCommandOpcode.EndRenderPass:
                     break;
                 case WebGpuCommandOpcode.SetViewport:
@@ -223,16 +223,16 @@ public sealed class NullWebGpuBridge : IWebGpuNativeBridge
                     pos += 32;
                     break;
                 case WebGpuCommandOpcode.SetBlendConstant:
-                {
-                    float r = BinaryPrimitives.ReadSingleLittleEndian(commandStream.Slice(pos, 4));
-                    float g = BinaryPrimitives.ReadSingleLittleEndian(commandStream.Slice(pos + 4, 4));
-                    float b = BinaryPrimitives.ReadSingleLittleEndian(commandStream.Slice(pos + 8, 4));
-                    float a = BinaryPrimitives.ReadSingleLittleEndian(commandStream.Slice(pos + 12, 4));
-                    LastBlendConstant = new Color4(r, g, b, a);
-                    RecordedBlendConstants++;
-                    pos += 16;
-                    break;
-                }
+                    {
+                        float r = BinaryPrimitives.ReadSingleLittleEndian(commandStream.Slice(pos, 4));
+                        float g = BinaryPrimitives.ReadSingleLittleEndian(commandStream.Slice(pos + 4, 4));
+                        float b = BinaryPrimitives.ReadSingleLittleEndian(commandStream.Slice(pos + 8, 4));
+                        float a = BinaryPrimitives.ReadSingleLittleEndian(commandStream.Slice(pos + 12, 4));
+                        LastBlendConstant = new Color4(r, g, b, a);
+                        RecordedBlendConstants++;
+                        pos += 16;
+                        break;
+                    }
                 default:
                     throw new InvalidOperationException($"Unknown WebGPU command opcode: {(byte)op}");
             }

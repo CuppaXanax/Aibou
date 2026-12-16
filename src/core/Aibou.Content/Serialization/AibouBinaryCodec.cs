@@ -108,8 +108,13 @@ public static class AibouBinaryCodec
         for (int i = 0; i < featureCount; i++) features[i] = reader.ReadString();
         var material = new AibouMaterial
         {
-            Name = name, ShadingModel = shading, ShaderTemplate = shader, BlendMode = blend,
-            CullMode = cull, DoubleSided = doubleSided, AlphaCutoff = cutoff,
+            Name = name,
+            ShadingModel = shading,
+            ShaderTemplate = shader,
+            BlendMode = blend,
+            CullMode = cull,
+            DoubleSided = doubleSided,
+            AlphaCutoff = cutoff,
             FeatureOverrides = featureCount > 0 ? features : null
         };
         int scalarCount = ReadParameterCount(reader);
@@ -186,8 +191,11 @@ public static class AibouBinaryCodec
                 throw new InvalidDataException($"Joint '{jointName}' has a non-decomposable transform.");
             joints[i] = new SkeletonJoint
             {
-                Name = jointName, ParentIndex = parent, PrimaryJointIndex = primary,
-                HumanoidBoneName = humanoid, InverseBindMatrix = inverseBind,
+                Name = jointName,
+                ParentIndex = parent,
+                PrimaryJointIndex = primary,
+                HumanoidBoneName = humanoid,
+                InverseBindMatrix = inverseBind,
                 RestLocalTransform = new Transform(translation, rotation, scale)
             };
         }

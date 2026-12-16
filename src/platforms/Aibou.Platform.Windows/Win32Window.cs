@@ -304,17 +304,17 @@ public sealed class Win32Window : IWindow
                 if (_cursorMode == CursorMode.Captured && !IsCursorCaptured && HasFocus) ApplyCapture();
                 _input.OnMouseButton(MouseButton.Left, true);
                 return 0;
-            case WM_LBUTTONUP:   _input.OnMouseButton(MouseButton.Left, false); return 0;
+            case WM_LBUTTONUP: _input.OnMouseButton(MouseButton.Left, false); return 0;
             case WM_RBUTTONDOWN:
                 if (_cursorMode == CursorMode.Captured && !IsCursorCaptured && HasFocus) ApplyCapture();
                 _input.OnMouseButton(MouseButton.Right, true);
                 return 0;
-            case WM_RBUTTONUP:   _input.OnMouseButton(MouseButton.Right, false); return 0;
+            case WM_RBUTTONUP: _input.OnMouseButton(MouseButton.Right, false); return 0;
             case WM_MBUTTONDOWN:
                 if (_cursorMode == CursorMode.Captured && !IsCursorCaptured && HasFocus) ApplyCapture();
                 _input.OnMouseButton(MouseButton.Middle, true);
                 return 0;
-            case WM_MBUTTONUP:   _input.OnMouseButton(MouseButton.Middle, false); return 0;
+            case WM_MBUTTONUP: _input.OnMouseButton(MouseButton.Middle, false); return 0;
             case WM_MOUSEMOVE:
                 _input.OnMouseMove((short)(lParam & 0xFFFF), (short)((lParam >> 16) & 0xFFFF));
                 return 0;

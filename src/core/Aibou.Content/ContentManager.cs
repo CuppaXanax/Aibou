@@ -1412,40 +1412,40 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         ArgumentOutOfRangeException.ThrowIfNegative(byteCount);
         if (ticket.AssetId == 0 || ticket.Version == 0) return false;
         lock (_residency.Gate)
-        lock (_uploadGate)
-        {
-            if (Volatile.Read(ref _disposed) != 0) return false;
-            var key = (ticket.AssetId, ticket.Kind);
-            long delta;
-            if (isResident)
+            lock (_uploadGate)
             {
-                uint currentVersion = ticket.Kind switch
+                if (Volatile.Read(ref _disposed) != 0) return false;
+                var key = (ticket.AssetId, ticket.Kind);
+                long delta;
+                if (isResident)
                 {
-                    AssetKind.Mesh => GetMeshVersion(new AssetHandle<AibouMesh>(ticket.AssetId)),
-                    AssetKind.Texture => GetTextureVersion(new AssetHandle<AibouTexture>(ticket.AssetId)),
-                    AssetKind.Material => GetMaterialVersion(new AssetHandle<AibouMaterial>(ticket.AssetId)),
-                    AssetKind.Model => GetModelVersion(new AssetHandle<AibouModel>(ticket.AssetId)),
-                    _ => 0
-                };
-                if (currentVersion != ticket.Version) return false;
-                if (_gpuResidency.TryGetValue(key, out var existing) && existing.Version > ticket.Version)
-                    return false;
-                long oldBytes = _gpuResidency.TryGetValue(key, out var current) ? current.Bytes : 0;
-                _gpuResidency[key] = (ticket.Version, byteCount);
-                delta = byteCount - oldBytes;
-            }
-            else
-            {
-                if (!_gpuResidency.TryGetValue(key, out var existing) || existing.Version != ticket.Version)
-                    return false;
-                _gpuResidency.Remove(key);
-                delta = -existing.Bytes;
-            }
+                    uint currentVersion = ticket.Kind switch
+                    {
+                        AssetKind.Mesh => GetMeshVersion(new AssetHandle<AibouMesh>(ticket.AssetId)),
+                        AssetKind.Texture => GetTextureVersion(new AssetHandle<AibouTexture>(ticket.AssetId)),
+                        AssetKind.Material => GetMaterialVersion(new AssetHandle<AibouMaterial>(ticket.AssetId)),
+                        AssetKind.Model => GetModelVersion(new AssetHandle<AibouModel>(ticket.AssetId)),
+                        _ => 0
+                    };
+                    if (currentVersion != ticket.Version) return false;
+                    if (_gpuResidency.TryGetValue(key, out var existing) && existing.Version > ticket.Version)
+                        return false;
+                    long oldBytes = _gpuResidency.TryGetValue(key, out var current) ? current.Bytes : 0;
+                    _gpuResidency[key] = (ticket.Version, byteCount);
+                    delta = byteCount - oldBytes;
+                }
+                else
+                {
+                    if (!_gpuResidency.TryGetValue(key, out var existing) || existing.Version != ticket.Version)
+                        return false;
+                    _gpuResidency.Remove(key);
+                    delta = -existing.Bytes;
+                }
 
-            Interlocked.Add(ref _gpuResidentBytes, delta);
-            ContentDiagnostics.GpuResidentBytes.Add(delta);
-            return true;
-        }
+                Interlocked.Add(ref _gpuResidentBytes, delta);
+                ContentDiagnostics.GpuResidentBytes.Add(delta);
+                return true;
+            }
     }
 
     private void QueueUpload(in GpuUploadTicket ticket)
@@ -1553,82 +1553,82 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
 
                 if (_models.TryRemove(kv.Key, out var modelSlot))
                 {
-                long freedBefore = freed;
-                long modelBytes = ContentAssetEstimator.Estimate(modelSlot.Asset);
-                freed += modelBytes;
-                _budgets.RecordRelease(MemoryDomain.AssetCache, modelBytes);
-                if (modelSlot.Uri is not null)
-                    _uriCache.TryRemove(modelSlot.Uri, out _);
-                _residency.Remove(kv.Key);
-                var dependencies = _dependencies.RemoveModel(
-                    kv.Key,
-                    modelSlot.Asset.Meshes.Select(h => h.Id).ToArray(),
-                    modelSlot.Asset.Materials.Select(h => h.Id).ToArray());
-                foreach (var mh in modelSlot.Asset.Meshes)
-                {
-                    bool referenced = _dependencies.IsMeshReferenced(mh.Id);
-                    if (!referenced && !_residency.IsPinned(mh.Id) && _meshes.TryRemove(mh.Id, out var meshSlot))
+                    long freedBefore = freed;
+                    long modelBytes = ContentAssetEstimator.Estimate(modelSlot.Asset);
+                    freed += modelBytes;
+                    _budgets.RecordRelease(MemoryDomain.AssetCache, modelBytes);
+                    if (modelSlot.Uri is not null)
+                        _uriCache.TryRemove(modelSlot.Uri, out _);
+                    _residency.Remove(kv.Key);
+                    var dependencies = _dependencies.RemoveModel(
+                        kv.Key,
+                        modelSlot.Asset.Meshes.Select(h => h.Id).ToArray(),
+                        modelSlot.Asset.Materials.Select(h => h.Id).ToArray());
+                    foreach (var mh in modelSlot.Asset.Meshes)
                     {
-                        RemovePendingUpload(mh.Id, AssetKind.Mesh);
-                        _residency.Remove(mh.Id);
-                        freed += meshSlot.Asset.EstimatedCpuBytes;
-                        _budgets.RecordRelease(MemoryDomain.AssetCache, meshSlot.Asset.EstimatedCpuBytes);
+                        bool referenced = _dependencies.IsMeshReferenced(mh.Id);
+                        if (!referenced && !_residency.IsPinned(mh.Id) && _meshes.TryRemove(mh.Id, out var meshSlot))
+                        {
+                            RemovePendingUpload(mh.Id, AssetKind.Mesh);
+                            _residency.Remove(mh.Id);
+                            freed += meshSlot.Asset.EstimatedCpuBytes;
+                            _budgets.RecordRelease(MemoryDomain.AssetCache, meshSlot.Asset.EstimatedCpuBytes);
+                            Interlocked.Increment(ref _evictedAssets);
+                            evicted++;
+                        }
+                    }
+                    foreach (var mat in modelSlot.Asset.Materials)
+                    {
+                        bool referenced = _dependencies.IsMaterialReferenced(mat.Id);
+                        if (!referenced && !_residency.IsPinned(mat.Id) && _materials.TryRemove(mat.Id, out var materialSlot))
+                        {
+                            if (materialSlot.Uri is not null) _materialUriCache.TryRemove(materialSlot.Uri, out _);
+                            _materialFallbacks.TryRemove(mat.Id, out _);
+                            _dependencies.ClearMaterial(mat.Id);
+                            _residency.Remove(mat.Id);
+                            long materialBytes = ContentAssetEstimator.Estimate(materialSlot.Asset);
+                            freed += materialBytes;
+                            _budgets.RecordRelease(MemoryDomain.AssetCache, materialBytes);
+                            Interlocked.Increment(ref _evictedAssets);
+                            evicted++;
+                        }
+                    }
+                    foreach (var tex in dependencies.Textures)
+                    {
+                        bool referenced = _dependencies.IsTextureReferenced(tex);
+                        if (!referenced && !_residency.IsPinned(tex) && _textures.TryRemove(tex, out var textureSlot))
+                        {
+                            if (textureSlot.Uri is not null) _textureUriCache.TryRemove(textureSlot.Uri, out _);
+                            _residency.Remove(tex);
+                            freed += textureSlot.Asset.EstimatedBytes;
+                            _budgets.RecordRelease(MemoryDomain.AssetCache, textureSlot.Asset.EstimatedBytes);
+                            Interlocked.Increment(ref _evictedAssets);
+                            evicted++;
+                        }
+                    }
+                    if (modelSlot.Asset.Skeleton.IsValid && !_residency.IsPinned(modelSlot.Asset.Skeleton.Id) &&
+                        !IsSkeletonReferenced(modelSlot.Asset.Skeleton.Id) && _skeletons.TryRemove(modelSlot.Asset.Skeleton.Id, out var skeletonSlot))
+                    {
+                        _residency.Remove(modelSlot.Asset.Skeleton.Id);
+                        long skeletonBytes = ContentAssetEstimator.Estimate(skeletonSlot.Asset);
+                        freed += skeletonBytes;
+                        _budgets.RecordRelease(MemoryDomain.AssetCache, skeletonBytes);
                         Interlocked.Increment(ref _evictedAssets);
                         evicted++;
                     }
-                }
-                foreach (var mat in modelSlot.Asset.Materials)
-                {
-                    bool referenced = _dependencies.IsMaterialReferenced(mat.Id);
-                    if (!referenced && !_residency.IsPinned(mat.Id) && _materials.TryRemove(mat.Id, out var materialSlot))
-                    {
-                        if (materialSlot.Uri is not null) _materialUriCache.TryRemove(materialSlot.Uri, out _);
-                        _materialFallbacks.TryRemove(mat.Id, out _);
-                        _dependencies.ClearMaterial(mat.Id);
-                        _residency.Remove(mat.Id);
-                        long materialBytes = ContentAssetEstimator.Estimate(materialSlot.Asset);
-                        freed += materialBytes;
-                        _budgets.RecordRelease(MemoryDomain.AssetCache, materialBytes);
-                        Interlocked.Increment(ref _evictedAssets);
-                        evicted++;
-                    }
-                }
-                foreach (var tex in dependencies.Textures)
-                {
-                    bool referenced = _dependencies.IsTextureReferenced(tex);
-                    if (!referenced && !_residency.IsPinned(tex) && _textures.TryRemove(tex, out var textureSlot))
-                    {
-                        if (textureSlot.Uri is not null) _textureUriCache.TryRemove(textureSlot.Uri, out _);
-                        _residency.Remove(tex);
-                        freed += textureSlot.Asset.EstimatedBytes;
-                        _budgets.RecordRelease(MemoryDomain.AssetCache, textureSlot.Asset.EstimatedBytes);
-                        Interlocked.Increment(ref _evictedAssets);
-                        evicted++;
-                    }
-                }
-                if (modelSlot.Asset.Skeleton.IsValid && !_residency.IsPinned(modelSlot.Asset.Skeleton.Id) &&
-                    !IsSkeletonReferenced(modelSlot.Asset.Skeleton.Id) && _skeletons.TryRemove(modelSlot.Asset.Skeleton.Id, out var skeletonSlot))
-                {
-                    _residency.Remove(modelSlot.Asset.Skeleton.Id);
-                    long skeletonBytes = ContentAssetEstimator.Estimate(skeletonSlot.Asset);
-                    freed += skeletonBytes;
-                    _budgets.RecordRelease(MemoryDomain.AssetCache, skeletonBytes);
+                    foreach (var animation in modelSlot.Asset.Animations)
+                        if (!_residency.IsPinned(animation.Id) && !IsClipReferenced(animation.Id) && _clips.TryRemove(animation.Id, out var clipSlot))
+                        {
+                            _residency.Remove(animation.Id);
+                            long clipBytes = ContentAssetEstimator.Estimate(clipSlot.Asset);
+                            freed += clipBytes;
+                            _budgets.RecordRelease(MemoryDomain.AssetCache, clipBytes);
+                            Interlocked.Increment(ref _evictedAssets);
+                            evicted++;
+                        }
                     Interlocked.Increment(ref _evictedAssets);
+                    Interlocked.Add(ref _evictedBytes, freed - freedBefore);
                     evicted++;
-                }
-                foreach (var animation in modelSlot.Asset.Animations)
-                    if (!_residency.IsPinned(animation.Id) && !IsClipReferenced(animation.Id) && _clips.TryRemove(animation.Id, out var clipSlot))
-                    {
-                        _residency.Remove(animation.Id);
-                        long clipBytes = ContentAssetEstimator.Estimate(clipSlot.Asset);
-                        freed += clipBytes;
-                        _budgets.RecordRelease(MemoryDomain.AssetCache, clipBytes);
-                        Interlocked.Increment(ref _evictedAssets);
-                        evicted++;
-                    }
-                Interlocked.Increment(ref _evictedAssets);
-                Interlocked.Add(ref _evictedBytes, freed - freedBefore);
-                evicted++;
                 }
                 else if (TryEvictStandalone(kv.Key, out long assetBytes))
                 {
