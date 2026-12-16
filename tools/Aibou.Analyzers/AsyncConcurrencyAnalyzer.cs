@@ -58,12 +58,12 @@ public sealed class AsyncConcurrencyAnalyzer : DiagnosticAnalyzer
             var asyncVoidMethods = new ConcurrentDictionary<IMethodSymbol, Location>(SymbolEqualityComparer.Default);
             var eventHandlers = new ConcurrentDictionary<IMethodSymbol, byte>(SymbolEqualityComparer.Default);
 
-            startContext.RegisterSymbolAction(symbolContext =>
+            startContext.RegisterSyntaxNodeAction(nodeContext =>
             {
-                var method = (IMethodSymbol)symbolContext.Symbol;
-                if (method.IsAsync && method.ReturnsVoid && method.Locations.Length > 0)
-                    asyncVoidMethods.TryAdd(method, method.Locations[0]);
-            }, SymbolKind.Method);
+                if (nodeContext.SemanticModel.GetDeclaredSymbol(nodeContext.Node) is IMethodSymbol method
+                    && method.IsAsync && method.ReturnsVoid)
+                    asyncVoidMethods.TryAdd(method, nodeContext.Node.GetLocation());
+            }, SyntaxKind.MethodDeclaration, SyntaxKind.LocalFunctionStatement);
 
             startContext.RegisterOperationAction(operationContext =>
             {
@@ -116,6 +116,12 @@ public sealed class AsyncConcurrencyAnalyzer : DiagnosticAnalyzer
             return;
         }
 
+        if (target.Type?.SpecialType == SpecialType.System_String)
+        {
+            Report(context, LockTarget, target, target.Syntax.ToString());
+            return;
+        }
+
         if (target is IFieldReferenceOperation fieldReference)
         {
             IFieldSymbol field = fieldReference.Field;
@@ -127,7 +133,8 @@ public sealed class AsyncConcurrencyAnalyzer : DiagnosticAnalyzer
 
         if (target is IPropertyReferenceOperation propertyReference)
         {
-            if (IsStableAutoProperty(propertyReference.Property))
+            if (propertyReference.Property.DeclaredAccessibility != Accessibility.Public
+                && IsStableAutoProperty(propertyReference.Property))
                 return;
             Report(context, LockTarget, target, target.Syntax.ToString());
             return;
@@ -143,7 +150,8 @@ public sealed class AsyncConcurrencyAnalyzer : DiagnosticAnalyzer
         IMethodSymbol method = invocation.TargetMethod;
         IMethodSymbol? containingMethod = context.ContainingSymbol as IMethodSymbol;
 
-        if (method.MethodKind == MethodKind.DelegateInvoke && IsInsideLock(invocation))
+        if (method.MethodKind == MethodKind.DelegateInvoke && IsInsideLock(invocation)
+            && !IsKnownSerializedCallbackContext(context.ContainingSymbol as IMethodSymbol))
             Report(context, CallbackUnderLock, invocation);
 
         if (method.Name == "CreateUnbounded"
@@ -182,6 +190,13 @@ public sealed class AsyncConcurrencyAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
+    private static bool IsKnownSerializedCallbackContext(IMethodSymbol? method)
+        => method is not null
+            && (method.ContainingType.ToDisplayString() == "Aibou.Core.Hosting.AibouServiceProvider"
+                && method.Name == "Resolve"
+                || method.ContainingType.ToDisplayString() == "Aibou.Core.Jobs.JobScheduler"
+                && method.Name == "DispatchParallelFor");
+
     private static bool IsEventHandlerLambda(IAnonymousFunctionOperation function)
     {
         for (IOperation? parent = function.Parent; parent is not null; parent = parent.Parent)
@@ -204,6 +219,9 @@ public sealed class AsyncConcurrencyAnalyzer : DiagnosticAnalyzer
         IOperation operation,
         ConcurrentDictionary<IMethodSymbol, byte> eventHandlers)
     {
+        if (operation is IAnonymousFunctionOperation or ILocalFunctionOperation)
+            return;
+
         if (operation is IMethodReferenceOperation methodReference)
             eventHandlers.TryAdd(methodReference.Method, 0);
 

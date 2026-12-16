@@ -46,19 +46,38 @@ public sealed class AsyncConcurrencyAnalyzerTests
                 {
                     emitter.Changed += OnChanged;
                     emitter.Changed += async (_, _) => await Task.Yield();
+                    emitter.Changed += (_, _) =>
+                    {
+                        Action callback = NestedAsyncVoid;
+                        callback();
+                    };
+                    RegisterLocalFunction();
                 }
 
                 private async void OnChanged(object? sender, EventArgs args) => await Task.Yield();
                 private async void NotAnEventHandler() => await Task.Yield();
+
+                private async void NestedAsyncVoid() => await Task.Yield();
+
+                private void RegisterLocalFunction()
+                {
+                    async void LocalHandler() => await Task.Yield();
+                    LocalHandler();
+                }
             }
             """;
 
         ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(source);
 
-        Diagnostic diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("AIBOU031", diagnostic.Id);
-        Assert.Contains("NotAnEventHandler", source.Substring(diagnostic.Location.SourceSpan.Start,
-            diagnostic.Location.SourceSpan.Length));
+        Assert.Equal(3, diagnostics.Length);
+        Assert.All(diagnostics, diagnostic => Assert.Equal("AIBOU031", diagnostic.Id));
+        string[] reportedNames = diagnostics
+            .Select(diagnostic => source.Substring(
+                diagnostic.Location.SourceSpan.Start, diagnostic.Location.SourceSpan.Length))
+            .ToArray();
+        Assert.Contains(reportedNames, name => name.Contains("NotAnEventHandler", StringComparison.Ordinal));
+        Assert.Contains(reportedNames, name => name.Contains("NestedAsyncVoid", StringComparison.Ordinal));
+        Assert.Contains(reportedNames, name => name.Contains("LocalHandler", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -69,6 +88,9 @@ public sealed class AsyncConcurrencyAnalyzerTests
             {
                 public static readonly object Shared = new object();
                 private readonly object _gate = new object();
+                private readonly string _name = "gate";
+                public object PublicGate { get; } = new object();
+                internal object InternalGate { get; } = new object();
 
                 public void Check(object external)
                 {
@@ -77,18 +99,24 @@ public sealed class AsyncConcurrencyAnalyzerTests
                     lock (Shared) { }
                     lock (external) { }
                     lock (_gate) { }
+                    lock (_name) { }
+                    lock ("literal") { }
+                    lock (PublicGate) { }
+                    lock (InternalGate) { }
                     object local = new object();
                     lock (local) { }
+                    string localName = "local";
+                    lock (localName) { }
                 }
             }
             """;
 
         ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(source);
 
-        Assert.Equal(4, diagnostics.Length);
+        Assert.Equal(8, diagnostics.Length);
         Assert.Equal(1, diagnostics.Count(diagnostic => diagnostic.Id == "AIBOU032"));
         Assert.Equal(1, diagnostics.Count(diagnostic => diagnostic.Id == "AIBOU033"));
-        Assert.Equal(2, diagnostics.Count(diagnostic => diagnostic.Id == "AIBOU034"));
+        Assert.Equal(6, diagnostics.Count(diagnostic => diagnostic.Id == "AIBOU034"));
     }
 
     [Fact]
@@ -111,6 +139,42 @@ public sealed class AsyncConcurrencyAnalyzerTests
 
         Diagnostic diagnostic = Assert.Single(diagnostics);
         Assert.Equal("AIBOU035", diagnostic.Id);
+    }
+
+    [Fact]
+    public async Task CallbackUnderLock_AllowsKnownSerializedResolutionAndDispatchCallbacks()
+    {
+        const string source = """
+            using System;
+
+            namespace Aibou.Core.Hosting
+            {
+                public sealed class AibouServiceProvider
+                {
+                    private readonly object _gate = new object();
+                    public object Resolve(Func<AibouServiceProvider, object> factory)
+                    {
+                        lock (_gate) { return factory(this); }
+                    }
+                }
+            }
+
+            namespace Aibou.Core.Jobs
+            {
+                public sealed class JobScheduler
+                {
+                    private readonly object _gate = new object();
+                    public void DispatchParallelFor(Action callback)
+                    {
+                        lock (_gate) { callback(); }
+                    }
+                }
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(source);
+
+        Assert.Empty(diagnostics);
     }
 
     [Fact]

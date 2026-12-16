@@ -15,7 +15,7 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
     [ThreadStatic]
     private static int s_executingWorkerIndex;
 
-    private readonly object _dispatchLock = new();
+    private readonly Lock _dispatchLock = new();
     private readonly Thread[] _workers;
     private readonly AutoResetEvent[] _wakeEvents;
     private readonly AutoResetEvent _allDoneEvent = new(false);
@@ -23,7 +23,6 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
     private readonly TaskCompletionSource[] _workerStopped;
     private readonly Task[] _workerStoppedTasks;
     private readonly object _disposeLock = new();
-    private bool _dispatchActive;
     private volatile bool _disposing;
     private volatile bool _stopWorkers;
     private Task? _disposeTask;
@@ -111,9 +110,10 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
         ulong gen;
         double? waitMilliseconds;
         Exception? fault;
-        EnterDispatch();
-        try
+        lock (_dispatchLock)
         {
+            ObjectDisposedException.ThrowIf(_disposing, this);
+
             if (_workers.Length == 0 || totalItems < adaptiveInlineThreshold)
             {
                 var previousScheduler = s_executingScheduler;
@@ -193,36 +193,12 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
             fault = _firstException;
             _firstException = null;
         }
-        finally
-        {
-            ExitDispatch();
-        }
 
         // Meter listeners run synchronously and may call back into the scheduler.
         EngineDiagnostics.RecordJobDispatch(waitMilliseconds);
         if (fault is not null)
             ExceptionDispatchInfo.Throw(fault);
         return new JobHandle(gen);
-    }
-
-    private void EnterDispatch()
-    {
-        lock (_dispatchLock)
-        {
-            while (_dispatchActive)
-                Monitor.Wait(_dispatchLock);
-            ObjectDisposedException.ThrowIf(_disposing, this);
-            _dispatchActive = true;
-        }
-    }
-
-    private void ExitDispatch()
-    {
-        lock (_dispatchLock)
-        {
-            _dispatchActive = false;
-            Monitor.PulseAll(_dispatchLock);
-        }
     }
 
     private void WorkerLoop(int workerSlot)
@@ -318,8 +294,6 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
         await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
         lock (_dispatchLock)
         {
-            while (_dispatchActive)
-                Monitor.Wait(_dispatchLock);
             _stopWorkers = true;
             for (int i = 0; i < _wakeEvents.Length; i++)
                 _wakeEvents[i].Set();
