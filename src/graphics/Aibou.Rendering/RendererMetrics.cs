@@ -22,7 +22,7 @@ public sealed class RendererMetrics
     public string InstanceId { get; } = Guid.NewGuid().ToString("N");
     /// <summary>Gets the most recently completed frame's CPU time in milliseconds.</summary>
     public double CpuFrameMilliseconds { get; private set; }
-    /// <summary>Gets the most recently completed frame's GPU time in milliseconds.</summary>
+    /// <summary>Gets the latest device frame timing in milliseconds, or zero when unavailable. GPU results can lag CPU frames.</summary>
     public double GpuFrameMilliseconds { get; private set; }
     /// <summary>Gets the most recently completed frame's managed allocation in bytes.</summary>
     public long ManagedAllocatedBytesLastFrame { get; private set; }

@@ -113,7 +113,7 @@ public interface IRhiDevice : IDisposable
 
     /// <summary>Attempts to synchronously copy a 2D texture into caller-owned RGBA8 storage.</summary>
     bool TryReadbackTexture2D(RhiTextureHandle texture, Span<byte> destinationRgba, out uint width, out uint height);
-    /// <summary>Gets the last GPU frame time ms.</summary>
+    /// <summary>Gets the latest completed GPU frame duration in milliseconds, or zero when unavailable.</summary>
     double LastGpuFrameTimeMs { get; }
 
     /// <summary>Gets the CPU time in milliseconds spent waiting on the GPU frame fence in the most recent <see cref="BeginFrame"/> call.</summary>

@@ -410,13 +410,10 @@ public sealed class RendererSubsystem : IEngineSubsystem
         _device.Submit(cmd);
         _device.EndFrame();
         _device.Present(vsync: _options.VSync);
-        double gpuMilliseconds = 0;
-        foreach (RenderPassProfileEntry profile in _renderGraph.LastPassProfiles)
-            gpuMilliseconds += profile.GpuDurationMs;
         _metrics.UpdateGpuResidency(_uploader.ResidentBytes, _uploader.ResidentResources);
         _metrics.RecordFrame(
             Stopwatch.GetElapsedTime(frameStart).TotalMilliseconds,
-            gpuMilliseconds,
+            _device.LastGpuFrameTimeMs,
             GC.GetAllocatedBytesForCurrentThread() - allocationStart,
             DrawCallsLastFrame,
             System.Math.Max(0, (_shaderLibrary?.Pipelines.MissCount ?? pipelineMissesAtStart) - pipelineMissesAtStart),
