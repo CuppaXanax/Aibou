@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
+using System.Net;
 using Aibou.Core.Reload;
 
 namespace Aibou.Development;
@@ -44,6 +45,39 @@ internal static class DevelopmentDiagnostics
         if (activity is not null)
             activity.SetTag("aibou.asset.kind", kind.ToString());
         return activity;
+    }
+
+    internal static Activity? StartPushHandshake(HttpListenerRequest request)
+    {
+        Activity? activity = ActivitySource.StartActivity(
+            "Aibou.Development.RemoteAssetPush.Handshake",
+            ActivityKind.Server);
+        if (activity is null)
+            return null;
+
+        activity.SetTag("http.request.method", request.HttpMethod);
+        activity.SetTag("url.scheme", request.Url?.Scheme);
+        activity.SetTag("server.address", request.Url?.Host);
+        activity.SetTag("server.port", request.Url?.Port);
+        activity.SetTag("url.path", request.Url?.AbsolutePath);
+        return activity;
+    }
+
+    internal static void RecordPushHandshakeOutcome(
+        Activity? activity,
+        int statusCode,
+        string outcome,
+        Exception? exception = null)
+    {
+        if (activity is null)
+            return;
+
+        activity.SetTag("http.response.status_code", statusCode);
+        activity.SetTag("aibou.handshake.outcome", outcome);
+        if (exception is not null)
+            activity.SetTag("exception.type", exception.GetType().FullName);
+        if (outcome != "success")
+            activity.SetStatus(ActivityStatusCode.Error, exception?.Message ?? $"HTTP {statusCode}");
     }
 
     internal static void RecordError(AssetKind kind, Exception exception, Activity? activity)

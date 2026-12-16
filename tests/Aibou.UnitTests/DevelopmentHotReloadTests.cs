@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Net;
@@ -388,6 +389,81 @@ public sealed class DevelopmentHotReloadTests
 
         Assert.False(server.IsListening);
         Assert.Equal(0, server.ConnectedClientCount);
+    }
+
+    [Fact]
+    public async Task RemoteAssetPushServer_RecordsServerActivitiesForHandshakeOutcomes()
+    {
+        var activities = new ConcurrentQueue<(ActivityKind Kind, ActivityStatusCode Status, string? Outcome, int? HttpStatus)>();
+        using var activityListener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == "Aibou.Development",
+            Sample = static (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = activity =>
+            {
+                int? status = activity.GetTagItem("http.response.status_code") is int code ? code : null;
+                activities.Enqueue((
+                    activity.Kind,
+                    activity.Status,
+                    activity.GetTagItem("aibou.handshake.outcome") as string,
+                    status));
+            }
+        };
+        ActivitySource.AddActivityListener(activityListener);
+
+        int port = GetFreeLoopbackPort();
+        using var server = new RemoteAssetPushServer(prefix: $"http://localhost:{port}/aibou-reload/");
+        server.Start();
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using (var websocket = new ClientWebSocket())
+        {
+            await websocket.ConnectAsync(new Uri($"ws://localhost:{port}/aibou-reload/"), timeout.Token);
+        }
+
+        using (var httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(5) })
+        using (HttpResponseMessage response = await httpClient.GetAsync(
+                   $"http://localhost:{port}/aibou-reload/",
+                   timeout.Token))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+
+        using (var tcpClient = new TcpClient())
+        {
+            await tcpClient.ConnectAsync(IPAddress.Loopback, port, timeout.Token);
+            NetworkStream stream = tcpClient.GetStream();
+            byte[] request = Encoding.ASCII.GetBytes(
+                $"GET /aibou-reload/ HTTP/1.1\r\n" +
+                $"Host: localhost:{port}\r\n" +
+                "Upgrade: websocket\r\n" +
+                "Connection: Upgrade\r\n" +
+                "Sec-WebSocket-Version: 13\r\n" +
+                "Sec-WebSocket-Key: invalid\r\n\r\n");
+            await stream.WriteAsync(request, timeout.Token);
+            byte[] response = new byte[1024];
+            int count = await stream.ReadAsync(response, timeout.Token);
+            Assert.Contains("500", Encoding.ASCII.GetString(response, 0, count));
+        }
+
+        while (activities.Count < 3)
+            await Task.Delay(10, timeout.Token);
+
+        Assert.Contains(activities, activity =>
+            activity.Kind == ActivityKind.Server &&
+            activity.Status == ActivityStatusCode.Unset &&
+            activity.Outcome == "success" &&
+            activity.HttpStatus == (int)HttpStatusCode.SwitchingProtocols);
+        Assert.Contains(activities, activity =>
+            activity.Kind == ActivityKind.Server &&
+            activity.Status == ActivityStatusCode.Error &&
+            activity.Outcome == "rejected" &&
+            activity.HttpStatus == (int)HttpStatusCode.BadRequest);
+        Assert.Contains(activities, activity =>
+            activity.Kind == ActivityKind.Server &&
+            activity.Status == ActivityStatusCode.Error &&
+            activity.Outcome == "error" &&
+            activity.HttpStatus == (int)HttpStatusCode.InternalServerError);
     }
 
     [Fact]

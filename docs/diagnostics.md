@@ -22,7 +22,7 @@ Use the meter name to select engine metrics in a `MeterListener`, OpenTelemetry 
 
 ## Activities and EventSource
 
-`Aibou.Core` is the frame activity source; `Aibou.Development` emits hot-reload change and asynchronous reload activities. `Aibou-Core` is the EventSource provider, with verbose frame-completion and warning memory-budget events. `PerfettoTraceRecorder` writes bounded CPU spans, GPU spans, and counters as Chrome Trace JSON for loading in Perfetto or `chrome://tracing`.
+`Aibou.Core` is the frame activity source; `Aibou.Development` emits hot-reload change, asynchronous reload, and `ActivityKind.Server` remote asset push handshake activities. Handshake spans record HTTP method, URL, response status, and success/rejection/error outcome. `Aibou-Core` is the EventSource provider, with verbose frame-completion and warning memory-budget events. `PerfettoTraceRecorder` writes bounded CPU spans, GPU spans, and counters as Chrome Trace JSON for loading in Perfetto or `chrome://tracing`.
 
 ## Runtime collection
 
