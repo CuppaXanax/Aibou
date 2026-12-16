@@ -7,8 +7,11 @@ namespace Aibou.Animation.Vector;
 public sealed class VectorMovie
 {
     private const int DefaultMaximumPreparedMorphSamples = 16_384;
+    private const int DefaultMaximumPreparedGlyphRuns = 16_384;
     private readonly Dictionary<string, VectorSymbol> _symbols;
-    private readonly Dictionary<(VectorSymbol Symbol, VectorPathElement Element), DrawingPath[]> _preparedMorphSamples;
+    private readonly Dictionary<(VectorSymbol Symbol, VectorPathElement Element), DrawingPath[]> _preparedPathSamples;
+    private readonly Dictionary<(VectorSymbol Symbol, VectorPathElement Element), DrawingStrokeStyle[]> _preparedStrokeStyles;
+    private readonly Dictionary<(VectorSymbol Symbol, VectorTextElement Element), PreparedGlyphRuns> _preparedGlyphRuns;
     private readonly IReadOnlyDictionary<string, VectorSymbol> _symbolView;
 
     /// <summary>Creates a movie, validates nested-symbol cycles and animation bindings, then publishes its symbols.</summary>
@@ -18,12 +21,21 @@ public sealed class VectorMovie
     }
 
     /// <summary>
-    /// Creates a movie and prepares frame-quantized path morphs, rejecting aggregate sample counts above the supplied limit.
+    /// Creates a movie and prepares frame-quantized path and stroke samples, rejecting aggregate counts above the supplied limit.
     /// </summary>
     public VectorMovie(IEnumerable<VectorSymbol> symbols, int maxPreparedMorphSamples)
+        : this(symbols, maxPreparedMorphSamples, DefaultMaximumPreparedGlyphRuns)
+    {
+    }
+
+    /// <summary>
+    /// Creates a movie with explicit limits for prepared path/stroke samples and individually animated glyph runs.
+    /// </summary>
+    public VectorMovie(IEnumerable<VectorSymbol> symbols, int maxPreparedMorphSamples, int maxPreparedGlyphRuns)
     {
         ArgumentNullException.ThrowIfNull(symbols);
         ArgumentOutOfRangeException.ThrowIfNegative(maxPreparedMorphSamples);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxPreparedGlyphRuns);
         _symbols = new Dictionary<string, VectorSymbol>(StringComparer.Ordinal);
         foreach (VectorSymbol symbol in symbols)
         {
@@ -45,14 +57,25 @@ public sealed class VectorMovie
             ValidateTracks(symbol);
         }
 
-        long requiredMorphSamples = CountPreparedMorphSamples(allSymbols);
-        if (requiredMorphSamples > maxPreparedMorphSamples)
+        long requiredPathSamples = CountPreparedPathSamples(allSymbols);
+        long requiredStrokeSamples = CountPreparedStrokeStyles(allSymbols);
+        long requiredPathAndStrokeSamples = requiredPathSamples + requiredStrokeSamples;
+        if (requiredPathAndStrokeSamples > maxPreparedMorphSamples)
         {
             throw new ArgumentOutOfRangeException(nameof(maxPreparedMorphSamples),
-                $"Movie needs {requiredMorphSamples} prepared morph samples, exceeding the limit of {maxPreparedMorphSamples}.");
+                $"Movie needs {requiredPathAndStrokeSamples} prepared path/stroke samples, exceeding the limit of {maxPreparedMorphSamples}.");
         }
 
-        _preparedMorphSamples = PrepareMorphSamples(allSymbols);
+        long requiredGlyphRuns = CountPreparedGlyphRuns(allSymbols);
+        if (requiredGlyphRuns > maxPreparedGlyphRuns)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxPreparedGlyphRuns),
+                $"Movie needs {requiredGlyphRuns} prepared glyph runs, exceeding the limit of {maxPreparedGlyphRuns}.");
+        }
+
+        _preparedPathSamples = PreparePathSamples(allSymbols);
+        _preparedStrokeStyles = PrepareStrokeStyles(allSymbols);
+        _preparedGlyphRuns = PrepareGlyphRuns(allSymbols);
 
         foreach (VectorSymbol symbol in allSymbols)
         {
@@ -141,32 +164,33 @@ public sealed class VectorMovie
                         canvas, time, cameraOffset);
                     break;
                 case VectorTextElement text:
-                    DrawText(text, FindTransform(symbol, text.Transform, text.Name, text.Bone, time, rig), canvas, cameraOffset);
+                    DrawText(symbol, text, FindTransform(symbol, text.Transform, text.Name, text.Bone, time, rig),
+                        canvas, time, cameraOffset);
                     break;
                 case VectorSymbolInstance instance:
+                {
+                    VectorTransform2D transform = FindTransform(symbol, instance.Transform, instance.Name, instance.Bone, time, rig);
+                    canvas.Save();
+                    try
                     {
-                        VectorTransform2D transform = FindTransform(symbol, instance.Transform, instance.Name, instance.Bone, time, rig);
-                        canvas.Save();
-                        try
+                        ApplyTransform(canvas, transform, instance.ParallaxDepth, cameraOffset);
+                        if (instance.ClipRect is DrawingRect clipRect)
                         {
-                            ApplyTransform(canvas, transform, instance.ParallaxDepth, cameraOffset);
-                            if (instance.ClipRect is DrawingRect clipRect)
-                            {
-                                canvas.ClipRect(clipRect);
-                            }
-                            if (instance.ClipPath is not null)
-                            {
-                                canvas.ClipPath(instance.ClipPath);
-                            }
+                            canvas.ClipRect(clipRect);
+                        }
+                        if (instance.ClipPath is not null)
+                        {
+                            canvas.ClipPath(instance.ClipPath);
+                        }
 
-                            DrawSymbol(instance.Symbol, canvas, ChildTime(symbol, instance, time), cameraOffset, rig, depth + 1);
-                        }
-                        finally
-                        {
-                            canvas.Restore();
-                        }
-                        break;
+                        DrawSymbol(instance.Symbol, canvas, ChildTime(symbol, instance, time), cameraOffset, rig, depth + 1);
                     }
+                    finally
+                    {
+                        canvas.Restore();
+                    }
+                    break;
+                }
             }
         }
     }
@@ -179,11 +203,11 @@ public sealed class VectorMovie
         {
             ApplyTransform(canvas, transform, element.ParallaxDepth, cameraOffset);
             DrawingPath path = element.Path;
-            if (element.Morph is not null)
+            if (element.Morph is not null || element.TrimTrack is not null)
             {
-                if (!_preparedMorphSamples.TryGetValue((symbol, element), out DrawingPath[]? samples))
+                if (!_preparedPathSamples.TryGetValue((symbol, element), out DrawingPath[]? samples))
                 {
-                    throw new InvalidOperationException("The vector path morph was not prepared for this movie.");
+                    throw new InvalidOperationException("The animated vector path was not prepared for this movie.");
                 }
 
                 int frame = FrameIndex(symbol, time);
@@ -193,7 +217,18 @@ public sealed class VectorMovie
             canvas.FillPath(path, element.Fill);
             if (element.Stroke is not null)
             {
-                canvas.StrokePath(path, element.Stroke, element.StrokeStyle);
+                DrawingStrokeStyle style = element.StrokeStyle;
+                if (element.DashOffsetTrack is not null)
+                {
+                    if (!_preparedStrokeStyles.TryGetValue((symbol, element), out DrawingStrokeStyle[]? styles))
+                    {
+                        throw new InvalidOperationException("The animated vector stroke was not prepared for this movie.");
+                    }
+
+                    style = styles[FrameIndex(symbol, time)];
+                }
+
+                canvas.StrokePath(path, element.Stroke, style);
             }
         }
         finally
@@ -202,25 +237,61 @@ public sealed class VectorMovie
         }
     }
 
-    private static void DrawText(VectorTextElement element, VectorTransform2D transform, IDrawingCanvas canvas, Vector2 cameraOffset)
+    private void DrawText(VectorSymbol symbol, VectorTextElement element, VectorTransform2D transform,
+        IDrawingCanvas canvas, float time, Vector2 cameraOffset)
     {
-        canvas.Save();
-        try
+        if (element.GlyphTracks.Count == 0)
         {
-            ApplyTransform(canvas, transform, element.ParallaxDepth, cameraOffset);
-            canvas.DrawGlyphRun(element.Glyphs, Vector2.Zero, element.Paint);
+            canvas.Save();
+            try
+            {
+                ApplyTransform(canvas, transform, element.ParallaxDepth, cameraOffset);
+                canvas.DrawGlyphRun(element.Glyphs, Vector2.Zero, element.Paint);
+            }
+            finally
+            {
+                canvas.Restore();
+            }
+
+            return;
         }
-        finally
+
+        PreparedGlyphRuns prepared = _preparedGlyphRuns[(symbol, element)];
+        Matrix3x2 elementMatrix = CreateTransformMatrix(transform, element.ParallaxDepth, cameraOffset);
+        ReadOnlySpan<DrawingPositionedGlyph> sourceGlyphs = element.Glyphs.Glyphs.Span;
+        for (int i = 0; i < prepared.Runs.Length; i++)
         {
-            canvas.Restore();
+            VectorTransform2D glyphTransform = prepared.Tracks[i]?.Sample(time) ?? VectorTransform2D.Identity;
+            Vector2 glyphPosition = sourceGlyphs[i].Position;
+            Matrix3x2 aroundGlyphOrigin =
+                Matrix3x2.CreateTranslation(-glyphPosition) *
+                glyphTransform.ToMatrix() *
+                Matrix3x2.CreateTranslation(glyphPosition);
+            canvas.Save();
+            try
+            {
+                canvas.Opacity *= Math.Clamp(transform.Opacity * glyphTransform.Opacity, 0, 1);
+                canvas.Transform(aroundGlyphOrigin * elementMatrix);
+                canvas.DrawGlyphRun(prepared.Runs[i], Vector2.Zero, element.Paint);
+            }
+            finally
+            {
+                canvas.Restore();
+            }
         }
     }
 
     private static void ApplyTransform(IDrawingCanvas canvas, VectorTransform2D transform, float depth, Vector2 cameraOffset)
     {
         canvas.Opacity *= Math.Clamp(transform.Opacity, 0, 1);
+        canvas.Transform(CreateTransformMatrix(transform, depth, cameraOffset));
+    }
+
+    private static Matrix3x2 CreateTransformMatrix(VectorTransform2D transform, float depth, Vector2 cameraOffset)
+    {
         Vector2 position = transform.Position - cameraOffset * depth;
-        canvas.Transform(Matrix3x2.CreateScale(transform.Scale) * Matrix3x2.CreateRotation(transform.Rotation) * Matrix3x2.CreateTranslation(position));
+        return Matrix3x2.CreateScale(transform.Scale) * Matrix3x2.CreateRotation(transform.Rotation) *
+            Matrix3x2.CreateTranslation(position);
     }
 
     private static VectorTransform2D FindTransform(VectorSymbol symbol, VectorTransform2D authored, string? name, string? bone, float time, VectorRigPose? rig)
@@ -297,9 +368,15 @@ public sealed class VectorMovie
                         {
                             throw new ArgumentException($"Path '{path.Name ?? "<unnamed>"}' has invalid morph timing.");
                         }
+                        if (path.DashOffsetTrack is not null &&
+                            (path.Stroke is null || path.StrokeStyle.DashPattern.IsEmpty))
+                        {
+                            throw new ArgumentException($"Path '{path.Name ?? "<unnamed>"}' needs a dashed stroke to animate its dash offset.");
+                        }
                         break;
                     case VectorTextElement text:
                         ValidateElement(text.Transform, text.ParallaxDepth, text.Name, symbol.Name);
+                        ValidateGlyphTracks(text, symbol.Name);
                         break;
                     case VectorSymbolInstance nested:
                         ValidateElement(nested.Transform, nested.ParallaxDepth, nested.Name, symbol.Name);
@@ -344,14 +421,38 @@ public sealed class VectorMovie
         }
     }
 
-    private static long CountPreparedMorphSamples(IEnumerable<VectorSymbol> symbols)
+    private static void ValidateGlyphTracks(VectorTextElement element, string symbolName)
+    {
+        int glyphCount = element.Glyphs.Glyphs.Length;
+        for (int i = 0; i < element.GlyphTracks.Count; i++)
+        {
+            VectorGlyphTransformTrack track = element.GlyphTracks[i];
+            if (track.GlyphIndex >= glyphCount)
+            {
+                throw new ArgumentException(
+                    $"Text element '{element.Name ?? "<unnamed>"}' in symbol '{symbolName}' has a glyph track outside its shaped run.");
+            }
+
+            for (int j = 0; j < i; j++)
+            {
+                if (element.GlyphTracks[j].GlyphIndex == track.GlyphIndex)
+                {
+                    throw new ArgumentException(
+                        $"Text element '{element.Name ?? "<unnamed>"}' in symbol '{symbolName}' has duplicate tracks for glyph {track.GlyphIndex}.");
+                }
+            }
+        }
+    }
+
+    private static long CountPreparedPathSamples(IEnumerable<VectorSymbol> symbols)
     {
         long count = 0;
         foreach (VectorSymbol symbol in symbols)
         {
             for (int i = 0; i < symbol.Elements.Count; i++)
             {
-                if (symbol.Elements[i] is VectorPathElement { Morph: not null })
+                if (symbol.Elements[i] is VectorPathElement { } path &&
+                    (path.Morph is not null || path.TrimTrack is not null))
                 {
                     count += symbol.FrameCount;
                 }
@@ -361,7 +462,41 @@ public sealed class VectorMovie
         return count;
     }
 
-    private static Dictionary<(VectorSymbol Symbol, VectorPathElement Element), DrawingPath[]> PrepareMorphSamples(
+    private static long CountPreparedStrokeStyles(IEnumerable<VectorSymbol> symbols)
+    {
+        long count = 0;
+        foreach (VectorSymbol symbol in symbols)
+        {
+            for (int i = 0; i < symbol.Elements.Count; i++)
+            {
+                if (symbol.Elements[i] is VectorPathElement { DashOffsetTrack: not null })
+                {
+                    count += symbol.FrameCount;
+                }
+            }
+        }
+
+        return count;
+    }
+
+    private static long CountPreparedGlyphRuns(IEnumerable<VectorSymbol> symbols)
+    {
+        long count = 0;
+        foreach (VectorSymbol symbol in symbols)
+        {
+            for (int i = 0; i < symbol.Elements.Count; i++)
+            {
+                if (symbol.Elements[i] is VectorTextElement { GlyphTracks.Count: > 0 } text)
+                {
+                    count += text.Glyphs.Glyphs.Length;
+                }
+            }
+        }
+
+        return count;
+    }
+
+    private static Dictionary<(VectorSymbol Symbol, VectorPathElement Element), DrawingPath[]> PreparePathSamples(
         IEnumerable<VectorSymbol> symbols)
     {
         Dictionary<(VectorSymbol Symbol, VectorPathElement Element), DrawingPath[]> prepared = [];
@@ -369,7 +504,8 @@ public sealed class VectorMovie
         {
             for (int i = 0; i < symbol.Elements.Count; i++)
             {
-                if (symbol.Elements[i] is not VectorPathElement { Morph: not null } path ||
+                if (symbol.Elements[i] is not VectorPathElement path ||
+                    path.Morph is null && path.TrimTrack is null ||
                     prepared.ContainsKey((symbol, path)))
                 {
                     continue;
@@ -378,7 +514,15 @@ public sealed class VectorMovie
                 DrawingPath[] samples = new DrawingPath[symbol.FrameCount];
                 for (int frame = 0; frame < samples.Length; frame++)
                 {
-                    samples[frame] = path.Morph!.Sample(frame / (float)symbol.FramesPerSecond);
+                    float time = frame / (float)symbol.FramesPerSecond;
+                    DrawingPath sample = path.Morph?.Sample(time) ?? path.Path;
+                    if (path.TrimTrack is not null)
+                    {
+                        VectorPathTrimParameters trim = path.TrimTrack.Sample(time);
+                        sample = VectorPathTrim.Apply(sample, trim.Start, trim.End, trim.Offset);
+                    }
+
+                    samples[frame] = sample;
                 }
 
                 prepared.Add((symbol, path), samples);
@@ -386,6 +530,78 @@ public sealed class VectorMovie
         }
 
         return prepared;
+    }
+
+    private static Dictionary<(VectorSymbol Symbol, VectorPathElement Element), DrawingStrokeStyle[]> PrepareStrokeStyles(
+        IEnumerable<VectorSymbol> symbols)
+    {
+        Dictionary<(VectorSymbol Symbol, VectorPathElement Element), DrawingStrokeStyle[]> prepared = [];
+        foreach (VectorSymbol symbol in symbols)
+        {
+            for (int i = 0; i < symbol.Elements.Count; i++)
+            {
+                if (symbol.Elements[i] is not VectorPathElement { DashOffsetTrack: not null } path ||
+                    prepared.ContainsKey((symbol, path)))
+                {
+                    continue;
+                }
+
+                DrawingStrokeStyle style = path.StrokeStyle;
+                DrawingStrokeStyle[] samples = new DrawingStrokeStyle[symbol.FrameCount];
+                for (int frame = 0; frame < samples.Length; frame++)
+                {
+                    float time = frame / (float)symbol.FramesPerSecond;
+                    samples[frame] = new DrawingStrokeStyle(style.Width, style.LineCap, style.LineJoin,
+                        style.MiterLimit, style.DashPattern.Span, path.DashOffsetTrack!.Sample(time));
+                }
+
+                prepared.Add((symbol, path), samples);
+            }
+        }
+
+        return prepared;
+    }
+
+    private static Dictionary<(VectorSymbol Symbol, VectorTextElement Element), PreparedGlyphRuns> PrepareGlyphRuns(
+        IEnumerable<VectorSymbol> symbols)
+    {
+        Dictionary<(VectorSymbol Symbol, VectorTextElement Element), PreparedGlyphRuns> prepared = [];
+        foreach (VectorSymbol symbol in symbols)
+        {
+            for (int i = 0; i < symbol.Elements.Count; i++)
+            {
+                if (symbol.Elements[i] is not VectorTextElement { GlyphTracks.Count: > 0 } text ||
+                    prepared.ContainsKey((symbol, text)))
+                {
+                    continue;
+                }
+
+                ReadOnlySpan<DrawingPositionedGlyph> glyphs = text.Glyphs.Glyphs.Span;
+                DrawingGlyphRun[] runs = new DrawingGlyphRun[glyphs.Length];
+                VectorGlyphTransformTrack?[] tracks = new VectorGlyphTransformTrack?[glyphs.Length];
+                for (int glyph = 0; glyph < glyphs.Length; glyph++)
+                {
+                    runs[glyph] = CreateSingleGlyphRun(text.Glyphs, glyphs[glyph]);
+                }
+
+                for (int track = 0; track < text.GlyphTracks.Count; track++)
+                {
+                    VectorGlyphTransformTrack glyphTrack = text.GlyphTracks[track];
+                    tracks[glyphTrack.GlyphIndex] = glyphTrack;
+                }
+
+                prepared.Add((symbol, text), new PreparedGlyphRuns(runs, tracks));
+            }
+        }
+
+        return prepared;
+    }
+
+    private static DrawingGlyphRun CreateSingleGlyphRun(DrawingGlyphRun source, DrawingPositionedGlyph glyph)
+    {
+        Span<DrawingPositionedGlyph> singleGlyph = stackalloc DrawingPositionedGlyph[1];
+        singleGlyph[0] = glyph;
+        return new DrawingGlyphRun(source.FontFace, source.FontSize, singleGlyph);
     }
 
     private static int FrameIndex(VectorSymbol symbol, float time)
@@ -430,4 +646,6 @@ public sealed class VectorMovie
 
         return Math.Max(0, time + instance.TimeOffsetSeconds);
     }
+
+    private readonly record struct PreparedGlyphRuns(DrawingGlyphRun[] Runs, VectorGlyphTransformTrack?[] Tracks);
 }

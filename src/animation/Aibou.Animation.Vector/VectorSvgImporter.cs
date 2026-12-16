@@ -113,69 +113,69 @@ public static class VectorSvgImporter
             switch (char.ToUpperInvariant(command))
             {
                 case 'M':
-                    {
-                        Vector2 point = scanner.ReadPoint();
-                        if (relative)
+                {
+                    Vector2 point = scanner.ReadPoint();
+                    if (relative)
                         {
                             point += current;
                         }
 
                         builder.MoveTo(point);
-                        current = start = point;
-                        command = relative ? 'l' : 'L';
-                        break;
-                    }
+                    current = start = point;
+                    command = relative ? 'l' : 'L';
+                    break;
+                }
                 case 'L':
-                    {
-                        Vector2 point = scanner.ReadPoint();
-                        if (relative)
+                {
+                    Vector2 point = scanner.ReadPoint();
+                    if (relative)
                         {
                             point += current;
                         }
 
                         builder.LineTo(point);
-                        current = point;
-                        break;
-                    }
+                    current = point;
+                    break;
+                }
                 case 'H':
-                    {
-                        float x = scanner.ReadNumber() + (relative ? current.X : 0);
-                        current = new Vector2(x, current.Y);
-                        builder.LineTo(current);
-                        break;
-                    }
+                {
+                    float x = scanner.ReadNumber() + (relative ? current.X : 0);
+                    current = new Vector2(x, current.Y);
+                    builder.LineTo(current);
+                    break;
+                }
                 case 'V':
-                    {
-                        float y = scanner.ReadNumber() + (relative ? current.Y : 0);
-                        current = new Vector2(current.X, y);
-                        builder.LineTo(current);
-                        break;
-                    }
+                {
+                    float y = scanner.ReadNumber() + (relative ? current.Y : 0);
+                    current = new Vector2(current.X, y);
+                    builder.LineTo(current);
+                    break;
+                }
                 case 'C':
+                {
+                    Vector2 c1 = scanner.ReadPoint(), c2 = scanner.ReadPoint(), end = scanner.ReadPoint();
+                    if (relative)
                     {
-                        Vector2 c1 = scanner.ReadPoint(), c2 = scanner.ReadPoint(), end = scanner.ReadPoint();
-                        if (relative)
-                        {
-                            c1 += current;
-                            c2 += current;
-                            end += current;
-                        }
-                        builder.CubicTo(c1, c2, end);
-                        current = end;
-                        break;
+                        c1 += current;
+                        c2 += current;
+                        end += current;
                     }
+                    builder.CubicTo(c1, c2, end);
+                    current = end;
+                    break;
+                }
                 case 'Q':
+                {
+                    Vector2 control = scanner.ReadPoint(), end = scanner.ReadPoint();
+                    if (relative)
                     {
-                        Vector2 control = scanner.ReadPoint(), end = scanner.ReadPoint();
-                        if (relative)
-                        {
-                            control += current;
-                            end += current;
-                        }
-                        builder.QuadTo(control, end);
-                        current = end;
-                        break;
+                        control += current;
+                        end += current;
                     }
+                    builder.QuadTo(control, end);
+                    current = end;
+                    break;
+                }
                 case 'Z':
                     builder.Close();
                     current = start;
@@ -224,7 +224,7 @@ public static class VectorSvgImporter
 
         if (value == "green")
         {
-            return new DrawingColor(0, 0.5f, 0);
+            return new DrawingColor(0, DrawingColor.SrgbToLinear(128 / 255f), 0);
         }
 
         if (value == "blue")
@@ -241,12 +241,14 @@ public static class VectorSvgImporter
         if (hex.Length == 3)
         {
             return new DrawingColor(Convert.ToInt32(new string(hex[0], 2), 16) / 255f,
-                Convert.ToInt32(new string(hex[1], 2), 16) / 255f, Convert.ToInt32(new string(hex[2], 2), 16) / 255f);
+                Convert.ToInt32(new string(hex[1], 2), 16) / 255f,
+                Convert.ToInt32(new string(hex[2], 2), 16) / 255f).SrgbToLinear();
         }
 
         if (hex.Length == 6 && uint.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint rgb))
         {
-            return new DrawingColor(((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f);
+            return new DrawingColor(((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f,
+                (rgb & 255) / 255f).SrgbToLinear();
         }
 
         throw new FormatException($"Unsupported SVG fill '{value}'.");

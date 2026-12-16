@@ -6,6 +6,7 @@ Aibou.Animation.Vector.VectorMovie.GetSymbol(string! name) -> Aibou.Animation.Ve
 Aibou.Animation.Vector.VectorMovie.Symbols.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Aibou.Animation.Vector.VectorSymbol!>!
 Aibou.Animation.Vector.VectorMovie.VectorMovie(System.Collections.Generic.IEnumerable<Aibou.Animation.Vector.VectorSymbol!>! symbols) -> void
 Aibou.Animation.Vector.VectorMovie.VectorMovie(System.Collections.Generic.IEnumerable<Aibou.Animation.Vector.VectorSymbol!>! symbols, int maxPreparedMorphSamples) -> void
+Aibou.Animation.Vector.VectorMovie.VectorMovie(System.Collections.Generic.IEnumerable<Aibou.Animation.Vector.VectorSymbol!>! symbols, int maxPreparedMorphSamples, int maxPreparedGlyphRuns) -> void
 Aibou.Animation.Vector.VectorInteractiveStateMachine
 Aibou.Animation.Vector.VectorInteractiveStateMachine.AddState(string! state) -> Aibou.Animation.Vector.VectorInteractiveStateMachine!
 Aibou.Animation.Vector.VectorInteractiveStateMachine.AddTransition(string! from, string! trigger, string! to) -> Aibou.Animation.Vector.VectorInteractiveStateMachine!
@@ -18,6 +19,8 @@ static Aibou.Animation.Vector.VectorLottieImporter.Import(string! json, string! 
 Aibou.Animation.Vector.VectorPathElement
 Aibou.Animation.Vector.VectorPathElement.Bone.get -> string?
 Aibou.Animation.Vector.VectorPathElement.Bone.init -> void
+Aibou.Animation.Vector.VectorPathElement.DashOffsetTrack.get -> Aibou.Animation.Vector.VectorDashOffsetTrack?
+Aibou.Animation.Vector.VectorPathElement.DashOffsetTrack.init -> void
 Aibou.Animation.Vector.VectorPathElement.Fill.get -> Aibou.Drawing.DrawingBrush!
 Aibou.Animation.Vector.VectorPathElement.Name.get -> string?
 Aibou.Animation.Vector.VectorPathElement.Name.init -> void
@@ -31,6 +34,8 @@ Aibou.Animation.Vector.VectorPathElement.Stroke.init -> void
 Aibou.Animation.Vector.VectorPathElement.StrokeStyle.get -> Aibou.Drawing.DrawingStrokeStyle!
 Aibou.Animation.Vector.VectorPathElement.StrokeStyle.init -> void
 Aibou.Animation.Vector.VectorPathElement.Transform.get -> Aibou.Animation.Vector.VectorTransform2D
+Aibou.Animation.Vector.VectorPathElement.TrimTrack.get -> Aibou.Animation.Vector.VectorPathTrimTrack?
+Aibou.Animation.Vector.VectorPathElement.TrimTrack.init -> void
 Aibou.Animation.Vector.VectorPathElement.Trim(float start, float end, float offset = 0) -> Aibou.Animation.Vector.VectorPathElement!
 Aibou.Animation.Vector.VectorPathElement.VectorPathElement(Aibou.Drawing.DrawingPath! path, Aibou.Drawing.DrawingBrush! fill, Aibou.Animation.Vector.VectorTransform2D transform) -> void
 Aibou.Animation.Vector.VectorPathMorph
@@ -40,6 +45,34 @@ Aibou.Animation.Vector.VectorPathMorph.StartTime.get -> float
 Aibou.Animation.Vector.VectorPathMorph.VectorPathMorph(Aibou.Drawing.DrawingPath! start, Aibou.Drawing.DrawingPath! end, float startTime = 0, float endTime = 1) -> void
 Aibou.Animation.Vector.VectorPathTrim
 static Aibou.Animation.Vector.VectorPathTrim.Apply(Aibou.Drawing.DrawingPath! path, float start, float end, float offset = 0) -> Aibou.Drawing.DrawingPath!
+Aibou.Animation.Vector.VectorPathTrimKeyframe
+Aibou.Animation.Vector.VectorPathTrimKeyframe.VectorPathTrimKeyframe() -> void
+Aibou.Animation.Vector.VectorPathTrimKeyframe.End.get -> float
+Aibou.Animation.Vector.VectorPathTrimKeyframe.Offset.get -> float
+Aibou.Animation.Vector.VectorPathTrimKeyframe.Start.get -> float
+Aibou.Animation.Vector.VectorPathTrimKeyframe.Time.get -> float
+Aibou.Animation.Vector.VectorPathTrimKeyframe.VectorPathTrimKeyframe(float time, float start, float end, float offset = 0) -> void
+Aibou.Animation.Vector.VectorPathTrimParameters
+Aibou.Animation.Vector.VectorPathTrimParameters.VectorPathTrimParameters() -> void
+Aibou.Animation.Vector.VectorPathTrimParameters.End.get -> float
+Aibou.Animation.Vector.VectorPathTrimParameters.Offset.get -> float
+Aibou.Animation.Vector.VectorPathTrimParameters.Start.get -> float
+Aibou.Animation.Vector.VectorPathTrimParameters.VectorPathTrimParameters(float start, float end, float offset) -> void
+Aibou.Animation.Vector.VectorPathTrimTrack
+Aibou.Animation.Vector.VectorPathTrimTrack.Sample(float time) -> Aibou.Animation.Vector.VectorPathTrimParameters
+Aibou.Animation.Vector.VectorPathTrimTrack.VectorPathTrimTrack(System.ReadOnlySpan<Aibou.Animation.Vector.VectorPathTrimKeyframe> keys) -> void
+Aibou.Animation.Vector.VectorDashOffsetKeyframe
+Aibou.Animation.Vector.VectorDashOffsetKeyframe.VectorDashOffsetKeyframe() -> void
+Aibou.Animation.Vector.VectorDashOffsetKeyframe.Offset.get -> float
+Aibou.Animation.Vector.VectorDashOffsetKeyframe.Time.get -> float
+Aibou.Animation.Vector.VectorDashOffsetKeyframe.VectorDashOffsetKeyframe(float time, float offset) -> void
+Aibou.Animation.Vector.VectorDashOffsetTrack
+Aibou.Animation.Vector.VectorDashOffsetTrack.Sample(float time) -> float
+Aibou.Animation.Vector.VectorDashOffsetTrack.VectorDashOffsetTrack(System.ReadOnlySpan<Aibou.Animation.Vector.VectorDashOffsetKeyframe> keys) -> void
+Aibou.Animation.Vector.VectorGlyphTransformTrack
+Aibou.Animation.Vector.VectorGlyphTransformTrack.GlyphIndex.get -> int
+Aibou.Animation.Vector.VectorGlyphTransformTrack.Sample(float time) -> Aibou.Animation.Vector.VectorTransform2D
+Aibou.Animation.Vector.VectorGlyphTransformTrack.VectorGlyphTransformTrack(int glyphIndex, System.ReadOnlySpan<Aibou.Animation.Vector.VectorTransformKeyframe> keyframes) -> void
 Aibou.Animation.Vector.VectorNestedPlaybackMode
 Aibou.Animation.Vector.VectorNestedPlaybackMode.Independent = 0 -> Aibou.Animation.Vector.VectorNestedPlaybackMode
 Aibou.Animation.Vector.VectorNestedPlaybackMode.Synchronized = 1 -> Aibou.Animation.Vector.VectorNestedPlaybackMode
@@ -117,6 +150,8 @@ Aibou.Animation.Vector.VectorTextElement
 Aibou.Animation.Vector.VectorTextElement.Bone.get -> string?
 Aibou.Animation.Vector.VectorTextElement.Bone.init -> void
 Aibou.Animation.Vector.VectorTextElement.Glyphs.get -> Aibou.Drawing.DrawingGlyphRun!
+Aibou.Animation.Vector.VectorTextElement.GlyphTracks.get -> System.Collections.Generic.IReadOnlyList<Aibou.Animation.Vector.VectorGlyphTransformTrack!>!
+Aibou.Animation.Vector.VectorTextElement.GlyphTracks.init -> void
 Aibou.Animation.Vector.VectorTextElement.Name.get -> string?
 Aibou.Animation.Vector.VectorTextElement.Name.init -> void
 Aibou.Animation.Vector.VectorTextElement.Paint.get -> Aibou.Drawing.DrawingBrush!

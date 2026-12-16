@@ -174,10 +174,119 @@ public sealed class VectorAnimationTests
 
         ArgumentOutOfRangeException error = Assert.Throws<ArgumentOutOfRangeException>(
             () => new VectorMovie([symbol], maxPreparedMorphSamples: 7));
-        Assert.Contains("8 prepared morph samples", error.Message);
+        Assert.Contains("8 prepared path/stroke samples", error.Message);
         symbol.Add(new VectorPathElement(start, DrawingBrush.Solid(DrawingColor.White), VectorTransform2D.Identity));
 
         _ = new VectorMovie([symbol], maxPreparedMorphSamples: 8);
+    }
+
+    [Fact]
+    public void TrimAndDashPlaybackArePreparedAndAllocationFreeAcrossFrames()
+    {
+        DrawingPath path = DrawingPath.CreatePolyline([Vector2.Zero, new Vector2(10, 0)]);
+        VectorPathElement element = new(path, DrawingBrush.Solid(DrawingColor.Transparent), VectorTransform2D.Identity)
+        {
+            Stroke = DrawingBrush.Solid(DrawingColor.White),
+            StrokeStyle = new DrawingStrokeStyle(1, dashPattern: [2, 1]),
+            TrimTrack = new VectorPathTrimTrack([
+                new VectorPathTrimKeyframe(0, 0, .2f),
+                new VectorPathTrimKeyframe(.9f, 0, 1)
+            ]),
+            DashOffsetTrack = new VectorDashOffsetTrack([
+                new VectorDashOffsetKeyframe(0, 0),
+                new VectorDashOffsetKeyframe(.9f, 9)
+            ])
+        };
+        VectorSymbol symbol = new VectorSymbol("trim-dash", 16, 16, framesPerSecond: 10, frameCount: 10).Add(element);
+        VectorMovie movie = new([symbol]);
+        using DrawingGeometryTests.CanvasProbe.NoAllocationCanvas canvas = new();
+        movie.Draw(symbol.Name, canvas, 0);
+        DrawingRect previousBounds = canvas.LastStrokePathBounds;
+        float previousDashOffset = canvas.LastDashOffset;
+        bool changed = false;
+        int frame = 0;
+
+        AllocationGate.AssertZeroAllocation(() =>
+        {
+            movie.Draw(symbol.Name, canvas, (frame++ % symbol.FrameCount) / (float)symbol.FramesPerSecond);
+            changed |= canvas.LastStrokePathBounds != previousBounds || canvas.LastDashOffset != previousDashOffset;
+            previousBounds = canvas.LastStrokePathBounds;
+            previousDashOffset = canvas.LastDashOffset;
+        }, warmupFrames: 5, measuredFrames: 20);
+        Assert.True(changed);
+    }
+
+    [Fact]
+    public void MovieValidatesTrimDashAndGlyphPreparationCapacityBeforePublishingSymbols()
+    {
+        DrawingPath path = DrawingPath.CreatePolyline([Vector2.Zero, new Vector2(10, 0)]);
+        VectorPathElement trimmedDashed = new(path, DrawingBrush.Solid(DrawingColor.Transparent), VectorTransform2D.Identity)
+        {
+            Stroke = DrawingBrush.Solid(DrawingColor.White),
+            StrokeStyle = new DrawingStrokeStyle(1, dashPattern: [2, 1]),
+            TrimTrack = new VectorPathTrimTrack([new VectorPathTrimKeyframe(0, 0, 1)]),
+            DashOffsetTrack = new VectorDashOffsetTrack([new VectorDashOffsetKeyframe(0, 0)])
+        };
+        VectorSymbol pathSymbol = new VectorSymbol("capacity-path", 16, 16, framesPerSecond: 2, frameCount: 3)
+            .Add(trimmedDashed);
+
+        ArgumentOutOfRangeException pathError = Assert.Throws<ArgumentOutOfRangeException>(
+            () => new VectorMovie([pathSymbol], maxPreparedMorphSamples: 5));
+        Assert.Contains("6 prepared path/stroke samples", pathError.Message);
+        pathSymbol.Add(new VectorPathElement(path, DrawingBrush.Solid(DrawingColor.White), VectorTransform2D.Identity));
+
+        DrawingPositionedGlyph[] glyphs =
+        [
+            new(65, Vector2.Zero, new DrawingGlyphMetrics(6, Vector2.Zero, new DrawingRect(0, 0, 5, 8))),
+            new(66, new Vector2(6, 0), new DrawingGlyphMetrics(6, Vector2.Zero, new DrawingRect(0, 0, 5, 8)))
+        ];
+        DrawingGlyphRun run = new(new VectorBuiltinFontFace(), 10, glyphs);
+        VectorTextElement text = new(run, DrawingBrush.Solid(DrawingColor.White), VectorTransform2D.Identity)
+        {
+            GlyphTracks = [new VectorGlyphTransformTrack(0, [new VectorTransformKeyframe(0, VectorTransform2D.Identity)])]
+        };
+        VectorSymbol textSymbol = new VectorSymbol("capacity-glyph", 16, 16).Add(text);
+
+        ArgumentOutOfRangeException glyphError = Assert.Throws<ArgumentOutOfRangeException>(
+            () => new VectorMovie([textSymbol], maxPreparedMorphSamples: 0, maxPreparedGlyphRuns: 1));
+        Assert.Contains("2 prepared glyph runs", glyphError.Message);
+        textSymbol.Add(new VectorPathElement(path, DrawingBrush.Solid(DrawingColor.White), VectorTransform2D.Identity));
+    }
+
+    [Fact]
+    public void PerGlyphTracksPlaybackWithoutAllocatingOnChangingFrames()
+    {
+        DrawingPositionedGlyph[] glyphs =
+        [
+            new(65, new Vector2(10, 5), new DrawingGlyphMetrics(6, Vector2.Zero, new DrawingRect(0, 0, 5, 8))),
+            new(66, new Vector2(20, 5), new DrawingGlyphMetrics(6, Vector2.Zero, new DrawingRect(0, 0, 5, 8)))
+        ];
+        DrawingGlyphRun run = new(new VectorBuiltinFontFace(), 10, glyphs);
+        VectorTextElement text = new(run, DrawingBrush.Solid(DrawingColor.White), VectorTransform2D.Identity)
+        {
+            GlyphTracks =
+            [
+                new VectorGlyphTransformTrack(0,
+                [
+                    new VectorTransformKeyframe(0, VectorTransform2D.Identity),
+                    new VectorTransformKeyframe(.9f, new(new Vector2(0, -4), .2f, Vector2.One))
+                ])
+            ]
+        };
+        VectorSymbol symbol = new VectorSymbol("glyphs", 32, 16, framesPerSecond: 10, frameCount: 10).Add(text);
+        VectorMovie movie = new([symbol]);
+        using DrawingGeometryTests.CanvasProbe.NoAllocationCanvas canvas = new();
+        movie.Draw(symbol.Name, canvas, 0);
+        Matrix3x2 firstTransform = canvas.FirstGlyphTransform;
+        bool changed = false;
+        int frame = 0;
+
+        AllocationGate.AssertZeroAllocation(() =>
+        {
+            movie.Draw(symbol.Name, canvas, (frame++ % symbol.FrameCount) / (float)symbol.FramesPerSecond);
+            changed |= canvas.FirstGlyphTransform != firstTransform;
+        }, warmupFrames: 5, measuredFrames: 20);
+        Assert.True(changed);
     }
 
     [Fact]

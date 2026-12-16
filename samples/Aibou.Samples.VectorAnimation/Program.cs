@@ -1,3 +1,4 @@
+using System.Numerics;
 using Aibou.Animation.Vector;
 using Aibou.Drawing;
 using Aibou.Drawing.Software;
@@ -9,9 +10,39 @@ BasicDrawingTextShaper shaper = new();
 DrawingGlyphRun title = shaper.Shape("VECTOR".AsSpan(),
     new DrawingTextStyle(new VectorBuiltinFontFace(), 8, DrawingColor.White));
 symbol.Add(new VectorTextElement(title, DrawingBrush.Solid(DrawingColor.White),
-    new Aibou.Animation.Vector.VectorTransform2D(new System.Numerics.Vector2(5, 8), 0, System.Numerics.Vector2.One)));
+    new VectorTransform2D(new Vector2(5, 8), 0, Vector2.One))
+{
+    Name = "title",
+    GlyphTracks =
+    [
+        new VectorGlyphTransformTrack(0,
+        [
+            new VectorTransformKeyframe(0, VectorTransform2D.Identity),
+            new VectorTransformKeyframe(.9f, new(new Vector2(0, -2), 0, Vector2.One))
+        ])
+    ]
+});
+DrawingPath animatedAccent = new DrawingPathBuilder()
+    .MoveTo(new Vector2(8, 50))
+    .CubicTo(new Vector2(28, 44), new Vector2(68, 56), new Vector2(88, 50))
+    .Build();
+VectorPathElement accent = new(animatedAccent, DrawingBrush.Solid(DrawingColor.Transparent), VectorTransform2D.Identity)
+{
+    Name = "animated-accent",
+    Stroke = DrawingBrush.Solid(DrawingColor.White),
+    StrokeStyle = new DrawingStrokeStyle(1.5f, dashPattern: [3, 2]),
+    TrimTrack = new VectorPathTrimTrack([
+        new VectorPathTrimKeyframe(0, 0, .1f),
+        new VectorPathTrimKeyframe(.9f, 0, 1)
+    ]),
+    DashOffsetTrack = new VectorDashOffsetTrack([
+        new VectorDashOffsetKeyframe(0, 0),
+        new VectorDashOffsetKeyframe(.9f, 5)
+    ])
+};
 VectorSymbol scene = new VectorSymbol("scene", symbol.Width, symbol.Height, framesPerSecond: 24, frameCount: 24)
     .Add(new VectorSymbolInstance(symbol, VectorTransform2D.Identity) { Name = "artwork" })
+    .Add(accent)
     .Animate(new VectorTransformTrack("artwork",
     [
         new VectorTransformKeyframe(0, VectorTransform2D.Identity),

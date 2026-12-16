@@ -9,6 +9,27 @@ namespace Aibou.IntegrationTests;
 public sealed class VectorAnimationRasterTests
 {
     [Fact]
+    public void SvgHexColorsDecodeFromSrgbIntoLinearDrawingColor()
+    {
+        const string svg = "<svg width=\"2\" height=\"2\"><path fill=\"#808080\" d=\"M0 0 H2 V2 H0 Z\"/></svg>";
+        VectorSymbol symbol = VectorSvgImporter.Import(svg);
+        VectorMovie movie = new([symbol]);
+        using SoftwareDrawingDevice device = new();
+        using IDrawingTarget target = device.CreateTarget(2, 2);
+        using (SoftwareDrawingCanvas canvas = device.BeginDraw(target))
+        {
+            canvas.Clear(DrawingColor.Transparent);
+            movie.Draw(symbol.Name, canvas, 0);
+        }
+
+        ReadOnlySpan<byte> pixel = ((SoftwareDrawingTarget)target).Image.Buffer.Span[..4];
+        Assert.Equal((byte)55, pixel[0]);
+        Assert.Equal((byte)55, pixel[1]);
+        Assert.Equal((byte)55, pixel[2]);
+        Assert.Equal(byte.MaxValue, pixel[3]);
+    }
+
+    [Fact]
     public void GoldenPathSvgRendersRealRasterAndParallaxChangesPixels()
     {
         string svg = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "GoldenPath.svg"));

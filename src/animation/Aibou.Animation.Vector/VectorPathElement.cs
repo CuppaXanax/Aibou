@@ -25,6 +25,10 @@ public sealed class VectorPathElement(DrawingPath path, DrawingBrush fill, Vecto
     public float ParallaxDepth { get; init; }
     /// <summary>Optional path morph sampled at draw time.</summary>
     public VectorPathMorph? Morph { get; init; }
+    /// <summary>Optional animated normalized trim range prepared at the symbol's frame rate.</summary>
+    public VectorPathTrimTrack? TrimTrack { get; init; }
+    /// <summary>Optional animated dash phase prepared at the symbol's frame rate.</summary>
+    public VectorDashOffsetTrack? DashOffsetTrack { get; init; }
 
     /// <summary>Returns a copy with the source path trimmed at authoring time.</summary>
     public VectorPathElement Trim(float start, float end, float offset = 0) =>
@@ -34,6 +38,8 @@ public sealed class VectorPathElement(DrawingPath path, DrawingBrush fill, Vecto
             StrokeStyle = StrokeStyle,
             Name = Name,
             Bone = Bone,
-            ParallaxDepth = ParallaxDepth
+            ParallaxDepth = ParallaxDepth,
+            TrimTrack = TrimTrack,
+            DashOffsetTrack = DashOffsetTrack
         };
 }

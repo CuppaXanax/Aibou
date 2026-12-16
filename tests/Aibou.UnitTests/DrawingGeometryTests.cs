@@ -304,19 +304,25 @@ public sealed class DrawingGeometryTests
 
         public sealed class NoAllocationCanvas : IDrawingCanvas
         {
+            private readonly Matrix3x2[] _transformStack = new Matrix3x2[16];
+            private Matrix3x2 _transform = Matrix3x2.Identity;
+            private int _transformStackDepth;
             public float Opacity { get; set; }
             public DrawingRect LastFillPathBounds { get; private set; }
+            public DrawingRect LastStrokePathBounds { get; private set; }
+            public float LastDashOffset { get; private set; }
+            public Matrix3x2 FirstGlyphTransform { get; private set; }
             public DrawingBlendMode BlendMode { get; set; }
             public DrawingAntialiasMode AntialiasMode { get; set; }
             public DrawingSamplingMode SamplingMode { get; set; }
-            public void Save() { }
-            public void Restore() { }
+            public void Save() => _transformStack[_transformStackDepth++] = _transform;
+            public void Restore() => _transform = _transformStack[--_transformStackDepth];
             public void Translate(float x, float y) { }
             public void Rotate(float radians) { }
             public void Scale(float x, float y) { }
             public void Skew(float xRadians, float yRadians) { }
-            public void SetTransform(Matrix3x2 transform) { }
-            public void Transform(Matrix3x2 transform) { }
+            public void SetTransform(Matrix3x2 transform) => _transform = transform;
+            public void Transform(Matrix3x2 transform) => _transform *= transform;
             public void ClipRect(DrawingRect rect) { }
             public void ClipPath(DrawingPath path) { }
             public void PushLayer(in DrawingLayerDesc description) { }
@@ -330,9 +336,19 @@ public sealed class DrawingGeometryTests
             public void StrokeEllipse(DrawingEllipse ellipse, DrawingBrush brush, in DrawingStrokeStyle style) { }
             public void DrawLine(Vector2 start, Vector2 end, DrawingBrush brush, in DrawingStrokeStyle style) { }
             public void FillPath(DrawingPath path, DrawingBrush brush) => LastFillPathBounds = path.Bounds;
-            public void StrokePath(DrawingPath path, DrawingBrush brush, in DrawingStrokeStyle style) { }
+            public void StrokePath(DrawingPath path, DrawingBrush brush, in DrawingStrokeStyle style)
+            {
+                LastStrokePathBounds = path.Bounds;
+                LastDashOffset = style.DashOffset;
+            }
             public void DrawImage(IDrawingImage image, DrawingRect source, DrawingRect destination, float opacity = 1) { }
-            public void DrawGlyphRun(DrawingGlyphRun glyphRun, Vector2 origin, DrawingBrush brush) { }
+            public void DrawGlyphRun(DrawingGlyphRun glyphRun, Vector2 origin, DrawingBrush brush)
+            {
+                if (!glyphRun.Glyphs.IsEmpty && glyphRun.Glyphs.Span[0].GlyphId == 65)
+                {
+                    FirstGlyphTransform = _transform;
+                }
+            }
             public void DrawDisplayList(DrawingDisplayList displayList) { }
             public void Dispose() { }
         }
