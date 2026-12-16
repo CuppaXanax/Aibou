@@ -19,7 +19,9 @@ public static class CameraMath
     public static Matrix4x4 CreateObliqueProjection(in Matrix4x4 proj, Vector4 viewSpaceClipPlane)
     {
         if (!Matrix4x4.Invert(proj, out Matrix4x4 invProj))
+        {
             return proj;
+        }
 
         // Corner of the frustum far plane (z_ndc = 1, w = 1) farthest along the clip plane normal.
         var clipCorner = new Vector4(
@@ -31,7 +33,9 @@ public static class CameraMath
         Vector4 viewCorner = Vector4.Transform(clipCorner, invProj);
         float dot = Vector4.Dot(viewSpaceClipPlane, viewCorner);
         if (MathF.Abs(dot) < 1e-6f)
+        {
             return proj;
+        }
 
         // Scale the clip plane so that viewCorner remains on the far plane (z_clip = w_clip = 1)
         // while points on the clip plane map to z_clip = 0 (z_ndc = 0).

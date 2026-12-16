@@ -41,7 +41,11 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
     public bool Has(EntityId id)
     {
         int slot = id.SlotIndex;
-        if ((uint)slot >= (uint)_sparse.Length) return false;
+        if ((uint)slot >= (uint)_sparse.Length)
+        {
+            return false;
+        }
+
         int denseIdx = _sparse[slot];
         return denseIdx >= 0 && _denseEntities[denseIdx] == id;
     }
@@ -52,7 +56,10 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
     {
         int denseIdx = _sparse[id.SlotIndex];
         if (denseIdx < 0 || _denseEntities[denseIdx] != id)
+        {
             throw new InvalidOperationException($"Entity {id} does not have component {typeof(T).Name}.");
+        }
+
         return ref _denseValues[denseIdx];
     }
 
@@ -85,9 +92,16 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
     public bool Remove(EntityId id)
     {
         int slot = id.SlotIndex;
-        if ((uint)slot >= (uint)_sparse.Length) return false;
+        if ((uint)slot >= (uint)_sparse.Length)
+        {
+            return false;
+        }
+
         int denseIdx = _sparse[slot];
-        if (denseIdx < 0 || _denseEntities[denseIdx] != id) return false;
+        if (denseIdx < 0 || _denseEntities[denseIdx] != id)
+        {
+            return false;
+        }
 
         RemoveAtSlot(slot, denseIdx);
         return true;
@@ -95,7 +109,11 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
 
     void IComponentTable.OnEntityDestroyed(int slotIndex)
     {
-        if ((uint)slotIndex >= (uint)_sparse.Length) return;
+        if ((uint)slotIndex >= (uint)_sparse.Length)
+        {
+            return;
+        }
+
         int denseIdx = _sparse[slotIndex];
         if (denseIdx >= 0)
         {

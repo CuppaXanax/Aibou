@@ -20,7 +20,10 @@ public sealed class FrameRecording
         int frameCount = _frameDeltasSeconds.Count;
         int replayed = 0;
         for (; replayed < frameCount && !host.IsExitRequested; replayed++)
+        {
             host.Tick(_frameDeltasSeconds[replayed]);
+        }
+
         return replayed;
     }
 

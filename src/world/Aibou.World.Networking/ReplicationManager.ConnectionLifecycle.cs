@@ -1,6 +1,6 @@
+using Aibou.Core.Jobs;
 using Aibou.Networking;
 using Aibou.World;
-using Aibou.Core.Jobs;
 
 namespace Aibou.World.Networking;
 
@@ -8,10 +8,16 @@ public sealed partial class ReplicationManager
 {
     private void OnConnected(NetConnectionId connectionId)
     {
-        if (!connectionId.IsValid) return;
+        if (!connectionId.IsValid)
+        {
+            return;
+        }
 
         int slot = FindConnectionSlot(connectionId);
-        if (slot >= 0) return;
+        if (slot >= 0)
+        {
+            return;
+        }
 
         if (Role == ReplicationRole.Client)
         {
@@ -29,7 +35,10 @@ public sealed partial class ReplicationManager
             }
         }
 
-        if (slot < 0) return;
+        if (slot < 0)
+        {
+            return;
+        }
 
         ConnectionState conn = _connections[slot];
         conn.Reset(connectionId);
@@ -48,7 +57,11 @@ public sealed partial class ReplicationManager
             for (int i = 0; i < limit; i++)
             {
                 int netIndex = _activeNetIndices[i];
-                if (_slotPendingDestroy[netIndex]) continue;
+                if (_slotPendingDestroy[netIndex])
+                {
+                    continue;
+                }
+
                 if (conn.Objects.TryGetOrAdd(netIndex, conn.RelevantMarkFrame, ObjWaitOnCreateAck, out int denseIdx, out _))
                 {
                     conn.Objects.ObjectState[denseIdx] = ObjWaitOnCreateAck;
@@ -62,7 +75,10 @@ public sealed partial class ReplicationManager
     private void OnDisconnected(NetConnectionId connectionId)
     {
         int slot = FindConnectionSlot(connectionId);
-        if (slot < 0) return;
+        if (slot < 0)
+        {
+            return;
+        }
 
         ConnectionState conn = _connections[slot];
         if (Role == ReplicationRole.Server)

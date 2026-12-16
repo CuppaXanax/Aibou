@@ -1,4 +1,3 @@
-using Aibou.Rhi.WebGpu;
 using System.Numerics;
 using Aibou.Audio;
 using Aibou.Audio.Web;
@@ -7,6 +6,7 @@ using Aibou.Core.Hosting;
 using Aibou.Levels;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.UI;
+using Aibou.Rhi.WebGpu;
 using Aibou.World;
 using MemoryPack;
 using Xunit;
@@ -29,7 +29,10 @@ public sealed partial class AudioAndLevelUnitTests
         public Task<Stream> OpenReadAsync(string uri, CancellationToken cancellationToken = default)
         {
             if (!_files.TryGetValue(uri, out byte[]? data))
+            {
                 throw new FileNotFoundException($"Memory asset not found: {uri}");
+            }
+
             return Task.FromResult<Stream>(new MemoryStream(data, writable: false));
         }
     }
@@ -281,7 +284,11 @@ public sealed partial class AudioAndLevelUnitTests
         bool hasLitPixel = false;
         for (int i = 3; i < atlas.Length; i += 4)
         {
-            if (atlas[i] == 255) { hasLitPixel = true; break; }
+            if (atlas[i] == 255)
+            {
+                hasLitPixel = true;
+                break;
+            }
         }
         Assert.True(hasLitPixel);
 

@@ -42,7 +42,9 @@ public static class Program
         using var reader = new BinaryReader(stream);
         AotCodecProbe decoded = codec.Read(reader);
         if (decoded.Value != 42 || decoded.Label != "generated")
+        {
             return 2;
+        }
 
         if (!GeneratedComponentMetadataRegistry.TryGetNetworkSerializer<AotNetworkProbe>(out var serializer) ||
             serializer is null)
@@ -53,13 +55,17 @@ public static class Program
         var registry = new NetComponentRegistry();
         registry.Register(serializer);
         if (registry.Count != 1 || registry.ProtocolHash == 2166136261u)
+        {
             return 4;
+        }
 
         AotNetworkProbe baseline = default;
         var current = new AotNetworkProbe { Score = 0x01020304, Alive = true };
         ulong mask = serializer.ComputeChangeMask(in current, in baseline);
         if (mask != 3UL)
+        {
             return 5;
+        }
 
         Span<byte> packet = stackalloc byte[16];
         var warmWriter = new NetBitWriter(packet);

@@ -41,7 +41,11 @@ public sealed class WgslGraphEmitter : GraphEmitterBase
         }
         sb.Append("#pragma once\n#include \"../Aibou/Surface.wgsli\"\n");
         sb.Append("#include \"../Aibou/ShaderGraph.wgsli\"\n\n");
-        if (retro) sb.Append("#include \"../Aibou/Retro.wgsli\"\n\n");
+        if (retro)
+        {
+            sb.Append("#include \"../Aibou/Retro.wgsli\"\n\n");
+        }
+
         sb.Append("fn EvaluateSurface(i : SurfaceInput) -> SurfaceOutput {\n");
     }
 

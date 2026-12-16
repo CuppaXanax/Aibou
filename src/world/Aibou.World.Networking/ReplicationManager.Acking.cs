@@ -1,6 +1,6 @@
+using Aibou.Core.Jobs;
 using Aibou.Networking;
 using Aibou.World;
-using Aibou.Core.Jobs;
 
 namespace Aibou.World.Networking;
 
@@ -91,7 +91,10 @@ public sealed partial class ReplicationManager
         {
             int slot = (int)(seq & _sentPacketRingMask);
             ref SentPacketRecord rec = ref conn.SentPackets[slot];
-            if (!rec.Active) continue;
+            if (!rec.Active)
+            {
+                continue;
+            }
 
             int diff = SequenceDiff(ack, rec.Sequence);
             if (diff == 0 || (diff > 0 && diff <= 32 && (ackBits & (1u << (diff - 1))) != 0))
@@ -110,7 +113,10 @@ public sealed partial class ReplicationManager
         {
             int slot = (int)(seq & _sentPacketRingMask);
             ref SentPacketRecord rec = ref conn.SentPackets[slot];
-            if (!rec.Active) continue;
+            if (!rec.Active)
+            {
+                continue;
+            }
 
             if (currentTick.Difference(new NetTick(rec.SentAtTick)) >= ResendTimeoutTicks)
             {

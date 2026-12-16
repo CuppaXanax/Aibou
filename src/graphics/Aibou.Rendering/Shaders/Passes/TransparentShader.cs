@@ -56,14 +56,19 @@ internal static partial class TransparentShader
             Float3 viewDir = Normalize(frameConst.CameraPos.xyz - input.WorldPos);
             float frontFade = Smoothstep(0.0f, 0.25f, Dot(headForward, viewDir));
             if (frontFade <= 0.001f)
+            {
                 Discard();
+            }
+
             alpha *= frontFade;
             if (lightingConst.SceneDepthTex.z != InvalidTextureIndex)
             {
                 Float2 screenUv = (input.Position.xy - frameConst.ViewportRect.xy) / frameConst.ViewportRect.zw;
                 float sceneDepth = SampleSceneDepthNoHair(screenUv);
                 if (viewDepth > sceneDepth + obj.HairOverlayParams.z)
+                {
                     Discard();
+                }
             }
         }
         return new Float4(Lerp(directColor + indirectColor, frameConst.FogColor.xyz,

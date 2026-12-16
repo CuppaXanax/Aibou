@@ -62,9 +62,16 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
             : builder.DeclareTransientTexture("SceneDepth", new RhiTextureDesc(
                 width, height, RhiFormat.D24_UNorm_S8_UInt, RhiTextureUsage.DepthStencil, DebugName: "SceneDepth"));
         _depthCopy = builder.FindTexture("SceneDepthCopy");
-        if (_depthCopy.IsValid) builder.UseTexture(_depthCopy, RhiResourceState.ShaderResource);
+        if (_depthCopy.IsValid)
+        {
+            builder.UseTexture(_depthCopy, RhiResourceState.ShaderResource);
+        }
+
         _hairShadowMask = builder.FindTexture("HairShadowMask");
-        if (_hairShadowMask.IsValid) builder.UseTexture(_hairShadowMask, RhiResourceState.ShaderResource);
+        if (_hairShadowMask.IsValid)
+        {
+            builder.UseTexture(_hairShadowMask, RhiResourceState.ShaderResource);
+        }
 
         builder.UseTexture(_hdrColor, RhiResourceState.RenderTarget);
         builder.UseTexture(_motionVectors, RhiResourceState.RenderTarget);
@@ -202,15 +209,34 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
             PixelEntryPoint = "SkyPS",
             DebugName = "PhysicalSkyPSO"
         });
-        if (old_skyPipeline.IsValid) device.DestroyPipeline(old_skyPipeline);
+        if (old_skyPipeline.IsValid)
+        {
+            device.DestroyPipeline(old_skyPipeline);
+        }
     }
 
     public void Dispose()
     {
-        if (_pipelineDevice is not { } device) return;
-        if (_skyPipeline.IsValid) device.DestroyPipeline(_skyPipeline);
-        if (_mainPipeline.IsValid) device.DestroyPipeline(_mainPipeline);
-        if (_mainStencilPipeline.IsValid) device.DestroyPipeline(_mainStencilPipeline);
+        if (_pipelineDevice is not { } device)
+        {
+            return;
+        }
+
+        if (_skyPipeline.IsValid)
+        {
+            device.DestroyPipeline(_skyPipeline);
+        }
+
+        if (_mainPipeline.IsValid)
+        {
+            device.DestroyPipeline(_mainPipeline);
+        }
+
+        if (_mainStencilPipeline.IsValid)
+        {
+            device.DestroyPipeline(_mainStencilPipeline);
+        }
+
         _pipelineDevice = null;
     }
 
@@ -251,9 +277,17 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
         var device = renderer.RhiDevice;
         if (source is null)
         {
-            if (_mainPipeline.IsValid) device.DestroyPipeline(_mainPipeline);
+            if (_mainPipeline.IsValid)
+            {
+                device.DestroyPipeline(_mainPipeline);
+            }
+
             _mainPipeline = RhiPipelineHandle.Invalid;
-            if (_mainStencilPipeline.IsValid) device.DestroyPipeline(_mainStencilPipeline);
+            if (_mainStencilPipeline.IsValid)
+            {
+                device.DestroyPipeline(_mainStencilPipeline);
+            }
+
             _mainStencilPipeline = RhiPipelineHandle.Invalid;
             return;
         }
@@ -313,7 +347,14 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
             PixelEntryPoint = "MainPS",
             DebugName = "MainPbrMToonStencilPSO"
         });
-        if (old__mainPipeline.IsValid) device.DestroyPipeline(old__mainPipeline);
-        if (old__mainStencilPipeline.IsValid) device.DestroyPipeline(old__mainStencilPipeline);
+        if (old__mainPipeline.IsValid)
+        {
+            device.DestroyPipeline(old__mainPipeline);
+        }
+
+        if (old__mainStencilPipeline.IsValid)
+        {
+            device.DestroyPipeline(old__mainStencilPipeline);
+        }
     }
 }

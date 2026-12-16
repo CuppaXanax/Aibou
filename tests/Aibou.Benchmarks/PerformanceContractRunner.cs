@@ -37,14 +37,20 @@ internal static class PerformanceContractRunner
         {
             float value = 1;
             for (int i = 0; i < 4096; i++)
+            {
                 value = value * 1.00001f + i * 0.00001f;
+            }
+
             sink ^= (int)value;
         }));
         rows.Add(Measure("math.vector-transform", warmup, samples, () =>
         {
             Vector3 sum = Vector3.Zero;
             for (int i = 0; i < vectors.Length; i++)
+            {
                 sum += Vector3.Transform(vectors[i], Matrix4x4.Identity);
+            }
+
             sink ^= (int)sum.X;
         }));
 
@@ -63,7 +69,9 @@ internal static class PerformanceContractRunner
             {
                 var handle = pool.Allocate(Matrix4x4.Identity);
                 if (!pool.Free(handle))
+                {
                     throw new InvalidOperationException("UnmanagedPool failed to free its benchmark allocation.");
+                }
             }, allocationLimit: 0));
         }
 
@@ -81,7 +89,9 @@ internal static class PerformanceContractRunner
                 var entities = velocities.Entities;
                 var positions = world.Transforms.Positions;
                 for (int i = 0; i < values.Length; i++)
+                {
                     positions[entities[i].SlotIndex] += values[i].Linear * (1f / 60f);
+                }
             }, allocationLimit: 0));
         }
 
@@ -119,7 +129,10 @@ internal static class PerformanceContractRunner
             string json = LevelStreamingManifest.SerializeJson(manifest);
             LevelStreamingManifest parsed = LevelStreamingManifest.DeserializeJson(json);
             if (parsed.Cells.Length != manifest.Cells.Length)
+            {
                 throw new InvalidOperationException("Streaming manifest roundtrip changed the cell count.");
+            }
+
             RunStreamingTransition();
         }));
 
@@ -152,7 +165,9 @@ internal static class PerformanceContractRunner
         long maxRetainedManagedBytes = ReadNonNegativeLong("AIBOU_PERF_MAX_RETAINED_MANAGED_BYTES", 32L * 1024 * 1024);
         long managedGrowth = Math.Max(0, managedAfterSoak - managedBeforeSoak);
         if (managedGrowth > maxRetainedManagedBytes)
+        {
             throw new InvalidOperationException($"Resource soak retained {managedGrowth:N0} managed bytes; budget is {maxRetainedManagedBytes:N0} B.");
+        }
 
         PrintRows(rows);
         Console.WriteLine($"Resource soak retained managed growth: {managedGrowth:N0} B (budget {maxRetainedManagedBytes:N0} B); " +
@@ -161,14 +176,19 @@ internal static class PerformanceContractRunner
                           $"handles {resourcesBeforeSoak.HandleCount} -> {resourcesAfterSoak.HandleCount}, " +
                           $"threads {resourcesBeforeSoak.ThreadCount} -> {resourcesAfterSoak.ThreadCount} (informational).");
         if (sink == int.MinValue)
+        {
             Console.WriteLine(sink);
+        }
 
         if (reportPath is not null)
         {
             string fullPath = Path.GetFullPath(reportPath);
             string? directory = Path.GetDirectoryName(fullPath);
             if (!string.IsNullOrEmpty(directory))
+            {
                 Directory.CreateDirectory(directory);
+            }
+
             File.WriteAllText(fullPath, JsonSerializer.Serialize(new
             {
                 Runtime = Environment.Version.ToString(),
@@ -187,7 +207,9 @@ internal static class PerformanceContractRunner
     private static Measurement Measure(string name, int warmup, int samples, Action operation, long? allocationLimit = null)
     {
         for (int i = 0; i < warmup; i++)
+        {
             operation();
+        }
 
         var elapsed = new double[samples];
         long threadAllocated = 0;
@@ -208,7 +230,10 @@ internal static class PerformanceContractRunner
         var result = new Measurement(name, samples, meanAllocated, (double)processAllocated / samples, Percentile(elapsed, 0.50),
             Percentile(elapsed, 0.95), Percentile(elapsed, 0.99), elapsed[^1], allocationLimit);
         if (allocationLimit is long limit && meanAllocated > limit)
+        {
             throw new InvalidOperationException($"{name} allocated {meanAllocated.ToString("F2", CultureInfo.InvariantCulture)} B/op; budget is {limit} B/op.");
+        }
+
         return result;
     }
 
@@ -224,7 +249,8 @@ internal static class PerformanceContractRunner
         for (int i = 0; i < warmup; i++)
         {
             IAibouHost warmupHost = setup();
-            try { timedOperation(warmupHost); }
+            try
+            { timedOperation(warmupHost); }
             finally { cleanup(warmupHost); }
         }
 
@@ -293,13 +319,17 @@ internal static class PerformanceContractRunner
         streamer.Update(Vector3.Zero);
         streamer.FlushPendingLoadsAsync().GetAwaiter().GetResult();
         if (streamer.LoadedCellCount != 1)
+        {
             throw new InvalidOperationException("Streaming load did not reach the Loaded state.");
+        }
 
         streamer.Update(new Vector3(64, 0, 0));
         world.CommitCommands();
         if (streamer.LoadedCellCount != 0 ||
             streamer.GetCellState(new LevelCellCoord(0, 0)) != LevelCellState.Unloaded)
+        {
             throw new InvalidOperationException("Streaming unload did not return the cell to the Unloaded state.");
+        }
     }
 
     private static void PrintRows(IEnumerable<Measurement> rows)
@@ -354,9 +384,15 @@ internal static class PerformanceContractRunner
     {
         int index = Array.IndexOf(args, name);
         if (index < 0)
+        {
             return fallback;
+        }
+
         if (index + 1 >= args.Length || !int.TryParse(args[index + 1], out int value) || value <= 0)
+        {
             throw new ArgumentException($"{name} requires a positive integer.");
+        }
+
         return value;
     }
 
@@ -364,9 +400,15 @@ internal static class PerformanceContractRunner
     {
         int index = Array.IndexOf(args, name);
         if (index < 0)
+        {
             return null;
+        }
+
         if (index + 1 >= args.Length || string.IsNullOrWhiteSpace(args[index + 1]))
+        {
             throw new ArgumentException($"{name} requires a file path.");
+        }
+
         return args[index + 1];
     }
 

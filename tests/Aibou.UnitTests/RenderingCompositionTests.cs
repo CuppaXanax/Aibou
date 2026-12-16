@@ -1,11 +1,11 @@
-using System.Numerics;
 using System.Diagnostics.Metrics;
+using System.Numerics;
 using System.Runtime.CompilerServices;
+using Aibou.Content;
+using Aibou.Content.Assets;
 using Aibou.Core.Hosting;
 using Aibou.Core.Math;
 using Aibou.Core.Memory;
-using Aibou.Content;
-using Aibou.Content.Assets;
 using Aibou.Rendering;
 using Aibou.Rendering.Dispatch;
 using Aibou.Rendering.RenderGraph;
@@ -287,13 +287,24 @@ public sealed class RenderingCompositionTests
         listener.InstrumentPublished = (instrument, meterListener) =>
         {
             if (instrument.Meter.Name == "Aibou.Rendering")
+            {
                 meterListener.EnableMeasurementEvents(instrument);
+            }
         };
         listener.SetMeasurementEventCallback<long>((instrument, measurement, tags, _) =>
         {
-            if (instrument.Name != "aibou.render.assets.gpu.resident.bytes") return;
+            if (instrument.Name != "aibou.render.assets.gpu.resident.bytes")
+            {
+                return;
+            }
+
             foreach (KeyValuePair<string, object?> tag in tags)
-                if (tag.Key == "renderer.id") observed[(string)tag.Value!] = measurement;
+            {
+                if (tag.Key == "renderer.id")
+                {
+                    observed[(string)tag.Value!] = measurement;
+                }
+            }
         });
         listener.Start();
         listener.RecordObservableInstruments();

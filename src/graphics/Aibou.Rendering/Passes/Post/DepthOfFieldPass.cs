@@ -32,9 +32,21 @@ internal sealed class DepthOfFieldPass(RendererOptions options) : IRenderPass, I
     public void Setup(RenderGraphBuilder builder)
     {
         _source = builder.FindTexture("TaaHistory");
-        if (!_source.IsValid) _source = builder.FindTexture("CustomPostBeforeTemporal");
-        if (!_source.IsValid) _source = builder.FindTexture("SsrColor");
-        if (!_source.IsValid) _source = builder.FindTexture("HdrColor");
+        if (!_source.IsValid)
+        {
+            _source = builder.FindTexture("CustomPostBeforeTemporal");
+        }
+
+        if (!_source.IsValid)
+        {
+            _source = builder.FindTexture("SsrColor");
+        }
+
+        if (!_source.IsValid)
+        {
+            _source = builder.FindTexture("HdrColor");
+        }
+
         _normalDepth = builder.FindTexture("NormalDepth");
         _target = builder.DeclareTransientTexture("DofColor",
             new RhiTextureDesc(options.PostWidth, options.PostHeight, RhiFormat.R16G16B16A16_Float,
@@ -75,14 +87,25 @@ internal sealed class DepthOfFieldPass(RendererOptions options) : IRenderPass, I
             PixelEntryPoint = "DofPS",
             DebugName = "DepthOfFieldPSO"
         });
-        if (oldPipeline.IsValid) device.DestroyPipeline(oldPipeline);
+        if (oldPipeline.IsValid)
+        {
+            device.DestroyPipeline(oldPipeline);
+        }
     }
 
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_pipelineDevice is not { } device) return;
-        if (_dofPipeline.IsValid) device.DestroyPipeline(_dofPipeline);
+        if (_pipelineDevice is not { } device)
+        {
+            return;
+        }
+
+        if (_dofPipeline.IsValid)
+        {
+            device.DestroyPipeline(_dofPipeline);
+        }
+
         _pipelineDevice = null;
     }
 

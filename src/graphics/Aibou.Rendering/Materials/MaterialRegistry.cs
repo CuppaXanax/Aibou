@@ -97,7 +97,11 @@ public sealed class MaterialRegistry
         uint contentVersion = HotReloadFeature.IsSupported && _content is not null
             ? _content.GetMaterialVersion(handle)
             : 1u;
-        if (contentVersion == 0u) contentVersion = 1u;
+        if (contentVersion == 0u)
+        {
+            contentVersion = 1u;
+        }
+
         _instances[handle.Id] = new CachedInstance { Instance = instance, ContentVersion = contentVersion };
     }
 
@@ -130,7 +134,11 @@ public sealed class MaterialRegistry
         uint contentVersion = HotReloadFeature.IsSupported && _content is not null
             ? _content.GetMaterialVersion(handle)
             : 1u;
-        if (contentVersion == 0u) contentVersion = 1u;
+        if (contentVersion == 0u)
+        {
+            contentVersion = 1u;
+        }
+
         return Resolve(handle, material, contentVersion);
     }
 
@@ -148,7 +156,9 @@ public sealed class MaterialRegistry
         if (!Unsafe.IsNullRef(ref existing))
         {
             if (!HotReloadFeature.IsSupported || existing.ContentVersion == contentVersion)
+            {
                 return existing.Instance;
+            }
 
             ApplyMaterialToInstance(existing.Instance, material, isReload: true);
             existing.ContentVersion = contentVersion;
@@ -191,15 +201,29 @@ public sealed class MaterialRegistry
     {
         ShaderFeatureFlags features = ShaderFeatureFlags.None;
         if (material.AlphaCutoff > 0.001f)
+        {
             features |= ShaderFeatureFlags.AlphaTest;
+        }
+
         if (material.GetVector(MaterialParameterNames.Emissive).LengthSquared() > 1e-8f || material.GetTexture(MaterialParameterNames.Emissive).IsValid)
+        {
             features |= ShaderFeatureFlags.Emissive;
+        }
+
         if (material.GetTexture(MaterialParameterNames.Normal).IsValid)
+        {
             features |= ShaderFeatureFlags.NormalMap;
+        }
+
         if (material.GetTexture(MaterialParameterNames.MetalRough).IsValid)
+        {
             features |= ShaderFeatureFlags.MetalRoughTex;
+        }
+
         if (material.DoubleSided)
+        {
             features |= ShaderFeatureFlags.DoubleSided;
+        }
 
         if (material.FeatureOverrides is not null)
         {
@@ -299,16 +323,23 @@ public sealed class MaterialRegistry
             if (!template.TryGetParameterId(kv.Key, out var paramId))
             {
                 if (string.Equals(kv.Key, MaterialParameterNames.EmissiveStrength, StringComparison.OrdinalIgnoreCase))
+                {
                     continue;
+                }
+
                 paramId = template.RegisterCustomScalar(kv.Key);
             }
             if (paramId.Kind is MaterialParamKind.CustomScalar or MaterialParamKind.Scalar)
+            {
                 instance.SetScalar(paramId, kv.Value);
+            }
         }
         foreach (var kv in material.Vectors)
         {
             if (template.TryGetParameterId(kv.Key, out var paramId) && paramId.Kind == MaterialParamKind.CustomVector)
+            {
                 instance.SetColor(paramId, kv.Value);
+            }
         }
 
         if (isReload)
@@ -352,15 +383,50 @@ public sealed class MaterialRegistry
     private static bool TryResolveTextureSlot(MaterialTemplate template, string key, out MaterialTextureSlot slot)
     {
         if (template.TryGetTextureSlot(key, out slot))
+        {
             return true;
-        if (string.Equals(key, MaterialParameterNames.BaseColor, StringComparison.OrdinalIgnoreCase)) { slot = MaterialTextureSlot.BaseColor; return true; }
-        if (string.Equals(key, MaterialParameterNames.Normal, StringComparison.OrdinalIgnoreCase)) { slot = MaterialTextureSlot.Normal; return true; }
-        if (string.Equals(key, MaterialParameterNames.Emissive, StringComparison.OrdinalIgnoreCase)) { slot = MaterialTextureSlot.Emissive; return true; }
-        if (string.Equals(key, MaterialParameterNames.MetalRough, StringComparison.OrdinalIgnoreCase)) { slot = MaterialTextureSlot.MetalRough; return true; }
-        if (string.Equals(key, MaterialParameterNames.Ramp, StringComparison.OrdinalIgnoreCase)) { slot = MaterialTextureSlot.Ramp; return true; }
-        if (string.Equals(key, MaterialParameterNames.Ilm, StringComparison.OrdinalIgnoreCase)) { slot = MaterialTextureSlot.Ilm; return true; }
-        if (string.Equals(key, MaterialParameterNames.SdfFace, StringComparison.OrdinalIgnoreCase)) { slot = MaterialTextureSlot.SdfFace; return true; }
-        if (string.Equals(key, MaterialParameterNames.Custom0, StringComparison.OrdinalIgnoreCase)) { slot = MaterialTextureSlot.Custom0; return true; }
+        }
+
+        if (string.Equals(key, MaterialParameterNames.BaseColor, StringComparison.OrdinalIgnoreCase))
+        {
+            slot = MaterialTextureSlot.BaseColor;
+            return true;
+        }
+        if (string.Equals(key, MaterialParameterNames.Normal, StringComparison.OrdinalIgnoreCase))
+        {
+            slot = MaterialTextureSlot.Normal;
+            return true;
+        }
+        if (string.Equals(key, MaterialParameterNames.Emissive, StringComparison.OrdinalIgnoreCase))
+        {
+            slot = MaterialTextureSlot.Emissive;
+            return true;
+        }
+        if (string.Equals(key, MaterialParameterNames.MetalRough, StringComparison.OrdinalIgnoreCase))
+        {
+            slot = MaterialTextureSlot.MetalRough;
+            return true;
+        }
+        if (string.Equals(key, MaterialParameterNames.Ramp, StringComparison.OrdinalIgnoreCase))
+        {
+            slot = MaterialTextureSlot.Ramp;
+            return true;
+        }
+        if (string.Equals(key, MaterialParameterNames.Ilm, StringComparison.OrdinalIgnoreCase))
+        {
+            slot = MaterialTextureSlot.Ilm;
+            return true;
+        }
+        if (string.Equals(key, MaterialParameterNames.SdfFace, StringComparison.OrdinalIgnoreCase))
+        {
+            slot = MaterialTextureSlot.SdfFace;
+            return true;
+        }
+        if (string.Equals(key, MaterialParameterNames.Custom0, StringComparison.OrdinalIgnoreCase))
+        {
+            slot = MaterialTextureSlot.Custom0;
+            return true;
+        }
         slot = default;
         return false;
     }

@@ -25,7 +25,10 @@ public sealed class FrameProfiler
     {
         _samples[_writeIndex] = sample;
         _writeIndex = (_writeIndex + 1) % _samples.Length;
-        if (_count < _samples.Length) _count++;
+        if (_count < _samples.Length)
+        {
+            _count++;
+        }
     }
 
     /// <summary>Resets the current state.</summary>
@@ -59,7 +62,10 @@ public sealed class FrameProfiler
             sum += s.CpuFrameMs;
             totalAlloc += s.ManagedAllocatedBytes;
             if (s.ManagedAllocatedBytes > maxSteadyAlloc)
+            {
                 maxSteadyAlloc = s.ManagedAllocatedBytes;
+            }
+
             g0 += s.Gen0Delta;
             g1 += s.Gen1Delta;
             g2 += s.Gen2Delta;

@@ -36,8 +36,16 @@ public static class VirtualGeometryBenchmarkRunner
         };
 
         using var host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o => { o.InitialWidth = profile.Width; o.InitialHeight = profile.Height; })
-            .AddRenderGraph(o => { o.Width = profile.Width; o.Height = profile.Height; })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = profile.Width;
+                o.InitialHeight = profile.Height;
+            })
+            .AddRenderGraph(o =>
+            {
+                o.Width = profile.Width;
+                o.Height = profile.Height;
+            })
             .AddRenderPass(_ => vgPass)
             .Build();
         host.Start();
@@ -61,11 +69,19 @@ public static class VirtualGeometryBenchmarkRunner
                           $"allocations={allocations:N0} B | covered pixels={coveredPixels:N0}");
 
         if (pagePool.ResidentPageCount > profile.MaxResidentPages)
+        {
             throw new InvalidOperationException("Virtual geometry resident page budget was exceeded.");
+        }
+
         if (allocations != 0)
+        {
             throw new InvalidOperationException($"Virtual geometry steady-state allocated {allocations:N0} B.");
+        }
+
         if (coveredPixels < profile.MinimumCoveredPixels)
+        {
             throw new InvalidOperationException($"Virtual geometry covered {coveredPixels:N0} pixels; expected at least {profile.MinimumCoveredPixels:N0}.");
+        }
     }
 
     public static void RunAll()
@@ -156,8 +172,16 @@ public static class VirtualGeometryBenchmarkRunner
         };
 
         using var host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o => { o.InitialWidth = width; o.InitialHeight = height; })
-            .AddRenderGraph(o => { o.Width = width; o.Height = height; })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = width;
+                o.InitialHeight = height;
+            })
+            .AddRenderGraph(o =>
+            {
+                o.Width = width;
+                o.Height = height;
+            })
             .AddRenderPass(_ => vgPass)
             .UseFrameMiddleware(_ => new FrameProfilerMiddleware(profiler))
             .Build();
@@ -214,14 +238,21 @@ public static class VirtualGeometryBenchmarkRunner
             float parentPx = c.ParentError >= 1e30f
                 ? 1e30f
                 : (c.ParentError * projScaleY) / MathF.Max(0.25f, Vector3.Distance(camPos, c.ParentBoundsCenter) - c.ParentBoundsRadius);
-            if (!(selfPx <= errorPx && parentPx > errorPx)) continue;
+            if (!(selfPx <= errorPx && parentPx > errorPx))
+            {
+                continue;
+            }
 
             float projDiamPx = (2.0f * c.BoundsRadius * projScaleY) / selfDist;
             float avgTriEdgePx = projDiamPx / MathF.Max(1.0f, MathF.Sqrt(c.TriangleCount));
             if (hwThreshPx < 1e7f && avgTriEdgePx >= hwThreshPx)
+            {
                 hwClusters++;
+            }
             else
+            {
                 swClusters++;
+            }
         }
     }
 
@@ -253,8 +284,16 @@ public static class VirtualGeometryBenchmarkRunner
         var vgPass = new VirtualizedGeometryPass(width, height) { ErrorThreshold = errorThresholdPx };
 
         using var host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o => { o.InitialWidth = width; o.InitialHeight = height; })
-            .AddRenderGraph(o => { o.Width = width; o.Height = height; })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = width;
+                o.InitialHeight = height;
+            })
+            .AddRenderGraph(o =>
+            {
+                o.Width = width;
+                o.Height = height;
+            })
             .AddRenderPass(_ => vgPass)
             .UseFrameMiddleware(_ => new FrameProfilerMiddleware(profiler))
             .Build();
@@ -277,7 +316,10 @@ public static class VirtualGeometryBenchmarkRunner
 
         float projScaleY = MathF.Abs(renderer.Scene.Camera.ProjectionMatrix.M22) * height * 0.5f;
         if (projScaleY <= 1f)
+        {
             throw new InvalidOperationException($"Invalid camera ProjScaleY={projScaleY}; ProjectionMatrix was not updated.");
+        }
+
         ComputeCutStats(dag, camPos, errorThresholdPx, projScaleY, out int cutClusters, out long cutTris);
 
         profiler.Reset();
@@ -312,8 +354,16 @@ public static class VirtualGeometryBenchmarkRunner
         {
             bool rCov = refRgba[i] != 20 || refRgba[i + 1] != 31 || refRgba[i + 2] != 51;
             bool dCov = dagRgba[i] != 20 || dagRgba[i + 1] != 31 || dagRgba[i + 2] != 51;
-            if (rCov) refCovered++;
-            if (dCov) dagCovered++;
+            if (rCov)
+            {
+                refCovered++;
+            }
+
+            if (dCov)
+            {
+                dagCovered++;
+            }
+
             if (rCov && dCov)
             {
                 intersection++;
@@ -322,8 +372,15 @@ public static class VirtualGeometryBenchmarkRunner
                 double db = refRgba[i + 2] - dagRgba[i + 2];
                 sumSqErr += (dr * dr + dg * dg + db * db) / 3.0;
             }
-            if (rCov || dCov) union++;
-            if (rCov && !dCov) missingFromDag++;
+            if (rCov || dCov)
+            {
+                union++;
+            }
+
+            if (rCov && !dCov)
+            {
+                missingFromDag++;
+            }
         }
 
         double iouPct = union > 0 ? (100.0 * intersection / union) : 0.0;
@@ -338,8 +395,16 @@ public static class VirtualGeometryBenchmarkRunner
     {
         var vgPass = new VirtualizedGeometryPass(width, height) { ErrorThreshold = errorThresholdPx };
         using var host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o => { o.InitialWidth = width; o.InitialHeight = height; })
-            .AddRenderGraph(o => { o.Width = width; o.Height = height; })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = width;
+                o.InitialHeight = height;
+            })
+            .AddRenderGraph(o =>
+            {
+                o.Width = width;
+                o.Height = height;
+            })
             .AddRenderPass(_ => vgPass)
             .Build();
 
@@ -393,13 +458,17 @@ public static class VirtualGeometryBenchmarkRunner
     {
         byte[] rgba = new byte[width * height * 4];
         if (!rhi.TryReadbackTexture2D(rhi.GetBackBufferTexture(), rgba, out _, out _))
+        {
             return -1;
+        }
 
         int count = 0;
         for (int i = 0; i < rgba.Length; i += 4)
         {
             if (rgba[i] != 20 || rgba[i + 1] != 31 || rgba[i + 2] != 51)
+            {
                 count++;
+            }
         }
         return count;
     }

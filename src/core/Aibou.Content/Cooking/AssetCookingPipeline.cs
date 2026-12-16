@@ -137,15 +137,25 @@ public sealed class AssetCookingPipeline
             string relative = reference.Path.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
             if (Path.IsPathRooted(relative) ||
                 (relative.Length >= 2 && char.IsLetter(relative[0]) && relative[1] == ':'))
+            {
                 throw new InvalidDataException($"Generated asset reference '{reference.Path}' must be relative to the source root.");
+            }
 
             string fullPath = Path.GetFullPath(Path.Combine(fullSourceRoot, relative));
             if (!fullPath.StartsWith(rootPrefix, comparison))
+            {
                 throw new InvalidDataException($"Generated asset reference '{reference.Path}' escapes the source root.");
+            }
+
             if (!seen.Add(fullPath))
+            {
                 continue;
+            }
+
             if (!File.Exists(fullPath))
+            {
                 throw new FileNotFoundException($"Generated asset reference '{reference.Path}' was not found.", fullPath);
+            }
 
             results.Add(await CookFileAsync(
                 fullSourceRoot,

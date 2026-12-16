@@ -16,8 +16,17 @@ public sealed class D3D12RhiIntegrationTests
     public void D3D12Rhi_ReportsGpuPassTimestampsAndUploadBytes()
     {
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o => { o.InitialWidth = 160; o.InitialHeight = 90; })
-            .AddRenderGraph(o => { o.Width = 160; o.Height = 90; o.ClearColor = new Aibou.Core.Math.Color4(0, 0, 0, 1); })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = 160;
+                o.InitialHeight = 90;
+            })
+            .AddRenderGraph(o =>
+            {
+                o.Width = 160;
+                o.Height = 90;
+                o.ClearColor = new Aibou.Core.Math.Color4(0, 0, 0, 1);
+            })
             .Build();
 
         host.Start();
@@ -44,9 +53,17 @@ public sealed class D3D12RhiIntegrationTests
     public void D3D12Rhi_DeferredDeletionResizeAndShaderReload_WorkCleanly()
     {
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o => { o.InitialWidth = 320; o.InitialHeight = 180; })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = 320;
+                o.InitialHeight = 180;
+            })
             .AddContentSystem()
-            .AddStandard3DRenderer(o => { o.Width = 320; o.Height = 180; })
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = 320;
+                o.Height = 180;
+            })
             .Build();
 
         host.Start();
@@ -85,7 +102,11 @@ public sealed class D3D12RhiIntegrationTests
                 o.InitialHeight = 90;
                 o.AdapterPreference = RhiAdapterPreference.Software;
             })
-            .AddRenderGraph(o => { o.Width = 160; o.Height = 90; })
+            .AddRenderGraph(o =>
+            {
+                o.Width = 160;
+                o.Height = 90;
+            })
             .Build();
 
         host.Start();

@@ -73,7 +73,11 @@ public sealed class Win32Window : IWindow
         get => _cursorMode;
         set
         {
-            if (_cursorMode == value) return;
+            if (_cursorMode == value)
+            {
+                return;
+            }
+
             _cursorMode = value;
             if (_cursorMode == CursorMode.Captured && HasFocus)
             {
@@ -95,7 +99,9 @@ public sealed class Win32Window : IWindow
         _wndProc = WndProc;
 
         // Enable Per-Monitor V2 DPI awareness when supported
-        try { SetProcessDpiAwarenessContext((nint)(-4)); } catch (EntryPointNotFoundException) { /* ignore on older Windows */ }
+        try
+        { SetProcessDpiAwarenessContext((nint)(-4)); }
+        catch (EntryPointNotFoundException) { /* ignore on older Windows */ }
 
         nint hInstance = GetModuleHandleW(null);
         string className = $"AibouWin32Class_{Environment.ProcessId}_{GetHashCode()}";
@@ -127,10 +133,15 @@ public sealed class Win32Window : IWindow
             nint.Zero, nint.Zero, hInstance, nint.Zero);
 
         if (NativeHandle == nint.Zero)
+        {
             throw new InvalidOperationException("Failed to create Win32 window.");
+        }
 
         uint dpi = GetDpiForWindow(NativeHandle);
-        if (dpi > 0) DpiScale = dpi / 96.0f;
+        if (dpi > 0)
+        {
+            DpiScale = dpi / 96.0f;
+        }
 
         RegisterRawMouseInput(NativeHandle);
         ShowWindow(NativeHandle, SW_SHOW);
@@ -174,7 +185,11 @@ public sealed class Win32Window : IWindow
 
     private void ApplyCapture()
     {
-        if (NativeHandle == nint.Zero) return;
+        if (NativeHandle == nint.Zero)
+        {
+            return;
+        }
+
         ApplyClipCursor();
         IsCursorCaptured = true;
         SetCursor(nint.Zero);
@@ -191,8 +206,16 @@ public sealed class Win32Window : IWindow
 
     private void ApplyClipCursor()
     {
-        if (NativeHandle == nint.Zero) return;
-        if (!GetClientRect(NativeHandle, out RECT clientRect)) return;
+        if (NativeHandle == nint.Zero)
+        {
+            return;
+        }
+
+        if (!GetClientRect(NativeHandle, out RECT clientRect))
+        {
+            return;
+        }
+
         var topLeft = new POINT { X = clientRect.Left, Y = clientRect.Top };
         var bottomRight = new POINT { X = clientRect.Right, Y = clientRect.Bottom };
         ClientToScreen(NativeHandle, ref topLeft);
@@ -218,7 +241,10 @@ public sealed class Win32Window : IWindow
         uint size = (uint)sizeof(RAWINPUT);
         RAWINPUT raw = default;
         uint bytesRead = GetRawInputData(lParam, RID_INPUT, &raw, ref size, (uint)sizeof(RAWINPUTHEADER));
-        if (bytesRead == unchecked((uint)-1) || bytesRead == 0) return;
+        if (bytesRead == unchecked((uint)-1) || bytesRead == 0)
+        {
+            return;
+        }
 
         if (raw.header.dwType == RIM_TYPEMOUSE && (raw.mouse.usFlags & MOUSE_MOVE_ABSOLUTE) == 0)
         {
@@ -244,10 +270,18 @@ public sealed class Win32Window : IWindow
                     _pendingHeight = h;
                     _resizePending = true;
                 }
-                if (IsCursorCaptured) ApplyClipCursor();
+                if (IsCursorCaptured)
+                {
+                    ApplyClipCursor();
+                }
+
                 return 0;
             case WM_MOVE:
-                if (IsCursorCaptured) ApplyClipCursor();
+                if (IsCursorCaptured)
+                {
+                    ApplyClipCursor();
+                }
+
                 return 0;
             case WM_ACTIVATE:
                 uint activeState = (uint)(wParam & 0xFFFF);
@@ -260,12 +294,19 @@ public sealed class Win32Window : IWindow
                 else
                 {
                     HasFocus = true;
-                    if (IsCursorCaptured) ApplyClipCursor();
+                    if (IsCursorCaptured)
+                    {
+                        ApplyClipCursor();
+                    }
                 }
                 return DefWindowProcW(hwnd, msg, wParam, lParam);
             case WM_SETFOCUS:
                 HasFocus = true;
-                if (IsCursorCaptured) ApplyClipCursor();
+                if (IsCursorCaptured)
+                {
+                    ApplyClipCursor();
+                }
+
                 return 0;
             case WM_KILLFOCUS:
                 HasFocus = false;
@@ -284,7 +325,11 @@ public sealed class Win32Window : IWindow
                 return DefWindowProcW(hwnd, msg, wParam, lParam);
             case WM_DPICHANGED:
                 uint newDpi = (uint)(wParam & 0xFFFF);
-                if (newDpi > 0) DpiScale = newDpi / 96.0f;
+                if (newDpi > 0)
+                {
+                    DpiScale = newDpi / 96.0f;
+                }
+
                 return 0;
             case WM_KEYDOWN:
                 _input.OnKey((int)(wParam & 0xFF), down: true);
@@ -301,20 +346,38 @@ public sealed class Win32Window : IWindow
                 _input.OnKey(sysKeyUp, down: false);
                 return sysKeyUp == VK_F4 ? DefWindowProcW(hwnd, msg, wParam, lParam) : 0;
             case WM_LBUTTONDOWN:
-                if (_cursorMode == CursorMode.Captured && !IsCursorCaptured && HasFocus) ApplyCapture();
+                if (_cursorMode == CursorMode.Captured && !IsCursorCaptured && HasFocus)
+                {
+                    ApplyCapture();
+                }
+
                 _input.OnMouseButton(MouseButton.Left, true);
                 return 0;
-            case WM_LBUTTONUP: _input.OnMouseButton(MouseButton.Left, false); return 0;
+            case WM_LBUTTONUP:
+                _input.OnMouseButton(MouseButton.Left, false);
+                return 0;
             case WM_RBUTTONDOWN:
-                if (_cursorMode == CursorMode.Captured && !IsCursorCaptured && HasFocus) ApplyCapture();
+                if (_cursorMode == CursorMode.Captured && !IsCursorCaptured && HasFocus)
+                {
+                    ApplyCapture();
+                }
+
                 _input.OnMouseButton(MouseButton.Right, true);
                 return 0;
-            case WM_RBUTTONUP: _input.OnMouseButton(MouseButton.Right, false); return 0;
+            case WM_RBUTTONUP:
+                _input.OnMouseButton(MouseButton.Right, false);
+                return 0;
             case WM_MBUTTONDOWN:
-                if (_cursorMode == CursorMode.Captured && !IsCursorCaptured && HasFocus) ApplyCapture();
+                if (_cursorMode == CursorMode.Captured && !IsCursorCaptured && HasFocus)
+                {
+                    ApplyCapture();
+                }
+
                 _input.OnMouseButton(MouseButton.Middle, true);
                 return 0;
-            case WM_MBUTTONUP: _input.OnMouseButton(MouseButton.Middle, false); return 0;
+            case WM_MBUTTONUP:
+                _input.OnMouseButton(MouseButton.Middle, false);
+                return 0;
             case WM_MOUSEMOVE:
                 _input.OnMouseMove((short)(lParam & 0xFFFF), (short)((lParam >> 16) & 0xFFFF));
                 return 0;

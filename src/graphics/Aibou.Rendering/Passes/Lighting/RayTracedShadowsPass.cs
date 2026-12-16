@@ -127,8 +127,16 @@ internal sealed class RayTracedShadowsPass(RendererOptions options) : IRenderPas
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_device is not { } device) return;
-        if (_pipeline.IsValid) device.DestroyPipeline(_pipeline);
+        if (_device is not { } device)
+        {
+            return;
+        }
+
+        if (_pipeline.IsValid)
+        {
+            device.DestroyPipeline(_pipeline);
+        }
+
         _pipeline = RhiPipelineHandle.Invalid;
         _device = null;
     }

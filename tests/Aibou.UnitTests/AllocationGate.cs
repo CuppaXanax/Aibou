@@ -83,7 +83,9 @@ public static class AllocationGate
             long after = GC.GetTotalAllocatedBytes(precise: true);
             delta = after - before;
             if (delta == 0)
+            {
                 return;
+            }
 
             // Retry once in case .NET tiered PGO / background ThreadPool housekeeping fired during the first window.
             Thread.Sleep(150);

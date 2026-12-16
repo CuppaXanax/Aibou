@@ -91,13 +91,18 @@ internal static partial class PostProcessShader
             mapped = ApplyColorBlindFilter(mapped, Constants.ColorBlindMode, ShaderMath.Saturate(Constants.ColorBlindStrength));
         }
         if ((Constants.Flags & 1u) == 0u)
+        {
             mapped = ApplyTonemapGrade(mapped);
+        }
 
         Float3 output = Constants.OutputEncoding == 0u ? LinearToSrgb(mapped) : ShaderMath.Saturate(mapped);
         if ((Constants.Flags & 1u) == 0u && Constants.OutputEncoding == 0u &&
             Constants.ColorGradingLutIndex != uint.MaxValue && Constants.ColorGradingLutIntensity > 0.0f)
+        {
             output = ShaderMath.Lerp(output, SampleColorGradingLut(output),
                 ShaderMath.Saturate(Constants.ColorGradingLutIntensity));
+        }
+
         if ((Constants.Flags & 32u) != 0u)
         {
             UInt2 dimensions = HdrTexture.GetDimensions();
@@ -178,11 +183,17 @@ internal static partial class PostProcessShader
             mapped = ApplyColorBlindFilter(mapped, Constants.ColorBlindMode, ShaderMath.Saturate(Constants.ColorBlindStrength));
         }
         if (!debugBypass)
+        {
             mapped = ApplyTonemapGrade(mapped);
+        }
+
         Float3 display = Constants.OutputEncoding == 0u ? LinearToSrgb(mapped) : ShaderMath.Saturate(mapped);
         if (!debugBypass && Constants.OutputEncoding == 0u &&
             Constants.ColorGradingLutIndex != uint.MaxValue && Constants.ColorGradingLutIntensity > 0.0f)
+        {
             display = ShaderMath.Lerp(display, SampleColorGradingLut(display), ShaderMath.Saturate(Constants.ColorGradingLutIntensity));
+        }
+
         return display;
     }
 
@@ -254,9 +265,15 @@ internal static partial class PostProcessShader
     {
         float shoulderStart = toe + 1.0f;
         if (logInput <= toe)
+        {
             return logInput * logInput / (2.0f * toe);
+        }
+
         if (logInput <= shoulderStart)
+        {
             return logInput - toe * 0.5f;
+        }
+
         return toe * 0.5f + 1.0f + (logInput - shoulderStart) / shoulder;
     }
 

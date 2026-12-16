@@ -137,7 +137,10 @@ public static class GeometryPreprocessor
     {
         int triCount = src.Length / 3;
         // Never simplify low-poly meshes (e.g., 12-triangle cubes) where collapsing edges breaks silhouettes.
-        if (triCount < 128 || triCount <= targetTris) return (uint[])src.Clone();
+        if (triCount < 128 || triCount <= targetTris)
+        {
+            return (uint[])src.Clone();
+        }
 
         float maxEdgeLen = 0f;
         var tris = new (uint I0, uint I1, uint I2)[triCount];
@@ -152,15 +155,29 @@ public static class GeometryPreprocessor
             float e0 = Vector3.Distance(p0, p1);
             float e1 = Vector3.Distance(p1, p2);
             float e2 = Vector3.Distance(p2, p0);
-            if (e0 > maxEdgeLen) maxEdgeLen = e0;
-            if (e1 > maxEdgeLen) maxEdgeLen = e1;
-            if (e2 > maxEdgeLen) maxEdgeLen = e2;
+            if (e0 > maxEdgeLen)
+            {
+                maxEdgeLen = e0;
+            }
+
+            if (e1 > maxEdgeLen)
+            {
+                maxEdgeLen = e1;
+            }
+
+            if (e2 > maxEdgeLen)
+            {
+                maxEdgeLen = e2;
+            }
         }
 
         // Prevent near LOD collapses from stretching giant sliver triangles across garments/limbs; allow far crowd LOD3 full freedom.
         float collapseEdgeCap = !unrestrictedEdgeCap && maxEdgeLen > 1e-5f ? maxEdgeLen * 2.2f : float.PositiveInfinity;
         var simplified = ClusterGroupSimplifier.Simplify(vertices, tris, targetTris, out _, collapseEdgeCap, lockBoundaries);
-        if (simplified.Length == 0) return (uint[])src.Clone();
+        if (simplified.Length == 0)
+        {
+            return (uint[])src.Clone();
+        }
 
         var result = new uint[simplified.Length * 3];
         for (int t = 0; t < simplified.Length; t++)
@@ -176,7 +193,10 @@ public static class GeometryPreprocessor
     private static MeshletCluster[] BuildMeshlets(AibouVertex[] vertices, uint[] indices, uint baseIndexOffset, float parentError)
     {
         int triCount = indices.Length / 3;
-        if (triCount == 0) return [];
+        if (triCount == 0)
+        {
+            return [];
+        }
 
         int clusterCount = (triCount + MaxMeshletTriangles - 1) / MaxMeshletTriangles;
         var clusters = new MeshletCluster[clusterCount];

@@ -35,7 +35,10 @@ public static class AibouHostingExtensions
         int configureIndex = 0;
         while (configureIndex < builder.Services.Count &&
             builder.Services[configureIndex].ServiceType != typeof(IConfigureOptions<GameApplicationConfiguration>))
+        {
             configureIndex++;
+        }
+
         builder.Services.Insert(
             configureIndex,
             ServiceDescriptor.Singleton<IConfigureOptions<GameApplicationConfiguration>>(baseline));
@@ -63,32 +66,49 @@ public static class AibouHostingExtensions
     {
         IConfigurationSection root = configuration.GetSection("Aibou");
         foreach (GameApplicationConfigurationLayer layer in Enum.GetValues<GameApplicationConfigurationLayer>())
+        {
             ApplySection(options, root.GetSection(layer.ToString()));
+        }
 
         foreach (IConfigurationSection setting in root.GetChildren())
         {
             if (Enum.TryParse(setting.Key, ignoreCase: true, out GameApplicationConfigurationLayer _))
+            {
                 continue;
+            }
+
             if (setting.Value is not null)
+            {
                 ApplySetting(options, setting.Key, setting.Value);
+            }
         }
     }
 
     private static void ApplySection(GameApplicationConfiguration options, IConfigurationSection section)
     {
         foreach (IConfigurationSection setting in section.GetChildren())
+        {
             if (setting.Value is not null)
+            {
                 ApplySetting(options, setting.Key, setting.Value);
+            }
+        }
     }
 
     private static void ApplySetting(GameApplicationConfiguration options, string key, string value)
     {
         if (key.Equals(nameof(GameApplicationConfiguration.Name), StringComparison.OrdinalIgnoreCase))
+        {
             options.Name = value;
+        }
         else if (key.Equals(nameof(GameApplicationConfiguration.FixedDeltaTimeSeconds), StringComparison.OrdinalIgnoreCase))
+        {
             options.FixedDeltaTimeSeconds = double.Parse(value, NumberStyles.Float, CultureInfo.InvariantCulture);
+        }
         else if (key.Equals(nameof(GameApplicationConfiguration.MaxDeltaTimeSeconds), StringComparison.OrdinalIgnoreCase))
+        {
             options.MaxDeltaTimeSeconds = double.Parse(value, NumberStyles.Float, CultureInfo.InvariantCulture);
+        }
     }
 
     private static bool IsValid(GameApplicationConfiguration options)

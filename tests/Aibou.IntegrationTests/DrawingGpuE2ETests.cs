@@ -70,7 +70,10 @@ public sealed class DrawingGpuE2ETests
         }
         finally
         {
-            if (Directory.Exists(cache)) Directory.Delete(cache, recursive: true);
+            if (Directory.Exists(cache))
+            {
+                Directory.Delete(cache, recursive: true);
+            }
         }
     }
 
@@ -107,7 +110,10 @@ public sealed class DrawingGpuE2ETests
         }
         finally
         {
-            if (Directory.Exists(cache)) Directory.Delete(cache, recursive: true);
+            if (Directory.Exists(cache))
+            {
+                Directory.Delete(cache, recursive: true);
+            }
         }
     }
 
@@ -146,7 +152,10 @@ public sealed class DrawingGpuE2ETests
         }
         finally
         {
-            if (Directory.Exists(cache)) Directory.Delete(cache, recursive: true);
+            if (Directory.Exists(cache))
+            {
+                Directory.Delete(cache, recursive: true);
+            }
         }
     }
 
@@ -181,7 +190,10 @@ public sealed class DrawingGpuE2ETests
         }
         finally
         {
-            if (Directory.Exists(cache)) Directory.Delete(cache, recursive: true);
+            if (Directory.Exists(cache))
+            {
+                Directory.Delete(cache, recursive: true);
+            }
         }
     }
 
@@ -216,7 +228,10 @@ public sealed class DrawingGpuE2ETests
         }
         finally
         {
-            if (Directory.Exists(cache)) Directory.Delete(cache, recursive: true);
+            if (Directory.Exists(cache))
+            {
+                Directory.Delete(cache, recursive: true);
+            }
         }
     }
 
@@ -251,7 +266,10 @@ public sealed class DrawingGpuE2ETests
         }
         finally
         {
-            if (Directory.Exists(cache)) Directory.Delete(cache, recursive: true);
+            if (Directory.Exists(cache))
+            {
+                Directory.Delete(cache, recursive: true);
+            }
         }
     }
 
@@ -270,7 +288,10 @@ public sealed class DrawingGpuE2ETests
 
             rhi.BeginFrame();
             using (GpuDrawingCanvas canvas = gpu.BeginDraw(mask))
+            {
                 canvas.Clear(DrawingColor.White);
+            }
+
             using (GpuDrawingCanvas canvas = gpu.BeginDraw(target))
             {
                 canvas.Clear(DrawingColor.Transparent);
@@ -292,7 +313,10 @@ public sealed class DrawingGpuE2ETests
         }
         finally
         {
-            if (Directory.Exists(cache)) Directory.Delete(cache, recursive: true);
+            if (Directory.Exists(cache))
+            {
+                Directory.Delete(cache, recursive: true);
+            }
         }
     }
 
@@ -316,7 +340,10 @@ public sealed class DrawingGpuE2ETests
             }
             long before = GC.GetAllocatedBytesForCurrentThread();
             using (GpuDrawingCanvas canvas = gpu.BeginDraw(target))
+            {
                 canvas.DrawDisplayList(list);
+            }
+
             long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
             Assert.True(allocated < 85_000, $"A single frame allocated {allocated:N0} managed bytes.");
             rhi.EndFrame();
@@ -324,7 +351,10 @@ public sealed class DrawingGpuE2ETests
         }
         finally
         {
-            if (Directory.Exists(cache)) Directory.Delete(cache, recursive: true);
+            if (Directory.Exists(cache))
+            {
+                Directory.Delete(cache, recursive: true);
+            }
         }
     }
 
@@ -343,9 +373,17 @@ public sealed class DrawingGpuE2ETests
             using GpuDrawingTarget target = (GpuDrawingTarget)gpu.CreateTarget(TargetSize, TargetSize);
             rhi.BeginFrame();
             using GpuDrawingCanvas canvas = gpu.BeginDraw(target);
-            for (int i = 0; i < 30; i++) canvas.DrawDisplayList(list);
+            for (int i = 0; i < 30; i++)
+            {
+                canvas.DrawDisplayList(list);
+            }
+
             long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 100; i++) canvas.DrawDisplayList(list);
+            for (int i = 0; i < 100; i++)
+            {
+                canvas.DrawDisplayList(list);
+            }
+
             long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
             Assert.Equal(0, allocated);
             canvas.Dispose();
@@ -354,7 +392,10 @@ public sealed class DrawingGpuE2ETests
         }
         finally
         {
-            if (Directory.Exists(cache)) Directory.Delete(cache, recursive: true);
+            if (Directory.Exists(cache))
+            {
+                Directory.Delete(cache, recursive: true);
+            }
         }
     }
 
@@ -391,7 +432,10 @@ public sealed class DrawingGpuE2ETests
                 && Math.Abs(expected[o + 1] - actual[o + 1]) <= ComparisonTolerance
                 && Math.Abs(expected[o + 2] - actual[o + 2]) <= ComparisonTolerance
                 && Math.Abs(expected[o + 3] - actual[o + 3]) <= ComparisonTolerance;
-            if (!close) mismatchPixels++;
+            if (!close)
+            {
+                mismatchPixels++;
+            }
         }
 
         // Allow <= 3% diagonal edge pixels to differ between 4x4 software AA and 1-sample GPU triangle rasterization.

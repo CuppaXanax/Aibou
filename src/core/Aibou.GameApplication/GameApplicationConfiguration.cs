@@ -27,12 +27,23 @@ public sealed class GameApplicationConfiguration
     public void Validate()
     {
         if (string.IsNullOrWhiteSpace(Name))
+        {
             throw new InvalidOperationException("Game application name must not be empty.");
+        }
+
         if (!float.IsFinite((float)FixedDeltaTimeSeconds) || (float)FixedDeltaTimeSeconds <= 0)
+        {
             throw new InvalidOperationException("FixedDeltaTimeSeconds must be finite and greater than zero.");
+        }
+
         if (!float.IsFinite((float)MaxDeltaTimeSeconds) || (float)MaxDeltaTimeSeconds <= 0)
+        {
             throw new InvalidOperationException("MaxDeltaTimeSeconds must be finite and greater than zero.");
+        }
+
         if (MaxDeltaTimeSeconds < FixedDeltaTimeSeconds)
+        {
             throw new InvalidOperationException("MaxDeltaTimeSeconds must be at least FixedDeltaTimeSeconds.");
+        }
     }
 }

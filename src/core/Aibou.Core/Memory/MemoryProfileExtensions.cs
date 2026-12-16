@@ -7,7 +7,10 @@ public static class MemoryProfileExtensions
     public static long GetBudget(this MemoryProfile profile, MemoryDomain domain)
     {
         if ((uint)domain >= (uint)MemoryDomain.Count)
+        {
             throw new ArgumentOutOfRangeException(nameof(domain));
+        }
+
         long multiplier = profile switch
         {
             MemoryProfile.Default => 1,
@@ -25,7 +28,10 @@ public static class MemoryProfileExtensions
             _ => 0
         };
         if (profile == MemoryProfile.LowMemory)
+        {
             value /= 2;
+        }
+
         return checked(value * multiplier);
     }
 }

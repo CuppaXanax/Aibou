@@ -227,7 +227,9 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
             {
                 IDXGIAdapter1* adapter = null;
                 if (_factory->EnumAdapters1(i, &adapter) == DXGI.DXGI_ERROR_NOT_FOUND)
+                {
                     break;
+                }
 
                 DXGI_ADAPTER_DESC1 desc;
                 adapter->GetDesc1(&desc);
@@ -261,7 +263,10 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
         string adapterName = new string(&selectedDesc.Description.e0).TrimEnd('\0');
         ulong vram = (ulong)selectedDesc.DedicatedVideoMemory;
         bool isSoft = (selectedDesc.Flags & (uint)DXGI_ADAPTER_FLAG_SOFTWARE) != 0;
-        if (selectedAdapter != null) selectedAdapter->Release();
+        if (selectedAdapter != null)
+        {
+            selectedAdapter->Release();
+        }
 
         D3D12_FEATURE_DATA_SHADER_MODEL sm = new() { HighestShaderModel = D3D_SHADER_MODEL.D3D_SHADER_MODEL_6_6 };
         int smMajor = 6, smMinor = 0;
@@ -584,7 +589,11 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
         if (hr < 0)
         {
             string err = errorBlob != null ? Marshal.PtrToStringAnsi((nint)errorBlob->GetBufferPointer()) ?? "" : "";
-            if (errorBlob != null) errorBlob->Release();
+            if (errorBlob != null)
+            {
+                errorBlob->Release();
+            }
+
             throw new InvalidOperationException($"Failed to serialize D3D12 root signature: {err}");
         }
 
@@ -664,7 +673,11 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
     private void InitializeTimestampQueries()
     {
         ulong freq = 0;
-        if (_graphicsQueue->GetTimestampFrequency(&freq) < 0 || freq == 0) return;
+        if (_graphicsQueue->GetTimestampFrequency(&freq) < 0 || freq == 0)
+        {
+            return;
+        }
+
         _gpuTimestampFrequency = freq;
 
         var qDesc = new D3D12_QUERY_HEAP_DESC
@@ -719,11 +732,18 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
     /// <summary>Uploads the supplied unmanaged elements to a GPU buffer at a byte offset.</summary>
     public void UploadBufferData<T>(RhiBufferHandle handle, ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) where T : unmanaged
     {
-        if (data.IsEmpty) return;
+        if (data.IsEmpty)
+        {
+            return;
+        }
+
         ref var entry = ref _buffers[handle.Value];
         ulong byteCount = (ulong)data.Length * (ulong)sizeof(T);
         if (dstOffsetBytes > entry.SizeBytes || byteCount > entry.SizeBytes - dstOffsetBytes)
+        {
             throw new ArgumentOutOfRangeException(nameof(dstOffsetBytes), "Upload exceeds the destination buffer capacity.");
+        }
+
         _currentFrameUploadBytes += byteCount;
 
         if (entry.HeapType == RhiHeapType.Upload)
@@ -991,14 +1011,46 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Interoperability", "CA1416:Validate platform compatibility", Justification = "ID3D12Device5 is dynamically obtained via COM QueryInterface.")]
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
         WaitIdle();
 
-        for (int i = 0; i < MaxAccelStructures; i++) if (_accelStructures[i].Active) DestroyAccelerationStructure(new RhiAccelerationStructureHandle((uint)i));
-        for (int i = 0; i < MaxBuffers; i++) if (_buffers[i].Active) DestroyBuffer(new RhiBufferHandle((uint)i));
-        for (int i = 0; i < MaxTextures; i++) if (_textures[i].Active) DestroyTexture(new RhiTextureHandle((uint)i));
-        for (int i = 0; i < MaxPipelines; i++) if (_pipelines[i].Active) DestroyPipeline(new RhiPipelineHandle((uint)i));
+        for (int i = 0; i < MaxAccelStructures; i++)
+        {
+            if (_accelStructures[i].Active)
+            {
+                DestroyAccelerationStructure(new RhiAccelerationStructureHandle((uint)i));
+            }
+        }
+
+        for (int i = 0; i < MaxBuffers; i++)
+        {
+            if (_buffers[i].Active)
+            {
+                DestroyBuffer(new RhiBufferHandle((uint)i));
+            }
+        }
+
+        for (int i = 0; i < MaxTextures; i++)
+        {
+            if (_textures[i].Active)
+            {
+                DestroyTexture(new RhiTextureHandle((uint)i));
+            }
+        }
+
+        for (int i = 0; i < MaxPipelines; i++)
+        {
+            if (_pipelines[i].Active)
+            {
+                DestroyPipeline(new RhiPipelineHandle((uint)i));
+            }
+        }
+
         FlushDeferredReleases(ulong.MaxValue);
 
         if (_uploadRingResource != null)
@@ -1009,35 +1061,132 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
             _budgets?.RecordRelease(MemoryDomain.GpuUpload, (long)UploadRingCapacityBytes);
         }
 
-        if (_timestampReadbackBuffer != null) _timestampReadbackBuffer->Release();
-        if (_timestampQueryHeap != null) _timestampQueryHeap->Release();
-        if (DrawIndexedIndirectSignature != null) DrawIndexedIndirectSignature->Release();
-        if (DrawIndirectSignature != null) DrawIndirectSignature->Release();
-        if (DispatchIndirectSignature != null) DispatchIndirectSignature->Release();
-        if (_graphicsCmdList != null) _graphicsCmdList.ReleaseNative();
-        if (_computeCmdList != null) _computeCmdList.ReleaseNative();
-        if (_copyCmdList != null) _copyCmdList.ReleaseNative();
+        if (_timestampReadbackBuffer != null)
+        {
+            _timestampReadbackBuffer->Release();
+        }
+
+        if (_timestampQueryHeap != null)
+        {
+            _timestampQueryHeap->Release();
+        }
+
+        if (DrawIndexedIndirectSignature != null)
+        {
+            DrawIndexedIndirectSignature->Release();
+        }
+
+        if (DrawIndirectSignature != null)
+        {
+            DrawIndirectSignature->Release();
+        }
+
+        if (DispatchIndirectSignature != null)
+        {
+            DispatchIndirectSignature->Release();
+        }
+
+        if (_graphicsCmdList != null)
+        {
+            _graphicsCmdList.ReleaseNative();
+        }
+
+        if (_computeCmdList != null)
+        {
+            _computeCmdList.ReleaseNative();
+        }
+
+        if (_copyCmdList != null)
+        {
+            _copyCmdList.ReleaseNative();
+        }
 
         for (int i = 0; i < FrameLatency; i++)
         {
-            if (_graphicsAllocators[i] != null) _graphicsAllocators[i]->Release();
-            if (_computeAllocators[i] != null) _computeAllocators[i]->Release();
-            if (_copyAllocators[i] != null) _copyAllocators[i]->Release();
+            if (_graphicsAllocators[i] != null)
+            {
+                _graphicsAllocators[i]->Release();
+            }
+
+            if (_computeAllocators[i] != null)
+            {
+                _computeAllocators[i]->Release();
+            }
+
+            if (_copyAllocators[i] != null)
+            {
+                _copyAllocators[i]->Release();
+            }
         }
 
-        if (_swapChain != null) _swapChain->Release();
-        if (ShaderVisibleSrvHeap != null) ShaderVisibleSrvHeap->Release();
-        if (_rtvHeap != null) _rtvHeap->Release();
-        if (_dsvHeap != null) _dsvHeap->Release();
-        if (RootSignature != null) RootSignature->Release();
-        if (_fence != null) _fence->Release();
-        if (_fenceEvent != HANDLE.NULL) Windows.CloseHandle(_fenceEvent);
-        if (_graphicsQueue != null) _graphicsQueue->Release();
-        if (_computeQueue != null) _computeQueue->Release();
-        if (_copyQueue != null) _copyQueue->Release();
-        if (_device5 != null) _device5->Release();
-        if (_device2 != null) _device2->Release();
-        if (_device != null) _device->Release();
-        if (_factory != null) _factory->Release();
+        if (_swapChain != null)
+        {
+            _swapChain->Release();
+        }
+
+        if (ShaderVisibleSrvHeap != null)
+        {
+            ShaderVisibleSrvHeap->Release();
+        }
+
+        if (_rtvHeap != null)
+        {
+            _rtvHeap->Release();
+        }
+
+        if (_dsvHeap != null)
+        {
+            _dsvHeap->Release();
+        }
+
+        if (RootSignature != null)
+        {
+            RootSignature->Release();
+        }
+
+        if (_fence != null)
+        {
+            _fence->Release();
+        }
+
+        if (_fenceEvent != HANDLE.NULL)
+        {
+            Windows.CloseHandle(_fenceEvent);
+        }
+
+        if (_graphicsQueue != null)
+        {
+            _graphicsQueue->Release();
+        }
+
+        if (_computeQueue != null)
+        {
+            _computeQueue->Release();
+        }
+
+        if (_copyQueue != null)
+        {
+            _copyQueue->Release();
+        }
+
+        if (_device5 != null)
+        {
+            _device5->Release();
+        }
+
+        if (_device2 != null)
+        {
+            _device2->Release();
+        }
+
+        if (_device != null)
+        {
+            _device->Release();
+        }
+
+        if (_factory != null)
+        {
+            _factory->Release();
+        }
     }
 }

@@ -170,7 +170,10 @@ public sealed unsafe partial class D3D12RhiDevice
             }
             finally
             {
-                if (cmd4 != null) cmd4->Release();
+                if (cmd4 != null)
+                {
+                    cmd4->Release();
+                }
             }
         });
 
@@ -331,18 +334,31 @@ public sealed unsafe partial class D3D12RhiDevice
         {
             ref readonly var src = ref instances[(int)i];
             if (!src.BlasHandle.IsValid || src.BlasHandle.Value >= MaxAccelStructures)
+            {
                 continue;
+            }
 
             ref readonly var blas = ref _accelStructures[src.BlasHandle.Value];
             if (!blas.Active || blas.IsTopLevel)
+            {
                 continue;
+            }
 
             D3D12_RAYTRACING_INSTANCE_DESC* d = dst + written;
             ref readonly var m = ref src.Transform;
             // Transpose upper-left 3x3 + row-4 translation from System.Numerics row-vector Matrix4x4 to DXR 3x4 row-major matrix.
-            d->Transform[0] = m.M11; d->Transform[1] = m.M21; d->Transform[2] = m.M31; d->Transform[3] = m.M41;
-            d->Transform[4] = m.M12; d->Transform[5] = m.M22; d->Transform[6] = m.M32; d->Transform[7] = m.M42;
-            d->Transform[8] = m.M13; d->Transform[9] = m.M23; d->Transform[10] = m.M33; d->Transform[11] = m.M43;
+            d->Transform[0] = m.M11;
+            d->Transform[1] = m.M21;
+            d->Transform[2] = m.M31;
+            d->Transform[3] = m.M41;
+            d->Transform[4] = m.M12;
+            d->Transform[5] = m.M22;
+            d->Transform[6] = m.M32;
+            d->Transform[7] = m.M42;
+            d->Transform[8] = m.M13;
+            d->Transform[9] = m.M23;
+            d->Transform[10] = m.M33;
+            d->Transform[11] = m.M43;
             d->InstanceID = src.InstanceId & 0xFFFFFFu;
             d->InstanceMask = src.InstanceMask == 0 ? 0xFFu : src.InstanceMask;
             d->InstanceContributionToHitGroupIndex = 0;
@@ -394,9 +410,16 @@ public sealed unsafe partial class D3D12RhiDevice
     /// <summary>Destroys an acceleration structure after GPU use retires.</summary>
     public void DestroyAccelerationStructure(RhiAccelerationStructureHandle handle)
     {
-        if (!handle.IsValid || handle.Value >= MaxAccelStructures) return;
+        if (!handle.IsValid || handle.Value >= MaxAccelStructures)
+        {
+            return;
+        }
+
         ref var entry = ref _accelStructures[handle.Value];
-        if (!entry.Active) return;
+        if (!entry.Active)
+        {
+            return;
+        }
 
         if (entry.InstanceBuffer != null)
         {

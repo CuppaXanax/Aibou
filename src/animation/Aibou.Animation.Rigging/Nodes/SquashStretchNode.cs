@@ -19,9 +19,14 @@ public sealed class SquashStretchNode : IRigNode
     public SquashStretchNode(string name, ReadOnlySpan<int> boneIndices)
     {
         if (string.IsNullOrWhiteSpace(name))
+        {
             throw new ArgumentException("Node name must not be empty.", nameof(name));
+        }
+
         if (boneIndices.IsEmpty)
+        {
             throw new ArgumentException("SquashStretchNode requires at least one bone.", nameof(boneIndices));
+        }
 
         Name = name;
         _boneIndices = boneIndices.ToArray();
@@ -98,7 +103,9 @@ public sealed class SquashStretchNode : IRigNode
         {
             int boneIdx = _boneIndices[i];
             if ((uint)boneIdx >= (uint)boneCount)
+            {
                 continue;
+            }
 
             Transform local = hierarchy.GetBoneLocalTransform(boneIdx);
             hierarchy.SetBoneLocalTransform(boneIdx, new Transform(local.Position, local.Rotation, scale));

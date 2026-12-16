@@ -30,11 +30,19 @@ public sealed class SplineIKNode : IRigNode
     public SplineIKNode(string name, ReadOnlySpan<int> boneIndices, ReadOnlySpan<RigElementKey> controlKeys)
     {
         if (string.IsNullOrWhiteSpace(name))
+        {
             throw new ArgumentException("Node name must not be empty.", nameof(name));
+        }
+
         if (boneIndices.Length < 2)
+        {
             throw new ArgumentException("SplineIKNode requires at least two bones.", nameof(boneIndices));
+        }
+
         if (controlKeys.Length < 2)
+        {
             throw new ArgumentException("SplineIKNode requires at least two controls.", nameof(controlKeys));
+        }
 
         Name = name;
         _boneIndices = boneIndices.ToArray();
@@ -79,14 +87,18 @@ public sealed class SplineIKNode : IRigNode
         RigHierarchy hierarchy = context.Hierarchy;
         float weight = System.Math.Clamp(Weight, 0f, 1f);
         if (weight <= 0f || !float.IsFinite(weight))
+        {
             return;
+        }
 
         int boneCount = hierarchy.BoneCount;
         int chainLen = _boneIndices.Length;
         for (int i = 0; i < chainLen; i++)
         {
             if ((uint)_boneIndices[i] >= (uint)boneCount)
+            {
                 return;
+            }
         }
 
         // Gather control positions and start/end rotations.
@@ -213,7 +225,9 @@ public sealed class SplineIKNode : IRigNode
     private Vector3 EvaluateCubicBezier(float t, int count)
     {
         if (count == 2)
+        {
             return Vector3.Lerp(_controlPositions[0], _controlPositions[1], t);
+        }
 
         if (count == 3)
         {
@@ -238,7 +252,9 @@ public sealed class SplineIKNode : IRigNode
     private Vector3 EvaluateCatmullRom(float t, int count)
     {
         if (count == 2)
+        {
             return Vector3.Lerp(_controlPositions[0], _controlPositions[1], t);
+        }
 
         int segments = count - 1;
         float scaled = t * segments;
@@ -263,11 +279,15 @@ public sealed class SplineIKNode : IRigNode
     private Vector3 SampleByArcLength(float arcLength)
     {
         if (arcLength <= 0f)
+        {
             return _samplePoints[0];
+        }
 
         float total = _cumulativeLengths[SampleCount - 1];
         if (arcLength >= total)
+        {
             return _samplePoints[SampleCount - 1];
+        }
 
         // Binary search in _cumulativeLengths.
         int lo = 0;
@@ -276,9 +296,13 @@ public sealed class SplineIKNode : IRigNode
         {
             int mid = (lo + hi) >> 1;
             if (_cumulativeLengths[mid] < arcLength)
+            {
                 lo = mid;
+            }
             else
+            {
                 hi = mid;
+            }
         }
 
         float segLen = _cumulativeLengths[hi] - _cumulativeLengths[lo];
@@ -292,8 +316,16 @@ public sealed class SplineIKNode : IRigNode
         Vector3 v = new(twist.X, twist.Y, twist.Z);
         float sinHalf = Vector3.Dot(v, twistAxis);
         float angle = 2f * MathF.Atan2(sinHalf, twist.W);
-        if (angle > MathF.PI) angle -= 2f * MathF.PI;
-        if (angle < -MathF.PI) angle += 2f * MathF.PI;
+        if (angle > MathF.PI)
+        {
+            angle -= 2f * MathF.PI;
+        }
+
+        if (angle < -MathF.PI)
+        {
+            angle += 2f * MathF.PI;
+        }
+
         return angle;
     }
 
@@ -303,14 +335,18 @@ public sealed class SplineIKNode : IRigNode
         Vector3 refUp = worldUp.NormalizeSafe(Vector3.UnitZ);
         Vector3 projectedRefUp = refUp.ProjectOnPlane(worldDir);
         if (!projectedRefUp.TryNormalize(out Vector3 desiredUp))
+        {
             return RigTransformMath.NormalizeOrIdentity(baseRot);
+        }
 
         // Choose a local up perpendicular to localFwd.
         Vector3 localUp = MathF.Abs(Vector3.Dot(localFwd, Vector3.UnitZ)) < 0.9f ? Vector3.UnitZ : Vector3.UnitX;
         localUp = localUp.ProjectOnPlane(localFwd).NormalizeSafe(Vector3.UnitX);
         Vector3 currentUp = Vector3.Transform(localUp, baseRot).ProjectOnPlane(worldDir);
         if (!currentUp.TryNormalize(out Vector3 curUpNorm))
+        {
             return RigTransformMath.NormalizeOrIdentity(baseRot);
+        }
 
         Quaternion rollCorrection = QuaternionMathExtensions.FromToRotation(curUpNorm, desiredUp);
         return RigTransformMath.NormalizeOrIdentity(rollCorrection * baseRot);

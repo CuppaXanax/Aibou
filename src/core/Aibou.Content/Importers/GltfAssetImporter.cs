@@ -60,11 +60,15 @@ public sealed class GltfAssetImporter : IAssetImporter
         }
 
         if (bytes.Length < 20)
+        {
             throw new InvalidDataException($"Asset '{uri}' is too small to be a valid GLB file.");
+        }
 
         uint magic = BitConverter.ToUInt32(bytes.Span);
         if (magic != GlbMagic)
+        {
             throw new InvalidDataException($"Asset '{uri}' does not start with GLB magic header.");
+        }
 
         int pos = 12;
         ReadOnlyMemory<byte> jsonBytes = default;
@@ -75,10 +79,20 @@ public sealed class GltfAssetImporter : IAssetImporter
             uint chunkLen = BitConverter.ToUInt32(bytes.Span[pos..]);
             uint chunkType = BitConverter.ToUInt32(bytes.Span[(pos + 4)..]);
             pos += 8;
-            if (pos + chunkLen > bytes.Length) break;
+            if (pos + chunkLen > bytes.Length)
+            {
+                break;
+            }
 
-            if (chunkType == ChunkJson) jsonBytes = bytes.Slice(pos, (int)chunkLen);
-            else if (chunkType == ChunkBin) binBytes = bytes.Slice(pos, (int)chunkLen);
+            if (chunkType == ChunkJson)
+            {
+                jsonBytes = bytes.Slice(pos, (int)chunkLen);
+            }
+            else if (chunkType == ChunkBin)
+            {
+                binBytes = bytes.Slice(pos, (int)chunkLen);
+            }
+
             pos += (int)chunkLen;
         }
 
@@ -207,28 +221,43 @@ public sealed class GltfAssetImporter : IAssetImporter
                 var meshSkins = new Dictionary<int, int>();
                 int headNode = -1;
                 foreach (var joint in nodeToJoint)
+                {
                     if (joint.Value == pkg.Skeleton.HeadBoneIndex)
                     {
                         headNode = joint.Key;
                         break;
                     }
+                }
+
                 foreach (var node in nodes.EnumerateArray())
                 {
                     if (!node.TryGetProperty("mesh", out var meshProp) ||
                         !node.TryGetProperty("skin", out var skinProp))
+                    {
                         continue;
+                    }
+
                     int meshIndex = meshProp.GetInt32();
                     int skinIndex = skinProp.GetInt32();
                     if (!root.TryGetProperty("meshes", out var meshDefs) ||
                         (uint)meshIndex >= (uint)meshDefs.GetArrayLength() ||
                         (uint)skinIndex >= (uint)skinsEl.GetArrayLength())
+                    {
                         continue;
+                    }
+
                     if (meshSkins.TryGetValue(meshIndex, out int previousSkin) && previousSkin != skinIndex)
+                    {
                         throw new InvalidDataException($"Mesh {meshIndex} is referenced by multiple skins with different joint orders.");
+                    }
+
                     meshSkins[meshIndex] = skinIndex;
                     int primitiveStart = 0;
                     for (int i = 0; i < meshIndex; i++)
+                    {
                         primitiveStart += meshDefs[i].GetProperty("primitives").GetArrayLength();
+                    }
+
                     int primitiveCount = meshDefs[meshIndex].GetProperty("primitives").GetArrayLength();
                     for (int i = primitiveStart; i < primitiveStart + primitiveCount; i++)
                     {
@@ -236,11 +265,18 @@ public sealed class GltfAssetImporter : IAssetImporter
                         mesh.HeadBoneIndex = headNode >= 0 &&
                             skinJointBindings.TryGetValue((skinIndex, headNode), out int headBinding)
                             ? headBinding : pkg.Skeleton.HeadBoneIndex;
-                        if (!remappedMeshes.Add(i)) continue;
+                        if (!remappedMeshes.Add(i))
+                        {
+                            continue;
+                        }
+
                         var skinJoints = skinsEl[skinIndex].GetProperty("joints");
                         var localToUnified = new uint[skinJoints.GetArrayLength()];
                         for (int j = 0; j < localToUnified.Length; j++)
+                        {
                             localToUnified[j] = (uint)skinJointBindings[(skinIndex, skinJoints[j].GetInt32())];
+                        }
+
                         for (int v = 0; v < mesh.Vertices.Length; v++)
                         {
                             ref var vertex = ref mesh.Vertices[v];
@@ -255,7 +291,9 @@ public sealed class GltfAssetImporter : IAssetImporter
         }
 
         if (pkg.Skeleton is null && !rotateRoot180Y && pkg.Meshes.Count != 0)
+        {
             ReadRigidScene(root, pkg);
+        }
 
         // 5. Parse Animations (skeletal TRS + morph weights)
         if (root.TryGetProperty("animations", out var animsEl))
@@ -272,24 +310,44 @@ public sealed class GltfAssetImporter : IAssetImporter
     private static void ReadRigidScene(JsonElement root, AibouModelPackage package)
     {
         if (!root.TryGetProperty("scenes", out var scenes) || scenes.GetArrayLength() == 0 ||
-            !root.TryGetProperty("nodes", out var nodes)) return;
+            !root.TryGetProperty("nodes", out var nodes))
+        {
+            return;
+        }
+
         int scene = root.TryGetProperty("scene", out var selected) ? selected.GetInt32() : 0;
-        if ((uint)scene >= (uint)scenes.GetArrayLength()) throw new InvalidDataException("Invalid default scene index.");
-        if (!scenes[scene].TryGetProperty("nodes", out var roots)) return;
+        if ((uint)scene >= (uint)scenes.GetArrayLength())
+        {
+            throw new InvalidDataException("Invalid default scene index.");
+        }
+
+        if (!scenes[scene].TryGetProperty("nodes", out var roots))
+        {
+            return;
+        }
 
         // Each glTF mesh maps to one or more consecutive primitive definitions in the package.
         JsonElement meshes = root.GetProperty("meshes");
         var offsets = new int[meshes.GetArrayLength() + 1];
         for (int i = 0; i < offsets.Length - 1; ++i)
+        {
             offsets[i + 1] = offsets[i] + meshes[i].GetProperty("primitives").GetArrayLength();
+        }
 
         var pending = new Queue<(int Index, int Parent)>();
         var visited = new bool[nodes.GetArrayLength()];
-        foreach (var index in roots.EnumerateArray()) pending.Enqueue((index.GetInt32(), -1));
+        foreach (var index in roots.EnumerateArray())
+        {
+            pending.Enqueue((index.GetInt32(), -1));
+        }
+
         while (pending.TryDequeue(out var entry))
         {
             if ((uint)entry.Index >= (uint)visited.Length || visited[entry.Index])
+            {
                 throw new InvalidDataException($"Missing or repeated rigid node {entry.Index}.");
+            }
+
             visited[entry.Index] = true;
             JsonElement node = nodes[entry.Index];
             string name = node.TryGetProperty("name", out var label) ? label.GetString() ?? string.Empty : $"Node_{entry.Index}";
@@ -298,16 +356,27 @@ public sealed class GltfAssetImporter : IAssetImporter
             {
                 int mesh = reference.GetInt32();
                 if ((uint)mesh >= (uint)meshes.GetArrayLength())
+                {
                     throw new InvalidDataException($"Node '{name}' references missing mesh {mesh}.");
+                }
+
                 first = offsets[mesh];
                 count = offsets[mesh + 1] - first;
             }
             int parent = package.Nodes.Count;
             package.Nodes.Add(new ModelNode(name, entry.Parent, ReadLocalTransform(node, name), first, count));
             if (node.TryGetProperty("children", out var children))
-                foreach (var child in children.EnumerateArray()) pending.Enqueue((child.GetInt32(), parent));
+            {
+                foreach (var child in children.EnumerateArray())
+                {
+                    pending.Enqueue((child.GetInt32(), parent));
+                }
+            }
         }
-        if (!package.Nodes.Exists(static node => node.PrimitiveCount > 0)) package.Nodes.Clear();
+        if (!package.Nodes.Exists(static node => node.PrimitiveCount > 0))
+        {
+            package.Nodes.Clear();
+        }
     }
 
     private static Transform ReadLocalTransform(JsonElement node, string name)
@@ -316,11 +385,20 @@ public sealed class GltfAssetImporter : IAssetImporter
         Quaternion r = Quaternion.Identity;
         Vector3 s = Vector3.One;
         if (node.TryGetProperty("translation", out var te) && te.GetArrayLength() == 3)
+        {
             t = new Vector3(te[0].GetSingle(), te[1].GetSingle(), te[2].GetSingle());
+        }
+
         if (node.TryGetProperty("rotation", out var re) && re.GetArrayLength() == 4)
+        {
             r = new Quaternion(re[0].GetSingle(), re[1].GetSingle(), re[2].GetSingle(), re[3].GetSingle());
+        }
+
         if (node.TryGetProperty("scale", out var se) && se.GetArrayLength() == 3)
+        {
             s = new Vector3(se[0].GetSingle(), se[1].GetSingle(), se[2].GetSingle());
+        }
+
         if (node.TryGetProperty("matrix", out var m) && m.GetArrayLength() == 16)
         {
             Matrix4x4 matrix = new(
@@ -329,7 +407,9 @@ public sealed class GltfAssetImporter : IAssetImporter
                 m[8].GetSingle(), m[9].GetSingle(), m[10].GetSingle(), m[11].GetSingle(),
                 m[12].GetSingle(), m[13].GetSingle(), m[14].GetSingle(), m[15].GetSingle());
             if (!Matrix4x4.Decompose(matrix, out s, out r, out t))
+            {
                 throw new InvalidDataException($"Node '{name}' has a non-decomposable transform.");
+            }
         }
         return new Transform(t, r, s);
     }
@@ -364,8 +444,16 @@ public sealed class GltfAssetImporter : IAssetImporter
             {
                 baseColor = new Vector4(bcf[0].GetSingle(), bcf[1].GetSingle(), bcf[2].GetSingle(), bcf[3].GetSingle());
             }
-            if (pbr.TryGetProperty("metallicFactor", out var mf)) metallic = mf.GetSingle();
-            if (pbr.TryGetProperty("roughnessFactor", out var rf)) roughness = rf.GetSingle();
+            if (pbr.TryGetProperty("metallicFactor", out var mf))
+            {
+                metallic = mf.GetSingle();
+            }
+
+            if (pbr.TryGetProperty("roughnessFactor", out var rf))
+            {
+                roughness = rf.GetSingle();
+            }
+
             if (pbr.TryGetProperty("baseColorTexture", out var bct) &&
                 bct.TryGetProperty("index", out var bctIdx) &&
                 textureIndexToPkgIndex.TryGetValue(bctIdx.GetInt32(), out int resolvedTex))
@@ -375,16 +463,23 @@ public sealed class GltfAssetImporter : IAssetImporter
             if (pbr.TryGetProperty("metallicRoughnessTexture", out var mrt) &&
                 mrt.TryGetProperty("index", out var mrtIdx) &&
                 textureIndexToPkgIndex.TryGetValue(mrtIdx.GetInt32(), out int metalRoughTex))
+            {
                 materialTextures[MaterialParameterNames.MetalRough] = metalRoughTex;
+            }
         }
         if (mat.TryGetProperty("normalTexture", out var nt) &&
             nt.TryGetProperty("index", out var ntIdx) &&
             textureIndexToPkgIndex.TryGetValue(ntIdx.GetInt32(), out int normalTex))
+        {
             materialTextures[MaterialParameterNames.Normal] = normalTex;
+        }
+
         if (mat.TryGetProperty("emissiveTexture", out var et) &&
             et.TryGetProperty("index", out var etIdx) &&
             textureIndexToPkgIndex.TryGetValue(etIdx.GetInt32(), out int emissiveTex))
+        {
             materialTextures[MaterialParameterNames.Emissive] = emissiveTex;
+        }
 
         float normalScale = mat.TryGetProperty("normalTexture", out var normalInfo) &&
             normalInfo.TryGetProperty("scale", out var scale) ? scale.GetSingle() : 1f;
@@ -392,7 +487,9 @@ public sealed class GltfAssetImporter : IAssetImporter
             occlusionInfo.TryGetProperty("strength", out var strength) ? strength.GetSingle() : 1f;
         Vector4 emissiveColor = Vector4.Zero;
         if (mat.TryGetProperty("emissiveFactor", out var emissiveFactor) && emissiveFactor.GetArrayLength() == 3)
+        {
             emissiveColor = new Vector4(emissiveFactor[0].GetSingle(), emissiveFactor[1].GetSingle(), emissiveFactor[2].GetSingle(), 0f);
+        }
 
         MaterialShadingModel shadingModel = MaterialShadingModel.PbrMetallicRoughness;
         Vector4 shadeColor = new(baseColor.X * 0.65f, baseColor.Y * 0.6f, baseColor.Z * 0.72f, 1f);
@@ -406,7 +503,9 @@ public sealed class GltfAssetImporter : IAssetImporter
         if (mat.TryGetProperty("extensions", out var ext) &&
             ext.TryGetProperty("KHR_materials_emissive_strength", out var emissiveExtension) &&
             emissiveExtension.TryGetProperty("emissiveStrength", out var emission))
+        {
             emissiveStrength = emission.GetSingle();
+        }
 
         return new AibouMaterial
         {
@@ -502,11 +601,14 @@ public sealed class GltfAssetImporter : IAssetImporter
                     ? ReadVec3Array(root, tnAcc.GetInt32(), bin)
                     : new Vector3[positions.Length];
                 if (normalizeVrm0)
+                {
                     for (int i = 0; i < positions.Length; i++)
                     {
                         posDeltas[i] = RotateYHalfTurn(posDeltas[i]);
                         normalDeltas[i] = RotateYHalfTurn(normalDeltas[i]);
                     }
+                }
+
                 morphs.Add(new AibouMorphTarget
                 {
                     Name = $"Morph_{mIdx++}",
@@ -540,7 +642,10 @@ public sealed class GltfAssetImporter : IAssetImporter
                 ? ReadMat4Array(root, ibmAcc.GetInt32(), bin)
                 : Enumerable.Repeat(Matrix4x4.Identity, jointsEl.GetArrayLength()).ToArray();
             if (skinBind.Length != jointsEl.GetArrayLength())
+            {
                 throw new InvalidDataException("A skin's inverse bind matrix count must match its joint count.");
+            }
+
             for (int i = 0; i < jointsEl.GetArrayLength(); i++)
             {
                 int nodeIdx = jointsEl[i].GetInt32();
@@ -599,11 +704,18 @@ public sealed class GltfAssetImporter : IAssetImporter
             while (parentOfNode.TryGetValue(node, out int parent) && !nodeToJointIndex.ContainsKey(parent))
             {
                 if (bridge.Count >= nodesEl.GetArrayLength())
+                {
                     throw new InvalidDataException("Skeleton contains a cycle in its joint hierarchy.");
+                }
+
                 bridge.Add(parent);
                 node = parent;
             }
-            if (!parentOfNode.ContainsKey(node)) continue;
+            if (!parentOfNode.ContainsKey(node))
+            {
+                continue;
+            }
+
             foreach (int helper in bridge)
             {
                 nodeToJointIndex.Add(helper, jointNodeIndices.Count);
@@ -657,7 +769,10 @@ public sealed class GltfAssetImporter : IAssetImporter
                 current = joints[current].ParentIndex;
             }
             if (current >= 0 && states[current] == 1)
+            {
                 throw new InvalidDataException("Skeleton contains a cycle in its joint hierarchy.");
+            }
+
             while (path.Count > 0)
             {
                 int oldIndex = path.Pop();
@@ -677,12 +792,22 @@ public sealed class GltfAssetImporter : IAssetImporter
         }
         joints = sorted;
         foreach (int node in nodeToJointIndex.Keys.ToArray())
+        {
             nodeToJointIndex[node] = oldToNew[nodeToJointIndex[node]];
+        }
+
         foreach (var binding in skinJointBindings.Keys.ToArray())
+        {
             skinJointBindings[binding] = oldToNew[skinJointBindings[binding]];
+        }
+
         for (int i = 0; i < joints.Length; i++)
+        {
             if (joints[i].ParentIndex >= i)
+            {
                 throw new InvalidDataException($"Joint {i} has invalid parent index {joints[i].ParentIndex}; parents must precede children.");
+            }
+        }
 
         int headBoneIndex = -1;
         for (int i = 0; i < joints.Length; i++)
@@ -694,7 +819,9 @@ public sealed class GltfAssetImporter : IAssetImporter
             }
             if (headBoneIndex < 0 && (string.Equals(joints[i].Name, "head", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(joints[i].Name, "j_bip_c_head", StringComparison.OrdinalIgnoreCase)))
+            {
                 headBoneIndex = i;
+            }
         }
         return new AibouSkeleton { Name = "Skeleton", Joints = joints, HeadBoneIndex = headBoneIndex };
     }
@@ -704,7 +831,13 @@ public sealed class GltfAssetImporter : IAssetImporter
         ReadOnlySpan<float> a = MemoryMarshal.CreateReadOnlySpan(ref left.M11, 16);
         ReadOnlySpan<float> b = MemoryMarshal.CreateReadOnlySpan(ref right.M11, 16);
         for (int i = 0; i < 16; i++)
-            if (MathF.Abs(a[i] - b[i]) > 1e-4f) return true;
+        {
+            if (MathF.Abs(a[i] - b[i]) > 1e-4f)
+            {
+                return true;
+            }
+        }
+
         return false;
     }
 
@@ -728,7 +861,10 @@ public sealed class GltfAssetImporter : IAssetImporter
             string path = target.GetProperty("path").GetString() ?? "";
 
             float[] times = ReadFloatArray(root, sampler.GetProperty("input").GetInt32(), bin);
-            if (times.Length > 0 && times[^1] > maxDuration) maxDuration = times[^1];
+            if (times.Length > 0 && times[^1] > maxDuration)
+            {
+                maxDuration = times[^1];
+            }
 
             int outAcc = sampler.GetProperty("output").GetInt32();
             if (path == "weights")
@@ -739,7 +875,10 @@ public sealed class GltfAssetImporter : IAssetImporter
                 {
                     var w = new float[times.Length];
                     for (int k = 0; k < times.Length; k++)
+                    {
                         w[k] = allWeights[k * morphCount + m];
+                    }
+
                     morphChannels.Add(new MorphAnimationChannel { MorphTargetIndex = m, Times = times, Weights = w });
                 }
             }
@@ -761,8 +900,13 @@ public sealed class GltfAssetImporter : IAssetImporter
                 {
                     Vector3[] translations = ReadVec3Array(root, outAcc, bin);
                     if (normalizeVrm0)
+                    {
                         for (int i = 0; i < translations.Length; i++)
+                        {
                             translations[i] = RotateYHalfTurn(translations[i]);
+                        }
+                    }
+
                     jointChannels.Add(new JointAnimationChannel { JointIndex = jointIdx, Times = times, Translations = translations });
                 }
                 else if (path == "scale")
@@ -775,7 +919,11 @@ public sealed class GltfAssetImporter : IAssetImporter
                     var added = new HashSet<int> { jointIdx };
                     foreach (var binding in skinJointBindings)
                     {
-                        if (binding.Key.Node != nodeIdx || !added.Add(binding.Value)) continue;
+                        if (binding.Key.Node != nodeIdx || !added.Add(binding.Value))
+                        {
+                            continue;
+                        }
+
                         jointChannels.Add(new JointAnimationChannel
                         {
                             JointIndex = binding.Value,
@@ -835,18 +983,34 @@ public sealed class GltfAssetImporter : IAssetImporter
     private static float[] ReadFloatArray(JsonElement root, int accIdx, ReadOnlySpan<byte> bin)
     {
         var slice = GetAccessorSlice(root, accIdx, bin, out int count, out _, out int stride);
-        if (stride == 0 || stride == 4) return MemoryMarshal.Cast<byte, float>(slice)[..count].ToArray();
+        if (stride == 0 || stride == 4)
+        {
+            return MemoryMarshal.Cast<byte, float>(slice)[..count].ToArray();
+        }
+
         var res = new float[count];
-        for (int i = 0; i < count; i++) res[i] = MemoryMarshal.Read<float>(slice.Slice(i * stride, 4));
+        for (int i = 0; i < count; i++)
+        {
+            res[i] = MemoryMarshal.Read<float>(slice.Slice(i * stride, 4));
+        }
+
         return res;
     }
 
     private static Vector2[] ReadVec2Array(JsonElement root, int accIdx, ReadOnlySpan<byte> bin)
     {
         var slice = GetAccessorSlice(root, accIdx, bin, out int count, out _, out int stride);
-        if (stride == 0 || stride == 8) return MemoryMarshal.Cast<byte, Vector2>(slice)[..count].ToArray();
+        if (stride == 0 || stride == 8)
+        {
+            return MemoryMarshal.Cast<byte, Vector2>(slice)[..count].ToArray();
+        }
+
         var res = new Vector2[count];
-        for (int i = 0; i < count; i++) res[i] = MemoryMarshal.Read<Vector2>(slice.Slice(i * stride, 8));
+        for (int i = 0; i < count; i++)
+        {
+            res[i] = MemoryMarshal.Read<Vector2>(slice.Slice(i * stride, 8));
+        }
+
         return res;
     }
 
@@ -865,7 +1029,10 @@ public sealed class GltfAssetImporter : IAssetImporter
         else
         {
             res = new Vector3[count];
-            for (int i = 0; i < count; i++) res[i] = MemoryMarshal.Read<Vector3>(slice.Slice(i * stride, 12));
+            for (int i = 0; i < count; i++)
+            {
+                res[i] = MemoryMarshal.Read<Vector3>(slice.Slice(i * stride, 12));
+            }
         }
 
         // Apply glTF sparse accessor overrides (common for VRM 1.0 facial morph targets)
@@ -897,7 +1064,9 @@ public sealed class GltfAssetImporter : IAssetImporter
                     _ => (int)MemoryMarshal.Read<uint>(idxBytes.Slice(i * 4, 4))
                 };
                 if ((uint)targetIndex < (uint)res.Length)
+                {
                     res[targetIndex] = vals[i];
+                }
             }
         }
         return res;
@@ -906,9 +1075,17 @@ public sealed class GltfAssetImporter : IAssetImporter
     private static Vector4[] ReadVec4Array(JsonElement root, int accIdx, ReadOnlySpan<byte> bin)
     {
         var slice = GetAccessorSlice(root, accIdx, bin, out int count, out _, out int stride);
-        if (stride == 0 || stride == 16) return MemoryMarshal.Cast<byte, Vector4>(slice)[..count].ToArray();
+        if (stride == 0 || stride == 16)
+        {
+            return MemoryMarshal.Cast<byte, Vector4>(slice)[..count].ToArray();
+        }
+
         var res = new Vector4[count];
-        for (int i = 0; i < count; i++) res[i] = MemoryMarshal.Read<Vector4>(slice.Slice(i * stride, 16));
+        for (int i = 0; i < count; i++)
+        {
+            res[i] = MemoryMarshal.Read<Vector4>(slice.Slice(i * stride, 16));
+        }
+
         return res;
     }
 
@@ -917,9 +1094,17 @@ public sealed class GltfAssetImporter : IAssetImporter
         var slice = GetAccessorSlice(root, accIdx, bin, out int count, out int compType, out int stride);
         if (compType == 5126) // FLOAT
         {
-            if (stride == 0 || stride == 8) return MemoryMarshal.Cast<byte, Vector2>(slice)[..count].ToArray();
+            if (stride == 0 || stride == 8)
+            {
+                return MemoryMarshal.Cast<byte, Vector2>(slice)[..count].ToArray();
+            }
+
             var res = new Vector2[count];
-            for (int i = 0; i < count; i++) res[i] = MemoryMarshal.Read<Vector2>(slice.Slice(i * stride, 8));
+            for (int i = 0; i < count; i++)
+            {
+                res[i] = MemoryMarshal.Read<Vector2>(slice.Slice(i * stride, 8));
+            }
+
             return res;
         }
 
@@ -1022,9 +1207,17 @@ public sealed class GltfAssetImporter : IAssetImporter
     private static Matrix4x4[] ReadMat4Array(JsonElement root, int accIdx, ReadOnlySpan<byte> bin)
     {
         var slice = GetAccessorSlice(root, accIdx, bin, out int count, out _, out int stride);
-        if (stride == 0 || stride == 64) return MemoryMarshal.Cast<byte, Matrix4x4>(slice)[..count].ToArray();
+        if (stride == 0 || stride == 64)
+        {
+            return MemoryMarshal.Cast<byte, Matrix4x4>(slice)[..count].ToArray();
+        }
+
         var res = new Matrix4x4[count];
-        for (int i = 0; i < count; i++) res[i] = MemoryMarshal.Read<Matrix4x4>(slice.Slice(i * stride, 64));
+        for (int i = 0; i < count; i++)
+        {
+            res[i] = MemoryMarshal.Read<Matrix4x4>(slice.Slice(i * stride, 64));
+        }
+
         return res;
     }
 
@@ -1063,17 +1256,28 @@ public sealed class GltfAssetImporter : IAssetImporter
     {
         var slice = GetAccessorSlice(root, accIdx, bin, out int count, out int compType, out _);
         if (compType == 5125) // UNSIGNED_INT
+        {
             return MemoryMarshal.Cast<byte, uint>(slice)[..count].ToArray();
+        }
+
         if (compType == 5121) // UNSIGNED_BYTE
         {
             var r = new uint[count];
-            for (int i = 0; i < count; i++) r[i] = slice[i];
+            for (int i = 0; i < count; i++)
+            {
+                r[i] = slice[i];
+            }
+
             return r;
         }
 
         var shorts = MemoryMarshal.Cast<byte, ushort>(slice);
         var result = new uint[count];
-        for (int i = 0; i < count; i++) result[i] = shorts[i];
+        for (int i = 0; i < count; i++)
+        {
+            result[i] = shorts[i];
+        }
+
         return result;
     }
 
@@ -1087,7 +1291,11 @@ public sealed class GltfAssetImporter : IAssetImporter
     private static uint[] CreateSequentialIndices(int count)
     {
         var idx = new uint[count];
-        for (int i = 0; i < count; i++) idx[i] = (uint)i;
+        for (int i = 0; i < count; i++)
+        {
+            idx[i] = (uint)i;
+        }
+
         return idx;
     }
 }

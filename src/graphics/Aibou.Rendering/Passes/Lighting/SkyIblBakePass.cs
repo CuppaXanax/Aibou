@@ -76,19 +76,33 @@ internal sealed class SkyIblBakePass : IRenderPass, IManagedPipelinePass
             PixelEntryPoint = "IblBakePS",
             DebugName = "IblBakePSO"
         });
-        if (old_iblBakePipeline.IsValid) device.DestroyPipeline(old_iblBakePipeline);
+        if (old_iblBakePipeline.IsValid)
+        {
+            device.DestroyPipeline(old_iblBakePipeline);
+        }
     }
 
     public void Dispose()
     {
-        if (_pipelineDevice is not { } device) return;
-        if (_iblBakePipeline.IsValid) device.DestroyPipeline(_iblBakePipeline);
+        if (_pipelineDevice is not { } device)
+        {
+            return;
+        }
+
+        if (_iblBakePipeline.IsValid)
+        {
+            device.DestroyPipeline(_iblBakePipeline);
+        }
+
         _pipelineDevice = null;
     }
 
     internal void ExecuteIblBake(RenderGraphContext ctx, RhiTextureHandle iblAtlas)
     {
-        if (!ctx.Renderer.LightingBuilder.IblDirty) return;
+        if (!ctx.Renderer.LightingBuilder.IblDirty)
+        {
+            return;
+        }
 
         var cmd = ctx.CommandList;
         _mrtScratch[0] = iblAtlas;

@@ -1,6 +1,6 @@
+using System.Globalization;
 using Aibou.Core.Hosting;
 using Aibou.Core.Time;
-using System.Globalization;
 
 namespace Aibou.GameApplication;
 
@@ -39,7 +39,10 @@ public sealed class GameApplicationBuilder
         ArgumentNullException.ThrowIfNull(configure);
         EnsureConfigurationNotFrozen();
         if (!Enum.IsDefined(layer))
+        {
             throw new ArgumentOutOfRangeException(nameof(layer));
+        }
+
         _layers[(int)layer].Add(configure);
         return this;
     }
@@ -57,18 +60,34 @@ public sealed class GameApplicationBuilder
         return AddConfigurationLayer(layer, options =>
         {
             foreach (var pair in values)
-                if (pair.Value is not null) Apply(options, pair.Key, pair.Value);
+            {
+                if (pair.Value is not null)
+                {
+                    Apply(options, pair.Key, pair.Value);
+                }
+            }
         });
     }
 
     private static void Apply(GameApplicationConfiguration options, string key, string value)
     {
-        if (key.StartsWith("Aibou:", StringComparison.OrdinalIgnoreCase)) key = key[6..];
-        if (key.Equals("Name", StringComparison.OrdinalIgnoreCase)) options.Name = value;
+        if (key.StartsWith("Aibou:", StringComparison.OrdinalIgnoreCase))
+        {
+            key = key[6..];
+        }
+
+        if (key.Equals("Name", StringComparison.OrdinalIgnoreCase))
+        {
+            options.Name = value;
+        }
         else if (key.Equals("FixedDeltaTimeSeconds", StringComparison.OrdinalIgnoreCase))
+        {
             options.FixedDeltaTimeSeconds = double.Parse(value, NumberStyles.Float, CultureInfo.InvariantCulture);
+        }
         else if (key.Equals("MaxDeltaTimeSeconds", StringComparison.OrdinalIgnoreCase))
+        {
             options.MaxDeltaTimeSeconds = double.Parse(value, NumberStyles.Float, CultureInfo.InvariantCulture);
+        }
     }
 
     /// <summary>Configures the application layer.</summary>
@@ -91,17 +110,32 @@ public sealed class GameApplicationBuilder
     public GameApplicationConfiguration GetConfigurationSnapshot()
     {
         if (_configurationSnapshot is not null)
+        {
             return _configurationSnapshot.Clone();
+        }
 
         var configuration = new GameApplicationConfiguration();
         foreach (List<Action<GameApplicationConfiguration>> layer in _layers)
+        {
             foreach (Action<GameApplicationConfiguration> configure in layer)
+            {
                 configure(configuration);
+            }
+        }
+
         foreach (string arg in Args)
         {
-            if (!arg.StartsWith("--Aibou:", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!arg.StartsWith("--Aibou:", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
             int separator = arg.IndexOf('=', StringComparison.Ordinal);
-            if (separator < 0) throw new FormatException("Expected --Aibou:Key=value.");
+            if (separator < 0)
+            {
+                throw new FormatException("Expected --Aibou:Key=value.");
+            }
+
             Apply(configuration, arg[8..separator], arg[(separator + 1)..]);
         }
         _configurationSnapshot = configuration.Clone();
@@ -132,6 +166,8 @@ public sealed class GameApplicationBuilder
     private void EnsureConfigurationNotFrozen()
     {
         if (_configurationSnapshot is not null)
+        {
             throw new InvalidOperationException("Configuration layers cannot be added after the effective snapshot is created.");
+        }
     }
 }

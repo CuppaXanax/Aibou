@@ -4,9 +4,9 @@ using System.Runtime.InteropServices;
 using Aibou.Core.Math;
 using TerraFX.Interop.DirectX;
 using TerraFX.Interop.Windows;
-using static TerraFX.Interop.DirectX.D3D12_RESOURCE_BARRIER_TYPE;
-using static TerraFX.Interop.DirectX.D3D12_RESOURCE_BARRIER_FLAGS;
 using static TerraFX.Interop.DirectX.D3D12_CLEAR_FLAGS;
+using static TerraFX.Interop.DirectX.D3D12_RESOURCE_BARRIER_FLAGS;
+using static TerraFX.Interop.DirectX.D3D12_RESOURCE_BARRIER_TYPE;
 
 namespace Aibou.Rhi.D3D12;
 
@@ -126,7 +126,11 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
 
     public void Close()
     {
-        if (!IsOpen) return;
+        if (!IsOpen)
+        {
+            return;
+        }
+
         int hr = Native->Close();
         Marshal.ThrowExceptionForHR(hr);
         IsOpen = false;
@@ -134,7 +138,11 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
 
     public void ResourceBarrier(ReadOnlySpan<RhiResourceBarrier> barriers)
     {
-        if (barriers.IsEmpty) return;
+        if (barriers.IsEmpty)
+        {
+            return;
+        }
+
         int count = barriers.Length;
         D3D12_RESOURCE_BARRIER* nativeBarriers = stackalloc D3D12_RESOURCE_BARRIER[count];
         int valid = 0;
@@ -146,7 +154,10 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
                 ? _device.GetTextureResource(b.Texture)
                 : _device.GetBufferResource(b.Buffer);
 
-            if (res == null) continue;
+            if (res == null)
+            {
+                continue;
+            }
 
             if (b.Before == b.After)
             {
@@ -251,7 +262,11 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
 
     public void SetPipeline(RhiPipelineHandle pipeline)
     {
-        if (pipeline == _boundPipeline) return;
+        if (pipeline == _boundPipeline)
+        {
+            return;
+        }
+
         _boundPipeline = pipeline;
 
         var entry = _device.GetPipeline(pipeline);
@@ -294,13 +309,21 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
 
     public void SetRootConstants(uint rootSlot, ReadOnlySpan<uint> values)
     {
-        if (values.IsEmpty) return;
+        if (values.IsEmpty)
+        {
+            return;
+        }
+
         fixed (uint* ptr = values)
         {
             if (_boundKind == RhiPipelineKind.Compute || QueueType == RhiQueueType.Compute)
+            {
                 Native->SetComputeRoot32BitConstants(rootSlot, (uint)values.Length, ptr, 0);
+            }
             else
+            {
                 Native->SetGraphicsRoot32BitConstants(rootSlot, (uint)values.Length, ptr, 0);
+            }
         }
     }
 
@@ -308,27 +331,39 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
     {
         ulong gpuAddr = _device.GetBufferGpuAddress(buffer) + offsetBytes;
         if (_boundKind == RhiPipelineKind.Compute || QueueType == RhiQueueType.Compute)
+        {
             Native->SetComputeRootConstantBufferView(rootSlot, gpuAddr);
+        }
         else
+        {
             Native->SetGraphicsRootConstantBufferView(rootSlot, gpuAddr);
+        }
     }
 
     public void SetShaderResourceBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0)
     {
         ulong gpuAddr = _device.GetBufferGpuAddress(buffer) + offsetBytes;
         if (_boundKind == RhiPipelineKind.Compute || QueueType == RhiQueueType.Compute)
+        {
             Native->SetComputeRootShaderResourceView(rootSlot, gpuAddr);
+        }
         else
+        {
             Native->SetGraphicsRootShaderResourceView(rootSlot, gpuAddr);
+        }
     }
 
     public void SetUnorderedAccessBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0)
     {
         ulong gpuAddr = _device.GetBufferGpuAddress(buffer) + offsetBytes;
         if (_boundKind == RhiPipelineKind.Compute || QueueType == RhiQueueType.Compute)
+        {
             Native->SetComputeRootUnorderedAccessView(rootSlot, gpuAddr);
+        }
         else
+        {
             Native->SetGraphicsRootUnorderedAccessView(rootSlot, gpuAddr);
+        }
     }
 
     public void SetTexture(uint slot, RhiTextureHandle texture)
@@ -339,7 +374,10 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
     public void SetVertexBuffer(uint slot, RhiBufferHandle buffer, uint strideBytes, uint offsetBytes = 0)
     {
         if (slot == _boundVbSlot && buffer == _boundVb && offsetBytes == _boundVbOffset && strideBytes == _boundVbStride)
+        {
             return;
+        }
+
         _boundVbSlot = slot;
         _boundVb = buffer;
         _boundVbOffset = offsetBytes;
@@ -358,7 +396,10 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
     public void SetIndexBuffer(RhiBufferHandle buffer, RhiFormat format = RhiFormat.R32_UInt, uint offsetBytes = 0)
     {
         if (buffer == _boundIb && format == _boundIbFormat && offsetBytes == _boundIbOffset)
+        {
             return;
+        }
+
         _boundIb = buffer;
         _boundIbFormat = format;
         _boundIbOffset = offsetBytes;
@@ -429,7 +470,10 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
 
     public void CopyTextureRegion(RhiTextureHandle dst, uint dstX, uint dstY, RhiTextureHandle src, uint srcX, uint srcY, uint width, uint height)
     {
-        if (width == 0 || height == 0) return;
+        if (width == 0 || height == 0)
+        {
+            return;
+        }
 
         var dstLoc = new D3D12_TEXTURE_COPY_LOCATION
         {

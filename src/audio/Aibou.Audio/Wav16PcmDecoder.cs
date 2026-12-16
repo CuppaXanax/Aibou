@@ -18,7 +18,9 @@ public static class Wav16PcmDecoder
     public static Wav16PcmData Decode(ReadOnlySpan<byte> wavBytes)
     {
         if (wavBytes.Length < 44)
+        {
             throw new InvalidDataException("WAV buffer is too short to contain a valid RIFF/WAVE header.");
+        }
 
         if (BinaryPrimitives.ReadUInt32LittleEndian(wavBytes[0..4]) != RiffTag ||
             BinaryPrimitives.ReadUInt32LittleEndian(wavBytes[8..12]) != WaveTag)
@@ -39,12 +41,16 @@ public static class Wav16PcmDecoder
             offset += 8;
 
             if (chunkSize > (uint)(wavBytes.Length - offset))
+            {
                 throw new InvalidDataException("WAV chunk length exceeds buffer bounds.");
+            }
 
             if (chunkId == FmtTag)
             {
                 if (chunkSize < 16)
+                {
                     throw new InvalidDataException("WAV fmt chunk is smaller than 16 bytes.");
+                }
 
                 ushort audioFormat = BinaryPrimitives.ReadUInt16LittleEndian(wavBytes.Slice(offset, 2));
                 ushort numChannels = BinaryPrimitives.ReadUInt16LittleEndian(wavBytes.Slice(offset + 2, 2));
@@ -52,13 +58,24 @@ public static class Wav16PcmDecoder
                 ushort bitsPerSample = BinaryPrimitives.ReadUInt16LittleEndian(wavBytes.Slice(offset + 14, 2));
 
                 if (audioFormat != 1)
+                {
                     throw new NotSupportedException($"Unsupported WAV audio format {audioFormat}. Only uncompressed PCM (1) is supported.");
+                }
+
                 if (bitsPerSample != 16)
+                {
                     throw new NotSupportedException($"Unsupported WAV bit depth {bitsPerSample}. Only 16-bit PCM is supported.");
+                }
+
                 if (numChannels is < 1 or > 2)
+                {
                     throw new NotSupportedException($"Unsupported WAV channel count {numChannels}. Only mono (1) and stereo (2) are supported.");
+                }
+
                 if (rate == 0)
+                {
                     throw new InvalidDataException("WAV sample rate must be greater than zero.");
+                }
 
                 channels = numChannels;
                 sampleRate = (int)rate;
@@ -79,9 +96,14 @@ public static class Wav16PcmDecoder
         }
 
         if (!foundFmt)
+        {
             throw new InvalidDataException("WAV stream is missing a 'fmt ' chunk.");
+        }
+
         if (pcmBytes is null)
+        {
             throw new InvalidDataException("WAV stream is missing a 'data' chunk.");
+        }
 
         int blockAlign = channels * 2;
         if (pcmBytes.Length % blockAlign != 0)

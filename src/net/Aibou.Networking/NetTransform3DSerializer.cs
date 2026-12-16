@@ -120,8 +120,16 @@ public sealed class NetTransform3DSerializer : INetComponentSerializer<NetTransf
     {
         float clamped = float.IsFinite(value) ? System.Math.Clamp(value, min, max) : min;
         double scaled = System.Math.Round(((double)clamped - min) * invRange);
-        if (scaled <= 0.0) return min;
-        if (scaled >= maxInt) return max;
+        if (scaled <= 0.0)
+        {
+            return min;
+        }
+
+        if (scaled >= maxInt)
+        {
+            return max;
+        }
+
         return (float)(min + scaled * step);
     }
 
@@ -151,9 +159,20 @@ public sealed class NetTransform3DSerializer : INetComponentSerializer<NetTransf
 
         int largest = 0;
         float maxAbs = ax;
-        if (ay > maxAbs) { largest = 1; maxAbs = ay; }
-        if (az > maxAbs) { largest = 2; maxAbs = az; }
-        if (aw > maxAbs) { largest = 3; }
+        if (ay > maxAbs)
+        {
+            largest = 1;
+            maxAbs = ay;
+        }
+        if (az > maxAbs)
+        {
+            largest = 2;
+            maxAbs = az;
+        }
+        if (aw > maxAbs)
+        {
+            largest = 3;
+        }
 
         float sign = largest switch
         {
@@ -166,10 +185,26 @@ public sealed class NetTransform3DSerializer : INetComponentSerializer<NetTransf
         float c0, c1, c2;
         switch (largest)
         {
-            case 0: c0 = q.Y * sign; c1 = q.Z * sign; c2 = q.W * sign; break;
-            case 1: c0 = q.X * sign; c1 = q.Z * sign; c2 = q.W * sign; break;
-            case 2: c0 = q.X * sign; c1 = q.Y * sign; c2 = q.W * sign; break;
-            default: c0 = q.X * sign; c1 = q.Y * sign; c2 = q.Z * sign; break;
+            case 0:
+                c0 = q.Y * sign;
+                c1 = q.Z * sign;
+                c2 = q.W * sign;
+                break;
+            case 1:
+                c0 = q.X * sign;
+                c1 = q.Z * sign;
+                c2 = q.W * sign;
+                break;
+            case 2:
+                c0 = q.X * sign;
+                c1 = q.Y * sign;
+                c2 = q.W * sign;
+                break;
+            default:
+                c0 = q.X * sign;
+                c1 = q.Y * sign;
+                c2 = q.Z * sign;
+                break;
         }
 
         float d0 = QuantizeRotComponent(c0, out ulong q0);
@@ -184,10 +219,28 @@ public sealed class NetTransform3DSerializer : INetComponentSerializer<NetTransf
             dLargest = sumSq < 1.0f ? MathF.Sqrt(1.0f - sumSq) : 0.0f;
 
             bool nudged = false;
-            if (MathF.Abs(d0) >= dLargest) { q0 = q0 >= center ? q0 - 1 : q0 + 1; d0 = (float)(-InvSqrt2 + q0 * _rotStep); nudged = true; }
-            if (MathF.Abs(d1) >= dLargest) { q1 = q1 >= center ? q1 - 1 : q1 + 1; d1 = (float)(-InvSqrt2 + q1 * _rotStep); nudged = true; }
-            if (MathF.Abs(d2) >= dLargest) { q2 = q2 >= center ? q2 - 1 : q2 + 1; d2 = (float)(-InvSqrt2 + q2 * _rotStep); nudged = true; }
-            if (!nudged) break;
+            if (MathF.Abs(d0) >= dLargest)
+            {
+                q0 = q0 >= center ? q0 - 1 : q0 + 1;
+                d0 = (float)(-InvSqrt2 + q0 * _rotStep);
+                nudged = true;
+            }
+            if (MathF.Abs(d1) >= dLargest)
+            {
+                q1 = q1 >= center ? q1 - 1 : q1 + 1;
+                d1 = (float)(-InvSqrt2 + q1 * _rotStep);
+                nudged = true;
+            }
+            if (MathF.Abs(d2) >= dLargest)
+            {
+                q2 = q2 >= center ? q2 - 1 : q2 + 1;
+                d2 = (float)(-InvSqrt2 + q2 * _rotStep);
+                nudged = true;
+            }
+            if (!nudged)
+            {
+                break;
+            }
         }
 
         Quaternion result = largest switch
@@ -212,8 +265,16 @@ public sealed class NetTransform3DSerializer : INetComponentSerializer<NetTransf
     {
         float clamped = float.IsFinite(value) ? System.Math.Clamp(value, -InvSqrt2, InvSqrt2) : -InvSqrt2;
         double scaled = System.Math.Round(((double)clamped + InvSqrt2) * _rotInvRange);
-        if (scaled <= 0.0) { code = 0UL; return -InvSqrt2; }
-        if (scaled >= _rotMaxInteger) { code = (ulong)_rotMaxInteger; return InvSqrt2; }
+        if (scaled <= 0.0)
+        {
+            code = 0UL;
+            return -InvSqrt2;
+        }
+        if (scaled >= _rotMaxInteger)
+        {
+            code = (ulong)_rotMaxInteger;
+            return InvSqrt2;
+        }
         code = (ulong)scaled;
         return (float)(-InvSqrt2 + code * _rotStep);
     }

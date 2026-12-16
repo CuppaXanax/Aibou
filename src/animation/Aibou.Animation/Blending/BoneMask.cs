@@ -32,7 +32,9 @@ public sealed class BoneMask
     public float GetWeight(int jointIndex)
     {
         if ((uint)jointIndex >= (uint)_weights.Length)
+        {
             return 1f;
+        }
 
         return _weights[jointIndex];
     }
@@ -43,7 +45,9 @@ public sealed class BoneMask
     public void SetWeight(int jointIndex, float weight)
     {
         if ((uint)jointIndex >= (uint)_weights.Length)
+        {
             return;
+        }
 
         _weights[jointIndex] = System.Math.Clamp(weight, 0f, 1f);
     }
@@ -68,7 +72,9 @@ public sealed class BoneMask
         SkeletonJoint[] joints = skeleton.Joints;
         int count = System.Math.Min(_weights.Length, joints.Length);
         if ((uint)rootJoint >= (uint)count)
+        {
             return;
+        }
 
         float clamped = System.Math.Clamp(weight, 0f, 1f);
         _weights[rootJoint] = clamped;
@@ -76,7 +82,9 @@ public sealed class BoneMask
         for (int i = 0; i < count; i++)
         {
             if (i == rootJoint)
+            {
                 continue;
+            }
 
             int cursor = joints[i].ParentIndex;
             int guard = 0;

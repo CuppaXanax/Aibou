@@ -133,10 +133,26 @@ public readonly struct Expr<T> : IEquatable<Expr<T>>
 
     internal static Vector4 ToVector4(T value)
     {
-        if (typeof(T) == typeof(float)) return new Vector4(Unsafe.As<T, float>(ref value), 0f, 0f, 0f);
-        if (typeof(T) == typeof(Vector2)) { Vector2 v = Unsafe.As<T, Vector2>(ref value); return new Vector4(v.X, v.Y, 0f, 0f); }
-        if (typeof(T) == typeof(Vector3)) return new Vector4(Unsafe.As<T, Vector3>(ref value), 0f);
-        if (typeof(T) == typeof(Vector4)) return Unsafe.As<T, Vector4>(ref value);
+        if (typeof(T) == typeof(float))
+        {
+            return new Vector4(Unsafe.As<T, float>(ref value), 0f, 0f, 0f);
+        }
+
+        if (typeof(T) == typeof(Vector2))
+        {
+            Vector2 v = Unsafe.As<T, Vector2>(ref value);
+            return new Vector4(v.X, v.Y, 0f, 0f);
+        }
+        if (typeof(T) == typeof(Vector3))
+        {
+            return new Vector4(Unsafe.As<T, Vector3>(ref value), 0f);
+        }
+
+        if (typeof(T) == typeof(Vector4))
+        {
+            return Unsafe.As<T, Vector4>(ref value);
+        }
+
         throw new NotSupportedException($"Literals of type '{typeof(T).Name}' are not supported in shader graphs.");
     }
 }

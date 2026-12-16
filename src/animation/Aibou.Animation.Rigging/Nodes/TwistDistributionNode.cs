@@ -37,9 +37,14 @@ public sealed class TwistDistributionNode : IRigNode
         ReadOnlySpan<float> twistWeights)
     {
         if (string.IsNullOrWhiteSpace(name))
+        {
             throw new ArgumentException("Node name must not be empty.", nameof(name));
+        }
+
         if (twistBoneIndices.IsEmpty)
+        {
             throw new ArgumentException("TwistDistributionNode requires at least one twist bone.", nameof(twistBoneIndices));
+        }
 
         Name = name;
         DriverBoneIndex = driverBoneIndex;
@@ -76,7 +81,9 @@ public sealed class TwistDistributionNode : IRigNode
         int boneCount = hierarchy.BoneCount;
         float weight = System.Math.Clamp(Weight, 0f, 1f);
         if ((uint)DriverBoneIndex >= (uint)boneCount || weight <= 0f || !float.IsFinite(weight))
+        {
             return;
+        }
 
         Transform driverRest = hierarchy.GetBoneInitialLocalTransform(DriverBoneIndex);
         Transform driverLocal = hierarchy.GetBoneLocalTransform(DriverBoneIndex);
@@ -91,14 +98,23 @@ public sealed class TwistDistributionNode : IRigNode
         Vector3 v = new(twist.X, twist.Y, twist.Z);
         float sinHalf = Vector3.Dot(v, axis);
         float twistAngle = 2f * MathF.Atan2(sinHalf, twist.W);
-        if (twistAngle > MathF.PI) twistAngle -= 2f * MathF.PI;
-        if (twistAngle < -MathF.PI) twistAngle += 2f * MathF.PI;
+        if (twistAngle > MathF.PI)
+        {
+            twistAngle -= 2f * MathF.PI;
+        }
+
+        if (twistAngle < -MathF.PI)
+        {
+            twistAngle += 2f * MathF.PI;
+        }
 
         for (int i = 0; i < _twistBoneIndices.Length; i++)
         {
             int twistBone = _twistBoneIndices[i];
             if ((uint)twistBone >= (uint)boneCount)
+            {
                 continue;
+            }
 
             float fraction = _twistWeights[i] * weight;
             Quaternion partialTwist = Quaternion.CreateFromAxisAngle(axis, twistAngle * fraction);

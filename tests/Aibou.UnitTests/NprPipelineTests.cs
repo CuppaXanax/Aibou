@@ -56,7 +56,10 @@ public sealed class NprPipelineTests
     {
         var targets = new AibouMorphTarget[11];
         for (int i = 0; i < targets.Length; i++)
+        {
             targets[i] = new AibouMorphTarget { PositionDeltas = [new Vector3(i + 1, 0, 0)] };
+        }
+
         var mesh = new AibouMesh { Vertices = [new AibouVertex()], MorphTargets = targets };
         Vector4[] packed = MorphDeltaBufferBuilder.Pack(mesh);
         Assert.Equal(22, packed.Length);
@@ -69,7 +72,10 @@ public sealed class NprPipelineTests
         var current = new float[12];
         var previous = new float[12];
         for (int i = 1; i < 10; i++)
+        {
             current[i] = i * 0.01f;
+        }
+
         current[10] = 0.8f;
         previous[11] = -0.9f;
         var block = new ObjectDataBlock();

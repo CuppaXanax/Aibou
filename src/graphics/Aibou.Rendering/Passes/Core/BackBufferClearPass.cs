@@ -38,7 +38,11 @@ public sealed class BackBufferClearPass : IRenderPass
     public void Execute(RenderGraphContext context)
     {
         RhiTextureHandle backBuffer = context.GetTexture(_backBuffer);
-        if (!backBuffer.IsValid) return;
+        if (!backBuffer.IsValid)
+        {
+            return;
+        }
+
         context.CommandList.ClearRenderTarget(backBuffer, _clearColor);
     }
 }

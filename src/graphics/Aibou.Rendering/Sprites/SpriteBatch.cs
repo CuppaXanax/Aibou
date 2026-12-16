@@ -234,7 +234,10 @@ public sealed class SpriteBatch
         float depth = 0f)
     {
         EnsureInBegin();
-        if (text.IsEmpty || scale <= 0f) return;
+        if (text.IsEmpty || scale <= 0f)
+        {
+            return;
+        }
 
         float advance = BitmapFont8x8.GlyphSize * scale;
         float lineHeight = (BitmapFont8x8.GlyphSize + 2) * scale;
@@ -244,7 +247,11 @@ public sealed class SpriteBatch
         for (int i = 0; i < text.Length; i++)
         {
             char c = text[i];
-            if (c == '\r') continue;
+            if (c == '\r')
+            {
+                continue;
+            }
+
             if (c == '\n')
             {
                 cursorX = position.X;
@@ -283,7 +290,10 @@ public sealed class SpriteBatch
 
         _inBeginEnd = false;
         int count = _commandCount - _currentGroupStart;
-        if (count <= 0) return;
+        if (count <= 0)
+        {
+            return;
+        }
 
         if (_groupCount < MaxFlushGroups)
         {
@@ -427,7 +437,10 @@ public sealed class SpriteBatch
         {
             SpriteFlushGroup group = _groups[g];
             int count = group.CommandCount;
-            if (count <= 0) continue;
+            if (count <= 0)
+            {
+                continue;
+            }
 
             RhiPipelineHandle pso = targetFormat.HasValue
                 ? batcher.GetOrCreatePipeline(targetFormat.Value, RhiBlendDesc.FromMode(ToRhiBlendMode(group.Blend)))
@@ -473,10 +486,15 @@ public sealed class SpriteBatch
             {
                 SpriteBatchSegment seg = _segments[s];
                 if (seg.IntegerIndices)
+                {
                     cmd.SetPipeline(batcher.GetOrCreatePipeline(targetFormat ?? batcher.TargetFormat,
                         RhiBlendDesc.FromMode(ToRhiBlendMode(group.Blend)), true));
+                }
                 else if (s > 0 && _segments[s - 1].IntegerIndices)
+                {
                     cmd.SetPipeline(pso);
+                }
+
                 batcher.DrawSegment(cmd, seg.Texture, seg.PaletteTexture, seg.IntegerIndices,
                     invWBits, invHBits, samplerMode, seg.StartQuad, seg.QuadCount,
                     seg.PaletteRow, seg.PaletteIndexOffset, seg.Index0Transparent,

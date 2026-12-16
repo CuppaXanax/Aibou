@@ -1,7 +1,7 @@
+using System.Text.Json;
 using Aibou.Content.Assets;
 using Aibou.Content.Importers;
 using Aibou.Content.Materials;
-using System.Text.Json;
 using StbImageSharp;
 
 namespace Aibou.Content;
@@ -57,7 +57,10 @@ internal static class ContentAssetDecoder
     internal static MemoryStream CreateReadOnlyMemoryStream(ReadOnlyMemory<byte> data)
     {
         if (System.Runtime.InteropServices.MemoryMarshal.TryGetArray(data, out ArraySegment<byte> segment) && segment.Array is not null)
+        {
             return new MemoryStream(segment.Array, segment.Offset, segment.Count, writable: false);
+        }
+
         return new MemoryStream(data.ToArray(), writable: false);
     }
 }

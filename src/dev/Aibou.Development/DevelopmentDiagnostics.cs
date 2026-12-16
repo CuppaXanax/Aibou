@@ -28,11 +28,15 @@ internal static class DevelopmentDiagnostics
         bool recordDuration = ChangeDurationMs.Enabled;
         Activity? activity = ActivitySource.StartActivity("Aibou.Development.HotReload");
         if (!recordChanges && !recordDuration && activity is null)
+        {
             return default;
+        }
 
         string? kindName = kind.ToString();
         if (recordChanges)
+        {
             Changes.Add(1, new KeyValuePair<string, object?>("asset.kind", kindName));
+        }
 
         activity?.SetTag("aibou.asset.kind", kindName);
         long start = recordDuration ? Stopwatch.GetTimestamp() : 0;
@@ -43,7 +47,10 @@ internal static class DevelopmentDiagnostics
     {
         Activity? activity = ActivitySource.StartActivity("Aibou.Development.HotReload.Reload");
         if (activity is not null)
+        {
             activity.SetTag("aibou.asset.kind", kind.ToString());
+        }
+
         return activity;
     }
 
@@ -53,7 +60,9 @@ internal static class DevelopmentDiagnostics
             "Aibou.Development.RemoteAssetPush.Handshake",
             ActivityKind.Server);
         if (activity is null)
+        {
             return null;
+        }
 
         activity.SetTag("http.request.method", request.HttpMethod);
         activity.SetTag("url.scheme", request.Url?.Scheme);
@@ -70,20 +79,30 @@ internal static class DevelopmentDiagnostics
         Exception? exception = null)
     {
         if (activity is null)
+        {
             return;
+        }
 
         activity.SetTag("http.response.status_code", statusCode);
         activity.SetTag("aibou.handshake.outcome", outcome);
         if (exception is not null)
+        {
             activity.SetTag("exception.type", exception.GetType().FullName);
+        }
+
         if (outcome != "success")
+        {
             activity.SetStatus(ActivityStatusCode.Error, exception?.Message ?? $"HTTP {statusCode}");
+        }
     }
 
     internal static void RecordError(AssetKind kind, Exception exception, Activity? activity)
     {
         if (Errors.Enabled)
+        {
             Errors.Add(1, new KeyValuePair<string, object?>("asset.kind", kind.ToString()));
+        }
+
         activity?.SetStatus(ActivityStatusCode.Error, exception.Message);
         activity?.SetTag("exception.type", exception.GetType().FullName);
     }

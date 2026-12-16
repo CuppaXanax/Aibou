@@ -72,13 +72,24 @@ internal sealed class AmbientOcclusionPass(RendererOptions options) : IRenderPas
             PixelEntryPoint = "GtaoPS",
             DebugName = "GtaoPSO"
         });
-        if (old_gtaoPipeline.IsValid) device.DestroyPipeline(old_gtaoPipeline);
+        if (old_gtaoPipeline.IsValid)
+        {
+            device.DestroyPipeline(old_gtaoPipeline);
+        }
     }
 
     public void Dispose()
     {
-        if (_pipelineDevice is not { } device) return;
-        if (_gtaoPipeline.IsValid) device.DestroyPipeline(_gtaoPipeline);
+        if (_pipelineDevice is not { } device)
+        {
+            return;
+        }
+
+        if (_gtaoPipeline.IsValid)
+        {
+            device.DestroyPipeline(_gtaoPipeline);
+        }
+
         _pipelineDevice = null;
     }
 

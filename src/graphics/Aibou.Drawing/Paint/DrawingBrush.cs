@@ -6,7 +6,18 @@ namespace Aibou.Drawing;
 public sealed class DrawingBrush
 {
     private DrawingBrush(DrawingBrushKind kind, DrawingColor color, Vector2 start, Vector2 end, float radius, DrawingGradientStop[]? stops, IDrawingImage? image, Matrix3x2 transform, float opacity, DrawingExtendMode extendMode)
-    { Kind = kind; Color = color; Start = start; End = end; Radius = radius; Stops = stops ?? []; ImageSource = image; Transform = transform; Opacity = opacity; ExtendMode = extendMode; }
+    {
+        Kind = kind;
+        Color = color;
+        Start = start;
+        End = end;
+        Radius = radius;
+        Stops = stops ?? [];
+        ImageSource = image;
+        Transform = transform;
+        Opacity = opacity;
+        ExtendMode = extendMode;
+    }
     /// <summary>Gets the paint kind.</summary>
     public DrawingBrushKind Kind { get; }
     /// <summary>Gets the solid color.</summary>

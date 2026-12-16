@@ -26,7 +26,9 @@ public sealed class InMemoryBytesContentProvider : IContentProvider
     public Task<Stream> OpenReadAsync(string uri, CancellationToken cancellationToken = default)
     {
         if (_blobs.TryGetValue(uri, out byte[]? data))
+        {
             return Task.FromResult<Stream>(new MemoryStream(data, 0, data.Length, writable: false, publiclyVisible: true));
+        }
 
         throw new FileNotFoundException($"In-memory asset '{uri}' was not registered.", uri);
     }

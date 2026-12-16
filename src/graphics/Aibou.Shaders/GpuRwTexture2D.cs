@@ -27,7 +27,11 @@ public readonly struct GpuRwTexture2D<T>
     /// <returns>The texel value at <paramref name="coord"/>.</returns>
     public T Load(UInt2 coord)
     {
-        if (_texels is null || _width == 0u) return default;
+        if (_texels is null || _width == 0u)
+        {
+            return default;
+        }
+
         uint index = coord.y * _width + coord.x;
         return index < (uint)_texels.Length ? _texels[index] : default;
     }
@@ -37,7 +41,11 @@ public readonly struct GpuRwTexture2D<T>
     /// <param name="value">The texel value to write.</param>
     public void Store(UInt2 coord, T value)
     {
-        if (_texels is null || _width == 0u) return;
+        if (_texels is null || _width == 0u)
+        {
+            return;
+        }
+
         uint index = coord.y * _width + coord.x;
         if (index < (uint)_texels.Length)
         {

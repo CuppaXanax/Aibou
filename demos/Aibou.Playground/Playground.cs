@@ -1,5 +1,5 @@
-using Aibou.Physics;
 using System.Numerics;
+using Aibou.Physics;
 using static System.MathF;
 using static System.Numerics.Vector3;
 
@@ -94,10 +94,18 @@ sealed partial class Playground
         player = world.CreateCharacter(new(.32f, .55f, new(0, .91f, 13), MaxStrength: 250));
         filter = RaycastFilter3D.Default with { Ignore0 = World.GetCharacterInnerBody(player) };
         for (int layer = 0; layer < 4; layer++)
-        for (int i = 0; i < 4 - layer; i++)
-            Spawn(Item.Crate, new(-5.8f + i * 1.06f + layer * .53f, .52f + layer * 1.02f, 2));
+        {
+            for (int i = 0; i < 4 - layer; i++)
+            {
+                Spawn(Item.Crate, new(-5.8f + i * 1.06f + layer * .53f, .52f + layer * 1.02f, 2));
+            }
+        }
+
         for (int i = 0; i < 6; i++)
+        {
             Spawn(Item.Barrel, new(4 + i % 3 * 1.1f, .71f, -3 + i / 3 * 1.1f));
+        }
+
         Spawn(Item.Dummy, new(-1, 1.02f, 5));
         Spawn(Item.Dummy, new(8, 1.02f, 3));
         Spawn(Item.Slime, new(2.3f, .67f, 6));
@@ -125,14 +133,21 @@ sealed partial class Playground
         Props.Add(prop);
         history.Add(prop);
         item.Assemble(new ToyBuilder(World, prop, center, speed));
-        foreach (var part in prop.Parts) targets.Add(part.Body, (prop, part));
+        foreach (var part in prop.Parts)
+        {
+            targets.Add(part.Body, (prop, part));
+        }
+
         return prop;
     }
 
     public Aim Trace()
     {
         if (!World.TryRaycast(Eye, Forward, 85, filter, out var hit))
+        {
             return new(null, null, Eye + Forward * 85, Zero, default);
+        }
+
         targets.TryGetValue(hit.Body, out var actor);
         return new(actor.Prop, actor.Part, hit.Point, hit.Normal, hit.Body);
     }
@@ -162,17 +177,32 @@ sealed partial class Playground
             Mode = (Mode)(choice - Item.Catalog.Length);
             Tell($"{Mode}".ToUpperInvariant() + " READY");
         }
-        else Launch(Item.Catalog[choice], false);
+        else
+        {
+            Launch(Item.Catalog[choice], false);
+        }
     }
 
     internal void Launch(ISandboxToy item, bool fast)
     {
-        if (targets.Count + item.Bodies > 180) { Tell("FULL  /  CLEAN UP FIRST"); return; }
+        if (targets.Count + item.Bodies > 180)
+        {
+            Tell("FULL  /  CLEAN UP FIRST");
+            return;
+        }
         float radius = item.Clearance;
         float distance = Min(fast ? 1.8f : 5, Distance(Eye, Trace().Point) - radius);
-        if (distance < radius + .48f) { Tell("NEED MORE SPACE"); return; }
+        if (distance < radius + .48f)
+        {
+            Tell("NEED MORE SPACE");
+            return;
+        }
         var p = Spawn(item, Eye + distance * Forward, fast ? Forward * 24 + UnitY * 2 : Zero);
-        if (fast && item.Explosive) p.Fuse = 1.2f;
+        if (fast && item.Explosive)
+        {
+            p.Fuse = 1.2f;
+        }
+
         Burst(Position(p.Root), Flash.Mint, 9);
         Play(Sound.Bounce);
     }
@@ -186,16 +216,38 @@ sealed partial class Playground
                 EndTransit(r.First.Transit);
                 World.DestroyConstraint(r.Joint);
                 break;
-            case Mount m: Mounts.Remove(m); break;
+            case Mount m:
+                Mounts.Remove(m);
+                break;
             case Prop p when Props.Remove(p):
                 EndTransit(p.Transit);
-                foreach (var rope in Ropes.Where(r => r.First == p || r.Second == p).ToArray()) Remove(rope);
-                foreach (var mount in Mounts.Where(m => m.Owner == p).ToArray()) Remove(mount);
-                foreach (var j in p.Joints) World.DestroyConstraint(j);
+                foreach (var rope in Ropes.Where(r => r.First == p || r.Second == p).ToArray())
+                {
+                    Remove(rope);
+                }
+
+                foreach (var mount in Mounts.Where(m => m.Owner == p).ToArray())
+                {
+                    Remove(mount);
+                }
+
+                foreach (var j in p.Joints)
+                {
+                    World.DestroyConstraint(j);
+                }
+
                 foreach (var part in p.Parts)
                 {
-                    if (Held == part) Held = null;
-                    if (Pending == part) Pending = null;
+                    if (Held == part)
+                    {
+                        Held = null;
+                    }
+
+                    if (Pending == part)
+                    {
+                        Pending = null;
+                    }
+
                     targets.Remove(part.Body);
                     World.DestroyBody(part.Body);
                 }
@@ -216,8 +268,16 @@ sealed partial class Playground
 
     internal void Attach(Aim hit, bool balloon)
     {
-        if (Mounts.Count >= 80) { Tell("ATTACHMENT LIMIT"); return; }
-        if (hit is not { Prop: { } prop, Part: { } part }) return;
+        if (Mounts.Count >= 80)
+        {
+            Tell("ATTACHMENT LIMIT");
+            return;
+        }
+        if (hit is not { Prop: { } prop, Part: { } part })
+        {
+            return;
+        }
+
         var inv = Quaternion.Conjugate(Rotation(part));
         var m = new Mount(prop, part, Transform(hit.Point - Position(part), inv),
             Transform(hit.Normal, inv), balloon, serial++);
@@ -230,7 +290,11 @@ sealed partial class Playground
     {
         var first = Owner(a);
         var second = Owner(b);
-        if (first == second || Ropes.Count >= 40) { Tell("TRY A DIFFERENT PAIR"); return; }
+        if (first == second || Ropes.Count >= 40)
+        {
+            Tell("TRY A DIFFERENT PAIR");
+            return;
+        }
         EndTransit(first.Transit);
         EndTransit(second.Transit);
         var length = Distance(Position(a), Position(b));
@@ -263,27 +327,69 @@ sealed partial class Playground
     {
         var context = new ToolContext(this);
         int count = Tool.Belt.Length;
-        if (o.Select > 0 && o.Select <= count) Equip(Tool.Belt[o.Select - 1]);
+        if (o.Select > 0 && o.Select <= count)
+        {
+            Equip(Tool.Belt[o.Select - 1]);
+        }
+
         if (o.Wheel != 0)
         {
-            if (Held != null) Range = Clamp(Range + o.Wheel * (o.Sprint ? .085f : .85f), 1.8f, 55);
-            else Equip(Tool.Belt[(Array.IndexOf(Tool.Belt, Equipped) + count - Sign(o.Wheel)) % count]);
+            if (Held != null)
+            {
+                Range = Clamp(Range + o.Wheel * (o.Sprint ? .085f : .85f), 1.8f, 55);
+            }
+            else
+            {
+                Equip(Tool.Belt[(Array.IndexOf(Tool.Belt, Equipped) + count - Sign(o.Wheel)) % count]);
+            }
         }
-        if (o.Cycle) Equipped.Cycle(context);
-        if (o.Undo) Undo();
+        if (o.Cycle)
+        {
+            Equipped.Cycle(context);
+        }
+
+        if (o.Undo)
+        {
+            Undo();
+        }
+
         if (o.Clear)
         {
-            foreach (var p in Props.ToArray()) Remove(p);
+            foreach (var p in Props.ToArray())
+            {
+                Remove(p);
+            }
+
             history.Clear();
             Blue = Orange = null;
             Thrust = false;
             Tell("COURT CLEARED");
         }
-        if (o.Power) { Thrust = !Thrust; Tell(Thrust ? "JETS ON" : "JETS OFF"); }
-        if (!Equipped.Holding(o) && !o.Primary && !o.Secondary) Held = null;
-        if (!o.Left && !o.Right) blocked = false;
-        if (blocked || !(o.Primary || o.Secondary || Equipped.Automatic && (o.Left || o.Right))) return;
-        if (Equipped.Automatic && cooldown > 0) return;
+        if (o.Power)
+        {
+            Thrust = !Thrust;
+            Tell(Thrust ? "JETS ON" : "JETS OFF");
+        }
+        if (!Equipped.Holding(o) && !o.Primary && !o.Secondary)
+        {
+            Held = null;
+        }
+
+        if (!o.Left && !o.Right)
+        {
+            blocked = false;
+        }
+
+        if (blocked || !(o.Primary || o.Secondary || Equipped.Automatic && (o.Left || o.Right)))
+        {
+            return;
+        }
+
+        if (Equipped.Automatic && cooldown > 0)
+        {
+            return;
+        }
+
         var hit = Trace();
         Recoil = 1;
         if (o.Primary)
@@ -292,7 +398,11 @@ sealed partial class Playground
             {
                 var delta = Balloon(m) - Eye;
                 float d = Dot(delta, Forward);
-                if (!m.Balloon || d < 0 || d > Distance(hit.Point, Eye) || (delta - Forward * d).Length() > .43f) continue;
+                if (!m.Balloon || d < 0 || d > Distance(hit.Point, Eye) || (delta - Forward * d).Length() > .43f)
+                {
+                    continue;
+                }
+
                 Burst(Balloon(m), Flash.Rose, 22);
                 Play(Sound.Pop);
                 Remove(m);
@@ -300,7 +410,10 @@ sealed partial class Playground
             }
         }
         Equipped.Fire(context, hit, o.Secondary || !o.Primary && o.Right);
-        if (Equipped.Automatic) cooldown = .24f;
+        if (Equipped.Automatic)
+        {
+            cooldown = .24f;
+        }
     }
 
     static float Clamp(float x, float min, float max) => Math.Clamp(x, min, max);
@@ -319,12 +432,19 @@ sealed partial class Playground
                     p.LockPoint = Position(p);
                     p.LockOrientation = Rotation(p);
                 }
-                else World.SetPositionAndRotation(p.Body, p.LockPoint, p.LockOrientation);
+                else
+                {
+                    World.SetPositionAndRotation(p.Body, p.LockPoint, p.LockOrientation);
+                }
+
                 World.SetLinearVelocity(p.Body, Zero);
                 World.SetAngularVelocity(p.Body, Zero);
                 World.DeactivateBody(p.Body);
             }
-            else World.ActivateBody(p.Body);
+            else
+            {
+                World.ActivateBody(p.Body);
+            }
         }
     }
 
@@ -334,7 +454,11 @@ sealed partial class Playground
         Recoil = Max(0, Recoil - dt * 5);
         Shake = Max(0, Shake - dt * .7f);
         cooldown -= dt;
-        if (Menu) { Held = null; return; }
+        if (Menu)
+        {
+            Held = null;
+            return;
+        }
         if (o.Fly)
         {
             Flying = !Flying;
@@ -349,18 +473,28 @@ sealed partial class Playground
             Play(Sound.Warp);
         }
         if (o.Rotate && Held != null)
+        {
             holdRotation = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Right, -o.Look.Y * 2)
                 * Quaternion.CreateFromAxisAngle(UnitY, -o.Look.X * 2) * holdRotation);
+        }
         else
         {
             Yaw += o.Look.X;
             Pitch = Clamp(Pitch + o.Look.Y, -1.54f, 1.54f);
         }
 
-        if (o.Jump) jumpBuffer = .13f;
+        if (o.Jump)
+        {
+            jumpBuffer = .13f;
+        }
+
         Tools(o);
         hitstop -= dt;
-        if (hitstop > 0) return;
+        if (hitstop > 0)
+        {
+            return;
+        }
+
         debt += dt;
         while (debt >= Tick)
         {
@@ -377,7 +511,11 @@ sealed partial class Playground
         int level = (int)Round((p.Y - .9f) / Plaza.Floor);
         float x = p.X < 0 ? -9 : 15;
         if (level < 0 || level > Plaza.Storeys ||
-            Distance(p, new(x, level * Plaza.Floor + .9f, -19)) > 1.4f) return null;
+            Distance(p, new(x, level * Plaza.Floor + .9f, -19)) > 1.4f)
+        {
+            return null;
+        }
+
         return new(x, (level + 1) % (Plaza.Storeys + 1) * Plaza.Floor + 1, -19);
     }
 
@@ -388,7 +526,11 @@ sealed partial class Playground
         var pos = World.GetCharacterPosition(player);
         var flat = Cross(UnitY, Right);
         var wish = Right * o.Move.X + (Flying ? Forward : flat) * o.Move.Y;
-        if (Flying) wish += UnitY * ((o.Up ? 1 : 0) - (o.Down ? 1 : 0));
+        if (Flying)
+        {
+            wish += UnitY * ((o.Up ? 1 : 0) - (o.Down ? 1 : 0));
+        }
+
         wish *= (o.Sprint ? 10 : 5.7f) * (Flying ? 1.9f : 1) / Max(1, wish.Length());
         if (pos.Y < -18 || pos.LengthSquared() > 180 * 180)
         {
@@ -396,17 +538,40 @@ sealed partial class Playground
             World.SetCharacterVelocity(player, motion = Zero);
             return;
         }
-        if (Flying) { World.SetCharacterPosition(player, pos + wish * Tick); return; }
+        if (Flying)
+        {
+            World.SetCharacterPosition(player, pos + wish * Tick);
+            return;
+        }
         bool ground = World.GetGroundState(player) == CharacterGroundState.OnGround;
         motion = Lerp(motion, wish, Tick * (ground ? 22 : 1.4f));
-        if (ground && jumpBuffer > 0) { motion.Y = 7.5f; jumpBuffer = 0; }
-        else motion.Y = World.GetCharacterVelocity(player).Y;
-        if (WarpPlayer(pos)) return;
+        if (ground && jumpBuffer > 0)
+        {
+            motion.Y = 7.5f;
+            jumpBuffer = 0;
+        }
+        else
+        {
+            motion.Y = World.GetCharacterVelocity(player).Y;
+        }
+
+        if (WarpPlayer(pos))
+        {
+            return;
+        }
+
         World.UpdateCharacter(player, Tick, motion with { Y = ground ? Max(0, motion.Y) : 0 });
         motion.Y = 0;
-        if (!ground || wish.LengthSquared() < 1) return;
+        if (!ground || wish.LengthSquared() < 1)
+        {
+            return;
+        }
+
         float prev = Bob;
         Bob += Tick * wish.Length() * 2.05f;
-        if ((int)(prev / PI) != (int)(Bob / PI)) Play(Sound.Step);
+        if ((int)(prev / PI) != (int)(Bob / PI))
+        {
+            Play(Sound.Step);
+        }
     }
 }

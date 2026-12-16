@@ -24,11 +24,18 @@ internal static partial class SpriteBatchUIntShader
         int x = (int)ShaderMath.Clamp(ShaderMath.Floor(input.TexCoord.x * (float)dimensions.x), 0.0f, (float)dimensions.x - 1.0f);
         int y = (int)ShaderMath.Clamp(ShaderMath.Floor(input.TexCoord.y * (float)dimensions.y), 0.0f, (float)dimensions.y - 1.0f);
         uint index = IndexTexture.Load(new Int3(x, y, 0));
-        if (index == 0u && Constants.Index0Transparent != 0u) return new Float4(0.0f);
+        if (index == 0u && Constants.Index0Transparent != 0u)
+        {
+            return new Float4(0.0f);
+        }
+
         uint cycleStart = Constants.PaletteCycleRange & 255u;
         uint cycleLength = Constants.PaletteCycleRange >> 8;
         if (cycleLength > 0u && index >= cycleStart && index < cycleStart + cycleLength)
+        {
             index = cycleStart + ((index - cycleStart + Constants.PaletteIndexOffset) % cycleLength);
+        }
+
         UInt2 paletteSize = PaletteTexture.GetDimensions();
         index = ShaderMath.Min(index, ShaderMath.Max(paletteSize.x, 1u) - 1u);
         int row = (int)ShaderMath.Min(Constants.PaletteRow, paletteSize.y - 1u);

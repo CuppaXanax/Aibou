@@ -94,7 +94,9 @@ public sealed class TimelinePlayer
     public void Advance(float deltaTime, Action<AnimationCue>? onCueFired = null)
     {
         if (!IsPlaying || IsFinished || deltaTime <= 0f || Speed == 0f)
+        {
             return;
+        }
 
         float duration = Timeline.Duration;
         if (duration <= 1e-6f)
@@ -362,34 +364,46 @@ public sealed class TimelinePlayer
     private void FireCuesForward(float from, float to, bool inclusiveFrom, Action<AnimationCue>? onCueFired)
     {
         if (onCueFired is null)
+        {
             return;
+        }
 
         ReadOnlySpan<AnimationCue> cues = Timeline.Cues;
         for (int i = 0; i < cues.Length; i++)
         {
             float t = cues[i].Time;
             if (t > to)
+            {
                 break;
+            }
 
             if (inclusiveFrom ? t >= from : t > from)
+            {
                 onCueFired(cues[i]);
+            }
         }
     }
 
     private void FireCuesBackward(float from, float to, bool inclusiveFrom, Action<AnimationCue>? onCueFired)
     {
         if (onCueFired is null)
+        {
             return;
+        }
 
         ReadOnlySpan<AnimationCue> cues = Timeline.Cues;
         for (int i = cues.Length - 1; i >= 0; i--)
         {
             float t = cues[i].Time;
             if (t < to)
+            {
                 break;
+            }
 
             if (inclusiveFrom ? t <= from : t < from)
+            {
                 onCueFired(cues[i]);
+            }
         }
     }
 }

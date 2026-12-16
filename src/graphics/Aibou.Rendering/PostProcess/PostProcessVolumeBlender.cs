@@ -22,8 +22,10 @@ public static class PostProcessVolumeBlender
             output.VignetteIntensity = baseProfile.VignetteIntensity;
             output.VignetteSmoothness = baseProfile.VignetteSmoothness;
             for (int i = 0; i < baseProfile.Materials.Count; i++)
+            {
                 output.AddMaterial(baseProfile.Materials[i].Material, baseProfile.Materials[i].Stage,
                     baseProfile.Materials[i].Enabled, baseProfile.Materials[i].Weight);
+            }
         }
 
         bool hasPrevious = false;
@@ -36,22 +38,34 @@ public static class PostProcessVolumeBlender
             {
                 ref readonly PostProcessVolume volume = ref volumes[i];
                 if (volume.Profile is null || (hasPrevious && volume.Priority <= previousPriority))
+                {
                     continue;
+                }
+
                 if (!found || volume.Priority < nextPriority)
                 {
                     found = true;
                     nextPriority = volume.Priority;
                 }
             }
-            if (!found) break;
+            if (!found)
+            {
+                break;
+            }
 
             for (int i = 0; i < volumes.Length; i++)
             {
                 ref readonly PostProcessVolume volume = ref volumes[i];
-                if (volume.Priority != nextPriority || volume.Profile is null) continue;
+                if (volume.Priority != nextPriority || volume.Profile is null)
+                {
+                    continue;
+                }
+
                 float weight = volume.GetWeight(cameraPos);
                 if (weight > 0f)
+                {
                     output.BlendInto(output, volume.Profile, weight);
+                }
             }
             previousPriority = nextPriority;
             hasPrevious = true;

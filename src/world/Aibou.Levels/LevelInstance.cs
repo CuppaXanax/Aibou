@@ -67,11 +67,17 @@ public sealed class LevelInstance
         lock (_resourceLock)
         {
             if (_resourcesReleased)
+            {
                 return;
+            }
+
             _resourcesReleased = true;
 
             if (_resourceWorld is not null && _resetHandler is not null)
+            {
                 _resourceWorld.OnReset -= _resetHandler;
+            }
+
             _resourceWorld = null;
             _resetHandler = null;
         }
@@ -91,20 +97,26 @@ public sealed class LevelInstance
         }
 
         if (errors is not null)
+        {
             throw new AggregateException("One or more level-owned resources failed to release.", errors);
+        }
     }
 
     internal void AttachToWorld(EntityWorld world)
     {
         ArgumentNullException.ThrowIfNull(world);
         if (_resourceReleases.Length == 0)
+        {
             return;
+        }
 
         lock (_resourceLock)
         {
             ObjectDisposedException.ThrowIf(_resourcesReleased, this);
             if (_resourceWorld is not null)
+            {
                 throw new InvalidOperationException("The level instance is already attached to a world.");
+            }
 
             _resourceWorld = world;
             _resetHandler = ReleaseResources;
@@ -131,7 +143,10 @@ public sealed class LevelInstance
     public EntityId GetEntity(string id)
     {
         if (!TryGetEntity(id, out var entityId))
+        {
             throw new KeyNotFoundException($"Level '{Name}' does not contain an entity with id '{id}'.");
+        }
+
         return entityId;
     }
 }

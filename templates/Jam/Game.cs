@@ -20,7 +20,10 @@ public static class Game
         float y = height / 2f;
         float offset = MathF.Sin(seconds * (2 + _score * .2f)) * 112;
         if (pressed && !_held)
+        {
             _score = MathF.Abs(offset) <= 16 ? _score + 1 : 0;
+        }
+
         _held = pressed;
 
         Color4 ink = new(.08f, .12f, .28f);
@@ -30,6 +33,8 @@ public static class Game
         ui.DrawText(new(x - 100 * scale, y + 32 * scale), "SPACE OR TAP IN THE WHITE", ink, scale);
         Span<char> label = stackalloc char[12];
         if (_score.TryFormat(label, out int length))
+        {
             ui.DrawText(new(x - 8 * length * scale, y - 48 * scale), label[..length], Color4.White, 2 * scale);
+        }
     }
 }

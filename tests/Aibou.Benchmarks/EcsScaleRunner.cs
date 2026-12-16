@@ -45,7 +45,9 @@ public static class EcsScaleRunner
             var ents = velTable.Entities;
             var pos = transforms.Positions;
             for (int i = start; i < end; i++)
+            {
                 pos[ents[i].SlotIndex] += vels[i].Linear * dt;
+            }
         };
 
         Measure("1. 1M Simulated Only (SoA Positions)", scheduler, count, 16384, job, () => job(0, count, 0));
@@ -94,9 +96,15 @@ public static class EcsScaleRunner
         {
             var r = world.Spawn();
             velTable.Set(r.Id, new Velocity { Linear = new Vector3(0.5f, 0f, 0f) });
-            var c1 = world.Spawn(); c1.SetParent(r); c1.Position = new Vector3(0, 1, 0);
-            var c2 = world.Spawn(); c2.SetParent(c1); c2.Position = new Vector3(0, 1, 0);
-            var c3 = world.Spawn(); c3.SetParent(c2); c3.Position = new Vector3(0, 1, 0);
+            var c1 = world.Spawn();
+            c1.SetParent(r);
+            c1.Position = new Vector3(0, 1, 0);
+            var c2 = world.Spawn();
+            c2.SetParent(c1);
+            c2.Position = new Vector3(0, 1, 0);
+            var c3 = world.Spawn();
+            c3.SetParent(c2);
+            c3.Position = new Vector3(0, 1, 0);
         }
 
         const float dt = 1f / 60f;
@@ -118,11 +126,19 @@ public static class EcsScaleRunner
         JobRangeDelegate propagate = (start, end, _) => transforms.PropagateWorldMatricesRange(start, end);
 
         // Warmup
-        for (int i = 0; i < 3; i++) { updateRoots(0, treeCount, 0); propagate(0, count, 0); }
+        for (int i = 0; i < 3; i++)
+        {
+            updateRoots(0, treeCount, 0);
+            propagate(0, count, 0);
+        }
 
         const int iters = 10;
         long t0 = Stopwatch.GetTimestamp();
-        for (int i = 0; i < iters; i++) { updateRoots(0, treeCount, 0); propagate(0, count, 0); }
+        for (int i = 0; i < iters; i++)
+        {
+            updateRoots(0, treeCount, 0);
+            propagate(0, count, 0);
+        }
         long t1 = Stopwatch.GetTimestamp();
         double stMs = (t1 - t0) * 1000.0 / Stopwatch.Frequency / iters;
 
@@ -173,17 +189,28 @@ public static class EcsScaleRunner
             {
                 int slot = ents[i].SlotIndex;
                 pos[slot] += vels[i].Linear * dt;
-                if (slot < renderedCount) transforms.MarkDirty(slot);
+                if (slot < renderedCount)
+                {
+                    transforms.MarkDirty(slot);
+                }
             }
         };
 
         JobRangeDelegate matJob = (start, end, _) => transforms.PropagateWorldMatricesRange(start, end);
 
-        for (int i = 0; i < 5; i++) { simJob(0, simCount, 0); matJob(0, renderedCount, 0); }
+        for (int i = 0; i < 5; i++)
+        {
+            simJob(0, simCount, 0);
+            matJob(0, renderedCount, 0);
+        }
 
         const int iters = 30;
         long t0 = Stopwatch.GetTimestamp();
-        for (int i = 0; i < iters; i++) { simJob(0, simCount, 0); matJob(0, renderedCount, 0); }
+        for (int i = 0; i < iters; i++)
+        {
+            simJob(0, simCount, 0);
+            matJob(0, renderedCount, 0);
+        }
         long t1 = Stopwatch.GetTimestamp();
         double stMs = (t1 - t0) * 1000.0 / Stopwatch.Frequency / iters;
 
@@ -209,17 +236,33 @@ public static class EcsScaleRunner
 
     private static void Measure(string label, JobScheduler scheduler, int count, int batch, JobRangeDelegate mtJob, Action stAction)
     {
-        for (int i = 0; i < 3; i++) stAction();
+        for (int i = 0; i < 3; i++)
+        {
+            stAction();
+        }
+
         const int iters = 15;
         long t0 = Stopwatch.GetTimestamp();
-        for (int i = 0; i < iters; i++) stAction();
+        for (int i = 0; i < iters; i++)
+        {
+            stAction();
+        }
+
         long t1 = Stopwatch.GetTimestamp();
         double stMs = (t1 - t0) * 1000.0 / Stopwatch.Frequency / iters;
 
-        for (int i = 0; i < 3; i++) scheduler.DispatchParallelFor(count, batch, mtJob);
+        for (int i = 0; i < 3; i++)
+        {
+            scheduler.DispatchParallelFor(count, batch, mtJob);
+        }
+
         long allocBefore = GC.GetTotalAllocatedBytes(precise: true);
         long t2 = Stopwatch.GetTimestamp();
-        for (int i = 0; i < iters; i++) scheduler.DispatchParallelFor(count, batch, mtJob);
+        for (int i = 0; i < iters; i++)
+        {
+            scheduler.DispatchParallelFor(count, batch, mtJob);
+        }
+
         long t3 = Stopwatch.GetTimestamp();
         long procAlloc = GC.GetTotalAllocatedBytes(precise: true) - allocBefore;
         double mtMs = (t3 - t2) * 1000.0 / Stopwatch.Frequency / iters;

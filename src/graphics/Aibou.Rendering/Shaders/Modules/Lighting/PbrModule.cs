@@ -53,7 +53,10 @@ internal static partial class PbrModule
             ? Max(lightingConst.SkySh9[0].xyz * 0.28209479f, new Float3(0.0f))
             : new Float3(0.22f, 0.25f, 0.33f) * 3.14159265f;
         if ((lightingConst.TexIndices.w & 4u) != 0u)
+        {
             diffuseIrr += SampleProbeGi(worldPos, new Float3(0.0f)) * lightingConst.SkyParams.z;
+        }
+
         return diffuseIrr;
     }
 

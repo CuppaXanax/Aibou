@@ -83,7 +83,11 @@ public sealed class CinematicPostE2ETests
         for (int i = 0; i < image.Length; i += 4)
         {
             int sum = image[i] + image[i + 1] + image[i + 2];
-            if (sum > 0) nonZeroPixels++;
+            if (sum > 0)
+            {
+                nonZeroPixels++;
+            }
+
             rgbSum += sum;
         }
 

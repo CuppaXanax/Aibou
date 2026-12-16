@@ -6,7 +6,11 @@ namespace Aibou.Drawing;
 public sealed class DrawingDisplayList
 {
     private readonly DrawingCommand[] _commands;
-    internal DrawingDisplayList(DrawingCommand[] commands, DrawingRect bounds) { _commands = commands; Bounds = bounds; }
+    internal DrawingDisplayList(DrawingCommand[] commands, DrawingRect bounds)
+    {
+        _commands = commands;
+        Bounds = bounds;
+    }
     /// <summary>Gets the conservative bounds of recorded operations.</summary>
     public DrawingRect Bounds { get; }
     /// <summary>Gets the number of recorded operations.</summary>

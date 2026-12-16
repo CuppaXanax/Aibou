@@ -49,7 +49,9 @@ public static class ProceduralFootPlacer
         float lowestFoot = MathF.Min(leftFootHeight, rightFootHeight);
         float requiredReach = nominalPelvisHeight - lowestFoot;
         if (requiredReach <= maxLegReach)
+        {
             return 0f;
+        }
 
         return System.Math.Clamp(requiredReach - maxLegReach, 0f, MathF.Max(0f, maxDrop));
     }

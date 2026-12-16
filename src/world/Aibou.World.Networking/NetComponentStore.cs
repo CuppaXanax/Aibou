@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using Aibou.World;
 using Aibou.Networking;
+using Aibou.World;
 
 namespace Aibou.World.Networking;
 

@@ -20,9 +20,14 @@ public sealed class ParentConstraintNode : IRigNode
     public ParentConstraintNode(string name, RigElementKey targetElement, ReadOnlySpan<ParentConstraintSource> sources)
     {
         if (string.IsNullOrWhiteSpace(name))
+        {
             throw new ArgumentException("Node name must not be empty.", nameof(name));
+        }
+
         if (sources.IsEmpty)
+        {
             throw new ArgumentException("ParentConstraintNode requires at least one source.", nameof(sources));
+        }
 
         Name = name;
         TargetElement = targetElement;
@@ -50,7 +55,9 @@ public sealed class ParentConstraintNode : IRigNode
     public void SetSourceWeight(int sourceIndex, float weight)
     {
         if ((uint)sourceIndex >= (uint)_sources.Length)
+        {
             throw new ArgumentOutOfRangeException(nameof(sourceIndex));
+        }
 
         ParentConstraintSource current = _sources[sourceIndex];
         _sources[sourceIndex] = current with { Weight = MathF.Max(0f, float.IsFinite(weight) ? weight : 0f) };
@@ -62,7 +69,9 @@ public sealed class ParentConstraintNode : IRigNode
     public void SetSourceOffset(int sourceIndex, Transform offset)
     {
         if ((uint)sourceIndex >= (uint)_sources.Length)
+        {
             throw new ArgumentOutOfRangeException(nameof(sourceIndex));
+        }
 
         ParentConstraintSource current = _sources[sourceIndex];
         _sources[sourceIndex] = current with { Offset = offset };
@@ -73,18 +82,24 @@ public sealed class ParentConstraintNode : IRigNode
     {
         float globalWeight = System.Math.Clamp(Weight, 0f, 1f);
         if (globalWeight <= 0f || !float.IsFinite(globalWeight))
+        {
             return;
+        }
 
         float totalWeight = 0f;
         for (int i = 0; i < _sources.Length; i++)
         {
             float w = _sources[i].Weight;
             if (w > 0f && float.IsFinite(w))
+            {
                 totalWeight += w;
+            }
         }
 
         if (totalWeight <= 1e-6f)
+        {
             return;
+        }
 
         RigHierarchy hierarchy = context.Hierarchy;
         Vector3 blendedPos = Vector3.Zero;
@@ -98,7 +113,9 @@ public sealed class ParentConstraintNode : IRigNode
         {
             ParentConstraintSource src = _sources[i];
             if (src.Weight <= 0f || !float.IsFinite(src.Weight))
+            {
                 continue;
+            }
 
             float normW = src.Weight * invTotal;
             Transform parentGlobal = src.Parent.IsValid

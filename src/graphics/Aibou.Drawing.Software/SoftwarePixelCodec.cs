@@ -10,11 +10,29 @@ internal static class SoftwarePixelCodec
             return new DrawingColor(0, 0, 0, alphaOnly);
         }
         float r, g, b, a = source[3] / 255f;
-        if (format == DrawingPixelFormat.Bgra8Unorm) { b = source[0] / 255f; g = source[1] / 255f; r = source[2] / 255f; }
-        else { r = source[0] / 255f; g = source[1] / 255f; b = source[2] / 255f; }
+        if (format == DrawingPixelFormat.Bgra8Unorm)
+        {
+            b = source[0] / 255f;
+            g = source[1] / 255f;
+            r = source[2] / 255f;
+        }
+        else
+        {
+            r = source[0] / 255f;
+            g = source[1] / 255f;
+            b = source[2] / 255f;
+        }
         DrawingColor color = new(r, g, b, a);
-        if (alphaMode == DrawingAlphaMode.Premultiplied) color = color.ToStraight();
-        if (format == DrawingPixelFormat.Rgba8UnormSrgb) color = color.SrgbToLinear();
+        if (alphaMode == DrawingAlphaMode.Premultiplied)
+        {
+            color = color.ToStraight();
+        }
+
+        if (format == DrawingPixelFormat.Rgba8UnormSrgb)
+        {
+            color = color.SrgbToLinear();
+        }
+
         return color;
     }
 
@@ -22,9 +40,21 @@ internal static class SoftwarePixelCodec
     {
         float a = Math.Clamp(color.A, 0, 1);
         color = new DrawingColor(Math.Clamp(color.R, 0, 1), Math.Clamp(color.G, 0, 1), Math.Clamp(color.B, 0, 1), a);
-        if (format == DrawingPixelFormat.A8Unorm) { destination[0] = Byte(a); return; }
-        if (format == DrawingPixelFormat.Rgba8UnormSrgb) color = color.LinearToSrgb();
-        if (alphaMode == DrawingAlphaMode.Premultiplied) color = color.ToPremultiplied();
+        if (format == DrawingPixelFormat.A8Unorm)
+        {
+            destination[0] = Byte(a);
+            return;
+        }
+        if (format == DrawingPixelFormat.Rgba8UnormSrgb)
+        {
+            color = color.LinearToSrgb();
+        }
+
+        if (alphaMode == DrawingAlphaMode.Premultiplied)
+        {
+            color = color.ToPremultiplied();
+        }
+
         int ri = format == DrawingPixelFormat.Bgra8Unorm ? 2 : 0;
         int bi = format == DrawingPixelFormat.Bgra8Unorm ? 0 : 2;
         destination[ri] = Byte(color.R);

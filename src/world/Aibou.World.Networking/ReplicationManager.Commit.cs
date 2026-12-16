@@ -24,10 +24,14 @@ public sealed partial class ReplicationManager
         lock (_pendingCommitGate)
         {
             if (_pendingCommitScheduled)
+            {
                 return 0;
+            }
 
             if (_pendingCommitCount > 0 && _pendingCommitWorld != world)
+            {
                 throw new InvalidOperationException("Pending replication events are already bound to another world.");
+            }
 
             _pendingCommitEvents ??= new NetTransportEvent[_pendingCommitCapacity];
             try
@@ -35,7 +39,9 @@ public sealed partial class ReplicationManager
                 while (_pendingCommitCount < _pendingCommitCapacity && queued < _maxEventsPerCommit)
                 {
                     if (!transport.TryPollEvent(out NetTransportEvent transportEvent))
+                    {
                         break;
+                    }
 
                     int tail = (_pendingCommitHead + _pendingCommitCount) % _pendingCommitCapacity;
                     _pendingCommitEvents[tail] = transportEvent;
@@ -70,7 +76,9 @@ public sealed partial class ReplicationManager
                 lock (_pendingCommitGate)
                 {
                     if (_pendingCommitCount == 0)
+                    {
                         break;
+                    }
 
                     transportEvent = _pendingCommitEvents![_pendingCommitHead];
                     _pendingCommitEvents[_pendingCommitHead] = default;
@@ -100,7 +108,9 @@ public sealed partial class ReplicationManager
         lock (_pendingCommitGate)
         {
             if (_pendingCommitCount == 0 || _pendingCommitScheduled)
+            {
                 return;
+            }
 
             _pendingCommitScheduled = true;
             _pendingCommitWorld = world;
@@ -121,7 +131,9 @@ public sealed partial class ReplicationManager
         lock (_pendingCommitGate)
         {
             if (_pendingCommitEvents is null)
+            {
                 return;
+            }
 
             for (int i = 0; i < _pendingCommitCount; i++)
             {

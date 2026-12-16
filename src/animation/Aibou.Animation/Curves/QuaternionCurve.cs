@@ -48,7 +48,9 @@ public sealed class QuaternionCurve
         _count = keys.Length;
         _keys = _count > 0 ? keys.ToArray() : [];
         if (_count > 1)
+        {
             CurveMath.SortByTime(_keys, _count);
+        }
     }
 
     /// <summary>Adds a keyframe while keeping the curve sorted by time.</summary>
@@ -71,19 +73,27 @@ public sealed class QuaternionCurve
     public Quaternion Evaluate(float time)
     {
         if (_count == 0)
+        {
             return Quaternion.Identity;
+        }
 
         if (_count == 1)
+        {
             return SkeletonPose.NormalizeOrIdentity(_keys[0].Value);
+        }
 
         float startTime = _keys[0].Time;
         float endTime = _keys[_count - 1].Time;
 
         if (time <= startTime && PreWrap == CurveWrapMode.Clamp)
+        {
             return SkeletonPose.NormalizeOrIdentity(_keys[0].Value);
+        }
 
         if (time >= endTime && PostWrap == CurveWrapMode.Clamp)
+        {
             return SkeletonPose.NormalizeOrIdentity(_keys[_count - 1].Value);
+        }
 
         float wrapped = CurveMath.WrapTime(time, startTime, endTime, PreWrap, PostWrap);
         int idx = CurveMath.FindSegmentIndex(_keys, _count, wrapped);
@@ -93,11 +103,15 @@ public sealed class QuaternionCurve
         Quaternion q0 = SkeletonPose.NormalizeOrIdentity(k0.Value);
         float dt = k1.Time - k0.Time;
         if (dt <= 1e-6f || k0.Interpolation == CurveInterpolationMode.Step)
+        {
             return q0;
+        }
 
         Quaternion q1 = SkeletonPose.NormalizeOrIdentity(k1.Value);
         if (Quaternion.Dot(q0, q1) < 0f)
+        {
             q1 = -q1;
+        }
 
         float u = Math.Clamp((wrapped - k0.Time) / dt, 0f, 1f);
         if (k0.Interpolation == CurveInterpolationMode.CubicHermite)

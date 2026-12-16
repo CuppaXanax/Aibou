@@ -254,7 +254,11 @@ public sealed class ShaderGraphBuilder
     /// <param name="addressMode">Texture coordinate address mode.</param>
     public Expr<Vector4> SampleThreePoint(Expr<ShaderTexture2D> texture, Expr<Vector2> uv, RhiAddressMode addressMode = RhiAddressMode.Wrap)
     {
-        if (!Enum.IsDefined(addressMode)) throw new ArgumentOutOfRangeException(nameof(addressMode));
+        if (!Enum.IsDefined(addressMode))
+        {
+            throw new ArgumentOutOfRangeException(nameof(addressMode));
+        }
+
         return new Expr<Vector4>(this, AddNode(ShaderNodeKind.SampleThreePoint,
             ShaderValueType.Float4, [Resolve(texture), Resolve(uv)], payload: (uint)addressMode));
     }
@@ -562,7 +566,10 @@ public sealed class ShaderGraphBuilder
         Expr<Vector3> rimColor = default)
     {
         if (Domain == MaterialDomain.PostProcess)
+        {
             throw new InvalidOperationException("PostProcess graphs must use OutputColor.");
+        }
+
         if (_output.IsValid)
         {
             throw new InvalidOperationException($"Shader graph '{Name}' already has an output surface.");
@@ -588,9 +595,15 @@ public sealed class ShaderGraphBuilder
     public ShaderNodeId OutputColor(Expr<Vector3> color)
     {
         if (Domain != MaterialDomain.PostProcess)
+        {
             throw new InvalidOperationException("OutputColor is valid only for the PostProcess domain.");
+        }
+
         if (_output.IsValid)
+        {
             throw new InvalidOperationException($"Shader graph '{Name}' already has an output.");
+        }
+
         _output = AddNode(ShaderNodeKind.OutputColor, ShaderValueType.Void, [Resolve(color)]).Node;
         return _output;
     }
@@ -724,7 +737,9 @@ public sealed class ShaderGraphBuilder
     private void EnsurePostProcessDomain()
     {
         if (Domain != MaterialDomain.PostProcess)
+        {
             throw new InvalidOperationException("Full-screen post-process nodes require the PostProcess material domain.");
+        }
     }
 
     private Expr<T> Material<T>(ShaderMaterialInput input)
@@ -824,8 +839,16 @@ public sealed class ShaderGraphBuilder
 
     private static Vector4 FoldBinary(ShaderNodeKind kind, Vector4 a, ShaderValueType ta, Vector4 b, ShaderValueType tb, ShaderValueType tr)
     {
-        if (ta == ShaderValueType.Float) a = new Vector4(a.X);
-        if (tb == ShaderValueType.Float) b = new Vector4(b.X);
+        if (ta == ShaderValueType.Float)
+        {
+            a = new Vector4(a.X);
+        }
+
+        if (tb == ShaderValueType.Float)
+        {
+            b = new Vector4(b.X);
+        }
+
         Vector4 r = kind switch
         {
             ShaderNodeKind.Add => a + b,

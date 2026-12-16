@@ -40,49 +40,129 @@ internal readonly struct DrawingCommand
     {
         switch (Kind)
         {
-            case DrawingCommandKind.Save: canvas.Save(); break;
-            case DrawingCommandKind.Restore: canvas.Restore(); break;
-            case DrawingCommandKind.Translate: canvas.Translate(Value, ExtraValue); break;
-            case DrawingCommandKind.Rotate: canvas.Rotate(Value); break;
-            case DrawingCommandKind.Scale: canvas.Scale(Value, ExtraValue); break;
-            case DrawingCommandKind.Skew: canvas.Skew(Value, ExtraValue); break;
-            case DrawingCommandKind.SetTransform: canvas.SetTransform(Matrix * baseTransform); break;
-            case DrawingCommandKind.Transform: canvas.Transform(Matrix); break;
-            case DrawingCommandKind.ClipRect: canvas.ClipRect(Rect); break;
-            case DrawingCommandKind.ClipPath: canvas.ClipPath(Path!); break;
-            case DrawingCommandKind.PushLayer: canvas.PushLayer(Layer); break;
-            case DrawingCommandKind.PopLayer: canvas.PopLayer(); break;
-            case DrawingCommandKind.Clear: canvas.Clear(Color); break;
-            case DrawingCommandKind.FillRect: canvas.FillRect(Rect, Brush!); break;
+            case DrawingCommandKind.Save:
+                canvas.Save();
+                break;
+            case DrawingCommandKind.Restore:
+                canvas.Restore();
+                break;
+            case DrawingCommandKind.Translate:
+                canvas.Translate(Value, ExtraValue);
+                break;
+            case DrawingCommandKind.Rotate:
+                canvas.Rotate(Value);
+                break;
+            case DrawingCommandKind.Scale:
+                canvas.Scale(Value, ExtraValue);
+                break;
+            case DrawingCommandKind.Skew:
+                canvas.Skew(Value, ExtraValue);
+                break;
+            case DrawingCommandKind.SetTransform:
+                canvas.SetTransform(Matrix * baseTransform);
+                break;
+            case DrawingCommandKind.Transform:
+                canvas.Transform(Matrix);
+                break;
+            case DrawingCommandKind.ClipRect:
+                canvas.ClipRect(Rect);
+                break;
+            case DrawingCommandKind.ClipPath:
+                canvas.ClipPath(Path!);
+                break;
+            case DrawingCommandKind.PushLayer:
+                canvas.PushLayer(Layer);
+                break;
+            case DrawingCommandKind.PopLayer:
+                canvas.PopLayer();
+                break;
+            case DrawingCommandKind.Clear:
+                canvas.Clear(Color);
+                break;
+            case DrawingCommandKind.FillRect:
+                canvas.FillRect(Rect, Brush!);
+                break;
             case DrawingCommandKind.StrokeRect:
-                if (cachedMesh is not null) canvas.StrokePath(cachedPath!, Brush!, Stroke!, cachedMesh);
-                else canvas.StrokeRect(Rect, Brush!, Stroke!);
+                if (cachedMesh is not null)
+                {
+                    canvas.StrokePath(cachedPath!, Brush!, Stroke!, cachedMesh);
+                }
+                else
+                {
+                    canvas.StrokeRect(Rect, Brush!, Stroke!);
+                }
+
                 break;
             case DrawingCommandKind.FillRoundedRect:
-                if (cachedMesh is not null) canvas.FillPath(cachedPath!, Brush!, cachedMesh);
-                else canvas.FillRoundedRect(RoundedRect, Brush!);
+                if (cachedMesh is not null)
+                {
+                    canvas.FillPath(cachedPath!, Brush!, cachedMesh);
+                }
+                else
+                {
+                    canvas.FillRoundedRect(RoundedRect, Brush!);
+                }
+
                 break;
             case DrawingCommandKind.StrokeRoundedRect:
-                if (cachedMesh is not null) canvas.StrokePath(cachedPath!, Brush!, Stroke!, cachedMesh);
-                else canvas.StrokeRoundedRect(RoundedRect, Brush!, Stroke!);
+                if (cachedMesh is not null)
+                {
+                    canvas.StrokePath(cachedPath!, Brush!, Stroke!, cachedMesh);
+                }
+                else
+                {
+                    canvas.StrokeRoundedRect(RoundedRect, Brush!, Stroke!);
+                }
+
                 break;
             case DrawingCommandKind.FillEllipse:
-                if (cachedMesh is not null) canvas.FillPath(cachedPath!, Brush!, cachedMesh);
-                else canvas.FillEllipse(Ellipse, Brush!);
+                if (cachedMesh is not null)
+                {
+                    canvas.FillPath(cachedPath!, Brush!, cachedMesh);
+                }
+                else
+                {
+                    canvas.FillEllipse(Ellipse, Brush!);
+                }
+
                 break;
             case DrawingCommandKind.StrokeEllipse:
-                if (cachedMesh is not null) canvas.StrokePath(cachedPath!, Brush!, Stroke!, cachedMesh);
-                else canvas.StrokeEllipse(Ellipse, Brush!, Stroke!);
+                if (cachedMesh is not null)
+                {
+                    canvas.StrokePath(cachedPath!, Brush!, Stroke!, cachedMesh);
+                }
+                else
+                {
+                    canvas.StrokeEllipse(Ellipse, Brush!, Stroke!);
+                }
+
                 break;
             case DrawingCommandKind.DrawLine:
-                if (cachedMesh is not null) canvas.StrokePath(cachedPath!, Brush!, Stroke!, cachedMesh);
-                else canvas.DrawLine(First, Second, Brush!, Stroke!);
+                if (cachedMesh is not null)
+                {
+                    canvas.StrokePath(cachedPath!, Brush!, Stroke!, cachedMesh);
+                }
+                else
+                {
+                    canvas.DrawLine(First, Second, Brush!, Stroke!);
+                }
+
                 break;
-            case DrawingCommandKind.FillPath: canvas.FillPath(Path!, Brush!, cachedMesh); break;
-            case DrawingCommandKind.StrokePath: canvas.StrokePath(Path!, Brush!, Stroke!, cachedMesh); break;
-            case DrawingCommandKind.DrawImage: canvas.DrawImage(Image!, Source, Rect, Value); break;
-            case DrawingCommandKind.DrawGlyphRun: canvas.DrawGlyphRun(GlyphRun!, First, Brush!); break;
-            case DrawingCommandKind.DrawDisplayList: canvas.DrawDisplayList(DisplayList!); break;
+            case DrawingCommandKind.FillPath:
+                canvas.FillPath(Path!, Brush!, cachedMesh);
+                break;
+            case DrawingCommandKind.StrokePath:
+                canvas.StrokePath(Path!, Brush!, Stroke!, cachedMesh);
+                break;
+            case DrawingCommandKind.DrawImage:
+                canvas.DrawImage(Image!, Source, Rect, Value);
+                break;
+            case DrawingCommandKind.DrawGlyphRun:
+                canvas.DrawGlyphRun(GlyphRun!, First, Brush!);
+                break;
+            case DrawingCommandKind.DrawDisplayList:
+                canvas.DrawDisplayList(DisplayList!);
+                break;
         }
     }
 }

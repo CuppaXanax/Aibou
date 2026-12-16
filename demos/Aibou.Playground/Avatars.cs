@@ -24,7 +24,10 @@ sealed class Avatars : IDeformationProvider
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)
         {
             string folder = Path.Combine(dir.FullName, "assets");
-            if (Directory.Exists(folder)) return folder;
+            if (Directory.Exists(folder))
+            {
+                return folder;
+            }
         }
         return Path.Combine(Environment.CurrentDirectory, "assets");
     }
@@ -61,14 +64,22 @@ sealed class Avatars : IDeformationProvider
 
     Rig? Load(Avatar avatar)
     {
-        if (!Available(avatar)) return null;
+        if (!Available(avatar))
+        {
+            return null;
+        }
+
         try
         {
             string file = Files[(int)avatar];
             var handle = content.LoadModelAsync(file).GetAwaiter().GetResult();
             if (!content.TryGetModel(handle, out var model) || model == null ||
                 !content.TryGetSkeleton(model.Skeleton, out var skeleton) || skeleton == null ||
-                skeleton.Joints.Length is 0 or > 512 || model.Primitives.Length == 0) return null;
+                skeleton.Joints.Length is 0 or > 512 || model.Primitives.Length == 0)
+            {
+                return null;
+            }
+
             var joints = skeleton.Joints;
             var rest = new Matrix4x4[joints.Length];
             var bind = new Matrix4x4[joints.Length];
@@ -90,7 +101,11 @@ sealed class Avatars : IDeformationProvider
                 roots[i] = body >= 0 || j.ParentIndex < 0 ? i : roots[j.ParentIndex];
             }
             int head = Array.FindIndex(joints, j => j.HumanoidBoneName == "head");
-            if (head < 0 || rest[head].Translation.Y < .1f || bodies.Distinct().Count() != 6) return null;
+            if (head < 0 || rest[head].Translation.Y < .1f || bodies.Distinct().Count() != 6)
+            {
+                return null;
+            }
+
             float scale = 1.64f / rest[head].Translation.Y;
             // Convert each skin binding into the local frame of its Jolt part.
             // Descendants (hair, eyes, fingers, etc.) follow that same rigid frame.
@@ -122,12 +137,26 @@ sealed class Avatars : IDeformationProvider
     public void Update(Playground game)
     {
         foreach (var actor in byActor.Keys)
-            if (!game.Props.Contains(actor)) retired.Add(actor);
+        {
+            if (!game.Props.Contains(actor))
+            {
+                retired.Add(actor);
+            }
+        }
+
         foreach (var actor in retired)
         {
             var old = byActor[actor];
-            foreach (var instance in old.Instances) scene.RemoveInstance(instance);
-            foreach (var instance in old.Twins) scene.RemoveInstance(instance);
+            foreach (var instance in old.Instances)
+            {
+                scene.RemoveInstance(instance);
+            }
+
+            foreach (var instance in old.Twins)
+            {
+                scene.RemoveInstance(instance);
+            }
+
             poses.Remove(old.Handle);
             byActor.Remove(actor);
         }
@@ -135,9 +164,21 @@ sealed class Avatars : IDeformationProvider
         Span<Matrix4x4> parts = stackalloc Matrix4x4[6];
         foreach (var actor in game.Props)
         {
-            if (actor.Avatar == Avatar.Mannequin) continue;
-            if (!rigs.TryGetValue(actor.Avatar, out var rig)) rigs[actor.Avatar] = rig = Load(actor.Avatar);
-            if (rig == null) continue;
+            if (actor.Avatar == Avatar.Mannequin)
+            {
+                continue;
+            }
+
+            if (!rigs.TryGetValue(actor.Avatar, out var rig))
+            {
+                rigs[actor.Avatar] = rig = Load(actor.Avatar);
+            }
+
+            if (rig == null)
+            {
+                continue;
+            }
+
             var origin = game.Position(actor.Root);
             var world = CreateTranslation(origin);
             if (!byActor.TryGetValue(actor, out var pose))
@@ -146,38 +187,73 @@ sealed class Avatars : IDeformationProvider
                 poses.Add(pose.Handle, pose);
                 byActor.Add(actor, pose);
                 foreach (var primitive in rig.Model.Primitives)
+                {
                     pose.Instances.Add(scene.AddInstance(primitive.Mesh, primitive.Material, world, pose.Handle, viewMask: Studio.World));
+                }
             }
-            else foreach (uint instance in pose.Instances) scene.UpdateTransform(instance, world);
+            else
+            {
+                foreach (uint instance in pose.Instances)
+                {
+                    scene.UpdateTransform(instance, world);
+                }
+            }
+
             if (actor.Twin is { } twin)
             {
                 // Share the six-body deformation palette; only the world frame differs.
                 var ghost = world * twin.Matrix;
                 var realMask = Studio.HalfMask(twin.Entry, scene.Camera.Position);
                 var twinMask = Studio.HalfMask(twin.Exit, scene.Camera.Position);
-                foreach (uint instance in pose.Instances) scene.SetViewMask(instance, realMask);
+                foreach (uint instance in pose.Instances)
+                {
+                    scene.SetViewMask(instance, realMask);
+                }
+
                 if (pose.Twins.Count == 0)
                 {
                     foreach (var primitive in rig.Model.Primitives)
+                    {
                         pose.Twins.Add(scene.AddInstance(primitive.Mesh, primitive.Material, ghost, pose.Handle, viewMask: twinMask));
+                    }
                 }
-                else foreach (uint instance in pose.Twins)
+                else
                 {
-                    scene.UpdateTransform(instance, ghost);
-                    scene.SetViewMask(instance, twinMask);
+                    foreach (uint instance in pose.Twins)
+                    {
+                        scene.UpdateTransform(instance, ghost);
+                        scene.SetViewMask(instance, twinMask);
+                    }
                 }
             }
             else if (pose.Twins.Count != 0)
             {
-                foreach (uint instance in pose.Twins) scene.RemoveInstance(instance);
+                foreach (uint instance in pose.Twins)
+                {
+                    scene.RemoveInstance(instance);
+                }
+
                 pose.Twins.Clear();
-                foreach (uint instance in pose.Instances) scene.SetViewMask(instance, Studio.World);
+                foreach (uint instance in pose.Instances)
+                {
+                    scene.SetViewMask(instance, Studio.World);
+                }
             }
             foreach (var part in actor.Parts)
+            {
                 parts[part.Index] = CreateFromQuaternion(game.Rotation(part)) * CreateTranslation(game.Position(part) - origin);
+            }
+
             pose.Current.CopyTo(pose.Previous, 0);
-            for (int i = 0; i < rig.Bind.Length; i++) pose.Current[i] = rig.Bind[i] * parts[rig.Bodies[i]];
-            if (pose.Version++ == 0) pose.Current.CopyTo(pose.Previous, 0);
+            for (int i = 0; i < rig.Bind.Length; i++)
+            {
+                pose.Current[i] = rig.Bind[i] * parts[rig.Bodies[i]];
+            }
+
+            if (pose.Version++ == 0)
+            {
+                pose.Current.CopyTo(pose.Previous, 0);
+            }
         }
     }
 

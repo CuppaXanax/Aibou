@@ -35,26 +35,41 @@ static class Program
         bool smoke = args.Contains("--smoke");
         bool windowed = !smoke || args.Contains("--window");
         const uint width = 1280, height = 720;
-        if (windowed) builder.UseWindowsPlatform(o =>
+        if (windowed)
+        {
+            builder.UseWindowsPlatform(o =>
         {
             o.Title = "AIBOU PLAYGROUND    /    Aoba Court     •     Q  Spawn Menu";
             o.Width = width;
             o.Height = height;
             o.Resizable = true;
         });
+        }
+
         var options = new RendererOptions
         {
-            Width = width, Height = height, EnableTemporalJitter = false,
-            EnableSky = true, EnableSsao = true, EnableBloom = true, EnableFxaa = true,
-            EnableProbeGi = false, EnableScreenSpaceOutlines = true, MaxShadowedSpotLights = 0,
-            ShadowMapSize = 1536, ShadowDistance = 64
+            Width = width,
+            Height = height,
+            EnableTemporalJitter = false,
+            EnableSky = true,
+            EnableSsao = true,
+            EnableBloom = true,
+            EnableFxaa = true,
+            EnableProbeGi = false,
+            EnableScreenSpaceOutlines = true,
+            MaxShadowedSpotLights = 0,
+            ShadowMapSize = 1536,
+            ShadowDistance = 64
         };
         var avatars = new Avatars();
         using var host = builder.UseD3D12Rhi(o =>
             {
                 o.InitialWidth = width;
                 o.InitialHeight = height;
-                if (args.Contains("--software")) o.AdapterPreference = RhiAdapterPreference.Software;
+                if (args.Contains("--software"))
+                {
+                    o.AdapterPreference = RhiAdapterPreference.Software;
+                }
             })
             .UseWindowsAudio(48)
             .UseSoftwareDrawing()
@@ -73,7 +88,10 @@ static class Program
         var presentation = services.GetRequiredService<Presentation>();
         var platform = services.GetService<IPlatformSubsystem>();
         if (platform != null)
+        {
             rhi.ConfigureSwapChain(platform.Window.NativeHandle, platform.Window.Width, platform.Window.Height);
+        }
+
         var game = new Playground(services.GetRequiredService<IPhysicsWorld3D>());
         var audio = new Audio(services.GetRequiredService<IAudioDevice>(), smoke);
         game.Play = audio.Play;
@@ -101,13 +119,24 @@ static class Program
                     Frame(1f / 60, overview);
                     if (renderer.DrawCallsLastFrame == 0 || renderer.DrawsDroppedLastFrame != 0 ||
                         renderer.SkinnedDrawsDroppedLastFrame != 0 || ui.QuadsDrawnLastFrame == 0)
+                    {
                         throw new InvalidOperationException("Stage or overlay submission failed.");
+                    }
+
                     Console.WriteLine($"{label}: {renderer.DrawCallsLastFrame} draws, {ui.QuadsDrawnLastFrame} UI quads");
-                    if (windowed) return;
+                    if (windowed)
+                    {
+                        return;
+                    }
+
                     rhi.WaitIdle();
                     byte[] pixels = new byte[width * height * 4];
                     if (!rhi.TryReadbackTexture2D(rhi.GetBackBufferTexture(), pixels, out uint w, out uint h)
-                        || w != width || h != height) throw new InvalidOperationException("D3D12 readback failed.");
+                        || w != width || h != height)
+                    {
+                        throw new InvalidOperationException("D3D12 readback failed.");
+                    }
+
                     Snapshot.Check(label, pixels, (int)width, (int)height, args.Contains("--capture"));
                 }
                 game.Camera(new(-17, 22.6f, -11), new(-12, 18.8f, -19));
@@ -126,8 +155,11 @@ static class Program
                 Shot("rigs");
                 int expected = Enum.GetValues<Avatar>().Count(Avatars.Available);
                 if (avatars.Count != expected || renderer.UniqueSkinnedPalettesLastFrame < expected)
+                {
                     throw new InvalidOperationException($"Expected {expected} avatars, got {avatars.Count} rigs and " +
                         $"{renderer.UniqueSkinnedPalettesLastFrame} skinned palettes.");
+                }
+
                 Console.WriteLine($"{avatars.Count} VRM ragdolls, {renderer.UniqueSkinnedPalettesLastFrame} active skin palettes");
                 game.Menu = true;
                 controls.Choice = 7;
@@ -152,16 +184,30 @@ static class Program
                 float dt = (float)Math.Clamp(now - last, .0001, .05);
                 last = now;
                 if (platform.Window.TryConsumeResize(out uint w, out uint h) && w > 0 && h > 0)
+                {
                     renderer.Resize(w, h); // Renderer also calls IRhiDevice.ResizeSwapChain, once.
+                }
+
                 if (platform.Input.WasKeyPressed(KeyCode.F4) && platform.Window.HasFocus)
+                {
                     presentation.VSync = !presentation.VSync;
-                if (!controls.Read(platform, game, dt)) break;
+                }
+
+                if (!controls.Read(platform, game, dt))
+                {
+                    break;
+                }
+
                 Frame(dt);
             }
         }
         finally
         {
-            if (platform != null) platform.Window.CursorMode = CursorMode.Normal;
+            if (platform != null)
+            {
+                platform.Window.CursorMode = CursorMode.Normal;
+            }
+
             rhi.WaitIdle();
         }
     }

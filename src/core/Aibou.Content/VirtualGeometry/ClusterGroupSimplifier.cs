@@ -18,17 +18,29 @@ internal static class ClusterGroupSimplifier
         public void AddPlane(Vector3 n, float d, float weight = 1f)
         {
             float a = n.X, b = n.Y, c = n.Z;
-            A00 += a * a * weight; A01 += a * b * weight; A02 += a * c * weight; A03 += a * d * weight;
-            A11 += b * b * weight; A12 += b * c * weight; A13 += b * d * weight;
-            A22 += c * c * weight; A23 += c * d * weight;
+            A00 += a * a * weight;
+            A01 += a * b * weight;
+            A02 += a * c * weight;
+            A03 += a * d * weight;
+            A11 += b * b * weight;
+            A12 += b * c * weight;
+            A13 += b * d * weight;
+            A22 += c * c * weight;
+            A23 += c * d * weight;
             A33 += d * d * weight;
         }
 
         public void Add(in Quadric o)
         {
-            A00 += o.A00; A01 += o.A01; A02 += o.A02; A03 += o.A03;
-            A11 += o.A11; A12 += o.A12; A13 += o.A13;
-            A22 += o.A22; A23 += o.A23;
+            A00 += o.A00;
+            A01 += o.A01;
+            A02 += o.A02;
+            A03 += o.A03;
+            A11 += o.A11;
+            A12 += o.A12;
+            A13 += o.A13;
+            A22 += o.A22;
+            A23 += o.A23;
             A33 += o.A33;
         }
 
@@ -64,7 +76,9 @@ internal static class ClusterGroupSimplifier
         maxCollapseError = 0f;
         int triCount = groupTris.Length;
         if (triCount <= targetTriCount || triCount <= 2)
+        {
             return groupTris.ToArray();
+        }
 
         // 1. Remap group global vertex indices to compact local indices
         var globalToLocal = new Dictionary<uint, int>(triCount);
@@ -78,7 +92,11 @@ internal static class ClusterGroupSimplifier
 
         int GetLocal(uint g)
         {
-            if (globalToLocal.TryGetValue(g, out int l)) return l;
+            if (globalToLocal.TryGetValue(g, out int l))
+            {
+                return l;
+            }
+
             l = localToGlobal.Count;
             globalToLocal[g] = l;
             localToGlobal.Add(g);
@@ -96,7 +114,10 @@ internal static class ClusterGroupSimplifier
 
         int vCount = localToGlobal.Count;
         var vertTris = new List<int>[vCount];
-        for (int i = 0; i < vCount; i++) vertTris[i] = new List<int>(8);
+        for (int i = 0; i < vCount; i++)
+        {
+            vertTris[i] = new List<int>(8);
+        }
 
         // 2. Count undirected edges to detect group boundary edges
         var edgeCounts = new Dictionary<long, int>(triCount * 3);
@@ -109,7 +130,11 @@ internal static class ClusterGroupSimplifier
 
         for (int i = 0; i < triCount; i++)
         {
-            if (!triAlive[i]) continue;
+            if (!triAlive[i])
+            {
+                continue;
+            }
+
             vertTris[t0[i]].Add(i);
             vertTris[t1[i]].Add(i);
             vertTris[t2[i]].Add(i);
@@ -138,19 +163,29 @@ internal static class ClusterGroupSimplifier
         var planeCounts = new int[vCount];
         for (int i = 0; i < triCount; i++)
         {
-            if (!triAlive[i]) continue;
+            if (!triAlive[i])
+            {
+                continue;
+            }
+
             Vector3 p0 = positions[t0[i]];
             Vector3 p1 = positions[t1[i]];
             Vector3 p2 = positions[t2[i]];
             Vector3 cross = Vector3.Cross(p1 - p0, p2 - p0);
             float len = cross.Length();
-            if (len < 1e-8f) continue;
+            if (len < 1e-8f)
+            {
+                continue;
+            }
 
             Vector3 n = cross / len;
             float d = -Vector3.Dot(n, p0);
-            quadrics[t0[i]].AddPlane(n, d); planeCounts[t0[i]]++;
-            quadrics[t1[i]].AddPlane(n, d); planeCounts[t1[i]]++;
-            quadrics[t2[i]].AddPlane(n, d); planeCounts[t2[i]]++;
+            quadrics[t0[i]].AddPlane(n, d);
+            planeCounts[t0[i]]++;
+            quadrics[t1[i]].AddPlane(n, d);
+            planeCounts[t1[i]]++;
+            quadrics[t2[i]].AddPlane(n, d);
+            planeCounts[t2[i]]++;
         }
 
         var vertAlive = new bool[vCount];
@@ -177,7 +212,11 @@ internal static class ClusterGroupSimplifier
         var result = new List<(uint, uint, uint)>(aliveTris);
         for (int i = 0; i < triCount; i++)
         {
-            if (!triAlive[i]) continue;
+            if (!triAlive[i])
+            {
+                continue;
+            }
+
             result.Add((localToGlobal[t0[i]], localToGlobal[t1[i]], localToGlobal[t2[i]]));
         }
         return result.ToArray();
@@ -203,35 +242,57 @@ internal static class ClusterGroupSimplifier
 
         void EnqueueHalfEdge(int u, int v)
         {
-            if (u == v || !vertAlive[u] || !vertAlive[v]) return;
-            if (isBoundary[u]) return;
+            if (u == v || !vertAlive[u] || !vertAlive[v])
+            {
+                return;
+            }
+
+            if (isBoundary[u])
+            {
+                return;
+            }
 
             Quadric q = quadrics[u];
             q.Add(in quadrics[v]);
             int totalPlanes = System.Math.Max(1, planeCounts[u] + planeCounts[v]);
             float rmsSq = q.Evaluate(positions[v]) / totalPlanes;
             float edgeLen = Vector3.Distance(positions[u], positions[v]);
-            if (edgeLen > maxEdgeLength) return;
+            if (edgeLen > maxEdgeLength)
+            {
+                return;
+            }
+
             float err = MathF.Max(MathF.Sqrt(MathF.Max(0f, rmsSq)), edgeLen * 0.005f);
             pq.Enqueue((u, v, vertGen[u], vertGen[v], err), err);
         }
 
         for (int i = 0; i < triAlive.Length; i++)
         {
-            if (!triAlive[i]) continue;
-            EnqueueHalfEdge(t0[i], t1[i]); EnqueueHalfEdge(t1[i], t0[i]);
-            EnqueueHalfEdge(t1[i], t2[i]); EnqueueHalfEdge(t2[i], t1[i]);
-            EnqueueHalfEdge(t2[i], t0[i]); EnqueueHalfEdge(t0[i], t2[i]);
+            if (!triAlive[i])
+            {
+                continue;
+            }
+
+            EnqueueHalfEdge(t0[i], t1[i]);
+            EnqueueHalfEdge(t1[i], t0[i]);
+            EnqueueHalfEdge(t1[i], t2[i]);
+            EnqueueHalfEdge(t2[i], t1[i]);
+            EnqueueHalfEdge(t2[i], t0[i]);
+            EnqueueHalfEdge(t0[i], t2[i]);
         }
 
         while (aliveTris > targetTriCount && pq.TryDequeue(out var item, out _))
         {
             int u = item.U, v = item.V;
             if (!vertAlive[u] || !vertAlive[v] || vertGen[u] != item.GenU || vertGen[v] != item.GenV)
+            {
                 continue;
+            }
 
             if (WouldFlipNormalsOrOverstretch(u, v, positions, t0, t1, t2, triAlive, vertTris[u], maxEdgeLenSq))
+            {
                 continue;
+            }
 
             // Execute half-edge collapse u -> v
             vertAlive[u] = false;
@@ -239,18 +300,34 @@ internal static class ClusterGroupSimplifier
             planeCounts[v] += planeCounts[u];
             vertGen[v]++;
             if (item.Err > maxCollapseError)
+            {
                 maxCollapseError = item.Err;
+            }
 
             var uTris = vertTris[u];
             var vTris = vertTris[v];
             for (int k = 0; k < uTris.Count; k++)
             {
                 int ti = uTris[k];
-                if (!triAlive[ti]) continue;
+                if (!triAlive[ti])
+                {
+                    continue;
+                }
 
-                if (t0[ti] == u) t0[ti] = v;
-                if (t1[ti] == u) t1[ti] = v;
-                if (t2[ti] == u) t2[ti] = v;
+                if (t0[ti] == u)
+                {
+                    t0[ti] = v;
+                }
+
+                if (t1[ti] == u)
+                {
+                    t1[ti] = v;
+                }
+
+                if (t2[ti] == u)
+                {
+                    t2[ti] = v;
+                }
 
                 if (t0[ti] == t1[ti] || t1[ti] == t2[ti] || t2[ti] == t0[ti])
                 {
@@ -267,11 +344,33 @@ internal static class ClusterGroupSimplifier
             for (int k = 0; k < vTris.Count; k++)
             {
                 int ti = vTris[k];
-                if (!triAlive[ti]) continue;
+                if (!triAlive[ti])
+                {
+                    continue;
+                }
+
                 int a = t0[ti], b = t1[ti], c = t2[ti];
-                if (a == v) { EnqueueHalfEdge(v, b); EnqueueHalfEdge(b, v); EnqueueHalfEdge(v, c); EnqueueHalfEdge(c, v); }
-                else if (b == v) { EnqueueHalfEdge(v, a); EnqueueHalfEdge(a, v); EnqueueHalfEdge(v, c); EnqueueHalfEdge(c, v); }
-                else if (c == v) { EnqueueHalfEdge(v, a); EnqueueHalfEdge(a, v); EnqueueHalfEdge(v, b); EnqueueHalfEdge(b, v); }
+                if (a == v)
+                {
+                    EnqueueHalfEdge(v, b);
+                    EnqueueHalfEdge(b, v);
+                    EnqueueHalfEdge(v, c);
+                    EnqueueHalfEdge(c, v);
+                }
+                else if (b == v)
+                {
+                    EnqueueHalfEdge(v, a);
+                    EnqueueHalfEdge(a, v);
+                    EnqueueHalfEdge(v, c);
+                    EnqueueHalfEdge(c, v);
+                }
+                else if (c == v)
+                {
+                    EnqueueHalfEdge(v, a);
+                    EnqueueHalfEdge(a, v);
+                    EnqueueHalfEdge(v, b);
+                    EnqueueHalfEdge(b, v);
+                }
             }
         }
     }
@@ -288,9 +387,16 @@ internal static class ClusterGroupSimplifier
         for (int k = 0; k < uTris.Count; k++)
         {
             int ti = uTris[k];
-            if (!triAlive[ti]) continue;
+            if (!triAlive[ti])
+            {
+                continue;
+            }
+
             int a = t0[ti], b = t1[ti], c = t2[ti];
-            if (a == v || b == v || c == v) continue;
+            if (a == v || b == v || c == v)
+            {
+                continue;
+            }
 
             Vector3 pa = positions[a], pb = positions[b], pc = positions[c];
             Vector3 oldN = Vector3.Cross(pb - pa, pc - pa);
@@ -310,9 +416,15 @@ internal static class ClusterGroupSimplifier
 
             float oldLenSq = oldN.LengthSquared();
             float newLenSq = newN.LengthSquared();
-            if (newLenSq < 1e-14f) return true;
-            if (oldLenSq > 1e-14f && Vector3.Dot(oldN, newN) <= 0.1f * MathF.Sqrt(oldLenSq * newLenSq))
+            if (newLenSq < 1e-14f)
+            {
                 return true;
+            }
+
+            if (oldLenSq > 1e-14f && Vector3.Dot(oldN, newN) <= 0.1f * MathF.Sqrt(oldLenSq * newLenSq))
+            {
+                return true;
+            }
         }
         return false;
     }

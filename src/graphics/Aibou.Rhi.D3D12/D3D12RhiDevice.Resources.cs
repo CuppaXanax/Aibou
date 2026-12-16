@@ -74,7 +74,10 @@ public sealed unsafe partial class D3D12RhiDevice
     public RhiBufferHandle CreateBuffer(in RhiBufferDesc desc)
     {
         uint id = _nextBufferHandle++;
-        if (id >= MaxBuffers) throw new InvalidOperationException("D3D12 buffer table exhausted.");
+        if (id >= MaxBuffers)
+        {
+            throw new InvalidOperationException("D3D12 buffer table exhausted.");
+        }
 
         ulong alignedSize = (desc.Usage & RhiBufferUsage.Constant) != 0
             ? (desc.SizeBytes + 255UL) & ~255UL
@@ -149,9 +152,17 @@ public sealed unsafe partial class D3D12RhiDevice
     /// <summary>Destroys a buffer after GPU use retires.</summary>
     public void DestroyBuffer(RhiBufferHandle handle)
     {
-        if (!handle.IsValid || handle.Value >= MaxBuffers) return;
+        if (!handle.IsValid || handle.Value >= MaxBuffers)
+        {
+            return;
+        }
+
         ref var entry = ref _buffers[handle.Value];
-        if (!entry.Active) return;
+        if (!entry.Active)
+        {
+            return;
+        }
+
         if (entry.Resource != null)
         {
             if (entry.MappedPtr != null)
@@ -174,7 +185,10 @@ public sealed unsafe partial class D3D12RhiDevice
     public RhiTextureHandle CreateTexture(in RhiTextureDesc desc)
     {
         uint id = _nextTextureHandle++;
-        if (id >= MaxTextures) throw new InvalidOperationException("D3D12 texture table exhausted.");
+        if (id >= MaxTextures)
+        {
+            throw new InvalidOperationException("D3D12 texture table exhausted.");
+        }
 
         DXGI_FORMAT dxgiFormat = ToDxgiFormat(desc.Format);
         bool depthWithSrv = (desc.Format == RhiFormat.D32_Float || desc.Format == RhiFormat.D16_UNorm) &&
@@ -184,9 +198,20 @@ public sealed unsafe partial class D3D12RhiDevice
             ? (desc.Format == RhiFormat.D16_UNorm ? DXGI_FORMAT_R16_TYPELESS : DXGI_FORMAT_R32_TYPELESS)
             : dxgiFormat;
         D3D12_RESOURCE_FLAGS flags = D3D12_RESOURCE_FLAG_NONE;
-        if ((desc.Usage & RhiTextureUsage.RenderTarget) != 0) flags |= D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
-        if ((desc.Usage & RhiTextureUsage.DepthStencil) != 0) flags |= D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
-        if ((desc.Usage & RhiTextureUsage.UnorderedAccess) != 0) flags |= D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+        if ((desc.Usage & RhiTextureUsage.RenderTarget) != 0)
+        {
+            flags |= D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+        }
+
+        if ((desc.Usage & RhiTextureUsage.DepthStencil) != 0)
+        {
+            flags |= D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
+        }
+
+        if ((desc.Usage & RhiTextureUsage.UnorderedAccess) != 0)
+        {
+            flags |= D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+        }
 
         D3D12_RESOURCE_STATES initialState = (desc.Usage & RhiTextureUsage.DepthStencil) != 0
             ? D3D12_RESOURCE_STATE_DEPTH_WRITE
@@ -219,7 +244,10 @@ public sealed unsafe partial class D3D12RhiDevice
         else if ((desc.Usage & RhiTextureUsage.RenderTarget) != 0)
         {
             clearVal.Format = dxgiFormat;
-            clearVal.Color[0] = 0f; clearVal.Color[1] = 0f; clearVal.Color[2] = 0f; clearVal.Color[3] = 1f;
+            clearVal.Color[0] = 0f;
+            clearVal.Color[1] = 0f;
+            clearVal.Color[2] = 0f;
+            clearVal.Color[3] = 1f;
             pClear = &clearVal;
         }
 
@@ -297,9 +325,17 @@ public sealed unsafe partial class D3D12RhiDevice
     /// <summary>Destroys a texture after GPU use retires.</summary>
     public void DestroyTexture(RhiTextureHandle handle)
     {
-        if (!handle.IsValid || handle.Value >= MaxTextures) return;
+        if (!handle.IsValid || handle.Value >= MaxTextures)
+        {
+            return;
+        }
+
         ref var entry = ref _textures[handle.Value];
-        if (!entry.Active) return;
+        if (!entry.Active)
+        {
+            return;
+        }
+
         if (entry.Resource != null)
         {
             EnqueueDeferredRelease(

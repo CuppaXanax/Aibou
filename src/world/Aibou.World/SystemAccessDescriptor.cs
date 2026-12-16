@@ -33,12 +33,16 @@ public sealed class SystemAccessDescriptor
         foreach (var w in _writes)
         {
             if (other._writes.Contains(w) || other._reads.Contains(w))
+            {
                 return true;
+            }
         }
         foreach (var w in other._writes)
         {
             if (_reads.Contains(w))
+            {
                 return true;
+            }
         }
         return false;
     }

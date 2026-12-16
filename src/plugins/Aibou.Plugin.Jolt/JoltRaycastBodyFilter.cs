@@ -23,9 +23,15 @@ internal sealed class JoltRaycastBodyFilter(ConcurrentDictionary<uint, bool> isS
     {
         uint id = bodyID.ID;
         if (id != 0 && (id == _ignoreBodyId0 || id == _ignoreBodyId1))
+        {
             return false;
+        }
+
         if (!_includeSensors && isSensorByBodyId.TryGetValue(id, out bool isSensor) && isSensor)
+        {
             return false;
+        }
+
         return true;
     }
 
@@ -33,9 +39,15 @@ internal sealed class JoltRaycastBodyFilter(ConcurrentDictionary<uint, bool> isS
     {
         uint id = body.ID.ID;
         if (id != 0 && (id == _ignoreBodyId0 || id == _ignoreBodyId1))
+        {
             return false;
+        }
+
         if (!_includeSensors && body.IsSensor)
+        {
             return false;
+        }
+
         return true;
     }
 }

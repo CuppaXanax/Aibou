@@ -150,7 +150,11 @@ public sealed class WorldTests
         for (int i = 0; i < count; i++)
         {
             var e = world.Spawn();
-            if (i == 0) first = e;
+            if (i == 0)
+            {
+                first = e;
+            }
+
             velTable.Set(e.Id, new VelocityData { Linear = new Vector3(1.0f, 0.5f, -0.25f) });
         }
 

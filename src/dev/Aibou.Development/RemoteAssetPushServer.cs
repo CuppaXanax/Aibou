@@ -170,7 +170,9 @@ public sealed class RemoteAssetPushServer : IDisposable, IAsyncDisposable
         lock (_stateLock)
         {
             if (_disposeTask is not null)
+            {
                 return new ValueTask(_disposeTask);
+            }
 
             _disposed = true;
             cts = _cts;
@@ -204,7 +206,9 @@ public sealed class RemoteAssetPushServer : IDisposable, IAsyncDisposable
             try
             {
                 if (cts is not null)
+                {
                     await cts.CancelAsync().ConfigureAwait(false);
+                }
             }
             catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
             {
@@ -233,12 +237,16 @@ public sealed class RemoteAssetPushServer : IDisposable, IAsyncDisposable
             foreach (KeyValuePair<int, ClientConnection> entry in _clients)
             {
                 if (_clients.TryRemove(entry.Key, out ClientConnection? client))
+                {
                     client.Dispose();
+                }
             }
 
             Task[] monitorTasks = _clientMonitorTasks.Values.ToArray();
             if (monitorTasks.Length > 0)
+            {
                 await WaitQuietlyAsync(Task.WhenAll(monitorTasks)).ConfigureAwait(false);
+            }
 
             completion.TrySetResult();
         }
@@ -274,7 +282,9 @@ public sealed class RemoteAssetPushServer : IDisposable, IAsyncDisposable
                 await AcceptWebSocketHandshakeAsync(context).ConfigureAwait(false);
 
             if (wsContext is null)
+            {
                 continue;
+            }
 
             int id = Interlocked.Increment(ref _nextClientId);
             var client = new ClientConnection(wsContext.WebSocket);
@@ -282,7 +292,9 @@ public sealed class RemoteAssetPushServer : IDisposable, IAsyncDisposable
             Task monitorTask = Task.Run(() => MonitorClientDisconnectAsync(id, client, cancellationToken), cancellationToken);
             _clientMonitorTasks[id] = monitorTask;
             if (monitorTask.IsCompleted)
+            {
                 _clientMonitorTasks.TryRemove(id, out _);
+            }
         }
     }
 

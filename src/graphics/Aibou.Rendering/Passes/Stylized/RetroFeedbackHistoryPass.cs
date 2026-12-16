@@ -20,7 +20,9 @@ internal sealed class RetroFeedbackHistoryPass(RenderScene scene) : IRenderPass
     public void Setup(RenderGraphBuilder builder)
     {
         if (!scene.RetroFeedbackRecursive)
+        {
             return;
+        }
 
         _glow = builder.FindTexture("RetroGlow");
         _current = builder.FindTexture("RetroColor");

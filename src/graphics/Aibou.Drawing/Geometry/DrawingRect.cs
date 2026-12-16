@@ -26,8 +26,16 @@ public readonly struct DrawingRect(float x, float y, float width, float height) 
     /// <summary>Returns the smallest rectangle containing both rectangles.</summary>
     public DrawingRect Union(DrawingRect other)
     {
-        if (IsEmpty) return other;
-        if (other.IsEmpty) return this;
+        if (IsEmpty)
+        {
+            return other;
+        }
+
+        if (other.IsEmpty)
+        {
+            return this;
+        }
+
         float x = MathF.Min(X, other.X), y = MathF.Min(Y, other.Y);
         return new(x, y, MathF.Max(X + Width, other.X + other.Width) - x, MathF.Max(Y + Height, other.Y + other.Height) - y);
     }

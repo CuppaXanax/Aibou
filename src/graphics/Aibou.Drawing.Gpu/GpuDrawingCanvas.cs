@@ -1,6 +1,6 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.CompilerServices;
-using System.Diagnostics.CodeAnalysis;
 using Aibou.Core.Math;
 using Aibou.Rhi;
 
@@ -59,7 +59,11 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
         {
             ThrowIfDisposed();
             float opacity = Math.Clamp(value, 0, 1);
-            if (_opacity == opacity) return;
+            if (_opacity == opacity)
+            {
+                return;
+            }
+
             Flush();
             _opacity = opacity;
         }
@@ -72,7 +76,11 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
         set
         {
             ThrowIfDisposed();
-            if (_blendMode == value) return;
+            if (_blendMode == value)
+            {
+                return;
+            }
+
             Flush();
             _blendMode = value;
         }
@@ -103,7 +111,11 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
     public void Restore()
     {
         ThrowIfDisposed();
-        if (_states.Count == 0) throw new InvalidOperationException("There is no saved drawing state.");
+        if (_states.Count == 0)
+        {
+            throw new InvalidOperationException("There is no saved drawing state.");
+        }
+
         Flush();
         CanvasState state = _states.Pop();
         _transform = state.Transform;
@@ -125,9 +137,17 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
     /// <inheritdoc />
     public void Skew(float xRadians, float yRadians) => Transform(new Matrix3x2(1, MathF.Tan(yRadians), MathF.Tan(xRadians), 1, 0, 0));
     /// <inheritdoc />
-    public void SetTransform(Matrix3x2 transform) { ThrowIfDisposed(); _transform = transform; }
+    public void SetTransform(Matrix3x2 transform)
+    {
+        ThrowIfDisposed();
+        _transform = transform;
+    }
     /// <inheritdoc />
-    public void Transform(Matrix3x2 transform) { ThrowIfDisposed(); _transform *= transform; }
+    public void Transform(Matrix3x2 transform)
+    {
+        ThrowIfDisposed();
+        _transform *= transform;
+    }
 
     /// <inheritdoc />
     public void ClipRect(DrawingRect rect)
@@ -169,7 +189,11 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
     public void PopLayer()
     {
         ThrowIfDisposed();
-        if (_layers.Count == 0) throw new InvalidOperationException("There is no open drawing layer.");
+        if (_layers.Count == 0)
+        {
+            throw new InvalidOperationException("There is no open drawing layer.");
+        }
+
         Flush();
         GpuDrawingTarget layer = _target;
         LayerFrame frame = _layers.Pop();
@@ -202,7 +226,11 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
     {
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(brush);
-        if (rect.IsEmpty) return;
+        if (rect.IsEmpty)
+        {
+            return;
+        }
+
         if (brush.ImageSource is not null)
         {
             DrawImage(brush.ImageSource, new DrawingRect(0, 0, brush.ImageSource.Width, brush.ImageSource.Height), rect, brush.Opacity);
@@ -256,9 +284,14 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
         if (preTessellatedMesh is not null)
         {
             if (brush.Kind is DrawingBrushKind.LinearGradient or DrawingBrushKind.RadialGradient)
+            {
                 DrawGradientMesh(preTessellatedMesh.Vertices, preTessellatedMesh.Indices, brush);
+            }
             else
+            {
                 AddMesh(preTessellatedMesh.Vertices, preTessellatedMesh.Indices, brush);
+            }
+
             return;
         }
         _meshVertices.Clear();
@@ -291,7 +324,11 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
     {
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(image);
-        if (source.IsEmpty || destination.IsEmpty || opacity <= 0) return;
+        if (source.IsEmpty || destination.IsEmpty || opacity <= 0)
+        {
+            return;
+        }
+
         RhiTextureHandle texture = GetTexture(image);
         Flush();
         TransitionImageToShaderResource(image);
@@ -352,9 +389,13 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(displayList);
         if (_device.DisplayListCache is DrawingDisplayListCache cache)
+        {
             displayList.Replay(this, cache, Matrix3x2.Identity);
+        }
         else
+        {
             displayList.Replay(this);
+        }
     }
 
     private void FillStrokePath(DrawingPath path, DrawingBrush brush, in DrawingStrokeStyle style, DrawingMesh2D? cachedMesh = null)
@@ -382,7 +423,11 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
             indices = _meshIndices;
         }
         DrawingRect bounds = path.Bounds;
-        if (bounds.Width <= 0 || bounds.Height <= 0) return;
+        if (bounds.Width <= 0 || bounds.Height <= 0)
+        {
+            return;
+        }
+
         IDrawingImage image = brush.ImageSource!;
         RhiTextureHandle texture = GetTexture(image);
         Flush();
@@ -443,7 +488,10 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
         Flush();
         BeginGradient(brush);
         for (int i = 0; i + 2 < indices.Count; i += 3)
+        {
             AddGradientTriangle(vertices[indices[i]], vertices[indices[i + 1]], vertices[indices[i + 2]]);
+        }
+
         Flush();
         EndSpecialBrush();
     }
@@ -534,8 +582,10 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
             return;
         }
         for (int i = 0; i + 2 < indices.Count; i += 3)
+        {
             AddTriangle(vertices[indices[i]], vertices[indices[i + 1]], vertices[indices[i + 2]],
                 vertices[indices[i]], vertices[indices[i + 1]], vertices[indices[i + 2]], brush);
+        }
     }
 
     private DrawingQuadVertex CreateVertex(Vector2 position, Vector2 local, DrawingColor color)
@@ -549,10 +599,21 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
     private static DrawingColor EvaluatePaint(DrawingBrush brush, Vector2 local)
     {
         if (brush.Kind == DrawingBrushKind.Solid)
+        {
             return new DrawingColor(brush.Color.R, brush.Color.G, brush.Color.B, brush.Color.A * brush.Opacity);
+        }
+
         ReadOnlySpan<DrawingGradientStop> stops = brush.Stops.Span;
-        if (stops.IsEmpty) return DrawingColor.Transparent;
-        if (Matrix3x2.Invert(brush.Transform, out Matrix3x2 inverse)) local = Vector2.Transform(local, inverse);
+        if (stops.IsEmpty)
+        {
+            return DrawingColor.Transparent;
+        }
+
+        if (Matrix3x2.Invert(brush.Transform, out Matrix3x2 inverse))
+        {
+            local = Vector2.Transform(local, inverse);
+        }
+
         float t = brush.Kind == DrawingBrushKind.LinearGradient
             ? GradientParameter(local, brush.Start, brush.End)
             : brush.Radius <= 0 ? 1 : Vector2.Distance(local, brush.Start) / brush.Radius;
@@ -562,10 +623,18 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
             DrawingExtendMode.Mirror => Mirror(t),
             _ => Math.Clamp(t, 0, 1)
         };
-        if (t <= stops[0].Offset) return ApplyBrushOpacity(stops[0].Color, brush.Opacity);
+        if (t <= stops[0].Offset)
+        {
+            return ApplyBrushOpacity(stops[0].Color, brush.Opacity);
+        }
+
         for (int index = 1; index < stops.Length; index++)
         {
-            if (t > stops[index].Offset) continue;
+            if (t > stops[index].Offset)
+            {
+                continue;
+            }
+
             float span = stops[index].Offset - stops[index - 1].Offset;
             float amount = span <= 0 ? 1 : (t - stops[index - 1].Offset) / span;
             return ApplyBrushOpacity(Lerp(stops[index - 1].Color, stops[index].Color, amount), brush.Opacity);
@@ -587,7 +656,11 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
 
     private void Flush()
     {
-        if (_indexCount == 0) return;
+        if (_indexCount == 0)
+        {
+            return;
+        }
+
         uint vertexStride = (uint)Unsafe.SizeOf<DrawingQuadVertex>();
         ulong vbOffsetBytes = (ulong)_uploadedVertexCount * vertexStride;
         ulong ibOffsetBytes = (ulong)_uploadedIndexCount * sizeof(uint);
@@ -596,7 +669,11 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
         _commands.SetPipeline(_device.GetPipeline(GpuDrawingDevice.ToRhiFormat(_target.PixelFormat), _blendMode));
         _commands.SetVertexBuffer(0, _vertexBuffer, vertexStride);
         SetConstants(_brushKind, _boundTexture);
-        if (_boundTexture.IsValid) _commands.SetTexture(0, _boundTexture);
+        if (_boundTexture.IsValid)
+        {
+            _commands.SetTexture(0, _boundTexture);
+        }
+
         _commands.SetIndexBuffer(_indexBuffer, RhiFormat.R32_UInt);
         _commands.DrawIndexedInstanced((uint)_indexCount, 1u, (uint)_uploadedIndexCount, _uploadedVertexCount, 0u);
         _uploadedVertexCount += _vertexCount;
@@ -623,7 +700,11 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
             _rootConstants[8] = BitConverter.SingleToUInt32Bits(brush.End.Y);
             _rootConstants[9] = BitConverter.SingleToUInt32Bits(brush.Radius);
             Matrix3x2 inverse = Matrix3x2.Identity;
-            if (Matrix3x2.Invert(brush.Transform, out Matrix3x2 brushInverse)) inverse = brushInverse;
+            if (Matrix3x2.Invert(brush.Transform, out Matrix3x2 brushInverse))
+            {
+                inverse = brushInverse;
+            }
+
             _rootConstants[12] = BitConverter.SingleToUInt32Bits(inverse.M11);
             _rootConstants[13] = BitConverter.SingleToUInt32Bits(inverse.M21);
             _rootConstants[14] = BitConverter.SingleToUInt32Bits(inverse.M31);
@@ -646,7 +727,10 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
             }
         }
         if (brushKind is 3 or 4 && texture.IsValid)
+        {
             _rootConstants[11] = _device.Device.GetBindlessIndex(texture).Index;
+        }
+
         _commands.SetRootConstants(0, _rootConstants);
     }
 
@@ -654,7 +738,10 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
     {
         target.ThrowIfDisposed();
         if (target.CurrentState != RhiResourceState.RenderTarget)
+        {
             TransitionTarget(target, RhiResourceState.RenderTarget);
+        }
+
         _commands.SetRenderTargets([target.TextureHandle]);
         _commands.SetViewport(new RhiViewport(0, 0, target.Width, target.Height));
         ApplyScissor();
@@ -685,7 +772,11 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
     {
         if (image is GpuDrawingTarget target)
         {
-            if (target.CurrentState == RhiResourceState.ShaderResource) return;
+            if (target.CurrentState == RhiResourceState.ShaderResource)
+            {
+                return;
+            }
+
             Span<RhiResourceBarrier> barriers = [RhiResourceBarrier.Transition(target.TextureHandle,
                 target.CurrentState, RhiResourceState.ShaderResource)];
             _commands.ResourceBarrier(barriers);
@@ -695,7 +786,11 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
 
     private void TransitionTarget(GpuDrawingTarget target, RhiResourceState state)
     {
-        if (target.CurrentState == state) return;
+        if (target.CurrentState == state)
+        {
+            return;
+        }
+
         Span<RhiResourceBarrier> barriers = [RhiResourceBarrier.Transition(target.TextureHandle, target.CurrentState, state)];
         _commands.ResourceBarrier(barriers);
         target.CurrentState = state;
@@ -748,7 +843,11 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
     internal void PrepareTargetForSampling()
     {
         ThrowIfDisposed();
-        while (_layers.Count > 0) PopLayer();
+        while (_layers.Count > 0)
+        {
+            PopLayer();
+        }
+
         Flush();
         if (_target.CurrentState != RhiResourceState.ShaderResource)
         {
@@ -766,17 +865,31 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         try
         {
-            while (_layers.Count > 0) PopLayer();
+            while (_layers.Count > 0)
+            {
+                PopLayer();
+            }
+
             Flush();
-            if (_ownsCommandList) _device.Device.Submit(_commands);
+            if (_ownsCommandList)
+            {
+                _device.Device.Submit(_commands);
+            }
         }
         finally
         {
             foreach (GpuDrawingTarget layerTarget in _layerTargets)
+            {
                 layerTarget.Dispose();
+            }
+
             _disposed = true;
         }
     }

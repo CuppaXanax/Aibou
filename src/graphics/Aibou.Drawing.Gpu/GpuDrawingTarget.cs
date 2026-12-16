@@ -47,7 +47,11 @@ public sealed class GpuDrawingTarget : IDrawingTarget
         ObjectDisposedException.ThrowIf(_disposed, this);
         int bytesPerPixel = PixelFormat == DrawingPixelFormat.A8Unorm ? 1 : 4;
         int tightStride = checked(Width * bytesPerPixel);
-        if (rowStrideBytes < tightStride || destination.Length < checked(rowStrideBytes * Height)) return false;
+        if (rowStrideBytes < tightStride || destination.Length < checked(rowStrideBytes * Height))
+        {
+            return false;
+        }
+
         if (CurrentState != RhiResourceState.RenderTarget)
         {
             IRhiCommandList commands = _owner.Device.AcquireCommandList(RhiQueueType.Graphics);
@@ -59,22 +63,38 @@ public sealed class GpuDrawingTarget : IDrawingTarget
         }
         int tightSize = checked(tightStride * Height);
         if (rowStrideBytes == tightStride)
+        {
             return _owner.Device.TryReadbackTexture2D(TextureHandle, destination[..tightSize], out _, out _);
+        }
 
         Span<byte> tight = tightSize <= 4096 ? stackalloc byte[tightSize] : new byte[tightSize];
         if (!_owner.Device.TryReadbackTexture2D(TextureHandle, tight, out uint width, out uint height) ||
-            width != (uint)Width || height != (uint)Height) return false;
+            width != (uint)Width || height != (uint)Height)
+        {
+            return false;
+        }
+
         for (int row = 0; row < Height; row++)
+        {
             tight.Slice(row * tightStride, tightStride).CopyTo(destination.Slice(row * rowStrideBytes, tightStride));
+        }
+
         return true;
     }
 
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
-        if (OwnsTexture) _owner.Device.DestroyTexture(TextureHandle);
+        if (OwnsTexture)
+        {
+            _owner.Device.DestroyTexture(TextureHandle);
+        }
     }
 
     internal void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);

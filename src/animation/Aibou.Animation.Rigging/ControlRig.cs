@@ -111,7 +111,9 @@ public sealed class ControlRig
         {
             RigBackwardBinding binding = _backwardBindings[i];
             if (!binding.ControlKey.IsValid || (uint)binding.BoneIndex >= (uint)Hierarchy.BoneCount)
+            {
                 continue;
+            }
 
             Transform boneGlobal = Hierarchy.GetBoneGlobalTransform(binding.BoneIndex);
             Transform controlGlobal = RigTransformMath.Compose(boneGlobal, binding.Offset);

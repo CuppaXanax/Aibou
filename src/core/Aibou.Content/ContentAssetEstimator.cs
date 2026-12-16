@@ -18,12 +18,18 @@ internal static class ContentAssetEstimator
     {
         long bytes = 32L + StringBytes(asset.Name);
         foreach (JointAnimationChannel channel in asset.JointChannels)
+        {
             bytes += 16L + channel.Times.Length * sizeof(float) +
                 (channel.Translations?.Length ?? 0) * 12L +
                 (channel.Rotations?.Length ?? 0) * 16L +
                 (channel.Scales?.Length ?? 0) * 12L;
+        }
+
         foreach (MorphAnimationChannel channel in asset.MorphChannels)
+        {
             bytes += 16L + (channel.Times.Length + channel.Weights.Length) * sizeof(float);
+        }
+
         return bytes;
     }
 

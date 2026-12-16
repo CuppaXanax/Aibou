@@ -54,7 +54,10 @@ public sealed class LevelLoadContext
     {
         ArgumentNullException.ThrowIfNull(release);
         if (_registerResourceRelease is null)
+        {
             throw new InvalidOperationException("Resource releases can only be registered during a level commit.");
+        }
+
         _registerResourceRelease(release);
     }
 }

@@ -40,9 +40,16 @@ public sealed class SoftwareDrawingTarget : IDrawingTarget
     {
         ThrowIfDisposed();
         int rowBytes = checked(Width * SoftwareDrawingImage.BytesPerPixel(PixelFormat));
-        if (rowStrideBytes < rowBytes || destination.Length < SoftwareDrawingImage.GetRequiredLength(Width, Height, PixelFormat, rowStrideBytes)) return false;
+        if (rowStrideBytes < rowBytes || destination.Length < SoftwareDrawingImage.GetRequiredLength(Width, Height, PixelFormat, rowStrideBytes))
+        {
+            return false;
+        }
+
         for (int y = 0; y < Height; y++)
+        {
             Image.Buffer.Span.Slice(y * Image.RowStrideBytes, rowBytes).CopyTo(destination.Slice(y * rowStrideBytes, rowBytes));
+        }
+
         return true;
     }
 
@@ -69,9 +76,16 @@ public sealed class SoftwareDrawingTarget : IDrawingTarget
     {
         float left = Math.Clamp(bounds.X, 0, Width), top = Math.Clamp(bounds.Y, 0, Height);
         float right = Math.Clamp(bounds.X + bounds.Width, 0, Width), bottom = Math.Clamp(bounds.Y + bounds.Height, 0, Height);
-        if (right <= left || bottom <= top) return;
+        if (right <= left || bottom <= top)
+        {
+            return;
+        }
+
         DrawingRect clipped = new(left, top, right - left, bottom - top);
-        if (_dirtyBounds is not DrawingRect old) _dirtyBounds = clipped;
+        if (_dirtyBounds is not DrawingRect old)
+        {
+            _dirtyBounds = clipped;
+        }
         else
         {
             float x = MathF.Min(old.X, clipped.X), y = MathF.Min(old.Y, clipped.Y);
@@ -88,7 +102,11 @@ public sealed class SoftwareDrawingTarget : IDrawingTarget
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
         Image.Dispose();
     }

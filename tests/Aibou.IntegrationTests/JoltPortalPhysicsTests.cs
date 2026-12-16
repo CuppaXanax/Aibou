@@ -137,7 +137,10 @@ public sealed class JoltPortalPhysicsTests
             Quaternion.Identity,
             Layer: 1));
 
-        for (int i = 0; i < 60; i++) physics.Step(1f / 60f);
+        for (int i = 0; i < 60; i++)
+        {
+            physics.Step(1f / 60f);
+        }
 
         Assert.True(physics.GetPosition(sphere).Y < -1.0f, $"Sphere should pass through layer-2 floor; Y={physics.GetPosition(sphere).Y}");
     }
@@ -151,14 +154,22 @@ public sealed class JoltPortalPhysicsTests
         var sphere = physics.CreateBody(RigidBody3DDesc.DynamicSphere(new Vector3(0f, 1.0f, 0f), 0.5f));
 
         physics.IgnoreCollision(floor, sphere, true);
-        for (int i = 0; i < 60; i++) physics.Step(1f / 60f);
+        for (int i = 0; i < 60; i++)
+        {
+            physics.Step(1f / 60f);
+        }
+
         Assert.True(physics.GetPosition(sphere).Y < -1.0f, "Sphere should pass through floor while ignored.");
 
         // Re-enable collision, reset sphere above floor, verify it lands on floor.
         physics.IgnoreCollision(floor, sphere, false);
         physics.SetPositionAndRotation(sphere, new Vector3(0f, 1.0f, 0f), Quaternion.Identity);
         physics.SetLinearVelocity(sphere, Vector3.Zero);
-        for (int i = 0; i < 60; i++) physics.Step(1f / 60f);
+        for (int i = 0; i < 60; i++)
+        {
+            physics.Step(1f / 60f);
+        }
+
         Assert.True(physics.GetPosition(sphere).Y > 0.35f, $"Sphere should rest on floor; Y={physics.GetPosition(sphere).Y}");
     }
 
@@ -188,9 +199,20 @@ public sealed class JoltPortalPhysicsTests
             physics.Step(1f / 60f);
             while (physics.TryDequeueContactEvent(out var evt))
             {
-                if (!evt.IsSensor) continue;
-                if (evt.Type == ContactEventType.Added) added++;
-                if (evt.Type == ContactEventType.Removed) removed++;
+                if (!evt.IsSensor)
+                {
+                    continue;
+                }
+
+                if (evt.Type == ContactEventType.Added)
+                {
+                    added++;
+                }
+
+                if (evt.Type == ContactEventType.Removed)
+                {
+                    removed++;
+                }
             }
         }
 
@@ -209,14 +231,20 @@ public sealed class JoltPortalPhysicsTests
         int enter2 = 0, exit2 = 0;
         while (physics.TryDequeueContactEvent(out var evt))
         {
-            if (evt.IsSensor && evt.Type == ContactEventType.Added) enter2++;
+            if (evt.IsSensor && evt.Type == ContactEventType.Added)
+            {
+                enter2++;
+            }
         }
         Assert.Equal(1, enter2);
 
         physics.DestroyBody(body2);
         while (physics.TryDequeueContactEvent(out var evt))
         {
-            if (evt.IsSensor && evt.Type == ContactEventType.Removed) exit2++;
+            if (evt.IsSensor && evt.Type == ContactEventType.Removed)
+            {
+                exit2++;
+            }
         }
         Assert.Equal(1, exit2);
         _ = sensor;
@@ -240,7 +268,10 @@ public sealed class JoltPortalPhysicsTests
             GravityFactor: 0f));
         physics.SetLinearVelocity(bullet, new Vector3(0f, 0f, 200f));
 
-        for (int i = 0; i < 10; i++) physics.Step(1f / 60f);
+        for (int i = 0; i < 10; i++)
+        {
+            physics.Step(1f / 60f);
+        }
 
         float z = physics.GetPosition(bullet).Z;
         Assert.True(z < 5.0f, $"CCD sphere tunneled through 0.05m wall! Z={z}");
@@ -304,7 +335,10 @@ public sealed class JoltPortalPhysicsTests
         {
             physics.UpdateCharacter(ch, 1f / 60f, Vector3.Zero);
             physics.Step(1f / 60f);
-            if (physics.GetGroundState(ch) == CharacterGroundState.OnSteepGround) sawSteep = true;
+            if (physics.GetGroundState(ch) == CharacterGroundState.OnSteepGround)
+            {
+                sawSteep = true;
+            }
         }
         Assert.True(sawSteep, "Character should detect OnSteepGround on 60-degree slope.");
 
@@ -381,7 +415,10 @@ public sealed class JoltPortalPhysicsTests
             physics.Step(1f / 60f);
             while (physics.TryDequeueContactEvent(out var evt))
             {
-                if (evt.IsSensor && evt.Type == ContactEventType.Added) triggered = true;
+                if (evt.IsSensor && evt.Type == ContactEventType.Added)
+                {
+                    triggered = true;
+                }
             }
         }
         Assert.True(triggered, "Character inner body should trigger sensor volume.");
@@ -510,8 +547,14 @@ public sealed class JoltAllocationGateTests
             var signals = world.Signals.Delivered;
             for (int i = 0; i < signals.Length; i++)
             {
-                if (signals[i].Id == Physics3DTriggerSystem.TriggerEnter) triggerEnters++;
-                else if (signals[i].Id == Physics3DTriggerSystem.TriggerExit) triggerExits++;
+                if (signals[i].Id == Physics3DTriggerSystem.TriggerEnter)
+                {
+                    triggerEnters++;
+                }
+                else if (signals[i].Id == Physics3DTriggerSystem.TriggerExit)
+                {
+                    triggerExits++;
+                }
             }
         }
 

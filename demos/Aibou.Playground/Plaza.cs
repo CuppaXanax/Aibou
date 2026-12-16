@@ -1,10 +1,10 @@
-using Aibou.Physics;
 using System.Numerics;
+using Aibou.Physics;
 using static System.MathF;
-using static System.Numerics.Vector3;
 using static System.Numerics.Matrix4x4;
-using static Aibou.Playground.Paint;
+using static System.Numerics.Vector3;
 using static Aibou.Playground.Form;
+using static Aibou.Playground.Paint;
 
 namespace Aibou.Playground;
 
@@ -32,7 +32,11 @@ sealed class Plaza
         var q = Quaternion.CreateFromAxisAngle(UnitX, pitch);
         Scenery.Add(new(Box, paint, CreateScale(half) * CreateFromQuaternion(q) * CreateTranslation(p)));
         var id = world.CreateBody(RigidBody3DDesc.StaticBox(p, half) with { Rotation = q });
-        if (panel) Panels.Add(id);
+        if (panel)
+        {
+            Panels.Add(id);
+        }
+
         return id;
     }
 
@@ -44,7 +48,10 @@ sealed class Plaza
     {
         var piece = new Model(form, paint, CreateScale(w, h, d) * CreateFromYawPitchRoll(yaw, pitch, roll) * CreateTranslation(x, y, z));
         Scenery.Add(piece);
-        if (solid) fixtures.Add(piece);
+        if (solid)
+        {
+            fixtures.Add(piece);
+        }
     }
 
     void BakeFixtures()
@@ -58,8 +65,15 @@ sealed class Plaza
         {
             var mesh = prototypes[piece.Form];
             uint start = (uint)vertices.Count;
-            foreach (var v in mesh.Vertices) vertices.Add(Transform(v.Position, piece.World));
-            foreach (uint i in mesh.Indices) indices.Add(start + i);
+            foreach (var v in mesh.Vertices)
+            {
+                vertices.Add(Transform(v.Position, piece.World));
+            }
+
+            foreach (uint i in mesh.Indices)
+            {
+                indices.Add(start + i);
+            }
         }
         FixtureBody = world.CreateTriangleMeshBody(vertices.ToArray(), indices.ToArray(), Zero, Quaternion.Identity);
         fixtures.Clear();
@@ -88,11 +102,18 @@ sealed class Plaza
             Solid(new(s * 4.5f, 2.3f, -3.8f), new(2.35f, 2.3f, .16f), Paper);
             Art(Box, s < 0 ? Marine : Brick, s * 4.5f, 4.64f, -3.8f, 2.49f, .13f, .29f);
             for (int j = -1; j <= 1; j += 2)
+            {
                 Art(Box, s < 0 ? Cyan : Gold, s * 4.5f + 2.23f * j, 2.3f, -3.625f, .064f, 2.3f, .023f);
+            }
+
             for (int i = 0; i < 6; ++i)
             {
                 int z = i * 8 - 20;
-                if (z != -4) Tree(s * (i % 2 == 0 ? 25 : 20), z, i % 3 != 0);
+                if (z != -4)
+                {
+                    Tree(s * (i % 2 == 0 ? 25 : 20), z, i % 3 != 0);
+                }
+
                 Art(Ball, Leaf, s * 29, .7f, z, 2, 1.2f, 4.7f);
                 Art(Ball, Lime, s * 28, .47f, z + 1, 1.7f, .92f, 2.1f);
             }
@@ -105,7 +126,10 @@ sealed class Plaza
                 Art(Box, Cedar, x, .53f, z, .43f, .082f, 1.62f);
                 Art(Box, Cedar, x + s * .38f, .94f, z, .075f, .32f, 1.62f);
                 for (int end = -1; end <= 1; end += 2)
+                {
                     Art(Box, Marine, x, .25f, z + end * 1.34f, .35f, .25f, .11f);
+                }
+
                 Art(Box, Paper, x, .44f, z + lane * 2.34f, .5f, .44f, .5f);
                 Art(Ball, PineLight, x, 1.06f, z + lane * 2.34f, .67f, .57f, .67f);
             }
@@ -118,11 +142,19 @@ sealed class Plaza
             }
             Solid(new(s * 13, 1.05f, -4.5f), new(3.2f, .18f, 4.5f), Paving, true, .27f);
             foreach (int edge in new[] { -1, 1 })
+            {
                 Art(Box, Gold, s * 13 + edge * 2.95f, 1.23f, -4.46f, .14f, .022f, 4.5f, pitch: .27f, solid: false);
+            }
+
             for (int j = -1; j <= 1; ++j)
+            {
                 Art(Box, Paper, s * 13, 1.24f - j * .27f, -4.45f + j, 1.37f, .02f, .16f, pitch: .27f, solid: false);
+            }
+
             for (int j = 0; j < 6; j++)
+            {
                 Art(Box, Gold, s * 8.2f, .018f, 1 + j * 2.3f, .055f, .006f, .81f, solid: false);
+            }
         }
         Art(Drum, Water, 0, .123f, -10, 5.6f, .105f, 5.6f, solid: false);
         Art(Ring, Paper, 0, .18f, -10, 6.12f, 2.1f, 6.12f);
@@ -145,8 +177,10 @@ sealed class Plaza
             Art(Ball, i % 3 == 0 ? Hill : Mist, 78 * c, -5, 78 * s, 20, 14 + 23 * h, 22, solid: false);
             Art(Box, i % 3 == 0 ? Glass : Mist, 51 * c, 0, 51 * s, 4, 5 + 12 * h, 4, solid: false);
             for (int j = -1; j <= 1; j++)
+            {
                 Art(Ball, Cloud, 94 * c + j * 6, 27 + 32 * h, 94 * s,
                     9, j == 0 ? 6 : 3, 7, solid: false);
+            }
         }
         BakeFixtures();
     }
@@ -155,7 +189,10 @@ sealed class Plaza
     {
         Art(Drum, Bark, x, 1.9f, z, .24f, 1.87f, .24f);
         foreach (int side in new[] { -1, 1 })
+        {
             Art(Drum, Bark, x + side * .78f, 3.1f, z, .14f, 1.22f, .14f, -.76f * side);
+        }
+
         for (int i = 0; i < 7; ++i)
         {
             var (s, c) = SinCos(i * 2.4f);
@@ -197,7 +234,11 @@ sealed class Plaza
             Art(Box, Lamp, x + 2.9f, y + 3.26f, -19.65f, 1.3f, .07f, .1f);
             Art(Box, shade, x + 2.95f, y + 3.1f, -15.9f, 1.4f, .41f, .14f);
             Art(Box, Gold, x + 2.95f, y + 3.1f, -15.65f, .88f, .08f, .06f);
-            if (level == 0) continue;
+            if (level == 0)
+            {
+                continue;
+            }
+
             Solid(new(x, y + .48f, -15.11f), new(5.94f, .46f, .082f), shade, false);
             Art(Box, Gold, x, y + .96f, -15.12f, 6, .04f, .1f);
         }
@@ -207,7 +248,9 @@ sealed class Plaza
             Art(Drum, Marine, x + 3, y + .03f, -19, 1.3f, .04f, 1.3f);
             Art(Ring, Cyan, x + 3, y + .08f, -19, 1.24f, .64f, 1.24f);
             for (int a = -1; a <= 1; a += 2)
+            {
                 Art(Box, Paper, x + 3 + .29f * a, y + .082f, -19, .4f, .02f, .12f, yaw: -.64f * a);
+            }
         }
         Art(Drum, shade, x - 2.5f, top + 1.5f, -20, 1.7f, 1.5f, 1.7f);
         Art(Cone, Gold, x - 2.5f, top + 3.4f, -20, 1.93f, .55f, 1.93f);

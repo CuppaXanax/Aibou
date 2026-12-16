@@ -46,7 +46,9 @@ public static class MathBenchmarkRunner
         double scalarUs = MeasureUs(n, () =>
         {
             for (int i = 0; i < pos.Length; i++)
+            {
                 pos[i] += vel[i] * dt;
+            }
         }, out _);
 
         double aosUs = MeasureUs(n, () => SimdMath.Integrate(pos, vel, dt), out long allocAos);
@@ -168,12 +170,35 @@ public static class MathBenchmarkRunner
             for (int i = 0; i < pts.Length; i++)
             {
                 Vector3 p = pts[i];
-                if (p.X < minX) minX = p.X;
-                if (p.Y < minY) minY = p.Y;
-                if (p.Z < minZ) minZ = p.Z;
-                if (p.X > maxX) maxX = p.X;
-                if (p.Y > maxY) maxY = p.Y;
-                if (p.Z > maxZ) maxZ = p.Z;
+                if (p.X < minX)
+                {
+                    minX = p.X;
+                }
+
+                if (p.Y < minY)
+                {
+                    minY = p.Y;
+                }
+
+                if (p.Z < minZ)
+                {
+                    minZ = p.Z;
+                }
+
+                if (p.X > maxX)
+                {
+                    maxX = p.X;
+                }
+
+                if (p.Y > maxY)
+                {
+                    maxY = p.Y;
+                }
+
+                if (p.Z > maxZ)
+                {
+                    maxZ = p.Z;
+                }
             }
             sinkMin = new Vector3(minX, minY, minZ);
             sinkMax = new Vector3(maxX, maxY, maxZ);
@@ -192,7 +217,9 @@ public static class MathBenchmarkRunner
         float[] src = new float[n];
         uint[] dst = new uint[n];
         for (int i = 0; i < n; i++)
+        {
             src[i] = (float)(rng.NextDouble() * 100.0 - 50.0);
+        }
 
         // src R (4 B) + dst W (4 B) = 8 B per element
         long bytes = n * 8L;
@@ -205,8 +232,15 @@ public static class MathBenchmarkRunner
             for (int i = 0; i < src.Length; i++)
             {
                 float s = (src[i] - min) * scale;
-                if (s < 0f) s = 0f;
-                else if (s > maxQ) s = maxQ;
+                if (s < 0f)
+                {
+                    s = 0f;
+                }
+                else if (s > maxQ)
+                {
+                    s = maxQ;
+                }
+
                 dst[i] = (uint)(s + 0.5f);
             }
         }, out _);
@@ -231,12 +265,17 @@ public static class MathBenchmarkRunner
 
         int warmup = Math.Max(4, iterations / 10);
         for (int i = 0; i < warmup; i++)
+        {
             action();
+        }
 
         long allocBefore = GC.GetAllocatedBytesForCurrentThread();
         long start = Stopwatch.GetTimestamp();
         for (int i = 0; i < iterations; i++)
+        {
             action();
+        }
+
         long end = Stopwatch.GetTimestamp();
         allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocBefore;
 

@@ -167,7 +167,10 @@ public sealed class SlimeShowcaseScene : IShowcaseScene
     {
         var scene = ctx.Renderer.Scene;
         for (int i = 0; i < _staticInstances.Count; i++)
+        {
             scene.RemoveInstance(_staticInstances[i]);
+        }
+
         _staticInstances.Clear();
 
         for (int i = 0; i < _slimes.Length; i++)
@@ -292,7 +295,10 @@ public sealed class SlimeShowcaseScene : IShowcaseScene
 
     private void EnsureAssets(ShowcaseContext ctx)
     {
-        if (_assetsInitialized) return;
+        if (_assetsInitialized)
+        {
+            return;
+        }
 
         var renderer = ctx.Renderer;
         var content = ctx.Content;
@@ -495,8 +501,12 @@ public sealed class SlimeShowcaseScene : IShowcaseScene
                 uint c = (uint)((r + 1) * stride + s + 1);
                 uint d = (uint)(r * stride + s + 1);
                 // Outward-facing CCW winding (FrontCounterClockwise = TRUE on D3D12 & WebGPU)
-                indices.Add(a); indices.Add(c); indices.Add(b);
-                indices.Add(a); indices.Add(d); indices.Add(c);
+                indices.Add(a);
+                indices.Add(c);
+                indices.Add(b);
+                indices.Add(a);
+                indices.Add(d);
+                indices.Add(c);
             }
         }
 

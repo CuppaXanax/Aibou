@@ -19,17 +19,34 @@ internal sealed class ContentDependencyTracker
             if (_materialToTextures.TryGetValue(materialId, out var oldTextures))
             {
                 foreach (uint textureId in oldTextures)
-                    if (_textureToMaterials.TryGetValue(textureId, out var materials)) materials.Remove(materialId);
+                {
+                    if (_textureToMaterials.TryGetValue(textureId, out var materials))
+                    {
+                        materials.Remove(materialId);
+                    }
+                }
+
                 oldTextures.Clear();
             }
 
             foreach (var (_, handle) in material.Textures)
             {
-                if (!handle.IsValid) continue;
+                if (!handle.IsValid)
+                {
+                    continue;
+                }
+
                 if (!_textureToMaterials.TryGetValue(handle.Id, out var materials))
+                {
                     _textureToMaterials[handle.Id] = materials = [];
+                }
+
                 materials.Add(materialId);
-                if (oldTextures is null) _materialToTextures[materialId] = oldTextures = [];
+                if (oldTextures is null)
+                {
+                    _materialToTextures[materialId] = oldTextures = [];
+                }
+
                 oldTextures.Add(handle.Id);
             }
         }
@@ -51,7 +68,10 @@ internal sealed class ContentDependencyTracker
             {
                 uint id = meshes[i].Id;
                 meshIds[i] = id;
-                if (id != 0) Add(_meshToModels, id, modelId);
+                if (id != 0)
+                {
+                    Add(_meshToModels, id, modelId);
+                }
             }
 
             var materialIds = new uint[materials.Length];
@@ -59,11 +79,19 @@ internal sealed class ContentDependencyTracker
             {
                 uint id = materials[i].Id;
                 materialIds[i] = id;
-                if (id != 0) Add(_materialToModels, id, modelId);
+                if (id != 0)
+                {
+                    Add(_materialToModels, id, modelId);
+                }
             }
 
             foreach (uint id in textureIds)
-                if (id != 0) Add(_textureToModels, id, modelId);
+            {
+                if (id != 0)
+                {
+                    Add(_textureToModels, id, modelId);
+                }
+            }
 
             _modelDependencies[modelId] = (meshIds, materialIds, textureIds);
         }
@@ -84,20 +112,50 @@ internal sealed class ContentDependencyTracker
         }
     }
 
-    internal bool IsMeshReferenced(uint id) { lock (_gate) return HasUsers(_meshToModels, id); }
-    internal bool IsMaterialReferenced(uint id) { lock (_gate) return HasUsers(_materialToModels, id); }
+    internal bool IsMeshReferenced(uint id)
+    {
+        lock (_gate)
+        {
+            return HasUsers(_meshToModels, id);
+        }
+    }
+    internal bool IsMaterialReferenced(uint id)
+    {
+        lock (_gate)
+        {
+            return HasUsers(_materialToModels, id);
+        }
+    }
     internal bool IsTextureReferenced(uint id)
     {
-        lock (_gate) return HasUsers(_textureToModels, id) || HasUsers(_textureToMaterials, id);
+        lock (_gate)
+        {
+            return HasUsers(_textureToModels, id) || HasUsers(_textureToMaterials, id);
+        }
     }
 
     internal (uint[] Materials, uint[] Models) GetTextureDependents(uint id)
     {
-        lock (_gate) return (Copy(_textureToMaterials, id), Copy(_textureToModels, id));
+        lock (_gate)
+        {
+            return (Copy(_textureToMaterials, id), Copy(_textureToModels, id));
+        }
     }
 
-    internal uint[] GetMaterialDependents(uint id) { lock (_gate) return Copy(_materialToModels, id); }
-    internal uint[] GetMeshDependents(uint id) { lock (_gate) return Copy(_meshToModels, id); }
+    internal uint[] GetMaterialDependents(uint id)
+    {
+        lock (_gate)
+        {
+            return Copy(_materialToModels, id);
+        }
+    }
+    internal uint[] GetMeshDependents(uint id)
+    {
+        lock (_gate)
+        {
+            return Copy(_meshToModels, id);
+        }
+    }
 
     internal void Clear()
     {
@@ -114,7 +172,11 @@ internal sealed class ContentDependencyTracker
 
     private void RemoveModelLinks(uint id)
     {
-        if (!_modelDependencies.Remove(id, out var previous)) return;
+        if (!_modelDependencies.Remove(id, out var previous))
+        {
+            return;
+        }
+
         RemoveUsers(_meshToModels, previous.Meshes, id);
         RemoveUsers(_materialToModels, previous.Materials, id);
         RemoveUsers(_textureToModels, previous.Textures, id);
@@ -122,14 +184,23 @@ internal sealed class ContentDependencyTracker
 
     private static void Add(Dictionary<uint, HashSet<uint>> map, uint key, uint value)
     {
-        if (!map.TryGetValue(key, out var users)) map[key] = users = [];
+        if (!map.TryGetValue(key, out var users))
+        {
+            map[key] = users = [];
+        }
+
         users.Add(value);
     }
 
     private static void RemoveUsers(Dictionary<uint, HashSet<uint>> map, uint[] ids, uint user)
     {
         foreach (uint id in ids)
-            if (map.TryGetValue(id, out var users)) users.Remove(user);
+        {
+            if (map.TryGetValue(id, out var users))
+            {
+                users.Remove(user);
+            }
+        }
     }
 
     private static bool HasUsers(Dictionary<uint, HashSet<uint>> map, uint id) =>

@@ -73,7 +73,10 @@ public sealed class PerfettoTraceRecorder
     {
         _events[_next] = traceEvent;
         _next = (_next + 1) % _events.Length;
-        if (_count < _events.Length) _count++;
+        if (_count < _events.Length)
+        {
+            _count++;
+        }
     }
 
     private readonly struct TraceEvent(string name, char phase, int thread, double timestampUs, double value)

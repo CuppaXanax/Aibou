@@ -1,8 +1,8 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi.Shaders.Graph;
 using Aibou.Rhi.Materials;
+using Aibou.Rhi.Shaders.Graph;
 
 namespace Aibou.Rendering.Materials;
 
@@ -144,10 +144,14 @@ public sealed class MaterialTemplate
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         if (_params.TryGetValue(name, out var existing))
+        {
             return existing;
+        }
 
         if (_usedCustomScalars == 0xFFFFu)
+        {
             throw new InvalidOperationException($"MaterialTemplate '{Name}' exceeded maximum of 16 custom scalar slots.");
+        }
 
         int slot = BitOperations.TrailingZeroCount(~_usedCustomScalars);
         _usedCustomScalars |= 1u << slot;

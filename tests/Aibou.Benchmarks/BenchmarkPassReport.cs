@@ -53,9 +53,16 @@ internal static class BenchmarkPassReport
             fenceWaitSum += rhi.LastFrameFenceWaitMs;
 
             int drawsDropped = renderer.DrawsDroppedLastFrame;
-            if (drawsDropped > maxDrawsDropped) maxDrawsDropped = drawsDropped;
+            if (drawsDropped > maxDrawsDropped)
+            {
+                maxDrawsDropped = drawsDropped;
+            }
+
             int skinnedDropped = renderer.SkinnedDrawsDroppedLastFrame;
-            if (skinnedDropped > maxSkinnedDropped) maxSkinnedDropped = skinnedDropped;
+            if (skinnedDropped > maxSkinnedDropped)
+            {
+                maxSkinnedDropped = skinnedDropped;
+            }
 
             if (recorder is not null)
             {
@@ -63,15 +70,25 @@ internal static class BenchmarkPassReport
                 recorder.BeginFrame(i * FrameStepMs);
                 ReadOnlySpan<RenderPassProfileEntry> passes = renderer.LastPassProfiles;
                 for (int p = 0; p < passes.Length; p++)
+                {
                     recorder.RecordCpuSpan(passes[p].PassName, passes[p].CpuStartMs, passes[p].CpuDurationMs);
+                }
+
                 recorder.RecordCounter("DrawCalls", renderer.DrawCallsLastFrame);
                 recorder.RecordCounter("Barriers", renderer.RenderGraphBarriersLastFrame);
                 recorder.RecordCounter("ManagedAllocBytes", allocated);
                 recorder.RecordCounter("Gen0Collections", GC.CollectionCount(0));
                 recorder.RecordCounter("Gen1Collections", GC.CollectionCount(1));
                 recorder.RecordCounter("Gen2Collections", GC.CollectionCount(2));
-                if (i > 0) RecordUploads(recorder, rhi, i - 1);
-                if (i >= rhi.FrameLatency) RecordGpuPasses(recorder, rhi, i - rhi.FrameLatency);
+                if (i > 0)
+                {
+                    RecordUploads(recorder, rhi, i - 1);
+                }
+
+                if (i >= rhi.FrameLatency)
+                {
+                    RecordGpuPasses(recorder, rhi, i - rhi.FrameLatency);
+                }
             }
         }
         ulong uploadBytes = rhi.LastFrameUploadBytes;
@@ -100,7 +117,11 @@ internal static class BenchmarkPassReport
         for (int i = 60; i < 60 + rhi.FrameLatency; i++)
         {
             host.RunFrames(1, 1.0 / 60.0);
-            if (i == 60) RecordUploads(recorder, rhi, 59);
+            if (i == 60)
+            {
+                RecordUploads(recorder, rhi, 59);
+            }
+
             RecordGpuPasses(recorder, rhi, i - rhi.FrameLatency);
         }
         recorder.WriteJson(path);
@@ -118,7 +139,9 @@ internal static class BenchmarkPassReport
         recorder.BeginFrame(frame * FrameStepMs);
         ReadOnlySpan<GpuPassTiming> passes = rhi.GetLastGpuPassTimings();
         for (int p = 0; p < passes.Length; p++)
+        {
             recorder.RecordGpuSpan(passes[p].Name, passes[p].StartMs, passes[p].DurationMs);
+        }
     }
 
     internal static void Print(RendererSubsystem renderer, ulong uploadBytes)

@@ -28,7 +28,9 @@ public sealed class Physics3DSyncSystem(IPhysicsWorld3D physics) : IWorldSystem
         for (int i = 0; i < bodies.Length; i++)
         {
             if (bodies[i].MotionType != BodyMotionType.Kinematic || !bodies[i].Body.IsValid)
+            {
                 continue;
+            }
 
             int slot = entities[i].SlotIndex;
             physics.MoveKinematic(
@@ -45,9 +47,14 @@ public sealed class Physics3DSyncSystem(IPhysicsWorld3D physics) : IWorldSystem
         for (int i = 0; i < bodies.Length; i++)
         {
             if (bodies[i].MotionType != BodyMotionType.Dynamic || !bodies[i].Body.IsValid)
+            {
                 continue;
+            }
+
             if (!physics.IsAwake(bodies[i].Body))
+            {
                 continue;
+            }
 
             int slot = entities[i].SlotIndex;
             transforms.GetPositionRef(slot) = physics.GetPosition(bodies[i].Body);

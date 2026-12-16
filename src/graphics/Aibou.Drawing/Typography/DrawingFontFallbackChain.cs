@@ -16,12 +16,24 @@ public sealed class DrawingFontFallbackChain : IDrawingFontFace, IDrawingKerning
         {
             ArgumentNullException.ThrowIfNull(face);
             if (face is DrawingFontFallbackChain chain)
+            {
                 flattened.AddRange(chain._faces);
+            }
             else
+            {
                 flattened.Add(face);
-            if (flattened.Count > 255) throw new ArgumentOutOfRangeException(nameof(faces));
+            }
+
+            if (flattened.Count > 255)
+            {
+                throw new ArgumentOutOfRangeException(nameof(faces));
+            }
         }
-        if (flattened.Count == 0) throw new ArgumentOutOfRangeException(nameof(faces));
+        if (flattened.Count == 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(faces));
+        }
+
         _faces = flattened.ToArray();
     }
 
@@ -43,7 +55,11 @@ public sealed class DrawingFontFallbackChain : IDrawingFontFace, IDrawingKerning
     {
         for (int i = 0; i < _faces.Length; i++)
         {
-            if (!_faces[i].TryGetGlyphId(codePoint, out uint childId) || childId == 0) continue;
+            if (!_faces[i].TryGetGlyphId(codePoint, out uint childId) || childId == 0)
+            {
+                continue;
+            }
+
             glyphId = ((uint)(i + 1) << 24) | (childId & 0x00ffffff);
             return true;
         }
@@ -70,7 +86,11 @@ public sealed class DrawingFontFallbackChain : IDrawingFontFace, IDrawingKerning
     public float GetKerning(uint leftGlyphId, uint rightGlyphId, float fontSize)
     {
         int leftFace = FaceIndex(leftGlyphId);
-        if (leftFace < 0 || leftFace != FaceIndex(rightGlyphId) || _faces[leftFace] is not IDrawingKerningFontFace kerning) return 0;
+        if (leftFace < 0 || leftFace != FaceIndex(rightGlyphId) || _faces[leftFace] is not IDrawingKerningFontFace kerning)
+        {
+            return 0;
+        }
+
         return kerning.GetKerning(leftGlyphId & 0x00ffffff, rightGlyphId & 0x00ffffff, fontSize);
     }
 

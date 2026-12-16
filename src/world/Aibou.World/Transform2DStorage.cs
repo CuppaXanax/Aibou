@@ -156,7 +156,11 @@ public sealed class Transform2DStorage : ISpatialStorage
     /// <summary>Sets the parent.</summary>
     public void SetParent(EntityId child, EntityId parent)
     {
-        if (!_registry.IsValid(child)) return;
+        if (!_registry.IsValid(child))
+        {
+            return;
+        }
+
         int parentSlot = parent.IsValid && _registry.IsValid(parent) && parent.SlotIndex != child.SlotIndex
             ? parent.SlotIndex
             : -1;
@@ -166,7 +170,11 @@ public sealed class Transform2DStorage : ISpatialStorage
     /// <summary>Clears the entity's spatial data and detaches its children; frees the registry slot only when this storage owns the registry.</summary>
     public void Free(EntityId id)
     {
-        if (!_registry.IsValid(id)) return;
+        if (!_registry.IsValid(id))
+        {
+            return;
+        }
+
         OnFreed(id.SlotIndex);
         if (_ownsRegistry)
         {
@@ -204,7 +212,11 @@ public sealed class Transform2DStorage : ISpatialStorage
         int highWater = _registry.HighWaterSlot;
         for (int i = 0; i < highWater; i++)
         {
-            if (!_registry.IsSlotActive(i)) continue;
+            if (!_registry.IsSlotActive(i))
+            {
+                continue;
+            }
+
             _worldMatrices[i] = ComputeWorldMatrix(i);
         }
     }
@@ -222,7 +234,11 @@ public sealed class Transform2DStorage : ISpatialStorage
         int highWater = _registry.HighWaterSlot;
         for (int i = 0; i < highWater; i++)
         {
-            if (!_registry.IsSlotActive(i)) continue;
+            if (!_registry.IsSlotActive(i))
+            {
+                continue;
+            }
+
             if (_parentSlots[i] < 0)
             {
                 _positions[i] += localShiftDelta;
@@ -231,7 +247,11 @@ public sealed class Transform2DStorage : ISpatialStorage
 
         for (int i = 0; i < highWater; i++)
         {
-            if (!_registry.IsSlotActive(i)) continue;
+            if (!_registry.IsSlotActive(i))
+            {
+                continue;
+            }
+
             _worldMatrices[i] = ComputeWorldMatrix(i);
         }
     }

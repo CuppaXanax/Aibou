@@ -1,15 +1,15 @@
-using System.Numerics;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
+using System.Numerics;
+using System.Text;
+using System.Text.Json.Nodes;
 using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Content.Exporters;
 using Aibou.Content.Importers;
 using Aibou.Content.Serialization;
 using Aibou.Core.Hosting;
-using System.Text;
-using System.Text.Json.Nodes;
 using Xunit;
 
 namespace Aibou.UnitTests;
@@ -306,7 +306,11 @@ public sealed class ContentTests
     {
         var provider = new GatedMemoryProvider();
         using var host = AibouHostBuilder.Create()
-            .AddContentSystem(options => { options.MaxConcurrentLoads = 1; options.MaxQueuedLoads = 2; })
+            .AddContentSystem(options =>
+            {
+                options.MaxConcurrentLoads = 1;
+                options.MaxQueuedLoads = 2;
+            })
             .AddContentProvider(_ => provider).Build();
         host.Start();
         var content = (ContentManager)host.Services.GetRequiredService<IContentManager>();
@@ -315,11 +319,16 @@ public sealed class ContentTests
         meterListener.InstrumentPublished = (instrument, listener) =>
         {
             if (instrument.Meter.Name == ContentDiagnostics.InstrumentationName)
+            {
                 listener.EnableMeasurementEvents(instrument);
+            }
         };
         meterListener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
         {
-            if (instrument.Name == "aibou.content.load.requests") Interlocked.Add(ref loadMeasurements, measurement);
+            if (instrument.Name == "aibou.content.load.requests")
+            {
+                Interlocked.Add(ref loadMeasurements, measurement);
+            }
         });
         meterListener.Start();
 
@@ -347,7 +356,8 @@ public sealed class ContentTests
             provider.Opened.ToArray());
         Assert.True(content.PendingUploadCount > 0);
         Assert.True(content.PendingUploadBytes > 0);
-        while (content.TryDequeueUpload(out _)) { }
+        while (content.TryDequeueUpload(out _))
+        { }
         Assert.Equal(0, content.PendingUploadBytes);
 
         AssetHandle<AibouModel> retried = await content.LoadModelAsync("mem://saturated.glb");
@@ -582,7 +592,10 @@ public sealed class ContentTests
         int jointsOffset = (int)root["bufferViews"]![4]!["byteOffset"]!;
         int vertexCount = (int)root["accessors"]![0]!["count"]!;
         for (int i = 0; i < vertexCount * 4; i++)
+        {
             BitConverter.GetBytes((ushort)1).CopyTo(bin, jointsOffset + i * 2);
+        }
+
         byte[] json = Encoding.UTF8.GetBytes(root.ToJsonString());
         int paddedLength = (json.Length + 3) & ~3;
         using var buffer = new MemoryStream();
@@ -594,7 +607,11 @@ public sealed class ContentTests
             writer.Write((uint)paddedLength);
             writer.Write(0x4E4F534Au);
             writer.Write(json);
-            for (int i = json.Length; i < paddedLength; i++) writer.Write((byte)' ');
+            for (int i = json.Length; i < paddedLength; i++)
+            {
+                writer.Write((byte)' ');
+            }
+
             writer.Write((uint)bin.Length);
             writer.Write(0x004E4942u);
             writer.Write(bin);
@@ -614,7 +631,10 @@ public sealed class ContentTests
             Assert.Equal(.2f, neck.RestLocalTransform.Position.Y);
         }
         for (int i = 0; i < pkg.Skeleton.Joints.Length; i++)
+        {
             Assert.True(pkg.Skeleton.Joints[i].ParentIndex < i);
+        }
+
         Assert.Equal(head, pkg.Meshes[0].HeadBoneIndex);
         Assert.All(pkg.Meshes[0].Vertices, vertex => Assert.Equal((uint)head, vertex.BoneIndex0));
         Assert.Contains(pkg.Animations[0].JointChannels,
@@ -712,7 +732,9 @@ public sealed class ContentTests
         {
             ushort joint = BitConverter.ToUInt16(remappedJoints, i * 2);
             if (joint == 1 || joint == 2)
+            {
                 BitConverter.GetBytes((ushort)(3 - joint)).CopyTo(remappedJoints, i * 2);
+            }
         }
         BitConverter.GetBytes((ushort)4).CopyTo(remappedJoints, (vertexCount - 1) * 8);
         bin = [.. bin, .. remappedJoints];
@@ -726,10 +748,16 @@ public sealed class ContentTests
         {
             tangentBin.Write(bin);
             using (var writer = new BinaryWriter(tangentBin, Encoding.UTF8, leaveOpen: true))
+            {
                 for (int i = 0; i < vertexCount; i++)
                 {
-                    writer.Write(0.3f); writer.Write(0.4f); writer.Write(0.5f); writer.Write(-1f);
+                    writer.Write(0.3f);
+                    writer.Write(0.4f);
+                    writer.Write(0.5f);
+                    writer.Write(-1f);
                 }
+            }
+
             bin = tangentBin.ToArray();
         }
         ((JsonArray)root["bufferViews"]!).Add(JsonNode.Parse(
@@ -741,10 +769,15 @@ public sealed class ContentTests
         {
             translationBin.Write(bin);
             using (var writer = new BinaryWriter(translationBin, Encoding.UTF8, leaveOpen: true))
+            {
                 for (int i = 0; i < 5; i++)
                 {
-                    writer.Write(0.1f + i * 0.02f); writer.Write(0.3f); writer.Write(-0.2f);
+                    writer.Write(0.1f + i * 0.02f);
+                    writer.Write(0.3f);
+                    writer.Write(-0.2f);
                 }
+            }
+
             bin = translationBin.ToArray();
         }
         ((JsonArray)root["bufferViews"]!).Add(JsonNode.Parse(
@@ -773,7 +806,9 @@ public sealed class ContentTests
                     matrix.M31, matrix.M32, matrix.M33, matrix.M34,
                     matrix.M41, matrix.M42, matrix.M43, matrix.M44
                 })
+                {
                     writer.Write(component);
+                }
             }
             bin = bindBin.ToArray();
         }
@@ -794,7 +829,11 @@ public sealed class ContentTests
             writer.Write((uint)paddedLength);
             writer.Write(0x4E4F534Au);
             writer.Write(json);
-            for (int i = json.Length; i < paddedLength; i++) writer.Write((byte)' ');
+            for (int i = json.Length; i < paddedLength; i++)
+            {
+                writer.Write((byte)' ');
+            }
+
             writer.Write((uint)bin.Length);
             writer.Write(0x004E4942u);
             writer.Write(bin);
@@ -813,13 +852,19 @@ public sealed class ContentTests
         Assert.Equal(2, pkg.Meshes[0].HeadBoneIndex);
         Assert.Equal(4, pkg.Meshes[1].HeadBoneIndex);
         for (int i = 0; i < vertexCount - 1; i++)
+        {
             Assert.Equal(pkg.Meshes[0].Vertices[i].BoneIndex0 == 2u ? 4u : pkg.Meshes[0].Vertices[i].BoneIndex0,
                 pkg.Meshes[1].Vertices[i].BoneIndex0);
+        }
+
         Assert.Equal(5u, pkg.Meshes[1].Vertices[^1].BoneIndex0);
         Assert.Contains(pkg.Animations[0].JointChannels,
             channel => channel.JointIndex == 4 && channel.Translations is not null);
         for (int i = 0; i < pkg.Skeleton.Joints.Length; i++)
+        {
             Assert.True(pkg.Skeleton.Joints[i].ParentIndex < i);
+        }
+
         var sourceVertex = pkg.Meshes[0].Vertices.First(vertex =>
             MathF.Abs(vertex.Position.X) > 0.05f && MathF.Abs(vertex.Position.Z) > 0.05f);
         float facing = vrmZero ? -1f : 1f;
@@ -897,7 +942,11 @@ public sealed class ContentTests
         public async Task<Stream> OpenReadAsync(string uri, CancellationToken cancellationToken = default)
         {
             Interlocked.Increment(ref _reads);
-            if (ready is not null) await ready.WaitAsync(cancellationToken);
+            if (ready is not null)
+            {
+                await ready.WaitAsync(cancellationToken);
+            }
+
             byte[] bytes = uri.EndsWith(".vrm", StringComparison.OrdinalIgnoreCase)
                 ? SampleAssetGenerator.GenerateVrm1HumanoidAvatar()
                 : glb ?? SampleAssetGenerator.GeneratePbrGltf2Glb();

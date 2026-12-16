@@ -90,7 +90,9 @@ public sealed class WebAudioDevice : IAudioDevice
     public VoiceHandle Play(SoundHandle sound, in AudioPlayParams parameters)
     {
         if (!sound.IsValid || sound.Value > (uint)_soundCount)
+        {
             return VoiceHandle.Invalid;
+        }
 
         VoiceHandle handle = _voices.Acquire(sound, in parameters, out int slotIndex, out _);
         if (parameters.Loop)

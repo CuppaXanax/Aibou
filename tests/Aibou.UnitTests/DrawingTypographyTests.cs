@@ -82,7 +82,11 @@ public sealed class DrawingTypographyTests
             "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
             "/Library/Fonts/Arial.ttf"
         }.FirstOrDefault(p => !string.IsNullOrEmpty(p) && File.Exists(p));
-        if (path is null) return;
+        if (path is null)
+        {
+            return;
+        }
+
         using FileStream stream = File.OpenRead(path);
         using TrueTypeFontFace face = new(stream);
         Assert.True(face.TryGetGlyphId('A', out uint glyphId));
@@ -220,7 +224,11 @@ public sealed class DrawingTypographyTests
         string[] names = tables.Keys.Order(StringComparer.Ordinal).ToArray();
         int tableStart = 12 + names.Length * 16;
         int total = tableStart;
-        foreach (string name in names) total = Align4(total + tables[name].Length);
+        foreach (string name in names)
+        {
+            total = Align4(total + tables[name].Length);
+        }
+
         byte[] font = new byte[total];
         WriteU32(font, 0, 0x00010000);
         WriteU16(font, 4, (ushort)names.Length);

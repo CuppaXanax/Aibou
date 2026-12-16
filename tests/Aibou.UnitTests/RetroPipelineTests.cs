@@ -33,7 +33,10 @@ public sealed class RetroPipelineTests
         Assert.Equal((byte)17, pixels[3]);
         Assert.Equal((byte)240, pixels[7]);
         foreach (int i in new[] { 0, 1, 2, 4, 5, 6 })
+        {
             Assert.Contains(pixels[i], Enumerable.Range(0, 32).Select(n => (byte)((n * 255 + 15) / 31)));
+        }
+
         var texture = new AibouTexture { Width = 2, Height = 1, RgbaPixels = [128, 128, 128, 37, 128, 128, 128, 61] };
         RetroTextureQuantizer.QuantizeRgb555(texture, dither: true);
         Assert.Equal((byte)37, texture.RgbaPixels[3]);
@@ -79,7 +82,10 @@ public sealed class RetroPipelineTests
             {
                 Float3 result = RetroShaderModule.ApplyOrderedBayer4x4Dither(value, new Float2(x, y), 31f);
                 Assert.True(result.x == 15f / 31f || result.x == 16f / 31f);
-                if (result.x > 0.5f) raised++;
+                if (result.x > 0.5f)
+                {
+                    raised++;
+                }
             }
         }
         Assert.Equal(8, raised);

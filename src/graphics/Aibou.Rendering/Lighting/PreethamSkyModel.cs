@@ -115,7 +115,10 @@ public struct PreethamSkyModel
     /// </summary>
     public readonly Vector3 Evaluate(Vector3 dir)
     {
-        if (TwilightFade <= 0.0f) return Vector3.Zero;
+        if (TwilightFade <= 0.0f)
+        {
+            return Vector3.Zero;
+        }
 
         Vector3 d = dir.LengthSquared() > 1e-8f ? Vector3.Normalize(dir) : Vector3.UnitY;
         float cosTheta = System.Math.Max(d.Y, 0.01f);

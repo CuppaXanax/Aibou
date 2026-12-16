@@ -30,7 +30,9 @@ public sealed class TwoBoneIKNode : IRigNode
         RigElementKey poleControl)
     {
         if (string.IsNullOrWhiteSpace(name))
+        {
             throw new ArgumentException("Node name must not be empty.", nameof(name));
+        }
 
         Name = name;
         RootBoneIndex = rootBoneIndex;

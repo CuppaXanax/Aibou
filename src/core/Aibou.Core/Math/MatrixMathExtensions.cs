@@ -32,7 +32,9 @@ public static class MatrixMathExtensions
 
         float det = (matrix.M11 * c11) + (matrix.M12 * c12) + (matrix.M13 * c13);
         if (MathF.Abs(det) <= 1e-12f || !float.IsFinite(det))
+        {
             return Vector3.TransformNormal(normal, matrix).NormalizeSafe();
+        }
 
         float c21 = (matrix.M32 * matrix.M13) - (matrix.M33 * matrix.M12);
         float c22 = (matrix.M33 * matrix.M11) - (matrix.M31 * matrix.M13);

@@ -22,15 +22,22 @@ internal static class ReplicationScopePolicy
         {
             int netIndex = candidates[i];
             if (!active[netIndex] || pendingDestroy[netIndex])
+            {
                 continue;
+            }
 
             NetInterestPolicy policy = policies[netIndex];
             if (policy == NetInterestPolicy.OwnerOnly &&
                 (!owners[netIndex].IsValid || owners[netIndex] != connectionId))
+            {
                 continue;
+            }
+
             if (policy == NetInterestPolicy.TeamMask &&
                 (connectionTeamMask & teamMasks[netIndex]) == 0u)
+            {
                 continue;
+            }
 
             candidates[filteredCount++] = netIndex;
         }
@@ -39,7 +46,9 @@ internal static class ReplicationScopePolicy
         {
             int netIndex = ownerOnly[i];
             if (owners[netIndex] != connectionId)
+            {
                 continue;
+            }
 
             bool alreadyPresent = false;
             for (int j = 0; j < filteredCount; j++)
@@ -52,7 +61,9 @@ internal static class ReplicationScopePolicy
             }
 
             if (!alreadyPresent)
+            {
                 candidates[filteredCount++] = netIndex;
+            }
         }
 
         return filteredCount;

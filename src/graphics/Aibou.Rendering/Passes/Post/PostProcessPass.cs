@@ -10,9 +10,9 @@ using Aibou.Core.Math;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Passes;
+using Aibou.Rendering.PostProcess;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rendering.PostProcess;
 using Aibou.Rhi;
 
 namespace Aibou.Rendering.Passes;
@@ -36,23 +36,50 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
     internal static RenderGraphResourceId FindHdrColor(RenderGraphBuilder builder, bool includeRetro)
     {
         var customBeforeTone = builder.FindTexture("CustomPostBeforeTonemapping");
-        if (customBeforeTone.IsValid) return customBeforeTone;
+        if (customBeforeTone.IsValid)
+        {
+            return customBeforeTone;
+        }
+
         if (includeRetro)
         {
             var retro = builder.FindTexture("RetroGlow");
-            if (retro.IsValid) return retro;
+            if (retro.IsValid)
+            {
+                return retro;
+            }
         }
 
         var mb = builder.FindTexture("MotionBlurColor");
-        if (mb.IsValid) return mb;
+        if (mb.IsValid)
+        {
+            return mb;
+        }
+
         var dof = builder.FindTexture("DofColor");
-        if (dof.IsValid) return dof;
+        if (dof.IsValid)
+        {
+            return dof;
+        }
+
         var taa = builder.FindTexture("TaaHistory");
-        if (taa.IsValid) return taa;
+        if (taa.IsValid)
+        {
+            return taa;
+        }
+
         var customBeforeTemporal = builder.FindTexture("CustomPostBeforeTemporal");
-        if (customBeforeTemporal.IsValid) return customBeforeTemporal;
+        if (customBeforeTemporal.IsValid)
+        {
+            return customBeforeTemporal;
+        }
+
         var ssr = builder.FindTexture("SsrColor");
-        if (ssr.IsValid) return ssr;
+        if (ssr.IsValid)
+        {
+            return ssr;
+        }
+
         return builder.FindTexture("HdrColor");
     }
 
@@ -76,7 +103,11 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
                 DebugName: "PostToneMapped"))
             : builder.FindTexture("BackBuffer");
         _bloomColor = builder.FindTexture("BloomTexture");
-        if (_bloomColor.IsValid) builder.UseTexture(_bloomColor, RhiResourceState.ShaderResource);
+        if (_bloomColor.IsValid)
+        {
+            builder.UseTexture(_bloomColor, RhiResourceState.ShaderResource);
+        }
+
         builder.UseTexture(_hdrColor, RhiResourceState.ShaderResource);
         builder.UseTexture(_backBuffer, RhiResourceState.RenderTarget);
     }
@@ -88,7 +119,9 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
             PostProcessMaterialEntry entry = entries[i];
             if (entry.Enabled && entry.Weight > 0f && entry.Stage == stage &&
                 entry.Material.Template.Domain == Aibou.Rhi.Shaders.Graph.MaterialDomain.PostProcess)
+            {
                 return true;
+            }
         }
         return false;
     }
@@ -127,13 +160,24 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
             PixelEntryPoint = "PostPS",
             DebugName = "PostProcessAcesPSO"
         });
-        if (old_postPipeline.IsValid) device.DestroyPipeline(old_postPipeline);
+        if (old_postPipeline.IsValid)
+        {
+            device.DestroyPipeline(old_postPipeline);
+        }
     }
 
     public void Dispose()
     {
-        if (_pipelineDevice is not { } device) return;
-        if (_postPipeline.IsValid) device.DestroyPipeline(_postPipeline);
+        if (_pipelineDevice is not { } device)
+        {
+            return;
+        }
+
+        if (_postPipeline.IsValid)
+        {
+            device.DestroyPipeline(_postPipeline);
+        }
+
         _pipelineDevice = null;
     }
 
@@ -147,8 +191,15 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
         cmd.SetScissor(new RhiScissorRect(0, 0, (int)ctx.Renderer.Options.PostWidth, (int)ctx.Renderer.Options.PostHeight));
         cmd.SetPipeline(_postPipeline);
         cmd.SetTexture(0, hdrTarget);
-        if (bloomTexture.IsValid) cmd.SetTexture(1, bloomTexture);
-        if (ctx.Scene.ColorGradingLut.IsValid) cmd.SetTexture(2, ctx.Scene.ColorGradingLut);
+        if (bloomTexture.IsValid)
+        {
+            cmd.SetTexture(1, bloomTexture);
+        }
+
+        if (ctx.Scene.ColorGradingLut.IsValid)
+        {
+            cmd.SetTexture(2, ctx.Scene.ColorGradingLut);
+        }
 
         var rc = new PostRootConstants
         {

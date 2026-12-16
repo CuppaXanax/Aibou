@@ -1,5 +1,5 @@
-using System.Numerics;
 using System.Diagnostics.CodeAnalysis;
+using System.Numerics;
 using System.Reflection;
 using Aibou.Drawing;
 using Xunit;
@@ -267,10 +267,26 @@ public sealed class DrawingGeometryTests
         public int RestoreCount { get; private set; }
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
-            if (targetMethod?.Name is "FillRect" or "FillPath") DrawCount++;
-            if (targetMethod?.Name == "Save") SaveCount++;
-            if (targetMethod?.Name == "Restore") RestoreCount++;
-            if (targetMethod?.Name == "get_Opacity") return 1f;
+            if (targetMethod?.Name is "FillRect" or "FillPath")
+            {
+                DrawCount++;
+            }
+
+            if (targetMethod?.Name == "Save")
+            {
+                SaveCount++;
+            }
+
+            if (targetMethod?.Name == "Restore")
+            {
+                RestoreCount++;
+            }
+
+            if (targetMethod?.Name == "get_Opacity")
+            {
+                return 1f;
+            }
+
             return null;
         }
 

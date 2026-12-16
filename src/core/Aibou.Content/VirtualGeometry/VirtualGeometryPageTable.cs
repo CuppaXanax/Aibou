@@ -34,7 +34,9 @@ public sealed class VirtualGeometryPageTable
     {
         var clusters = mesh.Clusters;
         if (clusters.Length == 0)
+        {
             return new VirtualGeometryPageTable([], [], [], 0);
+        }
 
         int maxLod = mesh.MaxLodLevel;
         var pages = new List<VirtualGeometryPage>();
@@ -56,7 +58,10 @@ public sealed class VirtualGeometryPageTable
 
             uint pageId = (uint)pages.Count;
             bool isRoot = (int)lod == maxLod;
-            if (isRoot) rootCount++;
+            if (isRoot)
+            {
+                rootCount++;
+            }
 
             for (int c = start; c < i; c++)
             {
@@ -80,7 +85,9 @@ public sealed class VirtualGeometryPageTable
         for (int c = 0; c < clusters.Length; c++)
         {
             if (clusters[c].LodLevel > 0 && clusters[c].GroupId != 0)
+            {
                 groupToParentPage[clusters[c].GroupId] = clusterToPage[c];
+            }
         }
 
         var childSets = new HashSet<uint>[pages.Count];
@@ -95,19 +102,33 @@ public sealed class VirtualGeometryPageTable
         {
             uint groupId = clusters[c].GroupId;
             if (groupId == 0 || !groupToParentPage.TryGetValue(groupId, out uint parentPage))
+            {
                 continue;
+            }
+
             uint childPage = clusterToPage[c];
-            if (childPage == parentPage) continue;
-            if (pages[(int)childPage].LodLevel >= pages[(int)parentPage].LodLevel) continue;
+            if (childPage == parentPage)
+            {
+                continue;
+            }
+
+            if (pages[(int)childPage].LodLevel >= pages[(int)parentPage].LodLevel)
+            {
+                continue;
+            }
 
             childSets[parentPage].Add(childPage);
             if (parentByPage[childPage] == uint.MaxValue)
+            {
                 parentByPage[childPage] = parentPage;
+            }
         }
 
         var childArrays = new uint[pages.Count][];
         for (int p = 0; p < pages.Count; p++)
+        {
             childArrays[p] = childSets[p].ToArray();
+        }
 
         return new VirtualGeometryPageTable(pages.ToArray(), childArrays, parentByPage, rootCount);
     }

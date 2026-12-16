@@ -120,7 +120,11 @@ public static class EveFleetBenchmarkRunner
         bool headerPrinted = false;
         void Header()
         {
-            if (headerPrinted) return;
+            if (headerPrinted)
+            {
+                return;
+            }
+
             headerPrinted = true;
             Console.WriteLine($"{"Mode",-36} | {"Ships",6} | {"CPU work",8} | {"GPU avg",8} | {"GPU max",8} | {"FPS",5} | {"MaxDrop",7} | {"Alloc/60f",10}");
             Console.WriteLine(new string('-', RowWidth));
@@ -163,7 +167,11 @@ public static class EveFleetBenchmarkRunner
                 o.Height = height;
                 o.Resizable = false;
             })
-            .UseD3D12Rhi(o => { o.InitialWidth = width; o.InitialHeight = height; })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = width;
+                o.InitialHeight = height;
+            })
             .AddContentSystem(o => { o.ContentRoot = ResolveFleetDirectory() ?? AppContext.BaseDirectory; })
             .AddContentProvider(_ => new FleetAssetProvider())
             .AddStandard3DRenderer(o =>
@@ -210,7 +218,11 @@ public static class EveFleetBenchmarkRunner
         host.RunWithWindow(dt =>
         {
             var input = platform.Input;
-            if (input.WasKeyPressed(KeyCode.Escape)) platform.Window.Dispose();
+            if (input.WasKeyPressed(KeyCode.Escape))
+            {
+                platform.Window.Dispose();
+            }
+
             if (input.IsMouseButtonDown(MouseButton.Left))
             {
                 userInteracted = true;
@@ -221,7 +233,10 @@ public static class EveFleetBenchmarkRunner
             {
                 dist = System.Math.Clamp(dist * (1.0f - input.ScrollWheelDelta * 0.08f), 6.0f, maxDist);
             }
-            if (!userInteracted) yaw += (float)dt * 0.05f;
+            if (!userInteracted)
+            {
+                yaw += (float)dt * 0.05f;
+            }
 
             cam.Position = new Vector3(
                 MathF.Sin(yaw) * MathF.Cos(pitch) * dist,
@@ -247,7 +262,11 @@ public static class EveFleetBenchmarkRunner
         int maxDraws = System.Math.Max(16_384, maxInstances * 6 + 4096);
 
         using var host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o => { o.InitialWidth = width; o.InitialHeight = height; })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = width;
+                o.InitialHeight = height;
+            })
             .AddContentSystem(o => { o.ContentRoot = ResolveFleetDirectory() ?? AppContext.BaseDirectory; })
             .AddContentProvider(_ => new FleetAssetProvider())
             .AddStandard3DRenderer(o =>
@@ -283,7 +302,10 @@ public static class EveFleetBenchmarkRunner
 
         BenchmarkPassReport.RunMeasuredFrames(host, renderer, rhi, null, out var metrics);
         PrintRow(label, shipCount, profiler, metrics);
-        if (shipCount == 10_000) BenchmarkPassReport.Print(renderer, metrics.LastFrameUploadBytes);
+        if (shipCount == 10_000)
+        {
+            BenchmarkPassReport.Print(renderer, metrics.LastFrameUploadBytes);
+        }
 
         rhi.WaitIdle();
         backdrop.Dispose(rhi);
@@ -301,7 +323,11 @@ public static class EveFleetBenchmarkRunner
         bool ecs = mode == FleetSimMode.CpuSyncedEcs;
 
         using var host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o => { o.InitialWidth = width; o.InitialHeight = height; })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = width;
+                o.InitialHeight = height;
+            })
             .AddContentSystem(o => { o.ContentRoot = ResolveFleetDirectory() ?? AppContext.BaseDirectory; })
             .AddContentProvider(_ => new FleetAssetProvider())
             .AddStandard3DRenderer(o =>
@@ -341,8 +367,15 @@ public static class EveFleetBenchmarkRunner
 
         PerfettoTraceRecorder? trace = BenchmarkPassReport.RunMeasuredFrames(host, renderer, rhi, tracePath, out var metrics);
         PrintRow(label, shipCount, profiler, metrics);
-        if (shipCount == 50_000) BenchmarkPassReport.Print(renderer, metrics.LastFrameUploadBytes);
-        if (trace is not null) BenchmarkPassReport.CompleteTrace(host, rhi, trace, tracePath!);
+        if (shipCount == 50_000)
+        {
+            BenchmarkPassReport.Print(renderer, metrics.LastFrameUploadBytes);
+        }
+
+        if (trace is not null)
+        {
+            BenchmarkPassReport.CompleteTrace(host, rhi, trace, tracePath!);
+        }
 
         rhi.WaitIdle();
         fleetPass.Dispose(rhi);
@@ -372,7 +405,10 @@ public static class EveFleetBenchmarkRunner
             var cls = assets.Classes[orbit.Class];
             ship.Scale = new Vector3(cls.Scale);
             orbitTable.Set(ship.Id, orbit);
-            if (withRenderModels) ship.Set(RenderModelData.Create(cls.Model));
+            if (withRenderModels)
+            {
+                ship.Set(RenderModelData.Create(cls.Model));
+            }
         }
     }
 
@@ -414,7 +450,10 @@ public static class EveFleetBenchmarkRunner
         int k = 0;
         for (int c = 0; c < ClassCount; c++)
         {
-            for (int n = 0; n < classCounts[c] && k < shipCount; n++) classes[k++] = c;
+            for (int n = 0; n < classCounts[c] && k < shipCount; n++)
+            {
+                classes[k++] = c;
+            }
         }
 
         var rng = new Random(1337);
@@ -430,7 +469,10 @@ public static class EveFleetBenchmarkRunner
         float bandScale = density;
 
         float totalWeight = 0f;
-        for (int r = 0; r < Rings.Length; r++) totalWeight += Rings[r].Radius;
+        for (int r = 0; r < Rings.Length; r++)
+        {
+            totalWeight += Rings[r].Radius;
+        }
 
         var ships = new OrbitShip[shipCount];
         for (int i = 0; i < shipCount; i++)
@@ -532,7 +574,10 @@ public static class EveFleetBenchmarkRunner
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
             string candidate = Path.Combine(dir.FullName, "assets", "fleet");
-            if (File.Exists(Path.Combine(candidate, ClassSpecs[0].FileName))) return candidate;
+            if (File.Exists(Path.Combine(candidate, ClassSpecs[0].FileName)))
+            {
+                return candidate;
+            }
         }
         return Directory.Exists(DefaultFleetDirectory) ? DefaultFleetDirectory : null;
     }
@@ -551,7 +596,9 @@ public static class EveFleetBenchmarkRunner
             bool real = path is not null && File.Exists(path);
             var handle = await content.LoadModelAsync(real ? path! : SyntheticShipUri);
             if (!content.TryGetModel(handle, out var model) || model is null)
+            {
                 throw new InvalidOperationException($"Failed to load fleet model '{(real ? path : SyntheticShipUri)}'.");
+            }
 
             var asset = new FleetClassAsset { Name = spec.Name, Model = handle, IsReal = real };
             int classVertexStart = vertices.Count;
@@ -572,7 +619,11 @@ public static class EveFleetBenchmarkRunner
                 var meshHandle = model.Primitives.Length > 0 ? model.Primitives[p].Mesh : model.Meshes[0];
                 var materialHandle = model.Primitives.Length > 0 ? model.Primitives[p].Material
                     : model.Materials.Length > 0 ? model.Materials[0] : default;
-                if (!content.TryGetMesh(meshHandle, out var mesh) || mesh is null) continue;
+                if (!content.TryGetMesh(meshHandle, out var mesh) || mesh is null)
+                {
+                    continue;
+                }
+
                 content.TryGetMaterial(materialHandle, out var material);
 
                 uint rebase = (uint)(vertices.Count - classVertexStart);
@@ -590,7 +641,11 @@ public static class EveFleetBenchmarkRunner
             if (asset.Scale != 1.0f)
             {
                 var span = CollectionsMarshal.AsSpan(vertices).Slice(classVertexStart, meshVertexCount);
-                for (int v = 0; v < span.Length; v++) span[v].Position *= asset.Scale;
+                for (int v = 0; v < span.Length; v++)
+                {
+                    span[v].Position *= asset.Scale;
+                }
+
                 asset.BoundRadius *= asset.Scale;
                 boundsMin *= asset.Scale;
                 boundsMax *= asset.Scale;
@@ -608,7 +663,11 @@ public static class EveFleetBenchmarkRunner
 
                     if (lod == 0)
                     {
-                        for (uint i = 0; i < lod0Count; i++) indices.Add(mesh.Indices[lod0Offset + i] + rebase);
+                        for (uint i = 0; i < lod0Count; i++)
+                        {
+                            indices.Add(mesh.Indices[lod0Offset + i] + rebase);
+                        }
+
                         continue;
                     }
 
@@ -629,12 +688,18 @@ public static class EveFleetBenchmarkRunner
 
                     if ((int)(preCount / 3) <= (int)(targetTris * 1.15f) || lod0Tris <= 24)
                     {
-                        for (uint i = 0; i < preCount; i++) indices.Add(mesh.Indices[preOffset + i] + rebase);
+                        for (uint i = 0; i < preCount; i++)
+                        {
+                            indices.Add(mesh.Indices[preOffset + i] + rebase);
+                        }
                     }
                     else
                     {
                         var simplified = SimplifyPrimitiveWeldedQem(mesh.Vertices, mesh.Indices.AsSpan((int)lod0Offset, (int)lod0Count), targetTris);
-                        for (int i = 0; i < simplified.Length; i++) indices.Add(simplified[i] + rebase);
+                        for (int i = 0; i < simplified.Length; i++)
+                        {
+                            indices.Add(simplified[i] + rebase);
+                        }
                     }
                 }
                 asset.Lods[lod] = new LodMeshRange((uint)indices.Count - lodStartIndex, lodStartIndex, classVertexStart);
@@ -822,17 +887,29 @@ public static class EveFleetBenchmarkRunner
         public void AddPlane(Vector3 n, float d, float w)
         {
             float a = n.X, b = n.Y, c = n.Z;
-            A00 += a * a * w; A01 += a * b * w; A02 += a * c * w; A03 += a * d * w;
-            A11 += b * b * w; A12 += b * c * w; A13 += b * d * w;
-            A22 += c * c * w; A23 += c * d * w;
+            A00 += a * a * w;
+            A01 += a * b * w;
+            A02 += a * c * w;
+            A03 += a * d * w;
+            A11 += b * b * w;
+            A12 += b * c * w;
+            A13 += b * d * w;
+            A22 += c * c * w;
+            A23 += c * d * w;
             A33 += d * d * w;
         }
 
         public void Add(in QemQuadric o)
         {
-            A00 += o.A00; A01 += o.A01; A02 += o.A02; A03 += o.A03;
-            A11 += o.A11; A12 += o.A12; A13 += o.A13;
-            A22 += o.A22; A23 += o.A23;
+            A00 += o.A00;
+            A01 += o.A01;
+            A02 += o.A02;
+            A03 += o.A03;
+            A11 += o.A11;
+            A12 += o.A12;
+            A13 += o.A13;
+            A22 += o.A22;
+            A23 += o.A23;
             A33 += o.A33;
         }
 
@@ -850,7 +927,10 @@ public static class EveFleetBenchmarkRunner
     private static uint[] SimplifyPrimitiveWeldedQem(AibouVertex[] vertices, ReadOnlySpan<uint> srcIndices, int targetTris)
     {
         int srcTriCount = srcIndices.Length / 3;
-        if (srcTriCount <= targetTris) return srcIndices.ToArray();
+        if (srcTriCount <= targetTris)
+        {
+            return srcIndices.ToArray();
+        }
 
         // Weld split hard-edge vertices by quantized 3D position so QEM can collapse across normal/UV seams.
         var posToWeld = new Dictionary<(int, int, int), int>(vertices.Length);
@@ -862,7 +942,11 @@ public static class EveFleetBenchmarkRunner
         {
             Vector3 p = vertices[origVert].Position;
             var key = ((int)MathF.Round(p.X * InvQuant), (int)MathF.Round(p.Y * InvQuant), (int)MathF.Round(p.Z * InvQuant));
-            if (posToWeld.TryGetValue(key, out int w)) return w;
+            if (posToWeld.TryGetValue(key, out int w))
+            {
+                return w;
+            }
+
             w = weldPos.Count;
             posToWeld[key] = w;
             weldPos.Add(p);
@@ -882,7 +966,9 @@ public static class EveFleetBenchmarkRunner
             int a = GetWeld(srcIndices[b]);
             int c = GetWeld(srcIndices[b + 1]);
             int d = GetWeld(srcIndices[b + 2]);
-            t0[t] = a; t1[t] = c; t2[t] = d;
+            t0[t] = a;
+            t1[t] = c;
+            t2[t] = d;
             if (a != c && c != d && d != a)
             {
                 alive[t] = true;
@@ -903,7 +989,11 @@ public static class EveFleetBenchmarkRunner
 
         for (int t = 0; t < srcTriCount; t++)
         {
-            if (!alive[t]) continue;
+            if (!alive[t])
+            {
+                continue;
+            }
+
             int a = t0[t], b = t1[t], c = t2[t];
             vertTris[a].Add(t);
             vertTris[b].Add(t);
@@ -925,7 +1015,11 @@ public static class EveFleetBenchmarkRunner
 
         int Find(int x)
         {
-            while (parent[x] != x) { parent[x] = parent[parent[x]]; x = parent[x]; }
+            while (parent[x] != x)
+            {
+                parent[x] = parent[parent[x]];
+                x = parent[x];
+            }
             return x;
         }
 
@@ -934,26 +1028,49 @@ public static class EveFleetBenchmarkRunner
 
         void EnqueueEdge(int u, int v)
         {
-            if (u == v) return;
+            if (u == v)
+            {
+                return;
+            }
+
             QemQuadric q = quadrics[u];
             q.Add(quadrics[v]);
             float costToV = q.Evaluate(weldPos[v]);
             float costToU = q.Evaluate(weldPos[u]);
             if (costToV <= costToU)
+            {
                 pq.Enqueue((u, v, version[u], version[v]), costToV);
+            }
             else
+            {
                 pq.Enqueue((v, u, version[v], version[u]), costToU);
+            }
         }
 
         static long EdgeKey(int a, int b) => a < b ? ((long)a << 32) | (uint)b : ((long)b << 32) | (uint)a;
 
         for (int t = 0; t < srcTriCount; t++)
         {
-            if (!alive[t]) continue;
+            if (!alive[t])
+            {
+                continue;
+            }
+
             int a = t0[t], b = t1[t], c = t2[t];
-            if (seenEdges.Add(EdgeKey(a, b))) EnqueueEdge(a, b);
-            if (seenEdges.Add(EdgeKey(b, c))) EnqueueEdge(b, c);
-            if (seenEdges.Add(EdgeKey(c, a))) EnqueueEdge(c, a);
+            if (seenEdges.Add(EdgeKey(a, b)))
+            {
+                EnqueueEdge(a, b);
+            }
+
+            if (seenEdges.Add(EdgeKey(b, c)))
+            {
+                EnqueueEdge(b, c);
+            }
+
+            if (seenEdges.Add(EdgeKey(c, a)))
+            {
+                EnqueueEdge(c, a);
+            }
         }
 
         var neighbors = new HashSet<int>(16);
@@ -961,7 +1078,10 @@ public static class EveFleetBenchmarkRunner
         {
             int u = Find(edge.From);
             int v = Find(edge.To);
-            if (u == v || version[u] != edge.VFrom || version[v] != edge.VTo) continue;
+            if (u == v || version[u] != edge.VFrom || version[v] != edge.VTo)
+            {
+                continue;
+            }
 
             // Collapse u -> v (keeps v's original vertex so the unified VB needs zero new vertices).
             parent[u] = v;
@@ -973,10 +1093,26 @@ public static class EveFleetBenchmarkRunner
             for (int i = 0; i < uTris.Count; i++)
             {
                 int t = uTris[i];
-                if (!alive[t]) continue;
-                if (t0[t] == u) t0[t] = v;
-                if (t1[t] == u) t1[t] = v;
-                if (t2[t] == u) t2[t] = v;
+                if (!alive[t])
+                {
+                    continue;
+                }
+
+                if (t0[t] == u)
+                {
+                    t0[t] = v;
+                }
+
+                if (t1[t] == u)
+                {
+                    t1[t] = v;
+                }
+
+                if (t2[t] == u)
+                {
+                    t2[t] = v;
+                }
+
                 if (t0[t] == t1[t] || t1[t] == t2[t] || t2[t] == t0[t])
                 {
                     alive[t] = false;
@@ -993,28 +1129,56 @@ public static class EveFleetBenchmarkRunner
             for (int i = 0; i < vTris.Count; i++)
             {
                 int t = vTris[i];
-                if (!alive[t]) continue;
+                if (!alive[t])
+                {
+                    continue;
+                }
+
                 int a = Find(t0[t]), b = Find(t1[t]), c = Find(t2[t]);
-                t0[t] = a; t1[t] = b; t2[t] = c;
+                t0[t] = a;
+                t1[t] = b;
+                t2[t] = c;
                 if (a == b || b == c || c == a)
                 {
                     alive[t] = false;
                     aliveTris--;
                     continue;
                 }
-                if (a != v) neighbors.Add(a);
-                if (b != v) neighbors.Add(b);
-                if (c != v) neighbors.Add(c);
+                if (a != v)
+                {
+                    neighbors.Add(a);
+                }
+
+                if (b != v)
+                {
+                    neighbors.Add(b);
+                }
+
+                if (c != v)
+                {
+                    neighbors.Add(c);
+                }
             }
-            foreach (int n in neighbors) EnqueueEdge(v, n);
+            foreach (int n in neighbors)
+            {
+                EnqueueEdge(v, n);
+            }
         }
 
         var output = new List<uint>(aliveTris * 3);
         for (int t = 0; t < srcTriCount; t++)
         {
-            if (!alive[t]) continue;
+            if (!alive[t])
+            {
+                continue;
+            }
+
             int a = Find(t0[t]), b = Find(t1[t]), c = Find(t2[t]);
-            if (a == b || b == c || c == a) continue;
+            if (a == b || b == c || c == a)
+            {
+                continue;
+            }
+
             output.Add(weldRepVert[a]);
             output.Add(weldRepVert[b]);
             output.Add(weldRepVert[c]);
@@ -1371,7 +1535,11 @@ public static class EveFleetBenchmarkRunner
             {
                 for (int c = 0; c < ClassCount; c++)
                 {
-                    if (_classCounts[c] == 0) continue;
+                    if (_classCounts[c] == 0)
+                    {
+                        continue;
+                    }
+
                     int b = c * LodCount + lod;
                     _drawConstants[0] = _bucketBase[b];
                     _drawConstants[1] = (uint)b;
@@ -1404,7 +1572,11 @@ public static class EveFleetBenchmarkRunner
 
         public void Dispose(IRhiDevice rhi)
         {
-            if (_orbitPso.IsValid) rhi.DestroyPipeline(_orbitPso);
+            if (_orbitPso.IsValid)
+            {
+                rhi.DestroyPipeline(_orbitPso);
+            }
+
             rhi.DestroyPipeline(_clearPso);
             rhi.DestroyPipeline(_cullPso);
             rhi.DestroyPipeline(_drawPso);
@@ -1412,11 +1584,26 @@ public static class EveFleetBenchmarkRunner
             rhi.DestroyBuffer(_ib);
             for (int i = 0; i < FrameLatency; i++)
             {
-                if (_uploadShips[i].IsValid) rhi.DestroyBuffer(_uploadShips[i]);
-                if (_cb[i].IsValid) rhi.DestroyBuffer(_cb[i]);
+                if (_uploadShips[i].IsValid)
+                {
+                    rhi.DestroyBuffer(_uploadShips[i]);
+                }
+
+                if (_cb[i].IsValid)
+                {
+                    rhi.DestroyBuffer(_cb[i]);
+                }
             }
-            if (_orbits.IsValid) rhi.DestroyBuffer(_orbits);
-            if (_residentShips.IsValid) rhi.DestroyBuffer(_residentShips);
+            if (_orbits.IsValid)
+            {
+                rhi.DestroyBuffer(_orbits);
+            }
+
+            if (_residentShips.IsValid)
+            {
+                rhi.DestroyBuffer(_residentShips);
+            }
+
             rhi.DestroyBuffer(_visible);
             rhi.DestroyBuffer(_args);
         }
@@ -1472,7 +1659,11 @@ public static class EveFleetBenchmarkRunner
 
         public void Execute(RenderGraphContext ctx)
         {
-            if (!_pso.IsValid) return;
+            if (!_pso.IsValid)
+            {
+                return;
+            }
+
             ref readonly CameraState cam = ref ctx.Scene.Camera;
             Matrix4x4.Invert(cam.ViewProjectionMatrix, out Matrix4x4 inv);
             _constants.InvViewProj = Matrix4x4.Transpose(inv);
@@ -1490,7 +1681,10 @@ public static class EveFleetBenchmarkRunner
 
         public void Dispose(IRhiDevice rhi)
         {
-            if (_pso.IsValid) rhi.DestroyPipeline(_pso);
+            if (_pso.IsValid)
+            {
+                rhi.DestroyPipeline(_pso);
+            }
         }
     }
 }

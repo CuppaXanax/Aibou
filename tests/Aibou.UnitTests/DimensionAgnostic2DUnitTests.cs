@@ -1,4 +1,3 @@
-using Aibou.Rhi.WebGpu;
 using System.Numerics;
 using System.Text;
 using Aibou.Abstractions;
@@ -7,6 +6,7 @@ using Aibou.Core.Math;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Sprites;
 using Aibou.Rhi;
+using Aibou.Rhi.WebGpu;
 using Aibou.World;
 using Aibou.World.Components;
 using Xunit;

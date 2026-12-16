@@ -1,5 +1,5 @@
-using System.Numerics;
 using System.Collections.Concurrent;
+using System.Numerics;
 using Aibou.Core.Hosting;
 using Aibou.Core.Jobs;
 using Aibou.Core.Math;
@@ -112,7 +112,10 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     public int CommitCommands()
     {
         if (_inTick || Interlocked.CompareExchange(ref _committing, 1, 0) != 0)
+        {
             throw new InvalidOperationException("World commands cannot be committed during a tick or another commit.");
+        }
+
         try
         {
             ObjectDisposedException.ThrowIf(Volatile.Read(ref _shutdown), this);
@@ -134,7 +137,10 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
         {
             ObjectDisposedException.ThrowIf(_shutdown, this);
             if (!_commands.IsEmpty)
+            {
                 return Task.CompletedTask;
+            }
+
             _commandSignal ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             return _commandSignal.Task.WaitAsync(cancellationToken);
         }
@@ -144,7 +150,10 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     public void RetireCommands()
     {
         if (_inTick)
+        {
             throw new InvalidOperationException("World commands cannot be retired while a world tick is executing.");
+        }
+
         FlushPendingDespawns();
     }
 
@@ -339,7 +348,11 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     /// </summary>
     public Entity FindByName(string name)
     {
-        if (string.IsNullOrEmpty(name)) return default;
+        if (string.IsNullOrEmpty(name))
+        {
+            return default;
+        }
+
         foreach (var kvp in _names)
         {
             if (string.Equals(kvp.Value, name, StringComparison.Ordinal))
@@ -365,7 +378,9 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     {
         Type key = typeof(T);
         if (_tables.TryGetValue(key, out var existing))
+        {
             return (ComponentTable<T>)existing;
+        }
 
         var table = new ComponentTable<T>(_maxEntities);
         _tables[key] = table;
@@ -378,10 +393,18 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     {
         switch (system.Phase)
         {
-            case TickPhase.PrePhysics: _prePhysicsSystems.Add(system); break;
-            case TickPhase.FixedPhysics: _fixedPhysicsSystems.Add(system); break;
-            case TickPhase.PostPhysics: _postPhysicsSystems.Add(system); break;
-            case TickPhase.RenderSync: _renderSyncSystems.Add(system); break;
+            case TickPhase.PrePhysics:
+                _prePhysicsSystems.Add(system);
+                break;
+            case TickPhase.FixedPhysics:
+                _fixedPhysicsSystems.Add(system);
+                break;
+            case TickPhase.PostPhysics:
+                _postPhysicsSystems.Add(system);
+                break;
+            case TickPhase.RenderSync:
+                _renderSyncSystems.Add(system);
+                break;
         }
         _wavesDirty = true;
     }
@@ -389,7 +412,11 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     /// <summary>Schedules a live entity for destruction at the next safe mutation boundary.</summary>
     public void Despawn(EntityId id)
     {
-        if (!IsAlive(id)) return;
+        if (!IsAlive(id))
+        {
+            return;
+        }
+
         _pendingDespawn.Add(id);
     }
 
@@ -415,7 +442,9 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     public void Reset()
     {
         if (_inTick)
+        {
             throw new InvalidOperationException("World.Reset() cannot be called while World.Tick() is executing. Use RequestReset() instead.");
+        }
 
         for (int i = _actors.Count - 1; i >= 0; i--)
         {
@@ -437,7 +466,10 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
         _names.Clear();
         _pendingDespawn.Clear();
         while (_commands.TryDequeue(out var command))
+        {
             command.OnDiscarded?.Invoke();
+        }
+
         Signals.Clear();
         _clock.ResetAccumulator();
         OnReset?.Invoke();
@@ -541,7 +573,10 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
 
     private void EnsureWavesBuilt()
     {
-        if (!_wavesDirty) return;
+        if (!_wavesDirty)
+        {
+            return;
+        }
 
         _prePhysicsWaves = SystemWavePlanner.BuildWaves(_prePhysicsSystems);
         _fixedPhysicsWaves = SystemWavePlanner.BuildWaves(_fixedPhysicsSystems);
@@ -575,7 +610,11 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     private void ExecuteWaveRange(int startInclusive, int endExclusive, int _)
     {
         var wave = _activeWave;
-        if (wave is null) return;
+        if (wave is null)
+        {
+            return;
+        }
+
         float dt = _activeWaveDt;
         for (int i = startInclusive; i < endExclusive; i++)
         {
@@ -585,12 +624,18 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
 
     private void FlushPendingDespawns()
     {
-        if (_pendingDespawn.Count == 0) return;
+        if (_pendingDespawn.Count == 0)
+        {
+            return;
+        }
 
         for (int i = 0; i < _pendingDespawn.Count; i++)
         {
             EntityId id = _pendingDespawn[i];
-            if (!Registry.IsValid(id)) continue;
+            if (!Registry.IsValid(id))
+            {
+                continue;
+            }
 
             int slot = id.SlotIndex;
             if (_entityActors.Remove(slot, out var actor))
@@ -621,9 +666,16 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     {
         lock (_commandSignalLock)
         {
-            if (_shutdown) return;
+            if (_shutdown)
+            {
+                return;
+            }
+
             if (_inTick || Interlocked.CompareExchange(ref _committing, 1, 0) != 0)
+            {
                 throw new InvalidOperationException("Cannot shut down a world during a tick or commit.");
+            }
+
             Volatile.Write(ref _shutdown, true);
             Volatile.Write(ref _committing, 0);
             _commandSignal?.TrySetCanceled();

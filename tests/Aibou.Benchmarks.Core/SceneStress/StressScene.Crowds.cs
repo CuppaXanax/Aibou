@@ -12,18 +12,30 @@ public sealed partial class StressScene
 {
     public void ValidateCharacterFraming()
     {
-        if (CharacterCount == 0) return;
+        if (CharacterCount == 0)
+        {
+            return;
+        }
+
         int count = 0;
         foreach (var character in _characters)
         {
-            if (!_scene.TryGetInstance(character.Instance, out var actor) || actor.Deformation != character.Rig) continue;
+            if (!_scene.TryGetInstance(character.Instance, out var actor) || actor.Deformation != character.Rig)
+            {
+                continue;
+            }
+
             var center = actor.WorldMatrix.Translation + Vector3.UnitY;
             var clip = Vector4.Transform(new Vector4(center, 1), _scene.Camera.ViewProjectionMatrix);
             if (clip.Z > 0 && clip.Z < clip.W && MathF.Abs(clip.X) < clip.W && MathF.Abs(clip.Y) < clip.W)
+            {
                 count++;
+            }
         }
         if (count != CharacterCount)
+        {
             throw new InvalidOperationException($"Only {count}/{CharacterCount} character centers inside the view.");
+        }
     }
 
     private static Matrix4x4 BattlePose(int index, float t)
@@ -58,7 +70,10 @@ public sealed partial class StressScene
         _updates.Add((t, _) =>
         {
             var world = BattlePose(index, t);
-            for (int part = first; part < end; part++) _scene.UpdateTransform(_instances[part], world);
+            for (int part = first; part < end; part++)
+            {
+                _scene.UpdateTransform(_instances[part], world);
+            }
         });
     }
 
@@ -84,18 +99,24 @@ public sealed partial class StressScene
                     byte[] colors = [38, 45, 63, 255, 177, 179, 193, 255, 237, 63, 21, 255, 252, 178, 54, 255];
                     if (team == 1)
                     {
-                        colors[8] = 18; colors[9] = 143; colors[10] = 246;
-                        colors[12] = 86; colors[13] = 232; colors[14] = 255;
+                        colors[8] = 18;
+                        colors[9] = 143;
+                        colors[10] = 246;
+                        colors[12] = 86;
+                        colors[13] = 232;
+                        colors[14] = 255;
                     }
                     var palette = _content.RegisterTexture(new AibouTexture
-                        { Width = 4, Height = 1, RgbaPixels = colors, GenerateMips = false });
+                    { Width = 4, Height = 1, RgbaPixels = colors, GenerateMips = false });
                     uniforms[team] = Mat(Vector3.One, .31f, .32f, texture: palette);
                 }
             }
             var handle = _content.LoadModelAsync(path).GetAwaiter().GetResult();
             if (!_content.TryGetModel(handle, out var model) || model is null || model.Primitives.Length == 0 ||
                 !_content.TryGetSkeleton(model.Skeleton, out var skeleton) || skeleton is null)
+            {
                 throw new InvalidDataException($"Missing VRM mesh or skeleton: {paths[slot]}");
+            }
 
             var clips = model.Animations.Length > 0 ? model.Animations : CombatClips(skeleton);
             var parts = new List<(Shape Mesh, AssetHandle<AibouMaterial> Material)>();
@@ -104,7 +125,10 @@ public sealed partial class StressScene
             {
                 if (!_content.TryGetMesh(part.Mesh, out var mesh) || mesh is null ||
                     !_content.TryGetMaterial(part.Material, out var mat) || mat is null)
+                {
                     throw new InvalidDataException($"Incomplete VRM primitive: {paths[slot]}");
+                }
+
                 var material = part.Material;
                 if (mat.BlendMode == MaterialBlendMode.Opaque &&
                     !mat.Name.Contains("eye", StringComparison.OrdinalIgnoreCase) &&
@@ -115,9 +139,15 @@ public sealed partial class StressScene
                     {
                         var outlined = new AibouMaterial
                         {
-                            Name = mat.Name, ShadingModel = mat.ShadingModel, ShaderTemplate = mat.ShaderTemplate,
-                            CullMode = mat.CullMode, DoubleSided = mat.DoubleSided, AlphaCutoff = mat.AlphaCutoff,
-                            FeatureOverrides = mat.FeatureOverrides, Vectors = mat.Vectors, Textures = mat.Textures,
+                            Name = mat.Name,
+                            ShadingModel = mat.ShadingModel,
+                            ShaderTemplate = mat.ShaderTemplate,
+                            CullMode = mat.CullMode,
+                            DoubleSided = mat.DoubleSided,
+                            AlphaCutoff = mat.AlphaCutoff,
+                            FeatureOverrides = mat.FeatureOverrides,
+                            Vectors = mat.Vectors,
+                            Textures = mat.Textures,
                             Scalars = new(mat.Scalars, mat.Scalars.Comparer)
                         };
                         outlined.SetScalar(MaterialParameterNames.OutlineWidth, .002f);
@@ -130,19 +160,28 @@ public sealed partial class StressScene
             var gear = FieldArmor(skeleton, slot >= 2);
             VrmModelCount++;
             for (int rank = slot; rank < 500; rank += paths.Length)
-            for (int team = 0; team < 2; team++)
             {
-                int i = team * 500 + rank;
-                var rig = _animation.CreateInstance(model.Skeleton, baseBoundRadius: 1.5f);
-                _animation.PlayClip(rig, clips[_random.Next(clips.Length)]);
-                var world = BattlePose(i, 0);
-                int first = _instances.Count;
-                foreach (var part in parts) Add(part.Mesh, part.Material, world, rig);
-                Add(gear, uniforms[team], world, rig);
-                TrackSquadMember(i, first, rig);
+                for (int team = 0; team < 2; team++)
+                {
+                    int i = team * 500 + rank;
+                    var rig = _animation.CreateInstance(model.Skeleton, baseBoundRadius: 1.5f);
+                    _animation.PlayClip(rig, clips[_random.Next(clips.Length)]);
+                    var world = BattlePose(i, 0);
+                    int first = _instances.Count;
+                    foreach (var part in parts)
+                    {
+                        Add(part.Mesh, part.Material, world, rig);
+                    }
+
+                    Add(gear, uniforms[team], world, rig);
+                    TrackSquadMember(i, first, rig);
+                }
             }
         }
-        if (VrmModelCount < paths.Length) Characters(false, missing);
+        if (VrmModelCount < paths.Length)
+        {
+            Characters(false, missing);
+        }
     }
 
     private Shape FieldArmor(AibouSkeleton skeleton, bool fullSuit)
@@ -153,7 +192,10 @@ public sealed partial class StressScene
         {
             int j = Array.FindIndex(skeleton.Joints, joint => joint.HumanoidBoneName == bone);
             if (j < 0 || !Matrix4x4.Invert(skeleton.Joints[j].InverseBindMatrix, out var bind))
+            {
                 throw new InvalidDataException($"Missing bind transform for {bone}.");
+            }
+
             g.Joint = (uint)j;
             g.PaletteUv = new((color + .5f) / 4, .5f);
             return bind.Translation;
@@ -176,8 +218,11 @@ public sealed partial class StressScene
             g.Oval(chest + new Vector3(0, .07f, .014f), new Vector3(.233f, .214f, .202f) * unit, 14, 8);
             Attach("chest", 1);
             for (int s = -1; s <= 1; s += 2)
+            {
                 g.Beam(chest + new Vector3(0, .067f, .208f) * unit,
                     chest + new Vector3(s * .175f, .168f, .108f) * unit, .058f, .051f);
+            }
+
             Attach("chest", 3);
             g.BeveledBox(chest + new Vector3(0, .065f, .222f) * unit, new(.063f, .083f, .04f), .01f);
         }
@@ -189,7 +234,11 @@ public sealed partial class StressScene
             g.BeveledBox(arm, new(.184f, .046f, .241f), .061f);
             Attach(side + "UpperArm", 3);
             g.Box(arm + new Vector3(0, 0, .124f), new(.058f, .022f, .014f));
-            if (!fullSuit) continue;
+            if (!fullSuit)
+            {
+                continue;
+            }
+
             var knee = Attach(side + "LowerLeg", 0);
             var hip = Attach(side + "UpperLeg", 0);
             g.Beam(hip, knee, .167f, .205f);
@@ -234,7 +283,11 @@ public sealed partial class StressScene
                 };
                 if (joint.PrimaryJointIndex >= 0 || bone is not ("hips" or "spine" or "head" or
                     "leftUpperArm" or "rightUpperArm" or "leftLowerArm" or "rightLowerArm" or
-                    "leftUpperLeg" or "rightUpperLeg" or "leftLowerLeg" or "rightLowerLeg")) continue;
+                    "leftUpperLeg" or "rightUpperLeg" or "leftLowerLeg" or "rightLowerLeg"))
+                {
+                    continue;
+                }
+
                 var rotations = new Quaternion[times.Length];
                 var translations = bone == "hips" ? new Vector3[times.Length] : null;
                 float side = bone.StartsWith("left", StringComparison.Ordinal) ? 1 : -1;
@@ -259,11 +312,17 @@ public sealed partial class StressScene
                     // VRoid uses axis-aligned joints; Seed-san has rotated local bases.
                     rotations[k] = Quaternion.Normalize(Quaternion.Conjugate(parent) * delta * bind[j]);
                     if (translations is not null)
+                    {
                         translations[k] = joint.RestLocalTransform.Position + Vector3.UnitY * (.036f * swing * swing - .025f);
+                    }
                 }
                 channels.Add(new() { JointIndex = j, Times = times, Rotations = rotations, Translations = translations });
             }
-            if (channels.Count == 0) throw new InvalidDataException($"No humanoid animation targets in {skeleton.Name}.");
+            if (channels.Count == 0)
+            {
+                throw new InvalidDataException($"No humanoid animation targets in {skeleton.Name}.");
+            }
+
             clips[i] = _content.RegisterAnimationClip(new AibouAnimationClip { DurationSeconds = period, JointChannels = [.. channels] });
         }
         return clips;
@@ -276,12 +335,16 @@ public sealed partial class StressScene
             new(-.16f, .62f, 0), new(.16f, .62f, 0)];
         var joints = new SkeletonJoint[pivots.Length];
         for (int i = 0; i < joints.Length; i++)
+        {
             joints[i] = new SkeletonJoint
             {
-                Name = $"Segment{i}", ParentIndex = i == 0 ? -1 : 0,
+                Name = $"Segment{i}",
+                ParentIndex = i == 0 ? -1 : 0,
                 InverseBindMatrix = Matrix4x4.CreateTranslation(-pivots[i]),
                 RestLocalTransform = new Transform(pivots[i], Quaternion.Identity, Vector3.One)
             };
+        }
+
         var skeleton = _content.RegisterSkeleton(new AibouSkeleton { Joints = joints });
         var clips = new AssetHandle<AibouAnimationClip>[16];
         for (int i = 0; i < clips.Length; i++)
@@ -306,8 +369,10 @@ public sealed partial class StressScene
                 }
                 channels[j] = new JointAnimationChannel
                 {
-                    JointIndex = j, Times = Enumerable.Range(0, 9).Select(k => period * k / 8).ToArray(),
-                    Translations = positions, Rotations = rotations
+                    JointIndex = j,
+                    Times = Enumerable.Range(0, 9).Select(k => period * k / 8).ToArray(),
+                    Translations = positions,
+                    Rotations = rotations
                 };
             }
             clips[i] = _content.RegisterAnimationClip(new AibouAnimationClip { DurationSeconds = period, JointChannels = channels });
@@ -335,7 +400,11 @@ public sealed partial class StressScene
         if (knights)
         {
             Paint(1, 1);
-            for (int i = -1; i <= 1; i++) g.Box(new(i * .12f, 1.69f, .41f), new(.032f, .16f, .022f));
+            for (int i = -1; i <= 1; i++)
+            {
+                g.Box(new(i * .12f, 1.69f, .41f), new(.032f, .16f, .022f));
+            }
+
             g.Oval(new(.118f, 1.48f, .408f), new(.025f, .04f, .015f));
             g.Oval(new(-.118f, 1.48f, .408f), new(.025f, .04f, .015f));
         }
@@ -367,24 +436,43 @@ public sealed partial class StressScene
         {
             byte[] colors = [115, 145, 186, 255, 38, 36, 41, 255, 255, 192, 117, 255,
                 202, 21, 29, 255, 223, 160, 63, 255, 214, 222, 225, 255];
-            if (!knights && team == 0) { colors[0] = 138; colors[1] = 152; colors[2] = 89; }
+            if (!knights && team == 0)
+            {
+                colors[0] = 138;
+                colors[1] = 152;
+                colors[2] = 89;
+            }
             var palette = _content.RegisterTexture(new AibouTexture
             {
-                Name = "Armor", Width = 6, Height = 1, RgbaPixels = colors, GenerateMips = false
+                Name = "Armor",
+                Width = 6,
+                Height = 1,
+                RgbaPixels = colors,
+                GenerateMips = false
             });
             var material = Mat(Vector3.One, .38f, .42f, texture: palette);
             for (int i = 0; i < (knights ? 8 : 500); i++)
             {
                 int index = team * 500 + i;
-                if (missing is not null && !missing[index % missing.Length]) continue;
+                if (missing is not null && !missing[index % missing.Length])
+                {
+                    continue;
+                }
+
                 float yaw = MathF.Tau * i / 8;
                 var world = knights ? Pose(new(-2.4f * MathF.Sin(yaw), 0, -2.4f * MathF.Cos(yaw)), Vector3.One, yaw)
                     : BattlePose(index, 0);
                 var rig = _animation.CreateInstance(skeleton, baseBoundRadius: 1.25f);
                 _animation.PlayClip(rig, clips[_random.Next(clips.Length)]);
                 uint id = Add(body, material, world, rig);
-                if (knights) _characters.Add((id, rig));
-                else TrackSquadMember(index, _instances.Count - 1, rig);
+                if (knights)
+                {
+                    _characters.Add((id, rig));
+                }
+                else
+                {
+                    TrackSquadMember(index, _instances.Count - 1, rig);
+                }
             }
         }
     }
@@ -413,11 +501,19 @@ public sealed partial class StressScene
         var ground = _content.RegisterTexture(new AibouTexture { Width = 1024, Height = 1024, RgbaPixels = gravel });
         var terrain = Static(Mat(new(.24f, .17f, .11f), texture: ground));
         for (int x = -5; x <= 5; x++)
-        for (int z = -4; z <= 2; z++)
-            terrain.Quad(new(x * 20, 0, z * 20), new(10, 0, 0), new(0, 0, -10));
+        {
+            for (int z = -4; z <= 2; z++)
+            {
+                terrain.Quad(new(x * 20, 0, z * 20), new(10, 0, 0), new(0, 0, -10));
+            }
+        }
+
         var hills = Static(Mat(new(.17f, .13f, .125f)));
         for (int i = 0; i < 36; i++)
+        {
             hills.Oval(new(Range(-136, 136), -3, Range(-132, -74)), new(Range(21, 52), Range(18, 58), 29), 11, 7);
+        }
+
         BattleCharacters();
         var steel = Mat(new(.105f, .135f, .16f), .32f, .77f);
         var plates = Mat(new(.57f, .49f, .36f), .4f, .48f);
@@ -427,9 +523,15 @@ public sealed partial class StressScene
         var deck = Static(steel);
         deck.BeveledBox(new(0, 8.7f, 52), new(11, .6f, 5.6f), .65f);
         for (int i = -6; i <= 6; i++)
+        {
             deck.Box(new(.82f * i, 9.012f, 52), new(.78f, .024f, 5.4f));
+        }
+
         for (int i = -5; i <= 5; i++)
+        {
             Static(cyan).Box(new(i * .84f, 9.03f, 49.5f), new(.59f, .025f, .028f));
+        }
+
         var mech = new SceneGeometry();
         var frame = new SceneGeometry();
         var optics = new SceneGeometry();
@@ -440,7 +542,10 @@ public sealed partial class StressScene
         frame.Column(new(0, 1.54f, 0), .73f, .68f, .86f);
         optics.Box(new(0, 3.46f, 1.02f), new(.89f, .105f, .075f));
         for (int j = 0; j < 4; j++)
+        {
             frame.Box(new(0, 2.38f + .14f * j, .96f), new(.8f, .082f, .21f));
+        }
+
         for (int s = -1; s <= 1; s += 2)
         {
             var knee = new Vector3(s * .97f, 1.03f, .38f);
@@ -466,14 +571,17 @@ public sealed partial class StressScene
         var puff = Mesh(smoke);
         var density = new byte[128 * 128 * 4];
         for (int y = 0; y < 128; y++)
-        for (int x = 0; x < 128; x++)
         {
-            int i = (128 * y + x) * 4;
-            density[i] = density[i + 1] = density[i + 2] = 255;
-            // Front-facing optical thickness of a spherical puff seen along the formation axis.
-            float z = MathF.Sin(x * MathF.Tau / 128) * MathF.Sin(y * MathF.PI / 128);
-            density[i + 3] = (byte)(MathF.Max(0, z) * noise.Next(168, 256));
+            for (int x = 0; x < 128; x++)
+            {
+                int i = (128 * y + x) * 4;
+                density[i] = density[i + 1] = density[i + 2] = 255;
+                // Front-facing optical thickness of a spherical puff seen along the formation axis.
+                float z = MathF.Sin(x * MathF.Tau / 128) * MathF.Sin(y * MathF.PI / 128);
+                density[i + 3] = (byte)(MathF.Max(0, z) * noise.Next(168, 256));
+            }
         }
+
         var cloud = _content.RegisterTexture(new AibouTexture { Width = 128, Height = 128, RgbaPixels = density });
         var haze = Mat(new(.52f, .4f, .33f), alpha: .38f, texture: cloud);
         var fire = Mat(new(1, .38f, .08f), glow: 12);
@@ -494,8 +602,15 @@ public sealed partial class StressScene
             int light = Point(center, new(1, .45f, .15f), 20, 7);
             Particles(puff, haze, center, Vector3.One, new VfxEmitterDescriptor
             {
-                Shape = VfxEmitterShape.Cone, ConeAngleRadians = .31f, MaxParticles = 20, MinLifetime = 3, MaxLifetime = 3,
-                MinSize = .41f, MaxSize = 1.39f, Gravity = new(.52f, .32f, 0), TurbulenceStrength = .84f
+                Shape = VfxEmitterShape.Cone,
+                ConeAngleRadians = .31f,
+                MaxParticles = 20,
+                MinLifetime = 3,
+                MaxLifetime = 3,
+                MinSize = .41f,
+                MaxSize = 1.39f,
+                Gravity = new(.52f, .32f, 0),
+                TurbulenceStrength = .84f
             });
             _updates.Add((t, _) =>
             {
@@ -574,7 +689,11 @@ public sealed partial class StressScene
         // The two nested, broken transit rings silhouette the far ridge.
         for (int i = 0; i < 38; i++)
         {
-            if (i is 7 or 8 or 23) continue;
+            if (i is 7 or 8 or 23)
+            {
+                continue;
+            }
+
             static Vector3 Arc(float step, float radius)
             {
                 float a = step * MathF.PI / 38;
@@ -583,7 +702,10 @@ public sealed partial class StressScene
             iron.Beam(Arc(i, 29), Arc(i + .99f, 29), 2.1f, 3.42f);
             armor.Beam(Arc(i, 30), Arc(i + .87f, 30), .76f, 3.84f);
             Static(ember).Beam(Arc(i, 27.83f), Arc(i + .89f, 27.83f), .29f, 3.42f);
-            if (i % 3 != 0) iron.Beam(Arc(i, 26.6f), Arc(i + .94f, 26.6f), .41f, .82f);
+            if (i % 3 != 0)
+            {
+                iron.Beam(Arc(i, 26.6f), Arc(i + .94f, 26.6f), .41f, .82f);
+            }
         }
     }
 
@@ -592,12 +714,22 @@ public sealed partial class StressScene
         Characters(true);
         var tiles = Static(Mat(new(.27f, .24f, .22f)));
         for (int i = -9; i <= 9; i++)
-            for (int j = -9; j <= 9; j++) tiles.Box(new(i * .8f, -.09f, j * .8f), new(.78f, .17f, .78f));
+        {
+            for (int j = -9; j <= 9; j++)
+            {
+                tiles.Box(new(i * .8f, -.09f, j * .8f), new(.78f, .17f, .78f));
+            }
+        }
+
         var wall = Static(Mat(new(.22f, .13f, .075f)));
         wall.Box(new(0, 4, -6), new(14, 8, .3f));
         wall.Box(new(-6, 4, 0), new(.3f, 8, 12));
         wall.Box(new(6, 4, 0), new(.3f, 8, 12));
-        for (int i = 0; i < 5; i++) wall.Column(new(-4 + i * .64f, 0, -5), .96f, .31f, .31f);
+        for (int i = 0; i < 5; i++)
+        {
+            wall.Column(new(-4 + i * .64f, 0, -5), .96f, .31f, .31f);
+        }
+
         var flame = new SceneGeometry();
         flame.Oval(Vector3.Zero, new(.09f), 20, 12);
         var amber = new Vector3(1, .52f, .145f);

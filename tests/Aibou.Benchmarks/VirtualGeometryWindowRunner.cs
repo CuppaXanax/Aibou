@@ -19,7 +19,10 @@ public static class VirtualGeometryWindowRunner
     public static void RunWindowed(float errorThresholdPixels = 0.75f)
     {
         if (!float.IsFinite(errorThresholdPixels) || errorThresholdPixels <= 0)
+        {
             throw new ArgumentOutOfRangeException(nameof(errorThresholdPixels));
+        }
+
         Console.WriteLine($"Virtual geometry screen-space error: {errorThresholdPixels:R} px");
         const uint width = 1280;
         const uint height = 720;
@@ -43,8 +46,16 @@ public static class VirtualGeometryWindowRunner
                 o.Height = height;
                 o.Resizable = false;
             })
-            .UseD3D12Rhi(o => { o.InitialWidth = width; o.InitialHeight = height; })
-            .AddRenderGraph(o => { o.Width = width; o.Height = height; })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = width;
+                o.InitialHeight = height;
+            })
+            .AddRenderGraph(o =>
+            {
+                o.Width = width;
+                o.Height = height;
+            })
             .AddRenderPass(_ => vgPass)
             .Build();
 
@@ -57,7 +68,9 @@ public static class VirtualGeometryWindowRunner
 
         vgPass.Initialize(rhi, compiler, dag, maxResidentPages: 128);
         if (vgPass.PagePool is not null)
+        {
             vgPass.PagePool.MaxLoadsPerFrame = 8;
+        }
 
         var window = platform.Window;
         var input = platform.Input;
@@ -75,23 +88,47 @@ public static class VirtualGeometryWindowRunner
         while (!window.IsClosing && window.PumpEvents())
         {
             if (input.IsKeyDown(KeyCode.Escape))
+            {
                 break;
+            }
 
-            if (input.IsKeyDown(KeyCode.D1)) vgPass.VisualizationMode = 0u;
-            if (input.IsKeyDown(KeyCode.D2)) vgPass.VisualizationMode = 1u;
-            if (input.IsKeyDown(KeyCode.D3)) vgPass.VisualizationMode = 2u;
+            if (input.IsKeyDown(KeyCode.D1))
+            {
+                vgPass.VisualizationMode = 0u;
+            }
+
+            if (input.IsKeyDown(KeyCode.D2))
+            {
+                vgPass.VisualizationMode = 1u;
+            }
+
+            if (input.IsKeyDown(KeyCode.D3))
+            {
+                vgPass.VisualizationMode = 2u;
+            }
 
             bool spaceDown = input.IsKeyDown(KeyCode.Space);
-            if (spaceDown && !spaceWasDown) paused = !paused;
+            if (spaceDown && !spaceWasDown)
+            {
+                paused = !paused;
+            }
+
             spaceWasDown = spaceDown;
 
             if (input.IsKeyDown(KeyCode.W) || input.IsKeyDown(KeyCode.Up))
+            {
                 distance = MathF.Max(3.5f, distance - 0.18f);
+            }
+
             if (input.IsKeyDown(KeyCode.S) || input.IsKeyDown(KeyCode.Down))
+            {
                 distance = MathF.Min(45.0f, distance + 0.18f);
+            }
 
             if (!paused)
+            {
                 angle += 0.008f;
+            }
 
             renderer.Scene.Camera.Position = new Vector3(MathF.Sin(angle) * distance, distance * 0.52f, MathF.Cos(angle) * distance);
             renderer.Scene.Camera.Target = Vector3.Zero;

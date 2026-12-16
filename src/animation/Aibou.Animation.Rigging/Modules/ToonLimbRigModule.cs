@@ -44,7 +44,9 @@ public sealed class ToonLimbRigModule : IRigModule
     {
         ArgumentNullException.ThrowIfNull(rig);
         if (BoneIndices.Length < 2)
+        {
             throw new InvalidOperationException("ToonLimbRigModule requires at least two bone indices.");
+        }
 
         RigHierarchy hierarchy = rig.Hierarchy;
         int startBone = BoneIndices[0];

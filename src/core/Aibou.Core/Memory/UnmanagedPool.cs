@@ -69,7 +69,11 @@ public sealed unsafe class UnmanagedPool<T> : IDisposable where T : unmanaged
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool IsValid(Handle<T> handle)
     {
-        if (!handle.IsValid) return false;
+        if (!handle.IsValid)
+        {
+            return false;
+        }
+
         uint index = handle.Index;
         return index < (uint)_capacity && _generations[index] == handle.Generation;
     }
@@ -88,10 +92,18 @@ public sealed unsafe class UnmanagedPool<T> : IDisposable where T : unmanaged
     /// <summary>Releases the allocation associated with the supplied handle.</summary>
     public bool Free(Handle<T> handle)
     {
-        if (!IsValid(handle)) return false;
+        if (!IsValid(handle))
+        {
+            return false;
+        }
+
         uint index = handle.Index;
         byte nextGen = (byte)(_generations[index] + 1);
-        if (nextGen == 0) nextGen = 1;
+        if (nextGen == 0)
+        {
+            nextGen = 1;
+        }
+
         _generations[index] = nextGen;
         _items[index] = default;
         _freeList[_freeCount++] = index;
@@ -102,11 +114,27 @@ public sealed unsafe class UnmanagedPool<T> : IDisposable where T : unmanaged
     /// <summary>Releases all resources used by this instance.</summary>
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
-        if (_items != null) { NativeMemory.AlignedFree(_items); _items = null; }
-        if (_generations != null) { NativeMemory.AlignedFree(_generations); _generations = null; }
-        if (_freeList != null) { NativeMemory.AlignedFree(_freeList); _freeList = null; }
+        if (_items != null)
+        {
+            NativeMemory.AlignedFree(_items);
+            _items = null;
+        }
+        if (_generations != null)
+        {
+            NativeMemory.AlignedFree(_generations);
+            _generations = null;
+        }
+        if (_freeList != null)
+        {
+            NativeMemory.AlignedFree(_freeList);
+            _freeList = null;
+        }
         _tracker?.RecordRelease(MemoryDomain.UnmanagedPool, _allocatedBytes);
         GC.SuppressFinalize(this);
     }

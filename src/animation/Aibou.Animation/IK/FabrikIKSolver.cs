@@ -37,7 +37,9 @@ public static class FabrikIKSolver
     {
         int jointCount = jointPositions.Length;
         if (jointCount < 2 || boneLengths.Length < jointCount - 1 || maxIterations <= 0)
+        {
             return 0;
+        }
 
         int segmentCount = jointCount - 1;
         Vector3 rootOrigin = jointPositions[0];
@@ -48,7 +50,9 @@ public static class FabrikIKSolver
         }
 
         if (totalLength <= MinDistanceEpsilon)
+        {
             return 0;
+        }
 
         bool enforceCone = maxConeAngleRadians > 0f && maxConeAngleRadians < MathF.PI - 1e-4f;
         float tolSq = MathF.Max(0f, tolerance) * MathF.Max(0f, tolerance);
@@ -72,7 +76,9 @@ public static class FabrikIKSolver
         {
             iterations = iter + 1;
             if (Vector3.DistanceSquared(jointPositions[segmentCount], target) <= tolSq)
+            {
                 break;
+            }
 
             // Forward reaching: place tip at target and pull joints toward the tip.
             jointPositions[segmentCount] = target;
@@ -112,7 +118,9 @@ public static class FabrikIKSolver
 
         float swingAngle = Quaternion.Identity.AngleRadians(swing);
         if (swingAngle <= maxConeAngleRadians || swingAngle <= 1e-6f)
+        {
             return childDir;
+        }
 
         float t = maxConeAngleRadians / swingAngle;
         Quaternion clampedSwing = Quaternion.Slerp(Quaternion.Identity, swing, t);

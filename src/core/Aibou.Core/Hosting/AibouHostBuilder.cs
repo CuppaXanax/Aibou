@@ -89,7 +89,11 @@ public sealed class AibouHostBuilder : IAibouServiceCollection
     {
         EnsureNotBuilt();
         ArgumentNullException.ThrowIfNull(factory);
-        if (_factories.ContainsKey(typeof(TService))) return false;
+        if (_factories.ContainsKey(typeof(TService)))
+        {
+            return false;
+        }
+
         AddSingleton(factory);
         return true;
     }
@@ -118,19 +122,27 @@ public sealed class AibouHostBuilder : IAibouServiceCollection
         EnsureNotBuilt();
         ValidatePhaseName(name);
         if (_phases.ContainsKey(name) || _phaseAliases.ContainsKey(name))
+        {
             throw new InvalidOperationException($"Host phase '{name}' is already registered.");
+        }
+
         var options = new HostPhaseOptions();
         configure?.Invoke(options);
         ValidatePhaseOptions(name, options);
         foreach (string alias in options.Aliases)
         {
             if (_phases.ContainsKey(alias) || _phaseAliases.ContainsKey(alias))
+            {
                 throw new InvalidOperationException($"Host phase alias '{alias}' is already registered.");
+            }
         }
         _phases.Add(name, options);
         _phaseOrder.Add(name);
         foreach (string alias in options.Aliases)
+        {
             _phaseAliases.Add(alias, name);
+        }
+
         return this;
     }
 
@@ -139,7 +151,11 @@ public sealed class AibouHostBuilder : IAibouServiceCollection
     {
         EnsureNotBuilt();
         ValidatePhaseName(name);
-        if (_phases.ContainsKey(name) || _phaseAliases.ContainsKey(name)) return false;
+        if (_phases.ContainsKey(name) || _phaseAliases.ContainsKey(name))
+        {
+            return false;
+        }
+
         AddPhase(name, configure);
         return true;
     }
@@ -151,9 +167,15 @@ public sealed class AibouHostBuilder : IAibouServiceCollection
         ValidatePhaseName(alias);
         string target = ResolvePhase(phase);
         if (!_phases.ContainsKey(target))
+        {
             throw new InvalidOperationException($"Host phase '{phase}' is not registered.");
+        }
+
         if (_phases.ContainsKey(alias) || _phaseAliases.ContainsKey(alias))
+        {
             throw new InvalidOperationException($"Host phase alias '{alias}' is already registered.");
+        }
+
         _phaseAliases.Add(alias, target);
         return this;
     }
@@ -237,11 +259,17 @@ public sealed class AibouHostBuilder : IAibouServiceCollection
         {
             var clock = sp.GetRequiredService<SimulationClock>();
             foreach (var entry in _subsystems)
+            {
                 created.Add((IEngineSubsystem)sp.Resolve(entry.Factory, entry.Type));
+            }
+
             var phaseOrder = ResolvePhaseOrder();
             var phaseRanks = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < phaseOrder.Count; i++)
+            {
                 phaseRanks[phaseOrder[i]] = i;
+            }
+
             var indexed = created.Select((subsystem, index) => (subsystem, index, registration: _subsystems[index]))
                 .OrderBy(x => phaseRanks[x.registration.Phase], Comparer<int>.Default)
                 .ThenBy(x => x.registration.Order == int.MinValue ? x.subsystem.ExecutionOrder : x.registration.Order)
@@ -252,7 +280,8 @@ public sealed class AibouHostBuilder : IAibouServiceCollection
         }
         catch (Exception buildError)
         {
-            try { sp.Dispose(); }
+            try
+            { sp.Dispose(); }
             catch (Exception cleanupError) { throw new AggregateException(buildError, cleanupError); }
             throw;
         }
@@ -263,9 +292,13 @@ public sealed class AibouHostBuilder : IAibouServiceCollection
 
         var middlewares = new IFrameMiddleware[_middlewareFactories.Count];
         for (int i = 0; i < _middlewareFactories.Count; i++)
+        {
             middlewares[i] = (IFrameMiddleware)sp.Resolve(_middlewareFactories[i].Factory, _middlewareFactories[i].Type);
+        }
+
         var arena = new LinearArena(_frameArenaBytes, 64, budgets, MemoryDomain.UnmanagedArena);
-        try { return new AibouHost(sp, budgets, clock, arena, subsystems, middlewares); }
+        try
+        { return new AibouHost(sp, budgets, clock, arena, subsystems, middlewares); }
         catch
         {
             arena.Dispose();
@@ -282,9 +315,14 @@ public sealed class AibouHostBuilder : IAibouServiceCollection
         foreach (var pair in _phases)
         {
             foreach (string after in pair.Value.After)
+            {
                 AddEdge(ResolvePhase(after), pair.Key, edges, indegree);
+            }
+
             foreach (string before in pair.Value.Before)
+            {
                 AddEdge(pair.Key, ResolvePhase(before), edges, indegree);
+            }
         }
         var ready = new List<string>(names.Where(n => indegree[n] == 0));
         var result = new List<string>(names.Length);
@@ -294,29 +332,71 @@ public sealed class AibouHostBuilder : IAibouServiceCollection
             ready.RemoveAt(0);
             result.Add(current);
             foreach (string next in edges[current])
+            {
                 if (--indegree[next] == 0)
                 {
                     int insert = 0;
                     while (insert < ready.Count && IndexOfPhase(ready[insert]) < IndexOfPhase(next))
+                    {
                         insert++;
+                    }
+
                     ready.Insert(insert, next);
                 }
+            }
         }
-        if (result.Count != names.Length) throw new InvalidOperationException("Host phase ordering contains a cycle.");
+        if (result.Count != names.Length)
+        {
+            throw new InvalidOperationException("Host phase ordering contains a cycle.");
+        }
+
         return result;
     }
 
     private static void AddEdge(string from, string to, Dictionary<string, List<string>> edges, Dictionary<string, int> indegree)
     {
         if (!edges.TryGetValue(from, out List<string>? outgoing) || !indegree.TryGetValue(to, out int degree))
+        {
             throw new InvalidOperationException($"Unknown host phase '{from}' or '{to}'.");
-        if (!outgoing.Contains(to, StringComparer.OrdinalIgnoreCase)) { outgoing.Add(to); indegree[to] = degree + 1; }
+        }
+
+        if (!outgoing.Contains(to, StringComparer.OrdinalIgnoreCase))
+        {
+            outgoing.Add(to);
+            indegree[to] = degree + 1;
+        }
     }
-    private string ResolveOrCreatePhase(string phase) { ValidatePhaseName(phase); if (_phases.ContainsKey(phase)) return phase; if (_phaseAliases.TryGetValue(phase, out string? target)) return target; AddPhase(phase); return phase; }
+    private string ResolveOrCreatePhase(string phase)
+    {
+        ValidatePhaseName(phase);
+        if (_phases.ContainsKey(phase))
+        {
+            return phase;
+        }
+        if (_phaseAliases.TryGetValue(phase, out string? target))
+        {
+            return target;
+        }
+        AddPhase(phase);
+        return phase;
+    }
     private string ResolvePhase(string phase) => _phaseAliases.TryGetValue(phase, out string? target) ? target : phase;
     private int IndexOfPhase(string name) => _phaseOrder.FindIndex(x => string.Equals(x, name, StringComparison.OrdinalIgnoreCase));
-    private void EnsureDefaultPhase() { if (!_phases.TryGetValue("Default", out _)) { _phases.Add("Default", new HostPhaseOptions()); _phaseOrder.Add("Default"); } }
-    private static void ValidatePhaseName(string name) { if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("Phase name is required.", nameof(name)); }
+    private void EnsureDefaultPhase()
+    {
+        if (!_phases.TryGetValue("Default", out _))
+        {
+            _phases.Add("Default", new HostPhaseOptions());
+            _phaseOrder.Add("Default");
+        }
+    }
+    private static void ValidatePhaseName(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            throw new ArgumentException("Phase name is required.", nameof(name));
+        }
+    }
     private static void ValidatePhaseOptions(string name, HostPhaseOptions options)
     {
         ValidatePhaseList(name, options.After, nameof(options.After));
@@ -324,20 +404,31 @@ public sealed class AibouHostBuilder : IAibouServiceCollection
         ValidatePhaseList(name, options.Aliases, nameof(options.Aliases));
         var aliases = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (string alias in options.Aliases)
+        {
             if (!aliases.Add(alias) || string.Equals(alias, name, StringComparison.OrdinalIgnoreCase))
+            {
                 throw new InvalidOperationException($"Host phase alias '{alias}' is invalid or duplicated.");
+            }
+        }
     }
     private static void ValidatePhaseList(string phase, IEnumerable<string> values, string property)
     {
         foreach (string? value in values)
         {
-            if (value is null) throw new ArgumentException($"Phase '{phase}' contains a null value in {property}.");
+            if (value is null)
+            {
+                throw new ArgumentException($"Phase '{phase}' contains a null value in {property}.");
+            }
+
             ValidatePhaseName(value);
         }
     }
     private void EnsureNotBuilt()
     {
-        if (_buildAttempted) throw new InvalidOperationException("An AibouHostBuilder can only be built or configured once.");
+        if (_buildAttempted)
+        {
+            throw new InvalidOperationException("An AibouHostBuilder can only be built or configured once.");
+        }
     }
     private sealed record SubsystemRegistration(Type Type, Func<IAibouServiceProvider, object> Factory, string Phase, int Index, int Order);
 }

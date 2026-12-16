@@ -86,7 +86,10 @@ public static class NetcodeBenchmarkRunner
         }
         double readSec = Stopwatch.GetElapsedTime(t1).TotalSeconds;
         long allocDelta = GC.GetAllocatedBytesForCurrentThread() - allocBefore;
-        if (sink == 0xDEAD_BEEF_CAFE_BABEUL) Console.Write(string.Empty);
+        if (sink == 0xDEAD_BEEF_CAFE_BABEUL)
+        {
+            Console.Write(string.Empty);
+        }
 
         double writeGbps = (totalBitsWritten / writeSec) / 1e9;
         double readGbps = (totalBitsWritten / readSec) / 1e9;
@@ -548,7 +551,10 @@ public static class NetcodeBenchmarkRunner
         }
         double avgUs = (Stopwatch.GetElapsedTime(start).TotalMicroseconds) / measureShots;
         long allocDelta = GC.GetAllocatedBytesForCurrentThread() - allocBefore;
-        if (hits == -1) Console.Write(string.Empty);
+        if (hits == -1)
+        {
+            Console.Write(string.Empty);
+        }
 
         bool pass = avgUs <= 15.0 && allocDelta == 0;
         return new BenchRow(
@@ -570,8 +576,10 @@ public static class NetcodeBenchmarkRunner
         using var _c = client;
 
         // Drain initial connect events
-        while (server.TryPollEvent(out _)) { }
-        while (client.TryPollEvent(out _)) { }
+        while (server.TryPollEvent(out _))
+        { }
+        while (client.TryPollEvent(out _))
+        { }
 
         var payload = new byte[1200];
         var connId = new NetConnectionId(1);
@@ -579,8 +587,15 @@ public static class NetcodeBenchmarkRunner
         // Warmup
         for (int r = 0; r < 20; r++)
         {
-            for (int i = 0; i < batch; i++) client.TrySend(connId, NetChannelKind.Unreliable, payload);
-            while (server.TryPollEvent(out NetTransportEvent ev)) ev.Packet.Release();
+            for (int i = 0; i < batch; i++)
+            {
+                client.TrySend(connId, NetChannelKind.Unreliable, payload);
+            }
+
+            while (server.TryPollEvent(out NetTransportEvent ev))
+            {
+                ev.Packet.Release();
+            }
         }
 
         long allocBefore = GC.GetAllocatedBytesForCurrentThread();
@@ -693,8 +708,16 @@ public static class NetcodeBenchmarkRunner
         public ulong ComputeChangeMask(in BenchHealthComponent current, in BenchHealthComponent baseline)
         {
             ulong m = 0;
-            if (current.Current != baseline.Current) m |= 1UL;
-            if (current.Max != baseline.Max) m |= 2UL;
+            if (current.Current != baseline.Current)
+            {
+                m |= 1UL;
+            }
+
+            if (current.Max != baseline.Max)
+            {
+                m |= 2UL;
+            }
+
             return m;
         }
 
@@ -702,23 +725,42 @@ public static class NetcodeBenchmarkRunner
         {
             _ = baseline;
             writer.WriteBits(changeMask, 2);
-            if ((changeMask & 1UL) != 0) writer.WriteBits(current.Current, 10);
-            if ((changeMask & 2UL) != 0) writer.WriteBits(current.Max, 10);
+            if ((changeMask & 1UL) != 0)
+            {
+                writer.WriteBits(current.Current, 10);
+            }
+
+            if ((changeMask & 2UL) != 0)
+            {
+                writer.WriteBits(current.Max, 10);
+            }
         }
 
         public bool TryReadDelta(ref NetBitReader reader, in BenchHealthComponent baseline, out BenchHealthComponent result)
         {
-            if (!reader.TryReadBits(2, out ulong changeMask)) { result = default; return false; }
+            if (!reader.TryReadBits(2, out ulong changeMask))
+            {
+                result = default;
+                return false;
+            }
             ushort cur = baseline.Current;
             ushort max = baseline.Max;
             if ((changeMask & 1UL) != 0)
             {
-                if (!reader.TryReadBits(10, out ulong v)) { result = default; return false; }
+                if (!reader.TryReadBits(10, out ulong v))
+                {
+                    result = default;
+                    return false;
+                }
                 cur = (ushort)v;
             }
             if ((changeMask & 2UL) != 0)
             {
-                if (!reader.TryReadBits(10, out ulong v)) { result = default; return false; }
+                if (!reader.TryReadBits(10, out ulong v))
+                {
+                    result = default;
+                    return false;
+                }
                 max = (ushort)v;
             }
             result = new BenchHealthComponent(cur, max);
@@ -736,8 +778,16 @@ public static class NetcodeBenchmarkRunner
         public ulong ComputeChangeMask(in BenchStateComponent current, in BenchStateComponent baseline)
         {
             ulong m = 0;
-            if (current.Mode != baseline.Mode) m |= 1UL;
-            if (current.Flags != baseline.Flags) m |= 2UL;
+            if (current.Mode != baseline.Mode)
+            {
+                m |= 1UL;
+            }
+
+            if (current.Flags != baseline.Flags)
+            {
+                m |= 2UL;
+            }
+
             return m;
         }
 
@@ -745,23 +795,42 @@ public static class NetcodeBenchmarkRunner
         {
             _ = baseline;
             writer.WriteBits(changeMask, 2);
-            if ((changeMask & 1UL) != 0) writer.WriteBits(current.Mode, 4);
-            if ((changeMask & 2UL) != 0) writer.WriteUInt16(current.Flags);
+            if ((changeMask & 1UL) != 0)
+            {
+                writer.WriteBits(current.Mode, 4);
+            }
+
+            if ((changeMask & 2UL) != 0)
+            {
+                writer.WriteUInt16(current.Flags);
+            }
         }
 
         public bool TryReadDelta(ref NetBitReader reader, in BenchStateComponent baseline, out BenchStateComponent result)
         {
-            if (!reader.TryReadBits(2, out ulong changeMask)) { result = default; return false; }
+            if (!reader.TryReadBits(2, out ulong changeMask))
+            {
+                result = default;
+                return false;
+            }
             byte mode = baseline.Mode;
             ushort flags = baseline.Flags;
             if ((changeMask & 1UL) != 0)
             {
-                if (!reader.TryReadBits(4, out ulong v)) { result = default; return false; }
+                if (!reader.TryReadBits(4, out ulong v))
+                {
+                    result = default;
+                    return false;
+                }
                 mode = (byte)v;
             }
             if ((changeMask & 2UL) != 0)
             {
-                if (!reader.TryReadUInt16(out flags)) { result = default; return false; }
+                if (!reader.TryReadUInt16(out flags))
+                {
+                    result = default;
+                    return false;
+                }
             }
             result = new BenchStateComponent(mode, flags);
             return true;
@@ -809,7 +878,11 @@ public static class NetcodeBenchmarkRunner
         public NullSinkTransport(int clientCount)
         {
             int cap = 1;
-            while (cap < clientCount * 2) cap <<= 1;
+            while (cap < clientCount * 2)
+            {
+                cap <<= 1;
+            }
+
             _pool = new PacketBufferPool(cap, bufferSize: 64);
             _ackRing = new NetTransportEvent[cap];
             _ackMask = cap - 1;
@@ -891,17 +964,40 @@ public static class NetcodeBenchmarkRunner
                 NetTransform3D zero = default;
                 while (reader.TryReadBits(2, out ulong opBits) && opBits != 0)
                 {
-                    if (!reader.TryReadUInt32(out uint rawNetId)) break;
+                    if (!reader.TryReadUInt32(out uint rawNetId))
+                    {
+                        break;
+                    }
+
                     NetEntityId netId = NetEntityId.FromRawValue(rawNetId);
-                    if (opBits == 3) continue; // OpDestroy
-                    if (!reader.TryReadBits(1, out ulong compMask)) break;
+                    if (opBits == 3)
+                    {
+                        continue; // OpDestroy
+                    }
+
+                    if (!reader.TryReadBits(1, out ulong compMask))
+                    {
+                        break;
+                    }
+
                     if ((compMask & 1UL) != 0)
                     {
-                        if (!reader.TryReadBool(out bool hasCur)) break;
+                        if (!reader.TryReadBool(out bool hasCur))
+                        {
+                            break;
+                        }
+
                         if (hasCur)
                         {
-                            if (!reader.TryReadBits(_probeSerializer.FieldCount, out _)) break;
-                            if (!_probeSerializer.TryReadDelta(ref reader, in zero, out _)) break;
+                            if (!reader.TryReadBits(_probeSerializer.FieldCount, out _))
+                            {
+                                break;
+                            }
+
+                            if (!_probeSerializer.TryReadDelta(ref reader, in zero, out _))
+                            {
+                                break;
+                            }
                         }
                     }
 

@@ -2,10 +2,10 @@ using System.Numerics;
 using Aibou.Content;
 using Aibou.Rendering;
 using Aibou.Rendering.PostProcess;
-using static System.Numerics.Matrix4x4;
 using static System.MathF;
-using static Aibou.Playground.Paint;
+using static System.Numerics.Matrix4x4;
 using static Aibou.Playground.Form;
+using static Aibou.Playground.Paint;
 
 namespace Aibou.Playground;
 
@@ -50,14 +50,22 @@ sealed class Stage
         float roll = 0, float pitch = 0, float yaw = 0)
     {
         var local = CreateScale(w, h, d);
-        if (roll != 0 || pitch != 0 || yaw != 0) local *= CreateFromYawPitchRoll(yaw, pitch, roll);
+        if (roll != 0 || pitch != 0 || yaw != 0)
+        {
+            local *= CreateFromYawPitchRoll(yaw, pitch, roll);
+        }
+
         studio.Draw(form, color, local * CreateTranslation(x, y, z) * root, mask);
     }
 
     void Line(Vector3 a, Vector3 b, float width, Paint color)
     {
         Vector3 dir = b - a;
-        if (dir.LengthSquared() < 1e-8f) return;
+        if (dir.LengthSquared() < 1e-8f)
+        {
+            return;
+        }
+
         Vector3 up = Vector3.Normalize(dir);
         Vector3 right = Vector3.Normalize(Vector3.Cross(up, Abs(up.Z) > .99f ? Vector3.UnitX : Vector3.UnitZ));
         studio.Draw(Drum, color, CreateScale(width, dir.Length() * .5f, width) *
@@ -66,7 +74,11 @@ sealed class Stage
 
     void Light(Vector3 pos, Vector3 color, float intensity, float range)
     {
-        if (scene.PointLightCount > 30) return;
+        if (scene.PointLightCount > 30)
+        {
+            return;
+        }
+
         scene.PointLights[scene.PointLightCount++] = new PointLight
         { Position = pos, Color = color, Intensity = intensity, Range = range };
     }
@@ -93,7 +105,10 @@ sealed class Stage
                     Prop(actor, twin.Matrix);
                     mask = Studio.World;
                 }
-                else Prop(actor, Identity);
+                else
+                {
+                    Prop(actor, Identity);
+                }
             }
             else if (actor.Frozen)
             {
@@ -102,8 +117,16 @@ sealed class Stage
             }
         }
         root = Identity;
-        foreach (var rope in game.Ropes) Line(game.Position(rope.A), game.Position(rope.B), .045f, Gold);
-        if (game.Pending != null) Line(game.Position(game.Pending), game.Trace().Point, .018f, Pink);
+        foreach (var rope in game.Ropes)
+        {
+            Line(game.Position(rope.A), game.Position(rope.B), .045f, Gold);
+        }
+
+        if (game.Pending != null)
+        {
+            Line(game.Position(game.Pending), game.Trace().Point, .018f, Pink);
+        }
+
         foreach (var mount in game.Mounts)
         {
             var p = game.Anchor(mount);
@@ -121,7 +144,11 @@ sealed class Stage
                 var n = Vector3.Transform(mount.Axis, game.Rotation(mount.On));
                 Line(p, p + n * .34f, .2f, Marine);
                 Line(p + n * .29f, p + n * .41f, .24f, game.Thrust ? Amber : Gold);
-                if (!game.Thrust) continue;
+                if (!game.Thrust)
+                {
+                    continue;
+                }
+
                 Line(p + n * .4f, p + n * (.83f + .22f * Sin(t * 68)), .14f, Lamp);
                 Light(p + n, new(1, .42f, .08f), 7, 3);
             }
@@ -130,13 +157,19 @@ sealed class Stage
         {
             var color = s.Hue switch
             {
-                Flash.Sun => Amber, Flash.Mint => Jelly, Flash.Rose => Pink,
-                Flash.Fire => s.Life > .32f ? Lamp : s.Life > .15f ? Amber : Scarlet, _ => Cyan
+                Flash.Sun => Amber,
+                Flash.Mint => Jelly,
+                Flash.Rose => Pink,
+                Flash.Fire => s.Life > .32f ? Lamp : s.Life > .15f ? Amber : Scarlet,
+                _ => Cyan
             };
             float size = s.Size * (s.Ring ? 1 : Min(1, s.Life * 5));
             Draw(s.Ring ? Ring : s.Hue == Flash.Fire ? Ball : Box, color,
                 s.Point.X, s.Point.Y, s.Point.Z, size, s.Ring ? .39f : size, size, s.Ring ? 0 : s.Life * 7);
-            if (s.Ring) Light(s.Point, new(1, .55f, .13f), s.Life * 68, 7);
+            if (s.Ring)
+            {
+                Light(s.Point, new(1, .55f, .13f), s.Life * 68, 7);
+            }
         }
         for (int j = 0; j < 64; j++)
         {
@@ -145,9 +178,21 @@ sealed class Stage
                 (260 + j * 7.3f - t % 200) % 9, 14 * Sin(j * 9.13f) + Sin(phase + .55f * t),
                 .073f, .018f, .047f, phase + t * 2, t);
         }
-        if (game.Blue != null) Portal(game.Blue, true);
-        if (game.Orange != null) Portal(game.Orange, false);
-        if (!overview && !game.Menu) Hand();
+        if (game.Blue != null)
+        {
+            Portal(game.Blue, true);
+        }
+
+        if (game.Orange != null)
+        {
+            Portal(game.Orange, false);
+        }
+
+        if (!overview && !game.Menu)
+        {
+            Hand();
+        }
+
         studio.End();
     }
 
@@ -166,7 +211,11 @@ sealed class Stage
             Flags = RenderViewFlags.NoMotionVectors
         };
         scene.ViewCount = 2;
-        if (game.Blue is not { } blue || game.Orange is not { } orange) return;
+        if (game.Blue is not { } blue || game.Orange is not { } orange)
+        {
+            return;
+        }
+
         scene.Views[2] = main;
         scene.ViewCount = 3;
         Through(blue, orange, 1);
@@ -175,7 +224,11 @@ sealed class Stage
         void Through(Gate entry, Gate exit, byte stencil)
         {
             var relative = camera.Position - entry.Point;
-            if (Vector3.Dot(relative, entry.Normal) <= 0 || Vector3.Dot(relative, game.Forward) > 2) return;
+            if (Vector3.Dot(relative, entry.Normal) <= 0 || Vector3.Dot(relative, game.Forward) > 2)
+            {
+                return;
+            }
+
             var turn = entry.To(exit);
             var eye = exit.Point + Vector3.Transform(relative, turn);
             var view = CreateLookAt(eye, eye + Vector3.Transform(game.Forward, turn),
@@ -185,8 +238,12 @@ sealed class Stage
             var projection = CameraMath.CreateObliqueProjection(main.Proj, plane);
             scene.Views[scene.ViewCount++] = new RenderView
             {
-                Position = eye, View = view, Proj = projection, ViewProj = view * projection,
-                PrevViewProj = view * projection, StencilRef = stencil,
+                Position = eye,
+                View = view,
+                Proj = projection,
+                ViewProj = view * projection,
+                PrevViewProj = view * projection,
+                StencilRef = stencil,
                 Flags = RenderViewFlags.ObliqueProjection | RenderViewFlags.StencilTestEqual | RenderViewFlags.NoMotionVectors,
                 Viewport = main.Viewport with { MinDepth = .06f, MaxDepth = .5f },
                 CullMask = Studio.World
@@ -236,7 +293,10 @@ sealed class Stage
         Draw(Box, Paper, 0, .04f, 0, .11f, .054f, .135f);
         Draw(Box, Ink, 0, .099f, .032f, .069f, .013f, .071f);
         for (int i = -1; i <= 1; ++i)
+        {
             Draw(Box, color, 0, .116f, .03f + i * .036f, .052f - i * .009f, .006f, .008f);
+        }
+
         Draw(Drum, Steel, 0, 0, -.227f, .093f, .118f, .093f, pitch: PI / 2);
         Draw(Drum, color, 0, 0, -.194f, .109f, .027f, .109f, pitch: PI / 2);
         int teeth = tool.Teeth;
@@ -252,7 +312,9 @@ sealed class Stage
         {
             Draw(Box, Ink, 0, .156f, -.092f, .106f, .071f, .015f);
             for (int i = 0; i <= (int)game.Mode; i++)
+            {
                 Draw(Box, color, -.068f + i * .034f, .156f, -.074f, .01f, .042f, .003f);
+            }
         }
         var muzzle = Vector3.Transform(new Vector3(0, 0, -.43f), root);
         Draw(Ball, color, 0, 0, -.43f, .066f, .066f, .066f);

@@ -8,10 +8,10 @@ using Aibou.Rendering.Materials;
 using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi.Shaders.Graph;
 using Aibou.Rendering.Sprites;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
+using Aibou.Rhi.Shaders.Graph;
 using Aibou.UnitTests;
 using Xunit;
 
@@ -90,9 +90,13 @@ public sealed class Wave2RenderGraphAndRetroTests
         byte trailingGlow = MaterialShaderE2ETests.Pixel(second, width, 64, 64).R;
         Assert.True(initialGlow > baseline + 10, $"Expected visible one-frame feedback glow above {baseline}, got {initialGlow}.");
         if (recursive)
+        {
             Assert.True(trailingGlow > baseline + 10, $"Recursive feedback must survive another frame above {baseline}, got {trailingGlow}.");
+        }
         else
+        {
             Assert.InRange(trailingGlow, baseline - 3, baseline + 3);
+        }
     }
 
     [Fact]
@@ -209,9 +213,14 @@ public sealed class Wave2RenderGraphAndRetroTests
         Assert.Equal(128u, width);
         Assert.Equal(128u, height);
         for (int y = 40; y < 44; y++)
-        for (int x = 40; x < 44; x++)
-            Assert.Equal(MaterialShaderE2ETests.Pixel(image, width, 40, 40),
+        {
+            for (int x = 40; x < 44; x++)
+            {
+                Assert.Equal(MaterialShaderE2ETests.Pixel(image, width, 40, 40),
                 MaterialShaderE2ETests.Pixel(image, width, x, y));
+            }
+        }
+
         host.RunFrames(30);
         AllocationGate.AssertZeroTotalAllocations(() => host.RunFrames(1));
     }
@@ -626,7 +635,9 @@ public sealed class Wave2RenderGraphAndRetroTests
     {
         using var device = new D3D12RhiDevice(new D3D12RhiOptions
         {
-            InitialWidth = 32, InitialHeight = 16, AdapterPreference = RhiAdapterPreference.Software
+            InitialWidth = 32,
+            InitialHeight = 16,
+            AdapterPreference = RhiAdapterPreference.Software
         });
         using var graph = new RenderGraph(device);
         var batch = new SpriteBatch(4);
@@ -677,7 +688,9 @@ public sealed class Wave2RenderGraphAndRetroTests
     {
         using var device = new D3D12RhiDevice(new D3D12RhiOptions
         {
-            InitialWidth = 16, InitialHeight = 8, AdapterPreference = RhiAdapterPreference.Software
+            InitialWidth = 16,
+            InitialHeight = 8,
+            AdapterPreference = RhiAdapterPreference.Software
         });
         using var graph = new RenderGraph(device);
         var batch = new SpriteBatch(4);

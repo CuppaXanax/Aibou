@@ -43,8 +43,15 @@ public static class Program
         string pbrPath = Path.Combine(assetDir, "brushed_gold.glb");
         string vrmPath = Path.Combine(assetDir, "aibou_avatar.vrm");
 
-        if (!File.Exists(pbrPath)) File.WriteAllBytes(pbrPath, SampleAssetGenerator.GeneratePbrGltf2Glb());
-        if (!File.Exists(vrmPath)) File.WriteAllBytes(vrmPath, SampleAssetGenerator.GenerateVrm1HumanoidAvatar());
+        if (!File.Exists(pbrPath))
+        {
+            File.WriteAllBytes(pbrPath, SampleAssetGenerator.GeneratePbrGltf2Glb());
+        }
+
+        if (!File.Exists(vrmPath))
+        {
+            File.WriteAllBytes(vrmPath, SampleAssetGenerator.GenerateVrm1HumanoidAvatar());
+        }
 
         var profiler = new FrameProfiler(capacity: System.Math.Max(512, frameCount + 32));
         var customPass = new CustomOverlayRenderPass();
@@ -171,7 +178,10 @@ public static class Program
         {
             for (int i = 0; i < pixels.Length; i += 4)
             {
-                if (pixels[i] > 5 || pixels[i + 1] > 5 || pixels[i + 2] > 5) nonBlackPixels++;
+                if (pixels[i] > 5 || pixels[i + 1] > 5 || pixels[i + 2] > 5)
+                {
+                    nonBlackPixels++;
+                }
             }
             if (dumpFrame)
             {
@@ -280,7 +290,11 @@ public static class Program
             Physics = physics,
             Animation = animation
         };
-        if (File.Exists(vrmPath)) ctx.PreloadAvatar(Path.GetFullPath(vrmPath));
+        if (File.Exists(vrmPath))
+        {
+            ctx.PreloadAvatar(Path.GetFullPath(vrmPath));
+        }
+
         var overlay = host.Services.GetRequiredService<UiOverlayPass>();
         var runner = new ShowcaseRunner(ctx, initialSceneIndex: initialScene);
 
@@ -305,7 +319,11 @@ public static class Program
             }
 
             var input = platform.Input;
-            if (input.WasKeyPressed(KeyCode.Escape)) break;
+            if (input.WasKeyPressed(KeyCode.Escape))
+            {
+                break;
+            }
+
             if (input.WasKeyPressed(KeyCode.F5))
             {
                 renderer.ReloadShaders();
@@ -313,13 +331,41 @@ public static class Program
             }
 
             int prevScene = runner.ActiveSceneIndex;
-            if (input.WasKeyPressed(KeyCode.D1)) { runner.SelectScene(0); userInteracted = false; }
-            else if (input.WasKeyPressed(KeyCode.D2)) { runner.SelectScene(1); userInteracted = false; }
-            else if (input.WasKeyPressed(KeyCode.D3)) { runner.SelectScene(2); userInteracted = false; }
-            else if (input.WasKeyPressed(KeyCode.D4)) { runner.SelectScene(3); userInteracted = false; }
-            else if (input.WasKeyPressed(KeyCode.D5)) { runner.SelectScene(4); userInteracted = false; }
-            else if (input.WasKeyPressed(KeyCode.D6)) { runner.SelectScene(5); userInteracted = false; }
-            else if (input.WasKeyPressed(KeyCode.Tab)) { runner.NextScene(); userInteracted = false; }
+            if (input.WasKeyPressed(KeyCode.D1))
+            {
+                runner.SelectScene(0);
+                userInteracted = false;
+            }
+            else if (input.WasKeyPressed(KeyCode.D2))
+            {
+                runner.SelectScene(1);
+                userInteracted = false;
+            }
+            else if (input.WasKeyPressed(KeyCode.D3))
+            {
+                runner.SelectScene(2);
+                userInteracted = false;
+            }
+            else if (input.WasKeyPressed(KeyCode.D4))
+            {
+                runner.SelectScene(3);
+                userInteracted = false;
+            }
+            else if (input.WasKeyPressed(KeyCode.D5))
+            {
+                runner.SelectScene(4);
+                userInteracted = false;
+            }
+            else if (input.WasKeyPressed(KeyCode.D6))
+            {
+                runner.SelectScene(5);
+                userInteracted = false;
+            }
+            else if (input.WasKeyPressed(KeyCode.Tab))
+            {
+                runner.NextScene();
+                userInteracted = false;
+            }
 
             if (runner.ActiveSceneIndex != prevScene)
             {
@@ -327,9 +373,15 @@ public static class Program
             }
 
             if (input.WasKeyPressed(KeyCode.Space))
+            {
                 runner.TriggerPrimaryAction();
+            }
+
             if (input.WasKeyPressed(KeyCode.P))
+            {
                 runner.TogglePause();
+            }
+
             if (input.WasKeyPressed(KeyCode.R))
             {
                 runner.ResetCamera();
@@ -362,7 +414,10 @@ public static class Program
             }
 
             if (runner.ActiveScene is AnimeMToonShowcaseScene { Loading: true })
+            {
                 overlay.DrawText(new(24, 24), "LOADING AVATAR...", Aibou.Core.Math.Color4.White, 2);
+            }
+
             runner.StepFrame(host, (float)dt);
         }
 
@@ -374,7 +429,10 @@ public static class Program
     {
         for (int i = 0; i < args.Length - 1; i++)
         {
-            if (args[i] == flag) return args[i + 1];
+            if (args[i] == flag)
+            {
+                return args[i + 1];
+            }
         }
         return defaultValue;
     }
@@ -384,7 +442,9 @@ public static class Program
         for (int i = 0; i < args.Length - 1; i++)
         {
             if (args[i] == flag && int.TryParse(args[i + 1], out int val))
+            {
                 return val;
+            }
         }
         return defaultValue;
     }

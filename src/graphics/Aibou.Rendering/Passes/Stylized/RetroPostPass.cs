@@ -41,7 +41,10 @@ internal sealed class RetroPostPass(RendererOptions options, RenderScene scene) 
             new RhiTextureDesc(options.RenderWidth, options.RenderHeight, RhiFormat.R16G16B16A16_Float,
                 RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "RetroGlow"));
         if (!scene.RetroFeedbackRecursive)
+        {
             builder.CopyTexture(_source, _current);
+        }
+
         builder.UseTexture(_source, RhiResourceState.ShaderResource);
         builder.UseTexture(_previous, RhiResourceState.ShaderResource);
         builder.UseTexture(_glow, RhiResourceState.RenderTarget);
@@ -68,26 +71,37 @@ internal sealed class RetroPostPass(RendererOptions options, RenderScene scene) 
             ? retroHlsl : throw new InvalidOperationException("The generated RetroPost shader is missing.");
         var retroVs = compiler.Compile(new ShaderCompileRequest("AibouRetroPostVS", BuiltInShaders.SelectSource(device, retroSource, global::Aibou.Rendering.Shaders.BuiltIn.RetroPostShader.Wgsl), "RetroVS", ShaderStage.Vertex));
         var retroPs = compiler.Compile(new ShaderCompileRequest("AibouRetroPostPS", BuiltInShaders.SelectSource(device, retroSource, global::Aibou.Rendering.Shaders.BuiltIn.RetroPostShader.Wgsl), "RetroPS", ShaderStage.Pixel));
-            _retroPostPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
-            {
-                VertexShaderBytecode = retroVs.Bytecode,
-                PixelShaderBytecode = retroPs.Bytecode,
-                VertexLayout = [],
-                ColorTargetFormats = [RhiFormat.R16G16B16A16_Float],
-                DepthMode = RhiDepthMode.Disabled,
-                CullMode = RhiCullMode.None,
-                BindingModel = RhiBindingModel.Post,
-                VertexEntryPoint = "RetroVS",
-                PixelEntryPoint = "RetroPS",
-                DebugName = "RetroPostPSO"
-            });
-        if (old_retroPostPipeline.IsValid) device.DestroyPipeline(old_retroPostPipeline);
+        _retroPostPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        {
+            VertexShaderBytecode = retroVs.Bytecode,
+            PixelShaderBytecode = retroPs.Bytecode,
+            VertexLayout = [],
+            ColorTargetFormats = [RhiFormat.R16G16B16A16_Float],
+            DepthMode = RhiDepthMode.Disabled,
+            CullMode = RhiCullMode.None,
+            BindingModel = RhiBindingModel.Post,
+            VertexEntryPoint = "RetroVS",
+            PixelEntryPoint = "RetroPS",
+            DebugName = "RetroPostPSO"
+        });
+        if (old_retroPostPipeline.IsValid)
+        {
+            device.DestroyPipeline(old_retroPostPipeline);
+        }
     }
 
     public void Dispose()
     {
-        if (_pipelineDevice is not { } device) return;
-        if (_retroPostPipeline.IsValid) device.DestroyPipeline(_retroPostPipeline);
+        if (_pipelineDevice is not { } device)
+        {
+            return;
+        }
+
+        if (_retroPostPipeline.IsValid)
+        {
+            device.DestroyPipeline(_retroPostPipeline);
+        }
+
         _pipelineDevice = null;
     }
 

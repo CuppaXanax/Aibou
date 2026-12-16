@@ -210,7 +210,9 @@ public sealed class QuadrupedRigModule : IRigModule
     {
         RigHierarchy hierarchy = rig.Hierarchy;
         if (!IsValidBone(hierarchy, pawBoneIndex))
+        {
             return;
+        }
 
         hierarchy.AddControl(new RigControlDescriptor
         {
@@ -233,7 +235,9 @@ public sealed class QuadrupedRigModule : IRigModule
         for (int i = 0; i < indices.Length; i++)
         {
             if (!IsValidBone(hierarchy, indices[i]))
+            {
                 return false;
+            }
         }
 
         return true;

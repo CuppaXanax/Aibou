@@ -296,7 +296,10 @@ public sealed class RendererOptions
     {
         try
         {
-            foreach (Action<RenderPassRecipe> configure in _recipeConfigurators) configure(recipe);
+            foreach (Action<RenderPassRecipe> configure in _recipeConfigurators)
+            {
+                configure(recipe);
+            }
         }
         catch
         {
@@ -308,32 +311,106 @@ public sealed class RendererOptions
     /// <summary>Validates dimensions and resource capacities before renderer creation.</summary>
     public void Validate()
     {
-        if (Width == 0 || Height == 0) throw new ArgumentOutOfRangeException(nameof(Width), "Output dimensions must be non-zero.");
+        if (Width == 0 || Height == 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(Width), "Output dimensions must be non-zero.");
+        }
+
         if ((InternalWidth == 0) != (InternalHeight == 0))
+        {
             throw new ArgumentException("InternalWidth and InternalHeight must both be zero or both be non-zero.");
+        }
+
         if (InternalWidth >= Width && InternalWidth != 0 || InternalHeight >= Height && InternalHeight != 0)
+        {
             throw new ArgumentException("Internal dimensions must be smaller than output dimensions.");
-        if (MaxContentUploadsPerFrame < 0) throw new ArgumentOutOfRangeException(nameof(MaxContentUploadsPerFrame));
-        if (MaxContentUploadBytesPerFrame < 0) throw new ArgumentOutOfRangeException(nameof(MaxContentUploadBytesPerFrame));
-        if (ContentUploadTimeBudget < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(ContentUploadTimeBudget));
-        if (!Enum.IsDefined(MeshFirstUse)) throw new ArgumentOutOfRangeException(nameof(MeshFirstUse));
+        }
+
+        if (MaxContentUploadsPerFrame < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(MaxContentUploadsPerFrame));
+        }
+
+        if (MaxContentUploadBytesPerFrame < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(MaxContentUploadBytesPerFrame));
+        }
+
+        if (ContentUploadTimeBudget < TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(ContentUploadTimeBudget));
+        }
+
+        if (!Enum.IsDefined(MeshFirstUse))
+        {
+            throw new ArgumentOutOfRangeException(nameof(MeshFirstUse));
+        }
+
         if (MeshFirstUse == MeshFirstUsePolicy.QueuedOnly &&
             (!UseDefault3DPasses || MaxContentUploadsPerFrame == 0))
+        {
             throw new ArgumentException("Queued-only mesh first use requires the default 3D passes and an enabled content-upload drain.", nameof(MeshFirstUse));
-        if (!UseDefault3DPasses) return;
-        if (MaxDrawsPerFrame <= 0) throw new ArgumentOutOfRangeException(nameof(MaxDrawsPerFrame));
-        if (MaxSceneInstances <= 0) throw new ArgumentOutOfRangeException(nameof(MaxSceneInstances));
-        if (MaxSceneInstances > 65_535) throw new ArgumentOutOfRangeException(nameof(MaxSceneInstances), "Scene capacity exceeds the supported handle range.");
-        if (MaxSkinnedPalettesPerFrame < 0) throw new ArgumentOutOfRangeException(nameof(MaxSkinnedPalettesPerFrame));
+        }
+
+        if (!UseDefault3DPasses)
+        {
+            return;
+        }
+
+        if (MaxDrawsPerFrame <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(MaxDrawsPerFrame));
+        }
+
+        if (MaxSceneInstances <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(MaxSceneInstances));
+        }
+
+        if (MaxSceneInstances > 65_535)
+        {
+            throw new ArgumentOutOfRangeException(nameof(MaxSceneInstances), "Scene capacity exceeds the supported handle range.");
+        }
+
+        if (MaxSkinnedPalettesPerFrame < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(MaxSkinnedPalettesPerFrame));
+        }
+
         if (MaxShadowedSpotLights < 0 || MaxShadowedSpotLights > ClusterMath.MaxLocalShadowSlots)
+        {
             throw new ArgumentOutOfRangeException(nameof(MaxShadowedSpotLights));
-        if (SkinCacheVertexCapacity == 0) throw new ArgumentOutOfRangeException(nameof(SkinCacheVertexCapacity));
+        }
+
+        if (SkinCacheVertexCapacity == 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(SkinCacheVertexCapacity));
+        }
+
         if (ShadowMapSize == 0 || LocalShadowAtlasSize == 0 || RsmSize == 0)
+        {
             throw new ArgumentOutOfRangeException(nameof(ShadowMapSize), "Shadow and RSM sizes must be non-zero.");
-        if (ShadowDistance <= 0 || ClusterMaxDistance <= 0) throw new ArgumentOutOfRangeException(nameof(ShadowDistance));
-        if (TaaHistoryWeight < 0 || TaaHistoryWeight > 0.97f) throw new ArgumentOutOfRangeException(nameof(TaaHistoryWeight));
-        if (CascadeSplitLambda < 0 || CascadeSplitLambda > 1) throw new ArgumentOutOfRangeException(nameof(CascadeSplitLambda));
-        if (RsmUpdateInterval == 0) throw new ArgumentOutOfRangeException(nameof(RsmUpdateInterval));
+        }
+
+        if (ShadowDistance <= 0 || ClusterMaxDistance <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(ShadowDistance));
+        }
+
+        if (TaaHistoryWeight < 0 || TaaHistoryWeight > 0.97f)
+        {
+            throw new ArgumentOutOfRangeException(nameof(TaaHistoryWeight));
+        }
+
+        if (CascadeSplitLambda < 0 || CascadeSplitLambda > 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(CascadeSplitLambda));
+        }
+
+        if (RsmUpdateInterval == 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(RsmUpdateInterval));
+        }
     }
 
     /// <summary>

@@ -115,7 +115,9 @@ public sealed class SkeletonPose
     {
         float lenSq = q.LengthSquared();
         if (lenSq <= 1e-12f || !float.IsFinite(lenSq))
+        {
             return Quaternion.Identity;
+        }
 
         return Quaternion.Normalize(q);
     }

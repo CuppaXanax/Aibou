@@ -150,7 +150,9 @@ public sealed class HumanoidAvatarMap
     {
         int slot = (int)bone;
         if ((uint)slot >= BoneCount)
+        {
             return;
+        }
 
         _boneToJoint[slot] = jointIndex;
     }
@@ -182,7 +184,9 @@ public sealed class HumanoidAvatarMap
     {
         int jointCount = skeleton.Joints.Length;
         if (jointCount == 0)
+        {
             return;
+        }
 
         var bindPose = new SkeletonPose(skeleton);
         Vector3[] globalPositions = new Vector3[jointCount];
@@ -417,7 +421,9 @@ public sealed class HumanoidAvatarMap
     private static bool TryMapUnityHumanoidBone(string? name, out HumanoidBone bone)
     {
         if (TryParseHumanoidBone(name, out bone))
+        {
             return true;
+        }
 
         if (string.IsNullOrWhiteSpace(name))
         {
@@ -427,7 +433,9 @@ public sealed class HumanoidAvatarMap
 
         string key = name.Trim().Replace("_", string.Empty, StringComparison.Ordinal).Replace(" ", string.Empty, StringComparison.Ordinal).ToUpperInvariant();
         if (Enum.TryParse(key, ignoreCase: true, out bone))
+        {
             return true;
+        }
 
         switch (key)
         {

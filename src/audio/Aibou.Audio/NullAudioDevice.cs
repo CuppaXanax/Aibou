@@ -87,7 +87,9 @@ public sealed class NullAudioDevice : IAudioDevice
     public VoiceHandle Play(SoundHandle sound, in AudioPlayParams parameters)
     {
         if (!sound.IsValid || sound.Value > (uint)_sounds.Count)
+        {
             return VoiceHandle.Invalid;
+        }
 
         return _voices.Acquire(sound, in parameters, out _, out _);
     }

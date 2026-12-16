@@ -15,11 +15,19 @@ public static class Physics3DEntityExtensions
     public static ref RigidBody3DData AddRigidBody3D(this Entity entity, in RigidBody3DDesc desc)
     {
         if (!entity.IsAlive)
+        {
             throw new InvalidOperationException("Cannot add a 3D rigid body to a dead or invalid entity.");
+        }
+
         if (entity.Has<RigidBody3DData>())
+        {
             throw new InvalidOperationException($"Entity {entity.Id} already has a RigidBody3DData component.");
+        }
+
         if (desc.MotionType != BodyMotionType.Static && !entity.World.Transforms.IsRoot(entity.Id))
+        {
             throw new InvalidOperationException($"Dynamic and kinematic 3D rigid bodies require root entities (entity {entity.Id} has a parent).");
+        }
 
         var physics = Physics3DWorldExtensions.GetRequiredPhysics3D(entity.World);
         Matrix4x4 worldMatrix = entity.WorldMatrix;
@@ -52,9 +60,14 @@ public static class Physics3DEntityExtensions
         float restitution = 0.1f)
     {
         if (!entity.IsAlive)
+        {
             throw new InvalidOperationException("Cannot add a 3D mesh collider to a dead or invalid entity.");
+        }
+
         if (entity.Has<RigidBody3DData>())
+        {
             throw new InvalidOperationException($"Entity {entity.Id} already has a RigidBody3DData component.");
+        }
 
         var physics = Physics3DWorldExtensions.GetRequiredPhysics3D(entity.World);
         Matrix4x4 worldMatrix = entity.WorldMatrix;

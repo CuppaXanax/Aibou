@@ -103,15 +103,34 @@ internal sealed class IndirectCompositePass(RendererOptions options) : IRenderPa
             PixelEntryPoint = "CompositePS",
             DebugName = "IndirectCompositeDebugPSO"
         });
-        if (old_compositeAddPipeline.IsValid) device.DestroyPipeline(old_compositeAddPipeline);
-        if (old_compositeDebugPipeline.IsValid) device.DestroyPipeline(old_compositeDebugPipeline);
+        if (old_compositeAddPipeline.IsValid)
+        {
+            device.DestroyPipeline(old_compositeAddPipeline);
+        }
+
+        if (old_compositeDebugPipeline.IsValid)
+        {
+            device.DestroyPipeline(old_compositeDebugPipeline);
+        }
     }
 
     public void Dispose()
     {
-        if (_pipelineDevice is not { } device) return;
-        if (_compositeAddPipeline.IsValid) device.DestroyPipeline(_compositeAddPipeline);
-        if (_compositeDebugPipeline.IsValid) device.DestroyPipeline(_compositeDebugPipeline);
+        if (_pipelineDevice is not { } device)
+        {
+            return;
+        }
+
+        if (_compositeAddPipeline.IsValid)
+        {
+            device.DestroyPipeline(_compositeAddPipeline);
+        }
+
+        if (_compositeDebugPipeline.IsValid)
+        {
+            device.DestroyPipeline(_compositeDebugPipeline);
+        }
+
         _pipelineDevice = null;
     }
 
@@ -137,7 +156,11 @@ internal sealed class IndirectCompositePass(RendererOptions options) : IRenderPa
         cmd.SetPipeline(isDebug ? _compositeDebugPipeline : _compositeAddPipeline);
         cmd.SetConstantBuffer(RootSlots.LightingCb, ctx.Renderer.LightingConstantBuffer);
         cmd.SetTexture(0, indirectColor);
-        if (aoFinal.IsValid) cmd.SetTexture(1, aoFinal);
+        if (aoFinal.IsValid)
+        {
+            cmd.SetTexture(1, aoFinal);
+        }
+
         cmd.SetTexture(2, normalDepth);
 
         var rc = new CompositeRootConstants

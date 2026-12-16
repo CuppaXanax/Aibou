@@ -34,7 +34,11 @@ public sealed class WebCanvasWindow : IWindow
         get => _cursorMode;
         set
         {
-            if (_cursorMode == value) return;
+            if (_cursorMode == value)
+            {
+                return;
+            }
+
             _cursorMode = value;
             if (OperatingSystem.IsBrowser() && WebPlatformInterop.IsActive(this))
             {
@@ -59,7 +63,11 @@ public sealed class WebCanvasWindow : IWindow
     /// <summary>Updates the canvas dimensions after a browser resize notification.</summary>
     public void NotifyDomResize(uint width, uint height, float devicePixelRatio = 1.0f)
     {
-        if (devicePixelRatio > 0f) DpiScale = devicePixelRatio;
+        if (devicePixelRatio > 0f)
+        {
+            DpiScale = devicePixelRatio;
+        }
+
         if (width > 0 && height > 0 && (width != Width || height != Height))
         {
             _pendingWidth = width;
@@ -118,6 +126,9 @@ public sealed class WebCanvasWindow : IWindow
     public void Dispose()
     {
         IsClosing = true;
-        if (OperatingSystem.IsBrowser()) WebPlatformInterop.Release(this);
+        if (OperatingSystem.IsBrowser())
+        {
+            WebPlatformInterop.Release(this);
+        }
     }
 }

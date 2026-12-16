@@ -25,10 +25,14 @@ var application = host.Services.GetRequiredService<GameApplication>();
 GameApplicationConfiguration options =
     host.Services.GetRequiredService<IOptions<GameApplicationConfiguration>>().Value;
 while (application.Host.FrameCount == 0)
+{
     await Task.Delay(1, timeout.Token);
+}
 
 if (application.Configuration.Name != expectedName || options.Name != expectedName)
+{
     throw new InvalidOperationException("The application and options snapshots did not preserve configuration precedence.");
+}
 
 Console.WriteLine($"{options.Name}: frame {application.Host.FrameCount}");
 await host.StopAsync(timeout.Token);

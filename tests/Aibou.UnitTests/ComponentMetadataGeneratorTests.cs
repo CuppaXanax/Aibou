@@ -4,8 +4,8 @@ using System.Linq;
 using Aibou.ComponentModel;
 using Aibou.ComponentModel.Generated;
 using Aibou.Components.Generator;
-using Aibou.Content.Serialization;
 using Aibou.Content.Cooking;
+using Aibou.Content.Serialization;
 using Aibou.Networking;
 using Aibou.World.Networking;
 using Microsoft.CodeAnalysis;
@@ -275,7 +275,9 @@ public sealed class ComponentMetadataGeneratorTests
         finally
         {
             if (File.Exists(cookedPath))
+            {
                 File.Delete(cookedPath);
+            }
         }
     }
 

@@ -197,7 +197,10 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
         // Meter listeners run synchronously and may call back into the scheduler.
         EngineDiagnostics.RecordJobDispatch(waitMilliseconds);
         if (fault is not null)
+        {
             ExceptionDispatchInfo.Throw(fault);
+        }
+
         return new JobHandle(gen);
     }
 
@@ -211,7 +214,10 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
             while (true)
             {
                 wake.WaitOne();
-                if (_stopWorkers) break;
+                if (_stopWorkers)
+                {
+                    break;
+                }
 
                 long before = GC.GetAllocatedBytesForCurrentThread();
                 s_executingScheduler = this;
@@ -248,7 +254,10 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
     private void DrainChunks(int workerIndex)
     {
         var body = _activeBody;
-        if (body is null) return;
+        if (body is null)
+        {
+            return;
+        }
 
         int total = _totalItems;
         int batch = _batchSize;
@@ -256,7 +265,11 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
         while (true)
         {
             int start = Interlocked.Add(ref _nextIndex, batch) - batch;
-            if (start >= total) break;
+            if (start >= total)
+            {
+                break;
+            }
+
             int end = System.Math.Min(start + batch, total);
             body(start, end, workerIndex);
         }
@@ -281,7 +294,9 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
         lock (_disposeLock)
         {
             if (_disposeTask is not null)
+            {
                 return _disposeTask;
+            }
 
             _disposing = true;
             _disposeTask = CompleteDisposeAsync();
@@ -296,14 +311,19 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
         {
             _stopWorkers = true;
             for (int i = 0; i < _wakeEvents.Length; i++)
+            {
                 _wakeEvents[i].Set();
+            }
         }
 
         await Task.WhenAll(_workerStoppedTasks).ConfigureAwait(false);
         lock (_dispatchLock)
         {
             for (int i = 0; i < _wakeEvents.Length; i++)
+            {
                 _wakeEvents[i].Dispose();
+            }
+
             _allDoneEvent.Dispose();
         }
     }

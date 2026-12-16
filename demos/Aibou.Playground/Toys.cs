@@ -43,7 +43,11 @@ sealed class ToyBuilder(IPhysicsWorld3D world, Prop actor, Vector3 center, Vecto
             Quaternion.Identity, bounce, UseCcd: true, Mass: mass));
         var part = new Part(body, half, mass, actor.Parts.Count);
         actor.Parts.Add(part);
-        if (speed != Vector3.Zero) world.SetLinearVelocity(body, speed);
+        if (speed != Vector3.Zero)
+        {
+            world.SetLinearVelocity(body, speed);
+        }
+
         return part;
     }
 
@@ -65,7 +69,8 @@ sealed class Doll(Avatar avatar, string name) : IRagdollSpawner
 
     public static Vector3 RestOffset(int index) => index switch
     {
-        0 => Vector3.Zero, 1 => new(0, .63f, 0),
+        0 => Vector3.Zero,
+        1 => new(0, .63f, 0),
         2 or 4 => new(index == 2 ? -.42f : .42f, -.02f, 0),
         _ => new(index == 3 ? -.15f : .15f, -.665f, 0)
     };
@@ -109,7 +114,10 @@ sealed class Doll(Avatar avatar, string name) : IRagdollSpawner
                 stage.Draw(Box, Scarlet, 0, .27f, 0, .31f, .079f, .2f);
                 stage.Draw(Box, Gold, 0, .086f, .188f, .088f, .088f, .012f, .785f);
             }
-            else stage.Draw(Ball, part.Index >= 4 ? Paper : Peach, 0, -.26f, .027f, h.X * 1.1f, .126f, h.Z * 1.18f);
+            else
+            {
+                stage.Draw(Ball, part.Index >= 4 ? Paper : Peach, 0, -.26f, .027f, h.X * 1.1f, .126f, h.Z * 1.18f);
+            }
         }
     }
 }
@@ -144,7 +152,9 @@ sealed class Girder(bool board) : ISandboxToy
         var h = part.Half;
         stage.Draw(Box, actor.Tint(Steel), 0, 0, 0, h.X, h.Y, h.Z);
         for (int s = -1; s <= 1; s += 2)
+        {
             stage.Draw(Box, Gold, (h.X - .15f) * s, 0, 0, .12f, h.Y + .01f, h.Z + .01f);
+        }
     }
 }
 
@@ -157,7 +167,10 @@ sealed class Barrel : ISandboxToy
     {
         stage.Draw(Drum, actor.Tint(Scarlet), 0, 0, 0, .446f, .68f, .446f);
         for (int i = -1; i <= 1; i++)
+        {
             stage.Draw(Drum, i == 0 ? Gold : Marine, 0, i * .61f, 0, .46f, i == 0 ? .17f : .052f, .46f);
+        }
+
         stage.Draw(Box, Ink, 0, 0, .46f, .108f, .108f, .023f, .785f);
         stage.Draw(Drum, actor.Fuse < 2 ? Amber : Steel, .22f, .705f, 0, .083f, .042f, .083f);
     }

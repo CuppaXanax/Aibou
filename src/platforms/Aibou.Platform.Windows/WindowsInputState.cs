@@ -83,12 +83,18 @@ public sealed class WindowsInputState : IInputState
 
     internal void OnKey(int vk, bool down)
     {
-        if ((uint)vk < 256u) _currentKeys[vk] = down;
+        if ((uint)vk < 256u)
+        {
+            _currentKeys[vk] = down;
+        }
     }
 
     internal void OnMouseButton(MouseButton button, bool down)
     {
-        if ((byte)button < 3) _mouseButtons[(byte)button] = down;
+        if ((byte)button < 3)
+        {
+            _mouseButtons[(byte)button] = down;
+        }
     }
 
     internal void OnMouseMove(int x, int y)
@@ -136,8 +142,16 @@ public sealed class WindowsInputState : IInputState
 
     private static float NormalizeThumb(short value, short deadzone)
     {
-        if (value > deadzone) return (value - deadzone) / (32767.0f - deadzone);
-        if (value < -deadzone) return (value + deadzone) / (32768.0f - deadzone);
+        if (value > deadzone)
+        {
+            return (value - deadzone) / (32767.0f - deadzone);
+        }
+
+        if (value < -deadzone)
+        {
+            return (value + deadzone) / (32768.0f - deadzone);
+        }
+
         return 0f;
     }
 

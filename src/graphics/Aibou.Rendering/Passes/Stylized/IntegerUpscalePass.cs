@@ -93,7 +93,10 @@ public sealed class IntegerUpscalePass : IRenderPass, IDisposable
     {
         _source = builder.FindTexture(_sourceTextureName);
         if (!_source.IsValid && _sourceTextureName == "PostTarget")
+        {
             _source = builder.FindTexture("CustomPostAfterTonemapping");
+        }
+
         _target = builder.FindTexture(_targetTextureName);
         if (_source.IsValid)
         {
@@ -108,7 +111,10 @@ public sealed class IntegerUpscalePass : IRenderPass, IDisposable
     /// <inheritdoc />
     public void Execute(RenderGraphContext context)
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
 
         RhiTextureHandle srcHandle = context.GetTexture(_source);
         RhiTextureHandle dstHandle = context.GetTexture(_target);
@@ -157,7 +163,10 @@ public sealed class IntegerUpscalePass : IRenderPass, IDisposable
 
     private void EnsurePipeline()
     {
-        if (_pipeline.IsValid) return;
+        if (_pipeline.IsValid)
+        {
+            return;
+        }
 
         string hlsl = BuiltInShaders.IntegerUpscaleHlsl;
         ShaderCompileResult vs = _compiler.Compile(new ShaderCompileRequest("AibouIntegerUpscaleVS", BuiltInShaders.SelectSource(_device, hlsl, BuiltInShaders.IntegerUpscaleWgsl), "UpscaleVS", ShaderStage.Vertex));
@@ -181,7 +190,11 @@ public sealed class IntegerUpscalePass : IRenderPass, IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
         if (_pipeline.IsValid)
         {

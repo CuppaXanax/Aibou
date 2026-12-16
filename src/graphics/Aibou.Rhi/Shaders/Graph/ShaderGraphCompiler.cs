@@ -37,7 +37,10 @@ public static class ShaderGraphCompiler
         ArgumentNullException.ThrowIfNull(graph);
         ArgumentNullException.ThrowIfNull(emitters);
         if (emitters.Length == 0)
+        {
             throw new ArgumentException("At least one backend shader graph emitter is required.", nameof(emitters));
+        }
+
         ImmutableArray<ShaderNodeId> order = TopologicalSort(graph);
         TypeCheck(graph, order);
         string hlsl = string.Empty;
@@ -46,11 +49,17 @@ public static class ShaderGraphCompiler
         {
             ArgumentNullException.ThrowIfNull(emitter);
             if (emitter.Language == ShaderTargetLanguage.Hlsl)
+            {
                 hlsl = Emit(graph, order, emitter);
+            }
             else if (emitter.Language == ShaderTargetLanguage.Wgsl)
+            {
                 wgsl = Emit(graph, order, emitter);
+            }
             else
+            {
                 throw new ArgumentOutOfRangeException(nameof(emitters), emitter.Language, "Unsupported shader language.");
+            }
         }
         return new ShaderGraphCompilation(graph, order, hlsl, wgsl);
     }
@@ -122,9 +131,14 @@ public static class ShaderGraphCompiler
         emitter.Begin(sb, graph, order.Any(id => graph[id].Kind == ShaderNodeKind.SampleThreePoint));
         EmitStage(graph, order, graph.Output, emitter, sb, lighting: false);
         if (graph.Domain == MaterialDomain.PostProcess)
+        {
             emitter.EndPostProcess(sb);
+        }
         else
+        {
             emitter.EndSurface(sb);
+        }
+
         if (graph.HasCustomLighting)
         {
             emitter.BeginLighting(sb);
@@ -142,7 +156,11 @@ public static class ShaderGraphCompiler
         int temp = 0;
         foreach (ShaderNodeId id in order)
         {
-            if (!live[id.Value]) continue;
+            if (!live[id.Value])
+            {
+                continue;
+            }
+
             ShaderNode node = graph[id];
             if (node.Kind == ShaderNodeKind.Constant)
             {
@@ -150,7 +168,10 @@ public static class ShaderGraphCompiler
                 continue;
             }
             if (node.Kind == ShaderNodeKind.Parameter && node.ValueType == ShaderValueType.Texture2D)
+            {
                 continue;
+            }
+
             if (node.Kind == ShaderNodeKind.OutputSurface)
             {
                 emitter.Surface(sb, graph, node, names);
@@ -167,7 +188,10 @@ public static class ShaderGraphCompiler
                 continue;
             }
             if (lighting && node.Kind == ShaderNodeKind.NormalMap)
+            {
                 throw new ShaderGraphException(id, $"{node.Kind} is not available in the lighting stage.");
+            }
+
             string name = "v" + temp++.ToString(CultureInfo.InvariantCulture);
             names[id.Value] = name;
             if (node.Kind is ShaderNodeKind.SampleTexture or ShaderNodeKind.SampleThreePoint or ShaderNodeKind.NormalMap)
@@ -176,10 +200,16 @@ public static class ShaderGraphCompiler
                 if (texture.Kind != ShaderNodeKind.Parameter ||
                     !graph.TryGetParameter(texture.ParameterName!, out ShaderGraphParameter? parameter) ||
                     parameter?.TextureSlot is not { } slot)
+                {
                     throw new ShaderGraphException(id, "Texture sampling requires a bound texture parameter.");
+                }
+
                 emitter.Texture(sb, node, slot, name, names);
             }
-            else emitter.Value(sb, graph, node, name, names, lighting);
+            else
+            {
+                emitter.Value(sb, graph, node, name, names, lighting);
+            }
         }
     }
 

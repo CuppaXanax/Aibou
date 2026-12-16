@@ -38,7 +38,10 @@ public sealed class BuiltInShaderSources
         string surfacePath = ShaderLibrary.GetGeneratedSurfacePath(ShaderLibrary.StandardTemplateName, wgsl);
         if ((wgsl && _emitter.Language != ShaderTargetLanguage.Wgsl) ||
             (!wgsl && _emitter.Language != ShaderTargetLanguage.Hlsl))
+        {
             throw new InvalidOperationException($"The {_emitter.Language} graph emitter cannot generate {(wgsl ? "WGSL" : "HLSL")} sources.");
+        }
+
         ShaderGraphCompilation compilation = ShaderGraphCompiler.Compile(BuiltInShaderGraphs.StandardPbr(), _emitter);
         surfaces.SetSource(surfacePath, wgsl ? compilation.Wgsl : compilation.Hlsl);
         var provider = new CompositeShaderSourceProvider(surfaces, new GeneratedShaderSourceProvider());

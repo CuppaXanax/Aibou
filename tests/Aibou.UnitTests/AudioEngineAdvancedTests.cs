@@ -352,8 +352,16 @@ public sealed class AudioEngineAdvancedTests
         int barsFired = 0;
         long lastBeat = -1;
         long lastBar = -1;
-        clock.OnBeat += b => { beatsFired++; lastBeat = b; };
-        clock.OnBar += bar => { barsFired++; lastBar = bar; };
+        clock.OnBeat += b =>
+        {
+            beatsFired++;
+            lastBeat = b;
+        };
+        clock.OnBar += bar =>
+        {
+            barsFired++;
+            lastBar = bar;
+        };
 
         clock.AdvanceSamples(12000); // Halfway through beat 0
         Assert.Equal(0, clock.CurrentBeat);

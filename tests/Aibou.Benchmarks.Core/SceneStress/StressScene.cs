@@ -79,17 +79,35 @@ public sealed partial class StressScene : IDisposable
         scene.BloomIntensity = .36f;
         switch (name)
         {
-            case "skyline": Skyline(); break;
-            case "battle": Battle(); break;
-            case "garden": Garden(); break;
-            case "street": Street(); break;
-            case "candles": Candles(); break;
-            case "knights": Knights(); break;
-            case "castle": Castle(); break;
-            default: throw new ArgumentOutOfRangeException(nameof(name));
+            case "skyline":
+                Skyline();
+                break;
+            case "battle":
+                Battle();
+                break;
+            case "garden":
+                Garden();
+                break;
+            case "street":
+                Street();
+                break;
+            case "candles":
+                Candles();
+                break;
+            case "knights":
+                Knights();
+                break;
+            case "castle":
+                Castle();
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(name));
         }
         foreach (var (material, geometry) in _static)
+        {
             Add(Mesh(geometry), material, Matrix4x4.Identity);
+        }
+
         _static.Clear();
     }
 
@@ -97,7 +115,10 @@ public sealed partial class StressScene : IDisposable
     {
         float step = (float)Math.Min(dt, .1);
         _time += step;
-        foreach (var update in _updates) update(_time, step);
+        foreach (var update in _updates)
+        {
+            update(_time, step);
+        }
     }
 
     private void Camera(Vector3 position, Vector3 target)
@@ -120,15 +141,26 @@ public sealed partial class StressScene : IDisposable
         mat.SetVector(MaterialParameterNames.BaseColor, new(color, alpha));
         mat.SetScalar(MaterialParameterNames.Roughness, roughness);
         mat.SetScalar(MaterialParameterNames.Metallic, metal);
-        if (glow > 0) mat.SetVector(MaterialParameterNames.Emissive, new(color * glow, 0));
-        if (texture.IsValid) mat.SetTexture(MaterialParameterNames.BaseColor, texture);
+        if (glow > 0)
+        {
+            mat.SetVector(MaterialParameterNames.Emissive, new(color * glow, 0));
+        }
+
+        if (texture.IsValid)
+        {
+            mat.SetTexture(MaterialParameterNames.BaseColor, texture);
+        }
+
         return _content.RegisterMaterial(mat);
     }
 
     private SceneGeometry Static(Material mat)
     {
         if (!_static.TryGetValue(mat, out var geometry))
+        {
             _static.Add(mat, geometry = new SceneGeometry());
+        }
+
         return geometry;
     }
 
@@ -142,11 +174,18 @@ public sealed partial class StressScene : IDisposable
 
     public void Dispose()
     {
-        foreach (var character in _characters) _animation.DestroyInstance(character.Rig);
+        foreach (var character in _characters)
+        {
+            _animation.DestroyInstance(character.Rig);
+        }
+
         _characters.Clear();
         _materials.Clear();
         for (int i = 0; i < _instances.Count; i++)
+        {
             _scene.RemoveInstance(_instances[i]);
+        }
+
         _instances.Clear();
         _scene.PointLightCount = 0;
         _scene.SpotLightCount = 0;
@@ -186,10 +225,18 @@ public sealed partial class StressScene : IDisposable
     {
         var emitter = new ParticleEmitter(settings, (uint)_random.Next()) { Position = origin };
         settings.EmissionRate = settings.MaxParticles / settings.MaxLifetime;
-        for (int i = 0; i < 60; i++) emitter.Step(settings.MaxLifetime / 60);
+        for (int i = 0; i < 60; i++)
+        {
+            emitter.Step(settings.MaxLifetime / 60);
+        }
+
         settings.EmissionRate = 0;
         var ids = new uint[emitter.Capacity];
-        for (int i = 0; i < ids.Length; i++) ids[i] = Add(shape, material, Matrix4x4.Identity);
+        for (int i = 0; i < ids.Length; i++)
+        {
+            ids[i] = Add(shape, material, Matrix4x4.Identity);
+        }
+
         _updates.Add((_, dt) =>
         {
             emitter.Step(dt);

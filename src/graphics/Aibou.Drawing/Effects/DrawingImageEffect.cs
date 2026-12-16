@@ -6,7 +6,14 @@ namespace Aibou.Drawing;
 public sealed record DrawingImageEffect
 {
     private DrawingImageEffect(DrawingImageEffectKind kind, float radius, DrawingColor color, Vector2 offset, DrawingColorMatrix matrix, IDrawingImage? mask)
-    { Kind = kind; Radius = radius; Color = color; Offset = offset; Matrix = matrix; Mask = mask; }
+    {
+        Kind = kind;
+        Radius = radius;
+        Color = color;
+        Offset = offset;
+        Matrix = matrix;
+        Mask = mask;
+    }
     /// <summary>Gets the effect kind.</summary>
     public DrawingImageEffectKind Kind { get; }
     /// <summary>Gets blur or shadow radius.</summary>

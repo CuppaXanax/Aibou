@@ -76,15 +76,27 @@ public sealed class RendererMetrics
         PipelineMissesLastFrame = pipelineMisses;
         EntitiesLastFrame = entities;
         _cpuFrameTime.Record(cpuMilliseconds, _tags);
-        if (gpuMilliseconds > 0) _gpuFrameTime.Record(gpuMilliseconds, _tags);
+        if (gpuMilliseconds > 0)
+        {
+            _gpuFrameTime.Record(gpuMilliseconds, _tags);
+        }
         _managedAllocations.Record(allocatedBytes, _tags);
-        if (drawCalls > 0) _drawCalls.Add(drawCalls, _tags);
-        if (pipelineMisses > 0) _pipelineMisses.Add(pipelineMisses, _tags);
+        if (drawCalls > 0)
+        {
+            _drawCalls.Add(drawCalls, _tags);
+        }
+        if (pipelineMisses > 0)
+        {
+            _pipelineMisses.Add(pipelineMisses, _tags);
+        }
     }
 
     internal void Shutdown()
     {
-        if (IsShutdown) return;
+        if (IsShutdown)
+        {
+            return;
+        }
         _meter.Dispose();
         IsShutdown = true;
     }

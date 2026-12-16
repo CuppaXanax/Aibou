@@ -87,7 +87,9 @@ internal sealed class BonePaletteAllocator : IDisposable
     internal void FlushUploads()
     {
         if (_boneMatrixCursor == 0)
+        {
             return;
+        }
 
         ReadOnlySpan<Matrix4x4> curr = _currStaging.AsSpan(0, _boneMatrixCursor);
         ReadOnlySpan<Matrix4x4> prev = _prevStaging.AsSpan(0, _boneMatrixCursor);
@@ -99,8 +101,15 @@ internal sealed class BonePaletteAllocator : IDisposable
     {
         for (int i = 0; i < 3; i++)
         {
-            if (_currBoneBuffers[i].IsValid) _device.DestroyBuffer(_currBoneBuffers[i]);
-            if (_prevBoneBuffers[i].IsValid) _device.DestroyBuffer(_prevBoneBuffers[i]);
+            if (_currBoneBuffers[i].IsValid)
+            {
+                _device.DestroyBuffer(_currBoneBuffers[i]);
+            }
+
+            if (_prevBoneBuffers[i].IsValid)
+            {
+                _device.DestroyBuffer(_prevBoneBuffers[i]);
+            }
         }
     }
 
@@ -110,14 +119,20 @@ internal sealed class BonePaletteAllocator : IDisposable
         if (idx < (uint)_handleToSlot.Length)
         {
             if (_handleToFrameTag[idx] == _frameTag)
+            {
                 return (ulong)_handleToSlot[idx] * BoneMatrixSizeBytes;
+            }
 
             if (_frameSkinCursor >= _maxPalettesPerFrame)
+            {
                 return ulong.MaxValue;
+            }
 
             int matrixIndex = _boneMatrixCursor;
             if (!TryStagePalette(in data))
+            {
                 return ulong.MaxValue;
+            }
 
             _handleToSlot[idx] = matrixIndex;
             _handleToFrameTag[idx] = _frameTag;
@@ -128,15 +143,21 @@ internal sealed class BonePaletteAllocator : IDisposable
         for (int i = 0; i < _overflowCount; i++)
         {
             if (_overflowHandles[i] == handle)
+            {
                 return (ulong)_overflowSlots[i] * BoneMatrixSizeBytes;
+            }
         }
 
         if (_frameSkinCursor >= _maxPalettesPerFrame)
+        {
             return ulong.MaxValue;
+        }
 
         int overflowMatrixIndex = _boneMatrixCursor;
         if (!TryStagePalette(in data))
+        {
             return ulong.MaxValue;
+        }
 
         _overflowHandles[_overflowCount] = handle;
         _overflowSlots[_overflowCount] = overflowMatrixIndex;
@@ -153,7 +174,9 @@ internal sealed class BonePaletteAllocator : IDisposable
         // Align to 4-matrix (256-byte) boundaries for portable storage-buffer offset alignment.
         int alignedCount = (count + 3) & ~3;
         if (alignedCount > _maxBonesPerFrame - _boneMatrixCursor)
+        {
             return false;
+        }
 
         data.CurrentBoneMatrices[..count].CopyTo(_currStaging.AsSpan(_boneMatrixCursor, count));
         data.PreviousBoneMatrices[..count].CopyTo(_prevStaging.AsSpan(_boneMatrixCursor, count));

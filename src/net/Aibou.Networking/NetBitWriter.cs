@@ -352,8 +352,16 @@ public ref struct NetBitWriter
         double maxInteger = bits == 32 ? uint.MaxValue : (double)((1UL << bits) - 1UL);
         double normalized = (clamped - (double)min) / ((double)max - (double)min);
         double scaled = System.Math.Round(normalized * maxInteger);
-        if (scaled <= 0.0) return 0UL;
-        if (scaled >= maxInteger) return (ulong)maxInteger;
+        if (scaled <= 0.0)
+        {
+            return 0UL;
+        }
+
+        if (scaled >= maxInteger)
+        {
+            return (ulong)maxInteger;
+        }
+
         return (ulong)scaled;
     }
 

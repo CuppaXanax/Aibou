@@ -1,9 +1,8 @@
-using Aibou.Rendering.RenderGraph;
-using Aibou.Rhi;
-
 using System.Runtime.CompilerServices;
 using Aibou.Content.Assets;
+using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
+using Aibou.Rhi;
 
 namespace Aibou.Rendering.Passes;
 
@@ -42,7 +41,9 @@ internal sealed class ReflectiveShadowMapPass(uint size) : IRenderPass, IDisposa
     public void Execute(RenderGraphContext ctx)
     {
         if (!ctx.Renderer.UpdateGiThisFrame)
+        {
             return;
+        }
 
         ctx.Renderer.Draws.ExecuteRsmDraws(
             ctx,
@@ -62,7 +63,11 @@ internal sealed class ReflectiveShadowMapPass(uint size) : IRenderPass, IDisposa
         _overrideDevice = device;
         if (source is null)
         {
-            if (_rsmPipeline.IsValid) device.DestroyPipeline(_rsmPipeline);
+            if (_rsmPipeline.IsValid)
+            {
+                device.DestroyPipeline(_rsmPipeline);
+            }
+
             _rsmPipeline = RhiPipelineHandle.Invalid;
             return;
         }
@@ -88,13 +93,24 @@ internal sealed class ReflectiveShadowMapPass(uint size) : IRenderPass, IDisposa
             PixelEntryPoint = "RsmPS",
             DebugName = "ReflectiveShadowMapPSO"
         });
-        if (old__rsmPipeline.IsValid) device.DestroyPipeline(old__rsmPipeline);
+        if (old__rsmPipeline.IsValid)
+        {
+            device.DestroyPipeline(old__rsmPipeline);
+        }
     }
 
     public void Dispose()
     {
-        if (_overrideDevice is not { } device) return;
-        if (_rsmPipeline.IsValid) device.DestroyPipeline(_rsmPipeline);
+        if (_overrideDevice is not { } device)
+        {
+            return;
+        }
+
+        if (_rsmPipeline.IsValid)
+        {
+            device.DestroyPipeline(_rsmPipeline);
+        }
+
         _overrideDevice = null;
     }
 }

@@ -147,7 +147,11 @@ public sealed class MaterialInstance
         {
             ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)value, (uint)IlmChannelLayout.Custom);
             uint next = (_drawFlags & ~(uint)MaterialDrawFlags.IlmLayoutMask) | ((uint)value << 8);
-            if (next == _drawFlags) return;
+            if (next == _drawFlags)
+            {
+                return;
+            }
+
             _drawFlags = next;
             Version++;
         }
@@ -250,14 +254,22 @@ public sealed class MaterialInstance
     public float DepthRimWidth
     {
         get => _depthRimWidth;
-        set { _depthRimWidth = value; Version++; }
+        set
+        {
+            _depthRimWidth = value;
+            Version++;
+        }
     }
 
     /// <summary>World-space depth-rim discontinuity threshold; values at or below zero use 0.03.</summary>
     public float DepthRimThreshold
     {
         get => _depthRimThreshold;
-        set { _depthRimThreshold = value; Version++; }
+        set
+        {
+            _depthRimThreshold = value;
+            Version++;
+        }
     }
 
     /// <summary>
@@ -298,7 +310,11 @@ public sealed class MaterialInstance
         get => Params.Npr.W;
         set
         {
-            if (Params.Npr.W == value) return;
+            if (Params.Npr.W == value)
+            {
+                return;
+            }
+
             Params.Npr.W = MathF.Max(0.0f, value);
             Version++;
         }
@@ -307,7 +323,11 @@ public sealed class MaterialInstance
     private void SetDrawFlag(MaterialDrawFlags flag, bool enabled)
     {
         uint next = enabled ? _drawFlags | (uint)flag : _drawFlags & ~(uint)flag;
-        if (next == _drawFlags) return;
+        if (next == _drawFlags)
+        {
+            return;
+        }
+
         _drawFlags = next;
         Version++;
     }
@@ -343,7 +363,10 @@ public sealed class MaterialInstance
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void SetScalar(MaterialParamId id, float value)
     {
-        if (!id.IsValid) return;
+        if (!id.IsValid)
+        {
+            return;
+        }
 
         if (id.Kind == MaterialParamKind.Scalar)
         {
@@ -374,7 +397,10 @@ public sealed class MaterialInstance
             return;
         }
 
-        if (!id.IsValid || id.Kind != MaterialParamKind.Color) return;
+        if (!id.IsValid || id.Kind != MaterialParamKind.Color)
+        {
+            return;
+        }
 
         ref byte baseRef = ref Unsafe.As<MaterialGpuParams, byte>(ref Params);
         if (id.Index == 1)
@@ -449,7 +475,11 @@ public sealed class MaterialInstance
             ? (Features | feature) & Template.SupportedFeatures
             : Features & ~feature;
 
-        if (next == Features) return;
+        if (next == Features)
+        {
+            return;
+        }
+
         Features = next;
         RecomputePassKeys();
         Version++;

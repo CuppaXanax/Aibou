@@ -347,10 +347,25 @@ public sealed class AvaloniaSurface : PixelSurface, IDisposable
                     destination[i + 2] = b;
                     destination[i + 3] = a;
 
-                    if (x < minX) minX = x;
-                    if (y < minY) minY = y;
-                    if (x > maxX) maxX = x;
-                    if (y > maxY) maxY = y;
+                    if (x < minX)
+                    {
+                        minX = x;
+                    }
+
+                    if (y < minY)
+                    {
+                        minY = y;
+                    }
+
+                    if (x > maxX)
+                    {
+                        maxX = x;
+                    }
+
+                    if (y > maxY)
+                    {
+                        maxY = y;
+                    }
                 }
             }
         }
@@ -370,10 +385,26 @@ public sealed class AvaloniaSurface : PixelSurface, IDisposable
     private static RawInputModifiers MapModifiers(SurfaceKeyModifiers modifiers)
     {
         RawInputModifiers result = RawInputModifiers.None;
-        if ((modifiers & SurfaceKeyModifiers.Shift) != 0) result |= RawInputModifiers.Shift;
-        if ((modifiers & SurfaceKeyModifiers.Control) != 0) result |= RawInputModifiers.Control;
-        if ((modifiers & SurfaceKeyModifiers.Alt) != 0) result |= RawInputModifiers.Alt;
-        if ((modifiers & SurfaceKeyModifiers.Meta) != 0) result |= RawInputModifiers.Meta;
+        if ((modifiers & SurfaceKeyModifiers.Shift) != 0)
+        {
+            result |= RawInputModifiers.Shift;
+        }
+
+        if ((modifiers & SurfaceKeyModifiers.Control) != 0)
+        {
+            result |= RawInputModifiers.Control;
+        }
+
+        if ((modifiers & SurfaceKeyModifiers.Alt) != 0)
+        {
+            result |= RawInputModifiers.Alt;
+        }
+
+        if ((modifiers & SurfaceKeyModifiers.Meta) != 0)
+        {
+            result |= RawInputModifiers.Meta;
+        }
+
         return result;
     }
 

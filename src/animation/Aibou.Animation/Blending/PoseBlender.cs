@@ -123,7 +123,9 @@ public static class PoseBlender
             Quaternion qAdd = SkeletonPose.NormalizeOrIdentity(addRot[i]);
             Quaternion delta = qAdd * Quaternion.Conjugate(qRef);
             if (delta.W < 0f)
+            {
                 delta = -delta;
+            }
 
             Quaternion weightedDelta = Quaternion.Slerp(Quaternion.Identity, delta, w);
             dRot[i] = SkeletonPose.NormalizeOrIdentity(weightedDelta * SkeletonPose.NormalizeOrIdentity(baseRot[i]));

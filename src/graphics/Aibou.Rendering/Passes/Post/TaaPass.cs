@@ -41,8 +41,16 @@ internal sealed class TaaPass(RendererOptions options) : IRenderPass, IManagedPi
     public void Setup(RenderGraphBuilder builder)
     {
         _source = builder.FindTexture("CustomPostBeforeTemporal");
-        if (!_source.IsValid) _source = builder.FindTexture("SsrColor");
-        if (!_source.IsValid) _source = builder.FindTexture("HdrColor");
+        if (!_source.IsValid)
+        {
+            _source = builder.FindTexture("SsrColor");
+        }
+
+        if (!_source.IsValid)
+        {
+            _source = builder.FindTexture("HdrColor");
+        }
+
         _motionVectors = builder.FindTexture("MotionVectors");
         _normalDepth = builder.FindTexture("NormalDepth");
 
@@ -94,15 +102,27 @@ internal sealed class TaaPass(RendererOptions options) : IRenderPass, IManagedPi
             PixelEntryPoint = "TaaPS",
             DebugName = "TaaResolvePSO"
         });
-        if (oldPipeline.IsValid) device.DestroyPipeline(oldPipeline);
+        if (oldPipeline.IsValid)
+        {
+            device.DestroyPipeline(oldPipeline);
+        }
+
         _historyValid = false;
     }
 
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_pipelineDevice is not { } device) return;
-        if (_taaPipeline.IsValid) device.DestroyPipeline(_taaPipeline);
+        if (_pipelineDevice is not { } device)
+        {
+            return;
+        }
+
+        if (_taaPipeline.IsValid)
+        {
+            device.DestroyPipeline(_taaPipeline);
+        }
+
         _pipelineDevice = null;
     }
 

@@ -113,7 +113,10 @@ public sealed class LightingGiE2ETests
         AibouMesh box = LightingTestMeshes.CreateBox(1f, 1f, 1f);
         Vector3[] smoothedNormals = GeometryPreprocessor.ComputeSmoothedNormals(box);
         for (int i = 0; i < box.Vertices.Length; i++)
+        {
             Assert.True(Vector3.Distance(Vector3.Normalize(box.Vertices[i].Position), smoothedNormals[i]) < 1e-5f);
+        }
+
         var mesh = content.RegisterMesh(box);
         var material = new AibouMaterial { Name = "InkBox", Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = Vector4.One } };
         var handle = content.RegisterMaterial(material);
@@ -258,7 +261,10 @@ public sealed class LightingGiE2ETests
         {
             var p = Pixel(rgba, w, cx, y);
             int c = ClassifyCascadeColor(p);
-            if (c < 0) continue;
+            if (c < 0)
+            {
+                continue;
+            }
 
             if (prevCascade >= 0)
             {
@@ -274,10 +280,26 @@ public sealed class LightingGiE2ETests
 
     private static int ClassifyCascadeColor((byte R, byte G, byte B, byte A) p)
     {
-        if (p.R > 210 && p.G > 210 && p.B > 210) return 3; // white (1.0, 1.0, 1.0)
-        if (p.R > 200 && p.G < 150 && p.B < 150) return 0; // red   (1.0, 0.15, 0.15)
-        if (p.G > 200 && p.R < 150 && p.B < 150) return 1; // green (0.15, 1.0, 0.15)
-        if (p.B > 200 && p.R < 150 && p.B > p.G + 30) return 2; // blue  (0.15, 0.45, 1.0)
+        if (p.R > 210 && p.G > 210 && p.B > 210)
+        {
+            return 3; // white (1.0, 1.0, 1.0)
+        }
+
+        if (p.R > 200 && p.G < 150 && p.B < 150)
+        {
+            return 0; // red   (1.0, 0.15, 0.15)
+        }
+
+        if (p.G > 200 && p.R < 150 && p.B < 150)
+        {
+            return 1; // green (0.15, 1.0, 0.15)
+        }
+
+        if (p.B > 200 && p.R < 150 && p.B > p.G + 30)
+        {
+            return 2; // blue  (0.15, 0.45, 1.0)
+        }
+
         return -1;
     }
 

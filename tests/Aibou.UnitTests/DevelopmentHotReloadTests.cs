@@ -28,17 +28,23 @@ public sealed class DevelopmentHotReloadTests
         meterListener.InstrumentPublished = (instrument, listener) =>
         {
             if (instrument.Meter.Name == "Aibou.Development")
+            {
                 listener.EnableMeasurementEvents(instrument);
+            }
         };
         meterListener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
         {
             if (instrument.Name == "aibou.development.reload.change")
+            {
                 changeCount += measurement;
+            }
         });
         meterListener.SetMeasurementEventCallback<double>((instrument, _, _, _) =>
         {
             if (instrument.Name == "aibou.development.reload.duration")
+            {
                 durationSamples++;
+            }
         });
         meterListener.Start();
 
@@ -87,7 +93,10 @@ public sealed class DevelopmentHotReloadTests
         public void DrainChanges(Action<AssetChange> onChange)
         {
             if (_emitted)
+            {
                 return;
+            }
+
             _emitted = true;
             onChange(change);
         }
@@ -226,7 +235,9 @@ public sealed class DevelopmentHotReloadTests
         finally
         {
             if (Directory.Exists(tempRoot))
+            {
                 Directory.Delete(tempRoot, recursive: true);
+            }
         }
     }
 
@@ -381,7 +392,9 @@ public sealed class DevelopmentHotReloadTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         await client.ConnectAsync(new Uri($"ws://localhost:{port}/aibou-reload/"), timeout.Token);
         while (server.ConnectedClientCount == 0)
+        {
             await Task.Delay(10, timeout.Token);
+        }
 
         await server.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
 
@@ -445,7 +458,9 @@ public sealed class DevelopmentHotReloadTests
         }
 
         while (activities.Count < 3)
+        {
             await Task.Delay(10, timeout.Token);
+        }
 
         Assert.Contains(activities, activity =>
             activity.Kind == ActivityKind.Server &&

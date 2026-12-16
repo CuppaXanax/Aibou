@@ -24,7 +24,11 @@ public sealed class InMemoryShaderSourceProvider : IShaderSourceProvider
     /// </summary>
     public bool RemoveSource(string logicalPath)
     {
-        if (string.IsNullOrWhiteSpace(logicalPath)) return false;
+        if (string.IsNullOrWhiteSpace(logicalPath))
+        {
+            return false;
+        }
+
         return _sources.TryRemove(EmbeddedShaderSourceProvider.NormalizePath(logicalPath), out _);
     }
 

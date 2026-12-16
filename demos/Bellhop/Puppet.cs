@@ -25,8 +25,12 @@ sealed class Puppet(Action<string, Form, Dye, Transform> emit)
         {
             Part(s < 0 ? "Eye.L" : "Eye.R", Puff, Ink, new(s * r * .39f, y, z),
                 new(.105f * r, (blink ? .04f : .21f) * r, .095f * r));
-            if (!blink) Part(s < 0 ? "Glint.L" : "Glint.R", Puff, Snow,
+            if (!blink)
+            {
+                Part(s < 0 ? "Glint.L" : "Glint.R", Puff, Snow,
                 new(s * r * .39f + .028f * r, y + .079f * r, z + .09f * r), new(.038f * r));
+            }
+
             Part(s < 0 ? "Blush.L" : "Blush.R", Puff, Blush, new(s * r * .62f, y - .195f * r, z - .128f * r),
                 new(.13f * r, .07f * r, .056f * r));
         }
@@ -45,16 +49,25 @@ sealed class Puppet(Action<string, Form, Dye, Transform> emit)
         Dictionary<Form, AibouMesh> meshes = [];
         var puppet = new Puppet((name, shape, dye, local) =>
         {
-            if (!meshes.TryGetValue(shape, out var mesh)) meshes[shape] = mesh = Workshop.Carve(shape);
+            if (!meshes.TryGetValue(shape, out var mesh))
+            {
+                meshes[shape] = mesh = Workshop.Carve(shape);
+            }
+
             scene.AddNode(name, mesh, palette[dye], local, pivot);
         });
         puppet.Pip(0, Spirit, true);
         using var output = new MemoryStream();
         switch (Path.GetExtension(path).ToLowerInvariant())
         {
-            case ".glb": scene.WriteGlb(output); break;
-            case ".gltf": scene.WriteGltf(output); break;
-            default: throw new ArgumentException("Choose a .glb or .gltf destination.", nameof(path));
+            case ".glb":
+                scene.WriteGlb(output);
+                break;
+            case ".gltf":
+                scene.WriteGltf(output);
+                break;
+            default:
+                throw new ArgumentException("Choose a .glb or .gltf destination.", nameof(path));
         }
         File.WriteAllBytes(path, output.GetBuffer().AsSpan(0, (int)output.Length));
         Console.WriteLine($"Baked Pip: {meshes.Count} shared shapes, {output.Length:N0} bytes -> {path}");

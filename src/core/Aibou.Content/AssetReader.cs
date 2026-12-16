@@ -11,7 +11,11 @@ internal static class AssetReader
         {
             if (source.CanSeek)
             {
-                if (source.Length - source.Position > limit) throw TooLarge(uri, limit);
+                if (source.Length - source.Position > limit)
+                {
+                    throw TooLarge(uri, limit);
+                }
+
                 return source;
             }
         }
@@ -34,8 +38,16 @@ internal static class AssetReader
                         long remaining = limit - buffered.Length;
                         int count = remaining < chunk.Length ? (int)remaining + 1 : chunk.Length;
                         int read = await source.ReadAsync(chunk.AsMemory(0, count), token).ConfigureAwait(false);
-                        if (read == 0) break;
-                        if (read > remaining) throw TooLarge(uri, limit);
+                        if (read == 0)
+                        {
+                            break;
+                        }
+
+                        if (read > remaining)
+                        {
+                            throw TooLarge(uri, limit);
+                        }
+
                         await buffered.WriteAsync(chunk.AsMemory(0, read), token).ConfigureAwait(false);
                     }
                 }

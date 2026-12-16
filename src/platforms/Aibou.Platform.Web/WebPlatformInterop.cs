@@ -30,10 +30,15 @@ public static partial class WebPlatformInterop
         ArgumentNullException.ThrowIfNull(input);
 
         if (!string.Equals(canvasElementId, window.CanvasElementId, StringComparison.Ordinal))
+        {
             throw new ArgumentException("The canvas ID must match the window.", nameof(canvasElementId));
+        }
+
         ObjectDisposedException.ThrowIf(window.IsClosing, window);
         if (_activeWindow is not null)
+        {
             throw new InvalidOperationException("Dispose the active browser window before attaching another canvas.");
+        }
 
         _activeWindow = window;
         try
@@ -49,17 +54,28 @@ public static partial class WebPlatformInterop
         }
         catch
         {
-            if (ReferenceEquals(window, _activeWindow)) _activeWindow = null;
+            if (ReferenceEquals(window, _activeWindow))
+            {
+                _activeWindow = null;
+            }
+
             throw;
         }
     }
 
     internal static void Release(WebCanvasWindow window)
     {
-        if (!ReferenceEquals(window, _activeWindow)) return;
+        if (!ReferenceEquals(window, _activeWindow))
+        {
+            return;
+        }
+
         _activeWindow = null;
         _activeInput = null;
-        if (_initialized) Detach(window.CanvasElementId);
+        if (_initialized)
+        {
+            Detach(window.CanvasElementId);
+        }
     }
 
     [JSImport("detach", "aibouPlatform")]

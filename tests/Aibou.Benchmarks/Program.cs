@@ -8,10 +8,16 @@ public static class Program
     {
         int traceIndex = Array.IndexOf(args, "--trace");
         if (traceIndex >= 0 && (traceIndex + 1 >= args.Length || string.IsNullOrWhiteSpace(args[traceIndex + 1])))
+        {
             throw new ArgumentException("--trace requires an output .json path.");
+        }
+
         string? tracePath = traceIndex >= 0 ? args[traceIndex + 1] : null;
         if (tracePath is not null && !args.Contains("--anime-crowd") && !args.Contains("--eve-fleet"))
+        {
             throw new ArgumentException("--trace is supported with --anime-crowd and --eve-fleet.");
+        }
+
         if (args.Contains("--scene-suite") || args.Contains("--scene-window"))
         {
             SceneStressBenchmarkRunner.Run(args);
@@ -111,9 +117,14 @@ public static class Program
         if (args.Contains("--vg-bench"))
         {
             if (args.Contains("--ci"))
+            {
                 VirtualGeometryBenchmarkRunner.RunCiBudget();
+            }
             else
+            {
                 VirtualGeometryBenchmarkRunner.RunAll();
+            }
+
             return;
         }
         if (args.Contains("--visbuffer-window"))
@@ -123,7 +134,10 @@ public static class Program
             if (index >= 0 && (index + 1 >= args.Length ||
                 !float.TryParse(args[index + 1], System.Globalization.NumberStyles.Float,
                     System.Globalization.CultureInfo.InvariantCulture, out threshold)))
+            {
                 throw new ArgumentException("--error-px requires a positive number of pixels.");
+            }
+
             VirtualGeometryWindowRunner.RunWindowed(threshold);
             return;
         }

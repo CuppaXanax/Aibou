@@ -1,13 +1,13 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
-using Aibou.Core.Hosting;
 using Aibou.Core.Diagnostics;
+using Aibou.Core.Hosting;
 using Aibou.Extensions.Hosting;
 using Aibou.GameApplication;
-using Microsoft.Extensions.Options;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using System.Collections.Concurrent;
+using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace Aibou.GameApplication.Tests;
@@ -171,7 +171,9 @@ public sealed class GameApplicationTests
             ActivityStopped = activity =>
             {
                 if (activity.OperationName == "Aibou.Application.Startup")
+                {
                     startup = activity;
+                }
             }
         };
         ActivitySource.AddActivityListener(listener);

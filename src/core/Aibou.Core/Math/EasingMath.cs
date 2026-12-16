@@ -44,7 +44,9 @@ public static class EasingMath
     public static float EaseInOutQuad(float t)
     {
         if (t < 0.5f)
+        {
             return 2f * t * t;
+        }
 
         float u = (-2f * t) + 2f;
         return 1f - (u * u * 0.5f);
@@ -67,7 +69,9 @@ public static class EasingMath
     public static float EaseInOutCubic(float t)
     {
         if (t < 0.5f)
+        {
             return 4f * t * t * t;
+        }
 
         float u = (-2f * t) + 2f;
         return 1f - (u * u * u * 0.5f);
@@ -88,9 +92,14 @@ public static class EasingMath
     public static float EaseOutElastic(float t)
     {
         if (t <= 0f)
+        {
             return 0f;
+        }
+
         if (t >= 1f)
+        {
             return 1f;
+        }
 
         const float c4 = (2f * MathF.PI) / 3f;
         return (MathF.Pow(2f, -10f * t) * MathF.Sin(((t * 10f) - 0.75f) * c4)) + 1f;

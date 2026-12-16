@@ -23,12 +23,16 @@ internal sealed class ContentUriResolver
     internal static string ResolveRelative(string baseUri, string relativeUri)
     {
         if (relativeUri.Contains("://", StringComparison.Ordinal) || Path.IsPathRooted(relativeUri))
+        {
             return Normalize(relativeUri);
+        }
 
         string normalizedBase = Normalize(baseUri);
         int lastSlash = normalizedBase.LastIndexOf('/', StringComparison.Ordinal);
         if (lastSlash < 0)
+        {
             return Normalize(relativeUri);
+        }
 
         string combined = normalizedBase[..(lastSlash + 1)] + Normalize(relativeUri);
         int schemeIdx = combined.IndexOf("://", StringComparison.Ordinal);
@@ -37,9 +41,19 @@ internal sealed class ContentUriResolver
         var segments = new List<string>();
         foreach (string segment in pathPart.Split('/', StringSplitOptions.RemoveEmptyEntries))
         {
-            if (segment == ".") continue;
-            if (segment == ".." && segments.Count > 0) segments.RemoveAt(segments.Count - 1);
-            else segments.Add(segment);
+            if (segment == ".")
+            {
+                continue;
+            }
+
+            if (segment == ".." && segments.Count > 0)
+            {
+                segments.RemoveAt(segments.Count - 1);
+            }
+            else
+            {
+                segments.Add(segment);
+            }
         }
         return prefix + string.Join('/', segments);
     }

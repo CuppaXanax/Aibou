@@ -29,7 +29,10 @@ public sealed class Collider2DFeature : IStreamingLevelFeature
     private static Action<Entity> Prepare(LevelEntityDesc desc)
     {
         LevelCollider2DDesc? collider = desc.Collider2D;
-        if (collider is null) return static _ => { };
+        if (collider is null)
+        {
+            return static _ => { };
+        }
 
         string kind = collider.Kind?.Trim() ?? "box";
         ColliderShape2D shape = ParseShape2D(kind, collider.Extents);

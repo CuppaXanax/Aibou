@@ -61,10 +61,14 @@ public sealed class AnimeMToonShowcaseScene : IShowcaseScene
     public void Update(ShowcaseContext ctx, float dt)
     {
         if (!ctx.Paused)
+        {
             _simTime += dt;
+        }
 
         if (Loading)
+        {
             ShowAvatar(ctx);
+        }
 
         if (_hasVrmEntity && ctx.World.IsAlive(_vrmEntity))
         {
@@ -98,13 +102,19 @@ public sealed class AnimeMToonShowcaseScene : IShowcaseScene
     {
         var scene = ctx.Renderer.Scene;
         for (int i = 0; i < _staticInstances.Count; i++)
+        {
             scene.RemoveInstance(_staticInstances[i]);
+        }
+
         _staticInstances.Clear();
 
         ClearTotem(scene);
 
         if (_hasVrmEntity && ctx.World.IsAlive(_vrmEntity))
+        {
             ctx.World.Despawn(_vrmEntity);
+        }
+
         _hasVrmEntity = false;
         _vrmEntity = default;
 
@@ -115,11 +125,19 @@ public sealed class AnimeMToonShowcaseScene : IShowcaseScene
     private void ShowAvatar(ShowcaseContext ctx)
     {
         Loading = ctx.VrmDownloadPending || ctx.Avatar is { IsCompleted: false };
-        if (Loading) return;
+        if (Loading)
+        {
+            return;
+        }
+
         if (ctx.Avatar is { IsCompletedSuccessfully: true } avatar && avatar.Result.IsValid)
+        {
             SpawnVrmModel(ctx, avatar.Result);
+        }
         else
+        {
             SpawnStylizedTotem(ctx);
+        }
     }
 
     private void SpawnVrmModel(ShowcaseContext ctx, AssetHandle<AibouModel> handle)
@@ -169,7 +187,10 @@ public sealed class AnimeMToonShowcaseScene : IShowcaseScene
     private void ClearTotem(RenderScene scene)
     {
         for (int i = 0; i < _totemParts.Count; i++)
+        {
             scene.RemoveInstance(_totemParts[i].InstanceId);
+        }
+
         _totemParts.Clear();
     }
 
@@ -204,7 +225,11 @@ public sealed class AnimeMToonShowcaseScene : IShowcaseScene
 
     private void EnsureAssets(ContentManager content)
     {
-        if (_assetsInitialized) return;
+        if (_assetsInitialized)
+        {
+            return;
+        }
+
         _assetsInitialized = true;
 
         _sphereMesh = content.RegisterMesh(ShowcaseMeshFactory.CreateSphereMesh("Showcase_MToonSphere", 1f, rings: 24, slices: 32));

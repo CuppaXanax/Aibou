@@ -138,7 +138,9 @@ public sealed class PmxImporterTests
         Assert.Equal(3, pkg.Skeleton.Joints.Length);
 
         for (int i = 0; i < pkg.Skeleton.Joints.Length; i++)
+        {
             Assert.True(pkg.Skeleton.Joints[i].ParentIndex < i);
+        }
 
         int rootIdx = Array.FindIndex(pkg.Skeleton.Joints, j => j.Name == "Root");
         int spineIdx = Array.FindIndex(pkg.Skeleton.Joints, j => j.Name == "Spine");
@@ -221,7 +223,9 @@ public sealed class PmxImporterTests
         finally
         {
             if (Directory.Exists(tempDir))
+            {
                 Directory.Delete(tempDir, recursive: true);
+            }
         }
     }
 

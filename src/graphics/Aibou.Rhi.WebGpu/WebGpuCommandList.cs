@@ -100,9 +100,21 @@ internal sealed class WebGpuCommandList : IRhiCommandList
         _hasPendingStencilRef = false;
         _hasPendingBlendConstant = false;
         _hasPendingRootConstants = false;
-        for (int i = 0; i < _hasPendingCb.Length; i++) _hasPendingCb[i] = false;
-        for (int i = 0; i < _hasPendingSrv.Length; i++) _hasPendingSrv[i] = false;
-        for (int i = 0; i < _hasPendingTex.Length; i++) _hasPendingTex[i] = false;
+        for (int i = 0; i < _hasPendingCb.Length; i++)
+        {
+            _hasPendingCb[i] = false;
+        }
+
+        for (int i = 0; i < _hasPendingSrv.Length; i++)
+        {
+            _hasPendingSrv[i] = false;
+        }
+
+        for (int i = 0; i < _hasPendingTex.Length; i++)
+        {
+            _hasPendingTex[i] = false;
+        }
+
         _hasPendingVb = false;
         _hasPendingIb = false;
     }
@@ -245,7 +257,11 @@ internal sealed class WebGpuCommandList : IRhiCommandList
 
     public void SetRootConstants(uint rootSlot, ReadOnlySpan<uint> values)
     {
-        if (values.IsEmpty) return;
+        if (values.IsEmpty)
+        {
+            return;
+        }
+
         ReadOnlySpan<byte> bytes = MemoryMarshal.AsBytes(values);
         uint ringOffset = _device.WriteRootConstantsToRing(bytes, RootConstantAlignment);
 
@@ -451,18 +467,45 @@ internal sealed class WebGpuCommandList : IRhiCommandList
 
     private void EnsureRenderPassOpen()
     {
-        if (_renderPassOpen) return;
+        if (_renderPassOpen)
+        {
+            return;
+        }
 
         EmitBeginRenderPass();
         _renderPassOpen = true;
         _hasPendingClear = false;
 
-        if (_hasPendingViewport) { EmitViewport(in _pendingViewport); _hasPendingViewport = false; }
-        if (_hasPendingScissor) { EmitScissor(in _pendingScissor); _hasPendingScissor = false; }
-        if (_hasPendingPipeline) { EmitPipeline(_pendingPipeline); _hasPendingPipeline = false; }
-        if (_hasPendingStencilRef) { EmitStencilReference(_pendingStencilRef); _hasPendingStencilRef = false; }
-        if (_hasPendingBlendConstant) { EmitBlendConstant(_pendingBlendConstant); _hasPendingBlendConstant = false; }
-        if (_hasPendingRootConstants) { EmitRootConstants(_pendingRootConstSlot, _pendingRootConstOffset, _pendingRootConstLength); _hasPendingRootConstants = false; }
+        if (_hasPendingViewport)
+        {
+            EmitViewport(in _pendingViewport);
+            _hasPendingViewport = false;
+        }
+        if (_hasPendingScissor)
+        {
+            EmitScissor(in _pendingScissor);
+            _hasPendingScissor = false;
+        }
+        if (_hasPendingPipeline)
+        {
+            EmitPipeline(_pendingPipeline);
+            _hasPendingPipeline = false;
+        }
+        if (_hasPendingStencilRef)
+        {
+            EmitStencilReference(_pendingStencilRef);
+            _hasPendingStencilRef = false;
+        }
+        if (_hasPendingBlendConstant)
+        {
+            EmitBlendConstant(_pendingBlendConstant);
+            _hasPendingBlendConstant = false;
+        }
+        if (_hasPendingRootConstants)
+        {
+            EmitRootConstants(_pendingRootConstSlot, _pendingRootConstOffset, _pendingRootConstLength);
+            _hasPendingRootConstants = false;
+        }
         for (int i = 0; i < _hasPendingCb.Length; i++)
         {
             if (_hasPendingCb[i])
@@ -487,8 +530,16 @@ internal sealed class WebGpuCommandList : IRhiCommandList
                 _hasPendingTex[i] = false;
             }
         }
-        if (_hasPendingVb) { EmitVertexBuffer(_pendingVbSlot, _pendingVbHandle, _pendingVbStride, _pendingVbOffset); _hasPendingVb = false; }
-        if (_hasPendingIb) { EmitIndexBuffer(_pendingIbHandle, _pendingIbFormat, _pendingIbOffset); _hasPendingIb = false; }
+        if (_hasPendingVb)
+        {
+            EmitVertexBuffer(_pendingVbSlot, _pendingVbHandle, _pendingVbStride, _pendingVbOffset);
+            _hasPendingVb = false;
+        }
+        if (_hasPendingIb)
+        {
+            EmitIndexBuffer(_pendingIbHandle, _pendingIbFormat, _pendingIbOffset);
+            _hasPendingIb = false;
+        }
     }
 
     private void CloseRenderPassIfNeeded()
@@ -635,9 +686,17 @@ internal sealed class WebGpuCommandList : IRhiCommandList
     private void EnsureCapacity(int additionalBytes)
     {
         int required = _writePos + additionalBytes;
-        if (required <= _stream.Length) return;
+        if (required <= _stream.Length)
+        {
+            return;
+        }
+
         int newSize = _stream.Length * 2;
-        while (newSize < required) newSize *= 2;
+        while (newSize < required)
+        {
+            newSize *= 2;
+        }
+
         Array.Resize(ref _stream, newSize);
     }
 

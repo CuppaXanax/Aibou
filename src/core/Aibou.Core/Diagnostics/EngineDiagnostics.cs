@@ -39,11 +39,19 @@ public static class EngineDiagnostics
     internal static void RecordFrame(in FrameSample sample)
     {
         if (Frames.Enabled)
+        {
             Frames.Add(1);
+        }
+
         if (FrameDurationMs.Enabled)
+        {
             FrameDurationMs.Record(sample.CpuFrameMs);
+        }
+
         if (sample.ManagedAllocatedBytes != 0 && ManagedAllocatedBytes.Enabled)
+        {
             ManagedAllocatedBytes.Add(sample.ManagedAllocatedBytes);
+        }
 
         AibouEventSource.Log.FrameCompleted(
             unchecked((long)sample.FrameIndex),
@@ -58,12 +66,17 @@ public static class EngineDiagnostics
         long budgetBytes)
     {
         if (deltaBytes != 0 && MemoryBytes.Enabled)
+        {
             MemoryBytes.Add(deltaBytes);
+        }
 
         if (deltaBytes > 0 && budgetBytes > 0 && currentBytes > budgetBytes)
         {
             if (MemoryBudgetExceeded.Enabled)
+            {
                 MemoryBudgetExceeded.Add(1);
+            }
+
             AibouEventSource.Log.MemoryBudgetExceeded(
                 (int)domain,
                 currentBytes,
@@ -74,8 +87,13 @@ public static class EngineDiagnostics
     internal static void RecordJobDispatch(double? waitMilliseconds)
     {
         if (JobDispatches.Enabled)
+        {
             JobDispatches.Add(1);
+        }
+
         if (waitMilliseconds is double elapsedMs)
+        {
             JobWaitDurationMs.Record(elapsedMs);
+        }
     }
 }

@@ -103,10 +103,17 @@ public struct Int3 : IEquatable<Int3>
         {
             switch (index)
             {
-                case 0: x = value; break;
-                case 1: y = value; break;
-                case 2: z = value; break;
-                default: throw new ArgumentOutOfRangeException(nameof(index));
+                case 0:
+                    x = value;
+                    break;
+                case 1:
+                    y = value;
+                    break;
+                case 2:
+                    z = value;
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(index));
             }
         }
     }

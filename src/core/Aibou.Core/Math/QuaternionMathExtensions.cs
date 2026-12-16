@@ -27,7 +27,9 @@ public static class QuaternionMathExtensions
     public static Quaternion LookRotation(Vector3 forward, Vector3 up)
     {
         if (!forward.TryNormalize(out Vector3 f))
+        {
             return Quaternion.Identity;
+        }
 
         Vector3 u = up.NormalizeSafe(Vector3.UnitY);
         Vector3 right = Vector3.Cross(f, u);
@@ -57,17 +59,23 @@ public static class QuaternionMathExtensions
     public static Quaternion FromToRotation(Vector3 from, Vector3 to)
     {
         if (!from.TryNormalize(out Vector3 f) || !to.TryNormalize(out Vector3 t))
+        {
             return Quaternion.Identity;
+        }
 
         float dot = Vector3.Dot(f, t);
         if (dot >= 1f - 1e-6f)
+        {
             return Quaternion.Identity;
+        }
 
         if (dot <= -1f + 1e-6f)
         {
             Vector3 axis = Vector3.Cross(Vector3.UnitX, f);
             if (axis.LengthSquared() <= 1e-6f)
+            {
                 axis = Vector3.Cross(Vector3.UnitY, f);
+            }
 
             axis = Vector3.Normalize(axis);
             return Quaternion.CreateFromAxisAngle(axis, MathF.PI);
@@ -93,12 +101,16 @@ public static class QuaternionMathExtensions
     {
         Quaternion na = NormalizeOrIdentity(from);
         if (maxRadiansDelta <= 0f || !float.IsFinite(maxRadiansDelta))
+        {
             return na;
+        }
 
         Quaternion nb = NormalizeOrIdentity(to);
         float angle = na.AngleRadians(nb);
         if (angle <= 1e-6f || maxRadiansDelta >= angle)
+        {
             return nb;
+        }
 
         return Quaternion.Slerp(na, nb, maxRadiansDelta / angle);
     }
@@ -183,7 +195,9 @@ public static class QuaternionMathExtensions
     {
         float lenSq = q.LengthSquared();
         if (lenSq <= LengthSquaredEpsilon || !float.IsFinite(lenSq))
+        {
             return Quaternion.Identity;
+        }
 
         return Quaternion.Normalize(q);
     }

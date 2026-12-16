@@ -36,7 +36,9 @@ internal static partial class DepthPrePassShader
         {
             float alpha = drawConst.BaseColor.w * AibouSampleBaseColorTexture(input.TexCoord).w;
             if (drawConst.EmissiveCutoff.w > 0.001f && alpha < drawConst.EmissiveCutoff.w)
+            {
                 Discard();
+            }
         }
         return Max(Dot(input.WorldPos - frameConst.CameraPos.xyz, lightingConst.CameraForward.xyz), 0.0f);
     }

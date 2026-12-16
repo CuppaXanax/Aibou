@@ -122,12 +122,36 @@ public sealed class NetBodyStateSerializer : INetComponentSerializer<NetBodyStat
     public ulong ComputeChangeMask(in NetBodyState current, in NetBodyState baseline)
     {
         ulong mask = 0;
-        if (!current.Position.Equals(baseline.Position)) mask |= PositionBit;
-        if (!current.Rotation.Equals(baseline.Rotation)) mask |= RotationBit;
-        if (!current.LinearVelocity.Equals(baseline.LinearVelocity)) mask |= LinearVelBit;
-        if (!current.AngularVelocity.Equals(baseline.AngularVelocity)) mask |= AngularVelBit;
-        if (current.AtRest != baseline.AtRest) mask |= AtRestBit;
-        if (current.SnapshotTick != baseline.SnapshotTick) mask |= SnapshotTickBit;
+        if (!current.Position.Equals(baseline.Position))
+        {
+            mask |= PositionBit;
+        }
+
+        if (!current.Rotation.Equals(baseline.Rotation))
+        {
+            mask |= RotationBit;
+        }
+
+        if (!current.LinearVelocity.Equals(baseline.LinearVelocity))
+        {
+            mask |= LinearVelBit;
+        }
+
+        if (!current.AngularVelocity.Equals(baseline.AngularVelocity))
+        {
+            mask |= AngularVelBit;
+        }
+
+        if (current.AtRest != baseline.AtRest)
+        {
+            mask |= AtRestBit;
+        }
+
+        if (current.SnapshotTick != baseline.SnapshotTick)
+        {
+            mask |= SnapshotTickBit;
+        }
+
         return mask;
     }
 

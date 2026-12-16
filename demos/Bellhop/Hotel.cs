@@ -53,22 +53,35 @@ sealed class Hotel
         scene.Camera.FovYRadians = .493f;
         scene.PointLights[0] = new PointLight
         {
-            Position = At(game.Pip, 1.4f), Color = game.Power ? new(1, .45f, .15f) : new(.1f, .95f, .9f),
-            Intensity = game.Flight > 0 ? 5 : 2, Range = 4
+            Position = At(game.Pip, 1.4f),
+            Color = game.Power ? new(1, .45f, .15f) : new(.1f, .95f, .9f),
+            Intensity = game.Flight > 0 ? 5 : 2,
+            Range = 4
         };
         scene.PointLights[1] = new PointLight
         {
-            Position = new(0, 5, -4), Color = game.Scene == Act.Midnight ? new(1, .04f, .1f) : new(.44f, .28f, 1),
-            Intensity = 14, Range = 12
+            Position = new(0, 5, -4),
+            Color = game.Scene == Act.Midnight ? new(1, .04f, .1f) : new(.44f, .28f, 1),
+            Intensity = 14,
+            Range = 12
         };
         for (int s = -1; s <= 1; s += 2)
+        {
             scene.PointLights[s < 0 ? 2 : 3] = new PointLight
             {
-                Position = new(8 * s, 3, -4), Color = new(1, .46f, .2f), Intensity = 10 + Sin(t * 4), Range = 8
+                Position = new(8 * s, 3, -4),
+                Color = new(1, .46f, .2f),
+                Intensity = 10 + Sin(t * 4),
+                Range = 8
             };
+        }
 
         Lobby(game);
-        if (!title) Cast(game);
+        if (!title)
+        {
+            Cast(game);
+        }
+
         Page(game);
         Partner(game);
         Effects(game);
@@ -79,7 +92,11 @@ sealed class Hotel
         float roll = 0, float pitch = 0, float yaw = 0)
     {
         var m = CreateScale(w, h, d);
-        if (roll != 0 || pitch != 0 || yaw != 0) m *= CreateFromYawPitchRoll(yaw, pitch, roll);
+        if (roll != 0 || pitch != 0 || yaw != 0)
+        {
+            m *= CreateFromYawPitchRoll(yaw, pitch, roll);
+        }
+
         shop.Draw(form, dye, m * CreateTranslation(x, y, z) * root);
     }
 
@@ -93,25 +110,38 @@ sealed class Hotel
         Part(Block, Gold, 0, -.22f, 0, 9.6f, .13f, 5.45f);
         Part(Block, Night, 0, -.09f, 0, 9.23f, .08f, 5.14f);
         for (int x = -5; x <= 5; x++)
-        for (int z = -2; z <= 2; z++)
-            Part(Block, (x + z) % 2 == 0 ? Jade : Lagoon, x * 1.63f, -.045f, z * 1.85f, .814f, .045f, .924f);
+        {
+            for (int z = -2; z <= 2; z++)
+            {
+                Part(Block, (x + z) % 2 == 0 ? Jade : Lagoon, x * 1.63f, -.045f, z * 1.85f, .814f, .045f, .924f);
+            }
+        }
+
         Part(Block, Gold, 0, .004f, 0, 2.19f, .003f, 4.7f);
         Part(Block, Wine, 0, .009f, 0, 2.12f, .003f, 4.71f);
         Part(Block, Velvet, 0, .014f, 0, 1.87f, .003f, 4.72f);
         Part(Halo, Gold, 0, .025f, 0, 1.74f, .052f, 1.74f);
         for (int i = 0; i < 8; i++)
+        {
             Part(Block, Wine, 0, .021f, 0, .115f, .003f, 1.36f, yaw: PI / 8 * i);
+        }
+
         for (int i = -9; i <= 9; ++i)
         {
             bool pressed = game.Ivories == i + 9;
             Part(Block, pressed ? Lamp : Cream, i, pressed ? -.06f : -.016f, 5.04f, .476f, .045f, .36f);
-            if ((i + 14) % 7 is not (0 or 3)) Part(Block, Ink, i - .5f, .04f, 4.91f, .23f, .05f, .23f);
+            if ((i + 14) % 7 is not (0 or 3))
+            {
+                Part(Block, Ink, i - .5f, .04f, 4.91f, .23f, .05f, .23f);
+            }
         }
         for (int s = -1; s <= 1; s += 2)
         {
             Part(Block, Gold, 9.15f * s, .12f, 0, .1f, .18f, 4.84f);
             for (int i = -4; i <= 4; i++)
+            {
                 Orb(Lamp, s * 9.15f, .34f, i, .09f);
+            }
         }
         Part(Block, Gold, 0, .12f, -4.87f, 9.2f, .18f, .12f);
         Part(Block, Night, 0, 3.4f, -7.3f, 34, 6.5f, .3f);
@@ -121,10 +151,16 @@ sealed class Hotel
             Part(Block, i % 2 == 0 ? Plum : Ink, i * 1.33f, top / 2 - .6f, -6.8f, .65f, top / 2 + .6f, .25f);
             Part(Pin, Night, i * 1.33f, top + .53f, -6.8f, .9f, .65f, .72f);
             for (int j = 0; j < 2; j++)
+            {
                 Part(Block, (i + j) % 3 == 0 ? Mint : Gold, i * 1.33f + .37f * (2 * j - 1), .74f + j * .65f,
                     -6.52f, .12f, .19f, .05f);
+            }
+
             for (int j = 0; j < 3; j++)
+            {
                 Part(Block, j == 1 && i % 3 == 0 ? Mint : Lamp, i * 1.33f + .29f * (j - 1), top - .7f, -6.52f, .065f, .25f, .05f);
+            }
+
             Orb(Snow, i * 1.18f, 5.85f + Sin(i * 7 + t * .4f), -6.8f, .06f);
         }
         // A suspended pocket watch is the hotel sign. Its hands keep impossible time.
@@ -148,26 +184,56 @@ sealed class Hotel
                 Orb(i % 3 == 0 ? Mint : Lamp, s * x, y, -5.2f, .11f);
             }
         }
-        if (game.Scene is Act.Title or Act.Letter) return;
+        if (game.Scene is Act.Title or Act.Letter)
+        {
+            return;
+        }
+
         for (int i = 0; i < 3; i++)
         {
-            if (game.Scene == Act.Wake && game.Targets[i].Life > 0) continue;
+            if (game.Scene == Act.Wake && game.Targets[i].Life > 0)
+            {
+                continue;
+            }
+
             root = CreateTranslation(At(Desks[i] with { Y = -5.52f }, .83f + .14f * Sin(t * 3 + i)));
             Part(Puff, guests[i], 0, 0, 0, .5f, .57f, .46f);
             puppet.Face(t, .48f, .08f, .4f, game.Scene == Act.Encore);
             for (int s = -1; s <= 1; s += 2)
+            {
                 Part(Puff, Cream, s * .53f, .22f * Cos(t * 6 + i), 0, .16f, .2f, .13f);
-            if (i == 0) Part(Tin, Velvet, 0, .45f, 0, .7f, .09f, .62f);
-            if (i == 1) Orb(Gold, 0, .54f, 0, .15f);
-            if (i == 2) Part(Tin, Ink, 0, .56f, 0, .32f, .23f, .33f);
-            if (game.Read[i] || !game.Playing) continue;
+            }
+
+            if (i == 0)
+            {
+                Part(Tin, Velvet, 0, .45f, 0, .7f, .09f, .62f);
+            }
+
+            if (i == 1)
+            {
+                Orb(Gold, 0, .54f, 0, .15f);
+            }
+
+            if (i == 2)
+            {
+                Part(Tin, Ink, 0, .56f, 0, .32f, .23f, .33f);
+            }
+
+            if (game.Read[i] || !game.Playing)
+            {
+                continue;
+            }
+
             root = CreateTranslation(At(Mail[i], .035f));
             Part(Halo, Mint, 0, 0, 0, .67f, .2f, .67f);
             root = CreateRotationX(-.43f) * CreateRotationY(.42f * Sin(t * 2)) *
                 CreateTranslation(At(Mail[i], 1.72f + .16f * Sin(t * 3 + i)));
             Part(Block, Cream, 0, 0, 0, .41f, .25f, .055f);
             for (int s = -1; s <= 1; s += 2)
+            {
                 Part(Block, Wine, .186f * s, .085f, .065f, .23f, .024f, .02f, s * .58f);
+            }
+
             Orb(Coral, 0, -.04f, .07f, .095f);
         }
     }
@@ -218,7 +284,10 @@ sealed class Hotel
         Part(Puff, Ink, 0, 1.545f, .36f, .34f, .047f, .28f);
         Orb(Lamp, 0, 1.69f, .445f, .084f);
         for (int s = -1; s <= 1; s += 2)
+        {
             Part(Puff, Mint, .112f * s, .74f, .39f, .138f, .09f, .084f, .35f * s);
+        }
+
         Orb(Gold, 0, .74f, .46f, .054f);
     }
 
@@ -234,20 +303,33 @@ sealed class Hotel
             for (int j = 1; j <= 6; j++)
             {
                 var p = g.Pip - g.Trail * (.27f * j);
-                if (Abs(p.X) > Edge + .45f || Abs(p.Y) > Rail + .45f) break;
+                if (Abs(p.X) > Edge + .45f || Abs(p.Y) > Rail + .45f)
+                {
+                    break;
+                }
+
                 shop.Draw(Puff, g.Power ? Lamp : Mint, CreateScale(.027f * (7 - j)) * CreateTranslation(At(p, h)));
             }
         }
         if (g.Playing && !free)
+        {
             for (int j = 1; j <= 4; ++j)
             {
                 var v = g.Aim * (j * .53f + .36f) + g.Player;
-                if (Abs(v.X) < Edge && Abs(v.Y) < Rail) shop.Draw(Puff, g.Catch > 0 ? Lamp : Mint, CreateScale(.07f) * CreateTranslation(At(v, .14f)));
+                if (Abs(v.X) < Edge && Abs(v.Y) < Rail)
+                {
+                    shop.Draw(Puff, g.Catch > 0 ? Lamp : Mint, CreateScale(.07f) * CreateTranslation(At(v, .14f)));
+                }
             }
+        }
+
         root = CreateRotationZ(Sin(t * 4) * .18f) * CreateRotationX(-.43f) *
             CreateTranslation(At(g.Pip, h) + new Vector3(.29f, .19f, 0) * close);
         puppet.Pip(t, skin, free);
-        if (g.Catch > 0) Part(Halo, Lamp, 0, 0, 0, .67f, .65f, .67f);
+        if (g.Catch > 0)
+        {
+            Part(Halo, Lamp, 0, 0, 0, .67f, .65f, .67f);
+        }
     }
 
     void Cast(Shift g)
@@ -257,9 +339,15 @@ sealed class Hotel
             root = CreateTranslation(At(g.Key, .085f));
             Part(Block, Ink, 0, 0, 0, 1.02f, .05f, 1.02f);
             for (int j = -1; j <= 1; j++)
+            {
                 Part(Block, Mint, .64f * j, .062f, 0, .295f, .048f, .956f);
+            }
+
             for (int s = -1; s <= 1; s += 2)
+            {
                 Part(Block, Ink, .32f * s, .134f, -.48f, .14f, .045f, .48f);
+            }
+
             float pulse = 1.27f + .13f * Sin(t * 8);
             Part(Halo, Lamp, 0, .15f, 0, pulse, .75f, pulse);
             float y = 1.22f + .2f * Sin(t * 5);
@@ -269,7 +357,11 @@ sealed class Hotel
         for (int i = 0; i < g.Targets.Length; ++i)
         {
             var a = g.Targets[i];
-            if (a.Life <= 0) continue;
+            if (a.Life <= 0)
+            {
+                continue;
+            }
+
             root = CreateTranslation(At(a.Position, .05f));
             bool boss = g.Scene is Act.Midnight or Act.Lost && g.Targets.Length == 1;
             bool bell = g.Scene is Act.Wake or Act.Letter;
@@ -287,7 +379,10 @@ sealed class Hotel
                 Part(Tin, Wine, 0, -.61f, 0, .97f, .14f, .97f);
                 Part(Tin, Coral, 0, .63f, 0, .38f, .09f, .38f);
                 for (int j = 0; j < a.Life; j++)
+                {
                     Orb(Snow, (j - .5f * (a.Life - 1)) * .35f, 1.07f + .09f * Sin(t * 4), 0, .122f);
+                }
+
                 continue;
             }
             Part(Puff, metal, 0, 0, -.1f, 1.06f, 1.08f, .66f);
@@ -298,14 +393,19 @@ sealed class Hotel
                 Part(Block, Ink, s * .32f, .2f, .56f, .23f, .072f, .063f, s * .47f);
                 Orb(Ink, s * .3f, .045f, .56f, .104f);
                 Part(Puff, Ink, s * .535f, -.91f, .04f, .23f, .27f, .24f);
-                if (boss) Part(Puff, Wine, s * .27f, -.26f, .62f, .34f, .126f, .095f, s * .25f);
+                if (boss)
+                {
+                    Part(Puff, Wine, s * .27f, -.26f, .62f, .34f, .126f, .095f, s * .25f);
+                }
             }
             if (boss)
             {
                 if (g.Locked)
                 {
                     for (int j = 0; j < 3; j++)
+                    {
                         Part(Halo, Mint, 0, 0, 0, 1.48f, 1, 1.48f, t + j * PI / 3, .45f);
+                    }
                 }
                 Part(Tin, Ink, 0, 1.13f, 0, .69f, .1f, .67f);
                 Part(Tin, Ink, 0, 1.45f, 0, .5f, .36f, .5f);
@@ -342,14 +442,22 @@ sealed class Hotel
             {
                 var (s, c) = SinCos(Tau * j / count);
                 var p = g.WaveCenter + g.Wave * new Vector2(s, c);
-                if (Abs(p.X) > Edge + .5f || Abs(p.Y) > Rail + .5f) continue;
+                if (Abs(p.X) > Edge + .5f || Abs(p.Y) > Rail + .5f)
+                {
+                    continue;
+                }
+
                 Orb(Alarm, p.X, .14f, p.Y, .166f);
             }
         }
         foreach (var b in g.Bits)
         {
             var p = b.Start + b.Velocity * b.Age - Vector3.UnitY * (11 * b.Age * b.Age);
-            if (p.Y < .05f) continue;
+            if (p.Y < .05f)
+            {
+                continue;
+            }
+
             Part(Block, paper[b.Color], p.X, p.Y, p.Z, .042f, .109f, .024f, b.Age * 14, b.Color + t * 7);
         }
     }

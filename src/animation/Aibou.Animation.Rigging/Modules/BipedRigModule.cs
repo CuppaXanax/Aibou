@@ -307,7 +307,9 @@ public sealed class BipedRigModule : IRigModule
     {
         RigHierarchy hierarchy = rig.Hierarchy;
         if (!IsValidBone(hierarchy, rootBone) || !IsValidBone(hierarchy, midBone) || !IsValidBone(hierarchy, tipBone))
+        {
             return;
+        }
 
         Transform midGlobal = hierarchy.GetBoneGlobalTransform(midBone);
         Transform tipGlobal = hierarchy.GetBoneGlobalTransform(tipBone);
@@ -363,7 +365,9 @@ public sealed class BipedRigModule : IRigModule
         for (int i = 0; i < indices.Length; i++)
         {
             if (!IsValidBone(hierarchy, indices[i]))
+            {
                 return false;
+            }
         }
 
         return true;

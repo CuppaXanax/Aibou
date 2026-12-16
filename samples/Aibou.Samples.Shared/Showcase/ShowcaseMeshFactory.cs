@@ -123,7 +123,9 @@ public static class ShowcaseMeshFactory
             verts.Add(new AibouVertex { Position = new(cx * radius, halfH, cz * radius), Normal = Vector3.UnitY, TexCoord = new(0.5f + cx * 0.5f, 0.5f + cz * 0.5f), Tangent = new(1, 0, 0, 1), Color = Vector4.One });
         }
         for (int i = 0; i < slices; i++)
+        {
             idx.AddRange([topCenter, topStart + (uint)i + 1, topStart + (uint)i]);
+        }
 
         uint botCenter = (uint)verts.Count;
         verts.Add(new AibouVertex { Position = new(0f, -halfH, 0f), Normal = -Vector3.UnitY, TexCoord = new(0.5f, 0.5f), Tangent = new(1, 0, 0, 1), Color = Vector4.One });
@@ -136,7 +138,9 @@ public static class ShowcaseMeshFactory
             verts.Add(new AibouVertex { Position = new(cx * radius, -halfH, cz * radius), Normal = -Vector3.UnitY, TexCoord = new(0.5f + cx * 0.5f, 0.5f + cz * 0.5f), Tangent = new(1, 0, 0, 1), Color = Vector4.One });
         }
         for (int i = 0; i < slices; i++)
+        {
             idx.AddRange([botCenter, botStart + (uint)i, botStart + (uint)i + 1]);
+        }
 
         return GeometryPreprocessor.BuildLodsAndMeshlets(name, [.. verts], [.. idx]);
     }

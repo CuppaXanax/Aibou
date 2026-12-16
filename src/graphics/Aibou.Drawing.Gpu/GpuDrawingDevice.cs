@@ -32,7 +32,10 @@ public sealed class GpuDrawingDevice : IDrawingDevice
             ? ShaderLanguage.Wgsl
             : ShaderLanguage.Hlsl;
         if (!DrawingShaders.TryGetArtifact(DrawingShaders.Fill, language, out GeneratedShaderArtifact? artifact))
+        {
             throw new InvalidOperationException("The generated drawing shader artifact is unavailable.");
+        }
+
         _vertexBytecode = compiler.Compile(new ShaderCompileRequest(
             "AibouDrawingFillVS", artifact!.Source, "FillVS", ShaderStage.Vertex)).Bytecode;
         _pixelBytecode = compiler.Compile(new ShaderCompileRequest(
@@ -48,9 +51,21 @@ public sealed class GpuDrawingDevice : IDrawingDevice
         catch
         {
             foreach (RhiBufferHandle buffer in _vertexBuffers)
-                if (buffer.IsValid) Device.DestroyBuffer(buffer);
+            {
+                if (buffer.IsValid)
+                {
+                    Device.DestroyBuffer(buffer);
+                }
+            }
+
             foreach (RhiBufferHandle buffer in _indexBuffers)
-                if (buffer.IsValid) Device.DestroyBuffer(buffer);
+            {
+                if (buffer.IsValid)
+                {
+                    Device.DestroyBuffer(buffer);
+                }
+            }
+
             throw;
         }
     }
@@ -83,7 +98,11 @@ public sealed class GpuDrawingDevice : IDrawingDevice
     {
         ThrowIfDisposed();
         ValidateSize(width, height);
-        if (!texture.IsValid) throw new ArgumentException("A valid texture handle is required.", nameof(texture));
+        if (!texture.IsValid)
+        {
+            throw new ArgumentException("A valid texture handle is required.", nameof(texture));
+        }
+
         return new GpuDrawingTarget(this, texture, width, height, false, format, alphaMode);
     }
 
@@ -95,10 +114,16 @@ public sealed class GpuDrawingDevice : IDrawingDevice
         ValidateSize(width, height);
         int bytesPerPixel = format == DrawingPixelFormat.A8Unorm ? 1 : 4;
         int tightStride = checked(width * bytesPerPixel);
-        if (rowStrideBytes == 0) rowStrideBytes = tightStride;
+        if (rowStrideBytes == 0)
+        {
+            rowStrideBytes = tightStride;
+        }
+
         ArgumentOutOfRangeException.ThrowIfLessThan(rowStrideBytes, tightStride);
         if (!pixels.IsEmpty && pixels.Length < checked(rowStrideBytes * height))
+        {
             throw new ArgumentException("Pixel data is shorter than the requested dimensions and row stride.", nameof(pixels));
+        }
 
         RhiTextureHandle texture = Device.CreateTexture(new RhiTextureDesc(
             (uint)width, (uint)height, ToRhiFormat(format),
@@ -108,7 +133,9 @@ public sealed class GpuDrawingDevice : IDrawingDevice
         if (!pixels.IsEmpty)
         {
             if (alphaMode == DrawingAlphaMode.Premultiplied || bytesPerPixel == 1)
+            {
                 Device.UploadTextureRegion2D(texture, pixels, 0, 0, (uint)width, (uint)height, (uint)rowStrideBytes);
+            }
             else
             {
                 byte[] premultiplied = new byte[checked(tightStride * height)];
@@ -148,7 +175,10 @@ public sealed class GpuDrawingDevice : IDrawingDevice
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(externalCommandList);
         if (externalCommandList.QueueType != RhiQueueType.Graphics)
+        {
             throw new ArgumentException("A graphics command list is required.", nameof(externalCommandList));
+        }
+
         return new GpuDrawingCanvas(this, RequireTarget(target), externalCommandList, false);
     }
 
@@ -171,7 +201,10 @@ public sealed class GpuDrawingDevice : IDrawingDevice
     internal RhiPipelineHandle GetPipeline(RhiFormat format, DrawingBlendMode mode)
     {
         var key = (format, mode);
-        if (_pipelines.TryGetValue(key, out RhiPipelineHandle cached) && cached.IsValid) return cached;
+        if (_pipelines.TryGetValue(key, out RhiPipelineHandle cached) && cached.IsValid)
+        {
+            return cached;
+        }
 
         RhiBlendDesc blend = mode switch
         {
@@ -232,12 +265,27 @@ public sealed class GpuDrawingDevice : IDrawingDevice
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
         GlyphCache.Dispose();
-        foreach (RhiPipelineHandle pipeline in _pipelines.Values) Device.DestroyPipeline(pipeline);
+        foreach (RhiPipelineHandle pipeline in _pipelines.Values)
+        {
+            Device.DestroyPipeline(pipeline);
+        }
+
         _pipelines.Clear();
-        foreach (RhiBufferHandle buffer in _vertexBuffers) Device.DestroyBuffer(buffer);
-        foreach (RhiBufferHandle buffer in _indexBuffers) Device.DestroyBuffer(buffer);
+        foreach (RhiBufferHandle buffer in _vertexBuffers)
+        {
+            Device.DestroyBuffer(buffer);
+        }
+
+        foreach (RhiBufferHandle buffer in _indexBuffers)
+        {
+            Device.DestroyBuffer(buffer);
+        }
     }
 }

@@ -17,7 +17,11 @@ internal sealed class JoltIgnoredPairSet
 
     public void SetIgnored(uint idA, uint idB, bool ignore)
     {
-        if (idA == 0 || idB == 0 || idA == idB) return;
+        if (idA == 0 || idB == 0 || idA == idB)
+        {
+            return;
+        }
+
         ulong key = PackPair(idA, idB);
         if (ignore)
         {
@@ -37,13 +41,21 @@ internal sealed class JoltIgnoredPairSet
 
     public bool IsIgnored(uint idA, uint idB)
     {
-        if (_count == 0 || idA == 0 || idB == 0) return false;
+        if (_count == 0 || idA == 0 || idB == 0)
+        {
+            return false;
+        }
+
         return _pairs.ContainsKey(PackPair(idA, idB));
     }
 
     public void RemoveAllForBody(uint bodyId)
     {
-        if (_count == 0 || bodyId == 0) return;
+        if (_count == 0 || bodyId == 0)
+        {
+            return;
+        }
+
         foreach (var kv in _pairs)
         {
             uint a = (uint)(kv.Key >> 32);

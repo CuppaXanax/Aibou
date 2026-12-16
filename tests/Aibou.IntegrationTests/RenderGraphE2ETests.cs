@@ -34,8 +34,16 @@ public sealed class RenderGraphE2ETests
     {
         var profiler = new FrameProfiler(128);
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o => { o.InitialWidth = 128; o.InitialHeight = 128; })
-            .AddRenderGraph(o => { o.Width = 128; o.Height = 128; })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = 128;
+                o.InitialHeight = 128;
+            })
+            .AddRenderGraph(o =>
+            {
+                o.Width = 128;
+                o.Height = 128;
+            })
             .AddRenderPass(_ => new SolidColor2DPass(new Color4(0.0f, 1.0f, 0.5f, 1.0f)))
             .UseFrameMiddleware(_ => new FrameProfilerMiddleware(profiler))
             .Build();

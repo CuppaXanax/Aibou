@@ -52,7 +52,10 @@ public sealed class SimulationClock
         set
         {
             if (!float.IsFinite(value) || value < 0f)
+            {
                 throw new ArgumentOutOfRangeException(nameof(value), "Time scale must be finite and non-negative.");
+            }
+
             _timeScale = value;
         }
     }
@@ -64,7 +67,10 @@ public sealed class SimulationClock
         set
         {
             if (!float.IsFinite(value) || value <= 0f || value > 1f)
+            {
                 throw new ArgumentOutOfRangeException(nameof(value), "Smoothing factor must be in (0, 1].");
+            }
+
             _smoothingFactor = value;
         }
     }
@@ -176,10 +182,15 @@ public sealed class SimulationClock
     public void BeginFrame(double rawDt, ulong frameIndex)
     {
         if (frameIndex != 0 && frameIndex == _lastBegunFrame)
+        {
             return;
+        }
 
         if (!double.IsFinite(rawDt) || rawDt < 0d)
+        {
             throw new ArgumentOutOfRangeException(nameof(rawDt), "Frame delta must be finite and non-negative.");
+        }
+
         _lastBegunFrame = frameIndex;
         FrameIndex = frameIndex;
         RawDeltaTime = rawDt;
@@ -248,7 +259,10 @@ public sealed class SimulationClock
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxSteps);
         int count = 0;
         while (count < maxSteps && TryConsumeFixedStep())
+        {
             count++;
+        }
+
         return count;
     }
 
@@ -256,7 +270,10 @@ public sealed class SimulationClock
     public void DropExcessFixedTime(float maxAccumulatorSeconds)
     {
         if (!float.IsFinite(maxAccumulatorSeconds) || maxAccumulatorSeconds < 0f)
+        {
             throw new ArgumentOutOfRangeException(nameof(maxAccumulatorSeconds));
+        }
+
         if (_fixedAccumulator > maxAccumulatorSeconds)
         {
             DroppedFixedTime += _fixedAccumulator - maxAccumulatorSeconds;
@@ -292,7 +309,10 @@ public sealed class SimulationClock
     private static float ValidatePositiveFinite(float value, string name)
     {
         if (!float.IsFinite(value) || value <= 0f)
+        {
             throw new ArgumentOutOfRangeException(name, "Value must be finite and greater than zero.");
+        }
+
         return value;
     }
 

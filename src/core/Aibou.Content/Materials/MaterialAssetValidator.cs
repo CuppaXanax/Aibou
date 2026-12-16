@@ -42,15 +42,21 @@ public static class MaterialAssetValidator
         ArgumentNullException.ThrowIfNull(dto);
 
         if (dto.Version != 1)
+        {
             throw new InvalidDataException($"Material field 'version' must be 1, but was {dto.Version}.");
+        }
 
         if (string.IsNullOrWhiteSpace(dto.Template))
+        {
             throw new InvalidDataException("Material field 'template' is required and cannot be empty.");
+        }
 
         bool templateKnown = BuiltInTemplates.Contains(dto.Template) ||
                              (additionalTemplates is not null && additionalTemplates.Contains(dto.Template));
         if (!templateKnown)
+        {
             throw new InvalidDataException($"Material field 'template' specifies unknown template '{dto.Template}'.");
+        }
 
         if (dto.Features is not null)
         {
@@ -58,28 +64,44 @@ public static class MaterialAssetValidator
             {
                 string feature = dto.Features[i];
                 if (string.IsNullOrWhiteSpace(feature) || !KnownFeatures.Contains(feature))
+                {
                     throw new InvalidDataException($"Material field 'features[{i}]' specifies unknown feature '{feature}'.");
+                }
             }
         }
 
         if (dto.Params is not null)
         {
             if (dto.Params.BaseColor is not null && dto.Params.BaseColor.Length != 4)
+            {
                 throw new InvalidDataException($"Material field 'params.baseColor' must have 4 elements, but had {dto.Params.BaseColor.Length}.");
+            }
 
             if (dto.Params.Emissive is not null && dto.Params.Emissive.Length != 3)
+            {
                 throw new InvalidDataException($"Material field 'params.emissive' must have 3 elements, but had {dto.Params.Emissive.Length}.");
+            }
 
             if (dto.Params.ShadeColor is not null && dto.Params.ShadeColor.Length != 3 && dto.Params.ShadeColor.Length != 4)
+            {
                 throw new InvalidDataException($"Material field 'params.shadeColor' must have 3 or 4 elements, but had {dto.Params.ShadeColor.Length}.");
+            }
 
             if (dto.Params.RimColor is not null && dto.Params.RimColor.Length != 3)
+            {
                 throw new InvalidDataException($"Material field 'params.rimColor' must have 3 elements, but had {dto.Params.RimColor.Length}.");
+            }
         }
         if (dto.Vectors is not null)
+        {
             foreach (var (name, value) in dto.Vectors)
+            {
                 if (value is not { Length: 4 })
+                {
                     throw new InvalidDataException($"Material field 'vectors.{name}' must have 4 elements.");
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -144,14 +166,29 @@ public static class MaterialAssetValidator
         material.SetScalar(MaterialParameterNames.RimPower, p?.RimPower ?? 3f);
         material.SetScalar(MaterialParameterNames.OutlineWidth, p?.OutlineWidth ?? 0f);
         if (dto.Custom is not null)
+        {
             foreach (var (name, value) in dto.Custom)
+            {
                 material.SetScalar(name, value);
+            }
+        }
+
         if (dto.Scalars is not null)
+        {
             foreach (var (name, value) in dto.Scalars)
+            {
                 material.SetScalar(name, value);
+            }
+        }
+
         if (dto.Vectors is not null)
+        {
             foreach (var (name, value) in dto.Vectors)
+            {
                 material.SetVector(name, new Vector4(value[0], value[1], value[2], value[3]));
+            }
+        }
+
         return material;
     }
 }

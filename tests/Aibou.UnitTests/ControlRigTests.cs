@@ -212,7 +212,9 @@ public sealed class ControlRigTests
             rig.Evaluate(1f / 60f);
             float tipY = rig.Hierarchy.GetBoneGlobalTransform(4).Position.Y;
             if (tipY > maxOvershootY)
+            {
                 maxOvershootY = tipY;
+            }
         }
 
         // Rubber-hose mid bone should curve toward +X.

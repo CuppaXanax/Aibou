@@ -1,5 +1,5 @@
-using Aibou.Physics;
 using System.Numerics;
+using Aibou.Physics;
 using static System.MathF;
 using static System.Numerics.Vector3;
 
@@ -41,25 +41,48 @@ sealed partial class Playground
 
     internal void Place(Aim hit, bool blue)
     {
-        if (!Map.Panels.Contains(hit.Body)) { Tell("FIND A FLAT PANEL"); return; }
+        if (!Map.Panels.Contains(hit.Body))
+        {
+            Tell("FIND A FLAT PANEL");
+            return;
+        }
         var n = Normalize(hit.Normal);
         var axis = Abs(n.Y) > .985f ? Cross(UnitY, Right) : UnitY;
         var up = Normalize(axis - n * Dot(n, axis));
         var center = hit.Point;
-        if (Abs(n.Y) < .1f && center.Y < 1.66f) center.Y = 1.66f;
+        if (Abs(n.Y) < .1f && center.Y < 1.66f)
+        {
+            center.Y = 1.66f;
+        }
+
         var gate = new Gate(center, n, up, hit.Body);
         for (int i = 0; i < 12; ++i)
         {
             float angle = i * MathF.Tau / 12;
             var rim = center + gate.Right * (1.15f * Cos(angle)) + up * (1.55f * Sin(angle));
             if (World.TryRaycast(rim + n * .1f, -n, .2f, filter, out var sample) &&
-                Map.Panels.Contains(sample.Body) && Dot(sample.Normal, n) > .99f) continue;
+                Map.Panels.Contains(sample.Body) && Dot(sample.Normal, n) > .99f)
+            {
+                continue;
+            }
+
             Tell("NOT ENOUGH FLAT SPACE");
             return;
         }
         if ((blue ? Orange : Blue) is { } other && Distance(center, other.Point) < 2.6f)
-        { Tell("GATES TOO CLOSE"); return; }
-        if (blue) Blue = gate; else Orange = gate;
+        {
+            Tell("GATES TOO CLOSE");
+            return;
+        }
+        if (blue)
+        {
+            Blue = gate;
+        }
+        else
+        {
+            Orange = gate;
+        }
+
         Play(blue ? Sound.Blue : Sound.Orange);
         Burst(center + n * .16f, blue ? Flash.Ice : Flash.Sun, 23);
     }
@@ -73,13 +96,21 @@ sealed partial class Playground
 
     bool WarpPlayer(Vector3 pos)
     {
-        if (warpLock > 0 || Blue == null || Orange == null) return false;
+        if (warpLock > 0 || Blue == null || Orange == null)
+        {
+            return false;
+        }
+
         return Try(Blue, Orange) || Try(Orange, Blue);
 
         bool Try(Gate source, Gate exit)
         {
             float Radius(Gate g) => .32f + .55f * Abs(g.Normal.Y);
-            if (!source.Enter(pos, motion, Radius(source) + .05f, out var offset)) return false;
+            if (!source.Enter(pos, motion, Radius(source) + .05f, out var offset))
+            {
+                return false;
+            }
+
             var q = source.To(exit);
             Vector3 aim = Transform(Forward, q);
             Pitch = Clamp(Asin(Clamp(aim.Y, -1, 1)), -1.54f, 1.54f);
@@ -101,8 +132,16 @@ sealed partial class Playground
 
     internal void Burst(Vector3 center, Flash hue, int count, bool ring = false)
     {
-        if (Sparks.Count > 300) return;
-        if (ring) Sparks.Add(new(center, Zero, .4f, hue, .1f, true));
+        if (Sparks.Count > 300)
+        {
+            return;
+        }
+
+        if (ring)
+        {
+            Sparks.Add(new(center, Zero, .4f, hue, .1f, true));
+        }
+
         for (int i = 0; i < count; i++)
         {
             var dir = new Vector3(random.NextSingle() - .5f, random.NextSingle() - .35f, random.NextSingle() - .5f);
@@ -121,13 +160,25 @@ sealed partial class Playground
         Shake = Max(Shake, .27f * Clamp(1 - Distance(Eye, center) / 32, 0, 1));
         foreach (var actor in Props)
         {
-            if (actor.Frozen) continue;
+            if (actor.Frozen)
+            {
+                continue;
+            }
+
             foreach (var part in actor.Parts)
             {
                 Vector3 delta = Position(part) - center;
                 float falloff = 1 - delta.Length() / 9;
-                if (falloff <= 0) continue;
-                if (actor.Item.Explosive && falloff > .32f) actor.Fuse = Min(.115f, actor.Fuse);
+                if (falloff <= 0)
+                {
+                    continue;
+                }
+
+                if (actor.Item.Explosive && falloff > .32f)
+                {
+                    actor.Fuse = Min(.115f, actor.Fuse);
+                }
+
                 var direction = delta / Max(.1f, delta.Length()) + UnitY * .66f;
                 World.AddImpulse(part.Body, direction * (falloff * 23 * part.Mass));
             }
@@ -140,8 +191,15 @@ sealed partial class Playground
         {
             var s = Sparks[i];
             s.Life -= Tick;
-            if (s.Life <= 0) { Sparks.RemoveAt(i); continue; }
-            if (s.Ring) s.Size += Tick * 9;
+            if (s.Life <= 0)
+            {
+                Sparks.RemoveAt(i);
+                continue;
+            }
+            if (s.Ring)
+            {
+                s.Size += Tick * 9;
+            }
             else
             {
                 s.Point += s.Velocity * Tick;
@@ -152,20 +210,41 @@ sealed partial class Playground
         for (int i = Props.Count - 1; i >= 0; i--)
         {
             var p = Props[i];
-            if ((p.Fuse -= Tick) <= 0) { Blast(p); continue; }
-            if (Position(p.Root).LengthSquared() > 180 * 180) { Remove(p); continue; }
-            foreach (var part in p.Parts) part.LastVelocity = World.GetLinearVelocity(part.Body);
+            if ((p.Fuse -= Tick) <= 0)
+            {
+                Blast(p);
+                continue;
+            }
+            if (Position(p.Root).LengthSquared() > 180 * 180)
+            {
+                Remove(p);
+                continue;
+            }
+            foreach (var part in p.Parts)
+            {
+                part.LastVelocity = World.GetLinearVelocity(part.Body);
+            }
         }
         foreach (var m in Mounts)
         {
-            if (m.Owner.Frozen || !(m.Balloon || Thrust)) continue;
+            if (m.Owner.Frozen || !(m.Balloon || Thrust))
+            {
+                continue;
+            }
+
             var axis = Transform(m.Axis, Rotation(m.On));
             var force = (m.Balloon ? UnitY * 20 : -axis * 39) * m.Owner.Mass;
             World.AddForce(m.On.Body, force);
-            if (m.Balloon) continue;
+            if (m.Balloon)
+            {
+                continue;
+            }
+
             World.AddAngularImpulse(m.On.Body, Cross(Anchor(m) - Position(m.On), force) * (Tick * .25f));
             if (Sparks.Count < 300 && random.NextSingle() < .28f)
+            {
                 Sparks.Add(new(Anchor(m) + axis * .4f, axis * 6, .18f, Flash.Fire, .16f));
+            }
         }
         if (Held is { } held)
         {
@@ -185,21 +264,43 @@ sealed partial class Playground
         World.Step(Tick);
         FinishPassages();
         foreach (var prop in Props)
-            if (prop.Frozen && prop.Parts.Any(p => World.IsAwake(p.Body))) Freeze(prop, true);
+        {
+            if (prop.Frozen && prop.Parts.Any(p => World.IsAwake(p.Body)))
+            {
+                Freeze(prop, true);
+            }
+        }
+
         impactTimer -= Tick;
         while (World.TryDequeueContactEvent(out var contact))
         {
-            if (contact.Type != ContactEventType.Added) continue;
+            if (contact.Type != ContactEventType.Added)
+            {
+                continue;
+            }
+
             Impact(contact.BodyA);
             Impact(contact.BodyB);
         }
 
         void Impact(PhysicsBodyHandle id)
         {
-            if (!targets.TryGetValue(id, out var target)) return;
+            if (!targets.TryGetValue(id, out var target))
+            {
+                return;
+            }
+
             float speed = target.Part.LastVelocity.Length();
-            if (speed > 11 && target.Prop.Item.Explosive) target.Prop.Fuse = Min(.035f, target.Prop.Fuse);
-            if (impactTimer > 0 || speed < 3 || Distance(Position(target.Part), Eye) > 32) return;
+            if (speed > 11 && target.Prop.Item.Explosive)
+            {
+                target.Prop.Fuse = Min(.035f, target.Prop.Fuse);
+            }
+
+            if (impactTimer > 0 || speed < 3 || Distance(Position(target.Part), Eye) > 32)
+            {
+                return;
+            }
+
             Play(target.Prop.Item.Impact);
             impactTimer = .085f;
         }

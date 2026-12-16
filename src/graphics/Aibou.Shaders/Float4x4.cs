@@ -104,11 +104,20 @@ public struct Float4x4 : IEquatable<Float4x4>
         {
             switch (row)
             {
-                case 0: _row0 = value; break;
-                case 1: _row1 = value; break;
-                case 2: _row2 = value; break;
-                case 3: _row3 = value; break;
-                default: throw new ArgumentOutOfRangeException(nameof(row));
+                case 0:
+                    _row0 = value;
+                    break;
+                case 1:
+                    _row1 = value;
+                    break;
+                case 2:
+                    _row2 = value;
+                    break;
+                case 3:
+                    _row3 = value;
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(row));
             }
         }
     }

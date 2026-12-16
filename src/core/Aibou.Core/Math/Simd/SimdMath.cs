@@ -46,10 +46,14 @@ public static class SimdMath
     public static void Integrate(Span<Vector3> positions, ReadOnlySpan<Vector3> velocities, float deltaTime)
     {
         if (velocities.Length != positions.Length)
+        {
             throw new ArgumentException("Span lengths must match.", nameof(velocities));
+        }
 
         if (positions.IsEmpty)
+        {
             return;
+        }
 
         Span<float> posFloats = MemoryMarshal.Cast<Vector3, float>(positions);
         ReadOnlySpan<float> velFloats = MemoryMarshal.Cast<Vector3, float>(velocities);
@@ -71,10 +75,14 @@ public static class SimdMath
         int count = posX.Length;
         if (posY.Length != count || posZ.Length != count ||
             velX.Length != count || velY.Length != count || velZ.Length != count)
+        {
             throw new ArgumentException("All SoA span lengths must match.");
+        }
 
         if (count == 0)
+        {
             return;
+        }
 
         MultiplyAdd(posX, velX, deltaTime, posX);
         MultiplyAdd(posY, velY, deltaTime, posY);
@@ -92,12 +100,19 @@ public static class SimdMath
     {
         int count = a.Length;
         if (b.Length != count)
+        {
             throw new ArgumentException("Span lengths must match.", nameof(b));
+        }
+
         if (dst.Length != count)
+        {
             throw new ArgumentException("Destination span length must match source.", nameof(dst));
+        }
 
         if (count == 0)
+        {
             return;
+        }
 
         ref float aRef = ref MemoryMarshal.GetReference(a);
         ref float bRef = ref MemoryMarshal.GetReference(b);
@@ -156,10 +171,14 @@ public static class SimdMath
     {
         int count = positions.Length;
         if (results.Length != count)
+        {
             throw new ArgumentException("Results span length must match positions.", nameof(results));
+        }
 
         if (count == 0)
+        {
             return;
+        }
 
         ref Vector3 posRef = ref MemoryMarshal.GetReference(positions);
         ref float resRef = ref MemoryMarshal.GetReference(results);
@@ -198,10 +217,14 @@ public static class SimdMath
     {
         int count = px.Length;
         if (py.Length != count || pz.Length != count || results.Length != count)
+        {
             throw new ArgumentException("All SoA span lengths must match.");
+        }
 
         if (count == 0)
+        {
             return;
+        }
 
         ref float xRef = ref MemoryMarshal.GetReference(px);
         ref float yRef = ref MemoryMarshal.GetReference(py);
@@ -268,12 +291,19 @@ public static class SimdMath
     {
         int count = a.Length;
         if (b.Length != count)
+        {
             throw new ArgumentException("Span lengths must match.", nameof(b));
+        }
+
         if (results.Length != count)
+        {
             throw new ArgumentException("Results span length must match source.", nameof(results));
+        }
 
         if (count == 0)
+        {
             return;
+        }
 
         ref Vector3 aRef = ref MemoryMarshal.GetReference(a);
         ref Vector3 bRef = ref MemoryMarshal.GetReference(b);
@@ -309,10 +339,14 @@ public static class SimdMath
         if (ay.Length != count || az.Length != count ||
             bx.Length != count || by.Length != count || bz.Length != count ||
             results.Length != count)
+        {
             throw new ArgumentException("All SoA span lengths must match.");
+        }
 
         if (count == 0)
+        {
             return;
+        }
 
         ref float axRef = ref MemoryMarshal.GetReference(ax);
         ref float ayRef = ref MemoryMarshal.GetReference(ay);
@@ -378,10 +412,14 @@ public static class SimdMath
     {
         int count = src.Length;
         if (dst.Length != count)
+        {
             throw new ArgumentException("Destination span length must match source.", nameof(dst));
+        }
 
         if (count == 0)
+        {
             return;
+        }
 
         ref Vector3 srcRef = ref MemoryMarshal.GetReference(src);
         ref Vector3 dstRef = ref MemoryMarshal.GetReference(dst);
@@ -409,10 +447,14 @@ public static class SimdMath
         int count = srcX.Length;
         if (srcY.Length != count || srcZ.Length != count ||
             dstX.Length != count || dstY.Length != count || dstZ.Length != count)
+        {
             throw new ArgumentException("All SoA span lengths must match.");
+        }
 
         if (count == 0)
+        {
             return;
+        }
 
         ref float sxRef = ref MemoryMarshal.GetReference(srcX);
         ref float syRef = ref MemoryMarshal.GetReference(srcY);
@@ -511,12 +553,19 @@ public static class SimdMath
     public static void Lerp(ReadOnlySpan<Vector3> a, ReadOnlySpan<Vector3> b, float t, Span<Vector3> dst)
     {
         if (b.Length != a.Length)
+        {
             throw new ArgumentException("Span lengths must match.", nameof(b));
+        }
+
         if (dst.Length != a.Length)
+        {
             throw new ArgumentException("Destination span length must match source.", nameof(dst));
+        }
 
         if (a.IsEmpty)
+        {
             return;
+        }
 
         Lerp(
             MemoryMarshal.Cast<Vector3, float>(a),
@@ -530,12 +579,19 @@ public static class SimdMath
     {
         int count = a.Length;
         if (b.Length != count)
+        {
             throw new ArgumentException("Span lengths must match.", nameof(b));
+        }
+
         if (dst.Length != count)
+        {
             throw new ArgumentException("Destination span length must match source.", nameof(dst));
+        }
 
         if (count == 0)
+        {
             return;
+        }
 
         ref float aRef = ref MemoryMarshal.GetReference(a);
         ref float bRef = ref MemoryMarshal.GetReference(b);
@@ -593,10 +649,14 @@ public static class SimdMath
     {
         int count = src.Length;
         if (dst.Length != count)
+        {
             throw new ArgumentException("Destination span length must match source.", nameof(dst));
+        }
 
         if (count == 0)
+        {
             return;
+        }
 
         Vector3 row1 = new(matrix.M11, matrix.M12, matrix.M13);
         Vector3 row2 = new(matrix.M21, matrix.M22, matrix.M23);
@@ -643,10 +703,14 @@ public static class SimdMath
         int count = srcX.Length;
         if (srcY.Length != count || srcZ.Length != count ||
             dstX.Length != count || dstY.Length != count || dstZ.Length != count)
+        {
             throw new ArgumentException("All SoA span lengths must match.");
+        }
 
         if (count == 0)
+        {
             return;
+        }
 
         ref float sxRef = ref MemoryMarshal.GetReference(srcX);
         ref float syRef = ref MemoryMarshal.GetReference(srcY);
@@ -763,12 +827,19 @@ public static class SimdMath
     {
         int count = a.Length;
         if (b.Length != count)
+        {
             throw new ArgumentException("Span lengths must match.", nameof(b));
+        }
+
         if (dst.Length != count)
+        {
             throw new ArgumentException("Destination span length must match source.", nameof(dst));
+        }
 
         if (count == 0)
+        {
             return;
+        }
 
         ref Quaternion aRef = ref MemoryMarshal.GetReference(a);
         ref Quaternion bRef = ref MemoryMarshal.GetReference(b);
@@ -782,7 +853,9 @@ public static class SimdMath
 
             float dot = Vector128.Dot(qa, qb);
             if (dot < 0f)
+            {
                 qb = -qb;
+            }
 
             Vector128<float> blended = qa + ((qb - qa) * vt);
             float lenSq = Vector128.Dot(blended, blended);
@@ -811,12 +884,19 @@ public static class SimdMath
     {
         int count = mins.Length;
         if (maxs.Length != count)
+        {
             throw new ArgumentException("Span lengths must match.", nameof(maxs));
+        }
+
         if (hitFlags.Length != count)
+        {
             throw new ArgumentException("Hit flags span length must match source.", nameof(hitFlags));
+        }
 
         if (count == 0)
+        {
             return;
+        }
 
         ref Vector3 minRef = ref MemoryMarshal.GetReference(mins);
         ref Vector3 maxRef = ref MemoryMarshal.GetReference(maxs);
@@ -845,14 +925,20 @@ public static class SimdMath
         Span<uint> dst)
     {
         if (bits is < 1 or > 32)
+        {
             throw new ArgumentOutOfRangeException(nameof(bits), "Bit depth must be in [1, 32].");
+        }
 
         int count = src.Length;
         if (dst.Length != count)
+        {
             throw new ArgumentException("Destination span length must match source.", nameof(dst));
+        }
 
         if (count == 0)
+        {
             return;
+        }
 
         uint maxQuant = bits == 32 ? uint.MaxValue : (1u << bits) - 1u;
         float range = max - min;
@@ -954,14 +1040,20 @@ public static class SimdMath
         Span<float> dst)
     {
         if (bits is < 1 or > 32)
+        {
             throw new ArgumentOutOfRangeException(nameof(bits), "Bit depth must be in [1, 32].");
+        }
 
         int count = src.Length;
         if (dst.Length != count)
+        {
             throw new ArgumentException("Destination span length must match source.", nameof(dst));
+        }
 
         if (count == 0)
+        {
             return;
+        }
 
         uint maxQuant = bits == 32 ? uint.MaxValue : (1u << bits) - 1u;
         float invScale = (max - min) / maxQuant;
@@ -1087,7 +1179,9 @@ public static class SimdMath
     {
         int count = px.Length;
         if (py.Length != count || pz.Length != count)
+        {
             throw new ArgumentException("All SoA span lengths must match.");
+        }
 
         if (count == 0)
         {
@@ -1171,9 +1265,14 @@ public static class SimdMath
         {
             float v = Unsafe.Add(ref ptr, i);
             if (v < sMin)
+            {
                 sMin = v;
+            }
+
             if (v > sMax)
+            {
                 sMax = v;
+            }
         }
 
         minVal = sMin;

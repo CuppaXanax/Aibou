@@ -44,13 +44,21 @@ internal sealed class CustomPostProcessPass(RendererOptions options, RenderScene
     public void Setup(RenderGraphBuilder builder)
     {
         _activeCount = CountActiveMaterials(scene.PostProcessMaterials, stage);
-        if (_activeCount == 0) return;
+        if (_activeCount == 0)
+        {
+            return;
+        }
+
         _depthSource = builder.FindTexture("SceneDepthCopy");
 
         if (stage == PostProcessStage.BeforeTemporal)
         {
             _source = builder.FindTexture("SsrColor");
-            if (!_source.IsValid) _source = builder.FindTexture("HdrColor");
+            if (!_source.IsValid)
+            {
+                _source = builder.FindTexture("HdrColor");
+            }
+
             _format = RhiFormat.R16G16B16A16_Float;
         }
         else if (stage == PostProcessStage.BeforeTonemapping)
@@ -79,17 +87,27 @@ internal sealed class CustomPostProcessPass(RendererOptions options, RenderScene
             _ => "CustomPostAfterTonemapping"
         };
         if (stage != PostProcessStage.AfterTonemapping)
+        {
             _target = builder.DeclareTransientTexture(targetName, CreateTargetDesc(targetName));
+        }
+
         _scratch = builder.DeclareTransientTexture(_scratchName, CreateTargetDesc(_scratchName));
         builder.UseTexture(_source, RhiResourceState.ShaderResource);
-        if (_depthSource.IsValid) builder.UseTexture(_depthSource, RhiResourceState.ShaderResource);
+        if (_depthSource.IsValid)
+        {
+            builder.UseTexture(_depthSource, RhiResourceState.ShaderResource);
+        }
+
         builder.UseTexture(_target, RhiResourceState.RenderTarget);
         builder.UseTexture(_scratch, RhiResourceState.RenderTarget);
     }
 
     public void Execute(RenderGraphContext ctx)
     {
-        if (_activeCount == 0) return;
+        if (_activeCount == 0)
+        {
+            return;
+        }
 
         RhiTextureHandle source = ctx.GetTexture(_source);
         RhiTextureHandle output = ctx.GetTexture(_target);
@@ -100,7 +118,11 @@ internal sealed class CustomPostProcessPass(RendererOptions options, RenderScene
         for (int i = 0; i < scene.PostProcessMaterials.Count; i++)
         {
             PostProcessMaterialEntry entry = scene.PostProcessMaterials[i];
-            if (!IsActive(entry, stage)) continue;
+            if (!IsActive(entry, stage))
+            {
+                continue;
+            }
+
             ShaderGraph graph = entry.Material.Template.Shader.Graph!;
             ShaderGraphCompilation compilation = entry.Material.Template.Shader.GraphCompilation!;
 
@@ -111,24 +133,46 @@ internal sealed class CustomPostProcessPass(RendererOptions options, RenderScene
             bool targetIsShaderResource = outputIsTarget ? outputIsShaderResource : scratchIsShaderResource;
             DrawFullscreen(ctx, entry.Material, entry.Weight, source, target, pipeline, targetIsShaderResource);
             source = target;
-            if (outputIsTarget) outputIsShaderResource = true;
-            else scratchIsShaderResource = true;
+            if (outputIsTarget)
+            {
+                outputIsShaderResource = true;
+            }
+            else
+            {
+                scratchIsShaderResource = true;
+            }
+
             ordinal++;
         }
 
         if (outputIsShaderResource)
+        {
             Transition(ctx.CommandList, output, RhiResourceState.ShaderResource, RhiResourceState.RenderTarget);
+        }
+
         if (scratchIsShaderResource)
+        {
             Transition(ctx.CommandList, scratch, RhiResourceState.ShaderResource, RhiResourceState.RenderTarget);
+        }
     }
 
     public void Initialize(RendererSubsystem renderer, string? customPostHlsl = null) => _device = renderer.RhiDevice;
 
     public void Dispose()
     {
-        if (_device is not { } device) return;
+        if (_device is not { } device)
+        {
+            return;
+        }
+
         foreach (RhiPipelineHandle pipeline in _pipelines.Values)
-            if (pipeline.IsValid) device.DestroyPipeline(pipeline);
+        {
+            if (pipeline.IsValid)
+            {
+                device.DestroyPipeline(pipeline);
+            }
+        }
+
         _pipelines.Clear();
         _device = null;
     }
@@ -141,13 +185,20 @@ internal sealed class CustomPostProcessPass(RendererOptions options, RenderScene
         ShaderGraphCompilation compilation, RhiFormat format)
     {
         var key = (shaderId, graph.ContentHash, format);
-        if (_pipelines.TryGetValue(key, out RhiPipelineHandle existing)) return existing;
+        if (_pipelines.TryGetValue(key, out RhiPipelineHandle existing))
+        {
+            return existing;
+        }
 
         var oldKey = default((ushort ShaderId, ulong GraphContentHash, RhiFormat Format));
         bool hasOldPipeline = false;
         foreach (var candidate in _pipelines.Keys)
         {
-            if (candidate.ShaderId != shaderId || candidate.Format != format) continue;
+            if (candidate.ShaderId != shaderId || candidate.Format != format)
+            {
+                continue;
+            }
+
             oldKey = candidate;
             hasOldPipeline = true;
             break;
@@ -156,7 +207,10 @@ internal sealed class CustomPostProcessPass(RendererOptions options, RenderScene
         {
             RhiPipelineHandle replaced = _pipelines[oldKey];
             _pipelines.Remove(oldKey);
-            if (replaced.IsValid) _device?.DestroyPipeline(replaced);
+            if (replaced.IsValid)
+            {
+                _device?.DestroyPipeline(replaced);
+            }
         }
 
         IShaderCompiler compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required for post-process graph materials.");
@@ -191,7 +245,10 @@ internal sealed class CustomPostProcessPass(RendererOptions options, RenderScene
     {
         var commandList = ctx.CommandList;
         if (targetIsShaderResource)
+        {
             Transition(commandList, target, RhiResourceState.ShaderResource, RhiResourceState.RenderTarget);
+        }
+
         _targetScratch[0] = target;
         commandList.SetRenderTargets(_targetScratch);
         commandList.SetViewport(new RhiViewport(0, 0, options.PostWidth, options.PostHeight));
@@ -215,7 +272,11 @@ internal sealed class CustomPostProcessPass(RendererOptions options, RenderScene
     private static void Transition(IRhiCommandList commandList, RhiTextureHandle texture,
         RhiResourceState before, RhiResourceState after)
     {
-        if (before == after) return;
+        if (before == after)
+        {
+            return;
+        }
+
         Span<RhiResourceBarrier> barriers = stackalloc RhiResourceBarrier[1];
         barriers[0] = RhiResourceBarrier.Transition(texture, before, after);
         commandList.ResourceBarrier(barriers);
@@ -225,7 +286,13 @@ internal sealed class CustomPostProcessPass(RendererOptions options, RenderScene
     {
         int count = 0;
         for (int i = 0; i < entries.Count; i++)
-            if (IsActive(entries[i], stage)) count++;
+        {
+            if (IsActive(entries[i], stage))
+            {
+                count++;
+            }
+        }
+
         return count;
     }
 
@@ -233,7 +300,10 @@ internal sealed class CustomPostProcessPass(RendererOptions options, RenderScene
     {
         if (!entry.Enabled || !(entry.Weight > 0f) || entry.Stage != stage ||
             entry.Material.Template.Domain != MaterialDomain.PostProcess)
+        {
             return false;
+        }
+
         ShaderAsset shader = entry.Material.Template.Shader;
         return shader.Graph is { Domain: MaterialDomain.PostProcess } && shader.GraphCompilation is not null;
     }

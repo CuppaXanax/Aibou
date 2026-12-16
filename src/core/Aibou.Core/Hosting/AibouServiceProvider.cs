@@ -25,10 +25,17 @@ internal sealed class AibouServiceProvider(
     public IReadOnlyList<T> GetServices<T>() where T : class
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!factories.TryGetValue(typeof(T), out var registrations)) return [];
+        if (!factories.TryGetValue(typeof(T), out var registrations))
+        {
+            return [];
+        }
+
         var result = new T[registrations.Count];
         for (int i = 0; i < result.Length; i++)
+        {
             result[i] = (T)Resolve(registrations[i], typeof(T));
+        }
+
         return result;
     }
 
@@ -37,16 +44,26 @@ internal sealed class AibouServiceProvider(
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (_instances.TryGetValue(factory, out object? cached)) return cached;
+            if (_instances.TryGetValue(factory, out object? cached))
+            {
+                return cached;
+            }
+
             if (_path.Contains(factory, ReferenceEqualityComparer.Instance))
+            {
                 throw new InvalidOperationException($"Cyclic service dependency: {string.Join(" -> ", _types.Append(serviceType).Select(t => t.FullName))}.");
+            }
+
             _path.Add(factory);
             _types.Add(serviceType);
             try
             {
                 object value = factory(this) ?? throw new InvalidOperationException($"Null result for '{serviceType}'.");
                 if (value is IDisposable or IAsyncDisposable && !borrowed.Contains(value) && _tracked.Add(value))
+                {
                     _owned.Add(value);
+                }
+
                 _instances.Add(factory, value);
                 return value;
             }
@@ -66,7 +83,11 @@ internal sealed class AibouServiceProvider(
     {
         lock (_gate)
         {
-            if (_disposed) return;
+            if (_disposed)
+            {
+                return;
+            }
+
             _disposed = true;
         }
         List<Exception>? failures = null;
@@ -76,15 +97,22 @@ internal sealed class AibouServiceProvider(
             try
             {
                 if (value is IAsyncDisposable asyncDisposable && (asynchronous || value is not IDisposable))
+                {
                     await asyncDisposable.DisposeAsync().ConfigureAwait(false);
+                }
                 else
+                {
                     ((IDisposable)value).Dispose();
+                }
             }
             catch (Exception ex) { (failures ??= []).Add(ex); }
         }
         _owned.Clear();
         _instances.Clear();
         _tracked.Clear();
-        if (failures is not null) throw new AggregateException(failures);
+        if (failures is not null)
+        {
+            throw new AggregateException(failures);
+        }
     }
 }

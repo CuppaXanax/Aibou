@@ -46,26 +46,36 @@ public sealed class PmxAssetImporter : IAssetImporter
         ms.Position = 0;
 
         if (ms.Length < 17)
+        {
             throw new InvalidDataException($"Asset '{uri}' is too small to be a valid PMX file.");
+        }
 
         using var reader = new BinaryReader(ms, Encoding.UTF8, leaveOpen: true);
 
         // 1. Header & Globals
         uint magic = reader.ReadUInt32();
         if (magic != PmxMagic)
+        {
             throw new InvalidDataException($"Asset '{uri}' does not start with PMX magic header.");
+        }
 
         float version = reader.ReadSingle();
         if (MathF.Abs(version - 2.0f) > 0.01f && MathF.Abs(version - 2.1f) > 0.01f)
+        {
             throw new InvalidDataException($"Unsupported PMX version {version:F1} in asset '{uri}'. Only PMX 2.0 and 2.1 are supported.");
+        }
 
         byte globalsCount = reader.ReadByte();
         if (globalsCount < 8)
+        {
             throw new InvalidDataException($"PMX asset '{uri}' declares {globalsCount} global bytes; at least 8 are required.");
+        }
 
         byte[] globalBytes = reader.ReadBytes(globalsCount);
         if (globalBytes.Length < globalsCount)
+        {
             throw new EndOfStreamException($"Unexpected end of stream while reading PMX globals in '{uri}'.");
+        }
 
         var globals = new PmxGlobals(
             Encoding: globalBytes[0],
@@ -133,9 +143,14 @@ public sealed class PmxAssetImporter : IAssetImporter
     private static void ValidateGlobals(PmxGlobals globals, string? uri)
     {
         if (globals.Encoding is not (0 or 1))
+        {
             throw new InvalidDataException($"Invalid PMX text encoding {globals.Encoding} in '{uri}'.");
+        }
+
         if (globals.AdditionalVec4Count > 4)
+        {
             throw new InvalidDataException($"Invalid PMX additional Vec4 count {globals.AdditionalVec4Count} in '{uri}'.");
+        }
 
         ValidateIndexSize(globals.VertexIndexSize, "vertex", uri);
         ValidateIndexSize(globals.TextureIndexSize, "texture", uri);
@@ -148,18 +163,24 @@ public sealed class PmxAssetImporter : IAssetImporter
     private static void ValidateIndexSize(byte size, string kind, string? uri)
     {
         if (size is not (1 or 2 or 4))
+        {
             throw new InvalidDataException($"Invalid PMX {kind} index size {size} in '{uri}'.");
+        }
     }
 
     private static string ReadPmxString(BinaryReader reader, byte encoding)
     {
         int byteLength = reader.ReadInt32();
         if (byteLength <= 0)
+        {
             return string.Empty;
+        }
 
         byte[] bytes = reader.ReadBytes(byteLength);
         if (bytes.Length < byteLength)
+        {
             throw new EndOfStreamException("Unexpected end of stream while reading PMX string.");
+        }
 
         return encoding == 0
             ? Encoding.Unicode.GetString(bytes)
@@ -204,7 +225,9 @@ public sealed class PmxAssetImporter : IAssetImporter
     {
         int vertexCount = reader.ReadInt32();
         if (vertexCount < 0)
+        {
             throw new InvalidDataException($"Invalid PMX vertex count {vertexCount}.");
+        }
 
         var vertices = new AibouVertex[vertexCount];
         for (int i = 0; i < vertexCount; i++)
@@ -218,7 +241,9 @@ public sealed class PmxAssetImporter : IAssetImporter
             {
                 Vector4 extra = ReadVector4(reader);
                 if (a == 0)
+                {
                     uv1 = new Vector2(extra.X, extra.Y);
+                }
             }
 
             byte weightType = reader.ReadByte();
@@ -231,47 +256,47 @@ public sealed class PmxAssetImporter : IAssetImporter
             switch (weightType)
             {
                 case 0: // BDEF1
-                {
-                    int idx0 = ReadSignedIndex(reader, globals.BoneIndexSize);
-                    b0 = idx0 >= 0 ? (uint)idx0 : 0u;
-                    weights = new Vector4(1f, 0f, 0f, 0f);
-                    break;
-                }
+                    {
+                        int idx0 = ReadSignedIndex(reader, globals.BoneIndexSize);
+                        b0 = idx0 >= 0 ? (uint)idx0 : 0u;
+                        weights = new Vector4(1f, 0f, 0f, 0f);
+                        break;
+                    }
                 case 1: // BDEF2
-                {
-                    int idx0 = ReadSignedIndex(reader, globals.BoneIndexSize);
-                    int idx1 = ReadSignedIndex(reader, globals.BoneIndexSize);
-                    float w0 = reader.ReadSingle();
-                    float w1 = 1f - w0;
-                    NormalizeTwoBoneWeights(idx0, idx1, w0, w1, out b0, out b1, out weights);
-                    break;
-                }
+                    {
+                        int idx0 = ReadSignedIndex(reader, globals.BoneIndexSize);
+                        int idx1 = ReadSignedIndex(reader, globals.BoneIndexSize);
+                        float w0 = reader.ReadSingle();
+                        float w1 = 1f - w0;
+                        NormalizeTwoBoneWeights(idx0, idx1, w0, w1, out b0, out b1, out weights);
+                        break;
+                    }
                 case 2: // BDEF4
                 case 4: // QDEF (PMX 2.1)
-                {
-                    int idx0 = ReadSignedIndex(reader, globals.BoneIndexSize);
-                    int idx1 = ReadSignedIndex(reader, globals.BoneIndexSize);
-                    int idx2 = ReadSignedIndex(reader, globals.BoneIndexSize);
-                    int idx3 = ReadSignedIndex(reader, globals.BoneIndexSize);
-                    float w0 = reader.ReadSingle();
-                    float w1 = reader.ReadSingle();
-                    float w2 = reader.ReadSingle();
-                    float w3 = reader.ReadSingle();
-                    NormalizeFourBoneWeights(idx0, idx1, idx2, idx3, w0, w1, w2, w3,
-                        out b0, out b1, out b2, out b3, out weights);
-                    break;
-                }
+                    {
+                        int idx0 = ReadSignedIndex(reader, globals.BoneIndexSize);
+                        int idx1 = ReadSignedIndex(reader, globals.BoneIndexSize);
+                        int idx2 = ReadSignedIndex(reader, globals.BoneIndexSize);
+                        int idx3 = ReadSignedIndex(reader, globals.BoneIndexSize);
+                        float w0 = reader.ReadSingle();
+                        float w1 = reader.ReadSingle();
+                        float w2 = reader.ReadSingle();
+                        float w3 = reader.ReadSingle();
+                        NormalizeFourBoneWeights(idx0, idx1, idx2, idx3, w0, w1, w2, w3,
+                            out b0, out b1, out b2, out b3, out weights);
+                        break;
+                    }
                 case 3: // SDEF -> converted to normalized 2-bone LBS weights
-                {
-                    int idx0 = ReadSignedIndex(reader, globals.BoneIndexSize);
-                    int idx1 = ReadSignedIndex(reader, globals.BoneIndexSize);
-                    float w0 = reader.ReadSingle();
-                    _ = ReadVector3(reader); // C
-                    _ = ReadVector3(reader); // R0
-                    _ = ReadVector3(reader); // R1
-                    NormalizeTwoBoneWeights(idx0, idx1, w0, 1f - w0, out b0, out b1, out weights);
-                    break;
-                }
+                    {
+                        int idx0 = ReadSignedIndex(reader, globals.BoneIndexSize);
+                        int idx1 = ReadSignedIndex(reader, globals.BoneIndexSize);
+                        float w0 = reader.ReadSingle();
+                        _ = ReadVector3(reader); // C
+                        _ = ReadVector3(reader); // R0
+                        _ = ReadVector3(reader); // R1
+                        NormalizeTwoBoneWeights(idx0, idx1, w0, 1f - w0, out b0, out b1, out weights);
+                        break;
+                    }
                 default:
                     throw new InvalidDataException($"Unsupported PMX vertex weight deform type {weightType}.");
             }
@@ -301,8 +326,16 @@ public sealed class PmxAssetImporter : IAssetImporter
         int idx0, int idx1, float w0, float w1,
         out uint b0, out uint b1, out Vector4 weights)
     {
-        if (idx0 < 0) { idx0 = 0; w0 = 0f; }
-        if (idx1 < 0) { idx1 = 0; w1 = 0f; }
+        if (idx0 < 0)
+        {
+            idx0 = 0;
+            w0 = 0f;
+        }
+        if (idx1 < 0)
+        {
+            idx1 = 0;
+            w1 = 0f;
+        }
         w0 = MathF.Max(0f, w0);
         w1 = MathF.Max(0f, w1);
 
@@ -321,10 +354,26 @@ public sealed class PmxAssetImporter : IAssetImporter
         out uint b0, out uint b1, out uint b2, out uint b3,
         out Vector4 weights)
     {
-        if (idx0 < 0) { idx0 = 0; w0 = 0f; }
-        if (idx1 < 0) { idx1 = 0; w1 = 0f; }
-        if (idx2 < 0) { idx2 = 0; w2 = 0f; }
-        if (idx3 < 0) { idx3 = 0; w3 = 0f; }
+        if (idx0 < 0)
+        {
+            idx0 = 0;
+            w0 = 0f;
+        }
+        if (idx1 < 0)
+        {
+            idx1 = 0;
+            w1 = 0f;
+        }
+        if (idx2 < 0)
+        {
+            idx2 = 0;
+            w2 = 0f;
+        }
+        if (idx3 < 0)
+        {
+            idx3 = 0;
+            w3 = 0f;
+        }
 
         w0 = MathF.Max(0f, w0);
         w1 = MathF.Max(0f, w1);
@@ -346,11 +395,15 @@ public sealed class PmxAssetImporter : IAssetImporter
     {
         int indexCount = reader.ReadInt32();
         if (indexCount < 0)
+        {
             throw new InvalidDataException($"Invalid PMX surface index count {indexCount}.");
+        }
 
         var indices = new uint[indexCount];
         for (int i = 0; i < indexCount; i++)
+        {
             indices[i] = ReadUnsignedIndex(reader, globals.VertexIndexSize);
+        }
 
         return indices;
     }
@@ -359,11 +412,15 @@ public sealed class PmxAssetImporter : IAssetImporter
     {
         int textureCount = reader.ReadInt32();
         if (textureCount < 0)
+        {
             throw new InvalidDataException($"Invalid PMX texture count {textureCount}.");
+        }
 
         var paths = new string[textureCount];
         for (int i = 0; i < textureCount; i++)
+        {
             paths[i] = ReadPmxString(reader, globals.Encoding);
+        }
 
         return paths;
     }
@@ -373,29 +430,39 @@ public sealed class PmxAssetImporter : IAssetImporter
     {
         var pmxToPkg = new Dictionary<int, int>();
         if (texturePaths.Length == 0 || string.IsNullOrWhiteSpace(uri) || uri.Contains("://", StringComparison.Ordinal))
+        {
             return pmxToPkg;
+        }
 
         string? baseDir = Path.GetDirectoryName(uri);
         if (string.IsNullOrEmpty(baseDir) || !Directory.Exists(baseDir))
+        {
             return pmxToPkg;
+        }
 
         for (int i = 0; i < texturePaths.Length; i++)
         {
             string rawPath = texturePaths[i];
             if (string.IsNullOrWhiteSpace(rawPath))
+            {
                 continue;
+            }
 
             string ext = Path.GetExtension(rawPath);
             if (string.Equals(ext, ".spa", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(ext, ".sph", StringComparison.OrdinalIgnoreCase))
+            {
                 continue;
+            }
 
             string normalized = rawPath
                 .Replace('\\', Path.DirectorySeparatorChar)
                 .Replace('/', Path.DirectorySeparatorChar);
             string fullPath = Path.Combine(baseDir, normalized);
             if (!File.Exists(fullPath))
+            {
                 continue;
+            }
 
             try
             {
@@ -424,7 +491,9 @@ public sealed class PmxAssetImporter : IAssetImporter
     {
         int materialCount = reader.ReadInt32();
         if (materialCount < 0)
+        {
             throw new InvalidDataException($"Invalid PMX material count {materialCount}.");
+        }
 
         var materials = new PmxMaterialData[materialCount];
         for (int i = 0; i < materialCount; i++)
@@ -471,7 +540,9 @@ public sealed class PmxAssetImporter : IAssetImporter
     {
         int boneCount = reader.ReadInt32();
         if (boneCount < 0)
+        {
             throw new InvalidDataException($"Invalid PMX bone count {boneCount}.");
+        }
 
         var bones = new PmxBoneData[boneCount];
         for (int i = 0; i < boneCount; i++)
@@ -485,9 +556,13 @@ public sealed class PmxAssetImporter : IAssetImporter
 
             // Tail position: bone index (0x0001) or Vector3 offset
             if ((flags & 0x0001) != 0)
+            {
                 _ = ReadSignedIndex(reader, globals.BoneIndexSize);
+            }
             else
+            {
                 _ = ReadVector3(reader);
+            }
 
             // Inherit rotation (0x0100) or inherit translation (0x0200)
             if ((flags & (0x0100 | 0x0200)) != 0)
@@ -498,7 +573,9 @@ public sealed class PmxAssetImporter : IAssetImporter
 
             // Fixed axis (0x0400)
             if ((flags & 0x0400) != 0)
+            {
                 _ = ReadVector3(reader);
+            }
 
             // Local coordinate axes (0x0800)
             if ((flags & 0x0800) != 0)
@@ -509,7 +586,9 @@ public sealed class PmxAssetImporter : IAssetImporter
 
             // External parent deform (0x2000)
             if ((flags & 0x2000) != 0)
+            {
                 _ = reader.ReadInt32();
+            }
 
             // IK (0x0020)
             if ((flags & 0x0020) != 0)
@@ -564,7 +643,9 @@ public sealed class PmxAssetImporter : IAssetImporter
             }
 
             if (current >= 0 && states[current] == 1)
+            {
                 throw new InvalidDataException("PMX skeleton contains a cycle in its bone hierarchy.");
+            }
 
             while (path.Count > 0)
             {
@@ -596,7 +677,9 @@ public sealed class PmxAssetImporter : IAssetImporter
                 string.Equals(bone.NameLocal, "head", StringComparison.OrdinalIgnoreCase);
 
             if (isHead && headBoneIndex < 0)
+            {
                 headBoneIndex = newIdx;
+            }
 
             string jointName = !string.IsNullOrWhiteSpace(bone.NameEnglish)
                 ? bone.NameEnglish
@@ -639,7 +722,9 @@ public sealed class PmxAssetImporter : IAssetImporter
     {
         int morphCount = reader.ReadInt32();
         if (morphCount < 0)
+        {
             throw new InvalidDataException($"Invalid PMX morph count {morphCount}.");
+        }
 
         var vertexMorphs = new List<PmxVertexMorph>();
         for (int m = 0; m < morphCount; m++)
@@ -650,89 +735,91 @@ public sealed class PmxAssetImporter : IAssetImporter
             byte morphType = reader.ReadByte();
             int offsetCount = reader.ReadInt32();
             if (offsetCount < 0)
+            {
                 throw new InvalidDataException($"Invalid PMX morph offset count {offsetCount}.");
+            }
 
             switch (morphType)
             {
                 case 0: // Group
                 case 9: // Flip (PMX 2.1)
-                {
-                    for (int o = 0; o < offsetCount; o++)
                     {
-                        _ = ReadSignedIndex(reader, globals.MorphIndexSize);
-                        _ = reader.ReadSingle();
+                        for (int o = 0; o < offsetCount; o++)
+                        {
+                            _ = ReadSignedIndex(reader, globals.MorphIndexSize);
+                            _ = reader.ReadSingle();
+                        }
+                        break;
                     }
-                    break;
-                }
                 case 1: // Vertex
-                {
-                    var offsets = new PmxVertexMorphOffset[offsetCount];
-                    for (int o = 0; o < offsetCount; o++)
                     {
-                        uint vertexIndex = ReadUnsignedIndex(reader, globals.VertexIndexSize);
-                        Vector3 delta = ConvertPmxPosition(ReadVector3(reader));
-                        offsets[o] = new PmxVertexMorphOffset(vertexIndex, delta);
+                        var offsets = new PmxVertexMorphOffset[offsetCount];
+                        for (int o = 0; o < offsetCount; o++)
+                        {
+                            uint vertexIndex = ReadUnsignedIndex(reader, globals.VertexIndexSize);
+                            Vector3 delta = ConvertPmxPosition(ReadVector3(reader));
+                            offsets[o] = new PmxVertexMorphOffset(vertexIndex, delta);
+                        }
+                        string morphName = !string.IsNullOrWhiteSpace(nameEnglish)
+                            ? nameEnglish
+                            : !string.IsNullOrWhiteSpace(nameLocal)
+                                ? nameLocal
+                                : $"Morph_{m}";
+                        vertexMorphs.Add(new PmxVertexMorph(morphName, offsets));
+                        break;
                     }
-                    string morphName = !string.IsNullOrWhiteSpace(nameEnglish)
-                        ? nameEnglish
-                        : !string.IsNullOrWhiteSpace(nameLocal)
-                            ? nameLocal
-                            : $"Morph_{m}";
-                    vertexMorphs.Add(new PmxVertexMorph(morphName, offsets));
-                    break;
-                }
                 case 2: // Bone
-                {
-                    for (int o = 0; o < offsetCount; o++)
                     {
-                        _ = ReadSignedIndex(reader, globals.BoneIndexSize);
-                        _ = ReadVector3(reader); // translation
-                        _ = ReadVector4(reader); // rotation quaternion
+                        for (int o = 0; o < offsetCount; o++)
+                        {
+                            _ = ReadSignedIndex(reader, globals.BoneIndexSize);
+                            _ = ReadVector3(reader); // translation
+                            _ = ReadVector4(reader); // rotation quaternion
+                        }
+                        break;
                     }
-                    break;
-                }
                 case 3: // UV
                 case 4: // Additional UV1
                 case 5: // Additional UV2
                 case 6: // Additional UV3
                 case 7: // Additional UV4
-                {
-                    for (int o = 0; o < offsetCount; o++)
                     {
-                        _ = ReadUnsignedIndex(reader, globals.VertexIndexSize);
-                        _ = ReadVector4(reader);
+                        for (int o = 0; o < offsetCount; o++)
+                        {
+                            _ = ReadUnsignedIndex(reader, globals.VertexIndexSize);
+                            _ = ReadVector4(reader);
+                        }
+                        break;
                     }
-                    break;
-                }
                 case 8: // Material
-                {
-                    for (int o = 0; o < offsetCount; o++)
                     {
-                        _ = ReadSignedIndex(reader, globals.MaterialIndexSize);
-                        _ = reader.ReadByte(); // op (0=mul, 1=add)
-                        _ = ReadVector4(reader); // diffuse
-                        _ = ReadVector3(reader); // specular
-                        _ = reader.ReadSingle(); // specularPower
-                        _ = ReadVector3(reader); // ambient
-                        _ = ReadVector4(reader); // edgeColor
-                        _ = reader.ReadSingle(); // edgeSize
-                        _ = ReadVector4(reader); // texture tint
-                        _ = ReadVector4(reader); // environment tint
-                        _ = ReadVector4(reader); // toon tint
+                        for (int o = 0; o < offsetCount; o++)
+                        {
+                            _ = ReadSignedIndex(reader, globals.MaterialIndexSize);
+                            _ = reader.ReadByte(); // op (0=mul, 1=add)
+                            _ = ReadVector4(reader); // diffuse
+                            _ = ReadVector3(reader); // specular
+                            _ = reader.ReadSingle(); // specularPower
+                            _ = ReadVector3(reader); // ambient
+                            _ = ReadVector4(reader); // edgeColor
+                            _ = reader.ReadSingle(); // edgeSize
+                            _ = ReadVector4(reader); // texture tint
+                            _ = ReadVector4(reader); // environment tint
+                            _ = ReadVector4(reader); // toon tint
+                        }
+                        break;
                     }
-                    break;
-                }
                 case 10: // Impulse (PMX 2.1)
-                {
-                    for (int o = 0; o < offsetCount; o++)
                     {
-                        _ = ReadSignedIndex(reader, globals.RigidBodyIndexSize);
-                        _ = reader.ReadByte(); // local flag
-                        _ = ReadVector3(reader); // velocity
-                        _ = ReadVector3(reader); // torque
+                        for (int o = 0; o < offsetCount; o++)
+                        {
+                            _ = ReadSignedIndex(reader, globals.RigidBodyIndexSize);
+                            _ = reader.ReadByte(); // local flag
+                            _ = ReadVector3(reader); // velocity
+                            _ = ReadVector3(reader); // torque
+                        }
+                        break;
                     }
-                    break;
-                }
                 default:
                     throw new InvalidDataException($"Unsupported PMX morph type {morphType}.");
             }
@@ -804,9 +891,14 @@ public sealed class PmxAssetImporter : IAssetImporter
 
             var matTextures = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             if (mat.TextureIndex >= 0 && pmxTexToPkgTex.TryGetValue(mat.TextureIndex, out int baseTexIdx))
+            {
                 matTextures[MaterialParameterNames.BaseColor] = baseTexIdx;
+            }
+
             if (mat.ToonReference == 0 && mat.ToonTextureIndex >= 0 && pmxTexToPkgTex.TryGetValue(mat.ToonTextureIndex, out int rampTexIdx))
+            {
                 matTextures[MaterialParameterNames.Ramp] = rampTexIdx;
+            }
 
             pkg.Materials.Add(aibouMat);
             pkg.MaterialTextureIndices.Add(matTextures);
@@ -915,7 +1007,9 @@ public sealed class PmxAssetImporter : IAssetImporter
         List<AibouVertex> localVertices)
     {
         if (globalToLocal.TryGetValue(globalIdx, out uint existing))
+        {
             return existing;
+        }
 
         uint localIdx = (uint)localVertices.Count;
         globalToLocal[globalIdx] = localIdx;
@@ -953,7 +1047,9 @@ public sealed class PmxAssetImporter : IAssetImporter
 
             float denom = du1 * dv2 - du2 * dv1;
             if (MathF.Abs(denom) < 1e-8f)
+            {
                 continue;
+            }
 
             float r = 1f / denom;
             Vector3 sDir = (e1 * dv2 - e2 * dv1) * r;

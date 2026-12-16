@@ -139,21 +139,47 @@ internal sealed class GpuSkinCache : IDisposable
         for (int i = 0; i < instances.Length; i++)
         {
             ref readonly var inst = ref instances[i];
-            if (!inst.Active || !inst.Deformation.IsValid) continue;
-            if (_entryCount >= MaxEntriesPerFrame) break;
-            if (FindEntry(inst.Deformation.Value, inst.Mesh.Id) >= 0) continue;
-            if (!content.TryGetMesh(inst.Mesh, out AibouMesh? mesh) || mesh is null) continue;
-            if (!deformationProvider.TryGetDeformation(inst.Deformation, out DeformationFrameData defData)) continue;
+            if (!inst.Active || !inst.Deformation.IsValid)
+            {
+                continue;
+            }
+
+            if (_entryCount >= MaxEntriesPerFrame)
+            {
+                break;
+            }
+
+            if (FindEntry(inst.Deformation.Value, inst.Mesh.Id) >= 0)
+            {
+                continue;
+            }
+
+            if (!content.TryGetMesh(inst.Mesh, out AibouMesh? mesh) || mesh is null)
+            {
+                continue;
+            }
+
+            if (!deformationProvider.TryGetDeformation(inst.Deformation, out DeformationFrameData defData))
+            {
+                continue;
+            }
 
             uint vertCount = (uint)mesh.Vertices.Length;
-            if (vertCount == 0 || _vertexCursor + vertCount > _vertexCapacity) continue;
+            if (vertCount == 0 || _vertexCursor + vertCount > _vertexCapacity)
+            {
+                continue;
+            }
 
             uint boneCount = (uint)System.Math.Min(defData.CurrentBoneMatrices.Length, BonePaletteAllocator.MaxBonesPerUpload);
             uint boneBaseIndex = 0;
             if (boneCount > 0)
             {
                 ulong boneOffset = bones.GetBonePaletteOffset(inst.Deformation, in defData);
-                if (boneOffset == ulong.MaxValue) continue;
+                if (boneOffset == ulong.MaxValue)
+                {
+                    continue;
+                }
+
                 boneBaseIndex = (uint)(boneOffset / 64UL);
             }
 
@@ -163,7 +189,10 @@ internal sealed class GpuSkinCache : IDisposable
             }
 
             if (_meshFirstUse == MeshFirstUsePolicy.Immediate)
+            {
                 uploader.EnsureMeshUploaded(inst.Mesh.Id, mesh);
+            }
+
             bool meshReady = _meshFirstUse == MeshFirstUsePolicy.QueuedOnly
                 ? uploader.TryGetCurrentUploadedMesh(inst.Mesh.Id, out GpuMeshRecord gpuMesh)
                 : uploader.TryGetUploadedMesh(inst.Mesh.Id, out gpuMesh);

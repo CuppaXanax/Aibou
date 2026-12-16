@@ -1,6 +1,6 @@
+using Aibou.Core.Jobs;
 using Aibou.Networking;
 using Aibou.World;
-using Aibou.Core.Jobs;
 
 namespace Aibou.World.Networking;
 
@@ -209,7 +209,11 @@ public sealed partial class ReplicationManager
 
                 for (int s = 0; s < storeCount; s++)
                 {
-                    if ((compMask & (1UL << s)) == 0) continue;
+                    if ((compMask & (1UL << s)) == 0)
+                    {
+                        continue;
+                    }
+
                     if (!_stores[s].TryReadAndApply(
                             ref reader,
                             applyToWorld ? world : null,

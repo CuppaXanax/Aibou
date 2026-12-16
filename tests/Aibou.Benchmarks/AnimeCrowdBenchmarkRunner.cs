@@ -61,7 +61,11 @@ public static class AnimeCrowdBenchmarkRunner
                 o.Height = height;
                 o.Resizable = false;
             })
-            .UseD3D12Rhi(o => { o.InitialWidth = width; o.InitialHeight = height; })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = width;
+                o.InitialHeight = height;
+            })
             .AddContentSystem(o => { o.ContentRoot = Path.GetDirectoryName(seedSanPath) ?? AppContext.BaseDirectory; })
             .AddContentProvider(_ => new SyntheticVrmProvider())
             .AddAnimationSystem()
@@ -124,9 +128,12 @@ public static class AnimeCrowdBenchmarkRunner
             avatar.Position = new Vector3((col - (cols - 1) * 0.5f) * 1.4f, 0f, -(row - (rows - 1) * 0.5f) * 1.6f);
             world.BindModelAnimation(avatar, vrmHandle);
             if (syntheticClips.Length > 0 && avatar.Has<AnimatorData>())
+            {
                 animation.PlayClip(
                     avatar.GetRef<AnimatorData>().Handle,
                     syntheticClips[random.Next(syntheticClips.Length)]);
+            }
+
             avatar.Set(RenderModelData.Create(vrmHandle));
         }
 
@@ -143,7 +150,11 @@ public static class AnimeCrowdBenchmarkRunner
         host.RunWithWindow(dt =>
         {
             var input = platform.Input;
-            if (input.WasKeyPressed(KeyCode.Escape)) platform.Window.Dispose();
+            if (input.WasKeyPressed(KeyCode.Escape))
+            {
+                platform.Window.Dispose();
+            }
+
             if (input.IsMouseButtonDown(MouseButton.Left))
             {
                 userInteracted = true;
@@ -154,7 +165,10 @@ public static class AnimeCrowdBenchmarkRunner
             {
                 dist = System.Math.Clamp(dist - input.ScrollWheelDelta * 0.45f, 1.2f, 35.0f);
             }
-            if (!userInteracted) yaw += (float)dt * 0.25f;
+            if (!userInteracted)
+            {
+                yaw += (float)dt * 0.25f;
+            }
 
             cam.Position = new Vector3(
                 target.X + MathF.Sin(yaw) * MathF.Cos(pitch) * dist,
@@ -173,7 +187,11 @@ public static class AnimeCrowdBenchmarkRunner
         int maxDraws = System.Math.Max(8192, characterCount * 160);
 
         using var host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o => { o.InitialWidth = width; o.InitialHeight = height; })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = width;
+                o.InitialHeight = height;
+            })
             .AddContentSystem(o => { o.ContentRoot = Path.GetDirectoryName(seedSanPath) ?? AppContext.BaseDirectory; })
             .AddContentProvider(_ => new SyntheticVrmProvider())
             .AddAnimationSystem()
@@ -240,9 +258,12 @@ public static class AnimeCrowdBenchmarkRunner
             avatar.Position = new Vector3((col - (cols - 1) * 0.5f) * 1.4f, 0f, -row * 1.6f);
             world.BindModelAnimation(avatar, vrmHandle);
             if (syntheticClips.Length > 0 && avatar.Has<AnimatorData>())
+            {
                 animation.PlayClip(
                     avatar.GetRef<AnimatorData>().Handle,
                     syntheticClips[random.Next(syntheticClips.Length)]);
+            }
+
             avatar.Set(RenderModelData.Create(vrmHandle));
         }
 
@@ -270,15 +291,25 @@ public static class AnimeCrowdBenchmarkRunner
         Console.WriteLine(
             $"{label,-28} | {characterCount,5} | {renderer.DrawCallsLastFrame,6} | {cpuWorkMs,5:F2} ms | {metrics.AvgGpuMs,5:F2} ms | {metrics.P99GpuMs,5:F2} ms | {fps,5:F0} | {dropped,9} | {metrics.AllocatedBytes,8} B");
         if (characterCount == 25 || characterCount == 100 || characterCount == 1000)
+        {
             BenchmarkPassReport.Print(renderer, metrics.LastFrameUploadBytes);
-        if (trace is not null) BenchmarkPassReport.CompleteTrace(host, rhi, trace, tracePath!);
+        }
+
+        if (trace is not null)
+        {
+            BenchmarkPassReport.CompleteTrace(host, rhi, trace, tracePath!);
+        }
     }
 
     private static void ConfigureAnimeMaterials(IContentManager content, RendererSubsystem renderer, AibouModel model)
     {
         for (int m = 0; m < model.Materials.Length; m++)
         {
-            if (!content.TryGetMaterial(model.Materials[m], out var mat) || mat is null) continue;
+            if (!content.TryGetMaterial(model.Materials[m], out var mat) || mat is null)
+            {
+                continue;
+            }
+
             bool isFaceOrEye = mat.Name.Contains("eye", StringComparison.OrdinalIgnoreCase)
                 || mat.Name.Contains("face", StringComparison.OrdinalIgnoreCase)
                 || mat.Name.Contains("body_bake", StringComparison.OrdinalIgnoreCase);
@@ -335,7 +366,9 @@ public static class AnimeCrowdBenchmarkRunner
     private static AssetHandle<AibouAnimationClip>[] RegisterSyntheticIdleClips(ContentManager content, AibouModel model)
     {
         if (!content.TryGetSkeleton(model.Skeleton, out var skeleton) || skeleton is null)
+        {
             return [];
+        }
 
         const int phaseCount = 16;
         const float duration = 2f;
@@ -346,10 +379,14 @@ public static class AnimeCrowdBenchmarkRunner
             string jointName = skeleton.Joints[i].HumanoidBoneName ?? skeleton.Joints[i].Name;
             if (jointName.Contains("spine", StringComparison.OrdinalIgnoreCase)
                 || jointName.Contains("chest", StringComparison.OrdinalIgnoreCase))
+            {
                 joints.Add((i, 0.035f, Vector3.UnitZ));
+            }
             else if (jointName.Contains("head", StringComparison.OrdinalIgnoreCase)
                 || jointName.Contains("neck", StringComparison.OrdinalIgnoreCase))
+            {
                 joints.Add((i, 0.025f, Vector3.UnitY));
+            }
             else if (jointName.Contains("arm", StringComparison.OrdinalIgnoreCase))
             {
                 float sign = jointName.Contains("left", StringComparison.OrdinalIgnoreCase) ? 1f : -1f;
@@ -357,7 +394,10 @@ public static class AnimeCrowdBenchmarkRunner
             }
         }
 
-        if (joints.Count == 0) return [];
+        if (joints.Count == 0)
+        {
+            return [];
+        }
 
         var handles = new AssetHandle<AibouAnimationClip>[phaseCount];
         for (int phaseIndex = 0; phaseIndex < phaseCount; phaseIndex++)
@@ -406,7 +446,11 @@ public static class AnimeCrowdBenchmarkRunner
             for (int i = 0; i < values.Length; i++)
             {
                 DeformationHandle handle = values[i].Handle;
-                if (!handle.IsValid) continue;
+                if (!handle.IsValid)
+                {
+                    continue;
+                }
+
                 float phase = _time * 3.0f + i * 0.37f;
                 float blink = 0.5f + 0.5f * MathF.Sin(phase);
                 animation.SetMorphWeightOverride(handle, 0, blink);

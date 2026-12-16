@@ -16,9 +16,14 @@ public class UploadQueryBenchmarks
     {
         _meshes = new (int, bool)[Count];
         for (int i = 0; i < Count; i++)
+        {
             _meshes[i] = (256 + i % 4096, i % 4 == 0);
+        }
+
         if (SpanLoop() != Linq() || SpanLoop() != ValueQuery())
+        {
             throw new InvalidOperationException("Upload query results disagree.");
+        }
     }
 
     [Benchmark(Baseline = true)]
@@ -26,7 +31,13 @@ public class UploadQueryBenchmarks
     {
         long bytes = 0;
         foreach (ref readonly var mesh in _meshes.AsSpan())
-            if (!mesh.Resident) bytes += mesh.Bytes;
+        {
+            if (!mesh.Resident)
+            {
+                bytes += mesh.Bytes;
+            }
+        }
+
         return bytes;
     }
 

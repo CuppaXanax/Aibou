@@ -32,7 +32,11 @@ public readonly struct GeometryDecomposition
     /// <summary>Gets the eight corners in a stable winding-independent order.</summary>
     public void GetCorners(Span<Vector3> corners)
     {
-        if (corners.Length < 8) throw new ArgumentException("At least eight corner slots are required.", nameof(corners));
+        if (corners.Length < 8)
+        {
+            throw new ArgumentException("At least eight corner slots are required.", nameof(corners));
+        }
+
         Vector3 min = Bounds.Min;
         Vector3 max = Bounds.Max;
         corners[0] = new Vector3(min.X, min.Y, min.Z);

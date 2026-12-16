@@ -1,7 +1,7 @@
-using Aibou.Drawing;
-using Aibou.Drawing.Software;
 using System.Numerics;
 using System.Reflection;
+using Aibou.Drawing;
+using Aibou.Drawing.Software;
 using Xunit;
 
 namespace Aibou.UnitTests;
@@ -40,7 +40,10 @@ public sealed class DrawingSoftwareTests
     public void BlitHandlesAliasedOverlappingRegions()
     {
         using SoftwareDrawingImage image = new(4, 1, DrawingPixelFormat.Rgba8Unorm, DrawingAlphaMode.Straight);
-        for (int x = 0; x < 4; x++) image.Buffer.Span[x * 4] = (byte)(x + 1);
+        for (int x = 0; x < 4; x++)
+        {
+            image.Buffer.Span[x * 4] = (byte)(x + 1);
+        }
 
         image.Blit(image, new DrawingRect(0, 0, 3, 1), 1, 0);
 
@@ -138,12 +141,18 @@ public sealed class DrawingSoftwareTests
             new DrawingStrokeStyle(4));
 
         for (int y = 2; y < 8; y++)
-        for (int x = 2; x < 8; x++)
         {
-            if (Math.Abs(x - y) > 1) continue;
-            int offset = y * target.Image.RowStrideBytes + x * 4;
-            Assert.Equal(255, target.Image.Buffer.Span[offset + 3]);
-            Assert.Equal(255, target.Image.Buffer.Span[offset]);
+            for (int x = 2; x < 8; x++)
+            {
+                if (Math.Abs(x - y) > 1)
+                {
+                    continue;
+                }
+
+                int offset = y * target.Image.RowStrideBytes + x * 4;
+                Assert.Equal(255, target.Image.Buffer.Span[offset + 3]);
+                Assert.Equal(255, target.Image.Buffer.Span[offset]);
+            }
         }
     }
 
@@ -223,8 +232,15 @@ public sealed class DrawingSoftwareTests
         DrawingBrush repeat = DrawingBrush.LinearGradient(Vector2.Zero, new Vector2(2, 0), stops, DrawingExtendMode.Repeat);
         DrawingBrush mirror = DrawingBrush.LinearGradient(Vector2.Zero, new Vector2(2, 0), stops, DrawingExtendMode.Mirror);
 
-        using (SoftwareDrawingCanvas canvas = device.BeginDraw(repeated)) canvas.FillRect(new DrawingRect(0, 0, 3, 1), repeat);
-        using (SoftwareDrawingCanvas canvas = device.BeginDraw(mirrored)) canvas.FillRect(new DrawingRect(0, 0, 3, 1), mirror);
+        using (SoftwareDrawingCanvas canvas = device.BeginDraw(repeated))
+        {
+            canvas.FillRect(new DrawingRect(0, 0, 3, 1), repeat);
+        }
+
+        using (SoftwareDrawingCanvas canvas = device.BeginDraw(mirrored))
+        {
+            canvas.FillRect(new DrawingRect(0, 0, 3, 1), mirror);
+        }
 
         Assert.Equal(repeated.Image.Buffer.Span[0], repeated.Image.Buffer.Span[8]);
         Assert.Equal(mirrored.Image.Buffer.Span[4], mirrored.Image.Buffer.Span[8]);

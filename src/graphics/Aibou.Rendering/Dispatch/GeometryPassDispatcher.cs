@@ -48,16 +48,30 @@ internal sealed class GeometryPassDispatcher
 
     private bool HasTransparentDrawsInSceneSlow(RenderScene scene)
     {
-        if (_content is null || MaterialRegistry is null) return false;
+        if (_content is null || MaterialRegistry is null)
+        {
+            return false;
+        }
+
         var instances = scene.GetInstancesSpan();
         for (int i = 0; i < instances.Length; i++)
         {
             ref readonly var inst = ref instances[i];
-            if (!inst.Active) continue;
-            if (!_content.TryGetMaterial(inst.Material, out var mat) || mat is null) continue;
+            if (!inst.Active)
+            {
+                continue;
+            }
+
+            if (!_content.TryGetMaterial(inst.Material, out var mat) || mat is null)
+            {
+                continue;
+            }
+
             var matInst = MaterialRegistry.Resolve(inst.Material, mat);
             if (matInst.RenderState.BlendMode != RhiBlendMode.Opaque)
+            {
                 return true;
+            }
         }
         return false;
     }
@@ -77,16 +91,30 @@ internal sealed class GeometryPassDispatcher
 
     private bool HasOutlinesSlow(RenderScene scene)
     {
-        if (_content is null || MaterialRegistry is null) return false;
+        if (_content is null || MaterialRegistry is null)
+        {
+            return false;
+        }
+
         var instances = scene.GetInstancesSpan();
         for (int i = 0; i < instances.Length; i++)
         {
             ref readonly var inst = ref instances[i];
-            if (!inst.Active || inst.ViewMask == 0) continue;
-            if (!_content.TryGetMaterial(inst.Material, out var material) || material is null) continue;
+            if (!inst.Active || inst.ViewMask == 0)
+            {
+                continue;
+            }
+
+            if (!_content.TryGetMaterial(inst.Material, out var material) || material is null)
+            {
+                continue;
+            }
+
             var mat = MaterialRegistry.Resolve(inst.Material, material);
             if (mat.RenderState.BlendMode == RhiBlendMode.Opaque && mat.Params.Npr.W > 0.0001f)
+            {
                 return true;
+            }
         }
         return false;
     }
@@ -112,7 +140,10 @@ internal sealed class GeometryPassDispatcher
             cmd.SetStencilReference(view.StencilRef);
         }
 
-        if (_content is null) return;
+        if (_content is null)
+        {
+            return;
+        }
 
         var frameCb = _frameUploader.CurrentFrameCb;
         var lightingCb = _frameUploader.LightingConstantBuffer;
@@ -174,27 +205,57 @@ internal sealed class GeometryPassDispatcher
         {
             int i = _frameUploader.GetStagedInstanceIndex(s);
             ref var inst = ref instances[i];
-            if (!inst.Active) continue;
-            if (!shadowOnly && ((inst.ViewMask & viewBit) == 0 || (inst.ViewMask & cullMask) == 0)) continue;
+            if (!inst.Active)
+            {
+                continue;
+            }
+
+            if (!shadowOnly && ((inst.ViewMask & viewBit) == 0 || (inst.ViewMask & cullMask) == 0))
+            {
+                continue;
+            }
 
             ref readonly var resolved = ref _frameUploader.GetStagedResolved(i);
             AibouMesh mesh = resolved.Mesh;
             MaterialInstance? matInst = resolved.Material;
             if (matInst is null && _content.TryGetMaterial(inst.Material, out var fallbackMat) && fallbackMat is not null)
+            {
                 matInst = MaterialRegistry?.Resolve(inst.Material, fallbackMat);
-            if (matInst is null && !useCustomMainOverride) continue;
+            }
 
-            if (hairShadowOnly && !resolved.CastsHairShadow) continue;
+            if (matInst is null && !useCustomMainOverride)
+            {
+                continue;
+            }
+
+            if (hairShadowOnly && !resolved.CastsHairShadow)
+            {
+                continue;
+            }
+
             bool isHair = resolved.IsHair;
-            if ((excludeHairDepth && isHair) || (hairOnly && !isHair)) continue;
-            if (!resolved.IsOpaque) continue;
+            if ((excludeHairDepth && isHair) || (hairOnly && !isHair))
+            {
+                continue;
+            }
 
-            if (!DrawBatchEncoder.IntersectsMesh(in frustum, mesh, in inst, matInst)) continue;
+            if (!resolved.IsOpaque)
+            {
+                continue;
+            }
+
+            if (!DrawBatchEncoder.IntersectsMesh(in frustum, mesh, in inst, matInst))
+            {
+                continue;
+            }
+
             if (hairShadowOnly && _options.HairShadowMaxDistance > 0f)
             {
                 Vector3 center = Vector3.Transform(mesh.Bounds.Center, inst.WorldMatrix);
                 if (Vector3.DistanceSquared(view.Position, center) > _options.HairShadowMaxDistance * _options.HairShadowMaxDistance)
+                {
                     continue;
+                }
             }
             if (!shadowOnly && _options.SmallFeatureMinScreenRadiusPx > 0f &&
                 GetProjectedSphereRadiusPixels(mesh, in inst, in view) < _options.SmallFeatureMinScreenRadiusPx)
@@ -204,7 +265,11 @@ internal sealed class GeometryPassDispatcher
 
             if (inst.Mesh.Id != cachedMeshId)
             {
-                if (!_encoder.TryGetOrUploadMesh(inst.Mesh, mesh, out cachedGpuMesh)) continue;
+                if (!_encoder.TryGetOrUploadMesh(inst.Mesh, mesh, out cachedGpuMesh))
+                {
+                    continue;
+                }
+
                 cachedMeshId = inst.Mesh.Id;
             }
             var gpuMesh = cachedGpuMesh;
@@ -224,7 +289,10 @@ internal sealed class GeometryPassDispatcher
             ulong boneByteOffset = 0;
             float morph0 = 0f;
             if (!preSkinned && !_encoder.TryResolveDeformation(in inst, out boneCount, out boneByteOffset, out morph0))
+            {
                 continue;
+            }
+
             uint effectiveMorphTargetCount = preSkinned ? 0u : gpuMesh.MorphTargetCount;
             uint effectiveMorphVertexCount = preSkinned ? 0u : gpuMesh.MorphVertexCount;
 
@@ -250,8 +318,15 @@ internal sealed class GeometryPassDispatcher
                 if ((!useCustomMainOverride || depthPrePass) && ShaderLibrary is not null)
                 {
                     ShaderFeatureFlags drawFlags = ShaderFeatureFlags.None;
-                    if (boneCount > 0) drawFlags |= ShaderFeatureFlags.Skinned;
-                    if (effectiveMorphTargetCount > 0) drawFlags |= ShaderFeatureFlags.Morph;
+                    if (boneCount > 0)
+                    {
+                        drawFlags |= ShaderFeatureFlags.Skinned;
+                    }
+
+                    if (effectiveMorphTargetCount > 0)
+                    {
+                        drawFlags |= ShaderFeatureFlags.Morph;
+                    }
 
                     if (inst.Material.Id == cachedPsoMatId && inst.Mesh.Id == cachedPsoMeshId && drawFlags == cachedPsoFlags)
                     {
@@ -356,11 +431,17 @@ internal sealed class GeometryPassDispatcher
                 hasPendingBatch = false;
             }
 
-            if (!_encoder.TryConsumeDrawSlot()) continue;
+            if (!_encoder.TryConsumeDrawSlot())
+            {
+                continue;
+            }
 
             if (matInst is not null)
             {
-                if (hasStencil) cmd.SetStencilReference(stencilRef);
+                if (hasStencil)
+                {
+                    cmd.SetStencilReference(stencilRef);
+                }
 
                 if ((!useCustomMainOverride || depthPrePass) && ShaderLibrary is not null && pipeline != activePipeline)
                 {
@@ -406,8 +487,14 @@ internal sealed class GeometryPassDispatcher
 
             if (!shadowOnly)
             {
-                if (matInst is not null) DrawBatchEncoder.BindMaterialTextures(cmd, matInst);
-                else cmd.SetTexture(0, boundTex);
+                if (matInst is not null)
+                {
+                    DrawBatchEncoder.BindMaterialTextures(cmd, matInst);
+                }
+                else
+                {
+                    cmd.SetTexture(0, boundTex);
+                }
             }
 
             _encoder.BindSkinningAndGeometryAndDraw(
@@ -434,7 +521,11 @@ internal sealed class GeometryPassDispatcher
         RhiTextureHandle depth)
     {
         int viewCount = System.Math.Max(1, ctx.Scene.ViewCount);
-        if (_content is null || MaterialRegistry is null || ShaderLibrary is null) return;
+        if (_content is null || MaterialRegistry is null || ShaderLibrary is null)
+        {
+            return;
+        }
+
         var cmd = ctx.CommandList;
         _encoder.SetMainRenderTargets(cmd, hdrColor, motionVectors, indirectColor, normalDepth, depth);
         var instances = ctx.Scene.GetInstancesSpan();
@@ -447,7 +538,11 @@ internal sealed class GeometryPassDispatcher
             RenderView view = ctx.Scene.ViewCount == 0
                 ? RenderView.FromCamera(in ctx.Scene.Camera) : ctx.Scene.Views[v];
             bool useStencil = (view.Flags & RenderViewFlags.StencilTestEqual) != 0;
-            if (useStencil) cmd.SetStencilReference(view.StencilRef);
+            if (useStencil)
+            {
+                cmd.SetStencilReference(view.StencilRef);
+            }
+
             FrustumPlanes frustum = FrustumPlanes.FromViewProjection(in view.ViewProj);
             RhiViewport viewport = view.Viewport.Width > 0 && view.Viewport.Height > 0
                 ? view.Viewport : new RhiViewport(0, 0, _options.RenderWidth, _options.RenderHeight);
@@ -484,18 +579,32 @@ internal sealed class GeometryPassDispatcher
             {
                 int i = _frameUploader.GetStagedInstanceIndex(s);
                 ref readonly RenderInstance inst = ref instances[i];
-                if (!inst.Active || (inst.ViewMask & viewBit & cullMask) == 0) continue;
+                if (!inst.Active || (inst.ViewMask & viewBit & cullMask) == 0)
+                {
+                    continue;
+                }
+
                 ref readonly var resolved = ref _frameUploader.GetStagedResolved(i);
-                if (!resolved.HasOutline || resolved.Material is null) continue;
+                if (!resolved.HasOutline || resolved.Material is null)
+                {
+                    continue;
+                }
+
                 MaterialInstance mat = resolved.Material;
                 AibouMesh mesh = resolved.Mesh;
-                if (!DrawBatchEncoder.IntersectsMesh(in frustum, mesh, in inst, mat)) continue;
+                if (!DrawBatchEncoder.IntersectsMesh(in frustum, mesh, in inst, mat))
+                {
+                    continue;
+                }
+
                 if (_options.OutlineMaxDistance > 0f)
                 {
                     Vector3 center = Vector3.Transform(mesh.Bounds.Center, inst.WorldMatrix);
                     if (Vector3.DistanceSquared(view.Position, center) >
                         _options.OutlineMaxDistance * _options.OutlineMaxDistance)
+                    {
                         continue;
+                    }
                 }
 
                 _encoder.EnsureMaterialTexturesBound(mat);
@@ -505,9 +614,15 @@ internal sealed class GeometryPassDispatcher
                 ulong boneOffset = 0;
                 float morph0 = 0f;
                 if (!preSkinned && !_encoder.TryResolveDeformation(in inst, out boneCount, out boneOffset, out morph0))
+                {
                     continue;
+                }
 
-                if (!_encoder.TryGetOrUploadMesh(inst.Mesh, mesh, out GpuMeshRecord gpuMesh)) continue;
+                if (!_encoder.TryGetOrUploadMesh(inst.Mesh, mesh, out GpuMeshRecord gpuMesh))
+                {
+                    continue;
+                }
+
                 uint effectiveMorphTargetCount = preSkinned ? 0u : gpuMesh.MorphTargetCount;
                 uint effectiveMorphVertexCount = preSkinned ? 0u : gpuMesh.MorphVertexCount;
 
@@ -524,17 +639,30 @@ internal sealed class GeometryPassDispatcher
                 uint activeMorphCount = preSkinned ? 0u : _frameUploader.GetActiveMorphCount(objIdx);
 
                 ShaderFeatureFlags features = ShaderFeatureFlags.None;
-                if (boneCount > 0) features |= ShaderFeatureFlags.Skinned;
-                if (effectiveMorphTargetCount > 0) features |= ShaderFeatureFlags.Morph;
+                if (boneCount > 0)
+                {
+                    features |= ShaderFeatureFlags.Skinned;
+                }
+
+                if (effectiveMorphTargetCount > 0)
+                {
+                    features |= ShaderFeatureFlags.Morph;
+                }
+
                 if ((mat.Features & ShaderFeatureFlags.AlphaTest) != 0)
+                {
                     features |= ShaderFeatureFlags.AlphaTest;
+                }
 
                 var state = RenderStateKey.Create(RhiCullMode.Front, RhiBlendMode.Opaque, RhiDepthMode.ReadWriteLessEqual,
                     useStencil ? RenderStateKey.StencilPresetTestEqual : RenderStateKey.StencilPresetDisabled);
                 ShaderAsset? outlineAsset = mat.Template.Shader.GetPass(ShaderPassId.Outline) is not null
                     ? mat.Template.Shader
                     : ShaderLibrary.FindByName(ShaderLibrary.StandardTemplateName);
-                if (outlineAsset is null) continue;
+                if (outlineAsset is null)
+                {
+                    continue;
+                }
 
                 var permutation = ShaderPermutationKey.Normalize(features, mat.Template.ShadingModel,
                     outlineAsset.SupportedFeatures, ShaderPassId.Outline);
@@ -583,7 +711,10 @@ internal sealed class GeometryPassDispatcher
                     hasPendingBatch = false;
                 }
 
-                if (!_encoder.TryConsumeDrawSlot()) continue;
+                if (!_encoder.TryConsumeDrawSlot())
+                {
+                    continue;
+                }
 
                 if (pipeline != activePipeline)
                 {
@@ -631,7 +762,10 @@ internal sealed class GeometryPassDispatcher
         uint startObjectIndex,
         uint instanceCount)
     {
-        if (!_encoder.TryConsumeDrawSlot()) return;
+        if (!_encoder.TryConsumeDrawSlot())
+        {
+            return;
+        }
 
         if (pipeline != activePipeline)
         {
@@ -661,7 +795,11 @@ internal sealed class GeometryPassDispatcher
 
     internal void ExecuteTransparentDraws(RenderGraphContext ctx, in RenderView view, uint viewBit)
     {
-        if (_content is null || MaterialRegistry is null || ShaderLibrary is null) return;
+        if (_content is null || MaterialRegistry is null || ShaderLibrary is null)
+        {
+            return;
+        }
+
         var cmd = ctx.CommandList;
         bool useStencil = (view.Flags & RenderViewFlags.StencilTestEqual) != 0;
         if (useStencil)
@@ -680,24 +818,44 @@ internal sealed class GeometryPassDispatcher
         {
             int i = _frameUploader.GetStagedInstanceIndex(s);
             ref readonly var inst = ref instances[i];
-            if (!inst.Active) continue;
-            if ((inst.ViewMask & viewBit) == 0 || (inst.ViewMask & cullMask) == 0) continue;
+            if (!inst.Active)
+            {
+                continue;
+            }
+
+            if ((inst.ViewMask & viewBit) == 0 || (inst.ViewMask & cullMask) == 0)
+            {
+                continue;
+            }
+
             ref readonly var resolved = ref _frameUploader.GetStagedResolved(i);
-            if (!resolved.IsTransparent || resolved.Material is null) continue;
+            if (!resolved.IsTransparent || resolved.Material is null)
+            {
+                continue;
+            }
 
             var matInst = resolved.Material;
             var mesh = resolved.Mesh;
-            if (!DrawBatchEncoder.IntersectsMesh(in frustum, mesh, in inst, matInst)) continue;
+            if (!DrawBatchEncoder.IntersectsMesh(in frustum, mesh, in inst, matInst))
+            {
+                continue;
+            }
+
             if (_options.TransparentMinScreenRadiusPx > 0f &&
                 GetProjectedSphereRadiusPixels(mesh, in inst, in view) < _options.TransparentMinScreenRadiusPx)
+            {
                 continue;
+            }
 
             Vector3 worldPos = inst.WorldMatrix.Translation;
             float distSq = Vector3.DistanceSquared(view.Position, worldPos);
             _transparentSortScratch[sortCount++] = new TransparentDrawSortKey(i, distSq);
         }
 
-        if (sortCount == 0) return;
+        if (sortCount == 0)
+        {
+            return;
+        }
 
         MemoryExtensions.Sort(_transparentSortScratch.AsSpan(0, sortCount), default(TransparentDrawSortKeyComparer));
 
@@ -719,13 +877,30 @@ internal sealed class GeometryPassDispatcher
         {
             int idx = _transparentSortScratch[sIdx].InstanceIndex;
             ref var inst = ref instances[idx];
-            if (!_content.TryGetMesh(inst.Mesh, out var mesh) || mesh is null) continue;
-            if (!_content.TryGetMaterial(inst.Material, out var mat) || mat is null) continue;
-            if (!_encoder.TryResolveDeformation(in inst, out uint boneCount, out ulong boneByteOffset, out float morph0))
+            if (!_content.TryGetMesh(inst.Mesh, out var mesh) || mesh is null)
+            {
                 continue;
-            if (!_encoder.TryConsumeDrawSlot()) continue;
+            }
 
-            if (!_encoder.TryGetOrUploadMesh(inst.Mesh, mesh, out var gpuMesh)) continue;
+            if (!_content.TryGetMaterial(inst.Material, out var mat) || mat is null)
+            {
+                continue;
+            }
+
+            if (!_encoder.TryResolveDeformation(in inst, out uint boneCount, out ulong boneByteOffset, out float morph0))
+            {
+                continue;
+            }
+
+            if (!_encoder.TryConsumeDrawSlot())
+            {
+                continue;
+            }
+
+            if (!_encoder.TryGetOrUploadMesh(inst.Mesh, mesh, out var gpuMesh))
+            {
+                continue;
+            }
 
             uint indexStart = 0;
             uint indexCount = (uint)mesh.Indices.Length;
@@ -744,8 +919,15 @@ internal sealed class GeometryPassDispatcher
             uint activeMorphCount = _frameUploader.GetActiveMorphCount(objIdx);
 
             ShaderFeatureFlags drawFlags = ShaderFeatureFlags.None;
-            if (boneCount > 0) drawFlags |= ShaderFeatureFlags.Skinned;
-            if (gpuMesh.MorphTargetCount > 0) drawFlags |= ShaderFeatureFlags.Morph;
+            if (boneCount > 0)
+            {
+                drawFlags |= ShaderFeatureFlags.Skinned;
+            }
+
+            if (gpuMesh.MorphTargetCount > 0)
+            {
+                drawFlags |= ShaderFeatureFlags.Morph;
+            }
 
             var state = useStencil
                 ? RenderStateKey.Create(
@@ -765,7 +947,9 @@ internal sealed class GeometryPassDispatcher
                     : matInst.RenderState;
 
             if (state.StencilPreset != RenderStateKey.StencilPresetDisabled)
+            {
                 cmd.SetStencilReference(useStencil ? view.StencilRef : matInst.StencilRef);
+            }
 
             var psoKey = new PipelineVariantKey(
                 matInst.Template.Shader.Id,
@@ -805,10 +989,16 @@ internal sealed class GeometryPassDispatcher
     private float GetProjectedSphereRadiusPixels(AibouMesh mesh, in RenderInstance inst, in RenderView view)
     {
         float localRadius = mesh.Bounds.Extents.Length();
-        if (localRadius <= 0f) return float.PositiveInfinity;
+        if (localRadius <= 0f)
+        {
+            return float.PositiveInfinity;
+        }
 
         float projM22 = MathF.Abs(view.Proj.M22);
-        if (projM22 <= 1e-6f) return float.PositiveInfinity;
+        if (projM22 <= 1e-6f)
+        {
+            return float.PositiveInfinity;
+        }
 
         float sx = MathF.Sqrt(inst.WorldMatrix.M11 * inst.WorldMatrix.M11 +
             inst.WorldMatrix.M12 * inst.WorldMatrix.M12 + inst.WorldMatrix.M13 * inst.WorldMatrix.M13);
@@ -817,7 +1007,10 @@ internal sealed class GeometryPassDispatcher
         float sz = MathF.Sqrt(inst.WorldMatrix.M31 * inst.WorldMatrix.M31 +
             inst.WorldMatrix.M32 * inst.WorldMatrix.M32 + inst.WorldMatrix.M33 * inst.WorldMatrix.M33);
         float radius = localRadius * System.Math.Max(sx, System.Math.Max(sy, sz));
-        if (inst.Deformation.IsValid || mesh.MorphTargets.Length > 0) radius *= 1.25f;
+        if (inst.Deformation.IsValid || mesh.MorphTargets.Length > 0)
+        {
+            radius *= 1.25f;
+        }
 
         float viewportHeight = view.Viewport.Height > 0f ? view.Viewport.Height : _options.RenderHeight;
         bool isOrtho = MathF.Abs(view.Proj.M44 - 1f) < 1e-4f && MathF.Abs(view.Proj.M34) < 1e-4f;
@@ -829,7 +1022,11 @@ internal sealed class GeometryPassDispatcher
         Vector3 center = Vector3.Transform(mesh.Bounds.Center, inst.WorldMatrix);
         Vector3 viewCenter = Vector3.Transform(center, view.View);
         float depth = MathF.Abs(viewCenter.Z) - radius;
-        if (depth <= 1e-4f) return float.PositiveInfinity;
+        if (depth <= 1e-4f)
+        {
+            return float.PositiveInfinity;
+        }
+
         return radius * projM22 * viewportHeight / (2f * depth);
     }
 
@@ -852,9 +1049,15 @@ internal sealed class GeometryPassDispatcher
         uint startObjectIndex,
         uint instanceCount)
     {
-        if (!_encoder.TryConsumeDrawSlot()) return;
+        if (!_encoder.TryConsumeDrawSlot())
+        {
+            return;
+        }
 
-        if (hasStencil) cmd.SetStencilReference(stencilRef);
+        if (hasStencil)
+        {
+            cmd.SetStencilReference(stencilRef);
+        }
 
         if (ShaderLibrary is not null && pipeline != activePipeline)
         {
@@ -895,17 +1098,31 @@ internal sealed class GeometryPassDispatcher
 
     private bool HasOptInMaterial(RenderScene scene, MaterialDrawFlags flag, bool opaqueOnly = true)
     {
-        if (_content is null || MaterialRegistry is null) return false;
+        if (_content is null || MaterialRegistry is null)
+        {
+            return false;
+        }
+
         var instances = scene.GetInstancesSpan();
         for (int i = 0; i < instances.Length; i++)
         {
             ref readonly var inst = ref instances[i];
-            if (!inst.Active || inst.ViewMask == 0) continue;
-            if (!_content.TryGetMaterial(inst.Material, out var material) || material is null) continue;
+            if (!inst.Active || inst.ViewMask == 0)
+            {
+                continue;
+            }
+
+            if (!_content.TryGetMaterial(inst.Material, out var material) || material is null)
+            {
+                continue;
+            }
+
             var mat = MaterialRegistry.Resolve(inst.Material, material);
             if ((!opaqueOnly || mat.RenderState.BlendMode == RhiBlendMode.Opaque) &&
                 (mat.DrawFlags & (uint)flag) != 0)
+            {
                 return true;
+            }
         }
         return false;
     }

@@ -131,19 +131,27 @@ public sealed class ShaderGraph
         ShaderNodeId lightingOutput = ShaderNodeId.None;
         foreach (ShaderNode node in nodeArray)
         {
-            if (node.Kind == ShaderNodeKind.OutputLighting) lightingOutput = node.Id;
+            if (node.Kind == ShaderNodeKind.OutputLighting)
+            {
+                lightingOutput = node.Id;
+            }
         }
         bool[] live = ComputeReachable(nodeArray, output);
         if (lightingOutput.IsValid)
         {
             bool[] lightingLive = ComputeReachable(nodeArray, lightingOutput);
-            for (int i = 0; i < live.Length; i++) live[i] |= lightingLive[i];
+            for (int i = 0; i < live.Length; i++)
+            {
+                live[i] |= lightingLive[i];
+            }
         }
         bool[] surfaceLive = ComputeReachable(nodeArray, output);
         for (int i = 0; i < surfaceLive.Length; i++)
         {
             if (surfaceLive[i] && nodeArray[i].Kind == ShaderNodeKind.LightingInput)
+            {
                 throw new ShaderGraphException(nodeArray[i].Id, "lighting inputs cannot be used in the surface stage.");
+            }
         }
         var parametersByName = new Dictionary<string, ShaderGraphParameter>(StringComparer.OrdinalIgnoreCase);
         ImmutableArray<ShaderGraphParameter> parameters = BuildParameterTable(nodeArray, live, parametersByName);
@@ -163,7 +171,9 @@ public sealed class ShaderGraph
                 ShaderNodeKind.ScreenResolution or ShaderNodeKind.Saturation or ShaderNodeKind.Contrast)
             {
                 if (domain != MaterialDomain.PostProcess)
+                {
                     throw new ShaderGraphException(node.Id, $"{node.Kind} requires the PostProcess domain.");
+                }
             }
             if (node.Id.Value != i)
             {
@@ -173,7 +183,10 @@ public sealed class ShaderGraph
             if (node.Kind == ShaderNodeKind.OutputSurface)
             {
                 if (domain == MaterialDomain.PostProcess)
+                {
                     throw new ShaderGraphException(node.Id, "PostProcess graphs must use OutputColor.");
+                }
+
                 if (output.IsValid)
                 {
                     throw new ShaderGraphException(node.Id, $"a graph must contain exactly one OutputSurface node; {output} is already the root.");
@@ -187,17 +200,34 @@ public sealed class ShaderGraph
             else if (node.Kind == ShaderNodeKind.OutputColor)
             {
                 if (domain != MaterialDomain.PostProcess)
+                {
                     throw new ShaderGraphException(node.Id, "OutputColor is valid only for the PostProcess domain.");
+                }
+
                 if (colorOutput.IsValid)
+                {
                     throw new ShaderGraphException(node.Id, "a graph must contain exactly one OutputColor node.");
+                }
+
                 if (node.Inputs.Length != 1 || node.ValueType != ShaderValueType.Void)
+                {
                     throw new ShaderGraphException(node.Id, "OutputColor requires one input.");
+                }
+
                 colorOutput = node.Id;
             }
             else if (node.Kind == ShaderNodeKind.OutputLighting)
             {
-                if (lightingOutput.IsValid) throw new ShaderGraphException(node.Id, "a graph can contain only one OutputLighting node.");
-                if (node.Inputs.Length != 2) throw new ShaderGraphException(node.Id, "OutputLighting requires two inputs.");
+                if (lightingOutput.IsValid)
+                {
+                    throw new ShaderGraphException(node.Id, "a graph can contain only one OutputLighting node.");
+                }
+
+                if (node.Inputs.Length != 2)
+                {
+                    throw new ShaderGraphException(node.Id, "OutputLighting requires two inputs.");
+                }
+
                 lightingOutput = node.Id;
             }
 
@@ -235,7 +265,10 @@ public sealed class ShaderGraph
         if (domain == MaterialDomain.PostProcess)
         {
             if (!colorOutput.IsValid)
+            {
                 throw new ShaderGraphException("A PostProcess shader graph must contain an OutputColor node.");
+            }
+
             output = colorOutput;
         }
         else if (!output.IsValid)

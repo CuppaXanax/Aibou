@@ -130,7 +130,11 @@ sealed class Shift
                 break;
             case Act.Encore:
                 Score += Heart * 250 + Post * 500;
-                if (DoubleTime) Score *= 2;
+                if (DoubleTime)
+                {
+                    Score *= 2;
+                }
+
                 Record = Math.Max(Record, Score);
                 Burst(Player, 45);
                 Sound(Cue.Finale);
@@ -144,9 +148,21 @@ sealed class Shift
 
     public void Step(float dt, Orders input)
     {
-        if (input.Restart) { Change(Act.Letter); return; }
-        if (Playing && input.Pause) Paused = !Paused;
-        if (Paused) return;
+        if (input.Restart)
+        {
+            Change(Act.Letter);
+            return;
+        }
+        if (Playing && input.Pause)
+        {
+            Paused = !Paused;
+        }
+
+        if (Paused)
+        {
+            return;
+        }
+
         Time += dt;
         Age += dt;
         if (!Playing && Age > .14f && (input.Accept || input.Alternate))
@@ -184,20 +200,51 @@ sealed class Shift
         for (int i = Bits.Count - 1; i >= 0; --i)
         {
             var b = Bits[i];
-            if (b.Age > .8f) Bits.RemoveAt(i);
-            else Bits[i] = b with { Age = b.Age + dt };
+            if (b.Age > .8f)
+            {
+                Bits.RemoveAt(i);
+            }
+            else
+            {
+                Bits[i] = b with { Age = b.Age + dt };
+            }
         }
         if (Scene == Act.Encore && (int)(Age * 4) != (int)((Age - dt) * 4))
+        {
             Burst(new(random.Next(-8, 9), random.Next(-4, 0)), 9);
-        if (!Playing) return;
-        if (input.Tap) buffer = .2f;
-        if (input.Jump) jumpBuffer = .13f;
-        if (input.Dash) dashBuffer = .13f;
-        if (stop > 0) { stop -= dt; return; }
+        }
+
+        if (!Playing)
+        {
+            return;
+        }
+
+        if (input.Tap)
+        {
+            buffer = .2f;
+        }
+
+        if (input.Jump)
+        {
+            jumpBuffer = .13f;
+        }
+
+        if (input.Dash)
+        {
+            dashBuffer = .13f;
+        }
+
+        if (stop > 0)
+        {
+            stop -= dt;
+            return;
+        }
         // Bound displacement so even a bank shot at a slow presentation rate can't skip a bell.
         int steps = Math.Max(1, (int)MathF.Ceiling(dt * 120));
         for (int i = 0; i < steps && Playing && stop <= 0; ++i)
+        {
             Advance(dt / steps, input);
+        }
     }
 
     float jumpBuffer, dashBuffer;
@@ -205,7 +252,11 @@ sealed class Shift
 
     void Advance(float dt, Orders input)
     {
-        if ((combo -= dt) <= 0) Chain = 0;
+        if ((combo -= dt) <= 0)
+        {
+            Chain = 0;
+        }
+
         Cooldown -= dt;
         Grace -= dt;
         Dash -= dt;
@@ -228,8 +279,15 @@ sealed class Shift
         }
         jumpBuffer -= dt;
         dashBuffer -= dt;
-        if (Dash > 0) Velocity = dashDir * 18;
-        else Velocity = Vector2.Lerp(Velocity, input.Move * 7.4f, 1 - MathF.Exp(-23 * dt));
+        if (Dash > 0)
+        {
+            Velocity = dashDir * 18;
+        }
+        else
+        {
+            Velocity = Vector2.Lerp(Velocity, input.Move * 7.4f, 1 - MathF.Exp(-23 * dt));
+        }
+
         Player = Vector2.Clamp(Player + Velocity * dt, new(-Edge, -Rail), new(Edge, Rail));
         vertical -= 23 * dt;
         Height += vertical * dt;
@@ -265,7 +323,11 @@ sealed class Shift
         Ivories = ivory;
         for (int i = 0; i < Mail.Length; ++i)
         {
-            if (Scene == Act.Wake && Targets[i].Life > 0) continue;
+            if (Scene == Act.Wake && Targets[i].Life > 0)
+            {
+                continue;
+            }
+
             if (!Read[i] && Height > .92f && Vector2.DistanceSquared(Mail[i], Player) < .85f)
             {
                 Read[i] = true;
@@ -278,7 +340,11 @@ sealed class Shift
         MoveTargets(dt);
         Aim = Assisted(input.Aim);
         Serve(dt, input.Fire);
-        if (!Playing) return;
+        if (!Playing)
+        {
+            return;
+        }
+
         if (Targets.All(t => t.Life == 0))
         {
             if ((clearTime += dt) > (Scene == Act.Wake ? 1.8f : .85f))
@@ -300,10 +366,18 @@ sealed class Shift
         var chosen = direction;
         foreach (Target t in Targets)
         {
-            if (t.Life == 0) continue;
+            if (t.Life == 0)
+            {
+                continue;
+            }
+
             Vector2 delta = t.Position - Player;
             float rank = auto ? delta.Length() : Vector2.Distance(direction, Unit(delta));
-            if (rank >= best) continue;
+            if (rank >= best)
+            {
+                continue;
+            }
+
             best = rank;
             chosen = Unit(delta);
         }
@@ -316,7 +390,11 @@ sealed class Shift
         if (Flight == 0)
         {
             Pip = Player + new Vector2(.77f, .08f);
-            if (buffer <= 0 && !fire) return;
+            if (buffer <= 0 && !fire)
+            {
+                return;
+            }
+
             Power = buffer > 0 && Catch > 0;
             Pip = Player;
             toss = Aim * (Power ? 25 : 20);
@@ -329,7 +407,11 @@ sealed class Shift
         Flight += dt;
         if (Flight >= 1.05f || (Flight > .16f && buffer > 0 && !Returning))
         {
-            if (!Returning) buffer = 0;
+            if (!Returning)
+            {
+                buffer = 0;
+            }
+
             Returning = true;
         }
         if (Returning)
@@ -350,8 +432,16 @@ sealed class Shift
         Pip += toss * dt;
         if (MathF.Abs(Pip.X) > Edge + .3f || MathF.Abs(Pip.Y) > Rail + .3f)
         {
-            if (MathF.Abs(Pip.X) > Edge + .3f) toss.X *= -1;
-            if (MathF.Abs(Pip.Y) > Rail + .3f) toss.Y *= -1;
+            if (MathF.Abs(Pip.X) > Edge + .3f)
+            {
+                toss.X *= -1;
+            }
+
+            if (MathF.Abs(Pip.Y) > Rail + .3f)
+            {
+                toss.Y *= -1;
+            }
+
             Pip = Vector2.Clamp(Pip, new(-Edge - .3f, -Rail - .3f), new(Edge + .3f, Rail + .3f));
             ++banks;
             Burst(Pip, 7);
@@ -361,7 +451,11 @@ sealed class Shift
         {
             var target = Targets[i];
             if (target.Life == 0 || target.Flash > 0 ||
-                Vector2.Distance(Pip, target.Position) > (Scene == Act.Midnight ? 1.55f : .99f)) continue;
+                Vector2.Distance(Pip, target.Position) > (Scene == Act.Midnight ? 1.55f : .99f))
+            {
+                continue;
+            }
+
             if (Locked)
             {
                 Returning = true;
@@ -383,7 +477,11 @@ sealed class Shift
             target.Flash = Scene == Act.Midnight ? .52f : .28f;
             Returning = true;
             string punch = banks > 0 ? "BANK!" : Power ? "PERFECT!" : target.Life == 0 ? "DING!" : "BONG!";
-            if (target.Life == 0 && Scene == Act.Wake) Say(Greetings[i]);
+            if (target.Life == 0 && Scene == Act.Wake)
+            {
+                Say(Greetings[i]);
+            }
+
             Impact(target.Position, punch, target.Life == 0 ? Cue.Clear : Cue.Ding, 1 + .12f * (Chain % 5));
             break;
         }
@@ -395,7 +493,11 @@ sealed class Shift
         {
             var t = Targets[i];
             t.Flash -= dt;
-            if (t.Life == 0 || Scene == Act.Wake) continue;
+            if (t.Life == 0 || Scene == Act.Wake)
+            {
+                continue;
+            }
+
             bool boss = Scene == Act.Midnight;
             bool fast = boss && t.Life <= ClockLife / 2;
             float phase = Age * (boss ? .68f : 1.25f) * (DoubleTime ? 1.2f : 1) + i * 2.1f;
@@ -429,8 +531,14 @@ sealed class Shift
         if (Wave >= 0)
         {
             Wave += dt * 6;
-            if (Wave > 19) Wave = -1;
-            else if (MathF.Abs(Vector2.Distance(Player, WaveCenter) - Wave) < .37f) Hurt();
+            if (Wave > 19)
+            {
+                Wave = -1;
+            }
+            else if (MathF.Abs(Vector2.Distance(Player, WaveCenter) - Wave) < .37f)
+            {
+                Hurt();
+            }
         }
         for (int i = Ticks.Count - 1; i >= 0 && Playing; --i)
         {
@@ -438,7 +546,9 @@ sealed class Shift
             Ticks[i] = tick;
             var p = tick.Position;
             if (MathF.Abs(p.X) > Edge + .6f || MathF.Abs(p.Y) > Rail + .6f)
+            {
                 Ticks.RemoveAt(i);
+            }
             else if (Flight > 0 && Vector2.DistanceSquared(p, Pip) < .44f ||
                      Dash > 0 && Vector2.DistanceSquared(p, Player) < 1.4f)
             {
@@ -457,7 +567,11 @@ sealed class Shift
 
     void Hurt()
     {
-        if (Grace > 0 || Height > .68f || Dash > 0) return;
+        if (Grace > 0 || Height > .68f || Dash > 0)
+        {
+            return;
+        }
+
         Chain = 0;
         Shake = .28f;
         Grace = 1.35f;

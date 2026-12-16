@@ -106,7 +106,9 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
         _visibleClustersBuf = device.CreateBuffer(new RhiBufferDesc((ulong)System.Math.Max(1u, _clusterCount) * 2UL * sizeof(uint), RhiBufferUsage.UnorderedAccess | RhiBufferUsage.ShaderResource, RhiHeapType.Default, 4));
         _indirectArgsBuf = device.CreateBuffer(new RhiBufferDesc(32, RhiBufferUsage.UnorderedAccess | RhiBufferUsage.IndirectArgument, RhiHeapType.Default, 4));
         for (int i = 0; i < FrameSlots; i++)
+        {
             _cbs[i] = device.CreateBuffer(new RhiBufferDesc(256, RhiBufferUsage.Constant, RhiHeapType.Upload));
+        }
 
         var clearCs = compiler.Compile(new ShaderCompileRequest("ClearVisCS", VisBufferShader.Hlsl, "ClearVisCS", ShaderStage.Compute, TargetProfile: "6_6"));
         var cullCs = compiler.Compile(new ShaderCompileRequest("DagCullCS", DagCullShader.Hlsl, "DagCullCS", ShaderStage.Compute, TargetProfile: "6_6"));
@@ -149,7 +151,11 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
     /// <summary>Runs this system for its scheduled world phase.</summary>
     public void Execute(RenderGraphContext context)
     {
-        if (_clusterCount == 0 || !_visBuf.IsValid) return;
+        if (_clusterCount == 0 || !_visBuf.IsValid)
+        {
+            return;
+        }
+
         var cmd = context.CommandList;
 
         var proj = context.Scene.Camera.ProjectionMatrix;
@@ -259,24 +265,83 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
     /// <summary>Releases all resources used by this instance.</summary>
     public void Dispose()
     {
-        if (_device is null) return;
-        if (_clusterBuf.IsValid) _device.DestroyBuffer(_clusterBuf);
-        if (_vertexPosBuf.IsValid) _device.DestroyBuffer(_vertexPosBuf);
-        if (_vertexNormBuf.IsValid) _device.DestroyBuffer(_vertexNormBuf);
-        if (_indexBuf.IsValid) _device.DestroyBuffer(_indexBuf);
-        if (_visBuf.IsValid) _device.DestroyBuffer(_visBuf);
-        if (_visibleClustersBuf.IsValid) _device.DestroyBuffer(_visibleClustersBuf);
-        if (_indirectArgsBuf.IsValid) _device.DestroyBuffer(_indirectArgsBuf);
+        if (_device is null)
+        {
+            return;
+        }
+
+        if (_clusterBuf.IsValid)
+        {
+            _device.DestroyBuffer(_clusterBuf);
+        }
+
+        if (_vertexPosBuf.IsValid)
+        {
+            _device.DestroyBuffer(_vertexPosBuf);
+        }
+
+        if (_vertexNormBuf.IsValid)
+        {
+            _device.DestroyBuffer(_vertexNormBuf);
+        }
+
+        if (_indexBuf.IsValid)
+        {
+            _device.DestroyBuffer(_indexBuf);
+        }
+
+        if (_visBuf.IsValid)
+        {
+            _device.DestroyBuffer(_visBuf);
+        }
+
+        if (_visibleClustersBuf.IsValid)
+        {
+            _device.DestroyBuffer(_visibleClustersBuf);
+        }
+
+        if (_indirectArgsBuf.IsValid)
+        {
+            _device.DestroyBuffer(_indirectArgsBuf);
+        }
+
         for (int i = 0; i < FrameSlots; i++)
         {
-            if (_cbs[i].IsValid) _device.DestroyBuffer(_cbs[i]);
-            if (_pageFlagsBufs[i].IsValid) _device.DestroyBuffer(_pageFlagsBufs[i]);
+            if (_cbs[i].IsValid)
+            {
+                _device.DestroyBuffer(_cbs[i]);
+            }
+
+            if (_pageFlagsBufs[i].IsValid)
+            {
+                _device.DestroyBuffer(_pageFlagsBufs[i]);
+            }
         }
-        if (_clearPso.IsValid) _device.DestroyPipeline(_clearPso);
-        if (_cullPso.IsValid) _device.DestroyPipeline(_cullPso);
-        if (_rasterPso.IsValid) _device.DestroyPipeline(_rasterPso);
-        if (_hwRasterPso.IsValid) _device.DestroyPipeline(_hwRasterPso);
-        if (_resolvePso.IsValid) _device.DestroyPipeline(_resolvePso);
+        if (_clearPso.IsValid)
+        {
+            _device.DestroyPipeline(_clearPso);
+        }
+
+        if (_cullPso.IsValid)
+        {
+            _device.DestroyPipeline(_cullPso);
+        }
+
+        if (_rasterPso.IsValid)
+        {
+            _device.DestroyPipeline(_rasterPso);
+        }
+
+        if (_hwRasterPso.IsValid)
+        {
+            _device.DestroyPipeline(_hwRasterPso);
+        }
+
+        if (_resolvePso.IsValid)
+        {
+            _device.DestroyPipeline(_resolvePso);
+        }
+
         _device = null;
     }
 }
