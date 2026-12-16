@@ -1,28 +1,61 @@
+using Aibou.Animation.Curves;
+
 namespace Aibou.Cinematics.Animation;
 
 /// <summary>Deterministic random-access sequence evaluator over captured property baselines.</summary>
 public sealed class SequencePlayer
 {
     private readonly SequencePlan _plan;
-    private readonly SequenceFloatBinding[] _bindings;
+    private readonly SequenceValueBinding[] _bindings;
     private readonly int[] _clipBindingIndices;
-    private readonly float[] _baselines;
-    private readonly float[] _values;
+    private readonly SequenceValue[] _baselines;
+    private readonly SequenceValue[] _values;
+    private readonly TimelinePlayer[] _timelinePlayers;
+    private readonly TimelineTrackPlayer[][] _timelineTrackPlayers;
     private bool _hasTime;
 
-    internal SequencePlayer(SequencePlan plan, SequenceFloatBinding[] bindings, int[] clipBindingIndices)
+    internal SequencePlayer(
+        SequencePlan plan,
+        SequenceValueBinding[] bindings,
+        int[] clipBindingIndices,
+        int[][] timelineBindingIndices)
     {
         _plan = plan;
-        _bindings = (SequenceFloatBinding[])bindings.Clone();
+        _bindings = (SequenceValueBinding[])bindings.Clone();
         _clipBindingIndices = clipBindingIndices;
-        _baselines = new float[bindings.Length];
-        _values = new float[bindings.Length];
+        _baselines = new SequenceValue[bindings.Length];
+        _values = new SequenceValue[bindings.Length];
         for (int i = 0; i < bindings.Length; i++)
         {
             _baselines[i] = bindings[i].Capture();
-            if (!float.IsFinite(_baselines[i]))
+            if (!_baselines[i].IsFinite())
             {
-                throw new ArgumentException($"Binding '{bindings[i].Name}' captured a non-finite baseline.", nameof(bindings));
+                throw new ArgumentException($"Binding '{bindings[i].Name}' captured an invalid baseline.", nameof(bindings));
+            }
+        }
+
+        ReadOnlySpan<TimelineSequenceClip> clips = plan.TimelineClips;
+        _timelinePlayers = new TimelinePlayer[clips.Length];
+        _timelineTrackPlayers = new TimelineTrackPlayer[clips.Length][];
+        for (int i = 0; i < clips.Length; i++)
+        {
+            TimelineSequenceClip clip = clips[i];
+            _timelinePlayers[i] = new TimelinePlayer(clip.Timeline);
+            SequenceTrackBinding[] mappings = clip.Tracks;
+            var trackPlayers = _timelineTrackPlayers[i] = new TimelineTrackPlayer[mappings.Length];
+            for (int j = 0; j < mappings.Length; j++)
+            {
+                SequenceTrackBinding mapping = mappings[j];
+                int trackIndex = mapping.ValueType switch
+                {
+                    SequenceTrackValueType.Float when _timelinePlayers[i].TryGetFloatTrackIndex(mapping.TrackName, out int index) => index,
+                    SequenceTrackValueType.Vector2 when _timelinePlayers[i].TryGetVector2TrackIndex(mapping.TrackName, out int index) => index,
+                    SequenceTrackValueType.Vector3 when _timelinePlayers[i].TryGetVector3TrackIndex(mapping.TrackName, out int index) => index,
+                    SequenceTrackValueType.Vector4 when _timelinePlayers[i].TryGetVector4TrackIndex(mapping.TrackName, out int index) => index,
+                    SequenceTrackValueType.Quaternion when _timelinePlayers[i].TryGetQuaternionTrackIndex(mapping.TrackName, out int index) => index,
+                    _ => throw new InvalidOperationException($"Prepared timeline is missing track '{mapping.TrackName}'.")
+                };
+                trackPlayers[j] = new(timelineBindingIndices[i][j], trackIndex, mapping.ValueType, mapping.BlendMode, mapping.Weight);
             }
         }
     }
@@ -82,7 +115,7 @@ public sealed class SequencePlayer
             if (tick >= clip.Start && tick < clip.End)
             {
                 float progress = (float)((double)(tick - clip.Start) / (clip.End - clip.Start));
-                pose = clip.Rig.Evaluate(progress);
+                pose = clip.Rig.Evaluate(clip.Timing.Map(progress, 1f));
             }
         }
 
@@ -92,27 +125,18 @@ public sealed class SequencePlayer
     private void Sample(long tick)
     {
         Array.Copy(_baselines, _values, _baselines.Length);
-        ReadOnlySpan<FloatSequenceClip> clips = _plan.FloatClips;
-        long secondsDenominator = _plan.Rate.Numerator;
-        long secondsNumerator = _plan.Rate.Denominator;
+        ReadOnlySpan<SequenceEvaluationClip> clips = _plan.EvaluationClips;
         for (int i = 0; i < clips.Length; i++)
         {
-            FloatSequenceClip clip = clips[i];
-            if (tick < clip.Start || tick >= clip.End || clip.Weight == 0f)
+            SequenceEvaluationClip clip = clips[i];
+            if (clip.Kind == 0)
             {
-                continue;
+                SampleFloatClip(clip.Index, tick);
             }
-
-            int bindingIndex = _clipBindingIndices[i];
-            double elapsedSeconds = (double)(tick - clip.Start) * secondsNumerator / secondsDenominator;
-            float value = clip.Curve.Evaluate((float)elapsedSeconds);
-            float weight = clip.Weight;
-            _values[bindingIndex] = clip.BlendMode switch
+            else
             {
-                SequenceBlendMode.Override => _values[bindingIndex] + (value - _values[bindingIndex]) * weight,
-                SequenceBlendMode.Additive => _values[bindingIndex] + (value - _baselines[bindingIndex]) * weight,
-                _ => throw new InvalidOperationException("Unknown sequence blend mode.")
-            };
+                SampleTimelineClip(clip.Index, tick);
+            }
         }
 
         for (int i = 0; i < _bindings.Length; i++)
@@ -120,4 +144,59 @@ public sealed class SequencePlayer
             _bindings[i].Apply(_values[i]);
         }
     }
+
+    private void SampleFloatClip(int index, long tick)
+    {
+        FloatSequenceClip clip = _plan.FloatClips[index];
+        if (tick < clip.Start || tick >= clip.End || clip.Weight == 0f)
+        {
+            return;
+        }
+
+        int bindingIndex = _clipBindingIndices[index];
+        float progress = (float)((double)(tick - clip.Start) / (clip.End - clip.Start));
+        float sourceTime = clip.Timing.Map(progress, clip.Curve.Duration);
+        float value = clip.Curve.Evaluate(sourceTime);
+        _values[bindingIndex] = SequenceValue.Blend(_values[bindingIndex], _baselines[bindingIndex],
+            SequenceValue.From(value), clip.Weight, clip.BlendMode);
+    }
+
+    private void SampleTimelineClip(int index, long tick)
+    {
+        TimelineSequenceClip clip = _plan.TimelineClips[index];
+        if (tick < clip.Start || tick >= clip.End)
+        {
+            return;
+        }
+
+        float progress = (float)((double)(tick - clip.Start) / (clip.End - clip.Start));
+        _timelinePlayers[index].Seek(clip.Timing.Map(progress, clip.Timeline.Duration));
+        TimelineTrackPlayer[] tracks = _timelineTrackPlayers[index];
+        for (int i = 0; i < tracks.Length; i++)
+        {
+            TimelineTrackPlayer track = tracks[i];
+            if (track.Weight == 0f)
+            {
+                continue;
+            }
+            SequenceValue value = track.ValueType switch
+            {
+                SequenceTrackValueType.Float => SequenceValue.From(_timelinePlayers[index].SampleFloat(track.TrackIndex)),
+                SequenceTrackValueType.Vector2 => SequenceValue.From(_timelinePlayers[index].SampleVector2(track.TrackIndex)),
+                SequenceTrackValueType.Vector3 => SequenceValue.From(_timelinePlayers[index].SampleVector3(track.TrackIndex)),
+                SequenceTrackValueType.Vector4 => SequenceValue.From(_timelinePlayers[index].SampleVector4(track.TrackIndex)),
+                SequenceTrackValueType.Quaternion => SequenceValue.From(_timelinePlayers[index].SampleQuaternion(track.TrackIndex)),
+                _ => throw new InvalidOperationException("Unknown timeline value type.")
+            };
+            int bindingIndex = track.BindingIndex;
+            _values[bindingIndex] = SequenceValue.Blend(_values[bindingIndex], _baselines[bindingIndex], value, track.Weight, track.BlendMode);
+        }
+    }
+
+    private readonly record struct TimelineTrackPlayer(
+        int BindingIndex,
+        int TrackIndex,
+        SequenceTrackValueType ValueType,
+        SequenceBlendMode BlendMode,
+        float Weight);
 }

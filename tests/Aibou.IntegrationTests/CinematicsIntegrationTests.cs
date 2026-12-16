@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text;
 using Aibou.Animation.Curves;
 using Aibou.Cinematics;
 using Aibou.Cinematics.Animation;
@@ -59,6 +60,38 @@ public sealed class CinematicsIntegrationTests
         Assert.Equal(240, atFrame120);
         Assert.Equal(atFrame120, simulation.Value);
         Assert.True(replay.CheckpointCount >= 3);
+    }
+
+    [Fact]
+    public void PersistedTypedAnimationReloadsWithCameraLensControls()
+    {
+        var timeline = new AnimationTimeline();
+        var curve = new Vector2Curve();
+        curve.AddKey(0f, Vector2.Zero);
+        curve.AddKey(2f, new Vector2(2f, 4f));
+        timeline.AddVector2Track("offset", curve);
+        timeline.Duration = 2f;
+
+        CameraLens lens = new(36f, 18f, 50f, 2f, 4f, new Vector2(0.05f, -0.1f));
+        var authored = new SequenceDefinition(new FrameRate(30), 60)
+            .AddTimelineClip(0, 60, timeline,
+                [new SequenceTrackBinding("ui.offset", "offset", SequenceTrackValueType.Vector2)],
+                timing: new SequenceClipTiming(0.25f, 1f, SequenceEasing.SmoothStep))
+            .AddCameraShot(0, 60, CameraRig.Static(new CameraPose(Vector3.Zero, Quaternion.Identity, lens)));
+
+        byte[] bytes = SequenceJsonSerializer.Serialize(authored);
+        SequencePlan initial = SequenceJsonSerializer.Deserialize(bytes).Prepare();
+        var store = new SequencePlanStore(initial);
+        Vector2 value = new(-1f, -1f);
+        SequencePlayer player = store.Current.CreateTypedPlayer(
+            new SequenceValueBinding("ui.offset", () => value, result => value = result));
+        player.Seek(30);
+        Assert.Equal(new Vector2(1.25f, 2.5f), value);
+        Assert.Equal(lens, player.SampleCamera(30, new(Vector3.Zero, Quaternion.Identity, 45f)).Lens);
+        Assert.True(store.TryReload(Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(bytes)), out string? error), error);
+        Assert.Equal(2, store.Version);
+        player.Reset();
+        Assert.Equal(new Vector2(-1f, -1f), value);
     }
 
     private sealed class CounterSimulation : ISequenceReplaySimulation<int>

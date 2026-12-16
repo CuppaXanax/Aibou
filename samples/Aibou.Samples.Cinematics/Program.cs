@@ -1,21 +1,35 @@
 using System.Numerics;
-using Aibou.Animation.Curves;
 using Aibou.Cinematics;
 using Aibou.Cinematics.Animation;
+using Aibou.Content.Importers;
 using Aibou.Core.Time;
 
-var rate = new FrameRate(30);
-var curve = new FloatCurve();
-curve.AddKey(0f, -1f);
-curve.AddKey(4f, 1f);
-var sequence = new SequenceDefinition(rate, 120)
-    .AddFloatClip("Seed-san.x", 0, 120, curve)
-    .AddEvent(30, "camera-cut")
-    .AddCameraShot(0, 120, CameraRig.Dolly(Vector3.Zero, new Vector3(10, 0, 0), Quaternion.Identity));
+if (args.Length > 1)
+{
+    Console.Error.WriteLine("Usage: Aibou.Samples.Cinematics [path-to-avatar.vrm]");
+    Environment.ExitCode = 2;
+    return;
+}
 
-float seedSanX = 0f;
-SequencePlayer player = sequence.Prepare().CreatePlayer(new SequenceFloatBinding("Seed-san.x", () => seedSanX, value => seedSanX = value));
+string assetPath = args.Length == 1 ? args[0] : Path.Combine("assets", "Seed-san.vrm");
+if (!File.Exists(assetPath))
+{
+    Console.Error.WriteLine($"Provide a real VRM asset path. The file was not found: {Path.GetFullPath(assetPath)}");
+    Environment.ExitCode = 2;
+    return;
+}
+
+await using FileStream assetStream = File.OpenRead(assetPath);
+AibouModelPackage model = await new VrmAssetImporter().ImportModelAsync(Path.GetFullPath(assetPath), assetStream);
+var rate = new FrameRate(30);
+CameraLens lens = CameraLens.FromVerticalFieldOfView(50f, apertureFNumber: 2f, focusDistanceMeters: 3f);
+var sequence = new SequenceDefinition(rate, 120)
+    .AddEvent(30, "camera-cut")
+    .AddCameraShot(0, 120, CameraRig.Dolly(Vector3.Zero, new Vector3(10, 0, 0), Quaternion.Identity, lens));
+
+SequencePlayer player = sequence.Prepare().CreatePlayer();
 long frame = 45;
 player.Seek(frame);
-CameraPose camera = player.SampleCamera(frame, new(Vector3.Zero, Quaternion.Identity, 50f));
-Console.WriteLine($"{ "Seed-san" } | {new Timecode(frame, rate)} | x={seedSanX:F3} | camera-x={camera.Position.X:F3}");
+CameraPose camera = player.SampleCamera(frame, new(Vector3.Zero, Quaternion.Identity, lens));
+string modelName = string.IsNullOrWhiteSpace(model.Name) ? Path.GetFileNameWithoutExtension(assetPath) : model.Name;
+Console.WriteLine($"{modelName} | meshes={model.Meshes.Count} | nodes={model.Nodes.Count} | {new Timecode(frame, rate)} | camera-x={camera.Position.X:F3}");

@@ -1,0 +1,127 @@
+#nullable enable
+Aibou.Cinematics.Timecode
+Aibou.Cinematics.Timecode.Timecode() -> void
+Aibou.Cinematics.Timecode.Timecode(long frameNumber, Aibou.Core.Time.FrameRate frameRate, bool dropFrame = false) -> void
+Aibou.Cinematics.Timecode.FrameNumber.get -> long
+Aibou.Cinematics.Timecode.FrameRate.get -> Aibou.Core.Time.FrameRate
+Aibou.Cinematics.Timecode.DropFrame.get -> bool
+static Aibou.Cinematics.Timecode.FromTicks(long ticks, Aibou.Core.Time.FrameRate tickRate, Aibou.Core.Time.FrameRate frameRate, bool dropFrame = false) -> Aibou.Cinematics.Timecode
+static Aibou.Cinematics.Timecode.Parse(string! text, Aibou.Core.Time.FrameRate frameRate) -> Aibou.Cinematics.Timecode
+override Aibou.Cinematics.Timecode.ToString() -> string!
+Aibou.Cinematics.Animation.CameraPose
+Aibou.Cinematics.Animation.CameraPose.CameraPose() -> void
+Aibou.Cinematics.Animation.CameraPose.CameraPose(System.Numerics.Vector3 position, System.Numerics.Quaternion rotation, float verticalFieldOfView) -> void
+Aibou.Cinematics.Animation.CameraPose.CameraPose(System.Numerics.Vector3 position, System.Numerics.Quaternion rotation, Aibou.Cinematics.Animation.CameraLens lens) -> void
+Aibou.Cinematics.Animation.CameraPose.Position.get -> System.Numerics.Vector3
+Aibou.Cinematics.Animation.CameraPose.Rotation.get -> System.Numerics.Quaternion
+Aibou.Cinematics.Animation.CameraPose.Lens.get -> Aibou.Cinematics.Animation.CameraLens
+Aibou.Cinematics.Animation.CameraPose.VerticalFieldOfView.get -> float
+Aibou.Cinematics.Animation.CameraPose.Normalize() -> Aibou.Cinematics.Animation.CameraPose
+Aibou.Cinematics.Animation.CameraLens
+Aibou.Cinematics.Animation.CameraLens.CameraLens() -> void
+Aibou.Cinematics.Animation.CameraLens.CameraLens(float sensorWidthMillimeters, float sensorHeightMillimeters, float focalLengthMillimeters, float apertureFNumber, float focusDistanceMeters, System.Numerics.Vector2 lensShift) -> void
+Aibou.Cinematics.Animation.CameraLens.SensorWidthMillimeters.get -> float
+Aibou.Cinematics.Animation.CameraLens.SensorHeightMillimeters.get -> float
+Aibou.Cinematics.Animation.CameraLens.FocalLengthMillimeters.get -> float
+Aibou.Cinematics.Animation.CameraLens.ApertureFNumber.get -> float
+Aibou.Cinematics.Animation.CameraLens.FocusDistanceMeters.get -> float
+Aibou.Cinematics.Animation.CameraLens.LensShift.get -> System.Numerics.Vector2
+Aibou.Cinematics.Animation.CameraLens.VerticalFieldOfView.get -> float
+Aibou.Cinematics.Animation.CameraLens.Validate() -> Aibou.Cinematics.Animation.CameraLens
+static Aibou.Cinematics.Animation.CameraLens.FromVerticalFieldOfView(float fieldOfViewDegrees, float apertureFNumber = 2.8, float focusDistanceMeters = 10, System.Numerics.Vector2 lensShift = default(System.Numerics.Vector2)) -> Aibou.Cinematics.Animation.CameraLens
+Aibou.Cinematics.Animation.CameraRig
+Aibou.Cinematics.Animation.CameraRig.CameraRig() -> void
+Aibou.Cinematics.Animation.CameraRig.Kind.get -> Aibou.Cinematics.Animation.CameraRigKind
+static Aibou.Cinematics.Animation.CameraRig.Static(Aibou.Cinematics.Animation.CameraPose pose) -> Aibou.Cinematics.Animation.CameraRig
+static Aibou.Cinematics.Animation.CameraRig.LookAt(System.Numerics.Vector3 position, System.Numerics.Vector3 target, float verticalFieldOfView = 50) -> Aibou.Cinematics.Animation.CameraRig
+static Aibou.Cinematics.Animation.CameraRig.LookAt(System.Numerics.Vector3 position, System.Numerics.Vector3 target, Aibou.Cinematics.Animation.CameraLens lens) -> Aibou.Cinematics.Animation.CameraRig
+static Aibou.Cinematics.Animation.CameraRig.Orbit(System.Numerics.Vector3 target, float radius, float azimuth, float elevation, float verticalFieldOfView = 50) -> Aibou.Cinematics.Animation.CameraRig
+static Aibou.Cinematics.Animation.CameraRig.Orbit(System.Numerics.Vector3 target, float radius, float azimuth, float elevation, Aibou.Cinematics.Animation.CameraLens lens) -> Aibou.Cinematics.Animation.CameraRig
+static Aibou.Cinematics.Animation.CameraRig.Dolly(System.Numerics.Vector3 start, System.Numerics.Vector3 end, System.Numerics.Quaternion rotation, float verticalFieldOfView = 50) -> Aibou.Cinematics.Animation.CameraRig
+static Aibou.Cinematics.Animation.CameraRig.Dolly(System.Numerics.Vector3 start, System.Numerics.Vector3 end, System.Numerics.Quaternion rotation, Aibou.Cinematics.Animation.CameraLens lens) -> Aibou.Cinematics.Animation.CameraRig
+Aibou.Cinematics.Animation.CameraRig.Evaluate(float progress) -> Aibou.Cinematics.Animation.CameraPose
+Aibou.Cinematics.Animation.CameraRigKind
+Aibou.Cinematics.Animation.CameraRigKind.Static = 0 -> Aibou.Cinematics.Animation.CameraRigKind
+Aibou.Cinematics.Animation.CameraRigKind.LookAt = 1 -> Aibou.Cinematics.Animation.CameraRigKind
+Aibou.Cinematics.Animation.CameraRigKind.Orbit = 2 -> Aibou.Cinematics.Animation.CameraRigKind
+Aibou.Cinematics.Animation.CameraRigKind.Dolly = 3 -> Aibou.Cinematics.Animation.CameraRigKind
+Aibou.Cinematics.Animation.SequenceBlendMode
+Aibou.Cinematics.Animation.SequenceBlendMode.Override = 0 -> Aibou.Cinematics.Animation.SequenceBlendMode
+Aibou.Cinematics.Animation.SequenceBlendMode.Additive = 1 -> Aibou.Cinematics.Animation.SequenceBlendMode
+Aibou.Cinematics.Animation.SequenceClipTiming
+Aibou.Cinematics.Animation.SequenceClipTiming.SequenceClipTiming() -> void
+Aibou.Cinematics.Animation.SequenceClipTiming.SequenceClipTiming(float sourceStart, float sourceEnd, Aibou.Cinematics.Animation.SequenceEasing easing = Aibou.Cinematics.Animation.SequenceEasing.Linear) -> void
+Aibou.Cinematics.Animation.SequenceClipTiming.SourceStart.get -> float
+Aibou.Cinematics.Animation.SequenceClipTiming.SourceEnd.get -> float
+Aibou.Cinematics.Animation.SequenceClipTiming.Easing.get -> Aibou.Cinematics.Animation.SequenceEasing
+Aibou.Cinematics.Animation.SequenceEasing
+Aibou.Cinematics.Animation.SequenceEasing.Linear = 0 -> Aibou.Cinematics.Animation.SequenceEasing
+Aibou.Cinematics.Animation.SequenceEasing.EaseInQuad = 1 -> Aibou.Cinematics.Animation.SequenceEasing
+Aibou.Cinematics.Animation.SequenceEasing.EaseOutQuad = 2 -> Aibou.Cinematics.Animation.SequenceEasing
+Aibou.Cinematics.Animation.SequenceEasing.EaseInOutQuad = 3 -> Aibou.Cinematics.Animation.SequenceEasing
+Aibou.Cinematics.Animation.SequenceEasing.SmoothStep = 4 -> Aibou.Cinematics.Animation.SequenceEasing
+Aibou.Cinematics.Animation.SequenceDefinition
+Aibou.Cinematics.Animation.SequenceDefinition.SequenceDefinition(Aibou.Core.Time.FrameRate rate, long durationTicks) -> void
+Aibou.Cinematics.Animation.SequenceDefinition.Rate.get -> Aibou.Core.Time.FrameRate
+Aibou.Cinematics.Animation.SequenceDefinition.DurationTicks.get -> long
+Aibou.Cinematics.Animation.SequenceDefinition.AddFloatClip(string! binding, long startTick, long durationTicks, Aibou.Animation.Curves.FloatCurve! curve, int priority = 0, Aibou.Cinematics.Animation.SequenceBlendMode blendMode = Aibou.Cinematics.Animation.SequenceBlendMode.Override, float weight = 1, Aibou.Cinematics.Animation.SequenceClipTiming timing = default(Aibou.Cinematics.Animation.SequenceClipTiming)) -> Aibou.Cinematics.Animation.SequenceDefinition!
+Aibou.Cinematics.Animation.SequenceDefinition.AddTimelineClip(long startTick, long durationTicks, Aibou.Animation.Curves.AnimationTimeline! timeline, Aibou.Cinematics.Animation.SequenceTrackBinding![]! tracks, int priority = 0, Aibou.Cinematics.Animation.SequenceClipTiming timing = default(Aibou.Cinematics.Animation.SequenceClipTiming)) -> Aibou.Cinematics.Animation.SequenceDefinition!
+Aibou.Cinematics.Animation.SequenceDefinition.AddEvent(long tick, string! name, int tag = 0, float payload = 0) -> Aibou.Cinematics.Animation.SequenceDefinition!
+Aibou.Cinematics.Animation.SequenceDefinition.AddCameraShot(long startTick, long durationTicks, Aibou.Cinematics.Animation.CameraRig rig, int priority = 0, Aibou.Cinematics.Animation.SequenceClipTiming timing = default(Aibou.Cinematics.Animation.SequenceClipTiming)) -> Aibou.Cinematics.Animation.SequenceDefinition!
+Aibou.Cinematics.Animation.SequenceDefinition.AddNested(long startTick, Aibou.Cinematics.Animation.SequenceDefinition! sequence) -> Aibou.Cinematics.Animation.SequenceDefinition!
+Aibou.Cinematics.Animation.SequenceDefinition.Prepare(int maxClips = 4096) -> Aibou.Cinematics.Animation.SequencePlan!
+Aibou.Cinematics.Animation.SequencePlan
+Aibou.Cinematics.Animation.SequencePlan.Rate.get -> Aibou.Core.Time.FrameRate
+Aibou.Cinematics.Animation.SequencePlan.DurationTicks.get -> long
+Aibou.Cinematics.Animation.SequencePlan.FloatClipCount.get -> int
+Aibou.Cinematics.Animation.SequencePlan.TimelineClipCount.get -> int
+Aibou.Cinematics.Animation.SequencePlan.EventCount.get -> int
+Aibou.Cinematics.Animation.SequencePlan.CreatePlayer(params Aibou.Cinematics.Animation.SequenceFloatBinding![]! bindings) -> Aibou.Cinematics.Animation.SequencePlayer!
+Aibou.Cinematics.Animation.SequencePlan.CreateTypedPlayer(params Aibou.Cinematics.Animation.SequenceValueBinding![]! bindings) -> Aibou.Cinematics.Animation.SequencePlayer!
+Aibou.Cinematics.Animation.SequencePlanStore
+Aibou.Cinematics.Animation.SequencePlanStore.SequencePlanStore(Aibou.Cinematics.Animation.SequencePlan! initialPlan) -> void
+Aibou.Cinematics.Animation.SequencePlanStore.Current.get -> Aibou.Cinematics.Animation.SequencePlan!
+Aibou.Cinematics.Animation.SequencePlanStore.Version.get -> long
+Aibou.Cinematics.Animation.SequencePlanStore.TryReload(System.ReadOnlySpan<byte> utf8Json, out string? error) -> bool
+Aibou.Cinematics.Animation.SequenceTrackBinding
+Aibou.Cinematics.Animation.SequenceTrackBinding.SequenceTrackBinding(string! binding, string! trackName, Aibou.Cinematics.Animation.SequenceTrackValueType valueType, Aibou.Cinematics.Animation.SequenceBlendMode blendMode = Aibou.Cinematics.Animation.SequenceBlendMode.Override, float weight = 1) -> void
+Aibou.Cinematics.Animation.SequenceTrackBinding.Binding.get -> string!
+Aibou.Cinematics.Animation.SequenceTrackBinding.TrackName.get -> string!
+Aibou.Cinematics.Animation.SequenceTrackBinding.ValueType.get -> Aibou.Cinematics.Animation.SequenceTrackValueType
+Aibou.Cinematics.Animation.SequenceTrackBinding.BlendMode.get -> Aibou.Cinematics.Animation.SequenceBlendMode
+Aibou.Cinematics.Animation.SequenceTrackBinding.Weight.get -> float
+Aibou.Cinematics.Animation.SequenceTrackValueType
+Aibou.Cinematics.Animation.SequenceTrackValueType.Float = 0 -> Aibou.Cinematics.Animation.SequenceTrackValueType
+Aibou.Cinematics.Animation.SequenceTrackValueType.Vector2 = 1 -> Aibou.Cinematics.Animation.SequenceTrackValueType
+Aibou.Cinematics.Animation.SequenceTrackValueType.Vector3 = 2 -> Aibou.Cinematics.Animation.SequenceTrackValueType
+Aibou.Cinematics.Animation.SequenceTrackValueType.Vector4 = 3 -> Aibou.Cinematics.Animation.SequenceTrackValueType
+Aibou.Cinematics.Animation.SequenceTrackValueType.Quaternion = 4 -> Aibou.Cinematics.Animation.SequenceTrackValueType
+Aibou.Cinematics.Animation.SequenceJsonSerializer
+static Aibou.Cinematics.Animation.SequenceJsonSerializer.Serialize(Aibou.Cinematics.Animation.SequenceDefinition! definition) -> byte[]!
+static Aibou.Cinematics.Animation.SequenceJsonSerializer.Deserialize(System.ReadOnlySpan<byte> utf8Json) -> Aibou.Cinematics.Animation.SequenceDefinition!
+Aibou.Cinematics.Animation.SequenceValueBinding
+Aibou.Cinematics.Animation.SequenceValueBinding.SequenceValueBinding(string! name, System.Func<float>! capture, System.Action<float>! apply) -> void
+Aibou.Cinematics.Animation.SequenceValueBinding.SequenceValueBinding(string! name, System.Func<System.Numerics.Vector2>! capture, System.Action<System.Numerics.Vector2>! apply) -> void
+Aibou.Cinematics.Animation.SequenceValueBinding.SequenceValueBinding(string! name, System.Func<System.Numerics.Vector3>! capture, System.Action<System.Numerics.Vector3>! apply) -> void
+Aibou.Cinematics.Animation.SequenceValueBinding.SequenceValueBinding(string! name, System.Func<System.Numerics.Vector4>! capture, System.Action<System.Numerics.Vector4>! apply) -> void
+Aibou.Cinematics.Animation.SequenceValueBinding.SequenceValueBinding(string! name, System.Func<System.Numerics.Quaternion>! capture, System.Action<System.Numerics.Quaternion>! apply) -> void
+Aibou.Cinematics.Animation.SequenceValueBinding.Name.get -> string!
+Aibou.Cinematics.Animation.SequenceValueBinding.ValueType.get -> Aibou.Cinematics.Animation.SequenceTrackValueType
+Aibou.Cinematics.Animation.SequenceFloatBinding
+Aibou.Cinematics.Animation.SequenceFloatBinding.SequenceFloatBinding(string! name, System.Func<float>! capture, System.Action<float>! apply) -> void
+Aibou.Cinematics.Animation.SequenceFloatBinding.Name.get -> string!
+Aibou.Cinematics.Animation.SequencePlayer
+Aibou.Cinematics.Animation.SequencePlayer.CurrentTick.get -> long
+Aibou.Cinematics.Animation.SequencePlayer.Seek(long tick) -> void
+Aibou.Cinematics.Animation.SequencePlayer.AdvanceTo(long tick, System.Action<string!, int, float>? onEvent = null) -> void
+Aibou.Cinematics.Animation.SequencePlayer.Reset() -> void
+Aibou.Cinematics.Animation.SequencePlayer.SampleCamera(long tick, Aibou.Cinematics.Animation.CameraPose fallback) -> Aibou.Cinematics.Animation.CameraPose
+Aibou.Cinematics.Animation.ISequenceReplaySimulation<TState>
+Aibou.Cinematics.Animation.ISequenceReplaySimulation<TState>.Capture() -> TState
+Aibou.Cinematics.Animation.ISequenceReplaySimulation<TState>.Restore(TState state) -> void
+Aibou.Cinematics.Animation.ISequenceReplaySimulation<TState>.Step(long stepIndex) -> void
+Aibou.Cinematics.Animation.SequenceReplay<TState>
+Aibou.Cinematics.Animation.SequenceReplay<TState>.SequenceReplay(Aibou.Cinematics.Animation.SequencePlan! plan, Aibou.Cinematics.Animation.ISequenceReplaySimulation<TState>! simulation, Aibou.Core.Time.FrameRate fixedRate, int checkpointCapacity = 128, int checkpointInterval = 60) -> void
+Aibou.Cinematics.Animation.SequenceReplay<TState>.CheckpointCount.get -> int
+Aibou.Cinematics.Animation.SequenceReplay<TState>.ReplayTo(long sequenceTick) -> void
+Aibou.Cinematics.Animation.SequenceReplay<TState>.Reset() -> void

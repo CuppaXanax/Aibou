@@ -7,6 +7,7 @@ namespace Aibou.Cinematics.Animation;
 public sealed class SequenceDefinition
 {
     private readonly List<FloatClipDefinition> _floatClips = [];
+    private readonly List<TimelineClipDefinition> _timelineClips = [];
     private readonly List<EventDefinition> _events = [];
     private readonly List<CameraClipDefinition> _cameraClips = [];
     private readonly List<NestedSequenceDefinition> _nested = [];
@@ -38,7 +39,8 @@ public sealed class SequenceDefinition
         FloatCurve curve,
         int priority = 0,
         SequenceBlendMode blendMode = SequenceBlendMode.Override,
-        float weight = 1f)
+        float weight = 1f,
+        SequenceClipTiming timing = default(SequenceClipTiming))
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(binding);
         ArgumentNullException.ThrowIfNull(curve);
@@ -52,7 +54,47 @@ public sealed class SequenceDefinition
             throw new ArgumentOutOfRangeException(nameof(blendMode));
         }
 
-        _floatClips.Add(new(binding, startTick, durationTicks, curve, priority, blendMode, weight, _order++));
+        _floatClips.Add(new(binding, startTick, durationTicks, curve, priority, blendMode, weight,
+            default(SequenceClipTiming).Equals(timing) ? new SequenceClipTiming(0f, 1f) : timing, _order++));
+        return this;
+    }
+
+    /// <summary>Adds a typed clip backed by the animation package's indexed timeline player.</summary>
+    public SequenceDefinition AddTimelineClip(
+        long startTick,
+        long durationTicks,
+        AnimationTimeline timeline,
+        SequenceTrackBinding[] tracks,
+        int priority = 0,
+        SequenceClipTiming timing = default(SequenceClipTiming))
+    {
+        ArgumentNullException.ThrowIfNull(timeline);
+        ArgumentNullException.ThrowIfNull(tracks);
+        ValidateRange(startTick, durationTicks);
+        if (tracks.Length == 0)
+        {
+            throw new ArgumentException("At least one timeline track mapping is required.", nameof(tracks));
+        }
+        if (timeline.CueCount != 0)
+        {
+            throw new ArgumentException("Use SequenceDefinition.AddEvent for sequence events; timeline clips may contain tracks only.", nameof(timeline));
+        }
+
+        var copy = (SequenceTrackBinding[])tracks.Clone();
+        for (int i = 0; i < copy.Length; i++)
+        {
+            ArgumentNullException.ThrowIfNull(copy[i]);
+            for (int j = 0; j < i; j++)
+            {
+                if (string.Equals(copy[i].Binding, copy[j].Binding, StringComparison.Ordinal))
+                {
+                    throw new ArgumentException($"Duplicate target binding '{copy[i].Binding}' in one timeline clip.", nameof(tracks));
+                }
+            }
+        }
+
+        _timelineClips.Add(new(startTick, durationTicks, timeline, copy,
+            default(SequenceClipTiming).Equals(timing) ? new SequenceClipTiming(0f, 1f) : timing, priority, _order++));
         return this;
     }
 
@@ -74,7 +116,8 @@ public sealed class SequenceDefinition
         long startTick,
         long durationTicks,
         CameraRig rig,
-        int priority = 0)
+        int priority = 0,
+        SequenceClipTiming timing = default(SequenceClipTiming))
     {
         ValidateRange(startTick, durationTicks);
         if (!Enum.IsDefined(rig.Kind))
@@ -83,7 +126,8 @@ public sealed class SequenceDefinition
         }
         _ = rig.Evaluate(0f).Normalize();
 
-        _cameraClips.Add(new(startTick, durationTicks, rig, priority, _order++));
+        _cameraClips.Add(new(startTick, durationTicks, rig, priority,
+            default(SequenceClipTiming).Equals(timing) ? new SequenceClipTiming(0f, 1f) : timing, _order++));
         return this;
     }
 
@@ -105,6 +149,7 @@ public sealed class SequenceDefinition
     public SequencePlan Prepare(int maxClips = 4096) => SequencePlan.Prepare(this, maxClips);
 
     internal IReadOnlyList<FloatClipDefinition> FloatClips => _floatClips;
+    internal IReadOnlyList<TimelineClipDefinition> TimelineClips => _timelineClips;
     internal IReadOnlyList<EventDefinition> Events => _events;
     internal IReadOnlyList<CameraClipDefinition> CameraClips => _cameraClips;
     internal IReadOnlyList<NestedSequenceDefinition> Nested => _nested;
