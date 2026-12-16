@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -15,6 +16,61 @@ namespace Aibou.UnitTests;
 [Collection("AllocationGate")]
 public sealed class DevelopmentHotReloadTests
 {
+    [Fact]
+    public void ReloadPump_EmitsMetricsAndActivityForChanges()
+    {
+        long changeCount = 0;
+        int durationSamples = 0;
+        int activityCount = 0;
+        using var meterListener = new MeterListener();
+        meterListener.InstrumentPublished = (instrument, listener) =>
+        {
+            if (instrument.Meter.Name == "Aibou.Development")
+                listener.EnableMeasurementEvents(instrument);
+        };
+        meterListener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
+        {
+            if (instrument.Name == "aibou.development.reload.change")
+                changeCount += measurement;
+        });
+        meterListener.SetMeasurementEventCallback<double>((instrument, _, _, _) =>
+        {
+            if (instrument.Name == "aibou.development.reload.duration")
+                durationSamples++;
+        });
+        meterListener.Start();
+
+        using var activityListener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == "Aibou.Development",
+            Sample = static (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+            ActivityStarted = _ => activityCount++
+        };
+        ActivitySource.AddActivityListener(activityListener);
+
+        var source = new SingleChangeSource(new AssetChange(AssetKind.Code, 1, 1));
+        var middleware = new ReloadPumpMiddleware([source]);
+        using var arena = new LinearArena(1024);
+        middleware.Invoke(new FrameContext(arena), static _ => { });
+
+        Assert.True(changeCount >= 1);
+        Assert.True(durationSamples >= 1);
+        Assert.True(activityCount >= 1);
+    }
+
+    private sealed class SingleChangeSource(AssetChange change) : IChangeSource
+    {
+        private bool _emitted;
+
+        public void DrainChanges(Action<AssetChange> onChange)
+        {
+            if (_emitted)
+                return;
+            _emitted = true;
+            onChange(change);
+        }
+    }
+
     [Fact]
     public void DevelopmentHotReloadOptions_RejectInvalidValuesBeforeRegistration()
     {

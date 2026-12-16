@@ -1,5 +1,6 @@
 using System.Runtime.ExceptionServices;
 using System.Threading;
+using Aibou.Core.Diagnostics;
 
 namespace Aibou.Core.Jobs;
 
@@ -140,7 +141,10 @@ public sealed class JobScheduler : IDisposable
             }
 
             // Wait via kernel event signaled by the last worker (no Thread.Sleep(1) 15.6ms penalty)
+            bool recordWaitDuration = EngineDiagnostics.JobWaitDurationMs.Enabled;
+            long waitStartTimestamp = recordWaitDuration ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
             _allDoneEvent.WaitOne();
+            EngineDiagnostics.RecordJobDispatch(waitStartTimestamp, recordWaitDuration);
 
             long totalAlloc = 0;
             for (int i = 0; i < _workerAllocDeltas.Length; i++)

@@ -168,6 +168,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
         }
         _spatial = stores.Count > 0 ? stores.ToArray() : [];
         _waveRunner = ExecuteWaveRange;
+        WorldDiagnostics.Register(this);
     }
 
     /// <summary>Performs the initialize operation.</summary>
@@ -613,7 +614,14 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
             _commandSignal?.TrySetCanceled();
             _commandSignal = null;
         }
-        Reset();
+        try
+        {
+            Reset();
+        }
+        finally
+        {
+            WorldDiagnostics.Unregister(this);
+        }
     }
 
     /// <summary>Releases all resources used by this instance.</summary>
