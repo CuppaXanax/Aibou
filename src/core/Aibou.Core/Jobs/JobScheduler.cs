@@ -35,6 +35,10 @@ public sealed class JobScheduler : IDisposable
     public int TotalConcurrency => _workers.Length + 1;
     /// <summary>Gets or sets the last dispatch allocated bytes.</summary>
     public long LastDispatchAllocatedBytes { get; private set; }
+    /// <summary>Gets the calling-thread managed bytes allocated by the last top-level dispatch.</summary>
+    public long LastDispatchMainThreadAllocatedBytes { get; private set; }
+    /// <summary>Gets the combined worker-thread managed bytes allocated by the last top-level dispatch.</summary>
+    public long LastDispatchWorkerAllocatedBytes { get; private set; }
 
     /// <summary>Initializes a new instance of <see cref="JobScheduler"/>.</summary>
     public JobScheduler(int? workerCount = null)
@@ -79,6 +83,8 @@ public sealed class JobScheduler : IDisposable
             if (!ReferenceEquals(s_executingScheduler, this))
             {
                 LastDispatchAllocatedBytes = 0;
+                LastDispatchMainThreadAllocatedBytes = 0;
+                LastDispatchWorkerAllocatedBytes = 0;
             }
             return JobHandle.Completed;
         }
@@ -95,7 +101,9 @@ public sealed class JobScheduler : IDisposable
         {
             long a0 = GC.GetAllocatedBytesForCurrentThread();
             body(0, totalItems, 0);
-            LastDispatchAllocatedBytes = GC.GetAllocatedBytesForCurrentThread() - a0;
+            LastDispatchMainThreadAllocatedBytes = GC.GetAllocatedBytesForCurrentThread() - a0;
+            LastDispatchWorkerAllocatedBytes = 0;
+            LastDispatchAllocatedBytes = LastDispatchMainThreadAllocatedBytes;
             return JobHandle.Completed;
         }
 
@@ -142,12 +150,14 @@ public sealed class JobScheduler : IDisposable
             // Wait via kernel event signaled by the last worker (no Thread.Sleep(1) 15.6ms penalty)
             _allDoneEvent.WaitOne();
 
-            long totalAlloc = 0;
-            for (int i = 0; i < _workerAllocDeltas.Length; i++)
+            LastDispatchMainThreadAllocatedBytes = Volatile.Read(ref _workerAllocDeltas[0]);
+            long workerAlloc = 0;
+            for (int i = 1; i < _workerAllocDeltas.Length; i++)
             {
-                totalAlloc += Volatile.Read(ref _workerAllocDeltas[i]);
+                workerAlloc += Volatile.Read(ref _workerAllocDeltas[i]);
             }
-            LastDispatchAllocatedBytes = totalAlloc;
+            LastDispatchWorkerAllocatedBytes = workerAlloc;
+            LastDispatchAllocatedBytes = LastDispatchMainThreadAllocatedBytes + workerAlloc;
             _activeBody = null;
 
             Exception? fault = _firstException;

@@ -11,7 +11,9 @@ using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Content.Importers;
 using Aibou.Core.Hosting;
+using Aibou.Core.Jobs;
 using Aibou.Core.Math;
+using Aibou.Core.Memory;
 using Aibou.Rendering;
 using Aibou.Rendering.Sprites;
 using Aibou.Rhi;
@@ -29,14 +31,19 @@ internal static class Epic12PerformanceRunner
     private const int SpriteCount = 512;
     private const int StaticInstanceCount = 128;
     private const int AvatarCount = 5;
+    private const int WorkerCount = 4;
+    private const int WorkerDispatchItems = 16_384;
+    private static readonly long[] s_workerRangeCounts = new long[WorkerCount + 1];
+    private static readonly JobRangeDelegate s_workerDispatch = CountWorkerRange;
 
-    private static readonly string[] ProfileNames = ["sprites", "static3d", "vrm", "physics", "networking", "game"];
+    private static readonly string[] ProfileNames = ["sprites", "static3d", "vrm", "physics", "networking", "game", "workers"];
 
     public static async Task RunAsync(string[] args)
     {
         int samples = ReadPositiveOption(args, "--samples", 30);
         int warmup = ReadPositiveOption(args, "--warmup", 10);
         int networkSeconds = ReadPositiveOption(args, "--network-seconds", 5);
+        int disposalIterations = ReadPositiveOption(args, "--disposal-iterations", 10);
         string? reportPath = ReadPathOption(args, "--report");
         string[] selected = ReadProfiles(args);
         AppContext.SetSwitch("Aibou.HotReload.IsSupported", true);
@@ -73,6 +80,10 @@ internal static class Epic12PerformanceRunner
                     telemetry.RunProfile(process, "game.mixed-10k-movement+5-vrm+128-static-pbr",
                         () => RunRepresentativeGame(telemetry));
                     break;
+                case "workers":
+                    telemetry.RunProfile(process, "workers.host+parallel-range+arena-repeated-disposal",
+                        () => telemetry.RunWorkerDisposalSoak(process, disposalIterations));
+                    break;
             }
         }
 
@@ -98,8 +109,10 @@ internal static class Epic12PerformanceRunner
                 AdapterPreference = Environment.GetEnvironmentVariable("AIBOU_PERF_WARP") == "1" ? "D3D12-WARP" : "D3D12-default",
                 Samples = samples,
                 Warmup = warmup,
+                DisposalIterations = disposalIterations,
                 Profiles = telemetry.Profiles,
                 Stages = telemetry.Stages,
+                WorkerDisposalCycles = telemetry.WorkerDisposalCycles,
                 FinalResourceSamples = telemetry.FinalSamples
             }, new JsonSerializerOptions { WriteIndented = true }));
             Console.WriteLine($"JSON report: {fullPath}");
@@ -354,6 +367,12 @@ internal static class Epic12PerformanceRunner
             options.AdapterPreference = RhiAdapterPreference.Software;
     }
 
+    private static void CountWorkerRange(int start, int end, int workerIndex)
+    {
+        Interlocked.Increment(ref s_workerRangeCounts[workerIndex]);
+        Thread.SpinWait(40);
+    }
+
     private static byte[] CreatePng()
     {
         const int width = 8;
@@ -482,6 +501,7 @@ internal static class Epic12PerformanceRunner
         public int Warmup { get; } = warmup;
         public List<ProfileMeasurement> Profiles { get; } = [];
         public List<StageMeasurement> Stages { get; } = [];
+        public List<WorkerDisposalMeasurement> WorkerDisposalCycles { get; } = [];
         public List<ResourceSample> FinalSamples { get; } = [];
 
         public void RunProfile(Process process, string name, Action workload)
@@ -531,6 +551,101 @@ internal static class Epic12PerformanceRunner
                 after));
         }
 
+        public void RunWorkerDisposalSoak(Process process, int iterations)
+        {
+            RunWorkerDisposalCycle(process, iteration: 0, record: false);
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+
+            for (int iteration = 1; iteration <= iterations; iteration++)
+                RunWorkerDisposalCycle(process, iteration, record: true);
+        }
+
+        private void RunWorkerDisposalCycle(Process process, int iteration, bool record)
+        {
+            ResourceSample before = Capture(process);
+            long processStart = GC.GetTotalAllocatedBytes(precise: true);
+            var stopwatch = Stopwatch.StartNew();
+            var tracker = new MemoryBudgetTracker();
+            long firstMainThreadBytes;
+            long firstWorkerThreadBytes;
+            long steadyMainThreadBytes;
+            long steadyWorkerThreadBytes;
+            long ranges;
+
+            using (IAibouHost host = AibouHostBuilder.Create()
+                       .ConfigureFrameArena(64 * 1024)
+                       .AddJobScheduler(WorkerCount)
+                       .AddWorld(maxEntities: 64)
+                       .Build())
+            {
+                host.Start();
+                host.RunFrames(1);
+                JobScheduler scheduler = host.Services.GetRequiredService<JobScheduler>();
+
+                Array.Clear(s_workerRangeCounts);
+                using (var nativeProbe = new LinearArena(64 * 1024, tracker: tracker))
+                {
+                    nativeProbe.Allocate<byte>(4096);
+                    scheduler.DispatchParallelFor(
+                        WorkerDispatchItems,
+                        batchSize: 16,
+                        s_workerDispatch,
+                        adaptiveInlineThreshold: 0);
+
+                    firstMainThreadBytes = scheduler.LastDispatchMainThreadAllocatedBytes;
+                    firstWorkerThreadBytes = scheduler.LastDispatchWorkerAllocatedBytes;
+                    Array.Clear(s_workerRangeCounts);
+                    scheduler.DispatchParallelFor(
+                        WorkerDispatchItems,
+                        batchSize: 16,
+                        s_workerDispatch,
+                        adaptiveInlineThreshold: 0);
+                    steadyMainThreadBytes = scheduler.LastDispatchMainThreadAllocatedBytes;
+                    steadyWorkerThreadBytes = scheduler.LastDispatchWorkerAllocatedBytes;
+                    ranges = 0;
+                    for (int i = 0; i < s_workerRangeCounts.Length; i++)
+                        ranges += Interlocked.Read(ref s_workerRangeCounts[i]);
+                }
+
+                if (tracker.GetStats(MemoryDomain.UnmanagedArena).CurrentBytes != 0)
+                    throw new InvalidOperationException("The native arena remained tracked after disposal.");
+            }
+
+            stopwatch.Stop();
+            long processBytes = GC.GetTotalAllocatedBytes(precise: true) - processStart;
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            ResourceSample after = Capture(process);
+
+            long expectedRanges = (WorkerDispatchItems + 15) / 16;
+            if (ranges != expectedRanges)
+                throw new InvalidOperationException($"Worker dispatch completed {ranges} of {expectedRanges} ranges.");
+
+            if (record)
+            {
+                MemoryDomainStats arenaStats = tracker.GetStats(MemoryDomain.UnmanagedArena);
+                if (arenaStats.PeakBytes != 64 * 1024)
+                    throw new InvalidOperationException($"Expected an exact 65,536-byte native arena peak, got {arenaStats.PeakBytes} bytes.");
+                WorkerDisposalCycles.Add(new WorkerDisposalMeasurement(
+                    iteration,
+                    stopwatch.Elapsed.TotalMilliseconds,
+                    firstMainThreadBytes,
+                    firstWorkerThreadBytes,
+                    steadyMainThreadBytes,
+                    steadyWorkerThreadBytes,
+                    processBytes,
+                    ranges,
+                    64 * 1024,
+                    arenaStats.PeakBytes,
+                    arenaStats.CurrentBytes,
+                    before,
+                    after));
+            }
+        }
+
         public void SetFinalSamples(ResourceSample before, ResourceSample after)
         {
             FinalSamples.Add(before);
@@ -564,6 +679,23 @@ internal static class Epic12PerformanceRunner
                     $"{stage.ProcessAllocatedBytesPerOperation.ToString("F0", CultureInfo.InvariantCulture)} | " +
                     $"{stage.After.PrivateBytes - stage.Before.PrivateBytes:N0} | " +
                     $"{stage.After.WorkingSetBytes - stage.Before.WorkingSetBytes:N0} |");
+            }
+            if (WorkerDisposalCycles.Count > 0)
+            {
+                Console.WriteLine();
+                Console.WriteLine("| Disposal cycle | Elapsed ms | First worker B | Warm worker B | First main B | Warm main B | Process-wide B | Worker ranges | Native arena peak B | Native remaining B | Private Δ B | Handles Δ | Threads Δ |");
+                Console.WriteLine("|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
+                foreach (WorkerDisposalMeasurement cycle in WorkerDisposalCycles)
+                {
+                    Console.WriteLine($"| {cycle.Iteration} | {cycle.ElapsedMilliseconds.ToString("F3", CultureInfo.InvariantCulture)} | " +
+                        $"{cycle.FirstWorkerThreadAllocatedBytes:N0} | {cycle.SteadyWorkerThreadAllocatedBytes:N0} | " +
+                        $"{cycle.FirstMainThreadAllocatedBytes:N0} | {cycle.SteadyMainThreadAllocatedBytes:N0} | " +
+                        $"{cycle.ProcessAllocatedBytes:N0} | {cycle.WorkerRanges:N0} | {cycle.TrackedNativeArenaPeakBytes:N0} | " +
+                        $"{cycle.TrackedNativeBytesAfterDispose:N0} | " +
+                        $"{cycle.After.PrivateBytes - cycle.Before.PrivateBytes:N0} | " +
+                        $"{cycle.After.HandleCount - cycle.Before.HandleCount} | {cycle.After.ThreadCount - cycle.Before.ThreadCount} |");
+                }
+                Console.WriteLine("OS private/working-set and handle/thread deltas are process-wide proxies; the tracked arena bytes are exact engine-owned unmanaged capacity.");
             }
             if (FinalSamples.Count == 2)
             {
@@ -609,6 +741,21 @@ internal static class Epic12PerformanceRunner
         double MaxMilliseconds,
         double CallingThreadAllocatedBytesPerOperation,
         double ProcessAllocatedBytesPerOperation,
+        ResourceSample Before,
+        ResourceSample After);
+
+    private sealed record WorkerDisposalMeasurement(
+        int Iteration,
+        double ElapsedMilliseconds,
+        long FirstMainThreadAllocatedBytes,
+        long FirstWorkerThreadAllocatedBytes,
+        long SteadyMainThreadAllocatedBytes,
+        long SteadyWorkerThreadAllocatedBytes,
+        long ProcessAllocatedBytes,
+        long WorkerRanges,
+        long TrackedNativeArenaCapacityBytes,
+        long TrackedNativeArenaPeakBytes,
+        long TrackedNativeBytesAfterDispose,
         ResourceSample Before,
         ResourceSample After);
 }

@@ -121,6 +121,12 @@ jobs:
               throw "Incomplete performance report for $name"
             }
           }
+      - name: Measure worker allocations and native arena disposal
+        run: |
+          dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --perf-epic12 --only workers --disposal-iterations 5 --report artifacts\epic12-workers.json
+          if ($LASTEXITCODE) { throw 'Worker disposal profile failed' }
+          $cycles = (Get-Content -Raw artifacts\epic12-workers.json | ConvertFrom-Json).WorkerDisposalCycles
+          if ($cycles.Count -ne 5) { throw 'Incomplete worker disposal profile' }
       - name: Measure all upload queries
         shell: pwsh
         run: |
@@ -138,3 +144,4 @@ jobs:
           path: |
             BenchmarkDotNet.Artifacts/results/
             artifacts/perf-contracts.json
+            artifacts/epic12-workers.json
