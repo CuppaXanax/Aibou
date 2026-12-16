@@ -116,6 +116,7 @@ arena reset/host frame execution are thread-affine. The ownership analyzer rule 
 - [ADR-0004: Content Pipeline & Independent Animation](docs/adr/ADR-0004-content-and-animation-decoupling.md)
 - [ADR-0005: COM-Inspired Native AOT ABI](docs/adr/ADR-0005-com-inspired-native-aot-abi.md)
 - [ADR-0006: .NET Ecosystem Evaluation](docs/adr/ADR-0006-ecosystem-evaluation.md)
+- [ADR-0013: Gameplay systems, from playable demos to a standard library (proposed)](docs/adr/ADR-0013-gameplay-systems.md)
 - [Rendering & Engine Capability Matrix](docs/capability-matrix.md)
 - [Staged Roadmap Toward AAA Rendering](docs/roadmap.md)
 - [Performance Measurements & Critical Assessment](docs/evaluation.md)
