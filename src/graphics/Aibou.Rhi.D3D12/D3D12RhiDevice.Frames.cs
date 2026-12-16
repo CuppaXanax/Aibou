@@ -94,9 +94,18 @@ public sealed unsafe partial class D3D12RhiDevice
                     {
                         ulong start = ts[2 + i * 2];
                         ulong end = ts[3 + i * 2];
-                        if (end < start || start < ts[0]) continue;
+                        if (end < start || start < ts[0])
+                        {
+                            continue;
+                        }
+
+                        string? scopeName = _scopeNames[_frameSlot * MaxProfileScopes + i];
+                        if (scopeName is null)
+                        {
+                            continue;
+                        }
                         _lastGpuPassTimings[_lastGpuPassCount++] = new GpuPassTiming(
-                            _scopeNames[_frameSlot * MaxProfileScopes + i]!,
+                            scopeName,
                             (start - ts[0]) * 1000.0 / _gpuTimestampFrequency,
                             (end - start) * 1000.0 / _gpuTimestampFrequency);
                     }

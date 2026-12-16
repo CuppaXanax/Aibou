@@ -23,4 +23,7 @@ AIBOU016 | Aibou.Performance | Warning | Hot-path delegate capture
 AIBOU017 | Aibou.Api | Warning | Mutable public collections
 AIBOU018 | Aibou.Architecture | Warning | Portable-to-platform implementation dependencies
 AIBOU019 | Aibou.Documentation | Warning | Placeholder documentation
-AIBOU020 | Aibou.Maintainability | Warning | Unjustified suppressions
+AIBOU020 | Aibou.Maintainability | Warning | Suppressions without a meaningful explanation
+AIBOU070 | Aibou.Correctness | Warning | Empty catch blocks without documented rationale
+AIBOU071 | Aibou.Correctness | Warning | Null-forgiven nullable collection elements
+AIBOU072 | Aibou.Maintainability | Info | Inline duration literals passed directly to wait operations

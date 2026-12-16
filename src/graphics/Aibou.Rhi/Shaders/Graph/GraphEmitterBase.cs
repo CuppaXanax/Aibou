@@ -139,7 +139,7 @@ public abstract class GraphEmitterBase : IShaderGraphEmitter
 
     private void EmitTextureNode(StringBuilder sb, in ShaderNode node, MaterialTextureSlot slot, string name, string?[] names)
     {
-        string uv = names[node.Inputs[1].Node.Value]!;
+        string uv = GetName(names, node.Inputs[1].Node.Value);
         MaterialTextureSlotInfo metadata = MaterialTextureSlotMetadata.Get(slot);
         string? gate = metadata.FeatureGateDefine;
         string sample = SampleTexture(metadata, uv);
@@ -164,7 +164,7 @@ public abstract class GraphEmitterBase : IShaderGraphEmitter
         }
         else
         {
-            string strength = names[node.Inputs[2].Node.Value]!;
+            string strength = GetName(names, node.Inputs[2].Node.Value);
             string texIdx = TextureIndex(metadata);
             value = $"AibouPerturbNormal(i, {texIdx}, {sample}, {strength})";
             fallback = "normalize(i.WorldNormal)";
@@ -200,7 +200,7 @@ public abstract class GraphEmitterBase : IShaderGraphEmitter
             }
             var field = (ShaderSurfaceField)f;
             ShaderValueType target = ShaderNodeTypeRules.SurfaceFieldType(field);
-            string value = Splat(names[port.Node.Value]!, graph[port.Node].ValueType, target, lang);
+            string value = Splat(GetName(names, port.Node.Value), graph[port.Node].ValueType, target, lang);
             if (field == ShaderSurfaceField.Normal)
             {
                 value = $"normalize({value})";
@@ -300,7 +300,11 @@ public abstract class GraphEmitterBase : IShaderGraphEmitter
         _ => throw new ShaderGraphException($"Unknown lighting input {input}.")
     };
 
-    private static string Arg(ShaderGraph graph, in ShaderNode node, string?[] names, int index) => names[node.Inputs[index].Node.Value]!;
+    private static string Arg(ShaderGraph graph, in ShaderNode node, string?[] names, int index)
+        => GetName(names, node.Inputs[index].Node.Value);
+
+    private static string GetName(string?[] names, int nodeIndex)
+        => names[nodeIndex] ?? throw new InvalidOperationException("Shader node name was not emitted before its dependent node.");
 
     private static string Infix(ShaderGraph graph, in ShaderNode node, string?[] names, string op, ShaderTargetLanguage lang)
     {

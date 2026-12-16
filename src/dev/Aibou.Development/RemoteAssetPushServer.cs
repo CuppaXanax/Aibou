@@ -14,6 +14,7 @@ namespace Aibou.Development;
 public sealed class RemoteAssetPushServer : IDisposable, IAsyncDisposable
 {
     private static readonly TimeSpan DefaultPollInterval = TimeSpan.FromMilliseconds(50);
+    private static readonly TimeSpan ReadRetryDelay = TimeSpan.FromMilliseconds(15);
 
     private readonly string? _contentRoot;
     private readonly TimeSpan? _debounceWindow;
@@ -208,6 +209,7 @@ public sealed class RemoteAssetPushServer : IDisposable, IAsyncDisposable
             }
             catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
             {
+                // Cleanup continues to stop the listener and await its loops despite cancellation-source races.
             }
 
             if (listener is not null)
@@ -218,9 +220,11 @@ public sealed class RemoteAssetPushServer : IDisposable, IAsyncDisposable
                 }
                 catch (ObjectDisposedException)
                 {
+                    // Concurrent shutdown already cancelled and disposed this source.
                 }
                 catch (HttpListenerException)
                 {
+                    // The listener has already transitioned to stopped during shutdown.
                 }
 
                 listener.Close();
@@ -359,12 +363,15 @@ public sealed class RemoteAssetPushServer : IDisposable, IAsyncDisposable
         }
         catch (OperationCanceledException)
         {
+            // The server cancellation token is the normal signal to end this client monitor.
         }
         catch (WebSocketException)
         {
+            // A disconnected peer ends its monitor; RemoveClient performs the cleanup below.
         }
         catch (ObjectDisposedException)
         {
+            // The socket may be disposed concurrently while the monitor exits.
         }
         finally
         {
@@ -441,7 +448,7 @@ public sealed class RemoteAssetPushServer : IDisposable, IAsyncDisposable
             {
                 try
                 {
-                    await Task.Delay(TimeSpan.FromMilliseconds(15), _timeProvider, cancellationToken).ConfigureAwait(false);
+                    await Task.Delay(ReadRetryDelay, _timeProvider, cancellationToken).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {
@@ -478,6 +485,7 @@ public sealed class RemoteAssetPushServer : IDisposable, IAsyncDisposable
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
+            // Disposal must finish and signal completion even when a background loop faults.
         }
     }
 
@@ -550,6 +558,7 @@ public sealed class RemoteAssetPushServer : IDisposable, IAsyncDisposable
             }
             catch (ObjectDisposedException)
             {
+                // The client may close concurrently with server-side removal.
             }
 
             Socket.Dispose();

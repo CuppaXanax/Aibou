@@ -554,7 +554,13 @@ public sealed class DotRecastNavigationWorld : INavigationWorld
         }
 
         int idx = (int)handle.Value - 1;
-        if ((uint)idx >= (uint)_agentSlots.Length || _agentSlots[idx] == null)
+        if ((uint)idx >= (uint)_agentSlots.Length)
+        {
+            return false;
+        }
+
+        DtCrowdAgent? agent = _agentSlots[idx];
+        if (agent is null)
         {
             return false;
         }
@@ -566,7 +572,7 @@ public sealed class DotRecastNavigationWorld : INavigationWorld
             return false;
         }
 
-        return _crowd.RequestMoveTarget(_agentSlots[idx]!, targetRef, clampedTarget);
+        return _crowd.RequestMoveTarget(agent, targetRef, clampedTarget);
     }
 
     /// <inheritdoc />
@@ -578,12 +584,13 @@ public sealed class DotRecastNavigationWorld : INavigationWorld
         }
 
         int idx = (int)handle.Value - 1;
-        if ((uint)idx >= (uint)_agentSlots.Length || _agentSlots[idx] == null)
+        if ((uint)idx >= (uint)_agentSlots.Length)
         {
             return false;
         }
 
-        return _crowd.ResetMoveTarget(_agentSlots[idx]!);
+        DtCrowdAgent? agent = _agentSlots[idx];
+        return agent is not null && _crowd.ResetMoveTarget(agent);
     }
 
     /// <inheritdoc />
@@ -595,12 +602,17 @@ public sealed class DotRecastNavigationWorld : INavigationWorld
         }
 
         int idx = (int)handle.Value - 1;
-        if ((uint)idx >= (uint)_agentSlots.Length || _agentSlots[idx] == null)
+        if ((uint)idx >= (uint)_agentSlots.Length)
         {
             return false;
         }
 
-        DtCrowdAgent oldAgent = _agentSlots[idx]!;
+        DtCrowdAgent? oldAgent = _agentSlots[idx];
+        if (oldAgent is null)
+        {
+            return false;
+        }
+
         DtCrowdAgentParams savedParams = oldAgent.option;
         _crowd.RemoveAgent(oldAgent);
 
@@ -620,13 +632,18 @@ public sealed class DotRecastNavigationWorld : INavigationWorld
     public bool TryGetAgentState(NavAgentHandle handle, out NavAgentState state)
     {
         int idx = (int)handle.Value - 1;
-        if ((uint)idx >= (uint)_agentSlots.Length || _agentSlots[idx] == null)
+        if ((uint)idx >= (uint)_agentSlots.Length)
         {
             state = default;
             return false;
         }
 
-        DtCrowdAgent agent = _agentSlots[idx]!;
+        DtCrowdAgent? agent = _agentSlots[idx];
+        if (agent is null)
+        {
+            state = default;
+            return false;
+        }
         bool isOffMesh = agent.state == DtCrowdAgentState.DT_CROWDAGENT_STATE_OFFMESH;
         bool hasTarget = agent.targetState is DtMoveRequestState.DT_CROWDAGENT_TARGET_VALID
             or DtMoveRequestState.DT_CROWDAGENT_TARGET_REQUESTING

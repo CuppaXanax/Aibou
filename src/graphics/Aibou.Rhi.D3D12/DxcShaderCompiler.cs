@@ -91,7 +91,15 @@ public sealed class DxcShaderCompiler : IShaderCompiler
         string stderr = proc.StandardError.ReadToEnd();
         proc.WaitForExit();
 
-        try { File.Delete(tempSrc); } catch (IOException) { /* ignore cleanup failure */ } catch (UnauthorizedAccessException) { /* ignore cleanup failure */ }
+        try { File.Delete(tempSrc); }
+        catch (IOException)
+        {
+            // Temporary-source cleanup is best effort; the compiler result and cache file determine success.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Temporary-source cleanup is best effort; the compiler result and cache file determine success.
+        }
 
         if (proc.ExitCode != 0 || !File.Exists(cacheFile))
         {

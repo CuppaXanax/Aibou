@@ -148,9 +148,11 @@ public sealed class RemoteChangeSource : IChangeSource, IDisposable, IAsyncDispo
         }
         catch (OperationCanceledException)
         {
+            // Cancellation is expected while stopping the reconnecting change source.
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
+            // A failed background loop must not prevent disposal from signaling completion.
         }
 
         try
@@ -160,9 +162,11 @@ public sealed class RemoteChangeSource : IChangeSource, IDisposable, IAsyncDispo
         }
         catch (OperationCanceledException)
         {
+            // Cancellation is expected while stopping the reconnecting change source.
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
+            // A failed background loop must not prevent disposal from signaling completion.
         }
         finally
         {
@@ -192,9 +196,11 @@ public sealed class RemoteChangeSource : IChangeSource, IDisposable, IAsyncDispo
             }
             catch (WebSocketException)
             {
+                // A lost remote connection is retried by the enclosing reconnect loop.
             }
             catch (IOException)
             {
+                // A transient network read failure is retried by the enclosing reconnect loop.
             }
             finally
             {
