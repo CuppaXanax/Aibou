@@ -5,6 +5,10 @@ Aibou.ComponentModel.ComponentAttribute.Name.get -> string?
 Aibou.ComponentModel.ComponentAttribute.Name.set -> void
 Aibou.ComponentModel.ComponentAttribute.Version.get -> int
 Aibou.ComponentModel.ComponentAttribute.Version.set -> void
+Aibou.ComponentModel.ComponentAttribute.GenerateCodec.get -> bool
+Aibou.ComponentModel.ComponentAttribute.GenerateCodec.set -> void
+Aibou.ComponentModel.ComponentAttribute.GenerateEditorBindings.get -> bool
+Aibou.ComponentModel.ComponentAttribute.GenerateEditorBindings.set -> void
 Aibou.ComponentModel.ComponentFieldAttribute
 Aibou.ComponentModel.ComponentFieldAttribute.ComponentFieldAttribute() -> void
 Aibou.ComponentModel.ComponentFieldAttribute.Name.get -> string?
@@ -20,6 +24,24 @@ Aibou.ComponentModel.ComponentFieldMetadata.IsTransient.get -> bool
 Aibou.ComponentModel.ComponentFieldMetadata.Name.get -> string!
 Aibou.ComponentModel.ComponentFieldMetadata.Order.get -> int
 Aibou.ComponentModel.ComponentFieldMetadata.TypeName.get -> string!
+Aibou.ComponentModel.ComponentMetadataDescriptor<T>
+Aibou.ComponentModel.ComponentMetadataDescriptor<T>.ComponentMetadataDescriptor(Aibou.ComponentModel.ComponentMetadata! metadata, System.Func<T>! factory, System.ReadOnlyMemory<Aibou.ComponentModel.ComponentFieldBinding<T>!> fields, Aibou.ComponentModel.IComponentCodec<T>? codec) -> void
+Aibou.ComponentModel.ComponentMetadataDescriptor<T>.Codec.get -> Aibou.ComponentModel.IComponentCodec<T>?
+Aibou.ComponentModel.ComponentMetadataDescriptor<T>.Factory.get -> System.Func<T>!
+Aibou.ComponentModel.ComponentMetadataDescriptor<T>.Fields.get -> System.ReadOnlyMemory<Aibou.ComponentModel.ComponentFieldBinding<T>!>
+Aibou.ComponentModel.ComponentMetadataDescriptor<T>.Metadata.get -> Aibou.ComponentModel.ComponentMetadata!
+Aibou.ComponentModel.ComponentFieldBinding<T>
+Aibou.ComponentModel.ComponentFieldBinding<T>.ComponentFieldBinding(Aibou.ComponentModel.ComponentFieldMetadata metadata, Aibou.ComponentModel.ComponentFieldGetter<T>! getter, Aibou.ComponentModel.ComponentFieldSetter<T>! setter) -> void
+Aibou.ComponentModel.ComponentFieldBinding<T>.Getter.get -> Aibou.ComponentModel.ComponentFieldGetter<T>!
+Aibou.ComponentModel.ComponentFieldBinding<T>.Metadata.get -> Aibou.ComponentModel.ComponentFieldMetadata
+Aibou.ComponentModel.ComponentFieldBinding<T>.Setter.get -> Aibou.ComponentModel.ComponentFieldSetter<T>!
+Aibou.ComponentModel.ComponentFieldGetter<T>
+Aibou.ComponentModel.ComponentFieldSetter<T>
+Aibou.ComponentModel.IComponentCodec<T>
+Aibou.ComponentModel.IComponentCodec<T>.Read(System.IO.BinaryReader! reader) -> T
+Aibou.ComponentModel.IComponentCodec<T>.TypeName.get -> string!
+Aibou.ComponentModel.IComponentCodec<T>.Version.get -> int
+Aibou.ComponentModel.IComponentCodec<T>.Write(System.IO.BinaryWriter! writer, in T value) -> void
 Aibou.ComponentModel.ComponentMetadata
 Aibou.ComponentModel.ComponentMetadata.ComponentMetadata(string! typeName, string! name, int version, System.ReadOnlyMemory<Aibou.ComponentModel.ComponentFieldMetadata> fields) -> void
 Aibou.ComponentModel.ComponentMetadata.Fields.get -> System.ReadOnlyMemory<Aibou.ComponentModel.ComponentFieldMetadata>

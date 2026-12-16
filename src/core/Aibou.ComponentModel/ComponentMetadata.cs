@@ -1,23 +1,23 @@
 namespace Aibou.ComponentModel;
 
-/// <summary>Describes a component member without using reflection at runtime.</summary>
-public readonly struct ComponentFieldMetadata
+/// <summary>Describes a component discovered by the component metadata generator.</summary>
+public sealed class ComponentMetadata
 {
-    /// <summary>Initializes field metadata.</summary>
-    public ComponentFieldMetadata(string name, string typeName, int order, bool isTransient)
+    /// <summary>Initializes metadata.</summary>
+    public ComponentMetadata(string typeName, string name, int version, ReadOnlyMemory<ComponentFieldMetadata> fields)
     {
-        Name = name;
         TypeName = typeName;
-        Order = order;
-        IsTransient = isTransient;
+        Name = name;
+        Version = version;
+        Fields = fields;
     }
 
-    /// <summary>Gets the tooling name.</summary>
-    public string Name { get; }
-    /// <summary>Gets the source type name.</summary>
+    /// <summary>Gets the fully qualified source type name.</summary>
     public string TypeName { get; }
-    /// <summary>Gets the stable order.</summary>
-    public int Order { get; }
-    /// <summary>Gets whether the field is transient.</summary>
-    public bool IsTransient { get; }
+    /// <summary>Gets the stable tooling name.</summary>
+    public string Name { get; }
+    /// <summary>Gets the schema version.</summary>
+    public int Version { get; }
+    /// <summary>Gets the fields in stable generated order.</summary>
+    public ReadOnlyMemory<ComponentFieldMetadata> Fields { get; }
 }

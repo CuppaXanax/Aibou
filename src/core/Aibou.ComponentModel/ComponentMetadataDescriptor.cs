@@ -1,23 +1,27 @@
 namespace Aibou.ComponentModel;
 
-/// <summary>Describes a component discovered by the component metadata generator.</summary>
-public sealed class ComponentMetadata
+/// <summary>Provides generated construction, inspection bindings, and optional codecs for a component type.</summary>
+public sealed class ComponentMetadataDescriptor<T>
 {
-    /// <summary>Initializes metadata.</summary>
-    public ComponentMetadata(string typeName, string name, int version, ReadOnlyMemory<ComponentFieldMetadata> fields)
+    /// <summary>Initializes a generated component descriptor.</summary>
+    public ComponentMetadataDescriptor(
+        ComponentMetadata metadata,
+        Func<T> factory,
+        ReadOnlyMemory<ComponentFieldBinding<T>> fields,
+        IComponentCodec<T>? codec)
     {
-        TypeName = typeName;
-        Name = name;
-        Version = version;
+        Metadata = metadata ?? throw new ArgumentNullException(nameof(metadata));
+        Factory = factory ?? throw new ArgumentNullException(nameof(factory));
         Fields = fields;
+        Codec = codec;
     }
 
-    /// <summary>Gets the fully qualified source type name.</summary>
-    public string TypeName { get; }
-    /// <summary>Gets the stable tooling name.</summary>
-    public string Name { get; }
-    /// <summary>Gets the schema version.</summary>
-    public int Version { get; }
-    /// <summary>Gets the fields in stable generated order.</summary>
-    public ReadOnlyMemory<ComponentFieldMetadata> Fields { get; }
+    /// <summary>Gets the component's generated metadata.</summary>
+    public ComponentMetadata Metadata { get; }
+    /// <summary>Gets the generated default-value factory.</summary>
+    public Func<T> Factory { get; }
+    /// <summary>Gets generated editor bindings for writable fields.</summary>
+    public ReadOnlyMemory<ComponentFieldBinding<T>> Fields { get; }
+    /// <summary>Gets the generated binary codec, when codec generation was opted into.</summary>
+    public IComponentCodec<T>? Codec { get; }
 }
