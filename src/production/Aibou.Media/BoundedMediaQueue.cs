@@ -38,7 +38,7 @@ public sealed class BoundedMediaQueue : IDisposable
         }
     }
 
-    /// <summary>Gets the sum of valid payload bytes currently queued.</summary>
+    /// <summary>Gets the sum of complete owned memory regions currently queued.</summary>
     public long QueuedBytes
     {
         get
@@ -62,6 +62,7 @@ public sealed class BoundedMediaQueue : IDisposable
                 return false;
             }
 
+            buffer.TransferToQueue();
             _items.Enqueue(buffer);
             _queuedBytes += buffer.OwnedBytes;
             return true;
@@ -77,6 +78,7 @@ public sealed class BoundedMediaQueue : IDisposable
             if (_items.TryDequeue(out buffer))
             {
                 _queuedBytes -= buffer.OwnedBytes;
+                buffer.TransferFromQueue();
                 return true;
             }
 
@@ -94,7 +96,7 @@ public sealed class BoundedMediaQueue : IDisposable
             while (_items.TryDequeue(out MediaBuffer? buffer))
             {
                 _queuedBytes -= buffer.OwnedBytes;
-                buffer.Dispose();
+                buffer.DisposeFromQueue();
             }
         }
     }
@@ -113,7 +115,7 @@ public sealed class BoundedMediaQueue : IDisposable
             while (_items.TryDequeue(out MediaBuffer? buffer))
             {
                 _queuedBytes -= buffer.OwnedBytes;
-                buffer.Dispose();
+                buffer.DisposeFromQueue();
             }
         }
     }

@@ -8,7 +8,9 @@ transfers ownership only when `TryWrite` succeeds; failed writes remain the
 caller's responsibility. Queues have fixed item and byte limits (64 MiB by
 default) and account for each owner's complete memory region, not only its
 valid payload length. Writes return false without taking ownership at either
-limit. Flush on seeks or generation changes.
+limit. Duplicate queueing throws, disposed buffers are rejected, and payload
+access is blocked while the queue owns a buffer. Flush on seeks or generation
+changes.
 
 `Aibou.Plugin.FFmpeg` is an opt-in CLI backend. It queries installed muxer,
 encoder and decoder capabilities before negotiating output. `DecodeAudioToPcmAsync`,
@@ -17,6 +19,24 @@ paths are passed as process arguments (not a shell command). The application
 must install FFmpeg separately. Browser runtimes do not provide child processes:
 `FfmpegMediaBackend.IsSupported` is false and operations fail explicitly. No
 browser codec fallback is implied.
+
+For frame-accurate playback, use `OpenVideoAsync` to create an
+`FfmpegVideoSource`, inspect `Metadata`, then call `ReadFrameAsync` with a
+zero-based decoded-frame index. It returns an owned `MediaBuffer` in tightly
+packed RGBA8 with the source PTS/duration and stream clock. FFmpeg decodes from
+the beginning for exact index selection, so random access is accurate but not
+optimized for interactive scrubbing. `ReadPlaybackFrameAsync` supports a
+positive playback rate and optional looping when frame count is known.
+`FfmpegVideoColorSpace` and `FfmpegVideoColorRange` can explicitly override
+source interpretation; `Auto` honors the probed metadata. The RGBA output range
+is full, and source color information remains available in `Metadata`.
+
+Encode numbered PNGs with `EncodePngSequenceAsync(pattern, outputPath,
+frameRate, startNumber, frameCount, ...)`. It passes the exact rational input
+and output frame rate to FFmpeg and optionally maps an audio file. Outputs are
+written to a sibling staging file and moved into place only on success;
+cancellation/failure removes the partial file and preserves any previous
+destination.
 
 Run the end-to-end sample with:
 

@@ -1,5 +1,7 @@
+using System.Buffers;
 using System.Diagnostics;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Aibou.Core.Time;
 using Aibou.Media;
 
@@ -9,12 +11,15 @@ namespace Aibou.Plugin.FFmpeg;
 public sealed class FfmpegMediaBackend
 {
     private readonly string _executablePath;
+    private readonly string _probeExecutablePath;
 
-    /// <summary>Creates a backend using the executable found through PATH by default.</summary>
-    public FfmpegMediaBackend(string executablePath = "ffmpeg")
+    /// <summary>Creates a backend using FFmpeg and FFprobe executables found through PATH by default.</summary>
+    public FfmpegMediaBackend(string executablePath = "ffmpeg", string probeExecutablePath = "ffprobe")
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(executablePath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(probeExecutablePath);
         _executablePath = executablePath;
+        _probeExecutablePath = probeExecutablePath;
     }
 
     /// <summary>Gets whether this process backend is available on the current platform.</summary>
@@ -55,6 +60,95 @@ public sealed class FfmpegMediaBackend
         return requested;
     }
 
+    /// <summary>Opens a frame-indexed video source after probing its stream metadata.</summary>
+    public async Task<FfmpegVideoSource> OpenVideoAsync(
+        string inputPath,
+        CancellationToken cancellationToken = default)
+    {
+        ValidatePath(inputPath, nameof(inputPath), mustExist: true);
+        FfmpegVideoMetadata metadata = await ProbeVideoAsync(inputPath, cancellationToken).ConfigureAwait(false);
+        return new FfmpegVideoSource(this, Path.GetFullPath(inputPath), metadata);
+    }
+
+    /// <summary>Reads dimensions, frame timing, pixel format and color metadata from FFprobe.</summary>
+    public async Task<FfmpegVideoMetadata> ProbeVideoAsync(
+        string inputPath,
+        CancellationToken cancellationToken = default)
+    {
+        ValidatePath(inputPath, nameof(inputPath), mustExist: true);
+        ProcessOutput output = await RunProcessAsync(
+            [
+                "-hide_banner", "-select_streams", "v:0", "-show_entries",
+                "stream=width,height,avg_frame_rate,r_frame_rate,time_base,nb_frames,pix_fmt,color_space,color_range",
+                "-of", "default=noprint_wrappers=1:nokey=0", inputPath
+            ],
+            cancellationToken,
+            executablePath: _probeExecutablePath).ConfigureAwait(false);
+        if (output.ExitCode != 0)
+        {
+            throw new FfmpegException(output.ExitCode, output.Text.Trim());
+        }
+
+        return ParseVideoMetadata(output.Text);
+    }
+
+    /// <summary>
+    /// Encodes numbered PNG files as a constant-frame-rate video. When <paramref name="audioPath"/> is set,
+    /// the first audio stream is muxed into the output.
+    /// </summary>
+    public async Task EncodePngSequenceAsync(
+        string inputPattern,
+        string outputPath,
+        FrameRate frameRate,
+        int startNumber,
+        int frameCount,
+        string videoCodec = "libx264",
+        string? audioPath = null,
+        string audioCodec = "aac",
+        string pixelFormat = "yuv420p",
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(inputPattern);
+        ValidatePath(outputPath, nameof(outputPath), mustExist: false);
+        if (frameRate.Numerator <= 0 || frameRate.Denominator <= 0)
+        {
+            throw new ArgumentException("A valid frame rate is required.", nameof(frameRate));
+        }
+
+        ArgumentOutOfRangeException.ThrowIfNegative(startNumber);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(frameCount);
+        ArgumentException.ThrowIfNullOrWhiteSpace(videoCodec);
+        ArgumentException.ThrowIfNullOrWhiteSpace(audioCodec);
+        ArgumentException.ThrowIfNullOrWhiteSpace(pixelFormat);
+        if (audioPath is not null)
+        {
+            ValidatePath(audioPath, nameof(audioPath), mustExist: true);
+        }
+
+        string rate = string.Create(
+            CultureInfo.InvariantCulture,
+            $"{frameRate.Numerator}/{frameRate.Denominator}");
+        List<string> args =
+        [
+            "-framerate", rate, "-start_number", startNumber.ToString(CultureInfo.InvariantCulture),
+            "-i", inputPattern
+        ];
+        if (audioPath is not null)
+        {
+            args.AddRange(["-i", audioPath, "-map", "0:v:0", "-map", "1:a:0", "-c:a", audioCodec, "-shortest"]);
+        }
+        else
+        {
+            args.AddRange(["-map", "0:v:0", "-an"]);
+        }
+
+        args.AddRange([
+            "-frames:v", frameCount.ToString(CultureInfo.InvariantCulture),
+            "-c:v", videoCodec, "-r", rate, "-pix_fmt", pixelFormat
+        ]);
+        await RunCheckedAsync(args, outputPath, cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>Decodes the first audio stream to signed 16-bit little-endian interleaved PCM.</summary>
     public async Task DecodeAudioToPcmAsync(
         string inputPath,
@@ -71,8 +165,9 @@ public sealed class FfmpegMediaBackend
             [
                 "-y", "-i", inputPath, "-map", "0:a:0", "-vn",
                 "-c:a", "pcm_s16le", "-ar", sampleRate.ToString(CultureInfo.InvariantCulture),
-                "-ac", channels.ToString(CultureInfo.InvariantCulture), "-f", "s16le", outputPath
+                "-ac", channels.ToString(CultureInfo.InvariantCulture), "-f", "s16le"
             ],
+            outputPath,
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -94,8 +189,9 @@ public sealed class FfmpegMediaBackend
             [
                 "-y", "-f", "s16le", "-ar", sampleRate.ToString(CultureInfo.InvariantCulture),
                 "-ac", channels.ToString(CultureInfo.InvariantCulture), "-i", inputPath,
-                "-c:a", codec, outputPath
+                "-c:a", codec
             ],
+            outputPath,
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -131,8 +227,7 @@ public sealed class FfmpegMediaBackend
             args.AddRange(["-c:a", options.AudioCodec]);
         }
 
-        args.Add(outputPath);
-        await RunCheckedAsync(args, cancellationToken).ConfigureAwait(false);
+        await RunCheckedAsync(args, outputPath, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Muxes the first video stream and first audio stream into a new output file.</summary>
@@ -153,78 +248,140 @@ public sealed class FfmpegMediaBackend
             [
                 "-y", "-i", videoPath, "-i", audioPath,
                 "-map", "0:v:0", "-map", "1:a:0",
-                "-c:v", videoCodec, "-c:a", audioCodec, "-shortest", outputPath
+                "-c:v", videoCodec, "-c:a", audioCodec, "-shortest"
             ],
+            outputPath,
             cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task RunCheckedAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    internal async Task<MediaBuffer> DecodeVideoFrameRgbaAsync(
+        string inputPath,
+        FfmpegVideoMetadata metadata,
+        long frameIndex,
+        FfmpegVideoColorSpace sourceColorSpace,
+        FfmpegVideoColorRange sourceColorRange,
+        CancellationToken cancellationToken)
     {
-        ProcessOutput output = await RunProcessAsync(arguments, cancellationToken).ConfigureAwait(false);
-        if (output.ExitCode != 0)
+        ArgumentOutOfRangeException.ThrowIfNegative(frameIndex);
+        ArgumentNullException.ThrowIfNull(metadata);
+        if (metadata.FrameCount > 0 && frameIndex >= metadata.FrameCount)
         {
-            throw new FfmpegException(output.ExitCode, output.Text.Trim());
+            throw new ArgumentOutOfRangeException(nameof(frameIndex));
+        }
+
+        int length = checked(metadata.Width * metadata.Height * 4);
+        IMemoryOwner<byte> owner = MemoryPool<byte>.Shared.Rent(length);
+        try
+        {
+            List<string> filters = [$"select=eq(n\\,{frameIndex})", "showinfo"];
+            string scaleOptions = BuildScaleOptions(sourceColorSpace, sourceColorRange);
+            if (scaleOptions.Length > 0)
+            {
+                filters.Add($"scale={scaleOptions}");
+            }
+
+            filters.Add("format=rgba");
+            string filterGraph = string.Join(',', filters);
+            ProcessStartInfo startInfo = CreateStartInfo(
+                _executablePath,
+                [
+                    "-v", "info", "-i", inputPath, "-map", "0:v:0", "-vf", filterGraph,
+                    "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1"
+                ],
+                quiet: false);
+            using Process process = new() { StartInfo = startInfo };
+            StartProcess(process);
+            Task<string> stderr = process.StandardError.ReadToEndAsync(CancellationToken.None);
+            try
+            {
+                Memory<byte> payload = owner.Memory[..length];
+                await process.StandardOutput.BaseStream.ReadExactlyAsync(payload, cancellationToken).ConfigureAwait(false);
+                byte[] trailing = new byte[1];
+                int extraBytes = await process.StandardOutput.BaseStream.ReadAsync(trailing, cancellationToken).ConfigureAwait(false);
+                await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+                string diagnostics = await stderr.ConfigureAwait(false);
+                if (process.ExitCode != 0)
+                {
+                    throw new FfmpegException(process.ExitCode, diagnostics.Trim());
+                }
+
+                if (extraBytes != 0)
+                {
+                    throw new InvalidDataException("FFmpeg returned more bytes than one RGBA frame.");
+                }
+
+                (long pts, long duration) = ParseFrameTimestamp(diagnostics, frameIndex, metadata);
+                string resolvedColorSpace = ColorSpaceName(sourceColorSpace) ?? metadata.ColorSpace ?? "unknown";
+                var format = new MediaFormat(
+                    MediaStreamKind.Video,
+                    "raw",
+                    "rawvideo",
+                    metadata.TimestampRate,
+                    width: metadata.Width,
+                    height: metadata.Height,
+                    pixelFormat: "rgba",
+                    colorSpace: resolvedColorSpace,
+                    colorRange: "full");
+                return new MediaBuffer(
+                    owner,
+                    length,
+                    format,
+                    new MediaTimestamp(pts, duration, metadata.TimestampRate),
+                    sourceOrdinal: frameIndex);
+            }
+            catch (EndOfStreamException exception)
+            {
+                await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+                string diagnostics = await stderr.ConfigureAwait(false);
+                if (process.ExitCode != 0)
+                {
+                    throw new FfmpegException(process.ExitCode, diagnostics.Trim());
+                }
+
+                throw new InvalidDataException($"Frame {frameIndex} could not be decoded as RGBA.", exception);
+            }
+            catch (OperationCanceledException)
+            {
+                TerminateProcess(process);
+                await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+                await stderr.ConfigureAwait(false);
+                throw;
+            }
+        }
+        catch
+        {
+            owner.Dispose();
+            throw;
         }
     }
 
     private async Task<ProcessOutput> RunProcessAsync(
         IReadOnlyList<string> arguments,
         CancellationToken cancellationToken,
-        bool quiet = true)
+        bool quiet = true,
+        string? executablePath = null)
     {
         EnsureSupported();
-        ProcessStartInfo startInfo = new(_executablePath)
+        using Process process = new()
         {
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true
+            StartInfo = CreateStartInfo(
+                executablePath ?? _executablePath,
+                arguments,
+                quiet,
+                addNoStdin: executablePath is null)
         };
-        startInfo.ArgumentList.Add("-nostdin");
-        if (quiet)
-        {
-            startInfo.ArgumentList.Add("-v");
-            startInfo.ArgumentList.Add("error");
-        }
-        foreach (string argument in arguments)
-        {
-            startInfo.ArgumentList.Add(argument);
-        }
-
-        using Process process = new() { StartInfo = startInfo };
-        try
-        {
-            if (!process.Start())
-            {
-                throw new InvalidOperationException($"Could not start FFmpeg executable '{_executablePath}'.");
-            }
-        }
-        catch (System.ComponentModel.Win32Exception exception)
-        {
-            throw new InvalidOperationException($"Could not start FFmpeg executable '{_executablePath}'.", exception);
-        }
-
-        Task<string> stdout = process.StandardOutput.ReadToEndAsync(cancellationToken);
-        Task<string> stderr = process.StandardError.ReadToEndAsync(cancellationToken);
+        StartProcess(process);
+        Task<string> stdout = process.StandardOutput.ReadToEndAsync();
+        Task<string> stderr = process.StandardError.ReadToEndAsync();
         try
         {
             await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
-            try
-            {
-                process.Kill(entireProcessTree: true);
-            }
-            catch (InvalidOperationException)
-            {
-                if (!process.HasExited)
-                {
-                    throw;
-                }
-            }
-
+            TerminateProcess(process);
             await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+            await Task.WhenAll(stdout, stderr).ConfigureAwait(false);
             throw;
         }
 
@@ -232,6 +389,259 @@ public sealed class FfmpegMediaBackend
         string diagnostics = await stderr.ConfigureAwait(false);
         return new ProcessOutput(process.ExitCode, string.Concat(output, Environment.NewLine, diagnostics));
     }
+
+    private async Task RunCheckedAsync(
+        IReadOnlyList<string> arguments,
+        string outputPath,
+        CancellationToken cancellationToken)
+    {
+        string fullOutputPath = Path.GetFullPath(outputPath);
+        string outputDirectory = Path.GetDirectoryName(fullOutputPath)!;
+        string temporaryPath = Path.Combine(
+            outputDirectory,
+            $".{Path.GetFileNameWithoutExtension(fullOutputPath)}.{Guid.NewGuid():N}.part{Path.GetExtension(fullOutputPath)}");
+        try
+        {
+            List<string> command = new(arguments) { temporaryPath };
+            ProcessOutput output = await RunProcessAsync(command, cancellationToken).ConfigureAwait(false);
+            if (output.ExitCode != 0)
+            {
+                throw new FfmpegException(output.ExitCode, output.Text.Trim());
+            }
+
+            File.Move(temporaryPath, fullOutputPath, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporaryPath))
+            {
+                File.Delete(temporaryPath);
+            }
+        }
+    }
+
+    private static ProcessStartInfo CreateStartInfo(
+        string executablePath,
+        IReadOnlyList<string> arguments,
+        bool quiet,
+        bool addNoStdin = true)
+    {
+        ProcessStartInfo startInfo = new(executablePath)
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        if (addNoStdin)
+        {
+            startInfo.ArgumentList.Add("-nostdin");
+        }
+        if (quiet)
+        {
+            startInfo.ArgumentList.Add("-v");
+            startInfo.ArgumentList.Add("error");
+        }
+
+        foreach (string argument in arguments)
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
+        return startInfo;
+    }
+
+    private static void StartProcess(Process process)
+    {
+        try
+        {
+            if (!process.Start())
+            {
+                throw new InvalidOperationException($"Could not start executable '{process.StartInfo.FileName}'.");
+            }
+        }
+        catch (System.ComponentModel.Win32Exception exception)
+        {
+            throw new InvalidOperationException($"Could not start executable '{process.StartInfo.FileName}'.", exception);
+        }
+    }
+
+    private static void TerminateProcess(Process process)
+    {
+        try
+        {
+            process.Kill(entireProcessTree: true);
+        }
+        catch (InvalidOperationException) when (process.HasExited)
+        {
+            return;
+        }
+    }
+
+    private static string BuildScaleOptions(FfmpegVideoColorSpace colorSpace, FfmpegVideoColorRange colorRange)
+    {
+        List<string> options = [];
+        string? matrix = ColorSpaceName(colorSpace);
+        string? range = ColorRangeName(colorRange);
+        if (matrix is not null)
+        {
+            options.Add($"in_color_matrix={matrix}");
+        }
+
+        if (range is not null)
+        {
+            options.Add($"in_range={range}");
+        }
+
+        return string.Join(':', options);
+    }
+
+    private static string? ColorSpaceName(FfmpegVideoColorSpace colorSpace) => colorSpace switch
+    {
+        FfmpegVideoColorSpace.Auto => null,
+        FfmpegVideoColorSpace.Bt601 => "bt601",
+        FfmpegVideoColorSpace.Bt709 => "bt709",
+        FfmpegVideoColorSpace.Bt2020 => "bt2020",
+        _ => throw new ArgumentOutOfRangeException(nameof(colorSpace))
+    };
+
+    private static string? ColorRangeName(FfmpegVideoColorRange colorRange) => colorRange switch
+    {
+        FfmpegVideoColorRange.Auto => null,
+        FfmpegVideoColorRange.Limited => "tv",
+        FfmpegVideoColorRange.Full => "pc",
+        _ => throw new ArgumentOutOfRangeException(nameof(colorRange))
+    };
+
+    private static (long Pts, long Duration) ParseFrameTimestamp(
+        string diagnostics,
+        long frameIndex,
+        FfmpegVideoMetadata metadata)
+    {
+        foreach (string line in diagnostics.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            Match match = Regex.Match(
+                line,
+                @"\bn:\s*(?<n>\d+)\s+pts:\s*(?<pts>-?\d+)\s+pts_time:[^\s]+(?:\s+duration:\s*(?<duration>\d+))?");
+            if (!match.Success || long.Parse(match.Groups["n"].Value, CultureInfo.InvariantCulture) != 0)
+            {
+                continue;
+            }
+
+            long pts = long.Parse(match.Groups["pts"].Value, CultureInfo.InvariantCulture);
+            long duration = match.Groups["duration"].Success
+                ? long.Parse(match.Groups["duration"].Value, CultureInfo.InvariantCulture)
+                : metadata.FrameRate.ConvertFloor(checked(frameIndex + 1), metadata.TimestampRate)
+                    - metadata.FrameRate.ConvertFloor(frameIndex, metadata.TimestampRate);
+            if (duration > 0)
+            {
+                return (pts, duration);
+            }
+        }
+
+        throw new InvalidDataException("FFmpeg did not report a timestamp for the decoded frame.");
+    }
+
+    private static FfmpegVideoMetadata ParseVideoMetadata(string output)
+    {
+        Dictionary<string, string> values = new(StringComparer.OrdinalIgnoreCase);
+        foreach (string line in output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            int separator = line.IndexOf('=', StringComparison.Ordinal);
+            if (separator > 0)
+            {
+                values[line[..separator].Trim()] = line[(separator + 1)..].Trim();
+            }
+        }
+
+        int width = ParseRequiredInt(values, "width");
+        int height = ParseRequiredInt(values, "height");
+        if (!TryParseRate(Find(values, "avg_frame_rate"), out FrameRate frameRate)
+            && !TryParseRate(Find(values, "r_frame_rate"), out frameRate))
+        {
+            throw new InvalidDataException("FFprobe did not report a valid video frame rate.");
+        }
+
+        string? timeBase = Find(values, "time_base");
+        FrameRate timestampRate = timeBase is null
+            ? frameRate
+            : InvertRate(ParseRate(timeBase, "time_base"));
+        long frameCount = long.TryParse(Find(values, "nb_frames"), CultureInfo.InvariantCulture, out long count)
+            ? count
+            : 0;
+        if (frameCount < 0)
+        {
+            frameCount = 0;
+        }
+
+        string pixelFormat = Find(values, "pix_fmt") ?? "unknown";
+        return new FfmpegVideoMetadata(
+            width,
+            height,
+            frameRate,
+            timestampRate,
+            frameCount,
+            pixelFormat,
+            NormalizeMetadata(Find(values, "color_space")),
+            NormalizeMetadata(Find(values, "color_range")));
+    }
+
+    private static int ParseRequiredInt(IReadOnlyDictionary<string, string> values, string key)
+    {
+        if (!int.TryParse(Find(values, key), CultureInfo.InvariantCulture, out int value) || value <= 0)
+        {
+            throw new InvalidDataException($"FFprobe returned invalid video metadata for '{key}'.");
+        }
+
+        return value;
+    }
+
+    private static FrameRate ParseRate(string? value, string name)
+    {
+        if (value is null)
+        {
+            throw new InvalidDataException($"FFprobe did not report '{name}'.");
+        }
+
+        string[] parts = value.Split('/');
+        if (parts.Length != 2
+            || !int.TryParse(parts[0], CultureInfo.InvariantCulture, out int numerator)
+            || !int.TryParse(parts[1], CultureInfo.InvariantCulture, out int denominator)
+            || numerator <= 0
+            || denominator <= 0)
+        {
+            throw new InvalidDataException($"FFprobe returned invalid '{name}': {value}.");
+        }
+
+        return new FrameRate(numerator, denominator);
+    }
+
+    private static bool TryParseRate(string? value, out FrameRate rate)
+    {
+        string[] parts = value?.Split('/') ?? [];
+        if (parts.Length == 2
+            && int.TryParse(parts[0], CultureInfo.InvariantCulture, out int numerator)
+            && int.TryParse(parts[1], CultureInfo.InvariantCulture, out int denominator)
+            && numerator > 0
+            && denominator > 0)
+        {
+            rate = new FrameRate(numerator, denominator);
+            return true;
+        }
+
+        rate = default;
+        return false;
+    }
+
+    private static FrameRate InvertRate(FrameRate rate) => new(rate.Denominator, rate.Numerator);
+
+    private static string? NormalizeMetadata(string? value) =>
+        string.IsNullOrWhiteSpace(value) || string.Equals(value, "unknown", StringComparison.OrdinalIgnoreCase)
+            ? null
+            : value;
+
+    private static string? Find(IReadOnlyDictionary<string, string> values, string key) =>
+        values.TryGetValue(key, out string? value) ? value : null;
 
     private static IEnumerable<string> ParseFormats(string output, char direction)
     {

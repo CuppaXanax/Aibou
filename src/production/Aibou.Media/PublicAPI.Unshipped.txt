@@ -3,7 +3,7 @@ Aibou.Media.MediaStreamKind
 Aibou.Media.MediaStreamKind.Audio = 0 -> Aibou.Media.MediaStreamKind
 Aibou.Media.MediaStreamKind.Video = 1 -> Aibou.Media.MediaStreamKind
 Aibou.Media.MediaFormat
-Aibou.Media.MediaFormat.MediaFormat(Aibou.Media.MediaStreamKind kind, string! container, string! codec, Aibou.Core.Time.FrameRate timeBase, int width = 0, int height = 0, int sampleRate = 0, int channels = 0, string? pixelFormat = null, string? sampleFormat = null) -> void
+Aibou.Media.MediaFormat.MediaFormat(Aibou.Media.MediaStreamKind kind, string! container, string! codec, Aibou.Core.Time.FrameRate timeBase, int width = 0, int height = 0, int sampleRate = 0, int channels = 0, string? pixelFormat = null, string? sampleFormat = null, string? colorSpace = null, string? colorRange = null) -> void
 Aibou.Media.MediaFormat.Kind.get -> Aibou.Media.MediaStreamKind
 Aibou.Media.MediaFormat.Container.get -> string!
 Aibou.Media.MediaFormat.Codec.get -> string!
@@ -14,6 +14,8 @@ Aibou.Media.MediaFormat.SampleRate.get -> int
 Aibou.Media.MediaFormat.Channels.get -> int
 Aibou.Media.MediaFormat.PixelFormat.get -> string?
 Aibou.Media.MediaFormat.SampleFormat.get -> string?
+Aibou.Media.MediaFormat.ColorSpace.get -> string?
+Aibou.Media.MediaFormat.ColorRange.get -> string?
 Aibou.Media.MediaTimestamp
 Aibou.Media.MediaTimestamp.MediaTimestamp() -> void
 Aibou.Media.MediaTimestamp.MediaTimestamp(long presentationTicks, long durationTicks, Aibou.Core.Time.FrameRate rate) -> void

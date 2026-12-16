@@ -1,4 +1,31 @@
 #nullable enable
+Aibou.Plugin.FFmpeg.FfmpegVideoColorSpace
+Aibou.Plugin.FFmpeg.FfmpegVideoColorSpace.Auto = 0 -> Aibou.Plugin.FFmpeg.FfmpegVideoColorSpace
+Aibou.Plugin.FFmpeg.FfmpegVideoColorSpace.Bt601 = 1 -> Aibou.Plugin.FFmpeg.FfmpegVideoColorSpace
+Aibou.Plugin.FFmpeg.FfmpegVideoColorSpace.Bt709 = 2 -> Aibou.Plugin.FFmpeg.FfmpegVideoColorSpace
+Aibou.Plugin.FFmpeg.FfmpegVideoColorSpace.Bt2020 = 3 -> Aibou.Plugin.FFmpeg.FfmpegVideoColorSpace
+Aibou.Plugin.FFmpeg.FfmpegVideoColorRange
+Aibou.Plugin.FFmpeg.FfmpegVideoColorRange.Auto = 0 -> Aibou.Plugin.FFmpeg.FfmpegVideoColorRange
+Aibou.Plugin.FFmpeg.FfmpegVideoColorRange.Limited = 1 -> Aibou.Plugin.FFmpeg.FfmpegVideoColorRange
+Aibou.Plugin.FFmpeg.FfmpegVideoColorRange.Full = 2 -> Aibou.Plugin.FFmpeg.FfmpegVideoColorRange
+Aibou.Plugin.FFmpeg.FfmpegPlaybackOptions
+Aibou.Plugin.FFmpeg.FfmpegPlaybackOptions.FfmpegPlaybackOptions(double playbackRate = 1, bool loop = false) -> void
+Aibou.Plugin.FFmpeg.FfmpegPlaybackOptions.PlaybackRate.get -> double
+Aibou.Plugin.FFmpeg.FfmpegPlaybackOptions.Loop.get -> bool
+Aibou.Plugin.FFmpeg.FfmpegPlaybackOptions.TryMapSourceFrame(long playbackFrame, long sourceFrameCount, out long sourceFrame) -> bool
+Aibou.Plugin.FFmpeg.FfmpegVideoMetadata
+Aibou.Plugin.FFmpeg.FfmpegVideoMetadata.Width.get -> int
+Aibou.Plugin.FFmpeg.FfmpegVideoMetadata.Height.get -> int
+Aibou.Plugin.FFmpeg.FfmpegVideoMetadata.FrameRate.get -> Aibou.Core.Time.FrameRate
+Aibou.Plugin.FFmpeg.FfmpegVideoMetadata.TimestampRate.get -> Aibou.Core.Time.FrameRate
+Aibou.Plugin.FFmpeg.FfmpegVideoMetadata.FrameCount.get -> long
+Aibou.Plugin.FFmpeg.FfmpegVideoMetadata.PixelFormat.get -> string!
+Aibou.Plugin.FFmpeg.FfmpegVideoMetadata.ColorSpace.get -> string?
+Aibou.Plugin.FFmpeg.FfmpegVideoMetadata.ColorRange.get -> string?
+Aibou.Plugin.FFmpeg.FfmpegVideoSource
+Aibou.Plugin.FFmpeg.FfmpegVideoSource.Metadata.get -> Aibou.Plugin.FFmpeg.FfmpegVideoMetadata!
+Aibou.Plugin.FFmpeg.FfmpegVideoSource.ReadFrameAsync(long frameIndex, Aibou.Plugin.FFmpeg.FfmpegVideoColorSpace sourceColorSpace = Aibou.Plugin.FFmpeg.FfmpegVideoColorSpace.Auto, Aibou.Plugin.FFmpeg.FfmpegVideoColorRange sourceColorRange = Aibou.Plugin.FFmpeg.FfmpegVideoColorRange.Auto, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Media.MediaBuffer!>!
+Aibou.Plugin.FFmpeg.FfmpegVideoSource.ReadPlaybackFrameAsync(long playbackFrame, Aibou.Plugin.FFmpeg.FfmpegPlaybackOptions! options, Aibou.Plugin.FFmpeg.FfmpegVideoColorSpace sourceColorSpace = Aibou.Plugin.FFmpeg.FfmpegVideoColorSpace.Auto, Aibou.Plugin.FFmpeg.FfmpegVideoColorRange sourceColorRange = Aibou.Plugin.FFmpeg.FfmpegVideoColorRange.Auto, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Media.MediaBuffer?>!
 Aibou.Plugin.FFmpeg.FfmpegCapabilities
 Aibou.Plugin.FFmpeg.FfmpegCapabilities.FfmpegCapabilities(System.Collections.Generic.IEnumerable<string!>! muxers, System.Collections.Generic.IEnumerable<string!>! demuxers, System.Collections.Generic.IEnumerable<string!>! videoEncoders, System.Collections.Generic.IEnumerable<string!>! audioEncoders, System.Collections.Generic.IEnumerable<string!>! videoDecoders, System.Collections.Generic.IEnumerable<string!>! audioDecoders) -> void
 Aibou.Plugin.FFmpeg.FfmpegCapabilities.Containers.get -> System.Collections.Generic.IReadOnlySet<string!>!
@@ -27,10 +54,13 @@ Aibou.Plugin.FFmpeg.FfmpegException.FfmpegException(int exitCode, string! diagno
 Aibou.Plugin.FFmpeg.FfmpegException.ExitCode.get -> int
 Aibou.Plugin.FFmpeg.FfmpegException.Diagnostics.get -> string!
 Aibou.Plugin.FFmpeg.FfmpegMediaBackend
-Aibou.Plugin.FFmpeg.FfmpegMediaBackend.FfmpegMediaBackend(string! executablePath = "ffmpeg") -> void
+Aibou.Plugin.FFmpeg.FfmpegMediaBackend.FfmpegMediaBackend(string! executablePath = "ffmpeg", string! probeExecutablePath = "ffprobe") -> void
 static Aibou.Plugin.FFmpeg.FfmpegMediaBackend.IsSupported.get -> bool
 Aibou.Plugin.FFmpeg.FfmpegMediaBackend.GetCapabilitiesAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Plugin.FFmpeg.FfmpegCapabilities!>!
 Aibou.Plugin.FFmpeg.FfmpegMediaBackend.NegotiateOutputAsync(Aibou.Media.MediaFormat! requested, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Media.MediaFormat!>!
+Aibou.Plugin.FFmpeg.FfmpegMediaBackend.OpenVideoAsync(string! inputPath, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Plugin.FFmpeg.FfmpegVideoSource!>!
+Aibou.Plugin.FFmpeg.FfmpegMediaBackend.ProbeVideoAsync(string! inputPath, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Plugin.FFmpeg.FfmpegVideoMetadata!>!
+Aibou.Plugin.FFmpeg.FfmpegMediaBackend.EncodePngSequenceAsync(string! inputPattern, string! outputPath, Aibou.Core.Time.FrameRate frameRate, int startNumber, int frameCount, string! videoCodec = "libx264", string? audioPath = null, string! audioCodec = "aac", string! pixelFormat = "yuv420p", System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Aibou.Plugin.FFmpeg.FfmpegMediaBackend.DecodeAudioToPcmAsync(string! inputPath, string! outputPath, int sampleRate, int channels, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Aibou.Plugin.FFmpeg.FfmpegMediaBackend.EncodePcmAsync(string! inputPath, string! outputPath, int sampleRate, int channels, string! codec, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Aibou.Plugin.FFmpeg.FfmpegMediaBackend.TranscodeAsync(string! inputPath, string! outputPath, Aibou.Plugin.FFmpeg.FfmpegTranscodeOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
