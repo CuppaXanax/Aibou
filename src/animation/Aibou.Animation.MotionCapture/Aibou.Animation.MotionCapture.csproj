@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Aibou.Animation.MotionCapture</AssemblyName>
+    <RootNamespace>Aibou.Animation.MotionCapture</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Aibou.Animation.MotionCapture.Core\Aibou.Animation.MotionCapture.Core.csproj" />
+    <ProjectReference Include="..\Aibou.Animation\Aibou.Animation.csproj" />
+  </ItemGroup>
+</Project>
