@@ -17,6 +17,18 @@ namespace Aibou.UnitTests;
 [Collection("AllocationGate")]
 public sealed class NetReplicationTests
 {
+    private sealed class TickDriverServices(EntityWorld world, SimulationClock clock) : IAibouServiceProvider
+    {
+        public T GetRequiredService<T>() where T : class =>
+            GetService<T>() ?? throw new InvalidOperationException($"Missing test service {typeof(T).Name}.");
+
+        public T? GetService<T>() where T : class =>
+            typeof(T) == typeof(EntityWorld) ? (T)(object)world :
+            typeof(T) == typeof(SimulationClock) ? (T)(object)clock : null;
+
+        public IReadOnlyList<T> GetServices<T>() where T : class => Array.Empty<T>();
+    }
+
     [Fact]
     public void Bitstream_RandomWidths1To64_AndVarUInt_RoundTripExactly()
     {
@@ -85,6 +97,51 @@ public sealed class NetReplicationTests
         Assert.True(reader.TryReadUInt32(out uint sentinel));
         Assert.Equal(0xCAFE_BABEu, sentinel);
         Assert.False(reader.HasError);
+    }
+
+    [Fact]
+    public void Replication_QueuedPacketsMutateWorldOnlyAtCommit_AndResetReleasesQueuedBuffers()
+    {
+        var registry = new NetComponentRegistry();
+        registry.Register<NetTransform3D>(new NetTransform3DSerializer());
+        using var serverWorld = new EntityWorld(maxEntities: 16);
+        using var clientWorld = new EntityWorld(maxEntities: 16);
+        var serverReplication = new ReplicationManager(
+            ReplicationRole.Server, registry, maxNetEntities: 8, maxLocalEntities: 16, maxConnections: 1);
+        var clientReplication = new ReplicationManager(
+            ReplicationRole.Client, registry, maxNetEntities: 8, maxLocalEntities: 16, maxConnections: 1);
+        (InProcessNetTransport serverTransport, InProcessNetTransport clientTransport) =
+            InProcessNetTransport.CreatePair(poolCapacity: 32);
+        using var _serverTransport = serverTransport;
+        using var _clientTransport = clientTransport;
+
+        serverReplication.ProcessTransportEvents(serverTransport, serverWorld);
+        Entity entity = serverWorld.Spawn();
+        serverWorld.Table<NetTransform3D>().Set(
+            entity.Id,
+            new NetTransform3D(new Vector3(12f, 3f, -8f), Quaternion.Identity));
+        NetEntityId netId = serverReplication.Replicate(entity.Id);
+        serverReplication.FlushTick(serverWorld, serverTransport, new NetTick(1));
+
+        Assert.Equal(2, clientReplication.QueueTransportEventsForCommit(clientTransport, clientWorld));
+        Assert.Equal(0, clientWorld.EntityCount);
+        Assert.Equal(0, clientReplication.EntityMap.Count);
+        Assert.Equal(1, clientWorld.CommitCommands());
+        Assert.True(clientReplication.EntityMap.TryGetEntity(netId, out EntityId clientId));
+        Assert.Equal(1, clientWorld.EntityCount);
+        Assert.True(
+            Vector3.Distance(new Vector3(12f, 3f, -8f), clientWorld.Table<NetTransform3D>().GetRef(clientId).Position) < 0.01f);
+
+        clientReplication.FlushTick(clientWorld, clientTransport, new NetTick(1));
+        serverReplication.ProcessTransportEvents(serverTransport, serverWorld);
+        serverWorld.Table<NetTransform3D>().Set(
+            entity.Id,
+            new NetTransform3D(new Vector3(20f, 4f, -10f), Quaternion.Identity));
+        serverReplication.FlushTick(serverWorld, serverTransport, new NetTick(2));
+        Assert.Equal(1, clientReplication.QueueTransportEventsForCommit(clientTransport, clientWorld));
+        Assert.Equal(1, clientTransport.BufferPool.InUseCount);
+        clientWorld.Reset();
+        Assert.Equal(0, clientTransport.BufferPool.InUseCount);
     }
 
     [Fact]
@@ -414,6 +471,59 @@ public sealed class NetReplicationTests
         Assert.Equal(30L, driver.TotalFixedSteps);
         Assert.Equal(30UL, clock.FixedStepIndex);
         Assert.InRange(clock.FixedInterpolationAlpha, 0f, 1f);
+    }
+
+    [Fact]
+    public void NetTickDriver_ClockClaimConflictsLeaveWinningTimingAndRejectedDriversUnbound()
+    {
+        using var world = new EntityWorld(maxEntities: 16);
+        var clock = new SimulationClock { FixedDeltaTime = 0.05f };
+        var services = new TickDriverServices(world, clock);
+
+        (InProcessNetTransport winningTransport, InProcessNetTransport winningClient) =
+            InProcessNetTransport.CreatePair();
+        using var _winningTransport = winningTransport;
+        using var _winningClient = winningClient;
+        using var winner = new NetTickDriver(
+            ReplicationRole.Server,
+            winningTransport,
+            new ReplicationManager(ReplicationRole.Server, NetComponentRegistry.CreateDefault(), maxNetEntities: 8, maxLocalEntities: 16, maxConnections: 1),
+            tickRateHz: 40);
+        winner.Initialize(services);
+        float winningStep = clock.FixedDeltaTime;
+
+        using var rejectedInitialize = new NetTickDriver(
+            ReplicationRole.Server,
+            winningTransport,
+            new ReplicationManager(ReplicationRole.Server, NetComponentRegistry.CreateDefault(), maxNetEntities: 8, maxLocalEntities: 16, maxConnections: 1),
+            tickRateHz: 120);
+        Assert.Throws<InvalidOperationException>(() => rejectedInitialize.Initialize(services));
+        Assert.Equal(winningStep, clock.FixedDeltaTime);
+        Assert.True(clock.IsFixedStepDriver(winner));
+        using var initializeArena = new LinearArena(1024);
+        rejectedInitialize.Tick(new FrameContext(initializeArena));
+        Assert.Equal(0, rejectedInitialize.Replication.ActiveConnectionCount);
+
+        (InProcessNetTransport standaloneTransport, InProcessNetTransport standaloneClient) =
+            InProcessNetTransport.CreatePair();
+        using var _standaloneTransport = standaloneTransport;
+        using var _standaloneClient = standaloneClient;
+        using var rejectedStandalone = new NetTickDriver(
+            ReplicationRole.Server,
+            standaloneTransport,
+            new ReplicationManager(ReplicationRole.Server, NetComponentRegistry.CreateDefault(), maxNetEntities: 8, maxLocalEntities: 16, maxConnections: 1),
+            tickRateHz: 120);
+        Assert.Throws<InvalidOperationException>(() =>
+            rejectedStandalone.StepStandaloneFrame(world, clock, deltaTimeSeconds: 0.1));
+        Assert.Equal(winningStep, clock.FixedDeltaTime);
+        Assert.True(clock.IsFixedStepDriver(winner));
+        using var standaloneArena = new LinearArena(1024);
+        rejectedStandalone.Tick(new FrameContext(standaloneArena));
+        Assert.Equal(0, rejectedStandalone.Replication.ActiveConnectionCount);
+
+        winner.StepStandaloneFrame(world, clock, deltaTimeSeconds: winningStep);
+        Assert.Equal(1u, winner.CurrentTick.Value);
+        Assert.Equal(winningStep, clock.FixedDeltaTime);
     }
 
     [Fact]

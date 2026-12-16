@@ -16,25 +16,7 @@ public sealed partial class ReplicationManager
 
         while (transport.TryPollEvent(out NetTransportEvent ev))
         {
-            switch (ev.Kind)
-            {
-                case NetTransportEventKind.Connected:
-                    OnConnected(ev.ConnectionId);
-                    break;
-                case NetTransportEventKind.Disconnected:
-                    OnDisconnected(ev.ConnectionId);
-                    break;
-                case NetTransportEventKind.Data:
-                    try
-                    {
-                        ProcessIncomingPacket(ev.ConnectionId, ev.Packet.Payload, world);
-                    }
-                    finally
-                    {
-                        ev.Packet.Release();
-                    }
-                    break;
-            }
+            ProcessTransportEvent(ev, world);
         }
     }
     /// <summary>

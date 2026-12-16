@@ -10,6 +10,7 @@ namespace Aibou.World.Networking;
 /// </summary>
 public sealed partial class ReplicationManager
 {
+    private const int PendingCommitEventCapacity = 256;
     private const byte FlagHasReplicationData = 1 << 0;
     private const byte FlagAckOnly = 1 << 1;
 
@@ -78,6 +79,14 @@ public sealed partial class ReplicationManager
     // Per-connection sparse state (server uses 0.._maxConnections-1; client uses slot 0).
     private readonly ConnectionState[] _connections;
     private readonly int[] _activeConnectionSlots;
+    private readonly NetTransportEvent[] _pendingCommitEvents;
+    private readonly object _pendingCommitGate = new();
+    private readonly Action<EntityWorld> _commitPendingTransportEvents;
+    private readonly Action _discardPendingTransportEvents;
+    private int _pendingCommitHead;
+    private int _pendingCommitCount;
+    private bool _pendingCommitScheduled;
+    private EntityWorld? _pendingCommitWorld;
 
     // Client-side per-netIndex destroyed-generation tombstones (0 = none) + destroy tick to reject stale reordered creates while permitting scope re-entry.
     private readonly byte[] _clientDestroyedGen;
@@ -217,6 +226,9 @@ public sealed partial class ReplicationManager
         }
 
         _activeConnectionSlots = new int[maxConnections];
+        _pendingCommitEvents = new NetTransportEvent[PendingCommitEventCapacity];
+        _commitPendingTransportEvents = CommitPendingTransportEvents;
+        _discardPendingTransportEvents = DiscardPendingTransportEvents;
         _clientDestroyedGen = new byte[maxNetEntities];
         _clientDestroyedTick = new uint[maxNetEntities];
 
@@ -771,6 +783,7 @@ public sealed partial class ReplicationManager
             (_pendingDestroyRefCount.LongLength * sizeof(int)) +
             (_activeNetIndices.LongLength * sizeof(int)) +
             (_activePosByNetIndex.LongLength * sizeof(int)) +
+            (_pendingCommitEvents.LongLength * Unsafe.SizeOf<NetTransportEvent>()) +
             (_pollFrequency.LongLength * sizeof(int)) +
             (_lastPolledTick.LongLength * sizeof(uint)) +
             _hasPolledOnce.LongLength +

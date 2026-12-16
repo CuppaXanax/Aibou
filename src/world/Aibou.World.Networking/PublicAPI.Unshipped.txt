@@ -105,6 +105,7 @@ Aibou.World.Networking.ReplicationManager.PollWorld(Aibou.World.EntityWorld! wor
 Aibou.World.Networking.ReplicationManager.PriorityAccumulator.get -> Aibou.Networking.NetPriorityAccumulator?
 Aibou.World.Networking.ReplicationManager.PriorityAccumulator.set -> void
 Aibou.World.Networking.ReplicationManager.ProcessTransportEvents(Aibou.Networking.INetTransport! transport, Aibou.World.EntityWorld! world) -> void
+Aibou.World.Networking.ReplicationManager.QueueTransportEventsForCommit(Aibou.Networking.INetTransport! transport, Aibou.World.EntityWorld! world) -> int
 Aibou.World.Networking.ReplicationManager.QualityMetrics.get -> Aibou.World.Networking.ReplicationQualityMetrics
 Aibou.World.Networking.ReplicationManager.Registry.get -> Aibou.World.Networking.NetComponentRegistry!
 Aibou.World.Networking.ReplicationManager.Replicate(Aibou.World.EntityId entityId) -> Aibou.Networking.NetEntityId
