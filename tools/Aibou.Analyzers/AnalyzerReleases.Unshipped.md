@@ -24,3 +24,12 @@ AIBOU017 | Aibou.Api | Warning | Mutable public collections
 AIBOU018 | Aibou.Architecture | Warning | Portable-to-platform implementation dependencies
 AIBOU019 | Aibou.Documentation | Warning | Placeholder documentation
 AIBOU020 | Aibou.Maintainability | Warning | Unjustified suppressions
+AIBOU031 | Aibou.Threading | Warning | Async void outside a real event handler
+AIBOU032 | Aibou.Threading | Warning | Locking this or an implicit instance receiver
+AIBOU033 | Aibou.Threading | Warning | Locking a Type object
+AIBOU034 | Aibou.Threading | Warning | Lock target is externally mutable or unstable
+AIBOU035 | Aibou.Threading | Warning | Delegate callback invoked while holding a lock
+AIBOU036 | Aibou.Threading | Warning | Unbounded channel creation
+AIBOU037 | Aibou.Threading | Warning | Task.Run from a FrameThreadOnly method
+AIBOU038 | Aibou.Threading | Warning | Thread.Sleep from a HotPath method
+AIBOU039 | Aibou.Threading | Warning | Task.Run from a HotPath method

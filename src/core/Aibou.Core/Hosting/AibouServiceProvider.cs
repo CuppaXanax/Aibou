@@ -9,7 +9,9 @@ internal sealed class AibouServiceProvider(
     private readonly List<Type> _types = [];
     private readonly HashSet<object> _tracked = new(ReferenceEqualityComparer.Instance);
     private readonly List<object> _owned = [];
-    private readonly Lock _gate = new();
+    private readonly object _gate = new();
+    private int _resolutionOwnerThread;
+    private int _resolutionDepth;
     private bool _disposed;
 
     public T GetRequiredService<T>() where T : class =>
@@ -34,9 +36,9 @@ internal sealed class AibouServiceProvider(
 
     internal object Resolve(Func<IAibouServiceProvider, object> factory, Type serviceType)
     {
-        lock (_gate)
+        EnterResolution();
+        try
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
             if (_instances.TryGetValue(factory, out object? cached)) return cached;
             if (_path.Contains(factory, ReferenceEqualityComparer.Instance))
                 throw new InvalidOperationException($"Cyclic service dependency: {string.Join(" -> ", _types.Append(serviceType).Select(t => t.FullName))}.");
@@ -56,6 +58,35 @@ internal sealed class AibouServiceProvider(
                 _types.RemoveAt(_types.Count - 1);
             }
         }
+        finally
+        {
+            ExitResolution();
+        }
+    }
+
+    private void EnterResolution()
+    {
+        int threadId = Environment.CurrentManagedThreadId;
+        lock (_gate)
+        {
+            while (_resolutionOwnerThread != 0 && _resolutionOwnerThread != threadId)
+                Monitor.Wait(_gate);
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            _resolutionOwnerThread = threadId;
+            _resolutionDepth++;
+        }
+    }
+
+    private void ExitResolution()
+    {
+        lock (_gate)
+        {
+            if (--_resolutionDepth == 0)
+            {
+                _resolutionOwnerThread = 0;
+                Monitor.PulseAll(_gate);
+            }
+        }
     }
 
     public void Dispose() => ReleaseAsync(false).AsTask().GetAwaiter().GetResult();
@@ -66,6 +97,9 @@ internal sealed class AibouServiceProvider(
     {
         lock (_gate)
         {
+            int threadId = Environment.CurrentManagedThreadId;
+            while (_resolutionOwnerThread != 0 && _resolutionOwnerThread != threadId)
+                Monitor.Wait(_gate);
             if (_disposed) return;
             _disposed = true;
         }
