@@ -30,6 +30,8 @@ The receive loop reuses its packet and decode arrays, stores copied name bytes i
 preallocated queue slots, and uses a reusable `SocketAddress` rather than
 allocating an endpoint per datagram. Use `TryReadBorrowed` for zero-allocation
 synchronous span consumption; spans cannot be retained beyond the callback.
+Live storage has one preallocated spare slot for a borrowed packet in flight;
+the slot and name/sample bounds are included in the receiver's 64 MiB storage cap.
 For borrowed samples, `VmcPoseSample.NameOffset` is relative to the callback's
 `nameBytes` span (use `sample.GetNameBytes(nameBytes)`), not the original datagram.
 `TryRead` is the explicit snapshot/recording path and creates immutable frame

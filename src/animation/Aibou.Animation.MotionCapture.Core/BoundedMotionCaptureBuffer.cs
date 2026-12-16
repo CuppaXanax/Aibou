@@ -12,7 +12,7 @@ public sealed class BoundedMotionCaptureBuffer
     private int _count;
     private long _droppedCount;
     private long _generation;
-    private int _borrowedSlotIndex = -1;
+    private bool _borrowedSlotActive;
 
     /// <summary>Creates a fixed-capacity buffer.</summary>
     public BoundedMotionCaptureBuffer(int capacity, CaptureOverflowPolicy overflowPolicy)
@@ -42,13 +42,13 @@ public sealed class BoundedMotionCaptureBuffer
         ArgumentOutOfRangeException.ThrowIfGreaterThan(maximumNameBytesPerFrame, 65_507);
 
         const long maximumBufferStorageBytes = 64L * 1024 * 1024;
-        long estimatedBytes = (long)capacity * (maximumSamplesPerFrame * 96L + maximumNameBytesPerFrame);
+        long estimatedBytes = ((long)capacity + 1) * (maximumSamplesPerFrame * 96L + maximumNameBytesPerFrame);
         if (estimatedBytes > maximumBufferStorageBytes)
         {
             throw new ArgumentOutOfRangeException(nameof(capacity), "Live capture slot storage exceeds 64 MiB.");
         }
 
-        _liveSlots = new LiveCaptureSlot[capacity];
+        _liveSlots = new LiveCaptureSlot[capacity + 1];
         for (int i = 0; i < _liveSlots.Length; i++)
         {
             _liveSlots[i] = new LiveCaptureSlot(maximumSamplesPerFrame, maximumNameBytesPerFrame);
@@ -70,7 +70,6 @@ public sealed class BoundedMotionCaptureBuffer
         ArgumentNullException.ThrowIfNull(frame);
         lock (_gate)
         {
-            WaitForBorrowedWriteSlot();
             if (_count == _frames.Length)
             {
                 if (_overflowPolicy == CaptureOverflowPolicy.RejectNewest)
@@ -92,16 +91,11 @@ public sealed class BoundedMotionCaptureBuffer
         }
     }
 
-    /// <summary>Dequeues the oldest frame without allocating.</summary>
+    /// <summary>Dequeues the oldest frame, creating an immutable snapshot when it came from a live raw slot.</summary>
     public bool TryRead(out MotionCaptureFrame? frame)
     {
         lock (_gate)
         {
-            while (_borrowedSlotIndex >= 0)
-            {
-                Monitor.Wait(_gate);
-            }
-
             if (_count == 0)
             {
                 frame = null;
@@ -129,14 +123,16 @@ public sealed class BoundedMotionCaptureBuffer
         int slotIndex;
         lock (_gate)
         {
-            if (_count == 0 || _borrowedSlotIndex >= 0 || _liveSlots?[_readIndex].HasData != true)
+            if (_count == 0 || _borrowedSlotActive || _liveSlots?[_readIndex].HasData != true)
             {
                 return false;
             }
 
             slotIndex = _readIndex;
             slot = _liveSlots[slotIndex];
-            _borrowedSlotIndex = slotIndex;
+            _liveSlots[slotIndex] = _liveSlots[_frames.Length];
+            _liveSlots[_frames.Length] = null!;
+            _borrowedSlotActive = true;
             _readIndex = (_readIndex + 1) % _frames.Length;
             _count--;
         }
@@ -154,8 +150,8 @@ public sealed class BoundedMotionCaptureBuffer
             lock (_gate)
             {
                 slot.Clear();
-                _borrowedSlotIndex = -1;
-                Monitor.PulseAll(_gate);
+                _liveSlots![_frames.Length] = slot;
+                _borrowedSlotActive = false;
             }
         }
     }
@@ -165,17 +161,12 @@ public sealed class BoundedMotionCaptureBuffer
     {
         lock (_gate)
         {
-            while (_borrowedSlotIndex >= 0)
-            {
-                Monitor.Wait(_gate);
-            }
-
             Array.Clear(_frames);
             if (_liveSlots is not null)
             {
-                foreach (LiveCaptureSlot slot in _liveSlots)
+                for (int i = 0; i < _frames.Length; i++)
                 {
-                    slot.Clear();
+                    _liveSlots[i].Clear();
                 }
             }
 
@@ -223,7 +214,6 @@ public sealed class BoundedMotionCaptureBuffer
 
         lock (_gate)
         {
-            WaitForBorrowedWriteSlot();
             if (_count == _frames.Length)
             {
                 if (_overflowPolicy == CaptureOverflowPolicy.RejectNewest)
@@ -263,14 +253,6 @@ public sealed class BoundedMotionCaptureBuffer
     {
         _frames[index] = null;
         _liveSlots?[index].Clear();
-    }
-
-    private void WaitForBorrowedWriteSlot()
-    {
-        while (_liveSlots is not null && _borrowedSlotIndex == _writeIndex)
-        {
-            Monitor.Wait(_gate);
-        }
     }
 
     private static MotionCaptureFrame CreateSnapshot(LiveCaptureSlot slot)

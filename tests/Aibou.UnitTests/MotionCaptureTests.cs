@@ -220,6 +220,85 @@ public sealed class MotionCaptureTests
     }
 
     [Fact]
+    public async Task BorrowedCaptureCallbackCanReenterBufferAndDoesNotBlockReceiverDisposal()
+    {
+        byte[] packet = MotionCaptureTestFixtures.CreateVmcBlendMessage("Joy", 0.5f);
+        var receiver = new UdpMotionCaptureReceiver(
+            new IPEndPoint(IPAddress.Loopback, 0),
+            "Seed-san",
+            "vmc-reentrant",
+            0,
+            new CaptureClockMapping("vmc-reentrant", 0, new FrameRate(1000), 0),
+            new FrameRate(1000),
+            1,
+            new FrameRate(100),
+            deviceClock: static () => 10);
+        using var cancellation = new CancellationTokenSource();
+        using var callbackEntered = new ManualResetEventSlim();
+        using var releaseCallback = new ManualResetEventSlim();
+        Task run = receiver.RunAsync(cancellation.Token);
+        IPEndPoint endpoint = Assert.IsType<IPEndPoint>(receiver.BoundEndPoint);
+        using var sender = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+        CaptureBonePose[] bones = [];
+        var replacementFrame = new MotionCaptureFrame(
+            "Seed-san", "replacement", 0, 0, 0, Vector3.Zero, Quaternion.Identity, bones);
+        bool reentrantReadEmpty = false;
+        bool reentrantWriteSucceeded = false;
+        Task<bool>? borrowedRead = null;
+
+        try
+        {
+            await sender.SendToAsync(packet.AsMemory(), SocketFlags.None, endpoint);
+            Stopwatch timeout = Stopwatch.StartNew();
+            while (receiver.Diagnostics.SampleCount < 1 && timeout.Elapsed < TimeSpan.FromSeconds(5))
+            {
+                await Task.Delay(1);
+            }
+
+            BorrowedMotionCapturePacketHandler handler = (_, _, _) =>
+            {
+                callbackEntered.Set();
+                if (!releaseCallback.Wait(TimeSpan.FromSeconds(5)))
+                {
+                    return;
+                }
+
+                receiver.Buffer.Flush();
+                reentrantReadEmpty = !receiver.Buffer.TryRead(out _);
+                reentrantWriteSucceeded = receiver.Buffer.TryWrite(replacementFrame);
+            };
+            borrowedRead = Task.Run(() => receiver.Buffer.TryReadBorrowed(handler));
+            Assert.True(callbackEntered.Wait(TimeSpan.FromSeconds(5)));
+
+            await sender.SendToAsync(packet.AsMemory(), SocketFlags.None, endpoint);
+            timeout.Restart();
+            while (receiver.Diagnostics.SampleCount < 2 && timeout.Elapsed < TimeSpan.FromSeconds(5))
+            {
+                await Task.Delay(1);
+            }
+
+            Assert.Equal(2, receiver.Diagnostics.SampleCount);
+            await receiver.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+            releaseCallback.Set();
+            Assert.True(await borrowedRead.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.True(reentrantReadEmpty);
+            Assert.True(reentrantWriteSucceeded);
+            Assert.Equal(1, receiver.Buffer.Count);
+        }
+        finally
+        {
+            releaseCallback.Set();
+            cancellation.Cancel();
+            await receiver.DisposeAsync();
+            await run.WaitAsync(TimeSpan.FromSeconds(5));
+            if (borrowedRead is not null)
+            {
+                await borrowedRead.WaitAsync(TimeSpan.FromSeconds(5));
+            }
+        }
+    }
+
+    [Fact]
     public void PreparedReplayInterpolatesPoseMarkersAndAudioWithoutSteadyStateAllocation()
     {
         MotionCaptureTake take = MotionCaptureTestFixtures.CreateTake();
