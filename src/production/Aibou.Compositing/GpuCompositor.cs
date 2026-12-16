@@ -5,10 +5,135 @@ using Aibou.Surfaces;
 
 namespace Aibou.Compositing;
 
-/// <summary>Renders linear premultiplied layers to an existing GPU drawing target.</summary>
+/// <summary>Prepares reusable uploaded layers and composites them through the GPU drawing device.</summary>
 public static class GpuCompositor
 {
+    /// <summary>Filters and uploads one layer for repeated GPU composition.</summary>
+    public static PreparedGpuLayer PrepareLayer(GpuDrawingDevice device, in CompositingLayer layer)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        if (!layer.TryGetInverse(out _))
+        {
+            throw new ArgumentException("Layer transform must be invertible.", nameof(layer));
+        }
+
+        byte[] pixels = PackPixels(layer);
+        IDrawingImage image = device.CreateImage(
+            layer.Width,
+            layer.Height,
+            DrawingPixelFormat.Rgba8Unorm,
+            DrawingAlphaMode.Premultiplied,
+            pixels);
+        if (image is not GpuDrawingImage gpuImage)
+        {
+            image.Dispose();
+            throw new InvalidOperationException("GPU drawing device returned a non-GPU image.");
+        }
+
+        return new PreparedGpuLayer(device, gpuImage, layer.Width, layer.Height, layer.Transform, layer.BlendMode);
+    }
+
+    /// <summary>Composites reusable uploaded layers without per-frame source image allocations or uploads.</summary>
+    public static void Compose(
+        GpuDrawingDevice device,
+        GpuDrawingTarget target,
+        ReadOnlySpan<PreparedGpuLayer> layers)
+    {
+        ValidateTarget(device, target);
+        ValidateLayers(device, target, layers);
+
+        int acquired = 0;
+        try
+        {
+            for (; acquired < layers.Length; acquired++)
+            {
+                layers[acquired].AcquireUse();
+            }
+
+            using GpuDrawingCanvas canvas = device.BeginDraw(target);
+            canvas.Clear(DrawingColor.Transparent);
+            canvas.SamplingMode = DrawingSamplingMode.Linear;
+            for (int i = 0; i < layers.Length; i++)
+            {
+                PreparedGpuLayer layer = layers[i];
+                canvas.SetTransform(layer.Transform);
+                canvas.BlendMode = layer.BlendMode switch
+                {
+                    CompositingBlendMode.SourceOver => DrawingBlendMode.SourceOver,
+                    CompositingBlendMode.Additive => DrawingBlendMode.Additive,
+                    _ => throw new NotSupportedException($"GPU compositing does not support {layer.BlendMode}.")
+                };
+                canvas.DrawImage(
+                    layer.Image,
+                    new DrawingRect(0, 0, layer.Width, layer.Height),
+                    new DrawingRect(0, 0, layer.Width, layer.Height));
+            }
+        }
+        finally
+        {
+            for (int i = acquired - 1; i >= 0; i--)
+            {
+                layers[i].ReleaseUse();
+            }
+        }
+    }
+
     /// <summary>Composites into the RGBA8 premultiplied GPU texture of an existing GPU surface.</summary>
+    public static void Compose(
+        GpuDrawingDevice device,
+        IGpuSurface surface,
+        ReadOnlySpan<PreparedGpuLayer> layers)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(surface);
+        if (!surface.HasGpuTexture)
+        {
+            throw new ArgumentException("The surface does not expose a usable GPU texture.", nameof(surface));
+        }
+
+        using GpuDrawingTarget target = device.WrapTexture(
+            new RhiTextureHandle(surface.GpuTextureId),
+            surface.Width,
+            surface.Height,
+            DrawingPixelFormat.Rgba8Unorm,
+            DrawingAlphaMode.Premultiplied);
+        Compose(device, target, layers);
+    }
+
+    /// <summary>One-shot convenience overload; use <see cref="PrepareLayer"/> for reusable sources.</summary>
+    public static void Compose(
+        GpuDrawingDevice device,
+        GpuDrawingTarget target,
+        ReadOnlySpan<CompositingLayer> layers)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        ValidateTarget(device, target);
+        for (int i = 0; i < layers.Length; i++)
+        {
+            ValidateGpuBlendMode(layers[i].BlendMode, i);
+        }
+
+        PreparedGpuLayer[] prepared = new PreparedGpuLayer[layers.Length];
+        int preparedCount = 0;
+        try
+        {
+            for (; preparedCount < layers.Length; preparedCount++)
+            {
+                prepared[preparedCount] = PrepareLayer(device, layers[preparedCount]);
+            }
+
+            Compose(device, target, prepared);
+        }
+        finally
+        {
+            for (int i = preparedCount - 1; i >= 0; i--)
+            {
+                prepared[i].Dispose();
+            }
+        }
+    }
+
+    /// <summary>One-shot convenience overload that targets an existing GPU surface.</summary>
     public static void Compose(
         GpuDrawingDevice device,
         IGpuSurface surface,
@@ -30,88 +155,66 @@ public static class GpuCompositor
         Compose(device, target, layers);
     }
 
-    /// <summary>
-    /// Uploads filtered linear source layers and composites their transforms and premultiplied alpha on the
-    /// GPU drawing device. Temporary source textures are released after submission; the RHI owns fence-safe
-    /// native retirement. Output uses the target's RGBA8 precision.
-    /// </summary>
-    public static void Compose(
-        GpuDrawingDevice device,
-        GpuDrawingTarget target,
-        ReadOnlySpan<CompositingLayer> layers)
+    private static void ValidateTarget(GpuDrawingDevice device, GpuDrawingTarget target)
     {
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(target);
-        if (target.Width <= 0 || target.Height <= 0)
-        {
-            throw new ArgumentException("Target dimensions must be positive.", nameof(target));
-        }
-
         if (target.PixelFormat != DrawingPixelFormat.Rgba8Unorm
             || target.AlphaMode != DrawingAlphaMode.Premultiplied)
         {
             throw new ArgumentException("GPU compositing requires a linear RGBA8 premultiplied target.", nameof(target));
         }
+    }
 
+    private static void ValidateLayers(
+        GpuDrawingDevice device,
+        GpuDrawingTarget target,
+        ReadOnlySpan<PreparedGpuLayer> layers)
+    {
         for (int i = 0; i < layers.Length; i++)
         {
-            if (!layers[i].TryGetInverse(out _))
+            PreparedGpuLayer layer = layers[i]
+                ?? throw new ArgumentException($"Layer {i} is null.", nameof(layers));
+            if (!ReferenceEquals(layer.Owner, device))
             {
-                throw new ArgumentException($"Layer {i} has a singular transform.", nameof(layers));
+                throw new ArgumentException($"Layer {i} belongs to another GPU drawing device.", nameof(layers));
             }
-        }
 
-        IDrawingImage?[] uploads = new IDrawingImage?[layers.Length];
-        try
+            if (layer.Image.TextureHandle == target.TextureHandle)
+            {
+                throw new ArgumentException("A GPU source layer cannot alias the composition target.", nameof(target));
+            }
+
+            ValidateGpuBlendMode(layer.BlendMode, i);
+        }
+    }
+
+    private static void ValidateGpuBlendMode(CompositingBlendMode blendMode, int layerIndex)
+    {
+        if (blendMode is not (CompositingBlendMode.SourceOver or CompositingBlendMode.Additive))
         {
-            for (int i = 0; i < layers.Length; i++)
-            {
-                CompositingLayer layer = layers[i];
-                byte[] pixels = new byte[checked(layer.Width * layer.Height * 4)];
-                for (int y = 0; y < layer.Height; y++)
-                {
-                    for (int x = 0; x < layer.Width; x++)
-                    {
-                        LinearRgba value = LinearCompositor.ApplyLayerFilters(layer, x, y);
-                        int offset = (y * layer.Width + x) * 4;
-                        float alpha = Math.Clamp(value.A, 0, 1);
-                        pixels[offset + 3] = ToByte(alpha);
-                        pixels[offset] = ToByte(Math.Clamp(value.R, 0, alpha));
-                        pixels[offset + 1] = ToByte(Math.Clamp(value.G, 0, alpha));
-                        pixels[offset + 2] = ToByte(Math.Clamp(value.B, 0, alpha));
-                    }
-                }
-
-                uploads[i] = device.CreateImage(
-                    layer.Width,
-                    layer.Height,
-                    DrawingPixelFormat.Rgba8Unorm,
-                    DrawingAlphaMode.Premultiplied,
-                    pixels);
-            }
-
-            using GpuDrawingCanvas canvas = device.BeginDraw(target);
-            canvas.Clear(DrawingColor.Transparent);
-            canvas.SamplingMode = DrawingSamplingMode.Linear;
-            for (int i = 0; i < layers.Length; i++)
-            {
-                CompositingLayer layer = layers[i];
-                IDrawingImage upload = uploads[i]
-                    ?? throw new InvalidOperationException("GPU source upload was not created.");
-                canvas.SetTransform(layer.Transform);
-                canvas.DrawImage(
-                    upload,
-                    new DrawingRect(0, 0, layer.Width, layer.Height),
-                    new DrawingRect(0, 0, layer.Width, layer.Height));
-            }
+            throw new NotSupportedException($"GPU compositing does not support {blendMode} on layer {layerIndex}.");
         }
-        finally
+    }
+
+    private static byte[] PackPixels(CompositingLayer layer)
+    {
+        byte[] pixels = new byte[checked(layer.Width * layer.Height * 4)];
+        for (int y = 0; y < layer.Height; y++)
         {
-            foreach (IDrawingImage? upload in uploads)
+            for (int x = 0; x < layer.Width; x++)
             {
-                upload?.Dispose();
+                _ = LinearCompositor.TryApplyFilters(layer, x, y, out LinearRgba value);
+                int offset = (y * layer.Width + x) * 4;
+                float alpha = Math.Clamp(value.A, 0, 1);
+                pixels[offset + 3] = ToByte(alpha);
+                pixels[offset] = ToByte(Math.Clamp(value.R, 0, alpha));
+                pixels[offset + 1] = ToByte(Math.Clamp(value.G, 0, alpha));
+                pixels[offset + 2] = ToByte(Math.Clamp(value.B, 0, alpha));
             }
         }
+
+        return pixels;
     }
 
     private static byte ToByte(float value) =>

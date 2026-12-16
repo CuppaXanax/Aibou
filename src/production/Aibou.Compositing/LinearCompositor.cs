@@ -25,13 +25,20 @@ public static class LinearCompositor
         }
 
         Span<LinearRgba> output = destination[..pixelCount];
+        for (int layerIndex = 0; layerIndex < layers.Length; layerIndex++)
+        {
+            CompositingLayer layer = layers[layerIndex];
+            if (layer.Pixels.Span.Overlaps(output) || layer.Mask.Span.Overlaps(output))
+            {
+                throw new ArgumentException("Source and mask storage must not overlap the destination.", nameof(destination));
+            }
+        }
+
         output.Clear();
         for (int layerIndex = 0; layerIndex < layers.Length; layerIndex++)
         {
             CompositingLayer layer = layers[layerIndex];
             _ = layer.TryGetInverse(out Matrix3x2 inverse);
-            ReadOnlySpan<LinearRgba> source = layer.Pixels.Span;
-            ReadOnlySpan<LinearRgba> mask = layer.Mask.Span;
             for (int y = 0; y < height; y++)
             {
                 for (int x = 0; x < width; x++)
@@ -44,32 +51,13 @@ public static class LinearCompositor
                         continue;
                     }
 
-                    int sourceIndex = sourceY * layer.Width + sourceX;
-                    LinearRgba pixel = source[sourceIndex];
-                    float factor = layer.Opacity;
-                    if (layer.ColorKey is ColorKey key && IsKey(pixel, key))
-                    {
-                        continue;
-                    }
-
-                    if (!mask.IsEmpty)
-                    {
-                        int maskX = Math.Min((int)((long)sourceX * layer.MaskWidth / layer.Width), layer.MaskWidth - 1);
-                        int maskY = Math.Min((int)((long)sourceY * layer.MaskHeight / layer.Height), layer.MaskHeight - 1);
-                        LinearRgba maskPixel = mask[maskY * layer.MaskWidth + maskX];
-                        float value = layer.MaskChannel == MaskChannel.Alpha
-                            ? maskPixel.A
-                            : Math.Clamp(maskPixel.R * .2126f + maskPixel.G * .7152f + maskPixel.B * .0722f, 0, 1);
-                        factor *= value;
-                    }
-
-                    if (factor <= 0)
+                    if (!TryApplyFilters(layer, sourceX, sourceY, out LinearRgba pixel))
                     {
                         continue;
                     }
 
                     int destinationIndex = y * width + x;
-                    output[destinationIndex] = LinearRgba.Over(pixel.Scale(factor), output[destinationIndex]);
+                    output[destinationIndex] = Blend(pixel, output[destinationIndex], layer.BlendMode);
                 }
             }
         }
@@ -85,12 +73,13 @@ public static class LinearCompositor
         return output;
     }
 
-    internal static LinearRgba ApplyLayerFilters(CompositingLayer layer, int x, int y)
+    internal static bool TryApplyFilters(CompositingLayer layer, int x, int y, out LinearRgba filtered)
     {
         LinearRgba pixel = layer.Pixels.Span[y * layer.Width + x];
         if (layer.ColorKey is ColorKey key && IsKey(pixel, key))
         {
-            return default;
+            filtered = default;
+            return false;
         }
 
         float factor = layer.Opacity;
@@ -100,12 +89,40 @@ public static class LinearCompositor
             int maskY = Math.Min((int)((long)y * layer.MaskHeight / layer.Height), layer.MaskHeight - 1);
             LinearRgba maskPixel = layer.Mask.Span[maskY * layer.MaskWidth + maskX];
             float value = layer.MaskChannel == MaskChannel.Alpha
-                ? maskPixel.A
+                ? Math.Clamp(maskPixel.A, 0, 1)
                 : Math.Clamp(maskPixel.R * .2126f + maskPixel.G * .7152f + maskPixel.B * .0722f, 0, 1);
             factor *= value;
         }
 
-        return pixel.Scale(factor);
+        filtered = pixel.Scale(factor);
+        return factor > 0;
+    }
+
+    private static LinearRgba Blend(LinearRgba source, LinearRgba destination, CompositingBlendMode mode)
+    {
+        float inverseSourceAlpha = 1 - source.A;
+        float inverseDestinationAlpha = 1 - destination.A;
+        return mode switch
+        {
+            CompositingBlendMode.SourceOver => LinearRgba.Over(source, destination),
+            CompositingBlendMode.Additive => new LinearRgba(
+                source.R + destination.R,
+                source.G + destination.G,
+                source.B + destination.B,
+                Math.Clamp(source.A + destination.A, 0, 1)),
+            CompositingBlendMode.Multiply => new LinearRgba(
+                source.R * destination.R + source.R * inverseDestinationAlpha + destination.R * inverseSourceAlpha,
+                source.G * destination.G + source.G * inverseDestinationAlpha + destination.G * inverseSourceAlpha,
+                source.B * destination.B + source.B * inverseDestinationAlpha + destination.B * inverseSourceAlpha,
+                source.A + destination.A * inverseSourceAlpha),
+            CompositingBlendMode.Screen => new LinearRgba(
+                source.R + destination.R - source.R * destination.R,
+                source.G + destination.G - source.G * destination.G,
+                source.B + destination.B - source.B * destination.B,
+                source.A + destination.A * inverseSourceAlpha),
+            CompositingBlendMode.Holdout => destination.Scale(inverseSourceAlpha),
+            _ => throw new ArgumentOutOfRangeException(nameof(mode))
+        };
     }
 
     private static bool IsKey(LinearRgba pixel, ColorKey key)

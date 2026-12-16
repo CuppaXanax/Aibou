@@ -1,4 +1,9 @@
 using Aibou.Compositing;
+using Aibou.Drawing;
+using Aibou.Drawing.Gpu;
+using Aibou.Rhi;
+using Aibou.Rhi.D3D12;
+using Aibou.Shaders;
 using Xunit;
 
 namespace Aibou.IntegrationTests;
@@ -23,54 +28,68 @@ public sealed class CompositingIntegrationTests
     }
 
     [Fact]
-    public void RetiredResourcesWaitForFenceAndDisposalWaitsForIdle()
+    public void PreparedGpuLayersReuseUploadsRenderPixelsAndRetireThroughRhiFence()
     {
-        int disposed = 0;
-        int idleWaits = 0;
-        using FenceRetirementQueue queue = new(2, () => idleWaits++);
-        using ActionOnDispose firstResource = new(() => disposed++);
-        queue.Retire(firstResource, 9);
-
-        Assert.Equal(0, queue.Collect(8));
-        Assert.Equal(0, disposed);
-        Assert.Equal(1, queue.Collect(9));
-        Assert.Equal(1, disposed);
-        using ActionOnDispose secondResource = new(() => disposed++);
-        queue.Retire(secondResource, 10);
-        queue.Dispose();
-
-        Assert.Equal(2, disposed);
-        Assert.Equal(1, idleWaits);
-        Assert.Equal(0, queue.PendingCount);
-    }
-
-    [Fact]
-    public void RetiredResourcesAreNotDroppedWhenCapacityIsReached()
-    {
-        using FenceRetirementQueue queue = new(1, static () => { });
-        using ActionOnDispose firstResource = new(static () => { });
-        queue.Retire(firstResource, 5);
-        using ActionOnDispose overflowResource = new(static () => { });
-
-        Assert.Throws<InvalidOperationException>(() => queue.Retire(firstResource, 6));
-        Assert.Throws<InvalidOperationException>(() => queue.Retire(overflowResource, 6));
-        Assert.Equal(1, queue.Collect(5));
-        queue.Dispose();
-    }
-
-    private sealed class ActionOnDispose(Action action) : IDisposable
-    {
-        private bool _disposed;
-
-        public void Dispose()
+        using D3D12RhiDevice device = new(new D3D12RhiOptions
         {
-            if (_disposed)
+            InitialWidth = 8,
+            InitialHeight = 8,
+            AdapterPreference = RhiAdapterPreference.Software
+        });
+        using GpuDrawingDevice drawing = new(device, new DxcShaderCompiler());
+        using GpuDrawingTarget target = (GpuDrawingTarget)drawing.CreateTarget(4, 4);
+
+        LinearRgba[] bluePixels = Enumerable.Repeat(LinearRgba.FromStraight(0, 0, 1, 1), 16).ToArray();
+        LinearRgba[] redPixels = Enumerable.Repeat(LinearRgba.FromStraight(1, 0, 0, .5f), 16).ToArray();
+        CompositingLayer blue = new(4, 4, bluePixels, System.Numerics.Matrix3x2.Identity);
+        CompositingLayer red = new(4, 4, redPixels, System.Numerics.Matrix3x2.Identity);
+        using PreparedGpuLayer preparedBlue = GpuCompositor.PrepareLayer(drawing, blue);
+        using PreparedGpuLayer preparedRed = GpuCompositor.PrepareLayer(drawing, red);
+        PreparedGpuLayer[] prepared = [preparedBlue, preparedRed];
+
+        for (int frame = 0; frame < 2; frame++)
+        {
+            device.BeginFrame();
+            GpuCompositor.Compose(drawing, target, prepared);
+            if (frame == 1)
             {
-                return;
+                preparedRed.Dispose();
+                preparedBlue.Dispose();
+                Assert.True(device.PendingDeferredReleases >= 2);
             }
 
-            _disposed = true;
-            action();
+            device.EndFrame();
+            device.WaitIdle();
+            byte[] pixels = new byte[4 * 4 * 4];
+            Assert.True(target.TryReadPixels(pixels, 4 * 4));
+            Assert.InRange(pixels[0], (byte)126, (byte)129);
+            Assert.Equal((byte)0, pixels[1]);
+            Assert.InRange(pixels[2], (byte)126, (byte)129);
+            Assert.Equal((byte)255, pixels[3]);
+
+            if (frame == 1)
+            {
+                device.BeginFrame();
+                Assert.Equal(0, device.PendingDeferredReleases);
+                device.EndFrame();
+                device.WaitIdle();
+            }
         }
+
+        LinearRgba[] whitePixels = Enumerable.Repeat(LinearRgba.FromStraight(1, 1, 1, 1), 16).ToArray();
+        using PreparedGpuLayer screen = GpuCompositor.PrepareLayer(
+            drawing,
+            new CompositingLayer(4, 4, whitePixels, System.Numerics.Matrix3x2.Identity,
+                blendMode: CompositingBlendMode.Screen));
+        device.BeginFrame();
+        Assert.Throws<NotSupportedException>(() => GpuCompositor.Compose(drawing, target, [screen]));
+        device.EndFrame();
+        device.WaitIdle();
+        byte[] unchanged = new byte[4 * 4 * 4];
+        Assert.True(target.TryReadPixels(unchanged, 4 * 4));
+        Assert.InRange(unchanged[0], (byte)126, (byte)129);
+        Assert.Equal((byte)0, unchanged[1]);
+        Assert.InRange(unchanged[2], (byte)126, (byte)129);
+        Assert.Equal((byte)255, unchanged[3]);
     }
 }

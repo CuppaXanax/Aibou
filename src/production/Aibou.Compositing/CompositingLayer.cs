@@ -16,7 +16,8 @@ public readonly struct CompositingLayer
         int maskWidth = 0,
         int maskHeight = 0,
         MaskChannel maskChannel = MaskChannel.Alpha,
-        ColorKey? colorKey = null)
+        ColorKey? colorKey = null,
+        CompositingBlendMode blendMode = CompositingBlendMode.SourceOver)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
@@ -59,6 +60,11 @@ public readonly struct CompositingLayer
             throw new ArgumentOutOfRangeException(nameof(maskChannel));
         }
 
+        if (!Enum.IsDefined(blendMode))
+        {
+            throw new ArgumentOutOfRangeException(nameof(blendMode));
+        }
+
         if (colorKey is ColorKey key && (!float.IsFinite(key.R) || !float.IsFinite(key.G)
             || !float.IsFinite(key.B) || !float.IsFinite(key.Tolerance) || key.Tolerance < 0))
         {
@@ -75,6 +81,7 @@ public readonly struct CompositingLayer
         MaskHeight = maskHeight;
         MaskChannel = maskChannel;
         ColorKey = colorKey;
+        BlendMode = blendMode;
     }
 
     /// <summary>Layer pixel width.</summary>
@@ -97,6 +104,8 @@ public readonly struct CompositingLayer
     public MaskChannel MaskChannel { get; }
     /// <summary>Optional linear straight-RGB chroma key.</summary>
     public ColorKey? ColorKey { get; }
+    /// <summary>Blend operation applied to the filtered layer.</summary>
+    public CompositingBlendMode BlendMode { get; }
 
     internal bool TryGetInverse(out Matrix3x2 inverse) => Matrix3x2.Invert(Transform, out inverse);
 }
