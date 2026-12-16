@@ -24,6 +24,7 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
     private readonly Task[] _workerStoppedTasks;
     private readonly object _disposeLock = new();
     private volatile bool _disposing;
+    private volatile bool _stopWorkers;
     private Task? _disposeTask;
 
     private JobRangeDelegate? _activeBody;
@@ -183,7 +184,7 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
             while (true)
             {
                 wake.WaitOne();
-                if (_disposing) break;
+                if (_stopWorkers) break;
 
                 long before = GC.GetAllocatedBytesForCurrentThread();
                 s_executingScheduler = this;
@@ -256,8 +257,6 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
                 return _disposeTask;
 
             _disposing = true;
-            for (int i = 0; i < _wakeEvents.Length; i++)
-                _wakeEvents[i].Set();
             _disposeTask = CompleteDisposeAsync();
             return _disposeTask;
         }
@@ -265,6 +264,14 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
 
     private async Task CompleteDisposeAsync()
     {
+        await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+        lock (_dispatchLock)
+        {
+            _stopWorkers = true;
+            for (int i = 0; i < _wakeEvents.Length; i++)
+                _wakeEvents[i].Set();
+        }
+
         await Task.WhenAll(_workerStoppedTasks).ConfigureAwait(false);
         lock (_dispatchLock)
         {
