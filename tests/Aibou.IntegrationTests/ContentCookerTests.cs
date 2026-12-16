@@ -109,6 +109,23 @@ public sealed class ContentCookerTests : IDisposable
     }
 
     [Fact]
+    public async Task BuildStopsActivityWhenPathValidationThrows()
+    {
+        var stopped = new List<Activity>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == "Aibou.Core",
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = stopped.Add
+        };
+        ActivitySource.AddActivityListener(listener);
+
+        await Assert.ThrowsAsync<ArgumentNullException>(() => ContentCooker.BuildAsync(null!, Output));
+
+        Assert.Contains(stopped, activity => activity.OperationName == "Aibou.ContentCook");
+    }
+
+    [Fact]
     public async Task ManifestRecordsDeterministicLevelAndPrefabDependencies()
     {
         Directory.CreateDirectory(Path.Combine(Source, "models"));

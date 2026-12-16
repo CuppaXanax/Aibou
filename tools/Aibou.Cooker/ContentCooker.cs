@@ -26,11 +26,11 @@ public static class ContentCooker
         Activity? activity = EngineDiagnostics.ActivitySource.HasListeners()
             ? EngineDiagnostics.ActivitySource.StartActivity("Aibou.ContentCook")
             : null;
-        activity?.SetTag("aibou.cooker.source", Path.GetFullPath(source));
-        activity?.SetTag("aibou.cooker.output", Path.GetFullPath(output));
 
         try
         {
+            activity?.SetTag("aibou.cooker.source", Path.GetFullPath(source));
+            activity?.SetTag("aibou.cooker.output", Path.GetFullPath(output));
             (int cooked, int reused) = await BuildCoreAsync(source, output).ConfigureAwait(false);
             activity?.SetTag("aibou.cooker.assets_cooked", cooked);
             activity?.SetTag("aibou.cooker.assets_reused", reused);

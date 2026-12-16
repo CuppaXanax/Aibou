@@ -7,19 +7,24 @@ namespace Aibou.Input;
 public sealed class InputRecordingPlayer : IInputState
 {
     private readonly IReadOnlyList<InputRecordingFrame> _frames;
+    private readonly int _frameCount;
     private int _frameIndex = -1;
 
-    internal InputRecordingPlayer(IReadOnlyList<InputRecordingFrame> frames) => _frames = frames;
+    internal InputRecordingPlayer(IReadOnlyList<InputRecordingFrame> frames, int frameCount)
+    {
+        _frames = frames;
+        _frameCount = frameCount;
+    }
 
     /// <summary>Gets the zero-based current frame index, or -1 when not positioned on a frame.</summary>
-    public int CurrentFrameIndex => _frameIndex < _frames.Count ? _frameIndex : -1;
+    public int CurrentFrameIndex => _frameIndex < _frameCount ? _frameIndex : -1;
 
     /// <summary>Advances to the next recorded frame, returning false after the recording ends.</summary>
     public bool MoveNext()
     {
-        if (_frameIndex + 1 >= _frames.Count)
+        if (_frameIndex + 1 >= _frameCount)
         {
-            _frameIndex = _frames.Count;
+            _frameIndex = _frameCount;
             return false;
         }
 
@@ -52,5 +57,5 @@ public sealed class InputRecordingPlayer : IInputState
     public GamepadState GetGamepad(int controllerIndex = 0) => Current?.GetGamepad(controllerIndex) ?? default;
 
     private InputRecordingFrame? Current =>
-        (uint)_frameIndex < (uint)_frames.Count ? _frames[_frameIndex] : null;
+        (uint)_frameIndex < (uint)_frameCount ? _frames[_frameIndex] : null;
 }

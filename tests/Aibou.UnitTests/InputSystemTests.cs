@@ -313,9 +313,31 @@ public sealed class InputSystemTests
         Assert.True(input.WasReleased(fire));
         Assert.False(player.MoveNext());
 
+        recording.CaptureFrame(source);
+        recording.CaptureFrame(source);
+        Assert.False(player.MoveNext());
+
         player.Reset();
         Assert.True(player.MoveNext());
         Assert.True(player.IsKeyDown(KeyCode.F));
+        Assert.True(player.MoveNext());
+        Assert.False(player.MoveNext());
+    }
+
+    [Fact]
+    public void InputRecording_WarmedCaptureHasNoPerFrameManagedAllocations()
+    {
+        var source = new SimulatedInputState();
+        var recording = new InputRecording();
+        recording.CaptureFrame(source);
+        recording.CaptureFrame(source);
+        recording.CaptureFrame(source);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        recording.CaptureFrame(source);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0, allocated);
     }
 
     [Fact]
