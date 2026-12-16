@@ -97,6 +97,20 @@ public sealed class CoreTests
     }
 
     [Fact]
+    public unsafe void LinearArena_RejectsOverflowWithoutAdvancing()
+    {
+        using var arena = new LinearArena(64);
+        arena.AllocateRaw(1);
+        Assert.Throws<OutOfMemoryException>(() => { arena.AllocateRaw(nuint.MaxValue); });
+        Assert.Throws<ArgumentOutOfRangeException>(() => { arena.AllocateRaw(1, 0); });
+        if (Environment.Is64BitProcess)
+        {
+            Assert.Throws<OutOfMemoryException>(() => { arena.Allocate<long>(1 << 29); });
+        }
+        Assert.Equal((nuint)1, arena.UsedBytes);
+    }
+
+    [Fact]
     public void LinearArena_AllocatesResetsAndTracksBudget()
     {
         var tracker = new MemoryBudgetTracker();

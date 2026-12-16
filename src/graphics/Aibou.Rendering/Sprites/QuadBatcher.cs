@@ -88,7 +88,7 @@ internal sealed class QuadBatcher : IDisposable
         }
 
         _indexBuffer = _device.CreateBuffer(new RhiBufferDesc(
-            (ulong)(indices.Length * sizeof(uint)),
+            (ulong)indices.Length * sizeof(uint),
             RhiBufferUsage.Index | RhiBufferUsage.CopyDst,
             RhiHeapType.Default,
             DebugName: $"{pipelinePrefix}_IB"));

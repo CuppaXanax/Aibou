@@ -90,16 +90,16 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
             normals[i] = new Vector4(dagMesh.Vertices[i].Normal, 0f);
         }
 
-        _clusterBuf = device.CreateBuffer(new RhiBufferDesc((ulong)(dagMesh.Clusters.Length * 64), RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst, RhiHeapType.Default, 64));
+        _clusterBuf = device.CreateBuffer(new RhiBufferDesc((ulong)dagMesh.Clusters.Length * 64UL, RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst, RhiHeapType.Default, 64));
         device.UploadBufferData<VirtualClusterNode>(_clusterBuf, dagMesh.Clusters);
 
-        _vertexPosBuf = device.CreateBuffer(new RhiBufferDesc((ulong)(positions.Length * 16), RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst, RhiHeapType.Default, 4));
+        _vertexPosBuf = device.CreateBuffer(new RhiBufferDesc((ulong)positions.Length * 16UL, RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst, RhiHeapType.Default, 4));
         device.UploadBufferData<Vector4>(_vertexPosBuf, positions);
 
-        _vertexNormBuf = device.CreateBuffer(new RhiBufferDesc((ulong)(normals.Length * 16), RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst, RhiHeapType.Default, 4));
+        _vertexNormBuf = device.CreateBuffer(new RhiBufferDesc((ulong)normals.Length * 16UL, RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst, RhiHeapType.Default, 4));
         device.UploadBufferData<Vector4>(_vertexNormBuf, normals);
 
-        _indexBuf = device.CreateBuffer(new RhiBufferDesc((ulong)(dagMesh.Indices.Length * sizeof(uint)), RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst, RhiHeapType.Default, 4));
+        _indexBuf = device.CreateBuffer(new RhiBufferDesc((ulong)dagMesh.Indices.Length * sizeof(uint), RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst, RhiHeapType.Default, 4));
         device.UploadBufferData<uint>(_indexBuf, dagMesh.Indices);
 
         _visBuf = device.CreateBuffer(new RhiBufferDesc((ulong)_width * _height * sizeof(ulong), RhiBufferUsage.UnorderedAccess | RhiBufferUsage.ShaderResource, RhiHeapType.Default, 8));

@@ -595,7 +595,12 @@ public sealed class LevelLoader
             {
                 if (length == buffer.Length)
                 {
-                    byte[] grown = ArrayPool<byte>.Shared.Rent(buffer.Length * 2);
+                    if (buffer.Length >= Array.MaxLength)
+                        throw new InvalidDataException("Level document exceeds the maximum supported size.");
+                    int newCapacity = buffer.Length > Array.MaxLength / 2
+                        ? Array.MaxLength
+                        : checked(buffer.Length * 2);
+                    byte[] grown = ArrayPool<byte>.Shared.Rent(newCapacity);
                     buffer.AsSpan(0, length).CopyTo(grown);
                     ArrayPool<byte>.Shared.Return(buffer);
                     buffer = grown;

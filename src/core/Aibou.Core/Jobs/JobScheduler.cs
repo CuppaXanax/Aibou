@@ -55,7 +55,7 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
         int count = workerCount ?? defaultCount;
         _workers = new Thread[count];
         _wakeEvents = new AutoResetEvent[count];
-        _workerAllocDeltas = new long[count + 1];
+        _workerAllocDeltas = new long[checked(count + 1)];
         _workerStopped = new TaskCompletionSource[count];
         _workerStoppedTasks = new Task[count];
 

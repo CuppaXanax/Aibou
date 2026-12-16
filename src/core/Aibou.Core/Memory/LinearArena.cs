@@ -45,13 +45,17 @@ public sealed unsafe class LinearArena : IDisposable
     [SuppressMessage("Usage", "CA2201:Do not raise reserved exception types", Justification = "LinearArena intentionally signals native arena exhaustion with OutOfMemoryException.")]
     public void* AllocateRaw(nuint byteCount, nuint alignment = 16)
     {
-        nuint alignedOffset = (_offset + (alignment - 1)) & ~(alignment - 1);
-        nuint nextOffset = alignedOffset + byteCount;
-        if (nextOffset > _capacity)
+        if (!nuint.IsPow2(alignment))
+        {
+            throw new ArgumentOutOfRangeException(nameof(alignment));
+        }
+        nuint alignedOffset = checked(_offset + (alignment - 1)) & ~(alignment - 1);
+        if (alignedOffset > _capacity || byteCount > _capacity - alignedOffset)
         {
             throw new OutOfMemoryException($"LinearArena exhausted: requested {byteCount} bytes (used {_offset}/{_capacity}).");
         }
 
+        nuint nextOffset = alignedOffset + byteCount;
         _offset = nextOffset;
         if (nextOffset > _highWaterMark)
         {
@@ -70,7 +74,7 @@ public sealed unsafe class LinearArena : IDisposable
             return Span<T>.Empty;
         }
 
-        nuint byteCount = (nuint)(count * sizeof(T));
+        nuint byteCount = checked((nuint)count * (nuint)sizeof(T));
         nuint alignment = (nuint)System.Math.Max(16, Unsafe.SizeOf<T>() >= 16 ? 16 : 8);
         void* ptr = AllocateRaw(byteCount, alignment);
         if (zeroInit)

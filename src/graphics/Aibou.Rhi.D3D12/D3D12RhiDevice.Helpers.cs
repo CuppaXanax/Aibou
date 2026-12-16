@@ -56,16 +56,16 @@ public sealed unsafe partial class D3D12RhiDevice
     private D3D12_CPU_DESCRIPTOR_HANDLE GetSrvCpuHandle(uint index)
     {
         var start = ShaderVisibleSrvHeap->GetCPUDescriptorHandleForHeapStart();
-        return new D3D12_CPU_DESCRIPTOR_HANDLE { ptr = start.ptr + index * _srvDescriptorSize };
+        return new D3D12_CPU_DESCRIPTOR_HANDLE { ptr = start.ptr + (nuint)index * _srvDescriptorSize };
     }
     private D3D12_CPU_DESCRIPTOR_HANDLE GetRtvCpuHandle(int index)
     {
         var start = _rtvHeap->GetCPUDescriptorHandleForHeapStart();
-        return new D3D12_CPU_DESCRIPTOR_HANDLE { ptr = start.ptr + (nuint)(index * (int)_rtvDescriptorSize) };
+        return new D3D12_CPU_DESCRIPTOR_HANDLE { ptr = start.ptr + (nuint)index * _rtvDescriptorSize };
     }
     private D3D12_CPU_DESCRIPTOR_HANDLE GetDsvCpuHandle(int index)
     {
         var start = _dsvHeap->GetCPUDescriptorHandleForHeapStart();
-        return new D3D12_CPU_DESCRIPTOR_HANDLE { ptr = start.ptr + (nuint)(index * (int)_dsvDescriptorSize) };
+        return new D3D12_CPU_DESCRIPTOR_HANDLE { ptr = start.ptr + (nuint)index * _dsvDescriptorSize };
     }
 }
