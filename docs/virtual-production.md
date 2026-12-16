@@ -1,0 +1,70 @@
+# Virtual production: integration plan
+
+Baseline `1ea017f`, before implementation. [Contracts](adr/ADR-0018-virtual-production.md).
+Inventory is a dependency and public-surface audit, not certification of every method.
+All 47 source projects have shipped/unshipped API files. Exact evaluated edges live
+in `AssemblyLayeringGuardrailTests`; `src/Directory.Build.props` applies analyzers.
+
+## Capability matrix
+
+| Area | Reuse and existing evidence | Required delta (not implied by reuse) |
+|---|---|---|
+| Host | Abstractions, Core, Runtime, GameApplication, Extensions.Hosting, Development; HostingP0, hot reload and application tests | Isolated preview, rational addressing and prepared replacement |
+| Authoring | ComponentModel, Content, Components.Generator, Cooker; metadata tests, AotSmoke | Versioned sequence/take codecs and validated typed rebinding |
+| Animation | AnimationTimeline, TimelinePlayer, curves, Animation.Rigging ControlRig, procedural feet, IK, SpringBoneSolver; AnimationAdvanced, ControlRig, SkinningAndInstancing | Shot composition, checkpoint replay, VRM bindings and take baking; float cue playback alone is not an exact clock |
+| Physics | Physics, Plugin.Jolt CreateSoftBodyCloth builds pinned grid, faces and compliance constraints and retains shared settings; JoltPortalPhysics | Verify garment attachment, deformation transfer and reset/replay before changing solver. Box2D, DotRecast and Navigation are not capture dependencies |
+| Graphics | Rendering CameraState/RenderView, RenderGraph recipes, Shaders and generator, Rhi, D3D12/WebGpu readback, Vfx; cinematic post, multi-view, recipe and material E2E | Lens rigs, cut-aware accumulation, layer graph, fenced pass extraction. Post effects are not a sequencer |
+| Drawing | Drawing, Drawing.Software/Gpu, Surfaces, UI, Plugin.Avalonia; drawing geometry, typography, display list and GPU tests | Symbols, path interpolation/import, animation and compositable outputs |
+| Sound | AudioMixer, Audio.Windows/Web, LevelAudioUiIntegration | PTS, bounded transport, stems and offline mux; no implied browser codec |
+| Scene | World, World.Rendering, Levels, Levels.Physics/Rendering; streaming and prefab tests | Optional prepared spawn, restore and camera adapters only |
+| Platform | Platform, Input, Platform.Windows/Web; WebPlatformAndWebGpu, browser starter | Browser parity probes for drawing, explicit negative provider tests |
+| Out of path | Networking, Networking.Lockstep/Physics/Sharding and World.Networking | Do not require replication or lockstep to replay a take |
+| Gates | GameTest, GameTest.Rendering/World, Analyzers/CodeFixes, UnitTests, IntegrationTests, GameApplication.Tests, Benchmarks/Core, browser suite | Extend existing gates per assembly, not a parallel test host |
+
+Playground Studio/Avatars and Shared AnimeMToon/Drawing showcases are integration
+references; Bellhop is a game workload. Hosting, GameApplication, ReferenceApp,
+WebDemo and Jam Windows/Web exercise optional composition, not film export.
+Keep these consumers unchanged unless explicitly integrating. Local VRMs are not
+tracked fixtures; require an explicit avatar path for the flagship.
+
+## Dependency graph and ownership
+
+Arrows point to allowed dependencies, not automatic registration. Integrator
+owns Core time, solution, evaluated graph, common smoke/perf gates and final CLI.
+
+```text
+W1 Cinematics -> Animation -> Core
+W2 Media -> Core                     Plugin.FFmpeg -> Media
+W2 Compositing -> Surfaces + Drawing + Rhi (+ generated shaders)
+W2 Cinematics.Movie -> Cinematics + Media + Audio + Compositing
+W3 Animation.Vector -> Animation + Drawing
+W4 Animation.MotionCapture -> Animation + Core
+optional application bridges -> above + Rigging / Rendering / World / Levels / Vfx
+```
+
+## Stages and exit evidence
+
+0. Land time and ownership contracts first. Separate worktrees own distinct
+   assemblies, API files, focused unit/integration files, samples and manuals.
+1. In parallel build W1 nested sequence, binding, blend, event and restore;
+   W2 timed buffers and formats; W3 artwork, symbols and draw evaluation;
+   W4 buffered tracking, calibration, OSC/VMC and portable takes.
+2. Integrate W1 camera rigs, reload, simulation replay and adapters; W2 codecs,
+   GPU plates, linear premultiplied compositing, named passes, headless sampling,
+   cancellable resumable manifests and audio; W3 rigs, scripts, SVG/Lottie subset,
+   text and masks; W4 multi-actor retarget, dialogue, bake and round-trip export.
+3. Prove arbitrary seek equivalence, nested multicamera VRM and lighting;
+   theater playback, illustrated composite, resumed frame hashes, synchronized
+   movie at 1080p, 4K and portrait; rigged symbols, typography, interactive UI
+   and parallax paths on desktop/browser/texture; two performers recorded live,
+   replayed offline on another set and recut without capture hardware.
+4. Author, preview, edit and export an original Sweet Roll Academy opening via
+   C# and CLI with supplied Moira asset. No editor or external DCC required.
+
+For each stage require Release warnings-as-errors, API diff, analyzer and
+layering gates, unit and cross-assembly tests, repeated independent host disposal,
+NativeAOT publish/run, zero warmed allocation probes, runnable sample with
+observed output and public docs. Preserve RenderingCompositionTests (<1 MiB,
+zero 3D requests and warmed allocation floor). Exercise saturation, cancellation,
+failed publication and delayed GPU fences. Record hardware, copy cost, codec
+license, unsupported passes and browser results separately; unrun is not pass.
