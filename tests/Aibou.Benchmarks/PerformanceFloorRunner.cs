@@ -27,6 +27,9 @@ internal static class PerformanceFloorRunner
         var track = new VectorTransformTrack("title",
             [new(0, VectorTransform2D.Identity), new(1, new(Vector2.One, 0, Vector2.One))]);
         int cursor = 0;
+        var capture = new CapturePlaybackProbe();
+        Measure("CaptureReplay", 100_000, double.PositiveInfinity,
+            () => capture.Sample(cursor++ % 120), budget.MaxMeasuredAllocations);
         Measure("VectorPlayback", 100_000, double.PositiveInfinity,
             () => track.Sample((cursor++ % 24) / 24f), budget.MaxMeasuredAllocations);
         FrameRate audio = new(48000);

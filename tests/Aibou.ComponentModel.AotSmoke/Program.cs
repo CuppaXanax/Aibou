@@ -32,7 +32,7 @@ public static class Program
         int fired = 0;
         var symbol = new VectorSymbol("probe", 1, 1, 24, 2).OnFrame(1, _ => fired++);
         new VectorMovie([symbol]).DispatchScripts("probe", 0, 1f / 24);
-        if (fired != 1)
+        if (fired != 1 || new CapturePlaybackProbe().Sample(60) != .5f)
         {
             return 10;
         }

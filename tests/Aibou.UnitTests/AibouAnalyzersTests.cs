@@ -319,6 +319,7 @@ public sealed class AibouAnalyzersTests
     [InlineData("Aibou.Compositing")]
     [InlineData("Aibou.Animation.Vector")]
     [InlineData("Aibou.Animation.MotionCapture")]
+    [InlineData("Aibou.Animation.MotionCapture.Core")]
     public async Task SemanticAuditAnalyzer_EnforcesDeterministicAndAllocationFreeContracts(string assemblyName)
     {
         const string source = """

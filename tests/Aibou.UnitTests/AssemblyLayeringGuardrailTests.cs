@@ -54,6 +54,8 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.Vfx"] = ["Aibou.Abstractions", "Aibou.Animation", "Aibou.Core", "Aibou.Rhi", "Aibou.Shaders", "Aibou.Shaders.Generator"],
         ["Aibou.Animation"] = ["Aibou.Content", "Aibou.Core"],
         ["Aibou.Animation.Vector"] = ["Aibou.Animation", "Aibou.Drawing"],
+        ["Aibou.Animation.MotionCapture.Core"] = ["Aibou.Core"],
+        ["Aibou.Animation.MotionCapture"] = ["Aibou.Animation.MotionCapture.Core", "Aibou.Animation"],
         ["Aibou.Animation.Rigging"] = ["Aibou.Abstractions", "Aibou.Animation", "Aibou.Content", "Aibou.Core"],
         ["Aibou.World"] = ["Aibou.Abstractions", "Aibou.Core"],
         ["Aibou.World.Networking"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.Networking", "Aibou.World"],
@@ -167,7 +169,9 @@ public sealed class AssemblyLayeringGuardrailTests
         Assert.DoesNotContain("Aibou.Rendering", uiClosure);
         Assert.DoesNotContain("Aibou.Rhi", uiClosure);
 
-        foreach (string name in new[] { "Aibou.Media", "Aibou.Compositing", "Aibou.Plugin.FFmpeg", "Aibou.Cinematics.Movie", "Aibou.Animation.Vector" })
+        string[] production = ["Aibou.Media", "Aibou.Compositing", "Aibou.Plugin.FFmpeg", "Aibou.Cinematics.Movie",
+            "Aibou.Animation.Vector", "Aibou.Animation.MotionCapture.Core", "Aibou.Animation.MotionCapture"];
+        foreach (string name in production)
         {
             var closure = ComputeClosure(graph, name);
             Assert.DoesNotContain("Aibou.World", closure);
@@ -175,6 +179,10 @@ public sealed class AssemblyLayeringGuardrailTests
             Assert.DoesNotContain("Aibou.Rhi.D3D12", closure);
             Assert.DoesNotContain("Aibou.Rhi.WebGpu", closure);
             Assert.DoesNotContain("Aibou.Plugin.FFmpeg", closure);
+            if (name != "Aibou.Compositing")
+            {
+                Assert.DoesNotContain("Aibou.Rhi", closure);
+            }
         }
 
         string[] forbiddenCategoriesForCoreAndGraphics = ["production", "animation", "world", "audio", "net", "plugins", "platforms", "dev", "ui"];

@@ -39,7 +39,7 @@ W2 Media -> Core                     Plugin.FFmpeg -> Media
 W2 Compositing -> Media + Surfaces + Drawing + Drawing.Gpu + Rhi
 W2 Cinematics.Movie -> Cinematics + Media + Audio + Compositing
 W3 Animation.Vector -> Animation + Drawing
-W4 Animation.MotionCapture -> Animation + Core
+W4 Animation.MotionCapture -> Animation + Animation.MotionCapture.Core -> Core
 optional application bridges -> above + Rigging / Rendering / World / Levels / Vfx
 ```
 
