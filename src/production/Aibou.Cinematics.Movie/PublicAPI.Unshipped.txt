@@ -113,7 +113,7 @@ Aibou.Cinematics.Movie.MovieOutputResult.RenderedFrames.get -> long
 Aibou.Cinematics.Movie.MovieOutputResult.ResumedFrames.get -> long
 Aibou.Cinematics.Movie.MovieSampleContext
 Aibou.Cinematics.Movie.MovieSampleContext.MovieSampleContext() -> void
-Aibou.Cinematics.Movie.MovieSampleContext.MovieSampleContext(long FrameIndex, Aibou.Core.Time.FrameRate FrameRate, int SubframeIndex, int SubframeCount, int SpatialSampleIndex, int SpatialSampleCount, float SpatialOffsetX, float SpatialOffsetY, string! OutputName, string! CameraName, string! RenderPassName, double TimeSeconds, bool IsCut, bool IsWarmup, bool ResetHistory) -> void
+Aibou.Cinematics.Movie.MovieSampleContext.MovieSampleContext(long FrameIndex, Aibou.Core.Time.FrameRate FrameRate, int SubframeIndex, int SubframeCount, int SpatialSampleIndex, int SpatialSampleCount, float SpatialOffsetX, float SpatialOffsetY, double TimeSeconds, bool IsCut, bool IsWarmup, bool ResetHistory) -> void
 Aibou.Cinematics.Movie.MovieSampleContext.CameraName.get -> string!
 Aibou.Cinematics.Movie.MovieSampleContext.CameraName.init -> void
 Aibou.Cinematics.Movie.MovieSampleContext.FrameIndex.get -> long

@@ -10,10 +10,17 @@ public readonly record struct MovieSampleContext(
     int SpatialSampleCount,
     float SpatialOffsetX,
     float SpatialOffsetY,
-    string OutputName,
-    string CameraName,
-    string RenderPassName,
     double TimeSeconds,
     bool IsCut,
     bool IsWarmup,
-    bool ResetHistory);
+    bool ResetHistory)
+{
+    /// <summary>Name of the named output job.</summary>
+    public string OutputName { get; init; } = string.Empty;
+
+    /// <summary>Camera capability identifier.</summary>
+    public string CameraName { get; init; } = "main";
+
+    /// <summary>Render-pass capability identifier.</summary>
+    public string RenderPassName { get; init; } = "beauty";
+}

@@ -1,7 +1,9 @@
 using System.Buffers.Binary;
 using System.Globalization;
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Nodes;
 using Aibou.Audio.Mixing;
 using Aibou.Cinematics.Movie;
 using Aibou.Core.Time;
@@ -195,6 +197,41 @@ public sealed class MovieExporterTests
     }
 
     [Fact]
+    public async Task LegacyVersion2DefaultOutputManifestResumesAndMigrates()
+    {
+        string output = CreateOutputDirectory();
+        try
+        {
+            MovieExportOptions options = CreateOptions(output) with { FrameCount = 3 };
+            MovieExportResult original = await new MovieExporter(new RecordingEvaluator(), CreateMixer()).ExportAsync(options);
+            JsonObject manifest = JsonNode.Parse(File.ReadAllText(original.ManifestPath))!.AsObject();
+            manifest["Version"] = 2;
+            manifest["PlanHash"] = ComputeLegacyV2PlanHash(options);
+            foreach (JsonNode? record in manifest["Frames"]!.AsArray())
+            {
+                record!.AsObject().Remove("OutputName");
+            }
+
+            manifest["Audio"]!.AsObject().Remove("OutputName");
+            File.WriteAllText(original.ManifestPath, manifest.ToJsonString());
+
+            var evaluator = new RecordingEvaluator();
+            MovieExportResult resumed = await new MovieExporter(evaluator, CreateMixer()).ExportAsync(options with { Resume = true });
+            Assert.Equal(0, resumed.RenderedFrames);
+            Assert.Equal(3, resumed.ResumedFrames);
+            Assert.Equal(3, evaluator.Contexts.Count);
+
+            JsonObject migrated = JsonNode.Parse(File.ReadAllText(original.ManifestPath))!.AsObject();
+            Assert.Equal(3, migrated["Version"]!.GetValue<int>());
+            Assert.All(migrated["Frames"]!.AsArray(), record => Assert.Equal(string.Empty, record!["OutputName"]!.GetValue<string>()));
+        }
+        finally
+        {
+            Directory.Delete(output, recursive: true);
+        }
+    }
+
+    [Fact]
     public void UnsupportedNamedOutputIsRejectedBeforeCreatingOutputDirectory()
     {
         string output = Path.Combine(AppContext.BaseDirectory, "movie-unsupported-" + Guid.NewGuid().ToString("N"));
@@ -332,6 +369,41 @@ public sealed class MovieExporterTests
         float[] tone = Enumerable.Repeat(0.1f, 16000).ToArray();
         mixer.Play(tone, 2, 48000, AudioMixPlayParams.Default);
         return mixer;
+    }
+
+    private static string ComputeLegacyV2PlanHash(MovieExportOptions options)
+    {
+        using var buffer = new MemoryStream();
+        using (var writer = new BinaryWriter(buffer, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true), leaveOpen: true))
+        {
+            writer.Write(2);
+            writer.Write(options.SequenceFingerprint);
+            writer.Write(options.AudioFingerprint);
+            writer.Write(options.Width);
+            writer.Write(options.Height);
+            writer.Write(options.FrameRate.Numerator);
+            writer.Write(options.FrameRate.Denominator);
+            writer.Write(options.StartFrame);
+            writer.Write(options.FrameCount);
+            writer.Write(options.WarmupFrames);
+            writer.Write(options.Supersampling);
+            writer.Write(options.SpatialSamples);
+            writer.Write(options.ShutterFraction);
+            writer.Write(options.ShutterOffset);
+            writer.Write(options.AudioSampleRate);
+            writer.Write(options.AudioBlockFrames);
+            writer.Write((int)options.ImageFormat);
+            long[] cuts = options.CutFrames.Order().ToArray();
+            writer.Write(cuts.Length);
+            foreach (long cut in cuts)
+            {
+                writer.Write(cut);
+            }
+
+            writer.Flush();
+        }
+
+        return Convert.ToHexString(SHA256.HashData(buffer.GetBuffer().AsSpan(0, checked((int)buffer.Length))));
     }
 
     private static byte[] DecodePngPixel(byte[] png)

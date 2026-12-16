@@ -56,6 +56,7 @@ public sealed class MovieExporter
         string manifestPath = Path.Combine(outputDirectory, "movie.manifest.json");
         string extension = options.ImageFormat == MovieImageFormat.Png ? ".png" : ".exr";
         string planHash = ComputePlanHash(options, cuts, outputJobs);
+        string? legacyPlanHash = outputJobs.Length == 1 && IsLegacyDefaultJob(outputJobs[0]) ? ComputeLegacyV2PlanHash(options, cuts) : null;
         Directory.CreateDirectory(outputDirectory);
 
         MovieManifest manifest;
@@ -66,7 +67,7 @@ public sealed class MovieExporter
                 throw new IOException("Output already has a movie manifest. Set Resume=true to continue the validated export.");
             }
 
-            manifest = await ReadAndValidateManifestAsync(manifestPath, outputDirectory, startFrame, options.FrameCount, planHash, extension, outputJobs, cancellationToken);
+            manifest = await ReadAndValidateManifestAsync(manifestPath, outputDirectory, startFrame, options.FrameCount, planHash, legacyPlanHash, extension, outputJobs, cancellationToken);
         }
         else
         {
@@ -86,12 +87,11 @@ public sealed class MovieExporter
 
         string audioPath = Path.Combine(outputDirectory, "audio.wav");
         long resumedFrames = manifest.Frames.Count / outputJobs.Length;
-        var buffers = new MovieJobBuffers[outputJobs.Length];
+        float[] sample = new float[checked(options.Width * options.Height * 4)];
+        float[] accumulated = new float[sample.Length];
         var pathsByJob = new string[outputJobs.Length][];
         for (int i = 0; i < outputJobs.Length; i++)
         {
-            float[] sample = new float[checked(options.Width * options.Height * 4)];
-            buffers[i] = new MovieJobBuffers(sample, new float[sample.Length]);
             pathsByJob[i] = new string[checked((int)options.FrameCount)];
         }
 
@@ -113,10 +113,9 @@ public sealed class MovieExporter
             for (int jobIndex = 0; jobIndex < outputJobs.Length; jobIndex++)
             {
                 MovieOutputJob job = outputJobs[jobIndex];
-                MovieJobBuffers jobBuffers = buffers[jobIndex];
                 if (writeOutput)
                 {
-                    Array.Clear(jobBuffers.Accumulated);
+                    Array.Clear(accumulated);
                 }
 
                 for (int subframe = 0; subframe < options.Supersampling; subframe++)
@@ -135,22 +134,24 @@ public sealed class MovieExporter
                             options.SpatialSamples,
                             offsetX,
                             offsetY,
-                            job.OutputName,
-                            job.CameraName,
-                            job.RenderPassName,
                             timeSeconds,
                             isCut,
                             isWarmup,
-                            jobIndex == 0 && (discontinuity || isCut) && subframe == 0 && spatialSample == 0);
+                            jobIndex == 0 && (discontinuity || isCut) && subframe == 0 && spatialSample == 0)
+                        {
+                            OutputName = job.OutputName,
+                            CameraName = job.CameraName,
+                            RenderPassName = job.RenderPassName,
+                        };
                         MovieExportStage stage = isWarmup ? MovieExportStage.WarmingUp : alreadyRendered ? MovieExportStage.ReplayingHistory : MovieExportStage.RenderingFrame;
                         long completed = isWarmup ? 0 : alreadyRendered ? outputIndex : resumedFrames;
                         progress?.Report(new MovieExportProgress(stage, frame, completed, options.FrameCount, subframe));
-                        await _evaluator.EvaluateAsync(context, options.Width, options.Height, jobBuffers.Sample, cancellationToken);
+                        await _evaluator.EvaluateAsync(context, options.Width, options.Height, sample, cancellationToken);
                         if (writeOutput)
                         {
-                            for (int i = 0; i < jobBuffers.Accumulated.Length; i++)
+                            for (int i = 0; i < accumulated.Length; i++)
                             {
-                                jobBuffers.Accumulated[i] += jobBuffers.Sample[i];
+                                accumulated[i] += sample[i];
                             }
                         }
                     }
@@ -169,9 +170,9 @@ public sealed class MovieExporter
                     continue;
                 }
 
-                for (int i = 0; i < jobBuffers.Accumulated.Length; i++)
+                for (int i = 0; i < accumulated.Length; i++)
                 {
-                    jobBuffers.Accumulated[i] *= inverseSamples;
+                    accumulated[i] *= inverseSamples;
                 }
 
                 Directory.CreateDirectory(jobDirectory);
@@ -181,11 +182,11 @@ public sealed class MovieExporter
                 {
                     if (options.ImageFormat == MovieImageFormat.Png)
                     {
-                        MovieImageWriter.WritePng(stream, jobBuffers.Accumulated, options.Width, options.Height);
+                        MovieImageWriter.WritePng(stream, accumulated, options.Width, options.Height);
                     }
                     else
                     {
-                        MovieImageWriter.WriteExrHalf(stream, jobBuffers.Accumulated, options.Width, options.Height);
+                        MovieImageWriter.WriteExrHalf(stream, accumulated, options.Width, options.Height);
                     }
 
                     await stream.FlushAsync(cancellationToken);
@@ -404,6 +405,45 @@ public sealed class MovieExporter
         return Convert.ToHexString(SHA256.HashData(buffer.GetBuffer().AsSpan(0, checked((int)buffer.Length))));
     }
 
+    private static string ComputeLegacyV2PlanHash(MovieExportOptions options, long[] cuts)
+    {
+        using var buffer = new MemoryStream();
+        using (var writer = new BinaryWriter(buffer, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true), leaveOpen: true))
+        {
+            writer.Write(2);
+            writer.Write(options.SequenceFingerprint);
+            writer.Write(options.AudioFingerprint);
+            writer.Write(options.Width);
+            writer.Write(options.Height);
+            writer.Write(options.FrameRate.Numerator);
+            writer.Write(options.FrameRate.Denominator);
+            writer.Write(options.StartFrame);
+            writer.Write(options.FrameCount);
+            writer.Write(options.WarmupFrames);
+            writer.Write(options.Supersampling);
+            writer.Write(options.SpatialSamples);
+            writer.Write(options.ShutterFraction);
+            writer.Write(options.ShutterOffset);
+            writer.Write(options.AudioSampleRate);
+            writer.Write(options.AudioBlockFrames);
+            writer.Write((int)options.ImageFormat);
+            writer.Write(cuts.Length);
+            foreach (long cut in cuts)
+            {
+                writer.Write(cut);
+            }
+
+            writer.Flush();
+        }
+
+        return Convert.ToHexString(SHA256.HashData(buffer.GetBuffer().AsSpan(0, checked((int)buffer.Length))));
+    }
+
+    private static bool IsLegacyDefaultJob(MovieOutputJob job) =>
+        job.OutputName.Length == 0 &&
+        StringComparer.Ordinal.Equals(job.CameraName, "main") &&
+        StringComparer.Ordinal.Equals(job.RenderPassName, "beauty");
+
     private static string GetJobDirectory(string outputDirectory, MovieOutputJob job) => job.OutputName.Length == 0 ? outputDirectory : Path.Combine(outputDirectory, job.OutputName);
 
     private static void GetSpatialSampleOffset(int index, int count, out float x, out float y)
@@ -436,7 +476,7 @@ public sealed class MovieExporter
 
     private static string FrameName(long frame, string extension) => "frame_" + frame.ToString("D8", CultureInfo.InvariantCulture) + extension;
 
-    private static async Task<MovieManifest> ReadAndValidateManifestAsync(string path, string directory, long startFrame, long frameCount, string planHash, string extension, MovieOutputJob[] jobs, CancellationToken cancellationToken)
+    private static async Task<MovieManifest> ReadAndValidateManifestAsync(string path, string directory, long startFrame, long frameCount, string planHash, string? legacyPlanHash, string extension, MovieOutputJob[] jobs, CancellationToken cancellationToken)
     {
         MovieManifest? manifest;
         try
@@ -444,12 +484,13 @@ public sealed class MovieExporter
             await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan);
             using JsonDocument document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
             JsonElement root = document.RootElement;
+            int version = root.GetProperty("Version").GetInt32();
             manifest = new MovieManifest
             {
-                Version = root.GetProperty("Version").GetInt32(),
+                Version = version,
                 PlanHash = root.GetProperty("PlanHash").GetString() ?? string.Empty,
-                Frames = root.GetProperty("Frames").EnumerateArray().Select(ReadRecord).ToList(),
-                Audio = root.TryGetProperty("Audio", out JsonElement audio) && audio.ValueKind != JsonValueKind.Null ? ReadRecord(audio) : null,
+                Frames = root.GetProperty("Frames").EnumerateArray().Select(record => ReadRecord(record, allowMissingOutputName: version == 2)).ToList(),
+                Audio = root.TryGetProperty("Audio", out JsonElement audio) && audio.ValueKind != JsonValueKind.Null ? ReadRecord(audio, allowMissingOutputName: version == 2) : null,
             };
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
@@ -457,7 +498,9 @@ public sealed class MovieExporter
             throw new InvalidDataException("Movie manifest is malformed.", exception);
         }
 
-        if (manifest.Version != ManifestVersion || !StringComparer.Ordinal.Equals(manifest.PlanHash, planHash) || manifest.Frames is null || manifest.Frames.Count % jobs.Length != 0 || manifest.Frames.Count / jobs.Length > frameCount)
+        bool currentManifest = manifest.Version == ManifestVersion && StringComparer.Ordinal.Equals(manifest.PlanHash, planHash);
+        bool legacyManifest = manifest.Version == 2 && legacyPlanHash is not null && StringComparer.Ordinal.Equals(manifest.PlanHash, legacyPlanHash);
+        if ((!currentManifest && !legacyManifest) || manifest.Frames is null || manifest.Frames.Count % jobs.Length != 0 || manifest.Frames.Count / jobs.Length > frameCount)
         {
             throw new InvalidDataException("Movie manifest does not match the requested export plan.");
         }
@@ -489,6 +532,13 @@ public sealed class MovieExporter
             await ValidateFileAsync(directory, manifest.Audio, cancellationToken);
         }
 
+        if (legacyManifest)
+        {
+            manifest.Version = ManifestVersion;
+            manifest.PlanHash = planHash;
+            await WriteManifestAtomicAsync(path, manifest, cancellationToken);
+        }
+
         return manifest;
     }
 
@@ -507,9 +557,13 @@ public sealed class MovieExporter
         return Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken)).ToUpperInvariant();
     }
 
-    private static MovieFileRecord ReadRecord(JsonElement element) => new()
+    private static MovieFileRecord ReadRecord(JsonElement element, bool allowMissingOutputName) => new()
     {
-        OutputName = element.GetProperty("OutputName").GetString() ?? string.Empty,
+        OutputName = element.TryGetProperty("OutputName", out JsonElement outputName)
+            ? outputName.GetString() ?? string.Empty
+            : allowMissingOutputName
+                ? string.Empty
+                : throw new InvalidDataException("Movie manifest record is missing OutputName."),
         Name = element.GetProperty("Name").GetString() ?? string.Empty,
         Sha256 = element.GetProperty("Sha256").GetString() ?? string.Empty,
     };
@@ -660,8 +714,6 @@ public sealed class MovieExporter
 
         public void Dispose() => _posted.Dispose();
     }
-
-    private sealed record MovieJobBuffers(float[] Sample, float[] Accumulated);
 
     private sealed class MovieManifest
     {
