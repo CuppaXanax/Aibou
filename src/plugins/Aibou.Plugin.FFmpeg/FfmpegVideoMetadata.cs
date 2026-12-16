@@ -13,7 +13,8 @@ public sealed class FfmpegVideoMetadata
         long frameCount,
         string pixelFormat,
         string? colorSpace,
-        string? colorRange)
+        string? colorRange,
+        string? transferFunction)
     {
         Width = width;
         Height = height;
@@ -23,6 +24,7 @@ public sealed class FfmpegVideoMetadata
         PixelFormat = pixelFormat;
         ColorSpace = colorSpace;
         ColorRange = colorRange;
+        TransferFunction = transferFunction;
     }
 
     /// <summary>Gets coded frame width.</summary>
@@ -48,4 +50,7 @@ public sealed class FfmpegVideoMetadata
 
     /// <summary>Gets the input color-range metadata, if present.</summary>
     public string? ColorRange { get; }
+
+    /// <summary>Gets the source transfer characteristic reported by FFprobe, if specified.</summary>
+    public string? TransferFunction { get; }
 }

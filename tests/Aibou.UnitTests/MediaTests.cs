@@ -10,6 +10,20 @@ namespace Aibou.UnitTests;
 public sealed class MediaTests
 {
     [Fact]
+    public void NegotiationRespectsDeclaredColorAndRejectsMissingTimingBeforeTransfer()
+    {
+        var rate = new FrameRate(24);
+        var requested = new MediaFormat(MediaStreamKind.Video, "raw", "rgba", rate,
+            colorSpace: "bt709", colorRange: "full", transferFunction: "srgb", alphaMode: "straight");
+        var other = new MediaFormat(MediaStreamKind.Video, "raw", "rgba", rate,
+            colorSpace: "bt709", colorRange: "full", transferFunction: "linear", alphaMode: "straight");
+        Assert.Same(requested, MediaFormatNegotiator.Negotiate(requested, [other, requested]));
+        using var owner = new TrackingOwner(4);
+        Assert.Throws<ArgumentException>(() => new MediaBuffer(owner, 4, requested, default));
+        Assert.False(owner.IsDisposed);
+    }
+
+    [Fact]
     public void TimestampConvertsAbsoluteBoundariesWithFloorForNegativePts()
     {
         var timestamp = new MediaTimestamp(-1, 2, new FrameRate(3));

@@ -22,6 +22,7 @@ Aibou.Plugin.FFmpeg.FfmpegVideoMetadata.FrameCount.get -> long
 Aibou.Plugin.FFmpeg.FfmpegVideoMetadata.PixelFormat.get -> string!
 Aibou.Plugin.FFmpeg.FfmpegVideoMetadata.ColorSpace.get -> string?
 Aibou.Plugin.FFmpeg.FfmpegVideoMetadata.ColorRange.get -> string?
+Aibou.Plugin.FFmpeg.FfmpegVideoMetadata.TransferFunction.get -> string?
 Aibou.Plugin.FFmpeg.FfmpegVideoSource
 Aibou.Plugin.FFmpeg.FfmpegVideoSource.Metadata.get -> Aibou.Plugin.FFmpeg.FfmpegVideoMetadata!
 Aibou.Plugin.FFmpeg.FfmpegVideoSource.ReadFrameAsync(long frameIndex, Aibou.Plugin.FFmpeg.FfmpegVideoColorSpace sourceColorSpace = Aibou.Plugin.FFmpeg.FfmpegVideoColorSpace.Auto, Aibou.Plugin.FFmpeg.FfmpegVideoColorRange sourceColorRange = Aibou.Plugin.FFmpeg.FfmpegVideoColorRange.Auto, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Media.MediaBuffer!>!

@@ -19,6 +19,15 @@ public static class MediaPlate
         ArgumentNullException.ThrowIfNull(frame);
         ArgumentNullException.ThrowIfNull(surface);
         MediaFormat format = frame.Format;
+        if ((format.TransferFunction is not null &&
+            !string.Equals(format.TransferFunction, "srgb", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(format.TransferFunction, "iec61966-2-1", StringComparison.OrdinalIgnoreCase)) ||
+            (format.AlphaMode is not null && !string.Equals(format.AlphaMode, "straight", StringComparison.OrdinalIgnoreCase)) ||
+            (format.ColorRange is not null && !string.Equals(format.ColorRange, "full", StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new NotSupportedException("Convert to full-range straight sRGB before publishing this plate.");
+        }
+
         if (format.Kind != MediaStreamKind.Video ||
             !string.Equals(format.PixelFormat, "rgba", StringComparison.OrdinalIgnoreCase) ||
             format.Width != surface.Width || format.Height != surface.Height ||

@@ -3,7 +3,9 @@ Aibou.Media.MediaStreamKind
 Aibou.Media.MediaStreamKind.Audio = 0 -> Aibou.Media.MediaStreamKind
 Aibou.Media.MediaStreamKind.Video = 1 -> Aibou.Media.MediaStreamKind
 Aibou.Media.MediaFormat
-Aibou.Media.MediaFormat.MediaFormat(Aibou.Media.MediaStreamKind kind, string! container, string! codec, Aibou.Core.Time.FrameRate timeBase, int width = 0, int height = 0, int sampleRate = 0, int channels = 0, string? pixelFormat = null, string? sampleFormat = null, string? colorSpace = null, string? colorRange = null) -> void
+Aibou.Media.MediaFormat.MediaFormat(Aibou.Media.MediaStreamKind kind, string! container, string! codec, Aibou.Core.Time.FrameRate timeBase, int width = 0, int height = 0, int sampleRate = 0, int channels = 0, string? pixelFormat = null, string? sampleFormat = null, string? colorSpace = null, string? colorRange = null, string? transferFunction = null, string? alphaMode = null) -> void
+Aibou.Media.MediaFormat.TransferFunction.get -> string?
+Aibou.Media.MediaFormat.AlphaMode.get -> string?
 Aibou.Media.MediaFormat.Kind.get -> Aibou.Media.MediaStreamKind
 Aibou.Media.MediaFormat.Container.get -> string!
 Aibou.Media.MediaFormat.Codec.get -> string!

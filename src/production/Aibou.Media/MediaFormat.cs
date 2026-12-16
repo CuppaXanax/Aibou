@@ -18,7 +18,9 @@ public sealed record MediaFormat
         string? pixelFormat = null,
         string? sampleFormat = null,
         string? colorSpace = null,
-        string? colorRange = null)
+        string? colorRange = null,
+        string? transferFunction = null,
+        string? alphaMode = null)
     {
         if (kind is not MediaStreamKind.Audio and not MediaStreamKind.Video)
         {
@@ -52,14 +54,29 @@ public sealed record MediaFormat
             throw new ArgumentException("Audio sample rate and channel count must both be specified or omitted.");
         }
 
-        if (kind == MediaStreamKind.Video && (colorSpace is not null || colorRange is not null))
+        if (colorSpace is not null)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(colorSpace);
+        }
+
+        if (colorRange is not null)
+        {
             ArgumentException.ThrowIfNullOrWhiteSpace(colorRange);
         }
 
+        if (transferFunction is not null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(transferFunction);
+        }
+
+        if (alphaMode is not null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(alphaMode);
+        }
+
         if (kind == MediaStreamKind.Audio
-            && (width != 0 || height != 0 || pixelFormat is not null || colorSpace is not null || colorRange is not null))
+            && (width != 0 || height != 0 || pixelFormat is not null || colorSpace is not null ||
+                colorRange is not null || transferFunction is not null || alphaMode is not null))
         {
             throw new ArgumentException("Video properties cannot be set on an audio format.");
         }
@@ -76,6 +93,8 @@ public sealed record MediaFormat
         SampleFormat = sampleFormat;
         ColorSpace = colorSpace;
         ColorRange = colorRange;
+        TransferFunction = transferFunction;
+        AlphaMode = alphaMode;
     }
 
     /// <summary>Gets the stream kind.</summary>
@@ -113,4 +132,10 @@ public sealed record MediaFormat
 
     /// <summary>Gets the color-range metadata, if specified for video.</summary>
     public string? ColorRange { get; }
+
+    /// <summary>Signal transfer characteristic, e.g. iec61966-2-1 or bt709; null when unspecified.</summary>
+    public string? TransferFunction { get; }
+
+    /// <summary>Alpha representation, e.g. straight, premultiplied or opaque; null when unspecified.</summary>
+    public string? AlphaMode { get; }
 }

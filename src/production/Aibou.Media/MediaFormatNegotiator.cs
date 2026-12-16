@@ -21,6 +21,10 @@ public static class MediaFormatNegotiator
                 && (requested.SampleRate == 0 || requested.SampleRate == candidate.SampleRate)
                 && (requested.Channels == 0 || requested.Channels == candidate.Channels)
                 && MatchesOptional(requested.PixelFormat, candidate.PixelFormat)
+                && MatchesOptional(requested.ColorSpace, candidate.ColorSpace)
+                && MatchesOptional(requested.ColorRange, candidate.ColorRange)
+                && MatchesOptional(requested.TransferFunction, candidate.TransferFunction)
+                && MatchesOptional(requested.AlphaMode, candidate.AlphaMode)
                 && MatchesOptional(requested.SampleFormat, candidate.SampleFormat))
             {
                 return candidate;

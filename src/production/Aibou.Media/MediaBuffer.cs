@@ -27,6 +27,11 @@ public sealed class MediaBuffer : IDisposable
     {
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(format);
+        if (timestamp.Rate.Numerator == 0 || timestamp.DurationTicks <= 0)
+        {
+            throw new ArgumentException("A valid presentation timestamp is required.", nameof(timestamp));
+        }
+
         if (length < 0 || length > owner.Memory.Length)
         {
             throw new ArgumentOutOfRangeException(nameof(length));

@@ -79,7 +79,7 @@ public sealed class FfmpegMediaBackend
         ProcessOutput output = await RunProcessAsync(
             [
                 "-hide_banner", "-select_streams", "v:0", "-show_entries",
-                "stream=width,height,avg_frame_rate,r_frame_rate,time_base,nb_frames,pix_fmt,color_space,color_range",
+                "stream=width,height,avg_frame_rate,r_frame_rate,time_base,nb_frames,pix_fmt,color_space,color_range,color_transfer",
                 "-of", "default=noprint_wrappers=1:nokey=0", inputPath
             ],
             cancellationToken,
@@ -321,7 +321,9 @@ public sealed class FfmpegMediaBackend
                     height: metadata.Height,
                     pixelFormat: "rgba",
                     colorSpace: resolvedColorSpace,
-                    colorRange: "full");
+                    colorRange: "full",
+                    transferFunction: metadata.TransferFunction,
+                    alphaMode: "straight");
                 return new MediaBuffer(
                     owner,
                     length,
@@ -583,7 +585,8 @@ public sealed class FfmpegMediaBackend
             frameCount,
             pixelFormat,
             NormalizeMetadata(Find(values, "color_space")),
-            NormalizeMetadata(Find(values, "color_range")));
+            NormalizeMetadata(Find(values, "color_range")),
+            NormalizeMetadata(Find(values, "color_transfer")));
     }
 
     private static int ParseRequiredInt(IReadOnlyDictionary<string, string> values, string key)
