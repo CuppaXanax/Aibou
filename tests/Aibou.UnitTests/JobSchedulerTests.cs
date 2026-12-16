@@ -40,6 +40,56 @@ public sealed class JobSchedulerTests
     }
 
     [Fact]
+    public void JobScheduler_ReportsCallingThreadAndWorkerAllocationsSeparately()
+    {
+        using var scheduler = new JobScheduler(workerCount: 2);
+        using var workerStarted = new ManualResetEventSlim();
+
+        scheduler.DispatchParallelFor(64, 1, static (_, _, _) => { }, adaptiveInlineThreshold: 0);
+        scheduler.DispatchParallelFor(64, 1, (start, _, workerIndex) =>
+        {
+            if (workerIndex == 0 && start == 0)
+                Assert.True(workerStarted.Wait(TimeSpan.FromSeconds(5)), "No worker joined the dispatch.");
+            else if (workerIndex > 0)
+            {
+                workerStarted.Set();
+                GC.KeepAlive(new byte[128]);
+            }
+        }, adaptiveInlineThreshold: 0);
+
+        Assert.True(scheduler.LastDispatchWorkerAllocatedBytes > 0);
+        Assert.Equal(
+            scheduler.LastDispatchMainThreadAllocatedBytes + scheduler.LastDispatchWorkerAllocatedBytes,
+            scheduler.LastDispatchAllocatedBytes);
+
+        scheduler.DispatchParallelFor(1, 1, static (_, _, _) => GC.KeepAlive(new byte[64]), adaptiveInlineThreshold: 2);
+        Assert.Equal(0, scheduler.LastDispatchWorkerAllocatedBytes);
+        Assert.True(scheduler.LastDispatchMainThreadAllocatedBytes >= 64);
+        Assert.Equal(scheduler.LastDispatchMainThreadAllocatedBytes, scheduler.LastDispatchAllocatedBytes);
+    }
+
+    [Fact]
+    public void JobScheduler_RepeatedDisposeReleasesTrackedNativeArenaAndWorkerResources()
+    {
+        const int iterations = 4;
+        const int capacityBytes = 4096;
+
+        for (int iteration = 0; iteration < iterations; iteration++)
+        {
+            var tracker = new Aibou.Core.Memory.MemoryBudgetTracker();
+            using (var arena = new Aibou.Core.Memory.LinearArena(capacityBytes, tracker: tracker))
+            using (var scheduler = new JobScheduler(workerCount: 2))
+            {
+                scheduler.DispatchParallelFor(1024, 64, static (_, _, _) => { }, adaptiveInlineThreshold: 0);
+                arena.Allocate<byte>(256);
+                Assert.Equal(capacityBytes, tracker.GetStats(Aibou.Core.Memory.MemoryDomain.UnmanagedArena).CurrentBytes);
+            }
+
+            Assert.Equal(0, tracker.GetStats(Aibou.Core.Memory.MemoryDomain.UnmanagedArena).CurrentBytes);
+        }
+    }
+
+    [Fact]
     public void SystemAccessDescriptor_DetectsWriteConflictsAndAllowsDisjointReads()
     {
         var sysA = new SystemAccessDescriptor().Read<int>().Write<float>();

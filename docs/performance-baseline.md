@@ -123,7 +123,9 @@ headless D3D12 and a generated in-memory asset, not a mock renderer; select WARP
 with `AIBOU_PERF_WARP=1` where a hardware adapter is unavailable. No elapsed
 time, private-byte, working-set, handle or thread-growth value is a pass/fail
 budget. The profiles fail only if their workload's required asset, transition,
-animation binding or sprite draw does not occur.
+animation binding or sprite draw does not occur. The `workers` profile also
+checks exact range coverage and that the explicitly tracked unmanaged arena is
+released after every disposal cycle.
 
 | `--only` name | Actual path and fixed scope |
 |---|---|
@@ -133,6 +135,7 @@ animation binding or sprite draw does not occur.
 | `physics` | Existing Jolt runner: 1,000-crate tower, 65k-triangle terrain + 400 rocks, 30 ragdolls, and 15 soft-body cloths |
 | `networking` | Existing production networking runner: 16 bot clients over loopback UDP + AEAD, authoritative arena simulation |
 | `game` | Mixed 10k moving ECS entities + five animated VRMs + 128 static PBR props in the real host, animation, world-rendering and D3D12 paths; 320×180 |
+| `workers` | Repeated real host start/tick/disposal with the engine `JobScheduler`, 16,384-item parallel range dispatch and a tracked native `LinearArena`; separates first-dispatch and warmed per-worker allocation |
 
 `cold` means the first content-cache miss within that newly built profile host,
 not a cold operating-system process or cold JIT. `warm` verifies repeated loads
@@ -147,10 +150,18 @@ $env:AIBOU_PERF_WARP = '1'
 dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --perf-epic12 --only sprites,static3d,vrm --samples 30 --warmup 10 --report artifacts\epic12-rendering.json
 dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --perf-epic12 --only physics,networking --network-seconds 5 --report artifacts\epic12-simulation.json
 dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --perf-epic12 --only game --samples 30 --warmup 10 --report artifacts\epic12-game.json
+dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --perf-epic12 --only workers --disposal-iterations 10 --report artifacts\epic12-workers.json
 ```
 
-Without `--only`, all six profiles run. `--network-seconds` controls the UDP
+Without `--only`, all seven profiles run. `--network-seconds` controls the UDP
 soak; `--samples` and `--warmup` apply to asset-cache and frame stages.
+`--disposal-iterations` controls the measured host/scheduler/arena create-use-
+dispose cycles (default 10); one unreported warmup cycle precedes them. The
+worker profile records `JobScheduler.LastDispatchMainThreadAllocatedBytes` and
+`LastDispatchWorkerAllocatedBytes` for each scheduler's first and warmed
+dispatch. Its `MemoryBudgetTracker` reports the explicit probe arena's exact
+native peak/current bytes; process private bytes, working set, handles and
+threads remain whole-process growth proxies, not native-only counters.
 
 Every profile and measured stage reports calling-thread managed bytes and
 process-wide managed bytes (`GC.GetTotalAllocatedBytes(precise: true)`)
@@ -181,6 +192,49 @@ WARP private-memory growth is expected for this graphics backend and is not a
 budget. In the 5-sample representative-game run, frame p50 was 108.27 ms and
 p99 273.76 ms; reload, shader upload and adapter behavior are included only in
 the specifically named setup/reload stages, not those steady frame samples.
+
+### Worker allocation and repeated-disposal evidence
+
+The focused `workers` profile was run on Windows ARM64 with .NET
+11.0.1 using this command:
+
+```powershell
+dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --perf-epic12 --only workers --disposal-iterations 5 --report artifacts\epic12-workers.json
+```
+
+Each measured cycle completed all 1,024 dispatched ranges and reported an
+exact 65,536-byte `LinearArena` native peak with 0 tracked bytes remaining
+after disposal. The first dispatch on each newly started worker pool reported
+128 worker-thread managed bytes (0 on the main thread); the warmed dispatch
+reported 0 worker and 0 main-thread bytes. Each cycle allocated 171,008
+process-wide managed bytes for host/scheduler/arena startup and teardown. Cycle
+elapsed time ranged from 1.290 to 1.778 ms; these numbers are diagnostic only.
+
+| Cycle | First worker B | Warm worker B | Native peak/remaining B | Private Δ B | Handles Δ | Threads Δ |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 128 | 0 | 65,536 / 0 | -503,808 | +8 | 0 |
+| 2 | 128 | 0 | 65,536 / 0 | +282,624 | 0 | 0 |
+| 3 | 128 | 0 | 65,536 / 0 | +4,096 | 0 | 0 |
+| 4 | 128 | 0 | 65,536 / 0 | 0 | 0 | 0 |
+| 5 | 128 | 0 | 65,536 / 0 | 0 | 0 | 0 |
+
+Across the enclosing worker profile, private bytes increased 372,736 B and
+working set increased 2,793,472 B; handles increased 16 and threads were
+unchanged. A full-GC pair at the end had identical private bytes
+(10,125,312 B before and after), with 8 threads both before and after; handles
+went from 238 to 230. OS snapshots vary with runtime/allocator activity and
+are evidence, not an assertion that all native allocations are attributable
+or leak-free. The exact probe-arena tracker and the worker-thread managed-byte
+counters provide the attributable measurements.
+
+Focused scheduler regressions:
+
+```powershell
+dotnet test tests\Aibou.UnitTests\Aibou.UnitTests.csproj -c Release --filter FullyQualifiedName~JobScheduler
+```
+
+The run passed 8 scheduler tests, including per-thread allocation attribution
+and repeated scheduler/arena disposal.
 
 ## Baseline scope: startup, steady state, streaming and teardown
 

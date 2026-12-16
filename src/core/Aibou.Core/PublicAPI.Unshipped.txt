@@ -198,6 +198,8 @@ Aibou.Core.Jobs.JobScheduler.DispatchParallelFor(int totalItems, int batchSize, 
 Aibou.Core.Jobs.JobScheduler.Dispose() -> void
 Aibou.Core.Jobs.JobScheduler.JobScheduler(int? workerCount = null) -> void
 Aibou.Core.Jobs.JobScheduler.LastDispatchAllocatedBytes.get -> long
+Aibou.Core.Jobs.JobScheduler.LastDispatchMainThreadAllocatedBytes.get -> long
+Aibou.Core.Jobs.JobScheduler.LastDispatchWorkerAllocatedBytes.get -> long
 Aibou.Core.Jobs.JobScheduler.TotalConcurrency.get -> int
 Aibou.Core.Jobs.JobScheduler.WorkerCount.get -> int
 Aibou.Core.Localization.ILocalizationService
