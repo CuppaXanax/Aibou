@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 using Aibou.Content;
 using Aibou.Content.Cooking;
@@ -35,6 +36,34 @@ public sealed partial class LevelStreamingAndPrefabTests
         }
     }
 
+    private sealed class SlowMemoryContentProvider : IContentProvider
+    {
+        private readonly byte[] _data;
+        private readonly int _expectedOpenCount;
+        private readonly TaskCompletionSource _opensReached = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _openCount;
+
+        public SlowMemoryContentProvider(byte[] data, int expectedOpenCount)
+        {
+            _data = data;
+            _expectedOpenCount = expectedOpenCount;
+        }
+
+        public string Name => "SlowMemory";
+        public bool CanHandle(string uri) => uri.StartsWith("cells/", StringComparison.Ordinal);
+        public Task WaitForOpenCountAsync() => _opensReached.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        public void Release() => _release.TrySetResult();
+
+        public async Task<Stream> OpenReadAsync(string uri, CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Increment(ref _openCount) >= _expectedOpenCount)
+                _opensReached.TrySetResult();
+            await _release.Task.WaitAsync(cancellationToken);
+            return new MemoryStream(_data, writable: false);
+        }
+    }
+
     [MemoryPackable]
     private partial struct HealthComponent
     {
@@ -51,6 +80,14 @@ public sealed partial class LevelStreamingAndPrefabTests
         }
     }
 
+    private sealed class ThrowingComponentFactory : ILevelComponentFactory
+    {
+        public string TypeKey => "Throw";
+
+        public void Apply(Entity entity, ReadOnlySpan<byte> payload) =>
+            throw new InvalidOperationException("Intentional component failure.");
+    }
+
     private sealed class RecordingModelFeature : ILevelEntityFeature
     {
         public Dictionary<EntityId, string> AppliedModels { get; } = [];
@@ -63,6 +100,23 @@ public sealed partial class LevelStreamingAndPrefabTests
         {
             AppliedModels[entity.Id] = desc.Model!;
             return ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class PreparedMarkerFeature : IStreamingLevelFeature
+    {
+        public int PrepareCount { get; private set; }
+        public int Order => 0;
+        public bool Handles(LevelEntityDesc desc) => desc.Model == "prepared";
+
+        public ValueTask ApplyAsync(Entity entity, LevelEntityDesc desc, LevelLoadContext context, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Prepared commits must use the prepared mutation.");
+
+        public ValueTask<Action<Entity>> PrepareAsync(LevelEntityDesc desc, IContentManager? content, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            PrepareCount++;
+            return ValueTask.FromResult<Action<Entity>>(entity => entity.Set(new HealthComponent { MaxHealth = 17 }));
         }
     }
 
@@ -399,13 +453,16 @@ public sealed partial class LevelStreamingAndPrefabTests
         EntityId treeId = cell10.GetEntity("east_tree");
         Assert.Equal(new Vector3(261f, 0f, 0f), world.Transforms.GetPositionRef(treeId.SlotIndex));
 
-        // 3. Move focal to X=350: cell (0,0) is at dist 350 (> UnloadRadius 300 => unloads cleanly & despawns entities!)
+        // 3. Move focal to X=350: unload is committed now; entity reclamation is deferred to frame retirement.
         streamer.Update(new Vector3(350f, 0f, 0f));
         await streamer.FlushPendingLoadsAsync();
 
         Assert.Equal(LevelCellState.Unloaded, streamer.GetCellState(new LevelCellCoord(0, 0)));
         Assert.Equal(LevelCellState.Loaded, streamer.GetCellState(new LevelCellCoord(1, 0)));
         Assert.Equal(1, streamer.LoadedCellCount);
+        Assert.True(world.IsAlive(rockId));
+        world.BeginFrame(1f / 60f);
+        world.EndFrame(1f / 60f);
         Assert.False(world.IsAlive(rockId));
         Assert.True(world.IsAlive(treeId));
         Assert.Single(persistence.UnloadingCells);
@@ -558,5 +615,146 @@ public sealed partial class LevelStreamingAndPrefabTests
 
         Assert.Equal(LevelCellState.Loaded, streamer.GetCellState(new LevelCellCoord(0, 0)));
         Assert.Equal(1, streamer.LoadedCellCount);
+    }
+
+    [Fact]
+    public async Task LevelLoader_PreparationValidatesSnapshotsAndCanBeReused()
+    {
+        var feature = new PreparedMarkerFeature();
+        var loader = new LevelLoader(Array.Empty<IContentProvider>()).UseFeature(feature);
+        var source = new LevelDocument
+        {
+            Name = "Prepared",
+            Entities = [new LevelEntityDesc { Id = "original", Model = "prepared" }]
+        };
+
+        LevelLoadPreparation preparation = await loader.PrepareDocumentAsync(source);
+        source.Name = "Changed";
+        source.Entities[0].Id = "changed";
+
+        using var firstWorld = new EntityWorld(maxEntities: 8);
+        using var secondWorld = new EntityWorld(maxEntities: 8);
+        LevelInstance first = loader.CommitPrepared(firstWorld, preparation);
+        LevelInstance second = loader.CommitPrepared(secondWorld, preparation);
+
+        Assert.Equal("Prepared", first.Name);
+        Assert.True(first.TryGetEntity("original", out EntityId firstId));
+        Assert.True(second.TryGetEntity("original", out EntityId secondId));
+        Assert.True(firstWorld.IsAlive(firstId));
+        Assert.True(secondWorld.IsAlive(secondId));
+        Assert.Equal(1, feature.PrepareCount);
+        var foreignLoader = new LevelLoader(Array.Empty<IContentProvider>());
+        Assert.Throws<ArgumentException>(() => foreignLoader.CommitPrepared(firstWorld, preparation));
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => loader.PrepareDocumentAsync(new LevelDocument
+        {
+            Name = "Invalid",
+            Entities = [new LevelEntityDesc { Id = "child", Parent = "missing" }]
+        }));
+    }
+
+    [Fact]
+    public async Task LevelLoader_CommitFailureRollsBackAtWorldRetirementBoundary()
+    {
+        var loader = new LevelLoader(Array.Empty<IContentProvider>())
+            .RegisterComponentFactory(new ThrowingComponentFactory());
+        LevelLoadPreparation preparation = await loader.PrepareDocumentAsync(new LevelDocument
+        {
+            Name = "Rollback",
+            Entities =
+            [
+                new LevelEntityDesc
+                {
+                    Id = "partial",
+                    Components = [new LevelComponentDesc { Type = "Throw" }]
+                }
+            ]
+        });
+        using var world = new EntityWorld(maxEntities: 8);
+
+        Assert.Throws<InvalidOperationException>(() => loader.CommitPrepared(world, preparation));
+        Assert.Equal(1, world.EntityCount);
+
+        world.BeginFrame(1f / 60f);
+        world.EndFrame(1f / 60f);
+        Assert.Equal(0, world.EntityCount);
+    }
+
+    [Fact]
+    public async Task LevelStreamer_SlowLoadsOverlapAndMovementDoesNotBlockWorldOrLoseCells()
+    {
+        byte[] bytes = LevelLoader.Serialize(new LevelDocument
+        {
+            Name = "SlowCell",
+            Entities = [new LevelEntityDesc { Id = "marker" }]
+        });
+        var provider = new SlowMemoryContentProvider(bytes, expectedOpenCount: 2);
+        using var world = new EntityWorld(maxEntities: 16);
+        using var streamer = new LevelStreamer(world, new LevelLoader(provider), new LevelStreamingManifest
+        {
+            CellSize = 1f,
+            LoadRadius = 2f,
+            UnloadRadius = 4f,
+            Cells =
+            [
+                new LevelCellDescriptor { Coord = new LevelCellCoord(0, 0), LevelUri = "cells/first.aiboulvl" },
+                new LevelCellDescriptor { Coord = new LevelCellCoord(1, 0), LevelUri = "cells/second.aiboulvl", WorldOffset = Vector3.One }
+            ]
+        });
+
+        streamer.Update(Vector3.Zero);
+        await provider.WaitForOpenCountAsync();
+        Assert.Equal(2, streamer.LoadingCellCount);
+
+        world.BeginFrame(1f / 60f);
+        world.EndFrame(1f / 60f);
+        Assert.Equal(0, world.EntityCount);
+
+        streamer.Update(new Vector3(20f, 0f, 0f));
+        streamer.Update(Vector3.Zero);
+        provider.Release();
+        await streamer.FlushPendingLoadsAsync().WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(2, streamer.LoadedCellCount);
+        Assert.Equal(0, streamer.LoadingCellCount);
+        streamer.Update(new Vector3(20f, 0f, 0f));
+        await streamer.FlushPendingLoadsAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(2, world.EntityCount);
+
+        world.BeginFrame(1f / 60f);
+        world.EndFrame(1f / 60f);
+        Assert.Equal(0, world.EntityCount);
+        Assert.Equal(0, streamer.LoadedCellCount);
+    }
+
+    [Fact]
+    public async Task LevelStreamer_DisposeCancelsSlowPreparationAndResetsLoadingState()
+    {
+        byte[] bytes = LevelLoader.Serialize(new LevelDocument
+        {
+            Name = "CancelledCell",
+            Entities = [new LevelEntityDesc { Id = "marker" }]
+        });
+        var provider = new SlowMemoryContentProvider(bytes, expectedOpenCount: 1);
+        using var world = new EntityWorld(maxEntities: 8);
+        var streamer = new LevelStreamer(world, new LevelLoader(provider), new LevelStreamingManifest
+        {
+            CellSize = 1f,
+            LoadRadius = 2f,
+            UnloadRadius = 4f,
+            Cells = [new LevelCellDescriptor { Coord = new LevelCellCoord(0, 0), LevelUri = "cells/cancel.aiboulvl" }]
+        });
+
+        streamer.Update(Vector3.Zero);
+        await provider.WaitForOpenCountAsync();
+        streamer.Dispose();
+
+        var timeout = Stopwatch.StartNew();
+        while (streamer.LoadingCellCount != 0 && timeout.Elapsed < TimeSpan.FromSeconds(5))
+            await Task.Delay(10);
+
+        Assert.Equal(0, streamer.LoadingCellCount);
+        Assert.Equal(LevelCellState.Unloaded, streamer.GetCellState(new LevelCellCoord(0, 0)));
+        Assert.Equal(0, world.EntityCount);
     }
 }

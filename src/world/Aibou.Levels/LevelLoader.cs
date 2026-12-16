@@ -17,6 +17,7 @@ public sealed class LevelLoader
     private readonly IContentManager? _contentManager;
     private readonly Dictionary<string, ILevelComponentFactory> _componentFactories = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<ILevelEntityFeature> _features = [];
+    private int _configurationVersion;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="LevelLoader"/> class with a single <see cref="IContentProvider"/>.
@@ -48,6 +49,7 @@ public sealed class LevelLoader
             throw new ArgumentException("Component factory TypeKey cannot be null or whitespace.", nameof(factory));
 
         _componentFactories[factory.TypeKey] = factory;
+        _configurationVersion++;
         return this;
     }
 
@@ -58,6 +60,7 @@ public sealed class LevelLoader
     {
         ArgumentNullException.ThrowIfNull(feature);
         _features.Add(feature);
+        _configurationVersion++;
         return this;
     }
 
@@ -77,8 +80,9 @@ public sealed class LevelLoader
     }
 
     /// <summary>
-    /// Reads and deserializes a level without mutating a world.
+    /// Reads, validates and prepares a level and its streaming dependencies without mutating a world.
     /// </summary>
+    /// <remarks>Each prepared result is a snapshot and can be committed more than once.</remarks>
     public async Task<LevelLoadPreparation> PrepareAsync(string uri, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(uri);
@@ -110,22 +114,67 @@ public sealed class LevelLoader
             }
         }
 
-        return new LevelLoadPreparation(document, uri);
+        return await PrepareDocumentCoreAsync(document, uri, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Validates and prepares an in-memory level document without mutating a world.
+    /// The preparation owns a snapshot of the document and can be committed more than once.
+    /// </summary>
+    public Task<LevelLoadPreparation> PrepareDocumentAsync(
+        LevelDocument document,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        byte[] snapshot = MemoryPackSerializer.Serialize(document);
+        LevelDocument copy = MemoryPackSerializer.Deserialize<LevelDocument>(snapshot)
+            ?? throw new InvalidDataException("Level document snapshot deserialized to null.");
+        return PrepareDocumentCoreAsync(copy, uri: null, cancellationToken);
+    }
+
+    private async Task<LevelLoadPreparation> PrepareDocumentCoreAsync(
+        LevelDocument document,
+        string? uri,
+        CancellationToken cancellationToken)
+    {
+        int configurationVersion = _configurationVersion;
+        ValidateDocument(document);
+        var result = new LevelLoadPreparation(this, configurationVersion, document, uri);
+        ILevelEntityFeature[] sortedFeatures = GetSortedFeatures();
+        for (int f = 0; f < sortedFeatures.Length; f++)
+        {
+            ILevelEntityFeature feature = sortedFeatures[f];
+            if (feature is not IStreamingLevelFeature streaming)
+                continue;
+
+            for (int i = 0; i < document.Entities.Length; i++)
+            {
+                LevelEntityDesc desc = document.Entities[i];
+                if (!feature.Handles(desc))
+                    continue;
+
+                cancellationToken.ThrowIfCancellationRequested();
+                Action<Entity> apply = await streaming.PrepareAsync(desc, _contentManager, cancellationToken).ConfigureAwait(false);
+                ArgumentNullException.ThrowIfNull(apply);
+                result.Mutations.Add((f, i, apply));
+            }
+        }
+
+        if (configurationVersion != _configurationVersion)
+            throw new InvalidOperationException("LevelLoader configuration changed during level preparation.");
+        return result;
     }
 
     internal async Task<LevelLoadPreparation> PrepareStreamAsync(string uri, CancellationToken cancellationToken)
     {
-        var result = await PrepareAsync(uri, cancellationToken).ConfigureAwait(false);
-        foreach (var feature in _features.OrderBy(static f => f.Order))
+        LevelLoadPreparation result = await PrepareAsync(uri, cancellationToken).ConfigureAwait(false);
+        ILevelEntityFeature[] sortedFeatures = GetSortedFeatures();
+        for (int i = 0; i < sortedFeatures.Length; i++)
         {
-            for (int i = 0; i < result.Document.Entities.Length; i++)
+            if (sortedFeatures[i] is not IStreamingLevelFeature &&
+                result.Document.Entities.Any(sortedFeatures[i].Handles))
             {
-                var desc = result.Document.Entities[i];
-                if (!feature.Handles(desc)) continue;
-                if (feature is not IStreamingLevelFeature streaming)
-                    throw new NotSupportedException($"Streaming requires {nameof(IStreamingLevelFeature)} for {feature.GetType().Name}.");
-                var apply = await streaming.PrepareAsync(desc, _contentManager, cancellationToken).ConfigureAwait(false);
-                result.Mutations.Add((i, apply));
+                throw new NotSupportedException($"Streaming requires {nameof(IStreamingLevelFeature)} for {sortedFeatures[i].GetType().Name}.");
             }
         }
         return result;
@@ -133,10 +182,54 @@ public sealed class LevelLoader
 
     internal LevelInstance CommitStream(EntityWorld world, LevelLoadPreparation prepared, CancellationToken cancellationToken)
     {
+        return CommitPrepared(world, prepared, cancellationToken);
+    }
+
+    /// <summary>
+    /// Applies a prepared level synchronously at the world's owning mutation boundary.
+    /// Preparation may be reused to create multiple instances.
+    /// </summary>
+    [Aibou.Core.Diagnostics.WorldMutation]
+    public LevelInstance CommitPrepared(
+        EntityWorld world,
+        LevelLoadPreparation preparation,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        ArgumentNullException.ThrowIfNull(preparation);
+        ValidatePreparation(preparation);
         cancellationToken.ThrowIfCancellationRequested();
-        var result = LoadDocumentCoreAsync(world, prepared.Document, prepared.Uri, cancellationToken, prepared);
-        if (!result.IsCompleted) throw new InvalidOperationException("Prepared level commits must complete synchronously.");
+
+        ILevelEntityFeature[] features = GetSortedFeatures();
+        for (int i = 0; i < features.Length; i++)
+        {
+            if (features[i] is not IStreamingLevelFeature &&
+                preparation.Document.Entities.Any(features[i].Handles))
+            {
+                throw new NotSupportedException($"Synchronous prepared commits require {nameof(IStreamingLevelFeature)} for {features[i].GetType().Name}.");
+            }
+        }
+
+        Task<LevelInstance> result = LoadDocumentCoreAsync(world, preparation.Document, preparation.Uri, cancellationToken, preparation);
+        if (!result.IsCompleted)
+            throw new InvalidOperationException("Prepared level commits must complete synchronously.");
         return result.GetAwaiter().GetResult();
+    }
+
+    /// <summary>
+    /// Defers destruction of every entity owned by <paramref name="instance"/> to the world's normal retirement boundary.
+    /// Call at the owning world mutation boundary; component and entity reclamation is not forced during a tick.
+    /// </summary>
+    [Aibou.Core.Diagnostics.WorldMutation, Aibou.Core.Diagnostics.FrameThreadOnly]
+    public static void Retire(EntityWorld world, LevelInstance instance)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        ArgumentNullException.ThrowIfNull(instance);
+        foreach (EntityId id in instance.Entities.Values)
+        {
+            if (world.IsAlive(id))
+                world.Despawn(id);
+        }
     }
 
     /// <summary>
@@ -149,7 +242,8 @@ public sealed class LevelLoader
     {
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(preparation);
-        return LoadDocumentCoreAsync(world, preparation.Document, preparation.Uri, cancellationToken);
+        ValidatePreparation(preparation);
+        return LoadDocumentCoreAsync(world, preparation.Document, preparation.Uri, cancellationToken, preparation);
     }
 
     /// <summary>
@@ -392,11 +486,16 @@ public sealed class LevelLoader
     /// <summary>
     /// Spawns all entities, runs registered entity features and custom component factories, and wires signal connections described by <paramref name="document"/> into <paramref name="world"/>.
     /// </summary>
-    public Task<LevelInstance> LoadDocumentAsync(
+    public async Task<LevelInstance> LoadDocumentAsync(
         EntityWorld world,
         LevelDocument document,
-        CancellationToken cancellationToken = default) =>
-        LoadDocumentCoreAsync(world, document, uri: null, cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        ArgumentNullException.ThrowIfNull(document);
+        LevelLoadPreparation preparation = await PrepareDocumentAsync(document, cancellationToken).ConfigureAwait(false);
+        return await CommitAsync(world, preparation, cancellationToken).ConfigureAwait(false);
+    }
 
     private async Task<LevelInstance> LoadDocumentCoreAsync(
         EntityWorld world,
@@ -407,8 +506,8 @@ public sealed class LevelLoader
     {
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(document);
-        if (document.Version != 1)
-            throw new NotSupportedException($"Unsupported level schema version {document.Version}. Only version 1 is supported.");
+        cancellationToken.ThrowIfCancellationRequested();
+        ValidateDocument(document);
 
         var idMap = new Dictionary<string, EntityId>(document.Entities.Length, StringComparer.Ordinal);
         var spawnedEntities = new Entity[document.Entities.Length];
@@ -455,44 +554,30 @@ public sealed class LevelLoader
             }
             world.PropagateSpatial();
 
-            // 3. Validate and run registered entity features sorted by Order
-            ILevelEntityFeature[] sortedFeatures = _features.Count > 0
-                ? _features.OrderBy(f => f.Order).ToArray()
-                : [];
+            // 3. Run registered entity features sorted by Order
+            ILevelEntityFeature[] sortedFeatures = GetSortedFeatures();
 
-            for (int i = 0; i < document.Entities.Length; i++)
-            {
-                LevelEntityDesc desc = document.Entities[i];
-                if (!string.IsNullOrEmpty(desc.Model) && !HasFeatureHandling(sortedFeatures, new LevelEntityDesc { Id = desc.Id, Model = desc.Model }))
-                {
-                    throw new InvalidOperationException(
-                        $"Entity '{desc.Id}' specifies model '{desc.Model}', but no ILevelEntityFeature handling Model is registered in LevelLoader.");
-                }
-
-                if (desc.Collider is not null && !HasFeatureHandling(sortedFeatures, new LevelEntityDesc { Id = desc.Id, Collider = desc.Collider }))
-                {
-                    throw new InvalidOperationException(
-                        $"Entity '{desc.Id}' specifies a 3D Collider, but no ILevelEntityFeature handling Collider is registered in LevelLoader.");
-                }
-
-                if (desc.Collider2D is not null && !HasFeatureHandling(sortedFeatures, new LevelEntityDesc { Id = desc.Id, Collider2D = desc.Collider2D }))
-                {
-                    throw new InvalidOperationException(
-                        $"Entity '{desc.Id}' specifies a 2D Collider2D, but no ILevelEntityFeature handling Collider2D is registered in LevelLoader.");
-                }
-            }
-
-            if (prepared is not null)
-            {
-                foreach (var (index, apply) in prepared.Mutations)
-                    apply(spawnedEntities[index]);
-            }
-            else if (sortedFeatures.Length > 0)
+            if (sortedFeatures.Length > 0)
             {
                 var context = new LevelLoadContext(world, _contentManager, uri);
                 for (int f = 0; f < sortedFeatures.Length; f++)
                 {
                     ILevelEntityFeature feature = sortedFeatures[f];
+                    bool hasPreparedMutations = false;
+                    if (prepared is not null)
+                    {
+                        foreach (var mutation in prepared.Mutations)
+                        {
+                            if (mutation.FeatureIndex != f)
+                                continue;
+                            mutation.Apply(spawnedEntities[mutation.EntityIndex]);
+                            hasPreparedMutations = true;
+                        }
+                    }
+
+                    if (hasPreparedMutations)
+                        continue;
+
                     for (int i = 0; i < document.Entities.Length; i++)
                     {
                         LevelEntityDesc desc = document.Entities[i];
@@ -543,20 +628,121 @@ public sealed class LevelLoader
         }
         catch
         {
-            bool any = false;
             for (int i = 0; i < spawnedEntities.Length; i++)
             {
                 EntityId id = spawnedEntities[i].Id;
                 if (id.IsValid && world.IsAlive(id))
-                {
                     world.Despawn(id);
-                    any = true;
-                }
+            }
+            throw;
+        }
+    }
+
+    private ILevelEntityFeature[] GetSortedFeatures() =>
+        _features.Count > 0 ? _features.OrderBy(static feature => feature.Order).ToArray() : [];
+
+    private void ValidatePreparation(LevelLoadPreparation preparation)
+    {
+        if (!ReferenceEquals(preparation.Owner, this))
+            throw new ArgumentException("The level preparation was created by a different LevelLoader.", nameof(preparation));
+        if (preparation.ConfigurationVersion != _configurationVersion)
+            throw new InvalidOperationException("LevelLoader configuration changed after level preparation.");
+    }
+
+    private void ValidateDocument(LevelDocument document)
+    {
+        if (document.Version != 1)
+            throw new NotSupportedException($"Unsupported level schema version {document.Version}. Only version 1 is supported.");
+        if (document.Entities is null)
+            throw new InvalidDataException($"Level '{document.Name}' has a null entity list.");
+        if (document.Connections is null)
+            throw new InvalidDataException($"Level '{document.Name}' has a null connection list.");
+
+        var entityIds = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = 0; i < document.Entities.Length; i++)
+        {
+            LevelEntityDesc? entity = document.Entities[i];
+            if (entity is null || string.IsNullOrWhiteSpace(entity.Id))
+                throw new InvalidDataException($"Level '{document.Name}' contains an entity with an empty id at index {i}.");
+            if (!entityIds.Add(entity.Id))
+                throw new InvalidDataException($"Level '{document.Name}' contains duplicate entity id '{entity.Id}'.");
+
+            if (entity.Components is null)
+                continue;
+            foreach (LevelComponentDesc? component in entity.Components)
+            {
+                if (component is null || string.IsNullOrWhiteSpace(component.Type))
+                    throw new InvalidDataException($"Entity '{entity.Id}' contains a component with an empty type.");
+                if (!_componentFactories.ContainsKey(component.Type))
+                    throw new InvalidOperationException($"No ILevelComponentFactory registered for component type '{component.Type}' on entity '{entity.Id}'.");
+            }
+        }
+
+        var parentById = new Dictionary<string, string?>(document.Entities.Length, StringComparer.Ordinal);
+        for (int i = 0; i < document.Entities.Length; i++)
+        {
+            LevelEntityDesc entity = document.Entities[i];
+            parentById.Add(entity.Id, entity.Parent);
+            if (!string.IsNullOrEmpty(entity.Parent) && !entityIds.Contains(entity.Parent))
+                throw new InvalidDataException($"Entity '{entity.Id}' references unknown parent '{entity.Parent}'.");
+        }
+
+        var resolvedHierarchy = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string startId in entityIds)
+        {
+            var path = new HashSet<string>(StringComparer.Ordinal);
+            string currentId = startId;
+            while (!resolvedHierarchy.Contains(currentId))
+            {
+                if (!path.Add(currentId))
+                    throw new InvalidDataException($"Level '{document.Name}' contains a parent cycle at entity '{currentId}'.");
+
+                if (!parentById.TryGetValue(currentId, out string? parentId) || string.IsNullOrEmpty(parentId))
+                    break;
+                currentId = parentId;
             }
 
-            if (any)
-                world.RetireCommands();
-            throw;
+            resolvedHierarchy.UnionWith(path);
+        }
+
+        for (int i = 0; i < document.Connections.Length; i++)
+        {
+            LevelConnectionDesc? connection = document.Connections[i];
+            if (connection is null ||
+                string.IsNullOrWhiteSpace(connection.From) ||
+                string.IsNullOrWhiteSpace(connection.To) ||
+                string.IsNullOrWhiteSpace(connection.Output) ||
+                string.IsNullOrWhiteSpace(connection.Input))
+            {
+                throw new InvalidDataException($"Level '{document.Name}' contains an invalid signal connection at index {i}.");
+            }
+            if (!entityIds.Contains(connection.From))
+                throw new InvalidDataException($"Connection {i} references unknown source entity '{connection.From}'.");
+            if (!entityIds.Contains(connection.To))
+                throw new InvalidDataException($"Connection {i} references unknown target entity '{connection.To}'.");
+        }
+
+        ILevelEntityFeature[] features = GetSortedFeatures();
+        foreach (LevelEntityDesc entity in document.Entities)
+        {
+            if (!string.IsNullOrEmpty(entity.Model) &&
+                !HasFeatureHandling(features, new LevelEntityDesc { Id = entity.Id, Model = entity.Model }))
+            {
+                throw new InvalidOperationException(
+                    $"Entity '{entity.Id}' specifies model '{entity.Model}', but no ILevelEntityFeature handling Model is registered in LevelLoader.");
+            }
+            if (entity.Collider is not null &&
+                !HasFeatureHandling(features, new LevelEntityDesc { Id = entity.Id, Collider = entity.Collider }))
+            {
+                throw new InvalidOperationException(
+                    $"Entity '{entity.Id}' specifies a 3D Collider, but no ILevelEntityFeature handling Collider is registered in LevelLoader.");
+            }
+            if (entity.Collider2D is not null &&
+                !HasFeatureHandling(features, new LevelEntityDesc { Id = entity.Id, Collider2D = entity.Collider2D }))
+            {
+                throw new InvalidOperationException(
+                    $"Entity '{entity.Id}' specifies a 2D Collider2D, but no ILevelEntityFeature handling Collider2D is registered in LevelLoader.");
+            }
         }
     }
 

@@ -358,6 +358,7 @@ public sealed class LevelStreamer : IWorldOriginShiftListener, IDisposable
             var committed = new TaskCompletionSource<LevelInstance>(TaskCreationOptions.RunContinuationsAsynchronously);
             _world.EnqueueCommand(world =>
             {
+                LevelInstance? preparedInstance = null;
                 try
                 {
                     lock (_stateLock)
@@ -369,6 +370,7 @@ public sealed class LevelStreamer : IWorldOriginShiftListener, IDisposable
                         }
                     }
                     LevelInstance instance = _levelLoader.CommitStream(world, preparation, cancellationToken);
+                    preparedInstance = instance;
 
                     Vector3 localOffset;
                     LevelCellCoord coord;
@@ -405,6 +407,17 @@ public sealed class LevelStreamer : IWorldOriginShiftListener, IDisposable
 
                     lock (_stateLock)
                     {
+                        if (_disposed || _cells[index].PendingUnload || cancellationToken.IsCancellationRequested)
+                        {
+                            DespawnInstanceEntities(instance);
+                            _cells[index].State = LevelCellState.Unloaded;
+                            _cells[index].PendingUnload = false;
+                            _cells[index].InFlightTask = null;
+                            Interlocked.Decrement(ref _loadingCellCount);
+                            committed.TrySetCanceled();
+                            return;
+                        }
+
                         _cells[index].Instance = instance;
                         _cells[index].State = LevelCellState.Loaded;
                         _cells[index].InFlightTask = null;
@@ -416,6 +429,26 @@ public sealed class LevelStreamer : IWorldOriginShiftListener, IDisposable
                 }
                 catch (Exception ex)
                 {
+                    if (preparedInstance is not null)
+                        DespawnInstanceEntities(preparedInstance);
+                    lock (_stateLock)
+                    {
+                        if (_cells[index].State == LevelCellState.Loading)
+                        {
+                            _cells[index].State = LevelCellState.Failed;
+                            _cells[index].PendingUnload = false;
+                            _cells[index].InFlightTask = null;
+                            Interlocked.Decrement(ref _loadingCellCount);
+                        }
+                        else if (_cells[index].State == LevelCellState.Loaded &&
+                                 ReferenceEquals(_cells[index].Instance, preparedInstance))
+                        {
+                            _cells[index].Instance = null;
+                            _cells[index].State = LevelCellState.Failed;
+                            _cells[index].InFlightTask = null;
+                            Interlocked.Decrement(ref _loadedCellCount);
+                        }
+                    }
                     committed.TrySetException(ex);
                 }
             }, () => committed.TrySetCanceled());
@@ -487,6 +520,14 @@ public sealed class LevelStreamer : IWorldOriginShiftListener, IDisposable
             }
             catch (Exception ex)
             {
+                lock (_stateLock)
+                {
+                    if (_cells[index].State == LevelCellState.Unloading)
+                    {
+                        _cells[index].State = LevelCellState.Loaded;
+                        _cells[index].InFlightTask = null;
+                    }
+                }
                 retired.TrySetException(ex);
                 throw;
             }
@@ -495,19 +536,6 @@ public sealed class LevelStreamer : IWorldOriginShiftListener, IDisposable
 
     private void DespawnInstanceEntities(LevelInstance instance)
     {
-        bool any = false;
-        foreach (KeyValuePair<string, EntityId> kvp in instance.Entities)
-        {
-            if (_world.IsAlive(kvp.Value))
-            {
-                _world.Despawn(kvp.Value);
-                any = true;
-            }
-        }
-
-        if (any)
-        {
-            _world.RetireCommands();
-        }
+        LevelLoader.Retire(_world, instance);
     }
 }

@@ -132,12 +132,15 @@ Aibou.Levels.LevelLoader.LevelLoader(Aibou.Content.IContentProvider! contentProv
 Aibou.Levels.LevelLoader.LevelLoader(System.Collections.Generic.IEnumerable<Aibou.Content.IContentProvider!>! contentProviders, Aibou.Content.IContentManager? contentManager = null) -> void
 Aibou.Levels.LevelLoader.LoadAsync(Aibou.World.EntityWorld! world, string! uri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Levels.LevelInstance!>!
 Aibou.Levels.LevelLoader.PrepareAsync(string! uri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Levels.LevelLoadPreparation!>!
+Aibou.Levels.LevelLoader.PrepareDocumentAsync(Aibou.Levels.LevelDocument! document, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Levels.LevelLoadPreparation!>!
 Aibou.Levels.LevelLoader.CommitAsync(Aibou.World.EntityWorld! world, Aibou.Levels.LevelLoadPreparation! preparation, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Levels.LevelInstance!>!
+Aibou.Levels.LevelLoader.CommitPrepared(Aibou.World.EntityWorld! world, Aibou.Levels.LevelLoadPreparation! preparation, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Aibou.Levels.LevelInstance!
 Aibou.Levels.LevelLoader.LoadDocumentAsync(Aibou.World.EntityWorld! world, Aibou.Levels.LevelDocument! document, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Levels.LevelInstance!>!
 Aibou.Levels.LevelLoader.LoadFromBytesAsync(Aibou.World.EntityWorld! world, System.ReadOnlySpan<byte> data, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Levels.LevelInstance!>!
 Aibou.Levels.LevelLoader.RegisterComponentFactory(Aibou.Levels.ILevelComponentFactory! factory) -> Aibou.Levels.LevelLoader!
 Aibou.Levels.LevelLoader.ReloadAsync(Aibou.World.EntityWorld! world, string! uri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Levels.LevelInstance!>!
 Aibou.Levels.LevelLoader.UseFeature(Aibou.Levels.ILevelEntityFeature! feature) -> Aibou.Levels.LevelLoader!
+static Aibou.Levels.LevelLoader.Retire(Aibou.World.EntityWorld! world, Aibou.Levels.LevelInstance! instance) -> void
 Aibou.Levels.LevelTransform2DDesc
 Aibou.Levels.LevelTransform2DDesc.Depth.get -> float
 Aibou.Levels.LevelTransform2DDesc.Depth.set -> void
