@@ -6,9 +6,7 @@ namespace Aibou.Input;
 /// <param name="Index">Zero-based index of the registered action, or negative when invalid.</param>
 public readonly record struct InputActionId(int Index)
 {
-    /// <summary>
-    /// Gets a value indicating whether this identifier references a valid action index.
-    /// </summary>
+    /// <summary>Returns <see langword="true"/> when <see cref="Index"/> is non-negative; it does not check whether an input manager has registered that index.</summary>
     public bool IsValid => Index >= 0;
 
     /// <summary>

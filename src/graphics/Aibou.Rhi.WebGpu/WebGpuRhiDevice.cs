@@ -332,7 +332,7 @@ public sealed class WebGpuRhiDevice : IRhiDevice
     public BindlessDescriptorIndex GetBindlessUavIndex(RhiTextureHandle handle) =>
         _textureUavBindless.TryGetValue(handle.Value, out var idx) ? idx : BindlessDescriptorIndex.Invalid;
 
-    /// <summary>Begins a frame and waits for the frame resources that are safe to reuse.</summary>
+    /// <summary>Resets per-frame upload and root-constant bookkeeping, advances the frame index, and notifies the configured bridge.</summary>
     public void BeginFrame()
     {
         LastFrameUploadBytes = _currentFrameUploadBytes;
@@ -350,7 +350,7 @@ public sealed class WebGpuRhiDevice : IRhiDevice
         return list;
     }
 
-    /// <summary>Submits the recorded command list to its GPU queue.</summary>
+    /// <summary>Flushes staged buffer writes and forwards recorded commands to the configured bridge for processing.</summary>
     public void Submit(IRhiCommandList commandList)
     {
         FlushDirtyBuffers();
@@ -383,9 +383,9 @@ public sealed class WebGpuRhiDevice : IRhiDevice
         }
         _dirtyBufferCount = 0;
     }
-    /// <summary>Ends the current frame and closes frame-scoped recording.</summary>
+    /// <summary>No-op: this backend does not require an explicit frame-end call.</summary>
     public void EndFrame() { }
-    /// <summary>Waits until all previously submitted GPU work has completed.</summary>
+    /// <summary>No-op: this backend exposes no synchronous wait for WebGPU queue completion.</summary>
     public void WaitIdle() { }
 
     /// <summary>Creates or configures the swap chain for the window and its initial dimensions.</summary>
@@ -402,7 +402,7 @@ public sealed class WebGpuRhiDevice : IRhiDevice
 
     /// <summary>Gets the back buffer texture.</summary>
     public RhiTextureHandle GetBackBufferTexture() => _backBuffer;
-    /// <summary>Presents the rendered back buffer, optionally waiting for vertical sync.</summary>
+    /// <summary>Forwards presentation to the configured bridge; this backend does not pass <paramref name="vsync"/> through.</summary>
     public void Present(bool vsync = true) => _bridge.SubmitAndPresent();
 
     /// <summary>Attempts to readback texture 2D.</summary>

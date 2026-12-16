@@ -42,7 +42,7 @@ public readonly struct PacketBuffer : IEquatable<PacketBuffer>
     public int Capacity => _pool is not null ? _pool.BufferSize : 0;
 
     /// <summary>
-    /// Gets a value indicating whether this handle references a valid rented slab slot.
+    /// Returns <see langword="true"/> when the handle has an owning pool and a non-negative slot index; it does not verify that the slot is still rented at this generation.
     /// </summary>
     public bool IsValid => _pool is not null && SlotIndex >= 0;
 

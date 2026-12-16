@@ -26,7 +26,7 @@ public readonly struct MaterialParamId : IEquatable<MaterialParamId>
     public MaterialParamKind Kind { get; }
 
     /// <summary>
-    /// Gets a value indicating whether this identifier references a valid parameter slot.
+    /// Returns <see langword="true"/> when <see cref="Kind"/> is not <see cref="MaterialParamKind.None"/>; it does not verify the slot against a particular template.
     /// </summary>
     public bool IsValid => Kind != MaterialParamKind.None;
 

@@ -44,7 +44,7 @@ public interface IPhysicsWorld2D : IDisposable
     bool TryRaycast(Vector2 origin, Vector2 direction, float maxDistance, out RaycastHit2D hit);
     /// <summary>Removes the oldest pending contact event and returns <see langword="false"/> when the queue is empty.</summary>
     bool TryDequeueContactEvent(out ContactEvent2D evt);
-    /// <summary>Discards all contact events that are currently pending in the dequeue queue.</summary>
+    /// <summary>Discards pending contact events that have not yet been returned by <see cref="TryDequeueContactEvent"/>.</summary>
     void DrainContactEvents();
     /// <summary>Advances the physics simulation by the supplied time step in seconds.</summary>
     void Step(float deltaTimeSeconds);

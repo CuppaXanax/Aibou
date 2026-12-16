@@ -1036,7 +1036,7 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
     public bool TryDequeueContactEvent(out ContactEvent3D contactEvent) =>
         _contactEvents.TryDequeue(out contactEvent);
 
-    /// <summary>Discards all contact events that are currently pending in the dequeue queue.</summary>
+    /// <summary>Discards pending contact events that have not yet been returned by <see cref="TryDequeueContactEvent"/>.</summary>
     public void DrainContactEvents() => _contactEvents.Clear();
 
     /// <summary>Attempts to raycast.</summary>

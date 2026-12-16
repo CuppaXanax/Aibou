@@ -81,7 +81,7 @@ public sealed class RenderGraph : IDisposable
         return false;
     }
 
-    /// <summary>Begins a frame and waits for the frame resources that are safe to reuse.</summary>
+    /// <summary>Resets per-frame graph state, advances history-texture slots, and sorts passes when needed; it does not wait for GPU work.</summary>
     public void BeginFrame()
     {
         _frameStartTimestamp = Stopwatch.GetTimestamp();
@@ -290,7 +290,7 @@ public sealed class RenderGraph : IDisposable
     internal RhiTextureHandle GetTextureHandle(RenderGraphResourceId id) =>
         id.IsValid && id.Index < _resourceCount ? _resources[id.Index].Handle : RhiTextureHandle.Invalid;
 
-    /// <summary>Compiles the graph and executes its generated work.</summary>
+    /// <summary>Runs pass setup and execution callbacks while recording copies, barriers, and commands into <paramref name="cmd"/>; the caller remains responsible for submitting that command list.</summary>
     public void CompileAndExecute(IRhiCommandList cmd, RenderScene scene, RendererSubsystem renderer, ulong frameIndex, double totalTime)
     {
         // Phase 1: Setup declarations

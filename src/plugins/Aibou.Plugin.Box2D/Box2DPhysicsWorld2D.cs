@@ -270,7 +270,7 @@ public sealed class Box2DPhysicsWorld2D : IPhysicsWorld2D
         return true;
     }
 
-    /// <summary>Discards all contact events that are currently pending in the dequeue queue.</summary>
+    /// <summary>Discards pending contact events that have not yet been returned by <see cref="TryDequeueContactEvent"/>.</summary>
     public void DrainContactEvents()
     {
         _eventHead = 0;

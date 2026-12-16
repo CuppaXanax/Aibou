@@ -30,7 +30,7 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
     /// <summary>Destroys buffer.</summary>
     public void DestroyBuffer(uint handle) => JsDestroyBuffer((int)handle);
 
-    /// <summary>Writes a buffer resource declaration to the generated shader source.</summary>
+    /// <summary>Writes the supplied bytes to a browser buffer at the specified byte offset.</summary>
     public void WriteBuffer(uint handle, ReadOnlySpan<byte> data, ulong dstOffsetBytes)
     {
         if (data.IsEmpty) return;
@@ -45,7 +45,7 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
     /// <summary>Destroys texture.</summary>
     public void DestroyTexture(uint handle) => JsDestroyTexture((int)handle);
 
-    /// <summary>Writes a two-dimensional texture declaration to the generated shader source.</summary>
+    /// <summary>Uploads RGBA pixel data to mip level 0 of a two-dimensional texture.</summary>
     public void WriteTexture2D(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height)
         => WriteTextureMip(handle, rgbaPixels, width, height, 0);
 
@@ -57,7 +57,7 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
         JsWriteTextureRegion2D((int)handle, view, (int)x, (int)y, (int)width, (int)height, (int)sourceRowStrideBytes);
     }
 
-    /// <summary>Writes a texture mip-level declaration to the generated shader source.</summary>
+    /// <summary>Uploads RGBA pixel data to the specified texture mip level.</summary>
     public void WriteTextureMip(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel)
     {
         if (rgbaPixels.IsEmpty) return;
@@ -208,10 +208,10 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
     public void ConfigureSurface(string canvasId, uint width, uint height) =>
         JsConfigureSurface(canvasId, (int)width, (int)height);
 
-    /// <summary>Begins a frame and waits for the frame resources that are safe to reuse.</summary>
+    /// <summary>Notifies the browser host that the device is beginning a frame.</summary>
     public void BeginFrame() => JsBeginFrame();
 
-    /// <summary>Submits the recorded command stream to the GPU queue.</summary>
+    /// <summary>Forwards encoded command bytes to the browser host for WebGPU processing.</summary>
     public void SubmitCommandStream(ReadOnlySpan<byte> commandStream)
     {
         if (commandStream.IsEmpty) return;
@@ -219,7 +219,7 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
         JsSubmitCommandStream(view);
     }
 
-    /// <summary>Submits the recorded GPU work and presents the completed frame.</summary>
+    /// <summary>Asks the browser host to complete submission and present the current canvas frame.</summary>
     public void SubmitAndPresent() => JsSubmitAndPresent();
 
     /// <summary>Releases all resources used by this instance.</summary>

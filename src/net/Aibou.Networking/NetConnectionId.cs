@@ -28,7 +28,7 @@ public readonly struct NetConnectionId : IEquatable<NetConnectionId>
     public uint Value { get; }
 
     /// <summary>
-    /// Gets a value indicating whether this identifier refers to a valid connection.
+    /// Returns <see langword="true"/> when <see cref="Value"/> is nonzero; it does not check whether the transport currently has that connection open.
     /// </summary>
     public bool IsValid => Value != 0;
 

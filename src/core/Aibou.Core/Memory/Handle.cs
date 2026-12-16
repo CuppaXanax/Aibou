@@ -25,7 +25,7 @@ public readonly struct Handle<T> : IEquatable<Handle<T>>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Handle(uint rawValue) => RawValue = rawValue;
 
-    /// <summary>Reports whether this handle or identifier is assigned and valid.</summary>
+    /// <summary>Returns <see langword="true"/> when <see cref="RawValue"/> is nonzero; it does not check the pool's current slot generation or allocation state.</summary>
     public bool IsValid => RawValue != 0;
     /// <summary>Gets the index of the allocated slot in its unmanaged pool.</summary>
     public uint Index => RawValue & 0x00FF_FFFFu;

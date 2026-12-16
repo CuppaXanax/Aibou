@@ -7,6 +7,6 @@ public readonly record struct NavMeshHandle(uint Value)
     /// <summary>Represents an invalid or unassigned navigation mesh handle.</summary>
     public static NavMeshHandle Invalid => default;
 
-    /// <summary>Gets a value indicating whether this handle refers to a valid navigation mesh slot.</summary>
+    /// <summary>Returns <see langword="true"/> when <see cref="Value"/> is nonzero; it does not check whether the mesh remains registered in a navigation world.</summary>
     public bool IsValid => Value != 0;
 }

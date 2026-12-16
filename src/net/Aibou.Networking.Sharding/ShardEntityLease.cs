@@ -7,6 +7,6 @@ namespace Aibou.Networking.Sharding;
 /// <param name="Epoch">The strictly monotonic fencing epoch.</param>
 public readonly record struct ShardEntityLease(ShardId OwnerShard, uint Epoch)
 {
-    /// <summary>Gets a value indicating whether this lease references a valid shard and non-zero epoch.</summary>
+    /// <summary>Returns <see langword="true"/> when the shard ID is nonzero and the epoch is nonzero; it does not verify current authority in a directory.</summary>
     public bool IsValid => OwnerShard.IsValid && Epoch != 0;
 }

@@ -10,7 +10,7 @@ public readonly struct AssetHandle<T> : IEquatable<AssetHandle<T>>
 
     /// <summary>Gets the sentinel value that does not identify a resource.</summary>
     public static AssetHandle<T> Invalid => default;
-    /// <summary>Reports whether this handle or identifier is assigned and valid.</summary>
+    /// <summary>Returns <see langword="true"/> when <see cref="Id"/> is nonzero; it does not verify that this generation is still loaded by a content manager.</summary>
     public bool IsValid => Id != 0;
 
     /// <summary>Initializes a new instance of <see cref="AssetHandle{T}"/>.</summary>

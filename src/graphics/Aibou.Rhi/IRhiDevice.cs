@@ -20,18 +20,17 @@ public interface IRhiDevice : IDisposable
 
     /// <summary>Creates a GPU buffer described by <paramref name="desc"/> and returns a handle owned by this device.</summary>
     RhiBufferHandle CreateBuffer(in RhiBufferDesc desc);
-    /// <summary>Invalidates the buffer handle and schedules its native resource for release when it is no longer in use by submitted work.</summary>
+    /// <summary>Invalidates the device-side buffer handle and delegates native resource lifetime to the backend, which may defer release while submitted work uses it.</summary>
     void DestroyBuffer(RhiBufferHandle handle);
     /// <summary>Uploads the supplied unmanaged elements to a GPU buffer at a byte offset.</summary>
     /// <param name="handle">Destination buffer created by this device.</param>
     /// <param name="data">Contiguous source elements to upload.</param>
     /// <param name="dstOffsetBytes">Destination offset in bytes.</param>
-    /// <exception cref="ArgumentOutOfRangeException">The destination range exceeds the buffer's allocated size.</exception>
     void UploadBufferData<T>(RhiBufferHandle handle, ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) where T : unmanaged;
 
     /// <summary>Creates a GPU texture described by <paramref name="desc"/> and returns a handle owned by this device.</summary>
     RhiTextureHandle CreateTexture(in RhiTextureDesc desc);
-    /// <summary>Invalidates the texture handle and schedules its native resource for release when it is no longer in use by submitted work.</summary>
+    /// <summary>Invalidates the device-side texture handle and delegates native resource lifetime to the backend, which may defer release while submitted work uses it.</summary>
     void DestroyTexture(RhiTextureHandle handle);
     /// <summary>Uploads tightly packed RGBA8 pixels to mip level 0 of a 2D texture.</summary>
     /// <param name="handle">Destination texture created by this device.</param>
@@ -78,7 +77,7 @@ public interface IRhiDevice : IDisposable
     RhiPipelineHandle CreateMeshPipeline(RhiMeshPipelineDesc desc) =>
         throw new NotSupportedException($"Backend '{BackendName}' does not support mesh shader pipelines.");
 
-    /// <summary>Invalidates the pipeline handle and schedules its native state for release after submitted work no longer references it.</summary>
+    /// <summary>Invalidates the device-side pipeline handle and delegates native state lifetime to the backend, which may defer release while submitted work uses it.</summary>
     void DestroyPipeline(RhiPipelineHandle handle);
 
     /// <summary>Gets the bindless shader-resource descriptor index for a buffer created by this device.</summary>
@@ -88,15 +87,15 @@ public interface IRhiDevice : IDisposable
     /// <summary>Gets the bindless unordered-access descriptor index for a texture created by this device.</summary>
     BindlessDescriptorIndex GetBindlessUavIndex(RhiTextureHandle handle);
 
-    /// <summary>Begins a frame and waits for the frame resources that are safe to reuse.</summary>
+    /// <summary>Begins a new frame and prepares backend frame-scoped state; GPU synchronization behavior is backend-dependent.</summary>
     void BeginFrame();
     /// <summary>Acquires a command list for recording work on the requested queue.</summary>
     IRhiCommandList AcquireCommandList(RhiQueueType queueType = RhiQueueType.Graphics);
-    /// <summary>Submits the recorded command list to its GPU queue.</summary>
+    /// <summary>Hands the recorded command list to the backend for processing; whether that processing executes GPU work depends on the backend.</summary>
     void Submit(IRhiCommandList commandList);
-    /// <summary>Ends the current frame and closes frame-scoped recording.</summary>
+    /// <summary>Signals frame completion to the backend when explicit frame closure is supported; some backends treat this as a no-op.</summary>
     void EndFrame();
-    /// <summary>Waits until all previously submitted GPU work has completed.</summary>
+    /// <summary>Waits for submitted GPU work when the backend exposes a synchronous idle wait; a backend without one may return immediately.</summary>
     void WaitIdle();
 
     /// <summary>Creates or configures the swap chain for the window and its initial dimensions.</summary>
@@ -109,7 +108,7 @@ public interface IRhiDevice : IDisposable
     RhiFormat BackBufferFormat { get; }
     /// <summary>Gets the current back-buffer texture handle; valid only while its swap chain remains configured.</summary>
     RhiTextureHandle GetBackBufferTexture();
-    /// <summary>Presents the rendered back buffer, optionally waiting for vertical sync.</summary>
+    /// <summary>Requests presentation of the current back buffer; vertical-sync behavior depends on the backend, which may ignore <paramref name="vsync"/>.</summary>
     void Present(bool vsync = true);
 
     /// <summary>Attempts to synchronously copy a 2D texture into caller-owned RGBA8 storage.</summary>

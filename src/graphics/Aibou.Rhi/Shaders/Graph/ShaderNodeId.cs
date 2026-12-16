@@ -12,7 +12,7 @@ public readonly record struct ShaderNodeId(int Value)
     public static ShaderNodeId None => new(-1);
 
     /// <summary>
-    /// Gets a value indicating whether this identifier references a node.
+    /// Returns <see langword="true"/> when <see cref="Value"/> is non-negative; it does not check whether the graph currently contains that index.
     /// </summary>
     public bool IsValid => Value >= 0;
 

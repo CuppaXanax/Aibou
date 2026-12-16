@@ -27,7 +27,7 @@ public readonly record struct SpriteTexture(
     public static SpriteTexture Invalid => default;
 
     /// <summary>
-    /// Gets a value indicating whether this texture refers to a valid GPU handle with positive dimensions.
+    /// Returns <see langword="true"/> when the handle is non-sentinel and both dimensions are positive; it does not verify that the GPU texture is still allocated.
     /// </summary>
     public bool IsValid => Handle.IsValid && Width > 0 && Height > 0;
 }

@@ -10,8 +10,6 @@ public readonly record struct PhysicsCharacterHandle(ulong Value)
     /// </summary>
     public static readonly PhysicsCharacterHandle Invalid;
 
-    /// <summary>
-    /// Gets a value indicating whether this handle refers to a created character.
-    /// </summary>
+    /// <summary>Returns <see langword="true"/> when <see cref="Value"/> is nonzero; this does not verify that the character is still registered in a physics world.</summary>
     public bool IsValid => Value != 0;
 }

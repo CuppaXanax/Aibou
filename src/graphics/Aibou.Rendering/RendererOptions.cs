@@ -22,7 +22,7 @@ public sealed class RendererOptions
     /// <summary>Gets or sets the height.</summary>
     public uint Height { get; set; } = 720;
 
-    /// <summary>Gets or sets whether presentation waits for the display refresh when the device has a swap chain.</summary>
+    /// <summary>Gets or sets whether the renderer requests vertical synchronization at presentation; the backend may ignore the request.</summary>
     public bool VSync { get; set; } = true;
 
     /// <summary>Optional low-resolution 3D render target width; zero uses the backbuffer width.</summary>

@@ -3,7 +3,7 @@ using Aibou.Core.Math;
 namespace Aibou.Rhi;
 
 /// <summary>
-/// Records GPU commands for one queue. Recording does not execute the work; submit the list through its owning <see cref="IRhiDevice"/> to queue it for execution.
+/// Records commands for one backend queue. Recording does not execute them; submit the list through its owning <see cref="IRhiDevice"/> for backend processing, which may be headless rather than GPU execution.
 /// </summary>
 public interface IRhiCommandList
 {

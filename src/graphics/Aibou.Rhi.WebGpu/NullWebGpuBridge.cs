@@ -21,9 +21,9 @@ public sealed class NullWebGpuBridge : IWebGpuNativeBridge
     public int TexturesCreated { get; private set; }
     /// <summary>Gets or sets the pipelines created.</summary>
     public int PipelinesCreated { get; private set; }
-    /// <summary>Gets or sets the submitted frames.</summary>
+    /// <summary>Gets the number of headless frame-finalization calls recorded; no frame is displayed.</summary>
     public int SubmittedFrames { get; private set; }
-    /// <summary>Gets or sets the submitted command streams.</summary>
+    /// <summary>Gets the number of command streams decoded by this headless bridge.</summary>
     public int SubmittedCommandStreams { get; private set; }
     /// <summary>Gets or sets the last command stream bytes.</summary>
     public int LastCommandStreamBytes { get; private set; }
@@ -70,17 +70,17 @@ public sealed class NullWebGpuBridge : IWebGpuNativeBridge
     public void CreateBuffer(uint handle, in RhiBufferDesc desc) => BuffersCreated++;
     /// <summary>Destroys buffer.</summary>
     public void DestroyBuffer(uint handle) { }
-    /// <summary>Writes a buffer resource declaration to the generated shader source.</summary>
+    /// <summary>Counts the buffer-write request without storing the supplied bytes.</summary>
     public void WriteBuffer(uint handle, ReadOnlySpan<byte> data, ulong dstOffsetBytes) => BufferWrites++;
     /// <summary>Creates texture.</summary>
     public void CreateTexture(uint handle, in RhiTextureDesc desc) => TexturesCreated++;
     /// <summary>Destroys texture.</summary>
     public void DestroyTexture(uint handle) { }
-    /// <summary>Writes a two-dimensional texture declaration to the generated shader source.</summary>
+    /// <summary>No-op: the headless bridge does not store texture pixel data.</summary>
     public void WriteTexture2D(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height) { }
-    /// <summary>Uploads a sub-rectangle of pixel data into mip level 0 of a two-dimensional texture.</summary>
+    /// <summary>No-op: the headless bridge does not store texture pixel data.</summary>
     public void WriteTextureRegion2D(uint handle, ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0) { }
-    /// <summary>Writes a texture mip-level declaration to the generated shader source.</summary>
+    /// <summary>No-op: the headless bridge does not store texture pixel data.</summary>
     public void WriteTextureMip(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) { }
 
     /// <summary>Creates graphics pipeline.</summary>
@@ -106,10 +106,11 @@ public sealed class NullWebGpuBridge : IWebGpuNativeBridge
         SurfaceHeight = height;
     }
 
-    /// <summary>Begins a frame and waits for the frame resources that are safe to reuse.</summary>
+    /// <summary>No-op: the headless bridge has no frame resources or GPU work to synchronize.</summary>
     public void BeginFrame() { }
 
-    /// <summary>Submits the recorded command stream to the GPU queue.</summary>
+    /// <summary>Decodes the command stream and updates headless validation counters without submitting GPU work.</summary>
+    /// <exception cref="InvalidOperationException">The stream contains an unknown command opcode.</exception>
     public void SubmitCommandStream(ReadOnlySpan<byte> commandStream)
     {
         SubmittedCommandStreams++;
@@ -238,7 +239,7 @@ public sealed class NullWebGpuBridge : IWebGpuNativeBridge
         }
     }
 
-    /// <summary>Submits the recorded GPU work and presents the completed frame.</summary>
+    /// <summary>Records a simulated frame-finalization call; this bridge does not execute GPU work or display a frame.</summary>
     public void SubmitAndPresent() => SubmittedFrames++;
     /// <summary>Releases all resources used by this instance.</summary>
     public void Dispose() { }

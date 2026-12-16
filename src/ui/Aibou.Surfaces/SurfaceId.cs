@@ -6,9 +6,7 @@ namespace Aibou.Surfaces;
 /// <param name="Value">Positive surface identifier, or zero/negative when invalid.</param>
 public readonly record struct SurfaceId(int Value)
 {
-    /// <summary>
-    /// Gets a value indicating whether this identifier references a valid surface.
-    /// </summary>
+    /// <summary>Returns <see langword="true"/> when <see cref="Value"/> is positive; it does not check whether a surface registry currently contains the ID.</summary>
     public bool IsValid => Value > 0;
 
     /// <summary>

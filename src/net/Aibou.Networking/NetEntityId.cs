@@ -29,7 +29,7 @@ public readonly struct NetEntityId : IEquatable<NetEntityId>
     public uint RawValue { get; }
 
     /// <summary>
-    /// Gets a value indicating whether this identifier is valid (non-zero).
+    /// Returns <see langword="true"/> when <see cref="RawValue"/> is nonzero; it does not check whether the server currently recognizes this slot and generation.
     /// </summary>
     public bool IsValid => RawValue != 0;
 

@@ -11,7 +11,7 @@ public readonly struct EntityId : IEquatable<EntityId>
 
     /// <summary>Gets the sentinel identifier that does not refer to an entity.</summary>
     public static EntityId Invalid => default;
-    /// <summary>Gets whether this identifier contains a non-sentinel slot and generation.</summary>
+    /// <summary>Returns <see langword="true"/> when <see cref="RawValue"/> is nonzero; use <see cref="EntityWorld.IsAlive"/> to check whether the slot and generation are currently live.</summary>
     public bool IsValid => RawValue != 0;
     /// <summary>Gets the entity's registry slot index.</summary>
     public int SlotIndex => (int)(RawValue & 0x00FF_FFFFu);

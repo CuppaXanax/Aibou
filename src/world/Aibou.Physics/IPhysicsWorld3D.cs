@@ -112,7 +112,7 @@ public interface IPhysicsWorld3D : IDisposable
 
     /// <summary>Attempts to dequeue contact event.</summary>
     bool TryDequeueContactEvent(out ContactEvent3D contactEvent);
-    /// <summary>Discards all contact events that are currently pending in the dequeue queue.</summary>
+    /// <summary>Discards pending contact events that have not yet been returned by <see cref="TryDequeueContactEvent"/>.</summary>
     void DrainContactEvents();
     /// <summary>Tests a ray from <paramref name="origin"/> along <paramref name="direction"/> up to <paramref name="maxDistance"/> world units; returns <see langword="true"/> when a body is hit.</summary>
     /// <param name="origin">Ray origin in world units.</param>
