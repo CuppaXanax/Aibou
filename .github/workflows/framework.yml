@@ -75,7 +75,16 @@ jobs:
         with:
           dotnet-version: '11.0.x'
       - run: dotnet run -c Release --project tests\Aibou.Benchmarks -- --perf-floor
-      - run: dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --filter '*UploadQueryBenchmarks*' --job short
+      - name: Measure all upload queries
+        shell: pwsh
+        run: |
+          dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --filter '*UploadQueryBenchmarks*' --job short --buildTimeout 600 --exporters JSON
+          if ($LASTEXITCODE) { throw 'Query benchmark failed' }
+          # BenchmarkDotNet can return success after a child build timeout.
+          $report = Get-ChildItem BenchmarkDotNet.Artifacts\results -Filter '*UploadQueryBenchmarks*.json' | Select-Object -First 1
+          if (!$report) { throw 'No query benchmark report' }
+          $cases = (Get-Content -Raw $report.FullName | ConvertFrom-Json).Benchmarks
+          if ($cases.Count -ne 9 -or ($cases | Where-Object { !$_.Statistics })) { throw 'Missing query measurements' }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

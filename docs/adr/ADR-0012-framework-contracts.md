@@ -84,8 +84,25 @@ registered. Pass `logging => logging.AddZLoggerFile("game.log")` to choose a
 different sink. Dispose the host to flush an owned factory. `AsValueEnumerable`
 is a compile-time choice, not a global LINQ replacement.
 
-Compare `--filter '*UploadQueryBenchmarks*'` in the Release benchmark runner
-before porting queries. Check byte-for-byte results, allocations, throughput,
+On Windows ARM64 (.NET 11.0.1), the mesh residency filter and byte sum gave
+the following mean times. Setup checked all three sums for equality. These are
+local in-process measurements, not portable thresholds.
+
+| Meshes | Span loop | LINQ | ZLinq |
+|---:|---:|---:|---:|
+| 32 | 13.92 ns | 63.33 ns | 15.73 ns |
+| 1,024 | 393.52 ns | 2,034.10 ns | 510.49 ns |
+| 16,384 | 6,414.34 ns | 32,392.31 ns | 8,190.66 ns |
+
+The span loop and ZLinq had no measured managed allocations; LINQ allocated
+48-49 bytes per operation. Keep the simple loop in a kernel like this. ZLinq
+is useful when query composition improves readability and allocations matter.
+
+```powershell
+dotnet run -c Release --project tests\Aibou.Benchmarks -- --filter '*UploadQueryBenchmarks*' --inProcess --iterationTime 100 --iterationCount 5 --warmupCount 3
+```
+
+Before porting other queries, check byte-for-byte results, allocations, throughput,
 browser download and Native AOT size. Prefer a span loop for simple kernels.
 Use frozen collections for repeatedly queried immutable tables only when their
 construction cost amortizes. Measure parsers before adopting `SearchValues`,
