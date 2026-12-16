@@ -69,6 +69,7 @@ public sealed class NetConditioner : IDisposable
     /// Advances the internal conditioner clock by <paramref name="deltaTimeSeconds"/>.
     /// </summary>
     /// <param name="deltaTimeSeconds">The elapsed time in seconds.</param>
+    [Aibou.Core.Diagnostics.Deterministic, Aibou.Core.Diagnostics.AllocationFree]
     public void Advance(double deltaTimeSeconds)
     {
         if (deltaTimeSeconds > 0.0)
@@ -84,6 +85,7 @@ public sealed class NetConditioner : IDisposable
     /// <param name="channel">The delivery channel.</param>
     /// <param name="packet">The rented packet buffer whose ownership transfers to the conditioner.</param>
     /// <returns><see langword="true"/> if the packet was scheduled for delivery; <see langword="false"/> if dropped.</returns>
+    [Aibou.Core.Diagnostics.Deterministic, Aibou.Core.Diagnostics.AllocationFree]
     public bool Enqueue(NetConnectionId connectionId, NetChannelKind channel, PacketBuffer packet)
     {
         if (_packetLoss > 0f && NextUnitFloat() < _packetLoss)
@@ -141,6 +143,7 @@ public sealed class NetConditioner : IDisposable
     /// </summary>
     /// <param name="transportEvent">When this method returns, contains the ready <see cref="NetTransportEvent"/> if one is available; otherwise, default.</param>
     /// <returns><see langword="true"/> if a packet was ready and dequeued; otherwise, <see langword="false"/>.</returns>
+    [Aibou.Core.Diagnostics.Deterministic, Aibou.Core.Diagnostics.AllocationFree]
     public bool TryDequeueReady(out NetTransportEvent transportEvent)
     {
         int bestIndex = -1;
