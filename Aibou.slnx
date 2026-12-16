@@ -29,6 +29,7 @@
     <Project Path="tools/Aibou.Shaders.Generator/Aibou.Shaders.Generator.csproj" />
   </Folder>
   <Folder Name="/src/animation/">
+    <Project Path="src/animation/Aibou.Animation.Vector/Aibou.Animation.Vector.csproj" />
     <Project Path="src/animation/Aibou.Animation/Aibou.Animation.csproj" />
     <Project Path="src/animation/Aibou.Animation.Rigging/Aibou.Animation.Rigging.csproj" />
   </Folder>
@@ -82,6 +83,7 @@
     <Project Path="src/dev/Aibou.GameTest.Rendering/Aibou.GameTest.Rendering.csproj" />
   </Folder>
   <Folder Name="/samples/">
+    <Project Path="samples/Aibou.Samples.VectorAnimation/Aibou.Samples.VectorAnimation.csproj" />
     <Project Path="samples/Aibou.Samples.Media/Aibou.Samples.Media.csproj" />
     <Project Path="samples/Aibou.Samples.Movie/Aibou.Samples.Movie.csproj" />
     <Project Path="samples/compositing/Aibou.Compositing.Sample.csproj" />

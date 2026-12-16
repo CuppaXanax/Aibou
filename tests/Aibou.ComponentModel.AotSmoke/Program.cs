@@ -1,6 +1,7 @@
 using Aibou.ComponentModel;
 using Aibou.ComponentModel.Generated;
 using Aibou.Core.Time;
+using Aibou.Animation.Vector;
 using Aibou.Cinematics.Movie;
 using Aibou.Compositing;
 using Aibou.Media;
@@ -28,8 +29,16 @@ public static class Program
 {
     public static int Main()
     {
+        int fired = 0;
+        var symbol = new VectorSymbol("probe", 1, 1, 24, 2).OnFrame(1, _ => fired++);
+        new VectorMovie([symbol]).DispatchScripts("probe", 0, 1f / 24);
+        if (fired != 1)
+        {
+            return 10;
+        }
+
         FrameRate rate = new(30000, 1001);
-        var sample = new MovieSampleContext(-1, rate, 0, 1, -1001.0 / 60000, false, true);
+        var sample = new MovieSampleContext(-1, rate, 0, 1, -1001.0 / 60000, IsCut: false, ResetHistory: true);
         var timestamp = new MediaTimestamp(sample.FrameIndex, 1, sample.FrameRate);
         var video = new MediaFormat(MediaStreamKind.Video, "rawvideo", "rawvideo", rate, 1, 1);
         var codecs = new FfmpegCapabilities(["rawvideo"], [], ["rawvideo"], [], [], []);
