@@ -43,8 +43,12 @@ dotnet_naming_style.pascal_case.capitalization = pascal_case
 # ==============================================================================
 dotnet_diagnostic.CA1709.severity = warning     # 2-letter acronyms must be uppercase (e.g. UI, IO)
 dotnet_diagnostic.CA1063.severity = warning     # Implement IDisposable correctly
-dotnet_diagnostic.CA2000.severity = warning     # Dispose objects before losing scope
-dotnet_diagnostic.CA2213.severity = warning     # Disposable fields should be disposed
+dotnet_diagnostic.CA2000.severity = error       # Dispose objects before losing scope
+dotnet_diagnostic.CA2213.severity = error       # Disposable fields should be disposed
+dotnet_diagnostic.CA2012.severity = error       # Use ValueTasks correctly
+dotnet_diagnostic.CA2014.severity = error       # Do not use stackalloc in loops
+dotnet_diagnostic.CA2200.severity = error       # Rethrow to preserve stack details
+dotnet_diagnostic.CA2016.severity = warning     # Forward the CancellationToken parameter
 dotnet_diagnostic.CA1508.severity = warning     # Avoid dead conditional code
 dotnet_diagnostic.CA1802.severity = warning     # Use literals where appropriate
 dotnet_diagnostic.CA1805.severity = warning     # Do not initialize unnecessarily
