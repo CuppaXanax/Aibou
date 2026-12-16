@@ -11,6 +11,8 @@ Aibou.GameApplication.GameApplication.Stop() -> void
 Aibou.GameApplication.GameApplicationBuilder
 Aibou.GameApplication.GameApplicationBuilder.AddConfigurationLayer(System.Action<Aibou.GameApplication.GameApplicationConfiguration!>! configure) -> Aibou.GameApplication.GameApplicationBuilder!
 Aibou.GameApplication.GameApplicationBuilder.AddConfigurationLayer(System.Collections.Generic.IReadOnlyDictionary<string!, string?>! values) -> Aibou.GameApplication.GameApplicationBuilder!
+Aibou.GameApplication.GameApplicationBuilder.AddConfigurationLayer(Aibou.GameApplication.GameApplicationConfigurationLayer layer, System.Action<Aibou.GameApplication.GameApplicationConfiguration!>! configure) -> Aibou.GameApplication.GameApplicationBuilder!
+Aibou.GameApplication.GameApplicationBuilder.AddConfigurationLayer(Aibou.GameApplication.GameApplicationConfigurationLayer layer, System.Collections.Generic.IReadOnlyDictionary<string!, string?>! values) -> Aibou.GameApplication.GameApplicationBuilder!
 Aibou.GameApplication.GameApplicationBuilder.Args.get -> string![]!
 Aibou.GameApplication.GameApplicationBuilder.Build() -> Aibou.GameApplication.GameApplication!
 Aibou.GameApplication.GameApplicationBuilder.Configure(System.Action<Aibou.GameApplication.GameApplicationConfiguration!>! configure) -> Aibou.GameApplication.GameApplicationBuilder!
@@ -24,4 +26,12 @@ Aibou.GameApplication.GameApplicationConfiguration.MaxDeltaTimeSeconds.get -> do
 Aibou.GameApplication.GameApplicationConfiguration.MaxDeltaTimeSeconds.set -> void
 Aibou.GameApplication.GameApplicationConfiguration.Name.get -> string!
 Aibou.GameApplication.GameApplicationConfiguration.Name.set -> void
+Aibou.GameApplication.GameApplicationConfiguration.Validate() -> void
+Aibou.GameApplication.GameApplicationConfigurationLayer
+Aibou.GameApplication.GameApplicationConfigurationLayer.CommandLine = 5 -> Aibou.GameApplication.GameApplicationConfigurationLayer
+Aibou.GameApplication.GameApplicationConfigurationLayer.Development = 3 -> Aibou.GameApplication.GameApplicationConfigurationLayer
+Aibou.GameApplication.GameApplicationConfigurationLayer.Engine = 0 -> Aibou.GameApplication.GameApplicationConfigurationLayer
+Aibou.GameApplication.GameApplicationConfigurationLayer.Game = 1 -> Aibou.GameApplication.GameApplicationConfigurationLayer
+Aibou.GameApplication.GameApplicationConfigurationLayer.Platform = 2 -> Aibou.GameApplication.GameApplicationConfigurationLayer
+Aibou.GameApplication.GameApplicationConfigurationLayer.Player = 4 -> Aibou.GameApplication.GameApplicationConfigurationLayer
 static Aibou.GameApplication.GameApplicationBuilder.Create(string![]? args = null) -> Aibou.GameApplication.GameApplicationBuilder!

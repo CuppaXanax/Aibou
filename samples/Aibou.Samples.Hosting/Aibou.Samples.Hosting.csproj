@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Aibou.Samples.Hosting</AssemblyName>
+    <RootNamespace>Aibou.Samples.Hosting</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\extensions\Aibou.Extensions.Hosting\Aibou.Extensions.Hosting.csproj" />
+  </ItemGroup>
+</Project>

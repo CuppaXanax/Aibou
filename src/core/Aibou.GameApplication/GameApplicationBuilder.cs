@@ -7,7 +7,10 @@ namespace Aibou.GameApplication;
 /// <summary>Builds a configured <see cref="GameApplication"/> from ordered configuration layers.</summary>
 public sealed class GameApplicationBuilder
 {
-    private readonly List<Action<GameApplicationConfiguration>> _layers = new();
+    private readonly List<Action<GameApplicationConfiguration>>[] _layers =
+        Enumerable.Range(0, Enum.GetValues<GameApplicationConfigurationLayer>().Length)
+            .Select(static _ => new List<Action<GameApplicationConfiguration>>())
+            .ToArray();
 
     private GameApplicationBuilder(string[] args)
     {
@@ -23,19 +26,33 @@ public sealed class GameApplicationBuilder
     public static GameApplicationBuilder Create(string[]? args = null) =>
         new(args is null ? [] : (string[])args.Clone());
 
-    /// <summary>Adds an ordered configuration layer. Later layers override earlier layers.</summary>
+    /// <summary>Adds a game configuration layer. Use the overload with an explicit layer to set precedence.</summary>
     public GameApplicationBuilder AddConfigurationLayer(Action<GameApplicationConfiguration> configure)
+        => AddConfigurationLayer(GameApplicationConfigurationLayer.Game, configure);
+
+    /// <summary>Adds a configuration layer. Higher-precedence layers override lower-precedence layers.</summary>
+    public GameApplicationBuilder AddConfigurationLayer(
+        GameApplicationConfigurationLayer layer,
+        Action<GameApplicationConfiguration> configure)
     {
         ArgumentNullException.ThrowIfNull(configure);
-        _layers.Add(configure);
+        if (!Enum.IsDefined(layer))
+            throw new ArgumentOutOfRangeException(nameof(layer));
+        _layers[(int)layer].Add(configure);
         return this;
     }
 
     /// <summary>Adds a key/value configuration layer using the <c>Aibou:</c> key convention.</summary>
     public GameApplicationBuilder AddConfigurationLayer(IReadOnlyDictionary<string, string?> values)
+        => AddConfigurationLayer(GameApplicationConfigurationLayer.Game, values);
+
+    /// <summary>Adds a key/value configuration layer using the <c>Aibou:</c> key convention.</summary>
+    public GameApplicationBuilder AddConfigurationLayer(
+        GameApplicationConfigurationLayer layer,
+        IReadOnlyDictionary<string, string?> values)
     {
         ArgumentNullException.ThrowIfNull(values);
-        return AddConfigurationLayer(options =>
+        return AddConfigurationLayer(layer, options =>
         {
             foreach (var pair in values)
                 if (pair.Value is not null) Apply(options, pair.Key, pair.Value);
@@ -68,8 +85,9 @@ public sealed class GameApplicationBuilder
     public GameApplication Build()
     {
         var configuration = new GameApplicationConfiguration();
-        foreach (var layer in _layers)
-            layer(configuration);
+        foreach (List<Action<GameApplicationConfiguration>> layer in _layers)
+            foreach (Action<GameApplicationConfiguration> configure in layer)
+                configure(configuration);
         foreach (string arg in Args)
         {
             if (!arg.StartsWith("--Aibou:", StringComparison.OrdinalIgnoreCase)) continue;

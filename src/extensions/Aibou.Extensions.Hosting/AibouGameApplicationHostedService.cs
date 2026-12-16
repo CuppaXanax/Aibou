@@ -1,22 +1,40 @@
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace Aibou.Extensions.Hosting;
 
 internal sealed class AibouGameApplicationHostedService(
     GameApplication.GameApplication application,
-    IHostApplicationLifetime lifetime) : BackgroundService
+    IHostApplicationLifetime lifetime,
+    ILogger<AibouGameApplicationHostedService> logger) : BackgroundService
 {
-    protected override Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        await Task.Yield();
         try
         {
+            AibouHostingLog.ApplicationStarting(logger, application.Configuration.Name);
             application.Run(stoppingToken);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            AibouHostingLog.ApplicationFailed(logger, application.Configuration.Name, exception);
+            throw;
         }
         finally
         {
-            try { application.Stop(); }
-            finally { lifetime.StopApplication(); }
+            try
+            {
+                application.Stop();
+                AibouHostingLog.ApplicationStopped(logger, application.Configuration.Name);
+            }
+            finally
+            {
+                lifetime.StopApplication();
+            }
         }
-        return Task.CompletedTask;
     }
 }
