@@ -67,6 +67,30 @@ public sealed class MediaTests
     }
 
     [Fact]
+    public void QueueRejectsDisposedAndDuplicateOwnersWithoutReleasingQueuedPayloads()
+    {
+        var format = new MediaFormat(MediaStreamKind.Video, "raw", "rgb24", new FrameRate(24), width: 1, height: 1);
+        using var queue = new BoundedMediaQueue(2);
+        using var owner = new TrackingOwner(3);
+        using var buffer = new MediaBuffer(owner, 3, format, new MediaTimestamp(0, 1, new FrameRate(24)));
+        Assert.True(queue.TryWrite(buffer));
+        Assert.Throws<InvalidOperationException>(() => queue.TryWrite(buffer));
+        Assert.Throws<InvalidOperationException>(() => _ = buffer.Data);
+        buffer.Dispose();
+        Assert.False(owner.IsDisposed);
+        Assert.True(queue.TryRead(out MediaBuffer? read));
+        Assert.Same(buffer, read);
+        Assert.Equal(3, read!.Data.Length);
+        read.Dispose();
+        Assert.True(owner.IsDisposed);
+
+        using var disposedOwner = new TrackingOwner(3);
+        using var disposed = new MediaBuffer(disposedOwner, 3, format, new MediaTimestamp(1, 1, new FrameRate(24)));
+        disposed.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => queue.TryWrite(disposed));
+    }
+
+    [Fact]
     public void BorrowedPayloadReadHasNoSteadyStateAllocation()
     {
         var format = new MediaFormat(MediaStreamKind.Video, "raw", "rgb24", new FrameRate(24), width: 1, height: 1);

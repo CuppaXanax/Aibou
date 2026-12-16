@@ -16,7 +16,9 @@ public sealed record MediaFormat
         int sampleRate = 0,
         int channels = 0,
         string? pixelFormat = null,
-        string? sampleFormat = null)
+        string? sampleFormat = null,
+        string? colorSpace = null,
+        string? colorRange = null)
     {
         if (kind is not MediaStreamKind.Audio and not MediaStreamKind.Video)
         {
@@ -50,7 +52,14 @@ public sealed record MediaFormat
             throw new ArgumentException("Audio sample rate and channel count must both be specified or omitted.");
         }
 
-        if (kind == MediaStreamKind.Audio && (width != 0 || height != 0 || pixelFormat is not null))
+        if (kind == MediaStreamKind.Video && (colorSpace is not null || colorRange is not null))
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(colorSpace);
+            ArgumentException.ThrowIfNullOrWhiteSpace(colorRange);
+        }
+
+        if (kind == MediaStreamKind.Audio
+            && (width != 0 || height != 0 || pixelFormat is not null || colorSpace is not null || colorRange is not null))
         {
             throw new ArgumentException("Video properties cannot be set on an audio format.");
         }
@@ -65,6 +74,8 @@ public sealed record MediaFormat
         Channels = channels;
         PixelFormat = pixelFormat;
         SampleFormat = sampleFormat;
+        ColorSpace = colorSpace;
+        ColorRange = colorRange;
     }
 
     /// <summary>Gets the stream kind.</summary>
@@ -96,4 +107,10 @@ public sealed record MediaFormat
 
     /// <summary>Gets the sample format, if specified.</summary>
     public string? SampleFormat { get; }
+
+    /// <summary>Gets the color-space metadata, if specified for video.</summary>
+    public string? ColorSpace { get; }
+
+    /// <summary>Gets the color-range metadata, if specified for video.</summary>
+    public string? ColorRange { get; }
 }
