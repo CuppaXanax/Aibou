@@ -1,4 +1,7 @@
 using System.Numerics;
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Content.Exporters;
@@ -248,6 +251,34 @@ public sealed class ContentTests
     }
 
     [Fact]
+    public async Task ContentManager_SingleFlightsOneHundredRequestsPerAssetKind()
+    {
+        var provider = new MultiKindGatedProvider();
+        using var host = AibouHostBuilder.Create().AddContentSystem()
+            .AddContentProvider(_ => provider).Build();
+        host.Start();
+        var content = (ContentManager)host.Services.GetRequiredService<IContentManager>();
+
+        Task<AssetHandle<AibouModel>>[] models = Enumerable.Range(0, 100)
+            .Select(_ => content.LoadModelAsync("mem://shared.glb")).ToArray();
+        Task<AssetHandle<AibouMaterial>>[] materials = Enumerable.Range(0, 100)
+            .Select(_ => content.LoadMaterialAsync("mem://shared.mat.json")).ToArray();
+        Task<AssetHandle<AibouTexture>>[] textures = Enumerable.Range(0, 100)
+            .Select(_ => content.LoadTextureAsync("mem://shared.bmp")).ToArray();
+        provider.Release.TrySetResult();
+
+        AssetHandle<AibouModel>[] modelHandles = await Task.WhenAll(models);
+        AssetHandle<AibouMaterial>[] materialHandles = await Task.WhenAll(materials);
+        AssetHandle<AibouTexture>[] textureHandles = await Task.WhenAll(textures);
+        Assert.All(modelHandles, handle => Assert.Equal(modelHandles[0], handle));
+        Assert.All(materialHandles, handle => Assert.Equal(materialHandles[0], handle));
+        Assert.All(textureHandles, handle => Assert.Equal(textureHandles[0], handle));
+        Assert.Equal(3, provider.Reads);
+        Assert.Equal(300, content.LoadRequestCount);
+        Assert.Equal(297, content.SharedLoadCount);
+    }
+
+    [Fact]
     public async Task ContentManager_CancelledWaiterDoesNotPoisonSharedLoad()
     {
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -271,6 +302,91 @@ public sealed class ContentTests
     }
 
     [Fact]
+    public async Task ContentLoadPipeline_PrioritizesWorkBoundsQueueAndPublishesDiagnostics()
+    {
+        var provider = new GatedMemoryProvider();
+        using var host = AibouHostBuilder.Create()
+            .AddContentSystem(options => { options.MaxConcurrentLoads = 1; options.MaxQueuedLoads = 2; })
+            .AddContentProvider(_ => provider).Build();
+        host.Start();
+        var content = (ContentManager)host.Services.GetRequiredService<IContentManager>();
+        long loadMeasurements = 0;
+        using var meterListener = new MeterListener();
+        meterListener.InstrumentPublished = (instrument, listener) =>
+        {
+            if (instrument.Meter.Name == ContentDiagnostics.InstrumentationName)
+                listener.EnableMeasurementEvents(instrument);
+        };
+        meterListener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
+        {
+            if (instrument.Name == "aibou.content.load.requests") Interlocked.Add(ref loadMeasurements, measurement);
+        });
+        meterListener.Start();
+
+        int activities = 0;
+        using var activityListener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == ContentDiagnostics.InstrumentationName,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+            ActivityStopped = _ => Interlocked.Increment(ref activities)
+        };
+        ActivitySource.AddActivityListener(activityListener);
+
+        Task<AssetHandle<AibouModel>> active = content.LoadModelAsync("mem://active.glb");
+        await provider.FirstOpened.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Task<AssetHandle<AibouModel>> background = content.LoadModelAsync("mem://background.glb", ContentLoadPriority.Background);
+        Task<AssetHandle<AibouModel>> critical = content.LoadModelAsync("mem://critical.glb", ContentLoadPriority.Critical);
+        Assert.Equal(2, content.LoadQueueDepth);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => content.LoadModelAsync("mem://saturated.glb"));
+        Assert.Equal(1, content.LoadQueueSaturationCount);
+
+        provider.Release.TrySetResult();
+        await Task.WhenAll(active, background, critical);
+        Assert.Equal(
+            ["mem://active.glb", "mem://critical.glb", "mem://background.glb"],
+            provider.Opened.ToArray());
+        Assert.True(content.PendingUploadCount > 0);
+        Assert.True(content.PendingUploadBytes > 0);
+        while (content.TryDequeueUpload(out _)) { }
+        Assert.Equal(0, content.PendingUploadBytes);
+
+        AssetHandle<AibouModel> retried = await content.LoadModelAsync("mem://saturated.glb");
+        Assert.True(retried.IsValid);
+        await content.LoadModelAsync("mem://active.glb");
+        Assert.Equal(1, content.CacheHitCount);
+        Assert.Equal(6, content.LoadRequestCount);
+        Assert.True(Interlocked.Read(ref loadMeasurements) >= 6);
+        Assert.True(activities >= 4);
+    }
+
+    [Fact]
+    public async Task ContentManager_DisposeCancelsActiveAndQueuedLoads()
+    {
+        var provider = new GatedMemoryProvider();
+        var budgets = new Aibou.Core.Memory.MemoryBudgetTracker();
+        var content = new ContentManager(
+            new ContentSystemOptions { MaxConcurrentLoads = 1, MaxQueuedLoads = 1 },
+            budgets);
+        content.RegisterProvider(provider);
+        content.RegisterMesh(new AibouMesh { Vertices = [new(), new(), new()], Indices = [0, 1, 2] });
+        content.RegisterTexture(new AibouTexture { Width = 1, Height = 1, RgbaPixels = [1, 1, 1, 255] });
+        Assert.True(budgets.GetStats(Aibou.Core.Memory.MemoryDomain.AssetCache).CurrentBytes > 0);
+
+        Task<AssetHandle<AibouModel>> active = content.LoadModelAsync("mem://active.glb");
+        await provider.FirstOpened.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Task<AssetHandle<AibouModel>> queued = content.LoadModelAsync("mem://queued.glb");
+        Assert.Equal(1, content.LoadQueueDepth);
+
+        content.Dispose();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => active);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => queued);
+        Assert.Equal(0, content.LoadQueueDepth);
+        Assert.Equal(0, content.LoadedModelCount);
+        Assert.Equal(0, budgets.GetStats(Aibou.Core.Memory.MemoryDomain.AssetCache).CurrentBytes);
+    }
+
+    [Fact]
     public void ContentManager_BoundsUploadQueueAndReportsOverflow()
     {
         using var host = AibouHostBuilder.Create()
@@ -285,8 +401,74 @@ public sealed class ContentTests
         Assert.True(content.TryDequeueUpload(out var first));
         Assert.True(content.TryDequeueUpload(out var second));
         Assert.NotEqual(first.AssetId, second.AssetId);
+        Assert.True(content.ReportGpuResidency(first, 4096, isResident: true));
+        Assert.Equal(4096, content.GpuResidentBytes);
+        Assert.False(content.ReportGpuResidency(first with { Version = first.Version + 1 }, 4096, isResident: true));
+        Assert.True(content.ReportGpuResidency(first, 0, isResident: false));
+        Assert.Equal(0, content.GpuResidentBytes);
         Assert.Equal(0, content.PendingUploadCount);
         Assert.Equal(1, content.RecoveredUploadCount);
+    }
+
+    [Fact]
+    public void ContentResidency_ExplicitReferencesProtectEachAssetKindUntilReleased()
+    {
+        using var host = AibouHostBuilder.Create().AddContentSystem().Build();
+        host.Start();
+        var content = (ContentManager)host.Services.GetRequiredService<IContentManager>();
+        var mesh = content.RegisterMesh(new AibouMesh { Vertices = [new(), new(), new()], Indices = [0, 1, 2] });
+        var material = content.RegisterMaterial(new AibouMaterial());
+        var texture = content.RegisterTexture(new AibouTexture { Width = 1, Height = 1, RgbaPixels = [1, 2, 3, 4] });
+        var skeleton = content.RegisterSkeleton(new AibouSkeleton());
+        var animation = content.RegisterAnimationClip(new AibouAnimationClip());
+
+        Assert.True(content.Retain(mesh));
+        Assert.True(content.Retain(material));
+        Assert.True(content.Retain(texture));
+        Assert.True(content.Retain(skeleton));
+        Assert.True(content.Retain(animation));
+        Assert.Equal(0, content.EvictUnused(long.MaxValue));
+        Assert.True(content.TryGetMesh(mesh, out _));
+        Assert.True(content.TryGetMaterial(material, out _));
+        Assert.True(content.TryGetTexture(texture, out _));
+        Assert.True(content.TryGetSkeleton(skeleton, out _));
+        Assert.True(content.TryGetAnimationClip(animation, out _));
+
+        Assert.True(content.Release(mesh));
+        Assert.True(content.Release(material));
+        Assert.True(content.Release(texture));
+        Assert.True(content.Release(skeleton));
+        Assert.True(content.Release(animation));
+        Assert.True(content.EvictUnused(long.MaxValue) >= 5);
+        Assert.False(content.TryGetMesh(mesh, out _));
+        Assert.False(content.TryGetMaterial(material, out _));
+        Assert.False(content.TryGetTexture(texture, out _));
+        Assert.False(content.TryGetSkeleton(skeleton, out _));
+        Assert.False(content.TryGetAnimationClip(animation, out _));
+        Assert.False(content.Release(mesh));
+    }
+
+    [Fact]
+    public void ContentResidency_PinnedMaterialKeepsItsTextureRegardlessOfHotReloadSupport()
+    {
+        using var host = AibouHostBuilder.Create().AddContentSystem().Build();
+        host.Start();
+        var content = (ContentManager)host.Services.GetRequiredService<IContentManager>();
+        var texture = content.RegisterTexture(new AibouTexture { Width = 1, Height = 1, RgbaPixels = [4, 3, 2, 1] });
+        var materialAsset = new AibouMaterial();
+        materialAsset.SetTexture("albedo", texture);
+        var material = content.RegisterMaterial(materialAsset);
+
+        Assert.True(content.Retain(material));
+        content.EvictUnused(long.MaxValue);
+        Assert.True(content.TryGetTexture(texture, out _));
+        Assert.True(content.TryGetMaterial(material, out _));
+
+        Assert.True(content.Release(material));
+        content.EvictUnused(long.MaxValue);
+        content.EvictUnused(long.MaxValue);
+        Assert.False(content.TryGetMaterial(material, out _));
+        Assert.False(content.TryGetTexture(texture, out _));
     }
 
     [Theory]
@@ -635,5 +817,66 @@ public sealed class ContentTests
                 : glb ?? SampleAssetGenerator.GeneratePbrGltf2Glb();
             return new MemoryStream(bytes, writable: false);
         }
+
+    }
+
+    private sealed class GatedMemoryProvider : IContentProvider
+    {
+        public readonly TaskCompletionSource FirstOpened = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly TaskCompletionSource Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly ConcurrentQueue<string> Opened = new();
+        public string Name => "GatedMemory";
+        public bool CanHandle(string uri) => uri.StartsWith("mem://", StringComparison.OrdinalIgnoreCase);
+
+        public async Task<Stream> OpenReadAsync(string uri, CancellationToken cancellationToken = default)
+        {
+            Opened.Enqueue(uri);
+            FirstOpened.TrySetResult();
+            await Release.Task.WaitAsync(cancellationToken);
+            return new MemoryStream(SampleAssetGenerator.GeneratePbrGltf2Glb(), writable: false);
+        }
+    }
+
+    private sealed class MultiKindGatedProvider : IContentProvider
+    {
+        private readonly byte[] _model = SampleAssetGenerator.GeneratePbrGltf2Glb();
+        private readonly byte[] _material = Encoding.UTF8.GetBytes("""{"version":1,"template":"Aibou/Standard"}""");
+        private readonly byte[] _texture = CreateMinimalBmpRgba(1, 1, 32, 64, 128, 255);
+        private int _reads;
+        public readonly TaskCompletionSource Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public int Reads => Volatile.Read(ref _reads);
+        public string Name => "MultiKindGated";
+        public bool CanHandle(string uri) => uri.StartsWith("mem://", StringComparison.OrdinalIgnoreCase);
+
+        public async Task<Stream> OpenReadAsync(string uri, CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref _reads);
+            await Release.Task.WaitAsync(cancellationToken);
+            byte[] bytes = uri.EndsWith(".mat.json", StringComparison.OrdinalIgnoreCase) ? _material
+                : uri.EndsWith(".bmp", StringComparison.OrdinalIgnoreCase) ? _texture
+                : _model;
+            return new MemoryStream(bytes, writable: false);
+        }
+    }
+
+    private static byte[] CreateMinimalBmpRgba(int width, int height, byte r, byte g, byte b, byte a)
+    {
+        int pixelBytes = width * height * 4;
+        byte[] data = new byte[54 + pixelBytes];
+        data[0] = (byte)'B';
+        data[1] = (byte)'M';
+        BitConverter.TryWriteBytes(data.AsSpan(2, 4), data.Length);
+        BitConverter.TryWriteBytes(data.AsSpan(10, 4), 54);
+        BitConverter.TryWriteBytes(data.AsSpan(14, 4), 40);
+        BitConverter.TryWriteBytes(data.AsSpan(18, 4), width);
+        BitConverter.TryWriteBytes(data.AsSpan(22, 4), -height);
+        BitConverter.TryWriteBytes(data.AsSpan(26, 2), (short)1);
+        BitConverter.TryWriteBytes(data.AsSpan(28, 2), (short)32);
+        BitConverter.TryWriteBytes(data.AsSpan(34, 4), pixelBytes);
+        data[54] = b;
+        data[55] = g;
+        data[56] = r;
+        data[57] = a;
+        return data;
     }
 }
