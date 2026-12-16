@@ -75,7 +75,7 @@ public static class MixedE2EBenchmarkRunner
     {
         const uint width = 1280;
         const uint height = 720;
-        string seedSanPath = @"D:\gamedev\aibou\assets\Seed-san.vrm";
+        string seedSanPath = Core.BenchmarkAssetResolver.TryFindRepoAsset("Seed-san.vrm") ?? string.Empty;
 
         using var scheduler = new JobScheduler();
         var propPass = new GpuDrivenPropsOverlayPass(10_000, width, height);
@@ -173,7 +173,7 @@ public static class MixedE2EBenchmarkRunner
 
     private static async Task RunAtResolutionAsync(string label, uint width, uint height)
     {
-        string seedSanPath = @"D:\gamedev\aibou\assets\Seed-san.vrm";
+        string seedSanPath = Core.BenchmarkAssetResolver.TryFindRepoAsset("Seed-san.vrm") ?? string.Empty;
         using var scheduler = new JobScheduler();
         var profiler = new FrameProfiler(256);
         var propPass = new GpuDrivenPropsOverlayPass(10_000, width, height);

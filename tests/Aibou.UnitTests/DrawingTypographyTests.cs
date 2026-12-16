@@ -73,14 +73,15 @@ public sealed class DrawingTypographyTests
     [Fact]
     public void TrueTypeFaceLoadsAnInstalledSystemFontWhenAvailable()
     {
+        string fontsDir = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
         string? path = new[]
         {
-            @"C:\Windows\Fonts\segoeui.ttf",
-            @"C:\Windows\Fonts\arial.ttf",
+            string.IsNullOrEmpty(fontsDir) ? string.Empty : Path.Combine(fontsDir, "segoeui.ttf"),
+            string.IsNullOrEmpty(fontsDir) ? string.Empty : Path.Combine(fontsDir, "arial.ttf"),
             "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
             "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
             "/Library/Fonts/Arial.ttf"
-        }.FirstOrDefault(File.Exists);
+        }.FirstOrDefault(p => !string.IsNullOrEmpty(p) && File.Exists(p));
         if (path is null) return;
         using FileStream stream = File.OpenRead(path);
         using TrueTypeFontFace face = new(stream);

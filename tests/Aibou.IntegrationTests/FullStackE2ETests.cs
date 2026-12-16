@@ -72,8 +72,8 @@ public sealed class FullStackE2ETests
     [Fact]
     public async Task RealVrmSample_SeedSan_LoadsAndRendersEndToEndWhenPresent()
     {
-        string seedSanPath = @"D:\gamedev\aibou\assets\Seed-san.vrm";
-        if (!File.Exists(seedSanPath)) return;
+        string? seedSanPath = TryFindRepoAsset("Seed-san.vrm");
+        if (seedSanPath is null) return;
 
         using IAibouHost host = AibouHostBuilder.Create()
             .UseD3D12Rhi(o => { o.InitialWidth = 320; o.InitialHeight = 180; })
@@ -107,6 +107,16 @@ public sealed class FullStackE2ETests
         Assert.True(rhi.TryReadbackTexture2D(rhi.GetBackBufferTexture(), rgba, out uint w, out uint h));
         Assert.Equal(320u, w);
         Assert.Equal(180u, h);
+    }
+
+    private static string? TryFindRepoAsset(string fileName)
+    {
+        for (DirectoryInfo? dir = new(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            string candidate = Path.Combine(dir.FullName, "assets", fileName);
+            if (File.Exists(candidate)) return candidate;
+        }
+        return null;
     }
 
     private sealed class InMemoryAssetProvider : IContentProvider

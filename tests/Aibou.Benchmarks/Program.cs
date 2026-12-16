@@ -12,6 +12,11 @@ public static class Program
         string? tracePath = traceIndex >= 0 ? args[traceIndex + 1] : null;
         if (tracePath is not null && !args.Contains("--anime-crowd") && !args.Contains("--eve-fleet"))
             throw new ArgumentException("--trace is supported with --anime-crowd and --eve-fleet.");
+        if (args.Contains("--scene-suite") || args.Contains("--scene-window"))
+        {
+            SceneStressBenchmarkRunner.Run(args);
+            return;
+        }
         if (args.Contains("--vfx"))
         {
             VfxBenchmarkRunner.Run();

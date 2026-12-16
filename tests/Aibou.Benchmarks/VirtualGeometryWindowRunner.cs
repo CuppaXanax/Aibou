@@ -45,6 +45,7 @@ public static class VirtualGeometryWindowRunner
             .AddRenderPass(_ => vgPass)
             .Build();
 
+        using var passLifetime = vgPass;
         host.Start();
         var platform = host.Services.GetRequiredService<IPlatformSubsystem>();
         var rhi = host.Services.GetRequiredService<IRhiDevice>();
@@ -112,6 +113,5 @@ public static class VirtualGeometryWindowRunner
         }
 
         rhi.WaitIdle();
-        vgPass.Dispose();
     }
 }

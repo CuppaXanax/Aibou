@@ -76,7 +76,22 @@ dotnet run --project samples\Aibou.Samples.ReferenceApp -c Release -- --window -
 # Open the generated Chrome Trace JSON in https://ui.perfetto.dev.
 dotnet run --project tests\Aibou.Benchmarks -c Release -- --anime-crowd --trace crowd.json
 dotnet run --project tests\Aibou.Benchmarks -c Release -- --eve-fleet --trace fleet.json
+
+# D3D12 scene stress: all scenes, one scene with pass timings, or a live window.
+dotnet run --project tests\Aibou.Benchmarks -c Release -- --scene-suite
+dotnet run --project tests\Aibou.Benchmarks -c Release -- --scene-suite battle --passes
+dotnet run --project tests\Aibou.Benchmarks -c Release -- --scene-window street
 ```
+
+`--scene-suite [scene]` and `--scene-window <scene>` accept `skyline`, `battle`,
+`garden`, `street`, `candles`, `knights`, and `castle`. The offscreen suite uses
+1280×720, 35 warmup and 60 timed frames, and a fixed 1/60 s simulation step.
+FPS includes the final GPU wait; CPU excludes frame-fence wait. GPU times use
+delayed D3D12 timestamps (nearest-rank p99 is the maximum of 60). Draws are
+the renderer's mean per-frame counter including shadows, allocations cover
+the whole process, scene triangles count instances before frustum and face
+culling, and Local counts point and spot lights. Add `--capture-rgba` to save
+one `aibou-<scene>.rgba` readback per scene after timing, in the working directory.
 
 `--trace` records the 60 measured frames of the 25-character crowd or 50,000-ship
 fleet scenario. D3D12 pass timestamps arrive after its three-frame query latency;

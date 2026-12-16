@@ -49,7 +49,7 @@ public static class AnimeCrowdBenchmarkRunner
     {
         const uint width = 1280;
         const uint height = 720;
-        string seedSanPath = @"D:\gamedev\aibou\assets\Seed-san.vrm";
+        string seedSanPath = Core.BenchmarkAssetResolver.TryFindRepoAsset("Seed-san.vrm") ?? string.Empty;
         int maxInstances = System.Math.Max(8192, characterCount * 32);
         int maxDraws = System.Math.Max(16384, characterCount * 160);
 
@@ -165,7 +165,7 @@ public static class AnimeCrowdBenchmarkRunner
 
     private static async Task RunScenarioAsync(string label, int characterCount, uint width, uint height, string? tracePath = null)
     {
-        string seedSanPath = @"D:\gamedev\aibou\assets\Seed-san.vrm";
+        string seedSanPath = Core.BenchmarkAssetResolver.TryFindRepoAsset("Seed-san.vrm") ?? string.Empty;
         var profiler = new FrameProfiler();
 
         // Scale draw & scene capacities so we measure real throughput before hitting default soft caps.

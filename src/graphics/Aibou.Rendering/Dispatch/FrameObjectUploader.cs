@@ -193,6 +193,13 @@ internal sealed class FrameObjectUploader : IDisposable
                 shadowBuf,
                 LightingBuilder.LocalShadowStaging.AsSpan(0, LightingBuilder.ActiveLocalShadowCount));
         }
+
+        // LightingFrameBuilder resets these indices every frame; the two upload buffers rotate with the frame slot.
+        LightingBlock.ClusterBuffers = new UInt4(
+            lightBuf.IsValid && LightingBuilder.LocalLightCount > 0 ? _device.GetBindlessIndex(lightBuf).Index : uint.MaxValue,
+            _lightGridBuffer.IsValid ? _device.GetBindlessIndex(_lightGridBuffer).Index : uint.MaxValue,
+            _lightIndexListBuffer.IsValid ? _device.GetBindlessIndex(_lightIndexListBuffer).Index : uint.MaxValue,
+            shadowBuf.IsValid && LightingBuilder.ActiveLocalShadowCount > 0 ? _device.GetBindlessIndex(shadowBuf).Index : uint.MaxValue);
     }
 
     internal void UploadLightingConstants()

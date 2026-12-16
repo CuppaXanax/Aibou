@@ -142,9 +142,9 @@ public sealed class VirtualizedGeometryE2ETests
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
 
         // Test against real Seed-san.vrm if present, otherwise procedural glTF sphere
-        string vrmPath = @"D:\gamedev\aibou\assets\Seed-san.vrm";
+        string? vrmPath = TryFindRepoAsset("Seed-san.vrm");
         Aibou.Content.Assets.AibouMesh sourceMesh;
-        if (File.Exists(vrmPath))
+        if (vrmPath is not null)
         {
             var importer = new VrmAssetImporter();
             await using var fs = File.OpenRead(vrmPath);
@@ -204,5 +204,15 @@ public sealed class VirtualizedGeometryE2ETests
                 count++;
         }
         return count;
+    }
+
+    private static string? TryFindRepoAsset(string fileName)
+    {
+        for (DirectoryInfo? dir = new(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            string candidate = Path.Combine(dir.FullName, "assets", fileName);
+            if (File.Exists(candidate)) return candidate;
+        }
+        return null;
     }
 }

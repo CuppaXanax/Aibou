@@ -208,6 +208,7 @@ public static class VirtualGeometryBenchmarkRunner
             .UseFrameMiddleware(_ => new FrameProfilerMiddleware(profiler))
             .Build();
 
+        using var passLifetime = vgPass;
         host.Start();
         var rhi = host.Services.GetRequiredService<IRhiDevice>();
         var compiler = host.Services.GetRequiredService<IShaderCompiler>();
@@ -246,8 +247,6 @@ public static class VirtualGeometryBenchmarkRunner
         Console.WriteLine(
             $"{label,-29} | {dag.Clusters.Length,8:N0} | {cutClusters,8:N0} | {cutTris,9:N0} | " +
             $"{summary.AvgFrameMs,6:F2}ms | {gpuMs,5:F2}ms | {fps,7:F0} | {totalAllocBytes,7:N0} B | {visPixels,9:N0}");
-
-        vgPass.Dispose();
     }
 
     private static void RunVisualFidelityDiff(VirtualGeometryMesh dag, uint width, uint height, float camDist, float errorThresholdPx)

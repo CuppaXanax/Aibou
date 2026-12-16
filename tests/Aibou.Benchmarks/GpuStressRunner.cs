@@ -29,7 +29,7 @@ public static class GpuStressRunner
         await RunSyntheticPbrStressAsync("PBR x150 @ 1080p", 150, 1920, 1080);
         await RunSyntheticPbrStressAsync("PBR x150 @ 4K (2160p)", 150, 3840, 2160);
 
-        string seedSanPath = @"D:\gamedev\aibou\assets\Seed-san.vrm";
+        string seedSanPath = Core.BenchmarkAssetResolver.TryFindRepoAsset("Seed-san.vrm") ?? string.Empty;
         if (File.Exists(seedSanPath))
         {
             await RunVrmCrowdStressAsync("Seed-san x1  @ 720p  (21 prims)", seedSanPath, 1, 1280, 720);

@@ -44,7 +44,7 @@ public static class ClusteredLightsDemoRunner
     {
         const uint width = 1920;
         const uint height = 1080;
-        string seedSanPath = @"D:\gamedev\aibou\assets\Seed-san.vrm";
+        string seedSanPath = Core.BenchmarkAssetResolver.TryFindRepoAsset("Seed-san.vrm") ?? string.Empty;
         var profiler = new FrameProfiler();
 
         using var host = AibouHostBuilder.Create()
@@ -168,7 +168,7 @@ public static class ClusteredLightsDemoRunner
         const uint width = 1280;
         const uint height = 720;
         pointLightCount = System.Math.Clamp(pointLightCount, 16, RenderScene.MaxLocalLights - 4);
-        string seedSanPath = @"D:\gamedev\aibou\assets\Seed-san.vrm";
+        string seedSanPath = Core.BenchmarkAssetResolver.TryFindRepoAsset("Seed-san.vrm") ?? string.Empty;
 
         using var host = AibouHostBuilder.Create()
             .UseWindowsPlatform(o =>

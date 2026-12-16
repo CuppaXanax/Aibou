@@ -36,6 +36,7 @@ public sealed class ShowcaseRunner
             new VfxShowcaseScene(),
             new DrawingShowcaseScene(),
             new SlimeShowcaseScene(),
+            new StressShowcaseScene(),
         ];
         SelectScene(initialSceneIndex);
     }

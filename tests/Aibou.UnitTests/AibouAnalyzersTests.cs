@@ -213,4 +213,108 @@ public sealed class AibouAnalyzersTests
 
         Assert.Empty(diagnostics);
     }
+
+    [Fact]
+    public async Task HardcodedPathAnalyzer_FiresOnWindowsAndUnixAbsolutePaths()
+    {
+        const string source = """
+            namespace Aibou.Sample;
+
+            public static class Paths
+            {
+                public const string WinBackslash = @"D:\gamedev\aibou\assets\Seed-san.vrm";
+                public const string WinForward = "C:/Users/dev/project/file.bin";
+                public const string MacHome = "/Users/dev/assets/model.glb";
+                public const string LinuxHome = "/home/dev/assets/model.glb";
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await RunAnalyzerAsync(
+            new HardcodedPathAnalyzer(),
+            "Aibou.Sample",
+            source);
+
+        Assert.Equal(4, diagnostics.Length);
+        Assert.All(diagnostics, d => Assert.Equal(HardcodedPathAnalyzer.DiagnosticId, d.Id));
+    }
+
+    [Fact]
+    public async Task HardcodedPathAnalyzer_AllowsRelativePathsUrisAndRegexes()
+    {
+        const string source = """
+            namespace Aibou.Sample;
+
+            public static class SafeStrings
+            {
+                public const string Relative = "assets/Seed-san.vrm";
+                public const string Uri = "https://example.com/a/b";
+                public const string VirtualScheme = "mem://avatar.vrm";
+                public const string Regex = @"entries:\s*\[(?<body>.*?)\]";
+                public const string RegexDigits = @"binding:\d+";
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await RunAnalyzerAsync(
+            new HardcodedPathAnalyzer(),
+            "Aibou.Sample",
+            source);
+
+        Assert.Empty(diagnostics);
+    }
+
+    [Fact]
+    public void RepoSources_ContainNoHardcodedAbsoluteFilesystemPaths()
+    {
+        string root = FindRepoRoot();
+        string[] roots = ["src", "samples", "demos", "tests"];
+        var offenders = new List<string>();
+        foreach (string relRoot in roots)
+        {
+            string dir = Path.Combine(root, relRoot);
+            if (!Directory.Exists(dir)) continue;
+            foreach (string file in Directory.EnumerateFiles(dir, "*.cs", SearchOption.AllDirectories))
+            {
+                if (file.Contains("\\obj\\", StringComparison.OrdinalIgnoreCase)
+                    || file.Contains("/obj/", StringComparison.OrdinalIgnoreCase)
+                    || file.Contains("\\bin\\", StringComparison.OrdinalIgnoreCase)
+                    || file.Contains("/bin/", StringComparison.OrdinalIgnoreCase)
+                    || file.EndsWith("AibouAnalyzersTests.cs", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                SyntaxTree tree = CSharpSyntaxTree.ParseText(File.ReadAllText(file), path: file);
+                foreach (SyntaxToken token in tree.GetRoot().DescendantTokens(descendIntoTrivia: false))
+                {
+                    if (token.IsKind(SyntaxKind.StringLiteralToken)
+                        || token.IsKind(SyntaxKind.SingleLineRawStringLiteralToken)
+                        || token.IsKind(SyntaxKind.MultiLineRawStringLiteralToken)
+                        || token.IsKind(SyntaxKind.InterpolatedStringTextToken))
+                    {
+                        if (HardcodedPathAnalyzer.TryFindHardcodedPath(token.ValueText, out string matched))
+                        {
+                            int line = token.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+                            string relative = Path.GetRelativePath(root, file).Replace('\\', '/');
+                            offenders.Add($"{relative}({line}): {matched}");
+                        }
+                    }
+                }
+            }
+        }
+
+        Assert.True(offenders.Count == 0,
+            "Hardcoded absolute filesystem paths are banned (AIBOU005):" + Environment.NewLine + string.Join(Environment.NewLine, offenders));
+    }
+
+    private static string FindRepoRoot()
+    {
+        for (DirectoryInfo? dir = new(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "Aibou.slnx")))
+            {
+                return dir.FullName;
+            }
+        }
+        throw new InvalidOperationException("Could not locate Aibou.slnx.");
+    }
 }

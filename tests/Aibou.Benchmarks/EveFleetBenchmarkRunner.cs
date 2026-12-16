@@ -27,7 +27,7 @@ namespace Aibou.Benchmarks;
 /// </summary>
 public static class EveFleetBenchmarkRunner
 {
-    private const string DefaultFleetDirectory = @"D:\gamedev\aibou\assets\fleet";
+    private static string DefaultFleetDirectory => Core.BenchmarkAssetResolver.TryFindRepoAsset("fleet") ?? Path.Combine(AppContext.BaseDirectory, "assets", "fleet");
     private const string SyntheticShipUri = "fleet://ship.glb";
     private const int ClassCount = 4;
     private const int LodCount = 4;
