@@ -1,0 +1,10 @@
+#nullable enable
+Aibou.Cinematics.Timecode
+Aibou.Cinematics.Timecode.Timecode() -> void
+Aibou.Cinematics.Timecode.Timecode(long frameNumber, Aibou.Core.Time.FrameRate frameRate, bool dropFrame = false) -> void
+Aibou.Cinematics.Timecode.FrameNumber.get -> long
+Aibou.Cinematics.Timecode.FrameRate.get -> Aibou.Core.Time.FrameRate
+Aibou.Cinematics.Timecode.DropFrame.get -> bool
+static Aibou.Cinematics.Timecode.FromTicks(long ticks, Aibou.Core.Time.FrameRate tickRate, Aibou.Core.Time.FrameRate frameRate, bool dropFrame = false) -> Aibou.Cinematics.Timecode
+static Aibou.Cinematics.Timecode.Parse(string! text, Aibou.Core.Time.FrameRate frameRate) -> Aibou.Cinematics.Timecode
+override Aibou.Cinematics.Timecode.ToString() -> string!

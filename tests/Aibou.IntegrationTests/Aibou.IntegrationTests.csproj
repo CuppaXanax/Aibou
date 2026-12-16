@@ -29,6 +29,8 @@
     <ProjectReference Include="..\..\src\graphics\Aibou.Drawing.Software\Aibou.Drawing.Software.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Rendering\Aibou.Rendering.csproj" />
     <ProjectReference Include="..\..\src\animation\Aibou.Animation\Aibou.Animation.csproj" />
+    <ProjectReference Include="..\..\src\production\Aibou.Cinematics\Core\Aibou.Cinematics.Core.csproj" />
+    <ProjectReference Include="..\..\src\production\Aibou.Cinematics\Animation\Aibou.Cinematics.Animation.csproj" />
     <ProjectReference Include="..\..\src\world\Aibou.World\Aibou.World.csproj" />
     <ProjectReference Include="..\..\src\world\Aibou.World.Networking\Aibou.World.Networking.csproj" />
     <ProjectReference Include="..\..\src\world\Aibou.World.Rendering\Aibou.World.Rendering.csproj" />
