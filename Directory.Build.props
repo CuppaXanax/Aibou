@@ -9,6 +9,7 @@
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <IsAotCompatible>true</IsAotCompatible>
     <Deterministic>true</Deterministic>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <Version>0.1.0</Version>
     <Authors>Aibou Engine</Authors>
     <Description>Aibou: A Modern Managed Game Engine</Description>
