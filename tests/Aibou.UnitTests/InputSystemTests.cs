@@ -312,12 +312,16 @@ public sealed class InputSystemTests
         Assert.False(input.IsDown(fire));
         Assert.True(input.WasReleased(fire));
         Assert.False(player.MoveNext());
+        Assert.Equal(Vector2.Zero, player.MousePosition);
+        Assert.False(player.WasKeyReleased(KeyCode.F));
 
         recording.CaptureFrame(source);
         recording.CaptureFrame(source);
         Assert.False(player.MoveNext());
 
         player.Reset();
+        Assert.Equal(-1, player.CurrentFrameIndex);
+        Assert.False(player.IsKeyDown(KeyCode.F));
         Assert.True(player.MoveNext());
         Assert.True(player.IsKeyDown(KeyCode.F));
         Assert.True(player.MoveNext());

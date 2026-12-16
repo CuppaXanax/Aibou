@@ -17,6 +17,6 @@ public sealed class InputRecording
         _frames.Add(InputRecordingFrame.Capture(source));
     }
 
-    /// <summary>Creates a player that replays this recording from its first captured frame.</summary>
+    /// <summary>Creates a player for the frames captured so far. Later captures do not extend playback.</summary>
     public InputRecordingPlayer CreatePlayer() => new(_frames, _frames.Count);
 }

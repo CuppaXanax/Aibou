@@ -9,6 +9,7 @@ public sealed class InputRecordingPlayer : IInputState
     private readonly IReadOnlyList<InputRecordingFrame> _frames;
     private readonly int _frameCount;
     private int _frameIndex = -1;
+    private InputRecordingFrame _current;
 
     internal InputRecordingPlayer(IReadOnlyList<InputRecordingFrame> frames, int frameCount)
     {
@@ -25,37 +26,39 @@ public sealed class InputRecordingPlayer : IInputState
         if (_frameIndex + 1 >= _frameCount)
         {
             _frameIndex = _frameCount;
+            _current = default;
             return false;
         }
 
-        _frameIndex++;
+        _current = _frames[++_frameIndex];
         return true;
     }
 
     /// <summary>Resets playback to the position before the first frame.</summary>
-    public void Reset() => _frameIndex = -1;
+    public void Reset()
+    {
+        _frameIndex = -1;
+        _current = default;
+    }
 
     /// <inheritdoc />
-    public bool IsKeyDown(KeyCode key) => Current?.IsKeyDown(key) ?? false;
+    public bool IsKeyDown(KeyCode key) => _current.IsKeyDown(key);
     /// <inheritdoc />
-    public bool WasKeyPressed(KeyCode key) => Current?.WasKeyPressed(key) ?? false;
+    public bool WasKeyPressed(KeyCode key) => _current.WasKeyPressed(key);
     /// <inheritdoc />
-    public bool WasKeyReleased(KeyCode key) => Current?.WasKeyReleased(key) ?? false;
+    public bool WasKeyReleased(KeyCode key) => _current.WasKeyReleased(key);
     /// <inheritdoc />
-    public bool IsMouseButtonDown(MouseButton button) => Current?.IsMouseButtonDown(button) ?? false;
+    public bool IsMouseButtonDown(MouseButton button) => _current.IsMouseButtonDown(button);
     /// <inheritdoc />
-    public bool WasMouseButtonPressed(MouseButton button) => Current?.WasMouseButtonPressed(button) ?? false;
+    public bool WasMouseButtonPressed(MouseButton button) => _current.WasMouseButtonPressed(button);
     /// <inheritdoc />
-    public bool WasMouseButtonReleased(MouseButton button) => Current?.WasMouseButtonReleased(button) ?? false;
+    public bool WasMouseButtonReleased(MouseButton button) => _current.WasMouseButtonReleased(button);
     /// <inheritdoc />
-    public Vector2 MousePosition => Current?.MousePosition ?? Vector2.Zero;
+    public Vector2 MousePosition => _current.MousePosition;
     /// <inheritdoc />
-    public Vector2 MouseDelta => Current?.MouseDelta ?? Vector2.Zero;
+    public Vector2 MouseDelta => _current.MouseDelta;
     /// <inheritdoc />
-    public float ScrollWheelDelta => Current?.ScrollWheelDelta ?? 0f;
+    public float ScrollWheelDelta => _current.ScrollWheelDelta;
     /// <inheritdoc />
-    public GamepadState GetGamepad(int controllerIndex = 0) => Current?.GetGamepad(controllerIndex) ?? default;
-
-    private InputRecordingFrame? Current =>
-        (uint)_frameIndex < (uint)_frameCount ? _frames[_frameIndex] : null;
+    public GamepadState GetGamepad(int controllerIndex = 0) => _current.GetGamepad(controllerIndex);
 }
