@@ -23,5 +23,17 @@ public sealed class VectorPathElement(DrawingPath path, DrawingBrush fill, Vecto
     public string? Bone { get; init; }
     /// <summary>Parallax depth; zero is fixed to the camera and one follows camera motion.</summary>
     public float ParallaxDepth { get; init; }
-}
+    /// <summary>Optional path morph sampled at draw time.</summary>
+    public VectorPathMorph? Morph { get; init; }
 
+    /// <summary>Returns a copy with the source path trimmed at authoring time.</summary>
+    public VectorPathElement Trim(float start, float end, float offset = 0) =>
+        new(VectorPathTrim.Apply(Path, start, end, offset), Fill, Transform)
+        {
+            Stroke = Stroke,
+            StrokeStyle = StrokeStyle,
+            Name = Name,
+            Bone = Bone,
+            ParallaxDepth = ParallaxDepth
+        };
+}

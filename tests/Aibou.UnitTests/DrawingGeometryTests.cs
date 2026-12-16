@@ -265,6 +265,8 @@ public sealed class DrawingGeometryTests
         public int DrawCount { get; private set; }
         public int SaveCount { get; private set; }
         public int RestoreCount { get; private set; }
+        public int ClipRectCount { get; private set; }
+        public int ClipPathCount { get; private set; }
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
             if (targetMethod?.Name is "FillRect" or "FillPath")
@@ -280,6 +282,16 @@ public sealed class DrawingGeometryTests
             if (targetMethod?.Name == "Restore")
             {
                 RestoreCount++;
+            }
+
+            if (targetMethod?.Name == "ClipRect")
+            {
+                ClipRectCount++;
+            }
+
+            if (targetMethod?.Name == "ClipPath")
+            {
+                ClipPathCount++;
             }
 
             if (targetMethod?.Name == "get_Opacity")

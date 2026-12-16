@@ -26,8 +26,19 @@ public static class VectorSvgImporter
                 continue;
             }
 
+            if (reader.NamespaceURI.Length != 0 && reader.NamespaceURI != "http://www.w3.org/2000/svg")
+            {
+                throw new FormatException($"Unsupported SVG namespace '{reader.NamespaceURI}'.");
+            }
+
+            RejectUnsupportedStyling(reader);
             if (reader.LocalName == "svg")
             {
+                if (symbol is not null || reader.Depth != 0)
+                {
+                    throw new FormatException("SVG documents must contain exactly one root <svg> element.");
+                }
+
                 float width = ReadDimension(reader.GetAttribute("width"), 100);
                 float height = ReadDimension(reader.GetAttribute("height"), 100);
                 symbol = new VectorSymbol(symbolName, width, height);
@@ -42,7 +53,7 @@ public static class VectorSvgImporter
                 string? data = reader.GetAttribute("d");
                 if (string.IsNullOrWhiteSpace(data))
                 {
-                    continue;
+                    throw new FormatException("SVG <path> elements must provide non-empty path data.");
                 }
 
                 string? fill = reader.GetAttribute("fill");
@@ -61,9 +72,26 @@ public static class VectorSvgImporter
                     ParallaxDepth = depth
                 });
             }
+            else
+            {
+                throw new FormatException($"Unsupported SVG element <{reader.LocalName}>; only root <svg> and filled <path> elements are supported.");
+            }
         }
 
         return symbol ?? throw new FormatException("SVG document has no <svg> root.");
+    }
+
+    private static void RejectUnsupportedStyling(XmlReader reader)
+    {
+        if (reader.GetAttribute("transform") is not null)
+        {
+            throw new FormatException($"SVG transforms are unsupported on <{reader.LocalName}> elements.");
+        }
+
+        if (reader.GetAttribute("style") is not null)
+        {
+            throw new FormatException($"Inline SVG styles are unsupported on <{reader.LocalName}> elements.");
+        }
     }
 
     /// <summary>Parses supported SVG path commands into an immutable drawing path.</summary>

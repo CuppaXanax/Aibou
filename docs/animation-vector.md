@@ -68,9 +68,22 @@ multiplied by the supplied camera offset per element.
 elements, including `id` and `data-parallax` attributes. Supported path commands
 are absolute/relative `M`, `L`, `H`, `V`, `C`, `Q`, and `Z`; fills support
 `#RGB`, `#RRGGBB`, black, white, red, green, blue, and `none`. Unsupported path
-commands, colors, and malformed numbers fail explicitly. XML DTD and external
-entity resolution are disabled. This is intentionally not full SVG/CSS,
-gradients, masks, filters, images, or Lottie compatibility.
+commands, elements, transforms, inline styles, colors, and malformed numbers
+fail explicitly rather than being silently dropped. XML DTD and external entity
+resolution are disabled. `VectorLottieImporter.Import` supports shape layers
+with one static Bézier path, one solid fill, static scale/rotation/opacity, and
+keyframed position. It rejects unsupported layer/shape types and animated paths
+or non-position transforms. Neither importer implements full SVG/CSS, gradients,
+masks, filters, images, or full Lottie compatibility.
+
+Nested symbols can use a shared absolute child clock or synchronize their full
+child duration to the parent duration, with optional speed and time offset.
+Scripts dispatch on that derived child clock. Nested instances can clip children
+with a rectangle and/or path. `VectorInteractiveStateMachine` provides named,
+trigger-driven transitions between movie symbols. `VectorPathMorph` validates
+matching path topology; its `Sample` method creates an immutable path and
+allocates. `VectorPathTrim` offers authoring-time trim with optional seam wrap;
+stroke dash patterns remain available through `DrawingStrokeStyle`.
 
 ## Integration boundary
 

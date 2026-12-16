@@ -20,4 +20,3 @@ public sealed class VectorTextElement(DrawingGlyphRun glyphs, DrawingBrush paint
     /// <summary>Parallax depth; zero is fixed to the camera and one follows camera motion.</summary>
     public float ParallaxDepth { get; init; }
 }
-
