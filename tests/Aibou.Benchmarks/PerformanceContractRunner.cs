@@ -23,6 +23,7 @@ internal static class PerformanceContractRunner
         int samples = ReadPositiveOption(args, "--samples", DefaultSamples);
         int warmup = ReadPositiveOption(args, "--warmup", DefaultWarmup);
         string? reportPath = ReadPathOption(args, "--report");
+        using Process process = Process.GetCurrentProcess();
         var rows = new List<Measurement>(12);
         Console.WriteLine("=== Aibou Portable Performance Contracts (12 workloads) ===");
         Console.WriteLine($"Runtime .NET {Environment.Version}; {Environment.ProcessorCount} logical processors; " +
@@ -133,7 +134,7 @@ internal static class PerformanceContractRunner
         }
 
         long managedBeforeSoak = GC.GetTotalMemory(forceFullCollection: true);
-        long workingSetBeforeSoak = Environment.WorkingSet;
+        ResourceSample resourcesBeforeSoak = Capture(process);
         rows.Add(Measure("resources.create-dispose-soak", warmup, samples, () =>
         {
             for (int i = 0; i < 10; i++)
@@ -147,7 +148,7 @@ internal static class PerformanceContractRunner
         GC.WaitForPendingFinalizers();
         GC.Collect();
         long managedAfterSoak = GC.GetTotalMemory(forceFullCollection: true);
-        long workingSetAfterSoak = Environment.WorkingSet;
+        ResourceSample resourcesAfterSoak = Capture(process);
         long maxRetainedManagedBytes = ReadNonNegativeLong("AIBOU_PERF_MAX_RETAINED_MANAGED_BYTES", 32L * 1024 * 1024);
         long managedGrowth = Math.Max(0, managedAfterSoak - managedBeforeSoak);
         if (managedGrowth > maxRetainedManagedBytes)
@@ -155,7 +156,10 @@ internal static class PerformanceContractRunner
 
         PrintRows(rows);
         Console.WriteLine($"Resource soak retained managed growth: {managedGrowth:N0} B (budget {maxRetainedManagedBytes:N0} B); " +
-                          $"working set {workingSetBeforeSoak / 1024:N0} -> {workingSetAfterSoak / 1024:N0} KiB (informational).");
+                          $"private bytes {resourcesBeforeSoak.PrivateBytes:N0} -> {resourcesAfterSoak.PrivateBytes:N0} B, " +
+                          $"working set {resourcesBeforeSoak.WorkingSetBytes:N0} -> {resourcesAfterSoak.WorkingSetBytes:N0} B, " +
+                          $"handles {resourcesBeforeSoak.HandleCount} -> {resourcesAfterSoak.HandleCount}, " +
+                          $"threads {resourcesBeforeSoak.ThreadCount} -> {resourcesAfterSoak.ThreadCount} (informational).");
         if (sink == int.MinValue)
             Console.WriteLine(sink);
 
@@ -172,8 +176,8 @@ internal static class PerformanceContractRunner
                 Warmup = warmup,
                 Samples = samples,
                 ManagedGrowthBytes = managedGrowth,
-                WorkingSetBeforeBytes = workingSetBeforeSoak,
-                WorkingSetAfterBytes = workingSetAfterSoak,
+                ResourcesBeforeSoak = resourcesBeforeSoak,
+                ResourcesAfterSoak = resourcesAfterSoak,
                 Workloads = rows
             }, new JsonSerializerOptions { WriteIndented = true }));
             Console.WriteLine($"JSON report: {fullPath}");
@@ -186,19 +190,22 @@ internal static class PerformanceContractRunner
             operation();
 
         var elapsed = new double[samples];
-        long allocated = 0;
+        long threadAllocated = 0;
+        long processAllocated = 0;
         for (int i = 0; i < samples; i++)
         {
-            long beforeAllocation = GC.GetAllocatedBytesForCurrentThread();
+            long beforeThreadAllocation = GC.GetAllocatedBytesForCurrentThread();
+            long beforeProcessAllocation = GC.GetTotalAllocatedBytes(precise: true);
             long start = Stopwatch.GetTimestamp();
             operation();
             elapsed[i] = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
-            allocated += GC.GetAllocatedBytesForCurrentThread() - beforeAllocation;
+            threadAllocated += GC.GetAllocatedBytesForCurrentThread() - beforeThreadAllocation;
+            processAllocated += GC.GetTotalAllocatedBytes(precise: true) - beforeProcessAllocation;
         }
 
         Array.Sort(elapsed);
-        double meanAllocated = (double)allocated / samples;
-        var result = new Measurement(name, samples, meanAllocated, Percentile(elapsed, 0.50),
+        double meanAllocated = (double)threadAllocated / samples;
+        var result = new Measurement(name, samples, meanAllocated, (double)processAllocated / samples, Percentile(elapsed, 0.50),
             Percentile(elapsed, 0.95), Percentile(elapsed, 0.99), elapsed[^1], allocationLimit);
         if (allocationLimit is long limit && meanAllocated > limit)
             throw new InvalidOperationException($"{name} allocated {meanAllocated.ToString("F2", CultureInfo.InvariantCulture)} B/op; budget is {limit} B/op.");
@@ -222,15 +229,18 @@ internal static class PerformanceContractRunner
         }
 
         var elapsed = new double[samples];
-        long allocated = 0;
+        long threadAllocated = 0;
+        long processAllocated = 0;
         for (int i = 0; i < samples; i++)
         {
             long beforeAllocation;
+            long beforeProcessAllocation;
             long start;
             IAibouHost host;
             if (includeSetupInTiming)
             {
                 beforeAllocation = GC.GetAllocatedBytesForCurrentThread();
+                beforeProcessAllocation = GC.GetTotalAllocatedBytes(precise: true);
                 start = Stopwatch.GetTimestamp();
                 host = setup();
             }
@@ -238,6 +248,7 @@ internal static class PerformanceContractRunner
             {
                 host = setup();
                 beforeAllocation = GC.GetAllocatedBytesForCurrentThread();
+                beforeProcessAllocation = GC.GetTotalAllocatedBytes(precise: true);
                 start = Stopwatch.GetTimestamp();
             }
 
@@ -245,7 +256,8 @@ internal static class PerformanceContractRunner
             {
                 timedOperation(host);
                 elapsed[i] = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
-                allocated += GC.GetAllocatedBytesForCurrentThread() - beforeAllocation;
+                threadAllocated += GC.GetAllocatedBytesForCurrentThread() - beforeAllocation;
+                processAllocated += GC.GetTotalAllocatedBytes(precise: true) - beforeProcessAllocation;
             }
             finally
             {
@@ -254,7 +266,7 @@ internal static class PerformanceContractRunner
         }
 
         Array.Sort(elapsed);
-        return new Measurement(name, samples, (double)allocated / samples,
+        return new Measurement(name, samples, (double)threadAllocated / samples, (double)processAllocated / samples,
             Percentile(elapsed, 0.50), Percentile(elapsed, 0.95), Percentile(elapsed, 0.99),
             elapsed[^1], null);
     }
@@ -293,14 +305,15 @@ internal static class PerformanceContractRunner
     private static void PrintRows(IEnumerable<Measurement> rows)
     {
         Console.WriteLine();
-        Console.WriteLine("| Workload | Alloc B/op | p50 ms | p95 ms | p99 ms | max ms | Gate |");
-        Console.WriteLine("| --- | ---: | ---: | ---: | ---: | ---: | --- |");
+        Console.WriteLine("| Workload | Calling-thread B/op | Process-wide B/op | p50 ms | p95 ms | p99 ms | max ms | Gate |");
+        Console.WriteLine("| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |");
         foreach (Measurement row in rows)
         {
             string gate = row.AllocationLimit is long limit
-                ? $"{row.AllocatedBytesPerOperation.ToString("F2", CultureInfo.InvariantCulture)} <= {limit}"
+                ? $"{row.CallingThreadAllocatedBytesPerOperation.ToString("F2", CultureInfo.InvariantCulture)} <= {limit}"
                 : "reported";
-            Console.WriteLine($"| {row.Name} | {row.AllocatedBytesPerOperation.ToString("F2", CultureInfo.InvariantCulture)} | " +
+            Console.WriteLine($"| {row.Name} | {row.CallingThreadAllocatedBytesPerOperation.ToString("F2", CultureInfo.InvariantCulture)} | " +
+                              $"{row.ProcessAllocatedBytesPerOperation.ToString("F2", CultureInfo.InvariantCulture)} | " +
                               $"{row.P50Ms.ToString("F4", CultureInfo.InvariantCulture)} | " +
                               $"{row.P95Ms.ToString("F4", CultureInfo.InvariantCulture)} | " +
                               $"{row.P99Ms.ToString("F4", CultureInfo.InvariantCulture)} | " +
@@ -360,15 +373,40 @@ internal static class PerformanceContractRunner
     private static long ReadNonNegativeLong(string name, long fallback) =>
         long.TryParse(Environment.GetEnvironmentVariable(name), out long value) && value >= 0 ? value : fallback;
 
+    private static ResourceSample Capture(Process process)
+    {
+        process.Refresh();
+        return new ResourceSample(
+            DateTimeOffset.UtcNow,
+            GC.GetTotalAllocatedBytes(precise: false),
+            GC.GetTotalMemory(forceFullCollection: false),
+            GC.GetGCMemoryInfo().TotalCommittedBytes,
+            process.WorkingSet64,
+            process.PrivateMemorySize64,
+            process.HandleCount,
+            process.Threads.Count);
+    }
+
     private sealed record Measurement(
         string Name,
         int Samples,
-        double AllocatedBytesPerOperation,
+        double CallingThreadAllocatedBytesPerOperation,
+        double ProcessAllocatedBytesPerOperation,
         double P50Ms,
         double P95Ms,
         double P99Ms,
         double MaxMs,
         long? AllocationLimit);
+
+    private sealed record ResourceSample(
+        DateTimeOffset TimestampUtc,
+        long TotalAllocatedBytes,
+        long ManagedHeapBytes,
+        long GcCommittedBytes,
+        long WorkingSetBytes,
+        long PrivateBytes,
+        int HandleCount,
+        int ThreadCount);
 
     private struct Velocity
     {

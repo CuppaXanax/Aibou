@@ -53,24 +53,25 @@ Captured with the command above on Windows 11 ARM64,
 milliseconds per sample; counts/allocations are the executable assertions.
 This is a reproducibility reference, not a portable target:
 
-| Workload | Alloc B/op | p50 | p95 | p99 | worst |
-|---|---:|---:|---:|---:|---:|
-| math.scalar | 0 | 0.0132 | 0.0156 | 0.0168 | 0.0169 |
-| math.vector-transform | 0 | 0.0478 | 0.0669 | 0.1161 | 0.1190 |
-| memory.linear-arena | 0 | 0.0001 | 0.0001 | 0.0002 | 0.0002 |
-| memory.unmanaged-pool | 0 | 0.0001 | 0.0001 | 0.0001 | 0.0001 |
-| world.10k-entity-update | 0 | 0.0340 | 0.0715 | 0.1235 | 0.3420 |
-| host.bare-tick | 0 | 0.0002 | 0.0003 | 0.0003 | 0.0003 |
-| host.8-subsystem-tick | 0 | 0.0003 | 0.0004 | 0.0004 | 0.0004 |
-| host.startup | 7,224 | 0.0306 | 0.0353 | 0.0425 | 2.9024 |
-| host.teardown | 0 | 0.0285 | 0.0345 | 0.0410 | 0.2681 |
-| streaming.manifest-load-unload | 240,112 | 0.7313 | 0.9981 | 2.4519 | 3.5720 |
-| streaming.idle-128-cells | 0 | 0.0033 | 0.0047 | 0.0049 | 0.0067 |
-| resources.create-dispose-soak | 1,839,280 | 0.1502 | 0.3484 | 0.8836 | 1.4107 |
+| Workload | Calling-thread B/op | Process-wide B/op | p50 ms | p95 ms | p99 ms | worst ms |
+|---|---:|---:|---:|---:|---:|---:|
+| math.scalar | 0 | 0 | 0.0113 | 0.0132 | 0.0208 | 0.0314 |
+| math.vector-transform | 0 | 0 | 0.0304 | 0.0326 | 0.0370 | 0.0425 |
+| memory.linear-arena | 0 | 0 | 0.0000 | 0.0001 | 0.0001 | 0.0001 |
+| memory.unmanaged-pool | 0 | 0 | 0.0001 | 0.0001 | 0.0001 | 0.0002 |
+| world.10k-entity-update | 0 | 0 | 0.0172 | 0.0187 | 0.0199 | 0.0204 |
+| host.bare-tick | 0 | 0 | 0.0001 | 0.0002 | 0.0002 | 0.0002 |
+| host.8-subsystem-tick | 0 | 0 | 0.0002 | 0.0003 | 0.0003 | 0.0003 |
+| host.startup | 7,224 | 7,224 | 0.0221 | 0.0299 | 0.0408 | 0.1438 |
+| host.teardown | 0 | 0 | 0.0243 | 0.0623 | 0.0710 | 0.0925 |
+| streaming.manifest-load-unload | 240,100.8 | 240,110.4 | 0.5456 | 0.8565 | 1.1210 | 1.6693 |
+| streaming.idle-128-cells | 0 | 0 | 0.0028 | 0.0039 | 0.0041 | 0.0047 |
+| resources.create-dispose-soak | 1,839,280 | 1,839,280 | 0.0797 | 0.1351 | 0.4760 | 0.5456 |
 
-The 100-sample resource soak retained 144 managed bytes after full collections;
-working set grew from 54,068 to 61,476 KiB and remains informational. The
-host-startup worst sample (2.90 ms) and other timing outliers, especially
+The 100-sample resource soak retained 2,096 managed bytes after full
+collections. Private bytes changed from 29,655,040 to 37,249,024, working set
+from 59,883,520 to 67,596,288, and handles/threads stayed at 253/11; these OS
+measurements are informational. The latest run's timing outliers, especially
 short sub-microsecond operations, should not be read as stable regressions from
 one run.
 
@@ -114,6 +115,73 @@ separate from the headless CPU gate. On controlled hardware, archive raw output
 alongside machine/driver identity and compare p50/p95/p99/worst rather than
 turning one host's absolute frame time into a universal threshold.
 
+## Epic 12 actual-engine profiles
+
+The opt-in `--perf-epic12` command runs bounded, named engine scenarios. The
+portable `--perf-contracts` command remains unchanged. Graphics profiles use
+headless D3D12 and a generated in-memory asset, not a mock renderer; select WARP
+with `AIBOU_PERF_WARP=1` where a hardware adapter is unavailable. No elapsed
+time, private-byte, working-set, handle or thread-growth value is a pass/fail
+budget. The profiles fail only if their workload's required asset, transition,
+animation binding or sprite draw does not occur.
+
+| `--only` name | Actual path and fixed scope |
+|---|---|
+| `sprites` | D3D12 `SpriteRenderer2D` world system → `SpriteBatch` / render-graph pass; 512 sprites, generated PNG, cold/warm/reload through `ContentManager` |
+| `static3d` | Generated PBR GLB through `ContentManager` → 128 `RenderModelData` instances → standard 3D world-rendering and D3D12 passes; cold/warm/reload |
+| `vrm` | Generated VRM 1.0 humanoid through `VrmAssetImporter` → five bound animation instances → skinned standard renderer; cold/warm/reload |
+| `physics` | Existing Jolt runner: 1,000-crate tower, 65k-triangle terrain + 400 rocks, 30 ragdolls, and 15 soft-body cloths |
+| `networking` | Existing production networking runner: 16 bot clients over loopback UDP + AEAD, authoritative arena simulation |
+| `game` | Mixed 10k moving ECS entities + five animated VRMs + 128 static PBR props in the real host, animation, world-rendering and D3D12 paths; 320×180 |
+
+`cold` means the first content-cache miss within that newly built profile host,
+not a cold operating-system process or cold JIT. `warm` verifies repeated loads
+return the same cached handle. `reload` calls `ContentManager.ReloadFromBytesAsync`
+and commits reloads before rendered frames. Asset/frame stages report p50, p95,
+p99 and worst sample, without timing thresholds.
+
+Example designated-agent invocations:
+
+```powershell
+$env:AIBOU_PERF_WARP = '1'
+dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --perf-epic12 --only sprites,static3d,vrm --samples 30 --warmup 10 --report artifacts\epic12-rendering.json
+dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --perf-epic12 --only physics,networking --network-seconds 5 --report artifacts\epic12-simulation.json
+dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --perf-epic12 --only game --samples 30 --warmup 10 --report artifacts\epic12-game.json
+```
+
+Without `--only`, all six profiles run. `--network-seconds` controls the UDP
+soak; `--samples` and `--warmup` apply to asset-cache and frame stages.
+
+Every profile and measured stage reports calling-thread managed bytes and
+process-wide managed bytes (`GC.GetTotalAllocatedBytes(precise: true)`)
+separately. Before/after samples include managed heap, GC committed bytes,
+process private bytes, working set, OS handles and thread count. Private bytes
+and working set are OS-level growth proxies that include more than native
+allocations; the runtime does not expose a portable exact native-allocation
+counter. A post-run full-GC pair helps distinguish retained managed heap from
+process-resident growth. These are point samples, not peak tracking.
+
+### Initial local actual-engine evidence
+
+Captured on Windows 11 ARM64 / .NET 11.0.1 with D3D12 WARP.
+Graphics profiles used three samples and one warmup, except `game` (five and
+two). Physics and networking ran as separate profiles; the network run used a
+2-second soak. Measurements are illustrative and machine/driver specific:
+
+| Profile | Total elapsed ms | Process managed B | Private Δ B | Working-set Δ B | Handles Δ | Threads Δ |
+|---|---:|---:|---:|---:|---:|---:|
+| sprites.2d-system+batch+rhi | 3,562 | 1,493,072 | 27,201,536 | 36,974,592 | +87 | +4 |
+| static3d.pbr-glb+world-rendering | 2,632 | 33,449,328 | 172,584,960 | 98,209,792 | +91 | +7 |
+| vrm.import+animation+skinned-render | 1,563 | 363,105,416 | 527,659,008 | 447,733,760 | +90 | +12 |
+| physics.jolt-four-scenarios | 5,044 | 6,475,216 | 9,756,672 | 18,919,424 | +58 | 0 |
+| networking.udp-aead-16-client-arena | 3,247 | 27,766,824 | 40,337,408 | 34,201,600 | +56 | 0 |
+| game.mixed-10k-movement+5-vrm+128-static-pbr | 2,125 | 379,779,976 | 531,300,352 | 457,773,056 | +90 | +12 |
+
+WARP private-memory growth is expected for this graphics backend and is not a
+budget. In the 5-sample representative-game run, frame p50 was 108.27 ms and
+p99 273.76 ms; reload, shader upload and adapter behavior are included only in
+the specifically named setup/reload stages, not those steady frame samples.
+
 ## Baseline scope: startup, steady state, streaming and teardown
 
 The portable profile measures:
@@ -127,8 +195,9 @@ The portable profile measures:
   loaded and returns to `Unloaded`; the idle scan separately checks the
   no-transition allocation path.
 * A repeated world/arena create-dispose soak, post-GC retained managed bytes,
-  and process working set before/after. Native allocations and OS handles are
-  not currently enumerated, and working set remains informational.
+  and process private bytes, working set, handles and threads before/after.
+  These OS snapshots remain informational; no exact native-only allocation
+  counter is available.
 
 These are reproducible baseline workload timings, not cold process launch,
 asset-import, GPU-residency, shader compilation, duplicate-import, full
