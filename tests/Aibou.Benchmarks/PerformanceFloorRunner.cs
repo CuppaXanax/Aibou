@@ -3,6 +3,7 @@ using System.Numerics;
 using Aibou.Core.Diagnostics;
 using Aibou.Core.Hosting;
 using Aibou.Core.Memory;
+using Aibou.Core.Time;
 using Aibou.World;
 
 namespace Aibou.Benchmarks;
@@ -16,6 +17,12 @@ internal static class PerformanceFloorRunner
         Console.WriteLine("=== Aibou Engine Performance Floors ===");
         Console.WriteLine($"Budget: allocations <= {budget.MaxMeasuredAllocations:N0} B; " +
                           $"arena {budget.MaxArenaMs:F0} ms; pool {budget.MaxPoolMs:F0} ms; world {budget.MaxWorldMs:F0} ms");
+
+        FrameRate picture = new(30000, 1001);
+        FrameRate audio = new(48000);
+        long frame = -120;
+        Measure("FrameToSample", 100_000, double.PositiveInfinity,
+            () => picture.ConvertFloor(frame++, audio), budget.MaxMeasuredAllocations);
 
         using (var arena = new LinearArena(1024 * 1024))
         {

@@ -78,6 +78,7 @@
   <Folder Name="/samples/">
     <Project Path="samples/Aibou.Samples.GameApplication/Aibou.Samples.GameApplication.csproj" />
     <Project Path="samples/Aibou.Samples.Hosting/Aibou.Samples.Hosting.csproj" />
+    <Project Path="samples/Aibou.Samples.Production/Aibou.Samples.Production.csproj" />
     <Project Path="samples/Aibou.Samples.Shared/Aibou.Samples.Shared.csproj" />
     <Project Path="samples/Aibou.Samples.ReferenceApp/Aibou.Samples.ReferenceApp.csproj" />
   </Folder>

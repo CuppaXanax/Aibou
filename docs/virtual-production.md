@@ -59,7 +59,8 @@ optional application bridges -> above + Rigging / Rendering / World / Levels / V
    and parallax paths on desktop/browser/texture; two performers recorded live,
    replayed offline on another set and recut without capture hardware.
 4. Author, preview, edit and export an original Sweet Roll Academy opening via
-   C# and CLI with supplied Moira asset. No editor or external DCC required.
+   C# and CLI using Seed-san for development. Reserve Moira for independent
+   Wave 5 validation. No editor or external DCC required.
 
 For each stage require Release warnings-as-errors, API diff, analyzer and
 layering gates, unit and cross-assembly tests, repeated independent host disposal,
@@ -68,3 +69,19 @@ observed output and public docs. Preserve RenderingCompositionTests (<1 MiB,
 zero 3D requests and warmed allocation floor). Exercise saturation, cancellation,
 failed publication and delayed GPU fences. Record hardware, copy cost, codec
 license, unsupported passes and browser results separately; unrun is not pass.
+
+## Headless avatar probe
+
+On Windows 10+ with the local development asset, from the repository root:
+
+```powershell
+dotnet run -c Release --project samples\Aibou.Samples.Production -- assets\Seed-san.vrm artifacts\vp-preview
+```
+
+This sample selects the software D3D12 adapter and standard 3D recipe explicitly.
+It writes `rest.png`, `turn.png` and `blink.png` at 480x270, rejects blank or
+unchanged poses, then compares the restored pose byte for byte. The backpack
+joint is sample pose data. A head and two blink bindings in the first eight
+GPU morph slots are required. One synchronous RGBA8 readback transfers
+518,400 payload bytes per pose, excluding row padding and driver staging.
+No window or screen capture is involved. This is not a browser rendering test.

@@ -310,8 +310,16 @@ public sealed class AibouAnalyzersTests
         Assert.DoesNotContain(diagnostics, diagnostic => diagnostic.Id == "AIBOU006");
     }
 
-    [Fact]
-    public async Task SemanticAuditAnalyzer_EnforcesDeterministicAndAllocationFreeContracts()
+    [Theory]
+    [InlineData("Aibou.World")]
+    [InlineData("Aibou.Cinematics")]
+    [InlineData("Aibou.Cinematics.Movie")]
+    [InlineData("Aibou.Media")]
+    [InlineData("Aibou.Plugin.FFmpeg")]
+    [InlineData("Aibou.Compositing")]
+    [InlineData("Aibou.Animation.Vector")]
+    [InlineData("Aibou.Animation.MotionCapture")]
+    public async Task SemanticAuditAnalyzer_EnforcesDeterministicAndAllocationFreeContracts(string assemblyName)
     {
         const string source = """
             namespace Aibou.Core.Diagnostics
@@ -337,7 +345,7 @@ public sealed class AibouAnalyzersTests
 
         ImmutableArray<Diagnostic> diagnostics = await RunAnalyzerAsync(
             new SemanticAuditAnalyzer(),
-            "Aibou.World",
+            assemblyName,
             source);
 
         Assert.Contains(diagnostics, d => d.Id == "AIBOU011");

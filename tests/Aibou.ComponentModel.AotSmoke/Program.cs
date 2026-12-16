@@ -1,5 +1,6 @@
 using Aibou.ComponentModel;
 using Aibou.ComponentModel.Generated;
+using Aibou.Core.Time;
 using Aibou.Networking;
 using Aibou.World.Networking;
 
@@ -23,6 +24,11 @@ public static class Program
 {
     public static int Main()
     {
+        if (new FrameRate(30000, 1001).ConvertFloor(-1, new FrameRate(48000)) != -1602)
+        {
+            return 9;
+        }
+
         if (!GeneratedComponentMetadataRegistry.TryGet<AotCodecProbe>(out var descriptor) ||
             descriptor?.Codec is not { } codec)
         {
