@@ -299,14 +299,14 @@ internal sealed class GpuResourceUploader : IDisposable
             var uploaded = new GpuTextureRecord(gpuTex, currentVersion, textureResidentBytes);
             _textureCache[cacheKey] = uploaded;
             AddResident(textureResidentBytes);
-            long versionBytes = 0;
+            // A reload replaces variants lazily. Older variants still occupy GPU memory.
+            long assetBytes = 0;
             for (int variant = 0; variant < 4; variant++)
             {
-                if (_textureCache.TryGetValue((texHandle.Id, (variant & 1) != 0, (variant & 2) != 0), out var record)
-                    && record.Version == currentVersion)
-                    versionBytes += record.ResidentBytes;
+                if (_textureCache.TryGetValue((texHandle.Id, (variant & 1) != 0, (variant & 2) != 0), out var record))
+                    assetBytes += record.ResidentBytes;
             }
-            _content.ReportGpuResidency(new GpuUploadTicket(texHandle.Id, AssetKind.Texture, currentVersion), versionBytes, true);
+            _content.ReportGpuResidency(new GpuUploadTicket(texHandle.Id, AssetKind.Texture, currentVersion), assetBytes, true);
             if (hasExisting)
             {
                 Exception? releaseFailure = TryReleaseTexture(cached.Handle, cached.ResidentBytes, alreadyCounted: true);

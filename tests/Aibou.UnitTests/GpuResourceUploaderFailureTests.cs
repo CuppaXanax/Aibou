@@ -43,6 +43,30 @@ public sealed class GpuResourceUploaderFailureTests
     }
 
     [Fact]
+    public void ReloadCountsOlderTextureVariantsUntilTheyAreReplaced()
+    {
+        using var device = CreateDevice(new FailingBridge());
+        var content = new MutableContentManager
+        {
+            TextureVersion = 1,
+            Texture = new AibouTexture { Width = 2, Height = 2, RgbaPixels = new byte[16] }
+        };
+        using var uploader = new GpuResourceUploader(device, content);
+        uploader.Initialize();
+        var handle = new AssetHandle<AibouTexture>(7);
+        uploader.EnsureTextureUploaded(handle, generateMips: false);
+        uploader.EnsureTextureUploaded(handle, generateMips: true);
+        Assert.Equal(36, content.GpuResidentBytes);
+
+        content.TextureVersion++;
+        content.Texture = new AibouTexture { Width = 4, Height = 4, RgbaPixels = new byte[64] };
+        uploader.EnsureTextureUploaded(handle, generateMips: false);
+        Assert.Equal(64 + 20, content.GpuResidentBytes);
+        uploader.EnsureTextureUploaded(handle, generateMips: true);
+        Assert.Equal(64 + 84, content.GpuResidentBytes);
+    }
+
+    [Fact]
     public void FailedOldTextureReleasePublishesNewHandleAndDoesNotDoubleDecrementResidency()
     {
         var bridge = new FailingBridge();
@@ -129,7 +153,7 @@ public sealed class GpuResourceUploaderFailureTests
         public int PendingUploadCount => 0;
         public long DroppedUploadCount => 0;
         public long RecoveredUploadCount => 0;
-        public long GpuResidentBytes => 0;
+        public long GpuResidentBytes { get; private set; }
         public long PendingUploadBytes => 0;
         public int LoadQueueDepth => 0;
         public TimeSpan TotalLoadQueueWait => default;
@@ -141,7 +165,11 @@ public sealed class GpuResourceUploaderFailureTests
         public long CacheBudgetRejectionCount => 0;
         public bool Retain<T>(AssetHandle<T> handle) => throw new NotSupportedException();
         public bool Release<T>(AssetHandle<T> handle) => throw new NotSupportedException();
-        public bool ReportGpuResidency(GpuUploadTicket ticket, long byteCount, bool isResident) => true;
+        public bool ReportGpuResidency(GpuUploadTicket ticket, long byteCount, bool isResident)
+        {
+            GpuResidentBytes = isResident ? byteCount : 0;
+            return true;
+        }
         public Task<AssetHandle<AibouModel>> LoadModelAsync(string uri, ContentLoadPriority priority, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<AssetHandle<AibouTexture>> LoadTextureAsync(string uri, ContentLoadPriority priority, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<AssetHandle<AibouMaterial>> LoadMaterialAsync(string uri, ContentLoadPriority priority, CancellationToken cancellationToken = default) => throw new NotSupportedException();
