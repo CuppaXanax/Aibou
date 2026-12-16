@@ -48,7 +48,12 @@ jobs:
         run: |
           $files = @(git diff --name-only --diff-filter=ACMR "$env:BASE...HEAD" -- '*.cs')
           if ($LASTEXITCODE) { throw 'Cannot compute changed files' }
-          if ($files.Count) { dotnet format whitespace Aibou.slnx --no-restore --verify-no-changes --include @files }
+          # Include templates and demos outside the solution without exceeding Windows command-line limits.
+          for ($i = 0; $i -lt $files.Count; $i += 180) {
+            $batch = $files[$i..([Math]::Min($i + 179, $files.Count - 1))]
+            dotnet format whitespace . --folder --verify-no-changes --include @batch
+            if ($LASTEXITCODE) { throw 'Run dotnet format whitespace on the changed C# files' }
+          }
       - run: dotnet test Aibou.slnx -c Release --no-build --blame-hang-timeout 3m --logger trx
       - name: Repeat resource, streaming, replay and loopback scenarios
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
