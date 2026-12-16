@@ -1,4 +1,24 @@
 #nullable enable
+Aibou.GameTest.GameScenario
+static Aibou.GameTest.GameScenario.Create(string! name) -> Aibou.GameTest.GameScenario!
+Aibou.GameTest.GameScenario.Given(string! description, System.Action<Aibou.GameTest.GameTestContext!>! action) -> Aibou.GameTest.GameScenario!
+Aibou.GameTest.GameScenario.Name.get -> string!
+Aibou.GameTest.GameScenario.Run(Aibou.GameTest.GameTestContext! context) -> Aibou.GameTest.GameTestResult!
+Aibou.GameTest.GameScenario.Steps.get -> System.Collections.Generic.IReadOnlyList<Aibou.GameTest.GameScenarioStep!>!
+Aibou.GameTest.GameScenario.Then(string! description, System.Action<Aibou.GameTest.GameTestContext!>! action) -> Aibou.GameTest.GameScenario!
+Aibou.GameTest.GameScenario.When(string! description, System.Action<Aibou.GameTest.GameTestContext!>! action) -> Aibou.GameTest.GameScenario!
+Aibou.GameTest.GameScenarioStep
+Aibou.GameTest.GameScenarioStep.Action.get -> System.Action<Aibou.GameTest.GameTestContext!>!
+Aibou.GameTest.GameScenarioStep.Action.init -> void
+Aibou.GameTest.GameScenarioStep.Description.get -> string!
+Aibou.GameTest.GameScenarioStep.Description.init -> void
+Aibou.GameTest.GameScenarioStep.GameScenarioStep(Aibou.GameTest.GameScenarioStepKind Kind, string! Description, System.Action<Aibou.GameTest.GameTestContext!>! Action) -> void
+Aibou.GameTest.GameScenarioStep.Kind.get -> Aibou.GameTest.GameScenarioStepKind
+Aibou.GameTest.GameScenarioStep.Kind.init -> void
+Aibou.GameTest.GameScenarioStepKind
+Aibou.GameTest.GameScenarioStepKind.Given = 0 -> Aibou.GameTest.GameScenarioStepKind
+Aibou.GameTest.GameScenarioStepKind.Then = 2 -> Aibou.GameTest.GameScenarioStepKind
+Aibou.GameTest.GameScenarioStepKind.When = 1 -> Aibou.GameTest.GameScenarioStepKind
 Aibou.GameTest.GameTestAttribute
 Aibou.GameTest.GameTestAttribute.Clients.get -> int
 Aibou.GameTest.GameTestAttribute.Clients.set -> void
@@ -13,6 +33,12 @@ Aibou.GameTest.GameTestAttribute.Seed.get -> int
 Aibou.GameTest.GameTestAttribute.Seed.set -> void
 Aibou.GameTest.GameTestAttribute.TimeoutTicks.get -> int
 Aibou.GameTest.GameTestAttribute.TimeoutTicks.set -> void
+Aibou.GameTest.GameTestRunMode
+Aibou.GameTest.GameTestRunMode.Headless = 0 -> Aibou.GameTest.GameTestRunMode
+Aibou.GameTest.GameTestRunMode.Offscreen = 1 -> Aibou.GameTest.GameTestRunMode
+Aibou.GameTest.GameTestRunMode.Windowed = 2 -> Aibou.GameTest.GameTestRunMode
+Aibou.GameTest.IGameTestHostFactory
+Aibou.GameTest.IGameTestHostFactory.CreateHost(Aibou.GameTest.GameTestRunMode mode, uint width = 1280, uint height = 720, System.Action<Aibou.Core.Hosting.AibouHostBuilder!>? configure = null) -> Aibou.Core.Hosting.IAibouHost!
 Aibou.GameTest.GameTestContext
 Aibou.GameTest.GameTestContext.AdvanceSeconds(float seconds) -> void
 Aibou.GameTest.GameTestContext.AdvanceTicks(int count) -> void

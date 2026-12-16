@@ -1,0 +1,24 @@
+#nullable enable
+Aibou.GameTest.Rendering.GameTestFilmstripRecorder
+Aibou.GameTest.Rendering.GameTestFilmstripRecorder.Capacity.get -> int
+Aibou.GameTest.Rendering.GameTestFilmstripRecorder.Clear() -> void
+Aibou.GameTest.Rendering.GameTestFilmstripRecorder.FrameCount.get -> int
+Aibou.GameTest.Rendering.GameTestFilmstripRecorder.GameTestFilmstripRecorder(int maxFrames = 6) -> void
+Aibou.GameTest.Rendering.GameTestFilmstripRecorder.RecordBackBuffer(Aibou.Rhi.IRhiDevice! device) -> bool
+Aibou.GameTest.Rendering.GameTestFilmstripRecorder.RecordFrame(Aibou.GameTest.Rendering.GameTestFrameCapture! frame) -> void
+Aibou.GameTest.Rendering.GameTestFilmstripRecorder.TrySaveFilmstripPng(string! outputPath, bool forceOpaqueAlpha = true) -> bool
+Aibou.GameTest.Rendering.GameTestFrameCapture
+Aibou.GameTest.Rendering.GameTestFrameCapture.CountDistinctRgbColors(int stridePixels = 1) -> int
+Aibou.GameTest.Rendering.GameTestFrameCapture.GameTestFrameCapture(uint width, uint height, System.ReadOnlySpan<byte> rgbaPixels) -> void
+Aibou.GameTest.Rendering.GameTestFrameCapture.Height.get -> uint
+Aibou.GameTest.Rendering.GameTestFrameCapture.MeanRgbDifference(Aibou.GameTest.Rendering.GameTestFrameCapture! other) -> float
+Aibou.GameTest.Rendering.GameTestFrameCapture.RgbaPixels.get -> System.ReadOnlySpan<byte>
+Aibou.GameTest.Rendering.GameTestFrameCapture.SavePng(string! outputPath, bool forceOpaqueAlpha = true) -> void
+Aibou.GameTest.Rendering.GameTestFrameCapture.Width.get -> uint
+Aibou.GameTest.Rendering.GameTestFrameCapture.WritePng(System.IO.Stream! stream, bool forceOpaqueAlpha = true) -> void
+Aibou.GameTest.Rendering.GameTestVisualCapture
+static Aibou.GameTest.Rendering.GameTestVisualCapture.AssertFrameNotBlank(Aibou.GameTest.Rendering.GameTestFrameCapture! capture, int minDistinctColors = 8, string? label = null) -> void
+static Aibou.GameTest.Rendering.GameTestVisualCapture.AssertVisualChange(Aibou.GameTest.Rendering.GameTestFrameCapture! before, Aibou.GameTest.Rendering.GameTestFrameCapture! after, float minMeanRgbDiff = 1, string? label = null) -> void
+static Aibou.GameTest.Rendering.GameTestVisualCapture.TryCaptureBackBuffer(Aibou.Rhi.IRhiDevice! device, out Aibou.GameTest.Rendering.GameTestFrameCapture? capture) -> bool
+static Aibou.GameTest.Rendering.GameTestVisualCapture.TryCapturePng(Aibou.Rhi.IRhiDevice! device, string! outputPath, bool forceOpaqueAlpha = true) -> bool
+static Aibou.GameTest.Rendering.GameTestVisualCapture.TryCaptureTexture(Aibou.Rhi.IRhiDevice! device, Aibou.Rhi.RhiTextureHandle texture, out Aibou.GameTest.Rendering.GameTestFrameCapture? capture) -> bool

@@ -76,6 +76,7 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.UI"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.Input", "Aibou.Platform", "Aibou.Surfaces", "R3"],
         ["Aibou.Development"] = ["Aibou.Content", "Aibou.Core"],
         ["Aibou.GameTest"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.Input", "Aibou.Platform"],
+        ["Aibou.GameTest.Rendering"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.GameTest", "Aibou.Rendering", "Aibou.Rhi"],
         ["Aibou.GameTest.World"] = ["Aibou.Abstractions", "Aibou.Content", "Aibou.Core", "Aibou.GameTest", "Aibou.Input", "Aibou.Levels", "Aibou.Networking", "Aibou.Platform", "Aibou.World", "Aibou.World.Networking"],
     };
 
