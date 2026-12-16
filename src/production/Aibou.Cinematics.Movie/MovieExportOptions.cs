@@ -15,10 +15,20 @@ public sealed record MovieExportOptions
     public required int Height { get; init; }
     /// <summary>Exact frames per second.</summary>
     public required Aibou.Core.Time.FrameRate FrameRate { get; init; }
+    /// <summary>Absolute first frame index; output spans [StartFrame, StartFrame + FrameCount).</summary>
+    public long StartFrame { get; init; }
     /// <summary>Number of output frames.</summary>
     public required long FrameCount { get; init; }
+    /// <summary>Sequential frames evaluated before StartFrame to establish evaluator history, without writing outputs.</summary>
+    public int WarmupFrames { get; init; }
     /// <summary>Temporal samples averaged into each output pixel; must be positive.</summary>
     public int Supersampling { get; init; } = 1;
+    /// <summary>Independent deterministic spatial samples per temporal sample; must be positive.</summary>
+    public int SpatialSamples { get; init; } = 1;
+    /// <summary>Shutter duration as a fraction of a frame, in [0, 1].</summary>
+    public double ShutterFraction { get; init; } = 1;
+    /// <summary>Shutter opening offset from each frame start, measured in frames.</summary>
+    public double ShutterOffset { get; init; }
     /// <summary>PCM WAV sample rate.</summary>
     public int AudioSampleRate { get; init; } = 48000;
     /// <summary>Maximum frames supplied to one AudioMixer.MixFrame call.</summary>

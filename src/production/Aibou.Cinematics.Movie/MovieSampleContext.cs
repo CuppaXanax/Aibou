@@ -6,6 +6,11 @@ public readonly record struct MovieSampleContext(
     Aibou.Core.Time.FrameRate FrameRate,
     int SubframeIndex,
     int SubframeCount,
+    int SpatialSampleIndex,
+    int SpatialSampleCount,
+    float SpatialOffsetX,
+    float SpatialOffsetY,
     double TimeSeconds,
     bool IsCut,
+    bool IsWarmup,
     bool ResetHistory);

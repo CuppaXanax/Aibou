@@ -43,6 +43,10 @@ internal static class MovieImageWriter
         header[11] = 0;
         header[12] = 0;
         WriteChunk(destination, "IHDR"u8, header);
+        WriteChunk(destination, "sRGB"u8, new byte[] { 0 });
+        Span<byte> gamma = stackalloc byte[4];
+        BinaryPrimitives.WriteInt32BigEndian(gamma, 45455);
+        WriteChunk(destination, "gAMA"u8, gamma);
         WriteChunk(destination, "IDAT"u8, compressed.GetBuffer().AsSpan(0, checked((int)compressed.Length)));
         WriteChunk(destination, "IEND"u8, ReadOnlySpan<byte>.Empty);
     }

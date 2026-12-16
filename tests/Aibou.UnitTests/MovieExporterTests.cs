@@ -1,4 +1,7 @@
 using System.Buffers.Binary;
+using System.Globalization;
+using System.IO.Compression;
+using System.Text;
 using Aibou.Audio.Mixing;
 using Aibou.Cinematics.Movie;
 using Aibou.Core.Time;
@@ -37,6 +40,131 @@ public sealed class MovieExporterTests
             Assert.Equal(4, resumed.ResumedFrames);
             Assert.Equal(8, evaluator.Contexts.Count);
             Assert.True(evaluator.Contexts[4].ResetHistory);
+        }
+        finally
+        {
+            Directory.Delete(output, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void SyncExportPreservesOwnerThreadThroughWarmupShutterCutAndResume()
+    {
+        string output = CreateOutputDirectory();
+        try
+        {
+            int ownerThread = Environment.CurrentManagedThreadId;
+            var evaluator = new ThreadRecordingEvaluator(ownerThread);
+            MovieExportOptions options = CreateOptions(output) with
+            {
+                StartFrame = 10,
+                WarmupFrames = 2,
+                FrameCount = 3,
+                Supersampling = 2,
+                SpatialSamples = 2,
+                ShutterFraction = 0.5,
+                ShutterOffset = 0.25,
+                CutFrames = [9, 10],
+            };
+            MovieExportResult first = new MovieExporter(evaluator, CreateMixer()).Export(options);
+
+            Assert.Equal(20, evaluator.Contexts.Count);
+            Assert.All(evaluator.ThreadIds, thread => Assert.Equal(ownerThread, thread));
+            Assert.Equal("frame_00000010.png", Path.GetFileName(first.FramePaths[0]));
+            Assert.True(evaluator.Contexts[0].IsWarmup);
+            Assert.True(evaluator.Contexts[0].ResetHistory);
+            Assert.True(evaluator.Contexts[4].IsCut);
+            Assert.True(evaluator.Contexts[4].ResetHistory);
+            Assert.Single(evaluator.Contexts.Skip(4).Take(4), context => context.ResetHistory);
+            Assert.True(evaluator.Contexts[8].IsCut);
+            Assert.True(evaluator.Contexts[8].ResetHistory);
+            Assert.False(evaluator.Contexts[9].ResetHistory);
+            Assert.False(evaluator.Contexts[10].ResetHistory);
+            Assert.False(evaluator.Contexts[11].ResetHistory);
+            Assert.Single(evaluator.Contexts.Skip(8).Take(4), context => context.ResetHistory);
+            Assert.Equal(10.375 / 24, evaluator.Contexts[8].TimeSeconds, 8);
+            Assert.Equal(10.625 / 24, evaluator.Contexts[10].TimeSeconds, 8);
+            Assert.Equal(evaluator.Contexts[8].SpatialOffsetX, evaluator.Contexts[10].SpatialOffsetX);
+            Assert.Equal(evaluator.Contexts[8].SpatialOffsetY, evaluator.Contexts[10].SpatialOffsetY);
+            Assert.NotEqual(evaluator.Contexts[8].SpatialOffsetY, evaluator.Contexts[9].SpatialOffsetY);
+            Assert.Equal(44 + (6000 * 4), new FileInfo(first.AudioPath).Length);
+
+            evaluator.Contexts.Clear();
+            evaluator.ThreadIds.Clear();
+            MovieExportResult resumed = new MovieExporter(evaluator, CreateMixer()).Export(options with { Resume = true });
+            Assert.Equal(0, resumed.RenderedFrames);
+            Assert.Equal(3, resumed.ResumedFrames);
+            Assert.All(evaluator.ThreadIds, thread => Assert.Equal(ownerThread, thread));
+            Assert.Equal(20, evaluator.Contexts.Count);
+        }
+        finally
+        {
+            Directory.Delete(output, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task NonzeroStartUsesDifferenceOfAbsoluteAudioSampleBoundaries()
+    {
+        string output = CreateOutputDirectory();
+        try
+        {
+            MovieExportOptions options = CreateOptions(output) with
+            {
+                StartFrame = 1,
+                FrameCount = 3,
+                FrameRate = new FrameRate(30000, 1001),
+                AudioSampleRate = 48000,
+            };
+            MovieExportResult result = await new MovieExporter(new RecordingEvaluator(), CreateMixer()).ExportAsync(options);
+            long first = options.FrameRate.ConvertFloor(1, new FrameRate(48000));
+            long end = options.FrameRate.ConvertFloor(4, new FrameRate(48000));
+            Assert.Equal(4805, end - first);
+            Assert.Equal(44 + ((end - first) * 4), new FileInfo(result.AudioPath).Length);
+            Assert.Equal("frame_00000001.png", Path.GetFileName(result.FramePaths[0]));
+        }
+        finally
+        {
+            Directory.Delete(output, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ManifestFingerprintIsUnambiguousAndIndependentOfCurrentCulture()
+    {
+        string output = CreateOutputDirectory();
+        CultureInfo original = CultureInfo.CurrentCulture;
+        try
+        {
+            MovieExportOptions firstOptions = CreateOptions(output) with { FrameCount = 1, SequenceFingerprint = "a|b", AudioFingerprint = "c" };
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
+            _ = new MovieExporter(new RecordingEvaluator(), CreateMixer()).Export(firstOptions);
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("ar-SA");
+            MovieExportResult resumed = new MovieExporter(new RecordingEvaluator(), CreateMixer()).Export(firstOptions with { Resume = true });
+            Assert.Equal(1, resumed.ResumedFrames);
+            MovieExportOptions collision = firstOptions with { SequenceFingerprint = "a", AudioFingerprint = "b|c", Resume = true };
+            Assert.Throws<InvalidDataException>(() => new MovieExporter(new RecordingEvaluator(), CreateMixer()).Export(collision));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+            Directory.Delete(output, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task PngEncodesLinearSamplesAsTaggedSrgb()
+    {
+        string output = CreateOutputDirectory();
+        try
+        {
+            MovieExportOptions options = CreateOptions(output) with { Width = 1, Height = 1, FrameCount = 1 };
+            MovieExportResult result = await new MovieExporter(new ConstantEvaluator(), CreateMixer()).ExportAsync(options);
+            byte[] png = File.ReadAllBytes(result.FramePaths[0]);
+            byte[] decoded = DecodePngPixel(png);
+            Assert.Equal(new byte[] { 0, 188, 137, 255, 255 }, decoded);
+            Assert.Contains(Encoding.ASCII.GetBytes("sRGB"), png);
+            Assert.Contains(Encoding.ASCII.GetBytes("gAMA"), png);
         }
         finally
         {
@@ -138,6 +266,56 @@ public sealed class MovieExporterTests
         float[] tone = Enumerable.Repeat(0.1f, 16000).ToArray();
         mixer.Play(tone, 2, 48000, AudioMixPlayParams.Default);
         return mixer;
+    }
+
+    private static byte[] DecodePngPixel(byte[] png)
+    {
+        using var compressed = new MemoryStream();
+        for (int position = 8; position < png.Length;)
+        {
+            int length = BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(position, 4));
+            ReadOnlySpan<byte> type = png.AsSpan(position + 4, 4);
+            if (type.SequenceEqual("IDAT"u8))
+            {
+                compressed.Write(png.AsSpan(position + 8, length));
+            }
+
+            position += length + 12;
+        }
+
+        compressed.Position = 0;
+        using var decoder = new ZLibStream(compressed, CompressionMode.Decompress);
+        using var pixels = new MemoryStream();
+        decoder.CopyTo(pixels);
+        return pixels.ToArray();
+    }
+
+    private sealed class ThreadRecordingEvaluator(int ownerThread) : IMovieSampleEvaluator
+    {
+        public List<MovieSampleContext> Contexts { get; } = [];
+        public List<int> ThreadIds { get; } = [];
+
+        public async ValueTask EvaluateAsync(MovieSampleContext context, int width, int height, Memory<float> linearRgba, CancellationToken cancellationToken)
+        {
+            ThreadIds.Add(Environment.CurrentManagedThreadId);
+            Assert.Equal(ownerThread, Environment.CurrentManagedThreadId);
+            await Task.Delay(1, cancellationToken);
+            Assert.Equal(ownerThread, Environment.CurrentManagedThreadId);
+            Contexts.Add(context);
+            linearRgba.Span.Fill((float)context.TimeSeconds);
+        }
+    }
+
+    private sealed class ConstantEvaluator : IMovieSampleEvaluator
+    {
+        public ValueTask EvaluateAsync(MovieSampleContext context, int width, int height, Memory<float> linearRgba, CancellationToken cancellationToken)
+        {
+            linearRgba.Span.Fill(1);
+            linearRgba.Span[0] = 0.5f;
+            linearRgba.Span[1] = 0.25f;
+            linearRgba.Span[2] = 1;
+            return ValueTask.CompletedTask;
+        }
     }
 
     private sealed class CancellingEvaluator(CancellationTokenSource source) : IMovieSampleEvaluator

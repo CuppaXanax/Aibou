@@ -3,7 +3,8 @@ using Aibou.Audio.Mixing;
 using Aibou.Cinematics.Movie;
 using Aibou.Core.Time;
 
-string output = Path.Combine(AppContext.BaseDirectory, "movie-sample");
+bool exr = args.Contains("--exr", StringComparer.Ordinal);
+string output = Path.Combine(AppContext.BaseDirectory, exr ? "movie-sample-exr" : "movie-sample");
 bool resume = args.Contains("--resume", StringComparer.Ordinal);
 var mixer = new AudioMixer();
 const int audioRate = 48000;
@@ -27,7 +28,7 @@ var options = new MovieExportOptions
     FrameCount = 12,
     Supersampling = 2,
     AudioSampleRate = audioRate,
-    ImageFormat = MovieImageFormat.Png,
+    ImageFormat = exr ? MovieImageFormat.OpenExrHalf : MovieImageFormat.Png,
     CutFrames = [6],
     Resume = resume,
 };
