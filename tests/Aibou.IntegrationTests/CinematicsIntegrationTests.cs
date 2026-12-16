@@ -50,7 +50,7 @@ public sealed class CinematicsIntegrationTests
     {
         var plan = new SequenceDefinition(new FrameRate(30), 300).Prepare();
         var simulation = new CounterSimulation();
-        var replay = new SequenceReplay<int>(plan, simulation, new FrameRate(60), checkpointInterval: 30);
+        using var replay = new SequenceReplay<int>(plan, simulation, new FrameRate(60), checkpointInterval: 30);
 
         replay.ReplayTo(120);
         int atFrame120 = simulation.Value;
@@ -60,6 +60,58 @@ public sealed class CinematicsIntegrationTests
         Assert.Equal(240, atFrame120);
         Assert.Equal(atFrame120, simulation.Value);
         Assert.True(replay.CheckpointCount >= 3);
+    }
+
+    [Fact]
+    public void StatefulReplayMatchesForwardEvaluationAfterReverseSeekAndPreroll()
+    {
+        var plan = new SequenceDefinition(new FrameRate(30), 300).Prepare();
+        var forwardSimulation = new StatefulSimulation();
+        var seekSimulation = new StatefulSimulation();
+        StatefulSimulation.State initialAfterPreroll;
+        StatefulSimulation.State expectedAt60;
+        StatefulSimulation.State expectedAtEnd;
+
+        using (var forward = new SequenceReplay<StatefulSimulation.State>(plan, forwardSimulation,
+                   new FrameRate(60), forwardSimulation, checkpointCapacity: 4, checkpointInterval: 10, preRollSteps: 5))
+        using (var seek = new SequenceReplay<StatefulSimulation.State>(plan, seekSimulation,
+                   new FrameRate(60), seekSimulation, checkpointCapacity: 4, checkpointInterval: 10, preRollSteps: 5))
+        {
+            initialAfterPreroll = forwardSimulation.Capture();
+            Assert.Equal(initialAfterPreroll, seekSimulation.Capture());
+
+            forward.ReplayTo(2);
+            StatefulSimulation.State expectedWhileChildAlive = forwardSimulation.Capture();
+            Assert.True(expectedWhileChildAlive.ChildAlive);
+            Assert.Equal(1, expectedWhileChildAlive.SpawnedChildren);
+            forward.ReplayTo(60);
+            expectedAt60 = forwardSimulation.Capture();
+
+            seek.ReplayTo(250);
+            seek.ReplayTo(2);
+            Assert.Equal(expectedWhileChildAlive, seekSimulation.Capture());
+            seek.ReplayTo(60);
+            Assert.Equal(expectedAt60, seekSimulation.Capture());
+
+            forward.ReplayTo(300);
+            seek.ReplayTo(300);
+            expectedAtEnd = forwardSimulation.Capture();
+
+            Assert.Equal(expectedAtEnd, seekSimulation.Capture());
+            Assert.Equal(600, forward.CurrentStep);
+            Assert.Equal(600, seek.CurrentStep);
+            Assert.InRange(forward.CheckpointCount, 1, 4);
+            Assert.InRange(seek.CheckpointCount, 1, 4);
+
+            seek.Reset();
+            Assert.Equal(initialAfterPreroll, seekSimulation.Capture());
+            Assert.Equal(1, seekSimulation.SpawnCount);
+        }
+
+        Assert.Equal(1, forwardSimulation.DespawnCount);
+        Assert.Equal(1, seekSimulation.DespawnCount);
+        Assert.False(forwardSimulation.IsSpawned);
+        Assert.False(seekSimulation.IsSpawned);
     }
 
     [Fact]
@@ -103,5 +155,55 @@ public sealed class CinematicsIntegrationTests
         public void Restore(int state) => Value = state;
 
         public void Step(long stepIndex) => Value++;
+    }
+
+    private sealed class StatefulSimulation :
+        ISequenceReplaySimulation<StatefulSimulation.State>,
+        ISequenceReplayLifetime
+    {
+        public readonly record struct State(long LastStep, float Position, int SpawnedChildren, bool ChildAlive);
+
+        private State _state;
+
+        public int SpawnCount { get; private set; }
+        public int DespawnCount { get; private set; }
+        public bool IsSpawned { get; private set; }
+
+        public void Spawn()
+        {
+            Assert.False(IsSpawned);
+            IsSpawned = true;
+            _state = default;
+            SpawnCount++;
+        }
+
+        public State Capture()
+        {
+            Assert.True(IsSpawned);
+            return _state;
+        }
+
+        public void Restore(State state)
+        {
+            Assert.True(IsSpawned);
+            _state = state;
+        }
+
+        public void Step(long stepIndex)
+        {
+            Assert.True(IsSpawned);
+            _state = new(
+                stepIndex,
+                _state.Position + (stepIndex > 0 ? 1f : -1f) / 60f,
+                _state.SpawnedChildren + (stepIndex == 2 ? 1 : 0),
+                stepIndex >= 2 && stepIndex < 6);
+        }
+
+        public void Despawn()
+        {
+            Assert.True(IsSpawned);
+            IsSpawned = false;
+            DespawnCount++;
+        }
     }
 }

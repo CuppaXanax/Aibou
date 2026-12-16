@@ -3,6 +3,7 @@ using Aibou.Cinematics;
 using Aibou.Cinematics.Animation;
 using Aibou.Content.Importers;
 using Aibou.Core.Time;
+using Aibou.Samples.Cinematics;
 
 if (args.Length > 1)
 {
@@ -32,4 +33,16 @@ long frame = 45;
 player.Seek(frame);
 CameraPose camera = player.SampleCamera(frame, new(Vector3.Zero, Quaternion.Identity, lens));
 string modelName = string.IsNullOrWhiteSpace(model.Name) ? Path.GetFileNameWithoutExtension(assetPath) : model.Name;
-Console.WriteLine($"{modelName} | meshes={model.Meshes.Count} | nodes={model.Nodes.Count} | {new Timecode(frame, rate)} | camera-x={camera.Position.X:F3}");
+SequencePlan plan = sequence.Prepare();
+var replaySimulation = new ReplaySampleSimulation();
+using (var replay = new SequenceReplay<ReplaySampleSimulation.State>(
+           plan, replaySimulation, new FrameRate(60), replaySimulation,
+           checkpointCapacity: 8, checkpointInterval: 30, preRollSteps: 30))
+{
+    replay.ReplayTo(frame);
+    ReplaySampleSimulation.State forward = replaySimulation.Capture();
+    replay.ReplayTo(15);
+    replay.ReplayTo(frame);
+    ReplaySampleSimulation.State sought = replaySimulation.Capture();
+    Console.WriteLine($"{modelName} | meshes={model.Meshes.Count} | nodes={model.Nodes.Count} | {new Timecode(frame, rate)} | camera-x={camera.Position.X:F3} | preview-forward-x={forward.PreviewX:F3} | preview-after-reverse-seek-x={sought.PreviewX:F3}");
+}

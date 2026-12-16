@@ -11,6 +11,9 @@ public interface ISequenceReplaySimulation<TState>
     /// <summary>Restores a previously captured state.</summary>
     void Restore(TState state);
 
-    /// <summary>Executes exactly one step with the supplied one-based fixed-step index.</summary>
+    /// <summary>
+    /// Executes one deterministic fixed step. Normal sequence playback supplies one-based indices; preroll may
+    /// supply negative indices through zero.
+    /// </summary>
     void Step(long stepIndex);
 }

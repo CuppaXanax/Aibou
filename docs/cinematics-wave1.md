@@ -35,9 +35,28 @@ view-history reset on cuts.
 
 `SequenceReplay<TState>` bridges deterministic fixed-step simulation to
 arbitrary sequence boundaries. Supply a value-type checkpoint adapter; the
-runner captures an initial state, keeps bounded periodic checkpoints, restores
-the nearest state at or before the requested boundary, then replays one-based
-fixed steps.
+runner captures an initial state, keeps a bounded, step-ordered checkpoint
+cache (retaining the initial state), restores the nearest state at or before a
+requested boundary, then replays deterministic fixed steps. Reverse seeks use
+the same reconstruction path, so their result matches forward evaluation.
+When the cache is full it evicts older periodic checkpoints; replay remains
+correct but may require more fixed steps.
+
+The owned-session overload accepts an `ISequenceReplayLifetime` to spawn a
+preview root before state capture and restore/despawn it on `Dispose`.
+`preRollSteps` advances the simulation from negative fixed-step indices through
+step zero before capturing the initial replay checkpoint; `Reset` restores the
+spawn state and repeats preroll. The lifetime adapter owns only that root.
+`TState` and `Restore` must also represent and reconstruct any child instances,
+physics state, or other history-dependent data at the exact checkpoint. Replay
+steps must be deterministic and safe to invoke again after a seek. The
+simulation adapter should not emit irreversible external side effects from
+`Step`; dispatch those from host playback separately.
+
+The sample's preview simulation is illustrative state only and is deliberately
+separate from the imported VRM and camera renderer. It demonstrates preroll,
+reverse-seek reconstruction, deterministic state comparison, and owned-session
+cleanup; it does not claim to animate or render the imported model.
 
 The console sample imports a real VRM with `VrmAssetImporter`; it does not
 fabricate a character name or model state. Pass a path to an available asset:

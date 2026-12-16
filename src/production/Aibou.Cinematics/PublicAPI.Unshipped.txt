@@ -120,8 +120,14 @@ Aibou.Cinematics.Animation.ISequenceReplaySimulation<TState>
 Aibou.Cinematics.Animation.ISequenceReplaySimulation<TState>.Capture() -> TState
 Aibou.Cinematics.Animation.ISequenceReplaySimulation<TState>.Restore(TState state) -> void
 Aibou.Cinematics.Animation.ISequenceReplaySimulation<TState>.Step(long stepIndex) -> void
+Aibou.Cinematics.Animation.ISequenceReplayLifetime
+Aibou.Cinematics.Animation.ISequenceReplayLifetime.Spawn() -> void
+Aibou.Cinematics.Animation.ISequenceReplayLifetime.Despawn() -> void
 Aibou.Cinematics.Animation.SequenceReplay<TState>
 Aibou.Cinematics.Animation.SequenceReplay<TState>.SequenceReplay(Aibou.Cinematics.Animation.SequencePlan! plan, Aibou.Cinematics.Animation.ISequenceReplaySimulation<TState>! simulation, Aibou.Core.Time.FrameRate fixedRate, int checkpointCapacity = 128, int checkpointInterval = 60) -> void
+Aibou.Cinematics.Animation.SequenceReplay<TState>.SequenceReplay(Aibou.Cinematics.Animation.SequencePlan! plan, Aibou.Cinematics.Animation.ISequenceReplaySimulation<TState>! simulation, Aibou.Core.Time.FrameRate fixedRate, Aibou.Cinematics.Animation.ISequenceReplayLifetime! lifetime, int checkpointCapacity = 128, int checkpointInterval = 60, int preRollSteps = 0) -> void
 Aibou.Cinematics.Animation.SequenceReplay<TState>.CheckpointCount.get -> int
+Aibou.Cinematics.Animation.SequenceReplay<TState>.CurrentStep.get -> long
 Aibou.Cinematics.Animation.SequenceReplay<TState>.ReplayTo(long sequenceTick) -> void
 Aibou.Cinematics.Animation.SequenceReplay<TState>.Reset() -> void
+Aibou.Cinematics.Animation.SequenceReplay<TState>.Dispose() -> void

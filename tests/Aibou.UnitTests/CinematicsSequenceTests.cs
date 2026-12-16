@@ -271,7 +271,7 @@ public sealed class CinematicsSequenceTests
     {
         var plan = new SequenceDefinition(new FrameRate(60), 600).Prepare();
         var simulation = new CounterReplaySimulation();
-        var replay = new SequenceReplay<int>(plan, simulation, new FrameRate(60), checkpointCapacity: 8, checkpointInterval: 30);
+        using var replay = new SequenceReplay<int>(plan, simulation, new FrameRate(60), checkpointCapacity: 8, checkpointInterval: 30);
         long tick = 0;
 
         AllocationGate.AssertZeroAllocation(() =>
