@@ -539,6 +539,43 @@ public sealed class AibouAnalyzersTests
             source);
 
         Assert.True(diagnostics.Count(diagnostic => diagnostic.Id == "AIBOU011") >= 5);
+        Diagnostic growth = Assert.Single(diagnostics, diagnostic => diagnostic.Id == "AIBOU060");
+        Assert.Equal(DiagnosticSeverity.Info, growth.Severity);
+    }
+
+    [Fact]
+    public async Task SemanticAuditAnalyzer_DoesNotFlagEmptyOrReusedParamsArrays()
+    {
+        const string source = """
+            using System.Collections.Generic;
+            namespace Aibou.Core.Diagnostics
+            {
+                public sealed class AllocationFreeAttribute : System.Attribute { }
+            }
+            public static class ParamsArrays
+            {
+                private static void Accept(params int[] values) { }
+
+                [Aibou.Core.Diagnostics.AllocationFree]
+                public static void Safe(int[] values)
+                {
+                    Accept();
+                    Accept(values);
+                }
+
+                public static void Unmarked(List<int> values)
+                {
+                    values.Add(1);
+                }
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await RunAnalyzerAsync(
+            new SemanticAuditAnalyzer(),
+            "Aibou.Core",
+            source);
+
+        Assert.DoesNotContain(diagnostics, diagnostic => diagnostic.Id is "AIBOU011" or "AIBOU060");
     }
 
     [Fact]
@@ -561,7 +598,7 @@ public sealed class AibouAnalyzersTests
                     {
                         sum += value;
                     }
-                    return sum + Random.Shared.Next() + new Random().Next() + Guid.NewGuid().GetHashCode();
+                    return sum + Random.Shared.Next() + new Random(123).Next() + new Random().Next() + Guid.NewGuid().GetHashCode();
                 }
 
                 [Aibou.Core.Diagnostics.Deterministic]
@@ -611,16 +648,55 @@ public sealed class AibouAnalyzersTests
     }
 
     [Fact]
-    public async Task SemanticAuditAnalyzer_ExcludesTaskRunAndAsyncVoidOwnershipRules()
+    public async Task SemanticAuditAnalyzer_FlagsSeededRandomAcrossRuntimeBoundaries()
+    {
+        const string source = """
+            using System;
+            namespace Aibou.Core.Diagnostics
+            {
+                public sealed class DeterministicAttribute : System.Attribute { }
+            }
+            public static class Determinism
+            {
+                [Aibou.Core.Diagnostics.Deterministic]
+                public static int Seeded() => new Random(42).Next();
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await RunAnalyzerAsync(
+            new SemanticAuditAnalyzer(),
+            "Aibou.Core",
+            source);
+
+        Assert.Contains(diagnostics, diagnostic => diagnostic.Id == "AIBOU013"
+            && diagnostic.GetMessage().Contains("Random", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task SemanticAuditAnalyzer_RespectsDiscardOwnershipAndTaskRunFrameDomain()
     {
         const string source = """
             using System.Threading.Tasks;
+            namespace Aibou.Core.Diagnostics
+            {
+                public sealed class FrameThreadOnlyAttribute : System.Attribute { }
+            }
             public static class AsyncWork
             {
                 public static async void EventHandler() { await Task.Yield(); }
                 public static void Start()
                 {
                     Task.Run(static () => { });
+                    _ = CompleteAsync();
+                }
+                [Aibou.Core.Diagnostics.FrameThreadOnly]
+                public static void StartInFrame()
+                {
+                    Task.Run(static () => { });
+                }
+                public static void StoreTask()
+                {
+                    Task _ = Task.CompletedTask;
                     _ = CompleteAsync();
                 }
                 private static Task CompleteAsync() => Task.CompletedTask;
@@ -632,7 +708,9 @@ public sealed class AibouAnalyzersTests
             "Aibou.Core",
             source);
 
-        Assert.Single(diagnostics, diagnostic => diagnostic.Id == "AIBOU014");
+        Assert.Equal(2, diagnostics.Count(diagnostic => diagnostic.Id == "AIBOU014"));
+        Assert.Contains(diagnostics, diagnostic => diagnostic.Id == "AIBOU014"
+            && diagnostic.GetMessage().Contains("Run", StringComparison.Ordinal));
         Assert.Contains(diagnostics, diagnostic => diagnostic.Id == "AIBOU014"
             && diagnostic.GetMessage().Contains("CompleteAsync", StringComparison.Ordinal));
     }

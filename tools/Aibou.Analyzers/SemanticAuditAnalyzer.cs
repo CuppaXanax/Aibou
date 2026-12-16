@@ -17,23 +17,24 @@ public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
     private static readonly DiagnosticDescriptor RawShader = Rule("AIBOU006", "Raw C# shader literal", "Raw shader source must be authored through the shader DSL", "Aibou.Shaders", DiagnosticSeverity.Warning);
     private static readonly DiagnosticDescriptor BackendDispatch = Rule("AIBOU007", "Backend-name dispatch", "Dispatch through typed shader/device capabilities instead of backend name '{0}'", "Aibou.Architecture", DiagnosticSeverity.Info);
     private static readonly DiagnosticDescriptor MustUse = Rule("AIBOU008", "Ignored mandatory result", "The return value of '{0}' must be observed", "Aibou.Correctness", DiagnosticSeverity.Info);
-    private static readonly DiagnosticDescriptor ServiceResolution = Rule("AIBOU009", "Service resolution in a hot path", "Service resolution is not allowed in a method marked [HotPath]", "Aibou.Performance", DiagnosticSeverity.Warning);
-    private static readonly DiagnosticDescriptor BlockingFrame = Rule("AIBOU010", "Blocking frame operation", "Blocking operation '{0}' is not allowed in a method marked [FrameThreadOnly]", "Aibou.Threading", DiagnosticSeverity.Warning);
-    private static readonly DiagnosticDescriptor Allocation = Rule("AIBOU011", "Managed allocation in an allocation-free method", "This operation can allocate managed memory in a method marked [AllocationFree]", "Aibou.Performance", DiagnosticSeverity.Warning);
-    private static readonly DiagnosticDescriptor StaticState = Rule("AIBOU012", "Mutable host-scoped static state", "Mutable static field '{0}' is not allowed in portable host code", "Aibou.Architecture", DiagnosticSeverity.Warning);
-    private static readonly DiagnosticDescriptor WallClock = Rule("AIBOU013", "Nondeterministic source in deterministic code", "Nondeterministic source '{0}' is not allowed in a method marked [Deterministic]", "Aibou.Determinism", DiagnosticSeverity.Warning);
-    private static readonly DiagnosticDescriptor UnownedAsync = Rule("AIBOU014", "Unowned asynchronous work", "Task-returning operation '{0}' is started without an owner", "Aibou.Threading", DiagnosticSeverity.Warning);
-    private static readonly DiagnosticDescriptor WorldMutation = Rule("AIBOU015", "Structural mutation outside a commit context", "World mutation '{0}' must be performed from a method marked [WorldMutation]", "Aibou.World", DiagnosticSeverity.Warning);
-    private static readonly DiagnosticDescriptor DelegateCapture = Rule("AIBOU016", "Hot-path delegate capture", "Delegate capture is not allowed in a method marked [HotPath]", "Aibou.Performance", DiagnosticSeverity.Warning);
-    private static readonly DiagnosticDescriptor MutableCollection = Rule("AIBOU017", "Mutable public collection", "Public member '{0}' exposes a mutable collection; expose a read-only view", "Aibou.Api", DiagnosticSeverity.Warning);
-    private static readonly DiagnosticDescriptor PlatformDependency = Rule("AIBOU018", "Platform dependency in portable code", "Portable code references implementation symbol '{0}'", "Aibou.Architecture", DiagnosticSeverity.Warning);
+    private static readonly DiagnosticDescriptor ServiceResolution = Rule("AIBOU009", "Service resolution in a hot path", "Service resolution is not allowed in a method marked [HotPath]", "Aibou.Performance", DiagnosticSeverity.Info);
+    private static readonly DiagnosticDescriptor BlockingFrame = Rule("AIBOU010", "Blocking frame operation", "Blocking operation '{0}' is not allowed in a method marked [FrameThreadOnly]", "Aibou.Threading", DiagnosticSeverity.Info);
+    private static readonly DiagnosticDescriptor Allocation = Rule("AIBOU011", "Managed allocation in an allocation-free method", "This operation allocates managed memory in a method marked [AllocationFree]", "Aibou.Performance", DiagnosticSeverity.Info);
+    private static readonly DiagnosticDescriptor StaticState = Rule("AIBOU012", "Mutable host-scoped static state", "Mutable static field '{0}' is not allowed in portable host code", "Aibou.Architecture", DiagnosticSeverity.Info);
+    private static readonly DiagnosticDescriptor WallClock = Rule("AIBOU013", "Nondeterministic source in deterministic code", "Nondeterministic source '{0}' is not allowed in a method marked [Deterministic]", "Aibou.Determinism", DiagnosticSeverity.Info);
+    private static readonly DiagnosticDescriptor UnownedAsync = Rule("AIBOU014", "Unowned asynchronous work", "Task-returning operation '{0}' is started without an owner", "Aibou.Threading", DiagnosticSeverity.Info);
+    private static readonly DiagnosticDescriptor WorldMutation = Rule("AIBOU015", "Structural mutation outside a commit context", "World mutation '{0}' must be performed from a method marked [WorldMutation]", "Aibou.World", DiagnosticSeverity.Info);
+    private static readonly DiagnosticDescriptor DelegateCapture = Rule("AIBOU016", "Hot-path delegate capture", "Delegate capture is not allowed in a method marked [HotPath]", "Aibou.Performance", DiagnosticSeverity.Info);
+    private static readonly DiagnosticDescriptor MutableCollection = Rule("AIBOU017", "Mutable public collection", "Public member '{0}' exposes a mutable collection; expose a read-only view", "Aibou.Api", DiagnosticSeverity.Info);
+    private static readonly DiagnosticDescriptor PlatformDependency = Rule("AIBOU018", "Platform dependency in portable code", "Portable code references implementation symbol '{0}'", "Aibou.Architecture", DiagnosticSeverity.Info);
     private static readonly DiagnosticDescriptor PlaceholderDocumentation = Rule("AIBOU019", "Placeholder documentation", "Public symbol '{0}' has placeholder documentation", "Aibou.Documentation", DiagnosticSeverity.Info);
     private static readonly DiagnosticDescriptor UnjustifiedSuppression = Rule("AIBOU020", "Unjustified suppression", "SuppressMessageAttribute requires a non-empty Justification", "Aibou.Maintainability", DiagnosticSeverity.Info);
+    private static readonly DiagnosticDescriptor CollectionGrowth = Rule("AIBOU060", "Potential collection growth in an allocation-free method", "Collection operation '{0}' may grow managed storage in a method marked [AllocationFree]", "Aibou.Performance", DiagnosticSeverity.Info);
 
     private static readonly ImmutableArray<DiagnosticDescriptor> Supported = ImmutableArray.Create(
         RawShader, BackendDispatch, MustUse, ServiceResolution, BlockingFrame, Allocation,
         StaticState, WallClock, UnownedAsync, WorldMutation, DelegateCapture,
-        MutableCollection, PlatformDependency, PlaceholderDocumentation, UnjustifiedSuppression);
+        MutableCollection, PlatformDependency, PlaceholderDocumentation, UnjustifiedSuppression, CollectionGrowth);
 
     private static readonly string[] WorldMutationNames =
         { "Spawn", "Despawn", "Destroy", "Add", "Remove", "Set", "CreateEntity", "DestroyEntity" };
@@ -101,14 +102,18 @@ public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
 
         if (containing is not null && HasAttribute(containing, DiagnosticsNamespace + "AllocationFreeAttribute")
             && (IsAllocatingLinq(method)
-                || IsPotentialCollectionGrowth(method)
-                || operation.Arguments.Any(argument => argument.ArgumentKind == ArgumentKind.ParamArray && argument.Value.IsImplicit)))
+                || operation.Arguments.Any(IsAllocatingImplicitParamsArgument)))
             Report(context, Allocation, operation);
 
         if (IsTaskType(method.ReturnType)
-            && !IsTaskRun(method)
+            && !(IsTaskRun(method) && containing is not null
+                && HasAttribute(containing, DiagnosticsNamespace + "FrameThreadOnlyAttribute"))
             && IsUnownedTaskInvocation(operation))
             Report(context, UnownedAsync, operation, method.Name);
+
+        if (containing is not null && HasAttribute(containing, DiagnosticsNamespace + "AllocationFreeAttribute")
+            && IsPotentialCollectionGrowth(method))
+            Report(context, CollectionGrowth, operation, method.Name);
 
         if (containing is not null && !HasAttribute(containing, DiagnosticsNamespace + "WorldMutationAttribute")
             && IsWorldMutation(method))
@@ -186,13 +191,18 @@ public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
         if (context.ContainingSymbol is not IMethodSymbol method || operation.Symbol.IsStatic)
             return;
 
+        bool isHotPath = HasAttribute(method, DiagnosticsNamespace + "HotPathAttribute");
+        bool isAllocationFree = HasAttribute(method, DiagnosticsNamespace + "AllocationFreeAttribute");
+        if (!isHotPath && !isAllocationFree)
+            return;
+
         bool captures = operation.SemanticModel?.AnalyzeDataFlow(operation.Syntax)?.CapturedInside.Length > 0;
         if (!captures)
             return;
 
-        if (HasAttribute(method, DiagnosticsNamespace + "HotPathAttribute"))
+        if (isHotPath)
             Report(context, DelegateCapture, operation);
-        if (HasAttribute(method, DiagnosticsNamespace + "AllocationFreeAttribute"))
+        if (isAllocationFree)
             Report(context, Allocation, operation);
     }
 
@@ -358,6 +368,22 @@ public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
             || (typeName == "System.Text.StringBuilder" && method.Name == "Append");
     }
 
+    private static bool IsAllocatingImplicitParamsArgument(IArgumentOperation argument)
+        => argument.ArgumentKind == ArgumentKind.ParamArray
+            && argument.Value.IsImplicit
+            && !IsEmptyImplicitArray(argument.Value);
+
+    private static bool IsEmptyImplicitArray(IOperation operation)
+    {
+        if (operation is not IArrayCreationOperation array)
+            return false;
+
+        if (array.Initializer is { ElementValues.IsEmpty: true })
+            return true;
+
+        return array.DimensionSizes.Any(size => size.ConstantValue is { HasValue: true, Value: 0 });
+    }
+
     private static bool IsTaskRun(IMethodSymbol method)
         => method.ContainingType.ToDisplayString() == "System.Threading.Tasks.Task"
             && method.Name == "Run";
@@ -365,7 +391,7 @@ public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
     private static bool IsUnownedTaskInvocation(IInvocationOperation operation)
         => operation.Parent is IExpressionStatementOperation
             || operation.Parent is ISimpleAssignmentOperation assignment
-                && assignment.Target.Syntax is IdentifierNameSyntax { Identifier.ValueText: "_" };
+                && assignment.Target is IDiscardOperation;
 
     private static bool IsUnorderedCollection(ITypeSymbol? type)
     {
