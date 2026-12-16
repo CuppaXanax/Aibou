@@ -10,6 +10,108 @@ namespace Aibou.IntegrationTests;
 public sealed class MediaFfmpegIntegrationTests
 {
     [Fact]
+    public async Task YuvLimitedAndFullRangeAndSupportedMatricesConvertToRgba()
+    {
+        string directory = Path.Combine(AppContext.BaseDirectory, "YuvConversionFixtures", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            string raw = Path.Combine(directory, "fixture.yuv");
+            string limitedPath = Path.Combine(directory, "limited.mkv");
+            string fullPath = Path.Combine(directory, "full.mkv");
+            byte[] yuv444p =
+            [
+                16, 235, 100, 100,
+                128, 128, 90, 90,
+                128, 128, 200, 200
+            ];
+            await File.WriteAllBytesAsync(raw, yuv444p);
+            await CreateYuvFixtureAsync(raw, limitedPath, "tv");
+            await CreateYuvFixtureAsync(raw, fullPath, "pc");
+
+            var backend = new FfmpegMediaBackend();
+            FfmpegVideoSource limitedSource = await backend.OpenVideoAsync(limitedPath);
+            FfmpegVideoSource fullSource = await backend.OpenVideoAsync(fullPath);
+            using MediaBuffer limited = await limitedSource.ReadFrameAsync(
+                0,
+                FfmpegVideoColorSpace.Bt709,
+                FfmpegVideoColorRange.Limited);
+            using MediaBuffer limitedInterpretedAsFull = await limitedSource.ReadFrameAsync(
+                0,
+                FfmpegVideoColorSpace.Bt709,
+                FfmpegVideoColorRange.Full);
+            using MediaBuffer full = await fullSource.ReadFrameAsync(
+                0,
+                FfmpegVideoColorSpace.Bt709,
+                FfmpegVideoColorRange.Full);
+            using MediaBuffer fullInterpretedAsLimited = await fullSource.ReadFrameAsync(
+                0,
+                FfmpegVideoColorSpace.Bt709,
+                FfmpegVideoColorRange.Limited);
+
+            Assert.Equal("tv", limitedSource.Metadata.ColorRange);
+            Assert.Equal("pc", fullSource.Metadata.ColorRange);
+            Assert.Equal([0, 0, 0, 255], GetRgba(limited, 0));
+            Assert.Equal([255, 255, 255, 255], GetRgba(limited, 1));
+            Assert.Equal([16, 16, 16, 255], GetRgba(limitedInterpretedAsFull, 0));
+            Assert.Equal([235, 235, 235, 255], GetRgba(limitedInterpretedAsFull, 1));
+            Assert.Equal([16, 16, 16, 255], GetRgba(full, 0));
+            Assert.Equal([235, 235, 235, 255], GetRgba(full, 1));
+            Assert.Equal([0, 0, 0, 255], GetRgba(fullInterpretedAsLimited, 0));
+            Assert.Equal([255, 255, 255, 255], GetRgba(fullInterpretedAsLimited, 1));
+
+            using MediaBuffer bt601 = await fullSource.ReadFrameAsync(0, FfmpegVideoColorSpace.Bt601, FfmpegVideoColorRange.Full);
+            using MediaBuffer bt709 = await fullSource.ReadFrameAsync(0, FfmpegVideoColorSpace.Bt709, FfmpegVideoColorRange.Full);
+            using MediaBuffer bt2020 = await fullSource.ReadFrameAsync(0, FfmpegVideoColorSpace.Bt2020, FfmpegVideoColorRange.Full);
+            Assert.NotEqual(GetRgba(bt601, 2), GetRgba(bt709, 2));
+            Assert.NotEqual(GetRgba(bt709, 2), GetRgba(bt2020, 2));
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task AudioSourceReturnsSampleFramePtsAndExactSeekWindow()
+    {
+        string directory = Path.Combine(AppContext.BaseDirectory, "AudioSeekFixtures", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            string audio = Path.Combine(directory, "tone.wav");
+            await RunFfmpegAsync(
+                "-f", "lavfi", "-i", "sine=frequency=997:sample_rate=48000:duration=1",
+                "-c:a", "pcm_s16le", audio);
+
+            FfmpegAudioSource source = await new FfmpegMediaBackend().OpenAudioAsync(audio);
+            Assert.Equal(48_000, source.Metadata.SampleRate);
+            Assert.Equal(1, source.Metadata.Channels);
+            Assert.Equal(48_000, source.Metadata.SampleFrames);
+            using MediaBuffer prefix = await source.ReadSampleFramesAsync(0, 14_400);
+            using MediaBuffer sought = await source.ReadAtAsync(TimeSpan.FromMilliseconds(250), 2_400);
+
+            Assert.Equal(2_400, sought.SampleFrames);
+            Assert.Equal(4_800, sought.Length);
+            Assert.Equal(12_000, sought.Timestamp.PresentationTicks);
+            Assert.Equal(2_400, sought.Timestamp.DurationTicks);
+            Assert.Equal(new Aibou.Core.Time.FrameRate(48_000), sought.Timestamp.Rate);
+            Assert.Equal(prefix.Data.Slice(12_000 * sizeof(short), sought.Length).ToArray(), sought.Data.ToArray());
+            await Assert.ThrowsAsync<EndOfStreamException>(() => source.ReadSampleFramesAsync(48_000, 1));
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public async Task FfmpegCapabilitiesDecodeEncodeSeekAndMuxRealMedia()
     {
         string directory = Path.Combine(AppContext.BaseDirectory, "MediaFfmpegIntegration", Guid.NewGuid().ToString("N"));
@@ -170,4 +272,16 @@ public sealed class MediaFfmpegIntegrationTests
         await process.WaitForExitAsync();
         Assert.True(process.ExitCode == 0, diagnostics);
     }
+
+    private static async Task CreateYuvFixtureAsync(string rawPath, string outputPath, string range)
+    {
+        await RunFfmpegAsync(
+            "-f", "rawvideo", "-pixel_format", "yuv444p", "-video_size", "4x1", "-framerate", "1",
+            "-color_range", range, "-colorspace", "bt709", "-i", rawPath,
+            "-frames:v", "1", "-c:v", "ffv1", "-pix_fmt", "yuv444p",
+            "-color_range", range, "-colorspace", "bt709", outputPath);
+    }
+
+    private static byte[] GetRgba(MediaBuffer buffer, int pixelIndex) =>
+        buffer.Data.Slice(pixelIndex * 4, 4).ToArray();
 }

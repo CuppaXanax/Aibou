@@ -33,6 +33,14 @@ must install FFmpeg separately. Browser runtimes do not provide child processes:
 `FfmpegMediaBackend.IsSupported` is false and operations fail explicitly. No
 browser codec fallback is implied.
 
+For timed audio, call `OpenAudioAsync` and read with `ReadSampleFramesAsync`
+(absolute source sample-frame index) or `ReadAtAsync` (absolute file-relative
+time, floored to a sample boundary). Reads return owned interleaved PCM16
+`MediaBuffer`s whose PTS and duration count sample frames at the probed sample
+rate. Random seeks decode from stream start and trim by sample index for exact
+results; a request at EOF throws, and a final partial block reports its actual
+sample-frame count. Output blocks are capped at 64 MiB.
+
 For frame-accurate playback, use `OpenVideoAsync` to create an
 `FfmpegVideoSource`, inspect `Metadata`, then call `ReadFrameAsync` with a
 zero-based decoded-frame index. It returns an owned `MediaBuffer` in tightly
@@ -41,8 +49,10 @@ the beginning for exact index selection, so random access is accurate but not
 optimized for interactive scrubbing. `ReadPlaybackFrameAsync` supports a
 positive playback rate and optional looping when frame count is known.
 `FfmpegVideoColorSpace` and `FfmpegVideoColorRange` can explicitly override
-source interpretation; `Auto` honors the probed metadata. The RGBA output range
-is full, and source color information remains available in `Metadata`.
+source interpretation; supported matrices are BT.601, BT.709 and BT.2020, and
+ranges are limited/TV and full/PC. `Auto` honors the probed metadata. Conversion
+produces full-range RGBA; source color information remains available in
+`Metadata`.
 
 Encode numbered PNGs with `EncodePngSequenceAsync(pattern, outputPath,
 frameRate, startNumber, frameCount, ...)`. It passes the exact rational input

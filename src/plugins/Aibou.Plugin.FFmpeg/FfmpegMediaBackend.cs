@@ -10,6 +10,8 @@ namespace Aibou.Plugin.FFmpeg;
 /// <summary>Uses the installed FFmpeg command-line executable for real media conversion and muxing.</summary>
 public sealed class FfmpegMediaBackend
 {
+    private const int MaximumDecodedVideoFrameBytes = 268_435_456;
+    private const int MaximumDecodedAudioBlockBytes = 67_108_864;
     private readonly string _executablePath;
     private readonly string _probeExecutablePath;
 
@@ -90,6 +92,38 @@ public sealed class FfmpegMediaBackend
         }
 
         return ParseVideoMetadata(output.Text);
+    }
+
+    /// <summary>Opens a timestamped audio source after probing its stream metadata.</summary>
+    public async Task<FfmpegAudioSource> OpenAudioAsync(
+        string inputPath,
+        CancellationToken cancellationToken = default)
+    {
+        ValidatePath(inputPath, nameof(inputPath), mustExist: true);
+        FfmpegAudioMetadata metadata = await ProbeAudioAsync(inputPath, cancellationToken).ConfigureAwait(false);
+        return new FfmpegAudioSource(this, Path.GetFullPath(inputPath), metadata);
+    }
+
+    /// <summary>Reads sample rate, channel layout, codec and known decoded sample count with FFprobe.</summary>
+    public async Task<FfmpegAudioMetadata> ProbeAudioAsync(
+        string inputPath,
+        CancellationToken cancellationToken = default)
+    {
+        ValidatePath(inputPath, nameof(inputPath), mustExist: true);
+        ProcessOutput output = await RunProcessAsync(
+            [
+                "-hide_banner", "-select_streams", "a:0", "-show_entries",
+                "stream=sample_rate,channels,channel_layout,duration_ts,time_base,duration,codec_name,sample_fmt",
+                "-of", "default=noprint_wrappers=1:nokey=0", inputPath
+            ],
+            cancellationToken,
+            executablePath: _probeExecutablePath).ConfigureAwait(false);
+        if (output.ExitCode != 0)
+        {
+            throw new FfmpegException(output.ExitCode, output.Text.Trim());
+        }
+
+        return ParseAudioMetadata(output.Text);
     }
 
     /// <summary>
@@ -269,90 +303,132 @@ public sealed class FfmpegMediaBackend
             throw new ArgumentOutOfRangeException(nameof(frameIndex));
         }
 
-        int length = checked(metadata.Width * metadata.Height * 4);
-        IMemoryOwner<byte> owner = MemoryPool<byte>.Shared.Rent(length);
+        long lengthLong = checked((long)metadata.Width * metadata.Height * 4);
+        if (lengthLong > MaximumDecodedVideoFrameBytes)
+        {
+            throw new NotSupportedException($"Decoded RGBA frame exceeds the {MaximumDecodedVideoFrameBytes}-byte frame limit.");
+        }
+
+        int length = (int)lengthLong;
+        List<string> filters = [$"select=eq(n\\,{frameIndex})", "showinfo"];
+        string scaleOptions = BuildScaleOptions(sourceColorSpace, sourceColorRange);
+        if (scaleOptions.Length > 0)
+        {
+            filters.Add($"scale={scaleOptions}");
+        }
+
+        filters.Add("format=rgba");
+        string filterGraph = string.Join(',', filters);
+        RawProcessOutput raw = await RunRawProcessAsync(
+            [
+                "-v", "info", "-i", inputPath, "-map", "0:v:0", "-vf", filterGraph,
+                "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1"
+            ],
+            length,
+            requireExact: true,
+            cancellationToken,
+            quiet: false).ConfigureAwait(false);
         try
         {
-            List<string> filters = [$"select=eq(n\\,{frameIndex})", "showinfo"];
-            string scaleOptions = BuildScaleOptions(sourceColorSpace, sourceColorRange);
-            if (scaleOptions.Length > 0)
-            {
-                filters.Add($"scale={scaleOptions}");
-            }
-
-            filters.Add("format=rgba");
-            string filterGraph = string.Join(',', filters);
-            ProcessStartInfo startInfo = CreateStartInfo(
-                _executablePath,
-                [
-                    "-v", "info", "-i", inputPath, "-map", "0:v:0", "-vf", filterGraph,
-                    "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1"
-                ],
-                quiet: false);
-            using Process process = new() { StartInfo = startInfo };
-            StartProcess(process);
-            Task<string> stderr = process.StandardError.ReadToEndAsync(CancellationToken.None);
-            try
-            {
-                Memory<byte> payload = owner.Memory[..length];
-                await process.StandardOutput.BaseStream.ReadExactlyAsync(payload, cancellationToken).ConfigureAwait(false);
-                byte[] trailing = new byte[1];
-                int extraBytes = await process.StandardOutput.BaseStream.ReadAsync(trailing, cancellationToken).ConfigureAwait(false);
-                await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-                string diagnostics = await stderr.ConfigureAwait(false);
-                if (process.ExitCode != 0)
-                {
-                    throw new FfmpegException(process.ExitCode, diagnostics.Trim());
-                }
-
-                if (extraBytes != 0)
-                {
-                    throw new InvalidDataException("FFmpeg returned more bytes than one RGBA frame.");
-                }
-
-                (long pts, long duration) = ParseFrameTimestamp(diagnostics, frameIndex, metadata);
-                string resolvedColorSpace = ColorSpaceName(sourceColorSpace) ?? metadata.ColorSpace ?? "unknown";
-                var format = new MediaFormat(
-                    MediaStreamKind.Video,
-                    "raw",
-                    "rawvideo",
-                    metadata.TimestampRate,
-                    width: metadata.Width,
-                    height: metadata.Height,
-                    pixelFormat: "rgba",
-                    colorSpace: resolvedColorSpace,
-                    colorRange: "full",
-                    transferFunction: metadata.TransferFunction,
-                    alphaMode: "straight");
-                return new MediaBuffer(
-                    owner,
-                    length,
-                    format,
-                    new MediaTimestamp(pts, duration, metadata.TimestampRate),
-                    sourceOrdinal: frameIndex);
-            }
-            catch (EndOfStreamException exception)
-            {
-                await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
-                string diagnostics = await stderr.ConfigureAwait(false);
-                if (process.ExitCode != 0)
-                {
-                    throw new FfmpegException(process.ExitCode, diagnostics.Trim());
-                }
-
-                throw new InvalidDataException($"Frame {frameIndex} could not be decoded as RGBA.", exception);
-            }
-            catch (OperationCanceledException)
-            {
-                TerminateProcess(process);
-                await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
-                await stderr.ConfigureAwait(false);
-                throw;
-            }
+            (long pts, long duration) = ParseFrameTimestamp(raw.Diagnostics, frameIndex, metadata);
+            string resolvedColorSpace = ColorSpaceName(sourceColorSpace) ?? metadata.ColorSpace ?? "unknown";
+            var format = new MediaFormat(
+                MediaStreamKind.Video,
+                "raw",
+                "rawvideo",
+                metadata.TimestampRate,
+                width: metadata.Width,
+                height: metadata.Height,
+                pixelFormat: "rgba",
+                colorSpace: resolvedColorSpace,
+                colorRange: "full",
+                transferFunction: metadata.TransferFunction,
+                alphaMode: "straight");
+            return new MediaBuffer(
+                raw.Owner,
+                length,
+                format,
+                new MediaTimestamp(pts, duration, metadata.TimestampRate),
+                sourceOrdinal: frameIndex);
         }
         catch
         {
-            owner.Dispose();
+            raw.Owner.Dispose();
+            throw;
+        }
+    }
+
+    internal async Task<MediaBuffer> DecodeAudioBufferAsync(
+        string inputPath,
+        FfmpegAudioMetadata metadata,
+        long startSampleFrame,
+        int sampleFrameCount,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(metadata);
+        ArgumentOutOfRangeException.ThrowIfNegative(startSampleFrame);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sampleFrameCount);
+        if (metadata.SampleFrames > 0 && startSampleFrame >= metadata.SampleFrames)
+        {
+            throw new EndOfStreamException("The requested audio position is at or after end of stream.");
+        }
+
+        long requestedEnd = checked(startSampleFrame + sampleFrameCount);
+        long endSampleFrame = metadata.SampleFrames > 0
+            ? Math.Min(requestedEnd, metadata.SampleFrames)
+            : requestedEnd;
+        int expectedFrames = checked((int)(endSampleFrame - startSampleFrame));
+        long maximumBytesLong = checked((long)expectedFrames * metadata.Channels * sizeof(short));
+        if (maximumBytesLong > MaximumDecodedAudioBlockBytes)
+        {
+            throw new ArgumentOutOfRangeException(nameof(sampleFrameCount), "Decoded audio blocks are limited to 64 MiB.");
+        }
+
+        int maximumBytes = (int)maximumBytesLong;
+        string filter = string.Create(
+            CultureInfo.InvariantCulture,
+            $"atrim=start_sample={startSampleFrame}:end_sample={endSampleFrame},asetpts=PTS-STARTPTS");
+        RawProcessOutput raw = await RunRawProcessAsync(
+            [
+                "-i", inputPath, "-map", "0:a:0", "-vn", "-af", filter,
+                "-c:a", "pcm_s16le", "-ar", metadata.SampleRate.ToString(CultureInfo.InvariantCulture),
+                "-ac", metadata.Channels.ToString(CultureInfo.InvariantCulture), "-f", "s16le", "pipe:1"
+            ],
+            maximumBytes,
+            requireExact: false,
+            cancellationToken).ConfigureAwait(false);
+        try
+        {
+            int bytesPerSampleFrame = checked(metadata.Channels * sizeof(short));
+            if (raw.Length == 0)
+            {
+                throw new EndOfStreamException("FFmpeg returned no audio sample frames at the requested position.");
+            }
+
+            if (raw.Length % bytesPerSampleFrame != 0)
+            {
+                throw new InvalidDataException("FFmpeg returned a partial interleaved audio sample frame.");
+            }
+
+            int decodedFrames = raw.Length / bytesPerSampleFrame;
+            var format = new MediaFormat(
+                MediaStreamKind.Audio,
+                "raw",
+                "pcm_s16le",
+                new FrameRate(metadata.SampleRate),
+                sampleRate: metadata.SampleRate,
+                channels: metadata.Channels,
+                sampleFormat: "s16");
+            return new MediaBuffer(
+                raw.Owner,
+                raw.Length,
+                format,
+                new MediaTimestamp(startSampleFrame, decodedFrames, new FrameRate(metadata.SampleRate)),
+                sampleFrames: decodedFrames);
+        }
+        catch
+        {
+            raw.Owner.Dispose();
             throw;
         }
     }
@@ -390,6 +466,103 @@ public sealed class FfmpegMediaBackend
         string output = await stdout.ConfigureAwait(false);
         string diagnostics = await stderr.ConfigureAwait(false);
         return new ProcessOutput(process.ExitCode, string.Concat(output, Environment.NewLine, diagnostics));
+    }
+
+    private async Task<RawProcessOutput> RunRawProcessAsync(
+        IReadOnlyList<string> arguments,
+        int maximumBytes,
+        bool requireExact,
+        CancellationToken cancellationToken,
+        bool quiet = true)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumBytes);
+        EnsureSupported();
+        IMemoryOwner<byte> owner = MemoryPool<byte>.Shared.Rent(maximumBytes);
+        Process? process = null;
+        Task<string>? stderr = null;
+        bool started = false;
+        try
+        {
+            process = new Process
+            {
+                StartInfo = CreateStartInfo(_executablePath, arguments, quiet)
+            };
+            StartProcess(process);
+            started = true;
+            stderr = process.StandardError.ReadToEndAsync(CancellationToken.None);
+            int length = 0;
+            Memory<byte> payload = owner.Memory[..maximumBytes];
+            while (length < maximumBytes)
+            {
+                int read = await process.StandardOutput.BaseStream
+                    .ReadAsync(payload[length..], cancellationToken)
+                    .ConfigureAwait(false);
+                if (read == 0)
+                {
+                    break;
+                }
+
+                length += read;
+            }
+
+            if (length == maximumBytes)
+            {
+                byte[] trailing = new byte[1];
+                int extraBytes = await process.StandardOutput.BaseStream
+                    .ReadAsync(trailing, cancellationToken)
+                    .ConfigureAwait(false);
+                if (extraBytes > 0)
+                {
+                    throw new InvalidDataException($"FFmpeg output exceeded the {maximumBytes}-byte buffer limit.");
+                }
+            }
+
+            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            string diagnostics = await stderr.ConfigureAwait(false);
+            if (process.ExitCode != 0)
+            {
+                throw new FfmpegException(process.ExitCode, diagnostics.Trim());
+            }
+
+            if (requireExact && length != maximumBytes)
+            {
+                throw new InvalidDataException($"FFmpeg returned {length} bytes; expected exactly {maximumBytes}.");
+            }
+
+            return new RawProcessOutput(owner, length, diagnostics);
+        }
+        catch (OperationCanceledException)
+        {
+            if (started)
+            {
+                TerminateProcess(process!);
+                await process!.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+                await stderr!.ConfigureAwait(false);
+            }
+
+            owner.Dispose();
+            throw;
+        }
+        catch
+        {
+            if (started)
+            {
+                if (!process!.HasExited)
+                {
+                    TerminateProcess(process);
+                    await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+
+                await stderr!.ConfigureAwait(false);
+            }
+
+            owner.Dispose();
+            throw;
+        }
+        finally
+        {
+            process?.Dispose();
+        }
     }
 
     private async Task RunCheckedAsync(
@@ -589,6 +762,46 @@ public sealed class FfmpegMediaBackend
             NormalizeMetadata(Find(values, "color_transfer")));
     }
 
+    private static FfmpegAudioMetadata ParseAudioMetadata(string output)
+    {
+        Dictionary<string, string> values = new(StringComparer.OrdinalIgnoreCase);
+        foreach (string line in output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            int separator = line.IndexOf('=', StringComparison.Ordinal);
+            if (separator > 0)
+            {
+                values[line[..separator].Trim()] = line[(separator + 1)..].Trim();
+            }
+        }
+
+        int sampleRate = ParseRequiredInt(values, "sample_rate");
+        int channels = ParseRequiredInt(values, "channels");
+        long sampleFrames = 0;
+        if (long.TryParse(Find(values, "duration_ts"), CultureInfo.InvariantCulture, out long durationTicks)
+            && durationTicks > 0
+            && TryParseRate(Find(values, "time_base"), out FrameRate timeBase))
+        {
+            sampleFrames = InvertRate(timeBase).ConvertFloor(durationTicks, new FrameRate(sampleRate));
+        }
+        else if (decimal.TryParse(
+            Find(values, "duration"),
+            NumberStyles.AllowDecimalPoint,
+            CultureInfo.InvariantCulture,
+            out decimal durationSeconds)
+            && durationSeconds > 0)
+        {
+            sampleFrames = checked((long)decimal.Floor(durationSeconds * sampleRate));
+        }
+
+        return new FfmpegAudioMetadata(
+            sampleRate,
+            channels,
+            Math.Max(0, sampleFrames),
+            Find(values, "codec_name") ?? "unknown",
+            Find(values, "sample_fmt") ?? "unknown",
+            NormalizeMetadata(Find(values, "channel_layout")));
+    }
+
     private static int ParseRequiredInt(IReadOnlyDictionary<string, string> values, string key)
     {
         if (!int.TryParse(Find(values, key), CultureInfo.InvariantCulture, out int value) || value <= 0)
@@ -700,4 +913,5 @@ public sealed class FfmpegMediaBackend
     }
 
     private readonly record struct ProcessOutput(int ExitCode, string Text);
+    private readonly record struct RawProcessOutput(IMemoryOwner<byte> Owner, int Length, string Diagnostics);
 }

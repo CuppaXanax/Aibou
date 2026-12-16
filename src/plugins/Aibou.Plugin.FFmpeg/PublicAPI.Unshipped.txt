@@ -27,6 +27,17 @@ Aibou.Plugin.FFmpeg.FfmpegVideoSource
 Aibou.Plugin.FFmpeg.FfmpegVideoSource.Metadata.get -> Aibou.Plugin.FFmpeg.FfmpegVideoMetadata!
 Aibou.Plugin.FFmpeg.FfmpegVideoSource.ReadFrameAsync(long frameIndex, Aibou.Plugin.FFmpeg.FfmpegVideoColorSpace sourceColorSpace = Aibou.Plugin.FFmpeg.FfmpegVideoColorSpace.Auto, Aibou.Plugin.FFmpeg.FfmpegVideoColorRange sourceColorRange = Aibou.Plugin.FFmpeg.FfmpegVideoColorRange.Auto, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Media.MediaBuffer!>!
 Aibou.Plugin.FFmpeg.FfmpegVideoSource.ReadPlaybackFrameAsync(long playbackFrame, Aibou.Plugin.FFmpeg.FfmpegPlaybackOptions! options, Aibou.Plugin.FFmpeg.FfmpegVideoColorSpace sourceColorSpace = Aibou.Plugin.FFmpeg.FfmpegVideoColorSpace.Auto, Aibou.Plugin.FFmpeg.FfmpegVideoColorRange sourceColorRange = Aibou.Plugin.FFmpeg.FfmpegVideoColorRange.Auto, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Media.MediaBuffer?>!
+Aibou.Plugin.FFmpeg.FfmpegAudioMetadata
+Aibou.Plugin.FFmpeg.FfmpegAudioMetadata.SampleRate.get -> int
+Aibou.Plugin.FFmpeg.FfmpegAudioMetadata.Channels.get -> int
+Aibou.Plugin.FFmpeg.FfmpegAudioMetadata.SampleFrames.get -> long
+Aibou.Plugin.FFmpeg.FfmpegAudioMetadata.Codec.get -> string!
+Aibou.Plugin.FFmpeg.FfmpegAudioMetadata.SampleFormat.get -> string!
+Aibou.Plugin.FFmpeg.FfmpegAudioMetadata.ChannelLayout.get -> string?
+Aibou.Plugin.FFmpeg.FfmpegAudioSource
+Aibou.Plugin.FFmpeg.FfmpegAudioSource.Metadata.get -> Aibou.Plugin.FFmpeg.FfmpegAudioMetadata!
+Aibou.Plugin.FFmpeg.FfmpegAudioSource.ReadSampleFramesAsync(long startSampleFrame, int sampleFrameCount, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Media.MediaBuffer!>!
+Aibou.Plugin.FFmpeg.FfmpegAudioSource.ReadAtAsync(System.TimeSpan position, int sampleFrameCount, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Media.MediaBuffer!>!
 Aibou.Plugin.FFmpeg.FfmpegCapabilities
 Aibou.Plugin.FFmpeg.FfmpegCapabilities.FfmpegCapabilities(System.Collections.Generic.IEnumerable<string!>! muxers, System.Collections.Generic.IEnumerable<string!>! demuxers, System.Collections.Generic.IEnumerable<string!>! videoEncoders, System.Collections.Generic.IEnumerable<string!>! audioEncoders, System.Collections.Generic.IEnumerable<string!>! videoDecoders, System.Collections.Generic.IEnumerable<string!>! audioDecoders) -> void
 Aibou.Plugin.FFmpeg.FfmpegCapabilities.Containers.get -> System.Collections.Generic.IReadOnlySet<string!>!
@@ -61,6 +72,8 @@ Aibou.Plugin.FFmpeg.FfmpegMediaBackend.GetCapabilitiesAsync(System.Threading.Can
 Aibou.Plugin.FFmpeg.FfmpegMediaBackend.NegotiateOutputAsync(Aibou.Media.MediaFormat! requested, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Media.MediaFormat!>!
 Aibou.Plugin.FFmpeg.FfmpegMediaBackend.OpenVideoAsync(string! inputPath, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Plugin.FFmpeg.FfmpegVideoSource!>!
 Aibou.Plugin.FFmpeg.FfmpegMediaBackend.ProbeVideoAsync(string! inputPath, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Plugin.FFmpeg.FfmpegVideoMetadata!>!
+Aibou.Plugin.FFmpeg.FfmpegMediaBackend.OpenAudioAsync(string! inputPath, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Plugin.FFmpeg.FfmpegAudioSource!>!
+Aibou.Plugin.FFmpeg.FfmpegMediaBackend.ProbeAudioAsync(string! inputPath, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Plugin.FFmpeg.FfmpegAudioMetadata!>!
 Aibou.Plugin.FFmpeg.FfmpegMediaBackend.EncodePngSequenceAsync(string! inputPattern, string! outputPath, Aibou.Core.Time.FrameRate frameRate, int startNumber, int frameCount, string! videoCodec = "libx264", string? audioPath = null, string! audioCodec = "aac", string! pixelFormat = "yuv420p", System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Aibou.Plugin.FFmpeg.FfmpegMediaBackend.DecodeAudioToPcmAsync(string! inputPath, string! outputPath, int sampleRate, int channels, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Aibou.Plugin.FFmpeg.FfmpegMediaBackend.EncodePcmAsync(string! inputPath, string! outputPath, int sampleRate, int channels, string! codec, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
