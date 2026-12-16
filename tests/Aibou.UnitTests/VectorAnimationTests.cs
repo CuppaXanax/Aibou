@@ -1,4 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
+using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Aibou.Animation.Curves;
 using Aibou.Animation.Vector;
 using Aibou.Drawing;
@@ -6,6 +10,7 @@ using Xunit;
 
 namespace Aibou.UnitTests;
 
+[Collection("AllocationGate")]
 public sealed class VectorAnimationTests
 {
     [Fact]
@@ -51,6 +56,20 @@ public sealed class VectorAnimationTests
         Assert.True(path.Bounds.Width > 0);
         Assert.True(path.Bounds.Height > 0);
         Assert.Throws<FormatException>(() => VectorSvgImporter.ParsePath("M0 0 S1 1 2 2"));
+    }
+
+    [Theory]
+    [InlineData("<g><path d=\"M0 0 L1 0 L1 1 Z\"/></g>")]
+    [InlineData("<circle cx=\"5\" cy=\"5\" r=\"3\"/>")]
+    [InlineData("<path transform=\"translate(2 3)\" d=\"M0 0 L1 0 L1 1 Z\"/>")]
+    [InlineData("<path style=\"transform:translate(2px,3px)\" d=\"M0 0 L1 0 L1 1 Z\"/>")]
+    [InlineData("<svg transform=\"scale(2)\" width=\"10\" height=\"10\"/>")]
+    public void SvgImporterRejectsUnsupportedElementsAndTransforms(string content)
+    {
+        string svg = content.StartsWith("<svg", StringComparison.Ordinal)
+            ? content
+            : $"<svg width=\"10\" height=\"10\">{content}</svg>";
+        Assert.Throws<FormatException>(() => VectorSvgImporter.Import(svg));
     }
 
     [Fact]
@@ -120,5 +139,136 @@ public sealed class VectorAnimationTests
         (float root, float joint) = VectorRig.SolveTwoBone(new Vector2(8, 0), 5, 5);
         Assert.True(float.IsFinite(root));
         Assert.True(float.IsFinite(joint));
+    }
+
+    [Fact]
+    public void PathMorphChecksTopologyAndTrimWrapsAcrossTheSeam()
+    {
+        DrawingPath start = DrawingPath.CreateRect(new(0, 0, 10, 10));
+        DrawingPath end = DrawingPath.CreateRect(new(10, 5, 20, 20));
+        VectorPathMorph morph = new(start, end, 1, 3);
+
+        Assert.Equal(start.Bounds, morph.Sample(1).Bounds);
+        Assert.Equal(end.Bounds, morph.Sample(3).Bounds);
+        Assert.Throws<ArgumentException>(() => new VectorPathMorph(
+            start,
+            new DrawingPathBuilder().MoveTo(Vector2.Zero).CubicTo(new(1, 1), new(2, 1), new(3, 0)).Build()));
+
+        DrawingPath line = DrawingPath.CreatePolyline([new Vector2(0, 0), new Vector2(10, 0)]);
+        DrawingPath wrapped = VectorPathTrim.Apply(line, .75f, .25f);
+        Assert.InRange(new DrawingPathMeasurer(wrapped).TotalLength, 4.9f, 5.1f);
+        DrawingPath dashed = VectorPathTrim.Apply(line, .1f, .8f, .25f);
+        Assert.InRange(new DrawingPathMeasurer(dashed).TotalLength, 6.9f, 7.1f);
+    }
+
+    [Fact]
+    public void NestedScriptsUseChildClockSpeedOffsetAndNormalizedSynchronization()
+    {
+        List<int> fired = [];
+        VectorSymbol child = new VectorSymbol("child", 10, 10, framesPerSecond: 4, frameCount: 8)
+            .OnFrame(4, context => fired.Add(context.Frame))
+            .OnFrame(5, context => fired.Add(context.Frame));
+        VectorSymbol independent = new VectorSymbol("independent", 10, 10, framesPerSecond: 10, frameCount: 20)
+            .Add(new VectorSymbolInstance(child, VectorTransform2D.Identity)
+            {
+                PlaybackSpeed = 2,
+                TimeOffsetSeconds = .25f
+            });
+        VectorSymbol synchronized = new VectorSymbol("synchronized", 10, 10, framesPerSecond: 10, frameCount: 20)
+            .Add(new VectorSymbolInstance(child, VectorTransform2D.Identity)
+            {
+                PlaybackMode = VectorNestedPlaybackMode.Synchronized
+            });
+        VectorMovie movie = new([independent, synchronized]);
+
+        movie.DispatchScripts("independent", 0, .5f);
+        Assert.Equal([4, 5], fired);
+        fired.Clear();
+        movie.DispatchScripts("synchronized", 0, 1);
+        Assert.Equal([4], fired);
+    }
+
+    [Fact]
+    [UnconditionalSuppressMessage("Aot", "IL3050", Justification = "DispatchProxy is used only by this JIT-based test to record drawing calls.")]
+    public void InteractiveStateMachineTransitionsAndNestedClipsReachCanvas()
+    {
+        DrawingPath artwork = DrawingPath.CreateRect(new(0, 0, 10, 10));
+        VectorSymbol child = new VectorSymbol("child", 10, 10)
+            .Add(new VectorPathElement(artwork, DrawingBrush.Solid(DrawingColor.White), VectorTransform2D.Identity));
+        VectorSymbol idle = new VectorSymbol("idle", 10, 10)
+            .Add(new VectorSymbolInstance(child, VectorTransform2D.Identity)
+            {
+                ClipRect = new DrawingRect(0, 0, 4, 4),
+                ClipPath = artwork
+            });
+        VectorSymbol active = new VectorSymbol("active", 10, 10)
+            .Add(new VectorPathElement(artwork, DrawingBrush.Solid(DrawingColor.Red), VectorTransform2D.Identity));
+        VectorMovie movie = new([idle, active]);
+        VectorInteractiveStateMachine machine = new VectorInteractiveStateMachine("idle")
+            .AddState("active")
+            .AddTransition("idle", "activate", "active");
+
+        Assert.False(machine.Trigger("missing"));
+        Assert.True(machine.Trigger("activate"));
+        Assert.Equal("active", machine.CurrentState);
+
+        using IDrawingCanvas canvas = DispatchProxy.Create<IDrawingCanvas, DrawingGeometryTests.CanvasProbe>();
+        machine = new VectorInteractiveStateMachine("idle");
+        machine.Draw(movie, canvas, 0);
+        DrawingGeometryTests.CanvasProbe probe = (DrawingGeometryTests.CanvasProbe)(object)canvas;
+        Assert.Equal(1, probe.ClipRectCount);
+        Assert.Equal(1, probe.ClipPathCount);
+        Assert.Equal(1, probe.DrawCount);
+    }
+
+    [Fact]
+    public void LottieFixtureImportsSupportedShapeAndRejectsUnsupportedFeatures()
+    {
+        string fixture = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "VectorLottieSubset.json"));
+        VectorSymbol symbol = VectorLottieImporter.Import(fixture, "fixture");
+        VectorMovie movie = new([symbol]);
+        VectorTransformTrack track = Assert.Single(symbol.Tracks);
+        Assert.Equal(new Vector2(10, 12), track.Sample(0).Position);
+        Assert.Equal(new Vector2(15, 12), track.Sample(1).Position);
+        VectorPathElement importedPath = Assert.IsType<VectorPathElement>(Assert.Single(symbol.Elements));
+        Assert.Equal(Vector2.Zero, importedPath.Transform.Position);
+        Assert.Equal(2, symbol.FrameCount / symbol.FramesPerSecond);
+
+        Assert.Throws<FormatException>(() => VectorLottieImporter.Import(
+            JsonWithShapeType("rc")));
+        Assert.Throws<FormatException>(() => VectorLottieImporter.Import(
+            fixture.Replace("\"ty\": \"sh\"", "\"ty\": \"el\"", StringComparison.Ordinal)));
+        JsonObject animatedPath = JsonNode.Parse(fixture)!.AsObject();
+        animatedPath["layers"]!.AsArray()[0]!["shapes"]!.AsArray()[0]!["ks"]!["a"] = 1;
+        Assert.Throws<FormatException>(() => VectorLottieImporter.Import(
+            animatedPath.ToJsonString()));
+        JsonObject anchoredLayer = JsonNode.Parse(fixture)!.AsObject();
+        anchoredLayer["layers"]!.AsArray()[0]!["ks"]!["a"] = new JsonObject
+        {
+            ["a"] = 0,
+            ["k"] = new JsonArray(2, 0)
+        };
+        Assert.Throws<FormatException>(() => VectorLottieImporter.Import(
+            anchoredLayer.ToJsonString()));
+        Assert.Single(movie.Symbols.Keys);
+    }
+
+    [Fact]
+    public void RepeatedMovieDrawHasZeroWarmedAllocations()
+    {
+        VectorSymbol symbol = new VectorSymbol("draw", 16, 16)
+            .Add(new VectorPathElement(DrawingPath.CreateRect(new(1, 2, 8, 8)),
+                DrawingBrush.Solid(DrawingColor.CornflowerBlue), VectorTransform2D.Identity));
+        VectorMovie movie = new([symbol]);
+        using DrawingGeometryTests.CanvasProbe.NoAllocationCanvas canvas = new() { Opacity = 1 };
+
+        AllocationGate.AssertZeroAllocation(() => movie.Draw("draw", canvas, .25f), warmupFrames: 5, measuredFrames: 20);
+    }
+
+    private static string JsonWithShapeType(string shapeType)
+    {
+        const string prefix = "{\"w\":10,\"h\":10,\"fr\":10,\"ip\":0,\"op\":10,\"layers\":[{\"ty\":4,\"nm\":\"shape\",\"ks\":{\"p\":{\"a\":0,\"k\":[0,0]},\"s\":{\"a\":0,\"k\":[100,100]},\"r\":{\"a\":0,\"k\":0},\"o\":{\"a\":0,\"k\":100}},\"shapes\":[";
+        const string suffix = "]}]}";
+        return prefix + $"{{\"ty\":\"{shapeType}\"}}" + suffix;
     }
 }

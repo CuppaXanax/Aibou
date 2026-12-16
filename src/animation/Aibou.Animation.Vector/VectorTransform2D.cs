@@ -14,4 +14,3 @@ public readonly record struct VectorTransform2D(Vector2 Position, float Rotation
     public Matrix3x2 ToMatrix() =>
         Matrix3x2.CreateScale(Scale) * Matrix3x2.CreateRotation(Rotation) * Matrix3x2.CreateTranslation(Position);
 }
-

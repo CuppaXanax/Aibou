@@ -92,11 +92,14 @@ public sealed class VectorMovie
             }
         }
 
-        foreach (object element in symbol.Elements)
+        for (int i = 0; i < symbol.Elements.Count; i++)
         {
+            object element = symbol.Elements[i];
             if (element is VectorSymbolInstance instance)
             {
-                DispatchScriptsCore(instance.Symbol, previousTime, currentTime, userState, depth + 1);
+                float childPrevious = ChildTime(symbol, instance, previousTime);
+                float childCurrent = ChildTime(symbol, instance, currentTime);
+                DispatchScriptsCore(instance.Symbol, childPrevious, childCurrent, userState, depth + 1);
             }
         }
     }
@@ -108,12 +111,13 @@ public sealed class VectorMovie
             throw new InvalidOperationException("Vector symbol nesting exceeded the validated depth.");
         }
 
-        foreach (object element in symbol.Elements)
+        for (int i = 0; i < symbol.Elements.Count; i++)
         {
+            object element = symbol.Elements[i];
             switch (element)
             {
                 case VectorPathElement path:
-                    DrawPath(path, FindTransform(symbol, path.Transform, path.Name, path.Bone, time, rig), canvas, cameraOffset);
+                    DrawPath(path, FindTransform(symbol, path.Transform, path.Name, path.Bone, time, rig), canvas, time, cameraOffset);
                     break;
                 case VectorTextElement text:
                     DrawText(text, FindTransform(symbol, text.Transform, text.Name, text.Bone, time, rig), canvas, cameraOffset);
@@ -125,7 +129,16 @@ public sealed class VectorMovie
                     try
                     {
                         ApplyTransform(canvas, transform, instance.ParallaxDepth, cameraOffset);
-                        DrawSymbol(instance.Symbol, canvas, time, cameraOffset, rig, depth + 1);
+                        if (instance.ClipRect is DrawingRect clipRect)
+                        {
+                            canvas.ClipRect(clipRect);
+                        }
+                        if (instance.ClipPath is not null)
+                        {
+                            canvas.ClipPath(instance.ClipPath);
+                        }
+
+                        DrawSymbol(instance.Symbol, canvas, ChildTime(symbol, instance, time), cameraOffset, rig, depth + 1);
                     }
                     finally
                     {
@@ -137,16 +150,17 @@ public sealed class VectorMovie
         }
     }
 
-    private static void DrawPath(VectorPathElement element, VectorTransform2D transform, IDrawingCanvas canvas, Vector2 cameraOffset)
+    private static void DrawPath(VectorPathElement element, VectorTransform2D transform, IDrawingCanvas canvas, float time, Vector2 cameraOffset)
     {
         canvas.Save();
         try
         {
             ApplyTransform(canvas, transform, element.ParallaxDepth, cameraOffset);
-            canvas.FillPath(element.Path, element.Fill);
+            DrawingPath path = element.Morph is null ? element.Path : element.Morph.Sample(time);
+            canvas.FillPath(path, element.Fill);
             if (element.Stroke is not null)
             {
-                canvas.StrokePath(element.Path, element.Stroke, element.StrokeStyle);
+                canvas.StrokePath(path, element.Stroke, element.StrokeStyle);
             }
         }
         finally
@@ -181,8 +195,9 @@ public sealed class VectorMovie
         VectorTransform2D value = authored;
         if (name is not null)
         {
-            foreach (VectorTransformTrack track in symbol.Tracks)
+            for (int i = 0; i < symbol.Tracks.Count; i++)
             {
+                VectorTransformTrack track = symbol.Tracks[i];
                 if (string.Equals(track.TargetName, name, StringComparison.Ordinal))
                 {
                     VectorTransform2D animated = track.Sample(time);
@@ -232,8 +247,9 @@ public sealed class VectorMovie
             }
 
             marks[symbol] = 1;
-            foreach (object element in symbol.Elements)
+            for (int i = 0; i < symbol.Elements.Count; i++)
             {
+                object element = symbol.Elements[i];
                 if (element is VectorSymbolInstance instance)
                 {
                     Visit(instance.Symbol, marks, allSymbols, depth + 1);
@@ -243,12 +259,22 @@ public sealed class VectorMovie
                 {
                     case VectorPathElement path:
                         ValidateElement(path.Transform, path.ParallaxDepth, path.Name, symbol.Name);
+                        if (path.Morph is not null &&
+                            (!float.IsFinite(path.Morph.StartTime) || !float.IsFinite(path.Morph.EndTime)))
+                        {
+                            throw new ArgumentException($"Path '{path.Name ?? "<unnamed>"}' has invalid morph timing.");
+                        }
                         break;
                     case VectorTextElement text:
                         ValidateElement(text.Transform, text.ParallaxDepth, text.Name, symbol.Name);
                         break;
                     case VectorSymbolInstance nested:
                         ValidateElement(nested.Transform, nested.ParallaxDepth, nested.Name, symbol.Name);
+                        if (!float.IsFinite(nested.PlaybackSpeed) || nested.PlaybackSpeed <= 0 ||
+                            !float.IsFinite(nested.TimeOffsetSeconds) || !Enum.IsDefined(nested.PlaybackMode))
+                        {
+                            throw new ArgumentException($"Nested instance '{nested.Name ?? "<unnamed>"}' has invalid playback settings.");
+                        }
                         break;
                 }
             }
@@ -291,5 +317,23 @@ public sealed class VectorMovie
         {
             throw new ArgumentException($"Element '{elementName ?? "<unnamed>"}' in symbol '{symbolName}' has invalid transform/parallax data.");
         }
+    }
+
+    private static float ChildTime(VectorSymbol parent, VectorSymbolInstance instance, float parentTime)
+    {
+        float time;
+        if (instance.PlaybackMode == VectorNestedPlaybackMode.Synchronized)
+        {
+            float parentDuration = parent.FrameCount / (float)parent.FramesPerSecond;
+            float childDuration = instance.Symbol.FrameCount / (float)instance.Symbol.FramesPerSecond;
+            float progress = parentDuration <= 0 ? 0 : Math.Clamp(parentTime / parentDuration, 0, 1);
+            time = progress * childDuration;
+        }
+        else
+        {
+            time = parentTime * instance.PlaybackSpeed;
+        }
+
+        return Math.Max(0, time + instance.TimeOffsetSeconds);
     }
 }

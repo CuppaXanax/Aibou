@@ -23,4 +23,3 @@ public sealed class VectorRigPose
     public bool TryGetTransform(string boneName, out VectorTransform2D transform) =>
         _transforms.TryGetValue(boneName, out transform);
 }
-

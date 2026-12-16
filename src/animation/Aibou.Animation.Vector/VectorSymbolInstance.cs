@@ -17,5 +17,14 @@ public sealed class VectorSymbolInstance(VectorSymbol symbol, VectorTransform2D 
     public string? Bone { get; init; }
     /// <summary>Parallax depth; zero is fixed to the camera and one follows camera motion.</summary>
     public float ParallaxDepth { get; init; }
+    /// <summary>Child timeline relationship, defaulting to the shared absolute timebase.</summary>
+    public VectorNestedPlaybackMode PlaybackMode { get; init; }
+    /// <summary>Playback speed for independent time; must be positive.</summary>
+    public float PlaybackSpeed { get; init; } = 1;
+    /// <summary>Local child-clock offset in seconds.</summary>
+    public float TimeOffsetSeconds { get; init; }
+    /// <summary>Optional rectangular clipping mask applied around this child symbol.</summary>
+    public DrawingRect? ClipRect { get; init; }
+    /// <summary>Optional path clipping mask applied around this child symbol.</summary>
+    public DrawingPath? ClipPath { get; init; }
 }
-
