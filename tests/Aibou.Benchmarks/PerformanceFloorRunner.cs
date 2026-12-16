@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Numerics;
+using Aibou.Core.Diagnostics;
+using Aibou.Core.Hosting;
 using Aibou.Core.Memory;
 using Aibou.World;
 
@@ -17,6 +19,13 @@ internal static class PerformanceFloorRunner
 
         using (var arena = new LinearArena(1024 * 1024))
         {
+            var context = new FrameContext(arena);
+            var profiler = new FrameProfilerMiddleware(new FrameProfiler(128));
+            FrameDelegate next = static _ => { };
+            Measure("EmptyFrame", 100_000, double.PositiveInfinity, () => next(context), budget.MaxMeasuredAllocations);
+            Measure("ProfilerNoListener", 100_000, double.PositiveInfinity,
+                () => profiler.Invoke(context, next), budget.MaxMeasuredAllocations);
+
             Measure("LinearArena", budget.ArenaIterations, budget.MaxArenaMs, () =>
             {
                 arena.Reset();

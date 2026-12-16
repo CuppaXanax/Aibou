@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Aibou.Core.Jobs;
 using Aibou.World;
 using Xunit;
@@ -193,6 +194,141 @@ public sealed class JobSchedulerTests
         for (int i = 0; i < counts.Length; i++)
         {
             Assert.Equal(i + 1, counts[i]);
+        }
+    }
+
+    [Fact]
+    public async Task JobScheduler_DisposeAsyncWaitsForWorkersAndIsIdempotent()
+    {
+        var scheduler = new JobScheduler(workerCount: 2);
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        Task dispatch = Task.Run(() => scheduler.DispatchParallelFor(
+            128,
+            batchSize: 1,
+            (_, _, _) =>
+            {
+                entered.Set();
+                release.Wait();
+            },
+            adaptiveInlineThreshold: 0));
+
+        Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
+        ValueTask dispose = scheduler.DisposeAsync();
+        Assert.False(dispose.IsCompleted);
+
+        release.Set();
+        await dispose.AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+        await dispatch.WaitAsync(TimeSpan.FromSeconds(5));
+        await scheduler.DisposeAsync();
+
+        Assert.Throws<ObjectDisposedException>(() => scheduler.DispatchParallelFor(1, 1, static (_, _, _) => { }));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    public async Task JobScheduler_ConcurrentDisposeDrainsActiveDispatchBeforeStoppingWorkers(int threshold)
+    {
+        var scheduler = new JobScheduler(workerCount: 8);
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        Task dispatch = Task.Factory.StartNew(
+            () => scheduler.DispatchParallelFor(
+                1,
+                batchSize: 1,
+                (_, _, _) =>
+                {
+                    entered.Set();
+                    Assert.True(release.Wait(TimeSpan.FromSeconds(5)));
+                },
+                adaptiveInlineThreshold: threshold),
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
+
+        Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
+        Task dispose = scheduler.DisposeAsync().AsTask();
+        await Task.Delay(50);
+        bool disposedEarly = dispose.IsCompleted;
+        release.Set();
+
+        await Task.WhenAll(dispatch, dispose).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(disposedEarly);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    public async Task JobScheduler_DisposeFromCallbackDoesNotDeadlockDispatch(int threshold)
+    {
+        var scheduler = new JobScheduler(workerCount: 8);
+
+        Task dispatch = Task.Factory.StartNew(
+            () => scheduler.DispatchParallelFor(
+                1,
+                batchSize: 1,
+                (_, _, _) => scheduler.Dispose(),
+                adaptiveInlineThreshold: threshold),
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
+
+        await dispatch.WaitAsync(TimeSpan.FromSeconds(5));
+        await scheduler.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public async Task JobScheduler_SynchronousDisposeDoesNotRequireContextPumping()
+    {
+        using var scheduler = new JobScheduler(workerCount: 2);
+        var context = new NonPumpingSynchronizationContext();
+        var disposed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            SynchronizationContext.SetSynchronizationContext(context);
+            try
+            {
+                scheduler.Dispose();
+                disposed.TrySetResult();
+            }
+            catch (Exception ex)
+            {
+                disposed.TrySetException(ex);
+            }
+            finally
+            {
+                SynchronizationContext.SetSynchronizationContext(null);
+            }
+        })
+        {
+            IsBackground = true
+        };
+        thread.Start();
+
+        try
+        {
+            await disposed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        catch (TimeoutException)
+        {
+            context.PumpPending();
+            await disposed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            throw;
+        }
+    }
+
+    private sealed class NonPumpingSynchronizationContext : SynchronizationContext
+    {
+        private readonly ConcurrentQueue<(SendOrPostCallback Callback, object? State)> _callbacks = new();
+
+        public override void Post(SendOrPostCallback callback, object? state) =>
+            _callbacks.Enqueue((callback, state));
+
+        public void PumpPending()
+        {
+            while (_callbacks.TryDequeue(out var callback))
+                callback.Callback(callback.State);
         }
     }
 }

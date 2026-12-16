@@ -1,6 +1,8 @@
 using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Sockets;
+using System.Net.WebSockets;
 using System.Text;
 using Aibou.Content;
 using Aibou.Content.Assets;
@@ -15,6 +17,92 @@ namespace Aibou.UnitTests;
 [Collection("AllocationGate")]
 public sealed class DevelopmentHotReloadTests
 {
+    [Fact]
+    public void ReloadPump_EmitsMetricsAndActivityForChanges()
+    {
+        long changeCount = 0;
+        int durationSamples = 0;
+        int activityCount = 0;
+        using var meterListener = new MeterListener();
+        meterListener.InstrumentPublished = (instrument, listener) =>
+        {
+            if (instrument.Meter.Name == "Aibou.Development")
+                listener.EnableMeasurementEvents(instrument);
+        };
+        meterListener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
+        {
+            if (instrument.Name == "aibou.development.reload.change")
+                changeCount += measurement;
+        });
+        meterListener.SetMeasurementEventCallback<double>((instrument, _, _, _) =>
+        {
+            if (instrument.Name == "aibou.development.reload.duration")
+                durationSamples++;
+        });
+        meterListener.Start();
+
+        using var activityListener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == "Aibou.Development",
+            Sample = static (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+            ActivityStarted = _ => activityCount++
+        };
+        ActivitySource.AddActivityListener(activityListener);
+
+        var source = new SingleChangeSource(new AssetChange(AssetKind.Code, 1, 1));
+        var middleware = new ReloadPumpMiddleware([source]);
+        using var arena = new LinearArena(1024);
+        middleware.Invoke(new FrameContext(arena), static _ => { });
+
+        Assert.True(changeCount >= 1);
+        Assert.True(durationSamples >= 1);
+        Assert.True(activityCount >= 1);
+    }
+
+    [Fact]
+    public void ReloadPump_DoesNotMarkAmbientActivityWhenReloadActivityIsDisabled()
+    {
+        using var contentManager = new ContentManager(
+            new ContentSystemOptions { MaxAssetBytes = 1 }, new MemoryBudgetTracker());
+        Exception? failure = null;
+        var source = new SingleChangeSource(
+            new AssetChange(AssetKind.Texture, 1, 1, "textures/failure.png", new byte[2]));
+        var middleware = new ReloadPumpMiddleware([source], contentManager, onError: ex => failure = ex);
+        using var arena = new LinearArena(1024);
+        using var ambient = new Activity("unrelated");
+        ambient.Start();
+
+        middleware.Invoke(new FrameContext(arena), static _ => { });
+
+        Assert.IsType<InvalidDataException>(failure);
+        Assert.Equal(ActivityStatusCode.Unset, ambient.Status);
+        Assert.Null(ambient.GetTagItem("exception.type"));
+    }
+
+    private sealed class SingleChangeSource(AssetChange change) : IChangeSource
+    {
+        private bool _emitted;
+
+        public void DrainChanges(Action<AssetChange> onChange)
+        {
+            if (_emitted)
+                return;
+            _emitted = true;
+            onChange(change);
+        }
+    }
+
+    private sealed class ManualTimeProvider : TimeProvider
+    {
+        private long _timestamp;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => Volatile.Read(ref _timestamp);
+
+        public void Advance(TimeSpan elapsed) =>
+            Interlocked.Add(ref _timestamp, elapsed.Ticks);
+    }
+
     [Fact]
     public void DevelopmentHotReloadOptions_RejectInvalidValuesBeforeRegistration()
     {
@@ -105,6 +193,40 @@ public sealed class DevelopmentHotReloadTests
         int count = 0;
         missing.DrainChanges(_ => count++);
         Assert.Equal(0, count);
+    }
+
+    [Fact]
+    public async Task FileSystemChangeSource_UsesInjectedTimeProviderForDebounce()
+    {
+        string tempRoot = Path.Combine(Environment.CurrentDirectory, "artifacts", "aibou-clock-reload-" + Guid.NewGuid().ToString("N"));
+        string texturesDir = Path.Combine(tempRoot, "textures");
+        Directory.CreateDirectory(texturesDir);
+
+        try
+        {
+            var clock = new ManualTimeProvider();
+            using var source = new FileSystemChangeSource(
+                tempRoot,
+                debounceWindow: TimeSpan.FromSeconds(1),
+                timeProvider: clock);
+            string path = Path.Combine(texturesDir, "clock.png");
+            await File.WriteAllBytesAsync(path, [1, 2, 3]);
+            await Task.Delay(150);
+
+            var changes = new List<AssetChange>();
+            source.DrainChanges(changes.Add);
+            Assert.Empty(changes);
+
+            clock.Advance(TimeSpan.FromSeconds(1));
+            source.DrainChanges(changes.Add);
+            Assert.Single(changes);
+            Assert.Equal("textures/clock.png", changes[0].Uri);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
     }
 
     [Fact]
@@ -218,12 +340,52 @@ public sealed class DevelopmentHotReloadTests
         int committed = content.CommitReloads();
         Assert.Equal(1, committed);
         Assert.Equal(2u, content.GetTextureVersion(handle));
-
         Assert.True(content.TryGetTexture(handle, out AibouTexture? reloaded));
         Assert.NotNull(reloaded);
         Assert.Equal((byte)0, reloaded!.RgbaPixels[0]);
         Assert.Equal((byte)0, reloaded.RgbaPixels[1]);
         Assert.Equal((byte)255, reloaded.RgbaPixels[2]);
+    }
+
+    [Fact]
+    public async Task RemoteChangeSource_DisposeCancelsPendingConnectionWait()
+    {
+        await using var source = new RemoteChangeSource(new Uri("ws://localhost:12345/"));
+        Task waiting = source.WaitForConnectedAsync();
+        await source.DisposeAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Throws<ObjectDisposedException>(source.Start);
+    }
+
+    [Fact]
+    public async Task RemoteChangeSource_DisposeAsyncAwaitsReceiveLoop()
+    {
+        var source = new RemoteChangeSource(new Uri("ws://127.0.0.1:1/aibou-reload/"));
+        source.Start();
+
+        await source.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Throws<ObjectDisposedException>(source.Start);
+    }
+
+    [Fact]
+    public async Task RemoteAssetPushServer_DisposeAsyncAwaitsServerLoops()
+    {
+        int port = GetFreeLoopbackPort();
+        using var server = new RemoteAssetPushServer(prefix: $"http://localhost:{port}/aibou-reload/");
+        using var client = new ClientWebSocket();
+        server.Start();
+        Assert.True(server.IsListening);
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        await client.ConnectAsync(new Uri($"ws://localhost:{port}/aibou-reload/"), timeout.Token);
+        while (server.ConnectedClientCount == 0)
+            await Task.Delay(10, timeout.Token);
+
+        await server.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.False(server.IsListening);
+        Assert.Equal(0, server.ConnectedClientCount);
     }
 
     [Fact]

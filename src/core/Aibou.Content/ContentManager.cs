@@ -880,10 +880,16 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
     /// <inheritdoc />
     public int CommitReloads(Action<AssetChange>? onChange = null)
     {
-        List<AssetChange>? changes = onChange is null ? null : [];
+        List<AssetChange>? changes;
         int committed;
         lock (_residency.Gate)
+        {
+            if (_pendingReloads.IsEmpty)
+                return 0;
+
+            changes = onChange is null ? null : [];
             committed = CommitReloadsLocked(changes is null ? null : changes.Add);
+        }
         if (changes is not null)
             foreach (AssetChange change in changes)
                 onChange!(change);
@@ -892,9 +898,6 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
 
     private int CommitReloadsLocked(Action<AssetChange>? onChange)
     {
-        if (_pendingReloads.IsEmpty)
-            return 0;
-
         var queued = new List<PendingReload>();
         while (_pendingReloads.TryDequeue(out var pending))
             queued.Add(pending);

@@ -31,12 +31,18 @@ public static class EngineDiagnostics
         Meter.CreateUpDownCounter<long>("aibou.memory.bytes", "By", "Tracked memory changes.");
     internal static Counter<long> MemoryBudgetExceeded { get; } =
         Meter.CreateCounter<long>("aibou.memory.budget_exceeded", "{event}", "Memory budget exceedance events.");
+    internal static Counter<long> JobDispatches { get; } =
+        Meter.CreateCounter<long>("aibou.jobs.dispatch.count", "{dispatch}", "Parallel job dispatches.");
+    internal static Histogram<double> JobWaitDurationMs { get; } =
+        Meter.CreateHistogram<double>("aibou.jobs.wait.duration", "ms", "Time spent waiting for parallel jobs.");
 
     internal static void RecordFrame(in FrameSample sample)
     {
-        Frames.Add(1);
-        FrameDurationMs.Record(sample.CpuFrameMs);
-        if (sample.ManagedAllocatedBytes != 0)
+        if (Frames.Enabled)
+            Frames.Add(1);
+        if (FrameDurationMs.Enabled)
+            FrameDurationMs.Record(sample.CpuFrameMs);
+        if (sample.ManagedAllocatedBytes != 0 && ManagedAllocatedBytes.Enabled)
             ManagedAllocatedBytes.Add(sample.ManagedAllocatedBytes);
 
         AibouEventSource.Log.FrameCompleted(
@@ -51,16 +57,25 @@ public static class EngineDiagnostics
         long currentBytes,
         long budgetBytes)
     {
-        if (deltaBytes != 0)
+        if (deltaBytes != 0 && MemoryBytes.Enabled)
             MemoryBytes.Add(deltaBytes);
 
         if (deltaBytes > 0 && budgetBytes > 0 && currentBytes > budgetBytes)
         {
-            MemoryBudgetExceeded.Add(1);
+            if (MemoryBudgetExceeded.Enabled)
+                MemoryBudgetExceeded.Add(1);
             AibouEventSource.Log.MemoryBudgetExceeded(
                 (int)domain,
                 currentBytes,
                 budgetBytes);
         }
+    }
+
+    internal static void RecordJobDispatch(double? waitMilliseconds)
+    {
+        if (JobDispatches.Enabled)
+            JobDispatches.Add(1);
+        if (waitMilliseconds is double elapsedMs)
+            JobWaitDurationMs.Record(elapsedMs);
     }
 }

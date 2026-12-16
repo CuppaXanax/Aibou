@@ -46,6 +46,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     private bool _shutdown;
     private int _committing;
     private readonly Dictionary<int, string> _names = new();
+    private readonly long _diagnosticsWorldId;
 
     private bool _inTick;
     private bool _resetRequested;
@@ -168,6 +169,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
         }
         _spatial = stores.Count > 0 ? stores.ToArray() : [];
         _waveRunner = ExecuteWaveRange;
+        _diagnosticsWorldId = WorldDiagnostics.Register(this);
     }
 
     /// <summary>Initializes world features and captures host services before the world begins ticking.</summary>
@@ -627,7 +629,14 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
             _commandSignal?.TrySetCanceled();
             _commandSignal = null;
         }
-        Reset();
+        try
+        {
+            Reset();
+        }
+        finally
+        {
+            WorldDiagnostics.Unregister(_diagnosticsWorldId);
+        }
     }
 
     /// <summary>Releases all resources used by this instance.</summary>

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Aibou.Content;
 using Aibou.Core.Hosting;
 using Aibou.Core.Reload;
@@ -84,6 +85,7 @@ public sealed class ReloadPumpMiddleware : IFrameMiddleware
 
     private void HandleSourceChange(AssetChange change)
     {
+        using DevelopmentDiagnostics.ChangeScope diagnostics = DevelopmentDiagnostics.BeginChange(change.Kind);
         if (change.Kind == AssetKind.Code)
         {
             NotifySinks(change);
@@ -95,12 +97,12 @@ public sealed class ReloadPumpMiddleware : IFrameMiddleware
         {
             if (change.Payload.HasValue)
             {
-                _ = ObserveReloadAsync(_contentManager.ReloadFromBytesAsync(change.Uri, change.Payload.Value));
+                _ = ObserveReloadAsync(_contentManager.ReloadFromBytesAsync(change.Uri, change.Payload.Value), change.Kind);
                 dispatchedToContentManager = true;
             }
             else
             {
-                _ = ObserveReloadAsync(_contentManager.ReloadAsync(change.Uri));
+                _ = ObserveReloadAsync(_contentManager.ReloadAsync(change.Uri), change.Kind);
                 dispatchedToContentManager = true;
             }
         }
@@ -120,17 +122,21 @@ public sealed class ReloadPumpMiddleware : IFrameMiddleware
         }
     }
 
-    private async Task ObserveReloadAsync(Task<bool> reloadTask)
+    private async Task ObserveReloadAsync(Task<bool> reloadTask, AssetKind kind)
     {
+        using Activity? activity = DevelopmentDiagnostics.StartReload(kind);
         try
         {
             _ = await reloadTask.ConfigureAwait(false);
+            activity?.SetStatus(ActivityStatusCode.Ok);
         }
         catch (OperationCanceledException)
         {
+            activity?.SetStatus(ActivityStatusCode.Error, "Reload was canceled.");
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
+            DevelopmentDiagnostics.RecordError(kind, ex, activity);
             _onError?.Invoke(ex);
         }
     }

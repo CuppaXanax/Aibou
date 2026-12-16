@@ -99,6 +99,7 @@ under `Aibou-Content`.
 - [Rendering & Engine Capability Matrix](docs/capability-matrix.md)
 - [Staged Roadmap Toward AAA Rendering](docs/roadmap.md)
 - [Performance Measurements & Critical Assessment](docs/evaluation.md)
+- [Diagnostics & Profiling](docs/diagnostics.md)
 
 ## Quick Start (Windows ARM64 / x64)
 
