@@ -58,6 +58,7 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCapability
 
     private readonly MemoryBudgetTracker? _budgets;
     private IDXGIFactory4* _factory;
+    private bool _tearingSupported;
     private ID3D12Device* _device;
     private ID3D12Device2* _device2;
     private ID3D12Device5* _device5;
@@ -812,6 +813,9 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCapability
             _swapChain = null;
         }
 
+        _tearingSupported = QueryTearingSupport();
+        uint swapChainFlags = _tearingSupported ? (uint)DXGI_SWAP_CHAIN_FLAG.DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0u;
+
         var scDesc = new DXGI_SWAP_CHAIN_DESC1
         {
             Width = width,
@@ -820,7 +824,8 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCapability
             SampleDesc = new DXGI_SAMPLE_DESC { Count = 1, Quality = 0 },
             BufferUsage = DXGI.DXGI_USAGE_RENDER_TARGET_OUTPUT,
             BufferCount = (uint)FrameLatency,
-            SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD
+            SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD,
+            Flags = swapChainFlags
         };
 
         IDXGISwapChain1* sc1 = null;
@@ -895,7 +900,8 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCapability
             }
         }
 
-        Marshal.ThrowExceptionForHR(_swapChain->ResizeBuffers((uint)FrameLatency, width, height, DXGI_FORMAT_R8G8B8A8_UNORM, 0));
+        uint resizeFlags = _tearingSupported ? (uint)DXGI_SWAP_CHAIN_FLAG.DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0u;
+        Marshal.ThrowExceptionForHR(_swapChain->ResizeBuffers((uint)FrameLatency, width, height, DXGI_FORMAT_R8G8B8A8_UNORM, resizeFlags));
 
         Guid resGuid = typeof(ID3D12Resource).GUID;
         for (uint i = 0; i < FrameLatency; i++)
@@ -940,7 +946,29 @@ public sealed unsafe class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCapability
     {
         if (_swapChain != null)
         {
-            _swapChain->Present(vsync ? 1u : 0u, 0u);
+            uint flags = !vsync && _tearingSupported ? DXGI.DXGI_PRESENT_ALLOW_TEARING : 0u;
+            _swapChain->Present(vsync ? 1u : 0u, flags);
+        }
+    }
+
+    private bool QueryTearingSupport()
+    {
+        if (_factory == null) return false;
+        Guid factory5Guid = typeof(IDXGIFactory5).GUID;
+        void* rawFactory5 = null;
+        if (_factory->QueryInterface(&factory5Guid, &rawFactory5).FAILED)
+            return false;
+        IDXGIFactory5* factory5 = (IDXGIFactory5*)rawFactory5;
+        try
+        {
+            int allowTearing;
+            if (factory5->CheckFeatureSupport(DXGI_FEATURE.DXGI_FEATURE_PRESENT_ALLOW_TEARING, &allowTearing, sizeof(int)).FAILED)
+                return false;
+            return allowTearing != 0;
+        }
+        finally
+        {
+            factory5->Release();
         }
     }
 

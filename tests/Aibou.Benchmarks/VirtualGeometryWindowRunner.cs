@@ -58,6 +58,7 @@ public static class VirtualGeometryWindowRunner
 
         var window = platform.Window;
         var input = platform.Input;
+        rhi.ConfigureSwapChain(window.NativeHandle, window.Width, window.Height);
 
         float angle = 0.4f;
         float distance = 12.0f;

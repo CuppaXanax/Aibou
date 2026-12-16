@@ -446,6 +446,8 @@ internal sealed class GeometryPassDispatcher
         {
             RenderView view = ctx.Scene.ViewCount == 0
                 ? RenderView.FromCamera(in ctx.Scene.Camera) : ctx.Scene.Views[v];
+            bool useStencil = (view.Flags & RenderViewFlags.StencilTestEqual) != 0;
+            if (useStencil) cmd.SetStencilReference(view.StencilRef);
             FrustumPlanes frustum = FrustumPlanes.FromViewProjection(in view.ViewProj);
             RhiViewport viewport = view.Viewport.Width > 0 && view.Viewport.Height > 0
                 ? view.Viewport : new RhiViewport(0, 0, _options.RenderWidth, _options.RenderHeight);
@@ -526,7 +528,8 @@ internal sealed class GeometryPassDispatcher
                 if ((mat.Features & ShaderFeatureFlags.AlphaTest) != 0)
                     features |= ShaderFeatureFlags.AlphaTest;
 
-                var state = RenderStateKey.Create(RhiCullMode.Front, RhiBlendMode.Opaque, RhiDepthMode.ReadWriteLessEqual);
+                var state = RenderStateKey.Create(RhiCullMode.Front, RhiBlendMode.Opaque, RhiDepthMode.ReadWriteLessEqual,
+                    useStencil ? RenderStateKey.StencilPresetTestEqual : RenderStateKey.StencilPresetDisabled);
                 ShaderAsset? outlineAsset = mat.Template.Shader.GetPass(ShaderPassId.Outline) is not null
                     ? mat.Template.Shader
                     : ShaderLibrary.FindByName(ShaderLibrary.StandardTemplateName);

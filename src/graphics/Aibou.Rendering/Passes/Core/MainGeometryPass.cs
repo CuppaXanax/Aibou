@@ -164,7 +164,9 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
                     ctx.GetTexture(_depthCopy), ctx.GetTexture(_hairShadowMask), localShadowAtlas: localShadow);
             }
             ctx.Renderer.Draws.ExecuteViewDraws(ctx, in view, viewBit: 1u << v, shadowOnly: false);
-            if (options.EnableSky)
+            // The fullscreen sky PSO has no stencil test. In a masked or near-depth
+            // overlay it would replace the parent view outside the submitted geometry.
+            if (options.EnableSky && vp.MaxDepth >= 1f && (view.Flags & RenderViewFlags.StencilTestEqual) == 0)
             {
                 ExecuteSkyDraw(ctx, hdr, depth, in view, (uint)vp.Width, (uint)vp.Height);
             }
