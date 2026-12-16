@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Sockets;
+using System.Net.WebSockets;
 using System.Reflection;
 using System.Text;
 using Aibou.Content;
@@ -367,6 +368,26 @@ public sealed class DevelopmentHotReloadTests
         await source.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.Throws<ObjectDisposedException>(source.Start);
+    }
+
+    [Fact]
+    public async Task RemoteAssetPushServer_DisposeAsyncAwaitsServerLoops()
+    {
+        int port = GetFreeLoopbackPort();
+        using var server = new RemoteAssetPushServer(prefix: $"http://localhost:{port}/aibou-reload/");
+        using var client = new ClientWebSocket();
+        server.Start();
+        Assert.True(server.IsListening);
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        await client.ConnectAsync(new Uri($"ws://localhost:{port}/aibou-reload/"), timeout.Token);
+        while (server.ConnectedClientCount == 0)
+            await Task.Delay(10, timeout.Token);
+
+        await server.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.False(server.IsListening);
+        Assert.Equal(0, server.ConnectedClientCount);
     }
 
     [Fact]

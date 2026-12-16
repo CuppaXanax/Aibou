@@ -10,7 +10,7 @@ namespace Aibou.Development;
 /// via <see cref="FileSystemChangeSource"/> and broadcasts binary <see cref="RemoteAssetRelayProtocol"/> frames
 /// to connected remote devices (console dev kits, mobile/XR headsets, and browser clients).
 /// </summary>
-public sealed class RemoteAssetPushServer : IDisposable
+public sealed class RemoteAssetPushServer : IDisposable, IAsyncDisposable
 {
     private static readonly TimeSpan DefaultPollInterval = TimeSpan.FromMilliseconds(50);
 
@@ -19,12 +19,14 @@ public sealed class RemoteAssetPushServer : IDisposable
     private readonly TimeSpan _pollInterval;
     private readonly TimeProvider _timeProvider;
     private readonly ConcurrentDictionary<int, ClientConnection> _clients = new();
+    private readonly ConcurrentDictionary<int, Task> _clientMonitorTasks = new();
     private readonly object _stateLock = new();
     private HttpListener? _listener;
     private FileSystemChangeSource? _watcher;
     private CancellationTokenSource? _cts;
     private Task? _acceptLoopTask;
     private Task? _watchLoopTask;
+    private Task? _disposeTask;
     private int _nextClientId;
     private bool _disposed;
 
@@ -78,8 +80,6 @@ public sealed class RemoteAssetPushServer : IDisposable
     /// </summary>
     public void Start()
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-
         if (OperatingSystem.IsBrowser())
         {
             throw new PlatformNotSupportedException("RemoteAssetPushServer cannot listen on browser platforms.");
@@ -87,6 +87,7 @@ public sealed class RemoteAssetPushServer : IDisposable
 
         lock (_stateLock)
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             if (_listener is not null)
             {
                 return;
@@ -154,66 +155,100 @@ public sealed class RemoteAssetPushServer : IDisposable
     }
 
     /// <inheritdoc />
-    public void Dispose()
+    public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();
+
+    /// <summary>Asynchronously stops server loops and releases client connections.</summary>
+    public ValueTask DisposeAsync()
     {
-        if (_disposed)
-        {
-            return;
-        }
-
-        _disposed = true;
-
         CancellationTokenSource? cts;
         HttpListener? listener;
         FileSystemChangeSource? watcher;
-
+        Task? acceptLoopTask;
+        Task? watchLoopTask;
+        TaskCompletionSource completion;
         lock (_stateLock)
         {
+            if (_disposeTask is not null)
+                return new ValueTask(_disposeTask);
+
+            _disposed = true;
             cts = _cts;
             listener = _listener;
             watcher = _watcher;
+            acceptLoopTask = _acceptLoopTask;
+            watchLoopTask = _watchLoopTask;
             _cts = null;
             _listener = null;
             _watcher = null;
+            _acceptLoopTask = null;
+            _watchLoopTask = null;
+            completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _disposeTask = completion.Task;
         }
 
+        _ = CompleteDisposeAsync(cts, listener, watcher, acceptLoopTask, watchLoopTask, completion);
+        return new ValueTask(completion.Task);
+    }
+
+    private async Task CompleteDisposeAsync(
+        CancellationTokenSource? cts,
+        HttpListener? listener,
+        FileSystemChangeSource? watcher,
+        Task? acceptLoopTask,
+        Task? watchLoopTask,
+        TaskCompletionSource completion)
+    {
         try
-        {
-            cts?.Cancel();
-        }
-        catch (ObjectDisposedException)
-        {
-        }
-
-        if (listener is not null)
         {
             try
             {
-                listener.Stop();
+                if (cts is not null)
+                    await cts.CancelAsync().ConfigureAwait(false);
             }
-            catch (ObjectDisposedException)
-            {
-            }
-            catch (HttpListenerException)
+            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
             {
             }
 
-            listener.Close();
+            if (listener is not null)
+            {
+                try
+                {
+                    listener.Stop();
+                }
+                catch (ObjectDisposedException)
+                {
+                }
+                catch (HttpListenerException)
+                {
+                }
+
+                listener.Close();
+            }
+
+            watcher?.Dispose();
+            await WaitQuietlyAsync(acceptLoopTask).ConfigureAwait(false);
+            await WaitQuietlyAsync(watchLoopTask).ConfigureAwait(false);
+
+            foreach (KeyValuePair<int, ClientConnection> entry in _clients)
+            {
+                if (_clients.TryRemove(entry.Key, out ClientConnection? client))
+                    client.Dispose();
+            }
+
+            Task[] monitorTasks = _clientMonitorTasks.Values.ToArray();
+            if (monitorTasks.Length > 0)
+                await WaitQuietlyAsync(Task.WhenAll(monitorTasks)).ConfigureAwait(false);
+
+            completion.TrySetResult();
         }
-
-        watcher?.Dispose();
-
-        foreach (KeyValuePair<int, ClientConnection> entry in _clients)
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            if (_clients.TryRemove(entry.Key, out ClientConnection? client))
-            {
-                client.Dispose();
-            }
+            completion.TrySetException(ex);
         }
-
-        WaitQuietly(_acceptLoopTask);
-        WaitQuietly(_watchLoopTask);
-        cts?.Dispose();
+        finally
+        {
+            cts?.Dispose();
+        }
     }
 
     private async Task AcceptLoopAsync(HttpListener listener, CancellationToken cancellationToken)
@@ -247,7 +282,10 @@ public sealed class RemoteAssetPushServer : IDisposable
                 int id = Interlocked.Increment(ref _nextClientId);
                 var client = new ClientConnection(wsContext.WebSocket);
                 _clients[id] = client;
-                _ = Task.Run(() => MonitorClientDisconnectAsync(id, client, cancellationToken), cancellationToken);
+                Task monitorTask = Task.Run(() => MonitorClientDisconnectAsync(id, client, cancellationToken), cancellationToken);
+                _clientMonitorTasks[id] = monitorTask;
+                if (monitorTask.IsCompleted)
+                    _clientMonitorTasks.TryRemove(id, out _);
             }
             catch (WebSocketException)
             {
@@ -288,6 +326,7 @@ public sealed class RemoteAssetPushServer : IDisposable
         finally
         {
             RemoveClient(clientId);
+            _clientMonitorTasks.TryRemove(clientId, out _);
         }
     }
 
@@ -383,7 +422,7 @@ public sealed class RemoteAssetPushServer : IDisposable
         }
     }
 
-    private static void WaitQuietly(Task? task)
+    private static async Task WaitQuietlyAsync(Task? task)
     {
         if (task is null)
         {
@@ -392,9 +431,9 @@ public sealed class RemoteAssetPushServer : IDisposable
 
         try
         {
-            _ = task.Wait(TimeSpan.FromMilliseconds(250));
+            await task.ConfigureAwait(false);
         }
-        catch (AggregateException)
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
         }
     }

@@ -35,6 +35,7 @@ Aibou.Development.ReloadPumpMiddleware.ReloadPumpMiddleware(System.Collections.G
 Aibou.Development.RemoteAssetPushServer
 Aibou.Development.RemoteAssetPushServer.ConnectedClientCount.get -> int
 Aibou.Development.RemoteAssetPushServer.Dispose() -> void
+Aibou.Development.RemoteAssetPushServer.DisposeAsync() -> System.Threading.Tasks.ValueTask
 Aibou.Development.RemoteAssetPushServer.IsListening.get -> bool
 Aibou.Development.RemoteAssetPushServer.Prefix.get -> string!
 Aibou.Development.RemoteAssetPushServer.PushAssetAsync(Aibou.Core.Reload.AssetKind kind, string! uri, System.ReadOnlyMemory<byte> payload, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!

@@ -37,7 +37,7 @@ dotnet-gcdump report aibou-heap.gcdump
 
 `dotnet-counters` verifies live meter output, `dotnet-trace` captures EventSource and activity data, and `dotnet-gcdump` captures a managed heap snapshot for offline inspection. Keep heap dumps local; they can contain application data.
 
-Development file debounce, remote reconnect, and push-server polling constructors accept an optional `TimeProvider` and default to `TimeProvider.System`. `JobScheduler` and `RemoteChangeSource` implement `IAsyncDisposable`; asynchronous disposal waits for worker or receive-loop termination before releasing synchronization resources.
+Development file debounce, remote reconnect, and push-server polling constructors accept an optional `TimeProvider` and default to `TimeProvider.System`. `JobScheduler`, `RemoteChangeSource`, and `RemoteAssetPushServer` implement `IAsyncDisposable`; asynchronous disposal waits for worker or service-loop termination before releasing synchronization resources.
 
 ## Regression checks
 
