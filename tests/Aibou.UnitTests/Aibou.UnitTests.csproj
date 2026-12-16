@@ -25,6 +25,7 @@
     <ProjectReference Include="..\..\src\animation\Aibou.Animation.Vector\Aibou.Animation.Vector.csproj" />
     <ProjectReference Include="..\..\src\animation\Aibou.Animation.MotionCapture.Core\Aibou.Animation.MotionCapture.Core.csproj" />
     <ProjectReference Include="..\..\src\animation\Aibou.Animation.MotionCapture\Aibou.Animation.MotionCapture.csproj" />
+    <ProjectReference Include="..\..\src\production\Aibou.Cinematics\Aibou.Cinematics.csproj" />
     <ProjectReference Include="..\..\src\animation\Aibou.Animation.Rigging\Aibou.Animation.Rigging.csproj" />
     <ProjectReference Include="..\..\src\world\Aibou.World\Aibou.World.csproj" />
     <ProjectReference Include="..\..\src\world\Aibou.World.Networking\Aibou.World.Networking.csproj" />

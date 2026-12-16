@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Aibou.Cinematics</AssemblyName>
+    <RootNamespace>Aibou.Cinematics</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\animation\Aibou.Animation\Aibou.Animation.csproj" />
+  </ItemGroup>
+</Project>
