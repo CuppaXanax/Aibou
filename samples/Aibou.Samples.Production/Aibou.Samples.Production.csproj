@@ -5,6 +5,7 @@
   <ItemGroup>
     <Content Include="Academy.svg" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="..\..\src\animation\Aibou.Animation\Aibou.Animation.csproj" />
+    <ProjectReference Include="..\..\src\animation\Aibou.Animation.MotionCapture\Aibou.Animation.MotionCapture.csproj" />
     <ProjectReference Include="..\..\src\animation\Aibou.Animation.Vector\Aibou.Animation.Vector.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Drawing.Software\Aibou.Drawing.Software.csproj" />
     <ProjectReference Include="..\..\src\production\Aibou.Cinematics\Aibou.Cinematics.csproj" />

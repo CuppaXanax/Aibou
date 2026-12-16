@@ -11,6 +11,25 @@ namespace Aibou.IntegrationTests;
 public sealed class MotionCaptureE2ETests
 {
     [Fact]
+    public void StereoDialogueWindowsStayAlignedAcrossFractionalCutsAndSeeks()
+    {
+        var rate = new FrameRate(30000, 1001);
+        var audio = new CaptureAudioTrack("speaker", "mic", 1, new FrameRate(48000), 2,
+            [.1f, .2f, .3f, .4f, .5f, .6f]);
+        var take = new MotionCaptureTake(rate, ["speaker"], [], [], [], [audio], [], []);
+        var replay = new MotionCaptureAudioReplay(take, "speaker");
+        float[] window = new float[8];
+        Array.Fill(window, -1f);
+        Assert.Equal(2, replay.CopyWindow(0, 1599, window));
+        Assert.Equal(new float[] { 0, 0, 0, 0, .1f, .2f, .3f, .4f }, window);
+        Assert.Equal(1, replay.CopyWindow(0, 1603, window));
+        Assert.Equal(new float[] { .5f, .6f, 0, 0, 0, 0, 0, 0 }, window);
+        Assert.Equal(0, replay.CopyWindow(0, long.MinValue, window));
+        Assert.Equal(new float[8], window);
+        Assert.Throws<ArgumentException>(() => replay.CopyWindow(0, 1601, window.AsSpan(1)));
+    }
+
+    [Fact]
     public void PortableTakeCanBeReplayedForMultipleActorsWithoutCaptureProviders()
     {
         CaptureBonePose[] bones =

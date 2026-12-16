@@ -2,6 +2,8 @@
 Aibou.Animation.MotionCapture.MotionCaptureAudioReplay
 Aibou.Animation.MotionCapture.MotionCaptureAudioReplay.ActorId.get -> string!
 Aibou.Animation.MotionCapture.MotionCaptureAudioReplay.CopyAt(int trackIndex, long sessionTicks, System.Span<float> destination, out int copiedScalars) -> bool
+Aibou.Animation.MotionCapture.MotionCaptureAudioReplay.CopyWindow(int trackIndex, long firstSampleFrame, System.Span<float> destination) -> int
+Aibou.Animation.MotionCapture.MotionCaptureAudioReplay.GetTrack(int trackIndex) -> Aibou.Animation.MotionCapture.CaptureAudioTrack!
 Aibou.Animation.MotionCapture.MotionCaptureAudioReplay.MotionCaptureAudioReplay(Aibou.Animation.MotionCapture.MotionCaptureTake! take, string! actorId) -> void
 Aibou.Animation.MotionCapture.MotionCaptureAudioReplay.TrackCount.get -> int
 Aibou.Animation.MotionCapture.MotionCaptureNameMap

@@ -105,3 +105,11 @@ dotnet run --project samples\Aibou.Samples.MotionCapture
 
 An optional first argument selects the output take path. The sample creates a
 small deterministic fixture; it does not redistribute or require a VRM asset.
+
+Use `MotionCaptureAudioReplay.GetTrack` to inspect each selected actor track
+and `CopyWindow` to place it on a native-rate sample timeline. The window
+starts at an absolute sample-frame index relative to session zero, not an
+interleaved scalar index. Unrecorded regions are cleared to silence. A caller
+can split windows at any frame without accumulating rounding errors. See the
+[headless take example](virtual-production.md#editable-two-shot-production-sample)
+for mixing and rendering the fixture with a separately authored camera edit.

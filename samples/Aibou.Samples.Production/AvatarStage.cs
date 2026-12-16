@@ -1,9 +1,13 @@
 using System.Numerics;
 using Aibou.Abstractions;
 using Aibou.Animation;
+using Aibou.Animation.Blending;
+using Aibou.Animation.MotionCapture;
 using Aibou.Content;
+using Aibou.Content.Assets;
 using Aibou.Core.Hosting;
 using Aibou.Core.Math;
+using Aibou.Core.Time;
 using Aibou.Rendering;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
@@ -18,6 +22,11 @@ internal sealed class AvatarStage : IDisposable
     private readonly DeformationHandle _pose;
     private readonly int _head;
     private readonly Transform _rest;
+    private readonly AibouSkeleton _skeleton;
+    private MotionCaptureReplay? _replay;
+    private SkeletonPose? _performancePose;
+    private CaptureScalarChannel[] _expressions = [];
+    private FrameRate _takeRate;
     private readonly int _left;
     private readonly int _right;
     private readonly uint _width;
@@ -80,6 +89,7 @@ internal sealed class AvatarStage : IDisposable
                 throw new InvalidDataException("Expected a skinned avatar with drawable primitives.");
             }
 
+            _skeleton = skeleton;
             _head = Array.FindIndex(skeleton.Joints, j => j.HumanoidBoneName == "head");
             if (_head < 0 || !model.ExpressionMorphMap.TryGetValue("blinkLeft", out _left) ||
                 !model.ExpressionMorphMap.TryGetValue("blinkRight", out _right) ||
@@ -124,13 +134,55 @@ internal sealed class AvatarStage : IDisposable
         }
     }
 
-    public void Render(float yaw, float blink, Span<byte> rgba)
+    public void BindPerformance(MotionCaptureTake take, string actor)
+    {
+        _replay = new MotionCaptureReplay(take, actor, _skeleton, MotionCaptureNameMap.HumanoidWithArkit);
+        _performancePose = new SkeletonPose(_skeleton);
+        _expressions = new CaptureScalarChannel[2 * MotionCaptureTake.MaximumChannelsPerFrame];
+        _takeRate = take.Timebase;
+    }
+
+    public void Render(float yaw, float blink, Span<byte> rgba, long tick = 0)
     {
         Transform head = _rest;
+        float left = blink;
+        float right = blink;
+        if (_replay is not null && _performancePose is not null)
+        {
+            long time = PortraitSequence.Clock.ConvertFloor(tick, _takeRate);
+            _replay.Evaluate(time, _performancePose);
+            head.Rotation = _performancePose.LocalRotations[_head];
+            for (int i = 0; i < _skeleton.Joints.Length; i++)
+            {
+                var joint = _skeleton.Joints[i];
+                if (joint.HumanoidBoneName is "spine" or "chest" or "upperChest" or "neck")
+                {
+                    Transform local = joint.RestLocalTransform;
+                    local.Rotation = _performancePose.LocalRotations[i];
+                    Animation.SetJointLocalOverride(_pose, i, local);
+                }
+            }
+
+            int count = _replay.CopyChannelsAt(time, _expressions, out _);
+            foreach (var channel in _expressions.AsSpan(0, count))
+            {
+                float amount = Math.Clamp(channel.Value, 0, 1);
+                if (channel.Name is "ARKit.EyeBlinkLeft" or "blinkLeft" or "blink")
+                {
+                    left = Math.Max(left, amount);
+                }
+
+                if (channel.Name is "ARKit.EyeBlinkRight" or "blinkRight" or "blink")
+                {
+                    right = Math.Max(right, amount);
+                }
+            }
+        }
+
         head.Rotation *= Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw);
         Animation.SetJointLocalOverride(_pose, _head, head);
-        Animation.SetMorphWeightOverride(_pose, _left, blink);
-        Animation.SetMorphWeightOverride(_pose, _right, blink);
+        Animation.SetMorphWeightOverride(_pose, _left, left);
+        Animation.SetMorphWeightOverride(_pose, _right, right);
         _host.Tick(0);
         Readback(rgba);
     }

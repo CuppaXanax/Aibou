@@ -43,6 +43,39 @@ public sealed class MotionCaptureAudioReplay
     /// <summary>Gets the number of tracks isolated to this actor.</summary>
     public int TrackCount => _tracks.Length;
 
+    /// <summary>Gets an isolated source track, including its native rate and channel layout.</summary>
+    public CaptureAudioTrack GetTrack(int trackIndex) => _tracks[trackIndex];
+
+    /// <summary>
+    /// Fills whole interleaved sample frames at the track's native rate. The first frame is
+    /// relative to session zero. Regions before and after the recording are filled with silence.
+    /// Returns the number of sample frames copied from the recording, excluding silence.
+    /// </summary>
+    public int CopyWindow(int trackIndex, long firstSampleFrame, Span<float> destination)
+    {
+        CaptureAudioTrack track = _tracks[trackIndex];
+        int channels = track.ChannelCount;
+        if (destination.Length % channels != 0)
+        {
+            throw new ArgumentException("The window must contain whole sample frames.", nameof(destination));
+        }
+
+        int length = destination.Length / channels;
+        long origin = _take.Timebase.ConvertFloor(track.StartTicks, track.SampleRate);
+        Int128 start = (Int128)origin - firstSampleFrame;
+        destination.Clear();
+        if (start >= length || start <= -track.SampleFrameCount)
+        {
+            return 0;
+        }
+
+        int source = Math.Max(0, -(int)start);
+        int offset = Math.Max(0, (int)start);
+        int count = Math.Min(track.SampleFrameCount - source, length - offset);
+        track.InterleavedSamples.Slice(source * channels, count * channels).CopyTo(destination[(offset * channels)..]);
+        return count;
+    }
+
     /// <summary>Copies whole sample frames beginning at the session tick into caller storage.</summary>
     public bool CopyAt(int trackIndex, long sessionTicks, Span<float> destination, out int copiedScalars)
     {

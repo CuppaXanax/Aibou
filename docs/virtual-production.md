@@ -39,7 +39,8 @@ W2 Media -> Core                     Plugin.FFmpeg -> Media
 W2 Compositing -> Media + Surfaces + Drawing + Drawing.Gpu + Rhi
 W2 Cinematics.Movie -> Core + Audio
 Production sample -> Cinematics + Cinematics.Movie + Compositing + Plugin.FFmpeg
-                  + Animation.Vector + Drawing.Software + D3D12 + GameTest.Rendering
+                  + Animation.Vector + Animation.MotionCapture + Drawing.Software
+                  + D3D12 + GameTest.Rendering
 W3 Animation.Vector -> Animation + Drawing
 W4 Animation.MotionCapture -> Animation + Animation.MotionCapture.Core -> Core
 optional application bridges -> above + Rigging / Rendering / World / Levels / Vfx
@@ -119,6 +120,22 @@ wardrobe colors can key out too. It does not extract a scene-linear HDR pass
 or a geometry matte. Each readback transfers `width * height * 4` bytes before
 CPU conversion and composition (33,177,600 bytes at 3840x2160). Drawing targets
 are reused, while offline canvases, file output and encoding may allocate.
+
+To recut an actor on this set without a tracker, generate the synthetic fixture
+and pass a take and optional actor ID after the sequence:
+
+```powershell
+dotnet run -c Release --project samples\Aibou.Samples.MotionCapture -- artifacts\portrait.aiboutake
+dotnet run -c Release --project $sample -- $avatar artifacts\dusk-take preview artifacts\dusk\sequence.json artifacts\portrait.aiboutake Seed-san
+```
+
+The portrait adapter samples local head, neck and torso rotations against the
+avatar's rest translations. Authored yaw is additive and blinks use the larger
+of the recorded and authored weights. The fixed framing ignores root motion,
+limbs and other facial channels. Only the selected actor's 48 kHz mono/stereo
+tracks enter the mix. The fixture uses a synthetic cue at 0.5 s, not speech.
+Supply the same take and actor on resume. Changing the actor, take, artwork,
+sequence, size or avatar needs a separate output directory.
 
 See [sequencing](cinematics-wave1.md), [media and codecs](media.md),
 [composition](compositing.md), [vector animation](animation-vector.md) and

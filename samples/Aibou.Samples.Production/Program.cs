@@ -1,12 +1,13 @@
 using System.Security.Cryptography;
+using Aibou.Animation.MotionCapture;
 using Aibou.Cinematics.Movie;
 using Aibou.GameTest.Rendering;
 using Aibou.Plugin.FFmpeg;
 using Aibou.Samples.Production;
 
-if (args.Length is < 2 or > 4 || (args.Length >= 3 && args[2] is not ("preview" or "1080p" or "4k" or "portrait")))
+if (args.Length is < 2 or > 6 || (args.Length >= 3 && args[2] is not ("preview" or "1080p" or "4k" or "portrait")))
 {
-    Console.Error.WriteLine("Usage: Aibou.Samples.Production <avatar.vrm> <output-directory> [preview|1080p|4k|portrait] [sequence.json]");
+    Console.Error.WriteLine("Usage: Aibou.Samples.Production <avatar.vrm> <output-directory> [preview|1080p|4k|portrait] [sequence.json] [performance.aiboutake] [actor]");
     return 2;
 }
 
@@ -28,9 +29,21 @@ if (args.Length >= 3)
 {
     using var avatar = File.OpenRead(args[0]);
     string document = Path.Combine(args[1], "sequence.json");
-    byte[] json = args.Length == 4 ? File.ReadAllBytes(args[3]) :
+    byte[] json = args.Length >= 4 ? File.ReadAllBytes(args[3]) :
         File.Exists(document) ? File.ReadAllBytes(document) : PortraitSequence.Author();
     byte[] art = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Academy.svg"));
+    string actor = args.ElementAtOrDefault(5) ?? "Seed-san";
+    MotionCaptureTake? take = null;
+    string performance = "";
+    if (args.Length >= 5)
+    {
+        using var input = File.OpenRead(args[4]);
+        performance = Convert.ToHexString(SHA256.HashData(input)) + ":" + actor;
+        input.Position = 0;
+        take = MotionCaptureTakeCodec.Read(input);
+        stage.BindPerformance(take, actor);
+    }
+
     using var sequence = new PortraitSequence(stage, width, height, json, art);
     if (!File.Exists(document))
     {
@@ -41,8 +54,8 @@ if (args.Length >= 3)
     {
         OutputDirectory = Path.Combine(args[1], "frames"),
         SequenceFingerprint = "portrait-v4-" + Convert.ToHexString(SHA256.HashData(avatar)) +
-            Convert.ToHexString(SHA256.HashData(json)) + Convert.ToHexString(SHA256.HashData(art)),
-        AudioFingerprint = "chime-330-495-v1",
+            Convert.ToHexString(SHA256.HashData(json)) + Convert.ToHexString(SHA256.HashData(art)) + performance,
+        AudioFingerprint = "chime-330-495-v1" + performance,
         Width = width,
         Height = height,
         FrameRate = PortraitSequence.Rate,
@@ -50,7 +63,7 @@ if (args.Length >= 3)
         CutFrames = [PortraitSequence.Cut],
         Resume = true
     };
-    var exporter = new MovieExporter(sequence, PortraitSequence.CreateMix());
+    var exporter = new MovieExporter(sequence, PortraitSequence.CreateMix(take, actor));
     var result = exporter.Export(options);
     Console.WriteLine($"{result.RenderedFrames} rendered, {result.ResumedFrames} resumed: {result.ManifestPath}");
     var backend = new FfmpegMediaBackend();

@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Aibou.Animation.Curves;
+using Aibou.Animation.MotionCapture;
 using Aibou.Animation.Vector;
 using Aibou.Audio.Mixing;
 using Aibou.Cinematics.Animation;
@@ -18,6 +19,7 @@ internal sealed class PortraitSequence : IMovieSampleEvaluator, IDisposable
     public const int Frames = 48;
     public static readonly FrameRate Rate = new(24);
     private const int TicksPerSecond = 48000;
+    public static readonly FrameRate Clock = new(TicksPerSecond);
     private readonly AvatarStage _stage;
     private readonly SequencePlayer _player;
     private readonly byte[] _rgba;
@@ -118,7 +120,7 @@ internal sealed class PortraitSequence : IMovieSampleEvaluator, IDisposable
         return SequenceJsonSerializer.Serialize(sequence);
     }
 
-    public static AudioMixer CreateMix()
+    public static AudioMixer CreateMix(MotionCaptureTake? take, string actor)
     {
         var mixer = new AudioMixer();
         float[] samples = new float[Rate.ConvertFloor(Frames, new FrameRate(TicksPerSecond))];
@@ -131,6 +133,33 @@ internal sealed class PortraitSequence : IMovieSampleEvaluator, IDisposable
         }
 
         mixer.Play(samples, 1, TicksPerSecond, AudioMixPlayParams.Default);
+        if (take is not null)
+        {
+            var audio = new MotionCaptureAudioReplay(take, actor);
+            for (int i = 0; i < audio.TrackCount; i++)
+            {
+                var track = audio.GetTrack(i);
+                if (track.SampleRate != Clock || track.ChannelCount > 2)
+                {
+                    throw new NotSupportedException("Portrait dialogue requires mono or stereo 48 kHz audio.");
+                }
+
+                int channels = track.ChannelCount;
+                float[] aligned = new float[samples.Length * channels];
+                if (audio.CopyWindow(i, 0, aligned) == 0)
+                {
+                    continue;
+                }
+
+                if (mixer.ActiveVoiceCount == mixer.MaxVoices)
+                {
+                    throw new NotSupportedException("Too many simultaneous dialogue tracks for the preview mixer.");
+                }
+
+                mixer.Play(aligned, channels, TicksPerSecond, AudioMixPlayParams.Default);
+            }
+        }
+
         return mixer;
     }
 
@@ -147,7 +176,7 @@ internal sealed class PortraitSequence : IMovieSampleEvaluator, IDisposable
         _stage.Scene.Camera.Position = pose.Position;
         _stage.Scene.Camera.Target = pose.Position + Vector3.Transform(-Vector3.UnitZ, pose.Rotation);
         _stage.Scene.Camera.FovYRadians = pose.VerticalFieldOfView * MathF.PI / 180;
-        _stage.Render(_yaw, _blink, _rgba);
+        _stage.Render(_yaw, _blink, _rgba, tick);
         for (int i = 0; i < _rgba.Length; i += 4)
         {
             _avatar[i / 4] = new(_linear[_rgba[i]], _linear[_rgba[i + 1]], _linear[_rgba[i + 2]], 1);
