@@ -8,7 +8,7 @@ namespace Aibou.GameApplication;
 public sealed class GameApplicationBuilder
 {
     private readonly List<Action<GameApplicationConfiguration>>[] _layers =
-        Enumerable.Range(0, Enum.GetValues<GameApplicationConfigurationLayer>().Length)
+        Enumerable.Range(0, Enum.GetValues<GameApplicationConfigLayer>().Length)
             .Select(static _ => new List<Action<GameApplicationConfiguration>>())
             .ToArray();
     private GameApplicationConfiguration? _configurationSnapshot;
@@ -29,11 +29,11 @@ public sealed class GameApplicationBuilder
 
     /// <summary>Adds a game configuration layer. Use the overload with an explicit layer to set precedence.</summary>
     public GameApplicationBuilder AddConfigurationLayer(Action<GameApplicationConfiguration> configure)
-        => AddConfigurationLayer(GameApplicationConfigurationLayer.Game, configure);
+        => AddConfigurationLayer(GameApplicationConfigLayer.Game, configure);
 
     /// <summary>Adds a configuration layer. Higher-precedence layers override lower-precedence layers.</summary>
     public GameApplicationBuilder AddConfigurationLayer(
-        GameApplicationConfigurationLayer layer,
+        GameApplicationConfigLayer layer,
         Action<GameApplicationConfiguration> configure)
     {
         ArgumentNullException.ThrowIfNull(configure);
@@ -49,11 +49,11 @@ public sealed class GameApplicationBuilder
 
     /// <summary>Adds a key/value configuration layer using the <c>Aibou:</c> key convention.</summary>
     public GameApplicationBuilder AddConfigurationLayer(IReadOnlyDictionary<string, string?> values)
-        => AddConfigurationLayer(GameApplicationConfigurationLayer.Game, values);
+        => AddConfigurationLayer(GameApplicationConfigLayer.Game, values);
 
     /// <summary>Adds a key/value configuration layer using the <c>Aibou:</c> key convention.</summary>
     public GameApplicationBuilder AddConfigurationLayer(
-        GameApplicationConfigurationLayer layer,
+        GameApplicationConfigLayer layer,
         IReadOnlyDictionary<string, string?> values)
     {
         ArgumentNullException.ThrowIfNull(values);

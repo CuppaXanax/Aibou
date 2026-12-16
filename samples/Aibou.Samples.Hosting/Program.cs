@@ -15,8 +15,8 @@ string expectedName =
     builder.Configuration["Aibou:Engine:Name"] ??
     "Hosting sample";
 builder.AddAibouGameApplication(game => game
-    .AddConfigurationLayer(GameApplicationConfigurationLayer.Engine, options => options.Name = "Engine default")
-    .AddConfigurationLayer(GameApplicationConfigurationLayer.Game, options => options.Name = "Hosting sample"));
+    .AddConfigurationLayer(GameApplicationConfigLayer.Engine, options => options.Name = "Engine default")
+    .AddConfigurationLayer(GameApplicationConfigLayer.Game, options => options.Name = "Hosting sample"));
 
 using var host = builder.Build();
 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));

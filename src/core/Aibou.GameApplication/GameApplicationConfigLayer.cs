@@ -1,7 +1,7 @@
 namespace Aibou.GameApplication;
 
 /// <summary>Ordered configuration sources. Higher values override lower values.</summary>
-public enum GameApplicationConfigurationLayer
+public enum GameApplicationConfigLayer
 {
     /// <summary>Engine defaults and engine-wide policy.</summary>
     Engine,

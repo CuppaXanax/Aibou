@@ -56,16 +56,16 @@ public sealed class GameApplicationTests
     public void Named_configuration_layers_have_stable_precedence()
     {
         using var app = GameApplicationBuilder.Create()
-            .AddConfigurationLayer(GameApplicationConfigurationLayer.Player, o => o.Name = "player")
-            .AddConfigurationLayer(GameApplicationConfigurationLayer.Engine, o => o.Name = "engine")
-            .AddConfigurationLayer(GameApplicationConfigurationLayer.Platform, o => o.Name = "platform")
-            .AddConfigurationLayer(GameApplicationConfigurationLayer.Development, o => o.Name = "development")
-            .AddConfigurationLayer(GameApplicationConfigurationLayer.Game, o => o.Name = "game")
+            .AddConfigurationLayer(GameApplicationConfigLayer.Player, o => o.Name = "player")
+            .AddConfigurationLayer(GameApplicationConfigLayer.Engine, o => o.Name = "engine")
+            .AddConfigurationLayer(GameApplicationConfigLayer.Platform, o => o.Name = "platform")
+            .AddConfigurationLayer(GameApplicationConfigLayer.Development, o => o.Name = "development")
+            .AddConfigurationLayer(GameApplicationConfigLayer.Game, o => o.Name = "game")
             .Build();
 
         Assert.Equal("player", app.Configuration.Name);
         using var commandLine = GameApplicationBuilder.Create(["--Aibou:Name=command-line"])
-            .AddConfigurationLayer(GameApplicationConfigurationLayer.CommandLine, o => o.Name = "deployment")
+            .AddConfigurationLayer(GameApplicationConfigLayer.CommandLine, o => o.Name = "deployment")
             .Build();
         Assert.Equal("command-line", commandLine.Configuration.Name);
     }
@@ -86,7 +86,7 @@ public sealed class GameApplicationTests
         builder.AddAibouGameApplication(game =>
         {
             configureCalls++;
-            game.AddConfigurationLayer(GameApplicationConfigurationLayer.Game, o =>
+            game.AddConfigurationLayer(GameApplicationConfigLayer.Game, o =>
             {
                 layerCalls++;
                 o.Name = "game-code";

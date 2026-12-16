@@ -65,14 +65,14 @@ public static class AibouHostingExtensions
     private static void ApplyConfiguration(GameApplicationConfiguration options, IConfiguration configuration)
     {
         IConfigurationSection root = configuration.GetSection("Aibou");
-        foreach (GameApplicationConfigurationLayer layer in Enum.GetValues<GameApplicationConfigurationLayer>())
+        foreach (GameApplicationConfigLayer layer in Enum.GetValues<GameApplicationConfigLayer>())
         {
             ApplySection(options, root.GetSection(layer.ToString()));
         }
 
         foreach (IConfigurationSection setting in root.GetChildren())
         {
-            if (Enum.TryParse(setting.Key, ignoreCase: true, out GameApplicationConfigurationLayer _))
+            if (Enum.TryParse(setting.Key, ignoreCase: true, out GameApplicationConfigLayer _))
             {
                 continue;
             }
