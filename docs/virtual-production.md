@@ -74,6 +74,22 @@ zero 3D requests and warmed allocation floor). Exercise saturation, cancellation
 failed publication and delayed GPU fences. Record hardware, copy cost, codec
 license, unsupported passes and browser results separately; unrun is not pass.
 
+## Integrated scope versus wave acceptance
+
+The runnable samples are development proofs, not certification of application
+parity. In particular, the production sample is a two-second shot study, not a
+finished opening. Keep this distinction when selecting a backend or planning a
+shoot.
+
+| Workstream | Available to a C# caller | Still outside the demonstrated workflow |
+|---|---|---|
+| [Cinematics](cinematics-wave1.md) | Typed curves and timelines, nested shots, events, lens data, static/look-at/orbit/dolly cameras, reload, checkpoint reconstruction and spawn lifetime | Full track families and subsystem adapters, crane/handheld rigs, and physical exposure/focus rendering |
+| [Media](media.md) | Bounded owned samples, indexed video, timed PCM, PNG sequence encoding and FFmpeg mux | Efficient long-GOP random access, native live transport plugins, browser codecs and a managed HDR playback path |
+| [Composition](compositing.md) | Linear CPU layers and named passes, prepared GPU source-over/additive layers, keyed preview, media plates | GPU-native key/filter graph, hardware decoder interop and general HDR GPU blending |
+| [Movie](movie-export.md) | Headless samples, named camera/pass jobs, cuts, history, resume, PNG/HALF EXR and stereo WAV | A named job does not create a renderer attachment. The avatar evaluator publishes beauty only, not geometry depth, normals, velocity, object IDs or isolated audio stems. |
+| [Vector](animation-vector.md) | Prepared paths and glyphs, symbol clocks, transforms, parallax, frame scripts, rig and state-machine APIs, software browser probe | General mesh skinning and equivalent interactive desktop, browser and world-texture demos |
+| [Capture](animation-motion-capture.md) | Bounded OSC/VMC loopback, actor-isolated take replay, session-aligned audio and VRM portrait binding | Hardware multi-performer session, editing/baking, Blender/Unreal round trip and integrated cloth/foot/rig replay |
+
 ## Headless avatar probe
 
 On Windows 10+ with the local development asset, from the repository root:
