@@ -42,8 +42,8 @@ public sealed class VectorPathMorph
     /// <summary>Morph end time in seconds.</summary>
     public float EndTime { get; }
 
-    /// <summary>Creates the interpolated immutable path at the specified time.</summary>
-    /// <remarks>Path creation allocates; prepare/cache samples when the morph runs on a strict frame budget.</remarks>
+    /// <summary>Creates an authoring-time interpolated immutable path at the specified time.</summary>
+    /// <remarks>Path creation allocates. Movies prepare bounded immutable samples at the owning symbol's frame rate.</remarks>
     public DrawingPath Sample(float time)
     {
         if (!float.IsFinite(time))

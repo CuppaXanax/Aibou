@@ -162,6 +162,25 @@ public sealed class VectorAnimationTests
     }
 
     [Fact]
+    public void MovieValidatesMorphPreparationCapacityBeforePublishingSymbols()
+    {
+        DrawingPath start = DrawingPath.CreateRect(new(0, 0, 5, 5));
+        DrawingPath end = DrawingPath.CreateRect(new(10, 0, 5, 5));
+        VectorPathElement path = new(start, DrawingBrush.Solid(DrawingColor.White), VectorTransform2D.Identity)
+        {
+            Morph = new VectorPathMorph(start, end)
+        };
+        VectorSymbol symbol = new VectorSymbol("prepared", 16, 16, framesPerSecond: 8, frameCount: 8).Add(path);
+
+        ArgumentOutOfRangeException error = Assert.Throws<ArgumentOutOfRangeException>(
+            () => new VectorMovie([symbol], maxPreparedMorphSamples: 7));
+        Assert.Contains("8 prepared morph samples", error.Message);
+        symbol.Add(new VectorPathElement(start, DrawingBrush.Solid(DrawingColor.White), VectorTransform2D.Identity));
+
+        _ = new VectorMovie([symbol], maxPreparedMorphSamples: 8);
+    }
+
+    [Fact]
     public void NestedScriptsUseChildClockSpeedOffsetAndNormalizedSynchronization()
     {
         List<int> fired = [];
@@ -256,13 +275,27 @@ public sealed class VectorAnimationTests
     [Fact]
     public void RepeatedMovieDrawHasZeroWarmedAllocations()
     {
-        VectorSymbol symbol = new VectorSymbol("draw", 16, 16)
-            .Add(new VectorPathElement(DrawingPath.CreateRect(new(1, 2, 8, 8)),
-                DrawingBrush.Solid(DrawingColor.CornflowerBlue), VectorTransform2D.Identity));
+        DrawingPath start = DrawingPath.CreateRect(new(1, 2, 8, 8));
+        DrawingPath end = DrawingPath.CreateRect(new(5, 2, 8, 8));
+        VectorSymbol symbol = new VectorSymbol("draw", 16, 16, framesPerSecond: 10, frameCount: 10)
+            .Add(new VectorPathElement(start, DrawingBrush.Solid(DrawingColor.CornflowerBlue), VectorTransform2D.Identity)
+            {
+                Morph = new VectorPathMorph(start, end)
+            });
         VectorMovie movie = new([symbol]);
         using DrawingGeometryTests.CanvasProbe.NoAllocationCanvas canvas = new() { Opacity = 1 };
+        movie.Draw("draw", canvas, 0);
+        DrawingRect previousBounds = canvas.LastFillPathBounds;
+        bool changingFramesChangedGeometry = false;
+        int frame = 0;
 
-        AllocationGate.AssertZeroAllocation(() => movie.Draw("draw", canvas, .25f), warmupFrames: 5, measuredFrames: 20);
+        AllocationGate.AssertZeroAllocation(() =>
+        {
+            movie.Draw("draw", canvas, (frame++ % symbol.FrameCount) / (float)symbol.FramesPerSecond);
+            changingFramesChangedGeometry |= canvas.LastFillPathBounds != previousBounds;
+            previousBounds = canvas.LastFillPathBounds;
+        }, warmupFrames: 5, measuredFrames: 20);
+        Assert.True(changingFramesChangedGeometry);
     }
 
     private static string JsonWithShapeType(string shapeType)

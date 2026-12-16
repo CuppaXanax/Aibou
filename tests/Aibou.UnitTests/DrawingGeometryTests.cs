@@ -305,6 +305,7 @@ public sealed class DrawingGeometryTests
         public sealed class NoAllocationCanvas : IDrawingCanvas
         {
             public float Opacity { get; set; }
+            public DrawingRect LastFillPathBounds { get; private set; }
             public DrawingBlendMode BlendMode { get; set; }
             public DrawingAntialiasMode AntialiasMode { get; set; }
             public DrawingSamplingMode SamplingMode { get; set; }
@@ -328,7 +329,7 @@ public sealed class DrawingGeometryTests
             public void FillEllipse(DrawingEllipse ellipse, DrawingBrush brush) { }
             public void StrokeEllipse(DrawingEllipse ellipse, DrawingBrush brush, in DrawingStrokeStyle style) { }
             public void DrawLine(Vector2 start, Vector2 end, DrawingBrush brush, in DrawingStrokeStyle style) { }
-            public void FillPath(DrawingPath path, DrawingBrush brush) { }
+            public void FillPath(DrawingPath path, DrawingBrush brush) => LastFillPathBounds = path.Bounds;
             public void StrokePath(DrawingPath path, DrawingBrush brush, in DrawingStrokeStyle style) { }
             public void DrawImage(IDrawingImage image, DrawingRect source, DrawingRect destination, float opacity = 1) { }
             public void DrawGlyphRun(DrawingGlyphRun glyphRun, Vector2 origin, DrawingBrush brush) { }

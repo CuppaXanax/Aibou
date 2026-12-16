@@ -5,6 +5,7 @@ Aibou.Animation.Vector.VectorMovie.Draw(string! symbolName, Aibou.Drawing.IDrawi
 Aibou.Animation.Vector.VectorMovie.GetSymbol(string! name) -> Aibou.Animation.Vector.VectorSymbol!
 Aibou.Animation.Vector.VectorMovie.Symbols.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Aibou.Animation.Vector.VectorSymbol!>!
 Aibou.Animation.Vector.VectorMovie.VectorMovie(System.Collections.Generic.IEnumerable<Aibou.Animation.Vector.VectorSymbol!>! symbols) -> void
+Aibou.Animation.Vector.VectorMovie.VectorMovie(System.Collections.Generic.IEnumerable<Aibou.Animation.Vector.VectorSymbol!>! symbols, int maxPreparedMorphSamples) -> void
 Aibou.Animation.Vector.VectorInteractiveStateMachine
 Aibou.Animation.Vector.VectorInteractiveStateMachine.AddState(string! state) -> Aibou.Animation.Vector.VectorInteractiveStateMachine!
 Aibou.Animation.Vector.VectorInteractiveStateMachine.AddTransition(string! from, string! trigger, string! to) -> Aibou.Animation.Vector.VectorInteractiveStateMachine!
