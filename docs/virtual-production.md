@@ -68,3 +68,12 @@ observed output and public docs. Preserve RenderingCompositionTests (<1 MiB,
 zero 3D requests and warmed allocation floor). Exercise saturation, cancellation,
 failed publication and delayed GPU fences. Record hardware, copy cost, codec
 license, unsupported passes and browser results separately; unrun is not pass.
+
+## Wave 2 headless movie scheduler
+
+The current Wave 2 scheduler and image/WAV output surface is documented in
+[movie-export.md](movie-export.md). It intentionally accepts a caller-owned
+sample evaluator and AudioMixer; it does not depend on the future Media,
+Cinematics, Compositing providers or wire the CLI. Unit/integration evidence
+exercises PNG, EXR, exact-rate WAV, cuts, supersampling, resume validation, and
+sequential batch exports.

@@ -1,0 +1,8 @@
+namespace Aibou.Cinematics.Movie;
+
+/// <summary>Produces one linear, straight-alpha RGBA image sample synchronously or asynchronously.</summary>
+public interface IMovieSampleEvaluator
+{
+    /// <summary>Fills exactly width*height*4 floats in row-major RGBA order.</summary>
+    ValueTask EvaluateAsync(MovieSampleContext context, int width, int height, Memory<float> linearRgba, CancellationToken cancellationToken);
+}
