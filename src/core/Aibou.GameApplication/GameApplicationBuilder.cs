@@ -7,7 +7,11 @@ namespace Aibou.GameApplication;
 /// <summary>Builds a configured <see cref="GameApplication"/> from ordered configuration layers.</summary>
 public sealed class GameApplicationBuilder
 {
-    private readonly List<Action<GameApplicationConfiguration>> _layers = new();
+    private readonly List<Action<GameApplicationConfiguration>>[] _layers =
+        Enumerable.Range(0, Enum.GetValues<GameApplicationConfigurationLayer>().Length)
+            .Select(static _ => new List<Action<GameApplicationConfiguration>>())
+            .ToArray();
+    private GameApplicationConfiguration? _configurationSnapshot;
 
     private GameApplicationBuilder(string[] args)
     {
@@ -23,19 +27,34 @@ public sealed class GameApplicationBuilder
     public static GameApplicationBuilder Create(string[]? args = null) =>
         new(args is null ? [] : (string[])args.Clone());
 
-    /// <summary>Adds an ordered configuration layer. Later layers override earlier layers.</summary>
+    /// <summary>Adds a game configuration layer. Use the overload with an explicit layer to set precedence.</summary>
     public GameApplicationBuilder AddConfigurationLayer(Action<GameApplicationConfiguration> configure)
+        => AddConfigurationLayer(GameApplicationConfigurationLayer.Game, configure);
+
+    /// <summary>Adds a configuration layer. Higher-precedence layers override lower-precedence layers.</summary>
+    public GameApplicationBuilder AddConfigurationLayer(
+        GameApplicationConfigurationLayer layer,
+        Action<GameApplicationConfiguration> configure)
     {
         ArgumentNullException.ThrowIfNull(configure);
-        _layers.Add(configure);
+        EnsureConfigurationNotFrozen();
+        if (!Enum.IsDefined(layer))
+            throw new ArgumentOutOfRangeException(nameof(layer));
+        _layers[(int)layer].Add(configure);
         return this;
     }
 
     /// <summary>Adds a key/value configuration layer using the <c>Aibou:</c> key convention.</summary>
     public GameApplicationBuilder AddConfigurationLayer(IReadOnlyDictionary<string, string?> values)
+        => AddConfigurationLayer(GameApplicationConfigurationLayer.Game, values);
+
+    /// <summary>Adds a key/value configuration layer using the <c>Aibou:</c> key convention.</summary>
+    public GameApplicationBuilder AddConfigurationLayer(
+        GameApplicationConfigurationLayer layer,
+        IReadOnlyDictionary<string, string?> values)
     {
         ArgumentNullException.ThrowIfNull(values);
-        return AddConfigurationLayer(options =>
+        return AddConfigurationLayer(layer, options =>
         {
             foreach (var pair in values)
                 if (pair.Value is not null) Apply(options, pair.Key, pair.Value);
@@ -64,12 +83,20 @@ public sealed class GameApplicationBuilder
         return this;
     }
 
-    /// <summary>Builds the application and validates its effective configuration.</summary>
-    public GameApplication Build()
+    /// <summary>
+    /// Gets a snapshot of the configured values. Validation occurs when the final configuration is
+    /// built, after any higher-precedence integrations have applied their settings. Configuration
+    /// delegates are evaluated once; further configuration layers cannot be added after this call.
+    /// </summary>
+    public GameApplicationConfiguration GetConfigurationSnapshot()
     {
+        if (_configurationSnapshot is not null)
+            return _configurationSnapshot.Clone();
+
         var configuration = new GameApplicationConfiguration();
-        foreach (var layer in _layers)
-            layer(configuration);
+        foreach (List<Action<GameApplicationConfiguration>> layer in _layers)
+            foreach (Action<GameApplicationConfiguration> configure in layer)
+                configure(configuration);
         foreach (string arg in Args)
         {
             if (!arg.StartsWith("--Aibou:", StringComparison.OrdinalIgnoreCase)) continue;
@@ -77,13 +104,34 @@ public sealed class GameApplicationBuilder
             if (separator < 0) throw new FormatException("Expected --Aibou:Key=value.");
             Apply(configuration, arg[8..separator], arg[(separator + 1)..]);
         }
-        configuration.Validate();
-        var snapshot = configuration.Clone();
+        _configurationSnapshot = configuration.Clone();
+        return _configurationSnapshot.Clone();
+    }
+
+    /// <summary>Builds the application using this builder's effective configuration.</summary>
+    public GameApplication Build() => Build(GetConfigurationSnapshot());
+
+    /// <summary>
+    /// Builds the application using a previously finalized configuration, for integrations that
+    /// apply additional configuration providers before constructing the host.
+    /// </summary>
+    public GameApplication Build(GameApplicationConfiguration effectiveConfiguration)
+    {
+        ArgumentNullException.ThrowIfNull(effectiveConfiguration);
+        effectiveConfiguration.Validate();
+        var snapshot = effectiveConfiguration.Clone();
+        _configurationSnapshot = snapshot.Clone();
         HostBuilder.TryAddSingleton(_ => new SimulationClock
         {
             FixedDeltaTime = (float)snapshot.FixedDeltaTimeSeconds,
             MaxDeltaTime = (float)snapshot.MaxDeltaTimeSeconds
         });
         return new GameApplication(snapshot, HostBuilder.Build());
+    }
+
+    private void EnsureConfigurationNotFrozen()
+    {
+        if (_configurationSnapshot is not null)
+            throw new InvalidOperationException("Configuration layers cannot be added after the effective snapshot is created.");
     }
 }
