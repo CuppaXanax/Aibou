@@ -168,29 +168,29 @@ public sealed class VectorMovie
                         canvas, time, cameraOffset);
                     break;
                 case VectorSymbolInstance instance:
-                {
-                    VectorTransform2D transform = FindTransform(symbol, instance.Transform, instance.Name, instance.Bone, time, rig);
-                    canvas.Save();
-                    try
                     {
-                        ApplyTransform(canvas, transform, instance.ParallaxDepth, cameraOffset);
-                        if (instance.ClipRect is DrawingRect clipRect)
+                        VectorTransform2D transform = FindTransform(symbol, instance.Transform, instance.Name, instance.Bone, time, rig);
+                        canvas.Save();
+                        try
                         {
-                            canvas.ClipRect(clipRect);
-                        }
-                        if (instance.ClipPath is not null)
-                        {
-                            canvas.ClipPath(instance.ClipPath);
-                        }
+                            ApplyTransform(canvas, transform, instance.ParallaxDepth, cameraOffset);
+                            if (instance.ClipRect is DrawingRect clipRect)
+                            {
+                                canvas.ClipRect(clipRect);
+                            }
+                            if (instance.ClipPath is not null)
+                            {
+                                canvas.ClipPath(instance.ClipPath);
+                            }
 
-                        DrawSymbol(instance.Symbol, canvas, ChildTime(symbol, instance, time), cameraOffset, rig, depth + 1);
+                            DrawSymbol(instance.Symbol, canvas, ChildTime(symbol, instance, time), cameraOffset, rig, depth + 1);
+                        }
+                        finally
+                        {
+                            canvas.Restore();
+                        }
+                        break;
                     }
-                    finally
-                    {
-                        canvas.Restore();
-                    }
-                    break;
-                }
             }
         }
     }

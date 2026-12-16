@@ -55,6 +55,14 @@ internal sealed class PortraitSequence : IMovieSampleEvaluator, IDisposable
         var gold = DrawingBrush.Solid(new DrawingColor(1, .63f, .09f));
         var glyphs = new BasicDrawingTextShaper().Shape("SWEET ROLL ACADEMY".AsSpan(),
             new DrawingTextStyle(new VectorBuiltinFontFace(), size, DrawingColor.White));
+        var letters = new VectorGlyphTransformTrack[glyphs.Glyphs.Length];
+        for (int i = 0; i < letters.Length; i++)
+        {
+            float start = i * .025f;
+            letters[i] = new VectorGlyphTransformTrack(i,
+                [new(start, new(new(0, size * .45f), 0, Vector2.One, 0)), new(start + .24f, VectorTransform2D.Identity)]);
+        }
+
         var thread = new DrawingPathBuilder().MoveTo(new(-width, strip * .7f))
             .CubicTo(new(0, strip * .1f), new(0, strip * 1.4f), new(width, strip * .7f)).Build();
         var title = new VectorSymbol("title", width, strip, frameCount: Frames)
@@ -70,11 +78,9 @@ internal sealed class PortraitSequence : IMovieSampleEvaluator, IDisposable
             })
             .Add(new VectorTextElement(glyphs, DrawingBrush.Solid(DrawingColor.White),
                 new(new(width * .08f, strip * .55f), 0, Vector2.One))
-            { Name = "credit" })
+            { GlyphTracks = letters })
             .Animate(new VectorTransformTrack("thread",
-                [new(0, new(new(-width, 0), 0, Vector2.One)), new(2, new(new(width, 0), 0, Vector2.One))]))
-            .Animate(new VectorTransformTrack("credit",
-                [new(0, new(new(0, size), 0, Vector2.One, 0)), new(.6f, VectorTransform2D.Identity)]));
+                [new(0, new(new(-width, 0), 0, Vector2.One)), new(2, new(new(width, 0), 0, Vector2.One))]));
         _titles = new VectorMovie([title, VectorSvgImporter.Import(System.Text.Encoding.UTF8.GetString(art), "painting")]);
         for (int i = 0; i < _linear.Length; i++)
         {

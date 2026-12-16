@@ -53,7 +53,7 @@ if (args.Length >= 3)
     var options = new MovieExportOptions
     {
         OutputDirectory = Path.Combine(args[1], "frames"),
-        SequenceFingerprint = "portrait-v4-" + Convert.ToHexString(SHA256.HashData(avatar)) +
+        SequenceFingerprint = "portrait-v5-" + Convert.ToHexString(SHA256.HashData(avatar)) +
             Convert.ToHexString(SHA256.HashData(json)) + Convert.ToHexString(SHA256.HashData(art)) + performance,
         AudioFingerprint = "chime-330-495-v1" + performance,
         Width = width,

@@ -54,6 +54,14 @@ jobs:
             dotnet format whitespace . --folder --verify-no-changes --include @batch
             if ($LASTEXITCODE) { throw 'Run dotnet format whitespace on the changed C# files' }
           }
+      - name: Provide desktop media integration tools
+        shell: pwsh
+        run: |
+          if (@(Get-Command ffmpeg, ffprobe -ErrorAction SilentlyContinue).Count -ne 2) {
+            choco install ffmpeg --yes --no-progress
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          Get-Command ffmpeg, ffprobe -ErrorAction Stop
       - run: dotnet test Aibou.slnx -c Release --no-build --blame-hang-timeout 3m --logger trx
       - name: Repeat resource, streaming, replay and loopback scenarios
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'

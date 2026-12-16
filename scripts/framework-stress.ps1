@@ -6,8 +6,16 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $results = Join-Path $root 'artifacts\stress'
 $scenarios = @{
-    Unit = @('LevelStreamer_', 'Lockstep_Fix64Determinism_', 'UdpNetTransport_RealLoopback_', 'DisplayListReplayAllocatesNothingAfterWarmup')
-    Integration = @('EntityOwnedLifetimes_100Resets_', 'DisposingOneHostKeepsOtherPhysicsWorldUsable', 'ProductionHosts_')
+    Unit = @(
+        'LevelStreamer_', 'Lockstep_Fix64Determinism_', 'UdpNetTransport_RealLoopback_', 'DisplayListReplayAllocatesNothingAfterWarmup',
+        'WarmedTypedTimelineSamplingAllocatesNothing', 'RepeatedMovieDrawHasZeroWarmedAllocations',
+        'CancellationPreservesManifestAndAllowsResume', 'BorrowedCaptureCallbackCanReenterBufferAndDoesNotBlockReceiverDisposal'
+    )
+    Integration = @(
+        'EntityOwnedLifetimes_100Resets_', 'DisposingOneHostKeepsOtherPhysicsWorldUsable', 'ProductionHosts_',
+        'PreparedGpuLayersReuseUploadsRenderPixelsAndRetireThroughRhiFence', 'FixedStepReplayRestoresCheckpointAndMatchesSequentialEvaluation',
+        'StereoDialogueWindowsStayAlignedAcrossFractionalCutsAndSeeks'
+    )
 }
 foreach ($suite in $scenarios.Keys) {
     $filter = ($scenarios[$suite] | ForEach-Object { "FullyQualifiedName~$_" }) -join '|'

@@ -33,6 +33,27 @@ must install FFmpeg separately. Browser runtimes do not provide child processes:
 `FfmpegMediaBackend.IsSupported` is false and operations fail explicitly. No
 browser codec fallback is implied.
 
+### Desktop deployment and licensing
+
+The managed plugin does not ship FFmpeg binaries or grant codec licenses.
+Put `ffmpeg` and `ffprobe` from the same distribution on PATH. Inspect
+`ffmpeg -version`, `ffmpeg -L`, `ffmpeg -encoders` and `ffmpeg -decoders`
+on the machine that will render. The production example requests PNG input,
+PCM16 WAV and MP4 with `libx264` video and `aac` audio; the integration fixtures
+also use MPEG-4 Part 2 and FFmpeg's `lavfi` test sources. These are requirements
+of those examples, not a promise about every FFmpeg build. The API also accepts
+explicit encoder names and supports stream copy for suitable mux operations.
+
+FFmpeg's [license and redistribution terms](https://ffmpeg.org/legal.html)
+depend on its build configuration. Enabling GPL components such as libx264
+normally makes the resulting FFmpeg build GPL rather than LGPL; nonfree builds
+are not redistributable. Check the distribution's license, notices and source
+obligations before bundling it. Patent licensing for codecs such as AVC and AAC
+is a separate deployment consideration. The CLI boundary does not remove
+obligations for binaries you distribute.
+
+### Decoding and encoding
+
 For timed audio, call `OpenAudioAsync` and read with `ReadSampleFramesAsync`
 (absolute source sample-frame index) or `ReadAtAsync` (absolute file-relative
 time, floored to a sample boundary). Reads return owned interleaved PCM16
