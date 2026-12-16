@@ -59,6 +59,15 @@ jobs:
           dotnet publish samples\Aibou.Samples.GameApplication -c Release -r win-x64 -p:PublishAot=true -o artifacts\aot
           if ($LASTEXITCODE) { throw 'Native AOT publish failed' }
           .\artifacts\aot\Aibou.Samples.GameApplication.exe
+      - name: Native AOT Generic Host consumer
+        run: |
+          dotnet publish samples\Aibou.Samples.Hosting -c Release -r win-x64 -p:PublishAot=true -o artifacts\aot-hosting
+          if ($LASTEXITCODE) { throw 'Native AOT hosting publish failed' }
+          $output = .\artifacts\aot-hosting\Aibou.Samples.Hosting.exe --Aibou:Name=FrameworkSmoke
+          $output
+          if ($LASTEXITCODE -or !($output -match '^FrameworkSmoke: frame [1-9]\d*$')) {
+            throw 'Native host did not run a frame with the command-line configuration'
+          }
       - run: .\scripts\jam.ps1 new FrameworkSmoke
       - run: .\scripts\jam.ps1 publish FrameworkSmoke win-x64
       - run: dotnet workload install wasm-tools

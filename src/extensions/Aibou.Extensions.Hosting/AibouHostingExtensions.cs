@@ -1,3 +1,4 @@
+using System.Globalization;
 using Aibou.GameApplication;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -85,9 +86,9 @@ public static class AibouHostingExtensions
         if (key.Equals(nameof(GameApplicationConfiguration.Name), StringComparison.OrdinalIgnoreCase))
             options.Name = value;
         else if (key.Equals(nameof(GameApplicationConfiguration.FixedDeltaTimeSeconds), StringComparison.OrdinalIgnoreCase))
-            options.FixedDeltaTimeSeconds = double.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
+            options.FixedDeltaTimeSeconds = double.Parse(value, NumberStyles.Float, CultureInfo.InvariantCulture);
         else if (key.Equals(nameof(GameApplicationConfiguration.MaxDeltaTimeSeconds), StringComparison.OrdinalIgnoreCase))
-            options.MaxDeltaTimeSeconds = double.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
+            options.MaxDeltaTimeSeconds = double.Parse(value, NumberStyles.Float, CultureInfo.InvariantCulture);
     }
 
     private static bool IsValid(GameApplicationConfiguration options)

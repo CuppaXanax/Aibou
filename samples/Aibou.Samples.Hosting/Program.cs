@@ -12,6 +12,7 @@ string expectedName =
     builder.Configuration["Aibou:Development:Name"] ??
     builder.Configuration["Aibou:Platform:Name"] ??
     builder.Configuration["Aibou:Game:Name"] ??
+    builder.Configuration["Aibou:Engine:Name"] ??
     "Hosting sample";
 builder.AddAibouGameApplication(game => game
     .AddConfigurationLayer(GameApplicationConfigurationLayer.Engine, options => options.Name = "Engine default")
