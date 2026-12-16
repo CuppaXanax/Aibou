@@ -86,6 +86,20 @@ GPU morph slots are required. One synchronous RGBA8 readback transfers
 518,400 payload bytes per pose, excluding row padding and driver staging.
 No window or screen capture is involved. This is not a browser rendering test.
 
+## Embedded browser gate
+
+With `wasm-tools`, Node, the repository's Playwright dependency and Edge:
+
+```powershell
+dotnet publish tests\Aibou.Production.Browser -c Release -warnaserror -o artifacts\vp-browser
+node scripts\jam-browser.mjs artifacts\vp-browser\wwwroot --production
+```
+
+The embedded WASM app draws the desktop SVG fixture through Drawing.Software,
+changes parallax, restores the original pixels and checks the real process
+provider throws `PlatformNotSupportedException`. This does not certify WebGPU,
+native file access, live UDP input, or browser movie encoding.
+
 ## Wave 2 headless movie scheduler
 
 The current Wave 2 scheduler and image/WAV output surface is documented in

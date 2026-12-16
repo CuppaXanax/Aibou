@@ -52,7 +52,8 @@ public sealed class ProductionHostTests
 
             Assert.Throws<ObjectDisposedException>(() => pending.Data);
             live.Tick(0);
-            Assert.Equal(4, current.Data.Length);
+            Assert.Equal(1, liveQueue.Count);
+            Assert.Throws<InvalidOperationException>(() => current.Data);
         }
 
         liveQueue.Flush();

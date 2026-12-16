@@ -6,7 +6,7 @@ const root = resolve(process.argv[2]);
 const browser = await chromium.launch({
     channel: process.env.AIBOU_BROWSER || 'msedge'
 });
-try {
+async function verify() {
     const page = await browser.newPage();
     const capture = process.argv.includes('--capture');
     const reportDir = process.env.AIBOU_STARTER_REPORT;
@@ -41,6 +41,12 @@ try {
     const startup = await game.locator('#status').textContent();
     if (startup) throw new Error(startup);
     const canvas = game.locator('canvas');
+    if (process.argv.includes('--production')) {
+        const colors = await canvas.evaluate(element => new Set(element.getContext('2d').getImageData(0, 0, 96, 64).data).size);
+        if (colors < 6 || errors.length) throw new Error(`Browser raster failed: ${errors.join('; ')}`);
+        console.log('Browser production smoke passed: vector raster, seek and unsupported process codec.');
+        return;
+    }
     await canvas.click();
     await page.keyboard.down('Space');
     await canvas.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
@@ -95,6 +101,9 @@ try {
         await writeFile(resolve(root, 'shaders.bin'), Uint8Array.from(archive));
     } else if (!archiveRequested) throw new Error('Packaged game did not request shaders.bin.');
     console.log('Browser smoke passed: embedded startup, input and resize.');
+}
+try {
+    await verify();
 } finally {
     await browser.close();
 }
