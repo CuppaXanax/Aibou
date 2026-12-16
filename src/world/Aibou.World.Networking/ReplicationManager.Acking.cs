@@ -73,10 +73,15 @@ public sealed partial class ReplicationManager
         header.Write(ref writer);
         int byteLength = writer.Flush();
 
-        if (transport.TrySend(conn.ConnectionId, NetChannelKind.Control, buf.AsSpan(0, byteLength)))
+        if (TrySendSerializedPacket(
+                transport,
+                conn.ConnectionId,
+                NetChannelKind.Control,
+                buf.AsSpan(0, byteLength),
+                out int wireLength))
         {
             PacketsSent++;
-            TotalBytesSent += byteLength;
+            TotalBytesSent += wireLength;
             conn.NeedsAckSend = false;
         }
     }

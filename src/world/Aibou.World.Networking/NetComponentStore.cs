@@ -245,7 +245,11 @@ internal sealed class NetComponentStore<T> : INetComponentStore where T : unmana
             }
 
             int freq = pollFrequency[netIndex];
-            if (freq > 1 && hasPolledOnce[netIndex] && unchecked(tickVal - lastPolledTick[netIndex]) < (uint)freq)
+            if (!ReplicationFrequencyPolicy.IsPollDue(
+                    freq,
+                    hasPolledOnce[netIndex],
+                    lastPolledTick[netIndex],
+                    tickVal))
             {
                 continue;
             }

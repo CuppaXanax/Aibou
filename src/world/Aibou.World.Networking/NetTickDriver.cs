@@ -106,11 +106,14 @@ public sealed class NetTickDriver : IEngineSubsystem
     public void Initialize(IAibouServiceProvider services)
     {
         ArgumentNullException.ThrowIfNull(services);
-        _world = services.GetRequiredService<EntityWorld>();
-        _clock = services.GetRequiredService<SimulationClock>();
-        _clock.FixedDeltaTime = FixedDeltaTime;
-        if (!_clock.TryClaimFixedStepDriver(this))
+        EntityWorld world = services.GetRequiredService<EntityWorld>();
+        SimulationClock clock = services.GetRequiredService<SimulationClock>();
+        if (!clock.TryClaimFixedStepDriver(this))
             throw new InvalidOperationException("Another subsystem already owns fixed-step consumption for this clock.");
+
+        clock.FixedDeltaTime = FixedDeltaTime;
+        _world = world;
+        _clock = clock;
     }
 
     /// <inheritdoc />
@@ -168,11 +171,12 @@ public sealed class NetTickDriver : IEngineSubsystem
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(clock);
 
-        _world = world;
-        _clock = clock;
-        clock.FixedDeltaTime = FixedDeltaTime;
         if (!clock.TryClaimFixedStepDriver(this))
             throw new InvalidOperationException("Another subsystem already owns fixed-step consumption for this clock.");
+
+        clock.FixedDeltaTime = FixedDeltaTime;
+        _world = world;
+        _clock = clock;
 
         float varDt = (float)System.Math.Clamp(deltaTimeSeconds, 0.0, clock.MaxDeltaTime > 0f ? clock.MaxDeltaTime : 0.1f);
         world.BeginFrame(varDt);

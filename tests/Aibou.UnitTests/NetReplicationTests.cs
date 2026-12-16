@@ -17,6 +17,99 @@ namespace Aibou.UnitTests;
 [Collection("AllocationGate")]
 public sealed class NetReplicationTests
 {
+    private sealed class TickDriverServices(EntityWorld world, SimulationClock clock) : IAibouServiceProvider
+    {
+        public T GetRequiredService<T>() where T : class =>
+            GetService<T>() ?? throw new InvalidOperationException($"Missing test service {typeof(T).Name}.");
+
+        public T? GetService<T>() where T : class =>
+            typeof(T) == typeof(EntityWorld) ? (T)(object)world :
+            typeof(T) == typeof(SimulationClock) ? (T)(object)clock : null;
+
+        public IReadOnlyList<T> GetServices<T>() where T : class => Array.Empty<T>();
+    }
+
+    private struct ExplodingComponent { }
+
+    private sealed class ExplodingSerializer : INetComponentSerializer<ExplodingComponent>
+    {
+        public string TypeName => "ExplodingComponent";
+        public int FieldCount => 1;
+        public void Quantize(in ExplodingComponent source, out ExplodingComponent quantized) => quantized = source;
+        public ulong ComputeChangeMask(in ExplodingComponent current, in ExplodingComponent baseline) => 1;
+        public void WriteDelta(ref NetBitWriter writer, in ExplodingComponent current, in ExplodingComponent baseline, ulong changeMask) =>
+            writer.WriteBool(true);
+        public bool TryReadDelta(ref NetBitReader reader, in ExplodingComponent baseline, out ExplodingComponent result) =>
+            throw new InvalidOperationException("Test serializer failure.");
+    }
+
+    private sealed class FaultableTransport(bool throwAfterDrain = false) : INetTransport
+    {
+        private readonly Queue<NetTransportEvent> _events = new();
+        private bool _threw;
+
+        public PacketBufferPool BufferPool { get; } = new(capacity: 8);
+        public bool IsServer => false;
+
+        public void EnqueueData(ReadOnlySpan<byte> payload)
+        {
+            PacketBuffer packet = BufferPool.Rent();
+            payload.CopyTo(packet.BufferSpan);
+            _events.Enqueue(new NetTransportEvent(
+                NetTransportEventKind.Data,
+                new NetConnectionId(1),
+                NetChannelKind.Unreliable,
+                packet.WithLength(payload.Length)));
+        }
+
+        public void EnqueueConnected() =>
+            _events.Enqueue(new NetTransportEvent(
+                NetTransportEventKind.Connected,
+                new NetConnectionId(1),
+                NetChannelKind.Control));
+
+        public bool TryPollEvent(out NetTransportEvent transportEvent)
+        {
+            if (_events.TryDequeue(out transportEvent))
+                return true;
+            if (throwAfterDrain && !_threw)
+            {
+                _threw = true;
+                throw new InvalidOperationException("Test poll failure.");
+            }
+
+            transportEvent = default;
+            return false;
+        }
+
+        public bool TrySend(NetConnectionId connectionId, NetChannelKind channel, ReadOnlySpan<byte> payload) => true;
+        public void Disconnect(NetConnectionId connectionId) { }
+
+        public void Dispose()
+        {
+            while (_events.TryDequeue(out NetTransportEvent transportEvent))
+            {
+                if (transportEvent.Kind == NetTransportEventKind.Data)
+                    transportEvent.Packet.Release();
+            }
+            BufferPool.Dispose();
+        }
+    }
+
+    private static byte[] CreateExplodingUpdatePacket(uint protocolHash)
+    {
+        byte[] bytes = new byte[64];
+        var writer = new NetBitWriter(bytes);
+        new NetPacketHeader(protocolHash, sequence: 1, ack: 0, ackBits: 0, tick: 1, flags: 1).Write(ref writer);
+        writer.WriteBits(2, 2);
+        writer.WriteUInt32(new NetEntityId(1, 1).RawValue);
+        writer.WriteBits(1, 1);
+        writer.WriteBool(true);
+        writer.WriteBits(1, 1);
+        writer.WriteBits(0, 2);
+        return bytes.AsSpan(0, writer.Flush()).ToArray();
+    }
+
     [Fact]
     public void Bitstream_RandomWidths1To64_AndVarUInt_RoundTripExactly()
     {
@@ -85,6 +178,153 @@ public sealed class NetReplicationTests
         Assert.True(reader.TryReadUInt32(out uint sentinel));
         Assert.Equal(0xCAFE_BABEu, sentinel);
         Assert.False(reader.HasError);
+    }
+
+    [Fact]
+    public void Replication_QueuedPacketsMutateWorldOnlyAtCommit_AndResetReleasesQueuedBuffers()
+    {
+        var registry = new NetComponentRegistry();
+        registry.Register<NetTransform3D>(new NetTransform3DSerializer());
+        using var serverWorld = new EntityWorld(maxEntities: 16);
+        using var clientWorld = new EntityWorld(maxEntities: 16);
+        var serverReplication = new ReplicationManager(
+            ReplicationRole.Server, registry, maxNetEntities: 8, maxLocalEntities: 16, maxConnections: 1);
+        var clientReplication = new ReplicationManager(
+            ReplicationRole.Client, registry, maxNetEntities: 8, maxLocalEntities: 16, maxConnections: 1);
+        clientReplication.MaxEventsPerCommit = 1;
+        clientReplication.PendingCommitCapacity = 2;
+        (InProcessNetTransport serverTransport, InProcessNetTransport clientTransport) =
+            InProcessNetTransport.CreatePair(poolCapacity: 32);
+        using var _serverTransport = serverTransport;
+        using var _clientTransport = clientTransport;
+
+        serverReplication.ProcessTransportEvents(serverTransport, serverWorld);
+        Entity entity = serverWorld.Spawn();
+        serverWorld.Table<NetTransform3D>().Set(
+            entity.Id,
+            new NetTransform3D(new Vector3(12f, 3f, -8f), Quaternion.Identity));
+        NetEntityId netId = serverReplication.Replicate(entity.Id);
+        serverReplication.FlushTick(serverWorld, serverTransport, new NetTick(1));
+
+        Assert.Equal(1, clientReplication.QueueTransportEventsForCommit(clientTransport, clientWorld));
+        Assert.Equal(2, clientReplication.PendingCommitCapacity);
+        Assert.Equal(1, clientReplication.MaxEventsPerCommit);
+        Assert.Equal(0, clientWorld.EntityCount);
+        Assert.Equal(0, clientReplication.EntityMap.Count);
+        Assert.Equal(1, clientWorld.CommitCommands());
+        Assert.Equal(0, clientWorld.EntityCount);
+        Assert.Equal(0, clientReplication.PendingCommitEventCount);
+        Assert.Equal(1, clientReplication.QueueTransportEventsForCommit(clientTransport, clientWorld));
+        Assert.Equal(1, clientWorld.CommitCommands());
+        Assert.True(clientReplication.EntityMap.TryGetEntity(netId, out EntityId clientId));
+        Assert.Equal(1, clientWorld.EntityCount);
+        Assert.True(
+            Vector3.Distance(new Vector3(12f, 3f, -8f), clientWorld.Table<NetTransform3D>().GetRef(clientId).Position) < 0.01f);
+
+        clientReplication.FlushTick(clientWorld, clientTransport, new NetTick(1));
+        serverReplication.ProcessTransportEvents(serverTransport, serverWorld);
+        serverWorld.Table<NetTransform3D>().Set(
+            entity.Id,
+            new NetTransform3D(new Vector3(20f, 4f, -10f), Quaternion.Identity));
+        serverReplication.FlushTick(serverWorld, serverTransport, new NetTick(2));
+        Assert.Equal(1, clientReplication.QueueTransportEventsForCommit(clientTransport, clientWorld));
+        Assert.Equal(1, clientTransport.BufferPool.InUseCount);
+        clientWorld.Reset();
+        Assert.Equal(0, clientTransport.BufferPool.InUseCount);
+    }
+
+    [Fact]
+    public void ReplicationCommitQueue_BoundsBatchesAndRecoversAfterPollEnqueueAndProcessingFailures()
+    {
+        var registry = new NetComponentRegistry();
+        registry.Register<ExplodingComponent>(new ExplodingSerializer());
+        var replication = new ReplicationManager(
+            ReplicationRole.Client, registry, maxNetEntities: 8, maxLocalEntities: 16, maxConnections: 1)
+        {
+            MaxEventsPerCommit = 2,
+            PendingCommitCapacity = 4,
+        };
+        using var transport = new FaultableTransport(throwAfterDrain: true);
+        using var world = new EntityWorld(maxEntities: 16);
+
+        transport.EnqueueData([0xFF]);
+        Assert.Throws<InvalidOperationException>(() => replication.QueueTransportEventsForCommit(transport, world));
+        Assert.Equal(1, replication.PendingCommitEventCount);
+        Assert.Throws<InvalidOperationException>(() => replication.PendingCommitCapacity = 8);
+        Assert.Throws<InvalidOperationException>(() => replication.MaxEventsPerCommit = 1);
+        Assert.Equal(1, world.CommitCommands());
+        Assert.Equal(0, replication.PendingCommitEventCount);
+        Assert.Equal(0, transport.BufferPool.InUseCount);
+
+        transport.EnqueueData(CreateExplodingUpdatePacket(registry.ProtocolHash));
+        Assert.Equal(1, replication.QueueTransportEventsForCommit(transport, world));
+        Assert.Throws<InvalidOperationException>(() => world.CommitCommands());
+        Assert.Equal(0, replication.PendingCommitEventCount);
+        Assert.Equal(0, transport.BufferPool.InUseCount);
+
+        using var stoppedWorld = new EntityWorld(maxEntities: 16);
+        stoppedWorld.Shutdown();
+        transport.EnqueueData([0xFF]);
+        Assert.Throws<ObjectDisposedException>(() => replication.QueueTransportEventsForCommit(transport, stoppedWorld));
+        Assert.Equal(0, replication.PendingCommitEventCount);
+        Assert.Equal(0, transport.BufferPool.InUseCount);
+
+        transport.EnqueueConnected();
+        Assert.Equal(1, replication.QueueTransportEventsForCommit(transport, world));
+        Assert.Equal(1, world.CommitCommands());
+        Assert.Equal(1, replication.ActiveConnectionCount);
+
+        transport.EnqueueConnected();
+        transport.EnqueueConnected();
+        transport.EnqueueConnected();
+        Assert.Equal(2, replication.QueueTransportEventsForCommit(transport, world));
+        Assert.Equal(2, replication.PendingCommitEventCount);
+        Assert.Equal(0, replication.QueueTransportEventsForCommit(transport, world));
+        Assert.Equal(1, world.CommitCommands());
+        Assert.Equal(1, replication.QueueTransportEventsForCommit(transport, world));
+        Assert.Equal(1, world.CommitCommands());
+    }
+
+    [Fact]
+    public void PacketSerializationPipeline_CompressesAndDecompressesOptInReplicationTraffic()
+    {
+        var registry = NetComponentRegistry.CreateDefault();
+        using var serverWorld = new EntityWorld(maxEntities: 128);
+        using var clientWorld = new EntityWorld(maxEntities: 128);
+        var serverReplication = new ReplicationManager(
+            ReplicationRole.Server, registry, maxNetEntities: 64, maxLocalEntities: 128, maxConnections: 1);
+        var clientReplication = new ReplicationManager(
+            ReplicationRole.Client, registry, maxNetEntities: 64, maxLocalEntities: 128, maxConnections: 1);
+        var serverPipeline = new NetPacketSerializationPipeline();
+        var clientPipeline = new NetPacketSerializationPipeline();
+        serverReplication.PacketSerializationPipeline = serverPipeline;
+        clientReplication.PacketSerializationPipeline = clientPipeline;
+        (InProcessNetTransport serverTransport, InProcessNetTransport clientTransport) =
+            InProcessNetTransport.CreatePair(poolCapacity: 128);
+        using var _serverTransport = serverTransport;
+        using var _clientTransport = clientTransport;
+
+        serverReplication.ProcessTransportEvents(serverTransport, serverWorld);
+        clientReplication.ProcessTransportEvents(clientTransport, clientWorld);
+        for (int i = 0; i < 64; i++)
+        {
+            Entity entity = serverWorld.Spawn();
+            serverWorld.Table<NetTransform3D>().Set(
+                entity.Id,
+                new NetTransform3D(new Vector3(1f, 2f, 3f), Quaternion.Identity));
+            serverReplication.Replicate(entity.Id);
+        }
+
+        serverReplication.FlushTick(serverWorld, serverTransport, new NetTick(1));
+        clientReplication.ProcessTransportEvents(clientTransport, clientWorld);
+
+        Assert.True(serverPipeline.CompressedPackets > 0);
+        Assert.Equal(serverPipeline.PacketsSent, serverReplication.PacketsSent);
+        Assert.Equal(serverPipeline.WireBytesSent, serverReplication.TotalBytesSent);
+        Assert.Equal(64, clientReplication.EntityMap.Count);
+        Assert.True(clientPipeline.PacketsReceived > 0);
+        Assert.True(clientPipeline.PlainBytesReceived > clientPipeline.WireBytesReceived);
+        Assert.Equal(0, clientPipeline.DecompressionFailures);
     }
 
     [Fact]
@@ -414,6 +654,59 @@ public sealed class NetReplicationTests
         Assert.Equal(30L, driver.TotalFixedSteps);
         Assert.Equal(30UL, clock.FixedStepIndex);
         Assert.InRange(clock.FixedInterpolationAlpha, 0f, 1f);
+    }
+
+    [Fact]
+    public void NetTickDriver_ClockClaimConflictsLeaveWinningTimingAndRejectedDriversUnbound()
+    {
+        using var world = new EntityWorld(maxEntities: 16);
+        var clock = new SimulationClock { FixedDeltaTime = 0.05f };
+        var services = new TickDriverServices(world, clock);
+
+        (InProcessNetTransport winningTransport, InProcessNetTransport winningClient) =
+            InProcessNetTransport.CreatePair();
+        using var _winningTransport = winningTransport;
+        using var _winningClient = winningClient;
+        using var winner = new NetTickDriver(
+            ReplicationRole.Server,
+            winningTransport,
+            new ReplicationManager(ReplicationRole.Server, NetComponentRegistry.CreateDefault(), maxNetEntities: 8, maxLocalEntities: 16, maxConnections: 1),
+            tickRateHz: 40);
+        winner.Initialize(services);
+        float winningStep = clock.FixedDeltaTime;
+
+        using var rejectedInitialize = new NetTickDriver(
+            ReplicationRole.Server,
+            winningTransport,
+            new ReplicationManager(ReplicationRole.Server, NetComponentRegistry.CreateDefault(), maxNetEntities: 8, maxLocalEntities: 16, maxConnections: 1),
+            tickRateHz: 120);
+        Assert.Throws<InvalidOperationException>(() => rejectedInitialize.Initialize(services));
+        Assert.Equal(winningStep, clock.FixedDeltaTime);
+        Assert.True(clock.IsFixedStepDriver(winner));
+        using var initializeArena = new LinearArena(1024);
+        rejectedInitialize.Tick(new FrameContext(initializeArena));
+        Assert.Equal(0, rejectedInitialize.Replication.ActiveConnectionCount);
+
+        (InProcessNetTransport standaloneTransport, InProcessNetTransport standaloneClient) =
+            InProcessNetTransport.CreatePair();
+        using var _standaloneTransport = standaloneTransport;
+        using var _standaloneClient = standaloneClient;
+        using var rejectedStandalone = new NetTickDriver(
+            ReplicationRole.Server,
+            standaloneTransport,
+            new ReplicationManager(ReplicationRole.Server, NetComponentRegistry.CreateDefault(), maxNetEntities: 8, maxLocalEntities: 16, maxConnections: 1),
+            tickRateHz: 120);
+        Assert.Throws<InvalidOperationException>(() =>
+            rejectedStandalone.StepStandaloneFrame(world, clock, deltaTimeSeconds: 0.1));
+        Assert.Equal(winningStep, clock.FixedDeltaTime);
+        Assert.True(clock.IsFixedStepDriver(winner));
+        using var standaloneArena = new LinearArena(1024);
+        rejectedStandalone.Tick(new FrameContext(standaloneArena));
+        Assert.Equal(0, rejectedStandalone.Replication.ActiveConnectionCount);
+
+        winner.StepStandaloneFrame(world, clock, deltaTimeSeconds: winningStep);
+        Assert.Equal(1u, winner.CurrentTick.Value);
+        Assert.Equal(winningStep, clock.FixedDeltaTime);
     }
 
     [Fact]

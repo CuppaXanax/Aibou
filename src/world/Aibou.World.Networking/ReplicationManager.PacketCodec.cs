@@ -16,25 +16,7 @@ public sealed partial class ReplicationManager
 
         while (transport.TryPollEvent(out NetTransportEvent ev))
         {
-            switch (ev.Kind)
-            {
-                case NetTransportEventKind.Connected:
-                    OnConnected(ev.ConnectionId);
-                    break;
-                case NetTransportEventKind.Disconnected:
-                    OnDisconnected(ev.ConnectionId);
-                    break;
-                case NetTransportEventKind.Data:
-                    try
-                    {
-                        ProcessIncomingPacket(ev.ConnectionId, ev.Packet.Payload, world);
-                    }
-                    finally
-                    {
-                        ev.Packet.Release();
-                    }
-                    break;
-            }
+            ProcessTransportEvent(ev, world);
         }
     }
     /// <summary>
@@ -56,6 +38,18 @@ public sealed partial class ReplicationManager
                 PacketsDropped++;
                 return;
             }
+        }
+
+        NetPacketSerializationPipeline? pipeline = PacketSerializationPipeline;
+        if (pipeline is not null)
+        {
+            if (!pipeline.TryDecode(payload, out ReadOnlySpan<byte> decodedPayload))
+            {
+                PacketsDropped++;
+                return;
+            }
+
+            payload = decodedPayload;
         }
 
         if (!DecodePacketInternal(payload, Role == ReplicationRole.Client ? world : null, connSlot, out NetPacketHeader header))
