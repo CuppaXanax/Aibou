@@ -29,6 +29,11 @@ public sealed partial class StressScene : IDisposable
     public int VrmModelCount { get; private set; }
     public int Triangles { get; private set; }
 
+    /// <summary>
+    /// Pre-reserves statically provisioned GPU instance and draw capacities on <paramref name="options"/>
+    /// (at least 32,768 instances and 65,536 draws/frame) so hosting large stress scenes like Skyline or Battle
+    /// never overflows or drops draws at runtime.
+    /// </summary>
     public static void ReserveStressCapacity(RendererOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);

@@ -236,6 +236,8 @@ public static class Program
             .AddAnimationSystem()
             .AddStandard3DRenderer(opts =>
             {
+                // Pre-size statically provisioned GPU instance/draw buffers (>=32k instances, >=64k draws)
+                // so switching to the 22.9k-object Skyline / 1,000-VRM Battle showcase scene never drops draws.
                 Aibou.Benchmarks.Core.StressScene.ReserveStressCapacity(opts);
                 opts.Width = width;
                 opts.Height = height;
