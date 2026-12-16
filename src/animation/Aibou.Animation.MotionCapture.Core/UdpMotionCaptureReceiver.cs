@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Numerics;
-using System.Text;
 using Aibou.Core.Time;
 
 namespace Aibou.Animation.MotionCapture;
@@ -11,10 +10,6 @@ namespace Aibou.Animation.MotionCapture;
 public sealed class UdpMotionCaptureReceiver : IAsyncDisposable
 {
     private const int MaximumDatagramBytes = 65_507;
-    private const int MaximumSamplesPerDatagram = 4096;
-    private static readonly UTF8Encoding StrictUtf8 = new(
-        encoderShouldEmitUTF8Identifier: false,
-        throwOnInvalidBytes: true);
     private readonly IPEndPoint _localEndPoint;
     private readonly string _actorId;
     private readonly string _streamId;
@@ -22,6 +17,8 @@ public sealed class UdpMotionCaptureReceiver : IAsyncDisposable
     private readonly CaptureClockMapping _clockMapping;
     private readonly FrameRate _sessionTimebase;
     private readonly Func<long> _deviceClock;
+    private readonly byte[] _packetBuffer = new byte[MaximumDatagramBytes];
+    private readonly VmcPoseSample[] _samples;
     private readonly object _gate = new();
     private readonly TaskCompletionSource _stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Socket? _socket;
@@ -47,7 +44,9 @@ public sealed class UdpMotionCaptureReceiver : IAsyncDisposable
         int bufferCapacity,
         FrameRate nominalCaptureRate,
         Func<long>? deviceClock = null,
-        CaptureOverflowPolicy overflowPolicy = CaptureOverflowPolicy.DropOldest)
+        CaptureOverflowPolicy overflowPolicy = CaptureOverflowPolicy.DropOldest,
+        int maximumSamplesPerDatagram = 256,
+        int maximumNameBytesPerDatagram = 8192)
     {
         ArgumentNullException.ThrowIfNull(localEndPoint);
         ArgumentException.ThrowIfNullOrWhiteSpace(actorId);
@@ -62,6 +61,13 @@ public sealed class UdpMotionCaptureReceiver : IAsyncDisposable
         {
             throw new ArgumentException("The session timebase must be initialized.", nameof(sessionTimebase));
         }
+
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumSamplesPerDatagram);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(
+            maximumSamplesPerDatagram,
+            MotionCaptureTake.MaximumBonesPerFrame);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumNameBytesPerDatagram);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maximumNameBytesPerDatagram, MaximumDatagramBytes);
 
         _localEndPoint = new IPEndPoint(localEndPoint.Address, localEndPoint.Port);
         _actorId = actorId;
@@ -84,11 +90,16 @@ public sealed class UdpMotionCaptureReceiver : IAsyncDisposable
             _deviceClock = deviceClock;
         }
 
-        Buffer = new BoundedMotionCaptureBuffer(bufferCapacity, overflowPolicy);
+        _samples = new VmcPoseSample[maximumSamplesPerDatagram];
+        Buffer = new BoundedMotionCaptureBuffer(
+            bufferCapacity,
+            overflowPolicy,
+            maximumSamplesPerDatagram,
+            maximumNameBytesPerDatagram);
         Diagnostics = new CaptureTimingDiagnostics(sessionTimebase, nominalCaptureRate);
     }
 
-    /// <summary>Gets the bounded pose buffer populated by this receiver.</summary>
+    /// <summary>Gets the bounded live buffer. Borrow spans with TryReadBorrowed; TryRead materializes snapshots.</summary>
     public BoundedMotionCaptureBuffer Buffer { get; }
     /// <summary>Gets timestamp jitter and reorder diagnostics.</summary>
     public CaptureTimingDiagnostics Diagnostics { get; }
@@ -114,9 +125,14 @@ public sealed class UdpMotionCaptureReceiver : IAsyncDisposable
     /// <summary>Gets the number of frames rejected by a full RejectNewest buffer.</summary>
     public long RejectedFrameCount => Interlocked.Read(ref _rejectedFrames);
 
-    /// <summary>Runs until cancellation or disposal, decoding datagrams into the bounded buffer.</summary>
-    public async Task RunAsync(CancellationToken cancellationToken = default)
+    /// <summary>Runs until cancellation or disposal, decoding datagrams into preallocated bounded slots.</summary>
+    public Task RunAsync(CancellationToken cancellationToken = default)
     {
+        if (OperatingSystem.IsBrowser())
+        {
+            throw new PlatformNotSupportedException("UDP socket capture is unavailable in browsers; use a host relay or WebRTC provider.");
+        }
+
         Socket socket;
         lock (_gate)
         {
@@ -142,41 +158,62 @@ public sealed class UdpMotionCaptureReceiver : IAsyncDisposable
             _boundEndPoint = (IPEndPoint)socket.LocalEndPoint!;
         }
 
-        byte[] packet = new byte[MaximumDatagramBytes];
-        VmcPoseSample[] samples = new VmcPoseSample[MaximumSamplesPerDatagram];
-        CaptureBonePose[] bones = new CaptureBonePose[MaximumSamplesPerDatagram];
-        CaptureScalarChannel[] channels = new CaptureScalarChannel[MaximumSamplesPerDatagram];
-        EndPoint remoteEndPoint = _localEndPoint.AddressFamily == AddressFamily.InterNetworkV6
+        try
+        {
+            return Task.Run(
+                () => ReceiveLoop(socket, cancellationToken),
+                CancellationToken.None);
+        }
+        catch
+        {
+            lock (_gate)
+            {
+                _socket = null;
+                _boundEndPoint = null;
+            }
+
+            socket.Dispose();
+            _stopped.TrySetResult();
+            throw;
+        }
+    }
+
+    private void ReceiveLoop(Socket socket, CancellationToken cancellationToken)
+    {
+        SocketAddress remoteAddress = (_localEndPoint.AddressFamily == AddressFamily.InterNetworkV6
             ? new IPEndPoint(IPAddress.IPv6Any, 0)
-            : new IPEndPoint(IPAddress.Any, 0);
+            : new IPEndPoint(IPAddress.Any, 0)).Serialize();
 
         try
         {
+            using CancellationTokenRegistration registration = cancellationToken.Register(
+                static state => ((Socket)state!).Dispose(),
+                socket);
             while (!cancellationToken.IsCancellationRequested)
             {
-                SocketReceiveFromResult received = await socket.ReceiveFromAsync(
-                    packet,
-                    SocketFlags.None,
-                    remoteEndPoint,
-                    cancellationToken).ConfigureAwait(false);
+                int receivedBytes;
+                try
+                {
+                    receivedBytes = socket.ReceiveFrom(
+                        _packetBuffer.AsSpan(),
+                        SocketFlags.None,
+                        remoteAddress);
+                }
+                catch (ObjectDisposedException) when (cancellationToken.IsCancellationRequested || Volatile.Read(ref _disposed))
+                {
+                    break;
+                }
+                catch (SocketException) when (cancellationToken.IsCancellationRequested || Volatile.Read(ref _disposed))
+                {
+                    break;
+                }
+
                 Interlocked.Increment(ref _receivedDatagrams);
-                if (!ProcessDatagram(packet.AsSpan(0, received.ReceivedBytes), samples, bones, channels))
+                if (!ProcessDatagram(_packetBuffer.AsSpan(0, receivedBytes)))
                 {
                     Interlocked.Increment(ref _malformedDatagrams);
                 }
             }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            return;
-        }
-        catch (ObjectDisposedException) when (Volatile.Read(ref _disposed))
-        {
-            return;
-        }
-        catch (SocketException) when (cancellationToken.IsCancellationRequested || Volatile.Read(ref _disposed))
-        {
-            return;
         }
         finally
         {
@@ -214,13 +251,9 @@ public sealed class UdpMotionCaptureReceiver : IAsyncDisposable
         return new ValueTask(_stopped.Task);
     }
 
-    private bool ProcessDatagram(
-        ReadOnlySpan<byte> packet,
-        Span<VmcPoseSample> samples,
-        Span<CaptureBonePose> bones,
-        Span<CaptureScalarChannel> channels)
+    private bool ProcessDatagram(ReadOnlySpan<byte> packet)
     {
-        if (!OscVmcDecoder.TryDecode(packet, samples, out int sampleCount))
+        if (!OscVmcDecoder.TryDecode(packet, _samples, out int sampleCount))
         {
             return false;
         }
@@ -231,28 +264,28 @@ public sealed class UdpMotionCaptureReceiver : IAsyncDisposable
             return true;
         }
 
-        int boneCount = 0;
-        int channelCount = 0;
+        Vector3 rootPosition = _rootPosition;
+        Quaternion rootRotation = _rootRotation;
+        int sampleWriteCount = 0;
         for (int i = 0; i < sampleCount; i++)
         {
-            VmcPoseSample sample = samples[i];
-            string name = StrictUtf8.GetString(sample.GetNameBytes(packet));
+            VmcPoseSample sample = _samples[i];
             if (sample.Kind == VmcPoseKind.Root)
             {
-                _rootPosition = sample.Position;
-                _rootRotation = sample.Rotation;
+                rootPosition = sample.Position;
+                rootRotation = sample.Rotation;
             }
-            else if (sample.Kind == VmcPoseKind.Bone)
+            else if (sample.Kind is VmcPoseKind.Bone or VmcPoseKind.Blend)
             {
-                int existing = FindBone(bones[..boneCount], name);
-                CaptureBonePose pose = CaptureBonePose.Create(name, sample.Position, sample.Rotation, sample.Scale);
+                ReadOnlySpan<byte> name = sample.GetNameBytes(packet);
+                int existing = FindSample(_samples.AsSpan(0, sampleWriteCount), packet, sample.Kind, name);
                 if (existing >= 0)
                 {
-                    bones[existing] = pose;
+                    _samples[existing] = sample;
                 }
-                else if (boneCount < bones.Length)
+                else if (sampleWriteCount < _samples.Length)
                 {
-                    bones[boneCount++] = pose;
+                    _samples[sampleWriteCount++] = sample;
                 }
                 else
                 {
@@ -261,38 +294,41 @@ public sealed class UdpMotionCaptureReceiver : IAsyncDisposable
             }
             else
             {
-                int existing = FindChannel(channels[..channelCount], name);
-                CaptureScalarChannel channel = CaptureScalarChannel.Create(name, sample.Value);
-                if (existing >= 0)
-                {
-                    channels[existing] = channel;
-                }
-                else if (channelCount < channels.Length)
-                {
-                    channels[channelCount++] = channel;
-                }
-                else
-                {
-                    return false;
-                }
+                return false;
             }
         }
 
-        long deviceTicks = _deviceClock();
-        long sessionTicks = _clockMapping.ToSessionTicks(deviceTicks, _sessionTimebase);
-        Diagnostics.Record(sessionTicks);
-        long ordinal = Interlocked.Increment(ref _sourceOrdinal);
-        var frame = new MotionCaptureFrame(
+        long sessionTicks;
+        long ordinal;
+        try
+        {
+            sessionTicks = _clockMapping.ToSessionTicks(_deviceClock(), _sessionTimebase);
+            ordinal = checked(_sourceOrdinal + 1);
+        }
+        catch (OverflowException)
+        {
+            return false;
+        }
+
+        var info = new MotionCapturePacketInfo(
             _actorId,
             _streamId,
             sessionTicks,
             _streamOrder,
             ordinal,
-            _rootPosition,
-            _rootRotation,
-            bones[..boneCount],
-            channels[..channelCount]);
-        if (!Buffer.TryWrite(frame))
+            rootPosition,
+            rootRotation);
+        RawCaptureWriteResult result = Buffer.TryWriteRaw(packet, _samples.AsSpan(0, sampleWriteCount), info);
+        if (result == RawCaptureWriteResult.Invalid)
+        {
+            return false;
+        }
+
+        _sourceOrdinal = ordinal;
+        _rootPosition = rootPosition;
+        _rootRotation = rootRotation;
+        Diagnostics.Record(sessionTicks);
+        if (result == RawCaptureWriteResult.Rejected)
         {
             Interlocked.Increment(ref _rejectedFrames);
         }
@@ -300,11 +336,15 @@ public sealed class UdpMotionCaptureReceiver : IAsyncDisposable
         return true;
     }
 
-    private static int FindBone(ReadOnlySpan<CaptureBonePose> bones, string name)
+    private static int FindSample(
+        ReadOnlySpan<VmcPoseSample> samples,
+        ReadOnlySpan<byte> packet,
+        VmcPoseKind kind,
+        ReadOnlySpan<byte> name)
     {
-        for (int i = 0; i < bones.Length; i++)
+        for (int i = 0; i < samples.Length; i++)
         {
-            if (StringComparer.Ordinal.Equals(bones[i].Name, name))
+            if (samples[i].Kind == kind && samples[i].GetNameBytes(packet).SequenceEqual(name))
             {
                 return i;
             }
@@ -313,16 +353,4 @@ public sealed class UdpMotionCaptureReceiver : IAsyncDisposable
         return -1;
     }
 
-    private static int FindChannel(ReadOnlySpan<CaptureScalarChannel> channels, string name)
-    {
-        for (int i = 0; i < channels.Length; i++)
-        {
-            if (StringComparer.Ordinal.Equals(channels[i].Name, name))
-            {
-                return i;
-            }
-        }
-
-        return -1;
-    }
 }

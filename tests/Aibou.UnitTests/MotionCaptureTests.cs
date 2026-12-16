@@ -128,12 +128,25 @@ public sealed class MotionCaptureTests
     [Fact]
     public async Task UdpReceiverCapturesLoopbackVmcIntoBoundedStorage()
     {
-        byte[] packet = MotionCaptureTestFixtures.CreateBundle(
-            MotionCaptureTestFixtures.CreateVmcMessage(
-                "/VMC/Ext/Root/Pos", "Seed-san", Quaternion.Identity),
-            MotionCaptureTestFixtures.CreateVmcMessage(
-                "/VMC/Ext/Bone/Pos", "Hips", Quaternion.Identity),
+        byte[] root = MotionCaptureTestFixtures.CreateVmcMessage(
+            "/VMC/Ext/Root/Pos", "Seed-san", Quaternion.Identity);
+        byte[] bone = MotionCaptureTestFixtures.CreateVmcMessage(
+            "/VMC/Ext/Bone/Pos", "Hips", Quaternion.Identity);
+        byte[] firstPacket = MotionCaptureTestFixtures.CreateBundle(
+            root,
+            bone,
             MotionCaptureTestFixtures.CreateVmcBlendMessage("Joy", 0.75f));
+        byte[] malformedRoot = (byte[])root.Clone();
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(
+            malformedRoot.AsSpan(malformedRoot.Length - 28, 4),
+            BitConverter.SingleToInt32Bits(9f));
+        byte[] malformedBone = (byte[])bone.Clone();
+        int labelOffset = malformedBone.AsSpan().IndexOf("Hips"u8);
+        Assert.True(labelOffset >= 0);
+        malformedBone[labelOffset] = 0xff;
+        byte[] malformedPacket = MotionCaptureTestFixtures.CreateBundle(malformedRoot, malformedBone);
+        byte[] boneOnlyPacket = MotionCaptureTestFixtures.CreateVmcMessage(
+            "/VMC/Ext/Bone/Pos", "Head", Quaternion.Identity);
         var receiver = new UdpMotionCaptureReceiver(
             new IPEndPoint(IPAddress.Loopback, 0),
             "Seed-san",
@@ -152,26 +165,51 @@ public sealed class MotionCaptureTests
         {
             using (var sender = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp))
             {
-                await sender.SendToAsync(packet.AsMemory(), SocketFlags.None, endpoint);
+                await sender.SendToAsync(firstPacket.AsMemory(), SocketFlags.None, endpoint);
+                await sender.SendToAsync(malformedPacket.AsMemory(), SocketFlags.None, endpoint);
+                await sender.SendToAsync(boneOnlyPacket.AsMemory(), SocketFlags.None, endpoint);
+                await sender.SendToAsync(boneOnlyPacket.AsMemory(), SocketFlags.None, endpoint);
             }
 
             Stopwatch timeout = Stopwatch.StartNew();
-            while (receiver.Buffer.Count == 0 && timeout.Elapsed < TimeSpan.FromSeconds(5))
+            while (receiver.ReceivedDatagramCount < 4 && timeout.Elapsed < TimeSpan.FromSeconds(5))
             {
                 await Task.Delay(1);
             }
 
+            MotionCapturePacketInfo borrowedInfo = default;
+            bool borrowedHips = false;
+            bool borrowedJoy = false;
+            BorrowedMotionCapturePacketHandler handler = (info, names, samples) =>
+            {
+                borrowedInfo = info;
+                foreach (VmcPoseSample sample in samples)
+                {
+                    ReadOnlySpan<byte> name = names.Slice(sample.NameOffset, sample.NameByteLength);
+                    borrowedHips |= sample.Kind == VmcPoseKind.Bone && name.SequenceEqual("Hips"u8);
+                    borrowedJoy |= sample.Kind == VmcPoseKind.Blend && name.SequenceEqual("Joy"u8);
+                }
+            };
+            Assert.True(receiver.Buffer.TryReadBorrowed(handler));
+            GC.Collect();
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            bool borrowedRead = receiver.Buffer.TryReadBorrowed(handler);
+            long borrowedAllocations = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.True(borrowedRead);
+            Assert.Equal(0, borrowedAllocations);
+            Assert.Equal("Seed-san", borrowedInfo.ActorId);
+            Assert.Equal(10, borrowedInfo.TimestampTicks);
+            Assert.Equal(new Vector3(1f, 2f, 3f), borrowedInfo.RootPosition);
+            Assert.True(borrowedHips);
+            Assert.True(borrowedJoy);
+
             Assert.True(receiver.Buffer.TryRead(out MotionCaptureFrame? frame));
             Assert.NotNull(frame);
-            Assert.Equal("Seed-san", frame!.ActorId);
-            Assert.Equal(10, frame.TimestampTicks);
-            Assert.Equal(new Vector3(1f, 2f, 3f), frame.RootPosition);
-            Assert.Equal("Hips", frame.Bones[0].Name);
-            Assert.Equal("Joy", frame.Channels[0].Name);
-            Assert.Equal(0.75f, frame.Channels[0].Value);
-            Assert.Equal(1, receiver.ReceivedDatagramCount);
-            Assert.Equal(0, receiver.MalformedDatagramCount);
-            Assert.Equal(1, receiver.Diagnostics.SampleCount);
+            Assert.Equal(new Vector3(1f, 2f, 3f), frame!.RootPosition);
+            Assert.Equal("Head", frame.Bones[0].Name);
+            Assert.Equal(4, receiver.ReceivedDatagramCount);
+            Assert.Equal(1, receiver.MalformedDatagramCount);
+            Assert.Equal(3, receiver.Diagnostics.SampleCount);
         }
         finally
         {
@@ -260,6 +298,87 @@ public sealed class MotionCaptureTests
         Assert.Equal(1, replay.CopyChannelsAt(0, sampledChannels, out _));
         Assert.Equal("ARKit.JawOpen", sampledChannels[0].Name);
         Assert.Equal(0.6f, sampledChannels[0].Value);
+    }
+
+    [Fact]
+    public void HumanoidTargetLookupUsesCanonicalHumanoidTagInsteadOfJointName()
+    {
+        CaptureBonePose[] bones =
+        [
+            CaptureBonePose.Create("Head", new Vector3(1f, 2f, 3f), Quaternion.Identity, Vector3.One)
+        ];
+        MotionCaptureFrame[] frames =
+        [
+            new MotionCaptureFrame("Seed-san", "vmc", 0, 0, 0, Vector3.Zero, Quaternion.Identity, bones)
+        ];
+        var take = new MotionCaptureTake(
+            new FrameRate(30), ["Seed-san"], [], [], frames, [], [], []);
+        var skeleton = new AibouSkeleton
+        {
+            Joints =
+            [
+                new SkeletonJoint
+                {
+                    Name = "avatar_head_joint_03",
+                    HumanoidBoneName = "head",
+                    ParentIndex = -1,
+                    RestLocalTransform = new Transform(Vector3.Zero, Quaternion.Identity, Vector3.One)
+                }
+            ]
+        };
+        var replay = new MotionCaptureReplay(
+            take,
+            "Seed-san",
+            skeleton,
+            MotionCaptureNameMap.HumanoidWithArkit);
+        var pose = new SkeletonPose(skeleton);
+
+        replay.Evaluate(0, pose);
+
+        Assert.Equal(new Vector3(1f, 2f, 3f), pose.LocalPositions[0]);
+    }
+
+    [Fact]
+    public void ActorAudioReplayUsesDifferenceBetweenAbsoluteSampleBoundaries()
+    {
+        var audio = new CaptureAudioTrack("Seed-san", "dialogue", 2, new FrameRate(10), 1, [0.1f, 0.2f]);
+        var take = new MotionCaptureTake(
+            new FrameRate(24),
+            ["Seed-san"],
+            [],
+            [],
+            [],
+            [audio],
+            [],
+            []);
+        var replay = new MotionCaptureAudioReplay(take, "Seed-san");
+        float[] destination = new float[1];
+
+        Assert.True(replay.CopyAt(0, 3, destination, out int copied));
+
+        Assert.Equal(1, copied);
+        Assert.Equal(0.2f, destination[0]);
+    }
+
+    [Fact]
+    public void ActorAudioReplayChecksLongSampleIndexBeforeNarrowing()
+    {
+        var audio = new CaptureAudioTrack("Seed-san", "dialogue", 0, new FrameRate(1_000_000_000), 1, [0.1f]);
+        var take = new MotionCaptureTake(
+            new FrameRate(1),
+            ["Seed-san"],
+            [],
+            [],
+            [],
+            [audio],
+            [],
+            []);
+        var replay = new MotionCaptureAudioReplay(take, "Seed-san");
+        float[] destination = new float[1];
+
+        Assert.True(replay.CopyAt(0, 3, destination, out int copied));
+
+        Assert.Equal(0, copied);
     }
 
     [Fact]

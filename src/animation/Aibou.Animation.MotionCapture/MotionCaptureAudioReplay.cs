@@ -58,13 +58,15 @@ public sealed class MotionCaptureAudioReplay
             return true;
         }
 
-        long elapsedTicks = checked(sessionTicks - track.StartTicks);
-        int startSampleFrame = checked((int)_take.Timebase.ConvertFloor(elapsedTicks, track.SampleRate));
-        if (startSampleFrame >= track.SampleFrameCount)
+        long currentSampleFrame = _take.Timebase.ConvertFloor(sessionTicks, track.SampleRate);
+        long trackStartSampleFrame = _take.Timebase.ConvertFloor(track.StartTicks, track.SampleRate);
+        long relativeSampleFrame = checked(currentSampleFrame - trackStartSampleFrame);
+        if (relativeSampleFrame >= track.SampleFrameCount)
         {
             return true;
         }
 
+        int startSampleFrame = checked((int)Math.Max(0, relativeSampleFrame));
         int sourceOffset = checked(startSampleFrame * track.ChannelCount);
         int framesToCopy = Math.Min(
             track.SampleFrameCount - startSampleFrame,

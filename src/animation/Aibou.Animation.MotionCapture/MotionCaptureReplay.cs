@@ -67,6 +67,11 @@ public sealed class MotionCaptureReplay
             {
                 jointLookup.TryAdd(skeleton.Joints[i].Name, i);
             }
+
+            if (nameMap.TryMapHumanoidBoneName(skeleton.Joints[i].HumanoidBoneName, out string humanoidName))
+            {
+                jointLookup.TryAdd(humanoidName, i);
+            }
         }
 
         var boundFrames = new List<BoundFrame>();

@@ -13,7 +13,7 @@ public readonly record struct VmcPoseSample(
     Vector3 Offset,
     float Value)
 {
-    /// <summary>Returns the original packet's UTF-8 name bytes; the packet must be the one passed to the decoder.</summary>
+    /// <summary>Returns this sample's UTF-8 name bytes from the decoder packet or borrowed-buffer name span.</summary>
     public ReadOnlySpan<byte> GetNameBytes(ReadOnlySpan<byte> packet)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(NameOffset);

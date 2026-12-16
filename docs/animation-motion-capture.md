@@ -25,8 +25,15 @@ input packet for their UTF-8 names, so decode itself is allocation-free and thos
 names must be consumed before reusing the packet buffer. UDP socket ownership and
 provider lifecycle belong to the host. For a direct desktop UDP path,
 `UdpMotionCaptureReceiver.RunAsync` binds a caller-selected endpoint, decodes VMC
-datagrams, and writes immutable frames to a fixed-capacity `BoundedMotionCaptureBuffer`.
-Use the assigned `BoundEndPoint` when binding port zero; inspect malformed,
+datagrams, and stores them in fixed-capacity `BoundedMotionCaptureBuffer` slots.
+The receive loop reuses its packet and decode arrays, stores copied name bytes in
+preallocated queue slots, and uses a reusable `SocketAddress` rather than
+allocating an endpoint per datagram. Use `TryReadBorrowed` for zero-allocation
+synchronous span consumption; spans cannot be retained beyond the callback.
+For borrowed samples, `VmcPoseSample.NameOffset` is relative to the callback's
+`nameBytes` span (use `sample.GetNameBytes(nameBytes)`), not the original datagram.
+`TryRead` is the explicit snapshot/recording path and creates immutable frame
+objects only when requested. Use the assigned `BoundEndPoint` when binding port zero; inspect malformed,
 ignored, rejected, and buffer-dropped counters. Supply a clock mapping and device
 clock in the same rate. Without a custom clock, the receiver uses
 `Stopwatch.GetTimestamp` and requires a matching `Stopwatch.Frequency` mapping.

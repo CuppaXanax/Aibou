@@ -51,6 +51,17 @@ public sealed class MotionCaptureNameMap
     internal string MapChannelName(string sourceName) =>
         _channelNames.TryGetValue(sourceName, out string? target) ? target : sourceName;
 
+    internal bool TryMapHumanoidBoneName(string? sourceName, out string targetName)
+    {
+        targetName = string.Empty;
+        if (sourceName is null || _boneNames.Count == 0)
+        {
+            return false;
+        }
+
+        return _boneNames.TryGetValue(StripNamespace(sourceName), out targetName!);
+    }
+
     private static MotionCaptureNameMap CreateHumanoidWithArkit()
     {
         var bones = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
