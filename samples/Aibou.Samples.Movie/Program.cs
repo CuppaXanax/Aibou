@@ -38,11 +38,27 @@ var options = new MovieExportOptions
     Resume = resume,
 };
 var exporter = new MovieExporter(new GradientEvaluator(), mixer);
-var progress = new Progress<MovieExportProgress>(p => Console.WriteLine($"{p.Stage}: frame {p.FrameIndex + 1}/{p.TotalFrames}"));
-MovieExportResult result = await exporter.ExportAsync(options, progress);
+MovieExportResult result = await exporter.ExportAsync(options, new ConsoleProgress());
 Console.WriteLine($"Frames: {result.FramePaths.Count}, rendered: {result.RenderedFrames}, resumed: {result.ResumedFrames}");
 Console.WriteLine($"Manifest: {result.ManifestPath}");
 Console.WriteLine($"Audio: {result.AudioPath}");
+
+sealed class ConsoleProgress : IProgress<MovieExportProgress>
+{
+    private (MovieExportStage Stage, long Frame)? _last;
+
+    public void Report(MovieExportProgress value)
+    {
+        var current = (value.Stage, value.FrameIndex);
+        if (_last == current)
+        {
+            return;
+        }
+
+        _last = current;
+        Console.WriteLine($"{value.Stage}: frame {value.FrameIndex + 1}/{value.TotalFrames}");
+    }
+}
 
 sealed class GradientEvaluator : IMovieSampleEvaluator
 {
