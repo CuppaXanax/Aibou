@@ -134,6 +134,8 @@ public sealed class LevelStreamer : IWorldOriginShiftListener, IDisposable
                 State = LevelCellState.Unloaded
             };
         }
+
+        _world.OnReset += OnWorldReset;
     }
 
     /// <summary>
@@ -315,6 +317,7 @@ public sealed class LevelStreamer : IWorldOriginShiftListener, IDisposable
 
         _disposeCts.Cancel();
         _disposeCts.Dispose();
+        _world.OnReset -= OnWorldReset;
     }
 
     private void StartLoadCell(int index)
@@ -451,7 +454,20 @@ public sealed class LevelStreamer : IWorldOriginShiftListener, IDisposable
                     }
                     committed.TrySetException(ex);
                 }
-            }, () => committed.TrySetCanceled());
+            }, () =>
+            {
+                lock (_stateLock)
+                {
+                    if (_cells[index].State == LevelCellState.Loading)
+                    {
+                        _cells[index].State = LevelCellState.Unloaded;
+                        _cells[index].PendingUnload = false;
+                        _cells[index].InFlightTask = null;
+                        Interlocked.Decrement(ref _loadingCellCount);
+                    }
+                }
+                committed.TrySetCanceled();
+            });
             await committed.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
@@ -503,39 +519,113 @@ public sealed class LevelStreamer : IWorldOriginShiftListener, IDisposable
         {
             _cells[index].InFlightTask = retired.Task;
         }
-        _world.EnqueueCommand(world =>
+        try
         {
-            try
+            _world.EnqueueCommand(world =>
             {
-                _persistence?.OnCellUnloading(coord, instance, world);
-                DespawnInstanceEntities(instance);
-                lock (_stateLock)
+                try
+                {
+                    lock (_stateLock)
+                    {
+                        if (_cells[index].State != LevelCellState.Unloading ||
+                            !ReferenceEquals(_cells[index].InFlightTask, retired.Task))
+                        {
+                            retired.TrySetCanceled();
+                            return;
+                        }
+                    }
+
+                    _persistence?.OnCellUnloading(coord, instance, world);
+                    DespawnInstanceEntities(instance);
+                    lock (_stateLock)
+                    {
+                        _cells[index].Instance = null;
+                        _cells[index].InFlightTask = null;
+                        _cells[index].State = LevelCellState.Unloaded;
+                        Interlocked.Decrement(ref _loadedCellCount);
+                    }
+                    retired.TrySetResult();
+                }
+                catch (Exception ex)
+                {
+                    lock (_stateLock)
+                    {
+                        if (_cells[index].State == LevelCellState.Unloading &&
+                            ReferenceEquals(_cells[index].InFlightTask, retired.Task))
+                        {
+                            _cells[index].State = LevelCellState.Loaded;
+                            _cells[index].InFlightTask = null;
+                        }
+                    }
+                    retired.TrySetException(ex);
+                    throw;
+                }
+            }, () => DiscardUnload(index, retired));
+        }
+        catch
+        {
+            lock (_stateLock)
+            {
+                if (_cells[index].State == LevelCellState.Unloading &&
+                    ReferenceEquals(_cells[index].InFlightTask, retired.Task))
                 {
                     _cells[index].Instance = null;
                     _cells[index].InFlightTask = null;
                     _cells[index].State = LevelCellState.Unloaded;
                     Interlocked.Decrement(ref _loadedCellCount);
                 }
-                retired.TrySetResult();
             }
-            catch (Exception ex)
-            {
-                lock (_stateLock)
-                {
-                    if (_cells[index].State == LevelCellState.Unloading)
-                    {
-                        _cells[index].State = LevelCellState.Loaded;
-                        _cells[index].InFlightTask = null;
-                    }
-                }
-                retired.TrySetException(ex);
-                throw;
-            }
-        }, () => retired.TrySetCanceled());
+            instance.ReleaseResources();
+            retired.TrySetCanceled();
+            throw;
+        }
     }
 
     private void DespawnInstanceEntities(LevelInstance instance)
     {
         LevelLoader.Retire(_world, instance);
+    }
+
+    private void DiscardUnload(int index, TaskCompletionSource retired)
+    {
+        LevelInstance? instance = null;
+        lock (_stateLock)
+        {
+            if (_cells[index].State == LevelCellState.Unloading &&
+                ReferenceEquals(_cells[index].InFlightTask, retired.Task))
+            {
+                instance = _cells[index].Instance;
+                _cells[index].Instance = null;
+                _cells[index].InFlightTask = null;
+                _cells[index].State = LevelCellState.Unloaded;
+                Interlocked.Decrement(ref _loadedCellCount);
+            }
+        }
+        instance?.ReleaseResources();
+        retired.TrySetCanceled();
+    }
+
+    private void OnWorldReset()
+    {
+        var retiredInstances = new List<LevelInstance>();
+        lock (_stateLock)
+        {
+            for (int i = 0; i < _cells.Length; i++)
+            {
+                if (_cells[i].State is not (LevelCellState.Loaded or LevelCellState.Unloading))
+                    continue;
+
+                if (_cells[i].Instance is { } instance)
+                    retiredInstances.Add(instance);
+                _cells[i].Instance = null;
+                _cells[i].InFlightTask = null;
+                _cells[i].PendingUnload = false;
+                _cells[i].State = LevelCellState.Unloaded;
+            }
+            Interlocked.Exchange(ref _loadedCellCount, 0);
+        }
+
+        foreach (LevelInstance instance in retiredInstances)
+            instance.ReleaseResources();
     }
 }

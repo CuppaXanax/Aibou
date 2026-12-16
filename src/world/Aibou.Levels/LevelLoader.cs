@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using Aibou.Content;
 using Aibou.World;
@@ -144,7 +145,9 @@ public sealed class LevelLoader
         for (int f = 0; f < sortedFeatures.Length; f++)
         {
             ILevelEntityFeature feature = sortedFeatures[f];
-            if (feature is not IStreamingLevelFeature streaming)
+            IStreamingLevelFeature? streaming = feature as IStreamingLevelFeature;
+            IStreamingLevelResourceFeature? resourceFeature = feature as IStreamingLevelResourceFeature;
+            if (streaming is null && resourceFeature is null)
                 continue;
 
             for (int i = 0; i < document.Entities.Length; i++)
@@ -154,9 +157,23 @@ public sealed class LevelLoader
                     continue;
 
                 cancellationToken.ThrowIfCancellationRequested();
-                Action<Entity> apply = await streaming.PrepareAsync(desc, _contentManager, cancellationToken).ConfigureAwait(false);
-                ArgumentNullException.ThrowIfNull(apply);
-                result.Mutations.Add((f, i, apply));
+                LevelFeatureMutation mutation;
+                if (resourceFeature is not null)
+                {
+                    mutation = await resourceFeature.PrepareWithOwnershipAsync(desc, _contentManager, cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    Action<Entity> apply = await streaming!.PrepareAsync(desc, _contentManager, cancellationToken).ConfigureAwait(false);
+                    ArgumentNullException.ThrowIfNull(apply);
+                    mutation = new LevelFeatureMutation(entity =>
+                    {
+                        apply(entity);
+                        return null;
+                    });
+                }
+                ArgumentNullException.ThrowIfNull(mutation);
+                result.Mutations.Add((f, i, mutation));
             }
         }
 
@@ -171,7 +188,7 @@ public sealed class LevelLoader
         ILevelEntityFeature[] sortedFeatures = GetSortedFeatures();
         for (int i = 0; i < sortedFeatures.Length; i++)
         {
-            if (sortedFeatures[i] is not IStreamingLevelFeature &&
+            if (sortedFeatures[i] is not (IStreamingLevelFeature or IStreamingLevelResourceFeature) &&
                 result.Document.Entities.Any(sortedFeatures[i].Handles))
             {
                 throw new NotSupportedException($"Streaming requires {nameof(IStreamingLevelFeature)} for {sortedFeatures[i].GetType().Name}.");
@@ -203,7 +220,7 @@ public sealed class LevelLoader
         ILevelEntityFeature[] features = GetSortedFeatures();
         for (int i = 0; i < features.Length; i++)
         {
-            if (features[i] is not IStreamingLevelFeature &&
+            if (features[i] is not (IStreamingLevelFeature or IStreamingLevelResourceFeature) &&
                 preparation.Document.Entities.Any(features[i].Handles))
             {
                 throw new NotSupportedException($"Synchronous prepared commits require {nameof(IStreamingLevelFeature)} for {features[i].GetType().Name}.");
@@ -217,6 +234,91 @@ public sealed class LevelLoader
     }
 
     /// <summary>
+    /// Queues a prepared level commit for the next <see cref="EntityWorld"/> command boundary.
+    /// </summary>
+    /// <remarks>
+    /// Cancellation or world reset before execution prevents mutation and cancels the returned task.
+    /// Once the command begins, commit is atomic and completes even if the token is subsequently canceled.
+    /// Use this API for prefab, editor, procedural, import and reload workflows that prepare away from the world thread.
+    /// </remarks>
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "The queued command must complete its task with commit failures rather than faulting the world command pump.")]
+    public Task<LevelInstance> CommitQueuedAsync(
+        EntityWorld world,
+        LevelLoadPreparation preparation,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        ArgumentNullException.ThrowIfNull(preparation);
+        ValidatePreparation(preparation);
+        if (cancellationToken.IsCancellationRequested)
+            return Task.FromCanceled<LevelInstance>(cancellationToken);
+
+        var completion = new TaskCompletionSource<LevelInstance>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var commitGate = new object();
+        bool commitStarted = false;
+        CancellationTokenRegistration registration = cancellationToken.Register(() =>
+        {
+            lock (commitGate)
+            {
+                if (!commitStarted)
+                    completion.TrySetCanceled(cancellationToken);
+            }
+        });
+        _ = completion.Task.ContinueWith(
+            static (_, state) => ((CancellationTokenRegistration)state!).Dispose(),
+            registration,
+            CancellationToken.None,
+            TaskContinuationOptions.None,
+            TaskScheduler.Default);
+
+        try
+        {
+            world.EnqueueCommand(
+                target =>
+                {
+                    lock (commitGate)
+                    {
+                        if (completion.Task.IsCompleted)
+                            return;
+                        if (cancellationToken.IsCancellationRequested)
+                        {
+                            completion.TrySetCanceled(cancellationToken);
+                            return;
+                        }
+                        commitStarted = true;
+                    }
+
+                    try
+                    {
+                        completion.TrySetResult(CommitPrepared(target, preparation));
+                    }
+                    catch (Exception ex)
+                    {
+                        completion.TrySetException(ex);
+                    }
+                },
+                () =>
+                {
+                    lock (commitGate)
+                    {
+                        if (!commitStarted)
+                            completion.TrySetCanceled(new CancellationToken(canceled: true));
+                    }
+                });
+        }
+        catch (ObjectDisposedException ex)
+        {
+            lock (commitGate)
+            {
+                if (!commitStarted)
+                    completion.TrySetException(ex);
+            }
+        }
+
+        return completion.Task;
+    }
+
+    /// <summary>
     /// Defers destruction of every entity owned by <paramref name="instance"/> to the world's normal retirement boundary.
     /// Call at the owning world mutation boundary; component and entity reclamation is not forced during a tick.
     /// </summary>
@@ -225,10 +327,17 @@ public sealed class LevelLoader
     {
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(instance);
-        foreach (EntityId id in instance.Entities.Values)
+        try
         {
-            if (world.IsAlive(id))
-                world.Despawn(id);
+            instance.ReleaseResources();
+        }
+        finally
+        {
+            foreach (EntityId id in instance.Entities.Values)
+            {
+                if (world.IsAlive(id))
+                    world.Despawn(id);
+            }
         }
     }
 
@@ -511,6 +620,7 @@ public sealed class LevelLoader
 
         var idMap = new Dictionary<string, EntityId>(document.Entities.Length, StringComparer.Ordinal);
         var spawnedEntities = new Entity[document.Entities.Length];
+        var resourceReleases = new List<Action>();
         try
         {
 
@@ -559,7 +669,7 @@ public sealed class LevelLoader
 
             if (sortedFeatures.Length > 0)
             {
-                var context = new LevelLoadContext(world, _contentManager, uri);
+                var context = new LevelLoadContext(world, _contentManager, uri, resourceReleases.Add);
                 for (int f = 0; f < sortedFeatures.Length; f++)
                 {
                     ILevelEntityFeature feature = sortedFeatures[f];
@@ -570,7 +680,9 @@ public sealed class LevelLoader
                         {
                             if (mutation.FeatureIndex != f)
                                 continue;
-                            mutation.Apply(spawnedEntities[mutation.EntityIndex]);
+                            Action? release = mutation.Mutation.Apply(spawnedEntities[mutation.EntityIndex]);
+                            if (release is not null)
+                                resourceReleases.Add(release);
                             hasPreparedMutations = true;
                         }
                     }
@@ -624,18 +736,43 @@ public sealed class LevelLoader
                 connectionCount++;
             }
 
-            return new LevelInstance(document.Name, document.Version, idMap, connectionCount);
+            var instance = new LevelInstance(document.Name, document.Version, idMap, connectionCount, resourceReleases);
+            instance.AttachToWorld(world);
+            return instance;
         }
-        catch
+        catch (Exception commitError)
         {
+            Exception? releaseError = ReleaseResourceActions(resourceReleases);
             for (int i = 0; i < spawnedEntities.Length; i++)
             {
                 EntityId id = spawnedEntities[i].Id;
                 if (id.IsValid && world.IsAlive(id))
                     world.Despawn(id);
             }
+            if (releaseError is not null)
+                throw new AggregateException("Level commit failed and owned resource rollback also failed.", commitError, releaseError);
             throw;
         }
+    }
+
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Rollback must release every acquired resource before returning the original commit failure.")]
+    private static AggregateException? ReleaseResourceActions(List<Action> resourceReleases)
+    {
+        List<Exception>? errors = null;
+        for (int i = resourceReleases.Count - 1; i >= 0; i--)
+        {
+            try
+            {
+                resourceReleases[i]();
+            }
+            catch (Exception ex)
+            {
+                errors ??= [];
+                errors.Add(ex);
+            }
+        }
+
+        return errors is null ? null : new AggregateException(errors);
     }
 
     private ILevelEntityFeature[] GetSortedFeatures() =>

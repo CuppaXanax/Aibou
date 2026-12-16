@@ -237,7 +237,7 @@ public sealed class PrefabResolver
     }
 
     /// <summary>
-    /// Resolves the prefab at <paramref name="uri"/> and spawns an instance into <paramref name="world"/> with optional root transform composition and entity ID prefixing.
+    /// Resolves and prepares the prefab at <paramref name="uri"/>, then queues its spawn at the next world command boundary.
     /// </summary>
     /// <param name="world">The target <see cref="EntityWorld"/>.</param>
     /// <param name="uri">The prefab or prefab variant URI.</param>
@@ -306,7 +306,8 @@ public sealed class PrefabResolver
             }
         }
 
-        return await _levelLoader.LoadDocumentAsync(world, document, cancellationToken).ConfigureAwait(false);
+        LevelLoadPreparation preparation = await _levelLoader.PrepareDocumentAsync(document, cancellationToken).ConfigureAwait(false);
+        return await _levelLoader.CommitQueuedAsync(world, preparation, cancellationToken).ConfigureAwait(false);
     }
 
     private static void ApplyOverride(LevelEntityDesc target, PrefabPropertyOverride ov)

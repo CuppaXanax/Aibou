@@ -8,6 +8,11 @@ namespace Aibou.Levels;
 public sealed class LevelInstance
 {
     private readonly Dictionary<string, EntityId> _entities;
+    private readonly Action[] _resourceReleases;
+    private readonly object _resourceLock = new();
+    private EntityWorld? _resourceWorld;
+    private Action? _resetHandler;
+    private bool _resourcesReleased;
 
     /// <summary>
     /// Gets the logical name of the loaded level.
@@ -38,11 +43,73 @@ public sealed class LevelInstance
     /// Initializes a new instance of the <see cref="LevelInstance"/> class.
     /// </summary>
     public LevelInstance(string name, int version, Dictionary<string, EntityId> entities, int connectionCount)
+        : this(name, version, entities, connectionCount, [])
+    {
+    }
+
+    internal LevelInstance(
+        string name,
+        int version,
+        Dictionary<string, EntityId> entities,
+        int connectionCount,
+        IReadOnlyList<Action> resourceReleases)
     {
         Name = name;
         Version = version;
         _entities = entities;
         ConnectionCount = connectionCount;
+        _resourceReleases = resourceReleases.Count == 0 ? [] : resourceReleases.ToArray();
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Release every owned resource even if one release callback fails.")]
+    internal void ReleaseResources()
+    {
+        lock (_resourceLock)
+        {
+            if (_resourcesReleased)
+                return;
+            _resourcesReleased = true;
+
+            if (_resourceWorld is not null && _resetHandler is not null)
+                _resourceWorld.OnReset -= _resetHandler;
+            _resourceWorld = null;
+            _resetHandler = null;
+        }
+
+        List<Exception>? errors = null;
+        for (int i = _resourceReleases.Length - 1; i >= 0; i--)
+        {
+            try
+            {
+                _resourceReleases[i]();
+            }
+            catch (Exception ex)
+            {
+                errors ??= [];
+                errors.Add(ex);
+            }
+        }
+
+        if (errors is not null)
+            throw new AggregateException("One or more level-owned resources failed to release.", errors);
+    }
+
+    internal void AttachToWorld(EntityWorld world)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        if (_resourceReleases.Length == 0)
+            return;
+
+        lock (_resourceLock)
+        {
+            ObjectDisposedException.ThrowIf(_resourcesReleased, this);
+            if (_resourceWorld is not null)
+                throw new InvalidOperationException("The level instance is already attached to a world.");
+
+            _resourceWorld = world;
+            _resetHandler = ReleaseResources;
+            world.OnReset += _resetHandler;
+        }
     }
 
     /// <summary>

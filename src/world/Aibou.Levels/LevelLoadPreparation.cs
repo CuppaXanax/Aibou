@@ -11,7 +11,7 @@ public sealed class LevelLoadPreparation
     internal int ConfigurationVersion { get; }
     internal LevelDocument Document { get; }
     internal string? Uri { get; }
-    internal List<(int FeatureIndex, int EntityIndex, Action<Aibou.World.Entity> Apply)> Mutations { get; } = [];
+    internal List<(int FeatureIndex, int EntityIndex, LevelFeatureMutation Mutation)> Mutations { get; } = [];
 
     internal LevelLoadPreparation(LevelLoader owner, int configurationVersion, LevelDocument document, string? uri)
     {
