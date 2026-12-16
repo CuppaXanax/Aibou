@@ -245,6 +245,6 @@ dotnet build tests\Aibou.Benchmarks\Aibou.Benchmarks.csproj -c Release -m:2
 dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --perf-contracts --samples 100 --warmup 10 --report artifacts\perf-contracts.json
 ```
 
-The broader workload table is opt-in by agent capability and available CI time;
-GPU/windowed workloads require controlled hardware. This change adds no CI
-workflow or project plan edits.
+Scheduled and manual framework runs require all twelve portable workloads
+and archive the JSON report. The broader profiles are opt-in; use a controlled
+adapter and runner for GPU timing comparisons.

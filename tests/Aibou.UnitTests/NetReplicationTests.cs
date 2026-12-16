@@ -325,6 +325,14 @@ public sealed class NetReplicationTests
         Assert.True(clientPipeline.PacketsReceived > 0);
         Assert.True(clientPipeline.PlainBytesReceived > clientPipeline.WireBytesReceived);
         Assert.Equal(0, clientPipeline.DecompressionFailures);
+
+        clientReplication.FlushTick(clientWorld, clientTransport, new NetTick(2));
+        serverReplication.ProcessTransportEvents(serverTransport, serverWorld);
+        Assert.Equal(1, clientPipeline.PacketsSent);
+        Assert.Equal(0, clientPipeline.CompressedPackets);
+        Assert.Equal(1, serverPipeline.PacketsReceived);
+        Assert.Equal(clientPipeline.PlainBytesSent, serverPipeline.WireBytesReceived);
+        Assert.Equal(0, serverPipeline.DecompressionFailures);
     }
 
     [Fact]

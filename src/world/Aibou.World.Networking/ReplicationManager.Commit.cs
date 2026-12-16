@@ -86,13 +86,12 @@ public sealed partial class ReplicationManager
             DiscardPendingTransportEvents();
             throw;
         }
-        finally
+
+        // Failure already released the batch. A producer may have scheduled its successor.
+        lock (_pendingCommitGate)
         {
-            lock (_pendingCommitGate)
-            {
-                _pendingCommitScheduled = false;
-                _pendingCommitWorld = null;
-            }
+            _pendingCommitScheduled = false;
+            _pendingCommitWorld = null;
         }
     }
 

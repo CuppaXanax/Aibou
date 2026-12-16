@@ -93,6 +93,22 @@ jobs:
         with:
           dotnet-version: '11.0.x'
       - run: dotnet run -c Release --project tests\Aibou.Benchmarks -- --perf-floor
+      - name: Measure framework performance contracts
+        run: |
+          dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --perf-contracts --samples 100 --warmup 10 --report artifacts\perf-contracts.json
+          if ($LASTEXITCODE) { throw 'Performance contract failed' }
+          $report = Get-Content -Raw artifacts\perf-contracts.json | ConvertFrom-Json
+          $required = @(
+            'math.scalar', 'math.vector-transform', 'memory.linear-arena', 'memory.unmanaged-pool',
+            'world.10k-entity-update', 'host.startup', 'host.bare-tick', 'host.8-subsystem-tick',
+            'host.teardown', 'streaming.manifest-load-unload', 'streaming.idle-128-cells', 'resources.create-dispose-soak'
+          )
+          foreach ($name in $required) {
+            $row = @($report.Workloads | Where-Object Name -eq $name)
+            if ($row.Count -ne 1 -or $row[0].Samples -ne 100 -or $null -eq $row[0].P99Ms) {
+              throw "Incomplete performance report for $name"
+            }
+          }
       - name: Measure all upload queries
         shell: pwsh
         run: |
@@ -107,4 +123,6 @@ jobs:
         if: always()
         with:
           name: query-trends
-          path: BenchmarkDotNet.Artifacts/results/
+          path: |
+            BenchmarkDotNet.Artifacts/results/
+            artifacts/perf-contracts.json

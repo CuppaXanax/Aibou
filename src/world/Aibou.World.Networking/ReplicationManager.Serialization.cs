@@ -22,7 +22,7 @@ public sealed partial class ReplicationManager
             return transport.TrySend(connectionId, channel, packet);
         }
 
-        ReadOnlySpan<byte> wirePacket = pipeline.Encode(packet, out bool compressed);
+        ReadOnlySpan<byte> wirePacket = pipeline.Encode(packet, Registry.ProtocolHash, out bool compressed);
         wireLength = wirePacket.Length;
         bool sent = transport.TrySend(connectionId, channel, wirePacket);
         if (sent)

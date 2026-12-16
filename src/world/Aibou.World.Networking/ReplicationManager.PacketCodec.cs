@@ -43,7 +43,7 @@ public sealed partial class ReplicationManager
         NetPacketSerializationPipeline? pipeline = PacketSerializationPipeline;
         if (pipeline is not null)
         {
-            if (!pipeline.TryDecode(payload, out ReadOnlySpan<byte> decodedPayload))
+            if (!pipeline.TryDecode(payload, Registry.ProtocolHash, out ReadOnlySpan<byte> decodedPayload))
             {
                 PacketsDropped++;
                 return;

@@ -7,9 +7,9 @@ namespace Aibou.World.Networking;
 /// Optional packet-boundary compression and diagnostics for replication serialization.
 /// A null pipeline preserves the original packet bytes and allocation profile.
 /// </summary>
+/// <remarks>Use one instance per replication manager. Enable compression on both peers before sending compressed frames.</remarks>
 public sealed class NetPacketSerializationPipeline
 {
-    private const uint CompressionMagic = 0x315A4941;
     private const int EnvelopeSize = sizeof(uint) + sizeof(ushort);
     private const int MaxPacketLength = Aibou.Networking.PacketBufferPool.SafePayloadBudget;
 
@@ -63,7 +63,7 @@ public sealed class NetPacketSerializationPipeline
     /// <summary>Gets bytes after successful receive decompression.</summary>
     public long PlainBytesReceived => _plainBytesReceived;
 
-    internal ReadOnlySpan<byte> Encode(ReadOnlySpan<byte> packet, out bool compressed)
+    internal ReadOnlySpan<byte> Encode(ReadOnlySpan<byte> packet, uint protocolHash, out bool compressed)
     {
         compressed = false;
         if (!EnableCompression || packet.Length <= EnvelopeSize + 8 || packet.Length > MaxPacketLength)
@@ -71,22 +71,23 @@ public sealed class NetPacketSerializationPipeline
 
         _compressionBuffer ??= new byte[MaxPacketLength + 512];
         Span<byte> destination = _compressionBuffer;
-        if (!BrotliEncoder.TryCompress(packet, destination.Slice(EnvelopeSize), out int compressedLength) ||
+        if (!BrotliEncoder.TryCompress(packet, destination.Slice(EnvelopeSize), out int compressedLength, quality: 1, window: 10) ||
             compressedLength + EnvelopeSize >= packet.Length ||
             compressedLength + EnvelopeSize > Aibou.Networking.PacketBufferPool.SafePayloadBudget)
             return packet;
 
-        BinaryPrimitives.WriteUInt32LittleEndian(destination, CompressionMagic);
+        // Plain packets begin with the schema hash, so no fixed magic is reserved.
+        BinaryPrimitives.WriteUInt32LittleEndian(destination, ~protocolHash);
         BinaryPrimitives.WriteUInt16LittleEndian(destination.Slice(sizeof(uint)), checked((ushort)packet.Length));
         compressed = true;
         return destination.Slice(0, EnvelopeSize + compressedLength);
     }
 
-    internal bool TryDecode(ReadOnlySpan<byte> wirePacket, out ReadOnlySpan<byte> packet)
+    internal bool TryDecode(ReadOnlySpan<byte> wirePacket, uint protocolHash, out ReadOnlySpan<byte> packet)
     {
         packet = wirePacket;
         if (EnableCompression && wirePacket.Length > EnvelopeSize &&
-            BinaryPrimitives.ReadUInt32LittleEndian(wirePacket) == CompressionMagic)
+            BinaryPrimitives.ReadUInt32LittleEndian(wirePacket) == ~protocolHash)
         {
             int plainLength = BinaryPrimitives.ReadUInt16LittleEndian(wirePacket.Slice(sizeof(uint)));
             if (plainLength <= 0 || plainLength > MaxPacketLength)
