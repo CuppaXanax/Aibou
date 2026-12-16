@@ -4,6 +4,9 @@ using Aibou.Core.Diagnostics;
 using Aibou.Core.Hosting;
 using Aibou.Core.Memory;
 using Aibou.Core.Time;
+using Aibou.Compositing;
+using Aibou.Media;
+using Aibou.Plugin.FFmpeg;
 using Aibou.World;
 
 namespace Aibou.Benchmarks;
@@ -23,6 +26,22 @@ internal static class PerformanceFloorRunner
         long frame = -120;
         Measure("FrameToSample", 100_000, double.PositiveInfinity,
             () => picture.ConvertFloor(frame++, audio), budget.MaxMeasuredAllocations);
+        var format = new MediaFormat(MediaStreamKind.Video, "rawvideo", "rawvideo", picture, 16, 16);
+        var codecs = new FfmpegCapabilities(["rawvideo"], [], ["rawvideo"], [], [], []);
+        LinearRgba[] source = new LinearRgba[256];
+        Array.Fill(source, LinearRgba.FromStraight(1, 0, 0, .5f));
+        CompositingLayer[] layers = [new(16, 16, source, Matrix3x2.Identity)];
+        LinearRgba[] output = new LinearRgba[256];
+        Measure("TimedComposite", 2_000, double.PositiveInfinity, () =>
+        {
+            var timestamp = new MediaTimestamp(frame++, 1, picture);
+            if (!codecs.CanEncode(format) || timestamp.ConvertDurationFloor(audio) < 1601)
+            {
+                throw new InvalidOperationException("Invalid video format or audio boundary.");
+            }
+
+            LinearCompositor.Compose(layers, output, 16, 16);
+        }, budget.MaxMeasuredAllocations);
 
         using (var arena = new LinearArena(1024 * 1024))
         {

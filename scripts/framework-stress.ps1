@@ -7,7 +7,7 @@ $root = Split-Path $PSScriptRoot
 $results = Join-Path $root 'artifacts\stress'
 $scenarios = @{
     Unit = @('LevelStreamer_', 'Lockstep_Fix64Determinism_', 'UdpNetTransport_RealLoopback_', 'DisplayListReplayAllocatesNothingAfterWarmup')
-    Integration = @('EntityOwnedLifetimes_100Resets_', 'DisposingOneHostKeepsOtherPhysicsWorldUsable')
+    Integration = @('EntityOwnedLifetimes_100Resets_', 'DisposingOneHostKeepsOtherPhysicsWorldUsable', 'ProductionHosts_')
 }
 foreach ($suite in $scenarios.Keys) {
     $filter = ($scenarios[$suite] | ForEach-Object { "FullyQualifiedName~$_" }) -join '|'

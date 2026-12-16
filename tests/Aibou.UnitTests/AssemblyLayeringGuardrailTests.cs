@@ -63,6 +63,9 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.Levels.Physics"] = ["Aibou.Content", "Aibou.Core", "Aibou.Levels", "Aibou.Physics", "Aibou.World"],
         ["Aibou.Levels.Rendering"] = ["Aibou.Content", "Aibou.Core", "Aibou.Levels", "Aibou.World", "Aibou.World.Rendering"],
         ["Aibou.Audio"] = ["Aibou.Core"],
+        ["Aibou.Media"] = ["Aibou.Core"],
+        ["Aibou.Plugin.FFmpeg"] = ["Aibou.Media"],
+        ["Aibou.Compositing"] = ["Aibou.Drawing", "Aibou.Drawing.Gpu", "Aibou.Rhi", "Aibou.Surfaces"],
         ["Aibou.Audio.Web"] = ["Aibou.Audio", "Aibou.Core"],
         ["Aibou.Audio.Windows"] = ["Aibou.Audio", "Aibou.Core"],
         ["Aibou.Networking"] = ["Aibou.Abstractions", "Aibou.Core"],
@@ -162,7 +165,17 @@ public sealed class AssemblyLayeringGuardrailTests
         Assert.DoesNotContain("Aibou.Rendering", uiClosure);
         Assert.DoesNotContain("Aibou.Rhi", uiClosure);
 
-        string[] forbiddenCategoriesForCoreAndGraphics = ["animation", "world", "audio", "net", "plugins", "platforms", "dev", "ui"];
+        foreach (string name in new[] { "Aibou.Media", "Aibou.Compositing", "Aibou.Plugin.FFmpeg" })
+        {
+            var closure = ComputeClosure(graph, name);
+            Assert.DoesNotContain("Aibou.World", closure);
+            Assert.DoesNotContain("Aibou.Rendering", closure);
+            Assert.DoesNotContain("Aibou.Rhi.D3D12", closure);
+            Assert.DoesNotContain("Aibou.Rhi.WebGpu", closure);
+            Assert.DoesNotContain("Aibou.Plugin.FFmpeg", closure);
+        }
+
+        string[] forbiddenCategoriesForCoreAndGraphics = ["production", "animation", "world", "audio", "net", "plugins", "platforms", "dev", "ui"];
         string[] forbiddenCategoriesForRendering = ["animation", "world", "audio", "net", "plugins", "dev"];
         string[] forbiddenCategoriesForVfx = ["world", "audio", "net", "plugins", "platforms", "dev", "ui"];
         string[] forbiddenCategoriesForDrawingSurfaceAdapters = ["animation", "world", "audio", "net", "plugins", "dev"];

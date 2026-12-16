@@ -1,6 +1,9 @@
 using Aibou.ComponentModel;
 using Aibou.ComponentModel.Generated;
 using Aibou.Core.Time;
+using Aibou.Compositing;
+using Aibou.Media;
+using Aibou.Plugin.FFmpeg;
 using Aibou.Networking;
 using Aibou.World.Networking;
 
@@ -24,7 +27,15 @@ public static class Program
 {
     public static int Main()
     {
-        if (new FrameRate(30000, 1001).ConvertFloor(-1, new FrameRate(48000)) != -1602)
+        FrameRate rate = new(30000, 1001);
+        var timestamp = new MediaTimestamp(-1, 1, rate);
+        var video = new MediaFormat(MediaStreamKind.Video, "rawvideo", "rawvideo", rate, 1, 1);
+        var codecs = new FfmpegCapabilities(["rawvideo"], [], ["rawvideo"], [], [], []);
+        LinearRgba[] source = [new(1, 0, 0, 1)];
+        Span<LinearRgba> result = stackalloc LinearRgba[1];
+        LinearCompositor.Compose([new CompositingLayer(1, 1, source, System.Numerics.Matrix3x2.Identity, 0.5f)], result, 1, 1);
+        if (timestamp.ConvertPresentationFloor(new FrameRate(48000)) != -1602 ||
+            !codecs.CanEncode(video) || result[0] != new LinearRgba(0.5f, 0, 0, 0.5f))
         {
             return 9;
         }

@@ -54,10 +54,15 @@
     <Project Path="src/net/Aibou.Networking.Sharding/Aibou.Networking.Sharding.csproj" />
   </Folder>
   <Folder Name="/src/plugins/">
+    <Project Path="src/plugins/Aibou.Plugin.FFmpeg/Aibou.Plugin.FFmpeg.csproj" />
     <Project Path="src/plugins/Aibou.Plugin.Avalonia/Aibou.Plugin.Avalonia.csproj" />
     <Project Path="src/plugins/Aibou.Plugin.Jolt/Aibou.Plugin.Jolt.csproj" />
     <Project Path="src/plugins/Aibou.Plugin.Box2D/Aibou.Plugin.Box2D.csproj" />
     <Project Path="src/plugins/Aibou.Plugin.DotRecast/Aibou.Plugin.DotRecast.csproj" />
+  </Folder>
+  <Folder Name="/src/production/">
+    <Project Path="src/production/Aibou.Compositing/Aibou.Compositing.csproj" />
+    <Project Path="src/production/Aibou.Media/Aibou.Media.csproj" />
   </Folder>
   <Folder Name="/src/ui/">
     <Project Path="src/ui/Aibou.Surfaces/Aibou.Surfaces.csproj" />
@@ -76,6 +81,8 @@
     <Project Path="src/dev/Aibou.GameTest.Rendering/Aibou.GameTest.Rendering.csproj" />
   </Folder>
   <Folder Name="/samples/">
+    <Project Path="samples/Aibou.Samples.Media/Aibou.Samples.Media.csproj" />
+    <Project Path="samples/compositing/Aibou.Compositing.Sample.csproj" />
     <Project Path="samples/Aibou.Samples.GameApplication/Aibou.Samples.GameApplication.csproj" />
     <Project Path="samples/Aibou.Samples.Hosting/Aibou.Samples.Hosting.csproj" />
     <Project Path="samples/Aibou.Samples.Production/Aibou.Samples.Production.csproj" />
