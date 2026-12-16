@@ -237,7 +237,8 @@ public sealed class PrefabResolver
     }
 
     /// <summary>
-    /// Resolves the prefab at <paramref name="uri"/> and spawns an instance into <paramref name="world"/> with optional root transform composition and entity ID prefixing.
+    /// Resolves and spawns a prefab with exclusive world access, including before the frame loop starts.
+    /// Use <see cref="SpawnPrefabQueuedAsync"/> while simulation is running.
     /// </summary>
     /// <param name="world">The target <see cref="EntityWorld"/>.</param>
     /// <param name="uri">The prefab or prefab variant URI.</param>
@@ -245,12 +246,27 @@ public sealed class PrefabResolver
     /// <param name="idPrefix">An optional prefix prepended to all entity IDs, parent references, and connection endpoints so multiple instances coexist cleanly.</param>
     /// <param name="cancellationToken">A token to observe while awaiting I/O and feature application.</param>
     /// <returns>The spawned <see cref="LevelInstance"/> mapping prefixed entity IDs to live <see cref="EntityId"/> handles.</returns>
-    public async Task<LevelInstance> SpawnPrefabAsync(
+    public Task<LevelInstance> SpawnPrefabAsync(
         EntityWorld world,
         string uri,
         Transform? rootTransform = null,
         string? idPrefix = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        SpawnCoreAsync(world, uri, rootTransform, idPrefix, false, cancellationToken);
+
+    /// <summary>Prepares a prefab off the world and completes after the next world command boundary commits its spawn.</summary>
+    /// <remarks>Requires an active command pump. Cancellation before commit leaves the world unchanged.</remarks>
+    public Task<LevelInstance> SpawnPrefabQueuedAsync(
+        EntityWorld world,
+        string uri,
+        Transform? rootTransform = null,
+        string? idPrefix = null,
+        CancellationToken cancellationToken = default) =>
+        SpawnCoreAsync(world, uri, rootTransform, idPrefix, true, cancellationToken);
+
+    private async Task<LevelInstance> SpawnCoreAsync(
+        EntityWorld world, string uri, Transform? rootTransform, string? idPrefix, bool queued,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(world);
         ArgumentException.ThrowIfNullOrWhiteSpace(uri);
@@ -306,7 +322,10 @@ public sealed class PrefabResolver
             }
         }
 
-        return await _levelLoader.LoadDocumentAsync(world, document, cancellationToken).ConfigureAwait(false);
+        LevelLoadPreparation preparation = await _levelLoader.PrepareDocumentAsync(document, cancellationToken).ConfigureAwait(false);
+        return await (queued
+            ? _levelLoader.CommitQueuedAsync(world, preparation, cancellationToken)
+            : _levelLoader.CommitAsync(world, preparation, cancellationToken)).ConfigureAwait(false);
     }
 
     private static void ApplyOverride(LevelEntityDesc target, PrefabPropertyOverride ov)
