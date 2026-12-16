@@ -211,7 +211,7 @@ internal sealed class ShadowPassDispatcher
             if (!preSkinned && !_encoder.TryResolveDeformation(in inst, out boneCount, out boneByteOffset, out morph0))
                 continue;
 
-            var gpuMesh = _encoder.GetOrUploadMesh(inst.Mesh, mesh);
+            if (!_encoder.TryGetOrUploadMesh(inst.Mesh, mesh, out var gpuMesh)) continue;
             (uint indexStart, uint indexCount) = DrawBatchEncoder.SelectRsmLodRange(mesh);
 
             if (matInst is not null)
@@ -439,7 +439,7 @@ internal sealed class ShadowPassDispatcher
 
             if (inst.Mesh.Id != cachedMeshId)
             {
-                cachedGpuMesh = _encoder.GetOrUploadMesh(inst.Mesh, mesh);
+                if (!_encoder.TryGetOrUploadMesh(inst.Mesh, mesh, out cachedGpuMesh)) continue;
                 cachedMeshId = inst.Mesh.Id;
             }
             var gpuMesh = cachedGpuMesh;

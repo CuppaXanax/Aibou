@@ -1,0 +1,212 @@
+using Aibou.Content;
+using Aibou.Content.Assets;
+using Aibou.Core.Hosting;
+using Aibou.Core.Memory;
+using Aibou.Rendering;
+using Aibou.Rhi;
+using Aibou.Rhi.WebGpu;
+using Xunit;
+
+namespace Aibou.UnitTests;
+
+[Collection("AllocationGate")]
+public sealed class GpuResourceUploaderFailureTests
+{
+    [Fact]
+    public void FailedMeshReplacementKeepsOldCacheAndRetriesFailedCandidateCleanup()
+    {
+        var bridge = new FailingBridge();
+        using var device = CreateDevice(bridge);
+        var content = new MutableContentManager { MeshVersion = 1 };
+        var uploader = new GpuResourceUploader(device, content);
+        uploader.Initialize();
+
+        Assert.True(uploader.EnsureMeshUploaded(11, CreateMesh(3)));
+        GpuMeshRecord old = uploader.MeshCache[11];
+        long oldResidentBytes = uploader.ResidentBytes;
+        long oldResidentResources = uploader.ResidentResources;
+
+        content.MeshVersion = 2;
+        bridge.BufferCreatesUntilFailure = 2;
+        bridge.FailNextBufferDestroy = true;
+        Assert.Throws<AggregateException>(() => uploader.EnsureMeshUploaded(11, CreateMesh(4)));
+
+        Assert.Equal(old.VertexBuffer, uploader.MeshCache[11].VertexBuffer);
+        Assert.Equal(oldResidentBytes + 4L * System.Runtime.CompilerServices.Unsafe.SizeOf<AibouVertex>(),
+            uploader.ResidentBytes);
+        Assert.Equal(oldResidentResources + 1, uploader.ResidentResources);
+
+        uploader.Dispose();
+        Assert.Equal(0, uploader.ResidentBytes);
+        Assert.Equal(0, uploader.ResidentResources);
+        Assert.All(bridge.BufferDestroyAttempts, pair => Assert.InRange(pair.Value, 1, 2));
+    }
+
+    [Fact]
+    public void FailedOldTextureReleasePublishesNewHandleAndDoesNotDoubleDecrementResidency()
+    {
+        var bridge = new FailingBridge();
+        using var device = CreateDevice(bridge);
+        var content = new MutableContentManager
+        {
+            TextureVersion = 1,
+            Texture = new AibouTexture { Width = 2, Height = 2, RgbaPixels = new byte[16] }
+        };
+        var uploader = new GpuResourceUploader(device, content);
+        uploader.Initialize();
+        var handle = new AssetHandle<AibouTexture>(7);
+        RhiTextureHandle oldHandle = uploader.EnsureTextureUploaded(handle, generateMips: false);
+        long originalBytes = uploader.ResidentBytes;
+        long originalResources = uploader.ResidentResources;
+
+        content.TextureVersion = 2;
+        bridge.FailTextureDestroyHandles.Add(oldHandle.Value);
+        Assert.Throws<AggregateException>(() => uploader.EnsureTextureUploaded(handle, generateMips: false));
+
+        Assert.True(uploader.TryGetTextureHandle((handle.Id, false, content.Texture!.IsSrgb), out RhiTextureHandle replacement));
+        Assert.NotEqual(oldHandle, replacement);
+        Assert.Equal(originalBytes + 16, uploader.ResidentBytes);
+        Assert.Equal(originalResources + 1, uploader.ResidentResources);
+        Assert.Equal(replacement, uploader.EnsureTextureUploaded(handle, generateMips: false));
+
+        uploader.Dispose();
+        Assert.Equal(0, uploader.ResidentBytes);
+        Assert.Equal(0, uploader.ResidentResources);
+        Assert.Equal(2, bridge.TextureDestroyAttempts[oldHandle.Value]);
+        Assert.Equal(1, bridge.TextureDestroyAttempts[replacement.Value]);
+    }
+
+    [Fact]
+    public void InitializationFailureDisposesRendererMetricsAndPartialResources()
+    {
+        var bridge = new FailingBridge();
+        using var device = CreateDevice(bridge);
+        bridge.BufferCreatesUntilFailure = 1;
+        using var renderer = new RendererSubsystem(new RendererOptions(), device);
+        RendererMetrics metrics = renderer.RendererMetrics;
+
+        Assert.Throws<InvalidOperationException>(() => renderer.Initialize(new EmptyServiceProvider()));
+
+        Assert.True(metrics.IsShutdown);
+        Assert.Equal(0, metrics.GpuAssetResidentBytes);
+        renderer.Shutdown();
+        Assert.True(metrics.IsShutdown);
+    }
+
+    private static WebGpuRhiDevice CreateDevice(FailingBridge bridge) => new(new WebGpuRhiOptions
+    {
+        InitialWidth = 32,
+        InitialHeight = 32,
+        Bridge = bridge
+    });
+
+    private static AibouMesh CreateMesh(int vertexCount)
+    {
+        var vertices = new AibouVertex[vertexCount];
+        uint[] indices = vertexCount > 3 ? [0, 1, 2, 0, 2, 3] : [0, 1, 2];
+        return new AibouMesh { Vertices = vertices, Indices = indices };
+    }
+
+    private sealed class EmptyServiceProvider : IAibouServiceProvider
+    {
+        public T GetRequiredService<T>() where T : class => throw new InvalidOperationException();
+        public T? GetService<T>() where T : class => null;
+        public IReadOnlyList<T> GetServices<T>() where T : class => [];
+    }
+
+    private sealed class MutableContentManager : IContentManager
+    {
+        public uint MeshVersion { get; set; }
+        public uint TextureVersion { get; set; }
+        public AibouTexture? Texture { get; set; }
+        public long LoadRequestCount => 0;
+        public long SharedLoadCount => 0;
+        public long CancelledLoadWaiterCount => 0;
+        public long FailedLoadCount => 0;
+        public long EvictedAssetCount => 0;
+        public long EvictedBytes => 0;
+        public int LoadedModelCount => 0;
+        public int PendingUploadCount => 0;
+        public long DroppedUploadCount => 0;
+        public long RecoveredUploadCount => 0;
+
+        public Task<AssetHandle<AibouModel>> LoadModelAsync(string uri, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<AssetHandle<AibouMaterial>> LoadMaterialAsync(string uri, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<AssetHandle<AibouTexture>> LoadTextureAsync(string uri, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public bool TryGetModel(AssetHandle<AibouModel> handle, out AibouModel? model) { model = null; return false; }
+        public bool TryGetMesh(AssetHandle<AibouMesh> handle, out AibouMesh? mesh) { mesh = null; return false; }
+        public bool TryGetMaterial(AssetHandle<AibouMaterial> handle, out AibouMaterial? material) { material = null; return false; }
+        public bool TryGetMaterialFallback(AssetHandle<AibouMaterial> handle, out MaterialFallbackParameters parameters) { parameters = default; return false; }
+        public bool TryGetTexture(AssetHandle<AibouTexture> handle, out AibouTexture? texture) { texture = Texture; return texture is not null; }
+        public bool TryGetSkeleton(AssetHandle<AibouSkeleton> handle, out AibouSkeleton? skeleton) { skeleton = null; return false; }
+        public bool TryGetAnimationClip(AssetHandle<AibouAnimationClip> handle, out AibouAnimationClip? clip) { clip = null; return false; }
+        public uint GetMeshVersion(AssetHandle<AibouMesh> handle) => MeshVersion;
+        public uint GetTextureVersion(AssetHandle<AibouTexture> handle) => TextureVersion;
+        public uint GetMaterialVersion(AssetHandle<AibouMaterial> handle) => 0;
+        public uint GetModelVersion(AssetHandle<AibouModel> handle) => 0;
+        public Task<bool> ReloadAsync(string uri, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> ReloadFromBytesAsync(string uri, ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public int CommitReloads(Action<Aibou.Core.Reload.AssetChange>? onChange = null) => 0;
+        public AssetHandle<AibouMesh> RegisterMesh(AibouMesh mesh) => throw new NotSupportedException();
+        public AssetHandle<AibouMaterial> RegisterMaterial(AibouMaterial material) => throw new NotSupportedException();
+        public AssetHandle<AibouTexture> RegisterTexture(AibouTexture texture) => throw new NotSupportedException();
+        public bool TryDequeueUpload(out GpuUploadTicket ticket) { ticket = default; return false; }
+        public int EvictUnused(long targetBytesToFree) => 0;
+    }
+
+    private sealed class FailingBridge : IWebGpuNativeBridge
+    {
+        private readonly NullWebGpuBridge _inner = new();
+        internal int BufferCreatesUntilFailure { get; set; }
+        internal bool FailNextBufferDestroy { get; set; }
+        internal HashSet<uint> FailTextureDestroyHandles { get; } = [];
+        internal Dictionary<uint, int> BufferDestroyAttempts { get; } = [];
+        internal Dictionary<uint, int> TextureDestroyAttempts { get; } = [];
+        public string AdapterName => _inner.AdapterName;
+        public bool IsSoftwareAdapter => _inner.IsSoftwareAdapter;
+        public RhiFormat PreferredCanvasFormat => _inner.PreferredCanvasFormat;
+
+        public void CreateBuffer(uint handle, in RhiBufferDesc desc)
+        {
+            if (BufferCreatesUntilFailure > 0 && --BufferCreatesUntilFailure == 0)
+                throw new InvalidOperationException("Injected buffer creation failure.");
+            _inner.CreateBuffer(handle, in desc);
+        }
+
+        public void DestroyBuffer(uint handle)
+        {
+            BufferDestroyAttempts[handle] = BufferDestroyAttempts.GetValueOrDefault(handle) + 1;
+            if (FailNextBufferDestroy)
+            {
+                FailNextBufferDestroy = false;
+                throw new InvalidOperationException("Injected buffer cleanup failure.");
+            }
+            _inner.DestroyBuffer(handle);
+        }
+
+        public void WriteBuffer(uint handle, ReadOnlySpan<byte> data, ulong dstOffsetBytes) => _inner.WriteBuffer(handle, data, dstOffsetBytes);
+        public void CreateTexture(uint handle, in RhiTextureDesc desc) => _inner.CreateTexture(handle, in desc);
+
+        public void DestroyTexture(uint handle)
+        {
+            TextureDestroyAttempts[handle] = TextureDestroyAttempts.GetValueOrDefault(handle) + 1;
+            if (FailTextureDestroyHandles.Remove(handle))
+                throw new InvalidOperationException("Injected texture cleanup failure.");
+            _inner.DestroyTexture(handle);
+        }
+
+        public void WriteTexture2D(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height) => _inner.WriteTexture2D(handle, rgbaPixels, width, height);
+        public void WriteTextureRegion2D(uint handle, ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0) =>
+            _inner.WriteTextureRegion2D(handle, rgbaPixels, x, y, width, height, sourceRowStrideBytes);
+        public void WriteTextureMip(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) =>
+            _inner.WriteTextureMip(handle, rgbaPixels, width, height, mipLevel);
+        public void CreateGraphicsPipeline(uint handle, RhiGraphicsPipelineDesc desc) => _inner.CreateGraphicsPipeline(handle, desc);
+        public void CreateComputePipeline(uint handle, RhiComputePipelineDesc desc) => _inner.CreateComputePipeline(handle, desc);
+        public void DestroyPipeline(uint handle) => _inner.DestroyPipeline(handle);
+        public void ConfigureSurface(string canvasId, uint width, uint height) => _inner.ConfigureSurface(canvasId, width, height);
+        public void BeginFrame() => _inner.BeginFrame();
+        public void SubmitCommandStream(ReadOnlySpan<byte> commandStream) => _inner.SubmitCommandStream(commandStream);
+        public void SubmitAndPresent() => _inner.SubmitAndPresent();
+        public void Dispose() => _inner.Dispose();
+    }
+}

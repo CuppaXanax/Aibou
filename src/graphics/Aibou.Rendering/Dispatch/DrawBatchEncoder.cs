@@ -35,6 +35,7 @@ internal sealed class DrawBatchEncoder
     private readonly GpuResourceUploader _uploader;
     private readonly BonePaletteAllocator _bones;
     private readonly int _maxDrawsPerFrame;
+    private readonly MeshFirstUsePolicy _meshFirstUse;
     private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[4];
     private readonly uint[] _rootConstScratch = new uint[40];
 
@@ -49,7 +50,8 @@ internal sealed class DrawBatchEncoder
         IDeformationProvider? deformationProvider,
         GpuResourceUploader uploader,
         BonePaletteAllocator bones,
-        int maxDrawsPerFrame)
+        int maxDrawsPerFrame,
+        MeshFirstUsePolicy meshFirstUse)
     {
         _renderer = renderer;
         _device = device;
@@ -58,6 +60,7 @@ internal sealed class DrawBatchEncoder
         _uploader = uploader;
         _bones = bones;
         _maxDrawsPerFrame = maxDrawsPerFrame;
+        _meshFirstUse = meshFirstUse;
     }
 
     internal void BeginFrame() => _frameDrawCursor = 0;
@@ -200,22 +203,23 @@ internal sealed class DrawBatchEncoder
         EnsureMaterialTextureSlotBound(matInst, MaterialTextureSlot.Custom0, matInst.Custom0Texture);
     }
 
-    internal GpuMeshRecord GetOrUploadMesh(AssetHandle<AibouMesh> handle, AibouMesh mesh)
+    internal bool TryGetOrUploadMesh(AssetHandle<AibouMesh> handle, AibouMesh mesh, out GpuMeshRecord gpuMesh)
     {
-        uint meshVersion = HotReloadFeature.IsSupported && _content is not null
-            ? _content.GetMeshVersion(handle)
-            : 1u;
-        if (meshVersion == 0u) meshVersion = 1u;
-
-        var cache = _uploader.MeshCache;
-        if (!cache.TryGetValue(handle.Id, out var gpuMesh) ||
-            (HotReloadFeature.IsSupported && gpuMesh.Version != meshVersion))
+        bool supportsHotReload = HotReloadFeature.IsSupported && _content is not null;
+        if (supportsHotReload
+                ? _uploader.TryGetCurrentUploadedMesh(handle.Id, out gpuMesh)
+                : _uploader.TryGetUploadedMesh(handle.Id, out gpuMesh))
+            return true;
+        if (_meshFirstUse == MeshFirstUsePolicy.QueuedOnly)
         {
-            _uploader.EnsureMeshUploaded(handle.Id, mesh);
-            gpuMesh = cache[handle.Id];
+            gpuMesh = default;
+            return false;
         }
 
-        return gpuMesh;
+        _uploader.EnsureMeshUploaded(handle.Id, mesh);
+        return supportsHotReload
+            ? _uploader.TryGetCurrentUploadedMesh(handle.Id, out gpuMesh)
+            : _uploader.TryGetUploadedMesh(handle.Id, out gpuMesh);
     }
 
     internal void SetMainRenderTargets(

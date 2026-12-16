@@ -36,6 +36,7 @@ public sealed class RendererMetrics
     public long GpuAssetResidentBytes => Volatile.Read(ref _gpuResidentBytes);
     /// <summary>Gets the number of GPU resources owned by the content asset uploader.</summary>
     public long GpuAssetResidentResources => Volatile.Read(ref _gpuResidentResources);
+    internal bool IsShutdown { get; private set; }
 
     internal RendererMetrics()
     {
@@ -81,5 +82,10 @@ public sealed class RendererMetrics
         if (pipelineMisses > 0) _pipelineMisses.Add(pipelineMisses, _tags);
     }
 
-    internal void Shutdown() => _meter.Dispose();
+    internal void Shutdown()
+    {
+        if (IsShutdown) return;
+        _meter.Dispose();
+        IsShutdown = true;
+    }
 }

@@ -270,6 +270,9 @@ public sealed class RendererOptions
     /// </summary>
     public int MaxContentUploadsPerFrame { get; set; } = 4;
 
+    /// <summary>Gets or sets whether meshes missing from the GPU cache upload immediately during drawing or wait for the queued content-upload drain.</summary>
+    public MeshFirstUsePolicy MeshFirstUse { get; set; } = MeshFirstUsePolicy.Immediate;
+
     /// <summary>Soft byte limit for queued mesh uploads. Zero disables the limit; the first mesh always makes progress.</summary>
     public long MaxContentUploadBytesPerFrame { get; set; }
 
@@ -313,6 +316,10 @@ public sealed class RendererOptions
         if (MaxContentUploadsPerFrame < 0) throw new ArgumentOutOfRangeException(nameof(MaxContentUploadsPerFrame));
         if (MaxContentUploadBytesPerFrame < 0) throw new ArgumentOutOfRangeException(nameof(MaxContentUploadBytesPerFrame));
         if (ContentUploadTimeBudget < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(ContentUploadTimeBudget));
+        if (!Enum.IsDefined(MeshFirstUse)) throw new ArgumentOutOfRangeException(nameof(MeshFirstUse));
+        if (MeshFirstUse == MeshFirstUsePolicy.QueuedOnly &&
+            (!UseDefault3DPasses || MaxContentUploadsPerFrame == 0))
+            throw new ArgumentException("Queued-only mesh first use requires the default 3D passes and an enabled content-upload drain.", nameof(MeshFirstUse));
         if (!UseDefault3DPasses) return;
         if (MaxDrawsPerFrame <= 0) throw new ArgumentOutOfRangeException(nameof(MaxDrawsPerFrame));
         if (MaxSceneInstances <= 0) throw new ArgumentOutOfRangeException(nameof(MaxSceneInstances));

@@ -3,6 +3,11 @@ Aibou.Rendering.RendererOptions.MaxContentUploadBytesPerFrame.get -> long
 Aibou.Rendering.RendererOptions.MaxContentUploadBytesPerFrame.set -> void
 Aibou.Rendering.RendererOptions.ContentUploadTimeBudget.get -> System.TimeSpan
 Aibou.Rendering.RendererOptions.ContentUploadTimeBudget.set -> void
+Aibou.Rendering.RendererOptions.MeshFirstUse.get -> Aibou.Rendering.MeshFirstUsePolicy
+Aibou.Rendering.RendererOptions.MeshFirstUse.set -> void
+Aibou.Rendering.MeshFirstUsePolicy
+Aibou.Rendering.MeshFirstUsePolicy.Immediate = 0 -> Aibou.Rendering.MeshFirstUsePolicy
+Aibou.Rendering.MeshFirstUsePolicy.QueuedOnly = 1 -> Aibou.Rendering.MeshFirstUsePolicy
 Aibou.Rendering.CameraMath
 Aibou.Rendering.CameraState
 Aibou.Rendering.CameraState.CameraState() -> void

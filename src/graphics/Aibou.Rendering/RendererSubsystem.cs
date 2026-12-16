@@ -147,6 +147,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
         IShaderGraphEmitter? graphEmitter = null)
     {
         options.Validate();
+        if (options.MeshFirstUse == MeshFirstUsePolicy.QueuedOnly && content is null)
+            throw new ArgumentException("Queued-only mesh first use requires a content manager to provide queued uploads.", nameof(content));
         _options = options;
         _device = device;
         _compiler = compiler;
@@ -174,11 +176,32 @@ public sealed class RendererSubsystem : IEngineSubsystem
 
     /// <summary>Performs the initialize operation.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "Built-in render pass ownership transfers to _renderGraph, which disposes them on shutdown.")]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA1031:Do not catch general exception types",
+        Justification = "Initialization rollback must dispose all partially constructed renderer services before rethrowing.")]
     public void Initialize(IAibouServiceProvider services)
     {
         ObjectDisposedException.ThrowIf(_shutdown, this);
         if (_initialized) return;
 
+        try
+        {
+            InitializeCore(services);
+        }
+        catch (Exception initializationFailure)
+        {
+            try { Shutdown(); }
+            catch (Exception cleanupFailure)
+            {
+                throw new AggregateException("Renderer initialization and rollback both failed.",
+                    initializationFailure, cleanupFailure);
+            }
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(initializationFailure).Throw();
+            throw;
+        }
+    }
+
+    private void InitializeCore(IAibouServiceProvider services)
+    {
         if (_options.UseDefault3DPasses)
         {
             _resources.Initialize();

@@ -10,7 +10,9 @@ using Aibou.Rendering;
 using Aibou.Rendering.Dispatch;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
+using Aibou.Rendering.Skinning;
 using Aibou.Rhi.D3D12;
+using Aibou.Rhi;
 using Aibou.Rhi.WebGpu;
 using Xunit;
 
@@ -19,6 +21,17 @@ namespace Aibou.UnitTests;
 [Collection("AllocationGate")]
 public sealed class RenderingCompositionTests
 {
+    private sealed class CountingShaderCompiler : IShaderCompiler
+    {
+        internal int CompileCount { get; private set; }
+
+        public ShaderCompileResult Compile(ShaderCompileRequest request)
+        {
+            CompileCount++;
+            return new ShaderCompileResult([], "test", FromCache: false);
+        }
+    }
+
     [Fact]
     public void RenderPassRecipe_InsertsReplacesAndRemovesByName()
     {
@@ -43,6 +56,53 @@ public sealed class RenderingCompositionTests
             new RendererOptions { MaxShadowedSpotLights = -1 }.Validate());
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             new RendererOptions { MaxShadowedSpotLights = 17 }.Validate());
+    }
+
+    [Fact]
+    public void QueuedOnlyMeshFirstUse_RequiresDrainAndDoesNotUploadInline()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            new RendererOptions { MeshFirstUse = MeshFirstUsePolicy.QueuedOnly, MaxContentUploadsPerFrame = 0 }.Validate());
+        Assert.Throws<ArgumentException>(() =>
+            new RendererOptions { MeshFirstUse = MeshFirstUsePolicy.QueuedOnly, UseDefault3DPasses = false }.Validate());
+        using (var noContentDevice = new WebGpuRhiDevice(new WebGpuRhiOptions
+        {
+            InitialWidth = 32,
+            InitialHeight = 32,
+            Bridge = new NullWebGpuBridge()
+        }))
+        {
+            Assert.Throws<ArgumentException>(() =>
+                new RendererSubsystem(new RendererOptions { MeshFirstUse = MeshFirstUsePolicy.QueuedOnly }, noContentDevice));
+        }
+
+        var bridge = new NullWebGpuBridge();
+        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions
+        {
+            InitialWidth = 32,
+            InitialHeight = 32,
+            Bridge = bridge
+        });
+        using var content = new ContentManager(new ContentSystemOptions(), new MemoryBudgetTracker());
+        AssetHandle<AibouMesh> handle = content.RegisterMesh(new AibouMesh
+        {
+            Vertices = [new(), new(), new()],
+            Indices = [0, 1, 2]
+        });
+        using var renderer = new RendererSubsystem(new RendererOptions { MeshFirstUse = MeshFirstUsePolicy.QueuedOnly }, device, content: content);
+        using var uploader = new GpuResourceUploader(device, content);
+        uploader.Initialize();
+        var encoder = new DrawBatchEncoder(
+            renderer, device, content, null, uploader, new BonePaletteAllocator(device, 0), 256, MeshFirstUsePolicy.QueuedOnly);
+        int buffersBeforeFirstUse = bridge.BuffersCreated;
+
+        Assert.False(encoder.TryGetOrUploadMesh(handle, content.TryGetMesh(handle, out AibouMesh? mesh) ? mesh! : throw new InvalidOperationException(),
+            out _));
+        Assert.Equal(buffersBeforeFirstUse, bridge.BuffersCreated);
+
+        Assert.True(uploader.EnsureMeshUploaded(handle.Id, mesh!));
+        Assert.True(encoder.TryGetOrUploadMesh(handle, mesh!, out GpuMeshRecord uploaded));
+        Assert.True(uploaded.Uploaded);
     }
 
     [Fact]
@@ -79,6 +139,7 @@ public sealed class RenderingCompositionTests
         int buffersBefore = bridge.BuffersCreated;
         int texturesBefore = bridge.TexturesCreated;
         int pipelinesBefore = bridge.PipelinesCreated;
+        var compiler = new CountingShaderCompiler();
         using var frameArena = new LinearArena(1024);
         var frameContext = new FrameContext(frameArena);
         var options = new RendererOptions { UseDefault3DPasses = false };
@@ -86,22 +147,29 @@ public sealed class RenderingCompositionTests
         GC.WaitForPendingFinalizers();
         GC.Collect();
         long before = GC.GetAllocatedBytesForCurrentThread();
-        using (var renderer = new RendererSubsystem(options, device))
+        using (var renderer = new RendererSubsystem(options, device, compiler: compiler, graphEmitter: new HlslGraphEmitter()))
         {
             renderer.Initialize(new EmptyServiceProvider());
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.True(allocated < 1024 * 1024,
-                $"Bare renderer startup allocated {allocated / 1024d:F0} KiB.");
+            long managedStartupBytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            int nativeStartupBuffers = bridge.BuffersCreated - buffersBefore;
+            int nativeStartupTextures = bridge.TexturesCreated - texturesBefore;
+            int nativeStartupPipelines = bridge.PipelinesCreated - pipelinesBefore;
+            Assert.True(managedStartupBytes < 1024 * 1024,
+                $"Bare renderer startup allocated {managedStartupBytes / 1024d:F0} KiB.");
             Assert.Equal(0, renderer.UniqueSkinnedPalettesLastFrame);
             Assert.Equal(0, renderer.RenderGraphPassesCount);
-            Assert.Equal(buffersBefore, bridge.BuffersCreated);
-            Assert.Equal(texturesBefore, bridge.TexturesCreated);
-            Assert.Equal(pipelinesBefore, bridge.PipelinesCreated);
+            Assert.Equal(0, nativeStartupBuffers);
+            Assert.Equal(0, nativeStartupTextures);
+            Assert.Equal(0, nativeStartupPipelines);
+            Assert.Equal(0, compiler.CompileCount);
             renderer.Tick(frameContext);
             renderer.Tick(frameContext);
+            AllocationGate.AssertZeroAllocation(() => renderer.Tick(frameContext),
+                warmupFrames: 15, measuredFrames: 30);
             Assert.True(renderer.RendererMetrics.CpuFrameMilliseconds > 0);
             Assert.True(renderer.RendererMetrics.ManagedAllocatedBytesLastFrame >= 0);
             Assert.Equal(0, renderer.RendererMetrics.GpuAssetResidentBytes);
+            Assert.Equal(0, compiler.CompileCount);
         }
     }
 

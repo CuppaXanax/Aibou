@@ -9,11 +9,15 @@ namespace Aibou.Rendering;
 internal sealed class GpuResourceUploader : IDisposable
 {
     private readonly record struct GpuTextureRecord(RhiTextureHandle Handle, uint Version, long ResidentBytes);
+    private readonly record struct RetiredBuffer(RhiBufferHandle Handle, long ResidentBytes);
+    private readonly record struct RetiredTexture(RhiTextureHandle Handle, long ResidentBytes);
 
     private readonly IRhiDevice _device;
     private readonly IContentManager? _content;
     private readonly Dictionary<uint, GpuMeshRecord> _meshCache = new();
     private readonly Dictionary<(uint Id, bool Mips, bool Srgb), GpuTextureRecord> _textureCache = new();
+    private readonly List<RetiredBuffer> _retiredBuffers = [];
+    private readonly List<RetiredTexture> _retiredTextures = [];
     private RhiBufferHandle _zeroMorphDeltaBuffer;
     private long _residentBytes;
     private long _residentResources;
@@ -22,6 +26,16 @@ internal sealed class GpuResourceUploader : IDisposable
     internal RhiBufferHandle ZeroMorphDeltaBuffer => _zeroMorphDeltaBuffer;
     internal long ResidentBytes => _residentBytes;
     internal long ResidentResources => _residentResources;
+    internal bool TryGetTextureHandle((uint Id, bool Mips, bool Srgb) key, out RhiTextureHandle handle)
+    {
+        if (_textureCache.TryGetValue(key, out GpuTextureRecord record))
+        {
+            handle = record.Handle;
+            return true;
+        }
+        handle = RhiTextureHandle.Invalid;
+        return false;
+    }
     internal GpuResourceUploader(IRhiDevice device, IContentManager? content)
     {
         _device = device;
@@ -33,12 +47,39 @@ internal sealed class GpuResourceUploader : IDisposable
         _zeroMorphDeltaBuffer = _device.CreateBuffer(new RhiBufferDesc(
             16, RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
             RhiHeapType.Default, StructureStrideBytes: 16, DebugName: "ZeroMorphDelta"));
-        _device.UploadBufferData(_zeroMorphDeltaBuffer, new Vector4[1]);
-        _residentBytes += 16;
-        _residentResources++;
+        try
+        {
+            _device.UploadBufferData(_zeroMorphDeltaBuffer, new Vector4[1]);
+            AddResident(16);
+        }
+        catch (Exception uploadFailure)
+        {
+            RhiBufferHandle failedBuffer = _zeroMorphDeltaBuffer;
+            _zeroMorphDeltaBuffer = RhiBufferHandle.Invalid;
+            Exception? cleanupFailure = TryReleaseBuffer(failedBuffer, 16, alreadyCounted: false);
+            if (cleanupFailure is not null)
+                throw new AggregateException("Zero morph buffer upload and cleanup both failed.", uploadFailure, cleanupFailure);
+            throw;
+        }
     }
 
     internal bool EnsureMeshUploaded(uint id, AibouMesh mesh) => EnsureMeshUploadedCore(id, mesh);
+    internal bool TryGetUploadedMesh(uint id, out GpuMeshRecord mesh)
+    {
+        if (_meshCache.TryGetValue(id, out mesh) && mesh.Uploaded)
+            return true;
+        mesh = default;
+        return false;
+    }
+
+    internal bool TryGetCurrentUploadedMesh(uint id, out GpuMeshRecord mesh)
+    {
+        if (TryGetUploadedMesh(id, out mesh) && mesh.Version == GetCurrentMeshVersion(id))
+            return true;
+        mesh = default;
+        return false;
+    }
+
     internal RhiTextureHandle EnsureTextureUploaded(AssetHandle<AibouTexture> handle,
         bool generateMips = true, bool colorTexture = true) =>
         EnsureTextureUploadedCore(handle, generateMips, colorTexture);
@@ -62,76 +103,84 @@ internal sealed class GpuResourceUploader : IDisposable
 
     private bool EnsureMeshUploadedCore(uint meshId, AibouMesh mesh)
     {
-        uint currentVersion = _content is not null ? _content.GetMeshVersion(new AssetHandle<AibouMesh>(meshId)) : 1u;
-        if (currentVersion == 0u) currentVersion = 1u;
+        uint currentVersion = GetCurrentMeshVersion(meshId);
 
         bool hasExisting = _meshCache.TryGetValue(meshId, out var existing);
         if (hasExisting && existing.Uploaded && existing.Version == currentVersion)
             return true;
 
-        uint vertexStride = (uint)Unsafe.SizeOf<AibouVertex>();
-        var vb = _device.CreateBuffer(new RhiBufferDesc(
-            (ulong)(mesh.Vertices.Length * (int)vertexStride),
-            RhiBufferUsage.Vertex | RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
-            RhiHeapType.Default,
-            StructureStrideBytes: vertexStride,
-            DebugName: $"VB_{mesh.Name}"));
-        _device.UploadBufferData<AibouVertex>(vb, mesh.Vertices);
-
-        var ib = _device.CreateBuffer(new RhiBufferDesc(
-            (ulong)(mesh.Indices.Length * sizeof(uint)),
-            RhiBufferUsage.Index | RhiBufferUsage.CopyDst,
-            RhiHeapType.Default,
-            DebugName: $"IB_{mesh.Name}"));
-        _device.UploadBufferData<uint>(ib, mesh.Indices);
-
         uint morphTargetCount = (uint)mesh.MorphTargets.Length;
+        uint vertexStride = (uint)Unsafe.SizeOf<AibouVertex>();
+        long vertexBytes = (long)mesh.Vertices.Length * vertexStride;
+        long indexBytes = (long)mesh.Indices.Length * sizeof(uint);
+        long morphBytes = morphTargetCount > 0 && mesh.Vertices.Length > 0
+            ? checked((long)morphTargetCount * mesh.Vertices.Length * 16)
+            : 0;
+        long normalBytes = mesh.Vertices.Length > 0 ? (long)mesh.Vertices.Length * 16 : 0;
+        RhiBufferHandle vb = RhiBufferHandle.Invalid;
+        RhiBufferHandle ib = RhiBufferHandle.Invalid;
         RhiBufferHandle morphBuffer = _zeroMorphDeltaBuffer;
-        if (morphTargetCount > 0 && mesh.Vertices.Length > 0)
-        {
-            Vector4[] deltas = MorphDeltaBufferBuilder.Pack(mesh);
-            morphBuffer = _device.CreateBuffer(new RhiBufferDesc(
-                (ulong)(deltas.Length * Unsafe.SizeOf<Vector4>()),
-                RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
-                RhiHeapType.Default, StructureStrideBytes: 16, DebugName: $"Morph_{mesh.Name}"));
-            _device.UploadBufferData(morphBuffer, deltas);
-        }
         RhiBufferHandle normalBuffer = _zeroMorphDeltaBuffer;
-        if (mesh.Vertices.Length > 0)
+        try
         {
-            Vector3[] normals = GeometryPreprocessor.ComputeSmoothedNormals(mesh);
-            var packedNormals = new Vector4[normals.Length];
-            for (int i = 0; i < normals.Length; i++)
-                packedNormals[i] = new Vector4(normals[i], 0f);
-            normalBuffer = _device.CreateBuffer(new RhiBufferDesc(
-                (ulong)(packedNormals.Length * Unsafe.SizeOf<Vector4>()),
-                RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
-                RhiHeapType.Default, StructureStrideBytes: 16, DebugName: $"OutlineNormals_{mesh.Name}"));
-            _device.UploadBufferData(normalBuffer, packedNormals);
+            vb = _device.CreateBuffer(new RhiBufferDesc(
+                (ulong)vertexBytes,
+                RhiBufferUsage.Vertex | RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
+                RhiHeapType.Default,
+                StructureStrideBytes: vertexStride,
+                DebugName: $"VB_{mesh.Name}"));
+            _device.UploadBufferData<AibouVertex>(vb, mesh.Vertices);
+
+            ib = _device.CreateBuffer(new RhiBufferDesc(
+                (ulong)indexBytes,
+                RhiBufferUsage.Index | RhiBufferUsage.CopyDst,
+                RhiHeapType.Default,
+                DebugName: $"IB_{mesh.Name}"));
+            _device.UploadBufferData<uint>(ib, mesh.Indices);
+
+            if (morphBytes > 0)
+            {
+                Vector4[] deltas = MorphDeltaBufferBuilder.Pack(mesh);
+                morphBuffer = _device.CreateBuffer(new RhiBufferDesc(
+                    (ulong)morphBytes,
+                    RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
+                    RhiHeapType.Default, StructureStrideBytes: 16, DebugName: $"Morph_{mesh.Name}"));
+                _device.UploadBufferData(morphBuffer, deltas);
+            }
+
+            if (normalBytes > 0)
+            {
+                Vector3[] normals = GeometryPreprocessor.ComputeSmoothedNormals(mesh);
+                var packedNormals = new Vector4[normals.Length];
+                for (int i = 0; i < normals.Length; i++)
+                    packedNormals[i] = new Vector4(normals[i], 0f);
+                normalBuffer = _device.CreateBuffer(new RhiBufferDesc(
+                    (ulong)normalBytes,
+                    RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
+                    RhiHeapType.Default, StructureStrideBytes: 16, DebugName: $"OutlineNormals_{mesh.Name}"));
+                _device.UploadBufferData(normalBuffer, packedNormals);
+            }
+        }
+        catch (Exception uploadFailure)
+        {
+            List<Exception>? cleanupFailures = null;
+            AddFailure(ref cleanupFailures, TryReleaseBuffer(vb, vertexBytes, alreadyCounted: false));
+            AddFailure(ref cleanupFailures, TryReleaseBuffer(ib, indexBytes, alreadyCounted: false));
+            if (morphBuffer != _zeroMorphDeltaBuffer)
+                AddFailure(ref cleanupFailures, TryReleaseBuffer(morphBuffer, morphBytes, alreadyCounted: false));
+            if (normalBuffer != _zeroMorphDeltaBuffer)
+                AddFailure(ref cleanupFailures, TryReleaseBuffer(normalBuffer, normalBytes, alreadyCounted: false));
+            if (cleanupFailures is not null)
+            {
+                cleanupFailures.Insert(0, uploadFailure);
+                throw new AggregateException("Mesh upload and cleanup both failed.", cleanupFailures);
+            }
+            throw;
         }
 
-        if (hasExisting && existing.Uploaded)
-        {
-            if (existing.VertexBuffer.IsValid) _device.DestroyBuffer(existing.VertexBuffer);
-            if (existing.IndexBuffer.IsValid) _device.DestroyBuffer(existing.IndexBuffer);
-            if (existing.MorphDeltaBuffer.IsValid && existing.MorphDeltaBuffer != _zeroMorphDeltaBuffer)
-                _device.DestroyBuffer(existing.MorphDeltaBuffer);
-            if (existing.SmoothedNormalBuffer.IsValid && existing.SmoothedNormalBuffer != _zeroMorphDeltaBuffer)
-                _device.DestroyBuffer(existing.SmoothedNormalBuffer);
-            _residentBytes -= existing.ResidentBytes;
-            _residentResources -= CountMeshBuffers(existing);
-        }
-
-        long meshResidentBytes = checked((long)mesh.Vertices.Length * vertexStride +
-            (long)mesh.Indices.Length * sizeof(uint) +
-            (morphTargetCount > 0 && mesh.Vertices.Length > 0 ? (long)morphTargetCount * mesh.Vertices.Length * 16 : 0) +
-            (mesh.Vertices.Length > 0 ? (long)mesh.Vertices.Length * 16 : 0));
-        long meshResourceCount = 2 +
-            (morphTargetCount > 0 && mesh.Vertices.Length > 0 ? 1 : 0) +
-            (mesh.Vertices.Length > 0 ? 1 : 0);
-        _residentBytes = checked(_residentBytes + meshResidentBytes);
-        _residentResources += meshResourceCount;
-        _meshCache[meshId] = new GpuMeshRecord
+        long meshResidentBytes = checked(vertexBytes + indexBytes + morphBytes + normalBytes);
+        long meshResourceCount = 2 + (morphBytes > 0 ? 1 : 0) + (normalBytes > 0 ? 1 : 0);
+        var uploaded = new GpuMeshRecord
         {
             VertexBuffer = vb,
             IndexBuffer = ib,
@@ -143,8 +192,27 @@ internal sealed class GpuResourceUploader : IDisposable
             IndexCount = (uint)mesh.Indices.Length,
             Version = currentVersion,
             Uploaded = true,
-            ResidentBytes = meshResidentBytes
+            ResidentBytes = meshResidentBytes,
+            VertexBytes = vertexBytes,
+            IndexBytes = indexBytes,
+            MorphDeltaBytes = morphBytes,
+            SmoothedNormalBytes = normalBytes
         };
+        _meshCache[meshId] = uploaded;
+        AddResident(meshResidentBytes, meshResourceCount);
+
+        if (hasExisting && existing.Uploaded)
+        {
+            List<Exception>? releaseFailures = null;
+            AddFailure(ref releaseFailures, TryReleaseBuffer(existing.VertexBuffer, existing.VertexBytes, alreadyCounted: true));
+            AddFailure(ref releaseFailures, TryReleaseBuffer(existing.IndexBuffer, existing.IndexBytes, alreadyCounted: true));
+            if (existing.MorphDeltaBuffer != _zeroMorphDeltaBuffer)
+                AddFailure(ref releaseFailures, TryReleaseBuffer(existing.MorphDeltaBuffer, existing.MorphDeltaBytes, alreadyCounted: true));
+            if (existing.SmoothedNormalBuffer != _zeroMorphDeltaBuffer)
+                AddFailure(ref releaseFailures, TryReleaseBuffer(existing.SmoothedNormalBuffer, existing.SmoothedNormalBytes, alreadyCounted: true));
+            if (releaseFailures is not null)
+                throw new AggregateException("Mesh cache replacement succeeded but old GPU buffers could not all be released.", releaseFailures);
+        }
         return true;
     }
 
@@ -162,12 +230,8 @@ internal sealed class GpuResourceUploader : IDisposable
             if (hasExisting && cached.Version == currentVersion)
                 return cached.Handle;
             uint mipLevels = mips ? (uint)(System.Numerics.BitOperations.Log2(System.Math.Max(cpuTex.Width, cpuTex.Height)) + 1) : 1u;
-            RhiTextureHandle gpuTex = _device.CreateTexture(new RhiTextureDesc(
-                cpuTex.Width, cpuTex.Height,
-                RhiFormat.R8G8B8A8_UNorm,
-                RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst,
-                MipLevels: mipLevels,
-                DebugName: cpuTex.Name));
+            long textureResidentBytes = TextureResidentBytes(cpuTex.Width, cpuTex.Height, mipLevels);
+            RhiTextureHandle gpuTex = RhiTextureHandle.Invalid;
             ReadOnlySpan<byte> pixels = cpuTex.RgbaPixels;
             uint width = cpuTex.Width;
             uint height = cpuTex.Height;
@@ -176,55 +240,135 @@ internal sealed class GpuResourceUploader : IDisposable
                 cpuTex.AlphaCoverageCutoff <= 1f && HasNonOpaqueAlpha(pixels);
             float cutoff = cpuTex.AlphaCoverageCutoff * 255f;
             float baseCoverage = preserveCoverage ? AlphaCoverage(pixels, cutoff, 1f) : 0f;
-            for (uint mip = 0; mip < mipLevels; mip++)
+            try
             {
-                _device.UploadTextureMip(gpuTex, pixels, width, height, mip);
-                if (mip + 1 == mipLevels) break;
-                uint nextWidth = System.Math.Max(width >> 1, 1u);
-                uint nextHeight = System.Math.Max(height >> 1, 1u);
-                byte[] next = new byte[checked((int)(nextWidth * nextHeight * 4))];
-                for (uint y = 0; y < nextHeight; y++)
+                gpuTex = _device.CreateTexture(new RhiTextureDesc(
+                    cpuTex.Width, cpuTex.Height,
+                    RhiFormat.R8G8B8A8_UNorm,
+                    RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst,
+                    MipLevels: mipLevels,
+                    DebugName: cpuTex.Name));
+                for (uint mip = 0; mip < mipLevels; mip++)
                 {
-                    for (uint x = 0; x < nextWidth; x++)
+                    _device.UploadTextureMip(gpuTex, pixels, width, height, mip);
+                    if (mip + 1 == mipLevels) break;
+                    uint nextWidth = System.Math.Max(width >> 1, 1u);
+                    uint nextHeight = System.Math.Max(height >> 1, 1u);
+                    byte[] next = new byte[checked((int)(nextWidth * nextHeight * 4))];
+                    for (uint y = 0; y < nextHeight; y++)
                     {
-                        for (int channel = 0; channel < 4; channel++)
+                        for (uint x = 0; x < nextWidth; x++)
                         {
-                            float sum = 0f;
-                            for (uint dy = 0; dy < 2; dy++)
-                                for (uint dx = 0; dx < 2; dx++)
-                                {
-                                    uint sx = System.Math.Min(x * 2 + dx, width - 1);
-                                    uint sy = System.Math.Min(y * 2 + dy, height - 1);
-                                    byte sample = pixels[checked((int)((sy * width + sx) * 4 + (uint)channel))];
-                                    sum += srgb && channel < 3 ? SrgbToLinear(sample) : sample;
-                                }
-                            next[checked((int)((y * nextWidth + x) * 4 + (uint)channel))] =
-                                srgb && channel < 3 ? LinearToSrgb(sum * 0.25f) : (byte)((sum + 2f) * 0.25f);
+                            for (int channel = 0; channel < 4; channel++)
+                            {
+                                float sum = 0f;
+                                for (uint dy = 0; dy < 2; dy++)
+                                    for (uint dx = 0; dx < 2; dx++)
+                                    {
+                                        uint sx = System.Math.Min(x * 2 + dx, width - 1);
+                                        uint sy = System.Math.Min(y * 2 + dy, height - 1);
+                                        byte sample = pixels[checked((int)((sy * width + sx) * 4 + (uint)channel))];
+                                        sum += srgb && channel < 3 ? SrgbToLinear(sample) : sample;
+                                    }
+                                next[checked((int)((y * nextWidth + x) * 4 + (uint)channel))] =
+                                    srgb && channel < 3 ? LinearToSrgb(sum * 0.25f) : (byte)((sum + 2f) * 0.25f);
+                            }
                         }
                     }
+                    if (preserveCoverage)
+                        PreserveMipAlphaCoverage(next, cutoff, baseCoverage);
+                    if (retroPolicy != RetroTexturePolicy.None)
+                        RetroTextureQuantizer.QuantizeRgb555(next, (int)nextWidth,
+                            retroPolicy == RetroTexturePolicy.Rgb555Dithered,
+                            retroPolicy is RetroTexturePolicy.Rgb555Stp1BitAlpha or RetroTexturePolicy.Rgb555Stp1BitAlphaNoMips);
+                    pixels = next;
+                    width = nextWidth;
+                    height = nextHeight;
                 }
-                if (preserveCoverage)
-                    PreserveMipAlphaCoverage(next, cutoff, baseCoverage);
-                if (retroPolicy != RetroTexturePolicy.None)
-                    RetroTextureQuantizer.QuantizeRgb555(next, (int)nextWidth,
-                        retroPolicy == RetroTexturePolicy.Rgb555Dithered,
-                        retroPolicy is RetroTexturePolicy.Rgb555Stp1BitAlpha or RetroTexturePolicy.Rgb555Stp1BitAlphaNoMips);
-                pixels = next;
-                width = nextWidth;
-                height = nextHeight;
             }
-            if (hasExisting && cached.Handle.IsValid)
+            catch (Exception uploadFailure)
             {
-                _device.DestroyTexture(cached.Handle);
-                _residentBytes -= cached.ResidentBytes;
+                Exception? cleanupFailure = TryReleaseTexture(gpuTex, textureResidentBytes, alreadyCounted: false);
+                if (cleanupFailure is not null)
+                    throw new AggregateException("Texture upload and cleanup both failed.", uploadFailure, cleanupFailure);
+                throw;
             }
-            long textureResidentBytes = TextureResidentBytes(cpuTex.Width, cpuTex.Height, mipLevels);
-            _textureCache[cacheKey] = new GpuTextureRecord(gpuTex, currentVersion, textureResidentBytes);
-            _residentBytes = checked(_residentBytes + textureResidentBytes);
-            if (!hasExisting) _residentResources++;
+
+            var uploaded = new GpuTextureRecord(gpuTex, currentVersion, textureResidentBytes);
+            _textureCache[cacheKey] = uploaded;
+            AddResident(textureResidentBytes);
+            if (hasExisting)
+            {
+                Exception? releaseFailure = TryReleaseTexture(cached.Handle, cached.ResidentBytes, alreadyCounted: true);
+                if (releaseFailure is not null)
+                    throw new AggregateException("Texture cache replacement succeeded but the previous GPU texture could not be released.", releaseFailure);
+            }
             return gpuTex;
         }
         return RhiTextureHandle.Invalid;
+    }
+
+    private static void AddFailure(ref List<Exception>? failures, Exception? failure)
+    {
+        if (failure is null) return;
+        failures ??= [];
+        failures.Add(failure);
+    }
+
+    private uint GetCurrentMeshVersion(uint meshId)
+    {
+        uint version = _content is not null ? _content.GetMeshVersion(new AssetHandle<AibouMesh>(meshId)) : 1u;
+        return version == 0u ? 1u : version;
+    }
+
+    private void AddResident(long bytes, long resources = 1)
+    {
+        _residentBytes = checked(_residentBytes + bytes);
+        _residentResources = checked(_residentResources + resources);
+    }
+
+    private void RemoveResident(long bytes, long resources = 1)
+    {
+        _residentBytes -= bytes;
+        _residentResources -= resources;
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA1031:Do not catch general exception types",
+        Justification = "Failed GPU releases are retained for retry and reported to the caller.")]
+    private Exception? TryReleaseBuffer(RhiBufferHandle handle, long bytes, bool alreadyCounted)
+    {
+        if (!handle.IsValid) return null;
+        try
+        {
+            _device.DestroyBuffer(handle);
+            if (alreadyCounted) RemoveResident(bytes);
+            return null;
+        }
+        catch (Exception ex)
+        {
+            _retiredBuffers.Add(new RetiredBuffer(handle, bytes));
+            if (!alreadyCounted) AddResident(bytes);
+            return ex;
+        }
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA1031:Do not catch general exception types",
+        Justification = "Failed GPU releases are retained for retry and reported to the caller.")]
+    private Exception? TryReleaseTexture(RhiTextureHandle handle, long bytes, bool alreadyCounted)
+    {
+        if (!handle.IsValid) return null;
+        try
+        {
+            _device.DestroyTexture(handle);
+            if (alreadyCounted) RemoveResident(bytes);
+            return null;
+        }
+        catch (Exception ex)
+        {
+            _retiredTextures.Add(new RetiredTexture(handle, bytes));
+            if (!alreadyCounted) AddResident(bytes);
+            return ex;
+        }
     }
 
     private static float SrgbToLinear(byte value)
@@ -249,10 +393,6 @@ internal sealed class GpuResourceUploader : IDisposable
         }
         return bytes;
     }
-
-    private long CountMeshBuffers(in GpuMeshRecord mesh) =>
-        2 + (mesh.MorphDeltaBuffer.IsValid && mesh.MorphDeltaBuffer != _zeroMorphDeltaBuffer ? 1 : 0) +
-        (mesh.SmoothedNormalBuffer.IsValid && mesh.SmoothedNormalBuffer != _zeroMorphDeltaBuffer ? 1 : 0);
 
     private static bool HasNonOpaqueAlpha(ReadOnlySpan<byte> pixels)
     {
@@ -287,22 +427,54 @@ internal sealed class GpuResourceUploader : IDisposable
             pixels[i] = (byte)System.Math.Clamp((int)System.MathF.Round(pixels[i] * scale), 0, 255);
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA1031:Do not catch general exception types",
+        Justification = "GPU teardown attempts every resource release, retains failures for retry, and reports them together.")]
     public void Dispose()
     {
-        foreach (var kv in _meshCache)
+        List<Exception>? failures = null;
+        for (int i = _retiredBuffers.Count - 1; i >= 0; i--)
         {
-            _device.DestroyBuffer(kv.Value.VertexBuffer);
-            _device.DestroyBuffer(kv.Value.IndexBuffer);
-            if (kv.Value.MorphDeltaBuffer.IsValid && kv.Value.MorphDeltaBuffer != _zeroMorphDeltaBuffer)
-                _device.DestroyBuffer(kv.Value.MorphDeltaBuffer);
-            if (kv.Value.SmoothedNormalBuffer.IsValid && kv.Value.SmoothedNormalBuffer != _zeroMorphDeltaBuffer)
-                _device.DestroyBuffer(kv.Value.SmoothedNormalBuffer);
+            RetiredBuffer retired = _retiredBuffers[i];
+            try
+            {
+                _device.DestroyBuffer(retired.Handle);
+                RemoveResident(retired.ResidentBytes);
+                _retiredBuffers.RemoveAt(i);
+            }
+            catch (Exception ex) { AddFailure(ref failures, ex); }
+        }
+        for (int i = _retiredTextures.Count - 1; i >= 0; i--)
+        {
+            RetiredTexture retired = _retiredTextures[i];
+            try
+            {
+                _device.DestroyTexture(retired.Handle);
+                RemoveResident(retired.ResidentBytes);
+                _retiredTextures.RemoveAt(i);
+            }
+            catch (Exception ex) { AddFailure(ref failures, ex); }
+        }
+
+        foreach (var pair in _meshCache)
+        {
+            GpuMeshRecord mesh = pair.Value;
+            AddFailure(ref failures, TryReleaseBuffer(mesh.VertexBuffer, mesh.VertexBytes, alreadyCounted: true));
+            AddFailure(ref failures, TryReleaseBuffer(mesh.IndexBuffer, mesh.IndexBytes, alreadyCounted: true));
+            if (mesh.MorphDeltaBuffer != _zeroMorphDeltaBuffer)
+                AddFailure(ref failures, TryReleaseBuffer(mesh.MorphDeltaBuffer, mesh.MorphDeltaBytes, alreadyCounted: true));
+            if (mesh.SmoothedNormalBuffer != _zeroMorphDeltaBuffer)
+                AddFailure(ref failures, TryReleaseBuffer(mesh.SmoothedNormalBuffer, mesh.SmoothedNormalBytes, alreadyCounted: true));
         }
         _meshCache.Clear();
-        if (_zeroMorphDeltaBuffer.IsValid) _device.DestroyBuffer(_zeroMorphDeltaBuffer);
-        foreach (var kv in _textureCache) _device.DestroyTexture(kv.Value.Handle);
+        foreach (var pair in _textureCache)
+            AddFailure(ref failures, TryReleaseTexture(pair.Value.Handle, pair.Value.ResidentBytes, alreadyCounted: true));
         _textureCache.Clear();
-        _residentBytes = 0;
-        _residentResources = 0;
+        if (_zeroMorphDeltaBuffer.IsValid)
+        {
+            RhiBufferHandle zeroBuffer = _zeroMorphDeltaBuffer;
+            _zeroMorphDeltaBuffer = RhiBufferHandle.Invalid;
+            AddFailure(ref failures, TryReleaseBuffer(zeroBuffer, 16, alreadyCounted: true));
+        }
+        if (failures is not null) throw new AggregateException("One or more GPU resources could not be released.", failures);
     }
 }

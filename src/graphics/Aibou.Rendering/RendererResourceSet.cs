@@ -54,7 +54,7 @@ internal sealed class RendererResourceSet : IDisposable
     internal GpuSkinCache? CreateSkinCache(IShaderCompiler compiler)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        SkinCache = new GpuSkinCache(_device, compiler, _options.SkinCacheVertexCapacity);
+        SkinCache = new GpuSkinCache(_device, compiler, _options.SkinCacheVertexCapacity, _options.MeshFirstUse);
         SkinCache.Initialize();
         return SkinCache;
     }
