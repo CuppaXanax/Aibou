@@ -1,6 +1,9 @@
+using System.Net;
 using System.Numerics;
 using System.Runtime.InteropServices.JavaScript;
+using Aibou.Animation.MotionCapture;
 using Aibou.Animation.Vector;
+using Aibou.Core.Time;
 using Aibou.Drawing.Software;
 using Aibou.Plugin.FFmpeg;
 
@@ -20,13 +23,26 @@ public static partial class ProductionProbe
         try
         {
             await new FfmpegMediaBackend().GetCapabilitiesAsync();
+            throw new InvalidOperationException("Browser codec discovery reported success.");
+        }
+        catch (PlatformNotSupportedException)
+        {
+            // The desktop process provider must reject capability discovery.
+        }
+
+        FrameRate rate = new(60);
+        await using var receiver = new UdpMotionCaptureReceiver(new IPEndPoint(IPAddress.Loopback, 0),
+            "actor", "device", 0, new CaptureClockMapping("device", 0, rate, 0), rate, 2, rate, static () => 0);
+        try
+        {
+            await receiver.RunAsync();
         }
         catch (PlatformNotSupportedException)
         {
             return;
         }
 
-        throw new InvalidOperationException("Browser codec discovery reported success.");
+        throw new InvalidOperationException("Browser raw UDP capture reported success.");
     }
 
     [JSExport]

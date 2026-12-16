@@ -44,7 +44,7 @@ async function verify() {
     if (process.argv.includes('--production')) {
         const colors = await canvas.evaluate(element => new Set(element.getContext('2d').getImageData(0, 0, 96, 64).data).size);
         if (colors < 6 || errors.length) throw new Error(`Browser raster failed: ${errors.join('; ')}`);
-        console.log('Browser production smoke passed: vector raster, seek and unsupported process codec.');
+        console.log('Browser production smoke passed: vector raster, seek and unsupported process codec and UDP capture.');
         return;
     }
     await canvas.click();
