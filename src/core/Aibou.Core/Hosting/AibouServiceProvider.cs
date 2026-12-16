@@ -58,7 +58,9 @@ internal sealed class AibouServiceProvider(
             _types.Add(serviceType);
             try
             {
+#pragma warning disable AIBOU035 // Singleton creation and publication share the resolution gate to prevent duplicate factories.
                 object value = factory(this) ?? throw new InvalidOperationException($"Null result for '{serviceType}'.");
+#pragma warning restore AIBOU035
                 if (value is IDisposable or IAsyncDisposable && !borrowed.Contains(value) && _tracked.Add(value))
                 {
                     _owned.Add(value);

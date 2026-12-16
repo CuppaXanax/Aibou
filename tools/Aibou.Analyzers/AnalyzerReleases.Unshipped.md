@@ -46,3 +46,12 @@ AIBOU046 | Aibou.Memory | Warning | AllocHGlobal allocation with no visible rele
 AIBOU047 | Aibou.Performance | Info | Large value type passed by value
 AIBOU048 | Aibou.Performance | Info | Large value type returned by value
 AIBOU049 | Aibou.Performance | Info | Large value type copied by assignment
+AIBOU031 | Aibou.Threading | Warning | Async void outside a real event handler
+AIBOU032 | Aibou.Threading | Warning | Locking this or an implicit instance receiver
+AIBOU033 | Aibou.Threading | Warning | Locking a Type object
+AIBOU034 | Aibou.Threading | Warning | Lock target is externally mutable or unstable
+AIBOU035 | Aibou.Threading | Warning | Delegate callback invoked while holding a lock
+AIBOU036 | Aibou.Threading | Warning | Unbounded channel creation
+AIBOU037 | Aibou.Threading | Warning | Task.Run from a FrameThreadOnly method
+AIBOU038 | Aibou.Threading | Warning | Thread.Sleep from a HotPath method
+AIBOU039 | Aibou.Threading | Warning | Task.Run from a HotPath method

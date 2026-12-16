@@ -123,7 +123,9 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
                 long before = GC.GetAllocatedBytesForCurrentThread();
                 try
                 {
+#pragma warning disable AIBOU035 // Inline dispatch must finish before another dispatch or disposal can reuse worker state.
                     body(0, totalItems, 0);
+#pragma warning restore AIBOU035
                 }
                 finally
                 {
