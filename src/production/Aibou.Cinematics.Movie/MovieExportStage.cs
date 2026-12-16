@@ -11,4 +11,6 @@ public enum MovieExportStage
     MixingAudio,
     /// <summary>All outputs have been verified and written.</summary>
     Completed,
+    /// <summary>Evaluating pre-roll frames to establish history before the requested output start.</summary>
+    WarmingUp = 4,
 }

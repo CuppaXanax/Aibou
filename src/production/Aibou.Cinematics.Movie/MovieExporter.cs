@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -10,7 +11,7 @@ namespace Aibou.Cinematics.Movie;
 /// <summary>Headless, sequential movie export with exact frame/sample boundaries and resumable output manifests.</summary>
 public sealed class MovieExporter
 {
-    private const int ManifestVersion = 1;
+    private const int ManifestVersion = 2;
     private readonly IMovieSampleEvaluator _evaluator;
     private readonly AudioMixer _audioMixer;
 
@@ -23,11 +24,33 @@ public sealed class MovieExporter
         _audioMixer = audioMixer;
     }
 
-    /// <summary>Exports frames, a PCM16 WAV, and a validated resumable manifest.</summary>
+    /// <summary>Synchronously exports while pumping offline I/O and returning captured evaluator continuations to this calling thread.</summary>
+    public MovieExportResult Export(MovieExportOptions options, IProgress<MovieExportProgress>? progress = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        SynchronizationContext? previousContext = SynchronizationContext.Current;
+        using var ownerContext = new OwnerThreadSynchronizationContext();
+        SynchronizationContext.SetSynchronizationContext(ownerContext);
+        try
+        {
+            Task<MovieExportResult> task = ExportAsync(options, progress, cancellationToken);
+            ownerContext.Run(task);
+            return task.GetAwaiter().GetResult();
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previousContext);
+        }
+    }
+
+    /// <summary>Asynchronously exports frames, a PCM16 WAV, and a validated resumable manifest.</summary>
     public async Task<MovieExportResult> ExportAsync(MovieExportOptions options, IProgress<MovieExportProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(options);
         long[] cuts = ValidateAndNormalize(options);
+        long startFrame = options.StartFrame;
+        long warmupStart = checked(startFrame - options.WarmupFrames);
+        long endFrame = checked(startFrame + options.FrameCount);
         string outputDirectory = Path.GetFullPath(options.OutputDirectory);
         string manifestPath = Path.Combine(outputDirectory, "movie.manifest.json");
         string extension = options.ImageFormat == MovieImageFormat.Png ? ".png" : ".exr";
@@ -42,7 +65,7 @@ public sealed class MovieExporter
                 throw new IOException("Output already has a movie manifest. Set Resume=true to continue the validated export.");
             }
 
-            manifest = await ReadAndValidateManifestAsync(manifestPath, outputDirectory, options.FrameCount, planHash, extension, cancellationToken).ConfigureAwait(false);
+            manifest = await ReadAndValidateManifestAsync(manifestPath, outputDirectory, startFrame, options.FrameCount, planHash, extension, cancellationToken);
         }
         else
         {
@@ -57,7 +80,7 @@ public sealed class MovieExporter
             }
 
             manifest = new MovieManifest { Version = ManifestVersion, PlanHash = planHash };
-            await WriteManifestAtomicAsync(manifestPath, manifest, cancellationToken).ConfigureAwait(false);
+            await WriteManifestAtomicAsync(manifestPath, manifest, cancellationToken);
         }
 
         string audioPath = Path.Combine(outputDirectory, "audio.wav");
@@ -65,50 +88,76 @@ public sealed class MovieExporter
         long resumedFrames = manifest.Frames.Count;
         float[] sample = new float[checked(options.Width * options.Height * 4)];
         float[] accumulated = new float[sample.Length];
-        long previousFrame = -2;
+        int combinedSampleCount = checked(options.Supersampling * options.SpatialSamples);
+        float inverseSamples = 1.0f / combinedSampleCount;
+        long previousFrame = long.MinValue;
 
-        for (long frame = 0; frame < options.FrameCount; frame++)
+        for (long frame = warmupStart; frame < endFrame; frame++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            bool alreadyRendered = frame < resumedFrames;
-            Array.Clear(accumulated);
+            bool isWarmup = frame < startFrame;
+            long outputIndex = isWarmup ? -1 : frame - startFrame;
+            bool alreadyRendered = !isWarmup && outputIndex < resumedFrames;
+            bool writeOutput = !isWarmup && !alreadyRendered;
+            if (writeOutput)
+            {
+                Array.Clear(accumulated);
+            }
+
+            bool isCut = Array.BinarySearch(cuts, frame) >= 0;
+            bool discontinuity = previousFrame == long.MinValue || previousFrame + 1 != frame;
             for (int subframe = 0; subframe < options.Supersampling; subframe++)
             {
-                bool cut = Array.BinarySearch(cuts, frame) >= 0;
-                bool reset = frame == 0 || cut || previousFrame != frame - 1;
-                var context = new MovieSampleContext(
-                    frame,
-                    options.FrameRate,
-                    subframe,
-                    options.Supersampling,
-                    (frame + ((subframe + 0.5) / options.Supersampling)) * options.FrameRate.Denominator / options.FrameRate.Numerator,
-                    cut,
-                    reset && subframe == 0);
-                progress?.Report(new MovieExportProgress(alreadyRendered ? MovieExportStage.ReplayingHistory : MovieExportStage.RenderingFrame, frame, alreadyRendered ? frame : manifest.Frames.Count, options.FrameCount, subframe));
-                await _evaluator.EvaluateAsync(context, options.Width, options.Height, sample, cancellationToken).ConfigureAwait(false);
-                if (!alreadyRendered)
+                double shutterTime = frame + options.ShutterOffset + ((subframe + 0.5) / options.Supersampling * options.ShutterFraction);
+                double timeSeconds = shutterTime * options.FrameRate.Denominator / options.FrameRate.Numerator;
+                for (int spatialSample = 0; spatialSample < options.SpatialSamples; spatialSample++)
                 {
-                    for (int i = 0; i < accumulated.Length; i++)
+                    GetSpatialSampleOffset(spatialSample, options.SpatialSamples, out float offsetX, out float offsetY);
+                    var context = new MovieSampleContext(
+                        frame,
+                        options.FrameRate,
+                        subframe,
+                        options.Supersampling,
+                        spatialSample,
+                        options.SpatialSamples,
+                        offsetX,
+                        offsetY,
+                        timeSeconds,
+                        isCut,
+                        isWarmup,
+                        (discontinuity || isCut) && subframe == 0 && spatialSample == 0);
+                    MovieExportStage stage = isWarmup ? MovieExportStage.WarmingUp : alreadyRendered ? MovieExportStage.ReplayingHistory : MovieExportStage.RenderingFrame;
+                    long completed = isWarmup ? 0 : alreadyRendered ? outputIndex : manifest.Frames.Count;
+                    progress?.Report(new MovieExportProgress(stage, frame, completed, options.FrameCount, subframe));
+                    await _evaluator.EvaluateAsync(context, options.Width, options.Height, sample, cancellationToken);
+                    if (writeOutput)
                     {
-                        accumulated[i] += sample[i];
+                        for (int i = 0; i < accumulated.Length; i++)
+                        {
+                            accumulated[i] += sample[i];
+                        }
                     }
                 }
             }
 
             previousFrame = frame;
-            if (alreadyRendered)
+            if (isWarmup)
             {
-                framePaths[frame] = Path.Combine(outputDirectory, FrameName(frame, extension));
                 continue;
             }
 
-            float inverseSamples = 1.0f / options.Supersampling;
+            string finalPath = Path.Combine(outputDirectory, FrameName(frame, extension));
+            if (alreadyRendered)
+            {
+                framePaths[outputIndex] = finalPath;
+                continue;
+            }
+
             for (int i = 0; i < accumulated.Length; i++)
             {
                 accumulated[i] *= inverseSamples;
             }
 
-            string finalPath = Path.Combine(outputDirectory, FrameName(frame, extension));
             string pendingPath = finalPath + ".pending";
             cancellationToken.ThrowIfCancellationRequested();
             await using (var stream = new FileStream(pendingPath, FileMode.Create, FileAccess.Write, FileShare.None, 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan))
@@ -122,27 +171,29 @@ public sealed class MovieExporter
                     MovieImageWriter.WriteExrHalf(stream, accumulated, options.Width, options.Height);
                 }
 
-                await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+                await stream.FlushAsync(cancellationToken);
             }
 
             cancellationToken.ThrowIfCancellationRequested();
             File.Move(pendingPath, finalPath, overwrite: true);
-            manifest.Frames.Add(new MovieFileRecord { Name = FrameName(frame, extension), Sha256 = await ComputeHashAsync(finalPath, cancellationToken).ConfigureAwait(false) });
-            await WriteManifestAtomicAsync(manifestPath, manifest, cancellationToken).ConfigureAwait(false);
-            framePaths[frame] = finalPath;
+            manifest.Frames.Add(new MovieFileRecord { Name = FrameName(frame, extension), Sha256 = await ComputeHashAsync(finalPath, cancellationToken) });
+            await WriteManifestAtomicAsync(manifestPath, manifest, cancellationToken);
+            framePaths[outputIndex] = finalPath;
             progress?.Report(new MovieExportProgress(MovieExportStage.RenderingFrame, frame, manifest.Frames.Count, options.FrameCount, options.Supersampling - 1));
         }
 
-        long audioFrames = options.FrameRate.ConvertFloor(options.FrameCount, new FrameRate(options.AudioSampleRate));
+        long firstAudioSample = options.FrameRate.ConvertFloor(startFrame, new FrameRate(options.AudioSampleRate));
+        long finalAudioSample = options.FrameRate.ConvertFloor(endFrame, new FrameRate(options.AudioSampleRate));
+        long audioFrames = checked(finalAudioSample - firstAudioSample);
         if (manifest.Audio is null)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            await MixWaveAsync(audioPath, audioFrames, options.AudioSampleRate, options.AudioBlockFrames, options.FrameCount, progress, cancellationToken).ConfigureAwait(false);
-            manifest.Audio = new MovieFileRecord { Name = "audio.wav", Sha256 = await ComputeHashAsync(audioPath, cancellationToken).ConfigureAwait(false) };
-            await WriteManifestAtomicAsync(manifestPath, manifest, cancellationToken).ConfigureAwait(false);
+            await MixWaveAsync(audioPath, audioFrames, options.AudioSampleRate, options.AudioBlockFrames, options.FrameCount, progress, cancellationToken);
+            manifest.Audio = new MovieFileRecord { Name = "audio.wav", Sha256 = await ComputeHashAsync(audioPath, cancellationToken) };
+            await WriteManifestAtomicAsync(manifestPath, manifest, cancellationToken);
         }
 
-        progress?.Report(new MovieExportProgress(MovieExportStage.Completed, options.FrameCount - 1, options.FrameCount, options.FrameCount));
+        progress?.Report(new MovieExportProgress(MovieExportStage.Completed, endFrame - 1, options.FrameCount, options.FrameCount));
         return new MovieExportResult(manifestPath, audioPath, options.FrameCount - resumedFrames, resumedFrames, framePaths);
     }
 
@@ -156,7 +207,7 @@ public sealed class MovieExporter
         {
             cancellationToken.ThrowIfCancellationRequested();
             MovieExportJob job = batch[i] ?? throw new ArgumentException("Batch jobs cannot contain null entries.", nameof(jobs));
-            results[i] = await new MovieExporter(job.Evaluator, job.AudioMixer).ExportAsync(job.Options, progress, cancellationToken).ConfigureAwait(false);
+            results[i] = await new MovieExporter(job.Evaluator, job.AudioMixer).ExportAsync(job.Options, progress, cancellationToken);
         }
 
         return results;
@@ -170,7 +221,9 @@ public sealed class MovieExporter
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.Width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.Height);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.FrameCount);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.WarmupFrames);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.Supersampling);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.SpatialSamples);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.AudioSampleRate);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.AudioBlockFrames);
         if (options.FrameRate.Numerator <= 0 || options.FrameRate.Denominator <= 0)
@@ -178,25 +231,41 @@ public sealed class MovieExporter
             throw new ArgumentException("FrameRate must be initialized.", nameof(options));
         }
 
+        if (!double.IsFinite(options.ShutterFraction) || options.ShutterFraction < 0 || options.ShutterFraction > 1 || !double.IsFinite(options.ShutterOffset))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), "Shutter fraction must be in [0, 1] and offset must be finite.");
+        }
+
         if (options.ImageFormat is not MovieImageFormat.Png and not MovieImageFormat.OpenExrHalf)
         {
             throw new ArgumentOutOfRangeException(nameof(options));
         }
 
-        int pixelFloats = checked(checked(options.Width * options.Height) * 4);
-        _ = pixelFloats;
+        _ = checked(checked(options.Width * options.Height) * 4);
         _ = checked((int)options.FrameCount);
+        _ = checked(options.Supersampling * options.SpatialSamples);
+        long firstFrame = checked(options.StartFrame - options.WarmupFrames);
+        long endFrame = checked(options.StartFrame + options.FrameCount);
+        double lastFrame = endFrame - 1;
+        double maximumSampleFrame = Math.Max(Math.Abs((double)firstFrame), Math.Abs(lastFrame)) + Math.Abs(options.ShutterOffset) + 1;
+        if (!double.IsFinite(maximumSampleFrame * options.FrameRate.Denominator / options.FrameRate.Numerator))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), "Shutter settings produce non-finite sample times.");
+        }
+
         ArgumentNullException.ThrowIfNull(options.CutFrames);
         long[] cuts = options.CutFrames.Order().ToArray();
         for (int i = 0; i < cuts.Length; i++)
         {
-            if (cuts[i] < 0 || cuts[i] >= options.FrameCount || (i > 0 && cuts[i] == cuts[i - 1]))
+            if (cuts[i] < firstFrame || cuts[i] >= endFrame || (i > 0 && cuts[i] == cuts[i - 1]))
             {
-                throw new ArgumentException("Cut frames must be unique frame indices in [0, FrameCount).", nameof(options));
+                throw new ArgumentException("Cut frames must be unique frame indices in [StartFrame - WarmupFrames, StartFrame + FrameCount).", nameof(options));
             }
         }
 
-        long audioFrames = options.FrameRate.ConvertFloor(options.FrameCount, new FrameRate(options.AudioSampleRate));
+        long firstAudioSample = options.FrameRate.ConvertFloor(options.StartFrame, new FrameRate(options.AudioSampleRate));
+        long finalAudioSample = options.FrameRate.ConvertFloor(endFrame, new FrameRate(options.AudioSampleRate));
+        long audioFrames = checked(finalAudioSample - firstAudioSample);
         if (audioFrames > (uint.MaxValue - 36) / 4)
         {
             throw new ArgumentOutOfRangeException(nameof(options), "PCM16 WAV exceeds the RIFF size limit.");
@@ -207,32 +276,75 @@ public sealed class MovieExporter
 
     private static string ComputePlanHash(MovieExportOptions options, long[] cuts)
     {
-        string canonical = string.Join('|',
-            ManifestVersion,
-            options.SequenceFingerprint,
-            options.AudioFingerprint,
-            options.Width,
-            options.Height,
-            options.FrameRate.Numerator,
-            options.FrameRate.Denominator,
-            options.FrameCount,
-            options.Supersampling,
-            options.AudioSampleRate,
-            options.AudioBlockFrames,
-            options.ImageFormat,
-            string.Join(',', cuts));
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))).ToUpperInvariant();
+        using var buffer = new MemoryStream();
+        using (var writer = new BinaryWriter(buffer, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true), leaveOpen: true))
+        {
+            writer.Write(ManifestVersion);
+            writer.Write(options.SequenceFingerprint);
+            writer.Write(options.AudioFingerprint);
+            writer.Write(options.Width);
+            writer.Write(options.Height);
+            writer.Write(options.FrameRate.Numerator);
+            writer.Write(options.FrameRate.Denominator);
+            writer.Write(options.StartFrame);
+            writer.Write(options.FrameCount);
+            writer.Write(options.WarmupFrames);
+            writer.Write(options.Supersampling);
+            writer.Write(options.SpatialSamples);
+            writer.Write(options.ShutterFraction);
+            writer.Write(options.ShutterOffset);
+            writer.Write(options.AudioSampleRate);
+            writer.Write(options.AudioBlockFrames);
+            writer.Write((int)options.ImageFormat);
+            writer.Write(cuts.Length);
+            foreach (long cut in cuts)
+            {
+                writer.Write(cut);
+            }
+
+            writer.Flush();
+        }
+
+        return Convert.ToHexString(SHA256.HashData(buffer.GetBuffer().AsSpan(0, checked((int)buffer.Length))));
     }
 
-    private static string FrameName(long frame, string extension) => $"frame_{frame:D8}{extension}";
+    private static void GetSpatialSampleOffset(int index, int count, out float x, out float y)
+    {
+        if (count == 1)
+        {
+            x = 0;
+            y = 0;
+            return;
+        }
 
-    private static async Task<MovieManifest> ReadAndValidateManifestAsync(string path, string directory, long frameCount, string planHash, string extension, CancellationToken cancellationToken)
+        int sample = index + 1;
+        x = (float)(Halton(sample, 2) - 0.5);
+        y = (float)(Halton(sample, 3) - 0.5);
+    }
+
+    private static double Halton(int index, int radix)
+    {
+        double result = 0;
+        double fraction = 1.0 / radix;
+        while (index > 0)
+        {
+            result += (index % radix) * fraction;
+            index /= radix;
+            fraction /= radix;
+        }
+
+        return result;
+    }
+
+    private static string FrameName(long frame, string extension) => "frame_" + frame.ToString("D8", CultureInfo.InvariantCulture) + extension;
+
+    private static async Task<MovieManifest> ReadAndValidateManifestAsync(string path, string directory, long startFrame, long frameCount, string planHash, string extension, CancellationToken cancellationToken)
     {
         MovieManifest? manifest;
         try
         {
             await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan);
-            using JsonDocument document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+            using JsonDocument document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
             JsonElement root = document.RootElement;
             manifest = new MovieManifest
             {
@@ -255,13 +367,13 @@ public sealed class MovieExporter
         for (int i = 0; i < manifest.Frames.Count; i++)
         {
             MovieFileRecord record = manifest.Frames[i];
-            string expected = FrameName(i, extension);
+            string expected = FrameName(checked(startFrame + i), extension);
             if (!StringComparer.Ordinal.Equals(record.Name, expected))
             {
                 throw new InvalidDataException("Movie manifest frames are not a contiguous ordered prefix.");
             }
 
-            await ValidateFileAsync(directory, record, cancellationToken).ConfigureAwait(false);
+            await ValidateFileAsync(directory, record, cancellationToken);
         }
 
         if (manifest.Audio is not null)
@@ -271,7 +383,7 @@ public sealed class MovieExporter
                 throw new InvalidDataException("Movie manifest audio path is invalid.");
             }
 
-            await ValidateFileAsync(directory, manifest.Audio, cancellationToken).ConfigureAwait(false);
+            await ValidateFileAsync(directory, manifest.Audio, cancellationToken);
         }
 
         return manifest;
@@ -280,7 +392,7 @@ public sealed class MovieExporter
     private static async Task ValidateFileAsync(string directory, MovieFileRecord record, CancellationToken cancellationToken)
     {
         string path = Path.Combine(directory, record.Name);
-        if (!File.Exists(path) || !StringComparer.OrdinalIgnoreCase.Equals(await ComputeHashAsync(path, cancellationToken).ConfigureAwait(false), record.Sha256))
+        if (!File.Exists(path) || !StringComparer.OrdinalIgnoreCase.Equals(await ComputeHashAsync(path, cancellationToken), record.Sha256))
         {
             throw new InvalidDataException($"Manifest output is missing or has changed: {record.Name}");
         }
@@ -289,7 +401,7 @@ public sealed class MovieExporter
     private static async Task<string> ComputeHashAsync(string path, CancellationToken cancellationToken)
     {
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
-        return Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false)).ToUpperInvariant();
+        return Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken)).ToUpperInvariant();
     }
 
     private static MovieFileRecord ReadRecord(JsonElement element) => new()
@@ -333,8 +445,8 @@ public sealed class MovieExporter
             }
 
             writer.WriteEndObject();
-            await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
-            await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+            await writer.FlushAsync(cancellationToken);
+            await stream.FlushAsync(cancellationToken);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -378,15 +490,70 @@ public sealed class MovieExporter
                 BinaryPrimitives.WriteInt16LittleEndian(pcm.AsSpan(i * 2), quantized);
             }
 
-            await stream.WriteAsync(pcm.AsMemory(0, count * 4), cancellationToken).ConfigureAwait(false);
+            await stream.WriteAsync(pcm.AsMemory(0, count * 4), cancellationToken);
             writtenFrames += count;
             progress?.Report(new MovieExportProgress(MovieExportStage.MixingAudio, totalFrames - 1, totalFrames, totalFrames));
         }
 
-        await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+        await stream.FlushAsync(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        await stream.DisposeAsync().ConfigureAwait(false);
+        await stream.DisposeAsync();
         File.Move(pendingPath, path, overwrite: true);
+    }
+
+    private sealed class OwnerThreadSynchronizationContext : SynchronizationContext, IDisposable
+    {
+        private readonly int _ownerThreadId = Environment.CurrentManagedThreadId;
+        private readonly System.Collections.Concurrent.ConcurrentQueue<(SendOrPostCallback Callback, object? State)> _queue = new();
+        private readonly AutoResetEvent _posted = new(false);
+
+        public override void Post(SendOrPostCallback callback, object? state)
+        {
+            _queue.Enqueue((callback, state));
+            _posted.Set();
+        }
+
+        public override void Send(SendOrPostCallback callback, object? state)
+        {
+            if (Environment.CurrentManagedThreadId == _ownerThreadId)
+            {
+                callback(state);
+                return;
+            }
+
+            using var completed = new ManualResetEventSlim();
+            Post(_ =>
+            {
+                try
+                {
+                    callback(state);
+                }
+                finally
+                {
+                    completed.Set();
+                }
+            }, null);
+            completed.Wait();
+        }
+
+        public override SynchronizationContext CreateCopy() => this;
+
+        public void Run(Task task)
+        {
+            while (!task.IsCompleted)
+            {
+                if (_queue.TryDequeue(out var work))
+                {
+                    work.Callback(work.State);
+                }
+                else
+                {
+                    _posted.WaitOne();
+                }
+            }
+        }
+
+        public void Dispose() => _posted.Dispose();
     }
 
     private sealed class MovieManifest
