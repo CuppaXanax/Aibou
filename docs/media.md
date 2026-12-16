@@ -1,5 +1,18 @@
 # Timed media
 
+```powershell
+dotnet run -c Release --project samples\Aibou.Samples.Media -- artifacts\theater artifacts\portrait\portrait.mp4
+```
+
+The optional second argument opens a local video with FFmpeg/FFprobe, selects
+a four-meter `SurfaceLayer` by ray, publishes up to twelve indexed frames to
+its `PixelSurface` and saves the last raw linear premultiplied RGBA8 buffer.
+This offline probe assumes straight sRGB input after YUV decoding, not HDR.
+`MediaPlate.PresentSrgb` can also update an existing linear premultiplied
+`GpuDrawingImage` (one full width x height x 4 byte upload per frame).
+Alternatively pass the dirty CPU surface to `SurfaceGpuUploader.Sync` in a
+Rendering consumer, not both. The caller owns the image, surface and frame.
+
 `Aibou.Media` uses `Aibou.Core.Time.FrameRate` and signed absolute presentation
 ticks. Durations are positive; convert absolute start/end boundaries to avoid
 drift. Audio block counts represent sample frames, not interleaved scalars.

@@ -1,6 +1,8 @@
 using System.Diagnostics;
+using Aibou.Compositing;
 using Aibou.Media;
 using Aibou.Plugin.FFmpeg;
+using Aibou.Surfaces;
 using Xunit;
 
 namespace Aibou.IntegrationTests;
@@ -91,6 +93,13 @@ public sealed class MediaFfmpegIntegrationTests
             Assert.Equal(frame2.Data.ToArray(), loopedFrame2.Data.ToArray());
             Assert.NotEqual(frame2.Timestamp.PresentationTicks, soughtFrame1.Timestamp.PresentationTicks);
             Assert.False(frame2.Data.Span.SequenceEqual(soughtFrame1.Data.Span));
+            var screen = new PixelSurface(new SurfaceId(1), "theater", 32, 32);
+            MediaPlate.PresentSrgb(frame2, screen);
+            byte[] first = screen.ReadRgba8Pixels().ToArray();
+            MediaPlate.PresentSrgb(soughtFrame1, screen);
+            Assert.False(screen.ReadRgba8Pixels().SequenceEqual(first));
+            MediaPlate.PresentSrgb(loopedFrame2, screen);
+            Assert.True(screen.ReadRgba8Pixels().SequenceEqual(first));
             Assert.True(new FfmpegPlaybackOptions(playbackRate: 2, loop: true)
                 .TryMapSourceFrame(3, source.Metadata.FrameCount, out long loopedFrame));
             Assert.Equal(2, loopedFrame);

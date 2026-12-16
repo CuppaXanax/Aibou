@@ -44,7 +44,8 @@ internal static class PerformanceFloorRunner
         LinearRgba[] output = new LinearRgba[256];
         Measure("TimedComposite", 2_000, double.PositiveInfinity, () =>
         {
-            var context = new MovieSampleContext(frame, picture, 0, 1, (frame + .5) * 1001 / 30000, IsCut: false, ResetHistory: false);
+            var context = new MovieSampleContext(frame, picture, 0, 1, 0, 1, 0, 0,
+                (frame + .5) * 1001 / 30000, IsCut: false, IsWarmup: false, ResetHistory: false);
             frame++;
             var timestamp = new MediaTimestamp(context.FrameIndex, 1, context.FrameRate);
             if (!codecs.CanEncode(format) || timestamp.ConvertDurationFloor(audio) < 1601)

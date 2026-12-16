@@ -38,7 +38,8 @@ public static class Program
         }
 
         FrameRate rate = new(30000, 1001);
-        var sample = new MovieSampleContext(-1, rate, 0, 1, -1001.0 / 60000, IsCut: false, ResetHistory: true);
+        var sample = new MovieSampleContext(-1, rate, 0, 1, 0, 1, 0, 0,
+            -1001.0 / 60000, IsCut: false, IsWarmup: true, ResetHistory: true);
         var timestamp = new MediaTimestamp(sample.FrameIndex, 1, sample.FrameRate);
         var video = new MediaFormat(MediaStreamKind.Video, "rawvideo", "rawvideo", rate, 1, 1);
         var codecs = new FfmpegCapabilities(["rawvideo"], [], ["rawvideo"], [], [], []);
