@@ -1,0 +1,37 @@
+#nullable enable
+Aibou.Plugin.FFmpeg.FfmpegCapabilities
+Aibou.Plugin.FFmpeg.FfmpegCapabilities.FfmpegCapabilities(System.Collections.Generic.IEnumerable<string!>! muxers, System.Collections.Generic.IEnumerable<string!>! demuxers, System.Collections.Generic.IEnumerable<string!>! videoEncoders, System.Collections.Generic.IEnumerable<string!>! audioEncoders, System.Collections.Generic.IEnumerable<string!>! videoDecoders, System.Collections.Generic.IEnumerable<string!>! audioDecoders) -> void
+Aibou.Plugin.FFmpeg.FfmpegCapabilities.Containers.get -> System.Collections.Generic.IReadOnlySet<string!>!
+Aibou.Plugin.FFmpeg.FfmpegCapabilities.Muxers.get -> System.Collections.Generic.IReadOnlySet<string!>!
+Aibou.Plugin.FFmpeg.FfmpegCapabilities.Demuxers.get -> System.Collections.Generic.IReadOnlySet<string!>!
+Aibou.Plugin.FFmpeg.FfmpegCapabilities.Encoders.get -> System.Collections.Generic.IReadOnlySet<string!>!
+Aibou.Plugin.FFmpeg.FfmpegCapabilities.VideoEncoders.get -> System.Collections.Generic.IReadOnlySet<string!>!
+Aibou.Plugin.FFmpeg.FfmpegCapabilities.AudioEncoders.get -> System.Collections.Generic.IReadOnlySet<string!>!
+Aibou.Plugin.FFmpeg.FfmpegCapabilities.Decoders.get -> System.Collections.Generic.IReadOnlySet<string!>!
+Aibou.Plugin.FFmpeg.FfmpegCapabilities.VideoDecoders.get -> System.Collections.Generic.IReadOnlySet<string!>!
+Aibou.Plugin.FFmpeg.FfmpegCapabilities.AudioDecoders.get -> System.Collections.Generic.IReadOnlySet<string!>!
+Aibou.Plugin.FFmpeg.FfmpegCapabilities.CanEncode(Aibou.Media.MediaFormat! format) -> bool
+Aibou.Plugin.FFmpeg.FfmpegCapabilities.CanDecode(Aibou.Media.MediaFormat! format) -> bool
+Aibou.Plugin.FFmpeg.FfmpegTranscodeOptions
+Aibou.Plugin.FFmpeg.FfmpegTranscodeOptions.Seek.get -> System.TimeSpan?
+Aibou.Plugin.FFmpeg.FfmpegTranscodeOptions.Seek.init -> void
+Aibou.Plugin.FFmpeg.FfmpegTranscodeOptions.VideoCodec.get -> string?
+Aibou.Plugin.FFmpeg.FfmpegTranscodeOptions.VideoCodec.init -> void
+Aibou.Plugin.FFmpeg.FfmpegTranscodeOptions.AudioCodec.get -> string?
+Aibou.Plugin.FFmpeg.FfmpegTranscodeOptions.AudioCodec.init -> void
+Aibou.Plugin.FFmpeg.FfmpegException
+Aibou.Plugin.FFmpeg.FfmpegException.FfmpegException() -> void
+Aibou.Plugin.FFmpeg.FfmpegException.FfmpegException(string! message) -> void
+Aibou.Plugin.FFmpeg.FfmpegException.FfmpegException(string! message, System.Exception! innerException) -> void
+Aibou.Plugin.FFmpeg.FfmpegException.FfmpegException(int exitCode, string! diagnostics) -> void
+Aibou.Plugin.FFmpeg.FfmpegException.ExitCode.get -> int
+Aibou.Plugin.FFmpeg.FfmpegException.Diagnostics.get -> string!
+Aibou.Plugin.FFmpeg.FfmpegMediaBackend
+Aibou.Plugin.FFmpeg.FfmpegMediaBackend.FfmpegMediaBackend(string! executablePath = "ffmpeg") -> void
+static Aibou.Plugin.FFmpeg.FfmpegMediaBackend.IsSupported.get -> bool
+Aibou.Plugin.FFmpeg.FfmpegMediaBackend.GetCapabilitiesAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Plugin.FFmpeg.FfmpegCapabilities!>!
+Aibou.Plugin.FFmpeg.FfmpegMediaBackend.NegotiateOutputAsync(Aibou.Media.MediaFormat! requested, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Media.MediaFormat!>!
+Aibou.Plugin.FFmpeg.FfmpegMediaBackend.DecodeAudioToPcmAsync(string! inputPath, string! outputPath, int sampleRate, int channels, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Aibou.Plugin.FFmpeg.FfmpegMediaBackend.EncodePcmAsync(string! inputPath, string! outputPath, int sampleRate, int channels, string! codec, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Aibou.Plugin.FFmpeg.FfmpegMediaBackend.TranscodeAsync(string! inputPath, string! outputPath, Aibou.Plugin.FFmpeg.FfmpegTranscodeOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Aibou.Plugin.FFmpeg.FfmpegMediaBackend.MuxAsync(string! videoPath, string! audioPath, string! outputPath, string! videoCodec = "copy", string! audioCodec = "aac", System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!

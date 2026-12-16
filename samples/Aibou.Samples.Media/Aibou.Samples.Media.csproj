@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\production\Aibou.Media\Aibou.Media.csproj" />
+    <ProjectReference Include="..\..\src\plugins\Aibou.Plugin.FFmpeg\Aibou.Plugin.FFmpeg.csproj" />
+  </ItemGroup>
+</Project>

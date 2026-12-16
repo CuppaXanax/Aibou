@@ -1,0 +1,48 @@
+#nullable enable
+Aibou.Media.MediaStreamKind
+Aibou.Media.MediaStreamKind.Audio = 0 -> Aibou.Media.MediaStreamKind
+Aibou.Media.MediaStreamKind.Video = 1 -> Aibou.Media.MediaStreamKind
+Aibou.Media.MediaFormat
+Aibou.Media.MediaFormat.MediaFormat(Aibou.Media.MediaStreamKind kind, string! container, string! codec, Aibou.Core.Time.FrameRate timeBase, int width = 0, int height = 0, int sampleRate = 0, int channels = 0, string? pixelFormat = null, string? sampleFormat = null) -> void
+Aibou.Media.MediaFormat.Kind.get -> Aibou.Media.MediaStreamKind
+Aibou.Media.MediaFormat.Container.get -> string!
+Aibou.Media.MediaFormat.Codec.get -> string!
+Aibou.Media.MediaFormat.TimeBase.get -> Aibou.Core.Time.FrameRate
+Aibou.Media.MediaFormat.Width.get -> int
+Aibou.Media.MediaFormat.Height.get -> int
+Aibou.Media.MediaFormat.SampleRate.get -> int
+Aibou.Media.MediaFormat.Channels.get -> int
+Aibou.Media.MediaFormat.PixelFormat.get -> string?
+Aibou.Media.MediaFormat.SampleFormat.get -> string?
+Aibou.Media.MediaTimestamp
+Aibou.Media.MediaTimestamp.MediaTimestamp() -> void
+Aibou.Media.MediaTimestamp.MediaTimestamp(long presentationTicks, long durationTicks, Aibou.Core.Time.FrameRate rate) -> void
+Aibou.Media.MediaTimestamp.PresentationTicks.get -> long
+Aibou.Media.MediaTimestamp.DurationTicks.get -> long
+Aibou.Media.MediaTimestamp.Rate.get -> Aibou.Core.Time.FrameRate
+Aibou.Media.MediaTimestamp.ConvertPresentationFloor(Aibou.Core.Time.FrameRate destination) -> long
+Aibou.Media.MediaTimestamp.ConvertEndFloor(Aibou.Core.Time.FrameRate destination) -> long
+Aibou.Media.MediaTimestamp.ConvertDurationFloor(Aibou.Core.Time.FrameRate destination) -> long
+Aibou.Media.MediaBuffer
+Aibou.Media.MediaBuffer.MediaBuffer(System.Buffers.IMemoryOwner<byte>! owner, int length, Aibou.Media.MediaFormat! format, Aibou.Media.MediaTimestamp timestamp, int streamId = 0, long sourceOrdinal = 0, int sampleFrames = 0) -> void
+Aibou.Media.MediaBuffer.Data.get -> System.ReadOnlyMemory<byte>
+Aibou.Media.MediaBuffer.Length.get -> int
+Aibou.Media.MediaBuffer.OwnedBytes.get -> int
+Aibou.Media.MediaBuffer.Format.get -> Aibou.Media.MediaFormat!
+Aibou.Media.MediaBuffer.Timestamp.get -> Aibou.Media.MediaTimestamp
+Aibou.Media.MediaBuffer.StreamId.get -> int
+Aibou.Media.MediaBuffer.SourceOrdinal.get -> long
+Aibou.Media.MediaBuffer.SampleFrames.get -> int
+Aibou.Media.MediaBuffer.Dispose() -> void
+Aibou.Media.BoundedMediaQueue
+Aibou.Media.BoundedMediaQueue.BoundedMediaQueue(int capacity, long maximumBytes = 67108864) -> void
+Aibou.Media.BoundedMediaQueue.Capacity.get -> int
+Aibou.Media.BoundedMediaQueue.MaximumBytes.get -> long
+Aibou.Media.BoundedMediaQueue.Count.get -> int
+Aibou.Media.BoundedMediaQueue.QueuedBytes.get -> long
+Aibou.Media.BoundedMediaQueue.TryWrite(Aibou.Media.MediaBuffer! buffer) -> bool
+Aibou.Media.BoundedMediaQueue.TryRead(out Aibou.Media.MediaBuffer? buffer) -> bool
+Aibou.Media.BoundedMediaQueue.Flush() -> void
+Aibou.Media.BoundedMediaQueue.Dispose() -> void
+Aibou.Media.MediaFormatNegotiator
+static Aibou.Media.MediaFormatNegotiator.Negotiate(Aibou.Media.MediaFormat! requested, System.Collections.Generic.IEnumerable<Aibou.Media.MediaFormat!>! supported) -> Aibou.Media.MediaFormat!

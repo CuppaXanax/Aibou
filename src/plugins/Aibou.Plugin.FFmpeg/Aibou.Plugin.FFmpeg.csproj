@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Aibou.Plugin.FFmpeg</AssemblyName>
+    <RootNamespace>Aibou.Plugin.FFmpeg</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\production\Aibou.Media\Aibou.Media.csproj" />
+  </ItemGroup>
+</Project>
