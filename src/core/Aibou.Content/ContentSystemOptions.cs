@@ -15,6 +15,8 @@ public sealed class ContentSystemOptions
     public long CacheBudgetBytes { get; set; } = 256L * 1024 * 1024;
     /// <summary>Maximum number of concurrent decode operations.</summary>
     public int MaxConcurrentLoads { get; set; } = 4;
+    /// <summary>Maximum number of distinct load operations waiting for a decode slot.</summary>
+    public int MaxQueuedLoads { get; set; } = 1024;
     /// <summary>Maximum encoded asset size accepted by a load or reload.</summary>
     public long MaxAssetBytes { get; set; } = 256L * 1024 * 1024;
     /// <summary>Maximum time allowed for a shared decode operation.</summary>

@@ -62,6 +62,25 @@ and the [refactor checklist](M1.REFACTOR.PLAN.MD).
 | `tests/Aibou.UnitTests`, `tests/Aibou.IntegrationTests` | xUnit tests, allocation regressions and end-to-end engine tests. |
 | `tests/Aibou.Benchmarks` | `BenchmarkDotNet` micro- and macro-benchmark suite (`LinearArena`, `UnmanagedPool<T>`, 100k-entity `World` tick). |
 
+## Content loading and ownership
+
+`IContentManager` coalesces concurrent requests by normalized URI and asset kind.
+Each caller may cancel its own wait without cancelling work shared by other callers.
+Distinct reads/imports use a bounded, priority-aware queue (`MaxConcurrentLoads`,
+`MaxQueuedLoads`); queue saturation fails that load and can be retried after capacity
+is available. A returned handle is cache-owned but not pinned: call `Retain(handle)`
+for each long-lived owner and pair every successful retain with one `Release(handle)`
+when that owner retires. Unretained content is eligible for LRU eviction; live model
+dependencies and explicit child-handle retains protect their referenced assets.
+
+The renderer continues to consume versioned `GpuUploadTicket`s through
+`IContentManager`. An upload consumer can report completed allocation changes with
+`ReportGpuResidency(ticket, bytes, isResident)`; allocation reports must match the
+current version, while releases must match the version recorded as resident.
+Content load/cache/upload instruments and activities are published through
+`ContentDiagnostics` (`Aibou.Content` meter/activity source), with EventSource events
+under `Aibou-Content`.
+
 ## Architecture & Evaluation Deliverables
 
 - [Architecture & Subsystem Dependency Diagram](docs/architecture.md)
