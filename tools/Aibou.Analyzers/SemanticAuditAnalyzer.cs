@@ -17,16 +17,16 @@ public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
     private static readonly DiagnosticDescriptor RawShader = Rule("AIBOU006", "Raw C# shader literal", "Raw shader source must be authored through the shader DSL", "Aibou.Shaders", DiagnosticSeverity.Warning);
     private static readonly DiagnosticDescriptor BackendDispatch = Rule("AIBOU007", "Backend-name dispatch", "Dispatch through typed shader/device capabilities instead of backend name '{0}'", "Aibou.Architecture", DiagnosticSeverity.Info);
     private static readonly DiagnosticDescriptor MustUse = Rule("AIBOU008", "Ignored mandatory result", "The return value of '{0}' must be observed", "Aibou.Correctness", DiagnosticSeverity.Info);
-    private static readonly DiagnosticDescriptor ServiceResolution = Rule("AIBOU009", "Service resolution in a hot path", "Service resolution is not allowed in a method marked [HotPath]", "Aibou.Performance", DiagnosticSeverity.Info);
-    private static readonly DiagnosticDescriptor BlockingFrame = Rule("AIBOU010", "Blocking frame operation", "Blocking operation '{0}' is not allowed in a method marked [FrameThreadOnly]", "Aibou.Threading", DiagnosticSeverity.Info);
-    private static readonly DiagnosticDescriptor Allocation = Rule("AIBOU011", "Managed allocation in an allocation-free method", "This operation can allocate managed memory in a method marked [AllocationFree]", "Aibou.Performance", DiagnosticSeverity.Info);
-    private static readonly DiagnosticDescriptor StaticState = Rule("AIBOU012", "Mutable host-scoped static state", "Mutable static field '{0}' is not allowed in portable host code", "Aibou.Architecture", DiagnosticSeverity.Info);
-    private static readonly DiagnosticDescriptor WallClock = Rule("AIBOU013", "Wall-clock access in deterministic code", "Wall-clock source '{0}' is not allowed in a method marked [Deterministic]", "Aibou.Determinism", DiagnosticSeverity.Info);
-    private static readonly DiagnosticDescriptor UnownedAsync = Rule("AIBOU014", "Unowned asynchronous work", "Task-returning operation '{0}' is started without an owner", "Aibou.Threading", DiagnosticSeverity.Info);
-    private static readonly DiagnosticDescriptor WorldMutation = Rule("AIBOU015", "Structural mutation outside a commit context", "World mutation '{0}' must be performed from a method marked [WorldMutation]", "Aibou.World", DiagnosticSeverity.Info);
-    private static readonly DiagnosticDescriptor DelegateCapture = Rule("AIBOU016", "Hot-path delegate capture", "Delegate capture is not allowed in a method marked [HotPath]", "Aibou.Performance", DiagnosticSeverity.Info);
-    private static readonly DiagnosticDescriptor MutableCollection = Rule("AIBOU017", "Mutable public collection", "Public member '{0}' exposes a mutable collection; expose a read-only view", "Aibou.Api", DiagnosticSeverity.Info);
-    private static readonly DiagnosticDescriptor PlatformDependency = Rule("AIBOU018", "Platform dependency in portable code", "Portable code references implementation symbol '{0}'", "Aibou.Architecture", DiagnosticSeverity.Info);
+    private static readonly DiagnosticDescriptor ServiceResolution = Rule("AIBOU009", "Service resolution in a hot path", "Service resolution is not allowed in a method marked [HotPath]", "Aibou.Performance", DiagnosticSeverity.Warning);
+    private static readonly DiagnosticDescriptor BlockingFrame = Rule("AIBOU010", "Blocking frame operation", "Blocking operation '{0}' is not allowed in a method marked [FrameThreadOnly]", "Aibou.Threading", DiagnosticSeverity.Warning);
+    private static readonly DiagnosticDescriptor Allocation = Rule("AIBOU011", "Managed allocation in an allocation-free method", "This operation can allocate managed memory in a method marked [AllocationFree]", "Aibou.Performance", DiagnosticSeverity.Warning);
+    private static readonly DiagnosticDescriptor StaticState = Rule("AIBOU012", "Mutable host-scoped static state", "Mutable static field '{0}' is not allowed in portable host code", "Aibou.Architecture", DiagnosticSeverity.Warning);
+    private static readonly DiagnosticDescriptor WallClock = Rule("AIBOU013", "Nondeterministic source in deterministic code", "Nondeterministic source '{0}' is not allowed in a method marked [Deterministic]", "Aibou.Determinism", DiagnosticSeverity.Warning);
+    private static readonly DiagnosticDescriptor UnownedAsync = Rule("AIBOU014", "Unowned asynchronous work", "Task-returning operation '{0}' is started without an owner", "Aibou.Threading", DiagnosticSeverity.Warning);
+    private static readonly DiagnosticDescriptor WorldMutation = Rule("AIBOU015", "Structural mutation outside a commit context", "World mutation '{0}' must be performed from a method marked [WorldMutation]", "Aibou.World", DiagnosticSeverity.Warning);
+    private static readonly DiagnosticDescriptor DelegateCapture = Rule("AIBOU016", "Hot-path delegate capture", "Delegate capture is not allowed in a method marked [HotPath]", "Aibou.Performance", DiagnosticSeverity.Warning);
+    private static readonly DiagnosticDescriptor MutableCollection = Rule("AIBOU017", "Mutable public collection", "Public member '{0}' exposes a mutable collection; expose a read-only view", "Aibou.Api", DiagnosticSeverity.Warning);
+    private static readonly DiagnosticDescriptor PlatformDependency = Rule("AIBOU018", "Platform dependency in portable code", "Portable code references implementation symbol '{0}'", "Aibou.Architecture", DiagnosticSeverity.Warning);
     private static readonly DiagnosticDescriptor PlaceholderDocumentation = Rule("AIBOU019", "Placeholder documentation", "Public symbol '{0}' has placeholder documentation", "Aibou.Documentation", DiagnosticSeverity.Info);
     private static readonly DiagnosticDescriptor UnjustifiedSuppression = Rule("AIBOU020", "Unjustified suppression", "SuppressMessageAttribute requires a non-empty Justification", "Aibou.Maintainability", DiagnosticSeverity.Info);
 
@@ -54,6 +54,7 @@ public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
         context.RegisterOperationAction(AnalyzeConversion, OperationKind.Conversion);
         context.RegisterOperationAction(AnalyzeInterpolatedString, OperationKind.InterpolatedString);
         context.RegisterOperationAction(AnalyzeLock, OperationKind.Lock);
+        context.RegisterOperationAction(AnalyzeLoop, OperationKind.Loop);
         context.RegisterSymbolAction(AnalyzeField, SymbolKind.Field);
         context.RegisterSymbolAction(AnalyzeProperty, SymbolKind.Property);
         context.RegisterSymbolAction(AnalyzeNamedType, SymbolKind.NamedType);
@@ -94,7 +95,19 @@ public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
             && IsWallClockMethod(method))
             Report(context, WallClock, operation, method.ToDisplayString());
 
-        if (IsTaskType(method.ReturnType) && operation.Parent is IExpressionStatementOperation)
+        if (containing is not null && HasAttribute(containing, DiagnosticsNamespace + "DeterministicAttribute")
+            && IsRandomMethod(method))
+            Report(context, WallClock, operation, method.ToDisplayString());
+
+        if (containing is not null && HasAttribute(containing, DiagnosticsNamespace + "AllocationFreeAttribute")
+            && (IsAllocatingLinq(method)
+                || IsPotentialCollectionGrowth(method)
+                || operation.Arguments.Any(argument => argument.ArgumentKind == ArgumentKind.ParamArray && argument.Value.IsImplicit)))
+            Report(context, Allocation, operation);
+
+        if (IsTaskType(method.ReturnType)
+            && !IsTaskRun(method)
+            && IsUnownedTaskInvocation(operation))
             Report(context, UnownedAsync, operation, method.Name);
 
         if (containing is not null && !HasAttribute(containing, DiagnosticsNamespace + "WorldMutationAttribute")
@@ -125,6 +138,11 @@ public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
 
         if (IsPlatformSymbol(property) && !IsPlatformAssembly(context.Compilation.Assembly))
             Report(context, PlatformDependency, operation, property.ToDisplayString());
+
+        if (containing is not null && HasAttribute(containing, DiagnosticsNamespace + "DeterministicAttribute")
+            && IsRandomProperty(property)
+            && !(operation.Parent is IInvocationOperation invocation && IsRandomMethod(invocation.TargetMethod)))
+            Report(context, WallClock, operation, property.ToDisplayString());
     }
 
     private static void AnalyzeObjectCreation(OperationAnalysisContext context)
@@ -135,6 +153,9 @@ public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
         if (operation.Type?.IsReferenceType == true && containing is not null &&
             HasAttribute(containing, DiagnosticsNamespace + "AllocationFreeAttribute"))
             Report(context, Allocation, operation);
+        if (containing is not null && HasAttribute(containing, DiagnosticsNamespace + "DeterministicAttribute")
+            && IsRandomType(operation.Type))
+            Report(context, WallClock, operation, operation.Type!.ToDisplayString());
         if (operation.Constructor is not null
             && IsPlatformSymbol(operation.Constructor)
             && !IsPlatformAssembly(context.Compilation.Assembly))
@@ -143,6 +164,10 @@ public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
 
     private static void AnalyzeArrayCreation(OperationAnalysisContext context)
     {
+        if (context.Operation.IsImplicit
+            && context.Operation.Parent is IArgumentOperation { ArgumentKind: ArgumentKind.ParamArray })
+            return;
+
         if (context.ContainingSymbol is IMethodSymbol method
             && HasAttribute(method, DiagnosticsNamespace + "AllocationFreeAttribute"))
             Report(context, Allocation, context.Operation);
@@ -158,11 +183,17 @@ public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeAnonymousFunction(OperationAnalysisContext context)
     {
         var operation = (IAnonymousFunctionOperation)context.Operation;
-        if (context.ContainingSymbol is IMethodSymbol method
-            && HasAttribute(method, DiagnosticsNamespace + "HotPathAttribute")
-            && !operation.Symbol.IsStatic
-            && operation.SemanticModel?.AnalyzeDataFlow(operation.Syntax)?.CapturedInside.Length > 0)
+        if (context.ContainingSymbol is not IMethodSymbol method || operation.Symbol.IsStatic)
+            return;
+
+        bool captures = operation.SemanticModel?.AnalyzeDataFlow(operation.Syntax)?.CapturedInside.Length > 0;
+        if (!captures)
+            return;
+
+        if (HasAttribute(method, DiagnosticsNamespace + "HotPathAttribute"))
             Report(context, DelegateCapture, operation);
+        if (HasAttribute(method, DiagnosticsNamespace + "AllocationFreeAttribute"))
+            Report(context, Allocation, operation);
     }
 
     private static void AnalyzeConversion(OperationAnalysisContext context)
@@ -187,6 +218,15 @@ public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
         if (context.ContainingSymbol is IMethodSymbol method
             && HasAttribute(method, DiagnosticsNamespace + "FrameThreadOnlyAttribute"))
             Report(context, BlockingFrame, context.Operation, "lock");
+    }
+
+    private static void AnalyzeLoop(OperationAnalysisContext context)
+    {
+        if (context.Operation is IForEachLoopOperation loop
+            && context.ContainingSymbol is IMethodSymbol method
+            && HasAttribute(method, DiagnosticsNamespace + "DeterministicAttribute")
+            && IsUnorderedCollection(loop.Collection.Type))
+            Report(context, WallClock, loop, loop.Collection.Type!.ToDisplayString());
     }
 
     private static void AnalyzeField(SymbolAnalysisContext context)
@@ -221,8 +261,6 @@ public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
         var method = (IMethodSymbol)context.Symbol;
         if (method.DeclaredAccessibility == Accessibility.Public && HasPlaceholderDocumentation(method))
             Report(context, PlaceholderDocumentation, method, method.Name);
-        if (method.IsAsync && method.ReturnsVoid)
-            Report(context, UnownedAsync, method, method.Name);
     }
 
     private static void AnalyzeEvent(SymbolAnalysisContext context)
@@ -285,6 +323,66 @@ public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
     private static bool IsWallClockMethod(IMethodSymbol method)
         => string.Equals(method.ContainingType.ToDisplayString(), "System.Diagnostics.Stopwatch", StringComparison.Ordinal)
             && method.Name == "GetTimestamp";
+
+    private static bool IsRandomMethod(IMethodSymbol method)
+        => IsRandomType(method.ContainingType)
+            || (method.ContainingType.ToDisplayString() == "System.Guid" && method.Name == "NewGuid");
+
+    private static bool IsRandomType(ITypeSymbol? type)
+        => type?.OriginalDefinition.ToDisplayString() == "System.Random";
+
+    private static bool IsRandomProperty(IPropertySymbol property)
+        => IsRandomType(property.ContainingType) && property.Name == "Shared";
+
+    private static bool IsAllocatingLinq(IMethodSymbol method)
+        => method.ContainingType.ToDisplayString() is "System.Linq.Enumerable" or "System.Linq.Queryable"
+            && method.Name is "Append" or "Cast" or "Chunk" or "Concat" or "Distinct" or "Except" or "GroupBy"
+                or "Intersect" or "Join" or "OfType" or "OrderBy" or "OrderByDescending" or "Prepend"
+                or "Reverse" or "Select" or "SelectMany" or "Skip" or "SkipLast" or "SkipWhile"
+                or "Take" or "TakeLast" or "TakeWhile" or "ThenBy" or "ThenByDescending" or "ToArray"
+                or "ToDictionary" or "ToHashSet" or "ToList" or "ToLookup" or "Union" or "Zip";
+
+    private static bool IsPotentialCollectionGrowth(IMethodSymbol method)
+    {
+        string typeName = method.ContainingType.OriginalDefinition.ToDisplayString();
+        return (typeName.StartsWith("System.Collections.Generic.List<", StringComparison.Ordinal)
+                && method.Name is "Add" or "AddRange" or "Insert" or "InsertRange" or "EnsureCapacity")
+            || (typeName.StartsWith("System.Collections.Generic.Dictionary<", StringComparison.Ordinal)
+                && method.Name is "Add" or "TryAdd" or "EnsureCapacity")
+            || (typeName.StartsWith("System.Collections.Generic.HashSet<", StringComparison.Ordinal)
+                && method.Name is "Add" or "UnionWith" or "EnsureCapacity")
+            || (typeName.StartsWith("System.Collections.Generic.Queue<", StringComparison.Ordinal)
+                && method.Name is "Enqueue" or "EnqueueRange" or "EnsureCapacity")
+            || (typeName.StartsWith("System.Collections.Generic.Stack<", StringComparison.Ordinal)
+                && method.Name is "Push" or "PushRange" or "EnsureCapacity")
+            || (typeName == "System.Text.StringBuilder" && method.Name == "Append");
+    }
+
+    private static bool IsTaskRun(IMethodSymbol method)
+        => method.ContainingType.ToDisplayString() == "System.Threading.Tasks.Task"
+            && method.Name == "Run";
+
+    private static bool IsUnownedTaskInvocation(IInvocationOperation operation)
+        => operation.Parent is IExpressionStatementOperation
+            || operation.Parent is ISimpleAssignmentOperation assignment
+                && assignment.Target.Syntax is IdentifierNameSyntax { Identifier.ValueText: "_" };
+
+    private static bool IsUnorderedCollection(ITypeSymbol? type)
+    {
+        if (type is not INamedTypeSymbol namedType)
+            return false;
+
+        string name = namedType.OriginalDefinition.ToDisplayString();
+        if (name.StartsWith("System.Collections.Generic.Dictionary<", StringComparison.Ordinal)
+            || name.StartsWith("System.Collections.Generic.HashSet<", StringComparison.Ordinal)
+            || name.StartsWith("System.Collections.Concurrent.ConcurrentDictionary<", StringComparison.Ordinal))
+            return true;
+
+        string? containingTypeName = namedType.ContainingType?.OriginalDefinition.ToDisplayString();
+        return containingTypeName is not null
+            && (containingTypeName.StartsWith("System.Collections.Generic.Dictionary<", StringComparison.Ordinal)
+                || containingTypeName.StartsWith("System.Collections.Concurrent.ConcurrentDictionary<", StringComparison.Ordinal));
+    }
 
     private static bool IsWallClockProperty(IPropertySymbol property)
         => (property.ContainingType.ToDisplayString() is "System.DateTime" or "System.DateTimeOffset"

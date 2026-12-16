@@ -14,10 +14,10 @@ AIBOU007 | Aibou.Architecture | Warning | Backend-name dispatch
 AIBOU008 | Aibou.Correctness | Warning | Ignored mandatory results
 AIBOU009 | Aibou.Performance | Warning | Hot-path service resolution
 AIBOU010 | Aibou.Threading | Warning | Blocking frame operations
-AIBOU011 | Aibou.Performance | Warning | Demonstrable managed allocations
+AIBOU011 | Aibou.Performance | Warning | Explicit and implicit arrays, boxing, capturing closures, allocating LINQ, and growable collection operations in allocation-free methods
 AIBOU012 | Aibou.Architecture | Warning | Mutable host-scoped static state
-AIBOU013 | Aibou.Determinism | Warning | Deterministic wall-clock access
-AIBOU014 | Aibou.Threading | Warning | Unowned asynchronous work
+AIBOU013 | Aibou.Determinism | Warning | Wall-clock and random sources plus unordered collection iteration in deterministic methods
+AIBOU014 | Aibou.Threading | Warning | Ignored task-returning work, excluding Task.Run and async-void ownership rules
 AIBOU015 | Aibou.World | Warning | Structural mutation outside commit contexts
 AIBOU016 | Aibou.Performance | Warning | Hot-path delegate capture
 AIBOU017 | Aibou.Api | Warning | Mutable public collections
