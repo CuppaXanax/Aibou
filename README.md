@@ -90,6 +90,7 @@ under `Aibou-Content`.
 ## Architecture & Evaluation Deliverables
 
 - [Architecture & Subsystem Dependency Diagram](docs/architecture.md)
+- [Framework engineering standard](docs/engineering-standard.md)
 - [ADR-0001: Managed-First Hosting & Static Provisioning](docs/adr/ADR-0001-managed-first-hosting-and-memory.md)
 - [ADR-0002: RHI & Direct3D 12 Backend](docs/adr/ADR-0002-rhi-and-d3d12-backend.md)
 - [ADR-0003: Extensible Render Graph & Scalability](docs/adr/ADR-0003-render-graph-and-scalability.md)
