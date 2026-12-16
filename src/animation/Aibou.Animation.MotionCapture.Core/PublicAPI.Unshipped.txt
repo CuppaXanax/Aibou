@@ -1,0 +1,138 @@
+#nullable enable
+Aibou.Animation.MotionCapture.BoundedMotionCaptureBuffer
+Aibou.Animation.MotionCapture.BoundedMotionCaptureBuffer.BoundedMotionCaptureBuffer(int capacity, Aibou.Animation.MotionCapture.CaptureOverflowPolicy overflowPolicy) -> void
+Aibou.Animation.MotionCapture.BoundedMotionCaptureBuffer.Capacity.get -> int
+Aibou.Animation.MotionCapture.BoundedMotionCaptureBuffer.Count.get -> int
+Aibou.Animation.MotionCapture.BoundedMotionCaptureBuffer.DroppedCount.get -> long
+Aibou.Animation.MotionCapture.BoundedMotionCaptureBuffer.Flush() -> void
+Aibou.Animation.MotionCapture.BoundedMotionCaptureBuffer.Generation.get -> long
+Aibou.Animation.MotionCapture.BoundedMotionCaptureBuffer.TryRead(out Aibou.Animation.MotionCapture.MotionCaptureFrame? frame) -> bool
+Aibou.Animation.MotionCapture.BoundedMotionCaptureBuffer.TryWrite(Aibou.Animation.MotionCapture.MotionCaptureFrame! frame) -> bool
+Aibou.Animation.MotionCapture.CaptureActorCalibration
+Aibou.Animation.MotionCapture.CaptureActorCalibration.ActorId.get -> string!
+Aibou.Animation.MotionCapture.CaptureActorCalibration.CaptureActorCalibration() -> void
+Aibou.Animation.MotionCapture.CaptureActorCalibration.CaptureActorCalibration(string! actorId, System.Numerics.Vector3 positionOffset, System.Numerics.Quaternion rotationOffset, float unitScale) -> void
+Aibou.Animation.MotionCapture.CaptureActorCalibration.PositionOffset.get -> System.Numerics.Vector3
+Aibou.Animation.MotionCapture.CaptureActorCalibration.RotationOffset.get -> System.Numerics.Quaternion
+Aibou.Animation.MotionCapture.CaptureActorCalibration.UnitScale.get -> float
+Aibou.Animation.MotionCapture.CaptureAudioTrack
+Aibou.Animation.MotionCapture.CaptureAudioTrack.ActorId.get -> string!
+Aibou.Animation.MotionCapture.CaptureAudioTrack.CaptureAudioTrack(string! actorId, string! streamId, long startTicks, Aibou.Core.Time.FrameRate sampleRate, int channelCount, System.ReadOnlySpan<float> interleavedSamples) -> void
+Aibou.Animation.MotionCapture.CaptureAudioTrack.ChannelCount.get -> int
+Aibou.Animation.MotionCapture.CaptureAudioTrack.InterleavedSamples.get -> System.ReadOnlySpan<float>
+Aibou.Animation.MotionCapture.CaptureAudioTrack.SampleFrameCount.get -> int
+Aibou.Animation.MotionCapture.CaptureAudioTrack.SampleRate.get -> Aibou.Core.Time.FrameRate
+Aibou.Animation.MotionCapture.CaptureAudioTrack.StartTicks.get -> long
+Aibou.Animation.MotionCapture.CaptureAudioTrack.StreamId.get -> string!
+Aibou.Animation.MotionCapture.CaptureBonePose
+Aibou.Animation.MotionCapture.CaptureBonePose.CaptureBonePose() -> void
+Aibou.Animation.MotionCapture.CaptureBonePose.CaptureBonePose(string! Name, System.Numerics.Vector3 Position, System.Numerics.Quaternion Rotation, System.Numerics.Vector3 Scale) -> void
+Aibou.Animation.MotionCapture.CaptureBonePose.Name.get -> string!
+Aibou.Animation.MotionCapture.CaptureBonePose.Name.init -> void
+Aibou.Animation.MotionCapture.CaptureBonePose.Position.get -> System.Numerics.Vector3
+Aibou.Animation.MotionCapture.CaptureBonePose.Position.init -> void
+Aibou.Animation.MotionCapture.CaptureBonePose.Rotation.get -> System.Numerics.Quaternion
+Aibou.Animation.MotionCapture.CaptureBonePose.Rotation.init -> void
+Aibou.Animation.MotionCapture.CaptureBonePose.Scale.get -> System.Numerics.Vector3
+Aibou.Animation.MotionCapture.CaptureBonePose.Scale.init -> void
+Aibou.Animation.MotionCapture.CaptureClockMapping
+Aibou.Animation.MotionCapture.CaptureClockMapping.CaptureClockMapping() -> void
+Aibou.Animation.MotionCapture.CaptureClockMapping.CaptureClockMapping(string! streamId, long deviceOriginTicks, Aibou.Core.Time.FrameRate deviceRate, long sessionOriginTicks) -> void
+Aibou.Animation.MotionCapture.CaptureClockMapping.DeviceOriginTicks.get -> long
+Aibou.Animation.MotionCapture.CaptureClockMapping.DeviceRate.get -> Aibou.Core.Time.FrameRate
+Aibou.Animation.MotionCapture.CaptureClockMapping.SessionOriginTicks.get -> long
+Aibou.Animation.MotionCapture.CaptureClockMapping.StreamId.get -> string!
+Aibou.Animation.MotionCapture.CaptureClockMapping.ToSessionTicks(long deviceTicks, Aibou.Core.Time.FrameRate sessionRate) -> long
+Aibou.Animation.MotionCapture.CaptureGap
+Aibou.Animation.MotionCapture.CaptureGap.CaptureGap() -> void
+Aibou.Animation.MotionCapture.CaptureGap.CaptureGap(string! StreamId, long StartTicks, long EndTicks) -> void
+Aibou.Animation.MotionCapture.CaptureGap.EndTicks.get -> long
+Aibou.Animation.MotionCapture.CaptureGap.EndTicks.init -> void
+Aibou.Animation.MotionCapture.CaptureGap.StartTicks.get -> long
+Aibou.Animation.MotionCapture.CaptureGap.StartTicks.init -> void
+Aibou.Animation.MotionCapture.CaptureGap.StreamId.get -> string!
+Aibou.Animation.MotionCapture.CaptureGap.StreamId.init -> void
+Aibou.Animation.MotionCapture.CaptureMarker
+Aibou.Animation.MotionCapture.CaptureMarker.CaptureMarker() -> void
+Aibou.Animation.MotionCapture.CaptureMarker.CaptureMarker(long TimestampTicks, string! Name, string! Value) -> void
+Aibou.Animation.MotionCapture.CaptureMarker.Name.get -> string!
+Aibou.Animation.MotionCapture.CaptureMarker.Name.init -> void
+Aibou.Animation.MotionCapture.CaptureMarker.TimestampTicks.get -> long
+Aibou.Animation.MotionCapture.CaptureMarker.TimestampTicks.init -> void
+Aibou.Animation.MotionCapture.CaptureMarker.Value.get -> string!
+Aibou.Animation.MotionCapture.CaptureMarker.Value.init -> void
+Aibou.Animation.MotionCapture.CaptureOverflowPolicy
+Aibou.Animation.MotionCapture.CaptureOverflowPolicy.DropOldest = 1 -> Aibou.Animation.MotionCapture.CaptureOverflowPolicy
+Aibou.Animation.MotionCapture.CaptureOverflowPolicy.RejectNewest = 0 -> Aibou.Animation.MotionCapture.CaptureOverflowPolicy
+Aibou.Animation.MotionCapture.CaptureScalarChannel
+Aibou.Animation.MotionCapture.CaptureScalarChannel.CaptureScalarChannel() -> void
+Aibou.Animation.MotionCapture.CaptureScalarChannel.CaptureScalarChannel(string! Name, float Value) -> void
+Aibou.Animation.MotionCapture.CaptureScalarChannel.Name.get -> string!
+Aibou.Animation.MotionCapture.CaptureScalarChannel.Name.init -> void
+Aibou.Animation.MotionCapture.CaptureScalarChannel.Value.get -> float
+Aibou.Animation.MotionCapture.CaptureScalarChannel.Value.init -> void
+Aibou.Animation.MotionCapture.MotionCaptureFrame
+Aibou.Animation.MotionCapture.MotionCaptureFrame.ActorId.get -> string!
+Aibou.Animation.MotionCapture.MotionCaptureFrame.Bones.get -> System.ReadOnlySpan<Aibou.Animation.MotionCapture.CaptureBonePose>
+Aibou.Animation.MotionCapture.MotionCaptureFrame.Channels.get -> System.ReadOnlySpan<Aibou.Animation.MotionCapture.CaptureScalarChannel>
+Aibou.Animation.MotionCapture.MotionCaptureFrame.MotionCaptureFrame(string! actorId, string! streamId, long timestampTicks, int streamOrder, long sourceOrdinal, System.Numerics.Vector3 rootPosition, System.Numerics.Quaternion rootRotation, System.ReadOnlySpan<Aibou.Animation.MotionCapture.CaptureBonePose> bones) -> void
+Aibou.Animation.MotionCapture.MotionCaptureFrame.MotionCaptureFrame(string! actorId, string! streamId, long timestampTicks, int streamOrder, long sourceOrdinal, System.Numerics.Vector3 rootPosition, System.Numerics.Quaternion rootRotation, System.ReadOnlySpan<Aibou.Animation.MotionCapture.CaptureBonePose> bones, System.ReadOnlySpan<Aibou.Animation.MotionCapture.CaptureScalarChannel> channels) -> void
+Aibou.Animation.MotionCapture.MotionCaptureFrame.RootPosition.get -> System.Numerics.Vector3
+Aibou.Animation.MotionCapture.MotionCaptureFrame.RootRotation.get -> System.Numerics.Quaternion
+Aibou.Animation.MotionCapture.MotionCaptureFrame.SourceOrdinal.get -> long
+Aibou.Animation.MotionCapture.MotionCaptureFrame.StreamId.get -> string!
+Aibou.Animation.MotionCapture.MotionCaptureFrame.StreamOrder.get -> int
+Aibou.Animation.MotionCapture.MotionCaptureFrame.TimestampTicks.get -> long
+Aibou.Animation.MotionCapture.MotionCaptureTake
+Aibou.Animation.MotionCapture.MotionCaptureTake.ActorIds.get -> System.ReadOnlySpan<string!>
+Aibou.Animation.MotionCapture.MotionCaptureTake.AudioTracks.get -> System.ReadOnlySpan<Aibou.Animation.MotionCapture.CaptureAudioTrack!>
+Aibou.Animation.MotionCapture.MotionCaptureTake.Calibrations.get -> System.ReadOnlySpan<Aibou.Animation.MotionCapture.CaptureActorCalibration>
+Aibou.Animation.MotionCapture.MotionCaptureTake.ClockMappings.get -> System.ReadOnlySpan<Aibou.Animation.MotionCapture.CaptureClockMapping>
+Aibou.Animation.MotionCapture.MotionCaptureTake.Frames.get -> System.ReadOnlySpan<Aibou.Animation.MotionCapture.MotionCaptureFrame!>
+Aibou.Animation.MotionCapture.MotionCaptureTake.Gaps.get -> System.ReadOnlySpan<Aibou.Animation.MotionCapture.CaptureGap>
+Aibou.Animation.MotionCapture.MotionCaptureTake.Markers.get -> System.ReadOnlySpan<Aibou.Animation.MotionCapture.CaptureMarker>
+Aibou.Animation.MotionCapture.MotionCaptureTake.MotionCaptureTake(Aibou.Core.Time.FrameRate timebase, System.ReadOnlySpan<string!> actorIds, System.ReadOnlySpan<Aibou.Animation.MotionCapture.CaptureClockMapping> clockMappings, System.ReadOnlySpan<Aibou.Animation.MotionCapture.CaptureActorCalibration> calibrations, System.ReadOnlySpan<Aibou.Animation.MotionCapture.MotionCaptureFrame!> frames, System.ReadOnlySpan<Aibou.Animation.MotionCapture.CaptureAudioTrack!> audioTracks, System.ReadOnlySpan<Aibou.Animation.MotionCapture.CaptureMarker> markers, System.ReadOnlySpan<Aibou.Animation.MotionCapture.CaptureGap> gaps) -> void
+Aibou.Animation.MotionCapture.MotionCaptureTake.Timebase.get -> Aibou.Core.Time.FrameRate
+Aibou.Animation.MotionCapture.MotionCaptureTakeCodec
+Aibou.Animation.MotionCapture.OscVmcDecoder
+Aibou.Animation.MotionCapture.VmcPoseKind
+Aibou.Animation.MotionCapture.VmcPoseKind.Blend = 2 -> Aibou.Animation.MotionCapture.VmcPoseKind
+Aibou.Animation.MotionCapture.VmcPoseKind.Bone = 1 -> Aibou.Animation.MotionCapture.VmcPoseKind
+Aibou.Animation.MotionCapture.VmcPoseKind.Root = 0 -> Aibou.Animation.MotionCapture.VmcPoseKind
+Aibou.Animation.MotionCapture.VmcPoseSample
+Aibou.Animation.MotionCapture.VmcPoseSample.Kind.get -> Aibou.Animation.MotionCapture.VmcPoseKind
+Aibou.Animation.MotionCapture.VmcPoseSample.Kind.init -> void
+Aibou.Animation.MotionCapture.VmcPoseSample.NameByteLength.get -> int
+Aibou.Animation.MotionCapture.VmcPoseSample.NameByteLength.init -> void
+Aibou.Animation.MotionCapture.VmcPoseSample.NameOffset.get -> int
+Aibou.Animation.MotionCapture.VmcPoseSample.NameOffset.init -> void
+Aibou.Animation.MotionCapture.VmcPoseSample.Position.get -> System.Numerics.Vector3
+Aibou.Animation.MotionCapture.VmcPoseSample.Position.init -> void
+Aibou.Animation.MotionCapture.VmcPoseSample.Rotation.get -> System.Numerics.Quaternion
+Aibou.Animation.MotionCapture.VmcPoseSample.Rotation.init -> void
+Aibou.Animation.MotionCapture.VmcPoseSample.Scale.get -> System.Numerics.Vector3
+Aibou.Animation.MotionCapture.VmcPoseSample.Scale.init -> void
+Aibou.Animation.MotionCapture.VmcPoseSample.Offset.get -> System.Numerics.Vector3
+Aibou.Animation.MotionCapture.VmcPoseSample.Offset.init -> void
+Aibou.Animation.MotionCapture.VmcPoseSample.Value.get -> float
+Aibou.Animation.MotionCapture.VmcPoseSample.Value.init -> void
+Aibou.Animation.MotionCapture.VmcPoseSample.GetNameBytes(System.ReadOnlySpan<byte> packet) -> System.ReadOnlySpan<byte>
+Aibou.Animation.MotionCapture.VmcPoseSample.VmcPoseSample() -> void
+Aibou.Animation.MotionCapture.VmcPoseSample.VmcPoseSample(Aibou.Animation.MotionCapture.VmcPoseKind Kind, int NameOffset, int NameByteLength, System.Numerics.Vector3 Position, System.Numerics.Quaternion Rotation, System.Numerics.Vector3 Scale, System.Numerics.Vector3 Offset, float Value) -> void
+const Aibou.Animation.MotionCapture.MotionCaptureTake.MaximumActors = 256 -> int
+const Aibou.Animation.MotionCapture.MotionCaptureTake.MaximumAudioScalars = 16000000 -> int
+const Aibou.Animation.MotionCapture.MotionCaptureTake.MaximumAudioTracks = 256 -> int
+const Aibou.Animation.MotionCapture.MotionCaptureTake.MaximumBonesPerFrame = 4096 -> int
+const Aibou.Animation.MotionCapture.MotionCaptureTake.MaximumChannelsPerFrame = 4096 -> int
+const Aibou.Animation.MotionCapture.MotionCaptureTake.MaximumFrames = 2000000 -> int
+const Aibou.Animation.MotionCapture.MotionCaptureTake.MaximumMetadataEntries = 65536 -> int
+const Aibou.Animation.MotionCapture.MotionCaptureTake.MaximumTotalAudioScalars = 64000000 -> int
+const Aibou.Animation.MotionCapture.MotionCaptureTake.MaximumTotalBonePoses = 16000000 -> int
+const Aibou.Animation.MotionCapture.MotionCaptureTake.MaximumTotalChannels = 16000000 -> int
+static Aibou.Animation.MotionCapture.CaptureBonePose.Create(string! name, System.Numerics.Vector3 position, System.Numerics.Quaternion rotation, System.Numerics.Vector3 scale) -> Aibou.Animation.MotionCapture.CaptureBonePose
+static Aibou.Animation.MotionCapture.CaptureScalarChannel.Create(string! name, float value) -> Aibou.Animation.MotionCapture.CaptureScalarChannel
+static Aibou.Animation.MotionCapture.CaptureGap.Create(string! streamId, long startTicks, long endTicks) -> Aibou.Animation.MotionCapture.CaptureGap
+static Aibou.Animation.MotionCapture.CaptureMarker.Create(long timestampTicks, string! name, string! value = "") -> Aibou.Animation.MotionCapture.CaptureMarker
+static Aibou.Animation.MotionCapture.MotionCaptureTakeCodec.Read(System.IO.Stream! source) -> Aibou.Animation.MotionCapture.MotionCaptureTake!
+static Aibou.Animation.MotionCapture.MotionCaptureTakeCodec.Write(System.IO.Stream! destination, Aibou.Animation.MotionCapture.MotionCaptureTake! take) -> void
+static Aibou.Animation.MotionCapture.OscVmcDecoder.TryDecode(System.ReadOnlySpan<byte> packet, System.Span<Aibou.Animation.MotionCapture.VmcPoseSample> destination, out int count) -> bool
