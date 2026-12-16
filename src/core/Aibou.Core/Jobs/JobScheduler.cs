@@ -49,8 +49,11 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
     /// <summary>Initializes a new instance of <see cref="JobScheduler"/>.</summary>
     public JobScheduler(int? workerCount = null)
     {
+        int browserDefaultCount = Environment.ProcessorCount > 1
+            ? System.Math.Clamp(Environment.ProcessorCount - 1, 1, 2)
+            : 0;
         int defaultCount = OperatingSystem.IsBrowser()
-            ? (Environment.ProcessorCount > 1 ? System.Math.Clamp(Environment.ProcessorCount - 1, 1, 2) : 0)
+            ? browserDefaultCount
             : System.Math.Max(1, Environment.ProcessorCount - 1);
         int count = workerCount ?? defaultCount;
         _workers = new Thread[count];

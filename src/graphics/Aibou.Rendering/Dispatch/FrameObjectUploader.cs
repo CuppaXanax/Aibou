@@ -425,7 +425,11 @@ internal sealed class FrameObjectUploader : IDisposable
 
     internal ulong UploadViewConstants(in FrameConstantBlock fcb)
     {
-        int viewSlot = _frameViewCursor < MaxViewsPerFrame ? _frameViewCursor++ : MaxViewsPerFrame - 1;
+        int viewSlot;
+        if (_frameViewCursor < MaxViewsPerFrame)
+            viewSlot = _frameViewCursor++;
+        else
+            viewSlot = MaxViewsPerFrame - 1;
         ulong cbOffset = (ulong)viewSlot * FrameCbStride;
         FrameConstantBlock copy = fcb;
         _device.UploadBufferData(_frameCbSlots[_currentFrameSlot], MemoryMarshal.CreateReadOnlySpan(ref copy, 1), cbOffset);

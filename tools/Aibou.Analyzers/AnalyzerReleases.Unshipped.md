@@ -24,3 +24,13 @@ AIBOU017 | Aibou.Api | Warning | Mutable public collections
 AIBOU018 | Aibou.Architecture | Warning | Portable-to-platform implementation dependencies
 AIBOU019 | Aibou.Documentation | Warning | Placeholder documentation
 AIBOU020 | Aibou.Maintainability | Warning | Unjustified suppressions
+AIBOU050 | Aibou.Maintainability | Warning | Nested conditional expressions
+AIBOU051 | Aibou.Maintainability | Warning | Side effects in conditional expressions
+AIBOU052 | Aibou.Maintainability | Warning | Assignments in conditions except conventional while-read idioms
+AIBOU053 | Aibou.Maintainability | Warning | Complex effectful expression bodies
+AIBOU054 | Aibou.Maintainability | Warning | Positional Boolean literals in method calls
+AIBOU055 | Aibou.Maintainability | Warning | Positional Boolean literals in constructor calls
+AIBOU056 | Aibou.Maintainability | Warning | Positional Boolean literals in delegate calls
+AIBOU057 | Aibou.Maintainability | Warning | Positional Boolean literals in constructor initializers
+AIBOU058 | Aibou.Maintainability | Warning | Positional Boolean literals in attributes
+AIBOU059 | Aibou.Maintainability | Warning | Method calls with three or more positional Boolean literals

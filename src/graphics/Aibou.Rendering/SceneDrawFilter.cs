@@ -19,7 +19,7 @@ public readonly record struct SceneDrawFilter(
 {
     /// <summary>Initializes a new <see cref="SceneDrawFilter"/> targeting opaque forward draws for view 0.</summary>
     public SceneDrawFilter()
-        : this(1u, false, false, false, false, false)
+        : this(1u, ShadowOnly: false, DepthPrePass: false, HairShadowOnly: false, ExcludeHairDepth: false, HairOnly: false)
     {
     }
 
