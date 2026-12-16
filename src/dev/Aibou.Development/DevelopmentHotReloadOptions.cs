@@ -42,12 +42,20 @@ public sealed class DevelopmentHotReloadOptions
     public void Validate()
     {
         if (DebounceWindow <= TimeSpan.Zero)
+        {
             throw new ArgumentOutOfRangeException(nameof(DebounceWindow), "The debounce window must be positive.");
+        }
+
         if (RemoteReconnectDelay <= TimeSpan.Zero)
+        {
             throw new ArgumentOutOfRangeException(nameof(RemoteReconnectDelay), "The reconnect delay must be positive.");
+        }
+
         if (RemoteEndpoint is not null &&
             (!RemoteEndpoint.IsAbsoluteUri ||
              (RemoteEndpoint.Scheme != Uri.UriSchemeWs && RemoteEndpoint.Scheme != Uri.UriSchemeWss)))
+        {
             throw new ArgumentException("RemoteEndpoint must be an absolute ws:// or wss:// URI.", nameof(RemoteEndpoint));
+        }
     }
 }

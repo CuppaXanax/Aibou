@@ -115,8 +115,15 @@ public sealed class SignalBus
                 for (int c = 0; c < _connections.Count; c++)
                 {
                     var conn = _connections[c];
-                    if (conn.Source != s.Source || conn.Output != s.Id) continue;
-                    if (!world.IsAlive(conn.Target)) continue;
+                    if (conn.Source != s.Source || conn.Output != s.Id)
+                    {
+                        continue;
+                    }
+
+                    if (!world.IsAlive(conn.Target))
+                    {
+                        continue;
+                    }
 
                     var routed = new Signal(s.Source, conn.Target, conn.Input, s.Value);
                     if (conn.DelaySeconds > 0f)

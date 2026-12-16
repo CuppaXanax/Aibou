@@ -59,14 +59,20 @@ public sealed class CoreMathAndSimdTests
         float velF = 0f;
         float posF = 0f;
         for (int i = 0; i < 120; i++)
+        {
             posF = Mathf.SmoothDamp(posF, 10f, ref velF, 0.2f, float.PositiveInfinity, 1f / 60f);
+        }
+
         Assert.InRange(posF, 9.9f, 10.001f);
         Assert.Equal(posF, Mathf.SmoothDamp(posF, 100f, ref velF, 0.2f, 10f, 0f));
 
         double velD = 0.0;
         double posD = 0.0;
         for (int i = 0; i < 120; i++)
+        {
             posD = Mathf.SmoothDamp(posD, 10.0, ref velD, 0.2, double.PositiveInfinity, 1.0 / 60.0);
+        }
+
         Assert.InRange(posD, 9.9, 10.001);
     }
 
@@ -87,7 +93,10 @@ public sealed class CoreMathAndSimdTests
         Vector3 vel3 = Vector3.Zero;
         Vector3 damped3 = Vector3.Zero;
         for (int i = 0; i < 120; i++)
+        {
             damped3 = damped3.SmoothDamp(new Vector3(5f, -3f, 2f), ref vel3, 0.15f, float.PositiveInfinity, 1f / 60f);
+        }
+
         Assert.True(damped3.NearlyEquals(new Vector3(5f, -3f, 2f), 0.05f));
 
         Assert.True(new Vector3(3f, 4f, 5f).Project(Vector3.UnitY).NearlyEquals(new Vector3(0f, 4f, 0f)));
@@ -147,7 +156,10 @@ public sealed class CoreMathAndSimdTests
         Vector2 vel2 = Vector2.Zero;
         Vector2 damped2 = Vector2.Zero;
         for (int i = 0; i < 120; i++)
+        {
             damped2 = damped2.SmoothDamp(new Vector2(4f, -6f), ref vel2, 0.15f, float.PositiveInfinity, 1f / 60f);
+        }
+
         Assert.True(damped2.NearlyEquals(new Vector2(4f, -6f), 0.05f));
     }
 
@@ -399,14 +411,23 @@ public sealed class CoreMathAndSimdTests
                 posRef[i] = p;
                 velAos[i] = v;
                 bAos[i] = b;
-                px[i] = p.X; py[i] = p.Y; pz[i] = p.Z;
-                vx[i] = v.X; vy[i] = v.Y; vz[i] = v.Z;
-                bx[i] = b.X; by[i] = b.Y; bz[i] = b.Z;
+                px[i] = p.X;
+                py[i] = p.Y;
+                pz[i] = p.Z;
+                vx[i] = v.X;
+                vy[i] = v.Y;
+                vz[i] = v.Z;
+                bx[i] = b.X;
+                by[i] = b.Y;
+                bz[i] = b.Z;
 
                 Quaternion q1 = Quaternion.CreateFromAxisAngle(Vector3.UnitY, (float)(rng.NextDouble() * MathF.Tau));
                 Quaternion q2 = Quaternion.CreateFromAxisAngle(Vector3.UnitX, (float)(rng.NextDouble() * MathF.Tau));
                 if (i % 2 == 0)
+                {
                     q2 = -q2; // Force opposite hemisphere shortest-path flip
+                }
+
                 qa[i] = q1;
                 qb[i] = q2;
 
@@ -449,7 +470,9 @@ public sealed class CoreMathAndSimdTests
             SimdMath.NormalizeSafe(posRef, dstAos);
             for (int i = 0; i < n; i++)
             {
-                px[i] = posRef[i].X; py[i] = posRef[i].Y; pz[i] = posRef[i].Z;
+                px[i] = posRef[i].X;
+                py[i] = posRef[i].Y;
+                pz[i] = posRef[i].Z;
             }
             SimdMath.NormalizeSafeSoA(px, py, pz, dx, dy, dz);
             for (int i = 0; i < n; i++)
@@ -561,8 +584,12 @@ public sealed class CoreMathAndSimdTests
         {
             pos[i] = new Vector3(i * 0.1f, i * 0.2f, i * 0.3f);
             vel[i] = new Vector3(1f, -0.5f, 0.25f);
-            px[i] = pos[i].X; py[i] = pos[i].Y; pz[i] = pos[i].Z;
-            vx[i] = vel[i].X; vy[i] = vel[i].Y; vz[i] = vel[i].Z;
+            px[i] = pos[i].X;
+            py[i] = pos[i].Y;
+            pz[i] = pos[i].Z;
+            vx[i] = vel[i].X;
+            vy[i] = vel[i].Y;
+            vz[i] = vel[i].Z;
             qa[i] = Quaternion.Identity;
             qb[i] = Quaternion.CreateFromAxisAngle(Vector3.UnitY, 0.5f);
         }

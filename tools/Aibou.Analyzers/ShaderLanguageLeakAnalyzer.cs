@@ -178,9 +178,17 @@ public sealed class ShaderLanguageLeakAnalyzer : DiagnosticAnalyzer
 
     private static bool IsStartBoundary(string text, int index)
     {
-        if (index == 0) return true;
+        if (index == 0)
+        {
+            return true;
+        }
+
         char prev = text[index - 1];
-        if (!char.IsLetterOrDigit(prev)) return true;
+        if (!char.IsLetterOrDigit(prev))
+        {
+            return true;
+        }
+
         char curr = text[index];
         return (char.IsLower(prev) && char.IsUpper(curr))
             || (char.IsDigit(prev) && char.IsLetter(curr));
@@ -188,12 +196,28 @@ public sealed class ShaderLanguageLeakAnalyzer : DiagnosticAnalyzer
 
     private static bool IsEndBoundary(string text, int end)
     {
-        if (end >= text.Length) return true;
+        if (end >= text.Length)
+        {
+            return true;
+        }
+
         char next = text[end];
-        if (!char.IsLetterOrDigit(next)) return true;
+        if (!char.IsLetterOrDigit(next))
+        {
+            return true;
+        }
+
         char prev = text[end - 1];
-        if (char.IsUpper(next) && (char.IsLower(prev) || char.IsDigit(prev))) return true;
-        if (char.IsUpper(next) && end + 1 < text.Length && char.IsLower(text[end + 1])) return true;
+        if (char.IsUpper(next) && (char.IsLower(prev) || char.IsDigit(prev)))
+        {
+            return true;
+        }
+
+        if (char.IsUpper(next) && end + 1 < text.Length && char.IsLower(text[end + 1]))
+        {
+            return true;
+        }
+
         return char.IsDigit(next) && char.IsLetter(prev);
     }
 }

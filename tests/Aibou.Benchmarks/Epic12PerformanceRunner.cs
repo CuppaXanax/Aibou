@@ -100,7 +100,10 @@ internal static class Epic12PerformanceRunner
             string fullPath = Path.GetFullPath(reportPath);
             string? directory = Path.GetDirectoryName(fullPath);
             if (!string.IsNullOrEmpty(directory))
+            {
                 Directory.CreateDirectory(directory);
+            }
+
             File.WriteAllText(fullPath, JsonSerializer.Serialize(new
             {
                 Runtime = Environment.Version.ToString(),
@@ -130,7 +133,12 @@ internal static class Epic12PerformanceRunner
             .UseD3D12Rhi(ConfigureRhi)
             .AddContentSystem()
             .AddContentProvider(_ => provider)
-            .AddRenderGraph(o => { o.Width = Width; o.Height = Height; o.ClearColor = Color4.Black; })
+            .AddRenderGraph(o =>
+            {
+                o.Width = Width;
+                o.Height = Height;
+                o.ClearColor = Color4.Black;
+            })
             .AddSpriteBatch(SpriteCount)
             .AddWorld2D(maxEntities: SpriteCount + 4)
             .AddWorldRendering()
@@ -150,13 +158,17 @@ internal static class Epic12PerformanceRunner
             {
                 AssetHandle<AibouTexture> warm = content.LoadTextureAsync(textureUri).GetAwaiter().GetResult();
                 if (warm != texture)
+                {
                     throw new InvalidOperationException("Warm texture load did not return the cached handle.");
+                }
             });
         telemetry.MeasureStage("sprites.content-reload", telemetry.Samples, 0, () =>
         {
             if (!content.ReloadFromBytesAsync(textureUri, imageBytes).GetAwaiter().GetResult() ||
                 content.CommitReloads() <= 0)
+            {
                 throw new InvalidOperationException("Sprite texture reload did not commit.");
+            }
         });
 
         SpriteTexture spriteTexture = renderer.GetOrUploadTexture(texture);
@@ -174,7 +186,9 @@ internal static class Epic12PerformanceRunner
         {
             host.Tick(1.0 / 60.0);
             if (batch.SpritesDrawnLastFrame != SpriteCount)
+            {
                 throw new InvalidOperationException($"Sprite path drew {batch.SpritesDrawnLastFrame} of {SpriteCount} sprites.");
+            }
         });
     }
 
@@ -192,9 +206,17 @@ internal static class Epic12PerformanceRunner
             .AddContentSystem()
             .AddContentProvider(_ => provider);
         if (vrm)
+        {
             builder.AddAnimationSystem();
+        }
+
         using IAibouHost host = builder
-            .AddStandard3DRenderer(o => { o.Width = Width; o.Height = Height; o.EnableTemporalJitter = false; })
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = Width;
+                o.Height = Height;
+                o.EnableTemporalJitter = false;
+            })
             .AddWorld(maxEntities: vrm ? 1024 : StaticInstanceCount + 8)
             .AddWorldRendering()
             .Build();
@@ -208,20 +230,26 @@ internal static class Epic12PerformanceRunner
         telemetry.MeasureStage($"{(vrm ? "vrm" : "static3d")}.content-cold-import", 1, 0,
             () => modelHandle = content.LoadModelAsync(uri).GetAwaiter().GetResult());
         if (!content.TryGetModel(modelHandle, out AibouModel? imported) || imported is null || imported.Meshes.Length == 0)
+        {
             throw new InvalidOperationException($"The {(vrm ? "VRM" : "static GLB")} importer returned no mesh.");
+        }
 
         telemetry.MeasureStage($"{(vrm ? "vrm" : "static3d")}.content-warm-cache-hit", telemetry.Samples, telemetry.Warmup,
             () =>
             {
                 AssetHandle<AibouModel> warm = content.LoadModelAsync(uri).GetAwaiter().GetResult();
                 if (warm != modelHandle)
+                {
                     throw new InvalidOperationException("Warm model load did not return the cached handle.");
+                }
             });
         telemetry.MeasureStage($"{(vrm ? "vrm" : "static3d")}.content-reload-commit", telemetry.Samples, 0, () =>
         {
             if (!content.ReloadFromBytesAsync(uri, assetBytes).GetAwaiter().GetResult() ||
                 content.CommitReloads() <= 0)
+            {
                 throw new InvalidOperationException("Model reload did not commit.");
+            }
         });
 
         Entity camera = world.Spawn("PerfCamera");
@@ -236,7 +264,10 @@ internal static class Epic12PerformanceRunner
                 ? new Vector3((i - (AvatarCount - 1) / 2f) * 1.6f, 0, 0)
                 : new Vector3((i % 16) * 1.5f - 11.25f, (i / 16) * 1.5f - 5.25f, 0);
             if (vrm && !world.BindModelAnimation(instance, modelHandle))
+            {
                 throw new InvalidOperationException("Synthetic VRM did not bind its skeleton to the animation system.");
+            }
+
             instance.Set(RenderModelData.Create(modelHandle, lodBias: 0));
         }
 
@@ -261,7 +292,12 @@ internal static class Epic12PerformanceRunner
             .AddContentSystem()
             .AddContentProvider(_ => provider)
             .AddAnimationSystem()
-            .AddStandard3DRenderer(o => { o.Width = Width; o.Height = Height; o.EnableTemporalJitter = false; })
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = Width;
+                o.Height = Height;
+                o.EnableTemporalJitter = false;
+            })
             .AddWorld(maxEntities: 16_384)
             .AddWorldRendering()
             .Build();
@@ -281,7 +317,10 @@ internal static class Epic12PerformanceRunner
             Entity avatar = world.Spawn($"GameAvatar-{i}");
             avatar.Position = new Vector3((i - (AvatarCount - 1) / 2f) * 1.6f, 0, 0);
             if (!world.BindModelAnimation(avatar, avatarHandle))
+            {
                 throw new InvalidOperationException("Representative game profile could not bind the synthetic avatar skeleton.");
+            }
+
             avatar.Set(RenderModelData.Create(avatarHandle, lodBias: 0));
         }
 
@@ -329,13 +368,17 @@ internal static class Epic12PerformanceRunner
         telemetry.MeasureStage($"{prefix}.content-warm-cache-hit", telemetry.Samples, telemetry.Warmup, () =>
         {
             if (content.LoadModelAsync(uri).GetAwaiter().GetResult() != handle)
+            {
                 throw new InvalidOperationException($"Warm load did not return the cached {prefix} handle.");
+            }
         });
         telemetry.MeasureStage($"{prefix}.content-reload-commit", telemetry.Samples, 0, () =>
         {
             if (!content.ReloadFromBytesAsync(uri, bytes).GetAwaiter().GetResult() ||
                 content.CommitReloads() <= 0)
+            {
                 throw new InvalidOperationException($"Reload did not commit for {prefix}.");
+            }
         });
     }
 
@@ -355,7 +398,9 @@ internal static class Epic12PerformanceRunner
             var entities = velocities.Entities;
             var positions = world.Transforms.Positions;
             for (int i = 0; i < values.Length; i++)
+            {
                 positions[entities[i].SlotIndex] += values[i].Linear * deltaTime;
+            }
         }
     }
 
@@ -364,7 +409,9 @@ internal static class Epic12PerformanceRunner
         options.InitialWidth = Width;
         options.InitialHeight = Height;
         if (Environment.GetEnvironmentVariable("AIBOU_PERF_WARP") == "1")
+        {
             options.AdapterPreference = RhiAdapterPreference.Software;
+        }
     }
 
     private static void CountWorkerRange(int start, int end, int workerIndex)
@@ -379,6 +426,7 @@ internal static class Epic12PerformanceRunner
         const int height = 8;
         byte[] scanlines = new byte[height * (1 + width * 4)];
         for (int y = 0; y < height; y++)
+        {
             for (int x = 0; x < width; x++)
             {
                 int offset = y * (1 + width * 4) + 1 + x * 4;
@@ -387,10 +435,13 @@ internal static class Epic12PerformanceRunner
                 scanlines[offset + 2] = 120;
                 scanlines[offset + 3] = 255;
             }
+        }
 
         using var compressed = new MemoryStream();
         using (var zlib = new ZLibStream(compressed, CompressionLevel.Fastest, leaveOpen: true))
+        {
             zlib.Write(scanlines);
+        }
 
         using var png = new MemoryStream();
         png.Write([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -416,9 +467,15 @@ internal static class Epic12PerformanceRunner
 
         uint crc = uint.MaxValue;
         foreach (byte value in typeBytes)
+        {
             crc = UpdateCrc(crc, value);
+        }
+
         foreach (byte value in data)
+        {
             crc = UpdateCrc(crc, value);
+        }
+
         Span<byte> checksum = stackalloc byte[4];
         BinaryPrimitives.WriteUInt32BigEndian(checksum, ~crc);
         output.Write(checksum);
@@ -428,7 +485,10 @@ internal static class Epic12PerformanceRunner
     {
         crc ^= value;
         for (int bit = 0; bit < 8; bit++)
+        {
             crc = (crc & 1) != 0 ? 0xEDB88320u ^ (crc >> 1) : crc >> 1;
+        }
+
         return crc;
     }
 
@@ -450,9 +510,15 @@ internal static class Epic12PerformanceRunner
     {
         int index = Array.IndexOf(args, name);
         if (index < 0)
+        {
             return fallback;
+        }
+
         if (index + 1 >= args.Length || !int.TryParse(args[index + 1], out int value) || value <= 0)
+        {
             throw new ArgumentException($"{name} requires a positive integer.");
+        }
+
         return value;
     }
 
@@ -460,9 +526,15 @@ internal static class Epic12PerformanceRunner
     {
         int index = Array.IndexOf(args, name);
         if (index < 0)
+        {
             return null;
+        }
+
         if (index + 1 >= args.Length || string.IsNullOrWhiteSpace(args[index + 1]))
+        {
             throw new ArgumentException($"{name} requires a file path.");
+        }
+
         return args[index + 1];
     }
 
@@ -470,15 +542,24 @@ internal static class Epic12PerformanceRunner
     {
         int index = Array.IndexOf(args, "--only");
         if (index < 0)
+        {
             return ProfileNames;
+        }
+
         if (index + 1 >= args.Length)
+        {
             throw new ArgumentException("--only requires a comma-separated profile list.");
+        }
+
         string[] selected = args[index + 1].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(static profile => profile.ToLowerInvariant())
             .Distinct(StringComparer.Ordinal)
             .ToArray();
         if (selected.Length == 0 || selected.Any(profile => !ProfileNames.Contains(profile, StringComparer.Ordinal)))
+        {
             throw new ArgumentException($"--only must list one or more of: {string.Join(", ", ProfileNames)}.");
+        }
+
         return selected;
     }
 
@@ -521,7 +602,10 @@ internal static class Epic12PerformanceRunner
         public void MeasureStage(string name, int sampleCount, int warmupCount, Action operation)
         {
             for (int i = 0; i < warmupCount; i++)
+            {
                 operation();
+            }
+
             ResourceSample before = Capture(process);
             var elapsed = new double[sampleCount];
             long threadBytes = 0;
@@ -559,7 +643,9 @@ internal static class Epic12PerformanceRunner
             GC.Collect();
 
             for (int iteration = 1; iteration <= iterations; iteration++)
+            {
                 RunWorkerDisposalCycle(process, iteration, record: true);
+            }
         }
 
         private void RunWorkerDisposalCycle(Process process, int iteration, bool record)
@@ -606,11 +692,15 @@ internal static class Epic12PerformanceRunner
                     steadyWorkerThreadBytes = scheduler.LastDispatchWorkerAllocatedBytes;
                     ranges = 0;
                     for (int i = 0; i < s_workerRangeCounts.Length; i++)
+                    {
                         ranges += Interlocked.Read(ref s_workerRangeCounts[i]);
+                    }
                 }
 
                 if (tracker.GetStats(MemoryDomain.UnmanagedArena).CurrentBytes != 0)
+                {
                     throw new InvalidOperationException("The native arena remained tracked after disposal.");
+                }
             }
 
             stopwatch.Stop();
@@ -622,13 +712,18 @@ internal static class Epic12PerformanceRunner
 
             long expectedRanges = (WorkerDispatchItems + 15) / 16;
             if (ranges != expectedRanges)
+            {
                 throw new InvalidOperationException($"Worker dispatch completed {ranges} of {expectedRanges} ranges.");
+            }
 
             if (record)
             {
                 MemoryDomainStats arenaStats = tracker.GetStats(MemoryDomain.UnmanagedArena);
                 if (arenaStats.PeakBytes != 64 * 1024)
+                {
                     throw new InvalidOperationException($"Expected an exact 65,536-byte native arena peak, got {arenaStats.PeakBytes} bytes.");
+                }
+
                 WorkerDisposalCycles.Add(new WorkerDisposalMeasurement(
                     iteration,
                     stopwatch.Elapsed.TotalMilliseconds,

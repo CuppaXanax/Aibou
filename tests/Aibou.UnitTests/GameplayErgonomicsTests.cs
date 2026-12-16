@@ -46,8 +46,14 @@ public sealed class GameplayErgonomicsTests
 
         public void Execute(EntityWorld world, float deltaTime)
         {
-            if (UseDeferred) world.RequestReset();
-            else world.Reset();
+            if (UseDeferred)
+            {
+                world.RequestReset();
+            }
+            else
+            {
+                world.Reset();
+            }
         }
     }
 
@@ -74,7 +80,11 @@ public sealed class GameplayErgonomicsTests
     private static IAibouHost CreateInitializedHost(SimulationClock? clock = null)
     {
         var builder = new AibouHostBuilder();
-        if (clock is not null) builder.AddSingleton(clock);
+        if (clock is not null)
+        {
+            builder.AddSingleton(clock);
+        }
+
         builder.AddSubsystem(_ => new EntityWorld());
         IAibouHost host = builder.Build();
         host.Start();

@@ -57,7 +57,10 @@ public sealed class PhysicsTowerShowcaseScene : IShowcaseScene
     public void Update(ShowcaseContext ctx, float dt)
     {
         var physics = ctx.Physics;
-        if (physics is null) return;
+        if (physics is null)
+        {
+            return;
+        }
 
         if (!ctx.Paused)
         {
@@ -86,7 +89,10 @@ public sealed class PhysicsTowerShowcaseScene : IShowcaseScene
     public void TriggerPrimaryAction(ShowcaseContext ctx)
     {
         var physics = ctx.Physics;
-        if (physics is null || _bodies.Count >= MaxBodies) return;
+        if (physics is null || _bodies.Count >= MaxBodies)
+        {
+            return;
+        }
 
         float angle = (_shotIndex++ % 5 - 2) * 0.14f;
         var startPos = new Vector3(MathF.Sin(angle) * 16f, 5.2f, MathF.Cos(angle) * 16f);
@@ -108,7 +114,10 @@ public sealed class PhysicsTowerShowcaseScene : IShowcaseScene
         for (int i = 0; i < _bodies.Count; i++)
         {
             if (physics is not null)
+            {
                 physics.DestroyBody(_bodies[i].Body);
+            }
+
             scene.RemoveInstance(_bodies[i].RenderId);
         }
         _bodies.Clear();
@@ -118,7 +127,10 @@ public sealed class PhysicsTowerShowcaseScene : IShowcaseScene
     {
         var physics = ctx.Physics;
         var scene = ctx.Renderer.Scene;
-        if (physics is null) return;
+        if (physics is null)
+        {
+            return;
+        }
 
         var floorBody = physics.CreateBody(RigidBody3DDesc.StaticBox(new Vector3(0f, -0.5f, 0f), new Vector3(18f, 0.5f, 18f)));
         var floorScale = new Vector3(36f, 1f, 36f);
@@ -144,7 +156,11 @@ public sealed class PhysicsTowerShowcaseScene : IShowcaseScene
 
     private void EnsureAssets(ContentManager content)
     {
-        if (_assetsInitialized) return;
+        if (_assetsInitialized)
+        {
+            return;
+        }
+
         _assetsInitialized = true;
 
         _crateMesh = content.RegisterMesh(ShowcaseMeshFactory.CreateBoxMesh("Showcase_PhysicsCrate", 1f, 1f, 1f));

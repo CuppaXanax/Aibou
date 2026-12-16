@@ -118,10 +118,14 @@ public sealed class RigHierarchy
     {
         ArgumentNullException.ThrowIfNull(descriptor);
         if (string.IsNullOrWhiteSpace(descriptor.Name))
+        {
             throw new ArgumentException("Control name must not be empty.", nameof(descriptor));
+        }
 
         if (_controlNameToIndex.TryGetValue(descriptor.Name, out int existingIndex))
+        {
             return existingIndex;
+        }
 
         int index = _controlCount;
         if (index == _controlDescriptors.Length)
@@ -152,10 +156,14 @@ public sealed class RigHierarchy
     public int AddNull(string name, Transform initialLocalTransform, RigElementKey parentKey = default)
     {
         if (string.IsNullOrWhiteSpace(name))
+        {
             throw new ArgumentException("Null element name must not be empty.", nameof(name));
+        }
 
         if (_nullNameToIndex.TryGetValue(name, out int existingIndex))
+        {
             return existingIndex;
+        }
 
         int index = _nullCount;
         if (index == _nullNames.Length)
@@ -184,10 +192,14 @@ public sealed class RigHierarchy
     public int AddCurve(string name, float initialValue = 0f)
     {
         if (string.IsNullOrWhiteSpace(name))
+        {
             throw new ArgumentException("Curve name must not be empty.", nameof(name));
+        }
 
         if (_curveNameToIndex.TryGetValue(name, out int existingIndex))
+        {
             return existingIndex;
+        }
 
         int index = _curveCount;
         if (index == _curveNames.Length)
@@ -277,7 +289,9 @@ public sealed class RigHierarchy
     public void SetBoneLocalTransform(int boneIndex, Transform localTransform)
     {
         if ((uint)boneIndex >= (uint)_boneLocal.Length)
+        {
             return;
+        }
 
         _boneLocal[boneIndex] = new Transform(
             localTransform.Position,
@@ -301,7 +315,9 @@ public sealed class RigHierarchy
     public void SetBoneGlobalTransform(int boneIndex, Transform globalTransform)
     {
         if ((uint)boneIndex >= (uint)_boneLocal.Length)
+        {
             return;
+        }
 
         Transform normalizedGlobal = new(
             globalTransform.Position,
@@ -327,7 +343,9 @@ public sealed class RigHierarchy
     public RigControlDescriptor GetControlDescriptor(int controlIndex)
     {
         if ((uint)controlIndex >= (uint)_controlCount)
+        {
             throw new ArgumentOutOfRangeException(nameof(controlIndex));
+        }
 
         return _controlDescriptors[controlIndex];
     }
@@ -338,7 +356,9 @@ public sealed class RigHierarchy
     public Transform GetLocalTransform(RigElementKey key)
     {
         if (!TryFindIndex(key, out int index))
+        {
             return Transform.Identity;
+        }
 
         return key.Kind switch
         {
@@ -355,7 +375,9 @@ public sealed class RigHierarchy
     public void SetLocalTransform(RigElementKey key, Transform localTransform)
     {
         if (!TryFindIndex(key, out int index))
+        {
             return;
+        }
 
         switch (key.Kind)
         {
@@ -387,7 +409,9 @@ public sealed class RigHierarchy
     public void SetGlobalTransform(RigElementKey key, Transform globalTransform)
     {
         if (!TryFindIndex(key, out int index))
+        {
             return;
+        }
 
         switch (key.Kind)
         {
@@ -396,27 +420,27 @@ public sealed class RigHierarchy
                 break;
 
             case RigElementKind.Control:
-            {
-                RigElementKey parentKey = _controlParents[index];
-                Transform local = parentKey.IsValid
-                    ? RigTransformMath.InverseCompose(GetGlobalTransformInternal(parentKey, 0), globalTransform)
-                    : globalTransform;
-                _controlLocal[index] = ClampControlTransform(_controlDescriptors[index], local);
-                break;
-            }
+                {
+                    RigElementKey parentKey = _controlParents[index];
+                    Transform local = parentKey.IsValid
+                        ? RigTransformMath.InverseCompose(GetGlobalTransformInternal(parentKey, 0), globalTransform)
+                        : globalTransform;
+                    _controlLocal[index] = ClampControlTransform(_controlDescriptors[index], local);
+                    break;
+                }
 
             case RigElementKind.Null:
-            {
-                RigElementKey parentKey = _nullParents[index];
-                Transform local = parentKey.IsValid
-                    ? RigTransformMath.InverseCompose(GetGlobalTransformInternal(parentKey, 0), globalTransform)
-                    : globalTransform;
-                _nullLocal[index] = new Transform(
-                    local.Position,
-                    RigTransformMath.NormalizeOrIdentity(local.Rotation),
-                    local.Scale);
-                break;
-            }
+                {
+                    RigElementKey parentKey = _nullParents[index];
+                    Transform local = parentKey.IsValid
+                        ? RigTransformMath.InverseCompose(GetGlobalTransformInternal(parentKey, 0), globalTransform)
+                        : globalTransform;
+                    _nullLocal[index] = new Transform(
+                        local.Position,
+                        RigTransformMath.NormalizeOrIdentity(local.Rotation),
+                        local.Scale);
+                    break;
+                }
         }
     }
 
@@ -434,7 +458,9 @@ public sealed class RigHierarchy
     public void SetControlFloat(string controlName, float value)
     {
         if (string.IsNullOrEmpty(controlName) || !_controlNameToIndex.TryGetValue(controlName, out int index))
+        {
             return;
+        }
 
         RigControlDescriptor desc = _controlDescriptors[index];
         _controlFloats[index] = RigTransformMath.ClampFinite(value, desc.MinFloat, desc.MaxFloat);
@@ -452,7 +478,9 @@ public sealed class RigHierarchy
     public void SetControlBool(string controlName, bool value)
     {
         if (string.IsNullOrEmpty(controlName) || !_controlNameToIndex.TryGetValue(controlName, out int index))
+        {
             return;
+        }
 
         _controlBools[index] = value;
     }
@@ -496,7 +524,9 @@ public sealed class RigHierarchy
     public void SetCurve(string curveName, float value)
     {
         if (string.IsNullOrEmpty(curveName) || !_curveNameToIndex.TryGetValue(curveName, out int index))
+        {
             return;
+        }
 
         _curveValues[index] = float.IsFinite(value) ? value : 0f;
     }
@@ -557,7 +587,9 @@ public sealed class RigHierarchy
     private Transform GetGlobalTransformInternal(RigElementKey key, int depth)
     {
         if (depth > 32 || !TryFindIndex(key, out int index))
+        {
             return Transform.Identity;
+        }
 
         switch (key.Kind)
         {
@@ -565,20 +597,20 @@ public sealed class RigHierarchy
                 return _boneGlobal[index];
 
             case RigElementKind.Control:
-            {
-                RigElementKey parentKey = _controlParents[index];
-                return parentKey.IsValid
-                    ? RigTransformMath.Compose(GetGlobalTransformInternal(parentKey, depth + 1), _controlLocal[index])
-                    : _controlLocal[index];
-            }
+                {
+                    RigElementKey parentKey = _controlParents[index];
+                    return parentKey.IsValid
+                        ? RigTransformMath.Compose(GetGlobalTransformInternal(parentKey, depth + 1), _controlLocal[index])
+                        : _controlLocal[index];
+                }
 
             case RigElementKind.Null:
-            {
-                RigElementKey parentKey = _nullParents[index];
-                return parentKey.IsValid
-                    ? RigTransformMath.Compose(GetGlobalTransformInternal(parentKey, depth + 1), _nullLocal[index])
-                    : _nullLocal[index];
-            }
+                {
+                    RigElementKey parentKey = _nullParents[index];
+                    return parentKey.IsValid
+                        ? RigTransformMath.Compose(GetGlobalTransformInternal(parentKey, depth + 1), _nullLocal[index])
+                        : _nullLocal[index];
+                }
 
             default:
                 return Transform.Identity;
@@ -614,7 +646,9 @@ public sealed class RigHierarchy
             for (int i = 0; i < count; i++)
             {
                 if (placed[i])
+                {
                     continue;
+                }
 
                 int parent = _boneParents[i];
                 if (parent < 0 || parent >= count || placed[parent])

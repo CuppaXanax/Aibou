@@ -36,7 +36,11 @@ public sealed class DrawingGlyphCache : IDisposable
         GlyphKey key = CreateKey(fontFace, glyphId, fontSize);
         if (TryGetEntry(key, out CacheEntry? entry))
         {
-            if (entry.HasOutline) return entry.Outline;
+            if (entry.HasOutline)
+            {
+                return entry.Outline;
+            }
+
             entry.Outline = create(QuantizedSize(key));
             entry.HasOutline = true;
             return entry.Outline;
@@ -55,7 +59,11 @@ public sealed class DrawingGlyphCache : IDisposable
         GlyphKey key = CreateKey(fontFace, glyphId, fontSize);
         if (TryGetEntry(key, out CacheEntry? entry))
         {
-            if (entry.HasMesh) return entry.Mesh;
+            if (entry.HasMesh)
+            {
+                return entry.Mesh;
+            }
+
             entry.Mesh = create();
             entry.HasMesh = true;
             return entry.Mesh;
@@ -166,7 +174,11 @@ public sealed class DrawingGlyphCache : IDisposable
         CacheEntry entry = new(key, outline, coverage, hasOutline, mesh, hasMesh);
         LinkedListNode<CacheEntry> node = _lru.AddFirst(entry);
         _entries.Add(key, node);
-        if (_entries.Count <= MaxEntries) return;
+        if (_entries.Count <= MaxEntries)
+        {
+            return;
+        }
+
         LinkedListNode<CacheEntry> last = _lru.Last!;
         _lru.RemoveLast();
         _entries.Remove(last.Value.Key);
@@ -174,7 +186,11 @@ public sealed class DrawingGlyphCache : IDisposable
 
     private static GlyphKey CreateKey(IDrawingFontFace face, uint glyphId, float fontSize)
     {
-        if (!float.IsFinite(fontSize) || fontSize <= 0) throw new ArgumentOutOfRangeException(nameof(fontSize));
+        if (!float.IsFinite(fontSize) || fontSize <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(fontSize));
+        }
+
         int faceId = FaceIdentities.GetValue(face, static _ => new FaceIdentity(Interlocked.Increment(ref _nextFaceId))).Id;
         int quantized = Math.Max(1, checked((int)MathF.Round(fontSize * 64)));
         return new GlyphKey(faceId, glyphId, quantized);

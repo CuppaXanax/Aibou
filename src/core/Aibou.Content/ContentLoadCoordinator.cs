@@ -34,7 +34,11 @@ internal sealed class ContentLoadCoordinator
             cancellationToken.ThrowIfCancellationRequested();
             var candidate = new Lazy<Task<AssetHandle<T>>>(LoadOnceAsync);
             var flight = flights.GetOrAdd(uri, candidate);
-            if (!ReferenceEquals(flight, candidate)) shared();
+            if (!ReferenceEquals(flight, candidate))
+            {
+                shared();
+            }
+
             return await flight.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

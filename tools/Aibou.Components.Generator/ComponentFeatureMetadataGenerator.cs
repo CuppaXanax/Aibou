@@ -113,16 +113,22 @@ public sealed class ComponentFeatureMetadataGenerator : IIncrementalGenerator
                 if (attributeName == MaterialBindingAttribute)
                 {
                     if (TryTranslateMemberBinding(type, member, attribute, "material binding", out MemberBinding material, context))
+                    {
                         materials.Add(material);
+                    }
                 }
                 else if (attributeName == ConfigurationBindingAttribute)
                 {
                     if (TryTranslateMemberBinding(type, member, attribute, "configuration binding", out MemberBinding configuration, context))
                     {
                         if (!TryGetConfigurationParser(configuration.MemberTypeName, out string parser))
+                        {
                             Report(context, attribute, member.Name, "configuration binding", $"type '{configuration.MemberTypeName}' has no generated parser");
+                        }
                         else
+                        {
                             configurations.Add(configuration with { Parser = parser });
+                        }
                     }
                 }
                 else if (attributeName == AssetReferenceAttribute)
@@ -149,7 +155,9 @@ public sealed class ComponentFeatureMetadataGenerator : IIncrementalGenerator
                     }
 
                     if (TryTranslateCommand(type, method, attribute, out Command command, context))
+                    {
                         commands.Add(command);
+                    }
                 }
             }
         }
@@ -306,14 +314,26 @@ public sealed class ComponentFeatureMetadataGenerator : IIncrementalGenerator
     private static bool HasTypeParameters(INamedTypeSymbol type)
     {
         for (INamedTypeSymbol? current = type; current is not null; current = current.ContainingType)
-            if (current.TypeParameters.Length != 0) return true;
+        {
+            if (current.TypeParameters.Length != 0)
+            {
+                return true;
+            }
+        }
+
         return false;
     }
 
     private static bool HasUsableAccessibility(INamedTypeSymbol type)
     {
         for (INamedTypeSymbol? current = type; current is not null; current = current.ContainingType)
-            if (current.DeclaredAccessibility is not (Accessibility.Public or Accessibility.Internal)) return false;
+        {
+            if (current.DeclaredAccessibility is not (Accessibility.Public or Accessibility.Internal))
+            {
+                return false;
+            }
+        }
+
         return true;
     }
 
@@ -333,7 +353,9 @@ public sealed class ComponentFeatureMetadataGenerator : IIncrementalGenerator
             .Where(static group => group.Count() > 1))
         {
             foreach ((string _, Location? location) in group.Skip(1))
+            {
                 context.ReportDiagnostic(Diagnostic.Create(DuplicateFeatureName, location, feature, group.Key));
+            }
         }
     }
 
@@ -380,7 +402,10 @@ public sealed class ComponentFeatureMetadataGenerator : IIncrementalGenerator
         sb.AppendLine("    public static global::System.ReadOnlyMemory<global::Aibou.ComponentModel.SystemDependencyMetadata> SystemDependencies { get; } = new global::Aibou.ComponentModel.SystemDependencyMetadata[]");
         sb.AppendLine("    {");
         foreach (Dependency entry in entries)
+        {
             sb.Append("        new(").Append(Literal(entry.SystemTypeName)).Append(", ").Append(Literal(entry.DependencyTypeName)).Append(", ").Append(entry.Before ? "true" : "false").AppendLine("),");
+        }
+
         sb.AppendLine("    };");
     }
 
@@ -425,7 +450,11 @@ public sealed class ComponentFeatureMetadataGenerator : IIncrementalGenerator
                 .Append(", static arguments => ").Append(entry.TypeName).Append('.').Append(EscapeIdentifier(entry.MethodName)).Append('(');
             for (int i = 0; i < entry.ParameterParsers.Length; i++)
             {
-                if (i > 0) sb.Append(", ");
+                if (i > 0)
+                {
+                    sb.Append(", ");
+                }
+
                 sb.Append(string.Format(CultureInfo.InvariantCulture, entry.ParameterParsers[i], i));
             }
 
@@ -449,7 +478,10 @@ public sealed class ComponentFeatureMetadataGenerator : IIncrementalGenerator
         sb.AppendLine("    public static global::System.ReadOnlyMemory<global::Aibou.ComponentModel.GeneratedAssetReference> AssetReferences { get; } = new global::Aibou.ComponentModel.GeneratedAssetReference[]");
         sb.AppendLine("    {");
         foreach (AssetReference entry in entries)
+        {
             sb.Append("        new(").Append(Literal(entry.Path)).Append(", ").Append(Literal(entry.TypeName)).Append(", ").Append(Literal(entry.MemberName)).AppendLine("),");
+        }
+
         sb.AppendLine("    };");
     }
 

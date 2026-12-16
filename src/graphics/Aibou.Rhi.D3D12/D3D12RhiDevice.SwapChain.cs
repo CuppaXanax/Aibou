@@ -47,7 +47,11 @@ public sealed unsafe partial class D3D12RhiDevice
 {
     private void CreateOffscreenBackBuffer(uint width, uint height)
     {
-        if (_offscreenBackBuffer.IsValid) DestroyTexture(_offscreenBackBuffer);
+        if (_offscreenBackBuffer.IsValid)
+        {
+            DestroyTexture(_offscreenBackBuffer);
+        }
+
         _offscreenBackBuffer = CreateTexture(new RhiTextureDesc(
             width, height,
             RhiFormat.R8G8B8A8_UNorm,
@@ -71,7 +75,11 @@ public sealed unsafe partial class D3D12RhiDevice
         {
             for (int i = 0; i < FrameLatency; i++)
             {
-                if (_swapChainTextures[i].IsValid) DestroyTexture(_swapChainTextures[i]);
+                if (_swapChainTextures[i].IsValid)
+                {
+                    DestroyTexture(_swapChainTextures[i]);
+                }
+
                 _swapChainTextures[i] = RhiTextureHandle.Invalid;
             }
             _swapChain->Release();
@@ -134,8 +142,15 @@ public sealed unsafe partial class D3D12RhiDevice
     /// <summary>Resizes the swap chain or offscreen back buffer.</summary>
     public void ResizeSwapChain(uint width, uint height)
     {
-        if (width == 0 || height == 0) return;
-        if (width == _backBufferWidth && height == _backBufferHeight) return;
+        if (width == 0 || height == 0)
+        {
+            return;
+        }
+
+        if (width == _backBufferWidth && height == _backBufferHeight)
+        {
+            return;
+        }
 
         WaitIdle();
         FlushDeferredReleases(ulong.MaxValue);
@@ -214,17 +229,27 @@ public sealed unsafe partial class D3D12RhiDevice
     }
     private bool QueryTearingSupport()
     {
-        if (_factory == null) return false;
+        if (_factory == null)
+        {
+            return false;
+        }
+
         Guid factory5Guid = typeof(IDXGIFactory5).GUID;
         void* rawFactory5 = null;
         if (_factory->QueryInterface(&factory5Guid, &rawFactory5).FAILED)
+        {
             return false;
+        }
+
         IDXGIFactory5* factory5 = (IDXGIFactory5*)rawFactory5;
         try
         {
             int allowTearing;
             if (factory5->CheckFeatureSupport(DXGI_FEATURE.DXGI_FEATURE_PRESENT_ALLOW_TEARING, &allowTearing, sizeof(int)).FAILED)
+            {
                 return false;
+            }
+
             return allowTearing != 0;
         }
         finally

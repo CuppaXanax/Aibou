@@ -84,7 +84,10 @@ public sealed class ShaderAsset
         ArgumentNullException.ThrowIfNull(source);
         int idx = (int)pass;
         if ((uint)idx >= (uint)_passes.Length)
+        {
             throw new ArgumentOutOfRangeException(nameof(pass));
+        }
+
         _passes[idx] = source;
     }
 

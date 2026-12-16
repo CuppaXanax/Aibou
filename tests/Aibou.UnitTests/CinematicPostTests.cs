@@ -98,8 +98,17 @@ public sealed class CinematicPostTests
     {
         var bridge = new NullWebGpuBridge { PreferredCanvasFormat = RhiFormat.R8G8B8A8_UNorm };
         using var host = AibouHostBuilder.Create()
-            .UseWebPlatform(o => { o.Width = 128; o.Height = 128; })
-            .UseWebGpuRhi(o => { o.InitialWidth = 128; o.InitialHeight = 128; o.Bridge = bridge; })
+            .UseWebPlatform(o =>
+            {
+                o.Width = 128;
+                o.Height = 128;
+            })
+            .UseWebGpuRhi(o =>
+            {
+                o.InitialWidth = 128;
+                o.InitialHeight = 128;
+                o.Bridge = bridge;
+            })
             .AddContentSystem()
             .AddStandard3DRenderer(o =>
             {
@@ -141,8 +150,17 @@ public sealed class CinematicPostTests
     {
         var bridge = new NullWebGpuBridge { PreferredCanvasFormat = RhiFormat.R8G8B8A8_UNorm };
         using var host = AibouHostBuilder.Create()
-            .UseWebPlatform(o => { o.Width = 128; o.Height = 128; })
-            .UseWebGpuRhi(o => { o.InitialWidth = 128; o.InitialHeight = 128; o.Bridge = bridge; })
+            .UseWebPlatform(o =>
+            {
+                o.Width = 128;
+                o.Height = 128;
+            })
+            .UseWebGpuRhi(o =>
+            {
+                o.InitialWidth = 128;
+                o.InitialHeight = 128;
+                o.Bridge = bridge;
+            })
             .AddContentSystem()
             .AddStandard3DRenderer(o =>
             {

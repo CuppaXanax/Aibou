@@ -28,7 +28,10 @@ public sealed class Physics3DTriggerSystem(IPhysicsWorld3D physics) : IWorldSyst
         var signals = world.Signals;
         while (physics.TryDequeueContactEvent(out var evt))
         {
-            if (!evt.IsSensor) continue;
+            if (!evt.IsSensor)
+            {
+                continue;
+            }
 
             SignalId sigId = evt.Type == ContactEventType.Added ? TriggerEnter : TriggerExit;
             float value = evt.Type == ContactEventType.Added ? 1f : 0f;

@@ -152,10 +152,23 @@ public sealed class MultiViewAndWebGpuTests
 
         var bridge = new NullWebGpuBridge { PreferredCanvasFormat = RhiFormat.R8G8B8A8_UNorm };
         using var host = AibouHostBuilder.Create()
-            .UseWebPlatform(o => { o.Width = 320; o.Height = 180; })
-            .UseWebGpuRhi(o => { o.InitialWidth = 320; o.InitialHeight = 180; o.Bridge = bridge; })
+            .UseWebPlatform(o =>
+            {
+                o.Width = 320;
+                o.Height = 180;
+            })
+            .UseWebGpuRhi(o =>
+            {
+                o.InitialWidth = 320;
+                o.InitialHeight = 180;
+                o.Bridge = bridge;
+            })
             .AddContentSystem()
-            .AddStandard3DRenderer(o => { o.Width = 320; o.Height = 180; })
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = 320;
+                o.Height = 180;
+            })
             .Build();
 
         host.Start();
@@ -192,8 +205,17 @@ public sealed class MultiViewAndWebGpuTests
     {
         var bridge = new InstancingRecordingWebGpuBridge { PreferredCanvasFormat = RhiFormat.R8G8B8A8_UNorm };
         using var host = AibouHostBuilder.Create()
-            .UseWebPlatform(o => { o.Width = 320; o.Height = 180; })
-            .UseWebGpuRhi(o => { o.InitialWidth = 320; o.InitialHeight = 180; o.Bridge = bridge; })
+            .UseWebPlatform(o =>
+            {
+                o.Width = 320;
+                o.Height = 180;
+            })
+            .UseWebGpuRhi(o =>
+            {
+                o.InitialWidth = 320;
+                o.InitialHeight = 180;
+                o.Bridge = bridge;
+            })
             .AddContentSystem()
             .AddStandard3DRenderer(o =>
             {
@@ -305,32 +327,52 @@ public sealed class MultiViewAndWebGpuTests
                             {
                                 pos += 4;
                                 if (commandStream[pos++] != 0)
+                                {
                                     pos += 16;
+                                }
                             }
                             uint depthHandle = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(commandStream.Slice(pos, 4));
                             pos += 4;
                             if (depthHandle != 0 && commandStream[pos++] != 0)
+                            {
                                 pos += 5;
+                            }
+
                             break;
                         }
-                    case WebGpuCommandOpcode.EndRenderPass: break;
-                    case WebGpuCommandOpcode.SetViewport: pos += 24; break;
-                    case WebGpuCommandOpcode.SetScissor: pos += 16; break;
+                    case WebGpuCommandOpcode.EndRenderPass:
+                        break;
+                    case WebGpuCommandOpcode.SetViewport:
+                        pos += 24;
+                        break;
+                    case WebGpuCommandOpcode.SetScissor:
+                        pos += 16;
+                        break;
                     case WebGpuCommandOpcode.SetPipeline:
-                    case WebGpuCommandOpcode.SetStencilReference: pos += 4; break;
+                    case WebGpuCommandOpcode.SetStencilReference:
+                        pos += 4;
+                        break;
                     case WebGpuCommandOpcode.SetRootConstants:
                     case WebGpuCommandOpcode.DrawIndexedIndirect:
                     case WebGpuCommandOpcode.DrawIndirect:
-                    case WebGpuCommandOpcode.Dispatch: pos += 12; break;
+                    case WebGpuCommandOpcode.Dispatch:
+                        pos += 12;
+                        break;
                     case WebGpuCommandOpcode.SetConstantBuffer:
                     case WebGpuCommandOpcode.SetShaderResourceBuffer:
                     case WebGpuCommandOpcode.SetUnorderedAccessBuffer:
                     case WebGpuCommandOpcode.SetVertexBuffer:
                     case WebGpuCommandOpcode.DrawInstanced:
-                    case WebGpuCommandOpcode.SetBlendConstant: pos += 16; break;
+                    case WebGpuCommandOpcode.SetBlendConstant:
+                        pos += 16;
+                        break;
                     case WebGpuCommandOpcode.SetTexture:
-                    case WebGpuCommandOpcode.CopyTexture: pos += 8; break;
-                    case WebGpuCommandOpcode.SetIndexBuffer: pos += 9; break;
+                    case WebGpuCommandOpcode.CopyTexture:
+                        pos += 8;
+                        break;
+                    case WebGpuCommandOpcode.SetIndexBuffer:
+                        pos += 9;
+                        break;
                     case WebGpuCommandOpcode.DrawIndexedInstanced:
                         {
                             uint indexCount = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(commandStream.Slice(pos, 4));
@@ -338,13 +380,19 @@ public sealed class MultiViewAndWebGpuTests
                             IndexedDrawCallsThisFrame++;
                             LastIndexedIndexCount = indexCount;
                             if (instanceCount > MaxIndexedInstanceCountThisFrame)
+                            {
                                 MaxIndexedInstanceCountThisFrame = instanceCount;
+                            }
+
                             pos += 20;
                             break;
                         }
                     case WebGpuCommandOpcode.CopyBuffer:
-                    case WebGpuCommandOpcode.CopyTextureRegion: pos += 32; break;
-                    default: throw new InvalidOperationException($"Unexpected opcode: {op}");
+                    case WebGpuCommandOpcode.CopyTextureRegion:
+                        pos += 32;
+                        break;
+                    default:
+                        throw new InvalidOperationException($"Unexpected opcode: {op}");
                 }
             }
         }
@@ -356,8 +404,17 @@ public sealed class MultiViewAndWebGpuTests
     {
         var bridge = new NullWebGpuBridge { PreferredCanvasFormat = RhiFormat.R8G8B8A8_UNorm };
         using var host = AibouHostBuilder.Create()
-            .UseWebPlatform(o => { o.Width = 128; o.Height = 128; })
-            .UseWebGpuRhi(o => { o.InitialWidth = 128; o.InitialHeight = 128; o.Bridge = bridge; })
+            .UseWebPlatform(o =>
+            {
+                o.Width = 128;
+                o.Height = 128;
+            })
+            .UseWebGpuRhi(o =>
+            {
+                o.InitialWidth = 128;
+                o.InitialHeight = 128;
+                o.Bridge = bridge;
+            })
             .AddContentSystem()
             .AddStandard3DRenderer(o =>
             {

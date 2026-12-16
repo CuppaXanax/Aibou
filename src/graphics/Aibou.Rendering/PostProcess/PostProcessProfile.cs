@@ -60,7 +60,9 @@ public sealed class PostProcessProfile
         scene.VignetteStrength = VignetteIntensity;
         scene.PostProcessMaterials.Clear();
         for (int i = 0; i < _materials.Count; i++)
+        {
             scene.PostProcessMaterials.Add(_materials[i]);
+        }
     }
 
     /// <summary>Blends this profile toward <paramref name="other"/> and writes the result to <paramref name="destination"/>.</summary>
@@ -93,7 +95,10 @@ public sealed class PostProcessProfile
             if (!ReferenceEquals(other, this))
             {
                 for (int i = 0; i < _materials.Count; i++)
+                {
                     _materials[i] = _materials[i].WithWeight(_materials[i].Weight * inverse);
+                }
+
                 for (int i = 0; i < other._materials.Count; i++)
                 {
                     PostProcessMaterialEntry entry = other._materials[i];

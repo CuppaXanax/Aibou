@@ -20,7 +20,9 @@ public sealed class AimConstraintNode : IRigNode
     public AimConstraintNode(string name, RigElementKey targetElement, RigElementKey aimTargetControl)
     {
         if (string.IsNullOrWhiteSpace(name))
+        {
             throw new ArgumentException("Node name must not be empty.", nameof(name));
+        }
 
         Name = name;
         TargetElement = targetElement;
@@ -62,7 +64,9 @@ public sealed class AimConstraintNode : IRigNode
     {
         float weight = System.Math.Clamp(Weight, 0f, 1f);
         if (weight <= 0f || !float.IsFinite(weight))
+        {
             return;
+        }
 
         RigHierarchy hierarchy = context.Hierarchy;
         Transform elemGlobal = hierarchy.GetGlobalTransform(TargetElement);
@@ -70,7 +74,9 @@ public sealed class AimConstraintNode : IRigNode
 
         Vector3 toTarget = aimGlobal.Position - elemGlobal.Position;
         if (!toTarget.TryNormalize(out Vector3 worldTargetDir))
+        {
             return;
+        }
 
         Vector3 localFwd = LocalForwardAxis.NormalizeSafe(-Vector3.UnitZ);
         Vector3 localUp = LocalUpAxis.NormalizeSafe(Vector3.UnitY);
@@ -112,7 +118,9 @@ public sealed class AimConstraintNode : IRigNode
             (refUp * sinPitch);
 
         if (clampedWorldDir.LengthSquared() <= DirectionEpsilon)
+        {
             return;
+        }
 
         clampedWorldDir = Vector3.Normalize(clampedWorldDir);
 

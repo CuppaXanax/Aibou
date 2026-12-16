@@ -34,7 +34,10 @@ public sealed class SwarmSimulationSystem : IWorldSystem
     public void Execute(EntityWorld world, float deltaTime)
     {
         if (!Paused)
+        {
             _time += MathF.Min(deltaTime, 0.05f);
+        }
+
         UpdateTransforms(world);
     }
 

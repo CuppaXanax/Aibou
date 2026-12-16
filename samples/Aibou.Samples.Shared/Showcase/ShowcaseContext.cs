@@ -33,7 +33,11 @@ public sealed class ShowcaseContext
 
     public void PreloadAvatar(string uri, bool generateTextureMips = true)
     {
-        if (Avatar != null) return;
+        if (Avatar != null)
+        {
+            return;
+        }
+
         Content.RegisterImporter(new VrmAssetImporter { GenerateLods = false });
         Avatar = Task.Run(async () =>
         {
@@ -44,10 +48,18 @@ public sealed class ShowcaseContext
                 {
                     foreach (var materialHandle in model.Materials)
                     {
-                        if (!Content.TryGetMaterial(materialHandle, out var material) || material == null) continue;
+                        if (!Content.TryGetMaterial(materialHandle, out var material) || material == null)
+                        {
+                            continue;
+                        }
+
                         foreach (var textureHandle in material.Textures.Values)
+                        {
                             if (Content.TryGetTexture(textureHandle, out var texture) && texture != null)
+                            {
                                 texture.GenerateMips = false;
+                            }
+                        }
                     }
                 }
                 return handle;

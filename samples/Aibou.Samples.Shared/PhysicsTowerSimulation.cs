@@ -17,7 +17,10 @@ public sealed class PhysicsTowerSimulation
     public void ResetTower(IPhysicsWorld3D physics)
     {
         for (int i = 0; i < _bodies.Count; i++)
+        {
             physics.DestroyBody(_bodies[i].Body);
+        }
+
         _bodies.Clear();
 
         var floor = physics.CreateBody(RigidBody3DDesc.StaticBox(new Vector3(0f, -0.5f, 0f), new Vector3(18f, 0.5f, 18f)));
@@ -42,7 +45,9 @@ public sealed class PhysicsTowerSimulation
     public void FireCannonball(IPhysicsWorld3D physics, int maxBodies)
     {
         if (_bodies.Count >= maxBodies)
+        {
             return;
+        }
 
         var startPos = new Vector3(0f, 5.5f, 16f);
         var ball = physics.CreateBody(RigidBody3DDesc.DynamicSphere(startPos, radius: 1.1f, restitution: 0.35f));
@@ -53,7 +58,9 @@ public sealed class PhysicsTowerSimulation
     public int StepAndWriteInstanceData(IPhysicsWorld3D physics, float fixedDeltaTime, Span<float> destination)
     {
         if (!Paused)
+        {
             physics.Step(fixedDeltaTime);
+        }
 
         int count = _bodies.Count;
         for (int i = 0; i < count; i++)

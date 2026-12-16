@@ -139,7 +139,11 @@ internal static partial class BindingsModule
     /// <returns>Linear view depth in world units.</returns>
     internal static float SampleSceneDepth(Float2 uv)
     {
-        if (lightingConst.SceneDepthTex.x == InvalidTextureIndex) return 0.0f;
+        if (lightingConst.SceneDepthTex.x == InvalidTextureIndex)
+        {
+            return 0.0f;
+        }
+
         Float4 viewport = frameConst.ViewportRect;
         Int3 pixel = new Int3(
             (int)ShaderMath.Clamp(viewport.x + uv.x * viewport.z, viewport.x, viewport.x + viewport.z - 1.0f),
@@ -152,7 +156,11 @@ internal static partial class BindingsModule
     /// <returns>Linear view depth in world units.</returns>
     internal static float SampleSceneDepthNoHair(Float2 uv)
     {
-        if (lightingConst.SceneDepthTex.z == InvalidTextureIndex) return 0.0f;
+        if (lightingConst.SceneDepthTex.z == InvalidTextureIndex)
+        {
+            return 0.0f;
+        }
+
         Float4 viewport = frameConst.ViewportRect;
         Int3 pixel = new Int3(
             (int)ShaderMath.Clamp(viewport.x + uv.x * viewport.z, viewport.x, viewport.x + viewport.z - 1.0f),
@@ -193,7 +201,11 @@ internal static partial class BindingsModule
     /// <returns>The sampled texel.</returns>
     internal static Float4 AibouSampleBaseColorTexture(Float2 uv)
     {
-        if (drawConst.BaseTex == InvalidTextureIndex) return new Float4(1.0f);
+        if (drawConst.BaseTex == InvalidTextureIndex)
+        {
+            return new Float4(1.0f);
+        }
+
         return baseColorTex.Sample(linearWrap, uv);
     }
 
@@ -202,7 +214,11 @@ internal static partial class BindingsModule
     /// <returns>The sampled texel.</returns>
     internal static Float4 AibouSampleNormalTexture(Float2 uv)
     {
-        if (drawConst.NormalTex == InvalidTextureIndex) return new Float4(1.0f);
+        if (drawConst.NormalTex == InvalidTextureIndex)
+        {
+            return new Float4(1.0f);
+        }
+
         return normalTex.Sample(linearWrap, uv);
     }
 
@@ -211,7 +227,11 @@ internal static partial class BindingsModule
     /// <returns>The sampled texel.</returns>
     internal static Float4 AibouSampleMetalRoughTexture(Float2 uv)
     {
-        if (drawConst.MetalRoughTex == InvalidTextureIndex) return new Float4(1.0f);
+        if (drawConst.MetalRoughTex == InvalidTextureIndex)
+        {
+            return new Float4(1.0f);
+        }
+
         return metalRoughTex.Sample(linearWrap, uv);
     }
 
@@ -220,7 +240,11 @@ internal static partial class BindingsModule
     /// <returns>The sampled texel.</returns>
     internal static Float4 AibouSampleEmissiveTexture(Float2 uv)
     {
-        if (drawConst.EmissiveTex == InvalidTextureIndex) return new Float4(1.0f);
+        if (drawConst.EmissiveTex == InvalidTextureIndex)
+        {
+            return new Float4(1.0f);
+        }
+
         return emissiveTex.Sample(linearWrap, uv);
     }
 
@@ -229,7 +253,11 @@ internal static partial class BindingsModule
     /// <returns>The sampled texel.</returns>
     internal static Float4 AibouSampleRampTexture(Float2 uv)
     {
-        if (drawConst.RampTex == InvalidTextureIndex) return new Float4(1.0f);
+        if (drawConst.RampTex == InvalidTextureIndex)
+        {
+            return new Float4(1.0f);
+        }
+
         return rampTex.SampleLevel(linearClamp, uv, 0.0f);
     }
 
@@ -238,7 +266,11 @@ internal static partial class BindingsModule
     /// <returns>The sampled texel.</returns>
     internal static Float4 AibouSampleIlmTexture(Float2 uv)
     {
-        if (drawConst.IlmTex == InvalidTextureIndex) return new Float4(1.0f);
+        if (drawConst.IlmTex == InvalidTextureIndex)
+        {
+            return new Float4(1.0f);
+        }
+
         return ilmTex.Sample(linearWrap, uv);
     }
 
@@ -247,7 +279,11 @@ internal static partial class BindingsModule
     /// <returns>The sampled texel.</returns>
     internal static Float4 AibouSampleSdfFaceTexture(Float2 uv)
     {
-        if (drawConst.SdfFaceTex == InvalidTextureIndex) return new Float4(1.0f);
+        if (drawConst.SdfFaceTex == InvalidTextureIndex)
+        {
+            return new Float4(1.0f);
+        }
+
         return sdfFaceTex.Sample(linearWrap, uv);
     }
 
@@ -256,7 +292,11 @@ internal static partial class BindingsModule
     /// <returns>The sampled texel.</returns>
     internal static Float4 AibouSampleCustom0Texture(Float2 uv)
     {
-        if (drawConst.CustomTex0 == InvalidTextureIndex) return new Float4(1.0f);
+        if (drawConst.CustomTex0 == InvalidTextureIndex)
+        {
+            return new Float4(1.0f);
+        }
+
         return custom0Tex.Sample(linearWrap, uv);
     }
     /// <summary>One point or spot light in the per-frame local light buffer.</summary>

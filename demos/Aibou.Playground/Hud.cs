@@ -43,7 +43,10 @@ sealed class Hud : IDisposable
         for (int i = 0; i < Count; ++i)
         {
             var local = point - Cell(i);
-            if (local.X is >= 0 and < 198 && local.Y >= 0 && local.Y < Height(i)) return i;
+            if (local.X is >= 0 and < 198 && local.Y >= 0 && local.Y < Height(i))
+            {
+                return i;
+            }
         }
         return -1;
     }
@@ -69,7 +72,7 @@ sealed class Hud : IDisposable
             Plate(1, 64, 1078, 1, cyan);
             Plate(24, 16, 5, 32, amber);
             var title = new BasicDrawingTextShaper().Shape("FABRICATION", new(new VectorBuiltinFontFace(), 32, DrawingColor.White)
-                { LetterSpacing = 2 });
+            { LetterSpacing = 2 });
             c.DrawGlyphRun(title, new(45, 46), white);
             for (int i = 0; i < 16; ++i)
             {
@@ -84,7 +87,10 @@ sealed class Hud : IDisposable
                 Plate(p.X, p.Y, 198, h, trim);
                 Plate(p.X + 1, p.Y + 1, 196, h - 2, DrawingBrush.Solid(new(.095f, .122f, .15f)));
                 Plate(p.X + 1, p.Y + 1, 4, h - 2, i < Item.Catalog.Length ? cyan : amber);
-                for (int k = 0; k < 3; k++) Plate(p.X + 165 + k * 7, p.Y + 15, 3, 7, trim);
+                for (int k = 0; k < 3; k++)
+                {
+                    Plate(p.X + 165 + k * 7, p.Y + 15, 3, 7, trim);
+                }
             }
             Plate(24, 483, 1030, 1, trim);
         });
@@ -152,8 +158,16 @@ sealed class Hud : IDisposable
         Box(new(size.X - w - 20, 20), w, 44, Carbon);
         Box(new(size.X - w - 20, 20), w, px, Cyan);
         Label(new(size.X - w - 5, 36), stats, Cyan);
-        if (overview) return;
-        if (game.Menu) { Menu(layout, controls); return; }
+        if (overview)
+        {
+            return;
+        }
+
+        if (game.Menu)
+        {
+            Menu(layout, controls);
+            return;
+        }
         var corner = new Vector2(20, size.Y - 120);
         Box(corner, 340, 100, Carbon);
         Box(corner, 340, px, Cyan);

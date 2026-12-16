@@ -78,11 +78,15 @@ public sealed class LookAtConstraint
     {
         int jointCount = System.Math.Min(pose.JointCount, skeleton.Joints.Length);
         if ((uint)jointIndex >= (uint)jointCount)
+        {
             return;
+        }
 
         float clampedWeight = System.Math.Clamp(Weight, 0f, 1f);
         if (clampedWeight <= 0f)
+        {
             return;
+        }
 
         Vector3 targetModel = worldTarget;
         Vector3 upModel = WorldUpAxis.NormalizeSafe(Vector3.UnitY);
@@ -96,7 +100,9 @@ public sealed class LookAtConstraint
 
         Vector3 toTargetModel = targetModel - jointPos;
         if (!toTargetModel.TryNormalize(out Vector3 targetDirModel))
+        {
             return;
+        }
 
         Quaternion invParent = Quaternion.Conjugate(parentGlobalRot);
         Vector3 localTargetDir = Vector3.Transform(targetDirModel, invParent).NormalizeSafe(-Vector3.UnitZ);

@@ -131,10 +131,26 @@ internal sealed class LightingFrameBuilder
 
         // Feature flags (TexIndices.X/Y/Z and RsmTexIndices are populated by RendererSubsystem before upload)
         uint flags = 0;
-        if (scene.SunLight.CastsShadows) flags |= 1u;
-        if (options.EnableSky) flags |= 2u;
-        if (options.EnableProbeGi) flags |= 4u;
-        if (options.EnableSsao) flags |= 8u;
+        if (scene.SunLight.CastsShadows)
+        {
+            flags |= 1u;
+        }
+
+        if (options.EnableSky)
+        {
+            flags |= 2u;
+        }
+
+        if (options.EnableProbeGi)
+        {
+            flags |= 4u;
+        }
+
+        if (options.EnableSsao)
+        {
+            flags |= 8u;
+        }
+
         block.TexIndices = new UInt4(uint.MaxValue, uint.MaxValue, uint.MaxValue, flags);
         block.RsmTexIndices = new UInt4(uint.MaxValue, uint.MaxValue, uint.MaxValue, options.RsmSize);
 
@@ -184,8 +200,15 @@ internal sealed class LightingFrameBuilder
             for (int s = 0; s < packedSpotCount; s++)
             {
                 ref readonly var sl = ref scene.SpotLights[s];
-                if (!sl.CastShadows || sl.Range <= 0f || sl.Intensity <= 0f) continue;
-                if (!camFrustum.IntersectsSphere(sl.Position, sl.Range)) continue;
+                if (!sl.CastShadows || sl.Range <= 0f || sl.Intensity <= 0f)
+                {
+                    continue;
+                }
+
+                if (!camFrustum.IntersectsSphere(sl.Position, sl.Range))
+                {
+                    continue;
+                }
 
                 float score = ClusterMath.ComputeSpotShadowScore(cam.Position, sl.Position, sl.Intensity, sl.Range);
                 int insertAt = activeShadows;
@@ -198,7 +221,10 @@ internal sealed class LightingFrameBuilder
                     }
                 }
 
-                if (insertAt >= maxShadows) continue;
+                if (insertAt >= maxShadows)
+                {
+                    continue;
+                }
 
                 int newCount = activeShadows < maxShadows ? activeShadows + 1 : maxShadows;
                 for (int k = newCount - 1; k > insertAt; k--)
@@ -272,7 +298,10 @@ internal sealed class LightingFrameBuilder
         Vector3 centerWorld = 0.5f * (min + max);
         Vector3 halfExt = 0.5f * (max - min);
         float radius = MathF.Ceiling(halfExt.Length() * 16.0f) / 16.0f;
-        if (radius < 1.0f) radius = 1.0f;
+        if (radius < 1.0f)
+        {
+            radius = 1.0f;
+        }
 
         Vector3 c = Vector3.Transform(centerWorld, lightView);
         float texelSize = (2.0f * radius) / res;

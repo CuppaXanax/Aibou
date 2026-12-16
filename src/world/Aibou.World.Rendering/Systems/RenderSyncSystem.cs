@@ -61,10 +61,14 @@ public sealed class RenderSyncSystem : IWorldSystem
     private void OnRenderModelRemoved(EntityId entity, ref RenderModelData data)
     {
         if (!_modelBindings.Remove(entity.SlotIndex, out ModelBinding binding))
+        {
             return;
+        }
 
         if (binding.Generation != entity.Generation)
+        {
             return;
+        }
 
         var scene = _sceneOverride ?? _renderer?.Scene ?? _attachedWorld?.Services?.GetService<RendererSubsystem>()?.Scene;
         if (scene is not null)
@@ -87,7 +91,11 @@ public sealed class RenderSyncSystem : IWorldSystem
 
         var renderer = world.Services?.GetService<RendererSubsystem>();
         var scene = _sceneOverride ?? renderer?.Scene;
-        if (scene is null) return;
+        if (scene is null)
+        {
+            return;
+        }
+
         _renderer = renderer;
 
         var transforms = world.Transforms;
@@ -99,7 +107,11 @@ public sealed class RenderSyncSystem : IWorldSystem
         var camEntities = camTable.Entities;
         for (int i = 0; i < camValues.Length; i++)
         {
-            if (camValues[i].IsPrimary == 0) continue;
+            if (camValues[i].IsPrimary == 0)
+            {
+                continue;
+            }
+
             ref var cam = ref scene.Camera;
             Matrix4x4 worldMatrix = GetRenderWorldMatrix(transforms, offsetTable, camEntities[i]);
             cam.Position = worldMatrix.Translation;
@@ -142,7 +154,11 @@ public sealed class RenderSyncSystem : IWorldSystem
 
         if (renderer is null)
         {
-            if (_sceneOverride is null) return;
+            if (_sceneOverride is null)
+            {
+                return;
+            }
+
             for (int i = 0; i < modelValues.Length; i++)
             {
                 EntityId id = modelEntities[i];
@@ -219,7 +235,9 @@ public sealed class RenderSyncSystem : IWorldSystem
     {
         var content = world.Services.GetRequiredService<IContentManager>();
         if (!content.TryGetModel(data.Model, out var model) || model is null)
+        {
             return null;
+        }
 
         DeformationHandle def = animTable.Has(entityId)
             ? animTable.GetRef(entityId).Handle

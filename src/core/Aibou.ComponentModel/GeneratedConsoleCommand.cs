@@ -29,7 +29,10 @@ public sealed class GeneratedConsoleCommand
     public void Invoke(ReadOnlySpan<string> arguments)
     {
         if (arguments.Length != ParameterCount)
+        {
             throw new ArgumentException($"Command '{Name}' expects {ParameterCount} arguments, received {arguments.Length}.", nameof(arguments));
+        }
+
         _invoke(arguments);
     }
 }

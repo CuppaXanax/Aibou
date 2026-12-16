@@ -65,11 +65,15 @@ public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeLiteral(OperationAnalysisContext context)
     {
         if (IsGenerated(context.Operation.Syntax.SyntaxTree.FilePath) || IsRawShaderExempt(context.Operation.Syntax.SyntaxTree.FilePath))
+        {
             return;
+        }
 
         if (context.Operation is ILiteralOperation { ConstantValue: { HasValue: true, Value: string text } }
             && ContainsRawShader(text))
+        {
             Report(context, RawShader, context.Operation);
+        }
     }
 
     private static void AnalyzeInvocation(OperationAnalysisContext context)
@@ -80,29 +84,43 @@ public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
 
         if (HasAttribute(method, "Aibou.Core.Diagnostics.MustUseReturnValueAttribute")
             && operation.Parent is IExpressionStatementOperation)
+        {
             Report(context, MustUse, operation, method.Name);
+        }
 
         if (containing is not null && HasAttribute(containing, DiagnosticsNamespace + "HotPathAttribute")
             && IsServiceResolution(method))
+        {
             Report(context, ServiceResolution, operation);
+        }
 
         if (containing is not null && HasAttribute(containing, DiagnosticsNamespace + "FrameThreadOnlyAttribute")
             && IsBlocking(method))
+        {
             Report(context, BlockingFrame, operation, method.Name);
+        }
 
         if (containing is not null && HasAttribute(containing, DiagnosticsNamespace + "DeterministicAttribute")
             && IsWallClockMethod(method))
+        {
             Report(context, WallClock, operation, method.ToDisplayString());
+        }
 
         if (IsTaskType(method.ReturnType) && operation.Parent is IExpressionStatementOperation)
+        {
             Report(context, UnownedAsync, operation, method.Name);
+        }
 
         if (containing is not null && !HasAttribute(containing, DiagnosticsNamespace + "WorldMutationAttribute")
             && IsWorldMutation(method))
+        {
             Report(context, WorldMutation, operation, method.Name);
+        }
 
         if (IsPlatformSymbol(method) && !IsPlatformAssembly(context.Compilation.Assembly))
+        {
             Report(context, PlatformDependency, operation, method.ToDisplayString());
+        }
     }
 
     private static void AnalyzePropertyReference(OperationAnalysisContext context)
@@ -112,47 +130,68 @@ public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
         IMethodSymbol? containing = context.ContainingSymbol as IMethodSymbol;
 
         if (IsBackendName(property) && !IsPlatformAssembly(context.Compilation.Assembly) && IsDispatch(operation))
+        {
             Report(context, BackendDispatch, operation, property.ContainingType.Name);
+        }
 
         if (containing is not null && HasAttribute(containing, DiagnosticsNamespace + "FrameThreadOnlyAttribute")
             && string.Equals(property.Name, "Result", StringComparison.Ordinal)
             && IsTaskType(property.ContainingType))
+        {
             Report(context, BlockingFrame, operation, property.Name);
+        }
 
         if (containing is not null && HasAttribute(containing, DiagnosticsNamespace + "DeterministicAttribute")
             && IsWallClockProperty(property))
+        {
             Report(context, WallClock, operation, property.ToDisplayString());
+        }
 
         if (IsPlatformSymbol(property) && !IsPlatformAssembly(context.Compilation.Assembly))
+        {
             Report(context, PlatformDependency, operation, property.ToDisplayString());
+        }
     }
 
     private static void AnalyzeObjectCreation(OperationAnalysisContext context)
     {
         var operation = (IObjectCreationOperation)context.Operation;
-        if (operation.Parent is IAttributeOperation) return;
+        if (operation.Parent is IAttributeOperation)
+        {
+            return;
+        }
+
         IMethodSymbol? containing = context.ContainingSymbol as IMethodSymbol;
         if (operation.Type?.IsReferenceType == true && containing is not null &&
             HasAttribute(containing, DiagnosticsNamespace + "AllocationFreeAttribute"))
+        {
             Report(context, Allocation, operation);
+        }
+
         if (operation.Constructor is not null
             && IsPlatformSymbol(operation.Constructor)
             && !IsPlatformAssembly(context.Compilation.Assembly))
+        {
             Report(context, PlatformDependency, operation, operation.Constructor.ToDisplayString());
+        }
     }
 
     private static void AnalyzeArrayCreation(OperationAnalysisContext context)
     {
         if (context.ContainingSymbol is IMethodSymbol method
             && HasAttribute(method, DiagnosticsNamespace + "AllocationFreeAttribute"))
+        {
             Report(context, Allocation, context.Operation);
+        }
     }
 
     private static void AnalyzeDelegateCreation(OperationAnalysisContext context)
     {
         if (context.ContainingSymbol is IMethodSymbol method
             && HasAttribute(method, DiagnosticsNamespace + "AllocationFreeAttribute"))
+        {
             Report(context, Allocation, context.Operation);
+        }
     }
 
     private static void AnalyzeAnonymousFunction(OperationAnalysisContext context)
@@ -162,7 +201,9 @@ public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
             && HasAttribute(method, DiagnosticsNamespace + "HotPathAttribute")
             && !operation.Symbol.IsStatic
             && operation.SemanticModel?.AnalyzeDataFlow(operation.Syntax)?.CapturedInside.Length > 0)
+        {
             Report(context, DelegateCapture, operation);
+        }
     }
 
     private static void AnalyzeConversion(OperationAnalysisContext context)
@@ -172,64 +213,92 @@ public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
             && HasAttribute(method, DiagnosticsNamespace + "AllocationFreeAttribute")
             && operation.Operand.Type?.IsValueType == true
             && operation.Type?.IsValueType != true)
+        {
             Report(context, Allocation, operation);
+        }
     }
 
     private static void AnalyzeInterpolatedString(OperationAnalysisContext context)
     {
         if (context.ContainingSymbol is IMethodSymbol method
             && HasAttribute(method, DiagnosticsNamespace + "AllocationFreeAttribute"))
+        {
             Report(context, Allocation, context.Operation);
+        }
     }
 
     private static void AnalyzeLock(OperationAnalysisContext context)
     {
         if (context.ContainingSymbol is IMethodSymbol method
             && HasAttribute(method, DiagnosticsNamespace + "FrameThreadOnlyAttribute"))
+        {
             Report(context, BlockingFrame, context.Operation, "lock");
+        }
     }
 
     private static void AnalyzeField(SymbolAnalysisContext context)
     {
         var field = (IFieldSymbol)context.Symbol;
         if (field.IsStatic && !field.IsConst && !field.IsReadOnly && IsPortableAssembly(context.Compilation.Assembly))
+        {
             Report(context, StaticState, field, field.Name);
+        }
+
         if (field.DeclaredAccessibility == Accessibility.Public && IsMutableCollection(field.Type))
+        {
             Report(context, MutableCollection, field, field.Name);
+        }
+
         if (field.DeclaredAccessibility == Accessibility.Public && HasPlaceholderDocumentation(field))
+        {
             Report(context, PlaceholderDocumentation, field, field.Name);
+        }
     }
 
     private static void AnalyzeProperty(SymbolAnalysisContext context)
     {
         var property = (IPropertySymbol)context.Symbol;
         if (property.DeclaredAccessibility == Accessibility.Public && IsMutableCollection(property.Type))
+        {
             Report(context, MutableCollection, property, property.Name);
+        }
+
         if (property.DeclaredAccessibility == Accessibility.Public && HasPlaceholderDocumentation(property))
+        {
             Report(context, PlaceholderDocumentation, property, property.Name);
+        }
     }
 
     private static void AnalyzeNamedType(SymbolAnalysisContext context)
     {
         var type = (INamedTypeSymbol)context.Symbol;
         if (type.DeclaredAccessibility == Accessibility.Public && HasPlaceholderDocumentation(type))
+        {
             Report(context, PlaceholderDocumentation, type, type.Name);
+        }
     }
 
     private static void AnalyzeMethod(SymbolAnalysisContext context)
     {
         var method = (IMethodSymbol)context.Symbol;
         if (method.DeclaredAccessibility == Accessibility.Public && HasPlaceholderDocumentation(method))
+        {
             Report(context, PlaceholderDocumentation, method, method.Name);
+        }
+
         if (method.IsAsync && method.ReturnsVoid)
+        {
             Report(context, UnownedAsync, method, method.Name);
+        }
     }
 
     private static void AnalyzeEvent(SymbolAnalysisContext context)
     {
         var symbol = (IEventSymbol)context.Symbol;
         if (symbol.DeclaredAccessibility == Accessibility.Public && HasPlaceholderDocumentation(symbol))
+        {
             Report(context, PlaceholderDocumentation, symbol, symbol.Name);
+        }
     }
 
     private static void AnalyzeSuppression(SymbolAnalysisContext context)
@@ -237,13 +306,17 @@ public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
         foreach (AttributeData attribute in context.Symbol.GetAttributes())
         {
             if (!IsAttribute(attribute, "System.Diagnostics.CodeAnalysis.SuppressMessageAttribute"))
+            {
                 continue;
+            }
 
             KeyValuePair<string, TypedConstant>? justification = attribute.NamedArguments
                 .FirstOrDefault(pair => string.Equals(pair.Key, "Justification", StringComparison.Ordinal));
             object? value = justification.HasValue ? justification.Value.Value.Value : null;
             if (value is not string text || string.IsNullOrWhiteSpace(text))
+            {
                 Report(context, UnjustifiedSuppression, context.Symbol);
+            }
         }
     }
 
@@ -255,7 +328,11 @@ public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
 
     private static bool IsDispatch(IOperation operation)
     {
-        while (operation.Parent is IArgumentOperation or IConversionOperation) operation = operation.Parent;
+        while (operation.Parent is IArgumentOperation or IConversionOperation)
+        {
+            operation = operation.Parent;
+        }
+
         return operation.Parent is IBinaryOperation or ISwitchOperation or ISwitchExpressionOperation or IIsPatternOperation
             or IInvocationOperation { TargetMethod.Name: "Equals" or "Contains" or "StartsWith" or "EndsWith" or "Compare" or "CompareTo" };
     }
@@ -343,19 +420,25 @@ public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
     {
         string? xml = symbol.GetDocumentationCommentXml();
         if (ContainsPlaceholderDocumentation(xml))
+        {
             return true;
+        }
 
         foreach (SyntaxReference declaration in symbol.DeclaringSyntaxReferences)
         {
             SyntaxNode node = declaration.GetSyntax();
             if (node is VariableDeclaratorSyntax && node.Parent?.Parent is BaseFieldDeclarationSyntax field)
+            {
                 node = field;
+            }
 
             foreach (SyntaxTrivia trivia in node.GetLeadingTrivia())
             {
                 if (trivia.GetStructure() is DocumentationCommentTriviaSyntax documentation
                     && ContainsPlaceholderDocumentation(documentation.ToFullString()))
+                {
                     return true;
+                }
             }
         }
 
@@ -365,16 +448,22 @@ public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
     private static bool ContainsPlaceholderDocumentation(string? documentation)
     {
         if (documentation is null || documentation.Length == 0)
+        {
             return false;
+        }
 
         if (ContainsMarker(documentation, "TODO")
             || ContainsMarker(documentation, "TBD")
             || ContainsMarker(documentation, "placeholder")
             || documentation.IndexOf("not documented", StringComparison.OrdinalIgnoreCase) >= 0)
+        {
             return true;
+        }
 
         if (documentation.IndexOf("Performs the ", StringComparison.OrdinalIgnoreCase) < 0)
+        {
             return false;
+        }
 
         var plainText = new System.Text.StringBuilder(documentation.Length);
         bool inTag = false;
@@ -408,11 +497,16 @@ public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
         {
             int index = xml.IndexOf(marker, start, StringComparison.OrdinalIgnoreCase);
             if (index < 0)
+            {
                 return false;
+            }
+
             start = index + marker.Length;
             if ((index == 0 || !IsIdentifierPart(xml[index - 1])) &&
                 (start == xml.Length || !IsIdentifierPart(xml[start])))
+            {
                 return true;
+            }
         }
         return false;
 

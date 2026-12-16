@@ -91,8 +91,16 @@ public readonly struct Fix64 : IEquatable<Fix64>, IComparable<Fix64>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Fix64 Clamp(Fix64 value, Fix64 min, Fix64 max)
     {
-        if (value.RawValue < min.RawValue) return min;
-        if (value.RawValue > max.RawValue) return max;
+        if (value.RawValue < min.RawValue)
+        {
+            return min;
+        }
+
+        if (value.RawValue > max.RawValue)
+        {
+            return max;
+        }
+
         return value;
     }
 

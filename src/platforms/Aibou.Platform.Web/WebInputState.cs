@@ -46,13 +46,19 @@ public sealed class WebInputState : IInputState
     /// <summary>Updates keyboard state from a browser key event.</summary>
     public void OnDomKey(KeyCode key, bool down)
     {
-        if ((ushort)key < 256) _currentKeys[(ushort)key] = down;
+        if ((ushort)key < 256)
+        {
+            _currentKeys[(ushort)key] = down;
+        }
     }
 
     /// <summary>Updates pointer-button state from a browser event.</summary>
     public void OnDomPointerButton(MouseButton button, bool down)
     {
-        if ((byte)button < 3) _mouseButtons[(byte)button] = down;
+        if ((byte)button < 3)
+        {
+            _mouseButtons[(byte)button] = down;
+        }
     }
 
     /// <summary>Updates pointer position and movement from a browser event.</summary>
@@ -74,7 +80,10 @@ public sealed class WebInputState : IInputState
     /// <summary>Updates gamepad state from the browser gamepad event.</summary>
     public void OnDomGamepad(int index, in GamepadState state)
     {
-        if ((uint)index < 4u) _gamepads[index] = state;
+        if ((uint)index < 4u)
+        {
+            _gamepads[index] = state;
+        }
     }
 
     internal void SetCursorCaptured(bool captured)

@@ -94,20 +94,29 @@ public sealed class AibouPakArchive : IDisposable
     public static AibouPakArchive Open(Stream stream, bool leaveOpen = false)
     {
         if (stream.Length < 18)
+        {
             throw new InvalidDataException("Stream is too small to be a valid .aiboupak archive.");
+        }
 
         using var br = new BinaryReader(stream, Encoding.UTF8, leaveOpen: true);
         stream.Seek(0, SeekOrigin.Begin);
         if (br.ReadUInt32() != Magic)
+        {
             throw new InvalidDataException("Invalid .aiboupak header magic.");
+        }
+
         ushort version = br.ReadUInt16();
         if (version != FormatVersion)
+        {
             throw new InvalidDataException($"Unsupported .aiboupak version {version}.");
+        }
 
         stream.Seek(-12, SeekOrigin.End);
         long tocOffset = br.ReadInt64();
         if (br.ReadUInt32() != Magic)
+        {
             throw new InvalidDataException("Invalid .aiboupak footer magic.");
+        }
 
         stream.Seek(tocOffset, SeekOrigin.Begin);
         int count = br.ReadInt32();
@@ -136,7 +145,9 @@ public sealed class AibouPakArchive : IDisposable
     public byte[] ReadBytes(string path)
     {
         if (!TryGetEntry(path, out var entry))
+        {
             throw new FileNotFoundException($"Asset '{path}' not found in .aiboupak archive.", path);
+        }
 
         byte[] compressed = new byte[entry.CompressedSize];
         lock (_readGate)
@@ -145,7 +156,10 @@ public sealed class AibouPakArchive : IDisposable
             _stream.ReadExactly(compressed);
         }
 
-        if (!entry.IsCompressed) return compressed;
+        if (!entry.IsCompressed)
+        {
+            return compressed;
+        }
 
         byte[] output = new byte[entry.UncompressedSize];
         using var src = new MemoryStream(compressed, writable: false);
@@ -166,6 +180,9 @@ public sealed class AibouPakArchive : IDisposable
     /// <summary>Releases all resources used by this instance.</summary>
     public void Dispose()
     {
-        if (!_leaveOpen) _stream.Dispose();
+        if (!_leaveOpen)
+        {
+            _stream.Dispose();
+        }
     }
 }

@@ -45,10 +45,18 @@ public static class GpuStressRunner
     {
         var profiler = new FrameProfiler(256);
         using var host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o => { o.InitialWidth = width; o.InitialHeight = height; })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = width;
+                o.InitialHeight = height;
+            })
             .AddContentSystem()
             .AddContentProvider(_ => new InMemoryPbrProvider())
-            .AddStandard3DRenderer(o => { o.Width = width; o.Height = height; })
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = width;
+                o.Height = height;
+            })
             .AddWorld()
             .AddWorldRendering()
             .UseFrameMiddleware(_ => new FrameProfilerMiddleware(profiler))
@@ -87,10 +95,18 @@ public static class GpuStressRunner
     {
         var profiler = new FrameProfiler(256);
         using var host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o => { o.InitialWidth = width; o.InitialHeight = height; })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = width;
+                o.InitialHeight = height;
+            })
             .AddContentSystem(o => { o.ContentRoot = Path.GetDirectoryName(vrmPath)!; })
             .AddAnimationSystem()
-            .AddStandard3DRenderer(o => { o.Width = width; o.Height = height; })
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = width;
+                o.Height = height;
+            })
             .AddWorld()
             .AddWorldRendering()
             .UseFrameMiddleware(_ => new FrameProfilerMiddleware(profiler))

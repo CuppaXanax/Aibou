@@ -332,9 +332,15 @@ public sealed partial class ReplicationManager
             lock (_pendingCommitGate)
             {
                 if (_pendingCommitEvents is not null)
+                {
                     throw new InvalidOperationException("Commit queue capacity is fixed after its first use.");
+                }
+
                 if (value < _maxEventsPerCommit)
+                {
                     throw new ArgumentOutOfRangeException(nameof(value), "Capacity must cover the maximum commit batch.");
+                }
+
                 _pendingCommitCapacity = value;
             }
         }
@@ -351,9 +357,15 @@ public sealed partial class ReplicationManager
             lock (_pendingCommitGate)
             {
                 if (_pendingCommitEvents is not null)
+                {
                     throw new InvalidOperationException("Commit batch size is fixed after its first use.");
+                }
+
                 if (value > _pendingCommitCapacity)
+                {
                     throw new ArgumentOutOfRangeException(nameof(value), "Batch size cannot exceed queue capacity.");
+                }
+
                 _maxEventsPerCommit = value;
             }
         }
@@ -391,7 +403,10 @@ public sealed partial class ReplicationManager
             int count = 0;
             for (int i = 0; i < _connections.Length; i++)
             {
-                if (_connections[i].Active) count++;
+                if (_connections[i].Active)
+                {
+                    count++;
+                }
             }
             return count;
         }
@@ -495,7 +510,11 @@ public sealed partial class ReplicationManager
             for (int c = 0; c < _connections.Length; c++)
             {
                 ConnectionState conn = _connections[c];
-                if (!conn.Active) continue;
+                if (!conn.Active)
+                {
+                    continue;
+                }
+
                 if (conn.Objects.TryGetOrAdd(netIndex, conn.RelevantMarkFrame, ObjWaitOnCreateAck, out int denseIdx, out _))
                 {
                     conn.Objects.ObjectState[denseIdx] = ObjWaitOnCreateAck;
@@ -569,11 +588,23 @@ public sealed partial class ReplicationManager
         NetInterestPolicy prevPolicy = _interestPolicies[idx];
         if (prevPolicy != policy)
         {
-            if (prevPolicy == NetInterestPolicy.AlwaysRelevant) _alwaysRelevantPolicyCount--;
-            else if (prevPolicy == NetInterestPolicy.OwnerOnly) _ownerOnlyPolicyCount--;
+            if (prevPolicy == NetInterestPolicy.AlwaysRelevant)
+            {
+                _alwaysRelevantPolicyCount--;
+            }
+            else if (prevPolicy == NetInterestPolicy.OwnerOnly)
+            {
+                _ownerOnlyPolicyCount--;
+            }
 
-            if (policy == NetInterestPolicy.AlwaysRelevant) _alwaysRelevantPolicyCount++;
-            else if (policy == NetInterestPolicy.OwnerOnly) _ownerOnlyPolicyCount++;
+            if (policy == NetInterestPolicy.AlwaysRelevant)
+            {
+                _alwaysRelevantPolicyCount++;
+            }
+            else if (policy == NetInterestPolicy.OwnerOnly)
+            {
+                _ownerOnlyPolicyCount++;
+            }
         }
 
         _interestPolicies[idx] = policy;
@@ -648,10 +679,16 @@ public sealed partial class ReplicationManager
         for (int c = 0; c < _connections.Length; c++)
         {
             ConnectionState conn = _connections[c];
-            if (!conn.Active) continue;
+            if (!conn.Active)
+            {
+                continue;
+            }
 
             int denseIdx = conn.Objects.FindDenseIndex(netIndex);
-            if (denseIdx < 0) continue;
+            if (denseIdx < 0)
+            {
+                continue;
+            }
 
             byte state = conn.Objects.ObjectState[denseIdx];
             if (state == ObjWaitOnCreateAck)
@@ -716,7 +753,10 @@ public sealed partial class ReplicationManager
 
     private void ReleaseNetSlot(int netIndex)
     {
-        if (!_slotActive[netIndex]) return;
+        if (!_slotActive[netIndex])
+        {
+            return;
+        }
 
         NetInterestPolicy prevPolicy = _interestPolicies[netIndex];
         if (prevPolicy == NetInterestPolicy.AlwaysRelevant && _alwaysRelevantPolicyCount > 0)
@@ -757,7 +797,11 @@ public sealed partial class ReplicationManager
         PriorityAccumulator?.ClearObject(netIndex);
 
         byte nextGen = unchecked((byte)(_netGenerations[netIndex] + 1));
-        if (nextGen == 0) nextGen = 1;
+        if (nextGen == 0)
+        {
+            nextGen = 1;
+        }
+
         _netGenerations[netIndex] = nextGen;
         _freeNetIndices[_freeNetCount++] = netIndex;
     }

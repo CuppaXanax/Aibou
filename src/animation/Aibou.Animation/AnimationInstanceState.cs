@@ -48,7 +48,10 @@ internal sealed class AnimationInstanceState
         Active = true;
         Skeleton = skeleton;
         if (skeleton.Joints.Length > MaxBones)
+        {
             throw new ArgumentException($"A skeleton cannot exceed {MaxBones} joints.", nameof(skeleton));
+        }
+
         BoneCount = skeleton.Joints.Length;
         MorphCount = System.Math.Min(morphCount, MaxMorphs);
         BaseBoundRadius = boundRadius;

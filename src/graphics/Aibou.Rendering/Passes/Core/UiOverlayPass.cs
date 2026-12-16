@@ -102,7 +102,10 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
     /// </summary>
     public void DrawText(Vector2 position, ReadOnlySpan<char> text, Color4 color, float scale = 1.0f)
     {
-        if (text.IsEmpty || scale <= 0f) return;
+        if (text.IsEmpty || scale <= 0f)
+        {
+            return;
+        }
 
         float advance = BitmapFont8x8.GlyphSize * scale;
         float lineHeight = (BitmapFont8x8.GlyphSize + 2) * scale;
@@ -112,7 +115,11 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
         for (int i = 0; i < text.Length; i++)
         {
             char c = text[i];
-            if (c == '\r') continue;
+            if (c == '\r')
+            {
+                continue;
+            }
+
             if (c == '\n')
             {
                 cursorX = position.X;
@@ -226,7 +233,11 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
         _batcher.Dispose();
     }

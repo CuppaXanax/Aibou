@@ -239,7 +239,10 @@ internal sealed class FrameObjectUploader : IDisposable
         for (int i = 0; i < limit; i++)
         {
             ref readonly var inst = ref instances[i];
-            if (!inst.Active) continue;
+            if (!inst.Active)
+            {
+                continue;
+            }
 
             AibouMesh? mesh;
             if (inst.Mesh.Id == lastMeshId && lastMesh is not null)
@@ -248,7 +251,11 @@ internal sealed class FrameObjectUploader : IDisposable
             }
             else
             {
-                if (!_content.TryGetMesh(inst.Mesh, out mesh) || mesh is null) continue;
+                if (!_content.TryGetMesh(inst.Mesh, out mesh) || mesh is null)
+                {
+                    continue;
+                }
+
                 lastMeshId = inst.Mesh.Id;
                 lastMesh = mesh;
             }
@@ -262,7 +269,10 @@ internal sealed class FrameObjectUploader : IDisposable
             {
                 matInst = null;
                 if (_content.TryGetMaterial(inst.Material, out var mat) && mat is not null)
+                {
                     matInst = MaterialRegistry?.Resolve(inst.Material, mat);
+                }
+
                 lastMatId = inst.Material.Id;
                 lastMatInst = matInst;
             }
@@ -276,10 +286,24 @@ internal sealed class FrameObjectUploader : IDisposable
             byte flags = isOpaque ? StageFlagOpaque : StageFlagTransparent;
             if (matInst is not null)
             {
-                if (matInst.CastsHairShadow) flags |= StageFlagHairShadow | StageFlagHair;
-                else if (matInst.RenderState.StencilPreset == RenderStateKey.StencilPresetWrite) flags |= StageFlagHair;
-                if (isOpaque && matInst.Params.Npr.W > 0.0001f) flags |= StageFlagOutline;
-                if ((matInst.DrawFlags & (uint)MaterialDrawFlags.EyesThroughHairOverlay) != 0) flags |= StageFlagEyesOverlay;
+                if (matInst.CastsHairShadow)
+                {
+                    flags |= StageFlagHairShadow | StageFlagHair;
+                }
+                else if (matInst.RenderState.StencilPreset == RenderStateKey.StencilPresetWrite)
+                {
+                    flags |= StageFlagHair;
+                }
+
+                if (isOpaque && matInst.Params.Npr.W > 0.0001f)
+                {
+                    flags |= StageFlagOutline;
+                }
+
+                if ((matInst.DrawFlags & (uint)MaterialDrawFlags.EyesThroughHairOverlay) != 0)
+                {
+                    flags |= StageFlagEyesOverlay;
+                }
             }
             sceneMask |= flags;
 
@@ -308,7 +332,10 @@ internal sealed class FrameObjectUploader : IDisposable
                 opaqueEnd = s + 1;
                 break;
             }
-            if (s == 0) opaqueEnd = 0;
+            if (s == 0)
+            {
+                opaqueEnd = 0;
+            }
         }
         _opaqueStagedCount = opaqueEnd;
 
@@ -331,7 +358,10 @@ internal sealed class FrameObjectUploader : IDisposable
             {
                 morphCurr = defData.CurrentMorphWeights;
                 morphPrev = defData.PreviousMorphWeights;
-                if (!morphCurr.IsEmpty) morph0 = morphCurr[0];
+                if (!morphCurr.IsEmpty)
+                {
+                    morph0 = morphCurr[0];
+                }
             }
 
             ref ObjectDataBlock obj = ref _objectDataStaging[s];
@@ -349,11 +379,15 @@ internal sealed class FrameObjectUploader : IDisposable
                 }
             }
             if (matInst is not null)
+            {
                 obj.MaterialCustom = matInst.CustomData;
+            }
 
             uint morphTargetCount = (uint)mesh.MorphTargets.Length;
             if (morphTargetCount > 0)
+            {
                 RendererSubsystem.SetMorphWeights(ref obj, morphCurr, morphPrev, morph0, morphTargetCount);
+            }
 
             Vector3 faceLight = inst.FaceLightDirectionOverride;
             obj.FaceLightDirection = faceLight.LengthSquared() > 1e-8f
@@ -377,7 +411,9 @@ internal sealed class FrameObjectUploader : IDisposable
                 Matrix4x4 headWorld = defData.CurrentBoneMatrices[mesh.HeadBoneIndex] * inst.WorldMatrix;
                 forward = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitZ, headWorld));
                 if (inst.HeadRight == Vector3.Zero)
+                {
                     right = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitX, headWorld));
+                }
             }
             obj.HeadForward = new Vector4(forward, 0f);
             obj.HeadRight = new Vector4(right, 0f);
@@ -456,9 +492,21 @@ internal sealed class FrameObjectUploader : IDisposable
         RhiTextureHandle sceneDepthNoHair = default, RhiTextureHandle localShadowAtlas = default)
     {
         cmd.SetConstantBuffer(RootSlots.LightingCb, _lightingCbSlots[_currentFrameSlot]);
-        if (shadow.IsValid) cmd.SetTexture(1, shadow);
-        if (ibl.IsValid) cmd.SetTexture(2, ibl);
-        if (gi.IsValid) cmd.SetTexture(3, gi);
+        if (shadow.IsValid)
+        {
+            cmd.SetTexture(1, shadow);
+        }
+
+        if (ibl.IsValid)
+        {
+            cmd.SetTexture(2, ibl);
+        }
+
+        if (gi.IsValid)
+        {
+            cmd.SetTexture(3, gi);
+        }
+
         cmd.SetTexture(11, sceneDepthCopy);
         cmd.SetTexture(12, hairShadowMask);
         cmd.SetTexture(13, sceneDepthNoHair);
@@ -468,13 +516,24 @@ internal sealed class FrameObjectUploader : IDisposable
         {
             int slot = _currentFrameSlot;
             if (_localLightBuffers[slot].IsValid)
+            {
                 cmd.SetShaderResourceBuffer(LocalLightsExplicitSrvSlot, _localLightBuffers[slot]);
+            }
+
             if (_lightGridBuffer.IsValid)
+            {
                 cmd.SetShaderResourceBuffer(LightGridExplicitSrvSlot, _lightGridBuffer);
+            }
+
             if (_lightIndexListBuffer.IsValid)
+            {
                 cmd.SetShaderResourceBuffer(LightIndexListExplicitSrvSlot, _lightIndexListBuffer);
+            }
+
             if (_localShadowBuffers[slot].IsValid)
+            {
                 cmd.SetShaderResourceBuffer(LocalShadowDataExplicitSrvSlot, _localShadowBuffers[slot]);
+            }
         }
     }
 
@@ -482,16 +541,46 @@ internal sealed class FrameObjectUploader : IDisposable
     {
         for (int i = 0; i < 3; i++)
         {
-            if (_frameCbSlots[i].IsValid) _device.DestroyBuffer(_frameCbSlots[i]);
-            if (_lightingCbSlots[i].IsValid) _device.DestroyBuffer(_lightingCbSlots[i]);
-            if (_objectBuffers[i].IsValid) _device.DestroyBuffer(_objectBuffers[i]);
-            if (_localLightBuffers[i].IsValid) _device.DestroyBuffer(_localLightBuffers[i]);
-            if (_localShadowBuffers[i].IsValid) _device.DestroyBuffer(_localShadowBuffers[i]);
+            if (_frameCbSlots[i].IsValid)
+            {
+                _device.DestroyBuffer(_frameCbSlots[i]);
+            }
+
+            if (_lightingCbSlots[i].IsValid)
+            {
+                _device.DestroyBuffer(_lightingCbSlots[i]);
+            }
+
+            if (_objectBuffers[i].IsValid)
+            {
+                _device.DestroyBuffer(_objectBuffers[i]);
+            }
+
+            if (_localLightBuffers[i].IsValid)
+            {
+                _device.DestroyBuffer(_localLightBuffers[i]);
+            }
+
+            if (_localShadowBuffers[i].IsValid)
+            {
+                _device.DestroyBuffer(_localShadowBuffers[i]);
+            }
         }
 
-        if (_clusterAabbsBuffer.IsValid) _device.DestroyBuffer(_clusterAabbsBuffer);
-        if (_lightGridBuffer.IsValid) _device.DestroyBuffer(_lightGridBuffer);
-        if (_lightIndexListBuffer.IsValid) _device.DestroyBuffer(_lightIndexListBuffer);
+        if (_clusterAabbsBuffer.IsValid)
+        {
+            _device.DestroyBuffer(_clusterAabbsBuffer);
+        }
+
+        if (_lightGridBuffer.IsValid)
+        {
+            _device.DestroyBuffer(_lightGridBuffer);
+        }
+
+        if (_lightIndexListBuffer.IsValid)
+        {
+            _device.DestroyBuffer(_lightIndexListBuffer);
+        }
     }
 
     internal readonly struct ResolvedStageData(AibouMesh mesh, MaterialInstance? material, byte flags)
@@ -522,13 +611,29 @@ internal sealed class FrameObjectUploader : IDisposable
         public int Compare(ObjectStageSortKey a, ObjectStageSortKey b)
         {
             int c = a.StaticGroup.CompareTo(b.StaticGroup);
-            if (c != 0) return c;
+            if (c != 0)
+            {
+                return c;
+            }
+
             c = a.MeshId.CompareTo(b.MeshId);
-            if (c != 0) return c;
+            if (c != 0)
+            {
+                return c;
+            }
+
             c = a.MaterialId.CompareTo(b.MaterialId);
-            if (c != 0) return c;
+            if (c != 0)
+            {
+                return c;
+            }
+
             c = a.LodIdx.CompareTo(b.LodIdx);
-            if (c != 0) return c;
+            if (c != 0)
+            {
+                return c;
+            }
+
             return a.InstanceIndex.CompareTo(b.InstanceIndex);
         }
     }

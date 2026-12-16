@@ -58,7 +58,10 @@ public sealed partial class LevelStreamingAndPrefabTests
         public async Task<Stream> OpenReadAsync(string uri, CancellationToken cancellationToken = default)
         {
             if (Interlocked.Increment(ref _openCount) >= _expectedOpenCount)
+            {
                 _opensReached.TrySetResult();
+            }
+
             await _release.Task.WaitAsync(cancellationToken);
             return new MemoryStream(_data, writable: false);
         }
@@ -922,7 +925,9 @@ public sealed partial class LevelStreamingAndPrefabTests
 
         var timeout = Stopwatch.StartNew();
         while (streamer.LoadingCellCount != 0 && timeout.Elapsed < TimeSpan.FromSeconds(5))
+        {
             await Task.Delay(10);
+        }
 
         Assert.Equal(0, streamer.LoadingCellCount);
         Assert.Equal(LevelCellState.Unloaded, streamer.GetCellState(new LevelCellCoord(0, 0)));

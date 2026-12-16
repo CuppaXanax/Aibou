@@ -17,7 +17,9 @@ public static class VectorMathExtensions
     {
         float lenSq = value.LengthSquared();
         if (lenSq <= LengthSquaredEpsilon || !float.IsFinite(lenSq))
+        {
             return fallback;
+        }
 
         return value / MathF.Sqrt(lenSq);
     }
@@ -54,11 +56,15 @@ public static class VectorMathExtensions
     public static Vector3 ClampMagnitude(this Vector3 value, float maxLength)
     {
         if (maxLength <= 0f)
+        {
             return Vector3.Zero;
+        }
 
         float lenSq = value.LengthSquared();
         if (lenSq > maxLength * maxLength)
+        {
             return value * (maxLength / MathF.Sqrt(lenSq));
+        }
 
         return value;
     }
@@ -68,12 +74,16 @@ public static class VectorMathExtensions
     public static Vector3 MoveTowards(this Vector3 current, Vector3 target, float maxDistanceDelta)
     {
         if (maxDistanceDelta <= 0f)
+        {
             return current;
+        }
 
         Vector3 diff = target - current;
         float distSq = diff.LengthSquared();
         if (distSq == 0f || distSq <= maxDistanceDelta * maxDistanceDelta)
+        {
             return target;
+        }
 
         return current + (diff * (maxDistanceDelta / MathF.Sqrt(distSq)));
     }
@@ -91,7 +101,9 @@ public static class VectorMathExtensions
         float deltaTime)
     {
         if (deltaTime <= 0f || !float.IsFinite(deltaTime))
+        {
             return current;
+        }
 
         smoothTime = MathF.Max(0.0001f, smoothTime);
         float omega = 2f / smoothTime;
@@ -103,7 +115,9 @@ public static class VectorMathExtensions
 
         float maxChange = maxSpeed * smoothTime;
         if (float.IsFinite(maxChange) && maxChange >= 0f)
+        {
             change = change.ClampMagnitude(maxChange);
+        }
 
         target = current - change;
         Vector3 temp = (currentVelocity + (omega * change)) * deltaTime;
@@ -127,7 +141,9 @@ public static class VectorMathExtensions
     {
         float denom = onNormal.LengthSquared();
         if (denom <= LengthSquaredEpsilon || !float.IsFinite(denom))
+        {
             return Vector3.Zero;
+        }
 
         return onNormal * (Vector3.Dot(vector, onNormal) / denom);
     }
@@ -143,7 +159,9 @@ public static class VectorMathExtensions
     {
         float denom = MathF.Sqrt(from.LengthSquared() * to.LengthSquared());
         if (denom <= LengthSquaredEpsilon || !float.IsFinite(denom))
+        {
             return 0f;
+        }
 
         float dot = System.Math.Clamp(Vector3.Dot(from, to) / denom, -1f, 1f);
         return MathF.Acos(dot);
@@ -173,7 +191,9 @@ public static class VectorMathExtensions
         float targetLen = target.Length();
 
         if (currentLen <= 1e-6f || targetLen <= 1e-6f)
+        {
             return current.MoveTowards(target, MathF.Max(0f, maxMagnitudeDelta));
+        }
 
         Vector3 currentDir = current / currentLen;
         Vector3 targetDir = target / targetLen;
@@ -209,7 +229,9 @@ public static class VectorMathExtensions
         float lenA = a.Length();
         float lenB = b.Length();
         if (lenA <= 1e-6f || lenB <= 1e-6f)
+        {
             return Vector3.Lerp(a, b, t);
+        }
 
         Vector3 dirA = a / lenA;
         Vector3 dirB = b / lenB;
@@ -259,7 +281,9 @@ public static class VectorMathExtensions
     public static Vector3 MirrorByPlane(this Vector3 value, Vector3 planeNormal)
     {
         if (!planeNormal.TryNormalize(out Vector3 n))
+        {
             return value;
+        }
 
         return value - (2f * Vector3.Dot(value, n) * n);
     }
@@ -286,7 +310,9 @@ public static class VectorMathExtensions
     public static float HeadingRadians(this Vector3 direction)
     {
         if (MathF.Abs(direction.X) <= 1e-12f && MathF.Abs(direction.Z) <= 1e-12f)
+        {
             return 0f;
+        }
 
         return MathF.Atan2(-direction.X, -direction.Z);
     }
@@ -296,7 +322,9 @@ public static class VectorMathExtensions
     public static Vector3 SnapToGrid(this Vector3 value, float gridSize)
     {
         if (gridSize <= 0f || !float.IsFinite(gridSize))
+        {
             return value;
+        }
 
         return new Vector3(
             MathF.Round(value.X / gridSize) * gridSize,
@@ -310,7 +338,9 @@ public static class VectorMathExtensions
     {
         float lenSq = value.LengthSquared();
         if (lenSq <= LengthSquaredEpsilon || !float.IsFinite(lenSq))
+        {
             return fallback;
+        }
 
         return value / MathF.Sqrt(lenSq);
     }
@@ -346,11 +376,15 @@ public static class VectorMathExtensions
     public static Vector2 ClampMagnitude(this Vector2 value, float maxLength)
     {
         if (maxLength <= 0f)
+        {
             return Vector2.Zero;
+        }
 
         float lenSq = value.LengthSquared();
         if (lenSq > maxLength * maxLength)
+        {
             return value * (maxLength / MathF.Sqrt(lenSq));
+        }
 
         return value;
     }
@@ -360,12 +394,16 @@ public static class VectorMathExtensions
     public static Vector2 MoveTowards(this Vector2 current, Vector2 target, float maxDistanceDelta)
     {
         if (maxDistanceDelta <= 0f)
+        {
             return current;
+        }
 
         Vector2 diff = target - current;
         float distSq = diff.LengthSquared();
         if (distSq == 0f || distSq <= maxDistanceDelta * maxDistanceDelta)
+        {
             return target;
+        }
 
         return current + (diff * (maxDistanceDelta / MathF.Sqrt(distSq)));
     }
@@ -383,7 +421,9 @@ public static class VectorMathExtensions
         float deltaTime)
     {
         if (deltaTime <= 0f || !float.IsFinite(deltaTime))
+        {
             return current;
+        }
 
         smoothTime = MathF.Max(0.0001f, smoothTime);
         float omega = 2f / smoothTime;
@@ -395,7 +435,9 @@ public static class VectorMathExtensions
 
         float maxChange = maxSpeed * smoothTime;
         if (float.IsFinite(maxChange) && maxChange >= 0f)
+        {
             change = change.ClampMagnitude(maxChange);
+        }
 
         target = current - change;
         Vector2 temp = (currentVelocity + (omega * change)) * deltaTime;
@@ -424,7 +466,9 @@ public static class VectorMathExtensions
     {
         float denom = MathF.Sqrt(from.LengthSquared() * to.LengthSquared());
         if (denom <= LengthSquaredEpsilon || !float.IsFinite(denom))
+        {
             return 0f;
+        }
 
         float dot = System.Math.Clamp(Vector2.Dot(from, to) / denom, -1f, 1f);
         return MathF.Acos(dot);
@@ -435,7 +479,9 @@ public static class VectorMathExtensions
     public static float SignedAngleRadians(this Vector2 from, Vector2 to)
     {
         if (from.LengthSquared() <= LengthSquaredEpsilon || to.LengthSquared() <= LengthSquaredEpsilon)
+        {
             return 0f;
+        }
 
         float cross = (from.X * to.Y) - (from.Y * to.X);
         float dot = Vector2.Dot(from, to);
@@ -457,7 +503,9 @@ public static class VectorMathExtensions
     public static Vector2 SnapToGrid(this Vector2 value, float gridSize)
     {
         if (gridSize <= 0f || !float.IsFinite(gridSize))
+        {
             return value;
+        }
 
         return new Vector2(
             MathF.Round(value.X / gridSize) * gridSize,

@@ -1,6 +1,6 @@
-using System.Runtime.CompilerServices;
 using System.Diagnostics.Metrics;
 using System.Diagnostics.Tracing;
+using System.Runtime.CompilerServices;
 using Aibou.Core.Diagnostics;
 using Aibou.Core.Hosting;
 using Aibou.Core.Jobs;
@@ -24,7 +24,9 @@ public sealed class CoreDiagnosticsTests
 
         long before = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 128; i++)
+        {
             middleware.Invoke(context, next);
+        }
 
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
     }
@@ -38,17 +40,23 @@ public sealed class CoreDiagnosticsTests
         listener.InstrumentPublished = (instrument, meterListener) =>
         {
             if (instrument.Meter.Name == EngineDiagnostics.MeterName)
+            {
                 meterListener.EnableMeasurementEvents(instrument);
+            }
         };
         listener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
         {
             if (instrument.Name == "aibou.frame.count")
+            {
                 frames += measurement;
+            }
         });
         listener.SetMeasurementEventCallback<double>((instrument, _, _, _) =>
         {
             if (instrument.Name == "aibou.frame.duration")
+            {
                 durationSamples++;
+            }
         });
         listener.Start();
 
@@ -83,17 +91,23 @@ public sealed class CoreDiagnosticsTests
         listener.InstrumentPublished = (instrument, meterListener) =>
         {
             if (instrument.Meter.Name == EngineDiagnostics.MeterName)
+            {
                 meterListener.EnableMeasurementEvents(instrument);
+            }
         };
         listener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
         {
             if (instrument.Name == "aibou.jobs.dispatch.count")
+            {
                 dispatches += measurement;
+            }
         });
         listener.SetMeasurementEventCallback<double>((instrument, _, _, _) =>
         {
             if (instrument.Name == "aibou.jobs.wait.duration")
+            {
                 waitSamples++;
+            }
         });
         listener.Start();
 
@@ -112,7 +126,9 @@ public sealed class CoreDiagnosticsTests
         listener.InstrumentPublished = (instrument, meterListener) =>
         {
             if (instrument.Meter.Name == "Aibou.World")
+            {
                 meterListener.EnableMeasurementEvents(instrument);
+            }
         };
         listener.SetMeasurementEventCallback<long>((_, measurement, tags, _) =>
         {
@@ -120,7 +136,9 @@ public sealed class CoreDiagnosticsTests
             foreach (KeyValuePair<string, object?> tag in tags)
             {
                 if (tag.Key == "world.id")
+                {
                     worldId = (long)tag.Value!;
+                }
             }
             observedCounts[worldId] = measurement;
         });
@@ -172,13 +190,17 @@ public sealed class CoreDiagnosticsTests
         protected override void OnEventSourceCreated(EventSource eventSource)
         {
             if (eventSource.Name == EngineDiagnostics.EventSourceName)
+            {
                 EnableEvents(eventSource, EventLevel.Verbose);
+            }
         }
 
         protected override void OnEventWritten(EventWrittenEventArgs eventData)
         {
             if (eventData.EventSource.Name == EngineDiagnostics.EventSourceName && eventData.EventId == 1)
+            {
                 FrameEvents++;
+            }
         }
     }
 }

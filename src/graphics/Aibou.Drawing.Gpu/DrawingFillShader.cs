@@ -34,7 +34,11 @@ internal static partial class DrawingFillShader
         if (Constants.BrushKind == 3u || Constants.BrushKind == 4u)
         {
             Float4 sample = ImageTexture.SampleLevel(LinearClamp, input.LocalPosition, 0.0f);
-            if (Constants.BrushKind == 4u) sample = sample.rrrr;
+            if (Constants.BrushKind == 4u)
+            {
+                sample = sample.rrrr;
+            }
+
             return sample * input.Color * Constants.Opacity;
         }
 
@@ -62,14 +66,21 @@ internal static partial class DrawingFillShader
             }
 
             if (Constants.ExtendMode == 1u)
+            {
                 t = t - ShaderMath.Floor(t);
+            }
             else if (Constants.ExtendMode == 2u)
             {
                 t = t - ShaderMath.Floor(t * 0.5f) * 2.0f;
-                if (t > 1.0f) t = 2.0f - t;
+                if (t > 1.0f)
+                {
+                    t = 2.0f - t;
+                }
             }
             else
+            {
                 t = ShaderMath.Clamp(t, 0.0f, 1.0f);
+            }
 
             return EvaluateGradient(t) * input.Color * Constants.Opacity;
         }
@@ -79,20 +90,36 @@ internal static partial class DrawingFillShader
 
     private static Float4 EvaluateGradient(float t)
     {
-        if (Constants.StopCount == 0u) return new Float4(0.0f);
-        if (Constants.StopCount == 1u || t <= Constants.StopPosition0) return GetStopColor0();
+        if (Constants.StopCount == 0u)
+        {
+            return new Float4(0.0f);
+        }
+
+        if (Constants.StopCount == 1u || t <= Constants.StopPosition0)
+        {
+            return GetStopColor0();
+        }
+
         if (t <= Constants.StopPosition1)
         {
             float amount = (t - Constants.StopPosition0) / ShaderMath.Max(Constants.StopPosition1 - Constants.StopPosition0, 0.000001f);
             return GetStopColor0() + (GetStopColor1() - GetStopColor0()) * amount;
         }
-        if (Constants.StopCount == 2u) return GetStopColor1();
+        if (Constants.StopCount == 2u)
+        {
+            return GetStopColor1();
+        }
+
         if (t <= Constants.StopPosition2)
         {
             float amount = (t - Constants.StopPosition1) / ShaderMath.Max(Constants.StopPosition2 - Constants.StopPosition1, 0.000001f);
             return GetStopColor1() + (GetStopColor2() - GetStopColor1()) * amount;
         }
-        if (Constants.StopCount == 3u) return GetStopColor2();
+        if (Constants.StopCount == 3u)
+        {
+            return GetStopColor2();
+        }
+
         if (t <= Constants.StopPosition3)
         {
             float amount = (t - Constants.StopPosition2) / ShaderMath.Max(Constants.StopPosition3 - Constants.StopPosition2, 0.000001f);

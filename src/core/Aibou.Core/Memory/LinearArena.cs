@@ -63,7 +63,11 @@ public sealed unsafe class LinearArena : IDisposable
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Span<T> Allocate<T>(int count, bool zeroInit = false) where T : unmanaged
     {
-        if (count <= 0) return Span<T>.Empty;
+        if (count <= 0)
+        {
+            return Span<T>.Empty;
+        }
+
         nuint byteCount = (nuint)(count * sizeof(T));
         nuint alignment = (nuint)System.Math.Max(16, Unsafe.SizeOf<T>() >= 16 ? 16 : 8);
         void* ptr = AllocateRaw(byteCount, alignment);
@@ -96,7 +100,11 @@ public sealed unsafe class LinearArena : IDisposable
     /// <summary>Releases all resources used by this instance.</summary>
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
         if (_basePtr != null)
         {

@@ -18,11 +18,16 @@ public static class EntityWorldAnimationExtensions
         ArgumentNullException.ThrowIfNull(world);
 
         IAnimationSystem? animation = world.Services?.GetService<IAnimationSystem>();
-        if (animation is null) return false;
+        if (animation is null)
+        {
+            return false;
+        }
 
         var content = world.Services!.GetRequiredService<IContentManager>();
         if (!content.TryGetModel(modelHandle, out var model) || model is null || !model.Skeleton.IsValid)
+        {
             return false;
+        }
 
         var defHandle = animation.CreateInstance(model.Skeleton, morphTargetCount);
         if (model.Animations.Length > 0)

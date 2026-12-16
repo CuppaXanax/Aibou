@@ -14,7 +14,9 @@ internal static class RigTransformMath
     {
         float lenSq = q.LengthSquared();
         if (lenSq <= LengthSquaredEpsilon || !float.IsFinite(lenSq))
+        {
             return Quaternion.Identity;
+        }
 
         return Quaternion.Normalize(q);
     }
@@ -73,16 +75,24 @@ internal static class RigTransformMath
     public static float ClampFinite(float value, float min, float max)
     {
         if (!float.IsFinite(value))
+        {
             return 0f;
+        }
 
         if (min > max)
+        {
             return value;
+        }
 
         if (value < min)
+        {
             return min;
+        }
 
         if (value > max)
+        {
             return max;
+        }
 
         return value;
     }

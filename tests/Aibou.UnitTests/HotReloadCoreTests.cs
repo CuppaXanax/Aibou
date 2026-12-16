@@ -146,7 +146,9 @@ public sealed class HotReloadCoreTests
         {
             RhiTextureHandle cached = uploader.EnsureTextureUploaded(texHandle, generateMips: false);
             if (cached != gpuV1)
+            {
                 throw new InvalidOperationException("Unexpected GPU handle change while version is unchanged.");
+            }
         });
         Assert.Equal(createsBefore, device.TexturesCreated);
         Assert.Equal(destroysBefore, device.TexturesDestroyed);
@@ -343,7 +345,10 @@ public sealed class HotReloadCoreTests
         public Task<Stream> OpenReadAsync(string uri, CancellationToken cancellationToken = default)
         {
             if (!_files.TryGetValue(uri.Replace('\\', '/'), out byte[]? bytes))
+            {
                 throw new FileNotFoundException(uri);
+            }
+
             return Task.FromResult<Stream>(new MemoryStream(bytes, writable: false));
         }
     }
@@ -355,7 +360,10 @@ public sealed class HotReloadCoreTests
         public ShaderCompileResult Compile(ShaderCompileRequest request)
         {
             if (ShouldFail)
+            {
                 throw new InvalidOperationException("Simulated shader compile error");
+            }
+
             return new ShaderCompileResult(Encoding.UTF8.GetBytes(request.Source), request.EntryPoint, FromCache: false);
         }
     }

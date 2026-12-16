@@ -27,7 +27,10 @@ public sealed class Character3DInterpolationSystem : IWorldSystem
         for (int i = 0; i < controllers.Length; i++)
         {
             ref readonly var c = ref controllers[i];
-            if (!c.Character.IsValid || c.HasPreviousPose == 0) continue;
+            if (!c.Character.IsValid || c.HasPreviousPose == 0)
+            {
+                continue;
+            }
 
             int slot = entities[i].SlotIndex;
             transforms.GetPositionRef(slot) = Vector3.Lerp(c.PreviousPosition, c.CurrentPosition, alpha);

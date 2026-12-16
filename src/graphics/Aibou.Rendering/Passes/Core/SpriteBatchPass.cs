@@ -118,7 +118,10 @@ public sealed class SpriteBatchPass : IRenderPass, IDisposable
     /// <inheritdoc />
     public void Execute(RenderGraphContext context)
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
 
         RhiTextureHandle target = context.GetTexture(_target);
         uint width = _targetWidth > 0 ? _targetWidth : (context.Renderer?.Options.Width ?? 0);
@@ -171,7 +174,11 @@ public sealed class SpriteBatchPass : IRenderPass, IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
         _batcher.Dispose();
     }

@@ -1,8 +1,8 @@
 using Aibou.Shaders;
 using static Aibou.Rendering.Shaders.Modules.BindingsModule;
-using static Aibou.Rendering.Shaders.Modules.VertexFactoryModule;
 using static Aibou.Rendering.Shaders.Modules.Lighting.CsmModule;
 using static Aibou.Rendering.Shaders.Modules.Lighting.PbrModule;
+using static Aibou.Rendering.Shaders.Modules.VertexFactoryModule;
 using static Aibou.Rendering.Shaders.Passes.ForwardShadingModule;
 using static Aibou.Shaders.ShaderMath;
 
@@ -30,7 +30,10 @@ internal static partial class OutlineShader
         Float3 prevLocalPos = localPos;
         Float3 localNormal = smoothedNormals[vertexId].xyz;
         if (Dot(localNormal, localNormal) < 0.0001f)
+        {
             localNormal = input.Normal;
+        }
+
         Float3 prevLocalNormal = localNormal;
 
         if (ShaderDefines.IsDefined("AIBOU_MORPH"))

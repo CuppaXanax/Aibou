@@ -45,7 +45,9 @@ internal sealed class EdgeOutlinePass : IRenderPass, IManagedPipelinePass
     public void Execute(RenderGraphContext ctx)
     {
         if (ctx.Renderer.Options.EnableScreenSpaceOutlines || ctx.Scene.ScreenSpaceOutlineStrength > 0.0f)
+        {
             ExecuteEdgeOutlines(ctx, ctx.GetTexture(_hdrColor), ctx.GetTexture(_normalDepth));
+        }
     }
     private IRhiDevice? _pipelineDevice;
     private RhiPipelineHandle _edgeOutlinePipeline;
@@ -57,14 +59,26 @@ internal sealed class EdgeOutlinePass : IRenderPass, IManagedPipelinePass
         var device = renderer.RhiDevice;
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         _pipelineDevice = device;
-        if (_edgeOutlinePipeline.IsValid) device.DestroyPipeline(_edgeOutlinePipeline);
+        if (_edgeOutlinePipeline.IsValid)
+        {
+            device.DestroyPipeline(_edgeOutlinePipeline);
+        }
+
         _edgeOutlinePipeline = RhiPipelineHandle.Invalid;
     }
 
     public void Dispose()
     {
-        if (_pipelineDevice is not { } device) return;
-        if (_edgeOutlinePipeline.IsValid) device.DestroyPipeline(_edgeOutlinePipeline);
+        if (_pipelineDevice is not { } device)
+        {
+            return;
+        }
+
+        if (_edgeOutlinePipeline.IsValid)
+        {
+            device.DestroyPipeline(_edgeOutlinePipeline);
+        }
+
         _pipelineDevice = null;
     }
 
@@ -74,7 +88,10 @@ internal sealed class EdgeOutlinePass : IRenderPass, IManagedPipelinePass
         {
             if (ctx.Renderer.Compiler is null || ctx.Renderer.ShaderLibrary is null ||
                 !ctx.Renderer.ShaderLibrary.SourceProvider.TryReadSource("Hlsl/Passes/EdgeOutline.hlsl", out string source))
+            {
                 throw new InvalidOperationException("The generated EdgeOutline shader is unavailable.");
+            }
+
             var vs = ctx.Renderer.Compiler.Compile(new ShaderCompileRequest("EdgeOutlineVS", BuiltInShaders.SelectSource(ctx.Renderer.RhiDevice, source, global::Aibou.Rendering.Shaders.Passes.EdgeOutlineShader.Wgsl),
                 "EdgeOutlineVS", ShaderStage.Vertex));
             var ps = ctx.Renderer.Compiler.Compile(new ShaderCompileRequest("EdgeOutlinePS", BuiltInShaders.SelectSource(ctx.Renderer.RhiDevice, source, global::Aibou.Rendering.Shaders.Passes.EdgeOutlineShader.Wgsl),

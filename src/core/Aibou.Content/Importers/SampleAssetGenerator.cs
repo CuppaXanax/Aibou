@@ -297,8 +297,12 @@ public static class SampleAssetGenerator
                 uint b = (uint)((y + 1) * stride + x);
                 uint c = (uint)((y + 1) * stride + x + 1);
                 uint d = (uint)(y * stride + x + 1);
-                iList.Add(a); iList.Add(b); iList.Add(d);
-                iList.Add(b); iList.Add(c); iList.Add(d);
+                iList.Add(a);
+                iList.Add(b);
+                iList.Add(d);
+                iList.Add(b);
+                iList.Add(c);
+                iList.Add(d);
             }
         }
 
@@ -310,7 +314,11 @@ public static class SampleAssetGenerator
 
     private static int WriteChunkData(MemoryStream bin, ReadOnlySpan<byte> data)
     {
-        while ((bin.Length & 3) != 0) bin.WriteByte(0);
+        while ((bin.Length & 3) != 0)
+        {
+            bin.WriteByte(0);
+        }
+
         int offset = (int)bin.Length;
         bin.Write(data);
         return offset;

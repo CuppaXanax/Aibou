@@ -29,7 +29,9 @@ public static class GeometryMath
 
         float denom = (d00 * d11) - (d01 * d01);
         if (MathF.Abs(denom) <= LengthSquaredEpsilon || !float.IsFinite(denom))
+        {
             return new Vector3(1f, 0f, 0f);
+        }
 
         float invDenom = 1f / denom;
         float v = ((d11 * d20) - (d01 * d21)) * invDenom;
@@ -45,7 +47,9 @@ public static class GeometryMath
         Vector3 ab = b - a;
         float lenSq = ab.LengthSquared();
         if (lenSq <= LengthSquaredEpsilon || !float.IsFinite(lenSq))
+        {
             return a;
+        }
 
         float t = System.Math.Clamp(Vector3.Dot(p - a, ab) / lenSq, 0f, 1f);
         return a + (ab * t);
@@ -248,13 +252,17 @@ public static class GeometryMath
         ref float max)
     {
         if (MathF.Abs(dirAxis) <= LengthSquaredEpsilon)
+        {
             return originAxis >= boxMinAxis && originAxis <= boxMaxAxis;
+        }
 
         float invDir = 1f / dirAxis;
         float t1 = (boxMinAxis - originAxis) * invDir;
         float t2 = (boxMaxAxis - originAxis) * invDir;
         if (t1 > t2)
+        {
             (t1, t2) = (t2, t1);
+        }
 
         min = MathF.Max(min, t1);
         max = MathF.Min(max, t2);

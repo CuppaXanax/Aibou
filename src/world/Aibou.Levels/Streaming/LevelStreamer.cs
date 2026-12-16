@@ -433,7 +433,10 @@ public sealed class LevelStreamer : IWorldOriginShiftListener, IDisposable
                 catch (Exception ex)
                 {
                     if (preparedInstance is not null)
+                    {
                         DespawnInstanceEntities(preparedInstance);
+                    }
+
                     lock (_stateLock)
                     {
                         if (_cells[index].State == LevelCellState.Loading)
@@ -613,10 +616,15 @@ public sealed class LevelStreamer : IWorldOriginShiftListener, IDisposable
             for (int i = 0; i < _cells.Length; i++)
             {
                 if (_cells[i].State is not (LevelCellState.Loaded or LevelCellState.Unloading))
+                {
                     continue;
+                }
 
                 if (_cells[i].Instance is { } instance)
+                {
                     retiredInstances.Add(instance);
+                }
+
                 _cells[i].Instance = null;
                 _cells[i].InFlightTask = null;
                 _cells[i].PendingUnload = false;
@@ -626,6 +634,8 @@ public sealed class LevelStreamer : IWorldOriginShiftListener, IDisposable
         }
 
         foreach (LevelInstance instance in retiredInstances)
+        {
             instance.ReleaseResources();
+        }
     }
 }

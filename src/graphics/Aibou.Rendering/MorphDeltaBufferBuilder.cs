@@ -26,9 +26,14 @@ public static class MorphDeltaBufferBuilder
             {
                 int index = (t * vertexCount + v) * 2;
                 if (v < target.PositionDeltas.Length)
+                {
                     packed[index] = new Vector4(target.PositionDeltas[v], 0);
+                }
+
                 if (v < target.NormalDeltas.Length)
+                {
                     packed[index + 1] = new Vector4(target.NormalDeltas[v], 0);
+                }
             }
         }
         return packed;

@@ -2,8 +2,8 @@ using System.Numerics;
 using Aibou.Abstractions;
 using Aibou.Content;
 using Aibou.Content.Assets;
-using Aibou.Core.Math;
 using Aibou.Core.Hosting;
+using Aibou.Core.Math;
 using Aibou.Platform.Web;
 using Aibou.Rendering;
 using Aibou.Rendering.Materials;
@@ -187,8 +187,17 @@ public sealed class BonePaletteAndRsmTests
     {
         var bridge = new NullWebGpuBridge { PreferredCanvasFormat = RhiFormat.R8G8B8A8_UNorm };
         using var host = AibouHostBuilder.Create()
-            .UseWebPlatform(o => { o.Width = 64; o.Height = 64; })
-            .UseWebGpuRhi(o => { o.InitialWidth = 64; o.InitialHeight = 64; o.Bridge = bridge; })
+            .UseWebPlatform(o =>
+            {
+                o.Width = 64;
+                o.Height = 64;
+            })
+            .UseWebGpuRhi(o =>
+            {
+                o.InitialWidth = 64;
+                o.InitialHeight = 64;
+                o.Bridge = bridge;
+            })
             .AddContentSystem()
             .AddStandard3DRenderer(o =>
             {
@@ -250,8 +259,17 @@ public sealed class BonePaletteAndRsmTests
     {
         var bridge = new NullWebGpuBridge { PreferredCanvasFormat = RhiFormat.R8G8B8A8_UNorm };
         using var host = AibouHostBuilder.Create()
-            .UseWebPlatform(o => { o.Width = 64; o.Height = 64; })
-            .UseWebGpuRhi(o => { o.InitialWidth = 64; o.InitialHeight = 64; o.Bridge = bridge; })
+            .UseWebPlatform(o =>
+            {
+                o.Width = 64;
+                o.Height = 64;
+            })
+            .UseWebGpuRhi(o =>
+            {
+                o.InitialWidth = 64;
+                o.InitialHeight = 64;
+                o.Bridge = bridge;
+            })
             .AddContentSystem()
             .AddStandard3DRenderer(o =>
             {

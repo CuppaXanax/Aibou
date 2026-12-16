@@ -140,7 +140,10 @@ public sealed unsafe partial class D3D12RhiDevice
         {
             for (int i = 0; i < elemCount; i++)
             {
-                if (semanticPtrs[i] != nint.Zero) Marshal.FreeHGlobal(semanticPtrs[i]);
+                if (semanticPtrs[i] != nint.Zero)
+                {
+                    Marshal.FreeHGlobal(semanticPtrs[i]);
+                }
             }
         }
 
@@ -261,9 +264,17 @@ public sealed unsafe partial class D3D12RhiDevice
     /// <summary>Destroys a pipeline after GPU use retires.</summary>
     public void DestroyPipeline(RhiPipelineHandle handle)
     {
-        if (!handle.IsValid || handle.Value >= MaxPipelines) return;
+        if (!handle.IsValid || handle.Value >= MaxPipelines)
+        {
+            return;
+        }
+
         ref var entry = ref _pipelines[handle.Value];
-        if (!entry.Active) return;
+        if (!entry.Active)
+        {
+            return;
+        }
+
         if (entry.Pso != null)
         {
             EnqueueDeferredRelease((IUnknown*)entry.Pso, pipelineSlotToFree: handle.Value);

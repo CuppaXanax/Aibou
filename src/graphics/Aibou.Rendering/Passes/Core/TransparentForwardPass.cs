@@ -39,7 +39,9 @@ internal sealed class TransparentForwardPass(RendererOptions options) : IRenderP
         builder.UseTexture(_hdrColor, RhiResourceState.RenderTarget);
         builder.UseTexture(_sceneDepth, RhiResourceState.DepthWrite);
         if (_sceneDepthNoHair.IsValid)
+        {
             builder.UseTexture(_sceneDepthNoHair, RhiResourceState.ShaderResource);
+        }
 
         _hasShadow = true;
         _shadowMap = builder.FindTexture("ShadowMap");
@@ -73,7 +75,9 @@ internal sealed class TransparentForwardPass(RendererOptions options) : IRenderP
     public void Execute(RenderGraphContext ctx)
     {
         if (!ctx.Renderer.Draws.HasTransparentDrawsInScene(ctx.Scene))
+        {
             return;
+        }
 
         var hdr = ctx.GetTexture(_hdrColor);
         var depth = ctx.GetTexture(_sceneDepth);

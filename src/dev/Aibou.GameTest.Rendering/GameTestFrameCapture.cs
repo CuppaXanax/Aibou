@@ -18,11 +18,21 @@ public sealed class GameTestFrameCapture
     /// </summary>
     public GameTestFrameCapture(uint width, uint height, ReadOnlySpan<byte> rgbaPixels)
     {
-        if (width == 0) throw new ArgumentOutOfRangeException(nameof(width), "Width must be greater than zero.");
-        if (height == 0) throw new ArgumentOutOfRangeException(nameof(height), "Height must be greater than zero.");
+        if (width == 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(width), "Width must be greater than zero.");
+        }
+
+        if (height == 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(height), "Height must be greater than zero.");
+        }
+
         int expectedBytes = checked((int)(width * height * 4u));
         if (rgbaPixels.Length < expectedBytes)
+        {
             throw new ArgumentException($"Expected at least {expectedBytes} RGBA8 bytes, got {rgbaPixels.Length}.", nameof(rgbaPixels));
+        }
 
         Width = width;
         Height = height;
@@ -63,7 +73,9 @@ public sealed class GameTestFrameCapture
     {
         ArgumentNullException.ThrowIfNull(other);
         if (Width != other.Width || Height != other.Height)
+        {
             throw new ArgumentException($"Frame dimensions differ ({Width}x{Height} vs {other.Width}x{other.Height}).", nameof(other));
+        }
 
         long totalDiff = 0;
         int pixelCount = checked((int)(Width * Height));
@@ -85,7 +97,10 @@ public sealed class GameTestFrameCapture
         ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
         string? dir = Path.GetDirectoryName(outputPath);
         if (!string.IsNullOrEmpty(dir))
+        {
             Directory.CreateDirectory(dir);
+        }
+
         using var fs = File.Create(outputPath);
         WritePng(fs, forceOpaqueAlpha);
     }
@@ -124,7 +139,10 @@ public sealed class GameTestFrameCapture
                 {
                     srcRow.CopyTo(rawRow);
                     for (int x = 3; x < rowBytes; x += 4)
+                    {
                         rawRow[x] = 255;
+                    }
+
                     zlib.Write(rawRow, 0, rowBytes);
                 }
                 else
@@ -145,7 +163,9 @@ public sealed class GameTestFrameCapture
         stream.Write(header);
         stream.Write(type);
         if (!data.IsEmpty)
+        {
             stream.Write(data);
+        }
 
         uint crc = 0xFFFFFFFFu;
         crc = UpdateCrc(crc, type);
@@ -157,7 +177,10 @@ public sealed class GameTestFrameCapture
     private static uint UpdateCrc(uint crc, ReadOnlySpan<byte> bytes)
     {
         for (int i = 0; i < bytes.Length; i++)
+        {
             crc = Crc32Table[(crc ^ bytes[i]) & 0xFF] ^ (crc >> 8);
+        }
+
         return crc;
     }
 
@@ -168,7 +191,10 @@ public sealed class GameTestFrameCapture
         {
             uint c = n;
             for (int k = 0; k < 8; k++)
+            {
                 c = (c & 1u) != 0 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+            }
+
             table[n] = c;
         }
         return table;

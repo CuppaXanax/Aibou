@@ -58,7 +58,9 @@ internal struct InputRecordingFrame
         }
 
         for (int i = 0; i < GamepadCount; i++)
+        {
             frame._gamepads[i] = source.GetGamepad(i);
+        }
 
         return frame;
     }
@@ -75,7 +77,9 @@ internal struct InputRecordingFrame
     {
         int index = (byte)button;
         if (index >= MouseButtonCount)
+        {
             return false;
+        }
 
         return (_mouseBits & (1u << (group * MouseButtonCount + index))) != 0;
     }

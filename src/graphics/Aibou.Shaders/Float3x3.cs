@@ -91,10 +91,17 @@ public struct Float3x3 : IEquatable<Float3x3>
         {
             switch (row)
             {
-                case 0: _row0 = value; break;
-                case 1: _row1 = value; break;
-                case 2: _row2 = value; break;
-                default: throw new ArgumentOutOfRangeException(nameof(row));
+                case 0:
+                    _row0 = value;
+                    break;
+                case 1:
+                    _row1 = value;
+                    break;
+                case 2:
+                    _row2 = value;
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(row));
             }
         }
     }

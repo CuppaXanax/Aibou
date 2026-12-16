@@ -17,12 +17,22 @@ internal sealed class ContentResidency
     {
         while (_references.TryGetValue(id, out int count))
         {
-            if (count <= 0) return false;
+            if (count <= 0)
+            {
+                return false;
+            }
+
             if (count == 1)
             {
-                if (_references.TryRemove(new KeyValuePair<uint, int>(id, count))) return true;
+                if (_references.TryRemove(new KeyValuePair<uint, int>(id, count)))
+                {
+                    return true;
+                }
             }
-            else if (_references.TryUpdate(id, count - 1, count)) return true;
+            else if (_references.TryUpdate(id, count - 1, count))
+            {
+                return true;
+            }
         }
         return false;
     }

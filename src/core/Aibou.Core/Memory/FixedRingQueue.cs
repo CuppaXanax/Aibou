@@ -32,7 +32,13 @@ public sealed class FixedRingQueue<T>
     /// <summary>The count.</summary>
     public int Count
     {
-        get { lock (_gate) return _count; }
+        get
+        {
+            lock (_gate)
+            {
+                return _count;
+            }
+        }
     }
 
     /// <summary>Returns false without modifying the queue when all slots are occupied.</summary>
@@ -42,7 +48,11 @@ public sealed class FixedRingQueue<T>
     {
         lock (_gate)
         {
-            if (_count == _buffer.Length) return false;
+            if (_count == _buffer.Length)
+            {
+                return false;
+            }
+
             _buffer[_tail] = item;
             _tail = (_tail + 1) & _mask;
             _count++;

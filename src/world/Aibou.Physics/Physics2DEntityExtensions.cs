@@ -15,16 +15,23 @@ public static class Physics2DEntityExtensions
     public static ref RigidBody2DData AddRigidBody2D(this Entity entity, in RigidBody2DDesc desc)
     {
         if (!entity.IsAlive)
+        {
             throw new InvalidOperationException("Cannot add a 2D rigid body to a dead or invalid entity.");
+        }
+
         if (entity.Has<RigidBody2DData>())
+        {
             throw new InvalidOperationException($"Entity {entity.Id} already has a RigidBody2DData component.");
+        }
 
         Vector2 worldPos;
         float worldAngle;
         if (entity.World.HasTransforms2D)
         {
             if (desc.MotionType != BodyMotionType.Static && !entity.World.Transforms2D.IsRoot(entity.Id))
+            {
                 throw new InvalidOperationException($"Dynamic and kinematic 2D rigid bodies require root entities (entity {entity.Id} has a parent).");
+            }
 
             Matrix3x2 worldMatrix = entity.WorldMatrix2D;
             worldPos = worldMatrix.Translation;
@@ -33,7 +40,9 @@ public static class Physics2DEntityExtensions
         else if (entity.World.HasTransforms3D)
         {
             if (desc.MotionType != BodyMotionType.Static && !entity.World.Transforms.IsRoot(entity.Id))
+            {
                 throw new InvalidOperationException($"Dynamic and kinematic 2D rigid bodies require root entities (entity {entity.Id} has a parent).");
+            }
 
             Vector3 p3 = entity.Position;
             worldPos = new Vector2(p3.X, p3.Y);

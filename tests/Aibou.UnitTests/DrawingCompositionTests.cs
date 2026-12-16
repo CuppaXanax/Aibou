@@ -153,7 +153,10 @@ public sealed class DrawingCompositionTests
         Assert.IsType<SoftwareDrawingDevice>(swDevice);
         using IDrawingTarget swTarget = swDevice.CreateTarget(16, 16);
         using (IDrawingCanvas canvas = swDevice.BeginDraw(swTarget))
+        {
             canvas.Clear(DrawingColor.White);
+        }
+
         using IDrawingSurface swSurface = swFactory.CreateSurface(new SurfaceId(601), "sw-di", 16, 16);
         Assert.True(swSurface.Render(c => c.Clear(DrawingColor.White)));
         Assert.False(swSurface.NeedsRedraw);

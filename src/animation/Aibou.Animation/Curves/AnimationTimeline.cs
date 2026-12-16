@@ -301,9 +301,13 @@ public sealed class AnimationTimeline
             {
                 int mid = lo + ((hi - lo) >> 1);
                 if (_cues[mid].Time <= cue.Time)
+                {
                     lo = mid + 1;
+                }
                 else
+                {
                     hi = mid;
+                }
             }
 
             insertIndex = lo;
@@ -330,22 +334,34 @@ public sealed class AnimationTimeline
         float max = 0f;
 
         for (int i = 0; i < _floatTracks.Count; i++)
+        {
             max = MathF.Max(max, _floatTracks[i].Duration);
+        }
 
         for (int i = 0; i < _vector2Tracks.Count; i++)
+        {
             max = MathF.Max(max, _vector2Tracks[i].Duration);
+        }
 
         for (int i = 0; i < _vector3Tracks.Count; i++)
+        {
             max = MathF.Max(max, _vector3Tracks[i].Duration);
+        }
 
         for (int i = 0; i < _vector4Tracks.Count; i++)
+        {
             max = MathF.Max(max, _vector4Tracks[i].Duration);
+        }
 
         for (int i = 0; i < _quaternionTracks.Count; i++)
+        {
             max = MathF.Max(max, _quaternionTracks[i].Duration);
+        }
 
         if (_cueCount > 0)
+        {
             max = MathF.Max(max, _cues[_cueCount - 1].Time);
+        }
 
         return max;
     }

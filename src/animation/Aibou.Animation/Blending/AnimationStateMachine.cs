@@ -48,7 +48,9 @@ public sealed class AnimationStateMachine
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         if (_nameToIndex.ContainsKey(name))
+        {
             throw new ArgumentException($"Animation state '{name}' is already registered.", nameof(name));
+        }
 
         int index = _states.Count;
         var state = new AnimationState(name, index, clipIndex, loop, speed);
@@ -73,7 +75,9 @@ public sealed class AnimationStateMachine
     public void SetState(string stateName)
     {
         if (!_nameToIndex.TryGetValue(stateName, out int targetIndex))
+        {
             throw new KeyNotFoundException($"Animation state '{stateName}' was not found.");
+        }
 
         _activeStateIndex = targetIndex;
         _previousStateIndex = -1;
@@ -89,7 +93,9 @@ public sealed class AnimationStateMachine
     public void CrossFadeTo(string stateName, float durationSeconds)
     {
         if (!_nameToIndex.TryGetValue(stateName, out int targetIndex))
+        {
             throw new KeyNotFoundException($"Animation state '{stateName}' was not found.");
+        }
 
         if (_activeStateIndex < 0 || durationSeconds <= 0f || targetIndex == _activeStateIndex)
         {

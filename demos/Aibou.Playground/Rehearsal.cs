@@ -1,6 +1,6 @@
 using System.Numerics;
-using static System.Numerics.Vector3;
 using static System.MathF;
+using static System.Numerics.Vector3;
 
 namespace Aibou.Playground;
 
@@ -25,13 +25,20 @@ sealed partial class Playground
         int checks = 0;
         void Check(bool pass, string name)
         {
-            if (!pass) throw new InvalidOperationException($"Rehearsal failed: {name}");
+            if (!pass)
+            {
+                throw new InvalidOperationException($"Rehearsal failed: {name}");
+            }
+
             Console.WriteLine($"  OK  {name}");
             checks++;
         }
         void Step(int ticks, Orders orders = default)
         {
-            for (int i = 0; i < ticks; i++) Frame(Tick, orders);
+            for (int i = 0; i < ticks; i++)
+            {
+                Frame(Tick, orders);
+            }
         }
         void Click(bool right = false) => Frame(Tick, new(Primary: !right, Secondary: right, Left: !right, Right: right));
         void AimAt(Prop prop) => LookAt(Position(prop.Root));
@@ -46,7 +53,11 @@ sealed partial class Playground
         Check(Flying && Eye.Y > 10, "noclip climb");
         Frame(Tick, new(Fly: true));
         Camera(new(-9, 1.65f, -19), new(-9, 1.65f, -22));
-        for (int i = 0; i < Plaza.Storeys; i++) Frame(Tick, new(Lift: true));
+        for (int i = 0; i < Plaza.Storeys; i++)
+        {
+            Frame(Tick, new(Lift: true));
+        }
+
         Check(OnLift && Eye.Y > Plaza.Floor * Plaza.Storeys, "tower lift to roof");
         Frame(Tick, new(Lift: true));
         Check(OnLift && Eye.Y < 2, "lift return to lobby");
@@ -176,12 +187,20 @@ sealed partial class Playground
             Distance(TransformNormal(UnitX, pose * ghost.Matrix), TransformNormal(UnitX, expectedPose)) < .0001f &&
             Distance(TransformNormal(UnitY, pose * ghost.Matrix), TransformNormal(UnitY, expectedPose)) < .0001f,
             $"PhysGun holds partial crate with exact rotated exit twin (depth {wall.Signed(half):F3})");
-        for (int i = 0; i < 4; i++) Frame(Tick, new(Left: true, Sprint: true, Wheel: 1));
+        for (int i = 0; i < 4; i++)
+        {
+            Frame(Tick, new(Left: true, Sprint: true, Wheel: 1));
+        }
+
         Step(45, new(Left: true));
         Check(Held == heldBox.Root && HeldThrough?.Entry == wall && Warps == 4 &&
             Blue.Signed(Position(heldBox.Root)) is > .15f and < .21f &&
             World.GetLinearVelocity(heldBox.Root.Body).Length() < .1f, "held center crosses smoothly and settles");
-        for (int i = 0; i < 4; i++) Frame(Tick, new(Left: true, Sprint: true, Wheel: -1));
+        for (int i = 0; i < 4; i++)
+        {
+            Frame(Tick, new(Left: true, Sprint: true, Wheel: -1));
+        }
+
         Step(45, new(Left: true));
         Check(Held == heldBox.Root && HeldThrough == null && Warps == 5 && Distance(Position(heldBox.Root), half) < .01f,
             "reverse traversal keeps grab and restores target");
@@ -211,7 +230,10 @@ sealed partial class Playground
         Check(Mounts.Count == 0, "balloon pop");
         Mode = Mode.Tether;
         var second = Spawn(Item.Crate, new(-2, .5f, 8));
-        AimAt(balloon); Click(); AimAt(second); Click();
+        AimAt(balloon);
+        Click();
+        AimAt(second);
+        Click();
         Check(Ropes.Count == 1 && World.ConstraintCount == 1, "two-click distance lock");
         Frame(Tick, new(Undo: true));
         Check(World.ConstraintCount == 0, "undo link");

@@ -313,7 +313,10 @@ public sealed class ClusteredLightingE2ETests
         for (int i = 0; i < clusteredImg.Length; i++)
         {
             int diff = Math.Abs(clusteredImg[i] - bruteForceImg[i]);
-            if (diff > maxDiff) maxDiff = diff;
+            if (diff > maxDiff)
+            {
+                maxDiff = diff;
+            }
         }
 
         Assert.True(maxDiff <= 1, $"Clustered vs brute-force max channel diff was {maxDiff}/255 (expected <= 1).");

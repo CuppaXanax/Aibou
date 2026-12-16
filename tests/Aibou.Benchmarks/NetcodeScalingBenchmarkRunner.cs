@@ -241,7 +241,11 @@ public static class NetcodeScalingBenchmarkRunner
 
         Array.Sort(tickTimesMs);
         double meanMs = 0;
-        for (int i = 0; i < measureTicks; i++) meanMs += tickTimesMs[i];
+        for (int i = 0; i < measureTicks; i++)
+        {
+            meanMs += tickTimesMs[i];
+        }
+
         meanMs /= measureTicks;
         double p99Ms = tickTimesMs[Math.Clamp((int)Math.Ceiling(measureTicks * 0.99) - 1, 0, measureTicks - 1)];
 
@@ -721,7 +725,11 @@ public static class NetcodeScalingBenchmarkRunner
         var copy = (double[])times.Clone();
         Array.Sort(copy);
         double sum = 0;
-        for (int i = 0; i < copy.Length; i++) sum += copy[i];
+        for (int i = 0; i < copy.Length; i++)
+        {
+            sum += copy[i];
+        }
+
         mean = sum / copy.Length;
         p99 = copy[Math.Clamp((int)Math.Ceiling(copy.Length * 0.99) - 1, 0, copy.Length - 1)];
     }
@@ -851,21 +859,59 @@ public static class NetcodeScalingBenchmarkRunner
             {
                 while (reader.TryReadBits(2, out ulong opBits) && opBits != 0)
                 {
-                    if (!reader.TryReadUInt32(out uint rawNetId)) break;
+                    if (!reader.TryReadUInt32(out uint rawNetId))
+                    {
+                        break;
+                    }
+
                     int netIndex = NetEntityId.FromRawValue(rawNetId).Index;
                     if (_probeSentCount < _probeSentIds.Length)
+                    {
                         _probeSentIds[_probeSentCount++] = netIndex;
+                    }
 
-                    if (opBits == 3) continue;
-                    if (!reader.TryReadBits(1, out ulong compMask)) break;
+                    if (opBits == 3)
+                    {
+                        continue;
+                    }
+
+                    if (!reader.TryReadBits(1, out ulong compMask))
+                    {
+                        break;
+                    }
+
                     if ((compMask & 1UL) != 0)
                     {
-                        if (!reader.TryReadBool(out bool hasValue)) break;
-                        if (!hasValue) continue;
-                        if (!reader.TryReadBits(2, out _)) break; // NetComponentStore incomingFieldMask
-                        if (!reader.TryReadBits(2, out ulong fieldMask)) break; // NetTransform3DSerializer delta mask
-                        if ((fieldMask & 1UL) != 0) { reader.TryReadBits(20, out _); reader.TryReadBits(20, out _); reader.TryReadBits(20, out _); }
-                        if ((fieldMask & 2UL) != 0) { reader.TryReadBits(32, out _); }
+                        if (!reader.TryReadBool(out bool hasValue))
+                        {
+                            break;
+                        }
+
+                        if (!hasValue)
+                        {
+                            continue;
+                        }
+
+                        if (!reader.TryReadBits(2, out _))
+                        {
+                            break; // NetComponentStore incomingFieldMask
+                        }
+
+                        if (!reader.TryReadBits(2, out ulong fieldMask))
+                        {
+                            break; // NetTransform3DSerializer delta mask
+                        }
+
+                        if ((fieldMask & 1UL) != 0)
+                        {
+                            reader.TryReadBits(20, out _);
+                            reader.TryReadBits(20, out _);
+                            reader.TryReadBits(20, out _);
+                        }
+                        if ((fieldMask & 2UL) != 0)
+                        {
+                            reader.TryReadBits(32, out _);
+                        }
                     }
                 }
             }

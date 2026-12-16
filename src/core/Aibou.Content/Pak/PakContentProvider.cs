@@ -20,7 +20,11 @@ public sealed class PakContentProvider : IContentProvider, IDisposable
     /// <summary>Reports whether this provider can resolve the specified content URI.</summary>
     public bool CanHandle(string uri)
     {
-        if (!uri.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase)) return false;
+        if (!uri.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
         return _archive.Contains(uri[Prefix.Length..]);
     }
 

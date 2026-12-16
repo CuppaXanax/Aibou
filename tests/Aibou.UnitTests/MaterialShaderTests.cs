@@ -2,17 +2,17 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text.Json;
-using Aibou.Content.Assets;
 using Aibou.Content;
+using Aibou.Content.Assets;
 using Aibou.Content.Materials;
 using Aibou.Content.Serialization;
 using Aibou.Core.Memory;
 using Aibou.Rendering;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi.Shaders.Graph;
 using Aibou.Rhi;
 using Aibou.Rhi.Materials;
+using Aibou.Rhi.Shaders.Graph;
 using Aibou.Rhi.WebGpu;
 using Xunit;
 
@@ -162,9 +162,14 @@ public sealed class MaterialShaderTests
             for (int p = 0; p < bytes.Length; p += 4)
             {
                 for (int c = 0; c < 3; c++)
+                {
                     Assert.Contains(bytes[p + c], Enumerable.Range(0, 32).Select(x => (byte)((x * 255 + 15) / 31)));
+                }
+
                 if (policy == RetroTexturePolicy.Rgb555Stp1BitAlpha)
+                {
                     Assert.Contains(bytes[p + 3], new byte[] { 0, 255 });
+                }
             }
         }
     }
@@ -280,7 +285,11 @@ public sealed class MaterialShaderTests
         public RhiBufferHandle CreateBuffer(in RhiBufferDesc desc) => new(1);
         public void DestroyBuffer(RhiBufferHandle handle) { }
         public void UploadBufferData<T>(RhiBufferHandle handle, ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) where T : unmanaged { }
-        public RhiTextureHandle CreateTexture(in RhiTextureDesc desc) { LastTextureDesc = desc; return new(1); }
+        public RhiTextureHandle CreateTexture(in RhiTextureDesc desc)
+        {
+            LastTextureDesc = desc;
+            return new(1);
+        }
         public void DestroyTexture(RhiTextureHandle handle) { }
         public void UploadTexture2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height) { }
         public void UploadTextureRegion2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0) { }
@@ -541,7 +550,10 @@ public sealed class MaterialShaderTests
         Assert.Equal(0.02f, mat.Params.Npr.W);
 
         for (int i = 0; i < 8; i++)
+        {
             mat.SetTexture((MaterialTextureSlot)i, new RhiTextureHandle((uint)i + 1), (uint)i + 10);
+        }
+
         Assert.Equal(14u, mat.Params.RampTex);
         Assert.Equal(15u, mat.Params.IlmTex);
         Assert.Equal(16u, mat.Params.SdfFaceTex);
@@ -674,7 +686,10 @@ public sealed class MaterialShaderTests
             for (int i = 0; i < 1000; i++)
             {
                 RhiPipelineHandle h = lib.Pipelines.Get(in key);
-                if (!h.IsValid) throw new InvalidOperationException();
+                if (!h.IsValid)
+                {
+                    throw new InvalidOperationException();
+                }
             }
         });
     }

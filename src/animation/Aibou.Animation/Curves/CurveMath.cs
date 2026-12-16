@@ -9,7 +9,9 @@ internal static class CurveMath
     {
         float span = endTime - startTime;
         if (span <= 1e-6f)
+        {
             return startTime;
+        }
 
         if (time <= startTime)
         {
@@ -39,9 +41,13 @@ internal static class CurveMath
     {
         float wrapped = relativeTime - (MathF.Floor(relativeTime / span) * span);
         if (wrapped < 0f)
+        {
             wrapped += span;
+        }
         else if (wrapped >= span)
+        {
             wrapped = 0f;
+        }
 
         return wrapped;
     }
@@ -52,7 +58,9 @@ internal static class CurveMath
         float doubleSpan = span * 2f;
         float cycle = relativeTime - (MathF.Floor(relativeTime / doubleSpan) * doubleSpan);
         if (cycle < 0f)
+        {
             cycle += doubleSpan;
+        }
 
         float wrapped = cycle <= span ? cycle : doubleSpan - cycle;
         return Math.Clamp(wrapped, 0f, span);
@@ -68,9 +76,13 @@ internal static class CurveMath
         {
             int mid = lo + ((hi - lo) >> 1);
             if (keys[mid].Time <= wrappedTime)
+            {
                 lo = mid;
+            }
             else
+            {
                 hi = mid;
+            }
         }
 
         return lo;
@@ -94,9 +106,13 @@ internal static class CurveMath
             {
                 int mid = lo + ((hi - lo) >> 1);
                 if (keys[mid].Time <= key.Time)
+                {
                     lo = mid + 1;
+                }
                 else
+                {
                     hi = mid;
+                }
             }
 
             insertIndex = lo;

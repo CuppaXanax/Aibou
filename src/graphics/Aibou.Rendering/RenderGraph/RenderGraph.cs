@@ -60,7 +60,10 @@ public sealed class RenderGraph : IDisposable
     {
         ArgumentNullException.ThrowIfNull(pass);
         if (_passes.Any(p => ReferenceEquals(p.Pass, pass)))
+        {
             throw new InvalidOperationException("A render pass instance may only be added to one graph.");
+        }
+
         _passes.Add(new PassEntry(pass, ownsPass, _nextPassIndex++));
         _passView.Add(pass);
         _passesSorted = false;
@@ -71,11 +74,19 @@ public sealed class RenderGraph : IDisposable
     {
         for (int i = 0; i < _passes.Count; i++)
         {
-            if (!ReferenceEquals(_passes[i].Pass, pass)) continue;
+            if (!ReferenceEquals(_passes[i].Pass, pass))
+            {
+                continue;
+            }
+
             PassEntry entry = _passes[i];
             _passes.RemoveAt(i);
             _passView.RemoveAt(i);
-            if (dispose && entry.OwnsPass && entry.Pass is IDisposable disposable) disposable.Dispose();
+            if (dispose && entry.OwnsPass && entry.Pass is IDisposable disposable)
+            {
+                disposable.Dispose();
+            }
+
             return true;
         }
         return false;
@@ -109,7 +120,11 @@ public sealed class RenderGraph : IDisposable
                 return cmp != 0 ? cmp : a.Registration.CompareTo(b.Registration);
             });
             _passView.Clear();
-            for (int i = 0; i < _passes.Count; i++) _passView.Add(_passes[i].Pass);
+            for (int i = 0; i < _passes.Count; i++)
+            {
+                _passView.Add(_passes[i].Pass);
+            }
+
             _passesSorted = true;
         }
     }
@@ -133,7 +148,9 @@ public sealed class RenderGraph : IDisposable
         for (int i = 0; i < _resourceCount; i++)
         {
             if (string.Equals(_resources[i].Name, name, StringComparison.Ordinal))
+            {
                 return new RenderGraphResourceId(i);
+            }
         }
         return RenderGraphResourceId.Invalid;
     }
@@ -141,7 +158,10 @@ public sealed class RenderGraph : IDisposable
     internal RenderGraphResourceId DeclareTransientTexture(string name, in RhiTextureDesc desc)
     {
         var existing = FindTexture(name);
-        if (existing.IsValid) return existing;
+        if (existing.IsValid)
+        {
+            return existing;
+        }
 
         RhiTextureHandle handle;
         RhiResourceState initialState;
@@ -157,7 +177,10 @@ public sealed class RenderGraph : IDisposable
         else
         {
             if (pooled.Handle.IsValid)
+            {
                 _device.DestroyTexture(pooled.Handle);
+            }
+
             handle = _device.CreateTexture(desc);
             initialState = (desc.Usage & RhiTextureUsage.DepthStencil) != 0
                 ? RhiResourceState.DepthWrite
@@ -203,8 +226,15 @@ public sealed class RenderGraph : IDisposable
         {
             if (exists)
             {
-                if (pair.Slot0.Handle.IsValid) _device.DestroyTexture(pair.Slot0.Handle);
-                if (pair.Slot1.Handle.IsValid) _device.DestroyTexture(pair.Slot1.Handle);
+                if (pair.Slot0.Handle.IsValid)
+                {
+                    _device.DestroyTexture(pair.Slot0.Handle);
+                }
+
+                if (pair.Slot1.Handle.IsValid)
+                {
+                    _device.DestroyTexture(pair.Slot1.Handle);
+                }
             }
             else
             {
@@ -267,7 +297,10 @@ public sealed class RenderGraph : IDisposable
     internal void RecordCopy(int passIndex, int srcIndex, int dstIndex)
     {
         if (srcIndex < 0 || srcIndex >= _resourceCount || dstIndex < 0 || dstIndex >= _resourceCount || _copyCount >= MaxCopies)
+        {
             return;
+        }
+
         _copies[_copyCount++] = new GraphCopyEntry
         {
             PassIndex = passIndex,
@@ -278,7 +311,11 @@ public sealed class RenderGraph : IDisposable
 
     internal void RecordUsage(int passIndex, int resourceIndex, RhiResourceState state)
     {
-        if (resourceIndex < 0 || resourceIndex >= _resourceCount || _usageCount >= MaxUsages) return;
+        if (resourceIndex < 0 || resourceIndex >= _resourceCount || _usageCount >= MaxUsages)
+        {
+            return;
+        }
+
         _usages[_usageCount++] = new ResourceUsageEntry
         {
             PassIndex = passIndex,
@@ -313,7 +350,11 @@ public sealed class RenderGraph : IDisposable
             // First execute any scheduled texture copies for this pass with automatic CopySrc/CopyDst barriers.
             for (int c = 0; c < _copyCount; c++)
             {
-                if (_copies[c].PassIndex != p) continue;
+                if (_copies[c].PassIndex != p)
+                {
+                    continue;
+                }
+
                 int srcIdx = _copies[c].SrcIndex;
                 int dstIdx = _copies[c].DstIndex;
                 int copyBarrierCount = 0;
@@ -343,7 +384,11 @@ public sealed class RenderGraph : IDisposable
             int barrierCount = 0;
             for (int u = 0; u < _usageCount; u++)
             {
-                if (_usages[u].PassIndex != p) continue;
+                if (_usages[u].PassIndex != p)
+                {
+                    continue;
+                }
+
                 int rIdx = _usages[u].ResourceIndex;
                 RhiResourceState desired = _usages[u].DesiredState;
                 RhiResourceState current = _resources[rIdx].CurrentState;
@@ -379,7 +424,11 @@ public sealed class RenderGraph : IDisposable
                 ReadOnlySpan<GpuPassTiming> gpuPasses = _device.GetLastGpuPassTimings();
                 for (int i = 0; i < gpuPasses.Length; i++)
                 {
-                    if (!string.Equals(gpuPasses[i].Name, pass.Name, StringComparison.Ordinal)) continue;
+                    if (!string.Equals(gpuPasses[i].Name, pass.Name, StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
                     gpuStart = gpuPasses[i].StartMs;
                     gpuDuration = gpuPasses[i].DurationMs;
                     break;
@@ -413,9 +462,13 @@ public sealed class RenderGraph : IDisposable
                 if (!System.Runtime.CompilerServices.Unsafe.IsNullRef(ref pair))
                 {
                     if (_resources[r].HistorySlot == 0)
+                    {
                         pair.Slot0.LastState = _resources[r].CurrentState;
+                    }
                     else
+                    {
                         pair.Slot1.LastState = _resources[r].CurrentState;
+                    }
                 }
             }
             else
@@ -440,8 +493,15 @@ public sealed class RenderGraph : IDisposable
 
         foreach (var kv in _historyPool)
         {
-            if (kv.Value.Slot0.Handle.IsValid) _device.DestroyTexture(kv.Value.Slot0.Handle);
-            if (kv.Value.Slot1.Handle.IsValid) _device.DestroyTexture(kv.Value.Slot1.Handle);
+            if (kv.Value.Slot0.Handle.IsValid)
+            {
+                _device.DestroyTexture(kv.Value.Slot0.Handle);
+            }
+
+            if (kv.Value.Slot1.Handle.IsValid)
+            {
+                _device.DestroyTexture(kv.Value.Slot1.Handle);
+            }
         }
         _historyPool.Clear();
         _historyKeys.Clear();
@@ -452,7 +512,13 @@ public sealed class RenderGraph : IDisposable
     {
         ClearTransientPool();
         foreach (PassEntry entry in _passes)
-            if (entry.OwnsPass && entry.Pass is IDisposable disposable) disposable.Dispose();
+        {
+            if (entry.OwnsPass && entry.Pass is IDisposable disposable)
+            {
+                disposable.Dispose();
+            }
+        }
+
         _passes.Clear();
         _passView.Clear();
     }

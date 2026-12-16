@@ -78,7 +78,10 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         lock (_foundationGate)
         {
             if (_foundationRefCount == 0 && !Foundation.Init(false))
+            {
                 throw new InvalidOperationException("Failed to initialize Jolt Physics foundation.");
+            }
+
             _foundationRefCount++;
         }
 
@@ -158,14 +161,20 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
     private static ObjectLayer StaticObjectLayer(byte logicalLayer)
     {
         if (logicalLayer >= LogicalLayerCount)
+        {
             throw new ArgumentOutOfRangeException(nameof(logicalLayer), $"Collision layer must be in [0, {LogicalLayerCount - 1}].");
+        }
+
         return new ObjectLayer((ushort)(logicalLayer * 2));
     }
 
     private static ObjectLayer MovingObjectLayer(byte logicalLayer)
     {
         if (logicalLayer >= LogicalLayerCount)
+        {
             throw new ArgumentOutOfRangeException(nameof(logicalLayer), $"Collision layer must be in [0, {LogicalLayerCount - 1}].");
+        }
+
         return new ObjectLayer((ushort)(logicalLayer * 2 + 1));
     }
 
@@ -173,11 +182,19 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
     public void SetLayerCollision(byte layerA, byte layerB, bool enabled)
     {
         if (layerA >= LogicalLayerCount)
+        {
             throw new ArgumentOutOfRangeException(nameof(layerA), $"Collision layer must be in [0, {LogicalLayerCount - 1}].");
+        }
+
         if (layerB >= LogicalLayerCount)
+        {
             throw new ArgumentOutOfRangeException(nameof(layerB), $"Collision layer must be in [0, {LogicalLayerCount - 1}].");
+        }
+
         if (_firstBodyCreated)
+        {
             throw new InvalidOperationException("Collision layer matrix cannot be modified after bodies have been created.");
+        }
 
         ObjectLayer staticA = StaticObjectLayer(layerA);
         ObjectLayer movingA = MovingObjectLayer(layerA);
@@ -202,7 +219,10 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
     public void IgnoreCollision(PhysicsBodyHandle bodyA, PhysicsBodyHandle bodyB, bool ignore)
     {
         if (!TryGetBodyId(bodyA, out var idA) || !TryGetBodyId(bodyB, out var idB))
+        {
             return;
+        }
+
         _ignoredPairs.SetIgnored(idA.ID, idB.ID, ignore);
     }
 
@@ -435,7 +455,9 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
     public void DestroyBody(PhysicsBodyHandle handle)
     {
         if (!_bodies.Remove(handle.Value, out var body))
+        {
             return;
+        }
 
         DestroyConstraintsForBody(handle.Value);
 
@@ -458,7 +480,10 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
 
     private void DestroyConstraintsForBody(ulong bodyHandle)
     {
-        if (_constraints.Count == 0) return;
+        if (_constraints.Count == 0)
+        {
+            return;
+        }
 
         _scratchConstraintIds.Clear();
         foreach (var kv in _constraints)
@@ -479,7 +504,10 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
     {
         lock (_contactGate)
         {
-            if (_activePairs.Count == 0) return;
+            if (_activePairs.Count == 0)
+            {
+                return;
+            }
 
             _scratchPairKeys.Clear();
             foreach (var kv in _activePairs)
@@ -504,7 +532,10 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
                         Vector3.Zero,
                         0f,
                         entry.IsSensor);
-                    if (!_contactEvents.TryEnqueue(in evt)) Interlocked.Increment(ref _droppedContacts);
+                    if (!_contactEvents.TryEnqueue(in evt))
+                    {
+                        Interlocked.Increment(ref _droppedContacts);
+                    }
                 }
             }
             _scratchPairKeys.Clear();
@@ -580,7 +611,11 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
     /// <summary>Moves the kinematic body toward the target pose during the next physics step.</summary>
     public void MoveKinematic(PhysicsBodyHandle handle, Vector3 targetPosition, Quaternion targetRotation, float deltaTimeSeconds)
     {
-        if (deltaTimeSeconds <= 0f) return;
+        if (deltaTimeSeconds <= 0f)
+        {
+            return;
+        }
+
         if (_bodies.TryGetValue(handle.Value, out var body))
         {
             _physicsSystem.BodyInterface.MoveKinematic(body.ID, targetPosition, targetRotation, deltaTimeSeconds);
@@ -743,7 +778,9 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
     public void UpdateCharacter(PhysicsCharacterHandle handle, float deltaTimeSeconds, Vector3 desiredVelocity)
     {
         if (deltaTimeSeconds <= 0f || !_characters.TryGetValue(handle.Value, out var entry))
+        {
             return;
+        }
 
         CharacterVirtual character = entry.Character;
         character.UpdateGroundVelocity();
@@ -853,7 +890,9 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
     public void DestroyCharacter(PhysicsCharacterHandle handle)
     {
         if (!_characters.Remove(handle.Value, out var entry))
+        {
             return;
+        }
 
         if (entry.InnerBodyId != 0 && entry.InnerBodyId != uint.MaxValue)
         {
@@ -1107,7 +1146,11 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
     /// <summary>Advances the physics simulation by the supplied time step in seconds.</summary>
     public void Step(float deltaTimeSeconds)
     {
-        if (deltaTimeSeconds <= 0f) return;
+        if (deltaTimeSeconds <= 0f)
+        {
+            return;
+        }
+
         if (_jointDrives.Count > 0)
         {
             ApplyJointDrives(deltaTimeSeconds);
@@ -1301,7 +1344,10 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
                 manifold.WorldSpaceNormal,
                 manifold.PenetrationDepth,
                 isSensor);
-            if (!_contactEvents.TryEnqueue(in evt)) Interlocked.Increment(ref _droppedContacts);
+            if (!_contactEvents.TryEnqueue(in evt))
+            {
+                Interlocked.Increment(ref _droppedContacts);
+            }
         }
     }
 
@@ -1339,14 +1385,21 @@ public sealed class JoltPhysicsWorld3D : IPhysicsWorld3D
         if (emitRemoved)
         {
             var evt = new ContactEvent3D(h1, h2, ContactEventType.Removed, Vector3.Zero, 0f, isSensor);
-            if (!_contactEvents.TryEnqueue(in evt)) Interlocked.Increment(ref _droppedContacts);
+            if (!_contactEvents.TryEnqueue(in evt))
+            {
+                Interlocked.Increment(ref _droppedContacts);
+            }
         }
     }
 
     /// <summary>Releases all resources used by this instance.</summary>
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
 
         _physicsSystem.OnContactValidate -= HandleContactValidate;

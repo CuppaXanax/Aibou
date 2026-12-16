@@ -263,8 +263,15 @@ public sealed class ComponentMetadataGenerator : IIncrementalGenerator
         if ((generateCodec || generateEditorBindings || generateNetworkCodec) && !HasUsableAccessibility(type))
         {
             string error = "the component type and its containing types must be accessible to generated code";
-            if (generateCodec || generateEditorBindings) codecError ??= error;
-            if (generateNetworkCodec) networkCodecError ??= error;
+            if (generateCodec || generateEditorBindings)
+            {
+                codecError ??= error;
+            }
+
+            if (generateNetworkCodec)
+            {
+                networkCodecError ??= error;
+            }
         }
 
         if ((generateCodec || generateEditorBindings) && type.TypeKind == TypeKind.Class &&
@@ -651,7 +658,11 @@ public sealed class ComponentMetadataGenerator : IIncrementalGenerator
     private static string WriteNetworkValue(ComponentFieldModel field, string expression)
     {
         string kind = field.NetworkKind;
-        if (kind == "Boolean") return $"writer.WriteBool({expression})";
+        if (kind == "Boolean")
+        {
+            return $"writer.WriteBool({expression})";
+        }
+
         string bits = kind switch
         {
             "Byte" => expression,
@@ -690,7 +701,11 @@ public sealed class ComponentMetadataGenerator : IIncrementalGenerator
     private static string ReadNetworkValue(ComponentFieldModel field)
     {
         string kind = field.NetworkKind;
-        if (kind == "Boolean") return "reader.ReadBool()";
+        if (kind == "Boolean")
+        {
+            return "reader.ReadBool()";
+        }
+
         string bits = $"reader.ReadBits({NetworkWidth(kind)})";
         string baseType = kind.StartsWith("Enum", StringComparison.Ordinal) ? field.EnumUnderlyingKind : field.TypeName;
         string decoded = baseType switch

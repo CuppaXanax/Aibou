@@ -73,14 +73,25 @@ internal sealed class SsrPass(RendererOptions options) : IRenderPass, IManagedPi
             PixelEntryPoint = "SsrPS",
             DebugName = "SsrPSO"
         });
-        if (oldPipeline.IsValid) device.DestroyPipeline(oldPipeline);
+        if (oldPipeline.IsValid)
+        {
+            device.DestroyPipeline(oldPipeline);
+        }
     }
 
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_pipelineDevice is not { } device) return;
-        if (_ssrPipeline.IsValid) device.DestroyPipeline(_ssrPipeline);
+        if (_pipelineDevice is not { } device)
+        {
+            return;
+        }
+
+        if (_ssrPipeline.IsValid)
+        {
+            device.DestroyPipeline(_ssrPipeline);
+        }
+
         _pipelineDevice = null;
     }
 

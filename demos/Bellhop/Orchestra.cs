@@ -22,20 +22,48 @@ sealed class Orchestra
             var clip = new float[cue == Cue.Finale ? Rate * 2 : Rate];
             switch (cue)
             {
-                case Cue.Hop: Slide(clip, 230, 890, .15f); break;
-                case Cue.Dash: Slide(clip, 480, 50, .21f, .18f); break;
-                case Cue.Toss: Slide(clip, 950, 310, .16f, .045f); break;
-                case Cue.Catch: Slide(clip, 620, 1240, .08f); break;
-                case Cue.Sting: Slide(clip, 230, 45, .48f, .08f); break;
-                case Cue.Bank: Note(clip, 0, 83, .21f, .37f, 0); break;
-                case Cue.Ding: Note(clip, 0, 74, .7f, .46f, 0); break;
-                case Cue.Piano: Note(clip, 0, 62, .58f, .33f, 0); break;
-                case Cue.Clear: Run(clip, .07f, 69, 76, 81, 88); break;
-                case Cue.Alarm: Run(clip, .09f, 57, 56); break;
-                case Cue.Page: Run(clip, .08f, 74, 81); break;
-                case Cue.Letter: Run(clip, .12f, 81, 83, 86, 90); break;
-                case Cue.Chord: Run(clip, .045f, 50, 57, 62, 65, 69, 76); break;
-                case Cue.Finale: Run(clip, .14f, 62, 69, 74, 78, 81, 86, 85, 81, 86); break;
+                case Cue.Hop:
+                    Slide(clip, 230, 890, .15f);
+                    break;
+                case Cue.Dash:
+                    Slide(clip, 480, 50, .21f, .18f);
+                    break;
+                case Cue.Toss:
+                    Slide(clip, 950, 310, .16f, .045f);
+                    break;
+                case Cue.Catch:
+                    Slide(clip, 620, 1240, .08f);
+                    break;
+                case Cue.Sting:
+                    Slide(clip, 230, 45, .48f, .08f);
+                    break;
+                case Cue.Bank:
+                    Note(clip, 0, 83, .21f, .37f, 0);
+                    break;
+                case Cue.Ding:
+                    Note(clip, 0, 74, .7f, .46f, 0);
+                    break;
+                case Cue.Piano:
+                    Note(clip, 0, 62, .58f, .33f, 0);
+                    break;
+                case Cue.Clear:
+                    Run(clip, .07f, 69, 76, 81, 88);
+                    break;
+                case Cue.Alarm:
+                    Run(clip, .09f, 57, 56);
+                    break;
+                case Cue.Page:
+                    Run(clip, .08f, 74, 81);
+                    break;
+                case Cue.Letter:
+                    Run(clip, .12f, 81, 83, 86, 90);
+                    break;
+                case Cue.Chord:
+                    Run(clip, .045f, 50, 57, 62, 65, 69, 76);
+                    break;
+                case Cue.Finale:
+                    Run(clip, .14f, 62, 69, 74, 78, 81, 86, 85, 81, 86);
+                    break;
             }
             cues[cue] = Register(clip);
         }
@@ -43,13 +71,28 @@ sealed class Orchestra
 
     public void Update(Shift g, bool toggle)
     {
-        if (toggle) muted = !muted;
+        if (toggle)
+        {
+            muted = !muted;
+        }
+
         audio.MasterVolume = muted ? 0 : g.Paused ? .26f : .84f;
         int next = g.Scene switch { Act.Alarms or Act.Midnight => 1, Act.Lost => -1, _ => 0 };
-        if (track == next) return;
-        if (track >= 0) audio.Stop(playing);
+        if (track == next)
+        {
+            return;
+        }
+
+        if (track >= 0)
+        {
+            audio.Stop(playing);
+        }
+
         track = next;
-        if (next >= 0) playing = audio.Play(music[next], new(Volume: .68f, Pitch: 1, Loop: true));
+        if (next >= 0)
+        {
+            playing = audio.Play(music[next], new(Volume: .68f, Pitch: 1, Loop: true));
+        }
     }
 
     public void Play(Cue cue, float pitch) => audio.Play(cues[cue], new(Volume: .82f, Pitch: pitch));
@@ -78,7 +121,10 @@ sealed class Orchestra
             int bar = j / 6, beat = j % 6, root = roots[bar];
             float at = j * eighth;
             if (beat == 0 || chase && beat == 3)
+            {
                 Note(pcm, at, root - (beat == 0 ? 12 : 5), .48f, .25f, 1);
+            }
+
             if (beat is 2 or 4)
             {
                 Note(pcm, at, root + 12 + thirds[bar], .19f, .093f, 2);
@@ -88,7 +134,10 @@ sealed class Orchestra
             {
                 Note(pcm, at, tune[j], .57f, .19f, chase ? 2 : 0);
                 Note(pcm, at + eighth * 1.5f, tune[j], .33f, .042f, 0);
-                if (chase) Note(pcm, at, tune[j] - 12, .25f, .128f, 0);
+                if (chase)
+                {
+                    Note(pcm, at, tune[j] - 12, .25f, .128f, 0);
+                }
             }
             if (beat == 0 || chase || beat == 4)
             {
@@ -104,7 +153,10 @@ sealed class Orchestra
 
     static void Run(float[] pcm, float spacing, params ReadOnlySpan<int> keys)
     {
-        for (int i = 0; i < keys.Length; i++) Note(pcm, spacing * i, keys[i], .55f, .26f, 0);
+        for (int i = 0; i < keys.Length; i++)
+        {
+            Note(pcm, spacing * i, keys[i], .55f, .26f, 0);
+        }
     }
 
     static void Note(float[] pcm, float at, int key, float seconds, float gain, int voice)
@@ -113,7 +165,11 @@ sealed class Orchestra
         int start = (int)Round(at * Rate);
         int count = (int)(seconds * Rate);
         bool loop = pcm.Length > Rate * 2;
-        if (!loop) count = Math.Min(count, pcm.Length - start);
+        if (!loop)
+        {
+            count = Math.Min(count, pcm.Length - start);
+        }
+
         for (int i = 0; i < count; ++i)
         {
             float t = i / (float)Rate, u = i / (float)count, a = Tau * hz * t;
@@ -156,7 +212,11 @@ sealed class Orchestra
         w.Write((short)16);
         w.Write("data"u8);
         w.Write(pcm.Length * 2);
-        foreach (float sample in pcm) w.Write((short)(Math.Clamp(sample, -1, 1) * 32767));
+        foreach (float sample in pcm)
+        {
+            w.Write((short)(Math.Clamp(sample, -1, 1) * 32767));
+        }
+
         return audio.LoadSound(stream.GetBuffer().AsSpan(0, (int)stream.Length));
     }
 }

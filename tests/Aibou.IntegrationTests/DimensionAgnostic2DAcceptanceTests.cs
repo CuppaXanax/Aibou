@@ -102,7 +102,11 @@ public sealed partial class DimensionAgnostic2DAcceptanceTests
         public void Step(float deltaTimeSeconds)
         {
             _tickCounter++;
-            if ((_tickCounter & 7) == 0) _pendingTrigger = true;
+            if ((_tickCounter & 7) == 0)
+            {
+                _pendingTrigger = true;
+            }
+
             _positions[2] = new Vector2(MathF.Sin(_tickCounter * 0.05f), 0f);
         }
         public void ShiftOrigin(Vector2 localShiftDelta)
@@ -125,7 +129,10 @@ public sealed partial class DimensionAgnostic2DAcceptanceTests
         public Task<Stream> OpenReadAsync(string uri, CancellationToken cancellationToken = default)
         {
             if (!_assets.TryGetValue(uri, out byte[]? bytes))
+            {
                 throw new FileNotFoundException($"Missing in-memory asset '{uri}'.");
+            }
+
             return Task.FromResult<Stream>(new MemoryStream(bytes, writable: false));
         }
     }
@@ -198,7 +205,10 @@ public sealed partial class DimensionAgnostic2DAcceptanceTests
         world.Signals.Connect(ace.Id, drawSig, ten.Id, drawSig);
         world.Signals.Emit(new Signal(ace.Id, EntityId.Invalid, drawSig, 1f));
 
-        for (int i = 0; i < 5; i++) host.Tick(1.0 / 60.0);
+        for (int i = 0; i < 5; i++)
+        {
+            host.Tick(1.0 / 60.0);
+        }
 
         Assert.Equal(55, ace.GetRef<CardData>().Score);
         Assert.Equal(50, ten.GetRef<CardData>().Score);
@@ -621,7 +631,10 @@ public sealed partial class DimensionAgnostic2DAcceptanceTests
             var delivered = world.Signals.Delivered;
             for (int i = 0; i < delivered.Length; i++)
             {
-                if (delivered[i].Id == Physics2DTriggerSystem.TriggerEnter) triggersSeen++;
+                if (delivered[i].Id == Physics2DTriggerSystem.TriggerEnter)
+                {
+                    triggersSeen++;
+                }
             }
         }, warmupFrames: 60, measuredFrames: 600);
 

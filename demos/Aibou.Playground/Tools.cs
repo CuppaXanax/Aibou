@@ -33,7 +33,11 @@ readonly struct ToolContext(Playground sandbox)
     public void Burst(Part part, Flash hue, int count, bool ring = false) => sandbox.Burst(sandbox.Position(part), hue, count, ring);
     public void Feedback(Sound sound, float shake = 0, float stop = 0) => sandbox.Feedback(sound, shake, stop);
     public void Place(Aim hit, bool blue) => sandbox.Place(hit, blue);
-    public void ClearGates() { sandbox.Blue = sandbox.Orange = null; sandbox.Tell("GATES CLOSED"); }
+    public void ClearGates()
+    {
+        sandbox.Blue = sandbox.Orange = null;
+        sandbox.Tell("GATES CLOSED");
+    }
     public void Launch(ISandboxToy toy, bool fast = true) => sandbox.Launch(toy, fast);
     public Mode Mode => sandbox.Mode;
     public Part? Pending { get => sandbox.Pending; set => sandbox.Pending = value; }
@@ -49,7 +53,11 @@ readonly struct ToolContext(Playground sandbox)
     public void ResetLink(bool cycle)
     {
         sandbox.Pending = null;
-        if (!cycle) { sandbox.Tell("CANCELLED"); return; }
+        if (!cycle)
+        {
+            sandbox.Tell("CANCELLED");
+            return;
+        }
         sandbox.Mode = (Mode)(((int)sandbox.Mode + 1) % Workshop.Modes.Length);
         sandbox.Play(Sound.Click);
     }
@@ -67,11 +75,19 @@ sealed class Tractor : ITool
     {
         if (!secondary)
         {
-            if (hit.Part != null) context.Grab(hit.Part);
+            if (hit.Part != null)
+            {
+                context.Grab(hit.Part);
+            }
+
             return;
         }
         var target = context.Held is { } held ? context.Owner(held) : hit.Prop;
-        if (target == null) return;
+        if (target == null)
+        {
+            return;
+        }
+
         context.Freeze(target, !target.Frozen);
         context.Release();
         context.Feedback(Sound.Freeze);
@@ -90,17 +106,32 @@ sealed class Gravity : ITool
     {
         if (secondary)
         {
-            if (hit.Part != null) context.Grab(hit.Part, 3.2f);
+            if (hit.Part != null)
+            {
+                context.Grab(hit.Part, 3.2f);
+            }
+
             return;
         }
         var p = context.Held ?? hit.Part;
-        if (p == null) return;
+        if (p == null)
+        {
+            return;
+        }
+
         var owner = context.Owner(p);
         context.Freeze(owner, false);
         context.Release();
         foreach (var part in owner.Parts)
+        {
             context.Impulse(part, (context.AimDirection * 34 + Vector3.UnitY * 4) * part.Mass);
-        if (owner.Item.Explosive) owner.Fuse = .68f;
+        }
+
+        if (owner.Item.Explosive)
+        {
+            owner.Fuse = .68f;
+        }
+
         context.Burst(p, Flash.Sun, 26, true);
         context.Feedback(Sound.Punt, .13f, .045f);
     }
@@ -126,8 +157,16 @@ sealed class Workshop : ITool
     public void Cycle(ToolContext context) => context.ResetLink(true);
     public void Fire(ToolContext context, Aim hit, bool secondary)
     {
-        if (secondary) { context.ResetLink(false); return; }
-        if (hit is not { Prop: { } prop, Part: { } part }) { context.Tell("AIM AT A PROP"); return; }
+        if (secondary)
+        {
+            context.ResetLink(false);
+            return;
+        }
+        if (hit is not { Prop: { } prop, Part: { } part })
+        {
+            context.Tell("AIM AT A PROP");
+            return;
+        }
         switch (context.Mode)
         {
             case Mode.Thruster:
@@ -144,8 +183,12 @@ sealed class Workshop : ITool
                 context.Link(context.Pending, part);
                 context.Pending = null;
                 break;
-            case Mode.Remove: context.Delete(prop, hit.Point); break;
-            case Mode.Duplicate: context.Launch(prop.Item, false); break;
+            case Mode.Remove:
+                context.Delete(prop, hit.Point);
+                break;
+            case Mode.Duplicate:
+                context.Launch(prop.Item, false);
+                break;
         }
     }
 }

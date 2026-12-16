@@ -51,11 +51,15 @@ public static class Mathf
     public static float MoveTowards(float current, float target, float maxDelta)
     {
         if (maxDelta <= 0f)
+        {
             return current;
+        }
 
         float delta = target - current;
         if (MathF.Abs(delta) <= maxDelta)
+        {
             return target;
+        }
 
         return current + MathF.CopySign(maxDelta, delta);
     }
@@ -65,11 +69,15 @@ public static class Mathf
     public static double MoveTowards(double current, double target, double maxDelta)
     {
         if (maxDelta <= 0.0)
+        {
             return current;
+        }
 
         double delta = target - current;
         if (System.Math.Abs(delta) <= maxDelta)
+        {
             return target;
+        }
 
         return current + System.Math.CopySign(maxDelta, delta);
     }
@@ -87,7 +95,9 @@ public static class Mathf
         float deltaTime)
     {
         if (deltaTime <= 0f || !float.IsFinite(deltaTime))
+        {
             return current;
+        }
 
         smoothTime = MathF.Max(0.0001f, smoothTime);
         float omega = 2f / smoothTime;
@@ -99,7 +109,9 @@ public static class Mathf
 
         float maxChange = maxSpeed * smoothTime;
         if (float.IsFinite(maxChange) && maxChange >= 0f)
+        {
             change = System.Math.Clamp(change, -maxChange, maxChange);
+        }
 
         target = current - change;
         float temp = (currentVelocity + (omega * change)) * deltaTime;
@@ -128,7 +140,9 @@ public static class Mathf
         double deltaTime)
     {
         if (deltaTime <= 0.0 || !double.IsFinite(deltaTime))
+        {
             return current;
+        }
 
         smoothTime = System.Math.Max(0.0001, smoothTime);
         double omega = 2.0 / smoothTime;
@@ -140,7 +154,9 @@ public static class Mathf
 
         double maxChange = maxSpeed * smoothTime;
         if (double.IsFinite(maxChange) && maxChange >= 0.0)
+        {
             change = System.Math.Clamp(change, -maxChange, maxChange);
+        }
 
         target = current - change;
         double temp = (currentVelocity + (omega * change)) * deltaTime;
@@ -164,7 +180,9 @@ public static class Mathf
     public static float InverseLerp(float a, float b, float value)
     {
         if (NearlyEquals(a, b))
+        {
             return 0f;
+        }
 
         return System.Math.Clamp((value - a) / (b - a), 0f, 1f);
     }
@@ -177,7 +195,9 @@ public static class Mathf
     public static double InverseLerp(double a, double b, double value)
     {
         if (NearlyEquals(a, b))
+        {
             return 0.0;
+        }
 
         return System.Math.Clamp((value - a) / (b - a), 0.0, 1.0);
     }
@@ -190,7 +210,9 @@ public static class Mathf
     public static float Remap(float value, float inMin, float inMax, float outMin, float outMax)
     {
         if (NearlyEquals(inMin, inMax))
+        {
             return outMin;
+        }
 
         float t = (value - inMin) / (inMax - inMin);
         return outMin + ((outMax - outMin) * t);
@@ -204,7 +226,9 @@ public static class Mathf
     public static double Remap(double value, double inMin, double inMax, double outMin, double outMax)
     {
         if (NearlyEquals(inMin, inMax))
+        {
             return outMin;
+        }
 
         double t = (value - inMin) / (inMax - inMin);
         return outMin + ((outMax - outMin) * t);
@@ -215,7 +239,9 @@ public static class Mathf
     public static float Repeat(float value, float length)
     {
         if (length <= 0f || !float.IsFinite(length))
+        {
             return 0f;
+        }
 
         float wrapped = value - (MathF.Floor(value / length) * length);
         return wrapped >= length ? 0f : wrapped;
@@ -226,7 +252,9 @@ public static class Mathf
     public static double Repeat(double value, double length)
     {
         if (length <= 0.0 || !double.IsFinite(length))
+        {
             return 0.0;
+        }
 
         double wrapped = value - (System.Math.Floor(value / length) * length);
         return wrapped >= length ? 0.0 : wrapped;
@@ -237,7 +265,9 @@ public static class Mathf
     public static float PingPong(float value, float length)
     {
         if (length <= 0f || !float.IsFinite(length))
+        {
             return 0f;
+        }
 
         float t = Repeat(value, length * 2f);
         return length - MathF.Abs(t - length);
@@ -248,7 +278,9 @@ public static class Mathf
     public static double PingPong(double value, double length)
     {
         if (length <= 0.0 || !double.IsFinite(length))
+        {
             return 0.0;
+        }
 
         double t = Repeat(value, length * 2.0);
         return length - System.Math.Abs(t - length);
@@ -285,11 +317,15 @@ public static class Mathf
     public static float MoveTowardsAngleRadians(float current, float target, float maxRadiansDelta)
     {
         if (maxRadiansDelta <= 0f)
+        {
             return current;
+        }
 
         float delta = DeltaAngleRadians(current, target);
         if (MathF.Abs(delta) <= maxRadiansDelta)
+        {
             return target;
+        }
 
         return MoveTowards(current, current + delta, maxRadiansDelta);
     }
@@ -299,11 +335,15 @@ public static class Mathf
     public static double MoveTowardsAngleRadians(double current, double target, double maxRadiansDelta)
     {
         if (maxRadiansDelta <= 0.0)
+        {
             return current;
+        }
 
         double delta = DeltaAngleRadians(current, target);
         if (System.Math.Abs(delta) <= maxRadiansDelta)
+        {
             return target;
+        }
 
         return MoveTowards(current, current + delta, maxRadiansDelta);
     }

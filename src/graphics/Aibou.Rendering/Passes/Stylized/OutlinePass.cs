@@ -44,7 +44,11 @@ internal sealed class OutlinePass : IRenderPass
     /// <param name="ctx">The graph context.</param>
     public void Execute(RenderGraphContext ctx)
     {
-        if (!ctx.Renderer.Draws.HasOutlines(ctx.Scene)) return;
+        if (!ctx.Renderer.Draws.HasOutlines(ctx.Scene))
+        {
+            return;
+        }
+
         ctx.Renderer.Draws.ExecuteOutlineDraws(ctx, ctx.GetTexture(_hdrColor), ctx.GetTexture(_motionVectors),
             ctx.GetTexture(_indirectColor), ctx.GetTexture(_normalDepth), ctx.GetTexture(_sceneDepth));
     }

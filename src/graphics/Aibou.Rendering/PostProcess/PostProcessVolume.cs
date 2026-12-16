@@ -30,10 +30,18 @@ public struct PostProcessVolume
 
     internal readonly float GetWeight(Vector3 position)
     {
-        if (IsUnbound) return 1f;
+        if (IsUnbound)
+        {
+            return 1f;
+        }
+
         Vector3 outside = Vector3.Max(Vector3.Max(Bounds.Min - position, position - Bounds.Max), Vector3.Zero);
         float distance = outside.Length();
-        if (distance == 0f) return 1f;
+        if (distance == 0f)
+        {
+            return 1f;
+        }
+
         return BlendDistance > 0f ? Math.Clamp(1f - distance / BlendDistance, 0f, 1f) : 0f;
     }
 }

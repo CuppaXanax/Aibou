@@ -18,7 +18,9 @@ public sealed class BlendTree1D
     public BlendTree1D(ReadOnlySpan<BlendTree1DNode> nodes)
     {
         if (nodes.IsEmpty)
+        {
             throw new ArgumentException("BlendTree1D requires at least one node.", nameof(nodes));
+        }
 
         _nodes = nodes.ToArray();
         Array.Sort(_nodes, static (a, b) => a.Threshold.CompareTo(b.Threshold));
@@ -79,7 +81,9 @@ public sealed class BlendTree1D
     {
         Evaluate(parameter, out int indexA, out int indexB, out float weightB);
         if ((uint)indexA >= (uint)poses.Length || (uint)indexB >= (uint)poses.Length)
+        {
             throw new ArgumentOutOfRangeException(nameof(poses), "BlendTree1D clip index exceeds the supplied pose span.");
+        }
 
         if (indexA == indexB || weightB <= 0f)
         {

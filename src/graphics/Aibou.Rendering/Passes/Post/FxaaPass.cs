@@ -33,7 +33,11 @@ internal sealed class FxaaPass(RendererOptions options, RhiFormat outputFormat) 
     public void Setup(RenderGraphBuilder builder)
     {
         _source = builder.FindTexture("CustomPostAfterTonemapping");
-        if (!_source.IsValid) _source = builder.FindTexture("LdrTarget");
+        if (!_source.IsValid)
+        {
+            _source = builder.FindTexture("LdrTarget");
+        }
+
         bool usePostTarget = options.UseInternalResolution && !options.UseTemporalUpscaling;
         _target = usePostTarget
             ? builder.DeclareTransientTexture("PostTarget", new RhiTextureDesc(options.PostWidth,
@@ -62,26 +66,37 @@ internal sealed class FxaaPass(RendererOptions options, RhiFormat outputFormat) 
             ? fxaaHlsl : throw new InvalidOperationException("The generated FXAA shader is missing.");
         var fxaaVs = compiler.Compile(new ShaderCompileRequest("AibouFxaaVS", BuiltInShaders.SelectSource(device, fxaaSource, global::Aibou.Rendering.Shaders.BuiltIn.FxaaShader.Wgsl), "FxaaVS", ShaderStage.Vertex));
         var fxaaPs = compiler.Compile(new ShaderCompileRequest("AibouFxaaPS", BuiltInShaders.SelectSource(device, fxaaSource, global::Aibou.Rendering.Shaders.BuiltIn.FxaaShader.Wgsl), "FxaaPS", ShaderStage.Pixel));
-            _fxaaPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
-            {
-                VertexShaderBytecode = fxaaVs.Bytecode,
-                PixelShaderBytecode = fxaaPs.Bytecode,
-                VertexLayout = [],
-                ColorTargetFormats = [device.BackBufferFormat],
-                DepthMode = RhiDepthMode.Disabled,
-                CullMode = RhiCullMode.None,
-                BindingModel = RhiBindingModel.Post,
-                VertexEntryPoint = "FxaaVS",
-                PixelEntryPoint = "FxaaPS",
-                DebugName = "LdrFxaaPSO"
-            });
-        if (old_fxaaPipeline.IsValid) device.DestroyPipeline(old_fxaaPipeline);
+        _fxaaPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        {
+            VertexShaderBytecode = fxaaVs.Bytecode,
+            PixelShaderBytecode = fxaaPs.Bytecode,
+            VertexLayout = [],
+            ColorTargetFormats = [device.BackBufferFormat],
+            DepthMode = RhiDepthMode.Disabled,
+            CullMode = RhiCullMode.None,
+            BindingModel = RhiBindingModel.Post,
+            VertexEntryPoint = "FxaaVS",
+            PixelEntryPoint = "FxaaPS",
+            DebugName = "LdrFxaaPSO"
+        });
+        if (old_fxaaPipeline.IsValid)
+        {
+            device.DestroyPipeline(old_fxaaPipeline);
+        }
     }
 
     public void Dispose()
     {
-        if (_pipelineDevice is not { } device) return;
-        if (_fxaaPipeline.IsValid) device.DestroyPipeline(_fxaaPipeline);
+        if (_pipelineDevice is not { } device)
+        {
+            return;
+        }
+
+        if (_fxaaPipeline.IsValid)
+        {
+            device.DestroyPipeline(_fxaaPipeline);
+        }
+
         _pipelineDevice = null;
     }
 

@@ -29,7 +29,9 @@ public sealed class GameTestFilmstripRecorder
     public bool RecordBackBuffer(IRhiDevice device)
     {
         if (!GameTestVisualCapture.TryCaptureBackBuffer(device, out GameTestFrameCapture? frame) || frame is null)
+        {
             return false;
+        }
 
         RecordFrame(frame);
         return true;
@@ -42,7 +44,9 @@ public sealed class GameTestFilmstripRecorder
         _ring[_writeIndex] = frame;
         _writeIndex = (_writeIndex + 1) % _ring.Length;
         if (_count < _ring.Length)
+        {
             _count++;
+        }
     }
 
     /// <summary>Clears all recorded frames.</summary>
@@ -61,7 +65,9 @@ public sealed class GameTestFilmstripRecorder
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
         if (_count == 0)
+        {
             return false;
+        }
 
         int oldest = (_writeIndex - _count + _ring.Length) % _ring.Length;
         GameTestFrameCapture first = _ring[oldest]!;
@@ -76,7 +82,9 @@ public sealed class GameTestFilmstripRecorder
         {
             GameTestFrameCapture frame = _ring[(oldest + i) % _ring.Length]!;
             if (frame.Width != frameW || frame.Height != frameH)
+            {
                 continue;
+            }
 
             ReadOnlySpan<byte> src = frame.RgbaPixels;
             int dstXOffset = i * frameRowBytes;
@@ -89,7 +97,10 @@ public sealed class GameTestFilmstripRecorder
 
         string? dir = Path.GetDirectoryName(outputPath);
         if (!string.IsNullOrEmpty(dir))
+        {
             Directory.CreateDirectory(dir);
+        }
+
         using var fs = File.Create(outputPath);
         GameTestFrameCapture.EncodeRgbaPng(fs, totalW, frameH, stitched, forceOpaqueAlpha);
         return true;

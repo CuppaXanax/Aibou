@@ -62,36 +62,41 @@ public sealed partial class StressScene
             var emission = new byte[color.Length];
             int mullion = 1 + grid % 3;
             for (int floor = 0; floor < 8; floor++)
-            for (int bay = 0; bay < 8; bay++)
             {
-                bool lit = noise.Next(10) < 2 + grid % 4;
-                int brightness = noise.Next(110, 256);
-                bool amber = noise.Next(3) != 0;
-                int blinds = noise.Next(2, 13);
-                for (int y = 0; y < 24; y++)
-                for (int x = 0; x < 16; x++)
+                for (int bay = 0; bay < 8; bay++)
                 {
-                    int p = ((floor * 24 + y) * width + bay * 16 + x) * 4;
-                    bool glass = x >= mullion && x < 16 - mullion && x != 8 && y > 2 && y < 23 - mullion * 2;
-                    int stone = noise.Next(112, 139) + (y == 0 ? 40 : 0);
-                    color[p] = (byte)(glass ? 28 + y : stone);
-                    color[p + 1] = (byte)(glass ? 48 + y : stone);
-                    color[p + 2] = (byte)(glass ? 69 + y : stone + 9);
-                    metalRough[p] = 255;
-                    metalRough[p + 1] = (byte)(glass ? 42 + grid * 2 : 196 + grid * 3);
-                    metalRough[p + 2] = (byte)(glass ? 169 : 12);
-                    if (glass && lit)
+                    bool lit = noise.Next(10) < 2 + grid % 4;
+                    int brightness = noise.Next(110, 256);
+                    bool amber = noise.Next(3) != 0;
+                    int blinds = noise.Next(2, 13);
+                    for (int y = 0; y < 24; y++)
                     {
-                        int light = y < blinds ? brightness / 3 : brightness;
-                        emission[p] = (byte)(amber ? light : light * .57f);
-                        emission[p + 1] = (byte)(light * (amber ? .77f : .82f));
-                        emission[p + 2] = (byte)(amber ? light * .47f : light);
+                        for (int x = 0; x < 16; x++)
+                        {
+                            int p = ((floor * 24 + y) * width + bay * 16 + x) * 4;
+                            bool glass = x >= mullion && x < 16 - mullion && x != 8 && y > 2 && y < 23 - mullion * 2;
+                            int stone = noise.Next(112, 139) + (y == 0 ? 40 : 0);
+                            color[p] = (byte)(glass ? 28 + y : stone);
+                            color[p + 1] = (byte)(glass ? 48 + y : stone);
+                            color[p + 2] = (byte)(glass ? 69 + y : stone + 9);
+                            metalRough[p] = 255;
+                            metalRough[p + 1] = (byte)(glass ? 42 + grid * 2 : 196 + grid * 3);
+                            metalRough[p + 2] = (byte)(glass ? 169 : 12);
+                            if (glass && lit)
+                            {
+                                int light = y < blinds ? brightness / 3 : brightness;
+                                emission[p] = (byte)(amber ? light : light * .57f);
+                                emission[p + 1] = (byte)(light * (amber ? .77f : .82f));
+                                emission[p + 2] = (byte)(amber ? light * .47f : light);
+                            }
+                            color[p + 3] = metalRough[p + 3] = emission[p + 3] = 255;
+                        }
                     }
-                    color[p + 3] = metalRough[p + 3] = emission[p + 3] = 255;
                 }
             }
+
             AssetHandle<AibouTexture> Map(byte[] pixels, bool srgb) => _content.RegisterTexture(new AibouTexture
-                { Width = width, Height = height, RgbaPixels = pixels, IsSrgb = srgb });
+            { Width = width, Height = height, RgbaPixels = pixels, IsSrgb = srgb });
             var albedo = Map(color, true);
             var orm = Map(metalRough, false);
             var lightMap = Map(emission, true);
@@ -137,7 +142,9 @@ public sealed partial class StressScene
                     var edge = normal * radius + across * s * (radius - 1);
                     trim.Box(edge + Vector3.UnitY * (y + h * .5f), new(.34f, h, .34f));
                     if (style == 2)
+                    {
                         lights.Box(edge + normal * .19f + Vector3.UnitY * (y + h * .5f), new(.075f, h, .075f));
+                    }
                 }
                 if (style == 1)
                 {
@@ -166,7 +173,10 @@ public sealed partial class StressScene
                 Tier(2, .87f);
                 Tier(1, .78f);
                 for (int k = -2; k <= 2; k++)
+                {
                     trim.Box(new(k * .72f, y + 1, 0), new(.54f, 4.6f - MathF.Abs(k), 2.65f));
+                }
+
                 break;
             case 1:
                 Tier(3 + variant, .64f);
@@ -188,7 +198,10 @@ public sealed partial class StressScene
             if (variant % 2 == 0)
             {
                 for (int s = -1; s <= 1; s += 2)
+                {
                     trim.Beam(new(s * 1.16f, y, 0), new(s, y + 1.58f, 0), .17f, .34f);
+                }
+
                 equipment.Column(new(0, y + 1.45f, 0), 2.47f, 1.48f, 1.48f, 20);
                 roof.Column(new(0, y + 3.92f, 0), .82f, 1.64f, .09f, 20);
             }
@@ -196,7 +209,10 @@ public sealed partial class StressScene
             {
                 roof.Column(new(0, y, 0), .31f, 3.12f, 3.12f, 28);
                 for (int s = -1; s <= 1; s += 2)
+                {
                     lights.Box(new(s * .83f, y + .33f, 0), new(.36f, .05f, 3.4f));
+                }
+
                 lights.Box(new(0, y + .33f, 0), new(1.74f, .05f, .34f));
             }
         }
@@ -227,7 +243,10 @@ public sealed partial class StressScene
         var gravel = Mat(new(.115f, .133f, .166f), .87f);
         var ridge = Static(gravel);
         for (int i = -8; i <= 8; i++)
+        {
             ridge.Oval(new(i * 44, -9, -348), new(74, 93 + 24 * MathF.Cos(i * 1.6f), 71), 12, 7);
+        }
+
         var chrome = Mat(new(.37f, .41f, .42f), .3f, .69f);
         var towers = Enumerable.Range(0, 12).Select(i => BuildTower(i % 3, i / 3)).ToArray();
         var asphalt = Mat(new(.044f, .058f, .079f), .27f);
@@ -239,8 +258,15 @@ public sealed partial class StressScene
         var edging = Prop(g => g.Box(new(16.52f, .14f, 0), new(.29f, .28f, 30.3f)));
         var crosswalk = Prop(g =>
         {
-            for (int j = 0; j < 10; j++) g.Box(new(17.5f + j, .014f, 14.5f), new(.48f, .025f, 2.55f));
-            for (int j = -2; j <= 2; j++) g.Box(new(22, .014f, j * 4.9f), new(.16f, .025f, 2.8f));
+            for (int j = 0; j < 10; j++)
+            {
+                g.Box(new(17.5f + j, .014f, 14.5f), new(.48f, .025f, 2.55f));
+            }
+
+            for (int j = -2; j <= 2; j++)
+            {
+                g.Box(new(22, .014f, j * 4.9f), new(.16f, .025f, 2.8f));
+            }
         });
         var iron = Mat(new(.095f, .13f, .16f), .3f, .75f);
         var amber = Mat(new(1, .64f, .26f), glow: 6);
@@ -286,57 +312,72 @@ public sealed partial class StressScene
         Shape Wheels(float offset, float radius) => Prop(g =>
         {
             for (int i = 0; i < 4; i++)
+            {
                 g.Oval(new(i < 2 ? offset : -offset, .34f, i % 2 == 0 ? 1.32f : -1.32f), new(.14f, radius, radius), 10, 6);
+            }
         });
         var wheels = Wheels(.89f, .34f);
         var hubs = Wheels(.94f, .2f);
         Shape Tail(float z) => Prop(g =>
         {
-            for (int s = -1; s <= 1; s += 2) g.Box(new(s * .56f, .71f, z), new(.38f, .17f, .09f));
+            for (int s = -1; s <= 1; s += 2)
+            {
+                g.Box(new(s * .56f, .71f, z), new(.38f, .17f, .09f));
+            }
         });
         var front = Tail(2.13f);
         var rear = Tail(-2.13f);
         for (int row = 0; row < 12; row++)
-        for (int col = 0; col < 12; col++)
         {
-            var block = Matrix4x4.CreateTranslation((col - 5.5f) * 44, 0, (row - 5.5f) * 44);
-            Add(road, asphalt, block);
-            Add(sidewalk, concrete, block);
-            for (int side = 0; side < 4; side++)
+            for (int col = 0; col < 12; col++)
             {
-                var street = Matrix4x4.CreateRotationY(side * MathF.PI / 2) * block;
-                Add(edging, curb, street);
-                // Each shared road has one owner for its stripe and zebra crossing.
-                if (side < 2) Add(crosswalk, chalk, street);
-                int index = (row * 12 + col) * 4 + side;
-                var tower = towers[_random.Next(towers.Length)];
-                var lot = Pose(new(7, .2f, 7), new(1, Range(.84f, 1.17f), 1)) * street;
-                Add(tower.Walls, facades[index * 59 % facades.Length], lot);
-                Add(tower.Trim, stone[_random.Next(stone.Length)], lot);
-                Add(tower.Roof, gravel, lot);
-                Add(tower.Equipment, chrome, lot);
-                Add(tower.Lights, signs[_random.Next(signs.Length)], lot);
-                Add(tower.Beacon, red, lot);
-                for (int j = 0; j < 4; j++)
+                var block = Matrix4x4.CreateTranslation((col - 5.5f) * 44, 0, (row - 5.5f) * 44);
+                Add(road, asphalt, block);
+                Add(sidewalk, concrete, block);
+                for (int side = 0; side < 4; side++)
                 {
-                    var garden = Pose(new(14.82f, .2f, j * 7.6f - 11.4f), new(Range(.72f, 1.11f)), Range(0, 6)) * street;
-                    Add(pot, curb, garden);
-                    Add(trunk, bark, garden);
-                    Add(canopy, leaves[_random.Next(leaves.Length)], garden);
-                }
-                for (int s = -1; s <= 1; s += 2)
-                {
-                    var lamp = Matrix4x4.CreateTranslation(16, .2f, s * 7.6f) * street;
-                    Add(pole, iron, lamp);
-                    Add(bulb, amber, lamp);
-                    if (s == 1) Point(Vector3.Transform(new Vector3(1.64f, 5.22f, 0), lamp), new(1, .57f, .24f), 89, 11);
-                    var vehicle = Matrix4x4.CreateTranslation(Range(18.5f, 20), 0, s * Range(4, 11)) * street;
-                    Add(car, paint[_random.Next(paint.Length)], vehicle);
-                    Add(cabin, glass, vehicle);
-                    Add(wheels, tires, vehicle);
-                    Add(hubs, chrome, vehicle);
-                    Add(front, white, vehicle);
-                    Add(rear, red, vehicle);
+                    var street = Matrix4x4.CreateRotationY(side * MathF.PI / 2) * block;
+                    Add(edging, curb, street);
+                    // Each shared road has one owner for its stripe and zebra crossing.
+                    if (side < 2)
+                    {
+                        Add(crosswalk, chalk, street);
+                    }
+
+                    int index = (row * 12 + col) * 4 + side;
+                    var tower = towers[_random.Next(towers.Length)];
+                    var lot = Pose(new(7, .2f, 7), new(1, Range(.84f, 1.17f), 1)) * street;
+                    Add(tower.Walls, facades[index * 59 % facades.Length], lot);
+                    Add(tower.Trim, stone[_random.Next(stone.Length)], lot);
+                    Add(tower.Roof, gravel, lot);
+                    Add(tower.Equipment, chrome, lot);
+                    Add(tower.Lights, signs[_random.Next(signs.Length)], lot);
+                    Add(tower.Beacon, red, lot);
+                    for (int j = 0; j < 4; j++)
+                    {
+                        var garden = Pose(new(14.82f, .2f, j * 7.6f - 11.4f), new(Range(.72f, 1.11f)), Range(0, 6)) * street;
+                        Add(pot, curb, garden);
+                        Add(trunk, bark, garden);
+                        Add(canopy, leaves[_random.Next(leaves.Length)], garden);
+                    }
+                    for (int s = -1; s <= 1; s += 2)
+                    {
+                        var lamp = Matrix4x4.CreateTranslation(16, .2f, s * 7.6f) * street;
+                        Add(pole, iron, lamp);
+                        Add(bulb, amber, lamp);
+                        if (s == 1)
+                        {
+                            Point(Vector3.Transform(new Vector3(1.64f, 5.22f, 0), lamp), new(1, .57f, .24f), 89, 11);
+                        }
+
+                        var vehicle = Matrix4x4.CreateTranslation(Range(18.5f, 20), 0, s * Range(4, 11)) * street;
+                        Add(car, paint[_random.Next(paint.Length)], vehicle);
+                        Add(cabin, glass, vehicle);
+                        Add(wheels, tires, vehicle);
+                        Add(hubs, chrome, vehicle);
+                        Add(front, white, vehicle);
+                        Add(rear, red, vehicle);
+                    }
                 }
             }
         }
@@ -357,7 +398,10 @@ public sealed partial class StressScene
         var jet = new SceneGeometry();
         jet.Box(new(0, 0, 2.36f), new(.8f, .14f, .08f));
         for (int s = -1; s <= 1; s += 2)
+        {
             jet.Beam(new(.88f * s, .04f, -.67f), new(2.4f * s, .23f, 1.58f), .05f, .21f);
+        }
+
         var lamps = Mesh(jet);
         var blue = Mat(new(.17f, .65f, 1), glow: 7);
         for (int i = 0; i < 55; i++)
@@ -366,7 +410,11 @@ public sealed partial class StressScene
             bool hero = i == 0;
             int light = Point(default, new(.16f, .59f, 1), 24, 6);
             float x = Range(-5.6f, 5.6f), y = Range(7, 39), z = Range(0, 390);
-            if (i % 3 != 0) x += i % 3 == 1 ? 44 : -44;
+            if (i % 3 != 0)
+            {
+                x += i % 3 == 1 ? 44 : -44;
+            }
+
             _updates.Add((t, _) =>
             {
                 var p = hero ? new Vector3(-1.84f + .8f * MathF.Sin(t), 39 + 19 * MathF.Cos(t * .33f),
@@ -382,9 +430,16 @@ public sealed partial class StressScene
         Particles(Mesh(drop), Mat(new(.29f, .46f, .64f), glow: .69f), new(0, 75, 74), Vector3.One,
             new VfxEmitterDescriptor
             {
-                Shape = VfxEmitterShape.Box, ShapeExtents = new(24, 9, 163), MaxParticles = 2048,
-                MinSpeed = .04f, MaxSpeed = .27f, MinLifetime = 2, MaxLifetime = 2, Gravity = new(0, -19, 0),
-                MinSize = .42f, MaxSize = 1.3f
+                Shape = VfxEmitterShape.Box,
+                ShapeExtents = new(24, 9, 163),
+                MaxParticles = 2048,
+                MinSpeed = .04f,
+                MaxSpeed = .27f,
+                MinLifetime = 2,
+                MaxLifetime = 2,
+                Gravity = new(0, -19, 0),
+                MinSize = .42f,
+                MaxSize = 1.3f
             });
     }
 
@@ -401,9 +456,15 @@ public sealed partial class StressScene
         var lamps = Static(Mat(new(1, .74f, .49f), glow: 5));
         var neon = Neon.Select(c => Static(Mat(c, glow: 3.5f))).ToArray();
         road.Box(new(0, -.14f, -68), new(20, .28f, 172));
-        for (int i = 0; i < 48; i++) paint.Box(new(0, .007f, 14 - i * 3.5f), new(.13f, .012f, 1.7f));
+        for (int i = 0; i < 48; i++)
+        {
+            paint.Box(new(0, .007f, 14 - i * 3.5f), new(.13f, .012f, 1.7f));
+        }
+
         for (int i = 0; i < 280; i++)
+        {
             puddles.Oval(new(Range(-4.4f, 4.4f), .012f, Range(-137, 14)), new(Range(.39f, 1.77f), .011f, Range(.42f, 2.1f)), 16, 4);
+        }
 
         var atlas = BitmapFont8x8.BuildAtlasRgba();
         string[] labels = ["BOOKS", "RECORDS", "TEA", "ARCADE", "KARAOKE", "AIBOU"];
@@ -416,32 +477,48 @@ public sealed partial class StressScene
                 float height = Range(12, 24);
                 wall.Box(new(side * 10.5f, height / 2, z), new(7, height, 6.95f));
                 glass.Box(new(side * 6.94f, 1.72f, z), new(.16f, 3, 6.82f));
-                for (int j = -4; j <= 4; j++) trim.Box(new(side * 6.82f, 1.72f, z + j * .82f), new(.1f, 3, .065f));
-                for (int floor = 0; floor < (height - 6) / 3; floor++)
-                for (int column = -1; column <= 1; column++)
+                for (int j = -4; j <= 4; j++)
                 {
-                    Vector3 p = new(6.89f * side, 5.5f + floor * 3, z + column * 2.16f);
-                    (_random.Next(3) == 0 ? windows : glass).Box(p, new(.23f, 1.84f, 1.29f));
-                    trim.Box(p, new(.26f, 1.84f, .04f));
-                    trim.Box(p, new(.26f, .04f, 1.29f));
+                    trim.Box(new(side * 6.82f, 1.72f, z + j * .82f), new(.1f, 3, .065f));
                 }
+
+                for (int floor = 0; floor < (height - 6) / 3; floor++)
+                {
+                    for (int column = -1; column <= 1; column++)
+                    {
+                        Vector3 p = new(6.89f * side, 5.5f + floor * 3, z + column * 2.16f);
+                        (_random.Next(3) == 0 ? windows : glass).Box(p, new(.23f, 1.84f, 1.29f));
+                        trim.Box(p, new(.26f, 1.84f, .04f));
+                        trim.Box(p, new(.26f, .04f, 1.29f));
+                    }
+                }
+
                 int index = _random.Next(neon.Length);
                 var sign = neon[index];
                 sign.Box(new(6.2f * side, 4.5f, z + 2.9f), new(1.46f, 2.12f, .27f));
                 trim.Box(new(6.8f * side, 3.66f, z), new(.46f, .84f, 6.22f));
                 for (int k = -1; k <= 1; k += 2)
+                {
                     sign.Box(new(6.55f * side, 3.66f + k * .39f, z), new(.04f, .025f, 6.22f));
+                }
+
                 string text = labels[_random.Next(labels.Length)];
                 for (int k = 0; k < text.Length; k++)
                 {
                     BitmapFont8x8.GetGlyphUv(text[k], out var uv, out _);
                     for (int row = 0; row < 8; row++)
-                    for (int col = 0; col < 8; col++)
                     {
-                        int pixel = ((int)(uv.Y * 64) + row) * 128 + (int)(uv.X * 128) + col;
-                        if (atlas[pixel * 4 + 3] == 0) continue;
-                        sign.Quad(new(6.55f * side, 3.88f - row * .06f, z + side * (k * 8 + col - text.Length * 4) * .06f),
+                        for (int col = 0; col < 8; col++)
+                        {
+                            int pixel = ((int)(uv.Y * 64) + row) * 128 + (int)(uv.X * 128) + col;
+                            if (atlas[pixel * 4 + 3] == 0)
+                            {
+                                continue;
+                            }
+
+                            sign.Quad(new(6.55f * side, 3.88f - row * .06f, z + side * (k * 8 + col - text.Length * 4) * .06f),
                             new(0, 0, side * .03f), new(0, .03f, 0));
+                        }
                     }
                 }
                 trim.Column(new(5.24f * side, .2f, z), 5, .075f, .05f);
@@ -457,7 +534,10 @@ public sealed partial class StressScene
         var yellow = Mat(new(.9f, .49f, .024f), .22f, .6f);
         var headlights = new SceneGeometry();
         for (int s = -1; s <= 1; s += 2)
+        {
             headlights.Box(new(.62f * s, .63f, 2.21f), new(.45f, .16f, .08f));
+        }
+
         var beam = Mesh(headlights);
         var white = Mat(new(1, .88f, .66f), glow: 9);
         for (int i = 0; i < 4; i++)

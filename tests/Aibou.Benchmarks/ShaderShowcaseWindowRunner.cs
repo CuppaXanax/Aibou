@@ -9,9 +9,9 @@ using Aibou.Platform.Windows;
 using Aibou.Rendering;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi.Shaders.Graph;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
+using Aibou.Rhi.Shaders.Graph;
 using Aibou.Runtime;
 
 namespace Aibou.Benchmarks;
@@ -79,7 +79,11 @@ public static class ShaderShowcaseWindowRunner
                 o.Height = height;
                 o.Resizable = false;
             })
-            .UseD3D12Rhi(o => { o.InitialWidth = width; o.InitialHeight = height; })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = width;
+                o.InitialHeight = height;
+            })
             .AddContentSystem()
             .AddStandard3DRenderer(o =>
             {
@@ -206,21 +210,48 @@ public static class ShaderShowcaseWindowRunner
                 window.Dispose();
                 return;
             }
-            if (input.IsKeyDown(KeyCode.D1)) preset = 0;
-            if (input.IsKeyDown(KeyCode.D2)) preset = 1;
-            if (input.IsKeyDown(KeyCode.D3)) preset = 2;
-            if (input.IsKeyDown(KeyCode.D4)) preset = 3;
+            if (input.IsKeyDown(KeyCode.D1))
+            {
+                preset = 0;
+            }
+
+            if (input.IsKeyDown(KeyCode.D2))
+            {
+                preset = 1;
+            }
+
+            if (input.IsKeyDown(KeyCode.D3))
+            {
+                preset = 2;
+            }
+
+            if (input.IsKeyDown(KeyCode.D4))
+            {
+                preset = 3;
+            }
 
             bool spaceDown = input.IsKeyDown(KeyCode.Space);
-            if (spaceDown && !spaceWasDown) paused = !paused;
+            if (spaceDown && !spaceWasDown)
+            {
+                paused = !paused;
+            }
+
             spaceWasDown = spaceDown;
 
             if (input.IsKeyDown(KeyCode.W) || input.IsKeyDown(KeyCode.Up))
+            {
                 distance = MathF.Max(2.5f, distance - 3.5f * dt);
+            }
+
             if (input.IsKeyDown(KeyCode.S) || input.IsKeyDown(KeyCode.Down))
+            {
                 distance = MathF.Min(12.0f, distance + 3.5f * dt);
+            }
+
             if (MathF.Abs(input.ScrollWheelDelta) > 0.001f)
+            {
                 distance = System.Math.Clamp(distance - input.ScrollWheelDelta * 0.45f, 2.5f, 12.0f);
+            }
 
             if (input.IsMouseButtonDown(MouseButton.Left))
             {
@@ -233,7 +264,9 @@ public static class ShaderShowcaseWindowRunner
             }
 
             if (!paused)
+            {
                 simTime += dt;
+            }
 
             // Update custom shader uniforms (0 B steady-state!)
             orbInstance.SetScalar(orbTimeParam, simTime);

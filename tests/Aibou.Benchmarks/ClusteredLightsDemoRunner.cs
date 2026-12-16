@@ -48,7 +48,11 @@ public static class ClusteredLightsDemoRunner
         var profiler = new FrameProfiler();
 
         using var host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o => { o.InitialWidth = width; o.InitialHeight = height; })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = width;
+                o.InitialHeight = height;
+            })
             .AddContentSystem(o => { o.ContentRoot = Path.GetDirectoryName(seedSanPath) ?? AppContext.BaseDirectory; })
             .AddContentProvider(_ => new DemoAssetProvider())
             .AddAnimationSystem()
@@ -160,7 +164,10 @@ public static class ClusteredLightsDemoRunner
         double fps = frameMs > 0.0001 ? 1000.0 / frameMs : 0;
         Console.WriteLine(
             $"{label,-34} | {pointLightCount + shadowedSpots,6} | {cpuWorkMs,5:F2} ms | {metrics.AvgGpuMs,5:F2} ms | {metrics.MaxGpuMs,5:F2} ms | {fps,5:F0} | {metrics.AllocatedBytes,8} B");
-        if (printPasses) BenchmarkPassReport.Print(renderer, metrics.LastFrameUploadBytes);
+        if (printPasses)
+        {
+            BenchmarkPassReport.Print(renderer, metrics.LastFrameUploadBytes);
+        }
     }
 
     public static void RunWindowed(int pointLightCount = 512)
@@ -178,7 +185,11 @@ public static class ClusteredLightsDemoRunner
                 o.Height = height;
                 o.Resizable = false;
             })
-            .UseD3D12Rhi(o => { o.InitialWidth = width; o.InitialHeight = height; })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = width;
+                o.InitialHeight = height;
+            })
             .AddContentSystem(o => { o.ContentRoot = Path.GetDirectoryName(seedSanPath) ?? AppContext.BaseDirectory; })
             .AddContentProvider(_ => new DemoAssetProvider())
             .AddAnimationSystem()
@@ -298,7 +309,11 @@ public static class ClusteredLightsDemoRunner
         {
             elapsed += (float)dt;
             var input = platform.Input;
-            if (input.WasKeyPressed(KeyCode.Escape)) platform.Window.Dispose();
+            if (input.WasKeyPressed(KeyCode.Escape))
+            {
+                platform.Window.Dispose();
+            }
+
             if (input.IsMouseButtonDown(MouseButton.Left))
             {
                 userInteracted = true;
@@ -309,7 +324,10 @@ public static class ClusteredLightsDemoRunner
             {
                 dist = System.Math.Clamp(dist - input.ScrollWheelDelta * 0.8f, 3.0f, 32.0f);
             }
-            if (!userInteracted) yaw += (float)dt * 0.18f;
+            if (!userInteracted)
+            {
+                yaw += (float)dt * 0.18f;
+            }
 
             cam.Position = new Vector3(
                 target.X + MathF.Sin(yaw) * MathF.Cos(pitch) * dist,

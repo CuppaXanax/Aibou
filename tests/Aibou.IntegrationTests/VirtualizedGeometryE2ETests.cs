@@ -21,8 +21,16 @@ public sealed class VirtualizedGeometryE2ETests
         var vgPass = new VirtualizedGeometryPass(w, h) { ErrorThreshold = 0.0f };
 
         using var host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o => { o.InitialWidth = w; o.InitialHeight = h; })
-            .AddRenderGraph(o => { o.Width = w; o.Height = h; })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = w;
+                o.InitialHeight = h;
+            })
+            .AddRenderGraph(o =>
+            {
+                o.Width = w;
+                o.Height = h;
+            })
             .AddRenderPass(_ => vgPass)
             .UseFrameMiddleware(_ => new FrameProfilerMiddleware(profiler))
             .Build();
@@ -59,7 +67,10 @@ public sealed class VirtualizedGeometryE2ETests
         int shadedPixels = 0;
         for (int i = 0; i < rgba.Length; i += 4)
         {
-            if (rgba[i] != 20 || rgba[i + 1] != 31 || rgba[i + 2] != 51) shadedPixels++;
+            if (rgba[i] != 20 || rgba[i + 1] != 31 || rgba[i + 2] != 51)
+            {
+                shadedPixels++;
+            }
         }
         Assert.True(shadedPixels > 500, $"Expected >500 material-shaded VisBuffer pixels, got {shadedPixels}.");
 
@@ -74,8 +85,16 @@ public sealed class VirtualizedGeometryE2ETests
         var vgPass = new VirtualizedGeometryPass(w, h) { ErrorThreshold = 0.5f };
 
         using var host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o => { o.InitialWidth = w; o.InitialHeight = h; })
-            .AddRenderGraph(o => { o.Width = w; o.Height = h; })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = w;
+                o.InitialHeight = h;
+            })
+            .AddRenderGraph(o =>
+            {
+                o.Width = w;
+                o.Height = h;
+            })
             .AddRenderPass(_ => vgPass)
             .UseFrameMiddleware(_ => new FrameProfilerMiddleware(profiler))
             .Build();
@@ -131,8 +150,16 @@ public sealed class VirtualizedGeometryE2ETests
         var vgPass = new VirtualizedGeometryPass(w, h) { ErrorThreshold = 1.0f, HwRasterThresholdPx = 8.0f };
 
         using var host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o => { o.InitialWidth = w; o.InitialHeight = h; })
-            .AddRenderGraph(o => { o.Width = w; o.Height = h; })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = w;
+                o.InitialHeight = h;
+            })
+            .AddRenderGraph(o =>
+            {
+                o.Width = w;
+                o.Height = h;
+            })
             .AddRenderPass(_ => vgPass)
             .Build();
 
@@ -201,7 +228,9 @@ public sealed class VirtualizedGeometryE2ETests
         for (int i = 0; i < rgba.Length; i += 4)
         {
             if (rgba[i] != 20 || rgba[i + 1] != 31 || rgba[i + 2] != 51)
+            {
                 count++;
+            }
         }
         return count;
     }
@@ -211,7 +240,10 @@ public sealed class VirtualizedGeometryE2ETests
         for (DirectoryInfo? dir = new(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
             string candidate = Path.Combine(dir.FullName, "assets", fileName);
-            if (File.Exists(candidate)) return candidate;
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
         }
         return null;
     }

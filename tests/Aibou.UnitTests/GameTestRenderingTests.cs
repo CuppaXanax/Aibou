@@ -113,7 +113,10 @@ public sealed class GameTestRenderingTests
         }
         finally
         {
-            if (File.Exists(tempPng)) File.Delete(tempPng);
+            if (File.Exists(tempPng))
+            {
+                File.Delete(tempPng);
+            }
         }
     }
 }

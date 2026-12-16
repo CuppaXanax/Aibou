@@ -51,7 +51,11 @@ public sealed class SceneStack : IEngineSubsystem
     /// <summary>Queues the current scene's exit and the replacement scene's entry for the next transition flush.</summary>
     public void Replace(IGameScene scene)
     {
-        if (_stack.Count > 0) _pendingOps.Add((true, null));
+        if (_stack.Count > 0)
+        {
+            _pendingOps.Add((true, null));
+        }
+
         _pendingOps.Add((false, scene));
     }
 
@@ -62,7 +66,9 @@ public sealed class SceneStack : IEngineSubsystem
         _clock.Advance(context.DeltaTimeSeconds, context.FrameIndex);
 
         if (_lifecycle.State == AppLifecycleState.Suspended || _stack.Count == 0)
+        {
             return;
+        }
 
         float dt = _clock.DeltaTime;
 
@@ -88,7 +94,9 @@ public sealed class SceneStack : IEngineSubsystem
     private void ExecuteFixedUpdate(float fixedDt)
     {
         if (_lifecycle.State == AppLifecycleState.Suspended || _stack.Count == 0)
+        {
             return;
+        }
 
         int lowestUpdateIdx = FindLowestActiveUpdateIndex();
         for (int i = lowestUpdateIdx; i < _stack.Count; i++)
@@ -102,14 +110,19 @@ public sealed class SceneStack : IEngineSubsystem
         for (int i = _stack.Count - 1; i >= 0; i--)
         {
             if (_stack[i].BlocksUpdateBelow)
+            {
                 return i;
+            }
         }
         return 0;
     }
 
     private void FlushPendingTransitions()
     {
-        if (_pendingOps.Count == 0 || _services is null) return;
+        if (_pendingOps.Count == 0 || _services is null)
+        {
+            return;
+        }
 
         for (int i = 0; i < _pendingOps.Count; i++)
         {

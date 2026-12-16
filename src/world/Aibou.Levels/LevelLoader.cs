@@ -47,7 +47,9 @@ public sealed class LevelLoader
     {
         ArgumentNullException.ThrowIfNull(factory);
         if (string.IsNullOrWhiteSpace(factory.TypeKey))
+        {
             throw new ArgumentException("Component factory TypeKey cannot be null or whitespace.", nameof(factory));
+        }
 
         _componentFactories[factory.TypeKey] = factory;
         _configurationVersion++;
@@ -99,7 +101,9 @@ public sealed class LevelLoader
         }
 
         if (provider is null)
+        {
             throw new InvalidOperationException($"No IContentProvider registered in LevelLoader can handle URI '{uri}'.");
+        }
 
         LevelDocument document;
         await using (Stream stream = await provider.OpenReadAsync(uri, cancellationToken).ConfigureAwait(false))
@@ -148,13 +152,17 @@ public sealed class LevelLoader
             IStreamingLevelFeature? streaming = feature as IStreamingLevelFeature;
             IStreamingLevelResourceFeature? resourceFeature = feature as IStreamingLevelResourceFeature;
             if (streaming is null && resourceFeature is null)
+            {
                 continue;
+            }
 
             for (int i = 0; i < document.Entities.Length; i++)
             {
                 LevelEntityDesc desc = document.Entities[i];
                 if (!feature.Handles(desc))
+                {
                     continue;
+                }
 
                 cancellationToken.ThrowIfCancellationRequested();
                 LevelFeatureMutation mutation;
@@ -178,7 +186,10 @@ public sealed class LevelLoader
         }
 
         if (configurationVersion != _configurationVersion)
+        {
             throw new InvalidOperationException("LevelLoader configuration changed during level preparation.");
+        }
+
         return result;
     }
 
@@ -229,7 +240,10 @@ public sealed class LevelLoader
 
         Task<LevelInstance> result = LoadDocumentCoreAsync(world, preparation.Document, preparation.Uri, cancellationToken, preparation);
         if (!result.IsCompleted)
+        {
             throw new InvalidOperationException("Prepared level commits must complete synchronously.");
+        }
+
         return result.GetAwaiter().GetResult();
     }
 
@@ -251,7 +265,9 @@ public sealed class LevelLoader
         ArgumentNullException.ThrowIfNull(preparation);
         ValidatePreparation(preparation);
         if (cancellationToken.IsCancellationRequested)
+        {
             return Task.FromCanceled<LevelInstance>(cancellationToken);
+        }
 
         var completion = new TaskCompletionSource<LevelInstance>(TaskCreationOptions.RunContinuationsAsynchronously);
         var commitGate = new object();
@@ -261,7 +277,9 @@ public sealed class LevelLoader
             lock (commitGate)
             {
                 if (!commitStarted)
+                {
                     completion.TrySetCanceled(cancellationToken);
+                }
             }
         });
         _ = completion.Task.ContinueWith(
@@ -279,7 +297,10 @@ public sealed class LevelLoader
                     lock (commitGate)
                     {
                         if (completion.Task.IsCompleted)
+                        {
                             return;
+                        }
+
                         if (cancellationToken.IsCancellationRequested)
                         {
                             completion.TrySetCanceled(cancellationToken);
@@ -302,7 +323,9 @@ public sealed class LevelLoader
                     lock (commitGate)
                     {
                         if (!commitStarted)
+                        {
                             completion.TrySetCanceled(new CancellationToken(canceled: true));
+                        }
                     }
                 });
         }
@@ -311,7 +334,9 @@ public sealed class LevelLoader
             lock (commitGate)
             {
                 if (!commitStarted)
+                {
                     completion.TrySetException(ex);
+                }
             }
         }
 
@@ -336,7 +361,9 @@ public sealed class LevelLoader
             foreach (EntityId id in instance.Entities.Values)
             {
                 if (world.IsAlive(id))
+                {
                     world.Despawn(id);
+                }
             }
         }
     }
@@ -447,7 +474,9 @@ public sealed class LevelLoader
     {
         string source = uri is null ? "Level payload" : $"Level document '{uri}'";
         if (data.IsEmpty)
+        {
             throw new InvalidDataException($"{source} is empty.");
+        }
 
         if ((uri is not null && uri.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) || LooksLikeJsonObject(data))
         {
@@ -551,7 +580,10 @@ public sealed class LevelLoader
         {
             long remaining = stream.Length - stream.Position;
             if (remaining > Array.MaxLength)
+            {
                 throw new InvalidDataException("Level document exceeds the maximum supported size.");
+            }
+
             capacity = Math.Max(1, (int)remaining);
         }
 
@@ -570,7 +602,11 @@ public sealed class LevelLoader
                 }
 
                 int read = await stream.ReadAsync(buffer.AsMemory(length), cancellationToken).ConfigureAwait(false);
-                if (read == 0) break;
+                if (read == 0)
+                {
+                    break;
+                }
+
                 length += read;
             }
         }
@@ -629,9 +665,14 @@ public sealed class LevelLoader
             {
                 LevelEntityDesc desc = document.Entities[i];
                 if (string.IsNullOrWhiteSpace(desc.Id))
+                {
                     throw new InvalidDataException($"Level '{document.Name}' contains an entity with an empty id at index {i}.");
+                }
+
                 if (idMap.ContainsKey(desc.Id))
+                {
                     throw new InvalidDataException($"Level '{document.Name}' contains duplicate entity id '{desc.Id}'.");
+                }
 
                 string entityName = string.IsNullOrEmpty(desc.Name) ? desc.Id : desc.Name;
                 Entity entity;
@@ -655,10 +696,15 @@ public sealed class LevelLoader
             for (int i = 0; i < document.Entities.Length; i++)
             {
                 string? parentId = document.Entities[i].Parent;
-                if (string.IsNullOrEmpty(parentId)) continue;
+                if (string.IsNullOrEmpty(parentId))
+                {
+                    continue;
+                }
 
                 if (!idMap.TryGetValue(parentId, out EntityId resolvedParent))
+                {
                     throw new InvalidDataException($"Entity '{document.Entities[i].Id}' references unknown parent '{parentId}'.");
+                }
 
                 world.SetParent(spawnedEntities[i].Id, resolvedParent);
             }
@@ -679,16 +725,24 @@ public sealed class LevelLoader
                         foreach (var mutation in prepared.Mutations)
                         {
                             if (mutation.FeatureIndex != f)
+                            {
                                 continue;
+                            }
+
                             Action? release = mutation.Mutation.Apply(spawnedEntities[mutation.EntityIndex]);
                             if (release is not null)
+                            {
                                 resourceReleases.Add(release);
+                            }
+
                             hasPreparedMutations = true;
                         }
                     }
 
                     if (hasPreparedMutations)
+                    {
                         continue;
+                    }
 
                     for (int i = 0; i < document.Entities.Length; i++)
                     {
@@ -705,13 +759,18 @@ public sealed class LevelLoader
             for (int i = 0; i < document.Entities.Length; i++)
             {
                 LevelComponentDesc[]? components = document.Entities[i].Components;
-                if (components is null || components.Length == 0) continue;
+                if (components is null || components.Length == 0)
+                {
+                    continue;
+                }
 
                 for (int c = 0; c < components.Length; c++)
                 {
                     LevelComponentDesc comp = components[c];
                     if (!_componentFactories.TryGetValue(comp.Type, out var factory))
+                    {
                         throw new InvalidOperationException($"No ILevelComponentFactory registered for component type '{comp.Type}' on entity '{document.Entities[i].Id}'.");
+                    }
 
                     factory.Apply(spawnedEntities[i], comp.Payload);
                 }
@@ -723,9 +782,14 @@ public sealed class LevelLoader
             {
                 LevelConnectionDesc conn = document.Connections[i];
                 if (!idMap.TryGetValue(conn.From, out EntityId fromId))
+                {
                     throw new InvalidDataException($"Connection {i} references unknown source entity '{conn.From}'.");
+                }
+
                 if (!idMap.TryGetValue(conn.To, out EntityId toId))
+                {
                     throw new InvalidDataException($"Connection {i} references unknown target entity '{conn.To}'.");
+                }
 
                 world.Signals.Connect(
                     fromId,
@@ -747,10 +811,15 @@ public sealed class LevelLoader
             {
                 EntityId id = spawnedEntities[i].Id;
                 if (id.IsValid && world.IsAlive(id))
+                {
                     world.Despawn(id);
+                }
             }
             if (releaseError is not null)
+            {
                 throw new AggregateException("Level commit failed and owned resource rollback also failed.", commitError, releaseError);
+            }
+
             throw;
         }
     }
@@ -781,37 +850,63 @@ public sealed class LevelLoader
     private void ValidatePreparation(LevelLoadPreparation preparation)
     {
         if (!ReferenceEquals(preparation.Owner, this))
+        {
             throw new ArgumentException("The level preparation was created by a different LevelLoader.", nameof(preparation));
+        }
+
         if (preparation.ConfigurationVersion != _configurationVersion)
+        {
             throw new InvalidOperationException("LevelLoader configuration changed after level preparation.");
+        }
     }
 
     private void ValidateDocument(LevelDocument document)
     {
         if (document.Version != 1)
+        {
             throw new NotSupportedException($"Unsupported level schema version {document.Version}. Only version 1 is supported.");
+        }
+
         if (document.Entities is null)
+        {
             throw new InvalidDataException($"Level '{document.Name}' has a null entity list.");
+        }
+
         if (document.Connections is null)
+        {
             throw new InvalidDataException($"Level '{document.Name}' has a null connection list.");
+        }
 
         var entityIds = new HashSet<string>(StringComparer.Ordinal);
         for (int i = 0; i < document.Entities.Length; i++)
         {
             LevelEntityDesc? entity = document.Entities[i];
             if (entity is null || string.IsNullOrWhiteSpace(entity.Id))
+            {
                 throw new InvalidDataException($"Level '{document.Name}' contains an entity with an empty id at index {i}.");
+            }
+
             if (!entityIds.Add(entity.Id))
+            {
                 throw new InvalidDataException($"Level '{document.Name}' contains duplicate entity id '{entity.Id}'.");
+            }
 
             if (entity.Components is null)
+            {
                 continue;
+            }
+
             foreach (LevelComponentDesc? component in entity.Components)
             {
                 if (component is null || string.IsNullOrWhiteSpace(component.Type))
+                {
                     throw new InvalidDataException($"Entity '{entity.Id}' contains a component with an empty type.");
+                }
+
                 if (!_componentFactories.ContainsKey(component.Type))
+                {
                     throw new InvalidOperationException($"No ILevelComponentFactory registered for component type '{component.Type}' on entity '{entity.Id}'.");
+                }
             }
         }
 
@@ -821,7 +916,9 @@ public sealed class LevelLoader
             LevelEntityDesc entity = document.Entities[i];
             parentById.Add(entity.Id, entity.Parent);
             if (!string.IsNullOrEmpty(entity.Parent) && !entityIds.Contains(entity.Parent))
+            {
                 throw new InvalidDataException($"Entity '{entity.Id}' references unknown parent '{entity.Parent}'.");
+            }
         }
 
         var resolvedHierarchy = new HashSet<string>(StringComparer.Ordinal);
@@ -832,10 +929,15 @@ public sealed class LevelLoader
             while (!resolvedHierarchy.Contains(currentId))
             {
                 if (!path.Add(currentId))
+                {
                     throw new InvalidDataException($"Level '{document.Name}' contains a parent cycle at entity '{currentId}'.");
+                }
 
                 if (!parentById.TryGetValue(currentId, out string? parentId) || string.IsNullOrEmpty(parentId))
+                {
                     break;
+                }
+
                 currentId = parentId;
             }
 
@@ -854,9 +956,14 @@ public sealed class LevelLoader
                 throw new InvalidDataException($"Level '{document.Name}' contains an invalid signal connection at index {i}.");
             }
             if (!entityIds.Contains(connection.From))
+            {
                 throw new InvalidDataException($"Connection {i} references unknown source entity '{connection.From}'.");
+            }
+
             if (!entityIds.Contains(connection.To))
+            {
                 throw new InvalidDataException($"Connection {i} references unknown target entity '{connection.To}'.");
+            }
         }
 
         ILevelEntityFeature[] features = GetSortedFeatures();
@@ -888,7 +995,9 @@ public sealed class LevelLoader
         for (int i = 0; i < features.Length; i++)
         {
             if (features[i].Handles(probe))
+            {
                 return true;
+            }
         }
         return false;
     }

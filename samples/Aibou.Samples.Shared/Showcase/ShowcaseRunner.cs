@@ -45,10 +45,14 @@ public sealed class ShowcaseRunner
     {
         int next = ((index % _scenes.Length) + _scenes.Length) % _scenes.Length;
         if (next == _activeIndex)
+        {
             return;
+        }
 
         if (_activeIndex >= 0)
+        {
             _scenes[_activeIndex].Exit(Context);
+        }
 
         _activeIndex = next;
         _scenes[_activeIndex].Enter(Context);
@@ -65,7 +69,9 @@ public sealed class ShowcaseRunner
     public void TriggerPrimaryAction()
     {
         if (_activeIndex >= 0)
+        {
             _scenes[_activeIndex].TriggerPrimaryAction(Context);
+        }
     }
 
     public void TogglePause() => Context.Paused = !Context.Paused;
@@ -83,11 +89,15 @@ public sealed class ShowcaseRunner
     {
         float clampedDt = MathF.Min(MathF.Max(dt, 0.0001f), 0.05f);
         if (!Context.Paused)
+        {
             Context.Elapsed += clampedDt;
+        }
 
         ApplyCamera();
         if (_activeIndex >= 0)
+        {
             _scenes[_activeIndex].Update(Context, clampedDt);
+        }
     }
 
     public void StepFrame(IAibouHost host, float dt)

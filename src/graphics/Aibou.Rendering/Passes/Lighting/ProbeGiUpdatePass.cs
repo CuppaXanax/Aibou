@@ -45,7 +45,9 @@ internal sealed class ProbeGiUpdatePass(RendererSubsystem renderer) : IRenderPas
         _probesB = builder.DeclareTransientTexture("GiProbesB", descB);
 
         if (!renderer.UpdateGiThisFrame)
+        {
             return;
+        }
 
         builder.UseTexture(_rsmAlbedo, RhiResourceState.ShaderResource);
         builder.UseTexture(_rsmNormal, RhiResourceState.ShaderResource);
@@ -66,7 +68,9 @@ internal sealed class ProbeGiUpdatePass(RendererSubsystem renderer) : IRenderPas
     public void Execute(RenderGraphContext ctx)
     {
         if (!ctx.Renderer.UpdateGiThisFrame)
+        {
             return;
+        }
 
         var rsmAlbedo = ctx.GetTexture(_rsmAlbedo);
         var rsmNormal = ctx.GetTexture(_rsmNormal);
@@ -105,13 +109,24 @@ internal sealed class ProbeGiUpdatePass(RendererSubsystem renderer) : IRenderPas
             PixelEntryPoint = "GiUpdatePS",
             DebugName = "ProbeGiUpdatePSO"
         });
-        if (old_giUpdatePipeline.IsValid) device.DestroyPipeline(old_giUpdatePipeline);
+        if (old_giUpdatePipeline.IsValid)
+        {
+            device.DestroyPipeline(old_giUpdatePipeline);
+        }
     }
 
     public void Dispose()
     {
-        if (_pipelineDevice is not { } device) return;
-        if (_giUpdatePipeline.IsValid) device.DestroyPipeline(_giUpdatePipeline);
+        if (_pipelineDevice is not { } device)
+        {
+            return;
+        }
+
+        if (_giUpdatePipeline.IsValid)
+        {
+            device.DestroyPipeline(_giUpdatePipeline);
+        }
+
         _pipelineDevice = null;
     }
 

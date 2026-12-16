@@ -2,9 +2,9 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Aibou.Core.Diagnostics;
 using Aibou.Content.Cooking;
 using Aibou.Content.Pak;
+using Aibou.Core.Diagnostics;
 using Aibou.Levels;
 using Aibou.Levels.Prefabs;
 
@@ -53,10 +53,15 @@ public static class ContentCooker
         source = Path.GetFullPath(source);
         output = Path.GetFullPath(output);
         if (!Directory.Exists(source))
+        {
             throw new DirectoryNotFoundException($"Content directory '{source}' does not exist.");
+        }
+
         string relative = Path.GetRelativePath(source, output);
         if (!Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+        {
             throw new ArgumentException("Choose an output directory outside the content directory.");
+        }
 
         string pak = Path.Combine(output, "content.pak");
         string manifest = Path.Combine(output, "manifest.json");
@@ -83,7 +88,9 @@ public static class ContentCooker
             assetActivity?.SetTag("aibou.cooker.output", path);
             assetActivity?.SetTag("aibou.cooker.name", cooker?.Name ?? "Copy");
             if (path.Contains('\\') || !paths.Add(path))
+            {
                 throw new InvalidDataException($"Invalid or duplicate archive path '{path}' from '{file}'.");
+            }
 
             try
             {
@@ -107,9 +114,14 @@ public static class ContentCooker
                     _ => null
                 };
                 if (cooked != null)
+                {
                     changed.Add(path, cooked);
+                }
                 else
+                {
                     await AssetValidation.ValidateAsync(file, bytes);
+                }
+
                 string[] dependencies = GetDependencies(cooker, bytes);
                 assets.Add(new Asset(file, path, hash, bytes.Length, cooked?.Length ?? bytes.Length, dependencies));
                 assetActivity?.SetTag("aibou.cooker.cache_hit", false);
@@ -125,7 +137,9 @@ public static class ContentCooker
         }
 
         if (previous != null && previous.Assets.Length == assets.Count && reused == assets.Count)
+        {
             return (0, reused);
+        }
 
         Directory.CreateDirectory(output);
         string stagedPak = Path.Combine(output, Path.GetRandomFileName());
@@ -139,18 +153,30 @@ public static class ContentCooker
                 AibouPakArchive.Create(stream, assets.Select(asset =>
                 {
                     if (changed.TryGetValue(asset.Path, out var cooked))
+                    {
                         return (asset.Path, cooked);
+                    }
+
                     if (asset.Path != asset.SourcePath)
+                    {
                         return (asset.Path, archive!.ReadBytes(asset.Path));
+                    }
+
                     byte[] data = File.ReadAllBytes(Path.Combine(source, asset.SourcePath));
                     if (Convert.ToHexString(SHA256.HashData(data)) != asset.SourceSha256)
+                    {
                         throw new IOException($"'{asset.SourcePath}' changed while cooking. Please retry.");
+                    }
+
                     return (asset.Path, data);
                 }));
             }
             var result = new Manifest(Version, HashFile(stagedPak), [.. assets]);
             using (var stream = new FileStream(stagedManifest, FileMode.CreateNew))
+            {
                 JsonSerializer.Serialize(stream, result, CookJson.Default.Manifest);
+            }
+
             File.Move(stagedPak, pak, overwrite: true);
             File.Move(stagedManifest, manifest, overwrite: true);
         }
@@ -165,13 +191,22 @@ public static class ContentCooker
     private static Manifest? ReadManifest(string manifest, string pak)
     {
         if (!File.Exists(manifest) && !File.Exists(pak))
+        {
             return null;
+        }
+
         if (!File.Exists(manifest))
+        {
             throw new IOException($"Refusing to overwrite '{pak}' without its Aibou manifest.");
+        }
+
         using var stream = File.OpenRead(manifest);
         Manifest? previous = JsonSerializer.Deserialize(stream, CookJson.Default.Manifest);
         if (previous is not { AibouCookVersion: > 0, Assets: not null, PakSha256: not null })
+        {
             throw new InvalidDataException($"'{manifest}' is not an Aibou cook manifest. Choose another output directory.");
+        }
+
         return previous.AibouCookVersion == Version && File.Exists(pak) && HashFile(pak) == previous.PakSha256
             ? previous : null;
     }
@@ -191,25 +226,34 @@ public static class ContentCooker
             foreach (var entity in document.Entities)
             {
                 if (!string.IsNullOrWhiteSpace(entity.Model))
+                {
                     dependencies.Add(entity.Model);
+                }
             }
         }
         else if (cooker is PrefabCooker)
         {
             PrefabDocument document = PrefabSerializer.DeserializeJson(sourceBytes);
             if (!string.IsNullOrWhiteSpace(document.BasePrefabUri))
+            {
                 dependencies.Add(document.BasePrefabUri);
+            }
+
             foreach (var entity in document.Entities)
             {
                 if (!string.IsNullOrWhiteSpace(entity.Model))
+                {
                     dependencies.Add(entity.Model);
+                }
             }
             if (document.Overrides is not null)
             {
                 foreach (var propertyOverride in document.Overrides)
                 {
                     if (!string.IsNullOrWhiteSpace(propertyOverride.Model))
+                    {
                         dependencies.Add(propertyOverride.Model);
+                    }
                 }
             }
         }

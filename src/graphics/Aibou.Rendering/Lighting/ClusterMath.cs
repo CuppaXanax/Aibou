@@ -65,8 +65,16 @@ internal static class ClusterMath
         float z = MathF.Max(viewDepth, near);
         float f = MathF.Floor(MathF.Log(z) * sliceScale + sliceBias);
         int slice = (int)f;
-        if (slice < 0) return 0u;
-        if (slice >= (int)GridZ) return GridZ - 1u;
+        if (slice < 0)
+        {
+            return 0u;
+        }
+
+        if (slice >= (int)GridZ)
+        {
+            return GridZ - 1u;
+        }
+
         return (uint)slice;
     }
 

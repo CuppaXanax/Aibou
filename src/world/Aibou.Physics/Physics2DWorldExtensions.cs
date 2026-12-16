@@ -13,7 +13,9 @@ public static class Physics2DWorldExtensions
     internal static bool TryGetPhysics2D(EntityWorld world, out IPhysicsWorld2D? physics)
     {
         if (_worldPhysics.TryGetValue(world, out physics))
+        {
             return true;
+        }
 
         physics = world.Services?.GetService<IPhysicsWorld2D>();
         return physics is not null;
@@ -22,7 +24,9 @@ public static class Physics2DWorldExtensions
     internal static IPhysicsWorld2D GetRequiredPhysics2D(EntityWorld world)
     {
         if (TryGetPhysics2D(world, out var physics) && physics is not null)
+        {
             return physics;
+        }
 
         throw new InvalidOperationException("No IPhysicsWorld2D is bound to this World. Call world.UsePhysics2D(physics) or register IPhysicsWorld2D in services.");
     }

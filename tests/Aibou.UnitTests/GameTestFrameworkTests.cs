@@ -334,8 +334,16 @@ public sealed class GameTestFrameworkTests
         public ulong ComputeChangeMask(in DoorState current, in DoorState baseline)
         {
             ulong mask = 0;
-            if (current.IsOpen != baseline.IsOpen) mask |= 1UL << 0;
-            if (current.KeyCode != baseline.KeyCode) mask |= 1UL << 1;
+            if (current.IsOpen != baseline.IsOpen)
+            {
+                mask |= 1UL << 0;
+            }
+
+            if (current.KeyCode != baseline.KeyCode)
+            {
+                mask |= 1UL << 1;
+            }
+
             return mask;
         }
 

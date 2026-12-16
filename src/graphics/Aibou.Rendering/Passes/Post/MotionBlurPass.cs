@@ -33,10 +33,26 @@ internal sealed class MotionBlurPass(RendererOptions options) : IRenderPass, IMa
     public void Setup(RenderGraphBuilder builder)
     {
         _source = builder.FindTexture("DofColor");
-        if (!_source.IsValid) _source = builder.FindTexture("TaaHistory");
-        if (!_source.IsValid) _source = builder.FindTexture("CustomPostBeforeTemporal");
-        if (!_source.IsValid) _source = builder.FindTexture("SsrColor");
-        if (!_source.IsValid) _source = builder.FindTexture("HdrColor");
+        if (!_source.IsValid)
+        {
+            _source = builder.FindTexture("TaaHistory");
+        }
+
+        if (!_source.IsValid)
+        {
+            _source = builder.FindTexture("CustomPostBeforeTemporal");
+        }
+
+        if (!_source.IsValid)
+        {
+            _source = builder.FindTexture("SsrColor");
+        }
+
+        if (!_source.IsValid)
+        {
+            _source = builder.FindTexture("HdrColor");
+        }
+
         _motionVectors = builder.FindTexture("MotionVectors");
         _normalDepth = builder.FindTexture("NormalDepth");
         _target = builder.DeclareTransientTexture("MotionBlurColor",
@@ -83,14 +99,25 @@ internal sealed class MotionBlurPass(RendererOptions options) : IRenderPass, IMa
             PixelEntryPoint = "MotionBlurPS",
             DebugName = "MotionBlurPSO"
         });
-        if (oldPipeline.IsValid) device.DestroyPipeline(oldPipeline);
+        if (oldPipeline.IsValid)
+        {
+            device.DestroyPipeline(oldPipeline);
+        }
     }
 
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_pipelineDevice is not { } device) return;
-        if (_motionBlurPipeline.IsValid) device.DestroyPipeline(_motionBlurPipeline);
+        if (_pipelineDevice is not { } device)
+        {
+            return;
+        }
+
+        if (_motionBlurPipeline.IsValid)
+        {
+            device.DestroyPipeline(_motionBlurPipeline);
+        }
+
         _pipelineDevice = null;
     }
 

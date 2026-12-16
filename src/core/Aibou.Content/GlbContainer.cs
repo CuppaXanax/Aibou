@@ -15,10 +15,17 @@ internal static class GlbContainer
         writer.Write((uint)json.Length + (uint)jsonPadding);
         writer.Write(0x4E4F534Au);
         writer.Write(json);
-        for (int i = 0; i < jsonPadding; ++i) writer.Write((byte)' ');
+        for (int i = 0; i < jsonPadding; ++i)
+        {
+            writer.Write((byte)' ');
+        }
+
         writer.Write((uint)data.Length + (uint)dataPadding);
         writer.Write(0x004E4942u);
         writer.Write(data);
-        for (int i = 0; i < dataPadding; ++i) writer.Write((byte)0);
+        for (int i = 0; i < dataPadding; ++i)
+        {
+            writer.Write((byte)0);
+        }
     }
 }

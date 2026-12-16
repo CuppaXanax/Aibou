@@ -65,16 +65,27 @@ public sealed class MaterialShaderE2ETests
     public void SkinnedPaletteOverflow_DropsExcessDrawsWithoutCrashing()
     {
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o => { o.InitialWidth = Size; o.InitialHeight = Size; o.AdapterPreference = RhiAdapterPreference.Software; })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = Size;
+                o.InitialHeight = Size;
+                o.AdapterPreference = RhiAdapterPreference.Software;
+            })
             .AddContentSystem()
             .AddSingleton<IDeformationProvider>(new SingleBoneProvider())
             .AddStandard3DRenderer(o =>
             {
-                o.Width = Size; o.Height = Size; o.ShadowMapSize = 128;
-                o.MaxSceneInstances = 300; o.MaxDrawsPerFrame = 1024;
+                o.Width = Size;
+                o.Height = Size;
+                o.ShadowMapSize = 128;
+                o.MaxSceneInstances = 300;
+                o.MaxDrawsPerFrame = 1024;
                 o.MaxSkinnedPalettesPerFrame = 256;
-                o.EnableSky = false; o.EnableSsao = false; o.EnableProbeGi = false;
-                o.EnableTemporalJitter = false; o.EnableDepthPrePass = true;
+                o.EnableSky = false;
+                o.EnableSsao = false;
+                o.EnableProbeGi = false;
+                o.EnableTemporalJitter = false;
+                o.EnableDepthPrePass = true;
             })
             .Build();
         host.Start();
@@ -89,8 +100,11 @@ public sealed class MaterialShaderE2ETests
             ShadingModel = MaterialShadingModel.Unlit
         });
         for (uint i = 1; i <= 260; i++)
+        {
             renderer.Scene.AddInstance(mesh, material, Matrix4x4.CreateTranslation(0f, 0f, -(float)i * 0.001f),
                 deformation: new DeformationHandle(i));
+        }
+
         host.RunFrames(2);
         Assert.True(renderer.SkinnedDrawsDroppedLastFrame >= 4);
         Assert.True(renderer.DrawsDroppedLastFrame >= renderer.SkinnedDrawsDroppedLastFrame);
@@ -102,15 +116,26 @@ public sealed class MaterialShaderE2ETests
         var provider = new TwoHundredBoneProvider();
         provider.Move(0f);
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o => { o.InitialWidth = Size; o.InitialHeight = Size; o.AdapterPreference = RhiAdapterPreference.Software; })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = Size;
+                o.InitialHeight = Size;
+                o.AdapterPreference = RhiAdapterPreference.Software;
+            })
             .AddContentSystem()
             .AddSingleton<IDeformationProvider>(provider)
             .AddStandard3DRenderer(o =>
             {
-                o.Width = Size; o.Height = Size; o.ShadowMapSize = 128;
-                o.EnableSky = false; o.EnableSsao = false; o.EnableProbeGi = false;
-                o.EnableTemporalJitter = false; o.EnableDepthPrePass = true;
-                o.EnableHairShadow = true; o.EnableScreenSpaceOutlines = true;
+                o.Width = Size;
+                o.Height = Size;
+                o.ShadowMapSize = 128;
+                o.EnableSky = false;
+                o.EnableSsao = false;
+                o.EnableProbeGi = false;
+                o.EnableTemporalJitter = false;
+                o.EnableDepthPrePass = true;
+                o.EnableHairShadow = true;
+                o.EnableScreenSpaceOutlines = true;
             })
             .Build();
         host.Start();
@@ -130,7 +155,10 @@ public sealed class MaterialShaderE2ETests
         renderer.Materials.Resolve(hair, hairAsset!).ConfigureHairMask();
         var primitive = CreateVerticalQuad(0.16f, 0.7f, skinned: true);
         for (int vertex = 0; vertex < primitive.Vertices.Length; vertex++)
+        {
             primitive.Vertices[vertex].BoneIndex0 = 199;
+        }
+
         var mesh = content.RegisterMesh(primitive);
         for (int i = 0; i < 16; i++)
         {
@@ -162,13 +190,22 @@ public sealed class MaterialShaderE2ETests
     public void TwoHundredBonePalette_UsesJoint199InsteadOfClampingTo127()
     {
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o => { o.InitialWidth = Size; o.InitialHeight = Size; o.AdapterPreference = RhiAdapterPreference.Software; })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = Size;
+                o.InitialHeight = Size;
+                o.AdapterPreference = RhiAdapterPreference.Software;
+            })
             .AddContentSystem()
             .AddSingleton<IDeformationProvider>(new TwoHundredBoneProvider())
             .AddStandard3DRenderer(o =>
             {
-                o.Width = Size; o.Height = Size; o.EnableSky = false; o.EnableSsao = false;
-                o.EnableTemporalJitter = false; o.EnableProbeGi = false;
+                o.Width = Size;
+                o.Height = Size;
+                o.EnableSky = false;
+                o.EnableSsao = false;
+                o.EnableTemporalJitter = false;
+                o.EnableProbeGi = false;
             })
             .Build();
         host.Start();
@@ -177,7 +214,10 @@ public sealed class MaterialShaderE2ETests
         renderer.Scene.Camera = MakeCamera(new Vector3(0f, 0f, 3f), Vector3.Zero);
         var mesh = CreateVerticalQuad(0.5f, 0.5f, skinned: true);
         for (int i = 0; i < mesh.Vertices.Length; i++)
+        {
             mesh.Vertices[i].BoneIndex0 = 199;
+        }
+
         var red = content.RegisterMaterial(new AibouMaterial
         { Name = "Bone199", ShadingModel = MaterialShadingModel.Unlit, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0.95f, 0.05f, 0.05f, 1f) } });
         renderer.Scene.AddInstance(content.RegisterMesh(mesh), red, Matrix4x4.Identity,
@@ -344,12 +384,21 @@ public sealed class MaterialShaderE2ETests
         byte[] unshadowed = ReadBackbuffer(host, out _, out _);
         int changedPixels = 0;
         for (int y = 16; y < (int)height - 16; y++)
+        {
             for (int x = 16; x < (int)width - 16; x++)
             {
-                if (x >= 54 && x <= 74) continue;
+                if (x >= 54 && x <= 74)
+                {
+                    continue;
+                }
+
                 if (Math.Abs(shadowed[(y * (int)width + x) * 4] - unshadowed[(y * (int)width + x) * 4]) > 12)
+                {
                     changedPixels++;
+                }
             }
+        }
+
         Assert.True(changedPixels > 20, $"Expected visible hair shadow on the face; changed pixels: {changedPixels}.");
 
         renderer.Scene.RemoveInstance(hairHandle);
@@ -449,7 +498,10 @@ public sealed class MaterialShaderE2ETests
         renderer.Materials.Resolve(eyes, eyeAsset!).ConfigureEyesThroughHair();
         var tiltedHair = CreateVerticalQuad(0.85f, 0.7f);
         for (int i = 0; i < tiltedHair.Vertices.Length; i++)
+        {
             tiltedHair.Vertices[i].Normal = Vector3.Normalize(new Vector3(1f, 0f, 1f));
+        }
+
         renderer.Scene.AddInstance(content.RegisterMesh(CreateVerticalQuad(2f, 2f)), face, Matrix4x4.Identity);
         renderer.Scene.AddInstance(content.RegisterMesh(tiltedHair), hair, Matrix4x4.CreateTranslation(0f, 0f, 0.3f));
         hairInstance.CrispRim = false;
@@ -462,8 +514,13 @@ public sealed class MaterialShaderE2ETests
             "The hair interior must not receive the crisp rim contribution.");
         int brightEdgePixels = 0;
         for (int x = 75; x < 86; x++)
+        {
             if (Pixel(withRim, width, x, 64).R > Pixel(withoutRim, width, x, 64).R + 8)
+            {
                 brightEdgePixels++;
+            }
+        }
+
         Assert.True(brightEdgePixels > 0, "Crisp rim should brighten hair at its silhouette, not its interior.");
         renderer.Scene.AddInstance(content.RegisterMesh(CreateVerticalQuad(0.85f, 0.7f)),
             eyes, Matrix4x4.CreateTranslation(0f, 0f, -0.05f));
@@ -548,8 +605,13 @@ public sealed class MaterialShaderE2ETests
         byte[] filtered = ReadBackbuffer(host, out _, out _);
         int changed = 0;
         for (int x = 56; x <= 70; x++)
+        {
             if (Math.Abs(Pixel(raw, width, x, 64).R - Pixel(filtered, width, x, 64).R) > 5)
+            {
                 changed++;
+            }
+        }
+
         Assert.Equal(0, changed);
     }
 

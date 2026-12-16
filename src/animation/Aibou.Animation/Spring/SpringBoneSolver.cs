@@ -83,7 +83,9 @@ public sealed class SpringBoneSolver
         Matrix4x4 rootWorldTransform)
     {
         if (_configs.Length == 0 || deltaTimeSeconds <= 0f || !float.IsFinite(deltaTimeSeconds))
+        {
             return;
+        }
 
         float maxStepTime = _fixedSubstepSeconds * _maxSubsteps;
         float clampedDt = MathF.Min(deltaTimeSeconds, maxStepTime);
@@ -103,7 +105,9 @@ public sealed class SpringBoneSolver
                 ref readonly SpringBoneJointConfig cfg = ref _configs[i];
                 int jointIdx = cfg.JointIndex;
                 if ((uint)jointIdx >= (uint)skeletonJointCount)
+                {
                     continue;
+                }
 
                 float boneLength = MathF.Max(1e-4f, cfg.BoneLength);
 
@@ -177,7 +181,9 @@ public sealed class SpringBoneSolver
             {
                 Vector3 childOffset = joints[i].RestLocalTransform.Position;
                 if (childOffset.TryNormalize(out Vector3 axis))
+                {
                     return axis;
+                }
             }
         }
 
@@ -191,7 +197,9 @@ public sealed class SpringBoneSolver
             ref readonly SpringBoneCollider col = ref colliders[c];
             float minDist = MathF.Max(0f, col.Radius) + hitRadius;
             if (minDist <= 0f)
+            {
                 continue;
+            }
 
             Vector3 closest = col.Kind == SpringBoneColliderKind.Capsule
                 ? ClosestPointOnSegment(col.CenterA, col.CenterB, point)
@@ -216,7 +224,9 @@ public sealed class SpringBoneSolver
         Vector3 ab = b - a;
         float lenSq = ab.LengthSquared();
         if (lenSq <= 1e-12f)
+        {
             return a;
+        }
 
         float t = System.Math.Clamp(Vector3.Dot(point - a, ab) / lenSq, 0f, 1f);
         return a + (ab * t);

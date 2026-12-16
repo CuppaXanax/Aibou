@@ -41,7 +41,11 @@ internal sealed class HairShadowPass(RendererOptions options) : IRenderPass
         ctx.Renderer.Draws.BindMainLightingTextures(cmd, default, default, default);
         cmd.ClearDepthStencil(depth, 1f, 0);
         cmd.ClearRenderTarget(mask, new Color4(100000f, 0f, 0f, 0f));
-        if (!ctx.Renderer.Draws.HasHairShadowCasters(ctx.Scene)) return;
+        if (!ctx.Renderer.Draws.HasHairShadowCasters(ctx.Scene))
+        {
+            return;
+        }
+
         uint w = options.RenderWidth;
         uint h = options.RenderHeight;
         if (ctx.Scene.ViewCount <= 0)

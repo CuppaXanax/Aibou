@@ -1,6 +1,6 @@
-using Aibou.Core.Hosting;
-using Aibou.Core.Diagnostics;
 using System.Diagnostics;
+using Aibou.Core.Diagnostics;
+using Aibou.Core.Hosting;
 
 namespace Aibou.GameApplication;
 
@@ -68,7 +68,8 @@ public sealed class GameApplication : IDisposable, IAsyncDisposable
     /// <summary>Stops the application host.</summary>
     public void Stop()
     {
-        try { _host.Stop(); }
+        try
+        { _host.Stop(); }
         finally { _started = false; }
     }
 

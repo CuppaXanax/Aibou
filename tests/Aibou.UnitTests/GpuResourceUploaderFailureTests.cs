@@ -177,13 +177,41 @@ public sealed class GpuResourceUploaderFailureTests
         public Task<AssetHandle<AibouModel>> LoadModelAsync(string uri, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<AssetHandle<AibouMaterial>> LoadMaterialAsync(string uri, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<AssetHandle<AibouTexture>> LoadTextureAsync(string uri, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public bool TryGetModel(AssetHandle<AibouModel> handle, out AibouModel? model) { model = null; return false; }
-        public bool TryGetMesh(AssetHandle<AibouMesh> handle, out AibouMesh? mesh) { mesh = null; return false; }
-        public bool TryGetMaterial(AssetHandle<AibouMaterial> handle, out AibouMaterial? material) { material = null; return false; }
-        public bool TryGetMaterialFallback(AssetHandle<AibouMaterial> handle, out MaterialFallbackParameters parameters) { parameters = default; return false; }
-        public bool TryGetTexture(AssetHandle<AibouTexture> handle, out AibouTexture? texture) { texture = Texture; return texture is not null; }
-        public bool TryGetSkeleton(AssetHandle<AibouSkeleton> handle, out AibouSkeleton? skeleton) { skeleton = null; return false; }
-        public bool TryGetAnimationClip(AssetHandle<AibouAnimationClip> handle, out AibouAnimationClip? clip) { clip = null; return false; }
+        public bool TryGetModel(AssetHandle<AibouModel> handle, out AibouModel? model)
+        {
+            model = null;
+            return false;
+        }
+        public bool TryGetMesh(AssetHandle<AibouMesh> handle, out AibouMesh? mesh)
+        {
+            mesh = null;
+            return false;
+        }
+        public bool TryGetMaterial(AssetHandle<AibouMaterial> handle, out AibouMaterial? material)
+        {
+            material = null;
+            return false;
+        }
+        public bool TryGetMaterialFallback(AssetHandle<AibouMaterial> handle, out MaterialFallbackParameters parameters)
+        {
+            parameters = default;
+            return false;
+        }
+        public bool TryGetTexture(AssetHandle<AibouTexture> handle, out AibouTexture? texture)
+        {
+            texture = Texture;
+            return texture is not null;
+        }
+        public bool TryGetSkeleton(AssetHandle<AibouSkeleton> handle, out AibouSkeleton? skeleton)
+        {
+            skeleton = null;
+            return false;
+        }
+        public bool TryGetAnimationClip(AssetHandle<AibouAnimationClip> handle, out AibouAnimationClip? clip)
+        {
+            clip = null;
+            return false;
+        }
         public uint GetMeshVersion(AssetHandle<AibouMesh> handle) => MeshVersion;
         public uint GetTextureVersion(AssetHandle<AibouTexture> handle) => TextureVersion;
         public uint GetMaterialVersion(AssetHandle<AibouMaterial> handle) => 0;
@@ -194,7 +222,11 @@ public sealed class GpuResourceUploaderFailureTests
         public AssetHandle<AibouMesh> RegisterMesh(AibouMesh mesh) => throw new NotSupportedException();
         public AssetHandle<AibouMaterial> RegisterMaterial(AibouMaterial material) => throw new NotSupportedException();
         public AssetHandle<AibouTexture> RegisterTexture(AibouTexture texture) => throw new NotSupportedException();
-        public bool TryDequeueUpload(out GpuUploadTicket ticket) { ticket = default; return false; }
+        public bool TryDequeueUpload(out GpuUploadTicket ticket)
+        {
+            ticket = default;
+            return false;
+        }
         public int EvictUnused(long targetBytesToFree) => 0;
     }
 
@@ -213,7 +245,10 @@ public sealed class GpuResourceUploaderFailureTests
         public void CreateBuffer(uint handle, in RhiBufferDesc desc)
         {
             if (BufferCreatesUntilFailure > 0 && --BufferCreatesUntilFailure == 0)
+            {
                 throw new InvalidOperationException("Injected buffer creation failure.");
+            }
+
             _inner.CreateBuffer(handle, in desc);
         }
 
@@ -235,7 +270,10 @@ public sealed class GpuResourceUploaderFailureTests
         {
             TextureDestroyAttempts[handle] = TextureDestroyAttempts.GetValueOrDefault(handle) + 1;
             if (FailTextureDestroyHandles.Remove(handle))
+            {
                 throw new InvalidOperationException("Injected texture cleanup failure.");
+            }
+
             _inner.DestroyTexture(handle);
         }
 

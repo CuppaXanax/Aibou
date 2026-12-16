@@ -171,14 +171,46 @@ public sealed class NetRagdollSerializer : INetComponentSerializer<NetRagdoll>
         }
 
         ulong mask = 0;
-        if (!current.Root.Position.Equals(baseline.Root.Position)) mask |= RootPosBit;
-        if (!current.Root.Rotation.Equals(baseline.Root.Rotation)) mask |= RootRotBit;
-        if (!current.Root.LinearVelocity.Equals(baseline.Root.LinearVelocity)) mask |= RootLinVelBit;
-        if (!current.Root.AngularVelocity.Equals(baseline.Root.AngularVelocity)) mask |= RootAngVelBit;
-        if (current.Root.AtRest != baseline.Root.AtRest) mask |= RootAtRestBit;
-        if (current.Mode != baseline.Mode || !current.MuscleStrength.Equals(baseline.MuscleStrength)) mask |= ModeStrengthBit;
-        if (current.AnimTargetId != baseline.AnimTargetId || !current.AnimTime.Equals(baseline.AnimTime)) mask |= AnimBit;
-        if (ComputeLimbChangeMask(in current, in baseline) != 0) mask |= LimbsBit;
+        if (!current.Root.Position.Equals(baseline.Root.Position))
+        {
+            mask |= RootPosBit;
+        }
+
+        if (!current.Root.Rotation.Equals(baseline.Root.Rotation))
+        {
+            mask |= RootRotBit;
+        }
+
+        if (!current.Root.LinearVelocity.Equals(baseline.Root.LinearVelocity))
+        {
+            mask |= RootLinVelBit;
+        }
+
+        if (!current.Root.AngularVelocity.Equals(baseline.Root.AngularVelocity))
+        {
+            mask |= RootAngVelBit;
+        }
+
+        if (current.Root.AtRest != baseline.Root.AtRest)
+        {
+            mask |= RootAtRestBit;
+        }
+
+        if (current.Mode != baseline.Mode || !current.MuscleStrength.Equals(baseline.MuscleStrength))
+        {
+            mask |= ModeStrengthBit;
+        }
+
+        if (current.AnimTargetId != baseline.AnimTargetId || !current.AnimTime.Equals(baseline.AnimTime))
+        {
+            mask |= AnimBit;
+        }
+
+        if (ComputeLimbChangeMask(in current, in baseline) != 0)
+        {
+            mask |= LimbsBit;
+        }
+
         return mask;
     }
 

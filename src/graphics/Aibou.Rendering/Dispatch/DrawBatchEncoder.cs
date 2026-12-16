@@ -209,7 +209,10 @@ internal sealed class DrawBatchEncoder
         if (supportsHotReload
                 ? _uploader.TryGetCurrentUploadedMesh(handle.Id, out gpuMesh)
                 : _uploader.TryGetUploadedMesh(handle.Id, out gpuMesh))
+        {
             return true;
+        }
+
         if (_meshFirstUse == MeshFirstUsePolicy.QueuedOnly)
         {
             gpuMesh = default;
@@ -274,11 +277,18 @@ internal sealed class DrawBatchEncoder
         MaterialInstance? material)
     {
         float radius = mesh.Bounds.Extents.Length();
-        if (radius <= 0f) return true;
+        if (radius <= 0f)
+        {
+            return true;
+        }
+
         float scale = ComputeMaxAxisScale(in inst.WorldMatrix);
         float margin = material is not null ? material.Params.Npr.W * scale : 0f;
         if (inst.Deformation.IsValid || mesh.MorphTargets.Length > 0)
+        {
             radius *= 1.25f;
+        }
+
         Vector3 center = Vector3.Transform(mesh.Bounds.Center, inst.WorldMatrix);
         return frustum.IntersectsSphere(center, radius * scale + margin);
     }
@@ -291,15 +301,23 @@ internal sealed class DrawBatchEncoder
         bool colorTexture = true)
     {
         var texHandle = matInst.GetAssetTexture(slot);
-        if (!texHandle.IsValid) return;
+        if (!texHandle.IsValid)
+        {
+            return;
+        }
 
         uint currentVersion = HotReloadFeature.IsSupported && _content is not null
             ? _content.GetTextureVersion(texHandle)
             : 1u;
-        if (currentVersion == 0u) currentVersion = 1u;
+        if (currentVersion == 0u)
+        {
+            currentVersion = 1u;
+        }
 
         if (boundHandle.IsValid && (!HotReloadFeature.IsSupported || matInst.GetBoundTextureVersion(slot) == currentVersion))
+        {
             return;
+        }
 
         var tex = _uploader.EnsureTextureUploaded(texHandle, generateMips, colorTexture);
         if (tex.IsValid)

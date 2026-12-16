@@ -88,11 +88,20 @@ public static class MixedE2EBenchmarkRunner
                 o.Height = height;
                 o.Resizable = true;
             })
-            .UseD3D12Rhi(o => { o.InitialWidth = width; o.InitialHeight = height; })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = width;
+                o.InitialHeight = height;
+            })
             .AddContentSystem(o => { o.ContentRoot = Path.GetDirectoryName(seedSanPath) ?? AppContext.BaseDirectory; })
             .AddContentProvider(_ => new SyntheticAssetProvider())
             .AddAnimationSystem()
-            .AddStandard3DRenderer(o => { o.Width = width; o.Height = height; o.EnableTemporalJitter = false; })
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = width;
+                o.Height = height;
+                o.EnableTemporalJitter = false;
+            })
             .AddRenderPass(_ => propPass)
             .AddWorld(maxEntities: 131072)
             .AddWorldRendering()
@@ -149,7 +158,11 @@ public static class MixedE2EBenchmarkRunner
         host.RunWithWindow(dt =>
         {
             var input = platform.Input;
-            if (input.WasKeyPressed(KeyCode.Escape)) platform.Window.Dispose();
+            if (input.WasKeyPressed(KeyCode.Escape))
+            {
+                platform.Window.Dispose();
+            }
+
             if (input.IsMouseButtonDown(MouseButton.Left))
             {
                 userInteracted = true;
@@ -160,7 +173,10 @@ public static class MixedE2EBenchmarkRunner
             {
                 dist = System.Math.Clamp(dist - input.ScrollWheelDelta * 0.35f, 1.5f, 25.0f);
             }
-            if (!userInteracted) yaw += (float)dt * 0.35f;
+            if (!userInteracted)
+            {
+                yaw += (float)dt * 0.35f;
+            }
 
             cam.Position = new Vector3(
                 MathF.Sin(yaw) * MathF.Cos(pitch) * dist,
@@ -179,11 +195,19 @@ public static class MixedE2EBenchmarkRunner
         var propPass = new GpuDrivenPropsOverlayPass(10_000, width, height);
 
         using var host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o => { o.InitialWidth = width; o.InitialHeight = height; })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = width;
+                o.InitialHeight = height;
+            })
             .AddContentSystem(o => { o.ContentRoot = Path.GetDirectoryName(seedSanPath) ?? AppContext.BaseDirectory; })
             .AddContentProvider(_ => new SyntheticAssetProvider())
             .AddAnimationSystem()
-            .AddStandard3DRenderer(o => { o.Width = width; o.Height = height; })
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = width;
+                o.Height = height;
+            })
             .AddRenderPass(_ => propPass)
             .AddWorld(maxEntities: 131072)
             .AddWorldRendering()

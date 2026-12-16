@@ -19,8 +19,17 @@ public sealed class DepthPrePassDrawTests
     {
         var bridge = new NullWebGpuBridge { PreferredCanvasFormat = RhiFormat.R8G8B8A8_UNorm };
         using var host = AibouHostBuilder.Create()
-            .UseWebPlatform(o => { o.Width = 64; o.Height = 64; })
-            .UseWebGpuRhi(o => { o.InitialWidth = 64; o.InitialHeight = 64; o.Bridge = bridge; })
+            .UseWebPlatform(o =>
+            {
+                o.Width = 64;
+                o.Height = 64;
+            })
+            .UseWebGpuRhi(o =>
+            {
+                o.InitialWidth = 64;
+                o.InitialHeight = 64;
+                o.Bridge = bridge;
+            })
             .AddContentSystem()
             .AddStandard3DRenderer(o =>
             {

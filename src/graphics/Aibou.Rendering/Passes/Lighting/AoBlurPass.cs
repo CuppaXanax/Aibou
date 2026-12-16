@@ -72,13 +72,24 @@ internal sealed class AoBlurPass(RendererOptions options) : IRenderPass, IManage
             PixelEntryPoint = "AoBlurPS",
             DebugName = "AoBlurPSO"
         });
-        if (old_aoBlurPipeline.IsValid) device.DestroyPipeline(old_aoBlurPipeline);
+        if (old_aoBlurPipeline.IsValid)
+        {
+            device.DestroyPipeline(old_aoBlurPipeline);
+        }
     }
 
     public void Dispose()
     {
-        if (_pipelineDevice is not { } device) return;
-        if (_aoBlurPipeline.IsValid) device.DestroyPipeline(_aoBlurPipeline);
+        if (_pipelineDevice is not { } device)
+        {
+            return;
+        }
+
+        if (_aoBlurPipeline.IsValid)
+        {
+            device.DestroyPipeline(_aoBlurPipeline);
+        }
+
         _pipelineDevice = null;
     }
 

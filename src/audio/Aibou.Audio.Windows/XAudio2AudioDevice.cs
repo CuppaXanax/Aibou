@@ -68,7 +68,11 @@ public sealed unsafe class XAudio2AudioDevice : IAudioDevice
     /// <inheritdoc />
     public void Initialize(IAibouServiceProvider services)
     {
-        if (_initialized) return;
+        if (_initialized)
+        {
+            return;
+        }
+
         _initialized = true;
 
         if (!OperatingSystem.IsWindows())
@@ -110,13 +114,23 @@ public sealed unsafe class XAudio2AudioDevice : IAudioDevice
     /// <inheritdoc />
     public void Tick(FrameContext context)
     {
-        if (!HasAudioEndpoint) return;
+        if (!HasAudioEndpoint)
+        {
+            return;
+        }
 
         for (int i = 0; i < _nativeVoices.Length; i++)
         {
             nint voicePtr = _nativeVoices[i].SourceVoice;
-            if (voicePtr == 0) continue;
-            if (!_voices.TryGetSlotState(i, out _, out var parameters, out var pos)) continue;
+            if (voicePtr == 0)
+            {
+                continue;
+            }
+
+            if (!_voices.TryGetSlotState(i, out _, out var parameters, out var pos))
+            {
+                continue;
+            }
 
             XAudio2Native.GetVoiceState(voicePtr, out var state);
             if (state.BuffersQueued == 0)
@@ -147,11 +161,15 @@ public sealed unsafe class XAudio2AudioDevice : IAudioDevice
     public VoiceHandle Play(SoundHandle sound, in AudioPlayParams parameters)
     {
         if (!sound.IsValid || sound.Value > (uint)_sounds.Count)
+        {
             return VoiceHandle.Invalid;
+        }
 
         VoiceHandle handle = _voices.Acquire(sound, in parameters, out int slotIndex, out _);
         if (!HasAudioEndpoint || _xaudio2 == 0)
+        {
             return handle;
+        }
 
         PinnedSound pinned = _sounds[(int)(sound.Value - 1)];
         ref NativeVoiceSlot nativeSlot = ref _nativeVoices[slotIndex];
@@ -179,7 +197,9 @@ public sealed unsafe class XAudio2AudioDevice : IAudioDevice
             };
 
             if (XAudio2Native.CreateSourceVoice(_xaudio2, out nint createdVoice, in wfx) < 0 || createdVoice == 0)
+            {
                 return handle;
+            }
 
             nativeSlot.SourceVoice = createdVoice;
             nativeSlot.SampleRate = pinned.Data.SampleRate;
@@ -236,7 +256,9 @@ public sealed unsafe class XAudio2AudioDevice : IAudioDevice
     public void Stop(VoiceHandle voice)
     {
         if (!_voices.Release(voice, out int slotIndex))
+        {
             return;
+        }
 
         if (HasAudioEndpoint && _nativeVoices[slotIndex].SourceVoice != 0)
         {
@@ -249,7 +271,9 @@ public sealed unsafe class XAudio2AudioDevice : IAudioDevice
     public void SetVoicePosition(VoiceHandle voice, Vector3 position)
     {
         if (!_voices.TrySetPosition(voice, position, out int slotIndex))
+        {
             return;
+        }
 
         if (HasAudioEndpoint &&
             _nativeVoices[slotIndex].SourceVoice != 0 &&
@@ -288,7 +312,11 @@ public sealed unsafe class XAudio2AudioDevice : IAudioDevice
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
 
         Shutdown();

@@ -837,7 +837,10 @@ public sealed class NetProductionAndFuzzingTests
             while (_serverEvents.Count > 0)
             {
                 NetTransportEvent ev = _serverEvents.Dequeue();
-                if (ev.Kind == NetTransportEventKind.Data) ev.Packet.Release();
+                if (ev.Kind == NetTransportEventKind.Data)
+                {
+                    ev.Packet.Release();
+                }
             }
             _client.Dispose();
             _pool.Dispose();
@@ -878,7 +881,10 @@ public sealed class NetProductionAndFuzzingTests
                 while (_events.Count > 0)
                 {
                     NetTransportEvent ev = _events.Dequeue();
-                    if (ev.Kind == NetTransportEventKind.Data) ev.Packet.Release();
+                    if (ev.Kind == NetTransportEventKind.Data)
+                    {
+                        ev.Packet.Release();
+                    }
                 }
             }
 

@@ -100,7 +100,11 @@ public static partial class WebDemoApp
     [JSExport]
     public static Task RegisterVrmBytes(byte[] vrmBytes)
     {
-        if (_runner is null) return Task.CompletedTask;
+        if (_runner is null)
+        {
+            return Task.CompletedTask;
+        }
+
         if (vrmBytes.Length > 0)
         {
             _memProvider.RegisterBytes(SeedSanMemoryUri, vrmBytes);
@@ -150,7 +154,9 @@ public static partial class WebDemoApp
     public static Task<double> StepFrame(float dt, float yaw, float pitch, float distance, int width, int height)
     {
         if (_host is null || _renderer is null || _runner is null)
+        {
             return Task.FromResult(0.0);
+        }
 
         long t0 = Stopwatch.GetTimestamp();
 

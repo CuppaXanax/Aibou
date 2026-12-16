@@ -28,7 +28,9 @@ public static class ProceduralSpringDamper
         float deltaTimeSeconds)
     {
         if (deltaTimeSeconds <= 0f || !float.IsFinite(deltaTimeSeconds))
+        {
             return;
+        }
 
         if (angularFrequency <= 1e-5f || !float.IsFinite(angularFrequency))
         {

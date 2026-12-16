@@ -1,9 +1,9 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Aibou.Rendering.Shaders;
-using Aibou.Shaders.Generated;
 using Aibou.Rendering.UI;
 using Aibou.Rhi;
+using Aibou.Shaders.Generated;
 
 namespace Aibou.Rendering.Sprites;
 
@@ -59,7 +59,10 @@ internal sealed class QuadBatcher : IDisposable
         string psEntry,
         string pipelinePrefix)
     {
-        if (_initialized) return;
+        if (_initialized)
+        {
+            return;
+        }
 
         ulong vertexBufferSize = (ulong)(_capacity * 4 * Unsafe.SizeOf<UiVertex>());
         for (int i = 0; i < _vertexBuffers.Length; i++)
@@ -135,7 +138,10 @@ internal sealed class QuadBatcher : IDisposable
         {
             var sources = new GeneratedShaderSourceProvider();
             if (!sources.TryReadSource("Hlsl/Passes/SpriteBatchUInt.hlsl", out string source))
+            {
                 throw new InvalidOperationException("The generated unsigned-index sprite shader is missing.");
+            }
+
             _uintPsBytecode = _compiler.Compile(new ShaderCompileRequest(
                 "AibouSpriteUIntPS", BuiltInShaders.SelectSource(_device, source, global::Aibou.Rendering.Shaders.BuiltIn.SpriteBatchUIntShader.Wgsl),
                 "SpriteUIntPS", ShaderStage.Pixel)).Bytecode;
@@ -227,15 +233,26 @@ internal sealed class QuadBatcher : IDisposable
 
         cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 8));
         cmd.SetTexture(0, resolvedTex);
-        if (palette.IsValid) cmd.SetTexture(2, palette);
+        if (palette.IsValid)
+        {
+            cmd.SetTexture(2, palette);
+        }
+
         cmd.DrawIndexedInstanced((uint)(quadCount * 6), 1, (uint)(startQuad * 6), 0, 0);
     }
 
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
-        if (!_initialized) return;
+        if (!_initialized)
+        {
+            return;
+        }
 
         _device.WaitIdle();
 
@@ -248,12 +265,27 @@ internal sealed class QuadBatcher : IDisposable
         }
         _pipelines.Clear();
 
-        if (_fontTexture.IsValid) _device.DestroyTexture(_fontTexture);
-        if (_whiteTexture.IsValid) _device.DestroyTexture(_whiteTexture);
-        if (_indexBuffer.IsValid) _device.DestroyBuffer(_indexBuffer);
+        if (_fontTexture.IsValid)
+        {
+            _device.DestroyTexture(_fontTexture);
+        }
+
+        if (_whiteTexture.IsValid)
+        {
+            _device.DestroyTexture(_whiteTexture);
+        }
+
+        if (_indexBuffer.IsValid)
+        {
+            _device.DestroyBuffer(_indexBuffer);
+        }
+
         for (int i = 0; i < _vertexBuffers.Length; i++)
         {
-            if (_vertexBuffers[i].IsValid) _device.DestroyBuffer(_vertexBuffers[i]);
+            if (_vertexBuffers[i].IsValid)
+            {
+                _device.DestroyBuffer(_vertexBuffers[i]);
+            }
         }
     }
 }

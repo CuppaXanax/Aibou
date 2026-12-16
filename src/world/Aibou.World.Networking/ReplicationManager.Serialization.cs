@@ -26,7 +26,10 @@ public sealed partial class ReplicationManager
         wireLength = wirePacket.Length;
         bool sent = transport.TrySend(connectionId, channel, wirePacket);
         if (sent)
+        {
             pipeline.RecordSent(packet.Length, wireLength, compressed);
+        }
+
         return sent;
     }
 }

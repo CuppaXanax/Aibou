@@ -20,11 +20,19 @@ public sealed class FullStackE2ETests
     {
         var profiler = new FrameProfiler(256);
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o => { o.InitialWidth = 320; o.InitialHeight = 180; })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = 320;
+                o.InitialHeight = 180;
+            })
             .AddContentSystem()
             .AddContentProvider(_ => new InMemoryAssetProvider())
             .AddAnimationSystem()
-            .AddStandard3DRenderer(o => { o.Width = 320; o.Height = 180; })
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = 320;
+                o.Height = 180;
+            })
             .AddWorld()
             .AddWorldRendering()
             .UseFrameMiddleware(_ => new FrameProfilerMiddleware(profiler))
@@ -64,7 +72,10 @@ public sealed class FullStackE2ETests
         long nonZero = 0;
         for (int i = 0; i < rgba.Length; i += 4)
         {
-            if (rgba[i] > 5 || rgba[i + 1] > 5 || rgba[i + 2] > 5) nonZero++;
+            if (rgba[i] > 5 || rgba[i + 1] > 5 || rgba[i + 2] > 5)
+            {
+                nonZero++;
+            }
         }
         Assert.True(nonZero > 1000);
     }
@@ -73,13 +84,24 @@ public sealed class FullStackE2ETests
     public async Task RealVrmSample_SeedSan_LoadsAndRendersEndToEndWhenPresent()
     {
         string? seedSanPath = TryFindRepoAsset("Seed-san.vrm");
-        if (seedSanPath is null) return;
+        if (seedSanPath is null)
+        {
+            return;
+        }
 
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o => { o.InitialWidth = 320; o.InitialHeight = 180; })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = 320;
+                o.InitialHeight = 180;
+            })
             .AddContentSystem(o => { o.ContentRoot = Path.GetDirectoryName(seedSanPath)!; })
             .AddAnimationSystem()
-            .AddStandard3DRenderer(o => { o.Width = 320; o.Height = 180; })
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = 320;
+                o.Height = 180;
+            })
             .AddWorld()
             .AddWorldRendering()
             .Build();
@@ -114,7 +136,10 @@ public sealed class FullStackE2ETests
         for (DirectoryInfo? dir = new(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
             string candidate = Path.Combine(dir.FullName, "assets", fileName);
-            if (File.Exists(candidate)) return candidate;
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
         }
         return null;
     }

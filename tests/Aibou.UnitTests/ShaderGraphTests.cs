@@ -1,13 +1,13 @@
 using System.Collections.Immutable;
 using System.Numerics;
-using Aibou.Core.Math;
 using Aibou.Core.Hosting;
+using Aibou.Core.Math;
 using Aibou.Rendering.Materials;
-using Aibou.Rhi.Shaders.Graph;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
-using Aibou.Rhi.Materials;
 using Aibou.Rhi.D3D12;
+using Aibou.Rhi.Materials;
+using Aibou.Rhi.Shaders.Graph;
 using Aibou.Rhi.WebGpu;
 using Xunit;
 
@@ -192,7 +192,11 @@ public sealed class ShaderGraphTests
         {
             if (kind is ShaderNodeKind.AffineUv0 or ShaderNodeKind.SampleThreePoint or
                 ShaderNodeKind.SceneColor or ShaderNodeKind.SceneDepth or ShaderNodeKind.ScreenResolution or
-                ShaderNodeKind.Saturation or ShaderNodeKind.Contrast or ShaderNodeKind.OutputColor) continue;
+                ShaderNodeKind.Saturation or ShaderNodeKind.Contrast or ShaderNodeKind.OutputColor)
+            {
+                continue;
+            }
+
             Assert.Contains(kind, used);
         }
 

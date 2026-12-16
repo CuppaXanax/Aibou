@@ -122,8 +122,16 @@ internal sealed class RayTracedReflectionsPass(RendererOptions options) : IRende
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_device is not { } device) return;
-        if (_pipeline.IsValid) device.DestroyPipeline(_pipeline);
+        if (_device is not { } device)
+        {
+            return;
+        }
+
+        if (_pipeline.IsValid)
+        {
+            device.DestroyPipeline(_pipeline);
+        }
+
         _pipeline = RhiPipelineHandle.Invalid;
         _device = null;
     }

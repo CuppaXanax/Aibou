@@ -27,7 +27,10 @@ public sealed class LightingTests
         while (dir is not null)
         {
             if (File.Exists(Path.Combine(dir.FullName, "Aibou.slnx")))
+            {
                 return dir.FullName;
+            }
+
             dir = dir.Parent;
         }
         throw new DirectoryNotFoundException("Could not locate Aibou.slnx above test output directory.");
@@ -301,7 +304,11 @@ public sealed class LightingTests
             {
                 for (int z = -1; z <= 1; z++)
                 {
-                    if (x == 0 && y == 0 && z == 0) continue;
+                    if (x == 0 && y == 0 && z == 0)
+                    {
+                        continue;
+                    }
+
                     Vector3 n = Vector3.Normalize(new Vector3(x, y, z));
                     Vector3 e = SkyShProjector.EvaluateIrradiance(sh9, n);
                     Assert.InRange(e.X, MathF.PI - 1e-3f, MathF.PI + 1e-3f);
@@ -343,7 +350,10 @@ public sealed class LightingTests
                 float phi = i * goldenAngle;
                 Vector3 d = new(r * MathF.Cos(phi), z, r * MathF.Sin(phi));
                 float ndotl = Vector3.Dot(n, d);
-                if (ndotl <= 0f) continue;
+                if (ndotl <= 0f)
+                {
+                    continue;
+                }
 
                 Vector3 rad = d.Y >= 0f ? sky.Evaluate(d) * scale : groundRadiance;
                 mc += rad * ndotl;
@@ -593,13 +603,19 @@ public sealed class LightingTests
                             for (int i = 0; i < colorCount; i++)
                             {
                                 pos += 4;
-                                if (commandStream[pos++] != 0) pos += 16;
+                                if (commandStream[pos++] != 0)
+                                {
+                                    pos += 16;
+                                }
                             }
                             uint depthHandle = BinaryPrimitives.ReadUInt32LittleEndian(commandStream.Slice(pos, 4));
                             pos += 4;
                             if (depthHandle != 0)
                             {
-                                if (commandStream[pos++] != 0) pos += 5;
+                                if (commandStream[pos++] != 0)
+                                {
+                                    pos += 5;
+                                }
                             }
                             break;
                         }
@@ -622,7 +638,11 @@ public sealed class LightingTests
                     case WebGpuCommandOpcode.SetConstantBuffer:
                         {
                             uint slot = BinaryPrimitives.ReadUInt32LittleEndian(commandStream.Slice(pos, 4));
-                            if (slot == RootSlots.LightingCb) Slot8CbBindings++;
+                            if (slot == RootSlots.LightingCb)
+                            {
+                                Slot8CbBindings++;
+                            }
+
                             pos += 16;
                             break;
                         }
@@ -633,7 +653,11 @@ public sealed class LightingTests
                     case WebGpuCommandOpcode.SetTexture:
                         {
                             uint slot = BinaryPrimitives.ReadUInt32LittleEndian(commandStream.Slice(pos, 4));
-                            if (inPass && slot >= 1u && slot <= 3u) SetTexSlots1To3InRenderPass++;
+                            if (inPass && slot >= 1u && slot <= 3u)
+                            {
+                                SetTexSlots1To3InRenderPass++;
+                            }
+
                             pos += 8;
                             break;
                         }
@@ -669,8 +693,17 @@ public sealed class LightingTests
     {
         var bridge = new InspectingWebGpuBridge();
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseWebPlatform(o => { o.Width = 128; o.Height = 128; })
-            .UseWebGpuRhi(o => { o.InitialWidth = 128; o.InitialHeight = 128; o.Bridge = bridge; })
+            .UseWebPlatform(o =>
+            {
+                o.Width = 128;
+                o.Height = 128;
+            })
+            .UseWebGpuRhi(o =>
+            {
+                o.InitialWidth = 128;
+                o.InitialHeight = 128;
+                o.Bridge = bridge;
+            })
             .AddContentSystem()
             .AddStandard3DRenderer(o =>
             {

@@ -1,6 +1,6 @@
+using Aibou.Rhi;
 using Aibou.Rhi.Shaders.Graph;
 using Aibou.Shaders.Generated;
-using Aibou.Rhi;
 
 namespace Aibou.Rendering.Shaders;
 

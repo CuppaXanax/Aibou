@@ -43,17 +43,23 @@ public sealed class ModelFeature : IStreamingLevelResourceFeature
     {
         string? modelUri = desc.Model;
         if (string.IsNullOrEmpty(modelUri))
+        {
             return new LevelFeatureMutation(static _ => null);
+        }
 
         if (content is null)
+        {
             throw new InvalidOperationException($"Entity '{desc.Id}' specifies model '{modelUri}', but no IContentManager was provided to LevelLoader.");
+        }
 
         AssetHandle<AibouModel> handle = await content.LoadModelAsync(modelUri, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         return new LevelFeatureMutation(entity =>
         {
             if (!content.Retain(handle))
+            {
                 throw new InvalidOperationException($"Model asset '{modelUri}' was evicted before entity '{desc.Id}' could commit.");
+            }
 
             try
             {
@@ -61,7 +67,9 @@ public sealed class ModelFeature : IStreamingLevelResourceFeature
                 return () =>
                 {
                     if (!content.Release(handle))
+                    {
                         throw new InvalidOperationException($"Model asset '{modelUri}' lost its retained ownership before entity '{desc.Id}' retired.");
+                    }
                 };
             }
             catch

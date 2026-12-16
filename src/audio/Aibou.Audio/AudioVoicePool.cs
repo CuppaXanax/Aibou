@@ -123,7 +123,9 @@ public sealed class AudioVoicePool
     public bool TrySetPosition(VoiceHandle voice, Vector3 position, out int slotIndex)
     {
         if (!TryGetSlot(voice, out slotIndex))
+        {
             return false;
+        }
 
         _slots[slotIndex].Position = position;
         return true;
@@ -170,7 +172,9 @@ public sealed class AudioVoicePool
     public bool Release(VoiceHandle voice, out int slotIndex)
     {
         if (!TryGetSlot(voice, out slotIndex))
+        {
             return false;
+        }
 
         ReleaseSlot(slotIndex);
         return true;
@@ -182,7 +186,9 @@ public sealed class AudioVoicePool
     public void ReleaseSlot(int slotIndex)
     {
         if ((uint)slotIndex >= (uint)_slots.Length || !_slots[slotIndex].Active)
+        {
             return;
+        }
 
         _slots[slotIndex].Active = false;
         _slots[slotIndex].Sound = SoundHandle.Invalid;

@@ -1,6 +1,6 @@
+using Aibou.Core.Jobs;
 using Aibou.Networking;
 using Aibou.World;
-using Aibou.Core.Jobs;
 
 namespace Aibou.World.Networking;
 
@@ -563,7 +563,11 @@ public sealed partial class ReplicationManager
 
                     for (int s = 0; s < storeCount; s++)
                     {
-                        if ((compMaskToSend & (1UL << s)) == 0) continue;
+                        if ((compMaskToSend & (1UL << s)) == 0)
+                        {
+                            continue;
+                        }
+
                         ulong changeMask = op == OpCreate
                             ? _stores[s].FullFieldMask
                             : conn.Objects.PendingDirtyMask[maskBase + s];

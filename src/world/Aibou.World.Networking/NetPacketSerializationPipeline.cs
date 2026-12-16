@@ -67,14 +67,18 @@ public sealed class NetPacketSerializationPipeline
     {
         compressed = false;
         if (!EnableCompression || packet.Length <= EnvelopeSize + 8 || packet.Length > MaxPacketLength)
+        {
             return packet;
+        }
 
         _compressionBuffer ??= new byte[MaxPacketLength + 512];
         Span<byte> destination = _compressionBuffer;
         if (!BrotliEncoder.TryCompress(packet, destination.Slice(EnvelopeSize), out int compressedLength, quality: 1, window: 10) ||
             compressedLength + EnvelopeSize >= packet.Length ||
             compressedLength + EnvelopeSize > Aibou.Networking.PacketBufferPool.SafePayloadBudget)
+        {
             return packet;
+        }
 
         // Plain packets begin with the schema hash, so no fixed magic is reserved.
         BinaryPrimitives.WriteUInt32LittleEndian(destination, ~protocolHash);
@@ -123,19 +127,25 @@ public sealed class NetPacketSerializationPipeline
     internal void RecordSent(int plainLength, int wireLength, bool compressed)
     {
         if (!EnableDiagnostics)
+        {
             return;
+        }
 
         _packetsSent++;
         _plainBytesSent += plainLength;
         _wireBytesSent += wireLength;
         if (compressed)
+        {
             _compressedPackets++;
+        }
     }
 
     private void RecordDecodeFailure(int wireLength)
     {
         if (!EnableDiagnostics)
+        {
             return;
+        }
 
         _decompressionFailures++;
         _wireBytesReceived += wireLength;

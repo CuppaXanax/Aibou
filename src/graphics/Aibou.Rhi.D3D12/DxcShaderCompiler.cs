@@ -23,7 +23,10 @@ public sealed class DxcShaderCompiler : IShaderCompiler
         _cacheDir = cacheDirectory ?? Path.Combine(Path.GetTempPath(), "aibou-shader-cache");
         _defaultTarget = defaultTarget ?? RhiShaderTarget.Hlsl6_6;
         if (!_defaultTarget.IsHlsl)
+        {
             throw new ArgumentException("DXC requires an HLSL shader target.", nameof(defaultTarget));
+        }
+
         Directory.CreateDirectory(_cacheDir);
     }
 
@@ -33,7 +36,10 @@ public sealed class DxcShaderCompiler : IShaderCompiler
         if (!string.IsNullOrEmpty(vulkanSdk))
         {
             string candidate = Path.Combine(vulkanSdk, "Bin", "dxc.exe");
-            if (File.Exists(candidate)) return candidate;
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
         }
         return "dxc.exe";
     }
@@ -45,7 +51,10 @@ public sealed class DxcShaderCompiler : IShaderCompiler
         if (string.IsNullOrWhiteSpace(profile) ||
             (string.Equals(profile, "6_0", StringComparison.Ordinal) &&
              !string.Equals(_defaultTarget.Profile, "6_0", StringComparison.Ordinal)))
+        {
             profile = _defaultTarget.Profile;
+        }
+
         bool requiresSm65 = request.Stage is ShaderStage.Mesh or ShaderStage.Amplification
             || (request.Stage is ShaderStage.Compute or ShaderStage.Pixel
                 && request.Source.Contains("RayQuery", StringComparison.Ordinal));
@@ -91,7 +100,10 @@ public sealed class DxcShaderCompiler : IShaderCompiler
         string stderr = proc.StandardError.ReadToEnd();
         proc.WaitForExit();
 
-        try { File.Delete(tempSrc); } catch (IOException) { /* ignore cleanup failure */ } catch (UnauthorizedAccessException) { /* ignore cleanup failure */ }
+        try
+        { File.Delete(tempSrc); }
+        catch (IOException) { /* ignore cleanup failure */ }
+        catch (UnauthorizedAccessException) { /* ignore cleanup failure */ }
 
         if (proc.ExitCode != 0 || !File.Exists(cacheFile))
         {
@@ -113,11 +125,27 @@ public sealed class DxcShaderCompiler : IShaderCompiler
 
     private static bool IsBelowShaderModel65(string profile)
     {
-        if (string.IsNullOrWhiteSpace(profile)) return true;
+        if (string.IsNullOrWhiteSpace(profile))
+        {
+            return true;
+        }
+
         int sep = profile.IndexOf('_', StringComparison.Ordinal);
-        if (sep <= 0 || sep >= profile.Length - 1) return true;
-        if (!int.TryParse(profile.AsSpan(0, sep), out int major)) return true;
-        if (!int.TryParse(profile.AsSpan(sep + 1), out int minor)) return true;
+        if (sep <= 0 || sep >= profile.Length - 1)
+        {
+            return true;
+        }
+
+        if (!int.TryParse(profile.AsSpan(0, sep), out int major))
+        {
+            return true;
+        }
+
+        if (!int.TryParse(profile.AsSpan(sep + 1), out int minor))
+        {
+            return true;
+        }
+
         return major < 6 || (major == 6 && minor < 5);
     }
 

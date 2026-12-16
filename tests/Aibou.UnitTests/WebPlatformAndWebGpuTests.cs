@@ -37,9 +37,22 @@ public sealed class WebPlatformAndWebGpuTests
     {
         var bridge = new NullWebGpuBridge();
         using var host = AibouHostBuilder.Create()
-            .UseWebPlatform(o => { o.Width = 800; o.Height = 600; })
-            .UseWebGpuRhi(o => { o.InitialWidth = 800; o.InitialHeight = 600; o.Bridge = bridge; })
-            .AddRenderGraph(o => { o.Width = 800; o.Height = 600; })
+            .UseWebPlatform(o =>
+            {
+                o.Width = 800;
+                o.Height = 600;
+            })
+            .UseWebGpuRhi(o =>
+            {
+                o.InitialWidth = 800;
+                o.InitialHeight = 600;
+                o.Bridge = bridge;
+            })
+            .AddRenderGraph(o =>
+            {
+                o.Width = 800;
+                o.Height = 600;
+            })
             .AddRenderPass(_ => new MinimalWebPass())
             .Build();
 

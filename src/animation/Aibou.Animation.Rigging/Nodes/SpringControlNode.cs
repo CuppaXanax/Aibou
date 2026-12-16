@@ -24,7 +24,9 @@ public sealed class SpringControlNode : IRigNode
     public SpringControlNode(string name, RigElementKey targetElement)
     {
         if (string.IsNullOrWhiteSpace(name))
+        {
             throw new ArgumentException("Node name must not be empty.", nameof(name));
+        }
 
         Name = name;
         TargetElement = targetElement;
@@ -75,7 +77,9 @@ public sealed class SpringControlNode : IRigNode
     {
         float weight = System.Math.Clamp(Weight, 0f, 1f);
         if (weight <= 0f || !float.IsFinite(weight))
+        {
             return;
+        }
 
         RigHierarchy hierarchy = context.Hierarchy;
         Transform global = hierarchy.GetGlobalTransform(TargetElement);
@@ -92,7 +96,9 @@ public sealed class SpringControlNode : IRigNode
 
         float dt = context.DeltaTime;
         if (dt <= 0f || !float.IsFinite(dt))
+        {
             return;
+        }
 
         Vector3 outPos = global.Position;
         Vector3 outScale = global.Scale;

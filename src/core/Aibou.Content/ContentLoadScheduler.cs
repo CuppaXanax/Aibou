@@ -28,7 +28,16 @@ internal sealed class ContentLoadScheduler : IDisposable
     internal ContentLoadScheduler(int maxConcurrent, int maxQueued, Action<TimeSpan> recordQueueWait) =>
         (_maxConcurrent, _maxQueued, _recordQueueWait) = (maxConcurrent, maxQueued, recordQueueWait);
 
-    internal int QueueDepth { get { lock (_gate) return _queued; } }
+    internal int QueueDepth
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _queued;
+            }
+        }
+    }
     internal long SaturationCount => Interlocked.Read(ref _saturationCount);
 
     internal async Task<T> RunAsync<T>(
@@ -37,13 +46,18 @@ internal sealed class ContentLoadScheduler : IDisposable
         CancellationToken cancellationToken)
     {
         if (!Enum.IsDefined(priority))
+        {
             throw new ArgumentOutOfRangeException(nameof(priority));
+        }
+
         Waiter? waiter = null;
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (_active < _maxConcurrent && _queued == 0)
+            {
                 _active++;
+            }
             else
             {
                 if (_queued >= _maxQueued)
@@ -62,12 +76,18 @@ internal sealed class ContentLoadScheduler : IDisposable
 
         if (waiter is not null)
         {
-            try { await waiter.Grant.Task.WaitAsync(cancellationToken).ConfigureAwait(false); }
-            catch (OperationCanceledException) { Cancel(waiter); throw; }
+            try
+            { await waiter.Grant.Task.WaitAsync(cancellationToken).ConfigureAwait(false); }
+            catch (OperationCanceledException)
+            {
+                Cancel(waiter);
+                throw;
+            }
             finally { _recordQueueWait(Stopwatch.GetElapsedTime(waiter.EnqueuedTimestamp)); }
         }
 
-        try { return await work(cancellationToken).ConfigureAwait(false); }
+        try
+        { return await work(cancellationToken).ConfigureAwait(false); }
         finally { Release(); }
     }
 
@@ -92,14 +112,21 @@ internal sealed class ContentLoadScheduler : IDisposable
 
     private void Release()
     {
-        lock (_gate) ReleaseLocked();
+        lock (_gate)
+        {
+            ReleaseLocked();
+        }
     }
 
     private void ReleaseLocked()
     {
         while (_waiters.TryDequeue(out Waiter? waiter, out _) && waiter is not null)
         {
-            if (waiter.State != 0) continue;
+            if (waiter.State != 0)
+            {
+                continue;
+            }
+
             waiter.State = 1;
             _queued--;
             ContentDiagnostics.QueueDepth.Add(-1);
@@ -111,25 +138,39 @@ internal sealed class ContentLoadScheduler : IDisposable
 
     private void CompactWaitersLocked()
     {
-        if (_waiters.Count == 0) return;
+        if (_waiters.Count == 0)
+        {
+            return;
+        }
+
         var waiting = _waiters.UnorderedItems
             .Where(item => item.Element.State == 0)
             .Select(item => (item.Element, item.Priority))
             .ToArray();
         _waiters.Clear();
         foreach (var (waiter, priority) in waiting)
+        {
             _waiters.Enqueue(waiter, priority);
+        }
     }
 
     public void Dispose()
     {
         lock (_gate)
         {
-            if (_disposed) return;
+            if (_disposed)
+            {
+                return;
+            }
+
             _disposed = true;
             while (_waiters.TryDequeue(out Waiter? waiter, out _))
             {
-                if (waiter is null || waiter.State != 0) continue;
+                if (waiter is null || waiter.State != 0)
+                {
+                    continue;
+                }
+
                 waiter.State = 2;
                 _queued--;
                 ContentDiagnostics.QueueDepth.Add(-1);

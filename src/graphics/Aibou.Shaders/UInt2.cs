@@ -70,9 +70,14 @@ public struct UInt2 : IEquatable<UInt2>
         {
             switch (index)
             {
-                case 0: x = value; break;
-                case 1: y = value; break;
-                default: throw new ArgumentOutOfRangeException(nameof(index));
+                case 0:
+                    x = value;
+                    break;
+                case 1:
+                    y = value;
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(index));
             }
         }
     }

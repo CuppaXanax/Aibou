@@ -82,33 +82,53 @@ internal sealed class BloomPass(RendererOptions options) : IRenderPass, IManaged
             ? bloomHlsl : throw new InvalidOperationException("The generated Bloom shader is missing.");
         var bloomVs = compiler.Compile(new ShaderCompileRequest("AibouBloomVS", BuiltInShaders.SelectSource(device, bloomSource, global::Aibou.Rendering.Shaders.BuiltIn.BloomShader.Wgsl), "BloomVS", ShaderStage.Vertex));
         var bloomPs = compiler.Compile(new ShaderCompileRequest("AibouBloomPS", BuiltInShaders.SelectSource(device, bloomSource, global::Aibou.Rendering.Shaders.BuiltIn.BloomShader.Wgsl), "BloomPS", ShaderStage.Pixel));
-            var bloomDesc = new RhiGraphicsPipelineDesc
-            {
-                VertexShaderBytecode = bloomVs.Bytecode,
-                PixelShaderBytecode = bloomPs.Bytecode,
-                VertexLayout = [],
-                ColorTargetFormats = [RhiFormat.R16G16B16A16_Float],
-                DepthMode = RhiDepthMode.Disabled,
-                CullMode = RhiCullMode.None,
-                BindingModel = RhiBindingModel.Post,
-                VertexEntryPoint = "BloomVS",
-                PixelEntryPoint = "BloomPS",
-                DebugName = "BloomDownsamplePSO"
-            };
-            _bloomDownPipeline = device.CreateGraphicsPipeline(bloomDesc);
-            _bloomUpPipeline = device.CreateGraphicsPipeline(bloomDesc with
-            {
-                BlendMode = RhiBlendMode.Additive, DebugName = "BloomUpsamplePSO"
-            });
-        if (old_bloomDownPipeline.IsValid) device.DestroyPipeline(old_bloomDownPipeline);
-        if (old_bloomUpPipeline.IsValid) device.DestroyPipeline(old_bloomUpPipeline);
+        var bloomDesc = new RhiGraphicsPipelineDesc
+        {
+            VertexShaderBytecode = bloomVs.Bytecode,
+            PixelShaderBytecode = bloomPs.Bytecode,
+            VertexLayout = [],
+            ColorTargetFormats = [RhiFormat.R16G16B16A16_Float],
+            DepthMode = RhiDepthMode.Disabled,
+            CullMode = RhiCullMode.None,
+            BindingModel = RhiBindingModel.Post,
+            VertexEntryPoint = "BloomVS",
+            PixelEntryPoint = "BloomPS",
+            DebugName = "BloomDownsamplePSO"
+        };
+        _bloomDownPipeline = device.CreateGraphicsPipeline(bloomDesc);
+        _bloomUpPipeline = device.CreateGraphicsPipeline(bloomDesc with
+        {
+            BlendMode = RhiBlendMode.Additive,
+            DebugName = "BloomUpsamplePSO"
+        });
+        if (old_bloomDownPipeline.IsValid)
+        {
+            device.DestroyPipeline(old_bloomDownPipeline);
+        }
+
+        if (old_bloomUpPipeline.IsValid)
+        {
+            device.DestroyPipeline(old_bloomUpPipeline);
+        }
     }
 
     public void Dispose()
     {
-        if (_pipelineDevice is not { } device) return;
-        if (_bloomDownPipeline.IsValid) device.DestroyPipeline(_bloomDownPipeline);
-        if (_bloomUpPipeline.IsValid) device.DestroyPipeline(_bloomUpPipeline);
+        if (_pipelineDevice is not { } device)
+        {
+            return;
+        }
+
+        if (_bloomDownPipeline.IsValid)
+        {
+            device.DestroyPipeline(_bloomDownPipeline);
+        }
+
+        if (_bloomUpPipeline.IsValid)
+        {
+            device.DestroyPipeline(_bloomUpPipeline);
+        }
+
         _pipelineDevice = null;
     }
 

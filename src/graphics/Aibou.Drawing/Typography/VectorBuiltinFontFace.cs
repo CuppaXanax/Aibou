@@ -26,10 +26,17 @@ public sealed class VectorBuiltinFontFace : IDrawingFontFace
     /// <inheritdoc />
     public DrawingGlyphMetrics GetGlyphMetrics(uint glyphId, float fontSize)
     {
-        if (glyphId is < 32 or > 126) return default;
+        if (glyphId is < 32 or > 126)
+        {
+            return default;
+        }
+
         float scale = fontSize / UnitsPerEm;
         if (glyphId == 32)
+        {
             return new DrawingGlyphMetrics(360 * scale, Vector2.Zero, default);
+        }
+
         float width = glyphId is 'I' or '!' or '|' or '.' or ',' or ':' or ';' ? 350 : 650;
         DrawingRect bounds = new(50 * scale, -760 * scale, (width - 100) * scale, 680 * scale);
         return new DrawingGlyphMetrics(width * scale, new Vector2(bounds.X, bounds.Y), bounds);
@@ -40,11 +47,19 @@ public sealed class VectorBuiltinFontFace : IDrawingFontFace
     {
         ArgumentNullException.ThrowIfNull(builder);
         builder.Reset();
-        if (glyphId is < 33 or > 126 || !float.IsFinite(fontSize) || fontSize <= 0) return false;
+        if (glyphId is < 33 or > 126 || !float.IsFinite(fontSize) || fontSize <= 0)
+        {
+            return false;
+        }
+
         builder.FillRule = DrawingFillRule.NonZero;
         float scale = fontSize / UnitsPerEm;
         char character = (char)glyphId;
-        if (char.IsLower(character)) character = char.ToUpperInvariant(character);
+        if (char.IsLower(character))
+        {
+            character = char.ToUpperInvariant(character);
+        }
+
         if (character is '0' or 'O')
         {
             builder.FillRule = DrawingFillRule.EvenOdd;
@@ -117,7 +132,11 @@ public sealed class VectorBuiltinFontFace : IDrawingFontFace
         Vector2 normal = new Vector2(-direction.Y, direction.X) * (thickness * 0.5f);
         Vector2 first = start - normal, second = end - normal, third = end + normal, fourth = start + normal;
         float area = Cross(first, second) + Cross(second, third) + Cross(third, fourth) + Cross(fourth, first);
-        if (area < 0) (second, fourth) = (fourth, second);
+        if (area < 0)
+        {
+            (second, fourth) = (fourth, second);
+        }
+
         builder.MoveTo(first).LineTo(second).LineTo(third).LineTo(fourth).Close();
     }
 

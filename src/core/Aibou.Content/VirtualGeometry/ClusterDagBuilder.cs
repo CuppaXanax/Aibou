@@ -106,7 +106,11 @@ public static class ClusterDagBuilder
                 for (int c = 0; c < gCount; c++)
                 {
                     var child = clustersSnapshot[currentLevelIndices[gStart + c]];
-                    if (child.SelfError > maxChildSelfError) maxChildSelfError = child.SelfError;
+                    if (child.SelfError > maxChildSelfError)
+                    {
+                        maxChildSelfError = child.SelfError;
+                    }
+
                     totalGroupTris += (int)child.TriangleCount;
                     groupSphere = MergeSpheres(groupSphere, new BoundingSphere(child.BoundsCenter, child.BoundsRadius));
                 }
@@ -200,7 +204,9 @@ public static class ClusterDagBuilder
         for (int i = 0; i < clusters.Length; i++)
         {
             if (clusters[i].SelfError <= errorThreshold && clusters[i].ParentError > errorThreshold)
+            {
                 count++;
+            }
         }
         return count;
     }
@@ -251,8 +257,16 @@ public static class ClusterDagBuilder
     {
         Vector3 delta = b.Center - a.Center;
         float dist = delta.Length();
-        if (dist + b.Radius <= a.Radius) return a;
-        if (dist + a.Radius <= b.Radius) return b;
+        if (dist + b.Radius <= a.Radius)
+        {
+            return a;
+        }
+
+        if (dist + a.Radius <= b.Radius)
+        {
+            return b;
+        }
+
         float newRadius = (dist + a.Radius + b.Radius) * 0.5f;
         Vector3 newCenter = a.Center + delta * ((newRadius - a.Radius) / dist);
         return new BoundingSphere(newCenter, newRadius);

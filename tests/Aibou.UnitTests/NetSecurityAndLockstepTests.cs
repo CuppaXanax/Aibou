@@ -975,14 +975,26 @@ public sealed class NetSecurityAndLockstepTests
         {
             while (server.TryPollEvent(out NetTransportEvent ev))
             {
-                if (ev.Kind == NetTransportEventKind.Connected) serverConn = ev.ConnectionId;
-                else if (ev.Kind == NetTransportEventKind.Data) ev.Packet.Release();
+                if (ev.Kind == NetTransportEventKind.Connected)
+                {
+                    serverConn = ev.ConnectionId;
+                }
+                else if (ev.Kind == NetTransportEventKind.Data)
+                {
+                    ev.Packet.Release();
+                }
             }
 
             while (client.TryPollEvent(out NetTransportEvent ev))
             {
-                if (ev.Kind == NetTransportEventKind.Connected) clientConn = ev.ConnectionId;
-                else if (ev.Kind == NetTransportEventKind.Data) ev.Packet.Release();
+                if (ev.Kind == NetTransportEventKind.Connected)
+                {
+                    clientConn = ev.ConnectionId;
+                }
+                else if (ev.Kind == NetTransportEventKind.Data)
+                {
+                    ev.Packet.Release();
+                }
             }
 
             Thread.Sleep(5);
@@ -1031,8 +1043,14 @@ public sealed class NetSecurityAndLockstepTests
         {
             while (client.TryPollEvent(out NetTransportEvent ev))
             {
-                if (ev.Kind == NetTransportEventKind.Disconnected) clientTimedOut = true;
-                else if (ev.Kind == NetTransportEventKind.Data) ev.Packet.Release();
+                if (ev.Kind == NetTransportEventKind.Disconnected)
+                {
+                    clientTimedOut = true;
+                }
+                else if (ev.Kind == NetTransportEventKind.Data)
+                {
+                    ev.Packet.Release();
+                }
             }
 
             Thread.Sleep(10);
@@ -1130,8 +1148,14 @@ public sealed class NetSecurityAndLockstepTests
             {
                 while (server.TryPollEvent(out NetTransportEvent ev))
                 {
-                    if (ev.Kind == NetTransportEventKind.Connected) connected = true;
-                    else if (ev.Kind == NetTransportEventKind.Data) ev.Packet.Release();
+                    if (ev.Kind == NetTransportEventKind.Connected)
+                    {
+                        connected = true;
+                    }
+                    else if (ev.Kind == NetTransportEventKind.Data)
+                    {
+                        ev.Packet.Release();
+                    }
                 }
 
                 await Task.Delay(5);
@@ -1179,8 +1203,14 @@ public sealed class NetSecurityAndLockstepTests
             {
                 while (server.TryPollEvent(out NetTransportEvent ev))
                 {
-                    if (ev.Kind == NetTransportEventKind.Connected) srvConn1 = ev.ConnectionId;
-                    else if (ev.Kind == NetTransportEventKind.Data) ev.Packet.Release();
+                    if (ev.Kind == NetTransportEventKind.Connected)
+                    {
+                        srvConn1 = ev.ConnectionId;
+                    }
+                    else if (ev.Kind == NetTransportEventKind.Data)
+                    {
+                        ev.Packet.Release();
+                    }
                 }
 
                 client1.TryPollEvent(out _);
@@ -1204,8 +1234,14 @@ public sealed class NetSecurityAndLockstepTests
             {
                 while (server.TryPollEvent(out NetTransportEvent ev))
                 {
-                    if (ev.Kind == NetTransportEventKind.Disconnected) srvDisconnected1 = true;
-                    else if (ev.Kind == NetTransportEventKind.Data) ev.Packet.Release();
+                    if (ev.Kind == NetTransportEventKind.Disconnected)
+                    {
+                        srvDisconnected1 = true;
+                    }
+                    else if (ev.Kind == NetTransportEventKind.Data)
+                    {
+                        ev.Packet.Release();
+                    }
                 }
 
                 await Task.Delay(5);
@@ -1223,14 +1259,26 @@ public sealed class NetSecurityAndLockstepTests
         {
             while (server.TryPollEvent(out NetTransportEvent ev))
             {
-                if (ev.Kind == NetTransportEventKind.Connected) srvConn2 = ev.ConnectionId;
-                else if (ev.Kind == NetTransportEventKind.Data) ev.Packet.Release();
+                if (ev.Kind == NetTransportEventKind.Connected)
+                {
+                    srvConn2 = ev.ConnectionId;
+                }
+                else if (ev.Kind == NetTransportEventKind.Data)
+                {
+                    ev.Packet.Release();
+                }
             }
 
             while (client2.TryPollEvent(out NetTransportEvent ev))
             {
-                if (ev.Kind == NetTransportEventKind.Connected) cliConn2 = ev.ConnectionId;
-                else if (ev.Kind == NetTransportEventKind.Data) ev.Packet.Release();
+                if (ev.Kind == NetTransportEventKind.Connected)
+                {
+                    cliConn2 = ev.ConnectionId;
+                }
+                else if (ev.Kind == NetTransportEventKind.Data)
+                {
+                    ev.Packet.Release();
+                }
             }
 
             await Task.Delay(5);
@@ -1284,12 +1332,18 @@ public sealed class NetSecurityAndLockstepTests
         NetConnectionId connBtoA = NetConnectionId.Invalid;
         while (transportA.TryPollEvent(out NetTransportEvent ev))
         {
-            if (ev.Kind == NetTransportEventKind.Connected) connAtoB = ev.ConnectionId;
+            if (ev.Kind == NetTransportEventKind.Connected)
+            {
+                connAtoB = ev.ConnectionId;
+            }
         }
 
         while (transportB.TryPollEvent(out NetTransportEvent ev))
         {
-            if (ev.Kind == NetTransportEventKind.Connected) connBtoA = ev.ConnectionId;
+            if (ev.Kind == NetTransportEventKind.Connected)
+            {
+                connBtoA = ev.ConnectionId;
+            }
         }
 
         var sessionA = new LockstepSession<RtsCommand>(
@@ -1316,7 +1370,10 @@ public sealed class NetSecurityAndLockstepTests
         // Drop all previously queued packets to Peer B to prove implicit _currentTurn ack recovers beyond redundantHistoryCount=2.
         while (transportB.TryPollEvent(out NetTransportEvent ev))
         {
-            if (ev.Kind == NetTransportEventKind.Data) ev.Packet.Release();
+            if (ev.Kind == NetTransportEventKind.Data)
+            {
+                ev.Packet.Release();
+            }
         }
 
         // Now Peer B submits its commands and both peers exchange packets; Peer A resends from Peer B's acked turn!
@@ -1333,8 +1390,15 @@ public sealed class NetSecurityAndLockstepTests
             sessionB.BroadcastRecentCommands();
             sessionA.PollNetwork();
             sessionB.PollNetwork();
-            while (sessionA.TryAdvanceTurn(out _)) advancedA++;
-            while (sessionB.TryAdvanceTurn(out _)) advancedB++;
+            while (sessionA.TryAdvanceTurn(out _))
+            {
+                advancedA++;
+            }
+
+            while (sessionB.TryAdvanceTurn(out _))
+            {
+                advancedB++;
+            }
         }
 
         Assert.Equal(15, advancedA);

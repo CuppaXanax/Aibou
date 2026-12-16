@@ -28,13 +28,18 @@ public sealed class Collider3DFeature : IStreamingLevelFeature
     public async ValueTask<Action<Entity>> PrepareAsync(LevelEntityDesc desc, IContentManager? content, CancellationToken cancellationToken)
     {
         LevelColliderDesc? collider = desc.Collider;
-        if (collider is null) return static _ => { };
+        if (collider is null)
+        {
+            return static _ => { };
+        }
 
         string kind = collider.Kind?.Trim() ?? "box";
         if (string.Equals(kind, "mesh", StringComparison.OrdinalIgnoreCase))
         {
             if (content is null)
+            {
                 throw new InvalidOperationException("Mesh colliders require an IContentManager in LevelLoader.");
+            }
 
             string? meshUri = !string.IsNullOrEmpty(collider.Mesh) ? collider.Mesh : desc.Model;
             AssetHandle<AibouModel> meshModelHandle = default;
@@ -44,11 +49,15 @@ public sealed class Collider3DFeature : IStreamingLevelFeature
             }
 
             if (!meshModelHandle.IsValid || !content.TryGetModel(meshModelHandle, out AibouModel? model) || model is null)
+            {
                 throw new InvalidOperationException($"Mesh collider on entity '{desc.Id}' has no valid model geometry.");
+            }
 
             ExtractCombinedMeshGeometry(model, content, out Vector3[] vertices, out uint[] indices);
             if (vertices.Length == 0 || indices.Length < 3)
+            {
                 throw new InvalidOperationException($"Mesh collider on entity '{desc.Id}' produced empty triangle geometry.");
+            }
 
             return entity => entity.AddMeshCollider3D(vertices, indices, collider.Friction, collider.Restitution);
         }
@@ -97,9 +106,15 @@ public sealed class Collider3DFeature : IStreamingLevelFeature
     internal static BodyMotionType ParseMotionType(string? motion)
     {
         if (string.Equals(motion, "dynamic", StringComparison.OrdinalIgnoreCase))
+        {
             return BodyMotionType.Dynamic;
+        }
+
         if (string.Equals(motion, "kinematic", StringComparison.OrdinalIgnoreCase))
+        {
             return BodyMotionType.Kinematic;
+        }
+
         return BodyMotionType.Static;
     }
 
@@ -128,7 +143,9 @@ public sealed class Collider3DFeature : IStreamingLevelFeature
         for (int m = 0; m < model.Meshes.Length; m++)
         {
             if (!contentManager.TryGetMesh(model.Meshes[m], out AibouMesh? mesh) || mesh is null)
+            {
                 continue;
+            }
 
             uint baseVertex = (uint)vOffset;
             for (int v = 0; v < mesh.Vertices.Length; v++)

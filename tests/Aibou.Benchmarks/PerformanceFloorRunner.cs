@@ -39,7 +39,9 @@ internal static class PerformanceFloorRunner
             {
                 var handle = pool.Allocate(Matrix4x4.Identity);
                 if (!pool.Free(handle))
+                {
                     throw new InvalidOperationException("UnmanagedPool failed to free a benchmark allocation.");
+                }
             }, budget.MaxMeasuredAllocations, budget.PoolIterations);
         }
 
@@ -58,7 +60,9 @@ internal static class PerformanceFloorRunner
                 var entities = table.Entities;
                 var positions = world.Transforms.Positions;
                 for (int i = 0; i < velocities.Length; i++)
+                {
                     positions[entities[i].SlotIndex] += velocities[i].Linear * (1.0f / 60.0f);
+                }
             }, budget.MaxMeasuredAllocations, budget.WorldIterations);
         }
     }
@@ -69,14 +73,22 @@ internal static class PerformanceFloorRunner
         long beforeAlloc = GC.GetAllocatedBytesForCurrentThread();
         long start = Stopwatch.GetTimestamp();
         for (int i = 0; i < iterations; i++)
+        {
             action();
+        }
+
         double elapsedMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
         long allocations = GC.GetAllocatedBytesForCurrentThread() - beforeAlloc;
         Console.WriteLine($"  {name,-20} {elapsedMs,8:F1} ms | {allocations,10:N0} B | {(reportIterations ?? iterations):N0} iterations");
         if (elapsedMs > maxMs)
+        {
             throw new InvalidOperationException($"{name} exceeded its {maxMs:F0} ms performance floor.");
+        }
+
         if (allocations > maxAllocations)
+        {
             throw new InvalidOperationException($"{name} allocated {allocations:N0} B; budget is {maxAllocations:N0} B.");
+        }
     }
 
     private struct Velocity

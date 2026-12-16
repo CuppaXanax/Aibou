@@ -37,7 +37,11 @@ internal static partial class FxaaShader
     internal static Float4 FxaaPS(VSOut input)
     {
         Float3 center = SampleLdr(input.UV);
-        if (Constants.Enabled == 0u) return new Float4(center, 1.0f);
+        if (Constants.Enabled == 0u)
+        {
+            return new Float4(center, 1.0f);
+        }
+
         UInt2 dimensions = LdrTexture.GetDimensions();
         Float2 texel = new Float2(1.0f / (float)dimensions.x, 1.0f / (float)dimensions.y);
         Float3 nw = SampleLdr(input.UV + texel * new Float2(-1.0f, -1.0f));
@@ -51,7 +55,10 @@ internal static partial class FxaaShader
         float e = Luma(se);
         float lo = ShaderMath.Min(c, ShaderMath.Min(ShaderMath.Min(a, b), ShaderMath.Min(d, e)));
         float hi = ShaderMath.Max(c, ShaderMath.Max(ShaderMath.Max(a, b), ShaderMath.Max(d, e)));
-        if (hi - lo < ShaderMath.Max(0.0312f, hi * 0.125f)) return new Float4(center, 1.0f);
+        if (hi - lo < ShaderMath.Max(0.0312f, hi * 0.125f))
+        {
+            return new Float4(center, 1.0f);
+        }
 
         Float2 direction = new Float2(-((a + b) - (d + e)), (a + d) - (b + e));
         float reduction = ShaderMath.Max((a + b + d + e) * (0.25f * 0.0312f), 0.0078125f);

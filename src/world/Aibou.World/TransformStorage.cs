@@ -147,7 +147,11 @@ public sealed class TransformStorage : ISpatialStorage
     /// <summary>Sets the parent.</summary>
     public void SetParent(EntityId child, EntityId parent)
     {
-        if (!_registry.IsValid(child)) return;
+        if (!_registry.IsValid(child))
+        {
+            return;
+        }
+
         int parentSlot = parent.IsValid && _registry.IsValid(parent) && parent.SlotIndex != child.SlotIndex
             ? parent.SlotIndex
             : -1;
@@ -158,7 +162,11 @@ public sealed class TransformStorage : ISpatialStorage
     /// <summary>Clears the entity's spatial data and detaches its children; frees the registry slot only when this storage owns the registry.</summary>
     public void Free(EntityId id)
     {
-        if (!_registry.IsValid(id)) return;
+        if (!_registry.IsValid(id))
+        {
+            return;
+        }
+
         OnFreed(id.SlotIndex);
         if (_ownsRegistry)
         {
@@ -215,14 +223,21 @@ public sealed class TransformStorage : ISpatialStorage
     public void PropagateWorldMatricesRange(int startInclusive, int endExclusive)
     {
         var worldMats = _worldMatrices;
-        if (worldMats is null) return;
+        if (worldMats is null)
+        {
+            return;
+        }
 
         var prevMats = _previousWorldMatrices;
         int limit = System.Math.Min(endExclusive, _registry.HighWaterSlot);
 
         for (int i = startInclusive; i < limit; i++)
         {
-            if (!_registry.IsSlotActive(i)) continue;
+            if (!_registry.IsSlotActive(i))
+            {
+                continue;
+            }
+
             byte f = _flags[i];
 
             if (prevMats is not null)
@@ -271,7 +286,11 @@ public sealed class TransformStorage : ISpatialStorage
 
         for (int i = 0; i < highWater; i++)
         {
-            if (!_registry.IsSlotActive(i)) continue;
+            if (!_registry.IsSlotActive(i))
+            {
+                continue;
+            }
+
             if (_parentSlots[i] < 0)
             {
                 _positions[i] += localShiftDelta;
@@ -286,7 +305,11 @@ public sealed class TransformStorage : ISpatialStorage
         {
             for (int i = 0; i < highWater; i++)
             {
-                if (!_registry.IsSlotActive(i)) continue;
+                if (!_registry.IsSlotActive(i))
+                {
+                    continue;
+                }
+
                 if ((_flags[i] & FlagDirty) == 0)
                 {
                     worldMats[i].Translation += localShiftDelta;
@@ -315,7 +338,11 @@ public sealed class TransformStorage : ISpatialStorage
     {
         Matrix4x4 local = ComposeLocalMatrix(slot);
         int parent = _parentSlots[slot];
-        if (parent < 0 || depth > 32) return local;
+        if (parent < 0 || depth > 32)
+        {
+            return local;
+        }
+
         return local * ComputeWorldMatrix(parent, depth + 1);
     }
 }

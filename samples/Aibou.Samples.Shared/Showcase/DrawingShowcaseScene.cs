@@ -83,10 +83,15 @@ public sealed class DrawingShowcaseScene : IShowcaseScene
     public void Update(ShowcaseContext ctx, float dt)
     {
         if (ctx.Paused)
+        {
             return;
+        }
+
         _time += dt;
         if (_surface is null || _surfaceUploader is null)
+        {
             return;
+        }
 
         RestoreStrokeBand();
         _surface.MarkDirty(new SurfaceDirtyRect(StrokeBandX, StrokeBandY, StrokeBandWidth, StrokeBandHeight));
@@ -100,7 +105,10 @@ public sealed class DrawingShowcaseScene : IShowcaseScene
     public void Exit(ShowcaseContext ctx)
     {
         foreach (uint instance in _instances)
+        {
             ctx.Renderer.Scene.RemoveInstance(instance);
+        }
+
         _instances.Clear();
         _surface?.Dispose();
         _surface = null;
@@ -117,7 +125,10 @@ public sealed class DrawingShowcaseScene : IShowcaseScene
     private void EnsureAssets(ShowcaseContext ctx)
     {
         if (_initialized)
+        {
             return;
+        }
+
         _initialized = true;
 
         _animatedPath = new DrawingPathBuilder()

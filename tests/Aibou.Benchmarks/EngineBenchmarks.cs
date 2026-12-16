@@ -58,7 +58,10 @@ public class EngineBenchmarks
         for (int i = 0; i < 1024; i++)
         {
             var h = _pool.Allocate(Matrix4x4.Identity);
-            if (_pool.Free(h)) count++;
+            if (_pool.Free(h))
+            {
+                count++;
+            }
         }
         return count;
     }

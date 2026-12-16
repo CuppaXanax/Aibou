@@ -43,13 +43,19 @@ public sealed class EntityRegistry
     public EntityId Allocate()
     {
         if (_freeCount == 0)
+        {
             throw new InvalidOperationException($"EntityRegistry capacity ({_flags.Length}) exhausted.");
+        }
 
         int slot = _freeList[--_freeCount];
         byte gen = _generations[slot];
         _flags[slot] = FlagActive;
 
-        if (slot + 1 > _highWaterSlot) _highWaterSlot = slot + 1;
+        if (slot + 1 > _highWaterSlot)
+        {
+            _highWaterSlot = slot + 1;
+        }
+
         return new EntityId(slot, gen);
     }
 
@@ -79,11 +85,19 @@ public sealed class EntityRegistry
     /// <summary>Releases the live entity slot and advances its generation so stale identifiers no longer resolve.</summary>
     public void Free(EntityId id)
     {
-        if (!IsValid(id)) return;
+        if (!IsValid(id))
+        {
+            return;
+        }
+
         int slot = id.SlotIndex;
         _flags[slot] = 0;
         byte nextGen = (byte)(_generations[slot] + 1);
-        if (nextGen == 0) nextGen = 1;
+        if (nextGen == 0)
+        {
+            nextGen = 1;
+        }
+
         _generations[slot] = nextGen;
         _freeList[_freeCount++] = slot;
     }
@@ -99,7 +113,11 @@ public sealed class EntityRegistry
             if ((_flags[i] & FlagActive) != 0)
             {
                 byte nextGen = (byte)(_generations[i] + 1);
-                if (nextGen == 0) nextGen = 1;
+                if (nextGen == 0)
+                {
+                    nextGen = 1;
+                }
+
                 _generations[i] = nextGen;
             }
             _flags[i] = 0;

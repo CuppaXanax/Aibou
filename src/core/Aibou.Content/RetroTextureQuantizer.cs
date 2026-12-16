@@ -28,11 +28,16 @@ public static class RetroTextureQuantizer
         {
             if (texture.Width == 0 || texture.Height == 0 ||
                 (ulong)texture.Width * texture.Height * 4 != (ulong)texture.RgbaPixels.Length)
+            {
                 throw new ArgumentException("Dithered RGBA8 texture dimensions do not match its pixel data.", nameof(texture));
+            }
+
             QuantizeRgb555(texture.RgbaPixels, checked((int)texture.Width), dither: true, oneBitAlpha);
         }
         else
+        {
             QuantizeRgb555(texture.RgbaPixels, dither: false, oneBitAlpha);
+        }
     }
 
     /// <summary>
@@ -44,7 +49,10 @@ public static class RetroTextureQuantizer
     public static void QuantizeRgb555(Span<byte> rgba8Pixels, bool dither = false, bool oneBitAlpha = false)
     {
         if (dither)
+        {
             throw new ArgumentException("Dithered spans require an explicit texture width.", nameof(dither));
+        }
+
         QuantizeRgb555(rgba8Pixels, 0, false, oneBitAlpha);
     }
 
@@ -56,9 +64,15 @@ public static class RetroTextureQuantizer
     public static void QuantizeRgb555(Span<byte> rgba8Pixels, int width, bool dither = false, bool oneBitAlpha = false)
     {
         if (rgba8Pixels.Length % 4 != 0)
+        {
             throw new ArgumentException("RGBA8 pixels must contain four bytes per pixel.", nameof(rgba8Pixels));
+        }
+
         if (dither && (width <= 0 || rgba8Pixels.Length / 4 % width != 0))
+        {
             throw new ArgumentException("Dithered RGBA8 rows require a positive matching width.", nameof(width));
+        }
+
         Quantize(rgba8Pixels, dither ? width : 0, oneBitAlpha);
     }
 
@@ -73,7 +87,9 @@ public static class RetroTextureQuantizer
                 pixels[i * 4 + channel] = (byte)((fiveBit * 255 + 15) / 31);
             }
             if (oneBitAlpha)
+            {
                 pixels[i * 4 + 3] = pixels[i * 4 + 3] >= 128 ? (byte)255 : (byte)0;
+            }
         }
     }
 }

@@ -46,7 +46,9 @@ public sealed class VrmaRetargeter
             int tgtIdx = _targetMap.GetJointIndex(bone);
 
             if ((uint)srcIdx >= (uint)srcRots.Length || (uint)tgtIdx >= (uint)tgtRots.Length)
+            {
                 continue;
+            }
 
             Quaternion srcLocal = SkeletonPose.NormalizeOrIdentity(srcRots[srcIdx]);
             Quaternion srcBindLocal = _sourceMap.GetBindLocalRotation(slot);

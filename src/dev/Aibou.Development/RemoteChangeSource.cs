@@ -119,7 +119,9 @@ public sealed class RemoteChangeSource : IChangeSource, IDisposable, IAsyncDispo
         lock (_stateLock)
         {
             if (_disposeTask is not null)
+            {
                 return new ValueTask(_disposeTask);
+            }
 
             _disposed = true;
             _isConnected = false;
@@ -144,7 +146,9 @@ public sealed class RemoteChangeSource : IChangeSource, IDisposable, IAsyncDispo
         try
         {
             if (cts is not null)
+            {
                 await cts.CancelAsync().ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException)
         {
@@ -156,7 +160,9 @@ public sealed class RemoteChangeSource : IChangeSource, IDisposable, IAsyncDispo
         try
         {
             if (loopTask is not null)
+            {
                 await loopTask.ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException)
         {
@@ -260,7 +266,11 @@ public sealed class RemoteChangeSource : IChangeSource, IDisposable, IAsyncDispo
     {
         lock (_stateLock)
         {
-            if (_disposed) return;
+            if (_disposed)
+            {
+                return;
+            }
+
             _isConnected = connected;
             if (connected)
             {

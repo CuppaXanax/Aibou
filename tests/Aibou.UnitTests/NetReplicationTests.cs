@@ -1,5 +1,5 @@
-using System.Numerics;
 using System.Diagnostics.CodeAnalysis;
+using System.Numerics;
 using Aibou.Core.Hosting;
 using Aibou.Core.Memory;
 using Aibou.Core.Time;
@@ -72,7 +72,10 @@ public sealed class NetReplicationTests
         public bool TryPollEvent(out NetTransportEvent transportEvent)
         {
             if (_events.TryDequeue(out transportEvent))
+            {
                 return true;
+            }
+
             if (throwAfterDrain && !_threw)
             {
                 _threw = true;
@@ -91,7 +94,9 @@ public sealed class NetReplicationTests
             while (_events.TryDequeue(out NetTransportEvent transportEvent))
             {
                 if (transportEvent.Kind == NetTransportEventKind.Data)
+                {
                     transportEvent.Packet.Release();
+                }
             }
             BufferPool.Dispose();
         }

@@ -38,7 +38,11 @@ public sealed class HlslGraphEmitter : GraphEmitterBase
         }
         sb.Append("#pragma once\n#include \"../Aibou/Surface.hlsli\"\n");
         sb.Append("#include \"../Aibou/ShaderGraph.hlsli\"\n\n");
-        if (retro) sb.Append("#include \"../Aibou/Retro.hlsli\"\n\n");
+        if (retro)
+        {
+            sb.Append("#include \"../Aibou/Retro.hlsli\"\n\n");
+        }
+
         sb.Append("SurfaceOutput EvaluateSurface(SurfaceInput i)\n{\n");
     }
 

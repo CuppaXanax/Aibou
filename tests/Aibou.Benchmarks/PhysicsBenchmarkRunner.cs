@@ -50,9 +50,18 @@ public static class PhysicsBenchmarkRunner
                 o.Height = height;
                 o.Resizable = true;
             })
-            .UseD3D12Rhi(o => { o.InitialWidth = width; o.InitialHeight = height; })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = width;
+                o.InitialHeight = height;
+            })
             .AddContentSystem()
-            .AddStandard3DRenderer(o => { o.Width = width; o.Height = height; o.EnableTemporalJitter = false; })
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = width;
+                o.Height = height;
+                o.EnableTemporalJitter = false;
+            })
             .UsePlugin<JoltPhysicsPlugin>()
             .AddWorld(maxEntities: 1024)
             .AddWorldRendering()
@@ -118,11 +127,15 @@ public static class PhysicsBenchmarkRunner
 
         // 160-crate tower (4 x 10 x 4)
         for (int y = 0; y < 10; y++)
-        for (int z = 0; z < 4; z++)
-        for (int x = 0; x < 4; x++)
         {
-            var pos = new Vector3((x - 1.5f) * 1.02f, 0.5f + y * 1.02f, (z - 1.5f) * 1.02f);
-            SpawnVisualBox(pos, new Vector3(0.48f), crateMats[(x + y + z) % crateMats.Length]);
+            for (int z = 0; z < 4; z++)
+            {
+                for (int x = 0; x < 4; x++)
+                {
+                    var pos = new Vector3((x - 1.5f) * 1.02f, 0.5f + y * 1.02f, (z - 1.5f) * 1.02f);
+                    SpawnVisualBox(pos, new Vector3(0.48f), crateMats[(x + y + z) % crateMats.Length]);
+                }
+            }
         }
 
         // Tethered wrecking ball swinging into the tower!
@@ -146,7 +159,10 @@ public static class PhysicsBenchmarkRunner
         host.RunWithWindow(dt =>
         {
             var input = platform.Input;
-            if (input.WasKeyPressed(KeyCode.Escape)) platform.Window.Dispose();
+            if (input.WasKeyPressed(KeyCode.Escape))
+            {
+                platform.Window.Dispose();
+            }
 
             if (input.IsMouseButtonDown(MouseButton.Left))
             {
@@ -158,7 +174,10 @@ public static class PhysicsBenchmarkRunner
             {
                 dist = System.Math.Clamp(dist - input.ScrollWheelDelta * 0.8f, 6.0f, 40.0f);
             }
-            if (!userInteracted) yaw += (float)dt * 0.25f;
+            if (!userInteracted)
+            {
+                yaw += (float)dt * 0.25f;
+            }
 
             Vector3 camPos = target + new Vector3(
                 MathF.Sin(yaw) * MathF.Cos(pitch) * dist,
@@ -195,17 +214,21 @@ public static class PhysicsBenchmarkRunner
             verts.Add(new AibouVertex { Position = p1, Normal = n, TexCoord = new(1, 0), Tangent = new(1, 0, 0, 1), BoneWeights = new(1, 0, 0, 0) });
             verts.Add(new AibouVertex { Position = p2, Normal = n, TexCoord = new(1, 1), Tangent = new(1, 0, 0, 1), BoneWeights = new(1, 0, 0, 0) });
             verts.Add(new AibouVertex { Position = p3, Normal = n, TexCoord = new(0, 1), Tangent = new(1, 0, 0, 1), BoneWeights = new(1, 0, 0, 0) });
-            indices.Add(b); indices.Add(b + 1); indices.Add(b + 2);
-            indices.Add(b); indices.Add(b + 2); indices.Add(b + 3);
+            indices.Add(b);
+            indices.Add(b + 1);
+            indices.Add(b + 2);
+            indices.Add(b);
+            indices.Add(b + 2);
+            indices.Add(b + 3);
         }
 
         const float h = 0.5f;
-        AddFace(Vector3.UnitZ,  new(-h, -h,  h), new( h, -h,  h), new( h,  h,  h), new(-h,  h,  h));
-        AddFace(-Vector3.UnitZ, new( h, -h, -h), new(-h, -h, -h), new(-h,  h, -h), new( h,  h, -h));
-        AddFace(Vector3.UnitY,  new(-h,  h,  h), new( h,  h,  h), new( h,  h, -h), new(-h,  h, -h));
-        AddFace(-Vector3.UnitY, new(-h, -h, -h), new( h, -h, -h), new( h, -h,  h), new(-h, -h,  h));
-        AddFace(Vector3.UnitX,  new( h, -h,  h), new( h, -h, -h), new( h,  h, -h), new( h,  h,  h));
-        AddFace(-Vector3.UnitX, new(-h, -h, -h), new(-h, -h,  h), new(-h,  h,  h), new(-h,  h, -h));
+        AddFace(Vector3.UnitZ, new(-h, -h, h), new(h, -h, h), new(h, h, h), new(-h, h, h));
+        AddFace(-Vector3.UnitZ, new(h, -h, -h), new(-h, -h, -h), new(-h, h, -h), new(h, h, -h));
+        AddFace(Vector3.UnitY, new(-h, h, h), new(h, h, h), new(h, h, -h), new(-h, h, -h));
+        AddFace(-Vector3.UnitY, new(-h, -h, -h), new(h, -h, -h), new(h, -h, h), new(-h, -h, h));
+        AddFace(Vector3.UnitX, new(h, -h, h), new(h, -h, -h), new(h, h, -h), new(h, h, h));
+        AddFace(-Vector3.UnitX, new(-h, -h, -h), new(-h, -h, h), new(-h, h, h), new(-h, h, -h));
 
         return GeometryPreprocessor.BuildLodsAndMeshlets("UnitCube", verts.ToArray(), indices.ToArray());
     }
@@ -222,13 +245,17 @@ public static class PhysicsBenchmarkRunner
         physics.CreateBody(RigidBody3DDesc.StaticSensorBox(new Vector3(0, 3, 7), new Vector3(3, 3, 1)));
 
         for (int y = 0; y < 10; y++)
-        for (int z = 0; z < 10; z++)
-        for (int x = 0; x < 10; x++)
         {
-            var pos = new Vector3((x - 4.5f) * 0.96f, 0.5f + y * 0.96f, (z - 4.5f) * 0.96f);
-            var b = physics.CreateBody(RigidBody3DDesc.DynamicBox(pos, new Vector3(0.45f)));
-            var e = world.Spawn();
-            e.Set(new RigidBody3DData(b, BodyMotionType.Dynamic));
+            for (int z = 0; z < 10; z++)
+            {
+                for (int x = 0; x < 10; x++)
+                {
+                    var pos = new Vector3((x - 4.5f) * 0.96f, 0.5f + y * 0.96f, (z - 4.5f) * 0.96f);
+                    var b = physics.CreateBody(RigidBody3DDesc.DynamicBox(pos, new Vector3(0.45f)));
+                    var e = world.Spawn();
+                    e.Set(new RigidBody3DData(b, BodyMotionType.Dynamic));
+                }
+            }
         }
 
         var anchor = physics.CreateBody(RigidBody3DDesc.StaticBox(new Vector3(10, 12, 0), new Vector3(0.5f)));
@@ -253,25 +280,33 @@ public static class PhysicsBenchmarkRunner
         const int grid = 181;
         var verts = new Vector3[grid * grid];
         for (int z = 0; z < grid; z++)
-        for (int x = 0; x < grid; x++)
         {
-            float fx = (x - grid * 0.5f) * 0.6f;
-            float fz = (z - grid * 0.5f) * 0.6f;
-            float fy = MathF.Sin(fx * 0.15f) * 2.2f + MathF.Cos(fz * 0.15f) * 2.2f;
-            verts[z * grid + x] = new Vector3(fx, fy, fz);
+            for (int x = 0; x < grid; x++)
+            {
+                float fx = (x - grid * 0.5f) * 0.6f;
+                float fz = (z - grid * 0.5f) * 0.6f;
+                float fy = MathF.Sin(fx * 0.15f) * 2.2f + MathF.Cos(fz * 0.15f) * 2.2f;
+                verts[z * grid + x] = new Vector3(fx, fy, fz);
+            }
         }
 
         var indices = new uint[(grid - 1) * (grid - 1) * 6];
         int idx = 0;
         for (int z = 0; z < grid - 1; z++)
-        for (int x = 0; x < grid - 1; x++)
         {
-            uint i00 = (uint)(z * grid + x);
-            uint i10 = i00 + 1;
-            uint i01 = i00 + grid;
-            uint i11 = i01 + 1;
-            indices[idx++] = i00; indices[idx++] = i01; indices[idx++] = i11;
-            indices[idx++] = i00; indices[idx++] = i11; indices[idx++] = i10;
+            for (int x = 0; x < grid - 1; x++)
+            {
+                uint i00 = (uint)(z * grid + x);
+                uint i10 = i00 + 1;
+                uint i01 = i00 + grid;
+                uint i11 = i01 + 1;
+                indices[idx++] = i00;
+                indices[idx++] = i01;
+                indices[idx++] = i11;
+                indices[idx++] = i00;
+                indices[idx++] = i11;
+                indices[idx++] = i10;
+            }
         }
 
         physics.CreateTriangleMeshBody(verts, indices, Vector3.Zero, Quaternion.Identity);
@@ -387,8 +422,13 @@ public static class PhysicsBenchmarkRunner
 
     private static void MeasureScenario(string label, IAibouHost host, IPhysicsWorld3D physics, int frames)
     {
-        for (int i = 0; i < 10; i++) host.Tick(1.0 / 60.0);
-        while (physics.TryDequeueContactEvent(out _)) { }
+        for (int i = 0; i < 10; i++)
+        {
+            host.Tick(1.0 / 60.0);
+        }
+
+        while (physics.TryDequeueContactEvent(out _))
+        { }
 
         var times = new double[frames];
         long allocBefore = GC.GetTotalAllocatedBytes(precise: true);
@@ -398,7 +438,8 @@ public static class PhysicsBenchmarkRunner
             host.Tick(1.0 / 60.0);
             long t1 = Stopwatch.GetTimestamp();
             times[f] = (t1 - t0) * 1000.0 / Stopwatch.Frequency;
-            while (physics.TryDequeueContactEvent(out _)) { }
+            while (physics.TryDequeueContactEvent(out _))
+            { }
         }
         long allocDelta = GC.GetTotalAllocatedBytes(precise: true) - allocBefore;
 

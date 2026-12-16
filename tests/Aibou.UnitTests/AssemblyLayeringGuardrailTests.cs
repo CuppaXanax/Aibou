@@ -6,11 +6,11 @@ using Aibou.Core.Hosting;
 using Aibou.Levels;
 using Aibou.Rendering;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi.Shaders.Graph;
-using Aibou.Shaders;
 using Aibou.Rhi;
+using Aibou.Rhi.Shaders.Graph;
 using Aibou.Rhi.WebGpu;
 using Aibou.Runtime;
+using Aibou.Shaders;
 using Aibou.World;
 using Xunit;
 
@@ -168,7 +168,10 @@ public sealed class AssemblyLayeringGuardrailTests
         string[] forbiddenCategoriesForDrawingSurfaceAdapters = ["animation", "world", "audio", "net", "plugins", "dev"];
         foreach (var (project, category) in categories)
         {
-            if (category is not ("core" or "graphics")) continue;
+            if (category is not ("core" or "graphics"))
+            {
+                continue;
+            }
 
             string[] forbidden = project switch
             {
@@ -191,7 +194,9 @@ public sealed class AssemblyLayeringGuardrailTests
         foreach (string project in graph.Keys)
         {
             if (string.Equals(project, "Aibou.Development", StringComparison.Ordinal))
+            {
                 continue;
+            }
 
             HashSet<string> closure = ComputeClosure(graph, project);
             Assert.DoesNotContain("Aibou.Development", closure);
@@ -314,7 +319,10 @@ public sealed class AssemblyLayeringGuardrailTests
         while (!string.IsNullOrEmpty(dir))
         {
             if (File.Exists(Path.Combine(dir, "Aibou.slnx")))
+            {
                 return dir;
+            }
+
             dir = Directory.GetParent(dir)?.FullName;
         }
         throw new InvalidOperationException("Could not locate repository root containing Aibou.slnx.");
@@ -361,17 +369,27 @@ public sealed class AssemblyLayeringGuardrailTests
         {
             foreach (string d in direct)
             {
-                if (visited.Add(d)) queue.Enqueue(d);
+                if (visited.Add(d))
+                {
+                    queue.Enqueue(d);
+                }
             }
         }
 
         while (queue.Count > 0)
         {
             string cur = queue.Dequeue();
-            if (!graph.TryGetValue(cur, out HashSet<string>? next)) continue;
+            if (!graph.TryGetValue(cur, out HashSet<string>? next))
+            {
+                continue;
+            }
+
             foreach (string d in next)
             {
-                if (visited.Add(d)) queue.Enqueue(d);
+                if (visited.Add(d))
+                {
+                    queue.Enqueue(d);
+                }
             }
         }
 

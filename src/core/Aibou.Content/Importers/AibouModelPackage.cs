@@ -36,7 +36,11 @@ public sealed class AibouModelPackage
         {
             ModelNode node = Nodes[i];
             world[i] = node.LocalTransform.ToMatrix();
-            if (node.ParentIndex >= 0) world[i] *= world[node.ParentIndex];
+            if (node.ParentIndex >= 0)
+            {
+                world[i] *= world[node.ParentIndex];
+            }
+
             for (int j = 0; j < node.PrimitiveCount; ++j)
             {
                 BoundingBox box = Meshes[node.FirstPrimitive + j].Bounds;

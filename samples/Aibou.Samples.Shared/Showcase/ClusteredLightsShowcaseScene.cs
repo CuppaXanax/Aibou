@@ -120,11 +120,17 @@ public sealed class ClusteredLightsShowcaseScene : IShowcaseScene
     {
         var scene = ctx.Renderer.Scene;
         for (int i = 0; i < _staticInstances.Count; i++)
+        {
             scene.RemoveInstance(_staticInstances[i]);
+        }
+
         _staticInstances.Clear();
 
         for (int i = 0; i < _orbInstances.Length; i++)
+        {
             scene.RemoveInstance(_orbInstances[i]);
+        }
+
         _orbInstances = [];
 
         scene.PointLightCount = 0;
@@ -182,7 +188,11 @@ public sealed class ClusteredLightsShowcaseScene : IShowcaseScene
 
     private void EnsureAssets(ContentManager content)
     {
-        if (_assetsInitialized) return;
+        if (_assetsInitialized)
+        {
+            return;
+        }
+
         _assetsInitialized = true;
 
         _floorMesh = content.RegisterMesh(ShowcaseMeshFactory.CreateBoxMesh("Showcase_GalleryFloor", 34f, 0.4f, 34f));

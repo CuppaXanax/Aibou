@@ -26,7 +26,11 @@ public sealed class MemoryBudgetTracker
     {
         ValidateDomain(domain);
         ArgumentOutOfRangeException.ThrowIfNegative(bytes);
-        if (bytes == 0) return true;
+        if (bytes == 0)
+        {
+            return true;
+        }
+
         int idx = (int)domain;
         long budget = Volatile.Read(ref _budget[idx]);
         long next = Interlocked.Add(ref _current[idx], bytes);
@@ -46,7 +50,11 @@ public sealed class MemoryBudgetTracker
     {
         ValidateDomain(domain);
         ArgumentOutOfRangeException.ThrowIfNegative(bytes);
-        if (bytes == 0) return;
+        if (bytes == 0)
+        {
+            return;
+        }
+
         int idx = (int)domain;
         long next = Interlocked.Add(ref _current[idx], bytes);
         UpdatePeak(idx, next);
@@ -58,7 +66,11 @@ public sealed class MemoryBudgetTracker
     {
         ValidateDomain(domain);
         ArgumentOutOfRangeException.ThrowIfNegative(bytes);
-        if (bytes == 0) return;
+        if (bytes == 0)
+        {
+            return;
+        }
+
         int idx = (int)domain;
         long current, next;
         do
@@ -86,13 +98,17 @@ public sealed class MemoryBudgetTracker
     public void ApplyProfile(MemoryProfile profile)
     {
         for (int i = 0; i < (int)MemoryDomain.Count; i++)
+        {
             SetBudget((MemoryDomain)i, profile.GetBudget((MemoryDomain)i));
+        }
     }
 
     private static void ValidateDomain(MemoryDomain domain)
     {
         if ((uint)domain >= (uint)MemoryDomain.Count)
+        {
             throw new ArgumentOutOfRangeException(nameof(domain));
+        }
     }
 
     private void UpdatePeak(int idx, long candidate)
@@ -101,7 +117,9 @@ public sealed class MemoryBudgetTracker
         while (candidate > (observed = Volatile.Read(ref _peak[idx])))
         {
             if (Interlocked.CompareExchange(ref _peak[idx], candidate, observed) == observed)
+            {
                 break;
+            }
         }
     }
 }

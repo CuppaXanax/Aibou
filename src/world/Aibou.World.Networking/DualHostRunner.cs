@@ -1,7 +1,7 @@
 using Aibou.Core.Hosting;
 using Aibou.Core.Jobs;
-using Aibou.World;
 using Aibou.Networking;
+using Aibou.World;
 
 namespace Aibou.World.Networking;
 
@@ -154,7 +154,11 @@ public sealed class DualHostRunner : IDisposable
     /// </summary>
     public void Start()
     {
-        if (_started) return;
+        if (_started)
+        {
+            return;
+        }
+
         ServerHost.Start();
         ClientHost.Start();
         _started = true;
@@ -166,7 +170,11 @@ public sealed class DualHostRunner : IDisposable
     /// <param name="deltaTimeSeconds">The elapsed frame duration in seconds.</param>
     public void Tick(double deltaTimeSeconds)
     {
-        if (!_started) Start();
+        if (!_started)
+        {
+            Start();
+        }
+
         ServerHost.Tick(deltaTimeSeconds);
         ClientHost.Tick(deltaTimeSeconds);
     }
@@ -178,7 +186,11 @@ public sealed class DualHostRunner : IDisposable
     /// <param name="deltaTimeSeconds">The per-frame duration in seconds.</param>
     public void RunFrames(int frameCount, double deltaTimeSeconds = 1.0 / 60.0)
     {
-        if (!_started) Start();
+        if (!_started)
+        {
+            Start();
+        }
+
         for (int i = 0; i < frameCount; i++)
         {
             ServerHost.Tick(deltaTimeSeconds);
@@ -189,7 +201,11 @@ public sealed class DualHostRunner : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
 
         ClientHost.Dispose();

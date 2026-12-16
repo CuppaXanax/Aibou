@@ -77,8 +77,15 @@ internal sealed class ClusterLightCullPass(RendererOptions options) : IRenderPas
             DebugName = "ClusterCullCSO"
         });
 
-        if (oldBuild.IsValid) device.DestroyPipeline(oldBuild);
-        if (oldCull.IsValid) device.DestroyPipeline(oldCull);
+        if (oldBuild.IsValid)
+        {
+            device.DestroyPipeline(oldBuild);
+        }
+
+        if (oldCull.IsValid)
+        {
+            device.DestroyPipeline(oldCull);
+        }
     }
 
     /// <inheritdoc />
@@ -171,9 +178,21 @@ internal sealed class ClusterLightCullPass(RendererOptions options) : IRenderPas
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_device is not { } device) return;
-        if (_buildPipeline.IsValid) device.DestroyPipeline(_buildPipeline);
-        if (_cullPipeline.IsValid) device.DestroyPipeline(_cullPipeline);
+        if (_device is not { } device)
+        {
+            return;
+        }
+
+        if (_buildPipeline.IsValid)
+        {
+            device.DestroyPipeline(_buildPipeline);
+        }
+
+        if (_cullPipeline.IsValid)
+        {
+            device.DestroyPipeline(_cullPipeline);
+        }
+
         _buildPipeline = RhiPipelineHandle.Invalid;
         _cullPipeline = RhiPipelineHandle.Invalid;
         _device = null;

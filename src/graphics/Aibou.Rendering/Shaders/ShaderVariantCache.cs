@@ -188,7 +188,9 @@ public sealed class ShaderVariantCache
         }
 
         if (toRemove is null)
+        {
             return 0;
+        }
 
         for (int i = 0; i < toRemove.Count; i++)
         {

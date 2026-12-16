@@ -97,7 +97,10 @@ public sealed class VirtualGeometryPagePool
         {
             ref readonly var c = ref clusters[i];
             uint pageId = c.Reserved;
-            if (pageId >= (uint)pages.Length) continue;
+            if (pageId >= (uint)pages.Length)
+            {
+                continue;
+            }
 
             float selfDist = MathF.Max(0.25f, Vector3.Distance(cameraPosition, c.BoundsCenter) - c.BoundsRadius);
             float selfPx = (c.SelfError * projScaleY) / selfDist;
@@ -108,12 +111,17 @@ public sealed class VirtualGeometryPagePool
             // A cluster's page is needed if the cut wants this cluster or a finer descendant
             bool wantedByCut = selfPx <= errorThresholdPixels && parentPx > errorThresholdPixels;
             bool finerNeeded = selfPx > errorThresholdPixels && parentPx > errorThresholdPixels;
-            if (!wantedByCut && !finerNeeded) continue;
+            if (!wantedByCut && !finerNeeded)
+            {
+                continue;
+            }
 
             if (_resident[pageId])
             {
                 if (!pages[pageId].IsRootPage)
+                {
                     _lastUsedFrame[pageId] = _frameCounter;
+                }
             }
             else if (!_requestedScratch[pageId])
             {
@@ -129,7 +137,9 @@ public sealed class VirtualGeometryPagePool
         }
 
         if (_requestCount == 0)
+        {
             return;
+        }
 
         // 2. Service up to MaxLoadsPerFrame page faults, evicting LRU non-root pages when at budget
         int loads = System.Math.Min(MaxLoadsPerFrame, _requestCount);
@@ -138,12 +148,18 @@ public sealed class VirtualGeometryPagePool
         for (int r = 0; r < loads; r++)
         {
             uint targetPage = _requestQueue[r];
-            if (_resident[targetPage]) continue;
+            if (_resident[targetPage])
+            {
+                continue;
+            }
 
             if (ResidentPageCount >= MaxResidentPages)
             {
                 int victim = FindLruEvictionVictim();
-                if (victim < 0) break;
+                if (victim < 0)
+                {
+                    break;
+                }
 
                 _resident[victim] = false;
                 ResidentPageCount--;
@@ -178,17 +194,31 @@ public sealed class VirtualGeometryPagePool
 
         for (int p = 0; p < pages.Length; p++)
         {
-            if (!_resident[p] || pages[p].IsRootPage) continue;
-            if (_lastUsedFrame[p] == _frameCounter) continue; // Do not evict a page actively needed this frame
+            if (!_resident[p] || pages[p].IsRootPage)
+            {
+                continue;
+            }
+
+            if (_lastUsedFrame[p] == _frameCounter)
+            {
+                continue; // Do not evict a page actively needed this frame
+            }
 
             // Prefer evicting leaf pages whose children are not resident so parent-child residency stays top-down
             bool hasResidentChild = false;
             var children = _pageTable.ChildPagesByPage[p];
             for (int c = 0; c < children.Length; c++)
             {
-                if (_resident[children[c]]) { hasResidentChild = true; break; }
+                if (_resident[children[c]])
+                {
+                    hasResidentChild = true;
+                    break;
+                }
             }
-            if (hasResidentChild) continue;
+            if (hasResidentChild)
+            {
+                continue;
+            }
 
             if (_lastUsedFrame[p] < oldest)
             {
@@ -206,7 +236,10 @@ public sealed class VirtualGeometryPagePool
         for (int p = 0; p < pages.Length; p++)
         {
             uint flags = 0u;
-            if (_resident[p]) flags |= FlagResident;
+            if (_resident[p])
+            {
+                flags |= FlagResident;
+            }
 
             var children = _pageTable.ChildPagesByPage[p];
             bool allChildrenResident = children.Length > 0;
@@ -219,7 +252,11 @@ public sealed class VirtualGeometryPagePool
                 }
             }
 
-            if (allChildrenResident) flags |= FlagAllChildrenResident;
+            if (allChildrenResident)
+            {
+                flags |= FlagAllChildrenResident;
+            }
+
             _gpuPageFlags[p] = flags;
         }
     }

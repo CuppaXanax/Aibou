@@ -15,9 +15,17 @@ public sealed class SoftwareDrawingImage : IDrawingImage
     public SoftwareDrawingImage(Memory<byte> buffer, int width, int height, int rowStrideBytes, DrawingPixelFormat format = DrawingPixelFormat.Rgba8Unorm, DrawingAlphaMode alphaMode = DrawingAlphaMode.Premultiplied)
     {
         int minimumStride = checked(width * BytesPerPixel(format));
-        if (width <= 0 || height <= 0) throw new ArgumentOutOfRangeException(nameof(width), "Image dimensions must be positive.");
+        if (width <= 0 || height <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(width), "Image dimensions must be positive.");
+        }
+
         ArgumentOutOfRangeException.ThrowIfLessThan(rowStrideBytes, minimumStride);
-        if (buffer.Length < GetRequiredLength(width, height, format, rowStrideBytes)) throw new ArgumentException("The pixel buffer is too small.", nameof(buffer));
+        if (buffer.Length < GetRequiredLength(width, height, format, rowStrideBytes))
+        {
+            throw new ArgumentException("The pixel buffer is too small.", nameof(buffer));
+        }
+
         Width = width;
         Height = height;
         RowStrideBytes = rowStrideBytes;
@@ -47,17 +55,26 @@ public sealed class SoftwareDrawingImage : IDrawingImage
         ThrowIfDisposed();
         int x = (int)MathF.Floor(region.X), y = (int)MathF.Floor(region.Y);
         int width = (int)MathF.Ceiling(region.X + region.Width) - x, height = (int)MathF.Ceiling(region.Y + region.Height) - y;
-        if (x < 0 || y < 0 || width < 0 || height < 0 || x + width > Width || y + height > Height) throw new ArgumentOutOfRangeException(nameof(region));
+        if (x < 0 || y < 0 || width < 0 || height < 0 || x + width > Width || y + height > Height)
+        {
+            throw new ArgumentOutOfRangeException(nameof(region));
+        }
+
         int sourceBpp = BytesPerPixel(sourceFormat);
         if (rowStrideBytes < width * sourceBpp || pixels.Length < GetRequiredLength(width, height, sourceFormat, rowStrideBytes))
+        {
             throw new ArgumentException("The source region buffer is too small.", nameof(pixels));
+        }
+
         for (int row = 0; row < height; row++)
         {
             ReadOnlySpan<byte> source = pixels.Slice(row * rowStrideBytes, width * sourceBpp);
             Span<byte> destination = Buffer.Span.Slice((y + row) * RowStrideBytes + x * BytesPerPixel(PixelFormat), width * BytesPerPixel(PixelFormat));
             for (int column = 0; column < width; column++)
+            {
                 SoftwarePixelCodec.Convert(source.Slice(column * sourceBpp, sourceBpp), sourceFormat, sourceAlphaMode,
                     destination.Slice(column * BytesPerPixel(PixelFormat), BytesPerPixel(PixelFormat)), PixelFormat, AlphaMode);
+            }
         }
     }
 
@@ -71,7 +88,10 @@ public sealed class SoftwareDrawingImage : IDrawingImage
         int width = (int)sourceRegion.Width, height = (int)sourceRegion.Height;
         if (sx < 0 || sy < 0 || width < 0 || height < 0 || sx + width > source.Width || sy + height > source.Height ||
             destinationX < 0 || destinationY < 0 || destinationX + width > Width || destinationY + height > Height)
+        {
             throw new ArgumentOutOfRangeException(nameof(sourceRegion));
+        }
+
         if (StorageAliases(source, this) && (!source.Buffer.Equals(Buffer) || source.PixelFormat != PixelFormat || source.AlphaMode != AlphaMode))
         {
             using SoftwareDrawingImage snapshot = new(source.Buffer.ToArray(), source.Width, source.Height, source.RowStrideBytes, source.PixelFormat, source.AlphaMode);
@@ -91,9 +111,13 @@ public sealed class SoftwareDrawingImage : IDrawingImage
                 ReadOnlySpan<byte> from = source.Buffer.Span.Slice((sy + row) * source.RowStrideBytes + (sx + column) * sourceBpp, sourceBpp);
                 Span<byte> to = Buffer.Span.Slice((destinationY + row) * RowStrideBytes + (destinationX + column) * destinationBpp, destinationBpp);
                 if (sameStorage && source.PixelFormat == PixelFormat && source.AlphaMode == AlphaMode)
+                {
                     from.CopyTo(to);
+                }
                 else
+                {
                     SoftwarePixelCodec.Convert(from, source.PixelFormat, source.AlphaMode, to, PixelFormat, AlphaMode);
+                }
             }
         }
     }
@@ -108,11 +132,18 @@ public sealed class SoftwareDrawingImage : IDrawingImage
 
     internal static bool StorageAliases(SoftwareDrawingImage first, SoftwareDrawingImage second)
     {
-        if (first.Buffer.Equals(second.Buffer)) return true;
+        if (first.Buffer.Equals(second.Buffer))
+        {
+            return true;
+        }
+
         if (!MemoryMarshal.TryGetArray((ReadOnlyMemory<byte>)first.Buffer, out ArraySegment<byte> firstSegment) ||
             !MemoryMarshal.TryGetArray((ReadOnlyMemory<byte>)second.Buffer, out ArraySegment<byte> secondSegment) ||
             !ReferenceEquals(firstSegment.Array, secondSegment.Array))
+        {
             return false;
+        }
+
         int firstEnd = firstSegment.Offset + firstSegment.Count;
         int secondEnd = secondSegment.Offset + secondSegment.Count;
         return firstSegment.Offset < secondEnd && secondSegment.Offset < firstEnd;

@@ -117,7 +117,10 @@ sealed class Playbill : IDisposable
         {
             Ticket(18, 16, 308, 93, Honey);
             for (int i = 0; i < g.MaxHeart; ++i)
+            {
                 ui.DrawTexturedRect(new(42 + i * 37, 26), new(34, 34), heart, i < g.Heart ? Coral : new(.32f, .24f, .43f));
+            }
+
             Text(43, 74, $"MAIL {g.Post}/3", 2, Aqua);
             Text(200, 74, "DASH", 2, Milk);
             Box(271, 74, 27 * Math.Clamp(1 - g.Cooldown / .72f, 0, 1), 13, g.Cooldown > 0 ? Coral : Aqua);
@@ -138,8 +141,10 @@ sealed class Playbill : IDisposable
             if (g.Scene == Act.Midnight)
             {
                 for (int i = 0; i < Shift.ClockLife; ++i)
+                {
                     Box(364 + i * 23, 60, (i + 1) % 8 == 0 ? 16 : 21, 9,
                         g.Targets[0].Life > i ? g.Locked ? Aqua : Coral : new(.27f, .16f, .32f));
+                }
             }
             if (g.Pop > 0)
             {
@@ -148,7 +153,10 @@ sealed class Playbill : IDisposable
                 Center(y, g.Punch, 4, Honey);
             }
             if (g.Grace > .99f && g.Heart < g.MaxHeart)
+            {
                 Box(0, 0, 1280, 720, new(1, .02f, .15f, .12f));
+            }
+
             string tip = g.Scene switch
             {
                 Act.Wake => "Hop through floating mail. Bank off a rail for bonus damage!",
@@ -179,47 +187,51 @@ sealed class Playbill : IDisposable
                 "RS neutral auto-aim   A hop   B dash   Y sound   BACK reset");
             go = Keys("P  /  RESUME", "START  /  RESUME");
         }
-        else switch (g.Scene)
+        else
         {
-            case Act.Letter:
-                title = g.DoubleTime ? "DOUBLE TIME  /  2X TIPS" : "ONE MINUTE TO NEVER";
-                a = "PAGE: If the clock strikes twelve, our ghosts check out.";
-                b = "PIP: Ring all three bells. Give them time to say goodbye.";
-                c = Keys("Aim + hold LMB to toss Pip. Hold J for auto-aim.",
-                    "Hold X for auto-aim. Steer with RS for bank shots.");
-                go = Keys("ENTER  /  START SHIFT", "A  /  START SHIFT");
-                break;
-            case Act.Bill:
-                title = "THE BILL, PLEASE";
-                a = "PEEP: I left my wallet in my other life.";
-                b = "PIP: We could comp their rooms. Or charge for eternity.";
-                c = Keys("ENTER: On the house (+2 hearts)", "A: On the house (+2 hearts)");
-                go = Keys("F: Charge double (+1 damage)", "Y: Charge double (+1 damage)");
-                break;
-            case Act.Hearing:
-                title = "SIR TEN O'CLOCK";
-                a = g.Free ? "No charge?! I shall audit you into next Tuesday!" :
-                    "Charging the dead? Finally, management material.";
-                b = "PAGE: You keep taking minutes. I only want one back.";
-                c = "Break the clock! Jump the pink ring. Dash through sparks.";
-                break;
-            case Act.Lost:
-                title = "OUT OF TIME";
-                a = "PIP: We did get one thing back.";
-                b = "PAGE: My job?     PIP: The deposit on the bell.";
-                c = $"Tips {g.Score}    /    Best chain x{g.Best}    /    Mail {g.Post} of 3";
-                go = Keys("ENTER  /  RETRY ACT     R  /  REWIND", "A  /  RETRY ACT    BACK  /  REWIND");
-                break;
-            default:
-                title = g.Post == 3 ? "THE FOURTH GUEST" : "ENCORE!";
-                a = g.Free ? "They stayed for one more song. Nobody asked for a receipt." :
-                    "The ghosts bought the hotel. You work for a cat now.";
-                b = g.Post == 3 ? "Page plays one wrong note. Behind the wall, Mum sings." :
-                    "PIP: Someone left three letters. Same handwriting as you.";
-                c = $"Tips {g.Score}    Chain x{g.Best}    Mail {g.Post}/3    Record {g.Record}";
-                go = Keys("ENTER  /  PLAY AGAIN    F  /  DOUBLE TIME", "A  /  PLAY AGAIN    Y  /  DOUBLE TIME");
-                break;
+            switch (g.Scene)
+            {
+                case Act.Letter:
+                    title = g.DoubleTime ? "DOUBLE TIME  /  2X TIPS" : "ONE MINUTE TO NEVER";
+                    a = "PAGE: If the clock strikes twelve, our ghosts check out.";
+                    b = "PIP: Ring all three bells. Give them time to say goodbye.";
+                    c = Keys("Aim + hold LMB to toss Pip. Hold J for auto-aim.",
+                        "Hold X for auto-aim. Steer with RS for bank shots.");
+                    go = Keys("ENTER  /  START SHIFT", "A  /  START SHIFT");
+                    break;
+                case Act.Bill:
+                    title = "THE BILL, PLEASE";
+                    a = "PEEP: I left my wallet in my other life.";
+                    b = "PIP: We could comp their rooms. Or charge for eternity.";
+                    c = Keys("ENTER: On the house (+2 hearts)", "A: On the house (+2 hearts)");
+                    go = Keys("F: Charge double (+1 damage)", "Y: Charge double (+1 damage)");
+                    break;
+                case Act.Hearing:
+                    title = "SIR TEN O'CLOCK";
+                    a = g.Free ? "No charge?! I shall audit you into next Tuesday!" :
+                        "Charging the dead? Finally, management material.";
+                    b = "PAGE: You keep taking minutes. I only want one back.";
+                    c = "Break the clock! Jump the pink ring. Dash through sparks.";
+                    break;
+                case Act.Lost:
+                    title = "OUT OF TIME";
+                    a = "PIP: We did get one thing back.";
+                    b = "PAGE: My job?     PIP: The deposit on the bell.";
+                    c = $"Tips {g.Score}    /    Best chain x{g.Best}    /    Mail {g.Post} of 3";
+                    go = Keys("ENTER  /  RETRY ACT     R  /  REWIND", "A  /  RETRY ACT    BACK  /  REWIND");
+                    break;
+                default:
+                    title = g.Post == 3 ? "THE FOURTH GUEST" : "ENCORE!";
+                    a = g.Free ? "They stayed for one more song. Nobody asked for a receipt." :
+                        "The ghosts bought the hotel. You work for a cat now.";
+                    b = g.Post == 3 ? "Page plays one wrong note. Behind the wall, Mum sings." :
+                        "PIP: Someone left three letters. Same handwriting as you.";
+                    c = $"Tips {g.Score}    Chain x{g.Best}    Mail {g.Post}/3    Record {g.Record}";
+                    go = Keys("ENTER  /  PLAY AGAIN    F  /  DOUBLE TIME", "A  /  PLAY AGAIN    Y  /  DOUBLE TIME");
+                    break;
+            }
         }
+
         Center(y0 + 56, title, 4, Honey);
         Center(y0 + 127, a, 2, Milk);
         Center(y0 + 172, b, 2, Milk);

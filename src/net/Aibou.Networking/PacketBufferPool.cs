@@ -147,7 +147,11 @@ public sealed class PacketBufferPool : IDisposable
 
             _inUse[slot] = false;
             uint nextGen = unchecked(_generations[slot] + 1u);
-            if (nextGen == 0u) nextGen = 1u;
+            if (nextGen == 0u)
+            {
+                nextGen = 1u;
+            }
+
             _generations[slot] = nextGen;
             _freeSlots[_freeCount++] = slot;
         }

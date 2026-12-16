@@ -16,7 +16,11 @@ public sealed class GpuDrawingImage : IDrawingImage
         ArgumentNullException.ThrowIfNull(device);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
-        if (!texture.IsValid) throw new ArgumentException("A valid texture handle is required.", nameof(texture));
+        if (!texture.IsValid)
+        {
+            throw new ArgumentException("A valid texture handle is required.", nameof(texture));
+        }
+
         _device = device;
         TextureHandle = texture;
         Width = width;
@@ -47,7 +51,11 @@ public sealed class GpuDrawingImage : IDrawingImage
         ArgumentOutOfRangeException.ThrowIfNegative(y);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
-        if (x + width > Width || y + height > Height) throw new ArgumentOutOfRangeException(nameof(width));
+        if (x + width > Width || y + height > Height)
+        {
+            throw new ArgumentOutOfRangeException(nameof(width));
+        }
+
         _device.UploadTextureRegion2D(TextureHandle, pixels, (uint)x, (uint)y, (uint)width, (uint)height,
             rowStrideBytes <= 0 ? 0u : (uint)rowStrideBytes);
     }
@@ -55,8 +63,15 @@ public sealed class GpuDrawingImage : IDrawingImage
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
-        if (_ownsTexture) _device.DestroyTexture(TextureHandle);
+        if (_ownsTexture)
+        {
+            _device.DestroyTexture(TextureHandle);
+        }
     }
 }

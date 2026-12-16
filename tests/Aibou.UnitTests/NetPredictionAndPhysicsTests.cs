@@ -1065,12 +1065,18 @@ public sealed class NetPredictionAndPhysicsTests
         {
             while (serverTransport.TryPollEvent(out NetTransportEvent ev))
             {
-                if (ev.Kind == NetTransportEventKind.Data) serverTransport.BufferPool.Return(ev.Packet);
+                if (ev.Kind == NetTransportEventKind.Data)
+                {
+                    serverTransport.BufferPool.Return(ev.Packet);
+                }
             }
 
             while (clientTransport.TryPollEvent(out NetTransportEvent ev))
             {
-                if (ev.Kind == NetTransportEventKind.Data) clientTransport.BufferPool.Return(ev.Packet);
+                if (ev.Kind == NetTransportEventKind.Data)
+                {
+                    clientTransport.BufferPool.Return(ev.Packet);
+                }
             }
 
             Thread.Sleep(5);
@@ -1294,10 +1300,22 @@ public sealed class NetPredictionAndPhysicsTests
         public void SetJointDrive(PhysicsConstraintHandle constraint, in JointDrive drive) { }
         public void SetJointDrives(ReadOnlySpan<PhysicsConstraintHandle> constraints, ReadOnlySpan<JointDrive> drives) { }
         public void DestroyConstraint(PhysicsConstraintHandle handle) { }
-        public bool TryDequeueContactEvent(out ContactEvent3D contactEvent) { contactEvent = default; return false; }
+        public bool TryDequeueContactEvent(out ContactEvent3D contactEvent)
+        {
+            contactEvent = default;
+            return false;
+        }
         public void DrainContactEvents() { }
-        public bool TryRaycast(Vector3 origin, Vector3 direction, float maxDistance, out RaycastHit3D hit) { hit = default; return false; }
-        public bool TryRaycast(Vector3 origin, Vector3 direction, float maxDistance, in RaycastFilter3D filter, out RaycastHit3D hit) { hit = default; return false; }
+        public bool TryRaycast(Vector3 origin, Vector3 direction, float maxDistance, out RaycastHit3D hit)
+        {
+            hit = default;
+            return false;
+        }
+        public bool TryRaycast(Vector3 origin, Vector3 direction, float maxDistance, in RaycastFilter3D filter, out RaycastHit3D hit)
+        {
+            hit = default;
+            return false;
+        }
         public void Step(float deltaTimeSeconds)
         {
             for (int i = 0; i < _states.Count; i++)

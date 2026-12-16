@@ -26,9 +26,16 @@ public sealed class Sprite2DRenderSystem : IWorldSystem
     /// <inheritdoc />
     public void Execute(EntityWorld world, float deltaTime)
     {
-        if (!world.HasTransforms2D) return;
+        if (!world.HasTransforms2D)
+        {
+            return;
+        }
+
         var spriteBatch = world.Services?.GetService<SpriteBatch>();
-        if (spriteBatch is null) return;
+        if (spriteBatch is null)
+        {
+            return;
+        }
 
         Transform2DStorage transforms = world.Transforms2D;
         Matrix3x2? viewTransform = ResolveCameraViewMatrix(world, transforms);
@@ -46,7 +53,11 @@ public sealed class Sprite2DRenderSystem : IWorldSystem
         for (int i = 0; i < data.Length; i++)
         {
             EntityId id = entities[i];
-            if (!transforms.IsValid(id)) continue;
+            if (!transforms.IsValid(id))
+            {
+                continue;
+            }
+
             int slot = id.SlotIndex;
 
             ref readonly SpriteRenderer2D sprite = ref data[i];
@@ -101,7 +112,10 @@ public sealed class Sprite2DRenderSystem : IWorldSystem
     private static Matrix3x2? ResolveCameraViewMatrix(EntityWorld world, Transform2DStorage transforms)
     {
         var cameras = world.Table<Camera2D>();
-        if (cameras.Count == 0) return null;
+        if (cameras.Count == 0)
+        {
+            return null;
+        }
 
         ReadOnlySpan<EntityId> entities = cameras.Entities;
         ReadOnlySpan<Camera2D> data = cameras.Values;

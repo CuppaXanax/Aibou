@@ -33,7 +33,10 @@ sealed class Workshop
     public Workshop(RendererSubsystem renderer, ContentManager content)
     {
         scene = renderer.Scene;
-        foreach (var shape in Enum.GetValues<Form>()) shapes[shape] = content.RegisterMesh(Carve(shape));
+        foreach (var shape in Enum.GetValues<Form>())
+        {
+            shapes[shape] = content.RegisterMesh(Carve(shape));
+        }
 
         var graph = new ShaderGraphBuilder(Luster);
         var time = graph.Param("Tide", 0f);
@@ -47,10 +50,16 @@ sealed class Workshop
         renderer.Materials!.RegisterTemplate(new MaterialTemplate(Luster, shader, ShadingModelId.Pbr));
 
         var palette = Palette(portable: false);
-        foreach (var (dye, material) in palette) dyes[dye] = content.RegisterMaterial(material);
+        foreach (var (dye, material) in palette)
+        {
+            dyes[dye] = content.RegisterMaterial(material);
+        }
+
         spirit = renderer.Materials.Resolve(dyes[Dye.Spirit], palette[Dye.Spirit]);
         if (!spirit.Template.TryGetParameterId("Tide", out clock))
+        {
             throw new InvalidOperationException("Pearlescence clock was not registered.");
+        }
     }
 
     internal static Dictionary<Dye, AibouMaterial> Palette(bool portable)
@@ -106,10 +115,20 @@ sealed class Workshop
     public void Draw(Form form, Dye dye, Matrix4x4 world)
     {
         var key = (form, dye);
-        if (!groups.TryGetValue(key, out var batch)) groups.Add(key, batch = new());
+        if (!groups.TryGetValue(key, out var batch))
+        {
+            groups.Add(key, batch = new());
+        }
+
         if (batch.Used == batch.Ids.Count)
+        {
             batch.Ids.Add(scene.AddInstance(shapes[form], dyes[dye], world));
-        else scene.UpdateTransform(batch.Ids[batch.Used], world);
+        }
+        else
+        {
+            scene.UpdateTransform(batch.Ids[batch.Used], world);
+        }
+
         batch.Used++;
     }
 
@@ -118,7 +137,11 @@ sealed class Workshop
         spirit.SetScalar(clock, time);
         foreach (var batch in groups.Values)
         {
-            for (int i = batch.Used; i < batch.Ids.Count; i++) scene.RemoveInstance(batch.Ids[i]);
+            for (int i = batch.Used; i < batch.Ids.Count; i++)
+            {
+                scene.RemoveInstance(batch.Ids[i]);
+            }
+
             batch.Ids.RemoveRange(batch.Used, batch.Ids.Count - batch.Used);
             batch.Used = 0;
         }
@@ -131,17 +154,19 @@ sealed class Workshop
         if (shape == Form.Block)
         {
             foreach (Vector3 axis in new[] { Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ })
-            foreach (int sign in new[] { -1, 1 })
             {
-                Vector3 normal = axis * sign;
-                Vector3 u = new(axis.Z, axis.X, axis.Y), v = Vector3.Cross(normal, u);
-                uint n = (uint)vertices.Count;
-                Add(normal - u - v, normal, u, 0, 0);
-                Add(normal + u - v, normal, u, 1, 0);
-                Add(normal + u + v, normal, u, 1, 1);
-                Add(normal - u + v, normal, u, 0, 1);
-                Face(n, n + 1, n + 2);
-                Face(n, n + 2, n + 3);
+                foreach (int sign in new[] { -1, 1 })
+                {
+                    Vector3 normal = axis * sign;
+                    Vector3 u = new(axis.Z, axis.X, axis.Y), v = Vector3.Cross(normal, u);
+                    uint n = (uint)vertices.Count;
+                    Add(normal - u - v, normal, u, 0, 0);
+                    Add(normal + u - v, normal, u, 1, 0);
+                    Add(normal + u + v, normal, u, 1, 1);
+                    Add(normal - u + v, normal, u, 0, 1);
+                    Face(n, n + 1, n + 2);
+                    Face(n, n + 2, n + 3);
+                }
             }
         }
         else
@@ -149,8 +174,8 @@ sealed class Workshop
             // Meridians run from north to south. Duplicate rim points split the normal at cap edges.
             (float R, float Y, float Nr, float Ny)[] profile = shape switch
             {
-                Form.Tin => [(0,1,0,1),(1,1,0,1),(1,1,1,0),(1,-1,1,0),(1,-1,0,-1),(0,-1,0,-1)],
-                Form.Pin => [(0,1,1,.5f),(1,-1,1,.5f),(1,-1,0,-1),(0,-1,0,-1)],
+                Form.Tin => [(0, 1, 0, 1), (1, 1, 0, 1), (1, 1, 1, 0), (1, -1, 1, 0), (1, -1, 0, -1), (0, -1, 0, -1)],
+                Form.Pin => [(0, 1, 1, .5f), (1, -1, 1, .5f), (1, -1, 0, -1), (0, -1, 0, -1)],
                 Form.Bell => [(0,1,0,1),(.4f,.93f,.35f,.94f),(.65f,.65f,.85f,.5f),(.78f,-.26f,1,.1f),
                     (1,-.74f,.95f,.32f),(1,-.9f,1,0),(.95f,-1,.4f,-.9f),(0,-1,0,-1)],
                 Form.Halo => Enumerable.Range(0, 9).Select(i =>
@@ -166,38 +191,61 @@ sealed class Workshop
             };
             int slices = shape == Form.Halo ? 48 : 20;
             for (int i = 0; i < profile.Length; i++)
-            for (int j = 0; j <= slices; j++)
             {
-                var (r, y, nr, ny) = profile[i];
-                float u = j / (float)slices;
-                var (s, c) = SinCos(u * Tau);
-                Add(new(c * r, y, s * r), Vector3.Normalize(new(c * nr, ny, s * nr)), new(-s, 0, c), u, i / (profile.Length - 1f));
-                if (i == 0 || j == 0) continue;
-                uint d = (uint)vertices.Count - 1, a = d - (uint)slices - 2;
-                Face(a, a + 1, d);
-                Face(a, d, d - 1);
+                for (int j = 0; j <= slices; j++)
+                {
+                    var (r, y, nr, ny) = profile[i];
+                    float u = j / (float)slices;
+                    var (s, c) = SinCos(u * Tau);
+                    Add(new(c * r, y, s * r), Vector3.Normalize(new(c * nr, ny, s * nr)), new(-s, 0, c), u, i / (profile.Length - 1f));
+                    if (i == 0 || j == 0)
+                    {
+                        continue;
+                    }
+
+                    uint d = (uint)vertices.Count - 1, a = d - (uint)slices - 2;
+                    Face(a, a + 1, d);
+                    Face(a, d, d - 1);
+                }
             }
         }
         return new()
         {
-            Name = shape.ToString(), Vertices = vertices.ToArray(), Indices = indices.ToArray(),
+            Name = shape.ToString(),
+            Vertices = vertices.ToArray(),
+            Indices = indices.ToArray(),
             Bounds = new BoundingBox(-Vector3.One, Vector3.One),
             Lods = [new() { IndexCount = (uint)indices.Count }]
         };
 
         void Add(Vector3 point, Vector3 normal, Vector3 tangent, float u, float v) => vertices.Add(new()
         {
-            Position = point, Normal = normal, Tangent = new(tangent, 1), TexCoord = new(u, v), Color = Vector4.One
+            Position = point,
+            Normal = normal,
+            Tangent = new(tangent, 1),
+            TexCoord = new(u, v),
+            Color = Vector4.One
         });
 
         void Face(uint a, uint b, uint c)
         {
-            var p = vertices[(int)a]; var q = vertices[(int)b]; var r = vertices[(int)c];
+            var p = vertices[(int)a];
+            var q = vertices[(int)b];
+            var r = vertices[(int)c];
             Vector3 cross = Vector3.Cross(q.Position - p.Position, r.Position - p.Position);
-            if (cross.LengthSquared() < 1e-12f) return;
+            if (cross.LengthSquared() < 1e-12f)
+            {
+                return;
+            }
+
             if (Vector3.Dot(cross, p.Normal + q.Normal + r.Normal) <= 0)
+            {
                 throw new InvalidOperationException($"Inward face on {shape}.");
-            indices.Add(a); indices.Add(b); indices.Add(c);
+            }
+
+            indices.Add(a);
+            indices.Add(b);
+            indices.Add(c);
         }
     }
 }

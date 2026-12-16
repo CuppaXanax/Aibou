@@ -29,14 +29,20 @@ static class Program
             return;
         }
         if (args.Contains("--bake-pip"))
+        {
             throw new ArgumentException("Usage: --bake-pip <output.glb|output.gltf>");
+        }
+
         if (args.Contains("--rehearse"))
         {
             Rehearsal.Verify();
             return;
         }
         if (!OperatingSystem.IsWindowsVersionAtLeast(10))
+        {
             throw new PlatformNotSupportedException("Bellhop needs Windows 10 or later with Direct3D 12.");
+        }
+
         bool smoke = args.Contains("--smoke");
         ShaderVariantArchive? shaders = null;
 #if AIBOU_PACKAGED
@@ -50,6 +56,7 @@ static class Program
         const uint width = 1280, height = 720;
         var builder = AibouHostBuilder.Create();
         if (windowed)
+        {
             builder.UseWindowsPlatform(o =>
             {
                 o.Title = "BELLHOP!  •  The Last Wake-Up Call     |     Hotel Hush";
@@ -57,13 +64,18 @@ static class Program
                 o.Height = height;
                 o.Resizable = false;
             });
+        }
+
         using var host = builder
             .UseD3D12Rhi(o =>
             {
                 o.ShaderCompiler = shaders;
                 o.InitialWidth = width;
                 o.InitialHeight = height;
-                if (args.Contains("--software")) o.AdapterPreference = RhiAdapterPreference.Software;
+                if (args.Contains("--software"))
+                {
+                    o.AdapterPreference = RhiAdapterPreference.Software;
+                }
             })
             .UseWindowsAudio(48)
             .UseSoftwareDrawing()
@@ -90,7 +102,10 @@ static class Program
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         var platform = host.Services.GetService<IPlatformSubsystem>();
         if (platform != null)
+        {
             rhi.ConfigureSwapChain(platform.Window.NativeHandle, platform.Window.Width, platform.Window.Height);
+        }
+
         var stage = new Hotel(renderer, host.Services.GetRequiredService<ContentManager>());
         var ui = host.Services.GetRequiredService<UiOverlayPass>();
         var surfaces = host.Services.GetRequiredService<IDrawingSurfaceFactory>();
@@ -117,12 +132,18 @@ static class Program
                 Frame(1f / 60, true);
                 void CheckImage()
                 {
-                    if (windowed) return;
+                    if (windowed)
+                    {
+                        return;
+                    }
+
                     rhi.WaitIdle();
                     byte[] image = new byte[width * height * 4];
                     if (!rhi.TryReadbackTexture2D(rhi.GetBackBufferTexture(), image, out uint w, out uint h) ||
                         w != width || h != height || image.Distinct().Count() < 32)
+                    {
                         throw new InvalidOperationException("Missing or flat D3D12 image.");
+                    }
                 }
                 CheckImage();
                 Rehearsal.Run(game, true, () =>
@@ -130,13 +151,22 @@ static class Program
                     Frame(.05f, false);
                     frames++;
                     if (ui.QuadsDrawnLastFrame == 0 || renderer.DrawCallsLastFrame == 0 || renderer.DrawsDroppedLastFrame > 0)
+                    {
                         throw new InvalidOperationException("Missing stage or HUD.");
-                    if (game.Locked && game.Note == 0) CheckImage();
+                    }
+
+                    if (game.Locked && game.Note == 0)
+                    {
+                        CheckImage();
+                    }
                 });
                 CheckImage();
                 Console.WriteLine($"D3D12 smoke passed, {frames + 1} frames. Final draws: {renderer.DrawCallsLastFrame} + {ui.QuadsDrawnLastFrame} UI quads.");
 #if AIBOU_PACKAGED
-                if (capture) File.WriteAllBytes(archivePath, shaders.ToArray());
+                if (capture)
+                {
+                    File.WriteAllBytes(archivePath, shaders.ToArray());
+                }
 #endif
                 return;
             }
@@ -148,14 +178,25 @@ static class Program
                 float dt = (float)Math.Clamp(now - last, .0001, .05);
                 last = now;
                 if (platform.Window.TryConsumeResize(out uint w, out uint h) && w > 0 && h > 0)
+                {
                     renderer.Resize(w, h);
+                }
+
                 var source = platform.Input;
                 if (source.WasKeyPressed(KeyCode.Escape) ||
-                    source.GetGamepad().IsPressed(GamepadButtons.Back | GamepadButtons.Start)) break;
+                    source.GetGamepad().IsPressed(GamepadButtons.Back | GamepadButtons.Start))
+                {
+                    break;
+                }
+
                 var orders = keys.Read(source, renderer.Scene.Camera, game.Player, dt);
                 if (!platform.Window.HasFocus)
                 {
-                    if (game.Playing) game.Paused = true;
+                    if (game.Playing)
+                    {
+                        game.Paused = true;
+                    }
+
                     orders = default;
                 }
                 bool toggleSound = source.WasKeyPressed(KeyCode.M) || game.Playing && keys.Pad && orders.Alternate;

@@ -16,7 +16,10 @@ public sealed class JobSchedulerTests
 
         JobRangeDelegate work = (start, end, _) =>
         {
-            for (int i = start; i < end; i++) results[i] = i + 1;
+            for (int i = start; i < end; i++)
+            {
+                results[i] = i + 1;
+            }
         };
 
         // Warmup all worker threads
@@ -50,7 +53,9 @@ public sealed class JobSchedulerTests
         scheduler.DispatchParallelFor(64, 1, (start, _, workerIndex) =>
         {
             if (workerIndex == 0 && start == 0)
+            {
                 Assert.True(workerStarted.Wait(TimeSpan.FromSeconds(5)), "No worker joined the dispatch.");
+            }
             else if (workerIndex > 0)
             {
                 workerStarted.Set();
@@ -116,7 +121,10 @@ public sealed class JobSchedulerTests
                 int acc = 0;
                 scheduler.DispatchParallelFor(innerCount, batchSize: 4, (inStart, inEnd, _) =>
                 {
-                    for (int j = inStart; j < inEnd; j++) acc += j + 1;
+                    for (int j = inStart; j < inEnd; j++)
+                    {
+                        acc += j + 1;
+                    }
                 }, adaptiveInlineThreshold: 0);
                 outerSums[i] = acc;
             }
@@ -143,7 +151,10 @@ public sealed class JobSchedulerTests
             {
                 scheduler.DispatchParallelFor(items, batchSize: 8, (s, e, _) =>
                 {
-                    for (int i = s; i < e; i++) resultsA[i]++;
+                    for (int i = s; i < e; i++)
+                    {
+                        resultsA[i]++;
+                    }
                 }, adaptiveInlineThreshold: 0);
             }
         });
@@ -154,7 +165,10 @@ public sealed class JobSchedulerTests
             {
                 scheduler.DispatchParallelFor(items, batchSize: 8, (s, e, _) =>
                 {
-                    for (int i = s; i < e; i++) resultsB[i]++;
+                    for (int i = s; i < e; i++)
+                    {
+                        resultsB[i]++;
+                    }
                 }, adaptiveInlineThreshold: 0);
             }
         });
@@ -180,7 +194,10 @@ public sealed class JobSchedulerTests
         {
             scheduler.DispatchParallelFor(1024, batchSize: 16, (s, e, _) =>
             {
-                if (s == 512) throw new InvalidOperationException("Simulated worker fault");
+                if (s == 512)
+                {
+                    throw new InvalidOperationException("Simulated worker fault");
+                }
             }, adaptiveInlineThreshold: 0);
         });
         Assert.Equal("Simulated worker fault", ex.Message);
@@ -188,7 +205,10 @@ public sealed class JobSchedulerTests
         int[] counts = new int[256];
         scheduler.DispatchParallelFor(counts.Length, batchSize: 8, (s, e, _) =>
         {
-            for (int i = s; i < e; i++) counts[i] = i + 1;
+            for (int i = s; i < e; i++)
+            {
+                counts[i] = i + 1;
+            }
         }, adaptiveInlineThreshold: 0);
 
         for (int i = 0; i < counts.Length; i++)
@@ -328,7 +348,9 @@ public sealed class JobSchedulerTests
         public void PumpPending()
         {
             while (_callbacks.TryDequeue(out var callback))
+            {
                 callback.Callback(callback.State);
+            }
         }
     }
 }

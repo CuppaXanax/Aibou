@@ -47,16 +47,16 @@ public readonly struct DrawingColorMatrix(
     /// <summary>Gets row 5, column 4.</summary>
     public readonly float M54 = m54;
     /// <summary>Identity color transform.</summary>
-    public static DrawingColorMatrix Identity => new(1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1, 0,0,0,0);
+    public static DrawingColorMatrix Identity => new(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0);
     /// <summary>Converts to grayscale.</summary>
-    public static DrawingColorMatrix Grayscale => new(.2126f,.2126f,.2126f,0, .7152f,.7152f,.7152f,0, .0722f,.0722f,.0722f,0, 0,0,0,1, 0,0,0,0);
+    public static DrawingColorMatrix Grayscale => new(.2126f, .2126f, .2126f, 0, .7152f, .7152f, .7152f, 0, .0722f, .0722f, .0722f, 0, 0, 0, 0, 1, 0, 0, 0, 0);
     /// <summary>Applies a sepia tone.</summary>
-    public static DrawingColorMatrix Sepia => new(.393f,.349f,.272f,0, .769f,.686f,.534f,0, .189f,.168f,.131f,0, 0,0,0,1, 0,0,0,0);
+    public static DrawingColorMatrix Sepia => new(.393f, .349f, .272f, 0, .769f, .686f, .534f, 0, .189f, .168f, .131f, 0, 0, 0, 0, 1, 0, 0, 0, 0);
     /// <summary>Creates a saturation adjustment.</summary>
     public static DrawingColorMatrix Saturation(float amount)
     {
         float inv = 1 - amount, r = .2126f * inv, g = .7152f * inv, b = .0722f * inv;
-        return new(r+amount,g,b,0, r,g+amount,b,0, r,g,b+amount,0, 0,0,0,1, 0,0,0,0);
+        return new(r + amount, g, b, 0, r, g + amount, b, 0, r, g, b + amount, 0, 0, 0, 0, 1, 0, 0, 0, 0);
     }
 
     /// <inheritdoc />
@@ -72,11 +72,26 @@ public readonly struct DrawingColorMatrix(
     public override int GetHashCode()
     {
         HashCode hash = new();
-        hash.Add(M11); hash.Add(M12); hash.Add(M13); hash.Add(M14);
-        hash.Add(M21); hash.Add(M22); hash.Add(M23); hash.Add(M24);
-        hash.Add(M31); hash.Add(M32); hash.Add(M33); hash.Add(M34);
-        hash.Add(M41); hash.Add(M42); hash.Add(M43); hash.Add(M44);
-        hash.Add(M51); hash.Add(M52); hash.Add(M53); hash.Add(M54);
+        hash.Add(M11);
+        hash.Add(M12);
+        hash.Add(M13);
+        hash.Add(M14);
+        hash.Add(M21);
+        hash.Add(M22);
+        hash.Add(M23);
+        hash.Add(M24);
+        hash.Add(M31);
+        hash.Add(M32);
+        hash.Add(M33);
+        hash.Add(M34);
+        hash.Add(M41);
+        hash.Add(M42);
+        hash.Add(M43);
+        hash.Add(M44);
+        hash.Add(M51);
+        hash.Add(M52);
+        hash.Add(M53);
+        hash.Add(M54);
         return hash.ToHashCode();
     }
     /// <summary>Compares two matrices for equality.</summary>

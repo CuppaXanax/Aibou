@@ -31,7 +31,9 @@ internal sealed class ContentInvalidationService
         {
             notifiedModels ??= [];
             if (notifiedModels.Add(modelId) && _assets.Models.TryGetValue(modelId, out var model))
+            {
                 onChange(new AssetChange(AssetKind.Model, modelId, model.Version, model.Uri));
+            }
         }
     }
 
@@ -47,7 +49,9 @@ internal sealed class ContentInvalidationService
         {
             notifiedModels ??= [];
             if (notifiedModels.Add(modelId) && _assets.Models.TryGetValue(modelId, out var model))
+            {
                 onChange(new AssetChange(AssetKind.Model, modelId, model.Version, model.Uri));
+            }
         }
     }
 }

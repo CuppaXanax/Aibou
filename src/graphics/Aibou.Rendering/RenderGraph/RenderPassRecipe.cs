@@ -23,7 +23,10 @@ public sealed class RenderPassRecipe : IDisposable
     public RenderPassRecipe(IEnumerable<IRenderPass> passes)
     {
         ArgumentNullException.ThrowIfNull(passes);
-        foreach (IRenderPass pass in passes) Add(pass);
+        foreach (IRenderPass pass in passes)
+        {
+            Add(pass);
+        }
     }
 
     /// <summary>Declares a named phase and its ordering constraints.</summary>
@@ -32,16 +35,28 @@ public sealed class RenderPassRecipe : IDisposable
         EnsureMutable();
         ValidateName(name);
         if (_phases.ContainsKey(name) || _aliases.ContainsKey(name))
+        {
             throw new InvalidOperationException($"Render pass phase '{name}' is already registered.");
+        }
+
         var options = new RenderPassPhaseOptions();
         configure?.Invoke(options);
         ValidateOptions(options);
         var aliases = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { name };
         foreach (string alias in options.Aliases)
+        {
             if (!aliases.Add(alias) || _phases.ContainsKey(alias) || _aliases.ContainsKey(alias))
+            {
                 throw new InvalidOperationException($"Render pass phase alias '{alias}' is already registered.");
+            }
+        }
+
         _phases.Add(name, options);
-        foreach (string alias in options.Aliases) _aliases.Add(alias, name);
+        foreach (string alias in options.Aliases)
+        {
+            _aliases.Add(alias, name);
+        }
+
         return this;
     }
 
@@ -49,7 +64,11 @@ public sealed class RenderPassRecipe : IDisposable
     public bool TryAddPhase(string name, Action<RenderPassPhaseOptions>? configure = null)
     {
         ValidateName(name);
-        if (_phases.ContainsKey(name) || _aliases.ContainsKey(name)) return false;
+        if (_phases.ContainsKey(name) || _aliases.ContainsKey(name))
+        {
+            return false;
+        }
+
         AddPhase(name, configure);
         return true;
     }
@@ -61,9 +80,15 @@ public sealed class RenderPassRecipe : IDisposable
         ValidateName(alias);
         string target = ResolvePhase(phase);
         if (!_phases.ContainsKey(target))
+        {
             throw new InvalidOperationException($"Unknown render pass phase '{phase}'.");
+        }
+
         if (_phases.ContainsKey(alias) || _aliases.ContainsKey(alias))
+        {
             throw new InvalidOperationException($"Render pass phase alias '{alias}' is already registered.");
+        }
+
         _aliases.Add(alias, target);
         return this;
     }
@@ -92,7 +117,11 @@ public sealed class RenderPassRecipe : IDisposable
     public bool TryAdd(string phase, IRenderPass pass)
     {
         ArgumentNullException.ThrowIfNull(pass);
-        if (_passes.Any(p => ReferenceEquals(p.Pass, pass))) return false;
+        if (_passes.Any(p => ReferenceEquals(p.Pass, pass)))
+        {
+            return false;
+        }
+
         Add(phase, pass);
         return true;
     }
@@ -111,7 +140,11 @@ public sealed class RenderPassRecipe : IDisposable
         EnsureMutable();
         ArgumentNullException.ThrowIfNull(replacement);
         int index = IndexOf(name);
-        if (index < 0) return false;
+        if (index < 0)
+        {
+            return false;
+        }
+
         EnsureUnique(replacement);
         PassEntry old = _passes[index];
         _passes[index] = new PassEntry(replacement, old.Phase);
@@ -127,7 +160,11 @@ public sealed class RenderPassRecipe : IDisposable
     {
         EnsureMutable();
         int index = IndexOf(name);
-        if (index < 0) return false;
+        if (index < 0)
+        {
+            return false;
+        }
+
         PassEntry old = _passes[index];
         _passes.RemoveAt(index);
         DisposePass(old.Pass);
@@ -151,7 +188,11 @@ public sealed class RenderPassRecipe : IDisposable
         }
         catch
         {
-            for (int i = added.Count - 1; i >= 0; i--) graph.RemovePass(added[i], dispose: false);
+            for (int i = added.Count - 1; i >= 0; i--)
+            {
+                graph.RemovePass(added[i], dispose: false);
+            }
+
             throw;
         }
     }
@@ -159,8 +200,16 @@ public sealed class RenderPassRecipe : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_transferred) return;
-        foreach (PassEntry entry in _passes) DisposePass(entry.Pass);
+        if (_transferred)
+        {
+            return;
+        }
+
+        foreach (PassEntry entry in _passes)
+        {
+            DisposePass(entry.Pass);
+        }
+
         _passes.Clear();
     }
 
@@ -177,23 +226,44 @@ public sealed class RenderPassRecipe : IDisposable
         var edges = names.ToDictionary(x => x, _ => new List<string>(), StringComparer.OrdinalIgnoreCase);
         foreach (var pair in _phases)
         {
-            foreach (string after in pair.Value.After) AddEdge(ResolvePhase(after), pair.Key, edges, indegree);
-            foreach (string before in pair.Value.Before) AddEdge(pair.Key, ResolvePhase(before), edges, indegree);
+            foreach (string after in pair.Value.After)
+            {
+                AddEdge(ResolvePhase(after), pair.Key, edges, indegree);
+            }
+
+            foreach (string before in pair.Value.Before)
+            {
+                AddEdge(pair.Key, ResolvePhase(before), edges, indegree);
+            }
         }
         var ranks = names.Select((name, index) => (name, index))
             .ToDictionary(x => x.name, x => x.index, StringComparer.OrdinalIgnoreCase);
         var ready = new PriorityQueue<string, int>();
         foreach (string name in names)
-            if (indegree[name] == 0) ready.Enqueue(name, ranks[name]);
+        {
+            if (indegree[name] == 0)
+            {
+                ready.Enqueue(name, ranks[name]);
+            }
+        }
+
         var result = new List<string>(names.Length);
         while (ready.TryDequeue(out string? current, out _))
         {
             result.Add(current);
             foreach (string next in edges[current])
+            {
                 if (--indegree[next] == 0)
+                {
                     ready.Enqueue(next, ranks[next]);
+                }
+            }
         }
-        if (result.Count != names.Length) throw new InvalidOperationException("Render pass phase ordering contains a cycle.");
+        if (result.Count != names.Length)
+        {
+            throw new InvalidOperationException("Render pass phase ordering contains a cycle.");
+        }
+
         return result.Select((name, index) => (name, index))
             .ToDictionary(x => x.name, x => x.index, StringComparer.OrdinalIgnoreCase);
     }
@@ -201,7 +271,10 @@ public sealed class RenderPassRecipe : IDisposable
     private static void AddEdge(string from, string to, Dictionary<string, List<string>> edges, Dictionary<string, int> indegree)
     {
         if (!edges.TryGetValue(from, out List<string>? outgoing) || !indegree.TryGetValue(to, out int degree))
+        {
             throw new InvalidOperationException($"Unknown render pass phase '{from}' or '{to}'.");
+        }
+
         if (!outgoing.Contains(to, StringComparer.OrdinalIgnoreCase))
         {
             outgoing.Add(to);
@@ -212,8 +285,16 @@ public sealed class RenderPassRecipe : IDisposable
     private string ResolveOrCreatePhase(string phase)
     {
         ValidateName(phase);
-        if (_aliases.TryGetValue(phase, out string? target)) return target;
-        if (_phases.ContainsKey(phase)) return phase;
+        if (_aliases.TryGetValue(phase, out string? target))
+        {
+            return target;
+        }
+
+        if (_phases.ContainsKey(phase))
+        {
+            return phase;
+        }
+
         AddPhase(phase);
         return phase;
     }
@@ -227,14 +308,22 @@ public sealed class RenderPassRecipe : IDisposable
     private void EnsureUnique(IRenderPass pass)
     {
         if (_passes.Any(p => ReferenceEquals(p.Pass, pass)))
+        {
             throw new InvalidOperationException("A render pass instance may only be owned by one recipe.");
+        }
     }
 
     private int IndexOf(string name)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
         for (int i = 0; i < _passes.Count; i++)
-            if (string.Equals(_passes[i].Pass.Name, name, StringComparison.Ordinal)) return i;
+        {
+            if (string.Equals(_passes[i].Pass.Name, name, StringComparison.Ordinal))
+            {
+                return i;
+            }
+        }
+
         return -1;
     }
 
@@ -243,7 +332,11 @@ public sealed class RenderPassRecipe : IDisposable
         EnsureMutable();
         ArgumentNullException.ThrowIfNull(pass);
         int index = IndexOf(name);
-        if (index < 0) return false;
+        if (index < 0)
+        {
+            return false;
+        }
+
         EnsureUnique(pass);
         _passes.Insert(before ? index : index + 1, new PassEntry(pass, _passes[index].Phase));
         return true;
@@ -251,22 +344,34 @@ public sealed class RenderPassRecipe : IDisposable
 
     private void EnsureMutable()
     {
-        if (_transferred) throw new InvalidOperationException("A render pass recipe can only be transferred once.");
+        if (_transferred)
+        {
+            throw new InvalidOperationException("A render pass recipe can only be transferred once.");
+        }
     }
 
     private static void DisposePass(IRenderPass pass)
     {
-        if (pass is IDisposable disposable) disposable.Dispose();
+        if (pass is IDisposable disposable)
+        {
+            disposable.Dispose();
+        }
     }
 
     private static void ValidateName(string name)
     {
-        if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("Phase name is required.", nameof(name));
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            throw new ArgumentException("Phase name is required.", nameof(name));
+        }
     }
 
     private static void ValidateOptions(RenderPassPhaseOptions options)
     {
-        foreach (string name in options.After.Concat(options.Before).Concat(options.Aliases)) ValidateName(name);
+        foreach (string name in options.After.Concat(options.Before).Concat(options.Aliases))
+        {
+            ValidateName(name);
+        }
     }
 
     private readonly record struct PassEntry(IRenderPass Pass, string Phase);

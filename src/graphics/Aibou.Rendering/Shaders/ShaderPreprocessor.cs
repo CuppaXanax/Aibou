@@ -150,7 +150,10 @@ public sealed class ShaderPreprocessor
                 if (StartsWithKeyword(directive, "elif", out ReadOnlySpan<char> elifArg))
                 {
                     if (condStack.Count == 0)
+                    {
                         throw new InvalidOperationException($"Unexpected #elif at {currentPath}:{lineNumber}.");
+                    }
+
                     var top = condStack.Pop();
                     bool cond = top.ParentActive && !top.AnyBranchTaken && EvaluateCondition(elifArg, activeDefines);
                     condStack.Push(new ConditionFrame(top.ParentActive, cond, top.AnyBranchTaken || cond));
@@ -160,7 +163,10 @@ public sealed class ShaderPreprocessor
                 if (StartsWithKeyword(directive, "else", out _))
                 {
                     if (condStack.Count == 0)
+                    {
                         throw new InvalidOperationException($"Unexpected #else at {currentPath}:{lineNumber}.");
+                    }
+
                     var top = condStack.Pop();
                     bool cond = top.ParentActive && !top.AnyBranchTaken;
                     condStack.Push(new ConditionFrame(top.ParentActive, cond, true));
@@ -170,7 +176,10 @@ public sealed class ShaderPreprocessor
                 if (StartsWithKeyword(directive, "endif", out _))
                 {
                     if (condStack.Count == 0)
+                    {
                         throw new InvalidOperationException($"Unexpected #endif at {currentPath}:{lineNumber}.");
+                    }
+
                     condStack.Pop();
                     continue;
                 }
@@ -361,7 +370,11 @@ public sealed class ShaderPreprocessor
         for (int i = 0; i < parts.Length; i++)
         {
             string part = parts[i];
-            if (part == ".") continue;
+            if (part == ".")
+            {
+                continue;
+            }
+
             if (part == ".." && stack.Count > 0)
             {
                 stack.RemoveAt(stack.Count - 1);
@@ -378,7 +391,11 @@ public sealed class ShaderPreprocessor
     {
         // Strip trailing single-line comments
         int commentIdx = expr.IndexOf("//", StringComparison.Ordinal);
-        if (commentIdx >= 0) expr = expr[..commentIdx];
+        if (commentIdx >= 0)
+        {
+            expr = expr[..commentIdx];
+        }
+
         expr = expr.Trim();
         int pos = 0;
         return ParseOr(expr, ref pos, defines);
@@ -438,7 +455,11 @@ public sealed class ShaderPreprocessor
             pos++;
             bool inner = ParseOr(expr, ref pos, defines);
             SkipSpaces(expr, ref pos);
-            if (pos < expr.Length && expr[pos] == ')') pos++;
+            if (pos < expr.Length && expr[pos] == ')')
+            {
+                pos++;
+            }
+
             return inner;
         }
 
@@ -447,22 +468,41 @@ public sealed class ShaderPreprocessor
             pos += "defined".Length;
             SkipSpaces(expr, ref pos);
             bool hasParen = pos < expr.Length && expr[pos] == '(';
-            if (hasParen) pos++;
+            if (hasParen)
+            {
+                pos++;
+            }
+
             SkipSpaces(expr, ref pos);
             int start = pos;
-            while (pos < expr.Length && (char.IsLetterOrDigit(expr[pos]) || expr[pos] == '_')) pos++;
+            while (pos < expr.Length && (char.IsLetterOrDigit(expr[pos]) || expr[pos] == '_'))
+            {
+                pos++;
+            }
+
             string sym = expr[start..pos].ToString();
             if (hasParen)
             {
                 SkipSpaces(expr, ref pos);
-                if (pos < expr.Length && expr[pos] == ')') pos++;
+                if (pos < expr.Length && expr[pos] == ')')
+                {
+                    pos++;
+                }
             }
             return defines.Contains(sym);
         }
 
         int tokStart = pos;
-        while (pos < expr.Length && (char.IsLetterOrDigit(expr[pos]) || expr[pos] == '_')) pos++;
-        if (pos == tokStart) return false;
+        while (pos < expr.Length && (char.IsLetterOrDigit(expr[pos]) || expr[pos] == '_'))
+        {
+            pos++;
+        }
+
+        if (pos == tokStart)
+        {
+            return false;
+        }
+
         ReadOnlySpan<char> token = expr[tokStart..pos];
         if (int.TryParse(token, out int numeric))
         {
@@ -473,7 +513,10 @@ public sealed class ShaderPreprocessor
 
     private static void SkipSpaces(ReadOnlySpan<char> expr, ref int pos)
     {
-        while (pos < expr.Length && char.IsWhiteSpace(expr[pos])) pos++;
+        while (pos < expr.Length && char.IsWhiteSpace(expr[pos]))
+        {
+            pos++;
+        }
     }
 
     private readonly struct ConditionFrame(bool parentActive, bool branchActive, bool anyBranchTaken)

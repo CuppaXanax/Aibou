@@ -34,9 +34,16 @@ public sealed class SoftwareDrawingDevice : IDrawingDevice
         SoftwareDrawingImage image = new(width, height, format, alphaMode);
         if (!pixels.IsEmpty)
         {
-            if (pixels.Length < SoftwareDrawingImage.GetRequiredLength(width, height, format, stride)) throw new ArgumentException("The pixel data is too small.", nameof(pixels));
+            if (pixels.Length < SoftwareDrawingImage.GetRequiredLength(width, height, format, stride))
+            {
+                throw new ArgumentException("The pixel data is too small.", nameof(pixels));
+            }
+
             int rowBytes = checked(width * SoftwareDrawingImage.BytesPerPixel(format));
-            for (int y = 0; y < height; y++) pixels.Slice(y * stride, rowBytes).CopyTo(image.Buffer.Span.Slice(y * image.RowStrideBytes, rowBytes));
+            for (int y = 0; y < height; y++)
+            {
+                pixels.Slice(y * stride, rowBytes).CopyTo(image.Buffer.Span.Slice(y * image.RowStrideBytes, rowBytes));
+            }
         }
         return image;
     }
@@ -46,7 +53,11 @@ public sealed class SoftwareDrawingDevice : IDrawingDevice
     {
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(target);
-        if (target is not SoftwareDrawingTarget softwareTarget) throw new ArgumentException("The target is not a software target.", nameof(target));
+        if (target is not SoftwareDrawingTarget softwareTarget)
+        {
+            throw new ArgumentException("The target is not a software target.", nameof(target));
+        }
+
         softwareTarget.ThrowIfDisposed();
         return new SoftwareDrawingCanvas(softwareTarget, this);
     }
@@ -79,7 +90,10 @@ public sealed class SoftwareDrawingDevice : IDrawingDevice
 
     internal void Return(byte[] buffer)
     {
-        if (!_disposed && _scratch.Count < 8) _scratch.Add(buffer);
+        if (!_disposed && _scratch.Count < 8)
+        {
+            _scratch.Add(buffer);
+        }
     }
 
     /// <inheritdoc />

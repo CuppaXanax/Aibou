@@ -88,11 +88,19 @@ public sealed class VfxShowcaseScene : IShowcaseScene
         // Pre-allocate pooled render instances (auto-instanced by SceneDrawDispatcher -> 3 draw calls total!).
         var hidden = Matrix4x4.CreateScale(0f);
         for (int i = 0; i < _fountainInstanceIds.Length; i++)
+        {
             _fountainInstanceIds[i] = scene.AddInstance(_sparkMesh, _emberMat, in hidden);
+        }
+
         for (int i = 0; i < _burstInstanceIds.Length; i++)
+        {
             _burstInstanceIds[i] = scene.AddInstance(_orbMesh, _burstMat, in hidden);
+        }
+
         for (int i = 0; i < _cometNodeInstanceIds.Length; i++)
+        {
             _cometNodeInstanceIds[i] = scene.AddInstance(_orbMesh, _cometMat, in hidden);
+        }
 
         _vfx.Clear();
         _fountain = CreateFountainEmitter();
@@ -114,7 +122,9 @@ public sealed class VfxShowcaseScene : IShowcaseScene
 
         // Pre-warm 1.5s so the fountain is immediately lively on frame 1.
         for (int i = 0; i < 45; i++)
+        {
             StepVfx(1f / 30f);
+        }
 
         SyncToScene(ctx);
         ctx.SetCameraPreset(new Vector3(0f, 2.5f, 0f), yaw: 0.45f, pitch: 0.28f, distance: 12.5f);
@@ -132,7 +142,11 @@ public sealed class VfxShowcaseScene : IShowcaseScene
 
     public void TriggerPrimaryAction(ShowcaseContext ctx)
     {
-        if (_firework is null) return;
+        if (_firework is null)
+        {
+            return;
+        }
+
         float angle = _simTime * 1.7f;
         _firework.Position = new Vector3(MathF.Cos(angle) * 2.2f, 4.2f + MathF.Sin(angle * 1.3f) * 1.1f, MathF.Sin(angle) * 2.2f);
         _firework.Emit(96);
@@ -142,7 +156,10 @@ public sealed class VfxShowcaseScene : IShowcaseScene
     {
         var scene = ctx.Renderer.Scene;
         for (int i = 0; i < _staticInstances.Count; i++)
+        {
             scene.RemoveInstance(_staticInstances[i]);
+        }
+
         _staticInstances.Clear();
 
         for (int i = 0; i < _fountainInstanceIds.Length; i++)
@@ -198,7 +215,9 @@ public sealed class VfxShowcaseScene : IShowcaseScene
                 scene.UpdateTransform(_fountainInstanceIds[i], in m);
             }
             for (int i = count; i < _fountainInstanceIds.Length; i++)
+            {
                 scene.UpdateTransform(_fountainInstanceIds[i], in hidden);
+            }
         }
 
         if (_firework is not null)
@@ -213,7 +232,9 @@ public sealed class VfxShowcaseScene : IShowcaseScene
                 scene.UpdateTransform(_burstInstanceIds[i], in m);
             }
             for (int i = count; i < _burstInstanceIds.Length; i++)
+            {
                 scene.UpdateTransform(_burstInstanceIds[i], in hidden);
+            }
         }
 
         Vector3 camPos = scene.Camera.Position;
@@ -309,7 +330,11 @@ public sealed class VfxShowcaseScene : IShowcaseScene
 
     private void EnsureAssets(ContentManager content)
     {
-        if (_assetsInitialized) return;
+        if (_assetsInitialized)
+        {
+            return;
+        }
+
         _assetsInitialized = true;
 
         _floorMesh = content.RegisterMesh(ShowcaseMeshFactory.CreateBoxMesh("VfxFloor", 22f, 0.2f, 22f));

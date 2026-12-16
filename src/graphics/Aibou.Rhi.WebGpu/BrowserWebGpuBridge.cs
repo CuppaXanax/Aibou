@@ -33,7 +33,11 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
     /// <summary>Writes the supplied bytes to a browser buffer at the specified byte offset.</summary>
     public void WriteBuffer(uint handle, ReadOnlySpan<byte> data, ulong dstOffsetBytes)
     {
-        if (data.IsEmpty) return;
+        if (data.IsEmpty)
+        {
+            return;
+        }
+
         Span<byte> view = MemoryMarshal.CreateSpan(ref MemoryMarshal.GetReference(data), data.Length);
         JsWriteBuffer((int)handle, view, (int)dstOffsetBytes);
     }
@@ -52,7 +56,11 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
     /// <summary>Uploads a sub-rectangle of pixel data into mip level 0 of a two-dimensional texture.</summary>
     public void WriteTextureRegion2D(uint handle, ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0)
     {
-        if (rgbaPixels.IsEmpty || width == 0 || height == 0) return;
+        if (rgbaPixels.IsEmpty || width == 0 || height == 0)
+        {
+            return;
+        }
+
         Span<byte> view = MemoryMarshal.CreateSpan(ref MemoryMarshal.GetReference(rgbaPixels), rgbaPixels.Length);
         JsWriteTextureRegion2D((int)handle, view, (int)x, (int)y, (int)width, (int)height, (int)sourceRowStrideBytes);
     }
@@ -60,7 +68,11 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
     /// <summary>Uploads RGBA pixel data to the specified texture mip level.</summary>
     public void WriteTextureMip(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel)
     {
-        if (rgbaPixels.IsEmpty) return;
+        if (rgbaPixels.IsEmpty)
+        {
+            return;
+        }
+
         Span<byte> view = MemoryMarshal.CreateSpan(ref MemoryMarshal.GetReference(rgbaPixels), rgbaPixels.Length);
         JsWriteTextureMip((int)handle, view, (int)width, (int)height, (int)mipLevel);
     }
@@ -99,7 +111,10 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
             BinaryPrimitives.WriteUInt32LittleEndian(vertexElements.Slice(off + 4, 4), el.OffsetBytes);
 
             uint end = el.OffsetBytes + GetVertexFormatSize(el.Format);
-            if (end > computedStride) computedStride = end;
+            if (end > computedStride)
+            {
+                computedStride = end;
+            }
         }
         uint strideBytes = desc.VertexStrideBytes > 0 ? desc.VertexStrideBytes : computedStride;
 
@@ -214,7 +229,11 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
     /// <summary>Forwards encoded command bytes to the browser host for WebGPU processing.</summary>
     public void SubmitCommandStream(ReadOnlySpan<byte> commandStream)
     {
-        if (commandStream.IsEmpty) return;
+        if (commandStream.IsEmpty)
+        {
+            return;
+        }
+
         Span<byte> view = MemoryMarshal.CreateSpan(ref MemoryMarshal.GetReference(commandStream), commandStream.Length);
         JsSubmitCommandStream(view);
     }

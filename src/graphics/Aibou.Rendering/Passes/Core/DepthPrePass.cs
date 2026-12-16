@@ -53,7 +53,9 @@ internal sealed class DepthPrePass(RendererOptions options) : IRenderPass
         cmd.ClearDepthStencil(depthNoHair, 1.0f, 0);
         cmd.ClearRenderTarget(copyNoHair, new Color4(100000f, 0f, 0f, 0f));
         if (!ctx.Scene.PreserveMainDepthStencil)
+        {
             cmd.ClearDepthStencil(depth, 1.0f, 0);
+        }
 
         if (hasEyeOverlay)
         {
@@ -74,7 +76,10 @@ internal sealed class DepthPrePass(RendererOptions options) : IRenderPass
         ReadOnlySpan<RhiTextureHandle> targets = [copy];
         cmd.SetRenderTargets(targets, depth);
         if (!hasEyeOverlay)
+        {
             cmd.ClearRenderTarget(copy, new Color4(100000f, 0f, 0f, 0f));
+        }
+
         DrawViews(ctx, excludeHair: false, hairOnly: hasEyeOverlay);
     }
 

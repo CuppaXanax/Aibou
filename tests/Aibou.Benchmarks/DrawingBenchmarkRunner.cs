@@ -42,8 +42,13 @@ public static class DrawingBenchmarkRunner
         {
             long points = 0;
             for (int i = 0; i < CpuIterations; i++)
+            {
                 foreach (DrawingContour contour in DrawingPathFlattener.Flatten(path, 0.2f))
+                {
                     points += contour.Span.Length;
+                }
+            }
+
             return points;
         }, "points/s");
 
@@ -70,7 +75,10 @@ public static class DrawingBenchmarkRunner
         using SoftwareDrawingDevice device = new() { DisplayListCache = cache };
         using SoftwareDrawingTarget target = (SoftwareDrawingTarget)device.CreateTarget(64, 48);
         using (SoftwareDrawingCanvas warm = device.BeginDraw(target))
+        {
             warm.DrawDisplayList(cacheList);
+        }
+
         for (int i = 0; i < 8; i++)
         {
             using SoftwareDrawingCanvas warm = device.BeginDraw(target);
@@ -80,7 +88,10 @@ public static class DrawingBenchmarkRunner
         {
             using SoftwareDrawingCanvas canvas = device.BeginDraw(target);
             for (int i = 0; i < CpuIterations; i++)
+            {
                 canvas.DrawDisplayList(cacheList);
+            }
+
             return CpuIterations;
         }, "replays/s");
 
@@ -103,8 +114,15 @@ public static class DrawingBenchmarkRunner
             for (int i = 0; i < CpuIterations * 80; i++)
             {
                 Vector2 point = new((i * 37 % 640), (i * 71 % 400));
-                if (DrawingPathHitTester.HitTestFill(path, point)) hits++;
-                if (DrawingPathHitTester.HitTestStroke(path, point, stroke)) hits++;
+                if (DrawingPathHitTester.HitTestFill(path, point))
+                {
+                    hits++;
+                }
+
+                if (DrawingPathHitTester.HitTestStroke(path, point, stroke))
+                {
+                    hits++;
+                }
             }
             return hits;
         }, "tests/s");
@@ -116,7 +134,10 @@ public static class DrawingBenchmarkRunner
         using SoftwareDrawingDevice device = new() { DisplayListCache = cache };
         using SoftwareDrawingTarget target = (SoftwareDrawingTarget)device.CreateTarget(CpuTargetWidth, CpuTargetHeight);
         using (SoftwareDrawingCanvas warm = device.BeginDraw(target))
+        {
             warm.DrawDisplayList(list);
+        }
+
         Measure("Software raster (paths, gradients, layers, text)", 1, () =>
         {
             for (int i = 0; i < 1; i++)
@@ -133,7 +154,10 @@ public static class DrawingBenchmarkRunner
         long allocBefore = GC.GetAllocatedBytesForCurrentThread();
         long start = Stopwatch.GetTimestamp();
         for (int i = 0; i < CpuIterations; i++)
+        {
             replay.DrawDisplayList(replayList);
+        }
+
         double ms = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
         long allocated = GC.GetAllocatedBytesForCurrentThread() - allocBefore;
         Print("Warmed display-list replay (Software)", ms / CpuIterations, 0,
@@ -146,14 +170,17 @@ public static class DrawingBenchmarkRunner
         const int bitmapSize = 512;
         byte[] pixels = new byte[bitmapSize * bitmapSize * 4];
         for (int y = 0; y < bitmapSize; y++)
-        for (int x = 0; x < bitmapSize; x++)
         {
-            int offset = (y * bitmapSize + x) * 4;
-            pixels[offset] = (byte)(x & 255);
-            pixels[offset + 1] = (byte)(y & 255);
-            pixels[offset + 2] = (byte)((x + y) & 255);
-            pixels[offset + 3] = 255;
+            for (int x = 0; x < bitmapSize; x++)
+            {
+                int offset = (y * bitmapSize + x) * 4;
+                pixels[offset] = (byte)(x & 255);
+                pixels[offset + 1] = (byte)(y & 255);
+                pixels[offset + 2] = (byte)((x + y) & 255);
+                pixels[offset + 3] = 255;
+            }
         }
+
         using IDrawingImage image = device.CreateImage(bitmapSize, bitmapSize, DrawingPixelFormat.Rgba8Unorm,
             DrawingAlphaMode.Premultiplied, pixels);
         using SoftwareDrawingTarget target = (SoftwareDrawingTarget)device.CreateTarget(bitmapSize, bitmapSize);
@@ -165,7 +192,10 @@ public static class DrawingBenchmarkRunner
         long before = GC.GetAllocatedBytesForCurrentThread();
         long start = Stopwatch.GetTimestamp();
         for (int i = 0; i < CpuIterations; i++)
+        {
             canvas.DrawImage(image, rect, rect, 0.92f);
+        }
+
         double blitMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
         long allocations = GC.GetAllocatedBytesForCurrentThread() - before;
         Print("Software bitmap blit + pixel blending", blitMs / CpuIterations, 0,
@@ -214,7 +244,9 @@ public static class DrawingBenchmarkRunner
                     using (GpuDrawingCanvas canvas = drawing.BeginDraw(target, commands))
                     {
                         for (int i = 0; i < iterations; i++)
+                        {
                             canvas.DrawDisplayList(replayList);
+                        }
                     }
                     cpuMilliseconds = Stopwatch.GetElapsedTime(startCpu).TotalMilliseconds;
                     allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - beforeAlloc;
@@ -226,23 +258,33 @@ public static class DrawingBenchmarkRunner
                     ReadOnlySpan<GpuPassTiming> timings = device.GetLastGpuPassTimings();
                     gpuMilliseconds = 0;
                     for (int i = 0; i < timings.Length; i++)
+                    {
                         if (timings[i].Name == "DrawingGpuReplay")
+                        {
                             gpuMilliseconds += timings[i].DurationMs;
+                        }
+                    }
                 }
                 catch
                 {
                     if (!frameEnded)
                     {
-                        try { device.EndFrame(); } catch { }
+                        try
+                        { device.EndFrame(); }
+                        catch { }
                     }
-                    try { device.WaitIdle(); } catch { }
+                    try
+                    { device.WaitIdle(); }
+                    catch { }
                     throw;
                 }
             }
 
             // Warm up past FrameLatency (3) so GPU timestamp readback slots are populated.
             for (int w = 0; w < 6; w++)
+            {
                 ReplayOneFrame(1, out _, out _, out _);
+            }
 
             double totalCpu = 0;
             double totalGpu = 0;
@@ -310,7 +352,9 @@ public static class DrawingBenchmarkRunner
             RunUploadFrame(device, () =>
             {
                 for (int i = 0; i < iterations; i++)
+                {
                     device.UploadTextureRegion2D(fullTexture, fullPixels, 0, 0, 512, 512, 512 * 4);
+                }
             });
             double fullMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
             long fullBytes = (long)fullPixels.Length * iterations;
@@ -338,7 +382,9 @@ public static class DrawingBenchmarkRunner
         {
             if (!frameEnded)
             {
-                try { device.EndFrame(); } catch { }
+                try
+                { device.EndFrame(); }
+                catch { }
             }
             device.WaitIdle();
         }

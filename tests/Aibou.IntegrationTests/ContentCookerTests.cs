@@ -48,7 +48,9 @@ public sealed class ContentCookerTests : IDisposable
         string clean = Path.Combine(_root, "clean");
         await ContentCooker.BuildAsync(Source, clean);
         foreach (string file in new[] { "content.pak", "manifest.json" })
+        {
             Assert.Equal(File.ReadAllBytes(Path.Combine(clean, file)), File.ReadAllBytes(Path.Combine(Output, file)));
+        }
 
         using var archive = AibouPakArchive.OpenFile(Pak);
         Assert.False(archive.Contains("ball.glb"));

@@ -17,7 +17,10 @@ public sealed partial class PrecompiledWgslShaderCompiler : IShaderCompiler
         ArgumentNullException.ThrowIfNull(request);
 
         if (!LooksLikeWgsl(request.Source))
+        {
             throw new ArgumentException("Shader source must contain a non-empty WGSL function or stage declaration.", nameof(request));
+        }
+
         return new ShaderCompileResult(Encoding.UTF8.GetBytes(request.Source), request.Name, FromCache: false);
     }
 

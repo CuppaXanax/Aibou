@@ -30,7 +30,9 @@ public sealed class Physics2DSyncSystem(IPhysicsWorld2D physics) : IWorldSystem
             for (int i = 0; i < bodies.Length; i++)
             {
                 if (bodies[i].MotionType != BodyMotionType.Kinematic || !bodies[i].Body.IsValid)
+                {
                     continue;
+                }
 
                 int slot = entities[i].SlotIndex;
                 physics.MoveKinematic(
@@ -46,7 +48,9 @@ public sealed class Physics2DSyncSystem(IPhysicsWorld2D physics) : IWorldSystem
             for (int i = 0; i < bodies.Length; i++)
             {
                 if (bodies[i].MotionType != BodyMotionType.Dynamic || !bodies[i].Body.IsValid)
+                {
                     continue;
+                }
 
                 int slot = entities[i].SlotIndex;
                 transforms2D.GetPositionRef(slot) = physics.GetPosition(bodies[i].Body);
@@ -58,13 +62,17 @@ public sealed class Physics2DSyncSystem(IPhysicsWorld2D physics) : IWorldSystem
         physics.Step(deltaTime);
 
         if (!world.HasTransforms3D)
+        {
             return;
+        }
 
         var transforms = world.Transforms;
         for (int i = 0; i < bodies.Length; i++)
         {
             if (bodies[i].MotionType == BodyMotionType.Static || !bodies[i].Body.IsValid)
+            {
                 continue;
+            }
 
             int slot = entities[i].SlotIndex;
             Vector2 pos = physics.GetPosition(bodies[i].Body);

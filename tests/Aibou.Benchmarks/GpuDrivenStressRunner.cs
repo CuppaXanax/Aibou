@@ -61,8 +61,16 @@ public static class GpuDrivenStressRunner
         var pass = new GpuDrivenCullAndDrawPass(instanceCount, width, height, enableHiZ);
 
         using var host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o => { o.InitialWidth = width; o.InitialHeight = height; })
-            .AddRenderGraph(o => { o.Width = width; o.Height = height; })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = width;
+                o.InitialHeight = height;
+            })
+            .AddRenderGraph(o =>
+            {
+                o.Width = width;
+                o.Height = height;
+            })
             .AddRenderPass(_ => pass)
             .UseFrameMiddleware(_ => new FrameProfilerMiddleware(profiler))
             .Build();

@@ -1,8 +1,8 @@
 using Aibou.Core.Hosting;
 using Aibou.Core.Jobs;
+using Aibou.Core.Reload;
 using Aibou.Core.Time;
 using Aibou.Development;
-using Aibou.Core.Reload;
 using Aibou.Rendering;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rhi;
@@ -62,7 +62,10 @@ public sealed class HostingP0Tests
         public void Initialize(IAibouServiceProvider services)
         {
             events.Add(name);
-            if (fail) throw new InvalidOperationException();
+            if (fail)
+            {
+                throw new InvalidOperationException();
+            }
         }
         public void Shutdown() => events.Add("stop:" + name);
         public void Tick(FrameContext context) { }
@@ -122,8 +125,16 @@ public sealed class HostingP0Tests
     {
         var created = new List<string>();
         var builder = AibouHostBuilder.Create()
-            .AddSingleton<IProbe>(_ => { created.Add("first"); return new Probe("first"); })
-            .AddSingleton<IProbe>(_ => { created.Add("second"); return new Probe("second"); });
+            .AddSingleton<IProbe>(_ =>
+            {
+                created.Add("first");
+                return new Probe("first");
+            })
+            .AddSingleton<IProbe>(_ =>
+            {
+                created.Add("second");
+                return new Probe("second");
+            });
 
         Assert.False(builder.TryAddSingleton<IProbe>(_ => throw new InvalidOperationException("must not register")));
         using IAibouHost host = builder.Build();

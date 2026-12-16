@@ -27,7 +27,11 @@ public sealed partial class StressScene
             wax.Column(new(p.X, 0, p.Z), p.Y, r, r, 80);
             wax.Oval(p, new(r, .026f, r), 80, 12);
             wick.Column(p, .068f, .012f, .01f);
-            if (i == 4) continue;
+            if (i == 4)
+            {
+                continue;
+            }
+
             int light = Point(p + new Vector3(0, .21f, 0), new(1, .34f, .08f), 1, 4.5f);
             int shadow = Spot(p + new Vector3(0, .22f, 0), new(0, -1, .5f), new(1, .42f, .15f), 4, 5);
             uint id = Add(flame, glow, Matrix4x4.Identity);
@@ -63,18 +67,27 @@ public sealed partial class StressScene
         static float Height(float x, float z) => 7 * MathF.Exp(-.008f * (x * x + (z + 8) * (z + 8)));
         static float River(float x) => 7 + 1.54f * MathF.Sin(x * .24f);
         for (int i = -16; i <= 16; i++)
-        for (int j = -12; j <= 11; j++)
         {
-            float x = i * 1.25f, z = j * 1.25f;
-            float y = Height(x, z) + Range(-.28f, .28f);
-            bool bank = MathF.Abs(z - River(x)) > 1.63f;
-            cliff.Column(new(x, -11, z), 11 + (bank ? y - .27f : -.6f), 1.1f, 1.06f, 7);
-            if (!bank) continue;
-            bool trail = MathF.Abs(z - 2 - 1.3f * MathF.Sin(x * .24f)) < 1.45f;
-            (trail ? path : moss).Oval(new(x, y - .35f, z), new(1.34f, .48f, 1.23f), 10, 5);
-            if (!trail && _random.Next(2) == 0)
-                stone.Oval(new(x, y, z), new(Range(.35f, .9f), Range(.23f, .83f), .68f), 9, 6);
+            for (int j = -12; j <= 11; j++)
+            {
+                float x = i * 1.25f, z = j * 1.25f;
+                float y = Height(x, z) + Range(-.28f, .28f);
+                bool bank = MathF.Abs(z - River(x)) > 1.63f;
+                cliff.Column(new(x, -11, z), 11 + (bank ? y - .27f : -.6f), 1.1f, 1.06f, 7);
+                if (!bank)
+                {
+                    continue;
+                }
+
+                bool trail = MathF.Abs(z - 2 - 1.3f * MathF.Sin(x * .24f)) < 1.45f;
+                (trail ? path : moss).Oval(new(x, y - .35f, z), new(1.34f, .48f, 1.23f), 10, 5);
+                if (!trail && _random.Next(2) == 0)
+                {
+                    stone.Oval(new(x, y, z), new(Range(.35f, .9f), Range(.23f, .83f), .68f), 9, 6);
+                }
+            }
         }
+
         for (int i = -40; i <= 40; i++)
         {
             float x = i * .5f;
@@ -87,9 +100,16 @@ public sealed partial class StressScene
         var spray = Mesh(droplet);
         Particles(spray, foam, new(-21.51f, .6f, River(-20)), new(.1f, .56f, .14f), new VfxEmitterDescriptor
         {
-            Shape = VfxEmitterShape.Box, ShapeExtents = new(.1f, .21f, 1.84f), MaxParticles = 512,
-            MinLifetime = 1.5f, MaxLifetime = 1.5f, MinSpeed = 0, MaxSpeed = .23f,
-            Gravity = new(-.32f, -9, 0), MinSize = .33f, MaxSize = 1.27f
+            Shape = VfxEmitterShape.Box,
+            ShapeExtents = new(.1f, .21f, 1.84f),
+            MaxParticles = 512,
+            MinLifetime = 1.5f,
+            MaxLifetime = 1.5f,
+            MinSpeed = 0,
+            MaxSpeed = .23f,
+            Gravity = new(-.32f, -9, 0),
+            MinSize = .33f,
+            MaxSize = 1.27f
         });
         for (int i = 0; i < 320; i++)
         {
@@ -107,7 +127,11 @@ public sealed partial class StressScene
         for (int i = 0; i < 46; i++)
         {
             float x = Range(-19, 19), z = Range(-14, 13);
-            if (MathF.Abs(z - River(x)) < 2.6f || MathF.Abs(x) < 4 || MathF.Abs(z - 2) < 2) continue;
+            if (MathF.Abs(z - River(x)) < 2.6f || MathF.Abs(x) < 4 || MathF.Abs(z - 2) < 2)
+            {
+                continue;
+            }
+
             float h = Range(2.2f, 4.8f);
             var root = new Vector3(x, Height(x, z) - .43f, z);
             bark.Column(root, h, .24f, .064f);
@@ -117,11 +141,17 @@ public sealed partial class StressScene
                 var center = root + new Vector3(Range(-1.35f, 1.35f), h + Range(-.71f, .45f), Range(-1.3f, 1.3f));
                 leaves.Oval(center, new(.9f, .41f, .83f), 9, 5);
                 for (int k = 0; k < 36; k++)
+                {
                     leaves.Quad(center + new Vector3(Range(-.87f, .87f), Range(-.41f, .44f), Range(-.84f, .84f)),
                         new(.14f, Range(-.08f, .08f), 0), new(0, Range(0, .12f), -.13f));
+                }
             }
         }
-        for (int i = 0; i < 18; i++) stone.Box(new(0, Height(0, 3 - i * .51f) + .14f, 3 - i * .51f), new(2.8f, .39f, .6f));
+        for (int i = 0; i < 18; i++)
+        {
+            stone.Box(new(0, Height(0, 3 - i * .51f) + .14f, 3 - i * .51f), new(2.8f, .39f, .6f));
+        }
+
         var bronze = Static(Mat(new(.074f, .145f, .13f), .34f, .69f));
         stone.Column(new(0, 6.8f, -8), .7f, 3, 2.68f, 36);
         bronze.Oval(new(0, 8.01f, -8), new(2.4f, .71f, 1.28f), 48, 24);
@@ -134,7 +164,10 @@ public sealed partial class StressScene
             path.Column(new(9 + s * 1.92f, 1, -2), 5, .23f, .23f);
         }
         for (int i = 0; i < 6; i++)
+        {
             stone.Box(new(9, 6 + .18f * i, -2), new(6 - .7f * i, .21f, 3.3f - .33f * i));
+        }
+
         _updates.Add((t, _) => Camera(new(-28 + 6 * MathF.Sin(t * .42f), 12.5f, 30), new(-3, 2.3f, 0)));
     }
 
@@ -166,12 +199,23 @@ public sealed partial class StressScene
                 stone.Box(Face(j * .84f - 3.78f, 17.8f, 3.76f), new(.44f, .62f, .52f), yaw);
             }
             for (int j = 0; j < 3; j++)
-            for (int s = -1; s <= 1; s += 2)
-                shade.Box(Face(s * 1.76f, 6.24f + j * 4, 4.04f), new(.39f, 1.36f, .12f), yaw);
+            {
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    shade.Box(Face(s * 1.76f, 6.24f + j * 4, 4.04f), new(.39f, 1.36f, .12f), yaw);
+                }
+            }
+
             for (int j = 0; j < 25; j++)
-            for (int k = 0; k < 7; k++)
-                if (_random.Next(3) == 0)
-                    brick.Box(Face(k - 3 + (j % 2) * .42f, 4.9f + j * .5f, 4), new(.99f, .49f, .04f), yaw);
+            {
+                for (int k = 0; k < 7; k++)
+                {
+                    if (_random.Next(3) == 0)
+                    {
+                        brick.Box(Face(k - 3 + (j % 2) * .42f, 4.9f + j * .5f, 4), new(.99f, .49f, .04f), yaw);
+                    }
+                }
+            }
         }
         var trees = Static(Mat(new(.034f, .072f, .019f)));
         var stucco = Static(Mat(new(.8f, .68f, .5f)));
@@ -183,7 +227,10 @@ public sealed partial class StressScene
             stucco.Box(p + new Vector3(0, 1.6f, 0), new(3.55f, 4.6f, 3.3f));
             red.Column(p + new Vector3(0, 3.9f, 0), 1.5f, 2.72f, .09f, 8);
             for (int j = 0; j < 3; j++)
+            {
                 shade.Box(p + new Vector3(j - 1, 2.6f, 1.67f), new(.46f, .73f, .1f));
+            }
+
             trees.Column(p + new Vector3(2.58f, -.56f, 0), Range(5, 10), .79f, .042f);
         }
         for (int i = 0; i < 24; i++)

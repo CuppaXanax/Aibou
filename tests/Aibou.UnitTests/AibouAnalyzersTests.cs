@@ -406,7 +406,9 @@ public sealed class AibouAnalyzersTests
             source);
 
         foreach (string id in new[] { "AIBOU010", "AIBOU011", "AIBOU016" })
+        {
             Assert.Contains(diagnostics, d => d.Id == id);
+        }
     }
 
     [Fact]
@@ -441,7 +443,10 @@ public sealed class AibouAnalyzersTests
         var analyzer = new SemanticAuditAnalyzer();
         var diagnostics = await RunAnalyzerAsync(analyzer, "Aibou.Core", source);
         foreach (string id in new[] { "AIBOU009", "AIBOU012", "AIBOU014", "AIBOU015", "AIBOU017", "AIBOU018", "AIBOU019" })
+        {
             Assert.Single(diagnostics, d => d.Id == id);
+        }
+
         Assert.Empty(await RunAnalyzerAsync(analyzer, "Aibou.Core", source, "Engine.g.cs"));
     }
 
@@ -601,7 +606,11 @@ public sealed class AibouAnalyzersTests
         foreach (string relRoot in roots)
         {
             string dir = Path.Combine(root, relRoot);
-            if (!Directory.Exists(dir)) continue;
+            if (!Directory.Exists(dir))
+            {
+                continue;
+            }
+
             foreach (string file in Directory.EnumerateFiles(dir, "*.cs", SearchOption.AllDirectories))
             {
                 if (file.Contains("\\obj\\", StringComparison.OrdinalIgnoreCase)

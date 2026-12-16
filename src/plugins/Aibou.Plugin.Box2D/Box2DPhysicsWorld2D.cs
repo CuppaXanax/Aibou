@@ -127,14 +127,20 @@ public sealed class Box2DPhysicsWorld2D : IPhysicsWorld2D
     public void DestroyBody(PhysicsBodyHandle handle)
     {
         if (!TryResolveSlot(handle, out int slot))
+        {
             return;
+        }
 
         B2BodyId bodyId = _bodyIds[slot];
         _active[slot] = false;
         _userData[slot] = 0;
         _bodyIds[slot] = default;
         uint nextGen = _generations[slot] + 1;
-        if (nextGen == 0) nextGen = 1;
+        if (nextGen == 0)
+        {
+            nextGen = 1;
+        }
+
         _generations[slot] = nextGen;
         _freeSlots[_freeCount++] = slot;
         _bodyCount--;
@@ -178,9 +184,16 @@ public sealed class Box2DPhysicsWorld2D : IPhysicsWorld2D
 
         for (int i = 0; i < _active.Length; i++)
         {
-            if (!_active[i]) continue;
+            if (!_active[i])
+            {
+                continue;
+            }
+
             B2BodyId bodyId = _bodyIds[i];
-            if (!b2Body_IsValid(bodyId)) continue;
+            if (!b2Body_IsValid(bodyId))
+            {
+                continue;
+            }
 
             bool wasAwake = b2Body_IsAwake(bodyId);
             B2Vec2 pos = b2Body_GetPosition(bodyId);
@@ -197,7 +210,9 @@ public sealed class Box2DPhysicsWorld2D : IPhysicsWorld2D
     public void MoveKinematic(PhysicsBodyHandle handle, Vector2 targetPosition, float targetAngleRadians, float deltaTimeSeconds)
     {
         if (!TryResolveSlot(handle, out int slot) || deltaTimeSeconds <= 0f)
+        {
             return;
+        }
 
         var target = new B2Transform(new B2Vec2(targetPosition.X, targetPosition.Y), b2MakeRot(targetAngleRadians));
         b2Body_SetTargetTransform(_bodyIds[slot], in target, deltaTimeSeconds, wake: true);
@@ -281,7 +296,11 @@ public sealed class Box2DPhysicsWorld2D : IPhysicsWorld2D
     /// <summary>Advances the physics simulation by the supplied time step in seconds.</summary>
     public void Step(float deltaTimeSeconds)
     {
-        if (deltaTimeSeconds <= 0f) return;
+        if (deltaTimeSeconds <= 0f)
+        {
+            return;
+        }
+
         b2World_Step(_worldId, deltaTimeSeconds, subStepCount: 4);
 
         var sensorEvents = b2World_GetSensorEvents(_worldId);
@@ -344,11 +363,15 @@ public sealed class Box2DPhysicsWorld2D : IPhysicsWorld2D
     private static PhysicsBodyHandle ResolveHandleFromShape(B2ShapeId shapeId)
     {
         if (!b2Shape_IsValid(shapeId))
+        {
             return PhysicsBodyHandle.Invalid;
+        }
 
         B2BodyId bodyId = b2Shape_GetBody(shapeId);
         if (!b2Body_IsValid(bodyId))
+        {
             return PhysicsBodyHandle.Invalid;
+        }
 
         ulong raw = b2Body_GetUserData(bodyId).GetUnsigned(0UL);
         return raw != 0 ? new PhysicsBodyHandle(raw) : PhysicsBodyHandle.Invalid;
@@ -403,14 +426,21 @@ public sealed class Box2DPhysicsWorld2D : IPhysicsWorld2D
     private int ResolveSlotOrThrow(PhysicsBodyHandle handle)
     {
         if (!TryResolveSlot(handle, out int slot))
+        {
             throw new KeyNotFoundException($"Invalid or destroyed 2D physics body handle: {handle.Value}.");
+        }
+
         return slot;
     }
 
     /// <summary>Releases all resources used by this instance.</summary>
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
         Array.Clear(_active);
         _bodyCount = 0;

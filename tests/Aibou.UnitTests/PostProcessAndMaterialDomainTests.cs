@@ -129,7 +129,10 @@ public sealed class PostProcessAndMaterialDomainTests
         PostProcessVolumeBlender.Evaluate(Vector3.Zero, volumes, baseProfile, result);
         long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 1000; i++)
+        {
             PostProcessVolumeBlender.Evaluate(Vector3.Zero, volumes, baseProfile, result);
+        }
+
         Assert.Equal(0L, GC.GetAllocatedBytesForCurrentThread() - allocatedBefore);
     }
 }

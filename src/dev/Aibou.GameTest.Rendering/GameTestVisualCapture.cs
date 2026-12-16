@@ -26,16 +26,22 @@ public static class GameTestVisualCapture
         ArgumentNullException.ThrowIfNull(device);
         capture = null;
         if (!texture.IsValid)
+        {
             return false;
+        }
 
         // Probe texture dimensions using a scratch buffer sized for up to 4K RGBA8 if needed.
         byte[] buffer = new byte[3840 * 2160 * 4];
         if (!device.TryReadbackTexture2D(texture, buffer, out uint width, out uint height) || width == 0 || height == 0)
+        {
             return false;
+        }
 
         int required = checked((int)(width * height * 4u));
         if (buffer.Length < required)
+        {
             return false;
+        }
 
         capture = new GameTestFrameCapture(width, height, buffer.AsSpan(0, required));
         return true;
@@ -49,7 +55,9 @@ public static class GameTestVisualCapture
         ArgumentNullException.ThrowIfNull(device);
         ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
         if (!TryCaptureBackBuffer(device, out GameTestFrameCapture? capture) || capture is null)
+        {
             return false;
+        }
 
         capture.SavePng(outputPath, forceOpaqueAlpha);
         return true;

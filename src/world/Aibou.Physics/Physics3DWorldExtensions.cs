@@ -13,7 +13,9 @@ public static class Physics3DWorldExtensions
     internal static bool TryGetPhysics3D(EntityWorld world, out IPhysicsWorld3D? physics)
     {
         if (_worldPhysics.TryGetValue(world, out physics))
+        {
             return true;
+        }
 
         physics = world.Services?.GetService<IPhysicsWorld3D>();
         return physics is not null;
@@ -22,7 +24,9 @@ public static class Physics3DWorldExtensions
     internal static IPhysicsWorld3D GetRequiredPhysics3D(EntityWorld world)
     {
         if (TryGetPhysics3D(world, out var physics) && physics is not null)
+        {
             return physics;
+        }
 
         throw new InvalidOperationException("No IPhysicsWorld3D is bound to this World. Call world.UsePhysics3D(physics) or register IPhysicsWorld3D in services.");
     }

@@ -92,7 +92,9 @@ public sealed class ShaderGraphShowcaseScene : IShowcaseScene
     public void Update(ShowcaseContext ctx, float dt)
     {
         if (!ctx.Paused)
+        {
             _simTime += dt;
+        }
 
         UpdateOrbAndMoons(ctx);
     }
@@ -106,7 +108,10 @@ public sealed class ShaderGraphShowcaseScene : IShowcaseScene
     {
         var scene = ctx.Renderer.Scene;
         for (int i = 0; i < _staticInstances.Count; i++)
+        {
             scene.RemoveInstance(_staticInstances[i]);
+        }
+
         _staticInstances.Clear();
 
         for (int i = 0; i < _moonIds.Length; i++)
@@ -147,7 +152,10 @@ public sealed class ShaderGraphShowcaseScene : IShowcaseScene
 
     private void EnsureAssets(ShowcaseContext ctx)
     {
-        if (_assetsInitialized) return;
+        if (_assetsInitialized)
+        {
+            return;
+        }
 
         var renderer = ctx.Renderer;
         var content = ctx.Content;

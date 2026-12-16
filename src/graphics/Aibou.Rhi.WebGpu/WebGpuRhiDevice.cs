@@ -143,7 +143,10 @@ public sealed class WebGpuRhiDevice : IRhiDevice
         _bridge.CreateBuffer(id, in desc);
         _bufferSizes[id] = desc.SizeBytes;
         if ((desc.Usage & RhiBufferUsage.ShaderResource) != 0)
+        {
             _bufferBindless[id] = new BindlessDescriptorIndex(_nextBindlessSlot++);
+        }
+
         _budgets?.RecordAllocation(MemoryDomain.GpuResident, (long)desc.SizeBytes);
         return new RhiBufferHandle(id);
     }
@@ -165,7 +168,11 @@ public sealed class WebGpuRhiDevice : IRhiDevice
     public void UploadBufferData<T>(RhiBufferHandle handle, ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) where T : unmanaged
     {
         ReadOnlySpan<byte> bytes = MemoryMarshal.AsBytes(data);
-        if (bytes.IsEmpty) return;
+        if (bytes.IsEmpty)
+        {
+            return;
+        }
+
         _currentFrameUploadBytes += (ulong)bytes.Length;
 
         if (!_bufferSizes.TryGetValue(handle.Value, out ulong bufSize))
@@ -203,8 +210,15 @@ public sealed class WebGpuRhiDevice : IRhiDevice
         }
         else
         {
-            if (offset < staging.DirtyMin) staging.DirtyMin = offset;
-            if (end > staging.DirtyMax) staging.DirtyMax = end;
+            if (offset < staging.DirtyMin)
+            {
+                staging.DirtyMin = offset;
+            }
+
+            if (end > staging.DirtyMax)
+            {
+                staging.DirtyMax = end;
+            }
         }
     }
 
@@ -215,9 +229,15 @@ public sealed class WebGpuRhiDevice : IRhiDevice
         _bridge.CreateTexture(id, in desc);
         _textureDescs[id] = (desc.Width, desc.Height, desc.Format);
         if ((desc.Usage & RhiTextureUsage.ShaderResource) != 0)
+        {
             _textureBindless[id] = new BindlessDescriptorIndex(_nextBindlessSlot++);
+        }
+
         if ((desc.Usage & RhiTextureUsage.UnorderedAccess) != 0)
+        {
             _textureUavBindless[id] = new BindlessDescriptorIndex(_nextBindlessSlot++);
+        }
+
         return new RhiTextureHandle(id);
     }
 
@@ -395,7 +415,11 @@ public sealed class WebGpuRhiDevice : IRhiDevice
     /// <summary>Resizes the swap-chain buffers to the new pixel dimensions.</summary>
     public void ResizeSwapChain(uint width, uint height)
     {
-        if (width == 0 || height == 0) return;
+        if (width == 0 || height == 0)
+        {
+            return;
+        }
+
         _width = width;
         _height = height;
         _bridge.ConfigureSurface(_canvasId, width, height);
@@ -417,7 +441,11 @@ public sealed class WebGpuRhiDevice : IRhiDevice
     /// <summary>Releases all resources used by this instance.</summary>
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
         _bridge.Dispose();
     }

@@ -38,9 +38,13 @@ public static partial class Program
     public static void Initialize(int width, int height, byte[]? pak, byte[]? archive, bool capture)
     {
         if (capture)
+        {
             shaders = ShaderVariantArchive.Capture("wgsl", new PrecompiledWgslShaderCompiler());
+        }
         else if (RequiresArchive())
+        {
             shaders = ShaderVariantArchive.Open("wgsl", archive ?? throw new InvalidDataException("Missing shaders.bin"));
+        }
 
         var builder = AibouHostBuilder.Create()
             .UseWebGpuRhi(options =>
@@ -80,7 +84,9 @@ public static partial class Program
     public static void Frame(double seconds, double delta, bool pressed, int width, int height)
     {
         if (renderer.Options.Width != width || renderer.Options.Height != height)
+        {
             renderer.Resize((uint)width, (uint)height);
+        }
 
         Game.Draw(ui, (float)seconds, pressed, width, height);
         host.Tick(delta);

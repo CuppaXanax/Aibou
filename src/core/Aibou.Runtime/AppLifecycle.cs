@@ -15,7 +15,11 @@ public sealed class AppLifecycle : IAppLifecycle
     /// <summary>Transitions the resource to the requested state.</summary>
     public void TransitionTo(AppLifecycleState newState)
     {
-        if (_state == newState) return;
+        if (_state == newState)
+        {
+            return;
+        }
+
         var previous = _state;
         _state = newState;
         StateChanged?.Invoke(previous, newState);

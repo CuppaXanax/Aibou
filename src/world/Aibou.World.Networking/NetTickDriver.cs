@@ -1,7 +1,7 @@
 using Aibou.Core.Hosting;
 using Aibou.Core.Time;
-using Aibou.World;
 using Aibou.Networking;
+using Aibou.World;
 
 namespace Aibou.World.Networking;
 
@@ -109,7 +109,9 @@ public sealed class NetTickDriver : IEngineSubsystem
         EntityWorld world = services.GetRequiredService<EntityWorld>();
         SimulationClock clock = services.GetRequiredService<SimulationClock>();
         if (!clock.TryClaimFixedStepDriver(this))
+        {
             throw new InvalidOperationException("Another subsystem already owns fixed-step consumption for this clock.");
+        }
 
         clock.FixedDeltaTime = FixedDeltaTime;
         _world = world;
@@ -172,7 +174,9 @@ public sealed class NetTickDriver : IEngineSubsystem
         ArgumentNullException.ThrowIfNull(clock);
 
         if (!clock.TryClaimFixedStepDriver(this))
+        {
             throw new InvalidOperationException("Another subsystem already owns fixed-step consumption for this clock.");
+        }
 
         clock.FixedDeltaTime = FixedDeltaTime;
         _world = world;
@@ -192,7 +196,10 @@ public sealed class NetTickDriver : IEngineSubsystem
         while (_accumulator + 1e-9 >= stepSeconds && stepsExecuted < MaxCatchUpTicksPerFrame)
         {
             _accumulator -= stepSeconds;
-            if (_accumulator < 0.0) _accumulator = 0.0;
+            if (_accumulator < 0.0)
+            {
+                _accumulator = 0.0;
+            }
 
             Replication.ProcessTransportEvents(Transport, world);
             world.StepFixed(FixedDeltaTime);
@@ -221,7 +228,11 @@ public sealed class NetTickDriver : IEngineSubsystem
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
         Shutdown();
     }

@@ -21,11 +21,17 @@ internal static class SceneStressBenchmarkRunner
         int index = Array.IndexOf(args, window ? "--scene-window" : "--scene-suite") + 1;
         string? name = index < args.Length && !args[index].StartsWith("--", StringComparison.Ordinal) ? args[index] : null;
         if ((window && name is null) || (name is not null && !Scenes.Contains(name)))
+        {
             throw new ArgumentException($"Choose one scene: {string.Join(", ", Scenes)}");
+        }
 
         foreach (string scene in Scenes)
         {
-            if (name is not null && name != scene) continue;
+            if (name is not null && name != scene)
+            {
+                continue;
+            }
+
             RunScene(scene, window, args.Contains("--capture-rgba"), args.Contains("--passes"), name is not null || scene == Scenes[0]);
         }
     }
@@ -35,6 +41,7 @@ internal static class SceneStressBenchmarkRunner
         using var scenario = new StressSceneBenchmarkScenario(name);
         var builder = AibouHostBuilder.Create();
         if (window)
+        {
             builder.UseWindowsPlatform(o =>
             {
                 o.Title = $"Aibou | {name} | D3D12";
@@ -42,14 +49,23 @@ internal static class SceneStressBenchmarkRunner
                 o.Height = Height;
                 o.Resizable = false;
             });
-        builder.UseD3D12Rhi(o => { o.InitialWidth = Width; o.InitialHeight = Height; });
+        }
+
+        builder.UseD3D12Rhi(o =>
+        {
+            o.InitialWidth = Width;
+            o.InitialHeight = Height;
+        });
         scenario.ConfigureHost(builder, Width, Height);
         using var host = builder.Build();
         host.Start();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         var rhi = host.Services.GetRequiredService<IRhiDevice>();
         if (rhi.Capabilities.IsSoftwareAdapter)
+        {
             throw new InvalidOperationException("The scene suite requires a hardware D3D12 adapter.");
+        }
+
         if (!window && first)
         {
             Console.WriteLine($"Aibou scene stress | {rhi.Capabilities.AdapterName} | D3D12 {Width}x{Height}, uncapped offscreen");
@@ -72,9 +88,11 @@ internal static class SceneStressBenchmarkRunner
             scene.ValidateCharacterFraming();
             if (renderer.DrawsDroppedLastFrame != 0 || renderer.SkinnedDrawsDroppedLastFrame != 0 ||
                 renderer.DrawCallsLastFrame == 0 || renderer.UniqueSkinnedPalettesLastFrame != scene.CharacterCount)
+            {
                 throw new InvalidOperationException($"{name}: incomplete frame, {renderer.DrawsDroppedLastFrame} dropped draws, " +
                     $"{renderer.SkinnedDrawsDroppedLastFrame} dropped skinned draws, " +
                     $"{renderer.UniqueSkinnedPalettesLastFrame}/{scene.CharacterCount} character palettes.");
+            }
         }
 
         // A clip can hold the same pose for several samples. Check motion over
@@ -84,18 +102,27 @@ internal static class SceneStressBenchmarkRunner
         for (int i = 0; i < BenchmarkPassReport.WarmupFrames; i++)
         {
             Tick();
-            if (i == 0 || animated.Count == scene.CharacterCount) continue;
+            if (i == 0 || animated.Count == scene.CharacterCount)
+            {
+                continue;
+            }
+
             foreach (ref readonly var instance in renderer.Scene.GetInstancesSpan())
             {
                 var rig = instance.Deformation;
                 if (instance.Active && rig.IsValid && !animated.Contains(rig) &&
                     animation.TryGetDeformation(rig, out var pose) &&
                     !pose.CurrentBoneMatrices.SequenceEqual(pose.PreviousBoneMatrices))
+                {
                     animated.Add(rig);
+                }
             }
         }
         if (animated.Count != scene.CharacterCount)
+        {
             throw new InvalidOperationException($"{name}: only {animated.Count}/{scene.CharacterCount} poses changed during warmup.");
+        }
+
         rhi.WaitIdle();
         double[] gpu = new double[frames];
         double fence = 0;
@@ -107,7 +134,10 @@ internal static class SceneStressBenchmarkRunner
             Tick();
             draws += renderer.DrawCallsLastFrame;
             fence += rhi.LastFrameFenceWaitMs;
-            if (i >= rhi.FrameLatency) gpu[i - rhi.FrameLatency] = rhi.LastGpuFrameTimeMs;
+            if (i >= rhi.FrameLatency)
+            {
+                gpu[i - rhi.FrameLatency] = rhi.LastGpuFrameTimeMs;
+            }
         }
         double cpu = (Stopwatch.GetElapsedTime(start).TotalMilliseconds - fence) / frames;
         rhi.WaitIdle();
@@ -121,19 +151,30 @@ internal static class SceneStressBenchmarkRunner
         }
         rhi.WaitIdle();
         Array.Sort(gpu);
-        if (gpu[0] <= 0 || !double.IsFinite(gpu[^1])) throw new InvalidOperationException("GPU timestamps unavailable.");
+        if (gpu[0] <= 0 || !double.IsFinite(gpu[^1]))
+        {
+            throw new InvalidOperationException("GPU timestamps unavailable.");
+        }
+
         Console.WriteLine($"{name,-10} {fps,8:F1} {cpu,8:F3} {gpu.Average(),8:F3} {gpu[(int)Math.Ceiling(frames * .99) - 1],8:F3} " +
             $"{(double)draws / frames,7:F1} {allocation,11} {scene.Triangles,12:N0} {renderer.Scene.PointLightCount + renderer.Scene.SpotLightCount,7}");
         Console.WriteLine($"  {scene.ObjectCount:N0} objects, {scene.MaterialCount} materials, {scene.VrmModelCount} VRMs, " +
             $"{renderer.UniqueSkinnedPalettesLastFrame}/{scene.CharacterCount} palettes, " +
             $"{renderer.DrawsDroppedLastFrame}/{renderer.SkinnedDrawsDroppedLastFrame} dropped draws/skinned draws; " +
             $"last frame: {renderer.DrawCallsLastFrame} draws ({renderer.ShadowDrawsLastFrame} shadow).");
-        if (passes) BenchmarkPassReport.Print(renderer, rhi.LastFrameUploadBytes);
+        if (passes)
+        {
+            BenchmarkPassReport.Print(renderer, rhi.LastFrameUploadBytes);
+        }
+
         if (capture)
         {
             var pixels = new byte[Width * Height * 4];
             if (!rhi.TryReadbackTexture2D(rhi.GetBackBufferTexture(), pixels, out uint w, out uint h) || w != Width || h != Height)
+            {
                 throw new InvalidOperationException($"Failed to read {name} at {Width}x{Height}.");
+            }
+
             File.WriteAllBytes($"aibou-{name}.rgba", pixels);
         }
     }

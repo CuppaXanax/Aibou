@@ -68,10 +68,17 @@ public sealed class ContentShaderSourceProvider : IShaderSourceProvider
     /// <inheritdoc />
     public async ValueTask<string?> ReadSourceAsync(string logicalPath, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(logicalPath)) return null;
+        if (string.IsNullOrWhiteSpace(logicalPath))
+        {
+            return null;
+        }
+
         string normalized = EmbeddedShaderSourceProvider.NormalizePath(logicalPath);
         string uri = _rootPrefix + normalized;
-        if (!_provider.CanHandle(uri)) return null;
+        if (!_provider.CanHandle(uri))
+        {
+            return null;
+        }
 
         try
         {

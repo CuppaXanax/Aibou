@@ -69,7 +69,9 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
     public DeformationHandle CreateInstance(AssetHandle<AibouSkeleton> skeletonHandle, int morphTargetCount = 0, float baseBoundRadius = 1.0f)
     {
         if (!_content.TryGetSkeleton(skeletonHandle, out var skeleton) || skeleton is null)
+        {
             throw new InvalidOperationException($"Skeleton handle {skeletonHandle} not found.");
+        }
 
         for (int i = 1; i < _instances.Length; i++)
         {
@@ -88,7 +90,11 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
     /// <summary>Destroys instance.</summary>
     public void DestroyInstance(DeformationHandle handle)
     {
-        if (!handle.IsValid || handle.Value >= _instances.Length) return;
+        if (!handle.IsValid || handle.Value >= _instances.Length)
+        {
+            return;
+        }
+
         if (_instances[handle.Value].Active)
         {
             _instances[handle.Value].Active = false;
@@ -99,11 +105,22 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
     /// <summary>Starts the specified animation clip on the target entity.</summary>
     public void PlayClip(DeformationHandle handle, AssetHandle<AibouAnimationClip> clipHandle, bool loop = true, float blendDurationSeconds = 0.0f)
     {
-        if (!handle.IsValid || handle.Value >= _instances.Length) return;
-        var inst = _instances[handle.Value];
-        if (!inst.Active) return;
+        if (!handle.IsValid || handle.Value >= _instances.Length)
+        {
+            return;
+        }
 
-        if (!_content.TryGetAnimationClip(clipHandle, out var clip) || clip is null) return;
+        var inst = _instances[handle.Value];
+        if (!inst.Active)
+        {
+            return;
+        }
+
+        if (!_content.TryGetAnimationClip(clipHandle, out var clip) || clip is null)
+        {
+            return;
+        }
+
         bool previousClipHadJointChannels = inst.CurrentClip is not null &&
             inst.CurrentClip.JointChannels.Length > 0;
 
@@ -124,16 +141,27 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
         inst.CurrentTime = 0f;
         inst.Loop = loop;
         if (previousClipHadJointChannels || clip.JointChannels.Length > 0)
+        {
             inst.SkeletonDirty = true;
+        }
+
         inst.MorphDirty = true;
     }
 
     /// <summary>Sets the morph weight override.</summary>
     public void SetMorphWeightOverride(DeformationHandle handle, int morphIndex, float weight)
     {
-        if (!handle.IsValid || handle.Value >= _instances.Length) return;
+        if (!handle.IsValid || handle.Value >= _instances.Length)
+        {
+            return;
+        }
+
         var inst = _instances[handle.Value];
-        if (!inst.Active || morphIndex < 0 || morphIndex >= AnimationInstanceState.MaxMorphs) return;
+        if (!inst.Active || morphIndex < 0 || morphIndex >= AnimationInstanceState.MaxMorphs)
+        {
+            return;
+        }
+
         inst.MorphOverrides[morphIndex] = System.Math.Clamp(weight, 0f, 1f);
         inst.HasMorphOverride[morphIndex] = true;
         inst.MorphDirty = true;
@@ -142,9 +170,17 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
     /// <summary>Clears morph overrides.</summary>
     public void ClearMorphOverrides(DeformationHandle handle)
     {
-        if (!handle.IsValid || handle.Value >= _instances.Length) return;
+        if (!handle.IsValid || handle.Value >= _instances.Length)
+        {
+            return;
+        }
+
         var inst = _instances[handle.Value];
-        if (!inst.Active) return;
+        if (!inst.Active)
+        {
+            return;
+        }
+
         Array.Clear(inst.HasMorphOverride);
         inst.MorphDirty = true;
     }
@@ -152,9 +188,17 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
     /// <inheritdoc />
     public void SetJointLocalOverride(DeformationHandle handle, int jointIndex, Transform local)
     {
-        if (!handle.IsValid || handle.Value >= _instances.Length) return;
+        if (!handle.IsValid || handle.Value >= _instances.Length)
+        {
+            return;
+        }
+
         var inst = _instances[handle.Value];
-        if (!inst.Active || (uint)jointIndex >= (uint)inst.BoneCount) return;
+        if (!inst.Active || (uint)jointIndex >= (uint)inst.BoneCount)
+        {
+            return;
+        }
+
         inst.JointOverrides[jointIndex] = local;
         inst.HasJointOverride[jointIndex] = true;
         inst.SkeletonDirty = true;
@@ -163,7 +207,11 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
     /// <inheritdoc />
     public void ClearJointLocalOverrides(DeformationHandle handle)
     {
-        if (!handle.IsValid || handle.Value >= _instances.Length) return;
+        if (!handle.IsValid || handle.Value >= _instances.Length)
+        {
+            return;
+        }
+
         var inst = _instances[handle.Value];
         if (inst.Active)
         {
@@ -187,26 +235,37 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
         for (int i = 1; i < _instances.Length; i++)
         {
             var inst = _instances[i];
-            if (!inst.Active) continue;
+            if (!inst.Active)
+            {
+                continue;
+            }
 
             _activeEvalIndices[_activeEvalCount++] = i;
             if (inst.SkeletonDirty ||
                 (inst.CurrentClip is not null && inst.CurrentClip.JointChannels.Length > 0) ||
                 (inst.BlendFromClip is not null && inst.BlendFromClip.JointChannels.Length > 0))
+            {
                 skeletalCount++;
+            }
         }
 
         if (skeletalCount >= 32 && !OperatingSystem.IsBrowser() && _jobScheduler is not null)
+        {
             _jobScheduler.DispatchParallelFor(_activeEvalCount, batchSize: 1, _evaluateRange, adaptiveInlineThreshold: 1);
+        }
         else
+        {
             EvaluateActiveRange(0, _activeEvalCount, 0);
+        }
     }
 
     private void EvaluateActiveRange(int start, int end, int workerIndex)
     {
         _ = workerIndex;
         for (int item = start; item < end; item++)
+        {
             EvaluateInstance(_instances[_activeEvalIndices[item]], _tickDeltaTime);
+        }
     }
 
     private static void EvaluateInstance(AnimationInstanceState inst, float dt)
@@ -228,24 +287,34 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
         }
 
         if (inst.MorphCount > 0)
+        {
             Array.Copy(inst.CurrentMorphWeights, inst.PreviousMorphWeights, inst.MorphCount);
+        }
 
         if (evaluateSkeleton)
         {
             for (int b = 0; b < inst.BoneCount; b++)
+            {
                 inst.LocalTransforms[b] = inst.Skeleton.Joints[b].RestLocalTransform;
+            }
         }
 
         if (updateMorphs)
+        {
             Array.Clear(inst.CurrentMorphWeights, 0, inst.MorphCount);
+        }
 
         if (hasClip)
         {
             inst.CurrentTime += dt;
             if (inst.Loop && inst.CurrentClip!.DurationSeconds > 0f)
+            {
                 inst.CurrentTime %= inst.CurrentClip.DurationSeconds;
+            }
             else
+            {
                 inst.CurrentTime = System.Math.Min(inst.CurrentTime, inst.CurrentClip!.DurationSeconds);
+            }
 
             SampleClip(inst.CurrentClip!, inst.CurrentTime, inst.LocalTransforms,
                 updateMorphs ? inst.CurrentMorphWeights : Span<float>.Empty, inst.BoneCount, inst.MorphCount);
@@ -261,7 +330,9 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
                 else
                 {
                     for (int b = 0; b < inst.BoneCount; b++)
+                    {
                         inst.BlendLocalTransforms[b] = inst.Skeleton.Joints[b].RestLocalTransform;
+                    }
 
                     inst.BlendFromTime = (inst.BlendFromTime + dt) %
                         System.Math.Max(0.001f, inst.BlendFromClip.DurationSeconds);
@@ -284,7 +355,9 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
             for (int m = 0; m < inst.MorphCount; m++)
             {
                 if (inst.HasMorphOverride[m])
+                {
                     inst.CurrentMorphWeights[m] = inst.MorphOverrides[m];
+                }
             }
             inst.MorphDirty = false;
         }
@@ -292,8 +365,12 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
         if (evaluateSkeleton)
         {
             for (int b = 0; b < inst.BoneCount; b++)
+            {
                 if (inst.HasJointOverride[b])
+                {
                     inst.LocalTransforms[b] = inst.JointOverrides[b];
+                }
+            }
 
             EvaluateSkinning(inst, copyToPrevious: false);
             inst.SkeletonDirty = false;
@@ -314,17 +391,28 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
         for (int c = 0; c < clip.JointChannels.Length; c++)
         {
             var ch = clip.JointChannels[c];
-            if (ch.JointIndex < 0 || ch.JointIndex >= boneCount || ch.Times.Length == 0) continue;
+            if (ch.JointIndex < 0 || ch.JointIndex >= boneCount || ch.Times.Length == 0)
+            {
+                continue;
+            }
 
             FindKeyframes(ch.Times, time, out int k0, out int k1, out float t);
             ref Transform tr = ref targetLocal[ch.JointIndex];
 
             if (ch.Translations is not null && ch.Translations.Length > k1)
+            {
                 tr.Position = Vector3.Lerp(ch.Translations[k0], ch.Translations[k1], t);
+            }
+
             if (ch.Rotations is not null && ch.Rotations.Length > k1)
+            {
                 tr.Rotation = Quaternion.Slerp(ch.Rotations[k0], ch.Rotations[k1], t);
+            }
+
             if (ch.Scales is not null && ch.Scales.Length > k1)
+            {
                 tr.Scale = Vector3.Lerp(ch.Scales[k0], ch.Scales[k1], t);
+            }
         }
 
         if (!targetMorphs.IsEmpty)
@@ -332,7 +420,11 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
             for (int c = 0; c < clip.MorphChannels.Length; c++)
             {
                 var ch = clip.MorphChannels[c];
-                if (ch.MorphTargetIndex < 0 || ch.MorphTargetIndex >= morphCount || ch.Times.Length == 0) continue;
+                if (ch.MorphTargetIndex < 0 || ch.MorphTargetIndex >= morphCount || ch.Times.Length == 0)
+                {
+                    continue;
+                }
+
                 FindKeyframes(ch.Times, time, out int k0, out int k1, out float t);
                 targetMorphs[ch.MorphTargetIndex] = ch.Weights[k0] + (ch.Weights[k1] - ch.Weights[k0]) * t;
             }
@@ -360,9 +452,13 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
         {
             int mid = low + ((high - low) >> 1);
             if (time < times[mid])
+            {
                 high = mid;
+            }
             else
+            {
                 low = mid;
+            }
         }
         k0 = low;
         k1 = high;
@@ -376,7 +472,10 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
         {
             int primary = inst.Skeleton.Joints[i].PrimaryJointIndex;
             if (primary >= 0 && primary < inst.BoneCount)
+            {
                 inst.LocalTransforms[i] = inst.LocalTransforms[primary];
+            }
+
             Matrix4x4 local = inst.LocalTransforms[i].ToMatrix();
             int parent = inst.Skeleton.Joints[i].ParentIndex;
             Matrix4x4 world = (parent >= 0 && parent < i)

@@ -20,7 +20,9 @@ public sealed class BlendTree2D
     public BlendTree2D(ReadOnlySpan<BlendTree2DNode> nodes)
     {
         if (nodes.IsEmpty)
+        {
             throw new ArgumentException("BlendTree2D requires at least one node.", nameof(nodes));
+        }
 
         _nodes = nodes.ToArray();
     }
@@ -34,7 +36,9 @@ public sealed class BlendTree2D
     public void ComputeWeights(Vector2 parameter, Span<float> weights)
     {
         if (weights.Length < _nodes.Length)
+        {
             throw new ArgumentException("Destination weights span is smaller than NodeCount.", nameof(weights));
+        }
 
         if (_nodes.Length == 1)
         {
@@ -103,11 +107,15 @@ public sealed class BlendTree2D
             {
                 float w = scratchWeights[n];
                 if (w <= 1e-6f)
+                {
                     continue;
+                }
 
                 int clipIndex = _nodes[n].ClipIndex;
                 if ((uint)clipIndex >= (uint)poses.Length)
+                {
                     throw new ArgumentOutOfRangeException(nameof(poses), "BlendTree2D clip index exceeds the supplied pose span.");
+                }
 
                 SkeletonPose pose = poses[clipIndex];
                 accumPos += pose.LocalPositions[j] * w;

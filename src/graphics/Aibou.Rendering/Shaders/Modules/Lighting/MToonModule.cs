@@ -114,7 +114,9 @@ internal static partial class MToonModule
         if (drawConst.IlmTex != InvalidTextureIndex)
         {
             if ((drawConst.DrawFlags & IlmLayoutMask) == GuiltyGearLayout)
+            {
                 toonAlbedo *= ilm.w;
+            }
         }
         Float3 localAlbedo = drawConst.IlmTex != InvalidTextureIndex &&
             (drawConst.DrawFlags & IlmLayoutMask) == GuiltyGearLayout
@@ -123,9 +125,14 @@ internal static partial class MToonModule
 
         if (drawConst.RampTex == InvalidTextureIndex && drawConst.IlmTex == InvalidTextureIndex &&
             drawConst.SdfFaceTex == InvalidTextureIndex && (drawConst.DrawFlags & ToonLocalLightsFlag) == 0u)
+        {
             direct += EvaluateLocalLights(si.WorldPos, n, v, localAlbedo, 0.0f, 1.0f);
+        }
         else
+        {
             direct += EvaluateLocalLightsToon(si.WorldPos, n, localAlbedo, shift, toony);
+        }
+
         Float3 ambient = (drawConst.DrawFlags & FlatAmbientFlag) != 0u
             ? EvaluateFlatDiffuseIrradiance(si.WorldPos) / 3.14159265f
             : EvaluateDiffuseIrradiance(si.WorldPos, n) / 3.14159265f;
@@ -148,7 +155,9 @@ internal static partial class MToonModule
                 rim = Smoothstep(depthThreshold, depthThreshold * 2.0f, depthDifference);
             }
             else
+            {
                 rim = Smoothstep(0.45f, 0.52f, 1.0f - nDotV);
+            }
         }
         direct += s.RimColor * rim * (radiance * litFactor / 3.14159265f + ambient);
         if (drawConst.IlmTex != InvalidTextureIndex)

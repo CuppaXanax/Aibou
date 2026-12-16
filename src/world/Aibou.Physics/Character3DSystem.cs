@@ -25,7 +25,10 @@ public sealed class Character3DSystem(IPhysicsWorld3D physics) : IWorldSystem
         for (int i = 0; i < controllers.Length; i++)
         {
             ref var c = ref controllers[i];
-            if (!c.Character.IsValid) continue;
+            if (!c.Character.IsValid)
+            {
+                continue;
+            }
 
             if (c.HasPreviousPose == 0)
             {

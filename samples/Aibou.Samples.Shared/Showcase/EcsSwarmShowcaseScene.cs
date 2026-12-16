@@ -64,7 +64,11 @@ public sealed class EcsSwarmShowcaseScene : IShowcaseScene
 
     public void Update(ShowcaseContext ctx, float dt)
     {
-        if (_swarm is null) return;
+        if (_swarm is null)
+        {
+            return;
+        }
+
         _swarm.Paused = ctx.Paused;
         _swarm.Execute(ctx.World, dt);
         SyncSwarmTransforms(ctx);
@@ -73,20 +77,29 @@ public sealed class EcsSwarmShowcaseScene : IShowcaseScene
     public void TriggerPrimaryAction(ShowcaseContext ctx)
     {
         if (_swarm is not null)
+        {
             _swarm.Pattern = (_swarm.Pattern + 1) % 3;
+        }
     }
 
     public void Exit(ShowcaseContext ctx)
     {
         var scene = ctx.Renderer.Scene;
         for (int i = 0; i < _instanceIds.Length; i++)
+        {
             scene.RemoveInstance(_instanceIds[i]);
+        }
+
         _instanceIds = [];
     }
 
     private void SyncSwarmTransforms(ShowcaseContext ctx)
     {
-        if (_swarm is null) return;
+        if (_swarm is null)
+        {
+            return;
+        }
+
         var transforms = ctx.World.Transforms;
         transforms.PropagateWorldMatrices();
         var entities = _swarm.Entities;
@@ -101,7 +114,11 @@ public sealed class EcsSwarmShowcaseScene : IShowcaseScene
 
     private void EnsureAssets(ContentManager content)
     {
-        if (_assetsInitialized) return;
+        if (_assetsInitialized)
+        {
+            return;
+        }
+
         _assetsInitialized = true;
 
         _cubeMesh = content.RegisterMesh(ShowcaseMeshFactory.CreateBoxMesh("Showcase_SwarmCube", 1.2f, 1.2f, 1.2f));

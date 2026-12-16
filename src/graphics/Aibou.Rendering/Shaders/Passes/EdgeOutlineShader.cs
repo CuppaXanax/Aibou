@@ -64,7 +64,10 @@ internal static partial class EdgeOutlineShader
     {
         Float4 center = ReadNormalDepth(input.Uv);
         if (Dot(center.xyz, center.xyz) > 2.25f)
+        {
             return new Float4(constants.InkAndStrength.xyz, 0.0f);
+        }
+
         Float3 normalX = new Float3(0.0f);
         Float3 normalY = new Float3(0.0f);
         float depthX = 0.0f;
@@ -77,9 +80,15 @@ internal static partial class EdgeOutlineShader
                 Float2 uv = input.Uv + new Float2((float)x * constants.Parameters.z, (float)y * constants.Parameters.w);
                 Float4 sample = ReadNormalDepth(uv);
                 if (Dot(sample.xyz, sample.xyz) > 2.25f)
+                {
                     sample = center;
+                }
+
                 if (sample.w > 0.0001f)
+                {
                     nearestDepth = Min(nearestDepth, sample.w);
+                }
+
                 float wx = (float)x * (y == 0 ? 2.0f : 1.0f);
                 float wy = (float)y * (x == 0 ? 2.0f : 1.0f);
                 normalX += sample.xyz * wx;

@@ -47,7 +47,9 @@ public sealed class FloatCurve
         _count = keys.Length;
         _keys = _count > 0 ? keys.ToArray() : [];
         if (_count > 1)
+        {
             CurveMath.SortByTime(_keys, _count);
+        }
     }
 
     /// <summary>Adds a keyframe while keeping the curve sorted by time.</summary>
@@ -70,19 +72,27 @@ public sealed class FloatCurve
     public float Evaluate(float time)
     {
         if (_count == 0)
+        {
             return 0f;
+        }
 
         if (_count == 1)
+        {
             return _keys[0].Value;
+        }
 
         float startTime = _keys[0].Time;
         float endTime = _keys[_count - 1].Time;
 
         if (time <= startTime && PreWrap == CurveWrapMode.Clamp)
+        {
             return _keys[0].Value;
+        }
 
         if (time >= endTime && PostWrap == CurveWrapMode.Clamp)
+        {
             return _keys[_count - 1].Value;
+        }
 
         float wrapped = CurveMath.WrapTime(time, startTime, endTime, PreWrap, PostWrap);
         int idx = CurveMath.FindSegmentIndex(_keys, _count, wrapped);
@@ -91,7 +101,9 @@ public sealed class FloatCurve
 
         float dt = k1.Time - k0.Time;
         if (dt <= 1e-6f || k0.Interpolation == CurveInterpolationMode.Step)
+        {
             return k0.Value;
+        }
 
         float u = Math.Clamp((wrapped - k0.Time) / dt, 0f, 1f);
         return k0.Interpolation == CurveInterpolationMode.CubicHermite

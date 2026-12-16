@@ -35,7 +35,9 @@ public sealed class FullBodyIKNode : IRigNode
     public FullBodyIKNode(string name, ReadOnlySpan<FullBodyIKEffector> effectors, int boneCount = 0)
     {
         if (string.IsNullOrWhiteSpace(name))
+        {
             throw new ArgumentException("Node name must not be empty.", nameof(name));
+        }
 
         Name = name;
         _effectors = effectors.ToArray();
@@ -78,7 +80,9 @@ public sealed class FullBodyIKNode : IRigNode
     public void SetBoneStiffness(int boneIndex, float stiffness)
     {
         if (boneIndex < 0)
+        {
             return;
+        }
 
         if (boneIndex >= _allocatedBoneCount)
         {
@@ -95,7 +99,9 @@ public sealed class FullBodyIKNode : IRigNode
         int boneCount = hierarchy.BoneCount;
         float weight = System.Math.Clamp(Weight, 0f, 1f);
         if (boneCount == 0 || _effectors.Length == 0 || weight <= 0f || !float.IsFinite(weight))
+        {
             return;
+        }
 
         EnsureCapacity(boneCount);
 
@@ -136,11 +142,15 @@ public sealed class FullBodyIKNode : IRigNode
         {
             FullBodyIKEffector eff = _effectors[e];
             if ((uint)eff.BoneIndex >= (uint)boneCount)
+            {
                 continue;
+            }
 
             float posW = System.Math.Clamp(eff.PositionWeight, 0f, 1f);
             if (posW <= 0f)
+            {
                 continue;
+            }
 
             _hasEffector[eff.BoneIndex] = true;
             _effectorTargets[eff.BoneIndex] = hierarchy.GetGlobalTransform(eff.TargetControl).Position;
@@ -183,11 +193,15 @@ public sealed class FullBodyIKNode : IRigNode
 
                 int p = _parentIndices[i];
                 if ((uint)p >= (uint)boneCount)
+                {
                     continue;
+                }
 
                 float len = _boneLengths[i];
                 if (len <= MinBoneLength)
+                {
                     continue;
+                }
 
                 Vector3 desiredParent;
                 if (_childCount[p] > 1)
@@ -220,7 +234,9 @@ public sealed class FullBodyIKNode : IRigNode
             {
                 int p = _parentIndices[i];
                 if ((uint)p >= (uint)boneCount)
+                {
                     continue;
+                }
 
                 float len = _boneLengths[i];
                 if (len <= MinBoneLength)
@@ -264,12 +280,16 @@ public sealed class FullBodyIKNode : IRigNode
                 {
                     float errSq = Vector3.DistanceSquared(_positions[b], _effectorTargets[b]);
                     if (errSq > maxErrSq)
+                    {
                         maxErrSq = errSq;
+                    }
                 }
             }
 
             if (maxErrSq <= tolSq)
+            {
                 break;
+            }
         }
 
         // Convert solved joint positions back into hierarchy transforms (root -> leaves).
@@ -283,11 +303,15 @@ public sealed class FullBodyIKNode : IRigNode
         for (int i = 0; i < boneCount; i++)
         {
             if (_childCount[i] != 1)
+            {
                 continue;
+            }
 
             int child = _primaryChild[i];
             if ((uint)child >= (uint)boneCount)
+            {
                 continue;
+            }
 
             Transform parentGlobal = hierarchy.GetBoneGlobalTransform(i);
             Vector3 currentChildPos = hierarchy.GetBoneGlobalTransform(child).Position;
@@ -316,7 +340,9 @@ public sealed class FullBodyIKNode : IRigNode
             FullBodyIKEffector eff = _effectors[e];
             float rotW = System.Math.Clamp(eff.RotationWeight, 0f, 1f) * weight;
             if ((uint)eff.BoneIndex >= (uint)boneCount || rotW <= 0f)
+            {
                 continue;
+            }
 
             Transform boneGlobal = hierarchy.GetBoneGlobalTransform(eff.BoneIndex);
             Transform targetGlobal = hierarchy.GetGlobalTransform(eff.TargetControl);
@@ -329,7 +355,9 @@ public sealed class FullBodyIKNode : IRigNode
     private void EnsureCapacity(int boneCount)
     {
         if (boneCount <= _allocatedBoneCount)
+        {
             return;
+        }
 
         float[] oldStiffness = _stiffness;
         _stiffness = new float[boneCount];

@@ -19,7 +19,9 @@ sealed class Audio
         var cues = Enum.GetValues<Sound>();
         var waves = cues.AsParallel().AsOrdered().Select(Synthesize).ToArray();
         for (int i = 0; i < cues.Length; i++)
+        {
             bank[cues[i]] = device.LoadSound(waves[i]);
+        }
     }
 
     public void Play(Sound cue)
@@ -42,8 +44,15 @@ sealed class Audio
         Toggle(Sound.Jet, !game.Menu && game.Thrust && game.Mounts.Any(m => !m.Balloon));
         void Toggle(Sound sound, bool enabled)
         {
-            if (!enabled && loops.Remove(sound, out var voice)) device.Stop(voice);
-            if (enabled && !loops.ContainsKey(sound)) loops[sound] = device.Play(bank[sound], new(1, 1, true));
+            if (!enabled && loops.Remove(sound, out var voice))
+            {
+                device.Stop(voice);
+            }
+
+            if (enabled && !loops.ContainsKey(sound))
+            {
+                loops[sound] = device.Play(bank[sound], new(1, 1, true));
+            }
         }
     }
 
@@ -243,9 +252,17 @@ sealed class Audio
         var roar = Seamless(n, () => roarBand.Run(noise.Pink()));
         var air = Seamless(n, () => airLow.Run(noise.Pink()));
         var tone = new float[n];
-        for (int i = 0; i < n; i++) tone[i] = .7f * Osc(55, i) + .3f * Osc(110, i);
+        for (int i = 0; i < n; i++)
+        {
+            tone[i] = .7f * Osc(55, i) + .3f * Osc(110, i);
+        }
+
         var jet = Mix((1, rumble), (.35f, roar), (.1f, air), (.25f, tone));
-        for (int i = 0; i < n; i++) jet[i] *= 1 + .05f * Osc(7, i) + .03f * Osc(11, i);
+        for (int i = 0; i < n; i++)
+        {
+            jet[i] *= 1 + .05f * Osc(7, i) + .03f * Osc(11, i);
+        }
+
         return jet;
     }
 
@@ -278,11 +295,17 @@ sealed class Audio
                 float freq = Hz(key);
                 note = new float[count];
                 for (int j = 0; j < count; j++)
+                {
                     note[j] = voice(j / (float)Rate, freq, layer) * Min(1, (count - j) / (float)release);
+                }
+
                 rendered[(voice, key, length, layer)] = note;
             }
             int first = (int)(start * Rate);
-            for (int j = 0; j < note.Length; j++) loop[(first + j) % loop.Length] += gain * note[j];
+            for (int j = 0; j < note.Length; j++)
+            {
+                loop[(first + j) % loop.Length] += gain * note[j];
+            }
         }
         for (int bar = 0; bar < 8; bar++)
         {
@@ -297,10 +320,18 @@ sealed class Audio
             Note(bass, start, 1.5f, roots[chord], .9f, 1, Bass);
             Note(bass, start + 2 * beat, 1.3f, roots[chord] + 7, .6f, 1, Bass);
             for (int s = 0; s < 8; s++)
+            {
                 if (melody[bar * 8 + s] is var key and > 0)
+                {
                     Note(mallets, start + s * beat / 2 + Humanize(), 1.4f, key, s % 2 == 0 ? .8f : .6f, .9f + .1f * human.NextSingle(), Marimba);
+                }
+            }
         }
-        for (int i = 0; i < n; i++) rhodes[i] *= 1 + .1f * Osc(4.5, i);
+        for (int i = 0; i < n; i++)
+        {
+            rhodes[i] *= 1 + .1f * Osc(4.5, i);
+        }
+
         var rhodesLow = new Filter(Pass.Low, 2600);
         var malletLow = new Filter(Pass.Low, 5000);
         var bassLow = new Filter(Pass.Low, 400);
@@ -339,7 +370,11 @@ sealed class Audio
     static float[] Render(float seconds, Func<float, float> wave)
     {
         var pcm = new float[(int)(seconds * Rate)];
-        for (int i = 0; i < pcm.Length; i++) pcm[i] = wave(i / (float)Rate);
+        for (int i = 0; i < pcm.Length; i++)
+        {
+            pcm[i] = wave(i / (float)Rate);
+        }
+
         return pcm;
     }
 
@@ -349,8 +384,15 @@ sealed class Audio
         foreach (var (gain, layer) in parts)
         {
             float peak = PeakOf(layer);
-            if (peak <= 0) continue;
-            for (int i = 0; i < layer.Length; i++) mix[i] += gain * layer[i] / peak;
+            if (peak <= 0)
+            {
+                continue;
+            }
+
+            for (int i = 0; i < layer.Length; i++)
+            {
+                mix[i] += gain * layer[i] / peak;
+            }
         }
         return mix;
     }
@@ -359,9 +401,17 @@ sealed class Audio
     static float[] Seamless(int length, Func<float> source)
     {
         int fade = Rate / 5, warmup = Rate / 4;
-        for (int i = 0; i < warmup; i++) source();
+        for (int i = 0; i < warmup; i++)
+        {
+            source();
+        }
+
         var raw = new float[length + fade];
-        for (int i = 0; i < raw.Length; i++) raw[i] = source();
+        for (int i = 0; i < raw.Length; i++)
+        {
+            raw[i] = source();
+        }
+
         var loop = raw[..length];
         for (int i = 0; i < fade; i++)
         {
@@ -374,8 +424,15 @@ sealed class Audio
     // Runs a stateful process over the loop twice so its state at the seam matches the wrapped signal.
     static void Circular(float[] loop, Func<float, float> process)
     {
-        foreach (float x in loop) process(x);
-        for (int i = 0; i < loop.Length; i++) loop[i] = process(loop[i]);
+        foreach (float x in loop)
+        {
+            process(x);
+        }
+
+        for (int i = 0; i < loop.Length; i++)
+        {
+            loop[i] = process(loop[i]);
+        }
     }
 
     static void Finish(float[] pcm, float peakDb, bool loop)
@@ -391,22 +448,49 @@ sealed class Audio
             }
         }
         float peak = PeakOf(pcm), drive = 1.3f, gain = Pow(10, peakDb / 20) / Tanh(drive);
-        if (peak <= 0) return;
-        for (int i = 0; i < pcm.Length; i++) pcm[i] = gain * Tanh(drive * pcm[i] / peak);
-        if (loop) return;
+        if (peak <= 0)
+        {
+            return;
+        }
+
+        for (int i = 0; i < pcm.Length; i++)
+        {
+            pcm[i] = gain * Tanh(drive * pcm[i] / peak);
+        }
+
+        if (loop)
+        {
+            return;
+        }
+
         int fadeIn = Math.Min(pcm.Length, (int)(.004f * Rate)), fadeOut = Math.Min(pcm.Length, (int)(.012f * Rate));
-        for (int i = 0; i < fadeIn; i++) pcm[i] *= .5f - .5f * Cos(PI * i / fadeIn);
-        for (int i = 0; i < fadeOut; i++) pcm[^(i + 1)] *= .5f - .5f * Cos(PI * i / fadeOut);
+        for (int i = 0; i < fadeIn; i++)
+        {
+            pcm[i] *= .5f - .5f * Cos(PI * i / fadeIn);
+        }
+
+        for (int i = 0; i < fadeOut; i++)
+        {
+            pcm[^(i + 1)] *= .5f - .5f * Cos(PI * i / fadeOut);
+        }
     }
 
     static byte[] Encode(float[] pcm)
     {
         using var bytes = new MemoryStream(44 + pcm.Length * 2);
         using var wav = new BinaryWriter(bytes);
-        wav.Write("RIFF"u8); wav.Write(36 + pcm.Length * 2); wav.Write("WAVEfmt "u8);
-        wav.Write(16); wav.Write((short)1); wav.Write((short)1); wav.Write(Rate);
-        wav.Write(Rate * 2); wav.Write((short)2); wav.Write((short)16);
-        wav.Write("data"u8); wav.Write(pcm.Length * 2);
+        wav.Write("RIFF"u8);
+        wav.Write(36 + pcm.Length * 2);
+        wav.Write("WAVEfmt "u8);
+        wav.Write(16);
+        wav.Write((short)1);
+        wav.Write((short)1);
+        wav.Write(Rate);
+        wav.Write(Rate * 2);
+        wav.Write((short)2);
+        wav.Write((short)16);
+        wav.Write("data"u8);
+        wav.Write(pcm.Length * 2);
         Random dither = new(107);
         foreach (float sample in pcm)
         {
@@ -419,7 +503,11 @@ sealed class Audio
     static float PeakOf(float[] pcm)
     {
         float peak = 0;
-        foreach (float x in pcm) peak = Max(peak, Abs(x));
+        foreach (float x in pcm)
+        {
+            peak = Max(peak, Abs(x));
+        }
+
         return peak;
     }
 
@@ -449,7 +537,11 @@ sealed class Audio
 
         public float Run(float x, float cutoff, float resonance)
         {
-            if (cutoff != tunedFreq || resonance != tunedQ) Tune(cutoff, resonance);
+            if (cutoff != tunedFreq || resonance != tunedQ)
+            {
+                Tune(cutoff, resonance);
+            }
+
             float y = b0 * x + z1;
             z1 = b1 * x - a1 * y + z2;
             z2 = b2 * x - a2 * y;
@@ -468,8 +560,11 @@ sealed class Audio
                 Pass.High => ((1 + cos) / 2, -(1 + cos), (1 + cos) / 2),
                 _ => (alpha, 0d, -alpha)
             };
-            b0 = (float)(n0 / a0); b1 = (float)(n1 / a0); b2 = (float)(n2 / a0);
-            a1 = (float)(-2 * cos / a0); a2 = (float)((1 - alpha) / a0);
+            b0 = (float)(n0 / a0);
+            b1 = (float)(n1 / a0);
+            b2 = (float)(n2 / a0);
+            a1 = (float)(-2 * cos / a0);
+            a2 = (float)((1 - alpha) / a0);
         }
     }
 

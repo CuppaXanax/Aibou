@@ -1,5 +1,5 @@
-using Aibou.Content;
 using Aibou.Abstractions;
+using Aibou.Content;
 using Aibou.Core;
 using Aibou.Rendering.Skinning;
 using Aibou.Rhi;
@@ -63,19 +63,31 @@ internal sealed class RendererResourceSet : IDisposable
         Justification = "A renderer owns independent GPU resources; dispose every resource even if one backend teardown fails.")]
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
         Exception? firstFailure = null;
         Dispose(SkinCache);
         Dispose(Draws);
         Dispose(Bones);
         Dispose(Uploader);
-        if (firstFailure is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(firstFailure).Throw();
+        if (firstFailure is not null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(firstFailure).Throw();
+        }
 
         void Dispose(IDisposable? resource)
         {
-            if (resource is null) return;
-            try { resource.Dispose(); }
+            if (resource is null)
+            {
+                return;
+            }
+
+            try
+            { resource.Dispose(); }
             catch (Exception ex) { firstFailure ??= ex; }
         }
     }

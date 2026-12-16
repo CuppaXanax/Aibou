@@ -94,7 +94,11 @@ public sealed unsafe partial class D3D12RhiDevice
                     {
                         ulong start = ts[2 + i * 2];
                         ulong end = ts[3 + i * 2];
-                        if (end < start || start < ts[0]) continue;
+                        if (end < start || start < ts[0])
+                        {
+                            continue;
+                        }
+
                         _lastGpuPassTimings[_lastGpuPassCount++] = new GpuPassTiming(
                             _scopeNames[_frameSlot * MaxProfileScopes + i]!,
                             (start - ts[0]) * 1000.0 / _gpuTimestampFrequency,
@@ -136,7 +140,9 @@ public sealed unsafe partial class D3D12RhiDevice
     internal void BeginProfileScope(D3D12CommandList commandList, string name)
     {
         if (commandList.QueueType != RhiQueueType.Graphics || _timestampQueryHeap == null)
+        {
             return;
+        }
 
         if (_ignoredScopeDepth > 0 || _scopeDepth >= MaxProfileScopes || _scopeCounts[_frameSlot] >= MaxProfileScopes)
         {
@@ -154,7 +160,11 @@ public sealed unsafe partial class D3D12RhiDevice
     {
         if (commandList.QueueType != RhiQueueType.Graphics || _timestampQueryHeap == null || _scopeDepth == 0)
         {
-            if (_ignoredScopeDepth > 0) _ignoredScopeDepth--;
+            if (_ignoredScopeDepth > 0)
+            {
+                _ignoredScopeDepth--;
+            }
+
             return;
         }
 
@@ -235,7 +245,10 @@ public sealed unsafe partial class D3D12RhiDevice
         uint rowBytes = width * bytesPerPixel;
         uint rowPitch = (rowBytes + 255u) & ~255u;
         ulong totalSize = (ulong)rowPitch * height;
-        if ((uint)destinationRgba.Length < rowBytes * height) return false;
+        if ((uint)destinationRgba.Length < rowBytes * height)
+        {
+            return false;
+        }
 
         WaitIdle();
         ID3D12Resource* readback = CreateRawBufferResource(totalSize, D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_FLAG_NONE);

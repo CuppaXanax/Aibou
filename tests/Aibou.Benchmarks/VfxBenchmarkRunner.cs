@@ -125,7 +125,9 @@ public static class VfxBenchmarkRunner
         }
         finally
         {
-            try { device.WaitIdle(); } catch { }
+            try
+            { device.WaitIdle(); }
+            catch { }
             device.DestroyBuffer(gpuParticles);
             device.DestroyPipeline(pipeline);
         }
@@ -174,7 +176,10 @@ public static class VfxBenchmarkRunner
 
         // Warmup
         for (int w = 0; w < 10; w++)
+        {
             ExecuteOneFrame();
+        }
+
         device.WaitIdle();
 
         double totalGpuMs = 0.0;
@@ -248,7 +253,9 @@ public static class VfxBenchmarkRunner
         // Pre-fill to steady-state active population.
         emitter.Emit(targetParticles);
         for (int w = 0; w < 20; w++)
+        {
             emitter.Step(1f / 60f);
+        }
 
         long allocBefore = GC.GetAllocatedBytesForCurrentThread();
         long t0 = Stopwatch.GetTimestamp();
@@ -298,7 +305,9 @@ public static class VfxBenchmarkRunner
         for (int w = 0; w < 20; w++)
         {
             for (int i = 0; i < trailCount; i++)
+            {
                 trails[i].BuildMesh(camPos, verts, indices, out _, out _);
+            }
         }
 
         long allocBefore = GC.GetAllocatedBytesForCurrentThread();

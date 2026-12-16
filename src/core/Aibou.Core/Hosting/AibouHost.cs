@@ -50,18 +50,29 @@ internal sealed class AibouHost : IAibouHost
     public void Start()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_stopped) throw new InvalidOperationException("A stopped host cannot be restarted. Build a new host.");
-        if (_started) return;
+        if (_stopped)
+        {
+            throw new InvalidOperationException("A stopped host cannot be restarted. Build a new host.");
+        }
+
+        if (_started)
+        {
+            return;
+        }
+
         int initialized = 0;
         try
         {
             for (; initialized < _subsystems.Length; initialized++)
+            {
                 _subsystems[initialized].Initialize(Services);
+            }
         }
         catch (Exception startError)
         {
             _stopped = true;
-            try { Shutdown(initialized); }
+            try
+            { Shutdown(initialized); }
             catch (Exception cleanupError) { throw new AggregateException(startError, cleanupError); }
             throw;
         }
@@ -71,7 +82,10 @@ internal sealed class AibouHost : IAibouHost
     [Diagnostics.HotPath, Diagnostics.FrameThreadOnly]
     public void Tick(double deltaTimeSeconds)
     {
-        if (!_started) Start();
+        if (!_started)
+        {
+            Start();
+        }
 
         _frameArena.Reset();
         _frameContext.FrameIndex++;
@@ -90,7 +104,11 @@ internal sealed class AibouHost : IAibouHost
 
     public void RunFrames(int frameCount, double fixedDeltaTimeSeconds = 1.0 / 60.0)
     {
-        if (!_started) Start();
+        if (!_started)
+        {
+            Start();
+        }
+
         for (int i = 0; i < frameCount && !_frameContext.ShouldExit; i++)
         {
             Tick(fixedDeltaTimeSeconds);
@@ -99,7 +117,11 @@ internal sealed class AibouHost : IAibouHost
 
     public void Stop()
     {
-        if (!_started) return;
+        if (!_started)
+        {
+            return;
+        }
+
         _started = false;
         _stopped = true;
         Shutdown(_subsystems.Length);
@@ -111,10 +133,14 @@ internal sealed class AibouHost : IAibouHost
         List<Exception>? failures = null;
         for (int i = initialized - 1; i >= 0; i--)
         {
-            try { _subsystems[i].Shutdown(); }
+            try
+            { _subsystems[i].Shutdown(); }
             catch (Exception ex) { (failures ??= []).Add(ex); }
         }
-        if (failures is not null) throw new AggregateException(failures);
+        if (failures is not null)
+        {
+            throw new AggregateException(failures);
+        }
     }
 
     [Diagnostics.AllocationFree]
@@ -128,24 +154,36 @@ internal sealed class AibouHost : IAibouHost
 
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
-        try { Stop(); }
+        try
+        { Stop(); }
         finally
         {
-            try { _serviceProvider.Dispose(); }
+            try
+            { _serviceProvider.Dispose(); }
             finally { _frameArena.Dispose(); }
         }
     }
 
     public async ValueTask DisposeAsync()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
-        try { Stop(); }
+        try
+        { Stop(); }
         finally
         {
-            try { await _serviceProvider.DisposeAsync().ConfigureAwait(false); }
+            try
+            { await _serviceProvider.DisposeAsync().ConfigureAwait(false); }
             finally { _frameArena.Dispose(); }
         }
     }

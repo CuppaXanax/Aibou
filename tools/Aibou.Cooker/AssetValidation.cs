@@ -46,12 +46,20 @@ internal static class AssetValidation
         static void ValidateOggHeader(ReadOnlySpan<byte> data)
         {
             if (data.Length < 28 || !data.StartsWith("OggS"u8) || data[4] != 0 || data[26] == 0 || data.Length < 27 + data[26])
+            {
                 throw new InvalidDataException("Invalid Ogg header page.");
+            }
+
             int pageLength = 27 + data[26];
             foreach (byte length in data.Slice(27, data[26]))
+            {
                 pageLength += length;
+            }
+
             if (pageLength > data.Length)
+            {
                 throw new InvalidDataException("Truncated Ogg header page.");
+            }
         }
     }
 }

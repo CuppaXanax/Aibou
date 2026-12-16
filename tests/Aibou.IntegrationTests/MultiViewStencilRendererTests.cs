@@ -38,7 +38,7 @@ public sealed class MultiViewStencilRendererTests
     private sealed class DualPoseDeformationProvider : IDeformationProvider
     {
         private readonly Matrix4x4[] _poseA = [Matrix4x4.CreateTranslation(-1.4f, 0f, 0f)];
-        private readonly Matrix4x4[] _poseB = [Matrix4x4.CreateTranslation( 1.4f, 0f, 0f)];
+        private readonly Matrix4x4[] _poseB = [Matrix4x4.CreateTranslation(1.4f, 0f, 0f)];
 
         public bool TryGetDeformation(DeformationHandle handle, out DeformationFrameData data)
         {
@@ -209,9 +209,19 @@ public sealed class MultiViewStencilRendererTests
         const uint H = 128;
 
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o => { o.InitialWidth = W; o.InitialHeight = H; o.AdapterPreference = RhiAdapterPreference.Software; })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = W;
+                o.InitialHeight = H;
+                o.AdapterPreference = RhiAdapterPreference.Software;
+            })
             .AddContentSystem()
-            .AddStandard3DRenderer(o => { o.Width = W; o.Height = H; o.EnableDepthPrePass = depthPrePass; })
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = W;
+                o.Height = H;
+                o.EnableDepthPrePass = depthPrePass;
+            })
             .AddRenderPass(sp => new StencilMaskPrePass(
                 sp.GetRequiredService<IRhiDevice>(),
                 sp.GetRequiredService<IShaderCompiler>(),
@@ -279,9 +289,18 @@ public sealed class MultiViewStencilRendererTests
     public void MultiViewRenderer_ThreeViewsAndShadowPass_ZeroSteadyStateManagedAllocations()
     {
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o => { o.InitialWidth = 128; o.InitialHeight = 128; o.AdapterPreference = RhiAdapterPreference.Software; })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = 128;
+                o.InitialHeight = 128;
+                o.AdapterPreference = RhiAdapterPreference.Software;
+            })
             .AddContentSystem()
-            .AddStandard3DRenderer(o => { o.Width = 128; o.Height = 128; })
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = 128;
+                o.Height = 128;
+            })
             .Build();
 
         host.Start();
@@ -313,9 +332,18 @@ public sealed class MultiViewStencilRendererTests
 
         using IAibouHost host = AibouHostBuilder.Create()
             .AddSingleton<IDeformationProvider>(new DualPoseDeformationProvider())
-            .UseD3D12Rhi(o => { o.InitialWidth = W; o.InitialHeight = H; o.AdapterPreference = RhiAdapterPreference.Software; })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = W;
+                o.InitialHeight = H;
+                o.AdapterPreference = RhiAdapterPreference.Software;
+            })
             .AddContentSystem()
-            .AddStandard3DRenderer(o => { o.Width = W; o.Height = H; })
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = W;
+                o.Height = H;
+            })
             .Build();
 
         host.Start();
@@ -367,9 +395,18 @@ public sealed class MultiViewStencilRendererTests
         const uint H = 128;
 
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o => { o.InitialWidth = W; o.InitialHeight = H; o.AdapterPreference = RhiAdapterPreference.Software; })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = W;
+                o.InitialHeight = H;
+                o.AdapterPreference = RhiAdapterPreference.Software;
+            })
             .AddContentSystem()
-            .AddStandard3DRenderer(o => { o.Width = W; o.Height = H; })
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = W;
+                o.Height = H;
+            })
             .Build();
 
         host.Start();

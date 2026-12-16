@@ -7,16 +7,16 @@ using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Core;
 using Aibou.Core.Hosting;
-using Aibou.Core.Reload;
 using Aibou.Core.Math;
+using Aibou.Core.Reload;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Materials;
-using Aibou.Rendering.PostProcess;
 using Aibou.Rendering.Passes;
+using Aibou.Rendering.PostProcess;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi.Shaders.Graph;
 using Aibou.Rhi;
+using Aibou.Rhi.Shaders.Graph;
 
 namespace Aibou.Rendering;
 
@@ -66,7 +66,10 @@ public sealed class RendererSubsystem : IEngineSubsystem
     internal RendererMetrics Metrics => _metrics;
     internal void CreateSkinCache()
     {
-        if (_compiler is not null) _resources.CreateSkinCache(_compiler);
+        if (_compiler is not null)
+        {
+            _resources.CreateSkinCache(_compiler);
+        }
     }
     private int _giFrameCount;
     private uint _lastGiAtlasWidth;
@@ -148,7 +151,10 @@ public sealed class RendererSubsystem : IEngineSubsystem
     {
         options.Validate();
         if (options.MeshFirstUse == MeshFirstUsePolicy.QueuedOnly && content is null)
+        {
             throw new ArgumentException("Queued-only mesh first use requires a content manager to provide queued uploads.", nameof(content));
+        }
+
         _options = options;
         _device = device;
         _compiler = compiler;
@@ -160,7 +166,10 @@ public sealed class RendererSubsystem : IEngineSubsystem
         int sceneCapacity = options.UseDefault3DPasses ? options.MaxSceneInstances : 1;
         Scene = new RenderScene(sceneCapacity);
         if (options.ScreenSpaceOutlineColor != Vector3.Zero)
+        {
             Scene.ScreenSpaceOutlineColor = options.ScreenSpaceOutlineColor;
+        }
+
         _renderGraph = new RenderGraph.RenderGraph(device);
         Scene.Camera.ViewportWidth = options.RenderWidth;
         Scene.Camera.ViewportHeight = options.RenderHeight;
@@ -181,7 +190,10 @@ public sealed class RendererSubsystem : IEngineSubsystem
     public void Initialize(IAibouServiceProvider services)
     {
         ObjectDisposedException.ThrowIf(_shutdown, this);
-        if (_initialized) return;
+        if (_initialized)
+        {
+            return;
+        }
 
         try
         {
@@ -189,7 +201,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
         }
         catch (Exception initializationFailure)
         {
-            try { Shutdown(); }
+            try
+            { Shutdown(); }
             catch (Exception cleanupFailure)
             {
                 throw new AggregateException("Renderer initialization and rollback both failed.",
@@ -207,7 +220,10 @@ public sealed class RendererSubsystem : IEngineSubsystem
             _metrics.UpdateGpuResidency(_uploader.ResidentBytes, _uploader.ResidentResources);
             RenderPassComposition composition = DefaultRenderPassComposer.Compose(this, _options, _device);
             RayTracingScene = composition.RayTracingScene;
-            using (composition.Recipe) composition.Recipe.AddTo(_renderGraph);
+            using (composition.Recipe)
+            {
+                composition.Recipe.AddTo(_renderGraph);
+            }
         }
         else if (_options.ClearColor.HasValue)
         {
@@ -222,11 +238,17 @@ public sealed class RendererSubsystem : IEngineSubsystem
 
         if (_options.UseDefault3DPasses)
         {
-            foreach (var pass in _renderGraph.Passes) _resources.Draws!.AttachPass(pass);
+            foreach (var pass in _renderGraph.Passes)
+            {
+                _resources.Draws!.AttachPass(pass);
+            }
+
             _customMainSource = null;
             _resources.Draws!.ConfigureMainOverride(null);
             foreach (var pass in _renderGraph.Passes)
+            {
                 InitializeBuiltInPass(pass);
+            }
         }
         _initialized = true;
     }
@@ -234,8 +256,15 @@ public sealed class RendererSubsystem : IEngineSubsystem
     /// <summary>Resizes the surface to the specified pixel dimensions.</summary>
     public void Resize(uint width, uint height)
     {
-        if (width == 0 || height == 0) return;
-        if (width == _options.Width && height == _options.Height) return;
+        if (width == 0 || height == 0)
+        {
+            return;
+        }
+
+        if (width == _options.Width && height == _options.Height)
+        {
+            return;
+        }
 
         _options.Width = width;
         _options.Height = height;
@@ -244,11 +273,21 @@ public sealed class RendererSubsystem : IEngineSubsystem
         _renderGraph.ClearTransientPool();
         foreach (var pass in _renderGraph.Passes)
         {
-            if (pass is RetroPostPass retro) retro.ResetHistory();
-            else if (pass is TaaPass taa) taa.ResetHistory();
+            if (pass is RetroPostPass retro)
+            {
+                retro.ResetHistory();
+            }
+            else if (pass is TaaPass taa)
+            {
+                taa.ResetHistory();
+            }
         }
         _device.ResizeSwapChain(width, height);
-        if (_lightingBuilder is not null) _lightingBuilder.IblDirty = true;
+        if (_lightingBuilder is not null)
+        {
+            _lightingBuilder.IblDirty = true;
+        }
+
         _giFrameCount = 0;
     }
 
@@ -288,23 +327,37 @@ public sealed class RendererSubsystem : IEngineSubsystem
             }
         }
 
-        if (!_options.UseDefault3DPasses) return;
+        if (!_options.UseDefault3DPasses)
+        {
+            return;
+        }
+
         _customMainSource = customMainHlslSource;
         _resources.Draws!.ConfigureMainOverride(customMainHlslSource);
         foreach (var pass in _renderGraph.Passes)
+        {
             InitializeBuiltInPass(pass, customPostHlslSource);
-
+        }
     }
 
     private void InitializeBuiltInPass(IRenderPass pass, string? customPostHlsl = null)
     {
         if (pass is IManagedPipelinePass pipelinePass)
+        {
             pipelinePass.Initialize(this, customPostHlsl);
+        }
+
         switch (pass)
         {
-            case MainGeometryPass main: main.InitializeMainOverride(this, _customMainSource); break;
-            case ShadowMapPass shadow: shadow.InitializeMainOverride(this, _customMainSource); break;
-            case ReflectiveShadowMapPass rsm: rsm.InitializeMainOverride(this, _customMainSource); break;
+            case MainGeometryPass main:
+                main.InitializeMainOverride(this, _customMainSource);
+                break;
+            case ShadowMapPass shadow:
+                shadow.InitializeMainOverride(this, _customMainSource);
+                break;
+            case ReflectiveShadowMapPass rsm:
+                rsm.InitializeMainOverride(this, _customMainSource);
+                break;
         }
     }
 
@@ -317,7 +370,9 @@ public sealed class RendererSubsystem : IEngineSubsystem
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (_shaderLibrary is null)
+        {
             return Task.FromResult(false);
+        }
 
         bool ok = _shaderLibrary.Pipelines.Reload();
         return Task.FromResult(ok);
@@ -326,11 +381,19 @@ public sealed class RendererSubsystem : IEngineSubsystem
     /// <summary>Advances this subsystem for the current frame.</summary>
     public void Tick(FrameContext context)
     {
-        if (!_initialized) return;
+        if (!_initialized)
+        {
+            return;
+        }
+
         long frameStart = Stopwatch.GetTimestamp();
         long allocationStart = GC.GetAllocatedBytesForCurrentThread();
         long pipelineMissesAtStart = _shaderLibrary?.Pipelines.MissCount ?? 0;
-        if (_options.UseDefault3DPasses) Scene.ValidateFrameCapacities();
+        if (_options.UseDefault3DPasses)
+        {
+            Scene.ValidateFrameCapacities();
+        }
+
         DrawCallsLastFrame = 0;
         ShadowDrawsLastFrame = 0;
         DrawsDroppedLastFrame = 0;
@@ -347,12 +410,24 @@ public sealed class RendererSubsystem : IEngineSubsystem
             for (int i = 0; i < _options.MaxContentUploadsPerFrame; i++)
             {
                 if (i > 0 && _options.ContentUploadTimeBudget > TimeSpan.Zero &&
-                    Stopwatch.GetElapsedTime(start) >= _options.ContentUploadTimeBudget) break;
-                if (_deferredUpload is not { } ticket && !_content.TryDequeueUpload(out ticket)) break;
+                    Stopwatch.GetElapsedTime(start) >= _options.ContentUploadTimeBudget)
+                {
+                    break;
+                }
+
+                if (_deferredUpload is not { } ticket && !_content.TryDequeueUpload(out ticket))
+                {
+                    break;
+                }
+
                 _deferredUpload = null;
                 var handle = new AssetHandle<AibouMesh>(ticket.AssetId);
                 if (ticket.Kind != AssetKind.Mesh || ticket.Version != _content.GetMeshVersion(handle) ||
-                    !_content.TryGetMesh(handle, out var mesh) || mesh is null) continue;
+                    !_content.TryGetMesh(handle, out var mesh) || mesh is null)
+                {
+                    continue;
+                }
+
                 long limit = _options.MaxContentUploadBytesPerFrame;
                 if (bytes > 0 && limit > 0 && mesh.EstimatedCpuBytes > limit - bytes)
                 {
@@ -452,20 +527,39 @@ public sealed class RendererSubsystem : IEngineSubsystem
             float weight = target < (uint)current.Length ? current[(int)target] : (target == 0 ? morph0 : 0f);
             float oldWeight = target < (uint)previous.Length ? previous[(int)target] : weight;
             float strength = MathF.Max(MathF.Abs(weight), MathF.Abs(oldWeight));
-            if (strength <= 1e-5f) continue;
+            if (strength <= 1e-5f)
+            {
+                continue;
+            }
+
             uint slot = 0;
             while (slot < count)
             {
                 uint prior = Unsafe.Add(ref selected, (int)slot);
                 float priorCurr = prior < (uint)current.Length ? current[(int)prior] : (prior == 0 ? morph0 : 0f);
                 float priorPrev = prior < (uint)previous.Length ? previous[(int)prior] : priorCurr;
-                if (strength > MathF.Max(MathF.Abs(priorCurr), MathF.Abs(priorPrev))) break;
+                if (strength > MathF.Max(MathF.Abs(priorCurr), MathF.Abs(priorPrev)))
+                {
+                    break;
+                }
+
                 slot++;
             }
-            if (slot >= 8) continue;
-            if (count < 8) count++;
+            if (slot >= 8)
+            {
+                continue;
+            }
+
+            if (count < 8)
+            {
+                count++;
+            }
+
             for (uint j = count - 1; j > slot; j--)
+            {
                 Unsafe.Add(ref selected, (int)j) = Unsafe.Add(ref selected, (int)(j - 1));
+            }
+
             Unsafe.Add(ref selected, (int)slot) = target;
         }
         block.ActiveMorphCount = count;
@@ -489,7 +583,9 @@ public sealed class RendererSubsystem : IEngineSubsystem
     internal void ExecuteSkinCache(IRhiCommandList cmd)
     {
         if (SkinCache is not null && _resources.Bones is not null)
+        {
             SkinCache.DispatchFrame(cmd, Scene, _content, _deformationProvider, _resources.Bones, _uploader);
+        }
     }
 
     /// <summary>Waits for the device to become idle and releases all renderer-owned resources, even if a release fails.</summary>
@@ -497,24 +593,39 @@ public sealed class RendererSubsystem : IEngineSubsystem
         Justification = "Renderer teardown attempts all independent resource releases and rethrows the first failure afterward.")]
     public void Shutdown()
     {
-        if (_shutdown) return;
+        if (_shutdown)
+        {
+            return;
+        }
+
         _shutdown = true;
         Exception? firstFailure = null;
         Cleanup(_device.WaitIdle);
         Cleanup(_renderGraph.Dispose);
-        if (RayTracingScene is not null) Cleanup(RayTracingScene.Dispose);
+        if (RayTracingScene is not null)
+        {
+            Cleanup(RayTracingScene.Dispose);
+        }
+
         RayTracingScene = null;
         Cleanup(_resources.Dispose);
-        if (_shaderLibrary is not null) Cleanup(_shaderLibrary.Pipelines.Clear);
+        if (_shaderLibrary is not null)
+        {
+            Cleanup(_shaderLibrary.Pipelines.Clear);
+        }
+
         _metrics.UpdateGpuResidency(0, 0);
         _initialized = false;
         Cleanup(_metrics.Shutdown);
         if (firstFailure is not null)
+        {
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(firstFailure).Throw();
+        }
 
         void Cleanup(Action cleanup)
         {
-            try { cleanup(); }
+            try
+            { cleanup(); }
             catch (Exception ex) { firstFailure ??= ex; }
         }
     }

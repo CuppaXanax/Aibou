@@ -1,6 +1,6 @@
 using System.Text;
-using Aibou.Rhi.Shaders.Graph;
 using Aibou.Rhi;
+using Aibou.Rhi.Shaders.Graph;
 
 namespace Aibou.Rendering.Shaders;
 
@@ -87,7 +87,10 @@ public sealed class ShaderLibrary
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(compiler);
         if (includeBuiltInShaders && graphEmitter is null)
+        {
             throw new ArgumentNullException(nameof(graphEmitter), "Built-in shader graphs require the active RHI backend's graph emitter.");
+        }
+
         _graphEmitter = graphEmitter;
 
         InMemorySources = new InMemoryShaderSourceProvider();
@@ -139,7 +142,10 @@ public sealed class ShaderLibrary
         ShaderFeatureFlags? supportedFeatures = null)
     {
         ArgumentNullException.ThrowIfNull(graph);
-        if (graph.HasCustomLighting) defaultShadingModel = ShadingModelId.Custom;
+        if (graph.HasCustomLighting)
+        {
+            defaultShadingModel = ShadingModelId.Custom;
+        }
 
         if (_assetsByName.TryGetValue(graph.Name, out ShaderAsset? existing))
         {
@@ -155,8 +161,15 @@ public sealed class ShaderLibrary
             _graphEmitter ?? throw new InvalidOperationException("A backend shader graph emitter is required to register shader graphs."));
         string hlslPath = GetGeneratedSurfacePath(graph.Name, wgsl: false);
         string wgslPath = GetGeneratedSurfacePath(graph.Name, wgsl: true);
-        if (compilation.Hlsl.Length > 0) InMemorySources.SetSource(hlslPath, compilation.Hlsl);
-        if (compilation.Wgsl.Length > 0) InMemorySources.SetSource(wgslPath, compilation.Wgsl);
+        if (compilation.Hlsl.Length > 0)
+        {
+            InMemorySources.SetSource(hlslPath, compilation.Hlsl);
+        }
+
+        if (compilation.Wgsl.Length > 0)
+        {
+            InMemorySources.SetSource(wgslPath, compilation.Wgsl);
+        }
 
         ShaderAsset asset = RegisterBuiltInSurfaceShader(
             graph.Name,
@@ -184,7 +197,9 @@ public sealed class ShaderLibrary
         ArgumentNullException.ThrowIfNull(graph);
 
         if (!_assetsByName.TryGetValue(graph.Name, out ShaderAsset? existing))
+        {
             return false;
+        }
 
         if (_graphEmitter is null)
         {
@@ -210,22 +225,38 @@ public sealed class ShaderLibrary
         bool hadSecondary = InMemorySources.TryReadSource(secondaryPath, out string? prevSecondary);
         ShaderGraphCompilation? prevCompilation = existing.GraphCompilation;
 
-        if (compilation.Hlsl.Length > 0) InMemorySources.SetSource(primaryPath, compilation.Hlsl);
-        if (compilation.Wgsl.Length > 0) InMemorySources.SetSource(secondaryPath, compilation.Wgsl);
+        if (compilation.Hlsl.Length > 0)
+        {
+            InMemorySources.SetSource(primaryPath, compilation.Hlsl);
+        }
+
+        if (compilation.Wgsl.Length > 0)
+        {
+            InMemorySources.SetSource(secondaryPath, compilation.Wgsl);
+        }
+
         existing.GraphCompilation = compilation;
 
         _ = Pipelines.InvalidateShader(existing.Id);
         if (Pipelines.LastReloadError is not null)
         {
             if (hadPrimary && prevPrimary is not null)
+            {
                 InMemorySources.SetSource(primaryPath, prevPrimary);
+            }
             else
+            {
                 InMemorySources.RemoveSource(primaryPath);
+            }
 
             if (hadSecondary && prevSecondary is not null)
+            {
                 InMemorySources.SetSource(secondaryPath, prevSecondary);
+            }
             else
+            {
                 InMemorySources.RemoveSource(secondaryPath);
+            }
 
             existing.GraphCompilation = prevCompilation;
             return false;

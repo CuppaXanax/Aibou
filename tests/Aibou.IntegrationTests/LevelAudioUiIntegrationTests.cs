@@ -33,7 +33,10 @@ public sealed partial class LevelAudioUiIntegrationTests
         public Task<Stream> OpenReadAsync(string uri, CancellationToken cancellationToken = default)
         {
             if (!_assets.TryGetValue(uri, out byte[]? bytes))
+            {
                 throw new FileNotFoundException($"Missing in-memory asset '{uri}'.");
+            }
+
             return Task.FromResult<Stream>(new MemoryStream(bytes, writable: false));
         }
     }
@@ -108,10 +111,19 @@ public sealed partial class LevelAudioUiIntegrationTests
         provider.Add("models/chamber_prop.glb", SampleAssetGenerator.GeneratePbrGltf2Glb());
 
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o => { o.InitialWidth = 64; o.InitialHeight = 64; o.AdapterPreference = RhiAdapterPreference.Software; })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = 64;
+                o.InitialHeight = 64;
+                o.AdapterPreference = RhiAdapterPreference.Software;
+            })
             .AddContentSystem()
             .AddSingleton<IContentProvider>(provider)
-            .AddStandard3DRenderer(o => { o.Width = 64; o.Height = 64; })
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = 64;
+                o.Height = 64;
+            })
             .AddWorld()
             .AddWorldRendering()
             .Build();
@@ -151,7 +163,10 @@ public sealed partial class LevelAudioUiIntegrationTests
                     doorReceivedOpen = true;
                 }
             }
-            if (doorReceivedOpen) break;
+            if (doorReceivedOpen)
+            {
+                break;
+            }
         }
         Assert.True(doorReceivedOpen, "Expected weighted cube dropping onto button sensor to route TriggerEnter -> Open to door.");
 
@@ -223,9 +238,18 @@ public sealed partial class LevelAudioUiIntegrationTests
         const uint H = 128;
 
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o => { o.InitialWidth = W; o.InitialHeight = H; o.AdapterPreference = RhiAdapterPreference.Software; })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = W;
+                o.InitialHeight = H;
+                o.AdapterPreference = RhiAdapterPreference.Software;
+            })
             .AddContentSystem()
-            .AddStandard3DRenderer(o => { o.Width = W; o.Height = H; })
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = W;
+                o.Height = H;
+            })
             .AddUiOverlay()
             .Build();
 
@@ -283,9 +307,18 @@ public sealed partial class LevelAudioUiIntegrationTests
         const uint H = 64;
 
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o => { o.InitialWidth = W; o.InitialHeight = H; o.AdapterPreference = RhiAdapterPreference.Software; })
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = W;
+                o.InitialHeight = H;
+                o.AdapterPreference = RhiAdapterPreference.Software;
+            })
             .AddContentSystem()
-            .AddStandard3DRenderer(o => { o.Width = W; o.Height = H; })
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = W;
+                o.Height = H;
+            })
             .AddUiOverlay()
             .Build();
 

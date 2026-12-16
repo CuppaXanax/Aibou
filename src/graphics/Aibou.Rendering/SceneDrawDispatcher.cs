@@ -68,9 +68,15 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
     {
         switch (pass)
         {
-            case MainGeometryPass main: _mainPass = main; break;
-            case ShadowMapPass shadow: _shadowPass = shadow; break;
-            case ReflectiveShadowMapPass rsm: _rsmPass = rsm; break;
+            case MainGeometryPass main:
+                _mainPass = main;
+                break;
+            case ShadowMapPass shadow:
+                _shadowPass = shadow;
+                break;
+            case ReflectiveShadowMapPass rsm:
+                _rsmPass = rsm;
+                break;
         }
     }
 
@@ -184,9 +190,17 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
     internal void ConfigureMainOverride(string? source)
     {
         _useCustomMainOverride = source is not null;
-        if (_useCustomMainOverride || _renderer.ShaderLibrary is null) return;
+        if (_useCustomMainOverride || _renderer.ShaderLibrary is null)
+        {
+            return;
+        }
+
         ShaderAsset? std = _renderer.ShaderLibrary.FindByName(ShaderLibrary.StandardTemplateName);
-        if (std is null) return;
+        if (std is null)
+        {
+            return;
+        }
+
         var defaultState = RenderStateKey.Create(RhiCullMode.None, RhiBlendMode.Opaque, RhiDepthMode.ReadWriteLessEqual);
         ReadOnlySpan<PipelineVariantKey> warmupKeys =
         [

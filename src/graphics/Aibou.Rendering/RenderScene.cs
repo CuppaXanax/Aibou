@@ -5,9 +5,9 @@ using Aibou.Content.Assets;
 using Aibou.Core;
 using Aibou.Core.Accessibility;
 using Aibou.Rendering.Lighting;
-using Aibou.Rhi;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.PostProcess;
+using Aibou.Rhi;
 
 namespace Aibou.Rendering;
 
@@ -168,11 +168,19 @@ public sealed class RenderScene
     internal void ValidateFrameCapacities()
     {
         if (ViewCount < 0 || ViewCount > MaxViews)
+        {
             throw new InvalidOperationException($"RenderScene.ViewCount must be between 0 and {MaxViews}, but was {ViewCount}.");
+        }
+
         if (PointLightCount < 0 || PointLightCount > MaxLocalLights)
+        {
             throw new InvalidOperationException($"RenderScene.PointLightCount must be between 0 and {MaxLocalLights}, but was {PointLightCount}.");
+        }
+
         if (SpotLightCount < 0 || SpotLightCount > MaxLocalLights)
+        {
             throw new InvalidOperationException($"RenderScene.SpotLightCount must be between 0 and {MaxLocalLights}, but was {SpotLightCount}.");
+        }
     }
 
     /// <summary>Initializes a new instance of <see cref="RenderScene"/>.</summary>
@@ -231,11 +239,17 @@ public sealed class RenderScene
     public bool RemoveInstance(uint instanceId)
     {
         if (!TryResolveSlot(instanceId, out int slot))
+        {
             return false;
+        }
 
         _instances[slot] = default;
         ushort nextGen = (ushort)(_generations[slot] + 1);
-        if (nextGen == 0) nextGen = 1;
+        if (nextGen == 0)
+        {
+            nextGen = 1;
+        }
+
         _generations[slot] = nextGen;
         _freeSlots[_freeTop++] = slot;
         _activeCount--;
@@ -246,7 +260,9 @@ public sealed class RenderScene
     public bool UpdateTransform(uint instanceId, in Matrix4x4 newWorldMatrix)
     {
         if (!TryResolveSlot(instanceId, out int slot))
+        {
             return false;
+        }
 
         _instances[slot].PreviousWorldMatrix = _instances[slot].WorldMatrix;
         _instances[slot].WorldMatrix = newWorldMatrix;
@@ -257,7 +273,9 @@ public sealed class RenderScene
     public bool SetViewMask(uint instanceId, uint viewMask)
     {
         if (!TryResolveSlot(instanceId, out int slot))
+        {
             return false;
+        }
 
         _instances[slot].ViewMask = viewMask;
         return true;
@@ -313,7 +331,11 @@ public sealed class RenderScene
         for (int i = 0; i < _highWater; i++)
         {
             ref RenderInstance inst = ref _instances[i];
-            if (!inst.Active) continue;
+            if (!inst.Active)
+            {
+                continue;
+            }
+
             inst.WorldMatrix.Translation += localShiftDelta;
             inst.PreviousWorldMatrix.Translation += localShiftDelta;
         }
@@ -338,7 +360,9 @@ public sealed class RenderScene
     {
         slot = (int)(instanceId & 0xFFFFu);
         if ((uint)slot >= (uint)_highWater)
+        {
             return false;
+        }
 
         ref var inst = ref _instances[slot];
         return inst.Active && inst.Id == instanceId;
@@ -347,7 +371,10 @@ public sealed class RenderScene
     /// <summary>Selects the level of detail appropriate for the object and view.</summary>
     public static int SelectLod(AibouMesh mesh, in Matrix4x4 worldMatrix, in CameraState camera, float lodBias)
     {
-        if (mesh.Lods.Length <= 1) return 0;
+        if (mesh.Lods.Length <= 1)
+        {
+            return 0;
+        }
 
         var sphere = mesh.Bounds.ToBoundingSphere().Transform(worldMatrix);
         float dist = System.Math.Max(0.25f, Vector3.Distance(camera.Position, sphere.Center));

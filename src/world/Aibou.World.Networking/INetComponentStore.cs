@@ -1,5 +1,5 @@
-using Aibou.World;
 using Aibou.Networking;
+using Aibou.World;
 
 namespace Aibou.World.Networking;
 
