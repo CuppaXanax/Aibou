@@ -1,4 +1,10 @@
 #nullable enable
+Aibou.Core.Time.FrameRate
+Aibou.Core.Time.FrameRate.FrameRate() -> void
+Aibou.Core.Time.FrameRate.FrameRate(int numerator, int denominator = 1) -> void
+Aibou.Core.Time.FrameRate.Numerator.get -> int
+Aibou.Core.Time.FrameRate.Denominator.get -> int
+Aibou.Core.Time.FrameRate.ConvertFloor(long ticks, Aibou.Core.Time.FrameRate destination) -> long
 Aibou.Core.Diagnostics.DeterministicAttribute
 Aibou.Core.Diagnostics.DeterministicAttribute.DeterministicAttribute() -> void
 Aibou.Core.Diagnostics.AllocationFreeAttribute
