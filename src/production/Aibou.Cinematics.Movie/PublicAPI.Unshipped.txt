@@ -1,0 +1,92 @@
+#nullable enable
+Aibou.Cinematics.Movie.IMovieSampleEvaluator
+Aibou.Cinematics.Movie.IMovieSampleEvaluator.EvaluateAsync(Aibou.Cinematics.Movie.MovieSampleContext context, int width, int height, System.Memory<float> linearRgba, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Aibou.Cinematics.Movie.MovieExportJob
+Aibou.Cinematics.Movie.MovieExportJob.MovieExportJob(Aibou.Cinematics.Movie.MovieExportOptions! Options, Aibou.Cinematics.Movie.IMovieSampleEvaluator! Evaluator, Aibou.Audio.Mixing.AudioMixer! AudioMixer) -> void
+Aibou.Cinematics.Movie.MovieExportJob.AudioMixer.get -> Aibou.Audio.Mixing.AudioMixer!
+Aibou.Cinematics.Movie.MovieExportJob.AudioMixer.init -> void
+Aibou.Cinematics.Movie.MovieExportJob.Evaluator.get -> Aibou.Cinematics.Movie.IMovieSampleEvaluator!
+Aibou.Cinematics.Movie.MovieExportJob.Evaluator.init -> void
+Aibou.Cinematics.Movie.MovieExportJob.Options.get -> Aibou.Cinematics.Movie.MovieExportOptions!
+Aibou.Cinematics.Movie.MovieExportJob.Options.init -> void
+Aibou.Cinematics.Movie.MovieExportOptions
+Aibou.Cinematics.Movie.MovieExportOptions.AudioBlockFrames.get -> int
+Aibou.Cinematics.Movie.MovieExportOptions.AudioBlockFrames.init -> void
+Aibou.Cinematics.Movie.MovieExportOptions.AudioFingerprint.get -> string!
+Aibou.Cinematics.Movie.MovieExportOptions.AudioFingerprint.init -> void
+Aibou.Cinematics.Movie.MovieExportOptions.AudioSampleRate.get -> int
+Aibou.Cinematics.Movie.MovieExportOptions.AudioSampleRate.init -> void
+Aibou.Cinematics.Movie.MovieExportOptions.CutFrames.get -> System.Collections.Generic.IReadOnlyList<long>!
+Aibou.Cinematics.Movie.MovieExportOptions.CutFrames.init -> void
+Aibou.Cinematics.Movie.MovieExportOptions.FrameCount.get -> long
+Aibou.Cinematics.Movie.MovieExportOptions.FrameCount.init -> void
+Aibou.Cinematics.Movie.MovieExportOptions.FrameRate.get -> Aibou.Core.Time.FrameRate
+Aibou.Cinematics.Movie.MovieExportOptions.FrameRate.init -> void
+Aibou.Cinematics.Movie.MovieExportOptions.Height.get -> int
+Aibou.Cinematics.Movie.MovieExportOptions.Height.init -> void
+Aibou.Cinematics.Movie.MovieExportOptions.ImageFormat.get -> Aibou.Cinematics.Movie.MovieImageFormat
+Aibou.Cinematics.Movie.MovieExportOptions.ImageFormat.init -> void
+Aibou.Cinematics.Movie.MovieExportOptions.OutputDirectory.get -> string!
+Aibou.Cinematics.Movie.MovieExportOptions.OutputDirectory.init -> void
+Aibou.Cinematics.Movie.MovieExportOptions.Resume.get -> bool
+Aibou.Cinematics.Movie.MovieExportOptions.Resume.init -> void
+Aibou.Cinematics.Movie.MovieExportOptions.SequenceFingerprint.get -> string!
+Aibou.Cinematics.Movie.MovieExportOptions.SequenceFingerprint.init -> void
+Aibou.Cinematics.Movie.MovieExportOptions.Supersampling.get -> int
+Aibou.Cinematics.Movie.MovieExportOptions.Supersampling.init -> void
+Aibou.Cinematics.Movie.MovieExportOptions.Width.get -> int
+Aibou.Cinematics.Movie.MovieExportOptions.Width.init -> void
+Aibou.Cinematics.Movie.MovieExportProgress
+Aibou.Cinematics.Movie.MovieExportProgress.MovieExportProgress() -> void
+Aibou.Cinematics.Movie.MovieExportProgress.MovieExportProgress(Aibou.Cinematics.Movie.MovieExportStage Stage, long FrameIndex, long CompletedFrames, long TotalFrames, int SubframeIndex = 0) -> void
+Aibou.Cinematics.Movie.MovieExportProgress.CompletedFrames.get -> long
+Aibou.Cinematics.Movie.MovieExportProgress.CompletedFrames.init -> void
+Aibou.Cinematics.Movie.MovieExportProgress.FrameIndex.get -> long
+Aibou.Cinematics.Movie.MovieExportProgress.FrameIndex.init -> void
+Aibou.Cinematics.Movie.MovieExportProgress.Stage.get -> Aibou.Cinematics.Movie.MovieExportStage
+Aibou.Cinematics.Movie.MovieExportProgress.Stage.init -> void
+Aibou.Cinematics.Movie.MovieExportProgress.SubframeIndex.get -> int
+Aibou.Cinematics.Movie.MovieExportProgress.SubframeIndex.init -> void
+Aibou.Cinematics.Movie.MovieExportProgress.TotalFrames.get -> long
+Aibou.Cinematics.Movie.MovieExportProgress.TotalFrames.init -> void
+Aibou.Cinematics.Movie.MovieExportResult
+Aibou.Cinematics.Movie.MovieExportResult.MovieExportResult(string! ManifestPath, string! AudioPath, long RenderedFrames, long ResumedFrames, System.Collections.Generic.IReadOnlyList<string!>! FramePaths) -> void
+Aibou.Cinematics.Movie.MovieExportResult.AudioPath.get -> string!
+Aibou.Cinematics.Movie.MovieExportResult.AudioPath.init -> void
+Aibou.Cinematics.Movie.MovieExportResult.FramePaths.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Aibou.Cinematics.Movie.MovieExportResult.FramePaths.init -> void
+Aibou.Cinematics.Movie.MovieExportResult.ManifestPath.get -> string!
+Aibou.Cinematics.Movie.MovieExportResult.ManifestPath.init -> void
+Aibou.Cinematics.Movie.MovieExportResult.RenderedFrames.get -> long
+Aibou.Cinematics.Movie.MovieExportResult.RenderedFrames.init -> void
+Aibou.Cinematics.Movie.MovieExportResult.ResumedFrames.get -> long
+Aibou.Cinematics.Movie.MovieExportResult.ResumedFrames.init -> void
+Aibou.Cinematics.Movie.MovieExportStage
+Aibou.Cinematics.Movie.MovieExportStage.Completed = 3 -> Aibou.Cinematics.Movie.MovieExportStage
+Aibou.Cinematics.Movie.MovieExportStage.MixingAudio = 2 -> Aibou.Cinematics.Movie.MovieExportStage
+Aibou.Cinematics.Movie.MovieExportStage.RenderingFrame = 1 -> Aibou.Cinematics.Movie.MovieExportStage
+Aibou.Cinematics.Movie.MovieExportStage.ReplayingHistory = 0 -> Aibou.Cinematics.Movie.MovieExportStage
+Aibou.Cinematics.Movie.MovieExporter
+Aibou.Cinematics.Movie.MovieExporter.ExportAsync(Aibou.Cinematics.Movie.MovieExportOptions! options, System.IProgress<Aibou.Cinematics.Movie.MovieExportProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Cinematics.Movie.MovieExportResult!>!
+static Aibou.Cinematics.Movie.MovieExporter.ExportBatchAsync(System.Collections.Generic.IEnumerable<Aibou.Cinematics.Movie.MovieExportJob!>! jobs, System.IProgress<Aibou.Cinematics.Movie.MovieExportProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Aibou.Cinematics.Movie.MovieExportResult!>!>!
+Aibou.Cinematics.Movie.MovieExporter.MovieExporter(Aibou.Cinematics.Movie.IMovieSampleEvaluator! evaluator, Aibou.Audio.Mixing.AudioMixer! audioMixer) -> void
+Aibou.Cinematics.Movie.MovieImageFormat
+Aibou.Cinematics.Movie.MovieImageFormat.OpenExrHalf = 1 -> Aibou.Cinematics.Movie.MovieImageFormat
+Aibou.Cinematics.Movie.MovieImageFormat.Png = 0 -> Aibou.Cinematics.Movie.MovieImageFormat
+Aibou.Cinematics.Movie.MovieSampleContext
+Aibou.Cinematics.Movie.MovieSampleContext.MovieSampleContext() -> void
+Aibou.Cinematics.Movie.MovieSampleContext.MovieSampleContext(long FrameIndex, Aibou.Core.Time.FrameRate FrameRate, int SubframeIndex, int SubframeCount, double TimeSeconds, bool IsCut, bool ResetHistory) -> void
+Aibou.Cinematics.Movie.MovieSampleContext.FrameIndex.get -> long
+Aibou.Cinematics.Movie.MovieSampleContext.FrameIndex.init -> void
+Aibou.Cinematics.Movie.MovieSampleContext.FrameRate.get -> Aibou.Core.Time.FrameRate
+Aibou.Cinematics.Movie.MovieSampleContext.FrameRate.init -> void
+Aibou.Cinematics.Movie.MovieSampleContext.IsCut.get -> bool
+Aibou.Cinematics.Movie.MovieSampleContext.IsCut.init -> void
+Aibou.Cinematics.Movie.MovieSampleContext.ResetHistory.get -> bool
+Aibou.Cinematics.Movie.MovieSampleContext.ResetHistory.init -> void
+Aibou.Cinematics.Movie.MovieSampleContext.SubframeCount.get -> int
+Aibou.Cinematics.Movie.MovieSampleContext.SubframeCount.init -> void
+Aibou.Cinematics.Movie.MovieSampleContext.SubframeIndex.get -> int
+Aibou.Cinematics.Movie.MovieSampleContext.SubframeIndex.init -> void
+Aibou.Cinematics.Movie.MovieSampleContext.TimeSeconds.get -> double
+Aibou.Cinematics.Movie.MovieSampleContext.TimeSeconds.init -> void

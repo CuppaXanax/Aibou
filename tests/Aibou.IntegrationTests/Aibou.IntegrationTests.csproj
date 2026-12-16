@@ -42,6 +42,7 @@
     <ProjectReference Include="..\..\src\world\Aibou.Levels.Physics\Aibou.Levels.Physics.csproj" />
     <ProjectReference Include="..\..\src\world\Aibou.Levels.Rendering\Aibou.Levels.Rendering.csproj" />
     <ProjectReference Include="..\..\src\audio\Aibou.Audio\Aibou.Audio.csproj" />
+    <ProjectReference Include="..\..\src\production\Aibou.Cinematics.Movie\Aibou.Cinematics.Movie.csproj" />
     <ProjectReference Include="..\..\src\audio\Aibou.Audio.Windows\Aibou.Audio.Windows.csproj" />
     <ProjectReference Include="..\..\src\plugins\Aibou.Plugin.Jolt\Aibou.Plugin.Jolt.csproj" />
     <ProjectReference Include="..\..\src\plugins\Aibou.Plugin.Box2D\Aibou.Plugin.Box2D.csproj" />

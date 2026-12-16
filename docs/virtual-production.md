@@ -85,3 +85,12 @@ joint is sample pose data. A head and two blink bindings in the first eight
 GPU morph slots are required. One synchronous RGBA8 readback transfers
 518,400 payload bytes per pose, excluding row padding and driver staging.
 No window or screen capture is involved. This is not a browser rendering test.
+
+## Wave 2 headless movie scheduler
+
+The current Wave 2 scheduler and image/WAV output surface is documented in
+[movie-export.md](movie-export.md). It intentionally accepts a caller-owned
+sample evaluator and AudioMixer; it does not depend on the future Media,
+Cinematics, Compositing providers or wire the CLI. Unit/integration evidence
+exercises PNG, EXR, exact-rate WAV, cuts, supersampling, resume validation, and
+sequential batch exports.

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Aibou.Cinematics.Movie</AssemblyName>
+    <RootNamespace>Aibou.Cinematics.Movie</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\core\Aibou.Core\Aibou.Core.csproj" />
+    <ProjectReference Include="..\..\audio\Aibou.Audio\Aibou.Audio.csproj" />
+  </ItemGroup>
+</Project>
