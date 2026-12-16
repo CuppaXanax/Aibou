@@ -15,7 +15,7 @@ Aibou.Compositing.ColorKey.Tolerance.get -> float
 Aibou.Compositing.ColorKey.Tolerance.init -> void
 Aibou.Compositing.CompositingLayer
 Aibou.Compositing.CompositingLayer.CompositingLayer() -> void
-Aibou.Compositing.CompositingLayer.CompositingLayer(int width, int height, System.ReadOnlyMemory<Aibou.Compositing.LinearRgba> pixels, System.Numerics.Matrix3x2 transform, float opacity = 1, System.ReadOnlyMemory<Aibou.Compositing.LinearRgba> mask = default(System.ReadOnlyMemory<Aibou.Compositing.LinearRgba>), int maskWidth = 0, int maskHeight = 0, Aibou.Compositing.MaskChannel maskChannel = Aibou.Compositing.MaskChannel.Alpha, Aibou.Compositing.ColorKey? colorKey = null) -> void
+Aibou.Compositing.CompositingLayer.CompositingLayer(int width, int height, System.ReadOnlyMemory<Aibou.Compositing.LinearRgba> pixels, System.Numerics.Matrix3x2 transform, float opacity = 1, System.ReadOnlyMemory<Aibou.Compositing.LinearRgba> mask = default(System.ReadOnlyMemory<Aibou.Compositing.LinearRgba>), int maskWidth = 0, int maskHeight = 0, Aibou.Compositing.MaskChannel maskChannel = Aibou.Compositing.MaskChannel.Alpha, Aibou.Compositing.ColorKey? colorKey = null, Aibou.Compositing.CompositingBlendMode blendMode = Aibou.Compositing.CompositingBlendMode.SourceOver) -> void
 Aibou.Compositing.CompositingLayer.Width.get -> int
 Aibou.Compositing.CompositingLayer.Height.get -> int
 Aibou.Compositing.CompositingLayer.Pixels.get -> System.ReadOnlyMemory<Aibou.Compositing.LinearRgba>
@@ -26,19 +26,17 @@ Aibou.Compositing.CompositingLayer.MaskWidth.get -> int
 Aibou.Compositing.CompositingLayer.MaskHeight.get -> int
 Aibou.Compositing.CompositingLayer.MaskChannel.get -> Aibou.Compositing.MaskChannel
 Aibou.Compositing.CompositingLayer.ColorKey.get -> Aibou.Compositing.ColorKey?
+Aibou.Compositing.CompositingLayer.BlendMode.get -> Aibou.Compositing.CompositingBlendMode
 Aibou.Compositing.CompositingPassGraph
 Aibou.Compositing.CompositingPassGraph.CompositingPassGraph() -> void
 Aibou.Compositing.CompositingPassGraph.PassNames.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Aibou.Compositing.CompositingPassGraph.AddPass(string! name, int width, int height, System.ReadOnlySpan<Aibou.Compositing.CompositingLayer> layers) -> Aibou.Compositing.CompositingPassGraph!
 Aibou.Compositing.CompositingPassGraph.ExportPass(string! name, System.Span<Aibou.Compositing.LinearRgba> destination) -> void
 Aibou.Compositing.CompositingPassGraph.ExportPass(string! name) -> Aibou.Compositing.LinearRgba[]!
-Aibou.Compositing.FenceRetirementQueue
-Aibou.Compositing.FenceRetirementQueue.FenceRetirementQueue(int capacity, System.Action! waitForGpuIdle) -> void
-Aibou.Compositing.FenceRetirementQueue.PendingCount.get -> int
-Aibou.Compositing.FenceRetirementQueue.Retire(System.IDisposable! resource, ulong fenceValue) -> void
-Aibou.Compositing.FenceRetirementQueue.Collect(ulong completedFenceValue) -> int
-Aibou.Compositing.FenceRetirementQueue.Dispose() -> void
 Aibou.Compositing.GpuCompositor
+static Aibou.Compositing.GpuCompositor.PrepareLayer(Aibou.Drawing.Gpu.GpuDrawingDevice! device, in Aibou.Compositing.CompositingLayer layer) -> Aibou.Compositing.PreparedGpuLayer!
+static Aibou.Compositing.GpuCompositor.Compose(Aibou.Drawing.Gpu.GpuDrawingDevice! device, Aibou.Drawing.Gpu.GpuDrawingTarget! target, System.ReadOnlySpan<Aibou.Compositing.PreparedGpuLayer!> layers) -> void
+static Aibou.Compositing.GpuCompositor.Compose(Aibou.Drawing.Gpu.GpuDrawingDevice! device, Aibou.Surfaces.IGpuSurface! surface, System.ReadOnlySpan<Aibou.Compositing.PreparedGpuLayer!> layers) -> void
 static Aibou.Compositing.GpuCompositor.Compose(Aibou.Drawing.Gpu.GpuDrawingDevice! device, Aibou.Drawing.Gpu.GpuDrawingTarget! target, System.ReadOnlySpan<Aibou.Compositing.CompositingLayer> layers) -> void
 static Aibou.Compositing.GpuCompositor.Compose(Aibou.Drawing.Gpu.GpuDrawingDevice! device, Aibou.Surfaces.IGpuSurface! surface, System.ReadOnlySpan<Aibou.Compositing.CompositingLayer> layers) -> void
 Aibou.Compositing.LinearCompositor
@@ -57,6 +55,18 @@ Aibou.Compositing.LinearRgba.B.get -> float
 Aibou.Compositing.LinearRgba.B.init -> void
 Aibou.Compositing.LinearRgba.A.get -> float
 Aibou.Compositing.LinearRgba.A.init -> void
+Aibou.Compositing.PreparedGpuLayer
+Aibou.Compositing.PreparedGpuLayer.Width.get -> int
+Aibou.Compositing.PreparedGpuLayer.Height.get -> int
+Aibou.Compositing.PreparedGpuLayer.Transform.get -> System.Numerics.Matrix3x2
+Aibou.Compositing.PreparedGpuLayer.BlendMode.get -> Aibou.Compositing.CompositingBlendMode
+Aibou.Compositing.PreparedGpuLayer.Dispose() -> void
+Aibou.Compositing.CompositingBlendMode
+Aibou.Compositing.CompositingBlendMode.SourceOver = 0 -> Aibou.Compositing.CompositingBlendMode
+Aibou.Compositing.CompositingBlendMode.Additive = 1 -> Aibou.Compositing.CompositingBlendMode
+Aibou.Compositing.CompositingBlendMode.Multiply = 2 -> Aibou.Compositing.CompositingBlendMode
+Aibou.Compositing.CompositingBlendMode.Screen = 3 -> Aibou.Compositing.CompositingBlendMode
+Aibou.Compositing.CompositingBlendMode.Holdout = 4 -> Aibou.Compositing.CompositingBlendMode
 Aibou.Compositing.MaskChannel
 Aibou.Compositing.MaskChannel.Alpha = 0 -> Aibou.Compositing.MaskChannel
 Aibou.Compositing.MaskChannel.Luminance = 1 -> Aibou.Compositing.MaskChannel
