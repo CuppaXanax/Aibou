@@ -14,6 +14,7 @@ namespace Aibou.UnitTests;
 public sealed class DepthPrePassDrawTests
 {
     [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000", Justification = "The host-owned WebGPU device disposes its bridge during host shutdown.")]
     public void OpaqueMeshWithoutEyeOverlay_IsDrawnOnceInDepthPrePass()
     {
         var bridge = new NullWebGpuBridge { PreferredCanvasFormat = RhiFormat.R8G8B8A8_UNorm };

@@ -7,9 +7,9 @@ namespace Aibou.UnitTests;
 
 public sealed class ParallelWorldDagTests
 {
-    private struct Health { public float Value; }
-    private struct Mana { public float Value; }
-    private struct Stamina { public float Value; }
+    private struct Health { public float Value { get; set; } }
+    private struct Mana { public float Value { get; set; } }
+    private struct Stamina { public float Value { get; set; } }
 
     private sealed class DisjointWriteSystem<TComp>(Action onExec) : IWorldSystem where TComp : unmanaged
     {

@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Diagnostics.CodeAnalysis;
 using Aibou.Audio;
 using Aibou.Audio.Web;
 using Aibou.Content.VirtualGeometry;
@@ -27,6 +28,7 @@ public sealed class PlatformBoundaryGuardrailTests
     ];
 
     [Theory]
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The test intentionally inspects compiled assembly references to enforce platform layering.")]
     [InlineData(typeof(AibouHostBuilder))]
     [InlineData(typeof(IRhiDevice))]
     [InlineData(typeof(ClusterDagBuilder))]

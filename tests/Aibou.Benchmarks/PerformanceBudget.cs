@@ -6,7 +6,7 @@ internal sealed record PerformanceBudget
     public int ArenaIterations { get; init; } = 2_000;
     public int PoolIterations { get; init; } = 2_000;
     public int WorldIterations { get; init; } = 240;
-    public long MaxMeasuredAllocations { get; init; } = 0;
+    public long MaxMeasuredAllocations { get; init; }
     public double MaxArenaMs { get; init; } = 250;
     public double MaxPoolMs { get; init; } = 500;
     public double MaxWorldMs { get; init; } = 500;

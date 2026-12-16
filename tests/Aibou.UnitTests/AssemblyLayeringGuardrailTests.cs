@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Xml.Linq;
 using Aibou.Content;
@@ -21,6 +22,7 @@ namespace Aibou.UnitTests;
 public sealed class AssemblyLayeringGuardrailTests
 {
     [Fact]
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The test intentionally inspects compiled assembly types; test assemblies are not trimmed.")]
     public void RenderingContainsNoBackendGraphEmitters_AndAttributesExposeNoBackendPaths()
     {
         Assert.DoesNotContain(typeof(ShaderLibrary).Assembly.GetTypes(), type =>
@@ -223,6 +225,7 @@ public sealed class AssemblyLayeringGuardrailTests
     }
 
     [Fact]
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The test intentionally inspects compiled assembly references; test assemblies are not trimmed.")]
     public void CompiledAssemblyMetadata_EnforcesWorldRuntimeAndLevelsIsolation()
     {
         string[] worldRefs = typeof(EntityWorld).Assembly.GetReferencedAssemblies().Select(a => a.Name ?? string.Empty).ToArray();

@@ -35,7 +35,7 @@ public sealed class PostProcessAndMaterialDomainTests
         ShaderGraph graph = builder.Build();
 
         ShaderGraphCompilation compilation = ShaderGraphCompiler.Compile(graph,
-            new HlslGraphEmitter(), new WgslGraphEmitter());
+            ShaderGraphTestEmitters.CreateHlslEmitter(), new WgslGraphEmitter());
         Assert.Equal(MaterialDomain.PostProcess, graph.Domain);
         Assert.Contains("EvaluatePostProcess", compilation.Hlsl, StringComparison.Ordinal);
         Assert.Contains("SceneColor", compilation.Hlsl, StringComparison.Ordinal);

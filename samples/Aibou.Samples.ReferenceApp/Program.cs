@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.Versioning;
 using Aibou.Animation;
 using Aibou.Content;
 using Aibou.Content.Assets;
@@ -22,6 +23,7 @@ using Aibou.World.Components;
 
 namespace Aibou.Samples.ReferenceApp;
 
+[SupportedOSPlatform("windows10.0")]
 public static class Program
 {
     public static async Task<int> Main(string[] args)
@@ -94,8 +96,8 @@ public static class Program
 
         // Spawn 3 PBR instances at near, mid, and far distances to demonstrate conventional LOD selection
         uint pbrNearId = renderer.Scene.AddInstance(pbrModel!.Meshes[0], pbrModel.Materials[0], Matrix4x4.CreateTranslation(-1.4f, 0.2f, 0.5f));
-        uint pbrMidId  = renderer.Scene.AddInstance(pbrModel.Meshes[0], pbrModel.Materials[0], Matrix4x4.CreateTranslation(2.2f, 0.2f, -15.0f));
-        uint pbrFarId  = renderer.Scene.AddInstance(pbrModel.Meshes[0], pbrModel.Materials[0], Matrix4x4.CreateTranslation(-2.8f, 0.2f, -45.0f));
+        uint pbrMidId = renderer.Scene.AddInstance(pbrModel.Meshes[0], pbrModel.Materials[0], Matrix4x4.CreateTranslation(2.2f, 0.2f, -15.0f));
+        uint pbrFarId = renderer.Scene.AddInstance(pbrModel.Meshes[0], pbrModel.Materials[0], Matrix4x4.CreateTranslation(-2.8f, 0.2f, -45.0f));
 
         // Create VRM 1.0 humanoid skeletal + morph animation instance via independent AnimationSubsystem
         var vrmAnimHandle = animation.CreateInstance(vrmModel!.Skeleton, morphTargetCount: 3, baseBoundRadius: 0.7f);

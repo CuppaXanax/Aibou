@@ -17,7 +17,7 @@ public sealed class HostingP0Tests
     public async Task FactoryLifetimeIsSharedAcrossAliasesButBorrowedValuesSurvive()
     {
         var order = new List<string>();
-        var borrowed = new DisposableSubsystem(() => order.Add("borrowed"));
+        using var borrowed = new DisposableSubsystem(() => order.Add("borrowed"));
         var host = AibouHostBuilder.Create()
             .AddSingleton(borrowed)
             .AddSingleton<IEngineSubsystem>(_ => throw new InvalidOperationException("shadowed"))
@@ -109,7 +109,11 @@ public sealed class HostingP0Tests
         var cyclic = AibouHostBuilder.Create()
             .AddSingleton<A>(_ => new A())
             .ReplaceSingleton<A>(sp => new A(sp.GetRequiredService<A>()))
-            .UseFrameMiddleware(sp => new NoopMiddleware(sp.GetRequiredService<A>()));
+            .UseFrameMiddleware(sp =>
+            {
+                _ = sp.GetRequiredService<A>();
+                return new NoopMiddleware();
+            });
         Assert.Throws<InvalidOperationException>(() => cyclic.Build());
     }
 
@@ -178,23 +182,22 @@ public sealed class HostingP0Tests
     [Fact]
     public void HostDisposesGraphicsPassesAndDevelopmentWatchersExactlyOnce()
     {
-        var pass = new DisposablePass();
         var builder = AibouHostBuilder.Create()
             .AddSingleton<IRhiDevice>(_ => new WebGpuRhiDevice(new WebGpuRhiOptions()))
             .AddRenderGraph()
-            .AddRenderPass(_ => pass)
+            .AddRenderPass(static _ => new DisposablePass())
             .AddDevelopmentHotReload(options =>
             {
                 options.ContentRoot = Environment.CurrentDirectory;
                 options.EnableMetadataUpdates = false;
             });
-        var host = builder.Build();
+        using var host = builder.Build();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         var watcher = Assert.IsType<FileSystemChangeSource>(Assert.Single(host.Services.GetServices<IChangeSource>()));
         host.Start();
 
         Assert.True(watcher.IsWatching);
-        Assert.Contains(pass, renderer.RenderGraphPasses);
+        var pass = Assert.Single(renderer.RenderGraphPasses.OfType<DisposablePass>());
 
         host.Dispose();
         host.Dispose();
@@ -226,7 +229,7 @@ public sealed class HostingP0Tests
         public A? Dependency { get; } = dependency;
     }
 
-    private sealed class NoopMiddleware(A dependency) : IFrameMiddleware
+    private sealed class NoopMiddleware : IFrameMiddleware
     {
         public void Invoke(FrameContext context, FrameDelegate next) => next(context);
     }

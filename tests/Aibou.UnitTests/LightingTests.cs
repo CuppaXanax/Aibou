@@ -516,6 +516,7 @@ public sealed class LightingTests
     }
 
     [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000", Justification = "The WebGPU render graph owns and disposes the pass when the graph is disposed.")]
     public void RenderGraph_Dispose_DisposesOwnedPassesOnce()
     {
         using var device = new WebGpuRhiDevice(new WebGpuRhiOptions
@@ -663,6 +664,7 @@ public sealed class LightingTests
     }
 
     [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000", Justification = "The host-owned WebGPU device disposes its bridge during host shutdown.")]
     public void WebGpu_LightingStack_ZeroAllocAndCorrectStream()
     {
         var bridge = new InspectingWebGpuBridge();

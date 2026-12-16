@@ -35,7 +35,6 @@ public static partial class WebDemoApp
     {
         _width = (uint)System.Math.Max(1, width);
         _height = (uint)System.Math.Max(1, height);
-        var bridge = new BrowserWebGpuBridge();
 
         _host = AibouHostBuilder.Create()
             .UseWebPlatform(o =>
@@ -49,7 +48,7 @@ public static partial class WebDemoApp
                 o.CanvasElementId = "aibou-canvas";
                 o.InitialWidth = _width;
                 o.InitialHeight = _height;
-                o.Bridge = bridge;
+                o.Bridge = new BrowserWebGpuBridge();
             })
             .AddContentSystem()
             .AddContentProvider(_ => _memProvider)

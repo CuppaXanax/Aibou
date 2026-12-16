@@ -93,6 +93,7 @@ public sealed class CinematicPostTests
     }
 
     [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000", Justification = "The host-owned WebGPU device disposes its bridge during host shutdown.")]
     public void RenderGraph_WiresCinematicPostPassesInExactOrder_AndAutoSkipsFxaaWhenTaaActive()
     {
         var bridge = new NullWebGpuBridge { PreferredCanvasFormat = RhiFormat.R8G8B8A8_UNorm };
@@ -135,6 +136,7 @@ public sealed class CinematicPostTests
     }
 
     [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000", Justification = "The host-owned WebGPU device disposes its bridge during host shutdown.")]
     public void RenderGraph_TemporalUpscaling_SkipsIntegerUpscaleWhenTaaEnabled()
     {
         var bridge = new NullWebGpuBridge { PreferredCanvasFormat = RhiFormat.R8G8B8A8_UNorm };

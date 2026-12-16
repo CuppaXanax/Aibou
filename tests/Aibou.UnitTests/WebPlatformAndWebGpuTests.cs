@@ -32,6 +32,7 @@ public sealed class WebPlatformAndWebGpuTests
     }
 
     [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000", Justification = "The host-owned WebGPU device disposes its bridge during host shutdown.")]
     public void WebPlatformAndWebGpuRhi_RunRenderGraphAndHandleDomEventsWithoutWindowsDependencies()
     {
         var bridge = new NullWebGpuBridge();

@@ -138,8 +138,8 @@ public sealed class MaterialShaderTests
     [InlineData(RetroTexturePolicy.Rgb555Stp1BitAlpha)]
     public void MaterialTexture_UploadsSevenQuantizedMips(RetroTexturePolicy policy)
     {
-        var device = new CountingFakeRhiDevice();
-        var content = new ContentManager(new ContentSystemOptions { RetroTexturePolicy = policy }, new MemoryBudgetTracker());
+        using var device = new CountingFakeRhiDevice();
+        using var content = new ContentManager(new ContentSystemOptions { RetroTexturePolicy = policy }, new MemoryBudgetTracker());
         var pixels = new byte[64 * 64 * 4];
         for (int p = 0; p < pixels.Length; p += 4)
         {
@@ -149,7 +149,7 @@ public sealed class MaterialShaderTests
             pixels[p + 3] = 96;
         }
         var texture = content.RegisterTexture(new AibouTexture { Width = 64, Height = 64, RgbaPixels = pixels });
-        var renderer = new RendererSubsystem(new RendererOptions { UseDefault3DPasses = false }, device, content: content);
+        using var renderer = new RendererSubsystem(new RendererOptions { UseDefault3DPasses = false }, device, content: content);
         Assert.True(renderer.GetOrUploadTexture(texture, generateMips: true).IsValid);
         Assert.Equal(7u, device.LastTextureDesc.MipLevels);
         Assert.Equal(7, device.UploadedMips.Count);
@@ -174,12 +174,12 @@ public sealed class MaterialShaderTests
     [InlineData(RetroTexturePolicy.Rgb555Stp1BitAlphaNoMips)]
     public void Ps1Texture_AndSpriteAtlas_UploadOnlyBaseLevel(RetroTexturePolicy policy)
     {
-        var device = new CountingFakeRhiDevice();
-        var content = new ContentManager(new ContentSystemOptions { RetroTexturePolicy = policy }, new MemoryBudgetTracker());
+        using var device = new CountingFakeRhiDevice();
+        using var content = new ContentManager(new ContentSystemOptions { RetroTexturePolicy = policy }, new MemoryBudgetTracker());
         var texture = new AibouTexture { Width = 4, Height = 4, RgbaPixels = Enumerable.Repeat((byte)167, 64).ToArray() };
         var handle = content.RegisterTexture(texture);
         Assert.False(texture.GenerateMips);
-        var renderer = new RendererSubsystem(new RendererOptions { UseDefault3DPasses = false }, device, content: content);
+        using var renderer = new RendererSubsystem(new RendererOptions { UseDefault3DPasses = false }, device, content: content);
         Assert.True(renderer.GetOrUploadTexture(handle, generateMips: true).IsValid);
         Assert.Equal(1u, device.LastTextureDesc.MipLevels);
         Assert.Single(device.UploadedMips);
@@ -188,14 +188,15 @@ public sealed class MaterialShaderTests
     [Fact]
     public void SpriteAtlas_DefaultsToOneMip_AndColorMipsAverageInLinearSpace()
     {
-        var device = new CountingFakeRhiDevice();
-        var content = new ContentManager(new ContentSystemOptions(), new MemoryBudgetTracker());
+        using var device = new CountingFakeRhiDevice();
+        using var content = new ContentManager(new ContentSystemOptions(), new MemoryBudgetTracker());
         var texture = content.RegisterTexture(new AibouTexture
         {
-            Width = 2, Height = 2,
+            Width = 2,
+            Height = 2,
             RgbaPixels = [0, 0, 0, 255, 255, 255, 255, 255, 0, 0, 0, 255, 255, 255, 255, 255]
         });
-        var renderer = new RendererSubsystem(new RendererOptions { UseDefault3DPasses = false }, device, content: content);
+        using var renderer = new RendererSubsystem(new RendererOptions { UseDefault3DPasses = false }, device, content: content);
         Assert.True(renderer.GetOrUploadTexture(texture).IsValid);
         Assert.Equal(1u, device.LastTextureDesc.MipLevels);
         Assert.Single(device.UploadedMips);
@@ -209,8 +210,8 @@ public sealed class MaterialShaderTests
     [Fact]
     public void LinearDataMips_AverageRawChannels_AndAlphaCoverageSurvivesReduction()
     {
-        var device = new CountingFakeRhiDevice();
-        var content = new ContentManager(new ContentSystemOptions(), new MemoryBudgetTracker());
+        using var device = new CountingFakeRhiDevice();
+        using var content = new ContentManager(new ContentSystemOptions(), new MemoryBudgetTracker());
         byte[] pixels = new byte[8 * 8 * 4];
         for (int i = 0; i < 64; i++)
         {
@@ -219,9 +220,12 @@ public sealed class MaterialShaderTests
         }
         var texture = content.RegisterTexture(new AibouTexture
         {
-            Width = 8, Height = 8, RgbaPixels = pixels, IsSrgb = false
+            Width = 8,
+            Height = 8,
+            RgbaPixels = pixels,
+            IsSrgb = false
         });
-        var renderer = new RendererSubsystem(new RendererOptions { UseDefault3DPasses = false }, device, content: content);
+        using var renderer = new RendererSubsystem(new RendererOptions { UseDefault3DPasses = false }, device, content: content);
         Assert.True(renderer.GetOrUploadTexture(texture, generateMips: true).IsValid);
         Assert.Equal((byte)128, device.UploadedMips[1].Pixels[0]);
         Assert.Contains(Enumerable.Range(0, device.UploadedMips[1].Pixels.Length / 4),
@@ -231,7 +235,8 @@ public sealed class MaterialShaderTests
     [Fact]
     public void HairStencil_PreservesDoubleSidedPresetAndMaterialOpacity()
     {
-        var lib = new ShaderLibrary(new CountingFakeRhiDevice(), new FakeShaderCompiler(), graphEmitter: new Aibou.Rhi.D3D12.HlslGraphEmitter());
+        using var device = new CountingFakeRhiDevice();
+        var lib = new ShaderLibrary(device, new FakeShaderCompiler(), graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
         var mat = new MaterialInstance(new MaterialTemplate("hair", lib.FindByName(ShaderLibrary.MToonTemplateName)!, ShadingModelId.MToon),
             renderState: RenderStateKey.Create(RhiCullMode.None, RhiBlendMode.AlphaBlend,
                 RhiDepthMode.ReadWriteLessEqual, colorWrite: false));
@@ -514,7 +519,8 @@ public sealed class MaterialShaderTests
     [Fact]
     public void EightMaterialTexturesAndStencilFlags_AreAvailableWithoutChangingDefaults()
     {
-        var lib = new ShaderLibrary(new CountingFakeRhiDevice(), new FakeShaderCompiler(), graphEmitter: new Aibou.Rhi.D3D12.HlslGraphEmitter());
+        using var device = new CountingFakeRhiDevice();
+        var lib = new ShaderLibrary(device, new FakeShaderCompiler(), graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
         var mat = new MaterialInstance(new MaterialTemplate("test", lib.FindByName(ShaderLibrary.MToonTemplateName)!, ShadingModelId.MToon));
         Assert.True(mat.ReceiveSsao);
         Assert.Equal(0u, mat.DrawFlags);
@@ -598,9 +604,9 @@ public sealed class MaterialShaderTests
     [Fact]
     public void LegacyBridge_MapsShadingModelCutoffEmissive_PreservesCullNone()
     {
-        var device = new CountingFakeRhiDevice();
+        using var device = new CountingFakeRhiDevice();
         var compiler = new FakeShaderCompiler();
-        var shaderLib = new ShaderLibrary(device, compiler, graphEmitter: new Aibou.Rhi.D3D12.HlslGraphEmitter());
+        var shaderLib = new ShaderLibrary(device, compiler, graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
         var registry = new MaterialRegistry(shaderLib);
 
         var legacyPbr = new AibouMaterial
@@ -626,9 +632,9 @@ public sealed class MaterialShaderTests
     [Fact]
     public void PipelineVariantCache_SecondLookupDoesNotCreate()
     {
-        var device = new CountingFakeRhiDevice();
+        using var device = new CountingFakeRhiDevice();
         var compiler = new FakeShaderCompiler();
-        var lib = new ShaderLibrary(device, compiler, graphEmitter: new Aibou.Rhi.D3D12.HlslGraphEmitter());
+        var lib = new ShaderLibrary(device, compiler, graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
         ShaderAsset std = lib.FindByName(ShaderLibrary.StandardTemplateName)!;
 
         var key = new PipelineVariantKey(
@@ -649,9 +655,9 @@ public sealed class MaterialShaderTests
     [Fact]
     public void PipelineVariantCache_SteadyStateLookup_ZeroAlloc()
     {
-        var device = new CountingFakeRhiDevice();
+        using var device = new CountingFakeRhiDevice();
         var compiler = new FakeShaderCompiler();
-        var lib = new ShaderLibrary(device, compiler, graphEmitter: new Aibou.Rhi.D3D12.HlslGraphEmitter());
+        var lib = new ShaderLibrary(device, compiler, graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
         ShaderAsset std = lib.FindByName(ShaderLibrary.StandardTemplateName)!;
 
         var key = new PipelineVariantKey(
@@ -676,9 +682,9 @@ public sealed class MaterialShaderTests
     [Fact]
     public void MaterialInstance_SetScalar_ZeroAlloc()
     {
-        var device = new CountingFakeRhiDevice();
+        using var device = new CountingFakeRhiDevice();
         var compiler = new FakeShaderCompiler();
-        var lib = new ShaderLibrary(device, compiler, graphEmitter: new Aibou.Rhi.D3D12.HlslGraphEmitter());
+        var lib = new ShaderLibrary(device, compiler, graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
         var registry = new MaterialRegistry(lib);
         Assert.True(registry.TryGetTemplate(ShaderLibrary.StandardTemplateName, out MaterialTemplate? stdTemplate));
         var mat = new MaterialInstance(stdTemplate!);
@@ -701,9 +707,9 @@ public sealed class MaterialShaderTests
     [Fact]
     public void ReloadShaders_CompileFailure_KeepsOldPipelines()
     {
-        var device = new CountingFakeRhiDevice();
+        using var device = new CountingFakeRhiDevice();
         var compiler = new FakeShaderCompiler();
-        var lib = new ShaderLibrary(device, compiler, graphEmitter: new Aibou.Rhi.D3D12.HlslGraphEmitter());
+        var lib = new ShaderLibrary(device, compiler, graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
         ShaderAsset std = lib.FindByName(ShaderLibrary.StandardTemplateName)!;
 
         var key = new PipelineVariantKey(
@@ -736,8 +742,8 @@ public sealed class MaterialShaderTests
     [Fact]
     public void RegisterShaderGraph_MaterialTemplateExposesGraphParameters()
     {
-        var device = new CountingFakeRhiDevice();
-        var lib = new ShaderLibrary(device, new FakeShaderCompiler(), graphEmitter: new Aibou.Rhi.D3D12.HlslGraphEmitter());
+        using var device = new CountingFakeRhiDevice();
+        var lib = new ShaderLibrary(device, new FakeShaderCompiler(), graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
         var g = new ShaderGraphBuilder("Test/GraphParams");
         Expr<float> speed = g.Param("Speed", 0.75f);
         Expr<Vector3> tint = g.Param("Tint", new Vector3(0.1f, 0.2f, 0.3f));

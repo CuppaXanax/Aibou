@@ -9,7 +9,7 @@ public sealed class RenderPassRecipeTests
     public void TryAdd_IsSingleUseForTheSamePassInstance()
     {
         using var recipe = new RenderPassRecipe();
-        var pass = new TestPass("pass");
+        using var pass = new TestPass("pass");
 
         Assert.True(recipe.TryAdd(pass));
         Assert.False(recipe.TryAdd(pass));
@@ -20,8 +20,8 @@ public sealed class RenderPassRecipeTests
     public void ReplaceAndRemove_DisposeOwnedPasses()
     {
         using var recipe = new RenderPassRecipe();
-        var original = new TestPass("pass");
-        var replacement = new TestPass("replacement");
+        using var original = new TestPass("pass");
+        using var replacement = new TestPass("replacement");
         recipe.Add(original);
 
         Assert.True(recipe.Replace("pass", replacement));
@@ -40,8 +40,10 @@ public sealed class RenderPassRecipeTests
         Assert.False(recipe.TryAddPhase("opaque"));
         Assert.Throws<InvalidOperationException>(() => recipe.AddPhase("Other", options => options.Aliases.Add("Opaque")));
         Assert.False(recipe.TryAddPhase("opaque"));
-        recipe.Add("Opaque", new TestPass("opaque"));
-        recipe.Add("Overlay", new TestPass("overlay"));
+        using var opaque = new TestPass("opaque");
+        using var overlay = new TestPass("overlay");
+        recipe.Add("Opaque", opaque);
+        recipe.Add("Overlay", overlay);
         Assert.Throws<ArgumentException>(() => recipe.AddPhase(" ", null));
         Assert.Throws<InvalidOperationException>(() => recipe.AddPhaseAlias("Late", "Missing"));
     }
@@ -50,8 +52,8 @@ public sealed class RenderPassRecipeTests
     public void RenderGraph_PreservesRegistrationOrderForEqualStageAndOrder()
     {
         using var graph = new RenderGraph(null!);
-        var first = new TestPass("first");
-        var second = new TestPass("second");
+        using var first = new TestPass("first");
+        using var second = new TestPass("second");
         graph.AddPass(first);
         graph.AddPass(second);
 

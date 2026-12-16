@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Diagnostics.CodeAnalysis;
 using Aibou.Core.Hosting;
 using Aibou.Core.Memory;
 using Aibou.Core.Time;
@@ -718,6 +719,7 @@ public sealed class NetReplicationTests
     }
 
     [Fact]
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The test intentionally verifies the compiled networking assembly dependency metadata.")]
     public void DedicatedServerHost_LoadsZeroRenderingOrPlatformAssemblies()
     {
         string[] netRefs = typeof(ReplicationManager).Assembly

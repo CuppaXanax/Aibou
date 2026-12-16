@@ -39,7 +39,7 @@ jobs:
       - run: .\scripts\bvt.ps1 -BridgesOnly
       - run: node --test tests\browser\platform.test.mjs tests\browser\bindings.test.mjs
       - run: git diff --exit-code -- src
-      - run: dotnet build Aibou.slnx -c Release
+      - run: dotnet build Aibou.slnx -c Release -warnaserror
       - name: Verify formatting of changed C# files
         if: github.event_name == 'pull_request'
         shell: pwsh
@@ -71,6 +71,12 @@ jobs:
       - run: .\scripts\jam.ps1 new FrameworkSmoke
       - run: .\scripts\jam.ps1 publish FrameworkSmoke win-x64
       - run: dotnet workload install wasm-tools
+      - name: Enforce shader authoring in projects outside the solution
+        run: |
+          foreach ($project in 'demos\Aibou.Playground', 'demos\Bellhop', 'samples\Aibou.Samples.WebDemo') {
+            dotnet build $project -c Release -t:Compile -warnaserror
+            if ($LASTEXITCODE) { throw "Compilation failed for $project" }
+          }
       - run: .\scripts\jam.ps1 publish FrameworkSmoke web
       - uses: actions/upload-artifact@v4
         if: always()

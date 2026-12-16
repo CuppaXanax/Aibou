@@ -142,6 +142,7 @@ public sealed class DrawingCompositionTests
     }
 
     [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000", Justification = "The host-owned WebGPU device disposes its bridge during host shutdown.")]
     public void HostExtensions_UseSoftwareDrawing_And_UseGpuDrawing_RegisterDeviceAndSurfaceFactory()
     {
         using var swHost = Aibou.Core.Hosting.AibouHostBuilder.Create()

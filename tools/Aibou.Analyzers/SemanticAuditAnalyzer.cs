@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Operations;
 
@@ -341,14 +342,64 @@ public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
     private static bool HasPlaceholderDocumentation(ISymbol symbol)
     {
         string? xml = symbol.GetDocumentationCommentXml();
-        if (xml is null || xml.Length == 0)
+        if (ContainsPlaceholderDocumentation(xml))
+            return true;
+
+        foreach (SyntaxReference declaration in symbol.DeclaringSyntaxReferences)
+        {
+            SyntaxNode node = declaration.GetSyntax();
+            if (node is VariableDeclaratorSyntax && node.Parent?.Parent is BaseFieldDeclarationSyntax field)
+                node = field;
+
+            foreach (SyntaxTrivia trivia in node.GetLeadingTrivia())
+            {
+                if (trivia.GetStructure() is DocumentationCommentTriviaSyntax documentation
+                    && ContainsPlaceholderDocumentation(documentation.ToFullString()))
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool ContainsPlaceholderDocumentation(string? documentation)
+    {
+        if (documentation is null || documentation.Length == 0)
             return false;
-        return xml.IndexOf("<summary>Performs the ", StringComparison.OrdinalIgnoreCase) >= 0
-            && xml.IndexOf(" operation.</summary>", StringComparison.OrdinalIgnoreCase) >= 0
-            || ContainsMarker(xml, "TODO")
-            || ContainsMarker(xml, "TBD")
-            || ContainsMarker(xml, "placeholder")
-            || xml.IndexOf("not documented", StringComparison.OrdinalIgnoreCase) >= 0;
+
+        if (ContainsMarker(documentation, "TODO")
+            || ContainsMarker(documentation, "TBD")
+            || ContainsMarker(documentation, "placeholder")
+            || documentation.IndexOf("not documented", StringComparison.OrdinalIgnoreCase) >= 0)
+            return true;
+
+        if (documentation.IndexOf("Performs the ", StringComparison.OrdinalIgnoreCase) < 0)
+            return false;
+
+        var plainText = new System.Text.StringBuilder(documentation.Length);
+        bool inTag = false;
+        for (int index = 0; index < documentation.Length; index++)
+        {
+            char character = documentation[index];
+            if (character == '<' && !inTag && documentation.IndexOf('>', index + 1) >= 0)
+            {
+                inTag = true;
+                plainText.Append(' ');
+            }
+            else if (character == '>' && inTag)
+            {
+                inTag = false;
+            }
+            else if (!inTag)
+            {
+                plainText.Append(character);
+            }
+        }
+
+        string normalized = plainText.ToString();
+        int cannedSummary = normalized.IndexOf("Performs the ", StringComparison.OrdinalIgnoreCase);
+        return cannedSummary >= 0
+            && normalized.IndexOf(" operation.", cannedSummary, StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
     private static bool ContainsMarker(string xml, string marker)
@@ -376,8 +427,6 @@ public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
             || text.IndexOf("@vertex", StringComparison.OrdinalIgnoreCase) >= 0
             || text.IndexOf("@fragment", StringComparison.OrdinalIgnoreCase) >= 0
             || text.IndexOf("@compute", StringComparison.OrdinalIgnoreCase) >= 0;
-
-    public static bool ContainsRawShaderLiteral(string text) => ContainsRawShader(text);
 
     private static void Report(OperationAnalysisContext context, DiagnosticDescriptor rule, IOperation operation, params object[] args)
         => context.ReportDiagnostic(Diagnostic.Create(rule, operation.Syntax.GetLocation(), args));
