@@ -536,3 +536,11 @@ Aibou.Core.Hosting.AibouHostBuilder.AddPhase(string! name, System.Action<Aibou.C
 Aibou.Core.Hosting.AibouHostBuilder.TryAddPhase(string! name, System.Action<Aibou.Core.Hosting.HostPhaseOptions!>? configure = null) -> bool
 Aibou.Core.Hosting.AibouHostBuilder.AddPhaseAlias(string! alias, string! phase) -> Aibou.Core.Hosting.AibouHostBuilder!
 Aibou.Core.Hosting.AibouHostBuilder.AddSubsystem<TSubsystem>(System.Func<Aibou.Core.Hosting.IAibouServiceProvider!, TSubsystem!>! factory, string! phase, int executionOrder = 0) -> Aibou.Core.Hosting.AibouHostBuilder!
+Aibou.Core.Hosting.FrameRecording
+Aibou.Core.Hosting.FrameRecording.Count.get -> int
+Aibou.Core.Hosting.FrameRecording.FrameRecording() -> void
+Aibou.Core.Hosting.FrameRecording.Replay(Aibou.Core.Hosting.IAibouHost! host) -> int
+Aibou.Core.Hosting.FrameRecording.this[int index].get -> double
+Aibou.Core.Hosting.FrameRecordingMiddleware
+Aibou.Core.Hosting.FrameRecordingMiddleware.FrameRecordingMiddleware(Aibou.Core.Hosting.FrameRecording! recording) -> void
+Aibou.Core.Hosting.FrameRecordingMiddleware.Invoke(Aibou.Core.Hosting.FrameContext! context, Aibou.Core.Hosting.FrameDelegate! next) -> void

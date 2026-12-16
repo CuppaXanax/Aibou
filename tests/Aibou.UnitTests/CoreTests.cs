@@ -30,6 +30,63 @@ public sealed class CoreTests
     }
 
     [Fact]
+    public void PausedAndScaledFramesKeepUnscaledTimeAndCatchUpBounded()
+    {
+        var clock = new SimulationClock { FixedDeltaTime = 0.02f, MaxCatchUpSteps = 2 };
+        clock.IsPaused = true;
+        clock.BeginFrame(0.1, 1);
+        Assert.Equal(0f, clock.DeltaTime);
+        Assert.Equal(0.1f, clock.UnscaledDeltaTime);
+        Assert.Equal(0f, clock.FixedAccumulator);
+
+        clock.IsPaused = false;
+        clock.TimeScale = 0.5f;
+        clock.BeginFrame(0.1, 2);
+        Assert.Equal(0.05f, clock.DeltaTime, precision: 6);
+        Assert.Equal(0.1f, clock.UnscaledDeltaTime, precision: 6);
+        Assert.Equal(0.01, clock.DroppedFixedTime, precision: 5);
+        Assert.Equal(2, clock.ConsumeFixedSteps(8));
+        Assert.Equal(0f, clock.FixedAccumulator, precision: 5);
+        Assert.Equal(2UL, clock.FixedStepIndex);
+    }
+
+    [Fact]
+    public void FrameRecordingReplaysTheExactFrameDeltaSequence()
+    {
+        var recording = new FrameRecording();
+        using (IAibouHost source = AibouHostBuilder.Create()
+            .UseFrameMiddleware(_ => new FrameRecordingMiddleware(recording))
+            .Build())
+        {
+            source.Tick(0.01);
+            source.Tick(0.025);
+            source.Tick(0.04);
+        }
+
+        var replayedDeltas = new List<double>();
+        using IAibouHost replay = AibouHostBuilder.Create()
+            .AddSubsystem(_ => new DeltaRecordingSubsystem(replayedDeltas))
+            .Build();
+
+        Assert.Equal(3, recording.Replay(replay));
+        Assert.Equal([0.01, 0.025, 0.04], replayedDeltas);
+        Assert.Equal(3, recording.Count);
+    }
+
+    [Fact]
+    public void FrameRecordingDoesNotRecordFramesWhosePipelineFails()
+    {
+        var recording = new FrameRecording();
+        using var host = AibouHostBuilder.Create()
+            .UseFrameMiddleware(_ => new FrameRecordingMiddleware(recording))
+            .UseFrameMiddleware(_ => new ThrowingMiddleware())
+            .Build();
+
+        Assert.Throws<InvalidOperationException>(() => host.Tick(0.1));
+        Assert.Equal(0, recording.Count);
+    }
+
+    [Fact]
     public void MemoryProfiles_ApplyAndRejectInvalidDomains()
     {
         var tracker = new MemoryBudgetTracker();
@@ -183,5 +240,20 @@ public sealed class CoreTests
         public void Tick(FrameContext context) { }
         public void Shutdown() { }
         public void Dispose() => disposed.Add(name);
+    }
+
+    private sealed class DeltaRecordingSubsystem(List<double> deltas) : IEngineSubsystem
+    {
+        public string Name => nameof(DeltaRecordingSubsystem);
+        public void Initialize(IAibouServiceProvider services) { }
+        public void Tick(FrameContext context) => deltas.Add(context.DeltaTimeSeconds);
+        public void Shutdown() { }
+        public void Dispose() { }
+    }
+
+    private sealed class ThrowingMiddleware : IFrameMiddleware
+    {
+        public void Invoke(FrameContext context, FrameDelegate next) =>
+            throw new InvalidOperationException("frame failed");
     }
 }

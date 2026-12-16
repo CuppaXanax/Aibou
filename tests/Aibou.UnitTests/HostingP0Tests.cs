@@ -1,4 +1,12 @@
 using Aibou.Core.Hosting;
+using Aibou.Core.Jobs;
+using Aibou.Core.Time;
+using Aibou.Development;
+using Aibou.Core.Reload;
+using Aibou.Rendering;
+using Aibou.Rendering.RenderGraph;
+using Aibou.Rhi;
+using Aibou.Rhi.WebGpu;
 using Xunit;
 
 namespace Aibou.UnitTests;
@@ -105,6 +113,96 @@ public sealed class HostingP0Tests
         Assert.Throws<InvalidOperationException>(() => cyclic.Build());
     }
 
+    [Fact]
+    public async Task EnumerableRegistrationsRemainDistinctOrderedAndSingleResolutionUsesWinner()
+    {
+        var created = new List<string>();
+        var builder = AibouHostBuilder.Create()
+            .AddSingleton<IProbe>(_ => { created.Add("first"); return new Probe("first"); })
+            .AddSingleton<IProbe>(_ => { created.Add("second"); return new Probe("second"); });
+
+        Assert.False(builder.TryAddSingleton<IProbe>(_ => throw new InvalidOperationException("must not register")));
+        using IAibouHost host = builder.Build();
+
+        Assert.Equal("second", host.Services.GetRequiredService<IProbe>().Name);
+        Assert.Equal(["second"], created);
+        Assert.Equal(["first", "second"], host.Services.GetServices<IProbe>().Select(service => service.Name));
+        Assert.Equal(["second", "first"], created);
+        await host.DisposeAsync();
+    }
+
+    [Fact]
+    public void TryAddAndReplaceHaveExplicitCollectionSemantics()
+    {
+        var builder = AibouHostBuilder.Create();
+        Assert.True(builder.TryAddSingleton<IProbe>(_ => new Probe("default")));
+        Assert.False(builder.TryAddSingleton<IProbe>(_ => new Probe("ignored")));
+        builder.ReplaceSingleton<IProbe>(_ => new Probe("replacement"));
+
+        using IAibouHost host = builder.Build();
+
+        Assert.Equal("replacement", host.Services.GetRequiredService<IProbe>().Name);
+        Assert.Equal(["replacement"], host.Services.GetServices<IProbe>().Select(service => service.Name));
+    }
+
+    [Fact]
+    public void FixedStepOwnershipRejectsASecondDriverWithoutReplacingTheOwner()
+    {
+        var clock = new SimulationClock();
+        var owner = new object();
+        var contender = new object();
+
+        Assert.True(clock.TryClaimFixedStepDriver(owner));
+        Assert.True(clock.TryClaimFixedStepDriver(owner));
+        Assert.False(clock.TryClaimFixedStepDriver(contender));
+        Assert.True(clock.IsFixedStepDriver(owner));
+        Assert.False(clock.IsFixedStepDriver(contender));
+    }
+
+    [Fact]
+    public void HostOwnsSchedulerAcrossRepeatedLifetimes()
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            var host = AibouHostBuilder.Create().AddJobScheduler(workerCount: 1).Build();
+            var scheduler = host.Services.GetRequiredService<JobScheduler>();
+
+            host.Dispose();
+            host.Dispose();
+
+            Assert.Throws<ObjectDisposedException>(() =>
+                scheduler.DispatchParallelFor(1, 1, static (_, _, _) => { }));
+        }
+    }
+
+    [Fact]
+    public void HostDisposesGraphicsPassesAndDevelopmentWatchersExactlyOnce()
+    {
+        var pass = new DisposablePass();
+        var builder = AibouHostBuilder.Create()
+            .AddSingleton<IRhiDevice>(_ => new WebGpuRhiDevice(new WebGpuRhiOptions()))
+            .AddRenderGraph()
+            .AddRenderPass(_ => pass)
+            .AddDevelopmentHotReload(options =>
+            {
+                options.ContentRoot = Environment.CurrentDirectory;
+                options.EnableMetadataUpdates = false;
+            });
+        var host = builder.Build();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        var watcher = Assert.IsType<FileSystemChangeSource>(Assert.Single(host.Services.GetServices<IChangeSource>()));
+        host.Start();
+
+        Assert.True(watcher.IsWatching);
+        Assert.Contains(pass, renderer.RenderGraphPasses);
+
+        host.Dispose();
+        host.Dispose();
+
+        Assert.Equal(1, pass.DisposeCount);
+        Assert.False(watcher.IsWatching);
+    }
+
     private sealed class RecordingSubsystem(string name, List<string> order) : IEngineSubsystem
     {
         public string Name => name;
@@ -131,5 +229,22 @@ public sealed class HostingP0Tests
     private sealed class NoopMiddleware(A dependency) : IFrameMiddleware
     {
         public void Invoke(FrameContext context, FrameDelegate next) => next(context);
+    }
+
+    private interface IProbe
+    {
+        string Name { get; }
+    }
+
+    private sealed record Probe(string Name) : IProbe;
+
+    private sealed class DisposablePass : IRenderPass, IDisposable
+    {
+        public string Name => nameof(DisposablePass);
+        public RenderPassStage Stage => RenderPassStage.Geometry;
+        public int DisposeCount { get; private set; }
+        public void Setup(RenderGraphBuilder builder) { }
+        public void Execute(RenderGraphContext context) { }
+        public void Dispose() => DisposeCount++;
     }
 }
