@@ -82,7 +82,11 @@ public sealed unsafe partial class D3D12RhiDevice
             void* mapped = null;
             int baseIndex = _frameSlot * TimestampSlotsPerFrame;
             int count = _scopeCounts[_frameSlot];
-            var range = new D3D12_RANGE { Begin = (nuint)(baseIndex * sizeof(ulong)), End = (nuint)((baseIndex + 2 + count * 2) * sizeof(ulong)) };
+            var range = new D3D12_RANGE
+            {
+                Begin = (nuint)baseIndex * (nuint)sizeof(ulong),
+                End = ((nuint)baseIndex + 2u + (nuint)count * 2u) * (nuint)sizeof(ulong)
+            };
             if (_timestampReadbackBuffer->Map(0, &range, &mapped) >= 0)
             {
                 ulong* ts = (ulong*)mapped + baseIndex;

@@ -24,3 +24,13 @@ AIBOU017 | Aibou.Api | Warning | Mutable public collections
 AIBOU018 | Aibou.Architecture | Warning | Portable-to-platform implementation dependencies
 AIBOU019 | Aibou.Documentation | Warning | Placeholder documentation
 AIBOU020 | Aibou.Maintainability | Warning | Unjustified suppressions
+AIBOU040 | Aibou.Memory | Info | Advisory for oversized or data-dependent stack allocation sizes
+AIBOU041 | Aibou.Memory | Info | Advisory for unchecked arithmetic in array allocation lengths
+AIBOU042 | Aibou.Memory | Warning | Unchecked arithmetic before GPU/native resource-size conversion
+AIBOU043 | Aibou.Memory | Warning | ArrayPool buffer with no matching return in its method
+AIBOU044 | Aibou.Memory | Warning | MemoryPool owner with no visible disposal or ownership transfer
+AIBOU045 | Aibou.Memory | Warning | NativeMemory allocation with no visible release in its type
+AIBOU046 | Aibou.Memory | Warning | AllocHGlobal allocation with no visible release in its type
+AIBOU047 | Aibou.Performance | Info | Large value type passed by value
+AIBOU048 | Aibou.Performance | Info | Large value type returned by value
+AIBOU049 | Aibou.Performance | Info | Large value type copied by assignment

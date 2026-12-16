@@ -677,7 +677,7 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
         if (_device->CreateQueryHeap(&qDesc, &qGuid, (void**)&qh) >= 0)
         {
             _timestampQueryHeap = qh;
-            _timestampReadbackBuffer = CreateRawBufferResource((ulong)(TimestampSlotsPerFrame * FrameLatency * sizeof(ulong)), D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_FLAG_NONE);
+            _timestampReadbackBuffer = CreateRawBufferResource((ulong)TimestampSlotsPerFrame * (ulong)FrameLatency * sizeof(ulong), D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_FLAG_NONE);
         }
     }
 

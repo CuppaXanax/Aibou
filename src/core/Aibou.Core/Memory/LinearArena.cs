@@ -64,7 +64,7 @@ public sealed unsafe class LinearArena : IDisposable
     public Span<T> Allocate<T>(int count, bool zeroInit = false) where T : unmanaged
     {
         if (count <= 0) return Span<T>.Empty;
-        nuint byteCount = (nuint)(count * sizeof(T));
+        nuint byteCount = checked((nuint)count * (nuint)sizeof(T));
         nuint alignment = (nuint)System.Math.Max(16, Unsafe.SizeOf<T>() >= 16 ? 16 : 8);
         void* ptr = AllocateRaw(byteCount, alignment);
         if (zeroInit)

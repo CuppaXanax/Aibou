@@ -23,9 +23,9 @@ public sealed unsafe class UnmanagedPool<T> : IDisposable where T : unmanaged
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(capacity);
         _capacity = capacity;
-        nuint itemsBytes = (nuint)(capacity * sizeof(T));
+        nuint itemsBytes = checked((nuint)capacity * (nuint)sizeof(T));
         nuint genBytes = (nuint)capacity;
-        nuint freeBytes = (nuint)(capacity * sizeof(uint));
+        nuint freeBytes = checked((nuint)capacity * (nuint)sizeof(uint));
 
         _items = (T*)NativeMemory.AlignedAlloc(itemsBytes, 64);
         _generations = (byte*)NativeMemory.AlignedAlloc(genBytes, 16);
@@ -41,7 +41,7 @@ public sealed unsafe class UnmanagedPool<T> : IDisposable where T : unmanaged
         _freeCount = capacity;
         _activeCount = 0;
         _tracker = tracker;
-        _allocatedBytes = (long)(itemsBytes + genBytes + freeBytes);
+        _allocatedBytes = checked((long)(itemsBytes + genBytes + freeBytes));
         _tracker?.RecordAllocation(MemoryDomain.UnmanagedPool, _allocatedBytes);
     }
 
