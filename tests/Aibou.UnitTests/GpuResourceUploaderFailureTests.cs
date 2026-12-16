@@ -129,6 +129,22 @@ public sealed class GpuResourceUploaderFailureTests
         public int PendingUploadCount => 0;
         public long DroppedUploadCount => 0;
         public long RecoveredUploadCount => 0;
+        public long GpuResidentBytes => 0;
+        public long PendingUploadBytes => 0;
+        public int LoadQueueDepth => 0;
+        public TimeSpan TotalLoadQueueWait => default;
+        public long LoadQueueWaitCount => 0;
+        public long LoadQueueSaturationCount => 0;
+        public long CpuResidentBytes => 0;
+        public long CacheHitCount => 0;
+        public long CacheBudgetWarningCount => 0;
+        public long CacheBudgetRejectionCount => 0;
+        public bool Retain<T>(AssetHandle<T> handle) => throw new NotSupportedException();
+        public bool Release<T>(AssetHandle<T> handle) => throw new NotSupportedException();
+        public bool ReportGpuResidency(GpuUploadTicket ticket, long byteCount, bool isResident) => true;
+        public Task<AssetHandle<AibouModel>> LoadModelAsync(string uri, ContentLoadPriority priority, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<AssetHandle<AibouTexture>> LoadTextureAsync(string uri, ContentLoadPriority priority, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<AssetHandle<AibouMaterial>> LoadMaterialAsync(string uri, ContentLoadPriority priority, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         public Task<AssetHandle<AibouModel>> LoadModelAsync(string uri, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<AssetHandle<AibouMaterial>> LoadMaterialAsync(string uri, CancellationToken cancellationToken = default) => throw new NotSupportedException();

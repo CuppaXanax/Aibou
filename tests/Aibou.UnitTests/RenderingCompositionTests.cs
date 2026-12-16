@@ -221,7 +221,8 @@ public sealed class RenderingCompositionTests
             Vertices = [new(), new(), new()],
             Indices = [0, 1, 2]
         };
-        Assert.True(uploader.EnsureMeshUploaded(1, mesh));
+        var meshHandle = content.RegisterMesh(mesh);
+        Assert.True(uploader.EnsureMeshUploaded(meshHandle.Id, mesh));
         long expectedBytes = 16L + 3L * Unsafe.SizeOf<AibouVertex>() + 3L * sizeof(uint) + 3L * 16;
         Assert.Equal(expectedBytes, uploader.ResidentBytes);
         Assert.Equal(4, uploader.ResidentResources);
@@ -235,8 +236,13 @@ public sealed class RenderingCompositionTests
         Assert.True(uploader.EnsureTextureUploaded(texture, generateMips: false).IsValid);
         Assert.Equal(expectedBytes + 16, uploader.ResidentBytes);
         Assert.Equal(5, uploader.ResidentResources);
+        // The shared 16-byte zero buffer is renderer storage, not a content asset.
+        Assert.Equal(expectedBytes, content.GpuResidentBytes);
+        Assert.True(uploader.EnsureTextureUploaded(texture, generateMips: true).IsValid);
+        Assert.Equal(expectedBytes + 20, content.GpuResidentBytes);
 
         uploader.Dispose();
+        Assert.Equal(0, content.GpuResidentBytes);
         Assert.Equal(0, uploader.ResidentBytes);
         Assert.Equal(0, uploader.ResidentResources);
     }

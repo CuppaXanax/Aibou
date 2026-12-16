@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using Aibou.Content;
 using Aibou.Content.Assets;
+using Aibou.Core.Reload;
 using Aibou.Rhi;
 
 namespace Aibou.Rendering;
@@ -200,6 +201,7 @@ internal sealed class GpuResourceUploader : IDisposable
         };
         _meshCache[meshId] = uploaded;
         AddResident(meshResidentBytes, meshResourceCount);
+        _content?.ReportGpuResidency(new GpuUploadTicket(meshId, AssetKind.Mesh, currentVersion), meshResidentBytes, true);
 
         if (hasExisting && existing.Uploaded)
         {
@@ -297,6 +299,14 @@ internal sealed class GpuResourceUploader : IDisposable
             var uploaded = new GpuTextureRecord(gpuTex, currentVersion, textureResidentBytes);
             _textureCache[cacheKey] = uploaded;
             AddResident(textureResidentBytes);
+            long versionBytes = 0;
+            for (int variant = 0; variant < 4; variant++)
+            {
+                if (_textureCache.TryGetValue((texHandle.Id, (variant & 1) != 0, (variant & 2) != 0), out var record)
+                    && record.Version == currentVersion)
+                    versionBytes += record.ResidentBytes;
+            }
+            _content.ReportGpuResidency(new GpuUploadTicket(texHandle.Id, AssetKind.Texture, currentVersion), versionBytes, true);
             if (hasExisting)
             {
                 Exception? releaseFailure = TryReleaseTexture(cached.Handle, cached.ResidentBytes, alreadyCounted: true);
@@ -458,6 +468,7 @@ internal sealed class GpuResourceUploader : IDisposable
         foreach (var pair in _meshCache)
         {
             GpuMeshRecord mesh = pair.Value;
+            _content?.ReportGpuResidency(new GpuUploadTicket(pair.Key, AssetKind.Mesh, mesh.Version), 0, false);
             AddFailure(ref failures, TryReleaseBuffer(mesh.VertexBuffer, mesh.VertexBytes, alreadyCounted: true));
             AddFailure(ref failures, TryReleaseBuffer(mesh.IndexBuffer, mesh.IndexBytes, alreadyCounted: true));
             if (mesh.MorphDeltaBuffer != _zeroMorphDeltaBuffer)
@@ -467,7 +478,10 @@ internal sealed class GpuResourceUploader : IDisposable
         }
         _meshCache.Clear();
         foreach (var pair in _textureCache)
+        {
+            _content?.ReportGpuResidency(new GpuUploadTicket(pair.Key.Id, AssetKind.Texture, pair.Value.Version), 0, false);
             AddFailure(ref failures, TryReleaseTexture(pair.Value.Handle, pair.Value.ResidentBytes, alreadyCounted: true));
+        }
         _textureCache.Clear();
         if (_zeroMorphDeltaBuffer.IsValid)
         {
