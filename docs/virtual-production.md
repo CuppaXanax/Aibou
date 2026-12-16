@@ -35,7 +35,7 @@ owns Core time, solution, evaluated graph, common smoke/perf gates and final CLI
 ```text
 W1 Cinematics -> Animation -> Core
 W2 Media -> Core                     Plugin.FFmpeg -> Media
-W2 Compositing -> Surfaces + Drawing + Rhi (+ generated shaders)
+W2 Compositing -> Media + Surfaces + Drawing + Drawing.Gpu + Rhi
 W2 Cinematics.Movie -> Cinematics + Media + Audio + Compositing
 W3 Animation.Vector -> Animation + Drawing
 W4 Animation.MotionCapture -> Animation + Core

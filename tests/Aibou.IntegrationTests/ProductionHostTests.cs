@@ -1,13 +1,33 @@
 using System.Buffers;
+using Aibou.Compositing;
 using Aibou.Core.Hosting;
 using Aibou.Core.Time;
 using Aibou.Media;
+using Aibou.Surfaces;
 using Xunit;
 
 namespace Aibou.IntegrationTests;
 
 public sealed class ProductionHostTests
 {
+    [Fact]
+    public void PlatePublishesOnlyToSelectedSurfaceInLinearPremultipliedColor()
+    {
+        FrameRate rate = new(24);
+        MediaFormat format = new(MediaStreamKind.Video, "raw", "rawvideo", rate, 1, 1, pixelFormat: "rgba");
+        var owner = MemoryPool<byte>.Shared.Rent(4);
+        new byte[] { 255, 128, 0, 128 }.CopyTo(owner.Memory.Span);
+        using var frame = new MediaBuffer(owner, 4, format, new MediaTimestamp(0, 1, rate));
+        var selected = new PixelSurface(new SurfaceId(1), "stage", 1, 1);
+        var other = new PixelSurface(new SurfaceId(2), "wings", 2, 1);
+        MediaPlate.PresentSrgb(frame, selected);
+        Assert.Equal(new byte[] { 128, 28, 0, 128 }, selected.ReadRgba8Pixels().ToArray());
+        Assert.True(selected.IsDirty);
+        Assert.Throws<ArgumentException>(() => MediaPlate.PresentSrgb(frame, other));
+        Assert.False(other.IsDirty);
+        Assert.Equal(128, frame.Data.Span[1]);
+    }
+
     [Fact]
     public void ProductionHosts_DisposingPreviewReleasesOnlyItsQueuedFrames()
     {

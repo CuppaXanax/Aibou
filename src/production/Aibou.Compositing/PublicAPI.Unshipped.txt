@@ -1,4 +1,6 @@
 #nullable enable
+Aibou.Compositing.MediaPlate
+static Aibou.Compositing.MediaPlate.PresentSrgb(Aibou.Media.MediaBuffer! frame, Aibou.Surfaces.PixelSurface! surface, Aibou.Drawing.Gpu.GpuDrawingImage? texture = null) -> void
 Aibou.Compositing.ColorKey
 Aibou.Compositing.ColorKey.ColorKey() -> void
 Aibou.Compositing.ColorKey.ColorKey(float R, float G, float B, float Tolerance = 0) -> void

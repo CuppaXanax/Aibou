@@ -4,6 +4,7 @@
     <RootNamespace>Aibou.Compositing</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\Aibou.Media\Aibou.Media.csproj" />
     <ProjectReference Include="..\..\graphics\Aibou.Drawing\Aibou.Drawing.csproj" />
     <ProjectReference Include="..\..\graphics\Aibou.Drawing.Gpu\Aibou.Drawing.Gpu.csproj" />
     <ProjectReference Include="..\..\graphics\Aibou.Rhi\Aibou.Rhi.csproj" />

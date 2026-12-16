@@ -66,7 +66,7 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.Media"] = ["Aibou.Core"],
         ["Aibou.Cinematics.Movie"] = ["Aibou.Audio", "Aibou.Core"],
         ["Aibou.Plugin.FFmpeg"] = ["Aibou.Media"],
-        ["Aibou.Compositing"] = ["Aibou.Drawing", "Aibou.Drawing.Gpu", "Aibou.Rhi", "Aibou.Surfaces"],
+        ["Aibou.Compositing"] = ["Aibou.Drawing", "Aibou.Drawing.Gpu", "Aibou.Rhi", "Aibou.Surfaces", "Aibou.Media"],
         ["Aibou.Audio.Web"] = ["Aibou.Audio", "Aibou.Core"],
         ["Aibou.Audio.Windows"] = ["Aibou.Audio", "Aibou.Core"],
         ["Aibou.Networking"] = ["Aibou.Abstractions", "Aibou.Core"],
