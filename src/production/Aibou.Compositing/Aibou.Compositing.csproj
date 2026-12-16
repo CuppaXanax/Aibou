@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Aibou.Compositing</AssemblyName>
+    <RootNamespace>Aibou.Compositing</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\graphics\Aibou.Drawing\Aibou.Drawing.csproj" />
+    <ProjectReference Include="..\..\graphics\Aibou.Drawing.Gpu\Aibou.Drawing.Gpu.csproj" />
+    <ProjectReference Include="..\..\graphics\Aibou.Rhi\Aibou.Rhi.csproj" />
+    <ProjectReference Include="..\..\ui\Aibou.Surfaces\Aibou.Surfaces.csproj" />
+  </ItemGroup>
+</Project>
