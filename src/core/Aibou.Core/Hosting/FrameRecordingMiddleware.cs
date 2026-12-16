@@ -6,7 +6,7 @@ public sealed class FrameRecordingMiddleware(FrameRecording recording) : IFrameM
     private readonly FrameRecording _recording = recording ?? throw new ArgumentNullException(nameof(recording));
 
     /// <inheritdoc />
-    public void Invoke(FrameContext context, FrameDelegate next)
+    public void Invoke([Aibou.Core.Diagnostics.FrameScoped] FrameContext context, FrameDelegate next)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(next);

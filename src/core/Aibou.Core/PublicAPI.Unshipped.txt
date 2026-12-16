@@ -11,6 +11,18 @@ Aibou.Core.Diagnostics.MustUseReturnValueAttribute
 Aibou.Core.Diagnostics.MustUseReturnValueAttribute.MustUseReturnValueAttribute() -> void
 Aibou.Core.Diagnostics.WorldMutationAttribute
 Aibou.Core.Diagnostics.WorldMutationAttribute.WorldMutationAttribute() -> void
+Aibou.Core.Diagnostics.BorrowedAttribute
+Aibou.Core.Diagnostics.BorrowedAttribute.BorrowedAttribute() -> void
+Aibou.Core.Diagnostics.OwnedAttribute
+Aibou.Core.Diagnostics.OwnedAttribute.OwnedAttribute() -> void
+Aibou.Core.Diagnostics.TransfersOwnershipAttribute
+Aibou.Core.Diagnostics.TransfersOwnershipAttribute.TransfersOwnershipAttribute() -> void
+Aibou.Core.Diagnostics.FrameScopedAttribute
+Aibou.Core.Diagnostics.FrameScopedAttribute.FrameScopedAttribute() -> void
+Aibou.Core.Diagnostics.ThreadAffineAttribute
+Aibou.Core.Diagnostics.ThreadAffineAttribute.ThreadAffineAttribute() -> void
+Aibou.Core.Diagnostics.MustDisposeAttribute
+Aibou.Core.Diagnostics.MustDisposeAttribute.MustDisposeAttribute() -> void
 Aibou.Core.Memory.MemoryProfile
 Aibou.Core.Memory.MemoryProfile.Default = 0 -> Aibou.Core.Memory.MemoryProfile
 Aibou.Core.Memory.MemoryProfile.LowMemory = 1 -> Aibou.Core.Memory.MemoryProfile

@@ -62,7 +62,7 @@ public sealed class ReloadPumpMiddleware : IFrameMiddleware
     }
 
     /// <inheritdoc />
-    public void Invoke(FrameContext context, FrameDelegate next)
+    public void Invoke([Aibou.Core.Diagnostics.FrameScoped] FrameContext context, FrameDelegate next)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(next);

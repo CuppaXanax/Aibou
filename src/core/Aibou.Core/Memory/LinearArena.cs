@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Aibou.Core.Diagnostics;
 
 namespace Aibou.Core.Memory;
 
@@ -8,6 +9,7 @@ namespace Aibou.Core.Memory;
 /// Statically provisioned unmanaged bump allocator reset at frame boundaries.
 /// Guarantees zero GC allocations for transient per-frame engine data.
 /// </summary>
+[MustDispose]
 public sealed unsafe class LinearArena : IDisposable
 {
     private byte* _basePtr;
@@ -88,6 +90,7 @@ public sealed unsafe class LinearArena : IDisposable
 
     /// <summary>Resets the current state.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    [ThreadAffine]
     public void Reset()
     {
         _offset = 0;

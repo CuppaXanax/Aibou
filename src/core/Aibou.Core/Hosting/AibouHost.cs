@@ -24,7 +24,7 @@ internal sealed class AibouHost : IAibouHost
         IAibouServiceProvider services,
         MemoryBudgetTracker budgets,
         SimulationClock clock,
-        LinearArena frameArena,
+        [Diagnostics.TransfersOwnership] LinearArena frameArena,
         IEngineSubsystem[] subsystems,
         IFrameMiddleware[] middlewares)
     {
@@ -68,7 +68,7 @@ internal sealed class AibouHost : IAibouHost
         _started = true;
     }
 
-    [Diagnostics.HotPath, Diagnostics.FrameThreadOnly]
+    [Diagnostics.HotPath, Diagnostics.FrameThreadOnly, Diagnostics.ThreadAffine]
     public void Tick(double deltaTimeSeconds)
     {
         if (!_started) Start();
@@ -88,6 +88,7 @@ internal sealed class AibouHost : IAibouHost
         _pipeline(_frameContext);
     }
 
+    [Diagnostics.ThreadAffine]
     public void RunFrames(int frameCount, double fixedDeltaTimeSeconds = 1.0 / 60.0)
     {
         if (!_started) Start();

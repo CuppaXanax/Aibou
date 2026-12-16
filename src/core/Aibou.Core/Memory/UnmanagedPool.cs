@@ -1,11 +1,13 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Aibou.Core.Diagnostics;
 
 namespace Aibou.Core.Memory;
 
 /// <summary>
 /// Fixed-capacity unmanaged generational pool for zero-GC persistent engine resources.
 /// </summary>
+[MustDispose]
 public sealed unsafe class UnmanagedPool<T> : IDisposable where T : unmanaged
 {
     private T* _items;

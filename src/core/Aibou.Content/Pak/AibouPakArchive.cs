@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text;
+using Aibou.Core.Diagnostics;
 
 namespace Aibou.Content.Pak;
 
@@ -7,6 +8,7 @@ namespace Aibou.Content.Pak;
 /// Reads and writes indexed <c>.aiboupak</c> asset archives compressed with .NET 11's built-in Zstandard codec.
 /// Stores a trailing table of contents for O(1) entry lookup and streaming extraction.
 /// </summary>
+[MustDispose]
 public sealed class AibouPakArchive : IDisposable
 {
     private const uint Magic = 0x4B415041; // "APAK"
@@ -34,7 +36,7 @@ public sealed class AibouPakArchive : IDisposable
     /// <param name="output">Writable, seekable stream that receives the archive.</param>
     /// <param name="entries">Archive paths and uncompressed entry bytes.</param>
     /// <param name="compress">When <see langword="true"/>, compresses entries larger than 64 bytes when compression reduces their size.</param>
-    public static void Create(Stream output, IEnumerable<(string Path, byte[] Data)> entries, bool compress = true)
+    public static void Create([Borrowed] Stream output, [Borrowed] IEnumerable<(string Path, byte[] Data)> entries, bool compress = true)
     {
         using var bw = new BinaryWriter(output, Encoding.UTF8, leaveOpen: true);
         bw.Write(Magic);
@@ -83,6 +85,7 @@ public sealed class AibouPakArchive : IDisposable
     }
 
     /// <summary>Opens the archive at <paramref name="filePath"/> for reading and owns the opened file stream.</summary>
+    [return: Owned]
     public static AibouPakArchive OpenFile(string filePath)
     {
         var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
@@ -91,6 +94,7 @@ public sealed class AibouPakArchive : IDisposable
 
     /// <summary>Reads an archive index from <paramref name="stream"/>; the stream is disposed with the archive unless <paramref name="leaveOpen"/> is <see langword="true"/>.</summary>
     /// <exception cref="InvalidDataException">The stream is too small, has invalid header or footer data, or uses an unsupported format version.</exception>
+    [return: Owned]
     public static AibouPakArchive Open(Stream stream, bool leaveOpen = false)
     {
         if (stream.Length < 18)
