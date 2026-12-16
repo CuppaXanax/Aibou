@@ -22,7 +22,7 @@ public sealed class ShaderGraphTests
         using IAibouHost web = AibouHostBuilder.Create().UseWebGpuRhi().Build();
         Assert.IsType<WgslGraphEmitter>(web.Services.GetRequiredService<IShaderGraphEmitter>());
 
-        if (OperatingSystem.IsWindows())
+        if (OperatingSystem.IsWindowsVersionAtLeast(10))
         {
             using IAibouHost windows = AibouHostBuilder.Create().UseD3D12Rhi().Build();
             Assert.IsType<HlslGraphEmitter>(windows.Services.GetRequiredService<IShaderGraphEmitter>());

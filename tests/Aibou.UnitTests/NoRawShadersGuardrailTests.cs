@@ -1,31 +1,18 @@
 using System.Text.RegularExpressions;
-using Aibou.Analyzers;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
 
 namespace Aibou.UnitTests;
 
 /// <summary>
 /// Permanent guardrail: every engine and sample shader is authored in C# (<c>[AibouShader]</c> / <c>[ShaderModule]</c>), so
-/// <c>src/</c>, <c>samples/</c>, and <c>benchmarks/</c> must contain no raw shader files, no raw shader code in C# string
-/// literals, and no raw shader code in JavaScript. Raw shaders remain allowed only under <c>tests/</c>.
+/// <c>src/</c>, <c>samples/</c>, <c>demos/</c>, and <c>benchmarks/</c> must contain no raw shader files or JavaScript shader
+/// source. C# literal checks run through <c>AIBOU006</c> during compilation; raw shaders remain allowed only under <c>tests/</c>.
 /// </summary>
 public sealed partial class NoRawShadersGuardrailTests
 {
     private static readonly string[] ScannedRoots = ["src", "samples", "demos", "tests/Aibou.Benchmarks"];
 
     private static readonly string[] BannedExtensions = [".hlsl", ".hlsli", ".wgsl", ".wgsli", ".glsl", ".slang", ".fx", ".metal"];
-
-    /// <summary>
-    /// The only C# sources allowed to contain raw shader entry-point syntax in string literals: the shader generator itself
-    /// and the shader graph compiler, both of which emit HLSL/WGSL text.
-    /// </summary>
-    private static readonly string[] ExemptCSharpPaths =
-    [
-        "tools/Aibou.Shaders.Generator/",
-        "src/graphics/Aibou.Rhi/Shaders/Graph/ShaderGraphCompiler.cs",
-    ];
 
     [Fact]
     public void ScannedRoots_ContainNoRawShaderFiles()
@@ -36,37 +23,7 @@ public sealed partial class NoRawShadersGuardrailTests
             .Select(f => Relative(root, f))
             .ToList();
 
-        Assert.True(offenders.Count == 0, "Raw shader files are banned in src/, samples/, and benchmarks/; author them in C# instead:" + Environment.NewLine + string.Join(Environment.NewLine, offenders));
-    }
-
-    [Fact]
-    public void ScannedRoots_CSharpStringLiterals_ContainNoRawShaderCode()
-    {
-        string root = FindRepoRoot();
-        var offenders = new List<string>();
-        int scanned = 0;
-        foreach (string file in EnumerateFiles(root).Where(f => f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)))
-        {
-            string relative = Relative(root, file);
-            if (IsExempt(relative))
-            {
-                continue;
-            }
-
-            scanned++;
-            SyntaxTree tree = CSharpSyntaxTree.ParseText(File.ReadAllText(file));
-            foreach (SyntaxToken token in tree.GetRoot().DescendantTokens(descendIntoTrivia: false))
-            {
-                if (IsStringLiteralToken(token) && SemanticAuditAnalyzer.ContainsRawShaderLiteral(token.ValueText))
-                {
-                    int line = token.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
-                    offenders.Add($"{relative}({line}): {Truncate(token.Text)}");
-                }
-            }
-        }
-
-        Assert.True(scanned > 0, "No C# sources were scanned; the repository root was not resolved correctly.");
-        Assert.True(offenders.Count == 0, "Raw shader code is banned in src/, samples/, and benchmarks/ C# string literals; author it in C# with [AibouShader] instead:" + Environment.NewLine + string.Join(Environment.NewLine, offenders));
+        Assert.True(offenders.Count == 0, "Raw shader files are banned in src/, samples/, demos/, and benchmarks/; author them in C# instead:" + Environment.NewLine + string.Join(Environment.NewLine, offenders));
     }
 
     [Fact]
@@ -86,28 +43,7 @@ public sealed partial class NoRawShadersGuardrailTests
             }
         }
 
-        Assert.True(offenders.Count == 0, "Raw shader code is banned in src/, samples/, and benchmarks/ JavaScript:" + Environment.NewLine + string.Join(Environment.NewLine, offenders));
-    }
-
-    [Fact]
-    public void ExemptList_IsMinimalAndPointsAtExistingSources()
-    {
-        Assert.Equal(
-            ["tools/Aibou.Shaders.Generator/", "src/graphics/Aibou.Rhi/Shaders/Graph/ShaderGraphCompiler.cs"],
-            ExemptCSharpPaths);
-
-        string root = FindRepoRoot();
-        foreach (string exempt in ExemptCSharpPaths)
-        {
-            string full = Path.Combine(root, exempt.TrimEnd('/').Replace('/', Path.DirectorySeparatorChar));
-            Assert.True(exempt.EndsWith('/') ? Directory.Exists(full) : File.Exists(full), $"Exempt path '{exempt}' no longer exists; remove it from the exempt list.");
-        }
-
-        Assert.True(IsExempt("tools/Aibou.Shaders.Generator/FunctionEmitter.cs"));
-        Assert.False(IsExempt("tools/Aibou.Shaders.GeneratorExtras/Foo.cs"));
-        Assert.False(IsExempt("src/graphics/Aibou.Rendering/Shaders/Graph/ShaderGraph.cs"));
-        Assert.False(IsExempt("samples/Aibou.Samples.ReferenceApp/Program.cs"));
-        Assert.False(IsExempt("tests/Aibou.Benchmarks/Program.cs"));
+        Assert.True(offenders.Count == 0, "Raw shader code is banned in src/, samples/, demos/, and benchmarks/ JavaScript:" + Environment.NewLine + string.Join(Environment.NewLine, offenders));
     }
 
     [Fact]
@@ -119,31 +55,6 @@ public sealed partial class NoRawShadersGuardrailTests
         Assert.Matches(RawShaderPattern(), "@compute @workgroup_size(64)");
         Assert.DoesNotMatch(RawShaderPattern(), "@vertexBuffer");
         Assert.DoesNotMatch(RawShaderPattern(), "MainPS");
-    }
-
-    private static bool IsStringLiteralToken(SyntaxToken token) => token.Kind() is
-        SyntaxKind.StringLiteralToken or
-        SyntaxKind.Utf8StringLiteralToken or
-        SyntaxKind.SingleLineRawStringLiteralToken or
-        SyntaxKind.MultiLineRawStringLiteralToken or
-        SyntaxKind.Utf8SingleLineRawStringLiteralToken or
-        SyntaxKind.Utf8MultiLineRawStringLiteralToken or
-        SyntaxKind.InterpolatedStringTextToken or
-        SyntaxKind.CharacterLiteralToken;
-
-    private static bool IsExempt(string relativePath)
-    {
-        foreach (string exempt in ExemptCSharpPaths)
-        {
-            if (exempt.EndsWith('/')
-                ? relativePath.StartsWith(exempt, StringComparison.OrdinalIgnoreCase)
-                : string.Equals(relativePath, exempt, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private static IEnumerable<string> EnumerateFiles(string root)

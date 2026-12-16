@@ -283,6 +283,27 @@ public sealed class AibouAnalyzersTests
         Assert.Contains(diagnostics, d => d.Id == "AIBOU006");
     }
 
+    [Theory]
+    [InlineData(@"tools\Aibou.Shaders.Generator\FunctionEmitter.cs")]
+    [InlineData(@"src\graphics\Aibou.Rhi\Shaders\Graph\ShaderGraphCompiler.cs")]
+    public async Task SemanticAuditAnalyzer_ExemptsPlatformShaderEmittersFromRawLiteralRule(string filePath)
+    {
+        const string source = """"
+            public static class ShaderSource
+            {
+                public const string Hlsl = """float4 main() : SV_Target { return 0; }""";
+            }
+            """";
+
+        ImmutableArray<Diagnostic> diagnostics = await RunAnalyzerAsync(
+            new SemanticAuditAnalyzer(),
+            "Aibou.Rendering",
+            source,
+            filePath);
+
+        Assert.DoesNotContain(diagnostics, diagnostic => diagnostic.Id == "AIBOU006");
+    }
+
     [Fact]
     public async Task SemanticAuditAnalyzer_EnforcesDeterministicAndAllocationFreeContracts()
     {
@@ -422,6 +443,26 @@ public sealed class AibouAnalyzersTests
         foreach (string id in new[] { "AIBOU009", "AIBOU012", "AIBOU014", "AIBOU015", "AIBOU017", "AIBOU018", "AIBOU019" })
             Assert.Single(diagnostics, d => d.Id == id);
         Assert.Empty(await RunAnalyzerAsync(analyzer, "Aibou.Core", source, "Engine.g.cs"));
+    }
+
+    [Theory]
+    [InlineData("/// <summary>TODO</summary>")]
+    [InlineData("/// <summary>Performs the tick operation.")]
+    [InlineData("/// <summary Performs the tick operation.")]
+    [InlineData("/// <summary>Performs the <see cref=\"System.Object\"/> tick operation.</summary>")]
+    public async Task SemanticAuditAnalyzer_FlagsPlaceholderDocumentationEvenWhenXmlIsMangled(string documentation)
+    {
+        string source = $$"""
+            {{documentation}}
+            public sealed class Engine { }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await RunAnalyzerAsync(
+            new SemanticAuditAnalyzer(),
+            "Aibou.Core",
+            source);
+
+        Assert.Single(diagnostics, diagnostic => diagnostic.Id == "AIBOU019");
     }
 
     [Fact]

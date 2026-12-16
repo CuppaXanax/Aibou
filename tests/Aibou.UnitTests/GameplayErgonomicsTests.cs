@@ -58,7 +58,9 @@ public sealed class GameplayErgonomicsTests
         public int FixedUpdates;
         public void OnEnter(IAibouServiceProvider services) { }
         public void OnExit() { }
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822", Justification = "Required no-op callback implementation for IGameScene.")]
         public void OnPause() { }
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822", Justification = "Required no-op callback implementation for IGameScene.")]
         public void OnResume() { }
         public void OnUpdate(float deltaTimeSeconds) { }
         public void OnFixedUpdate(float fixedDeltaTimeSeconds) => FixedUpdates++;
@@ -69,22 +71,21 @@ public sealed class GameplayErgonomicsTests
         public int Value;
     }
 
-    private static EntityWorld CreateInitializedWorld(out IAibouHost host, SimulationClock? clock = null)
+    private static IAibouHost CreateInitializedHost(SimulationClock? clock = null)
     {
         var builder = new AibouHostBuilder();
         if (clock is not null) builder.AddSingleton(clock);
-        var world = new EntityWorld();
-        builder.AddSubsystem(_ => world);
-        host = builder.Build();
+        builder.AddSubsystem(_ => new EntityWorld());
+        IAibouHost host = builder.Build();
         host.Start();
-        return world;
+        return host;
     }
 
     [Fact]
     public void FirstPersonCamera_ParentedYawPitch_ProducesExpectedViewMatrix()
     {
-        var world = CreateInitializedWorld(out var host);
-        using var _ = host;
+        using var host = CreateInitializedHost();
+        var world = host.Services.GetRequiredService<EntityWorld>();
         var scene = new RenderScene();
         world.AddSystem(new RenderSyncSystem(scene));
 
@@ -125,8 +126,8 @@ public sealed class GameplayErgonomicsTests
     [Fact]
     public void SignalBus_ButtonToDoor_Delay_And_DespawnSilentDrop()
     {
-        var world = CreateInitializedWorld(out var host);
-        using var _ = host;
+        using var host = CreateInitializedHost();
+        var world = host.Services.GetRequiredService<EntityWorld>();
 
         var btn = world.SpawnActor<ButtonActor>("Button");
         var door = world.SpawnActor<DoorActor>("Door");
@@ -173,8 +174,8 @@ public sealed class GameplayErgonomicsTests
     [Fact]
     public void SignalBus_SteadyState_ZeroAllocations()
     {
-        var world = CreateInitializedWorld(out var host);
-        using var _ = host;
+        using var host = CreateInitializedHost();
+        var world = host.Services.GetRequiredService<EntityWorld>();
 
         var btn = world.SpawnActor<ButtonActor>("Btn");
         var door = world.SpawnActor<DoorActor>("Door");
@@ -200,17 +201,16 @@ public sealed class GameplayErgonomicsTests
         };
         var gameClock = new GameClock(simClock);
         var lifecycle = new AppLifecycle();
-        var sceneStack = new SceneStack(gameClock, lifecycle);
-        var world = new EntityWorld();
-
         var builder = new AibouHostBuilder();
         builder.AddSingleton(simClock);
         builder.AddSingleton(gameClock);
         builder.AddSingleton<IAppLifecycle>(lifecycle);
-        builder.AddSubsystem(_ => sceneStack);
-        builder.AddSubsystem(_ => world);
+        builder.AddSubsystem(_ => new SceneStack(gameClock, lifecycle));
+        builder.AddSubsystem(_ => new EntityWorld());
         using var host = builder.Build();
         host.Start();
+        var sceneStack = host.Services.GetRequiredService<SceneStack>();
+        var world = host.Services.GetRequiredService<EntityWorld>();
 
         var counterScene = new CounterScene();
         sceneStack.Push(counterScene);
@@ -226,16 +226,16 @@ public sealed class GameplayErgonomicsTests
     [Fact]
     public void WorldReset_ThrowsInsideTick_RequestResetDefers_And100ReloadsReturnToBaseline()
     {
-        var world = CreateInitializedWorld(out var host);
-        using (host)
+        using (var host = CreateInitializedHost())
         {
+            var world = host.Services.GetRequiredService<EntityWorld>();
             world.AddSystem(new ResetMidTickSystem { UseDeferred = false });
             Assert.Throws<InvalidOperationException>(() => host.Tick(1f / 60f));
         }
 
-        var world2 = CreateInitializedWorld(out var host2);
-        using (host2)
+        using (var host2 = CreateInitializedHost())
         {
+            var world2 = host2.Services.GetRequiredService<EntityWorld>();
             int resetCalls = 0;
             world2.OnReset += () => resetCalls++;
             world2.AddSystem(new ResetMidTickSystem { UseDeferred = true });
@@ -246,9 +246,9 @@ public sealed class GameplayErgonomicsTests
         }
 
         // 100 reloads verify clean baseline counts and Removed hook firing.
-        var reloadWorld = CreateInitializedWorld(out var host3);
-        using (host3)
+        using (var host3 = CreateInitializedHost())
         {
+            var reloadWorld = host3.Services.GetRequiredService<EntityWorld>();
             int removedCount = 0;
             var table = reloadWorld.Table<DummyTag>();
             table.Removed = (EntityId _, ref DummyTag _) => removedCount++;
@@ -282,7 +282,7 @@ public sealed class GameplayErgonomicsTests
     public void WebPlatform_MouseCapture_Buttons_And_FocusLoss()
     {
         var webInput = new WebInputState();
-        var webWindow = new WebCanvasWindow(new WindowOptions { Title = "WebTest", Width = 1280, Height = 720 }, webInput);
+        using var webWindow = new WebCanvasWindow(new WindowOptions { Title = "WebTest", Width = 1280, Height = 720 }, webInput);
 
         webWindow.CursorMode = CursorMode.Captured;
         webWindow.NotifyPointerLockChanged(true);

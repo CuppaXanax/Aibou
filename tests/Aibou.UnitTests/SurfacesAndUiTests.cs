@@ -433,14 +433,14 @@ public sealed class SurfacesAndUiTests
         Assert.Equal(tex1, cached);
         Assert.Equal(1L, uploader.TotalRegionUploads);
         Assert.Equal(128L * 64 * 4, uploader.TotalUploadedBytes);
-        Assert.Equal(1, bridge.RegionUploads.Count);
+        Assert.Single(bridge.RegionUploads);
         Assert.Equal((0u, 0u, 128u, 64u, 128u * 4u), bridge.RegionUploads[0]);
 
         // Clean surface triggers 0 uploads.
         RhiTextureHandle texClean = uploader.Sync(surface);
         Assert.Equal(tex1, texClean);
         Assert.Equal(1L, uploader.TotalRegionUploads);
-        Assert.Equal(1, bridge.RegionUploads.Count);
+        Assert.Single(bridge.RegionUploads);
 
         // Partial dirty rect uploads ONLY (16, 24, 32, 12) with exact source stride (128 * 4).
         surface.FillRect(16, 24, 32, 12, 0xFF8844CC);

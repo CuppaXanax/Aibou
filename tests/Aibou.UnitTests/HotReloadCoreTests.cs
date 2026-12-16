@@ -36,7 +36,7 @@ public sealed class HotReloadCoreTests
         provider.Set("materials/albedo.bmp", texV1);
         provider.Set("materials/hero.mat.json", Encoding.UTF8.GetBytes(matJson));
 
-        var content = new ContentManager(new ContentSystemOptions(), new MemoryBudgetTracker());
+        using var content = new ContentManager(new ContentSystemOptions(), new MemoryBudgetTracker());
         content.RegisterProvider(provider);
 
         AssetHandle<AibouMaterial> matHandle = await content.LoadMaterialAsync("materials/hero.mat.json");
@@ -87,11 +87,11 @@ public sealed class HotReloadCoreTests
         var provider = new InMemoryProvider();
         provider.Set("textures/tile.bmp", texV1);
 
-        var content = new ContentManager(new ContentSystemOptions(), new MemoryBudgetTracker());
+        using var content = new ContentManager(new ContentSystemOptions(), new MemoryBudgetTracker());
         content.RegisterProvider(provider);
 
         AssetHandle<AibouTexture> texHandle = await content.LoadTextureAsync("textures/tile.bmp");
-        var device = new TrackingFakeRhiDevice();
+        using var device = new TrackingFakeRhiDevice();
         using var uploader = new GpuResourceUploader(device, content);
 
         RhiTextureHandle gpuV1 = uploader.EnsureTextureUploaded(texHandle, generateMips: false);
@@ -150,15 +150,15 @@ public sealed class HotReloadCoreTests
         var provider = new InMemoryProvider();
         provider.Set("materials/armor.mat.json", Encoding.UTF8.GetBytes(matV1));
 
-        var content = new ContentManager(new ContentSystemOptions(), new MemoryBudgetTracker());
+        using var content = new ContentManager(new ContentSystemOptions(), new MemoryBudgetTracker());
         content.RegisterProvider(provider);
 
         AssetHandle<AibouMaterial> matHandle = await content.LoadMaterialAsync("materials/armor.mat.json");
         Assert.True(content.TryGetMaterial(matHandle, out AibouMaterial? loadedV1));
 
-        var device = new TrackingFakeRhiDevice();
+        using var device = new TrackingFakeRhiDevice();
         var compiler = new ToggleableShaderCompiler();
-        var shaderLibrary = new ShaderLibrary(device, compiler, includeBuiltInShaders: true, graphEmitter: new HlslGraphEmitter());
+        var shaderLibrary = new ShaderLibrary(device, compiler, includeBuiltInShaders: true, graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
         var registry = new MaterialRegistry(shaderLibrary, content);
 
         MaterialInstance instanceV1 = registry.Resolve(matHandle, loadedV1!);
@@ -189,9 +189,9 @@ public sealed class HotReloadCoreTests
     [Fact]
     public void ShaderLibrary_UpdateShaderGraph_PreservesShaderId_SwapsOnlyThatShaderPso_AndRetainsLastKnownGoodOnError()
     {
-        var device = new TrackingFakeRhiDevice();
+        using var device = new TrackingFakeRhiDevice();
         var compiler = new ToggleableShaderCompiler();
-        var shaderLibrary = new ShaderLibrary(device, compiler, includeBuiltInShaders: true, graphEmitter: new HlslGraphEmitter());
+        var shaderLibrary = new ShaderLibrary(device, compiler, includeBuiltInShaders: true, graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
 
         ShaderGraph customV1 = BuildSolidColorGraph("Custom/HotReloadTest", new Vector3(1f, 0f, 0f));
         ShaderAsset customAsset = shaderLibrary.RegisterShaderGraph(customV1, ShadingModelId.Pbr);

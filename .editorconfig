@@ -125,3 +125,24 @@ dotnet_diagnostic.AIBOU017.severity = none
 dotnet_diagnostic.AIBOU018.severity = none
 dotnet_diagnostic.AIBOU019.severity = none
 dotnet_diagnostic.AIBOU020.severity = none
+
+[samples/**/*.cs]
+dotnet_diagnostic.AIBOU001.severity = none
+dotnet_diagnostic.AIBOU002.severity = none
+dotnet_diagnostic.AIBOU004.severity = none
+dotnet_diagnostic.AIBOU005.severity = none
+dotnet_diagnostic.AIBOU006.severity = warning
+
+[demos/**/*.cs]
+dotnet_diagnostic.AIBOU001.severity = none
+dotnet_diagnostic.AIBOU002.severity = none
+dotnet_diagnostic.AIBOU004.severity = none
+dotnet_diagnostic.AIBOU005.severity = none
+dotnet_diagnostic.AIBOU006.severity = warning
+
+[tests/Aibou.Benchmarks/**/*.cs]
+dotnet_diagnostic.AIBOU001.severity = none
+dotnet_diagnostic.AIBOU002.severity = none
+dotnet_diagnostic.AIBOU004.severity = none
+dotnet_diagnostic.AIBOU005.severity = none
+dotnet_diagnostic.AIBOU006.severity = warning

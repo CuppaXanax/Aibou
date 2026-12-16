@@ -18,7 +18,7 @@ public sealed class BonePaletteAndRsmTests
     [Fact]
     public void BonePaletteAllocator_DeduplicatesWithinFrame_AndResetsOnBeginFrame()
     {
-        var device = new UploadCountingRhiDevice();
+        using var device = new UploadCountingRhiDevice();
         using var allocator = new BonePaletteAllocator(device);
         allocator.Initialize();
         device.UploadCallCount = 0;
@@ -59,7 +59,7 @@ public sealed class BonePaletteAndRsmTests
     [Fact]
     public void BonePaletteAllocator_ReturnsMaxValue_WhenPaletteCapacityExceeded()
     {
-        var device = new UploadCountingRhiDevice();
+        using var device = new UploadCountingRhiDevice();
         using var allocator = new BonePaletteAllocator(device);
         allocator.Initialize();
 
@@ -81,7 +81,7 @@ public sealed class BonePaletteAndRsmTests
     [Fact]
     public void BonePaletteAllocator_PacksVariableLengthPalettesAndBulkUploadsExactlyTwice()
     {
-        var device = new UploadCountingRhiDevice();
+        using var device = new UploadCountingRhiDevice();
         using var allocator = new BonePaletteAllocator(device, maxPalettesPerFrame: 8);
         allocator.Initialize();
         device.UploadCallCount = 0;
@@ -182,6 +182,7 @@ public sealed class BonePaletteAndRsmTests
     }
 
     [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000", Justification = "The host-owned WebGPU device disposes its bridge during host shutdown.")]
     public void OutlineAndTransparentPasses_CullFrustumAndConfiguredThresholds()
     {
         var bridge = new NullWebGpuBridge { PreferredCanvasFormat = RhiFormat.R8G8B8A8_UNorm };
@@ -244,6 +245,7 @@ public sealed class BonePaletteAndRsmTests
     }
 
     [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000", Justification = "The host-owned WebGPU device disposes its bridge during host shutdown.")]
     public void ExecuteRsmDraws_InstancingKeepsDrawCountFlatForCompatibleInstances()
     {
         var bridge = new NullWebGpuBridge { PreferredCanvasFormat = RhiFormat.R8G8B8A8_UNorm };

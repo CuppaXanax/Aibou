@@ -134,6 +134,7 @@ public sealed class MultiViewAndWebGpuTests
     }
 
     [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000", Justification = "The host-owned WebGPU device disposes its bridge during host shutdown.")]
     public void PrecompiledWgslShaderCompiler_AndRendererSubsystem_RunOnWebGpuAtZeroSteadyStateAllocations()
     {
         var compiler = new PrecompiledWgslShaderCompiler();
@@ -186,6 +187,7 @@ public sealed class MultiViewAndWebGpuTests
     }
 
     [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000", Justification = "The host-owned WebGPU device disposes its bridge during host shutdown.")]
     public void SceneDrawDispatcher_Batches100IdenticalStaticInstances_IntoSingleDrawIndexedInstancedAtZeroAlloc()
     {
         var bridge = new InstancingRecordingWebGpuBridge { PreferredCanvasFormat = RhiFormat.R8G8B8A8_UNorm };
@@ -349,6 +351,7 @@ public sealed class MultiViewAndWebGpuTests
     }
 
     [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000", Justification = "The host-owned WebGPU device disposes its bridge during host shutdown.")]
     public void OptionalPostEffects_RunOnWebGpuWithoutFrameAllocations()
     {
         var bridge = new NullWebGpuBridge { PreferredCanvasFormat = RhiFormat.R8G8B8A8_UNorm };

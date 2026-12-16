@@ -9,7 +9,7 @@ public sealed class HostingP0Tests
     public async Task FactoryLifetimeIsSharedAcrossAliasesButBorrowedValuesSurvive()
     {
         var order = new List<string>();
-        var borrowed = new DisposableSubsystem(() => order.Add("borrowed"));
+        using var borrowed = new DisposableSubsystem(() => order.Add("borrowed"));
         var host = AibouHostBuilder.Create()
             .AddSingleton(borrowed)
             .AddSingleton<IEngineSubsystem>(_ => throw new InvalidOperationException("shadowed"))
@@ -101,7 +101,11 @@ public sealed class HostingP0Tests
         var cyclic = AibouHostBuilder.Create()
             .AddSingleton<A>(_ => new A())
             .ReplaceSingleton<A>(sp => new A(sp.GetRequiredService<A>()))
-            .UseFrameMiddleware(sp => new NoopMiddleware(sp.GetRequiredService<A>()));
+            .UseFrameMiddleware(sp =>
+            {
+                _ = sp.GetRequiredService<A>();
+                return new NoopMiddleware();
+            });
         Assert.Throws<InvalidOperationException>(() => cyclic.Build());
     }
 
@@ -128,7 +132,7 @@ public sealed class HostingP0Tests
         public A? Dependency { get; } = dependency;
     }
 
-    private sealed class NoopMiddleware(A dependency) : IFrameMiddleware
+    private sealed class NoopMiddleware : IFrameMiddleware
     {
         public void Invoke(FrameContext context, FrameDelegate next) => next(context);
     }

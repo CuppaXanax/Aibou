@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using Aibou.Content.Assets;
 using Aibou.Content.VirtualGeometry;
@@ -18,6 +19,7 @@ namespace Aibou.Benchmarks;
 public static class VirtualGeometryBenchmarkRunner
 {
     /// <summary>Runs the short, fixed-input hardware profile used for tuning and CI smoke checks.</summary>
+    [SuppressMessage("Reliability", "CA2000", Justification = "AddRenderPass transfers vgPass ownership to the render graph, which is disposed with the host.")]
     public static void RunCiBudget()
     {
         VirtualGeometryBenchmarkProfile profile = new();

@@ -37,7 +37,7 @@ jobs:
       - run: .\scripts\bvt.ps1 -BridgesOnly
       - run: node --test tests\browser\platform.test.mjs tests\browser\bindings.test.mjs
       - run: git diff --exit-code -- src
-      - run: dotnet build Aibou.slnx -c Release
+      - run: dotnet build Aibou.slnx -c Release -warnaserror
       - name: Verify formatting of changed C# files
         if: github.event_name == 'pull_request'
         shell: pwsh

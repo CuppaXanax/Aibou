@@ -839,7 +839,7 @@ public sealed class NetProductionAndFuzzingTests
                 NetTransportEvent ev = _serverEvents.Dequeue();
                 if (ev.Kind == NetTransportEventKind.Data) ev.Packet.Release();
             }
-            _client.Drain();
+            _client.Dispose();
             _pool.Dispose();
         }
 

@@ -13,9 +13,9 @@ public sealed class RenderingCompositionTests
     [Fact]
     public void RenderPassRecipe_InsertsReplacesAndRemovesByName()
     {
-        var recipe = new RenderPassRecipe()
-            .Add(new ProbePass("A"))
-            .Add(new ProbePass("B"));
+        using var recipe = new RenderPassRecipe();
+        recipe.Add(new ProbePass("A"));
+        recipe.Add(new ProbePass("B"));
 
         Assert.True(recipe.InsertBefore("B", new ProbePass("BeforeB")));
         Assert.True(recipe.Replace("A", new ProbePass("ReplacedA")));

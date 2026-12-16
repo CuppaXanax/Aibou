@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Aibou.Drawing;
 using Xunit;
@@ -111,6 +112,7 @@ public sealed class DrawingGeometryTests
     }
 
     [Fact]
+    [UnconditionalSuppressMessage("Aot", "IL3050", Justification = "DispatchProxy is used only by this JIT-based test to record drawing calls.")]
     public void DisplayListRecordsAndReplaysCommands()
     {
         DrawingBrush brush = DrawingBrush.Solid(DrawingColor.CornflowerBlue);
@@ -120,7 +122,7 @@ public sealed class DrawingGeometryTests
             .Build();
         Assert.Equal(2, list.CommandCount);
         Assert.Equal(new DrawingRect(1, 2, 6, 6), list.Bounds);
-        IDrawingCanvas canvas = DispatchProxy.Create<IDrawingCanvas, CanvasProbe>();
+        using IDrawingCanvas canvas = DispatchProxy.Create<IDrawingCanvas, CanvasProbe>();
         list.Replay(canvas, Matrix3x2.CreateTranslation(3, 0), .5f);
         CanvasProbe probe = (CanvasProbe)(object)canvas;
         Assert.Equal(2, probe.DrawCount);
@@ -238,7 +240,7 @@ public sealed class DrawingGeometryTests
             .Translate(3, 4)
             .FillRect(new(1, 2, 3, 4), DrawingBrush.Solid(DrawingColor.CornflowerBlue))
             .Build();
-        CanvasProbe.NoAllocationCanvas canvas = new();
+        using CanvasProbe.NoAllocationCanvas canvas = new();
         AllocationGate.AssertZeroAllocation(() => list.Replay(canvas), warmupFrames: 5, measuredFrames: 20);
         DrawingColor expected = DrawingColor.FromRgba8Straight(0x6495EDFFu).SrgbToLinear();
         Assert.Equal(expected, DrawingColor.CornflowerBlue);
