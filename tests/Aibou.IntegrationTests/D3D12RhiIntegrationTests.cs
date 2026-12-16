@@ -24,6 +24,10 @@ public sealed class D3D12RhiIntegrationTests
         var rhi = host.Services.GetRequiredService<IRhiDevice>();
         var buffer = rhi.CreateBuffer(new RhiBufferDesc(64, RhiBufferUsage.Constant, RhiHeapType.Upload));
         host.RunFrames(1);
+        var staged = rhi.CreateBuffer(new RhiBufferDesc(1024, RhiBufferUsage.Vertex | RhiBufferUsage.CopyDst));
+        Assert.Throws<ArgumentOutOfRangeException>(() => rhi.UploadBufferData<uint>(staged, [1], 1022));
+        Assert.Throws<ArgumentOutOfRangeException>(() => rhi.UploadBufferData<byte>(buffer, [1], ulong.MaxValue));
+        rhi.DestroyBuffer(staged);
         rhi.UploadBufferData<byte>(buffer, new byte[32]);
         host.RunFrames(1);
         Assert.Equal(32UL, rhi.LastFrameUploadBytes);
@@ -33,6 +37,7 @@ public sealed class D3D12RhiIntegrationTests
         Assert.False(passes.IsEmpty);
         Assert.True(passes[0].DurationMs > 0);
         Assert.True(passes[0].StartMs >= 0);
+        Assert.Equal(rhi.LastGpuFrameTimeMs, host.Services.GetRequiredService<RendererSubsystem>().RendererMetrics.GpuFrameMilliseconds);
     }
 
     [Fact]

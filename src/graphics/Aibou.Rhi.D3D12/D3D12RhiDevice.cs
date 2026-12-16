@@ -716,16 +716,14 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
 
 
 
-    /// <summary>Presents the rendered back buffer, optionally waiting for vertical sync.</summary>
-
-
-
     /// <summary>Uploads the supplied unmanaged elements to a GPU buffer at a byte offset.</summary>
     public void UploadBufferData<T>(RhiBufferHandle handle, ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) where T : unmanaged
     {
         if (data.IsEmpty) return;
         ref var entry = ref _buffers[handle.Value];
         ulong byteCount = (ulong)data.Length * (ulong)sizeof(T);
+        if (dstOffsetBytes > entry.SizeBytes || byteCount > entry.SizeBytes - dstOffsetBytes)
+            throw new ArgumentOutOfRangeException(nameof(dstOffsetBytes), "Upload exceeds the destination buffer capacity.");
         _currentFrameUploadBytes += byteCount;
 
         if (entry.HeapType == RhiHeapType.Upload)

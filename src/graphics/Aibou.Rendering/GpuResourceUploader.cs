@@ -114,9 +114,7 @@ internal sealed class GpuResourceUploader : IDisposable
         uint vertexStride = (uint)Unsafe.SizeOf<AibouVertex>();
         long vertexBytes = (long)mesh.Vertices.Length * vertexStride;
         long indexBytes = (long)mesh.Indices.Length * sizeof(uint);
-        long morphBytes = morphTargetCount > 0 && mesh.Vertices.Length > 0
-            ? checked((long)morphTargetCount * mesh.Vertices.Length * 16)
-            : 0;
+        long morphBytes = 0;
         long normalBytes = mesh.Vertices.Length > 0 ? (long)mesh.Vertices.Length * 16 : 0;
         RhiBufferHandle vb = RhiBufferHandle.Invalid;
         RhiBufferHandle ib = RhiBufferHandle.Invalid;
@@ -139,9 +137,10 @@ internal sealed class GpuResourceUploader : IDisposable
                 DebugName: $"IB_{mesh.Name}"));
             _device.UploadBufferData<uint>(ib, mesh.Indices);
 
-            if (morphBytes > 0)
+            if (morphTargetCount > 0 && mesh.Vertices.Length > 0)
             {
                 Vector4[] deltas = MorphDeltaBufferBuilder.Pack(mesh);
+                morphBytes = deltas.LongLength * Unsafe.SizeOf<Vector4>();
                 morphBuffer = _device.CreateBuffer(new RhiBufferDesc(
                     (ulong)morphBytes,
                     RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
