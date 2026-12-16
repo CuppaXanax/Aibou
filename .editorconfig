@@ -106,7 +106,7 @@ dotnet_diagnostic.AIBOU015.severity = suggestion
 dotnet_diagnostic.AIBOU016.severity = suggestion
 dotnet_diagnostic.AIBOU017.severity = suggestion
 dotnet_diagnostic.AIBOU018.severity = suggestion
-dotnet_diagnostic.AIBOU019.severity = suggestion
+dotnet_diagnostic.AIBOU019.severity = error
 dotnet_diagnostic.AIBOU020.severity = suggestion
 
 [tests/**/*.cs]

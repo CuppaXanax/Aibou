@@ -425,6 +425,23 @@ public sealed class AibouAnalyzersTests
     }
 
     [Fact]
+    public async Task PlaceholderMarkersDoNotMatchPartsOfSymbolNames()
+    {
+        const string source = """
+            public class FixedPoint
+            {
+                /// <summary>Converts the value for display.</summary>
+                public double ToDouble() => 0;
+                /// <summary>TODO: describe rounding.</summary>
+                public int Round() => 0;
+            }
+            """;
+        var diagnostics = await RunAnalyzerAsync(new SemanticAuditAnalyzer(), "Aibou.Core", source);
+        var marker = Assert.Single(diagnostics, d => d.Id == "AIBOU019");
+        Assert.Contains("Round", marker.GetMessage());
+    }
+
+    [Fact]
     public async Task SemanticAuditAnalyzer_IgnoresMetadataValueTypesAndNonCapturingCallbacks()
     {
         const string source = """

@@ -345,10 +345,27 @@ public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
             return false;
         return xml.IndexOf("<summary>Performs the ", StringComparison.OrdinalIgnoreCase) >= 0
             && xml.IndexOf(" operation.</summary>", StringComparison.OrdinalIgnoreCase) >= 0
-            || xml.IndexOf("TODO", StringComparison.OrdinalIgnoreCase) >= 0
-            || xml.IndexOf("TBD", StringComparison.OrdinalIgnoreCase) >= 0
-            || xml.IndexOf("placeholder", StringComparison.OrdinalIgnoreCase) >= 0
+            || ContainsMarker(xml, "TODO")
+            || ContainsMarker(xml, "TBD")
+            || ContainsMarker(xml, "placeholder")
             || xml.IndexOf("not documented", StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+    private static bool ContainsMarker(string xml, string marker)
+    {
+        for (int start = 0; start < xml.Length;)
+        {
+            int index = xml.IndexOf(marker, start, StringComparison.OrdinalIgnoreCase);
+            if (index < 0)
+                return false;
+            start = index + marker.Length;
+            if ((index == 0 || !IsIdentifierPart(xml[index - 1])) &&
+                (start == xml.Length || !IsIdentifierPart(xml[start])))
+                return true;
+        }
+        return false;
+
+        static bool IsIdentifierPart(char value) => char.IsLetterOrDigit(value) || value == '_';
     }
 
     private static bool ContainsRawShader(string text)
