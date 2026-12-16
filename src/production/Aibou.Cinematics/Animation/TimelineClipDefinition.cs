@@ -10,4 +10,3 @@ internal readonly record struct TimelineClipDefinition(
     SequenceClipTiming Timing,
     int Priority,
     int Order);
-

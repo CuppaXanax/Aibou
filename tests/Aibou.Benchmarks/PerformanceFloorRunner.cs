@@ -6,6 +6,8 @@ using Aibou.Core.Memory;
 using Aibou.Core.Time;
 using Aibou.Animation.Vector;
 using Aibou.Cinematics.Movie;
+using Aibou.Cinematics.Animation;
+using Aibou.Animation.Curves;
 using Aibou.Compositing;
 using Aibou.Media;
 using Aibou.Plugin.FFmpeg;
@@ -27,6 +29,14 @@ internal static class PerformanceFloorRunner
         var track = new VectorTransformTrack("title",
             [new(0, VectorTransform2D.Identity), new(1, new(Vector2.One, 0, Vector2.One))]);
         int cursor = 0;
+        float focus = 0;
+        FloatCurve curve = new();
+        curve.AddKey(0, 1);
+        curve.AddKey(1, 4);
+        var player = new SequenceDefinition(picture, 30).AddFloatClip("focus", 0, 30, curve).Prepare()
+            .CreatePlayer(new SequenceFloatBinding("focus", () => focus, value => focus = value));
+        Measure("SequenceSeek", 100_000, double.PositiveInfinity,
+            () => player.Seek(cursor++ % 30), budget.MaxMeasuredAllocations);
         var capture = new CapturePlaybackProbe();
         Measure("CaptureReplay", 100_000, double.PositiveInfinity,
             () => capture.Sample(cursor++ % 120), budget.MaxMeasuredAllocations);

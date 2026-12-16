@@ -67,20 +67,20 @@ public sealed class VectorPathMorph
                     builder.LineTo(Interpolate(points[point++], point - 1, amount));
                     break;
                 case DrawingPathVerb.QuadTo:
-                {
-                    Vector2 control = Interpolate(points[point++], point - 1, amount);
-                    Vector2 end = Interpolate(points[point++], point - 1, amount);
-                    builder.QuadTo(control, end);
-                    break;
-                }
+                    {
+                        Vector2 control = Interpolate(points[point++], point - 1, amount);
+                        Vector2 end = Interpolate(points[point++], point - 1, amount);
+                        builder.QuadTo(control, end);
+                        break;
+                    }
                 case DrawingPathVerb.CubicTo:
-                {
-                    Vector2 control1 = Interpolate(points[point++], point - 1, amount);
-                    Vector2 control2 = Interpolate(points[point++], point - 1, amount);
-                    Vector2 end = Interpolate(points[point++], point - 1, amount);
-                    builder.CubicTo(control1, control2, end);
-                    break;
-                }
+                    {
+                        Vector2 control1 = Interpolate(points[point++], point - 1, amount);
+                        Vector2 control2 = Interpolate(points[point++], point - 1, amount);
+                        Vector2 end = Interpolate(points[point++], point - 1, amount);
+                        builder.CubicTo(control1, control2, end);
+                        break;
+                    }
                 case DrawingPathVerb.Close:
                     builder.Close();
                     break;

@@ -3,6 +3,8 @@ using Aibou.ComponentModel.Generated;
 using Aibou.Core.Time;
 using Aibou.Animation.Vector;
 using Aibou.Cinematics.Movie;
+using Aibou.Cinematics.Animation;
+using Aibou.Animation.Curves;
 using Aibou.Compositing;
 using Aibou.Media;
 using Aibou.Plugin.FFmpeg;
@@ -38,6 +40,18 @@ public static class Program
         }
 
         FrameRate rate = new(30000, 1001);
+        FloatCurve curve = new();
+        curve.AddKey(0, 0);
+        curve.AddKey(1, 1);
+        var sequence = new SequenceDefinition(new FrameRate(24), 24).AddFloatClip("gain", 0, 24, curve);
+        var decodedSequence = SequenceJsonSerializer.Deserialize(SequenceJsonSerializer.Serialize(sequence));
+        float gain = 0;
+        decodedSequence.Prepare().CreatePlayer(new SequenceFloatBinding("gain", () => gain, value => gain = value)).Seek(12);
+        if (gain != .5f)
+        {
+            return 11;
+        }
+
         var sample = new MovieSampleContext(-1, rate, 0, 1, 0, 1, 0, 0,
             -1001.0 / 60000, IsCut: false, IsWarmup: true, ResetHistory: true);
         var timestamp = new MediaTimestamp(sample.FrameIndex, 1, sample.FrameRate);

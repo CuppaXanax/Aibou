@@ -46,4 +46,3 @@ public sealed class SequenceTrackBinding
     /// <summary>Gets the blend weight.</summary>
     public float Weight { get; }
 }
-

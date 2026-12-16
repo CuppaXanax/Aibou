@@ -51,4 +51,3 @@ public readonly struct SequenceClipTiming
         return (SourceStart + (SourceEnd - SourceStart) * eased) * sourceDuration;
     }
 }
-

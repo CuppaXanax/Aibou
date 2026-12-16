@@ -42,6 +42,7 @@
     <ProjectReference Include="..\..\src\animation\Aibou.Animation.MotionCapture\Aibou.Animation.MotionCapture.csproj" />
     <Compile Include="..\CapturePlaybackProbe.cs" />
     <ProjectReference Include="..\..\src\production\Aibou.Cinematics.Movie\Aibou.Cinematics.Movie.csproj" />
+    <ProjectReference Include="..\..\src\production\Aibou.Cinematics\Aibou.Cinematics.csproj" />
     <ProjectReference Include="..\..\src\plugins\Aibou.Plugin.FFmpeg\Aibou.Plugin.FFmpeg.csproj" />
   </ItemGroup>
 </Project>

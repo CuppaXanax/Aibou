@@ -236,18 +236,18 @@ public sealed class SequencePlan
 
     private static AnimationTimeline CopyTimeline(AnimationTimeline source, SequenceTrackBinding[] tracks)
     {
-            float duration = source.Duration;
-            if (!float.IsFinite(duration) || duration < 0f)
+        float duration = source.Duration;
+        if (!float.IsFinite(duration) || duration < 0f)
+        {
+            throw new InvalidOperationException("Timeline duration must be finite and non-negative.");
+        }
+        var result = new AnimationTimeline { WrapMode = CurveWrapMode.Clamp };
+        for (int i = 0; i < tracks.Length; i++)
+        {
+            SequenceTrackBinding mapping = tracks[i];
+            switch (mapping.ValueType)
             {
-                throw new InvalidOperationException("Timeline duration must be finite and non-negative.");
-            }
-            var result = new AnimationTimeline { WrapMode = CurveWrapMode.Clamp };
-            for (int i = 0; i < tracks.Length; i++)
-            {
-                SequenceTrackBinding mapping = tracks[i];
-                switch (mapping.ValueType)
-                {
-                    case SequenceTrackValueType.Float:
+                case SequenceTrackValueType.Float:
                     {
                         if (!source.TryGetFloatTrackIndex(mapping.TrackName, out int index))
                         {
@@ -260,7 +260,7 @@ public sealed class SequencePlan
                         result.AddFloatTrack(mapping.TrackName, curve);
                         break;
                     }
-                    case SequenceTrackValueType.Vector2:
+                case SequenceTrackValueType.Vector2:
                     {
                         if (!source.TryGetVector2TrackIndex(mapping.TrackName, out int index))
                         {
@@ -272,7 +272,7 @@ public sealed class SequencePlan
                         result.AddVector2Track(mapping.TrackName, new Vector2Curve(original.Keys, original.PreWrap, original.PostWrap));
                         break;
                     }
-                    case SequenceTrackValueType.Vector3:
+                case SequenceTrackValueType.Vector3:
                     {
                         if (!source.TryGetVector3TrackIndex(mapping.TrackName, out int index))
                         {
@@ -284,7 +284,7 @@ public sealed class SequencePlan
                         result.AddVector3Track(mapping.TrackName, new Vector3Curve(original.Keys, original.PreWrap, original.PostWrap));
                         break;
                     }
-                    case SequenceTrackValueType.Vector4:
+                case SequenceTrackValueType.Vector4:
                     {
                         if (!source.TryGetVector4TrackIndex(mapping.TrackName, out int index))
                         {
@@ -296,7 +296,7 @@ public sealed class SequencePlan
                         result.AddVector4Track(mapping.TrackName, new Vector4Curve(original.Keys, original.PreWrap, original.PostWrap));
                         break;
                     }
-                    case SequenceTrackValueType.Quaternion:
+                case SequenceTrackValueType.Quaternion:
                     {
                         if (!source.TryGetQuaternionTrackIndex(mapping.TrackName, out int index))
                         {
@@ -308,14 +308,14 @@ public sealed class SequencePlan
                         result.AddQuaternionTrack(mapping.TrackName, new QuaternionCurve(original.Keys, original.PreWrap, original.PostWrap));
                         break;
                     }
-                    default:
-                        throw new InvalidOperationException("Unknown timeline value type.");
-                }
+                default:
+                    throw new InvalidOperationException("Unknown timeline value type.");
             }
-
-            result.Duration = source.Duration;
-            return result;
         }
+
+        result.Duration = source.Duration;
+        return result;
+    }
 
     private static void ValidateCurve<T>(ReadOnlySpan<Keyframe<T>> keys, CurveWrapMode preWrap, CurveWrapMode postWrap) where T : unmanaged
     {
@@ -323,51 +323,51 @@ public sealed class SequencePlan
         {
             throw new InvalidOperationException("Timeline curve wrap modes must be valid.");
         }
-            float previous = -1f;
-            for (int i = 0; i < keys.Length; i++)
+        float previous = -1f;
+        for (int i = 0; i < keys.Length; i++)
+        {
+            Keyframe<T> key = keys[i];
+            T keyValue = key.Value;
+            if (!float.IsFinite(key.Time) || key.Time < 0f || key.Time <= previous ||
+                !Enum.IsDefined(key.Interpolation) || !IsFinite(key.Value) || !IsFinite(key.InTangent) || !IsFinite(key.OutTangent) ||
+                (typeof(T) == typeof(Quaternion) &&
+                 System.Runtime.CompilerServices.Unsafe.As<T, Quaternion>(ref keyValue).LengthSquared() <= 1e-12f))
             {
-                Keyframe<T> key = keys[i];
-                T keyValue = key.Value;
-                if (!float.IsFinite(key.Time) || key.Time < 0f || key.Time <= previous ||
-                    !Enum.IsDefined(key.Interpolation) || !IsFinite(key.Value) || !IsFinite(key.InTangent) || !IsFinite(key.OutTangent) ||
-                    (typeof(T) == typeof(Quaternion) &&
-                     System.Runtime.CompilerServices.Unsafe.As<T, Quaternion>(ref keyValue).LengthSquared() <= 1e-12f))
-                {
-                    throw new InvalidOperationException("Timeline curves require finite values and strictly increasing non-negative key times.");
-                }
-                previous = key.Time;
+                throw new InvalidOperationException("Timeline curves require finite values and strictly increasing non-negative key times.");
             }
+            previous = key.Time;
         }
+    }
 
     private static bool IsFinite<T>(T value) where T : unmanaged
     {
-            if (typeof(T) == typeof(float))
+        if (typeof(T) == typeof(float))
         {
             return float.IsFinite(System.Runtime.CompilerServices.Unsafe.As<T, float>(ref value));
         }
 
         if (typeof(T) == typeof(Vector2))
-            {
-                Vector2 v = System.Runtime.CompilerServices.Unsafe.As<T, Vector2>(ref value);
-                return float.IsFinite(v.X) && float.IsFinite(v.Y);
-            }
-            if (typeof(T) == typeof(Vector3))
-            {
-                Vector3 v = System.Runtime.CompilerServices.Unsafe.As<T, Vector3>(ref value);
-                return float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
-            }
-            if (typeof(T) == typeof(Vector4))
-            {
-                Vector4 v = System.Runtime.CompilerServices.Unsafe.As<T, Vector4>(ref value);
-                return float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z) && float.IsFinite(v.W);
-            }
-            if (typeof(T) == typeof(Quaternion))
-            {
-                Quaternion q = System.Runtime.CompilerServices.Unsafe.As<T, Quaternion>(ref value);
-                return float.IsFinite(q.X) && float.IsFinite(q.Y) && float.IsFinite(q.Z) && float.IsFinite(q.W);
-            }
-            return false;
+        {
+            Vector2 v = System.Runtime.CompilerServices.Unsafe.As<T, Vector2>(ref value);
+            return float.IsFinite(v.X) && float.IsFinite(v.Y);
         }
+        if (typeof(T) == typeof(Vector3))
+        {
+            Vector3 v = System.Runtime.CompilerServices.Unsafe.As<T, Vector3>(ref value);
+            return float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
+        }
+        if (typeof(T) == typeof(Vector4))
+        {
+            Vector4 v = System.Runtime.CompilerServices.Unsafe.As<T, Vector4>(ref value);
+            return float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z) && float.IsFinite(v.W);
+        }
+        if (typeof(T) == typeof(Quaternion))
+        {
+            Quaternion q = System.Runtime.CompilerServices.Unsafe.As<T, Quaternion>(ref value);
+            return float.IsFinite(q.X) && float.IsFinite(q.Y) && float.IsFinite(q.Z) && float.IsFinite(q.W);
+        }
+        return false;
+    }
 
     private static void ValidateCurve(FloatCurve curve)
     {
@@ -439,4 +439,3 @@ public sealed class SequencePlan
         public int CompareTo(ExactTime other) => (Numerator * other.Denominator).CompareTo(other.Numerator * Denominator);
     }
 }
-

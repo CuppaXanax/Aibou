@@ -64,6 +64,7 @@
     <Project Path="src/plugins/Aibou.Plugin.DotRecast/Aibou.Plugin.DotRecast.csproj" />
   </Folder>
   <Folder Name="/src/production/">
+    <Project Path="src/production/Aibou.Cinematics/Aibou.Cinematics.csproj" />
     <Project Path="src/production/Aibou.Cinematics.Movie/Aibou.Cinematics.Movie.csproj" />
     <Project Path="src/production/Aibou.Compositing/Aibou.Compositing.csproj" />
     <Project Path="src/production/Aibou.Media/Aibou.Media.csproj" />
@@ -85,6 +86,7 @@
     <Project Path="src/dev/Aibou.GameTest.Rendering/Aibou.GameTest.Rendering.csproj" />
   </Folder>
   <Folder Name="/samples/">
+    <Project Path="samples/Aibou.Samples.Cinematics/Aibou.Samples.Cinematics.csproj" />
     <Project Path="samples/Aibou.Samples.MotionCapture/Aibou.Samples.MotionCapture.csproj" />
     <Project Path="samples/Aibou.Samples.VectorAnimation/Aibou.Samples.VectorAnimation.csproj" />
     <Project Path="samples/Aibou.Samples.Media/Aibou.Samples.Media.csproj" />

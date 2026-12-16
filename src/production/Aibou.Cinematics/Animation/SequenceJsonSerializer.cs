@@ -309,51 +309,51 @@ public static class SequenceJsonSerializer
             switch (kind)
             {
                 case 0:
-                {
-                    FloatClipDocument clip = document.FloatClips[index];
-                    FloatCurve curve = ReadFloatCurve(clip.Track);
-                    definition.AddFloatClip(clip.Track.Binding, clip.Start, clip.Duration, curve, clip.Priority,
-                        (SequenceBlendMode)clip.Track.BlendMode, clip.Track.Weight, ReadTiming(clip.Timing));
-                    break;
-                }
+                    {
+                        FloatClipDocument clip = document.FloatClips[index];
+                        FloatCurve curve = ReadFloatCurve(clip.Track);
+                        definition.AddFloatClip(clip.Track.Binding, clip.Start, clip.Duration, curve, clip.Priority,
+                            (SequenceBlendMode)clip.Track.BlendMode, clip.Track.Weight, ReadTiming(clip.Timing));
+                        break;
+                    }
                 case 1:
-                {
-                    TimelineClipDocument clip = document.TimelineClips[index];
-                    if (!float.IsFinite(clip.TimelineDuration) || clip.TimelineDuration < 0f)
                     {
-                        throw new JsonException("Timeline duration must be finite and non-negative.");
+                        TimelineClipDocument clip = document.TimelineClips[index];
+                        if (!float.IsFinite(clip.TimelineDuration) || clip.TimelineDuration < 0f)
+                        {
+                            throw new JsonException("Timeline duration must be finite and non-negative.");
+                        }
+                        var timeline = new AnimationTimeline();
+                        var mappings = new SequenceTrackBinding[clip.Tracks.Length];
+                        for (int i = 0; i < clip.Tracks.Length; i++)
+                        {
+                            TrackDocument track = clip.Tracks[i];
+                            mappings[i] = new(track.Binding, track.TrackName, (SequenceTrackValueType)track.ValueType,
+                                (SequenceBlendMode)track.BlendMode, track.Weight);
+                            AddTrack(timeline, track);
+                        }
+                        timeline.Duration = clip.TimelineDuration;
+                        definition.AddTimelineClip(clip.Start, clip.Duration, timeline, mappings, clip.Priority, ReadTiming(clip.Timing));
+                        break;
                     }
-                    var timeline = new AnimationTimeline();
-                    var mappings = new SequenceTrackBinding[clip.Tracks.Length];
-                    for (int i = 0; i < clip.Tracks.Length; i++)
-                    {
-                        TrackDocument track = clip.Tracks[i];
-                        mappings[i] = new(track.Binding, track.TrackName, (SequenceTrackValueType)track.ValueType,
-                            (SequenceBlendMode)track.BlendMode, track.Weight);
-                        AddTrack(timeline, track);
-                    }
-                    timeline.Duration = clip.TimelineDuration;
-                    definition.AddTimelineClip(clip.Start, clip.Duration, timeline, mappings, clip.Priority, ReadTiming(clip.Timing));
-                    break;
-                }
                 case 2:
-                {
-                    EventDocument cue = document.Events[index];
-                    definition.AddEvent(cue.Tick, cue.Name, cue.Tag, cue.Payload);
-                    break;
-                }
+                    {
+                        EventDocument cue = document.Events[index];
+                        definition.AddEvent(cue.Tick, cue.Name, cue.Tag, cue.Payload);
+                        break;
+                    }
                 case 3:
-                {
-                    CameraClipDocument clip = document.CameraClips[index];
-                    definition.AddCameraShot(clip.Start, clip.Duration, ReadRig(clip.Rig), clip.Priority, ReadTiming(clip.Timing));
-                    break;
-                }
+                    {
+                        CameraClipDocument clip = document.CameraClips[index];
+                        definition.AddCameraShot(clip.Start, clip.Duration, ReadRig(clip.Rig), clip.Priority, ReadTiming(clip.Timing));
+                        break;
+                    }
                 case 4:
-                {
-                    NestedDocument nested = document.Nested[index];
-                    definition.AddNested(nested.Start, ReadSequence(nested.Sequence, depth + 1));
-                    break;
-                }
+                    {
+                        NestedDocument nested = document.Nested[index];
+                        definition.AddNested(nested.Start, ReadSequence(nested.Sequence, depth + 1));
+                        break;
+                    }
             }
         }
         return definition;
@@ -369,49 +369,49 @@ public static class SequenceJsonSerializer
                 timeline.AddFloatTrack(track.TrackName, ReadFloatCurve(track));
                 break;
             case SequenceTrackValueType.Vector2:
-            {
-                var curve = new Vector2Curve { PreWrap = pre, PostWrap = post };
-                foreach (KeyDocument key in track.Keys)
+                {
+                    var curve = new Vector2Curve { PreWrap = pre, PostWrap = post };
+                    foreach (KeyDocument key in track.Keys)
                     {
                         curve.AddKey(new(key.Time, ToVector2(key.Value), ToVector2(key.InTangent), ToVector2(key.OutTangent), (CurveInterpolationMode)key.Interpolation));
                     }
 
                     timeline.AddVector2Track(track.TrackName, curve);
-                break;
-            }
+                    break;
+                }
             case SequenceTrackValueType.Vector3:
-            {
-                var curve = new Vector3Curve { PreWrap = pre, PostWrap = post };
-                foreach (KeyDocument key in track.Keys)
+                {
+                    var curve = new Vector3Curve { PreWrap = pre, PostWrap = post };
+                    foreach (KeyDocument key in track.Keys)
                     {
                         curve.AddKey(new(key.Time, ToVector3(key.Value), ToVector3(key.InTangent), ToVector3(key.OutTangent), (CurveInterpolationMode)key.Interpolation));
                     }
 
                     timeline.AddVector3Track(track.TrackName, curve);
-                break;
-            }
+                    break;
+                }
             case SequenceTrackValueType.Vector4:
-            {
-                var curve = new Vector4Curve { PreWrap = pre, PostWrap = post };
-                foreach (KeyDocument key in track.Keys)
+                {
+                    var curve = new Vector4Curve { PreWrap = pre, PostWrap = post };
+                    foreach (KeyDocument key in track.Keys)
                     {
                         curve.AddKey(new(key.Time, ToVector4(key.Value), ToVector4(key.InTangent), ToVector4(key.OutTangent), (CurveInterpolationMode)key.Interpolation));
                     }
 
                     timeline.AddVector4Track(track.TrackName, curve);
-                break;
-            }
+                    break;
+                }
             case SequenceTrackValueType.Quaternion:
-            {
-                var curve = new QuaternionCurve { PreWrap = pre, PostWrap = post };
-                foreach (KeyDocument key in track.Keys)
+                {
+                    var curve = new QuaternionCurve { PreWrap = pre, PostWrap = post };
+                    foreach (KeyDocument key in track.Keys)
                     {
                         curve.AddKey(new(key.Time, ToQuaternion(key.Value), ToQuaternion(key.InTangent), ToQuaternion(key.OutTangent), (CurveInterpolationMode)key.Interpolation));
                     }
 
                     timeline.AddQuaternionTrack(track.TrackName, curve);
-                break;
-            }
+                    break;
+                }
             default:
                 throw new JsonException("Unknown timeline track value type.");
         }

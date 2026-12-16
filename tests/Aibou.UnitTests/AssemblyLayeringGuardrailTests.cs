@@ -68,6 +68,7 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.Audio"] = ["Aibou.Core"],
         ["Aibou.Media"] = ["Aibou.Core"],
         ["Aibou.Cinematics.Movie"] = ["Aibou.Audio", "Aibou.Core"],
+        ["Aibou.Cinematics"] = ["Aibou.Animation"],
         ["Aibou.Plugin.FFmpeg"] = ["Aibou.Media"],
         ["Aibou.Compositing"] = ["Aibou.Drawing", "Aibou.Drawing.Gpu", "Aibou.Rhi", "Aibou.Surfaces", "Aibou.Media"],
         ["Aibou.Audio.Web"] = ["Aibou.Audio", "Aibou.Core"],
@@ -170,7 +171,7 @@ public sealed class AssemblyLayeringGuardrailTests
         Assert.DoesNotContain("Aibou.Rhi", uiClosure);
 
         string[] production = ["Aibou.Media", "Aibou.Compositing", "Aibou.Plugin.FFmpeg", "Aibou.Cinematics.Movie",
-            "Aibou.Animation.Vector", "Aibou.Animation.MotionCapture.Core", "Aibou.Animation.MotionCapture"];
+            "Aibou.Cinematics", "Aibou.Animation.Vector", "Aibou.Animation.MotionCapture.Core", "Aibou.Animation.MotionCapture"];
         foreach (string name in production)
         {
             var closure = ComputeClosure(graph, name);
