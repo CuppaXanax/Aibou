@@ -30,6 +30,11 @@ var options = new MovieExportOptions
     AudioSampleRate = audioRate,
     ImageFormat = exr ? MovieImageFormat.OpenExrHalf : MovieImageFormat.Png,
     CutFrames = [6],
+    OutputJobs =
+    [
+        new MovieOutputJob { OutputName = "wide-beauty", CameraName = "wide", RenderPassName = "beauty" },
+        new MovieOutputJob { OutputName = "close-depth", CameraName = "close", RenderPassName = "depth" },
+    ],
     Resume = resume,
 };
 var exporter = new MovieExporter(new GradientEvaluator(), mixer);
@@ -41,6 +46,8 @@ Console.WriteLine($"Audio: {result.AudioPath}");
 
 sealed class GradientEvaluator : IMovieSampleEvaluator
 {
+    public MovieEvaluatorCapabilities Capabilities { get; } = new(["wide", "close"], ["beauty", "depth"]);
+
     public ValueTask EvaluateAsync(MovieSampleContext context, int width, int height, Memory<float> linearRgba, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -51,9 +58,19 @@ sealed class GradientEvaluator : IMovieSampleEvaluator
             for (int x = 0; x < width; x++)
             {
                 int p = (y * width + x) * 4;
-                pixels[p] = x / (float)(width - 1);
-                pixels[p + 1] = y / (float)(height - 1);
-                pixels[p + 2] = 0.25f + 0.15f * MathF.Sin(phase * 2 * MathF.PI);
+                float horizontal = x / (float)(width - 1);
+                float vertical = y / (float)(height - 1);
+                if (context.RenderPassName == "depth")
+                {
+                    pixels[p] = pixels[p + 1] = pixels[p + 2] = 0.1f + 0.8f * vertical;
+                }
+                else
+                {
+                    pixels[p] = context.CameraName == "wide" ? horizontal : 1 - horizontal;
+                    pixels[p + 1] = vertical;
+                    pixels[p + 2] = 0.25f + 0.15f * MathF.Sin(phase * 2 * MathF.PI);
+                }
+
                 pixels[p + 3] = 1;
             }
         }

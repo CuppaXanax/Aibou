@@ -35,6 +35,8 @@ public sealed record MovieExportOptions
     public int AudioBlockFrames { get; init; } = 1024;
     /// <summary>Image format for each frame.</summary>
     public MovieImageFormat ImageFormat { get; init; } = MovieImageFormat.Png;
+    /// <summary>Named camera/render-pass outputs, each written under its output name.</summary>
+    public IReadOnlyList<MovieOutputJob> OutputJobs { get; init; } = MovieOutputJob.DefaultJobs;
     /// <summary>Frame indices where the shot changes and view/history accumulation must reset.</summary>
     public IReadOnlyList<long> CutFrames { get; init; } = Array.Empty<long>();
     /// <summary>Resume only from a matching validated manifest when true.</summary>

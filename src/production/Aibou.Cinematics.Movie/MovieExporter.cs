@@ -11,7 +11,7 @@ namespace Aibou.Cinematics.Movie;
 /// <summary>Headless, sequential movie export with exact frame/sample boundaries and resumable output manifests.</summary>
 public sealed class MovieExporter
 {
-    private const int ManifestVersion = 2;
+    private const int ManifestVersion = 3;
     private readonly IMovieSampleEvaluator _evaluator;
     private readonly AudioMixer _audioMixer;
 
@@ -43,18 +43,19 @@ public sealed class MovieExporter
         }
     }
 
-    /// <summary>Asynchronously exports frames, a PCM16 WAV, and a validated resumable manifest.</summary>
+    /// <summary>Asynchronously exports named camera/pass images, one PCM16 WAV, and a validated resumable manifest.</summary>
     public async Task<MovieExportResult> ExportAsync(MovieExportOptions options, IProgress<MovieExportProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(options);
-        long[] cuts = ValidateAndNormalize(options);
+        (long[] cuts, MovieOutputJob[] outputJobs) = ValidateAndNormalize(options);
+        ValidateCapabilities(outputJobs);
         long startFrame = options.StartFrame;
         long warmupStart = checked(startFrame - options.WarmupFrames);
         long endFrame = checked(startFrame + options.FrameCount);
         string outputDirectory = Path.GetFullPath(options.OutputDirectory);
         string manifestPath = Path.Combine(outputDirectory, "movie.manifest.json");
         string extension = options.ImageFormat == MovieImageFormat.Png ? ".png" : ".exr";
-        string planHash = ComputePlanHash(options, cuts);
+        string planHash = ComputePlanHash(options, cuts, outputJobs);
         Directory.CreateDirectory(outputDirectory);
 
         MovieManifest manifest;
@@ -65,16 +66,16 @@ public sealed class MovieExporter
                 throw new IOException("Output already has a movie manifest. Set Resume=true to continue the validated export.");
             }
 
-            manifest = await ReadAndValidateManifestAsync(manifestPath, outputDirectory, startFrame, options.FrameCount, planHash, extension, cancellationToken);
+            manifest = await ReadAndValidateManifestAsync(manifestPath, outputDirectory, startFrame, options.FrameCount, planHash, extension, outputJobs, cancellationToken);
         }
         else
         {
-            if (options.Resume && Directory.EnumerateFiles(outputDirectory).Any())
+            if (options.Resume && Directory.EnumerateFiles(outputDirectory, "*", SearchOption.AllDirectories).Any())
             {
                 throw new IOException("Cannot resume: output files exist but movie.manifest.json is missing.");
             }
 
-            if (!options.Resume && Directory.EnumerateFiles(outputDirectory).Any())
+            if (!options.Resume && Directory.EnumerateFiles(outputDirectory, "*", SearchOption.AllDirectories).Any())
             {
                 throw new IOException("Output directory is not empty.");
             }
@@ -84,10 +85,16 @@ public sealed class MovieExporter
         }
 
         string audioPath = Path.Combine(outputDirectory, "audio.wav");
-        string[] framePaths = new string[checked((int)options.FrameCount)];
-        long resumedFrames = manifest.Frames.Count;
-        float[] sample = new float[checked(options.Width * options.Height * 4)];
-        float[] accumulated = new float[sample.Length];
+        long resumedFrames = manifest.Frames.Count / outputJobs.Length;
+        var buffers = new MovieJobBuffers[outputJobs.Length];
+        var pathsByJob = new string[outputJobs.Length][];
+        for (int i = 0; i < outputJobs.Length; i++)
+        {
+            float[] sample = new float[checked(options.Width * options.Height * 4)];
+            buffers[i] = new MovieJobBuffers(sample, new float[sample.Length]);
+            pathsByJob[i] = new string[checked((int)options.FrameCount)];
+        }
+
         int combinedSampleCount = checked(options.Supersampling * options.SpatialSamples);
         float inverseSamples = 1.0f / combinedSampleCount;
         long previousFrame = long.MinValue;
@@ -99,87 +106,110 @@ public sealed class MovieExporter
             long outputIndex = isWarmup ? -1 : frame - startFrame;
             bool alreadyRendered = !isWarmup && outputIndex < resumedFrames;
             bool writeOutput = !isWarmup && !alreadyRendered;
-            if (writeOutput)
-            {
-                Array.Clear(accumulated);
-            }
-
             bool isCut = Array.BinarySearch(cuts, frame) >= 0;
             bool discontinuity = previousFrame == long.MinValue || previousFrame + 1 != frame;
-            for (int subframe = 0; subframe < options.Supersampling; subframe++)
+            var frameRecords = new List<MovieFileRecord>(writeOutput ? outputJobs.Length : 0);
+
+            for (int jobIndex = 0; jobIndex < outputJobs.Length; jobIndex++)
             {
-                double shutterTime = frame + options.ShutterOffset + ((subframe + 0.5) / options.Supersampling * options.ShutterFraction);
-                double timeSeconds = shutterTime * options.FrameRate.Denominator / options.FrameRate.Numerator;
-                for (int spatialSample = 0; spatialSample < options.SpatialSamples; spatialSample++)
+                MovieOutputJob job = outputJobs[jobIndex];
+                MovieJobBuffers jobBuffers = buffers[jobIndex];
+                if (writeOutput)
                 {
-                    GetSpatialSampleOffset(spatialSample, options.SpatialSamples, out float offsetX, out float offsetY);
-                    var context = new MovieSampleContext(
-                        frame,
-                        options.FrameRate,
-                        subframe,
-                        options.Supersampling,
-                        spatialSample,
-                        options.SpatialSamples,
-                        offsetX,
-                        offsetY,
-                        timeSeconds,
-                        isCut,
-                        isWarmup,
-                        (discontinuity || isCut) && subframe == 0 && spatialSample == 0);
-                    MovieExportStage stage = isWarmup ? MovieExportStage.WarmingUp : alreadyRendered ? MovieExportStage.ReplayingHistory : MovieExportStage.RenderingFrame;
-                    long completed = isWarmup ? 0 : alreadyRendered ? outputIndex : manifest.Frames.Count;
-                    progress?.Report(new MovieExportProgress(stage, frame, completed, options.FrameCount, subframe));
-                    await _evaluator.EvaluateAsync(context, options.Width, options.Height, sample, cancellationToken);
-                    if (writeOutput)
+                    Array.Clear(jobBuffers.Accumulated);
+                }
+
+                for (int subframe = 0; subframe < options.Supersampling; subframe++)
+                {
+                    double shutterTime = frame + options.ShutterOffset + ((subframe + 0.5) / options.Supersampling * options.ShutterFraction);
+                    double timeSeconds = shutterTime * options.FrameRate.Denominator / options.FrameRate.Numerator;
+                    for (int spatialSample = 0; spatialSample < options.SpatialSamples; spatialSample++)
                     {
-                        for (int i = 0; i < accumulated.Length; i++)
+                        GetSpatialSampleOffset(spatialSample, options.SpatialSamples, out float offsetX, out float offsetY);
+                        var context = new MovieSampleContext(
+                            frame,
+                            options.FrameRate,
+                            subframe,
+                            options.Supersampling,
+                            spatialSample,
+                            options.SpatialSamples,
+                            offsetX,
+                            offsetY,
+                            job.OutputName,
+                            job.CameraName,
+                            job.RenderPassName,
+                            timeSeconds,
+                            isCut,
+                            isWarmup,
+                            jobIndex == 0 && (discontinuity || isCut) && subframe == 0 && spatialSample == 0);
+                        MovieExportStage stage = isWarmup ? MovieExportStage.WarmingUp : alreadyRendered ? MovieExportStage.ReplayingHistory : MovieExportStage.RenderingFrame;
+                        long completed = isWarmup ? 0 : alreadyRendered ? outputIndex : resumedFrames;
+                        progress?.Report(new MovieExportProgress(stage, frame, completed, options.FrameCount, subframe));
+                        await _evaluator.EvaluateAsync(context, options.Width, options.Height, jobBuffers.Sample, cancellationToken);
+                        if (writeOutput)
                         {
-                            accumulated[i] += sample[i];
+                            for (int i = 0; i < jobBuffers.Accumulated.Length; i++)
+                            {
+                                jobBuffers.Accumulated[i] += jobBuffers.Sample[i];
+                            }
                         }
                     }
                 }
+
+                if (isWarmup)
+                {
+                    continue;
+                }
+
+                string jobDirectory = GetJobDirectory(outputDirectory, job);
+                string finalPath = Path.Combine(jobDirectory, FrameName(frame, extension));
+                pathsByJob[jobIndex][outputIndex] = finalPath;
+                if (alreadyRendered)
+                {
+                    continue;
+                }
+
+                for (int i = 0; i < jobBuffers.Accumulated.Length; i++)
+                {
+                    jobBuffers.Accumulated[i] *= inverseSamples;
+                }
+
+                Directory.CreateDirectory(jobDirectory);
+                string pendingPath = finalPath + ".pending";
+                cancellationToken.ThrowIfCancellationRequested();
+                await using (var stream = new FileStream(pendingPath, FileMode.Create, FileAccess.Write, FileShare.None, 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan))
+                {
+                    if (options.ImageFormat == MovieImageFormat.Png)
+                    {
+                        MovieImageWriter.WritePng(stream, jobBuffers.Accumulated, options.Width, options.Height);
+                    }
+                    else
+                    {
+                        MovieImageWriter.WriteExrHalf(stream, jobBuffers.Accumulated, options.Width, options.Height);
+                    }
+
+                    await stream.FlushAsync(cancellationToken);
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                File.Move(pendingPath, finalPath, overwrite: true);
+                frameRecords.Add(new MovieFileRecord
+                {
+                    OutputName = job.OutputName,
+                    Name = FrameName(frame, extension),
+                    Sha256 = await ComputeHashAsync(finalPath, cancellationToken),
+                });
             }
 
             previousFrame = frame;
-            if (isWarmup)
+            if (isWarmup || alreadyRendered)
             {
                 continue;
             }
 
-            string finalPath = Path.Combine(outputDirectory, FrameName(frame, extension));
-            if (alreadyRendered)
-            {
-                framePaths[outputIndex] = finalPath;
-                continue;
-            }
-
-            for (int i = 0; i < accumulated.Length; i++)
-            {
-                accumulated[i] *= inverseSamples;
-            }
-
-            string pendingPath = finalPath + ".pending";
-            cancellationToken.ThrowIfCancellationRequested();
-            await using (var stream = new FileStream(pendingPath, FileMode.Create, FileAccess.Write, FileShare.None, 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan))
-            {
-                if (options.ImageFormat == MovieImageFormat.Png)
-                {
-                    MovieImageWriter.WritePng(stream, accumulated, options.Width, options.Height);
-                }
-                else
-                {
-                    MovieImageWriter.WriteExrHalf(stream, accumulated, options.Width, options.Height);
-                }
-
-                await stream.FlushAsync(cancellationToken);
-            }
-
-            cancellationToken.ThrowIfCancellationRequested();
-            File.Move(pendingPath, finalPath, overwrite: true);
-            manifest.Frames.Add(new MovieFileRecord { Name = FrameName(frame, extension), Sha256 = await ComputeHashAsync(finalPath, cancellationToken) });
+            manifest.Frames.AddRange(frameRecords);
             await WriteManifestAtomicAsync(manifestPath, manifest, cancellationToken);
-            framePaths[outputIndex] = finalPath;
-            progress?.Report(new MovieExportProgress(MovieExportStage.RenderingFrame, frame, manifest.Frames.Count, options.FrameCount, options.Supersampling - 1));
+            progress?.Report(new MovieExportProgress(MovieExportStage.RenderingFrame, frame, manifest.Frames.Count / outputJobs.Length, options.FrameCount, options.Supersampling - 1));
         }
 
         long firstAudioSample = options.FrameRate.ConvertFloor(startFrame, new FrameRate(options.AudioSampleRate));
@@ -193,8 +223,18 @@ public sealed class MovieExporter
             await WriteManifestAtomicAsync(manifestPath, manifest, cancellationToken);
         }
 
+        var outputs = new MovieOutputResult[outputJobs.Length];
+        for (int i = 0; i < outputJobs.Length; i++)
+        {
+            MovieOutputJob job = outputJobs[i];
+            outputs[i] = new MovieOutputResult(job.OutputName, job.CameraName, job.RenderPassName, Array.AsReadOnly(pathsByJob[i]), options.FrameCount - resumedFrames, resumedFrames);
+        }
+
         progress?.Report(new MovieExportProgress(MovieExportStage.Completed, endFrame - 1, options.FrameCount, options.FrameCount));
-        return new MovieExportResult(manifestPath, audioPath, options.FrameCount - resumedFrames, resumedFrames, framePaths);
+        return new MovieExportResult(manifestPath, audioPath, options.FrameCount - resumedFrames, resumedFrames, outputs[0].FramePaths)
+        {
+            Outputs = Array.AsReadOnly(outputs),
+        };
     }
 
     /// <summary>Exports independent jobs sequentially; each job owns its supplied borrowed mixer/evaluator references.</summary>
@@ -213,7 +253,7 @@ public sealed class MovieExporter
         return results;
     }
 
-    private static long[] ValidateAndNormalize(MovieExportOptions options)
+    private static (long[] Cuts, MovieOutputJob[] OutputJobs) ValidateAndNormalize(MovieExportOptions options)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(options.OutputDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(options.SequenceFingerprint);
@@ -263,6 +303,35 @@ public sealed class MovieExporter
             }
         }
 
+        ArgumentNullException.ThrowIfNull(options.OutputJobs);
+        MovieOutputJob[] jobs = options.OutputJobs.ToArray();
+        if (jobs.Length == 0)
+        {
+            throw new ArgumentException("At least one camera/render-pass output job is required.", nameof(options));
+        }
+
+        var outputNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (MovieOutputJob? job in jobs)
+        {
+            if (job is null)
+            {
+                throw new ArgumentException("Output jobs cannot contain null entries.", nameof(options));
+            }
+
+            ArgumentNullException.ThrowIfNull(job.OutputName);
+            ArgumentException.ThrowIfNullOrWhiteSpace(job.CameraName);
+            ArgumentException.ThrowIfNullOrWhiteSpace(job.RenderPassName);
+            if (job.OutputName.Length > 0 && (job.OutputName is "." or ".." || job.OutputName.Any(character => !char.IsAsciiLetterOrDigit(character) && character != '-' && character != '_')))
+            {
+                throw new ArgumentException("OutputName must be empty or contain only ASCII letters, digits, '-' and '_'.", nameof(options));
+            }
+
+            if (!outputNames.Add(job.OutputName))
+            {
+                throw new ArgumentException($"OutputName '{job.OutputName}' is duplicated.", nameof(options));
+            }
+        }
+
         long firstAudioSample = options.FrameRate.ConvertFloor(options.StartFrame, new FrameRate(options.AudioSampleRate));
         long finalAudioSample = options.FrameRate.ConvertFloor(endFrame, new FrameRate(options.AudioSampleRate));
         long audioFrames = checked(finalAudioSample - firstAudioSample);
@@ -271,10 +340,29 @@ public sealed class MovieExporter
             throw new ArgumentOutOfRangeException(nameof(options), "PCM16 WAV exceeds the RIFF size limit.");
         }
 
-        return cuts;
+        return (cuts, jobs);
     }
 
-    private static string ComputePlanHash(MovieExportOptions options, long[] cuts)
+    private void ValidateCapabilities(MovieOutputJob[] jobs)
+    {
+        MovieEvaluatorCapabilities capabilities = _evaluator.Capabilities ?? throw new NotSupportedException("The sample evaluator did not declare camera/render-pass capabilities.");
+        foreach (MovieOutputJob job in jobs)
+        {
+            bool cameraSupported = capabilities.CameraNames.Contains(job.CameraName);
+            bool passSupported = capabilities.RenderPassNames.Contains(job.RenderPassName);
+            if (!cameraSupported || !passSupported)
+            {
+                string unsupported = string.Join(", ", new[]
+                {
+                    cameraSupported ? null : $"camera '{job.CameraName}'",
+                    passSupported ? null : $"render pass '{job.RenderPassName}'",
+                }.Where(value => value is not null));
+                throw new NotSupportedException($"Output '{job.OutputName}' requests unsupported {unsupported}; no outputs were started.");
+            }
+        }
+    }
+
+    private static string ComputePlanHash(MovieExportOptions options, long[] cuts, MovieOutputJob[] jobs)
     {
         using var buffer = new MemoryStream();
         using (var writer = new BinaryWriter(buffer, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true), leaveOpen: true))
@@ -302,11 +390,21 @@ public sealed class MovieExporter
                 writer.Write(cut);
             }
 
+            writer.Write(jobs.Length);
+            foreach (MovieOutputJob job in jobs)
+            {
+                writer.Write(job.OutputName);
+                writer.Write(job.CameraName);
+                writer.Write(job.RenderPassName);
+            }
+
             writer.Flush();
         }
 
         return Convert.ToHexString(SHA256.HashData(buffer.GetBuffer().AsSpan(0, checked((int)buffer.Length))));
     }
+
+    private static string GetJobDirectory(string outputDirectory, MovieOutputJob job) => job.OutputName.Length == 0 ? outputDirectory : Path.Combine(outputDirectory, job.OutputName);
 
     private static void GetSpatialSampleOffset(int index, int count, out float x, out float y)
     {
@@ -338,7 +436,7 @@ public sealed class MovieExporter
 
     private static string FrameName(long frame, string extension) => "frame_" + frame.ToString("D8", CultureInfo.InvariantCulture) + extension;
 
-    private static async Task<MovieManifest> ReadAndValidateManifestAsync(string path, string directory, long startFrame, long frameCount, string planHash, string extension, CancellationToken cancellationToken)
+    private static async Task<MovieManifest> ReadAndValidateManifestAsync(string path, string directory, long startFrame, long frameCount, string planHash, string extension, MovieOutputJob[] jobs, CancellationToken cancellationToken)
     {
         MovieManifest? manifest;
         try
@@ -359,26 +457,31 @@ public sealed class MovieExporter
             throw new InvalidDataException("Movie manifest is malformed.", exception);
         }
 
-        if (manifest.Version != ManifestVersion || !StringComparer.Ordinal.Equals(manifest.PlanHash, planHash) || manifest.Frames is null || manifest.Frames.Count > frameCount)
+        if (manifest.Version != ManifestVersion || !StringComparer.Ordinal.Equals(manifest.PlanHash, planHash) || manifest.Frames is null || manifest.Frames.Count % jobs.Length != 0 || manifest.Frames.Count / jobs.Length > frameCount)
         {
             throw new InvalidDataException("Movie manifest does not match the requested export plan.");
         }
 
-        for (int i = 0; i < manifest.Frames.Count; i++)
+        long completedFrames = manifest.Frames.Count / jobs.Length;
+        for (int frame = 0; frame < completedFrames; frame++)
         {
-            MovieFileRecord record = manifest.Frames[i];
-            string expected = FrameName(checked(startFrame + i), extension);
-            if (!StringComparer.Ordinal.Equals(record.Name, expected))
+            for (int jobIndex = 0; jobIndex < jobs.Length; jobIndex++)
             {
-                throw new InvalidDataException("Movie manifest frames are not a contiguous ordered prefix.");
-            }
+                MovieFileRecord record = manifest.Frames[(frame * jobs.Length) + jobIndex];
+                MovieOutputJob job = jobs[jobIndex];
+                string expected = FrameName(checked(startFrame + frame), extension);
+                if (!StringComparer.Ordinal.Equals(record.OutputName, job.OutputName) || !StringComparer.Ordinal.Equals(record.Name, expected))
+                {
+                    throw new InvalidDataException("Movie manifest outputs are not a contiguous ordered prefix.");
+                }
 
-            await ValidateFileAsync(directory, record, cancellationToken);
+                await ValidateFileAsync(directory, record, cancellationToken);
+            }
         }
 
         if (manifest.Audio is not null)
         {
-            if (!StringComparer.Ordinal.Equals(manifest.Audio.Name, "audio.wav"))
+            if (manifest.Audio.OutputName.Length != 0 || !StringComparer.Ordinal.Equals(manifest.Audio.Name, "audio.wav"))
             {
                 throw new InvalidDataException("Movie manifest audio path is invalid.");
             }
@@ -391,7 +494,7 @@ public sealed class MovieExporter
 
     private static async Task ValidateFileAsync(string directory, MovieFileRecord record, CancellationToken cancellationToken)
     {
-        string path = Path.Combine(directory, record.Name);
+        string path = record.OutputName.Length == 0 ? Path.Combine(directory, record.Name) : Path.Combine(directory, record.OutputName, record.Name);
         if (!File.Exists(path) || !StringComparer.OrdinalIgnoreCase.Equals(await ComputeHashAsync(path, cancellationToken), record.Sha256))
         {
             throw new InvalidDataException($"Manifest output is missing or has changed: {record.Name}");
@@ -406,6 +509,7 @@ public sealed class MovieExporter
 
     private static MovieFileRecord ReadRecord(JsonElement element) => new()
     {
+        OutputName = element.GetProperty("OutputName").GetString() ?? string.Empty,
         Name = element.GetProperty("Name").GetString() ?? string.Empty,
         Sha256 = element.GetProperty("Sha256").GetString() ?? string.Empty,
     };
@@ -413,6 +517,7 @@ public sealed class MovieExporter
     private static void WriteRecord(Utf8JsonWriter writer, MovieFileRecord record)
     {
         writer.WriteStartObject();
+        writer.WriteString("OutputName", record.OutputName);
         writer.WriteString("Name", record.Name);
         writer.WriteString("Sha256", record.Sha256);
         writer.WriteEndObject();
@@ -556,6 +661,8 @@ public sealed class MovieExporter
         public void Dispose() => _posted.Dispose();
     }
 
+    private sealed record MovieJobBuffers(float[] Sample, float[] Accumulated);
+
     private sealed class MovieManifest
     {
         public int Version { get; set; }
@@ -566,6 +673,7 @@ public sealed class MovieExporter
 
     private sealed class MovieFileRecord
     {
+        public string OutputName { get; set; } = string.Empty;
         public string Name { get; set; } = string.Empty;
         public string Sha256 { get; set; } = string.Empty;
     }

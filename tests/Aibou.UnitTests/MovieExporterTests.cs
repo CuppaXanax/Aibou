@@ -153,6 +153,72 @@ public sealed class MovieExporterTests
     }
 
     [Fact]
+    public async Task NamedCameraAndRenderPassJobsAreDeterministicAndResumeAsOneFrameGroup()
+    {
+        string output = CreateOutputDirectory();
+        try
+        {
+            MovieOutputJob[] jobs =
+            [
+                new() { OutputName = "wide-beauty", CameraName = "wide", RenderPassName = "beauty" },
+                new() { OutputName = "close-depth", CameraName = "close", RenderPassName = "depth" },
+            ];
+            MovieExportOptions options = CreateOptions(output) with { FrameCount = 2, OutputJobs = jobs, CutFrames = [1] };
+            var evaluator = new MultiOutputEvaluator();
+            MovieExportResult first = await new MovieExporter(evaluator, CreateMixer()).ExportAsync(options);
+
+            Assert.Equal(2, first.Outputs.Count);
+            Assert.Equal(jobs.Select(job => job.OutputName), first.Outputs.Select(result => result.OutputName));
+            Assert.All(first.Outputs, result => Assert.Equal(2, result.FramePaths.Count));
+            Assert.All(first.Outputs.SelectMany(result => result.FramePaths), path => Assert.True(File.Exists(path)));
+            Assert.Equal("wide", evaluator.Contexts[0].CameraName);
+            Assert.Equal("beauty", evaluator.Contexts[0].RenderPassName);
+            Assert.True(evaluator.Contexts[0].ResetHistory);
+            Assert.Equal("close", evaluator.Contexts[1].CameraName);
+            Assert.Equal("depth", evaluator.Contexts[1].RenderPassName);
+            Assert.False(evaluator.Contexts[1].ResetHistory);
+            Assert.True(evaluator.Contexts[2].ResetHistory);
+            Assert.False(evaluator.Contexts[3].ResetHistory);
+
+            evaluator.Contexts.Clear();
+            MovieExportResult resumed = await new MovieExporter(evaluator, CreateMixer()).ExportAsync(options with { Resume = true });
+            Assert.Equal(2, resumed.ResumedFrames);
+            Assert.Equal(0, resumed.RenderedFrames);
+            Assert.Equal(4, evaluator.Contexts.Count);
+            MovieOutputJob[] reordered = [jobs[1], jobs[0]];
+            await Assert.ThrowsAsync<InvalidDataException>(() => new MovieExporter(new MultiOutputEvaluator(), CreateMixer()).ExportAsync(options with { Resume = true, OutputJobs = reordered }));
+        }
+        finally
+        {
+            Directory.Delete(output, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void UnsupportedNamedOutputIsRejectedBeforeCreatingOutputDirectory()
+    {
+        string output = Path.Combine(AppContext.BaseDirectory, "movie-unsupported-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            MovieExportOptions options = CreateOptions(output) with
+            {
+                OutputJobs = [new MovieOutputJob { OutputName = "unknown", CameraName = "missing", RenderPassName = "depth" }],
+            };
+            var exception = Assert.Throws<NotSupportedException>(() => new MovieExporter(new RecordingEvaluator(), CreateMixer()).Export(options));
+            Assert.Contains("camera 'missing'", exception.Message, StringComparison.Ordinal);
+            Assert.Contains("render pass 'depth'", exception.Message, StringComparison.Ordinal);
+            Assert.False(Directory.Exists(output));
+        }
+        finally
+        {
+            if (Directory.Exists(output))
+            {
+                Directory.Delete(output, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public async Task PngEncodesLinearSamplesAsTaggedSrgb()
     {
         string output = CreateOutputDirectory();
@@ -336,6 +402,26 @@ public sealed class MovieExporterTests
             cancellationToken.ThrowIfCancellationRequested();
             Contexts.Add(context);
             linearRgba.Span.Fill((float)context.TimeSeconds);
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class MultiOutputEvaluator : IMovieSampleEvaluator
+    {
+        public MovieEvaluatorCapabilities Capabilities { get; } = new(["wide", "close"], ["beauty", "depth"]);
+        public List<MovieSampleContext> Contexts { get; } = [];
+
+        public ValueTask EvaluateAsync(MovieSampleContext context, int width, int height, Memory<float> linearRgba, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Contexts.Add(context);
+            float value = context.CameraName == "wide" ? 0.25f : 0.75f;
+            if (context.RenderPassName == "depth")
+            {
+                value *= 0.5f;
+            }
+
+            linearRgba.Span.Fill(value);
             return ValueTask.CompletedTask;
         }
     }
