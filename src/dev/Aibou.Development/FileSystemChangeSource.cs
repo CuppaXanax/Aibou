@@ -17,7 +17,8 @@ public sealed class FileSystemChangeSource : IChangeSource, IDisposable
     private readonly List<AssetChange> _readyScratch = new();
     private readonly List<string> _keysToRemove = new();
     private readonly AssetTypeRegistry _assetTypes;
-    private readonly long _debounceMs;
+    private readonly TimeSpan _debounceWindow;
+    private readonly TimeProvider _timeProvider;
     private readonly FileSystemWatcher? _watcher;
     private int _pendingCount;
     private bool _disposed;
@@ -43,7 +44,12 @@ public sealed class FileSystemChangeSource : IChangeSource, IDisposable
     /// <param name="assetTypes">
     /// Optional <see cref="AssetTypeRegistry"/> used to classify changed files. Defaults to <see cref="AssetTypeRegistry.Default"/>.
     /// </param>
-    public FileSystemChangeSource(string contentRoot, TimeSpan? debounceWindow = null, AssetTypeRegistry? assetTypes = null)
+    /// <param name="timeProvider">Optional clock used for debounce timing. Defaults to <see cref="TimeProvider.System"/>.</param>
+    public FileSystemChangeSource(
+        string contentRoot,
+        TimeSpan? debounceWindow = null,
+        AssetTypeRegistry? assetTypes = null,
+        TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(contentRoot);
 
@@ -54,7 +60,8 @@ public sealed class FileSystemChangeSource : IChangeSource, IDisposable
         }
 
         _assetTypes = assetTypes ?? AssetTypeRegistry.Default;
-        _debounceMs = (long)effectiveDebounce.TotalMilliseconds;
+        _debounceWindow = effectiveDebounce;
+        _timeProvider = timeProvider ?? TimeProvider.System;
         ContentRoot = string.IsNullOrWhiteSpace(contentRoot) ? string.Empty : Path.GetFullPath(contentRoot);
 
         if (OperatingSystem.IsBrowser() || string.IsNullOrEmpty(ContentRoot) || !Directory.Exists(ContentRoot))
@@ -93,7 +100,7 @@ public sealed class FileSystemChangeSource : IChangeSource, IDisposable
             return;
         }
 
-        long now = Environment.TickCount64;
+        long now = _timeProvider.GetTimestamp();
         lock (_gate)
         {
             if (_pending.Count == 0)
@@ -107,7 +114,7 @@ public sealed class FileSystemChangeSource : IChangeSource, IDisposable
 
             foreach (KeyValuePair<string, PendingChange> kvp in _pending)
             {
-                if (now - kvp.Value.LastEventTickMs >= _debounceMs)
+                if (_timeProvider.GetElapsedTime(kvp.Value.LastEventTimestamp, now) >= _debounceWindow)
                 {
                     _readyScratch.Add(new AssetChange(kvp.Value.Kind, 0u, 0u, kvp.Key));
                     _keysToRemove.Add(kvp.Key);
@@ -179,7 +186,7 @@ public sealed class FileSystemChangeSource : IChangeSource, IDisposable
         }
 
         string normalizedUri = relativePath.Replace('\\', '/').TrimStart('/');
-        long now = Environment.TickCount64;
+        long now = _timeProvider.GetTimestamp();
 
         lock (_gate)
         {
@@ -188,5 +195,5 @@ public sealed class FileSystemChangeSource : IChangeSource, IDisposable
         }
     }
 
-    private readonly record struct PendingChange(AssetKind Kind, long LastEventTickMs);
+    private readonly record struct PendingChange(AssetKind Kind, long LastEventTimestamp);
 }

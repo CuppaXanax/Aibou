@@ -145,4 +145,32 @@ public sealed class JobSchedulerTests
             Assert.Equal(i + 1, counts[i]);
         }
     }
+
+    [Fact]
+    public async Task JobScheduler_DisposeAsyncWaitsForWorkersAndIsIdempotent()
+    {
+        var scheduler = new JobScheduler(workerCount: 2);
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        Task dispatch = Task.Run(() => scheduler.DispatchParallelFor(
+            128,
+            batchSize: 1,
+            (_, _, _) =>
+            {
+                entered.Set();
+                release.Wait();
+            },
+            adaptiveInlineThreshold: 0));
+
+        Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
+        ValueTask dispose = scheduler.DisposeAsync();
+        Assert.False(dispose.IsCompleted);
+
+        release.Set();
+        await dispose.AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+        await dispatch.WaitAsync(TimeSpan.FromSeconds(5));
+        await scheduler.DisposeAsync();
+
+        Assert.Throws<ObjectDisposedException>(() => scheduler.DispatchParallelFor(1, 1, static (_, _, _) => { }));
+    }
 }

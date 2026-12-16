@@ -46,12 +46,12 @@ internal static class DevelopmentDiagnostics
         return activity;
     }
 
-    internal static void RecordError(AssetKind kind, Exception exception)
+    internal static void RecordError(AssetKind kind, Exception exception, Activity? activity)
     {
         if (Errors.Enabled)
             Errors.Add(1, new KeyValuePair<string, object?>("asset.kind", kind.ToString()));
-        Activity.Current?.SetStatus(ActivityStatusCode.Error, exception.Message);
-        Activity.Current?.SetTag("exception.type", exception.GetType().FullName);
+        activity?.SetStatus(ActivityStatusCode.Error, exception.Message);
+        activity?.SetTag("exception.type", exception.GetType().FullName);
     }
 
     internal readonly struct ChangeScope(

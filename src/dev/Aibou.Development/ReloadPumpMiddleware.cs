@@ -136,7 +136,7 @@ public sealed class ReloadPumpMiddleware : IFrameMiddleware
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            DevelopmentDiagnostics.RecordError(kind, ex);
+            DevelopmentDiagnostics.RecordError(kind, ex, activity);
             _onError?.Invoke(ex);
         }
     }

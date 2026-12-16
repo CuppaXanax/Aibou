@@ -9,16 +9,18 @@ namespace Aibou.Development;
 /// <see cref="RemoteAssetRelayProtocol"/> asset frames on a background loop, and enqueues them into a lock-free
 /// queue drained on the main thread with zero allocations when idle.
 /// </summary>
-public sealed class RemoteChangeSource : IChangeSource, IDisposable
+public sealed class RemoteChangeSource : IChangeSource, IDisposable, IAsyncDisposable
 {
     private static readonly TimeSpan DefaultReconnectDelay = TimeSpan.FromSeconds(1);
 
     private readonly ConcurrentQueue<AssetChange> _queue = new();
     private readonly TimeSpan _reconnectDelay;
+    private readonly TimeProvider _timeProvider;
     private readonly object _stateLock = new();
     private TaskCompletionSource _connectedSignal = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private CancellationTokenSource? _cts;
     private Task? _receiveLoopTask;
+    private Task? _disposeTask;
     private volatile bool _isConnected;
     private bool _disposed;
 
@@ -37,7 +39,8 @@ public sealed class RemoteChangeSource : IChangeSource, IDisposable
     /// </summary>
     /// <param name="endpoint">The WebSocket endpoint URI of the remote asset push server.</param>
     /// <param name="reconnectDelay">Optional delay between reconnection attempts after disconnect. Defaults to 1 second.</param>
-    public RemoteChangeSource(Uri endpoint, TimeSpan? reconnectDelay = null)
+    /// <param name="timeProvider">Optional clock used for reconnection delays. Defaults to <see cref="TimeProvider.System"/>.</param>
+    public RemoteChangeSource(Uri endpoint, TimeSpan? reconnectDelay = null, TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
 
@@ -49,6 +52,7 @@ public sealed class RemoteChangeSource : IChangeSource, IDisposable
 
         Endpoint = endpoint;
         _reconnectDelay = effectiveDelay;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     /// <summary>
@@ -110,46 +114,67 @@ public sealed class RemoteChangeSource : IChangeSource, IDisposable
     }
 
     /// <inheritdoc />
-    public void Dispose()
+    public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();
+
+    /// <summary>Asynchronously stops the receive loop and releases its cancellation resources.</summary>
+    public ValueTask DisposeAsync()
     {
-        if (_disposed)
-        {
-            return;
-        }
-
-        _disposed = true;
-        _isConnected = false;
-
         CancellationTokenSource? cts;
         Task? loopTask;
+        TaskCompletionSource completion;
         lock (_stateLock)
         {
+            if (_disposeTask is not null)
+                return new ValueTask(_disposeTask);
+
+            _disposed = true;
+            _isConnected = false;
             cts = _cts;
             loopTask = _receiveLoopTask;
             _cts = null;
             _receiveLoopTask = null;
+            completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _disposeTask = completion.Task;
+        }
+
+        _ = CompleteDisposeAsync(cts, loopTask, completion);
+        return new ValueTask(completion.Task);
+    }
+
+    private static async Task CompleteDisposeAsync(
+        CancellationTokenSource? cts,
+        Task? loopTask,
+        TaskCompletionSource completion)
+    {
+        try
+        {
+            if (cts is not null)
+                await cts.CancelAsync().ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
         }
 
         try
         {
-            cts?.Cancel();
+            if (loopTask is not null)
+                await loopTask.ConfigureAwait(false);
         }
-        catch (ObjectDisposedException)
+        catch (OperationCanceledException)
         {
         }
-
-        if (loopTask is not null)
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            try
-            {
-                _ = loopTask.Wait(TimeSpan.FromMilliseconds(250));
-            }
-            catch (AggregateException)
-            {
-            }
+        }
+        finally
+        {
+            cts?.Dispose();
         }
 
-        cts?.Dispose();
+        completion.TrySetResult();
     }
 
     private async Task ReceiveLoopAsync(CancellationToken cancellationToken)
@@ -188,7 +213,7 @@ public sealed class RemoteChangeSource : IChangeSource, IDisposable
 
             try
             {
-                await Task.Delay(_reconnectDelay, cancellationToken).ConfigureAwait(false);
+                await Task.Delay(_reconnectDelay, _timeProvider, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {

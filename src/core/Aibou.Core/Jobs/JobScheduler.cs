@@ -7,7 +7,7 @@ namespace Aibou.Core.Jobs;
 /// <summary>
 /// Provides a persistent, statically provisioned worker-thread pool for parallel range execution with adaptive inline fallback and zero steady-state managed allocations across all threads.
 /// </summary>
-public sealed class JobScheduler : IDisposable
+public sealed class JobScheduler : IDisposable, IAsyncDisposable
 {
     [ThreadStatic]
     private static JobScheduler? s_executingScheduler;
@@ -20,7 +20,11 @@ public sealed class JobScheduler : IDisposable
     private readonly AutoResetEvent[] _wakeEvents;
     private readonly AutoResetEvent _allDoneEvent = new(false);
     private readonly long[] _workerAllocDeltas;
+    private readonly TaskCompletionSource[] _workerStopped;
+    private readonly Task[] _workerStoppedTasks;
+    private readonly object _disposeLock = new();
     private volatile bool _disposing;
+    private Task? _disposeTask;
 
     private JobRangeDelegate? _activeBody;
     private Exception? _firstException;
@@ -47,10 +51,14 @@ public sealed class JobScheduler : IDisposable
         _workers = new Thread[count];
         _wakeEvents = new AutoResetEvent[count];
         _workerAllocDeltas = new long[count + 1];
+        _workerStopped = new TaskCompletionSource[count];
+        _workerStoppedTasks = new Task[count];
 
         for (int i = 0; i < count; i++)
         {
             _wakeEvents[i] = new AutoResetEvent(false);
+            _workerStopped[i] = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _workerStoppedTasks[i] = _workerStopped[i].Task;
             int workerSlot = i;
             var t = new Thread(() => WorkerLoop(workerSlot))
             {
@@ -170,35 +178,42 @@ public sealed class JobScheduler : IDisposable
         var wake = _wakeEvents[workerSlot];
         int workerIndex = workerSlot + 1;
 
-        while (true)
+        try
         {
-            wake.WaitOne();
-            if (_disposing) break;
+            while (true)
+            {
+                wake.WaitOne();
+                if (_disposing) break;
 
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            s_executingScheduler = this;
-            s_executingWorkerIndex = workerIndex;
-            try
-            {
-                DrainChunks(workerIndex);
-            }
-#pragma warning disable CA1031 // Capture any worker-job exception to rethrow on the dispatching thread without killing the worker.
-            catch (Exception ex)
-            {
-                Interlocked.CompareExchange(ref _firstException, ex, null);
-                Volatile.Write(ref _nextIndex, _totalItems);
-            }
-#pragma warning restore CA1031
-            finally
-            {
-                s_executingScheduler = null;
-                s_executingWorkerIndex = 0;
-                Volatile.Write(ref _workerAllocDeltas[workerIndex], GC.GetAllocatedBytesForCurrentThread() - before);
-                if (Interlocked.Decrement(ref _activeWorkers) == 0)
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                s_executingScheduler = this;
+                s_executingWorkerIndex = workerIndex;
+                try
                 {
-                    _allDoneEvent.Set();
+                    DrainChunks(workerIndex);
+                }
+#pragma warning disable CA1031 // Capture any worker-job exception to rethrow on the dispatching thread without killing the worker.
+                catch (Exception ex)
+                {
+                    Interlocked.CompareExchange(ref _firstException, ex, null);
+                    Volatile.Write(ref _nextIndex, _totalItems);
+                }
+#pragma warning restore CA1031
+                finally
+                {
+                    s_executingScheduler = null;
+                    s_executingWorkerIndex = 0;
+                    Volatile.Write(ref _workerAllocDeltas[workerIndex], GC.GetAllocatedBytesForCurrentThread() - before);
+                    if (Interlocked.Decrement(ref _activeWorkers) == 0)
+                    {
+                        _allDoneEvent.Set();
+                    }
                 }
             }
+        }
+        finally
+        {
+            _workerStopped[workerSlot].TrySetResult();
         }
     }
 
@@ -222,17 +237,40 @@ public sealed class JobScheduler : IDisposable
     /// <summary>Releases all resources used by this instance.</summary>
     public void Dispose()
     {
-        if (_disposing) return;
-        _disposing = true;
-        for (int i = 0; i < _wakeEvents.Length; i++)
+        if (ReferenceEquals(s_executingScheduler, this))
         {
-            _wakeEvents[i].Set();
+            _ = DisposeAsync().AsTask();
+            return;
         }
-        for (int i = 0; i < _workers.Length; i++)
+        DisposeAsync().AsTask().GetAwaiter().GetResult();
+    }
+
+    /// <summary>Asynchronously stops all workers and releases scheduler resources.</summary>
+    public ValueTask DisposeAsync() => new(EnsureDisposeTask());
+
+    private Task EnsureDisposeTask()
+    {
+        lock (_disposeLock)
         {
-            _workers[i].Join(500);
-            _wakeEvents[i].Dispose();
+            if (_disposeTask is not null)
+                return _disposeTask;
+
+            _disposing = true;
+            for (int i = 0; i < _wakeEvents.Length; i++)
+                _wakeEvents[i].Set();
+            _disposeTask = CompleteDisposeAsync();
+            return _disposeTask;
         }
-        _allDoneEvent.Dispose();
+    }
+
+    private async Task CompleteDisposeAsync()
+    {
+        await Task.WhenAll(_workerStoppedTasks).ConfigureAwait(false);
+        lock (_dispatchLock)
+        {
+            for (int i = 0; i < _wakeEvents.Length; i++)
+                _wakeEvents[i].Dispose();
+            _allDoneEvent.Dispose();
+        }
     }
 }

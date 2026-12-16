@@ -1,4 +1,6 @@
+using System.Runtime.CompilerServices;
 using System.Diagnostics.Metrics;
+using System.Diagnostics.Tracing;
 using Aibou.Core.Diagnostics;
 using Aibou.Core.Hosting;
 using Aibou.Core.Jobs;
@@ -60,6 +62,18 @@ public sealed class CoreDiagnosticsTests
     }
 
     [Fact]
+    public void FrameProfiler_EmitsEventSourceFrameEvents()
+    {
+        using var listener = new CapturingEventListener();
+        using var arena = new LinearArena(1024);
+        var middleware = new FrameProfilerMiddleware(new FrameProfiler(8));
+
+        middleware.Invoke(new FrameContext(arena), static _ => { });
+
+        Assert.True(listener.FrameEvents >= 1);
+    }
+
+    [Fact]
     public void JobScheduler_ReportsParallelDispatchAndWaitMetrics()
     {
         long dispatches = 0;
@@ -92,8 +106,7 @@ public sealed class CoreDiagnosticsTests
     [Fact]
     public void EntityCountGauge_TracksWorldLifetimeAndReset()
     {
-        long? observedCount = null;
-        int worldId = 0;
+        var observedCounts = new Dictionary<long, long>();
         using var listener = new MeterListener();
         listener.InstrumentPublished = (instrument, meterListener) =>
         {
@@ -102,30 +115,67 @@ public sealed class CoreDiagnosticsTests
         };
         listener.SetMeasurementEventCallback<long>((_, measurement, tags, _) =>
         {
+            long worldId = 0;
             foreach (KeyValuePair<string, object?> tag in tags)
             {
-                if (tag.Key == "world.id" && Equals(tag.Value, worldId))
-                    observedCount = measurement;
+                if (tag.Key == "world.id")
+                    worldId = (long)tag.Value!;
             }
+            observedCounts[worldId] = measurement;
         });
         listener.Start();
+        listener.RecordObservableInstruments();
+        var existingWorlds = new HashSet<long>(observedCounts.Keys);
 
         using var world = new EntityWorld(maxEntities: 8);
-        worldId = world.GetHashCode();
         world.Spawn();
         world.Spawn();
 
         listener.RecordObservableInstruments();
-        Assert.Equal(2, observedCount);
+        long worldId = Assert.Single(observedCounts.Where(entry =>
+            !existingWorlds.Contains(entry.Key) && entry.Value == 2)).Key;
+        Assert.Equal(2, observedCounts[worldId]);
 
         world.Reset();
         listener.RecordObservableInstruments();
-        Assert.Equal(0, observedCount);
+        Assert.Equal(0, observedCounts[worldId]);
 
         world.Spawn();
         world.Dispose();
-        observedCount = null;
+        observedCounts.Remove(worldId);
         listener.RecordObservableInstruments();
-        Assert.Null(observedCount);
+        Assert.False(observedCounts.ContainsKey(worldId));
+    }
+
+    [Fact]
+    public void EntityCountRegistry_DoesNotRootAbandonedWorlds()
+    {
+        WeakReference<EntityWorld> world = CreateAbandonedWorld();
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        Assert.False(world.TryGetTarget(out _));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference<EntityWorld> CreateAbandonedWorld() =>
+        new(new EntityWorld(maxEntities: 8));
+
+    private sealed class CapturingEventListener : EventListener
+    {
+        public int FrameEvents { get; private set; }
+
+        protected override void OnEventSourceCreated(EventSource eventSource)
+        {
+            if (eventSource.Name == EngineDiagnostics.EventSourceName)
+                EnableEvents(eventSource, EventLevel.Verbose);
+        }
+
+        protected override void OnEventWritten(EventWrittenEventArgs eventData)
+        {
+            if (eventData.EventSource.Name == EngineDiagnostics.EventSourceName && eventData.EventId == 1)
+                FrameEvents++;
+        }
     }
 }

@@ -26,16 +26,18 @@ Use the meter name to select engine metrics in a `MeterListener`, OpenTelemetry 
 
 ## Runtime collection
 
-Start the application normally, then use its process ID:
+Start the application normally, then use its process ID. The trace provider filter enables `ActivitySource` activities; the runtime profiles add sampled thread-time and common runtime events:
 
 ```powershell
-dotnet-counters monitor --process-id <pid> --counters Aibou.Core,Aibou.World,Aibou.Development
-dotnet-trace collect --process-id <pid> --providers Aibou-Core,System.Diagnostics.DiagnosticSource
+dotnet-counters collect --process-id <pid> --counters Aibou.Core,Aibou.World,Aibou.Development --format csv --output counters.csv --duration 00:00:00:30
+dotnet-trace collect --process-id <pid> --profile dotnet-sampled-thread-time,dotnet-common --providers 'Aibou-Core:0xFFFFFFFF:5,Microsoft-Diagnostics-DiagnosticSource:0x3:5:FilterAndPayloadSpecs="[AS]*"' --duration 00:00:00:30
 dotnet-gcdump collect --process-id <pid> --output aibou-heap.gcdump
 dotnet-gcdump report aibou-heap.gcdump
 ```
 
 `dotnet-counters` verifies live meter output, `dotnet-trace` captures EventSource and activity data, and `dotnet-gcdump` captures a managed heap snapshot for offline inspection. Keep heap dumps local; they can contain application data.
+
+Development file debounce, remote reconnect, and push-server polling constructors accept an optional `TimeProvider` and default to `TimeProvider.System`. `JobScheduler` and `RemoteChangeSource` implement `IAsyncDisposable`; asynchronous disposal waits for worker or receive-loop termination before releasing synchronization resources.
 
 ## Regression checks
 

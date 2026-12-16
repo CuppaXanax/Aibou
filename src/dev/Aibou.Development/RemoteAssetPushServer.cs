@@ -17,6 +17,7 @@ public sealed class RemoteAssetPushServer : IDisposable
     private readonly string? _contentRoot;
     private readonly TimeSpan? _debounceWindow;
     private readonly TimeSpan _pollInterval;
+    private readonly TimeProvider _timeProvider;
     private readonly ConcurrentDictionary<int, ClientConnection> _clients = new();
     private readonly object _stateLock = new();
     private HttpListener? _listener;
@@ -49,11 +50,13 @@ public sealed class RemoteAssetPushServer : IDisposable
     /// <param name="prefix">The HTTP listener URI prefix ending with <c>'/'</c>. Defaults to <c>http://localhost:5179/aibou-reload/</c>.</param>
     /// <param name="debounceWindow">Optional debounce window for local filesystem events.</param>
     /// <param name="pollInterval">Optional polling interval for draining local filesystem events. Defaults to 50 ms.</param>
+    /// <param name="timeProvider">Optional clock used for polling delays. Defaults to <see cref="TimeProvider.System"/>.</param>
     public RemoteAssetPushServer(
         string? contentRoot = null,
         string prefix = "http://localhost:5179/aibou-reload/",
         TimeSpan? debounceWindow = null,
-        TimeSpan? pollInterval = null)
+        TimeSpan? pollInterval = null,
+        TimeProvider? timeProvider = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(prefix);
 
@@ -66,6 +69,7 @@ public sealed class RemoteAssetPushServer : IDisposable
         _contentRoot = string.IsNullOrWhiteSpace(contentRoot) ? null : Path.GetFullPath(contentRoot);
         _debounceWindow = debounceWindow;
         _pollInterval = effectivePoll;
+        _timeProvider = timeProvider ?? TimeProvider.System;
         Prefix = prefix[^1] == '/' ? prefix : prefix + "/";
     }
 
@@ -99,7 +103,7 @@ public sealed class RemoteAssetPushServer : IDisposable
 
             if (!string.IsNullOrEmpty(_contentRoot) && Directory.Exists(_contentRoot))
             {
-                var watcher = new FileSystemChangeSource(_contentRoot, _debounceWindow);
+                var watcher = new FileSystemChangeSource(_contentRoot, _debounceWindow, timeProvider: _timeProvider);
                 _watcher = watcher;
                 _watchLoopTask = Task.Run(() => WatchLoopAsync(watcher, _contentRoot, cts.Token), cts.Token);
             }
@@ -296,7 +300,7 @@ public sealed class RemoteAssetPushServer : IDisposable
         {
             try
             {
-                await Task.Delay(_pollInterval, cancellationToken).ConfigureAwait(false);
+                await Task.Delay(_pollInterval, _timeProvider, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -324,7 +328,7 @@ public sealed class RemoteAssetPushServer : IDisposable
         }
     }
 
-    private static async Task<byte[]?> TryReadFileBytesWithRetryAsync(string fullPath, CancellationToken cancellationToken)
+    private async Task<byte[]?> TryReadFileBytesWithRetryAsync(string fullPath, CancellationToken cancellationToken)
     {
         for (int attempt = 0; attempt < 5; attempt++)
         {
@@ -355,7 +359,7 @@ public sealed class RemoteAssetPushServer : IDisposable
             {
                 try
                 {
-                    await Task.Delay(15, cancellationToken).ConfigureAwait(false);
+                    await Task.Delay(TimeSpan.FromMilliseconds(15), _timeProvider, cancellationToken).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {

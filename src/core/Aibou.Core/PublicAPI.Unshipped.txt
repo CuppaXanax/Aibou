@@ -196,6 +196,7 @@ Aibou.Core.Jobs.JobRangeDelegate
 Aibou.Core.Jobs.JobScheduler
 Aibou.Core.Jobs.JobScheduler.DispatchParallelFor(int totalItems, int batchSize, Aibou.Core.Jobs.JobRangeDelegate! body, int adaptiveInlineThreshold = 16384) -> Aibou.Core.Jobs.JobHandle
 Aibou.Core.Jobs.JobScheduler.Dispose() -> void
+Aibou.Core.Jobs.JobScheduler.DisposeAsync() -> System.Threading.Tasks.ValueTask
 Aibou.Core.Jobs.JobScheduler.JobScheduler(int? workerCount = null) -> void
 Aibou.Core.Jobs.JobScheduler.LastDispatchAllocatedBytes.get -> long
 Aibou.Core.Jobs.JobScheduler.TotalConcurrency.get -> int

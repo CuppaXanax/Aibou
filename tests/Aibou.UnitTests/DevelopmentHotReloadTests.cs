@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Sockets;
+using System.Reflection;
 using System.Text;
 using Aibou.Content;
 using Aibou.Content.Assets;
@@ -58,6 +59,24 @@ public sealed class DevelopmentHotReloadTests
         Assert.True(activityCount >= 1);
     }
 
+    [Fact]
+    public void ReloadPump_DoesNotMarkAmbientActivityWhenReloadActivityIsDisabled()
+    {
+        var contentManager = DispatchProxy.Create<IContentManager, FaultingContentManagerProxy>();
+        ((FaultingContentManagerProxy)(object)contentManager).Failure =
+            new InvalidOperationException("Reload failed.");
+        var source = new SingleChangeSource(
+            new AssetChange(AssetKind.Texture, 1, 1, "textures/failure.png"));
+        var middleware = new ReloadPumpMiddleware([source], contentManager);
+        using var arena = new LinearArena(1024);
+        using Activity ambient = new Activity("unrelated").Start();
+
+        middleware.Invoke(new FrameContext(arena), static _ => { });
+
+        Assert.Equal(ActivityStatusCode.Unset, ambient.Status);
+        Assert.Null(ambient.GetTagItem("exception.type"));
+    }
+
     private sealed class SingleChangeSource(AssetChange change) : IChangeSource
     {
         private bool _emitted;
@@ -69,6 +88,30 @@ public sealed class DevelopmentHotReloadTests
             _emitted = true;
             onChange(change);
         }
+    }
+
+    public class FaultingContentManagerProxy : DispatchProxy
+    {
+        public Exception Failure { get; set; } = new InvalidOperationException();
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) =>
+            targetMethod?.Name switch
+            {
+                nameof(IContentManager.ReloadAsync) => Task.FromException<bool>(Failure),
+                nameof(IContentManager.CommitReloads) => 0,
+                _ => throw new NotSupportedException(targetMethod?.Name)
+            };
+    }
+
+    private sealed class ManualTimeProvider : TimeProvider
+    {
+        private long _timestamp;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => Volatile.Read(ref _timestamp);
+
+        public void Advance(TimeSpan elapsed) =>
+            Interlocked.Add(ref _timestamp, elapsed.Ticks);
     }
 
     [Fact]
@@ -161,6 +204,40 @@ public sealed class DevelopmentHotReloadTests
         int count = 0;
         missing.DrainChanges(_ => count++);
         Assert.Equal(0, count);
+    }
+
+    [Fact]
+    public async Task FileSystemChangeSource_UsesInjectedTimeProviderForDebounce()
+    {
+        string tempRoot = Path.Combine(Environment.CurrentDirectory, "artifacts", "aibou-clock-reload-" + Guid.NewGuid().ToString("N"));
+        string texturesDir = Path.Combine(tempRoot, "textures");
+        Directory.CreateDirectory(texturesDir);
+
+        try
+        {
+            var clock = new ManualTimeProvider();
+            using var source = new FileSystemChangeSource(
+                tempRoot,
+                debounceWindow: TimeSpan.FromSeconds(1),
+                timeProvider: clock);
+            string path = Path.Combine(texturesDir, "clock.png");
+            await File.WriteAllBytesAsync(path, [1, 2, 3]);
+            await Task.Delay(150);
+
+            var changes = new List<AssetChange>();
+            source.DrainChanges(changes.Add);
+            Assert.Empty(changes);
+
+            clock.Advance(TimeSpan.FromSeconds(1));
+            source.DrainChanges(changes.Add);
+            Assert.Single(changes);
+            Assert.Equal("textures/clock.png", changes[0].Uri);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
     }
 
     [Fact]
@@ -274,12 +351,22 @@ public sealed class DevelopmentHotReloadTests
         int committed = content.CommitReloads();
         Assert.Equal(1, committed);
         Assert.Equal(2u, content.GetTextureVersion(handle));
-
         Assert.True(content.TryGetTexture(handle, out AibouTexture? reloaded));
         Assert.NotNull(reloaded);
         Assert.Equal((byte)0, reloaded!.RgbaPixels[0]);
         Assert.Equal((byte)0, reloaded.RgbaPixels[1]);
         Assert.Equal((byte)255, reloaded.RgbaPixels[2]);
+    }
+
+    [Fact]
+    public async Task RemoteChangeSource_DisposeAsyncAwaitsReceiveLoop()
+    {
+        var source = new RemoteChangeSource(new Uri("ws://127.0.0.1:1/aibou-reload/"));
+        source.Start();
+
+        await source.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Throws<ObjectDisposedException>(source.Start);
     }
 
     [Fact]
