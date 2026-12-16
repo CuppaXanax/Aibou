@@ -357,6 +357,8 @@ public sealed class ContentTests
         Assert.Equal(6, content.LoadRequestCount);
         Assert.True(Interlocked.Read(ref loadMeasurements) >= 6);
         Assert.True(activities >= 4);
+        Assert.Equal(2, content.LoadQueueWaitCount);
+        Assert.True(content.TotalLoadQueueWait > TimeSpan.Zero);
     }
 
     [Fact]
@@ -408,6 +410,90 @@ public sealed class ContentTests
         Assert.Equal(0, content.GpuResidentBytes);
         Assert.Equal(0, content.PendingUploadCount);
         Assert.Equal(1, content.RecoveredUploadCount);
+    }
+
+    [Fact]
+    public async Task ContentCacheBudgetPolicies_ObserveWarnEvictAndRejectAsConfigured()
+    {
+        var mesh = new AibouMesh { Vertices = [new(), new(), new()], Indices = [0, 1, 2] };
+        var defaultOptions = new ContentSystemOptions { CacheBudgetBytes = 1 };
+        Assert.Equal(ContentCacheBudgetPolicy.Observe, defaultOptions.CacheBudgetPolicy);
+        using (var observed = new ContentManager(defaultOptions, new Aibou.Core.Memory.MemoryBudgetTracker()))
+        {
+            observed.RegisterMesh(mesh);
+            Assert.True(observed.CpuResidentBytes > 1);
+            Assert.Equal(0, observed.CacheBudgetWarningCount);
+            Assert.Equal(0, observed.CacheBudgetRejectionCount);
+        }
+
+        using (var warned = new ContentManager(
+            new ContentSystemOptions { CacheBudgetBytes = 1, CacheBudgetPolicy = ContentCacheBudgetPolicy.Warn },
+            new Aibou.Core.Memory.MemoryBudgetTracker()))
+        {
+            warned.RegisterMesh(new AibouMesh { Vertices = [new(), new(), new()], Indices = [0, 1, 2] });
+            Assert.Equal(1, warned.CacheBudgetWarningCount);
+            Assert.True(warned.CpuResidentBytes > 1);
+        }
+
+        using (var evicted = new ContentManager(
+            new ContentSystemOptions { CacheBudgetBytes = 1, CacheBudgetPolicy = ContentCacheBudgetPolicy.Evict },
+            new Aibou.Core.Memory.MemoryBudgetTracker()))
+        {
+            var first = evicted.RegisterMesh(new AibouMesh { Vertices = [new(), new(), new()], Indices = [0, 1, 2] });
+            var second = evicted.RegisterMesh(new AibouMesh { Vertices = [new(), new(), new()], Indices = [0, 1, 2] });
+            Assert.False(evicted.TryGetMesh(first, out _));
+            Assert.True(evicted.TryGetMesh(second, out _));
+            Assert.True(evicted.EvictedAssetCount >= 1);
+        }
+
+        var rejectBudgets = new Aibou.Core.Memory.MemoryBudgetTracker();
+        using (var rejected = new ContentManager(
+            new ContentSystemOptions { CacheBudgetBytes = 1, CacheBudgetPolicy = ContentCacheBudgetPolicy.Reject },
+            rejectBudgets))
+        {
+            Assert.Throws<InvalidOperationException>(() =>
+                rejected.RegisterMesh(new AibouMesh { Vertices = [new(), new(), new()], Indices = [0, 1, 2] }));
+            Assert.Equal(0, rejected.CpuResidentBytes);
+            Assert.Equal(0, rejected.PendingUploadCount);
+            Assert.Equal(1, rejected.CacheBudgetRejectionCount);
+        }
+
+        var reservedBudgets = new Aibou.Core.Memory.MemoryBudgetTracker();
+        using (var accepted = new ContentManager(
+            new ContentSystemOptions { CacheBudgetBytes = 4096, CacheBudgetPolicy = ContentCacheBudgetPolicy.Reject },
+            reservedBudgets))
+        {
+            accepted.RegisterMesh(new AibouMesh { Vertices = [new(), new(), new()], Indices = [0, 1, 2] });
+            Assert.True(accepted.CpuResidentBytes > 0);
+        }
+        Assert.Equal(0, reservedBudgets.GetStats(Aibou.Core.Memory.MemoryDomain.AssetCache).CurrentBytes);
+
+        using var rejectedPackage = new ContentManager(
+            new ContentSystemOptions { CacheBudgetBytes = 1, CacheBudgetPolicy = ContentCacheBudgetPolicy.Reject },
+            new Aibou.Core.Memory.MemoryBudgetTracker());
+        rejectedPackage.RegisterProvider(new MemoryTestProvider());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => rejectedPackage.LoadModelAsync("mem://reject.glb"));
+        Assert.Equal(0, rejectedPackage.LoadedModelCount);
+        Assert.Equal(0, rejectedPackage.PendingUploadCount);
+        Assert.Equal(0, rejectedPackage.CpuResidentBytes);
+    }
+
+    [Fact]
+    public void ContentManager_EvictionRemovesStaleUploadTicketsBeforeReusingCapacity()
+    {
+        using var content = new ContentManager(
+            new ContentSystemOptions { UploadQueueCapacity = 1 },
+            new Aibou.Core.Memory.MemoryBudgetTracker());
+        var evicted = content.RegisterMesh(new AibouMesh { Vertices = [new(), new(), new()], Indices = [0, 1, 2] });
+        Assert.Equal(1, content.PendingUploadCount);
+        Assert.True(content.EvictUnused(1) >= 1);
+
+        var live = content.RegisterMesh(new AibouMesh { Vertices = [new(), new(), new()], Indices = [0, 1, 2] });
+        Assert.Equal(0, content.DroppedUploadCount);
+        Assert.Equal(1, content.PendingUploadCount);
+        Assert.True(content.TryDequeueUpload(out var ticket));
+        Assert.Equal(live.Id, ticket.AssetId);
+        Assert.NotEqual(evicted.Id, ticket.AssetId);
     }
 
     [Fact]

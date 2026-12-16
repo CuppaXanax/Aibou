@@ -13,6 +13,8 @@ public sealed class ContentSystemOptions
     public RetroTexturePolicy RetroTexturePolicy { get; set; } = RetroTexturePolicy.None;
     /// <summary>Gets or sets the cache budget bytes.</summary>
     public long CacheBudgetBytes { get; set; } = 256L * 1024 * 1024;
+    /// <summary>Gets or sets how the content cache responds when its budget is exceeded.</summary>
+    public ContentCacheBudgetPolicy CacheBudgetPolicy { get; set; } = ContentCacheBudgetPolicy.Observe;
     /// <summary>Maximum number of concurrent decode operations.</summary>
     public int MaxConcurrentLoads { get; set; } = 4;
     /// <summary>Maximum number of distinct load operations waiting for a decode slot.</summary>

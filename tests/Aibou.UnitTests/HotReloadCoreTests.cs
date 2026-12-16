@@ -79,6 +79,46 @@ public sealed class HotReloadCoreTests
     }
 
     [Fact]
+    public async Task ContentManager_RejectsReloadBatchWithoutPublishingAnyAssetKind()
+    {
+        byte[] textureV1 = CreateMinimalBmpRgba(2, 2, 255, 0, 0, 255);
+        byte[] textureV2 = CreateMinimalBmpRgba(8, 8, 0, 255, 0, 255);
+        const string materialV1 = """{"version":1,"template":"Aibou/Standard","scalars":{"Roughness":0.8}}""";
+        const string materialV2 = """{"version":1,"template":"Aibou/Standard","scalars":{"Roughness":0.2,"Metallic":0.7,"AlphaCutoff":0.5}}""";
+        var provider = new InMemoryProvider();
+        provider.Set("textures/one.bmp", textureV1);
+        provider.Set("materials/one.mat.json", Encoding.UTF8.GetBytes(materialV1));
+        var budgets = new MemoryBudgetTracker();
+        using var content = new ContentManager(
+            new ContentSystemOptions { CacheBudgetPolicy = ContentCacheBudgetPolicy.Reject },
+            budgets);
+        content.RegisterProvider(provider);
+
+        AssetHandle<AibouTexture> texture = await content.LoadTextureAsync("textures/one.bmp");
+        AssetHandle<AibouMaterial> material = await content.LoadMaterialAsync("materials/one.mat.json");
+        long residentBytes = content.CpuResidentBytes;
+        budgets.SetBudget(MemoryDomain.AssetCache, residentBytes);
+
+        using var cancelledReload = new CancellationTokenSource();
+        cancelledReload.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            content.ReloadFromBytesAsync("textures/one.bmp", textureV2, cancelledReload.Token));
+        Assert.True(await content.ReloadFromBytesAsync("textures/one.bmp", textureV2));
+        Assert.True(await content.ReloadFromBytesAsync("materials/one.mat.json", Encoding.UTF8.GetBytes(materialV2)));
+        Assert.Throws<InvalidOperationException>(() => content.CommitReloads());
+
+        Assert.Equal(1u, content.GetTextureVersion(texture));
+        Assert.Equal(1u, content.GetMaterialVersion(material));
+        Assert.Equal(residentBytes, content.CpuResidentBytes);
+        Assert.True(content.TryGetTexture(texture, out AibouTexture? currentTexture));
+        Assert.Equal((byte)255, currentTexture!.RgbaPixels[0]);
+        Assert.True(content.TryGetMaterial(material, out AibouMaterial? currentMaterial));
+        Assert.Equal(0.8f, currentMaterial!.Scalars["Roughness"]);
+        content.Dispose();
+        Assert.Equal(0, budgets.GetStats(MemoryDomain.AssetCache).CurrentBytes);
+    }
+
+    [Fact]
     public async Task GpuResourceUploader_DestroysOldTextureAndUploadsNew_OnVersionBump_AndZeroAllocatesWhenUnchanged()
     {
         byte[] texV1 = CreateMinimalBmpRgba(4, 4, 200, 10, 10, 255);

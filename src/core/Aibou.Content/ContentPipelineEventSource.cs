@@ -24,4 +24,16 @@ internal sealed class ContentPipelineEventSource : EventSource
     {
         if (IsEnabled()) WriteEvent(3, assetId, kind, version, bytes);
     }
+
+    [Event(4, Level = EventLevel.Warning)]
+    internal void CacheBudgetWarning(long currentBytes, long budgetBytes, long requestedBytes)
+    {
+        if (IsEnabled()) WriteEvent(4, currentBytes, budgetBytes, requestedBytes);
+    }
+
+    [Event(5, Level = EventLevel.Warning)]
+    internal void CacheBudgetRejected(long currentBytes, long budgetBytes, long requestedBytes)
+    {
+        if (IsEnabled()) WriteEvent(5, currentBytes, budgetBytes, requestedBytes);
+    }
 }

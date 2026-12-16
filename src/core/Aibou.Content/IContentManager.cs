@@ -101,6 +101,10 @@ public interface IContentManager
     long PendingUploadBytes { get; }
     /// <summary>Gets the number of distinct load operations waiting for a decode slot.</summary>
     int LoadQueueDepth { get; }
+    /// <summary>Gets cumulative time that load operations have waited for a decode slot.</summary>
+    TimeSpan TotalLoadQueueWait { get; }
+    /// <summary>Gets the number of load operations that completed or cancelled a queue wait.</summary>
+    long LoadQueueWaitCount { get; }
     /// <summary>Gets the number of distinct loads rejected because the queue was saturated.</summary>
     long LoadQueueSaturationCount { get; }
     /// <summary>Gets the tracked CPU asset-cache residency in bytes.</summary>
@@ -123,6 +127,10 @@ public interface IContentManager
     long EvictedAssetCount { get; }
     /// <summary>Gets the number of bytes reclaimed through eviction.</summary>
     long EvictedBytes { get; }
+    /// <summary>Gets the number of cache budget warning events.</summary>
+    long CacheBudgetWarningCount { get; }
+    /// <summary>Gets the number of insertions rejected by the configured cache budget policy.</summary>
+    long CacheBudgetRejectionCount { get; }
     /// <summary>Gets the loaded model count.</summary>
     int LoadedModelCount { get; }
     /// <summary>Performs the evict unused operation.</summary>

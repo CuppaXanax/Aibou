@@ -68,7 +68,13 @@ and the [refactor checklist](M1.REFACTOR.PLAN.MD).
 Each caller may cancel its own wait without cancelling work shared by other callers.
 Distinct reads/imports use a bounded, priority-aware queue (`MaxConcurrentLoads`,
 `MaxQueuedLoads`); queue saturation fails that load and can be retried after capacity
-is available. A returned handle is cache-owned but not pinned: call `Retain(handle)`
+is available. `TotalLoadQueueWait` and `LoadQueueWaitCount` expose cumulative queued
+time and its sample count; the queue-wait histogram reports the distribution.
+`CacheBudgetPolicy` defaults to `Observe`, preserving admission behavior while tracking
+cache residency. `Warn` emits a warning when the configured budget is exceeded,
+`Evict` first removes unpinned least-recently-used assets, and `Reject` refuses an
+insertion or reload batch that cannot fit without publishing part of it. A returned
+handle is cache-owned but not pinned: call `Retain(handle)`
 for each long-lived owner and pair every successful retain with one `Release(handle)`
 when that owner retires. Unretained content is eligible for LRU eviction; live model
 dependencies and explicit child-handle retains protect their referenced assets.

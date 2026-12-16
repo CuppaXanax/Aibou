@@ -24,9 +24,12 @@ public static class ContentDiagnostics
     internal static readonly Counter<long> QueueSaturation = Meter.CreateCounter<long>("aibou.content.load.queue.saturated", "{event}");
     internal static readonly UpDownCounter<long> QueueDepth = Meter.CreateUpDownCounter<long>("aibou.content.load.queue.depth", "{request}");
     internal static readonly Histogram<double> LoadDuration = Meter.CreateHistogram<double>("aibou.content.load.duration", "ms");
+    internal static readonly Histogram<double> LoadQueueWaitDuration = Meter.CreateHistogram<double>("aibou.content.load.queue.wait.duration", "ms");
     internal static readonly UpDownCounter<long> UploadQueueDepth = Meter.CreateUpDownCounter<long>("aibou.content.upload.queue.depth", "{ticket}");
     internal static readonly UpDownCounter<long> UploadQueueBytes = Meter.CreateUpDownCounter<long>("aibou.content.upload.queue.bytes", "By");
     internal static readonly UpDownCounter<long> GpuResidentBytes = Meter.CreateUpDownCounter<long>("aibou.content.gpu.resident.bytes", "By");
     internal static readonly Counter<long> UploadOverflow = Meter.CreateCounter<long>("aibou.content.upload.overflow", "{ticket}");
     internal static readonly Counter<long> UploadRecovered = Meter.CreateCounter<long>("aibou.content.upload.recovered", "{ticket}");
+    internal static readonly Counter<long> CacheBudgetWarnings = Meter.CreateCounter<long>("aibou.content.cache.budget.warnings", "{warning}");
+    internal static readonly Counter<long> CacheBudgetRejections = Meter.CreateCounter<long>("aibou.content.cache.budget.rejections", "{rejection}");
 }

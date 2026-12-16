@@ -27,6 +27,9 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         public (uint MeshId, AibouMesh Mesh)[]? ModelMeshUpdates { get; init; }
         public (uint MaterialId, AibouMaterial Material, MaterialFallbackParameters Fallback)[]? ModelMaterialUpdates { get; init; }
         public uint[]? ModelTextureIds { get; init; }
+        public (uint Id, AibouTexture Texture)[]? ModelNewTextures { get; init; }
+        public (uint Id, AibouMaterial Material, MaterialFallbackParameters Fallback)[]? ModelNewMaterials { get; init; }
+        public (uint Id, AibouMesh Mesh)[]? ModelNewMeshes { get; init; }
     }
 
     private readonly ContentSystemOptions _options;
@@ -76,6 +79,10 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
     private long _recoveredUploads;
     private long _evictedAssets;
     private long _evictedBytes;
+    private long _cacheBudgetWarnings;
+    private long _cacheBudgetRejections;
+    private long _loadQueueWaitTicks;
+    private long _loadQueueWaitCount;
     private int _disposed;
 
     /// <summary>Gets the name.</summary>
@@ -92,6 +99,10 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
     public long GpuResidentBytes => Interlocked.Read(ref _gpuResidentBytes);
     /// <summary>Gets the number of load operations waiting for a decode slot.</summary>
     public int LoadQueueDepth => _loadScheduler.QueueDepth;
+    /// <summary>Gets cumulative time that load operations have waited for a decode slot.</summary>
+    public TimeSpan TotalLoadQueueWait => TimeSpan.FromTicks(Interlocked.Read(ref _loadQueueWaitTicks));
+    /// <summary>Gets the number of load operations that completed or cancelled a queue wait.</summary>
+    public long LoadQueueWaitCount => Interlocked.Read(ref _loadQueueWaitCount);
     /// <summary>Gets the number of load requests rejected because the bounded queue was full.</summary>
     public long LoadQueueSaturationCount => _loadScheduler.SaturationCount;
     /// <summary>Gets the tracked CPU asset-cache residency in bytes.</summary>
@@ -114,6 +125,10 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
     public long EvictedAssetCount => Interlocked.Read(ref _evictedAssets);
     /// <summary>Gets the bytes reclaimed by eviction.</summary>
     public long EvictedBytes => Interlocked.Read(ref _evictedBytes);
+    /// <summary>Gets the number of cache budget warning events.</summary>
+    public long CacheBudgetWarningCount => Interlocked.Read(ref _cacheBudgetWarnings);
+    /// <summary>Gets the number of cache insertions rejected by the configured budget policy.</summary>
+    public long CacheBudgetRejectionCount => Interlocked.Read(ref _cacheBudgetRejections);
     /// <summary>Color quantization applied when textures are registered.</summary>
     public RetroTexturePolicy RetroTexturePolicy
     {
@@ -130,11 +145,12 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         if (options.MaxConcurrentLoads <= 0) throw new ArgumentOutOfRangeException(nameof(options), "MaxConcurrentLoads must be positive.");
         if (options.MaxQueuedLoads < 0) throw new ArgumentOutOfRangeException(nameof(options), "MaxQueuedLoads cannot be negative.");
         if (options.MaxAssetBytes <= 0) throw new ArgumentOutOfRangeException(nameof(options), "MaxAssetBytes must be positive.");
+        if (!Enum.IsDefined(options.CacheBudgetPolicy)) throw new ArgumentOutOfRangeException(nameof(options), "CacheBudgetPolicy is invalid.");
         if (options.LoadTimeout.TotalMilliseconds is < 1 or > 4294967294)
             throw new ArgumentOutOfRangeException(nameof(options), "LoadTimeout must fit a cancellation timer and be at least one millisecond.");
         if (options.UploadQueueCapacity <= 0 || (options.UploadQueueCapacity & (options.UploadQueueCapacity - 1)) != 0)
             throw new ArgumentException("UploadQueueCapacity must be a positive power of two.", nameof(options));
-        _loadScheduler = new ContentLoadScheduler(options.MaxConcurrentLoads, options.MaxQueuedLoads);
+        _loadScheduler = new ContentLoadScheduler(options.MaxConcurrentLoads, options.MaxQueuedLoads, RecordLoadQueueWait);
         _uploadQueue = new FixedRingQueue<GpuUploadTicket>(options.UploadQueueCapacity);
         _budgets.SetBudget(MemoryDomain.AssetCache, options.CacheBudgetBytes);
         _uriResolver.Register(new FileSystemContentProvider(options.ContentRoot));
@@ -203,11 +219,7 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
                     material.SetTexture(name, await LoadTextureRelativeAsync(normalizedUri, textureUri, linked.Token, priority).ConfigureAwait(false));
         }
         linked.Token.ThrowIfCancellationRequested();
-        var handle = RegisterMaterial(material);
-        if (_materials.TryGetValue(handle.Id, out var slot))
-            slot.Uri = normalizedUri;
-        _materialUriCache[normalizedUri] = handle;
-        return handle;
+        return RegisterMaterialForLoad(material, normalizedUri, linked.Token);
     }
 
     /// <summary>
@@ -242,13 +254,53 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
             IContentProvider provider = _uriResolver.ResolveProvider(normalizedUri);
             await using Stream stream = await AssetReader.OpenAsync(provider, normalizedUri, _options.MaxAssetBytes, token).ConfigureAwait(false);
             AibouTexture tex = ContentAssetDecoder.DecodeTexture(stream, Path.GetFileName(normalizedUri));
-            token.ThrowIfCancellationRequested();
-            var handle = RegisterTexture(tex);
-            if (_textures.TryGetValue(handle.Id, out var slot))
-                slot.Uri = normalizedUri;
-            _textureUriCache[normalizedUri] = handle;
-            return handle;
+            return RegisterTextureForLoad(tex, normalizedUri, token);
         }, linked.Token).ConfigureAwait(false);
+    }
+
+    private AssetHandle<AibouMaterial> RegisterMaterialForLoad(
+        AibouMaterial material,
+        string normalizedUri,
+        CancellationToken cancellationToken)
+    {
+        lock (_residency.Gate)
+        {
+            ThrowIfDisposed();
+            cancellationToken.ThrowIfCancellationRequested();
+            long bytes = ContentAssetEstimator.Estimate(material);
+            bool reserved = PrepareCacheAllocation(bytes);
+            uint id = _assetStore.NextId();
+            var handle = new AssetHandle<AibouMaterial>(id);
+            _materialFallbacks[id] = ComputeMaterialFallback(material);
+            _materials[id] = new AssetSlot<AibouMaterial>(material, uri: normalizedUri);
+            _residency.Touch(id, _currentFrame);
+            RecordMaterialDependencies(id, material);
+            _materialUriCache[normalizedUri] = handle;
+            CommitCacheAllocation(bytes, reserved);
+            return handle;
+        }
+    }
+
+    private AssetHandle<AibouTexture> RegisterTextureForLoad(
+        AibouTexture texture,
+        string normalizedUri,
+        CancellationToken cancellationToken)
+    {
+        lock (_residency.Gate)
+        {
+            ThrowIfDisposed();
+            cancellationToken.ThrowIfCancellationRequested();
+            ApplyRetroTexturePolicy(texture);
+            long bytes = texture.EstimatedBytes;
+            bool reserved = PrepareCacheAllocation(bytes);
+            uint id = _assetStore.NextId();
+            var handle = new AssetHandle<AibouTexture>(id);
+            _textures[id] = new AssetSlot<AibouTexture>(texture, uri: normalizedUri);
+            _residency.Touch(id, _currentFrame);
+            _textureUriCache[normalizedUri] = handle;
+            CommitCacheAllocation(bytes, reserved);
+            return handle;
+        }
     }
 
     private Task<AssetHandle<AibouTexture>> LoadTextureRelativeAsync(
@@ -330,6 +382,85 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         activity?.SetTag("cache.hit", true);
     }
 
+    private bool PrepareCacheAllocation(long bytes)
+    {
+        if (bytes <= 0) return false;
+        var stats = _budgets.GetStats(MemoryDomain.AssetCache);
+        bool overBudget = ExceedsBudget(stats.CurrentBytes, bytes, stats.BudgetBytes);
+        switch (_options.CacheBudgetPolicy)
+        {
+            case ContentCacheBudgetPolicy.Observe:
+                return false;
+            case ContentCacheBudgetPolicy.Warn:
+                if (overBudget) WarnCacheBudget(stats.CurrentBytes, stats.BudgetBytes, bytes);
+                return false;
+            case ContentCacheBudgetPolicy.Evict:
+                if (overBudget && stats.BudgetBytes > 0)
+                {
+                    EvictUnusedLocked(RequiredBytes(stats.CurrentBytes, bytes, stats.BudgetBytes));
+                    var afterEviction = _budgets.GetStats(MemoryDomain.AssetCache);
+                    if (ExceedsBudget(afterEviction.CurrentBytes, bytes, afterEviction.BudgetBytes))
+                        WarnCacheBudget(afterEviction.CurrentBytes, afterEviction.BudgetBytes, bytes);
+                }
+                return false;
+            case ContentCacheBudgetPolicy.Reject:
+                if (_budgets.TryReserve(MemoryDomain.AssetCache, bytes, allowOverBudget: false))
+                    return true;
+                Interlocked.Increment(ref _cacheBudgetRejections);
+                ContentDiagnostics.CacheBudgetRejections.Add(1);
+                ContentPipelineEventSource.Log.CacheBudgetRejected(stats.CurrentBytes, stats.BudgetBytes, bytes);
+                throw new InvalidOperationException(
+                    $"Asset cache budget exceeded: current {stats.CurrentBytes} bytes, budget {stats.BudgetBytes} bytes, requested {bytes} bytes.");
+            default:
+                throw new InvalidOperationException("CacheBudgetPolicy is invalid.");
+        }
+    }
+
+    private bool PrepareCacheDelta(long delta)
+    {
+        if (delta <= 0) return false;
+        return PrepareCacheAllocation(delta);
+    }
+
+    private void CommitCacheAllocation(long bytes, bool reserved)
+    {
+        if (bytes > 0 && !reserved)
+            _budgets.RecordAllocation(MemoryDomain.AssetCache, bytes);
+    }
+
+    private void CommitCacheDelta(long delta, bool reserved)
+    {
+        if (delta < 0)
+            _budgets.RecordRelease(MemoryDomain.AssetCache, -delta);
+        else if (delta > 0 && !reserved)
+            _budgets.RecordAllocation(MemoryDomain.AssetCache, delta);
+    }
+
+    private static bool ExceedsBudget(long current, long requested, long budget) =>
+        budget > 0 && (current > budget || requested > budget - current);
+
+    private static long RequiredBytes(long current, long requested, long budget)
+    {
+        long alreadyOver = Math.Max(0, current - budget);
+        long available = Math.Max(0, budget - current);
+        long requestedOver = Math.Max(0, requested - available);
+        return alreadyOver > long.MaxValue - requestedOver ? long.MaxValue : alreadyOver + requestedOver;
+    }
+
+    private void WarnCacheBudget(long current, long budget, long requested)
+    {
+        Interlocked.Increment(ref _cacheBudgetWarnings);
+        ContentDiagnostics.CacheBudgetWarnings.Add(1);
+        ContentPipelineEventSource.Log.CacheBudgetWarning(current, budget, requested);
+    }
+
+    private void RecordLoadQueueWait(TimeSpan elapsed)
+    {
+        Interlocked.Add(ref _loadQueueWaitTicks, elapsed.Ticks);
+        Interlocked.Increment(ref _loadQueueWaitCount);
+        ContentDiagnostics.LoadQueueWaitDuration.Record(elapsed.TotalMilliseconds);
+    }
+
     private static string NormalizeUri(string uri) => ContentUriResolver.Normalize(uri);
     private static string ResolveRelativeUri(string baseUri, string relativeUri) => ContentUriResolver.ResolveRelative(baseUri, relativeUri);
 
@@ -389,7 +520,10 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
 
         var texHandles = new AssetHandle<AibouTexture>[pkg.Textures.Count];
         for (int i = 0; i < pkg.Textures.Count; i++)
-            texHandles[i] = RegisterTexture(pkg.Textures[i]);
+        {
+            ApplyRetroTexturePolicy(pkg.Textures[i]);
+            texHandles[i] = new AssetHandle<AibouTexture>(_assetStore.NextId());
+        }
 
         var matHandles = new AssetHandle<AibouMaterial>[pkg.Materials.Count];
         for (int i = 0; i < pkg.Materials.Count; i++)
@@ -400,14 +534,14 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
                     if ((uint)index < (uint)texHandles.Length)
                         pkg.Materials[i].SetTexture(name, texHandles[index]);
             }
-            matHandles[i] = RegisterMaterial(pkg.Materials[i]);
+            matHandles[i] = new AssetHandle<AibouMaterial>(_assetStore.NextId());
         }
 
         var meshHandles = new AssetHandle<AibouMesh>[pkg.Meshes.Count];
         var primitives = new ModelPrimitiveBinding[pkg.Meshes.Count];
         for (int i = 0; i < pkg.Meshes.Count; i++)
         {
-            meshHandles[i] = RegisterMesh(pkg.Meshes[i]);
+            meshHandles[i] = new AssetHandle<AibouMesh>(_assetStore.NextId());
 
             int matIdx = i < pkg.MeshMaterialIndices.Count ? pkg.MeshMaterialIndices[i] : 0;
             if (matIdx < 0 || matIdx >= matHandles.Length) matIdx = 0;
@@ -417,13 +551,13 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         AssetHandle<AibouSkeleton> skelHandle = AssetHandle<AibouSkeleton>.Invalid;
         if (pkg.Skeleton is not null)
         {
-            skelHandle = RegisterSkeleton(pkg.Skeleton);
+            skelHandle = new AssetHandle<AibouSkeleton>(_assetStore.NextId());
         }
 
         var animHandles = new AssetHandle<AibouAnimationClip>[pkg.Animations.Count];
         for (int i = 0; i < pkg.Animations.Count; i++)
         {
-            animHandles[i] = RegisterAnimationClip(pkg.Animations[i]);
+            animHandles[i] = new AssetHandle<AibouAnimationClip>(_assetStore.NextId());
         }
 
         uint modelId = _assetStore.NextId();
@@ -442,14 +576,53 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         };
 
         AssetHandle<AibouModel> handle = new(modelId);
+        long bytes = pkg.Textures.Sum(asset => asset.EstimatedBytes) +
+            pkg.Materials.Sum(ContentAssetEstimator.Estimate) +
+            pkg.Meshes.Sum(asset => asset.EstimatedCpuBytes) +
+            (pkg.Skeleton is null ? 0 : ContentAssetEstimator.Estimate(pkg.Skeleton)) +
+            pkg.Animations.Sum(ContentAssetEstimator.Estimate) +
+            ContentAssetEstimator.Estimate(model);
         lock (_residency.Gate)
         {
             ThrowIfDisposed();
+            linked.Token.ThrowIfCancellationRequested();
+            bool reserved = PrepareCacheAllocation(bytes);
+            for (int i = 0; i < pkg.Textures.Count; i++)
+            {
+                uint id = texHandles[i].Id;
+                _textures[id] = new AssetSlot<AibouTexture>(pkg.Textures[i]);
+                _residency.Touch(id, _currentFrame);
+            }
+            for (int i = 0; i < pkg.Materials.Count; i++)
+            {
+                uint id = matHandles[i].Id;
+                _materialFallbacks[id] = ComputeMaterialFallback(pkg.Materials[i]);
+                _materials[id] = new AssetSlot<AibouMaterial>(pkg.Materials[i]);
+                _residency.Touch(id, _currentFrame);
+                RecordMaterialDependencies(id, pkg.Materials[i]);
+            }
+            for (int i = 0; i < pkg.Meshes.Count; i++)
+            {
+                uint id = meshHandles[i].Id;
+                _meshes[id] = new AssetSlot<AibouMesh>(pkg.Meshes[i]);
+                _residency.Touch(id, _currentFrame);
+                QueueUpload(new GpuUploadTicket(id, AssetKind.Mesh, 1u));
+            }
+            if (pkg.Skeleton is not null)
+            {
+                _skeletons[skelHandle.Id] = new AssetSlot<AibouSkeleton>(pkg.Skeleton);
+                _residency.Touch(skelHandle.Id, _currentFrame);
+            }
+            for (int i = 0; i < pkg.Animations.Count; i++)
+            {
+                _clips[animHandles[i].Id] = new AssetSlot<AibouAnimationClip>(pkg.Animations[i]);
+                _residency.Touch(animHandles[i].Id, _currentFrame);
+            }
             _models[modelId] = new AssetSlot<AibouModel>(model, uri: normalizedUri);
             _residency.Touch(modelId, _currentFrame);
-            _budgets.RecordAllocation(MemoryDomain.AssetCache, ContentAssetEstimator.Estimate(model));
             _uriCache[normalizedUri] = handle;
             RecordModelDependencies(modelId, meshHandles, matHandles, texHandles);
+            CommitCacheAllocation(bytes, reserved);
         }
 
         return handle;
@@ -506,7 +679,7 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
                 Sequence = sequence,
                 Uri = normalizedUri,
                 Texture = tex
-            });
+            }, cancellationToken);
             return true;
         }
 
@@ -533,7 +706,7 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
                 Uri = normalizedUri,
                 Material = material,
                 MaterialFallback = ComputeMaterialFallback(material)
-            });
+            }, cancellationToken);
             return true;
         }
 
@@ -546,18 +719,24 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
 
             using MemoryStream ms = ContentAssetDecoder.CreateReadOnlyMemoryStream(data);
             AibouModelPackage pkg = await ContentAssetDecoder.ImportModelAsync(importer, normalizedUri, ms, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
             AibouModel existingModel = existingModelSlot.Asset;
 
             var texHandles = new AssetHandle<AibouTexture>[pkg.Textures.Count];
             var texIds = new uint[pkg.Textures.Count];
+            var newTextures = new (uint Id, AibouTexture Texture)[pkg.Textures.Count];
             for (int i = 0; i < pkg.Textures.Count; i++)
             {
-                texHandles[i] = RegisterTexture(pkg.Textures[i]);
+                ApplyRetroTexturePolicy(pkg.Textures[i]);
+                uint id = _assetStore.NextId();
+                texHandles[i] = new AssetHandle<AibouTexture>(id);
                 texIds[i] = texHandles[i].Id;
+                newTextures[i] = (id, pkg.Textures[i]);
             }
 
             var matHandles = new AssetHandle<AibouMaterial>[pkg.Materials.Count];
             var matUpdates = new List<(uint MaterialId, AibouMaterial Material, MaterialFallbackParameters Fallback)>();
+            var newMaterials = new List<(uint Id, AibouMaterial Material, MaterialFallbackParameters Fallback)>();
             for (int i = 0; i < pkg.Materials.Count; i++)
             {
                 if (i < pkg.MaterialTextureIndices.Count)
@@ -574,12 +753,15 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
                 }
                 else
                 {
-                    matHandles[i] = RegisterMaterial(pkg.Materials[i]);
+                    uint id = _assetStore.NextId();
+                    matHandles[i] = new AssetHandle<AibouMaterial>(id);
+                    newMaterials.Add((id, pkg.Materials[i], ComputeMaterialFallback(pkg.Materials[i])));
                 }
             }
 
             var meshHandles = new AssetHandle<AibouMesh>[pkg.Meshes.Count];
             var meshUpdates = new List<(uint MeshId, AibouMesh Mesh)>();
+            var newMeshes = new List<(uint Id, AibouMesh Mesh)>();
             var primitives = new ModelPrimitiveBinding[pkg.Meshes.Count];
             for (int i = 0; i < pkg.Meshes.Count; i++)
             {
@@ -590,7 +772,9 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
                 }
                 else
                 {
-                    meshHandles[i] = RegisterMesh(pkg.Meshes[i]);
+                    uint id = _assetStore.NextId();
+                    meshHandles[i] = new AssetHandle<AibouMesh>(id);
+                    newMeshes.Add((id, pkg.Meshes[i]));
                 }
 
                 int matIdx = i < pkg.MeshMaterialIndices.Count ? pkg.MeshMaterialIndices[i] : 0;
@@ -621,35 +805,144 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
                 Model = newModel,
                 ModelMeshUpdates = meshUpdates.Count > 0 ? meshUpdates.ToArray() : null,
                 ModelMaterialUpdates = matUpdates.Count > 0 ? matUpdates.ToArray() : null,
-                ModelTextureIds = texIds
-            });
+                ModelTextureIds = texIds,
+                ModelNewTextures = newTextures,
+                ModelNewMaterials = newMaterials.Count > 0 ? newMaterials.ToArray() : null,
+                ModelNewMeshes = newMeshes.Count > 0 ? newMeshes.ToArray() : null
+            }, cancellationToken);
             return true;
         }
 
         return false;
     }
 
-    private void QueueReload(PendingReload reload)
+    private void QueueReload(PendingReload reload, CancellationToken cancellationToken)
     {
         lock (_residency.Gate)
         {
             ThrowIfDisposed();
+            cancellationToken.ThrowIfCancellationRequested();
             _pendingReloads.Enqueue(reload);
+        }
+    }
+
+    private bool TryGetReloadBudgetDelta(PendingReload pending, out long delta)
+    {
+        delta = 0;
+        switch (pending.Kind)
+        {
+            case AssetKind.Texture:
+                if (pending.Texture is null || !_textures.TryGetValue(pending.AssetId, out var texture) ||
+                    pending.Sequence <= texture.LastReloadSequence)
+                    return false;
+                delta = pending.Texture.EstimatedBytes - texture.Asset.EstimatedBytes;
+                return true;
+            case AssetKind.Material:
+                if (pending.Material is null || !_materials.TryGetValue(pending.AssetId, out var material) ||
+                    pending.Sequence <= material.LastReloadSequence)
+                    return false;
+                delta = ContentAssetEstimator.Estimate(pending.Material) - ContentAssetEstimator.Estimate(material.Asset);
+                return true;
+            case AssetKind.Mesh:
+                if (pending.Mesh is null || !_meshes.TryGetValue(pending.AssetId, out var mesh) ||
+                    pending.Sequence <= mesh.LastReloadSequence)
+                    return false;
+                delta = pending.Mesh.EstimatedCpuBytes - mesh.Asset.EstimatedCpuBytes;
+                return true;
+            case AssetKind.Model:
+                if (pending.Model is null || !_models.TryGetValue(pending.AssetId, out var model) ||
+                    pending.Sequence <= model.LastReloadSequence)
+                    return false;
+                delta = ContentAssetEstimator.Estimate(pending.Model) - ContentAssetEstimator.Estimate(model.Asset);
+                if (pending.ModelNewTextures is not null)
+                    foreach (var (_, asset) in pending.ModelNewTextures)
+                        delta += asset.EstimatedBytes;
+                if (pending.ModelNewMaterials is not null)
+                    foreach (var (_, asset, _) in pending.ModelNewMaterials)
+                        delta += ContentAssetEstimator.Estimate(asset);
+                if (pending.ModelNewMeshes is not null)
+                    foreach (var (_, asset) in pending.ModelNewMeshes)
+                        delta += asset.EstimatedCpuBytes;
+                if (pending.ModelMeshUpdates is not null)
+                    foreach (var (id, asset) in pending.ModelMeshUpdates)
+                        if (_meshes.TryGetValue(id, out var slot) && pending.Sequence > slot.LastReloadSequence)
+                            delta += asset.EstimatedCpuBytes - slot.Asset.EstimatedCpuBytes;
+                if (pending.ModelMaterialUpdates is not null)
+                    foreach (var (id, asset, _) in pending.ModelMaterialUpdates)
+                        if (_materials.TryGetValue(id, out var slot) && pending.Sequence > slot.LastReloadSequence)
+                            delta += ContentAssetEstimator.Estimate(asset) - ContentAssetEstimator.Estimate(slot.Asset);
+                return true;
+            default:
+                return false;
         }
     }
 
     /// <inheritdoc />
     public int CommitReloads(Action<AssetChange>? onChange = null)
     {
+        List<AssetChange>? changes = onChange is null ? null : [];
+        int committed;
+        lock (_residency.Gate)
+            committed = CommitReloadsLocked(changes is null ? null : changes.Add);
+        if (changes is not null)
+            foreach (AssetChange change in changes)
+                onChange!(change);
+        return committed;
+    }
+
+    private int CommitReloadsLocked(Action<AssetChange>? onChange)
+    {
         if (_pendingReloads.IsEmpty)
             return 0;
+
+        var queued = new List<PendingReload>();
+        while (_pendingReloads.TryDequeue(out var pending))
+            queued.Add(pending);
+        var latest = new Dictionary<(AssetKind Kind, uint Id), PendingReload>();
+        foreach (PendingReload pending in queued)
+        {
+            var key = (pending.Kind, pending.AssetId);
+            if (!latest.TryGetValue(key, out var current) || pending.Sequence > current.Sequence)
+                latest[key] = pending;
+        }
+
+        var batch = latest.Values
+            .Select(pending => (Pending: pending, IsValid: TryGetReloadBudgetDelta(pending, out long delta), Delta: delta))
+            .Where(item => item.IsValid)
+            .OrderBy(item => item.Pending.Sequence)
+            .ToArray();
+        if (batch.Length == 0)
+            return 0;
+
+        long totalDelta = batch.Sum(item => item.Delta);
+        uint[] pinnedIds = batch.Select(item => item.Pending.AssetId).Distinct().ToArray();
+        foreach (uint id in pinnedIds)
+            _residency.Retain(id);
+        bool budgetReserved;
+        try
+        {
+            budgetReserved = PrepareCacheDelta(totalDelta);
+        }
+        catch
+        {
+            foreach (PendingReload pending in queued)
+                _pendingReloads.Enqueue(pending);
+            throw;
+        }
+        finally
+        {
+            foreach (uint id in pinnedIds)
+                _residency.Release(id);
+        }
 
         int committed = 0;
         HashSet<uint>? notifiedMaterials = null;
         HashSet<uint>? notifiedModels = null;
 
-        while (_pendingReloads.TryDequeue(out var pending))
+        foreach (var item in batch)
         {
+            PendingReload pending = item.Pending;
+
             switch (pending.Kind)
             {
                 case AssetKind.Texture:
@@ -658,13 +951,10 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
                         if (pending.Sequence <= texSlot.LastReloadSequence)
                             continue;
 
-                        AibouTexture oldTex = texSlot.Asset;
                         texSlot.LastReloadSequence = pending.Sequence;
                         texSlot.Asset = pending.Texture;
                         uint newVersion = ++texSlot.Version;
 
-                        _budgets.RecordRelease(MemoryDomain.AssetCache, oldTex.EstimatedBytes);
-                        _budgets.RecordAllocation(MemoryDomain.AssetCache, pending.Texture.EstimatedBytes);
                         committed++;
 
                         if (onChange is not null)
@@ -681,14 +971,11 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
                         if (pending.Sequence <= matSlot.LastReloadSequence)
                             continue;
 
-                        AibouMaterial oldMaterial = matSlot.Asset;
                         matSlot.LastReloadSequence = pending.Sequence;
                         matSlot.Asset = pending.Material;
                         _materialFallbacks[pending.AssetId] = pending.MaterialFallback;
                         uint newVersion = ++matSlot.Version;
 
-                        _budgets.RecordRelease(MemoryDomain.AssetCache, ContentAssetEstimator.Estimate(oldMaterial));
-                        _budgets.RecordAllocation(MemoryDomain.AssetCache, ContentAssetEstimator.Estimate(pending.Material));
                         RecordMaterialDependencies(pending.AssetId, pending.Material);
 
                         committed++;
@@ -707,13 +994,10 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
                         if (pending.Sequence <= meshSlot.LastReloadSequence)
                             continue;
 
-                        AibouMesh oldMesh = meshSlot.Asset;
                         meshSlot.LastReloadSequence = pending.Sequence;
                         meshSlot.Asset = pending.Mesh;
                         uint newVersion = ++meshSlot.Version;
 
-                        _budgets.RecordRelease(MemoryDomain.AssetCache, oldMesh.EstimatedCpuBytes);
-                        _budgets.RecordAllocation(MemoryDomain.AssetCache, pending.Mesh.EstimatedCpuBytes);
                         QueueUpload(new GpuUploadTicket(pending.AssetId, AssetKind.Mesh, newVersion));
                         committed++;
 
@@ -733,18 +1017,45 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
 
                         modelSlot.LastReloadSequence = pending.Sequence;
 
+                        if (pending.ModelNewTextures is not null)
+                        {
+                            foreach (var (id, texture) in pending.ModelNewTextures)
+                            {
+                                _textures[id] = new AssetSlot<AibouTexture>(texture);
+                                _residency.Touch(id, _currentFrame);
+                            }
+                        }
+                        if (pending.ModelNewMaterials is not null)
+                        {
+                            foreach (var (id, material, fallback) in pending.ModelNewMaterials)
+                            {
+                                _materialFallbacks[id] = fallback;
+                                _materials[id] = new AssetSlot<AibouMaterial>(material);
+                                _residency.Touch(id, _currentFrame);
+                                RecordMaterialDependencies(id, material);
+                            }
+                        }
+                        if (pending.ModelNewMeshes is not null)
+                        {
+                            foreach (var (id, mesh) in pending.ModelNewMeshes)
+                            {
+                                _meshes[id] = new AssetSlot<AibouMesh>(mesh);
+                                _residency.Touch(id, _currentFrame);
+                                QueueUpload(new GpuUploadTicket(id, AssetKind.Mesh, 1u));
+                            }
+                        }
+
                         if (pending.ModelMeshUpdates is not null)
                         {
                             for (int i = 0; i < pending.ModelMeshUpdates.Length; i++)
                             {
                                 var (meshId, newMesh) = pending.ModelMeshUpdates[i];
-                                if (_meshes.TryGetValue(meshId, out var subMeshSlot))
+                                if (_meshes.TryGetValue(meshId, out var subMeshSlot) &&
+                                    pending.Sequence > subMeshSlot.LastReloadSequence)
                                 {
-                                    AibouMesh oldSubMesh = subMeshSlot.Asset;
+                                    subMeshSlot.LastReloadSequence = pending.Sequence;
                                     subMeshSlot.Asset = newMesh;
                                     uint meshVer = ++subMeshSlot.Version;
-                                    _budgets.RecordRelease(MemoryDomain.AssetCache, oldSubMesh.EstimatedCpuBytes);
-                                    _budgets.RecordAllocation(MemoryDomain.AssetCache, newMesh.EstimatedCpuBytes);
                                     QueueUpload(new GpuUploadTicket(meshId, AssetKind.Mesh, meshVer));
                                     onChange?.Invoke(new AssetChange(AssetKind.Mesh, meshId, meshVer, subMeshSlot.Uri));
                                 }
@@ -756,25 +1067,21 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
                             for (int i = 0; i < pending.ModelMaterialUpdates.Length; i++)
                             {
                                 var (matId, newMat, fallback) = pending.ModelMaterialUpdates[i];
-                                if (_materials.TryGetValue(matId, out var subMatSlot))
+                                if (_materials.TryGetValue(matId, out var subMatSlot) &&
+                                    pending.Sequence > subMatSlot.LastReloadSequence)
                                 {
-                                    AibouMaterial oldMaterial = subMatSlot.Asset;
+                                    subMatSlot.LastReloadSequence = pending.Sequence;
                                     subMatSlot.Asset = newMat;
                                     _materialFallbacks[matId] = fallback;
                                     uint matVer = ++subMatSlot.Version;
-                                    _budgets.RecordRelease(MemoryDomain.AssetCache, ContentAssetEstimator.Estimate(oldMaterial));
-                                    _budgets.RecordAllocation(MemoryDomain.AssetCache, ContentAssetEstimator.Estimate(newMat));
                                     RecordMaterialDependencies(matId, newMat);
                                     onChange?.Invoke(new AssetChange(AssetKind.Material, matId, matVer, subMatSlot.Uri));
                                 }
                             }
                         }
 
-                        AibouModel oldModel = modelSlot.Asset;
                         modelSlot.Asset = pending.Model;
                         uint newModelVersion = ++modelSlot.Version;
-                        _budgets.RecordRelease(MemoryDomain.AssetCache, ContentAssetEstimator.Estimate(oldModel));
-                        _budgets.RecordAllocation(MemoryDomain.AssetCache, ContentAssetEstimator.Estimate(pending.Model));
 
                         RecordModelDependencies(pending.AssetId, pending.Model.Meshes, pending.Model.Materials, pending.ModelTextureIds ?? []);
 
@@ -785,6 +1092,10 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
             }
         }
 
+        if (committed > 0)
+            CommitCacheDelta(totalDelta, budgetReserved);
+        else if (budgetReserved)
+            _budgets.RecordRelease(MemoryDomain.AssetCache, totalDelta);
         return committed;
     }
 
@@ -794,10 +1105,12 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         lock (_residency.Gate)
         {
             ThrowIfDisposed();
+            long bytes = mesh.EstimatedCpuBytes;
+            bool reserved = PrepareCacheAllocation(bytes);
             uint id = _assetStore.NextId();
             _meshes[id] = new AssetSlot<AibouMesh>(mesh);
             _residency.Touch(id, _currentFrame);
-            _budgets.RecordAllocation(MemoryDomain.AssetCache, mesh.EstimatedCpuBytes);
+            CommitCacheAllocation(bytes, reserved);
             QueueUpload(new GpuUploadTicket(id, AssetKind.Mesh, 1u));
             return new AssetHandle<AibouMesh>(id);
         }
@@ -809,11 +1122,13 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         lock (_residency.Gate)
         {
             ThrowIfDisposed();
+            long bytes = ContentAssetEstimator.Estimate(material);
+            bool reserved = PrepareCacheAllocation(bytes);
             uint id = _assetStore.NextId();
             _materialFallbacks[id] = ComputeMaterialFallback(material);
             _materials[id] = new AssetSlot<AibouMaterial>(material);
             _residency.Touch(id, _currentFrame);
-            _budgets.RecordAllocation(MemoryDomain.AssetCache, ContentAssetEstimator.Estimate(material));
+            CommitCacheAllocation(bytes, reserved);
             RecordMaterialDependencies(id, material);
             return new AssetHandle<AibouMaterial>(id);
         }
@@ -826,10 +1141,12 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         {
             ThrowIfDisposed();
             ApplyRetroTexturePolicy(texture);
+            long bytes = texture.EstimatedBytes;
+            bool reserved = PrepareCacheAllocation(bytes);
             uint id = _assetStore.NextId();
             _textures[id] = new AssetSlot<AibouTexture>(texture);
             _residency.Touch(id, _currentFrame);
-            _budgets.RecordAllocation(MemoryDomain.AssetCache, texture.EstimatedBytes);
+            CommitCacheAllocation(bytes, reserved);
             return new AssetHandle<AibouTexture>(id);
         }
     }
@@ -843,10 +1160,12 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         {
             ThrowIfDisposed();
             ArgumentNullException.ThrowIfNull(skeleton);
+            long bytes = ContentAssetEstimator.Estimate(skeleton);
+            bool reserved = PrepareCacheAllocation(bytes);
             uint id = _assetStore.NextId();
             _skeletons[id] = new AssetSlot<AibouSkeleton>(skeleton);
             _residency.Touch(id, _currentFrame);
-            _budgets.RecordAllocation(MemoryDomain.AssetCache, ContentAssetEstimator.Estimate(skeleton));
+            CommitCacheAllocation(bytes, reserved);
             return new AssetHandle<AibouSkeleton>(id);
         }
     }
@@ -860,29 +1179,43 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         {
             ThrowIfDisposed();
             ArgumentNullException.ThrowIfNull(clip);
+            long bytes = ContentAssetEstimator.Estimate(clip);
+            bool reserved = PrepareCacheAllocation(bytes);
             uint id = _assetStore.NextId();
             _clips[id] = new AssetSlot<AibouAnimationClip>(clip);
             _residency.Touch(id, _currentFrame);
-            _budgets.RecordAllocation(MemoryDomain.AssetCache, ContentAssetEstimator.Estimate(clip));
+            CommitCacheAllocation(bytes, reserved);
             return new AssetHandle<AibouAnimationClip>(id);
         }
     }
 
     /// <inheritdoc />
-    public uint GetMeshVersion(AssetHandle<AibouMesh> handle) =>
-        handle.IsValid && _meshes.TryGetValue(handle.Id, out var slot) && slot.Generation == handle.Generation ? slot.Version : 0u;
+    public uint GetMeshVersion(AssetHandle<AibouMesh> handle)
+    {
+        lock (_residency.Gate)
+            return handle.IsValid && _meshes.TryGetValue(handle.Id, out var slot) && slot.Generation == handle.Generation ? slot.Version : 0u;
+    }
 
     /// <inheritdoc />
-    public uint GetTextureVersion(AssetHandle<AibouTexture> handle) =>
-        handle.IsValid && _textures.TryGetValue(handle.Id, out var slot) && slot.Generation == handle.Generation ? slot.Version : 0u;
+    public uint GetTextureVersion(AssetHandle<AibouTexture> handle)
+    {
+        lock (_residency.Gate)
+            return handle.IsValid && _textures.TryGetValue(handle.Id, out var slot) && slot.Generation == handle.Generation ? slot.Version : 0u;
+    }
 
     /// <inheritdoc />
-    public uint GetMaterialVersion(AssetHandle<AibouMaterial> handle) =>
-        handle.IsValid && _materials.TryGetValue(handle.Id, out var slot) && slot.Generation == handle.Generation ? slot.Version : 0u;
+    public uint GetMaterialVersion(AssetHandle<AibouMaterial> handle)
+    {
+        lock (_residency.Gate)
+            return handle.IsValid && _materials.TryGetValue(handle.Id, out var slot) && slot.Generation == handle.Generation ? slot.Version : 0u;
+    }
 
     /// <inheritdoc />
-    public uint GetModelVersion(AssetHandle<AibouModel> handle) =>
-        handle.IsValid && _models.TryGetValue(handle.Id, out var slot) && slot.Generation == handle.Generation ? slot.Version : 0u;
+    public uint GetModelVersion(AssetHandle<AibouModel> handle)
+    {
+        lock (_residency.Gate)
+            return handle.IsValid && _models.TryGetValue(handle.Id, out var slot) && slot.Generation == handle.Generation ? slot.Version : 0u;
+    }
 
     /// <inheritdoc />
     public bool Retain<T>(AssetHandle<T> handle)
@@ -927,93 +1260,114 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
     /// <summary>Attempts to get model.</summary>
     public bool TryGetModel(AssetHandle<AibouModel> handle, out AibouModel? model)
     {
-        if (handle.IsValid && _models.TryGetValue(handle.Id, out var slot) && slot.Generation == handle.Generation)
+        lock (_residency.Gate)
         {
-            _residency.Touch(handle.Id, _currentFrame);
-            model = slot.Asset;
-            return true;
+            if (handle.IsValid && _models.TryGetValue(handle.Id, out var slot) && slot.Generation == handle.Generation)
+            {
+                _residency.Touch(handle.Id, _currentFrame);
+                model = slot.Asset;
+                return true;
+            }
+            model = null;
+            return false;
         }
-        model = null;
-        return false;
     }
 
     /// <summary>Attempts to get mesh.</summary>
     public bool TryGetMesh(AssetHandle<AibouMesh> handle, out AibouMesh? mesh)
     {
-        if (handle.IsValid && _meshes.TryGetValue(handle.Id, out var slot) && slot.Generation == handle.Generation)
+        lock (_residency.Gate)
         {
-            _residency.Touch(handle.Id, _currentFrame);
-            mesh = slot.Asset;
-            return true;
+            if (handle.IsValid && _meshes.TryGetValue(handle.Id, out var slot) && slot.Generation == handle.Generation)
+            {
+                _residency.Touch(handle.Id, _currentFrame);
+                mesh = slot.Asset;
+                return true;
+            }
+            mesh = null;
+            return false;
         }
-        mesh = null;
-        return false;
     }
 
     /// <summary>Attempts to get material.</summary>
     public bool TryGetMaterial(AssetHandle<AibouMaterial> handle, out AibouMaterial? material)
     {
-        if (handle.IsValid && _materials.TryGetValue(handle.Id, out var slot) && slot.Generation == handle.Generation)
+        lock (_residency.Gate)
         {
-            _residency.Touch(handle.Id, _currentFrame);
-            material = slot.Asset;
-            return true;
+            if (handle.IsValid && _materials.TryGetValue(handle.Id, out var slot) && slot.Generation == handle.Generation)
+            {
+                _residency.Touch(handle.Id, _currentFrame);
+                material = slot.Asset;
+                return true;
+            }
+            material = null;
+            return false;
         }
-        material = null;
-        return false;
     }
 
     /// <inheritdoc />
     public bool TryGetMaterialFallback(AssetHandle<AibouMaterial> handle, out MaterialFallbackParameters parameters)
     {
-        if (handle.IsValid &&
-            _materials.TryGetValue(handle.Id, out var slot) &&
-            slot.Generation == handle.Generation &&
-            _materialFallbacks.TryGetValue(handle.Id, out parameters))
+        lock (_residency.Gate)
         {
-            return true;
+            if (handle.IsValid &&
+                _materials.TryGetValue(handle.Id, out var slot) &&
+                slot.Generation == handle.Generation &&
+                _materialFallbacks.TryGetValue(handle.Id, out parameters))
+            {
+                return true;
+            }
+            parameters = default;
+            return false;
         }
-        parameters = default;
-        return false;
     }
 
     /// <summary>Attempts to get texture.</summary>
     public bool TryGetTexture(AssetHandle<AibouTexture> handle, out AibouTexture? texture)
     {
-        if (handle.IsValid && _textures.TryGetValue(handle.Id, out var slot) && slot.Generation == handle.Generation)
+        lock (_residency.Gate)
         {
-            _residency.Touch(handle.Id, _currentFrame);
-            texture = slot.Asset;
-            return true;
+            if (handle.IsValid && _textures.TryGetValue(handle.Id, out var slot) && slot.Generation == handle.Generation)
+            {
+                _residency.Touch(handle.Id, _currentFrame);
+                texture = slot.Asset;
+                return true;
+            }
+            texture = null;
+            return false;
         }
-        texture = null;
-        return false;
     }
 
     /// <summary>Attempts to get skeleton.</summary>
     public bool TryGetSkeleton(AssetHandle<AibouSkeleton> handle, out AibouSkeleton? skeleton)
     {
-        if (handle.IsValid && _skeletons.TryGetValue(handle.Id, out var slot) && slot.Generation == handle.Generation)
+        lock (_residency.Gate)
         {
-            _residency.Touch(handle.Id, _currentFrame);
-            skeleton = slot.Asset;
-            return true;
+            if (handle.IsValid && _skeletons.TryGetValue(handle.Id, out var slot) && slot.Generation == handle.Generation)
+            {
+                _residency.Touch(handle.Id, _currentFrame);
+                skeleton = slot.Asset;
+                return true;
+            }
+            skeleton = null;
+            return false;
         }
-        skeleton = null;
-        return false;
     }
 
     /// <summary>Attempts to get animation clip.</summary>
     public bool TryGetAnimationClip(AssetHandle<AibouAnimationClip> handle, out AibouAnimationClip? clip)
     {
-        if (handle.IsValid && _clips.TryGetValue(handle.Id, out var slot) && slot.Generation == handle.Generation)
+        lock (_residency.Gate)
         {
-            _residency.Touch(handle.Id, _currentFrame);
-            clip = slot.Asset;
-            return true;
+            if (handle.IsValid && _clips.TryGetValue(handle.Id, out var slot) && slot.Generation == handle.Generation)
+            {
+                _residency.Touch(handle.Id, _currentFrame);
+                clip = slot.Asset;
+                return true;
+            }
+            clip = null;
+            return false;
         }
-        clip = null;
-        return false;
     }
 
     /// <summary>Attempts to dequeue upload.</summary>
@@ -1118,6 +1472,7 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
             ContentDiagnostics.UploadQueueBytes.Add(bytes - oldBytes);
             if (!existed) ContentDiagnostics.UploadQueueDepth.Add(1);
 
+            CompactUploadQueue();
             if (_overflowUploads.ContainsKey(key))
             {
                 _overflowUploads[key] = ticket;
@@ -1130,6 +1485,23 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
             Interlocked.Increment(ref _droppedUploads);
             ContentDiagnostics.UploadOverflow.Add(1);
         }
+    }
+
+    private void CompactUploadQueue()
+    {
+        if (_uploadQueue.Count == 0) return;
+        var current = new List<GpuUploadTicket>(_uploadQueue.Count);
+        while (_uploadQueue.TryDequeue(out var ticket))
+        {
+            var key = (ticket.AssetId, ticket.Kind);
+            if (_latestUploads.TryGetValue(key, out var latest) && latest == ticket &&
+                !_overflowUploads.ContainsKey(key))
+                current.Add(ticket);
+        }
+
+        foreach (var ticket in current)
+            if (!_uploadQueue.TryEnqueue(ticket))
+                throw new InvalidOperationException("Compacted upload queue exceeded its configured capacity.");
     }
 
     private void PromoteOverflowUpload()
@@ -1320,11 +1692,15 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         {
             var key = (id, kind);
             _overflowUploads.Remove(key);
-            if (!_latestUploads.Remove(key)) return;
-            long bytes = _uploadSizes.Remove(key, out long size) ? size : 0;
-            _pendingUploadBytes -= bytes;
-            ContentDiagnostics.UploadQueueDepth.Add(-1);
-            ContentDiagnostics.UploadQueueBytes.Add(-bytes);
+            if (_latestUploads.Remove(key))
+            {
+                long bytes = _uploadSizes.Remove(key, out long size) ? size : 0;
+                _pendingUploadBytes -= bytes;
+                ContentDiagnostics.UploadQueueDepth.Add(-1);
+                ContentDiagnostics.UploadQueueBytes.Add(-bytes);
+            }
+            CompactUploadQueue();
+            PromoteOverflowUpload();
         }
     }
 

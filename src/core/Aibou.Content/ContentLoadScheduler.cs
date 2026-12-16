@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace Aibou.Content;
 
 internal sealed class ContentLoadScheduler : IDisposable
@@ -7,6 +9,7 @@ internal sealed class ContentLoadScheduler : IDisposable
         internal readonly TaskCompletionSource Grant = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly ContentLoadPriority Priority;
         internal readonly long Sequence;
+        internal readonly long EnqueuedTimestamp = Stopwatch.GetTimestamp();
         internal int State;
         internal Waiter(ContentLoadPriority priority, long sequence) => (Priority, Sequence) = (priority, sequence);
     }
@@ -15,14 +18,15 @@ internal sealed class ContentLoadScheduler : IDisposable
     private readonly PriorityQueue<Waiter, (int Priority, long Sequence)> _waiters = new();
     private readonly int _maxConcurrent;
     private readonly int _maxQueued;
+    private readonly Action<TimeSpan> _recordQueueWait;
     private int _active;
     private int _queued;
     private long _sequence;
     private long _saturationCount;
     private bool _disposed;
 
-    internal ContentLoadScheduler(int maxConcurrent, int maxQueued) =>
-        (_maxConcurrent, _maxQueued) = (maxConcurrent, maxQueued);
+    internal ContentLoadScheduler(int maxConcurrent, int maxQueued, Action<TimeSpan> recordQueueWait) =>
+        (_maxConcurrent, _maxQueued, _recordQueueWait) = (maxConcurrent, maxQueued, recordQueueWait);
 
     internal int QueueDepth { get { lock (_gate) return _queued; } }
     internal long SaturationCount => Interlocked.Read(ref _saturationCount);
@@ -60,6 +64,7 @@ internal sealed class ContentLoadScheduler : IDisposable
         {
             try { await waiter.Grant.Task.WaitAsync(cancellationToken).ConfigureAwait(false); }
             catch (OperationCanceledException) { Cancel(waiter); throw; }
+            finally { _recordQueueWait(Stopwatch.GetElapsedTime(waiter.EnqueuedTimestamp)); }
         }
 
         try { return await work(cancellationToken).ConfigureAwait(false); }
