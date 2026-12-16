@@ -62,6 +62,18 @@ Aibou.World.Networking.NetServerOptions.TickRateHz.get -> int
 Aibou.World.Networking.NetServerOptions.TickRateHz.set -> void
 Aibou.World.Networking.NetServerOptions.Transport.get -> Aibou.Networking.INetTransport?
 Aibou.World.Networking.NetServerOptions.Transport.set -> void
+Aibou.World.Networking.NetPacketSerializationPipeline
+Aibou.World.Networking.NetPacketSerializationPipeline.CompressedPackets.get -> long
+Aibou.World.Networking.NetPacketSerializationPipeline.DecompressionFailures.get -> long
+Aibou.World.Networking.NetPacketSerializationPipeline.EnableCompression.get -> bool
+Aibou.World.Networking.NetPacketSerializationPipeline.EnableDiagnostics.get -> bool
+Aibou.World.Networking.NetPacketSerializationPipeline.NetPacketSerializationPipeline(bool enableCompression = true, bool enableDiagnostics = true) -> void
+Aibou.World.Networking.NetPacketSerializationPipeline.PacketsReceived.get -> long
+Aibou.World.Networking.NetPacketSerializationPipeline.PacketsSent.get -> long
+Aibou.World.Networking.NetPacketSerializationPipeline.PlainBytesReceived.get -> long
+Aibou.World.Networking.NetPacketSerializationPipeline.PlainBytesSent.get -> long
+Aibou.World.Networking.NetPacketSerializationPipeline.WireBytesReceived.get -> long
+Aibou.World.Networking.NetPacketSerializationPipeline.WireBytesSent.get -> long
 Aibou.World.Networking.NetTickDriver
 Aibou.World.Networking.NetTickDriver.CurrentTick.get -> Aibou.Networking.NetTick
 Aibou.World.Networking.NetTickDriver.Dispose() -> void
@@ -95,8 +107,12 @@ Aibou.World.Networking.ReplicationManager.InterestFilter.set -> void
 Aibou.World.Networking.ReplicationManager.JobScheduler.get -> Aibou.Core.Jobs.JobScheduler?
 Aibou.World.Networking.ReplicationManager.JobScheduler.set -> void
 Aibou.World.Networking.ReplicationManager.MaxInScopePerConnection.get -> int
+Aibou.World.Networking.ReplicationManager.MaxEventsPerCommit.get -> int
+Aibou.World.Networking.ReplicationManager.MaxEventsPerCommit.set -> void
 Aibou.World.Networking.ReplicationManager.MaxPacketsPerTick.get -> int
 Aibou.World.Networking.ReplicationManager.MaxPacketsPerTick.set -> void
+Aibou.World.Networking.ReplicationManager.PacketSerializationPipeline.get -> Aibou.World.Networking.NetPacketSerializationPipeline?
+Aibou.World.Networking.ReplicationManager.PacketSerializationPipeline.set -> void
 Aibou.World.Networking.ReplicationManager.PacketsDropped.get -> long
 Aibou.World.Networking.ReplicationManager.PacketsReceived.get -> long
 Aibou.World.Networking.ReplicationManager.PacketsSent.get -> long
@@ -105,6 +121,9 @@ Aibou.World.Networking.ReplicationManager.PollWorld(Aibou.World.EntityWorld! wor
 Aibou.World.Networking.ReplicationManager.PriorityAccumulator.get -> Aibou.Networking.NetPriorityAccumulator?
 Aibou.World.Networking.ReplicationManager.PriorityAccumulator.set -> void
 Aibou.World.Networking.ReplicationManager.ProcessTransportEvents(Aibou.Networking.INetTransport! transport, Aibou.World.EntityWorld! world) -> void
+Aibou.World.Networking.ReplicationManager.PendingCommitCapacity.get -> int
+Aibou.World.Networking.ReplicationManager.PendingCommitCapacity.set -> void
+Aibou.World.Networking.ReplicationManager.PendingCommitEventCount.get -> int
 Aibou.World.Networking.ReplicationManager.QueueTransportEventsForCommit(Aibou.Networking.INetTransport! transport, Aibou.World.EntityWorld! world) -> int
 Aibou.World.Networking.ReplicationManager.QualityMetrics.get -> Aibou.World.Networking.ReplicationQualityMetrics
 Aibou.World.Networking.ReplicationManager.Registry.get -> Aibou.World.Networking.NetComponentRegistry!

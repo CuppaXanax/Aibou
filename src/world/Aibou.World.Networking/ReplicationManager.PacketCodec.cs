@@ -40,6 +40,18 @@ public sealed partial class ReplicationManager
             }
         }
 
+        NetPacketSerializationPipeline? pipeline = PacketSerializationPipeline;
+        if (pipeline is not null)
+        {
+            if (!pipeline.TryDecode(payload, out ReadOnlySpan<byte> decodedPayload))
+            {
+                PacketsDropped++;
+                return;
+            }
+
+            payload = decodedPayload;
+        }
+
         if (!DecodePacketInternal(payload, Role == ReplicationRole.Client ? world : null, connSlot, out NetPacketHeader header))
         {
             return;

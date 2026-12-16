@@ -10,7 +10,6 @@ namespace Aibou.World.Networking;
 /// </summary>
 public sealed partial class ReplicationManager
 {
-    private const int PendingCommitEventCapacity = 256;
     private const byte FlagHasReplicationData = 1 << 0;
     private const byte FlagAckOnly = 1 << 1;
 
@@ -79,12 +78,14 @@ public sealed partial class ReplicationManager
     // Per-connection sparse state (server uses 0.._maxConnections-1; client uses slot 0).
     private readonly ConnectionState[] _connections;
     private readonly int[] _activeConnectionSlots;
-    private readonly NetTransportEvent[] _pendingCommitEvents;
+    private NetTransportEvent[]? _pendingCommitEvents;
     private readonly object _pendingCommitGate = new();
     private readonly Action<EntityWorld> _commitPendingTransportEvents;
     private readonly Action _discardPendingTransportEvents;
     private int _pendingCommitHead;
     private int _pendingCommitCount;
+    private int _pendingCommitCapacity = 256;
+    private int _maxEventsPerCommit = 64;
     private bool _pendingCommitScheduled;
     private EntityWorld? _pendingCommitWorld;
 
@@ -226,7 +227,6 @@ public sealed partial class ReplicationManager
         }
 
         _activeConnectionSlots = new int[maxConnections];
-        _pendingCommitEvents = new NetTransportEvent[PendingCommitEventCapacity];
         _commitPendingTransportEvents = CommitPendingTransportEvents;
         _discardPendingTransportEvents = DiscardPendingTransportEvents;
         _clientDestroyedGen = new byte[maxNetEntities];
@@ -320,6 +320,56 @@ public sealed partial class ReplicationManager
 
     /// <summary>Gets or sets the maximum number of MTU-sized packets sent per connection during a single fixed tick.</summary>
     public int MaxPacketsPerTick { get; set; }
+
+    /// <summary>Gets or sets the lazily allocated capacity of the optional commit-boundary transport event queue.</summary>
+    /// <remarks>Configure before the first <see cref="QueueTransportEventsForCommit"/> call.</remarks>
+    public int PendingCommitCapacity
+    {
+        get => _pendingCommitCapacity;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
+            lock (_pendingCommitGate)
+            {
+                if (_pendingCommitEvents is not null)
+                    throw new InvalidOperationException("Commit queue capacity is fixed after its first use.");
+                if (value < _maxEventsPerCommit)
+                    throw new ArgumentOutOfRangeException(nameof(value), "Capacity must cover the maximum commit batch.");
+                _pendingCommitCapacity = value;
+            }
+        }
+    }
+
+    /// <summary>Gets or sets the maximum transport events processed by one world command commit. Defaults to 64.</summary>
+    /// <remarks>Configure before the first <see cref="QueueTransportEventsForCommit"/> call.</remarks>
+    public int MaxEventsPerCommit
+    {
+        get => _maxEventsPerCommit;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
+            lock (_pendingCommitGate)
+            {
+                if (_pendingCommitEvents is not null)
+                    throw new InvalidOperationException("Commit batch size is fixed after its first use.");
+                if (value > _pendingCommitCapacity)
+                    throw new ArgumentOutOfRangeException(nameof(value), "Batch size cannot exceed queue capacity.");
+                _maxEventsPerCommit = value;
+            }
+        }
+    }
+
+    /// <summary>Gets the number of events currently staged for a world commit.</summary>
+    public int PendingCommitEventCount
+    {
+        get
+        {
+            lock (_pendingCommitGate)
+            {
+                return _pendingCommitCount;
+            }
+        }
+    }
 
     /// <summary>Gets or sets the optional <see cref="SpatialInterestFilter"/> used to scope replicated objects per connection.</summary>
     public SpatialInterestFilter? InterestFilter { get; set; }
@@ -783,7 +833,6 @@ public sealed partial class ReplicationManager
             (_pendingDestroyRefCount.LongLength * sizeof(int)) +
             (_activeNetIndices.LongLength * sizeof(int)) +
             (_activePosByNetIndex.LongLength * sizeof(int)) +
-            (_pendingCommitEvents.LongLength * Unsafe.SizeOf<NetTransportEvent>()) +
             (_pollFrequency.LongLength * sizeof(int)) +
             (_lastPolledTick.LongLength * sizeof(uint)) +
             _hasPolledOnce.LongLength +

@@ -141,10 +141,16 @@ public sealed partial class ReplicationManager
                     for (int p = 0; p < conn.PreparedPacketCount; p++)
                     {
                         int len = conn.PreparedPacketLengths[p];
-                        if (len > 0 && transport.TrySend(conn.ConnectionId, NetChannelKind.Unreliable, conn.PreparedBuffers[p].AsSpan(0, len)))
+                        if (len > 0 &&
+                            TrySendSerializedPacket(
+                                transport,
+                                conn.ConnectionId,
+                                NetChannelKind.Unreliable,
+                                conn.PreparedBuffers[p].AsSpan(0, len),
+                                out int wireLength))
                         {
                             PacketsSent++;
-                            TotalBytesSent += len;
+                            TotalBytesSent += wireLength;
                         }
                     }
                     conn.PreparedPacketCount = 0;
@@ -204,7 +210,11 @@ public sealed partial class ReplicationManager
             }
 
             int freq = _pollFrequency[netIndex];
-            if (freq > 1 && _hasPolledOnce[netIndex] && unchecked(tickVal - _lastPolledTick[netIndex]) < (uint)freq)
+            if (!ReplicationFrequencyPolicy.IsPollDue(
+                    freq,
+                    _hasPolledOnce[netIndex],
+                    _lastPolledTick[netIndex],
+                    tickVal))
             {
                 continue;
             }
@@ -257,59 +267,18 @@ public sealed partial class ReplicationManager
                 conn.ScratchRelevant.AsSpan(0, conn.Objects.Capacity),
                 _alwaysRelevantBuffer.AsSpan(0, _alwaysRelevantCount));
 
-            // B1: Enforce OwnerOnly and TeamMask policies on all gathered candidates.
-            candidateCount = 0;
-            for (int i = 0; i < rawCount; i++)
-            {
-                int netIndex = conn.ScratchRelevant[i];
-                if (!_slotActive[netIndex] || _slotPendingDestroy[netIndex])
-                {
-                    continue;
-                }
-
-                NetInterestPolicy policy = _interestPolicies[netIndex];
-                if (policy == NetInterestPolicy.OwnerOnly)
-                {
-                    if (!_entityOwners[netIndex].IsValid || _entityOwners[netIndex] != conn.ConnectionId)
-                    {
-                        continue;
-                    }
-                }
-                else if (policy == NetInterestPolicy.TeamMask)
-                {
-                    if ((conn.View.TeamMask & _entityTeamMasks[netIndex]) == 0u)
-                    {
-                        continue;
-                    }
-                }
-
-                conn.ScratchRelevant[candidateCount++] = netIndex;
-            }
-
-            // B1: Ensure OwnerOnly entities owned by this connection are included even outside spatial radius.
-            for (int i = 0; i < _ownerOnlyCount && candidateCount < conn.ScratchRelevant.Length; i++)
-            {
-                int netIndex = _ownerOnlyBuffer[i];
-                if (_entityOwners[netIndex] != conn.ConnectionId)
-                {
-                    continue;
-                }
-
-                bool alreadyPresent = false;
-                for (int j = 0; j < candidateCount; j++)
-                {
-                    if (conn.ScratchRelevant[j] == netIndex)
-                    {
-                        alreadyPresent = true;
-                        break;
-                    }
-                }
-
-                if (!alreadyPresent)
-                {
-                    conn.ScratchRelevant[candidateCount++] = netIndex;
-                }
-            }
+            candidateCount = ReplicationScopePolicy.FilterCandidates(
+                conn.ScratchRelevant.AsSpan(0, conn.Objects.Capacity),
+                rawCount,
+                _slotActive,
+                _slotPendingDestroy,
+                _interestPolicies,
+                _entityOwners,
+                _entityTeamMasks,
+                conn.ConnectionId,
+                conn.View.TeamMask,
+                _ownerOnlyBuffer.AsSpan(0, _ownerOnlyCount),
+                _ownerOnlyCount);
 
             // Pass 1: Stamp already-tracked relevant objects so Pass 2 preserves them and frees out-of-scope slots FIRST.
             for (int i = 0; i < candidateCount; i++)
@@ -404,9 +373,7 @@ public sealed partial class ReplicationManager
             }
         }
 
-        int effectiveBitBudget = conn.BitBudgetPerTick > 0
-            ? System.Math.Min(conn.BitBudgetPerTick, PacketBufferPool.SafePayloadBudget * 8)
-            : PacketBufferPool.SafePayloadBudget * 8;
+        int effectiveBitBudget = ReplicationBudgetPolicy.EffectiveBits(conn.BitBudgetPerTick);
 
         int writeListCount;
         int[] writeList;
@@ -441,7 +408,7 @@ public sealed partial class ReplicationManager
                 conn.ScratchDirty[dirtyCount++] = netIndex;
             }
 
-            int desiredK = System.Math.Min(dirtyCount, System.Math.Max(16, effectiveBitBudget / 48));
+            int desiredK = ReplicationBudgetPolicy.CandidateLimit(dirtyCount, effectiveBitBudget);
             writeListCount = prioritizer.SelectTopK(connSlot, conn.ScratchDirty.AsSpan(0, dirtyCount), conn.ScratchSelected, desiredK);
             writeList = conn.ScratchSelected;
         }
@@ -676,10 +643,15 @@ public sealed partial class ReplicationManager
                 conn.PreparedPacketCount = packetsWritten + 1;
             }
             else if (transport is not null &&
-                     transport.TrySend(conn.ConnectionId, NetChannelKind.Unreliable, packetBuf.AsSpan(0, byteLength)))
+                     TrySendSerializedPacket(
+                         transport,
+                         conn.ConnectionId,
+                         NetChannelKind.Unreliable,
+                         packetBuf.AsSpan(0, byteLength),
+                         out int wireLength))
             {
                 PacketsSent++;
-                TotalBytesSent += byteLength;
+                TotalBytesSent += wireLength;
             }
 
             packetsWritten++;

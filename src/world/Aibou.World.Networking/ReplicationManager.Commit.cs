@@ -6,13 +6,15 @@ namespace Aibou.World.Networking;
 public sealed partial class ReplicationManager
 {
     /// <summary>
-    /// Polls transport events and queues their processing at the world's next command-commit boundary.
+    /// Polls at most <see cref="MaxEventsPerCommit"/> transport events and queues their processing at the world's
+    /// next command-commit boundary. Calls made while a batch is queued do not poll; invoke again after commit
+    /// to process the next batch.
     /// Call <see cref="EntityWorld.CommitCommands"/> explicitly when processing is required before the next
     /// <see cref="EntityWorld.BeginFrame(float)"/>. Queued packet buffers remain owned until commit or world reset.
     /// </summary>
     /// <param name="transport">The transport to poll.</param>
     /// <param name="world">The world whose commit boundary applies replication changes.</param>
-    /// <returns>The number of transport events staged for commit.</returns>
+    /// <returns>The number of transport events staged for commit; zero when a batch is already queued.</returns>
     public int QueueTransportEventsForCommit(INetTransport transport, EntityWorld world)
     {
         ArgumentNullException.ThrowIfNull(transport);
@@ -21,61 +23,97 @@ public sealed partial class ReplicationManager
         int queued = 0;
         lock (_pendingCommitGate)
         {
-            if ((_pendingCommitCount > 0 || _pendingCommitScheduled) && _pendingCommitWorld != world)
-            {
+            if (_pendingCommitScheduled)
+                return 0;
+
+            if (_pendingCommitCount > 0 && _pendingCommitWorld != world)
                 throw new InvalidOperationException("Pending replication events are already bound to another world.");
-            }
 
-            while (_pendingCommitCount < _pendingCommitEvents.Length &&
-                   transport.TryPollEvent(out NetTransportEvent transportEvent))
+            _pendingCommitEvents ??= new NetTransportEvent[_pendingCommitCapacity];
+            try
             {
-                int tail = (_pendingCommitHead + _pendingCommitCount) % _pendingCommitEvents.Length;
-                _pendingCommitEvents[tail] = transportEvent;
-                _pendingCommitCount++;
-                queued++;
-            }
+                while (_pendingCommitCount < _pendingCommitCapacity && queued < _maxEventsPerCommit)
+                {
+                    if (!transport.TryPollEvent(out NetTransportEvent transportEvent))
+                        break;
 
-            if (_pendingCommitCount > 0 && !_pendingCommitScheduled)
-            {
-                _pendingCommitScheduled = true;
-                _pendingCommitWorld = world;
-                try
-                {
-                    world.EnqueueCommand(_commitPendingTransportEvents, _discardPendingTransportEvents);
-                }
-                catch
-                {
-                    _pendingCommitScheduled = false;
-                    _pendingCommitWorld = null;
-                    throw;
+                    int tail = (_pendingCommitHead + _pendingCommitCount) % _pendingCommitCapacity;
+                    _pendingCommitEvents[tail] = transportEvent;
+                    _pendingCommitCount++;
+                    queued++;
                 }
             }
+            catch
+            {
+                QueuePendingCommitOrDiscard(world);
+                throw;
+            }
+
+            QueuePendingCommitOrDiscard(world);
         }
-
         return queued;
     }
 
     private void CommitPendingTransportEvents(EntityWorld world)
     {
-        while (true)
+        int batchCount;
+        lock (_pendingCommitGate)
         {
-            NetTransportEvent transportEvent;
-            lock (_pendingCommitGate)
+            batchCount = _pendingCommitCount;
+        }
+
+        try
+        {
+            for (int i = 0; i < batchCount; i++)
             {
-                if (_pendingCommitCount == 0)
+                NetTransportEvent transportEvent;
+                lock (_pendingCommitGate)
                 {
-                    _pendingCommitScheduled = false;
-                    _pendingCommitWorld = null;
-                    return;
+                    if (_pendingCommitCount == 0)
+                        break;
+
+                    transportEvent = _pendingCommitEvents![_pendingCommitHead];
+                    _pendingCommitEvents[_pendingCommitHead] = default;
+                    _pendingCommitHead = (_pendingCommitHead + 1) % _pendingCommitCapacity;
+                    _pendingCommitCount--;
                 }
 
-                transportEvent = _pendingCommitEvents[_pendingCommitHead];
-                _pendingCommitEvents[_pendingCommitHead] = default;
-                _pendingCommitHead = (_pendingCommitHead + 1) % _pendingCommitEvents.Length;
-                _pendingCommitCount--;
+                ProcessTransportEvent(transportEvent, world);
             }
+        }
+        catch
+        {
+            DiscardPendingTransportEvents();
+            throw;
+        }
+        finally
+        {
+            lock (_pendingCommitGate)
+            {
+                _pendingCommitScheduled = false;
+                _pendingCommitWorld = null;
+            }
+        }
+    }
 
-            ProcessTransportEvent(transportEvent, world);
+    private void QueuePendingCommitOrDiscard(EntityWorld world)
+    {
+        lock (_pendingCommitGate)
+        {
+            if (_pendingCommitCount == 0 || _pendingCommitScheduled)
+                return;
+
+            _pendingCommitScheduled = true;
+            _pendingCommitWorld = world;
+            try
+            {
+                world.EnqueueCommand(_commitPendingTransportEvents, _discardPendingTransportEvents);
+            }
+            catch
+            {
+                DiscardPendingTransportEvents();
+                throw;
+            }
         }
     }
 
@@ -83,9 +121,12 @@ public sealed partial class ReplicationManager
     {
         lock (_pendingCommitGate)
         {
+            if (_pendingCommitEvents is null)
+                return;
+
             for (int i = 0; i < _pendingCommitCount; i++)
             {
-                int slot = (_pendingCommitHead + i) % _pendingCommitEvents.Length;
+                int slot = (_pendingCommitHead + i) % _pendingCommitCapacity;
                 NetTransportEvent transportEvent = _pendingCommitEvents[slot];
                 if (transportEvent.Kind == NetTransportEventKind.Data)
                 {
