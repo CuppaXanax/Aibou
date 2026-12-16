@@ -127,6 +127,7 @@ public sealed class WorldGameTestFixture : IDisposable
     /// <param name="name">The entity display name.</param>
     /// <param name="transform">Optional initial 3D transform.</param>
     /// <returns>The spawned <see cref="Entity"/> handle.</returns>
+    [Aibou.Core.Diagnostics.WorldMutation]
     public Entity Spawn(string name, Transform? transform = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);

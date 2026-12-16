@@ -66,6 +66,7 @@ public sealed partial class ReplicationManager
             ProcessServerAcks(connSlot, conn, header.Ack, header.AckBits);
         }
     }
+    [Aibou.Core.Diagnostics.WorldMutation]
     private bool DecodePacketInternal(
         ReadOnlySpan<byte> payload,
         EntityWorld? world,

@@ -642,6 +642,7 @@ public sealed class LevelLoader
         return await CommitAsync(world, preparation, cancellationToken).ConfigureAwait(false);
     }
 
+    [Aibou.Core.Diagnostics.WorldMutation]
     private async Task<LevelInstance> LoadDocumentCoreAsync(
         EntityWorld world,
         LevelDocument document,

@@ -112,6 +112,7 @@ public readonly struct Entity : IEquatable<Entity>
     public bool Remove<T>() where T : unmanaged => World.Table<T>().Remove(Id);
 
     /// <summary>Queues this entity for destruction at the world's next safe mutation boundary.</summary>
+    [Aibou.Core.Diagnostics.WorldMutation]
     public void Destroy() => World?.Despawn(Id);
 
     /// <summary>Determines whether the specified value is equal to this instance.</summary>

@@ -204,6 +204,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     /// <param name="name">Optional name for load-time lookup.</param>
     /// <param name="initialTransform">Optional initial 3D local transform.</param>
     /// <exception cref="InvalidOperationException">The entity registry has reached its configured capacity.</exception>
+    [Aibou.Core.Diagnostics.WorldMutation]
     public Entity Spawn(string? name = null, Transform? initialTransform = null)
     {
         EntityId id = Registry.Allocate();
@@ -227,6 +228,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     /// <param name="name">Optional name for load-time lookup.</param>
     /// <param name="initialTransform">Initial 2D local transform.</param>
     /// <exception cref="InvalidOperationException">The entity registry has reached its configured capacity.</exception>
+    [Aibou.Core.Diagnostics.WorldMutation]
     public Entity Spawn(string? name, in Transform2D initialTransform)
     {
         EntityId id = Registry.Allocate();
@@ -246,6 +248,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     /// <summary>Creates an actor and entity, registers the actor, then invokes <see cref="Actor.OnSpawn"/> immediately.</summary>
     /// <param name="name">Optional actor and entity name; defaults to the actor type name.</param>
     /// <param name="initialTransform">Optional initial 3D local transform.</param>
+    [Aibou.Core.Diagnostics.WorldMutation]
     public TActor SpawnActor<TActor>(string? name = null, Transform? initialTransform = null) where TActor : Actor, new()
     {
         Entity entity = Spawn(name ?? typeof(TActor).Name, initialTransform);
@@ -259,6 +262,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     /// <summary>Creates an actor and entity, registers the actor, then invokes <see cref="Actor.OnSpawn"/> immediately.</summary>
     /// <param name="name">Optional actor and entity name; defaults to the actor type name.</param>
     /// <param name="initialTransform">Initial 2D local transform.</param>
+    [Aibou.Core.Diagnostics.WorldMutation]
     public TActor SpawnActor<TActor>(string? name, in Transform2D initialTransform) where TActor : Actor, new()
     {
         Entity entity = Spawn(name ?? typeof(TActor).Name, initialTransform);
@@ -272,6 +276,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     /// <summary>Creates a base <see cref="Actor"/> and entity, registers it, then invokes <see cref="Actor.OnSpawn"/> immediately.</summary>
     /// <param name="name">Optional actor and entity name; defaults to <c>Actor</c>.</param>
     /// <param name="initialTransform">Optional initial 3D local transform.</param>
+    [Aibou.Core.Diagnostics.WorldMutation]
     public Actor SpawnActor(string? name = null, Transform? initialTransform = null)
     {
         Entity entity = Spawn(name ?? "Actor", initialTransform);
@@ -285,6 +290,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     /// <summary>Creates a base <see cref="Actor"/> and entity, registers it, then invokes <see cref="Actor.OnSpawn"/> immediately.</summary>
     /// <param name="name">Optional actor and entity name; defaults to <c>Actor</c>.</param>
     /// <param name="initialTransform">Initial 2D local transform.</param>
+    [Aibou.Core.Diagnostics.WorldMutation]
     public Actor SpawnActor(string? name, in Transform2D initialTransform)
     {
         Entity entity = Spawn(name ?? "Actor", initialTransform);
@@ -410,6 +416,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     }
 
     /// <summary>Schedules a live entity for destruction at the next safe mutation boundary.</summary>
+    [Aibou.Core.Diagnostics.WorldMutation]
     public void Despawn(EntityId id)
     {
         if (!IsAlive(id))
