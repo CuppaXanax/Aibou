@@ -26,3 +26,13 @@ AIBOU019 | Aibou.Documentation | Warning | Placeholder documentation
 AIBOU020 | Aibou.Maintainability | Warning | Unjustified suppressions
 AIBOU060 | Aibou.Performance | Info | Advisory for collection operations that may grow managed storage in allocation-free methods
 AIBOU080 | Aibou.Maintainability | Info | Executable statements sharing a line
+AIBOU021 | Aibou.Ownership | Warning | Borrowed values escaping through aliases, fields, returns, or closures
+AIBOU022 | Aibou.Ownership | Warning | Borrowed values passed to ownership-taking parameters
+AIBOU023 | Aibou.Ownership | Warning | Ignored owned results
+AIBOU024 | Aibou.Ownership | Warning | Owned locals not disposed or transferred
+AIBOU025 | Aibou.Lifetime | Warning | Frame-scoped values escaping through aliases, fields, or returns
+AIBOU026 | Aibou.Lifetime | Warning | Frame-scoped values used after an await
+AIBOU027 | Aibou.Threading | Warning | Thread-affine API access outside thread-affine code
+AIBOU028 | Aibou.Ownership | Warning | Ignored must-dispose results
+AIBOU029 | Aibou.Ownership | Warning | Must-dispose locals not disposed or transferred
+AIBOU030 | Aibou.Ownership | Warning | Owned parameters not disposed or transferred

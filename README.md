@@ -87,6 +87,23 @@ Content load/cache/upload instruments and activities are published through
 `ContentDiagnostics` (`Aibou.Content` meter/activity source), with EventSource events
 under `Aibou-Content`.
 
+### Ownership and lifetime annotations
+
+Public engine APIs may declare ownership contracts with the attributes in
+`Aibou.Core.Diagnostics`: `[Borrowed]` values cannot escape or be transferred,
+`[Owned]` values must be disposed or handed off, `[TransfersOwnership]` marks
+parameters that accept a handoff, `[FrameScoped]` values cannot outlive their
+frame, `[ThreadAffine]` APIs require calls from thread-affine code, and
+`[MustDispose]` marks resources that callers must release. The analyzer checks
+high-confidence local aliases, direct ownership handoffs, closure/return/field
+escapes, and use across `await`; it is not a whole-program or path-sensitive
+ownership proof. `LinearArena`, `UnmanagedPool<T>`, and `AibouPakArchive`
+declare their disposal requirements; archive-open factories return owned
+archives, and `AibouHost` takes ownership of its frame arena. Archive creation
+borrows its output and entries, middleware frame contexts are frame-scoped, and
+arena reset/host frame execution are thread-affine. The ownership analyzer rule ledger is
+`tools/Aibou.Analyzers/AnalyzerReleases.Unshipped.md`.
+
 ## Architecture & Evaluation Deliverables
 
 - [Architecture & Subsystem Dependency Diagram](docs/architecture.md)

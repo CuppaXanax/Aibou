@@ -8,5 +8,5 @@ namespace Aibou.Core.Hosting;
 public interface IFrameMiddleware
 {
     /// <summary>Invokes the next frame middleware in the pipeline.</summary>
-    void Invoke(FrameContext context, FrameDelegate next);
+    void Invoke([Aibou.Core.Diagnostics.FrameScoped] FrameContext context, FrameDelegate next);
 }

@@ -9,7 +9,7 @@ public sealed class FrameProfilerMiddleware(FrameProfiler profiler) : IFrameMidd
     private static readonly double TicksToMs = 1000.0 / Stopwatch.Frequency;
 
     /// <summary>Invokes the next frame middleware in the pipeline.</summary>
-    public void Invoke(FrameContext context, FrameDelegate next)
+    public void Invoke([Aibou.Core.Diagnostics.FrameScoped] FrameContext context, FrameDelegate next)
     {
         long allocBefore = GC.GetAllocatedBytesForCurrentThread();
         int g0Before = GC.CollectionCount(0);
