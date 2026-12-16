@@ -81,7 +81,10 @@ try
         if (!rhi.TryReadbackTexture2D(rhi.GetBackBufferTexture(), pixels, out _, out _) ||
             ui.QuadsDrawnLastFrame == 0 || ui.DroppedQuadsLastFrame != 0)
             throw new InvalidOperationException("Starter HUD did not render.");
-        Console.WriteLine($"Smoke passed. First pixel: {Convert.ToHexString(pixels.AsSpan(0, 4))}");
+        string firstPixel = Convert.ToHexString(pixels.AsSpan(0, 4));
+        if (Environment.GetEnvironmentVariable("AIBOU_STARTER_REPORT") is not null && firstPixel != "6495EDFF")
+            throw new InvalidOperationException($"Unexpected starter clear color: {firstPixel}.");
+        Console.WriteLine($"Smoke passed. First pixel: {firstPixel}");
 #if AIBOU_PACKAGED
         if (capture) File.WriteAllBytes(archivePath, shaders.ToArray());
 #endif

@@ -14,6 +14,8 @@ jobs:
   framework:
     runs-on: windows-latest
     timeout-minutes: 60
+    env:
+      AIBOU_STARTER_REPORT: ${{ github.workspace }}\artifacts\starter-report
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,6 +50,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'Cannot compute changed files' }
           if ($files.Count) { dotnet format whitespace Aibou.slnx --no-restore --verify-no-changes --include @files }
       - run: dotnet test Aibou.slnx -c Release --no-build --blame-hang-timeout 3m --logger trx
+      - run: .\scripts\verify-package-api.ps1
       - name: Native AOT consumer
         run: |
           dotnet publish samples\Aibou.Samples.GameApplication -c Release -r win-x64 -p:PublishAot=true -o artifacts\aot
@@ -61,7 +64,9 @@ jobs:
         if: always()
         with:
           name: framework-results
-          path: tests/**/TestResults/*.trx
+          path: |
+            tests/**/TestResults/*.trx
+            artifacts/starter-report/
 
   performance:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'

@@ -48,6 +48,7 @@ async function loadPak() {
 }
 
 async function boot() {
+    performance.mark('aibou.boot');
     if (!window.isSecureContext || !navigator.gpu)
         throw new Error('Open this game in a WebGPU browser over HTTPS or localhost.');
 
@@ -57,10 +58,12 @@ async function boot() {
     ]);
     fitCanvas();
     await gpu.initWebGpu(canvas);
+    performance.mark('aibou.gpu');
     state.gpuDevice.addEventListener('uncapturederror', event => fail(event.error));
     state.gpuDevice.lost.then(info => fail(new Error(`WebGPU device lost. Reload the game. ${info.message}`)));
     audio.initAudio(); // Installs the engine's gesture handlers for suspended audio contexts.
     const [runtime, pak] = await Promise.all([dotnet.create(), loadPak()]);
+    performance.mark('aibou.runtime');
     runtime.setModuleImports('aibouWebGpu', gpu);
     runtime.setModuleImports('aibouAudio', audio);
     const { Jam } = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName);
@@ -71,11 +74,14 @@ async function boot() {
         if (!response.ok) throw new Error(`shaders.bin: HTTP ${response.status}`);
         archive = new Uint8Array(await response.arrayBuffer());
     }
+    performance.mark('aibou.assets');
     await gpu.warmupPipelines(() => Jam.Program.Initialize(canvas.width, canvas.height, pak, archive, capture));
+    performance.mark('aibou.initialized');
     if (capture) globalThis.exportShaders = () => Array.from(Jam.Program.ExportShaders());
     if (failed) return;
 
     let start, last;
+    let firstInput = true;
     function frame(now) {
         if (failed) return;
         try {
@@ -83,8 +89,16 @@ async function boot() {
             const delta = last === undefined ? 1 / 60 : Math.min((now - last) / 1000, 0.1);
             last = now;
             fitCanvas();
-            Jam.Program.Frame((now - start) / 1000, delta, space || pointers.size > 0, canvas.width, canvas.height);
-            if (now === start && !failed) status.textContent = '';
+            const pressed = space || pointers.size > 0;
+            Jam.Program.Frame((now - start) / 1000, delta, pressed, canvas.width, canvas.height);
+            if (firstInput && pressed) {
+                performance.mark('aibou.input-frame');
+                firstInput = false;
+            }
+            if (now === start && !failed) {
+                performance.mark('aibou.first-frame');
+                status.textContent = '';
+            }
             requestAnimationFrame(frame);
         } catch (error) {
             fail(error);
