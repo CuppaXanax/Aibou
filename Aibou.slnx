@@ -25,6 +25,7 @@
     <Project Path="tools/Aibou.Components.Generator/Aibou.Components.Generator.csproj" />
     <Project Path="tools/Aibou.Cooker/Aibou.Cooker.csproj" />
     <Project Path="tools/Aibou.Analyzers/Aibou.Analyzers.csproj" />
+    <Project Path="tools/Aibou.Analyzers.CodeFixes/Aibou.Analyzers.CodeFixes.csproj" />
     <Project Path="tools/Aibou.Shaders.Generator/Aibou.Shaders.Generator.csproj" />
   </Folder>
   <Folder Name="/src/animation/">

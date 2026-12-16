@@ -188,10 +188,18 @@ public sealed unsafe partial class D3D12RhiDevice
             ID3D12Resource* bb = null;
             Marshal.ThrowExceptionForHR(_swapChain->GetBuffer(i, &resGuid, (void**)&bb));
             var h = _swapChainTextures[i];
-            int rtvIdx = h.IsValid ? _textures[h.Value].RtvIndex : _nextRtvIndex++;
+            int rtvIdx;
+            if (h.IsValid)
+                rtvIdx = _textures[h.Value].RtvIndex;
+            else
+                rtvIdx = _nextRtvIndex++;
             _device->CreateRenderTargetView(bb, null, GetRtvCpuHandle(rtvIdx));
 
-            uint id = h.IsValid ? h.Value : _nextTextureHandle++;
+            uint id;
+            if (h.IsValid)
+                id = h.Value;
+            else
+                id = _nextTextureHandle++;
             _textures[id] = new TextureEntry
             {
                 Resource = bb,
