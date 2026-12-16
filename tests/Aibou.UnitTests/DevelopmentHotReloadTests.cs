@@ -131,6 +131,43 @@ public sealed class DevelopmentHotReloadTests
     }
 
     [Fact]
+    public async Task DevelopmentHost_ReloadsLooseMaterialThroughOriginalHandle()
+    {
+        var root = Directory.CreateTempSubdirectory("aibou-paint-");
+        try
+        {
+            const string uri = "Player.aiboumat";
+            string path = Path.Combine(root.FullName, uri);
+            await File.WriteAllTextAsync(path, """{"template":"Aibou/Unlit","params":{"baseColor":[1,0,0,1]}}""");
+            using var host = AibouHostBuilder.Create()
+                .AddDevelopmentHotReload()
+                .AddContentSystem(options => options.ContentRoot = root.FullName)
+                .Build();
+            host.Start();
+            var content = host.Services.GetRequiredService<IContentManager>();
+            var paint = await content.LoadMaterialAsync(uri);
+            uint version = content.GetMaterialVersion(paint);
+
+            await File.WriteAllTextAsync(path, """{"template":"Aibou/Unlit","params":{"baseColor":[0,1,0,1]}}""");
+            var timer = Stopwatch.StartNew();
+            while (content.GetMaterialVersion(paint) == version && timer.Elapsed < TimeSpan.FromSeconds(5))
+            {
+                await Task.Delay(25);
+                host.Tick(1.0 / 60);
+            }
+
+            Assert.True(content.GetMaterialVersion(paint) > version);
+            Assert.True(content.TryGetMaterial(paint, out var updated));
+            Assert.NotNull(updated);
+            Assert.Equal(new System.Numerics.Vector4(0, 1, 0, 1), updated.GetVector(MaterialParameterNames.BaseColor));
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task FileSystemChangeSource_DebouncesBurstAndTempRename_IntoSingleAssetChange()
     {
         string tempRoot = Path.Combine(Path.GetTempPath(), "aibou-fs-reload-" + Guid.NewGuid().ToString("N"));

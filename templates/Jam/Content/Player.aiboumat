@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "template": "Aibou/Unlit",
+  "params": { "baseColor": [1.0, 0.76, 0.2, 1.0] }
+}

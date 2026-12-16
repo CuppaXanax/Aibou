@@ -11,11 +11,22 @@ without a package feed. Commit the generated game folder, not `artifacts`.
 
 `new` uses the local `aibou-jam` .NET template without registering it globally.
 Use a new name beginning with a letter, then letters, digits or underscores.
-The starter is a timing game: tap or press Space when the marker crosses the white
-zone. Both hosts use a direct UNORM clear of XNA CornflowerBlue (`#6495ED`).
-Edit `Game.cs` and add files under `Shared` for shared code; keep platform setup in `Windows` and `Web`.
-`Game.Draw` receives total elapsed seconds, held input and pixel dimensions.
-`Game.Content` is the running host's content manager.
+Collect stars against XNA CornflowerBlue (`#6495ED`). Move with A/D, the arrow
+keys or the left stick. Jump with Space or gamepad A. Click or touch either
+half of the screen to jump and hold to move in that direction.
+
+Start in `Game.cs`: `LoadContentAsync` loads the player material once, `Update`
+advances gameplay at a fixed step, and `Draw` renders the stage and score.
+`GameLoop.cs` keeps jump presses across frames without a simulation step.
+Add shared code under `Shared`; leave platform setup in `Windows` and `Web`.
+
+`run` uses `dotnet watch` for C# edits. Try changing the jump speed in `Update`,
+then edit `baseColor` in `Content\Player.aiboumat`. The Windows Debug host watches
+the source directory and swaps the material at a frame boundary without resetting
+the score. The GameApplication sample shares these files under `templates\Jam`.
+The Debug web starter fetches the loose material again when the window regains
+focus. Serve the updated file at `Content/Player.aiboumat` for the change to appear.
+Packaged games omit the development reload services.
 
 Open `demos\Moonlight` as the VS Code workspace with the C# debugger installed.
 F5 cooks, builds and launches Windows. **Run Task** offers **Aibou: publish ZIP**
@@ -49,11 +60,15 @@ The standalone equivalent is:
 dotnet run --project tools\Aibou.Cooker -c Release -- demos\Moonlight\Content artifacts\Moonlight\cook
 ```
 
-The SHA-256 manifest and `content.pak` cache are reused until inputs change.
+The SHA-256 manifest and `content.pak` cache are reused until inputs or compression
+mode change. Web publishing passes `--no-compression` because browser .NET cannot
+decode Zstandard entries. Use HTTP compression on the server instead.
 Removed files disappear on repack. Duplicate output paths and malformed supported
 assets fail the cook. Levels and prefabs drop their final `.json` and become binary.
-Both hosts mount the pack: use `await Game.Content.LoadTextureAsync("pak://Art/hero.png")`
-or `LoadModelAsync("pak://Models/room.glb")` during initialization, not per frame.
+Both packaged hosts mount the pack. In `LoadContentAsync`, use
+`await content.LoadTextureAsync(root + "Art/hero.png")` during initialization,
+not per frame. `root` is `pak://` in packaged builds and empty for loose files.
+For additional loose web assets, fetch and stage them like the player material.
 Use `pak://Start.aiboulvl` for the example level. Paths inside archives use `/`.
 
 Images, GLB, VRM, PMX and PCM16 WAV are validated, then stored as source bytes,

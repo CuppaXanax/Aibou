@@ -4,6 +4,9 @@ using Aibou.Audio.Web;
 using Aibou.Content;
 using Aibou.Content.Pak;
 using Aibou.Core.Hosting;
+#if DEBUG && !AIBOU_PACKAGED
+using Aibou.Development;
+#endif
 using Aibou.Rendering;
 using Aibou.Rendering.Passes;
 using Aibou.Rhi;
@@ -16,7 +19,8 @@ public static partial class Program
 {
     private static IAibouHost host = null!;
     private static RendererSubsystem renderer = null!;
-    private static UiOverlayPass ui = null!;
+    private static GameLoop loop = null!;
+    private static readonly Game game = new();
     private static ShaderVariantArchive? shaders;
 
     public static void Main() { }
@@ -47,6 +51,9 @@ public static partial class Program
         }
 
         var builder = AibouHostBuilder.Create()
+#if DEBUG && !AIBOU_PACKAGED
+            .AddDevelopmentHotReload(o => o.OnReloadError = Console.Error.WriteLine)
+#endif
             .UseWebGpuRhi(options =>
             {
                 options.CanvasElementId = "game";
@@ -56,7 +63,7 @@ public static partial class Program
                 options.ShaderCompiler = shaders;
             })
             .UseWebAudio(new BrowserWebAudioBridge())
-            .AddContentSystem()
+            .AddContentSystem(options => options.ContentRoot = "/")
             .AddRenderGraph(options =>
             {
                 options.Width = (uint)width;
@@ -64,7 +71,8 @@ public static partial class Program
                 options.UseDefault3DPasses = false;
                 options.ClearColor = Game.CornflowerBlue;
             })
-            .AddUiOverlay();
+            .AddUiOverlay()
+            .UseFrameMiddleware(sp => new GameLoop(game, sp));
 
         if (pak is not null)
         {
@@ -74,21 +82,36 @@ public static partial class Program
 
         host = builder.Build();
         host.Start();
-        Game.Content = host.Services.GetRequiredService<ContentManager>();
+        loop = host.Services.GetRequiredService<GameLoop>();
         renderer = host.Services.GetRequiredService<RendererSubsystem>();
-        ui = host.Services.GetRequiredService<UiOverlayPass>();
-        ui.Warmup(renderer);
+        host.Services.GetRequiredService<UiOverlayPass>().Warmup(renderer);
     }
 
     [JSExport]
-    public static void Frame(double seconds, double delta, bool pressed, int width, int height)
+    public static Task LoadContent(byte[]? looseMaterial)
+    {
+        if (looseMaterial is not null)
+        {
+            File.WriteAllBytes("/Player.aiboumat", looseMaterial);
+        }
+        return game.LoadContentAsync(host.Services.GetRequiredService<IContentManager>(), looseMaterial is null ? "pak://" : "");
+    }
+
+#if DEBUG && !AIBOU_PACKAGED
+    [JSExport]
+    public static Task<bool> ReloadMaterial(byte[] bytes) =>
+        host.Services.GetRequiredService<IContentManager>().ReloadFromBytesAsync("Player.aiboumat", bytes);
+#endif
+
+    [JSExport]
+    public static void Frame(double delta, double move, bool pressed, int width, int height)
     {
         if (renderer.Options.Width != width || renderer.Options.Height != height)
         {
             renderer.Resize((uint)width, (uint)height);
         }
 
-        Game.Draw(ui, (float)seconds, pressed, width, height);
+        loop.SetInput((float)move, pressed);
         host.Tick(delta);
     }
 }

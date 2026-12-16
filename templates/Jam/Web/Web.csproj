@@ -10,6 +10,9 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\*.cs;..\Shared\**\*.cs" />
+    <ProjectReference Include="$(EngineSrc)\dev\Aibou.Development\Aibou.Development.csproj" Condition="'$(Configuration)' == 'Debug'" />
+    <Content Include="..\Content\Player.aiboumat" Link="wwwroot\Content\Player.aiboumat" CopyToOutputDirectory="PreserveNewest"
+             Condition="'$(AibouPackagedProject)' != '$(MSBuildProjectName)'" />
     <ProjectReference Include="$(EngineSrc)\graphics\Aibou.Rendering\Aibou.Rendering.csproj" />
     <ProjectReference Include="$(EngineSrc)\graphics\Aibou.Rhi.WebGpu\Aibou.Rhi.WebGpu.csproj" />
     <ProjectReference Include="$(EngineSrc)\audio\Aibou.Audio.Web\Aibou.Audio.Web.csproj" />

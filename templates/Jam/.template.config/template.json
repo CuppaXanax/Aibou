@@ -8,7 +8,7 @@
   "preferNameDirectory": true,
   "tags": { "language": "C#", "type": "project" },
   "sources": [{
-    "copyOnly": ["Windows/Program.cs", "Web/Program.cs"],
+    "copyOnly": ["Windows/WindowsGame.cs", "Web/Program.cs"],
     "exclude": ["**/bin/**", "**/obj/**", "**/.template.config/**", "**/*.user"]
   }]
 }

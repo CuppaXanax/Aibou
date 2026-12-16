@@ -5,6 +5,12 @@
     <RootNamespace>Aibou.Samples.GameApplication</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\..\templates\Jam\*.cs;..\..\templates\Jam\Windows\WindowsGame.cs" />
+    <Content Include="..\..\templates\Jam\Content\Player.aiboumat" Link="Content\Player.aiboumat" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="..\..\src\audio\Aibou.Audio.Windows\Aibou.Audio.Windows.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.Rendering\Aibou.Rendering.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.Rhi.D3D12\Aibou.Rhi.D3D12.csproj" />
+    <ProjectReference Include="..\..\src\platforms\Aibou.Platform.Windows\Aibou.Platform.Windows.csproj" />
     <ProjectReference Include="..\..\src\core\Aibou.GameApplication\Aibou.GameApplication.csproj" />
     <ProjectReference Include="..\..\src\core\Aibou.Abstractions\Aibou.Abstractions.csproj" />
   </ItemGroup>

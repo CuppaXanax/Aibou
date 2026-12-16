@@ -4,6 +4,9 @@ using System.Runtime.Versioning;
 using Aibou.Animation;
 using Aibou.Content;
 using Aibou.Core.Hosting;
+#if DEBUG
+using Aibou.Development;
+#endif
 using Aibou.Physics;
 using Aibou.Platform.Web;
 using Aibou.Plugin.Jolt;
@@ -37,6 +40,9 @@ public static partial class WebDemoApp
         _height = (uint)System.Math.Max(1, height);
 
         _host = AibouHostBuilder.Create()
+#if DEBUG
+            .AddDevelopmentHotReload(o => o.OnReloadError = Console.Error.WriteLine)
+#endif
             .UseWebPlatform(o =>
             {
                 o.Title = "Aibou Engine — WebGPU Showcase";

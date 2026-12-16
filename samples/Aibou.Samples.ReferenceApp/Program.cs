@@ -6,6 +6,9 @@ using Aibou.Content.Assets;
 using Aibou.Content.Importers;
 using Aibou.Core.Diagnostics;
 using Aibou.Core.Hosting;
+#if DEBUG
+using Aibou.Development;
+#endif
 using Aibou.Core.Memory;
 using Aibou.Physics;
 using Aibou.Platform;
@@ -57,6 +60,9 @@ public static class Program
         var customPass = new CustomOverlayRenderPass();
 
         using IAibouHost host = AibouHostBuilder.Create()
+#if DEBUG
+            .AddDevelopmentHotReload(o => o.OnReloadError = Console.Error.WriteLine)
+#endif
             .UseD3D12Rhi(opts =>
             {
                 opts.InitialWidth = 1280;
@@ -228,6 +234,9 @@ public static class Program
 
         // Stay strictly on the creating OS thread (no await) so Win32 PeekMessageW pumps this HWND's queue.
         using IAibouHost host = AibouHostBuilder.Create()
+#if DEBUG
+            .AddDevelopmentHotReload(o => o.OnReloadError = Console.Error.WriteLine)
+#endif
             .UseWindowsPlatform(opts =>
             {
                 opts.Title = "Aibou Engine — Direct3D 12 Showcase | [1-5]/Tab Scene, Space Action, P Pause, R Reset, Drag Orbit, Wheel Zoom, F5 Reload, ESC Exit";

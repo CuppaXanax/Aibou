@@ -26,6 +26,21 @@ public sealed class ContentCookerTests : IDisposable
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
     [Fact]
+    public async Task ChangingCompressionRepacksUnchangedAssetsForBrowserAndDesktop()
+    {
+        byte[] bytes = new byte[4096];
+        File.WriteAllBytes(Path.Combine(Source, "data.bin"), bytes);
+        foreach (bool compress in new[] { true, false, true })
+        {
+            await ContentCooker.BuildAsync(Source, Output, compress);
+            using var archive = AibouPakArchive.OpenFile(Pak);
+            Assert.True(archive.TryGetEntry("data.bin", out var entry));
+            Assert.Equal(compress, entry.IsCompressed);
+            Assert.Equal(bytes, archive.ReadBytes("data.bin"));
+        }
+    }
+
+    [Fact]
     public async Task RebuildMatchesCleanCookAndServesRuntimeAssets()
     {
         var levels = Directory.CreateDirectory(Path.Combine(Source, "Levels"));

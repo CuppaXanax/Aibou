@@ -6,6 +6,9 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\*.cs;..\Shared\**\*.cs" />
+    <Content Include="..\Content\Player.aiboumat" Link="Content\Player.aiboumat" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
+    <ProjectReference Include="$(Engine)\core\Aibou.GameApplication\Aibou.GameApplication.csproj" />
+    <ProjectReference Include="$(Engine)\dev\Aibou.Development\Aibou.Development.csproj" Condition="'$(Configuration)' == 'Debug'" />
     <ProjectReference Include="$(Engine)\audio\Aibou.Audio.Windows\Aibou.Audio.Windows.csproj" />
     <ProjectReference Include="$(Engine)\graphics\Aibou.Rendering\Aibou.Rendering.csproj" />
     <ProjectReference Include="$(Engine)\graphics\Aibou.Rhi.D3D12\Aibou.Rhi.D3D12.csproj" />

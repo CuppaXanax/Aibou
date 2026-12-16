@@ -11,7 +11,7 @@ using Aibou.Levels.Prefabs;
 namespace Aibou.Cooker;
 
 internal sealed record Asset(string SourcePath, string Path, string SourceSha256, long SourceBytes, long CookedBytes, string[] Dependencies);
-internal sealed record Manifest(int AibouCookVersion, string PakSha256, Asset[] Assets);
+internal sealed record Manifest(int AibouCookVersion, string PakSha256, Asset[] Assets, bool Compress);
 
 [JsonSerializable(typeof(Manifest))]
 [JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
@@ -19,9 +19,9 @@ internal partial class CookJson : JsonSerializerContext;
 
 public static class ContentCooker
 {
-    private const int Version = 2;
+    private const int Version = 3;
 
-    public static async Task<(int Cooked, int Reused)> BuildAsync(string source, string output)
+    public static async Task<(int Cooked, int Reused)> BuildAsync(string source, string output, bool compress = true)
     {
         Activity? activity = EngineDiagnostics.ActivitySource.HasListeners()
             ? EngineDiagnostics.ActivitySource.StartActivity("Aibou.ContentCook")
@@ -31,7 +31,7 @@ public static class ContentCooker
         {
             activity?.SetTag("aibou.cooker.source", Path.GetFullPath(source));
             activity?.SetTag("aibou.cooker.output", Path.GetFullPath(output));
-            (int cooked, int reused) = await BuildCoreAsync(source, output).ConfigureAwait(false);
+            (int cooked, int reused) = await BuildCoreAsync(source, output, compress).ConfigureAwait(false);
             activity?.SetTag("aibou.cooker.assets_cooked", cooked);
             activity?.SetTag("aibou.cooker.assets_reused", reused);
             return (cooked, reused);
@@ -48,7 +48,7 @@ public static class ContentCooker
         }
     }
 
-    private static async Task<(int Cooked, int Reused)> BuildCoreAsync(string source, string output)
+    private static async Task<(int Cooked, int Reused)> BuildCoreAsync(string source, string output, bool compress)
     {
         source = Path.GetFullPath(source);
         output = Path.GetFullPath(output);
@@ -136,7 +136,7 @@ public static class ContentCooker
             }
         }
 
-        if (previous != null && previous.Assets.Length == assets.Count && reused == assets.Count)
+        if (previous != null && previous.Compress == compress && previous.Assets.Length == assets.Count && reused == assets.Count)
         {
             return (0, reused);
         }
@@ -169,9 +169,9 @@ public static class ContentCooker
                     }
 
                     return (asset.Path, data);
-                }));
+                }), compress);
             }
-            var result = new Manifest(Version, HashFile(stagedPak), [.. assets]);
+            var result = new Manifest(Version, HashFile(stagedPak), [.. assets], compress);
             using (var stream = new FileStream(stagedManifest, FileMode.CreateNew))
             {
                 JsonSerializer.Serialize(stream, result, CookJson.Default.Manifest);

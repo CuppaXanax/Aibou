@@ -1,4 +1,7 @@
 using Aibou.Extensions.Hosting;
+#if DEBUG
+using Aibou.Development;
+#endif
 using Aibou.GameApplication;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -15,6 +18,9 @@ string expectedName =
     builder.Configuration["Aibou:Engine:Name"] ??
     "Hosting sample";
 builder.AddAibouGameApplication(game => game
+#if DEBUG
+    .ConfigureHost(host => host.AddDevelopmentHotReload())
+#endif
     .AddConfigurationLayer(GameApplicationConfigLayer.Engine, options => options.Name = "Engine default")
     .AddConfigurationLayer(GameApplicationConfigLayer.Game, options => options.Name = "Hosting sample"));
 

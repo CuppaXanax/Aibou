@@ -23,8 +23,10 @@ itch.io and SteamPipe. Local publishing writes `artifacts\Moonlight` and never u
 
 Use `AibouHostBuilder` directly for a platform-owned loop, or reference
 `Aibou.GameApplication` for layered configuration and a managed loop. The
-[headless sample](samples/Aibou.Samples.GameApplication/Program.cs) runs one
-frame without a window or graphics backend. A deterministic run looks like this:
+[GameApplication sample](samples/Aibou.Samples.GameApplication/Program.cs) runs
+the [jam starter](docs/jam.md) on Windows. Use `dotnet watch --project samples\Aibou.Samples.GameApplication run`
+for live editing, or `dotnet run --project samples\Aibou.Samples.GameApplication -- --headless`
+for one frame without a window or graphics backend. A deterministic run looks like this:
 
 ```csharp
 using Aibou.GameApplication;

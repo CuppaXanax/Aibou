@@ -4,6 +4,9 @@ using Aibou.Audio;
 using Aibou.Audio.Windows;
 using Aibou.Content;
 using Aibou.Core.Hosting;
+#if DEBUG && !AIBOU_PACKAGED
+using Aibou.Development;
+#endif
 using Aibou.Drawing.Software;
 using Aibou.Input;
 using Aibou.Platform;
@@ -55,6 +58,9 @@ static class Program
         bool windowed = !smoke || args.Contains("--window");
         const uint width = 1280, height = 720;
         var builder = AibouHostBuilder.Create();
+#if DEBUG && !AIBOU_PACKAGED
+        builder.AddDevelopmentHotReload(o => o.OnReloadError = Console.Error.WriteLine);
+#endif
         if (windowed)
         {
             builder.UseWindowsPlatform(o =>

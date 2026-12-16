@@ -1,10 +1,12 @@
-using Aibou.Core.Math;
 using Aibou.GameApplication;
+using Jam;
 
-using var application = GameApplicationBuilder.Create(args)
+var builder = GameApplicationBuilder.Create(args)
     .AddConfigurationLayer(GameApplicationConfigLayer.Engine, options => options.Name = "Engine default")
-    .AddConfigurationLayer(GameApplicationConfigLayer.Game, options => options.Name = "Cornflower sample")
-    .Build();
+    .Configure(options =>
+    {
+        options.Name = "Cornflower Hop";
+        options.FixedDeltaTimeSeconds = 1.0 / 60;
+    });
 
-Console.WriteLine($"{application.Configuration.Name}: {Color4.CornflowerBlue}");
-application.RunFrames(1);
+WindowsGame.Run(builder, new Game());

@@ -58,7 +58,10 @@ if ($Action -eq 'deploy') {
 $content = Join-Path $game 'Content'
 $hasContent = Test-Path $content -PathType Container
 if ($hasContent -or $Action -eq 'cook') {
-    Invoke-Tool dotnet @('run','--project',"$root\tools\Aibou.Cooker",'-c','Release','--',$content,$cook)
+    $cookArgs = @('run','--project',"$root\tools\Aibou.Cooker",'-c','Release','--',$content,$cook)
+    # Browser .NET cannot decode Zstandard entries. Let HTTP handle compression.
+    if ($web) { $cookArgs += '--no-compression' }
+    Invoke-Tool dotnet $cookArgs
 }
 if ($Action -eq 'cook') { return }
 
@@ -75,8 +78,11 @@ if ($Action -in 'build','run') {
     $bin = Join-Path (Split-Path $windows) 'bin\Debug\net11.0'
     Copy-Content $bin
     if ($Action -eq 'build') { return }
-    $options = if ($Smoke) { '--smoke','--software' }
-    Invoke-Tool "$bin\$Name.exe" $options
+    if (!$Smoke) {
+        Invoke-Tool dotnet @('watch','--project',$windows,'run')
+        return
+    }
+    Invoke-Tool "$bin\$Name.exe" @('--smoke','--software')
     return
 }
 

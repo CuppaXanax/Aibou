@@ -63,8 +63,8 @@ try {
             return {
                 resources: resources.length, encodedBytes, downloadMs,
                 gpuReadyMs: mark('gpu') - mark('boot'),
-                runtimeAndPakMs: mark('runtime') - mark('gpu'),
-                exportsAndShadersMs: mark('assets') - mark('runtime'),
+                runtimeMs: mark('runtime') - mark('gpu'),
+                exportsAndAssetsMs: mark('assets') - mark('runtime'),
                 initializeMs: mark('initialized') - mark('assets'),
                 firstFrameMs: mark('first-frame'),
                 firstInputFrameMs: mark('input-frame'),
@@ -83,8 +83,8 @@ try {
             const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d');
             ctx.drawImage(image, 0, 0);
             const rgb = (x, y) => Array.from(ctx.getImageData(x, y, 1, 1).data.slice(0, 3));
-            // The moving marker covers at most one of the two white goal samples.
-            return [rgb(4, 4), rgb(298, 225), rgb(342, 225)];
+            // At 640 x 450 the 320 x 180 stage is centered at 2x scale.
+            return [rgb(4, 4), rgb(298, 313), rgb(342, 313)];
         }, screenshot.toString('base64'));
         if (pixels[0].some((v, i) => Math.abs(v - [100, 149, 237][i]) > 2) ||
             !pixels.slice(1).some(rgb => rgb.every(v => v >= 250)))

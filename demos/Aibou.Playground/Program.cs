@@ -4,6 +4,9 @@ using Aibou.Audio;
 using Aibou.Audio.Windows;
 using Aibou.Content;
 using Aibou.Core.Hosting;
+#if DEBUG && !AIBOU_PACKAGED
+using Aibou.Development;
+#endif
 using Aibou.Drawing.Software;
 using Aibou.Physics;
 using Aibou.Platform;
@@ -25,6 +28,9 @@ static class Program
     static void Main(string[] args)
     {
         var builder = AibouHostBuilder.Create().UsePlugin<JoltPhysicsPlugin>();
+#if DEBUG && !AIBOU_PACKAGED
+        builder.AddDevelopmentHotReload(o => o.OnReloadError = Console.Error.WriteLine);
+#endif
         if (args.Contains("--rehearse"))
         {
             using var headless = builder.Build();

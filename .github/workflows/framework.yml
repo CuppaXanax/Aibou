@@ -63,7 +63,8 @@ jobs:
         run: |
           dotnet publish samples\Aibou.Samples.GameApplication -c Release -r win-x64 -p:PublishAot=true -o artifacts\aot
           if ($LASTEXITCODE) { throw 'Native AOT publish failed' }
-          .\artifacts\aot\Aibou.Samples.GameApplication.exe
+          .\artifacts\aot\Aibou.Samples.GameApplication.exe --headless
+          if ($LASTEXITCODE) { throw 'Native AOT game loop failed' }
       - name: Native AOT generated component and replication codecs
         run: |
           dotnet publish tests\Aibou.ComponentModel.AotSmoke -c Release -r win-x64 -o artifacts\aot-components
