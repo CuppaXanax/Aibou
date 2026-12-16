@@ -158,6 +158,28 @@ silently swallow a failed release or convert cancellation into success.
 
 ## Review and enforcement
 
+`src` treats warnings as errors. The [rule ledger](../tools/Aibou.Analyzers/AnalyzerReleases.Unshipped.md)
+lists individual diagnostics; `.editorconfig` sets repository severity. These
+are the boundaries to use when adding an engine API:
+
+| Contract | Build gate | Advisory or review |
+| --- | --- | --- |
+| Control flow | IDE0011 and AIBOU080 require braces and separate sibling statements where enabled. AIBOU050-059 flag deep conditional nesting, mutations in expressions, assignment conditions and groups of positional Boolean literals. | A pure switch, pattern, projection or simple forwarder is not a violation. Name options at the call site; use the Boolean argument fix for calls and constructors. |
+| Execution | AIBOU009-016 and 018-020 check marked hot, frame, allocation-free, deterministic and mutation boundaries, static state, discarded tasks, platform references, documentation and suppression reasons. | AIBOU017 flags mutable collection APIs for review, including authoring DTOs. AIBOU060 flags possible growth, not a measured allocation. |
+| Lifetime | AIBOU021-030 check annotated ownership, frame escape and thread-affine calls. | Aliasing and disposal checks are local, not path-sensitive. Await checks use source order. An affinity annotation does not schedule work or verify a thread ID. |
+| Concurrency | AIBOU031-039 check `async void` outside visible event subscriptions, lock targets, direct delegate calls under locks, unbounded channels and marked frame/hot-path scheduling. | Review indirect callbacks, cancellation, fault observation and shutdown order separately. |
+| Memory | AIBOU042-046 check resource-size conversions and visible pool/native release patterns. CA2000, CA2213, CA2012 and CA2014 cover disposal, `ValueTask` and stack allocation in loops. | AIBOU040-041 and 047-049 flag stack bounds, array arithmetic and potentially costly struct copies. Measure before changing representation. |
+| Failure | CA2200 protects rethrows. AIBOU070-071 check unexplained empty catches and nullable collection-element forgiveness. | AIBOU072 highlights inline wait durations. Distinguish policy from an invariant before adding an option. |
+
+For example, `[Borrowed] Stream output` lets a writer use the stream, not
+dispose it or retain it. A factory returning `[return: Owned]` hands the
+caller a cleanup obligation. Use `using` or pass it to a parameter marked
+`[TransfersOwnership]`. Mark a resource type `[MustDispose]` when acquisition
+normally requires cleanup. Prefer `scoped`, `ref struct` and spans whenever
+the compiler can express the lifetime. `[FrameScoped]` and `[ThreadAffine]`
+describe additional engine constraints; none of these attributes changes
+CLR semantics.
+
 Keep generated and third-party sources out of mechanical edits. Change the
 generator rather than editing its output. Never weaken a gate merely to make
 a migration pass. For unavoidable exceptions, prefer the smallest possible

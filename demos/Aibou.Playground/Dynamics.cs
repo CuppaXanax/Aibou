@@ -210,7 +210,8 @@ sealed partial class Playground
         for (int i = Props.Count - 1; i >= 0; i--)
         {
             var p = Props[i];
-            if ((p.Fuse -= Tick) <= 0)
+            p.Fuse -= Tick;
+            if (p.Fuse <= 0)
             {
                 Blast(p);
                 continue;

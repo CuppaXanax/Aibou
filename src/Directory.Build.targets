@@ -3,7 +3,7 @@
   <Target Name="AibouCollectDependencies" Returns="@(_AibouEdge)">
     <ItemGroup>
       <_AibouEdge Include="$(MSBuildProjectName)|%(ProjectReference.Filename)"
-                  Condition="'%(ProjectReference.Filename)' != 'Aibou.Analyzers'" />
+                  Condition="'%(ProjectReference.Filename)' != 'Aibou.Analyzers' and '%(ProjectReference.Filename)' != 'Aibou.Analyzers.CodeFixes'" />
       <_AibouEdge Include="$(MSBuildProjectName)|%(PackageReference.Identity)"
                   Condition="'%(PackageReference.Identity)' != 'Microsoft.CodeAnalysis.PublicApiAnalyzers' and '%(PackageReference.IsImplicitlyDefined)' != 'true'" />
       <_AibouEdge Include="$(MSBuildProjectName)|%(FrameworkReference.Identity)"

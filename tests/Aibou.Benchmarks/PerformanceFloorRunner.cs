@@ -26,7 +26,7 @@ internal static class PerformanceFloorRunner
             Measure("ProfilerNoListener", 100_000, double.PositiveInfinity,
                 () => profiler.Invoke(context, next), budget.MaxMeasuredAllocations);
 
-            Measure("LinearArena", budget.ArenaIterations, budget.MaxArenaMs, () =>
+            Measure("LinearArena", budget.ArenaIterations, budget.MaxArenaMs, [Aibou.Core.Diagnostics.ThreadAffine] () =>
             {
                 arena.Reset();
                 _ = arena.Allocate<Matrix4x4>(1024);

@@ -84,7 +84,9 @@ public sealed class MemorySafetyAnalyzer : DiagnosticAnalyzer
             || stackAlloc.Type is not ArrayTypeSyntax arrayType
             || arrayType.RankSpecifiers.Count != 1
             || arrayType.RankSpecifiers[0].Sizes.Count != 1)
+        {
             return;
+        }
 
         ExpressionSyntax lengthExpression = arrayType.RankSpecifiers[0].Sizes[0];
         Optional<object?> constant = context.SemanticModel.GetConstantValue(lengthExpression, context.CancellationToken);
@@ -101,7 +103,10 @@ public sealed class MemorySafetyAnalyzer : DiagnosticAnalyzer
         {
             long bytes = (long)count * elementSize;
             if (bytes > LargeStackAllocationBytes)
+            {
                 Report(context, StackAllocSize, stackAlloc.GetLocation(), LargeStackAllocationBytes);
+            }
+
             return;
         }
 
@@ -113,7 +118,9 @@ public sealed class MemorySafetyAnalyzer : DiagnosticAnalyzer
     {
         if (IsGenerated(context.Operation.Syntax.SyntaxTree.FilePath)
             || context.Operation is not IArrayCreationOperation array)
+        {
             return;
+        }
 
         foreach (IOperation dimension in array.DimensionSizes)
         {
@@ -135,7 +142,9 @@ public sealed class MemorySafetyAnalyzer : DiagnosticAnalyzer
             || binary.OperatorKind is not (BinaryOperatorKind.Multiply or BinaryOperatorKind.Add or BinaryOperatorKind.Subtract)
             || !HasRuntimeOperand(binary)
             || !IsResourceSizeExpression(binary) && !IsPooledRentSize(binary))
+        {
             return;
+        }
 
         DiagnosticDescriptor descriptor = IsPooledRentSize(binary) ? ArraySizeArithmetic : ResourceSizeArithmetic;
         Report(context, descriptor, binary, binary.OperatorKind.ToString().ToLowerInvariant());
@@ -145,7 +154,9 @@ public sealed class MemorySafetyAnalyzer : DiagnosticAnalyzer
     {
         if (IsGenerated(context.Operation.Syntax.SyntaxTree.FilePath)
             || context.Operation is not IInvocationOperation invocation)
+        {
             return;
+        }
 
         IMethodSymbol method = invocation.TargetMethod;
         string typeName = method.ContainingType.OriginalDefinition.ToDisplayString();
@@ -169,7 +180,10 @@ public sealed class MemorySafetyAnalyzer : DiagnosticAnalyzer
             bool returned = IsDirectlyReturned(invocation)
                 || containingMethod is not null && allocatedName is not null && IsLocalReturned(containingMethod, allocatedName);
             if (!returned && !HasNativeRelease(GetContainingType(context.ContainingSymbol), allocatedName))
+            {
                 Report(context, NativeMemoryRelease, invocation);
+            }
+
             return;
         }
 
@@ -180,7 +194,9 @@ public sealed class MemorySafetyAnalyzer : DiagnosticAnalyzer
             bool returned = IsDirectlyReturned(invocation)
                 || containingMethod is not null && allocatedName is not null && IsLocalReturned(containingMethod, allocatedName);
             if (!returned && !HasMarshalRelease(GetContainingType(context.ContainingSymbol), allocatedName))
+            {
                 Report(context, HGlobalRelease, invocation);
+            }
         }
     }
 
@@ -191,7 +207,9 @@ public sealed class MemorySafetyAnalyzer : DiagnosticAnalyzer
         if (method is null || IsOwnershipTransferred(invocation)
             || localName is not null && IsLocalReturned(method, localName)
             || localName is not null && HasMatchingArrayPoolReturn(method, localName))
+        {
             return;
+        }
 
         Report(context, ArrayPoolReturn, invocation, localName ?? "returned buffer");
     }
@@ -203,7 +221,9 @@ public sealed class MemorySafetyAnalyzer : DiagnosticAnalyzer
         if (method is null || IsScopedOwner(invocation) || IsOwnershipTransferred(invocation)
             || localName is not null && IsLocalReturned(method, localName)
             || HasOwnerRelease(method, invocation))
+        {
             return;
+        }
 
         string name = localName ?? "owner";
         Report(context, MemoryPoolDispose, invocation, name);
@@ -215,19 +235,27 @@ public sealed class MemorySafetyAnalyzer : DiagnosticAnalyzer
         foreach (IParameterSymbol parameter in method.Parameters)
         {
             if (parameter.RefKind != RefKind.None || !IsLargeValueType(parameter.Type))
+            {
                 continue;
+            }
+
             Report(context, LargeValueParameter, parameter, parameter.Type.ToDisplayString(), LargeValueBytes);
         }
 
         if (method.ReturnsByRef || method.ReturnsByRefReadonly || !IsLargeValueType(method.ReturnType))
+        {
             return;
+        }
 
         foreach (SyntaxReference reference in method.DeclaringSyntaxReferences)
         {
             if (reference.GetSyntax() is not MethodDeclarationSyntax declaration
                 || declaration.ExpressionBody is null && declaration.Body is null
                 || IsGenerated(declaration.SyntaxTree.FilePath))
+            {
                 continue;
+            }
+
             Report(context, LargeValueReturn, method, method.ReturnType.ToDisplayString(), LargeValueBytes);
             break;
         }
@@ -239,7 +267,9 @@ public sealed class MemorySafetyAnalyzer : DiagnosticAnalyzer
             || context.Operation is not ISimpleAssignmentOperation assignment
             || !IsLargeValueType(assignment.Value.Type)
             || assignment.Value.Type?.IsValueType != true)
+        {
             return;
+        }
 
         Report(context, LargeValueCopy, assignment, assignment.Value.Type!.ToDisplayString(), LargeValueBytes);
     }
@@ -251,7 +281,9 @@ public sealed class MemorySafetyAnalyzer : DiagnosticAnalyzer
             if (!binary.IsChecked && binary.Type?.SpecialType == SpecialType.System_Int32
                 && binary.OperatorKind is BinaryOperatorKind.Multiply or BinaryOperatorKind.Add
                 && HasRuntimeOperand(binary))
+            {
                 return binary;
+            }
 
             IOperation? nested = FindUncheckedSizeArithmetic(binary.LeftOperand);
             return nested ?? FindUncheckedSizeArithmetic(binary.RightOperand);
@@ -261,7 +293,9 @@ public sealed class MemorySafetyAnalyzer : DiagnosticAnalyzer
         {
             IOperation? nested = FindUncheckedSizeArithmetic(child);
             if (nested is not null)
+            {
                 return nested;
+            }
         }
 
         return null;
@@ -273,14 +307,22 @@ public sealed class MemorySafetyAnalyzer : DiagnosticAnalyzer
         {
             if (current is IConversionOperation conversion
                 && conversion.Type?.SpecialType == SpecialType.System_UIntPtr)
+            {
                 return true;
+            }
+
             if (current is IObjectCreationOperation creation
                 && creation.Constructor?.ContainingType.Name == "RhiBufferDesc")
+            {
                 return true;
+            }
+
             if (current is IInvocationOperation invocation
                 && (invocation.TargetMethod.Name is "CreateBuffer" or "CreateRawBufferResource"
                     or "UploadBufferData" or "Alloc" or "AllocZeroed" or "AlignedAlloc" or "AllocHGlobal"))
+            {
                 return true;
+            }
         }
         return false;
     }
@@ -292,7 +334,9 @@ public sealed class MemorySafetyAnalyzer : DiagnosticAnalyzer
             if (current is IInvocationOperation invocation
                 && invocation.TargetMethod.Name == "Rent"
                 && invocation.TargetMethod.ContainingType.OriginalDefinition.ToDisplayString() == "System.Buffers.ArrayPool<T>")
+            {
                 return true;
+            }
         }
         return false;
     }
@@ -310,17 +354,24 @@ public sealed class MemorySafetyAnalyzer : DiagnosticAnalyzer
     {
         string? localName = AssignedLocalName(rent);
         if (localName is null)
+        {
             return false;
+        }
 
         foreach (InvocationExpressionSyntax invocation in FindInvocations(method))
         {
             string expression = invocation.Expression.ToString();
             if (!expression.EndsWith(".Dispose", StringComparison.Ordinal)
                 && !expression.EndsWith(".Return", StringComparison.Ordinal))
+            {
                 continue;
+            }
+
             if (expression.StartsWith(localName + ".", StringComparison.Ordinal)
                 || invocation.ArgumentList.Arguments.Any(argument => argument.Expression.ToString() == localName))
+            {
                 return true;
+            }
         }
 
         return false;
@@ -331,7 +382,9 @@ public sealed class MemorySafetyAnalyzer : DiagnosticAnalyzer
         SyntaxNode? parent = rent.Syntax.Parent;
         while (parent is not null && parent is not LocalDeclarationStatementSyntax
                && parent is not UsingStatementSyntax)
+        {
             parent = parent.Parent;
+        }
 
         return parent is UsingStatementSyntax
             || parent is LocalDeclarationStatementSyntax local && local.UsingKeyword != default;
@@ -343,14 +396,19 @@ public sealed class MemorySafetyAnalyzer : DiagnosticAnalyzer
         {
             SyntaxNode syntax = reference.GetSyntax();
             foreach (InvocationExpressionSyntax invocation in syntax.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
+            {
                 yield return invocation;
+            }
         }
     }
 
     private static bool HasNativeRelease(INamedTypeSymbol? containingType, string? allocatedName)
     {
         if (containingType is null || allocatedName is null)
+        {
             return false;
+        }
+
         return FindTypeInvocations(containingType).Any(invocation =>
         {
             string expression = invocation.Expression.ToString();
@@ -363,7 +421,10 @@ public sealed class MemorySafetyAnalyzer : DiagnosticAnalyzer
     private static bool HasMarshalRelease(INamedTypeSymbol? containingType, string? allocatedName)
     {
         if (containingType is null || allocatedName is null)
+        {
             return false;
+        }
+
         return FindTypeInvocations(containingType).Any(invocation =>
             invocation.Expression.ToString().Contains("Marshal", StringComparison.Ordinal)
             && invocation.Expression.ToString().EndsWith(".FreeHGlobal", StringComparison.Ordinal)
@@ -381,7 +442,9 @@ public sealed class MemorySafetyAnalyzer : DiagnosticAnalyzer
         {
             SyntaxNode syntax = reference.GetSyntax();
             foreach (InvocationExpressionSyntax invocation in syntax.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
+            {
                 yield return invocation;
+            }
         }
     }
 
@@ -389,12 +452,20 @@ public sealed class MemorySafetyAnalyzer : DiagnosticAnalyzer
     {
         IOperation operation = invocation;
         while (operation.Parent is IConversionOperation or IParenthesizedOperation)
+        {
             operation = operation.Parent;
+        }
 
         if (operation.Parent is IVariableInitializerOperation { Parent: IVariableDeclaratorOperation declarator })
+        {
             return declarator.Symbol.Name;
+        }
+
         if (operation.Parent is ISimpleAssignmentOperation { Target: ILocalReferenceOperation local })
+        {
             return local.Local.Name;
+        }
+
         return null;
     }
 
@@ -402,7 +473,10 @@ public sealed class MemorySafetyAnalyzer : DiagnosticAnalyzer
     {
         IOperation operation = invocation;
         while (operation.Parent is IConversionOperation or IParenthesizedOperation)
+        {
             operation = operation.Parent;
+        }
+
         return operation.Parent switch
         {
             IVariableInitializerOperation { Parent: IVariableDeclaratorOperation declarator } => declarator.Symbol.Name,
@@ -416,7 +490,10 @@ public sealed class MemorySafetyAnalyzer : DiagnosticAnalyzer
     {
         IOperation operation = invocation;
         while (operation.Parent is IConversionOperation or IParenthesizedOperation)
+        {
             operation = operation.Parent;
+        }
+
         return operation.Parent is IReturnOperation;
     }
 
@@ -424,7 +501,10 @@ public sealed class MemorySafetyAnalyzer : DiagnosticAnalyzer
     {
         IOperation operation = invocation;
         while (operation.Parent is IConversionOperation or IParenthesizedOperation)
+        {
             operation = operation.Parent;
+        }
+
         return operation.Parent is IReturnOperation
             || operation.Parent is ISimpleAssignmentOperation { Target: IFieldReferenceOperation };
     }
@@ -443,7 +523,9 @@ public sealed class MemorySafetyAnalyzer : DiagnosticAnalyzer
                 {
                     if (assignment.Right is IdentifierNameSyntax source && aliases.Contains(source.Identifier.ValueText)
                         && assignment.Left is IdentifierNameSyntax target)
+                    {
                         added |= aliases.Add(target.Identifier.ValueText);
+                    }
                 }
             }
             while (added);
@@ -453,7 +535,9 @@ public sealed class MemorySafetyAnalyzer : DiagnosticAnalyzer
                 if (returnStatement.Expression is not null
                     && returnStatement.Expression.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>()
                         .Any(identifier => aliases.Contains(identifier.Identifier.ValueText)))
+                {
                     return true;
+                }
             }
         }
 
@@ -466,9 +550,14 @@ public sealed class MemorySafetyAnalyzer : DiagnosticAnalyzer
     private static int EstimateSize(ITypeSymbol? type)
     {
         if (type is null)
+        {
             return 0;
+        }
+
         if (type.TypeKind == TypeKind.Enum && type is INamedTypeSymbol enumType)
+        {
             return EstimateSize(enumType.EnumUnderlyingType);
+        }
 
         return type.SpecialType switch
         {
@@ -485,13 +574,17 @@ public sealed class MemorySafetyAnalyzer : DiagnosticAnalyzer
     private static int EstimateCompositeSize(ITypeSymbol type, HashSet<ITypeSymbol> visiting)
     {
         if (type is not INamedTypeSymbol named || !type.IsValueType || !visiting.Add(type))
+        {
             return type.IsValueType ? 0 : IntPtr.Size;
+        }
 
         int size = 0;
         foreach (IFieldSymbol field in named.GetMembers().OfType<IFieldSymbol>())
         {
             if (!field.IsStatic)
+            {
                 size = Math.Min(4096, size + EstimateSizeRecursive(field.Type, visiting));
+            }
         }
         visiting.Remove(type);
         return size;
@@ -500,9 +593,15 @@ public sealed class MemorySafetyAnalyzer : DiagnosticAnalyzer
     private static int EstimateSizeRecursive(ITypeSymbol type, HashSet<ITypeSymbol> visiting)
     {
         if (type.SpecialType != SpecialType.None || type.TypeKind == TypeKind.Enum)
+        {
             return EstimateSize(type);
+        }
+
         if (type.IsReferenceType)
+        {
             return IntPtr.Size;
+        }
+
         return EstimateCompositeSize(type, visiting);
     }
 

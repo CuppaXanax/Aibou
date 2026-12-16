@@ -5,8 +5,10 @@ namespace Aibou.Drawing;
 /// <summary>Builds triangle meshes for fills and strokes.</summary>
 public static class DrawingPathTessellator
 {
+#pragma warning disable AIBOU012 // Each thread reuses its own scratch indices, never a host or a drawing resource.
     [ThreadStatic]
     private static List<int>? _earRing;
+#pragma warning restore AIBOU012
 
     /// <summary>Tessellates flattened contours into triangles.</summary>
     public static DrawingMesh2D TessellateFill(DrawingPath path, float tolerance = 0.25f)

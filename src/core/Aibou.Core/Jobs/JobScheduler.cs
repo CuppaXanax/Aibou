@@ -9,11 +9,13 @@ namespace Aibou.Core.Jobs;
 /// </summary>
 public sealed class JobScheduler : IDisposable, IAsyncDisposable
 {
+#pragma warning disable AIBOU012 // Nested dispatch needs the current worker identity, isolated per thread and restored on exit.
     [ThreadStatic]
     private static JobScheduler? s_executingScheduler;
 
     [ThreadStatic]
     private static int s_executingWorkerIndex;
+#pragma warning restore AIBOU012
 
     private readonly Lock _dispatchLock = new();
     private readonly Thread[] _workers;
@@ -285,7 +287,9 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
     {
         if (ReferenceEquals(s_executingScheduler, this))
         {
-            _ = DisposeAsync().AsTask();
+#pragma warning disable AIBOU014 // EnsureDisposeTask retains the shared join task; waiting here would deadlock the executing worker.
+            _ = EnsureDisposeTask();
+#pragma warning restore AIBOU014
             return;
         }
         DisposeAsync().AsTask().GetAwaiter().GetResult();

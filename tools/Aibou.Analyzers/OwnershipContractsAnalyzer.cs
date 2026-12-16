@@ -3,9 +3,9 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Operations;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Aibou.Analyzers;
 
@@ -15,7 +15,7 @@ public sealed class OwnershipContractsAnalyzer : DiagnosticAnalyzer
 {
     private const string ContractNamespace = "Aibou.Core.Diagnostics.";
     private static readonly DiagnosticDescriptor BorrowedEscape = Rule("AIBOU021", "Borrowed value escapes", "Borrowed value '{0}' cannot escape into a field, return value, or captured closure", "Aibou.Ownership");
-    private static readonly DiagnosticDescriptor BorrowedTransfer = Rule("AIBOU022", "Borrowed value is transferred", "Borrowed value '{0}' cannot be passed to an ownership-taking parameter", "Aibou.Ownership");
+    private static readonly DiagnosticDescriptor BorrowedTransfer = Rule("AIBOU022", "Borrowed value is consumed", "Borrowed value '{0}' cannot be disposed or transferred", "Aibou.Ownership");
     private static readonly DiagnosticDescriptor OwnedResultIgnored = Rule("AIBOU023", "Owned result is ignored", "Owned result of '{0}' must be disposed, retained, or transferred", "Aibou.Ownership");
     private static readonly DiagnosticDescriptor OwnedLocalNotReleased = Rule("AIBOU024", "Owned local is not released", "Owned value '{0}' is not disposed or transferred before this method exits", "Aibou.Ownership");
     private static readonly DiagnosticDescriptor FrameScopedEscape = Rule("AIBOU025", "Frame-scoped value escapes", "Frame-scoped value '{0}' cannot escape into a field or return value", "Aibou.Lifetime");
@@ -93,9 +93,22 @@ public sealed class OwnershipContractsAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        if (context.ContainingSymbol is IMethodSymbol caller
-            && (HasAttribute(caller, ContractNamespace + "ThreadAffineAttribute")
-                || HasAttribute(caller.ContainingType, ContractNamespace + "ThreadAffineAttribute")))
+        ISymbol caller = context.ContainingSymbol;
+        for (IOperation? parent = operation.Parent; parent is not null; parent = parent.Parent)
+        {
+            if (parent is IAnonymousFunctionOperation lambda)
+            {
+                caller = lambda.Symbol;
+                break;
+            }
+            if (parent is ILocalFunctionOperation local)
+            {
+                caller = local.Symbol;
+                break;
+            }
+        }
+        if (HasAttribute(caller, ContractNamespace + "ThreadAffineAttribute")
+            || HasAttribute(caller.ContainingType, ContractNamespace + "ThreadAffineAttribute"))
         {
             return;
         }
@@ -122,7 +135,6 @@ public sealed class OwnershipContractsAnalyzer : DiagnosticAnalyzer
         private readonly HashSet<ISymbol> _transferred = new(SymbolEqualityComparer.Default);
         private readonly HashSet<ISymbol> _reported = new(SymbolEqualityComparer.Default);
         private readonly Dictionary<ISymbol, HashSet<ISymbol>> _aliases = new(SymbolEqualityComparer.Default);
-        private readonly bool _hasAwait;
 
         public FlowState(OperationBlockAnalysisContext context, IMethodSymbol method)
         {
@@ -144,14 +156,16 @@ public sealed class OwnershipContractsAnalyzer : DiagnosticAnalyzer
                 }
             }
 
-            _hasAwait = context.OperationBlocks.Any(block => Descendants(block).Any(operation => operation is IAwaitOperation));
         }
 
         public void Visit(IOperation operation)
         {
             if (operation is IAnonymousFunctionOperation anonymous)
             {
-                ReportCapturedContracts(anonymous);
+                if (_borrowed.Count != 0 || _frameScoped.Count != 0)
+                {
+                    ReportCapturedContracts(anonymous);
+                }
                 return;
             }
 
@@ -174,13 +188,14 @@ public sealed class OwnershipContractsAnalyzer : DiagnosticAnalyzer
                 case IInvocationOperation invocation:
                     AnalyzeInvocation(invocation);
                     break;
-                case IExpressionStatementOperation expressionStatement
-                    when expressionStatement.Operation is IInvocationOperation ignored:
-                    AnalyzeIgnoredResult(ignored);
+                case IObjectCreationOperation creation:
+                    AnalyzeArguments(creation.Arguments);
                     break;
-                case IExpressionStatementOperation expressionStatement
-                    when expressionStatement.Operation is IObjectCreationOperation ignoredCreation:
-                    AnalyzeIgnoredCreation(ignoredCreation);
+                case IUsingOperation scope when scope.Resources is not IVariableDeclarationGroupOperation:
+                    AnalyzeRelease(scope, Unwrap(scope.Resources));
+                    break;
+                case IExpressionStatementOperation expressionStatement:
+                    AnalyzeIgnoredResult(expressionStatement.Operation);
                     break;
                 case IAwaitOperation awaitOperation:
                     AnalyzeAwait(awaitOperation);
@@ -232,6 +247,10 @@ public sealed class OwnershipContractsAnalyzer : DiagnosticAnalyzer
             if (IsBorrowed(value))
             {
                 _borrowed.Add(declarator.Symbol);
+                if (IsUsingLocal(declarator.Symbol))
+                {
+                    Report(BorrowedTransfer, declarator, ReferencedName(value));
+                }
             }
             if (IsFrameScoped(value))
             {
@@ -252,6 +271,11 @@ public sealed class OwnershipContractsAnalyzer : DiagnosticAnalyzer
         {
             IOperation target = Unwrap(assignment.Target);
             IOperation value = Unwrap(assignment.Value);
+            if (target is IDiscardOperation)
+            {
+                AnalyzeIgnoredResult(value);
+                return;
+            }
             if (target is ILocalReferenceOperation localTarget)
             {
                 CopyMembership(_borrowed, localTarget.Local, IsBorrowed(value));
@@ -305,7 +329,16 @@ public sealed class OwnershipContractsAnalyzer : DiagnosticAnalyzer
 
         private void AnalyzeInvocation(IInvocationOperation invocation)
         {
-            foreach (IArgumentOperation argument in invocation.Arguments)
+            AnalyzeArguments(invocation.Arguments);
+            if (invocation.Instance is not null && IsDisposalMethod(invocation.TargetMethod))
+            {
+                AnalyzeRelease(invocation, Unwrap(invocation.Instance));
+            }
+        }
+
+        private void AnalyzeArguments(ImmutableArray<IArgumentOperation> arguments)
+        {
+            foreach (IArgumentOperation argument in arguments)
             {
                 IParameterSymbol? parameter = argument.Parameter;
                 if (parameter is null)
@@ -313,59 +346,40 @@ public sealed class OwnershipContractsAnalyzer : DiagnosticAnalyzer
                     continue;
                 }
                 IOperation value = Unwrap(argument.Value);
-                if (IsBorrowed(value)
-                    && (HasAttribute(parameter, ContractNamespace + "TransfersOwnershipAttribute")
-                        || HasAttribute(parameter, ContractNamespace + "OwnedAttribute")))
-                {
-                    Report(BorrowedTransfer, argument, ReferencedName(value));
-                }
                 if (HasAttribute(parameter, ContractNamespace + "TransfersOwnershipAttribute")
                     || HasAttribute(parameter, ContractNamespace + "OwnedAttribute"))
                 {
+                    if (IsBorrowed(value))
+                    {
+                        Report(BorrowedTransfer, argument, ReferencedName(value));
+                    }
                     Transfer(value);
                 }
             }
-
-            if (IsDisposalMethod(invocation.TargetMethod)
-                && invocation.Instance is not null)
-            {
-                Release(Unwrap(invocation.Instance));
-            }
         }
 
-        private void AnalyzeIgnoredResult(IInvocationOperation invocation)
+        private void AnalyzeIgnoredResult(IOperation operation)
         {
-            if (IsOwnedSource(invocation))
+            string name = operation is IInvocationOperation invocation ? invocation.TargetMethod.Name : operation.Type?.Name ?? "resource";
+            if (IsOwnedSource(operation))
             {
-                Report(OwnedResultIgnored, invocation, invocation.TargetMethod.Name);
+                Report(OwnedResultIgnored, operation, name);
             }
-            if (IsMustDisposeSource(invocation))
+            else if (IsMustDisposeSource(operation))
             {
-                Report(MustDisposeResultIgnored, invocation, invocation.TargetMethod.Name);
-            }
-        }
-
-        private void AnalyzeIgnoredCreation(IObjectCreationOperation creation)
-        {
-            if (HasAttribute(creation.Type, ContractNamespace + "OwnedAttribute"))
-            {
-                Report(OwnedResultIgnored, creation, creation.Type?.Name ?? "resource");
-            }
-            if (HasAttribute(creation.Type, ContractNamespace + "MustDisposeAttribute"))
-            {
-                Report(MustDisposeResultIgnored, creation, creation.Type?.Name ?? "resource");
+                Report(MustDisposeResultIgnored, operation, name);
             }
         }
 
         private void AnalyzeAwait(IAwaitOperation awaitOperation)
         {
-            if (!_hasAwait)
+            if (_frameScoped.Count == 0)
             {
                 return;
             }
 
             foreach (IOperation reference in _context.OperationBlocks.SelectMany(Descendants)
-                .Where(operation => operation.Syntax.SpanStart > awaitOperation.Syntax.SpanStart))
+                .Where(operation => operation.Syntax.SpanStart >= awaitOperation.Syntax.Span.End))
             {
                 foreach (ISymbol symbol in ReferencedSymbols(reference))
                 {
@@ -433,21 +447,26 @@ public sealed class OwnershipContractsAnalyzer : DiagnosticAnalyzer
 
         private static bool IsDisposalMethod(IMethodSymbol method)
         {
-            if (method.Name == "Dispose")
+            if (method.IsStatic || method.Parameters.Length != 0)
             {
-                return method.ContainingType.AllInterfaces.Any(type =>
-                    string.Equals(type.ToDisplayString(), "System.IDisposable", StringComparison.Ordinal));
+                return false;
             }
-            if (method.Name == "DisposeAsync")
+            string? contract = method.Name switch
             {
-                return method.ContainingType.AllInterfaces.Any(type =>
-                    string.Equals(type.ToDisplayString(), "System.IAsyncDisposable", StringComparison.Ordinal));
-            }
-            return false;
+                "Dispose" => "System.IDisposable",
+                "DisposeAsync" => "System.IAsyncDisposable",
+                _ => null
+            };
+            return contract is not null && (method.ContainingType.ToDisplayString() == contract
+                || method.ContainingType.AllInterfaces.Any(type => type.ToDisplayString() == contract));
         }
 
-        private void Release(IOperation receiver)
+        private void AnalyzeRelease(IOperation operation, IOperation receiver)
         {
+            if (IsBorrowed(receiver))
+            {
+                Report(BorrowedTransfer, operation, ReferencedName(receiver));
+            }
             foreach (ISymbol symbol in ReferencedSymbols(receiver))
             {
                 if (_owned.Contains(symbol) || _mustDispose.Contains(symbol))
@@ -504,16 +523,15 @@ public sealed class OwnershipContractsAnalyzer : DiagnosticAnalyzer
             }
         }
 
-        private bool IsUsingLocal(ISymbol symbol)
+        private static bool IsUsingLocal(ISymbol symbol)
         {
             if (symbol is not ILocalSymbol local)
             {
                 return false;
             }
             SyntaxNode? declaration = local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax();
-            return declaration?.AncestorsAndSelf().Any(node =>
-                node is UsingStatementSyntax
-                || node is LocalDeclarationStatementSyntax localDeclaration && localDeclaration.UsingKeyword != default) == true;
+            return declaration?.Parent?.Parent is UsingStatementSyntax
+                or LocalDeclarationStatementSyntax { UsingKeyword.RawKind: not 0 };
         }
 
         private void ReportOnce(ISymbol symbol, DiagnosticDescriptor rule)

@@ -7,7 +7,9 @@ internal static class WorldDiagnostics
 {
     private static readonly ConcurrentDictionary<long, WeakReference<EntityWorld>> Worlds = new();
     private static readonly Meter Meter = new("Aibou.World");
+#pragma warning disable AIBOU012 // Interlocked IDs distinguish worlds across hosts in the shared diagnostic stream.
     private static long _nextWorldId;
+#pragma warning restore AIBOU012
 
     static WorldDiagnostics()
     {

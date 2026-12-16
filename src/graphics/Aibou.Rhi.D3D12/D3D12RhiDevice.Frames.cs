@@ -103,8 +103,13 @@ public sealed unsafe partial class D3D12RhiDevice
                             continue;
                         }
 
+                        string? scopeName = _scopeNames[_frameSlot * MaxProfileScopes + i];
+                        if (scopeName is null)
+                        {
+                            continue;
+                        }
                         _lastGpuPassTimings[_lastGpuPassCount++] = new GpuPassTiming(
-                            _scopeNames[_frameSlot * MaxProfileScopes + i]!,
+                            scopeName,
                             (start - ts[0]) * 1000.0 / _gpuTimestampFrequency,
                             (end - start) * 1000.0 / _gpuTimestampFrequency);
                     }

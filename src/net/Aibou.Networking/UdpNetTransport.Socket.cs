@@ -74,9 +74,11 @@ public sealed partial class UdpNetTransport
             }
             catch (PlatformNotSupportedException)
             {
+                // This optional socket behavior is unavailable on some runtimes; binding still works without it.
             }
             catch (SocketException)
             {
+                // The OS may reject this optional control code; UDP transport remains usable with default behavior.
             }
 
             socket.Blocking = false;

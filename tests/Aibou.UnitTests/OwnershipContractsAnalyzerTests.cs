@@ -75,6 +75,81 @@ public sealed class OwnershipContractsAnalyzerTests
     }
 
     [Fact]
+    public async Task InterfaceDisposalConstructorTransferAndExplicitDiscardsRespectOwnership()
+    {
+        const string source = """
+            using System;
+            using Aibou.Core.Diagnostics;
+            public sealed class Holder
+            {
+                public Holder([TransfersOwnership] IDisposable item) { }
+                [return: Owned] static IDisposable Open() => throw new Exception();
+                static void Bad([Borrowed] IDisposable item)
+                {
+                    var alias = item;
+                    alias.Dispose();
+                    _ = new Holder(item);
+                    _ = Open();
+                }
+                static void Good()
+                {
+                    var first = Open();
+                    first.Dispose();
+                    var second = Open();
+                    _ = new Holder(second);
+                }
+            }
+            """;
+        var diagnostics = await AnalyzeAsync(source);
+        Assert.Equal(new[] { "AIBOU022", "AIBOU022", "AIBOU023" }, diagnostics.Select(d => d.Id).Order());
+    }
+
+    [Fact]
+    public async Task AffinityDoesNotFlowImplicitlyIntoDeferredCallbacks()
+    {
+        const string source = """
+            using Aibou.Core.Diagnostics;
+            static class Frame
+            {
+                [ThreadAffine] static void Draw() { }
+                [ThreadAffine] static System.Action Deferred() => () => Draw();
+                static System.Action Marked() => [ThreadAffine] () => Draw();
+            }
+            """;
+        var diagnostics = await AnalyzeAsync(source);
+        var violation = Assert.Single(diagnostics);
+        Assert.Equal("AIBOU027", violation.Id);
+        Assert.Equal(source.IndexOf("Draw();", StringComparison.Ordinal), violation.Location.SourceSpan.Start);
+    }
+
+    [Fact]
+    public async Task UsingOnlyReleasesItsOwnResource()
+    {
+        const string source = """
+            using System;
+            using Aibou.Core.Diagnostics;
+            static class Resources
+            {
+                [return: Owned] static IDisposable Open() => throw new Exception();
+                static void Run([Borrowed] IDisposable borrowed)
+                {
+                    using var illegal = borrowed;
+                    var released = Open();
+                    using (released) { }
+                    using (var owner = Open())
+                    {
+                        var leaked = Open();
+                    }
+                }
+            }
+            """;
+        var diagnostics = await AnalyzeAsync(source);
+        Assert.Single(diagnostics, d => d.Id == "AIBOU022");
+        var leak = Assert.Single(diagnostics, d => d.Id == "AIBOU024");
+        Assert.Contains("leaked", leak.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task BorrowedValueMayRemainLocal()
     {
         const string source = """

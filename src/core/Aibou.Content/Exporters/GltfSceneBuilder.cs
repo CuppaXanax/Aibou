@@ -93,9 +93,11 @@ public sealed class GltfSceneBuilder
             }
             else
             {
-                JsonObject parent = nodes[part.Parent]!.AsObject();
+                JsonObject parent = nodes[part.Parent]?.AsObject()
+                    ?? throw new InvalidOperationException("Parent node must be emitted before its child.");
                 parent["children"] ??= new JsonArray();
-                Append(parent["children"]!.AsArray(), nodes.Count);
+                Append(parent["children"]?.AsArray()
+                    ?? throw new InvalidOperationException("Parent child list must be a JSON array."), nodes.Count);
             }
             Append(nodes, node);
             if (part.Mesh is not { } mesh)

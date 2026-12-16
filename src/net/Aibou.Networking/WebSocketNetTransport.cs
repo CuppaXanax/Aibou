@@ -20,6 +20,7 @@ public sealed class WebSocketNetTransport : INetTransport
     private readonly object _slotGate = new();
     private int _pollCursor;
     private volatile bool _disposed;
+    private Task _connectionLoop = Task.CompletedTask;
 
     private sealed class PeerState : IDisposable
     {
@@ -62,6 +63,7 @@ public sealed class WebSocketNetTransport : INetTransport
             }
             catch (ObjectDisposedException)
             {
+                // Concurrent shutdown may dispose this peer resource before its idempotent cleanup runs.
             }
         }
 
@@ -74,6 +76,7 @@ public sealed class WebSocketNetTransport : INetTransport
             }
             catch (ObjectDisposedException)
             {
+                // Concurrent shutdown may dispose this peer resource before its idempotent cleanup runs.
             }
 
             try
@@ -82,6 +85,7 @@ public sealed class WebSocketNetTransport : INetTransport
             }
             catch (ObjectDisposedException)
             {
+                // Concurrent shutdown may dispose this peer resource before its idempotent cleanup runs.
             }
 
             Task? recv = ReceiveTask;
@@ -100,6 +104,7 @@ public sealed class WebSocketNetTransport : INetTransport
             }
             catch (AggregateException)
             {
+                // Peer task faults are represented by disconnection; disposal waits are best effort.
             }
 
             try
@@ -108,6 +113,7 @@ public sealed class WebSocketNetTransport : INetTransport
             }
             catch (ObjectDisposedException)
             {
+                // Concurrent shutdown may dispose this peer resource before its idempotent cleanup runs.
             }
 
             try
@@ -116,6 +122,7 @@ public sealed class WebSocketNetTransport : INetTransport
             }
             catch (ObjectDisposedException)
             {
+                // Concurrent shutdown may dispose this peer resource before its idempotent cleanup runs.
             }
 
             PeerCts = null;
@@ -229,6 +236,7 @@ public sealed class WebSocketNetTransport : INetTransport
             }
             catch (HttpListenerException) when (attempt < 7)
             {
+                // An ephemeral port may have been claimed after probing; retry with another candidate.
             }
         }
 
@@ -275,7 +283,7 @@ public sealed class WebSocketNetTransport : INetTransport
             bufferPool: bufferPool,
             ringCapacity: ringCapacity);
 
-        _ = transport.RunClientConnectLoopAsync(serverUri);
+        transport._connectionLoop = transport.RunClientConnectLoopAsync(serverUri);
         return transport;
     }
 
@@ -286,6 +294,11 @@ public sealed class WebSocketNetTransport : INetTransport
         {
             transportEvent = default;
             return false;
+        }
+
+        if (_connectionLoop.IsFaulted)
+        {
+            _connectionLoop.GetAwaiter().GetResult();
         }
 
         int peerCount = _peers.Length - 1;
@@ -379,6 +392,7 @@ public sealed class WebSocketNetTransport : INetTransport
         }
         catch (ObjectDisposedException)
         {
+            // Concurrent shutdown may dispose this peer resource before its idempotent cleanup runs.
         }
 
         WebSocket? ws = peer.Socket;
@@ -390,6 +404,7 @@ public sealed class WebSocketNetTransport : INetTransport
             }
             catch (ObjectDisposedException)
             {
+                // Concurrent shutdown may dispose this peer resource before its idempotent cleanup runs.
             }
         }
     }
@@ -409,6 +424,7 @@ public sealed class WebSocketNetTransport : INetTransport
         }
         catch (ObjectDisposedException)
         {
+            // Concurrent shutdown may dispose this peer resource before its idempotent cleanup runs.
         }
 
         if (_listener is not null)
@@ -420,9 +436,11 @@ public sealed class WebSocketNetTransport : INetTransport
             }
             catch (ObjectDisposedException)
             {
+                // Concurrent shutdown may dispose this peer resource before its idempotent cleanup runs.
             }
             catch (HttpListenerException)
             {
+                // The listener may be stopped concurrently; remaining peer cleanup must still proceed.
             }
         }
 
@@ -471,7 +489,7 @@ public sealed class WebSocketNetTransport : INetTransport
             bufferPool: bufferPool,
             ringCapacity: ringCapacity);
 
-        _ = Task.Run(transport.RunServerAcceptLoopAsync);
+        transport._connectionLoop = Task.Run(transport.RunServerAcceptLoopAsync);
         return transport;
     }
 
@@ -516,6 +534,11 @@ public sealed class WebSocketNetTransport : INetTransport
             try
             {
                 HttpListenerWebSocketContext wsContext = await context.AcceptWebSocketAsync(subProtocol: null).ConfigureAwait(false);
+                if (_disposed)
+                {
+                    wsContext.WebSocket.Dispose();
+                    break;
+                }
                 AttachPeerSocket(slot, wsContext.WebSocket);
             }
             catch (WebSocketException)
@@ -663,9 +686,11 @@ public sealed class WebSocketNetTransport : INetTransport
                     }
                     catch (WebSocketException)
                     {
+                        // The peer may disconnect before the best-effort oversized-frame close reply.
                     }
                     catch (ObjectDisposedException)
                     {
+                        // Concurrent shutdown may dispose the socket before its close reply completes.
                     }
 
                     return;
@@ -690,12 +715,15 @@ public sealed class WebSocketNetTransport : INetTransport
         }
         catch (OperationCanceledException)
         {
+            // Peer cancellation is the expected stop signal; finally performs owner cleanup.
         }
         catch (WebSocketException)
         {
+            // The peer disconnected during receive; finally performs owner cleanup.
         }
         catch (ObjectDisposedException)
         {
+            // Concurrent shutdown may dispose the socket while receive is pending.
         }
         finally
         {
@@ -709,6 +737,7 @@ public sealed class WebSocketNetTransport : INetTransport
             }
             catch (ObjectDisposedException)
             {
+                // Concurrent shutdown may dispose the cancellation source before cleanup reaches it.
             }
 
             try
@@ -717,12 +746,15 @@ public sealed class WebSocketNetTransport : INetTransport
             }
             catch (OperationCanceledException)
             {
+                // The peer send loop is cancelled as part of normal connection teardown.
             }
             catch (WebSocketException)
             {
+                // A failed peer send is handled as a disconnect while cleanup continues.
             }
             catch (ObjectDisposedException)
             {
+                // Teardown may dispose the socket before the send task has fully unwound.
             }
 
             peer.DrainSendQueue();
@@ -733,6 +765,7 @@ public sealed class WebSocketNetTransport : INetTransport
             }
             catch (ObjectDisposedException)
             {
+                // The receive loop may have already disposed the socket during connection teardown.
             }
 
             try
@@ -741,6 +774,7 @@ public sealed class WebSocketNetTransport : INetTransport
             }
             catch (ObjectDisposedException)
             {
+                // The receive loop may have already disposed the cancellation source during teardown.
             }
 
             if (!_disposed)
@@ -794,12 +828,15 @@ public sealed class WebSocketNetTransport : INetTransport
         }
         catch (OperationCanceledException)
         {
+            // Peer cancellation is the expected way to stop the send loop.
         }
         catch (WebSocketException)
         {
+            // A failed peer send ends this loop; its owner reports the disconnection.
         }
         catch (ObjectDisposedException)
         {
+            // Connection teardown may dispose the socket while the send loop is pending.
         }
     }
 

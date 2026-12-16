@@ -63,8 +63,10 @@ public sealed class MemorySafetyAnalyzerTests
 
         ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(source);
         foreach (string id in Enumerable.Range(40, 10).Select(number => $"AIBOU{number:D3}"))
+        {
             Assert.True(diagnostics.Any(diagnostic => diagnostic.Id == id),
                 $"Missing {id}; found: {string.Join(", ", diagnostics.Select(diagnostic => diagnostic.Id))}");
+        }
     }
 
     [Fact]

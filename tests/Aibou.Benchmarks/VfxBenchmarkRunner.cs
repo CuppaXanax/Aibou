@@ -127,7 +127,10 @@ public static class VfxBenchmarkRunner
         {
             try
             { device.WaitIdle(); }
-            catch { }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"VFX benchmark GPU drain failed: {ex.Message}");
+            }
             device.DestroyBuffer(gpuParticles);
             device.DestroyPipeline(pipeline);
         }

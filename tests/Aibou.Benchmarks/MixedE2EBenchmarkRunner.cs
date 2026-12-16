@@ -319,10 +319,10 @@ public static class MixedE2EBenchmarkRunner
             var lod = mesh.Lods[^1];
             _indexCount = lod.IndexCount;
 
-            _vb = rhi.CreateBuffer(new RhiBufferDesc((ulong)(mesh.Vertices.Length * Unsafe.SizeOf<AibouVertex>()), RhiBufferUsage.Vertex | RhiBufferUsage.CopyDst));
+            _vb = rhi.CreateBuffer(new RhiBufferDesc((ulong)mesh.Vertices.Length * (ulong)Unsafe.SizeOf<AibouVertex>(), RhiBufferUsage.Vertex | RhiBufferUsage.CopyDst));
             rhi.UploadBufferData<AibouVertex>(_vb, mesh.Vertices);
             var idxSpan = mesh.Indices.AsSpan((int)lod.IndexOffset, (int)lod.IndexCount);
-            _ib = rhi.CreateBuffer(new RhiBufferDesc((ulong)(idxSpan.Length * sizeof(uint)), RhiBufferUsage.Index | RhiBufferUsage.CopyDst));
+            _ib = rhi.CreateBuffer(new RhiBufferDesc((ulong)idxSpan.Length * sizeof(uint), RhiBufferUsage.Index | RhiBufferUsage.CopyDst));
             rhi.UploadBufferData<uint>(_ib, idxSpan);
 
             var props = new GpuInstanceData[instanceCount];

@@ -95,16 +95,12 @@ public sealed class ReloadPumpMiddleware : IFrameMiddleware
         bool dispatchedToContentManager = false;
         if (_contentManager is not null && !string.IsNullOrWhiteSpace(change.Uri))
         {
-            if (change.Payload.HasValue)
-            {
-                _ = ObserveReloadAsync(_contentManager.ReloadFromBytesAsync(change.Uri, change.Payload.Value), change.Kind);
-                dispatchedToContentManager = true;
-            }
-            else
-            {
-                _ = ObserveReloadAsync(_contentManager.ReloadAsync(change.Uri), change.Kind);
-                dispatchedToContentManager = true;
-            }
+#pragma warning disable AIBOU014 // The content manager owns the reload; this observer reports faults without blocking the commit pump.
+            _ = ObserveReloadAsync(change.Payload.HasValue
+                ? _contentManager.ReloadFromBytesAsync(change.Uri, change.Payload.Value)
+                : _contentManager.ReloadAsync(change.Uri), change.Kind);
+#pragma warning restore AIBOU014
+            dispatchedToContentManager = true;
         }
 
         if (!dispatchedToContentManager ||

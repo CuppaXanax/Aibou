@@ -1,10 +1,10 @@
 using System.Collections.Immutable;
+using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Operations;
-using System.Linq;
 
 namespace Aibou.Analyzers;
 
@@ -70,7 +70,7 @@ public sealed class ExpressionClarityAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeConditional(SyntaxNodeAnalysisContext context)
     {
         var expression = (ConditionalExpressionSyntax)context.Node;
-        if (GetConditionalDepth(expression) >= 3)
+        if (HasNestedConditional(expression, 2))
         {
             context.ReportDiagnostic(Diagnostic.Create(NestedConditional, expression.QuestionToken.GetLocation()));
         }
@@ -114,7 +114,7 @@ public sealed class ExpressionClarityAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        foreach (AssignmentExpressionSyntax assignment in condition.DescendantNodesAndSelf().OfType<AssignmentExpressionSyntax>())
+        foreach (AssignmentExpressionSyntax assignment in condition.DescendantNodesAndSelf(n => !IsCallableBoundary(n)).OfType<AssignmentExpressionSyntax>())
         {
             if (IsInitializerMutation(assignment) || IsWhileReadIdiom(context.Node, assignment))
             {
@@ -207,7 +207,7 @@ public sealed class ExpressionClarityAnalyzer : DiagnosticAnalyzer
         int boolLiterals = 0;
         foreach (AttributeArgumentSyntax argument in attribute.ArgumentList.Arguments)
         {
-            if (argument.NameEquals is null
+            if (argument.NameEquals is null && argument.NameColon is null
                 && argument.Expression is LiteralExpressionSyntax literal
                 && (literal.IsKind(SyntaxKind.TrueLiteralExpression) || literal.IsKind(SyntaxKind.FalseLiteralExpression))
                 && context.SemanticModel.GetOperation(argument, context.CancellationToken) is IArgumentOperation operation
@@ -279,7 +279,7 @@ public sealed class ExpressionClarityAnalyzer : DiagnosticAnalyzer
             || node.ChildNodes().Where(child => !IsCallableBoundary(child)).Any(ContainsDirectSideEffect));
 
     private static bool ContainsShortCircuitSideEffect(SyntaxNode node, SyntaxNode? loop) =>
-        node.DescendantNodesAndSelf().Any(candidate =>
+        node.DescendantNodesAndSelf(n => !IsCallableBoundary(n)).Any(candidate =>
             IsMutation(candidate)
             && !IsInitializerMutation(candidate)
             && !(loop is not null && IsCounterMutation(candidate)));
@@ -310,15 +310,10 @@ public sealed class ExpressionClarityAnalyzer : DiagnosticAnalyzer
             || node is PrefixUnaryExpressionSyntax prefix && (prefix.IsKind(SyntaxKind.PreIncrementExpression) || prefix.IsKind(SyntaxKind.PreDecrementExpression))
             || node is PostfixUnaryExpressionSyntax postfix && (postfix.IsKind(SyntaxKind.PostIncrementExpression) || postfix.IsKind(SyntaxKind.PostDecrementExpression));
 
-    private static int GetConditionalDepth(ConditionalExpressionSyntax expression)
-    {
-        int nestedDepth = expression.WhenTrue.DescendantNodesAndSelf()
+    private static bool HasNestedConditional(ConditionalExpressionSyntax expression, int remaining)
+        => expression.WhenTrue.DescendantNodesAndSelf(n => !IsCallableBoundary(n))
             .OfType<ConditionalExpressionSyntax>()
-            .Select(GetConditionalDepth)
-            .DefaultIfEmpty(0)
-            .Max();
-        return nestedDepth + 1;
-    }
+            .Any(child => remaining == 1 || HasNestedConditional(child, remaining - 1));
 
     private static bool IsWhileReadIdiom(SyntaxNode conditionOwner, AssignmentExpressionSyntax assignment)
     {

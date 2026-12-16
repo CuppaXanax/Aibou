@@ -12,7 +12,9 @@ namespace Aibou.Development;
 /// </summary>
 public sealed class MetadataUpdateChangeSource : IChangeSource
 {
+#pragma warning disable AIBOU012 // CLR metadata notifications are process-wide; each host drains this atomic epoch independently.
     private static long s_codeEpoch;
+#pragma warning restore AIBOU012
     private long _lastDrainedEpoch;
 
     /// <summary>

@@ -271,11 +271,17 @@ public static class DrawingBenchmarkRunner
                     {
                         try
                         { device.EndFrame(); }
-                        catch { }
+                        catch
+                        {
+                            // Preserve the original frame exception even when cleanup also fails.
+                        }
                     }
                     try
                     { device.WaitIdle(); }
-                    catch { }
+                    catch
+                    {
+                        // A lost device may not drain; rethrow the frame failure below.
+                    }
                     throw;
                 }
             }
@@ -384,7 +390,10 @@ public static class DrawingBenchmarkRunner
             {
                 try
                 { device.EndFrame(); }
-                catch { }
+                catch
+                {
+                    // Preserve the failed upload and still attempt to drain the device.
+                }
             }
             device.WaitIdle();
         }

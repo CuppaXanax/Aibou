@@ -132,11 +132,11 @@ public static class GpuDrivenStressRunner
             var lod = mesh.Lods[^1]; // Coarse LOD2 (~128 tris/instance -> 1M instances = 128M tris submitted to culler!)
             _indexCount = lod.IndexCount;
 
-            _vb = rhi.CreateBuffer(new RhiBufferDesc((ulong)(mesh.Vertices.Length * Unsafe.SizeOf<AibouVertex>()), RhiBufferUsage.Vertex | RhiBufferUsage.CopyDst));
+            _vb = rhi.CreateBuffer(new RhiBufferDesc((ulong)mesh.Vertices.Length * (ulong)Unsafe.SizeOf<AibouVertex>(), RhiBufferUsage.Vertex | RhiBufferUsage.CopyDst));
             rhi.UploadBufferData<AibouVertex>(_vb, mesh.Vertices);
 
             var lodIndices = mesh.Indices.AsSpan((int)lod.IndexOffset, (int)lod.IndexCount);
-            _ib = rhi.CreateBuffer(new RhiBufferDesc((ulong)(lodIndices.Length * sizeof(uint)), RhiBufferUsage.Index | RhiBufferUsage.CopyDst));
+            _ib = rhi.CreateBuffer(new RhiBufferDesc((ulong)lodIndices.Length * sizeof(uint), RhiBufferUsage.Index | RhiBufferUsage.CopyDst));
             rhi.UploadBufferData<uint>(_ib, lodIndices);
 
             // Populate 3D world grid of instances (spread across wide open-world volume so frustum culler culls ~85%)

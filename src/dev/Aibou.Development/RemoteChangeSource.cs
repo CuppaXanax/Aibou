@@ -134,7 +134,9 @@ public sealed class RemoteChangeSource : IChangeSource, IDisposable, IAsyncDispo
             _disposeTask = completion.Task;
         }
 
+#pragma warning disable AIBOU014 // All callers join the same disposal completion, published under the gate before cancellation begins.
         _ = CompleteDisposeAsync(cts, loopTask, completion);
+#pragma warning restore AIBOU014
         return new ValueTask(completion.Task);
     }
 
@@ -152,9 +154,11 @@ public sealed class RemoteChangeSource : IChangeSource, IDisposable, IAsyncDispo
         }
         catch (OperationCanceledException)
         {
+            // Cancellation is expected while stopping the reconnecting change source.
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
+            // A failed background loop must not prevent disposal from signaling completion.
         }
 
         try
@@ -166,9 +170,11 @@ public sealed class RemoteChangeSource : IChangeSource, IDisposable, IAsyncDispo
         }
         catch (OperationCanceledException)
         {
+            // Cancellation is expected while stopping the reconnecting change source.
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
+            // A failed background loop must not prevent disposal from signaling completion.
         }
         finally
         {
@@ -198,9 +204,11 @@ public sealed class RemoteChangeSource : IChangeSource, IDisposable, IAsyncDispo
             }
             catch (WebSocketException)
             {
+                // A lost remote connection is retried by the enclosing reconnect loop.
             }
             catch (IOException)
             {
+                // A transient network read failure is retried by the enclosing reconnect loop.
             }
             finally
             {

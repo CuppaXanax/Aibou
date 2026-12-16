@@ -86,9 +86,11 @@ public sealed class ExpressionClarityAnalyzerTests
                 static string? ReadResult;
                 static string Read() => "";
                 static void Set(bool active, bool visible) { }
+                static bool Register(System.Action action) => true;
                 static void Test()
                 {
                     Set(active: true, visible: false);
+                    if (Choose(a: true, b: false) && Register(() => ReadResult = Read())) { }
                     while ((ReadResult = Read()) != null) { break; }
                 }
             }
@@ -104,8 +106,8 @@ public sealed class ExpressionClarityAnalyzerTests
         const string source = """
             static class Calls
             {
-                static void Set(bool active, bool visible) { }
-                static void Run() => Set(true, false);
+                static void Set(bool active, bool @event) { }
+                static void Run() => Set(true, /* keep */ false);
             }
             """;
 
@@ -126,7 +128,7 @@ public sealed class ExpressionClarityAnalyzerTests
         ApplyChangesOperation apply = Assert.IsType<ApplyChangesOperation>(Assert.Single(operations));
         string fixedSource = (await apply.ChangedSolution.GetDocument(document.Id)!.GetTextAsync()).ToString();
 
-        Assert.Contains("Set(active: true, visible: false)", fixedSource, StringComparison.Ordinal);
+        Assert.Contains("Set(active: true, /* keep */ @event: false)", fixedSource, StringComparison.Ordinal);
     }
 
     private static async Task<ImmutableArray<Diagnostic>> RunAnalyzerAsync(string source)

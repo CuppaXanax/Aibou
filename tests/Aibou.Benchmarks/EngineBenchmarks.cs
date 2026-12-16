@@ -44,6 +44,7 @@ public class EngineBenchmarks
     }
 
     [Benchmark]
+    [Aibou.Core.Diagnostics.ThreadAffine]
     public int LinearArena_Allocate1024Matrices()
     {
         _arena.Reset();

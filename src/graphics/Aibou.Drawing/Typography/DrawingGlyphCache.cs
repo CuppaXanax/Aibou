@@ -6,7 +6,9 @@ namespace Aibou.Drawing;
 public sealed class DrawingGlyphCache : IDisposable
 {
     private static readonly ConditionalWeakTable<IDrawingFontFace, FaceIdentity> FaceIdentities = new();
+#pragma warning disable AIBOU012 // The shared weak identity table needs unique face IDs across caches, issued by Interlocked.
     private static int _nextFaceId;
+#pragma warning restore AIBOU012
     private readonly Dictionary<GlyphKey, LinkedListNode<CacheEntry>> _entries = [];
     private readonly LinkedList<CacheEntry> _lru = [];
     private bool _disposed;

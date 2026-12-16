@@ -70,7 +70,12 @@ public sealed class GameTestFilmstripRecorder
         }
 
         int oldest = (_writeIndex - _count + _ring.Length) % _ring.Length;
-        GameTestFrameCapture first = _ring[oldest]!;
+        GameTestFrameCapture? first = _ring[oldest];
+        if (first is null)
+        {
+            return false;
+        }
+
         uint frameW = first.Width;
         uint frameH = first.Height;
         uint totalW = checked(frameW * (uint)_count);
@@ -80,7 +85,12 @@ public sealed class GameTestFilmstripRecorder
 
         for (int i = 0; i < _count; i++)
         {
-            GameTestFrameCapture frame = _ring[(oldest + i) % _ring.Length]!;
+            GameTestFrameCapture? frame = _ring[(oldest + i) % _ring.Length];
+            if (frame is null)
+            {
+                continue;
+            }
+
             if (frame.Width != frameW || frame.Height != frameH)
             {
                 continue;

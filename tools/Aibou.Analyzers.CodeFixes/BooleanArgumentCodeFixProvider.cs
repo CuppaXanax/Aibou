@@ -80,11 +80,15 @@ public sealed class BooleanArgumentCodeFixProvider : CodeFixProvider
             if (isBooleanLiteral && argument.NameColon is null
                 && operation?.Parameter?.Type.SpecialType == SpecialType.System_Boolean)
             {
-                argument = argument.WithNameColon(
-                    SyntaxFactory.NameColon(SyntaxFactory.IdentifierName(operation.Parameter.Name))
+                string name = operation.Parameter.Name;
+                if (SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None)
+                {
+                    name = "@" + name;
+                }
+                argument = argument.WithoutLeadingTrivia().WithNameColon(
+                    SyntaxFactory.NameColon(SyntaxFactory.IdentifierName(name))
                         .WithLeadingTrivia(argument.GetLeadingTrivia())
                         .WithTrailingTrivia(SyntaxFactory.Space));
-                argument = argument.WithLeadingTrivia(default(SyntaxTriviaList));
             }
 
             rewritten[i] = argument;
@@ -103,7 +107,7 @@ public sealed class BooleanArgumentCodeFixProvider : CodeFixProvider
             return document;
         }
 
-        var replacedList = argumentList.WithArguments(SyntaxFactory.SeparatedList(rewritten));
+        var replacedList = argumentList.WithArguments(SyntaxFactory.SeparatedList(rewritten, arguments.GetSeparators()));
         SyntaxNode replacement = call switch
         {
             InvocationExpressionSyntax invocation => invocation.WithArgumentList(replacedList),

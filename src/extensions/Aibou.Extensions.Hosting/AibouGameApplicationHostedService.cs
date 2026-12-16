@@ -18,6 +18,7 @@ internal sealed class AibouGameApplicationHostedService(
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
+            // Host shutdown requested this cancellation; the finally block still releases the application.
         }
         catch (Exception exception)
         {

@@ -1317,9 +1317,9 @@ public static class EveFleetBenchmarkRunner
                 };
             }
             int vertexStride = Unsafe.SizeOf<FleetVertex>();
-            _vb = rhi.CreateBuffer(new RhiBufferDesc((ulong)(compactVerts.Length * vertexStride), RhiBufferUsage.Vertex | RhiBufferUsage.CopyDst, DebugName: "FleetVB"));
+            _vb = rhi.CreateBuffer(new RhiBufferDesc((ulong)compactVerts.Length * (ulong)vertexStride, RhiBufferUsage.Vertex | RhiBufferUsage.CopyDst, DebugName: "FleetVB"));
             rhi.UploadBufferData<FleetVertex>(_vb, compactVerts);
-            _ib = rhi.CreateBuffer(new RhiBufferDesc((ulong)(assets.Indices.Length * sizeof(uint)), RhiBufferUsage.Index | RhiBufferUsage.CopyDst, DebugName: "FleetIB"));
+            _ib = rhi.CreateBuffer(new RhiBufferDesc((ulong)assets.Indices.Length * sizeof(uint), RhiBufferUsage.Index | RhiBufferUsage.CopyDst, DebugName: "FleetIB"));
             rhi.UploadBufferData<uint>(_ib, assets.Indices);
 
             uint instStride = (uint)Unsafe.SizeOf<ShipInst>();

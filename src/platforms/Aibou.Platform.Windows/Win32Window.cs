@@ -100,8 +100,13 @@ public sealed class Win32Window : IWindow
 
         // Enable Per-Monitor V2 DPI awareness when supported
         try
-        { SetProcessDpiAwarenessContext((nint)(-4)); }
-        catch (EntryPointNotFoundException) { /* ignore on older Windows */ }
+        {
+            SetProcessDpiAwarenessContext((nint)(-4));
+        }
+        catch (EntryPointNotFoundException)
+        {
+            // Older Windows versions retain their default DPI awareness.
+        }
 
         nint hInstance = GetModuleHandleW(null);
         string className = $"AibouWin32Class_{Environment.ProcessId}_{GetHashCode()}";

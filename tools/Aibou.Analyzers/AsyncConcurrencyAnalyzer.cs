@@ -62,14 +62,18 @@ public sealed class AsyncConcurrencyAnalyzer : DiagnosticAnalyzer
             {
                 if (nodeContext.SemanticModel.GetDeclaredSymbol(nodeContext.Node) is IMethodSymbol method
                     && method.IsAsync && method.ReturnsVoid)
+                {
                     asyncVoidMethods.TryAdd(method, nodeContext.Node.GetLocation());
+                }
             }, SyntaxKind.MethodDeclaration, SyntaxKind.LocalFunctionStatement);
 
             startContext.RegisterOperationAction(operationContext =>
             {
                 var assignment = (IEventAssignmentOperation)operationContext.Operation;
                 if (!IsVoidEventSubscription(assignment))
+                {
                     return;
+                }
 
                 CollectEventHandlers(assignment.HandlerValue, eventHandlers);
             }, OperationKind.EventAssignment);
@@ -79,7 +83,9 @@ public sealed class AsyncConcurrencyAnalyzer : DiagnosticAnalyzer
                 var function = (IAnonymousFunctionOperation)operationContext.Operation;
                 if (function.Symbol.IsAsync && function.Symbol.ReturnsVoid
                     && !IsEventHandlerLambda(function))
+                {
                     Report(operationContext, AsyncVoid, function);
+                }
             }, OperationKind.AnonymousFunction);
 
             startContext.RegisterOperationAction(AnalyzeLock, OperationKind.Lock);
@@ -89,8 +95,10 @@ public sealed class AsyncConcurrencyAnalyzer : DiagnosticAnalyzer
                 foreach (var method in asyncVoidMethods)
                 {
                     if (!eventHandlers.ContainsKey(method.Key))
+                    {
                         endContext.ReportDiagnostic(Diagnostic.Create(
                             AsyncVoid, method.Value));
+                    }
                 }
             });
         });
@@ -126,7 +134,10 @@ public sealed class AsyncConcurrencyAnalyzer : DiagnosticAnalyzer
         {
             IFieldSymbol field = fieldReference.Field;
             if (field.DeclaredAccessibility == Accessibility.Private && field.IsReadOnly)
+            {
                 return;
+            }
+
             Report(context, LockTarget, target, target.Syntax.ToString());
             return;
         }
@@ -135,13 +146,18 @@ public sealed class AsyncConcurrencyAnalyzer : DiagnosticAnalyzer
         {
             if (propertyReference.Property.DeclaredAccessibility != Accessibility.Public
                 && IsStableAutoProperty(propertyReference.Property))
+            {
                 return;
+            }
+
             Report(context, LockTarget, target, target.Syntax.ToString());
             return;
         }
 
         if (target is IParameterReferenceOperation or IInvocationOperation or IObjectCreationOperation)
+        {
             Report(context, LockTarget, target, target.Syntax.ToString());
+        }
     }
 
     private static void AnalyzeInvocation(OperationAnalysisContext context)
@@ -151,14 +167,20 @@ public sealed class AsyncConcurrencyAnalyzer : DiagnosticAnalyzer
         IMethodSymbol? containingMethod = context.ContainingSymbol as IMethodSymbol;
 
         if (method.MethodKind == MethodKind.DelegateInvoke && IsInsideLock(invocation))
+        {
             Report(context, CallbackUnderLock, invocation);
+        }
 
         if (method.Name == "CreateUnbounded"
             && method.ContainingType.ToDisplayString() == "System.Threading.Channels.Channel")
+        {
             Report(context, UnboundedChannel, invocation);
+        }
 
         if (containingMethod is null)
+        {
             return;
+        }
 
         bool frameThreadOnly = HasAttribute(containingMethod, FrameThreadOnlyAttribute);
         bool hotPath = HasAttribute(containingMethod, HotPathAttribute);
@@ -168,12 +190,18 @@ public sealed class AsyncConcurrencyAnalyzer : DiagnosticAnalyzer
             && method.ContainingType.ToDisplayString() == "System.Threading.Thread";
 
         if (isTaskRun && frameThreadOnly)
+        {
             Report(context, TaskRunOnFrame, invocation);
+        }
         else if (isTaskRun && hotPath)
+        {
             Report(context, TaskRunOnHotPath, invocation);
+        }
 
         if (isThreadSleep && hotPath && !frameThreadOnly)
+        {
             Report(context, SleepOnHotPath, invocation);
+        }
     }
 
     private static bool IsInsideLock(IOperation operation)
@@ -181,9 +209,14 @@ public sealed class AsyncConcurrencyAnalyzer : DiagnosticAnalyzer
         for (IOperation? parent = operation.Parent; parent is not null; parent = parent.Parent)
         {
             if (parent is IAnonymousFunctionOperation or ILocalFunctionOperation)
+            {
                 return false;
+            }
+
             if (parent is ILockOperation)
+            {
                 return true;
+            }
         }
         return false;
     }
@@ -193,9 +226,14 @@ public sealed class AsyncConcurrencyAnalyzer : DiagnosticAnalyzer
         for (IOperation? parent = function.Parent; parent is not null; parent = parent.Parent)
         {
             if (parent is IEventAssignmentOperation assignment)
+            {
                 return IsVoidEventSubscription(assignment);
+            }
+
             if (parent is IAnonymousFunctionOperation or ILocalFunctionOperation)
+            {
                 return false;
+            }
         }
         return false;
     }
@@ -211,19 +249,28 @@ public sealed class AsyncConcurrencyAnalyzer : DiagnosticAnalyzer
         ConcurrentDictionary<IMethodSymbol, byte> eventHandlers)
     {
         if (operation is IAnonymousFunctionOperation or ILocalFunctionOperation)
+        {
             return;
+        }
 
         if (operation is IMethodReferenceOperation methodReference)
+        {
             eventHandlers.TryAdd(methodReference.Method, 0);
+        }
 
         foreach (IOperation child in operation.ChildOperations)
+        {
             CollectEventHandlers(child, eventHandlers);
+        }
     }
 
     private static IOperation StripConversions(IOperation operation)
     {
         while (operation is IConversionOperation conversion)
+        {
             operation = conversion.Operand;
+        }
+
         return operation;
     }
 
@@ -239,7 +286,9 @@ public sealed class AsyncConcurrencyAnalyzer : DiagnosticAnalyzer
                 && declaration.AccessorList!.Accessors[0].IsKind(SyntaxKind.GetAccessorDeclaration)
                 && declaration.AccessorList.Accessors[0].Body is null
                 && declaration.AccessorList.Accessors[0].ExpressionBody is null)
+            {
                 return true;
+            }
         }
         return false;
     }
@@ -249,7 +298,9 @@ public sealed class AsyncConcurrencyAnalyzer : DiagnosticAnalyzer
         foreach (AttributeData attribute in symbol.GetAttributes())
         {
             if (string.Equals(attribute.AttributeClass?.ToDisplayString(), metadataName, StringComparison.Ordinal))
+            {
                 return true;
+            }
         }
         return false;
     }

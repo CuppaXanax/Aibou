@@ -282,13 +282,6 @@ public sealed class LevelLoader
                 }
             }
         });
-        _ = completion.Task.ContinueWith(
-            static (_, state) => ((CancellationTokenRegistration)state!).Dispose(),
-            registration,
-            CancellationToken.None,
-            TaskContinuationOptions.None,
-            TaskScheduler.Default);
-
         try
         {
             world.EnqueueCommand(
@@ -340,7 +333,15 @@ public sealed class LevelLoader
             }
         }
 
-        return completion.Task;
+        return AwaitCommitAsync(completion.Task, registration);
+    }
+
+    private static async Task<LevelInstance> AwaitCommitAsync(Task<LevelInstance> commit, CancellationTokenRegistration registration)
+    {
+        using (registration)
+        {
+            return await commit.ConfigureAwait(false);
+        }
     }
 
     /// <summary>
@@ -596,7 +597,10 @@ public sealed class LevelLoader
                 if (length == buffer.Length)
                 {
                     if (buffer.Length >= Array.MaxLength)
+                    {
                         throw new InvalidDataException("Level document exceeds the maximum supported size.");
+                    }
+
                     int newCapacity = buffer.Length > Array.MaxLength / 2
                         ? Array.MaxLength
                         : checked(buffer.Length * 2);

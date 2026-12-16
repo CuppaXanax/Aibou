@@ -56,7 +56,7 @@ internal static class PerformanceContractRunner
 
         using (var arena = new LinearArena(1024 * 1024))
         {
-            rows.Add(Measure("memory.linear-arena", warmup, samples, () =>
+            rows.Add(Measure("memory.linear-arena", warmup, samples, [Aibou.Core.Diagnostics.ThreadAffine] () =>
             {
                 arena.Reset();
                 _ = arena.Allocate<Matrix4x4>(512);

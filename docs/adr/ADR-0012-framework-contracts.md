@@ -114,6 +114,13 @@ format, diagnostics, size and compatibility tests.
 
 ## Verification
 
+The [engineering standard](../engineering-standard.md) distinguishes build
+errors from review advice. Require explicit control flow for effects while
+retaining value-oriented C#. Mark ownership and execution boundaries at the
+API rather than encoding exceptions by project or method name in an analyzer.
+These are local checks, not a borrow checker or a replacement for runtime
+thread, capacity and disposal invariants.
+
 Local compile-time constraints belong in analyzers. Evaluated dependency edges
 and public API changes belong in build gates. Test lifetimes, cancellation,
 overflow, deterministic replay and resource creation against observable effects.

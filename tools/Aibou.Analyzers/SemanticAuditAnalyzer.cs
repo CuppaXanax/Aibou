@@ -29,8 +29,8 @@ public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
     private static readonly DiagnosticDescriptor MutableCollection = Rule("AIBOU017", "Mutable public collection", "Public member '{0}' exposes a mutable collection; expose a read-only view", "Aibou.Api", DiagnosticSeverity.Info);
     private static readonly DiagnosticDescriptor PlatformDependency = Rule("AIBOU018", "Platform dependency in portable code", "Portable code references implementation symbol '{0}'", "Aibou.Architecture", DiagnosticSeverity.Info);
     private static readonly DiagnosticDescriptor PlaceholderDocumentation = Rule("AIBOU019", "Placeholder documentation", "Public symbol '{0}' has placeholder documentation", "Aibou.Documentation", DiagnosticSeverity.Info);
-    private static readonly DiagnosticDescriptor UnjustifiedSuppression = Rule("AIBOU020", "Unjustified suppression", "SuppressMessageAttribute requires a non-empty Justification", "Aibou.Maintainability", DiagnosticSeverity.Info);
     private static readonly DiagnosticDescriptor CollectionGrowth = Rule("AIBOU060", "Potential collection growth in an allocation-free method", "Collection operation '{0}' may grow managed storage in a method marked [AllocationFree]", "Aibou.Performance", DiagnosticSeverity.Info);
+    private static readonly DiagnosticDescriptor UnjustifiedSuppression = Rule("AIBOU020", "Unjustified suppression", "Suppression '{0}' requires a meaningful explanation", "Aibou.Maintainability", DiagnosticSeverity.Info);
 
     private static readonly ImmutableArray<DiagnosticDescriptor> Supported = ImmutableArray.Create(
         RawShader, BackendDispatch, MustUse, ServiceResolution, BlockingFrame, Allocation,
@@ -63,6 +63,7 @@ public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
         context.RegisterSymbolAction(AnalyzeMethod, SymbolKind.Method);
         context.RegisterSymbolAction(AnalyzeEvent, SymbolKind.Event);
         context.RegisterSymbolAction(AnalyzeSuppression, SymbolKind.NamedType, SymbolKind.Method, SymbolKind.Property, SymbolKind.Field, SymbolKind.Event);
+        context.RegisterSyntaxTreeAction(AnalyzePragmaSuppressions);
     }
 
     private static void AnalyzeLiteral(OperationAnalysisContext context)
@@ -391,11 +392,83 @@ public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
             KeyValuePair<string, TypedConstant>? justification = attribute.NamedArguments
                 .FirstOrDefault(pair => string.Equals(pair.Key, "Justification", StringComparison.Ordinal));
             object? value = justification.HasValue ? justification.Value.Value.Value : null;
-            if (value is not string text || string.IsNullOrWhiteSpace(text))
+            if (value is not string text || !HasMeaningfulExplanation(text))
             {
-                Report(context, UnjustifiedSuppression, context.Symbol);
+                context.ReportDiagnostic(Diagnostic.Create(
+                    UnjustifiedSuppression,
+                    attribute.ApplicationSyntaxReference?.GetSyntax(context.CancellationToken).GetLocation() ?? context.Symbol.Locations.FirstOrDefault(),
+                    "SuppressMessageAttribute"));
             }
         }
+    }
+
+    private static void AnalyzePragmaSuppressions(SyntaxTreeAnalysisContext context)
+    {
+        if (IsGenerated(context.Tree.FilePath))
+        {
+            return;
+        }
+
+        SyntaxNode root = context.Tree.GetRoot(context.CancellationToken);
+        foreach (SyntaxTrivia trivia in root.DescendantTrivia(descendIntoTrivia: true))
+        {
+            if (trivia.GetStructure() is not PragmaWarningDirectiveTriviaSyntax directive
+                || !directive.DisableOrRestoreKeyword.IsKind(SyntaxKind.DisableKeyword))
+            {
+                continue;
+            }
+
+            bool hasExplanation = directive.GetTrailingTrivia()
+                .Concat(directive.EndOfDirectiveToken.TrailingTrivia)
+                .Any(item => IsComment(item) && HasMeaningfulPragmaExplanation(item.ToString()))
+                || HasCommentExplanation(directive.ParentTrivia.ToFullString());
+            if (!hasExplanation)
+            {
+                context.ReportDiagnostic(Diagnostic.Create(
+                    UnjustifiedSuppression,
+                    directive.GetLocation(),
+                    "#pragma warning disable"));
+            }
+        }
+    }
+
+    private static bool IsComment(SyntaxTrivia trivia)
+        => trivia.IsKind(SyntaxKind.SingleLineCommentTrivia)
+            || trivia.IsKind(SyntaxKind.MultiLineCommentTrivia)
+            || trivia.IsKind(SyntaxKind.SingleLineDocumentationCommentTrivia)
+            || trivia.IsKind(SyntaxKind.MultiLineDocumentationCommentTrivia);
+
+    private static bool HasCommentExplanation(string directiveText)
+    {
+        int start = directiveText.IndexOf("//", StringComparison.Ordinal);
+        if (start < 0)
+        {
+            start = directiveText.IndexOf("/*", StringComparison.Ordinal);
+        }
+
+        return start >= 0 && HasMeaningfulPragmaExplanation(directiveText.Substring(start));
+    }
+
+    private static bool HasMeaningfulPragmaExplanation(string text)
+    {
+        string normalized = text.Trim().TrimStart('/', '*').TrimEnd('*', '/').Trim();
+        return normalized.Length >= 16 && HasMeaningfulExplanation(normalized);
+    }
+
+    private static bool HasMeaningfulExplanation(string text)
+    {
+        string normalized = text.Trim().TrimStart('/', '*').TrimEnd('*', '/').Trim();
+        if (normalized.Length == 0)
+        {
+            return false;
+        }
+
+        string lower = normalized.ToLowerInvariant();
+        return lower != "n/a"
+            && lower != "none"
+            && !lower.Contains("todo")
+            && !lower.Contains("false positive")
+            && !lower.Contains("not applicable");
     }
 
     private static bool HasAttribute(ISymbol symbol, string metadataName)

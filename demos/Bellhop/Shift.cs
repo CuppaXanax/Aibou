@@ -252,7 +252,8 @@ sealed class Shift
 
     void Advance(float dt, Orders input)
     {
-        if ((combo -= dt) <= 0)
+        combo -= dt;
+        if (combo <= 0)
         {
             Chain = 0;
         }
@@ -347,7 +348,8 @@ sealed class Shift
 
         if (Targets.All(t => t.Life == 0))
         {
-            if ((clearTime += dt) > (Scene == Act.Wake ? 1.8f : .85f))
+            clearTime += dt;
+            if (clearTime > (Scene == Act.Wake ? 1.8f : .85f))
             {
                 clearTime = 0;
                 Change(Scene switch { Act.Wake => Act.Bill, Act.Alarms => Act.Hearing, _ => Act.Encore });
@@ -503,7 +505,8 @@ sealed class Shift
             float phase = Age * (boss ? .68f : 1.25f) * (DoubleTime ? 1.2f : 1) + i * 2.1f;
             t.Position = Locked ? new(0, -3.2f) :
                 t.Home + new Vector2(MathF.Sin(phase) * (boss ? 5.1f : 1.6f), MathF.Sin(phase * 1.7f) * 1.6f);
-            if ((t.Timer -= dt) <= 0)
+            t.Timer -= dt;
+            if (t.Timer <= 0)
             {
                 t.Timer = (Locked ? 1.6f : boss ? fast ? 1.3f : 1.75f : 3.1f) * (DoubleTime ? .7f : 1);
                 float baseAngle = MathF.Atan2(Player.Y - t.Position.Y, Player.X - t.Position.X);
@@ -516,12 +519,16 @@ sealed class Shift
                 ++volley;
                 Sound(Cue.Alarm, fast ? 1.2f : .96f);
             }
-            if (boss && !Locked && (pulseTimer -= dt) <= 0)
+            if (boss && !Locked)
             {
-                WaveCenter = t.Position;
-                Wave = 0;
-                pulseTimer = (fast ? 3.5f : 4.8f) * (DoubleTime ? .8f : 1);
-                Sound(Cue.Sting, .8f);
+                pulseTimer -= dt;
+                if (pulseTimer <= 0)
+                {
+                    WaveCenter = t.Position;
+                    Wave = 0;
+                    pulseTimer = (fast ? 3.5f : 4.8f) * (DoubleTime ? .8f : 1);
+                    Sound(Cue.Sting, .8f);
+                }
             }
         }
     }
