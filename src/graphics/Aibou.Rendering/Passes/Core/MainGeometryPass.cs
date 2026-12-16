@@ -129,10 +129,6 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
             ctx.CommandList.ClearDepthStencil(depth, 1.0f, 0);
         }
 
-        if (ctx.Scene.ViewCount < 0 || ctx.Scene.ViewCount > RenderScene.MaxViews)
-            throw new InvalidOperationException(
-                $"RenderScene.ViewCount must be between 0 and {RenderScene.MaxViews}, but was {ctx.Scene.ViewCount}.");
-
         if (ctx.Scene.ViewCount == 0)
         {
             var defaultView = RenderView.FromCamera(in ctx.Scene.Camera);

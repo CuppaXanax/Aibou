@@ -25,4 +25,5 @@ internal struct GpuMeshRecord
     public uint IndexCount;
     public uint Version;
     public bool Uploaded;
+    public long ResidentBytes;
 }

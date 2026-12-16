@@ -18,7 +18,7 @@ namespace Aibou.Rendering.Dispatch;
 internal sealed class FrameObjectUploader : IDisposable
 {
     private const ulong FrameCbStride = 512;
-    private const int MaxViewsPerFrame = 256;
+    internal const int MaxViewsPerFrame = RenderScene.MaxViews;
     private const ulong LightingCbStride = 1024;
     private const uint LocalLightsExplicitSrvSlot = 13;
     private const uint LightGridExplicitSrvSlot = 14;

@@ -1,7 +1,16 @@
 using System.Numerics;
+using System.Diagnostics.Metrics;
+using System.Runtime.CompilerServices;
+using Aibou.Core.Hosting;
 using Aibou.Core.Math;
+using Aibou.Core.Memory;
+using Aibou.Content;
+using Aibou.Content.Assets;
 using Aibou.Rendering;
+using Aibou.Rendering.Dispatch;
 using Aibou.Rendering.RenderGraph;
+using Aibou.Rendering.Shaders;
+using Aibou.Rhi.D3D12;
 using Aibou.Rhi.WebGpu;
 using Xunit;
 
@@ -30,6 +39,10 @@ public sealed class RenderingCompositionTests
         Assert.Throws<ArgumentException>(() => new RendererOptions { InternalWidth = 100 }.Validate());
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             new RendererOptions { MaxContentUploadsPerFrame = -1 }.Validate());
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new RendererOptions { MaxShadowedSpotLights = -1 }.Validate());
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new RendererOptions { MaxShadowedSpotLights = 17 }.Validate());
     }
 
     [Fact]
@@ -54,14 +67,20 @@ public sealed class RenderingCompositionTests
     }
 
     [Fact]
-    public void BareRendererConstruction_StaysBelowEightMiBOfManagedAllocation()
+    public void BareRenderer_AllocatesNoThreeDimensionalGpuResourcesOrLargeStaging()
     {
+        var bridge = new NullWebGpuBridge();
         using var device = new WebGpuRhiDevice(new WebGpuRhiOptions
         {
             InitialWidth = 32,
             InitialHeight = 32,
-            Bridge = new NullWebGpuBridge()
+            Bridge = bridge
         });
+        int buffersBefore = bridge.BuffersCreated;
+        int texturesBefore = bridge.TexturesCreated;
+        int pipelinesBefore = bridge.PipelinesCreated;
+        using var frameArena = new LinearArena(1024);
+        var frameContext = new FrameContext(frameArena);
         var options = new RendererOptions { UseDefault3DPasses = false };
         GC.Collect();
         GC.WaitForPendingFinalizers();
@@ -69,12 +88,158 @@ public sealed class RenderingCompositionTests
         long before = GC.GetAllocatedBytesForCurrentThread();
         using (var renderer = new RendererSubsystem(options, device))
         {
+            renderer.Initialize(new EmptyServiceProvider());
             long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.True(allocated < 8L * 1024 * 1024,
-                $"Bare renderer construction allocated {allocated / (1024d * 1024d):F2} MiB.");
+            Assert.True(allocated < 1024 * 1024,
+                $"Bare renderer startup allocated {allocated / 1024d:F0} KiB.");
             Assert.Equal(0, renderer.UniqueSkinnedPalettesLastFrame);
             Assert.Equal(0, renderer.RenderGraphPassesCount);
+            Assert.Equal(buffersBefore, bridge.BuffersCreated);
+            Assert.Equal(texturesBefore, bridge.TexturesCreated);
+            Assert.Equal(pipelinesBefore, bridge.PipelinesCreated);
+            renderer.Tick(frameContext);
+            renderer.Tick(frameContext);
+            Assert.True(renderer.RendererMetrics.CpuFrameMilliseconds > 0);
+            Assert.True(renderer.RendererMetrics.ManagedAllocatedBytesLastFrame >= 0);
+            Assert.Equal(0, renderer.RendererMetrics.GpuAssetResidentBytes);
         }
+    }
+
+    [Fact]
+    public void DefaultRenderPassComposition_IsCustomizableBeforeGraphOwnership()
+    {
+        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions
+        {
+            InitialWidth = 32,
+            InitialHeight = 32,
+            Bridge = new NullWebGpuBridge()
+        });
+        var options = new RendererOptions
+        {
+            MaxSceneInstances = 4,
+            EnableSky = false,
+            EnableProbeGi = false,
+            EnableSsao = false,
+            MaxShadowedSpotLights = 0
+        }.ConfigureDefault3DRecipe(recipe =>
+        {
+            Assert.True(recipe.Remove("MainGeometryPass"));
+            recipe.Add(new ProbePass("CustomMain"));
+        });
+        using var renderer = new RendererSubsystem(options, device);
+        RenderPassComposition composition = DefaultRenderPassComposer.Compose(renderer, options, device);
+        using (composition.Recipe)
+        {
+            Assert.DoesNotContain(composition.Recipe.Passes, pass => pass.Name == "MainGeometryPass");
+            Assert.Contains(composition.Recipe.Passes, pass => pass.Name == "CustomMain");
+        }
+    }
+
+    [Fact]
+    public void GpuAssetResidency_TracksMeshBuffersAndReturnsToZeroOnDispose()
+    {
+        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions
+        {
+            InitialWidth = 32,
+            InitialHeight = 32,
+            Bridge = new NullWebGpuBridge()
+        });
+        using var content = new ContentManager(new ContentSystemOptions(), new MemoryBudgetTracker());
+        var uploader = new GpuResourceUploader(device, content);
+        uploader.Initialize();
+
+        var mesh = new AibouMesh
+        {
+            Vertices = [new(), new(), new()],
+            Indices = [0, 1, 2]
+        };
+        Assert.True(uploader.EnsureMeshUploaded(1, mesh));
+        long expectedBytes = 16L + 3L * Unsafe.SizeOf<AibouVertex>() + 3L * sizeof(uint) + 3L * 16;
+        Assert.Equal(expectedBytes, uploader.ResidentBytes);
+        Assert.Equal(4, uploader.ResidentResources);
+
+        AssetHandle<AibouTexture> texture = content.RegisterTexture(new AibouTexture
+        {
+            Width = 2,
+            Height = 2,
+            RgbaPixels = new byte[16]
+        });
+        Assert.True(uploader.EnsureTextureUploaded(texture, generateMips: false).IsValid);
+        Assert.Equal(expectedBytes + 16, uploader.ResidentBytes);
+        Assert.Equal(5, uploader.ResidentResources);
+
+        uploader.Dispose();
+        Assert.Equal(0, uploader.ResidentBytes);
+        Assert.Equal(0, uploader.ResidentResources);
+    }
+
+    [Fact]
+    public void RendererMetrics_AreIsolatedAcrossSeparateHosts()
+    {
+        using var firstDevice = new WebGpuRhiDevice(new WebGpuRhiOptions
+        {
+            InitialWidth = 32, InitialHeight = 32, Bridge = new NullWebGpuBridge()
+        });
+        using var secondDevice = new WebGpuRhiDevice(new WebGpuRhiOptions
+        {
+            InitialWidth = 32, InitialHeight = 32, Bridge = new NullWebGpuBridge()
+        });
+        var first = new RendererSubsystem(new RendererOptions { UseDefault3DPasses = false }, firstDevice,
+            graphEmitter: new HlslGraphEmitter());
+        var second = new RendererSubsystem(new RendererOptions { UseDefault3DPasses = false }, secondDevice,
+            graphEmitter: new HlslGraphEmitter());
+
+        Assert.NotSame(first.RendererMetrics, second.RendererMetrics);
+        Assert.NotEqual(first.RendererMetrics.InstanceId, second.RendererMetrics.InstanceId);
+        Assert.NotSame(first.BuiltInShaderSources, second.BuiltInShaderSources);
+        string firstShader = first.BuiltInShaderSources!.MainSceneHlsl;
+        string secondShader = second.BuiltInShaderSources!.MainSceneHlsl;
+        Assert.Equal(firstShader, secondShader);
+        Assert.NotSame(firstShader, secondShader);
+        Assert.Same(firstShader, first.BuiltInShaderSources!.MainSceneHlsl);
+        first.RendererMetrics.UpdateGpuResidency(128, 2);
+        second.RendererMetrics.UpdateGpuResidency(512, 3);
+        Assert.Equal(128, first.RendererMetrics.GpuAssetResidentBytes);
+        Assert.Equal(512, second.RendererMetrics.GpuAssetResidentBytes);
+
+        var observed = new Dictionary<string, long>();
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, meterListener) =>
+        {
+            if (instrument.Meter.Name == "Aibou.Rendering")
+                meterListener.EnableMeasurementEvents(instrument);
+        };
+        listener.SetMeasurementEventCallback<long>((instrument, measurement, tags, _) =>
+        {
+            if (instrument.Name != "aibou.render.assets.gpu.resident.bytes") return;
+            foreach (KeyValuePair<string, object?> tag in tags)
+                if (tag.Key == "renderer.id") observed[(string)tag.Value!] = measurement;
+        });
+        listener.Start();
+        listener.RecordObservableInstruments();
+        Assert.Equal(128, observed[first.RendererMetrics.InstanceId]);
+        Assert.Equal(512, observed[second.RendererMetrics.InstanceId]);
+
+        first.Shutdown();
+        Assert.Equal(512, second.RendererMetrics.GpuAssetResidentBytes);
+        second.Shutdown();
+    }
+
+    [Fact]
+    public void RenderScene_ValidatesActiveLightCountsAgainstShaderCapacities()
+    {
+        Assert.Equal(RenderScene.MaxViews, FrameObjectUploader.MaxViewsPerFrame);
+        Assert.Equal(RenderScene.MaxLocalLights,
+            (int)Aibou.Rendering.Shaders.Modules.Lighting.LocalLightsModule.MaxLocalLights);
+        var scene = new RenderScene();
+        scene.ViewCount = RenderScene.MaxViews + 1;
+        Assert.Throws<InvalidOperationException>(scene.ValidateFrameCapacities);
+        scene.ViewCount = 0;
+        scene.PointLightCount = RenderScene.MaxLocalLights + 1;
+        Assert.Throws<InvalidOperationException>(scene.ValidateFrameCapacities);
+        scene.PointLightCount = 0;
+        scene.SpotLightCount = -1;
+        Assert.Throws<InvalidOperationException>(scene.ValidateFrameCapacities);
     }
 
     private sealed class ProbePass(string name) : IRenderPass
@@ -83,5 +248,12 @@ public sealed class RenderingCompositionTests
         public RenderPassStage Stage => RenderPassStage.Geometry;
         public void Setup(RenderGraphBuilder builder) { }
         public void Execute(RenderGraphContext context) { }
+    }
+
+    private sealed class EmptyServiceProvider : IAibouServiceProvider
+    {
+        public T GetRequiredService<T>() where T : class => throw new InvalidOperationException();
+        public T? GetService<T>() where T : class => null;
+        public IReadOnlyList<T> GetServices<T>() where T : class => [];
     }
 }

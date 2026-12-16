@@ -316,7 +316,10 @@ public sealed class RendererOptions
         if (!UseDefault3DPasses) return;
         if (MaxDrawsPerFrame <= 0) throw new ArgumentOutOfRangeException(nameof(MaxDrawsPerFrame));
         if (MaxSceneInstances <= 0) throw new ArgumentOutOfRangeException(nameof(MaxSceneInstances));
+        if (MaxSceneInstances > 65_535) throw new ArgumentOutOfRangeException(nameof(MaxSceneInstances), "Scene capacity exceeds the supported handle range.");
         if (MaxSkinnedPalettesPerFrame < 0) throw new ArgumentOutOfRangeException(nameof(MaxSkinnedPalettesPerFrame));
+        if (MaxShadowedSpotLights < 0 || MaxShadowedSpotLights > ClusterMath.MaxLocalShadowSlots)
+            throw new ArgumentOutOfRangeException(nameof(MaxShadowedSpotLights));
         if (SkinCacheVertexCapacity == 0) throw new ArgumentOutOfRangeException(nameof(SkinCacheVertexCapacity));
         if (ShadowMapSize == 0 || LocalShadowAtlasSize == 0 || RsmSize == 0)
             throw new ArgumentOutOfRangeException(nameof(ShadowMapSize), "Shadow and RSM sizes must be non-zero.");
