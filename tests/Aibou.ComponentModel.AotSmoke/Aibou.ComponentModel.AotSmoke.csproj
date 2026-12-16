@@ -16,6 +16,7 @@
                       ReferenceOutputAssembly="true" />
     <ProjectReference Include="..\..\src\production\Aibou.Compositing\Aibou.Compositing.csproj" />
     <ProjectReference Include="..\..\src\production\Aibou.Media\Aibou.Media.csproj" />
+    <ProjectReference Include="..\..\src\production\Aibou.Cinematics.Movie\Aibou.Cinematics.Movie.csproj" />
     <ProjectReference Include="..\..\src\plugins\Aibou.Plugin.FFmpeg\Aibou.Plugin.FFmpeg.csproj" />
   </ItemGroup>
 </Project>

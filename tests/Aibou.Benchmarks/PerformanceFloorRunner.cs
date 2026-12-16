@@ -4,6 +4,7 @@ using Aibou.Core.Diagnostics;
 using Aibou.Core.Hosting;
 using Aibou.Core.Memory;
 using Aibou.Core.Time;
+using Aibou.Cinematics.Movie;
 using Aibou.Compositing;
 using Aibou.Media;
 using Aibou.Plugin.FFmpeg;
@@ -34,7 +35,9 @@ internal static class PerformanceFloorRunner
         LinearRgba[] output = new LinearRgba[256];
         Measure("TimedComposite", 2_000, double.PositiveInfinity, () =>
         {
-            var timestamp = new MediaTimestamp(frame++, 1, picture);
+            var context = new MovieSampleContext(frame, picture, 0, 1, (frame + .5) * 1001 / 30000, false, false);
+            frame++;
+            var timestamp = new MediaTimestamp(context.FrameIndex, 1, context.FrameRate);
             if (!codecs.CanEncode(format) || timestamp.ConvertDurationFloor(audio) < 1601)
             {
                 throw new InvalidOperationException("Invalid video format or audio boundary.");

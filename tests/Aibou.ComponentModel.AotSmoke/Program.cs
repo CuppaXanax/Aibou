@@ -1,6 +1,7 @@
 using Aibou.ComponentModel;
 using Aibou.ComponentModel.Generated;
 using Aibou.Core.Time;
+using Aibou.Cinematics.Movie;
 using Aibou.Compositing;
 using Aibou.Media;
 using Aibou.Plugin.FFmpeg;
@@ -28,7 +29,8 @@ public static class Program
     public static int Main()
     {
         FrameRate rate = new(30000, 1001);
-        var timestamp = new MediaTimestamp(-1, 1, rate);
+        var sample = new MovieSampleContext(-1, rate, 0, 1, -1001.0 / 60000, false, true);
+        var timestamp = new MediaTimestamp(sample.FrameIndex, 1, sample.FrameRate);
         var video = new MediaFormat(MediaStreamKind.Video, "rawvideo", "rawvideo", rate, 1, 1);
         var codecs = new FfmpegCapabilities(["rawvideo"], [], ["rawvideo"], [], [], []);
         LinearRgba[] source = [new(1, 0, 0, 1)];

@@ -64,6 +64,7 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.Levels.Rendering"] = ["Aibou.Content", "Aibou.Core", "Aibou.Levels", "Aibou.World", "Aibou.World.Rendering"],
         ["Aibou.Audio"] = ["Aibou.Core"],
         ["Aibou.Media"] = ["Aibou.Core"],
+        ["Aibou.Cinematics.Movie"] = ["Aibou.Audio", "Aibou.Core"],
         ["Aibou.Plugin.FFmpeg"] = ["Aibou.Media"],
         ["Aibou.Compositing"] = ["Aibou.Drawing", "Aibou.Drawing.Gpu", "Aibou.Rhi", "Aibou.Surfaces"],
         ["Aibou.Audio.Web"] = ["Aibou.Audio", "Aibou.Core"],
@@ -165,7 +166,7 @@ public sealed class AssemblyLayeringGuardrailTests
         Assert.DoesNotContain("Aibou.Rendering", uiClosure);
         Assert.DoesNotContain("Aibou.Rhi", uiClosure);
 
-        foreach (string name in new[] { "Aibou.Media", "Aibou.Compositing", "Aibou.Plugin.FFmpeg" })
+        foreach (string name in new[] { "Aibou.Media", "Aibou.Compositing", "Aibou.Plugin.FFmpeg", "Aibou.Cinematics.Movie" })
         {
             var closure = ComputeClosure(graph, name);
             Assert.DoesNotContain("Aibou.World", closure);
