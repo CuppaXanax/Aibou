@@ -1,4 +1,12 @@
 #nullable enable
+Aibou.Animation.MotionCapture.MotionCaptureAudioReplay
+Aibou.Animation.MotionCapture.MotionCaptureAudioReplay.ActorId.get -> string!
+Aibou.Animation.MotionCapture.MotionCaptureAudioReplay.CopyAt(int trackIndex, long sessionTicks, System.Span<float> destination, out int copiedScalars) -> bool
+Aibou.Animation.MotionCapture.MotionCaptureAudioReplay.MotionCaptureAudioReplay(Aibou.Animation.MotionCapture.MotionCaptureTake! take, string! actorId) -> void
+Aibou.Animation.MotionCapture.MotionCaptureAudioReplay.TrackCount.get -> int
+Aibou.Animation.MotionCapture.MotionCaptureNameMap
+static Aibou.Animation.MotionCapture.MotionCaptureNameMap.HumanoidWithArkit.get -> Aibou.Animation.MotionCapture.MotionCaptureNameMap!
+static Aibou.Animation.MotionCapture.MotionCaptureNameMap.Identity.get -> Aibou.Animation.MotionCapture.MotionCaptureNameMap!
 Aibou.Animation.MotionCapture.MotionCaptureReplay
 Aibou.Animation.MotionCapture.MotionCaptureReplay.ActorId.get -> string!
 Aibou.Animation.MotionCapture.MotionCaptureReplay.CopyAudio(int trackIndex, int startSampleFrame, System.Span<float> destination, out int copiedScalars) -> bool
@@ -6,6 +14,7 @@ Aibou.Animation.MotionCapture.MotionCaptureReplay.CopyChannelsAt(long timestampT
 Aibou.Animation.MotionCapture.MotionCaptureReplay.CopyCrossedMarkers(long previousTicks, long currentTicks, System.Span<Aibou.Animation.MotionCapture.CaptureMarker> destination, out bool truncated) -> int
 Aibou.Animation.MotionCapture.MotionCaptureReplay.Evaluate(long timestampTicks, Aibou.Animation.Blending.SkeletonPose! destination) -> void
 Aibou.Animation.MotionCapture.MotionCaptureReplay.MotionCaptureReplay(Aibou.Animation.MotionCapture.MotionCaptureTake! take, string! actorId, Aibou.Content.Assets.AibouSkeleton! skeleton) -> void
+Aibou.Animation.MotionCapture.MotionCaptureReplay.MotionCaptureReplay(Aibou.Animation.MotionCapture.MotionCaptureTake! take, string! actorId, Aibou.Content.Assets.AibouSkeleton! skeleton, Aibou.Animation.MotionCapture.MotionCaptureNameMap! nameMap) -> void
 Aibou.Animation.MotionCapture.MotionCaptureReplay.RootPosition.get -> System.Numerics.Vector3
 Aibou.Animation.MotionCapture.MotionCaptureReplay.RootRotation.get -> System.Numerics.Quaternion
 Aibou.Animation.MotionCapture.MotionCaptureReplay.Skeleton.get -> Aibou.Content.Assets.AibouSkeleton!

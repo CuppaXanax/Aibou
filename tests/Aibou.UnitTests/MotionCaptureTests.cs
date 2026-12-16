@@ -1,4 +1,7 @@
 using System.Numerics;
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
 using Aibou.Animation.Blending;
 using Aibou.Animation.MotionCapture;
 using Aibou.Content.Assets;
@@ -104,6 +107,81 @@ public sealed class MotionCaptureTests
     }
 
     [Fact]
+    public void TimingDiagnosticsMeasuresJitterAndCountsReorderedAndDuplicateTicks()
+    {
+        var diagnostics = new CaptureTimingDiagnostics(new FrameRate(100), new FrameRate(10));
+        diagnostics.Record(0);
+        diagnostics.Record(11);
+        diagnostics.Record(30);
+        diagnostics.Record(25);
+        diagnostics.Record(30);
+
+        Assert.Equal(5, diagnostics.SampleCount);
+        Assert.Equal(1, diagnostics.ReorderedSampleCount);
+        Assert.Equal(1, diagnostics.DuplicateTimestampCount);
+        Assert.Equal(2, diagnostics.JitterSampleCount);
+        Assert.Equal(5d, diagnostics.MeanAbsoluteJitterTicks);
+        Assert.Equal(9d, diagnostics.MaximumAbsoluteJitterTicks);
+        Assert.Equal(30, diagnostics.LatestTimestampTicks);
+    }
+
+    [Fact]
+    public async Task UdpReceiverCapturesLoopbackVmcIntoBoundedStorage()
+    {
+        byte[] packet = MotionCaptureTestFixtures.CreateBundle(
+            MotionCaptureTestFixtures.CreateVmcMessage(
+                "/VMC/Ext/Root/Pos", "Seed-san", Quaternion.Identity),
+            MotionCaptureTestFixtures.CreateVmcMessage(
+                "/VMC/Ext/Bone/Pos", "Hips", Quaternion.Identity),
+            MotionCaptureTestFixtures.CreateVmcBlendMessage("Joy", 0.75f));
+        var receiver = new UdpMotionCaptureReceiver(
+            new IPEndPoint(IPAddress.Loopback, 0),
+            "Seed-san",
+            "vmc-loopback",
+            0,
+            new CaptureClockMapping("vmc-loopback", 100, new FrameRate(1000), 0),
+            new FrameRate(1000),
+            4,
+            new FrameRate(100),
+            deviceClock: static () => 110);
+        using var cancellation = new CancellationTokenSource();
+        Task run = receiver.RunAsync(cancellation.Token);
+        IPEndPoint endpoint = Assert.IsType<IPEndPoint>(receiver.BoundEndPoint);
+
+        try
+        {
+            using (var sender = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp))
+            {
+                await sender.SendToAsync(packet.AsMemory(), SocketFlags.None, endpoint);
+            }
+
+            Stopwatch timeout = Stopwatch.StartNew();
+            while (receiver.Buffer.Count == 0 && timeout.Elapsed < TimeSpan.FromSeconds(5))
+            {
+                await Task.Delay(1);
+            }
+
+            Assert.True(receiver.Buffer.TryRead(out MotionCaptureFrame? frame));
+            Assert.NotNull(frame);
+            Assert.Equal("Seed-san", frame!.ActorId);
+            Assert.Equal(10, frame.TimestampTicks);
+            Assert.Equal(new Vector3(1f, 2f, 3f), frame.RootPosition);
+            Assert.Equal("Hips", frame.Bones[0].Name);
+            Assert.Equal("Joy", frame.Channels[0].Name);
+            Assert.Equal(0.75f, frame.Channels[0].Value);
+            Assert.Equal(1, receiver.ReceivedDatagramCount);
+            Assert.Equal(0, receiver.MalformedDatagramCount);
+            Assert.Equal(1, receiver.Diagnostics.SampleCount);
+        }
+        finally
+        {
+            cancellation.Cancel();
+            await receiver.DisposeAsync();
+            await run.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    [Fact]
     public void PreparedReplayInterpolatesPoseMarkersAndAudioWithoutSteadyStateAllocation()
     {
         MotionCaptureTake take = MotionCaptureTestFixtures.CreateTake();
@@ -146,6 +224,72 @@ public sealed class MotionCaptureTests
             replay.CopyCrossedMarkers(0, 10, markerBuffer, out _);
             replay.CopyAudio(0, 0, audioBuffer, out _);
         });
+    }
+
+    [Fact]
+    public void HumanoidAndArkitMappingRetargetsPreparedReplayNames()
+    {
+        CaptureBonePose[] bones =
+        [
+            CaptureBonePose.Create("mixamorig:LeftArm", new Vector3(3f, 0f, 0f), Quaternion.Identity, Vector3.One)
+        ];
+        CaptureScalarChannel[] channels = [CaptureScalarChannel.Create("jawOpen", 0.6f)];
+        MotionCaptureFrame[] frames =
+        [
+            new MotionCaptureFrame("Seed-san", "vmc", 0, 0, 0, Vector3.Zero, Quaternion.Identity, bones, channels)
+        ];
+        var take = new MotionCaptureTake(
+            new FrameRate(30), ["Seed-san"], [], [], frames, [], [], []);
+        var skeleton = new AibouSkeleton
+        {
+            Joints =
+            [
+                new SkeletonJoint { Name = "LeftUpperArm", ParentIndex = -1, RestLocalTransform = new Transform(Vector3.Zero, Quaternion.Identity, Vector3.One) }
+            ]
+        };
+        var replay = new MotionCaptureReplay(
+            take,
+            "Seed-san",
+            skeleton,
+            MotionCaptureNameMap.HumanoidWithArkit);
+        var pose = new SkeletonPose(skeleton);
+        replay.Evaluate(0, pose);
+        CaptureScalarChannel[] sampledChannels = new CaptureScalarChannel[1];
+
+        Assert.Equal(3f, pose.LocalPositions[0].X);
+        Assert.Equal(1, replay.CopyChannelsAt(0, sampledChannels, out _));
+        Assert.Equal("ARKit.JawOpen", sampledChannels[0].Name);
+        Assert.Equal(0.6f, sampledChannels[0].Value);
+    }
+
+    [Fact]
+    public void PortableTakeRoundTripsCameraAndDeviceChannels()
+    {
+        CaptureScalarChannel[] recordedChannels =
+        [
+            CaptureScalarChannel.Create("camera.position.x", 1.25f),
+            CaptureScalarChannel.Create("camera.fov", 55f),
+            CaptureScalarChannel.Create("device.headset.battery", 0.8f)
+        ];
+        MotionCaptureFrame[] frames =
+        [
+            new MotionCaptureFrame("Seed-san", "devices", 0, 0, 0, Vector3.Zero, Quaternion.Identity, [], recordedChannels)
+        ];
+        var take = new MotionCaptureTake(
+            new FrameRate(30), ["Seed-san"], [], [], frames, [], [], []);
+        using var stream = new MemoryStream();
+        MotionCaptureTakeCodec.Write(stream, take);
+        stream.Position = 0;
+        MotionCaptureTake restored = MotionCaptureTakeCodec.Read(stream);
+
+        Assert.Equal(
+            new[]
+            {
+                CaptureScalarChannel.Create("camera.fov", 55f),
+                CaptureScalarChannel.Create("camera.position.x", 1.25f),
+                CaptureScalarChannel.Create("device.headset.battery", 0.8f)
+            },
+            restored.Frames[0].Channels.ToArray());
     }
 
     [Fact]
