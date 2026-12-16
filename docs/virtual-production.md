@@ -37,7 +37,9 @@ owns Core time, solution, evaluated graph, common smoke/perf gates and final CLI
 W1 Cinematics -> Animation -> Core
 W2 Media -> Core                     Plugin.FFmpeg -> Media
 W2 Compositing -> Media + Surfaces + Drawing + Drawing.Gpu + Rhi
-W2 Cinematics.Movie -> Cinematics + Media + Audio + Compositing
+W2 Cinematics.Movie -> Core + Audio
+Production sample -> Cinematics + Cinematics.Movie + Compositing + Plugin.FFmpeg
+                  + Animation.Vector + Drawing.Software + D3D12 + GameTest.Rendering
 W3 Animation.Vector -> Animation + Drawing
 W4 Animation.MotionCapture -> Animation + Animation.MotionCapture.Core -> Core
 optional application bridges -> above + Rigging / Rendering / World / Levels / Vfx
@@ -87,6 +89,41 @@ GPU morph slots are required. One synchronous RGBA8 readback transfers
 518,400 payload bytes per pose, excluding row padding and driver staging.
 No window or screen capture is involved. This is not a browser rendering test.
 
+## Editable two-shot production sample
+
+On Windows with `ffmpeg` and `ffprobe` on PATH, use separate output directories
+for each job. No editor, window or capture device is involved.
+
+```powershell
+$sample = 'samples\Aibou.Samples.Production'
+$avatar = 'assets\Seed-san.vrm'
+dotnet run -c Release --project $sample -- $avatar artifacts\dusk preview
+foreach ($preset in '1080p','portrait','4k') {
+    dotnet run -c Release --no-build --project $sample -- $avatar "artifacts\dusk-$preset" $preset artifacts\dusk\sequence.json
+}
+```
+
+The preview authors `sequence.json` on first run. Copy it, edit the nested
+`head.yaw` or `face.blink` keys, light intensity or camera rigs, then pass the
+edited file as the final argument with a **new** output directory. This sample
+expects two seconds at 48,000 ticks/s with a cut and audio cue at one second.
+Rerunning the same job verifies frame hashes before resuming. Changed inputs
+are not silently mixed with earlier frames. Outputs are `frames\frame_*.png`,
+a WAV and manifest under `frames`, and `portrait.mp4` (H.264/AAC).
+
+The 24 fps evaluator samples full-shutter midpoints on the shared rational
+clock. It measures the empty unvignetted stage after tone mapping, keys that
+color in linear RGB, then combines the avatar with the moving SVG set and a
+separate animated title strip. This is a display-referred preview: matching
+wardrobe colors can key out too. It does not extract a scene-linear HDR pass
+or a geometry matte. Each readback transfers `width * height * 4` bytes before
+CPU conversion and composition (33,177,600 bytes at 3840x2160). Drawing targets
+are reused, while offline canvases, file output and encoding may allocate.
+
+See [sequencing](cinematics-wave1.md), [media and codecs](media.md),
+[composition](compositing.md), [vector animation](animation-vector.md) and
+[performance takes](animation-motion-capture.md) for standalone entry points.
+
 ## Embedded browser gate
 
 With `wasm-tools`, Node, the repository's Playwright dependency and Edge:
@@ -105,7 +142,7 @@ native file access, live UDP input, or browser movie encoding.
 
 The current Wave 2 scheduler and image/WAV output surface is documented in
 [movie-export.md](movie-export.md). It intentionally accepts a caller-owned
-sample evaluator and AudioMixer; it does not depend on the future Media,
-Cinematics, Compositing providers or wire the CLI. Unit/integration evidence
+sample evaluator and AudioMixer; the production CLI wires the other optional
+assemblies together outside the scheduler. Unit/integration evidence
 exercises PNG, EXR, exact-rate WAV, cuts, supersampling, resume validation, and
 sequential batch exports.

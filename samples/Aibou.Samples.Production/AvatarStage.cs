@@ -24,9 +24,10 @@ internal sealed class AvatarStage : IDisposable
     private readonly uint _height;
 
     public RenderScene Scene { get; }
+    public Vector3 Background { get; }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows10.0")]
-    public AvatarStage(string path, uint width, uint height)
+    public AvatarStage(string path, uint width, uint height, bool measureBackground = false)
     {
         _width = width;
         _height = height;
@@ -60,6 +61,16 @@ internal sealed class AvatarStage : IDisposable
             Device = _host.Services.GetRequiredService<IRhiDevice>();
             Animation = _host.Services.GetRequiredService<AnimationSubsystem>();
             Scene = _host.Services.GetRequiredService<RendererSubsystem>().Scene;
+            if (measureBackground)
+            {
+                // Key the actual post-tonemap clear, not the HDR geometry-pass color.
+                Scene.VignetteStrength = 0;
+                _host.RunFrames(6);
+                byte[] blank = new byte[checked(width * height * 4)];
+                Readback(blank);
+                Background = new Vector3(blank[0], blank[1], blank[2]) / 255;
+            }
+
             var content = _host.Services.GetRequiredService<IContentManager>();
             var handle = content.LoadModelAsync(Path.GetFileName(path)).GetAwaiter().GetResult();
             if (!content.TryGetModel(handle, out var model) || model is null ||
@@ -121,6 +132,11 @@ internal sealed class AvatarStage : IDisposable
         Animation.SetMorphWeightOverride(_pose, _left, blink);
         Animation.SetMorphWeightOverride(_pose, _right, blink);
         _host.Tick(0);
+        Readback(rgba);
+    }
+
+    private void Readback(Span<byte> rgba)
+    {
         if (!Device.TryReadbackTexture2D(Device.GetBackBufferTexture(), rgba, out uint width, out uint height) ||
             width != _width || height != _height)
         {

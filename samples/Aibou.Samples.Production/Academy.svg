@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="64">
+  <path id="dusk" fill="#243053" d="M0 0 H96 V64 H0 Z"/>
+  <path id="twilight" fill="#504978" d="M0 19 Q45 10 96 21 V64 H0 Z"/>
+  <path id="haze" fill="#ae6882" d="M0 26 Q53 22 96 29 V64 H0 Z"/>
+  <path id="daybreak" fill="#ee9c77" d="M0 34 Q32 26 96 32 V64 H0 Z"/>
+  <path id="stars" fill="#fff3c9" d="M12 10 L12.3 11.7 L14 12 L12.3 12.3 L12 14 L11.7 12.3 L10 12 L11.7 11.7 Z M30 7 H30.4 V7.4 H30 Z M50 13 H50.5 V13.5 H50 Z M83 9 H83.5 V9.5 H83 Z M88 17 H88.6 V17.6 H88 Z M37 16 H37.4 V16.4 H37 Z"/>
+  <path id="halo" fill="#efae70" d="M72 8 C88 8 88 32 72 32 C56 32 56 8 72 8 Z"/>
+  <path id="sun" fill="#ffe6a0" d="M72 9 C86.6 9 86.6 31 72 31 C57.4 31 57.4 9 72 9 Z"/>
+  <path id="clouds" data-parallax="0.22" fill="#fff1c5" d="M3 22 Q11 21 14 20 Q17 18 21 20 Q25 19 29 21 L42 22 Z M58 25 Q64 24 68 24 Q70 22 73 24 L87 25 Z"/>
+  <path id="ridge" data-parallax="0.15" fill="#975772" d="M0 31 L12 29 L18 33 L30 28 L52 38 L66 30 L71 32 L84 27 L98 32 L104 30 V64 H0 Z"/>
+  <path id="facade" data-parallax="0.42" fill="#643f62" d="M0 37 H9 V30 H17 V36 H25 V26 H32 V36 H39 V40 H72 V34 H79 V30 H85 V36 H105 V64 H0 Z"/>
+  <path id="domes" data-parallax="0.42" fill="#342e53" d="M8 30 Q8 26 13 24 Q18 26 18 30 Z M24 26 L28.5 18 L33 26 Z M78 30 Q78 26 82 24 Q86 26 86 30 Z M28.3 20 V15 H28.7 V20 Z"/>
+  <path id="arches" data-parallax="0.42" fill="#ffc77a" d="M11 34 V32 Q11.8 30 12.6 32 V34 Z M14 34 V32 Q14.8 30 15.6 32 V34 Z M26 32 V28 Q27 26 28 28 V32 Z M29 32 V28 Q30 26 31 28 V32 Z M80 35 V32 Q81 30 82 32 V35 Z M83 35 V32 Q83.6 30 84.2 32 V35 Z"/>
+  <path id="orchard" data-parallax="0.65" fill="#293753" d="M0 40 Q10 35 17 40 Q22 36 32 39 Q40 37 56 44 Q82 35 88 39 Q98 35 108 39 V64 H0 Z"/>
+  <path id="cypresses" data-parallax="0.9" fill="#172541" d="M0 47 Q14 44 28 47 Q60 54 110 39 V64 H0 Z M5 49 Q1 42 5 28 Q9 42 5 49 Z M10 49 Q7 41 10 34 Q13 41 10 49 Z M88 47 Q84 39 88 22 Q92 39 88 47 Z M93 47 Q90 41 93 30 Q96 41 93 47 Z"/>
+</svg>
