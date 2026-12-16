@@ -18,4 +18,7 @@ public sealed class ComponentAttribute : Attribute
 
     /// <summary>Gets or sets whether to generate writable editor-inspection bindings.</summary>
     public bool GenerateEditorBindings { get; set; }
+
+    /// <summary>Gets or sets whether to generate an allocation-free network delta serializer.</summary>
+    public bool GenerateNetworkCodec { get; set; }
 }
