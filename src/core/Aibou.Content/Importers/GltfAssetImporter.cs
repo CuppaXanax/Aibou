@@ -587,6 +587,31 @@ public sealed class GltfAssetImporter : IAssetImporter
             nodeIdxCounter++;
         }
 
+        // A skin lists palette entries, not necessarily every transform between them.
+        // Keep intervening nodes (e.g. unweighted palms) so their children inherit
+        // both the bind pose and animation, without pulling in unrelated scene roots.
+        var bridge = new List<int>();
+        int bindingCount = jointNodeIndices.Count;
+        for (int i = 0; i < bindingCount; i++)
+        {
+            bridge.Clear();
+            int node = jointNodeIndices[i];
+            while (parentOfNode.TryGetValue(node, out int parent) && !nodeToJointIndex.ContainsKey(parent))
+            {
+                if (bridge.Count >= nodesEl.GetArrayLength())
+                    throw new InvalidDataException("Skeleton contains a cycle in its joint hierarchy.");
+                bridge.Add(parent);
+                node = parent;
+            }
+            if (!parentOfNode.ContainsKey(node)) continue;
+            foreach (int helper in bridge)
+            {
+                nodeToJointIndex.Add(helper, jointNodeIndices.Count);
+                jointNodeIndices.Add(helper);
+                inverseBindMatrices.Add(Matrix4x4.Identity);
+            }
+        }
+
         var joints = new SkeletonJoint[jointNodeIndices.Count];
         for (int i = 0; i < joints.Length; i++)
         {

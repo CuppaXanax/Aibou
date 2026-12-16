@@ -177,8 +177,10 @@ public sealed class ContentTests
             .Select(code => (byte)((code * 255 + 15) / 31)));
     }
 
-    [Fact]
-    public async Task LateParentFromSecondSkin_SortsBeforeHeadAndRemapsMeshAndAnimation()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LateParentFromSecondSkin_SortsBeforeHeadAndRemapsMeshAndAnimation(bool unweightedNeck)
     {
         byte[] source = SampleAssetGenerator.GenerateVrm1HumanoidAvatar();
         int jsonLength = BitConverter.ToInt32(source, 12);
@@ -187,6 +189,12 @@ public sealed class ContentTests
             new JsonObject { ["joints"] = JsonNode.Parse("[2]") },
             new JsonObject { ["joints"] = JsonNode.Parse("[1,2]") });
         root["nodes"]![4]!["skin"] = 1;
+        if (unweightedNeck)
+        {
+            var nodes = root["nodes"]!.AsArray();
+            nodes[1]!["children"] = new JsonArray(nodes.Count);
+            nodes.Add(JsonNode.Parse("""{"name":"Neck","translation":[0,0.2,0],"children":[2]}"""));
+        }
         root["animations"]![0]!["channels"]![0]!["target"]!["node"] = 2;
         int binOffset = 20 + jsonLength;
         int binLength = BitConverter.ToInt32(source, binOffset);
@@ -215,10 +223,16 @@ public sealed class ContentTests
         var pkg = await new VrmAssetImporter().ImportModelAsync("late-parent.vrm", buffer);
         Assert.NotNull(pkg.Skeleton);
         int head = pkg.Skeleton.HeadBoneIndex;
-        int neck = Array.FindIndex(pkg.Skeleton.Joints, joint => joint.Name == "Spine");
-        Assert.Equal(0, neck);
-        Assert.Equal(1, head);
-        Assert.Equal(neck, pkg.Skeleton.Joints[head].ParentIndex);
+        Assert.Equal("Spine", pkg.Skeleton.Joints[0].Name);
+        Assert.Equal(unweightedNeck ? 2 : 1, head);
+        Assert.Equal(head - 1, pkg.Skeleton.Joints[head].ParentIndex);
+        if (unweightedNeck)
+        {
+            var neck = pkg.Skeleton.Joints[1];
+            Assert.Equal("Neck", neck.Name);
+            Assert.Equal(0, neck.ParentIndex);
+            Assert.Equal(.2f, neck.RestLocalTransform.Position.Y);
+        }
         for (int i = 0; i < pkg.Skeleton.Joints.Length; i++)
             Assert.True(pkg.Skeleton.Joints[i].ParentIndex < i);
         Assert.Equal(head, pkg.Meshes[0].HeadBoneIndex);

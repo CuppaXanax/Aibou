@@ -93,6 +93,22 @@ the whole process, scene triangles count instances before frustum and face
 culling, and Local counts point and spot lights. Add `--capture-rgba` to save
 one `aibou-<scene>.rgba` readback per scene after timing, in the working directory.
 
+`skyline` builds 144 blocks with 576 towers, 200 PBR materials, 576 street
+lights, and 55 aircraft. `battle` animates 1,000 characters in four squads,
+with 16 mechs, 176 moving or pulsing lights, and 320 smoke particles. Each
+character shares one bone palette across all its primitives. Object counts
+include individual render primitives and particles; material counts include
+only distinct handles actually used. The suite checks character framing and
+palette coverage every frame, and checks skeletal motion after warmup.
+
+Optional Battle assets live under the ignored `assets` directory. Each
+missing file independently falls back to 250 procedural characters; no
+downloads are performed at runtime. Use `assets/Seed-san.vrm` (Seed-san by
+VirtualCast, Inc.) and the following [madjin/vrm-samples](https://github.com/madjin/vrm-samples)
+files, flattened under `assets/vrm-samples/`: `Avatar_Orion.vrm` (Polygonal
+Mind), `vroid/fem_vroid.vrm` and `vroid/masc_vroid.vrm` (jin). Check the
+upstream terms and embedded metadata before redistributing models.
+
 `--trace` records the 60 measured frames of the 25-character crowd or 50,000-ship
 fleet scenario. D3D12 pass timestamps arrive after its three-frame query latency;
 WebGPU reports an empty GPU pass span because its bridge does not expose timestamp

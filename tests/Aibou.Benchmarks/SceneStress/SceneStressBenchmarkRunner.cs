@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using Aibou.Abstractions;
+using Aibou.Animation;
 using Aibou.Benchmarks.Core;
 using Aibou.Core.Hosting;
 using Aibou.Platform.Windows;
@@ -71,10 +73,29 @@ internal static class SceneStressBenchmarkRunner
             if (renderer.DrawsDroppedLastFrame != 0 || renderer.SkinnedDrawsDroppedLastFrame != 0 ||
                 renderer.DrawCallsLastFrame == 0 || renderer.UniqueSkinnedPalettesLastFrame != scene.CharacterCount)
                 throw new InvalidOperationException($"{name}: incomplete frame, {renderer.DrawsDroppedLastFrame} dropped draws, " +
+                    $"{renderer.SkinnedDrawsDroppedLastFrame} dropped skinned draws, " +
                     $"{renderer.UniqueSkinnedPalettesLastFrame}/{scene.CharacterCount} character palettes.");
         }
 
-        for (int i = 0; i < BenchmarkPassReport.WarmupFrames; i++) Tick();
+        // A clip can hold the same pose for several samples. Check motion over
+        // the warmup window, excluding the initial transition out of bind pose.
+        var animation = host.Services.GetRequiredService<IAnimationSystem>();
+        var animated = new HashSet<DeformationHandle>(scene.CharacterCount);
+        for (int i = 0; i < BenchmarkPassReport.WarmupFrames; i++)
+        {
+            Tick();
+            if (i == 0 || animated.Count == scene.CharacterCount) continue;
+            foreach (ref readonly var instance in renderer.Scene.GetInstancesSpan())
+            {
+                var rig = instance.Deformation;
+                if (instance.Active && rig.IsValid && !animated.Contains(rig) &&
+                    animation.TryGetDeformation(rig, out var pose) &&
+                    !pose.CurrentBoneMatrices.SequenceEqual(pose.PreviousBoneMatrices))
+                    animated.Add(rig);
+            }
+        }
+        if (animated.Count != scene.CharacterCount)
+            throw new InvalidOperationException($"{name}: only {animated.Count}/{scene.CharacterCount} poses changed during warmup.");
         rhi.WaitIdle();
         double[] gpu = new double[frames];
         double fence = 0;
@@ -103,6 +124,10 @@ internal static class SceneStressBenchmarkRunner
         if (gpu[0] <= 0 || !double.IsFinite(gpu[^1])) throw new InvalidOperationException("GPU timestamps unavailable.");
         Console.WriteLine($"{name,-10} {fps,8:F1} {cpu,8:F3} {gpu.Average(),8:F3} {gpu[(int)Math.Ceiling(frames * .99) - 1],8:F3} " +
             $"{(double)draws / frames,7:F1} {allocation,11} {scene.Triangles,12:N0} {renderer.Scene.PointLightCount + renderer.Scene.SpotLightCount,7}");
+        Console.WriteLine($"  {scene.ObjectCount:N0} objects, {scene.MaterialCount} materials, {scene.VrmModelCount} VRMs, " +
+            $"{renderer.UniqueSkinnedPalettesLastFrame}/{scene.CharacterCount} palettes, " +
+            $"{renderer.DrawsDroppedLastFrame}/{renderer.SkinnedDrawsDroppedLastFrame} dropped draws/skinned draws; " +
+            $"last frame: {renderer.DrawCallsLastFrame} draws ({renderer.ShadowDrawsLastFrame} shadow).");
         if (passes) BenchmarkPassReport.Print(renderer, rhi.LastFrameUploadBytes);
         if (capture)
         {

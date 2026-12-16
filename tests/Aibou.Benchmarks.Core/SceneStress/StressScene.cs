@@ -20,9 +20,21 @@ public sealed partial class StressScene : IDisposable
     private readonly Dictionary<Material, SceneGeometry> _static = [];
     private readonly List<Action<float, float>> _updates = [];
     private readonly List<uint> _instances = [];
+    private readonly HashSet<Material> _materials = [];
+    private readonly List<(uint Instance, DeformationHandle Rig)> _characters = [];
     private float _time;
-    public int CharacterCount { get; private set; }
+    public int CharacterCount => _characters.Count;
+    public int ObjectCount => _instances.Count;
+    public int MaterialCount => _materials.Count;
+    public int VrmModelCount { get; private set; }
     public int Triangles { get; private set; }
+
+    public static void ReserveStressCapacity(RendererOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        options.MaxSceneInstances = Math.Max(options.MaxSceneInstances, 32768);
+        options.MaxDrawsPerFrame = Math.Max(options.MaxDrawsPerFrame, 65536);
+    }
 
     public static void ConfigureRenderer(RendererOptions options, string name, uint width, uint height)
     {
@@ -31,13 +43,25 @@ public sealed partial class StressScene : IDisposable
         options.Height = height;
         options.EnableTemporalJitter = false;
         options.EnableClusteredLighting = true;
-        options.EnableDepthPrePass = name == "battle";
+        options.EnableDepthPrePass = name is "battle" or "skyline";
         options.EnableSky = name is not ("candles" or "knights");
         options.EnableProbeGi = false;
         options.EnableSsr = name is "street" or "garden" or "castle";
         options.SsrIntensity = 1;
         options.EnableMotionBlur = name == "skyline";
-        options.ShadowDistance = name is "battle" or "castle" ? 125 : 60;
+        if (name is "skyline" or "battle")
+        {
+            ReserveStressCapacity(options);
+            options.EnableSsao = true;
+            options.SmallFeatureMinScreenRadiusPx = name == "battle" ? 3.5f : 2.0f;
+        }
+        if (name == "battle")
+        {
+            options.OutlineMaxDistance = 22f;
+            options.HairShadowMaxDistance = 22f;
+            options.TransparentMinScreenRadiusPx = 6f;
+        }
+        options.ShadowDistance = name switch { "skyline" => 200, "battle" or "castle" => 125, _ => 60 };
         options.UsePostProcessing(bloom: true, fxaa: true);
     }
 
@@ -113,6 +137,9 @@ public sealed partial class StressScene : IDisposable
 
     public void Dispose()
     {
+        foreach (var character in _characters) _animation.DestroyInstance(character.Rig);
+        _characters.Clear();
+        _materials.Clear();
         for (int i = 0; i < _instances.Count; i++)
             _scene.RemoveInstance(_instances[i]);
         _instances.Clear();
@@ -124,6 +151,7 @@ public sealed partial class StressScene : IDisposable
     private uint Add(Shape mesh, Material material, Matrix4x4 world, DeformationHandle rig = default)
     {
         Triangles += mesh.Triangles;
+        _materials.Add(material);
         uint id = _scene.AddInstance(mesh.Handle, material, world, rig);
         _instances.Add(id);
         return id;

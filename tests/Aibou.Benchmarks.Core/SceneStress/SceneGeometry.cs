@@ -30,13 +30,14 @@ internal sealed class SceneGeometry
         _indices.Add(a); _indices.Add(c); _indices.Add(d);
     }
 
-    internal void Quad(Vector3 center, Vector3 u, Vector3 v)
+    internal void Quad(Vector3 center, Vector3 u, Vector3 v, Vector2? repeats = null)
     {
         var n = Vector3.Normalize(Vector3.Cross(u, v));
         uint a = (uint)_vertices.Count;
-        Vertex(center - u - v, n, new(0, 1));
-        Vertex(center + u - v, n, new(1, 1));
-        Vertex(center + u + v, n, new(1, 0));
+        Vector2 uv = repeats ?? Vector2.One;
+        Vertex(center - u - v, n, new(0, uv.Y));
+        Vertex(center + u - v, n, uv);
+        Vertex(center + u + v, n, new(uv.X, 0));
         Vertex(center - u + v, n, new(0, 0));
         QuadIndices(a, a + 1, a + 2, a + 3);
     }
@@ -50,6 +51,46 @@ internal sealed class SceneGeometry
         Quad(center + z, x, y); Quad(center - z, -x, y);
         Quad(center + x, -z, y); Quad(center - x, z, y);
         Quad(center + y, x, -z); Quad(center - y, x, z);
+    }
+
+    internal void Beam(Vector3 start, Vector3 end, float width, float depth)
+    {
+        var center = (start + end) * .5f;
+        var y = (end - start) * .5f;
+        var axis = MathF.Abs(Vector3.Normalize(y).Z) < .99f ? Vector3.UnitZ : Vector3.UnitX;
+        var x = Vector3.Normalize(Vector3.Cross(y, axis)) * (width * .5f);
+        var z = Vector3.Normalize(Vector3.Cross(x, y)) * (depth * .5f);
+        Quad(center + z, x, y); Quad(center - z, -x, y);
+        Quad(center + x, -z, y); Quad(center - x, z, y);
+        Quad(center + y, x, -z); Quad(center - y, x, z);
+    }
+
+    internal void BeveledBox(Vector3 center, Vector3 size, float bevel, Vector2? tileSize = null)
+    {
+        Vector3 r = size * .5f;
+        Span<Vector3> rim =
+        [
+            new(-r.X + bevel, 0, r.Z), new(r.X - bevel, 0, r.Z),
+            new(r.X, 0, r.Z - bevel), new(r.X, 0, bevel - r.Z),
+            new(r.X - bevel, 0, -r.Z), new(bevel - r.X, 0, -r.Z),
+            new(-r.X, 0, bevel - r.Z), new(-r.X, 0, r.Z - bevel)
+        ];
+        var y = Vector3.UnitY * r.Y;
+        for (int i = 0; i < rim.Length; i++)
+        {
+            var a = rim[i];
+            var b = rim[(i + 1) % rim.Length];
+            Vector2 repeats = tileSize is Vector2 tile ? new Vector2((b - a).Length(), size.Y) / tile : Vector2.One;
+            Quad(center + (a + b) * .5f, (b - a) * .5f, y, repeats);
+            uint first = (uint)_vertices.Count;
+            Vertex(center + y, Vector3.UnitY, new(.5f));
+            Vertex(center + y + a, Vector3.UnitY, new(0, 0));
+            Vertex(center + y + b, Vector3.UnitY, new(1, 0));
+            Vertex(center - y, -Vector3.UnitY, new(.5f));
+            Vertex(center - y + b, -Vector3.UnitY, new(1, 0));
+            Vertex(center - y + a, -Vector3.UnitY, new(0, 0));
+            for (uint j = 0; j < 6; j++) _indices.Add(first + j);
+        }
     }
 
     internal void Oval(Vector3 center, Vector3 radius, int sides = 10, int rings = 6)

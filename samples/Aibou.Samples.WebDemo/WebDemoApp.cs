@@ -56,6 +56,7 @@ public static partial class WebDemoApp
             .AddAnimationSystem()
             .AddStandard3DRenderer(o =>
             {
+                Aibou.Benchmarks.Core.StressScene.ReserveStressCapacity(o);
                 o.Width = _width;
                 o.Height = _height;
                 o.EnableClusteredLighting = false;

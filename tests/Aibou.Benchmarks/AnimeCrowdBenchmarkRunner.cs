@@ -183,7 +183,8 @@ public static class AnimeCrowdBenchmarkRunner
                 o.Height = height;
                 o.MaxSceneInstances = maxInstances;
                 o.MaxDrawsPerFrame = maxDraws;
-                o.MaxSkinnedPalettesPerFrame = System.Math.Max(1024, characterCount);
+                // Include arena space for Seed-san's unweighted palm transforms (132 matrices).
+                o.MaxSkinnedPalettesPerFrame = System.Math.Max(1024, characterCount + 64);
                 o.RsmUpdateInterval = 4;
                 o.OutlineMaxDistance = 18f;
                 o.HairShadowMaxDistance = 18f;

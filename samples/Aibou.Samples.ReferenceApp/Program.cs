@@ -236,6 +236,7 @@ public static class Program
             .AddAnimationSystem()
             .AddStandard3DRenderer(opts =>
             {
+                Aibou.Benchmarks.Core.StressScene.ReserveStressCapacity(opts);
                 opts.Width = width;
                 opts.Height = height;
                 opts.EnableClusteredLighting = true;

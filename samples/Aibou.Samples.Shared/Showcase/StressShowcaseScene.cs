@@ -15,7 +15,7 @@ public sealed class StressShowcaseScene : IShowcaseScene
 
     public string Id => "stress-suite";
     public string DisplayName => $"Benchmark Suite ({StressScene.SceneNames[_variantIndex]}) [Space: Cycle]";
-    public int ActiveEntityCount => _active?.CharacterCount ?? 0;
+    public int ActiveEntityCount => _active?.ObjectCount ?? 0;
 
     public void Enter(ShowcaseContext ctx)
     {
