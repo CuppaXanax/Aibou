@@ -14,6 +14,11 @@ Aibou exposes diagnostics through .NET `Meter`, `ActivitySource`, and `EventSour
 | `Aibou.Core` | `aibou.memory.bytes` | Tracked memory changes, with the memory domain as a tag. |
 | `Aibou.Core` | `aibou.memory.budget_exceeded` | Memory budget exceedance events. |
 | `Aibou.World` | `aibou.world.entity.count` | Active entity count per live world (`world.id` is an opaque process-local identifier). |
+| `Aibou.Rendering` | `aibou.render.frame.cpu`, `aibou.render.frame.gpu` | CPU render time and latest device frame time in ms. GPU timestamps may lag; no sample is emitted when unavailable. |
+| `Aibou.Rendering` | `aibou.render.draw.calls`, `aibou.render.pipeline.cache_misses` | Draws and misses tagged by `renderer.id`. |
+| `Aibou.Rendering` | `aibou.render.assets.gpu.resident.bytes` | Uploader storage including fallback resources. |
+| `Aibou.Content` | `aibou.content.gpu.resident.bytes` | Changes in mesh and texture storage attributed to content, excluding renderer fallbacks. Do not add this to the renderer gauge. |
+| `Aibou.Content` | `aibou.content.load.queue.wait.duration`, `aibou.content.upload.queue.bytes` | Load queue wait in ms and change in pending upload bytes, not GPU completion time. |
 | `Aibou.Development` | `aibou.development.reload.change` | Hot-reload changes processed, tagged by asset kind. |
 | `Aibou.Development` | `aibou.development.reload.duration` | Synchronous hot-reload dispatch time in milliseconds. |
 | `Aibou.Development` | `aibou.development.reload.error` | Asynchronous hot-reload failures, tagged by asset kind. |
@@ -22,7 +27,7 @@ Use the meter name to select engine metrics in a `MeterListener`, OpenTelemetry 
 
 ## Activities and EventSource
 
-`Aibou.Core` is the frame activity source; `Aibou.Development` emits hot-reload change and asynchronous reload activities. `Aibou-Core` is the EventSource provider, with verbose frame-completion and warning memory-budget events. `PerfettoTraceRecorder` writes bounded CPU spans, GPU spans, and counters as Chrome Trace JSON for loading in Perfetto or `chrome://tracing`.
+`Aibou.Core` emits frame, application startup and cooker activities. `Aibou.Content` traces loads, cache hits and upload enqueueing. `Aibou.Development` emits hot-reload change, asynchronous reload, and `ActivityKind.Server` remote asset push handshake activities. Handshake spans record HTTP method, URL path, response status, and success/rejection/error outcome. `Aibou-Core` is the EventSource provider, with verbose frame-completion and warning memory-budget events. `PerfettoTraceRecorder` writes bounded CPU spans, GPU spans, and counters as Chrome Trace JSON for loading in Perfetto or `chrome://tracing`.
 
 ## Runtime collection
 
@@ -41,7 +46,9 @@ dotnet-gcdump report aibou-heap.gcdump
 
 On 2026-12-16, a bounded local sample (300 frames over about 30 seconds; PID 23468) was collected with `dotnet-counters`, `dotnet-trace`, and `dotnet-gcdump` 10.0.750501 against .NET 11.0.1. The sample completed all 300 frames and ended with 10 entities. A 20-second counters capture produced 194 measurements: frame rate was 9–10/s, job dispatch rate 0–1/s, world entity count 3–8, and job-wait duration percentiles 0.02–24.12 ms. A 20-second trace produced a 2,428,270-byte `.nettrace`; Chromium conversion contained 606 events. The 195,040-byte heap dump parsed successfully and reported 705,653 heap bytes across 5,726 objects.
 
-The sample and raw collection files are local-only under `artifacts/diagnostics-sample` and `artifacts/diagnostics-tools`; they are ignored and are not committed. To repeat against a running sample, use the commands above with its PID, then inspect the heap with `dotnet-gcdump report` and convert a trace with `dotnet-trace convert --format Chromium`.
+Raw collection files were not committed. To repeat against a running sample, use the commands above with its PID, then inspect the heap with `dotnet-gcdump report` and convert a trace with `dotnet-trace convert --format Chromium`.
+
+On Windows ARM64, `dotnet run -c Release --project tests\Aibou.Benchmarks -- --perf-floor` measured 100,000 empty delegate calls in 3.1 ms and the same calls wrapped by `FrameProfilerMiddleware` with no listeners in 9.5 ms. Both measured zero calling-thread managed bytes. The difference includes the profiler's timing, GC sampling and ring-buffer writes, not just disabled instrumentation. Timing is observational; only allocations are gated for this pair.
 
 Development file debounce, remote reconnect, and push-server polling constructors accept an optional `TimeProvider` and default to `TimeProvider.System`. `JobScheduler`, `RemoteChangeSource`, and `RemoteAssetPushServer` implement `IAsyncDisposable`; asynchronous disposal waits for worker or service-loop termination before releasing synchronization resources. The scheduler drains an active dispatch before signaling worker exit, including when disposal is requested by a callback, and synchronous disposal does not require synchronization-context pumping.
 

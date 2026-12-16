@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net;
 using System.Net.WebSockets;
 using Aibou.Core.Reload;
@@ -269,32 +270,74 @@ public sealed class RemoteAssetPushServer : IDisposable, IAsyncDisposable
                 break;
             }
 
-            if (!context.Request.IsWebSocketRequest)
-            {
-                context.Response.StatusCode = (int)HttpStatusCode.BadRequest;
-                context.Response.Close();
-                continue;
-            }
+            HttpListenerWebSocketContext? wsContext =
+                await AcceptWebSocketHandshakeAsync(context).ConfigureAwait(false);
 
-            try
-            {
-                HttpListenerWebSocketContext wsContext = await context.AcceptWebSocketAsync(subProtocol: null).ConfigureAwait(false);
-                int id = Interlocked.Increment(ref _nextClientId);
-                var client = new ClientConnection(wsContext.WebSocket);
-                _clients[id] = client;
-                Task monitorTask = Task.Run(() => MonitorClientDisconnectAsync(id, client, cancellationToken), cancellationToken);
-                _clientMonitorTasks[id] = monitorTask;
-                if (monitorTask.IsCompleted)
-                    _clientMonitorTasks.TryRemove(id, out _);
-            }
-            catch (WebSocketException)
-            {
-                context.Response.StatusCode = (int)HttpStatusCode.InternalServerError;
-                context.Response.Close();
-            }
-            catch (HttpListenerException)
-            {
-            }
+            if (wsContext is null)
+                continue;
+
+            int id = Interlocked.Increment(ref _nextClientId);
+            var client = new ClientConnection(wsContext.WebSocket);
+            _clients[id] = client;
+            Task monitorTask = Task.Run(() => MonitorClientDisconnectAsync(id, client, cancellationToken), cancellationToken);
+            _clientMonitorTasks[id] = monitorTask;
+            if (monitorTask.IsCompleted)
+                _clientMonitorTasks.TryRemove(id, out _);
+        }
+    }
+
+    private static async Task<HttpListenerWebSocketContext?> AcceptWebSocketHandshakeAsync(HttpListenerContext context)
+    {
+        using Activity? activity = DevelopmentDiagnostics.StartPushHandshake(context.Request);
+        if (!context.Request.IsWebSocketRequest)
+        {
+            context.Response.StatusCode = (int)HttpStatusCode.BadRequest;
+            DevelopmentDiagnostics.RecordPushHandshakeOutcome(
+                activity,
+                (int)HttpStatusCode.BadRequest,
+                "rejected");
+            context.Response.Close();
+            return null;
+        }
+
+        try
+        {
+            HttpListenerWebSocketContext wsContext =
+                await context.AcceptWebSocketAsync(subProtocol: null).ConfigureAwait(false);
+            DevelopmentDiagnostics.RecordPushHandshakeOutcome(
+                activity,
+                (int)HttpStatusCode.SwitchingProtocols,
+                "success");
+            return wsContext;
+        }
+        catch (WebSocketException ex)
+        {
+            context.Response.StatusCode = (int)HttpStatusCode.InternalServerError;
+            DevelopmentDiagnostics.RecordPushHandshakeOutcome(
+                activity,
+                (int)HttpStatusCode.InternalServerError,
+                "error",
+                ex);
+            context.Response.Close();
+            return null;
+        }
+        catch (HttpListenerException ex)
+        {
+            DevelopmentDiagnostics.RecordPushHandshakeOutcome(
+                activity,
+                (int)HttpStatusCode.InternalServerError,
+                "error",
+                ex);
+            return null;
+        }
+        catch (Exception ex)
+        {
+            DevelopmentDiagnostics.RecordPushHandshakeOutcome(
+                activity,
+                (int)HttpStatusCode.InternalServerError,
+                "error",
+                ex);
+            throw;
         }
     }
 
