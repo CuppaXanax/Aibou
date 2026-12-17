@@ -34,9 +34,11 @@ public static class Program
         int fired = 0;
         var symbol = new VectorSymbol("probe", 1, 1, 24, 2).OnFrame(1, _ => fired++);
         new VectorMovie([symbol]).DispatchScripts("probe", 0, 1f / 24);
+        var traced = VectorRasterTrace.TraceBoundaries([1, 1, 1, 1, 0, 1, 1, 1, 1], 3, 3);
+        var mouth = new VectorCel { Id = "closed", Viseme = "M", Path = VectorSvgImporter.FormatPath(traced) };
         var cartoon = new VectorDocument
         {
-            Symbols = [new() { Id = "face", Layers = [new() { Id = "mouth", Cels = [new() { Id = "closed", Viseme = "M" }] }] }],
+            Symbols = [new() { Id = "face", Layers = [new() { Id = "mouth", Cels = [mouth] }] }],
             Shots = [new() { Id = "intro", Symbol = "face", Frames = 2 }]
         };
         var decodedCartoon = VectorDocument.Deserialize(cartoon.Serialize());

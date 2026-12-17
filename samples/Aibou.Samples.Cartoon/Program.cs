@@ -13,9 +13,13 @@ try
 
     string file = Path.GetFullPath(args[1]);
     string assets = Path.GetDirectoryName(file)!;
-    VectorDocument document = args[0] == "create"
-        ? LastCall.Create(assets)
-        : VectorDocument.Deserialize(File.ReadAllBytes(file));
+    VectorDocument document = args[0] switch
+    {
+        "create" => LastCall.Create(assets),
+        "trace" when args.Length >= 3 => InkDrawings.Trace(args[2..]),
+        "trace" => throw new ArgumentException("Expected trace <document.json> <drawing.png> [drawing.png ...]."),
+        _ => VectorDocument.Deserialize(File.ReadAllBytes(file))
+    };
     using var images = new RasterLibrary(assets);
     VectorDocumentEditor.Validate(document);
     switch (args[0])
@@ -51,6 +55,7 @@ try
             new VectorDocumentStore().Publish(file, document);
             break;
         case "create":
+        case "trace":
             _ = new VectorDocumentPlayer(document, images.Resolve);
             new VectorDocumentStore().Publish(file, document);
             break;

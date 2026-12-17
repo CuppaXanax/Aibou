@@ -6,6 +6,22 @@ The APIs are managed and use the existing Drawing path types. No image, tracing,
 
 ## Example
 
+To trace one or more same-size dark ink drawings on white or transparent
+paper into a standalone editable exposure sheet:
+
+```powershell
+$sample = 'samples\Aibou.Samples.Cartoon'
+dotnet run -c Release --project $sample -- trace keys.json first.png last.png
+dotnet run -c Release --project $sample -- sheet keys.json keys keys.png 0 1
+```
+
+`trace` replaces the destination document after validation. It thresholds
+grayscale over white at 128, removes redundant boundary points at 0.25 px
+tolerance, and creates one black `ink` cel per input in order (including
+blanks) over a removable white `paper` layer. This extracts silhouettes,
+not colors, semantic layers or automated
+inbetweens. The source images are not needed for playback.
+
 This complete console-program body builds a synthetic ring, traces its boundary and centerline, then places the smoothed silhouette in a vector movie. Put it in a .NET console project that references `Aibou.Animation.Vector`.
 
 ```csharp
