@@ -369,3 +369,16 @@ Aibou.Animation.Vector.VectorPaletteFill.Palette.get -> System.Collections.Gener
 Aibou.Animation.Vector.VectorPaletteFill.RegionMap.get -> Aibou.Animation.Vector.VectorInkRegionMap!
 Aibou.Animation.Vector.VectorPaletteFill.RegionPaletteIndices.get -> System.ReadOnlyMemory<int>
 Aibou.Animation.Vector.VectorPaletteFill.TryGetColor(int regionId, out Aibou.Drawing.DrawingColor color) -> bool
+Aibou.Animation.Vector.VectorContourSplitter
+static Aibou.Animation.Vector.VectorContourSplitter.Extract(Aibou.Drawing.DrawingPath! path, float startFraction, float endFraction) -> Aibou.Drawing.DrawingPath!
+static Aibou.Animation.Vector.VectorContourSplitter.Split(Aibou.Drawing.DrawingPath! path, System.ReadOnlySpan<float> splitFractions) -> Aibou.Drawing.DrawingPath![]!
+Aibou.Animation.Vector.VectorInbetweenBuilder
+Aibou.Animation.Vector.VectorInbetweenBuilder.AddContour(string! name, Aibou.Drawing.DrawingPath! start, Aibou.Drawing.DrawingPath! end, Aibou.Drawing.DrawingBrush! fill, int startFrame = 0, int? endFrame = null, int samplesPerLandmarkSpan = 16, Aibou.Drawing.DrawingBrush? stroke = null, Aibou.Drawing.DrawingStrokeStyle? strokeStyle = null) -> Aibou.Animation.Vector.VectorInbetweenBuilder!
+Aibou.Animation.Vector.VectorInbetweenBuilder.AddDisappearance(string! name, Aibou.Drawing.DrawingPath! path, Aibou.Drawing.DrawingBrush! fill, int startFrame, int durationFrames, Aibou.Drawing.DrawingBrush? stroke = null, Aibou.Drawing.DrawingStrokeStyle? strokeStyle = null) -> Aibou.Animation.Vector.VectorInbetweenBuilder!
+Aibou.Animation.Vector.VectorInbetweenBuilder.AddEmergence(string! name, Aibou.Drawing.DrawingPath! path, Aibou.Drawing.DrawingBrush! fill, int startFrame, int durationFrames, Aibou.Drawing.DrawingBrush? stroke = null, Aibou.Drawing.DrawingStrokeStyle? strokeStyle = null) -> Aibou.Animation.Vector.VectorInbetweenBuilder!
+Aibou.Animation.Vector.VectorInbetweenBuilder.AddLandmark(string! contourName, string! landmarkName, float startFraction, float endFraction) -> Aibou.Animation.Vector.VectorInbetweenBuilder!
+Aibou.Animation.Vector.VectorInbetweenBuilder.AddPartialContour(string! name, Aibou.Drawing.DrawingPath! start, Aibou.Drawing.DrawingPath! end, float startFromFraction, float startToFraction, float endFromFraction, float endToFraction, Aibou.Drawing.DrawingBrush! fill, int startFrame = 0, int? endFrame = null, int samplesPerLandmarkSpan = 16, Aibou.Drawing.DrawingBrush? stroke = null, Aibou.Drawing.DrawingStrokeStyle? strokeStyle = null) -> Aibou.Animation.Vector.VectorInbetweenBuilder!
+Aibou.Animation.Vector.VectorInbetweenBuilder.AddTopologyTransition(string! name, Aibou.Drawing.DrawingPath! outgoingPath, Aibou.Drawing.DrawingPath! incomingPath, Aibou.Drawing.DrawingBrush! outgoingFill, Aibou.Drawing.DrawingBrush! incomingFill, int startFrame, int durationFrames) -> Aibou.Animation.Vector.VectorInbetweenBuilder!
+Aibou.Animation.Vector.VectorInbetweenBuilder.Bake() -> Aibou.Animation.Vector.VectorSymbol!
+Aibou.Animation.Vector.VectorInbetweenBuilder.SetVisibility(string! name, int visibleFromFrame, int visibleUntilFrameExclusive) -> Aibou.Animation.Vector.VectorInbetweenBuilder!
+Aibou.Animation.Vector.VectorInbetweenBuilder.VectorInbetweenBuilder(string! symbolName, float width, float height, int framesPerSecond, int frameCount) -> void
