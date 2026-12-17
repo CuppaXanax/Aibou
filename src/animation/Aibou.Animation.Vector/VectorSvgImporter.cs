@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using System.Text;
 using System.Xml;
 using Aibou.Drawing;
 
@@ -116,6 +117,47 @@ public static class VectorSvgImporter
         {
             throw new FormatException($"Inline SVG styles are unsupported on <{reader.LocalName}> elements.");
         }
+    }
+
+    /// <summary>Writes editable absolute path data for <see cref="VectorCel.Path"/> without flattening curves.</summary>
+    /// <remarks>SVG path data encodes geometry only. Cels use nonzero winding; orient holes opposite their outer contour.</remarks>
+    public static string FormatPath(DrawingPath path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        if (path.Verbs.IsEmpty || path.Verbs.Span[0] != DrawingPathVerb.MoveTo)
+        {
+            throw new ArgumentException("A drawing must start with a move. Use a blank cel for empty geometry.", nameof(path));
+        }
+
+        var data = new StringBuilder();
+        int index = 0;
+        foreach (var verb in path.Verbs.Span)
+        {
+            var (command, count) = verb switch
+            {
+                DrawingPathVerb.MoveTo => ('M', 1),
+                DrawingPathVerb.LineTo => ('L', 1),
+                DrawingPathVerb.QuadTo => ('Q', 2),
+                DrawingPathVerb.CubicTo => ('C', 3),
+                DrawingPathVerb.Close => ('Z', 0),
+                _ => throw new ArgumentException("Unsupported path command.", nameof(path))
+            };
+            data.Append(command);
+            for (int i = 0; i < count; i++)
+            {
+                Vector2 point = path.Points.Span[index++];
+                if (!float.IsFinite(point.X) || !float.IsFinite(point.Y))
+                {
+                    throw new ArgumentException("Path coordinates must be finite.", nameof(path));
+                }
+                if (i != 0)
+                {
+                    data.Append(' ');
+                }
+                data.Append(CultureInfo.InvariantCulture, $"{point.X:R} {point.Y:R}");
+            }
+        }
+        return data.ToString();
     }
 
     /// <summary>Parses supported SVG path commands into an immutable drawing path.</summary>

@@ -96,6 +96,12 @@ before paths are flattened, so subdivision follows the target resolution.
 The target clips excess artwork; parallax camera offsets are in target
 pixels. `Import` retains the original artwork dimensions.
 
+For an editable exposure, set `VectorCel.Path` to
+`VectorSvgImporter.FormatPath(drawingPath)`. This writes absolute commands
+and round-trippable coordinates, including quadratic and cubic controls.
+The string carries geometry only: set paint on the cel, use opposite winding
+for holes (nonzero fill), and use a blank cel rather than an empty path.
+
 `VectorSvgImporter.Import` reads root `width`/`height` and filled `<path>`
 elements, including `id` and `data-parallax` attributes. Supported path commands
 are absolute/relative `M`, `L`, `H`, `V`, `C`, `Q`, and `Z`; fills support

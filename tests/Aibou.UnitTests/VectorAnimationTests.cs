@@ -14,6 +14,18 @@ namespace Aibou.UnitTests;
 public sealed class VectorAnimationTests
 {
     [Fact]
+    public void EditablePathDataRoundTripsMixedCurvesAndContoursWithoutFlattening()
+    {
+        var path = VectorSvgImporter.ParsePath("M-1.125 2L1e-8 4Q5 6 7 8C9 10 11 12 13 14ZM3 2L8 4Z");
+        var restored = VectorSvgImporter.ParsePath(VectorSvgImporter.FormatPath(path));
+        Assert.Equal(path.Verbs.ToArray(), restored.Verbs.ToArray());
+        Assert.Equal(path.Points.ToArray(), restored.Points.ToArray());
+        Assert.Throws<ArgumentException>(() => VectorSvgImporter.FormatPath(new DrawingPathBuilder().Build()));
+        Assert.Throws<ArgumentException>(() => VectorSvgImporter.FormatPath(
+            new DrawingPathBuilder().MoveTo(new(float.NaN, 0)).Build()));
+    }
+
+    [Fact]
     public void TrackInterpolatesTransformAndWrapsRotationByShortestArc()
     {
         VectorTransformTrack track = new("hero", [
