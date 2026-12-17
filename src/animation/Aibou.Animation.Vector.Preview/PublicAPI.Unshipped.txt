@@ -30,3 +30,88 @@ Aibou.Animation.Vector.VectorOnionSkinOptions.VectorOnionSkinOptions() -> void
 Aibou.Animation.Vector.VectorPreviewRenderer
 static Aibou.Animation.Vector.VectorPreviewRenderer.WriteContactSheetPng(System.IO.Stream! destination, System.Collections.Generic.IReadOnlyList<int>! frames, System.Action<Aibou.Drawing.IDrawingCanvas!, int>! drawFrame, Aibou.Animation.Vector.VectorContactSheetOptions? options = null) -> void
 static Aibou.Animation.Vector.VectorPreviewRenderer.WriteOnionSkinPng(System.IO.Stream! destination, int frame, int width, int height, System.Action<Aibou.Drawing.IDrawingCanvas!, int>! drawFrame, Aibou.Animation.Vector.VectorOnionSkinOptions? options = null) -> void
+Aibou.Animation.Vector.VectorAgentInspection
+static Aibou.Animation.Vector.VectorAgentInspection.AnalyzePathSequence(System.Collections.Generic.IReadOnlyList<Aibou.Drawing.DrawingPath!>! paths, int firstFrame = 0, int samplesPerContour = 32, float flattenTolerance = 0.25) -> Aibou.Animation.Vector.VectorPathSequenceDiagnostics!
+static Aibou.Animation.Vector.VectorAgentInspection.AnalyzeRenderedSequence(System.Collections.Generic.IReadOnlyList<int>! frames, System.Func<int, Aibou.Animation.Vector.VectorInspectionImage!>! renderFrame, byte alphaThreshold = 1) -> Aibou.Animation.Vector.VectorImageSequenceDiagnostics!
+static Aibou.Animation.Vector.VectorAgentInspection.AnnotateLandmarks(Aibou.Animation.Vector.VectorInspectionImage! image, System.Collections.Generic.IReadOnlyList<Aibou.Animation.Vector.VectorInspectionLandmark>! landmarks) -> Aibou.Animation.Vector.VectorInspectionImage!
+static Aibou.Animation.Vector.VectorAgentInspection.AnnotatePath(Aibou.Animation.Vector.VectorInspectionImage! image, Aibou.Drawing.DrawingPath! path, System.Numerics.Matrix3x2? transform = null) -> Aibou.Animation.Vector.VectorInspectionImage!
+static Aibou.Animation.Vector.VectorAgentInspection.CompareSilhouettes(Aibou.Animation.Vector.VectorInspectionImage! reference, Aibou.Animation.Vector.VectorInspectionImage! candidate, byte alphaThreshold = 1) -> Aibou.Animation.Vector.VectorSilhouetteComparison!
+static Aibou.Animation.Vector.VectorAgentInspection.CreateDifferenceHeatmap(Aibou.Animation.Vector.VectorInspectionImage! reference, Aibou.Animation.Vector.VectorInspectionImage! candidate) -> Aibou.Animation.Vector.VectorInspectionImage!
+static Aibou.Animation.Vector.VectorAgentInspection.CreateReferenceOverlay(Aibou.Animation.Vector.VectorInspectionImage! reference, Aibou.Animation.Vector.VectorInspectionImage! candidate) -> Aibou.Animation.Vector.VectorInspectionImage!
+static Aibou.Animation.Vector.VectorAgentInspection.GetPathPoints(Aibou.Drawing.DrawingPath! path) -> System.Collections.Generic.IReadOnlyList<Aibou.Animation.Vector.VectorPathPoint>!
+static Aibou.Animation.Vector.VectorAgentInspection.MagnifyCrop(Aibou.Animation.Vector.VectorInspectionImage! image, int x, int y, int width, int height, int scale) -> Aibou.Animation.Vector.VectorInspectionImage!
+static Aibou.Animation.Vector.VectorAgentInspection.MeasureSilhouette(Aibou.Animation.Vector.VectorInspectionImage! image, byte alphaThreshold = 1) -> Aibou.Animation.Vector.VectorSilhouetteMetrics!
+static Aibou.Animation.Vector.VectorAgentInspection.RenderChangedFrames(int width, int height, System.Collections.Generic.IReadOnlyList<int>! frames, System.Action<Aibou.Drawing.IDrawingCanvas!, int>! drawFrame, byte changedChannelThreshold = 0, Aibou.Drawing.DrawingColor? background = null) -> System.Collections.Generic.IReadOnlyList<Aibou.Animation.Vector.VectorChangedFrame!>!
+Aibou.Animation.Vector.VectorChangedFrame
+Aibou.Animation.Vector.VectorChangedFrame.ChangedPixelCount.get -> int
+Aibou.Animation.Vector.VectorChangedFrame.ChangedPixelRatio.get -> float
+Aibou.Animation.Vector.VectorChangedFrame.Frame.get -> int
+Aibou.Animation.Vector.VectorChangedFrame.Image.get -> Aibou.Animation.Vector.VectorInspectionImage!
+Aibou.Animation.Vector.VectorChangedFrame.VectorChangedFrame(int frame, Aibou.Animation.Vector.VectorInspectionImage! image, int changedPixelCount, float changedPixelRatio) -> void
+Aibou.Animation.Vector.VectorContourContinuity
+Aibou.Animation.Vector.VectorContourContinuity.ContourCountChanged.get -> bool
+Aibou.Animation.Vector.VectorContourContinuity.FromFrame.get -> int
+Aibou.Animation.Vector.VectorContourContinuity.MaximumContourDisplacement.get -> float
+Aibou.Animation.Vector.VectorContourContinuity.MeanContourDisplacement.get -> float
+Aibou.Animation.Vector.VectorContourContinuity.TemporalJitter.get -> float
+Aibou.Animation.Vector.VectorContourContinuity.ToFrame.get -> int
+Aibou.Animation.Vector.VectorContourContinuity.TopologyChanged.get -> bool
+Aibou.Animation.Vector.VectorContourContinuity.VectorContourContinuity(int fromFrame, int toFrame, bool contourCountChanged, bool topologyChanged, float meanContourDisplacement, float maximumContourDisplacement) -> void
+Aibou.Animation.Vector.VectorImageFrameDelta
+Aibou.Animation.Vector.VectorImageFrameDelta.CentroidDisplacement.get -> float
+Aibou.Animation.Vector.VectorImageFrameDelta.ChangedPixelRatio.get -> float
+Aibou.Animation.Vector.VectorImageFrameDelta.FromFrame.get -> int
+Aibou.Animation.Vector.VectorImageFrameDelta.IntersectionOverUnion.get -> double
+Aibou.Animation.Vector.VectorImageFrameDelta.TemporalJitter.get -> float
+Aibou.Animation.Vector.VectorImageFrameDelta.ToFrame.get -> int
+Aibou.Animation.Vector.VectorImageFrameDelta.VectorImageFrameDelta(int fromFrame, int toFrame, double intersectionOverUnion, float centroidDisplacement, float changedPixelRatio, float temporalJitter) -> void
+Aibou.Animation.Vector.VectorImageSequenceDiagnostics
+Aibou.Animation.Vector.VectorImageSequenceDiagnostics.MeanTemporalJitter.get -> double
+Aibou.Animation.Vector.VectorImageSequenceDiagnostics.MaximumTemporalJitter.get -> float
+Aibou.Animation.Vector.VectorImageSequenceDiagnostics.Pairs.get -> System.Collections.Generic.IReadOnlyList<Aibou.Animation.Vector.VectorImageFrameDelta!>!
+Aibou.Animation.Vector.VectorImageSequenceDiagnostics.VectorImageSequenceDiagnostics(System.Collections.Generic.IReadOnlyList<Aibou.Animation.Vector.VectorImageFrameDelta!>! pairs, double meanTemporalJitter, float maximumTemporalJitter) -> void
+Aibou.Animation.Vector.VectorInspectionImage
+Aibou.Animation.Vector.VectorInspectionImage.Height.get -> int
+Aibou.Animation.Vector.VectorInspectionImage.Pixels.get -> System.ReadOnlyMemory<byte>
+Aibou.Animation.Vector.VectorInspectionImage.RowStrideBytes.get -> int
+Aibou.Animation.Vector.VectorInspectionImage.VectorInspectionImage(int width, int height, System.ReadOnlySpan<byte> rgba8) -> void
+Aibou.Animation.Vector.VectorInspectionImage.Width.get -> int
+Aibou.Animation.Vector.VectorInspectionLandmark
+Aibou.Animation.Vector.VectorInspectionLandmark.IncomingControlPoint.get -> System.Numerics.Vector2?
+Aibou.Animation.Vector.VectorInspectionLandmark.Label.get -> string!
+Aibou.Animation.Vector.VectorInspectionLandmark.OutgoingControlPoint.get -> System.Numerics.Vector2?
+Aibou.Animation.Vector.VectorInspectionLandmark.Position.get -> System.Numerics.Vector2
+Aibou.Animation.Vector.VectorInspectionLandmark.VectorInspectionLandmark(string! label, System.Numerics.Vector2 position, System.Numerics.Vector2? incomingControlPoint = null, System.Numerics.Vector2? outgoingControlPoint = null) -> void
+Aibou.Animation.Vector.VectorInspectionLandmark.VectorInspectionLandmark() -> void
+Aibou.Animation.Vector.VectorPathPoint
+Aibou.Animation.Vector.VectorPathPoint.Kind.get -> Aibou.Animation.Vector.VectorPathPointKind
+Aibou.Animation.Vector.VectorPathPoint.PointIndex.get -> int
+Aibou.Animation.Vector.VectorPathPoint.Position.get -> System.Numerics.Vector2
+Aibou.Animation.Vector.VectorPathPoint.VerbIndex.get -> int
+Aibou.Animation.Vector.VectorPathPoint.VectorPathPoint(int pointIndex, int verbIndex, System.Numerics.Vector2 position, Aibou.Animation.Vector.VectorPathPointKind kind) -> void
+Aibou.Animation.Vector.VectorPathPoint.VectorPathPoint() -> void
+Aibou.Animation.Vector.VectorPathPointKind
+Aibou.Animation.Vector.VectorPathPointKind.Anchor = 0 -> Aibou.Animation.Vector.VectorPathPointKind
+Aibou.Animation.Vector.VectorPathPointKind.Control = 1 -> Aibou.Animation.Vector.VectorPathPointKind
+Aibou.Animation.Vector.VectorPathSequenceDiagnostics
+Aibou.Animation.Vector.VectorPathSequenceDiagnostics.MeanTemporalJitter.get -> double
+Aibou.Animation.Vector.VectorPathSequenceDiagnostics.MaximumTemporalJitter.get -> float
+Aibou.Animation.Vector.VectorPathSequenceDiagnostics.Pairs.get -> System.Collections.Generic.IReadOnlyList<Aibou.Animation.Vector.VectorContourContinuity!>!
+Aibou.Animation.Vector.VectorPathSequenceDiagnostics.TopologyChangeCount.get -> int
+Aibou.Animation.Vector.VectorPathSequenceDiagnostics.VectorPathSequenceDiagnostics(System.Collections.Generic.IReadOnlyList<Aibou.Animation.Vector.VectorContourContinuity!>! pairs, double meanTemporalJitter, float maximumTemporalJitter) -> void
+Aibou.Animation.Vector.VectorSilhouetteComparison
+Aibou.Animation.Vector.VectorSilhouetteComparison.Candidate.get -> Aibou.Animation.Vector.VectorSilhouetteMetrics!
+Aibou.Animation.Vector.VectorSilhouetteComparison.IntersectionOverUnion.get -> double
+Aibou.Animation.Vector.VectorSilhouetteComparison.IntersectionPixels.get -> int
+Aibou.Animation.Vector.VectorSilhouetteComparison.Reference.get -> Aibou.Animation.Vector.VectorSilhouetteMetrics!
+Aibou.Animation.Vector.VectorSilhouetteComparison.SymmetricDifferencePixels.get -> int
+Aibou.Animation.Vector.VectorSilhouetteComparison.UnionPixels.get -> int
+Aibou.Animation.Vector.VectorSilhouetteComparison.VectorSilhouetteComparison(Aibou.Animation.Vector.VectorSilhouetteMetrics! reference, Aibou.Animation.Vector.VectorSilhouetteMetrics! candidate, int intersectionPixels, int unionPixels, double intersectionOverUnion, int symmetricDifferencePixels) -> void
+Aibou.Animation.Vector.VectorSilhouetteMetrics
+Aibou.Animation.Vector.VectorSilhouetteMetrics.Bounds.get -> Aibou.Drawing.DrawingRect?
+Aibou.Animation.Vector.VectorSilhouetteMetrics.Centroid.get -> System.Numerics.Vector2?
+Aibou.Animation.Vector.VectorSilhouetteMetrics.Coverage.get -> double
+Aibou.Animation.Vector.VectorSilhouetteMetrics.ForegroundPixels.get -> int
+Aibou.Animation.Vector.VectorSilhouetteMetrics.PerimeterPixels.get -> int
+Aibou.Animation.Vector.VectorSilhouetteMetrics.VectorSilhouetteMetrics(int foregroundPixels, double coverage, System.Numerics.Vector2? centroid, Aibou.Drawing.DrawingRect? bounds, int perimeterPixels) -> void
+static Aibou.Animation.Vector.VectorPreviewRenderer.RenderFrameRgba8(int width, int height, int frame, System.Action<Aibou.Drawing.IDrawingCanvas!, int>! drawFrame, Aibou.Drawing.DrawingColor? background = null) -> Aibou.Animation.Vector.VectorInspectionImage!

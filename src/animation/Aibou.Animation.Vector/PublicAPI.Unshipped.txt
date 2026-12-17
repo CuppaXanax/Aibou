@@ -237,6 +237,8 @@ Aibou.Animation.Vector.VectorDocument
 Aibou.Animation.Vector.VectorDocument.ForShot(string! shotId) -> Aibou.Animation.Vector.VectorDocument!
 Aibou.Animation.Vector.VectorDocumentPlayer
 Aibou.Animation.Vector.VectorDocumentPlayer.Draw(Aibou.Drawing.IDrawingCanvas! canvas, string! shotId, int frame) -> void
+Aibou.Animation.Vector.VectorDocumentPlayer.DrawLayer(Aibou.Drawing.IDrawingCanvas! canvas, string! shotId, int frame, string! layerAddress) -> void
+Aibou.Animation.Vector.VectorDocumentPlayer.GetLayerAddresses(string! shotId) -> System.Collections.Generic.IReadOnlyList<string!>!
 Aibou.Animation.Vector.VectorDocumentPlayer.VectorDocumentPlayer(Aibou.Animation.Vector.VectorDocument! document, System.Func<string!, Aibou.Drawing.IDrawingImage!>? resolveImage = null) -> void
 Aibou.Animation.Vector.VectorDocument.Fps.get -> int
 Aibou.Animation.Vector.VectorDocument.Fps.init -> void

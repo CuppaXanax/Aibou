@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
+using System.Numerics;
 using Aibou.Animation.Vector;
 using Aibou.Drawing;
 using Xunit;
@@ -108,6 +109,136 @@ public sealed class VectorPreviewTests
         byte[] wav = CreateWav([1, 2], sampleRate: 44_100);
 
         Assert.Throws<NotSupportedException>(() => VectorDialogueWaveform.Inspect(wav, bucketCount: 1));
+    }
+
+    [Fact]
+    public void InspectionImageCopiesTightlyPackedRgbaAndRejectsStrides()
+    {
+        byte[] source = [10, 20, 30, 40, 50, 60, 70, 80];
+        VectorInspectionImage image = new(2, 1, source);
+        source[0] = 255;
+
+        Assert.Equal(8, image.RowStrideBytes);
+        Assert.Equal((byte)10, image.Pixels.Span[0]);
+        Assert.Throws<ArgumentException>(() => new VectorInspectionImage(2, 1, [1, 2, 3, 4]));
+    }
+
+    [Fact]
+    public void ReferenceOverlayHeatmapAndMagnifiedCropUseTopLeftPixels()
+    {
+        byte[] referencePixels = new byte[2 * 2 * 4];
+        byte[] candidatePixels = new byte[referencePixels.Length];
+        referencePixels[3] = 255;
+        candidatePixels[(1 * 4) + 3] = 255;
+        VectorInspectionImage reference = new(2, 2, referencePixels);
+        VectorInspectionImage candidate = new(2, 2, candidatePixels);
+
+        VectorInspectionImage overlay = VectorAgentInspection.CreateReferenceOverlay(reference, candidate);
+        VectorInspectionImage heatmap = VectorAgentInspection.CreateDifferenceHeatmap(reference, candidate);
+        VectorInspectionImage crop = VectorAgentInspection.MagnifyCrop(candidate, 1, 0, 1, 1, 3);
+
+        Assert.Equal(new byte[] { 255, 0, 0, 255 }, overlay.Pixels.Span[..4]);
+        Assert.Equal(new byte[] { 0, 255, 255, 255 }, overlay.Pixels.Span.Slice(4, 4));
+        Assert.NotEqual(new byte[] { 0, 0, 0, 255 }, heatmap.Pixels.Span[..4].ToArray());
+        Assert.Equal(3, crop.Width);
+        Assert.Equal(3, crop.Height);
+        Assert.All(Enumerable.Range(0, 9), i => Assert.Equal((byte)255, crop.Pixels.Span[i * 4 + 3]));
+    }
+
+    [Fact]
+    public void SilhouetteMetricsCompareForegroundAndBounds()
+    {
+        byte[] beforePixels = new byte[3 * 2 * 4];
+        byte[] afterPixels = new byte[beforePixels.Length];
+        beforePixels[(0 * 3 + 0) * 4 + 3] = 255;
+        beforePixels[(0 * 3 + 1) * 4 + 3] = 255;
+        afterPixels[(0 * 3 + 1) * 4 + 3] = 255;
+        afterPixels[(0 * 3 + 2) * 4 + 3] = 255;
+        VectorInspectionImage before = new(3, 2, beforePixels);
+        VectorInspectionImage after = new(3, 2, afterPixels);
+
+        VectorSilhouetteComparison comparison = VectorAgentInspection.CompareSilhouettes(before, after);
+
+        Assert.Equal(2, comparison.Reference.ForegroundPixels);
+        Assert.Equal(new DrawingRect(0, 0, 2, 1), comparison.Reference.Bounds);
+        Assert.Equal(1d / 3, comparison.IntersectionOverUnion, 6);
+        Assert.Equal(2, comparison.SymmetricDifferencePixels);
+        Assert.Equal(new Vector2(2, 0.5f), comparison.Candidate.Centroid);
+    }
+
+    [Fact]
+    public void PathAnnotationsExposeAnchorsControlsAndTemporalDiscontinuities()
+    {
+        DrawingPath first = new DrawingPathBuilder()
+            .MoveTo(new Vector2(1, 1))
+            .CubicTo(new Vector2(2, 1), new Vector2(2, 3), new Vector2(4, 3))
+            .Close()
+            .Build();
+        DrawingPath second = new DrawingPathBuilder()
+            .MoveTo(new Vector2(2, 1))
+            .CubicTo(new Vector2(3, 1), new Vector2(3, 3), new Vector2(5, 3))
+            .Close()
+            .Build();
+        DrawingPath third = new DrawingPathBuilder()
+            .MoveTo(new Vector2(4, 1))
+            .CubicTo(new Vector2(5, 1), new Vector2(5, 3), new Vector2(7, 3))
+            .Close()
+            .Build();
+        IReadOnlyList<VectorPathPoint> points = VectorAgentInspection.GetPathPoints(first);
+        VectorInspectionImage source = new(8, 6, new byte[8 * 6 * 4]);
+
+        VectorInspectionImage annotated = VectorAgentInspection.AnnotatePath(source, first);
+        VectorPathSequenceDiagnostics smooth = VectorAgentInspection.AnalyzePathSequence([first, second, third]);
+        VectorPathSequenceDiagnostics discontinuous = VectorAgentInspection.AnalyzePathSequence(
+            [first, second, DrawingPath.CreatePolygon([new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1)])]);
+        DrawingPath pointContour = new DrawingPathBuilder().MoveTo(Vector2.Zero).Close().Build();
+        VectorPathSequenceDiagnostics pointContourSequence =
+            VectorAgentInspection.AnalyzePathSequence([pointContour, pointContour]);
+
+        Assert.Equal(
+            [VectorPathPointKind.Anchor, VectorPathPointKind.Control, VectorPathPointKind.Control, VectorPathPointKind.Anchor],
+            points.Select(point => point.Kind));
+        Assert.Contains(annotated.Pixels.Span.ToArray(), value => value > 0);
+        Assert.Equal(2, smooth.Pairs.Count);
+        Assert.Equal(0, smooth.TopologyChangeCount);
+        Assert.InRange(smooth.MaximumTemporalJitter, 0.99f, 1.01f);
+        Assert.True(discontinuous.TopologyChangeCount > 0);
+        Assert.Equal(0, pointContourSequence.Pairs[0].MeanContourDisplacement);
+    }
+
+    [Fact]
+    public void ChangedFrameRenderingRetainsOnlyChangedImagesAndTemporalDiagnosticsMeasureMotion()
+    {
+        List<int> rendered = [];
+        IReadOnlyList<VectorChangedFrame> changed = VectorAgentInspection.RenderChangedFrames(
+            4, 2, [0, 1, 2, 3], (canvas, frame) =>
+            {
+                rendered.Add(frame);
+                if (frame >= 1 && frame < 3)
+                {
+                    canvas.FillRect(new DrawingRect(1, 0, 1, 1), DrawingBrush.Solid(DrawingColor.White));
+                }
+            });
+        VectorInspectionImage at0 = PixelImage(4, 2, 0);
+        VectorInspectionImage at1 = PixelImage(4, 2, 1);
+        VectorInspectionImage at3 = PixelImage(4, 2, 3);
+        VectorImageSequenceDiagnostics motion = VectorAgentInspection.AnalyzeRenderedSequence(
+            [0, 1, 2], frame => frame switch { 0 => at0, 1 => at1, _ => at3 });
+
+        Assert.Equal([0, 1, 2, 3], rendered);
+        Assert.Equal([0, 1, 3], changed.Select(item => item.Frame));
+        Assert.Equal(1, changed[1].ChangedPixelCount);
+        Assert.Equal(1, changed[2].ChangedPixelCount);
+        Assert.Equal(2, motion.Pairs.Count);
+        Assert.Equal(1, motion.Pairs[0].CentroidDisplacement);
+        Assert.Equal(1, motion.Pairs[1].TemporalJitter);
+    }
+
+    private static VectorInspectionImage PixelImage(int width, int height, int x)
+    {
+        byte[] pixels = new byte[width * height * 4];
+        pixels[(x * 4) + 3] = 255;
+        return new VectorInspectionImage(width, height, pixels);
     }
 
     private static byte[] ReadPng(byte[] bytes, int expectedWidth, int expectedHeight)

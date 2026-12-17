@@ -7,6 +7,34 @@ namespace Aibou.Animation.Vector;
 /// <summary>Renders frame previews through the managed software drawing backend.</summary>
 public static class VectorPreviewRenderer
 {
+    /// <summary>Renders a frame callback to an immutable, tightly packed straight-alpha RGBA8 image.</summary>
+    /// <param name="width">Output width in pixels.</param>
+    /// <param name="height">Output height in pixels.</param>
+    /// <param name="frame">Zero-based frame passed to <paramref name="drawFrame"/>.</param>
+    /// <param name="drawFrame">Draws the selected frame to the supplied canvas.</param>
+    /// <param name="background">Background cleared before drawing; defaults to transparent.</param>
+    public static VectorInspectionImage RenderFrameRgba8(
+        int width,
+        int height,
+        int frame,
+        Action<IDrawingCanvas, int> drawFrame,
+        DrawingColor? background = null)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(frame);
+        ArgumentNullException.ThrowIfNull(drawFrame);
+        ValidateDimensions(width, height);
+
+        using SoftwareDrawingDevice device = new();
+        using SoftwareDrawingTarget target = NewTarget(device, width, height);
+        using (SoftwareDrawingCanvas canvas = device.BeginDraw(target))
+        {
+            canvas.Clear(background ?? DrawingColor.Transparent);
+            drawFrame(canvas, frame);
+        }
+
+        return CopyStraightRgba8(target.Image);
+    }
+
     /// <summary>
     /// Renders the selected frame with tinted neighboring exposures and writes the result as PNG.
     /// The callback owns frame selection and should draw the requested zero-based frame to the supplied canvas.
@@ -157,6 +185,26 @@ public static class VectorPreviewRenderer
         }
 
         MovieImageWriter.WritePng(destination, rgba, image.Width, image.Height);
+    }
+
+    private static VectorInspectionImage CopyStraightRgba8(SoftwareDrawingImage image)
+    {
+        byte[] pixels = image.Buffer.ToArray();
+        for (int i = 0; i < pixels.Length; i += 4)
+        {
+            byte alpha = pixels[i + 3];
+            if (alpha == 0)
+            {
+                pixels[i] = pixels[i + 1] = pixels[i + 2] = 0;
+                continue;
+            }
+
+            pixels[i] = ToByte(pixels[i] / (float)alpha);
+            pixels[i + 1] = ToByte(pixels[i + 1] / (float)alpha);
+            pixels[i + 2] = ToByte(pixels[i + 2] / (float)alpha);
+        }
+
+        return new VectorInspectionImage(image.Width, image.Height, pixels);
     }
 
     private static void ValidateDimensions(int width, int height)

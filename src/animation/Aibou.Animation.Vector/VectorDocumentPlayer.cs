@@ -12,6 +12,10 @@ public sealed class VectorDocumentPlayer
     private const int MaximumPreparedFrameSymbols = 16_384;
     private readonly VectorMovie _movie;
     private readonly Dictionary<string, PreparedShot> _shots;
+    private readonly Dictionary<string, PreparedArtwork> _artworks;
+    private readonly int _width;
+    private readonly int _height;
+    private readonly int _framesPerSecond;
 
     /// <summary>Prepares a defensive snapshot of a document for allocation-free warmed playback.</summary>
     /// <param name="document">The editable document to snapshot.</param>
@@ -20,6 +24,9 @@ public sealed class VectorDocumentPlayer
     {
         ArgumentNullException.ThrowIfNull(document);
         VectorDocumentEditor.Validate(document);
+        _width = document.Width;
+        _height = document.Height;
+        _framesPerSecond = document.Fps;
 
         Dictionary<string, PreparedArtwork> artworks = new(StringComparer.Ordinal);
 
@@ -57,6 +64,7 @@ public sealed class VectorDocumentPlayer
                 $"Document needs {preparedTweenPoints} prepared tween points, exceeding the limit of {MaximumPreparedTweenPoints}.");
         }
 
+        _artworks = artworks;
         _movie = PrepareMovie(document, artworks, _shots);
     }
 
@@ -78,6 +86,89 @@ public sealed class VectorDocumentPlayer
         }
 
         _movie.Draw(shot.FrameSymbols[frame], canvas, 0);
+    }
+
+    /// <summary>Gets stable slash-separated layer addresses reachable from a shot.</summary>
+    /// <remarks>
+    /// Addresses start with the root artwork ID and layer ID. Nested artwork adds its symbol ID
+    /// and layer ID, for example <c>scene/actor/face/ink</c>.
+    /// </remarks>
+    public IReadOnlyList<string> GetLayerAddresses(string shotId)
+    {
+        PreparedShot shot = GetShot(shotId);
+        List<string> addresses = [];
+        CollectLayerAddresses(_artworks, _artworks[shot.RootId], string.Empty, addresses, 0);
+        return addresses;
+    }
+
+    /// <summary>Draws only the addressed layer, or its entire nested artwork subtree.</summary>
+    /// <param name="canvas">Caller-owned drawing canvas.</param>
+    /// <param name="shotId">Shot containing the layer.</param>
+    /// <param name="frame">Zero-based frame in the shot.</param>
+    /// <param name="layerAddress">An address returned by <see cref="GetLayerAddresses"/>.</param>
+    public void DrawLayer(IDrawingCanvas canvas, string shotId, int frame, string layerAddress)
+    {
+        ArgumentNullException.ThrowIfNull(canvas);
+        ArgumentException.ThrowIfNullOrWhiteSpace(layerAddress);
+        PreparedShot shot = GetFrame(shotId, frame);
+        if (!GetLayerAddresses(shotId).Contains(layerAddress, StringComparer.Ordinal))
+        {
+            throw new KeyNotFoundException($"Unknown layer address '{layerAddress}' in shot '{shotId}'.");
+        }
+
+        const string isolatedSymbolName = "__vector_document_isolated_layer";
+        VectorSymbol symbol = new(isolatedSymbolName, _width, _height, _framesPerSecond);
+        AddArtworkElements(_artworks, _artworks[shot.RootId], frame, symbol,
+            Matrix3x2.Identity, 1, 0, layerAddress, string.Empty);
+        new VectorMovie([symbol], maxPreparedMorphSamples: 0, maxPreparedGlyphRuns: 0)
+            .Draw(isolatedSymbolName, canvas, 0);
+    }
+
+    private PreparedShot GetShot(string shotId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(shotId);
+        if (!_shots.TryGetValue(shotId, out PreparedShot? shot))
+        {
+            throw new KeyNotFoundException($"Unknown vector shot '{shotId}'.");
+        }
+
+        return shot;
+    }
+
+    private PreparedShot GetFrame(string shotId, int frame)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(frame);
+        PreparedShot shot = GetShot(shotId);
+        if (frame >= shot.Frames)
+        {
+            throw new ArgumentOutOfRangeException(nameof(frame), $"Frame must be in the shot range [0, {shot.Frames}).");
+        }
+
+        return shot;
+    }
+
+    private static void CollectLayerAddresses(Dictionary<string, PreparedArtwork> artworks,
+        PreparedArtwork artwork, string prefix, List<string> addresses, int depth)
+    {
+        if (depth > 64)
+        {
+            throw new InvalidOperationException("Vector artwork nesting exceeded the validated depth.");
+        }
+
+        foreach (PreparedLayer layer in artwork.Layers)
+        {
+            string address = prefix.Length == 0
+                ? $"{artwork.Id}/{layer.Id}"
+                : $"{prefix}/{layer.Id}";
+            addresses.Add(address);
+            foreach (string childId in layer.Cels
+                         .Select(cel => cel.Visual.ChildId)
+                         .OfType<string>()
+                         .Distinct(StringComparer.Ordinal))
+            {
+                CollectLayerAddresses(artworks, artworks[childId], $"{address}/{childId}", addresses, depth + 1);
+            }
+        }
     }
 
     private static VectorMovie PrepareMovie(VectorDocument document, Dictionary<string, PreparedArtwork> artworks,
@@ -115,7 +206,7 @@ public sealed class VectorDocumentPlayer
             {
                 string name = $"__vector_document_{rootIndex}_{frame}";
                 VectorSymbol symbol = new(name, document.Width, document.Height, document.Fps);
-                AddArtworkElements(artworks, artwork, frame, symbol, Matrix3x2.Identity, 1, 0);
+                AddArtworkElements(artworks, artwork, frame, symbol, Matrix3x2.Identity, 1, 0, null, string.Empty);
                 symbols.Add(symbol);
                 frameNames.Add(new FrameVariantKey(root.Key, frame), name);
             }
@@ -140,7 +231,8 @@ public sealed class VectorDocumentPlayer
     }
 
     private static void AddArtworkElements(Dictionary<string, PreparedArtwork> artworks, PreparedArtwork artwork,
-        int frame, VectorSymbol output, Matrix3x2 parentMatrix, float parentOpacity, int depth)
+        int frame, VectorSymbol output, Matrix3x2 parentMatrix, float parentOpacity, int depth,
+        string? layerAddress, string addressPrefix)
     {
         if (depth > 64)
         {
@@ -150,6 +242,17 @@ public sealed class VectorDocumentPlayer
         for (int i = 0; i < artwork.Layers.Length; i++)
         {
             PreparedLayer layer = artwork.Layers[i];
+            string currentAddress = addressPrefix.Length == 0
+                ? $"{artwork.Id}/{layer.Id}"
+                : $"{addressPrefix}/{layer.Id}";
+            bool selected = layerAddress is null || currentAddress.Equals(layerAddress, StringComparison.Ordinal);
+            bool containsTarget = layerAddress is null ||
+                layerAddress.StartsWith(currentAddress + "/", StringComparison.Ordinal);
+            if (!selected && !containsTarget)
+            {
+                continue;
+            }
+
             int celIndex = FindCel(layer.Cels, frame);
             if (celIndex < 0)
             {
@@ -176,7 +279,13 @@ public sealed class VectorDocumentPlayer
             float opacity = parentOpacity * pose.Transform.Opacity;
             if (visual.ChildId is string childId)
             {
-                AddArtworkElements(artworks, artworks[childId], frame, output, combinedMatrix, opacity, depth + 1);
+                AddArtworkElements(artworks, artworks[childId], frame, output, combinedMatrix, opacity, depth + 1,
+                    selected ? null : layerAddress, $"{currentAddress}/{childId}");
+                continue;
+            }
+
+            if (!selected)
+            {
                 continue;
             }
 
@@ -251,7 +360,7 @@ public sealed class VectorDocumentPlayer
 
         PreparedPose[] poses = PreparePoses(layer);
         PreparedTimeline timeline = PrepareTimeline(poses, framesPerSecond);
-        return new PreparedLayer(layer.Step, cels, poses, timeline, framesPerSecond);
+        return new PreparedLayer(layer.Id, layer.Step, cels, poses, timeline, framesPerSecond);
     }
 
     private static PreparedVisual PrepareVisual(VectorCel cel, Func<string, IDrawingImage>? resolveImage,
@@ -770,9 +879,10 @@ public sealed class VectorDocumentPlayer
         internal PreparedLayer[] Layers { get; } = layers;
     }
 
-    private sealed class PreparedLayer(int step, PreparedCel[] cels, PreparedPose[] poses,
+    private sealed class PreparedLayer(string id, int step, PreparedCel[] cels, PreparedPose[] poses,
         PreparedTimeline timeline, int framesPerSecond)
     {
+        internal string Id { get; } = id;
         internal int Step { get; } = step;
         internal PreparedCel[] Cels { get; } = cels;
         internal PreparedPose[] Poses { get; } = poses;
@@ -834,6 +944,7 @@ public sealed class VectorDocumentPlayer
 
     private sealed class PreparedShot(PreparedArtwork root, int frames)
     {
+        internal string RootId { get; } = root.Id;
         internal PreparedArtwork? Root { get; set; } = root;
         internal int Frames { get; } = frames;
         internal string[] FrameSymbols { get; set; } = [];
