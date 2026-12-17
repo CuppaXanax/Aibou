@@ -285,8 +285,8 @@ public static partial class VectorRasterTrace
             double oneMinusT = 1 - t;
             double b0 = 3 * oneMinusT * oneMinusT * t;
             double b1 = 3 * oneMinusT * t * t;
-            Vector2 baseline = start * (float)(oneMinusT * oneMinusT * oneMinusT) +
-                end * (float)(t * t * t);
+            Vector2 baseline = start * (float)(oneMinusT * oneMinusT * oneMinusT + b0) +
+                end * (float)(t * t * t + b1);
             Vector2 residual = points[i] - baseline;
             Vector2 firstBasis = tangentStart * (float)b0;
             Vector2 secondBasis = -tangentEnd * (float)b1;

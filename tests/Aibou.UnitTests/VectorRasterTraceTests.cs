@@ -150,6 +150,31 @@ public sealed class VectorRasterTraceTests
     }
 
     [Fact]
+    public void CubicFitIsInvariantUnderTranslation()
+    {
+        DrawingPath samples = DrawingPath.CreatePolyline([
+            new Vector2(0, 0),
+            new Vector2(2, .4f),
+            new Vector2(4, 3),
+            new Vector2(7, 4),
+            new Vector2(9, 2)
+        ]);
+        Matrix3x2 translation = Matrix3x2.CreateTranslation(new Vector2(2, -1));
+
+        DrawingPath expected = VectorRasterTrace.FitCubics(samples, maximumError: 100).Transform(translation);
+        DrawingPath actual = VectorRasterTrace.FitCubics(samples.Transform(translation), maximumError: 100);
+
+        Assert.Equal(expected.Verbs.Span.ToArray(), actual.Verbs.Span.ToArray());
+        Vector2[] expectedPoints = expected.Points.ToArray();
+        Vector2[] actualPoints = actual.Points.ToArray();
+        Assert.Equal(expectedPoints.Length, actualPoints.Length);
+        for (int i = 0; i < expectedPoints.Length; i++)
+        {
+            Assert.InRange(Vector2.Distance(expectedPoints[i], actualPoints[i]), 0, .001f);
+        }
+    }
+
+    [Fact]
     public void RasterTraceValidatesMaskShapeAndTolerance()
     {
         Assert.Throws<ArgumentException>(() => VectorRasterTrace.TraceBoundaries([1, 2], 2, 2));
