@@ -61,6 +61,16 @@ public sealed class VectorPaintTests
     }
 
     [Fact]
+    public void UnderpaintOverlapsOnlyTheInnerEdgeOfInk()
+    {
+        byte[] ink = CreateBoxMask(7, 7);
+        ink[3 * 7 + 2] = 255;
+        var map = VectorInkRegionMap.Detect(ink, 7, 7);
+        map.CopyUnderpaintMask(ink);
+        Assert.Equal(new byte[] { 0, 0, 255, 255, 255, 255, 0 }, ink[21..28]);
+    }
+
+    [Fact]
     public void GapRepairFillsOnlyBoundedRunsWithinLimitAndSupportsInPlaceUse()
     {
         const int width = 8, height = 6;

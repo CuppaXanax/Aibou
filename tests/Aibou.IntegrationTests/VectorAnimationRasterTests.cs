@@ -9,6 +9,42 @@ namespace Aibou.IntegrationTests;
 public sealed class VectorAnimationRasterTests
 {
     [Fact]
+    public void SmoothInkReducesMagnifiedCircleErrorWithoutFillingTheHole()
+    {
+        const int size = 48, scale = 4, width = size * scale;
+        static bool Ring(float x, float y) =>
+            (x - 24) * (x - 24) + (y - 24) * (y - 24) is >= 225 and < 400;
+        byte[] mask = new byte[size * size];
+        for (int i = 0; i < mask.Length; i++)
+        {
+            mask[i] = Ring(i % size + .5f, i / size + .5f) ? (byte)255 : (byte)0;
+        }
+        using var device = new SoftwareDrawingDevice();
+        int Error(DrawingPath path)
+        {
+            var scaled = path.Transform(System.Numerics.Matrix3x2.CreateScale(scale));
+            var restored = VectorSvgImporter.ParsePath(VectorSvgImporter.FormatPath(scaled));
+            using var target = (SoftwareDrawingTarget)device.CreateTarget(width, width);
+            using (var canvas = device.BeginDraw(target))
+            {
+                canvas.Clear(DrawingColor.Transparent);
+                canvas.FillPath(restored, DrawingBrush.Solid(DrawingColor.White));
+            }
+            int error = 0;
+            var pixels = target.Image.Buffer.Span;
+            for (int i = 0; i < width * width; i++)
+            {
+                bool inside = Ring((i % width + .5f) / scale, (i / width + .5f) / scale);
+                error += Math.Abs(pixels[i * 4 + 3] - (inside ? 255 : 0));
+            }
+            return error;
+        }
+        int exact = Error(VectorRasterTrace.TraceBoundaries(mask, size, size));
+        int smooth = Error(VectorRasterTrace.TraceSmoothBoundaries(mask, size, size));
+        Assert.True(smooth < exact * .8, $"Smooth error {smooth} vs pixel edges {exact}");
+    }
+
+    [Fact]
     public void TracedRasterMaskCanBeAuthoredAndRenderedAsAHolePreservingVectorPath()
     {
         const int width = 7;

@@ -332,6 +332,7 @@ Aibou.Animation.Vector.VectorDocumentStore.VectorDocumentStore() -> void
 Aibou.Animation.Vector.VectorDocumentStore.Current.get -> Aibou.Animation.Vector.VectorDocumentSnapshot?
 Aibou.Animation.Vector.VectorDocumentStore.Publish(string! path, Aibou.Animation.Vector.VectorDocument! document) -> Aibou.Animation.Vector.VectorDocumentSnapshot!
 Aibou.Animation.Vector.VectorRasterTrace
+static Aibou.Animation.Vector.VectorRasterTrace.TraceSmoothBoundaries(System.ReadOnlySpan<byte> inkMask, int width, int height) -> Aibou.Drawing.DrawingPath!
 static Aibou.Animation.Vector.VectorRasterTrace.CleanupMask(System.ReadOnlySpan<byte> inkMask, int width, int height, int minimumComponentPixels = 1, int maximumHolePixels = 0) -> byte[]!
 static Aibou.Animation.Vector.VectorRasterTrace.FitCubics(Aibou.Drawing.DrawingPath! path, float maximumError) -> Aibou.Drawing.DrawingPath!
 static Aibou.Animation.Vector.VectorRasterTrace.Simplify(Aibou.Drawing.DrawingPath! path, float tolerance) -> Aibou.Drawing.DrawingPath!
@@ -350,6 +351,7 @@ Aibou.Animation.Vector.VectorInkRegion.IsEnclosed.get -> bool
 Aibou.Animation.Vector.VectorInkRegion.PixelCount.get -> int
 Aibou.Animation.Vector.VectorInkRegion.VectorInkRegion() -> void
 Aibou.Animation.Vector.VectorInkRegionMap
+Aibou.Animation.Vector.VectorInkRegionMap.CopyUnderpaintMask(System.Span<byte> destination) -> void
 Aibou.Animation.Vector.VectorInkRegionMap.CopyEnclosedMask(System.Span<byte> destination) -> void
 Aibou.Animation.Vector.VectorInkRegionMap.CopyRegionMask(int regionId, System.Span<byte> destination) -> void
 static Aibou.Animation.Vector.VectorInkRegionMap.Detect(System.ReadOnlySpan<byte> inkMask, int width, int height) -> Aibou.Animation.Vector.VectorInkRegionMap!

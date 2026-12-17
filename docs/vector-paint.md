@@ -11,6 +11,9 @@ regions on a separate `paint` layer below the original ink:
 dotnet run -c Release --project samples\Aibou.Samples.Cartoon -- trace painted.json --fill '#FFBA45' first.png last.png
 ```
 
+The smooth trace uses `CopyUnderpaintMask` to extend the fill one pixel
+under four-connected adjacent ink, avoiding paper fringes where two
+antialiased edges meet. `--exact` keeps the unexpanded `CopyEnclosedMask`.
 The CLI never silently bridges gaps. For broken lines, call `Repair` before
 `Detect` and check the resulting labels before publishing.
 

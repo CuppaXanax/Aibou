@@ -13,14 +13,22 @@ paper into a standalone editable exposure sheet:
 $sample = 'samples\Aibou.Samples.Cartoon'
 dotnet run -c Release --project $sample -- trace keys.json first.png last.png
 dotnet run -c Release --project $sample -- sheet keys.json keys keys.png 0 1
+dotnet run -c Release --project $sample -- trace proof.json --scale 6 --fill '#FFBA45' first.png
+dotnet run -c Release --project $sample -- still proof.json keys proof.png 0
 ```
 
 `trace` replaces the destination document after validation. It thresholds
-grayscale over white at 128, removes redundant boundary points at 0.25 px
-tolerance, and creates one black `ink` cel per input in order (including
+grayscale over white at 128, smooths closed boundaries and fits editable
+cubic curves. It creates one black `ink` cel per input in order (including
 blanks) over a removable white `paper` layer. This extracts silhouettes,
-not colors, semantic layers or automated
-inbetweens. The source images are not needed for playback.
+not colors, semantic layers or automated inbetweens. The source images
+are not needed for playback.
+
+`--exact` keeps raster edges instead, useful for pixel art, narrow details
+and sharp corners. `--scale N` scales the traced geometry before rasterization.
+Use `still` for a full-resolution frame, not an enlarged thumbnail. For visual
+review compare the same crop in exact and smooth modes, then check the
+painted version for seams, lost holes and changes in stroke width.
 
 This complete console-program body builds a synthetic ring, traces its boundary and centerline, then places the smoothed silhouette in a vector movie. Put it in a .NET console project that references `Aibou.Animation.Vector`.
 
@@ -66,6 +74,7 @@ Console.WriteLine($"Centerline paths: {centerlines.Length}");
 
 - `CleanupMask` returns a new normalized mask (`0` or `255`). It removes 4-connected ink components smaller than `minimumComponentPixels` and fills enclosed 4-connected background holes up to `maximumHolePixels`. Set the hole threshold to zero to leave holes alone. The input is not modified.
 - `TraceBoundaries` returns one path with one closed contour per raster boundary. Its `EvenOdd` fill rule preserves nested holes and disconnected components. At diagonal pixel contacts it follows right turns, keeping 4-connected ink islands as separate contours. An optional positive simplification tolerance reduces contour points.
+- `TraceSmoothBoundaries` applies two cyclic triangular filters to the pixel edges to suppress stair steps while compensating for curvature shrinkage, then fits cubic segments. It can soften corners or alter very narrow gaps; it does not infer ideal primitives.
 - `TraceCenterlines` applies deterministic Zhang-Suen thinning and returns an array of centerline paths. Points are at pixel centers; branches are split into paths sharing their junction endpoints. Skeleton adjacency is 8-connected. Single-pixel components are represented by one-point paths.
 - `Simplify` applies Ramer-Douglas-Peucker simplification independently to flattened contours. A tolerance of zero returns the original path.
 - `FitCubics` recursively fits cubic Bézier segments to flattened contours. `maximumError` is a pixel-space sample-fit tolerance; use a larger value for fewer, smoother segments.

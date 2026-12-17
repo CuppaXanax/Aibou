@@ -135,6 +135,28 @@ public sealed class VectorInkRegionMap
         }
     }
 
+    /// <summary>Copies enclosed fills with one pixel of overlap beneath adjacent ink.
+    /// Use behind antialiased strokes to avoid paper showing at a shared edge.</summary>
+    public void CopyUnderpaintMask(Span<byte> destination)
+    {
+        CopyEnclosedMask(destination);
+        for (int i = 0; i < _labels.Length; i++)
+        {
+            if (_labels[i] != 0)
+            {
+                continue;
+            }
+            int x = i % Width;
+            if ((x > 0 && Enclosed(i - 1)) || (x + 1 < Width && Enclosed(i + 1)) ||
+                (i >= Width && Enclosed(i - Width)) || (i < _labels.Length - Width && Enclosed(i + Width)))
+            {
+                destination[i] = byte.MaxValue;
+            }
+        }
+
+        bool Enclosed(int index) => _labels[index] > 0 && _regions[_labels[index] - 1].IsEnclosed;
+    }
+
     internal void ValidateDestination(Span<byte> destination)
     {
         if (destination.Length != _labels.Length)

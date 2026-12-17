@@ -1,14 +1,40 @@
+using System.Numerics;
 using Aibou.Animation.Vector;
 using StbImageSharp;
 
 internal static class InkDrawings
 {
-    public static VectorDocument Trace(string[] files, string? fill = null)
+    public static VectorDocument Trace(string[] args)
     {
+        string? fill = null;
+        bool exact = false;
+        int scale = 1, first = 0;
+        while (first < args.Length && args[first].StartsWith("--", StringComparison.Ordinal))
+        {
+            switch (args[first++])
+            {
+                case "--fill" when first < args.Length:
+                    fill = args[first++];
+                    break;
+                case "--exact":
+                    exact = true;
+                    break;
+                case "--scale" when first < args.Length:
+                    scale = int.Parse(args[first++]);
+                    ArgumentOutOfRangeException.ThrowIfNegativeOrZero(scale);
+                    break;
+                default:
+                    throw new ArgumentException("Expected --exact, --scale N or --fill '#RRGGBB'.");
+            }
+        }
+        if (first == args.Length)
+        {
+            throw new ArgumentException("Expected at least one source drawing.");
+        }
         var ink = new VectorLayer { Id = "ink" };
         var paint = new VectorLayer { Id = "paint" };
         int width = 0, height = 0;
-        foreach (string file in files)
+        foreach (string file in args.AsSpan(first))
         {
             using var input = File.OpenRead(file);
             var image = ImageResult.FromStream(input, ColorComponents.GreyAlpha);
@@ -35,13 +61,27 @@ internal static class InkDrawings
             AddDrawing(ink, "#000000");
             if (fill is not null)
             {
-                VectorInkRegionMap.Detect(mask, width, height).CopyEnclosedMask(mask);
+                var regions = VectorInkRegionMap.Detect(mask, width, height);
+                if (exact)
+                {
+                    regions.CopyEnclosedMask(mask);
+                }
+                else
+                {
+                    regions.CopyUnderpaintMask(mask);
+                }
                 AddDrawing(paint, fill);
             }
 
             void AddDrawing(VectorLayer layer, string color)
             {
-                var path = VectorRasterTrace.TraceBoundaries(mask, width, height, simplificationTolerance: .25f);
+                var path = exact
+                    ? VectorRasterTrace.TraceBoundaries(mask, width, height, simplificationTolerance: .25f)
+                    : VectorRasterTrace.TraceSmoothBoundaries(mask, width, height);
+                if (scale != 1)
+                {
+                    path = path.Transform(Matrix3x2.CreateScale(scale));
+                }
                 layer.Cels.Add(new VectorCel
                 {
                     Id = $"{layer.Id}-{frame}", Frame = frame, Fill = color,
@@ -49,6 +89,8 @@ internal static class InkDrawings
                 });
             }
         }
+        width = checked(width * scale);
+        height = checked(height * scale);
         var paper = new VectorLayer
         {
             Id = "paper",

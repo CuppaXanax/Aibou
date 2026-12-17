@@ -16,10 +16,7 @@ try
     VectorDocument document = args[0] switch
     {
         "create" => LastCall.Create(assets),
-        "trace" when args.Length >= 5 && args[2] == "--fill" => InkDrawings.Trace(args[4..], args[3]),
-        "trace" when args.Length >= 3 && args[2] == "--fill" => throw new ArgumentException("Expected --fill '#RRGGBB' <drawing.png> ..."),
-        "trace" when args.Length >= 3 => InkDrawings.Trace(args[2..]),
-        "trace" => throw new ArgumentException("Expected trace <document.json> <drawing.png> [drawing.png ...]."),
+        "trace" => InkDrawings.Trace(args[2..]),
         _ => VectorDocument.Deserialize(File.ReadAllBytes(file))
     };
     using var images = new RasterLibrary(assets);
@@ -99,6 +96,7 @@ try
             }
             break;
         case "onion" when args.Length is 6 or 9:
+        case "still" when args.Length == 5:
         case "sheet" when args.Length >= 5:
         case "thumbnail" when args.Length == 5:
             var cut = document.Shots.Single(s => s.Id == args[2]);
@@ -126,12 +124,12 @@ try
                 }
                 else
                 {
-                    float scale = Math.Min(1, 320f / document.Width);
+                    float scale = args[0] == "still" ? 1 : Math.Min(1, 320f / document.Width);
                     var options = new VectorContactSheetOptions
                     {
                         CellWidth = (int)MathF.Ceiling(document.Width * scale),
                         CellHeight = (int)MathF.Ceiling(document.Height * scale),
-                        Spacing = args[0] == "thumbnail" ? 0 : 4
+                        Spacing = args[0] == "sheet" ? 4 : 0
                     };
                     using var device = new SoftwareDrawingDevice();
                     using var stage = (SoftwareDrawingTarget)device.CreateTarget(document.Width, document.Height);

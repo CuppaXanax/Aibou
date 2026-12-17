@@ -6,6 +6,51 @@ namespace Aibou.Animation.Vector;
 /// <summary>Creates editable vector paths from tightly packed binary raster masks.</summary>
 public static partial class VectorRasterTrace
 {
+    /// <summary>Reconstructs smooth closed ink outlines from a row-major binary mask in pixel-edge coordinates.</summary>
+    /// <remarks>Filters raster stair steps before fitting cubic curves. This is approximate; use
+    /// <see cref="TraceBoundaries"/> for exact pixels, small lettering or hard corners.</remarks>
+    public static DrawingPath TraceSmoothBoundaries(ReadOnlySpan<byte> inkMask, int width, int height)
+    {
+        DrawingPath edges = TraceBoundaries(inkMask, width, height);
+        DrawingPathBuilder outline = new() { FillRule = edges.FillRule };
+        foreach (var contour in edges.Contours)
+        {
+            var points = contour.Span[..^1];
+            // Filter around the closed seam as well. Shrink the support on small details and
+            // limit displacement at tight turns so a narrow stroke doesn't lose its end cap.
+            int radius = Math.Min(7, points.Length / 8);
+            for (int i = 0; i < points.Length; i++)
+            {
+                // Cancel the leading curvature bias with a second, wider triangular filter.
+                Vector2 delta = radius == 0 ? default :
+                    (4 * Offset(points, i, radius) - Offset(points, i, radius * 2 + 1)) / 3;
+                Vector2 point = points[i] + delta / MathF.Max(1, delta.Length() / .85f);
+                if (i == 0)
+                {
+                    outline.MoveTo(point);
+                }
+                else
+                {
+                    outline.LineTo(point);
+                }
+            }
+            outline.Close();
+        }
+        return FitCubics(outline.Build(), .25f);
+
+        static Vector2 Offset(ReadOnlySpan<Vector2> points, int i, int radius)
+        {
+            Vector2 sum = default;
+            for (int j = 1; j <= radius; j++)
+            {
+                Vector2 before = points[(i + points.Length - j) % points.Length];
+                Vector2 after = points[(i + j) % points.Length];
+                sum += (before - points[i] + (after - points[i])) * (radius + 1 - j);
+            }
+            return sum / ((radius + 1) * (radius + 1));
+        }
+    }
+
     /// <summary>
     /// Traces all ink boundaries into a single path whose even-odd fill preserves holes.
     /// Coordinates are pixel-space edges with the origin at the top-left.
