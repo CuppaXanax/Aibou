@@ -4,6 +4,18 @@
 
 ## Runnable C# example
 
+For the eight-frame eyelid study, run:
+
+```powershell
+dotnet run -c Release --project samples\Aibou.Samples.Cartoon -- eye-study eye.png
+```
+
+Read the sheet left to right, top to bottom. The brow anticipates the opening,
+the opaque lid uncovers the iris, and the highlight has its own visibility
+range. `EyeStudy.cs` measures the tapered lash tip on each outline separately:
+the inner and outer edges do not have equal arc lengths. Inspect the corners
+on the middle drawings as well as the closed and open poses.
+
 From the repository root, create a small console project and reference the vector and software-drawing projects:
 
 ```powershell

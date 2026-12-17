@@ -12,6 +12,11 @@ try
     }
 
     string file = Path.GetFullPath(args[1]);
+    if (args is ["eye-study", _])
+    {
+        EyeStudy.Write(file);
+        return 0;
+    }
     string assets = Path.GetDirectoryName(file)!;
     VectorDocument document = args[0] switch
     {
