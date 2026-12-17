@@ -8,6 +8,40 @@ namespace Aibou.IntegrationTests;
 
 public sealed class VectorAnimationRasterTests
 {
+    [Fact]
+    public void TracedRasterMaskCanBeAuthoredAndRenderedAsAHolePreservingVectorPath()
+    {
+        const int width = 7;
+        const int height = 7;
+        byte[] mask = new byte[width * height];
+        for (int y = 1; y < 6; y++)
+        {
+            for (int x = 1; x < 6; x++)
+            {
+                if (x != 3 || y != 3)
+                {
+                    mask[y * width + x] = byte.MaxValue;
+                }
+            }
+        }
+
+        DrawingPath silhouette = VectorRasterTrace.TraceBoundaries(mask, width, height);
+        VectorSymbol symbol = new VectorSymbol("traced", width, height)
+            .Add(new VectorPathElement(silhouette, DrawingBrush.Solid(DrawingColor.White), VectorTransform2D.Identity));
+        VectorMovie movie = new([symbol]);
+        using SoftwareDrawingDevice device = new();
+        using SoftwareDrawingTarget target = (SoftwareDrawingTarget)device.CreateTarget(width, height);
+        using (SoftwareDrawingCanvas canvas = device.BeginDraw(target))
+        {
+            canvas.Clear(DrawingColor.Transparent);
+            movie.Draw(symbol.Name, canvas, 0);
+        }
+
+        ReadOnlySpan<byte> pixels = target.Image.Buffer.Span;
+        Assert.Equal(byte.MaxValue, pixels[((height - 1 - 1) * width + 1) * 4 + 3]);
+        Assert.Equal(0, pixels[((height - 1 - 3) * width + 3) * 4 + 3]);
+    }
+
     [Theory]
     [InlineData(128, 64)]
     [InlineData(64, 128)]
