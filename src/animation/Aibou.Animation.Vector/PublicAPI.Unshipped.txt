@@ -337,3 +337,33 @@ static Aibou.Animation.Vector.VectorRasterTrace.FitCubics(Aibou.Drawing.DrawingP
 static Aibou.Animation.Vector.VectorRasterTrace.Simplify(Aibou.Drawing.DrawingPath! path, float tolerance) -> Aibou.Drawing.DrawingPath!
 static Aibou.Animation.Vector.VectorRasterTrace.TraceBoundaries(System.ReadOnlySpan<byte> inkMask, int width, int height, float simplificationTolerance = 0) -> Aibou.Drawing.DrawingPath!
 static Aibou.Animation.Vector.VectorRasterTrace.TraceCenterlines(System.ReadOnlySpan<byte> inkMask, int width, int height, float simplificationTolerance = 0) -> Aibou.Drawing.DrawingPath![]!
+
+Aibou.Animation.Vector.VectorInkGapRepair
+static Aibou.Animation.Vector.VectorInkGapRepair.Repair(System.ReadOnlySpan<byte> inkMask, int width, int height, int maximumGapPixels, System.Span<byte> destination) -> void
+Aibou.Animation.Vector.VectorInkOutline
+static Aibou.Animation.Vector.VectorInkOutline.Create(Aibou.Drawing.DrawingPath! centerline, float width, float tolerance = 0.25, Aibou.Drawing.DrawingLineCap lineCap = Aibou.Drawing.DrawingLineCap.Butt) -> Aibou.Drawing.DrawingPath!
+static Aibou.Animation.Vector.VectorInkOutline.Create(Aibou.Drawing.DrawingPath! centerline, System.ReadOnlySpan<float> widths, float tolerance = 0.25, Aibou.Drawing.DrawingLineCap lineCap = Aibou.Drawing.DrawingLineCap.Butt) -> Aibou.Drawing.DrawingPath!
+Aibou.Animation.Vector.VectorInkRegion
+Aibou.Animation.Vector.VectorInkRegion.Bounds.get -> Aibou.Drawing.DrawingRect
+Aibou.Animation.Vector.VectorInkRegion.Id.get -> int
+Aibou.Animation.Vector.VectorInkRegion.IsEnclosed.get -> bool
+Aibou.Animation.Vector.VectorInkRegion.PixelCount.get -> int
+Aibou.Animation.Vector.VectorInkRegion.VectorInkRegion() -> void
+Aibou.Animation.Vector.VectorInkRegionMap
+Aibou.Animation.Vector.VectorInkRegionMap.CopyEnclosedMask(System.Span<byte> destination) -> void
+Aibou.Animation.Vector.VectorInkRegionMap.CopyRegionMask(int regionId, System.Span<byte> destination) -> void
+static Aibou.Animation.Vector.VectorInkRegionMap.Detect(System.ReadOnlySpan<byte> inkMask, int width, int height) -> Aibou.Animation.Vector.VectorInkRegionMap!
+Aibou.Animation.Vector.VectorInkRegionMap.GetLabelAt(int x, int y) -> int
+Aibou.Animation.Vector.VectorInkRegionMap.GetRegion(int regionId) -> Aibou.Animation.Vector.VectorInkRegion
+Aibou.Animation.Vector.VectorInkRegionMap.Height.get -> int
+Aibou.Animation.Vector.VectorInkRegionMap.Labels.get -> System.ReadOnlyMemory<int>
+Aibou.Animation.Vector.VectorInkRegionMap.Regions.get -> System.Collections.Generic.IReadOnlyList<Aibou.Animation.Vector.VectorInkRegion>!
+Aibou.Animation.Vector.VectorInkRegionMap.Width.get -> int
+Aibou.Animation.Vector.VectorPaletteFill
+Aibou.Animation.Vector.VectorPaletteFill.CopyPixels(System.Span<Aibou.Drawing.DrawingColor> destination, Aibou.Drawing.DrawingColor unfilledColor = default(Aibou.Drawing.DrawingColor)) -> void
+static Aibou.Animation.Vector.VectorPaletteFill.Create(Aibou.Animation.Vector.VectorInkRegionMap! regionMap, System.ReadOnlySpan<Aibou.Drawing.DrawingColor> palette, System.ReadOnlySpan<int> regionPaletteIndices) -> Aibou.Animation.Vector.VectorPaletteFill!
+Aibou.Animation.Vector.VectorPaletteFill.GetPaletteIndex(int regionId) -> int
+Aibou.Animation.Vector.VectorPaletteFill.Palette.get -> System.Collections.Generic.IReadOnlyList<Aibou.Drawing.DrawingColor>!
+Aibou.Animation.Vector.VectorPaletteFill.RegionMap.get -> Aibou.Animation.Vector.VectorInkRegionMap!
+Aibou.Animation.Vector.VectorPaletteFill.RegionPaletteIndices.get -> System.ReadOnlyMemory<int>
+Aibou.Animation.Vector.VectorPaletteFill.TryGetColor(int regionId, out Aibou.Drawing.DrawingColor color) -> bool

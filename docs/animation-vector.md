@@ -7,6 +7,9 @@ validated, nested symbols. It depends only on `Aibou.Animation` and
 For exposure sheets, nested facial animation, editing and shot-level rendering,
 see [the Last Call cartoon workflow](cartoon.md).
 
+For variable-width ink outlines, reusable enclosed-region labels, gap repair, and
+palette-based flat fills, see [vector paint authoring](vector-paint.md).
+
 ## Golden path
 
 The runnable `samples/Aibou.Samples.VectorAnimation` program imports
