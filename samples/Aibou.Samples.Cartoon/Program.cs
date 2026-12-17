@@ -16,6 +16,8 @@ try
     VectorDocument document = args[0] switch
     {
         "create" => LastCall.Create(assets),
+        "trace" when args.Length >= 5 && args[2] == "--fill" => InkDrawings.Trace(args[4..], args[3]),
+        "trace" when args.Length >= 3 && args[2] == "--fill" => throw new ArgumentException("Expected --fill '#RRGGBB' <drawing.png> ..."),
         "trace" when args.Length >= 3 => InkDrawings.Trace(args[2..]),
         "trace" => throw new ArgumentException("Expected trace <document.json> <drawing.png> [drawing.png ...]."),
         _ => VectorDocument.Deserialize(File.ReadAllBytes(file))

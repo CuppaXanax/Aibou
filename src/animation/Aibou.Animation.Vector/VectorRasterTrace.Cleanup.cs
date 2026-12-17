@@ -19,7 +19,7 @@ public static partial class VectorRasterTrace
         int minimumComponentPixels = 1,
         int maximumHolePixels = 0)
     {
-        int pixelCount = ValidateMask(inkMask, width, height);
+        int pixelCount = VectorInkMaskValidation.Validate(inkMask, width, height);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(minimumComponentPixels);
         ArgumentOutOfRangeException.ThrowIfNegative(maximumHolePixels);
 

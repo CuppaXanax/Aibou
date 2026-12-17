@@ -3,9 +3,10 @@ using StbImageSharp;
 
 internal static class InkDrawings
 {
-    public static VectorDocument Trace(string[] files)
+    public static VectorDocument Trace(string[] files, string? fill = null)
     {
         var ink = new VectorLayer { Id = "ink" };
+        var paint = new VectorLayer { Id = "paint" };
         int width = 0, height = 0;
         foreach (string file in files)
         {
@@ -30,13 +31,23 @@ internal static class InkDrawings
                     mask[i] = 255;
                 }
             }
-            var path = VectorRasterTrace.TraceBoundaries(mask, width, height, simplificationTolerance: .25f);
             int frame = ink.Cels.Count;
-            ink.Cels.Add(new VectorCel
+            AddDrawing(ink, "#000000");
+            if (fill is not null)
             {
-                Id = $"ink-{frame}", Frame = frame,
-                Path = path.Verbs.IsEmpty ? null : VectorSvgImporter.FormatPath(path)
-            });
+                VectorInkRegionMap.Detect(mask, width, height).CopyEnclosedMask(mask);
+                AddDrawing(paint, fill);
+            }
+
+            void AddDrawing(VectorLayer layer, string color)
+            {
+                var path = VectorRasterTrace.TraceBoundaries(mask, width, height, simplificationTolerance: .25f);
+                layer.Cels.Add(new VectorCel
+                {
+                    Id = $"{layer.Id}-{frame}", Frame = frame, Fill = color,
+                    Path = path.Verbs.IsEmpty ? null : VectorSvgImporter.FormatPath(path)
+                });
+            }
         }
         var paper = new VectorLayer
         {
@@ -46,7 +57,7 @@ internal static class InkDrawings
         return new VectorDocument
         {
             Width = width, Height = height,
-            Symbols = [new() { Id = "drawing", Layers = [paper, ink] }],
+            Symbols = [new() { Id = "drawing", Layers = fill is null ? [paper, ink] : [paper, paint, ink] }],
             Shots = [new() { Id = "keys", Symbol = "drawing", Frames = ink.Cels.Count }]
         };
     }

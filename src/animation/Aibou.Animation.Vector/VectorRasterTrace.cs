@@ -21,7 +21,7 @@ public static partial class VectorRasterTrace
         int height,
         float simplificationTolerance = 0)
     {
-        _ = ValidateMask(inkMask, width, height);
+        VectorInkMaskValidation.Validate(inkMask, width, height);
         ValidateTolerance(simplificationTolerance, nameof(simplificationTolerance));
 
         List<RasterEdge> edges = [];
@@ -133,7 +133,7 @@ public static partial class VectorRasterTrace
         int height,
         float simplificationTolerance = 0)
     {
-        _ = ValidateMask(inkMask, width, height);
+        VectorInkMaskValidation.Validate(inkMask, width, height);
         ValidateTolerance(simplificationTolerance, nameof(simplificationTolerance));
         byte[] skeleton = Thin(inkMask, width, height, out int skeletonWidth, out int skeletonHeight);
         int[] degrees = new int[skeleton.Length];
@@ -304,24 +304,6 @@ public static partial class VectorRasterTrace
         }
 
         return builder.Build();
-    }
-
-    internal static int ValidateMask(ReadOnlySpan<byte> inkMask, int width, int height)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
-        long pixelCount = (long)width * height;
-        if (pixelCount > int.MaxValue)
-        {
-            throw new ArgumentOutOfRangeException(nameof(width), "The mask is too large to process.");
-        }
-
-        if (inkMask.Length != (int)pixelCount)
-        {
-            throw new ArgumentException("Mask length must equal width multiplied by height.", nameof(inkMask));
-        }
-
-        return (int)pixelCount;
     }
 
     internal static void ValidateTolerance(float tolerance, string parameterName)

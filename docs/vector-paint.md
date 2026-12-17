@@ -3,7 +3,16 @@
 `Aibou.Animation.Vector` provides managed authoring helpers for hand-drawn ink
 and flat-color masks. The APIs use `Aibou.Drawing.DrawingPath` and
 `DrawingColor`; they add no runtime package dependencies or rendering host.
-They do not trace raster regions back into vector paths.
+Use `VectorRasterTrace.TraceBoundaries` on a copied region mask to recover
+editable paths. The cartoon CLI combines both steps, filling all enclosed
+regions on a separate `paint` layer below the original ink:
+
+```powershell
+dotnet run -c Release --project samples\Aibou.Samples.Cartoon -- trace painted.json --fill '#FFBA45' first.png last.png
+```
+
+The CLI never silently bridges gaps. For broken lines, call `Repair` before
+`Detect` and check the resulting labels before publishing.
 
 ## Runnable example
 
