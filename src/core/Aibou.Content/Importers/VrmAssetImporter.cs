@@ -86,6 +86,13 @@ public sealed class VrmAssetImporter : IAssetImporter
             }
 
             string? outlineMode = mtoon.TryGetProperty("outlineWidthMode", out JsonElement owm) ? owm.GetString() : null;
+            if (mtoon.TryGetProperty("outlineColorFactor", out JsonElement ink) && ink.GetArrayLength() >= 3)
+            {
+                // W marks authored ink, including pure black, rather than the shader's shade-color fallback.
+                material.Vectors[MaterialParameterNames.OutlineColor] = new Vector4(
+                    ink[0].GetSingle(), ink[1].GetSingle(), ink[2].GetSingle(), 1f);
+            }
+
             if (!string.Equals(outlineMode, "none", StringComparison.OrdinalIgnoreCase) &&
                 mtoon.TryGetProperty("outlineWidthFactor", out JsonElement owf))
             {

@@ -10,7 +10,18 @@ public static class VectorSvgImporter
 {
     /// <summary>Imports root dimensions and filled path elements from an SVG string.</summary>
     /// <remarks>Only M/L/H/V/C/Q/Z path commands and hexadecimal or basic named fills are accepted.</remarks>
-    public static VectorSymbol Import(string svg, string symbolName = "svg")
+    public static VectorSymbol Import(string svg, string symbolName = "svg") => ImportCore(svg, symbolName, 0, 0);
+
+    /// <summary>Fits an SVG to a centered, aspect-preserving cover in target pixels before flattening curves.
+    /// Draw to a target of the requested size; camera offsets are in target pixels.</summary>
+    public static VectorSymbol ImportCover(string svg, int width, int height, string symbolName = "svg")
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+        return ImportCore(svg, symbolName, width, height);
+    }
+
+    private static VectorSymbol ImportCore(string svg, string symbolName, int targetWidth, int targetHeight)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(svg);
         ArgumentException.ThrowIfNullOrWhiteSpace(symbolName);
@@ -18,6 +29,7 @@ public static class VectorSvgImporter
         using StringReader input = new(svg);
         using XmlReader reader = XmlReader.Create(input, settings);
         VectorSymbol? symbol = null;
+        Matrix3x2 cover = Matrix3x2.Identity;
         int pathIndex = 0;
         while (reader.Read())
         {
@@ -41,6 +53,14 @@ public static class VectorSvgImporter
 
                 float width = ReadDimension(reader.GetAttribute("width"), 100);
                 float height = ReadDimension(reader.GetAttribute("height"), 100);
+                if (targetWidth > 0)
+                {
+                    float scale = Math.Max(targetWidth / width, targetHeight / height);
+                    cover = Matrix3x2.CreateScale(scale) * Matrix3x2.CreateTranslation(
+                        (targetWidth - width * scale) / 2, (targetHeight - height * scale) / 2);
+                    width = targetWidth;
+                    height = targetHeight;
+                }
                 symbol = new VectorSymbol(symbolName, width, height);
             }
             else if (reader.LocalName == "path")
@@ -63,6 +83,10 @@ public static class VectorSvgImporter
                 }
 
                 DrawingPath path = ParsePath(data);
+                if (!cover.IsIdentity)
+                {
+                    path = path.Transform(cover);
+                }
                 DrawingColor color = ParseColor(fill);
                 float depth = ReadDimension(reader.GetAttribute("data-parallax"), 0);
                 string generatedName = $"path{pathIndex++}";

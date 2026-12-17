@@ -90,6 +90,12 @@ returned model. This API performs no rendering and adds no command-line tool.
 
 ## SVG import subset
 
+Use `VectorSvgImporter.ImportCover(svg, width, height)` to center and
+uniformly scale the SVG to cover a raster target. Coordinates are transformed
+before paths are flattened, so subdivision follows the target resolution.
+The target clips excess artwork; parallax camera offsets are in target
+pixels. `Import` retains the original artwork dimensions.
+
 `VectorSvgImporter.Import` reads root `width`/`height` and filled `<path>`
 elements, including `id` and `data-parallax` attributes. Supported path commands
 are absolute/relative `M`, `L`, `H`, `V`, `C`, `Q`, and `Z`; fills support

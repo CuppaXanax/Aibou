@@ -142,6 +142,22 @@ example, `--temporal 2` adds two shutter times, doubling the render work.
 Use `--bitrate 12000000` instead of CRF for a target of 12 Mbit/s. Sampling
 changes require a fresh output directory; encoding settings alone do not.
 
+For a lossless review still, append `--frame N` (zero-based, 0–47) to
+any movie preset. This evaluates the same shot clock and sampling pattern
+without encoding an MP4. For example, to inspect the close-up:
+
+```powershell
+dotnet run -c Release --project $sample -- $avatar artifacts\dusk-close 4k artifacts\dusk\sequence.json --frame 36
+```
+
+The sample fits the SVG to the render dimensions **before** curve flattening,
+including the `--scale` multiplier. It caches cropped, antialiased plates by
+parallax depth, with extra width for the pan. A lit gold strand moves through
+the same depth buffer as the avatar; it is not part of the title strip.
+The key and warm backlight follow the painted sunset palette, and the
+composite receives a common dusk grade. Use a new directory for renders
+from this revision rather than resuming an older sample manifest.
+
 The 24 fps evaluator samples full-shutter midpoints on the shared rational
 clock. It measures the empty unvignetted stage after tone mapping, keys that
 color in linear RGB, then combines the avatar with the moving SVG set and a

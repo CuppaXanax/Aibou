@@ -31,12 +31,13 @@ internal sealed class AvatarStage : IDisposable
     private readonly int _right;
     private readonly uint _width;
     private readonly uint _height;
+    private readonly uint? _thread;
 
     public RenderScene Scene { get; }
     public Vector3 Background { get; }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows10.0")]
-    public AvatarStage(string path, uint width, uint height, bool measureBackground = false)
+    public AvatarStage(string path, uint width, uint height, bool cinematic = false)
     {
         _width = width;
         _height = height;
@@ -70,7 +71,7 @@ internal sealed class AvatarStage : IDisposable
             Device = _host.Services.GetRequiredService<IRhiDevice>();
             Animation = _host.Services.GetRequiredService<AnimationSubsystem>();
             Scene = _host.Services.GetRequiredService<RendererSubsystem>().Scene;
-            if (measureBackground)
+            if (cinematic)
             {
                 // Key the actual post-tonemap clear, not the HDR geometry-pass color.
                 Scene.VignetteStrength = 0;
@@ -121,6 +122,19 @@ internal sealed class AvatarStage : IDisposable
                 Scene.AddInstance(primitive.Mesh, primitive.Material, Matrix4x4.Identity, deformation: _pose);
             }
 
+            if (cinematic)
+            {
+                var gold = new AibouMaterial { Name = "Spun gold", ShadingModel = MaterialShadingModel.PbrMetallicRoughness };
+                gold.SetVector(MaterialParameterNames.BaseColor, new Vector4(1, .52f, .045f, 1));
+                gold.SetVector(MaterialParameterNames.Emissive, new Vector4(.68f, .24f, .012f, 1));
+                gold.SetScalar(MaterialParameterNames.Metallic, .74f);
+                gold.SetScalar(MaterialParameterNames.Roughness, .26f);
+                _thread = Scene.AddInstance(content.RegisterMesh(CreateThread()), content.RegisterMaterial(gold), Matrix4x4.Identity);
+                Scene.SunLight.Color = new Vector3(1, .80f, .66f);
+                Scene.PointLights[0] = PointLight.Create(new(.52f, 1.72f, -.32f), 1.5f, new(1, .48f, .16f), .88f);
+                Scene.PointLightCount = 1;
+            }
+
             Scene.Camera.Position = new Vector3(0, 1.45f, 0.65f);
             Scene.Camera.Target = new Vector3(0, 1.34f, 0);
             Scene.SunLight.Direction = Vector3.Normalize(new Vector3(-0.45f, -0.65f, -0.6f));
@@ -132,6 +146,48 @@ internal sealed class AvatarStage : IDisposable
             _host.Dispose();
             throw;
         }
+    }
+
+    private static AibouMesh CreateThread()
+    {
+        const int segments = 320, sides = 10;
+        var vertices = new AibouVertex[(segments + 1) * sides];
+        var indices = new uint[segments * sides * 6];
+        for (int i = 0; i <= segments; i++)
+        {
+            float x = 4f * i / segments - 2;
+            // Bow toward the camera across the chest, then recede behind the shoulders.
+            var (sin, cos) = MathF.SinCos(6 * x);
+            // Ease out on the camera-left side so the close-up never looks along the strand.
+            float spread = x < 0 ? .42f : .10f;
+            float falloff = spread / (spread + x * x);
+            var center = new Vector3(x, -.058f * cos, .36f * falloff - .16f);
+            var tangent = Vector3.Normalize(new Vector3(1, .348f * sin, -.72f * x * falloff * falloff / spread));
+            var side = Vector3.Normalize(Vector3.Cross(tangent, Vector3.UnitY));
+            var up = Vector3.Cross(side, tangent);
+            for (int j = 0; j < sides; j++)
+            {
+                var (s, c) = MathF.SinCos(MathF.Tau * j / sides);
+                Vector3 normal = c * up + s * side;
+                int k = i * sides + j;
+                vertices[k] = new AibouVertex
+                {
+                    Position = center + .00165f * normal, Normal = normal,
+                    Tangent = new Vector4(tangent, 1), Color = Vector4.One
+                };
+                if (i < segments)
+                {
+                    uint a = (uint)k, b = (uint)(i * sides + (j + 1) % sides);
+                    indices[k * 6] = a;
+                    indices[k * 6 + 1] = b;
+                    indices[k * 6 + 2] = a + sides;
+                    indices[k * 6 + 3] = b;
+                    indices[k * 6 + 4] = b + sides;
+                    indices[k * 6 + 5] = a + sides;
+                }
+            }
+        }
+        return GeometryPreprocessor.BuildLodsAndMeshlets("Thread", vertices, indices);
     }
 
     public void BindPerformance(MotionCaptureTake take, string actor)
@@ -183,6 +239,13 @@ internal sealed class AvatarStage : IDisposable
         Animation.SetJointLocalOverride(_pose, _head, head);
         Animation.SetMorphWeightOverride(_pose, _left, left);
         Animation.SetMorphWeightOverride(_pose, _right, right);
+        if (_thread is uint thread)
+        {
+            float seconds = tick / (float)PortraitSequence.Clock.Numerator;
+            float phase = MathF.PI * seconds;
+            Scene.UpdateTransform(thread, Matrix4x4.CreateTranslation(
+                .085f * MathF.Sin(phase), 1.33f - .035f * MathF.Cos(phase), 0));
+        }
         _host.Tick(0);
         Readback(rgba);
     }

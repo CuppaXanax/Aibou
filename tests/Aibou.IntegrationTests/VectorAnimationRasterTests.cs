@@ -8,6 +8,32 @@ namespace Aibou.IntegrationTests;
 
 public sealed class VectorAnimationRasterTests
 {
+    [Theory]
+    [InlineData(128, 64)]
+    [InlineData(64, 128)]
+    public void SvgCoverRasterizesSubunitDetailAtTargetResolution(int width, int height)
+    {
+        const string svg = """
+            <svg width="4" height="4">
+              <path fill="#ffffff" data-parallax="0.5" d="M1.96875 0H2.03125V4H1.96875Z"/>
+            </svg>
+            """;
+        var plate = VectorSvgImporter.ImportCover(svg, width, height);
+        var movie = new VectorMovie([plate]);
+        using var device = new SoftwareDrawingDevice();
+        using var target = (SoftwareDrawingTarget)device.CreateTarget(width, height);
+        using (var canvas = device.BeginDraw(target))
+        {
+            canvas.Clear(DrawingColor.Transparent);
+            movie.Draw(plate.Name, canvas, 0, new System.Numerics.Vector2(4, 0));
+        }
+        for (int x = 0; x < width; x++)
+        {
+            int offset = x - (width / 2 - 2);
+            Assert.Equal(offset is -1 or 0 ? 255 : 0, target.Image.Buffer.Span[((height - 1) * width + x) * 4 + 3]);
+        }
+    }
+
     [Fact]
     public void RasterCelFollowsTranslatedParentAndCanBeReplacedWithABlank()
     {

@@ -180,7 +180,8 @@ public static class SampleAssetGenerator
                 "shadingToonyFactor": 0.88,
                 "parametricRimColorFactor": [0.75, 0.90, 1.0],
                 "parametricRimFresnelPowerFactor": 3.5,
-                "outlineWidthFactor": 0.005
+                "outlineWidthFactor": 0.005,
+                "outlineColorFactor": [0.0, 0.0, 0.0]
               }
             }
           }],

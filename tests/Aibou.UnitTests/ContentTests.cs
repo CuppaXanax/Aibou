@@ -679,6 +679,7 @@ public sealed class ContentTests
         var vrmPkg = await vrmImporter.ImportModelAsync("avatar.vrm", vrmStream);
         Assert.Equal(MaterialShadingModel.MToon, vrmPkg.Materials[0].ShadingModel);
         Assert.True(vrmPkg.Materials[0].Vectors.ContainsKey(MaterialParameterNames.ShadeColor));
+        Assert.Equal(new Vector4(0, 0, 0, 1), vrmPkg.Materials[0].GetVector(MaterialParameterNames.OutlineColor));
         Assert.NotNull(vrmPkg.Skeleton);
         Assert.Equal(4, vrmPkg.Skeleton!.Joints.Length);
         Assert.True(vrmPkg.ExpressionMorphMap.ContainsKey("happy"));

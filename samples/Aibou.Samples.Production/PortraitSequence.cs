@@ -26,7 +26,9 @@ internal sealed class PortraitSequence : IMovieSampleEvaluator, IDisposable
     private readonly float[] _linear = new float[256];
     private readonly VectorMovie _titles;
     private readonly LinearRgba[] _avatar;
-    private readonly LinearRgba[] _painting = new LinearRgba[480 * 320];
+    private readonly LinearRgba[] _painting;
+    private readonly List<(SoftwareDrawingTarget Target, int Top, float Depth)> _plates = [];
+    private long _artTick = -1;
     private readonly LinearRgba[] _overlay;
     private readonly CompositingLayer[] _layers;
     private readonly SoftwareDrawingDevice _device = new();
@@ -42,17 +44,15 @@ internal sealed class PortraitSequence : IMovieSampleEvaluator, IDisposable
         int strip = height / 4;
         _avatar = new LinearRgba[width * height];
         _overlay = new LinearRgba[width * strip];
-        float scale = Math.Max(width / 480f, height / 320f);
-        var cover = Matrix3x2.CreateScale(scale) * Matrix3x2.CreateTranslation((width - 480 * scale) / 2, (height - 320 * scale) / 2);
+        _painting = new LinearRgba[width * height];
         var key = ColorKey.Create(DrawingColor.SrgbToLinear(stage.Background.X),
             DrawingColor.SrgbToLinear(stage.Background.Y), DrawingColor.SrgbToLinear(stage.Background.Z), .02f);
         _layers = [
-            new(480, 320, _painting, cover),
+            new(width, height, _painting, Matrix3x2.Identity),
             new(width, height, _avatar, Matrix3x2.Identity, colorKey: key),
             new(width, strip, _overlay, Matrix3x2.CreateTranslation(0, height - strip))
         ];
         float size = Math.Min(width / 24f, strip / 3f);
-        var gold = DrawingBrush.Solid(new DrawingColor(1, .63f, .09f));
         var glyphs = new BasicDrawingTextShaper().Shape("SWEET ROLL ACADEMY".AsSpan(),
             new DrawingTextStyle(new VectorBuiltinFontFace(), size, DrawingColor.White));
         var letters = new VectorGlyphTransformTrack[glyphs.Glyphs.Length];
@@ -63,25 +63,15 @@ internal sealed class PortraitSequence : IMovieSampleEvaluator, IDisposable
                 [new(start, new(new(0, size * .45f), 0, Vector2.One, 0)), new(start + .24f, VectorTransform2D.Identity)]);
         }
 
-        var thread = new DrawingPathBuilder().MoveTo(new(-width, strip * .7f))
-            .CubicTo(new(0, strip * .1f), new(0, strip * 1.4f), new(width, strip * .7f)).Build();
         var title = new VectorSymbol("title", width, strip, frameCount: Frames)
             .Add(new VectorPathElement(DrawingPath.CreateRect(new(0, 0, width, strip)),
                 DrawingBrush.LinearGradient(Vector2.Zero, new(0, strip),
                     [new(0, DrawingColor.Transparent), new(.6f, new DrawingColor(.01f, .01f, .04f, .8f))]),
                 VectorTransform2D.Identity))
-            .Add(new VectorPathElement(thread, DrawingBrush.Solid(DrawingColor.Transparent), VectorTransform2D.Identity)
-            {
-                Name = "thread",
-                Stroke = gold,
-                StrokeStyle = new DrawingStrokeStyle(Math.Max(1, size / 12))
-            })
             .Add(new VectorTextElement(glyphs, DrawingBrush.Solid(DrawingColor.White),
                 new(new(width * .08f, strip * .55f), 0, Vector2.One))
-            { GlyphTracks = letters })
-            .Animate(new VectorTransformTrack("thread",
-                [new(0, new(new(-width, 0), 0, Vector2.One)), new(2, new(new(width, 0), 0, Vector2.One))]));
-        _titles = new VectorMovie([title, VectorSvgImporter.Import(System.Text.Encoding.UTF8.GetString(art), "painting")]);
+            { GlyphTracks = letters });
+        _titles = new VectorMovie([title]);
         for (int i = 0; i < _linear.Length; i++)
         {
             _linear[i] = DrawingColor.SrgbToLinear(i / 255f);
@@ -97,12 +87,60 @@ internal sealed class PortraitSequence : IMovieSampleEvaluator, IDisposable
             new SequenceFloatBinding("head.yaw", () => _yaw, value => _yaw = value),
             new SequenceFloatBinding("face.blink", () => _blink, value => _blink = value),
             new SequenceFloatBinding("key.intensity", () => stage.Scene.SunLight.Intensity, value => stage.Scene.SunLight.Intensity = value));
-        _art = (SoftwareDrawingTarget)_device.CreateTarget(480, 320);
+        _art = (SoftwareDrawingTarget)_device.CreateTarget(width, height);
         _credits = (SoftwareDrawingTarget)_device.CreateTarget(width, strip);
+        try
+        {
+            PreparePainting(VectorSvgImporter.ImportCover(System.Text.Encoding.UTF8.GetString(art), width, height));
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
+    }
+
+    private void PreparePainting(VectorSymbol painting)
+    {
+        // Bake consecutive paths of equal depth together at render resolution, retaining overscan for the pan.
+        var paths = painting.Elements.Cast<VectorPathElement>().ToArray();
+        for (int start = 0; start < paths.Length;)
+        {
+            float depth = paths[start].ParallaxDepth;
+            int end = start;
+            int top = _art.Height, bottom = 0;
+            while (end < paths.Length && paths[end].ParallaxDepth == depth)
+            {
+                var bounds = paths[end++].Path.Bounds;
+                top = Math.Min(top, (int)MathF.Floor(bounds.Y));
+                bottom = Math.Max(bottom, (int)MathF.Ceiling(bounds.Y + bounds.Height));
+            }
+            top = Math.Max(0, top);
+            bottom = Math.Min(_art.Height, bottom);
+            if (bottom > top)
+            {
+                int overscan = (int)MathF.Ceiling(_art.Width * .025f * depth);
+                var target = (SoftwareDrawingTarget)_device.CreateTarget(_art.Width + overscan, bottom - top);
+                _plates.Add((target, top, depth));
+                using var canvas = _device.BeginDraw(target);
+                canvas.Clear(DrawingColor.Transparent);
+                canvas.Translate(0, -top);
+                for (int i = start; i < end; i++)
+                {
+                    var path = paths[i];
+                    canvas.FillPath(path.Path, path.Fill, DrawingPathTessellator.TessellateFill(path.Path));
+                }
+            }
+            start = end;
+        }
     }
 
     public void Dispose()
     {
+        foreach (var plate in _plates)
+        {
+            plate.Target.Dispose();
+        }
         _credits.Dispose();
         _art.Dispose();
         _device.Dispose();
@@ -189,14 +227,22 @@ internal sealed class PortraitSequence : IMovieSampleEvaluator, IDisposable
             _avatar[i / 4] = new(_linear[_rgba[i]], _linear[_rgba[i + 1]], _linear[_rgba[i + 2]], 1);
         }
 
-        using (var canvas = _art.CreateCanvas())
+        if (_artTick != tick)
         {
-            canvas.Clear(new DrawingColor(.02f, .03f, .08f));
-            canvas.Transform(Matrix3x2.CreateScale(5));
-            _titles.Draw("painting", canvas, seconds, new Vector2(6 * seconds, 0));
+            using (var canvas = _art.CreateCanvas())
+            {
+                canvas.Clear(new DrawingColor(.02f, .03f, .08f));
+                foreach (var (plate, top, depth) in _plates)
+                {
+                    float pan = width * .0125f * seconds * depth;
+                    canvas.DrawImage(plate.Image, new DrawingRect(pan, 0, width, plate.Height),
+                        new DrawingRect(0, top, width, plate.Height));
+                }
+            }
+            CopyPixels(_art, _painting);
+            _artTick = tick;
         }
 
-        CopyPixels(_art, _painting);
         using (var canvas = _credits.CreateCanvas())
         {
             canvas.Clear(DrawingColor.Transparent);
@@ -205,6 +251,12 @@ internal sealed class PortraitSequence : IMovieSampleEvaluator, IDisposable
 
         CopyPixels(_credits, _overlay);
         LinearCompositor.Compose(_layers, MemoryMarshal.Cast<float, LinearRgba>(linearRgba.Span), width, height);
+        // A common dusk grade: cool shadows and warm highlights in linear light.
+        var pixels = MemoryMarshal.Cast<float, Vector4>(linearRgba.Span);
+        for (int i = 0; i < pixels.Length; i++)
+        {
+            pixels[i] = pixels[i] * new Vector4(.99f, .93f, .88f, 1) + pixels[i].W * new Vector4(.007f, .005f, .016f, 0);
+        }
         return ValueTask.CompletedTask;
     }
 
