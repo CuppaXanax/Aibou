@@ -7,8 +7,10 @@ validated, nested symbols. It depends only on `Aibou.Animation` and
 For exposure sheets, nested facial animation, editing and shot-level rendering,
 see [the Last Call cartoon workflow](cartoon.md).
 
-For variable-width ink outlines, reusable enclosed-region labels, gap repair, and
-palette-based flat fills, see [vector paint authoring](vector-paint.md).
+For a drawing-to-animation workflow, start with [tracing ink](vector-trace.md)
+and [painting regions](vector-paint.md). Use [landmark inbetweens](vector-inbetween.md)
+for artist-directed motion and [frame inspection](vector-inspection.md) to
+isolate layers, compare reference drawings and review changed frames.
 
 ## Golden path
 

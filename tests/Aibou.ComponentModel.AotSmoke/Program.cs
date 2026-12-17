@@ -2,6 +2,7 @@ using Aibou.ComponentModel;
 using Aibou.ComponentModel.Generated;
 using Aibou.Core.Time;
 using Aibou.Animation.Vector;
+using Aibou.Drawing;
 using Aibou.Cinematics.Movie;
 using Aibou.Cinematics.Animation;
 using Aibou.Animation.Curves;
@@ -47,6 +48,22 @@ public static class Program
             return 11;
         }
         var cartoonPlayer = new VectorDocumentPlayer(decodedCartoon);
+        var isolated = VectorPreviewRenderer.RenderFrameRgba8(3, 3, 0,
+            (canvas, frame) => cartoonPlayer.DrawLayer(canvas, "intro", frame, "face/mouth"));
+        var stroke = VectorInkOutline.Create(DrawingPath.CreatePolyline([new(0, 1), new(3, 1)]), 2);
+        var motion = new VectorInbetweenBuilder("ink", 3, 3, 24, 3)
+            .AddContour("stroke", stroke, stroke.Transform(System.Numerics.Matrix3x2.CreateTranslation(0, 1)),
+                DrawingBrush.Solid(DrawingColor.Black))
+            .AddLandmark("stroke", "end", .5f, .5f).Bake();
+        var inkMovie = new VectorMovie([motion]);
+        var selected = VectorAgentInspection.RenderChangedFrames(3, 3, [0, 1, 2], new HashSet<int> { 2 },
+            (canvas, frame) => inkMovie.Draw("ink", canvas, frame / 24f));
+        if (VectorAgentInspection.MeasureSilhouette(isolated).ForegroundPixels != 8 ||
+            selected.Count != 1 || selected[0].Frame != 2 || selected[0].Image.Pixels.Span[3] != 0 ||
+            selected[0].Image.Pixels.Span[19] != 255)
+        {
+            return 13;
+        }
         using var preview = new MemoryStream();
         VectorPreviewRenderer.WriteContactSheetPng(preview, [0, 1],
             (canvas, frame) => cartoonPlayer.Draw(canvas, "intro", frame));
