@@ -199,6 +199,12 @@ fleet scenario. D3D12 pass timestamps arrive after its three-frame query latency
 WebGPU reports an empty GPU pass span because its bridge does not expose timestamp
 queries. CPU pass timing and upload counters remain available on WebGPU.
 
+## Draw editable pencil cels without a renderer
+
+Run `dotnet run -c Release --project samples\Aibou.Samples.Pencil` to generate
+the [raster pencil study](docs/raster-pencil.md), including a blue construction pass,
+an expression correction, a brush sheet and a reopenable exposure sheet.
+
 ## Bake procedural parts without a renderer
 
 Keep the C# recipe as the source. Pass ordinary `AibouMesh` and `AibouMaterial`

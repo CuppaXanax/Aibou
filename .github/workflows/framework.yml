@@ -73,6 +73,12 @@ jobs:
           if ($LASTEXITCODE) { throw 'Native AOT publish failed' }
           .\artifacts\aot\Aibou.Samples.GameApplication.exe --headless
           if ($LASTEXITCODE) { throw 'Native AOT game loop failed' }
+      - name: Native AOT raster pencil sheet replay
+        run: |
+          dotnet publish samples\Aibou.Samples.Pencil -c Release -r win-x64 -p:PublishAot=true -o artifacts\aot-pencil
+          if ($LASTEXITCODE) { throw 'Native AOT pencil publish failed' }
+          .\artifacts\aot-pencil\Aibou.Samples.Pencil.exe artifacts\pencil
+          if ($LASTEXITCODE) { throw 'Native AOT pencil replay failed' }
       - name: Native AOT generated component and replication codecs
         run: |
           dotnet publish tests\Aibou.ComponentModel.AotSmoke -c Release -r win-x64 -o artifacts\aot-components

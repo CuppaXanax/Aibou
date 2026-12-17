@@ -87,3 +87,76 @@ Aibou.Drawing.Software.SoftwareDrawingSurface.Render(Aibou.Drawing.DrawingDispla
 Aibou.Drawing.Software.SoftwareDrawingSurface.Resize(int width, int height) -> void
 Aibou.Drawing.Software.SoftwareDrawingSurface.SoftwareDrawingSurface(Aibou.Drawing.Software.SoftwareDrawingDevice! device, Aibou.Surfaces.SurfaceId id, string! name, int width, int height) -> void
 Aibou.Drawing.Software.SoftwareDrawingSurface.Target.get -> Aibou.Drawing.Software.SoftwareDrawingTarget!
+Aibou.Drawing.Software.PencilBrush
+Aibou.Drawing.Software.PencilBrush.Color.get -> Aibou.Drawing.DrawingColor
+Aibou.Drawing.Software.PencilBrush.Color.init -> void
+Aibou.Drawing.Software.PencilBrush.Draw(Aibou.Drawing.Software.SoftwareDrawingImage! image, System.ReadOnlySpan<Aibou.Drawing.Software.PencilPoint> points, int seed) -> void
+Aibou.Drawing.Software.PencilBrush.Erase.get -> bool
+Aibou.Drawing.Software.PencilBrush.Erase.init -> void
+Aibou.Drawing.Software.PencilBrush.Grain.get -> float
+Aibou.Drawing.Software.PencilBrush.Grain.init -> void
+Aibou.Drawing.Software.PencilBrush.Jitter.get -> float
+Aibou.Drawing.Software.PencilBrush.Jitter.init -> void
+Aibou.Drawing.Software.PencilBrush.PencilBrush() -> void
+Aibou.Drawing.Software.PencilBrush.Search.get -> float
+Aibou.Drawing.Software.PencilBrush.Search.init -> void
+Aibou.Drawing.Software.PencilBrush.Taper.get -> float
+Aibou.Drawing.Software.PencilBrush.Taper.init -> void
+Aibou.Drawing.Software.PencilBrush.Width.get -> float
+Aibou.Drawing.Software.PencilBrush.Width.init -> void
+Aibou.Drawing.Software.PencilCel
+Aibou.Drawing.Software.PencilCel.Id.get -> int
+Aibou.Drawing.Software.PencilCel.Id.init -> void
+Aibou.Drawing.Software.PencilCel.Layers.get -> System.Collections.Immutable.ImmutableArray<Aibou.Drawing.Software.PencilLayer!>
+Aibou.Drawing.Software.PencilCel.Layers.init -> void
+Aibou.Drawing.Software.PencilExposure
+Aibou.Drawing.Software.PencilExposure.CelId.get -> int
+Aibou.Drawing.Software.PencilExposure.CelId.init -> void
+Aibou.Drawing.Software.PencilExposure.End.get -> long
+Aibou.Drawing.Software.PencilExposure.End.init -> void
+Aibou.Drawing.Software.PencilExposure.PencilExposure() -> void
+Aibou.Drawing.Software.PencilExposure.Start.get -> long
+Aibou.Drawing.Software.PencilExposure.Start.init -> void
+Aibou.Drawing.Software.PencilLayer
+Aibou.Drawing.Software.PencilLayer.Id.get -> int
+Aibou.Drawing.Software.PencilLayer.Id.init -> void
+Aibou.Drawing.Software.PencilLayer.Opacity.get -> float
+Aibou.Drawing.Software.PencilLayer.Opacity.init -> void
+Aibou.Drawing.Software.PencilLayer.Strokes.get -> System.Collections.Immutable.ImmutableArray<Aibou.Drawing.Software.PencilStroke!>
+Aibou.Drawing.Software.PencilLayer.Strokes.init -> void
+Aibou.Drawing.Software.PencilLayer.Visible.get -> bool
+Aibou.Drawing.Software.PencilLayer.Visible.init -> void
+Aibou.Drawing.Software.PencilPoint
+Aibou.Drawing.Software.PencilPoint.PencilPoint() -> void
+Aibou.Drawing.Software.PencilPoint.Position.get -> System.Numerics.Vector2
+Aibou.Drawing.Software.PencilPoint.Position.init -> void
+Aibou.Drawing.Software.PencilPoint.Pressure.get -> float
+Aibou.Drawing.Software.PencilPoint.Pressure.init -> void
+Aibou.Drawing.Software.PencilSheet
+Aibou.Drawing.Software.PencilSheet.At(long frame) -> Aibou.Drawing.Software.PencilCel?
+Aibou.Drawing.Software.PencilSheet.Cels.get -> System.Collections.Immutable.ImmutableArray<Aibou.Drawing.Software.PencilCel!>
+Aibou.Drawing.Software.PencilSheet.Exposures.get -> System.Collections.Immutable.ImmutableArray<Aibou.Drawing.Software.PencilExposure>
+Aibou.Drawing.Software.PencilSheet.Height.get -> int
+Aibou.Drawing.Software.PencilSheet.PencilSheet(int width, int height, Aibou.Core.Time.FrameRate rate, System.Collections.Immutable.ImmutableArray<Aibou.Drawing.Software.PencilCel!> cels, System.Collections.Immutable.ImmutableArray<Aibou.Drawing.Software.PencilExposure> exposures) -> void
+Aibou.Drawing.Software.PencilSheet.Rate.get -> Aibou.Core.Time.FrameRate
+Aibou.Drawing.Software.PencilSheet.Render(long frame, Aibou.Drawing.Software.SoftwareDrawingImage! target, Aibou.Drawing.Software.SoftwareDrawingImage! scratch, Aibou.Drawing.DrawingColor background = default(Aibou.Drawing.DrawingColor)) -> void
+Aibou.Drawing.Software.PencilSheet.Save(System.IO.Stream! destination) -> void
+Aibou.Drawing.Software.PencilSheet.Width.get -> int
+Aibou.Drawing.Software.PencilStroke
+Aibou.Drawing.Software.PencilStroke.Brush.get -> Aibou.Drawing.Software.PencilBrush
+Aibou.Drawing.Software.PencilStroke.Brush.init -> void
+Aibou.Drawing.Software.PencilStroke.Id.get -> int
+Aibou.Drawing.Software.PencilStroke.Id.init -> void
+Aibou.Drawing.Software.PencilStroke.Points.get -> System.Collections.Immutable.ImmutableArray<Aibou.Drawing.Software.PencilPoint>
+Aibou.Drawing.Software.PencilStroke.Points.init -> void
+Aibou.Drawing.Software.SoftwareLanczos
+Aibou.Drawing.Software.SoftwareLanczos.Downsample(Aibou.Drawing.Software.SoftwareDrawingImage! source, Aibou.Drawing.Software.SoftwareDrawingImage! destination) -> void
+Aibou.Drawing.Software.SoftwareLanczos.SoftwareLanczos(int sourceWidth, int sourceHeight, int width, int height) -> void
+static Aibou.Drawing.Software.PencilSheet.Load(System.IO.Stream! source, int itemLimit = 1000000) -> Aibou.Drawing.Software.PencilSheet!
+static Aibou.Drawing.Software.PencilStroke.Hatch(int firstId, Aibou.Drawing.Software.PencilBrush brush, System.Numerics.Vector2 startA, System.Numerics.Vector2 endA, System.Numerics.Vector2 startB, System.Numerics.Vector2 endB, int count, int seed) -> System.Collections.Immutable.ImmutableArray<Aibou.Drawing.Software.PencilStroke!>
+Aibou.Drawing.Software.PencilBrush.PencilBrush(Aibou.Drawing.DrawingColor Color, float Width, float Grain = 0.75, float Jitter = 0.35, float Taper = 8, float Search = 0, bool Erase = false) -> void
+Aibou.Drawing.Software.PencilCel.PencilCel(int Id, System.Collections.Immutable.ImmutableArray<Aibou.Drawing.Software.PencilLayer!> Layers) -> void
+Aibou.Drawing.Software.PencilExposure.PencilExposure(long Start, long End, int CelId) -> void
+Aibou.Drawing.Software.PencilLayer.PencilLayer(int Id, System.Collections.Immutable.ImmutableArray<Aibou.Drawing.Software.PencilStroke!> Strokes, bool Visible = true, float Opacity = 1) -> void
+Aibou.Drawing.Software.PencilPoint.PencilPoint(System.Numerics.Vector2 Position, float Pressure = 1) -> void
+Aibou.Drawing.Software.PencilStroke.PencilStroke(int Id, Aibou.Drawing.Software.PencilBrush Brush, System.Collections.Immutable.ImmutableArray<Aibou.Drawing.Software.PencilPoint> Points) -> void

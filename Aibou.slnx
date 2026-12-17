@@ -92,6 +92,7 @@
     <Project Path="samples/Aibou.Samples.Cinematics/Aibou.Samples.Cinematics.csproj" />
     <Project Path="samples/Aibou.Samples.MotionCapture/Aibou.Samples.MotionCapture.csproj" />
     <Project Path="samples/Aibou.Samples.VectorAnimation/Aibou.Samples.VectorAnimation.csproj" />
+    <Project Path="samples/Aibou.Samples.Pencil/Aibou.Samples.Pencil.csproj" />
     <Project Path="samples/Aibou.Samples.Media/Aibou.Samples.Media.csproj" />
     <Project Path="samples/Aibou.Samples.Movie/Aibou.Samples.Movie.csproj" />
     <Project Path="samples/compositing/Aibou.Compositing.Sample.csproj" />
