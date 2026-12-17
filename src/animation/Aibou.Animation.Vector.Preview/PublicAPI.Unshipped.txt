@@ -42,6 +42,7 @@ static Aibou.Animation.Vector.VectorAgentInspection.GetPathPoints(Aibou.Drawing.
 static Aibou.Animation.Vector.VectorAgentInspection.MagnifyCrop(Aibou.Animation.Vector.VectorInspectionImage! image, int x, int y, int width, int height, int scale) -> Aibou.Animation.Vector.VectorInspectionImage!
 static Aibou.Animation.Vector.VectorAgentInspection.MeasureSilhouette(Aibou.Animation.Vector.VectorInspectionImage! image, byte alphaThreshold = 1) -> Aibou.Animation.Vector.VectorSilhouetteMetrics!
 static Aibou.Animation.Vector.VectorAgentInspection.RenderChangedFrames(int width, int height, System.Collections.Generic.IReadOnlyList<int>! frames, System.Action<Aibou.Drawing.IDrawingCanvas!, int>! drawFrame, byte changedChannelThreshold = 0, Aibou.Drawing.DrawingColor? background = null) -> System.Collections.Generic.IReadOnlyList<Aibou.Animation.Vector.VectorChangedFrame!>!
+static Aibou.Animation.Vector.VectorAgentInspection.RenderChangedFrames(int width, int height, System.Collections.Generic.IReadOnlyList<int>! frames, System.Collections.Generic.IReadOnlySet<int>! dirtyFrames, System.Action<Aibou.Drawing.IDrawingCanvas!, int>! drawFrame, byte changedChannelThreshold = 0, Aibou.Drawing.DrawingColor? background = null) -> System.Collections.Generic.IReadOnlyList<Aibou.Animation.Vector.VectorChangedFrame!>!
 Aibou.Animation.Vector.VectorChangedFrame
 Aibou.Animation.Vector.VectorChangedFrame.ChangedPixelCount.get -> int
 Aibou.Animation.Vector.VectorChangedFrame.ChangedPixelRatio.get -> float

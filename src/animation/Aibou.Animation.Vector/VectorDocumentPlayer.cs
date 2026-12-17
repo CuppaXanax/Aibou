@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text;
 using Aibou.Animation.Curves;
 using Aibou.Drawing;
 
@@ -91,13 +92,14 @@ public sealed class VectorDocumentPlayer
     /// <summary>Gets stable slash-separated layer addresses reachable from a shot.</summary>
     /// <remarks>
     /// Addresses start with the root artwork ID and layer ID. Nested artwork adds its symbol ID
-    /// and layer ID, for example <c>scene/actor/face/ink</c>.
+    /// and layer ID, for example <c>scene/actor/face/ink</c>. A backslash escapes a slash or
+    /// backslash within an ID component.
     /// </remarks>
     public IReadOnlyList<string> GetLayerAddresses(string shotId)
     {
         PreparedShot shot = GetShot(shotId);
         List<string> addresses = [];
-        CollectLayerAddresses(_artworks, _artworks[shot.RootId], string.Empty, addresses, 0);
+        CollectLayerAddresses(_artworks, _artworks[shot.RootId], [], addresses, 0);
         return addresses;
     }
 
@@ -111,6 +113,7 @@ public sealed class VectorDocumentPlayer
         ArgumentNullException.ThrowIfNull(canvas);
         ArgumentException.ThrowIfNullOrWhiteSpace(layerAddress);
         PreparedShot shot = GetFrame(shotId, frame);
+        string[] addressComponents = ParseLayerAddress(layerAddress);
         if (!GetLayerAddresses(shotId).Contains(layerAddress, StringComparer.Ordinal))
         {
             throw new KeyNotFoundException($"Unknown layer address '{layerAddress}' in shot '{shotId}'.");
@@ -119,7 +122,7 @@ public sealed class VectorDocumentPlayer
         const string isolatedSymbolName = "__vector_document_isolated_layer";
         VectorSymbol symbol = new(isolatedSymbolName, _width, _height, _framesPerSecond);
         AddArtworkElements(_artworks, _artworks[shot.RootId], frame, symbol,
-            Matrix3x2.Identity, 1, 0, layerAddress, string.Empty);
+            Matrix3x2.Identity, 1, 0, addressComponents, 0);
         new VectorMovie([symbol], maxPreparedMorphSamples: 0, maxPreparedGlyphRuns: 0)
             .Draw(isolatedSymbolName, canvas, 0);
     }
@@ -148,7 +151,7 @@ public sealed class VectorDocumentPlayer
     }
 
     private static void CollectLayerAddresses(Dictionary<string, PreparedArtwork> artworks,
-        PreparedArtwork artwork, string prefix, List<string> addresses, int depth)
+        PreparedArtwork artwork, List<string> addressComponents, List<string> addresses, int depth)
     {
         if (depth > 64)
         {
@@ -157,18 +160,84 @@ public sealed class VectorDocumentPlayer
 
         foreach (PreparedLayer layer in artwork.Layers)
         {
-            string address = prefix.Length == 0
-                ? $"{artwork.Id}/{layer.Id}"
-                : $"{prefix}/{layer.Id}";
-            addresses.Add(address);
+            addressComponents.Add(artwork.Id);
+            addressComponents.Add(layer.Id);
+            addresses.Add(FormatLayerAddress(addressComponents));
             foreach (string childId in layer.Cels
                          .Select(cel => cel.Visual.ChildId)
                          .OfType<string>()
                          .Distinct(StringComparer.Ordinal))
             {
-                CollectLayerAddresses(artworks, artworks[childId], $"{address}/{childId}", addresses, depth + 1);
+                CollectLayerAddresses(artworks, artworks[childId], addressComponents, addresses, depth + 1);
+            }
+
+            addressComponents.RemoveAt(addressComponents.Count - 1);
+            addressComponents.RemoveAt(addressComponents.Count - 1);
+        }
+    }
+
+    private static string FormatLayerAddress(List<string> addressComponents)
+    {
+        StringBuilder address = new();
+        for (int i = 0; i < addressComponents.Count; i++)
+        {
+            if (i > 0) { address.Append('/'); }
+            foreach (char character in addressComponents[i])
+            {
+                if (character is '/' or '\\') { address.Append('\\'); }
+                address.Append(character);
             }
         }
+
+        return address.ToString();
+    }
+
+    private static string[] ParseLayerAddress(string layerAddress)
+    {
+        List<string> components = [];
+        StringBuilder component = new();
+        for (int i = 0; i < layerAddress.Length; i++)
+        {
+            char character = layerAddress[i];
+            if (character == '\\')
+            {
+                if (++i >= layerAddress.Length || layerAddress[i] is not ('/' or '\\'))
+                {
+                    throw new ArgumentException("Layer address escapes must quote a slash or backslash.",
+                        nameof(layerAddress));
+                }
+
+                component.Append(layerAddress[i]);
+            }
+            else if (character == '/')
+            {
+                if (component.Length == 0)
+                {
+                    throw new ArgumentException("Layer address components must not be empty.", nameof(layerAddress));
+                }
+
+                components.Add(component.ToString());
+                component.Clear();
+            }
+            else
+            {
+                component.Append(character);
+            }
+        }
+
+        if (component.Length == 0)
+        {
+            throw new ArgumentException("Layer address components must not be empty.", nameof(layerAddress));
+        }
+
+        components.Add(component.ToString());
+        if (components.Count < 2 || (components.Count & 1) != 0)
+        {
+            throw new ArgumentException("Layer addresses must contain artwork/layer component pairs.",
+                nameof(layerAddress));
+        }
+
+        return components.ToArray();
     }
 
     private static VectorMovie PrepareMovie(VectorDocument document, Dictionary<string, PreparedArtwork> artworks,
@@ -206,7 +275,7 @@ public sealed class VectorDocumentPlayer
             {
                 string name = $"__vector_document_{rootIndex}_{frame}";
                 VectorSymbol symbol = new(name, document.Width, document.Height, document.Fps);
-                AddArtworkElements(artworks, artwork, frame, symbol, Matrix3x2.Identity, 1, 0, null, string.Empty);
+                AddArtworkElements(artworks, artwork, frame, symbol, Matrix3x2.Identity, 1, 0, null, 0);
                 symbols.Add(symbol);
                 frameNames.Add(new FrameVariantKey(root.Key, frame), name);
             }
@@ -232,7 +301,7 @@ public sealed class VectorDocumentPlayer
 
     private static void AddArtworkElements(Dictionary<string, PreparedArtwork> artworks, PreparedArtwork artwork,
         int frame, VectorSymbol output, Matrix3x2 parentMatrix, float parentOpacity, int depth,
-        string? layerAddress, string addressPrefix)
+        string[]? layerAddress, int addressComponentIndex)
     {
         if (depth > 64)
         {
@@ -242,12 +311,14 @@ public sealed class VectorDocumentPlayer
         for (int i = 0; i < artwork.Layers.Length; i++)
         {
             PreparedLayer layer = artwork.Layers[i];
-            string currentAddress = addressPrefix.Length == 0
-                ? $"{artwork.Id}/{layer.Id}"
-                : $"{addressPrefix}/{layer.Id}";
-            bool selected = layerAddress is null || currentAddress.Equals(layerAddress, StringComparison.Ordinal);
+            bool matchesAddress = layerAddress is not null &&
+                addressComponentIndex + 1 < layerAddress.Length &&
+                string.Equals(layerAddress[addressComponentIndex], artwork.Id, StringComparison.Ordinal) &&
+                string.Equals(layerAddress[addressComponentIndex + 1], layer.Id, StringComparison.Ordinal);
+            bool selected = layerAddress is null ||
+                matchesAddress && layerAddress.Length == addressComponentIndex + 2;
             bool containsTarget = layerAddress is null ||
-                layerAddress.StartsWith(currentAddress + "/", StringComparison.Ordinal);
+                matchesAddress && layerAddress.Length >= addressComponentIndex + 2;
             if (!selected && !containsTarget)
             {
                 continue;
@@ -279,8 +350,20 @@ public sealed class VectorDocumentPlayer
             float opacity = parentOpacity * pose.Transform.Opacity;
             if (visual.ChildId is string childId)
             {
-                AddArtworkElements(artworks, artworks[childId], frame, output, combinedMatrix, opacity, depth + 1,
-                    selected ? null : layerAddress, $"{currentAddress}/{childId}");
+                bool targetIsNestedInChild = layerAddress is not null && !selected &&
+                    addressComponentIndex + 2 < layerAddress.Length &&
+                    string.Equals(layerAddress[addressComponentIndex + 2], childId, StringComparison.Ordinal);
+                if (selected || layerAddress is null)
+                {
+                    AddArtworkElements(artworks, artworks[childId], frame, output, combinedMatrix, opacity, depth + 1,
+                        null, 0);
+                }
+                else if (targetIsNestedInChild)
+                {
+                    AddArtworkElements(artworks, artworks[childId], frame, output, combinedMatrix, opacity, depth + 1,
+                        layerAddress, addressComponentIndex + 2);
+                }
+
                 continue;
             }
 

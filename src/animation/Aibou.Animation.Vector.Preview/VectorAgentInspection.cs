@@ -11,8 +11,12 @@ public static class VectorAgentInspection
     private static readonly BasicDrawingTextShaper TextShaper = new();
     private static readonly VectorBuiltinFontFace LabelFont = new();
 
-    /// <summary>Creates a color-coded overlay: reference pixels are red and candidate pixels are cyan.</summary>
-    /// <remarks>Both inputs must have equal dimensions and use straight-alpha RGBA8 pixels.</remarks>
+    /// <summary>Creates a color-coded, white-paper ink overlay: reference ink is red and candidate ink is cyan.</summary>
+    /// <remarks>
+    /// Inputs must have equal dimensions and use straight-alpha RGBA8 pixels. Each pixel is composited over white
+    /// before luminance is converted to ink coverage, so transparent black antialiasing and opaque black/white
+    /// pixels have consistent meaning. The output is a transparent overlay whose alpha preserves coverage.
+    /// </remarks>
     public static VectorInspectionImage CreateReferenceOverlay(
         VectorInspectionImage reference,
         VectorInspectionImage candidate)
@@ -23,14 +27,18 @@ public static class VectorAgentInspection
         byte[] output = new byte[before.Length];
         for (int i = 0; i < before.Length; i += 4)
         {
-            int beforeLuma = Luminance(before[i], before[i + 1], before[i + 2]);
-            int afterLuma = Luminance(after[i], after[i + 1], after[i + 2]);
-            int beforeAlpha = before[i + 3];
-            int afterAlpha = after[i + 3];
-            output[i] = beforeAlpha == 0 ? (byte)0 : (byte)(beforeLuma == 0 ? beforeAlpha : beforeLuma);
-            output[i + 1] = afterAlpha == 0 ? (byte)0 : (byte)(afterLuma == 0 ? afterAlpha : afterLuma);
+            int beforeInk = InkCoverage(before[i], before[i + 1], before[i + 2], before[i + 3]);
+            int afterInk = InkCoverage(after[i], after[i + 1], after[i + 2], after[i + 3]);
+            int coverage = Math.Max(beforeInk, afterInk);
+            if (coverage == 0)
+            {
+                continue;
+            }
+
+            output[i] = (byte)((beforeInk * byte.MaxValue + coverage / 2) / coverage);
+            output[i + 1] = (byte)((afterInk * byte.MaxValue + coverage / 2) / coverage);
             output[i + 2] = output[i + 1];
-            output[i + 3] = (byte)Math.Max(beforeAlpha, afterAlpha);
+            output[i + 3] = (byte)coverage;
         }
         return new VectorInspectionImage(reference.Width, reference.Height, output);
     }
@@ -286,7 +294,7 @@ public static class VectorAgentInspection
         });
     }
 
-    /// <summary>Renders the requested frames and returns the first frame plus subsequent pixel-changed frames.</summary>
+    /// <summary>Renders every requested frame and returns the first plus subsequent pixel-changed frames.</summary>
     /// <param name="width">Frame width in pixels.</param>
     /// <param name="height">Frame height in pixels.</param>
     /// <param name="frames">Strictly increasing, zero-based frame numbers.</param>
@@ -301,37 +309,100 @@ public static class VectorAgentInspection
         byte changedChannelThreshold = 0,
         DrawingColor? background = null)
     {
+        return RenderChangedFramesCore(width, height, frames, null, drawFrame,
+            changedChannelThreshold, background);
+    }
+
+    /// <summary>
+    /// Renders only the caller-selected dirty frames, returning the first selected frame and subsequent
+    /// pixel-changed selected frames. Frames outside <paramref name="dirtyFrames"/> are never rendered.
+    /// </summary>
+    /// <remarks>
+    /// This overload trusts the caller's dirty-frame selection; it does not compare the current document with a
+    /// previous document version. Pixel changes are measured between selected renders, in the order of
+    /// <paramref name="frames"/>.
+    /// </remarks>
+    /// <param name="width">Frame width in pixels.</param>
+    /// <param name="height">Frame height in pixels.</param>
+    /// <param name="frames">Strictly increasing, zero-based candidate frame numbers.</param>
+    /// <param name="dirtyFrames">Frame numbers to render, each of which must occur in <paramref name="frames"/>.</param>
+    /// <param name="drawFrame">Draws a selected frame using the existing document/player pipeline.</param>
+    /// <param name="changedChannelThreshold">A pixel changes when any RGBA channel differs by more than this byte value.</param>
+    /// <param name="background">Background cleared before each frame.</param>
+    public static IReadOnlyList<VectorChangedFrame> RenderChangedFrames(
+        int width,
+        int height,
+        IReadOnlyList<int> frames,
+        IReadOnlySet<int> dirtyFrames,
+        Action<IDrawingCanvas, int> drawFrame,
+        byte changedChannelThreshold = 0,
+        DrawingColor? background = null)
+    {
+        ArgumentNullException.ThrowIfNull(dirtyFrames);
+        return RenderChangedFramesCore(width, height, frames, dirtyFrames, drawFrame,
+            changedChannelThreshold, background);
+    }
+
+    private static List<VectorChangedFrame> RenderChangedFramesCore(
+        int width,
+        int height,
+        IReadOnlyList<int> frames,
+        IReadOnlySet<int>? dirtyFrames,
+        Action<IDrawingCanvas, int> drawFrame,
+        byte changedChannelThreshold,
+        DrawingColor? background)
+    {
         ArgumentNullException.ThrowIfNull(frames);
         ArgumentNullException.ThrowIfNull(drawFrame);
-        if (frames.Count == 0)
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+        int pixelCount = checked(width * height);
+        _ = checked(pixelCount * 4);
+        if (dirtyFrames is null && frames.Count == 0)
         {
             throw new ArgumentException("At least one frame is required.", nameof(frames));
         }
 
+        ValidateFrameNumbers(frames);
+        HashSet<int>? requestedFrames = dirtyFrames is null ? null : new HashSet<int>(frames);
+        HashSet<int>? selectedFrames = null;
+        if (dirtyFrames is not null)
+        {
+            selectedFrames = new HashSet<int>();
+            foreach (int dirtyFrame in dirtyFrames)
+            {
+                ArgumentOutOfRangeException.ThrowIfNegative(dirtyFrame);
+                if (requestedFrames is null || !requestedFrames.Contains(dirtyFrame))
+                {
+                    throw new ArgumentException(
+                        "Every dirty frame must be included in the requested frame sequence.", nameof(dirtyFrames));
+                }
+
+                selectedFrames.Add(dirtyFrame);
+            }
+        }
+
         List<VectorChangedFrame> changed = [];
         VectorInspectionImage? previous = null;
-        int previousFrame = -1;
         for (int index = 0; index < frames.Count; index++)
         {
             int frame = frames[index];
-            ArgumentOutOfRangeException.ThrowIfNegative(frame);
-            if (frame <= previousFrame)
+            if (selectedFrames is not null && !selectedFrames.Contains(frame))
             {
-                throw new ArgumentException("Frame numbers must be strictly increasing.", nameof(frames));
+                continue;
             }
 
             VectorInspectionImage image = VectorPreviewRenderer.RenderFrameRgba8(
                 width, height, frame, drawFrame, background);
-            int changedPixels = previous is null ? checked(width * height) :
+            int changedPixels = previous is null ? pixelCount :
                 CountChangedPixels(previous, image, changedChannelThreshold);
             if (previous is null || changedPixels > 0)
             {
                 changed.Add(new VectorChangedFrame(frame, image, changedPixels,
-                    changedPixels / (float)checked(width * height)));
+                    changedPixels / (float)pixelCount));
             }
 
             previous = image;
-            previousFrame = frame;
         }
 
         return changed;
@@ -732,6 +803,12 @@ public static class VectorAgentInspection
 
     private static int Luminance(byte red, byte green, byte blue) =>
         (red * 54 + green * 183 + blue * 19 + 128) >> 8;
+
+    private static int InkCoverage(byte red, byte green, byte blue, byte alpha)
+    {
+        int luminance = Luminance(red, green, blue);
+        return (alpha * (byte.MaxValue - luminance) + byte.MaxValue / 2) / byte.MaxValue;
+    }
 
     private static (byte Red, byte Green, byte Blue) HeatColor(int value)
     {

@@ -74,6 +74,89 @@ public sealed class VectorAgentInspectionIntegrationTests
         Assert.Equal(new byte[] { 0, 0, 0, 0 }, Pixel(isolatedNested, 1, 1, 8));
     }
 
+    [Fact]
+    public void LayerAddressesEscapeSeparatorsAndIsolateCollidingUnescapedPaths()
+    {
+        VectorDocument document = new()
+        {
+            Width = 3,
+            Height = 1,
+            Shots = [new VectorShot { Id = "shot", Symbol = "scene", Frames = 1 }],
+            Symbols =
+            [
+                new VectorArtwork
+                {
+                    Id = "scene",
+                    Layers =
+                    [
+                        new VectorLayer
+                        {
+                            Id = "host/child",
+                            Cels = [new VectorCel { Id = "first-instance", Symbol = "leaf" }]
+                        },
+                        new VectorLayer
+                        {
+                            Id = "host",
+                            Cels = [new VectorCel { Id = "second-instance", Symbol = "child/leaf" }]
+                        },
+                        new VectorLayer
+                        {
+                            Id = @"back\slash",
+                            Cels = [new VectorCel { Id = "backslash-cel", Path = "M2 0H3V1H2Z", Fill = "#00FF00" }]
+                        }
+                    ]
+                },
+                new VectorArtwork
+                {
+                    Id = "leaf",
+                    Layers =
+                    [
+                        new VectorLayer
+                        {
+                            Id = "shape",
+                            Cels = [new VectorCel { Id = "first-shape", Path = "M0 0H1V1H0Z", Fill = "#FF0000" }]
+                        }
+                    ]
+                },
+                new VectorArtwork
+                {
+                    Id = "child/leaf",
+                    Layers =
+                    [
+                        new VectorLayer
+                        {
+                            Id = "shape",
+                            Cels = [new VectorCel { Id = "second-shape", Path = "M1 0H2V1H1Z", Fill = "#0000FF" }]
+                        }
+                    ]
+                }
+            ]
+        };
+        VectorDocumentPlayer player = new(document);
+        IReadOnlyList<string> addresses = player.GetLayerAddresses("shot");
+        VectorInspectionImage first = VectorPreviewRenderer.RenderFrameRgba8(
+            3, 1, 0, (canvas, frame) => player.DrawLayer(canvas, "shot", frame, addresses[1]));
+        VectorInspectionImage second = VectorPreviewRenderer.RenderFrameRgba8(
+            3, 1, 0, (canvas, frame) => player.DrawLayer(canvas, "shot", frame, addresses[3]));
+        VectorInspectionImage backslash = VectorPreviewRenderer.RenderFrameRgba8(
+            3, 1, 0, (canvas, frame) => player.DrawLayer(canvas, "shot", frame, addresses[4]));
+
+        Assert.Equal(
+            [
+                @"scene/host\/child",
+                @"scene/host\/child/leaf/shape",
+                @"scene/host",
+                @"scene/host/child\/leaf/shape",
+                @"scene/back\\slash"
+            ],
+            addresses);
+        Assert.Equal(new byte[] { 255, 0, 0, 255 }, Pixel(first, 0, 0, 3));
+        Assert.Equal(new byte[] { 0, 0, 0, 0 }, Pixel(first, 1, 0, 3));
+        Assert.Equal(new byte[] { 0, 0, 255, 255 }, Pixel(second, 1, 0, 3));
+        Assert.Equal(new byte[] { 0, 0, 0, 0 }, Pixel(second, 0, 0, 3));
+        Assert.Equal(new byte[] { 0, 255, 0, 255 }, Pixel(backslash, 2, 0, 3));
+    }
+
     private static byte[] Pixel(VectorInspectionImage image, int x, int y, int width) =>
         image.Pixels.Span.Slice((y * width + x) * 4, 4).ToArray();
 }

@@ -146,6 +146,37 @@ public sealed class VectorPreviewTests
     }
 
     [Fact]
+    public void ReferenceOverlayMapsOpaqueInkAndTransparentAntialiasingToWhitePaperCoverage()
+    {
+        VectorInspectionImage opaqueBlackAndWhite = new(2, 1,
+        [
+            0, 0, 0, 255,
+            255, 255, 255, 255
+        ]);
+        VectorInspectionImage opaqueWhiteAndBlack = new(2, 1,
+        [
+            255, 255, 255, 255,
+            0, 0, 0, 255
+        ]);
+
+        VectorInspectionImage mismatch =
+            VectorAgentInspection.CreateReferenceOverlay(opaqueBlackAndWhite, opaqueWhiteAndBlack);
+        Assert.Equal(new byte[] { 255, 0, 0, 255 }, mismatch.Pixels.Span[..4]);
+        Assert.Equal(new byte[] { 0, 255, 255, 255 }, mismatch.Pixels.Span.Slice(4, 4));
+
+        VectorInspectionImage alignedBlack = new(1, 1, [0, 0, 0, 255]);
+        VectorInspectionImage aligned =
+            VectorAgentInspection.CreateReferenceOverlay(alignedBlack, alignedBlack);
+        Assert.Equal(new byte[] { 255, 255, 255, 255 }, aligned.Pixels.Span);
+
+        VectorInspectionImage antialiasedBlack = new(1, 1, [0, 0, 0, 128]);
+        VectorInspectionImage transparentPaper = new(1, 1, [0, 0, 0, 0]);
+        VectorInspectionImage antialiased =
+            VectorAgentInspection.CreateReferenceOverlay(antialiasedBlack, transparentPaper);
+        Assert.Equal(new byte[] { 255, 0, 0, 128 }, antialiased.Pixels.Span);
+    }
+
+    [Fact]
     public void SilhouetteMetricsCompareForegroundAndBounds()
     {
         byte[] beforePixels = new byte[3 * 2 * 4];
@@ -232,6 +263,23 @@ public sealed class VectorPreviewTests
         Assert.Equal(2, motion.Pairs.Count);
         Assert.Equal(1, motion.Pairs[0].CentroidDisplacement);
         Assert.Equal(1, motion.Pairs[1].TemporalJitter);
+    }
+
+    [Fact]
+    public void ChangedFrameDirtySelectionNeverRendersUnselectedFrames()
+    {
+        List<int> rendered = [];
+        IReadOnlyList<VectorChangedFrame> changed = VectorAgentInspection.RenderChangedFrames(
+            4, 1, [0, 1, 2, 3], new HashSet<int> { 1, 3 }, (canvas, frame) =>
+            {
+                rendered.Add(frame);
+                canvas.FillRect(new DrawingRect(frame, 0, 1, 1), DrawingBrush.Solid(DrawingColor.White));
+            });
+
+        Assert.Equal([1, 3], rendered);
+        Assert.Equal([1, 3], changed.Select(item => item.Frame));
+        Assert.Equal(4, changed[0].ChangedPixelCount);
+        Assert.Equal(2, changed[1].ChangedPixelCount);
     }
 
     private static VectorInspectionImage PixelImage(int width, int height, int x)
