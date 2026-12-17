@@ -407,10 +407,289 @@ public sealed class VectorAnimationTests
         Assert.True(changingFramesChangedGeometry);
     }
 
+    [Fact]
+    public void DocumentPlayerSnapshotsAndPreparesShapeTweenForAllocationFreePlayback()
+    {
+        VectorLayer layer = new()
+        {
+            Id = "art",
+            Cels =
+            [
+                new VectorCel
+                {
+                    Id = "start",
+                    Frame = 0,
+                    Path = "M0 0 L10 0 L10 10 Z",
+                    Tween = true,
+                    Fill = "#000000"
+                },
+                new VectorCel
+                {
+                    Id = "end",
+                    Frame = 2,
+                    Path = "M10 0 L20 0 L20 10 Z",
+                    Fill = "#FFFFFF"
+                }
+            ]
+        };
+        VectorDocument document = new()
+        {
+            Symbols = [new VectorArtwork { Id = "hero", Layers = [layer] }],
+            Shots = [new VectorShot { Id = "intro", Symbol = "hero", Frames = 3 }]
+        };
+        VectorDocumentPlayer player = new(document);
+        layer.Cels.Clear();
+        using DrawingGeometryTests.CanvasProbe.NoAllocationCanvas canvas = new() { Opacity = 1 };
+
+        player.Draw(canvas, "intro", 1);
+        Assert.Equal(5, canvas.LastFillPathBounds.X, 3);
+        Assert.Equal(0.5f, canvas.LastFillBrush!.Color.R, 3);
+        int frame = 0;
+        AllocationGate.AssertZeroAllocation(
+            () => player.Draw(canvas, "intro", frame++ % 3),
+            warmupFrames: 5, measuredFrames: 20);
+        Assert.Throws<KeyNotFoundException>(() => player.Draw(canvas, "missing", 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => player.Draw(canvas, "intro", 3));
+    }
+
+    [Fact]
+    public void DocumentPlayerResolvesRasterOnceAndDrawsNestedArtwork()
+    {
+        int resolutions = 0;
+        VectorDocument document = new()
+        {
+            Symbols =
+            [
+                new VectorArtwork
+                {
+                    Id = "face",
+                    Layers =
+                    [
+                        new VectorLayer
+                        {
+                            Id = "mouth",
+                            Cels =
+                            [
+                                new VectorCel
+                                {
+                                    Id = "mouth-open",
+                                    Frame = 0,
+                                    Path = "M1 1 L8 1 L8 6 Z",
+                                    Fill = "#FF0000",
+                                    GradientEnd = "#0000FF",
+                                    Gradient = [0, 0, 8, 0],
+                                    Stroke = "#FFFFFF",
+                                    StrokeWidth = 2
+                                }
+                            ]
+                        }
+                    ]
+                },
+                new VectorArtwork
+                {
+                    Id = "character",
+                    Layers =
+                    [
+                        new VectorLayer
+                        {
+                            Id = "face",
+                            Cels = [new VectorCel { Id = "face", Frame = 0, Symbol = "face" }]
+                        },
+                        new VectorLayer
+                        {
+                            Id = "shirt-texture",
+                            Cels = [new VectorCel { Id = "texture", Frame = 0, Image = "texture" }]
+                        },
+                        new VectorLayer
+                        {
+                            Id = "shirt-texture-copy",
+                            Cels = [new VectorCel { Id = "texture-copy", Frame = 0, Image = "texture" }]
+                        }
+                    ]
+                }
+            ],
+            Shots = [new VectorShot { Id = "shot", Symbol = "character", Frames = 1 }]
+        };
+        VectorDocumentPlayer player = new(document, _ =>
+        {
+            resolutions++;
+            return new TestDrawingImage(8, 8);
+        });
+        using DrawingGeometryTests.CanvasProbe.NoAllocationCanvas canvas = new() { Opacity = 1 };
+
+        player.Draw(canvas, "shot", 0);
+
+        Assert.Equal(1, resolutions);
+        Assert.Equal(3, canvas.FillPathCount);
+        Assert.Equal(1, canvas.StrokePathCount);
+        Assert.Equal(DrawingBrushKind.Image, canvas.LastFillBrush?.Kind);
+        Assert.Equal(0, canvas.ImageDrawCount);
+    }
+
+    [Fact]
+    public void DocumentPlayerComposesNestedFlipAfterParentTranslation()
+    {
+        VectorDocumentPlayer player = new(new VectorDocument
+        {
+            Symbols =
+            [
+                new VectorArtwork
+                {
+                    Id = "child",
+                    Layers =
+                    [
+                        new VectorLayer
+                        {
+                            Id = "eyes",
+                            Cels = [new VectorCel { Id = "eyes", Frame = 0, Path = "M0 0 L10 0 L10 10 Z" }],
+                            Poses = [new VectorPose { Id = "flip", Frame = 0, ScaleX = -1 }]
+                        }
+                    ]
+                },
+                new VectorArtwork
+                {
+                    Id = "root",
+                    Layers =
+                    [
+                        new VectorLayer
+                        {
+                            Id = "head",
+                            Cels = [new VectorCel { Id = "head", Frame = 0, Symbol = "child" }],
+                            Poses = [new VectorPose { Id = "translate", Frame = 0, X = 100 }]
+                        }
+                    ]
+                }
+            ],
+            Shots = [new VectorShot { Id = "shot", Symbol = "root", Frames = 1 }]
+        });
+        using DrawingGeometryTests.CanvasProbe.NoAllocationCanvas canvas = new() { Opacity = 1 };
+
+        player.Draw(canvas, "shot", 0);
+
+        Assert.Equal(-1, canvas.LastAppliedTransform.M11);
+        Assert.Equal(100, canvas.LastAppliedTransform.M31);
+    }
+
+    [Fact]
+    public void DocumentPlayerAppliesOnesTwosAndThreesSamplingToMotionAndTween()
+    {
+        VectorLayer layer = new()
+        {
+            Id = "stepped",
+            Step = 2,
+            Cels =
+            [
+                new VectorCel { Id = "start", Frame = 0, Path = "M0 0 L10 0 L10 10 Z", Tween = true },
+                new VectorCel { Id = "end", Frame = 5, Path = "M10 0 L20 0 L20 10 Z" }
+            ],
+            Poses =
+            [
+                new VectorPose { Id = "start", Frame = 0 },
+                new VectorPose { Id = "end", Frame = 5, X = 10 }
+            ]
+        };
+        VectorDocumentPlayer player = new(new VectorDocument
+        {
+            Symbols = [new VectorArtwork { Id = "stepped", Layers = [layer] }],
+            Shots = [new VectorShot { Id = "step-shot", Symbol = "stepped", Frames = 6 }]
+        });
+        using DrawingGeometryTests.CanvasProbe.NoAllocationCanvas canvas = new() { Opacity = 1 };
+
+        player.Draw(canvas, "step-shot", 1);
+        Assert.Equal(0, canvas.LastFillPathBounds.X);
+        Assert.Equal(0, canvas.LastAppliedTransform.Translation.X);
+        player.Draw(canvas, "step-shot", 2);
+        Assert.Equal(4, canvas.LastFillPathBounds.X, 3);
+        Assert.Equal(4, canvas.LastAppliedTransform.Translation.X, 3);
+    }
+
+    [Fact]
+    public void DocumentPlayerAcceptsCorrespondenceNormalizationAndPoseControls()
+    {
+        VectorLayer layer = new()
+        {
+            Id = "shape",
+            Cels =
+            [
+                new VectorCel
+                {
+                    Id = "start",
+                    Frame = 0,
+                    Path = "M0 0 L10 0 L10 10 Z",
+                    Tween = true,
+                    Correspondence = [1, 2, 0]
+                },
+                new VectorCel
+                {
+                    Id = "end",
+                    Frame = 2,
+                    Path = "M10 0 L20 0 L20 10 Z"
+                },
+                new VectorCel
+                {
+                    Id = "normalized-start",
+                    Frame = 3,
+                    Path = "M0 0 L10 0 L10 10 Z M20 20 L30 20 L30 30 Z",
+                    Tween = true,
+                    Normalize = 8
+                },
+                new VectorCel
+                {
+                    Id = "normalized-end",
+                    Frame = 5,
+                    Path = "M0 0 L20 0 L10 20 Z M20 20 L40 20 L30 40 Z"
+                }
+            ],
+            Poses =
+            [
+                new VectorPose
+                {
+                    Id = "move",
+                    Frame = 0,
+                    Controls = [1, 0, 3, 0],
+                    Ease = [0.25f, 0.1f, 0.75f, 1],
+                    PivotX = 2,
+                    PivotY = 3
+                },
+                new VectorPose
+                {
+                    Id = "turn",
+                    Frame = 5,
+                    X = 12,
+                    Y = 4,
+                    Angle = 90,
+                    Rotation = "cw",
+                    ScaleX = 2,
+                    Opacity = 0.5f
+                }
+            ]
+        };
+        VectorDocumentPlayer player = new(new VectorDocument
+        {
+            Symbols = [new VectorArtwork { Id = "shape", Layers = [layer] }],
+            Shots = [new VectorShot { Id = "shape-shot", Symbol = "shape", Frames = 6 }]
+        });
+        using DrawingGeometryTests.CanvasProbe.NoAllocationCanvas canvas = new() { Opacity = 1 };
+
+        player.Draw(canvas, "shape-shot", 4);
+
+        Assert.True(canvas.FillPathCount > 0);
+        Assert.NotEqual(Matrix3x2.Identity, canvas.LastAppliedTransform);
+    }
+
     private static string JsonWithShapeType(string shapeType)
     {
         const string prefix = "{\"w\":10,\"h\":10,\"fr\":10,\"ip\":0,\"op\":10,\"layers\":[{\"ty\":4,\"nm\":\"shape\",\"ks\":{\"p\":{\"a\":0,\"k\":[0,0]},\"s\":{\"a\":0,\"k\":[100,100]},\"r\":{\"a\":0,\"k\":0},\"o\":{\"a\":0,\"k\":100}},\"shapes\":[";
         const string suffix = "]}]}";
         return prefix + $"{{\"ty\":\"{shapeType}\"}}" + suffix;
+    }
+
+    private sealed class TestDrawingImage(int width, int height) : IDrawingImage
+    {
+        public int Width { get; } = width;
+        public int Height { get; } = height;
+        public DrawingPixelFormat PixelFormat => DrawingPixelFormat.Rgba8Unorm;
+        public DrawingAlphaMode AlphaMode => DrawingAlphaMode.Straight;
+        public void Dispose() { }
     }
 }

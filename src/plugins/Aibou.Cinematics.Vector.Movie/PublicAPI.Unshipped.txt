@@ -1,0 +1,21 @@
+#nullable enable
+Aibou.Cinematics.Vector.Movie.VectorMovieExport
+static Aibou.Cinematics.Vector.Movie.VectorMovieExport.Render(Aibou.Animation.Vector.VectorDocument! document, string! assetDirectory, string! outputDirectory, System.Action<Aibou.Drawing.IDrawingCanvas!, string!, int>! draw, System.IProgress<Aibou.Cinematics.Movie.MovieExportProgress>? progress = null, string! cacheIdentity = "vector-movie-default-draw-v1") -> Aibou.Cinematics.Vector.Movie.VectorMovieExportResult!
+Aibou.Cinematics.Vector.Movie.VectorMovieExportResult
+Aibou.Cinematics.Vector.Movie.VectorMovieExportResult.AudioPath.get -> string!
+Aibou.Cinematics.Vector.Movie.VectorMovieExportResult.AudioReused.get -> bool
+Aibou.Cinematics.Vector.Movie.VectorMovieExportResult.ManifestPath.get -> string!
+Aibou.Cinematics.Vector.Movie.VectorMovieExportResult.MoviePath.get -> string!
+Aibou.Cinematics.Vector.Movie.VectorMovieExportResult.MovieReused.get -> bool
+Aibou.Cinematics.Vector.Movie.VectorMovieExportResult.RenderedFrames.get -> int
+Aibou.Cinematics.Vector.Movie.VectorMovieExportResult.RenderedShots.get -> int
+Aibou.Cinematics.Vector.Movie.VectorMovieExportResult.ReusedFrames.get -> int
+Aibou.Cinematics.Vector.Movie.VectorMovieExportResult.ReusedShots.get -> int
+Aibou.Cinematics.Vector.Movie.VectorMovieExportResult.Shots.get -> System.Collections.Generic.IReadOnlyList<Aibou.Cinematics.Vector.Movie.VectorMovieShotResult!>!
+Aibou.Cinematics.Vector.Movie.VectorMovieExportResult.TotalFrames.get -> int
+Aibou.Cinematics.Vector.Movie.VectorMovieShotResult
+Aibou.Cinematics.Vector.Movie.VectorMovieShotResult.ContentFingerprint.get -> string!
+Aibou.Cinematics.Vector.Movie.VectorMovieShotResult.FramePaths.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Aibou.Cinematics.Vector.Movie.VectorMovieShotResult.Id.get -> string!
+Aibou.Cinematics.Vector.Movie.VectorMovieShotResult.Reused.get -> bool
+Aibou.Cinematics.Vector.Movie.VectorMovieShotResult.Symbol.get -> string!

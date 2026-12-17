@@ -1,4 +1,6 @@
 #nullable enable
+Aibou.Cinematics.Movie.MovieImageWriter
+static Aibou.Cinematics.Movie.MovieImageWriter.WritePng(System.IO.Stream! destination, System.ReadOnlySpan<float> rgba, int width, int height) -> void
 Aibou.Cinematics.Movie.IMovieSampleEvaluator
 Aibou.Cinematics.Movie.IMovieSampleEvaluator.Capabilities.get -> Aibou.Cinematics.Movie.MovieEvaluatorCapabilities!
 Aibou.Cinematics.Movie.IMovieSampleEvaluator.EvaluateAsync(Aibou.Cinematics.Movie.MovieSampleContext context, int width, int height, System.Memory<float> linearRgba, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask

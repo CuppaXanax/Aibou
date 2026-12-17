@@ -4,10 +4,29 @@ using System.Text;
 
 namespace Aibou.Cinematics.Movie;
 
-internal static class MovieImageWriter
+/// <summary>Encodes rendered linear-light image data as PNG or OpenEXR.</summary>
+public static class MovieImageWriter
 {
+    /// <summary>
+    /// Writes a PNG from linear-light, straight-alpha RGBA float pixels.
+    /// The span must contain at least <c>width * height * 4</c> values.
+    /// </summary>
     public static void WritePng(Stream destination, ReadOnlySpan<float> rgba, int width, int height)
     {
+        ArgumentNullException.ThrowIfNull(destination);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+        if (!destination.CanWrite)
+        {
+            throw new ArgumentException("The destination stream must be writable.", nameof(destination));
+        }
+
+        int requiredValues = checked(width * height * 4);
+        if (rgba.Length < requiredValues)
+        {
+            throw new ArgumentException($"The pixel buffer must contain at least {requiredValues} RGBA values.", nameof(rgba));
+        }
+
         using var raw = new MemoryStream(checked((width * 4 + 1) * height));
         byte[] row = new byte[checked(width * 4 + 1)];
         for (int y = 0; y < height; y++)
@@ -51,7 +70,7 @@ internal static class MovieImageWriter
         WriteChunk(destination, "IEND"u8, ReadOnlySpan<byte>.Empty);
     }
 
-    public static void WriteExrHalf(Stream destination, ReadOnlySpan<float> rgba, int width, int height)
+    internal static void WriteExrHalf(Stream destination, ReadOnlySpan<float> rgba, int width, int height)
     {
         using var header = new MemoryStream();
         using (var writer = new BinaryWriter(header, Encoding.ASCII, leaveOpen: true))

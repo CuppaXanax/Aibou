@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Runtime.InteropServices.JavaScript;
 using Aibou.Animation.MotionCapture;
 using Aibou.Animation.Vector;
+using Aibou.Cinematics.Vector.Movie;
 using Aibou.Core.Time;
 using Aibou.Drawing.Software;
 using Aibou.Plugin.FFmpeg;
@@ -28,6 +29,38 @@ public static partial class ProductionProbe
         catch (PlatformNotSupportedException)
         {
             // The desktop process provider must reject capability discovery.
+        }
+
+        var draft = new VectorDocument
+        {
+            Width = 4, Height = 4,
+            Symbols = [new() { Id = "face", Layers = [new() { Id = "eye", Cels =
+                [new() { Id = "open", Path = "M0 0H4V4H0Z" }, new() { Id = "blink", Frame = 1 }] }] }],
+            Shots = [new() { Id = "cut", Symbol = "face", Frames = 2 }]
+        };
+        var player = new VectorDocumentPlayer(VectorDocument.Deserialize(draft.Serialize()));
+        using var device = new SoftwareDrawingDevice();
+        using var target = (SoftwareDrawingTarget)device.CreateTarget(4, 4);
+        foreach (int index in new[] { 0, 1, 0 })
+        {
+            using (var canvas = target.CreateCanvas())
+            {
+                canvas.Clear(Aibou.Drawing.DrawingColor.Transparent);
+                player.Draw(canvas, "cut", index);
+            }
+            if (target.Image.Buffer.Span[23] != (index == 0 ? 255 : 0))
+            {
+                throw new InvalidOperationException("Document exposure seek failed.");
+            }
+        }
+        try
+        {
+            VectorMovieExport.Render(draft, ".", "output", player.Draw);
+            throw new InvalidOperationException("Browser process encoding reported success.");
+        }
+        catch (PlatformNotSupportedException)
+        {
+            // Playback works in the browser; desktop process encoding does not.
         }
 
         FrameRate rate = new(60);

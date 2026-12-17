@@ -201,7 +201,14 @@ public sealed class VectorMovie
         canvas.Save();
         try
         {
-            ApplyTransform(canvas, transform, element.ParallaxDepth, cameraOffset);
+            canvas.Opacity *= Math.Clamp(transform.Opacity, 0, 1);
+            Matrix3x2 elementMatrix = CreateTransformMatrix(transform, element.ParallaxDepth, cameraOffset);
+            if (element.PreparedMatrix is Matrix3x2 preparedMatrix)
+            {
+                elementMatrix *= preparedMatrix;
+            }
+
+            canvas.Transform(elementMatrix);
             DrawingPath path = element.Path;
             if (element.Morph is not null || element.TrimTrack is not null)
             {

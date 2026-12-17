@@ -318,6 +318,8 @@ public sealed class AibouAnalyzersTests
     [InlineData("Aibou.Plugin.FFmpeg")]
     [InlineData("Aibou.Compositing")]
     [InlineData("Aibou.Animation.Vector")]
+    [InlineData("Aibou.Animation.Vector.Preview")]
+    [InlineData("Aibou.Cinematics.Vector.Movie")]
     [InlineData("Aibou.Animation.MotionCapture")]
     [InlineData("Aibou.Animation.MotionCapture.Core")]
     public async Task SemanticAuditAnalyzer_EnforcesDeterministicAndAllocationFreeContracts(string assemblyName)

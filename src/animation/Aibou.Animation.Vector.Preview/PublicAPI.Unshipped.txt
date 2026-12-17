@@ -1,0 +1,32 @@
+#nullable enable
+Aibou.Animation.Vector.VectorContactSheetOptions
+Aibou.Animation.Vector.VectorContactSheetOptions.Background.get -> Aibou.Drawing.DrawingColor
+Aibou.Animation.Vector.VectorContactSheetOptions.Background.init -> void
+Aibou.Animation.Vector.VectorContactSheetOptions.CellHeight.get -> int
+Aibou.Animation.Vector.VectorContactSheetOptions.CellHeight.init -> void
+Aibou.Animation.Vector.VectorContactSheetOptions.CellWidth.get -> int
+Aibou.Animation.Vector.VectorContactSheetOptions.CellWidth.init -> void
+Aibou.Animation.Vector.VectorContactSheetOptions.Columns.get -> int
+Aibou.Animation.Vector.VectorContactSheetOptions.Columns.init -> void
+Aibou.Animation.Vector.VectorContactSheetOptions.Spacing.get -> int
+Aibou.Animation.Vector.VectorContactSheetOptions.Spacing.init -> void
+Aibou.Animation.Vector.VectorContactSheetOptions.VectorContactSheetOptions() -> void
+Aibou.Animation.Vector.VectorOnionSkinOptions
+Aibou.Animation.Vector.VectorOnionSkinOptions.Background.get -> Aibou.Drawing.DrawingColor
+Aibou.Animation.Vector.VectorOnionSkinOptions.Background.init -> void
+Aibou.Animation.Vector.VectorOnionSkinOptions.FrameStep.get -> int
+Aibou.Animation.Vector.VectorOnionSkinOptions.FrameStep.init -> void
+Aibou.Animation.Vector.VectorOnionSkinOptions.NextFrames.get -> int
+Aibou.Animation.Vector.VectorOnionSkinOptions.NextFrames.init -> void
+Aibou.Animation.Vector.VectorOnionSkinOptions.NextTint.get -> Aibou.Drawing.DrawingColor
+Aibou.Animation.Vector.VectorOnionSkinOptions.NextTint.init -> void
+Aibou.Animation.Vector.VectorOnionSkinOptions.Opacity.get -> float
+Aibou.Animation.Vector.VectorOnionSkinOptions.Opacity.init -> void
+Aibou.Animation.Vector.VectorOnionSkinOptions.PreviousFrames.get -> int
+Aibou.Animation.Vector.VectorOnionSkinOptions.PreviousFrames.init -> void
+Aibou.Animation.Vector.VectorOnionSkinOptions.PreviousTint.get -> Aibou.Drawing.DrawingColor
+Aibou.Animation.Vector.VectorOnionSkinOptions.PreviousTint.init -> void
+Aibou.Animation.Vector.VectorOnionSkinOptions.VectorOnionSkinOptions() -> void
+Aibou.Animation.Vector.VectorPreviewRenderer
+static Aibou.Animation.Vector.VectorPreviewRenderer.WriteContactSheetPng(System.IO.Stream! destination, System.Collections.Generic.IReadOnlyList<int>! frames, System.Action<Aibou.Drawing.IDrawingCanvas!, int>! drawFrame, Aibou.Animation.Vector.VectorContactSheetOptions? options = null) -> void
+static Aibou.Animation.Vector.VectorPreviewRenderer.WriteOnionSkinPng(System.IO.Stream! destination, int frame, int width, int height, System.Action<Aibou.Drawing.IDrawingCanvas!, int>! drawFrame, Aibou.Animation.Vector.VectorOnionSkinOptions? options = null) -> void

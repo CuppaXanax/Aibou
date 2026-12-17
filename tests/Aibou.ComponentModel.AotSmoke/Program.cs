@@ -34,6 +34,28 @@ public static class Program
         int fired = 0;
         var symbol = new VectorSymbol("probe", 1, 1, 24, 2).OnFrame(1, _ => fired++);
         new VectorMovie([symbol]).DispatchScripts("probe", 0, 1f / 24);
+        var cartoon = new VectorDocument
+        {
+            Symbols = [new() { Id = "face", Layers = [new() { Id = "mouth", Cels = [new() { Id = "closed", Viseme = "M" }] }] }],
+            Shots = [new() { Id = "intro", Symbol = "face", Frames = 2 }]
+        };
+        var decodedCartoon = VectorDocument.Deserialize(cartoon.Serialize());
+        if (decodedCartoon.Symbols[0].Layers[0].Cels[0].Viseme != "M")
+        {
+            return 11;
+        }
+        var cartoonPlayer = new VectorDocumentPlayer(decodedCartoon);
+        using var preview = new MemoryStream();
+        VectorPreviewRenderer.WriteContactSheetPng(preview, [0, 1],
+            (canvas, frame) => cartoonPlayer.Draw(canvas, "intro", frame));
+        if (preview.Length == 0)
+        {
+            return 12;
+        }
+        if (Environment.GetEnvironmentVariable("AIBOU_CARTOON_SMOKE_OUTPUT") is { Length: > 0 } output)
+        {
+            Aibou.Cinematics.Vector.Movie.VectorMovieExport.Render(decodedCartoon, output, output, cartoonPlayer.Draw);
+        }
         if (fired != 1 || new CapturePlaybackProbe().Sample(60) != .5f)
         {
             return 10;

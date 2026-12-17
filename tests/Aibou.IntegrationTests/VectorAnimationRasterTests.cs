@@ -9,6 +9,99 @@ namespace Aibou.IntegrationTests;
 public sealed class VectorAnimationRasterTests
 {
     [Fact]
+    public void RasterCelFollowsTranslatedParentAndCanBeReplacedWithABlank()
+    {
+        using var photo = new SoftwareDrawingImage(2, 2);
+        photo.Buffer.Span.Fill(255);
+        var draft = new VectorDocument
+        {
+            Width = 8, Height = 4,
+            Shots = [new() { Id = "cut", Symbol = "parent", Frames = 3 }],
+            Symbols =
+            [
+                new()
+                {
+                    Id = "parent", Layers = [new()
+                    {
+                        Id = "stage", Cels = [new() { Id = "actor", Symbol = "child" }],
+                        Poses = [new() { Id = "place", X = 6, Y = 1 }]
+                    }]
+                },
+                new()
+                {
+                    Id = "child", Layers = [new()
+                    {
+                        Id = "photo", Cels = [new() { Id = "image", Image = "portrait" }, new() { Id = "off", Frame = 2 }],
+                        Poses = [new() { Id = "mirror", ScaleX = -1 }]
+                    }]
+                }
+            ]
+        };
+        var player = new VectorDocumentPlayer(draft, _ => photo);
+        using SoftwareDrawingDevice device = new();
+        using var target = (SoftwareDrawingTarget)device.CreateTarget(8, 4);
+        foreach (int frame in new[] { 1, 2, 0 })
+        {
+            using (var canvas = device.BeginDraw(target))
+            {
+                canvas.Clear(DrawingColor.Transparent);
+                player.Draw(canvas, "cut", frame);
+            }
+            ReadOnlySpan<byte> pixels = target.Image.Buffer.Span;
+            Assert.Equal(frame == 2 ? 0 : 255, pixels[4 * (8 + 4) + 3]);
+            Assert.Equal(0, pixels[4 * (8 + 6) + 3]);
+        }
+        Assert.False(photo.IsDisposed);
+    }
+
+    [Fact]
+    public void PublishedExposureSheetsReplayAcrossIndependentDrawingHosts()
+    {
+        var draft = new VectorDocument
+        {
+            Width = 8, Height = 8,
+            Shots = [new() { Id = "closeup", Symbol = "face", Frames = 5 }],
+            Symbols =
+            [
+                new() { Id = "face", Layers = [new() { Id = "eyes", Cels = [new() { Id = "instance", Symbol = "blink" }] }] },
+                new()
+                {
+                    Id = "blink",
+                    Layers = [new()
+                    {
+                        Id = "lids",
+                        Cels = [new() { Id = "open", Path = "M0 0H8V8H0Z", Fill = "#FF0000" }, new() { Id = "closed", Frame = 3 }]
+                    }]
+                }
+            ]
+        };
+        var json = draft.Serialize();
+        for (int host = 0; host < 3; host++)
+        {
+            using SoftwareDrawingDevice device = new();
+            using IDrawingTarget target = device.CreateTarget(8, 8);
+            var document = VectorDocument.Deserialize(json);
+            var player = new VectorDocumentPlayer(document);
+            document.Symbols[1].Layers[0].Cels[1].Frame = 1;
+            var edited = new VectorDocumentPlayer(document);
+            byte Alpha(VectorDocumentPlayer version, int frame)
+            {
+                using (var canvas = device.BeginDraw(target))
+                {
+                    canvas.Clear(DrawingColor.Transparent);
+                    version.Draw(canvas, "closeup", frame);
+                }
+                return ((SoftwareDrawingTarget)target).Image.Buffer.Span[4 * (4 * 8 + 4) + 3];
+            }
+
+            Assert.Equal(0, Alpha(player, 4));
+            Assert.Equal(255, Alpha(player, 2));
+            Assert.Equal(0, Alpha(edited, 2));
+            Assert.Equal(255, Alpha(edited, 0));
+        }
+    }
+
+    [Fact]
     public void SvgHexColorsDecodeFromSrgbIntoLinearDrawingColor()
     {
         const string svg = "<svg width=\"2\" height=\"2\"><path fill=\"#808080\" d=\"M0 0 H2 V2 H0 Z\"/></svg>";

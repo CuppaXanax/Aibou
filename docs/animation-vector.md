@@ -4,6 +4,9 @@
 validated, nested symbols. It depends only on `Aibou.Animation` and
 `Aibou.Drawing`; it does not register a host loop or renderer.
 
+For exposure sheets, nested facial animation, editing and shot-level rendering,
+see [the Last Call cartoon workflow](cartoon.md).
+
 ## Golden path
 
 The runnable `samples/Aibou.Samples.VectorAnimation` program imports
@@ -65,6 +68,26 @@ multiplied by the supplied camera offset per element. Set `GlyphTracks` with
 indices; the movie prepares immutable single-glyph runs once and samples their
 transform tracks without allocating during playback.
 
+## Vector document editing and publication
+
+`VectorDocumentEditor` is the renderer-independent API for inspecting and changing
+serialized `VectorDocument` drafts. `GetCelAtFrame` and `GetPoseAtFrame` return
+the latest key at or before a zero-based frame; `FindCelById` and
+`FindPoseById` address stable key IDs directly. `SetCel` / `SetPose` add or
+replace a key by ID and keep its track frame-ordered; `RemoveCel` / `RemovePose`
+remove by ID. Call `VectorDocumentEditor.Validate(document)` before consuming a
+draft. Validation rejects malformed IDs and values, invalid key timing, missing
+symbol references, duplicate identities, invalid paths/paint, and nested-symbol
+cycles. It validates serialized authoring data only; it does not render.
+
+`VectorDocumentStore.Publish(path, document)` validates and serializes before
+staging a sibling file, flushes it, then replaces the destination and atomically
+switches the store's live `Current` snapshot. Failed validation or disk staging
+leaves the previous published snapshot and destination intact. Each
+`VectorDocumentSnapshot` exposes a revision, copied JSON bytes, and a fresh
+editable `Document` copy; callers cannot mutate the store's live state through a
+returned model. This API performs no rendering and adds no command-line tool.
+
 ## SVG import subset
 
 `VectorSvgImporter.Import` reads root `width`/`height` and filled `<path>`
@@ -104,7 +127,64 @@ seam wrap; static stroke dash patterns remain available through
 The integration entry points are `VectorMovie.Draw`, `VectorMovie.DispatchScripts`,
 `VectorSymbol`, `VectorPathElement`, `VectorTextElement`, `VectorSymbolInstance`,
 `VectorTransformTrack`, `VectorGlyphTransformTrack`, `VectorPathTrimTrack`,
-`VectorDashOffsetTrack`, `VectorRig`, and `VectorSvgImporter`. Host code owns the
-canvas, clock, and user state; pass prepared time in seconds and call script
-dispatch separately from rendering. No changes are made to solution registration,
-layering smoke tests, benchmarks, host applications, or cinematic bridges.
+`VectorDashOffsetTrack`, `VectorRig`, `VectorSvgImporter`, and
+`VectorDocumentPlayer`. Host code owns the
+canvas, clock, and user state. `VectorMovie` takes seconds; the document
+player takes integer shot frames. Dispatch scripts separately from drawing.
+See [shot export](vector-movie-export.md) for the optional desktop movie adapter.
+
+## Frame previews and dialogue inspection
+
+The optional `Aibou.Animation.Vector.Preview` project provides
+`VectorPreviewRenderer.WriteOnionSkinPng` and `WriteContactSheetPng`, using the
+managed `Aibou.Drawing.Software` backend and the shared
+`Aibou.Cinematics.Movie.MovieImageWriter` PNG encoder to write PNG data to a
+caller-owned stream. Add a reference to that project to use the renderer
+without adding either dependency to the base vector animation assembly. Supply an
+`Action<IDrawingCanvas, int>` callback that draws the requested zero-based frame;
+this keeps player, clock, and frame selection ownership in the calling
+application. Onion-skin options control earlier/later exposure counts, frame
+spacing, tint, opacity, and background. Contact-sheet options control the grid,
+cell size, spacing, and background.
+
+`VectorDialogueWaveform.Inspect` accepts RIFF/WAVE PCM16 mono audio at exactly
+48 kHz and a requested bucket count. It returns the duration, decoded sample
+count, and per-bucket minimum, maximum, and RMS amplitudes for waveform display.
+The helper does not load files, play audio, or invoke a command-line or video
+encoder.
+
+```csharp
+VectorPreviewRenderer.WriteOnionSkinPng(
+    output, frame: 12, width: 640, height: 360,
+    (canvas, frameIndex) => player.Draw(canvas, "opening", frameIndex),
+    new VectorOnionSkinOptions { PreviousFrames = 3, NextFrames = 2, Opacity = 0.2f });
+
+VectorDialogueWaveform waveform = VectorDialogueWaveform.Inspect(wavBytes, bucketCount: 640);
+```
+
+## Prepared document playback
+
+`VectorDocumentPlayer` turns an editable `VectorDocument` into a defensive,
+immutable playback snapshot:
+
+```csharp
+VectorDocumentPlayer player = new(document, imageId => imageAssets[imageId]);
+player.Draw(canvas, shotId: "opening", frame: 24);
+```
+
+Preparation validates the document, parses vector cels, resolves borrowed
+raster images once, and precomputes cel shape/paint tweens. It compiles each
+shot frame into the existing `VectorMovie`/`VectorSymbol` renderer and uses
+`AnimationTimeline` for sampled pose curves. Nested transforms are composed
+before drawing each leaf. Drawing uses the requested zero-based shot frame and
+draws nested artwork on that same frame clock. Layer poses support holds,
+visibility, pivots, opacity, step sampling, rotation modes, cubic motion
+controls, and cubic easing. Tweens support matching path topology, point
+correspondence, normalized matching contour outlines, solid/linear-gradient
+paint, and strokes. Mutating the source document after construction does not
+change playback. The canvas and images returned by the resolver remain
+caller-owned; preparation is bounded to 16,384 tween frames, one million
+generated geometry points, and 16,384 compiled frame symbols to cap construction
+memory. Shot frames outside their declared duration are rejected. Shot
+audio/dialogue and cel viseme labels remain metadata; the player renders visuals
+only.

@@ -32,6 +32,7 @@
     <Project Path="src/animation/Aibou.Animation.MotionCapture.Core/Aibou.Animation.MotionCapture.Core.csproj" />
     <Project Path="src/animation/Aibou.Animation.MotionCapture/Aibou.Animation.MotionCapture.csproj" />
     <Project Path="src/animation/Aibou.Animation.Vector/Aibou.Animation.Vector.csproj" />
+    <Project Path="src/animation/Aibou.Animation.Vector.Preview/Aibou.Animation.Vector.Preview.csproj" />
     <Project Path="src/animation/Aibou.Animation/Aibou.Animation.csproj" />
     <Project Path="src/animation/Aibou.Animation.Rigging/Aibou.Animation.Rigging.csproj" />
   </Folder>
@@ -58,6 +59,7 @@
   </Folder>
   <Folder Name="/src/plugins/">
     <Project Path="src/plugins/Aibou.Plugin.FFmpeg/Aibou.Plugin.FFmpeg.csproj" />
+    <Project Path="src/plugins/Aibou.Cinematics.Vector.Movie/Aibou.Cinematics.Vector.Movie.csproj" />
     <Project Path="src/plugins/Aibou.Plugin.Avalonia/Aibou.Plugin.Avalonia.csproj" />
     <Project Path="src/plugins/Aibou.Plugin.Jolt/Aibou.Plugin.Jolt.csproj" />
     <Project Path="src/plugins/Aibou.Plugin.Box2D/Aibou.Plugin.Box2D.csproj" />
@@ -86,6 +88,7 @@
     <Project Path="src/dev/Aibou.GameTest.Rendering/Aibou.GameTest.Rendering.csproj" />
   </Folder>
   <Folder Name="/samples/">
+    <Project Path="samples/Aibou.Samples.Cartoon/Aibou.Samples.Cartoon.csproj" />
     <Project Path="samples/Aibou.Samples.Cinematics/Aibou.Samples.Cinematics.csproj" />
     <Project Path="samples/Aibou.Samples.MotionCapture/Aibou.Samples.MotionCapture.csproj" />
     <Project Path="samples/Aibou.Samples.VectorAnimation/Aibou.Samples.VectorAnimation.csproj" />

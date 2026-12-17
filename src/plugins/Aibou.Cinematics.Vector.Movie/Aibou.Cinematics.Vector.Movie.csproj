@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Aibou.Cinematics.Vector.Movie</AssemblyName>
+    <RootNamespace>Aibou.Cinematics.Vector.Movie</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\animation\Aibou.Animation.Vector\Aibou.Animation.Vector.csproj" />
+    <ProjectReference Include="..\..\graphics\Aibou.Drawing.Software\Aibou.Drawing.Software.csproj" />
+    <ProjectReference Include="..\..\production\Aibou.Cinematics.Movie\Aibou.Cinematics.Movie.csproj" />
+    <ProjectReference Include="..\Aibou.Plugin.FFmpeg\Aibou.Plugin.FFmpeg.csproj" />
+  </ItemGroup>
+</Project>

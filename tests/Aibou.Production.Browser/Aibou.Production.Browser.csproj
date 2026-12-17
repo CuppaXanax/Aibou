@@ -10,6 +10,7 @@
     <ProjectReference Include="..\..\src\animation\Aibou.Animation.MotionCapture.Core\Aibou.Animation.MotionCapture.Core.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Drawing.Software\Aibou.Drawing.Software.csproj" />
     <ProjectReference Include="..\..\src\plugins\Aibou.Plugin.FFmpeg\Aibou.Plugin.FFmpeg.csproj" />
+    <ProjectReference Include="..\..\src\plugins\Aibou.Cinematics.Vector.Movie\Aibou.Cinematics.Vector.Movie.csproj" />
     <EmbeddedResource Include="..\..\samples\Aibou.Samples.VectorAnimation\GoldenPath.svg" LogicalName="GoldenPath.svg" />
   </ItemGroup>
 </Project>

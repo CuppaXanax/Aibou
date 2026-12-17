@@ -30,6 +30,8 @@ public sealed class VectorPathElement(DrawingPath path, DrawingBrush fill, Vecto
     /// <summary>Optional animated dash phase prepared at the symbol's frame rate.</summary>
     public VectorDashOffsetTrack? DashOffsetTrack { get; init; }
 
+    internal Matrix3x2? PreparedMatrix { get; init; }
+
     /// <summary>Returns a copy with the source path trimmed at authoring time.</summary>
     public VectorPathElement Trim(float start, float end, float offset = 0) =>
         new(VectorPathTrim.Apply(Path, start, end, offset), Fill, Transform)

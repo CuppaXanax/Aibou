@@ -1,4 +1,19 @@
 #nullable enable
+Aibou.Animation.Vector.VectorDialogueWaveform
+Aibou.Animation.Vector.VectorDialogueWaveform.Buckets.get -> System.Collections.Generic.IReadOnlyList<Aibou.Animation.Vector.VectorWaveformBucket>!
+Aibou.Animation.Vector.VectorDialogueWaveform.DurationSeconds.get -> double
+static Aibou.Animation.Vector.VectorDialogueWaveform.Inspect(System.ReadOnlySpan<byte> wavBytes, int bucketCount) -> Aibou.Animation.Vector.VectorDialogueWaveform!
+Aibou.Animation.Vector.VectorDialogueWaveform.SampleCount.get -> int
+Aibou.Animation.Vector.VectorDialogueWaveform.SampleRate.get -> int
+Aibou.Animation.Vector.VectorWaveformBucket
+Aibou.Animation.Vector.VectorWaveformBucket.Maximum.get -> float
+Aibou.Animation.Vector.VectorWaveformBucket.Maximum.init -> void
+Aibou.Animation.Vector.VectorWaveformBucket.Minimum.get -> float
+Aibou.Animation.Vector.VectorWaveformBucket.Minimum.init -> void
+Aibou.Animation.Vector.VectorWaveformBucket.RootMeanSquare.get -> float
+Aibou.Animation.Vector.VectorWaveformBucket.RootMeanSquare.init -> void
+Aibou.Animation.Vector.VectorWaveformBucket.VectorWaveformBucket() -> void
+Aibou.Animation.Vector.VectorWaveformBucket.VectorWaveformBucket(float minimum, float maximum, float rootMeanSquare) -> void
 Aibou.Animation.Vector.VectorMovie
 Aibou.Animation.Vector.VectorMovie.DispatchScripts(string! symbolName, float previousTime, float currentTime, object? userState = null) -> void
 Aibou.Animation.Vector.VectorMovie.Draw(string! symbolName, Aibou.Drawing.IDrawingCanvas! canvas, float timeSeconds, System.Numerics.Vector2 cameraOffset = default(System.Numerics.Vector2), Aibou.Animation.Vector.VectorRigPose? rig = null) -> void
@@ -184,3 +199,133 @@ static Aibou.Animation.Vector.VectorTransformTrack.FromTimeline(string! targetNa
 Aibou.Animation.Vector.VectorTransformTrack.Sample(float time) -> Aibou.Animation.Vector.VectorTransform2D
 Aibou.Animation.Vector.VectorTransformTrack.TargetName.get -> string!
 Aibou.Animation.Vector.VectorTransformTrack.VectorTransformTrack(string! targetName, System.ReadOnlySpan<Aibou.Animation.Vector.VectorTransformKeyframe> keys) -> void
+Aibou.Animation.Vector.VectorArtwork
+Aibou.Animation.Vector.VectorArtwork.Id.get -> string!
+Aibou.Animation.Vector.VectorArtwork.Id.init -> void
+Aibou.Animation.Vector.VectorArtwork.Layers.get -> System.Collections.Generic.List<Aibou.Animation.Vector.VectorLayer!>!
+Aibou.Animation.Vector.VectorArtwork.Layers.init -> void
+Aibou.Animation.Vector.VectorArtwork.VectorArtwork() -> void
+Aibou.Animation.Vector.VectorCel
+Aibou.Animation.Vector.VectorCel.Correspondence.get -> int[]?
+Aibou.Animation.Vector.VectorCel.Correspondence.init -> void
+Aibou.Animation.Vector.VectorCel.Fill.get -> string!
+Aibou.Animation.Vector.VectorCel.Fill.init -> void
+Aibou.Animation.Vector.VectorCel.Gradient.get -> float[]?
+Aibou.Animation.Vector.VectorCel.Gradient.init -> void
+Aibou.Animation.Vector.VectorCel.GradientEnd.get -> string?
+Aibou.Animation.Vector.VectorCel.GradientEnd.init -> void
+Aibou.Animation.Vector.VectorCel.Image.get -> string?
+Aibou.Animation.Vector.VectorCel.Image.init -> void
+Aibou.Animation.Vector.VectorCel.Normalize.get -> int
+Aibou.Animation.Vector.VectorCel.Normalize.init -> void
+Aibou.Animation.Vector.VectorCel.Path.get -> string?
+Aibou.Animation.Vector.VectorCel.Path.init -> void
+Aibou.Animation.Vector.VectorCel.Stroke.get -> string!
+Aibou.Animation.Vector.VectorCel.Stroke.init -> void
+Aibou.Animation.Vector.VectorCel.StrokeWidth.get -> float
+Aibou.Animation.Vector.VectorCel.StrokeWidth.init -> void
+Aibou.Animation.Vector.VectorCel.Symbol.get -> string?
+Aibou.Animation.Vector.VectorCel.Symbol.init -> void
+Aibou.Animation.Vector.VectorCel.Tween.get -> bool
+Aibou.Animation.Vector.VectorCel.Tween.init -> void
+Aibou.Animation.Vector.VectorCel.VectorCel() -> void
+Aibou.Animation.Vector.VectorCel.Viseme.get -> string?
+Aibou.Animation.Vector.VectorCel.Viseme.init -> void
+Aibou.Animation.Vector.VectorDocument
+Aibou.Animation.Vector.VectorDocument.ForShot(string! shotId) -> Aibou.Animation.Vector.VectorDocument!
+Aibou.Animation.Vector.VectorDocumentPlayer
+Aibou.Animation.Vector.VectorDocumentPlayer.Draw(Aibou.Drawing.IDrawingCanvas! canvas, string! shotId, int frame) -> void
+Aibou.Animation.Vector.VectorDocumentPlayer.VectorDocumentPlayer(Aibou.Animation.Vector.VectorDocument! document, System.Func<string!, Aibou.Drawing.IDrawingImage!>? resolveImage = null) -> void
+Aibou.Animation.Vector.VectorDocument.Fps.get -> int
+Aibou.Animation.Vector.VectorDocument.Fps.init -> void
+Aibou.Animation.Vector.VectorDocument.Height.get -> int
+Aibou.Animation.Vector.VectorDocument.Height.init -> void
+Aibou.Animation.Vector.VectorDocument.Serialize() -> byte[]!
+Aibou.Animation.Vector.VectorDocument.Shots.get -> System.Collections.Generic.List<Aibou.Animation.Vector.VectorShot!>!
+Aibou.Animation.Vector.VectorDocument.Shots.init -> void
+Aibou.Animation.Vector.VectorDocument.Symbols.get -> System.Collections.Generic.List<Aibou.Animation.Vector.VectorArtwork!>!
+Aibou.Animation.Vector.VectorDocument.Symbols.init -> void
+Aibou.Animation.Vector.VectorDocument.VectorDocument() -> void
+Aibou.Animation.Vector.VectorDocument.Version.get -> int
+Aibou.Animation.Vector.VectorDocument.Version.init -> void
+Aibou.Animation.Vector.VectorDocument.Width.get -> int
+Aibou.Animation.Vector.VectorDocument.Width.init -> void
+Aibou.Animation.Vector.VectorFrameKey
+Aibou.Animation.Vector.VectorFrameKey.Ease.get -> float[]?
+Aibou.Animation.Vector.VectorFrameKey.Ease.init -> void
+Aibou.Animation.Vector.VectorFrameKey.Frame.get -> int
+Aibou.Animation.Vector.VectorFrameKey.Frame.set -> void
+Aibou.Animation.Vector.VectorFrameKey.Id.get -> string!
+Aibou.Animation.Vector.VectorFrameKey.Id.init -> void
+Aibou.Animation.Vector.VectorFrameKey.VectorFrameKey() -> void
+Aibou.Animation.Vector.VectorLayer
+Aibou.Animation.Vector.VectorLayer.Cels.get -> System.Collections.Generic.List<Aibou.Animation.Vector.VectorCel!>!
+Aibou.Animation.Vector.VectorLayer.Cels.init -> void
+Aibou.Animation.Vector.VectorLayer.CelTrack.get -> string!
+Aibou.Animation.Vector.VectorLayer.CelTrack.init -> void
+Aibou.Animation.Vector.VectorLayer.Id.get -> string!
+Aibou.Animation.Vector.VectorLayer.Id.init -> void
+Aibou.Animation.Vector.VectorLayer.MotionTrack.get -> string!
+Aibou.Animation.Vector.VectorLayer.MotionTrack.init -> void
+Aibou.Animation.Vector.VectorLayer.Poses.get -> System.Collections.Generic.List<Aibou.Animation.Vector.VectorPose!>!
+Aibou.Animation.Vector.VectorLayer.Poses.init -> void
+Aibou.Animation.Vector.VectorLayer.Step.get -> int
+Aibou.Animation.Vector.VectorLayer.Step.init -> void
+Aibou.Animation.Vector.VectorLayer.VectorLayer() -> void
+Aibou.Animation.Vector.VectorPose
+Aibou.Animation.Vector.VectorPose.Angle.get -> float
+Aibou.Animation.Vector.VectorPose.Angle.init -> void
+Aibou.Animation.Vector.VectorPose.Controls.get -> float[]?
+Aibou.Animation.Vector.VectorPose.Controls.init -> void
+Aibou.Animation.Vector.VectorPose.Hidden.get -> bool
+Aibou.Animation.Vector.VectorPose.Hidden.init -> void
+Aibou.Animation.Vector.VectorPose.Hold.get -> bool
+Aibou.Animation.Vector.VectorPose.Hold.init -> void
+Aibou.Animation.Vector.VectorPose.Opacity.get -> float
+Aibou.Animation.Vector.VectorPose.Opacity.init -> void
+Aibou.Animation.Vector.VectorPose.PivotX.get -> float
+Aibou.Animation.Vector.VectorPose.PivotX.init -> void
+Aibou.Animation.Vector.VectorPose.PivotY.get -> float
+Aibou.Animation.Vector.VectorPose.PivotY.init -> void
+Aibou.Animation.Vector.VectorPose.Rotation.get -> string!
+Aibou.Animation.Vector.VectorPose.Rotation.init -> void
+Aibou.Animation.Vector.VectorPose.ScaleX.get -> float
+Aibou.Animation.Vector.VectorPose.ScaleX.init -> void
+Aibou.Animation.Vector.VectorPose.ScaleY.get -> float
+Aibou.Animation.Vector.VectorPose.ScaleY.init -> void
+Aibou.Animation.Vector.VectorPose.VectorPose() -> void
+Aibou.Animation.Vector.VectorPose.X.get -> float
+Aibou.Animation.Vector.VectorPose.X.init -> void
+Aibou.Animation.Vector.VectorPose.Y.get -> float
+Aibou.Animation.Vector.VectorPose.Y.init -> void
+Aibou.Animation.Vector.VectorShot
+Aibou.Animation.Vector.VectorShot.Audio.get -> string?
+Aibou.Animation.Vector.VectorShot.Audio.init -> void
+Aibou.Animation.Vector.VectorShot.Dialogue.get -> string?
+Aibou.Animation.Vector.VectorShot.Dialogue.init -> void
+Aibou.Animation.Vector.VectorShot.Frames.get -> int
+Aibou.Animation.Vector.VectorShot.Frames.init -> void
+Aibou.Animation.Vector.VectorShot.Id.get -> string!
+Aibou.Animation.Vector.VectorShot.Id.init -> void
+Aibou.Animation.Vector.VectorShot.Symbol.get -> string!
+Aibou.Animation.Vector.VectorShot.Symbol.init -> void
+Aibou.Animation.Vector.VectorShot.VectorShot() -> void
+static Aibou.Animation.Vector.VectorDocument.Deserialize(System.ReadOnlySpan<byte> json) -> Aibou.Animation.Vector.VectorDocument!
+Aibou.Animation.Vector.VectorDocumentEditor
+static Aibou.Animation.Vector.VectorDocumentEditor.Validate(Aibou.Animation.Vector.VectorDocument! document) -> void
+static Aibou.Animation.Vector.VectorDocumentEditor.GetCelAtFrame(Aibou.Animation.Vector.VectorLayer! layer, int frame) -> Aibou.Animation.Vector.VectorCel?
+static Aibou.Animation.Vector.VectorDocumentEditor.GetPoseAtFrame(Aibou.Animation.Vector.VectorLayer! layer, int frame) -> Aibou.Animation.Vector.VectorPose?
+static Aibou.Animation.Vector.VectorDocumentEditor.FindCelById(Aibou.Animation.Vector.VectorLayer! layer, string! keyId) -> Aibou.Animation.Vector.VectorCel?
+static Aibou.Animation.Vector.VectorDocumentEditor.FindPoseById(Aibou.Animation.Vector.VectorLayer! layer, string! keyId) -> Aibou.Animation.Vector.VectorPose?
+static Aibou.Animation.Vector.VectorDocumentEditor.SetCel(Aibou.Animation.Vector.VectorLayer! layer, Aibou.Animation.Vector.VectorCel! cel) -> void
+static Aibou.Animation.Vector.VectorDocumentEditor.SetPose(Aibou.Animation.Vector.VectorLayer! layer, Aibou.Animation.Vector.VectorPose! pose) -> void
+static Aibou.Animation.Vector.VectorDocumentEditor.RemoveCel(Aibou.Animation.Vector.VectorLayer! layer, string! keyId) -> bool
+static Aibou.Animation.Vector.VectorDocumentEditor.RemovePose(Aibou.Animation.Vector.VectorLayer! layer, string! keyId) -> bool
+Aibou.Animation.Vector.VectorDocumentSnapshot
+Aibou.Animation.Vector.VectorDocumentSnapshot.Revision.get -> long
+Aibou.Animation.Vector.VectorDocumentSnapshot.Document.get -> Aibou.Animation.Vector.VectorDocument!
+Aibou.Animation.Vector.VectorDocumentSnapshot.GetSerializedDocument() -> byte[]!
+Aibou.Animation.Vector.VectorDocumentStore
+Aibou.Animation.Vector.VectorDocumentStore.VectorDocumentStore() -> void
+Aibou.Animation.Vector.VectorDocumentStore.Current.get -> Aibou.Animation.Vector.VectorDocumentSnapshot?
+Aibou.Animation.Vector.VectorDocumentStore.Publish(string! path, Aibou.Animation.Vector.VectorDocument! document) -> Aibou.Animation.Vector.VectorDocumentSnapshot!

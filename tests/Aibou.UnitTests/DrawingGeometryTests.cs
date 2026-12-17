@@ -310,8 +310,14 @@ public sealed class DrawingGeometryTests
             public float Opacity { get; set; }
             public DrawingRect LastFillPathBounds { get; private set; }
             public DrawingRect LastStrokePathBounds { get; private set; }
+            public DrawingBrush? LastFillBrush { get; private set; }
+            public DrawingBrush? LastStrokeBrush { get; private set; }
+            public int FillPathCount { get; private set; }
+            public int StrokePathCount { get; private set; }
+            public int ImageDrawCount { get; private set; }
             public float LastDashOffset { get; private set; }
             public Matrix3x2 FirstGlyphTransform { get; private set; }
+            public Matrix3x2 LastAppliedTransform { get; private set; }
             public DrawingBlendMode BlendMode { get; set; }
             public DrawingAntialiasMode AntialiasMode { get; set; }
             public DrawingSamplingMode SamplingMode { get; set; }
@@ -322,7 +328,11 @@ public sealed class DrawingGeometryTests
             public void Scale(float x, float y) { }
             public void Skew(float xRadians, float yRadians) { }
             public void SetTransform(Matrix3x2 transform) => _transform = transform;
-            public void Transform(Matrix3x2 transform) => _transform *= transform;
+            public void Transform(Matrix3x2 transform)
+            {
+                _transform *= transform;
+                LastAppliedTransform = transform;
+            }
             public void ClipRect(DrawingRect rect) { }
             public void ClipPath(DrawingPath path) { }
             public void PushLayer(in DrawingLayerDesc description) { }
@@ -335,13 +345,21 @@ public sealed class DrawingGeometryTests
             public void FillEllipse(DrawingEllipse ellipse, DrawingBrush brush) { }
             public void StrokeEllipse(DrawingEllipse ellipse, DrawingBrush brush, in DrawingStrokeStyle style) { }
             public void DrawLine(Vector2 start, Vector2 end, DrawingBrush brush, in DrawingStrokeStyle style) { }
-            public void FillPath(DrawingPath path, DrawingBrush brush) => LastFillPathBounds = path.Bounds;
+            public void FillPath(DrawingPath path, DrawingBrush brush)
+            {
+                LastFillPathBounds = path.Bounds;
+                LastFillBrush = brush;
+                FillPathCount++;
+            }
             public void StrokePath(DrawingPath path, DrawingBrush brush, in DrawingStrokeStyle style)
             {
                 LastStrokePathBounds = path.Bounds;
                 LastDashOffset = style.DashOffset;
+                LastStrokeBrush = brush;
+                StrokePathCount++;
             }
-            public void DrawImage(IDrawingImage image, DrawingRect source, DrawingRect destination, float opacity = 1) { }
+            public void DrawImage(IDrawingImage image, DrawingRect source, DrawingRect destination, float opacity = 1) =>
+                ImageDrawCount++;
             public void DrawGlyphRun(DrawingGlyphRun glyphRun, Vector2 origin, DrawingBrush brush)
             {
                 if (!glyphRun.Glyphs.IsEmpty && glyphRun.Glyphs.Span[0].GlyphId == 65)
