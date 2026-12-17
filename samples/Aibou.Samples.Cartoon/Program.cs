@@ -28,6 +28,17 @@ try
     VectorDocumentEditor.Validate(document);
     switch (args[0])
     {
+        case "layers" when args.Length == 3:
+            var scene = new VectorDocumentPlayer(document.ForShot(args[2]), images.Resolve);
+            foreach (var address in scene.GetLayerAddresses(args[2]))
+            {
+                Console.WriteLine(address);
+            }
+            break;
+        case "compare-ink" when args.Length == 7:
+            InkComparison.Write(new VectorDocumentPlayer(document.ForShot(args[2]), images.Resolve),
+                args[2], int.Parse(args[3]), args[4], args[5], args[6], document.Width, document.Height);
+            break;
         case "retime" when args.Length == 7:
             var target = document.Symbols.Single(s => s.Id == args[2]).Layers.Single(l => l.Id == args[3]);
             int time = int.Parse(args[6]);

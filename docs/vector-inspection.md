@@ -6,6 +6,24 @@
 
 ## Runnable example
 
+To compare a black ink layer with a same-size dark-on-white or transparent
+PNG, list the available layer addresses and pass one verbatim:
+
+```powershell
+$sample = 'samples\Aibou.Samples.Cartoon'
+dotnet run -c Release --project $sample -- trace keys.json first.png last.png
+dotnet run -c Release --project $sample -- layers keys.json keys
+dotnet run -c Release --project $sample -- compare-ink keys.json keys 0 drawing/ink first.png proof
+```
+
+`compare-ink` converts the reference to grayscale darkness multiplied by
+opacity. The selected layer must contain black ink on transparency, not a
+white background. Inspect `layer.png`, `overlay.png` and `heatmap.png` in
+the output directory. The printed intersection-over-union and differing
+pixel count compare coverage at a threshold of 128. These are alignment
+diagnostics, not an artistic score: smoothing pixel steps intentionally
+changes some edge pixels.
+
 This example builds a small synthetic document, renders it with the player, and produces comparison and motion diagnostics. Replace the synthetic `reference` with an approved reference render in your own tooling.
 
 ```csharp
