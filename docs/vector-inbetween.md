@@ -59,6 +59,12 @@ author.AddContour("underline-left", sourceHalves[0], targetHalves[0],
 author.AddContour("underline-right", sourceHalves[1], targetHalves[1],
     DrawingBrush.Solid(DrawingColor.Transparent), startFrame: 10, endFrame: 23, stroke: white);
 
+// An opaque geometric reveal widens a matched contour; visibility only gates its frame range.
+author.AddContour("reveal", DrawingPath.CreateRect(new DrawingRect(4, 28, 2, 12)),
+    DrawingPath.CreateRect(new DrawingRect(4, 28, 76, 12)), DrawingBrush.Solid(DrawingColor.Green),
+    startFrame: 0, endFrame: 23)
+    .SetVisibility("reveal", visibleFromFrame: 4, visibleUntilFrameExclusive: 18);
+
 // A topology change is an explicit crossfade between ordinary static paths.
 author.AddTopologyTransition("spark", DrawingPath.CreateCircle(new Vector2(104, 20), 3),
     DrawingPath.CreateRect(new DrawingRect(100, 16, 8, 8)), white,
@@ -85,7 +91,8 @@ using (IDrawingCanvas canvas = device.BeginDraw(targetSurface))
 - `AddContour(name, start, end, ...)` declares one named source/target contour correspondence. Compatible Bézier verb/point layouts retain their control points; incompatible layouts with matching fill rule and closure are resampled by normalized arc length and baked as a polyline morph.
 - `AddLandmark(contour, landmark, startFraction, endFraction)` constrains correspondence by anchoring a named pair of normalized arc-length positions. Landmarks are sorted by source distance at bake time; target fractions must advance in the same direction. Intermediate samples are distributed between those anchors.
 - `VectorContourSplitter.Split` and `AddPartialContour` create open arc segments so independently named pieces can use different tween intervals. Splitting fractions are normalized arc lengths; partial extraction does not wrap across the contour seam.
-- `SetVisibility(name, firstFrame, endFrameExclusive)` sets a half-open frame range for a contour or topology-transition group. Boundary changes are baked into opacity keys with sub-frame steps, so authored frame samples are exact.
+- `SetVisibility(name, firstFrame, endFrameExclusive)` sets a half-open frame range for a contour or topology-transition group. Boundary changes are baked into opacity keys with sub-frame steps, so authored frame samples are exact. When visibility and a fade overlap, the builder composes their opacity into one transform track.
+- For an opaque geometric reveal, tween a narrow contour to a wider contour with `AddContour` and gate the result with `SetVisibility`; this morphs the geometry without a topology crossfade.
 - `AddEmergence` and `AddDisappearance` fade static paths over a frame duration. `AddTopologyTransition` crossfades between source and destination paths when their topology cannot be morphed safely.
 - `Bake()` only prepares authoring data. `VectorMovie` remains responsible for bounded frame-quantized path samples and playback.
 

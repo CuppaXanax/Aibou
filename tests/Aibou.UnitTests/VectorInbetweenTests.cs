@@ -38,7 +38,6 @@ public sealed class VectorInbetweenTests
         Assert.Equal(targetNotch, morph.Sample(1).Points.Span[4]);
         Assert.Equal(start.FillRule, morph.Sample(0).FillRule);
     }
-
     [Fact]
     public void ContourSplitterSupportsPartialContourTweens()
     {
@@ -77,6 +76,8 @@ public sealed class VectorInbetweenTests
             .AddDisappearance("dust", incoming, blue, startFrame: 4, durationFrames: 2)
             .Bake();
 
+        Assert.Single(symbol.Tracks, track => track.TargetName == "shape.out");
+        Assert.Single(symbol.Tracks, track => track.TargetName == "shape.in");
         Assert.Equal(0, OpacityAt(symbol, "shape.out", 0));
         Assert.Equal(1, OpacityAt(symbol, "shape.out", .25f));
         Assert.Equal(1, OpacityAt(symbol, "shape.out", .5f));

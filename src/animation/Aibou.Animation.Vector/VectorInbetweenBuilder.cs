@@ -17,7 +17,7 @@ public sealed class VectorInbetweenBuilder
     private readonly int _framesPerSecond;
     private readonly int _frameCount;
     private readonly List<AuthoredElement> _elements = [];
-    private readonly List<OpacityTrack> _opacityTracks = [];
+    private readonly Dictionary<string, List<VectorTransformKeyframe[]>> _opacityTracks = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string[]> _groups = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ContourSpec> _contours = new(StringComparer.Ordinal);
     private readonly HashSet<string> _elementNames = new(StringComparer.Ordinal);
@@ -194,7 +194,7 @@ public sealed class VectorInbetweenBuilder
         {
             foreach (string elementName in elementNames)
             {
-                _opacityTracks.Add(new OpacityTrack(elementName, keys));
+                AddOpacityTrack(elementName, keys);
             }
         }
 
@@ -217,11 +217,11 @@ public sealed class VectorInbetweenBuilder
         AddStaticElement(name, path, fill, stroke, strokeStyle);
         float start = startFrame / (float)_framesPerSecond;
         float end = (startFrame + durationFrames) / (float)_framesPerSecond;
-        _opacityTracks.Add(new OpacityTrack(name,
+        AddOpacityTrack(name,
         [
             OpacityKey(start, 0),
             OpacityKey(end, 1)
-        ]));
+        ]);
         return this;
     }
 
@@ -241,11 +241,11 @@ public sealed class VectorInbetweenBuilder
         AddStaticElement(name, path, fill, stroke, strokeStyle);
         float start = startFrame / (float)_framesPerSecond;
         float end = (startFrame + durationFrames) / (float)_framesPerSecond;
-        _opacityTracks.Add(new OpacityTrack(name,
+        AddOpacityTrack(name,
         [
             OpacityKey(start, 1),
             OpacityKey(end, 0)
-        ]));
+        ]);
         return this;
     }
 
@@ -275,16 +275,16 @@ public sealed class VectorInbetweenBuilder
         AddElement(incomingName, incomingPath, incomingFill, null, new DrawingStrokeStyle(), null);
         float start = startFrame / (float)_framesPerSecond;
         float end = (startFrame + durationFrames) / (float)_framesPerSecond;
-        _opacityTracks.Add(new OpacityTrack(outgoingName,
+        AddOpacityTrack(outgoingName,
         [
             OpacityKey(start, 1),
             OpacityKey(end, 0)
-        ]));
-        _opacityTracks.Add(new OpacityTrack(incomingName,
+        ]);
+        AddOpacityTrack(incomingName,
         [
             OpacityKey(start, 0),
             OpacityKey(end, 1)
-        ]));
+        ]);
         return this;
     }
 
@@ -316,14 +316,56 @@ public sealed class VectorInbetweenBuilder
             });
         }
 
-        foreach (OpacityTrack opacity in _opacityTracks)
+        foreach (KeyValuePair<string, List<VectorTransformKeyframe[]>> opacity in _opacityTracks)
         {
-            VectorTransformKeyframe[] keys = opacity.Keys;
-            symbol.Animate(new VectorTransformTrack(opacity.Name, keys));
+            VectorTransformKeyframe[] keys = ComposeOpacityKeys(opacity.Key, opacity.Value);
+            symbol.Animate(new VectorTransformTrack(opacity.Key, keys));
         }
 
         _baked = true;
         return symbol;
+    }
+
+    private void AddOpacityTrack(string name, VectorTransformKeyframe[] keys)
+    {
+        if (!_opacityTracks.TryGetValue(name, out List<VectorTransformKeyframe[]>? tracks))
+        {
+            tracks = [];
+            _opacityTracks.Add(name, tracks);
+        }
+        tracks.Add(keys);
+    }
+
+    private static VectorTransformKeyframe[] ComposeOpacityKeys(string name, List<VectorTransformKeyframe[]> tracks)
+    {
+        if (tracks.Count == 1)
+        {
+            return tracks[0];
+        }
+
+        SortedSet<float> times = [];
+        VectorTransformTrack[] samplers = new VectorTransformTrack[tracks.Count];
+        for (int i = 0; i < tracks.Count; i++)
+        {
+            samplers[i] = new VectorTransformTrack(name, tracks[i]);
+            foreach (VectorTransformKeyframe key in tracks[i])
+            {
+                times.Add(key.Time);
+            }
+        }
+
+        VectorTransformKeyframe[] composed = new VectorTransformKeyframe[times.Count];
+        int index = 0;
+        foreach (float time in times)
+        {
+            float opacity = 1;
+            foreach (VectorTransformTrack sampler in samplers)
+            {
+                opacity *= sampler.Sample(time).Opacity;
+            }
+            composed[index++] = OpacityKey(time, opacity);
+        }
+        return composed;
     }
 
     private void AddStaticElement(string name, DrawingPath path, DrawingBrush fill,
@@ -583,6 +625,5 @@ public sealed class VectorInbetweenBuilder
 
     private sealed record AuthoredElement(string Name, DrawingPath Path, DrawingBrush Fill,
         DrawingBrush? Stroke, DrawingStrokeStyle StrokeStyle, ContourSpec? Contour);
-    private sealed record OpacityTrack(string Name, VectorTransformKeyframe[] Keys);
     private readonly record struct Landmark(string Name, float StartFraction, float EndFraction);
 }
