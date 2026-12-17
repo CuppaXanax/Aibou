@@ -22,6 +22,32 @@ public sealed class VectorPaintTests
         Assert.Equal(new DrawingRect(0, -1, 20, 2), butt.Bounds);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ButtAndSquareOutlinesCoverBothSidesForEitherLineDirection(bool reverse)
+    {
+        Vector2 start = reverse ? new Vector2(10, 0) : Vector2.Zero;
+        Vector2 end = reverse ? Vector2.Zero : new Vector2(10, 0);
+        DrawingPath centerline = DrawingPath.CreatePolyline([start, end]);
+        DrawingPath butt = VectorInkOutline.Create(centerline, 2, lineCap: DrawingLineCap.Butt);
+        float endX = reverse ? 0.5f : 9.5f;
+
+        Assert.True(DrawingPathHitTester.HitTestFill(butt, new Vector2(endX, 0.75f)));
+        Assert.True(DrawingPathHitTester.HitTestFill(butt, new Vector2(endX, -0.75f)));
+        Assert.False(DrawingPathHitTester.HitTestFill(butt, new Vector2(reverse ? -0.25f : 10.25f, 0)));
+
+        DrawingPath square = VectorInkOutline.Create(centerline, 2, lineCap: DrawingLineCap.Square);
+        float extendedStartX = reverse ? 10.5f : -0.5f;
+        float extendedEndX = reverse ? -0.5f : 10.5f;
+        foreach (float x in new[] { extendedStartX, extendedEndX })
+        {
+            Assert.True(DrawingPathHitTester.HitTestFill(square, new Vector2(x, 0.5f)));
+            Assert.True(DrawingPathHitTester.HitTestFill(square, new Vector2(x, -0.5f)));
+        }
+        Assert.False(DrawingPathHitTester.HitTestFill(square, new Vector2(reverse ? -1.25f : 11.25f, 0)));
+    }
+
     [Fact]
     public void VariableWidthOutlineValidatesSamplesAndClosedSeam()
     {

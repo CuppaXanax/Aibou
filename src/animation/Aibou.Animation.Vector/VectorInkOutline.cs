@@ -120,6 +120,10 @@ public static class VectorInkOutline
             {
                 AppendCap(polygon, points[^1].Position, points[^1].Radius, left[^1], right[^1], clockwise: true);
             }
+            else
+            {
+                polygon.Add(right[^1]);
+            }
             for (int i = right.Length - 2; i >= 0; i--)
             {
                 polygon.Add(right[i]);
