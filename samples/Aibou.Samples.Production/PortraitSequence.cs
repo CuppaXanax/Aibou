@@ -182,6 +182,7 @@ internal sealed class PortraitSequence : IMovieSampleEvaluator, IDisposable
         _stage.Scene.Camera.Position = pose.Position;
         _stage.Scene.Camera.Target = pose.Position + Vector3.Transform(-Vector3.UnitZ, pose.Rotation);
         _stage.Scene.Camera.FovYRadians = pose.VerticalFieldOfView * MathF.PI / 180;
+        _stage.Scene.Camera.ProjectionJitterPixels = new Vector2(context.SpatialOffsetX, context.SpatialOffsetY);
         _stage.Render(_yaw, _blink, _rgba, tick);
         for (int i = 0; i < _rgba.Length; i += 4)
         {

@@ -82,6 +82,14 @@ written to a sibling staging file and moved into place only on success;
 cancellation/failure removes the partial file and preserves any previous
 destination.
 
+The quality overload takes `crf`, `videoBitrate` (bits/s) and `preset` after
+`frameCount`. For example, pass `crf: 15, videoBitrate: null, preset: "slow"`
+for libx264, or `crf: null, videoBitrate: 12000000, preset: "fast"` for a
+target bitrate. CRF (0–51, lower is higher quality) and bitrate are mutually
+exclusive. Speed presets (`ultrafast` through `placebo`) and CRF are validated
+for libx264 only. A null setting leaves that control to FFmpeg. Existing calls
+without quality arguments retain the encoder defaults.
+
 Run the end-to-end sample with:
 
 ```powershell

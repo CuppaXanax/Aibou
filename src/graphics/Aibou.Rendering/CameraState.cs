@@ -27,6 +27,8 @@ public struct CameraState
     public uint ViewportHeight;
     /// <summary>The jitter offset.</summary>
     public Vector2 JitterOffset;
+    /// <summary>Optional explicit projection jitter in render pixels, replacing automatic temporal jitter. Null restores normal sampling.</summary>
+    public Vector2? ProjectionJitterPixels;
     /// <summary>The previous frame's jitter offset.</summary>
     public Vector2 PreviousJitterOffset;
 
@@ -75,12 +77,12 @@ public struct CameraState
         UnjitteredViewProjectionMatrix = ViewMatrix * UnjitteredProjectionMatrix;
         ProjectionMatrix = UnjitteredProjectionMatrix;
 
-        if (enableJitter && ViewportWidth > 0 && ViewportHeight > 0)
+        if ((enableJitter || ProjectionJitterPixels.HasValue) && ViewportWidth > 0 && ViewportHeight > 0)
         {
             // Deterministic 16-sample Halton(2,3) sub-pixel jitter for temporal anti-aliasing and upscaling.
-            Vector2 halton = CameraMath.ComputeHaltonJitter(frameIndex);
-            float jx = halton.X / ViewportWidth;
-            float jy = halton.Y / ViewportHeight;
+            Vector2 pixels = ProjectionJitterPixels ?? CameraMath.ComputeHaltonJitter(frameIndex);
+            float jx = pixels.X / ViewportWidth;
+            float jy = pixels.Y / ViewportHeight;
             JitterOffset = new Vector2(jx, jy);
             ProjectionMatrix.M31 += jx * 2f;
             ProjectionMatrix.M32 += jy * 2f;

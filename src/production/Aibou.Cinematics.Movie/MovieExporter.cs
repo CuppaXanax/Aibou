@@ -56,7 +56,7 @@ public sealed class MovieExporter
         string manifestPath = Path.Combine(outputDirectory, "movie.manifest.json");
         string extension = options.ImageFormat == MovieImageFormat.Png ? ".png" : ".exr";
         string planHash = ComputePlanHash(options, cuts, outputJobs);
-        string? legacyPlanHash = outputJobs.Length == 1 && IsLegacyDefaultJob(outputJobs[0]) ? ComputeLegacyV2PlanHash(options, cuts) : null;
+        string? legacyPlanHash = options.RenderScale == 1 && outputJobs.Length == 1 && IsLegacyDefaultJob(outputJobs[0]) ? ComputeLegacyV2PlanHash(options, cuts) : null;
         Directory.CreateDirectory(outputDirectory);
 
         MovieManifest manifest;
@@ -87,8 +87,10 @@ public sealed class MovieExporter
 
         string audioPath = Path.Combine(outputDirectory, "audio.wav");
         long resumedFrames = manifest.Frames.Count / outputJobs.Length;
-        float[] sample = new float[checked(options.Width * options.Height * 4)];
-        float[] accumulated = new float[sample.Length];
+        int renderWidth = options.Width * options.RenderScale;
+        int renderHeight = options.Height * options.RenderScale;
+        float[] sample = new float[checked(renderWidth * renderHeight * 4)];
+        float[] accumulated = new float[options.Width * options.Height * 4];
         var pathsByJob = new string[outputJobs.Length][];
         for (int i = 0; i < outputJobs.Length; i++)
         {
@@ -96,7 +98,7 @@ public sealed class MovieExporter
         }
 
         int combinedSampleCount = checked(options.Supersampling * options.SpatialSamples);
-        float inverseSamples = 1.0f / combinedSampleCount;
+        float inverseSamples = 1.0f / combinedSampleCount / options.RenderScale / options.RenderScale;
         long previousFrame = long.MinValue;
 
         for (long frame = warmupStart; frame < endFrame; frame++)
@@ -146,13 +148,10 @@ public sealed class MovieExporter
                         MovieExportStage stage = isWarmup ? MovieExportStage.WarmingUp : alreadyRendered ? MovieExportStage.ReplayingHistory : MovieExportStage.RenderingFrame;
                         long completed = isWarmup ? 0 : alreadyRendered ? outputIndex : resumedFrames;
                         progress?.Report(new MovieExportProgress(stage, frame, completed, options.FrameCount, subframe));
-                        await _evaluator.EvaluateAsync(context, options.Width, options.Height, sample, cancellationToken);
+                        await _evaluator.EvaluateAsync(context, renderWidth, renderHeight, sample, cancellationToken);
                         if (writeOutput)
                         {
-                            for (int i = 0; i < accumulated.Length; i++)
-                            {
-                                accumulated[i] += sample[i];
-                            }
+                            Accumulate(sample, accumulated, options);
                         }
                     }
                 }
@@ -170,9 +169,14 @@ public sealed class MovieExporter
                     continue;
                 }
 
-                for (int i = 0; i < accumulated.Length; i++)
+                for (int i = 0; i < accumulated.Length; i += 4)
                 {
-                    accumulated[i] *= inverseSamples;
+                    float alpha = accumulated[i + 3];
+                    float rgbWeight = options.RenderScale == 1 ? inverseSamples : (alpha > 0 ? 1f / alpha : 0);
+                    accumulated[i] *= rgbWeight;
+                    accumulated[i + 1] *= rgbWeight;
+                    accumulated[i + 2] *= rgbWeight;
+                    accumulated[i + 3] = alpha * inverseSamples;
                 }
 
                 Directory.CreateDirectory(jobDirectory);
@@ -254,6 +258,38 @@ public sealed class MovieExporter
         return results;
     }
 
+    private static void Accumulate(float[] sample, float[] output, MovieExportOptions options)
+    {
+        int scale = options.RenderScale;
+        if (scale == 1)
+        {
+            for (int i = 0; i < output.Length; i++)
+            {
+                output[i] += sample[i];
+            }
+
+            return;
+        }
+
+        // Filter straight RGBA in premultiplied form to keep invisible colors out of edge pixels.
+        int source = 0;
+        for (int y = 0; y < options.Height * scale; y++)
+        {
+            int target = y / scale * options.Width * 4;
+            for (int x = 0; x < options.Width; x++, target += 4)
+            {
+                for (int dx = 0; dx < scale; dx++, source += 4)
+                {
+                    float alpha = sample[source + 3];
+                    output[target] += sample[source] * alpha;
+                    output[target + 1] += sample[source + 1] * alpha;
+                    output[target + 2] += sample[source + 2] * alpha;
+                    output[target + 3] += alpha;
+                }
+            }
+        }
+    }
+
     private static (long[] Cuts, MovieOutputJob[] OutputJobs) ValidateAndNormalize(MovieExportOptions options)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(options.OutputDirectory);
@@ -282,7 +318,8 @@ public sealed class MovieExporter
             throw new ArgumentOutOfRangeException(nameof(options));
         }
 
-        _ = checked(checked(options.Width * options.Height) * 4);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.RenderScale);
+        _ = checked(options.Width * options.Height * 4 * options.RenderScale * options.RenderScale);
         _ = checked((int)options.FrameCount);
         _ = checked(options.Supersampling * options.SpatialSamples);
         long firstFrame = checked(options.StartFrame - options.WarmupFrames);
@@ -397,6 +434,12 @@ public sealed class MovieExporter
                 writer.Write(job.OutputName);
                 writer.Write(job.CameraName);
                 writer.Write(job.RenderPassName);
+            }
+
+            // Preserve the original v3 fingerprint for native-resolution exports.
+            if (options.RenderScale != 1)
+            {
+                writer.Write(options.RenderScale);
             }
 
             writer.Flush();

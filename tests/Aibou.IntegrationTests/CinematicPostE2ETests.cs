@@ -17,6 +17,41 @@ namespace Aibou.IntegrationTests;
 public sealed class CinematicPostE2ETests
 {
     [Fact]
+    public void ExplicitSpatialSamplesMoveGeometryEdgesAndRepeatWithoutTemporalJitter()
+    {
+        using var host = MaterialShaderE2ETests.CreateWarpHost(o =>
+        {
+            o.EnableFxaa = false;
+            o.EnableTaa = false;
+            o.EnableMotionBlur = false;
+        });
+        host.Start();
+        var scene = host.Services.GetRequiredService<RendererSubsystem>().Scene;
+        var content = host.Services.GetRequiredService<ContentManager>();
+        scene.Camera = MaterialShaderE2ETests.MakeCamera(new Vector3(0, 0, 3), Vector3.Zero);
+        var mesh = content.RegisterMesh(MaterialShaderE2ETests.CreateVerticalQuad(1.6f, 1.6f));
+        var material = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "SamplingEdge",
+            ShaderTemplate = ShaderLibrary.UnlitTemplateName,
+            Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = Vector4.One }
+        });
+        scene.AddInstance(mesh, material, Matrix4x4.CreateRotationZ(.35f));
+        host.RunFrames(6);
+
+        byte[] Draw(float x)
+        {
+            scene.Camera.ProjectionJitterPixels = new Vector2(x, 0);
+            host.Tick(0);
+            return MaterialShaderE2ETests.ReadBackbuffer(host, out _, out _);
+        }
+
+        byte[] first = Draw(-.25f);
+        Assert.False(first.AsSpan().SequenceEqual(Draw(.25f)));
+        Assert.True(first.AsSpan().SequenceEqual(Draw(-.25f)));
+    }
+
+    [Fact]
     public void CinematicPostPreset_MultiFrameD3D12_RendersValidOutputWithZeroSteadyStateAllocations()
     {
         using IAibouHost host = MaterialShaderE2ETests.CreateWarpHost(o =>

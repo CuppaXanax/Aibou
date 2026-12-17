@@ -41,6 +41,8 @@ Aibou.Cinematics.Movie.MovieExportOptions.ShutterFraction.get -> double
 Aibou.Cinematics.Movie.MovieExportOptions.ShutterFraction.init -> void
 Aibou.Cinematics.Movie.MovieExportOptions.ShutterOffset.get -> double
 Aibou.Cinematics.Movie.MovieExportOptions.ShutterOffset.init -> void
+Aibou.Cinematics.Movie.MovieExportOptions.RenderScale.get -> int
+Aibou.Cinematics.Movie.MovieExportOptions.RenderScale.init -> void
 Aibou.Cinematics.Movie.MovieExportOptions.SpatialSamples.get -> int
 Aibou.Cinematics.Movie.MovieExportOptions.SpatialSamples.init -> void
 Aibou.Cinematics.Movie.MovieExportOptions.Supersampling.get -> int

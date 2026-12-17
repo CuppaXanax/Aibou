@@ -14,6 +14,7 @@ Aibou.Rendering.CameraState.CameraState() -> void
 Aibou.Rendering.CameraState.FarPlane -> float
 Aibou.Rendering.CameraState.FovYRadians -> float
 Aibou.Rendering.CameraState.JitterOffset -> System.Numerics.Vector2
+Aibou.Rendering.CameraState.ProjectionJitterPixels -> System.Numerics.Vector2?
 Aibou.Rendering.CameraState.NearPlane -> float
 Aibou.Rendering.CameraState.Position -> System.Numerics.Vector3
 Aibou.Rendering.CameraState.PreviousJitterOffset -> System.Numerics.Vector2

@@ -14,6 +14,26 @@ namespace Aibou.UnitTests;
 public sealed class CinematicPostTests
 {
     [Fact]
+    public void ExplicitPixelJitterOverridesTemporalSequenceWithoutChangingCameraPose()
+    {
+        var camera = CameraState.CreateDefault(3840, 2160);
+        camera.UpdateMatrices(0, false);
+        var original = camera.ViewProjectionMatrix;
+        camera.ProjectionJitterPixels = new Vector2(.25f, -.375f);
+        camera.UpdateMatrices(1, false);
+        var first = camera.ViewProjectionMatrix;
+        Assert.NotEqual(original, first);
+        Assert.Equal(.5f / 3840, camera.ProjectionMatrix.M31, 7);
+        Assert.Equal(-.75f / 2160, camera.ProjectionMatrix.M32, 7);
+        camera.UpdateMatrices(7, true);
+        Assert.Equal(first, camera.ViewProjectionMatrix);
+        Assert.Equal(original, camera.UnjitteredViewProjectionMatrix);
+        camera.ProjectionJitterPixels = null;
+        camera.UpdateMatrices(8, false);
+        Assert.Equal(original, camera.ViewProjectionMatrix);
+    }
+
+    [Fact]
     public void HaltonJitter_IsDeterministicBoundedAndWellDistributed()
     {
         var samples = new Vector2[16];

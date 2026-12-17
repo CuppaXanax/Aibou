@@ -256,6 +256,43 @@ public sealed class MovieExporterTests
     }
 
     [Fact]
+    public async Task ScaledRenderResolvesLinearPixelsAndAlphaBeforeEncodingAndCannotResumeAtAnotherScale()
+    {
+        string output = CreateOutputDirectory();
+        try
+        {
+            var options = CreateOptions(output) with { Height = 1, FrameCount = 1, RenderScale = 2, SpatialSamples = 2 };
+            var exporter = new MovieExporter(new BlockEvaluator(), CreateMixer());
+            var result = await exporter.ExportAsync(options);
+            byte[] pixels = DecodePngPixel(File.ReadAllBytes(result.FramePaths[0]));
+            Assert.Equal(new byte[] { 0, 188, 188, 188, 255, 255, 0, 0, 128 }, pixels);
+            await Assert.ThrowsAsync<InvalidDataException>(() =>
+                exporter.ExportAsync(options with { Resume = true, RenderScale = 1 }));
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+                exporter.ExportAsync(options with { RenderScale = 0 }));
+        }
+        finally
+        {
+            Directory.Delete(output, recursive: true);
+        }
+    }
+
+    private sealed class BlockEvaluator : IMovieSampleEvaluator
+    {
+        public ValueTask EvaluateAsync(MovieSampleContext context, int width, int height, Memory<float> linearRgba, CancellationToken cancellationToken)
+        {
+            Assert.Equal((4, 2), (width, height));
+            float v = context.SpatialSampleIndex;
+            ReadOnlySpan<float> values = [
+                0, 0, 0, 1, v, v, v, 1, 1, 0, 0, 1, 0, 1, 0, 0,
+                v, v, v, 1, 1, 1, 1, 1, 0, 0, 1, 0, 1, 0, 0, 1
+            ];
+            values.CopyTo(linearRgba.Span);
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    [Fact]
     public async Task PngEncodesLinearSamplesAsTaggedSrgb()
     {
         string output = CreateOutputDirectory();

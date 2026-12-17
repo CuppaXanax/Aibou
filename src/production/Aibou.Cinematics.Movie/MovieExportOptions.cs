@@ -25,6 +25,8 @@ public sealed record MovieExportOptions
     public int Supersampling { get; init; } = 1;
     /// <summary>Independent deterministic spatial samples per temporal sample; must be positive.</summary>
     public int SpatialSamples { get; init; } = 1;
+    /// <summary>Positive integer multiplier for both evaluator dimensions. Resolves each block in linear light before encoding.</summary>
+    public int RenderScale { get; init; } = 1;
     /// <summary>Shutter duration as a fraction of a frame, in [0, 1].</summary>
     public double ShutterFraction { get; init; } = 1;
     /// <summary>Shutter opening offset from each frame start, measured in frames.</summary>

@@ -130,12 +130,60 @@ public sealed class FfmpegMediaBackend
     /// Encodes numbered PNG files as a constant-frame-rate video. When <paramref name="audioPath"/> is set,
     /// the first audio stream is muxed into the output.
     /// </summary>
+    public Task EncodePngSequenceAsync(
+        string inputPattern,
+        string outputPath,
+        FrameRate frameRate,
+        int startNumber,
+        int frameCount,
+        string videoCodec = "libx264",
+        string? audioPath = null,
+        string audioCodec = "aac",
+        string pixelFormat = "yuv420p",
+        CancellationToken cancellationToken = default) =>
+        EncodePngSequenceAsync(inputPattern, outputPath, frameRate, startNumber, frameCount,
+            null, null, null, videoCodec, audioPath, audioCodec, pixelFormat, cancellationToken);
+
+    /// <summary>Checks rate control and preset compatibility before rendering. Does not launch FFmpeg or probe installed codecs.</summary>
+    public static void ValidateVideoEncoding(int? crf = null, int? videoBitrate = null, string? preset = null, string videoCodec = "libx264")
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(videoCodec);
+        if (crf is < 0 or > 51)
+        {
+            throw new ArgumentOutOfRangeException(nameof(crf));
+        }
+
+        if (videoBitrate is <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(videoBitrate));
+        }
+
+        if (crf.HasValue && videoBitrate.HasValue)
+        {
+            throw new ArgumentException("Select either constant quality or target bitrate.");
+        }
+
+        if ((crf.HasValue || preset is not null) && videoCodec != "libx264")
+        {
+            throw new NotSupportedException("CRF and speed presets require libx264.");
+        }
+
+        if (preset is not (null or "ultrafast" or "superfast" or "veryfast" or "faster" or "fast" or "medium" or "slow" or "slower" or "veryslow" or "placebo"))
+        {
+            throw new ArgumentException("Unknown libx264 preset.", nameof(preset));
+        }
+    }
+
+    /// <summary>Encodes a PNG sequence with optional libx264 CRF (0-51) and speed preset, or a target bitrate in bits/s instead of CRF.</summary>
     public async Task EncodePngSequenceAsync(
         string inputPattern,
         string outputPath,
         FrameRate frameRate,
         int startNumber,
         int frameCount,
+        int? crf,
+        int? videoBitrate,
+        string? preset,
         string videoCodec = "libx264",
         string? audioPath = null,
         string audioCodec = "aac",
@@ -151,7 +199,7 @@ public sealed class FfmpegMediaBackend
 
         ArgumentOutOfRangeException.ThrowIfNegative(startNumber);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(frameCount);
-        ArgumentException.ThrowIfNullOrWhiteSpace(videoCodec);
+        ValidateVideoEncoding(crf, videoBitrate, preset, videoCodec);
         ArgumentException.ThrowIfNullOrWhiteSpace(audioCodec);
         ArgumentException.ThrowIfNullOrWhiteSpace(pixelFormat);
         if (audioPath is not null)
@@ -180,6 +228,21 @@ public sealed class FfmpegMediaBackend
             "-frames:v", frameCount.ToString(CultureInfo.InvariantCulture),
             "-c:v", videoCodec, "-r", rate, "-pix_fmt", pixelFormat
         ]);
+        if (crf is int quality)
+        {
+            args.AddRange(["-crf", quality.ToString(CultureInfo.InvariantCulture)]);
+        }
+
+        if (videoBitrate is int bitrate)
+        {
+            args.AddRange(["-b:v", bitrate.ToString(CultureInfo.InvariantCulture)]);
+        }
+
+        if (preset is not null)
+        {
+            args.AddRange(["-preset", preset]);
+        }
+
         await RunCheckedAsync(args, outputPath, cancellationToken).ConfigureAwait(false);
     }
 

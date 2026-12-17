@@ -168,6 +168,18 @@ public sealed class MediaFfmpegIntegrationTests
             Assert.Equal(4, sequenceMetadata.FrameCount);
             Assert.Equal(32, sequenceMetadata.Width);
             Assert.Equal(32, sequenceMetadata.Height);
+            string qualityMovie = Path.Combine(directory, "quality.mp4");
+            await backend.EncodePngSequenceAsync(pngPattern, qualityMovie, new(12), 5, 4,
+                crf: 15, videoBitrate: null, preset: "slow");
+            Assert.Equal(4, (await backend.ProbeVideoAsync(qualityMovie)).FrameCount);
+            string settings = System.Text.Encoding.Latin1.GetString(await File.ReadAllBytesAsync(qualityMovie));
+            Assert.Contains("crf=15.0", settings);
+            await backend.EncodePngSequenceAsync(pngPattern, qualityMovie, new(12), 5, 4,
+                crf: null, videoBitrate: 500000, preset: "fast");
+            settings = System.Text.Encoding.Latin1.GetString(await File.ReadAllBytesAsync(qualityMovie));
+            Assert.Contains("bitrate=500", settings);
+            await Assert.ThrowsAsync<ArgumentException>(() => backend.EncodePngSequenceAsync(
+                pngPattern, qualityMovie, new(12), 5, 4, crf: 14, videoBitrate: 500000, preset: "slow"));
             await backend.DecodeAudioToPcmAsync(sequenceMuxed, sequenceAudioPcm, 48_000, channels: 2);
 
             FfmpegVideoSource source = await backend.OpenVideoAsync(sequenceMuxed);

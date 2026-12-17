@@ -128,6 +128,20 @@ Rerunning the same job verifies frame hashes before resuming. Changed inputs
 are not silently mixed with earlier frames. Outputs are `frames\frame_*.png`,
 a WAV and manifest under `frames`, and `portrait.mp4` (H.264/AAC).
 
+For a high-quality 1080p delivery from the same edit:
+
+```powershell
+dotnet run -c Release --project $sample -- $avatar artifacts\seed-hq 1080p-hq artifacts\dusk\sequence.json
+```
+
+`1080p-hq` is shorthand for `1080p --scale 2 --spatial 2 --temporal 1
+--crf 15 --preset slow`. Each output frame combines two spatially jittered
+4K renders (eight samples per delivery pixel) without adding motion blur.
+Pass any overrides **after** the optional sequence, take and actor. For
+example, `--temporal 2` adds two shutter times, doubling the render work.
+Use `--bitrate 12000000` instead of CRF for a target of 12 Mbit/s. Sampling
+changes require a fresh output directory; encoding settings alone do not.
+
 The 24 fps evaluator samples full-shutter midpoints on the shared rational
 clock. It measures the empty unvignetted stage after tone mapping, keys that
 color in linear RGB, then combines the avatar with the moving SVG set and a

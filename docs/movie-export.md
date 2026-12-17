@@ -1,5 +1,26 @@
 # Headless movie export
 
+## Rendering above delivery resolution
+
+`Width` and `Height` are delivery pixels. `RenderScale` is a positive integer
+per axis (default 1). For 4K to 1080p, set `Width = 1920`, `Height = 1080`,
+`RenderScale = 2` and prepare the evaluator's targets at 3840x2160. The
+evaluator receives those larger dimensions. For scale > 1 the exporter sums
+each block in linear light with premultiplied alpha, then converts back to
+straight RGBA before PNG transfer encoding or HALF EXR output. It retains
+one render-size sample and one delivery-size accumulator across all samples
+and jobs. Scale changes invalidate resume; native-size manifests remain valid.
+
+`SpatialSamples` repeats the projection at the same time. Before each render
+tick, set `scene.Camera.ProjectionJitterPixels = new Vector2(context.SpatialOffsetX,
+context.SpatialOffsetY)` in render pixels. The override replaces automatic
+temporal jitter. Set it to `null` when returning a borrowed camera to normal
+playback. `Supersampling` independently controls temporal sampling across the
+shutter. The evaluator must apply the offsets; merely repeating a fixed
+projection cannot improve edge coverage.
+
+## Scheduling and files
+
 `Aibou.Cinematics.Movie` provides deterministic, headless scheduling and output independent of a window, render host, or command-line application. A caller supplies an `IMovieSampleEvaluator` for one linear straight-alpha RGBA sample, a borrowed `AudioMixer`, and stable sequence/audio fingerprints. `MovieExporter.ExportAsync` emits numbered PNG or uncompressed four-channel half-float OpenEXR frames, PCM16 stereo WAV, and `movie.manifest.json`. `ExportBatchAsync` runs independent jobs sequentially.
 
 Frames are indexed over the explicit half-open interval `[StartFrame, StartFrame + FrameCount)`. `WarmupFrames` evaluates preceding frames without writing output, so the evaluator can establish deterministic history before the first requested frame; resume replays the same warmup and completed prefix. Each frame averages the Cartesian product of temporal and independent spatial samples. Temporal samples are centered in the shutter interval `frame + ShutterOffset` through `frame + ShutterOffset + ShutterFraction`; spatial offsets are deterministic Halton offsets in pixel units and do not depend on temporal sample index. `FrameRate` defines exact frame/sample boundaries (`floor(frameIndex * sampleRate / frameRate)`); the WAV spans `floor(StartFrame * sampleRate / frameRate)` through `floor((StartFrame + FrameCount) * sampleRate / frameRate)`, not a rounded per-frame duration sum. The evaluator receives exact frame/subframe indices, rational frame rate, sample time in seconds, cut indication, and a reset-history flag. The evaluator is responsible for deterministic scene evaluation and for honoring `ResetHistory` by clearing view/history state. The flag is set only for the first temporal/spatial sample of the first evaluated frame (warmup start when configured), a cut, or a discontinuity; for a multi-output plan it is signaled once on the first output job so the evaluator can reset all view histories together. Cuts are explicit absolute frame indices. Resuming re-evaluates the completed prefix without rewriting it so evaluator history is reconstructed from the configured warmup start; stable callbacks and fingerprints are required.
