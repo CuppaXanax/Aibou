@@ -8,6 +8,37 @@ namespace Aibou.UnitTests;
 
 public sealed class DrawingSoftwareTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MiteredRectangleCoversBothHalvesOfEveryCorner(bool reverse)
+    {
+        Vector2[] points = [new(4, 4), new(12, 4), new(12, 12), new(4, 12)];
+        if (reverse)
+        {
+            Array.Reverse(points);
+        }
+
+        using SoftwareDrawingDevice device = new();
+        using var target = (SoftwareDrawingTarget)device.CreateTarget(16, 16);
+        using (var canvas = device.BeginDraw(target))
+        {
+            canvas.Clear(DrawingColor.Transparent);
+            canvas.StrokePath(DrawingPath.CreatePolygon(points), DrawingBrush.Solid(DrawingColor.White),
+                new DrawingStrokeStyle(4, DrawingLineCap.Butt, DrawingLineJoin.Miter));
+        }
+
+        for (int y = 0; y < 16; y++)
+        {
+            for (int x = 0; x < 16; x++)
+            {
+                bool outer = x is >= 2 and < 14 && y is >= 2 and < 14;
+                bool inner = x is >= 6 and < 10 && y is >= 6 and < 10;
+                Assert.Equal(outer && !inner ? 255 : 0, target.Image.Buffer.Span[(y * 16 + x) * 4 + 3]);
+            }
+        }
+    }
+
     [Fact]
     public void WrapsCustomStrideAndWritesIntoCallerMemory()
     {

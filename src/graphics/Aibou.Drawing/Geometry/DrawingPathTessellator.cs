@@ -528,22 +528,7 @@ public static class DrawingPathTessellator
             Vector2 n1 = new(-incoming.Y * half * side, incoming.X * half * side);
             Vector2 n2 = new(-outgoing.Y * half * side, outgoing.X * half * side);
             Vector2 p1 = center + n1, p2 = center + n2;
-            if (stroke.LineJoin == DrawingLineJoin.Miter)
-            {
-                float t = ((p2.X - p1.X) * outgoing.Y - (p2.Y - p1.Y) * outgoing.X) / cross;
-                Vector2 miter = p1 + incoming * t;
-                if (Vector2.Distance(center, miter) <= MathF.Max(1, stroke.MiterLimit) * half)
-                {
-                    int m = v.Count;
-                    v.Add(p1);
-                    v.Add(miter);
-                    v.Add(p2);
-                    ix.Add(m);
-                    ix.Add(m + 1);
-                    ix.Add(m + 2);
-                    return;
-                }
-            }
+            // The miter tip extends the bevel; both joins need the wedge between the segments.
             int o = v.Count;
             v.Add(center);
             v.Add(p1);
@@ -551,6 +536,18 @@ public static class DrawingPathTessellator
             ix.Add(o);
             ix.Add(o + 1);
             ix.Add(o + 2);
+            if (stroke.LineJoin == DrawingLineJoin.Miter)
+            {
+                float t = ((p2.X - p1.X) * outgoing.Y - (p2.Y - p1.Y) * outgoing.X) / cross;
+                Vector2 miter = p1 + incoming * t;
+                if (Vector2.Distance(center, miter) <= MathF.Max(1, stroke.MiterLimit) * half)
+                {
+                    ix.Add(o + 1);
+                    ix.Add(o + 3);
+                    ix.Add(o + 2);
+                    v.Add(miter);
+                }
+            }
         }
     }
 

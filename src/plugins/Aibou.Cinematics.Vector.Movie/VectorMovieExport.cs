@@ -15,7 +15,7 @@ namespace Aibou.Cinematics.Vector.Movie;
 /// <summary>Exports a vector document as shot-organized PNG frames, synchronized PCM dialogue, and an MP4.</summary>
 public static class VectorMovieExport
 {
-    private const int CacheVersion = 2;
+    private const int CacheVersion = 3;
     private const int AudioSampleRate = 48_000;
     private const string DefaultCacheIdentity = "vector-movie-default-draw-v1";
 
