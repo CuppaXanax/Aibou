@@ -9,6 +9,7 @@ using Aibou.Content.Pak;
 using Aibou.Cooker;
 using Aibou.Levels;
 using Aibou.Levels.Prefabs;
+using Aibou.Levels.Streaming;
 using Aibou.Rhi;
 using Xunit;
 
@@ -20,7 +21,26 @@ public sealed class ContentCookerTests : IDisposable
     private string Source => Path.Combine(_root, "Content");
     private string Output => Path.Combine(_root, "build");
     private string Package => Path.Combine(Output, "package");
-    private string Pak => Path.Combine(Package, "content.pak");
+    private string Pak => Path.Combine(Package, "shared.pak");
+
+    // Packaging tests cook the desktop layout without the default shader archive, which needs DXC.
+    private static AssetCookingPipeline PackagingPipeline() =>
+        new AssetCookingPipeline().Register(new LevelCooker()).Register(new CopyCooker("audio", ".wav"));
+
+    private static Dictionary<string, byte[]> PackageSnapshot(string directory) =>
+        PackageFiles(directory).ToDictionary(file => file, file => File.ReadAllBytes(Path.Combine(directory, file)));
+
+    private static AibouPakArchive OpenSingleBundle(string packageDirectory)
+    {
+        PakContentManifest manifest = PakContentManifest.Deserialize(File.ReadAllBytes(Path.Combine(packageDirectory, "manifest.json")));
+        return AibouPakArchive.OpenFile(Path.Combine(packageDirectory, Assert.Single(manifest.Packages).FileName), PakCompressionCodecs.CreateRegistry());
+    }
+
+    private static string[] PackageFiles(string directory) =>
+        Directory.GetFiles(directory, "*", SearchOption.AllDirectories)
+            .Select(file => Path.GetRelativePath(directory, file))
+            .Order(StringComparer.Ordinal)
+            .ToArray();
 
     public ContentCookerTests()
     {
@@ -48,9 +68,10 @@ public sealed class ContentCookerTests : IDisposable
 
         Assert.Equal((5, 0), await ContentCooker.BuildAsync(Source, Output, "web"));
         string firstPak = File.ReadAllText(Path.Combine(Output, "cook-manifest.json"));
-        DateTime pakTimestamp = File.GetLastWriteTimeUtc(Pak);
+        string packageManifestPath = Path.Combine(Package, "manifest.json");
+        DateTime packageTimestamp = File.GetLastWriteTimeUtc(packageManifestPath);
         Assert.Equal((0, 5), await ContentCooker.BuildAsync(Source, Output, "web"));
-        Assert.Equal(pakTimestamp, File.GetLastWriteTimeUtc(Pak));
+        Assert.Equal(packageTimestamp, File.GetLastWriteTimeUtc(packageManifestPath));
 
         using JsonDocument cookManifest = JsonDocument.Parse(firstPak);
         JsonElement assets = cookManifest.RootElement.GetProperty("assets");
@@ -70,18 +91,21 @@ public sealed class ContentCookerTests : IDisposable
         Assert.Equal((1, 4), await ContentCooker.BuildAsync(Source, Output, "web"));
         string clean = Path.Combine(_root, "clean");
         await ContentCooker.BuildAsync(Source, clean, "web");
-        foreach (string file in new[] { "content.pak", "manifest.json" })
+        string[] packageFiles = PackageFiles(Package);
+        Assert.Equal(packageFiles, PackageFiles(Path.Combine(clean, "package")));
+        foreach (string file in packageFiles)
         {
             Assert.Equal(File.ReadAllBytes(Path.Combine(clean, "package", file)), File.ReadAllBytes(Path.Combine(Package, file)));
         }
 
-        using var archive = AibouPakArchive.OpenFile(Pak, PakCompressionCodecs.CreateRegistry());
+        PakContentManifest packageManifest = PakContentManifest.Deserialize(File.ReadAllBytes(Path.Combine(Package, "manifest.json")));
+        string bundle = Assert.Single(packageManifest.Packages).FileName;
+        using var archive = AibouPakArchive.OpenFile(Path.Combine(Package, bundle), PakCompressionCodecs.CreateRegistry());
         Assert.Equal("Two", LevelLoader.Deserialize(archive.ReadBytes("Levels/start.aiboulvl")).Name);
         Assert.Equal("Hero", PrefabSerializer.Deserialize(archive.ReadBytes("hero.aibouprefab")).Name);
         Assert.Equal(Wav16PcmDecoder.CreateSilentWav(), archive.ReadBytes("tone.wav"));
         ShaderVariantArchive shaders = ShaderVariantArchive.Open("wgsl", archive.ReadBytes("Shaders/shaders.bin"));
         Assert.NotEmpty(shaders.VariantIdentities);
-        Assert.Equal(new[] { "content.pak", "manifest.json" }, Directory.GetFiles(Package).Select(Path.GetFileName).Order().ToArray());
     }
 
     [Fact]
@@ -103,10 +127,126 @@ public sealed class ContentCookerTests : IDisposable
     {
         File.WriteAllBytes(Path.Combine(Source, "tone.wav"), Wav16PcmDecoder.CreateSilentWav());
         await ContentCooker.BuildAsync(Source, Output, "web");
-        using var archive = AibouPakArchive.OpenFile(Pak);
+        PakContentManifest manifest = PakContentManifest.Deserialize(File.ReadAllBytes(Path.Combine(Package, "manifest.json")));
+        string bundlePath = Path.Combine(Package, manifest.Packages[0].FileName.Replace('/', Path.DirectorySeparatorChar));
+        using var archive = AibouPakArchive.OpenFile(bundlePath);
         Assert.True(archive.TryGetEntry("tone.wav", out PakEntry entry));
         Assert.Equal(PakCodec.None, entry.Codec);
         Assert.Equal(Wav16PcmDecoder.CreateSilentWav(), archive.ReadBytes("tone.wav"));
+        Assert.True(File.Exists(bundlePath + ".br"));
+        Assert.True(File.Exists(bundlePath + ".gz"));
+    }
+
+    [Fact]
+    public async Task PackagePruningRetainsListedWebBundlesAndDeletesStaleVariants()
+    {
+        File.WriteAllBytes(Path.Combine(Source, "tone.wav"), Wav16PcmDecoder.CreateSilentWav());
+        await ContentCooker.BuildAsync(Source, Output, "web");
+        PakContentManifest first = PakContentManifest.Deserialize(File.ReadAllBytes(Path.Combine(Package, "manifest.json")));
+        string oldBundle = Path.Combine(Package, first.Packages.Single().FileName.Replace('/', Path.DirectorySeparatorChar));
+
+        File.WriteAllBytes(Path.Combine(Source, "second.wav"), Wav16PcmDecoder.CreateSilentWav(sampleFrames: 512));
+        await ContentCooker.BuildAsync(Source, Output, "web");
+        PakContentManifest current = PakContentManifest.Deserialize(File.ReadAllBytes(Path.Combine(Package, "manifest.json")));
+        string currentBundle = Path.Combine(Package, current.Packages.Single().FileName.Replace('/', Path.DirectorySeparatorChar));
+
+        Assert.True(File.Exists(Path.Combine(Package, "manifest.json")));
+        Assert.True(File.Exists(currentBundle));
+        Assert.True(File.Exists(currentBundle + ".br"));
+        Assert.True(File.Exists(currentBundle + ".gz"));
+        Assert.False(File.Exists(oldBundle));
+        Assert.False(File.Exists(oldBundle + ".br"));
+        Assert.False(File.Exists(oldBundle + ".gz"));
+    }
+
+    [Fact]
+    public async Task DesktopPackagingPartitionsStreamedLevelsFromSharedContent()
+    {
+        Directory.CreateDirectory(Path.Combine(Source, "Levels"));
+        File.WriteAllText(
+            Path.Combine(Source, "Levels", "one.aiboulvl.json"),
+            LevelLoader.SerializeJson(new LevelDocument { Name = "One" }));
+        File.WriteAllText(
+            Path.Combine(Source, "Levels", "two.aiboulvl.json"),
+            LevelLoader.SerializeJson(new LevelDocument { Name = "Two" }));
+        File.WriteAllBytes(Path.Combine(Source, "shared.wav"), Wav16PcmDecoder.CreateSilentWav());
+        var streaming = new LevelStreamingManifest
+        {
+            Cells =
+            [
+                new LevelCellDescriptor { Coord = new LevelCellCoord(0, 0), LevelUri = "Levels/one.aiboulvl" },
+                new LevelCellDescriptor { Coord = new LevelCellCoord(1, 0), LevelUri = "Levels/two.aiboulvl" }
+            ]
+        };
+        File.WriteAllBytes(
+            Path.Combine(Source, "world" + LevelStreamingManifest.ManifestExtension),
+            LevelStreamingManifest.SerializeJsonUtf8(streaming));
+
+        await ContentCooker.BuildAsync(Source, Output, "windows", PackagingPipeline());
+
+        PakContentManifest manifest = PakContentManifest.Deserialize(File.ReadAllBytes(Path.Combine(Package, "manifest.json")));
+        Assert.Equal(3, manifest.Packages.Length);
+        Assert.Contains(manifest.Assets, asset => asset.Path == "shared.wav" && asset.PackageFile == "shared.pak");
+        Assert.Contains(manifest.Assets, asset => asset.Path == "world" + LevelStreamingManifest.ManifestExtension);
+        Assert.Equal(2, manifest.Levels.Length);
+        Assert.All(manifest.Levels, level => Assert.Equal(2, level.PackageFiles.Length));
+        using (var provider = new MultiPakContentProvider(Package, PakCompressionCodecs.CreateRegistry()))
+        {
+            Assert.True(provider.CanHandle("pak://world" + LevelStreamingManifest.ManifestExtension));
+            await provider.PrefetchLevelAsync(manifest.Levels[0].LevelUri);
+            provider.ReleaseLevel(manifest.Levels[0].LevelUri);
+        }
+
+        string sharedPak = Path.Combine(Package, "shared.pak");
+        string unchangedLevelPak = Path.Combine(Package, manifest.Levels.Single(level => level.LevelUri == "Levels/two.aiboulvl").PackageFiles.Single(file => file != "shared.pak"));
+        byte[] sharedBefore = File.ReadAllBytes(sharedPak);
+        byte[] unchangedLevelBefore = File.ReadAllBytes(unchangedLevelPak);
+        File.WriteAllText(
+            Path.Combine(Source, "Levels", "one.aiboulvl.json"),
+            LevelLoader.SerializeJson(new LevelDocument { Name = "One changed" }));
+
+        await ContentCooker.BuildAsync(Source, Output, "windows", PackagingPipeline());
+
+        Assert.Equal(sharedBefore, File.ReadAllBytes(sharedPak));
+        Assert.Equal(unchangedLevelBefore, File.ReadAllBytes(unchangedLevelPak));
+    }
+
+    [Fact]
+    public async Task StreamingManifestCookerTracksLevelDependenciesAndReportsMissingLevelLocation()
+    {
+        Directory.CreateDirectory(Path.Combine(Source, "levels"));
+        File.WriteAllText(
+            Path.Combine(Source, "levels", "start.aiboulvl.json"),
+            LevelLoader.SerializeJson(new LevelDocument { Name = "Start" }));
+        string manifestPath = Path.Combine(Source, "world" + LevelStreamingManifest.ManifestExtension);
+        File.WriteAllBytes(
+            manifestPath,
+            LevelStreamingManifest.SerializeJsonUtf8(new LevelStreamingManifest
+            {
+                Cells = [new LevelCellDescriptor { LevelUri = "levels/start.aiboulvl" }]
+            }));
+
+        await ContentCooker.BuildAsync(Source, Output, "windows", PackagingPipeline());
+        using JsonDocument cookManifest = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(Output, "cook-manifest.json")));
+        JsonElement streamingAsset = Assert.Single(
+            cookManifest.RootElement.GetProperty("assets").EnumerateArray(),
+            asset => asset.GetProperty("sourcePath").GetString() == "world" + LevelStreamingManifest.ManifestExtension);
+        JsonElement dependency = Assert.Single(streamingAsset.GetProperty("dependencies").EnumerateArray());
+        Assert.Equal("levels/start.aiboulvl", dependency.GetProperty("path").GetString());
+        Assert.Equal("levels/start.aiboulvl.json", dependency.GetProperty("resolvedPath").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(dependency.GetProperty("objectSha256").GetString()));
+
+        File.WriteAllBytes(
+            manifestPath,
+            LevelStreamingManifest.SerializeJsonUtf8(new LevelStreamingManifest
+            {
+                Cells = [new LevelCellDescriptor { LevelUri = "levels/missing.aiboulvl" }]
+            }));
+        IOException error = await Assert.ThrowsAnyAsync<IOException>(
+            () => ContentCooker.BuildAsync(Source, Output, "windows", PackagingPipeline()));
+        Assert.Contains("error AIBOU1001", error.Message);
+        Assert.Contains("world" + LevelStreamingManifest.ManifestExtension + "(", error.Message);
+        Assert.Contains("levels/missing.aiboulvl", error.Message);
     }
 
     [Fact]
@@ -219,11 +359,11 @@ public sealed class ContentCookerTests : IDisposable
     {
         File.WriteAllBytes(Path.Combine(Source, "tone.wav"), Wav16PcmDecoder.CreateSilentWav());
         await ContentCooker.BuildAsync(Source, Output, "web");
-        byte[] original = File.ReadAllBytes(Pak);
+        Dictionary<string, byte[]> original = PackageSnapshot(Package);
         File.WriteAllText(Path.Combine(Source, file), "invalid");
         IOException error = await Assert.ThrowsAnyAsync<IOException>(() => ContentCooker.BuildAsync(Source, Output, "web"));
         Assert.Contains(file, error.Message);
-        Assert.Equal(original, File.ReadAllBytes(Pak));
+        Assert.Equal(original, PackageSnapshot(Package));
     }
 
     [Fact]
@@ -381,10 +521,8 @@ public sealed class ContentCookerTests : IDisposable
 
         await ContentCooker.BuildAsync(firstSource, firstOutput, "web");
         await ContentCooker.BuildAsync(secondSource, secondOutput, "web");
-        using AibouPakArchive firstArchive = AibouPakArchive.OpenFile(
-            Path.Combine(firstOutput, "package", "content.pak"));
-        using AibouPakArchive secondArchive = AibouPakArchive.OpenFile(
-            Path.Combine(secondOutput, "package", "content.pak"));
+        using AibouPakArchive firstArchive = OpenSingleBundle(Path.Combine(firstOutput, "package"));
+        using AibouPakArchive secondArchive = OpenSingleBundle(Path.Combine(secondOutput, "package"));
 
         Assert.Equal(
             firstArchive.ReadBytes("Shaders/shaders.bin"),
@@ -403,6 +541,25 @@ public sealed class ContentCookerTests : IDisposable
 
         Assert.Contains(@"Shaders.aiboushaders(1,", error.Message);
         Assert.Contains("unknownOption", error.Message);
+    }
+
+    private sealed class CopyCooker(string assetType, string extension) : IAssetCooker
+    {
+        public string Name => nameof(CopyCooker) + "." + assetType;
+        public string AssetType => assetType;
+        public int Version => 1;
+        public bool CanCook(string sourcePath) => sourcePath.EndsWith(extension, StringComparison.OrdinalIgnoreCase);
+        public string GetCookedRelativePath(string sourceRelativePath) => sourceRelativePath;
+        public IReadOnlyList<AssetCookDependency> GetDependencies(ReadOnlySpan<byte> sourceBytes) => [];
+
+        public async ValueTask<AssetCookResult> CookAsync(
+            AssetCookContext context,
+            CancellationToken cancellationToken = default)
+        {
+            byte[] bytes = await File.ReadAllBytesAsync(context.SourcePath, cancellationToken);
+            await File.WriteAllBytesAsync(context.OutputPath, bytes, cancellationToken);
+            return new AssetCookResult(context.SourceRelativePath, context.OutputRelativePath, bytes.Length, bytes.Length, false, Name);
+        }
     }
 
     private sealed class BlobCooker(int version) : IAssetCooker

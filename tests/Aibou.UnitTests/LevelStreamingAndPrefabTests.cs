@@ -15,11 +15,13 @@ namespace Aibou.UnitTests;
 [Collection("AllocationGate")]
 public sealed partial class LevelStreamingAndPrefabTests
 {
-    private sealed class MemoryContentProvider : IContentProvider
+    private sealed class MemoryContentProvider : IContentProvider, ILevelContentSource
     {
         private readonly Dictionary<string, byte[]> _files = new(StringComparer.OrdinalIgnoreCase);
 
         public string Name => "Memory";
+        public List<string> PrefetchedLevels { get; } = [];
+        public List<string> ReleasedLevels { get; } = [];
 
         public void Add(string uri, byte[] bytes) => _files[uri] = bytes;
 
@@ -34,6 +36,15 @@ public sealed partial class LevelStreamingAndPrefabTests
 
             return Task.FromResult<Stream>(new MemoryStream(data, writable: false));
         }
+
+        public Task PrefetchLevelAsync(string levelUri, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            PrefetchedLevels.Add(levelUri);
+            return Task.CompletedTask;
+        }
+
+        public void ReleaseLevel(string levelUri) => ReleasedLevels.Add(levelUri);
     }
 
     private sealed class SlowMemoryContentProvider : IContentProvider
@@ -480,6 +491,7 @@ public sealed partial class LevelStreamingAndPrefabTests
 
         Assert.Equal(LevelCellState.Loaded, streamer.GetCellState(new LevelCellCoord(0, 0)));
         Assert.Equal(LevelCellState.Unloaded, streamer.GetCellState(new LevelCellCoord(1, 0)));
+        Assert.Equal(["cells/0_0.aiboulvl"], provider.PrefetchedLevels);
         Assert.Equal(1, streamer.LoadedCellCount);
         Assert.Equal(0, streamer.LoadingCellCount);
         Assert.Single(persistence.LoadedCells);
@@ -494,6 +506,7 @@ public sealed partial class LevelStreamingAndPrefabTests
 
         Assert.Equal(LevelCellState.Loaded, streamer.GetCellState(new LevelCellCoord(0, 0)));
         Assert.Equal(LevelCellState.Loaded, streamer.GetCellState(new LevelCellCoord(1, 0)));
+        Assert.Equal(["cells/0_0.aiboulvl", "cells/1_0.aiboulvl"], provider.PrefetchedLevels);
         Assert.Equal(2, streamer.LoadedCellCount);
         Assert.True(streamer.TryGetLoadedInstance(new LevelCellCoord(1, 0), out LevelInstance? cell10));
         EntityId treeId = cell10.GetEntity("east_tree");
@@ -505,6 +518,7 @@ public sealed partial class LevelStreamingAndPrefabTests
 
         Assert.Equal(LevelCellState.Unloaded, streamer.GetCellState(new LevelCellCoord(0, 0)));
         Assert.Equal(LevelCellState.Loaded, streamer.GetCellState(new LevelCellCoord(1, 0)));
+        Assert.Equal(["cells/0_0.aiboulvl"], provider.ReleasedLevels);
         Assert.Equal(1, streamer.LoadedCellCount);
         Assert.True(world.IsAlive(rockId));
         world.BeginFrame(1f / 60f);

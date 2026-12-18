@@ -181,10 +181,8 @@ internal static class BrowserSmokeCommand
             }
             else
             {
-                if (string.Equals(
-                        fullPath,
-                        Path.Combine(root, "Content", "content.pak"),
-                        StringComparison.OrdinalIgnoreCase))
+                if (relativePath.StartsWith("Content/bundles/", StringComparison.OrdinalIgnoreCase) &&
+                    relativePath.EndsWith(".pak", StringComparison.OrdinalIgnoreCase))
                 {
                     packageRequested();
                 }

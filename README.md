@@ -98,8 +98,9 @@ under `Aibou-Content`.
 [--configuration <Debug|Release>]` drives the same registered `IAssetCooker`
 pipeline for every asset kind. Content hashes, cooker version, target, settings and
 dependency hashes determine reuse; cooked bytes are stored in the `objects\`
-content-addressed store and described by `cook-manifest.json`. Runtime hosts consume
-`package\content.pak` and `package\manifest.json`.
+content-addressed store and described by `cook-manifest.json`. Runtime hosts consume the target-specific pak layout and
+`package\manifest.json`: desktop uses shared/per-level paks; web uses
+hash-named level/shared bundles.
 
 Pak entries default to 16-byte alignment, recorded as a log2 byte in the table;
 cookers can request larger power-of-two alignment (for example, 4 KiB for future
@@ -109,11 +110,15 @@ raw 32-byte SHA-256; `AibouPakArchive.OpenReadStream` decodes incrementally and
 verifies the hash at EOF. Passing `verifyHash: false` is reserved for a trusted
 package path validated out of band.
 
-`Aibou.Content` implements codec `None`; `Aibou.Content.Compression` provides
-Zstandard/LZ4. The cooker and Jam Windows host register that assembly, while web
-does not reference it. Web packages use `None` and should be served with HTTP
-`Content-Encoding` because the configured feed lacks browser-wasm codec packages.
-Browser-side per-entry decompression remains unverified and unavailable.
+Desktop packages split cooked assets into a shared pak and stable per-level
+paks using level membership from the cooked `LevelStreamingManifest` dependency
+graph; web packages use hash-named, codec-`None` bundles plus a revalidated
+manifest and Cache Storage. `LevelStreamer` prefetches bundles before loading
+a cell and releases their in-memory archives when it unloads.
+Web bundles are served with precompressed `.br`/`.gz` HTTP `Content-Encoding`,
+not browser-side per-entry decompression. See [the jam workflow](docs/jam.md)
+and [ADR-0004](docs/adr/ADR-0004-content-and-animation-decoupling.md) for the
+layout and browser compatibility findings.
 
 ### Ownership and lifetime annotations
 

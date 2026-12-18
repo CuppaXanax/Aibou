@@ -39,7 +39,7 @@ Drive installed Edge/Chrome through its local Chrome DevTools Protocol and
 source-generated JSON, avoiding a separate browser driver package. Shader
 variants are cooked from a source-generated JSON configuration and discovered
 material content as part of the content cook. The AHS1 archive is an ordinary
-cooked object at `Shaders/shaders.bin` in the content pak. Windows publish runs
+cooked object at `Shaders/shaders.bin` in the shared content package. Windows publish runs
 one strict software smoke pass; web publish runs one strict CDP smoke pass.
 Neither path captures shaders or stages DXC in the payload. Deployment uses
 butler or SteamCMD and stores no credentials.

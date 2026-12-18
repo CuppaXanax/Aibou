@@ -1,7 +1,63 @@
 // Aibou Web Platform cursor capture and Pointer Lock module.
 // CursorMode values: 0 = Normal, 1 = Hidden, 2 = Captured.
 const armedCanvases = new Map();
+const contentCacheName = "aibou-content-v1";
 let cachedInterop = null;
+export async function fetchCachedBundle(url, expectedSha256, requestId) {
+    try {
+        const interop = await resolveInterop();
+        if (!interop)
+            throw new Error("Aibou Web Platform exports are unavailable.");
+        const cache = await caches.open(contentCacheName);
+        const request = new Request(url);
+        let response = await cache.match(request);
+        const hadCachedResponse = response !== undefined;
+        let responseToCache;
+        let bytes = response ? new Uint8Array(await response.arrayBuffer()) : null;
+        if (bytes && !(await matchesHash(bytes, expectedSha256))) {
+            await cache.delete(request);
+            response = undefined;
+            bytes = null;
+        }
+        const networkAttempts = response ? 0 : hadCachedResponse ? 1 : 2;
+        for (let attempt = 0; attempt < networkAttempts; attempt++) {
+            response = await fetch(url);
+            if (!response.ok)
+                throw new Error(`${url}: HTTP ${response.status}`);
+            responseToCache = response.clone();
+            bytes = new Uint8Array(await response.arrayBuffer());
+            if (await matchesHash(bytes, expectedSha256))
+                break;
+            await cache.delete(request);
+            if (attempt + 1 === networkAttempts)
+                throw new Error(`${url}: SHA-256 mismatch after retry.`);
+        }
+        if (!bytes || !(await matchesHash(bytes, expectedSha256)))
+            throw new Error(`${url}: SHA-256 mismatch.`);
+        if (responseToCache)
+            await cache.put(request, responseToCache);
+        interop.OnBundleFetched(requestId, bytes);
+    }
+    catch (error) {
+        const interop = await resolveInterop();
+        if (!interop)
+            throw error;
+        interop.OnBundleFetchFailed(requestId, error instanceof Error ? error.message : String(error));
+    }
+}
+export async function pruneContentCache(referencedUrls) {
+    const cache = await caches.open(contentCacheName);
+    const referenced = new Set(referencedUrls.map(url => new URL(url, document.baseURI).href));
+    for (const request of await cache.keys()) {
+        if (!referenced.has(request.url))
+            await cache.delete(request);
+    }
+}
+async function matchesHash(bytes, expectedSha256) {
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+    const actual = Array.from(digest, value => value.toString(16).padStart(2, '0')).join('');
+    return actual.toLowerCase() === expectedSha256.toLowerCase();
+}
 async function resolveInterop() {
     if (cachedInterop)
         return cachedInterop;

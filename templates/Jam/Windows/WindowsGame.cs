@@ -35,13 +35,13 @@ public static class WindowsGame
         prefix = "pak://";
 #endif
         builder.AddContentSystem(o => o.ContentRoot = contentRoot);
-        string pak = Path.Combine(AppContext.BaseDirectory, "Content", "content.pak");
-        PakCodecRegistry? pakCodecs = null;
-        if (File.Exists(pak))
+        string packageDirectory = Path.Combine(AppContext.BaseDirectory, "Content");
+        using MultiPakContentProvider? packages = File.Exists(Path.Combine(packageDirectory, "manifest.json"))
+            ? new MultiPakContentProvider(packageDirectory, PakCompressionCodecs.CreateRegistry())
+            : null;
+        if (packages is not null)
         {
-            PakCodecRegistry codecs = PakCompressionCodecs.CreateRegistry();
-            pakCodecs = codecs;
-            builder.AddContentProvider(_ => new PakContentProvider(AibouPakArchive.OpenFile(pak, codecs)));
+            builder.AddContentProvider(_ => packages);
         }
 
         if (args.Contains("--headless"))
@@ -58,11 +58,11 @@ public static class WindowsGame
         bool smoke = args.Contains("--smoke");
         ShaderVariantArchive? shaders = null;
 #if AIBOU_PACKAGED
-        if (pakCodecs is null)
+        if (packages is null)
         {
-            throw new InvalidDataException("Packaged game is missing Content\\content.pak.");
+            throw new InvalidDataException("Packaged game is missing Content\\manifest.json.");
         }
-        shaders = ShaderVariantArchive.Open("dxil", ReadPakAsset(pak, pakCodecs, "Shaders/shaders.bin"));
+        shaders = ShaderVariantArchive.Open("dxil", ReadAsset(packages, "pak://Shaders/shaders.bin"));
 #endif
         if (!smoke)
         {
@@ -171,10 +171,9 @@ public static class WindowsGame
     }
 
 #if AIBOU_PACKAGED
-    private static byte[] ReadPakAsset(string pakPath, PakCodecRegistry codecs, string path)
+    private static byte[] ReadAsset(IContentProvider provider, string uri)
     {
-        using AibouPakArchive archive = AibouPakArchive.OpenFile(pakPath, codecs);
-        using Stream source = archive.OpenReadStream(path);
+        using Stream source = provider.OpenReadAsync(uri).GetAwaiter().GetResult();
         using var buffer = new MemoryStream();
         source.CopyTo(buffer);
         return buffer.ToArray();

@@ -153,4 +153,127 @@ public sealed class PakArchiveTests
         Assert.Contains("Zstandard", error.Message);
         Assert.Contains("Aibou.Content.Compression", error.Message);
     }
+
+    [Fact]
+    public async Task WebBundleContentProvider_LazilyFetchesAndVerifiesHashNamedPak()
+    {
+        using var output = new MemoryStream();
+        AibouPakArchive.Create(output, [("levels/start.aiboulvl", new byte[] { 1, 2, 3 })], PakCodec.None);
+        byte[] bundle = output.ToArray();
+        string hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bundle));
+        string fileName = $"bundles/{hash}.pak";
+        byte[] manifest = PakContentManifest.Serialize(new PakContentManifest(
+            1,
+            "web",
+            [new PakContentPackage(fileName, hash)],
+            [new PakContentAsset("levels/start.aiboulvl", fileName)],
+            [new PakContentLevel("levels/start.aiboulvl", [fileName])]));
+        int fetchCount = 0;
+        using var provider = new WebBundleContentProvider(
+            manifest,
+            "./Content/",
+            (url, _, _) =>
+            {
+                Assert.Equal("./Content/" + fileName, url);
+                fetchCount++;
+                return Task.FromResult(bundle);
+            });
+
+        Assert.True(provider.CanHandle("pak://levels/start.aiboulvl"));
+        Assert.True(provider.CanHandle("Content/levels/start.aiboulvl"));
+        using Stream content = await provider.OpenReadAsync("pak://levels/start.aiboulvl");
+        using var actual = new MemoryStream();
+        await content.CopyToAsync(actual);
+
+        Assert.Equal(new byte[] { 1, 2, 3 }, actual.ToArray());
+        Assert.Equal(1, fetchCount);
+    }
+
+    [Fact]
+    public async Task WebBundleContentProvider_RefCountsAndReleasesLevelBundles()
+    {
+        using var output = new MemoryStream();
+        AibouPakArchive.Create(
+            output,
+            [("levels/one.aiboulvl", [1]), ("levels/two.aiboulvl", [2])],
+            PakCodec.None);
+        byte[] bundle = output.ToArray();
+        string hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bundle));
+        string fileName = $"bundles/{hash}.pak";
+        byte[] manifest = PakContentManifest.Serialize(new PakContentManifest(
+            1,
+            "web",
+            [new PakContentPackage(fileName, hash)],
+            [
+                new PakContentAsset("levels/one.aiboulvl", fileName),
+                new PakContentAsset("levels/two.aiboulvl", fileName)
+            ],
+            [
+                new PakContentLevel("levels/one.aiboulvl", [fileName]),
+                new PakContentLevel("levels/two.aiboulvl", [fileName])
+            ]));
+        int fetchCount = 0;
+        using var provider = new WebBundleContentProvider(
+            manifest,
+            "./Content/",
+            (_, _, _) =>
+            {
+                fetchCount++;
+                return Task.FromResult(bundle);
+            });
+
+        await provider.PrefetchLevelAsync("Content/levels/one.aiboulvl");
+        await provider.PrefetchLevelAsync("pak://levels/two.aiboulvl");
+        provider.ReleaseLevel("levels/one.aiboulvl");
+        using (await provider.OpenReadAsync("pak://levels/two.aiboulvl"))
+        {
+        }
+
+        Assert.Equal(1, fetchCount);
+        provider.ReleaseLevel("levels/two.aiboulvl");
+        using (await provider.OpenReadAsync("pak://levels/one.aiboulvl"))
+        {
+        }
+
+        Assert.Equal(2, fetchCount);
+    }
+
+    [Fact]
+    public async Task WebBundleContentProvider_RejectsBundleThatDoesNotMatchManifestHash()
+    {
+        byte[] manifest = PakContentManifest.Serialize(new PakContentManifest(
+            1,
+            "web",
+            [new PakContentPackage("bundles/mismatch.pak", new string('0', 64))],
+            [new PakContentAsset("data.bin", "bundles/mismatch.pak")],
+            []));
+        using var provider = new WebBundleContentProvider(
+            manifest,
+            "./Content/",
+            static (_, _, _) => Task.FromResult(new byte[] { 0 }));
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => provider.OpenReadAsync("pak://data.bin"));
+    }
+
+    [Fact]
+    public void MultiPakContentProvider_RejectsWebPackageManifest()
+    {
+        string packageDirectory = Path.Combine(Environment.CurrentDirectory, $"web-package-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(packageDirectory);
+        try
+        {
+            byte[] manifest = PakContentManifest.Serialize(new PakContentManifest(1, "web", [], [], []));
+            File.WriteAllBytes(Path.Combine(packageDirectory, "manifest.json"), manifest);
+            Assert.Throws<InvalidDataException>(() => Open(packageDirectory));
+        }
+        finally
+        {
+            Directory.Delete(packageDirectory, recursive: true);
+        }
+
+        static void Open(string directory)
+        {
+            using var provider = new MultiPakContentProvider(directory);
+        }
+    }
 }

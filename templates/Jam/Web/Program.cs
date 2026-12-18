@@ -2,7 +2,6 @@ using System.Runtime.InteropServices.JavaScript;
 using System.Runtime.Versioning;
 using Aibou.Audio.Web;
 using Aibou.Content;
-using Aibou.Content.Pak;
 using Aibou.Core.Hosting;
 #if DEBUG && !AIBOU_PACKAGED
 using Aibou.Development;
@@ -11,6 +10,7 @@ using Aibou.Rendering;
 using Aibou.Rendering.Passes;
 using Aibou.Rhi;
 using Aibou.Rhi.WebGpu;
+using Aibou.Platform.Web;
 
 namespace Jam;
 
@@ -22,6 +22,7 @@ public static partial class Program
     private static GameLoop loop = null!;
     private static readonly Game game = new();
     private static ShaderVariantArchive? shaders;
+    private static WebBundleContentProvider? packages;
 
     public static void Main() { }
 
@@ -36,15 +37,32 @@ public static partial class Program
     }
 
     [JSExport]
-    public static void Initialize(int width, int height, byte[]? pak)
+    public static async Task PrepareContent(byte[]? manifest)
     {
-#if AIBOU_PACKAGED
-        if (pak is null)
+        if (manifest is null)
         {
-            throw new InvalidDataException("Packaged game is missing Content/content.pak.");
-        }
-        shaders = ShaderVariantArchive.Open("wgsl", ReadPakAsset(pak, "Shaders/shaders.bin"));
+#if AIBOU_PACKAGED
+            throw new InvalidDataException("Packaged game is missing Content/manifest.json.");
+#else
+            return;
 #endif
+        }
+
+        packages = new WebBundleContentProvider(
+            manifest,
+            "./Content/",
+            static (url, expectedSha256, _) => WebPlatformInterop.FetchCachedBundleAsync(url, expectedSha256));
+#if AIBOU_PACKAGED
+        await using Stream source = await packages.OpenReadAsync("pak://Shaders/shaders.bin").ConfigureAwait(false);
+        using var buffer = new MemoryStream();
+        await source.CopyToAsync(buffer).ConfigureAwait(false);
+        shaders = ShaderVariantArchive.Open("wgsl", buffer.ToArray());
+#endif
+    }
+
+    [JSExport]
+    public static void Initialize(int width, int height)
+    {
 
         var builder = AibouHostBuilder.Create()
 #if DEBUG && !AIBOU_PACKAGED
@@ -70,10 +88,10 @@ public static partial class Program
             .AddUiOverlay()
             .UseFrameMiddleware(sp => new GameLoop(game, sp));
 
-        if (pak is not null)
+        if (packages is not null)
         {
-            builder.AddContentProvider(_ =>
-                new PakContentProvider(AibouPakArchive.Open(new MemoryStream(pak, writable: false))));
+            WebBundleContentProvider provider = packages;
+            builder.AddContentProvider(_ => provider);
         }
 
         host = builder.Build();
@@ -111,12 +129,4 @@ public static partial class Program
         host.Tick(delta);
     }
 
-    private static byte[] ReadPakAsset(byte[] pak, string path)
-    {
-        using AibouPakArchive archive = AibouPakArchive.Open(new MemoryStream(pak, writable: false));
-        using Stream source = archive.OpenReadStream(path);
-        using var buffer = new MemoryStream();
-        source.CopyTo(buffer);
-        return buffer.ToArray();
-    }
 }
