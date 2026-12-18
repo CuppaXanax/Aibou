@@ -2,6 +2,7 @@
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <PackageId>Aibou.Sdk</PackageId>
+    <IsPackable>true</IsPackable>
     <Description>MSBuild SDK and content-cooking targets for Aibou games.</Description>
     <PackageTags>aibou;game-engine;project-sdk</PackageTags>
     <IncludeBuildOutput>false</IncludeBuildOutput>
@@ -25,11 +26,11 @@
                       GeneratePathProperty="true" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\tools\Aibou.Cooker\Aibou.Cooker.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\Aibou.Cooker\Aibou.Cooker.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <Target Name="AibouStageCookerForPack">
     <PropertyGroup>
-      <_AibouCookerProject>$(MSBuildProjectDirectory)\..\..\tools\Aibou.Cooker\Aibou.Cooker.csproj</_AibouCookerProject>
+      <_AibouCookerProject>$(MSBuildProjectDirectory)\..\Aibou.Cooker\Aibou.Cooker.csproj</_AibouCookerProject>
       <_AibouCookerPublishDir>$(MSBuildProjectDirectory)\obj\$(Configuration)\net11.0\cooker-publish\</_AibouCookerPublishDir>
     </PropertyGroup>
     <MSBuild Projects="$(_AibouCookerProject)"

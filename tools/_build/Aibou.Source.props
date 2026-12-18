@@ -4,7 +4,7 @@
     <AibouCookerGlobalPropertiesToRemove Condition="'$(AibouCookerGlobalPropertiesToRemove)' == ''">RuntimeIdentifier;RuntimeIdentifiers;SelfContained;PublishAot;PublishTrimmed;PublishReadyToRun;PublishSingleFile;PublishSelfContained;UseAppHost;RunAOTCompilation;AibouRunAotCompilation;AibouSelfContained;AibouPublishAot;AibouPackagedProject;AibouPlatform;AibouCookTarget;AibouCookOutput;AibouContentRoot;AibouContentOutputPath;AibouCookerPath;AibouSourceMode;PublishDir;_IsPublishing;OutputPath;BaseOutputPath;IntermediateOutputPath;BaseIntermediateOutputPath;MSBuildProjectExtensionsPath;WasmEnableThreads;WasmEnableSIMD</AibouCookerGlobalPropertiesToRemove>
   </PropertyGroup>
 
-  <Import Project="..\src\Aibou.Sdk\Sdk\Sdk.props" />
+  <Import Project="..\Aibou.Sdk\Sdk\Sdk.props" />
 
   <PropertyGroup>
     <AibouDxcToolsDirectory>$(PkgMicrosoft_Direct3D_DXC)\build\native\bin\</AibouDxcToolsDirectory>
@@ -16,7 +16,7 @@
                       Version="1.10.2611.19"
                       GeneratePathProperty="true"
                       PrivateAssets="all" />
-    <ProjectReference Include="$(MSBuildThisFileDirectory)..\tools\Aibou.Cooker\Aibou.Cooker.csproj"
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\Aibou.Cooker\Aibou.Cooker.csproj"
                       ReferenceOutputAssembly="false"
                       SetConfiguration="Configuration=$(Configuration)"
                       SetTargetFramework="TargetFramework=net11.0"

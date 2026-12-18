@@ -1,10 +1,10 @@
 <Project>
-  <Import Project="..\src\Aibou.Sdk\Sdk\Sdk.targets" />
+  <Import Project="..\Aibou.Sdk\Sdk\Sdk.targets" />
 
   <Target Name="AibouResolveSourceCookerPath"
           BeforeTargets="AibouWriteCookInputManifest"
           Condition="'$(AibouSourceMode)' == 'true' and '$(AibouCookerPath)' == ''">
-    <MSBuild Projects="$(MSBuildThisFileDirectory)..\tools\Aibou.Cooker\Aibou.Cooker.csproj"
+    <MSBuild Projects="$(MSBuildThisFileDirectory)..\Aibou.Cooker\Aibou.Cooker.csproj"
              Targets="GetTargetPath"
              Properties="Configuration=$(Configuration);TargetFramework=net11.0;SelfContained=false;PublishAot=false;PublishTrimmed=false;UseAppHost=false"
              RemoveProperties="$(AibouCookerGlobalPropertiesToRemove)"

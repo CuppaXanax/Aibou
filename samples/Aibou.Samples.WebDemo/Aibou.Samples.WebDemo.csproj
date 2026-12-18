@@ -11,7 +11,7 @@
     <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
   </PropertyGroup>
 
-  <Import Project="..\..\eng\Aibou.Source.props" />
+  <Import Project="..\..\tools\_build\Aibou.Source.props" />
   <ItemGroup>
     <ProjectReference Include="..\Aibou.Samples.Shared\Aibou.Samples.Shared.csproj" />
     <ProjectReference Include="..\..\src\core\Aibou.Core\Aibou.Core.csproj" />
@@ -68,5 +68,5 @@
     <Content Include="..\..\src\audio\Aibou.Audio.Web\wwwroot\aibou-audio.js" Link="wwwroot\aibou-audio.js" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\assets\Seed-san.vrm" Link="wwwroot\assets\Seed-san.vrm" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\assets\Seed-san.vrm')" />
   </ItemGroup>
-  <Import Project="..\..\eng\Aibou.Source.targets" />
+  <Import Project="..\..\tools\_build\Aibou.Source.targets" />
 </Project>

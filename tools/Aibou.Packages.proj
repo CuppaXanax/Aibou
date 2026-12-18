@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageProject Include="$(MSBuildThisFileDirectory)..\src\**\*.csproj" />
+    <PackageProject Include="$(MSBuildThisFileDirectory)Aibou.Sdk\Aibou.Sdk.csproj" />
     <PackageProject Include="$(MSBuildThisFileDirectory)Aibou.Tool\Aibou.Tool.csproj" />
     <PackageProject Include="$(MSBuildThisFileDirectory)..\templates\Aibou.Templates.csproj" />
   </ItemGroup>
