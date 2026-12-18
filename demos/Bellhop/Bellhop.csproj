@@ -6,6 +6,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\dev\Aibou.Development\Aibou.Development.csproj" Condition="'$(Configuration)' == 'Debug'" />
     <ProjectReference Include="..\..\src\animation\Aibou.Animation\Aibou.Animation.csproj" />
+    <ProjectReference Include="..\..\src\audio\Aibou.Audio.Linux\Aibou.Audio.Linux.csproj" />
     <ProjectReference Include="..\..\src\audio\Aibou.Audio.Windows\Aibou.Audio.Windows.csproj" />
     <ProjectReference Include="..\..\src\core\Aibou.Content\Aibou.Content.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Drawing.Software\Aibou.Drawing.Software.csproj" />
@@ -13,6 +14,7 @@
     <ProjectReference Include="..\..\src\graphics\Aibou.Rhi.D3D12\Aibou.Rhi.D3D12.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Rhi.Vulkan\Aibou.Rhi.Vulkan.csproj" />
     <ProjectReference Include="..\..\src\platforms\Aibou.Input\Aibou.Input.csproj" />
+    <ProjectReference Include="..\..\src\platforms\Aibou.Platform.Linux\Aibou.Platform.Linux.csproj" />
     <ProjectReference Include="..\..\src\platforms\Aibou.Platform.Windows\Aibou.Platform.Windows.csproj" />
   </ItemGroup>
 </Project>

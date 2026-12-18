@@ -54,6 +54,7 @@ Aibou.Rhi.Vulkan.VulkanCommandList.SetVertexBuffer(uint slot, Aibou.Rhi.RhiBuffe
 Aibou.Rhi.Vulkan.VulkanCommandList.SetViewport(in Aibou.Rhi.RhiViewport viewport) -> void
 Aibou.Rhi.Vulkan.VulkanHostExtensions
 static Aibou.Rhi.Vulkan.VulkanHostExtensions.UseVulkanRhi(this Aibou.Core.Hosting.AibouHostBuilder! builder, System.Action<Aibou.Rhi.Vulkan.VulkanRhiOptions!>? configure = null) -> Aibou.Core.Hosting.AibouHostBuilder!
+static Aibou.Rhi.Vulkan.VulkanHostExtensions.UseVulkanRhi(this Aibou.Core.Hosting.AibouHostBuilder! builder, System.Action<Aibou.Rhi.Vulkan.VulkanRhiOptions!, Aibou.Core.Hosting.IAibouServiceProvider!>? configure) -> Aibou.Core.Hosting.AibouHostBuilder!
 Aibou.Rhi.Vulkan.VulkanRhiDevice
 Aibou.Rhi.Vulkan.VulkanRhiDevice.AcquireCommandList(Aibou.Rhi.RhiQueueType queueType = Aibou.Rhi.RhiQueueType.Graphics) -> Aibou.Rhi.IRhiCommandList!
 Aibou.Rhi.Vulkan.VulkanRhiDevice.BackBufferFormat.get -> Aibou.Rhi.RhiFormat
@@ -117,6 +118,8 @@ Aibou.Rhi.Vulkan.VulkanRhiOptions.RequireValidation.get -> bool
 Aibou.Rhi.Vulkan.VulkanRhiOptions.RequireValidation.set -> void
 Aibou.Rhi.Vulkan.VulkanRhiOptions.RootConstantRingBytes.get -> int
 Aibou.Rhi.Vulkan.VulkanRhiOptions.RootConstantRingBytes.set -> void
+Aibou.Rhi.Vulkan.VulkanRhiOptions.ShaderCompiler.get -> Aibou.Rhi.IShaderCompiler?
+Aibou.Rhi.Vulkan.VulkanRhiOptions.ShaderCompiler.set -> void
 Aibou.Rhi.Vulkan.VulkanRhiOptions.SurfaceFactory.get -> System.Func<nint, nint>?
 Aibou.Rhi.Vulkan.VulkanRhiOptions.SurfaceFactory.set -> void
 Aibou.Rhi.Vulkan.VulkanRhiOptions.VulkanRhiOptions() -> void

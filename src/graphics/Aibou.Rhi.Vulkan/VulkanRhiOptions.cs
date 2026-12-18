@@ -24,6 +24,9 @@ public sealed class VulkanRhiOptions
     /// <summary>Gets or sets the adapter preference.</summary>
     public RhiAdapterPreference AdapterPreference { get; set; } = RhiAdapterPreference.Default;
 
+    /// <summary>Gets or sets the optional shader compiler override (e.g., a precompiled <see cref="ShaderVariantArchive"/>).</summary>
+    public IShaderCompiler? ShaderCompiler { get; set; }
+
     /// <summary>Gets or sets the root-constant dynamic uniform buffer ring capacity in bytes.</summary>
     public int RootConstantRingBytes { get; set; } = 1024 * 1024;
 }

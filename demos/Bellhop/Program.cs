@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Numerics;
 using Aibou.Audio;
+using Aibou.Audio.Linux;
 using Aibou.Audio.Windows;
 using Aibou.Content;
 using Aibou.Core.Hosting;
@@ -10,6 +11,7 @@ using Aibou.Development;
 using Aibou.Drawing.Software;
 using Aibou.Input;
 using Aibou.Platform;
+using Aibou.Platform.Linux;
 using Aibou.Platform.Windows;
 using Aibou.Rendering;
 using Aibou.Rendering.Passes;
@@ -18,8 +20,6 @@ using Aibou.Rhi.D3D12;
 using Aibou.Rhi.Vulkan;
 using Aibou.Surfaces;
 using static Aibou.Input.InputBinding;
-
-[assembly: System.Runtime.Versioning.SupportedOSPlatform("windows10.0")]
 
 namespace Bellhop;
 
@@ -42,18 +42,34 @@ static class Program
             Rehearsal.Verify();
             return;
         }
-        if (!OperatingSystem.IsWindowsVersionAtLeast(10))
+
+        bool isLinux = OperatingSystem.IsLinux();
+        bool isWindows = OperatingSystem.IsWindowsVersionAtLeast(10);
+        if (!isLinux && !isWindows)
         {
-            throw new PlatformNotSupportedException("Bellhop needs Windows 10 or later.");
+            throw new PlatformNotSupportedException("Bellhop needs Windows 10+ or Linux.");
         }
 
         bool smoke = args.Contains("--smoke");
-        bool useVulkan = args.Contains("--vulkan");
+        bool useVulkan = isLinux || args.Contains("--vulkan");
+        string spirvArchivePath = Path.Combine(AppContext.BaseDirectory, "shaders-spirv.bin");
+        bool captureSpirv = useVulkan && smoke && args.Contains("--capture-spirv");
         ShaderVariantArchive? shaders = null;
+        if (useVulkan)
+        {
+            if (captureSpirv)
+            {
+                shaders = ShaderVariantArchive.Capture("spirv", new SpirvDxcShaderCompiler());
+            }
+            else if (File.Exists(spirvArchivePath))
+            {
+                shaders = ShaderVariantArchive.Open("spirv", File.ReadAllBytes(spirvArchivePath));
+            }
+        }
 #if AIBOU_PACKAGED
         string archivePath = Path.Combine(AppContext.BaseDirectory, "shaders.bin");
         bool capture = !useVulkan && smoke && args.Contains("--capture-shaders");
-        if (!useVulkan)
+        if (!useVulkan && isWindows)
         {
             shaders = capture
                 ? ShaderVariantArchive.Capture("dxil", new DxcShaderCompiler())
@@ -68,31 +84,54 @@ static class Program
 #endif
         if (windowed)
         {
-            builder.UseWindowsPlatform(o =>
+            if (isLinux)
             {
-                o.Title = "BELLHOP!  •  The Last Wake-Up Call     |     Hotel Hush";
-                o.Width = width;
-                o.Height = height;
-                o.Resizable = false;
-            });
+                builder.UseLinuxPlatform(o =>
+                {
+                    o.Title = "BELLHOP!  •  The Last Wake-Up Call     |     Hotel Hush";
+                    o.Width = width;
+                    o.Height = height;
+                    o.Resizable = true;
+                });
+            }
+            else if (isWindows)
+            {
+                builder.UseWindowsPlatform(o =>
+                {
+                    o.Title = "BELLHOP!  •  The Last Wake-Up Call     |     Hotel Hush";
+                    o.Width = width;
+                    o.Height = height;
+                    o.Resizable = false;
+                });
+            }
         }
 
         if (useVulkan)
         {
-            builder.UseVulkanRhi(o =>
+            builder.UseVulkanRhi((o, sp) =>
             {
+                o.ShaderCompiler = shaders;
                 o.InitialWidth = width;
                 o.InitialHeight = height;
+                if (isLinux && sp.GetService<IWindow>() is LinuxWindow linuxWindow)
+                {
+                    o.AdditionalInstanceExtensions = linuxWindow.GetRequiredVulkanInstanceExtensions();
+                    o.SurfaceFactory = linuxWindow.CreateVulkanSurface;
+                }
                 if (args.Contains("--software"))
                 {
                     o.AdapterPreference = RhiAdapterPreference.Software;
                 }
             });
         }
-        else
+        else if (OperatingSystem.IsWindowsVersionAtLeast(10))
         {
             builder.UseD3D12Rhi(o =>
             {
+                if (!OperatingSystem.IsWindowsVersionAtLeast(10))
+                {
+                    return;
+                }
                 o.ShaderCompiler = shaders;
                 o.InitialWidth = width;
                 o.InitialHeight = height;
@@ -103,8 +142,16 @@ static class Program
             });
         }
 
+        if (isLinux)
+        {
+            builder.UseLinuxAudio(48);
+        }
+        else if (isWindows)
+        {
+            builder.UseWindowsAudio(48);
+        }
+
         using var host = builder
-            .UseWindowsAudio(48)
             .UseSoftwareDrawing()
             .AddContentSystem(o => o.ContentRoot = AppContext.BaseDirectory)
             .AddStandard3DRenderer(o =>
@@ -140,8 +187,10 @@ static class Program
         var orchestra = new Orchestra(host.Services.GetRequiredService<IAudioDevice>());
         var game = new Shift { Play = orchestra.Play };
         var keys = new Controls();
+        bool hasAudioEndpoint = (isWindows && host.Services.GetService<XAudio2AudioDevice>()?.HasAudioEndpoint == true)
+            || (isLinux && host.Services.GetService<LinuxAudioDevice>() is not null);
         Console.WriteLine($"Hotel Hush | {rhi.BackendName} on {rhi.Capabilities.AdapterName} | " +
-            $"Audio endpoint: {host.Services.GetRequiredService<XAudio2AudioDevice>().HasAudioEndpoint}");
+            $"Audio endpoint: {hasAudioEndpoint}");
 
         void Frame(float dt, bool mute)
         {
@@ -189,10 +238,15 @@ static class Program
                 });
                 CheckImage();
                 Console.WriteLine($"{rhi.BackendName} smoke passed, {frames + 1} frames. Final draws: {renderer.DrawCallsLastFrame} + {ui.QuadsDrawnLastFrame} UI quads.");
+                if (captureSpirv && shaders is not null)
+                {
+                    File.WriteAllBytes(spirvArchivePath, shaders.ToArray());
+                    Console.WriteLine($"Captured SPIR-V shader archive: {spirvArchivePath} ({new FileInfo(spirvArchivePath).Length:N0} bytes)");
+                }
 #if AIBOU_PACKAGED
                 if (capture)
                 {
-                    File.WriteAllBytes(archivePath, shaders.ToArray());
+                    File.WriteAllBytes(archivePath, shaders!.ToArray());
                 }
 #endif
                 return;
