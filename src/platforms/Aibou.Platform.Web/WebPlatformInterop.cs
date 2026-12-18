@@ -67,9 +67,10 @@ public static partial class WebPlatformInterop
     }
 
     /// <summary>Fetches a content bundle through the browser's persistent Cache Storage cache.</summary>
-    public static Task<byte[]> FetchCachedBundleAsync(string url)
+    public static Task<byte[]> FetchCachedBundleAsync(string url, string expectedSha256)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(url);
+        ArgumentException.ThrowIfNullOrWhiteSpace(expectedSha256);
         int requestId = Interlocked.Increment(ref _nextBundleRequestId);
         var completion = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
         if (!BundleRequests.TryAdd(requestId, completion))
@@ -77,17 +78,18 @@ public static partial class WebPlatformInterop
             throw new InvalidOperationException("Could not register the web content bundle request.");
         }
 
-        return FetchAndCompleteAsync(url, requestId, completion);
+        return FetchAndCompleteAsync(url, expectedSha256, requestId, completion);
     }
 
     private static async Task<byte[]> FetchAndCompleteAsync(
         string url,
+        string expectedSha256,
         int requestId,
         TaskCompletionSource<byte[]> completion)
     {
         try
         {
-            await FetchCachedBundle(url, requestId);
+            await FetchCachedBundle(url, expectedSha256, requestId);
             return await completion.Task;
         }
         finally
@@ -120,8 +122,10 @@ public static partial class WebPlatformInterop
     [JSImport("setCursorMode", "aibouPlatform")]
     internal static partial void SetCursorMode(string canvasElementId, int cursorMode);
 
+    // JSImport's Task return tracks promise completion but does not marshal its resolved byte[] in an AOT-safe way.
+    // Passing a request ID and returning the typed array through this JSExport callback avoids JSObject lifetime management.
     [JSImport("fetchCachedBundle", "aibouPlatform")]
-    private static partial Task FetchCachedBundle(string url, int requestId);
+    private static partial Task FetchCachedBundle(string url, string expectedSha256, int requestId);
 
     [JSExport]
     internal static void OnBundleFetched(

@@ -111,8 +111,10 @@ verifies the hash at EOF. Passing `verifyHash: false` is reserved for a trusted
 package path validated out of band.
 
 Desktop packages split cooked assets into a shared pak and stable per-level
-paks using level membership from `LevelStreamingManifest`; web packages use
-hash-named, codec-`None` bundles plus a revalidated manifest and Cache Storage.
+paks using level membership from the cooked `LevelStreamingManifest` dependency
+graph; web packages use hash-named, codec-`None` bundles plus a revalidated
+manifest and Cache Storage. `LevelStreamer` prefetches bundles before loading
+a cell and releases their in-memory archives when it unloads.
 Web bundles are served with precompressed `.br`/`.gz` HTTP `Content-Encoding`,
 not browser-side per-entry decompression. See [the jam workflow](docs/jam.md)
 and [ADR-0004](docs/adr/ADR-0004-content-and-animation-decoupling.md) for the

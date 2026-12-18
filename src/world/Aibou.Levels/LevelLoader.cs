@@ -82,6 +82,44 @@ public sealed class LevelLoader
         return await CommitAsync(world, prepared, cancellationToken).ConfigureAwait(false);
     }
 
+    internal async Task PrefetchLevelAsync(string levelUri, CancellationToken cancellationToken)
+    {
+        var acquired = new List<ILevelContentSource>();
+        try
+        {
+            foreach (IContentProvider provider in _providers)
+            {
+                if (provider is not ILevelContentSource source)
+                {
+                    continue;
+                }
+
+                await source.PrefetchLevelAsync(levelUri, cancellationToken).ConfigureAwait(false);
+                acquired.Add(source);
+            }
+        }
+        catch
+        {
+            for (int i = acquired.Count - 1; i >= 0; i--)
+            {
+                acquired[i].ReleaseLevel(levelUri);
+            }
+
+            throw;
+        }
+    }
+
+    internal void ReleaseLevel(string levelUri)
+    {
+        foreach (IContentProvider provider in _providers)
+        {
+            if (provider is ILevelContentSource source)
+            {
+                source.ReleaseLevel(levelUri);
+            }
+        }
+    }
+
     /// <summary>
     /// Reads, validates and prepares a level and its streaming dependencies without mutating a world.
     /// </summary>

@@ -3,7 +3,8 @@ using Aibou.Core.Diagnostics;
 namespace Aibou.Content.Pak;
 
 /// <summary>Serves content from a deterministic set of mounted pak archives.</summary>
-public sealed class MultiPakContentProvider : IContentProvider, IDisposable
+[MustDispose]
+public sealed class MultiPakContentProvider : IContentProvider, ILevelContentSource, IDisposable
 {
     private const string Prefix = "pak://";
     private readonly Dictionary<string, AibouPakArchive> _archivesByPath;
@@ -20,6 +21,11 @@ public sealed class MultiPakContentProvider : IContentProvider, IDisposable
         string rootPrefix = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
         string manifestPath = Path.Combine(root, "manifest.json");
         PakContentManifest manifest = PakContentManifest.Deserialize(File.ReadAllBytes(manifestPath));
+        if (manifest.Target == "web")
+        {
+            throw new InvalidDataException("Multi-pak content source cannot open a web package manifest.");
+        }
+
         _archivesByPath = new Dictionary<string, AibouPakArchive>(StringComparer.OrdinalIgnoreCase);
         var expectedPackageByAsset = manifest.Assets.ToDictionary(
             static asset => asset.Path,
@@ -91,6 +97,17 @@ public sealed class MultiPakContentProvider : IContentProvider, IDisposable
     }
 
     /// <inheritdoc />
+    public Task PrefetchLevelAsync(string levelUri, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(levelUri);
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public void ReleaseLevel(string levelUri) => ArgumentException.ThrowIfNullOrWhiteSpace(levelUri);
+
+    /// <inheritdoc />
     public void Dispose()
     {
         foreach (AibouPakArchive archive in _archives)
@@ -103,12 +120,16 @@ public sealed class MultiPakContentProvider : IContentProvider, IDisposable
     {
         if (uri.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase))
         {
-            path = uri[Prefix.Length..];
-            return true;
+            uri = uri[Prefix.Length..];
         }
 
-        path = uri;
-        return false;
+        path = uri.Replace('\\', '/').TrimStart('/');
+        if (path.StartsWith("Content/", StringComparison.OrdinalIgnoreCase))
+        {
+            path = path["Content/".Length..];
+        }
+
+        return true;
     }
 
     private static void TrackArchive(List<AibouPakArchive> archives, [TransfersOwnership] AibouPakArchive archive) =>

@@ -80,7 +80,7 @@ public static partial class Program
             builder.AddContentProvider(_ => new WebBundleContentProvider(
                 manifest,
                 "./Content/",
-                static (url, _) => WebPlatformInterop.FetchCachedBundleAsync(url)));
+                static (url, expectedSha256, _) => WebPlatformInterop.FetchCachedBundleAsync(url, expectedSha256)));
         }
 
         host = builder.Build();

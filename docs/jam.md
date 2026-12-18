@@ -125,8 +125,9 @@ Desktop and Steam packages contain `manifest.json`, `shared.pak` and
 SHA-256 over its normalized `LevelStreamingManifest` URI. Assets reachable
 from exactly one level (including its dependencies) go in that level's pak;
 multi-level dependencies and assets not owned by a streamed level go in
-`shared.pak`. Source `.aiboustrm.json` manifests are copied unchanged into the
-shared pak for runtime streaming metadata. Paks and their entries are emitted in stable ordinal order, so
+`shared.pak`. `.aiboustrm.json` manifests are validated and cooked as graph
+assets, with references to their level URIs; missing levels fail with
+AIBOU1001 and a source location. Paks and their entries are emitted in stable ordinal order, so
 an isolated content change updates its owning pak while other paks remain byte
 identical. Variable-size edits can move later entries within the changed pak.
 The runtime `MultiPakContentProvider` mounts this layout from the package
@@ -135,10 +136,16 @@ manifest.
 Web packages contain a small non-hashed `manifest.json` and
 `bundles\<pak-sha256>.pak`. Bundles use codec `None`; each asset maps to one
 bundle and each streaming level URI maps to its own bundle plus `shared` when
-needed. The source streaming manifests are present in the shared bundle.
-Bundles are fetched lazily through the Web Platform bridge and retained
-in Cache Storage. A changed bundle gets a new immutable filename, so a
-manifest update leaves unchanged bundle cache entries reusable. The cooker
+needed. The cooked streaming manifests are present in the shared bundle.
+`LevelStreamer` calls `PrefetchLevelAsync(levelUri)` before preparing a cell
+and `ReleaseLevel(levelUri)` when it unloads; the web provider pins shared and
+per-level bundles by reference count. Desktop's mounted provider implements
+the same calls as no-ops. Web bundles are fetched through the Web Platform
+bridge and retained in Cache Storage. Hash mismatches discard the cached
+response and retry the network once. Loading a new manifest prunes cache
+entries it no longer references. A changed bundle gets a new immutable
+filename, so unchanged bundles remain reusable; fetch does not force
+revalidation for immutable URLs. The cooker
 also writes `.br` and `.gz` transport variants; `aibou serve` and a CDN should
 negotiate `Accept-Encoding`, send `Content-Encoding` and `Vary:
 Accept-Encoding`, give hash-named bundles a one-year immutable cache policy,

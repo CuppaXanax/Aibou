@@ -22,6 +22,7 @@ public sealed class LevelStreamer : IWorldOriginShiftListener, IDisposable
         public Vector3 LocalOffset;
         public LevelCellState State;
         public bool PendingUnload;
+        public bool LevelReferenceHeld;
         public LevelInstance? Instance;
         public Task? InFlightTask;
     }
@@ -305,6 +306,7 @@ public sealed class LevelStreamer : IWorldOriginShiftListener, IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
+        List<string>? releaseUris = null;
         lock (_stateLock)
         {
             if (_disposed)
@@ -313,11 +315,28 @@ public sealed class LevelStreamer : IWorldOriginShiftListener, IDisposable
             }
 
             _disposed = true;
+            for (int i = 0; i < _cells.Length; i++)
+            {
+                if (!_cells[i].LevelReferenceHeld)
+                {
+                    continue;
+                }
+
+                _cells[i].LevelReferenceHeld = false;
+                (releaseUris ??= []).Add(_cells[i].LevelUri);
+            }
         }
 
         _disposeCts.Cancel();
         _disposeCts.Dispose();
         _world.OnReset -= OnWorldReset;
+        if (releaseUris is not null)
+        {
+            foreach (string uri in releaseUris)
+            {
+                _levelLoader.ReleaseLevel(uri);
+            }
+        }
     }
 
     private void StartLoadCell(int index)
@@ -341,6 +360,9 @@ public sealed class LevelStreamer : IWorldOriginShiftListener, IDisposable
     [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Background cell loads record LevelCellState.Failed instead of faulting unobserved tasks.")]
     private async Task LoadCellAsync(int index, string levelUri, CancellationToken cancellationToken)
     {
+        bool levelReferenceAcquired = false;
+        bool levelReferenceTransferred = false;
+        bool retainLevelReference = false;
         try
         {
             bool shouldAbort;
@@ -355,6 +377,20 @@ public sealed class LevelStreamer : IWorldOriginShiftListener, IDisposable
                     Interlocked.Decrement(ref _loadingCellCount);
                     return;
                 }
+            }
+
+            await _levelLoader.PrefetchLevelAsync(levelUri, cancellationToken).ConfigureAwait(false);
+            levelReferenceAcquired = true;
+            lock (_stateLock)
+            {
+                if (_disposed || _cells[index].PendingUnload || cancellationToken.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                _cells[index].LevelReferenceHeld = true;
+                levelReferenceTransferred = true;
+                levelReferenceAcquired = false;
             }
 
             LevelLoadPreparation preparation = await _levelLoader.PrepareStreamAsync(levelUri, cancellationToken).ConfigureAwait(false);
@@ -472,6 +508,7 @@ public sealed class LevelStreamer : IWorldOriginShiftListener, IDisposable
                 committed.TrySetCanceled();
             });
             await committed.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            retainLevelReference = true;
         }
         catch (OperationCanceledException)
         {
@@ -497,6 +534,18 @@ public sealed class LevelStreamer : IWorldOriginShiftListener, IDisposable
                     _cells[index].InFlightTask = null;
                     Interlocked.Decrement(ref _loadingCellCount);
                 }
+            }
+        }
+        finally
+        {
+            if (levelReferenceAcquired)
+            {
+                _levelLoader.ReleaseLevel(levelUri);
+            }
+
+            if (levelReferenceTransferred && !retainLevelReference)
+            {
+                ReleaseLevelReference(index);
             }
         }
     }
@@ -547,6 +596,7 @@ public sealed class LevelStreamer : IWorldOriginShiftListener, IDisposable
                         _cells[index].State = LevelCellState.Unloaded;
                         Interlocked.Decrement(ref _loadedCellCount);
                     }
+                    ReleaseLevelReference(index);
                     retired.TrySetResult();
                 }
                 catch (Exception ex)
@@ -579,6 +629,7 @@ public sealed class LevelStreamer : IWorldOriginShiftListener, IDisposable
                 }
             }
             instance.ReleaseResources();
+            ReleaseLevelReference(index);
             retired.TrySetCanceled();
             throw;
         }
@@ -605,16 +656,29 @@ public sealed class LevelStreamer : IWorldOriginShiftListener, IDisposable
             }
         }
         instance?.ReleaseResources();
+        ReleaseLevelReference(index);
         retired.TrySetCanceled();
     }
 
     private void OnWorldReset()
     {
         var retiredInstances = new List<LevelInstance>();
+        var releaseUris = new List<string>();
         lock (_stateLock)
         {
             for (int i = 0; i < _cells.Length; i++)
             {
+                if (_cells[i].State == LevelCellState.Loading)
+                {
+                    _cells[i].PendingUnload = true;
+                }
+
+                if (_cells[i].LevelReferenceHeld)
+                {
+                    _cells[i].LevelReferenceHeld = false;
+                    releaseUris.Add(_cells[i].LevelUri);
+                }
+
                 if (_cells[i].State is not (LevelCellState.Loaded or LevelCellState.Unloading))
                 {
                     continue;
@@ -636,6 +700,29 @@ public sealed class LevelStreamer : IWorldOriginShiftListener, IDisposable
         foreach (LevelInstance instance in retiredInstances)
         {
             instance.ReleaseResources();
+        }
+
+        foreach (string uri in releaseUris)
+        {
+            _levelLoader.ReleaseLevel(uri);
+        }
+    }
+
+    private void ReleaseLevelReference(int index)
+    {
+        string? levelUri = null;
+        lock (_stateLock)
+        {
+            if (_cells[index].LevelReferenceHeld)
+            {
+                _cells[index].LevelReferenceHeld = false;
+                levelUri = _cells[index].LevelUri;
+            }
+        }
+
+        if (levelUri is not null)
+        {
+            _levelLoader.ReleaseLevel(levelUri);
         }
     }
 }

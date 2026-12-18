@@ -478,6 +478,9 @@ Aibou.Content.IContentProvider
 Aibou.Content.IContentProvider.CanHandle(string! uri) -> bool
 Aibou.Content.IContentProvider.Name.get -> string!
 Aibou.Content.IContentProvider.OpenReadAsync(string! uri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.IO.Stream!>!
+Aibou.Content.ILevelContentSource
+Aibou.Content.ILevelContentSource.PrefetchLevelAsync(string! levelUri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Aibou.Content.ILevelContentSource.ReleaseLevel(string! levelUri) -> void
 Aibou.Content.Importers.AibouModelPackage
 Aibou.Content.Importers.AibouModelPackage.AibouModelPackage() -> void
 Aibou.Content.Importers.AibouModelPackage.Animations.get -> System.Collections.Generic.List<Aibou.Content.Assets.AibouAnimationClip!>!
@@ -614,6 +617,8 @@ Aibou.Content.Pak.MultiPakContentProvider.CanHandle(string! uri) -> bool
 Aibou.Content.Pak.MultiPakContentProvider.Dispose() -> void
 Aibou.Content.Pak.MultiPakContentProvider.Name.get -> string!
 Aibou.Content.Pak.MultiPakContentProvider.OpenReadAsync(string! uri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.IO.Stream!>!
+Aibou.Content.Pak.MultiPakContentProvider.PrefetchLevelAsync(string! levelUri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Aibou.Content.Pak.MultiPakContentProvider.ReleaseLevel(string! levelUri) -> void
 Aibou.Content.Pak.MultiPakContentProvider.MultiPakContentProvider(string! packageDirectory, Aibou.Content.Pak.PakCodecRegistry? codecs = null) -> void
 Aibou.Content.Pak.PakContentManifest
 Aibou.Content.Pak.PakContentManifest.PakContentManifest(int AibouCookVersion, string! Target, Aibou.Content.Pak.PakContentPackage![]! Packages, Aibou.Content.Pak.PakContentAsset![]! Assets, Aibou.Content.Pak.PakContentLevel![]! Levels) -> void
@@ -652,7 +657,9 @@ Aibou.Content.Pak.WebBundleContentProvider.CanHandle(string! uri) -> bool
 Aibou.Content.Pak.WebBundleContentProvider.Dispose() -> void
 Aibou.Content.Pak.WebBundleContentProvider.Name.get -> string!
 Aibou.Content.Pak.WebBundleContentProvider.OpenReadAsync(string! uri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.IO.Stream!>!
-Aibou.Content.Pak.WebBundleContentProvider.WebBundleContentProvider(System.ReadOnlySpan<byte> manifestJson, string! baseUrl, System.Func<string!, System.Threading.CancellationToken, System.Threading.Tasks.Task<byte[]!>!>! fetchBundleAsync) -> void
+Aibou.Content.Pak.WebBundleContentProvider.PrefetchLevelAsync(string! levelUri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Aibou.Content.Pak.WebBundleContentProvider.ReleaseLevel(string! levelUri) -> void
+Aibou.Content.Pak.WebBundleContentProvider.WebBundleContentProvider(System.ReadOnlySpan<byte> manifestJson, string! baseUrl, System.Func<string!, string!, System.Threading.CancellationToken, System.Threading.Tasks.Task<byte[]!>!>! fetchBundleAsync) -> void
 Aibou.Content.Pak.PakEntry
 Aibou.Content.Pak.PakCodec
 Aibou.Content.Pak.PakCodec.LZ4 = 2 -> Aibou.Content.Pak.PakCodec

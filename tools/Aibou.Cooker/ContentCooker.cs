@@ -65,6 +65,12 @@ internal sealed class AssetCookDiagnosticsException(IReadOnlyList<CookDiagnostic
 public static class ContentCooker
 {
     private const int Version = 1;
+    private const string SharedPackageKey = "shared";
+    private const string SharedPackageFileName = "shared.pak";
+    private const string LevelPackageKeyPrefix = "level:";
+    private const string LevelPackageDirectory = "levels";
+    private const string WebBundleDirectory = "bundles";
+    private const string PackageFileExtension = ".pak";
     private sealed class SourceAsset(
         string sourcePath,
         string fullPath,
@@ -125,10 +131,21 @@ public static class ContentCooker
                 throw new ArgumentOutOfRangeException(nameof(configuration), configuration, "Configuration must be Debug or Release.");
             }
 
+            var effectivePipeline = new AssetCookingPipeline();
+            foreach (IAssetCooker cooker in pipeline.Cookers)
+            {
+                effectivePipeline.Register(cooker);
+            }
+
+            if (effectivePipeline.FindCooker("aibou-streaming-manifest" + LevelStreamingManifest.ManifestExtension) is null)
+            {
+                effectivePipeline.Register(new LevelStreamingManifestCooker());
+            }
+
             activity?.SetTag("aibou.cooker.source", Path.GetFullPath(source));
             activity?.SetTag("aibou.cooker.output", Path.GetFullPath(output));
             activity?.SetTag("aibou.cooker.target", target);
-            (int cooked, int reused) = await BuildCoreAsync(source, output, target, configuration, pipeline, cancellationToken).ConfigureAwait(false);
+            (int cooked, int reused) = await BuildCoreAsync(source, output, target, configuration, effectivePipeline, cancellationToken).ConfigureAwait(false);
             activity?.SetTag("aibou.cooker.assets_cooked", cooked);
             activity?.SetTag("aibou.cooker.assets_reused", reused);
             return (cooked, reused);
@@ -255,7 +272,7 @@ public static class ContentCooker
                     dependencies));
             }
 
-            await WritePackageAsync(output, source, target, assets, cancellationToken).ConfigureAwait(false);
+            await WritePackageAsync(output, target, assets, cancellationToken).ConfigureAwait(false);
             var cookManifest = new CookManifest(Version, target, configuration, [.. manifestAssets]);
             await WriteJsonAtomicallyAsync(cookManifestPath, cookManifest, CookJson.Default.CookManifest, cancellationToken).ConfigureAwait(false);
             PruneObjects(objectDirectory, manifestAssets);
@@ -274,6 +291,7 @@ public static class ContentCooker
     private static AssetCookingPipeline CreatePipeline() =>
         new AssetCookingPipeline()
             .Register(new LevelCooker())
+            .Register(new LevelStreamingManifestCooker())
             .Register(new PrefabCooker())
             .Register(new MaterialCooker())
             .Register(new ValidatedPassthroughCooker("ImagePassthroughCooker", "texture", ".png", ".jpg", ".jpeg", ".tga", ".bmp"))
@@ -338,13 +356,32 @@ public static class ContentCooker
             return null;
         }
 
+        bool rootRelative = dependency.ExpectedAssetType == "level";
+        string dependencyPath = dependency.Path;
+        if (rootRelative)
+        {
+            try
+            {
+                dependencyPath = NormalizeLevelUri(dependencyPath);
+            }
+            catch (InvalidDataException exception)
+            {
+                diagnostics.Add(new CookDiagnostic(
+                    referencingAsset.SourcePath, 1004, exception.Message,
+                    dependency.Line, dependency.Column));
+                return null;
+            }
+        }
+
         string candidate;
         try
         {
-            string relative = dependency.Path.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
+            string relative = dependencyPath.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
             candidate = Path.GetFullPath(Path.Combine(
                 sourceRoot,
-                Path.GetDirectoryName(referencingAsset.SourcePath.Replace('/', Path.DirectorySeparatorChar)) ?? string.Empty,
+                rootRelative
+                    ? string.Empty
+                    : Path.GetDirectoryName(referencingAsset.SourcePath.Replace('/', Path.DirectorySeparatorChar)) ?? string.Empty,
                 relative));
         }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
@@ -369,6 +406,12 @@ public static class ContentCooker
 
         string candidateRelative = Path.GetRelativePath(sourceRoot, candidate).Replace('\\', '/');
         var candidates = new List<string> { candidateRelative };
+        if (dependency.ExpectedAssetType == "level" &&
+            candidateRelative.EndsWith(LevelCooker.CookedExtension, StringComparison.OrdinalIgnoreCase))
+        {
+            candidates.Add(candidateRelative + ".json");
+        }
+
         if (dependency.ExpectedAssetType == "prefab" &&
             candidateRelative.EndsWith(PrefabCooker.CookedExtension, StringComparison.OrdinalIgnoreCase))
         {
@@ -492,6 +535,7 @@ public static class ContentCooker
                 textureObjectDepth >= 0 ? "texture" :
                 string.Equals(propertyName, "model", StringComparison.OrdinalIgnoreCase) ? "model" :
                 string.Equals(propertyName, "basePrefabUri", StringComparison.OrdinalIgnoreCase) ? "prefab" :
+                string.Equals(propertyName, "levelUri", StringComparison.OrdinalIgnoreCase) ? "level" :
                 null;
             propertyName = null;
             if (value is null || expectedType is null || !wanted.Contains((value, expectedType)))
@@ -803,7 +847,6 @@ public static class ContentCooker
 
     private static async Task WritePackageAsync(
         string output,
-        string source,
         string target,
         SourceAsset[] assets,
         CancellationToken cancellationToken)
@@ -827,7 +870,7 @@ public static class ContentCooker
             }
 
             Directory.CreateDirectory(stagingDirectory);
-            PackageGroup[] groups = AddStreamingManifestsToSharedPackage(source, BuildPackageGroups(source, assets));
+            PackageGroup[] groups = BuildPackageGroups(assets);
             var packageFiles = new Dictionary<string, PakContentPackage>(StringComparer.Ordinal);
             var assetFiles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var groupFiles = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -859,7 +902,7 @@ public static class ContentCooker
 
                 string hash = HashFile(stagedPak);
                 string fileName = target == "web"
-                    ? $"bundles/{hash}.pak"
+                    ? $"{WebBundleDirectory}/{hash}{PackageFileExtension}"
                     : group.FileName;
                 string finalStagedPak = Path.Combine(stagingDirectory, fileName.Replace('/', Path.DirectorySeparatorChar));
                 if (!string.Equals(stagedPak, finalStagedPak, StringComparison.OrdinalIgnoreCase))
@@ -887,7 +930,7 @@ public static class ContentCooker
             }
 
             var levelPackages = new List<PakContentLevel>();
-            string? sharedFile = groupFiles.GetValueOrDefault("shared");
+            string? sharedFile = groupFiles.GetValueOrDefault(SharedPackageKey);
             foreach (PackageGroup group in groups.Where(static group => group.LevelUri is not null)
                          .OrderBy(static group => group.LevelUri, StringComparer.Ordinal))
             {
@@ -899,15 +942,6 @@ public static class ContentCooker
 
                 files.Add(groupFiles[group.Key]);
                 levelPackages.Add(new PakContentLevel(group.LevelUri!, [.. files]));
-            }
-
-            foreach (string levelUri in ReadLevelUris(source))
-            {
-                if (!levelPackages.Any(level => string.Equals(level.LevelUri, levelUri, StringComparison.Ordinal)))
-                {
-                    string[] files = sharedFile is null ? [] : [sharedFile];
-                    levelPackages.Add(new PakContentLevel(levelUri, files));
-                }
             }
 
             PakContentAsset[] manifestAssets = assetFiles
@@ -928,7 +962,7 @@ public static class ContentCooker
                 File.ReadAllBytes(manifestPath).SequenceEqual(stagedManifestBytes) &&
                 PackageFilesMatch(packageDirectory, manifestPackages, target))
             {
-                CleanPackageDirectory(packageDirectory);
+                CleanPackageDirectory(packageDirectory, packageManifest);
                 return;
             }
 
@@ -952,7 +986,7 @@ public static class ContentCooker
             }
 
             File.Move(stagedManifest, manifestPath, overwrite: true);
-            CleanPackageDirectory(packageDirectory);
+            CleanPackageDirectory(packageDirectory, packageManifest);
         }
         finally
         {
@@ -968,19 +1002,22 @@ public static class ContentCooker
         }
     }
 
-    private static PackageGroup[] BuildPackageGroups(string source, SourceAsset[] assets)
+    private static PackageGroup[] BuildPackageGroups(SourceAsset[] assets)
     {
         Dictionary<string, SourceAsset> assetsByPath = assets.ToDictionary(static asset => asset.CookedPath, PathComparer);
         var owners = new Dictionary<string, HashSet<string>>(PathComparer);
-        string[] levels = ReadLevelUris(source);
-        foreach (string levelUri in levels)
+        SourceAsset[] roots = assets
+            .Where(static asset => asset.Cooker.AssetType == "streaming-manifest")
+            .SelectMany(static asset => asset.Dependencies)
+            .Where(static dependency => dependency.Asset.Cooker.AssetType == "level")
+            .Select(static dependency => dependency.Asset)
+            .DistinctBy(static asset => asset.CookedPath, PathComparer)
+            .OrderBy(static asset => asset.CookedPath, StringComparer.Ordinal)
+            .ToArray();
+        string[] levels = roots.Select(static root => root.CookedPath).ToArray();
+        foreach (SourceAsset root in roots)
         {
-            string path = NormalizeLevelPath(levelUri);
-            if (!assetsByPath.TryGetValue(path, out SourceAsset? root))
-            {
-                throw new InvalidDataException($"Level streaming manifest references '{levelUri}', but no cooked level '{path}' exists.");
-            }
-
+            string levelUri = root.CookedPath;
             var pending = new Stack<SourceAsset>();
             var visited = new HashSet<string>(PathComparer);
             pending.Push(root);
@@ -1022,7 +1059,7 @@ public static class ContentCooker
         var groups = new List<PackageGroup>();
         if (shared.Count != 0)
         {
-            groups.Add(new PackageGroup("shared", null, "shared.pak", [.. shared.Select(ToPackagePayload)]));
+            groups.Add(new PackageGroup(SharedPackageKey, null, SharedPackageFileName, [.. shared.Select(ToPackagePayload)]));
         }
 
         foreach ((string levelUri, List<SourceAsset> levelAssets) in perLevel.OrderBy(static pair => pair.Key, StringComparer.Ordinal))
@@ -1034,9 +1071,9 @@ public static class ContentCooker
 
             string suffix = HashBytes(Encoding.UTF8.GetBytes(levelUri))[..16].ToLowerInvariant();
             groups.Add(new PackageGroup(
-                "level:" + levelUri,
+                LevelPackageKeyPrefix + levelUri,
                 levelUri,
-                $"levels/{suffix}.pak",
+                $"{LevelPackageDirectory}/{suffix}{PackageFileExtension}",
                 [.. levelAssets.Select(ToPackagePayload)]));
         }
 
@@ -1045,65 +1082,6 @@ public static class ContentCooker
 
     private static PackagePayload ToPackagePayload(SourceAsset asset) =>
         new(asset.CookedPath, asset.CookedBytes, asset.AlignmentBytes);
-
-    private static PackageGroup[] AddStreamingManifestsToSharedPackage(string source, PackageGroup[] groups)
-    {
-        PackagePayload[] manifests = Directory.EnumerateFiles(
-                source,
-                "*" + LevelStreamingManifest.ManifestExtension,
-                new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint })
-            .OrderBy(static path => path, StringComparer.Ordinal)
-            .Select(path => new PackagePayload(
-                Path.GetRelativePath(source, path).Replace('\\', '/'),
-                File.ReadAllBytes(path),
-                16))
-            .ToArray();
-        if (manifests.Length == 0)
-        {
-            return groups;
-        }
-
-        int sharedIndex = Array.FindIndex(groups, static group => group.Key == "shared");
-        if (sharedIndex >= 0)
-        {
-            PackageGroup shared = groups[sharedIndex];
-            groups[sharedIndex] = shared with { Assets = [.. shared.Assets, .. manifests] };
-            return groups;
-        }
-
-        return [.. groups, new PackageGroup("shared", null, "shared.pak", manifests)];
-    }
-
-    private static string[] ReadLevelUris(string source)
-    {
-        string[] manifests = Directory.EnumerateFiles(
-                source,
-                "*" + LevelStreamingManifest.ManifestExtension,
-                new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint })
-            .OrderBy(static path => path, StringComparer.Ordinal)
-            .ToArray();
-        var levels = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (string manifestPath in manifests)
-        {
-            try
-            {
-                LevelStreamingManifest manifest = LevelStreamingManifest.DeserializeJson(File.ReadAllBytes(manifestPath));
-                foreach (LevelCellDescriptor cell in manifest.Cells ?? [])
-                {
-                    if (!string.IsNullOrWhiteSpace(cell.LevelUri))
-                    {
-                        levels.Add(NormalizeLevelUri(cell.LevelUri));
-                    }
-                }
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
-            {
-                throw new InvalidDataException($"Cannot read level streaming manifest '{manifestPath}': {exception.Message}", exception);
-            }
-        }
-
-        return [.. levels];
-    }
 
     private static string NormalizeLevelUri(string levelUri)
     {
@@ -1131,8 +1109,6 @@ public static class ContentCooker
 
         return normalized;
     }
-
-    private static string NormalizeLevelPath(string levelUri) => NormalizeLevelUri(levelUri);
 
     private static async Task WritePrecompressedVariantsAsync(string pakPath, CancellationToken cancellationToken)
     {
@@ -1214,21 +1190,52 @@ public static class ContentCooker
     private static string GetObjectPathFromHash(string output, string hash) =>
         Path.Combine(output, "objects", hash + ".object");
 
-    private static void CleanPackageDirectory(string packageDirectory)
+    private static void CleanPackageDirectory(string packageDirectory, PakContentManifest manifest)
     {
-        foreach (string file in Directory.EnumerateFiles(packageDirectory))
+        var retainedFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "manifest.json" };
+        foreach (PakContentPackage package in manifest.Packages)
         {
-            string name = Path.GetFileName(file);
-            if (name != "manifest.json")
+            retainedFiles.Add(package.FileName);
+            if (manifest.Target == "web")
             {
-                File.Delete(file);
+                retainedFiles.Add(package.FileName + ".br");
+                retainedFiles.Add(package.FileName + ".gz");
             }
         }
 
-        foreach (string directory in Directory.EnumerateDirectories(packageDirectory))
+        var directories = new List<string>();
+        var pending = new Stack<string>();
+        pending.Push(packageDirectory);
+        while (pending.TryPop(out string? current))
         {
-            FileAttributes attributes = File.GetAttributes(directory);
-            Directory.Delete(directory, recursive: (attributes & FileAttributes.ReparsePoint) == 0);
+            foreach (string file in Directory.EnumerateFiles(current))
+            {
+                string relative = Path.GetRelativePath(packageDirectory, file).Replace('\\', '/');
+                if (!retainedFiles.Contains(relative))
+                {
+                    File.Delete(file);
+                }
+            }
+
+            foreach (string directory in Directory.EnumerateDirectories(current))
+            {
+                if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
+                {
+                    Directory.Delete(directory, recursive: false);
+                    continue;
+                }
+
+                directories.Add(directory);
+                pending.Push(directory);
+            }
+        }
+
+        for (int i = directories.Count - 1; i >= 0; i--)
+        {
+            if (!Directory.EnumerateFileSystemEntries(directories[i]).Any())
+            {
+                Directory.Delete(directories[i]);
+            }
         }
     }
 

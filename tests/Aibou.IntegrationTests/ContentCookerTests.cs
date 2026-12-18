@@ -108,6 +108,28 @@ public sealed class ContentCookerTests : IDisposable
     }
 
     [Fact]
+    public async Task PackagePruningRetainsListedWebBundlesAndDeletesStaleVariants()
+    {
+        File.WriteAllBytes(Path.Combine(Source, "tone.wav"), Wav16PcmDecoder.CreateSilentWav());
+        await ContentCooker.BuildAsync(Source, Output, "web");
+        PakContentManifest first = PakContentManifest.Deserialize(File.ReadAllBytes(Path.Combine(Package, "manifest.json")));
+        string oldBundle = Path.Combine(Package, first.Packages.Single().FileName.Replace('/', Path.DirectorySeparatorChar));
+
+        File.WriteAllBytes(Path.Combine(Source, "second.wav"), Wav16PcmDecoder.CreateSilentWav(sampleFrames: 512));
+        await ContentCooker.BuildAsync(Source, Output, "web");
+        PakContentManifest current = PakContentManifest.Deserialize(File.ReadAllBytes(Path.Combine(Package, "manifest.json")));
+        string currentBundle = Path.Combine(Package, current.Packages.Single().FileName.Replace('/', Path.DirectorySeparatorChar));
+
+        Assert.True(File.Exists(Path.Combine(Package, "manifest.json")));
+        Assert.True(File.Exists(currentBundle));
+        Assert.True(File.Exists(currentBundle + ".br"));
+        Assert.True(File.Exists(currentBundle + ".gz"));
+        Assert.False(File.Exists(oldBundle));
+        Assert.False(File.Exists(oldBundle + ".br"));
+        Assert.False(File.Exists(oldBundle + ".gz"));
+    }
+
+    [Fact]
     public async Task DesktopPackagingPartitionsStreamedLevelsFromSharedContent()
     {
         Directory.CreateDirectory(Path.Combine(Source, "Levels"));
@@ -141,6 +163,8 @@ public sealed class ContentCookerTests : IDisposable
         using (var provider = new MultiPakContentProvider(Package, PakCompressionCodecs.CreateRegistry()))
         {
             Assert.True(provider.CanHandle("pak://world" + LevelStreamingManifest.ManifestExtension));
+            await provider.PrefetchLevelAsync(manifest.Levels[0].LevelUri);
+            provider.ReleaseLevel(manifest.Levels[0].LevelUri);
         }
 
         string sharedPak = Path.Combine(Package, "shared.pak");
@@ -155,6 +179,43 @@ public sealed class ContentCookerTests : IDisposable
 
         Assert.Equal(sharedBefore, File.ReadAllBytes(sharedPak));
         Assert.Equal(unchangedLevelBefore, File.ReadAllBytes(unchangedLevelPak));
+    }
+
+    [Fact]
+    public async Task StreamingManifestCookerTracksLevelDependenciesAndReportsMissingLevelLocation()
+    {
+        Directory.CreateDirectory(Path.Combine(Source, "levels"));
+        File.WriteAllText(
+            Path.Combine(Source, "levels", "start.aiboulvl.json"),
+            LevelLoader.SerializeJson(new LevelDocument { Name = "Start" }));
+        string manifestPath = Path.Combine(Source, "world" + LevelStreamingManifest.ManifestExtension);
+        File.WriteAllBytes(
+            manifestPath,
+            LevelStreamingManifest.SerializeJsonUtf8(new LevelStreamingManifest
+            {
+                Cells = [new LevelCellDescriptor { LevelUri = "levels/start.aiboulvl" }]
+            }));
+
+        await ContentCooker.BuildAsync(Source, Output, "windows");
+        using JsonDocument cookManifest = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(Output, "cook-manifest.json")));
+        JsonElement streamingAsset = Assert.Single(
+            cookManifest.RootElement.GetProperty("assets").EnumerateArray(),
+            asset => asset.GetProperty("sourcePath").GetString() == "world" + LevelStreamingManifest.ManifestExtension);
+        JsonElement dependency = Assert.Single(streamingAsset.GetProperty("dependencies").EnumerateArray());
+        Assert.Equal("levels/start.aiboulvl", dependency.GetProperty("path").GetString());
+        Assert.Equal("levels/start.aiboulvl.json", dependency.GetProperty("resolvedPath").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(dependency.GetProperty("objectSha256").GetString()));
+
+        File.WriteAllBytes(
+            manifestPath,
+            LevelStreamingManifest.SerializeJsonUtf8(new LevelStreamingManifest
+            {
+                Cells = [new LevelCellDescriptor { LevelUri = "levels/missing.aiboulvl" }]
+            }));
+        IOException error = await Assert.ThrowsAnyAsync<IOException>(() => ContentCooker.BuildAsync(Source, Output, "windows"));
+        Assert.Contains("error AIBOU1001", error.Message);
+        Assert.Contains("world" + LevelStreamingManifest.ManifestExtension + "(", error.Message);
+        Assert.Contains("levels/missing.aiboulvl", error.Message);
     }
 
     [Fact]

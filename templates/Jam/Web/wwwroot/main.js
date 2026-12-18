@@ -76,7 +76,8 @@ async function boot() {
     performance.mark('aibou.runtime');
     runtime.setModuleImports('aibouWebGpu', gpu);
     runtime.setModuleImports('aibouAudio', audio);
-    runtime.setModuleImports('aibouPlatform', await import('./_content/Aibou.Platform.Web/aibou-platform.js'));
+    const platform = await import('./_content/Aibou.Platform.Web/aibou-platform.js');
+    runtime.setModuleImports('aibouPlatform', platform);
     const { Jam } = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName);
     const capture = globalThis.aibouCapture === true;
     const packaged = Jam.Program.RequiresArchive();
@@ -86,6 +87,12 @@ async function boot() {
         packaged && !capture ? loadBytes('./shaders.bin') : null,
         packaged ? null : loadBytes(materialPath, 'no-store')
     ]);
+    if (manifest) {
+        const contentManifest = JSON.parse(new TextDecoder().decode(manifest));
+        const bundles = contentManifest.packages.map(packageInfo =>
+            new URL(`./Content/${packageInfo.fileName}`, document.baseURI).href);
+        await platform.pruneContentCache(bundles);
+    }
     performance.mark('aibou.assets');
     await gpu.warmupPipelines(() => Jam.Program.Initialize(canvas.width, canvas.height, manifest, archive, capture));
     await Jam.Program.LoadContent(looseMaterial);
