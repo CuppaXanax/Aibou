@@ -224,42 +224,54 @@ function Invoke-Packages {
     if (!$template) { throw 'Aibou.Templates package was not packed.' }
     $tempRoot = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }
     $game = Join-Path $tempRoot 'FrameworkSmoke'
-    if (Test-Path $game) { Remove-Item $game -Recurse -Force }
-    Invoke-Native 'dotnet' @('new', 'install', $template.FullName)
-    Invoke-Native 'dotnet' @('new', 'aibou-jam', '--name', 'FrameworkSmoke', '--output', $game)
+    # A private template hive and package cache keep reruns repeatable and
+    # stop a stale Aibou 0.1.0 in the user's caches from masking this pack.
+    $hive = Join-Path $tempRoot 'FrameworkSmoke.hive'
+    $packages = Join-Path $tempRoot 'FrameworkSmoke.nuget'
+    foreach ($path in @($game, $hive)) {
+        if (Test-Path $path) { Remove-Item $path -Recurse -Force }
+    }
+    Get-ChildItem $packages -Directory -Filter 'aibou.*' -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force
+    Invoke-Native 'dotnet' @('new', 'install', $template.FullName, '--debug:custom-hive', $hive)
+    Invoke-Native 'dotnet' @('new', 'aibou-jam', '--name', 'FrameworkSmoke', '--output', $game, '--debug:custom-hive', $hive)
     $feed = [IO.Path]::GetFullPath((Join-Path $root 'artifacts\packages'))
     $escapedFeed = [System.Security.SecurityElement]::Escape($feed)
+    # CI pins nuget.org; local runs keep the machine's configured feeds.
+    $upstream = if ($Ci) { "    <clear />`n    <add key=`"nuget.org`" value=`"https://api.nuget.org/v3/index.json`" protocolVersion=`"3`" />`n" } else { '' }
     $config = @"
 <configuration>
   <packageSources>
-    <clear />
-    <add key="aibou-packages" value="$escapedFeed" />
-    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" protocolVersion="3" />
+$upstream    <add key="aibou-packages" value="$escapedFeed" />
   </packageSources>
 </configuration>
 "@
     Set-Content (Join-Path $game 'NuGet.Config') $config -Encoding utf8NoBOM
-    Invoke-Native 'dotnet' @('tool', 'restore') $game
-    $env:AIBOU_SMOKE_EXPECT_PIXEL = '6495EDFF'
-    try {
-        Invoke-Native 'dotnet' @('tool', 'run', 'aibou', '--', 'publish', '--project', 'Windows\FrameworkSmoke.csproj', '--rid', 'win-x64') $game
-    } finally {
-        Remove-Item Env:AIBOU_SMOKE_EXPECT_PIXEL -ErrorAction SilentlyContinue
-    }
-    $workloads = Invoke-NativeCapture 'dotnet' @('workload', 'list')
-    if ($workloads -notmatch '(?m)\bwasm-tools\b') {
-        Invoke-Native 'dotnet' @('workload', 'install', 'wasm-tools')
-    }
-    $env:AIBOU_SMOKE_EXPECT_PIXEL = '6495EDFF'
-    try {
-        Invoke-Native 'dotnet' @('tool', 'run', 'aibou', '--', 'publish', '--project', 'Web\Web.csproj', '--rid', 'browser-wasm') $game
-    } finally {
-        Remove-Item Env:AIBOU_SMOKE_EXPECT_PIXEL -ErrorAction SilentlyContinue
-    }
     Invoke-Native 'dotnet' @('publish', 'tests\Aibou.Production.Browser', '-c', 'Release', '-warnaserror', '-o', 'artifacts\vp-browser')
-    Invoke-Native 'dotnet' @('tool', 'run', 'aibou', '--', 'browser', 'smoke', (Join-Path $root 'artifacts\vp-browser\wwwroot'), '--mode', 'production') $game
+    $previousPackages = $env:NUGET_PACKAGES
+    $env:NUGET_PACKAGES = $packages
+    try {
+        Invoke-Native 'dotnet' @('tool', 'restore') $game
+        $env:AIBOU_SMOKE_EXPECT_PIXEL = '6495EDFF'
+        try {
+            Invoke-Native 'dotnet' @('tool', 'run', 'aibou', '--', 'publish', '--project', 'Windows\FrameworkSmoke.csproj', '--rid', 'win-x64') $game
+        } finally {
+            Remove-Item Env:AIBOU_SMOKE_EXPECT_PIXEL -ErrorAction SilentlyContinue
+        }
+        $workloads = Invoke-NativeCapture 'dotnet' @('workload', 'list')
+        if ($workloads -notmatch '(?m)\bwasm-tools\b') {
+            Invoke-Native 'dotnet' @('workload', 'install', 'wasm-tools')
+        }
+        $env:AIBOU_SMOKE_EXPECT_PIXEL = '6495EDFF'
+        try {
+            Invoke-Native 'dotnet' @('tool', 'run', 'aibou', '--', 'publish', '--project', 'Web\Web.csproj', '--rid', 'browser-wasm') $game
+        } finally {
+            Remove-Item Env:AIBOU_SMOKE_EXPECT_PIXEL -ErrorAction SilentlyContinue
+        }
+        Invoke-Native 'dotnet' @('tool', 'run', 'aibou', '--', 'browser', 'smoke', (Join-Path $root 'artifacts\vp-browser\wwwroot'), '--mode', 'production') $game
+    } finally {
+        $env:NUGET_PACKAGES = $previousPackages
+    }
 }
-
 function Invoke-NativeCapture([string]$Command, [string[]]$Arguments, [string]$WorkingDirectory = $root) {
     Push-Location $WorkingDirectory
     try {
