@@ -409,13 +409,12 @@ public sealed partial class AudioAndLevelUnitTests
             Assert.Equal("levels/arena.aiboulvl", firstPass[0].OutputRelativePath);
             Assert.True(firstPass[0].CookedBytes < firstPass[0].SourceBytes);
 
-            // Second pass skips unchanged file.
+            // The pipeline always invokes cookers; content-hash reuse is owned by Aibou.Cooker (ContentCooker).
             IReadOnlyList<Aibou.Content.Cooking.AssetCookResult> secondPass =
                 await pipeline.CookDirectoryAsync(srcDir, outDir, targetPlatform: "windows");
             Assert.Single(secondPass);
-            Assert.True(secondPass[0].UpToDate);
+            Assert.False(secondPass[0].UpToDate);
 
-            // Force rebuild re-cooks even when up to date.
             IReadOnlyList<Aibou.Content.Cooking.AssetCookResult> forcedPass =
                 await pipeline.CookDirectoryAsync(srcDir, outDir, targetPlatform: "windows", forceRebuild: true);
             Assert.Single(forcedPass);

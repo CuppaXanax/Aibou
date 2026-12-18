@@ -200,7 +200,8 @@ public static class ContentCooker
                     }
                 }
 
-                asset.Dependencies = [.. resolved];
+                // Each occurrence is validated for diagnostics; the graph records each resolved asset once.
+                asset.Dependencies = [.. resolved.DistinctBy(static item => item.ResolvedPath, StringComparer.Ordinal)];
             }
             catch (Exception exception)
             {

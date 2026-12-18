@@ -42,6 +42,7 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.GameApplication"] = ["Aibou.Core"],
         ["Aibou.Extensions.Hosting"] = ["Aibou.GameApplication", "Microsoft.AspNetCore.App"],
         ["Aibou.Content"] = ["Aibou.ComponentModel", "Aibou.Core", "StbImageSharp"],
+        ["Aibou.Content.Compression"] = ["Aibou.Content", "NativeCompressions"],
         ["Aibou.Runtime"] = ["Aibou.Abstractions", "Aibou.Core"],
         ["Aibou.Rhi"] = ["Aibou.Core"],
         ["Aibou.Rhi.D3D12"] = ["Aibou.Core", "Aibou.Rhi", "TerraFX.Interop.Windows"],
