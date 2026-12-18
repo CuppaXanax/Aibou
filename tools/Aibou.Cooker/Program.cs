@@ -15,11 +15,32 @@ try
 }
 catch (Exception exception)
 {
-    string fullPath = exception is AssetCookException assetError
-        ? Path.GetFullPath(Path.Combine(source!, assetError.SourcePath))
-        : Path.GetFullPath(source!);
-    Console.Error.WriteLine($"{fullPath}: error AIBOU0001: {exception.Message}");
+    if (exception is AssetCookDiagnosticsException diagnostics)
+    {
+        foreach (CookDiagnostic diagnostic in diagnostics.Diagnostics)
+        {
+            WriteDiagnostic(diagnostic);
+        }
+    }
+    else if (exception is AssetCookException assetError)
+    {
+        WriteDiagnostic(assetError.Diagnostic);
+    }
+    else
+    {
+        Console.Error.WriteLine($"{Path.GetFullPath(source!)}: error AIBOU1099: {exception.Message}");
+    }
+
     return 1;
+}
+
+void WriteDiagnostic(CookDiagnostic diagnostic)
+{
+    string fullPath = Path.GetFullPath(Path.Combine(source!, diagnostic.SourcePath));
+    string location = diagnostic.Line > 0 && diagnostic.Column > 0
+        ? $"({diagnostic.Line},{diagnostic.Column})"
+        : string.Empty;
+    Console.Error.WriteLine($"{fullPath}{location}: error AIBOU{diagnostic.Code:D4}: {diagnostic.Message}");
 }
 
 static bool TryParse(

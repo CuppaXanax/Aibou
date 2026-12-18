@@ -1,0 +1,3 @@
+#nullable enable
+Aibou.Content.Compression.PakCompressionCodecs
+static Aibou.Content.Compression.PakCompressionCodecs.CreateRegistry() -> Aibou.Content.Pak.PakCodecRegistry!

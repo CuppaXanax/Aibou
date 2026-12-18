@@ -7,10 +7,10 @@ namespace Aibou.Content.Cooking;
 public interface IAssetCooker
 {
     /// <summary>Gets the stable asset kind used when validating references.</summary>
-    string AssetType => "unknown";
+    string AssetType { get; }
 
     /// <summary>Gets the cooker implementation version included in incremental cache keys.</summary>
-    int Version => 1;
+    int Version { get; }
 
     /// <summary>
     /// Gets the human-readable name of this cooker for diagnostics and build reports.

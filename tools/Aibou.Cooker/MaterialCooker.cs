@@ -8,6 +8,7 @@ internal sealed class MaterialCooker : IAssetCooker
 {
     public string Name => nameof(MaterialCooker);
     public string AssetType => "material";
+    public int Version => 1;
 
     public bool CanCook(string sourcePath) =>
         sourcePath.EndsWith(".aiboumat", StringComparison.OrdinalIgnoreCase) ||
@@ -25,7 +26,6 @@ internal sealed class MaterialCooker : IAssetCooker
         return (dto.Textures ?? [])
             .Where(static pair => !string.IsNullOrWhiteSpace(pair.Value))
             .Select(static pair => new AssetCookDependency(pair.Value, "texture"))
-            .Distinct()
             .OrderBy(static dependency => dependency.Path, StringComparer.Ordinal)
             .ToArray();
     }

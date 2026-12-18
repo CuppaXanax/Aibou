@@ -24,6 +24,9 @@ public sealed class LevelCooker : IAssetCooker
     public string AssetType => "level";
 
     /// <inheritdoc />
+    public int Version => 1;
+
+    /// <inheritdoc />
     public bool CanCook(string sourcePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
@@ -65,7 +68,6 @@ public sealed class LevelCooker : IAssetCooker
         return document.Entities
             .Where(static entity => !string.IsNullOrWhiteSpace(entity.Model))
             .Select(static entity => new AssetCookDependency(entity.Model!, "model"))
-            .Distinct()
             .OrderBy(static dependency => dependency.Path, StringComparer.Ordinal)
             .ToArray();
     }

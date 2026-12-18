@@ -98,16 +98,19 @@ dependency hashes determine reuse; cooked bytes are stored in the `objects\`
 content-addressed store and described by `cook-manifest.json`. Runtime hosts consume
 `package\content.pak` and `package\manifest.json`.
 
-Pak payloads begin on 64 KiB boundaries for memory mapping and direct upload.
-Each table entry records its codec and SHA-256; `AibouPakArchive.OpenReadStream`
-decodes incrementally and verifies that hash when the caller reaches EOF. Passing
-`verifyHash: false` is reserved for a trusted package path where validation is
-already provided out of band. Desktop and web packages use the same format, with
-NativeCompressions Zstandard/LZ4 support on desktop. Web packages currently use
-codec `None` because the configured package feed lacks browser-wasm runtime
-packages; serve them with HTTP `Content-Encoding` instead. Enabling browser-side
-decode later is a cook-policy change (`AibouWebPakCompression=true`) plus the
-browser codec package reference.
+Pak entries default to 16-byte alignment, recorded as a log2 byte in the table;
+cookers can request larger power-of-two alignment (for example, 4 KiB for future
+direct GPU uploads). The archive is mapped once and entries are sliced from that
+view, so 64 KiB per-entry padding is unnecessary. Each entry stores a codec ID and
+raw 32-byte SHA-256; `AibouPakArchive.OpenReadStream` decodes incrementally and
+verifies the hash at EOF. Passing `verifyHash: false` is reserved for a trusted
+package path validated out of band.
+
+`Aibou.Content` implements codec `None`; `Aibou.Content.Compression` provides
+Zstandard/LZ4. The cooker and Jam Windows host register that assembly, while web
+does not reference it. Web packages use `None` and should be served with HTTP
+`Content-Encoding` because the configured feed lacks browser-wasm codec packages.
+Browser-side per-entry decompression remains unverified and unavailable.
 
 ### Ownership and lifetime annotations
 

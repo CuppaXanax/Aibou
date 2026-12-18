@@ -24,6 +24,9 @@ public sealed class PrefabCooker : IAssetCooker
     public string AssetType => "prefab";
 
     /// <inheritdoc />
+    public int Version => 1;
+
+    /// <inheritdoc />
     public bool CanCook(string sourcePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
@@ -62,7 +65,7 @@ public sealed class PrefabCooker : IAssetCooker
     public IReadOnlyList<AssetCookDependency> GetDependencies(ReadOnlySpan<byte> sourceBytes)
     {
         PrefabDocument document = PrefabSerializer.DeserializeJson(sourceBytes);
-        var dependencies = new HashSet<AssetCookDependency>();
+        var dependencies = new List<AssetCookDependency>();
         if (!string.IsNullOrWhiteSpace(document.BasePrefabUri))
         {
             dependencies.Add(new AssetCookDependency(document.BasePrefabUri, "prefab"));

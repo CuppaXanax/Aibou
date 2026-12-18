@@ -6,6 +6,7 @@ internal sealed class ValidatedPassthroughCooker(string name, string assetType, 
 {
     public string Name { get; } = name;
     public string AssetType { get; } = assetType;
+    public int Version => 1;
     private readonly string[] _extensions = extensions;
 
     public bool CanCook(string sourcePath) =>

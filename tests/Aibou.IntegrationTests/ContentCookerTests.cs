@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Aibou.Audio;
+using Aibou.Content.Compression;
+using Aibou.Content.Cooking;
 using Aibou.Content.Importers;
 using Aibou.Content.Pak;
 using Aibou.Cooker;
@@ -69,7 +71,7 @@ public sealed class ContentCookerTests : IDisposable
             Assert.Equal(File.ReadAllBytes(Path.Combine(clean, "package", file)), File.ReadAllBytes(Path.Combine(Package, file)));
         }
 
-        using var archive = AibouPakArchive.OpenFile(Pak);
+        using var archive = AibouPakArchive.OpenFile(Pak, PakCompressionCodecs.CreateRegistry());
         Assert.Equal("Two", LevelLoader.Deserialize(archive.ReadBytes("Levels/start.aiboulvl")).Name);
         Assert.Equal("Hero", PrefabSerializer.Deserialize(archive.ReadBytes("hero.aibouprefab")).Name);
         Assert.Equal(Wav16PcmDecoder.CreateSilentWav(), archive.ReadBytes("tone.wav"));
@@ -123,6 +125,81 @@ public sealed class ContentCookerTests : IDisposable
         Assert.Contains("material.aiboumat", wrongType.Message);
         Assert.Contains("expects texture", wrongType.Message);
         Assert.Contains("other.glb", wrongType.Message);
+    }
+
+    [Fact]
+    public async Task ReportsAllBrokenReferencesWithDistinctDiagnosticCodes()
+    {
+        File.WriteAllBytes(Path.Combine(Source, "other.glb"), SampleAssetGenerator.GeneratePbrGltf2Glb());
+        File.WriteAllText(Path.Combine(Source, "notes.txt"), "not a cookable asset");
+        File.WriteAllText(
+            Path.Combine(Source, "level.aiboulvl.json"),
+            LevelLoader.SerializeJson(new LevelDocument
+            {
+                Name = "Broken",
+                Entities =
+                [
+                    new LevelEntityDesc { Id = "missing-one", Model = "models/one.glb" },
+                    new LevelEntityDesc { Id = "missing-two", Model = "models/two.glb" }
+                ]
+            }));
+        File.WriteAllText(
+            Path.Combine(Source, "material.aiboumat"),
+            """{"version":1,"template":"Aibou/Standard","textures":{"baseColor":"other.glb","normal":"notes.txt"}}""");
+
+        IOException error = await Assert.ThrowsAnyAsync<IOException>(() => ContentCooker.BuildAsync(Source, Output, "windows"));
+        Assert.Contains("AIBOU1001", error.Message);
+        Assert.Contains("AIBOU1002", error.Message);
+        Assert.Contains("AIBOU1005", error.Message);
+        Assert.Matches(@"level\.aiboulvl\.json\(\d+,\d+\): error AIBOU1001", error.Message);
+        Assert.Contains("models/one.glb", error.Message);
+        Assert.Contains("models/two.glb", error.Message);
+        Assert.Contains("other.glb", error.Message);
+        Assert.Contains("notes.txt", error.Message);
+    }
+
+    [Fact]
+    public async Task ReportsPrefabDependencyCyclesWithDedicatedCode()
+    {
+        File.WriteAllText(
+            Path.Combine(Source, "first.aibouprefab.json"),
+            PrefabSerializer.SerializeJson(new PrefabDocument { Name = "First", BasePrefabUri = "second.aibouprefab" }));
+        File.WriteAllText(
+            Path.Combine(Source, "second.aibouprefab.json"),
+            PrefabSerializer.SerializeJson(new PrefabDocument { Name = "Second", BasePrefabUri = "first.aibouprefab" }));
+
+        IOException error = await Assert.ThrowsAnyAsync<IOException>(() => ContentCooker.BuildAsync(Source, Output, "windows"));
+        Assert.Contains("AIBOU1003", error.Message);
+        Assert.Contains("first.aibouprefab.json", error.Message);
+        Assert.Contains("second.aibouprefab.json", error.Message);
+    }
+
+    [Fact]
+    public async Task PrunesObjectsNoLongerReferencedBySuccessfulManifest()
+    {
+        string first = Path.Combine(Source, "first.wav");
+        string removed = Path.Combine(Source, "removed.wav");
+        File.WriteAllBytes(first, Wav16PcmDecoder.CreateSilentWav());
+        File.WriteAllBytes(removed, Wav16PcmDecoder.CreateSilentWav(sampleFrames: 512));
+        await ContentCooker.BuildAsync(Source, Output, "windows");
+        Assert.Equal(2, Directory.GetFiles(Path.Combine(Output, "objects"), "*.object").Length);
+
+        File.Delete(removed);
+        await ContentCooker.BuildAsync(Source, Output, "windows");
+        Assert.Single(Directory.GetFiles(Path.Combine(Output, "objects"), "*.object"));
+    }
+
+    [Fact]
+    public async Task CacheHitsWhenCookerVersionAndTargetMatchAndMissesWhenEitherChanges()
+    {
+        File.WriteAllBytes(Path.Combine(Source, "data.blob"), [9, 8, 7]);
+        AssetCookingPipeline Pipeline(int version) => new AssetCookingPipeline().Register(new BlobCooker(version));
+
+        Assert.Equal((1, 0), await ContentCooker.BuildAsync(Source, Output, "windows", Pipeline(1)));
+        Assert.Equal((0, 1), await ContentCooker.BuildAsync(Source, Output, "windows", Pipeline(1)));
+        Assert.Equal((1, 0), await ContentCooker.BuildAsync(Source, Output, "windows", Pipeline(2)));
+        Assert.Equal((1, 0), await ContentCooker.BuildAsync(Source, Output, "linux", Pipeline(2)));
+        Assert.Equal((0, 1), await ContentCooker.BuildAsync(Source, Output, "linux", Pipeline(2)));
     }
 
     [Theory]
@@ -256,5 +333,24 @@ public sealed class ContentCookerTests : IDisposable
         Assert.Equal("textures/white.png", dependency.GetProperty("path").GetString());
         Assert.Equal("textures/white.png", dependency.GetProperty("resolvedPath").GetString());
         Assert.False(string.IsNullOrWhiteSpace(dependency.GetProperty("objectSha256").GetString()));
+    }
+
+    private sealed class BlobCooker(int version) : IAssetCooker
+    {
+        public string Name => nameof(BlobCooker);
+        public string AssetType => "blob";
+        public int Version => version;
+        public bool CanCook(string sourcePath) => sourcePath.EndsWith(".blob", StringComparison.OrdinalIgnoreCase);
+        public string GetCookedRelativePath(string sourceRelativePath) => sourceRelativePath;
+        public IReadOnlyList<AssetCookDependency> GetDependencies(ReadOnlySpan<byte> sourceBytes) => [];
+
+        public async ValueTask<AssetCookResult> CookAsync(
+            AssetCookContext context,
+            CancellationToken cancellationToken = default)
+        {
+            byte[] bytes = await File.ReadAllBytesAsync(context.SourcePath, cancellationToken);
+            await File.WriteAllBytesAsync(context.OutputPath, bytes, cancellationToken);
+            return new AssetCookResult(context.SourceRelativePath, context.OutputRelativePath, bytes.Length, bytes.Length, false, Name);
+        }
     }
 }

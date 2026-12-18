@@ -438,6 +438,8 @@ public sealed class ComponentMetadataGeneratorTests
     private sealed class CopyAssetCooker : IAssetCooker
     {
         public string Name => "test-copy";
+        public string AssetType => "test";
+        public int Version => 1;
 
         public bool CanCook(string sourcePath) =>
             string.Equals(Path.GetExtension(sourcePath), ".asset", StringComparison.OrdinalIgnoreCase);

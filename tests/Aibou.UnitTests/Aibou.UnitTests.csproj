@@ -20,6 +20,7 @@
     <ProjectReference Include="..\..\src\production\Aibou.Media\Aibou.Media.csproj" />
     <ProjectReference Include="..\..\src\plugins\Aibou.Plugin.FFmpeg\Aibou.Plugin.FFmpeg.csproj" />
     <ProjectReference Include="..\..\src\core\Aibou.Content\Aibou.Content.csproj" />
+    <ProjectReference Include="..\..\src\core\Aibou.Content.Compression\Aibou.Content.Compression.csproj" />
     <ProjectReference Include="..\..\src\core\Aibou.Runtime\Aibou.Runtime.csproj" />
     <ProjectReference Include="..\..\src\animation\Aibou.Animation\Aibou.Animation.csproj" />
     <ProjectReference Include="..\..\src\animation\Aibou.Animation.Vector\Aibou.Animation.Vector.csproj" />

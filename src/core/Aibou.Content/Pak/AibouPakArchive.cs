@@ -1,9 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
 using Aibou.Core.Diagnostics;
-#if !AIBOU_WEB_NO_NATIVE_COMPRESSION
-using NativeCompressions;
-#endif
 
 namespace Aibou.Content.Pak;
 
@@ -12,7 +9,7 @@ namespace Aibou.Content.Pak;
 public sealed class AibouPakArchive : IDisposable
 {
     private const uint Magic = 0x4B415041;
-    private const int PayloadAlignment = 64 * 1024;
+    private const byte MaximumAlignmentLog2 = 30;
 
     /// <summary>The constant format version value.</summary>
     public const ushort FormatVersion = 1;
@@ -21,6 +18,7 @@ public sealed class AibouPakArchive : IDisposable
     private readonly bool _leaveOpen;
     private readonly Dictionary<string, PakEntry> _entries;
     private readonly EntryReader _entryReader;
+    private readonly PakCodecRegistry _codecs;
 
     /// <summary>Gets the entry count.</summary>
     public int EntryCount => _entries.Count;
@@ -28,18 +26,23 @@ public sealed class AibouPakArchive : IDisposable
     /// <summary>Gets the paths.</summary>
     public IReadOnlyCollection<string> Paths => _entries.Keys;
 
-    private AibouPakArchive(Stream stream, bool leaveOpen, Dictionary<string, PakEntry> entries)
+    private AibouPakArchive(Stream stream, bool leaveOpen, Dictionary<string, PakEntry> entries, PakCodecRegistry codecs)
     {
         _stream = stream;
         _leaveOpen = leaveOpen;
         _entries = entries;
+        _codecs = codecs;
         _entryReader = new EntryReader(stream);
     }
 
     /// <summary>Writes an indexed archive with Zstandard compression when it reduces entry size.</summary>
-    public static void Create([Borrowed] Stream output, [Borrowed] IEnumerable<(string Path, byte[] Data)> entries, bool compress = true)
+    public static void Create(
+        [Borrowed] Stream output,
+        [Borrowed] IEnumerable<(string Path, byte[] Data)> entries,
+        bool compress = true,
+        PakCodecRegistry? codecs = null)
     {
-        Create(output, entries, compress ? PakCodec.Zstandard : PakCodec.None, onlyWhenSmaller: true);
+        Create(output, ToPayloads(entries), compress ? PakCodec.Zstandard : PakCodec.None, onlyWhenSmaller: true, codecs);
     }
 
     /// <summary>Writes an indexed archive using the requested per-entry codec.</summary>
@@ -47,7 +50,19 @@ public sealed class AibouPakArchive : IDisposable
         [Borrowed] Stream output,
         [Borrowed] IEnumerable<(string Path, byte[] Data)> entries,
         PakCodec codec,
-        bool onlyWhenSmaller = false)
+        bool onlyWhenSmaller = false,
+        PakCodecRegistry? codecs = null)
+    {
+        Create(output, ToPayloads(entries), codec, onlyWhenSmaller, codecs);
+    }
+
+    /// <summary>Writes an indexed archive with per-entry alignment and the requested codec.</summary>
+    public static void Create(
+        [Borrowed] Stream output,
+        [Borrowed] IEnumerable<PakArchivePayload> entries,
+        PakCodec codec,
+        bool onlyWhenSmaller = false,
+        PakCodecRegistry? codecs = null)
     {
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(entries);
@@ -61,6 +76,8 @@ public sealed class AibouPakArchive : IDisposable
             throw new ArgumentOutOfRangeException(nameof(codec));
         }
 
+        codecs ??= new PakCodecRegistry();
+        IPakCodec? encoder = codec == PakCodec.None ? null : codecs.Get(codec);
         output.SetLength(0);
         output.Position = 0;
         using var writer = new BinaryWriter(output, Encoding.UTF8, leaveOpen: true);
@@ -69,8 +86,10 @@ public sealed class AibouPakArchive : IDisposable
 
         var toc = new List<PakEntry>();
         var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach ((string rawPath, byte[] data) in entries)
+        foreach (PakArchivePayload item in entries)
         {
+            string rawPath = item.Path;
+            byte[] data = item.Data;
             ArgumentNullException.ThrowIfNull(data);
             string path = NormalizePath(rawPath);
             if (path.Length == 0 || !paths.Add(path))
@@ -78,19 +97,12 @@ public sealed class AibouPakArchive : IDisposable
                 throw new InvalidDataException($"Archive path '{rawPath}' is empty or duplicated.");
             }
 
+            byte alignmentLog2 = GetAlignmentLog2(item.Alignment);
             byte[] payload = data;
             PakCodec entryCodec = codec;
             if (codec != PakCodec.None && data.Length != 0)
             {
-#if AIBOU_WEB_NO_NATIVE_COMPRESSION
-                throw new PlatformNotSupportedException("Browser-wasm pak compression is unavailable in this build.");
-#else
-                byte[] candidate = codec switch
-                {
-                    PakCodec.Zstandard => Zstandard.Compress(data),
-                    PakCodec.LZ4 => LZ4.Compress(data),
-                    _ => throw new ArgumentOutOfRangeException(nameof(codec))
-                };
+                byte[] candidate = encoder!.Encode(data);
                 if (!onlyWhenSmaller || candidate.Length < data.Length)
                 {
                     payload = candidate;
@@ -99,10 +111,9 @@ public sealed class AibouPakArchive : IDisposable
                 {
                     entryCodec = PakCodec.None;
                 }
-#endif
             }
 
-            Align(output);
+            Align(output, alignmentLog2);
             long offset = output.Position;
             writer.Write(payload);
             toc.Add(new PakEntry(
@@ -111,11 +122,13 @@ public sealed class AibouPakArchive : IDisposable
                 payload.Length,
                 data.Length,
                 entryCodec,
-                Convert.ToHexString(SHA256.HashData(data))));
+                alignmentLog2,
+                new PakHash256(SHA256.HashData(data))));
         }
 
         long tocOffset = output.Position;
         writer.Write(toc.Count);
+        Span<byte> hashBytes = stackalloc byte[32];
         foreach (PakEntry entry in toc)
         {
             writer.Write(entry.Path);
@@ -123,25 +136,33 @@ public sealed class AibouPakArchive : IDisposable
             writer.Write(entry.CompressedSize);
             writer.Write(entry.UncompressedSize);
             writer.Write((byte)entry.Codec);
-            writer.Write(Convert.FromHexString(entry.Sha256));
+            writer.Write(entry.AlignmentLog2);
+            entry.Sha256.CopyTo(hashBytes);
+            writer.Write(hashBytes);
         }
 
         writer.Write(tocOffset);
         writer.Write(Magic);
     }
 
+    private static IEnumerable<PakArchivePayload> ToPayloads(IEnumerable<(string Path, byte[] Data)> entries)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        return entries.Select(static entry => new PakArchivePayload(entry.Path, entry.Data));
+    }
+
     /// <summary>Opens an archive file and owns its stream.</summary>
     [return: Owned]
-    public static AibouPakArchive OpenFile(string filePath)
+    public static AibouPakArchive OpenFile(string filePath, PakCodecRegistry? codecs = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         var file = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
-        return Open(file, leaveOpen: false);
+        return Open(file, leaveOpen: false, codecs);
     }
 
     /// <summary>Reads and validates an archive index.</summary>
     [return: Owned]
-    public static AibouPakArchive Open(Stream stream, bool leaveOpen = false)
+    public static AibouPakArchive Open(Stream stream, bool leaveOpen = false, PakCodecRegistry? codecs = null)
     {
         ArgumentNullException.ThrowIfNull(stream);
         if (!stream.CanRead || !stream.CanSeek || stream.Length < 18)
@@ -174,12 +195,13 @@ public sealed class AibouPakArchive : IDisposable
 
             stream.Seek(tocOffset, SeekOrigin.Begin);
             int count = reader.ReadInt32();
-            if (count < 0 || count > (tocEnd - tocOffset - sizeof(int)) / 49)
+            if (count < 0 || count > (tocEnd - tocOffset - sizeof(int)) / 53)
             {
                 throw new InvalidDataException("Invalid .aiboupak entry count.");
             }
 
             var entries = new Dictionary<string, PakEntry>(count, StringComparer.OrdinalIgnoreCase);
+            Span<byte> hashBytes = stackalloc byte[32];
             for (int i = 0; i < count; i++)
             {
                 string path = NormalizePath(reader.ReadString());
@@ -187,12 +209,13 @@ public sealed class AibouPakArchive : IDisposable
                 int compressedSize = reader.ReadInt32();
                 int uncompressedSize = reader.ReadInt32();
                 PakCodec codec = (PakCodec)reader.ReadByte();
-                byte[] hash = reader.ReadBytes(32);
-                if (hash.Length != 32 ||
+                byte alignmentLog2 = reader.ReadByte();
+                stream.ReadExactly(hashBytes);
+                if (alignmentLog2 > MaximumAlignmentLog2 ||
                     !Enum.IsDefined(codec) ||
                     path.Length == 0 ||
                     offset < 6 ||
-                    offset % PayloadAlignment != 0 ||
+                    offset % (1L << alignmentLog2) != 0 ||
                     compressedSize < 0 ||
                     uncompressedSize < 0 ||
                     offset > tocOffset ||
@@ -202,7 +225,7 @@ public sealed class AibouPakArchive : IDisposable
                     throw new InvalidDataException($"Invalid .aiboupak table entry '{path}'.");
                 }
 
-                var entry = new PakEntry(path, offset, compressedSize, uncompressedSize, codec, Convert.ToHexString(hash));
+                var entry = new PakEntry(path, offset, compressedSize, uncompressedSize, codec, alignmentLog2, new PakHash256(hashBytes));
                 if (!entries.TryAdd(path, entry))
                 {
                     throw new InvalidDataException($"Duplicate .aiboupak path '{path}'.");
@@ -214,7 +237,7 @@ public sealed class AibouPakArchive : IDisposable
                 throw new InvalidDataException("Unexpected bytes in the .aiboupak table.");
             }
 
-            return new AibouPakArchive(stream, leaveOpen, entries);
+            return new AibouPakArchive(stream, leaveOpen, entries, codecs ?? new PakCodecRegistry());
         }
         catch
         {
@@ -241,24 +264,19 @@ public sealed class AibouPakArchive : IDisposable
             throw new FileNotFoundException($"Asset '{path}' not found in .aiboupak archive.", path);
         }
 
-        Stream bounded = new EntrySliceStream(_entryReader, entry.Offset, entry.CompressedSize);
-        Stream decoded = CreateEntryStream(entry.Codec, bounded);
-        return verifyHash ? new HashVerifyingStream(decoded, entry) : decoded;
-    }
-
-    private static Stream CreateEntryStream(PakCodec codec, Stream bounded) =>
-        codec switch
+        IPakCodec codec = _codecs.Get(entry.Codec);
+        Stream? bounded = new EntrySliceStream(_entryReader, entry.Offset, entry.CompressedSize);
+        try
         {
-            PakCodec.None => bounded,
-#if AIBOU_WEB_NO_NATIVE_COMPRESSION
-            _ => throw new PlatformNotSupportedException(
-                $"The {codec} codec is unavailable in this browser-wasm runtime. Cook web packages without per-entry compression.")
-#else
-            PakCodec.Zstandard => new ZstandardEntryStream(bounded),
-            PakCodec.LZ4 => new Lz4EntryStream(bounded),
-            _ => throw new InvalidDataException($"Unsupported codec {codec}.")
-#endif
-        };
+            Stream decoded = codec.Decode(bounded);
+            bounded = null;
+            return verifyHash ? new HashVerifyingStream(decoded, entry) : decoded;
+        }
+        finally
+        {
+            bounded?.Dispose();
+        }
+    }
 
     /// <summary>Reads an entry into caller-owned memory and verifies its hash.</summary>
     public void ReadInto(string path, Span<byte> destination)
@@ -308,9 +326,20 @@ public sealed class AibouPakArchive : IDisposable
         return bytes;
     }
 
-    private static void Align(Stream output)
+    private static byte GetAlignmentLog2(int alignment)
     {
-        long padding = (PayloadAlignment - output.Position % PayloadAlignment) % PayloadAlignment;
+        if (alignment <= 0 || alignment > (1 << MaximumAlignmentLog2) || (alignment & (alignment - 1)) != 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(alignment), alignment, "Pak alignment must be a power of two between 1 and 2^30 bytes.");
+        }
+
+        return (byte)System.Numerics.BitOperations.Log2((uint)alignment);
+    }
+
+    private static void Align(Stream output, byte alignmentLog2)
+    {
+        long alignment = 1L << alignmentLog2;
+        long padding = (alignment - output.Position % alignment) % alignment;
         if (padding == 0)
         {
             return;
@@ -402,102 +431,6 @@ public sealed class AibouPakArchive : IDisposable
             Read(buffer.AsSpan(bufferOffset, count));
     }
 
-#if !AIBOU_WEB_NO_NATIVE_COMPRESSION
-    private sealed class ZstandardEntryStream : Stream
-    {
-        private readonly NativeCompressions.ZstandardDecoder _decoder;
-        private readonly NativeCompressions.ZstandardStream _stream;
-        private readonly Stream _source;
-
-        public ZstandardEntryStream(Stream source)
-        {
-            _source = source;
-            _decoder = new NativeCompressions.ZstandardDecoder();
-            try
-            {
-                _stream = new NativeCompressions.ZstandardStream(source, _decoder, leaveOpen: true);
-            }
-            catch
-            {
-                _decoder.Dispose();
-                _source.Dispose();
-                throw;
-            }
-        }
-
-        public override bool CanRead => _stream.CanRead;
-        public override bool CanSeek => false;
-        public override bool CanWrite => false;
-        public override long Length => throw new NotSupportedException();
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
-        public override void Flush() => _stream.Flush();
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-        public override void SetLength(long value) => throw new NotSupportedException();
-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-        public override int Read(byte[] buffer, int offset, int count) => _stream.Read(buffer, offset, count);
-        public override int Read(Span<byte> buffer) => _stream.Read(buffer);
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing)
-            {
-                _stream.Dispose();
-                _decoder.Dispose();
-                _source.Dispose();
-            }
-
-            base.Dispose(disposing);
-        }
-    }
-
-    private sealed class Lz4EntryStream : Stream
-    {
-        private readonly LZ4Decoder _decoder;
-        private readonly LZ4Stream _stream;
-        private readonly Stream _source;
-
-        public Lz4EntryStream(Stream source)
-        {
-            _source = source;
-            _decoder = new LZ4Decoder();
-            try
-            {
-                _stream = new LZ4Stream(source, _decoder, leaveOpen: true);
-            }
-            catch
-            {
-                _decoder.Dispose();
-                _source.Dispose();
-                throw;
-            }
-        }
-
-        public override bool CanRead => _stream.CanRead;
-        public override bool CanSeek => false;
-        public override bool CanWrite => false;
-        public override long Length => throw new NotSupportedException();
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
-        public override void Flush() => _stream.Flush();
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-        public override void SetLength(long value) => throw new NotSupportedException();
-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-        public override int Read(byte[] buffer, int offset, int count) => _stream.Read(buffer, offset, count);
-        public override int Read(Span<byte> buffer) => _stream.Read(buffer);
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing)
-            {
-                _stream.Dispose();
-                _decoder.Dispose();
-                _source.Dispose();
-            }
-
-            base.Dispose(disposing);
-        }
-    }
-#endif
-
     private sealed class HashVerifyingStream(Stream inner, PakEntry entry) : Stream
     {
         private readonly IncrementalHash _hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -550,9 +483,12 @@ public sealed class AibouPakArchive : IDisposable
             }
 
             _verified = true;
-            byte[] actual = _hash.GetHashAndReset();
+            Span<byte> actual = stackalloc byte[32];
+            Span<byte> expected = stackalloc byte[32];
+            _hash.GetHashAndReset(actual);
+            entry.Sha256.CopyTo(expected);
             if (_read != entry.UncompressedSize ||
-                !CryptographicOperations.FixedTimeEquals(actual, Convert.FromHexString(entry.Sha256)))
+                !CryptographicOperations.FixedTimeEquals(actual, expected))
             {
                 throw new InvalidDataException($"Entry '{entry.Path}' failed size or SHA-256 verification.");
             }

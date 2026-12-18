@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Aibou.Audio.Windows;
 using Aibou.Content;
+using Aibou.Content.Compression;
 using Aibou.Content.Pak;
 using Aibou.Core.Hosting;
 using Aibou.GameApplication;
@@ -37,7 +38,8 @@ public static class WindowsGame
         string pak = Path.Combine(AppContext.BaseDirectory, "Content", "content.pak");
         if (File.Exists(pak))
         {
-            builder.AddContentProvider(_ => new PakContentProvider(AibouPakArchive.OpenFile(pak)));
+            PakCodecRegistry codecs = PakCompressionCodecs.CreateRegistry();
+            builder.AddContentProvider(_ => new PakContentProvider(AibouPakArchive.OpenFile(pak, codecs)));
         }
 
         if (args.Contains("--headless"))

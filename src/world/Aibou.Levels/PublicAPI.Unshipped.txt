@@ -82,6 +82,7 @@ Aibou.Levels.LevelCooker.GetCookedRelativePath(string! sourceRelativePath) -> st
 Aibou.Levels.LevelCooker.GetDependencies(System.ReadOnlySpan<byte> sourceBytes) -> System.Collections.Generic.IReadOnlyList<Aibou.Content.Cooking.AssetCookDependency>!
 Aibou.Levels.LevelCooker.LevelCooker() -> void
 Aibou.Levels.LevelCooker.Name.get -> string!
+Aibou.Levels.LevelCooker.Version.get -> int
 const Aibou.Levels.LevelCooker.AuthoringExtension = ".aiboulvl.json" -> string!
 const Aibou.Levels.LevelCooker.CookedExtension = ".aiboulvl" -> string!
 Aibou.Levels.LevelDocument
@@ -185,6 +186,7 @@ Aibou.Levels.Prefabs.PrefabCooker.CookAsync(Aibou.Content.Cooking.AssetCookConte
 Aibou.Levels.Prefabs.PrefabCooker.GetCookedRelativePath(string! sourceRelativePath) -> string!
 Aibou.Levels.Prefabs.PrefabCooker.GetDependencies(System.ReadOnlySpan<byte> sourceBytes) -> System.Collections.Generic.IReadOnlyList<Aibou.Content.Cooking.AssetCookDependency>!
 Aibou.Levels.Prefabs.PrefabCooker.Name.get -> string!
+Aibou.Levels.Prefabs.PrefabCooker.Version.get -> int
 Aibou.Levels.Prefabs.PrefabCooker.PrefabCooker() -> void
 const Aibou.Levels.Prefabs.PrefabCooker.AuthoringExtension = ".aibouprefab.json" -> string!
 const Aibou.Levels.Prefabs.PrefabCooker.CookedExtension = ".aibouprefab" -> string!
