@@ -71,6 +71,14 @@ reports missing variant identities. No runtime compiler fallback or capture
 branch exists in the jam template; the cooker is build-time-only and is not
 referenced by player projects.
 
+The cook file is an explicit source-generated DTO, not a serialization of
+`RendererOptions`; unknown fields fail with AIBOU source diagnostics. The
+archive records canonical shader-relevant renderer settings and capability
+tiers, and runtime creation rejects option drift or an uncovered active device.
+Content-relative logical material names and resolved dependency bytes keep
+archive identities independent of the checkout path. DXC identity participates
+in the content cook cache key.
+
 ## Wave 1 implementation
 - Material instances expose eight texture slots: `BaseColor`, `Normal`, `Emissive`, `MetalRough`, `Ramp`, `Ilm`, `SdfFace`, `Custom0`. `IlmChannelLayout.Genshin` uses ILM alpha as the ramp row; `GuiltyGear` uses it as a full-surface ink mask; `Custom` leaves alpha to shader graphs. Hair highlights use `HairSpecColor` and optional `Custom0` shift noise, independently of rim color. `ThresholdShadows`, `ToonLocalLights`, and `FlatAmbient` select toon-specific lighting behaviors.
 - Set `MaterialInstance.ReceiveSsao = false` to exclude that material from SSAO without another render target. Use `RenderStateKey.CreateStencilWrite(mask)` and `CreateStencilTest(compare, mask)` with `MaterialInstance.StencilRef` to mask hair and eyes.

@@ -196,16 +196,18 @@ still validates the generated module and creates actual GPU pipelines.
 
 The jam template's zero-configuration defaults cook its `Aibou/Unlit` material
 and renderer-owned built-ins. Add `Content\Shaders.aiboushaders` when the game
-uses other renderer options or dynamic shader requests. This source-generated
-JSON configuration accepts a `renderer` object with `RendererOptions` property
-names, optional `tiers`, `sourceOverrides`, `extraPipelineVariants`,
-`extraShaderVariants`, and `extraRequests`. Material names in extras are the
+uses other renderer options or dynamic shader requests. Its source-generated
+JSON schema has an explicit `renderer` DTO (for example
+`useDefault3DPasses`, `enableSky`, and `enableSsao`), optional `tiers`,
+`sourceOverrides`, `extraPipelineVariants`, `extraShaderVariants`, and
+`extraRequests`. Unknown fields are errors; this schema is deliberately
+independent of the runtime `RendererOptions` type. Material names in extras are
 content-relative source paths, such as `Player.aiboumat`. Extra compiler
 requests provide separate `hlslSource`/`hlslSourceFile` and
 `wgslSource`/`wgslSourceFile` fields so the same asset can cook every target.
 Referenced source files and all materials are cook dependencies; changing any
-of them invalidates the archive. Invalid configuration reports the asset path
-and AIBOU diagnostic line and column.
+of them or the DXC tool invalidates the archive. Invalid configuration reports
+the asset path and AIBOU diagnostic line and column.
 
 For example, set `"renderer": { "useDefault3DPasses": true }` to cook the
 standard 3D renderer's pass plan. The configuration must match the runtime
@@ -216,6 +218,10 @@ must still enumerate all eight combinations. This is deliberate: WARP may not
 select mesh-shader or ray-tracing paths, but a real adapter can. Do not infer
 archive completeness from the smoke device. Ray-tracing shader requests are
 only emitted when enabled in `renderer` options and selected by a tier.
+The archive records canonical shader-relevant renderer settings and tier
+coverage. Renderer startup compares these settings with the game's actual
+options and checks that the active device is covered; on drift it fails before
+shader use and names the option and configuration asset to edit.
 
 Windows publish runs exactly one strict `--smoke --software` pass; web publish
 runs the existing strict CDP browser smoke. Both load the cooked archive from

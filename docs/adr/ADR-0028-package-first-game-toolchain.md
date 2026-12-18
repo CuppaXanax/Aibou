@@ -44,6 +44,14 @@ one strict software smoke pass; web publish runs one strict CDP smoke pass.
 Neither path captures shaders or stages DXC in the payload. Deployment uses
 butler or SteamCMD and stores no credentials.
 
+The shader configuration is an explicit source-generated cook DTO rather than
+serialized `RendererOptions`; unknown fields fail with source diagnostics.
+Archives record a canonical fingerprint of shader-relevant renderer settings
+and declared capability tiers. Runtime renderer creation checks the settings
+and active device tier against that metadata before shader use. The content
+cooker supplies resolved material/source dependencies to the aggregate shader
+cook, and its cache key includes the DXC binary identity.
+
 ## Consequences
 
 Games can be generated and built anywhere using normal NuGet restore and

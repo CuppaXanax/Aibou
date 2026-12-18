@@ -1,4 +1,5 @@
 using Aibou.Content.Assets;
+using Aibou.Content.Materials;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
 
@@ -52,6 +53,32 @@ public readonly struct MaterialShaderMapping
         ArgumentNullException.ThrowIfNull(template);
         return Derive(material, template.ShadingModel);
     }
+
+    /// <summary>Derives shader feature flags implied by declared built-in texture slots in a material asset.</summary>
+    public static ShaderFeatureFlags GetDeclaredTextureFeatures(MaterialAssetDto material)
+    {
+        ArgumentNullException.ThrowIfNull(material);
+        ShaderFeatureFlags features = ShaderFeatureFlags.None;
+        if (HasTexture(material, MaterialParameterNames.Normal))
+        {
+            features |= ShaderFeatureFlags.NormalMap;
+        }
+        if (HasTexture(material, MaterialParameterNames.MetalRough))
+        {
+            features |= ShaderFeatureFlags.MetalRoughTex;
+        }
+        if (HasTexture(material, MaterialParameterNames.Emissive))
+        {
+            features |= ShaderFeatureFlags.Emissive;
+        }
+        return features;
+    }
+
+    private static bool HasTexture(MaterialAssetDto material, string slot) =>
+        material.Textures is not null &&
+        material.Textures.Any(pair =>
+            string.Equals(pair.Key, slot, StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrWhiteSpace(pair.Value));
 
     private static MaterialShaderMapping Derive(AibouMaterial material, ShadingModelId shadingModel)
     {

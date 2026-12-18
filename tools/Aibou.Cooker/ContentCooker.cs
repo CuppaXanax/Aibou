@@ -175,22 +175,7 @@ public static class ContentCooker
         CookManifest? previous = ReadCookManifest(cookManifestPath);
         var oldAssets = (previous?.Assets ?? []).ToDictionary(static asset => asset.SourcePath, PathComparer);
         SourceAsset[] discovered = DiscoverAssets(source, pipeline);
-        SourceAsset[] shaderConfigurations = discovered
-            .Where(static asset => asset.Cooker is ShaderArchiveCooker)
-            .ToArray();
-        if (shaderConfigurations.Length > 1)
-        {
-            throw new AssetCookDiagnosticsException(shaderConfigurations
-                .Select(static asset => new CookDiagnostic(
-                    asset.SourcePath,
-                    1004,
-                    $"Only one '{ShaderArchiveCooker.ConfigurationExtension}' shader configuration is allowed; cooked archive path is '{ShaderArchiveCooker.ArchivePath}'."))
-                .ToArray());
-        }
-
-        SourceAsset[] assets = shaderConfigurations.Length == 0
-            ? [.. discovered, CreateDefaultShaderAsset(source, pipeline)]
-            : discovered;
+        SourceAsset[] assets = [.. discovered, .. CreateSyntheticAssets(source, discovered, pipeline)];
         Array.Sort(assets, static (left, right) => StringComparer.Ordinal.Compare(left.SourcePath, right.SourcePath));
         var sourceMap = assets.ToDictionary(static asset => asset.SourcePath, PathComparer);
         var cookedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -206,13 +191,13 @@ public static class ContentCooker
             try
             {
                 IEnumerable<AssetCookDependency> dependencies = asset.Cooker.GetDependencies(asset.SourceBytes);
-                if (asset.Cooker is ShaderArchiveCooker)
+                if (asset.Cooker is IAssetCookerAggregateInputs aggregateCooker)
                 {
                     dependencies = dependencies.Concat(assets
-                        .Where(static candidate => candidate.Cooker.AssetType == "material")
-                        .Select(material => new AssetCookDependency(
-                            Path.GetRelativePath(Path.GetDirectoryName(asset.FullPath)!, material.FullPath).Replace('\\', '/'),
-                            "material")));
+                        .Where(candidate => aggregateCooker.AggregateAssetTypes.Contains(candidate.Cooker.AssetType, StringComparer.Ordinal))
+                        .Select(candidate => new AssetCookDependency(
+                            Path.GetRelativePath(Path.GetDirectoryName(asset.FullPath)!, candidate.FullPath).Replace('\\', '/'),
+                            candidate.Cooker.AssetType)));
                 }
 
                 asset.RawDependencies = LocateDependencySources(asset.SourceBytes, dependencies.ToArray())
@@ -358,19 +343,52 @@ public static class ContentCooker
         return [.. assets];
     }
 
-    private static SourceAsset CreateDefaultShaderAsset(string source, AssetCookingPipeline pipeline)
+    private static SourceAsset[] CreateSyntheticAssets(
+        string source,
+        IReadOnlyList<SourceAsset> discovered,
+        AssetCookingPipeline pipeline)
     {
-        IAssetCooker cooker = pipeline.Cookers.OfType<ShaderArchiveCooker>().First();
-        string sourcePath = "Aibou.Default" + ShaderArchiveCooker.ConfigurationExtension;
-        byte[] sourceBytes = "{}"u8.ToArray();
-        return new SourceAsset(
-            sourcePath,
-            Path.Combine(source, sourcePath),
-            cooker.GetCookedRelativePath(sourcePath),
-            cooker,
-            sourceBytes,
-            HashBytes(sourceBytes),
-            isSynthetic: true);
+        List<SourceAsset> synthetic = [];
+        foreach (IAssetCookerSyntheticSource provider in pipeline.Cookers.OfType<IAssetCookerSyntheticSource>())
+        {
+            IAssetCooker cooker = (IAssetCooker)provider;
+            if (discovered.Any(asset => ReferenceEquals(asset.Cooker, cooker)))
+            {
+                continue;
+            }
+
+            string path = provider.SyntheticSourcePath;
+            byte[] bytes = provider.SyntheticSourceBytes.ToArray();
+            synthetic.Add(new SourceAsset(
+                path,
+                Path.Combine(source, path),
+                cooker.GetCookedRelativePath(path).Replace('\\', '/'),
+                cooker,
+                bytes,
+                HashBytes(bytes),
+                isSynthetic: true));
+        }
+        return [.. synthetic];
+    }
+
+    private static AssetCookAggregateInput[] GetAggregateInputs(SourceAsset asset)
+    {
+        if (asset.Cooker is not IAssetCookerAggregateInputs aggregateCooker)
+        {
+            return [];
+        }
+
+        return asset.Dependencies
+            .Where(dependency => aggregateCooker.AggregateAssetTypes.Contains(
+                dependency.Asset.Cooker.AssetType,
+                StringComparer.Ordinal))
+            .Select(static dependency => new AssetCookAggregateInput(
+                dependency.Path,
+                dependency.ResolvedPath,
+                dependency.Asset.Cooker.AssetType,
+                dependency.Asset.SourceBytes,
+                dependency.Asset.CookedBytes))
+            .ToArray();
     }
 
     private static bool IsSynthetic(SourceAsset asset) =>
@@ -795,18 +813,10 @@ public static class ContentCooker
                 forceRebuild: true,
                 properties: new Dictionary<string, string>(StringComparer.Ordinal)
                 {
-                    ["configuration"] = configuration,
-                    ["shader.materialPaths"] = asset.Cooker is ShaderArchiveCooker
-                        ? string.Join('\n', asset.Dependencies
-                            .Where(static dependency => dependency.Asset.Cooker.AssetType == "material")
-                            .Select(static dependency => dependency.Asset.FullPath)
-                            .OrderBy(static path => path, StringComparer.Ordinal))
-                        : string.Empty,
-                    ["shader.dxcIdentity"] = asset.Cooker is ShaderArchiveCooker shaderCooker
-                        ? shaderCooker.GetDxcCacheIdentity()
-                        : string.Empty
+                    ["configuration"] = configuration
                 },
-                cancellationToken).ConfigureAwait(false);
+                aggregateInputs: GetAggregateInputs(asset),
+                cancellationToken: cancellationToken).ConfigureAwait(false);
             ValidateAlignment(asset.SourcePath, result.AlignmentBytes);
             asset.AlignmentBytes = result.AlignmentBytes;
             byte[] cookedBytes = await File.ReadAllBytesAsync(stageOutput, cancellationToken).ConfigureAwait(false);
@@ -842,10 +852,6 @@ public static class ContentCooker
         {
             activity?.SetStatus(ActivityStatusCode.Error, exception.Message);
             CookDiagnostic diagnostic = CreateSourceDiagnostic(asset.SourcePath, exception);
-            if (asset.Cooker is ShaderArchiveCooker && diagnostic.Line == 0)
-            {
-                diagnostic = diagnostic with { Line = 1, Column = 1 };
-            }
             throw new AssetCookException(
                 asset.SourcePath,
                 diagnostic.Message,
@@ -872,9 +878,9 @@ public static class ContentCooker
             Append(hash, dependency.ResolvedPath);
             Append(hash, dependency.Asset.ObjectSha256);
         }
-        if (asset.Cooker is ShaderArchiveCooker shaderCooker)
+        if (asset.Cooker is IAssetCookerToolIdentity toolIdentity)
         {
-            Append(hash, shaderCooker.GetDxcCacheIdentity());
+            Append(hash, toolIdentity.GetToolIdentity());
         }
 
         return Convert.ToHexString(hash.GetHashAndReset());

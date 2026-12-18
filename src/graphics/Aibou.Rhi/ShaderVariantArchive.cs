@@ -9,28 +9,77 @@ public sealed class ShaderVariantArchive : IShaderCompiler
     private const uint Magic = 0x31534841; // AHS1
     private readonly string _format;
     private readonly IShaderCompiler? _compiler;
+    private readonly ShaderVariantArchiveMetadata _metadata;
     private readonly SortedDictionary<string, string> _manifest = new(StringComparer.Ordinal);
     private readonly SortedDictionary<string, byte[]> _blobs = new(StringComparer.Ordinal);
 
-    private ShaderVariantArchive(string format, IShaderCompiler? compiler)
+    private ShaderVariantArchive(string format, IShaderCompiler? compiler, ShaderVariantArchiveMetadata metadata)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(format);
+        ArgumentNullException.ThrowIfNull(metadata);
         _format = format;
         _compiler = compiler;
+        _metadata = metadata;
     }
 
     /// <summary>Gets the backend format identifier stored in the archive.</summary>
     public string Format => _format;
 
+    /// <summary>Gets the canonical cook settings and tiers stored in this archive.</summary>
+    public ShaderVariantArchiveMetadata Metadata => _metadata;
+
     /// <summary>Records all requested variants, including hits in the underlying compiler's development cache.</summary>
-    public static ShaderVariantArchive Capture(string format, IShaderCompiler compiler)
+    public static ShaderVariantArchive Capture(
+        string format,
+        IShaderCompiler compiler,
+        ShaderVariantArchiveMetadata? metadata = null)
     {
         ArgumentNullException.ThrowIfNull(compiler);
-        return new(format, compiler);
+        return new(format, compiler, metadata ?? ShaderVariantArchiveMetadata.Empty);
     }
 
     /// <summary>Gets the sorted shader identities recorded in this archive.</summary>
     public IReadOnlyList<string> VariantIdentities => Array.AsReadOnly(_manifest.Keys.ToArray());
+
+    /// <summary>Fails when runtime shader settings or capabilities differ from those recorded at cook time.</summary>
+    public void VerifyRuntimeConfiguration(
+        IReadOnlyDictionary<string, string> rendererOptions,
+        ShaderVariantCapabilityTier runtimeTier)
+    {
+        ArgumentNullException.ThrowIfNull(rendererOptions);
+        List<string> differences = [];
+        SortedSet<string> optionNames = new(_metadata.RendererOptions.Keys, StringComparer.Ordinal);
+        optionNames.UnionWith(rendererOptions.Keys);
+        foreach (string name in optionNames)
+        {
+            bool cooked = _metadata.RendererOptions.TryGetValue(name, out string? cookedValue);
+            bool runtime = rendererOptions.TryGetValue(name, out string? runtimeValue);
+            if (cooked != runtime || !string.Equals(cookedValue, runtimeValue, StringComparison.Ordinal))
+            {
+                differences.Add(
+                    $"  - {name}: cooked={(cooked ? cookedValue : "<missing>")}, runtime={(runtime ? runtimeValue : "<missing>")}");
+            }
+        }
+
+        if (differences.Count != 0)
+        {
+            throw new InvalidOperationException(
+                $"Shader archive configuration drift detected; runtime RendererOptions differ from the cooked settings in '{GetConfigurationDisplayPath()}':" +
+                $"{Environment.NewLine}{string.Join(Environment.NewLine, differences)}" +
+                $"{Environment.NewLine}Align the game's RendererOptions with this content asset, then recook and republish.");
+        }
+
+        if (!_metadata.Tiers.Any(tier =>
+                (!runtimeTier.MeshShaders || tier.MeshShaders) &&
+                (!runtimeTier.RayTracing || tier.RayTracing) &&
+                (!runtimeTier.ShaderModel66 || tier.ShaderModel66)))
+        {
+            throw new InvalidOperationException(
+                $"Shader archive capability coverage failed for runtime tier '{runtimeTier.Name}' " +
+                $"(meshShaders={runtimeTier.MeshShaders}, rayTracing={runtimeTier.RayTracing}, shaderModel66={runtimeTier.ShaderModel66}); " +
+                $"add a covering tier to '{GetConfigurationDisplayPath()}', then recook and republish.");
+        }
+    }
 
     /// <summary>Resolves a direct request by its exact source, sorted defines, entry point, stage and profile.</summary>
     public ShaderCompileResult Compile(ShaderCompileRequest request)
@@ -92,6 +141,22 @@ public sealed class ShaderVariantArchive : IShaderCompiler
         using var writer = new BinaryWriter(data, Encoding.UTF8, leaveOpen: true);
         writer.Write(Magic);
         writer.Write(_format);
+        writer.Write(_metadata.ConfigurationPath);
+        writer.Write(_metadata.RendererOptions.Count);
+        foreach ((string name, string value) in _metadata.RendererOptions.OrderBy(static pair => pair.Key, StringComparer.Ordinal))
+        {
+            writer.Write(name);
+            writer.Write(value);
+        }
+        writer.Write(_metadata.Tiers.Count);
+        foreach (ShaderVariantCapabilityTier tier in _metadata.Tiers)
+        {
+            writer.Write(tier.Name);
+            writer.Write(tier.MeshShaders);
+            writer.Write(tier.RayTracing);
+            writer.Write(tier.ShaderModel66);
+        }
+        writer.Write(_metadata.Fingerprint);
         writer.Write(_blobs.Count);
         foreach (var blob in _blobs.Values)
         {
@@ -126,7 +191,42 @@ public sealed class ShaderVariantArchive : IShaderCompiler
             throw new InvalidDataException($"Expected an AHS1 {format} archive.");
         }
 
-        var archive = new ShaderVariantArchive(format, null);
+        string configurationPath = reader.ReadString();
+        int optionCount = ReadCount(reader, stream, "renderer option");
+        Dictionary<string, string> rendererOptions = new(StringComparer.Ordinal);
+        for (int i = 0; i < optionCount; i++)
+        {
+            if (!rendererOptions.TryAdd(reader.ReadString(), reader.ReadString()))
+            {
+                throw new InvalidDataException("Duplicate shader archive renderer option.");
+            }
+        }
+        int tierCount = ReadCount(reader, stream, "capability tier");
+        ShaderVariantCapabilityTier[] tiers = new ShaderVariantCapabilityTier[tierCount];
+        for (int i = 0; i < tierCount; i++)
+        {
+            tiers[i] = new ShaderVariantCapabilityTier(
+                reader.ReadString(),
+                reader.ReadBoolean(),
+                reader.ReadBoolean(),
+                reader.ReadBoolean());
+        }
+        string fingerprint = reader.ReadString();
+        ShaderVariantArchiveMetadata metadata;
+        try
+        {
+            metadata = new ShaderVariantArchiveMetadata(configurationPath, rendererOptions, tiers);
+        }
+        catch (ArgumentException exception)
+        {
+            throw new InvalidDataException("Invalid shader archive configuration metadata.", exception);
+        }
+        if (!string.Equals(metadata.Fingerprint, fingerprint, StringComparison.Ordinal))
+        {
+            throw new InvalidDataException("Invalid shader archive configuration fingerprint.");
+        }
+
+        var archive = new ShaderVariantArchive(format, null, metadata);
         int count = reader.ReadInt32();
         for (int i = 0; i < count; i++)
         {
@@ -155,5 +255,18 @@ public sealed class ShaderVariantArchive : IShaderCompiler
         }
 
         return archive;
+    }
+
+    private string GetConfigurationDisplayPath() =>
+        "Content\\" + _metadata.ConfigurationPath.Replace('/', '\\');
+
+    private static int ReadCount(BinaryReader reader, Stream stream, string name)
+    {
+        int count = reader.ReadInt32();
+        if (count < 0 || count > stream.Length - stream.Position)
+        {
+            throw new InvalidDataException($"Invalid shader archive {name} count.");
+        }
+        return count;
     }
 }

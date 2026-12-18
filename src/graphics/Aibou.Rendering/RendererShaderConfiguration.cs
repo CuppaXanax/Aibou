@@ -1,0 +1,43 @@
+using System.Globalization;
+using System.Collections.ObjectModel;
+
+namespace Aibou.Rendering;
+
+/// <summary>Canonicalizes renderer settings that select shader requests or pass permutations.</summary>
+public static class RendererShaderConfiguration
+{
+    /// <summary>
+    /// Returns stable, invariant-culture values for renderer options that affect shader archive coverage.
+    /// The returned keys are part of the shader archive metadata contract.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> GetCookRelevantOptions(RendererOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        Dictionary<string, string> values = new(StringComparer.Ordinal)
+        {
+            ["useDefault3DPasses"] = Bool(options.UseDefault3DPasses),
+            ["includeBuiltInShaders"] = Bool(options.IncludeBuiltInShaders),
+            ["enableComputeSkinCache"] = Bool(options.EnableComputeSkinCache),
+            ["enableSky"] = Bool(options.EnableSky),
+            ["maxShadowedSpotLights"] = Number(options.MaxShadowedSpotLights),
+            ["enableProbeGi"] = Bool(options.EnableProbeGi),
+            ["enableHairShadow"] = Bool(options.EnableHairShadow),
+            ["enableDepthPrePass"] = Bool(options.EnableDepthPrePass),
+            ["enableSsao"] = Bool(options.EnableSsao),
+            ["enableRayTracedShadows"] = Bool(options.EnableRayTracedShadows),
+            ["enableRayTracedReflections"] = Bool(options.EnableRayTracedReflections),
+            ["enableSsr"] = Bool(options.EnableSsr),
+            ["enableTaa"] = Bool(options.EnableTaa),
+            ["enableDepthOfField"] = Bool(options.EnableDepthOfField),
+            ["enableMotionBlur"] = Bool(options.EnableMotionBlur),
+            ["enableBloom"] = Bool(options.EnableBloom),
+            ["enableRetroPost"] = Bool(options.EnableRetroPost),
+            ["useFxaaPass"] = Bool(options.UseFxaaPass),
+            ["useInternalResolution"] = Bool(options.UseInternalResolution)
+        };
+        return new ReadOnlyDictionary<string, string>(values);
+    }
+
+    private static string Bool(bool value) => value ? "true" : "false";
+    private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
+}

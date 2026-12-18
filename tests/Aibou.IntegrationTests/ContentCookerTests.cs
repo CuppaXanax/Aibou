@@ -353,6 +353,58 @@ public sealed class ContentCookerTests : IDisposable
         Assert.Equal("paint.aiboumat", materialDependency.GetProperty("resolvedPath").GetString());
     }
 
+    [Fact]
+    public async Task ShaderArchive_IsByteIdenticalAcrossDifferentContentRoots()
+    {
+        string firstSource = Path.Combine(_root, "first", "Content");
+        string secondSource = Path.Combine(_root, "second", "Content");
+        string firstOutput = Path.Combine(_root, "first", "build");
+        string secondOutput = Path.Combine(_root, "second", "build");
+        foreach (string source in new[] { firstSource, secondSource })
+        {
+            Directory.CreateDirectory(Path.Combine(source, "Materials"));
+            File.WriteAllText(
+                Path.Combine(source, "Materials", "Player.aiboumat"),
+                """{"version":1,"template":"Aibou/Standard"}""");
+            File.WriteAllText(
+                Path.Combine(source, "Shaders.aiboushaders"),
+                """
+                {
+                  "renderer": { "useDefault3DPasses": false },
+                  "tiers": [{ "name": "webgpu" }],
+                  "extraPipelineVariants": [
+                    { "material": "Materials/Player.aiboumat", "pass": "ForwardMain", "targetLayoutId": 0 }
+                  ]
+                }
+                """);
+        }
+
+        await ContentCooker.BuildAsync(firstSource, firstOutput, "web");
+        await ContentCooker.BuildAsync(secondSource, secondOutput, "web");
+        using AibouPakArchive firstArchive = AibouPakArchive.OpenFile(
+            Path.Combine(firstOutput, "package", "content.pak"));
+        using AibouPakArchive secondArchive = AibouPakArchive.OpenFile(
+            Path.Combine(secondOutput, "package", "content.pak"));
+
+        Assert.Equal(
+            firstArchive.ReadBytes("Shaders/shaders.bin"),
+            secondArchive.ReadBytes("Shaders/shaders.bin"));
+    }
+
+    [Fact]
+    public async Task ShaderConfiguration_ReportsUnknownRendererOptionsWithSourceLocation()
+    {
+        File.WriteAllText(
+            Path.Combine(Source, "Shaders.aiboushaders"),
+            """{"renderer":{"useDefault3DPasses":false,"unknownOption":true}}""");
+
+        IOException error = await Assert.ThrowsAnyAsync<IOException>(
+            () => ContentCooker.BuildAsync(Source, Output, "web"));
+
+        Assert.Contains(@"Shaders.aiboushaders(1,", error.Message);
+        Assert.Contains("unknownOption", error.Message);
+    }
+
     private sealed class BlobCooker(int version) : IAssetCooker
     {
         public string Name => nameof(BlobCooker);

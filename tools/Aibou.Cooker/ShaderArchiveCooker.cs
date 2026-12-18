@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Aibou.Content;
@@ -21,7 +22,7 @@ namespace Aibou.Cooker;
 internal sealed class ShaderCookConfiguration
 {
     [JsonPropertyName("renderer")]
-    public RendererOptions Renderer { get; set; } = new() { UseDefault3DPasses = false };
+    public ShaderCookRendererOptions Renderer { get; set; } = new();
 
     [JsonPropertyName("tiers")]
     public ShaderCookTier[]? Tiers { get; set; }
@@ -37,6 +38,59 @@ internal sealed class ShaderCookConfiguration
 
     [JsonPropertyName("extraShaderVariants")]
     public ShaderCookExtraShader[]? ExtraShaderVariants { get; set; }
+}
+
+internal sealed class ShaderCookRendererOptions
+{
+    public bool UseDefault3DPasses { get; set; }
+    public bool IncludeBuiltInShaders { get; set; } = true;
+    public bool EnableComputeSkinCache { get; set; }
+    public bool EnableSky { get; set; } = true;
+    public int MaxShadowedSpotLights { get; set; } = 4;
+    public bool EnableProbeGi { get; set; } = true;
+    public bool EnableHairShadow { get; set; }
+    public bool EnableDepthPrePass { get; set; }
+    public bool EnableSsao { get; set; } = true;
+    public bool EnableRayTracedShadows { get; set; }
+    public bool EnableRayTracedReflections { get; set; }
+    public bool EnableSsr { get; set; }
+    public bool EnableTaa { get; set; }
+    public bool EnableDepthOfField { get; set; }
+    public bool EnableMotionBlur { get; set; }
+    public bool EnableBloom { get; set; }
+    public bool EnableRetroPost { get; set; }
+    public bool EnableFxaa { get; set; }
+    public bool UseInternalResolution { get; set; }
+
+    public RendererOptions ToRendererOptions()
+    {
+        bool lowResolution = UseInternalResolution;
+        return new RendererOptions
+        {
+            UseDefault3DPasses = UseDefault3DPasses,
+            IncludeBuiltInShaders = IncludeBuiltInShaders,
+            EnableComputeSkinCache = EnableComputeSkinCache,
+            EnableSky = EnableSky,
+            MaxShadowedSpotLights = MaxShadowedSpotLights,
+            EnableProbeGi = EnableProbeGi,
+            EnableHairShadow = EnableHairShadow,
+            EnableDepthPrePass = EnableDepthPrePass,
+            EnableSsao = EnableSsao,
+            EnableRayTracedShadows = EnableRayTracedShadows,
+            EnableRayTracedReflections = EnableRayTracedReflections,
+            EnableSsr = EnableSsr,
+            EnableTaa = EnableTaa,
+            EnableDepthOfField = EnableDepthOfField,
+            EnableMotionBlur = EnableMotionBlur,
+            EnableBloom = EnableBloom,
+            EnableRetroPost = EnableRetroPost,
+            EnableFxaa = EnableFxaa,
+            Width = lowResolution ? 2u : 1u,
+            Height = lowResolution ? 2u : 1u,
+            InternalWidth = lowResolution ? 1u : 0u,
+            InternalHeight = lowResolution ? 1u : 0u
+        };
+    }
 }
 
 internal sealed class ShaderCookTier
@@ -80,6 +134,7 @@ internal sealed class ShaderCookExtraShader
 
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
     UseStringEnumConverter = true)]
 [JsonSerializable(typeof(ShaderCookConfiguration))]
 internal partial class ShaderCookJson : JsonSerializerContext;
@@ -94,27 +149,27 @@ internal sealed class ShaderCookConfigurationException(
     public int Column { get; } = column;
 }
 
-internal sealed class ShaderArchiveCooker : IAssetCooker
+internal sealed class ShaderArchiveCooker :
+    IAssetCooker,
+    IAssetCookerAggregateInputs,
+    IAssetCookerSyntheticSource,
+    IAssetCookerToolIdentity
 {
     public const string ConfigurationExtension = ".aiboushaders";
     public const string ArchivePath = "Shaders/shaders.bin";
     private const string DefaultSourcePath = "Aibou.Default.aiboushaders";
-    private const ShaderFeatureFlags BuiltInFeatures =
-        ShaderFeatureFlags.Skinned |
-        ShaderFeatureFlags.Morph |
-        ShaderFeatureFlags.AlphaTest |
-        ShaderFeatureFlags.DoubleSided |
-        ShaderFeatureFlags.NormalMap |
-        ShaderFeatureFlags.Emissive |
-        ShaderFeatureFlags.MetalRoughTex;
+    private static readonly IReadOnlyCollection<string> AggregateTypes =
+        Array.AsReadOnly(new[] { "material", "shader-source" });
+    private static readonly byte[] DefaultSource = "{}"u8.ToArray();
 
     private readonly string? _dxcPath;
 
     public string Name => nameof(ShaderArchiveCooker);
     public string AssetType => "shader-archive";
     public int Version => 1;
-    private static bool IsSyntheticSourcePath(string path) =>
-        string.Equals(path, DefaultSourcePath, StringComparison.Ordinal);
+    public IReadOnlyCollection<string> AggregateAssetTypes => AggregateTypes;
+    public string SyntheticSourcePath => DefaultSourcePath;
+    public ReadOnlyMemory<byte> SyntheticSourceBytes => DefaultSource;
 
     public ShaderArchiveCooker(string? dxcPath)
     {
@@ -160,32 +215,40 @@ internal sealed class ShaderArchiveCooker : IAssetCooker
         AssetCookContext context,
         CancellationToken cancellationToken = default)
     {
-        byte[] sourceBytes = IsSyntheticSourcePath(context.SourceRelativePath)
-            ? "{}"u8.ToArray()
+        try
+        {
+            return await CookCoreAsync(context, cancellationToken).ConfigureAwait(false);
+        }
+        catch (ShaderCookConfigurationException)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            throw new ShaderCookConfigurationException(exception.Message, 1, 1, exception);
+        }
+    }
+
+    private async ValueTask<AssetCookResult> CookCoreAsync(
+        AssetCookContext context,
+        CancellationToken cancellationToken)
+    {
+        byte[] sourceBytes = context.SourceRelativePath == SyntheticSourcePath
+            ? SyntheticSourceBytes.ToArray()
             : await File.ReadAllBytesAsync(context.SourcePath, cancellationToken).ConfigureAwait(false);
         ShaderCookConfiguration configuration = ParseConfiguration(sourceBytes);
-        string[] materialPaths = GetProperty(context, "shader.materialPaths")
-            .Split('\n', StringSplitOptions.RemoveEmptyEntries);
         List<(string Path, MaterialAssetDto Dto, AibouMaterial Material)> materials = [];
-        foreach (string path in materialPaths.OrderBy(static path => path, StringComparer.Ordinal))
+        foreach (AssetCookAggregateInput input in context.AggregateInputs
+                     .Where(static input => input.AssetType == "material")
+                     .OrderBy(static input => input.SourceRelativePath, StringComparer.Ordinal))
         {
-            byte[] materialBytes = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
-            MaterialAssetDto dto = JsonSerializer.Deserialize(materialBytes, MaterialJsonContext.Default.MaterialAssetDto)
-                ?? throw new InvalidDataException($"Material '{path}' is empty.");
+            MaterialAssetDto dto = JsonSerializer.Deserialize(input.SourceBytes.Span, MaterialJsonContext.Default.MaterialAssetDto)
+                ?? throw new InvalidDataException($"Material '{input.SourceRelativePath}' is empty.");
             MaterialAssetValidator.Validate(dto);
-            AibouMaterial material = MaterialAssetValidator.ToMaterial(dto, Path.GetFileNameWithoutExtension(path));
-            if (dto.Textures is not null)
-            {
-                uint handle = 1;
-                foreach ((string name, string uri) in dto.Textures.OrderBy(static pair => pair.Key, StringComparer.Ordinal))
-                {
-                    if (!string.IsNullOrWhiteSpace(uri))
-                    {
-                        material.SetTexture(name, new AssetHandle<AibouTexture>(handle++, 1));
-                    }
-                }
-            }
-            materials.Add((path, dto, material));
+            AibouMaterial material = MaterialAssetValidator.ToMaterial(
+                dto,
+                Path.GetFileNameWithoutExtension(input.SourceRelativePath));
+            materials.Add((input.SourceRelativePath, dto, material));
         }
 
         string target = context.TargetPlatform;
@@ -206,8 +269,9 @@ internal sealed class ShaderArchiveCooker : IAssetCooker
             "web" => "wgsl",
             _ => throw new InvalidDataException($"Unsupported shader cook target '{target}'.")
         };
-        IShaderSourceProvider sources = CreateSourceProvider(context.SourcePath, configuration, emitter);
-        ShaderAsset[] shaders = CreateBuiltInShaders();
+        BuiltInMaterialShaderCatalog catalog = BuiltInMaterialShaderCatalog.Create(emitter);
+        IShaderSourceProvider sources = CreateSourceProvider(context, configuration, catalog);
+        IReadOnlyList<ShaderAsset> shaders = catalog.Shaders;
         var shaderByTemplate = shaders.ToDictionary(static shader => shader.Name, StringComparer.OrdinalIgnoreCase);
         ShaderSetMaterial[] shaderMaterials = materials.Select(item =>
         {
@@ -216,20 +280,25 @@ internal sealed class ShaderArchiveCooker : IAssetCooker
                 throw new InvalidDataException(
                     $"Material '{item.Path}' uses unsupported shader template '{item.Dto.Template}'.");
             }
-            return ShaderSetMaterial.FromMaterial(item.Path, shader, item.Material);
+            MaterialShaderMapping mapping = MaterialShaderMapping.FromMaterial(item.Material, shader);
+            return new ShaderSetMaterial(
+                item.Path,
+                shader,
+                mapping.Features | MaterialShaderMapping.GetDeclaredTextureFeatures(item.Dto),
+                mapping.ShadingModel,
+                mapping.State);
         }).ToArray();
 
-        RendererOptions options = configuration.Renderer ?? new RendererOptions { UseDefault3DPasses = false };
+        RendererOptions options = configuration.Renderer.ToRendererOptions();
         ShaderCookTier[] tierDeclarations = configuration.Tiers ?? DefaultTiers(isWeb);
         ValidateTierCoverage(tierDeclarations, isWeb, sourceBytes);
         RendererShaderTier[] tiers = tierDeclarations
             .Select(static tier => new RendererShaderTier(tier.Name, tier.MeshShaders, tier.RayTracing, tier.ShaderModel66))
             .ToArray();
-        ShaderSetExtraRequest[] extras = await CreateExtraRequestsAsync(
-            context.SourcePath,
+        ShaderSetExtraRequest[] extras = CreateExtraRequests(
+            context,
             configuration,
-            shaderTarget,
-            cancellationToken).ConfigureAwait(false);
+            shaderTarget);
         Dictionary<string, ShaderSetMaterial> materialMap = shaderMaterials
             .ToDictionary(static material => material.Name, StringComparer.OrdinalIgnoreCase);
         ShaderSetExtraPipelineVariant[] extraPipelines = (configuration.ExtraPipelineVariants ?? [])
@@ -290,17 +359,28 @@ internal sealed class ShaderArchiveCooker : IAssetCooker
             extraShaderVariants: extraShaders,
             extraRequests: extras);
 
-        IShaderCompiler compiler = CreateCompiler(format, context);
-        byte[] archive = ShaderSetCooker.Cook(set, format, shaderTarget, sources, compiler);
+        IShaderCompiler compiler = CreateCompiler(format);
+        string configurationPath = context.SourceRelativePath == SyntheticSourcePath
+            ? "Shaders.aiboushaders"
+            : context.SourceRelativePath;
+        ShaderVariantArchiveMetadata archiveMetadata = new(
+            configurationPath,
+            RendererShaderConfiguration.GetCookRelevantOptions(options),
+            tiers.Select(static tier => new ShaderVariantCapabilityTier(
+                tier.Name,
+                tier.MeshShaders,
+                tier.RayTracing,
+                tier.ShaderModel66)));
+        byte[] archive = ShaderSetCooker.Cook(set, format, shaderTarget, sources, compiler, archiveMetadata);
         await File.WriteAllBytesAsync(context.OutputPath, archive, cancellationToken).ConfigureAwait(false);
         return new AssetCookResult(context.SourceRelativePath, context.OutputRelativePath, sourceBytes.LongLength, archive.LongLength, false, Name);
     }
 
-    internal string GetDxcCacheIdentity()
+    public string GetToolIdentity()
     {
         if (_dxcPath is null || !File.Exists(_dxcPath))
         {
-            return _dxcPath ?? "missing";
+            return "missing";
         }
         using FileStream stream = File.OpenRead(_dxcPath);
         return Convert.ToHexString(SHA256.HashData(stream));
@@ -527,94 +607,34 @@ internal sealed class ShaderArchiveCooker : IAssetCooker
     }
 
     private static IShaderSourceProvider CreateSourceProvider(
-        string configPath,
+        AssetCookContext context,
         ShaderCookConfiguration configuration,
-        IShaderGraphEmitter emitter)
+        BuiltInMaterialShaderCatalog catalog)
     {
-        InMemoryShaderSourceProvider generatedSurfaces = new();
-        foreach ((string name, string hlslPath, string wgslPath) in BuiltInSurfacePaths)
-        {
-            ShaderGraphCompilation compilation = ShaderGraphCompiler.Compile(
-                name switch
-                {
-                    "Aibou/Standard" => BuiltInShaderGraphs.StandardPbr(),
-                    "Aibou/MToon" => BuiltInShaderGraphs.MToon(),
-                    _ => BuiltInShaderGraphs.Unlit()
-                },
-                emitter);
-            if (!string.IsNullOrEmpty(compilation.Hlsl))
-            {
-                generatedSurfaces.SetSource(hlslPath, compilation.Hlsl);
-            }
-            if (!string.IsNullOrEmpty(compilation.Wgsl))
-            {
-                generatedSurfaces.SetSource(wgslPath, compilation.Wgsl);
-            }
-        }
-
         InMemoryShaderSourceProvider sourceOverrides = new();
         if (configuration.SourceOverrides is not null)
         {
             foreach ((string logicalPath, string relativePath) in configuration.SourceOverrides.OrderBy(static pair => pair.Key, StringComparer.Ordinal))
             {
-                string sourcePath = ResolveRelativeToConfig(configPath, relativePath);
-                sourceOverrides.SetSource(logicalPath, File.ReadAllText(sourcePath));
+                sourceOverrides.SetSource(logicalPath, ReadSourceDependency(context, relativePath));
             }
         }
 
-        return new CompositeShaderSourceProvider(
-            sourceOverrides,
-            generatedSurfaces,
-            new GeneratedShaderSourceProvider(),
-            new EmbeddedShaderSourceProvider());
+        return new CompositeShaderSourceProvider(sourceOverrides, catalog.SourceProvider);
     }
 
-    private static readonly (string Name, string Hlsl, string Wgsl)[] BuiltInSurfacePaths =
-    [
-        ("Aibou/Standard", ShaderLibrary.GetGeneratedSurfacePath("Aibou/Standard", wgsl: false), ShaderLibrary.GetGeneratedSurfacePath("Aibou/Standard", wgsl: true)),
-        ("Aibou/MToon", ShaderLibrary.GetGeneratedSurfacePath("Aibou/MToon", wgsl: false), ShaderLibrary.GetGeneratedSurfacePath("Aibou/MToon", wgsl: true)),
-        ("Aibou/Unlit", ShaderLibrary.GetGeneratedSurfacePath("Aibou/Unlit", wgsl: false), ShaderLibrary.GetGeneratedSurfacePath("Aibou/Unlit", wgsl: true))
-    ];
-
-    private static ShaderAsset[] CreateBuiltInShaders()
-    {
-        ShaderAsset[] shaders =
-        [
-            new(1, ShaderLibrary.StandardTemplateName, BuiltInFeatures, ShadingModelId.Pbr, BuiltInSurfacePaths[0].Hlsl, BuiltInSurfacePaths[0].Wgsl),
-            new(2, ShaderLibrary.MToonTemplateName, BuiltInFeatures, ShadingModelId.MToon, BuiltInSurfacePaths[1].Hlsl, BuiltInSurfacePaths[1].Wgsl),
-            new(3, ShaderLibrary.UnlitTemplateName, BuiltInFeatures, ShadingModelId.Unlit, BuiltInSurfacePaths[2].Hlsl, BuiltInSurfacePaths[2].Wgsl)
-        ];
-        foreach (ShaderAsset shader in shaders)
-        {
-            SetBuiltInPasses(shader);
-        }
-        return shaders;
-    }
-
-    private static void SetBuiltInPasses(ShaderAsset asset)
-    {
-        asset.SetPass(ShaderPassId.ForwardMain, new ShaderPassSource { HlslPath = "Hlsl/Passes/ForwardMain.hlsl", WgslPath = "Wgsl/Passes/ForwardMain.wgsl", VertexEntryPoint = "MainVS", PixelEntryPoint = "MainPS" });
-        asset.SetPass(ShaderPassId.Transparent, new ShaderPassSource { HlslPath = "Hlsl/Passes/Transparent.hlsl", WgslPath = "Wgsl/Passes/Transparent.wgsl", VertexEntryPoint = "MainVS", PixelEntryPoint = "TransparentPS" });
-        asset.SetPass(ShaderPassId.ShadowCaster, new ShaderPassSource { HlslPath = "Hlsl/Passes/ShadowCaster.hlsl", WgslPath = "Wgsl/Passes/ShadowCaster.wgsl", VertexEntryPoint = "ShadowVS", PixelEntryPoint = "ShadowAlphaPS" });
-        asset.SetPass(ShaderPassId.DepthPrePass, new ShaderPassSource { HlslPath = "Hlsl/Passes/DepthPrePass.hlsl", WgslPath = "Wgsl/Passes/DepthPrePass.wgsl", VertexEntryPoint = "DepthVS", PixelEntryPoint = "DepthPS" });
-        asset.SetPass(ShaderPassId.RsmCaster, new ShaderPassSource { HlslPath = "Hlsl/Passes/RsmCaster.hlsl", WgslPath = "Wgsl/Passes/RsmCaster.wgsl", VertexEntryPoint = "RsmVS", PixelEntryPoint = "RsmPS" });
-        asset.SetPass(ShaderPassId.MeshletForward, new ShaderPassSource { HlslPath = "Hlsl/Passes/MeshletForward.hlsl", WgslPath = string.Empty, AmplificationEntryPoint = "MainAS", MeshEntryPoint = "MainMS", PixelEntryPoint = "MainPS" });
-        asset.SetPass(ShaderPassId.Outline, new ShaderPassSource { HlslPath = "Hlsl/Passes/Outline.hlsl", WgslPath = "Wgsl/Passes/Outline.wgsl", VertexEntryPoint = "OutlineVS", PixelEntryPoint = "OutlinePS" });
-    }
-
-    private static async Task<ShaderSetExtraRequest[]> CreateExtraRequestsAsync(
-        string configPath,
+    private static ShaderSetExtraRequest[] CreateExtraRequests(
+        AssetCookContext context,
         ShaderCookConfiguration configuration,
-        RhiShaderTarget target,
-        CancellationToken cancellationToken)
+        RhiShaderTarget target)
     {
         List<ShaderSetExtraRequest> requests = [];
         foreach (ShaderCookExtraRequest extra in configuration.ExtraRequests ?? [])
         {
             string? sourceFile = target.IsWgsl ? extra.WgslSourceFile : extra.HlslSourceFile;
             string source = target.IsWgsl
-                ? extra.WgslSource ?? await File.ReadAllTextAsync(ResolveRelativeToConfig(configPath, sourceFile!), cancellationToken).ConfigureAwait(false)
-                : extra.HlslSource ?? await File.ReadAllTextAsync(ResolveRelativeToConfig(configPath, sourceFile!), cancellationToken).ConfigureAwait(false);
+                ? extra.WgslSource ?? ReadSourceDependency(context, sourceFile!)
+                : extra.HlslSource ?? ReadSourceDependency(context, sourceFile!);
             if (sourceFile is not null &&
                 !sourceFile.EndsWith(target.IsWgsl ? ".wgsl" : ".hlsl", StringComparison.OrdinalIgnoreCase))
             {
@@ -632,6 +652,18 @@ internal sealed class ShaderArchiveCooker : IAssetCooker
             requests.Add(new ShaderSetExtraRequest(compileRequest, ParseCapabilities(extra.Requires)));
         }
         return [.. requests];
+    }
+
+    private static string ReadSourceDependency(AssetCookContext context, string referencePath)
+    {
+        AssetCookAggregateInput? input = context.AggregateInputs.FirstOrDefault(candidate =>
+            candidate.AssetType == "shader-source" &&
+            string.Equals(candidate.ReferencePath, referencePath, StringComparison.Ordinal));
+        if (input is null)
+        {
+            throw new InvalidDataException($"Shader source '{referencePath}' was not resolved from the content directory.");
+        }
+        return Encoding.UTF8.GetString(input.SourceBytes.Span).TrimStart('\uFEFF');
     }
 
     private static ShaderSetMaterial FindMaterial(
@@ -662,7 +694,7 @@ internal sealed class ShaderArchiveCooker : IAssetCooker
         return flags;
     }
 
-    private IShaderCompiler CreateCompiler(string format, AssetCookContext context)
+    private IShaderCompiler CreateCompiler(string format)
     {
         if (format == "wgsl")
         {
@@ -671,31 +703,23 @@ internal sealed class ShaderArchiveCooker : IAssetCooker
         string? path = _dxcPath;
         if (path is null || !File.Exists(path))
         {
-            throw new FileNotFoundException(
-                $"DXC is required to cook the {format} shader archive, but was not found at '{path ?? "(no SDK path supplied)"}'. Restore Aibou.Sdk and ensure AibouSdkToolsDirectory points to its tools\\dxc package contents.");
+            throw new ShaderCookConfigurationException(
+                $"DXC is required to cook the {format} shader archive but is not available from Aibou.Sdk. Restore Aibou.Sdk and ensure AibouSdkToolsDirectory points to its tools\\dxc package contents.",
+                1,
+                1);
         }
         string cache = Path.Combine(Path.GetTempPath(), "aibou-shader-cook-cache", format);
         return format switch
         {
             "dxil" when OperatingSystem.IsWindowsVersionAtLeast(10) =>
                 new DxcShaderCompiler(path, cache, RhiShaderTarget.Hlsl6_6),
-            "dxil" => throw new PlatformNotSupportedException("DXIL shaders must be cooked on Windows 10 or later."),
+            "dxil" => throw new ShaderCookConfigurationException(
+                "DXIL shaders must be cooked on Windows 10 or later.",
+                1,
+                1),
             "spirv" => new SpirvDxcShaderCompiler(path, cache),
             _ => throw new InvalidDataException($"Unsupported shader archive format '{format}'.")
         };
     }
 
-    private static string GetProperty(AssetCookContext context, string name) =>
-        context.Properties is not null && context.Properties.TryGetValue(name, out string? value)
-            ? value
-            : string.Empty;
-
-    private static string ResolveRelativeToConfig(string configPath, string relativePath)
-    {
-        if (Path.IsPathRooted(relativePath))
-        {
-            throw new InvalidDataException($"Shader source path '{relativePath}' must be relative to the configuration file.");
-        }
-        return Path.GetFullPath(Path.Combine(Path.GetDirectoryName(configPath)!, relativePath));
-    }
 }

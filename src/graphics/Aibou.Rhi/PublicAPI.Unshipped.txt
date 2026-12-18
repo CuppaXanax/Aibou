@@ -100,13 +100,28 @@ Aibou.Rhi.IRhiRayTracingCapability.UpdateTopLevelAS(Aibou.Rhi.IRhiCommandList! c
 Aibou.Rhi.IShaderCompiler
 Aibou.Rhi.IShaderCompiler.Compile(Aibou.Rhi.ShaderCompileRequest! request) -> Aibou.Rhi.ShaderCompileResult!
 Aibou.Rhi.ShaderVariantArchive
+Aibou.Rhi.ShaderVariantArchive.Metadata.get -> Aibou.Rhi.ShaderVariantArchiveMetadata!
 Aibou.Rhi.ShaderVariantArchive.Format.get -> string!
 Aibou.Rhi.ShaderVariantArchive.VariantIdentities.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Aibou.Rhi.ShaderVariantArchive.Compile(Aibou.Rhi.ShaderCompileRequest! request) -> Aibou.Rhi.ShaderCompileResult!
 Aibou.Rhi.ShaderVariantArchive.Resolve(string! variant, System.Func<Aibou.Rhi.ShaderCompileRequest!>! prepare) -> Aibou.Rhi.ShaderCompileResult!
 Aibou.Rhi.ShaderVariantArchive.ToArray() -> byte[]!
-static Aibou.Rhi.ShaderVariantArchive.Capture(string! format, Aibou.Rhi.IShaderCompiler! compiler) -> Aibou.Rhi.ShaderVariantArchive!
+static Aibou.Rhi.ShaderVariantArchive.Capture(string! format, Aibou.Rhi.IShaderCompiler! compiler, Aibou.Rhi.ShaderVariantArchiveMetadata? metadata = null) -> Aibou.Rhi.ShaderVariantArchive!
 static Aibou.Rhi.ShaderVariantArchive.Open(string! format, byte[]! data) -> Aibou.Rhi.ShaderVariantArchive!
+Aibou.Rhi.ShaderVariantArchive.VerifyRuntimeConfiguration(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! rendererOptions, Aibou.Rhi.ShaderVariantCapabilityTier runtimeTier) -> void
+Aibou.Rhi.ShaderVariantArchiveMetadata
+Aibou.Rhi.ShaderVariantArchiveMetadata.ConfigurationPath.get -> string!
+Aibou.Rhi.ShaderVariantArchiveMetadata.Fingerprint.get -> string!
+Aibou.Rhi.ShaderVariantArchiveMetadata.RendererOptions.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Aibou.Rhi.ShaderVariantArchiveMetadata.Tiers.get -> System.Collections.Generic.IReadOnlyList<Aibou.Rhi.ShaderVariantCapabilityTier>!
+Aibou.Rhi.ShaderVariantArchiveMetadata.ShaderVariantArchiveMetadata(string! configurationPath, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! rendererOptions, System.Collections.Generic.IEnumerable<Aibou.Rhi.ShaderVariantCapabilityTier>! tiers) -> void
+Aibou.Rhi.ShaderVariantCapabilityTier
+Aibou.Rhi.ShaderVariantCapabilityTier.ShaderVariantCapabilityTier() -> void
+Aibou.Rhi.ShaderVariantCapabilityTier.Name.get -> string!
+Aibou.Rhi.ShaderVariantCapabilityTier.MeshShaders.get -> bool
+Aibou.Rhi.ShaderVariantCapabilityTier.RayTracing.get -> bool
+Aibou.Rhi.ShaderVariantCapabilityTier.ShaderModel66.get -> bool
+Aibou.Rhi.ShaderVariantCapabilityTier.ShaderVariantCapabilityTier(string! name, bool meshShaders, bool rayTracing, bool shaderModel66) -> void
 Aibou.Rhi.Materials.MaterialTextureSlot
 Aibou.Rhi.Materials.MaterialTextureSlot.BaseColor = 0 -> Aibou.Rhi.Materials.MaterialTextureSlot
 Aibou.Rhi.Materials.MaterialTextureSlot.Custom0 = 7 -> Aibou.Rhi.Materials.MaterialTextureSlot

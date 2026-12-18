@@ -78,6 +78,26 @@ public sealed class MaterialShaderTests
     }
 
     [Fact]
+    public void MaterialShaderMapping_DerivesTextureFeaturesFromDeclaredAssetSlots()
+    {
+        MaterialAssetDto dto = new()
+        {
+            Textures = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                [MaterialParameterNames.Normal] = "normal.png",
+                [MaterialParameterNames.MetalRough] = "metal-rough.png",
+                [MaterialParameterNames.Emissive] = "emissive.png",
+                [MaterialParameterNames.BaseColor] = "base-color.png",
+                ["customMap"] = "custom.png"
+            }
+        };
+
+        Assert.Equal(
+            ShaderFeatureFlags.NormalMap | ShaderFeatureFlags.MetalRoughTex | ShaderFeatureFlags.Emissive,
+            MaterialShaderMapping.GetDeclaredTextureFeatures(dto));
+    }
+
+    [Fact]
     public void BinaryMaterial_RoundTripsNamedParametersInVersionOne()
     {
         var material = new AibouMaterial
