@@ -40,6 +40,10 @@ public sealed class VulkanRhiWave1Tests
     [Fact]
     public void DxcProducesValidVulkan13Spirv()
     {
+        if (!VulkanTestEnvironment.HasSpirvDxc)
+        {
+            return;
+        }
         SpirvDxcShaderCompiler compiler = new();
         ShaderCompileResult result = compiler.Compile(new ShaderCompileRequest(
             "Vulkan wave-one ABI",
@@ -85,6 +89,10 @@ public sealed class VulkanRhiWave1Tests
     [Fact]
     public void DrawsTriangleWithFortyDwordRootConstantsAndNoValidationErrors()
     {
+        if (!VulkanTestEnvironment.HasVulkanRuntimeAndSpirvDxc)
+        {
+            return;
+        }
         SpirvDxcShaderCompiler compiler = new();
         byte[] vertexShader = compiler.Compile(new ShaderCompileRequest(
             "Vulkan triangle",
@@ -190,6 +198,10 @@ public sealed class VulkanRhiWave1Tests
     [Fact]
     public void BackFaceCullingPreservesCounterClockwiseWindingAndYOrientation()
     {
+        if (!VulkanTestEnvironment.HasVulkanRuntimeAndSpirvDxc)
+        {
+            return;
+        }
         SpirvDxcShaderCompiler compiler = new();
         byte[] vertexShader = compiler.Compile(new ShaderCompileRequest(
             "Vulkan orientation",

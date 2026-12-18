@@ -145,6 +145,10 @@ public sealed class VulkanRhiWave2Tests
     [Fact]
     public void RendersDepthTestedAlphaBlendedQuadWithBindlessTexture()
     {
+        if (!VulkanTestEnvironment.HasVulkanRuntimeAndSpirvDxc)
+        {
+            return;
+        }
         SpirvDxcShaderCompiler compiler = new();
         byte[] vertexShader = Compile(compiler, BindlessTexturedQuadShader, "MainVS", ShaderStage.Vertex);
         byte[] pixelShader = Compile(compiler, BindlessTexturedQuadShader, "MainPS", ShaderStage.Pixel);
@@ -266,6 +270,10 @@ public sealed class VulkanRhiWave2Tests
     [Fact]
     public void DispatchWritesDeviceLocalStorageBufferAndReadsItBack()
     {
+        if (!VulkanTestEnvironment.HasVulkanRuntimeAndSpirvDxc)
+        {
+            return;
+        }
         SpirvDxcShaderCompiler compiler = new();
         byte[] computeShader = Compile(compiler, ComputeShader, "CSMain", ShaderStage.Compute);
         using VulkanRhiDevice device = CreateValidatedDevice();
@@ -313,6 +321,10 @@ public sealed class VulkanRhiWave2Tests
     [Fact]
     public void RendersFourTargetsWithDepthStencilAndIndirectDrawTimestamps()
     {
+        if (!VulkanTestEnvironment.HasVulkanRuntimeAndSpirvDxc)
+        {
+            return;
+        }
         SpirvDxcShaderCompiler compiler = new();
         byte[] vertexShader = Compile(compiler, FourTargetShader, "MainVS", ShaderStage.Vertex);
         byte[] pixelShader = Compile(compiler, FourTargetShader, "MainPS", ShaderStage.Pixel);
@@ -421,6 +433,10 @@ public sealed class VulkanRhiWave2Tests
     [Fact]
     public void RebindsSet0ConstantBuffersBetweenDrawsInOneCommandList()
     {
+        if (!VulkanTestEnvironment.HasVulkanRuntimeAndSpirvDxc)
+        {
+            return;
+        }
         SpirvDxcShaderCompiler compiler = new();
         byte[] vertexShader = Compile(compiler, ConstantBufferShader, "MainVS", ShaderStage.Vertex);
         byte[] pixelShader = Compile(compiler, ConstantBufferShader, "MainPS", ShaderStage.Pixel);
@@ -489,6 +505,10 @@ public sealed class VulkanRhiWave2Tests
     [Fact]
     public void ReusesCommandBuffersAndTimestampQueriesAcrossSixFrames()
     {
+        if (!VulkanTestEnvironment.HasVulkanRuntimeAndSpirvDxc)
+        {
+            return;
+        }
         using VulkanRhiDevice device = CreateValidatedDevice();
         for (int frame = 0; frame < 6; frame++)
         {
@@ -513,6 +533,10 @@ public sealed class VulkanRhiWave2Tests
     [Fact]
     public void SupportsDepthOnlyPipelinesAndSampledD24S8Views()
     {
+        if (!VulkanTestEnvironment.HasVulkanRuntimeAndSpirvDxc)
+        {
+            return;
+        }
         SpirvDxcShaderCompiler compiler = new();
         byte[] colorVertex = Compile(compiler, ConstantBufferShader, "MainVS", ShaderStage.Vertex);
         byte[] colorPixel = Compile(compiler, ConstantBufferShader, "MainPS", ShaderStage.Pixel);

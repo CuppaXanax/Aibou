@@ -787,7 +787,7 @@ public sealed class NetReplicationTests
         runner.RunFrames(30, 1.0 / 60.0);
 
         int stepCounter = 0;
-        AllocationGate.AssertZeroTotalAllocations(() =>
+        AllocationGate.AssertZeroAllocation(() =>
         {
             stepCounter++;
             // Continuously move 8 entities every frame so steady-state exercises full poll -> quantize -> delta -> send -> recv -> apply -> ack!

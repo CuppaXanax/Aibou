@@ -18,6 +18,11 @@ public sealed class VulkanRendererE2ETests
     [Fact]
     public void StandardRendererShaderGraphAndUiOverlay_RenderOffscreenWithValidation()
     {
+        if (!VulkanTestEnvironment.HasVulkanRuntimeAndSpirvDxc)
+        {
+            return;
+        }
+
         const uint width = 128;
         const uint height = 96;
 

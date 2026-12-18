@@ -113,11 +113,18 @@ public sealed unsafe class LinuxWindow : IWindow
         }
 
         ulong flags = options.Resizable ? WindowResizable : 0ul;
-        flags |= WindowVulkan;
         byte[] title = Encoding.UTF8.GetBytes(options.Title + '\0');
         fixed (byte* titlePointer = title)
         {
-            NativeHandle = _sdl.CreateWindow(titlePointer, checked((int)options.Width), checked((int)options.Height), flags);
+            NativeHandle = _sdl.CreateWindow(titlePointer, checked((int)options.Width), checked((int)options.Height), flags | WindowVulkan);
+            if (NativeHandle == nint.Zero)
+            {
+                string vulkanError = Marshal.PtrToStringUTF8((nint)_sdl.GetError()) ?? string.Empty;
+                if (vulkanError.Contains("Vulkan", StringComparison.OrdinalIgnoreCase))
+                {
+                    NativeHandle = _sdl.CreateWindow(titlePointer, checked((int)options.Width), checked((int)options.Height), flags);
+                }
+            }
         }
         if (NativeHandle == nint.Zero)
         {
