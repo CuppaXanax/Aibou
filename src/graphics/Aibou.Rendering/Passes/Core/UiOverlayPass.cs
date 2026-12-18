@@ -214,7 +214,14 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
 
         IRhiCommandList cmd = context.CommandList;
         _batcher.UploadAndBindFrame(cmd, context.FrameIndex, _vertices.AsSpan(0, quadCount * 4), backBuffer, width, height);
-        cmd.SetPipeline(_batcher.GetOrCreatePipeline(RhiBlendMode.AlphaBlend));
+        RhiPipelineHandle pipeline = _batcher.GetOrCreatePipeline(RhiBlendMode.AlphaBlend);
+        if (!pipeline.IsValid && context.Renderer.Compiler is ShaderVariantArchive { IsVerificationMode: true })
+        {
+            _quadCount = 0;
+            _batchCount = 0;
+            return;
+        }
+        cmd.SetPipeline(pipeline);
 
         uint invWidthBits = BitConverter.SingleToUInt32Bits(1.0f / width);
         uint invHeightBits = BitConverter.SingleToUInt32Bits(1.0f / height);

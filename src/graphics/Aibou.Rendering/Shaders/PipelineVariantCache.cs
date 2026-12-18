@@ -93,6 +93,8 @@ public sealed class PipelineVariantCache
     /// </summary>
     public int Generation { get; private set; }
 
+    internal bool IsVerificationMode => _shaderCache.IsVerificationMode;
+
     /// <summary>
     /// Gets the compilation errors recorded by the most recent <see cref="Reload"/> or <see cref="InvalidateShader"/> attempt, or empty if the reload succeeded.
     /// </summary>

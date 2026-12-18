@@ -284,6 +284,10 @@ internal sealed class ShadowPassDispatcher
                     matInst.GetPermutationKey(ShaderPassId.RsmCaster, drawFlags));
 
                 RhiPipelineHandle pipeline = ShaderLibrary.Pipelines.Get(in psoKey);
+                if (!pipeline.IsValid && ShaderLibrary.Pipelines.IsVerificationMode)
+                {
+                    continue;
+                }
 
                 bool canBatch = _frameUploader.GetStagedStaticGroup(s) <= 1
                     && !preSkinned;
@@ -357,6 +361,10 @@ internal sealed class ShadowPassDispatcher
                     rsmState,
                     matInst.GetPermutationKey(ShaderPassId.RsmCaster, drawFlags));
                 RhiPipelineHandle pipeline = ShaderLibrary.Pipelines.Get(in psoKey);
+                if (!pipeline.IsValid && ShaderLibrary.Pipelines.IsVerificationMode)
+                {
+                    continue;
+                }
                 if (pipeline != activePipeline)
                 {
                     cmd.SetPipeline(pipeline);
@@ -590,6 +598,10 @@ internal sealed class ShadowPassDispatcher
                         matInst.GetPermutationKey(ShaderPassId.ShadowCaster, drawFlags));
 
                     pipeline = ShaderLibrary.Pipelines.Get(in psoKey);
+                    if (!pipeline.IsValid && ShaderLibrary.Pipelines.IsVerificationMode)
+                    {
+                        continue;
+                    }
                     cachedPsoMeshId = inst.Mesh.Id;
                     cachedPsoMatId = inst.Material.Id;
                     cachedPsoFlags = drawFlags;
