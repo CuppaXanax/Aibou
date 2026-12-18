@@ -144,8 +144,8 @@ public sealed class ContentCookerTests : IDisposable
         {
             Cells =
             [
-                new LevelCellDescriptor { LevelUri = "Levels/one.aiboulvl" },
-                new LevelCellDescriptor { LevelUri = "Levels/two.aiboulvl" }
+                new LevelCellDescriptor { Coord = new LevelCellCoord(0, 0), LevelUri = "Levels/one.aiboulvl" },
+                new LevelCellDescriptor { Coord = new LevelCellCoord(1, 0), LevelUri = "Levels/two.aiboulvl" }
             ]
         };
         File.WriteAllBytes(
