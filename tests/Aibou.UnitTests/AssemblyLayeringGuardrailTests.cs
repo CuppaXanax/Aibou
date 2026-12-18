@@ -390,7 +390,7 @@ public sealed class AssemblyLayeringGuardrailTests
         XDocument.Load(path).Descendants()
             .Where(e => e.Name.LocalName is "ProjectReference" or "PackageReference" && e.Attribute("Include") is not null)
             .Select(e => e.Name.LocalName == "ProjectReference"
-                ? Path.GetFileNameWithoutExtension(e.Attribute("Include")!.Value)
+                ? Path.GetFileNameWithoutExtension(e.Attribute("Include")!.Value.Replace('\\', '/'))
                 : e.Attribute("Include")!.Value)
             .ToHashSet(StringComparer.Ordinal);
 

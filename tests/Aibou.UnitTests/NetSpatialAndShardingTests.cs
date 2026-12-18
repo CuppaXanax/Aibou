@@ -217,8 +217,7 @@ public sealed class NetSpatialAndShardingTests
         NetComponentRegistry registry = CreateTransformRegistry();
         GC.Collect();
         GC.WaitForPendingFinalizers();
-        GC.Collect();
-        long memBefore = GC.GetTotalMemory(true);
+        long memBefore = GC.GetAllocatedBytesForCurrentThread();
 
         var mmoServer = new ReplicationManager(
             ReplicationRole.Server,
@@ -230,7 +229,7 @@ public sealed class NetSpatialAndShardingTests
             baselineRingDepth: 4,
             maxInScopePerConnection: 128);
 
-        long memAfter = GC.GetTotalMemory(false);
+        long memAfter = GC.GetAllocatedBytesForCurrentThread();
         long deltaBytes = memAfter - memBefore;
 
         // Dense 1,000 x 10,000 NetTransform3D baselines would exceed 400+ MB; sparse K=4 + 128 in-scope stays well under 180 MB.

@@ -479,7 +479,7 @@ public sealed class DevelopmentHotReloadTests
 
         using (var tcpClient = new TcpClient())
         {
-            await tcpClient.ConnectAsync(IPAddress.Loopback, port, timeout.Token);
+            await tcpClient.ConnectAsync("localhost", port, timeout.Token);
             NetworkStream stream = tcpClient.GetStream();
             byte[] request = Encoding.ASCII.GetBytes(
                 $"GET /aibou-reload/ HTTP/1.1\r\n" +

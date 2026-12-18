@@ -72,6 +72,9 @@ jobs:
           dotnet build src/audio/Aibou.Audio.Linux/Aibou.Audio.Linux.csproj -c Release
 
       - name: Unit Tests & Architectural Guardrails (Linux)
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
         run: dotnet test tests/Aibou.UnitTests/Aibou.UnitTests.csproj -c Release --verbosity minimal
 
       - name: Bellhop Rehearsal (Linux)

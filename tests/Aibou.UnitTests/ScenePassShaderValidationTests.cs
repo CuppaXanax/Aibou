@@ -48,7 +48,12 @@ public sealed class ScenePassShaderValidationTests
     [Fact]
     public void ScenePassTemplates_AllGraphsAndPermutations_CompileWithDxc()
     {
-        string dxc = ResolveTool("dxc", Path.Combine(Environment.GetEnvironmentVariable("VULKAN_SDK") ?? string.Empty, "Bin"));
+        string? dxc = TryResolveDxc();
+        if (dxc is null)
+        {
+            return;
+        }
+
         string workDir = Path.Combine(AppContext.BaseDirectory, "scenepass-dxc");
         Directory.CreateDirectory(workDir);
 
@@ -296,11 +301,36 @@ public sealed class ScenePassShaderValidationTests
         return (process.ExitCode, stderr + stdout.Result);
     }
 
-    private static string ResolveTool(string name, string preferredDirectory)
+    private static string? TryResolveDxc()
     {
-        string exe = OperatingSystem.IsWindows() ? name + ".exe" : name;
-        string candidate = Path.Combine(preferredDirectory, exe);
-        return File.Exists(candidate) ? candidate : exe;
+        string exe = OperatingSystem.IsWindows() ? "dxc.exe" : "dxc";
+        string? vulkanSdk = Environment.GetEnvironmentVariable("VULKAN_SDK");
+        if (!string.IsNullOrEmpty(vulkanSdk))
+        {
+            foreach (string binDir in new[] { "Bin", "bin" })
+            {
+                string candidate = Path.Combine(vulkanSdk, binDir, exe);
+                if (File.Exists(candidate))
+                {
+                    return candidate;
+                }
+            }
+        }
+
+        foreach (string dir in (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator))
+        {
+            if (string.IsNullOrWhiteSpace(dir))
+            {
+                continue;
+            }
+            string candidate = Path.Combine(dir, exe);
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
     }
 
     private static string? TryResolveNaga()

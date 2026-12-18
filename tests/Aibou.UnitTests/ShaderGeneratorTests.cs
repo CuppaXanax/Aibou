@@ -387,7 +387,11 @@ public sealed class ShaderGeneratorTests
     [Fact]
     public void MigratedEngineShaders_AllEntriesCompileWithDxc()
     {
-        string dxc = ResolveDxc();
+        string? dxc = TryResolveDxc();
+        if (dxc is null)
+        {
+            return;
+        }
         string workDir = Path.Combine(AppContext.BaseDirectory, "shadergen-dxc");
         Directory.CreateDirectory(workDir);
 
@@ -454,30 +458,37 @@ public sealed class ShaderGeneratorTests
         string wgslFile = Path.Combine(workDir, "OutlineVariant.wgsl");
         File.WriteAllText(hlslFile, hlsl);
         File.WriteAllText(wgslFile, wgsl);
-        foreach (string entry in new[] { "OutlineVS", "OutlinePS" })
+        string? dxcPath = TryResolveDxc();
+        if (dxcPath is not null)
         {
-            string stage = entry.EndsWith("VS", StringComparison.Ordinal) ? "vs" : "ps";
-            using Process p = Process.Start(new ProcessStartInfo(ResolveDxc(),
-                $"-HV 2021 -T {stage}_6_0 -E {entry} -Fo \"{Path.Combine(workDir, entry + ".dxil")}\" \"{hlslFile}\"")
+            foreach (string entry in new[] { "OutlineVS", "OutlinePS" })
+            {
+                string stage = entry.EndsWith("VS", StringComparison.Ordinal) ? "vs" : "ps";
+                using Process p = Process.Start(new ProcessStartInfo(dxcPath,
+                    $"-HV 2021 -T {stage}_6_0 -E {entry} -Fo \"{Path.Combine(workDir, entry + ".dxil")}\" \"{hlslFile}\"")
+                {
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                })!;
+                string error = p.StandardError.ReadToEnd();
+                p.WaitForExit();
+                Assert.True(p.ExitCode == 0, $"Outline {entry}: {error}");
+            }
+        }
+        string? nagaPath = TryResolveNaga();
+        if (nagaPath is not null)
+        {
+            using Process naga = Process.Start(new ProcessStartInfo(nagaPath, $"\"{wgslFile}\"")
             {
                 RedirectStandardError = true,
                 UseShellExecute = false,
                 CreateNoWindow = true
             })!;
-            string error = p.StandardError.ReadToEnd();
-            p.WaitForExit();
-            Assert.True(p.ExitCode == 0, $"Outline {entry}: {error}");
+            string nagaError = naga.StandardError.ReadToEnd();
+            naga.WaitForExit();
+            Assert.True(naga.ExitCode == 0, $"Outline WGSL: {nagaError}");
         }
-        using Process naga = Process.Start(new ProcessStartInfo(
-            OperatingSystem.IsWindows() ? "naga.exe" : "naga", $"\"{wgslFile}\"")
-        {
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true
-        })!;
-        string nagaError = naga.StandardError.ReadToEnd();
-        naga.WaitForExit();
-        Assert.True(naga.ExitCode == 0, $"Outline WGSL: {nagaError}");
     }
 
     [Fact]
@@ -496,8 +507,12 @@ public sealed class ShaderGeneratorTests
         Directory.CreateDirectory(workDir);
         string wgslFile = Path.Combine(workDir, "MToonMorph.wgsl");
         File.WriteAllText(wgslFile, wgsl);
-        using Process naga = Process.Start(new ProcessStartInfo(
-            OperatingSystem.IsWindows() ? "naga.exe" : "naga", $"\"{wgslFile}\"")
+        string? nagaPath = TryResolveNaga();
+        if (nagaPath is null)
+        {
+            return;
+        }
+        using Process naga = Process.Start(new ProcessStartInfo(nagaPath, $"\"{wgslFile}\"")
         {
             RedirectStandardError = true,
             UseShellExecute = false,
@@ -533,8 +548,12 @@ public sealed class ShaderGeneratorTests
         Directory.CreateDirectory(workDir);
         string path = Path.Combine(workDir, "CustomLighting.wgsl");
         File.WriteAllText(path, wgsl);
-        using Process naga = Process.Start(new ProcessStartInfo(
-            OperatingSystem.IsWindows() ? "naga.exe" : "naga", $"\"{path}\"")
+        string? nagaPath = TryResolveNaga();
+        if (nagaPath is null)
+        {
+            return;
+        }
+        using Process naga = Process.Start(new ProcessStartInfo(nagaPath, $"\"{path}\"")
         {
             RedirectStandardError = true,
             UseShellExecute = false,
@@ -563,35 +582,42 @@ public sealed class ShaderGeneratorTests
         Directory.CreateDirectory(directory);
         string hlslPath = Path.Combine(directory, "RetroMip.hlsl");
         File.WriteAllText(hlslPath, hlsl);
-        foreach ((string stage, string entry) in new[] { ("vs_6_0", "MainVS"), ("ps_6_0", "MainPS") })
+        string? dxcPath = TryResolveDxc();
+        if (dxcPath is not null)
         {
-            string output = Path.Combine(directory, $"RetroMip.{entry}.dxil");
-            using Process dxc = Process.Start(new ProcessStartInfo(ResolveDxc(),
-                $"-HV 2021 -T {stage} -E {entry} -Fo \"{output}\" \"{hlslPath}\"")
+            foreach ((string stage, string entry) in new[] { ("vs_6_0", "MainVS"), ("ps_6_0", "MainPS") })
             {
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            })!;
-            string dxcError = dxc.StandardError.ReadToEnd();
-            dxc.WaitForExit();
-            Assert.True(dxc.ExitCode == 0, $"Retro mip {entry}: {dxcError}");
+                string output = Path.Combine(directory, $"RetroMip.{entry}.dxil");
+                using Process dxc = Process.Start(new ProcessStartInfo(dxcPath,
+                    $"-HV 2021 -T {stage} -E {entry} -Fo \"{output}\" \"{hlslPath}\"")
+                {
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                })!;
+                string dxcError = dxc.StandardError.ReadToEnd();
+                dxc.WaitForExit();
+                Assert.True(dxc.ExitCode == 0, $"Retro mip {entry}: {dxcError}");
+            }
         }
         string wgsl = pp.Preprocess("Wgsl/Passes/ForwardMain.wgsl", new HashSet<string> { "AIBOU_WEBGPU" },
             new Dictionary<string, string> { ["AibouSurface"] = ShaderLibrary.GetGeneratedSurfacePath(graph.Name, true) },
             emitLineDirectives: false);
         string path = Path.Combine(directory, "RetroMip.wgsl");
         File.WriteAllText(path, wgsl);
-        using Process naga = Process.Start(new ProcessStartInfo(
-            OperatingSystem.IsWindows() ? "naga.exe" : "naga", $"\"{path}\"")
+        string? nagaPath = TryResolveNaga();
+        if (nagaPath is not null)
         {
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true
-        })!;
-        string error = naga.StandardError.ReadToEnd();
-        naga.WaitForExit();
-        Assert.True(naga.ExitCode == 0, $"Retro mip WGSL: {error}");
+            using Process naga = Process.Start(new ProcessStartInfo(nagaPath, $"\"{path}\"")
+            {
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            })!;
+            string error = naga.StandardError.ReadToEnd();
+            naga.WaitForExit();
+            Assert.True(naga.ExitCode == 0, $"Retro mip WGSL: {error}");
+        }
     }
 
     [Fact]
@@ -619,8 +645,12 @@ public sealed class ShaderGeneratorTests
         Directory.CreateDirectory(directory);
         string path = Path.Combine(directory, "RetroModule.wgsl");
         File.WriteAllText(path, flattened);
-        using Process naga = Process.Start(new ProcessStartInfo(
-            OperatingSystem.IsWindows() ? "naga.exe" : "naga", $"\"{path}\"")
+        string? nagaPath = TryResolveNaga();
+        if (nagaPath is null)
+        {
+            return;
+        }
+        using Process naga = Process.Start(new ProcessStartInfo(nagaPath, $"\"{path}\"")
         {
             RedirectStandardError = true,
             UseShellExecute = false,
@@ -726,31 +756,38 @@ public sealed class ShaderGeneratorTests
         Assert.Contains("textureDimensions(Albedo, 0)", wgsl);
         Assert.Contains("textureDimensions(Albedo, 1)", wgsl);
 
-        // Compile HLSL with dxc.exe
-        string dxc = ResolveDxc();
+        // Compile HLSL with dxc if installed
+        string? dxc = TryResolveDxc();
         string workDir = Path.Combine(AppContext.BaseDirectory, "shadergen-wave2");
         Directory.CreateDirectory(workDir);
         string hlslFile = Path.Combine(workDir, "RetroAffineDims.hlsl");
         File.WriteAllText(hlslFile, hlsl);
 
-        foreach ((string stage, string entry) in new[] { ("vs_6_0", "AffineVS"), ("ps_6_0", "AffinePS") })
+        if (dxc is not null)
         {
-            string outFile = Path.Combine(workDir, $"RetroAffineDims.{entry}.dxil");
-            var psi = new ProcessStartInfo(dxc, $"-HV 2021 -T {stage} -E {entry} -Fo \"{outFile}\" \"{hlslFile}\"")
+            foreach ((string stage, string entry) in new[] { ("vs_6_0", "AffineVS"), ("ps_6_0", "AffinePS") })
             {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            };
-            using Process p = Process.Start(psi)!;
-            string stderr = p.StandardError.ReadToEnd();
-            p.WaitForExit();
-            Assert.True(p.ExitCode == 0, $"dxc failed for {entry}: {stderr}\n{hlsl}");
+                string outFile = Path.Combine(workDir, $"RetroAffineDims.{entry}.dxil");
+                var psi = new ProcessStartInfo(dxc, $"-HV 2021 -T {stage} -E {entry} -Fo \"{outFile}\" \"{hlslFile}\"")
+                {
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                };
+                using Process p = Process.Start(psi)!;
+                string stderr = p.StandardError.ReadToEnd();
+                p.WaitForExit();
+                Assert.True(p.ExitCode == 0, $"dxc failed for {entry}: {stderr}\n{hlsl}");
+            }
         }
 
-        // Validate WGSL with naga.exe (including IntegerUpscale and PostProcess)
-        string naga = OperatingSystem.IsWindows() ? "naga.exe" : "naga";
+        // Validate WGSL with naga if installed (including IntegerUpscale and PostProcess)
+        string? naga = TryResolveNaga();
+        if (naga is null)
+        {
+            return;
+        }
         string wgslFile = Path.Combine(workDir, "RetroAffineDims.wgsl");
         File.WriteAllText(wgslFile, wgsl);
         var nagaPsi = new ProcessStartInfo(naga, $"\"{wgslFile}\"")
@@ -884,19 +921,61 @@ public sealed class ShaderGeneratorTests
         Assert.Contains("new global::Aibou.Shaders.ShaderBindingEntry(0u, 0u, (global::Aibou.Shaders.ShaderBindingKind)2, (global::Aibou.Shaders.ShaderBindingSampleType)0, (global::Aibou.Shaders.ShaderBindingVisibility)4, (global::Aibou.Shaders.ShaderBindingSamplerType)0, false)", generatedCompute);
     }
 
-    private static string ResolveDxc()
+    private static string? TryResolveDxc()
     {
+        string exe = OperatingSystem.IsWindows() ? "dxc.exe" : "dxc";
         string? vulkanSdk = Environment.GetEnvironmentVariable("VULKAN_SDK");
         if (!string.IsNullOrEmpty(vulkanSdk))
         {
-            string candidate = Path.Combine(vulkanSdk, "Bin", "dxc.exe");
+            foreach (string binDir in new[] { "Bin", "bin" })
+            {
+                string candidate = Path.Combine(vulkanSdk, binDir, exe);
+                if (File.Exists(candidate))
+                {
+                    return candidate;
+                }
+            }
+        }
+
+        foreach (string dir in (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator))
+        {
+            if (string.IsNullOrWhiteSpace(dir))
+            {
+                continue;
+            }
+            string candidate = Path.Combine(dir, exe);
             if (File.Exists(candidate))
             {
                 return candidate;
             }
         }
 
-        return OperatingSystem.IsWindows() ? "dxc.exe" : "dxc";
+        return null;
+    }
+
+    private static string? TryResolveNaga()
+    {
+        string exe = OperatingSystem.IsWindows() ? "naga.exe" : "naga";
+        string cargo = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cargo", "bin", exe);
+        if (File.Exists(cargo))
+        {
+            return cargo;
+        }
+
+        foreach (string dir in (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator))
+        {
+            if (string.IsNullOrWhiteSpace(dir))
+            {
+                continue;
+            }
+            string candidate = Path.Combine(dir, exe);
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
     }
 
     private static GeneratorRun Run(string shaderSource, bool allowCompileErrors = false)

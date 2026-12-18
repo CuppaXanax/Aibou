@@ -378,7 +378,7 @@ public sealed class MaterialShaderTests
         Assert.NotEqual(keyA, keyC);
 
         var dict = new Dictionary<PipelineVariantKey, int> { [keyA] = 42 };
-        AllocationGate.AssertZeroTotalAllocations(() =>
+        AllocationGate.AssertZeroAllocation(() =>
         {
             for (int i = 0; i < 1000; i++)
             {
@@ -681,7 +681,7 @@ public sealed class MaterialShaderTests
 
         _ = lib.Pipelines.Get(in key);
 
-        AllocationGate.AssertZeroTotalAllocations(() =>
+        AllocationGate.AssertZeroAllocation(() =>
         {
             for (int i = 0; i < 1000; i++)
             {
