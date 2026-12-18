@@ -45,7 +45,6 @@ export function loadSound(soundId, sampleRate, channels, interleavedFloat32) {
     }
     soundBuffers.set(soundId, audioBuffer);
 }
-
 export function unloadSound(soundId) {
     for (const [slot, voice] of Array.from(activeVoices.entries())) {
         if (voice.soundId === soundId) {

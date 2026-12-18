@@ -78,7 +78,7 @@ export async function pruneContentCache(referencedUrls: string[]) {
     }
 }
 
-async function matchesHash(bytes: Uint8Array, expectedSha256: string) {
+async function matchesHash(bytes: Uint8Array<ArrayBuffer>, expectedSha256: string) {
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
     const actual = Array.from(digest, value => value.toString(16).padStart(2, '0')).join('');
     return actual.toLowerCase() === expectedSha256.toLowerCase();

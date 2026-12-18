@@ -1,13 +1,13 @@
 // Aibou Web Platform cursor capture and Pointer Lock module.
 // CursorMode values: 0 = Normal, 1 = Hidden, 2 = Captured.
 const armedCanvases = new Map();
-const contentCacheName = "aibou-content-v1";
+const contentCacheName = 'aibou-content-v1';
 let cachedInterop = null;
 export async function fetchCachedBundle(url, expectedSha256, requestId) {
     try {
         const interop = await resolveInterop();
         if (!interop)
-            throw new Error("Aibou Web Platform exports are unavailable.");
+            throw new Error('Aibou Web Platform exports are unavailable.');
         const cache = await caches.open(contentCacheName);
         const request = new Request(url);
         let response = await cache.match(request);
@@ -29,11 +29,13 @@ export async function fetchCachedBundle(url, expectedSha256, requestId) {
             if (await matchesHash(bytes, expectedSha256))
                 break;
             await cache.delete(request);
-            if (attempt + 1 === networkAttempts)
+            if (attempt + 1 === networkAttempts) {
                 throw new Error(`${url}: SHA-256 mismatch after retry.`);
+            }
         }
-        if (!bytes || !(await matchesHash(bytes, expectedSha256)))
+        if (!bytes || !(await matchesHash(bytes, expectedSha256))) {
             throw new Error(`${url}: SHA-256 mismatch.`);
+        }
         if (responseToCache)
             await cache.put(request, responseToCache);
         interop.OnBundleFetched(requestId, bytes);
