@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Aibou.Platform.Linux</AssemblyName>
+    <RootNamespace>Aibou.Platform.Linux</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\core\Aibou.Core\Aibou.Core.csproj" />
+    <ProjectReference Include="..\Aibou.Platform\Aibou.Platform.csproj" />
+  </ItemGroup>
+</Project>

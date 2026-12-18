@@ -1,0 +1,48 @@
+#nullable enable
+Aibou.Platform.Linux.LinuxInputState
+Aibou.Platform.Linux.LinuxInputState.Dispose() -> void
+Aibou.Platform.Linux.LinuxInputState.GetGamepad(int controllerIndex = 0) -> Aibou.Platform.GamepadState
+Aibou.Platform.Linux.LinuxInputState.IsKeyDown(Aibou.Platform.KeyCode key) -> bool
+Aibou.Platform.Linux.LinuxInputState.IsMouseButtonDown(Aibou.Platform.MouseButton button) -> bool
+Aibou.Platform.Linux.LinuxInputState.LinuxInputState() -> void
+static Aibou.Platform.Linux.LinuxInputState.MapGamepadButton(int button) -> Aibou.Platform.GamepadButtons
+static Aibou.Platform.Linux.LinuxInputState.MapScancode(int scancode) -> Aibou.Platform.KeyCode
+Aibou.Platform.Linux.LinuxInputState.MouseDelta.get -> System.Numerics.Vector2
+Aibou.Platform.Linux.LinuxInputState.MousePosition.get -> System.Numerics.Vector2
+static Aibou.Platform.Linux.LinuxInputState.NormalizeStickAxis(short value, bool invert = false, short deadzone = 7849) -> float
+Aibou.Platform.Linux.LinuxInputState.ScrollWheelDelta.get -> float
+Aibou.Platform.Linux.LinuxInputState.SetGamepadRumble(int slot, float lowFrequency, float highFrequency, uint durationMs) -> bool
+Aibou.Platform.Linux.LinuxInputState.WasKeyPressed(Aibou.Platform.KeyCode key) -> bool
+Aibou.Platform.Linux.LinuxInputState.WasKeyReleased(Aibou.Platform.KeyCode key) -> bool
+Aibou.Platform.Linux.LinuxInputState.WasMouseButtonPressed(Aibou.Platform.MouseButton button) -> bool
+Aibou.Platform.Linux.LinuxInputState.WasMouseButtonReleased(Aibou.Platform.MouseButton button) -> bool
+Aibou.Platform.Linux.LinuxPlatformHostExtensions
+Aibou.Platform.Linux.LinuxPlatformSubsystem
+Aibou.Platform.Linux.LinuxPlatformSubsystem.Dispose() -> void
+Aibou.Platform.Linux.LinuxPlatformSubsystem.ExecutionOrder.get -> int
+Aibou.Platform.Linux.LinuxPlatformSubsystem.Initialize(Aibou.Core.Hosting.IAibouServiceProvider! services) -> void
+Aibou.Platform.Linux.LinuxPlatformSubsystem.Input.get -> Aibou.Platform.IInputState!
+Aibou.Platform.Linux.LinuxPlatformSubsystem.LinuxPlatformSubsystem(Aibou.Platform.WindowOptions! options) -> void
+Aibou.Platform.Linux.LinuxPlatformSubsystem.Name.get -> string!
+Aibou.Platform.Linux.LinuxPlatformSubsystem.Shutdown() -> void
+Aibou.Platform.Linux.LinuxPlatformSubsystem.Tick(Aibou.Core.Hosting.FrameContext! context) -> void
+Aibou.Platform.Linux.LinuxPlatformSubsystem.Window.get -> Aibou.Platform.IWindow!
+Aibou.Platform.Linux.LinuxWindow
+Aibou.Platform.Linux.LinuxWindow.CreateVulkanSurface(nint vkInstance) -> nint
+Aibou.Platform.Linux.LinuxWindow.CursorMode.get -> Aibou.Platform.CursorMode
+Aibou.Platform.Linux.LinuxWindow.CursorMode.set -> void
+Aibou.Platform.Linux.LinuxWindow.Dispose() -> void
+Aibou.Platform.Linux.LinuxWindow.DpiScale.get -> float
+Aibou.Platform.Linux.LinuxWindow.GetRequiredVulkanInstanceExtensions() -> System.Collections.Generic.IReadOnlyList<string!>!
+Aibou.Platform.Linux.LinuxWindow.HasFocus.get -> bool
+Aibou.Platform.Linux.LinuxWindow.Height.get -> uint
+Aibou.Platform.Linux.LinuxWindow.IsClosing.get -> bool
+Aibou.Platform.Linux.LinuxWindow.IsCursorCaptured.get -> bool
+Aibou.Platform.Linux.LinuxWindow.LinuxWindow(Aibou.Platform.WindowOptions! options) -> void
+Aibou.Platform.Linux.LinuxWindow.NativeHandle.get -> nint
+Aibou.Platform.Linux.LinuxWindow.PumpEvents() -> bool
+Aibou.Platform.Linux.LinuxWindow.Resizable.get -> bool
+Aibou.Platform.Linux.LinuxWindow.Resizable.set -> void
+Aibou.Platform.Linux.LinuxWindow.TryConsumeResize(out uint width, out uint height) -> bool
+Aibou.Platform.Linux.LinuxWindow.Width.get -> uint
+static Aibou.Platform.Linux.LinuxPlatformHostExtensions.UseLinuxPlatform(this Aibou.Core.Hosting.AibouHostBuilder! builder, System.Action<Aibou.Platform.WindowOptions!>? configure = null) -> Aibou.Core.Hosting.AibouHostBuilder!

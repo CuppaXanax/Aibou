@@ -64,6 +64,73 @@ public static class GeometryMath
     }
 
     /// <summary>
+    /// Finds the closest points on segments <c>[p1, q1]</c> and <c>[p2, q2]</c>, and returns their distance.
+    /// </summary>
+    public static float ClosestPointsBetweenSegments(
+        Vector3 p1,
+        Vector3 q1,
+        Vector3 p2,
+        Vector3 q2,
+        out Vector3 closest1,
+        out Vector3 closest2)
+    {
+        Vector3 d1 = q1 - p1;
+        Vector3 d2 = q2 - p2;
+        Vector3 r = p1 - p2;
+        float a = Vector3.Dot(d1, d1);
+        float e = Vector3.Dot(d2, d2);
+        float f = Vector3.Dot(d2, r);
+        float s;
+        float t;
+
+        if (a <= LengthSquaredEpsilon && e <= LengthSquaredEpsilon)
+        {
+            closest1 = p1;
+            closest2 = p2;
+            return Vector3.Distance(closest1, closest2);
+        }
+
+        if (a <= LengthSquaredEpsilon)
+        {
+            s = 0f;
+            t = System.Math.Clamp(f / e, 0f, 1f);
+        }
+        else
+        {
+            float c = Vector3.Dot(d1, r);
+            if (e <= LengthSquaredEpsilon)
+            {
+                t = 0f;
+                s = System.Math.Clamp(-c / a, 0f, 1f);
+            }
+            else
+            {
+                float b = Vector3.Dot(d1, d2);
+                float denominator = (a * e) - (b * b);
+                s = denominator > (1e-6f * a * e)
+                    ? System.Math.Clamp(((b * f) - (c * e)) / denominator, 0f, 1f)
+                    : 0f;
+                t = ((b * s) + f) / e;
+
+                if (t < 0f)
+                {
+                    t = 0f;
+                    s = System.Math.Clamp(-c / a, 0f, 1f);
+                }
+                else if (t > 1f)
+                {
+                    t = 1f;
+                    s = System.Math.Clamp((b - c) / a, 0f, 1f);
+                }
+            }
+        }
+
+        closest1 = p1 + (d1 * s);
+        closest2 = p2 + (d2 * t);
+        return Vector3.Distance(closest1, closest2);
+    }
+
+    /// <summary>
     /// Intersects a ray with an infinite plane defined by <paramref name="planePoint"/> and <paramref name="planeNormal"/>.
     /// Returns <see langword="true"/> when a forward intersection (<c>distance &gt;= 0</c>) exists.
     /// </summary>

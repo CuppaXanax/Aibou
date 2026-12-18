@@ -1,0 +1,20 @@
+#nullable enable
+Aibou.Audio.Linux.LinuxAudioDevice
+Aibou.Audio.Linux.LinuxAudioDevice.ActiveVoiceCount.get -> int
+Aibou.Audio.Linux.LinuxAudioDevice.Dispose() -> void
+Aibou.Audio.Linux.LinuxAudioDevice.ExecutionOrder.get -> int
+Aibou.Audio.Linux.LinuxAudioDevice.HasAudioEndpoint.get -> bool
+Aibou.Audio.Linux.LinuxAudioDevice.Initialize(Aibou.Core.Hosting.IAibouServiceProvider! services) -> void
+Aibou.Audio.Linux.LinuxAudioDevice.LinuxAudioDevice(int maxVoices = 32) -> void
+Aibou.Audio.Linux.LinuxAudioDevice.LoadSound(System.ReadOnlySpan<byte> wav16Pcm) -> Aibou.Audio.SoundHandle
+Aibou.Audio.Linux.LinuxAudioDevice.MasterVolume.get -> float
+Aibou.Audio.Linux.LinuxAudioDevice.MasterVolume.set -> void
+Aibou.Audio.Linux.LinuxAudioDevice.Name.get -> string!
+Aibou.Audio.Linux.LinuxAudioDevice.Play(Aibou.Audio.SoundHandle sound, in Aibou.Audio.AudioPlayParams parameters) -> Aibou.Audio.VoiceHandle
+Aibou.Audio.Linux.LinuxAudioDevice.SetListener(System.Numerics.Vector3 position, System.Numerics.Quaternion rotation) -> void
+Aibou.Audio.Linux.LinuxAudioDevice.SetVoicePosition(Aibou.Audio.VoiceHandle voice, System.Numerics.Vector3 position) -> void
+Aibou.Audio.Linux.LinuxAudioDevice.Shutdown() -> void
+Aibou.Audio.Linux.LinuxAudioDevice.Stop(Aibou.Audio.VoiceHandle voice) -> void
+Aibou.Audio.Linux.LinuxAudioDevice.Tick(Aibou.Core.Hosting.FrameContext! context) -> void
+Aibou.Audio.Linux.LinuxAudioHostExtensions
+static Aibou.Audio.Linux.LinuxAudioHostExtensions.UseLinuxAudio(this Aibou.Core.Hosting.AibouHostBuilder! builder, int maxVoices = 32) -> Aibou.Core.Hosting.AibouHostBuilder!

@@ -1,0 +1,22 @@
+using Aibou.Core.Hosting;
+using Aibou.Platform;
+
+namespace Aibou.Platform.Linux;
+
+/// <summary>Registers the SDL3 Linux platform subsystem and its window and input services.</summary>
+public static class LinuxPlatformHostExtensions
+{
+    /// <summary>Registers the Linux SDL3 platform subsystem with the host.</summary>
+    public static AibouHostBuilder UseLinuxPlatform(this AibouHostBuilder builder, Action<WindowOptions>? configure = null)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        var options = new WindowOptions();
+        configure?.Invoke(options);
+        builder.AddSingleton(options);
+        builder.AddSubsystem(_ => new LinuxPlatformSubsystem(options));
+        builder.AddSingleton<IPlatformSubsystem>(services => services.GetRequiredService<LinuxPlatformSubsystem>());
+        builder.AddSingleton<IWindow>(services => services.GetRequiredService<LinuxPlatformSubsystem>().Window);
+        builder.AddSingleton<IInputState>(services => services.GetRequiredService<LinuxPlatformSubsystem>().Input);
+        return builder;
+    }
+}

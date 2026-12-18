@@ -186,6 +186,8 @@ public sealed class VendorLeakAnalyzer : DiagnosticAnalyzer
             || assemblyName.EndsWith(".Vulkan", StringComparison.OrdinalIgnoreCase)
             || assemblyName.EndsWith(".WebGpu", StringComparison.OrdinalIgnoreCase)
             || assemblyName.EndsWith(".Windows", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(assemblyName, "Aibou.Platform.Linux", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(assemblyName, "Aibou.Audio.Linux", StringComparison.OrdinalIgnoreCase)
             || assemblyName.EndsWith(".Web", StringComparison.OrdinalIgnoreCase)
             || assemblyName.StartsWith("Aibou.Plugin.", StringComparison.OrdinalIgnoreCase);
     }

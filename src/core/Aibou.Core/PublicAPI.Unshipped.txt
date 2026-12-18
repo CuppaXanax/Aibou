@@ -430,11 +430,44 @@ Aibou.Core.Math.GeometryMath
 static Aibou.Core.Math.GeometryMath.BarycentricCoordinates(System.Numerics.Vector3 p, System.Numerics.Vector3 a, System.Numerics.Vector3 b, System.Numerics.Vector3 c) -> System.Numerics.Vector3
 static Aibou.Core.Math.GeometryMath.BuildOrthonormalBasis(System.Numerics.Vector3 normal, out System.Numerics.Vector3 tangent, out System.Numerics.Vector3 bitangent) -> void
 static Aibou.Core.Math.GeometryMath.ClosestPointOnSegment(System.Numerics.Vector3 p, System.Numerics.Vector3 a, System.Numerics.Vector3 b) -> System.Numerics.Vector3
+static Aibou.Core.Math.GeometryMath.ClosestPointsBetweenSegments(System.Numerics.Vector3 p1, System.Numerics.Vector3 q1, System.Numerics.Vector3 p2, System.Numerics.Vector3 q2, out System.Numerics.Vector3 closest1, out System.Numerics.Vector3 closest2) -> float
 static Aibou.Core.Math.GeometryMath.DistanceSquaredToSegment(System.Numerics.Vector3 p, System.Numerics.Vector3 a, System.Numerics.Vector3 b) -> float
 static Aibou.Core.Math.GeometryMath.TryIntersectRayBox(System.Numerics.Vector3 origin, System.Numerics.Vector3 direction, in Aibou.Core.Math.BoundingBox box, out float tMin, out float tMax) -> bool
 static Aibou.Core.Math.GeometryMath.TryIntersectRayPlane(System.Numerics.Vector3 rayOrigin, System.Numerics.Vector3 rayDirection, System.Numerics.Vector3 planePoint, System.Numerics.Vector3 planeNormal, out float distance) -> bool
 static Aibou.Core.Math.GeometryMath.TryIntersectRaySphere(System.Numerics.Vector3 rayOrigin, System.Numerics.Vector3 rayDirection, System.Numerics.Vector3 sphereCenter, float sphereRadius, out float distance) -> bool
 static Aibou.Core.Math.GeometryMath.TryIntersectRayTriangle(System.Numerics.Vector3 rayOrigin, System.Numerics.Vector3 rayDirection, System.Numerics.Vector3 v0, System.Numerics.Vector3 v1, System.Numerics.Vector3 v2, out float distance, out System.Numerics.Vector2 barycentricUv) -> bool
+Aibou.Core.Math.Capsule
+Aibou.Core.Math.Capsule.Capsule() -> void
+Aibou.Core.Math.Capsule.Capsule(System.Numerics.Vector3 PointA, System.Numerics.Vector3 PointB, float Radius) -> void
+Aibou.Core.Math.Capsule.Center.get -> System.Numerics.Vector3
+Aibou.Core.Math.Capsule.PointA.get -> System.Numerics.Vector3
+Aibou.Core.Math.Capsule.PointA.init -> void
+Aibou.Core.Math.Capsule.PointB.get -> System.Numerics.Vector3
+Aibou.Core.Math.Capsule.PointB.init -> void
+Aibou.Core.Math.Capsule.Radius.get -> float
+Aibou.Core.Math.Capsule.Radius.init -> void
+Aibou.Core.Math.Capsule.SegmentLength.get -> float
+Aibou.Core.Math.Capsule.ClosestPoint(System.Numerics.Vector3 point) -> System.Numerics.Vector3
+Aibou.Core.Math.Capsule.Contains(System.Numerics.Vector3 point) -> bool
+Aibou.Core.Math.Capsule.Intersects(in Aibou.Core.Math.BoundingSphere sphere) -> bool
+Aibou.Core.Math.Capsule.Intersects(in Aibou.Core.Math.Capsule other) -> bool
+Aibou.Core.Math.Capsule.TryIntersectRay(System.Numerics.Vector3 rayOrigin, System.Numerics.Vector3 rayDirection, out float distance) -> bool
+Aibou.Core.Math.OrientedBoundingBox
+Aibou.Core.Math.OrientedBoundingBox.Center.get -> System.Numerics.Vector3
+Aibou.Core.Math.OrientedBoundingBox.Center.init -> void
+Aibou.Core.Math.OrientedBoundingBox.HalfExtents.get -> System.Numerics.Vector3
+Aibou.Core.Math.OrientedBoundingBox.HalfExtents.init -> void
+Aibou.Core.Math.OrientedBoundingBox.Orientation.get -> System.Numerics.Quaternion
+Aibou.Core.Math.OrientedBoundingBox.Orientation.init -> void
+Aibou.Core.Math.OrientedBoundingBox.ClosestPoint(System.Numerics.Vector3 point) -> System.Numerics.Vector3
+Aibou.Core.Math.OrientedBoundingBox.Contains(System.Numerics.Vector3 point) -> bool
+static Aibou.Core.Math.OrientedBoundingBox.FromMatrix(in Aibou.Core.Math.BoundingBox localBox, in System.Numerics.Matrix4x4 worldMatrix) -> Aibou.Core.Math.OrientedBoundingBox
+Aibou.Core.Math.OrientedBoundingBox.GetAxes(out System.Numerics.Vector3 axisX, out System.Numerics.Vector3 axisY, out System.Numerics.Vector3 axisZ) -> void
+Aibou.Core.Math.OrientedBoundingBox.Intersects(in Aibou.Core.Math.BoundingSphere sphere) -> bool
+Aibou.Core.Math.OrientedBoundingBox.Intersects(in Aibou.Core.Math.OrientedBoundingBox other) -> bool
+Aibou.Core.Math.OrientedBoundingBox.OrientedBoundingBox() -> void
+Aibou.Core.Math.OrientedBoundingBox.OrientedBoundingBox(System.Numerics.Vector3 Center, System.Numerics.Quaternion Orientation, System.Numerics.Vector3 HalfExtents) -> void
+Aibou.Core.Math.OrientedBoundingBox.TryIntersectRay(System.Numerics.Vector3 rayOrigin, System.Numerics.Vector3 rayDirection, out float distance) -> bool
 Aibou.Core.Math.Mathf
 const Aibou.Core.Math.Mathf.DefaultDoubleEpsilon = 1E-12 -> double
 const Aibou.Core.Math.Mathf.DefaultEpsilon = 1E-05 -> float

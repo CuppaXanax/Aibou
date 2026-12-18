@@ -50,6 +50,7 @@
   <Folder Name="/src/audio/">
     <Project Path="src/audio/Aibou.Audio/Aibou.Audio.csproj" />
     <Project Path="src/audio/Aibou.Audio.Windows/Aibou.Audio.Windows.csproj" />
+    <Project Path="src/audio/Aibou.Audio.Linux/Aibou.Audio.Linux.csproj" />
     <Project Path="src/audio/Aibou.Audio.Web/Aibou.Audio.Web.csproj" />
   </Folder>
   <Folder Name="/src/net/">
@@ -80,6 +81,7 @@
     <Project Path="src/platforms/Aibou.Input/Aibou.Input.csproj" />
     <Project Path="src/platforms/Aibou.Platform/Aibou.Platform.csproj" />
     <Project Path="src/platforms/Aibou.Platform.Windows/Aibou.Platform.Windows.csproj" />
+    <Project Path="src/platforms/Aibou.Platform.Linux/Aibou.Platform.Linux.csproj" />
     <Project Path="src/platforms/Aibou.Platform.Web/Aibou.Platform.Web.csproj" />
   </Folder>
   <Folder Name="/src/dev/">

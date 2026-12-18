@@ -1,0 +1,90 @@
+using Aibou.Core.Hosting;
+using Aibou.Platform;
+
+namespace Aibou.Platform.Linux;
+
+/// <summary>Manages Linux SDL3 window events and input at the beginning of each engine frame.</summary>
+public sealed unsafe class LinuxPlatformSubsystem : IPlatformSubsystem
+{
+    private readonly Sdl3Native? _sdl;
+    private readonly bool _initializedVideoSubsystem;
+    private readonly LinuxInputState _input;
+    private readonly LinuxWindow _window;
+    private bool _disposed;
+
+    /// <inheritdoc />
+    public string Name => "Aibou.Platform.Linux";
+
+    /// <summary>Gets the lifecycle execution order.</summary>
+    public int ExecutionOrder => -100;
+
+    /// <inheritdoc />
+    public IWindow Window => _window;
+
+    /// <inheritdoc />
+    public IInputState Input => _input;
+
+    /// <summary>Initializes a platform subsystem using SDL3's configured Linux video-driver selection.</summary>
+    public LinuxPlatformSubsystem(WindowOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        _sdl = Sdl3Native.TryLoad();
+        _initializedVideoSubsystem = _sdl is not null && InitializeVideo(_sdl);
+        _input = new LinuxInputState(_sdl);
+        try
+        {
+            _window = new LinuxWindow(options, _input, _sdl);
+        }
+        catch
+        {
+            _input.Dispose();
+            if (_sdl is not null)
+            {
+                if (_initializedVideoSubsystem)
+                {
+                    _sdl.QuitSubSystem(Sdl3Native.InitVideo);
+                }
+                _sdl.Dispose();
+            }
+            throw;
+        }
+    }
+
+    internal static bool InitializeVideo(Sdl3Native sdl)
+        => sdl.InitSubSystem(Sdl3Native.InitVideo) != 0;
+
+    /// <inheritdoc />
+    public void Initialize(IAibouServiceProvider services) { }
+
+    /// <inheritdoc />
+    public void Tick(FrameContext context)
+    {
+        if (!_window.PumpEvents())
+        {
+            context.ShouldExit = true;
+        }
+    }
+
+    /// <inheritdoc />
+    public void Shutdown() { }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+        _disposed = true;
+        _window.Dispose();
+        _input.Dispose();
+        if (_sdl is not null)
+        {
+            if (_initializedVideoSubsystem)
+            {
+                _sdl.QuitSubSystem(Sdl3Native.InitVideo);
+            }
+            _sdl.Dispose();
+        }
+    }
+}
