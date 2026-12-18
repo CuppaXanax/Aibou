@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Aibou.Shaders.Cooker</AssemblyName>
+    <RootNamespace>Aibou.Shaders.Cooker</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\core\Aibou.Content\Aibou.Content.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.Rhi\Aibou.Rhi.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.Rendering\Aibou.Rendering.csproj" />
+  </ItemGroup>
+</Project>

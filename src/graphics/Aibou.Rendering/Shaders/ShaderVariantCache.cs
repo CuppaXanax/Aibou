@@ -45,6 +45,9 @@ public sealed class ShaderVariantCache
     /// </summary>
     public int CompiledCount { get; private set; }
 
+    internal bool IsVerificationMode =>
+        _compiler is ShaderVariantArchive archive && archive.IsVerificationMode;
+
     /// <summary>
     /// Initializes a new <see cref="ShaderVariantCache"/>.
     /// </summary>

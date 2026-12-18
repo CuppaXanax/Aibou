@@ -98,6 +98,10 @@ Aibou.Rhi.IRhiRayTracingCapability.UpdateTopLevelAS(Aibou.Rhi.IRhiCommandList! c
 Aibou.Rhi.IShaderCompiler
 Aibou.Rhi.IShaderCompiler.Compile(Aibou.Rhi.ShaderCompileRequest! request) -> Aibou.Rhi.ShaderCompileResult!
 Aibou.Rhi.ShaderVariantArchive
+Aibou.Rhi.ShaderVariantArchive.IsVerificationMode.get -> bool
+Aibou.Rhi.ShaderVariantArchive.MissingVariants.get -> System.Collections.Generic.IReadOnlyList<string!>!
+static Aibou.Rhi.ShaderVariantArchive.OpenForVerification(string! format, byte[]! data) -> Aibou.Rhi.ShaderVariantArchive!
+Aibou.Rhi.ShaderVariantArchive.ThrowIfMissingVariants() -> void
 Aibou.Rhi.ShaderVariantArchive.Compile(Aibou.Rhi.ShaderCompileRequest! request) -> Aibou.Rhi.ShaderCompileResult!
 Aibou.Rhi.ShaderVariantArchive.Resolve(string! variant, System.Func<Aibou.Rhi.ShaderCompileRequest!>! prepare) -> Aibou.Rhi.ShaderCompileResult!
 Aibou.Rhi.ShaderVariantArchive.ToArray() -> byte[]!

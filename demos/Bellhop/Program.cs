@@ -52,14 +52,23 @@ static class Program
 
         bool smoke = args.Contains("--smoke");
         bool useVulkan = isLinux || args.Contains("--vulkan");
+        bool verifyShaders = smoke && args.Contains("--verify-shaders");
         string spirvArchivePath = Path.Combine(AppContext.BaseDirectory, "shaders-spirv.bin");
         bool captureSpirv = useVulkan && smoke && args.Contains("--capture-spirv");
+        if (verifyShaders && captureSpirv)
+        {
+            throw new ArgumentException("Choose either --capture-spirv or --verify-shaders.");
+        }
         ShaderVariantArchive? shaders = null;
         if (useVulkan)
         {
             if (captureSpirv)
             {
                 shaders = ShaderVariantArchive.Capture("spirv", new SpirvDxcShaderCompiler());
+            }
+            else if (verifyShaders)
+            {
+                shaders = ShaderVariantArchive.OpenForVerification("spirv", File.ReadAllBytes(spirvArchivePath));
             }
             else if (File.Exists(spirvArchivePath))
             {
@@ -69,11 +78,17 @@ static class Program
 #if AIBOU_PACKAGED
         string archivePath = Path.Combine(AppContext.BaseDirectory, "shaders.bin");
         bool capture = !useVulkan && smoke && args.Contains("--capture-shaders");
+        if (capture && verifyShaders)
+        {
+            throw new ArgumentException("Choose either --capture-shaders or --verify-shaders.");
+        }
         if (!useVulkan && isWindows)
         {
             shaders = capture
                 ? ShaderVariantArchive.Capture("dxil", new DxcShaderCompiler())
-                : ShaderVariantArchive.Open("dxil", File.ReadAllBytes(archivePath));
+                : verifyShaders
+                    ? ShaderVariantArchive.OpenForVerification("dxil", File.ReadAllBytes(archivePath))
+                    : ShaderVariantArchive.Open("dxil", File.ReadAllBytes(archivePath));
         }
 #endif
         bool windowed = !smoke || args.Contains("--window");
@@ -213,6 +228,11 @@ static class Program
                         return;
                     }
 
+                    if (verifyShaders)
+                    {
+                        return;
+                    }
+
                     rhi.WaitIdle();
                     byte[] image = new byte[width * height * 4];
                     if (!rhi.TryReadbackTexture2D(rhi.GetBackBufferTexture(), image, out uint w, out uint h) ||
@@ -238,6 +258,11 @@ static class Program
                 });
                 CheckImage();
                 Console.WriteLine($"{rhi.BackendName} smoke passed, {frames + 1} frames. Final draws: {renderer.DrawCallsLastFrame} + {ui.QuadsDrawnLastFrame} UI quads.");
+                if (verifyShaders)
+                {
+                    shaders?.ThrowIfMissingVariants();
+                    Console.WriteLine("Shader archive verification passed.");
+                }
                 if (captureSpirv && shaders is not null)
                 {
                     File.WriteAllBytes(spirvArchivePath, shaders.ToArray());
@@ -284,6 +309,11 @@ static class Program
                 game.Step(dt, orders);
                 Frame(dt, toggleSound);
             }
+        }
+        catch (Exception) when (verifyShaders && shaders is not null && shaders.MissingVariants.Count > 0)
+        {
+            shaders.ThrowIfMissingVariants();
+            throw;
         }
         finally { rhi.WaitIdle(); }
     }

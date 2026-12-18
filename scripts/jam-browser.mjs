@@ -10,10 +10,13 @@ const browser = await chromium.launch({
 async function verify() {
     const page = await browser.newPage();
     const capture = process.argv.includes('--capture');
+    const verifyShaders = process.argv.includes('--verify-shaders');
+    if (capture && verifyShaders) throw new Error('Choose either --capture or --verify-shaders.');
     const reportDir = process.env.AIBOU_STARTER_REPORT;
     if (reportDir) await page.addInitScript(() => performance.setResourceTimingBufferSize(4096));
     let archiveRequested = false;
     if (capture) await page.addInitScript(() => { globalThis.aibouCapture = true; });
+    if (verifyShaders) await page.addInitScript(() => { globalThis.aibouVerify = true; });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     page.on('console', message => {
@@ -56,6 +59,7 @@ async function verify() {
     await canvas.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
     const status = await game.locator('#status').textContent();
     if (status || errors.length) throw new Error([status, ...errors].join('\n'));
+    if (verifyShaders) await game.evaluate(() => globalThis.verifyShaders?.());
     if (reportDir && !capture) {
         const timing = await canvas.evaluate(canvas => {
             const mark = name => performance.getEntriesByName(`aibou.${name}`, 'mark')[0].startTime;

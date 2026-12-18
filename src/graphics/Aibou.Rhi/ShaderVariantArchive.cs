@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -11,12 +12,15 @@ public sealed class ShaderVariantArchive : IShaderCompiler
     private readonly IShaderCompiler? _compiler;
     private readonly SortedDictionary<string, string> _manifest = new(StringComparer.Ordinal);
     private readonly SortedDictionary<string, byte[]> _blobs = new(StringComparer.Ordinal);
+    private readonly SortedSet<string> _missingVariants = new(StringComparer.Ordinal);
+    private readonly bool _verificationMode;
 
-    private ShaderVariantArchive(string format, IShaderCompiler? compiler)
+    private ShaderVariantArchive(string format, IShaderCompiler? compiler, bool verificationMode = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(format);
         _format = format;
         _compiler = compiler;
+        _verificationMode = verificationMode;
     }
 
     /// <summary>Records all requested variants, including hits in the underlying compiler's development cache.</summary>
@@ -24,6 +28,34 @@ public sealed class ShaderVariantArchive : IShaderCompiler
     {
         ArgumentNullException.ThrowIfNull(compiler);
         return new(format, compiler);
+    }
+
+    /// <summary>Gets whether this archive records missing lookups without using a compiler fallback.</summary>
+    public bool IsVerificationMode => _verificationMode;
+
+    /// <summary>Gets the sorted identities requested but absent from this archive.</summary>
+    public IReadOnlyList<string> MissingVariants => Array.AsReadOnly(_missingVariants.ToArray());
+
+    /// <summary>Throws one actionable error after a verification run if any requested variants were absent.</summary>
+    public void ThrowIfMissingVariants()
+    {
+        if (_missingVariants.Count == 0)
+        {
+            return;
+        }
+
+        var message = new StringBuilder();
+        message.Append("Shader archive verification failed: ")
+            .Append(_missingVariants.Count.ToString(CultureInfo.InvariantCulture))
+            .Append(' ')
+            .Append(_format)
+            .AppendLine(" variant(s) are missing:");
+        foreach (string variant in _missingVariants)
+        {
+            message.Append("  - ").AppendLine(variant);
+        }
+        message.Append("Declare each variant in the cooked ShaderSet (material/pass/capability tier or an explicit extra permutation) and republish.");
+        throw new InvalidOperationException(message.ToString());
     }
 
     /// <summary>Resolves a direct request by its exact source, sorted defines, entry point, stage and profile.</summary>
@@ -61,6 +93,11 @@ public sealed class ShaderVariantArchive : IShaderCompiler
 
         if (_compiler is null)
         {
+            if (_verificationMode)
+            {
+                _missingVariants.Add(variant);
+                return new(Array.Empty<byte>(), variant, FromCache: false);
+            }
             throw new InvalidOperationException($"Missing packaged {_format} shader '{variant}'. Include it in warmup and republish.");
         }
 
@@ -101,7 +138,15 @@ public sealed class ShaderVariantArchive : IShaderCompiler
 
     /// <summary>Opens a verified archive with no compiler fallback or filesystem dependency.</summary>
     public static ShaderVariantArchive Open(string format, byte[] data)
+        => OpenCore(format, data, verificationMode: false);
+
+    /// <summary>Opens a verified archive and records missing lookups for a later aggregate verification report.</summary>
+    public static ShaderVariantArchive OpenForVerification(string format, byte[] data)
+        => OpenCore(format, data, verificationMode: true);
+
+    private static ShaderVariantArchive OpenCore(string format, byte[] data, bool verificationMode)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(format);
         ArgumentNullException.ThrowIfNull(data);
         int length = data.Length - SHA256.HashSizeInBytes;
         if (length < 4 || !data.AsSpan(length).SequenceEqual(SHA256.HashData(data.AsSpan(0, length))))
@@ -116,7 +161,7 @@ public sealed class ShaderVariantArchive : IShaderCompiler
             throw new InvalidDataException($"Expected an AHS1 {format} archive.");
         }
 
-        var archive = new ShaderVariantArchive(format, null);
+        var archive = new ShaderVariantArchive(format, null, verificationMode);
         int count = reader.ReadInt32();
         for (int i = 0; i < count; i++)
         {

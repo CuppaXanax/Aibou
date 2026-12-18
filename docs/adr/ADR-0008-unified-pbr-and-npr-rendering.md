@@ -51,6 +51,18 @@ Avoid hijacking PBR GBuffer channels (Metallic/Specular/AO) or paying an extra g
 - **Positive:** One `RenderGraph` and one lighting/shadow infrastructure serves photorealistic PBR, VRM MToon, and comic-book NPR at 60+ FPS with zero extra geometry passes for per-material masks.
 - **Negative:** Keeping lighting/shadow layers separated increases transient VRAM bandwidth until aliased cleanly in `RenderGraph` (mitigated by `R11G11B10F`/`R8_UINT` compact formats and transient texture pooling).
 
+## Shader variant shipping
+
+Packaged games ship a cook-time `ShaderSet` describing their shader assets,
+material permutations, pass/effect target layouts and named capability tiers.
+Enumeration is deterministic and does not infer hardware coverage from WARP or
+another single device. Dynamic permutations are explicit extras. The build-time
+`Aibou.Shaders.Cooker` API compiles each backend through its existing
+`IShaderCompiler` and emits the existing AHS1 archive. WGSL is flattened and
+encoded in managed code; browser execution is still required to validate the GPU
+pipeline. Packaged smoke verification aggregates missing lookups without adding a
+runtime compiler. The cooker is opt-in and is not referenced by player projects.
+
 ## Wave 1 implementation
 - Material instances expose eight texture slots: `BaseColor`, `Normal`, `Emissive`, `MetalRough`, `Ramp`, `Ilm`, `SdfFace`, `Custom0`. `IlmChannelLayout.Genshin` uses ILM alpha as the ramp row; `GuiltyGear` uses it as a full-surface ink mask; `Custom` leaves alpha to shader graphs. Hair highlights use `HairSpecColor` and optional `Custom0` shift noise, independently of rim color. `ThresholdShadows`, `ToonLocalLights`, and `FlatAmbient` select toon-specific lighting behaviors.
 - Set `MaterialInstance.ReceiveSsao = false` to exclude that material from SSAO without another render target. Use `RenderStateKey.CreateStencilWrite(mask)` and `CreateStencilTest(compare, mask)` with `MaterialInstance.StencilRef` to mask hair and eyes.

@@ -56,9 +56,18 @@ public static class WindowsGame
 #if AIBOU_PACKAGED
         string archivePath = Path.Combine(AppContext.BaseDirectory, "shaders.bin");
         bool capture = smoke && args.Contains("--capture-shaders");
+        bool verifyShaders = smoke && args.Contains("--verify-shaders");
+        if (capture && verifyShaders)
+        {
+            throw new ArgumentException("Choose either --capture-shaders or --verify-shaders.");
+        }
         shaders = capture
             ? ShaderVariantArchive.Capture("dxil", new DxcShaderCompiler())
-            : ShaderVariantArchive.Open("dxil", File.ReadAllBytes(archivePath));
+            : verifyShaders
+                ? ShaderVariantArchive.OpenForVerification("dxil", File.ReadAllBytes(archivePath))
+                : ShaderVariantArchive.Open("dxil", File.ReadAllBytes(archivePath));
+#else
+        bool verifyShaders = false;
 #endif
         if (!smoke)
         {
@@ -145,20 +154,28 @@ public static class WindowsGame
             if (smoke)
             {
                 rhi.WaitIdle();
-                byte[] pixels = new byte[renderer.Options.Width * renderer.Options.Height * 4];
-                if (!rhi.TryReadbackTexture2D(rhi.GetBackBufferTexture(), pixels, out _, out _) ||
-                    ui.QuadsDrawnLastFrame == 0 || ui.DroppedQuadsLastFrame != 0)
+                if (!verifyShaders)
                 {
-                    throw new InvalidOperationException("Starter HUD did not render.");
-                }
+                    byte[] pixels = new byte[renderer.Options.Width * renderer.Options.Height * 4];
+                    if (!rhi.TryReadbackTexture2D(rhi.GetBackBufferTexture(), pixels, out _, out _) ||
+                        ui.QuadsDrawnLastFrame == 0 || ui.DroppedQuadsLastFrame != 0)
+                    {
+                        throw new InvalidOperationException("Starter HUD did not render.");
+                    }
 
-                string firstPixel = Convert.ToHexString(pixels.AsSpan(0, 4));
-                if (Environment.GetEnvironmentVariable("AIBOU_STARTER_REPORT") is not null && firstPixel != "6495EDFF")
+                    string firstPixel = Convert.ToHexString(pixels.AsSpan(0, 4));
+                    if (Environment.GetEnvironmentVariable("AIBOU_STARTER_REPORT") is not null && firstPixel != "6495EDFF")
+                    {
+                        throw new InvalidOperationException($"Unexpected starter clear color: {firstPixel}.");
+                    }
+
+                    Console.WriteLine($"Smoke passed. First pixel: {firstPixel}");
+                }
+                else
                 {
-                    throw new InvalidOperationException($"Unexpected starter clear color: {firstPixel}.");
+                    shaders!.ThrowIfMissingVariants();
+                    Console.WriteLine("Shader archive verification passed.");
                 }
-
-                Console.WriteLine($"Smoke passed. First pixel: {firstPixel}");
 #if AIBOU_PACKAGED
                 if (capture)
                 {
@@ -166,6 +183,11 @@ public static class WindowsGame
                 }
 #endif
             }
+        }
+        catch (Exception) when (verifyShaders && shaders is not null && shaders.MissingVariants.Count > 0)
+        {
+            shaders.ThrowIfMissingVariants();
+            throw;
         }
         finally
         {

@@ -39,15 +39,25 @@ public static partial class Program
     public static byte[] ExportShaders() => shaders!.ToArray();
 
     [JSExport]
-    public static void Initialize(int width, int height, byte[]? pak, byte[]? archive, bool capture)
+    public static void VerifyShaders() => shaders!.ThrowIfMissingVariants();
+
+    [JSExport]
+    public static void Initialize(int width, int height, byte[]? pak, byte[]? archive, bool capture, bool verify)
     {
+        if (capture && verify)
+        {
+            throw new ArgumentException("Choose either shader capture or verification.");
+        }
         if (capture)
         {
             shaders = ShaderVariantArchive.Capture("wgsl", new PrecompiledWgslShaderCompiler());
         }
         else if (RequiresArchive())
         {
-            shaders = ShaderVariantArchive.Open("wgsl", archive ?? throw new InvalidDataException("Missing shaders.bin"));
+            byte[] data = archive ?? throw new InvalidDataException("Missing shaders.bin");
+            shaders = verify
+                ? ShaderVariantArchive.OpenForVerification("wgsl", data)
+                : ShaderVariantArchive.Open("wgsl", data);
         }
 
         var builder = AibouHostBuilder.Create()

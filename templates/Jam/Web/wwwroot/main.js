@@ -76,6 +76,7 @@ async function boot() {
     runtime.setModuleImports('aibouAudio', audio);
     const { Jam } = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName);
     const capture = globalThis.aibouCapture === true;
+    const verify = globalThis.aibouVerify === true;
     const packaged = Jam.Program.RequiresArchive();
     const materialPath = './Content/Player.aiboumat';
     const [pak, archive, looseMaterial] = await Promise.all([
@@ -84,7 +85,7 @@ async function boot() {
         packaged ? null : loadBytes(materialPath, 'no-store')
     ]);
     performance.mark('aibou.assets');
-    await gpu.warmupPipelines(() => Jam.Program.Initialize(canvas.width, canvas.height, pak, archive, capture));
+    await gpu.warmupPipelines(() => Jam.Program.Initialize(canvas.width, canvas.height, pak, archive, capture, verify));
     await Jam.Program.LoadContent(looseMaterial);
     if (Jam.Program.ReloadMaterial) {
         window.addEventListener('focus', async () => {
@@ -97,6 +98,7 @@ async function boot() {
     }
     performance.mark('aibou.initialized');
     if (capture) globalThis.exportShaders = () => Array.from(Jam.Program.ExportShaders());
+    if (verify) globalThis.verifyShaders = () => Jam.Program.VerifyShaders();
     if (failed) return;
 
     let start, last;

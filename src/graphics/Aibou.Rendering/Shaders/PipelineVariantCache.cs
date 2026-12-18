@@ -323,6 +323,12 @@ public sealed class PipelineVariantCache
                 var meshPsKey = new ShaderVariantKey(key.ShaderId, key.Pass, ShaderStage.Pixel, key.Permutation);
                 meshPsBytes = useCache ? _shaderCache.GetOrCompile(in meshPsKey) : _shaderCache.CompileFresh(in meshPsKey);
             }
+            if (_shaderCache.IsVerificationMode &&
+                ((!string.IsNullOrEmpty(pass.AmplificationEntryPoint) && asBytes.Length == 0) || msBytes.Length == 0 ||
+                 (!string.IsNullOrEmpty(pass.PixelEntryPoint) && meshPsBytes.Length == 0)))
+            {
+                return default;
+            }
 
             var meshDesc = new RhiMeshPipelineDesc
             {
@@ -359,6 +365,10 @@ public sealed class PipelineVariantCache
             var psKey = new ShaderVariantKey(key.ShaderId, key.Pass, ShaderStage.Pixel, key.Permutation);
             psBytes = useCache ? _shaderCache.GetOrCompile(in psKey) : _shaderCache.CompileFresh(in psKey);
             psEntry = pass.PixelEntryPoint;
+        }
+        if (_shaderCache.IsVerificationMode && (vsBytes.Length == 0 || (hasPixel && psBytes.Length == 0)))
+        {
+            return default;
         }
 
         var desc = new RhiGraphicsPipelineDesc

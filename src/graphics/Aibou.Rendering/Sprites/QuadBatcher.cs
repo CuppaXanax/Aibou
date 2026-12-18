@@ -146,6 +146,12 @@ internal sealed class QuadBatcher : IDisposable
                 "AibouSpriteUIntPS", BuiltInShaders.SelectSource(_device, source, global::Aibou.Rendering.Shaders.BuiltIn.SpriteBatchUIntShader.Wgsl),
                 "SpriteUIntPS", ShaderStage.Pixel)).Bytecode;
         }
+        if (_compiler is ShaderVariantArchive archive && archive.IsVerificationMode &&
+            (_vsBytecode!.Length == 0 || (integerIndices ? _uintPsBytecode!.Length == 0 : _psBytecode!.Length == 0)))
+        {
+            _pipelines[key] = default;
+            return default;
+        }
 
         RhiVertexElement[] layout =
         [

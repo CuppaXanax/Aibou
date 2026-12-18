@@ -61,6 +61,30 @@ public sealed class MaterialShaderTests
     }
 
     [Fact]
+    public void ShaderArchive_VerificationAggregatesMissingVariantsWithoutCompilerFallback()
+    {
+        var compiler = new PrecompiledWgslShaderCompiler();
+        var capture = ShaderVariantArchive.Capture("wgsl", compiler);
+        var present = new ShaderCompileRequest("present", "@vertex fn Main() {}", "Main", ShaderStage.Vertex);
+        capture.Compile(present);
+        var archive = ShaderVariantArchive.OpenForVerification("wgsl", capture.ToArray());
+        var missing = present with { Name = "missing", Source = "@vertex fn Other() {}", EntryPoint = "Other" };
+
+        Assert.NotEmpty(archive.Compile(present).Bytecode);
+        Assert.Empty(archive.Compile(missing).Bytecode);
+        Assert.Empty(archive.Compile(missing).Bytecode);
+        var missingAlso = present with { Name = "missing-also", Source = "@vertex fn Another() {}", EntryPoint = "Another" };
+        Assert.Empty(archive.Compile(missingAlso).Bytecode);
+        Assert.Equal(2, archive.MissingVariants.Count);
+        string identity = archive.MissingVariants.Single(value => value.Contains("source:missing:", StringComparison.Ordinal));
+        string secondIdentity = archive.MissingVariants.Single(value => value.Contains("source:missing-also:", StringComparison.Ordinal));
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(archive.ThrowIfMissingVariants);
+        Assert.Contains(identity, error.Message, StringComparison.Ordinal);
+        Assert.Contains(secondIdentity, error.Message, StringComparison.Ordinal);
+        Assert.Contains("ShaderSet", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void MaterialParameters_AreCaseInsensitiveAndDefaultToInvalidTexture()
     {
         var material = new AibouMaterial();
