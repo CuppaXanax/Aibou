@@ -639,7 +639,7 @@ internal sealed class ShaderArchiveCooker :
                 !sourceFile.EndsWith(target.IsWgsl ? ".wgsl" : ".hlsl", StringComparison.OrdinalIgnoreCase))
             {
                 throw new ShaderCookConfigurationException(
-                    $"Extra request '{extra.Name}' sourceFile extension does not match the { (target.IsWgsl ? "WGSL" : "HLSL") } target.",
+                    $"Extra request '{extra.Name}' sourceFile extension does not match the {(target.IsWgsl ? "WGSL" : "HLSL")} target.",
                     1,
                     1);
             }

@@ -230,8 +230,14 @@ public sealed class AvaloniaSurfaceE2ETests
         Exception? bgException = null;
         var thread = new Thread(() =>
         {
-            try { AvaloniaHeadlessRuntime.VerifyUiThread("BackgroundTest"); }
-            catch (Exception ex) { bgException = ex; }
+            try
+            {
+                AvaloniaHeadlessRuntime.VerifyUiThread("BackgroundTest");
+            }
+            catch (Exception ex)
+            {
+                bgException = ex;
+            }
         });
         thread.Start();
         thread.Join();
