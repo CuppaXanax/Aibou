@@ -15,6 +15,9 @@ $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 Set-Location $root
 
+# The single source of truth for what the framework workflow runs.
+$ciStages = @('bridges', 'build', 'format', 'test', 'api', 'aot', 'packages', 'demos', 'rehearse')
+
 $stageTable = [ordered]@{
     bridges = 'Install and compile browser bridges; run browser contract checks.'
     build = 'Build the Release solution with warnings as errors.'
@@ -26,16 +29,13 @@ $stageTable = [ordered]@{
     demos = 'Compile shader authoring in demos and the web sample.'
     stress = 'Repeat resource, streaming, replay, and loopback scenarios.'
     perf = 'Run performance floors, contracts, worker, and upload-query checks.'
-    restore = 'Restore the solution, as in Windows CI.'
-    'ci-build' = 'Build the solution after the explicit Windows CI restore.'
-    'ci-test' = 'Run the Windows CI unit and architecture guardrail suite.'
     rehearse = 'Run the Bellhop and Playground Windows rehearsals.'
     'linux-build' = 'Build Vulkan, Linux platform, and Linux audio projects.'
     'linux-test' = 'Run Linux unit and architecture guardrails.'
     'linux-rehearse' = 'Run the Bellhop Linux rehearsal.'
     'linux-publish' = 'Cross-publish Bellhop for linux-arm64.'
     precommit = 'Check staged C# formatting and whitespace without running tests.'
-    ci = 'Run the Windows CI sequence: restore, build, tests, and rehearsals.'
+    ci = "Run the Windows framework CI sequence: $($ciStages -join ', ') (tests use -Loop ci)."
 }
 
 if ($List) {
@@ -52,7 +52,8 @@ if (!$Stages.Count) {
 $expandedStages = [System.Collections.Generic.List[string]]::new()
 foreach ($stage in $Stages) {
     if ($stage -eq 'ci') {
-        $expandedStages.AddRange([string[]]@('restore', 'ci-build', 'ci-test', 'rehearse'))
+        $expandedStages.AddRange([string[]]$ciStages)
+        if (!$PSBoundParameters.ContainsKey('Loop')) { $Loop = 'ci' }
     } else {
         $expandedStages.Add($stage)
     }
@@ -121,9 +122,21 @@ function Invoke-FormatFiles([string[]]$Files) {
     }
 }
 
+function Use-LocalNode {
+    if (Get-Command npm -ErrorAction SilentlyContinue) { return }
+    $bootstrap = Join-Path $root '.node-bootstrap'
+    $candidate = Get-ChildItem $bootstrap -Directory -ErrorAction SilentlyContinue |
+        Where-Object { Test-Path (Join-Path $_.FullName 'node_modules/npm/bin/npm-cli.js') } |
+        Sort-Object Name -Descending | Select-Object -First 1
+    if ($candidate) {
+        $env:PATH = "$($candidate.FullName)$([IO.Path]::PathSeparator)$env:PATH"
+    }
+}
+
 function Invoke-Bridges {
-    Assert-Tool 'node' 'Install Node.js 24 or use the Node.js setup step in CI.'
-    Assert-Tool 'npm' 'Install npm with Node.js or use the Node.js setup step in CI.'
+    Use-LocalNode
+    Assert-Tool 'node' 'Install Node.js 24, or unpack an official Node.js distribution under .node-bootstrap/.'
+    Assert-Tool 'npm' 'Install Node.js 24 (npm ships with it), or unpack an official Node.js distribution under .node-bootstrap/.'
     $tsc = Join-Path $root 'node_modules\typescript\bin\tsc'
     $webgpuTypes = Join-Path $root 'node_modules\@webgpu\types\dist\index.d.ts'
     if ($Ci -or !(Test-Path $tsc) -or !(Test-Path $webgpuTypes)) {
@@ -135,7 +148,6 @@ function Invoke-Bridges {
 }
 
 function Invoke-Build {
-    Assert-Tool 'dxc' 'Install the Windows SDK shader compiler and add its directory to PATH.'
     Invoke-Native 'dotnet' @('build', 'Aibou.slnx', '-c', 'Release', '-warnaserror')
 }
 
@@ -144,17 +156,19 @@ function Invoke-Format {
 }
 
 function Invoke-Test {
+    if ($IsWindows -and !(Get-Command dxc -ErrorAction SilentlyContinue) -and !$env:VULKAN_SDK) {
+        throw 'Shader tests need dxc. Add the Windows SDK bin\<version>\x64 directory (or a Vulkan SDK) to PATH.'
+    }
     if ($Loop -ne 'inner') {
         Assert-Tool 'ffmpeg' 'Install FFmpeg (CI uses choco install ffmpeg --yes --no-progress).'
         Assert-Tool 'ffprobe' 'Install FFmpeg (CI uses choco install ffmpeg --yes --no-progress).'
     }
-    $builtHere = $expandedStages.Contains('build') -or $expandedStages.Contains('ci-build')
-    $noBuild = $builtHere -or $NoBuild
+    $noBuild = $NoBuild -or $expandedStages.Contains('build')
     if ($Loop -eq 'ci') {
-        $args = @('test', 'Aibou.slnx', '-c', 'Release')
-        if ($noBuild) { $args += '--no-build' }
-        $args += @('-m:1', '--blame-hang-timeout', '5m', '--logger', 'trx')
-        Invoke-Native 'dotnet' $args
+        $testArgs = @('test', 'Aibou.slnx', '-c', 'Release')
+        if ($noBuild) { $testArgs += '--no-build' }
+        $testArgs += @('-m:1', '--blame-hang-timeout', '5m', '--logger', 'trx')
+        Invoke-Native 'dotnet' $testArgs
         return
     }
     $projects = if ($Loop -eq 'inner') {
@@ -164,17 +178,17 @@ function Invoke-Test {
             'tests\Aibou.GameApplication.Tests\Aibou.GameApplication.Tests.csproj')
     }
     foreach ($project in $projects) {
-        $args = @('test', $project, '-c', 'Release', '-m:1')
+        $testArgs = @('test', $project, '-c', 'Release', '-m:1')
         if ($Loop -eq 'inner') {
-            $args += @('--filter', 'Category!=Gpu&Category!=Media&Category!=Network&Category!=Slow')
+            $testArgs += @('--filter', 'Category!=Gpu&Category!=Media&Category!=Network&Category!=Slow')
         }
-        if ($noBuild) { $args += '--no-build' }
-        Invoke-Native 'dotnet' $args
+        if ($noBuild) { $testArgs += '--no-build' }
+        Invoke-Native 'dotnet' $testArgs
     }
 }
 
 function Invoke-Api {
-    & (Join-Path $root 'scripts\verify-package-api.ps1')
+    Invoke-Native 'pwsh' @('-NoProfile', '-File', (Join-Path $root 'scripts/verify-package-api.ps1'))
 }
 
 function Invoke-Aot {
@@ -292,19 +306,6 @@ function Invoke-Perf {
     if ($cases.Count -ne 9 -or ($cases | Where-Object { !$_.Statistics })) { throw 'Missing query measurements' }
 }
 
-function Invoke-Restore {
-    Invoke-Native 'dotnet' @('restore', 'Aibou.slnx')
-}
-
-function Invoke-CiBuild {
-    Assert-Tool 'dxc' 'Install the Windows SDK shader compiler and add its directory to PATH.'
-    Invoke-Native 'dotnet' @('build', 'Aibou.slnx', '-c', 'Release', '--no-restore')
-}
-
-function Invoke-CiTest {
-    Invoke-Native 'dotnet' @('test', 'tests/Aibou.UnitTests/Aibou.UnitTests.csproj', '-c', 'Release', '--no-build', '-m:1', '--verbosity', 'minimal')
-}
-
 function Invoke-Rehearse {
     Invoke-Native 'dotnet' @('run', '-c', 'Release', '--project', 'demos/Bellhop/Bellhop.csproj', '--', '--rehearse')
     Invoke-Native 'dotnet' @('run', '-c', 'Release', '--project', 'demos/Aibou.Playground/Aibou.Playground.csproj', '--', '--rehearse')
@@ -343,6 +344,14 @@ function Invoke-Precommit {
     Invoke-Native 'git' @('diff', '--cached', '--check')
 }
 
+function Write-Timings {
+    Write-Host "`n[build] Timing summary"
+    foreach ($entry in $timings) {
+        Write-Host ('[build] {0,-16} {1,7:F1}s' -f $entry.Stage, $entry.Seconds)
+    }
+    Write-Host ('[build] total            {0,7:F1}s' -f $total.Elapsed.TotalSeconds)
+}
+
 $timings = [System.Collections.Generic.List[object]]::new()
 $total = [System.Diagnostics.Stopwatch]::StartNew()
 foreach ($stage in $expandedStages) {
@@ -360,9 +369,6 @@ foreach ($stage in $expandedStages) {
             demos { Invoke-Demos }
             stress { Invoke-Stress }
             perf { Invoke-Perf }
-            restore { Invoke-Restore }
-            'ci-build' { Invoke-CiBuild }
-            'ci-test' { Invoke-CiTest }
             rehearse { Invoke-Rehearse }
             'linux-build' { Invoke-LinuxBuild }
             'linux-test' { Invoke-LinuxTest }
@@ -370,22 +376,12 @@ foreach ($stage in $expandedStages) {
             'linux-publish' { Invoke-LinuxPublish }
             precommit { Invoke-Precommit }
         }
-        $timings.Add([pscustomobject]@{ Stage = $stage; Seconds = $timer.Elapsed.TotalSeconds })
     } catch {
         $timings.Add([pscustomobject]@{ Stage = $stage; Seconds = $timer.Elapsed.TotalSeconds })
-        $total.Stop()
-        Write-Host "`n[build] Timing summary"
-        foreach ($entry in $timings) {
-            Write-Host ('[build] {0,-16} {1,7:F1}s' -f $entry.Stage, $entry.Seconds)
-        }
-        Write-Host ('[build] total            {0,7:F1}s' -f $total.Elapsed.TotalSeconds)
+        Write-Timings
         Write-Host "[build] FAILED: ${stage}: $($_.Exception.Message)" -ForegroundColor Red
         exit 1
     }
+    $timings.Add([pscustomobject]@{ Stage = $stage; Seconds = $timer.Elapsed.TotalSeconds })
 }
-$total.Stop()
-Write-Host "`n[build] Timing summary"
-foreach ($entry in $timings) {
-    Write-Host ('[build] {0,-16} {1,7:F1}s' -f $entry.Stage, $entry.Seconds)
-}
-Write-Host ('[build] total            {0,7:F1}s' -f $total.Elapsed.TotalSeconds)
+Write-Timings

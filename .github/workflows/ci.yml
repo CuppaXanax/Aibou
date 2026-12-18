@@ -1,4 +1,4 @@
-name: Aibou CI
+name: Aibou CI (Linux)
 
 on:
   push:
@@ -7,37 +7,6 @@ on:
     branches: [main]
 
 jobs:
-  windows:
-    name: Windows (Build, Unit Tests, Guardrails, Rehearsals)
-    runs-on: windows-latest
-    steps:
-      - name: Checkout (SHA-256)
-        shell: pwsh
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          git init --object-format=sha256
-          git remote add origin "https://x-access-token:$($env:GITHUB_TOKEN)@github.com/${{ github.repository }}.git"
-          git fetch --depth 1 origin "${{ github.ref }}"
-          git checkout FETCH_HEAD
-
-      - name: Setup .NET 11
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 11.0.x
-
-      - name: Find the Windows SDK shader compiler
-        shell: pwsh
-        run: |
-          $compiler = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\dxc.exe" |
-            Sort-Object FullName -Descending | Select-Object -First 1
-          if (!$compiler) { throw 'Windows SDK dxc.exe not found' }
-          $compiler.DirectoryName >> $env:GITHUB_PATH
-
-      - name: Run Windows CI stages
-        shell: pwsh
-        run: ./build.ps1 ci
-
   linux:
     name: Linux (Vulkan, SDL3, Unit Tests, ARM64 Publish)
     runs-on: ubuntu-latest
@@ -64,4 +33,5 @@ jobs:
           dotnet-version: 11.0.x
 
       - name: Run Linux CI stages
+        shell: pwsh
         run: ./build.ps1 linux-build linux-test linux-rehearse linux-publish

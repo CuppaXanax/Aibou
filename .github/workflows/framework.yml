@@ -41,18 +41,13 @@ jobs:
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
           Get-Command ffmpeg, ffprobe -ErrorAction Stop
-      - name: Run framework stages
-        if: github.event_name == 'push'
+      - name: Run the framework CI sequence (./build.ps1 -List shows it)
         shell: pwsh
-        run: ./build.ps1 bridges build test api aot packages demos -Ci -Loop ci
-      - name: Run framework stages and PR formatting
-        if: github.event_name == 'pull_request'
-        shell: pwsh
-        run: ./build.ps1 bridges build format test api aot packages demos -Ci -Loop ci -Base '${{ github.event.pull_request.base.sha }}'
-      - name: Run scheduled framework stages and stress scenarios
+        run: ./build.ps1 ci -Ci -Base '${{ github.event.pull_request.base.sha }}'
+      - name: Repeat resource, streaming, replay and loopback scenarios
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         shell: pwsh
-        run: ./build.ps1 bridges build test stress api aot packages demos -Ci -Loop ci
+        run: ./build.ps1 stress
       - uses: actions/upload-artifact@v4
         if: always()
         with:
