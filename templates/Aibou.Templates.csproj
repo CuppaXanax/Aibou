@@ -7,11 +7,12 @@
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
     <NoDefaultExcludes>true</NoDefaultExcludes>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);PrepareTemplatePackage</TargetsForTfmSpecificContentInPackage>
   </PropertyGroup>
   <ItemGroup>
     <None Include="Jam\**\*" Exclude="**\bin\**;**\obj\**;**\*.user;**\.vs\**" />
   </ItemGroup>
-  <Target Name="PrepareTemplatePackage" BeforeTargets="GenerateNuspec">
+  <Target Name="PrepareTemplatePackage">
     <PropertyGroup>
       <_TemplateStageRoot>$(IntermediateOutputPath)template-content\</_TemplateStageRoot>
     </PropertyGroup>
@@ -29,9 +30,7 @@
                       Overwrite="true" />
     <ItemGroup>
       <_TemplatePackFile Include="$(_TemplateStageRoot)Jam\**\*" />
-      <Content Include="@(_TemplatePackFile)"
-               Pack="true"
-               PackagePath="content\Jam\%(RecursiveDir)%(Filename)%(Extension)" />
+      <TfmSpecificPackageFile Include="@(_TemplatePackFile)" PackagePath="content\Jam\%(RecursiveDir)%(Filename)%(Extension)" />
     </ItemGroup>
   </Target>
 </Project>

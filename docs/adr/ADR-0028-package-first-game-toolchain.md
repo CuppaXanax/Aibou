@@ -45,8 +45,11 @@ credentials.
 Games can be generated and built anywhere using normal NuGet restore and
 `dotnet` commands. Local package development uses `artifacts\packages` as an
 ordinary NuGet source. Tool commands own orchestration that does not fit MSBuild.
-Engine package production still builds the TypeScript bridges, but downstream
-game builds consume their prebuilt JavaScript.
+The compiled TypeScript bridge JavaScript is committed; engine builds rebuild it
+only with `-p:AibouBuildTypeScript=true`, and CI verifies it is fresh, so
+neither engine nor game builds require Node. Packaged players carry no shader
+compiler, so `aibou publish` stages the SDK's DXC beside the payload for the
+capture pass only and removes it before packaging.
 
 The toolchain has more first-party packages and a defined package-consumer
 contract; package metadata, SDK targets and cooker output layout must therefore

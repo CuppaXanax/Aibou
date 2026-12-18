@@ -46,7 +46,8 @@ internal static class PublishCommand
 
         List<string> publishArguments =
         [
-            "publish", project, "--configuration", "Release", "--output", releaseRoot,
+            "publish", project, "--configuration", "Release",
+            "--output", rid == "browser-wasm" ? releaseRoot : payload,
             "-p:AibouPackagedProject=" + projectName,
             "-r", rid
         ];
@@ -65,13 +66,13 @@ internal static class PublishCommand
         if (rid == "browser-wasm")
         {
             EnsureWebPayload(payload);
-            await ShaderPackaging.CaptureAsync(projectName, rid, payload);
+            await ShaderPackaging.CaptureAsync(project, rid, payload);
             await BrowserSmokeCommand.RunAsync(payload, capture: false);
         }
         else
         {
             string executable = ResolvePublishedHost(payload, projectName);
-            await ShaderPackaging.CaptureAsync(projectName, rid, payload, executable);
+            await ShaderPackaging.CaptureAsync(project, rid, payload, executable);
             await RunStrictHostSmokeAsync(executable, payload);
             StoreSymbols(payload, Path.Combine(releaseRoot, "symbols"));
         }

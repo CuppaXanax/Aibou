@@ -68,13 +68,21 @@ dotnet run --project Windows\Moonlight.csproj -c Debug -- --headless
 ```
 
 DXC is carried by `Aibou.Sdk` as a build-time-only tool. Normal game builds
-stage it beside the development output, but publish never includes it. Engine
+stage it beside the development output, but publish never includes it. The
+`aibou publish` shader-capture pass stages the SDK's DXC into the payload only
+for that run and deletes it before packaging the ZIP. Engine
 developers can use an explicit `AIBOU_DXC_PATH`, `VULKAN_SDK`, or `PATH`
 fallback from the checkout.
 
 The WebGPU and Web Audio bridge modules are packaged as static web assets. The
 WebAssembly SDK publishes them under `wwwroot\_content\<PackageId>\`, including
-their relative JS module imports.
+their relative JS module imports. Cooked content for browser projects is
+placed under `wwwroot\Content\` (fetched as `./Content/content.pak`); other
+targets use `Content\` beside the executable.
+
+The SDK defaults `LangVersion=latest`, `Nullable=enable` and
+`ImplicitUsings=enable` (override them in the project file), and enables
+unsafe code and WebAssembly AOT for `Microsoft.NET.Sdk.WebAssembly` projects.
 
 ## Content cooking
 

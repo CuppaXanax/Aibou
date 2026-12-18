@@ -7,6 +7,7 @@
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
     <NoDefaultExcludes>true</NoDefaultExcludes>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);AibouStageCookerForPack</TargetsForTfmSpecificContentInPackage>
   </PropertyGroup>
   <ItemGroup>
     <Content Include="Sdk\**\*" Pack="true" PackagePath="Sdk\%(RecursiveDir)%(Filename)%(Extension)" />
@@ -26,7 +27,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\tools\Aibou.Cooker\Aibou.Cooker.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
-  <Target Name="AibouStageCookerForPack" BeforeTargets="GenerateNuspec">
+  <Target Name="AibouStageCookerForPack">
     <PropertyGroup>
       <_AibouCookerProject>$(MSBuildProjectDirectory)\..\..\tools\Aibou.Cooker\Aibou.Cooker.csproj</_AibouCookerProject>
       <_AibouCookerPublishDir>$(MSBuildProjectDirectory)\obj\$(Configuration)\net11.0\cooker-publish\</_AibouCookerPublishDir>
@@ -36,10 +37,7 @@
              Properties="Configuration=$(Configuration);TargetFramework=net11.0;PublishDir=$(_AibouCookerPublishDir);SelfContained=false;UseAppHost=false;PublishSingleFile=false"
              BuildInParallel="false" />
     <ItemGroup>
-      <Content Include="$(_AibouCookerPublishDir)**\*"
-               Pack="true"
-               PackagePath="tools\cooker\%(RecursiveDir)%(Filename)%(Extension)"
-               Visible="false" />
+      <TfmSpecificPackageFile Include="$(_AibouCookerPublishDir)**\*" PackagePath="tools\cooker\%(RecursiveDir)%(Filename)%(Extension)" />
     </ItemGroup>
   </Target>
 </Project>

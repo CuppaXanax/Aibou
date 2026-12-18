@@ -1,6 +1,5 @@
 <Project>
-  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" Condition="'$(UsingMicrosoftNETSdkWebAssembly)' != 'true'" />
-
+  <!-- Publish-shaping properties (PublishAot, SelfContained) must precede the .NET SDK targets. -->
   <PropertyGroup>
     <AibouCookTarget Condition="'$(AibouCookTarget)' == '' and '$(RuntimeIdentifier)' == 'browser-wasm'">web</AibouCookTarget>
     <AibouCookTarget Condition="'$(AibouCookTarget)' == '' and ('$(RuntimeIdentifier)' == 'linux-x64' or '$(RuntimeIdentifier)' == 'linux-arm64')">linux</AibouCookTarget>
@@ -10,8 +9,12 @@
     <SelfContained Condition="('$(RuntimeIdentifier)' == 'win-x64' or '$(RuntimeIdentifier)' == 'win-arm64' or '$(RuntimeIdentifier)' == 'linux-x64' or '$(RuntimeIdentifier)' == 'linux-arm64') and '$(AibouSelfContained)' == 'true'">true</SelfContained>
     <PublishAot Condition="('$(RuntimeIdentifier)' == 'win-x64' or '$(RuntimeIdentifier)' == 'win-arm64') and '$(AibouPublishAot)' == 'true'">true</PublishAot>
     <PublishTrimmed Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">true</PublishTrimmed>
-    <RunAOTCompilation Condition="'$(RuntimeIdentifier)' == 'browser-wasm' and '$(AibouRunAotCompilation)' == 'true'">true</RunAOTCompilation>
+    <!-- Browser hosts serve files from wwwroot; cooked content must be fetchable at ./Content/. -->
+    <AibouContentOutputPath Condition="'$(AibouContentOutputPath)' == '' and '$(RuntimeIdentifier)' == 'browser-wasm'">wwwroot\Content\</AibouContentOutputPath>
+    <AibouContentOutputPath Condition="'$(AibouContentOutputPath)' == ''">Content\</AibouContentOutputPath>
   </PropertyGroup>
+
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" Condition="'$(UsingMicrosoftNETSdkWebAssembly)' != 'true'" />
 
   <ItemGroup Condition="Exists('$(AibouContentRoot)')">
     <AibouSourceContent Include="$(AibouContentRoot)\**\*"
@@ -77,7 +80,7 @@
       <_AibouCookedFile Include="$(AibouCookOutput)\package\**\*" />
     </ItemGroup>
     <Copy SourceFiles="@(_AibouCookedFile)"
-          DestinationFiles="@(_AibouCookedFile->'$(OutDir)Content\%(RecursiveDir)%(Filename)%(Extension)')"
+          DestinationFiles="@(_AibouCookedFile->'$(OutDir)$(AibouContentOutputPath)%(RecursiveDir)%(Filename)%(Extension)')"
           SkipUnchangedFiles="true" />
   </Target>
 
@@ -86,8 +89,10 @@
           DependsOnTargets="AibouCookContent"
           Condition="Exists('$(AibouCookOutput)\package')">
     <ItemGroup>
-      <ResolvedFileToPublish Include="$(AibouCookOutput)\package\**\*">
-        <RelativePath>Content\%(RecursiveDir)%(Filename)%(Extension)</RelativePath>
+      <_AibouCookedPublishFile Include="$(AibouCookOutput)\package\**\*" />
+      <!-- Qualified metadata: unqualified %(RecursiveDir) would batch over existing ResolvedFileToPublish items and duplicate entries. -->
+      <ResolvedFileToPublish Include="@(_AibouCookedPublishFile)">
+        <RelativePath>$(AibouContentOutputPath)%(_AibouCookedPublishFile.RecursiveDir)%(_AibouCookedPublishFile.Filename)%(_AibouCookedPublishFile.Extension)</RelativePath>
         <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
         <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
       </ResolvedFileToPublish>

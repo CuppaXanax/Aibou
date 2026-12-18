@@ -6,7 +6,11 @@
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(AibouPlatform)' == 'linux-x64'">linux-x64</RuntimeIdentifier>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(AibouPlatform)' == 'linux-arm64'">linux-arm64</RuntimeIdentifier>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(AibouPlatform)' == 'web'">browser-wasm</RuntimeIdentifier>
+    <AibouSdkToolsDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', 'tools'))</AibouSdkToolsDirectory>
     <TargetFramework Condition="'$(TargetFramework)' == ''">net11.0</TargetFramework>
+    <LangVersion Condition="'$(LangVersion)' == ''">latest</LangVersion>
+    <Nullable Condition="'$(Nullable)' == ''">enable</Nullable>
+    <ImplicitUsings Condition="'$(ImplicitUsings)' == ''">enable</ImplicitUsings>
     <IsAotCompatible Condition="'$(IsAotCompatible)' == ''">true</IsAotCompatible>
     <PublishTrimmed Condition="'$(PublishTrimmed)' == ''">true</PublishTrimmed>
     <AibouSelfContained Condition="'$(AibouSelfContained)' == ''">true</AibouSelfContained>
@@ -15,5 +19,12 @@
     <AibouContentRoot Condition="'$(AibouContentRoot)' == ''">$(MSBuildProjectDirectory)\Content</AibouContentRoot>
     <AibouCookConfiguration Condition="'$(AibouCookConfiguration)' == ''">$(Configuration)</AibouCookConfiguration>
     <AibouPackagedProject Condition="'$(AibouPackagedProject)' == '' and '$(_IsPublishing)' == 'true'">$(MSBuildProjectName)</AibouPackagedProject>
+  </PropertyGroup>
+
+  <!-- The WebAssembly SDK props import first and read these during evaluation, before the project body sets RuntimeIdentifier. -->
+  <PropertyGroup Condition="'$(UsingMicrosoftNETSdkWebAssembly)' == 'true'">
+    <!-- Browser hosts use generated [JSImport]/[JSExport] interop, which requires unsafe code. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RunAOTCompilation Condition="'$(RunAOTCompilation)' == '' and '$(AibouRunAotCompilation)' == 'true'">true</RunAOTCompilation>
   </PropertyGroup>
 </Project>

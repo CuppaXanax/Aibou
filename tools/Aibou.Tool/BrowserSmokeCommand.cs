@@ -23,9 +23,11 @@ internal static class BrowserSmokeCommand
 
     internal static async Task RunAsync(string root, bool capture)
     {
-        await using CdpBrowser browser = await CdpBrowser.LaunchAsync(root);
+        await using CdpBrowser browser = await CdpBrowser.LaunchAsync();
         CdpSession session = browser.Session;
         ConcurrentQueue<string> errors = new();
+        // Isolated worlds share the DOM but not page globals such as exportShaders.
+        ConcurrentDictionary<string, int> mainWorldContexts = new(StringComparer.Ordinal);
         int archiveRequested = 0;
         session.SetEventHandler(async @event =>
         {
@@ -38,9 +40,17 @@ internal static class BrowserSmokeCommand
                     errors,
                     () => Interlocked.Exchange(ref archiveRequested, 1));
             }
+            else if (@event.Method == "Runtime.executionContextCreated" &&
+                     @event.Parameters.GetProperty("context") is JsonElement context &&
+                     context.TryGetProperty("auxData", out JsonElement auxData) &&
+                     auxData.TryGetProperty("isDefault", out JsonElement isDefault) && isDefault.GetBoolean() &&
+                     auxData.TryGetProperty("frameId", out JsonElement frameId))
+            {
+                mainWorldContexts[frameId.GetString()!] = context.GetProperty("id").GetInt32();
+            }
             else if (@event.Method == "Runtime.exceptionThrown")
             {
-                errors.Enqueue(GetExceptionMessage(@event.Parameters));
+                errors.Enqueue(GetExceptionMessage(@event.Parameters.GetProperty("exceptionDetails")));
             }
             else if (@event.Method == "Runtime.consoleAPICalled" &&
                      @event.Parameters.TryGetProperty("type", out JsonElement type) &&
@@ -95,7 +105,11 @@ internal static class BrowserSmokeCommand
 
         if (capture)
         {
-            await CaptureShadersAsync(session, gameContext, root);
+            if (!mainWorldContexts.TryGetValue(gameFrame.Id, out int gameMainWorld))
+            {
+                throw new InvalidOperationException("DevTools did not report the game frame's page execution context.");
+            }
+            await CaptureShadersAsync(session, gameMainWorld, root);
         }
         else
         {
@@ -165,7 +179,7 @@ internal static class BrowserSmokeCommand
         _ = await EvaluateAsync(
             session,
             gameContext,
-            "await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))");
+            "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))");
         JsonElement sizeResult = await EvaluateAsync(
             session,
             gameContext,
@@ -193,7 +207,13 @@ internal static class BrowserSmokeCommand
         int status = (int)HttpStatusCode.OK;
         string contentType = "application/octet-stream";
         byte[] body;
-        if (uri.Host == "host.test" && uri.AbsolutePath == "/")
+        if (uri.AbsolutePath.EndsWith("/favicon.ico", StringComparison.Ordinal))
+        {
+            // Browsers request this implicitly; it is not part of the game's contract.
+            status = (int)HttpStatusCode.NotFound;
+            body = [];
+        }
+        else if (uri.Host == "host.test" && uri.AbsolutePath == "/")
         {
             contentType = "text/html; charset=utf-8";
             body = Encoding.UTF8.GetBytes("<iframe width=\"800\" height=\"450\" src=\"https://game.test/upload/index.html\"></iframe>");
@@ -236,9 +256,8 @@ internal static class BrowserSmokeCommand
             CdpJsonContext.Default.CdpFetchFulfillParameters);
     }
 
-    private static string GetExceptionMessage(JsonElement parameters)
+    private static string GetExceptionMessage(JsonElement details)
     {
-        JsonElement details = parameters.GetProperty("exceptionDetails");
         if (details.TryGetProperty("exception", out JsonElement exception) &&
             exception.TryGetProperty("description", out JsonElement description))
         {
@@ -343,10 +362,7 @@ internal static class BrowserSmokeCommand
             CdpJsonContext.Default.CdpEvaluateParameters);
         if (result.TryGetProperty("exceptionDetails", out JsonElement details))
         {
-            string error = details.TryGetProperty("text", out JsonElement text)
-                ? text.GetString() ?? "JavaScript evaluation failed."
-                : "JavaScript evaluation failed.";
-            throw new InvalidOperationException(error);
+            throw new InvalidOperationException($"Browser evaluation of '{expression}' failed: {GetExceptionMessage(details)}");
         }
         if (!result.TryGetProperty("result", out JsonElement remote) ||
             !remote.TryGetProperty("value", out JsonElement value))

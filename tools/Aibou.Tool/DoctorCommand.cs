@@ -155,7 +155,7 @@ internal static class DoctorCommand
         Task response = RespondToProbeAsync(listener);
         try
         {
-            await using CdpBrowser browser = await CdpBrowser.LaunchAsync(Path.Combine(Environment.CurrentDirectory, "artifacts"));
+            await using CdpBrowser browser = await CdpBrowser.LaunchAsync();
             CdpSession session = browser.Session;
             await session.SendAsync("Page.enable", new CdpEmptyParameters(), CdpJsonContext.Default.CdpEmptyParameters);
             await session.SendAsync("Runtime.enable", new CdpEmptyParameters(), CdpJsonContext.Default.CdpEmptyParameters);

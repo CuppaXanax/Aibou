@@ -8,7 +8,8 @@ internal static class CommandLine
     {
         try
         {
-            return await CreateRootCommand().Parse(args).InvokeAsync();
+            // Tool failures are reported as one line below, not as System.CommandLine stack traces.
+            return await CreateRootCommand().Parse(args).InvokeAsync(new InvocationConfiguration { EnableDefaultExceptionHandler = false });
         }
         catch (OperationCanceledException)
         {

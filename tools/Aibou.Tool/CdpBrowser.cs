@@ -25,16 +25,17 @@ internal sealed class CdpBrowser : IAsyncDisposable
 
     public CdpSession Session => _session;
 
-    public static async Task<CdpBrowser> LaunchAsync(string profileRoot)
+    public static async Task<CdpBrowser> LaunchAsync()
     {
         string executable = ResolveBrowserExecutable();
-        Directory.CreateDirectory(profileRoot);
-        string profile = Path.Combine(profileRoot, $".aibou-browser-{Guid.NewGuid():N}");
+        string profile = Path.Combine(Path.GetTempPath(), $"aibou-browser-{Guid.NewGuid():N}");
         Directory.CreateDirectory(profile);
 
         ProcessStartInfo startInfo = new(executable)
         {
             UseShellExecute = false,
+            // Chromium logs routine component errors to stderr; keep them out of tool output.
+            RedirectStandardError = true,
             WorkingDirectory = profile
         };
         startInfo.ArgumentList.Add("--headless=new");
@@ -46,6 +47,10 @@ internal sealed class CdpBrowser : IAsyncDisposable
         startInfo.ArgumentList.Add("--disable-extensions");
         startInfo.ArgumentList.Add("--enable-unsafe-webgpu");
         startInfo.ArgumentList.Add("--enable-unsafe-swiftshader");
+        // Keep the cross-origin game iframe in the page's process so page-level Fetch interception
+        // serves its subresources. Origin checks still apply; only process isolation is relaxed.
+        startInfo.ArgumentList.Add("--disable-site-isolation-trials");
+        startInfo.ArgumentList.Add("--disable-features=IsolateOrigins,site-per-process");
         if (!OperatingSystem.IsWindows())
         {
             startInfo.ArgumentList.Add("--no-sandbox");
@@ -53,6 +58,10 @@ internal sealed class CdpBrowser : IAsyncDisposable
 
         Process process = Process.Start(startInfo)
             ?? throw new InvalidOperationException($"Could not start browser executable '{executable}'.");
+
+        process.ErrorDataReceived += static (_, _) => { };
+
+        process.BeginErrorReadLine();
         try
         {
             string activePortFile = Path.Combine(profile, "DevToolsActivePort");
@@ -106,7 +115,7 @@ internal sealed class CdpBrowser : IAsyncDisposable
                 await process.WaitForExitAsync();
             }
             process.Dispose();
-            Directory.Delete(profile, recursive: true);
+            await DeleteProfileAsync(profile);
             throw;
         }
     }
@@ -125,8 +134,32 @@ internal sealed class CdpBrowser : IAsyncDisposable
             await _process.WaitForExitAsync();
         }
         _process.Dispose();
-        Directory.Delete(_profileDirectory, recursive: true);
+        await DeleteProfileAsync(_profileDirectory);
     }
+    // Browser helper processes can hold profile files briefly after the main process exits.
+    // Cleanup is best effort so it never masks the smoke result.
+    private static async Task DeleteProfileAsync(string profile)
+    {
+        for (int attempt = 0; attempt < 20; attempt++)
+        {
+            try
+            {
+                Directory.Delete(profile, recursive: true);
+                return;
+            }
+            catch (DirectoryNotFoundException)
+            {
+                return;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                await Task.Delay(250);
+            }
+        }
+
+        Console.Error.WriteLine($"aibou: could not remove temporary browser profile '{profile}'.");
+    }
+
 
     private static string ResolveBrowserExecutable()
     {
@@ -347,9 +380,19 @@ internal sealed class CdpSession : IAsyncDisposable
             await foreach (CdpEvent @event in _events.Reader.ReadAllAsync(_stop.Token))
             {
                 Func<CdpEvent, Task>? handler = _eventHandler;
-                if (handler is not null)
+                if (handler is null)
+                {
+                    continue;
+                }
+                
+                try
                 {
                     await handler(@event);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    // A failed handler must not stop dispatch; later Fetch.requestPaused events would hang.
+                    Console.Error.WriteLine($"aibou: DevTools event '{@event.Method}' failed: {exception.Message}");
                 }
             }
         }

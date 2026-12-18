@@ -2,7 +2,7 @@
   "$schema": "http://json.schemastore.org/template",
   "author": "Aibou",
   "identity": "Aibou.Jam",
-  "name": "Aibou jam game (inside demos)",
+  "name": "Aibou jam game",
   "shortName": "aibou-jam",
   "sourceName": "JamStarter",
   "preferNameDirectory": true,

@@ -18,4 +18,9 @@
            Text="Install engine TypeScript build dependencies with npm ci before building with AibouBuildTypeScript=true." />
     <Exec Command="&quot;$(AibouNodeExecutable)&quot; &quot;$(AibouRepositoryRoot)\node_modules\typescript\bin\tsc&quot; -b &quot;$(AibouRepositoryRoot)\tsconfig.json&quot;" />
   </Target>
+  <ItemGroup>
+    <!-- TypeScript sources and tsconfig are engine build inputs, not package content. -->
+    <Content Remove="ts\**" />
+    <None Include="ts\**" Pack="false" />
+  </ItemGroup>
 </Project>
