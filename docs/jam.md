@@ -194,13 +194,27 @@ staging folder, runs one strict `--smoke --software` pass against the cooked
 shader archive, then writes a ZIP. A missing variant fails that pass with the
 shader coverage diagnostic; the smoke device does not compile or capture
 variants.
+Set `AIBOU_SMOKE_EXPECT_PIXEL` to an eight-digit RGBA hex value (for example `6495EDFF`) to require an exact Windows smoke pixel; omit it to disable that optional comparison.
 
 The browser target requires `dotnet workload install wasm-tools`, a current
 Edge or Chrome with WebGPU enabled, and an HTTPS or localhost origin. Publish
 builds the host, runs one strict browser smoke pass over the Chrome DevTools
 Protocol using the installed Edge/Chrome executable, and writes the ZIP. The
 pass loads the cooked WGSL archive from the package and fails on a missing
-variant. It does not use Node.js, npm, Playwright or `jam-browser.mjs`.
+variant. It does not use Node.js, npm or Playwright for browser smoke.
+
+To smoke an already-published browser output without republishing it, pass its
+`wwwroot` directory to the tool. Production mode checks the app in a
+non-isolated cross-origin iframe, requires an empty `#status`, verifies at least
+six distinct byte values in a 96×64 2D canvas readback, and fails on page or
+console errors:
+
+```text
+dotnet tool run aibou -- browser smoke artifacts\publish\browser-wasm\wwwroot --mode production
+```
+
+The default `standard` mode additionally exercises startup input, canvas resize
+and packaged content requests.
 
 Serve a browser build with correct WebAssembly/package MIME types and negotiated
 precompressed bundles:
@@ -276,9 +290,3 @@ Install and authenticate butler or SteamCMD separately. itch channels are
 VDF and stages a build only; it does not set a live branch. Passwords and
 credentials are never written to the project, manifest, VDF or command-line
 configuration.
-
-## Legacy script
-
-`scripts\jam.ps1` and `scripts\jam-browser.mjs` remain for existing checkout
-users during migration. They are legacy and will be removed in a later wave.
-New games should use the template, NuGet packages, SDK and `aibou` commands.

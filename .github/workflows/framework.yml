@@ -14,8 +14,6 @@ jobs:
   framework:
     runs-on: windows-latest
     timeout-minutes: 60
-    env:
-      AIBOU_STARTER_REPORT: ${{ github.workspace }}\artifacts\starter-report
     steps:
       - uses: actions/checkout@v6
         with:
@@ -94,8 +92,45 @@ jobs:
           if ($LASTEXITCODE -or !($output -match '^FrameworkSmoke: frame [1-9]\d*$')) {
             throw 'Native host did not run a frame with the command-line configuration'
           }
-      - run: .\scripts\jam.ps1 new FrameworkSmoke
-      - run: .\scripts\jam.ps1 publish FrameworkSmoke win-x64
+      - name: Pack workspace packages
+        run: dotnet msbuild tools\Aibou.Packages.proj -t:PackAll
+      - name: Install template package and generate framework game
+        shell: pwsh
+        run: |
+          $game = Join-Path $env:RUNNER_TEMP 'FrameworkSmoke'
+          if (Test-Path $game) { Remove-Item $game -Recurse -Force }
+          $template = Get-ChildItem artifacts\packages\Aibou.Templates.*.nupkg | Select-Object -First 1
+          if (!$template) { throw 'Aibou.Templates package was not packed.' }
+          dotnet new install $template.FullName
+          if ($LASTEXITCODE) { throw 'Template installation failed.' }
+          dotnet new aibou-jam --name FrameworkSmoke --output $game
+          if ($LASTEXITCODE) { throw 'Template generation failed.' }
+          $feed = [IO.Path]::GetFullPath((Join-Path $env:GITHUB_WORKSPACE 'artifacts\packages'))
+          $escapedFeed = [System.Security.SecurityElement]::Escape($feed)
+          $nugetConfig = @"
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="aibou-packages" value="$escapedFeed" />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" protocolVersion="3" />
+            </packageSources>
+          </configuration>
+          "@
+          Set-Content (Join-Path $game 'NuGet.Config') $nugetConfig -Encoding utf8NoBOM
+      - name: Restore generated game tool
+        shell: pwsh
+        run: |
+          Set-Location (Join-Path $env:RUNNER_TEMP 'FrameworkSmoke')
+          dotnet tool restore
+          if ($LASTEXITCODE) { throw 'Generated game tool restore failed.' }
+      - name: Publish generated Windows game
+        shell: pwsh
+        env:
+          AIBOU_SMOKE_EXPECT_PIXEL: 6495EDFF
+        run: |
+          Set-Location (Join-Path $env:RUNNER_TEMP 'FrameworkSmoke')
+          dotnet tool run aibou -- publish --project Windows\FrameworkSmoke.csproj --rid win-x64
+          if ($LASTEXITCODE) { throw 'Generated Windows game publish failed.' }
       - run: dotnet workload install wasm-tools
       - name: Enforce shader authoring in projects outside the solution
         run: |
@@ -103,16 +138,27 @@ jobs:
             dotnet build $project -c Release -t:Compile -warnaserror
             if ($LASTEXITCODE) { throw "Compilation failed for $project" }
           }
-      - run: .\scripts\jam.ps1 publish FrameworkSmoke web
+      - name: Publish generated browser game
+        shell: pwsh
+        env:
+          AIBOU_SMOKE_EXPECT_PIXEL: 6495EDFF
+        run: |
+          Set-Location (Join-Path $env:RUNNER_TEMP 'FrameworkSmoke')
+          dotnet tool run aibou -- publish --project Web\Web.csproj --rid browser-wasm
+          if ($LASTEXITCODE) { throw 'Generated browser game publish failed.' }
       - run: dotnet publish tests\Aibou.Production.Browser -c Release -warnaserror -o artifacts\vp-browser
-      - run: node scripts\jam-browser.mjs artifacts\vp-browser\wwwroot --production
+      - name: Smoke production browser output
+        shell: pwsh
+        run: |
+          Set-Location (Join-Path $env:RUNNER_TEMP 'FrameworkSmoke')
+          dotnet tool run aibou -- browser smoke "$env:GITHUB_WORKSPACE\artifacts\vp-browser\wwwroot" --mode production
+          if ($LASTEXITCODE) { throw 'Production browser smoke failed.' }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: framework-results
           path: |
             tests/**/TestResults/*.trx
-            artifacts/starter-report/
             artifacts/stress/*.trx
 
   performance:

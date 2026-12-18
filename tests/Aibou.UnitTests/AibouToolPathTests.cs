@@ -46,4 +46,18 @@ public sealed class AibouToolPathTests
         Assert.Empty(valid.Errors);
         Assert.NotEmpty(invalid.Errors);
     }
+
+    [Fact]
+    public void CommandLine_BrowserSmokeAcceptsOnlySupportedModes()
+    {
+        ParseResult standard = CommandLine.CreateRootCommand().Parse(["browser", "smoke", "wwwroot"]);
+        ParseResult production = CommandLine.CreateRootCommand().Parse(
+            ["browser", "smoke", "wwwroot", "--mode", "production"]);
+        ParseResult invalid = CommandLine.CreateRootCommand().Parse(
+            ["browser", "smoke", "wwwroot", "--mode", "profiling"]);
+
+        Assert.Empty(standard.Errors);
+        Assert.Empty(production.Errors);
+        Assert.NotEmpty(invalid.Errors);
+    }
 }

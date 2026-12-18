@@ -6,22 +6,52 @@ using System.Text.Json;
 
 namespace Aibou.Tool;
 
+internal enum BrowserSmokeMode
+{
+    Standard,
+    Production
+}
+
 internal static class BrowserSmokeCommand
 {
     public static Command Create()
     {
         Command browser = new("browser", "Run browser diagnostics.");
-        Command smoke = new("smoke", "Run a strict browser smoke check.");
+        Command smoke = new("smoke", "Run a strict browser smoke check against a published wwwroot.");
         Argument<string> directory = new("web-output-directory");
+        Option<string> mode = new("--mode")
+        {
+            DefaultValueFactory = _ => "standard",
+            Description = "Smoke mode: standard or production."
+        };
+        mode.AcceptOnlyFromAmong("standard", "production");
         smoke.Arguments.Add(directory);
+        smoke.Options.Add(mode);
         smoke.SetAction(async (parseResult, _) =>
-            await RunAsync(Path.GetFullPath(parseResult.GetValue(directory)!)));
+        {
+            BrowserSmokeMode smokeMode = string.Equals(
+                parseResult.GetValue(mode),
+                "production",
+                StringComparison.OrdinalIgnoreCase)
+                ? BrowserSmokeMode.Production
+                : BrowserSmokeMode.Standard;
+            await RunAsync(Path.GetFullPath(parseResult.GetValue(directory)!), smokeMode);
+        });
         browser.Subcommands.Add(smoke);
         return browser;
     }
 
-    internal static async Task RunAsync(string root)
+    internal static async Task RunAsync(string root, BrowserSmokeMode mode = BrowserSmokeMode.Standard)
     {
+        if (!Directory.Exists(root))
+        {
+            throw new DirectoryNotFoundException($"Published web output directory '{root}' was not found.");
+        }
+        if (!File.Exists(Path.Combine(root, "index.html")))
+        {
+            throw new FileNotFoundException($"Published web output '{root}' must contain index.html.");
+        }
+
         await using CdpBrowser browser = await CdpBrowser.LaunchAsync();
         CdpSession session = browser.Session;
         ConcurrentQueue<string> errors = new();
@@ -85,13 +115,46 @@ internal static class BrowserSmokeCommand
             throw new InvalidOperationException($"Browser starter failed: {status}");
         }
 
-        await VerifyStartupInputAndResizeAsync(session, gameContext, hostContext, packageRequested);
+        if (mode == BrowserSmokeMode.Production)
+        {
+            await VerifyProductionRasterAsync(session, gameContext, hostContext);
+        }
+        else
+        {
+            await VerifyStartupInputAndResizeAsync(session, gameContext, hostContext, packageRequested);
+        }
 
         if (!errors.IsEmpty)
         {
             throw new InvalidOperationException("Browser smoke failed: " + string.Join(Environment.NewLine, errors));
         }
-        Console.WriteLine("Browser strict smoke passed.");
+        Console.WriteLine(mode == BrowserSmokeMode.Production
+            ? "Browser production smoke passed."
+            : "Browser strict smoke passed.");
+    }
+
+    private static async Task VerifyProductionRasterAsync(
+        CdpSession session,
+        int gameContext,
+        int hostContext)
+    {
+        JsonElement hostIsolation = await EvaluateAsync(session, hostContext, "crossOriginIsolated");
+        JsonElement gameIsolation = await EvaluateAsync(session, gameContext, "crossOriginIsolated");
+        if (hostIsolation.GetBoolean() || gameIsolation.GetBoolean())
+        {
+            throw new InvalidOperationException("Production browser smoke requires a non-isolated host and game iframe.");
+        }
+
+        JsonElement distinctBytes = await EvaluateAsync(
+            session,
+            gameContext,
+            "(() => { const canvas = document.querySelector('canvas'); const context = canvas?.getContext('2d'); return context ? new Set(context.getImageData(0, 0, 96, 64).data).size : 0; })()");
+        int byteValues = distinctBytes.GetInt32();
+        if (byteValues < 6)
+        {
+            throw new InvalidOperationException(
+                $"Browser production raster had {byteValues} distinct byte values; expected at least 6 in the 96x64 canvas readback.");
+        }
     }
 
     private static async Task VerifyStartupInputAndResizeAsync(

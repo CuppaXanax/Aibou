@@ -92,8 +92,7 @@ Invoke-Step "0/4 TypeScript Web Bridges (strict tsc)" {
     }
 
     if (!(Test-Path (Join-Path $repoRoot "node_modules\typescript\bin\tsc")) -or
-        !(Test-Path (Join-Path $repoRoot "node_modules\@webgpu\types\dist\index.d.ts")) -or
-        !(Test-Path (Join-Path $repoRoot "node_modules\playwright-core\package.json"))) {
+        !(Test-Path (Join-Path $repoRoot "node_modules\@webgpu\types\dist\index.d.ts"))) {
         & npm.cmd ci --prefix $repoRoot --no-audit --no-fund
         if ($LASTEXITCODE -ne 0) { throw "npm ci failed." }
     }
