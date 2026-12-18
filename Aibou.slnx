@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/src/sdk/">
+    <Project Path="src/Aibou.Sdk/Aibou.Sdk.csproj" />
+  </Folder>
   <Folder Name="/src/core/">
     <Project Path="src/core/Aibou.ComponentModel/Aibou.ComponentModel.csproj" />
     <Project Path="src/core/Aibou.GameApplication/Aibou.GameApplication.csproj" />
@@ -30,6 +33,7 @@
     <Project Path="tools/Aibou.Analyzers/Aibou.Analyzers.csproj" />
     <Project Path="tools/Aibou.Analyzers.CodeFixes/Aibou.Analyzers.CodeFixes.csproj" />
     <Project Path="tools/Aibou.Shaders.Generator/Aibou.Shaders.Generator.csproj" />
+    <Project Path="tools/Aibou.Tool/Aibou.Tool.csproj" />
   </Folder>
   <Folder Name="/src/animation/">
     <Project Path="src/animation/Aibou.Animation.MotionCapture.Core/Aibou.Animation.MotionCapture.Core.csproj" />

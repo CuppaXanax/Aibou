@@ -1,22 +1,17 @@
 <Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <Sdk Name="Aibou.Sdk" Version="AIBOU_ENGINE_VERSION" />
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net11.0</TargetFramework>
     <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
     <WasmMainJSPath>wwwroot\main.js</WasmMainJSPath>
     <WasmEnableThreads>false</WasmEnableThreads>
-    <RunAOTCompilation>false</RunAOTCompilation>
-    <EngineSrc>..\..\..\src</EngineSrc>
+    <AibouContentRoot>..\Content</AibouContentRoot>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\*.cs;..\Shared\**\*.cs" />
-    <ProjectReference Include="$(EngineSrc)\dev\Aibou.Development\Aibou.Development.csproj" Condition="'$(Configuration)' == 'Debug'" />
-    <Content Include="..\Content\Player.aiboumat" Link="wwwroot\Content\Player.aiboumat" CopyToOutputDirectory="PreserveNewest"
-             Condition="'$(AibouPackagedProject)' != '$(MSBuildProjectName)'" />
-    <ProjectReference Include="$(EngineSrc)\graphics\Aibou.Rendering\Aibou.Rendering.csproj" />
-    <ProjectReference Include="$(EngineSrc)\graphics\Aibou.Rhi.WebGpu\Aibou.Rhi.WebGpu.csproj" />
-    <ProjectReference Include="$(EngineSrc)\audio\Aibou.Audio.Web\Aibou.Audio.Web.csproj" />
-    <Content Include="$(EngineSrc)\graphics\Aibou.Rhi.WebGpu\wwwroot\*.js;$(EngineSrc)\audio\Aibou.Audio.Web\wwwroot\aibou-audio.js"
-             Link="wwwroot\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <PackageReference Include="Aibou.Rendering" Version="AIBOU_ENGINE_VERSION" />
+    <PackageReference Include="Aibou.Rhi.WebGpu" Version="AIBOU_ENGINE_VERSION" />
+    <PackageReference Include="Aibou.Audio.Web" Version="AIBOU_ENGINE_VERSION" />
+    <PackageReference Include="Aibou.Development" Version="AIBOU_ENGINE_VERSION" Condition="'$(Configuration)' == 'Debug'" />
   </ItemGroup>
 </Project>

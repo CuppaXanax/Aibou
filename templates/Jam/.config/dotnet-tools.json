@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "isRoot": true,
+  "tools": {
+    "aibou.tool": {
+      "version": "AIBOU_ENGINE_VERSION",
+      "commands": [
+        "aibou"
+      ]
+    }
+  }
+}

@@ -13,5 +13,11 @@
     <Version>0.1.0</Version>
     <Authors>Aibou Engine</Authors>
     <Description>Aibou: A Modern Managed Game Engine</Description>
+    <PackageProjectUrl>https://github.com/CuppaXanax/Aibou</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/CuppaXanax/Aibou</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <IsPackable>false</IsPackable>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
   </PropertyGroup>
 </Project>

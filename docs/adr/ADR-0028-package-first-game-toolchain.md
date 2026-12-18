@@ -1,0 +1,53 @@
+# ADR-0028: Package-first game toolchain
+
+## Status
+
+Proposed
+
+## Context
+
+The existing jam workflow shells out to PowerShell and Node from an engine
+checkout. That makes templates unsuitable for standalone game repositories and
+couples game builds to engine source layout and developer-installed DXC.
+
+## Decision
+
+Ship engine libraries, an `Aibou.Sdk` MSBuild project SDK, templates and the
+`aibou` .NET tool as NuGet packages. The SDK package includes the framework-
+dependent cooker publish output, including any managed/native dependencies;
+the cooker is not a second dotnet tool. SDK targets cook content incrementally
+and copy the cooker's complete package directory to output/publish. Windows
+targets are self-contained for `win-x64` and `win-arm64`, Linux RIDs cook for
+`linux`, and the browser host uses `browser-wasm`.
+
+Pin SDK 11.0.101 and permit `latestFeature` roll-forward to receive fixes within
+that SDK feature band without silently changing feature or major versions.
+Keep `Microsoft.Direct3D.DXC` in the `Aibou.Sdk` package as a build-time-only
+tool. The SDK stages it into development build output but never into publish
+output; the D3D12 runtime package does not contain compiler binaries.
+Engine-development fallback resolution is explicit `AIBOU_DXC_PATH`, then
+`VULKAN_SDK`, then `PATH`, and is documented as checkout-only.
+
+Pack WebGPU and Web Audio JavaScript as Static Web Assets, not `contentFiles`.
+The generated static-web-assets package metadata lets the WebAssembly SDK
+include them in its publish manifest at
+`wwwroot\_content\<PackageId>\...`; the template imports those package URLs.
+
+Keep browser automation, capture-and-replay smoke tests, deployment and serving
+in the `aibou` tool. Drive installed Edge/Chrome through its local Chrome
+DevTools Protocol and source-generated JSON, avoiding a separate browser driver
+package. Capture remains separate from build targets while shader
+variants move to cook time. Deployment uses butler or SteamCMD and stores no
+credentials.
+
+## Consequences
+
+Games can be generated and built anywhere using normal NuGet restore and
+`dotnet` commands. Local package development uses `artifacts\packages` as an
+ordinary NuGet source. Tool commands own orchestration that does not fit MSBuild.
+Engine package production still builds the TypeScript bridges, but downstream
+game builds consume their prebuilt JavaScript.
+
+The toolchain has more first-party packages and a defined package-consumer
+contract; package metadata, SDK targets and cooker output layout must therefore
+be verified together before release.

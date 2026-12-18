@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk;Microsoft.NET.Sdk.StaticWebAssets">
   <PropertyGroup>
     <AssemblyName>Aibou.Rhi.WebGpu</AssemblyName>
     <RootNamespace>Aibou.Rhi.WebGpu</RootNamespace>
@@ -8,7 +8,14 @@
     <ProjectReference Include="..\..\core\Aibou.Core\Aibou.Core.csproj" />
     <ProjectReference Include="..\Aibou.Rhi\Aibou.Rhi.csproj" />
   </ItemGroup>
-  <ItemGroup>
-    <Content Include="wwwroot\*.js" CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
+  <!-- The compiled wwwroot\*.js bridges are committed; set AibouBuildTypeScript=true after editing ts\ (requires npm ci). -->
+  <Target Name="AibouBuildWebBridges" BeforeTargets="Build" Condition="'$(AibouBuildTypeScript)' == 'true'">
+    <PropertyGroup>
+      <AibouNodeExecutable Condition="'$(AibouNodeExecutable)' == ''">node</AibouNodeExecutable>
+      <AibouRepositoryRoot>$(MSBuildProjectDirectory)\..\..\..</AibouRepositoryRoot>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(AibouRepositoryRoot)\node_modules\typescript\bin\tsc')"
+           Text="Install engine TypeScript build dependencies with npm ci before building with AibouBuildTypeScript=true." />
+    <Exec Command="&quot;$(AibouNodeExecutable)&quot; &quot;$(AibouRepositoryRoot)\node_modules\typescript\bin\tsc&quot; -b &quot;$(AibouRepositoryRoot)\tsconfig.json&quot;" />
+  </Target>
 </Project>

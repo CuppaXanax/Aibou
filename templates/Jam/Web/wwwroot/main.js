@@ -61,8 +61,10 @@ async function boot() {
         throw new Error('Open this game in a WebGPU browser over HTTPS or localhost.');
 
     const [{ dotnet }, gpu, audio, { state }] = await Promise.all([
-        import('./_framework/dotnet.js'), import('./aibou-webgpu.js'),
-        import('./aibou-audio.js'), import('./state.js')
+        import('./_framework/dotnet.js'),
+        import('./_content/Aibou.Rhi.WebGpu/aibou-webgpu.js'),
+        import('./_content/Aibou.Audio.Web/aibou-audio.js'),
+        import('./_content/Aibou.Rhi.WebGpu/state.js')
     ]);
     fitCanvas();
     await gpu.initWebGpu(canvas);

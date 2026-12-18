@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <PackageId>Aibou.Sdk</PackageId>
+    <Description>MSBuild SDK and content-cooking targets for Aibou games.</Description>
+    <PackageTags>aibou;game-engine;project-sdk</PackageTags>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <NoDefaultExcludes>true</NoDefaultExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="Sdk\**\*" Pack="true" PackagePath="Sdk\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Content Include="$(PkgMicrosoft_Direct3D_DXC)\build\native\bin\x64\dxc.exe;$(PkgMicrosoft_Direct3D_DXC)\build\native\bin\x64\dxcompiler.dll;$(PkgMicrosoft_Direct3D_DXC)\build\native\bin\x64\dxil.dll">
+      <Pack>true</Pack>
+      <PackagePath>tools\dxc\x64\%(Filename)%(Extension)</PackagePath>
+      <Visible>false</Visible>
+    </Content>
+    <Content Include="$(PkgMicrosoft_Direct3D_DXC)\build\native\bin\arm64\dxc.exe;$(PkgMicrosoft_Direct3D_DXC)\build\native\bin\arm64\dxcompiler.dll;$(PkgMicrosoft_Direct3D_DXC)\build\native\bin\arm64\dxil.dll">
+      <Pack>true</Pack>
+      <PackagePath>tools\dxc\arm64\%(Filename)%(Extension)</PackagePath>
+      <Visible>false</Visible>
+    </Content>
+    <PackageReference Include="Microsoft.Direct3D.DXC" Version="1.10.2611.19"
+                      GeneratePathProperty="true" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\tools\Aibou.Cooker\Aibou.Cooker.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <Target Name="AibouStageCookerForPack" BeforeTargets="GenerateNuspec">
+    <PropertyGroup>
+      <_AibouCookerProject>$(MSBuildProjectDirectory)\..\..\tools\Aibou.Cooker\Aibou.Cooker.csproj</_AibouCookerProject>
+      <_AibouCookerPublishDir>$(MSBuildProjectDirectory)\obj\$(Configuration)\net11.0\cooker-publish\</_AibouCookerPublishDir>
+    </PropertyGroup>
+    <MSBuild Projects="$(_AibouCookerProject)"
+             Targets="Publish"
+             Properties="Configuration=$(Configuration);TargetFramework=net11.0;PublishDir=$(_AibouCookerPublishDir);SelfContained=false;UseAppHost=false;PublishSingleFile=false"
+             BuildInParallel="false" />
+    <ItemGroup>
+      <Content Include="$(_AibouCookerPublishDir)**\*"
+               Pack="true"
+               PackagePath="tools\cooker\%(RecursiveDir)%(Filename)%(Extension)"
+               Visible="false" />
+    </ItemGroup>
+  </Target>
+</Project>
