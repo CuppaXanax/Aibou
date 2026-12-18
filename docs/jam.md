@@ -67,12 +67,11 @@ not invoke a shell script. For a headless one-frame run:
 dotnet run --project Windows\Moonlight.csproj -c Debug -- --headless
 ```
 
-DXC is carried by `Aibou.Sdk` as a build-time-only tool. Normal game builds
-stage it beside the development output, but publish never includes it. The
-`aibou publish` shader-capture pass stages the SDK's DXC into the payload only
-for that run and deletes it before packaging the ZIP. Engine
-developers can use an explicit `AIBOU_DXC_PATH`, `VULKAN_SDK`, or `PATH`
-fallback from the checkout.
+DXC is carried by `Aibou.Sdk` as a build-time-only tool. The content cooker
+uses the SDK's compiler to generate DXIL or SPIR-V archives; DXC is never needed
+or included in a published payload. Normal development builds may stage the SDK
+compiler beside the output for local runtime shader development. Engine
+developers can set `AIBOU_DXC_PATH` for direct cooker use.
 
 The WebGPU and Web Audio bridge modules are packaged as static web assets. The
 WebAssembly SDK publishes them under `wwwroot\_content\<PackageId>\`, including
@@ -96,7 +95,7 @@ rebuilds the package.
 The MSBuild integration calls this cooker contract:
 
 ```text
-Aibou.Cooker cook --source <dir> --output <dir> --target <windows|linux|web> [--configuration <Debug|Release>]
+Aibou.Cooker cook --source <dir> --output <dir> --target <windows|linux|web> [--configuration <Debug|Release>] [--dxc <path>]
 ```
 
 Exit codes are 0 for success, 1 for cook errors and 2 for usage errors. Errors
@@ -160,18 +159,17 @@ dotnet tool run aibou -- publish --project Web\Web.csproj --rid browser-wasm
 ```
 
 Windows publish is self-contained and Native AOT. The tool builds to a fresh
-staging folder, runs the shader-capture smoke pass, verifies `shaders.bin`,
-runs a second strict smoke pass without capture, then writes a ZIP. Cook-time
-shader variants are replacing runtime capture in a parallel workstream; this
-capture step is isolated in `aibou publish` and can become a verification step
-without changing MSBuild.
+staging folder, runs one strict `--smoke --software` pass against the cooked
+shader archive, then writes a ZIP. A missing variant fails that pass with the
+shader coverage diagnostic; the smoke device does not compile or capture
+variants.
 
 The browser target requires `dotnet workload install wasm-tools`, a current
 Edge or Chrome with WebGPU enabled, and an HTTPS or localhost origin. Publish
-builds the host, runs browser capture and strict smoke passes over the Chrome
-DevTools Protocol using the installed Edge/Chrome executable, and writes the
-shader archive and ZIP. It does not use Node.js, npm, Playwright or
-`jam-browser.mjs`.
+builds the host, runs one strict browser smoke pass over the Chrome DevTools
+Protocol using the installed Edge/Chrome executable, and writes the ZIP. The
+pass loads the cooked WGSL archive from the package and fails on a missing
+variant. It does not use Node.js, npm, Playwright or `jam-browser.mjs`.
 
 Serve a browser build with correct WebAssembly and package MIME types:
 
@@ -187,59 +185,44 @@ Publishing sets `AibouPackagedProject` to the game project name (the SDK does th
 when `IsPublishing` is true). This enables `AIBOU_PACKAGED` in that host only. Plain `dotnet run` and `dotnet publish` default
 to development compilers, regardless of files in the output directory.
 
-The package contract is **a declared shader set**, not the shaders observed in one
-smoke run. The game declares its registered `ShaderAsset`s and material content;
-`ShaderSetMaterial.FromMaterial` uses the renderer's public
-`MaterialShaderMapping` for shading model, feature and render-state derivation.
-`ShaderSet.ForRenderer(shaders, materials, options, tiers, target)` derives material
-passes and built-in compiler requests from `RendererOptions` and named capability
-tiers. The same renderer-owned pass plan decides which default passes are composed.
-For standard 3D options, pass the backend's `IShaderGraphEmitter` to
-`ShaderSet.ForRenderer`; the cooked generated scene requests must use the same
-emitter and source overrides as the runtime.
-`ShaderSet.EnumeratePipelineVariants()` expands the material × pass × supported-tier
-cross product, normalizes features with the runtime `ShaderPermutationKey` rules,
-and returns a stable ordered set.
+The package contract is **a declared shader set**, not the variants observed on
+the smoke device. Every content cook discovers `.aiboumat` materials and emits an
+ordinary cooked object at the fixed logical path `Shaders/shaders.bin` inside
+`Content/content.pak`. Its AHS1 format is `dxil` for Windows, `spirv` for Linux,
+and `wgsl` for web. DXIL and SPIR-V compile with DXC from the restored
+`Aibou.Sdk` package; if it is missing, cooking fails with the SDK tool path and
+restore guidance. WGSL is preprocessed and flattened during cooking; the browser
+still validates the generated module and creates actual GPU pipelines.
 
-Declare both fallback and hardware capability tiers. For example, a tier with
-mesh shaders and Shader Model 6.6 includes `MeshletForward` even when WARP does
-not select it. Ray-tracing requirements are included only when the tier enables
-ray tracing and the corresponding renderer options are on. Use
-`ShaderSetExtraPipelineVariant`, `ShaderSetExtraShaderVariant` or
-`ShaderSetExtraRequest` only for genuinely dynamic shader paths that cannot be
-derived from material content or renderer options. Passes inserted manually into
-a custom render graph (for example `VirtualizedGeometryPass`, which is not selected
-by `RendererOptions`) must declare their direct requests as extras.
+The jam template's zero-configuration defaults cook its `Aibou/Unlit` material
+and renderer-owned built-ins. Add `Content\Shaders.aiboushaders` when the game
+uses other renderer options or dynamic shader requests. This source-generated
+JSON configuration accepts a `renderer` object with `RendererOptions` property
+names, optional `tiers`, `sourceOverrides`, `extraPipelineVariants`,
+`extraShaderVariants`, and `extraRequests`. Material names in extras are the
+content-relative source paths, such as `Player.aiboumat`. Extra compiler
+requests provide separate `hlslSource`/`hlslSourceFile` and
+`wgslSource`/`wgslSourceFile` fields so the same asset can cook every target.
+Referenced source files and all materials are cook dependencies; changing any
+of them invalidates the archive. Invalid configuration reports the asset path
+and AIBOU diagnostic line and column.
 
-The build-time-only `Aibou.Shaders.Cooker` library exposes
-`ShaderSetCooker.Cook(shaderSet, format, target, sources, compiler) -> byte[]`.
-Call it once per backend with that backend's existing `IShaderCompiler`: use
-`("dxil", RhiShaderTarget.Hlsl6_6, DxcShaderCompiler)`,
-`("spirv", RhiShaderTarget.Hlsl6_6, SpirvDxcShaderCompiler)`, or
-`("wgsl", RhiShaderTarget.Wgsl, PrecompiledWgslShaderCompiler)`. DXIL and SPIR-V
-need DXC; WGSL is preprocessed/flattened and UTF-8 encoded by the managed
-`ShaderPreprocessor`/`PrecompiledWgslShaderCompiler`, with no browser required for
-cooking. The browser still validates WGSL and creates actual GPU pipelines. The
-library depends on `Aibou.Rendering`, `Aibou.Rhi` and `Aibou.Content`, not on
-`Aibou.Cooker`; it is not referenced by player projects. The returned bytes use
-the existing AHS1 backend archive and deterministic manifest/module ordering.
-The host currently expects `shaders.bin` for DXIL and WGSL, and
-`shaders-spirv.bin` for Vulkan.
+For example, set `"renderer": { "useDefault3DPasses": true }` to cook the
+standard 3D renderer's pass plan. The configuration must match the runtime
+renderer settings. The default native capability tiers include all eight
+combinations of mesh shaders, ray tracing and Shader Model 6.6; WebGPU defaults
+to its single capability tier. If `tiers` is supplied, native configurations
+must still enumerate all eight combinations. This is deliberate: WARP may not
+select mesh-shader or ray-tracing paths, but a real adapter can. Do not infer
+archive completeness from the smoke device. Ray-tracing shader requests are
+only emitted when enabled in `renderer` options and selected by a tier.
 
-Capture the development run with the normal smoke checks enabled:
-`<name>.exe --smoke --software --capture-shaders [capture.ahs]`. It records the
-real DXC requests while still validating rendered pixels. For WebGPU, `aibou publish`
-drives the browser capture over the Chrome DevTools Protocol; the browser performs its ordinary rendering and image checks before exporting the
-captured WGSL archive. The optional path defaults to `shaders.bin`.
-
-The tool/SDK compares that capture with the cooked backend archive via
-`ShaderVariantCoverage.VerifyCoverage(captureArchive, cookedArchive)`. It compares
-only sorted AHS1 manifest identities and throws one actionable error containing
-every requested-but-uncooked identity; the comparison itself needs no GPU. The
-final packaged smoke run uses strict `ShaderVariantArchive.Open` with no compiler
-fallback, so missing packaged shaders still fail immediately. Runtime frame
-dispatch has no special verification path and renders identically in capture and
-packaged runs.
+Windows publish runs exactly one strict `--smoke --software` pass; web publish
+runs the existing strict CDP browser smoke. Both load the cooked archive from
+the package with no compiler fallback. A missing variant fails immediately
+with a `Shader coverage failed` diagnostic listing the requested identity and
+the configuration fix. Publish neither captures shaders nor stages DXC into
+the payload.
 
 ## Deploy explicitly
 

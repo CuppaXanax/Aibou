@@ -25,20 +25,24 @@ that SDK feature band without silently changing feature or major versions.
 Keep `Microsoft.Direct3D.DXC` in the `Aibou.Sdk` package as a build-time-only
 tool. The SDK stages it into development build output but never into publish
 output; the D3D12 runtime package does not contain compiler binaries.
-Engine-development fallback resolution is explicit `AIBOU_DXC_PATH`, then
-`VULKAN_SDK`, then `PATH`, and is documented as checkout-only.
+The SDK passes its DXC path to the content cooker. Windows and Linux content
+cooks emit DXIL and SPIR-V respectively; web cooking emits WGSL without DXC.
+Missing DXC fails the cook with the SDK tool path and restore guidance.
 
 Pack WebGPU and Web Audio JavaScript as Static Web Assets, not `contentFiles`.
 The generated static-web-assets package metadata lets the WebAssembly SDK
 include them in its publish manifest at
 `wwwroot\_content\<PackageId>\...`; the template imports those package URLs.
 
-Keep browser automation, capture-and-replay smoke tests, deployment and serving
-in the `aibou` tool. Drive installed Edge/Chrome through its local Chrome
-DevTools Protocol and source-generated JSON, avoiding a separate browser driver
-package. Capture remains separate from build targets while shader
-variants move to cook time. Deployment uses butler or SteamCMD and stores no
-credentials.
+Keep strict browser smoke tests, deployment and serving in the `aibou` tool.
+Drive installed Edge/Chrome through its local Chrome DevTools Protocol and
+source-generated JSON, avoiding a separate browser driver package. Shader
+variants are cooked from a source-generated JSON configuration and discovered
+material content as part of the content cook. The AHS1 archive is an ordinary
+cooked object at `Shaders/shaders.bin` in the content pak. Windows publish runs
+one strict software smoke pass; web publish runs one strict CDP smoke pass.
+Neither path captures shaders or stages DXC in the payload. Deployment uses
+butler or SteamCMD and stores no credentials.
 
 ## Consequences
 
@@ -48,9 +52,10 @@ ordinary NuGet source. Tool commands own orchestration that does not fit MSBuild
 The compiled TypeScript bridge JavaScript is committed; engine builds rebuild it
 only with `-p:AibouBuildTypeScript=true`, and CI verifies it is fresh, so
 neither engine nor game builds require Node. Packaged players carry no shader
-compiler, so `aibou publish` stages the SDK's DXC beside the payload for the
-capture pass only and removes it before packaging.
+compiler, and `aibou publish` does not stage DXC in the payload.
 
 The toolchain has more first-party packages and a defined package-consumer
 contract; package metadata, SDK targets and cooker output layout must therefore
-be verified together before release.
+be verified together before release. Shader capability tiers must cover the
+hardware combinations the runtime can select; WARP and browser smoke results do
+not stand in for mesh-shader or ray-tracing coverage.

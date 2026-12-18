@@ -60,6 +60,11 @@ $content = Join-Path $game 'Content'
 $hasContent = Test-Path $content -PathType Container
 if ($hasContent -or $Action -eq 'cook') {
     $cookArgs = @('run','--project',"$root\tools\Aibou.Cooker",'-c','Release','--','cook','--source',$content,'--output',$cook,'--target',$cookTarget,'--configuration',$(if ($Action -in 'publish','deploy') { 'Release' } else { 'Debug' }))
+    if (!$web) {
+        $dxc = & dotnet msbuild $windows -getProperty:AibouDxcExecutable
+        if ($LASTEXITCODE -ne 0) { throw 'Could not resolve DXC from the Aibou SDK.' }
+        $cookArgs += @('--dxc', $dxc.Trim())
+    }
     Invoke-Tool dotnet $cookArgs
 }
 if ($Action -eq 'cook') { return }
@@ -85,7 +90,7 @@ if ($Action -in 'build','run') {
     return
 }
 
-# A fresh staging directory prevents deleted assets and old shader captures leaking into a release.
+# A fresh staging directory prevents deleted assets leaking into a release.
 $release = Join-Path $output "$Target\$([guid]::NewGuid().ToString('N'))"
 $stage = Join-Path $release 'build'
 $project = if ($web) { "$game\Web\Web.csproj" } else { $windows }
@@ -99,7 +104,6 @@ if ($web) {
         if (!(Test-Path "$payload\$file" -PathType Leaf)) { throw "Web export missing $file" }
     }
     Copy-Content $payload
-    Invoke-Tool node @("$PSScriptRoot\jam-browser.mjs",$payload,'--capture')
     Invoke-Tool node @("$PSScriptRoot\jam-browser.mjs",$payload)
     $channel = 'html5'
 } else {
@@ -109,8 +113,6 @@ if ($web) {
     Get-ChildItem -LiteralPath $stage -File -Filter '*.pdb' | Move-Item -Destination $symbols.FullName
     Copy-Content $payload
     $exe = "$stage\$Name.exe"
-    Invoke-Tool $exe @('--smoke','--software','--capture-shaders')
-    if (!(Test-Path "$stage\shaders.bin" -PathType Leaf)) { throw 'The smoke host did not capture shaders.bin.' }
     Invoke-Tool $exe @('--smoke','--software')
     $channel = $Target.Replace('win-', 'windows-')
 }

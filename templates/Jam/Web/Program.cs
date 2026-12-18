@@ -26,7 +26,7 @@ public static partial class Program
     public static void Main() { }
 
     [JSExport]
-    public static bool RequiresArchive()
+    public static bool IsPackaged()
     {
 #if AIBOU_PACKAGED
         return true;
@@ -36,20 +36,15 @@ public static partial class Program
     }
 
     [JSExport]
-    public static byte[] ExportShaders() => shaders!.ToArray();
-
-    [JSExport]
-    public static void Initialize(int width, int height, byte[]? pak, byte[]? archive, bool capture)
+    public static void Initialize(int width, int height, byte[]? pak)
     {
-        if (capture)
+#if AIBOU_PACKAGED
+        if (pak is null)
         {
-            shaders = ShaderVariantArchive.Capture("wgsl", new PrecompiledWgslShaderCompiler());
+            throw new InvalidDataException("Packaged game is missing Content/content.pak.");
         }
-        else if (RequiresArchive())
-        {
-            byte[] data = archive ?? throw new InvalidDataException("Missing shaders.bin");
-            shaders = ShaderVariantArchive.Open("wgsl", data);
-        }
+        shaders = ShaderVariantArchive.Open("wgsl", ReadPakAsset(pak, "Shaders/shaders.bin"));
+#endif
 
         var builder = AibouHostBuilder.Create()
 #if DEBUG && !AIBOU_PACKAGED
@@ -77,8 +72,8 @@ public static partial class Program
 
         if (pak is not null)
         {
-            builder.AddContentProvider(_ => new PakContentProvider(
-                AibouPakArchive.Open(new MemoryStream(pak, writable: false))));
+            builder.AddContentProvider(_ =>
+                new PakContentProvider(AibouPakArchive.Open(new MemoryStream(pak, writable: false))));
         }
 
         host = builder.Build();
@@ -114,5 +109,14 @@ public static partial class Program
 
         loop.SetInput((float)move, pressed);
         host.Tick(delta);
+    }
+
+    private static byte[] ReadPakAsset(byte[] pak, string path)
+    {
+        using AibouPakArchive archive = AibouPakArchive.Open(new MemoryStream(pak, writable: false));
+        using Stream source = archive.OpenReadStream(path);
+        using var buffer = new MemoryStream();
+        source.CopyTo(buffer);
+        return buffer.ToArray();
     }
 }

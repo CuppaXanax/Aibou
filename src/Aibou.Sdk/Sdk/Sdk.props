@@ -7,6 +7,9 @@
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(AibouPlatform)' == 'linux-arm64'">linux-arm64</RuntimeIdentifier>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(AibouPlatform)' == 'web'">browser-wasm</RuntimeIdentifier>
     <AibouSdkToolsDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', 'tools'))</AibouSdkToolsDirectory>
+    <AibouDxcArchitecture Condition="'$(PROCESSOR_ARCHITECTURE)' == 'ARM64'">arm64</AibouDxcArchitecture>
+    <AibouDxcArchitecture Condition="'$(AibouDxcArchitecture)' == ''">x64</AibouDxcArchitecture>
+    <AibouDxcExecutable Condition="'$(AibouDxcExecutable)' == ''">$(AibouSdkToolsDirectory)dxc\$(AibouDxcArchitecture)\dxc.exe</AibouDxcExecutable>
     <TargetFramework Condition="'$(TargetFramework)' == ''">net11.0</TargetFramework>
     <LangVersion Condition="'$(LangVersion)' == ''">latest</LangVersion>
     <Nullable Condition="'$(Nullable)' == ''">enable</Nullable>

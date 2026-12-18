@@ -39,6 +39,10 @@ internal static class DoctorCommand
         Report(packagesResolved, "Aibou NuGet packages", packageMessage);
         ready &= packagesResolved;
 
+        (bool dxcRequired, bool dxcFound, string dxcMessage) = await CheckDxcAsync();
+        Report(!dxcRequired || dxcFound, "Aibou SDK DXC", dxcMessage);
+        ready &= !dxcRequired || dxcFound;
+
         bool butler = ToolPaths.FindExecutable("butler") is not null;
         Report(butler, "itch.io butler", butler ? "found" : "Optional: install butler and run 'butler login' before deploying.");
         bool steamcmd = ToolPaths.FindExecutable("steamcmd") is not null;
@@ -46,6 +50,59 @@ internal static class DoctorCommand
 
         Console.WriteLine(ready ? "Ready for Aibou development." : "Resolve the required items above.");
         return ready ? 0 : 1;
+    }
+
+    private static async Task<(bool Required, bool Found, string Message)> CheckDxcAsync()
+    {
+        string[] projectFiles = Directory.GetFiles(Environment.CurrentDirectory, "*.csproj", SearchOption.AllDirectories)
+            .Where(static path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                                  && !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
+            .OrderBy(static path => path, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        List<string> missing = [];
+        bool required = false;
+        foreach (string projectFile in projectFiles)
+        {
+            string output = await ToolProcess.CaptureAsync(
+                "dotnet",
+                ["msbuild", projectFile, "-getProperty:AibouCookTarget,AibouDxcExecutable"],
+                throwOnFailure: false);
+            try
+            {
+                using JsonDocument document = JsonDocument.Parse(output);
+                JsonElement properties = document.RootElement.GetProperty("Properties");
+                string target = properties.GetProperty("AibouCookTarget").GetString() ?? string.Empty;
+                string path = properties.GetProperty("AibouDxcExecutable").GetString() ?? string.Empty;
+                if (target is not ("windows" or "linux"))
+                {
+                    continue;
+                }
+
+                required = true;
+                if (!File.Exists(path))
+                {
+                    missing.Add($"{Path.GetFileName(projectFile)}: {path}");
+                }
+            }
+            catch (JsonException)
+            {
+                // Projects without the Aibou SDK do not expose these properties.
+            }
+            catch (KeyNotFoundException)
+            {
+                // Projects without the Aibou SDK do not expose these properties.
+            }
+        }
+
+        if (!required)
+        {
+            return (false, true, "not required (no Aibou SDK Windows/Linux project found).");
+        }
+        if (missing.Count == 0)
+        {
+            return (true, true, "found in the restored Aibou.Sdk tools directory.");
+        }
+        return (true, false, $"Missing SDK DXC: {string.Join(", ", missing)}. Restore Aibou.Sdk or set AibouDxcExecutable.");
     }
 
     private static (bool Resolved, string Message) CheckAibouPackages()

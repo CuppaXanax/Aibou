@@ -36,9 +36,11 @@ public static class WindowsGame
 #endif
         builder.AddContentSystem(o => o.ContentRoot = contentRoot);
         string pak = Path.Combine(AppContext.BaseDirectory, "Content", "content.pak");
+        PakCodecRegistry? pakCodecs = null;
         if (File.Exists(pak))
         {
             PakCodecRegistry codecs = PakCompressionCodecs.CreateRegistry();
+            pakCodecs = codecs;
             builder.AddContentProvider(_ => new PakContentProvider(AibouPakArchive.OpenFile(pak, codecs)));
         }
 
@@ -56,11 +58,11 @@ public static class WindowsGame
         bool smoke = args.Contains("--smoke");
         ShaderVariantArchive? shaders = null;
 #if AIBOU_PACKAGED
-        string archivePath = CapturePath(args) ?? Path.Combine(AppContext.BaseDirectory, "shaders.bin");
-        bool capture = smoke && args.Contains("--capture-shaders");
-        shaders = capture
-            ? ShaderVariantArchive.Capture("dxil", new DxcShaderCompiler())
-            : ShaderVariantArchive.Open("dxil", File.ReadAllBytes(archivePath));
+        if (pakCodecs is null)
+        {
+            throw new InvalidDataException("Packaged game is missing Content\\content.pak.");
+        }
+        shaders = ShaderVariantArchive.Open("dxil", ReadPakAsset(pak, pakCodecs, "Shaders/shaders.bin"));
 #endif
         if (!smoke)
         {
@@ -160,13 +162,6 @@ public static class WindowsGame
                     throw new InvalidOperationException($"Unexpected starter clear color: {firstPixel}.");
                 }
                 Console.WriteLine($"Smoke passed. First pixel: {firstPixel}");
-#if AIBOU_PACKAGED
-                if (capture)
-                {
-                    Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(archivePath))!);
-                    File.WriteAllBytes(archivePath, shaders.ToArray());
-                }
-#endif
             }
         }
         finally
@@ -176,15 +171,13 @@ public static class WindowsGame
     }
 
 #if AIBOU_PACKAGED
-    private static string? CapturePath(string[] args)
+    private static byte[] ReadPakAsset(string pakPath, PakCodecRegistry codecs, string path)
     {
-        int index = Array.IndexOf(args, "--capture-shaders");
-        if (index < 0 || index + 1 >= args.Length || args[index + 1].StartsWith("--", StringComparison.Ordinal))
-        {
-            return null;
-        }
-
-        return args[index + 1];
+        using AibouPakArchive archive = AibouPakArchive.OpenFile(pakPath, codecs);
+        using Stream source = archive.OpenReadStream(path);
+        using var buffer = new MemoryStream();
+        source.CopyTo(buffer);
+        return buffer.ToArray();
     }
 #endif
 
