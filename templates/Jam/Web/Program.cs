@@ -2,6 +2,7 @@ using System.Runtime.InteropServices.JavaScript;
 using System.Runtime.Versioning;
 using Aibou.Audio.Web;
 using Aibou.Content;
+using Aibou.Content.Pak;
 using Aibou.Core.Hosting;
 #if DEBUG && !AIBOU_PACKAGED
 using Aibou.Development;

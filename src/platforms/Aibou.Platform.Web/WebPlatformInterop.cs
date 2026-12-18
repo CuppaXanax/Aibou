@@ -26,7 +26,7 @@ public static partial class WebPlatformInterop
         string canvasElementId,
         WebCanvasWindow window,
         WebInputState input,
-        string moduleUrl = "../aibou-platform.js")
+        string moduleUrl = "../_content/Aibou.Platform.Web/aibou-platform.js")
     {
         ArgumentNullException.ThrowIfNull(canvasElementId);
         ArgumentNullException.ThrowIfNull(window);

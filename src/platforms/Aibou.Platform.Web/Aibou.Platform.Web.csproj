@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk;Microsoft.NET.Sdk.StaticWebAssets">
   <PropertyGroup>
     <AssemblyName>Aibou.Platform.Web</AssemblyName>
     <RootNamespace>Aibou.Platform.Web</RootNamespace>
@@ -8,6 +8,8 @@
     <ProjectReference Include="..\Aibou.Platform\Aibou.Platform.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Content Include="wwwroot\aibou-platform.js" CopyToOutputDirectory="PreserveNewest" />
+    <!-- TypeScript sources and tsconfig are engine build inputs, not package content. -->
+    <Content Remove="ts\**" />
+    <None Include="ts\**" Pack="false" />
   </ItemGroup>
 </Project>
