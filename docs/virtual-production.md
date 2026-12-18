@@ -1,6 +1,7 @@
 # Virtual production: integration plan
 
 Baseline `1ea017f`, before implementation. [Contracts](adr/ADR-0018-virtual-production.md).
+See also the [proposed geometry-guided 2D animation pipeline](adr/ADR-0019-geometry-guided-2d-animation.md).
 Inventory is a dependency and public-surface audit, not certification of every method.
 All 47 source projects have shipped/unshipped API files. Exact evaluated edges live
 in `AssemblyLayeringGuardrailTests`; `src/Directory.Build.props` applies analyzers.

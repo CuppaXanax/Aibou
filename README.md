@@ -121,6 +121,8 @@ arena reset/host frame execution are thread-affine. The ownership analyzer rule 
 - [ADR-0015: Application, game session and world lifetimes (proposed)](docs/adr/ADR-0015-application-session-and-world-lifetimes.md)
 - [ADR-0016: Frame-aware asynchronous programming (proposed)](docs/adr/ADR-0016-frame-aware-async.md)
 - [ADR-0017: Editor hosting and play-in-editor isolation (proposed)](docs/adr/ADR-0017-editor-hosting-and-play-isolation.md)
+- [ADR-0018: Programmable virtual production](docs/adr/ADR-0018-virtual-production.md)
+- [ADR-0019: Geometry-guided rotoscoping and 2D animation (proposed)](docs/adr/ADR-0019-geometry-guided-2d-animation.md)
 - [Rendering & Engine Capability Matrix](docs/capability-matrix.md)
 - [Staged Roadmap Toward AAA Rendering](docs/roadmap.md)
 - [Performance Measurements & Critical Assessment](docs/evaluation.md)
