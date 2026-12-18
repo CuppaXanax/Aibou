@@ -78,7 +78,7 @@ public sealed class ContentCookerTests : IDisposable
         Assert.Equal("Hero", PrefabSerializer.Deserialize(archive.ReadBytes("hero.aibouprefab")).Name);
         Wav16PcmData cookedAudio = OpusOggDecoder.Decode(archive.ReadBytes("tone.opus"));
         Assert.Equal(48000, cookedAudio.SampleRate);
-        Assert.Equal(2, cookedAudio.Channels);
+        Assert.Equal(1, cookedAudio.Channels);
         using var cookedModel = new MemoryStream(archive.ReadBytes("ball.aiboubin"), writable: false);
         Assert.NotEmpty(AibouBinaryCodec.ReadModelPackage(cookedModel).Meshes);
         Assert.Equal(new[] { "content.pak", "manifest.json" }, Directory.GetFiles(Package).Select(Path.GetFileName).Order().ToArray());
@@ -120,6 +120,39 @@ public sealed class ContentCookerTests : IDisposable
     }
 
     [Fact]
+    public async Task CookedTexturesModelsAndMonoStereoAudioAreByteDeterministicAcrossRoots()
+    {
+        File.WriteAllBytes(
+            Path.Combine(Source, "red.png"),
+            Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=="));
+        File.WriteAllBytes(Path.Combine(Source, "model.glb"), SampleAssetGenerator.GeneratePbrGltf2Glb());
+        File.WriteAllBytes(
+            Path.Combine(Source, "mono.wav"),
+            Wav16PcmDecoder.CreateSilentWav(channels: 1, sampleFrames: 2048));
+        File.WriteAllBytes(
+            Path.Combine(Source, "stereo.wav"),
+            Wav16PcmDecoder.CreateSilentWav(channels: 2, sampleFrames: 2048));
+
+        string firstOutput = Path.Combine(_root, "first");
+        string secondOutput = Path.Combine(_root, "second");
+        await ContentCooker.BuildAsync(Source, firstOutput, "windows");
+        await ContentCooker.BuildAsync(Source, secondOutput, "windows");
+
+        Dictionary<string, byte[]> first = ReadCookedObjects(firstOutput);
+        Dictionary<string, byte[]> second = ReadCookedObjects(secondOutput);
+        Assert.Equal(first.Keys.Order(StringComparer.Ordinal), second.Keys.Order(StringComparer.Ordinal));
+        foreach (string path in first.Keys)
+        {
+            Assert.Equal(first[path], second[path]);
+        }
+
+        Assert.Contains("red.ktx2", first.Keys);
+        Assert.Contains("model.aiboubin", first.Keys);
+        Assert.Equal(1, OpusOggDecoder.Decode(first["mono.opus"]).Channels);
+        Assert.Equal(2, OpusOggDecoder.Decode(first["stereo.opus"]).Channels);
+    }
+
+    [Fact]
     public async Task WebPackageUsesUncompressedEntriesForServerContentEncoding()
     {
         File.WriteAllBytes(Path.Combine(Source, "tone.wav"), Wav16PcmDecoder.CreateSilentWav());
@@ -129,7 +162,21 @@ public sealed class ContentCookerTests : IDisposable
         Assert.Equal(PakCodec.None, entry.Codec);
         Wav16PcmData audio = OpusOggDecoder.Decode(archive.ReadBytes("tone.opus"));
         Assert.Equal(48000, audio.SampleRate);
-        Assert.Equal(2, audio.Channels);
+        Assert.Equal(1, audio.Channels);
+    }
+
+    private static Dictionary<string, byte[]> ReadCookedObjects(string output)
+    {
+        using JsonDocument manifest = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(output, "cook-manifest.json")));
+        var assets = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        foreach (JsonElement asset in manifest.RootElement.GetProperty("assets").EnumerateArray())
+        {
+            string path = asset.GetProperty("path").GetString()!;
+            string hash = asset.GetProperty("objectSha256").GetString()!;
+            assets.Add(path, File.ReadAllBytes(Path.Combine(output, "objects", hash + ".object")));
+        }
+
+        return assets;
     }
 
     [Fact]

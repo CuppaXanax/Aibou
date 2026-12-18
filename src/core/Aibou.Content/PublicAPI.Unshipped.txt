@@ -751,6 +751,7 @@ const Aibou.Content.Assets.MaterialParameterNames.Metallic = "metallic" -> strin
 const Aibou.Content.Assets.MaterialParameterNames.MetalRough = "metalRough" -> string!
 const Aibou.Content.Assets.MaterialParameterNames.Normal = "normal" -> string!
 const Aibou.Content.Assets.MaterialParameterNames.NormalScale = "normalScale" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.Occlusion = "occlusion" -> string!
 const Aibou.Content.Assets.MaterialParameterNames.OcclusionStrength = "occlusionStrength" -> string!
 const Aibou.Content.Assets.MaterialParameterNames.OutlineColor = "outlineColor" -> string!
 const Aibou.Content.Assets.MaterialParameterNames.OutlineWidth = "outlineWidth" -> string!

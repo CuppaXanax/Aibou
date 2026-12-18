@@ -4,6 +4,7 @@ using Concentus;
 using Concentus.Enums;
 using Concentus.Oggfile;
 using Concentus.Structs;
+using System.Buffers.Binary;
 using NVorbis;
 
 namespace Aibou.Cooker;
@@ -11,8 +12,7 @@ namespace Aibou.Cooker;
 internal sealed class AudioCooker : IAssetCooker
 {
     private const int OutputSampleRate = 48_000;
-    private const int OutputChannels = 2;
-    private const int OutputBitrate = 128_000;
+    private const uint DeterministicOggSerial = 0x4149424F;
     private const int MaxDecodedSamples = 100_000_000;
 
     public string Name => nameof(AudioCooker);
@@ -35,12 +35,12 @@ internal sealed class AudioCooker : IAssetCooker
         DecodedAudio decoded = Path.GetExtension(context.SourceRelativePath).Equals(".wav", StringComparison.OrdinalIgnoreCase)
             ? DecodeWave(context.SourceRelativePath, sourceBytes)
             : DecodeVorbis(context.SourceRelativePath, sourceBytes);
-        float[] samples = ResampleToStereo(decoded.Samples, decoded.Channels, decoded.SampleRate);
+        float[] samples = Resample(decoded.Samples, decoded.Channels, decoded.SampleRate);
 
         using var output = new MemoryStream();
         OpusCodecFactory.AttemptToUseNativeLibrary = false;
-        using var encoder = OpusCodecFactory.CreateEncoder(OutputSampleRate, OutputChannels, OpusApplication.OPUS_APPLICATION_AUDIO);
-        encoder.Bitrate = OutputBitrate;
+        using var encoder = OpusCodecFactory.CreateEncoder(OutputSampleRate, decoded.Channels, OpusApplication.OPUS_APPLICATION_AUDIO);
+        encoder.Bitrate = decoded.Channels == 1 ? 64_000 : 128_000;
         encoder.Complexity = 10;
         encoder.UseVBR = false;
         var writer = new OpusOggWriteStream(encoder, output, new OpusTags(), OutputSampleRate, 5, leaveOpen: true);
@@ -48,6 +48,7 @@ internal sealed class AudioCooker : IAssetCooker
         writer.Finish();
 
         byte[] cookedBytes = output.ToArray();
+        SetDeterministicOggSerial(cookedBytes);
         await File.WriteAllBytesAsync(context.OutputPath, cookedBytes, cancellationToken).ConfigureAwait(false);
         return new AssetCookResult(
             context.SourceRelativePath,
@@ -113,19 +114,19 @@ internal sealed class AudioCooker : IAssetCooker
         }
     }
 
-    private static float[] ResampleToStereo(float[] source, int channels, int sourceRate)
+    private static float[] Resample(float[] source, int channels, int sourceRate)
     {
         int sourceFrames = source.Length / channels;
         long outputFramesLong = checked((long)Math.Round(
             (double)sourceFrames * OutputSampleRate / sourceRate,
             MidpointRounding.AwayFromZero));
-        if (outputFramesLong <= 0 || outputFramesLong > MaxDecodedSamples / OutputChannels)
+        if (outputFramesLong <= 0 || outputFramesLong > MaxDecodedSamples / channels)
         {
             throw new InvalidDataException("Decoded audio duration exceeds the supported cook limit.");
         }
 
         int outputFrames = (int)outputFramesLong;
-        var output = new float[checked(outputFrames * OutputChannels)];
+        var output = new float[checked(outputFrames * channels)];
         double inputPerOutput = (double)sourceRate / OutputSampleRate;
         for (int frame = 0; frame < outputFrames; frame++)
         {
@@ -133,15 +134,69 @@ internal sealed class AudioCooker : IAssetCooker
             int sourceFrame0 = Math.Min((int)sourcePosition, sourceFrames - 1);
             int sourceFrame1 = Math.Min(sourceFrame0 + 1, sourceFrames - 1);
             float blend = (float)(sourcePosition - sourceFrame0);
-            float left0 = source[sourceFrame0 * channels];
-            float right0 = channels == 1 ? left0 : source[sourceFrame0 * channels + 1];
-            float left1 = source[sourceFrame1 * channels];
-            float right1 = channels == 1 ? left1 : source[sourceFrame1 * channels + 1];
-            output[frame * 2] = left0 + ((left1 - left0) * blend);
-            output[frame * 2 + 1] = right0 + ((right1 - right0) * blend);
+            for (int channel = 0; channel < channels; channel++)
+            {
+                float first = source[sourceFrame0 * channels + channel];
+                float second = source[sourceFrame1 * channels + channel];
+                output[frame * channels + channel] = first + ((second - first) * blend);
+            }
         }
 
         return output;
+    }
+
+    private static void SetDeterministicOggSerial(Span<byte> data)
+    {
+        int offset = 0;
+        while (offset < data.Length)
+        {
+            if (data.Length - offset < 27 || !data.Slice(offset, 4).SequenceEqual("OggS"u8))
+            {
+                throw new InvalidDataException("Opus encoder produced a malformed Ogg page.");
+            }
+
+            int segmentCount = data[offset + 26];
+            int segmentTableEnd = checked(offset + 27 + segmentCount);
+            if (segmentTableEnd > data.Length)
+            {
+                throw new InvalidDataException("Opus encoder produced a truncated Ogg segment table.");
+            }
+
+            int payloadLength = 0;
+            for (int segment = offset + 27; segment < segmentTableEnd; segment++)
+            {
+                payloadLength = checked(payloadLength + data[segment]);
+            }
+
+            int pageEnd = checked(segmentTableEnd + payloadLength);
+            if (pageEnd > data.Length)
+            {
+                throw new InvalidDataException("Opus encoder produced a truncated Ogg page.");
+            }
+
+            Span<byte> page = data[offset..pageEnd];
+            BinaryPrimitives.WriteUInt32LittleEndian(page[14..], DeterministicOggSerial);
+            page[22..26].Clear();
+            BinaryPrimitives.WriteUInt32LittleEndian(page[22..], ComputeOggCrc(page));
+            offset = pageEnd;
+        }
+    }
+
+    private static uint ComputeOggCrc(ReadOnlySpan<byte> page)
+    {
+        uint crc = 0;
+        foreach (byte value in page)
+        {
+            crc ^= (uint)value << 24;
+            for (int bit = 0; bit < 8; bit++)
+            {
+                crc = (crc & 0x80000000) != 0
+                    ? (crc << 1) ^ 0x04C11DB7
+                    : crc << 1;
+            }
+        }
+
+        return crc;
     }
 
     private readonly record struct DecodedAudio(float[] Samples, int Channels, int SampleRate);

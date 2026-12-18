@@ -481,6 +481,13 @@ public sealed class GltfAssetImporter : IAssetImporter
             materialTextures[MaterialParameterNames.Emissive] = emissiveTex;
         }
 
+        if (mat.TryGetProperty("occlusionTexture", out var ot) &&
+            ot.TryGetProperty("index", out var otIdx) &&
+            textureIndexToPkgIndex.TryGetValue(otIdx.GetInt32(), out int occlusionTex))
+        {
+            materialTextures[MaterialParameterNames.Occlusion] = occlusionTex;
+        }
+
         float normalScale = mat.TryGetProperty("normalTexture", out var normalInfo) &&
             normalInfo.TryGetProperty("scale", out var scale) ? scale.GetSingle() : 1f;
         float occlusionStrength = mat.TryGetProperty("occlusionTexture", out var occlusionInfo) &&

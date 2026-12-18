@@ -13,6 +13,8 @@ public interface IWebGpuNativeBridge : IDisposable
     bool IsSoftwareAdapter { get; }
     /// <summary>Gets the preferred canvas format.</summary>
     RhiFormat PreferredCanvasFormat { get; }
+    /// <summary>Gets whether the requested WebGPU device supports BC-compressed textures.</summary>
+    bool SupportsTextureCompressionBc => false;
 
     /// <summary>Creates buffer.</summary>
     void CreateBuffer(uint handle, in RhiBufferDesc desc);

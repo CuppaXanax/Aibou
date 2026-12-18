@@ -485,6 +485,12 @@ public sealed class MultiViewAndWebGpuTests
             [RhiFormat.R8_UNorm] = "r8unorm",
             [RhiFormat.R8_UInt] = "r8uint",
             [RhiFormat.D16_UNorm] = "depth16unorm",
+            [RhiFormat.BC4_UNorm] = "bc4-r-unorm",
+            [RhiFormat.BC5_UNorm] = "bc5-rg-unorm",
+            [RhiFormat.BC7_UNorm] = "bc7-rgba-unorm",
+            [RhiFormat.BC7_UNorm_Srgb] = "bc7-rgba-unorm-srgb",
+            [RhiFormat.ETC2_R8G8B8A8_UNorm] = "etc2-rgba8unorm",
+            [RhiFormat.ASTC_4x4_UNorm] = "astc-4x4-unorm",
         };
 
         var allEnumValues = Enum.GetValues<RhiFormat>();
@@ -495,6 +501,15 @@ public sealed class MultiViewAndWebGpuTests
             Assert.True(actual.TryGetValue(id, out string? jsFormat), $"Missing FORMAT_MAP entry for RhiFormat.{fmt} ({id})");
             Assert.Equal(expected[fmt], jsFormat);
         }
+    }
+
+    [Fact]
+    public void WebGpuRhiDevice_ReportsBridgeBcCompressionCapability()
+    {
+        var bridge = new NullWebGpuBridge { SupportsTextureCompressionBc = true };
+        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions { Bridge = bridge });
+
+        Assert.True(device.Capabilities.SupportsTextureCompressionBc);
     }
 
     [Fact]

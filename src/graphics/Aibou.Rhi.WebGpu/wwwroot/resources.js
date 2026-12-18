@@ -26,7 +26,10 @@ export async function initWebGpu(canvas) {
     }
     if (!state.gpuAdapter)
         throw new Error('No WebGPU adapter found.');
-    state.gpuDevice = await state.gpuAdapter.requestDevice();
+    state.supportsTextureCompressionBc = state.gpuAdapter.features.has('texture-compression-bc');
+    state.gpuDevice = await state.gpuAdapter.requestDevice({
+        requiredFeatures: state.supportsTextureCompressionBc ? ['texture-compression-bc'] : [],
+    });
     state.gpuContext = canvas.getContext('webgpu');
     if (!state.gpuContext)
         throw new Error('Could not acquire a WebGPU canvas context.');
@@ -321,6 +324,9 @@ export function getAdapterName() {
 export function getPreferredCanvasFormat() {
     return state.canvasFormat;
 }
+export function getSupportsTextureCompressionBc() {
+    return state.supportsTextureCompressionBc;
+}
 export function configureSurface(_canvasId, width, height) {
     resizeWebGpu(width, height);
 }
@@ -461,6 +467,21 @@ function getBytesPerPixel(fmt) {
             return 4;
     }
 }
+function getTextureDataLayout(fmt, width, height) {
+    const blockBytes = fmt === 'bc4-r-unorm' ? 8 :
+        fmt === 'bc5-rg-unorm' || fmt.startsWith('bc7-') ||
+            fmt.startsWith('etc2-') || fmt.startsWith('astc-') ? 16 : 0;
+    if (blockBytes > 0) {
+        return {
+            bytesPerRow: Math.ceil(width / 4) * blockBytes,
+            rowsPerImage: Math.ceil(height / 4),
+        };
+    }
+    return { bytesPerRow: width * getBytesPerPixel(fmt), rowsPerImage: height };
+}
+function isBlockCompressedFormat(fmt) {
+    return fmt.startsWith('bc') || fmt.startsWith('etc2-') || fmt.startsWith('astc-');
+}
 export function writeTexture2D(handle, rgbaView, width, height) {
     writeTextureMip(handle, rgbaView, width, height, 0);
 }
@@ -470,6 +491,8 @@ export function writeTextureRegion2D(handle, rgbaView, x, y, width, height, sour
         return;
     const bytes = copyMemoryViewToScratch(rgbaView, false);
     const fmt = state.textureFormats.get(handle) || 'rgba8unorm';
+    if (isBlockCompressedFormat(fmt))
+        throw new Error('WebGPU compressed textures do not support partial-region uploads.');
     const bpp = getBytesPerPixel(fmt);
     const srcStride = sourceRowStrideBytes > 0 ? sourceRowStrideBytes : width * bpp;
     state.gpuDevice.queue.writeTexture({ texture: tex, mipLevel: 0, origin: { x, y, z: 0 } }, bytes, { bytesPerRow: srcStride }, { width, height, depthOrArrayLayers: 1 });
@@ -480,6 +503,6 @@ export function writeTextureMip(handle, rgbaView, width, height, mipLevel) {
         return;
     const bytes = copyMemoryViewToScratch(rgbaView, false);
     const fmt = state.textureFormats.get(handle) || 'rgba8unorm';
-    const bpp = getBytesPerPixel(fmt);
-    state.gpuDevice.queue.writeTexture({ texture: tex, mipLevel }, bytes, { bytesPerRow: width * bpp, rowsPerImage: height }, { width, height });
+    const layout = getTextureDataLayout(fmt, width, height);
+    state.gpuDevice.queue.writeTexture({ texture: tex, mipLevel }, bytes, layout, { width, height });
 }

@@ -2,9 +2,18 @@ using System.Buffers.Binary;
 using BCnEncoder.Encoder;
 using BCnEncoder.Shared;
 using StbImageSharp;
+using Aibou.Content;
 using Aibou.Content.Cooking;
 
 namespace Aibou.Cooker;
+
+internal enum TextureColorSpace : byte
+{
+    Srgb,
+    Linear,
+    Normal,
+    SingleChannel
+}
 
 internal sealed class TextureCooker : IAssetCooker
 {
@@ -66,6 +75,18 @@ internal sealed class TextureCooker : IAssetCooker
         return EncodePixels(rgbaPixels, width, height, profile);
     }
 
+    internal static byte[] EncodePixels(
+        byte[] rgbaPixels,
+        int width,
+        int height,
+        string sourcePath,
+        string target,
+        TextureColorSpace colorSpace)
+    {
+        TextureProfile profile = SelectProfile(sourcePath, target, colorSpace);
+        return EncodePixels(rgbaPixels, width, height, profile);
+    }
+
     private static byte[] EncodePixels(byte[] rgbaPixels, int width, int height, TextureProfile profile)
     {
         byte[][] levels;
@@ -93,40 +114,73 @@ internal sealed class TextureCooker : IAssetCooker
             levels = encoder.EncodeToRawBytes(rgbaPixels, width, height, PixelFormat.Rgba32);
         }
 
+        int expectedMipCount = Ktx2MipLayout.GetFullMipLevelCount((uint)width, (uint)height);
+        if (levels.Length < expectedMipCount)
+        {
+            throw new InvalidDataException(
+                $"Texture encoder returned {levels.Length} mip levels; {expectedMipCount} are required for {width}x{height}.");
+        }
+
+        if (levels.Length > expectedMipCount)
+        {
+            Array.Resize(ref levels, expectedMipCount);
+        }
+
         return WriteKtx2(width, height, profile, levels);
     }
 
-    private static TextureProfile SelectProfile(string path, string target)
+    private static TextureProfile SelectProfile(
+        string path,
+        string target,
+        TextureColorSpace? explicitColorSpace = null)
     {
-        string stem = Path.GetFileNameWithoutExtension(path);
-        bool normalMap =
-            stem.EndsWith("_normal", StringComparison.OrdinalIgnoreCase) ||
-            stem.EndsWith("_normalmap", StringComparison.OrdinalIgnoreCase) ||
-            stem.EndsWith("_nrm", StringComparison.OrdinalIgnoreCase);
-        bool singleChannel =
-            stem.EndsWith("_mask", StringComparison.OrdinalIgnoreCase) ||
-            stem.EndsWith("_roughness", StringComparison.OrdinalIgnoreCase) ||
-            stem.EndsWith("_metallic", StringComparison.OrdinalIgnoreCase) ||
-            stem.EndsWith("_ao", StringComparison.OrdinalIgnoreCase) ||
-            stem.EndsWith("_occlusion", StringComparison.OrdinalIgnoreCase);
+        TextureColorSpace colorSpace = explicitColorSpace ?? GetFilenameColorSpace(path);
         if (target.Equals("web", StringComparison.OrdinalIgnoreCase))
         {
-            bool srgb = !singleChannel && !normalMap;
+            bool srgb = colorSpace == TextureColorSpace.Srgb;
             uint vkFormat = srgb ? 43u : 37u;
             return new TextureProfile(CompressionFormat.Rgba, vkFormat, ColorModel: 1, BytesPerBlock: 4, Srgb: srgb);
         }
 
-        if (normalMap)
+        if (colorSpace == TextureColorSpace.Normal)
         {
             return new TextureProfile(CompressionFormat.Bc5, 141, ColorModel: 132, BytesPerBlock: 16, Srgb: false);
         }
 
-        if (singleChannel)
+        if (colorSpace == TextureColorSpace.SingleChannel)
         {
             return new TextureProfile(CompressionFormat.Bc4, 139, ColorModel: 131, BytesPerBlock: 8, Srgb: false);
         }
 
-        return new TextureProfile(CompressionFormat.Bc7, 146, ColorModel: 134, BytesPerBlock: 16, Srgb: true);
+        bool isSrgb = colorSpace == TextureColorSpace.Srgb;
+        return new TextureProfile(
+            CompressionFormat.Bc7,
+            isSrgb ? 146u : 145u,
+            ColorModel: 134,
+            BytesPerBlock: 16,
+            Srgb: isSrgb);
+    }
+
+    private static TextureColorSpace GetFilenameColorSpace(string path)
+    {
+        string stem = Path.GetFileNameWithoutExtension(path);
+        if (stem.EndsWith("_normal", StringComparison.OrdinalIgnoreCase) ||
+            stem.EndsWith("_normalmap", StringComparison.OrdinalIgnoreCase) ||
+            stem.EndsWith("_nrm", StringComparison.OrdinalIgnoreCase))
+        {
+            return TextureColorSpace.Normal;
+        }
+
+        if (stem.EndsWith("_mask", StringComparison.OrdinalIgnoreCase) ||
+            stem.EndsWith("_roughness", StringComparison.OrdinalIgnoreCase) ||
+            stem.EndsWith("_metallic", StringComparison.OrdinalIgnoreCase) ||
+            stem.EndsWith("_ao", StringComparison.OrdinalIgnoreCase) ||
+            stem.EndsWith("_occlusion", StringComparison.OrdinalIgnoreCase))
+        {
+            return TextureColorSpace.SingleChannel;
+        }
+
+        return TextureColorSpace.Srgb;
     }
 
     private static byte[][] BuildRgbaMipChain(byte[] source, int width, int height)
@@ -184,6 +238,11 @@ internal sealed class TextureCooker : IAssetCooker
 
     private static byte[] WriteKtx2(int width, int height, TextureProfile profile, byte[][] levels)
     {
+        if (levels.Length != Ktx2MipLayout.GetFullMipLevelCount((uint)width, (uint)height))
+        {
+            throw new InvalidDataException("KTX2 mip chain does not match the dimensions' full mip count.");
+        }
+
         const int headerLength = 80;
         const int levelIndexLength = 24;
         int dfdOffset = checked(headerLength + levels.Length * levelIndexLength);

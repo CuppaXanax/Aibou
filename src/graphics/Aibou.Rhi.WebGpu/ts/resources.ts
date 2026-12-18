@@ -24,13 +24,17 @@ export async function initWebGpu(canvas: HTMLCanvasElement) {
     if (!navigator.gpu) {
         throw new Error('WebGPU is not supported in this browser. Try Chrome, Edge, or Chromium 113+.');
     }
+
     state.gpuAdapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
     if (!state.gpuAdapter) {
         state.gpuAdapter = await navigator.gpu.requestAdapter({ forceFallbackAdapter: true });
     }
     if (!state.gpuAdapter) throw new Error('No WebGPU adapter found.');
 
-    state.gpuDevice = await state.gpuAdapter.requestDevice();
+    state.supportsTextureCompressionBc = state.gpuAdapter.features.has('texture-compression-bc');
+    state.gpuDevice = await state.gpuAdapter.requestDevice({
+        requiredFeatures: state.supportsTextureCompressionBc ? ['texture-compression-bc'] : [],
+    });
     state.gpuContext = canvas.getContext('webgpu');
     if (!state.gpuContext) throw new Error('Could not acquire a WebGPU canvas context.');
     state.canvasFormat = navigator.gpu.getPreferredCanvasFormat();
@@ -341,6 +345,10 @@ export function getPreferredCanvasFormat() {
     return state.canvasFormat;
 }
 
+export function getSupportsTextureCompressionBc() {
+    return state.supportsTextureCompressionBc;
+}
+
 export function configureSurface(_canvasId: string, width: number, height: number) {
     resizeWebGpu(width, height);
 }
@@ -467,6 +475,24 @@ function getBytesPerPixel(fmt: GPUTextureFormat) {
     }
 }
 
+function getTextureDataLayout(fmt: GPUTextureFormat, width: number, height: number) {
+    const blockBytes = fmt === 'bc4-r-unorm' ? 8 :
+        fmt === 'bc5-rg-unorm' || fmt.startsWith('bc7-') ||
+        fmt.startsWith('etc2-') || fmt.startsWith('astc-') ? 16 : 0;
+    if (blockBytes > 0) {
+        return {
+            bytesPerRow: Math.ceil(width / 4) * blockBytes,
+            rowsPerImage: Math.ceil(height / 4),
+        };
+    }
+
+    return { bytesPerRow: width * getBytesPerPixel(fmt), rowsPerImage: height };
+}
+
+function isBlockCompressedFormat(fmt: GPUTextureFormat) {
+    return fmt.startsWith('bc') || fmt.startsWith('etc2-') || fmt.startsWith('astc-');
+}
+
 export function writeTexture2D(handle: number, rgbaView: MemoryView, width: number, height: number) {
     writeTextureMip(handle, rgbaView, width, height, 0);
 }
@@ -484,6 +510,7 @@ export function writeTextureRegion2D(
     if (!tex || !state.gpuDevice || rgbaView.byteLength === 0 || width <= 0 || height <= 0) return;
     const bytes = copyMemoryViewToScratch(rgbaView, false);
     const fmt = state.textureFormats.get(handle) || 'rgba8unorm';
+    if (isBlockCompressedFormat(fmt)) throw new Error('WebGPU compressed textures do not support partial-region uploads.');
     const bpp = getBytesPerPixel(fmt);
     const srcStride = sourceRowStrideBytes > 0 ? sourceRowStrideBytes : width * bpp;
     state.gpuDevice.queue.writeTexture(
@@ -499,11 +526,11 @@ export function writeTextureMip(handle: number, rgbaView: MemoryView, width: num
     if (!tex || !state.gpuDevice || rgbaView.byteLength === 0) return;
     const bytes = copyMemoryViewToScratch(rgbaView, false);
     const fmt = state.textureFormats.get(handle) || 'rgba8unorm';
-    const bpp = getBytesPerPixel(fmt);
+    const layout = getTextureDataLayout(fmt, width, height);
     state.gpuDevice.queue.writeTexture(
         { texture: tex, mipLevel },
         bytes,
-        { bytesPerRow: width * bpp, rowsPerImage: height },
+        layout,
         { width, height }
     );
 }

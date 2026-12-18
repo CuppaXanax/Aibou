@@ -3,6 +3,7 @@ import type { BufferHandle, PipelineHandle, PipelineKind, TextureHandle, Texture
 export const state: WebGpuState = {
     gpuAdapter: null,
     gpuDevice: null,
+    supportsTextureCompressionBc: false,
     gpuContext: null,
     canvasFormat: 'bgra8unorm',
     fallbackDepthTexture: null,

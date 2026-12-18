@@ -109,7 +109,8 @@ public sealed class WebGpuRhiDevice : IRhiDevice
             SupportsIndirectDraw: true,
             SupportsWaveOps: false)
         {
-            ShaderTarget = RhiShaderTarget.Wgsl
+            ShaderTarget = RhiShaderTarget.Wgsl,
+            SupportsTextureCompressionBc = _bridge.SupportsTextureCompressionBc
         };
 
         _bridge.ConfigureSurface(_canvasId, _width, _height);
@@ -225,9 +226,13 @@ public sealed class WebGpuRhiDevice : IRhiDevice
     /// <summary>Creates texture.</summary>
     public RhiTextureHandle CreateTexture(in RhiTextureDesc desc)
     {
-        if (desc.Format is RhiFormat.BC4_UNorm or RhiFormat.BC5_UNorm or RhiFormat.BC7_UNorm or RhiFormat.BC7_UNorm_Srgb)
+        if (IsBcFormat(desc.Format) && !Capabilities.SupportsTextureCompressionBc)
         {
-            throw new NotSupportedException("WebGPU BC texture compression is optional; cook web textures as RGBA8 KTX2.");
+            throw new NotSupportedException("The WebGPU adapter does not support texture-compression-bc.");
+        }
+        if (desc.Format is RhiFormat.ETC2_R8G8B8A8_UNorm or RhiFormat.ASTC_4x4_UNorm)
+        {
+            throw new NotSupportedException("ETC2 and ASTC texture uploads are not implemented by the WebGPU backend.");
         }
 
         uint id = _nextTextureId++;
@@ -292,6 +297,10 @@ public sealed class WebGpuRhiDevice : IRhiDevice
             throw new ArgumentOutOfRangeException(nameof(height), "Upload region exceeds texture height.");
         }
 
+        if (IsBlockCompressedFormat(texDesc.Format))
+        {
+            throw new NotSupportedException("WebGPU does not support partial-region uploads for block-compressed textures.");
+        }
         uint bpp = GetBytesPerPixel(texDesc.Format);
         uint dstRowBytes = width * bpp;
         uint srcStride = sourceRowStrideBytes == 0 ? dstRowBytes : sourceRowStrideBytes;
@@ -319,6 +328,12 @@ public sealed class WebGpuRhiDevice : IRhiDevice
         RhiFormat.R32G32B32A32_Float => 16u,
         _ => 4u
     };
+
+    private static bool IsBcFormat(RhiFormat format) =>
+        format is RhiFormat.BC4_UNorm or RhiFormat.BC5_UNorm or RhiFormat.BC7_UNorm or RhiFormat.BC7_UNorm_Srgb;
+
+    private static bool IsBlockCompressedFormat(RhiFormat format) =>
+        IsBcFormat(format) || format is RhiFormat.ETC2_R8G8B8A8_UNorm or RhiFormat.ASTC_4x4_UNorm;
 
     /// <summary>Uploads tightly packed RGBA8 pixels to the specified mip level.</summary>
     public void UploadTextureMip(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel)

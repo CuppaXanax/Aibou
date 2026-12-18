@@ -46,15 +46,7 @@ public static class Ktx2TextureReader
             throw new InvalidDataException($"Texture '{name}' has an unsupported KTX2 layout.");
         }
 
-        ulong maxDimension = Math.Max(width, height);
-        uint maxLevels = 1;
-        while (maxDimension > 1)
-        {
-            maxDimension >>= 1;
-            maxLevels++;
-        }
-
-        if (levelCount > maxLevels)
+        if (levelCount > Ktx2MipLayout.GetFullMipLevelCount(width, height))
         {
             throw new InvalidDataException($"Texture '{name}' declares more mip levels than its dimensions permit.");
         }

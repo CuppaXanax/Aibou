@@ -90,18 +90,7 @@ internal sealed class ModelCooker : IAssetCooker
             package.Meshes[i] = mesh;
         }
 
-        for (int i = 0; i < package.Textures.Count; i++)
-        {
-            AibouTexture texture = package.Textures[i];
-            string profilePath = GetTextureProfilePath(package, i, texture.Name);
-            byte[] ktx2 = TextureCooker.EncodePixels(
-                texture.RgbaPixels,
-                checked((int)texture.Width),
-                checked((int)texture.Height),
-                profilePath,
-                context.TargetPlatform);
-            package.Textures[i] = Ktx2TextureReader.Read(ktx2, texture.Name);
-        }
+        CookModelTextures(package, context.TargetPlatform);
 
         await using var output = new FileStream(
             context.OutputPath,
@@ -122,25 +111,80 @@ internal sealed class ModelCooker : IAssetCooker
             AlignmentBytes: 16);
     }
 
-    private static string GetTextureProfilePath(AibouModelPackage package, int textureIndex, string textureName)
+    private static void CookModelTextures(AibouModelPackage package, string target)
     {
+        AibouTexture[] sourceTextures = package.Textures.ToArray();
+        var cookedTextures = new List<AibouTexture>(sourceTextures.Length);
+        var variants = new Dictionary<(int TextureIndex, TextureColorSpace ColorSpace), int>();
+        var sourceWasCooked = new bool[sourceTextures.Length];
         foreach (Dictionary<string, int> bindings in package.MaterialTextureIndices)
         {
-            foreach ((string slot, int index) in bindings)
+            foreach (string slot in bindings.Keys.ToArray())
             {
-                if (index != textureIndex)
+                int sourceIndex = bindings[slot];
+                if ((uint)sourceIndex >= (uint)sourceTextures.Length)
                 {
-                    continue;
+                    throw new InvalidDataException(
+                        $"Model material slot '{slot}' references missing texture index {sourceIndex}.");
                 }
 
-                if (slot.Contains("normal", StringComparison.OrdinalIgnoreCase))
+                TextureColorSpace colorSpace = GetMaterialTextureColorSpace(slot);
+                var key = (sourceIndex, colorSpace);
+                if (!variants.TryGetValue(key, out int cookedIndex))
                 {
-                    return textureName + "_normal";
+                    AibouTexture source = sourceTextures[sourceIndex];
+                    byte[] ktx2 = TextureCooker.EncodePixels(
+                        source.RgbaPixels,
+                        checked((int)source.Width),
+                        checked((int)source.Height),
+                        source.Name,
+                        target,
+                        colorSpace);
+                    cookedIndex = cookedTextures.Count;
+                    cookedTextures.Add(Ktx2TextureReader.Read(ktx2, source.Name));
+                    variants.Add(key, cookedIndex);
+                    sourceWasCooked[sourceIndex] = true;
                 }
 
+                bindings[slot] = cookedIndex;
             }
         }
 
-        return textureName;
+        for (int sourceIndex = 0; sourceIndex < sourceTextures.Length; sourceIndex++)
+        {
+            if (sourceWasCooked[sourceIndex])
+            {
+                continue;
+            }
+
+            AibouTexture source = sourceTextures[sourceIndex];
+            byte[] ktx2 = TextureCooker.EncodePixels(
+                source.RgbaPixels,
+                checked((int)source.Width),
+                checked((int)source.Height),
+                source.Name,
+                target,
+                TextureColorSpace.Linear);
+            cookedTextures.Add(Ktx2TextureReader.Read(ktx2, source.Name));
+        }
+
+        package.Textures.Clear();
+        package.Textures.AddRange(cookedTextures);
+    }
+
+    private static TextureColorSpace GetMaterialTextureColorSpace(string slot)
+    {
+        if (slot.Equals(MaterialParameterNames.BaseColor, StringComparison.OrdinalIgnoreCase) ||
+            slot.Equals(MaterialParameterNames.Emissive, StringComparison.OrdinalIgnoreCase))
+        {
+            return TextureColorSpace.Srgb;
+        }
+
+        if (slot.Equals(MaterialParameterNames.Normal, StringComparison.OrdinalIgnoreCase))
+        {
+            return TextureColorSpace.Normal;
+        }
+
+        return TextureColorSpace.Linear;
     }
 }

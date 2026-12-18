@@ -14,6 +14,12 @@ export const FORMAT_MAP = {
     12: 'r8unorm',
     13: 'r8uint',
     14: 'depth16unorm',
+    15: 'bc4-r-unorm',
+    16: 'bc5-rg-unorm',
+    17: 'bc7-rgba-unorm',
+    18: 'bc7-rgba-unorm-srgb',
+    19: 'etc2-rgba8unorm',
+    20: 'astc-4x4-unorm',
 };
 export const COMPARE_MAP = ['never', 'less', 'equal', 'less-equal', 'greater', 'not-equal', 'greater-equal', 'always'];
 export const STENCIL_OP_MAP = ['keep', 'zero', 'replace', 'increment-clamp', 'decrement-clamp', 'invert', 'increment-wrap', 'decrement-wrap'];

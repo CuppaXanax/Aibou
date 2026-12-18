@@ -16,6 +16,8 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
     public string AdapterName => JsGetAdapterName();
     /// <summary>Gets the is software adapter.</summary>
     public bool IsSoftwareAdapter => false;
+    /// <inheritdoc />
+    public bool SupportsTextureCompressionBc => JsGetSupportsTextureCompressionBc();
 
     /// <summary>Gets the preferred canvas format.</summary>
     public RhiFormat PreferredCanvasFormat =>
@@ -249,6 +251,9 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
 
     [JSImport("getPreferredCanvasFormat", "aibouWebGpu")]
     private static partial string JsGetPreferredCanvasFormat();
+
+    [JSImport("getSupportsTextureCompressionBc", "aibouWebGpu")]
+    private static partial bool JsGetSupportsTextureCompressionBc();
 
     [JSImport("configureSurface", "aibouWebGpu")]
     private static partial void JsConfigureSurface(string canvasId, int width, int height);

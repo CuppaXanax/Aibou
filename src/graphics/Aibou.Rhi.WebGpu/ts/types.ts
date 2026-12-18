@@ -32,6 +32,7 @@ export type CommandOpcode = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 1
 export interface WebGpuState {
     gpuAdapter: GPUAdapter | null;
     gpuDevice: GPUDevice | null;
+    supportsTextureCompressionBc: boolean;
     gpuContext: GPUCanvasContext | null;
     canvasFormat: GPUTextureFormat;
     fallbackDepthTexture: GPUTexture | null;
