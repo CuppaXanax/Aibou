@@ -1,7 +1,8 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project>
   <PropertyGroup>
     <OutputType>Exe</OutputType>
   </PropertyGroup>
+  <Import Project="..\..\eng\Aibou.Source.props" />
   <ItemGroup>
     <ProjectReference Include="..\..\src\dev\Aibou.Development\Aibou.Development.csproj" Condition="'$(Configuration)' == 'Debug'" />
     <ProjectReference Include="..\..\src\audio\Aibou.Audio.Windows\Aibou.Audio.Windows.csproj" />
@@ -12,4 +13,5 @@
     <ProjectReference Include="..\..\src\platforms\Aibou.Platform.Windows\Aibou.Platform.Windows.csproj" />
     <ProjectReference Include="..\..\src\plugins\Aibou.Plugin.Jolt\Aibou.Plugin.Jolt.csproj" />
   </ItemGroup>
+  <Import Project="..\..\eng\Aibou.Source.targets" />
 </Project>

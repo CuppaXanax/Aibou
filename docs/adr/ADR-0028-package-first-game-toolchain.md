@@ -67,3 +67,11 @@ contract; package metadata, SDK targets and cooker output layout must therefore
 be verified together before release. Shader capability tiers must cover the
 hardware combinations the runtime can select; WARP and browser smoke results do
 not stand in for mesh-shader or ray-tracing coverage.
+
+For in-repository games, `eng\Aibou.Source.props` and
+`eng\Aibou.Source.targets` import these same SDK targets while adding a
+non-referenced project dependency on `tools\Aibou.Cooker`. They resolve its
+actual `GetTargetPath` after removing game RID/publish properties, keeping the
+cooker a framework-dependent `net11.0` host build, and resolve DXC from the
+restored `Microsoft.Direct3D.DXC` package. `AibouCookerPath` remains
+overridable; the package default is the SDK's `tools\cooker` payload.

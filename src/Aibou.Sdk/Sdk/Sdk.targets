@@ -57,7 +57,7 @@
           Outputs="$(AibouCookOutput)\.cook.stamp"
           Condition="Exists('$(AibouContentRoot)')">
     <PropertyGroup>
-      <_AibouCookerDll>$(MSBuildThisFileDirectory)..\tools\cooker\Aibou.Cooker.dll</_AibouCookerDll>
+      <_AibouCookerDll>$(AibouCookerPath)</_AibouCookerDll>
       <_AibouCookArguments>cook --source &quot;$(AibouContentRoot)&quot; --output &quot;$(AibouCookOutput)&quot; --target $(AibouCookTarget) --configuration $(AibouCookConfiguration) --dxc &quot;$(AibouDxcExecutable)&quot;</_AibouCookArguments>
     </PropertyGroup>
     <Error Condition="!Exists('$(_AibouCookerDll)')"
@@ -104,9 +104,9 @@
 
   <Target Name="AibouCopyDeveloperDxc"
           AfterTargets="Build"
-          Condition="'$(_IsPublishing)' != 'true' and !$([System.String]::Copy('$(DefineConstants)').Contains('AIBOU_PACKAGED')) and Exists('$(MSBuildThisFileDirectory)..\tools\dxc')">
+          Condition="'$(_IsPublishing)' != 'true' and !$([System.String]::Copy('$(DefineConstants)').Contains('AIBOU_PACKAGED')) and Exists('$(AibouDxcToolsDirectory)')">
     <ItemGroup>
-      <_AibouDeveloperDxcFile Include="$(MSBuildThisFileDirectory)..\tools\dxc\**\*" />
+      <_AibouDeveloperDxcFile Include="$(AibouDxcToolsDirectory)**\*" />
     </ItemGroup>
     <Copy SourceFiles="@(_AibouDeveloperDxcFile)"
           DestinationFiles="@(_AibouDeveloperDxcFile->'$(OutDir)dxc\%(RecursiveDir)%(Filename)%(Extension)')"
@@ -114,6 +114,6 @@
   </Target>
 
   <ItemGroup>
-    <AibouCookerAssembly Include="$(MSBuildThisFileDirectory)..\tools\cooker\Aibou.Cooker.dll" />
+    <AibouCookerAssembly Include="$(AibouCookerPath)" />
   </ItemGroup>
 </Project>

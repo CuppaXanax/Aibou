@@ -7,9 +7,11 @@
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(AibouPlatform)' == 'linux-arm64'">linux-arm64</RuntimeIdentifier>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(AibouPlatform)' == 'web'">browser-wasm</RuntimeIdentifier>
     <AibouSdkToolsDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', 'tools'))</AibouSdkToolsDirectory>
+    <AibouCookerPath Condition="'$(AibouCookerPath)' == '' and '$(AibouSourceMode)' != 'true'">$(AibouSdkToolsDirectory)cooker\Aibou.Cooker.dll</AibouCookerPath>
+    <AibouDxcToolsDirectory Condition="'$(AibouDxcToolsDirectory)' == ''">$(AibouSdkToolsDirectory)dxc\</AibouDxcToolsDirectory>
     <AibouDxcArchitecture Condition="'$(PROCESSOR_ARCHITECTURE)' == 'ARM64'">arm64</AibouDxcArchitecture>
     <AibouDxcArchitecture Condition="'$(AibouDxcArchitecture)' == ''">x64</AibouDxcArchitecture>
-    <AibouDxcExecutable Condition="'$(AibouDxcExecutable)' == ''">$(AibouSdkToolsDirectory)dxc\$(AibouDxcArchitecture)\dxc.exe</AibouDxcExecutable>
+    <AibouDxcExecutable Condition="'$(AibouDxcExecutable)' == ''">$(AibouDxcToolsDirectory)$(AibouDxcArchitecture)\dxc.exe</AibouDxcExecutable>
     <TargetFramework Condition="'$(TargetFramework)' == ''">net11.0</TargetFramework>
     <LangVersion Condition="'$(LangVersion)' == ''">latest</LangVersion>
     <Nullable Condition="'$(Nullable)' == ''">enable</Nullable>
