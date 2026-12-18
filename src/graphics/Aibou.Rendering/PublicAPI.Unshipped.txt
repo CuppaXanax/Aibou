@@ -4,6 +4,7 @@ Aibou.Rendering.Materials.MaterialShaderMapping.MaterialShaderMapping() -> void
 Aibou.Rendering.Materials.MaterialShaderMapping.Features.get -> Aibou.Rendering.Shaders.ShaderFeatureFlags
 static Aibou.Rendering.Materials.MaterialShaderMapping.FromMaterial(Aibou.Content.Assets.AibouMaterial! material, Aibou.Rendering.Shaders.ShaderAsset! shader) -> Aibou.Rendering.Materials.MaterialShaderMapping
 static Aibou.Rendering.Materials.MaterialShaderMapping.FromTemplate(Aibou.Content.Assets.AibouMaterial! material, Aibou.Rendering.Materials.MaterialTemplate! template) -> Aibou.Rendering.Materials.MaterialShaderMapping
+static Aibou.Rendering.Materials.MaterialShaderMapping.GetDeclaredTextureFeatures(Aibou.Content.Materials.MaterialAssetDto! material) -> Aibou.Rendering.Shaders.ShaderFeatureFlags
 Aibou.Rendering.Materials.MaterialShaderMapping.MaterialShaderMapping(Aibou.Rendering.Shaders.ShaderFeatureFlags features, Aibou.Rendering.Shaders.ShadingModelId shadingModel, Aibou.Rendering.Shaders.RenderStateKey state) -> void
 Aibou.Rendering.Materials.MaterialShaderMapping.ShadingModel.get -> Aibou.Rendering.Shaders.ShadingModelId
 Aibou.Rendering.Materials.MaterialShaderMapping.State.get -> Aibou.Rendering.Shaders.RenderStateKey
@@ -25,6 +26,8 @@ Aibou.Rendering.RendererShaderTier.Name.get -> string!
 Aibou.Rendering.RendererShaderTier.RayTracing.get -> bool
 Aibou.Rendering.RendererShaderTier.RendererShaderTier(string! name, bool meshShaders = false, bool rayTracing = false, bool shaderModel66 = false) -> void
 Aibou.Rendering.RendererShaderTier.ShaderModel66.get -> bool
+Aibou.Rendering.RendererShaderConfiguration
+static Aibou.Rendering.RendererShaderConfiguration.GetCookRelevantOptions(Aibou.Rendering.RendererOptions! options) -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
 Aibou.Rendering.Shaders.RendererBuiltInShaderRequests
 static Aibou.Rendering.Shaders.RendererBuiltInShaderRequests.ForRenderer(Aibou.Rendering.RendererOptions! options, Aibou.Rendering.RendererShaderTier tier, Aibou.Rhi.RhiShaderTarget target, Aibou.Rendering.Shaders.IShaderSourceProvider? overrides = null, Aibou.Rendering.Shaders.IShaderSourceProvider? fallback = null, Aibou.Rhi.Shaders.Graph.IShaderGraphEmitter? graphEmitter = null) -> System.Collections.Generic.IReadOnlyList<Aibou.Rhi.ShaderCompileRequest!>!
 static Aibou.Rendering.Shaders.RendererBuiltInShaderRequests.SpriteBatch(Aibou.Rhi.RhiShaderTarget target, Aibou.Rendering.Shaders.IShaderSourceProvider? overrides = null, Aibou.Rendering.Shaders.IShaderSourceProvider? fallback = null) -> System.Collections.Generic.IReadOnlyList<Aibou.Rhi.ShaderCompileRequest!>!
@@ -673,6 +676,10 @@ Aibou.Rendering.RenderViewFlags.None = 0 -> Aibou.Rendering.RenderViewFlags
 Aibou.Rendering.RenderViewFlags.ObliqueProjection = 2 -> Aibou.Rendering.RenderViewFlags
 Aibou.Rendering.RenderViewFlags.StencilTestEqual = 4 -> Aibou.Rendering.RenderViewFlags
 Aibou.Rendering.RootSlots
+Aibou.Rendering.Shaders.BuiltInMaterialShaderCatalog
+static Aibou.Rendering.Shaders.BuiltInMaterialShaderCatalog.Create(Aibou.Rhi.Shaders.Graph.IShaderGraphEmitter! emitter) -> Aibou.Rendering.Shaders.BuiltInMaterialShaderCatalog!
+Aibou.Rendering.Shaders.BuiltInMaterialShaderCatalog.Shaders.get -> System.Collections.Generic.IReadOnlyList<Aibou.Rendering.Shaders.ShaderAsset!>!
+Aibou.Rendering.Shaders.BuiltInMaterialShaderCatalog.SourceProvider.get -> Aibou.Rendering.Shaders.IShaderSourceProvider!
 Aibou.Rendering.Shaders.BuiltInShaders
 Aibou.Rendering.Shaders.CompositeShaderSourceProvider
 Aibou.Rendering.Shaders.CompositeShaderSourceProvider.Append(Aibou.Rendering.Shaders.IShaderSourceProvider! provider) -> void

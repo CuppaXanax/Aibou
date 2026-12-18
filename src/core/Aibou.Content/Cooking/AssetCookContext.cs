@@ -15,6 +15,7 @@ public sealed class AssetCookContext
     /// <param name="targetPlatform">The logical target platform identifier (for example, <c>"windows"</c>, <c>"linux"</c>, or <c>"web"</c>).</param>
     /// <param name="forceRebuild">Whether cooker-local optimizations should be bypassed. The pipeline itself always invokes the registered cooker.</param>
     /// <param name="properties">Optional key-value cooking settings supplied by the build tool or caller and included by the cache owner in its key.</param>
+    /// <param name="aggregateInputs">Resolved dependency assets declared by the cooker as aggregate inputs.</param>
     public AssetCookContext(
         string sourcePath,
         string sourceRelativePath,
@@ -22,7 +23,8 @@ public sealed class AssetCookContext
         string outputRelativePath,
         string targetPlatform = "default",
         bool forceRebuild = false,
-        IReadOnlyDictionary<string, string>? properties = null)
+        IReadOnlyDictionary<string, string>? properties = null,
+        IReadOnlyList<AssetCookAggregateInput>? aggregateInputs = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceRelativePath);
@@ -37,6 +39,7 @@ public sealed class AssetCookContext
         TargetPlatform = targetPlatform;
         ForceRebuild = forceRebuild;
         Properties = properties;
+        AggregateInputs = aggregateInputs ?? Array.Empty<AssetCookAggregateInput>();
     }
 
     /// <summary>Gets the full file-system path to the authoring asset.</summary>
@@ -59,4 +62,7 @@ public sealed class AssetCookContext
 
     /// <summary>Gets optional caller-supplied cooking settings.</summary>
     public IReadOnlyDictionary<string, string>? Properties { get; }
+
+    /// <summary>Gets the resolved dependency assets declared by the cooker as aggregate inputs.</summary>
+    public IReadOnlyList<AssetCookAggregateInput> AggregateInputs { get; }
 }

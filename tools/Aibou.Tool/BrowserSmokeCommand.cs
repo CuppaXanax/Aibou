@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.CommandLine;
-using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -16,19 +15,17 @@ internal static class BrowserSmokeCommand
         Argument<string> directory = new("web-output-directory");
         smoke.Arguments.Add(directory);
         smoke.SetAction(async (parseResult, _) =>
-            await RunAsync(Path.GetFullPath(parseResult.GetValue(directory)!), capture: false));
+            await RunAsync(Path.GetFullPath(parseResult.GetValue(directory)!)));
         browser.Subcommands.Add(smoke);
         return browser;
     }
 
-    internal static async Task RunAsync(string root, bool capture)
+    internal static async Task RunAsync(string root)
     {
         await using CdpBrowser browser = await CdpBrowser.LaunchAsync();
         CdpSession session = browser.Session;
         ConcurrentQueue<string> errors = new();
-        // Isolated worlds share the DOM but not page globals such as exportShaders.
-        ConcurrentDictionary<string, int> mainWorldContexts = new(StringComparer.Ordinal);
-        int archiveRequested = 0;
+        int packageRequested = 0;
         session.SetEventHandler(async @event =>
         {
             if (@event.Method == "Fetch.requestPaused")
@@ -38,15 +35,7 @@ internal static class BrowserSmokeCommand
                     root,
                     @event.Parameters,
                     errors,
-                    () => Interlocked.Exchange(ref archiveRequested, 1));
-            }
-            else if (@event.Method == "Runtime.executionContextCreated" &&
-                     @event.Parameters.GetProperty("context") is JsonElement context &&
-                     context.TryGetProperty("auxData", out JsonElement auxData) &&
-                     auxData.TryGetProperty("isDefault", out JsonElement isDefault) && isDefault.GetBoolean() &&
-                     auxData.TryGetProperty("frameId", out JsonElement frameId))
-            {
-                mainWorldContexts[frameId.GetString()!] = context.GetProperty("id").GetInt32();
+                    () => Interlocked.Exchange(ref packageRequested, 1));
             }
             else if (@event.Method == "Runtime.exceptionThrown")
             {
@@ -69,13 +58,6 @@ internal static class BrowserSmokeCommand
                 new CdpFetchPattern("https://game.test/*")
             ]),
             CdpJsonContext.Default.CdpFetchEnableParameters);
-        if (capture)
-        {
-            await session.SendAsync(
-                "Page.addScriptToEvaluateOnNewDocument",
-                new CdpScriptParameters("globalThis.aibouCapture = true;"),
-                CdpJsonContext.Default.CdpScriptParameters);
-        }
         await session.SendAsync(
             "Page.navigate",
             new CdpNavigateParameters("https://host.test/"),
@@ -103,49 +85,20 @@ internal static class BrowserSmokeCommand
             throw new InvalidOperationException($"Browser starter failed: {status}");
         }
 
-        if (capture)
-        {
-            if (!mainWorldContexts.TryGetValue(gameFrame.Id, out int gameMainWorld))
-            {
-                throw new InvalidOperationException("DevTools did not report the game frame's page execution context.");
-            }
-            await CaptureShadersAsync(session, gameMainWorld, root);
-        }
-        else
-        {
-            await VerifyStartupInputAndResizeAsync(session, gameContext, hostContext, archiveRequested);
-        }
+        await VerifyStartupInputAndResizeAsync(session, gameContext, hostContext, packageRequested);
 
         if (!errors.IsEmpty)
         {
             throw new InvalidOperationException("Browser smoke failed: " + string.Join(Environment.NewLine, errors));
         }
-        Console.WriteLine(capture ? "Browser shader capture smoke passed." : "Browser strict smoke passed.");
-    }
-
-    private static async Task CaptureShadersAsync(CdpSession session, int contextId, string root)
-    {
-        JsonElement result = await EvaluateAsync(
-            session,
-            contextId,
-            "Array.from(globalThis.exportShaders()).join(',')");
-        string shaderBytes = result.GetString() ?? string.Empty;
-        if (shaderBytes.Length == 0)
-        {
-            throw new InvalidDataException("Browser shader capture returned an empty archive.");
-        }
-
-        byte[] archive = shaderBytes.Split(',', StringSplitOptions.RemoveEmptyEntries)
-            .Select(static value => byte.Parse(value, CultureInfo.InvariantCulture))
-            .ToArray();
-        await File.WriteAllBytesAsync(Path.Combine(root, "shaders.bin"), archive);
+        Console.WriteLine("Browser strict smoke passed.");
     }
 
     private static async Task VerifyStartupInputAndResizeAsync(
         CdpSession session,
         int gameContext,
         int hostContext,
-        int archiveRequested)
+        int packageRequested)
     {
         JsonElement iframeResult = await EvaluateAsync(
             session,
@@ -185,10 +138,10 @@ internal static class BrowserSmokeCommand
             gameContext,
             "JSON.stringify([document.querySelector('#game').width, document.querySelector('#game').height])");
         int[] canvasSize = GetIntegerArray(sizeResult);
-        if (canvasSize.Length != 2 || canvasSize[0] != 640 || canvasSize[1] != 450 || Volatile.Read(ref archiveRequested) == 0)
+        if (canvasSize.Length != 2 || canvasSize[0] != 640 || canvasSize[1] != 450 || Volatile.Read(ref packageRequested) == 0)
         {
             throw new InvalidOperationException(
-                $"Browser startup/input/resize/archive check failed ({string.Join("x", canvasSize)}, archive requested: {archiveRequested}).");
+                $"Browser startup/input/resize/package check failed ({string.Join("x", canvasSize)}, package requested: {packageRequested}).");
         }
     }
 
@@ -197,7 +150,7 @@ internal static class BrowserSmokeCommand
         string root,
         JsonElement parameters,
         ConcurrentQueue<string> errors,
-        Action archiveRequested)
+        Action packageRequested)
     {
         CdpFetchPausedEvent request = JsonSerializer.Deserialize(
             parameters.GetRawText(),
@@ -228,9 +181,12 @@ internal static class BrowserSmokeCommand
             }
             else
             {
-                if (string.Equals(fullPath, Path.Combine(root, "shaders.bin"), StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(
+                        fullPath,
+                        Path.Combine(root, "Content", "content.pak"),
+                        StringComparison.OrdinalIgnoreCase))
                 {
-                    archiveRequested();
+                    packageRequested();
                 }
                 contentType = ToolPaths.GetMimeType(fullPath);
                 body = await File.ReadAllBytesAsync(fullPath);

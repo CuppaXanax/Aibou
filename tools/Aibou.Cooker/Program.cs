@@ -1,7 +1,7 @@
 using Aibou.Cooker;
 
-const string usage = "Usage: Aibou.Cooker cook --source <dir> --output <dir> --target <windows|linux|web> [--configuration <Debug|Release>]";
-if (!TryParse(args, out string? source, out string? output, out string? target, out string? configuration))
+const string usage = "Usage: Aibou.Cooker cook --source <dir> --output <dir> --target <windows|linux|web> [--configuration <Debug|Release>] [--dxc <path>]";
+if (!TryParse(args, out string? source, out string? output, out string? target, out string? configuration, out string? dxcPath))
 {
     Console.Error.WriteLine(usage);
     return 2;
@@ -9,7 +9,12 @@ if (!TryParse(args, out string? source, out string? output, out string? target, 
 
 try
 {
-    (int cooked, int reused) = await ContentCooker.BuildAsync(source!, output!, target!, configuration!);
+    (int cooked, int reused) = await ContentCooker.BuildAsync(
+        source!,
+        output!,
+        target!,
+        configuration!,
+        dxcPath: dxcPath);
     Console.WriteLine($"{cooked} cooked, {reused} reused for {target}. Runtime package: {Path.GetFullPath(Path.Combine(output!, "package"))}");
     return 0;
 }
@@ -48,12 +53,14 @@ static bool TryParse(
     out string? source,
     out string? output,
     out string? target,
-    out string? configuration)
+    out string? configuration,
+    out string? dxcPath)
 {
     source = null;
     output = null;
     target = null;
     configuration = "Release";
+    dxcPath = null;
     if (args.Length < 7 || args[0] != "cook")
     {
         return false;
@@ -83,6 +90,9 @@ static bool TryParse(
             case "--configuration" when value is "Debug" or "Release":
                 configuration = value;
                 break;
+            case "--dxc":
+                dxcPath = value;
+                break;
             default:
                 return false;
         }
@@ -91,5 +101,5 @@ static bool TryParse(
     return seen.Contains("--source") &&
         seen.Contains("--output") &&
         seen.Contains("--target") &&
-        seen.IsSubsetOf(["--source", "--output", "--target", "--configuration"]);
+        seen.IsSubsetOf(["--source", "--output", "--target", "--configuration", "--dxc"]);
 }

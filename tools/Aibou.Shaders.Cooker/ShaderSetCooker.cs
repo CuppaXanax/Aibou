@@ -16,7 +16,8 @@ public static class ShaderSetCooker
         string format,
         RhiShaderTarget target,
         IShaderSourceProvider sources,
-        IShaderCompiler compiler)
+        IShaderCompiler compiler,
+        ShaderVariantArchiveMetadata? metadata = null)
     {
         ArgumentNullException.ThrowIfNull(shaderSet);
         ArgumentException.ThrowIfNullOrWhiteSpace(format);
@@ -30,7 +31,7 @@ public static class ShaderSetCooker
             throw new ArgumentException($"Shader target '{target.Language}' does not match archive format '{format}'.", nameof(target));
         }
 
-        ShaderVariantArchive archive = ShaderVariantArchive.Capture(format, compiler);
+        ShaderVariantArchive archive = ShaderVariantArchive.Capture(format, compiler, metadata);
         ShaderPreprocessor preprocessor = new(sources);
         ShaderVariantCache cache = new(
             archive,

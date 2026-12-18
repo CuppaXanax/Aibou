@@ -25,7 +25,8 @@ Aibou.Content.AssetTypeRegistry.TryResolve(string? pathOrUri, out Aibou.Content.
 static Aibou.Content.AssetTypeRegistry.CreateDefault() -> Aibou.Content.AssetTypeRegistry!
 static Aibou.Content.AssetTypeRegistry.Default.get -> Aibou.Content.AssetTypeRegistry!
 Aibou.Content.Cooking.AssetCookContext
-Aibou.Content.Cooking.AssetCookContext.AssetCookContext(string! sourcePath, string! sourceRelativePath, string! outputPath, string! outputRelativePath, string! targetPlatform = "default", bool forceRebuild = false, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? properties = null) -> void
+Aibou.Content.Cooking.AssetCookContext.AggregateInputs.get -> System.Collections.Generic.IReadOnlyList<Aibou.Content.Cooking.AssetCookAggregateInput!>!
+Aibou.Content.Cooking.AssetCookContext.AssetCookContext(string! sourcePath, string! sourceRelativePath, string! outputPath, string! outputRelativePath, string! targetPlatform = "default", bool forceRebuild = false, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? properties = null, System.Collections.Generic.IReadOnlyList<Aibou.Content.Cooking.AssetCookAggregateInput!>? aggregateInputs = null) -> void
 Aibou.Content.Cooking.AssetCookContext.ForceRebuild.get -> bool
 Aibou.Content.Cooking.AssetCookContext.OutputPath.get -> string!
 Aibou.Content.Cooking.AssetCookContext.OutputRelativePath.get -> string!
@@ -33,6 +34,20 @@ Aibou.Content.Cooking.AssetCookContext.Properties.get -> System.Collections.Gene
 Aibou.Content.Cooking.AssetCookContext.SourcePath.get -> string!
 Aibou.Content.Cooking.AssetCookContext.SourceRelativePath.get -> string!
 Aibou.Content.Cooking.AssetCookContext.TargetPlatform.get -> string!
+Aibou.Content.Cooking.AssetCookAggregateInput
+Aibou.Content.Cooking.AssetCookAggregateInput.AssetCookAggregateInput(string! referencePath, string! sourceRelativePath, string! assetType, System.ReadOnlyMemory<byte> sourceBytes, System.ReadOnlyMemory<byte> cookedBytes) -> void
+Aibou.Content.Cooking.AssetCookAggregateInput.AssetType.get -> string!
+Aibou.Content.Cooking.AssetCookAggregateInput.CookedBytes.get -> System.ReadOnlyMemory<byte>
+Aibou.Content.Cooking.AssetCookAggregateInput.ReferencePath.get -> string!
+Aibou.Content.Cooking.AssetCookAggregateInput.SourceBytes.get -> System.ReadOnlyMemory<byte>
+Aibou.Content.Cooking.AssetCookAggregateInput.SourceRelativePath.get -> string!
+Aibou.Content.Cooking.IAssetCookerAggregateInputs
+Aibou.Content.Cooking.IAssetCookerAggregateInputs.AggregateAssetTypes.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Aibou.Content.Cooking.IAssetCookerSyntheticSource
+Aibou.Content.Cooking.IAssetCookerSyntheticSource.SyntheticSourceBytes.get -> System.ReadOnlyMemory<byte>
+Aibou.Content.Cooking.IAssetCookerSyntheticSource.SyntheticSourcePath.get -> string!
+Aibou.Content.Cooking.IAssetCookerToolIdentity
+Aibou.Content.Cooking.IAssetCookerToolIdentity.GetToolIdentity() -> string!
 Aibou.Content.Cooking.AssetCookResult
 Aibou.Content.Cooking.AssetCookResult.AssetCookResult() -> void
 Aibou.Content.Cooking.AssetCookResult.AssetCookResult(string! SourceRelativePath, string! OutputRelativePath, long SourceBytes, long CookedBytes, bool UpToDate, string! CookerName, int AlignmentBytes = 16) -> void
@@ -53,7 +68,7 @@ Aibou.Content.Cooking.AssetCookResult.UpToDate.init -> void
 Aibou.Content.Cooking.AssetCookingPipeline
 Aibou.Content.Cooking.AssetCookingPipeline.AssetCookingPipeline() -> void
 Aibou.Content.Cooking.AssetCookingPipeline.CookDirectoryAsync(string! sourceRoot, string! outputRoot, string! targetPlatform = "default", bool forceRebuild = false, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? properties = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Aibou.Content.Cooking.AssetCookResult>!>
-Aibou.Content.Cooking.AssetCookingPipeline.CookFileAsync(string! sourceRoot, string! sourceFilePath, string! outputRoot, string! targetPlatform = "default", bool forceRebuild = false, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? properties = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Aibou.Content.Cooking.AssetCookResult>
+Aibou.Content.Cooking.AssetCookingPipeline.CookFileAsync(string! sourceRoot, string! sourceFilePath, string! outputRoot, string! targetPlatform = "default", bool forceRebuild = false, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? properties = null, System.Collections.Generic.IReadOnlyList<Aibou.Content.Cooking.AssetCookAggregateInput!>? aggregateInputs = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Aibou.Content.Cooking.AssetCookResult>
 Aibou.Content.Cooking.AssetCookingPipeline.Cookers.get -> System.Collections.Generic.IReadOnlyList<Aibou.Content.Cooking.IAssetCooker!>!
 Aibou.Content.Cooking.AssetCookingPipeline.FindCooker(string! sourcePath) -> Aibou.Content.Cooking.IAssetCooker?
 Aibou.Content.Cooking.AssetCookingPipeline.Register(Aibou.Content.Cooking.IAssetCooker! cooker) -> Aibou.Content.Cooking.AssetCookingPipeline!

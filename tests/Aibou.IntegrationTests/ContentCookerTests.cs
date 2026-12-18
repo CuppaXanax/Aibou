@@ -9,6 +9,7 @@ using Aibou.Content.Pak;
 using Aibou.Cooker;
 using Aibou.Levels;
 using Aibou.Levels.Prefabs;
+using Aibou.Rhi;
 using Xunit;
 
 namespace Aibou.IntegrationTests;
@@ -45,14 +46,17 @@ public sealed class ContentCookerTests : IDisposable
         File.WriteAllBytes(Path.Combine(Source, "tone.wav"), Wav16PcmDecoder.CreateSilentWav());
         File.WriteAllBytes(Path.Combine(Source, "ball.glb"), SampleAssetGenerator.GeneratePbrGltf2Glb());
 
-        Assert.Equal((4, 0), await ContentCooker.BuildAsync(Source, Output, "windows"));
+        Assert.Equal((5, 0), await ContentCooker.BuildAsync(Source, Output, "web"));
         string firstPak = File.ReadAllText(Path.Combine(Output, "cook-manifest.json"));
         DateTime pakTimestamp = File.GetLastWriteTimeUtc(Pak);
-        Assert.Equal((0, 4), await ContentCooker.BuildAsync(Source, Output, "windows"));
+        Assert.Equal((0, 5), await ContentCooker.BuildAsync(Source, Output, "web"));
         Assert.Equal(pakTimestamp, File.GetLastWriteTimeUtc(Pak));
 
         using JsonDocument cookManifest = JsonDocument.Parse(firstPak);
         JsonElement assets = cookManifest.RootElement.GetProperty("assets");
+        Assert.Contains(assets.EnumerateArray(), asset =>
+            asset.GetProperty("sourcePath").GetString() == "Aibou.Default.aiboushaders" &&
+            asset.GetProperty("path").GetString() == "Shaders/shaders.bin");
         foreach (JsonElement asset in assets.EnumerateArray())
         {
             string hash = asset.GetProperty("objectSha256").GetString()!;
@@ -63,9 +67,9 @@ public sealed class ContentCookerTests : IDisposable
         string sourceHash = File.ReadAllText(level);
         File.WriteAllText(level, LevelLoader.SerializeJson(new LevelDocument { Name = "Two" }));
         Assert.NotEqual(sourceHash, File.ReadAllText(level));
-        Assert.Equal((1, 3), await ContentCooker.BuildAsync(Source, Output, "windows"));
+        Assert.Equal((1, 4), await ContentCooker.BuildAsync(Source, Output, "web"));
         string clean = Path.Combine(_root, "clean");
-        await ContentCooker.BuildAsync(Source, clean, "windows");
+        await ContentCooker.BuildAsync(Source, clean, "web");
         foreach (string file in new[] { "content.pak", "manifest.json" })
         {
             Assert.Equal(File.ReadAllBytes(Path.Combine(clean, "package", file)), File.ReadAllBytes(Path.Combine(Package, file)));
@@ -75,17 +79,20 @@ public sealed class ContentCookerTests : IDisposable
         Assert.Equal("Two", LevelLoader.Deserialize(archive.ReadBytes("Levels/start.aiboulvl")).Name);
         Assert.Equal("Hero", PrefabSerializer.Deserialize(archive.ReadBytes("hero.aibouprefab")).Name);
         Assert.Equal(Wav16PcmDecoder.CreateSilentWav(), archive.ReadBytes("tone.wav"));
+        ShaderVariantArchive shaders = ShaderVariantArchive.Open("wgsl", archive.ReadBytes("Shaders/shaders.bin"));
+        Assert.NotEmpty(shaders.VariantIdentities);
         Assert.Equal(new[] { "content.pak", "manifest.json" }, Directory.GetFiles(Package).Select(Path.GetFileName).Order().ToArray());
     }
 
     [Fact]
     public async Task TargetAndConfigurationArePartOfIncrementalCookKey()
     {
-        File.WriteAllBytes(Path.Combine(Source, "tone.wav"), Wav16PcmDecoder.CreateSilentWav());
-        Assert.Equal((1, 0), await ContentCooker.BuildAsync(Source, Output, "windows", "Release"));
-        Assert.Equal((1, 0), await ContentCooker.BuildAsync(Source, Output, "web", "Release"));
-        Assert.Equal((0, 1), await ContentCooker.BuildAsync(Source, Output, "web", "Release"));
-        Assert.Equal((1, 0), await ContentCooker.BuildAsync(Source, Output, "web", "Debug"));
+        File.WriteAllBytes(Path.Combine(Source, "data.blob"), [9, 8, 7]);
+        AssetCookingPipeline pipeline = new AssetCookingPipeline().Register(new BlobCooker(1));
+        Assert.Equal((1, 0), await ContentCooker.BuildAsync(Source, Output, "windows", pipeline, "Release"));
+        Assert.Equal((1, 0), await ContentCooker.BuildAsync(Source, Output, "web", pipeline, "Release"));
+        Assert.Equal((0, 1), await ContentCooker.BuildAsync(Source, Output, "web", pipeline, "Release"));
+        Assert.Equal((1, 0), await ContentCooker.BuildAsync(Source, Output, "web", pipeline, "Debug"));
         using JsonDocument manifest = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(Output, "cook-manifest.json")));
         Assert.Equal("web", manifest.RootElement.GetProperty("target").GetString());
         Assert.Equal("Debug", manifest.RootElement.GetProperty("configuration").GetString());
@@ -112,7 +119,7 @@ public sealed class ContentCookerTests : IDisposable
                 Name = "Broken",
                 Entities = [new LevelEntityDesc { Id = "missing", Model = "models/missing.glb" }]
             }));
-        IOException missing = await Assert.ThrowsAnyAsync<IOException>(() => ContentCooker.BuildAsync(Source, Output, "windows"));
+        IOException missing = await Assert.ThrowsAnyAsync<IOException>(() => ContentCooker.BuildAsync(Source, Output, "web"));
         Assert.Contains("level.aiboulvl.json", missing.Message);
         Assert.Contains("models/missing.glb", missing.Message);
 
@@ -121,7 +128,7 @@ public sealed class ContentCookerTests : IDisposable
         File.WriteAllText(
             Path.Combine(Source, "material.aiboumat"),
             """{"version":1,"template":"Aibou/Standard","textures":{"baseColor":"other.glb"}}""");
-        IOException wrongType = await Assert.ThrowsAnyAsync<IOException>(() => ContentCooker.BuildAsync(Source, Output, "windows"));
+        IOException wrongType = await Assert.ThrowsAnyAsync<IOException>(() => ContentCooker.BuildAsync(Source, Output, "web"));
         Assert.Contains("material.aiboumat", wrongType.Message);
         Assert.Contains("expects texture", wrongType.Message);
         Assert.Contains("other.glb", wrongType.Message);
@@ -147,7 +154,7 @@ public sealed class ContentCookerTests : IDisposable
             Path.Combine(Source, "material.aiboumat"),
             """{"version":1,"template":"Aibou/Standard","textures":{"baseColor":"other.glb","normal":"notes.txt"}}""");
 
-        IOException error = await Assert.ThrowsAnyAsync<IOException>(() => ContentCooker.BuildAsync(Source, Output, "windows"));
+        IOException error = await Assert.ThrowsAnyAsync<IOException>(() => ContentCooker.BuildAsync(Source, Output, "web"));
         Assert.Contains("AIBOU1001", error.Message);
         Assert.Contains("AIBOU1002", error.Message);
         Assert.Contains("AIBOU1005", error.Message);
@@ -168,7 +175,7 @@ public sealed class ContentCookerTests : IDisposable
             Path.Combine(Source, "second.aibouprefab.json"),
             PrefabSerializer.SerializeJson(new PrefabDocument { Name = "Second", BasePrefabUri = "first.aibouprefab" }));
 
-        IOException error = await Assert.ThrowsAnyAsync<IOException>(() => ContentCooker.BuildAsync(Source, Output, "windows"));
+        IOException error = await Assert.ThrowsAnyAsync<IOException>(() => ContentCooker.BuildAsync(Source, Output, "web"));
         Assert.Contains("AIBOU1003", error.Message);
         Assert.Contains("first.aibouprefab.json", error.Message);
         Assert.Contains("second.aibouprefab.json", error.Message);
@@ -181,12 +188,12 @@ public sealed class ContentCookerTests : IDisposable
         string removed = Path.Combine(Source, "removed.wav");
         File.WriteAllBytes(first, Wav16PcmDecoder.CreateSilentWav());
         File.WriteAllBytes(removed, Wav16PcmDecoder.CreateSilentWav(sampleFrames: 512));
-        await ContentCooker.BuildAsync(Source, Output, "windows");
-        Assert.Equal(2, Directory.GetFiles(Path.Combine(Output, "objects"), "*.object").Length);
+        await ContentCooker.BuildAsync(Source, Output, "web");
+        Assert.Equal(3, Directory.GetFiles(Path.Combine(Output, "objects"), "*.object").Length);
 
         File.Delete(removed);
-        await ContentCooker.BuildAsync(Source, Output, "windows");
-        Assert.Single(Directory.GetFiles(Path.Combine(Output, "objects"), "*.object"));
+        await ContentCooker.BuildAsync(Source, Output, "web");
+        Assert.Equal(2, Directory.GetFiles(Path.Combine(Output, "objects"), "*.object").Length);
     }
 
     [Fact]
@@ -211,10 +218,10 @@ public sealed class ContentCookerTests : IDisposable
     public async Task InvalidInputNamesTheAssetAndPreservesPreviousPackage(string file)
     {
         File.WriteAllBytes(Path.Combine(Source, "tone.wav"), Wav16PcmDecoder.CreateSilentWav());
-        await ContentCooker.BuildAsync(Source, Output, "windows");
+        await ContentCooker.BuildAsync(Source, Output, "web");
         byte[] original = File.ReadAllBytes(Pak);
         File.WriteAllText(Path.Combine(Source, file), "invalid");
-        IOException error = await Assert.ThrowsAnyAsync<IOException>(() => ContentCooker.BuildAsync(Source, Output, "windows"));
+        IOException error = await Assert.ThrowsAnyAsync<IOException>(() => ContentCooker.BuildAsync(Source, Output, "web"));
         Assert.Contains(file, error.Message);
         Assert.Equal(original, File.ReadAllBytes(Pak));
     }
@@ -222,10 +229,10 @@ public sealed class ContentCookerTests : IDisposable
     [Fact]
     public async Task RejectsOverlappingOutputAndUnownedPak()
     {
-        await Assert.ThrowsAsync<ArgumentException>(() => ContentCooker.BuildAsync(Source, Path.Combine(Source, "build"), "windows"));
+        await Assert.ThrowsAsync<ArgumentException>(() => ContentCooker.BuildAsync(Source, Path.Combine(Source, "build"), "web"));
         Directory.CreateDirectory(Package);
         File.WriteAllText(Pak, "user data");
-        await Assert.ThrowsAnyAsync<IOException>(() => ContentCooker.BuildAsync(Source, Output, "windows"));
+        await Assert.ThrowsAnyAsync<IOException>(() => ContentCooker.BuildAsync(Source, Output, "web"));
         Assert.Equal("user data", File.ReadAllText(Pak));
     }
 
@@ -242,18 +249,21 @@ public sealed class ContentCookerTests : IDisposable
         ActivitySource.AddActivityListener(listener);
 
         File.WriteAllBytes(Path.Combine(Source, "tone.wav"), Wav16PcmDecoder.CreateSilentWav());
-        Assert.Equal((1, 0), await ContentCooker.BuildAsync(Source, Output, "windows"));
-        Assert.Equal((0, 1), await ContentCooker.BuildAsync(Source, Output, "windows"));
+        Assert.Equal((2, 0), await ContentCooker.BuildAsync(Source, Output, "web"));
+        Assert.Equal((0, 2), await ContentCooker.BuildAsync(Source, Output, "web"));
 
         Activity[] roots = activities.Where(activity => activity.OperationName == "Aibou.ContentCook").ToArray();
         Activity[] assets = activities.Where(activity => activity.OperationName == "Aibou.ContentCook.Asset").ToArray();
         Assert.Equal(2, roots.Length);
-        Assert.Equal(2, assets.Length);
-        Assert.Equal("tone.wav", assets[0].GetTagItem("aibou.cooker.source"));
-        Assert.Equal(false, assets[0].GetTagItem("aibou.cooker.cache_hit"));
-        Assert.Equal(true, assets[1].GetTagItem("aibou.cooker.cache_hit"));
-        Assert.Equal(1, roots[0].GetTagItem("aibou.cooker.assets_cooked"));
-        Assert.Equal(1, roots[1].GetTagItem("aibou.cooker.assets_reused"));
+        Assert.Equal(4, assets.Length);
+        Activity toneFirst = Assert.Single(assets, activity =>
+            activity.GetTagItem("aibou.cooker.source")?.ToString() == "tone.wav" &&
+            Equals(activity.GetTagItem("aibou.cooker.cache_hit"), false));
+        Activity toneSecond = Assert.Single(assets, activity =>
+            activity.GetTagItem("aibou.cooker.source")?.ToString() == "tone.wav" &&
+            Equals(activity.GetTagItem("aibou.cooker.cache_hit"), true));
+        Assert.Equal(2, roots[0].GetTagItem("aibou.cooker.assets_cooked"));
+        Assert.Equal(2, roots[1].GetTagItem("aibou.cooker.assets_reused"));
     }
 
     [Fact]
@@ -298,7 +308,7 @@ public sealed class ContentCookerTests : IDisposable
                 Overrides = [new PrefabPropertyOverride { EntityId = "hero", Model = "models/hero.glb" }]
             }));
 
-        await ContentCooker.BuildAsync(Source, Output, "windows");
+        await ContentCooker.BuildAsync(Source, Output, "web");
         using JsonDocument manifest = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(Output, "cook-manifest.json")));
         JsonElement assets = manifest.RootElement.GetProperty("assets");
         JsonElement level = Assert.Single(assets.EnumerateArray(), asset => asset.GetProperty("sourcePath").GetString() == "level.aiboulvl.json");
@@ -317,14 +327,16 @@ public sealed class ContentCookerTests : IDisposable
     public async Task MaterialTextureReferenceIsCookedAndRecordedAsDependency()
     {
         Directory.CreateDirectory(Path.Combine(Source, "textures"));
+        Directory.CreateDirectory(Path.Combine(Source, "Shaders"));
         File.WriteAllBytes(
             Path.Combine(Source, "textures", "white.png"),
             Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/U3sAAAAASUVORK5CYII="));
+        File.WriteAllText(Path.Combine(Source, "Shaders", "compile.aiboushaders"), "{}");
         File.WriteAllText(
             Path.Combine(Source, "paint.aiboumat"),
             """{"version":1,"template":"Aibou/Standard","textures":{"baseColor":"textures/white.png"}}""");
 
-        Assert.Equal((2, 0), await ContentCooker.BuildAsync(Source, Output, "windows"));
+        Assert.Equal((3, 0), await ContentCooker.BuildAsync(Source, Output, "web"));
         using JsonDocument manifest = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(Output, "cook-manifest.json")));
         JsonElement material = Assert.Single(
             manifest.RootElement.GetProperty("assets").EnumerateArray(),
@@ -333,6 +345,64 @@ public sealed class ContentCookerTests : IDisposable
         Assert.Equal("textures/white.png", dependency.GetProperty("path").GetString());
         Assert.Equal("textures/white.png", dependency.GetProperty("resolvedPath").GetString());
         Assert.False(string.IsNullOrWhiteSpace(dependency.GetProperty("objectSha256").GetString()));
+        JsonElement shaderArchive = Assert.Single(
+            manifest.RootElement.GetProperty("assets").EnumerateArray(),
+            asset => asset.GetProperty("sourcePath").GetString() == "Shaders/compile.aiboushaders");
+        JsonElement materialDependency = Assert.Single(shaderArchive.GetProperty("dependencies").EnumerateArray());
+        Assert.Equal("../paint.aiboumat", materialDependency.GetProperty("path").GetString());
+        Assert.Equal("paint.aiboumat", materialDependency.GetProperty("resolvedPath").GetString());
+    }
+
+    [Fact]
+    public async Task ShaderArchive_IsByteIdenticalAcrossDifferentContentRoots()
+    {
+        string firstSource = Path.Combine(_root, "first", "Content");
+        string secondSource = Path.Combine(_root, "second", "Content");
+        string firstOutput = Path.Combine(_root, "first", "build");
+        string secondOutput = Path.Combine(_root, "second", "build");
+        foreach (string source in new[] { firstSource, secondSource })
+        {
+            Directory.CreateDirectory(Path.Combine(source, "Materials"));
+            File.WriteAllText(
+                Path.Combine(source, "Materials", "Player.aiboumat"),
+                """{"version":1,"template":"Aibou/Standard"}""");
+            File.WriteAllText(
+                Path.Combine(source, "Shaders.aiboushaders"),
+                """
+                {
+                  "renderer": { "useDefault3DPasses": false },
+                  "tiers": [{ "name": "webgpu" }],
+                  "extraPipelineVariants": [
+                    { "material": "Materials/Player.aiboumat", "pass": "ForwardMain", "targetLayoutId": 0 }
+                  ]
+                }
+                """);
+        }
+
+        await ContentCooker.BuildAsync(firstSource, firstOutput, "web");
+        await ContentCooker.BuildAsync(secondSource, secondOutput, "web");
+        using AibouPakArchive firstArchive = AibouPakArchive.OpenFile(
+            Path.Combine(firstOutput, "package", "content.pak"));
+        using AibouPakArchive secondArchive = AibouPakArchive.OpenFile(
+            Path.Combine(secondOutput, "package", "content.pak"));
+
+        Assert.Equal(
+            firstArchive.ReadBytes("Shaders/shaders.bin"),
+            secondArchive.ReadBytes("Shaders/shaders.bin"));
+    }
+
+    [Fact]
+    public async Task ShaderConfiguration_ReportsUnknownRendererOptionsWithSourceLocation()
+    {
+        File.WriteAllText(
+            Path.Combine(Source, "Shaders.aiboushaders"),
+            """{"renderer":{"useDefault3DPasses":false,"unknownOption":true}}""");
+
+        IOException error = await Assert.ThrowsAnyAsync<IOException>(
+            () => ContentCooker.BuildAsync(Source, Output, "web"));
+
+        Assert.Contains(@"Shaders.aiboushaders(1,", error.Message);
+        Assert.Contains("unknownOption", error.Message);
     }
 
     private sealed class BlobCooker(int version) : IAssetCooker

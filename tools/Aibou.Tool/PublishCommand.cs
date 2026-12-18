@@ -66,13 +66,11 @@ internal static class PublishCommand
         if (rid == "browser-wasm")
         {
             EnsureWebPayload(payload);
-            await ShaderPackaging.CaptureAsync(project, rid, payload);
-            await BrowserSmokeCommand.RunAsync(payload, capture: false);
+            await BrowserSmokeCommand.RunAsync(payload);
         }
         else
         {
             string executable = ResolvePublishedHost(payload, projectName);
-            await ShaderPackaging.CaptureAsync(project, rid, payload, executable);
             await RunStrictHostSmokeAsync(executable, payload);
             StoreSymbols(payload, Path.Combine(releaseRoot, "symbols"));
         }

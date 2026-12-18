@@ -43,4 +43,4 @@ Aibou.Shaders.Cooker.ShaderVariantCoverage
 static Aibou.Shaders.Cooker.ShaderVariantCoverage.FindMissingVariants(System.Collections.Generic.IEnumerable<string!>! capturedIdentities, System.Collections.Generic.IEnumerable<string!>! cookedIdentities) -> System.Collections.Generic.IReadOnlyList<string!>!
 static Aibou.Shaders.Cooker.ShaderVariantCoverage.VerifyCoverage(Aibou.Rhi.ShaderVariantArchive! capture, Aibou.Rhi.ShaderVariantArchive! cooked) -> void
 Aibou.Shaders.Cooker.ShaderSetCooker
-Aibou.Shaders.Cooker.ShaderSetCooker.Cook(Aibou.Shaders.Cooker.ShaderSet shaderSet, string format, Aibou.Rhi.RhiShaderTarget target, Aibou.Rendering.Shaders.IShaderSourceProvider sources, Aibou.Rhi.IShaderCompiler compiler) -> byte[]
+Aibou.Shaders.Cooker.ShaderSetCooker.Cook(Aibou.Shaders.Cooker.ShaderSet shaderSet, string format, Aibou.Rhi.RhiShaderTarget target, Aibou.Rendering.Shaders.IShaderSourceProvider sources, Aibou.Rhi.IShaderCompiler compiler, Aibou.Rhi.ShaderVariantArchiveMetadata? metadata = null) -> byte[]

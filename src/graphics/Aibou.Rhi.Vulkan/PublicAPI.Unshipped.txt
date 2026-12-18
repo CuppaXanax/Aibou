@@ -2,6 +2,13 @@
 Aibou.Rhi.Vulkan.SpirvDxcShaderCompiler
 Aibou.Rhi.Vulkan.SpirvDxcShaderCompiler.Compile(Aibou.Rhi.ShaderCompileRequest! request) -> Aibou.Rhi.ShaderCompileResult!
 Aibou.Rhi.Vulkan.SpirvDxcShaderCompiler.SpirvDxcShaderCompiler(string? dxcPath = null, string? cacheDirectory = null, string! shaderModel = "6_6") -> void
+Aibou.Rhi.Vulkan.VulkanHlslGraphEmitter
+Aibou.Rhi.Vulkan.VulkanHlslGraphEmitter.VulkanHlslGraphEmitter() -> void
+override Aibou.Rhi.Vulkan.VulkanHlslGraphEmitter.Begin(System.Text.StringBuilder! sb, Aibou.Rhi.Shaders.Graph.ShaderGraph! graph, bool retro) -> void
+override Aibou.Rhi.Vulkan.VulkanHlslGraphEmitter.BeginLighting(System.Text.StringBuilder! sb) -> void
+override Aibou.Rhi.Vulkan.VulkanHlslGraphEmitter.EndLighting(System.Text.StringBuilder! sb) -> void
+override Aibou.Rhi.Vulkan.VulkanHlslGraphEmitter.Language.get -> Aibou.Rhi.Shaders.Graph.ShaderTargetLanguage
+override Aibou.Rhi.Vulkan.VulkanHlslGraphEmitter.Lighting(System.Text.StringBuilder! sb, in Aibou.Rhi.Shaders.Graph.ShaderNode node, string?[]! names) -> void
 Aibou.Rhi.Vulkan.VulkanBindingAbi
 static Aibou.Rhi.Vulkan.VulkanBindingAbi.AlignDynamicOffset(ulong cursor, ulong minimumOffsetAlignment) -> ulong
 const Aibou.Rhi.Vulkan.VulkanBindingAbi.BindlessSampledImageSet = 1 -> uint

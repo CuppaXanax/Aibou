@@ -56,6 +56,7 @@ public sealed class AssetCookingPipeline
         string targetPlatform = "default",
         bool forceRebuild = false,
         IReadOnlyDictionary<string, string>? properties = null,
+        IReadOnlyList<AssetCookAggregateInput>? aggregateInputs = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceRoot);
@@ -87,7 +88,8 @@ public sealed class AssetCookingPipeline
             outputRelative,
             targetPlatform,
             forceRebuild,
-            properties);
+            properties,
+            aggregateInputs);
 
         return await cooker.CookAsync(context, cancellationToken).ConfigureAwait(false);
     }
@@ -194,7 +196,7 @@ public sealed class AssetCookingPipeline
                 targetPlatform,
                 forceRebuild,
                 properties,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken: cancellationToken).ConfigureAwait(false);
             results.Add(result);
         }
 

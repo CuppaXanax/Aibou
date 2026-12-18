@@ -150,6 +150,18 @@ public sealed class RendererSubsystem : IEngineSubsystem
         IShaderGraphEmitter? graphEmitter = null)
     {
         options.Validate();
+        if (compiler is ShaderVariantArchive archive)
+        {
+            RhiDeviceCapabilities capabilities = device.Capabilities;
+            archive.VerifyRuntimeConfiguration(
+                RendererShaderConfiguration.GetCookRelevantOptions(options),
+                new ShaderVariantCapabilityTier(
+                    "runtime",
+                    capabilities.MeshShaderTier > 0,
+                    capabilities.SupportsRayTracing && device is IRhiRayTracingCapability,
+                    capabilities.ShaderModelMajor > 6 ||
+                        capabilities.ShaderModelMajor == 6 && capabilities.ShaderModelMinor >= 6));
+        }
         if (options.MeshFirstUse == MeshFirstUsePolicy.QueuedOnly && content is null)
         {
             throw new ArgumentException("Queued-only mesh first use requires a content manager to provide queued uploads.", nameof(content));

@@ -9,17 +9,9 @@ const browser = await chromium.launch({
 });
 async function verify() {
     const page = await browser.newPage();
-    const captureIndex = process.argv.indexOf('--capture-shaders');
-    const capture = process.argv.includes('--capture') || captureIndex >= 0;
-    const capturePath = captureIndex >= 0 &&
-        captureIndex + 1 < process.argv.length &&
-        !process.argv[captureIndex + 1].startsWith('--')
-        ? resolve(root, process.argv[captureIndex + 1])
-        : resolve(root, 'shaders.bin');
     const reportDir = process.env.AIBOU_STARTER_REPORT;
     if (reportDir) await page.addInitScript(() => performance.setResourceTimingBufferSize(4096));
-    let archiveRequested = false;
-    if (capture) await page.addInitScript(() => { globalThis.aibouCapture = true; });
+    let packageRequested = false;
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     page.on('console', message => {
@@ -35,7 +27,7 @@ async function verify() {
         if (url.origin !== 'https://game.test' || !url.pathname.startsWith('/upload/'))
             return route.abort();
         const path = resolve(root, decodeURIComponent(url.pathname.slice('/upload/'.length)));
-        if (path === resolve(root, 'shaders.bin')) archiveRequested = true;
+        if (path === resolve(root, 'Content', 'content.pak')) packageRequested = true;
         if (!path.startsWith(root + sep) || !(await stat(path).catch(() => null))?.isFile())
             return route.fulfill({ status: 404 });
         const contentType = { '.wasm': 'application/wasm', '.js': 'text/javascript' }[extname(path)];
@@ -103,11 +95,7 @@ async function verify() {
             !pixels.slice(1).some(rgb => rgb.every(v => v >= 250)))
             throw new Error(`Unexpected starter pixels: ${JSON.stringify(pixels)}`);
     }
-    if (capture) {
-        const archive = await canvas.evaluate(() => globalThis.exportShaders());
-        await mkdir(dirname(capturePath), { recursive: true });
-        await writeFile(capturePath, Uint8Array.from(archive));
-    } else if (!archiveRequested) throw new Error('Packaged game did not request shaders.bin.');
+    if (!packageRequested) throw new Error('Packaged game did not request Content/content.pak.');
     console.log('Browser smoke passed: embedded startup, input and resize.');
 }
 try {

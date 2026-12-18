@@ -41,9 +41,12 @@
   <Target Name="AibouWriteCookInputManifest"
           BeforeTargets="AibouCookContent"
           Condition="Exists('$(AibouContentRoot)')">
+    <ItemGroup>
+      <_AibouDxcCompilerInput Include="$(AibouDxcExecutable)" Condition="Exists('$(AibouDxcExecutable)')" />
+    </ItemGroup>
     <MakeDir Directories="$(AibouCookOutput)" />
     <WriteLinesToFile File="$(AibouCookOutput)\.inputs"
-                      Lines="@(AibouSourceContent->'%(FullPath):%(ModifiedTime)');@(AibouCookerAssembly->'%(FullPath):%(ModifiedTime)');target=$(AibouCookTarget);configuration=$(AibouCookConfiguration)"
+                      Lines="@(AibouSourceContent->'%(FullPath):%(ModifiedTime)');@(AibouCookerAssembly->'%(FullPath):%(ModifiedTime)');@(_AibouDxcCompilerInput->'%(FullPath):%(ModifiedTime)');target=$(AibouCookTarget);configuration=$(AibouCookConfiguration);dxc=$(AibouDxcExecutable)"
                       Overwrite="true"
                       WriteOnlyWhenDifferent="true" />
   </Target>
@@ -55,7 +58,7 @@
           Condition="Exists('$(AibouContentRoot)')">
     <PropertyGroup>
       <_AibouCookerDll>$(MSBuildThisFileDirectory)..\tools\cooker\Aibou.Cooker.dll</_AibouCookerDll>
-      <_AibouCookArguments>cook --source &quot;$(AibouContentRoot)&quot; --output &quot;$(AibouCookOutput)&quot; --target $(AibouCookTarget) --configuration $(AibouCookConfiguration)</_AibouCookArguments>
+      <_AibouCookArguments>cook --source &quot;$(AibouContentRoot)&quot; --output &quot;$(AibouCookOutput)&quot; --target $(AibouCookTarget) --configuration $(AibouCookConfiguration) --dxc &quot;$(AibouDxcExecutable)&quot;</_AibouCookArguments>
     </PropertyGroup>
     <Error Condition="!Exists('$(_AibouCookerDll)')"
            Text="Aibou SDK cooker was not found at '$(_AibouCookerDll)'. Reinstall Aibou.Sdk from a complete package." />
