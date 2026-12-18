@@ -81,7 +81,7 @@ public sealed class ScenePassShaderValidationTests
         }
 
         var failures = new ConcurrentBag<string>();
-        Parallel.ForEach(jobs, job =>
+        Parallel.ForEach(jobs, new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 1, 4) }, job =>
         {
             string output = Path.ChangeExtension(job.File, null) + "_" + job.Entry + ".dxil";
             (int exitCode, string log) = Run(dxc, $"-HV 2021 -T {job.Profile} -E {job.Entry} -Fo \"{output}\" \"{job.File}\"");
