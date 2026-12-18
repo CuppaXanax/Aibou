@@ -1,0 +1,78 @@
+# Third-party notices
+
+Aibou depends on the open-source components listed below. Each component is
+licensed by its authors under the license shown; the full license text ships
+inside the component's own NuGet or npm package and in its upstream repository.
+
+This file is an inventory, grouped by how each component reaches users. Update it
+in the same change that adds, removes, or re-versions a dependency.
+
+## Bundled inside Aibou packages
+
+These binaries are copied into an Aibou `.nupkg` and therefore redistributed by
+Aibou directly.
+
+| Component | Version | License | Bundled in | Source |
+| --- | --- | --- | --- | --- |
+| BCnEncoder.Net | 2.1.0 | MIT OR Unlicense | Aibou.Sdk (cooker) | https://github.com/Nominom/BCnEncoder.NET |
+| Microsoft.Toolkit.HighPerformance | transitive | MIT | Aibou.Sdk (cooker) | https://github.com/CommunityToolkit/WindowsCommunityToolkit |
+| Concentus | 2.2.2 | BSD-3-Clause (Opus) | Aibou.Sdk (cooker) | https://github.com/lostromb/concentus |
+| Concentus.Oggfile | 1.0.6 | MS-PL | Aibou.Sdk (cooker) | https://github.com/lostromb/concentus.oggfile |
+| MemoryPack | 1.21.4 | MIT | Aibou.Sdk (cooker) | https://github.com/Cysharp/MemoryPack |
+| NativeCompressions | 1.3.4 | MIT | Aibou.Sdk (cooker) | https://github.com/Cysharp/NativeCompressions |
+| Zstandard (native `libzstd`, via NativeCompressions) | bundled | BSD-3-Clause | Aibou.Sdk (cooker) | https://github.com/facebook/zstd |
+| LZ4 (native `lz4`, via NativeCompressions) | bundled | BSD-2-Clause | Aibou.Sdk (cooker) | https://github.com/lz4/lz4 |
+| NVorbis | 0.10.5 | MIT | Aibou.Sdk (cooker) | https://github.com/NVorbis/NVorbis |
+| StbImageSharp | 2.30.15 | MIT or public domain | Aibou.Sdk (cooker) | https://github.com/StbSharp/StbImageSharp |
+| TerraFX.Interop.Windows | 10.0.26100.2 | MIT | Aibou.Sdk (cooker) | https://github.com/terrafx/terrafx.interop.windows |
+| System.CommandLine | 2.0.16 | MIT | Aibou.Tool | https://github.com/dotnet/command-line-api |
+
+## Runtime dependencies of Aibou libraries
+
+Games restore these from NuGet when they reference the Aibou library named in the
+last column, and the game's published output then contains them. A game that
+ships these binaries carries their notice obligations.
+
+| Component | Version | License | Referenced by | Source |
+| --- | --- | --- | --- | --- |
+| Concentus | 2.2.2 | BSD-3-Clause (Opus) | Aibou.Audio | https://github.com/lostromb/concentus |
+| Concentus.Oggfile | 1.0.6 | MS-PL | Aibou.Audio | https://github.com/lostromb/concentus.oggfile |
+| MemoryPack | 1.21.4 | MIT | Aibou.Levels | https://github.com/Cysharp/MemoryPack |
+| NativeCompressions (+ native zstd, LZ4) | 1.3.4 | MIT; BSD-3-Clause; BSD-2-Clause | Aibou.Content.Compression | https://github.com/Cysharp/NativeCompressions |
+| StbImageSharp | 2.30.15 | MIT or public domain | Aibou.Content | https://github.com/StbSharp/StbImageSharp |
+| R3 | 1.3.0 | MIT | Aibou.UI, Aibou.Plugin.Avalonia | https://github.com/Cysharp/R3 |
+| TerraFX.Interop.Windows | 10.0.26100.2 | MIT | Aibou.Rhi.D3D12 | https://github.com/terrafx/terrafx.interop.windows |
+| Box2D.NET | 3.1.654 | MIT | Aibou.Plugin.Box2D | https://github.com/ikpil/Box2D.NET |
+| DotRecast (Recast, Detour, Detour.Crowd) | 2026.3.1 | Zlib | Aibou.Plugin.DotRecast | https://github.com/ikpil/DotRecast |
+| JoltPhysicsSharp (+ JoltPhysics.Native) | 2.30.0 | MIT | Aibou.Plugin.Jolt | https://github.com/amerkoleci/JoltPhysicsSharp |
+| Avalonia, Avalonia.Skia, Avalonia.Headless, Avalonia.Themes.Fluent (+ SkiaSharp, HarfBuzzSharp) | 11.2.3 | MIT (Skia: BSD-3-Clause; HarfBuzz: MIT-style) | Aibou.Plugin.Avalonia | https://github.com/AvaloniaUI/Avalonia |
+
+## Restored at build time, not redistributed
+
+| Component | Version | License | Used by | Source |
+| --- | --- | --- | --- | --- |
+| Microsoft.Direct3D.DXC | 1.10.2611.19 | See package: LICENSE-LLVM.txt (NCSA), LICENSE-MIT.txt, LICENSE-MS.txt | Aibou.Sdk shader cooking | https://github.com/microsoft/DirectXShaderCompiler |
+
+Aibou.Sdk adds a private `PackageReference` to Microsoft's package so each
+developer's restore fetches DXC directly from Microsoft under Microsoft's terms.
+Aibou does not copy DXC binaries into its own packages. Override the version with
+`AibouDxcPackageVersion` or point at a local compiler with `AibouDxcExecutable`.
+
+## Development, build, and test only
+
+These are never shipped in Aibou packages or games.
+
+| Component | License | Used for |
+| --- | --- | --- |
+| Microsoft.CodeAnalysis (Roslyn) packages | MIT | Analyzers and source generators |
+| Microsoft.CodeAnalysis.PublicApiAnalyzers | MIT | Public API ledgers |
+| System.Composition.AttributedModel | MIT | Analyzer code fixes |
+| xunit, xunit.runner.visualstudio, Microsoft.NET.Test.Sdk | Apache-2.0; MIT | Tests |
+| coverlet.collector | MIT | Test coverage |
+| BenchmarkDotNet | MIT | Benchmarks |
+| ZLinq | MIT | Benchmark comparisons |
+| TypeScript | Apache-2.0 | Web bridge compilation |
+| @webgpu/types | BSD-3-Clause | Web bridge type checking |
+
+The .NET runtime and SDK (MIT) are provided by Microsoft and are not listed
+individually.

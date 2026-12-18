@@ -10,14 +10,15 @@
     <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);PrepareTemplatePackage</TargetsForTfmSpecificContentInPackage>
   </PropertyGroup>
   <ItemGroup>
-    <None Include="Jam\**\*" Exclude="**\bin\**;**\obj\**;**\*.user;**\.vs\**" />
+    <_TemplateJamFile Include="Jam\**\*" Exclude="**\bin\**;**\obj\**;**\*.user;**\.vs\**" />
+    <None Include="@(_TemplateJamFile)" />
   </ItemGroup>
   <Target Name="PrepareTemplatePackage">
     <PropertyGroup>
       <_TemplateStageRoot>$(IntermediateOutputPath)template-content\</_TemplateStageRoot>
     </PropertyGroup>
     <ItemGroup>
-      <_TemplateSource Include="@(None)" />
+      <_TemplateSource Include="@(_TemplateJamFile)" />
     </ItemGroup>
     <Copy SourceFiles="@(_TemplateSource)"
           DestinationFiles="@(_TemplateSource->'$(_TemplateStageRoot)%(Identity)')"
