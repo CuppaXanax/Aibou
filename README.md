@@ -174,11 +174,26 @@ and Web Audio projects' `ts` directories. Run `npm ci` followed by
 `npm run build:ts` to emit their committed `wwwroot` ES modules after editing the
 TypeScript; plain `dotnet build` and packing use the committed modules. Game projects receive these prebuilt modules from NuGet and do not
 need Node.js. Use
-`npm run typecheck:ts` to check without emitting. `scripts\bvt.ps1 -PublishWeb`
-builds the bridges before the Windows test suite and browser-wasm publish.
-The BVT locates Node/npm on `PATH` or in an installed .NET Emscripten pack.
-If that pack lacks npm's CLI payload, it bootstraps the matching official
-Node.js distribution into the ignored `.node-bootstrap` directory.
+`npm run typecheck:ts` to check without emitting.
+
+## Reproduce CI locally
+
+`build.ps1` is the engine-contributor entry point. Run these from the repository
+root with PowerShell 7.2+ and the CI tools required by the selected stages:
+
+```powershell
+# Fast, hermetic tests (default loop)
+./build.ps1 build test
+
+# Include integration tests and external-resource categories
+./build.ps1 build test -Loop outer
+
+# Run the Windows CI sequence
+./build.ps1 ci
+```
+
+Use `./build.ps1 -List` to see all available stages. The inner loop skips tests
+tagged `Gpu`, `Media`, `Network`, or `Slow`; outer runs those categories too.
 
 ```powershell
 # Run unit & zero-allocation regression tests

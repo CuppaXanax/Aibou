@@ -1,15 +1,22 @@
 <#
 .SYNOPSIS
-    Installs Aibou's local git pre-commit hook backed by scripts/bvt.ps1.
+    Installs Aibou's fast local pre-commit checks.
 #>
 $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$hookPath = Join-Path $repoRoot ".git\hooks\pre-commit"
+$gitHookPath = git -C $repoRoot rev-parse --git-path hooks/pre-commit
+if ($LASTEXITCODE) { throw "Cannot locate the repository's pre-commit hook path." }
+$hookPath = if ([IO.Path]::IsPathRooted($gitHookPath)) {
+    $gitHookPath
+} else {
+    Join-Path $repoRoot $gitHookPath
+}
+New-Item -ItemType Directory -Force (Split-Path -Parent $hookPath) | Out-Null
 
 $hookContent = @'
 #!/bin/sh
-echo "Running Aibou dual-target BVT (Windows + Web)..."
-pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/bvt.ps1
+echo "Checking staged formatting and whitespace..."
+pwsh -NoProfile -File build.ps1 precommit
 exit $?
 '@
 

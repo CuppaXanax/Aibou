@@ -26,19 +26,17 @@ jobs:
         with:
           dotnet-version: 11.0.x
 
-      - name: Restore
-        run: dotnet restore Aibou.slnx
-
-      - name: Build Solution (Release)
-        run: dotnet build Aibou.slnx -c Release --no-restore
-
-      - name: Unit Tests & Architectural Guardrails
-        run: dotnet test tests/Aibou.UnitTests/Aibou.UnitTests.csproj -c Release --no-build --verbosity minimal
-
-      - name: Demo Rehearsals (Bellhop & Playground)
+      - name: Find the Windows SDK shader compiler
+        shell: pwsh
         run: |
-          dotnet run -c Release --project demos/Bellhop/Bellhop.csproj -- --rehearse
-          dotnet run -c Release --project demos/Aibou.Playground/Aibou.Playground.csproj -- --rehearse
+          $compiler = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\dxc.exe" |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$compiler) { throw 'Windows SDK dxc.exe not found' }
+          $compiler.DirectoryName >> $env:GITHUB_PATH
+
+      - name: Run Windows CI stages
+        shell: pwsh
+        run: ./build.ps1 ci
 
   linux:
     name: Linux (Vulkan, SDL3, Unit Tests, ARM64 Publish)
@@ -65,20 +63,5 @@ jobs:
         with:
           dotnet-version: 11.0.x
 
-      - name: Build Linux & Vulkan Subsystems
-        run: |
-          dotnet build src/graphics/Aibou.Rhi.Vulkan/Aibou.Rhi.Vulkan.csproj -c Release
-          dotnet build src/platforms/Aibou.Platform.Linux/Aibou.Platform.Linux.csproj -c Release
-          dotnet build src/audio/Aibou.Audio.Linux/Aibou.Audio.Linux.csproj -c Release
-
-      - name: Unit Tests & Architectural Guardrails (Linux)
-        env:
-          SDL_VIDEODRIVER: dummy
-          SDL_AUDIODRIVER: dummy
-        run: dotnet test tests/Aibou.UnitTests/Aibou.UnitTests.csproj -c Release --verbosity minimal
-
-      - name: Bellhop Rehearsal (Linux)
-        run: dotnet run -c Release --project demos/Bellhop/Bellhop.csproj -- --rehearse
-
-      - name: Cross-Publish Bellhop (linux-arm64)
-        run: dotnet publish demos/Bellhop/Bellhop.csproj -c Release -r linux-arm64 --self-contained -o artifacts/bellhop-linux-arm64
+      - name: Run Linux CI stages
+        run: ./build.ps1 linux-build linux-test linux-rehearse linux-publish

@@ -33,25 +33,6 @@ jobs:
             Sort-Object FullName -Descending | Select-Object -First 1
           if (!$compiler) { throw 'Windows SDK dxc.exe not found' }
           $compiler.DirectoryName >> $env:GITHUB_PATH
-      - run: npm ci
-      - run: .\scripts\bvt.ps1 -BridgesOnly
-      - run: node --test tests\browser\platform.test.mjs tests\browser\bindings.test.mjs
-      - run: git diff --exit-code -- src
-      - run: dotnet build Aibou.slnx -c Release -warnaserror
-      - name: Verify formatting of changed C# files
-        if: github.event_name == 'pull_request'
-        shell: pwsh
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          $files = @(git diff --name-only --diff-filter=ACMR "$env:BASE...HEAD" -- '*.cs')
-          if ($LASTEXITCODE) { throw 'Cannot compute changed files' }
-          # Include templates and demos outside the solution without exceeding Windows command-line limits.
-          for ($i = 0; $i -lt $files.Count; $i += 180) {
-            $batch = $files[$i..([Math]::Min($i + 179, $files.Count - 1))]
-            dotnet format whitespace . --folder --verify-no-changes --include @batch
-            if ($LASTEXITCODE) { throw 'Run dotnet format whitespace on the changed C# files' }
-          }
       - name: Provide desktop media integration tools
         shell: pwsh
         run: |
@@ -60,99 +41,18 @@ jobs:
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
           Get-Command ffmpeg, ffprobe -ErrorAction Stop
-      - run: dotnet test Aibou.slnx -c Release --no-build -m:1 --blame-hang-timeout 5m --logger trx
-      - name: Repeat resource, streaming, replay and loopback scenarios
+      - name: Run framework stages
+        if: github.event_name == 'push'
+        shell: pwsh
+        run: ./build.ps1 bridges build test api aot packages demos -Ci -Loop ci
+      - name: Run framework stages and PR formatting
+        if: github.event_name == 'pull_request'
+        shell: pwsh
+        run: ./build.ps1 bridges build format test api aot packages demos -Ci -Loop ci -Base '${{ github.event.pull_request.base.sha }}'
+      - name: Run scheduled framework stages and stress scenarios
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-        run: .\scripts\framework-stress.ps1
-      - run: .\scripts\verify-package-api.ps1
-      - name: Native AOT consumer
-        run: |
-          dotnet publish samples\Aibou.Samples.GameApplication -c Release -r win-x64 -p:PublishAot=true -o artifacts\aot
-          if ($LASTEXITCODE) { throw 'Native AOT publish failed' }
-          .\artifacts\aot\Aibou.Samples.GameApplication.exe --headless
-          if ($LASTEXITCODE) { throw 'Native AOT game loop failed' }
-      - name: Native AOT raster pencil sheet replay
-        run: |
-          dotnet publish samples\Aibou.Samples.Pencil -c Release -r win-x64 -p:PublishAot=true -o artifacts\aot-pencil
-          if ($LASTEXITCODE) { throw 'Native AOT pencil publish failed' }
-          .\artifacts\aot-pencil\Aibou.Samples.Pencil.exe artifacts\pencil
-          if ($LASTEXITCODE) { throw 'Native AOT pencil replay failed' }
-      - name: Native AOT generated component and replication codecs
-        run: |
-          dotnet publish tests\Aibou.ComponentModel.AotSmoke -c Release -r win-x64 -o artifacts\aot-components
-          if ($LASTEXITCODE) { throw 'Native AOT component publish failed' }
-          .\artifacts\aot-components\Aibou.ComponentModel.AotSmoke.exe
-          if ($LASTEXITCODE) { throw 'Generated codec smoke failed' }
-      - name: Native AOT Generic Host consumer
-        run: |
-          dotnet publish samples\Aibou.Samples.Hosting -c Release -r win-x64 -p:PublishAot=true -o artifacts\aot-hosting
-          if ($LASTEXITCODE) { throw 'Native AOT hosting publish failed' }
-          $output = .\artifacts\aot-hosting\Aibou.Samples.Hosting.exe --Aibou:Name=FrameworkSmoke
-          $output
-          if ($LASTEXITCODE -or !($output -match '^FrameworkSmoke: frame [1-9]\d*$')) {
-            throw 'Native host did not run a frame with the command-line configuration'
-          }
-      - name: Pack workspace packages
-        run: dotnet msbuild tools\Aibou.Packages.proj -t:PackAll
-      - name: Install template package and generate framework game
         shell: pwsh
-        run: |
-          $game = Join-Path $env:RUNNER_TEMP 'FrameworkSmoke'
-          if (Test-Path $game) { Remove-Item $game -Recurse -Force }
-          $template = Get-ChildItem artifacts\packages\Aibou.Templates.*.nupkg | Select-Object -First 1
-          if (!$template) { throw 'Aibou.Templates package was not packed.' }
-          dotnet new install $template.FullName
-          if ($LASTEXITCODE) { throw 'Template installation failed.' }
-          dotnet new aibou-jam --name FrameworkSmoke --output $game
-          if ($LASTEXITCODE) { throw 'Template generation failed.' }
-          $feed = [IO.Path]::GetFullPath((Join-Path $env:GITHUB_WORKSPACE 'artifacts\packages'))
-          $escapedFeed = [System.Security.SecurityElement]::Escape($feed)
-          $nugetConfig = @"
-          <configuration>
-            <packageSources>
-              <clear />
-              <add key="aibou-packages" value="$escapedFeed" />
-              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" protocolVersion="3" />
-            </packageSources>
-          </configuration>
-          "@
-          Set-Content (Join-Path $game 'NuGet.Config') $nugetConfig -Encoding utf8NoBOM
-      - name: Restore generated game tool
-        shell: pwsh
-        run: |
-          Set-Location (Join-Path $env:RUNNER_TEMP 'FrameworkSmoke')
-          dotnet tool restore
-          if ($LASTEXITCODE) { throw 'Generated game tool restore failed.' }
-      - name: Publish generated Windows game
-        shell: pwsh
-        env:
-          AIBOU_SMOKE_EXPECT_PIXEL: 6495EDFF
-        run: |
-          Set-Location (Join-Path $env:RUNNER_TEMP 'FrameworkSmoke')
-          dotnet tool run aibou -- publish --project Windows\FrameworkSmoke.csproj --rid win-x64
-          if ($LASTEXITCODE) { throw 'Generated Windows game publish failed.' }
-      - run: dotnet workload install wasm-tools
-      - name: Enforce shader authoring in projects outside the solution
-        run: |
-          foreach ($project in 'demos\Aibou.Playground', 'demos\Bellhop', 'samples\Aibou.Samples.WebDemo') {
-            dotnet build $project -c Release -t:Compile -warnaserror
-            if ($LASTEXITCODE) { throw "Compilation failed for $project" }
-          }
-      - name: Publish generated browser game
-        shell: pwsh
-        env:
-          AIBOU_SMOKE_EXPECT_PIXEL: 6495EDFF
-        run: |
-          Set-Location (Join-Path $env:RUNNER_TEMP 'FrameworkSmoke')
-          dotnet tool run aibou -- publish --project Web\Web.csproj --rid browser-wasm
-          if ($LASTEXITCODE) { throw 'Generated browser game publish failed.' }
-      - run: dotnet publish tests\Aibou.Production.Browser -c Release -warnaserror -o artifacts\vp-browser
-      - name: Smoke production browser output
-        shell: pwsh
-        run: |
-          Set-Location (Join-Path $env:RUNNER_TEMP 'FrameworkSmoke')
-          dotnet tool run aibou -- browser smoke "$env:GITHUB_WORKSPACE\artifacts\vp-browser\wwwroot" --mode production
-          if ($LASTEXITCODE) { throw 'Production browser smoke failed.' }
+        run: ./build.ps1 bridges build test stress api aot packages demos -Ci -Loop ci
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -172,39 +72,9 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '11.0.x'
-      - run: dotnet run -c Release --project tests\Aibou.Benchmarks -- --perf-floor
-      - name: Measure framework performance contracts
-        run: |
-          dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --perf-contracts --samples 100 --warmup 10 --report artifacts\perf-contracts.json
-          if ($LASTEXITCODE) { throw 'Performance contract failed' }
-          $report = Get-Content -Raw artifacts\perf-contracts.json | ConvertFrom-Json
-          $required = @(
-            'math.scalar', 'math.vector-transform', 'memory.linear-arena', 'memory.unmanaged-pool',
-            'world.10k-entity-update', 'host.startup', 'host.bare-tick', 'host.8-subsystem-tick',
-            'host.teardown', 'streaming.manifest-load-unload', 'streaming.idle-128-cells', 'resources.create-dispose-soak'
-          )
-          foreach ($name in $required) {
-            $row = @($report.Workloads | Where-Object Name -eq $name)
-            if ($row.Count -ne 1 -or $row[0].Samples -ne 100 -or $null -eq $row[0].P99Ms) {
-              throw "Incomplete performance report for $name"
-            }
-          }
-      - name: Measure worker allocations and native arena disposal
-        run: |
-          dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --perf-epic12 --only workers --disposal-iterations 5 --report artifacts\epic12-workers.json
-          if ($LASTEXITCODE) { throw 'Worker disposal profile failed' }
-          $cycles = (Get-Content -Raw artifacts\epic12-workers.json | ConvertFrom-Json).WorkerDisposalCycles
-          if ($cycles.Count -ne 5) { throw 'Incomplete worker disposal profile' }
-      - name: Measure all upload queries
+      - name: Measure performance contracts
         shell: pwsh
-        run: |
-          dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --filter '*UploadQueryBenchmarks*' --job short --buildTimeout 600 --exporters JSON
-          if ($LASTEXITCODE) { throw 'Query benchmark failed' }
-          # BenchmarkDotNet can return success after a child build timeout.
-          $report = Get-ChildItem BenchmarkDotNet.Artifacts\results -Filter '*UploadQueryBenchmarks*.json' | Select-Object -First 1
-          if (!$report) { throw 'No query benchmark report' }
-          $cases = (Get-Content -Raw $report.FullName | ConvertFrom-Json).Benchmarks
-          if ($cases.Count -ne 9 -or ($cases | Where-Object { !$_.Statistics })) { throw 'Missing query measurements' }
+        run: ./build.ps1 perf
       - uses: actions/upload-artifact@v4
         if: always()
         with:
