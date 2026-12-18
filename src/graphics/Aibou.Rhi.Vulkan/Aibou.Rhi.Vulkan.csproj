@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Aibou.Rhi.Vulkan</AssemblyName>
+    <RootNamespace>Aibou.Rhi.Vulkan</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\core\Aibou.Core\Aibou.Core.csproj" />
+    <ProjectReference Include="..\Aibou.Rhi\Aibou.Rhi.csproj" />
+  </ItemGroup>
+</Project>

@@ -129,6 +129,7 @@ public sealed class ShaderLanguageLeakAnalyzer : DiagnosticAnalyzer
             || string.Equals(assemblyName, "Aibou.Rhi", StringComparison.OrdinalIgnoreCase)
             || string.Equals(assemblyName, "Aibou.Rendering", StringComparison.OrdinalIgnoreCase)
             || assemblyName.EndsWith(".D3D12", StringComparison.OrdinalIgnoreCase)
+            || assemblyName.EndsWith(".Vulkan", StringComparison.OrdinalIgnoreCase)
             || assemblyName.EndsWith(".WebGpu", StringComparison.OrdinalIgnoreCase)
             || assemblyName.StartsWith("Aibou.Plugin.", StringComparison.OrdinalIgnoreCase);
     }

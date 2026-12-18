@@ -87,6 +87,7 @@ public sealed class AibouAnalyzersTests
 
     [Theory]
     [InlineData("Aibou.Rhi.D3D12")]
+    [InlineData("Aibou.Rhi.Vulkan")]
     [InlineData("Aibou.Rhi.WebGpu")]
     [InlineData("Aibou.Platform.Windows")]
     [InlineData("Aibou.Platform.Web")]

@@ -183,6 +183,7 @@ public sealed class VendorLeakAnalyzer : DiagnosticAnalyzer
         }
 
         return assemblyName.EndsWith(".D3D12", StringComparison.OrdinalIgnoreCase)
+            || assemblyName.EndsWith(".Vulkan", StringComparison.OrdinalIgnoreCase)
             || assemblyName.EndsWith(".WebGpu", StringComparison.OrdinalIgnoreCase)
             || assemblyName.EndsWith(".Windows", StringComparison.OrdinalIgnoreCase)
             || assemblyName.EndsWith(".Web", StringComparison.OrdinalIgnoreCase)
