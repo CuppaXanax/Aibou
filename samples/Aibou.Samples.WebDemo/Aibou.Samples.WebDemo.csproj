@@ -3,6 +3,7 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0</TargetFramework>
     <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
+    <AibouWebPakCompression>false</AibouWebPakCompression>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <WasmMainJSPath>wwwroot/main.js</WasmMainJSPath>
     <WasmEnableSIMD>true</WasmEnableSIMD>
@@ -15,10 +16,10 @@
   <ItemGroup>
     <ProjectReference Include="..\Aibou.Samples.Shared\Aibou.Samples.Shared.csproj" />
     <ProjectReference Include="..\..\src\core\Aibou.Core\Aibou.Core.csproj" />
-    <ProjectReference Include="..\..\src\core\Aibou.Content\Aibou.Content.csproj" />
+    <ProjectReference Include="..\..\src\core\Aibou.Content\Aibou.Content.csproj" AdditionalProperties="AibouWebPakCompression=false" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Rhi\Aibou.Rhi.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Rhi.WebGpu\Aibou.Rhi.WebGpu.csproj" />
-    <ProjectReference Include="..\..\src\graphics\Aibou.Rendering\Aibou.Rendering.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.Rendering\Aibou.Rendering.csproj" AdditionalProperties="AibouWebPakCompression=false" />
     <ProjectReference Include="..\..\src\platforms\Aibou.Platform\Aibou.Platform.csproj" />
     <ProjectReference Include="..\..\src\platforms\Aibou.Platform.Web\Aibou.Platform.Web.csproj" />
     <ProjectReference Include="..\..\src\animation\Aibou.Animation\Aibou.Animation.csproj" />

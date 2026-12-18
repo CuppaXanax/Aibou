@@ -89,6 +89,26 @@ Content load/cache/upload instruments and activities are published through
 `ContentDiagnostics` (`Aibou.Content` meter/activity source), with EventSource events
 under `Aibou-Content`.
 
+### Offline cooking and pak delivery
+
+`Aibou.Cooker cook --source <dir> --output <dir> --target <windows|linux|web>
+[--configuration <Debug|Release>]` drives the same registered `IAssetCooker`
+pipeline for every asset kind. Content hashes, cooker version, target, settings and
+dependency hashes determine reuse; cooked bytes are stored in the `objects\`
+content-addressed store and described by `cook-manifest.json`. Runtime hosts consume
+`package\content.pak` and `package\manifest.json`.
+
+Pak payloads begin on 64 KiB boundaries for memory mapping and direct upload.
+Each table entry records its codec and SHA-256; `AibouPakArchive.OpenReadStream`
+decodes incrementally and verifies that hash when the caller reaches EOF. Passing
+`verifyHash: false` is reserved for a trusted package path where validation is
+already provided out of band. Desktop and web packages use the same format, with
+NativeCompressions Zstandard/LZ4 support on desktop. Web packages currently use
+codec `None` because the configured package feed lacks browser-wasm runtime
+packages; serve them with HTTP `Content-Encoding` instead. Enabling browser-side
+decode later is a cook-policy change (`AibouWebPakCompression=true`) plus the
+browser codec package reference.
+
 ### Ownership and lifetime annotations
 
 Public engine APIs may declare ownership contracts with the attributes in

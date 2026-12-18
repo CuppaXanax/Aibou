@@ -445,6 +445,8 @@ public sealed class ComponentMetadataGeneratorTests
         public string GetCookedRelativePath(string sourceRelativePath) =>
             Path.ChangeExtension(sourceRelativePath, ".cooked").Replace('\\', '/');
 
+        public IReadOnlyList<AssetCookDependency> GetDependencies(ReadOnlySpan<byte> sourceBytes) => [];
+
         public ValueTask<AssetCookResult> CookAsync(AssetCookContext context, CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();

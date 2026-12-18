@@ -21,6 +21,9 @@ public sealed class PrefabCooker : IAssetCooker
     public string Name => nameof(PrefabCooker);
 
     /// <inheritdoc />
+    public string AssetType => "prefab";
+
+    /// <inheritdoc />
     public bool CanCook(string sourcePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
@@ -53,6 +56,38 @@ public sealed class PrefabCooker : IAssetCooker
         }
 
         return PrefabSerializer.Serialize(document);
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<AssetCookDependency> GetDependencies(ReadOnlySpan<byte> sourceBytes)
+    {
+        PrefabDocument document = PrefabSerializer.DeserializeJson(sourceBytes);
+        var dependencies = new HashSet<AssetCookDependency>();
+        if (!string.IsNullOrWhiteSpace(document.BasePrefabUri))
+        {
+            dependencies.Add(new AssetCookDependency(document.BasePrefabUri, "prefab"));
+        }
+
+        foreach (LevelEntityDesc entity in document.Entities)
+        {
+            if (!string.IsNullOrWhiteSpace(entity.Model))
+            {
+                dependencies.Add(new AssetCookDependency(entity.Model, "model"));
+            }
+        }
+
+        if (document.Overrides is not null)
+        {
+            foreach (PrefabPropertyOverride propertyOverride in document.Overrides)
+            {
+                if (!string.IsNullOrWhiteSpace(propertyOverride.Model))
+                {
+                    dependencies.Add(new AssetCookDependency(propertyOverride.Model, "model"));
+                }
+            }
+        }
+
+        return dependencies.OrderBy(static dependency => dependency.Path, StringComparer.Ordinal).ToArray();
     }
 
     /// <inheritdoc />

@@ -3,8 +3,8 @@ using Aibou.ComponentModel;
 namespace Aibou.Content.Cooking;
 
 /// <summary>
-/// Orchestrates registered <see cref="IAssetCooker"/> implementations to incrementally cook authoring assets
-/// from a source directory into a cooked runtime output directory.
+/// Orchestrates registered <see cref="IAssetCooker"/> implementations. Incremental cache policy belongs to
+/// the caller because it depends on target and dependency hashes, not filesystem timestamps.
 /// </summary>
 public sealed class AssetCookingPipeline
 {
@@ -46,8 +46,8 @@ public sealed class AssetCookingPipeline
     }
 
     /// <summary>
-    /// Cooks a single authoring file from <paramref name="sourceRoot"/> into <paramref name="outputRoot"/>,
-    /// skipping work when the cooked output already exists and is at least as new as the source file (unless <paramref name="forceRebuild"/> is <see langword="true"/>).
+    /// Cooks a single authoring file from <paramref name="sourceRoot"/> into <paramref name="outputRoot"/>.
+    /// This method always invokes the registered cooker; callers that cache results must do so using content hashes.
     /// </summary>
     public async ValueTask<AssetCookResult> CookFileAsync(
         string sourceRoot,
@@ -73,22 +73,6 @@ public sealed class AssetCookingPipeline
         string sourceRelative = Path.GetRelativePath(fullSourceRoot, fullSourceFile).Replace('\\', '/');
         string outputRelative = cooker.GetCookedRelativePath(sourceRelative).Replace('\\', '/');
         string fullOutputPath = Path.GetFullPath(Path.Combine(fullOutputRoot, outputRelative.Replace('/', Path.DirectorySeparatorChar)));
-
-        if (!forceRebuild && File.Exists(fullOutputPath))
-        {
-            var srcInfo = new FileInfo(fullSourceFile);
-            var outInfo = new FileInfo(fullOutputPath);
-            if (outInfo.LastWriteTimeUtc >= srcInfo.LastWriteTimeUtc)
-            {
-                return new AssetCookResult(
-                    sourceRelative,
-                    outputRelative,
-                    srcInfo.Length,
-                    outInfo.Length,
-                    UpToDate: true,
-                    cooker.Name);
-            }
-        }
 
         string? outDir = Path.GetDirectoryName(fullOutputPath);
         if (!string.IsNullOrEmpty(outDir))
@@ -170,8 +154,8 @@ public sealed class AssetCookingPipeline
     }
 
     /// <summary>
-    /// Recursively discovers all cookable authoring assets under <paramref name="sourceRoot"/> in deterministic path order
-    /// and cooks them into <paramref name="outputRoot"/>.
+    /// Recursively discovers all registered authoring assets under <paramref name="sourceRoot"/> in deterministic path order
+    /// and invokes their cookers.
     /// </summary>
     public async ValueTask<IReadOnlyList<AssetCookResult>> CookDirectoryAsync(
         string sourceRoot,

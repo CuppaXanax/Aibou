@@ -57,14 +57,34 @@ cook automatically. Run `.\scripts\jam.ps1 cook Moonlight` to check assets alone
 The standalone equivalent is:
 
 ```powershell
-dotnet run --project tools\Aibou.Cooker -c Release -- demos\Moonlight\Content artifacts\Moonlight\cook
+dotnet run --project tools\Aibou.Cooker -c Release -- cook --source demos\Moonlight\Content --output artifacts\Moonlight\cook --target windows --configuration Release
 ```
 
-The SHA-256 manifest and `content.pak` cache are reused until inputs or compression
-mode change. Web publishing passes `--no-compression` because browser .NET cannot
-decode Zstandard entries. Use HTTP compression on the server instead.
-Removed files disappear on repack. Duplicate output paths and malformed supported
-assets fail the cook. Levels and prefabs drop their final `.json` and become binary.
+The cook registry validates and cooks supported assets through one content-hash
+pipeline. Cache keys include source bytes, cooker version, target, configuration
+and dependency object hashes. Cooked objects live at
+`artifacts\Moonlight\cook\objects\<sha256>.object`; `cook-manifest.json` maps
+logical paths to objects and dependency hashes. The target runtime package is
+`artifacts\Moonlight\cook\package\content.pak` plus `manifest.json`; Jam copies
+those files verbatim into the app's `Content\` folder. Removed files disappear
+from the next package. Duplicate paths, missing or mistyped references, and
+malformed supported assets fail the cook. Levels and prefabs drop their final
+`.json` and become binary.
+
+The package uses a trailing index and 64 KiB-aligned payload starts. Alignment
+matches Windows memory-mapping allocation granularity and is also sufficient for
+direct upload alignment on desktop GPUs; the index records a codec and SHA-256
+per entry. Reads stream through Zstandard or LZ4 and verify the uncompressed
+entry hash by default. Trusted callers may opt out with `OpenReadStream(path,
+verifyHash: false)` to avoid hash CPU cost after validating the package through
+another trusted channel. Desktop packages use per-entry Zstandard compression
+when it reduces size. Web pak entries use codec `None`: the configured package
+feed does not provide NativeCompressions browser-wasm runtime packages, and web
+hosts intentionally do not reference NativeCompressions. Configure Brotli, gzip,
+or Zstandard HTTP `Content-Encoding` at the CDN/server for transfer compression.
+Enabling browser-side entry decompression later requires only changing the web
+cook policy (`AibouWebPakCompression=true`) and adding the browser codec package
+when the configured feed offers it.
 Both packaged hosts mount the pack. In `LoadContentAsync`, use
 `await content.LoadTextureAsync(root + "Art/hero.png")` during initialization,
 not per frame. `root` is `pak://` in packaged builds and empty for loose files.
@@ -73,9 +93,11 @@ Use `pak://Start.aiboulvl` for the example level. Paths inside archives use `/`.
 
 Images, GLB, VRM, PMX and PCM16 WAV are validated, then stored as source bytes,
 not GPU-ready data. Export text glTF to GLB first. Ogg validation checks the header
-only; use PCM16 WAV with `IAudioDevice`. Other files pass through. The web starter
-downloads the whole pack alongside the runtime; keep it small. This isn't a
-range-streaming asset server.
+only; use PCM16 WAV with `IAudioDevice`. Other files are not included unless a
+cooker is registered. Wave 2 will replace passthrough cookers with target-specific
+texture, mesh and audio formats and can extend packaging to CDN layouts. The web
+starter currently downloads the whole pack alongside the runtime; keep it small.
+This isn't a range-streaming asset server.
 
 ## Publish locally
 

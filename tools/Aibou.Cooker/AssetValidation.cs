@@ -1,10 +1,12 @@
 using Aibou.Audio;
 using Aibou.Content;
 using Aibou.Content.Importers;
+using Aibou.Content.Materials;
 using Aibou.Core.Reload;
 using Aibou.Levels;
 using Aibou.Levels.Prefabs;
 using StbImageSharp;
+using System.Text.Json;
 
 namespace Aibou.Cooker;
 
@@ -28,6 +30,15 @@ internal static class AssetValidation
             case ".ogg":
                 ValidateOggHeader(bytes);
                 return;
+        }
+
+        if (path.EndsWith(".aiboumat", StringComparison.OrdinalIgnoreCase) ||
+            path.EndsWith(".aiboumat.json", StringComparison.OrdinalIgnoreCase))
+        {
+            MaterialAssetDto dto = JsonSerializer.Deserialize(bytes, MaterialJsonContext.Default.MaterialAssetDto)
+                ?? throw new InvalidDataException("Material document is empty.");
+            MaterialAssetValidator.Validate(dto);
+            return;
         }
 
         using var stream = new MemoryStream(bytes, writable: false);
