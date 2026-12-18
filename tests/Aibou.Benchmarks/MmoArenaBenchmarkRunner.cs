@@ -12,7 +12,6 @@ using Aibou.Rendering.Passes;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
 using Aibou.World;
-using static Aibou.Benchmarks.MmoArenaNetwork;
 
 namespace Aibou.Benchmarks;
 
@@ -28,18 +27,21 @@ internal sealed class MmoArenaBenchmarkRunner
     private long _lastBytes, _lastAlloc, _alloc, _lastTime;
     private int _frames;
     private uint _lastTick;
+    private MmoArenaLayout Layout => _game.Layout;
 
-    internal static void Run(bool windowed, string? capture)
+    internal static void Run(bool windowed, string? capture, int? shardPlayers)
     {
+        var layout = new MmoArenaLayout(shardPlayers);
+        string mode = layout.IsShard ? "Shard" : "Arena";
         uint width = windowed ? 1280u : 1920u, height = windowed ? 720u : 1080u;
         var avatar = Core.BenchmarkAssetResolver.TryFindRepoAsset("Seed-san.vrm");
-        Console.WriteLine($"100-Player Live MMO Arena | D3D12 {width}x{height} | {avatar ?? "procedural animated VRM"}");
+        Console.WriteLine($"{layout.Players}-Player Live MMO {mode} | D3D12 {width}x{height} | {avatar ?? "procedural animated VRM"}");
         var builder = AibouHostBuilder.Create();
         if (windowed)
         {
             builder.UseWindowsPlatform(o =>
             {
-                o.Title = "Aibou | MMO Arena | UDP + AEAD   WASD / Shift / Space   Drag orbit / Wheel zoom / F follow / Esc exit";
+                o.Title = $"Aibou | MMO {mode} | UDP + AEAD   WASD / Shift / Space   Drag orbit / Wheel zoom / F follow / Esc exit";
                 o.Width = width;
                 o.Height = height;
                 o.Resizable = true;
@@ -73,8 +75,8 @@ internal sealed class MmoArenaBenchmarkRunner
             .AddWorldRendering()
             .Build();
         host.Start();
-        using var game = new MmoArenaNetwork();
-        Console.WriteLine("101 UDP sockets | 127.0.0.1 | 100 authenticated ChaCha20-Poly1305 sessions");
+        using var game = new MmoArenaNetwork(layout);
+        Console.WriteLine($"{layout.Players + 1} UDP sockets | 127.0.0.1 | {layout.Players} authenticated ChaCha20-Poly1305 sessions");
         var runner = new MmoArenaBenchmarkRunner(host, game, avatar);
         if (windowed)
         {
@@ -93,7 +95,7 @@ internal sealed class MmoArenaBenchmarkRunner
         _renderer = host.Services.GetRequiredService<RendererSubsystem>();
         _hud = host.Services.GetRequiredService<UiOverlayPass>();
         _rhi = host.Services.GetRequiredService<IRhiDevice>();
-        _scene = new MmoArenaScene(host, _renderer, avatar);
+        _scene = new MmoArenaScene(host, _renderer, avatar, game.Layout);
         _lastTime = Stopwatch.GetTimestamp();
         _lastAlloc = GC.GetTotalAllocatedBytes(precise: true);
     }
@@ -146,25 +148,25 @@ internal sealed class MmoArenaBenchmarkRunner
                 direction.X++;
             }
         }
-        while (_accumulator >= Dt)
+        while (_accumulator >= Layout.Dt)
         {
             _game.Step(direction, input?.IsKeyDown(KeyCode.Shift) == true, input?.IsKeyDown(KeyCode.Space) == true);
-            _accumulator -= Dt;
+            _accumulator -= Layout.Dt;
         }
-        double time = _game.Tick + _accumulator / Dt;
+        double time = _game.Tick + _accumulator / Layout.Dt;
         _game.Display.Sample(time);
-        _scene.Draw(_game.Display, (float)(time * Dt));
+        _scene.Draw(_game.Display, (float)(time * Layout.Dt));
         MmoArenaHud.Draw(_hud, _renderer, _game.Display, _fps, _kbps, _alloc);
         _host.Tick(dt);
 
-        if (++_frames >= 20 && _game.Tick > _lastTick)
+        if (++_frames >= (Layout.IsShard ? 60 : 20) && _game.Tick > _lastTick)
         {
             long now = Stopwatch.GetTimestamp();
             long alloc = GC.GetTotalAllocatedBytes(precise: true);
-            long bytes = _game.GetTraffic().FramedBytes;
+            long bytes = Layout.IsShard ? _game.ClientZeroFramedBytes : _game.GetTraffic().FramedBytes;
             _fps = _frames / Stopwatch.GetElapsedTime(_lastTime, now).TotalSeconds;
-            _alloc = (alloc - _lastAlloc) / _frames;
-            _kbps = (bytes - _lastBytes) / (1000 * Players * (_game.Tick - _lastTick) * Dt);
+            _alloc = Layout.IsShard ? alloc - _lastAlloc : (alloc - _lastAlloc) / _frames;
+            _kbps = (bytes - _lastBytes) / (1000 * (Layout.IsShard ? 1 : Layout.Players) * (_game.Tick - _lastTick) * Layout.Dt);
             _lastTime = now;
             _lastAlloc = alloc;
             _lastBytes = bytes;
@@ -176,27 +178,38 @@ internal sealed class MmoArenaBenchmarkRunner
     private void Measure(string? capture)
     {
         const int frames = BenchmarkPassReport.MeasuredFrames;
-        Console.WriteLine("60 Hz simulation | 20 Hz delta snapshots | 10 Hz radar | 50 ms RTT, +/-10 ms jitter, 2% loss");
+        const double frameDt = 1.0 / 60;
+        Console.WriteLine($"{Layout.TickRate} Hz simulation | {Layout.TickRate / 3} Hz delta snapshots | {Layout.TickRate / Layout.RadarPeriod} Hz radar | 50 ms RTT, +/-10 ms jitter, 2% loss");
         var gpu = new double[frames];
         // Fill both projectile slots for every player and settle the animation/render caches.
-        for (int i = 0; i < 150; i++)
+        for (int i = 0; i < (Layout.IsShard ? 180 : 150); i++)
         {
-            Frame(Dt);
+            Frame(frameDt);
         }
 
         _rhi.WaitIdle();
         _game.Verify();
         var view = _game.Display;
         var before = _game.GetTraffic();
+        long localBytes = _game.ClientZeroFramedBytes;
+        uint firstTick = _game.Tick;
         long server = _game.ServerTime, bots = _game.BotTime;
         long recovered = _game.Recovered, corrections = view.CorrectionsMeasured;
-        double error = view.ErrorCm, waits = 0;
+        double error = view.ErrorCm, waits = 0, peakTickMs = 0;
+        int overruns = 0;
         int draws = 0, dropped = 0, latency = _rhi.FrameLatency;
         long allocated = GC.GetTotalAllocatedBytes(precise: true);
         long start = Stopwatch.GetTimestamp();
         for (int i = 0; i < frames; i++)
         {
-            Frame(Dt);
+            long tickStart = _game.ServerTime;
+            Frame(frameDt);
+            double tickMs = (_game.ServerTime - tickStart) * 1000.0 / Stopwatch.Frequency;
+            peakTickMs = Math.Max(peakTickMs, tickMs);
+            if (tickMs > Layout.Dt * 1000)
+            {
+                overruns++;
+            }
             if (i >= latency)
             {
                 gpu[i - latency] = _rhi.LastGpuFrameTimeMs;
@@ -210,14 +223,17 @@ internal sealed class MmoArenaBenchmarkRunner
         _rhi.WaitIdle();
         double fps = frames / Stopwatch.GetElapsedTime(start).TotalSeconds;
         allocated = GC.GetTotalAllocatedBytes(precise: true) - allocated;
-        double serverMs = (_game.ServerTime - server) * 1000.0 / Stopwatch.Frequency / frames;
-        double botsMs = (_game.BotTime - bots) * 1000.0 / Stopwatch.Frequency / frames;
-        double cpuMs = (elapsed - waits) / frames - serverMs - botsMs;
+        uint ticks = _game.Tick - firstTick;
+        double serverMs = (_game.ServerTime - server) * 1000.0 / Stopwatch.Frequency / ticks;
+        double botsMs = (_game.BotTime - bots) * 1000.0 / Stopwatch.Frequency / ticks;
+        double cpuMs = (elapsed - waits - (serverMs + botsMs) * ticks) / frames;
         var after = _game.GetTraffic();
-        const double divisor = 1000 * Players * frames * Dt;
+        double divisor = 1000 * Layout.Players * ticks * Layout.Dt;
         double kbps = (after.FramedBytes - before.FramedBytes) / divisor;
         double payload = (after.Payload - before.Payload) / divisor;
         double ipv4 = (after.IPv4Bytes - before.IPv4Bytes) / divisor;
+        double clientKbps = (_game.ClientZeroFramedBytes - localBytes) / (1000 * ticks * Layout.Dt);
+        int inScope = view.ScopedPlayers;
         long lost = after.Dropped - before.Dropped;
         recovered = _game.Recovered - recovered;
         corrections = view.CorrectionsMeasured - corrections;
@@ -228,25 +244,32 @@ internal sealed class MmoArenaBenchmarkRunner
             throw new InvalidOperationException($"Incomplete arena workload: {dropped} drops, {draws} draws, {corrections} reconciliations.");
         }
 
+        // GPU timestamps lag the submission by FrameLatency. Drain outside the measured interval.
+        for (int i = 0; i < latency; i++)
+        {
+            Frame(frameDt);
+            gpu[frames - latency + i] = _rhi.LastGpuFrameTimeMs;
+        }
+        _rhi.WaitIdle();
         if (capture is not null && !GameTestVisualCapture.TryCapturePng(_rhi, capture))
         {
             throw new InvalidOperationException("Could not read the arena backbuffer.");
         }
-
-        // GPU timestamps lag the submission by FrameLatency. Drain outside the measured interval.
-        for (int i = 0; i < latency; i++)
-        {
-            Frame(Dt);
-            gpu[frames - latency + i] = _rhi.LastGpuFrameTimeMs;
-        }
-        _rhi.WaitIdle();
         Array.Sort(gpu);
         if (gpu[0] <= 0)
         {
             throw new InvalidOperationException("D3D12 GPU timestamps unavailable.");
         }
 
-        Console.WriteLine("| Server tick ms | 99 bots ms | Client #0 CPU ms | GPU avg / p99 ms | FPS | KB/s/client | Lost / recovered | Error cm | Draws | Alloc/60f |");
+        if (Layout.IsShard)
+        {
+            Console.WriteLine($"1.6 km x 1.6 km | {view.EntityCount} replicated ECS entities | {ticks} server ticks / {frames} frames | peak {peakTickMs:F2} ms, {overruns} over budget");
+            Console.WriteLine("| Server budget (33.33 ms) | #0 in AoI / culled | #0 AEAD KB/s | Shard Mbps | Authenticated datagrams |");
+            Console.WriteLine("|---:|---:|---:|---:|---:|");
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"| {serverMs * Layout.TickRate / 10:F1}% | {inScope} / {Layout.Players - inScope} | {clientKbps:F2} | {kbps * Layout.Players * .008:F2} | {after.Received - before.Received} |"));
+        }
+        Console.WriteLine($"| Server tick ms | {Layout.Players - 1} bots ms/tick | Client #0 CPU ms | GPU avg / p99 ms | FPS | Avg KB/s/client | Lost / recovered | Error cm | Draws | Alloc/60f |");
         Console.WriteLine("|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
             $"| {serverMs:F3} | {botsMs:F3} | {cpuMs:F3} | {gpu.Average():F3} / {gpu[^1]:F3} | {fps:F1} | {kbps:F2} | {lost} / {recovered} | {error:F3} | {(double)draws / frames:F0} | {allocated} B |"));

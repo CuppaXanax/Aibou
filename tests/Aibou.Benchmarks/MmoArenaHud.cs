@@ -34,16 +34,26 @@ internal static class MmoArenaHud
         ui.DrawRect(new(16, 11), new(7, 26), Amber);
         ui.DrawText(new(36, 16), "LIVE", Amber, 2);
         Span<char> stats = stackalloc char[128];
+        var layout = view.Layout;
+        int players = layout.Players;
+        if (layout.IsShard)
+        {
+            stats.TryWrite(CultureInfo.InvariantCulture,
+                $"{players:N0} PLAYERS ({view.ScopedPlayers} IN AOI / {players - view.ScopedPlayers} CULLED) | {view.EntityCount:N0} ENTITIES | 30Hz SERVER | {kbps:F1} KB/s | {fps:F0} FPS | {alloc} B/60f", out int length);
+            ui.DrawText(new(122, 17), stats[..length], Color4.White, 1.33f);
+            WorldRadar(ui, view, width, height);
+            return;
+        }
         stats.TryWrite(CultureInfo.InvariantCulture,
-            $"{Players} PLAYERS | {view.EntityCount:N0} NET ENTITIES | 50ms RTT / 2% LOSS | {kbps:F1} KB/s | {fps:F0} FPS | {alloc} B/frame GC", out int chars);
+            $"{players} PLAYERS | {view.EntityCount:N0} NET ENTITIES | 50ms RTT / 2% LOSS | {kbps:F1} KB/s | {fps:F0} FPS | {alloc} B/frame GC", out int chars);
         ui.DrawText(new(122, 17), stats[..chars], Color4.White, 1.5f);
 
-        const float half = 110, scale = (half - 6) / Radius;
+        const float half = 110, scale = (half - 6) / MmoArenaLayout.Radius;
         var center = new Vector2(width - 138, height - 165);
         var corner = center - new Vector2(half);
         ui.DrawRect(corner - new Vector2(7, 35), new(234, 290), Panel);
         ui.DrawRect(corner - new Vector2(7, 35), new(234, 2), Cyan);
-        stats.TryWrite(CultureInfo.InvariantCulture, $"RADAR  {view.ScopedPlayers:D2} / {Players} AOI", out chars);
+        stats.TryWrite(CultureInfo.InvariantCulture, $"RADAR  {view.ScopedPlayers:D2} / {players} AOI", out chars);
         ui.DrawText(corner + new Vector2(1, -21), stats[..chars], Cyan, 1.5f);
         for (int i = 0; i <= 8; i++)
         {
@@ -59,20 +69,20 @@ internal static class MmoArenaHud
         for (int i = 0; i < 180; i++)
         {
             float angle = i * MathF.Tau / 180;
-            var p = own + new Vector2(MathF.Sin(angle), MathF.Cos(angle)) * (Interest * scale);
+            var p = own + new Vector2(MathF.Sin(angle), MathF.Cos(angle)) * (layout.Interest * scale);
             if (Vector2.Abs(p - center) is { X: < half, Y: < half })
             {
                 ui.DrawRect(p, new(1.6f), Cyan);
             }
         }
-        for (int i = Players; i < FirstCrystal; i++)
+        for (int i = players; i < layout.FirstCrystal; i++)
         {
             if (view.Scoped[i] && Vector2.Abs(Blip(i) - center) is { X: < half, Y: < half })
             {
                 ui.DrawRect(Blip(i) - Vector2.One, new(2), Amber);
             }
         }
-        for (int i = 1; i < Players; i++)
+        for (int i = 1; i < players; i++)
         {
             float size = view.Scoped[i] ? 4 : 3;
             ui.DrawRect(Blip(i) - new Vector2(size / 2), new(size), view.Scoped[i] ? Cyan : Muted);
@@ -82,5 +92,50 @@ internal static class MmoArenaHud
         ui.DrawText(corner + new Vector2(0, 232), "IN SCOPE", Cyan, 1.25f);
         ui.DrawText(corner + new Vector2(90, 232), "CULLED", Muted, 1.25f);
         ui.DrawText(corner + new Vector2(169, 232), "SHOTS", Amber, 1.25f);
+    }
+
+    private static void WorldRadar(UiOverlayPass ui, View view, float width, float height)
+    {
+        var layout = view.Layout;
+        const float half = 140, zoom = 10;
+        var center = new Vector2(width - 165, height - 193);
+        var corner = center - new Vector2(half);
+        float scale = half / layout.HalfExtent;
+        ui.DrawRect(corner - new Vector2(8, 32), new(296, 350), Panel);
+        ui.DrawRect(corner - new Vector2(8, 32), new(296, 2), Cyan);
+        ui.DrawText(corner - new Vector2(0, 20), "SHARD  //  1.6 KM WORLD", Cyan, 1.5f);
+        for (int i = 0; i <= 8; i++)
+        {
+            ui.DrawRect(corner + new Vector2(0, half * i / 4), new(half * 2, 1), Grid);
+            ui.DrawRect(corner + new Vector2(half * i / 4, 0), new(1, half * 2), Grid);
+        }
+
+        // Keep the world-scale layer geographically correct. Magnify only the
+        // local battle in a separate tactical lens inside the central clear zone.
+        Vector3 own = view.Poses[0].Position;
+        Vector2 lens = center + new Vector2(own.X, own.Z) * scale;
+        float radius = layout.Interest * scale * zoom;
+        for (int i = 0; i < 180; i++)
+        {
+            float a = i * MathF.Tau / 180;
+            ui.DrawRect(lens + new Vector2(MathF.Cos(a), MathF.Sin(a)) * radius, new(1.6f), Cyan);
+        }
+        for (int i = 1; i < layout.Players; i++)
+        {
+            var p = view.Poses[i].Position;
+            if (view.Scoped[i])
+            {
+                var offset = new Vector2(p.X - own.X, p.Z - own.Z) * (scale * zoom);
+                ui.DrawRect(lens + offset - new Vector2(1.25f), new(2.5f), Cyan);
+            }
+            else if (view.Poses[i].Rotation != default)
+            {
+                ui.DrawRect(center + new Vector2(p.X, p.Z) * scale - Vector2.One, new(1.7f), Muted);
+            }
+        }
+        ui.DrawRect(lens - new Vector2(3), new(6), Amber);
+        ui.DrawText(corner + new Vector2(0, 292), "AOI 10X", Cyan, 1.4f);
+        ui.DrawText(corner + new Vector2(102, 292), "REMOTE", Muted, 1.4f);
+        ui.DrawText(corner + new Vector2(207, 292), "YOU", Amber, 1.4f);
     }
 }

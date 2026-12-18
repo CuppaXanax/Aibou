@@ -38,15 +38,23 @@ public static class Program
             MathBenchmarkRunner.Run();
             return;
         }
-        if (args.Contains("--mmo-arena") || args.Contains("--mmo-arena-window"))
+        int shard = Array.FindIndex(args, arg => arg is "--mmo-shard" or "--mmo-shard-window");
+        if (shard >= 0 || args.Contains("--mmo-arena") || args.Contains("--mmo-arena-window"))
         {
-            int capture = Array.IndexOf(args, "--capture");
-            if (capture >= 0 && (capture + 1 == args.Length || args.Contains("--mmo-arena-window")))
+            bool windowed = args.Contains("--mmo-arena-window") || args.Contains("--mmo-shard-window");
+            int count = 1000;
+            if (shard >= 0 && shard + 1 < args.Length && args[shard + 1] != "--capture" &&
+                (!int.TryParse(args[shard + 1], out count) || count is < 1 or > 2048))
             {
-                throw new ArgumentException("Use --mmo-arena --capture <output.png>.");
+                throw new ArgumentException("Shard player count must be between 1 and 2048.");
+            }
+            int capture = Array.IndexOf(args, "--capture");
+            if (capture >= 0 && (capture + 1 == args.Length || windowed))
+            {
+                throw new ArgumentException("Use --capture <output.png> with a headless MMO benchmark.");
             }
 
-            MmoArenaBenchmarkRunner.Run(args.Contains("--mmo-arena-window"), capture >= 0 ? args[capture + 1] : null);
+            MmoArenaBenchmarkRunner.Run(windowed, capture >= 0 ? args[capture + 1] : null, shard >= 0 ? count : null);
             return;
         }
         if (args.Contains("--netcode-prod"))

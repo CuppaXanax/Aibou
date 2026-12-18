@@ -9,16 +9,17 @@ using Aibou.Rendering.Lighting;
 using Aibou.World;
 using Aibou.World.Components;
 using static Aibou.Benchmarks.MmoArenaNetwork;
+using static Aibou.Benchmarks.MmoArenaLayout;
 
 namespace Aibou.Benchmarks;
 
 internal sealed class MmoArenaScene
 {
     private readonly RenderScene _scene;
-    private readonly Entity[] _players = new Entity[Players];
+    private readonly Entity[] _players;
     private readonly Entity _camera;
-    private readonly uint[] _instances = new uint[Entities];
-    private readonly Vector3[] _previous = new Vector3[FirstCrystal];
+    private readonly uint[] _instances;
+    private readonly Vector3[] _previous;
     private readonly AssetHandle<AibouMesh> _cube, _orb;
     private readonly AssetHandle<AibouMaterial> _cyan, _gold, _mint, _rose;
     private readonly uint _marker;
@@ -26,8 +27,16 @@ internal sealed class MmoArenaScene
     private float _yaw = -.38f, _pitch = .43f, _distance = 20;
     private bool _follow;
 
-    internal MmoArenaScene(IAibouHost host, RendererSubsystem renderer, string? avatar)
+    internal MmoArenaScene(IAibouHost host, RendererSubsystem renderer, string? avatar, MmoArenaLayout layout)
     {
+        _players = new Entity[layout.LocalCapacity];
+        _instances = new uint[layout.Entities];
+        _previous = new Vector3[layout.FirstCrystal];
+        if (layout.IsShard)
+        {
+            _pitch = .79f;
+            _distance = 35;
+        }
         var world = host.Services.GetRequiredService<EntityWorld>();
         var content = host.Services.GetRequiredService<ContentManager>();
         var animation = host.Services.GetRequiredService<IAnimationSystem>();
@@ -46,7 +55,7 @@ internal sealed class MmoArenaScene
             strides[i] = content.RegisterAnimationClip(Stride(skeleton, i));
         }
 
-        for (int i = 0; i < Players; i++)
+        for (int i = 0; i < _players.Length; i++)
         {
             var entity = _players[i] = world.Spawn();
             if (!world.BindModelAnimation(entity, vrm))
@@ -178,13 +187,18 @@ internal sealed class MmoArenaScene
     {
         var own = view.Poses[0].Position;
         var target = (_follow ? own : Vector3.Zero) + Vector3.UnitY;
+        if (view.Layout.IsShard && !_follow)
+        {
+            target += new Vector3(MathF.Cos(_yaw), 0, -MathF.Sin(_yaw)) * (_distance * .09f);
+        }
         _camera.GetRef<CameraData>().LookAtTarget = target;
         var camera = _camera;
         camera.Position = target + Vector3.Transform(Vector3.UnitZ * _distance, Quaternion.CreateFromYawPitchRoll(_yaw, -_pitch, 0));
         _scene.UpdateTransform(_marker, Matrix4x4.CreateScale(.58f, .015f, .58f) * Matrix4x4.CreateTranslation(own + Vector3.UnitY * .025f));
-        for (int i = 0; i < Players; i++)
+        var layout = view.Layout;
+        for (int i = 0; i < _players.Length; i++)
         {
-            if (view.Poses[i].Rotation == default)
+            if (view.Poses[i].Rotation == default || (layout.IsShard && !view.Scoped[i]))
             {
                 _players[i].Position = new Vector3(0, -100, 0);
                 continue;
@@ -194,7 +208,7 @@ internal sealed class MmoArenaScene
         }
 
         int lights = 0;
-        for (int i = Players; i < Entities; i++)
+        for (int i = layout.Players; i < layout.Entities; i++)
         {
             if (!view.Scoped[i])
             {
@@ -208,7 +222,7 @@ internal sealed class MmoArenaScene
             }
             var pos = view.Poses[i].Position;
             Matrix4x4 matrix;
-            if (i < FirstCrystal)
+            if (i < layout.FirstCrystal)
             {
                 Vector3 d = pos - _previous[i];
                 _previous[i] = pos;
@@ -221,7 +235,7 @@ internal sealed class MmoArenaScene
                     _scene.PointLights[lights++] = PointLight.Create(pos, 4, color, 5);
                 }
             }
-            else if (i < FirstDrone)
+            else if (i < layout.FirstDrone)
             {
                 matrix = Matrix4x4.CreateScale(.15f, .35f, .15f) * Matrix4x4.CreateFromYawPitchRoll(time * 2 + i, .6f, .7f);
             }
@@ -232,8 +246,8 @@ internal sealed class MmoArenaScene
             matrix.Translation = pos;
             if (_instances[i] == 0)
             {
-                var material = i >= FirstDrone ? _rose : i >= FirstCrystal ? _mint : i % 2 == 0 ? _gold : _cyan;
-                _instances[i] = _scene.AddInstance(i < FirstCrystal ? _orb : _cube, material, matrix);
+                var material = i >= layout.FirstDrone ? _rose : i >= layout.FirstCrystal ? _mint : i % 2 == 0 ? _gold : _cyan;
+                _instances[i] = _scene.AddInstance(i < layout.FirstCrystal ? _orb : _cube, material, matrix);
             }
             else
             {

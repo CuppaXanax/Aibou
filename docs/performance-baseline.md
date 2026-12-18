@@ -100,6 +100,8 @@ benchmark executable exposes these fixed workload suites:
 | Production networking / UDP | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --netcode-prod` |
 | 100-player MMO arena (Windows D3D12, 1080p) | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --mmo-arena` (optional `--capture arena.png` after measurement) |
 | Live MMO arena | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --mmo-arena-window` (WASD, Shift dash, Space fire, drag orbit, wheel zoom, F follow, Esc exit) |
+| MMO shard (Windows D3D12, 1080p) | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --mmo-shard 1000` (optional `--capture shard.png`) |
+| Live MMO shard | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --mmo-shard-window 1000` (same controls as the arena) |
 | Networking scale | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --netcode-scale` |
 | Mixed headless end-to-end | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --e2e` |
 | VFX | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --vfx` |
@@ -125,6 +127,27 @@ Lost counts all conditioner drops; recovered
 counts missing input datagrams restored before consumption via redundancy,
 not snapshot retries. Error compares prediction to the received pose at the
 same tick before reconciliation. Allocation is process-wide managed bytes.
+
+Both shard commands accept an optional count (default 1,000; range 1–2,048).
+Each player has a UDP socket, encrypted connection and client ECS replica. At
+the default size the 1.6 km square shard contains 1,000 players, 2,000 shot
+slots, 1,000 crystals and 1,000 drones. The central battle has 100 players;
+36 satellite battles have 25 each. The 30 Hz server sends 10 Hz spatial
+snapshots (26 m radius, up to five packets per update). Only Client #0
+subscribes to the separate 2 Hz coarse world radar. The radar magnifies the
+local AoI 10×; remote dots never create 3D avatars. The HUD includes radar
+in Client #0's bandwidth, distinguished from the all-client mean and total.
+
+Headless shard runs warm up for 180 rendered frames (including two bulk AoI
+transitions to grow deferred despawn queues), then measure 60 frames at a
+simulated 1/60 s per frame (30 server ticks). FPS is measured wall-clock
+throughput, not a forced 60 FPS. The live window uses elapsed time instead.
+Both modes interpolate between predicted local ticks and sample buffered
+remote snapshots. Conditioner delays are checked on simulation ticks, so
+50 ms is the configured network RTT, not measured application latency.
+Server and parallel bot wall times are per tick; client CPU and GPU times are
+per rendered frame. Peak server tick and overrun count expose snapshot spikes
+that the average percentage of the 33.33 ms budget would otherwise hide.
 
 All are non-browser workloads. The virtual-geometry and GPU stress
 profiles require a compatible graphics device/driver and should run only on a

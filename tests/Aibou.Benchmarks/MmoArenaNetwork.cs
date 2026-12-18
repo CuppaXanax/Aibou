@@ -9,26 +9,30 @@ using Aibou.World.Networking;
 
 namespace Aibou.Benchmarks;
 
-/// <summary>One authority, 100 independently decoded ECS replicas and a packet-only presentation feed.</summary>
+/// <summary>One authority, independently decoded ECS replicas and a packet-only presentation feed.</summary>
 internal sealed class MmoArenaNetwork : IDisposable
 {
-    internal const int Players = 100, FirstCrystal = Players * 3, FirstDrone = 800, Entities = 1024;
-    internal const float Radius = 32, Interest = 14;
-    internal const double Dt = 1.0 / 60;
+    internal MmoArenaLayout Layout { get; }
+    private int Players => Layout.Players;
+    private int Entities => Layout.Entities;
+    private int FirstCrystal => Layout.FirstCrystal;
+    private double Dt => Layout.Dt;
     private const int InputLead = 4;
     private static readonly NetConnectionId ServerId = new(1);
-    private readonly EntityWorld _world = new(Entities);
-    private readonly EntityId[] _ids = new EntityId[Entities];
+    private readonly EntityWorld _world;
+    private readonly EntityId[] _ids;
     private readonly ComponentTable<NetTransform3D> _poses;
-    private readonly SpatialInterestGrid _grid = new(Entities, cellSize: 7);
+    private readonly SpatialInterestGrid _grid;
     private readonly JobScheduler _jobs = new();
-    private readonly PacketBufferPool _pool = new(4096);
+    private readonly JobRangeDelegate _stepBots, _drainBots;
+    private int _batchStart;
+    private readonly PacketBufferPool _pool;
     private readonly ReplicationManager _replication;
     private readonly Endpoint _server;
-    private readonly Client[] _clients = new Client[Players];
-    private readonly NetInputBuffer<Command>[] _inputs = new NetInputBuffer<Command>[Players];
-    private readonly Shot[] _shots = new Shot[FirstCrystal - Players];
-    private readonly Movement _movement = new();
+    private readonly Client[] _clients;
+    private readonly NetInputBuffer<Command>[] _inputs;
+    private readonly Shot[] _shots;
+    private readonly Movement _movement;
     private uint _tick;
 
     internal View Display { get; }
@@ -37,17 +41,29 @@ internal sealed class MmoArenaNetwork : IDisposable
     internal long Recovered { get; private set; }
     internal uint Tick => _tick;
 
-    internal MmoArenaNetwork()
+    internal MmoArenaNetwork(MmoArenaLayout layout)
     {
+        Layout = layout;
+        _world = new EntityWorld(Entities);
+        _grid = new SpatialInterestGrid(Entities, cellSize: layout.Interest / 2);
+        _pool = new PacketBufferPool(Math.Max(4096, Players * 8));
+        _ids = new EntityId[Entities];
+        _clients = new Client[Players];
+        _inputs = new NetInputBuffer<Command>[Players];
+        _shots = new Shot[FirstCrystal - Players];
+        _movement = new Movement(layout);
+        _stepBots = StepBots;
+        _drainBots = DrainBots;
         var schema = NetComponentRegistry.CreateDefault(_movement.Codec);
         _replication = new ReplicationManager(ReplicationRole.Server, schema, Entities, Entities,
-            Players, maxPacketsPerTick: 8, baselineRingDepth: 8, maxInScopePerConnection: Entities)
+            Players, maxPacketsPerTick: layout.IsShard ? 5 : 8, baselineRingDepth: 8,
+            maxInScopePerConnection: layout.ScopeCapacity)
         {
             JobScheduler = _jobs,
             InterestFilter = new SpatialInterestFilter(_grid, Players, frameCountBeforeCulling: 1,
-                maxTrackedPerConnection: Entities)
+                maxTrackedPerConnection: layout.ScopeCapacity)
         };
-        Display = new View(_movement);
+        Display = new View(_movement, layout);
         var options = new UdpNetTransportOptions
         {
             MaxConnections = Players,
@@ -58,14 +74,14 @@ internal sealed class MmoArenaNetwork : IDisposable
         };
         try
         {
-            _server = new Endpoint(options, serverPort: 0, Players, ReceiveInput);
+            _server = new Endpoint(options, serverPort: 0, Players, ReceiveInput, layout);
             var server = _server.Transport;
             // Complete one authenticated join at a time. The server assigns the first
             // free slot, so arrival order (not UDP scheduling) binds player i to i+1.
             for (int i = 0; i < Players; i++)
             {
                 _inputs[i] = new();
-                var client = _clients[i] = new Client(options, server.LocalPort, i, schema, i == 0 ? Display : null);
+                var client = _clients[i] = new Client(options, server.LocalPort, i, schema, i == 0 ? Display : null, layout);
                 var udp = client.Link.Transport;
                 long start = Stopwatch.GetTimestamp();
                 while (!udp.IsConnected)
@@ -105,7 +121,7 @@ internal sealed class MmoArenaNetwork : IDisposable
                 throw new InvalidOperationException("Unexpected arena network ID.");
             }
 
-            var position = i < Players ? Formation(i, 0) : Vector3.Zero;
+            var position = i < Players ? layout.Formation(i, 0) : Vector3.Zero;
             _poses.Set(entity.Id, new NetTransform3D(position, Quaternion.Identity));
         }
     }
@@ -130,6 +146,25 @@ internal sealed class MmoArenaNetwork : IDisposable
         return new Traffic(bytes, sent, received, dropped);
     }
 
+    internal long ClientZeroFramedBytes => _server.ToFirstClient + _clients[0].Link.SentBytes + 34 * _clients[0].Link.Sent;
+
+    private void StepBots(int start, int end, int worker)
+    {
+        var tick = new NetTick(_tick);
+        for (int i = _batchStart + start; i < _batchStart + end; i++)
+        {
+            _clients[i].Step(i, tick, default, sprint: false, fire: false);
+        }
+    }
+
+    private void DrainBots(int start, int end, int worker)
+    {
+        for (int i = start + 1; i <= end; i++)
+        {
+            _clients[i].Link.DrainSocket();
+        }
+    }
+
     internal void Step(Vector2 direction = default, bool sprint = false, bool fire = false)
     {
         var tick = new NetTick(++_tick);
@@ -139,15 +174,30 @@ internal sealed class MmoArenaNetwork : IDisposable
         ServerTime += Stopwatch.GetTimestamp() - start;
 
         _clients[0].Step(0, tick, direction, sprint, fire);
-        start = Stopwatch.GetTimestamp();
-        for (int i = 1; i < Players; i++)
+        // Drain between bot batches so a thousand simultaneous ACKs and commands
+        // don't overflow the OS receive queue. Only the main thread pumps the server.
+        for (_batchStart = 1; _batchStart < Players; _batchStart += 128)
         {
-            _clients[i].Step(i, tick, default, sprint: false, fire: false);
+            start = Stopwatch.GetTimestamp();
+            int count = Math.Min(128, Players - _batchStart);
+            if (Layout.IsShard)
+            {
+                _jobs.DispatchParallelFor(count, 16, _stepBots, adaptiveInlineThreshold: 16);
+            }
+            else
+            {
+                StepBots(0, count, 0);
+            }
+            BotTime += Stopwatch.GetTimestamp() - start;
+            if (_batchStart + count < Players)
+            {
+                start = Stopwatch.GetTimestamp();
+                _server.DrainSocket();
+                ServerTime += Stopwatch.GetTimestamp() - start;
+            }
         }
 
         long now = Stopwatch.GetTimestamp();
-        BotTime += now - start;
-
         _server.DrainSocket();
         Simulate(tick);
         if (_tick % 3 == 0)
@@ -155,7 +205,7 @@ internal sealed class MmoArenaNetwork : IDisposable
             _replication.FlushTick(_world, _server, tick);
         }
 
-        if (_tick % 6 == 0)
+        if (_tick % Layout.RadarPeriod == 0)
         {
             BroadcastRadar(tick);
         }
@@ -166,9 +216,13 @@ internal sealed class MmoArenaNetwork : IDisposable
         // Enqueue at this tick's clock; delivery begins only on a subsequent Advance.
         _clients[0].Link.DrainSocket();
         start = Stopwatch.GetTimestamp();
-        for (int i = 1; i < Players; i++)
+        if (Layout.IsShard && Players > 1)
         {
-            _clients[i].Link.DrainSocket();
+            _jobs.DispatchParallelFor(Players - 1, 16, _drainBots, adaptiveInlineThreshold: 16);
+        }
+        else
+        {
+            DrainBots(0, Players - 1, 0);
         }
         BotTime += Stopwatch.GetTimestamp() - start;
     }
@@ -185,18 +239,17 @@ internal sealed class MmoArenaNetwork : IDisposable
         }
     }
 
-    private static Vector3 Formation(int i, float t)
-    {
-        int squad = i / 5, member = i % 5;
-        float r = 6 + 5.5f * (squad % 4);
-        float theta = squad * 2.399963f + t * (squad % 2 == 0 ? 3.1f : -3.1f) / r;
-        float offset = member == 0 ? 0 : 1.6f;
-        return new Vector3(r * MathF.Sin(theta) + offset * MathF.Sin(member * MathF.PI / 2), 0,
-            r * MathF.Cos(theta) + offset * MathF.Cos(member * MathF.PI / 2));
-    }
-
     private void Simulate(NetTick tick)
     {
+        // Exercise bulk AoI exits during join to reserve deferred despawn queues.
+        // Repeat on the shard because clients can lose an entire exit packet.
+        uint joinTick = Layout.IsShard && _tick > 30 ? _tick - 30 : _tick;
+        float radius = joinTick <= 18 ? Layout.Interest + 6 : Layout.Interest;
+        if (Layout.IsShard && joinTick is > 18 and <= 24)
+        {
+            radius = Layout.Interest / 2;
+        }
+
         for (int i = 0; i < Players; i++)
         {
             _inputs[i].TryConsume(tick, out var input);
@@ -205,15 +258,12 @@ internal sealed class MmoArenaNetwork : IDisposable
             pose = next;
             var p = pose.Position;
             var connection = new NetConnectionId((uint)i + 1);
-            // A wider join view exercises a bulk AOI exit during warmup. This grows each
-            // client world's deferred-despawn queue before ordinary interest churn.
-            float radius = _tick <= 18 ? Interest + 6 : Interest;
             _replication.SetConnectionView(connection, new NetConnectionView(connection, p.X, p.Z, radius));
             _grid.UpdatePosition(i, p.X, p.Z);
             if (input.Fire)
             {
-                int slot = i * 2 + (int)((_tick / 60) & 1);
-                Vector3 velocity = Vector3.Transform(Vector3.UnitZ, pose.Rotation) * 10 - p * .55f;
+                int slot = i * 2 + (int)((_tick / Layout.TickRate) & 1);
+                Vector3 velocity = Vector3.Transform(Vector3.UnitZ, pose.Rotation) * 10 - (p - Layout.Center(i)) * .55f;
                 _shots[slot] = new Shot(_tick, p + Vector3.UnitY, velocity);
             }
         }
@@ -238,37 +288,48 @@ internal sealed class MmoArenaNetwork : IDisposable
                 float r = 30 * MathF.Sqrt((i - FirstCrystal + .5f) / (Entities - FirstCrystal));
                 float a = i * 2.399963f;
                 float y = .54f + .21f * MathF.Sin(t * 3 + i);
-                if (i >= FirstDrone)
+                if (i >= Layout.FirstDrone)
                 {
                     r = 4 + i % 26;
                     a += t * (i % 2 == 0 ? .32f : -.24f);
                     y = 2.8f + 1.5f * MathF.Sin(t * 2 + i);
                 }
-                p = new Vector3(MathF.Sin(a) * r, y, MathF.Cos(a) * r);
+                p = Layout.Center(i % Players) + new Vector3(MathF.Sin(a) * r, y, MathF.Cos(a) * r);
             }
             _poses.GetRef(_ids[i]).Position = p;
             _grid.UpdatePosition(i, p.X, p.Z);
         }
     }
 
-    // A separate, coarse 10 Hz minimap feed keeps distant blips available without
-    // bypassing AoI or giving the renderer access to the authoritative world.
+    // Only the shard's spectator HUD subscribes to the 2 Hz world map. Chunk by
+    // player ID so losing one MTU never invalidates the rest of the map.
     private void BroadcastRadar(NetTick tick)
     {
-        Span<byte> bytes = stackalloc byte[512];
-        var writer = new NetBitWriter(bytes);
-        writer.WriteUInt32(tick.Value);
-        writer.WriteUInt16((ushort)_replication.ReplicatedEntityCount);
-        for (int i = 0; i < Players; i++)
+        Span<byte> bytes = stackalloc byte[PacketBufferPool.SafePayloadBudget];
+        const int chunk = (PacketBufferPool.SafePayloadBudget - 8) / 3;
+        float extent = Layout.HalfExtent;
+        for (int first = 0; first < Players; first += chunk)
         {
-            Vector3 p = _poses.GetRef(_ids[i]).Position;
-            writer.WriteQuantizedFloat(p.X, -Radius, Radius, 10);
-            writer.WriteQuantizedFloat(p.Z, -Radius, Radius, 10);
-        }
-        int size = writer.Flush();
-        for (uint i = 1; i <= Players; i++)
-        {
-            _server.TrySend(new NetConnectionId(i), NetChannelKind.Control, bytes[..size]);
+            var writer = new NetBitWriter(bytes);
+            writer.WriteUInt32(tick.Value);
+            writer.WriteUInt16((ushort)_replication.ReplicatedEntityCount);
+            if (Layout.IsShard)
+            {
+                writer.WriteUInt16((ushort)first);
+            }
+            int end = Math.Min(Players, first + chunk);
+            for (int i = first; i < end; i++)
+            {
+                Vector3 p = _poses.GetRef(_ids[i]).Position;
+                writer.WriteQuantizedFloat(p.X, -extent, extent, Layout.RadarBits);
+                writer.WriteQuantizedFloat(p.Z, -extent, extent, Layout.RadarBits);
+            }
+            int size = writer.Flush();
+            int recipients = Layout.IsShard ? 1 : Players;
+            for (uint i = 1; i <= recipients; i++)
+            {
+                _server.TrySend(new NetConnectionId(i), NetChannelKind.Control, bytes[..size]);
+            }
         }
     }
 
@@ -278,13 +339,18 @@ internal sealed class MmoArenaNetwork : IDisposable
             _replication.ActiveConnectionCount != Players || _replication.ReplicatedEntityCount != Entities ||
             _replication.PacketsDropped != 0 || _replication.QualityMetrics.ForcedRingLossCount != 0 ||
             Display.EntityCount != Entities || Display.CorrectionsMeasured == 0 ||
-            Display.ScopedPlayers is <= 1 or >= Players)
+            Display.RadarPlayers != Players || Display.ScopedPlayers == 0 ||
+            (!Layout.IsShard && Display.ScopedPlayers >= Players))
         {
             throw new InvalidOperationException("Arena replication, AoI or reconciliation did not reach steady state.");
         }
 
         for (int i = 0; i < Players; i++)
         {
+            if (Layout.IsShard && Display.Scoped[i] != (i < Layout.LocalCapacity))
+            {
+                throw new InvalidOperationException($"Unexpected shard player {i} scope, {Display.ScopedPlayers} in AoI.");
+            }
             if (_inputs[i].ConsumedCount == 0 || !_clients[i].Ready)
             {
                 throw new InvalidOperationException($"Client {i} failed to exchange inputs and snapshots.");
@@ -324,15 +390,17 @@ internal sealed class MmoArenaNetwork : IDisposable
         }
     }
 
-    internal sealed class Movement : IPredictedSimulation<Command, NetTransform3D>
+    internal sealed class Movement(MmoArenaLayout layout) : IPredictedSimulation<Command, NetTransform3D>
     {
-        internal readonly NetTransform3DSerializer Codec = new(new(-48, -8, -48), new(48, 8, 48), 16);
+        internal readonly NetTransform3DSerializer Codec = layout.IsShard
+            ? new(new(-800, -8, -800), new(800, 8, 800), 20)
+            : new(new(-48, -8, -48), new(48, 8, 48), 16);
 
         public void Step(in NetTransform3D state, in Command input, float dt, out NetTransform3D next)
         {
             Vector3 v = input.Velocity;
             Vector3 p = state.Position + v * dt;
-            if (p.LengthSquared() > 900)
+            if (p.LengthSquared() > 900 && (!layout.IsShard || state.Position.LengthSquared() < 10000))
             {
                 p = Vector3.Normalize(p) * 30;
             }
@@ -355,30 +423,56 @@ internal sealed class MmoArenaNetwork : IDisposable
 
     // Replication owns server-bound control (ACK) and client-bound unreliable (snapshot)
     // packets. Route the other direction/channel pairs to game code on the same lossy link.
-    private sealed class Endpoint(UdpNetTransportOptions options, int serverPort, int index, Action<NetTransportEvent>? receive) : INetTransport
+    private sealed class Endpoint(UdpNetTransportOptions options, int serverPort, int index,
+        Action<NetTransportEvent>? receive, MmoArenaLayout layout) : INetTransport
     {
-        private readonly NetConditioner _inbound = new(new NetConditionerOptions
+        private readonly NetConditioner[] _inbound = CreateQueues(layout, serverPort, index);
+        private int _readQueue;
+
+        private static NetConditioner[] CreateQueues(MmoArenaLayout layout, int port, int index)
         {
-            LatencyMs = 25, JitterMs = 10, PacketLoss = .02f, Seed = unchecked(9173 + index * 104729)
-        }, capacity: serverPort == 0 ? 1024 : 64);
+            // Per-peer inbound queues avoid cross-client head-of-line blocking
+            // and quadratic delay-queue scans on the shard server.
+            var queues = new NetConditioner[port == 0 && layout.IsShard ? layout.Players : 1];
+            for (int i = 0; i < queues.Length; i++)
+            {
+                queues[i] = new NetConditioner(new NetConditionerOptions
+                {
+                    LatencyMs = 25, JitterMs = 10, PacketLoss = .02f, Seed = unchecked(9173 + (index + i) * 104729)
+                }, capacity: port != 0 ? 64 : layout.IsShard ? 16 : 1024);
+            }
+            return queues;
+        }
+
         internal UdpNetTransport Transport { get; } = serverPort == 0
             ? UdpNetTransport.CreateServer(IPAddress.Loopback, port: 0, options)
             : UdpNetTransport.CreateClient(IPAddress.Loopback, serverPort, options);
         internal long SentBytes { get; private set; }
         internal long Sent { get; private set; }
         internal long Received { get; private set; }
-        internal long Drops => _inbound.DroppedPacketCount;
+        internal long ToFirstClient { get; private set; }
+        internal long Drops { get; private set; }
         internal Action<NetTick>? BeforeSnapshot;
         public bool IsServer => Transport.IsServer;
         public PacketBufferPool BufferPool => Transport.BufferPool;
         public void Disconnect(NetConnectionId id) => Transport.Disconnect(id);
         public void Dispose()
         {
-            _inbound.Dispose();
+            foreach (var queue in _inbound)
+            {
+                queue.Dispose();
+            }
             Transport.Dispose();
         }
 
-        internal void Advance() => _inbound.Advance(Dt);
+        internal void Advance()
+        {
+            _readQueue = 0;
+            foreach (var queue in _inbound)
+            {
+                queue.Advance(layout.Dt);
+            }
+        }
 
         internal void DrainSocket()
         {
@@ -391,7 +485,11 @@ internal sealed class MmoArenaNetwork : IDisposable
                 // Every packet pays sendto, recvfrom and AEAD before synthetic loss.
                 // Enqueue takes ownership, including releasing dropped pooled buffers.
                 Received++;
-                _inbound.Enqueue(ev.ConnectionId, ev.Channel, ev.Packet);
+                int queue = _inbound.Length == 1 ? 0 : (int)ev.ConnectionId.Value - 1;
+                if (!_inbound[queue].Enqueue(ev.ConnectionId, ev.Channel, ev.Packet))
+                {
+                    Drops++;
+                }
             }
         }
 
@@ -403,13 +501,22 @@ internal sealed class MmoArenaNetwork : IDisposable
             }
             Sent++;
             SentBytes += payload.Length;
+            if (id.Value == 1)
+            {
+                ToFirstClient += payload.Length + 34;
+            }
             return true;
         }
 
         public bool TryPollEvent(out NetTransportEvent ev)
         {
-            while (_inbound.TryDequeueReady(out ev))
+            while (_readQueue < _inbound.Length)
             {
+                if (!_inbound[_readQueue].TryDequeueReady(out ev))
+                {
+                    _readQueue++;
+                    continue;
+                }
                 if (ev.Channel == (IsServer ? NetChannelKind.Control : NetChannelKind.Unreliable))
                 {
                     if (BeforeSnapshot is not null)
@@ -425,13 +532,16 @@ internal sealed class MmoArenaNetwork : IDisposable
                 try { receive?.Invoke(ev); }
                 finally { ev.Packet.Release(); }
             }
+            ev = default;
             return false;
         }
     }
 
     private sealed class Client : IDisposable
     {
-        private readonly EntityWorld _world = new(Entities, WorldSpace.None);
+        private readonly EntityWorld _world;
+        private readonly MmoArenaLayout _layout;
+        private readonly PacketBufferPool? _localPool;
         private readonly ReplicationManager _replication;
         private readonly NetInputBuffer<Command> _history = new();
         private readonly View? _display;
@@ -439,20 +549,30 @@ internal sealed class MmoArenaNetwork : IDisposable
         internal readonly Endpoint Link;
         internal bool Ready => Link.Transport.IsConnected && Link.Transport.RejectedPacketCount == 0 &&
             _replication.ActiveConnectionCount == 1 && _replication.PacketsDropped == 0 &&
-            _replication.ReplicatedEntityCount is > 0 and < Entities && _replication.PacketsSent > 0 &&
+            _replication.ReplicatedEntityCount > 0 && _replication.PacketsSent > 0 &&
             _world.Registry.ActiveCount == _replication.ReplicatedEntityCount;
 
-        internal Client(UdpNetTransportOptions options, int serverPort, int index, NetComponentRegistry registry, View? display)
+        internal Client(UdpNetTransportOptions options, int serverPort, int index, NetComponentRegistry registry, View? display,
+            MmoArenaLayout layout)
         {
+            _layout = layout;
+            _world = new EntityWorld(layout.ScopeCapacity, WorldSpace.None);
             _display = display;
-            Link = new Endpoint(options, serverPort, index, display is null ? null : display.Radar);
+            if (layout.IsShard)
+            {
+                // Receive buffers remain owned by one bot across parallel decode jobs.
+                _localPool = new PacketBufferPool(64);
+                options.BufferPool = _localPool;
+            }
+            Link = new Endpoint(options, serverPort, index, display is null ? null : display.Radar, layout);
             if (display is not null)
             {
                 Link.BeforeSnapshot = BeginSnapshot;
             }
 
-            _replication = new ReplicationManager(ReplicationRole.Client, registry, Entities, Entities,
-                maxConnections: 1, maxPacketsPerTick: 1);
+            _replication = new ReplicationManager(ReplicationRole.Client, registry, layout.Entities, layout.ScopeCapacity,
+                maxConnections: 1, maxPacketsPerTick: 1, baselineRingDepth: layout.IsShard ? 1 : 4,
+                maxInScopePerConnection: layout.ScopeCapacity, sentRecordRingCapacity: layout.IsShard ? 1024 : 4096);
         }
 
         internal void PumpHandshake() => _replication.ProcessTransportEvents(Link.Transport, _world);
@@ -481,17 +601,18 @@ internal sealed class MmoArenaNetwork : IDisposable
         internal void Step(int i, NetTick tick, Vector2 manual, bool sprint, bool fire)
         {
             Link.Advance();
-            _world.BeginFrame((float)Dt);
+            float dt = (float)_layout.Dt;
+            _world.BeginFrame(dt);
             _replication.ProcessTransportEvents(Link, _world);
-            _world.EndFrame((float)Dt); // Commit deferred despawns before slots re-enter interest.
+            _world.EndFrame(dt); // Commit deferred despawns before slots re-enter interest.
             FinishSnapshot();
             _replication.FlushTick(_world, Link, tick);
 
-            NetTick future = tick.Add(InputLead);
-            float t = future.Value * (float)Dt;
-            Vector3 target = Formation(i, t + .45f);
+            NetTick future = tick.Add(_layout.IsShard ? 3u : InputLead);
+            float t = future.Value * dt;
+            Vector3 target = _layout.Formation(i, t + .45f);
             Vector3 current = _replication.EntityMap.TryGetEntity(new NetEntityId(i, 1), out var local)
-                ? _world.Table<NetTransform3D>().GetRef(local).Position : Formation(i, t);
+                ? _world.Table<NetTransform3D>().GetRef(local).Position : _layout.Formation(i, t);
             Vector3 v = target - current;
             v.Y = 0;
             if (v.LengthSquared() > 1e-6f)
@@ -499,7 +620,7 @@ internal sealed class MmoArenaNetwork : IDisposable
                 v = Vector3.Normalize(v);
             }
 
-            uint phase = (future.Value + (uint)i * 17) % 150;
+            uint phase = (future.Value * (_layout.IsShard ? 2u : 1u) + (uint)i * 17) % 150;
             if (phase is >= 65 and < 74)
             {
                 v = new Vector3(-v.Z, 0, v.X);
@@ -512,7 +633,7 @@ internal sealed class MmoArenaNetwork : IDisposable
             }
 
             var cmd = new Command((short)(v.X * 1000), (short)(v.Z * 1000),
-                (future.Value + (uint)i * 13) % 60 == 0 || fire && future.Value % 10 == 0);
+                (future.Value + (uint)i * 13) % _layout.TickRate == 0 || fire && future.Value % 10 == 0);
             _history.Push(future, cmd);
             _display?.Predict(future, cmd);
             Span<byte> bytes = stackalloc byte[32];
@@ -524,21 +645,25 @@ internal sealed class MmoArenaNetwork : IDisposable
         public void Dispose()
         {
             Link.Dispose();
+            _localPool?.Dispose();
             _world.Dispose();
         }
     }
 
-    internal sealed class View(Movement movement)
+    internal sealed class View(Movement movement, MmoArenaLayout layout)
     {
-        private readonly PredictionController<Command, NetTransform3D> _prediction = new(movement, (float)Dt);
-        private readonly InterpolationController _remote = new(Entities, 12, 6, 3);
-        private readonly InterpolationController _radar = new(Players, 8, 9, 6);
-        private readonly NetTransform3D[] _received = new NetTransform3D[Entities];
+        internal MmoArenaLayout Layout => layout;
+        private readonly PredictionController<Command, NetTransform3D> _prediction = new(movement, (float)layout.Dt);
+        private readonly InterpolationController _remote = new(layout.Entities, 12, 6, 3);
+        private readonly InterpolationController _radar = new(layout.Players, 8, layout.RadarPeriod + 3, layout.RadarPeriod);
+        private readonly NetTransform3D[] _received = new NetTransform3D[layout.Entities];
+        private readonly bool[] _onRadar = new bool[layout.Players];
         private bool _initialized;
-        internal readonly bool[] Scoped = new bool[Entities];
-        internal readonly NetTransform3D[] Poses = new NetTransform3D[Entities];
+        internal readonly bool[] Scoped = new bool[layout.Entities];
+        internal readonly NetTransform3D[] Poses = new NetTransform3D[layout.Entities];
         internal int EntityCount { get; private set; }
         internal int ScopedPlayers { get; private set; }
+        internal int RadarPlayers { get; private set; }
         internal long CorrectionsMeasured { get; private set; }
         internal double ErrorCm { get; private set; }
 
@@ -547,10 +672,18 @@ internal sealed class MmoArenaNetwork : IDisposable
             var reader = new NetBitReader(ev.Packet.Payload);
             var tick = new NetTick(reader.ReadUInt32());
             EntityCount = reader.ReadUInt16();
-            for (int i = 0; i < Players; i++)
+            int first = layout.IsShard ? reader.ReadUInt16() : 0;
+            int end = Math.Min(layout.Players, first + reader.RemainingBits / (layout.RadarBits * 2));
+            float extent = layout.HalfExtent;
+            for (int i = first; i < end; i++)
             {
-                var pos = new Vector3(reader.ReadQuantizedFloat(-Radius, Radius, 10), 0,
-                    reader.ReadQuantizedFloat(-Radius, Radius, 10));
+                var pos = new Vector3(reader.ReadQuantizedFloat(-extent, extent, layout.RadarBits), 0,
+                    reader.ReadQuantizedFloat(-extent, extent, layout.RadarBits));
+                if (!_onRadar[i])
+                {
+                    _onRadar[i] = true;
+                    RadarPlayers++;
+                }
                 var id = new NetEntityId(i, 1);
                 _radar.TrySample(id, tick.Value + 3, out var last, out _);
                 var d = pos - last;
@@ -561,7 +694,7 @@ internal sealed class MmoArenaNetwork : IDisposable
         internal void Read(NetTick tick, NetEntityMap map, ComponentTable<NetTransform3D> poses, NetInputBuffer<Command> history)
         {
             ScopedPlayers = 0;
-            for (int i = 0; i < Entities; i++)
+            for (int i = 0; i < layout.Entities; i++)
             {
                 var id = new NetEntityId(i, 1);
                 if (!map.TryGetEntity(id, out var local))
@@ -574,7 +707,7 @@ internal sealed class MmoArenaNetwork : IDisposable
                     Scoped[i] = false;
                     continue;
                 }
-                if (i < Players)
+                if (i < layout.Players)
                 {
                     ScopedPlayers++;
                 }
@@ -585,7 +718,7 @@ internal sealed class MmoArenaNetwork : IDisposable
                     continue; // Not included in this delta packet.
                 }
 
-                if (i is >= Players and < FirstCrystal &&
+                if (i >= layout.Players && i < layout.FirstCrystal &&
                     Vector3.DistanceSquared(_received[i].Position, pose.Position) > 16)
                 {
                     _remote.RemoveEntity(id); // Reused projectile slot, not a continuous trajectory.
@@ -625,16 +758,23 @@ internal sealed class MmoArenaNetwork : IDisposable
             }
 
             _prediction.PredictTick(tick, command);
-            _prediction.DecayVisualError((float)Dt);
+            _prediction.DecayVisualError((float)layout.Dt);
         }
 
         internal void Sample(double tick)
         {
             var own = _prediction.CurrentState;
-            Poses[0] = new(own.Position + _prediction.VisualPositionError, _prediction.VisualRotationError * own.Rotation);
-            for (int i = 1; i < Entities; i++)
+            if (layout.IsShard && _initialized &&
+                _prediction.TryGetPredictedState(new NetTick(_prediction.CurrentTick.Value - 1), out var previous))
             {
-                if (!Scoped[i] && i >= Players)
+                float alpha = (float)(tick - Math.Floor(tick));
+                own = new(Vector3.Lerp(previous.Position, own.Position, alpha),
+                    Quaternion.Slerp(previous.Rotation, own.Rotation, alpha));
+            }
+            Poses[0] = new(own.Position + _prediction.VisualPositionError, _prediction.VisualRotationError * own.Rotation);
+            for (int i = 1; i < layout.Entities; i++)
+            {
+                if (!Scoped[i] && i >= layout.Players)
                 {
                     continue;
                 }
