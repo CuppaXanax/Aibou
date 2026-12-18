@@ -102,6 +102,7 @@ Aibou.Rhi.IShaderCompiler
 Aibou.Rhi.IShaderCompiler.Compile(Aibou.Rhi.ShaderCompileRequest! request) -> Aibou.Rhi.ShaderCompileResult!
 Aibou.Rhi.ShaderVariantArchive
 Aibou.Rhi.ShaderVariantArchive.Metadata.get -> Aibou.Rhi.ShaderVariantArchiveMetadata!
+Aibou.Rhi.ShaderVariantArchive.IsPackaged.get -> bool
 Aibou.Rhi.ShaderVariantArchive.Format.get -> string!
 Aibou.Rhi.ShaderVariantArchive.VariantIdentities.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Aibou.Rhi.ShaderVariantArchive.Compile(Aibou.Rhi.ShaderCompileRequest! request) -> Aibou.Rhi.ShaderCompileResult!

@@ -150,7 +150,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
         IShaderGraphEmitter? graphEmitter = null)
     {
         options.Validate();
-        if (compiler is ShaderVariantArchive archive)
+        // Capture archives record whatever is requested; only cooked archives carry settings to verify.
+        if (compiler is ShaderVariantArchive { IsPackaged: true } archive)
         {
             RhiDeviceCapabilities capabilities = device.Capabilities;
             archive.VerifyRuntimeConfiguration(

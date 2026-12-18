@@ -17,7 +17,7 @@ test('sprite mirrors and lighting depth bind the resources emitted by the device
         queue: { writeTexture() {}, writeBuffer() {}, submit() {} }
     };
     Object.defineProperty(navigator, 'gpu', { value: {
-        requestAdapter: async () => ({ requestDevice: async () => device }),
+        requestAdapter: async () => ({ features: new Set(), requestDevice: async () => device }),
         getPreferredCanvasFormat: () => 'bgra8unorm'
     } });
     await initWebGpu({ width: 32, height: 32, getContext: () => ({ configure() {} }) });

@@ -28,6 +28,9 @@ public sealed class ShaderVariantArchive : IShaderCompiler
     /// <summary>Gets the canonical cook settings and tiers stored in this archive.</summary>
     public ShaderVariantArchiveMetadata Metadata => _metadata;
 
+    /// <summary>Gets whether this archive was opened from cooked bytes and resolves without a compiler.</summary>
+    public bool IsPackaged => _compiler is null;
+
     /// <summary>Records all requested variants, including hits in the underlying compiler's development cache.</summary>
     public static ShaderVariantArchive Capture(
         string format,
