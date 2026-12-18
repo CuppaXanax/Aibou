@@ -2,7 +2,6 @@ using System.Runtime.InteropServices.JavaScript;
 using System.Runtime.Versioning;
 using Aibou.Audio.Web;
 using Aibou.Content;
-using Aibou.Content.Pak;
 using Aibou.Core.Hosting;
 #if DEBUG && !AIBOU_PACKAGED
 using Aibou.Development;
@@ -11,6 +10,7 @@ using Aibou.Rendering;
 using Aibou.Rendering.Passes;
 using Aibou.Rhi;
 using Aibou.Rhi.WebGpu;
+using Aibou.Platform.Web;
 
 namespace Jam;
 
@@ -39,7 +39,7 @@ public static partial class Program
     public static byte[] ExportShaders() => shaders!.ToArray();
 
     [JSExport]
-    public static void Initialize(int width, int height, byte[]? pak, byte[]? archive, bool capture)
+    public static void Initialize(int width, int height, byte[]? manifest, byte[]? archive, bool capture)
     {
         if (capture)
         {
@@ -75,10 +75,12 @@ public static partial class Program
             .AddUiOverlay()
             .UseFrameMiddleware(sp => new GameLoop(game, sp));
 
-        if (pak is not null)
+        if (manifest is not null)
         {
-            builder.AddContentProvider(_ => new PakContentProvider(
-                AibouPakArchive.Open(new MemoryStream(pak, writable: false))));
+            builder.AddContentProvider(_ => new WebBundleContentProvider(
+                manifest,
+                "./Content/",
+                static (url, _) => WebPlatformInterop.FetchCachedBundleAsync(url)));
         }
 
         host = builder.Build();

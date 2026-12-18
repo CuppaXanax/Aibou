@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices.JavaScript;
 using System.Runtime.Versioning;
+using System.Collections.Concurrent;
 
 namespace Aibou.Platform.Web;
 
@@ -12,6 +13,8 @@ public static partial class WebPlatformInterop
     private static bool _initialized;
     private static WebCanvasWindow? _activeWindow;
     private static WebInputState? _activeInput;
+    private static int _nextBundleRequestId;
+    private static readonly ConcurrentDictionary<int, TaskCompletionSource<byte[]>> BundleRequests = new();
 
     internal static bool IsActive(WebCanvasWindow window) => _initialized && ReferenceEquals(_activeWindow, window);
 
@@ -63,6 +66,36 @@ public static partial class WebPlatformInterop
         }
     }
 
+    /// <summary>Fetches a content bundle through the browser's persistent Cache Storage cache.</summary>
+    public static Task<byte[]> FetchCachedBundleAsync(string url)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(url);
+        int requestId = Interlocked.Increment(ref _nextBundleRequestId);
+        var completion = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!BundleRequests.TryAdd(requestId, completion))
+        {
+            throw new InvalidOperationException("Could not register the web content bundle request.");
+        }
+
+        return FetchAndCompleteAsync(url, requestId, completion);
+    }
+
+    private static async Task<byte[]> FetchAndCompleteAsync(
+        string url,
+        int requestId,
+        TaskCompletionSource<byte[]> completion)
+    {
+        try
+        {
+            await FetchCachedBundle(url, requestId);
+            return await completion.Task;
+        }
+        finally
+        {
+            BundleRequests.TryRemove(requestId, out _);
+        }
+    }
+
     internal static void Release(WebCanvasWindow window)
     {
         if (!ReferenceEquals(window, _activeWindow))
@@ -86,6 +119,29 @@ public static partial class WebPlatformInterop
 
     [JSImport("setCursorMode", "aibouPlatform")]
     internal static partial void SetCursorMode(string canvasElementId, int cursorMode);
+
+    [JSImport("fetchCachedBundle", "aibouPlatform")]
+    private static partial Task FetchCachedBundle(string url, int requestId);
+
+    [JSExport]
+    internal static void OnBundleFetched(
+        int requestId,
+        [JSMarshalAs<JSType.Array<JSType.Number>>] byte[] bytes)
+    {
+        if (BundleRequests.TryGetValue(requestId, out TaskCompletionSource<byte[]>? completion))
+        {
+            completion.TrySetResult(bytes);
+        }
+    }
+
+    [JSExport]
+    internal static void OnBundleFetchFailed(int requestId, string message)
+    {
+        if (BundleRequests.TryGetValue(requestId, out TaskCompletionSource<byte[]>? completion))
+        {
+            completion.TrySetException(new IOException(message));
+        }
+    }
 
     [JSExport]
     internal static void OnPointerLockChanged(bool isLocked) =>

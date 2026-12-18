@@ -74,10 +74,10 @@ for that run and deletes it before packaging the ZIP. Engine
 developers can use an explicit `AIBOU_DXC_PATH`, `VULKAN_SDK`, or `PATH`
 fallback from the checkout.
 
-The WebGPU and Web Audio bridge modules are packaged as static web assets. The
-WebAssembly SDK publishes them under `wwwroot\_content\<PackageId>\`, including
-their relative JS module imports. Cooked content for browser projects is
-placed under `wwwroot\Content\` (fetched as `./Content/content.pak`); other
+The WebGPU, Web Audio and Web Platform bridge modules are packaged as static web
+assets. The WebAssembly SDK publishes them under
+`wwwroot\_content\<PackageId>\`, including their relative JS module imports.
+Cooked content for browser projects is placed under `wwwroot\Content\`; other
 targets use `Content\` beside the executable.
 
 The SDK defaults `LangVersion=latest`, `Nullable=enable` and
@@ -88,10 +88,10 @@ unsafe code and WebAssembly AOT for `Microsoft.NET.Sdk.WebAssembly` projects.
 
 Put distributable source assets in `Content`. The SDK includes
 `Content\**\*` as content items and invokes the packaged cooker incrementally
-during build. Cooked files are copied verbatim from the cooker's
-`<output>\package\` directory into the app's output or publish `Content\`
-directory. A clean no-op build skips cooking; changing or adding an input
-rebuilds the package.
+during build. The SDK copies the complete cooker's `<output>\package\` tree
+into the app's output or publish `Content\` directory, including nested paks
+and precompressed web bundles. A clean no-op build skips cooking; changing or
+adding an input rebuilds the package.
 
 The MSBuild integration calls this cooker contract:
 
@@ -109,46 +109,70 @@ The cook registry validates and cooks supported assets through one content-hash
 pipeline. Cache keys include source bytes, cooker version, target, configuration
 and dependency object hashes. Cooked objects live at
 `<output>\objects\<sha256>.object`; `cook-manifest.json` maps
-logical paths to objects and dependency hashes. The target runtime package is
-`<output>\package\content.pak` plus `manifest.json`. Removed files disappear
-from the next package. Duplicate paths, missing or mistyped references, cycles, and malformed supported
-assets fail the cook. Reference validation aggregates issues in one run and reports
+logical paths to objects and dependency hashes. Packaging consumes the cooked
+objects separately and writes a target-specific layout under
+`<output>\package\`. Removed files disappear from the next package. Duplicate
+paths, missing or mistyped references, cycles, and malformed supported assets
+fail the cook. Reference validation aggregates issues in one run and reports
 canonical MSBuild diagnostics: AIBOU1001 missing reference, AIBOU1002 wrong asset
 kind, AIBOU1003 dependency cycle, AIBOU1004 invalid source, AIBOU1005 no cooker
 registered, and AIBOU1099 other cook or I/O failures. JSON diagnostics include
 line/column when available. Levels and prefabs drop their final
 `.json` and become binary.
 
+Desktop and Steam packages contain `manifest.json`, `shared.pak` and
+`levels\<level-id>.pak`. A level ID is the first 16 lowercase hex digits of
+SHA-256 over its normalized `LevelStreamingManifest` URI. Assets reachable
+from exactly one level (including its dependencies) go in that level's pak;
+multi-level dependencies and assets not owned by a streamed level go in
+`shared.pak`. Source `.aiboustrm.json` manifests are copied unchanged into the
+shared pak for runtime streaming metadata. Paks and their entries are emitted in stable ordinal order, so
+an isolated content change updates its owning pak while other paks remain byte
+identical. Variable-size edits can move later entries within the changed pak.
+The runtime `MultiPakContentProvider` mounts this layout from the package
+manifest.
+
+Web packages contain a small non-hashed `manifest.json` and
+`bundles\<pak-sha256>.pak`. Bundles use codec `None`; each asset maps to one
+bundle and each streaming level URI maps to its own bundle plus `shared` when
+needed. The source streaming manifests are present in the shared bundle.
+Bundles are fetched lazily through the Web Platform bridge and retained
+in Cache Storage. A changed bundle gets a new immutable filename, so a
+manifest update leaves unchanged bundle cache entries reusable. The cooker
+also writes `.br` and `.gz` transport variants; `aibou serve` and a CDN should
+negotiate `Accept-Encoding`, send `Content-Encoding` and `Vary:
+Accept-Encoding`, give hash-named bundles a one-year immutable cache policy,
+and revalidate `manifest.json` on each load.
+
 The package uses a trailing index with a per-entry log2 alignment byte. Payloads
-default to 16-byte alignment; a cooker can request a larger power of two, such as
-4 KiB for future direct GPU uploads. The archive is mapped once and sliced, so
-per-entry 64 KiB padding is wasteful and does not improve view alignment. Each
-entry records its codec and raw SHA-256. Reads stream through registered codecs
-and verify the uncompressed hash by default. Trusted callers may opt out with
+default to 16-byte alignment; a cooker can request a larger power of two, such
+as 4 KiB for future direct GPU uploads. Each entry records its codec and raw
+SHA-256. Reads stream through registered codecs and verify the uncompressed
+hash by default. Trusted callers may opt out with
 `OpenReadStream(path, verifyHash: false)` only after validating the package through
 another trusted channel.
 
 `Aibou.Content` implements `None`; `Aibou.Content.Compression` supplies
 Zstandard/LZ4. The cooker and Jam Windows host reference and register it. Web
-does not reference that assembly because the configured feed lacks browser-wasm
-codec packages, so web pak entries use `None`; configure Brotli, gzip, or
-Zstandard HTTP `Content-Encoding` at the CDN/server. Opening a compressed entry
-without a registered codec fails with the codec name and package to reference.
-Browser-side per-entry decompression remains a known gap until a compatible codec
-provider is available.
-Both packaged hosts mount the pack. In `LoadContentAsync`, use
+does not reference that assembly, so web pak entries use `None` and HTTP
+`Content-Encoding` handles transfer compression. Do not rely on
+`DecompressionStream("brotli")`: as recorded in ADR-0004 from the WHATWG
+standard and MDN browser compatibility data, Brotli support is not available in
+Chrome or Edge, although Firefox 147 and Safari 18.4 support it.
+Both packaged hosts mount their content source. In `LoadContentAsync`, use
 `await content.LoadTextureAsync(root + "Art/hero.png")` during initialization,
 not per frame. `root` is `pak://` in packaged builds and empty for loose files.
-For additional loose web assets, fetch and stage them like the player material.
-Use `pak://Start.aiboulvl` for the example level. Paths inside archives use `/`.
+The desktop provider searches mounted paks; the web provider resolves the
+manifest's asset-to-bundle map and loads bundles on demand. Paths inside paks
+use `/`. The Cache Storage fetch bridge is AOT-safe and adds no Node dependency
+to game builds.
 
 Images, GLB, VRM, PMX and PCM16 WAV are validated, then stored as source bytes,
 not GPU-ready data. Export text glTF to GLB first. Ogg validation checks the header
 only; use PCM16 WAV with `IAudioDevice`. Other files are not included unless a
 cooker is registered. Wave 2 will replace passthrough cookers with target-specific
-texture, mesh and audio formats and can extend packaging to CDN layouts. The web
-starter currently downloads the whole pack alongside the runtime; keep it small.
-This isn't a range-streaming asset server.
+texture, mesh and audio formats. Web levels load only their assigned bundle and
+shared dependencies.
 
 ## Check prerequisites and publish
 
@@ -173,7 +197,8 @@ DevTools Protocol using the installed Edge/Chrome executable, and writes the
 shader archive and ZIP. It does not use Node.js, npm, Playwright or
 `jam-browser.mjs`.
 
-Serve a browser build with correct WebAssembly and package MIME types:
+Serve a browser build with correct WebAssembly/package MIME types and negotiated
+precompressed bundles:
 
 ```text
 dotnet tool run aibou -- serve artifacts\publish\browser-wasm\wwwroot

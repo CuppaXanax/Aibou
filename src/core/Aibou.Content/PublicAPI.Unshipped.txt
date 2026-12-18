@@ -609,6 +609,50 @@ Aibou.Content.Pak.PakContentProvider.Dispose() -> void
 Aibou.Content.Pak.PakContentProvider.Name.get -> string!
 Aibou.Content.Pak.PakContentProvider.OpenReadAsync(string! uri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.IO.Stream!>!
 Aibou.Content.Pak.PakContentProvider.PakContentProvider(Aibou.Content.Pak.AibouPakArchive! archive) -> void
+Aibou.Content.Pak.MultiPakContentProvider
+Aibou.Content.Pak.MultiPakContentProvider.CanHandle(string! uri) -> bool
+Aibou.Content.Pak.MultiPakContentProvider.Dispose() -> void
+Aibou.Content.Pak.MultiPakContentProvider.Name.get -> string!
+Aibou.Content.Pak.MultiPakContentProvider.OpenReadAsync(string! uri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.IO.Stream!>!
+Aibou.Content.Pak.MultiPakContentProvider.MultiPakContentProvider(string! packageDirectory, Aibou.Content.Pak.PakCodecRegistry? codecs = null) -> void
+Aibou.Content.Pak.PakContentManifest
+Aibou.Content.Pak.PakContentManifest.PakContentManifest(int AibouCookVersion, string! Target, Aibou.Content.Pak.PakContentPackage![]! Packages, Aibou.Content.Pak.PakContentAsset![]! Assets, Aibou.Content.Pak.PakContentLevel![]! Levels) -> void
+Aibou.Content.Pak.PakContentManifest.AibouCookVersion.get -> int
+Aibou.Content.Pak.PakContentManifest.AibouCookVersion.init -> void
+Aibou.Content.Pak.PakContentManifest.Target.get -> string!
+Aibou.Content.Pak.PakContentManifest.Target.init -> void
+Aibou.Content.Pak.PakContentManifest.Packages.get -> Aibou.Content.Pak.PakContentPackage![]!
+Aibou.Content.Pak.PakContentManifest.Packages.init -> void
+Aibou.Content.Pak.PakContentManifest.Assets.get -> Aibou.Content.Pak.PakContentAsset![]!
+Aibou.Content.Pak.PakContentManifest.Assets.init -> void
+Aibou.Content.Pak.PakContentManifest.Levels.get -> Aibou.Content.Pak.PakContentLevel![]!
+Aibou.Content.Pak.PakContentManifest.Levels.init -> void
+static Aibou.Content.Pak.PakContentManifest.Serialize(Aibou.Content.Pak.PakContentManifest! manifest) -> byte[]!
+static Aibou.Content.Pak.PakContentManifest.Deserialize(System.ReadOnlySpan<byte> utf8Json) -> Aibou.Content.Pak.PakContentManifest!
+Aibou.Content.Pak.PakContentPackage
+Aibou.Content.Pak.PakContentPackage.PakContentPackage(string! FileName, string! Sha256) -> void
+Aibou.Content.Pak.PakContentPackage.FileName.get -> string!
+Aibou.Content.Pak.PakContentPackage.FileName.init -> void
+Aibou.Content.Pak.PakContentPackage.Sha256.get -> string!
+Aibou.Content.Pak.PakContentPackage.Sha256.init -> void
+Aibou.Content.Pak.PakContentAsset
+Aibou.Content.Pak.PakContentAsset.PakContentAsset(string! Path, string! PackageFile) -> void
+Aibou.Content.Pak.PakContentAsset.Path.get -> string!
+Aibou.Content.Pak.PakContentAsset.Path.init -> void
+Aibou.Content.Pak.PakContentAsset.PackageFile.get -> string!
+Aibou.Content.Pak.PakContentAsset.PackageFile.init -> void
+Aibou.Content.Pak.PakContentLevel
+Aibou.Content.Pak.PakContentLevel.PakContentLevel(string! LevelUri, string![]! PackageFiles) -> void
+Aibou.Content.Pak.PakContentLevel.LevelUri.get -> string!
+Aibou.Content.Pak.PakContentLevel.LevelUri.init -> void
+Aibou.Content.Pak.PakContentLevel.PackageFiles.get -> string![]!
+Aibou.Content.Pak.PakContentLevel.PackageFiles.init -> void
+Aibou.Content.Pak.WebBundleContentProvider
+Aibou.Content.Pak.WebBundleContentProvider.CanHandle(string! uri) -> bool
+Aibou.Content.Pak.WebBundleContentProvider.Dispose() -> void
+Aibou.Content.Pak.WebBundleContentProvider.Name.get -> string!
+Aibou.Content.Pak.WebBundleContentProvider.OpenReadAsync(string! uri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.IO.Stream!>!
+Aibou.Content.Pak.WebBundleContentProvider.WebBundleContentProvider(System.ReadOnlySpan<byte> manifestJson, string! baseUrl, System.Func<string!, System.Threading.CancellationToken, System.Threading.Tasks.Task<byte[]!>!>! fetchBundleAsync) -> void
 Aibou.Content.Pak.PakEntry
 Aibou.Content.Pak.PakCodec
 Aibou.Content.Pak.PakCodec.LZ4 = 2 -> Aibou.Content.Pak.PakCodec

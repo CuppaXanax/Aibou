@@ -9,7 +9,7 @@
     <SelfContained Condition="('$(RuntimeIdentifier)' == 'win-x64' or '$(RuntimeIdentifier)' == 'win-arm64' or '$(RuntimeIdentifier)' == 'linux-x64' or '$(RuntimeIdentifier)' == 'linux-arm64') and '$(AibouSelfContained)' == 'true'">true</SelfContained>
     <PublishAot Condition="('$(RuntimeIdentifier)' == 'win-x64' or '$(RuntimeIdentifier)' == 'win-arm64') and '$(AibouPublishAot)' == 'true'">true</PublishAot>
     <PublishTrimmed Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">true</PublishTrimmed>
-    <!-- Browser hosts serve files from wwwroot; cooked content must be fetchable at ./Content/. -->
+    <!-- Copy the package tree here; web hosts fetch its manifest and bundles from ./Content/. -->
     <AibouContentOutputPath Condition="'$(AibouContentOutputPath)' == '' and '$(RuntimeIdentifier)' == 'browser-wasm'">wwwroot\Content\</AibouContentOutputPath>
     <AibouContentOutputPath Condition="'$(AibouContentOutputPath)' == ''">Content\</AibouContentOutputPath>
   </PropertyGroup>
@@ -34,7 +34,7 @@
 
   <Target Name="AibouEnsureCookOutput"
           BeforeTargets="AibouCookContent"
-          Condition="Exists('$(AibouContentRoot)') and !Exists('$(AibouCookOutput)\package')">
+          Condition="Exists('$(AibouContentRoot)') and !Exists('$(AibouCookOutput)\package\manifest.json')">
     <Delete Files="$(AibouCookOutput)\.cook.stamp" />
   </Target>
 
@@ -65,8 +65,8 @@
     </PropertyGroup>
     <Exec Command="&quot;$(_AibouDotNetHostPath)&quot; &quot;$(_AibouCookerDll)&quot; $(_AibouCookArguments)"
           WorkingDirectory="$(MSBuildProjectDirectory)" />
-    <Error Condition="!Exists('$(AibouCookOutput)\package')"
-           Text="Aibou.Cooker succeeded but did not create its required package directory '$(AibouCookOutput)\package'." />
+    <Error Condition="!Exists('$(AibouCookOutput)\package\manifest.json')"
+           Text="Aibou.Cooker succeeded but did not create the required package manifest '$(AibouCookOutput)\package\manifest.json'." />
     <WriteLinesToFile File="$(AibouCookOutput)\.cook.stamp"
                       Lines="$(MSBuildProjectFullPath)"
                       Overwrite="true" />

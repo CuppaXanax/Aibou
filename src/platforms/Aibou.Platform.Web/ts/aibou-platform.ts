@@ -11,6 +11,8 @@ interface PlatformInterop {
     OnPointerMove(x: number, y: number, dx: number, dy: number): void;
     OnPointerLockChanged(locked: boolean): void;
     OnFocusChanged(focused: boolean): void;
+    OnBundleFetched(requestId: number, bytes: Uint8Array): void;
+    OnBundleFetchFailed(requestId: number, message: string): void;
 }
 
 interface DotnetRuntime {
@@ -24,7 +26,28 @@ interface DotnetGlobal {
 }
 
 const armedCanvases = new Map<string, { mode: number; callbacks: PlatformCallbacks; listeners: AbortController }>();
+const contentCacheName = 'aibou-content-v1';
 let cachedInterop: PlatformInterop | null = null;
+
+export async function fetchCachedBundle(url: string, requestId: number) {
+    try {
+        const interop = await resolveInterop();
+        if (!interop) throw new Error('Aibou Web Platform exports are unavailable.');
+        const cache = await caches.open(contentCacheName);
+        const request = new Request(url);
+        let response = await cache.match(request);
+        if (!response) {
+            response = await fetch(request, { cache: 'no-cache' });
+            if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+            await cache.put(request, response.clone());
+        }
+        interop.OnBundleFetched(requestId, new Uint8Array(await response.arrayBuffer()));
+    } catch (error) {
+        const interop = await resolveInterop();
+        if (!interop) throw error;
+        interop.OnBundleFetchFailed(requestId, error instanceof Error ? error.message : String(error));
+    }
+}
 
 async function resolveInterop() {
     if (cachedInterop) return cachedInterop;

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -10,6 +11,7 @@ using Aibou.Content.Pak;
 using Aibou.Core.Diagnostics;
 using Aibou.Levels;
 using Aibou.Levels.Prefabs;
+using Aibou.Levels.Streaming;
 
 namespace Aibou.Cooker;
 
@@ -26,11 +28,8 @@ internal sealed record CookAsset(
     int AlignmentBytes,
     CookDependency[] Dependencies);
 internal sealed record CookManifest(int AibouCookVersion, string Target, string Configuration, CookAsset[] Assets);
-internal sealed record PackageAsset(string Path, string ObjectSha256, string Cooker, CookDependency[] Dependencies, string Target, int AlignmentBytes);
-internal sealed record PackageManifest(int AibouCookVersion, string Target, string PakSha256, PackageAsset[] Assets);
 
 [JsonSerializable(typeof(CookManifest))]
-[JsonSerializable(typeof(PackageManifest))]
 [JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 internal partial class CookJson : JsonSerializerContext;
 
@@ -256,7 +255,7 @@ public static class ContentCooker
                     dependencies));
             }
 
-            await WritePackageAsync(output, target, assets, cancellationToken).ConfigureAwait(false);
+            await WritePackageAsync(output, source, target, assets, cancellationToken).ConfigureAwait(false);
             var cookManifest = new CookManifest(Version, target, configuration, [.. manifestAssets]);
             await WriteJsonAtomicallyAsync(cookManifestPath, cookManifest, CookJson.Default.CookManifest, cancellationToken).ConfigureAwait(false);
             PruneObjects(objectDirectory, manifestAssets);
@@ -799,76 +798,167 @@ public static class ContentCooker
         hash.AppendData(bytes);
     }
 
-    private static async Task WritePackageAsync(string output, string target, SourceAsset[] assets, CancellationToken cancellationToken)
+    private sealed record PackagePayload(string Path, byte[] Data, int Alignment);
+    private sealed record PackageGroup(string Key, string? LevelUri, string FileName, PackagePayload[] Assets);
+
+    private static async Task WritePackageAsync(
+        string output,
+        string source,
+        string target,
+        SourceAsset[] assets,
+        CancellationToken cancellationToken)
     {
         string packageDirectory = Path.Combine(output, "package");
-        string pakPath = Path.Combine(packageDirectory, "content.pak");
         string manifestPath = Path.Combine(packageDirectory, "manifest.json");
-        if (File.Exists(pakPath) && !File.Exists(manifestPath))
+        string stagingDirectory = Path.Combine(output, ".package-staging");
+        string stagedManifest = Path.Combine(output, ".package-manifest.json.staged");
+        if (Directory.Exists(packageDirectory) &&
+            !File.Exists(manifestPath) &&
+            (Directory.EnumerateFiles(packageDirectory).Any() || Directory.EnumerateDirectories(packageDirectory).Any()))
         {
-            throw new IOException($"Refusing to overwrite '{pakPath}' without its package manifest.");
+            throw new IOException($"Refusing to overwrite unowned package content in '{packageDirectory}' without its manifest.");
         }
 
-        string stagedPak = Path.Combine(output, ".content.pak.staged");
-        string stagedManifest = Path.Combine(output, ".package-manifest.json.staged");
         try
         {
-            var entries = assets
-                .OrderBy(static asset => asset.CookedPath, StringComparer.Ordinal)
-                .Select(static asset => new PakArchivePayload(asset.CookedPath, asset.CookedBytes, asset.AlignmentBytes));
-            await using (var stream = new FileStream(stagedPak, FileMode.Create, FileAccess.Write, FileShare.None, 64 * 1024, useAsync: true))
+            if (Directory.Exists(stagingDirectory))
             {
-                PakCodecRegistry codecs = target == "web"
-                    ? new PakCodecRegistry()
-                    : PakCompressionCodecs.CreateRegistry();
-                AibouPakArchive.Create(
-                    stream,
-                    entries,
-                    target == "web" ? PakCodec.None : PakCodec.Zstandard,
-                    onlyWhenSmaller: true,
-                    codecs: codecs);
-                await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+                Directory.Delete(stagingDirectory, recursive: true);
             }
 
-            string pakHash = HashFile(stagedPak);
-            PackageAsset[] packageAssets = assets
-                .OrderBy(static asset => asset.CookedPath, StringComparer.Ordinal)
-                .Select(asset => new PackageAsset(
-                    asset.CookedPath,
-                    asset.ObjectSha256,
-                    asset.Cooker.Name,
-                    asset.Dependencies.Select(dependency =>
-                            new CookDependency(dependency.Path, dependency.ResolvedPath, dependency.Asset.ObjectSha256))
-                        .OrderBy(static dependency => dependency.ResolvedPath, StringComparer.Ordinal)
-                        .ToArray(),
-                    target,
-                    asset.AlignmentBytes))
-                .ToArray();
-            var packageManifest = new PackageManifest(Version, target, pakHash, packageAssets);
-            await using (var stream = new FileStream(stagedManifest, FileMode.Create, FileAccess.Write, FileShare.None, 16 * 1024, useAsync: true))
+            Directory.CreateDirectory(stagingDirectory);
+            PackageGroup[] groups = AddStreamingManifestsToSharedPackage(source, BuildPackageGroups(source, assets));
+            var packageFiles = new Dictionary<string, PakContentPackage>(StringComparer.Ordinal);
+            var assetFiles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var groupFiles = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (PackageGroup group in groups)
             {
-                await JsonSerializer.SerializeAsync(stream, packageManifest, CookJson.Default.PackageManifest, cancellationToken).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                string stagedPak = Path.Combine(stagingDirectory, group.FileName.Replace('/', Path.DirectorySeparatorChar));
+                string? directory = Path.GetDirectoryName(stagedPak);
+                if (directory is not null)
+                {
+                    Directory.CreateDirectory(directory);
+                }
+
+                await using (var stream = new FileStream(stagedPak, FileMode.Create, FileAccess.Write, FileShare.None, 64 * 1024, useAsync: true))
+                {
+                    PakCodecRegistry codecs = target == "web"
+                        ? new PakCodecRegistry()
+                        : PakCompressionCodecs.CreateRegistry();
+                    AibouPakArchive.Create(
+                        stream,
+                        group.Assets
+                            .OrderBy(static asset => asset.Path, StringComparer.Ordinal)
+                            .Select(static asset => new PakArchivePayload(asset.Path, asset.Data, asset.Alignment)),
+                        target == "web" ? PakCodec.None : PakCodec.Zstandard,
+                        onlyWhenSmaller: true,
+                        codecs: codecs);
+                    await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+                }
+
+                string hash = HashFile(stagedPak);
+                string fileName = target == "web"
+                    ? $"bundles/{hash}.pak"
+                    : group.FileName;
+                string finalStagedPak = Path.Combine(stagingDirectory, fileName.Replace('/', Path.DirectorySeparatorChar));
+                if (!string.Equals(stagedPak, finalStagedPak, StringComparison.OrdinalIgnoreCase))
+                {
+                    string? finalDirectory = Path.GetDirectoryName(finalStagedPak);
+                    if (finalDirectory is not null)
+                    {
+                        Directory.CreateDirectory(finalDirectory);
+                    }
+
+                    File.Move(stagedPak, finalStagedPak, overwrite: true);
+                }
+
+                if (target == "web")
+                {
+                    await WritePrecompressedVariantsAsync(finalStagedPak, cancellationToken).ConfigureAwait(false);
+                }
+
+                packageFiles[fileName] = new PakContentPackage(fileName, hash);
+                groupFiles[group.Key] = fileName;
+                foreach (PackagePayload asset in group.Assets)
+                {
+                    assetFiles.Add(asset.Path, fileName);
+                }
             }
+
+            var levelPackages = new List<PakContentLevel>();
+            string? sharedFile = groupFiles.GetValueOrDefault("shared");
+            foreach (PackageGroup group in groups.Where(static group => group.LevelUri is not null)
+                         .OrderBy(static group => group.LevelUri, StringComparer.Ordinal))
+            {
+                var files = new List<string>(2);
+                if (sharedFile is not null)
+                {
+                    files.Add(sharedFile);
+                }
+
+                files.Add(groupFiles[group.Key]);
+                levelPackages.Add(new PakContentLevel(group.LevelUri!, [.. files]));
+            }
+
+            foreach (string levelUri in ReadLevelUris(source))
+            {
+                if (!levelPackages.Any(level => string.Equals(level.LevelUri, levelUri, StringComparison.Ordinal)))
+                {
+                    string[] files = sharedFile is null ? [] : [sharedFile];
+                    levelPackages.Add(new PakContentLevel(levelUri, files));
+                }
+            }
+
+            PakContentAsset[] manifestAssets = assetFiles
+                .OrderBy(static item => item.Key, StringComparer.Ordinal)
+                .Select(static item => new PakContentAsset(item.Key, item.Value))
+                .ToArray();
+            PakContentPackage[] manifestPackages = packageFiles.Values
+                .OrderBy(static package => package.FileName, StringComparer.Ordinal)
+                .ToArray();
+            PakContentLevel[] manifestLevels = levelPackages
+                .OrderBy(static level => level.LevelUri, StringComparer.Ordinal)
+                .ToArray();
+            var packageManifest = new PakContentManifest(Version, target, manifestPackages, manifestAssets, manifestLevels);
+            await File.WriteAllBytesAsync(stagedManifest, PakContentManifest.Serialize(packageManifest), cancellationToken).ConfigureAwait(false);
 
             byte[] stagedManifestBytes = await File.ReadAllBytesAsync(stagedManifest, cancellationToken).ConfigureAwait(false);
-            if (File.Exists(pakPath) && File.Exists(manifestPath) &&
-                HashFile(pakPath) == pakHash &&
-                File.ReadAllBytes(manifestPath).SequenceEqual(stagedManifestBytes))
+            if (File.Exists(manifestPath) &&
+                File.ReadAllBytes(manifestPath).SequenceEqual(stagedManifestBytes) &&
+                PackageFilesMatch(packageDirectory, manifestPackages, target))
             {
                 CleanPackageDirectory(packageDirectory);
                 return;
             }
 
             Directory.CreateDirectory(packageDirectory);
-            File.Move(stagedPak, pakPath, overwrite: true);
+            foreach (PakContentPackage package in manifestPackages)
+            {
+                string stagedPath = Path.Combine(stagingDirectory, package.FileName.Replace('/', Path.DirectorySeparatorChar));
+                string destination = Path.Combine(packageDirectory, package.FileName.Replace('/', Path.DirectorySeparatorChar));
+                string? destinationDirectory = Path.GetDirectoryName(destination);
+                if (destinationDirectory is not null)
+                {
+                    Directory.CreateDirectory(destinationDirectory);
+                }
+
+                File.Move(stagedPath, destination, overwrite: true);
+                if (target == "web")
+                {
+                    File.Move(stagedPath + ".br", destination + ".br", overwrite: true);
+                    File.Move(stagedPath + ".gz", destination + ".gz", overwrite: true);
+                }
+            }
+
             File.Move(stagedManifest, manifestPath, overwrite: true);
             CleanPackageDirectory(packageDirectory);
         }
         finally
         {
-            if (File.Exists(stagedPak))
+            if (Directory.Exists(stagingDirectory))
             {
-                File.Delete(stagedPak);
+                Directory.Delete(stagingDirectory, recursive: true);
             }
 
             if (File.Exists(stagedManifest))
@@ -876,6 +966,211 @@ public static class ContentCooker
                 File.Delete(stagedManifest);
             }
         }
+    }
+
+    private static PackageGroup[] BuildPackageGroups(string source, SourceAsset[] assets)
+    {
+        Dictionary<string, SourceAsset> assetsByPath = assets.ToDictionary(static asset => asset.CookedPath, PathComparer);
+        var owners = new Dictionary<string, HashSet<string>>(PathComparer);
+        string[] levels = ReadLevelUris(source);
+        foreach (string levelUri in levels)
+        {
+            string path = NormalizeLevelPath(levelUri);
+            if (!assetsByPath.TryGetValue(path, out SourceAsset? root))
+            {
+                throw new InvalidDataException($"Level streaming manifest references '{levelUri}', but no cooked level '{path}' exists.");
+            }
+
+            var pending = new Stack<SourceAsset>();
+            var visited = new HashSet<string>(PathComparer);
+            pending.Push(root);
+            while (pending.TryPop(out SourceAsset? asset))
+            {
+                if (!visited.Add(asset.CookedPath))
+                {
+                    continue;
+                }
+
+                if (!owners.TryGetValue(asset.CookedPath, out HashSet<string>? assetOwners))
+                {
+                    assetOwners = new HashSet<string>(StringComparer.Ordinal);
+                    owners.Add(asset.CookedPath, assetOwners);
+                }
+
+                assetOwners.Add(levelUri);
+                foreach (ResolvedDependency dependency in asset.Dependencies)
+                {
+                    pending.Push(dependency.Asset);
+                }
+            }
+        }
+
+        var shared = new List<SourceAsset>();
+        var perLevel = levels.ToDictionary(static level => level, static _ => new List<SourceAsset>(), StringComparer.Ordinal);
+        foreach (SourceAsset asset in assets)
+        {
+            if (!owners.TryGetValue(asset.CookedPath, out HashSet<string>? assetOwners) || assetOwners.Count != 1)
+            {
+                shared.Add(asset);
+                continue;
+            }
+
+            string owner = assetOwners.Single();
+            perLevel[owner].Add(asset);
+        }
+
+        var groups = new List<PackageGroup>();
+        if (shared.Count != 0)
+        {
+            groups.Add(new PackageGroup("shared", null, "shared.pak", [.. shared.Select(ToPackagePayload)]));
+        }
+
+        foreach ((string levelUri, List<SourceAsset> levelAssets) in perLevel.OrderBy(static pair => pair.Key, StringComparer.Ordinal))
+        {
+            if (levelAssets.Count == 0)
+            {
+                continue;
+            }
+
+            string suffix = HashBytes(Encoding.UTF8.GetBytes(levelUri))[..16].ToLowerInvariant();
+            groups.Add(new PackageGroup(
+                "level:" + levelUri,
+                levelUri,
+                $"levels/{suffix}.pak",
+                [.. levelAssets.Select(ToPackagePayload)]));
+        }
+
+        return [.. groups];
+    }
+
+    private static PackagePayload ToPackagePayload(SourceAsset asset) =>
+        new(asset.CookedPath, asset.CookedBytes, asset.AlignmentBytes);
+
+    private static PackageGroup[] AddStreamingManifestsToSharedPackage(string source, PackageGroup[] groups)
+    {
+        PackagePayload[] manifests = Directory.EnumerateFiles(
+                source,
+                "*" + LevelStreamingManifest.ManifestExtension,
+                new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint })
+            .OrderBy(static path => path, StringComparer.Ordinal)
+            .Select(path => new PackagePayload(
+                Path.GetRelativePath(source, path).Replace('\\', '/'),
+                File.ReadAllBytes(path),
+                16))
+            .ToArray();
+        if (manifests.Length == 0)
+        {
+            return groups;
+        }
+
+        int sharedIndex = Array.FindIndex(groups, static group => group.Key == "shared");
+        if (sharedIndex >= 0)
+        {
+            PackageGroup shared = groups[sharedIndex];
+            groups[sharedIndex] = shared with { Assets = [.. shared.Assets, .. manifests] };
+            return groups;
+        }
+
+        return [.. groups, new PackageGroup("shared", null, "shared.pak", manifests)];
+    }
+
+    private static string[] ReadLevelUris(string source)
+    {
+        string[] manifests = Directory.EnumerateFiles(
+                source,
+                "*" + LevelStreamingManifest.ManifestExtension,
+                new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint })
+            .OrderBy(static path => path, StringComparer.Ordinal)
+            .ToArray();
+        var levels = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (string manifestPath in manifests)
+        {
+            try
+            {
+                LevelStreamingManifest manifest = LevelStreamingManifest.DeserializeJson(File.ReadAllBytes(manifestPath));
+                foreach (LevelCellDescriptor cell in manifest.Cells ?? [])
+                {
+                    if (!string.IsNullOrWhiteSpace(cell.LevelUri))
+                    {
+                        levels.Add(NormalizeLevelUri(cell.LevelUri));
+                    }
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+                throw new InvalidDataException($"Cannot read level streaming manifest '{manifestPath}': {exception.Message}", exception);
+            }
+        }
+
+        return [.. levels];
+    }
+
+    private static string NormalizeLevelUri(string levelUri)
+    {
+        string normalized = levelUri.Trim();
+        if (normalized.StartsWith("pak://", StringComparison.OrdinalIgnoreCase))
+        {
+            normalized = normalized["pak://".Length..];
+        }
+
+        normalized = normalized.Replace('\\', '/').TrimStart('/');
+        if (normalized.StartsWith("Content/", StringComparison.OrdinalIgnoreCase))
+        {
+            normalized = normalized["Content/".Length..];
+        }
+
+        if (normalized.EndsWith(LevelCooker.AuthoringExtension, StringComparison.OrdinalIgnoreCase))
+        {
+            normalized = normalized[..^LevelCooker.AuthoringExtension.Length] + LevelCooker.CookedExtension;
+        }
+
+        if (normalized.Split('/').Any(static part => part is "" or "." or ".."))
+        {
+            throw new InvalidDataException($"Invalid level URI '{levelUri}' in streaming manifest.");
+        }
+
+        return normalized;
+    }
+
+    private static string NormalizeLevelPath(string levelUri) => NormalizeLevelUri(levelUri);
+
+    private static async Task WritePrecompressedVariantsAsync(string pakPath, CancellationToken cancellationToken)
+    {
+        string brotliPath = pakPath + ".br";
+        string gzipPath = pakPath + ".gz";
+        await using (FileStream input = File.OpenRead(pakPath))
+        await using (FileStream output = new(brotliPath, FileMode.Create, FileAccess.Write, FileShare.None, 64 * 1024, useAsync: true))
+        await using (var compressor = new BrotliStream(output, CompressionLevel.SmallestSize, leaveOpen: true))
+        {
+            await input.CopyToAsync(compressor, cancellationToken).ConfigureAwait(false);
+        }
+
+        await using (FileStream input = File.OpenRead(pakPath))
+        await using (FileStream output = new(gzipPath, FileMode.Create, FileAccess.Write, FileShare.None, 64 * 1024, useAsync: true))
+        await using (var compressor = new GZipStream(output, CompressionLevel.SmallestSize, leaveOpen: true))
+        {
+            await input.CopyToAsync(compressor, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static bool PackageFilesMatch(string packageDirectory, IReadOnlyCollection<PakContentPackage> packages, string target)
+    {
+        foreach (PakContentPackage package in packages)
+        {
+            string path = Path.Combine(packageDirectory, package.FileName.Replace('/', Path.DirectorySeparatorChar));
+            if (!File.Exists(path) || !HashFile(path).Equals(package.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            if (target == "web" &&
+                (!File.Exists(path + ".br") || !File.Exists(path + ".gz")))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static CookManifest? ReadCookManifest(string path)
@@ -924,7 +1219,7 @@ public static class ContentCooker
         foreach (string file in Directory.EnumerateFiles(packageDirectory))
         {
             string name = Path.GetFileName(file);
-            if (name is not ("content.pak" or "manifest.json"))
+            if (name != "manifest.json")
             {
                 File.Delete(file);
             }

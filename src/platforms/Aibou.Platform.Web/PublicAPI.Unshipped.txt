@@ -51,3 +51,4 @@ Aibou.Platform.Web.WebPlatformSubsystem.WebPlatformSubsystem(Aibou.Platform.Wind
 Aibou.Platform.Web.WebPlatformSubsystem.Window.get -> Aibou.Platform.IWindow!
 static Aibou.Platform.Web.WebPlatformHostExtensions.UseWebPlatform(this Aibou.Core.Hosting.AibouHostBuilder! builder, System.Action<Aibou.Platform.WindowOptions!>? configure = null, string! canvasElementId = "aibou-canvas") -> Aibou.Core.Hosting.AibouHostBuilder!
 static Aibou.Platform.Web.WebPlatformInterop.InitializeAsync(string! canvasElementId, Aibou.Platform.Web.WebCanvasWindow! window, Aibou.Platform.Web.WebInputState! input, string! moduleUrl = "../aibou-platform.js") -> System.Threading.Tasks.Task!
+static Aibou.Platform.Web.WebPlatformInterop.FetchCachedBundleAsync(string! url) -> System.Threading.Tasks.Task<byte[]!>!

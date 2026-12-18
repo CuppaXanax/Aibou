@@ -12,6 +12,7 @@
     <PackageReference Include="Aibou.Rendering" Version="AIBOU_ENGINE_VERSION" />
     <PackageReference Include="Aibou.Rhi.WebGpu" Version="AIBOU_ENGINE_VERSION" />
     <PackageReference Include="Aibou.Audio.Web" Version="AIBOU_ENGINE_VERSION" />
+    <PackageReference Include="Aibou.Platform.Web" Version="AIBOU_ENGINE_VERSION" />
     <PackageReference Include="Aibou.Development" Version="AIBOU_ENGINE_VERSION" Condition="'$(Configuration)' == 'Debug'" />
   </ItemGroup>
 </Project>

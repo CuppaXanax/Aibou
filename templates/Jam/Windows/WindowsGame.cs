@@ -35,11 +35,11 @@ public static class WindowsGame
         prefix = "pak://";
 #endif
         builder.AddContentSystem(o => o.ContentRoot = contentRoot);
-        string pak = Path.Combine(AppContext.BaseDirectory, "Content", "content.pak");
-        if (File.Exists(pak))
+        string packageDirectory = Path.Combine(AppContext.BaseDirectory, "Content");
+        if (File.Exists(Path.Combine(packageDirectory, "manifest.json")))
         {
             PakCodecRegistry codecs = PakCompressionCodecs.CreateRegistry();
-            builder.AddContentProvider(_ => new PakContentProvider(AibouPakArchive.OpenFile(pak, codecs)));
+            builder.AddContentProvider(_ => new MultiPakContentProvider(packageDirectory, codecs));
         }
 
         if (args.Contains("--headless"))
