@@ -102,6 +102,8 @@ benchmark executable exposes these fixed workload suites:
 | Live MMO arena | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --mmo-arena-window` (WASD, Shift dash, Space fire, drag orbit, wheel zoom, F follow, Esc exit) |
 | MMO shard (Windows D3D12, 1080p) | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --mmo-shard 1000` (optional `--capture shard.png`) |
 | Live MMO shard | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --mmo-shard-window 1000` (same controls as the arena) |
+| 50,000-actor island (Windows D3D12, 1080p) | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --br-50k` (optional `--60hz` and `--capture island.png`) |
+| Live 50,000-actor island | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --br-50k-window` (optional `--60hz`, same controls as the arena) |
 | Networking scale | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --netcode-scale` |
 | Mixed headless end-to-end | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --e2e` |
 | VFX | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --vfx` |
@@ -148,6 +150,31 @@ remote snapshots. Conditioner delays are checked on simulation ticks, so
 Server and parallel bot wall times are per tick; client CPU and GPU times are
 per rendered frame. Peak server tick and overrun count expose snapshot spikes
 that the average percentage of the 33.33 ms budget would otherwise hide.
+
+The island uses the arena's 101 encrypted UDP endpoints and link settings.
+It runs **both** the authority and spatial delta replication at 30 Hz
+(`--60hz` doubles both), with 180 warmup and 60 measured render frames.
+Ten fights share a 1.6 km square world. The server tracks 100 players,
+200 projectiles, 300 floating supplies, 400 drones and 49,000 destructible
+props. Client #0 renders only the 42 m AoI from its own decoded ECS replica.
+Its 2 Hz world radar is separate. Reported actor counts are live ECS/network
+bindings, not reserved capacity or unacknowledged destroy records.
+
+Dormancy uses `SetPollFrequency(int.MaxValue)` after the initial poll. A
+scripted damage workload wakes 64 props per tick (48 around fights and 16
+across the island). Surviving health changes replicate; depleted props stop
+replicating, despawn and are rebuilt with new ECS and network identities.
+The props return to sleep after the flush. The benchmark checks the sleep
+settings and spatial membership, Client #0's received health changes and
+destroy ACKs (which also include AoI exits). This tests replication load,
+not projectile collision, building physics or parity with a particular game.
+
+`ReplicationManager.PollWorld` still scans all registered actors for liveness
+and checks poll intervals in `NetComponentStore.PollRange` and the frequency
+bookkeeping pass. Sleeping skips component reads and quantization, not those
+linear scans. The timed `FlushTick` includes polling, packet preparation and
+UDP sends. The separate unchanged-world poll probe runs after timing and
+does not estimate the entire cost of a changing world.
 
 All are non-browser workloads. The virtual-geometry and GPU stress
 profiles require a compatible graphics device/driver and should run only on a

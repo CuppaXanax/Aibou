@@ -29,11 +29,10 @@ internal sealed class MmoArenaBenchmarkRunner
     private uint _lastTick;
     private MmoArenaLayout Layout => _game.Layout;
 
-    internal static void Run(bool windowed, string? capture, int? shardPlayers)
+    internal static void Run(bool windowed, string? capture, MmoArenaLayout layout)
     {
-        var layout = new MmoArenaLayout(shardPlayers);
-        string mode = layout.IsShard ? "Shard" : "Arena";
-        uint width = windowed ? 1280u : 1920u, height = windowed ? 720u : 1080u;
+        string mode = layout.IsIsland ? "BR Island" : layout.IsShard ? "Shard" : "Arena";
+        uint width = windowed && !layout.IsIsland ? 1280u : 1920u, height = width * 9 / 16;
         var avatar = Core.BenchmarkAssetResolver.TryFindRepoAsset("Seed-san.vrm");
         Console.WriteLine($"{layout.Players}-Player Live MMO {mode} | D3D12 {width}x{height} | {avatar ?? "procedural animated VRM"}");
         var builder = AibouHostBuilder.Create();
@@ -159,14 +158,14 @@ internal sealed class MmoArenaBenchmarkRunner
         MmoArenaHud.Draw(_hud, _renderer, _game.Display, _fps, _kbps, _alloc);
         _host.Tick(dt);
 
-        if (++_frames >= (Layout.IsShard ? 60 : 20) && _game.Tick > _lastTick)
+        if (++_frames >= (Layout.LargeWorld ? 60 : 20) && _game.Tick > _lastTick)
         {
             long now = Stopwatch.GetTimestamp();
             long alloc = GC.GetTotalAllocatedBytes(precise: true);
-            long bytes = Layout.IsShard ? _game.ClientZeroFramedBytes : _game.GetTraffic().FramedBytes;
+            long bytes = Layout.LargeWorld ? _game.ClientZeroFramedBytes : _game.GetTraffic().FramedBytes;
             _fps = _frames / Stopwatch.GetElapsedTime(_lastTime, now).TotalSeconds;
-            _alloc = Layout.IsShard ? alloc - _lastAlloc : (alloc - _lastAlloc) / _frames;
-            _kbps = (bytes - _lastBytes) / (1000 * (Layout.IsShard ? 1 : Layout.Players) * (_game.Tick - _lastTick) * Layout.Dt);
+            _alloc = Layout.LargeWorld ? alloc - _lastAlloc : (alloc - _lastAlloc) / _frames;
+            _kbps = (bytes - _lastBytes) / (1000 * (Layout.LargeWorld ? 1 : Layout.Players) * (_game.Tick - _lastTick) * Layout.Dt);
             _lastTime = now;
             _lastAlloc = alloc;
             _lastBytes = bytes;
@@ -179,10 +178,10 @@ internal sealed class MmoArenaBenchmarkRunner
     {
         const int frames = BenchmarkPassReport.MeasuredFrames;
         const double frameDt = 1.0 / 60;
-        Console.WriteLine($"{Layout.TickRate} Hz simulation | {Layout.TickRate / 3} Hz delta snapshots | {Layout.TickRate / Layout.RadarPeriod} Hz radar | 50 ms RTT, +/-10 ms jitter, 2% loss");
+        Console.WriteLine($"{Layout.TickRate} Hz simulation | {Layout.TickRate / Layout.SnapshotPeriod} Hz delta snapshots | {Layout.TickRate / Layout.RadarPeriod} Hz radar | 50 ms RTT, +/-10 ms jitter, 2% loss");
         var gpu = new double[frames];
         // Fill both projectile slots for every player and settle the animation/render caches.
-        for (int i = 0; i < (Layout.IsShard ? 180 : 150); i++)
+        for (int i = 0; i < (Layout.LargeWorld ? 180 : 150); i++)
         {
             Frame(frameDt);
         }
@@ -194,9 +193,12 @@ internal sealed class MmoArenaBenchmarkRunner
         long localBytes = _game.ClientZeroFramedBytes;
         uint firstTick = _game.Tick;
         long server = _game.ServerTime, bots = _game.BotTime;
+        long flush = _game.FlushTime, wakeups = _game.Island?.Wakeups ?? 0, rebuilds = _game.Island?.Rebuilds ?? 0;
+        long destroys = _game.DestroyAcks, damage = view.DamageReceived;
         long recovered = _game.Recovered, corrections = view.CorrectionsMeasured;
         double error = view.ErrorCm, waits = 0, peakTickMs = 0;
         int overruns = 0;
+        int minMovers = int.MaxValue;
         int draws = 0, dropped = 0, latency = _rhi.FrameLatency;
         long allocated = GC.GetTotalAllocatedBytes(precise: true);
         long start = Stopwatch.GetTimestamp();
@@ -204,6 +206,10 @@ internal sealed class MmoArenaBenchmarkRunner
         {
             long tickStart = _game.ServerTime;
             Frame(frameDt);
+            if (_game.Island is { } current)
+            {
+                minMovers = Math.Min(minMovers, current.Movers);
+            }
             double tickMs = (_game.ServerTime - tickStart) * 1000.0 / Stopwatch.Frequency;
             peakTickMs = Math.Max(peakTickMs, tickMs);
             if (tickMs > Layout.Dt * 1000)
@@ -239,6 +245,22 @@ internal sealed class MmoArenaBenchmarkRunner
         corrections = view.CorrectionsMeasured - corrections;
         error = (view.ErrorCm - error) / corrections;
         _game.Verify();
+        if (_game.Island is { } island)
+        {
+            wakeups = island.Wakeups - wakeups;
+            rebuilds = island.Rebuilds - rebuilds;
+            destroys = _game.DestroyAcks - destroys;
+            damage = view.DamageReceived - damage;
+            int dormant = island.CountSleeping();
+            if (dormant != MmoIsland.PropCount || minMovers != Layout.ActiveEntities || wakeups < ticks * 50 || wakeups > ticks * 100 ||
+                rebuilds == 0 || destroys == 0 || damage == 0)
+            {
+                throw new InvalidOperationException($"Island workload incomplete: {minMovers} movers, {dormant} sleepers, {wakeups} wakes, {rebuilds} rebuilds, {destroys} destroy ACKs, {damage} observed hits.");
+            }
+            double flushMs = (_game.FlushTime - flush) * 1000.0 / Stopwatch.Frequency / ticks;
+            Console.WriteLine($"{minMovers} active ({Layout.Players} players + {minMovers - Layout.Players} movers) + {dormant} dormant props | {wakeups} wakeups ({(double)wakeups / ticks:F1}/tick) | {rebuilds} destroyed and rebuilt | {destroys} destroy ACKs incl. scope exits");
+            Console.WriteLine($"Client #0: {view.PropCount} scoped props, {damage} health decreases received | FlushTick incl. poll and sends: {flushMs:F3} ms/tick");
+        }
         if (dropped != 0 || _hud.QuadsDrawnLastFrame == 0 || draws == 0 || corrections == 0)
         {
             throw new InvalidOperationException($"Incomplete arena workload: {dropped} drops, {draws} draws, {corrections} reconciliations.");
@@ -261,10 +283,14 @@ internal sealed class MmoArenaBenchmarkRunner
             throw new InvalidOperationException("D3D12 GPU timestamps unavailable.");
         }
 
-        if (Layout.IsShard)
+        if (Layout.IsIsland)
+        {
+            Console.WriteLine($"Isolated unchanged-world PollWorld (30 extra probes outside measurement): {_game.ProbeIdlePollMs():F3} ms/poll");
+        }
+        if (Layout.LargeWorld)
         {
             Console.WriteLine($"1.6 km x 1.6 km | {view.EntityCount} replicated ECS entities | {ticks} server ticks / {frames} frames | peak {peakTickMs:F2} ms, {overruns} over budget");
-            Console.WriteLine("| Server budget (33.33 ms) | #0 in AoI / culled | #0 AEAD KB/s | Shard Mbps | Authenticated datagrams |");
+            Console.WriteLine($"| Server budget ({Layout.Dt * 1000:F2} ms) | #0 in AoI / culled | #0 AEAD KB/s | Total Mbps | Authenticated datagrams |");
             Console.WriteLine("|---:|---:|---:|---:|---:|");
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                 $"| {serverMs * Layout.TickRate / 10:F1}% | {inScope} / {Layout.Players - inScope} | {clientKbps:F2} | {kbps * Layout.Players * .008:F2} | {after.Received - before.Received} |"));

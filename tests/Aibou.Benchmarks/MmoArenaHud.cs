@@ -36,11 +36,20 @@ internal static class MmoArenaHud
         Span<char> stats = stackalloc char[128];
         var layout = view.Layout;
         int players = layout.Players;
-        if (layout.IsShard)
+        if (layout.LargeWorld)
         {
             stats.TryWrite(CultureInfo.InvariantCulture,
-                $"{players:N0} PLAYERS ({view.ScopedPlayers} IN AOI / {players - view.ScopedPlayers} CULLED) | {view.EntityCount:N0} ENTITIES | 30Hz SERVER | {kbps:F1} KB/s | {fps:F0} FPS | {alloc} B/60f", out int length);
+                $"{players:N0} PLAYERS ({view.ScopedPlayers} IN AOI / {players - view.ScopedPlayers} CULLED) | {view.EntityCount:N0} ENTITIES | {layout.TickRate}Hz SERVER | {kbps:F1} KB/s | {fps:F0} FPS | {alloc} B/60f", out int length);
             ui.DrawText(new(122, 17), stats[..length], Color4.White, 1.33f);
+            if (layout.IsIsland)
+            {
+                ui.DrawRect(new(16, 65), new(295, 46), Panel);
+                ui.DrawRect(new(16, 65), new(3, 46), Amber);
+                stats.TryWrite(CultureInfo.InvariantCulture, $"LOCAL   {view.PropCount} DESTRUCTIBLES", out length);
+                ui.DrawText(new(28, 73), stats[..length], Cyan, 1.25f);
+                stats.TryWrite(CultureInfo.InvariantCulture, $"HEALTH DROPS SEEN   {view.DamageReceived:N0}", out length);
+                ui.DrawText(new(28, 92), stats[..length], Color4.White, 1.25f);
+            }
             WorldRadar(ui, view, width, height);
             return;
         }
@@ -97,13 +106,14 @@ internal static class MmoArenaHud
     private static void WorldRadar(UiOverlayPass ui, View view, float width, float height)
     {
         var layout = view.Layout;
-        const float half = 140, zoom = 10;
+        const float half = 140;
+        float zoom = layout.IsIsland ? 6 : 10;
         var center = new Vector2(width - 165, height - 193);
         var corner = center - new Vector2(half);
         float scale = half / layout.HalfExtent;
         ui.DrawRect(corner - new Vector2(8, 32), new(296, 350), Panel);
         ui.DrawRect(corner - new Vector2(8, 32), new(296, 2), Cyan);
-        ui.DrawText(corner - new Vector2(0, 20), "SHARD  //  1.6 KM WORLD", Cyan, 1.5f);
+        ui.DrawText(corner - new Vector2(0, 20), layout.IsIsland ? "ISLAND //  1.6 KM WORLD" : "SHARD  //  1.6 KM WORLD", Cyan, 1.5f);
         for (int i = 0; i <= 8; i++)
         {
             ui.DrawRect(corner + new Vector2(0, half * i / 4), new(half * 2, 1), Grid);
@@ -134,7 +144,7 @@ internal static class MmoArenaHud
             }
         }
         ui.DrawRect(lens - new Vector2(3), new(6), Amber);
-        ui.DrawText(corner + new Vector2(0, 292), "AOI 10X", Cyan, 1.4f);
+        ui.DrawText(corner + new Vector2(0, 292), layout.IsIsland ? "AOI 6X" : "AOI 10X", Cyan, 1.4f);
         ui.DrawText(corner + new Vector2(102, 292), "REMOTE", Muted, 1.4f);
         ui.DrawText(corner + new Vector2(207, 292), "YOU", Amber, 1.4f);
     }

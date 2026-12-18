@@ -22,6 +22,14 @@ internal sealed class MmoArenaScene
     private readonly Vector3[] _previous;
     private readonly AssetHandle<AibouMesh> _cube, _orb;
     private readonly AssetHandle<AibouMaterial> _cyan, _gold, _mint, _rose;
+    private readonly AssetHandle<AibouMaterial>[] _islandMaterials = [];
+    private readonly PropInstance[] _props = [];
+    private struct PropInstance
+    {
+        internal EntityId Entity;
+        internal MmoIsland.Prop State;
+        internal uint Body, Detail;
+    }
     private readonly uint _marker;
     private readonly float _avatarLift;
     private float _yaw = -.38f, _pitch = .43f, _distance = 20;
@@ -30,12 +38,12 @@ internal sealed class MmoArenaScene
     internal MmoArenaScene(IAibouHost host, RendererSubsystem renderer, string? avatar, MmoArenaLayout layout)
     {
         _players = new Entity[layout.LocalCapacity];
-        _instances = new uint[layout.Entities];
+        _instances = new uint[layout.ActiveEntities];
         _previous = new Vector3[layout.FirstCrystal];
-        if (layout.IsShard)
+        if (layout.LargeWorld)
         {
             _pitch = .79f;
-            _distance = 35;
+            _distance = layout.IsIsland ? 37 : 35;
         }
         var world = host.Services.GetRequiredService<EntityWorld>();
         var content = host.Services.GetRequiredService<ContentManager>();
@@ -92,10 +100,30 @@ internal sealed class MmoArenaScene
         _gold = Material("Solar", new(1, .28f, .015f), 7);
         _mint = Material("Charge", new(.02f, .86f, .48f), 1.45f);
         _rose = Material("Hunter", new(1, .025f, .19f), 1.8f);
+        _marker = _scene.AddInstance(_orb, _gold, Matrix4x4.Identity);
+        if (layout.IsIsland)
+        {
+            _props = new PropInstance[layout.ScopeCapacity];
+            _islandMaterials =
+            [
+                Material("Sandstone", new(.66f, .42f, .24f)), Material("Cladding", new(.24f, .12f, .085f)),
+                Material("Bark", new(.21f, .092f, .045f)), Material("Canopy", new(.06f, .39f, .135f)),
+                Material("Cache", new(.35f, .15f, .03f)), Material("Cache trim", new(1, .44f, .05f), 1.2f),
+                Material("Supply", new(.055f, .12f, .17f)), _mint
+            ];
+            var grass = Material("Island grass", new(.09f, .25f, .135f));
+            var trail = Material("Sunlit trail", new(.37f, .29f, .16f));
+            _scene.AddInstance(_cube, grass, Matrix4x4.CreateScale(240, 1, 240) * Matrix4x4.CreateTranslation(0, -.51f, 0));
+            for (int i = 0; i < 3; i++)
+            {
+                _scene.AddInstance(_cube, trail, Matrix4x4.CreateScale(3 + i, .02f, 125) *
+                    Matrix4x4.CreateRotationY(i * 1.19f) * Matrix4x4.CreateTranslation(i * 7 - 6, -.009f + .002f * i, 0));
+            }
+            return;
+        }
         var plate = Material("Titanium", new(.076f, .145f, .22f));
         var basalt = Material("Basalt", new(.024f, .045f, .095f));
         var line = Material("Circuit", new(.04f, .36f, .64f), .8f);
-        _marker = _scene.AddInstance(_orb, _gold, Matrix4x4.Identity);
         _scene.AddInstance(_cube, basalt, Matrix4x4.CreateScale(80, 1, 80) * Matrix4x4.CreateTranslation(0, -.54f, 0));
         for (int x = -8; x < 8; x++)
         {
@@ -187,7 +215,7 @@ internal sealed class MmoArenaScene
     {
         var own = view.Poses[0].Position;
         var target = (_follow ? own : Vector3.Zero) + Vector3.UnitY;
-        if (view.Layout.IsShard && !_follow)
+        if (view.Layout.LargeWorld && !_follow)
         {
             target += new Vector3(MathF.Cos(_yaw), 0, -MathF.Sin(_yaw)) * (_distance * .09f);
         }
@@ -198,7 +226,7 @@ internal sealed class MmoArenaScene
         var layout = view.Layout;
         for (int i = 0; i < _players.Length; i++)
         {
-            if (view.Poses[i].Rotation == default || (layout.IsShard && !view.Scoped[i]))
+            if (view.Poses[i].Rotation == default || (layout.LargeWorld && !view.Scoped[i]))
             {
                 _players[i].Position = new Vector3(0, -100, 0);
                 continue;
@@ -208,7 +236,7 @@ internal sealed class MmoArenaScene
         }
 
         int lights = 0;
-        for (int i = layout.Players; i < layout.Entities; i++)
+        for (int i = layout.Players; i < layout.ActiveEntities; i++)
         {
             if (!view.Scoped[i])
             {
@@ -255,5 +283,49 @@ internal sealed class MmoArenaScene
             }
         }
         _scene.PointLightCount = lights;
+        if (layout.IsIsland)
+        {
+            DrawProps(view);
+        }
+    }
+
+    private void DrawProps(View view)
+    {
+        for (int i = 0; i < _props.Length; i++)
+        {
+            ref var instance = ref _props[i];
+            ref readonly var sample = ref view.Props[i];
+            if (instance.Entity == sample.Id && instance.State == sample.Prop)
+            {
+                continue;
+            }
+            if (instance.Entity.IsValid)
+            {
+                _scene.RemoveInstance(instance.Body);
+                _scene.RemoveInstance(instance.Detail);
+                instance = default;
+            }
+            if (!sample.Id.IsValid)
+            {
+                continue;
+            }
+
+            int kind = sample.Prop.Kind;
+            (Vector3 body, Vector3 detail) = kind switch
+            {
+                0 => (new Vector3(3.8f, 2.2f, .45f), new Vector3(4, .21f, .62f)),
+                1 => (new Vector3(.45f, 2.8f, .45f), new Vector3(1.4f, 1.7f, 1.4f)),
+                2 => (new Vector3(1.35f, .8f, .8f), new Vector3(1.4f, .15f, .85f)),
+                _ => (new Vector3(.8f, .22f, .8f), new Vector3(.32f, .5f, .32f))
+            };
+            body.Y *= .45f + .55f * sample.Prop.Health / 8;
+            var transform = Matrix4x4.CreateFromQuaternion(sample.Pose.Rotation) * Matrix4x4.CreateTranslation(sample.Pose.Position);
+            instance.Entity = sample.Id;
+            instance.State = sample.Prop;
+            instance.Body = _scene.AddInstance(_cube, _islandMaterials[2 * kind],
+                Matrix4x4.CreateScale(body) * Matrix4x4.CreateTranslation(0, body.Y / 2, 0) * transform);
+            instance.Detail = _scene.AddInstance(kind == 1 ? _orb : _cube, _islandMaterials[2 * kind + 1],
+                Matrix4x4.CreateScale(detail) * Matrix4x4.CreateTranslation(0, body.Y + detail.Y / 2, 0) * transform);
+        }
     }
 }
