@@ -3,10 +3,11 @@
 
   <PropertyGroup>
     <AibouCookTarget Condition="'$(AibouCookTarget)' == '' and '$(RuntimeIdentifier)' == 'browser-wasm'">web</AibouCookTarget>
+    <AibouCookTarget Condition="'$(AibouCookTarget)' == '' and ('$(RuntimeIdentifier)' == 'linux-x64' or '$(RuntimeIdentifier)' == 'linux-arm64')">linux</AibouCookTarget>
     <AibouCookTarget Condition="'$(AibouCookTarget)' == ''">windows</AibouCookTarget>
     <AibouCookOutput Condition="'$(AibouCookOutput)' == ''">$(BaseIntermediateOutputPath)aibou\cook\$(AibouCookTarget)\$(AibouCookConfiguration)</AibouCookOutput>
     <DefineConstants Condition="'$(AibouPackagedProject)' == '$(MSBuildProjectName)' and !$([System.String]::Copy('$(DefineConstants)').Contains('AIBOU_PACKAGED'))">$(DefineConstants);AIBOU_PACKAGED</DefineConstants>
-    <SelfContained Condition="('$(RuntimeIdentifier)' == 'win-x64' or '$(RuntimeIdentifier)' == 'win-arm64') and '$(AibouSelfContained)' == 'true'">true</SelfContained>
+    <SelfContained Condition="('$(RuntimeIdentifier)' == 'win-x64' or '$(RuntimeIdentifier)' == 'win-arm64' or '$(RuntimeIdentifier)' == 'linux-x64' or '$(RuntimeIdentifier)' == 'linux-arm64') and '$(AibouSelfContained)' == 'true'">true</SelfContained>
     <PublishAot Condition="('$(RuntimeIdentifier)' == 'win-x64' or '$(RuntimeIdentifier)' == 'win-arm64') and '$(AibouPublishAot)' == 'true'">true</PublishAot>
     <PublishTrimmed Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">true</PublishTrimmed>
     <RunAOTCompilation Condition="'$(RuntimeIdentifier)' == 'browser-wasm' and '$(AibouRunAotCompilation)' == 'true'">true</RunAOTCompilation>
@@ -22,8 +23,8 @@
   </ItemGroup>
 
   <Target Name="AibouValidatePlatform" BeforeTargets="PrepareForBuild">
-    <Error Condition="'$(RuntimeIdentifier)' != '' and '$(RuntimeIdentifier)' != 'win-x64' and '$(RuntimeIdentifier)' != 'win-arm64' and '$(RuntimeIdentifier)' != 'browser-wasm'"
-           Text="Aibou supports win-x64, win-arm64, and browser-wasm. Received RuntimeIdentifier '$(RuntimeIdentifier)'." />
+    <Error Condition="'$(RuntimeIdentifier)' != '' and '$(RuntimeIdentifier)' != 'win-x64' and '$(RuntimeIdentifier)' != 'win-arm64' and '$(RuntimeIdentifier)' != 'linux-x64' and '$(RuntimeIdentifier)' != 'linux-arm64' and '$(RuntimeIdentifier)' != 'browser-wasm'"
+           Text="Aibou supports win-x64, win-arm64, linux-x64, linux-arm64, and browser-wasm. Received RuntimeIdentifier '$(RuntimeIdentifier)'." />
     <Error Condition="'$(RuntimeIdentifier)' == 'browser-wasm' and '$(AibouCookTarget)' != 'web'"
            Text="Set AibouCookTarget=web when building for browser-wasm." />
   </Target>
@@ -39,7 +40,7 @@
           Condition="Exists('$(AibouContentRoot)')">
     <MakeDir Directories="$(AibouCookOutput)" />
     <WriteLinesToFile File="$(AibouCookOutput)\.inputs"
-                      Lines="@(AibouSourceContent->'%(FullPath):%(ModifiedTime)')"
+                      Lines="@(AibouSourceContent->'%(FullPath):%(ModifiedTime)');@(AibouCookerAssembly->'%(FullPath):%(ModifiedTime)');target=$(AibouCookTarget);configuration=$(AibouCookConfiguration)"
                       Overwrite="true"
                       WriteOnlyWhenDifferent="true" />
   </Target>
@@ -55,7 +56,11 @@
     </PropertyGroup>
     <Error Condition="!Exists('$(_AibouCookerDll)')"
            Text="Aibou SDK cooker was not found at '$(_AibouCookerDll)'. Reinstall Aibou.Sdk from a complete package." />
-    <Exec Command="dotnet &quot;$(_AibouCookerDll)&quot; $(_AibouCookArguments)"
+    <PropertyGroup>
+      <_AibouDotNetHostPath Condition="'$(DOTNET_HOST_PATH)' != ''">$(DOTNET_HOST_PATH)</_AibouDotNetHostPath>
+      <_AibouDotNetHostPath Condition="'$(_AibouDotNetHostPath)' == ''">dotnet</_AibouDotNetHostPath>
+    </PropertyGroup>
+    <Exec Command="&quot;$(_AibouDotNetHostPath)&quot; &quot;$(_AibouCookerDll)&quot; $(_AibouCookArguments)"
           WorkingDirectory="$(MSBuildProjectDirectory)" />
     <Error Condition="!Exists('$(AibouCookOutput)\package')"
            Text="Aibou.Cooker succeeded but did not create its required package directory '$(AibouCookOutput)\package'." />
@@ -89,24 +94,18 @@
     </ItemGroup>
   </Target>
 
-  <Target Name="AibouSetWindowsX64" Condition="'$(AibouPlatform)' == 'win-x64'">
-    <PropertyGroup>
-      <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-      <SelfContained>true</SelfContained>
-      <PublishAot>true</PublishAot>
-    </PropertyGroup>
+  <Target Name="AibouCopyDeveloperDxc"
+          AfterTargets="Build"
+          Condition="'$(_IsPublishing)' != 'true' and !$([System.String]::Copy('$(DefineConstants)').Contains('AIBOU_PACKAGED')) and Exists('$(MSBuildThisFileDirectory)..\tools\dxc')">
+    <ItemGroup>
+      <_AibouDeveloperDxcFile Include="$(MSBuildThisFileDirectory)..\tools\dxc\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_AibouDeveloperDxcFile)"
+          DestinationFiles="@(_AibouDeveloperDxcFile->'$(OutDir)dxc\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
   </Target>
-  <Target Name="AibouSetWindowsArm64" Condition="'$(AibouPlatform)' == 'win-arm64'">
-    <PropertyGroup>
-      <RuntimeIdentifier>win-arm64</RuntimeIdentifier>
-      <SelfContained>true</SelfContained>
-      <PublishAot>true</PublishAot>
-    </PropertyGroup>
-  </Target>
-  <Target Name="AibouSetBrowserWasm" Condition="'$(AibouPlatform)' == 'web'">
-    <PropertyGroup>
-      <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
-      <AibouCookTarget>web</AibouCookTarget>
-    </PropertyGroup>
-  </Target>
+
+  <ItemGroup>
+    <AibouCookerAssembly Include="$(MSBuildThisFileDirectory)..\tools\cooker\Aibou.Cooker.dll" />
+  </ItemGroup>
 </Project>

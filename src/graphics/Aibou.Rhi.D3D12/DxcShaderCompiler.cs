@@ -32,9 +32,21 @@ public sealed class DxcShaderCompiler : IShaderCompiler
     }
 
     private static string ResolveDxcPath() =>
-        ResolveDxcPath(AppContext.BaseDirectory, RuntimeInformation.ProcessArchitecture, Environment.GetEnvironmentVariable("AIBOU_DXC_PATH"));
+        ResolveDxcPath(
+            AppContext.BaseDirectory,
+            RuntimeInformation.ProcessArchitecture,
+            Environment.GetEnvironmentVariable("AIBOU_DXC_PATH"),
+            Environment.GetEnvironmentVariable("VULKAN_SDK"),
+            (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries),
+            IsEngineCheckout());
 
-    internal static string ResolveDxcPath(string baseDirectory, Architecture architecture, string? developmentCompiler)
+    internal static string ResolveDxcPath(
+        string baseDirectory,
+        Architecture architecture,
+        string? developmentCompiler,
+        string? vulkanSdk,
+        IEnumerable<string> searchPath,
+        bool allowCheckoutFallback)
     {
         string architectureDirectory = architecture switch
         {
@@ -51,14 +63,59 @@ public sealed class DxcShaderCompiler : IShaderCompiler
             }
         }
 
-        if (!string.IsNullOrWhiteSpace(developmentCompiler) && File.Exists(developmentCompiler))
+        if (allowCheckoutFallback &&
+            !string.IsNullOrWhiteSpace(developmentCompiler) &&
+            File.Exists(developmentCompiler))
         {
             return Path.GetFullPath(developmentCompiler);
         }
 
+        if (allowCheckoutFallback && !string.IsNullOrWhiteSpace(vulkanSdk))
+        {
+            string sdkCompiler = Path.Combine(vulkanSdk, "Bin", "dxc.exe");
+            if (File.Exists(sdkCompiler))
+            {
+                return sdkCompiler;
+            }
+        }
+
+        if (allowCheckoutFallback)
+        {
+            foreach (string directory in searchPath)
+            {
+                string pathCompiler = Path.Combine(directory, "dxc.exe");
+                if (File.Exists(pathCompiler))
+                {
+                    return pathCompiler;
+                }
+            }
+        }
+
         string packagedPath = Path.Combine(baseDirectory, "dxc", architectureDirectory, "dxc.exe");
         throw new FileNotFoundException(
-            $"Packaged DXC was not found at '{packagedPath}'. Verify the Aibou.Rhi.D3D12 package content; engine developers may set AIBOU_DXC_PATH to an explicit compiler path.");
+            $"Packaged DXC was not found at '{packagedPath}'. Install Aibou.Sdk for development builds; checkout-only fallbacks are AIBOU_DXC_PATH, VULKAN_SDK\\Bin, and PATH.");
+    }
+
+    private static bool IsEngineCheckout()
+    {
+        return HasCheckoutMarker(Environment.CurrentDirectory) ||
+               HasCheckoutMarker(AppContext.BaseDirectory);
+    }
+
+    private static bool HasCheckoutMarker(string directory)
+    {
+        DirectoryInfo? current = new(Path.GetFullPath(directory));
+        while (current is not null)
+        {
+            if (File.Exists(Path.Combine(current.FullName, "Aibou.slnx")))
+            {
+                return true;
+            }
+
+            current = current.Parent;
+        }
+
+        return false;
     }
 
     /// <summary>Compiles the supplied source into the requested shader stage.</summary>

@@ -1,4 +1,4 @@
-<Project Sdk="Aibou.Sdk/0.1.0">
+<Project Sdk="Aibou.Sdk/AIBOU_ENGINE_VERSION">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <RootNamespace>Jam</RootNamespace>
@@ -6,11 +6,11 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\*.cs;..\Shared\**\*.cs" />
-    <PackageReference Include="Aibou.GameApplication" Version="0.1.0" />
-    <PackageReference Include="Aibou.Audio.Windows" Version="0.1.0" />
-    <PackageReference Include="Aibou.Rendering" Version="0.1.0" />
-    <PackageReference Include="Aibou.Rhi.D3D12" Version="0.1.0" />
-    <PackageReference Include="Aibou.Platform.Windows" Version="0.1.0" />
-    <PackageReference Include="Aibou.Development" Version="0.1.0" Condition="'$(Configuration)' == 'Debug'" />
+    <PackageReference Include="Aibou.GameApplication" Version="AIBOU_ENGINE_VERSION" />
+    <PackageReference Include="Aibou.Audio.Windows" Version="AIBOU_ENGINE_VERSION" />
+    <PackageReference Include="Aibou.Rendering" Version="AIBOU_ENGINE_VERSION" />
+    <PackageReference Include="Aibou.Rhi.D3D12" Version="AIBOU_ENGINE_VERSION" />
+    <PackageReference Include="Aibou.Platform.Windows" Version="AIBOU_ENGINE_VERSION" />
+    <PackageReference Include="Aibou.Development" Version="AIBOU_ENGINE_VERSION" Condition="'$(Configuration)' == 'Debug'" />
   </ItemGroup>
 </Project>

@@ -3,6 +3,8 @@
   <PropertyGroup>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(AibouPlatform)' == 'win-x64'">win-x64</RuntimeIdentifier>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(AibouPlatform)' == 'win-arm64'">win-arm64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(AibouPlatform)' == 'linux-x64'">linux-x64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(AibouPlatform)' == 'linux-arm64'">linux-arm64</RuntimeIdentifier>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(AibouPlatform)' == 'web'">browser-wasm</RuntimeIdentifier>
     <TargetFramework Condition="'$(TargetFramework)' == ''">net11.0</TargetFramework>
     <IsAotCompatible Condition="'$(IsAotCompatible)' == ''">true</IsAotCompatible>
@@ -12,6 +14,6 @@
     <AibouRunAotCompilation Condition="'$(AibouRunAotCompilation)' == '' and '$(Configuration)' == 'Release'">true</AibouRunAotCompilation>
     <AibouContentRoot Condition="'$(AibouContentRoot)' == ''">$(MSBuildProjectDirectory)\Content</AibouContentRoot>
     <AibouCookConfiguration Condition="'$(AibouCookConfiguration)' == ''">$(Configuration)</AibouCookConfiguration>
-    <AibouPackagedProject Condition="'$(AibouPackagedProject)' == '' and '$(IsPublishing)' == 'true'">$(MSBuildProjectName)</AibouPackagedProject>
+    <AibouPackagedProject Condition="'$(AibouPackagedProject)' == '' and '$(_IsPublishing)' == 'true'">$(MSBuildProjectName)</AibouPackagedProject>
   </PropertyGroup>
 </Project>

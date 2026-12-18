@@ -3,15 +3,9 @@
   "isRoot": true,
   "tools": {
     "aibou.tool": {
-      "version": "0.1.0",
+      "version": "AIBOU_ENGINE_VERSION",
       "commands": [
         "aibou"
-      ]
-    },
-    "aibou.cooker": {
-      "version": "0.1.0",
-      "commands": [
-        "aibou-cooker"
       ]
     }
   }

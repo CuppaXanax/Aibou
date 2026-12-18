@@ -1,0 +1,64 @@
+using System.Diagnostics;
+
+namespace Aibou.Tool;
+
+internal static class ToolProcess
+{
+    public static async Task RunAsync(
+        string executable,
+        IEnumerable<string> arguments,
+        string? workingDirectory = null,
+        CancellationToken cancellationToken = default)
+    {
+        ProcessStartInfo startInfo = CreateStartInfo(executable, arguments, workingDirectory);
+        using Process process = Process.Start(startInfo)
+            ?? throw new InvalidOperationException($"Failed to start '{executable}'.");
+        await process.WaitForExitAsync(cancellationToken);
+        if (process.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"'{executable}' failed with exit code {process.ExitCode}.");
+        }
+    }
+
+    public static async Task<string> CaptureAsync(
+        string executable,
+        IEnumerable<string> arguments,
+        bool throwOnFailure = true,
+        CancellationToken cancellationToken = default)
+    {
+        ProcessStartInfo startInfo = CreateStartInfo(executable, arguments, null);
+        startInfo.RedirectStandardOutput = true;
+        startInfo.RedirectStandardError = true;
+        using Process process = Process.Start(startInfo)
+            ?? throw new InvalidOperationException($"Failed to start '{executable}'.");
+        Task<string> outputTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
+        Task<string> errorTask = process.StandardError.ReadToEndAsync(cancellationToken);
+        await process.WaitForExitAsync(cancellationToken);
+        string output = await outputTask;
+        string error = await errorTask;
+        if (throwOnFailure && process.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"'{executable}' exited with {process.ExitCode}: {error}");
+        }
+
+        return output;
+    }
+
+    private static ProcessStartInfo CreateStartInfo(
+        string executable,
+        IEnumerable<string> arguments,
+        string? workingDirectory)
+    {
+        ProcessStartInfo startInfo = new(executable)
+        {
+            UseShellExecute = false,
+            WorkingDirectory = workingDirectory ?? Environment.CurrentDirectory
+        };
+        foreach (string argument in arguments)
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
+        return startInfo;
+    }
+}

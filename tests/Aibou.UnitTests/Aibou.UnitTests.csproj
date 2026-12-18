@@ -47,6 +47,7 @@
     <ProjectReference Include="..\..\src\net\Aibou.Networking.Sharding\Aibou.Networking.Sharding.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Rhi\Aibou.Rhi.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Rhi.D3D12\Aibou.Rhi.D3D12.csproj" />
+    <ProjectReference Include="..\..\tools\Aibou.Tool\Aibou.Tool.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Rhi.WebGpu\Aibou.Rhi.WebGpu.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Rendering\Aibou.Rendering.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Drawing\Aibou.Drawing.csproj" />

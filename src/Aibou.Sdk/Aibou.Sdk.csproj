@@ -2,7 +2,6 @@
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <PackageId>Aibou.Sdk</PackageId>
-    <Version>0.1.0</Version>
     <Description>MSBuild SDK and content-cooking targets for Aibou games.</Description>
     <PackageTags>aibou;game-engine;project-sdk</PackageTags>
     <IncludeBuildOutput>false</IncludeBuildOutput>
@@ -11,10 +10,36 @@
   </PropertyGroup>
   <ItemGroup>
     <Content Include="Sdk\**\*" Pack="true" PackagePath="Sdk\%(RecursiveDir)%(Filename)%(Extension)" />
-    <Content Include="$(MSBuildProjectDirectory)\..\..\tools\Aibou.Cooker\bin\$(Configuration)\net11.0\Aibou.Cooker.dll;$(MSBuildProjectDirectory)\..\..\tools\Aibou.Cooker\bin\$(Configuration)\net11.0\Aibou.Cooker.deps.json;$(MSBuildProjectDirectory)\..\..\tools\Aibou.Cooker\bin\$(Configuration)\net11.0\Aibou.Cooker.runtimeconfig.json;$(MSBuildProjectDirectory)\..\..\tools\Aibou.Cooker\bin\$(Configuration)\net11.0\Aibou.Abstractions.dll;$(MSBuildProjectDirectory)\..\..\tools\Aibou.Cooker\bin\$(Configuration)\net11.0\Aibou.Audio.dll;$(MSBuildProjectDirectory)\..\..\tools\Aibou.Cooker\bin\$(Configuration)\net11.0\Aibou.ComponentModel.dll;$(MSBuildProjectDirectory)\..\..\tools\Aibou.Cooker\bin\$(Configuration)\net11.0\Aibou.Content.dll;$(MSBuildProjectDirectory)\..\..\tools\Aibou.Cooker\bin\$(Configuration)\net11.0\Aibou.Core.dll;$(MSBuildProjectDirectory)\..\..\tools\Aibou.Cooker\bin\$(Configuration)\net11.0\Aibou.Levels.dll;$(MSBuildProjectDirectory)\..\..\tools\Aibou.Cooker\bin\$(Configuration)\net11.0\Aibou.World.dll;$(MSBuildProjectDirectory)\..\..\tools\Aibou.Cooker\bin\$(Configuration)\net11.0\MemoryPack.Core.dll;$(MSBuildProjectDirectory)\..\..\tools\Aibou.Cooker\bin\$(Configuration)\net11.0\StbImageSharp.dll"
-             Pack="true" PackagePath="tools\cooker\%(Filename)%(Extension)" Visible="false" />
+    <Content Include="$(PkgMicrosoft_Direct3D_DXC)\build\native\bin\x64\dxc.exe;$(PkgMicrosoft_Direct3D_DXC)\build\native\bin\x64\dxcompiler.dll;$(PkgMicrosoft_Direct3D_DXC)\build\native\bin\x64\dxil.dll">
+      <Pack>true</Pack>
+      <PackagePath>tools\dxc\x64\%(Filename)%(Extension)</PackagePath>
+      <Visible>false</Visible>
+    </Content>
+    <Content Include="$(PkgMicrosoft_Direct3D_DXC)\build\native\bin\arm64\dxc.exe;$(PkgMicrosoft_Direct3D_DXC)\build\native\bin\arm64\dxcompiler.dll;$(PkgMicrosoft_Direct3D_DXC)\build\native\bin\arm64\dxil.dll">
+      <Pack>true</Pack>
+      <PackagePath>tools\dxc\arm64\%(Filename)%(Extension)</PackagePath>
+      <Visible>false</Visible>
+    </Content>
+    <PackageReference Include="Microsoft.Direct3D.DXC" Version="1.10.2611.19"
+                      GeneratePathProperty="true" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\tools\Aibou.Cooker\Aibou.Cooker.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
+  <Target Name="AibouStageCookerForPack" BeforeTargets="GenerateNuspec">
+    <PropertyGroup>
+      <_AibouCookerProject>$(MSBuildProjectDirectory)\..\..\tools\Aibou.Cooker\Aibou.Cooker.csproj</_AibouCookerProject>
+      <_AibouCookerPublishDir>$(MSBuildProjectDirectory)\obj\$(Configuration)\net11.0\cooker-publish\</_AibouCookerPublishDir>
+    </PropertyGroup>
+    <MSBuild Projects="$(_AibouCookerProject)"
+             Targets="Publish"
+             Properties="Configuration=$(Configuration);TargetFramework=net11.0;PublishDir=$(_AibouCookerPublishDir);SelfContained=false;UseAppHost=false;PublishSingleFile=false"
+             BuildInParallel="false" />
+    <ItemGroup>
+      <Content Include="$(_AibouCookerPublishDir)**\*"
+               Pack="true"
+               PackagePath="tools\cooker\%(RecursiveDir)%(Filename)%(Extension)"
+               Visible="false" />
+    </ItemGroup>
+  </Target>
 </Project>

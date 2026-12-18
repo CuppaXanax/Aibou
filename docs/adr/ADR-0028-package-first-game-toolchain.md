@@ -12,18 +12,26 @@ couples game builds to engine source layout and developer-installed DXC.
 
 ## Decision
 
-Ship engine libraries, an `Aibou.Sdk` MSBuild project SDK, cooker, templates and
-the `aibou` .NET tool as NuGet packages. SDK targets cook content incrementally
+Ship engine libraries, an `Aibou.Sdk` MSBuild project SDK, templates and the
+`aibou` .NET tool as NuGet packages. The SDK package includes the framework-
+dependent cooker publish output, including any managed/native dependencies;
+the cooker is not a second dotnet tool. SDK targets cook content incrementally
 and copy the cooker's complete package directory to output/publish. Windows
-targets are self-contained for `win-x64` and `win-arm64`; the browser host uses
-`browser-wasm`. Ship generated TypeScript bridge JavaScript in the WebGPU and
-Web Audio packages, so game projects need neither Node nor a source checkout.
+targets are self-contained for `win-x64` and `win-arm64`, Linux RIDs cook for
+`linux`, and the browser host uses `browser-wasm`.
 
 Pin SDK 11.0.101 and permit `latestFeature` roll-forward to receive fixes within
 that SDK feature band without silently changing feature or major versions.
-Use `Microsoft.Direct3D.DXC` for the packaged compiler executable and native
-libraries, with a checkout-only `VULKAN_SDK`/PATH fallback for engine
-development.
+Keep `Microsoft.Direct3D.DXC` in the `Aibou.Sdk` package as a build-time-only
+tool. The SDK stages it into development build output but never into publish
+output; the D3D12 runtime package does not contain compiler binaries.
+Engine-development fallback resolution is explicit `AIBOU_DXC_PATH`, then
+`VULKAN_SDK`, then `PATH`, and is documented as checkout-only.
+
+Pack WebGPU and Web Audio JavaScript as Static Web Assets, not `contentFiles`.
+The generated static-web-assets package metadata lets the WebAssembly SDK
+include them in its publish manifest at
+`wwwroot\_content\<PackageId>\...`; the template imports those package URLs.
 
 Keep browser automation, capture-and-replay smoke tests, deployment and serving
 in the `aibou` tool. Drive installed Edge/Chrome through its local Chrome

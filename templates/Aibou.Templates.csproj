@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <PackageType>Template</PackageType>
+    <IsPackable>true</IsPackable>
     <Description>Aibou game templates for package-based development outside an engine checkout.</Description>
     <EnableDefaultItems>false</EnableDefaultItems>
     <IncludeBuildOutput>false</IncludeBuildOutput>
@@ -8,7 +9,29 @@
     <NoDefaultExcludes>true</NoDefaultExcludes>
   </PropertyGroup>
   <ItemGroup>
-    <Content Include="**\*" Exclude="*.csproj;**\bin\**;**\obj\**;**\*.user;**\.vs\**"
-             Pack="true" PackagePath="content\%(RecursiveDir)%(Filename)%(Extension)" />
+    <None Include="Jam\**\*" Exclude="**\bin\**;**\obj\**;**\*.user;**\.vs\**" />
   </ItemGroup>
+  <Target Name="PrepareTemplatePackage" BeforeTargets="GenerateNuspec">
+    <PropertyGroup>
+      <_TemplateStageRoot>$(IntermediateOutputPath)template-content\</_TemplateStageRoot>
+    </PropertyGroup>
+    <ItemGroup>
+      <_TemplateSource Include="@(None)" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_TemplateSource)"
+          DestinationFiles="@(_TemplateSource->'$(_TemplateStageRoot)%(Identity)')"
+          SkipUnchangedFiles="false" />
+    <ItemGroup>
+      <_TemplateVersionFile Include="$(_TemplateStageRoot)Jam\**\*.csproj;$(_TemplateStageRoot)Jam\.config\dotnet-tools.json" />
+    </ItemGroup>
+    <WriteLinesToFile File="%(_TemplateVersionFile.Identity)"
+                      Lines="$([System.IO.File]::ReadAllText('%(_TemplateVersionFile.Identity)').Replace('AIBOU_ENGINE_VERSION', '$(Version)'))"
+                      Overwrite="true" />
+    <ItemGroup>
+      <_TemplatePackFile Include="$(_TemplateStageRoot)Jam\**\*" />
+      <Content Include="@(_TemplatePackFile)"
+               Pack="true"
+               PackagePath="content\Jam\%(RecursiveDir)%(Filename)%(Extension)" />
+    </ItemGroup>
+  </Target>
 </Project>

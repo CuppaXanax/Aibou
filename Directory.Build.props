@@ -16,7 +16,7 @@
     <PackageProjectUrl>https://github.com/CuppaXanax/Aibou</PackageProjectUrl>
     <RepositoryUrl>https://github.com/CuppaXanax/Aibou</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
-    <IsPackable Condition="$([System.String]::Copy('$(MSBuildProjectDirectory)').Contains('\src\'))">true</IsPackable>
+    <IsPackable>false</IsPackable>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
   </PropertyGroup>

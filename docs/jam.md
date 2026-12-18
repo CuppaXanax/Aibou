@@ -11,22 +11,20 @@ Install .NET SDK 11.0.101 or a later 11.0 feature band. The repository pins
 band are allowed, while a future feature band or major SDK cannot silently
 change the project toolchain.
 
-For local engine development, build the packages once. Package restore uses the
-local folder feed and `packagefeedproxy.microsoft.io`; generated projects do
-not assume nuget.org:
+For local engine development, build the packages once. The repository
+`NuGet.Config` adds the local folder feed and inherits the developer's
+user/machine sources:
 
 ```text
 dotnet msbuild tools\Aibou.Packages.proj -t:PackAll
 ```
 
-This writes packages to `artifacts\packages`. `NuGet.Config` enables the local
-feed for projects inside the checkout. The generated `NuGet.Config` has the
-same local-folder feed plus the configured package proxy. For a generated game
-elsewhere, either copy `artifacts\packages` into its `artifacts` folder or
-point its local source at the checkout feed:
+This writes packages to `artifacts\packages`. A generated project has no
+repository-specific NuGet configuration. To use the workspace packages from an
+external game folder, add the source to that game's config:
 
 ```text
-dotnet nuget add source C:\path\to\aibou\artifacts\packages --name AibouWorkspace --configfile NuGet.Config
+dotnet nuget add source "C:\path\to\aibou\artifacts\packages" --name AibouWorkspace
 ```
 
 To consume released packages instead, no local source is required. Install the
@@ -42,15 +40,16 @@ dotnet build Windows\Moonlight.csproj -c Debug
 dotnet run --project Windows\Moonlight.csproj -c Debug
 ```
 
-With the local feed, install the `.nupkg` from `artifacts\packages` directly:
+With the local feed, install the template `.nupkg` from `artifacts\packages` directly:
 
 ```text
-dotnet new install C:\path\to\aibou\artifacts\packages\Aibou.Templates.0.1.0.nupkg
+dotnet new install C:\path\to\aibou\artifacts\packages\Aibou.Templates.<version>.nupkg
 ```
 
-`dotnet tool restore` installs the manifest-pinned `aibou` tool and cooker.
-Edit the generated `NuGet.Config` local source path if the packages remain in
-the engine checkout; the proxy source is already configured.
+`dotnet tool restore` installs the manifest-pinned `aibou` tool. The cooker is
+bundled with `Aibou.Sdk`; generated projects do not install a second tool.
+NuGet inherits the configured user/machine sources. Add the local folder source
+above when using workspace packages.
 
 ## Edit and run
 
@@ -68,8 +67,14 @@ not invoke a shell script. For a headless one-frame run:
 dotnet run --project Windows\Moonlight.csproj -c Debug -- --headless
 ```
 
-The Windows project uses the NuGet DXC redistributable selected for the process
-architecture. Developers do not install `dxc.exe` or add it to `PATH`.
+DXC is carried by `Aibou.Sdk` as a build-time-only tool. Normal game builds
+stage it beside the development output, but publish never includes it. Engine
+developers can use an explicit `AIBOU_DXC_PATH`, `VULKAN_SDK`, or `PATH`
+fallback from the checkout.
+
+The WebGPU and Web Audio bridge modules are packaged as static web assets. The
+WebAssembly SDK publishes them under `wwwroot\_content\<PackageId>\`, including
+their relative JS module imports.
 
 ## Content cooking
 

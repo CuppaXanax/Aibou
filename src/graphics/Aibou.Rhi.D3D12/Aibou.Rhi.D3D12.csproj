@@ -5,21 +5,6 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Aibou.UnitTests" />
-    <Content Include="buildTransitive\Aibou.Rhi.D3D12.targets" Pack="true"
-             PackagePath="buildTransitive\Aibou.Rhi.D3D12.targets" />
-    <Content Include="$(PkgMicrosoft_Direct3D_DXC)\build\native\bin\x64\dxc.exe;$(PkgMicrosoft_Direct3D_DXC)\build\native\bin\x64\dxcompiler.dll;$(PkgMicrosoft_Direct3D_DXC)\build\native\bin\x64\dxil.dll">
-      <Link>dxc\x64\%(Filename)%(Extension)</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <Pack>true</Pack>
-      <PackagePath>tools\dxc\x64\%(Filename)%(Extension)</PackagePath>
-    </Content>
-    <Content Include="$(PkgMicrosoft_Direct3D_DXC)\build\native\bin\arm64\dxc.exe;$(PkgMicrosoft_Direct3D_DXC)\build\native\bin\arm64\dxcompiler.dll;$(PkgMicrosoft_Direct3D_DXC)\build\native\bin\arm64\dxil.dll">
-      <Link>dxc\arm64\%(Filename)%(Extension)</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <Pack>true</Pack>
-      <PackagePath>tools\dxc\arm64\%(Filename)%(Extension)</PackagePath>
-    </Content>
-    <PackageReference Include="Microsoft.Direct3D.DXC" Version="1.10.2611.19" GeneratePathProperty="true" />
     <PackageReference Include="TerraFX.Interop.Windows" Version="10.0.26100.2" />
   </ItemGroup>
   <ItemGroup>

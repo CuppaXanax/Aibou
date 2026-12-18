@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk.WebAssembly">
-  <Sdk Name="Aibou.Sdk" Version="0.1.0" />
+  <Sdk Name="Aibou.Sdk" Version="AIBOU_ENGINE_VERSION" />
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
@@ -9,9 +9,9 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\*.cs;..\Shared\**\*.cs" />
-    <PackageReference Include="Aibou.Rendering" Version="0.1.0" />
-    <PackageReference Include="Aibou.Rhi.WebGpu" Version="0.1.0" />
-    <PackageReference Include="Aibou.Audio.Web" Version="0.1.0" />
-    <PackageReference Include="Aibou.Development" Version="0.1.0" Condition="'$(Configuration)' == 'Debug'" />
+    <PackageReference Include="Aibou.Rendering" Version="AIBOU_ENGINE_VERSION" />
+    <PackageReference Include="Aibou.Rhi.WebGpu" Version="AIBOU_ENGINE_VERSION" />
+    <PackageReference Include="Aibou.Audio.Web" Version="AIBOU_ENGINE_VERSION" />
+    <PackageReference Include="Aibou.Development" Version="AIBOU_ENGINE_VERSION" Condition="'$(Configuration)' == 'Debug'" />
   </ItemGroup>
 </Project>
