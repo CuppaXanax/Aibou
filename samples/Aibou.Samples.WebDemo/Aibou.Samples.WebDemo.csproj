@@ -1,17 +1,17 @@
 <Project Sdk="Microsoft.NET.Sdk.WebAssembly">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net11.0</TargetFramework>
     <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <WasmMainJSPath>wwwroot/main.js</WasmMainJSPath>
     <WasmEnableSIMD>true</WasmEnableSIMD>
     <WasmEnableThreads>true</WasmEnableThreads>
     <WasmAllowUndefinedSymbols Condition="'$(IsPublishing)' != 'true'">true</WasmAllowUndefinedSymbols>
+    <!-- Keep this development sample buildable until its threaded Jolt WASM libraries are available for AOT validation. -->
     <RunAOTCompilation>false</RunAOTCompilation>
     <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
   </PropertyGroup>
 
+  <Import Project="..\..\eng\Aibou.Source.props" />
   <ItemGroup>
     <ProjectReference Include="..\Aibou.Samples.Shared\Aibou.Samples.Shared.csproj" />
     <ProjectReference Include="..\..\src\core\Aibou.Core\Aibou.Core.csproj" />
@@ -42,8 +42,20 @@
   </Target>
 
   <!-- Workaround for JoltPhysicsSharp 2.30.0 declaring both void and nint P/Invoke overloads of JPH_ContactListener_SetProcs -->
-  <Target Name="FixJoltPinvokeTable" AfterTargets="_GenerateManagedToNative" BeforeTargets="_WasmCompileNativeSourceFiles">
-    <Exec Command="pwsh -NoProfile -Command &quot;$p = '$(_WasmIntermediateOutputPath)pinvoke-table.h'; if (Test-Path $p) { (Get-Content $p) | Where-Object { $_ -ne 'void * JPH_ContactListener_SetProcs (void *);' } | Set-Content $p }&quot;" />
+  <Target Name="FixJoltPinvokeTable"
+          AfterTargets="_GenerateManagedToNative"
+          BeforeTargets="_WasmCompileNativeSourceFiles"
+          Condition="Exists('$(_WasmIntermediateOutputPath)pinvoke-table.h')">
+    <ReadLinesFromFile File="$(_WasmIntermediateOutputPath)pinvoke-table.h">
+      <Output TaskParameter="Lines" ItemName="_JoltPinvokeTableLine" />
+    </ReadLinesFromFile>
+    <ItemGroup>
+      <_JoltPinvokeTableFilteredLine Include="@(_JoltPinvokeTableLine)"
+                                     Condition="'%(_JoltPinvokeTableLine.Identity)' != 'void * JPH_ContactListener_SetProcs (void *);'" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(_WasmIntermediateOutputPath)pinvoke-table.h"
+                      Lines="@(_JoltPinvokeTableFilteredLine)"
+                      Overwrite="true" />
   </Target>
 
   <ItemGroup>
@@ -56,4 +68,5 @@
     <Content Include="..\..\src\audio\Aibou.Audio.Web\wwwroot\aibou-audio.js" Link="wwwroot\aibou-audio.js" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\assets\Seed-san.vrm" Link="wwwroot\assets\Seed-san.vrm" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\assets\Seed-san.vrm')" />
   </ItemGroup>
+  <Import Project="..\..\eng\Aibou.Source.targets" />
 </Project>

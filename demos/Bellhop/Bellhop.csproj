@@ -1,8 +1,9 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project>
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <RootNamespace>Bellhop</RootNamespace>
   </PropertyGroup>
+  <Import Project="..\..\eng\Aibou.Source.props" />
   <ItemGroup>
     <ProjectReference Include="..\..\src\dev\Aibou.Development\Aibou.Development.csproj" Condition="'$(Configuration)' == 'Debug'" />
     <ProjectReference Include="..\..\src\animation\Aibou.Animation\Aibou.Animation.csproj" />
@@ -17,4 +18,5 @@
     <ProjectReference Include="..\..\src\platforms\Aibou.Platform.Linux\Aibou.Platform.Linux.csproj" />
     <ProjectReference Include="..\..\src\platforms\Aibou.Platform.Windows\Aibou.Platform.Windows.csproj" />
   </ItemGroup>
+  <Import Project="..\..\eng\Aibou.Source.targets" />
 </Project>
