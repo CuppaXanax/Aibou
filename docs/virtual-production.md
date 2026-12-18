@@ -190,12 +190,19 @@ See [sequencing](cinematics-wave1.md), [media and codecs](media.md),
 
 ## Embedded browser gate
 
-With `wasm-tools`, Node, the repository's Playwright dependency and Edge:
+With `wasm-tools` and Edge or Chrome:
 
 ```powershell
-dotnet publish tests\Aibou.Production.Browser -c Release -warnaserror -o artifacts\vp-browser
-node scripts\jam-browser.mjs artifacts\vp-browser\wwwroot --production
+$repo = 'C:\path\to\aibou'
+$game = 'C:\Games\Smoke'
+dotnet publish "$repo\tests\Aibou.Production.Browser" -c Release -warnaserror -o "$repo\artifacts\vp-browser"
+Push-Location $game
+dotnet tool restore
+dotnet tool run aibou -- browser smoke "$repo\artifacts\vp-browser\wwwroot" --mode production
+Pop-Location
 ```
+
+The generated jam project's local tool manifest resolves `aibou`.
 
 The embedded WASM app draws the desktop SVG fixture through Drawing.Software,
 changes parallax, restores the original pixels and checks the real process

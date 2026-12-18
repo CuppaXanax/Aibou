@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 
@@ -44,6 +44,15 @@ one strict software smoke pass; web publish runs one strict CDP smoke pass.
 Neither path captures shaders or stages DXC in the payload. Deployment uses
 butler or SteamCMD and stores no credentials.
 
+The browser smoke command accepts an already-published `wwwroot` and a
+`standard` or `production` mode. Production mode verifies startup in a
+non-isolated embedded iframe, an empty status element, useful 2D canvas
+readback (at least six distinct byte values across 96×64 pixels), and the
+absence of page/console errors. CI publishes the generated
+template's Windows and browser hosts through the restored `aibou` tool, so the
+web template is part of compile coverage. The legacy jam PowerShell and
+Playwright scripts are removed.
+
 The shader configuration is an explicit source-generated cook DTO rather than
 serialized `RendererOptions`; unknown fields fail with source diagnostics.
 Archives record a canonical fingerprint of shader-relevant renderer settings
@@ -61,6 +70,12 @@ The compiled TypeScript bridge JavaScript is committed; engine builds rebuild it
 only with `-p:AibouBuildTypeScript=true`, and CI verifies it is fresh, so
 neither engine nor game builds require Node. Packaged players carry no shader
 compiler, and `aibou publish` does not stage DXC in the payload.
+
+The optional `AIBOU_STARTER_REPORT` timing, screenshot and color-sampling
+artifact was specific to the removed Node runner and had no consumer beyond
+that CI artifact upload. It is not a publish contract; retain deterministic
+starter pixel assertions in the Windows smoke and raster coverage in the
+production browser smoke, while dropping noisy browser timing artifacts.
 
 The toolchain has more first-party packages and a defined package-consumer
 contract; package metadata, SDK targets and cooker output layout must therefore

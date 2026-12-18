@@ -157,9 +157,20 @@ public static class WindowsGame
                 }
 
                 string firstPixel = Convert.ToHexString(pixels.AsSpan(0, 4));
-                if (Environment.GetEnvironmentVariable("AIBOU_STARTER_REPORT") is not null && firstPixel != "6495EDFF")
+                string? expectedPixel = Environment.GetEnvironmentVariable("AIBOU_SMOKE_EXPECT_PIXEL");
+                if (expectedPixel is not null)
                 {
-                    throw new InvalidOperationException($"Unexpected starter clear color: {firstPixel}.");
+                    if (expectedPixel.Length != 8 || expectedPixel.Any(static value => !Uri.IsHexDigit(value)))
+                    {
+                        throw new InvalidOperationException(
+                            "AIBOU_SMOKE_EXPECT_PIXEL must contain exactly 8 hexadecimal RGBA digits.");
+                    }
+
+                    if (!string.Equals(firstPixel, expectedPixel, StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new InvalidOperationException(
+                            $"Starter smoke pixel mismatch: expected RGBA {expectedPixel.ToUpperInvariant()}, actual {firstPixel}.");
+                    }
                 }
                 Console.WriteLine($"Smoke passed. First pixel: {firstPixel}");
             }
