@@ -53,7 +53,9 @@ static class Program
         bool smoke = args.Contains("--smoke");
         bool useVulkan = isLinux || args.Contains("--vulkan");
         string spirvArchivePath = Path.Combine(AppContext.BaseDirectory, "shaders-spirv.bin");
-        bool captureSpirv = useVulkan && smoke && args.Contains("--capture-spirv");
+        bool captureSpirv = useVulkan && smoke &&
+            (args.Contains("--capture-shaders") || args.Contains("--capture-spirv"));
+        string? requestedCapturePath = CapturePath(args);
         ShaderVariantArchive? shaders = null;
         if (useVulkan)
         {
@@ -69,6 +71,10 @@ static class Program
 #if AIBOU_PACKAGED
         string archivePath = Path.Combine(AppContext.BaseDirectory, "shaders.bin");
         bool capture = !useVulkan && smoke && args.Contains("--capture-shaders");
+        if (requestedCapturePath is not null)
+        {
+            archivePath = requestedCapturePath;
+        }
         if (!useVulkan && isWindows)
         {
             shaders = capture
@@ -240,12 +246,15 @@ static class Program
                 Console.WriteLine($"{rhi.BackendName} smoke passed, {frames + 1} frames. Final draws: {renderer.DrawCallsLastFrame} + {ui.QuadsDrawnLastFrame} UI quads.");
                 if (captureSpirv && shaders is not null)
                 {
-                    File.WriteAllBytes(spirvArchivePath, shaders.ToArray());
-                    Console.WriteLine($"Captured SPIR-V shader archive: {spirvArchivePath} ({new FileInfo(spirvArchivePath).Length:N0} bytes)");
+                    string output = requestedCapturePath ?? spirvArchivePath;
+                    Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
+                    File.WriteAllBytes(output, shaders.ToArray());
+                    Console.WriteLine($"Captured SPIR-V shader archive: {output} ({new FileInfo(output).Length:N0} bytes)");
                 }
 #if AIBOU_PACKAGED
                 if (capture)
                 {
+                    Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(archivePath))!);
                     File.WriteAllBytes(archivePath, shaders!.ToArray());
                 }
 #endif
@@ -286,6 +295,17 @@ static class Program
             }
         }
         finally { rhi.WaitIdle(); }
+    }
+
+    private static string? CapturePath(string[] args)
+    {
+        int index = Array.IndexOf(args, "--capture-shaders");
+        if (index < 0 || index + 1 >= args.Length || args[index + 1].StartsWith("--", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        return args[index + 1];
     }
 }
 

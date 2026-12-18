@@ -121,9 +121,9 @@ only after success. The script prints the unpacked path. Old staging directories
 can be removed when no longer needed.
 
 **Windows:** use a machine that can execute the chosen RID and D3D12 WARP.
-Development and publishing require `dxc.exe` on PATH or under `VULKAN_SDK\Bin`.
-The player gets the .NET runtime, native dependencies and captured DXIL, not the SDK.
-Publishing runs `<name>.exe --smoke --software --capture-shaders` and then
+DXIL/SPIR-V cooking requires `dxc.exe` on PATH or under `VULKAN_SDK\Bin`.
+The player gets the .NET runtime, native dependencies and cooked DXIL, not the SDK.
+Publishing currently runs `<name>.exe --smoke --software --capture-shaders` and then
 `<name>.exe --smoke --software` using only `shaders.bin`. Existing games can use
 `demos\<name>\<name>.csproj` if they implement the same capture and smoke contract
 as Bellhop.
@@ -132,28 +132,73 @@ as Bellhop.
 Node/npm (or the BVT fallback) and `npm ci`. The starter is single-threaded,
 without Jolt, shared memory or isolation headers. Serve the unpacked directory
 over HTTPS or localhost with `application/wasm`; don't open `index.html` as a file.
-WebGPU is required. Every web publish uses Playwright Core with installed Edge
+WebGPU is required. Every web publish currently uses Playwright Core with installed Edge
 (`$env:AIBOU_BROWSER = 'chrome'` for installed Chrome) to capture flattened WGSL,
 then replay the package in a fresh browser in a cross-origin iframe under a subpath.
-The browser must still compile WGSL for its GPU. The bridge caches modules by
-device and source and awaits asynchronous pipeline creation during startup.
+WGSL flattening itself is managed code; browser/GPU availability is not required
+to produce the archive. The browser remains the validation target for WebGPU
+pipeline creation and caches modules by device and source.
 
 ## Shader coverage
 
 `jam.ps1 publish` sets `AibouPackagedProject` to the game project name. This enables
 `AIBOU_PACKAGED` in that host only. Plain `dotnet run` and `dotnet publish` default
 to development compilers, regardless of files in the output directory.
-Set `ShaderCompiler` on the RHI options to select `ShaderVariantArchive.Capture`
-or `ShaderVariantArchive.Open` explicitly. Capture includes development cache hits.
-The archive contains a deterministic variant manifest, a deduplicated module table
-and a checksum. The renderer resolves named pass permutations before preprocessing.
 
-**Capture is coverage-based.** Include additional material and scene permutations
-in startup via `renderer.ShaderLibrary.Pipelines.Warmup(keys)` or exercise them in
-the capture run. On web, create pipelines inside the synchronous callback to
-`warmupPipelines` and await completion before submitting draws. The template warms
-the HUD this way. A missing variant fails explicitly, without falling back to a
-compiler. Check hardware-specific features separately before submission.
+The package contract is **a declared shader set**, not the shaders observed in one
+smoke run. The game declares its registered `ShaderAsset`s and material content;
+`ShaderSetMaterial.FromMaterial` uses the renderer's public
+`MaterialShaderMapping` for shading model, feature and render-state derivation.
+`ShaderSet.ForRenderer(shaders, materials, options, tiers, target)` derives material
+passes and built-in compiler requests from `RendererOptions` and named capability
+tiers. The same renderer-owned pass plan decides which default passes are composed.
+For standard 3D options, pass the backend's `IShaderGraphEmitter` to
+`ShaderSet.ForRenderer`; the cooked generated scene requests must use the same
+emitter and source overrides as the runtime.
+`ShaderSet.EnumeratePipelineVariants()` expands the material × pass × supported-tier
+cross product, normalizes features with the runtime `ShaderPermutationKey` rules,
+and returns a stable ordered set.
+
+Declare both fallback and hardware capability tiers. For example, a tier with
+mesh shaders and Shader Model 6.6 includes `MeshletForward` even when WARP does
+not select it. Ray-tracing requirements are included only when the tier enables
+ray tracing and the corresponding renderer options are on. Use
+`ShaderSetExtraPipelineVariant`, `ShaderSetExtraShaderVariant` or
+`ShaderSetExtraRequest` only for genuinely dynamic shader paths that cannot be
+derived from material content or renderer options. Passes inserted manually into
+a custom render graph (for example `VirtualizedGeometryPass`, which is not selected
+by `RendererOptions`) must declare their direct requests as extras.
+
+The build-time-only `Aibou.Shaders.Cooker` library exposes
+`ShaderSetCooker.Cook(shaderSet, format, target, sources, compiler) -> byte[]`.
+Call it once per backend with that backend's existing `IShaderCompiler`: use
+`("dxil", RhiShaderTarget.Hlsl6_6, DxcShaderCompiler)`,
+`("spirv", RhiShaderTarget.Hlsl6_6, SpirvDxcShaderCompiler)`, or
+`("wgsl", RhiShaderTarget.Wgsl, PrecompiledWgslShaderCompiler)`. DXIL and SPIR-V
+need DXC; WGSL is preprocessed/flattened and UTF-8 encoded by the managed
+`ShaderPreprocessor`/`PrecompiledWgslShaderCompiler`, with no browser required for
+cooking. The browser still validates WGSL and creates actual GPU pipelines. The
+library depends on `Aibou.Rendering`, `Aibou.Rhi` and `Aibou.Content`, not on
+`Aibou.Cooker`; it is not referenced by player projects. The returned bytes use
+the existing AHS1 backend archive and deterministic manifest/module ordering.
+The host currently expects `shaders.bin` for DXIL and WGSL, and
+`shaders-spirv.bin` for Vulkan.
+
+Capture the development run with the normal smoke checks enabled:
+`<name>.exe --smoke --software --capture-shaders [capture.ahs]`. It records the
+real DXC requests while still validating rendered pixels. For WebGPU, run
+`jam-browser.mjs <published-directory> --capture-shaders [capture.ahs]`; the
+browser performs its ordinary rendering and image checks before exporting the
+captured WGSL archive. The optional path defaults to `shaders.bin`.
+
+The tool/SDK compares that capture with the cooked backend archive via
+`ShaderVariantCoverage.VerifyCoverage(captureArchive, cookedArchive)`. It compares
+only sorted AHS1 manifest identities and throws one actionable error containing
+every requested-but-uncooked identity; the comparison itself needs no GPU. The
+final packaged smoke run uses strict `ShaderVariantArchive.Open` with no compiler
+fallback, so missing packaged shaders still fail immediately. Runtime frame
+dispatch has no special verification path and renders identically in capture and
+packaged runs.
 
 ## Deploy explicitly
 

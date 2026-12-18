@@ -60,6 +60,7 @@ public sealed class MaterialShaderTests
         Assert.Throws<InvalidOperationException>(() => replay.Compile(vertex with { Source = vertex.Source + "\n" }));
     }
 
+
     [Fact]
     public void MaterialParameters_AreCaseInsensitiveAndDefaultToInvalidTexture()
     {

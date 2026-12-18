@@ -1,4 +1,6 @@
 #nullable enable
+Aibou.Rhi.ShaderVariantArchive.Format.get -> string
+Aibou.Rhi.ShaderVariantArchive.VariantIdentities.get -> System.Collections.Generic.IReadOnlyList<string>
 abstract Aibou.Rhi.Shaders.Graph.GraphEmitterBase.Begin(System.Text.StringBuilder! sb, Aibou.Rhi.Shaders.Graph.ShaderGraph! graph, bool retro) -> void
 abstract Aibou.Rhi.Shaders.Graph.GraphEmitterBase.BeginLighting(System.Text.StringBuilder! sb) -> void
 abstract Aibou.Rhi.Shaders.Graph.GraphEmitterBase.EmitMissingThreePoint(System.Text.StringBuilder! sb, in Aibou.Rhi.Shaders.Graph.ShaderNode node, string! name, string! index, string! fallback, string! value) -> void
@@ -98,6 +100,8 @@ Aibou.Rhi.IRhiRayTracingCapability.UpdateTopLevelAS(Aibou.Rhi.IRhiCommandList! c
 Aibou.Rhi.IShaderCompiler
 Aibou.Rhi.IShaderCompiler.Compile(Aibou.Rhi.ShaderCompileRequest! request) -> Aibou.Rhi.ShaderCompileResult!
 Aibou.Rhi.ShaderVariantArchive
+Aibou.Rhi.ShaderVariantArchive.Format.get -> string!
+Aibou.Rhi.ShaderVariantArchive.VariantIdentities.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Aibou.Rhi.ShaderVariantArchive.Compile(Aibou.Rhi.ShaderCompileRequest! request) -> Aibou.Rhi.ShaderCompileResult!
 Aibou.Rhi.ShaderVariantArchive.Resolve(string! variant, System.Func<Aibou.Rhi.ShaderCompileRequest!>! prepare) -> Aibou.Rhi.ShaderCompileResult!
 Aibou.Rhi.ShaderVariantArchive.ToArray() -> byte[]!

@@ -47,7 +47,8 @@ public static partial class Program
         }
         else if (RequiresArchive())
         {
-            shaders = ShaderVariantArchive.Open("wgsl", archive ?? throw new InvalidDataException("Missing shaders.bin"));
+            byte[] data = archive ?? throw new InvalidDataException("Missing shaders.bin");
+            shaders = ShaderVariantArchive.Open("wgsl", data);
         }
 
         var builder = AibouHostBuilder.Create()

@@ -1,4 +1,35 @@
 #nullable enable
+Aibou.Rendering.Materials.MaterialShaderMapping
+Aibou.Rendering.Materials.MaterialShaderMapping.MaterialShaderMapping() -> void
+Aibou.Rendering.Materials.MaterialShaderMapping.Features.get -> Aibou.Rendering.Shaders.ShaderFeatureFlags
+static Aibou.Rendering.Materials.MaterialShaderMapping.FromMaterial(Aibou.Content.Assets.AibouMaterial! material, Aibou.Rendering.Shaders.ShaderAsset! shader) -> Aibou.Rendering.Materials.MaterialShaderMapping
+static Aibou.Rendering.Materials.MaterialShaderMapping.FromTemplate(Aibou.Content.Assets.AibouMaterial! material, Aibou.Rendering.Materials.MaterialTemplate! template) -> Aibou.Rendering.Materials.MaterialShaderMapping
+Aibou.Rendering.Materials.MaterialShaderMapping.MaterialShaderMapping(Aibou.Rendering.Shaders.ShaderFeatureFlags features, Aibou.Rendering.Shaders.ShadingModelId shadingModel, Aibou.Rendering.Shaders.RenderStateKey state) -> void
+Aibou.Rendering.Materials.MaterialShaderMapping.ShadingModel.get -> Aibou.Rendering.Shaders.ShadingModelId
+Aibou.Rendering.Materials.MaterialShaderMapping.State.get -> Aibou.Rendering.Shaders.RenderStateKey
+Aibou.Rendering.RendererShaderPassRequirement
+Aibou.Rendering.RendererShaderPassRequirement.RendererShaderPassRequirement() -> void
+Aibou.Rendering.RendererShaderPassRequirement.BlendMode.get -> Aibou.Rhi.RhiBlendMode?
+Aibou.Rendering.RendererShaderPassRequirement.Pass.get -> Aibou.Rendering.Shaders.ShaderPassId
+Aibou.Rendering.RendererShaderPassRequirement.RendererShaderPassRequirement(Aibou.Rendering.Shaders.ShaderPassId pass, byte targetLayoutId, Aibou.Rhi.RhiBlendMode? blendMode = null) -> void
+Aibou.Rendering.RendererShaderPassRequirement.TargetLayoutId.get -> byte
+Aibou.Rendering.RendererShaderRequirements
+Aibou.Rendering.RendererShaderRequirements.BuiltInRequests.get -> System.Collections.Generic.IReadOnlyList<Aibou.Rhi.ShaderCompileRequest!>!
+static Aibou.Rendering.RendererShaderRequirements.Create(Aibou.Rendering.RendererOptions! options, Aibou.Rendering.RendererShaderTier tier, Aibou.Rhi.RhiShaderTarget target, Aibou.Rendering.Shaders.IShaderSourceProvider? sourceOverrides = null, Aibou.Rendering.Shaders.IShaderSourceProvider? sourceFallback = null, Aibou.Rhi.Shaders.Graph.IShaderGraphEmitter? graphEmitter = null) -> Aibou.Rendering.RendererShaderRequirements!
+Aibou.Rendering.RendererShaderRequirements.MaterialPasses.get -> System.Collections.Generic.IReadOnlyList<Aibou.Rendering.RendererShaderPassRequirement>!
+Aibou.Rendering.RendererShaderRequirements.Tier.get -> Aibou.Rendering.RendererShaderTier
+Aibou.Rendering.RendererShaderTier
+Aibou.Rendering.RendererShaderTier.RendererShaderTier() -> void
+Aibou.Rendering.RendererShaderTier.MeshShaders.get -> bool
+Aibou.Rendering.RendererShaderTier.Name.get -> string!
+Aibou.Rendering.RendererShaderTier.RayTracing.get -> bool
+Aibou.Rendering.RendererShaderTier.RendererShaderTier(string! name, bool meshShaders = false, bool rayTracing = false, bool shaderModel66 = false) -> void
+Aibou.Rendering.RendererShaderTier.ShaderModel66.get -> bool
+Aibou.Rendering.Shaders.RendererBuiltInShaderRequests
+static Aibou.Rendering.Shaders.RendererBuiltInShaderRequests.ForRenderer(Aibou.Rendering.RendererOptions! options, Aibou.Rendering.RendererShaderTier tier, Aibou.Rhi.RhiShaderTarget target, Aibou.Rendering.Shaders.IShaderSourceProvider? overrides = null, Aibou.Rendering.Shaders.IShaderSourceProvider? fallback = null, Aibou.Rhi.Shaders.Graph.IShaderGraphEmitter? graphEmitter = null) -> System.Collections.Generic.IReadOnlyList<Aibou.Rhi.ShaderCompileRequest!>!
+static Aibou.Rendering.Shaders.RendererBuiltInShaderRequests.SpriteBatch(Aibou.Rhi.RhiShaderTarget target, Aibou.Rendering.Shaders.IShaderSourceProvider? overrides = null, Aibou.Rendering.Shaders.IShaderSourceProvider? fallback = null) -> System.Collections.Generic.IReadOnlyList<Aibou.Rhi.ShaderCompileRequest!>!
+static Aibou.Rendering.Shaders.RendererBuiltInShaderRequests.SpriteBatchUInt(Aibou.Rhi.RhiShaderTarget target) -> Aibou.Rhi.ShaderCompileRequest!
+static Aibou.Rendering.Shaders.RendererBuiltInShaderRequests.UiOverlay(Aibou.Rhi.RhiShaderTarget target, Aibou.Rendering.Shaders.IShaderSourceProvider? overrides = null, Aibou.Rendering.Shaders.IShaderSourceProvider? fallback = null) -> System.Collections.Generic.IReadOnlyList<Aibou.Rhi.ShaderCompileRequest!>!
 Aibou.Rendering.RendererOptions.MaxContentUploadBytesPerFrame.get -> long
 Aibou.Rendering.RendererOptions.MaxContentUploadBytesPerFrame.set -> void
 Aibou.Rendering.RendererOptions.ContentUploadTimeBudget.get -> System.TimeSpan

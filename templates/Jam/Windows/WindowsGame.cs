@@ -56,7 +56,7 @@ public static class WindowsGame
         bool smoke = args.Contains("--smoke");
         ShaderVariantArchive? shaders = null;
 #if AIBOU_PACKAGED
-        string archivePath = Path.Combine(AppContext.BaseDirectory, "shaders.bin");
+        string archivePath = CapturePath(args) ?? Path.Combine(AppContext.BaseDirectory, "shaders.bin");
         bool capture = smoke && args.Contains("--capture-shaders");
         shaders = capture
             ? ShaderVariantArchive.Capture("dxil", new DxcShaderCompiler())
@@ -159,11 +159,11 @@ public static class WindowsGame
                 {
                     throw new InvalidOperationException($"Unexpected starter clear color: {firstPixel}.");
                 }
-
                 Console.WriteLine($"Smoke passed. First pixel: {firstPixel}");
 #if AIBOU_PACKAGED
                 if (capture)
                 {
+                    Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(archivePath))!);
                     File.WriteAllBytes(archivePath, shaders.ToArray());
                 }
 #endif
@@ -174,6 +174,19 @@ public static class WindowsGame
             rhi.WaitIdle();
         }
     }
+
+#if AIBOU_PACKAGED
+    private static string? CapturePath(string[] args)
+    {
+        int index = Array.IndexOf(args, "--capture-shaders");
+        if (index < 0 || index + 1 >= args.Length || args[index + 1].StartsWith("--", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        return args[index + 1];
+    }
+#endif
 
 #if DEBUG && !AIBOU_PACKAGED
     private static string SourceContentRoot([System.Runtime.CompilerServices.CallerFilePath] string source = "")

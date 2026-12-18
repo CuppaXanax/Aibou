@@ -19,12 +19,18 @@ public sealed class ShaderVariantArchive : IShaderCompiler
         _compiler = compiler;
     }
 
+    /// <summary>Gets the backend format identifier stored in the archive.</summary>
+    public string Format => _format;
+
     /// <summary>Records all requested variants, including hits in the underlying compiler's development cache.</summary>
     public static ShaderVariantArchive Capture(string format, IShaderCompiler compiler)
     {
         ArgumentNullException.ThrowIfNull(compiler);
         return new(format, compiler);
     }
+
+    /// <summary>Gets the sorted shader identities recorded in this archive.</summary>
+    public IReadOnlyList<string> VariantIdentities => Array.AsReadOnly(_manifest.Keys.ToArray());
 
     /// <summary>Resolves a direct request by its exact source, sorted defines, entry point, stage and profile.</summary>
     public ShaderCompileResult Compile(ShaderCompileRequest request)
@@ -102,6 +108,7 @@ public sealed class ShaderVariantArchive : IShaderCompiler
     /// <summary>Opens a verified archive with no compiler fallback or filesystem dependency.</summary>
     public static ShaderVariantArchive Open(string format, byte[] data)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(format);
         ArgumentNullException.ThrowIfNull(data);
         int length = data.Length - SHA256.HashSizeInBytes;
         if (length < 4 || !data.AsSpan(length).SequenceEqual(SHA256.HashData(data.AsSpan(0, length))))

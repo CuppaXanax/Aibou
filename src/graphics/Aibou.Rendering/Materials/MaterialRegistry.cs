@@ -188,85 +188,12 @@ public sealed class MaterialRegistry
             }
         }
 
-        ShaderFeatureFlags features = DeriveFeatures(material);
-        RenderStateKey renderState = DeriveRenderState(material);
-        var instance = new MaterialInstance(template, features, renderState);
+        MaterialShaderMapping mapping = MaterialShaderMapping.FromTemplate(material, template);
+        var instance = new MaterialInstance(template, mapping.Features, mapping.State);
         ApplyMaterialToInstance(instance, material, isReload: false);
 
         _instances[handle.Id] = new CachedInstance { Instance = instance, ContentVersion = contentVersion };
         return instance;
-    }
-
-    private static ShaderFeatureFlags DeriveFeatures(AibouMaterial material)
-    {
-        ShaderFeatureFlags features = ShaderFeatureFlags.None;
-        if (material.AlphaCutoff > 0.001f)
-        {
-            features |= ShaderFeatureFlags.AlphaTest;
-        }
-
-        if (material.GetVector(MaterialParameterNames.Emissive).LengthSquared() > 1e-8f || material.GetTexture(MaterialParameterNames.Emissive).IsValid)
-        {
-            features |= ShaderFeatureFlags.Emissive;
-        }
-
-        if (material.GetTexture(MaterialParameterNames.Normal).IsValid)
-        {
-            features |= ShaderFeatureFlags.NormalMap;
-        }
-
-        if (material.GetTexture(MaterialParameterNames.MetalRough).IsValid)
-        {
-            features |= ShaderFeatureFlags.MetalRoughTex;
-        }
-
-        if (material.DoubleSided)
-        {
-            features |= ShaderFeatureFlags.DoubleSided;
-        }
-
-        if (material.FeatureOverrides is not null)
-        {
-            for (int i = 0; i < material.FeatureOverrides.Length; i++)
-            {
-                string fName = material.FeatureOverrides[i];
-                if (string.Equals(fName, "MetalRoughMap", StringComparison.OrdinalIgnoreCase))
-                {
-                    features |= ShaderFeatureFlags.MetalRoughTex;
-                }
-                else if (Enum.TryParse<ShaderFeatureFlags>(fName, ignoreCase: true, out var parsed))
-                {
-                    features |= parsed;
-                }
-            }
-        }
-
-        return features;
-    }
-
-    private static RenderStateKey DeriveRenderState(AibouMaterial material)
-    {
-        RhiBlendMode blendMode = material.BlendMode switch
-        {
-            MaterialBlendMode.AlphaBlend => RhiBlendMode.AlphaBlend,
-            MaterialBlendMode.Additive => RhiBlendMode.Additive,
-            _ => RhiBlendMode.Opaque
-        };
-
-        // Preserve RhiCullMode.None unless CullMode is explicitly set on the material asset.
-        RhiCullMode cullMode = material.CullMode switch
-        {
-            MaterialCullMode.Back => RhiCullMode.Back,
-            MaterialCullMode.Front => RhiCullMode.Front,
-            MaterialCullMode.None => RhiCullMode.None,
-            _ => RhiCullMode.None
-        };
-
-        RhiDepthMode depthMode = blendMode == RhiBlendMode.Opaque
-            ? RhiDepthMode.ReadWriteLessEqual
-            : RhiDepthMode.ReadOnlyLessEqual;
-
-        return RenderStateKey.Create(cullMode, blendMode, depthMode);
     }
 
     private static void ApplyMaterialToInstance(MaterialInstance instance, AibouMaterial material, bool isReload)
@@ -274,8 +201,9 @@ public sealed class MaterialRegistry
         MaterialTemplate template = instance.Template;
         if (isReload)
         {
-            instance.SetFeaturesInPlace(DeriveFeatures(material));
-            instance.RenderState = DeriveRenderState(material);
+            MaterialShaderMapping mapping = MaterialShaderMapping.FromTemplate(material, template);
+            instance.SetFeaturesInPlace(mapping.Features);
+            instance.RenderState = mapping.State;
             instance.CustomData = template.DefaultCustomData;
         }
 

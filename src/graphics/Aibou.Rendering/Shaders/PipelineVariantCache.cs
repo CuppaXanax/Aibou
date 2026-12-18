@@ -323,7 +323,6 @@ public sealed class PipelineVariantCache
                 var meshPsKey = new ShaderVariantKey(key.ShaderId, key.Pass, ShaderStage.Pixel, key.Permutation);
                 meshPsBytes = useCache ? _shaderCache.GetOrCompile(in meshPsKey) : _shaderCache.CompileFresh(in meshPsKey);
             }
-
             var meshDesc = new RhiMeshPipelineDesc
             {
                 AmplificationShaderBytecode = asBytes,
@@ -360,7 +359,6 @@ public sealed class PipelineVariantCache
             psBytes = useCache ? _shaderCache.GetOrCompile(in psKey) : _shaderCache.CompileFresh(in psKey);
             psEntry = pass.PixelEntryPoint;
         }
-
         var desc = new RhiGraphicsPipelineDesc
         {
             VertexShaderBytecode = vsBytes,

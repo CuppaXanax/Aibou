@@ -1,0 +1,46 @@
+#nullable enable
+Aibou.Shaders.Cooker.ShaderCapabilityFlags
+Aibou.Shaders.Cooker.ShaderCapabilityFlags.MeshShaders = 1 -> Aibou.Shaders.Cooker.ShaderCapabilityFlags
+Aibou.Shaders.Cooker.ShaderCapabilityFlags.RayTracing = 2 -> Aibou.Shaders.Cooker.ShaderCapabilityFlags
+Aibou.Shaders.Cooker.ShaderCapabilityFlags.ShaderModel66 = 4 -> Aibou.Shaders.Cooker.ShaderCapabilityFlags
+Aibou.Shaders.Cooker.ShaderSet
+static Aibou.Shaders.Cooker.ShaderSet.ForRenderer(System.Collections.Generic.IEnumerable<Aibou.Rendering.Shaders.ShaderAsset!>! shaders, System.Collections.Generic.IEnumerable<Aibou.Shaders.Cooker.ShaderSetMaterial!>! materials, Aibou.Rendering.RendererOptions! options, System.Collections.Generic.IEnumerable<Aibou.Rendering.RendererShaderTier!>! tiers, Aibou.Rhi.RhiShaderTarget target, Aibou.Rendering.Shaders.IShaderSourceProvider? sourceOverrides = null, Aibou.Rendering.Shaders.IShaderSourceProvider? sourceFallback = null, Aibou.Rhi.Shaders.Graph.IShaderGraphEmitter? graphEmitter = null, System.Collections.Generic.IEnumerable<Aibou.Shaders.Cooker.ShaderSetExtraPipelineVariant!>? extraPipelines = null, System.Collections.Generic.IEnumerable<Aibou.Shaders.Cooker.ShaderSetExtraShaderVariant!>? extraShaderVariants = null, System.Collections.Generic.IEnumerable<Aibou.Shaders.Cooker.ShaderSetExtraRequest!>? extraRequests = null) -> Aibou.Shaders.Cooker.ShaderSet!
+Aibou.Shaders.Cooker.ShaderSet.ShaderSet(System.Collections.Generic.IEnumerable<Aibou.Rendering.Shaders.ShaderAsset> shaders, System.Collections.Generic.IEnumerable<Aibou.Shaders.Cooker.ShaderSetMaterial> materials, System.Collections.Generic.IEnumerable<Aibou.Shaders.Cooker.ShaderSetTier> tiers, System.Collections.Generic.IEnumerable<Aibou.Shaders.Cooker.ShaderSetExtraPipelineVariant>? extraPipelines = null, System.Collections.Generic.IEnumerable<Aibou.Shaders.Cooker.ShaderSetExtraShaderVariant>? extraShaderVariants = null, System.Collections.Generic.IEnumerable<Aibou.Shaders.Cooker.ShaderSetExtraRequest>? extraRequests = null) -> void
+Aibou.Shaders.Cooker.ShaderSet.EnumeratePipelineVariants() -> System.Collections.Generic.IReadOnlyList<Aibou.Rendering.Shaders.PipelineVariantKey>
+Aibou.Shaders.Cooker.ShaderSetExtraPipelineVariant
+Aibou.Shaders.Cooker.ShaderSetExtraPipelineVariant.ShaderSetExtraPipelineVariant(Aibou.Rendering.Shaders.PipelineVariantKey key, Aibou.Shaders.Cooker.ShaderCapabilityFlags requiredCapabilities = Aibou.Shaders.Cooker.ShaderCapabilityFlags.None) -> void
+Aibou.Shaders.Cooker.ShaderSetExtraPipelineVariant.Key.get -> Aibou.Rendering.Shaders.PipelineVariantKey
+Aibou.Shaders.Cooker.ShaderSetExtraPipelineVariant.RequiredCapabilities.get -> Aibou.Shaders.Cooker.ShaderCapabilityFlags
+Aibou.Shaders.Cooker.ShaderSetExtraRequest
+Aibou.Shaders.Cooker.ShaderSetExtraRequest.ShaderSetExtraRequest(Aibou.Rhi.ShaderCompileRequest request, Aibou.Shaders.Cooker.ShaderCapabilityFlags requiredCapabilities = Aibou.Shaders.Cooker.ShaderCapabilityFlags.None) -> void
+Aibou.Shaders.Cooker.ShaderSetExtraRequest.Request.get -> Aibou.Rhi.ShaderCompileRequest
+Aibou.Shaders.Cooker.ShaderSetExtraRequest.RequiredCapabilities.get -> Aibou.Shaders.Cooker.ShaderCapabilityFlags
+Aibou.Shaders.Cooker.ShaderSetExtraShaderVariant
+Aibou.Shaders.Cooker.ShaderSetExtraShaderVariant.ShaderSetExtraShaderVariant(Aibou.Rendering.Shaders.ShaderVariantKey key, Aibou.Shaders.Cooker.ShaderCapabilityFlags requiredCapabilities = Aibou.Shaders.Cooker.ShaderCapabilityFlags.None) -> void
+Aibou.Shaders.Cooker.ShaderSetExtraShaderVariant.Key.get -> Aibou.Rendering.Shaders.ShaderVariantKey
+Aibou.Shaders.Cooker.ShaderSetExtraShaderVariant.RequiredCapabilities.get -> Aibou.Shaders.Cooker.ShaderCapabilityFlags
+Aibou.Shaders.Cooker.ShaderSetMaterial
+Aibou.Shaders.Cooker.ShaderSetMaterial.FromMaterial(string name, Aibou.Rendering.Shaders.ShaderAsset shader, Aibou.Content.Assets.AibouMaterial material) -> Aibou.Shaders.Cooker.ShaderSetMaterial
+Aibou.Shaders.Cooker.ShaderSetMaterial.FromTemplate(string name, Aibou.Rendering.Materials.MaterialTemplate template, Aibou.Content.Assets.AibouMaterial material) -> Aibou.Shaders.Cooker.ShaderSetMaterial
+Aibou.Shaders.Cooker.ShaderSetMaterial.Name.get -> string
+Aibou.Shaders.Cooker.ShaderSetMaterial.Shader.get -> Aibou.Rendering.Shaders.ShaderAsset
+Aibou.Shaders.Cooker.ShaderSetMaterial.Features.get -> Aibou.Rendering.Shaders.ShaderFeatureFlags
+Aibou.Shaders.Cooker.ShaderSetMaterial.ShadingModel.get -> Aibou.Rendering.Shaders.ShadingModelId
+Aibou.Shaders.Cooker.ShaderSetMaterial.State.get -> Aibou.Rendering.Shaders.RenderStateKey
+Aibou.Shaders.Cooker.ShaderSetMaterial.ShaderSetMaterial(string name, Aibou.Rendering.Shaders.ShaderAsset shader, Aibou.Rendering.Shaders.ShaderFeatureFlags features, Aibou.Rendering.Shaders.ShadingModelId shadingModel, Aibou.Rendering.Shaders.RenderStateKey state) -> void
+Aibou.Shaders.Cooker.ShaderSetPass
+Aibou.Shaders.Cooker.ShaderSetPass.ShaderSetPass(Aibou.Rendering.Shaders.ShaderPassId pass, byte targetLayoutId, Aibou.Shaders.Cooker.ShaderCapabilityFlags requiredCapabilities = Aibou.Shaders.Cooker.ShaderCapabilityFlags.None, Aibou.Rhi.RhiBlendMode? blendMode = null) -> void
+Aibou.Shaders.Cooker.ShaderSetPass.BlendMode.get -> Aibou.Rhi.RhiBlendMode?
+Aibou.Shaders.Cooker.ShaderSetPass.Pass.get -> Aibou.Rendering.Shaders.ShaderPassId
+Aibou.Shaders.Cooker.ShaderSetPass.RequiredCapabilities.get -> Aibou.Shaders.Cooker.ShaderCapabilityFlags
+Aibou.Shaders.Cooker.ShaderSetPass.TargetLayoutId.get -> byte
+Aibou.Shaders.Cooker.ShaderSetTier
+Aibou.Shaders.Cooker.ShaderSetTier.ShaderSetTier(string name, Aibou.Shaders.Cooker.ShaderCapabilityFlags capabilities, System.Collections.Generic.IEnumerable<Aibou.Shaders.Cooker.ShaderSetPass> passes) -> void
+Aibou.Shaders.Cooker.ShaderSetTier.Capabilities.get -> Aibou.Shaders.Cooker.ShaderCapabilityFlags
+Aibou.Shaders.Cooker.ShaderSetTier.Name.get -> string
+Aibou.Shaders.Cooker.ShaderSetTier.Passes.get -> System.Collections.Generic.IReadOnlyList<Aibou.Shaders.Cooker.ShaderSetPass>
+Aibou.Shaders.Cooker.ShaderVariantCoverage
+static Aibou.Shaders.Cooker.ShaderVariantCoverage.FindMissingVariants(System.Collections.Generic.IEnumerable<string!>! capturedIdentities, System.Collections.Generic.IEnumerable<string!>! cookedIdentities) -> System.Collections.Generic.IReadOnlyList<string!>!
+static Aibou.Shaders.Cooker.ShaderVariantCoverage.VerifyCoverage(Aibou.Rhi.ShaderVariantArchive! capture, Aibou.Rhi.ShaderVariantArchive! cooked) -> void
+Aibou.Shaders.Cooker.ShaderSetCooker
+Aibou.Shaders.Cooker.ShaderSetCooker.Cook(Aibou.Shaders.Cooker.ShaderSet shaderSet, string format, Aibou.Rhi.RhiShaderTarget target, Aibou.Rendering.Shaders.IShaderSourceProvider sources, Aibou.Rhi.IShaderCompiler compiler) -> byte[]

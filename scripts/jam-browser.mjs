@@ -1,5 +1,5 @@
 import { chromium } from 'playwright-core';
-import { resolve, sep, extname } from 'node:path';
+import { resolve, sep, extname, dirname } from 'node:path';
 import { mkdir, stat, writeFile } from 'node:fs/promises';
 
 const root = resolve(process.argv[2]);
@@ -9,7 +9,13 @@ const browser = await chromium.launch({
 });
 async function verify() {
     const page = await browser.newPage();
-    const capture = process.argv.includes('--capture');
+    const captureIndex = process.argv.indexOf('--capture-shaders');
+    const capture = process.argv.includes('--capture') || captureIndex >= 0;
+    const capturePath = captureIndex >= 0 &&
+        captureIndex + 1 < process.argv.length &&
+        !process.argv[captureIndex + 1].startsWith('--')
+        ? resolve(root, process.argv[captureIndex + 1])
+        : resolve(root, 'shaders.bin');
     const reportDir = process.env.AIBOU_STARTER_REPORT;
     if (reportDir) await page.addInitScript(() => performance.setResourceTimingBufferSize(4096));
     let archiveRequested = false;
@@ -56,7 +62,7 @@ async function verify() {
     await canvas.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
     const status = await game.locator('#status').textContent();
     if (status || errors.length) throw new Error([status, ...errors].join('\n'));
-    if (reportDir && !capture) {
+    if (reportDir) {
         const timing = await canvas.evaluate(canvas => {
             const mark = name => performance.getEntriesByName(`aibou.${name}`, 'mark')[0].startTime;
             const resources = performance.getEntriesByType('resource').filter(r => r.startTime < mark('first-frame'));
@@ -99,7 +105,8 @@ async function verify() {
     }
     if (capture) {
         const archive = await canvas.evaluate(() => globalThis.exportShaders());
-        await writeFile(resolve(root, 'shaders.bin'), Uint8Array.from(archive));
+        await mkdir(dirname(capturePath), { recursive: true });
+        await writeFile(capturePath, Uint8Array.from(archive));
     } else if (!archiveRequested) throw new Error('Packaged game did not request shaders.bin.');
     console.log('Browser smoke passed: embedded startup, input and resize.');
 }

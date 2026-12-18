@@ -1,0 +1,173 @@
+using Aibou.Rendering.Shaders;
+using Aibou.Rhi;
+
+namespace Aibou.Rendering;
+
+internal sealed class RendererPassPlan
+{
+    [Flags]
+    internal enum RendererPassFlags : ulong
+    {
+        None = 0,
+        SkinCache = 1UL << 0,
+        Sky = 1UL << 1,
+        ShadowMap = 1UL << 2,
+        LocalShadow = 1UL << 3,
+        ClusterLightCull = 1UL << 4,
+        ProbeGi = 1UL << 5,
+        HairShadow = 1UL << 6,
+        DepthPrePass = 1UL << 7,
+        MainGeometry = 1UL << 8,
+        Outline = 1UL << 9,
+        Ssao = 1UL << 10,
+        AoBlur = 1UL << 11,
+        IndirectComposite = 1UL << 12,
+        RayTracedShadows = 1UL << 13,
+        RayTracedReflections = 1UL << 14,
+        EdgeOutline = 1UL << 15,
+        TransparentForward = 1UL << 16,
+        Ssr = 1UL << 17,
+        Taa = 1UL << 18,
+        DepthOfField = 1UL << 19,
+        MotionBlur = 1UL << 20,
+        Bloom = 1UL << 21,
+        RetroPost = 1UL << 22,
+        RetroFeedbackHistory = 1UL << 23,
+        CustomPostProcessing = 1UL << 24,
+        PostProcess = 1UL << 25,
+        Fxaa = 1UL << 26,
+        IntegerUpscale = 1UL << 27
+    }
+
+    private RendererPassPlan(
+        RendererPassFlags flags,
+        IReadOnlyList<RendererShaderPassRequirement> materialPasses)
+    {
+        Flags = flags;
+        MaterialPasses = materialPasses;
+    }
+
+    public RendererPassFlags Flags { get; }
+    public IReadOnlyList<RendererShaderPassRequirement> MaterialPasses { get; }
+    public bool Contains(RendererPassFlags flag) => (Flags & flag) != 0;
+
+    public static RendererPassPlan Create(
+        RendererOptions options,
+        RendererShaderTier tier,
+        bool compilerAvailable,
+        RhiShaderTarget target)
+    {
+        if (!options.UseDefault3DPasses)
+        {
+            return new(RendererPassFlags.None, Array.Empty<RendererShaderPassRequirement>());
+        }
+
+        RendererPassFlags flags =
+            RendererPassFlags.ShadowMap |
+            RendererPassFlags.MainGeometry |
+            RendererPassFlags.Outline |
+            RendererPassFlags.IndirectComposite |
+            RendererPassFlags.EdgeOutline |
+            RendererPassFlags.TransparentForward |
+            RendererPassFlags.CustomPostProcessing |
+            RendererPassFlags.PostProcess;
+        if (!target.IsWgsl)
+        {
+            flags |= RendererPassFlags.ClusterLightCull;
+        }
+        if (options.EnableComputeSkinCache && compilerAvailable)
+        {
+            flags |= RendererPassFlags.SkinCache;
+        }
+        if (options.EnableSky)
+        {
+            flags |= RendererPassFlags.Sky;
+        }
+        if (options.MaxShadowedSpotLights > 0)
+        {
+            flags |= RendererPassFlags.LocalShadow;
+        }
+        if (options.EnableProbeGi)
+        {
+            flags |= RendererPassFlags.ProbeGi;
+        }
+        if (options.EnableHairShadow)
+        {
+            flags |= RendererPassFlags.HairShadow;
+        }
+        if (options.EnableDepthPrePass)
+        {
+            flags |= RendererPassFlags.DepthPrePass;
+        }
+        if (options.EnableSsao)
+        {
+            flags |= RendererPassFlags.Ssao | RendererPassFlags.AoBlur;
+        }
+        if (tier.RayTracing && (options.EnableRayTracedShadows || options.EnableRayTracedReflections))
+        {
+            if (options.EnableRayTracedShadows)
+            {
+                flags |= RendererPassFlags.RayTracedShadows;
+            }
+            if (options.EnableRayTracedReflections)
+            {
+                flags |= RendererPassFlags.RayTracedReflections;
+            }
+        }
+        if (options.EnableSsr)
+        {
+            flags |= RendererPassFlags.Ssr;
+        }
+        if (options.EnableTaa)
+        {
+            flags |= RendererPassFlags.Taa;
+        }
+        if (options.EnableDepthOfField)
+        {
+            flags |= RendererPassFlags.DepthOfField;
+        }
+        if (options.EnableMotionBlur)
+        {
+            flags |= RendererPassFlags.MotionBlur;
+        }
+        if (options.EnableBloom)
+        {
+            flags |= RendererPassFlags.Bloom;
+        }
+        if (options.EnableRetroPost)
+        {
+            flags |= RendererPassFlags.RetroPost | RendererPassFlags.RetroFeedbackHistory;
+        }
+        if (options.UseFxaaPass)
+        {
+            flags |= RendererPassFlags.Fxaa;
+        }
+        if (options.UseInternalResolution && !options.UseTemporalUpscaling)
+        {
+            flags |= RendererPassFlags.IntegerUpscale;
+        }
+
+        List<RendererShaderPassRequirement> passes =
+        [
+            new(ShaderPassId.ForwardMain, PipelineVariantCache.TargetLayoutForwardMain, RhiBlendMode.Opaque),
+            new(ShaderPassId.Transparent, PipelineVariantCache.TargetLayoutTransparent, RhiBlendMode.AlphaBlend),
+            new(ShaderPassId.Transparent, PipelineVariantCache.TargetLayoutTransparent, RhiBlendMode.Additive),
+            new(ShaderPassId.ShadowCaster, PipelineVariantCache.TargetLayoutShadowCaster),
+            new(ShaderPassId.Outline, PipelineVariantCache.TargetLayoutOutline)
+        ];
+        if ((flags & RendererPassFlags.DepthPrePass) != 0)
+        {
+            passes.Add(new(ShaderPassId.DepthPrePass, PipelineVariantCache.TargetLayoutDepthPrePass));
+        }
+        if ((flags & RendererPassFlags.ProbeGi) != 0)
+        {
+            passes.Add(new(ShaderPassId.RsmCaster, PipelineVariantCache.TargetLayoutRsmCaster));
+        }
+        if (tier.MeshShaders && tier.ShaderModel66)
+        {
+            passes.Add(new(ShaderPassId.MeshletForward, PipelineVariantCache.TargetLayoutForwardMain, RhiBlendMode.Opaque));
+        }
+
+        return new(flags, Array.AsReadOnly(passes.ToArray()));
+    }
+}
