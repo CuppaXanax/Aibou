@@ -438,12 +438,16 @@ public sealed class ComponentMetadataGeneratorTests
     private sealed class CopyAssetCooker : IAssetCooker
     {
         public string Name => "test-copy";
+        public string AssetType => "test";
+        public int Version => 1;
 
         public bool CanCook(string sourcePath) =>
             string.Equals(Path.GetExtension(sourcePath), ".asset", StringComparison.OrdinalIgnoreCase);
 
         public string GetCookedRelativePath(string sourceRelativePath) =>
             Path.ChangeExtension(sourceRelativePath, ".cooked").Replace('\\', '/');
+
+        public IReadOnlyList<AssetCookDependency> GetDependencies(ReadOnlySpan<byte> sourceBytes) => [];
 
         public ValueTask<AssetCookResult> CookAsync(AssetCookContext context, CancellationToken cancellationToken = default)
         {

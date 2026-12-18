@@ -6,6 +6,12 @@ namespace Aibou.Content.Cooking;
 /// </summary>
 public interface IAssetCooker
 {
+    /// <summary>Gets the stable asset kind used when validating references.</summary>
+    string AssetType { get; }
+
+    /// <summary>Gets the cooker implementation version included in incremental cache keys.</summary>
+    int Version { get; }
+
     /// <summary>
     /// Gets the human-readable name of this cooker for diagnostics and build reports.
     /// </summary>
@@ -24,6 +30,9 @@ public interface IAssetCooker
     /// <param name="sourceRelativePath">The forward-slash-normalized relative path of the authoring asset.</param>
     /// <returns>The forward-slash-normalized relative path of the cooked output asset.</returns>
     string GetCookedRelativePath(string sourceRelativePath);
+
+    /// <summary>Returns external asset references in deterministic source order.</summary>
+    IReadOnlyList<AssetCookDependency> GetDependencies(ReadOnlySpan<byte> sourceBytes);
 
     /// <summary>
     /// Cooks the authoring asset described by <paramref name="context"/> and writes the cooked artifact to <see cref="AssetCookContext.OutputPath"/>.

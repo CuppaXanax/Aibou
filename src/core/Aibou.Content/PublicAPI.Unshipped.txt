@@ -35,11 +35,13 @@ Aibou.Content.Cooking.AssetCookContext.SourceRelativePath.get -> string!
 Aibou.Content.Cooking.AssetCookContext.TargetPlatform.get -> string!
 Aibou.Content.Cooking.AssetCookResult
 Aibou.Content.Cooking.AssetCookResult.AssetCookResult() -> void
-Aibou.Content.Cooking.AssetCookResult.AssetCookResult(string! SourceRelativePath, string! OutputRelativePath, long SourceBytes, long CookedBytes, bool UpToDate, string! CookerName) -> void
+Aibou.Content.Cooking.AssetCookResult.AssetCookResult(string! SourceRelativePath, string! OutputRelativePath, long SourceBytes, long CookedBytes, bool UpToDate, string! CookerName, int AlignmentBytes = 16) -> void
 Aibou.Content.Cooking.AssetCookResult.CookedBytes.get -> long
 Aibou.Content.Cooking.AssetCookResult.CookedBytes.init -> void
 Aibou.Content.Cooking.AssetCookResult.CookerName.get -> string!
 Aibou.Content.Cooking.AssetCookResult.CookerName.init -> void
+Aibou.Content.Cooking.AssetCookResult.AlignmentBytes.get -> int
+Aibou.Content.Cooking.AssetCookResult.AlignmentBytes.init -> void
 Aibou.Content.Cooking.AssetCookResult.OutputRelativePath.get -> string!
 Aibou.Content.Cooking.AssetCookResult.OutputRelativePath.init -> void
 Aibou.Content.Cooking.AssetCookResult.SourceBytes.get -> long
@@ -55,11 +57,25 @@ Aibou.Content.Cooking.AssetCookingPipeline.CookFileAsync(string! sourceRoot, str
 Aibou.Content.Cooking.AssetCookingPipeline.Cookers.get -> System.Collections.Generic.IReadOnlyList<Aibou.Content.Cooking.IAssetCooker!>!
 Aibou.Content.Cooking.AssetCookingPipeline.FindCooker(string! sourcePath) -> Aibou.Content.Cooking.IAssetCooker?
 Aibou.Content.Cooking.AssetCookingPipeline.Register(Aibou.Content.Cooking.IAssetCooker! cooker) -> Aibou.Content.Cooking.AssetCookingPipeline!
+Aibou.Content.Cooking.AssetCookDependency
+Aibou.Content.Cooking.AssetCookDependency.AssetCookDependency() -> void
+Aibou.Content.Cooking.AssetCookDependency.AssetCookDependency(string! Path, string! ExpectedAssetType, int Line = 0, int Column = 0) -> void
+Aibou.Content.Cooking.AssetCookDependency.Column.get -> int
+Aibou.Content.Cooking.AssetCookDependency.Column.init -> void
+Aibou.Content.Cooking.AssetCookDependency.ExpectedAssetType.get -> string!
+Aibou.Content.Cooking.AssetCookDependency.ExpectedAssetType.init -> void
+Aibou.Content.Cooking.AssetCookDependency.Path.get -> string!
+Aibou.Content.Cooking.AssetCookDependency.Path.init -> void
+Aibou.Content.Cooking.AssetCookDependency.Line.get -> int
+Aibou.Content.Cooking.AssetCookDependency.Line.init -> void
 Aibou.Content.Cooking.IAssetCooker
+Aibou.Content.Cooking.IAssetCooker.AssetType.get -> string!
 Aibou.Content.Cooking.IAssetCooker.CanCook(string! sourcePath) -> bool
 Aibou.Content.Cooking.IAssetCooker.CookAsync(Aibou.Content.Cooking.AssetCookContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Aibou.Content.Cooking.AssetCookResult>
 Aibou.Content.Cooking.IAssetCooker.GetCookedRelativePath(string! sourceRelativePath) -> string!
+Aibou.Content.Cooking.IAssetCooker.GetDependencies(System.ReadOnlySpan<byte> sourceBytes) -> System.Collections.Generic.IReadOnlyList<Aibou.Content.Cooking.AssetCookDependency>!
 Aibou.Content.Cooking.IAssetCooker.Name.get -> string!
+Aibou.Content.Cooking.IAssetCooker.Version.get -> int
 Aibou.Content.Assets.AibouAnimationClip
 Aibou.Content.Assets.AibouAnimationClip.AibouAnimationClip() -> void
 Aibou.Content.Assets.AibouAnimationClip.DurationSeconds.get -> float
@@ -581,9 +597,11 @@ Aibou.Content.Pak.AibouPakArchive
 Aibou.Content.Pak.AibouPakArchive.Contains(string! path) -> bool
 Aibou.Content.Pak.AibouPakArchive.Dispose() -> void
 Aibou.Content.Pak.AibouPakArchive.EntryCount.get -> int
-Aibou.Content.Pak.AibouPakArchive.OpenReadStream(string! path) -> System.IO.Stream!
+Aibou.Content.Pak.AibouPakArchive.CopyTo(string! path, System.IO.Stream! destination, bool verifyHash = true) -> void
+Aibou.Content.Pak.AibouPakArchive.OpenReadStream(string! path, bool verifyHash = true) -> System.IO.Stream!
 Aibou.Content.Pak.AibouPakArchive.Paths.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
 Aibou.Content.Pak.AibouPakArchive.ReadBytes(string! path) -> byte[]!
+Aibou.Content.Pak.AibouPakArchive.ReadInto(string! path, System.Span<byte> destination) -> void
 Aibou.Content.Pak.AibouPakArchive.TryGetEntry(string! path, out Aibou.Content.Pak.PakEntry entry) -> bool
 Aibou.Content.Pak.PakContentProvider
 Aibou.Content.Pak.PakContentProvider.CanHandle(string! uri) -> bool
@@ -592,16 +610,53 @@ Aibou.Content.Pak.PakContentProvider.Name.get -> string!
 Aibou.Content.Pak.PakContentProvider.OpenReadAsync(string! uri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.IO.Stream!>!
 Aibou.Content.Pak.PakContentProvider.PakContentProvider(Aibou.Content.Pak.AibouPakArchive! archive) -> void
 Aibou.Content.Pak.PakEntry
+Aibou.Content.Pak.PakCodec
+Aibou.Content.Pak.PakCodec.LZ4 = 2 -> Aibou.Content.Pak.PakCodec
+Aibou.Content.Pak.PakCodec.None = 0 -> Aibou.Content.Pak.PakCodec
+Aibou.Content.Pak.PakCodec.Zstandard = 1 -> Aibou.Content.Pak.PakCodec
+Aibou.Content.Pak.IPakCodec
+Aibou.Content.Pak.IPakCodec.Codec.get -> Aibou.Content.Pak.PakCodec
+Aibou.Content.Pak.IPakCodec.Decode(System.IO.Stream! encodedStream) -> System.IO.Stream!
+Aibou.Content.Pak.IPakCodec.Encode(System.ReadOnlySpan<byte> source) -> byte[]!
+Aibou.Content.Pak.PakArchivePayload
+Aibou.Content.Pak.PakArchivePayload.PakArchivePayload(string! Path, byte[]! Data, int Alignment = 16) -> void
+Aibou.Content.Pak.PakArchivePayload.PakArchivePayload() -> void
+Aibou.Content.Pak.PakArchivePayload.Path.get -> string!
+Aibou.Content.Pak.PakArchivePayload.Path.init -> void
+Aibou.Content.Pak.PakArchivePayload.Data.get -> byte[]!
+Aibou.Content.Pak.PakArchivePayload.Data.init -> void
+Aibou.Content.Pak.PakArchivePayload.Alignment.get -> int
+Aibou.Content.Pak.PakArchivePayload.Alignment.init -> void
+Aibou.Content.Pak.PakCodecRegistry
+Aibou.Content.Pak.PakCodecRegistry.PakCodecRegistry() -> void
+Aibou.Content.Pak.PakCodecRegistry.Register(Aibou.Content.Pak.IPakCodec! codec) -> Aibou.Content.Pak.PakCodecRegistry!
+Aibou.Content.Pak.PakHash256
+Aibou.Content.Pak.PakHash256.PakHash256(System.ReadOnlySpan<byte> bytes) -> void
+Aibou.Content.Pak.PakHash256.PakHash256() -> void
+Aibou.Content.Pak.PakHash256.CopyTo(System.Span<byte> destination) -> void
+Aibou.Content.Pak.PakHash256.ToHexString() -> string!
+Aibou.Content.Pak.PakHash256.Equals(Aibou.Content.Pak.PakHash256 other) -> bool
+override Aibou.Content.Pak.PakHash256.Equals(object? obj) -> bool
+override Aibou.Content.Pak.PakHash256.GetHashCode() -> int
+override Aibou.Content.Pak.PakHash256.ToString() -> string!
+static Aibou.Content.Pak.PakHash256.operator ==(Aibou.Content.Pak.PakHash256 left, Aibou.Content.Pak.PakHash256 right) -> bool
+static Aibou.Content.Pak.PakHash256.operator !=(Aibou.Content.Pak.PakHash256 left, Aibou.Content.Pak.PakHash256 right) -> bool
+Aibou.Content.Pak.PakEntry.Codec.get -> Aibou.Content.Pak.PakCodec
+Aibou.Content.Pak.PakEntry.Codec.init -> void
 Aibou.Content.Pak.PakEntry.CompressedSize.get -> int
 Aibou.Content.Pak.PakEntry.CompressedSize.init -> void
 Aibou.Content.Pak.PakEntry.IsCompressed.get -> bool
-Aibou.Content.Pak.PakEntry.IsCompressed.init -> void
 Aibou.Content.Pak.PakEntry.Offset.get -> long
 Aibou.Content.Pak.PakEntry.Offset.init -> void
 Aibou.Content.Pak.PakEntry.PakEntry() -> void
-Aibou.Content.Pak.PakEntry.PakEntry(string! Path, long Offset, int CompressedSize, int UncompressedSize, bool IsCompressed) -> void
+Aibou.Content.Pak.PakEntry.PakEntry(string! Path, long Offset, int CompressedSize, int UncompressedSize, Aibou.Content.Pak.PakCodec Codec, byte AlignmentLog2, Aibou.Content.Pak.PakHash256 Sha256) -> void
 Aibou.Content.Pak.PakEntry.Path.get -> string!
 Aibou.Content.Pak.PakEntry.Path.init -> void
+Aibou.Content.Pak.PakEntry.Sha256.get -> Aibou.Content.Pak.PakHash256
+Aibou.Content.Pak.PakEntry.Sha256.init -> void
+Aibou.Content.Pak.PakEntry.AlignmentLog2.get -> byte
+Aibou.Content.Pak.PakEntry.AlignmentLog2.init -> void
+Aibou.Content.Pak.PakEntry.Alignment.get -> int
 Aibou.Content.Pak.PakEntry.UncompressedSize.get -> int
 Aibou.Content.Pak.PakEntry.UncompressedSize.init -> void
 Aibou.Content.RetroTexturePolicy
@@ -704,9 +759,11 @@ static Aibou.Content.Importers.SampleAssetGenerator.GeneratePbrGltf2Glb() -> byt
 static Aibou.Content.Importers.SampleAssetGenerator.GenerateVrm1HumanoidAvatar() -> byte[]!
 static Aibou.Content.Materials.MaterialAssetValidator.ToMaterial(Aibou.Content.Materials.MaterialAssetDto! dto, string! fallbackName) -> Aibou.Content.Assets.AibouMaterial!
 static Aibou.Content.Materials.MaterialAssetValidator.Validate(Aibou.Content.Materials.MaterialAssetDto! dto, System.Collections.Generic.IReadOnlySet<string!>? additionalTemplates = null) -> void
-static Aibou.Content.Pak.AibouPakArchive.Create(System.IO.Stream! output, System.Collections.Generic.IEnumerable<(string! Path, byte[]! Data)>! entries, bool compress = true) -> void
-static Aibou.Content.Pak.AibouPakArchive.Open(System.IO.Stream! stream, bool leaveOpen = false) -> Aibou.Content.Pak.AibouPakArchive!
-static Aibou.Content.Pak.AibouPakArchive.OpenFile(string! filePath) -> Aibou.Content.Pak.AibouPakArchive!
+static Aibou.Content.Pak.AibouPakArchive.Create(System.IO.Stream! output, System.Collections.Generic.IEnumerable<(string! Path, byte[]! Data)>! entries, bool compress = true, Aibou.Content.Pak.PakCodecRegistry? codecs = null) -> void
+static Aibou.Content.Pak.AibouPakArchive.Create(System.IO.Stream! output, System.Collections.Generic.IEnumerable<(string! Path, byte[]! Data)>! entries, Aibou.Content.Pak.PakCodec codec, bool onlyWhenSmaller = false, Aibou.Content.Pak.PakCodecRegistry? codecs = null) -> void
+static Aibou.Content.Pak.AibouPakArchive.Create(System.IO.Stream! output, System.Collections.Generic.IEnumerable<Aibou.Content.Pak.PakArchivePayload>! entries, Aibou.Content.Pak.PakCodec codec, bool onlyWhenSmaller = false, Aibou.Content.Pak.PakCodecRegistry? codecs = null) -> void
+static Aibou.Content.Pak.AibouPakArchive.Open(System.IO.Stream! stream, bool leaveOpen = false, Aibou.Content.Pak.PakCodecRegistry? codecs = null) -> Aibou.Content.Pak.AibouPakArchive!
+static Aibou.Content.Pak.AibouPakArchive.OpenFile(string! filePath, Aibou.Content.Pak.PakCodecRegistry? codecs = null) -> Aibou.Content.Pak.AibouPakArchive!
 static Aibou.Content.RetroTextureQuantizer.QuantizeRgb555(Aibou.Content.Assets.AibouTexture! texture, bool dither = false, bool oneBitAlpha = false) -> void
 static Aibou.Content.RetroTextureQuantizer.QuantizeRgb555(System.Span<byte> rgba8Pixels, bool dither = false, bool oneBitAlpha = false) -> void
 static Aibou.Content.RetroTextureQuantizer.QuantizeRgb555(System.Span<byte> rgba8Pixels, int width, bool dither = false, bool oneBitAlpha = false) -> void

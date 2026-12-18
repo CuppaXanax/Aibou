@@ -89,6 +89,29 @@ Content load/cache/upload instruments and activities are published through
 `ContentDiagnostics` (`Aibou.Content` meter/activity source), with EventSource events
 under `Aibou-Content`.
 
+### Offline cooking and pak delivery
+
+`Aibou.Cooker cook --source <dir> --output <dir> --target <windows|linux|web>
+[--configuration <Debug|Release>]` drives the same registered `IAssetCooker`
+pipeline for every asset kind. Content hashes, cooker version, target, settings and
+dependency hashes determine reuse; cooked bytes are stored in the `objects\`
+content-addressed store and described by `cook-manifest.json`. Runtime hosts consume
+`package\content.pak` and `package\manifest.json`.
+
+Pak entries default to 16-byte alignment, recorded as a log2 byte in the table;
+cookers can request larger power-of-two alignment (for example, 4 KiB for future
+direct GPU uploads). The archive is mapped once and entries are sliced from that
+view, so 64 KiB per-entry padding is unnecessary. Each entry stores a codec ID and
+raw 32-byte SHA-256; `AibouPakArchive.OpenReadStream` decodes incrementally and
+verifies the hash at EOF. Passing `verifyHash: false` is reserved for a trusted
+package path validated out of band.
+
+`Aibou.Content` implements codec `None`; `Aibou.Content.Compression` provides
+Zstandard/LZ4. The cooker and Jam Windows host register that assembly, while web
+does not reference it. Web packages use `None` and should be served with HTTP
+`Content-Encoding` because the configured feed lacks browser-wasm codec packages.
+Browser-side per-entry decompression remains unverified and unavailable.
+
 ### Ownership and lifetime annotations
 
 Public engine APIs may declare ownership contracts with the attributes in

@@ -1,5 +1,6 @@
 using Aibou.Content;
 using Aibou.Content.Assets;
+using Aibou.Content.Compression;
 using Aibou.Content.Importers;
 using Aibou.Content.Pak;
 using Aibou.Core.Hosting;
@@ -20,15 +21,18 @@ public sealed class PakArchiveTests
         [
             ("models/gold.glb", pbrGlb),
             ("avatars/hero.vrm", vrmBin)
-        ], compress: true);
+        ], compress: true, codecs: PakCompressionCodecs.CreateRegistry());
 
         pakStream.Position = 0;
-        using var archive = AibouPakArchive.Open(pakStream, leaveOpen: true);
+        using var archive = AibouPakArchive.Open(pakStream, leaveOpen: true, PakCompressionCodecs.CreateRegistry());
 
         Assert.Equal(2, archive.EntryCount);
         Assert.True(archive.TryGetEntry("avatars/hero.vrm", out var vrmEntry));
         Assert.True(vrmEntry.IsCompressed);
+        Assert.Equal(PakCodec.Zstandard, vrmEntry.Codec);
         Assert.True(vrmEntry.CompressedSize < vrmEntry.UncompressedSize);
+        Assert.Equal(16, vrmEntry.Alignment);
+        Assert.Equal(0, vrmEntry.Offset % vrmEntry.Alignment);
 
         // Mount into ContentManager via PakContentProvider and load asynchronously
         using var host = AibouHostBuilder.Create()
@@ -44,5 +48,109 @@ public sealed class PakArchiveTests
         Assert.True(model!.Skeleton.IsValid);
         Assert.True(content.TryGetMaterial(model.Materials[0], out var mat) && mat is not null);
         Assert.Equal(MaterialShadingModel.MToon, mat!.ShadingModel);
+    }
+
+    [Theory]
+    [InlineData(PakCodec.Zstandard)]
+    [InlineData(PakCodec.LZ4)]
+    public void AibouPakArchive_StreamsCompressedDataAndVerifiesEntryHash(PakCodec codec)
+    {
+        byte[] source = Enumerable.Repeat((byte)0x5A, 256 * 1024).ToArray();
+        using var output = new MemoryStream();
+        AibouPakArchive.Create(output, [("large.bin", source)], codec, codecs: PakCompressionCodecs.CreateRegistry());
+        output.Position = 0;
+        using var archive = AibouPakArchive.Open(output, leaveOpen: true, PakCompressionCodecs.CreateRegistry());
+
+        using Stream stream = archive.OpenReadStream("large.bin");
+        using var actual = new MemoryStream();
+        byte[] chunk = new byte[4093];
+        int read;
+        while ((read = stream.Read(chunk)) != 0)
+        {
+            actual.Write(chunk, 0, read);
+        }
+
+        Assert.Equal(source, actual.ToArray());
+        Assert.True(archive.TryGetEntry("large.bin", out PakEntry entry));
+        Assert.Equal(codec, entry.Codec);
+        Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(source)), entry.Sha256.ToHexString());
+    }
+
+    [Fact]
+    public void AibouPakArchive_RejectsTamperedUncompressedEntry()
+    {
+        byte[] source = Enumerable.Repeat((byte)0x31, 1024).ToArray();
+        using var output = new MemoryStream();
+        AibouPakArchive.Create(output, [("data.bin", source)], compress: false);
+        output.Position = 0;
+        using (var index = AibouPakArchive.Open(output, leaveOpen: true))
+        {
+            Assert.True(index.TryGetEntry("data.bin", out PakEntry entry));
+            output.GetBuffer()[entry.Offset + 4] ^= 0xFF;
+        }
+
+        output.Position = 0;
+        using var archive = AibouPakArchive.Open(output, leaveOpen: true);
+        Assert.Throws<InvalidDataException>(() => archive.ReadBytes("data.bin"));
+    }
+
+    [Fact]
+    public void AibouPakArchive_RoundTripsPerEntryAlignmentAndRejectsMisalignedTocEntry()
+    {
+        using var invalidAlignmentOutput = new MemoryStream();
+        Assert.Throws<ArgumentOutOfRangeException>(() => AibouPakArchive.Create(
+            invalidAlignmentOutput,
+            [new PakArchivePayload("invalid.bin", [0], 3)],
+            PakCodec.None));
+
+        using var output = new MemoryStream();
+        AibouPakArchive.Create(
+            output,
+            [
+                new PakArchivePayload("small.bin", [1, 2, 3]),
+                new PakArchivePayload("gpu.bin", [4, 5, 6], 4096)
+            ],
+            PakCodec.None);
+
+        output.Position = 0;
+        using (var archive = AibouPakArchive.Open(output, leaveOpen: true))
+        {
+            Assert.True(archive.TryGetEntry("small.bin", out PakEntry small));
+            Assert.True(archive.TryGetEntry("gpu.bin", out PakEntry gpu));
+            Assert.Equal(16, small.Alignment);
+            Assert.Equal(4096, gpu.Alignment);
+            Assert.Equal(0, small.Offset % small.Alignment);
+            Assert.Equal(0, gpu.Offset % gpu.Alignment);
+        }
+
+        using (var reader = new BinaryReader(output, System.Text.Encoding.UTF8, leaveOpen: true))
+        {
+            output.Position = output.Length - 12;
+            long tocOffset = reader.ReadInt64();
+            output.Position = tocOffset + sizeof(int);
+            _ = reader.ReadString();
+            output.Position += sizeof(long) + sizeof(int) + sizeof(int) + sizeof(byte);
+            output.WriteByte(5);
+        }
+
+        output.Position = 0;
+        Assert.Throws<InvalidDataException>(() => AibouPakArchive.Open(output, leaveOpen: true));
+    }
+
+    [Fact]
+    public void AibouPakArchive_RequiresRegisteredCodecAndNamesExtensionPackage()
+    {
+        using var output = new MemoryStream();
+        AibouPakArchive.Create(
+            output,
+            [("compressed.bin", Enumerable.Repeat((byte)0x42, 4096).ToArray())],
+            PakCodec.Zstandard,
+            codecs: PakCompressionCodecs.CreateRegistry());
+        output.Position = 0;
+        using var archive = AibouPakArchive.Open(output, leaveOpen: true);
+
+        NotSupportedException error = Assert.Throws<NotSupportedException>(() => archive.ReadBytes("compressed.bin"));
+        Assert.Contains("Zstandard", error.Message);
+        Assert.Contains("Aibou.Content.Compression", error.Message);
     }
 }

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Aibou.Content.Compression</AssemblyName>
+    <RootNamespace>Aibou.Content.Compression</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="NativeCompressions" Version="1.3.4" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Aibou.Content\Aibou.Content.csproj" />
+  </ItemGroup>
+</Project>

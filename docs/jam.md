@@ -57,14 +57,41 @@ cook automatically. Run `.\scripts\jam.ps1 cook Moonlight` to check assets alone
 The standalone equivalent is:
 
 ```powershell
-dotnet run --project tools\Aibou.Cooker -c Release -- demos\Moonlight\Content artifacts\Moonlight\cook
+dotnet run --project tools\Aibou.Cooker -c Release -- cook --source demos\Moonlight\Content --output artifacts\Moonlight\cook --target windows --configuration Release
 ```
 
-The SHA-256 manifest and `content.pak` cache are reused until inputs or compression
-mode change. Web publishing passes `--no-compression` because browser .NET cannot
-decode Zstandard entries. Use HTTP compression on the server instead.
-Removed files disappear on repack. Duplicate output paths and malformed supported
-assets fail the cook. Levels and prefabs drop their final `.json` and become binary.
+The cook registry validates and cooks supported assets through one content-hash
+pipeline. Cache keys include source bytes, cooker version, target, configuration
+and dependency object hashes. Cooked objects live at
+`artifacts\Moonlight\cook\objects\<sha256>.object`; `cook-manifest.json` maps
+logical paths to objects and dependency hashes. The target runtime package is
+`artifacts\Moonlight\cook\package\content.pak` plus `manifest.json`; Jam copies
+those files verbatim into the app's `Content\` folder. Removed files disappear
+from the next package. Duplicate paths, missing or mistyped references, cycles, and malformed supported
+assets fail the cook. Reference validation aggregates issues in one run and reports
+canonical MSBuild diagnostics: AIBOU1001 missing reference, AIBOU1002 wrong asset
+kind, AIBOU1003 dependency cycle, AIBOU1004 invalid source, AIBOU1005 no cooker
+registered, and AIBOU1099 other cook or I/O failures. JSON diagnostics include
+line/column when available. Levels and prefabs drop their final
+`.json` and become binary.
+
+The package uses a trailing index with a per-entry log2 alignment byte. Payloads
+default to 16-byte alignment; a cooker can request a larger power of two, such as
+4 KiB for future direct GPU uploads. The archive is mapped once and sliced, so
+per-entry 64 KiB padding is wasteful and does not improve view alignment. Each
+entry records its codec and raw SHA-256. Reads stream through registered codecs
+and verify the uncompressed hash by default. Trusted callers may opt out with
+`OpenReadStream(path, verifyHash: false)` only after validating the package through
+another trusted channel.
+
+`Aibou.Content` implements `None`; `Aibou.Content.Compression` supplies
+Zstandard/LZ4. The cooker and Jam Windows host reference and register it. Web
+does not reference that assembly because the configured feed lacks browser-wasm
+codec packages, so web pak entries use `None`; configure Brotli, gzip, or
+Zstandard HTTP `Content-Encoding` at the CDN/server. Opening a compressed entry
+without a registered codec fails with the codec name and package to reference.
+Browser-side per-entry decompression remains a known gap until a compatible codec
+provider is available.
 Both packaged hosts mount the pack. In `LoadContentAsync`, use
 `await content.LoadTextureAsync(root + "Art/hero.png")` during initialization,
 not per frame. `root` is `pak://` in packaged builds and empty for loose files.
@@ -73,9 +100,11 @@ Use `pak://Start.aiboulvl` for the example level. Paths inside archives use `/`.
 
 Images, GLB, VRM, PMX and PCM16 WAV are validated, then stored as source bytes,
 not GPU-ready data. Export text glTF to GLB first. Ogg validation checks the header
-only; use PCM16 WAV with `IAudioDevice`. Other files pass through. The web starter
-downloads the whole pack alongside the runtime; keep it small. This isn't a
-range-streaming asset server.
+only; use PCM16 WAV with `IAudioDevice`. Other files are not included unless a
+cooker is registered. Wave 2 will replace passthrough cookers with target-specific
+texture, mesh and audio formats and can extend packaging to CDN layouts. The web
+starter currently downloads the whole pack alongside the runtime; keep it small.
+This isn't a range-streaming asset server.
 
 ## Publish locally
 

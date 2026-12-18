@@ -21,6 +21,12 @@ public sealed class LevelCooker : IAssetCooker
     public string Name => nameof(LevelCooker);
 
     /// <inheritdoc />
+    public string AssetType => "level";
+
+    /// <inheritdoc />
+    public int Version => 1;
+
+    /// <inheritdoc />
     public bool CanCook(string sourcePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
@@ -53,6 +59,17 @@ public sealed class LevelCooker : IAssetCooker
         }
 
         return LevelLoader.Serialize(document);
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<AssetCookDependency> GetDependencies(ReadOnlySpan<byte> sourceBytes)
+    {
+        LevelDocument document = LevelLoader.DeserializeJson(sourceBytes);
+        return document.Entities
+            .Where(static entity => !string.IsNullOrWhiteSpace(entity.Model))
+            .Select(static entity => new AssetCookDependency(entity.Model!, "model"))
+            .OrderBy(static dependency => dependency.Path, StringComparer.Ordinal)
+            .ToArray();
     }
 
     /// <inheritdoc />

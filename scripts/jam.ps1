@@ -25,6 +25,7 @@ $game = Join-Path $root "demos\$Name"
 $output = Join-Path $root "artifacts\$Name"
 $cook = Join-Path $output 'cook'
 $web = $Target -eq 'web'
+$cookTarget = if ($web) { 'web' } else { 'windows' }
 $windows = Join-Path $game "Windows\$Name.csproj"
 if (!(Test-Path $windows)) { $windows = Join-Path $game "$Name.csproj" }
 
@@ -58,9 +59,7 @@ if ($Action -eq 'deploy') {
 $content = Join-Path $game 'Content'
 $hasContent = Test-Path $content -PathType Container
 if ($hasContent -or $Action -eq 'cook') {
-    $cookArgs = @('run','--project',"$root\tools\Aibou.Cooker",'-c','Release','--',$content,$cook)
-    # Browser .NET cannot decode Zstandard entries. Let HTTP handle compression.
-    if ($web) { $cookArgs += '--no-compression' }
+    $cookArgs = @('run','--project',"$root\tools\Aibou.Cooker",'-c','Release','--','cook','--source',$content,'--output',$cook,'--target',$cookTarget,'--configuration',$(if ($Action -in 'publish','deploy') { 'Release' } else { 'Debug' }))
     Invoke-Tool dotnet $cookArgs
 }
 if ($Action -eq 'cook') { return }
@@ -68,7 +67,7 @@ if ($Action -eq 'cook') { return }
 function Copy-Content([string]$Destination) {
     if ($hasContent) {
         $dir = New-Item -ItemType Directory -Path "$Destination\Content" -Force
-        Copy-Item -LiteralPath "$cook\content.pak","$cook\manifest.json" -Destination $dir.FullName
+        Copy-Item -Path "$cook\package\*" -Destination $dir.FullName -Recurse -Force
     }
 }
 

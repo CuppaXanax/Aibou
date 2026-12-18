@@ -12,9 +12,9 @@ public sealed class AssetCookContext
     /// <param name="sourceRelativePath">The forward-slash-normalized relative path of the authoring asset.</param>
     /// <param name="outputPath">The full file-system path to write the cooked asset.</param>
     /// <param name="outputRelativePath">The forward-slash-normalized relative path of the cooked asset.</param>
-    /// <param name="targetPlatform">The logical target platform identifier (for example, <c>"default"</c>, <c>"windows"</c>, or <c>"browser-wasm"</c>).</param>
-    /// <param name="forceRebuild">Whether to cook even when the output appears up to date.</param>
-    /// <param name="properties">Optional key-value cooking options supplied by the build tool or caller.</param>
+    /// <param name="targetPlatform">The logical target platform identifier (for example, <c>"windows"</c>, <c>"linux"</c>, or <c>"web"</c>).</param>
+    /// <param name="forceRebuild">Whether cooker-local optimizations should be bypassed. The pipeline itself always invokes the registered cooker.</param>
+    /// <param name="properties">Optional key-value cooking settings supplied by the build tool or caller and included by the cache owner in its key.</param>
     public AssetCookContext(
         string sourcePath,
         string sourceRelativePath,
@@ -54,9 +54,9 @@ public sealed class AssetCookContext
     /// <summary>Gets the logical target platform identifier.</summary>
     public string TargetPlatform { get; }
 
-    /// <summary>Gets a value indicating whether incremental up-to-date checks should be bypassed.</summary>
+    /// <summary>Gets a value indicating whether cooker-local optimizations should be bypassed.</summary>
     public bool ForceRebuild { get; }
 
-    /// <summary>Gets optional caller-supplied cooking properties.</summary>
+    /// <summary>Gets optional caller-supplied cooking settings.</summary>
     public IReadOnlyDictionary<string, string>? Properties { get; }
 }

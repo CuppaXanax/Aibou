@@ -1,19 +1,95 @@
 using Aibou.Cooker;
 
-if (args is not ([_, _] or [_, _, "--no-compression"]) || args.Any(string.IsNullOrWhiteSpace))
+const string usage = "Usage: Aibou.Cooker cook --source <dir> --output <dir> --target <windows|linux|web> [--configuration <Debug|Release>]";
+if (!TryParse(args, out string? source, out string? output, out string? target, out string? configuration))
 {
-    Console.Error.WriteLine("Usage: dotnet run --project tools\\Aibou.Cooker -- <ContentDirectory> <outputDirectory> [--no-compression]");
+    Console.Error.WriteLine(usage);
     return 2;
 }
 
 try
 {
-    var (cooked, reused) = await ContentCooker.BuildAsync(args[0], args[1], compress: args.Length == 2);
-    Console.WriteLine($"{cooked} cooked, {reused} up to date. {Path.GetFullPath(args[1])}: content.pak, manifest.json");
+    (int cooked, int reused) = await ContentCooker.BuildAsync(source!, output!, target!, configuration!);
+    Console.WriteLine($"{cooked} cooked, {reused} reused for {target}. Runtime package: {Path.GetFullPath(Path.Combine(output!, "package"))}");
     return 0;
 }
-catch (Exception ex)
+catch (Exception exception)
 {
-    Console.Error.WriteLine($"Aibou.Cooker: {ex.Message}");
+    if (exception is AssetCookDiagnosticsException diagnostics)
+    {
+        foreach (CookDiagnostic diagnostic in diagnostics.Diagnostics)
+        {
+            WriteDiagnostic(diagnostic);
+        }
+    }
+    else if (exception is AssetCookException assetError)
+    {
+        WriteDiagnostic(assetError.Diagnostic);
+    }
+    else
+    {
+        Console.Error.WriteLine($"{Path.GetFullPath(source!)}: error AIBOU1099: {exception.Message}");
+    }
+
     return 1;
+}
+
+void WriteDiagnostic(CookDiagnostic diagnostic)
+{
+    string fullPath = Path.GetFullPath(Path.Combine(source!, diagnostic.SourcePath));
+    string location = diagnostic.Line > 0 && diagnostic.Column > 0
+        ? $"({diagnostic.Line},{diagnostic.Column})"
+        : string.Empty;
+    Console.Error.WriteLine($"{fullPath}{location}: error AIBOU{diagnostic.Code:D4}: {diagnostic.Message}");
+}
+
+static bool TryParse(
+    string[] args,
+    out string? source,
+    out string? output,
+    out string? target,
+    out string? configuration)
+{
+    source = null;
+    output = null;
+    target = null;
+    configuration = "Release";
+    if (args.Length < 7 || args[0] != "cook")
+    {
+        return false;
+    }
+
+    var seen = new HashSet<string>(StringComparer.Ordinal);
+    for (int i = 1; i < args.Length; i += 2)
+    {
+        string option = args[i];
+        if (i + 1 >= args.Length || string.IsNullOrWhiteSpace(args[i + 1]) || !seen.Add(option))
+        {
+            return false;
+        }
+
+        string value = args[i + 1];
+        switch (option)
+        {
+            case "--source":
+                source = value;
+                break;
+            case "--output":
+                output = value;
+                break;
+            case "--target" when value is "windows" or "linux" or "web":
+                target = value;
+                break;
+            case "--configuration" when value is "Debug" or "Release":
+                configuration = value;
+                break;
+            default:
+                return false;
+        }
+    }
+
+    return seen.Contains("--source") &&
+        seen.Contains("--output") &&
+        seen.Contains("--target") &&
+        seen.IsSubsetOf(["--source", "--output", "--target", "--configuration"]);
 }

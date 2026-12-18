@@ -1,8 +1,11 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using Aibou.Content.Cooking;
+using Aibou.Content.Compression;
 using Aibou.Content.Pak;
 using Aibou.Core.Diagnostics;
 using Aibou.Levels;
@@ -10,28 +13,123 @@ using Aibou.Levels.Prefabs;
 
 namespace Aibou.Cooker;
 
-internal sealed record Asset(string SourcePath, string Path, string SourceSha256, long SourceBytes, long CookedBytes, string[] Dependencies);
-internal sealed record Manifest(int AibouCookVersion, string PakSha256, Asset[] Assets, bool Compress);
+internal sealed record CookDependency(string Path, string ResolvedPath, string ObjectSha256);
+internal sealed record CookAsset(
+    string SourcePath,
+    string Path,
+    string ObjectSha256,
+    string SourceSha256,
+    string CacheKey,
+    string Cooker,
+    int CookerVersion,
+    string Target,
+    int AlignmentBytes,
+    CookDependency[] Dependencies);
+internal sealed record CookManifest(int AibouCookVersion, string Target, string Configuration, CookAsset[] Assets);
+internal sealed record PackageAsset(string Path, string ObjectSha256, string Cooker, CookDependency[] Dependencies, string Target, int AlignmentBytes);
+internal sealed record PackageManifest(int AibouCookVersion, string Target, string PakSha256, PackageAsset[] Assets);
 
-[JsonSerializable(typeof(Manifest))]
+[JsonSerializable(typeof(CookManifest))]
+[JsonSerializable(typeof(PackageManifest))]
 [JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 internal partial class CookJson : JsonSerializerContext;
 
+internal sealed record CookDiagnostic(string SourcePath, int Code, string Message, int Line = 0, int Column = 0);
+
+internal sealed class AssetCookException(
+    string sourcePath,
+    string message,
+    Exception? inner = null,
+    int code = 1004,
+    int line = 0,
+    int column = 0)
+    : IOException($"Cannot cook '{sourcePath}': {message}", inner)
+{
+    public string SourcePath { get; } = sourcePath;
+    public CookDiagnostic Diagnostic { get; } = new(sourcePath, code, message, line, column);
+}
+
+internal sealed class AssetCookDiagnosticsException(IReadOnlyList<CookDiagnostic> diagnostics)
+    : IOException(string.Join(
+        Environment.NewLine,
+        diagnostics.Select(static diagnostic =>
+        {
+            string location = diagnostic.Line > 0 && diagnostic.Column > 0
+                ? $"({diagnostic.Line},{diagnostic.Column})"
+                : string.Empty;
+            return $"{diagnostic.SourcePath}{location}: error AIBOU{diagnostic.Code:D4}: {diagnostic.Message}";
+        })))
+{
+    public IReadOnlyList<CookDiagnostic> Diagnostics { get; } = diagnostics;
+}
+
 public static class ContentCooker
 {
-    private const int Version = 3;
+    private const int Version = 1;
+    private sealed class SourceAsset(
+        string sourcePath,
+        string fullPath,
+        string cookedPath,
+        IAssetCooker cooker,
+        byte[] sourceBytes,
+        string sourceSha256)
+    {
+        public string SourcePath { get; } = sourcePath;
+        public string FullPath { get; } = fullPath;
+        public string CookedPath { get; } = cookedPath;
+        public IAssetCooker Cooker { get; } = cooker;
+        public byte[] SourceBytes { get; } = sourceBytes;
+        public string SourceSha256 { get; } = sourceSha256;
+        public AssetCookDependency[] RawDependencies { get; set; } = [];
+        public ResolvedDependency[] Dependencies { get; set; } = [];
+        public string ObjectSha256 { get; set; } = string.Empty;
+        public string CacheKey { get; set; } = string.Empty;
+        public byte[] CookedBytes { get; set; } = [];
+        public int AlignmentBytes { get; set; } = 16;
+        public bool Reused { get; set; }
+    }
 
-    public static async Task<(int Cooked, int Reused)> BuildAsync(string source, string output, bool compress = true)
+    private sealed record ResolvedDependency(string Path, string ResolvedPath, SourceAsset Asset, int Line, int Column);
+
+    public static Task<(int Cooked, int Reused)> BuildAsync(
+        string source,
+        string output,
+        string target,
+        string configuration = "Release",
+        CancellationToken cancellationToken = default) =>
+        BuildAsync(source, output, target, CreatePipeline(), configuration, cancellationToken);
+
+    /// <summary>Builds content using the supplied cooker registry.</summary>
+    public static async Task<(int Cooked, int Reused)> BuildAsync(
+        string source,
+        string output,
+        string target,
+        AssetCookingPipeline pipeline,
+        string configuration = "Release",
+        CancellationToken cancellationToken = default)
     {
         Activity? activity = EngineDiagnostics.ActivitySource.HasListeners()
             ? EngineDiagnostics.ActivitySource.StartActivity("Aibou.ContentCook")
             : null;
-
         try
         {
+            ArgumentException.ThrowIfNullOrWhiteSpace(source);
+            ArgumentException.ThrowIfNullOrWhiteSpace(output);
+            ArgumentNullException.ThrowIfNull(pipeline);
+            if (target is not ("windows" or "linux" or "web"))
+            {
+                throw new ArgumentOutOfRangeException(nameof(target), target, "Target must be windows, linux, or web.");
+            }
+
+            if (configuration is not ("Debug" or "Release"))
+            {
+                throw new ArgumentOutOfRangeException(nameof(configuration), configuration, "Configuration must be Debug or Release.");
+            }
+
             activity?.SetTag("aibou.cooker.source", Path.GetFullPath(source));
             activity?.SetTag("aibou.cooker.output", Path.GetFullPath(output));
-            (int cooked, int reused) = await BuildCoreAsync(source, output, compress).ConfigureAwait(false);
+            activity?.SetTag("aibou.cooker.target", target);
+            (int cooked, int reused) = await BuildCoreAsync(source, output, target, configuration, pipeline, cancellationToken).ConfigureAwait(false);
             activity?.SetTag("aibou.cooker.assets_cooked", cooked);
             activity?.SetTag("aibou.cooker.assets_reused", reused);
             return (cooked, reused);
@@ -48,7 +146,13 @@ public static class ContentCooker
         }
     }
 
-    private static async Task<(int Cooked, int Reused)> BuildCoreAsync(string source, string output, bool compress)
+    private static async Task<(int Cooked, int Reused)> BuildCoreAsync(
+        string source,
+        string output,
+        string target,
+        string configuration,
+        AssetCookingPipeline pipeline,
+        CancellationToken cancellationToken)
     {
         source = Path.GetFullPath(source);
         output = Path.GetFullPath(output);
@@ -57,207 +161,814 @@ public static class ContentCooker
             throw new DirectoryNotFoundException($"Content directory '{source}' does not exist.");
         }
 
-        string relative = Path.GetRelativePath(source, output);
-        if (!Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+        string outputRelative = Path.GetRelativePath(source, output);
+        if (!Path.IsPathRooted(outputRelative) && outputRelative != ".." &&
+            !outputRelative.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
         {
             throw new ArgumentException("Choose an output directory outside the content directory.");
         }
 
-        string pak = Path.Combine(output, "content.pak");
-        string manifest = Path.Combine(output, "manifest.json");
-        Manifest? previous = ReadManifest(manifest, pak);
-        var cache = previous?.Assets.ToDictionary(a => a.SourcePath) ?? [];
-        var pipeline = new AssetCookingPipeline().Register(new LevelCooker()).Register(new PrefabCooker());
-        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var assets = new List<Asset>();
-        var changed = new Dictionary<string, byte[]>();
-        int reused = 0;
-
-        var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false };
-        var files = Directory.EnumerateFiles(source, "*", options)
-            .Select(file => Path.GetRelativePath(source, file).Replace(Path.DirectorySeparatorChar, '/'))
-            .Order(StringComparer.Ordinal);
-        foreach (string file in files)
+        string cookManifestPath = Path.Combine(output, "cook-manifest.json");
+        CookManifest? previous = ReadCookManifest(cookManifestPath);
+        var oldAssets = (previous?.Assets ?? []).ToDictionary(static asset => asset.SourcePath, PathComparer);
+        SourceAsset[] assets = DiscoverAssets(source, pipeline);
+        var sourceMap = assets.ToDictionary(static asset => asset.SourcePath, PathComparer);
+        var cookedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var diagnostics = new List<CookDiagnostic>();
+        foreach (SourceAsset asset in assets)
         {
-            IAssetCooker? cooker = pipeline.FindCooker(file);
-            string path = cooker?.GetCookedRelativePath(file) ?? file;
-            using Activity? assetActivity = EngineDiagnostics.ActivitySource.HasListeners()
-                ? EngineDiagnostics.ActivitySource.StartActivity("Aibou.ContentCook.Asset")
-                : null;
-            assetActivity?.SetTag("aibou.cooker.source", file);
-            assetActivity?.SetTag("aibou.cooker.output", path);
-            assetActivity?.SetTag("aibou.cooker.name", cooker?.Name ?? "Copy");
-            if (path.Contains('\\') || !paths.Add(path))
+            if (asset.CookedPath.Contains('\\') || !cookedPaths.Add(asset.CookedPath))
             {
-                throw new InvalidDataException($"Invalid or duplicate archive path '{path}' from '{file}'.");
+                diagnostics.Add(new CookDiagnostic(asset.SourcePath, 1004, $"Invalid or duplicate cooked path '{asset.CookedPath}'."));
+                continue;
             }
 
             try
             {
-                string fullPath = Path.Combine(source, file);
-                if (cache.TryGetValue(file, out var cached) && cached.Path == path && cached.SourceSha256 == HashFile(fullPath))
+                asset.RawDependencies = LocateDependencySources(asset.SourceBytes, asset.Cooker.GetDependencies(asset.SourceBytes))
+                    .OrderBy(static dependency => dependency.Path, StringComparer.Ordinal)
+                    .ThenBy(static dependency => dependency.Line)
+                    .ThenBy(static dependency => dependency.Column)
+                    .ToArray();
+                var resolved = new List<ResolvedDependency>(asset.RawDependencies.Length);
+                foreach (AssetCookDependency dependency in asset.RawDependencies)
                 {
-                    assets.Add(cached);
-                    reused++;
-                    assetActivity?.SetTag("aibou.cooker.cache_hit", true);
-                    assetActivity?.SetTag("aibou.cooker.source_bytes", cached.SourceBytes);
-                    assetActivity?.SetTag("aibou.cooker.cooked_bytes", cached.CookedBytes);
-                    continue;
+                    ResolvedDependency? item = ResolveDependency(source, asset, dependency, pipeline, sourceMap, diagnostics);
+                    if (item is not null)
+                    {
+                        resolved.Add(item);
+                    }
                 }
 
-                byte[] bytes = File.ReadAllBytes(fullPath);
-                string hash = Convert.ToHexString(SHA256.HashData(bytes));
-                byte[]? cooked = cooker switch
-                {
-                    LevelCooker => LevelCooker.CookBytes(bytes),
-                    PrefabCooker => PrefabCooker.CookBytes(bytes),
-                    _ => null
-                };
-                if (cooked != null)
-                {
-                    changed.Add(path, cooked);
-                }
-                else
-                {
-                    await AssetValidation.ValidateAsync(file, bytes);
-                }
-
-                string[] dependencies = GetDependencies(cooker, bytes);
-                assets.Add(new Asset(file, path, hash, bytes.Length, cooked?.Length ?? bytes.Length, dependencies));
-                assetActivity?.SetTag("aibou.cooker.cache_hit", false);
-                assetActivity?.SetTag("aibou.cooker.source_bytes", bytes.Length);
-                assetActivity?.SetTag("aibou.cooker.cooked_bytes", cooked?.Length ?? bytes.Length);
+                asset.Dependencies = [.. resolved];
             }
-            catch (Exception ex)
+            catch (Exception exception)
             {
-                assetActivity?.SetStatus(ActivityStatusCode.Error, ex.Message);
-                assetActivity?.SetTag("exception.type", ex.GetType().FullName);
-                throw new InvalidDataException($"Cannot cook '{file}': {ex.Message}", ex);
+                diagnostics.Add(CreateSourceDiagnostic(asset.SourcePath, exception));
             }
         }
 
-        if (previous != null && previous.Compress == compress && previous.Assets.Length == assets.Count && reused == assets.Count)
+        diagnostics.AddRange(FindCycles(assets));
+        if (diagnostics.Count != 0)
         {
-            return (0, reused);
+            throw new AssetCookDiagnosticsException(diagnostics);
         }
 
         Directory.CreateDirectory(output);
-        string stagedPak = Path.Combine(output, Path.GetRandomFileName());
-        string stagedManifest = Path.Combine(output, Path.GetRandomFileName());
+        string objectDirectory = Path.Combine(output, "objects");
+        string stagingDirectory = Path.Combine(output, ".cook-staging");
+        Directory.CreateDirectory(objectDirectory);
+        Directory.CreateDirectory(stagingDirectory);
+        var manifestAssets = new List<CookAsset>(assets.Length);
+        int reused = 0;
         try
         {
-            // Use the last successful archive as the cache. Only the current source set is repacked.
-            using (var archive = previous == null ? null : AibouPakArchive.OpenFile(pak))
-            using (var stream = new FileStream(stagedPak, FileMode.CreateNew))
+            var states = new Dictionary<string, byte>(PathComparer);
+            foreach (SourceAsset asset in assets)
             {
-                AibouPakArchive.Create(stream, assets.Select(asset =>
+                await CookAssetAsync(asset, source, output, target, configuration, pipeline, oldAssets, states, stagingDirectory, cancellationToken)
+                    .ConfigureAwait(false);
+                if (HashFile(asset.FullPath) != asset.SourceSha256)
                 {
-                    if (changed.TryGetValue(asset.Path, out var cooked))
-                    {
-                        return (asset.Path, cooked);
-                    }
+                    throw new AssetCookException(asset.SourcePath, "Source changed while cooking; retry the cook.");
+                }
 
-                    if (asset.Path != asset.SourcePath)
-                    {
-                        return (asset.Path, archive!.ReadBytes(asset.Path));
-                    }
+                if (asset.Reused)
+                {
+                    reused++;
+                }
 
-                    byte[] data = File.ReadAllBytes(Path.Combine(source, asset.SourcePath));
-                    if (Convert.ToHexString(SHA256.HashData(data)) != asset.SourceSha256)
-                    {
-                        throw new IOException($"'{asset.SourcePath}' changed while cooking. Please retry.");
-                    }
-
-                    return (asset.Path, data);
-                }), compress);
+                CookDependency[] dependencies = asset.Dependencies
+                    .Select(static dependency => new CookDependency(dependency.Path, dependency.ResolvedPath, dependency.Asset.ObjectSha256))
+                    .OrderBy(static dependency => dependency.ResolvedPath, StringComparer.Ordinal)
+                    .ToArray();
+                manifestAssets.Add(new CookAsset(
+                    asset.SourcePath,
+                    asset.CookedPath,
+                    asset.ObjectSha256,
+                    asset.SourceSha256,
+                    asset.CacheKey,
+                    asset.Cooker.Name,
+                    asset.Cooker.Version,
+                    target,
+                    asset.AlignmentBytes,
+                    dependencies));
             }
-            var result = new Manifest(Version, HashFile(stagedPak), [.. assets], compress);
-            using (var stream = new FileStream(stagedManifest, FileMode.CreateNew))
-            {
-                JsonSerializer.Serialize(stream, result, CookJson.Default.Manifest);
-            }
 
-            File.Move(stagedPak, pak, overwrite: true);
-            File.Move(stagedManifest, manifest, overwrite: true);
+            await WritePackageAsync(output, target, assets, cancellationToken).ConfigureAwait(false);
+            var cookManifest = new CookManifest(Version, target, configuration, [.. manifestAssets]);
+            await WriteJsonAtomicallyAsync(cookManifestPath, cookManifest, CookJson.Default.CookManifest, cancellationToken).ConfigureAwait(false);
+            PruneObjects(objectDirectory, manifestAssets);
         }
         finally
         {
-            File.Delete(stagedPak);
-            File.Delete(stagedManifest);
+            if (Directory.Exists(stagingDirectory))
+            {
+                Directory.Delete(stagingDirectory, recursive: true);
+            }
         }
-        return (assets.Count - reused, reused);
+
+        return (assets.Length - reused, reused);
     }
 
-    private static Manifest? ReadManifest(string manifest, string pak)
+    private static AssetCookingPipeline CreatePipeline() =>
+        new AssetCookingPipeline()
+            .Register(new LevelCooker())
+            .Register(new PrefabCooker())
+            .Register(new MaterialCooker())
+            .Register(new ValidatedPassthroughCooker("ImagePassthroughCooker", "texture", ".png", ".jpg", ".jpeg", ".tga", ".bmp"))
+            .Register(new ValidatedPassthroughCooker("ModelPassthroughCooker", "model", ".glb", ".vrm", ".pmx"))
+            .Register(new ValidatedPassthroughCooker("AudioPassthroughCooker", "audio", ".wav", ".ogg"));
+
+    private static SourceAsset[] DiscoverAssets(string source, AssetCookingPipeline pipeline)
     {
-        if (!File.Exists(manifest) && !File.Exists(pak))
+        var options = new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            AttributesToSkip = FileAttributes.ReparsePoint,
+            IgnoreInaccessible = false
+        };
+        var assets = new List<SourceAsset>();
+        foreach (string fullPath in Directory.EnumerateFiles(source, "*", options)
+                     .OrderBy(static path => path, StringComparer.Ordinal))
+        {
+            string relative = Path.GetRelativePath(source, fullPath).Replace('\\', '/');
+            IAssetCooker? cooker = pipeline.FindCooker(relative);
+            if (cooker is null)
+            {
+                continue;
+            }
+
+            try
+            {
+                byte[] sourceBytes = File.ReadAllBytes(fullPath);
+                assets.Add(new SourceAsset(
+                    relative,
+                    fullPath,
+                    cooker.GetCookedRelativePath(relative).Replace('\\', '/'),
+                    cooker,
+                    sourceBytes,
+                    HashBytes(sourceBytes)));
+            }
+            catch (Exception exception)
+            {
+                throw new AssetCookException(relative, exception.Message, exception);
+            }
+        }
+
+        return [.. assets];
+    }
+
+    private static ResolvedDependency? ResolveDependency(
+        string sourceRoot,
+        SourceAsset referencingAsset,
+        AssetCookDependency dependency,
+        AssetCookingPipeline pipeline,
+        IReadOnlyDictionary<string, SourceAsset> assets,
+        List<CookDiagnostic> diagnostics)
+    {
+        if (string.IsNullOrWhiteSpace(dependency.Path) ||
+            Path.IsPathRooted(dependency.Path) ||
+            (dependency.Path.Length > 1 && char.IsLetter(dependency.Path[0]) && dependency.Path[1] == ':'))
+        {
+            diagnostics.Add(new CookDiagnostic(
+                referencingAsset.SourcePath, 1004,
+                $"Reference '{dependency.Path}' must be a relative asset path.",
+                dependency.Line, dependency.Column));
+            return null;
+        }
+
+        string candidate;
+        try
+        {
+            string relative = dependency.Path.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
+            candidate = Path.GetFullPath(Path.Combine(
+                sourceRoot,
+                Path.GetDirectoryName(referencingAsset.SourcePath.Replace('/', Path.DirectorySeparatorChar)) ?? string.Empty,
+                relative));
+        }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            diagnostics.Add(new CookDiagnostic(
+                referencingAsset.SourcePath, 1004,
+                $"Reference '{dependency.Path}' is not a valid asset path: {exception.Message}",
+                dependency.Line, dependency.Column));
+            return null;
+        }
+
+        string rootPrefix = Path.EndsInDirectorySeparator(sourceRoot) ? sourceRoot : sourceRoot + Path.DirectorySeparatorChar;
+        StringComparison comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (!candidate.StartsWith(rootPrefix, comparison))
+        {
+            diagnostics.Add(new CookDiagnostic(
+                referencingAsset.SourcePath, 1004,
+                $"Reference '{dependency.Path}' escapes the content source directory.",
+                dependency.Line, dependency.Column));
+            return null;
+        }
+
+        string candidateRelative = Path.GetRelativePath(sourceRoot, candidate).Replace('\\', '/');
+        var candidates = new List<string> { candidateRelative };
+        if (dependency.ExpectedAssetType == "prefab" &&
+            candidateRelative.EndsWith(PrefabCooker.CookedExtension, StringComparison.OrdinalIgnoreCase))
+        {
+            candidates.Add(candidateRelative + ".json");
+        }
+
+        string? wrongPath = null;
+        string? wrongKind = null;
+        string? noCookerPath = null;
+        foreach (string candidatePath in candidates.Distinct(PathComparer))
+        {
+            if (assets.TryGetValue(candidatePath, out SourceAsset? resolved))
+            {
+                if (string.Equals(resolved.Cooker.AssetType, dependency.ExpectedAssetType, StringComparison.Ordinal))
+                {
+                    return new ResolvedDependency(dependency.Path, resolved.SourcePath, resolved, dependency.Line, dependency.Column);
+                }
+
+                wrongPath ??= candidatePath;
+                wrongKind ??= resolved.Cooker.AssetType;
+                continue;
+            }
+
+            string fullCandidate = Path.Combine(sourceRoot, candidatePath.Replace('/', Path.DirectorySeparatorChar));
+            if (File.Exists(fullCandidate))
+            {
+                IAssetCooker? actual = pipeline.FindCooker(candidatePath);
+                if (actual is null)
+                {
+                    noCookerPath ??= candidatePath;
+                }
+                else if (string.Equals(actual.AssetType, dependency.ExpectedAssetType, StringComparison.Ordinal))
+                {
+                    noCookerPath ??= candidatePath;
+                }
+                else
+                {
+                    wrongPath ??= candidatePath;
+                    wrongKind ??= actual.AssetType;
+                }
+            }
+        }
+
+        int code;
+        string message;
+        if (wrongPath is not null)
+        {
+            code = 1002;
+            message = $"Reference '{dependency.Path}' expects {dependency.ExpectedAssetType}, but '{wrongPath}' is {wrongKind}.";
+        }
+        else if (noCookerPath is not null)
+        {
+            code = 1005;
+            message = $"No cooker is registered for referenced asset '{noCookerPath}'.";
+        }
+        else
+        {
+            code = 1001;
+            message = $"Missing {dependency.ExpectedAssetType} reference '{dependency.Path}'.";
+        }
+
+        diagnostics.Add(new CookDiagnostic(referencingAsset.SourcePath, code, message, dependency.Line, dependency.Column));
+        return null;
+    }
+
+    private static AssetCookDependency[] LocateDependencySources(
+        ReadOnlySpan<byte> source,
+        IReadOnlyList<AssetCookDependency> dependencies)
+    {
+        if (dependencies.Count == 0 || !LooksLikeJson(source))
+        {
+            return dependencies.ToArray();
+        }
+
+        var result = new List<AssetCookDependency>(dependencies.Count);
+        var wanted = dependencies
+            .Select(static dependency => (dependency.Path, dependency.ExpectedAssetType))
+            .ToHashSet();
+        var offsets = new Dictionary<(string Path, string AssetType), List<(int Line, int Column)>>();
+        var reader = new Utf8JsonReader(source);
+        string? propertyName = null;
+        int textureObjectDepth = -1;
+        while (reader.Read())
+        {
+            if (reader.TokenType == JsonTokenType.PropertyName)
+            {
+                propertyName = reader.GetString();
+                continue;
+            }
+
+            if (reader.TokenType == JsonTokenType.StartObject)
+            {
+                if (string.Equals(propertyName, "textures", StringComparison.OrdinalIgnoreCase))
+                {
+                    textureObjectDepth = reader.CurrentDepth;
+                }
+
+                propertyName = null;
+                continue;
+            }
+
+            if (reader.TokenType == JsonTokenType.EndObject)
+            {
+                if (reader.CurrentDepth == textureObjectDepth)
+                {
+                    textureObjectDepth = -1;
+                }
+
+                propertyName = null;
+                continue;
+            }
+
+            if (reader.TokenType != JsonTokenType.String)
+            {
+                propertyName = null;
+                continue;
+            }
+
+            string? value = reader.GetString();
+            string? expectedType =
+                textureObjectDepth >= 0 ? "texture" :
+                string.Equals(propertyName, "model", StringComparison.OrdinalIgnoreCase) ? "model" :
+                string.Equals(propertyName, "basePrefabUri", StringComparison.OrdinalIgnoreCase) ? "prefab" :
+                null;
+            propertyName = null;
+            if (value is null || expectedType is null || !wanted.Contains((value, expectedType)))
+            {
+                continue;
+            }
+
+            (int line, int column) = GetLineAndColumn(source, reader.TokenStartIndex);
+            var key = (value, expectedType);
+            if (!offsets.TryGetValue(key, out List<(int Line, int Column)>? locations))
+            {
+                locations = [];
+                offsets.Add(key, locations);
+            }
+
+            locations.Add((line, column));
+        }
+
+        var used = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (AssetCookDependency dependency in dependencies)
+        {
+            var key = (dependency.Path, dependency.ExpectedAssetType);
+            if (dependency.Line > 0 ||
+                !offsets.TryGetValue(key, out List<(int Line, int Column)>? locations))
+            {
+                result.Add(dependency);
+                continue;
+            }
+
+            string useKey = dependency.ExpectedAssetType + "\0" + dependency.Path;
+            used.TryGetValue(useKey, out int index);
+            if (index >= locations.Count)
+            {
+                result.Add(dependency);
+                continue;
+            }
+
+            used[useKey] = index + 1;
+            (int line, int column) = locations[index];
+            result.Add(dependency with { Line = line, Column = column });
+        }
+
+        return [.. result];
+    }
+
+    private static bool LooksLikeJson(ReadOnlySpan<byte> source)
+    {
+        foreach (byte value in source)
+        {
+            if (value is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n')
+            {
+                continue;
+            }
+
+            return value is (byte)'{' or (byte)'[';
+        }
+
+        return false;
+    }
+
+    private static (int Line, int Column) GetLineAndColumn(ReadOnlySpan<byte> source, long offset)
+    {
+        int line = 1;
+        int column = 1;
+        foreach (byte value in source[..(int)offset])
+        {
+            if (value == (byte)'\n')
+            {
+                line++;
+                column = 1;
+            }
+            else
+            {
+                column++;
+            }
+        }
+
+        return (line, column);
+    }
+
+    private static CookDiagnostic CreateSourceDiagnostic(string sourcePath, Exception exception)
+    {
+        Exception? current = exception;
+        while (current is not null)
+        {
+            if (current is JsonException jsonException)
+            {
+                return new CookDiagnostic(
+                    sourcePath,
+                    1004,
+                    jsonException.Message,
+                    (int)(jsonException.LineNumber.GetValueOrDefault(-1) + 1),
+                    (int)(jsonException.BytePositionInLine.GetValueOrDefault(-1) + 1));
+            }
+
+            current = current.InnerException;
+        }
+
+        return new CookDiagnostic(sourcePath, 1004, exception.Message);
+    }
+
+    private static CookDiagnostic[] FindCycles(SourceAsset[] assets)
+    {
+        var diagnostics = new List<CookDiagnostic>();
+        var states = new Dictionary<string, byte>(PathComparer);
+        var stack = new List<SourceAsset>();
+        var reported = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (SourceAsset asset in assets)
+        {
+            Visit(asset);
+        }
+
+        return [.. diagnostics];
+
+        void Visit(SourceAsset asset)
+        {
+            if (states.TryGetValue(asset.SourcePath, out byte state))
+            {
+                if (state != 0)
+                {
+                    return;
+                }
+            }
+
+            states[asset.SourcePath] = 1;
+            stack.Add(asset);
+            foreach (ResolvedDependency dependency in asset.Dependencies.OrderBy(static item => item.ResolvedPath, StringComparer.Ordinal))
+            {
+                if (!states.TryGetValue(dependency.Asset.SourcePath, out byte dependencyState))
+                {
+                    Visit(dependency.Asset);
+                }
+                else if (dependencyState == 1)
+                {
+                    int start = stack.FindIndex(item => PathComparer.Equals(item.SourcePath, dependency.Asset.SourcePath));
+                    string[] cycle = stack.Skip(start).Select(static item => item.SourcePath).Append(dependency.Asset.SourcePath).ToArray();
+                    string key = string.Join("\0", cycle);
+                    if (reported.Add(key))
+                    {
+                        diagnostics.Add(new CookDiagnostic(
+                            asset.SourcePath,
+                            1003,
+                            $"Asset dependency cycle detected: {string.Join(" -> ", cycle)}.",
+                            dependency.Line,
+                            dependency.Column));
+                    }
+                }
+            }
+
+            stack.RemoveAt(stack.Count - 1);
+            states[asset.SourcePath] = 2;
+        }
+    }
+
+    private static async Task CookAssetAsync(
+        SourceAsset asset,
+        string sourceRoot,
+        string output,
+        string target,
+        string configuration,
+        AssetCookingPipeline pipeline,
+        IReadOnlyDictionary<string, CookAsset> oldAssets,
+        Dictionary<string, byte> states,
+        string stagingDirectory,
+        CancellationToken cancellationToken)
+    {
+        if (states.TryGetValue(asset.SourcePath, out byte state))
+        {
+            if (state == 2)
+            {
+                return;
+            }
+
+            if (state == 1)
+            {
+                throw new AssetCookException(asset.SourcePath, "Asset dependency cycle detected.");
+            }
+        }
+
+        states[asset.SourcePath] = 1;
+        using Activity? activity = EngineDiagnostics.ActivitySource.HasListeners()
+            ? EngineDiagnostics.ActivitySource.StartActivity("Aibou.ContentCook.Asset")
+            : null;
+        activity?.SetTag("aibou.cooker.source", asset.SourcePath);
+        activity?.SetTag("aibou.cooker.output", asset.CookedPath);
+        activity?.SetTag("aibou.cooker.name", asset.Cooker.Name);
+        activity?.SetTag("aibou.cooker.source_bytes", asset.SourceBytes.LongLength);
+        foreach (ResolvedDependency dependency in asset.Dependencies.OrderBy(static item => item.ResolvedPath, StringComparer.Ordinal))
+        {
+            await CookAssetAsync(
+                dependency.Asset,
+                sourceRoot,
+                output,
+                target,
+                configuration,
+                pipeline,
+                oldAssets,
+                states,
+                stagingDirectory,
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+
+        asset.CacheKey = CreateCacheKey(asset, target, configuration);
+        if (oldAssets.TryGetValue(asset.SourcePath, out CookAsset? previous) &&
+            previous.CacheKey == asset.CacheKey &&
+            previous.Cooker == asset.Cooker.Name &&
+            previous.CookerVersion == asset.Cooker.Version &&
+            previous.Target == target &&
+            IsValidAlignment(previous.AlignmentBytes))
+        {
+            string cachedObjectPath = GetObjectPathFromHash(output, previous.ObjectSha256);
+            if (File.Exists(cachedObjectPath) && HashFile(cachedObjectPath) == previous.ObjectSha256)
+            {
+                asset.CookedBytes = await File.ReadAllBytesAsync(cachedObjectPath, cancellationToken).ConfigureAwait(false);
+                asset.ObjectSha256 = previous.ObjectSha256;
+                asset.AlignmentBytes = previous.AlignmentBytes;
+                asset.Reused = true;
+                activity?.SetTag("aibou.cooker.cache_hit", true);
+                activity?.SetTag("aibou.cooker.cooked_bytes", asset.CookedBytes.LongLength);
+                states[asset.SourcePath] = 2;
+                return;
+            }
+        }
+
+        try
+        {
+            string stageOutput = Path.Combine(stagingDirectory, asset.CookedPath.Replace('/', Path.DirectorySeparatorChar));
+            AssetCookResult result = await pipeline.CookFileAsync(
+                sourceRoot,
+                asset.FullPath,
+                stagingDirectory,
+                target,
+                forceRebuild: true,
+                properties: new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["configuration"] = configuration
+                },
+                cancellationToken).ConfigureAwait(false);
+            ValidateAlignment(asset.SourcePath, result.AlignmentBytes);
+            asset.AlignmentBytes = result.AlignmentBytes;
+            byte[] cookedBytes = await File.ReadAllBytesAsync(stageOutput, cancellationToken).ConfigureAwait(false);
+            asset.CookedBytes = cookedBytes;
+            asset.ObjectSha256 = HashBytes(cookedBytes);
+            activity?.SetTag("aibou.cooker.cache_hit", false);
+            activity?.SetTag("aibou.cooker.cooked_bytes", cookedBytes.LongLength);
+            string finalObjectPath = GetObjectPathFromHash(output, asset.ObjectSha256);
+            if (!File.Exists(finalObjectPath))
+            {
+                string tempObjectPath = finalObjectPath + "." + Path.GetRandomFileName();
+                try
+                {
+                    await File.WriteAllBytesAsync(tempObjectPath, cookedBytes, cancellationToken).ConfigureAwait(false);
+                    File.Move(tempObjectPath, finalObjectPath, overwrite: false);
+                }
+                catch (IOException) when (File.Exists(finalObjectPath))
+                {
+                    File.Delete(tempObjectPath);
+                }
+                finally
+                {
+                    if (File.Exists(tempObjectPath))
+                    {
+                        File.Delete(tempObjectPath);
+                    }
+                }
+            }
+
+            File.Delete(stageOutput);
+        }
+        catch (Exception exception) when (exception is not AssetCookException)
+        {
+            activity?.SetStatus(ActivityStatusCode.Error, exception.Message);
+            throw new AssetCookException(asset.SourcePath, exception.Message, exception);
+        }
+
+        states[asset.SourcePath] = 2;
+    }
+
+    private static string CreateCacheKey(SourceAsset asset, string target, string configuration)
+    {
+        using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        Append(hash, asset.SourceSha256);
+        Append(hash, asset.Cooker.Name);
+        Append(hash, asset.Cooker.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Append(hash, asset.CookedPath);
+        Append(hash, target);
+        Append(hash, configuration);
+        foreach (ResolvedDependency dependency in asset.Dependencies.OrderBy(static item => item.ResolvedPath, StringComparer.Ordinal))
+        {
+            Append(hash, dependency.ResolvedPath);
+            Append(hash, dependency.Asset.ObjectSha256);
+        }
+
+        return Convert.ToHexString(hash.GetHashAndReset());
+    }
+
+    private static void Append(IncrementalHash hash, string value)
+    {
+        byte[] bytes = Encoding.UTF8.GetBytes(value);
+        Span<byte> length = stackalloc byte[sizeof(int)];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(length, bytes.Length);
+        hash.AppendData(length);
+        hash.AppendData(bytes);
+    }
+
+    private static async Task WritePackageAsync(string output, string target, SourceAsset[] assets, CancellationToken cancellationToken)
+    {
+        string packageDirectory = Path.Combine(output, "package");
+        string pakPath = Path.Combine(packageDirectory, "content.pak");
+        string manifestPath = Path.Combine(packageDirectory, "manifest.json");
+        if (File.Exists(pakPath) && !File.Exists(manifestPath))
+        {
+            throw new IOException($"Refusing to overwrite '{pakPath}' without its package manifest.");
+        }
+
+        string stagedPak = Path.Combine(output, ".content.pak.staged");
+        string stagedManifest = Path.Combine(output, ".package-manifest.json.staged");
+        try
+        {
+            var entries = assets
+                .OrderBy(static asset => asset.CookedPath, StringComparer.Ordinal)
+                .Select(static asset => new PakArchivePayload(asset.CookedPath, asset.CookedBytes, asset.AlignmentBytes));
+            await using (var stream = new FileStream(stagedPak, FileMode.Create, FileAccess.Write, FileShare.None, 64 * 1024, useAsync: true))
+            {
+                PakCodecRegistry codecs = target == "web"
+                    ? new PakCodecRegistry()
+                    : PakCompressionCodecs.CreateRegistry();
+                AibouPakArchive.Create(
+                    stream,
+                    entries,
+                    target == "web" ? PakCodec.None : PakCodec.Zstandard,
+                    onlyWhenSmaller: true,
+                    codecs: codecs);
+                await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            string pakHash = HashFile(stagedPak);
+            PackageAsset[] packageAssets = assets
+                .OrderBy(static asset => asset.CookedPath, StringComparer.Ordinal)
+                .Select(asset => new PackageAsset(
+                    asset.CookedPath,
+                    asset.ObjectSha256,
+                    asset.Cooker.Name,
+                    asset.Dependencies.Select(dependency =>
+                            new CookDependency(dependency.Path, dependency.ResolvedPath, dependency.Asset.ObjectSha256))
+                        .OrderBy(static dependency => dependency.ResolvedPath, StringComparer.Ordinal)
+                        .ToArray(),
+                    target,
+                    asset.AlignmentBytes))
+                .ToArray();
+            var packageManifest = new PackageManifest(Version, target, pakHash, packageAssets);
+            await using (var stream = new FileStream(stagedManifest, FileMode.Create, FileAccess.Write, FileShare.None, 16 * 1024, useAsync: true))
+            {
+                await JsonSerializer.SerializeAsync(stream, packageManifest, CookJson.Default.PackageManifest, cancellationToken).ConfigureAwait(false);
+            }
+
+            byte[] stagedManifestBytes = await File.ReadAllBytesAsync(stagedManifest, cancellationToken).ConfigureAwait(false);
+            if (File.Exists(pakPath) && File.Exists(manifestPath) &&
+                HashFile(pakPath) == pakHash &&
+                File.ReadAllBytes(manifestPath).SequenceEqual(stagedManifestBytes))
+            {
+                CleanPackageDirectory(packageDirectory);
+                return;
+            }
+
+            Directory.CreateDirectory(packageDirectory);
+            File.Move(stagedPak, pakPath, overwrite: true);
+            File.Move(stagedManifest, manifestPath, overwrite: true);
+            CleanPackageDirectory(packageDirectory);
+        }
+        finally
+        {
+            if (File.Exists(stagedPak))
+            {
+                File.Delete(stagedPak);
+            }
+
+            if (File.Exists(stagedManifest))
+            {
+                File.Delete(stagedManifest);
+            }
+        }
+    }
+
+    private static CookManifest? ReadCookManifest(string path)
+    {
+        if (!File.Exists(path))
         {
             return null;
         }
 
-        if (!File.Exists(manifest))
+        using FileStream stream = File.OpenRead(path);
+        CookManifest? manifest = JsonSerializer.Deserialize(stream, CookJson.Default.CookManifest);
+        if (manifest is not { AibouCookVersion: 1, Assets: not null })
         {
-            throw new IOException($"Refusing to overwrite '{pak}' without its Aibou manifest.");
+            throw new InvalidDataException($"'{path}' is not an Aibou v1 cook manifest.");
         }
 
-        using var stream = File.OpenRead(manifest);
-        Manifest? previous = JsonSerializer.Deserialize(stream, CookJson.Default.Manifest);
-        if (previous is not { AibouCookVersion: > 0, Assets: not null, PakSha256: not null })
+        return manifest;
+    }
+
+    private static async Task WriteJsonAtomicallyAsync<T>(string path, T value, JsonTypeInfo<T> typeInfo, CancellationToken cancellationToken)
+    {
+        string tempPath = path + "." + Path.GetRandomFileName();
+        try
         {
-            throw new InvalidDataException($"'{manifest}' is not an Aibou cook manifest. Choose another output directory.");
+            await using (var stream = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 16 * 1024, useAsync: true))
+            {
+                await JsonSerializer.SerializeAsync(stream, value, typeInfo, cancellationToken).ConfigureAwait(false);
+            }
+
+            File.Move(tempPath, path, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(tempPath))
+            {
+                File.Delete(tempPath);
+            }
+        }
+    }
+
+    private static string GetObjectPathFromHash(string output, string hash) =>
+        Path.Combine(output, "objects", hash + ".object");
+
+    private static void CleanPackageDirectory(string packageDirectory)
+    {
+        foreach (string file in Directory.EnumerateFiles(packageDirectory))
+        {
+            string name = Path.GetFileName(file);
+            if (name is not ("content.pak" or "manifest.json"))
+            {
+                File.Delete(file);
+            }
         }
 
-        return previous.AibouCookVersion == Version && File.Exists(pak) && HashFile(pak) == previous.PakSha256
-            ? previous : null;
+        foreach (string directory in Directory.EnumerateDirectories(packageDirectory))
+        {
+            FileAttributes attributes = File.GetAttributes(directory);
+            Directory.Delete(directory, recursive: (attributes & FileAttributes.ReparsePoint) == 0);
+        }
+    }
+
+    private static void PruneObjects(string objectDirectory, IReadOnlyCollection<CookAsset> assets)
+    {
+        var referenced = assets.Select(static asset => asset.ObjectSha256 + ".object")
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (string objectPath in Directory.EnumerateFiles(objectDirectory, "*.object", SearchOption.TopDirectoryOnly))
+        {
+            if (!referenced.Contains(Path.GetFileName(objectPath)))
+            {
+                File.Delete(objectPath);
+            }
+        }
+    }
+
+    private static string HashBytes(ReadOnlySpan<byte> bytes) => Convert.ToHexString(SHA256.HashData(bytes));
+
+    private static bool IsValidAlignment(int alignment) =>
+        alignment > 0 && alignment <= (1 << 30) && (alignment & (alignment - 1)) == 0;
+
+    private static void ValidateAlignment(string sourcePath, int alignment)
+    {
+        if (!IsValidAlignment(alignment))
+        {
+            throw new AssetCookException(
+                sourcePath,
+                $"Cooker returned invalid pak alignment {alignment}; use a power of two between 1 and 2^30 bytes.");
+        }
     }
 
     private static string HashFile(string path)
     {
-        using var stream = File.OpenRead(path);
+        using FileStream stream = File.OpenRead(path);
         return Convert.ToHexString(SHA256.HashData(stream));
     }
 
-    private static string[] GetDependencies(IAssetCooker? cooker, byte[] sourceBytes)
-    {
-        var dependencies = new HashSet<string>(StringComparer.Ordinal);
-        if (cooker is LevelCooker)
-        {
-            LevelDocument document = LevelLoader.DeserializeJson(sourceBytes);
-            foreach (var entity in document.Entities)
-            {
-                if (!string.IsNullOrWhiteSpace(entity.Model))
-                {
-                    dependencies.Add(entity.Model);
-                }
-            }
-        }
-        else if (cooker is PrefabCooker)
-        {
-            PrefabDocument document = PrefabSerializer.DeserializeJson(sourceBytes);
-            if (!string.IsNullOrWhiteSpace(document.BasePrefabUri))
-            {
-                dependencies.Add(document.BasePrefabUri);
-            }
-
-            foreach (var entity in document.Entities)
-            {
-                if (!string.IsNullOrWhiteSpace(entity.Model))
-                {
-                    dependencies.Add(entity.Model);
-                }
-            }
-            if (document.Overrides is not null)
-            {
-                foreach (var propertyOverride in document.Overrides)
-                {
-                    if (!string.IsNullOrWhiteSpace(propertyOverride.Model))
-                    {
-                        dependencies.Add(propertyOverride.Model);
-                    }
-                }
-            }
-        }
-
-        return dependencies.Order(StringComparer.Ordinal).ToArray();
-    }
+    private static StringComparer PathComparer => StringComparer.OrdinalIgnoreCase;
 }
