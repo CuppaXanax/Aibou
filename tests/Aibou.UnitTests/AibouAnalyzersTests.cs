@@ -90,8 +90,10 @@ public sealed class AibouAnalyzersTests
     [InlineData("Aibou.Rhi.Vulkan")]
     [InlineData("Aibou.Rhi.WebGpu")]
     [InlineData("Aibou.Platform.Windows")]
+    [InlineData("Aibou.Platform.Linux")]
     [InlineData("Aibou.Platform.Web")]
     [InlineData("Aibou.Audio.Windows")]
+    [InlineData("Aibou.Audio.Linux")]
     [InlineData("Aibou.Audio.Web")]
     [InlineData("Aibou.Plugin.Jolt")]
     public async Task VendorLeakAnalyzer_DoesNotFireInExemptAssemblies(string assemblyName)

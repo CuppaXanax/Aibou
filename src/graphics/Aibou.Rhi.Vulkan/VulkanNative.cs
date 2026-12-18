@@ -24,8 +24,10 @@ internal sealed unsafe class VulkanNative : IDisposable
     internal const uint StructureFenceCreateInfo = 8;
     internal const uint StructureBufferCreateInfo = 12;
     internal const uint StructureMemoryAllocateInfo = 5;
+    internal const uint StructureMappedMemoryRange = 6;
     internal const uint StructureImageCreateInfo = 14;
     internal const uint StructureImageViewCreateInfo = 15;
+    internal const uint StructureBufferMemoryBarrier2 = 1000314001;
     internal const uint StructureImageMemoryBarrier2 = 1000314002;
     internal const uint StructureMemoryBarrier2 = 1000314000;
     internal const uint StructureDependencyInfo = 1000314003;
@@ -41,6 +43,7 @@ internal sealed unsafe class VulkanNative : IDisposable
     internal const uint StructurePipelineColorBlendStateCreateInfo = 26;
     internal const uint StructurePipelineDynamicStateCreateInfo = 27;
     internal const uint StructureGraphicsPipelineCreateInfo = 28;
+    internal const uint StructureComputePipelineCreateInfo = 29;
     internal const uint StructurePipelineLayoutCreateInfo = 30;
     internal const uint StructureDescriptorSetLayoutCreateInfo = 32;
     internal const uint StructureDescriptorSetLayoutBindingFlagsCreateInfo = 1000161000;
@@ -48,6 +51,8 @@ internal sealed unsafe class VulkanNative : IDisposable
     internal const uint StructureDescriptorSetAllocateInfo = 34;
     internal const uint StructureWriteDescriptorSet = 35;
     internal const uint StructurePipelineDepthStencilStateCreateInfo = 25;
+    internal const uint StructureSamplerCreateInfo = 31;
+    internal const uint StructureQueryPoolCreateInfo = 11;
 
     internal const int Success = 0;
     internal const uint QueueGraphics = 1;
@@ -71,18 +76,41 @@ internal sealed unsafe class VulkanNative : IDisposable
     internal const uint ImageDepthStencilAttachment = 32;
     internal const uint ImageAspectColor = 1;
     internal const uint ImageAspectDepth = 2;
+    internal const uint ImageAspectStencil = 4;
     internal const uint ImageLayoutUndefined = 0;
-    internal const uint ImageLayoutColorAttachment = 2;
-    internal const uint ImageLayoutTransferSrc = 6;
     internal const uint ImageLayoutGeneral = 1;
+    internal const uint ImageLayoutColorAttachment = 2;
+    internal const uint ImageLayoutDepthStencilAttachment = 3;
+    internal const uint ImageLayoutDepthStencilReadOnly = 4;
+    internal const uint ImageLayoutShaderReadOnly = 5;
+    internal const uint ImageLayoutTransferSrc = 6;
+    internal const uint ImageLayoutTransferDst = 7;
     internal const uint PipelineStageColorOutput = 0x00000400;
     internal const uint PipelineStageTransfer = 0x00001000;
     internal const ulong PipelineStage2ColorOutput = 0x0000000000000400;
     internal const ulong PipelineStage2Transfer = 0x0000000000001000;
     internal const ulong PipelineStage2AllCommands = 0x0000000000010000;
+    internal const ulong PipelineStage2DrawIndirect = 0x0000000000000002;
+    internal const ulong PipelineStage2VertexInput = 0x0000000000000004;
+    internal const ulong PipelineStage2VertexShader = 0x0000000000000008;
+    internal const ulong PipelineStage2FragmentShader = 0x0000000000000080;
+    internal const ulong PipelineStage2EarlyFragmentTests = 0x0000000000000100;
+    internal const ulong PipelineStage2LateFragmentTests = 0x0000000000000200;
+    internal const ulong PipelineStage2ComputeShader = 0x0000000000000800;
     internal const ulong Access2ColorAttachmentWrite = 0x0000000000000100;
+    internal const ulong Access2ColorAttachmentRead = 0x0000000000000080;
+    internal const ulong Access2DepthStencilAttachmentRead = 0x0000000000000200;
+    internal const ulong Access2DepthStencilAttachmentWrite = 0x0000000000000400;
+    internal const ulong Access2ShaderRead = 0x0000000000000020;
+    internal const ulong Access2ShaderWrite = 0x0000000000000040;
+    internal const ulong Access2IndirectCommandRead = 0x0000000000000001;
+    internal const ulong Access2IndexRead = 0x0000000000000002;
+    internal const ulong Access2VertexAttributeRead = 0x0000000000000004;
+    internal const ulong Access2UniformRead = 0x0000000000000008;
     internal const ulong Access2TransferRead = 0x0000000000000800;
+    internal const ulong Access2TransferWrite = 0x0000000000001000;
     internal const ulong Access2MemoryRead = 0x0000000000008000;
+    internal const ulong Access2MemoryWrite = 0x0000000000010000;
     internal const uint CommandPoolResetCommandBuffer = 2;
     internal const uint CommandBufferOneTimeSubmit = 1;
     internal const uint CommandBufferLevelPrimary = 0;
@@ -106,16 +134,32 @@ internal sealed unsafe class VulkanNative : IDisposable
     internal const uint DescriptorBindingUpdateAfterBind = 1;
     internal const uint DescriptorBindingPartiallyBound = 4;
     internal const ulong PipelineStage2Host = 0x0000000000004000;
-    internal const ulong Access2TransferWrite = 0x0000000000001000;
     internal const ulong Access2HostRead = 0x0000000000002000;
-    internal const ulong Access2ColorAttachmentRead = 0x0000000000000080;
     internal const uint PipelineBindPointGraphics = 0;
+    internal const uint PipelineBindPointCompute = 1;
     internal const uint PrimitiveTopologyTriangleList = 3;
     internal const uint PolygonModeFill = 0;
     internal const uint FrontFaceCounterClockwise = 0;
     internal const uint DynamicViewport = 0;
     internal const uint DynamicScissor = 1;
+    internal const uint DynamicStencilReference = 8;
+    internal const uint DynamicBlendConstants = 4;
     internal const uint ColorComponentAll = 15;
+    internal const uint ImageCreateCubeCompatible = 0x10;
+    internal const uint ImageViewType2DArray = 5;
+    internal const uint ImageViewTypeCube = 3;
+    internal const uint ImageViewTypeCubeArray = 6;
+    internal const uint FilterNearest = 0;
+    internal const uint FilterLinear = 1;
+    internal const uint SamplerMipmapModeNearest = 0;
+    internal const uint SamplerMipmapModeLinear = 1;
+    internal const uint SamplerAddressModeRepeat = 0;
+    internal const uint SamplerAddressModeMirroredRepeat = 1;
+    internal const uint SamplerAddressModeClampToEdge = 2;
+    internal const uint CompareOpNever = 0;
+    internal const uint QueryTypeTimestamp = 2;
+    internal const uint QueryResult64 = 1;
+    internal const uint QueryResultWait = 2;
 
     private readonly nint _library;
     private readonly delegate* unmanaged<nint, byte*, nint> _getInstanceProcAddr;
@@ -159,6 +203,8 @@ internal sealed unsafe class VulkanNative : IDisposable
     internal delegate* unmanaged<nint, VkMemoryAllocateInfo*, void*, ulong*, int> AllocateMemory;
     internal delegate* unmanaged<nint, ulong, ulong, ulong, int> BindBufferMemory;
     internal delegate* unmanaged<nint, ulong, ulong, ulong, uint, void**, int> MapMemory;
+    internal delegate* unmanaged<nint, uint, VkMappedMemoryRange*, int> FlushMappedMemoryRanges;
+    internal delegate* unmanaged<nint, uint, VkMappedMemoryRange*, int> InvalidateMappedMemoryRanges;
     internal delegate* unmanaged<nint, ulong, void> UnmapMemory;
     internal delegate* unmanaged<nint, ulong, void*, void> FreeMemory;
     internal delegate* unmanaged<nint, ulong, void*, void> DestroyBuffer;
@@ -176,15 +222,26 @@ internal sealed unsafe class VulkanNative : IDisposable
     internal delegate* unmanaged<nint, ulong, void*, void> DestroyPipelineLayout;
     internal delegate* unmanaged<nint, VkDescriptorPoolCreateInfo*, void*, ulong*, int> CreateDescriptorPool;
     internal delegate* unmanaged<nint, ulong, void*, void> DestroyDescriptorPool;
+    internal delegate* unmanaged<nint, ulong, uint, int> ResetDescriptorPool;
     internal delegate* unmanaged<nint, VkDescriptorSetAllocateInfo*, ulong*, int> AllocateDescriptorSets;
     internal delegate* unmanaged<nint, uint, VkWriteDescriptorSet*, uint, void*, void> UpdateDescriptorSets;
     internal delegate* unmanaged<nint, ulong, uint, VkGraphicsPipelineCreateInfo*, void*, ulong*, int> CreateGraphicsPipelines;
     internal delegate* unmanaged<nint, ulong, void*, void> DestroyPipeline;
+    internal delegate* unmanaged<nint, ulong, uint, VkComputePipelineCreateInfo*, void*, ulong*, int> CreateComputePipelines;
+    internal delegate* unmanaged<nint, VkSamplerCreateInfo*, void*, ulong*, int> CreateSampler;
+    internal delegate* unmanaged<nint, ulong, void*, void> DestroySampler;
+    internal delegate* unmanaged<nint, VkQueryPoolCreateInfo*, void*, ulong*, int> CreateQueryPool;
+    internal delegate* unmanaged<nint, ulong, void*, void> DestroyQueryPool;
+    internal delegate* unmanaged<nint, ulong, uint, uint, void> CmdResetQueryPool;
+    internal delegate* unmanaged<nint, ulong, ulong, uint, void> CmdWriteTimestamp2;
+    internal delegate* unmanaged<nint, ulong, uint, uint, ulong, void*, ulong, uint, int> GetQueryPoolResults;
     internal delegate* unmanaged<nint, VkDependencyInfo*, void> CmdPipelineBarrier2;
     internal delegate* unmanaged<nint, VkRenderingInfo*, void> CmdBeginRendering;
     internal delegate* unmanaged<nint, void> CmdEndRendering;
     internal delegate* unmanaged<nint, uint, ulong, uint, uint, ulong*, uint, uint*, void> CmdBindDescriptorSets;
     internal delegate* unmanaged<nint, uint, ulong, void> CmdBindPipeline;
+    internal delegate* unmanaged<nint, uint, uint, void> CmdSetStencilReference;
+    internal delegate* unmanaged<nint, float*, void> CmdSetBlendConstants;
     internal delegate* unmanaged<nint, uint, uint, VkViewport*, void> CmdSetViewport;
     internal delegate* unmanaged<nint, uint, uint, VkRect2D*, void> CmdSetScissor;
     internal delegate* unmanaged<nint, uint, uint, ulong*, ulong*, void> CmdBindVertexBuffers;
@@ -194,6 +251,13 @@ internal sealed unsafe class VulkanNative : IDisposable
     internal delegate* unmanaged<nint, uint, VkClearAttachment*, uint, VkClearRect*, void> CmdClearAttachments;
     internal delegate* unmanaged<nint, ulong, uint, ulong, uint, VkBufferImageCopy*, void> CmdCopyImageToBuffer;
     internal delegate* unmanaged<nint, ulong, ulong, uint, VkBufferCopy*, void> CmdCopyBuffer;
+    internal delegate* unmanaged<nint, ulong, ulong, uint, uint, VkBufferImageCopy*, void> CmdCopyBufferToImage;
+    internal delegate* unmanaged<nint, ulong, uint, ulong, uint, uint, VkImageCopy*, void> CmdCopyImage;
+    internal delegate* unmanaged<nint, ulong, uint, ulong, uint, uint, VkImageBlit*, uint, void> CmdBlitImage;
+    internal delegate* unmanaged<nint, ulong, ulong, uint, uint, void> CmdDrawIndirect;
+    internal delegate* unmanaged<nint, ulong, ulong, uint, uint, void> CmdDrawIndexedIndirect;
+    internal delegate* unmanaged<nint, uint, uint, uint, void> CmdDispatch;
+    internal delegate* unmanaged<nint, ulong, ulong, void> CmdDispatchIndirect;
 
     internal VulkanNative()
     {
@@ -283,6 +347,8 @@ internal sealed unsafe class VulkanNative : IDisposable
         AllocateMemory = (delegate* unmanaged<nint, VkMemoryAllocateInfo*, void*, ulong*, int>)GetDevice("vkAllocateMemory");
         BindBufferMemory = (delegate* unmanaged<nint, ulong, ulong, ulong, int>)GetDevice("vkBindBufferMemory");
         MapMemory = (delegate* unmanaged<nint, ulong, ulong, ulong, uint, void**, int>)GetDevice("vkMapMemory");
+        FlushMappedMemoryRanges = (delegate* unmanaged<nint, uint, VkMappedMemoryRange*, int>)GetDevice("vkFlushMappedMemoryRanges");
+        InvalidateMappedMemoryRanges = (delegate* unmanaged<nint, uint, VkMappedMemoryRange*, int>)GetDevice("vkInvalidateMappedMemoryRanges");
         UnmapMemory = (delegate* unmanaged<nint, ulong, void>)GetDevice("vkUnmapMemory");
         FreeMemory = (delegate* unmanaged<nint, ulong, void*, void>)GetDevice("vkFreeMemory");
         DestroyBuffer = (delegate* unmanaged<nint, ulong, void*, void>)GetDevice("vkDestroyBuffer");
@@ -300,15 +366,26 @@ internal sealed unsafe class VulkanNative : IDisposable
         DestroyPipelineLayout = (delegate* unmanaged<nint, ulong, void*, void>)GetDevice("vkDestroyPipelineLayout");
         CreateDescriptorPool = (delegate* unmanaged<nint, VkDescriptorPoolCreateInfo*, void*, ulong*, int>)GetDevice("vkCreateDescriptorPool");
         DestroyDescriptorPool = (delegate* unmanaged<nint, ulong, void*, void>)GetDevice("vkDestroyDescriptorPool");
+        ResetDescriptorPool = (delegate* unmanaged<nint, ulong, uint, int>)GetDevice("vkResetDescriptorPool");
         AllocateDescriptorSets = (delegate* unmanaged<nint, VkDescriptorSetAllocateInfo*, ulong*, int>)GetDevice("vkAllocateDescriptorSets");
         UpdateDescriptorSets = (delegate* unmanaged<nint, uint, VkWriteDescriptorSet*, uint, void*, void>)GetDevice("vkUpdateDescriptorSets");
         CreateGraphicsPipelines = (delegate* unmanaged<nint, ulong, uint, VkGraphicsPipelineCreateInfo*, void*, ulong*, int>)GetDevice("vkCreateGraphicsPipelines");
         DestroyPipeline = (delegate* unmanaged<nint, ulong, void*, void>)GetDevice("vkDestroyPipeline");
+        CreateComputePipelines = (delegate* unmanaged<nint, ulong, uint, VkComputePipelineCreateInfo*, void*, ulong*, int>)GetDevice("vkCreateComputePipelines");
+        CreateSampler = (delegate* unmanaged<nint, VkSamplerCreateInfo*, void*, ulong*, int>)GetDevice("vkCreateSampler");
+        DestroySampler = (delegate* unmanaged<nint, ulong, void*, void>)GetDevice("vkDestroySampler");
+        CreateQueryPool = (delegate* unmanaged<nint, VkQueryPoolCreateInfo*, void*, ulong*, int>)GetDevice("vkCreateQueryPool");
+        DestroyQueryPool = (delegate* unmanaged<nint, ulong, void*, void>)GetDevice("vkDestroyQueryPool");
+        CmdResetQueryPool = (delegate* unmanaged<nint, ulong, uint, uint, void>)GetDevice("vkCmdResetQueryPool");
+        CmdWriteTimestamp2 = (delegate* unmanaged<nint, ulong, ulong, uint, void>)GetDevice("vkCmdWriteTimestamp2");
+        GetQueryPoolResults = (delegate* unmanaged<nint, ulong, uint, uint, ulong, void*, ulong, uint, int>)GetDevice("vkGetQueryPoolResults");
         CmdPipelineBarrier2 = (delegate* unmanaged<nint, VkDependencyInfo*, void>)GetDevice("vkCmdPipelineBarrier2");
         CmdBeginRendering = (delegate* unmanaged<nint, VkRenderingInfo*, void>)GetDevice("vkCmdBeginRendering");
         CmdEndRendering = (delegate* unmanaged<nint, void>)GetDevice("vkCmdEndRendering");
         CmdBindDescriptorSets = (delegate* unmanaged<nint, uint, ulong, uint, uint, ulong*, uint, uint*, void>)GetDevice("vkCmdBindDescriptorSets");
         CmdBindPipeline = (delegate* unmanaged<nint, uint, ulong, void>)GetDevice("vkCmdBindPipeline");
+        CmdSetStencilReference = (delegate* unmanaged<nint, uint, uint, void>)GetDevice("vkCmdSetStencilReference");
+        CmdSetBlendConstants = (delegate* unmanaged<nint, float*, void>)GetDevice("vkCmdSetBlendConstants");
         CmdSetViewport = (delegate* unmanaged<nint, uint, uint, VkViewport*, void>)GetDevice("vkCmdSetViewport");
         CmdSetScissor = (delegate* unmanaged<nint, uint, uint, VkRect2D*, void>)GetDevice("vkCmdSetScissor");
         CmdBindVertexBuffers = (delegate* unmanaged<nint, uint, uint, ulong*, ulong*, void>)GetDevice("vkCmdBindVertexBuffers");
@@ -318,6 +395,13 @@ internal sealed unsafe class VulkanNative : IDisposable
         CmdClearAttachments = (delegate* unmanaged<nint, uint, VkClearAttachment*, uint, VkClearRect*, void>)GetDevice("vkCmdClearAttachments");
         CmdCopyImageToBuffer = (delegate* unmanaged<nint, ulong, uint, ulong, uint, VkBufferImageCopy*, void>)GetDevice("vkCmdCopyImageToBuffer");
         CmdCopyBuffer = (delegate* unmanaged<nint, ulong, ulong, uint, VkBufferCopy*, void>)GetDevice("vkCmdCopyBuffer");
+        CmdCopyBufferToImage = (delegate* unmanaged<nint, ulong, ulong, uint, uint, VkBufferImageCopy*, void>)GetDevice("vkCmdCopyBufferToImage");
+        CmdCopyImage = (delegate* unmanaged<nint, ulong, uint, ulong, uint, uint, VkImageCopy*, void>)GetDevice("vkCmdCopyImage");
+        CmdBlitImage = (delegate* unmanaged<nint, ulong, uint, ulong, uint, uint, VkImageBlit*, uint, void>)GetDevice("vkCmdBlitImage");
+        CmdDrawIndirect = (delegate* unmanaged<nint, ulong, ulong, uint, uint, void>)GetDevice("vkCmdDrawIndirect");
+        CmdDrawIndexedIndirect = (delegate* unmanaged<nint, ulong, ulong, uint, uint, void>)GetDevice("vkCmdDrawIndexedIndirect");
+        CmdDispatch = (delegate* unmanaged<nint, uint, uint, uint, void>)GetDevice("vkCmdDispatch");
+        CmdDispatchIndirect = (delegate* unmanaged<nint, ulong, ulong, void>)GetDevice("vkCmdDispatchIndirect");
     }
 
     internal static int FindMemoryType(uint typeBits, uint required, uint preferred, VkPhysicalDeviceMemoryProperties properties)
@@ -779,6 +863,16 @@ internal sealed unsafe class VulkanNative : IDisposable
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    internal struct VkMappedMemoryRange
+    {
+        internal uint sType;
+        internal void* pNext;
+        internal ulong memory;
+        internal ulong offset;
+        internal ulong size;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     internal struct VkImageCreateInfo
     {
         internal uint sType;
@@ -841,6 +935,22 @@ internal sealed unsafe class VulkanNative : IDisposable
         internal uint dstQueueFamilyIndex;
         internal ulong image;
         internal VkImageSubresourceRange subresourceRange;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct VkBufferMemoryBarrier2
+    {
+        internal uint sType;
+        internal void* pNext;
+        internal ulong srcStageMask;
+        internal ulong srcAccessMask;
+        internal ulong dstStageMask;
+        internal ulong dstAccessMask;
+        internal uint srcQueueFamilyIndex;
+        internal uint dstQueueFamilyIndex;
+        internal ulong buffer;
+        internal ulong offset;
+        internal ulong size;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -983,6 +1093,14 @@ internal sealed unsafe class VulkanNative : IDisposable
         internal ulong buffer;
         internal ulong offset;
         internal ulong range;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct VkDescriptorImageInfo
+    {
+        internal ulong sampler;
+        internal ulong imageView;
+        internal uint imageLayout;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -1174,9 +1292,22 @@ internal sealed unsafe class VulkanNative : IDisposable
         internal uint depthCompareOp;
         internal uint depthBoundsTestEnable;
         internal uint stencilTestEnable;
-        internal fixed byte stencilData[56];
+        internal VkStencilOpState front;
+        internal VkStencilOpState back;
         internal float minDepthBounds;
         internal float maxDepthBounds;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct VkStencilOpState
+    {
+        internal uint failOp;
+        internal uint passOp;
+        internal uint depthFailOp;
+        internal uint compareOp;
+        internal uint compareMask;
+        internal uint writeMask;
+        internal uint reference;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -1216,9 +1347,58 @@ internal sealed unsafe class VulkanNative : IDisposable
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    internal struct VkComputePipelineCreateInfo
+    {
+        internal uint sType;
+        internal void* pNext;
+        internal uint flags;
+        internal VkPipelineShaderStageCreateInfo stage;
+        internal ulong layout;
+        internal ulong basePipelineHandle;
+        internal int basePipelineIndex;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct VkSamplerCreateInfo
+    {
+        internal uint sType;
+        internal void* pNext;
+        internal uint flags;
+        internal uint magFilter;
+        internal uint minFilter;
+        internal uint mipmapMode;
+        internal uint addressModeU;
+        internal uint addressModeV;
+        internal uint addressModeW;
+        internal float mipLodBias;
+        internal uint anisotropyEnable;
+        internal float maxAnisotropy;
+        internal uint compareEnable;
+        internal uint compareOp;
+        internal float minLod;
+        internal float maxLod;
+        internal uint borderColor;
+        internal uint unnormalizedCoordinates;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct VkQueryPoolCreateInfo
+    {
+        internal uint sType;
+        internal void* pNext;
+        internal uint flags;
+        internal uint queryType;
+        internal uint queryCount;
+        internal uint pipelineStatistics;
+    }
+
+    [StructLayout(LayoutKind.Explicit)]
     internal struct VkClearColorValue
     {
+        [FieldOffset(0)]
         internal fixed float float32[4];
+        [FieldOffset(0)]
+        internal fixed uint uint32[4];
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -1253,6 +1433,50 @@ internal sealed unsafe class VulkanNative : IDisposable
         internal uint imageExtentWidth;
         internal uint imageExtentHeight;
         internal uint imageExtentDepth;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct VkOffset3D
+    {
+        internal int x;
+        internal int y;
+        internal int z;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct VkExtent3D
+    {
+        internal uint width;
+        internal uint height;
+        internal uint depth;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct VkImageSubresourceLayers
+    {
+        internal uint aspectMask;
+        internal uint mipLevel;
+        internal uint baseArrayLayer;
+        internal uint layerCount;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct VkImageCopy
+    {
+        internal VkImageSubresourceLayers srcSubresource;
+        internal VkOffset3D srcOffset;
+        internal VkImageSubresourceLayers dstSubresource;
+        internal VkOffset3D dstOffset;
+        internal VkExtent3D extent;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct VkImageBlit
+    {
+        internal VkImageSubresourceLayers srcSubresource;
+        internal fixed int srcOffsets[6];
+        internal VkImageSubresourceLayers dstSubresource;
+        internal fixed int dstOffsets[6];
     }
 
     [StructLayout(LayoutKind.Sequential)]

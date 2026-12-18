@@ -108,8 +108,8 @@ public sealed class VulkanRhiWave1Tests
         RhiBufferHandle vertexBuffer = default;
         try
         {
-            Assert.Equal(0, device.Capabilities.BindlessTier);
-            Assert.False(device.Capabilities.SupportsIndirectDraw);
+            Assert.True(device.Capabilities.BindlessTier >= 1);
+            Assert.True(device.Capabilities.SupportsIndirectDraw);
             pipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
             {
                 VertexShaderBytecode = vertexShader,

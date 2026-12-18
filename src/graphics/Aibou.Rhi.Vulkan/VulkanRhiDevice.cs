@@ -9,6 +9,11 @@ namespace Aibou.Rhi.Vulkan;
 public sealed unsafe class VulkanRhiDevice : IRhiDevice
 {
     private const int FrameSlotCount = 3;
+    private const int MaxCommandListsPerFrameSlot = 1024;
+    private const int MaxFrameCommandBuffers = MaxCommandListsPerFrameSlot + 3;
+    private const int MaxDescriptorSetsPerFrameSlot = 16384;
+    private const int MaxGpuPassScopes = 128;
+    private const ulong StagingRingBytesPerFrame = 16 * 1024 * 1024;
     private const uint VkFormatR8G8B8A8Unorm = 37;
     private const uint VkFormatR8G8B8A8Srgb = 43;
     private const uint VkFormatB8G8R8A8Unorm = 44;
@@ -23,8 +28,13 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
     private readonly ConcurrentQueue<string> _validationMessages = new();
     private readonly Dictionary<uint, BufferResource> _buffers = [];
     private readonly Dictionary<uint, TextureResource> _textures = [];
+    private readonly Dictionary<uint, TextureViewResource> _textureViews = [];
     private readonly Dictionary<uint, PipelineResource> _pipelines = [];
     private readonly FrameSlot[] _frameSlots = new FrameSlot[FrameSlotCount];
+    private readonly Queue<uint> _freeBindlessIndices = new();
+    private readonly List<PendingUpload> _uploadsBeforeFrame = [];
+    private GpuPassTiming[] _lastGpuPassTimings = [];
+    private readonly ulong[] _staticSamplers = new ulong[6];
     private readonly GCHandle _selfHandle;
     private readonly nint _queue;
     private readonly uint _queueFamilyIndex;
@@ -33,7 +43,8 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
     private readonly ulong _bindlessUavSetLayout;
     private readonly ulong _rootPipelineLayout;
     private readonly ulong _descriptorPool;
-    private readonly ulong _rootDescriptorSet;
+    private readonly ulong _bindlessSampledDescriptorSet;
+    private readonly ulong _bindlessUavDescriptorSet;
     private readonly BufferResource _rootConstantsResource;
     private readonly ulong _rootConstantsRingBytesPerFrame;
     private readonly ulong _minimumUniformBufferOffsetAlignment;
@@ -43,12 +54,17 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
     private RhiTextureHandle _offscreenTexture;
     private uint _nextBufferId = 1;
     private uint _nextTextureId = 1;
+    private uint _nextTextureViewId = 1;
     private uint _nextPipelineId = 1;
     private ulong _frameIndex;
     private ulong _lastFrameUploadBytes;
+    private double _timestampPeriodNanoseconds;
+    private uint _timestampValidBits;
+    private uint _nextBindlessIndex;
     private int _currentFrameSlot = -1;
+    private int _lastSubmittedFrameSlot = -1;
+    private int _pendingDeferredReleaseCount;
     private bool _frameActive;
-    private bool _frameSubmitted;
     private bool _disposed;
     private int _validationErrorCount;
 
@@ -71,16 +87,16 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
     public RhiFormat BackBufferFormat => RhiFormat.R8G8B8A8_UNorm;
 
     /// <inheritdoc />
-    public double LastGpuFrameTimeMs => 0;
+    public double LastGpuFrameTimeMs { get; private set; }
 
     /// <inheritdoc />
-    public double LastFrameFenceWaitMs => 0;
+    public double LastFrameFenceWaitMs { get; private set; }
 
     /// <inheritdoc />
     public ulong LastFrameUploadBytes => _lastFrameUploadBytes;
 
     /// <inheritdoc />
-    public int PendingDeferredReleases => 0;
+    public int PendingDeferredReleases => Volatile.Read(ref _pendingDeferredReleaseCount);
 
     /// <summary>Gets the number of validation error-severity messages recorded by the debug messenger.</summary>
     public int ValidationErrorCount => Volatile.Read(ref _validationErrorCount);
@@ -148,6 +164,7 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
             {
                 _vk.GetPhysicalDeviceProperties(physicalDevice, properties);
                 _minimumUniformBufferOffsetAlignment = System.Math.Max(1, *(ulong*)((byte*)properties + 616));
+                _timestampPeriodNanoseconds = *(float*)((byte*)properties + 720);
             }
             finally
             {
@@ -155,6 +172,11 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
             }
 
             _bindlessDescriptorCapacity = GetBindlessDescriptorCapacity(physicalDevice);
+            uint queueFamilyCount = 0;
+            _vk.GetPhysicalDeviceQueueFamilyProperties(physicalDevice, &queueFamilyCount, null);
+            VulkanNative.VkQueueFamilyProperties* queueFamilies = stackalloc VulkanNative.VkQueueFamilyProperties[(int)Math.Max(1, queueFamilyCount)];
+            _vk.GetPhysicalDeviceQueueFamilyProperties(physicalDevice, &queueFamilyCount, queueFamilies);
+            _timestampValidBits = queueFamilyIndex < queueFamilyCount ? queueFamilies[queueFamilyIndex].timestampValidBits : 0;
             VulkanNative.VkPhysicalDeviceVulkan11Features physicalFeatures11 = default;
             VulkanNative.VkPhysicalDeviceVulkan12Features physicalFeatures12 = default;
             VulkanNative.VkPhysicalDeviceVulkan13Features physicalFeatures13 = default;
@@ -175,14 +197,17 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
                 throw new NotSupportedException("The selected Vulkan 1.3 device must support dynamicRendering and synchronization2.");
             }
 
-            CreateLogicalDevice(queueFamilyIndex, physicalFeatures11, physicalFeatures12);
+            CreateLogicalDevice(queueFamilyIndex, physicalFeatures, physicalFeatures11, physicalFeatures12);
             _vk.LoadDeviceFunctions();
             nint deviceQueue = 0;
             _vk.GetDeviceQueue(_vk.Device, queueFamilyIndex, 0, &deviceQueue);
             _queue = deviceQueue;
             InitializeFrameSlots();
-            (_rootSetLayout, _bindlessSampledSetLayout, _bindlessUavSetLayout, _rootPipelineLayout, _descriptorPool) =
+            CreateStaticSamplers();
+            (_rootSetLayout, _bindlessSampledSetLayout, _bindlessUavSetLayout, _rootPipelineLayout, _descriptorPool,
+                _bindlessSampledDescriptorSet, _bindlessUavDescriptorSet) =
                 CreateRootDescriptorState();
+            InitializeFrameDescriptorPools();
 
             ulong totalRingBytes = AlignUp((ulong)options.RootConstantRingBytes, _minimumUniformBufferOffsetAlignment) * FrameSlotCount;
             if (totalRingBytes > uint.MaxValue)
@@ -197,17 +222,17 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
                 RhiHeapType.Upload,
                 DebugName: "VulkanRootConstantsRing"));
             _rootConstantsResource = _buffers[rootConstantsBuffer.Value];
-            _rootDescriptorSet = AllocateRootDescriptorSet();
+            InitializeStagingRings();
             Capabilities = new RhiDeviceCapabilities(
                 adapterName,
                 DedicatedVideoMemoryBytes: 0,
                 IsSoftwareAdapter: deviceType == 4,
                 ShaderModelMajor: 6,
                 ShaderModelMinor: 6,
-                BindlessTier: 0,
+                BindlessTier: SupportsDescriptorIndexing && _bindlessDescriptorCapacity > 0 ? 1 : 0,
                 MeshShaderTier: 0,
                 RayTracingTier: 0,
-                SupportsIndirectDraw: false,
+                SupportsIndirectDraw: true,
                 SupportsWaveOps: false)
             {
                 ShaderTarget = RhiShaderTarget.Hlsl6_6
@@ -273,12 +298,13 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
         VulkanNative.Check(_vk.CreateBuffer(_vk.Device, &createInfo, null, &buffer), "vkCreateBuffer");
         VulkanNative.VkMemoryRequirements requirements = default;
         _vk.GetBufferMemoryRequirements(_vk.Device, buffer, &requirements);
-        int memoryIndex = VulkanNative.FindMemoryType(
-            requirements.memoryTypeBits,
-            VulkanNative.MemoryHostVisible | VulkanNative.MemoryHostCoherent,
-            VulkanNative.MemoryHostCoherent |
-                (desc.HeapType == RhiHeapType.Readback ? VulkanNative.MemoryHostCached : 0),
-            _memoryProperties);
+        uint requiredMemory = desc.HeapType == RhiHeapType.Default
+            ? VulkanNative.MemoryDeviceLocal
+            : VulkanNative.MemoryHostVisible;
+        uint preferredMemory = desc.HeapType == RhiHeapType.Default
+            ? VulkanNative.MemoryDeviceLocal
+            : VulkanNative.MemoryHostCoherent;
+        int memoryIndex = VulkanNative.FindMemoryType(requirements.memoryTypeBits, requiredMemory, preferredMemory, _memoryProperties);
         VulkanNative.VkMemoryAllocateInfo allocateInfo = new()
         {
             sType = VulkanNative.StructureMemoryAllocateInfo,
@@ -291,9 +317,14 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
             VulkanNative.Check(_vk.AllocateMemory(_vk.Device, &allocateInfo, null, &memory), "vkAllocateMemory(buffer)");
             VulkanNative.Check(_vk.BindBufferMemory(_vk.Device, buffer, memory, 0), "vkBindBufferMemory");
             void* mapped = null;
-            VulkanNative.Check(_vk.MapMemory(_vk.Device, memory, 0, requirements.size, 0, &mapped), "vkMapMemory(buffer)");
+            if (desc.HeapType != RhiHeapType.Default)
+            {
+                VulkanNative.Check(_vk.MapMemory(_vk.Device, memory, 0, requirements.size, 0, &mapped), "vkMapMemory(buffer)");
+            }
+
             uint id = _nextBufferId++;
-            _buffers.Add(id, new BufferResource(buffer, memory, mapped, desc.SizeBytes, desc.Usage));
+            uint memoryFlags = _memoryProperties.GetMemoryTypeFlags(memoryIndex);
+            _buffers.Add(id, new BufferResource(buffer, memory, mapped, desc.SizeBytes, desc.Usage, desc.HeapType, memoryFlags));
             return new RhiBufferHandle(id);
         }
         catch
@@ -313,10 +344,8 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
     {
         if (_buffers.Remove(handle.Value, out BufferResource? resource))
         {
-            WaitIdle();
-            _vk.UnmapMemory(_vk.Device, resource.Memory);
-            _vk.DestroyBuffer(_vk.Device, resource.Buffer, null);
-            _vk.FreeMemory(_vk.Device, resource.Memory, null);
+            _uploadsBeforeFrame.RemoveAll(upload => ReferenceEquals(upload.Buffer, resource));
+            DeferRelease(() => ReleaseBuffer(resource));
         }
     }
 
@@ -330,7 +359,25 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
             throw new ArgumentOutOfRangeException(nameof(dstOffsetBytes), "The upload range exceeds the buffer size.");
         }
 
-        bytes.CopyTo(new Span<byte>((byte*)resource.Mapped + dstOffsetBytes, bytes.Length));
+        if (bytes.IsEmpty)
+        {
+            return;
+        }
+
+        if (resource.HeapType == RhiHeapType.Upload)
+        {
+            bytes.CopyTo(new Span<byte>((byte*)resource.Mapped + dstOffsetBytes, bytes.Length));
+            FlushMappedMemory(resource);
+        }
+        else if (resource.HeapType == RhiHeapType.Default)
+        {
+            QueueBufferUpload(resource, dstOffsetBytes, bytes);
+        }
+        else
+        {
+            throw new InvalidOperationException("Readback buffers cannot be uploaded to.");
+        }
+
         _lastFrameUploadBytes += (ulong)bytes.Length;
     }
 
@@ -339,24 +386,38 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
     public RhiTextureHandle CreateTexture(in RhiTextureDesc desc)
     {
         ThrowIfDisposed();
-        if (desc.Width == 0 || desc.Height == 0 || desc.ArraySize != 1 || desc.MipLevels != 1)
+        if (desc.Width == 0 || desc.Height == 0 || desc.ArraySize == 0 || desc.MipLevels == 0)
         {
-            throw new NotSupportedException("Wave 1 Vulkan textures are non-empty, single-layer, single-mip 2D images.");
+            throw new ArgumentOutOfRangeException(nameof(desc), "Vulkan textures require valid dimensions, array size, and mip count.");
+        }
+
+        uint maxMipLevels = 1;
+        uint largestDimension = Math.Max(desc.Width, desc.Height);
+        while (largestDimension > 1)
+        {
+        largestDimension >>= 1;
+        maxMipLevels++;
+        }
+
+        if (desc.MipLevels > maxMipLevels)
+        {
+        throw new ArgumentOutOfRangeException(nameof(desc), "The texture mip count exceeds its dimensions.");
         }
 
         uint format = ToVkFormat(desc.Format);
+        bool depthFormat = IsDepthFormat(desc.Format);
         uint usage = 0;
         if ((desc.Usage & RhiTextureUsage.ShaderResource) != 0)
         {
             usage |= VulkanNative.ImageSampled;
         }
 
-        if ((desc.Usage & RhiTextureUsage.RenderTarget) != 0)
+        if ((desc.Usage & RhiTextureUsage.RenderTarget) != 0 && !depthFormat)
         {
             usage |= VulkanNative.ImageColorAttachment;
         }
 
-        if ((desc.Usage & RhiTextureUsage.DepthStencil) != 0)
+        if ((desc.Usage & RhiTextureUsage.DepthStencil) != 0 || ((desc.Usage & RhiTextureUsage.RenderTarget) != 0 && depthFormat))
         {
             usage |= VulkanNative.ImageDepthStencilAttachment;
         }
@@ -380,16 +441,18 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
             usage = VulkanNative.ImageSampled;
         }
 
+        bool cube = desc.ArraySize == 6;
         VulkanNative.VkImageCreateInfo imageInfo = new()
         {
             sType = VulkanNative.StructureImageCreateInfo,
+            flags = cube ? VulkanNative.ImageCreateCubeCompatible : 0,
             imageType = VulkanNative.ImageType2D,
             format = format,
             extentWidth = desc.Width,
             extentHeight = desc.Height,
             extentDepth = 1,
-            mipLevels = 1,
-            arrayLayers = 1,
+            mipLevels = desc.MipLevels,
+            arrayLayers = desc.ArraySize,
             samples = VulkanNative.SampleCount1,
             tiling = VulkanNative.ImageTilingOptimal,
             usage = usage,
@@ -400,6 +463,7 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
         VulkanNative.Check(_vk.CreateImage(_vk.Device, &imageInfo, null, &image), "vkCreateImage");
         ulong memory = 0;
         ulong view = 0;
+        ulong attachmentView = 0;
         try
         {
             VulkanNative.VkMemoryRequirements requirements = default;
@@ -417,7 +481,9 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
             {
                 sType = VulkanNative.StructureImageViewCreateInfo,
                 image = image,
-                viewType = VulkanNative.ImageViewType2D,
+                viewType = cube
+                    ? VulkanNative.ImageViewTypeCube
+                    : desc.ArraySize > 1 ? VulkanNative.ImageViewType2DArray : VulkanNative.ImageViewType2D,
                 format = format,
                 componentR = VulkanNative.ComponentSwizzleIdentity,
                 componentG = VulkanNative.ComponentSwizzleIdentity,
@@ -425,16 +491,19 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
                 componentA = VulkanNative.ComponentSwizzleIdentity,
                 subresourceRange = new VulkanNative.VkImageSubresourceRange
                 {
-                    aspectMask = desc.Format is RhiFormat.D32_Float or RhiFormat.D24_UNorm_S8_UInt or RhiFormat.D16_UNorm
-                        ? VulkanNative.ImageAspectDepth
-                        : VulkanNative.ImageAspectColor,
-                    levelCount = 1,
-                    layerCount = 1
+                    aspectMask = GetSampledImageAspectMask(desc.Format),
+                    levelCount = desc.MipLevels,
+                    layerCount = desc.ArraySize
                 }
             };
             VulkanNative.Check(_vk.CreateImageView(_vk.Device, &viewInfo, null, &view), "vkCreateImageView");
+            viewInfo.viewType = VulkanNative.ImageViewType2D;
+            viewInfo.subresourceRange.aspectMask = GetImageAspectMask(desc.Format);
+            viewInfo.subresourceRange.levelCount = 1;
+            viewInfo.subresourceRange.layerCount = 1;
+            VulkanNative.Check(_vk.CreateImageView(_vk.Device, &viewInfo, null, &attachmentView), "vkCreateImageView(attachment)");
             uint id = _nextTextureId++;
-            _textures.Add(id, new TextureResource(image, memory, view, desc.Width, desc.Height, desc.Format, usage));
+            _textures.Add(id, new TextureResource(image, memory, view, attachmentView, desc.Width, desc.Height, desc.Format, usage, desc.MipLevels, desc.ArraySize));
             return new RhiTextureHandle(id);
         }
         catch
@@ -442,6 +511,11 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
             if (view != 0)
             {
                 _vk.DestroyImageView(_vk.Device, view, null);
+            }
+
+            if (attachmentView != 0)
+            {
+                _vk.DestroyImageView(_vk.Device, attachmentView, null);
             }
 
             if (memory != 0)
@@ -454,15 +528,82 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
         }
     }
 
+    /// <summary>Creates a sampled view of one mip and a contiguous range of array slices.</summary>
+    /// <param name="texture">The source texture.</param>
+    /// <param name="mipLevel">The mip level exposed by the view.</param>
+    /// <param name="firstArraySlice">The first array slice exposed by the view.</param>
+    /// <param name="arraySize">The number of contiguous slices exposed by the view.</param>
+    /// <returns>A Vulkan-specific view handle that can be resolved to a bindless descriptor index.</returns>
+    public VulkanTextureViewHandle CreateTextureView(
+        RhiTextureHandle texture,
+        uint mipLevel = 0,
+        uint firstArraySlice = 0,
+        uint arraySize = 1)
+    {
+        TextureResource source = GetTexture(texture);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(mipLevel, source.MipLevels);
+        if (arraySize == 0 || firstArraySlice >= source.ArraySize || arraySize > source.ArraySize - firstArraySlice)
+        {
+            throw new ArgumentOutOfRangeException(nameof(arraySize), "The view's array-slice range must be non-empty and contained by the source texture.");
+        }
+
+        VulkanNative.VkImageViewCreateInfo viewInfo = new()
+        {
+            sType = VulkanNative.StructureImageViewCreateInfo,
+            image = source.Image,
+            viewType = arraySize == 1 ? VulkanNative.ImageViewType2D : VulkanNative.ImageViewType2DArray,
+            format = ToVkFormat(source.Format),
+            componentR = VulkanNative.ComponentSwizzleIdentity,
+            componentG = VulkanNative.ComponentSwizzleIdentity,
+            componentB = VulkanNative.ComponentSwizzleIdentity,
+            componentA = VulkanNative.ComponentSwizzleIdentity,
+            subresourceRange = new VulkanNative.VkImageSubresourceRange
+            {
+                aspectMask = GetSampledImageAspectMask(source.Format),
+                baseMipLevel = mipLevel,
+                levelCount = 1,
+                baseArrayLayer = firstArraySlice,
+                layerCount = arraySize
+            }
+        };
+        ulong view = 0;
+        VulkanNative.Check(_vk.CreateImageView(_vk.Device, &viewInfo, null, &view), "vkCreateImageView(texture-view)");
+        uint id = _nextTextureViewId++;
+        TextureViewResource resource = new(
+            id,
+            source,
+            view,
+            Math.Max(1, source.Width >> (int)mipLevel),
+            Math.Max(1, source.Height >> (int)mipLevel),
+            source.Format);
+        _textureViews.Add(id, resource);
+        source.Views.Add(resource);
+        return new VulkanTextureViewHandle(id);
+    }
+
+    /// <summary>Destroys a texture view after the frame slot using it has completed.</summary>
+    /// <param name="handle">The view to destroy.</param>
+    public void DestroyTextureView(VulkanTextureViewHandle handle)
+    {
+        if (_textureViews.Remove(handle.Value, out TextureViewResource? resource))
+        {
+            resource.Parent.Views.Remove(resource);
+            DeferRelease(() => ReleaseTextureView(resource));
+        }
+    }
+
     /// <inheritdoc />
     public void DestroyTexture(RhiTextureHandle handle)
     {
         if (_textures.Remove(handle.Value, out TextureResource? resource))
         {
-            WaitIdle();
-            _vk.DestroyImageView(_vk.Device, resource.View, null);
-            _vk.DestroyImage(_vk.Device, resource.Image, null);
-            _vk.FreeMemory(_vk.Device, resource.Memory, null);
+            foreach (TextureViewResource view in resource.Views)
+            {
+                _textureViews.Remove(view.Id);
+            }
+
+            _uploadsBeforeFrame.RemoveAll(upload => ReferenceEquals(upload.Texture, resource));
+            DeferRelease(() => ReleaseTexture(resource));
             if (_offscreenTexture == handle)
             {
                 _offscreenTexture = RhiTextureHandle.Invalid;
@@ -473,35 +614,61 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
     /// <inheritdoc />
     public void UploadTexture2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height)
     {
-        _ = GetTexture(handle);
-        _ = rgbaPixels;
-        _ = width;
-        _ = height;
-        throw new NotSupportedException("Texture staging uploads are deferred to Wave 2; Wave 1 supports offscreen rendering and readback.");
+        TextureResource texture = GetTexture(handle);
+        if (width != texture.Width || height != texture.Height)
+        {
+            throw new ArgumentOutOfRangeException(nameof(width), "The upload dimensions must match mip level zero.");
+        }
+
+        UploadTextureMip(handle, rgbaPixels, width, height, 0);
     }
 
     /// <inheritdoc />
     public void UploadTextureRegion2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0)
     {
-        _ = GetTexture(handle);
-        _ = rgbaPixels;
-        _ = x;
-        _ = y;
-        _ = width;
-        _ = height;
-        _ = sourceRowStrideBytes;
-        throw new NotSupportedException("Texture region uploads are deferred to Wave 2.");
+        TextureResource texture = GetTexture(handle);
+        ValidateTextureUploadFormat(texture.Format);
+        if (width == 0 || height == 0 || x > texture.Width || y > texture.Height
+            || width > texture.Width - x || height > texture.Height - y)
+        {
+            throw new ArgumentOutOfRangeException(nameof(width), "The texture upload region is outside the image.");
+        }
+
+        uint bytesPerPixel = GetBytesPerPixel(texture.Format);
+        uint rowBytes = checked(width * bytesPerPixel);
+        uint stride = sourceRowStrideBytes == 0 ? rowBytes : sourceRowStrideBytes;
+        if (stride < rowBytes || (ulong)rgbaPixels.Length < (ulong)stride * (height - 1) + rowBytes)
+        {
+            throw new ArgumentOutOfRangeException(nameof(sourceRowStrideBytes), "The source data is smaller than the requested upload region.");
+        }
+
+        byte[] packed = new byte[checked((int)((ulong)rowBytes * height))];
+        for (uint row = 0; row < height; row++)
+        {
+            rgbaPixels.Slice(checked((int)((ulong)row * stride)), checked((int)rowBytes))
+                .CopyTo(packed.AsSpan(checked((int)((ulong)row * rowBytes)), checked((int)rowBytes)));
+        }
+
+        QueueTextureUpload(texture, packed, x, y, width, height, 0);
     }
 
     /// <inheritdoc />
     public void UploadTextureMip(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel)
     {
-        _ = GetTexture(handle);
-        _ = rgbaPixels;
-        _ = width;
-        _ = height;
-        _ = mipLevel;
-        throw new NotSupportedException("Texture mip uploads are deferred to Wave 2.");
+        TextureResource texture = GetTexture(handle);
+        ValidateTextureUploadFormat(texture.Format);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(mipLevel, texture.MipLevels);
+
+        uint mipWidth = Math.Max(1, texture.Width >> (int)mipLevel);
+        uint mipHeight = Math.Max(1, texture.Height >> (int)mipLevel);
+        uint bytesPerPixel = GetBytesPerPixel(texture.Format);
+        ulong expectedBytes = checked((ulong)mipWidth * mipHeight * bytesPerPixel);
+        if (width != mipWidth || height != mipHeight || (ulong)rgbaPixels.Length != expectedBytes)
+        {
+            throw new ArgumentOutOfRangeException(nameof(rgbaPixels), "The mip upload data size and dimensions must match the selected level.");
+        }
+
+        QueueTextureUpload(texture, rgbaPixels.ToArray(), 0, 0, width, height, mipLevel);
     }
 
     /// <inheritdoc />
@@ -509,31 +676,14 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
     {
         ArgumentNullException.ThrowIfNull(desc);
         ThrowIfDisposed();
-        if (desc.ColorTargetFormats.Length != 1)
+        if (desc.ColorTargetFormats.Length > 4)
         {
-            throw new NotSupportedException("Wave 1 Vulkan graphics pipelines support one color attachment.");
+            throw new ArgumentOutOfRangeException(nameof(desc), "Vulkan graphics pipelines support up to four color attachments.");
         }
 
-        if (desc.DepthMode != RhiDepthMode.Disabled)
+        if (desc.TargetBlends is { } targetBlends && targetBlends.Length != desc.ColorTargetFormats.Length)
         {
-            throw new NotSupportedException("Wave 1 Vulkan graphics pipelines do not support depth testing or writes.");
-        }
-
-        if (desc.Stencil.Enabled)
-        {
-            throw new NotSupportedException("Wave 1 Vulkan graphics pipelines do not support stencil testing or writes.");
-        }
-
-        if (desc.BlendMode != RhiBlendMode.Opaque ||
-            (desc.BlendState is { } blendState && blendState != RhiBlendDesc.Opaque) ||
-            (desc.TargetBlends is { } targetBlends && targetBlends.Any(blend => blend != RhiBlendDesc.Opaque)))
-        {
-            throw new NotSupportedException("Wave 1 Vulkan graphics pipelines support opaque blending only.");
-        }
-
-        if (desc.Topology is not (RhiPrimitiveTopology.TriangleList or RhiPrimitiveTopology.LineList))
-        {
-            throw new NotSupportedException($"Wave 1 Vulkan graphics pipelines do not support topology {desc.Topology}.");
+            throw new ArgumentException("TargetBlends must contain one entry per color target.", nameof(desc));
         }
 
         ulong vertexModule = CreateShaderModule(desc.VertexShaderBytecode.Span);
@@ -544,7 +694,7 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
             fragmentModule = CreateShaderModule(desc.PixelShaderBytecode.Span);
             pipeline = CreateNativeGraphicsPipeline(desc, vertexModule, fragmentModule);
             uint id = _nextPipelineId++;
-            _pipelines.Add(id, new PipelineResource(pipeline));
+            _pipelines.Add(id, new PipelineResource(pipeline, RhiPipelineKind.Graphics));
             return new RhiPipelineHandle(id);
         }
         catch
@@ -568,10 +718,48 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
     }
 
     /// <inheritdoc />
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1508", Justification = "The Vulkan API initializes the pipeline handle through an output pointer.")]
     public RhiPipelineHandle CreateComputePipeline(RhiComputePipelineDesc desc)
     {
-        _ = desc;
-        throw new NotSupportedException("Compute pipeline creation is deferred to Wave 2.");
+        ArgumentNullException.ThrowIfNull(desc);
+        ThrowIfDisposed();
+        ulong module = CreateShaderModule(desc.ComputeShaderBytecode.Span);
+        byte* entryPoint = Utf8(desc.EntryPoint);
+        ulong pipeline = 0;
+        try
+        {
+            VulkanNative.VkComputePipelineCreateInfo createInfo = new()
+            {
+                sType = VulkanNative.StructureComputePipelineCreateInfo,
+                stage = new VulkanNative.VkPipelineShaderStageCreateInfo
+                {
+                    sType = VulkanNative.StructurePipelineShaderStageCreateInfo,
+                    stage = 0x20,
+                    module = module,
+                    pName = entryPoint
+                },
+                layout = _rootPipelineLayout,
+                basePipelineIndex = -1
+            };
+            VulkanNative.Check(_vk.CreateComputePipelines(_vk.Device, 0, 1, &createInfo, null, &pipeline), "vkCreateComputePipelines");
+            uint id = _nextPipelineId++;
+            _pipelines.Add(id, new PipelineResource(pipeline, RhiPipelineKind.Compute));
+            return new RhiPipelineHandle(id);
+        }
+        catch
+        {
+            if (pipeline != 0)
+            {
+                _vk.DestroyPipeline(_vk.Device, pipeline, null);
+            }
+
+            throw;
+        }
+        finally
+        {
+            NativeMemory.Free(entryPoint);
+            _vk.DestroyShaderModule(_vk.Device, module, null);
+        }
     }
 
     /// <inheritdoc />
@@ -586,30 +774,65 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
     {
         if (_pipelines.Remove(handle.Value, out PipelineResource? resource))
         {
-            WaitIdle();
-            _vk.DestroyPipeline(_vk.Device, resource.Pipeline, null);
+            DeferRelease(() => _vk.DestroyPipeline(_vk.Device, resource.Pipeline, null));
         }
     }
 
     /// <inheritdoc />
     public BindlessDescriptorIndex GetBindlessIndex(RhiBufferHandle handle)
     {
-        _ = GetBuffer(handle);
-        throw new NotSupportedException("Bindless descriptor writes are deferred to Wave 2.");
+        return GetOrAssignBufferBindlessIndex(GetBuffer(handle));
     }
 
     /// <inheritdoc />
     public BindlessDescriptorIndex GetBindlessIndex(RhiTextureHandle handle)
     {
-        _ = GetTexture(handle);
-        throw new NotSupportedException("Bindless descriptor writes are deferred to Wave 2.");
+        return GetOrAssignTextureBindlessIndex(GetTexture(handle));
+    }
+
+    /// <summary>Gets or allocates the bindless sampled-image descriptor for a texture view.</summary>
+    /// <param name="handle">The view to resolve.</param>
+    /// <returns>The ABI v1 bindless descriptor index.</returns>
+    public BindlessDescriptorIndex GetBindlessIndex(VulkanTextureViewHandle handle)
+    {
+        TextureViewResource view = GetTextureView(handle);
+        EnsureBindlessAvailable();
+        if ((view.Parent.Usage & VulkanNative.ImageSampled) == 0)
+        {
+            throw new InvalidOperationException("The source texture was not created for shader-resource access.");
+        }
+
+        if (view.BindlessIndex == uint.MaxValue)
+        {
+            view.BindlessIndex = AllocateBindlessIndex();
+            uint binding = IsUnsignedFormat(view.Format)
+                ? VulkanBindingAbi.BindlessUintTextureBinding
+                : VulkanBindingAbi.BindlessFloatTextureBinding;
+            VulkanNative.VkDescriptorImageInfo imageInfo = new()
+            {
+                imageView = view.View,
+                imageLayout = VulkanNative.ImageLayoutShaderReadOnly
+            };
+            VulkanNative.VkWriteDescriptorSet write = new()
+            {
+                sType = VulkanNative.StructureWriteDescriptorSet,
+                dstSet = _bindlessSampledDescriptorSet,
+                dstBinding = binding,
+                dstArrayElement = view.BindlessIndex,
+                descriptorCount = 1,
+                descriptorType = VulkanNative.DescriptorSampledImage,
+                pImageInfo = &imageInfo
+            };
+            _vk.UpdateDescriptorSets(_vk.Device, 1, &write, 0, null);
+        }
+
+        return new BindlessDescriptorIndex(view.BindlessIndex);
     }
 
     /// <inheritdoc />
     public BindlessDescriptorIndex GetBindlessUavIndex(RhiTextureHandle handle)
     {
-        _ = GetTexture(handle);
-        throw new NotSupportedException("Bindless UAV descriptors are deferred to Wave 2.");
+        return GetOrAssignTextureBindlessIndex(GetTexture(handle), unorderedAccess: true);
     }
 
     /// <inheritdoc />
@@ -625,15 +848,54 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
         _currentFrameSlot = (int)((_frameIndex - 1) % FrameSlotCount);
         FrameSlot slot = _frameSlots[_currentFrameSlot];
         ulong fence = slot.Fence;
+        long waitStart = System.Diagnostics.Stopwatch.GetTimestamp();
         VulkanNative.Check(_vk.WaitForFences(_vk.Device, 1, &fence, 1, InfiniteTimeout), "vkWaitForFences(frame)");
+        LastFrameFenceWaitMs = System.Diagnostics.Stopwatch.GetElapsedTime(waitStart).TotalMilliseconds;
+        if (slot.TimestampSubmitted)
+        {
+            ReadCompletedGpuTime(slot);
+            slot.TimestampSubmitted = false;
+        }
+
+        if (_lastSubmittedFrameSlot == _currentFrameSlot)
+        {
+            _lastSubmittedFrameSlot = -1;
+        }
+
+        DrainDeferredReleases(slot);
         VulkanNative.Check(_vk.ResetCommandPool(_vk.Device, slot.CommandPool, 0), "vkResetCommandPool");
-        VulkanNative.VkCommandBufferBeginInfo beginInfo = CommandBufferBeginInfo;
-        VulkanNative.Check(_vk.BeginCommandBuffer(slot.CommandBuffer, &beginInfo), "vkBeginCommandBuffer");
-        _frameActive = true;
-        _frameSubmitted = false;
-        _lastFrameUploadBytes = 0;
+        VulkanNative.Check(_vk.ResetDescriptorPool(_vk.Device, slot.DescriptorPool, 0), "vkResetDescriptorPool(frame)");
+        slot.DescriptorSetsAllocated = 0;
+        slot.CommandBuffersIssued = 0;
         slot.RootCursor = (ulong)_currentFrameSlot * _rootConstantsRingBytesPerFrame;
         slot.RootEnd = slot.RootCursor + _rootConstantsRingBytesPerFrame;
+        slot.StagingCursor = 0;
+        slot.Uploads.Clear();
+        slot.NextProfileQueryIndex = 0;
+        slot.NextCommandListOrder = 0;
+        slot.NextCommandListToSubmit = 0;
+        slot.AbandonedCommandListOrders.Clear();
+        slot.ProfileQueries.Clear();
+        _frameActive = true;
+        _lastFrameUploadBytes = 0;
+        foreach (PendingUpload upload in _uploadsBeforeFrame)
+        {
+            _lastFrameUploadBytes += (ulong)upload.Data.Length;
+            StageUpload(slot, upload);
+        }
+
+        if (slot.QueryPool != 0)
+        {
+            nint timestampCommandBuffer = AllocateFrameCommandBuffer(slot);
+            VulkanNative.VkCommandBufferBeginInfo timestampBeginInfo = CommandBufferBeginInfo;
+            VulkanNative.Check(_vk.BeginCommandBuffer(timestampCommandBuffer, &timestampBeginInfo), "vkBeginCommandBuffer(timestamp-start)");
+            _vk.CmdResetQueryPool(timestampCommandBuffer, slot.QueryPool, 0, (uint)(2 + MaxGpuPassScopes * 2));
+            _vk.CmdWriteTimestamp2(timestampCommandBuffer, VulkanNative.PipelineStage2AllCommands, slot.QueryPool, 0);
+            VulkanNative.Check(_vk.EndCommandBuffer(timestampCommandBuffer), "vkEndCommandBuffer(timestamp-start)");
+            SubmitCommandBuffer(timestampCommandBuffer, "vkQueueSubmit2(timestamp-start)");
+        }
+
+        _uploadsBeforeFrame.Clear();
     }
 
     /// <inheritdoc />
@@ -644,12 +906,29 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
             throw new InvalidOperationException("BeginFrame must be called before acquiring a command list.");
         }
 
-        if (queueType != RhiQueueType.Graphics)
+        if (queueType is not (RhiQueueType.Graphics or RhiQueueType.Compute))
         {
-            throw new NotSupportedException("Wave 1 exposes a graphics queue only.");
+            throw new NotSupportedException("The selected Vulkan queue supports graphics and compute work only.");
         }
 
-        return new VulkanCommandList(this, _frameSlots[_currentFrameSlot].CommandBuffer, queueType);
+        FrameSlot slot = _frameSlots[_currentFrameSlot];
+        if (slot.NextCommandListOrder >= MaxCommandListsPerFrameSlot)
+        {
+            throw new InvalidOperationException("The per-frame Vulkan command-list limit has been reached.");
+        }
+
+        SubmitPendingUploads(slot);
+        nint commandBuffer = AllocateFrameCommandBuffer(slot);
+        VulkanNative.VkCommandBufferBeginInfo beginInfo = CommandBufferBeginInfo;
+        VulkanNative.Check(_vk.BeginCommandBuffer(commandBuffer, &beginInfo), "vkBeginCommandBuffer(frame)");
+
+        return new VulkanCommandList(
+            this,
+            commandBuffer,
+            queueType,
+            _currentFrameSlot,
+            _frameIndex,
+            slot.NextCommandListOrder++);
     }
 
     /// <inheritdoc />
@@ -661,20 +940,23 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
             throw new ArgumentException("The command list was not created by this Vulkan device.", nameof(commandList));
         }
 
-        if (!_frameActive || _frameSubmitted)
+        if (!_frameActive || !list.IsOpen || list.FrameIndex != _frameIndex || list.FrameSlot != _currentFrameSlot)
         {
-            throw new InvalidOperationException("The Vulkan frame has no recordable command list.");
+            throw new InvalidOperationException("The Vulkan frame is not active, the command list is stale, or it is already closed.");
+        }
+
+        FrameSlot slot = _frameSlots[_currentFrameSlot];
+        if (list.SubmissionOrder != slot.NextCommandListToSubmit)
+        {
+            throw new InvalidOperationException("Vulkan command lists must be submitted in acquisition order.");
         }
 
         list.EndRenderingIfActive();
-        FrameSlot slot = _frameSlots[_currentFrameSlot];
-        VulkanNative.Check(_vk.EndCommandBuffer(slot.CommandBuffer), "vkEndCommandBuffer");
-        ulong fence = slot.Fence;
-        VulkanNative.Check(_vk.ResetFences(_vk.Device, 1, &fence), "vkResetFences");
+        list.CloseForSubmit();
         VulkanNative.VkCommandBufferSubmitInfo commandInfo = new()
         {
             sType = VulkanNative.StructureCommandBufferSubmitInfo,
-            commandBuffer = slot.CommandBuffer
+            commandBuffer = list.CommandBuffer
         };
         VulkanNative.VkSubmitInfo2 submitInfo = new()
         {
@@ -682,8 +964,11 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
             commandBufferInfoCount = 1,
             pCommandBufferInfos = &commandInfo
         };
-        VulkanNative.Check(_vk.QueueSubmit2(_queue, 1, &submitInfo, slot.Fence), "vkQueueSubmit2");
-        _frameSubmitted = true;
+        VulkanNative.Check(_vk.QueueSubmit2(_queue, 1, &submitInfo, 0), "vkQueueSubmit2");
+        list.MarkSubmitted();
+        slot.NextCommandListToSubmit++;
+        AdvancePastAbandonedCommandLists(slot);
+        slot.ProfileQueries.AddRange(list.SubmittedProfileQueries);
     }
 
     /// <inheritdoc />
@@ -694,11 +979,38 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
             return;
         }
 
-        if (!_frameSubmitted)
+        FrameSlot slot = _frameSlots[_currentFrameSlot];
+        if (slot.NextCommandListToSubmit != slot.NextCommandListOrder)
         {
-            throw new InvalidOperationException("Submit the Vulkan command list before ending the frame.");
+            throw new InvalidOperationException("Submit every acquired Vulkan command list before ending the frame.");
         }
 
+        SubmitPendingUploads(slot);
+        nint finalCommandBuffer = AllocateFrameCommandBuffer(slot);
+        VulkanNative.VkCommandBufferBeginInfo beginInfo = CommandBufferBeginInfo;
+        VulkanNative.Check(_vk.BeginCommandBuffer(finalCommandBuffer, &beginInfo), "vkBeginCommandBuffer(frame-final)");
+        if (slot.QueryPool != 0)
+        {
+            _vk.CmdWriteTimestamp2(finalCommandBuffer, VulkanNative.PipelineStage2AllCommands, slot.QueryPool, 1);
+        }
+
+        VulkanNative.Check(_vk.EndCommandBuffer(finalCommandBuffer), "vkEndCommandBuffer(frame-final)");
+        ulong fence = slot.Fence;
+        VulkanNative.Check(_vk.ResetFences(_vk.Device, 1, &fence), "vkResetFences(frame)");
+        VulkanNative.VkCommandBufferSubmitInfo commandInfo = new()
+        {
+            sType = VulkanNative.StructureCommandBufferSubmitInfo,
+            commandBuffer = finalCommandBuffer
+        };
+        VulkanNative.VkSubmitInfo2 submitInfo = new()
+        {
+            sType = VulkanNative.StructureSubmitInfo2,
+            commandBufferInfoCount = 1,
+            pCommandBufferInfos = &commandInfo
+        };
+        VulkanNative.Check(_vk.QueueSubmit2(_queue, 1, &submitInfo, slot.Fence), "vkQueueSubmit2(frame-final)");
+        slot.TimestampSubmitted = slot.QueryPool != 0;
+        _lastSubmittedFrameSlot = _currentFrameSlot;
         _frameActive = false;
     }
 
@@ -708,6 +1020,17 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
         if (_vk.Device != 0)
         {
             VulkanNative.Check(_vk.DeviceWaitIdle(_vk.Device), "vkDeviceWaitIdle");
+            foreach (FrameSlot slot in _frameSlots)
+            {
+                DrainDeferredReleases(slot);
+                if (slot.TimestampSubmitted)
+                {
+                    ReadCompletedGpuTime(slot);
+                    slot.TimestampSubmitted = false;
+                }
+            }
+
+            _lastSubmittedFrameSlot = -1;
         }
     }
 
@@ -834,6 +1157,7 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
                 };
                 VulkanNative.Check(_vk.QueueSubmit2(_queue, 1, &submitInfo, 0), "vkQueueSubmit2(readback)");
                 VulkanNative.Check(_vk.QueueWaitIdle(_queue), "vkQueueWaitIdle(readback)");
+                InvalidateMappedMemory(staging);
                 new ReadOnlySpan<byte>(staging.Mapped, checked((int)byteCount)).CopyTo(destinationRgba);
                 return true;
             }
@@ -848,8 +1172,116 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
         }
     }
 
+    /// <summary>Attempts to synchronously copy a buffer range into caller-owned storage.</summary>
+    /// <param name="buffer">The buffer created by this Vulkan device.</param>
+    /// <param name="destination">The destination memory, which must fit the requested range.</param>
+    /// <param name="sourceOffsetBytes">The first source byte to read back.</param>
+    /// <returns><see langword="true"/> when the destination is large enough and the range was copied.</returns>
+    public bool TryReadbackBuffer(RhiBufferHandle buffer, Span<byte> destination, ulong sourceOffsetBytes = 0)
+    {
+        BufferResource source = GetBuffer(buffer);
+        ulong byteCount = (ulong)destination.Length;
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(sourceOffsetBytes, source.Size);
+
+        if (byteCount > source.Size - sourceOffsetBytes)
+        {
+            return false;
+        }
+
+        if (_frameActive)
+        {
+            throw new InvalidOperationException("Submit and end the active frame before reading back a buffer.");
+        }
+
+        WaitIdle();
+        if (source.Mapped != null)
+        {
+            InvalidateMappedMemory(source);
+            new ReadOnlySpan<byte>((byte*)source.Mapped + sourceOffsetBytes, destination.Length).CopyTo(destination);
+            return true;
+        }
+
+        if (byteCount == 0)
+        {
+            return true;
+        }
+
+        RhiBufferHandle stagingHandle = CreateBuffer(new RhiBufferDesc(byteCount, RhiBufferUsage.CopyDst, RhiHeapType.Readback));
+        try
+        {
+            BufferResource staging = GetBuffer(stagingHandle);
+            VulkanNative.VkCommandPoolCreateInfo poolInfo = new()
+            {
+                sType = VulkanNative.StructureCommandPoolCreateInfo,
+                flags = VulkanNative.CommandPoolResetCommandBuffer,
+                queueFamilyIndex = _queueFamilyIndex
+            };
+            ulong pool = 0;
+            VulkanNative.Check(_vk.CreateCommandPool(_vk.Device, &poolInfo, null, &pool), "vkCreateCommandPool(buffer-readback)");
+            try
+            {
+                VulkanNative.VkCommandBufferAllocateInfo allocationInfo = new()
+                {
+                    sType = VulkanNative.StructureCommandBufferAllocateInfo,
+                    commandPool = pool,
+                    level = VulkanNative.CommandBufferLevelPrimary,
+                    commandBufferCount = 1
+                };
+                nint commandBuffer = 0;
+                VulkanNative.Check(_vk.AllocateCommandBuffers(_vk.Device, &allocationInfo, &commandBuffer), "vkAllocateCommandBuffers(buffer-readback)");
+                VulkanNative.VkCommandBufferBeginInfo beginInfo = CommandBufferBeginInfo;
+                VulkanNative.Check(_vk.BeginCommandBuffer(commandBuffer, &beginInfo), "vkBeginCommandBuffer(buffer-readback)");
+                VulkanNative.VkBufferCopy copy = new()
+                {
+                    srcOffset = sourceOffsetBytes,
+                    size = byteCount
+                };
+                RecordBufferTransition(
+                    commandBuffer,
+                    source,
+                    VulkanNative.PipelineStage2AllCommands,
+                    VulkanNative.Access2MemoryWrite,
+                    VulkanNative.PipelineStage2Transfer,
+                    VulkanNative.Access2TransferRead);
+                _vk.CmdCopyBuffer(commandBuffer, source.Buffer, staging.Buffer, 1, &copy);
+                RecordBufferTransition(
+                    commandBuffer,
+                    staging,
+                    VulkanNative.PipelineStage2Transfer,
+                    VulkanNative.Access2TransferWrite,
+                    VulkanNative.PipelineStage2Host,
+                    VulkanNative.Access2HostRead);
+                VulkanNative.Check(_vk.EndCommandBuffer(commandBuffer), "vkEndCommandBuffer(buffer-readback)");
+                VulkanNative.VkCommandBufferSubmitInfo commandInfo = new()
+                {
+                    sType = VulkanNative.StructureCommandBufferSubmitInfo,
+                    commandBuffer = commandBuffer
+                };
+                VulkanNative.VkSubmitInfo2 submitInfo = new()
+                {
+                    sType = VulkanNative.StructureSubmitInfo2,
+                    commandBufferInfoCount = 1,
+                    pCommandBufferInfos = &commandInfo
+                };
+                VulkanNative.Check(_vk.QueueSubmit2(_queue, 1, &submitInfo, 0), "vkQueueSubmit2(buffer-readback)");
+                VulkanNative.Check(_vk.QueueWaitIdle(_queue), "vkQueueWaitIdle(buffer-readback)");
+                InvalidateMappedMemory(staging);
+                new ReadOnlySpan<byte>(staging.Mapped, destination.Length).CopyTo(destination);
+                return true;
+            }
+            finally
+            {
+                _vk.DestroyCommandPool(_vk.Device, pool, null);
+            }
+        }
+        finally
+        {
+            DestroyBuffer(stagingHandle);
+        }
+    }
+
     /// <inheritdoc />
-    public ReadOnlySpan<GpuPassTiming> GetLastGpuPassTimings() => ReadOnlySpan<GpuPassTiming>.Empty;
+    public ReadOnlySpan<GpuPassTiming> GetLastGpuPassTimings() => _lastGpuPassTimings;
 
     /// <inheritdoc />
     public void Dispose()
@@ -867,6 +1299,29 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
                 _vk.DeviceWaitIdle(_vk.Device);
             }
 
+            _uploadsBeforeFrame.Clear();
+            if (_descriptorPool != 0 && _vk.DestroyDescriptorPool != null)
+            {
+                _vk.DestroyDescriptorPool(_vk.Device, _descriptorPool, null);
+            }
+
+            foreach (FrameSlot? slot in _frameSlots)
+            {
+                if (slot?.DescriptorPool is > 0 && _vk.DestroyDescriptorPool != null)
+                {
+                    _vk.DestroyDescriptorPool(_vk.Device, slot.DescriptorPool, null);
+                    slot.DescriptorPool = 0;
+                }
+            }
+
+            foreach (FrameSlot? slot in _frameSlots)
+            {
+                if (slot is not null)
+                {
+                    DrainDeferredReleases(slot);
+                }
+            }
+
             if (_vk.DestroyPipeline != null)
             {
                 foreach (PipelineResource pipeline in _pipelines.Values)
@@ -877,43 +1332,12 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
 
             foreach (TextureResource texture in _textures.Values)
             {
-                if (_vk.DestroyImageView != null)
-                {
-                    _vk.DestroyImageView(_vk.Device, texture.View, null);
-                }
-
-                if (_vk.DestroyImage != null)
-                {
-                    _vk.DestroyImage(_vk.Device, texture.Image, null);
-                }
-
-                if (_vk.FreeMemory != null)
-                {
-                    _vk.FreeMemory(_vk.Device, texture.Memory, null);
-                }
+                ReleaseTexture(texture);
             }
 
             foreach (BufferResource buffer in _buffers.Values)
             {
-                if (_vk.UnmapMemory != null)
-                {
-                    _vk.UnmapMemory(_vk.Device, buffer.Memory);
-                }
-
-                if (_vk.DestroyBuffer != null)
-                {
-                    _vk.DestroyBuffer(_vk.Device, buffer.Buffer, null);
-                }
-
-                if (_vk.FreeMemory != null)
-                {
-                    _vk.FreeMemory(_vk.Device, buffer.Memory, null);
-                }
-            }
-
-            if (_descriptorPool != 0 && _vk.DestroyDescriptorPool != null)
-            {
-                _vk.DestroyDescriptorPool(_vk.Device, _descriptorPool, null);
+                ReleaseBuffer(buffer);
             }
 
             if (_rootPipelineLayout != 0 && _vk.DestroyPipelineLayout != null)
@@ -936,8 +1360,26 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
                 _vk.DestroyDescriptorSetLayout(_vk.Device, _bindlessUavSetLayout, null);
             }
 
-            foreach (FrameSlot slot in _frameSlots)
+            foreach (ulong sampler in _staticSamplers)
             {
+                if (sampler != 0 && _vk.DestroySampler != null)
+                {
+                    _vk.DestroySampler(_vk.Device, sampler, null);
+                }
+            }
+
+            foreach (FrameSlot? slot in _frameSlots)
+            {
+                if (slot is null)
+                {
+                    continue;
+                }
+
+                if (slot.QueryPool != 0 && _vk.DestroyQueryPool != null)
+                {
+                    _vk.DestroyQueryPool(_vk.Device, slot.QueryPool, null);
+                }
+
                 if (slot.Fence != 0 && _vk.DestroyFence != null)
                 {
                     _vk.DestroyFence(_vk.Device, slot.Fence, null);
@@ -1004,6 +1446,14 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
             : throw new ArgumentException($"Unknown or destroyed Vulkan texture handle {handle.Value}.", nameof(handle));
     }
 
+    private TextureViewResource GetTextureView(VulkanTextureViewHandle handle)
+    {
+        ThrowIfDisposed();
+        return _textureViews.TryGetValue(handle.Value, out TextureViewResource? resource)
+            ? resource
+            : throw new ArgumentException($"Unknown or destroyed Vulkan texture view handle {handle.Value}.", nameof(handle));
+    }
+
     internal PipelineResource GetPipeline(RhiPipelineHandle handle)
     {
         ThrowIfDisposed();
@@ -1022,34 +1472,75 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
         return _frameSlots[_currentFrameSlot];
     }
 
-    private ulong AllocateRootDescriptorSet()
+    internal BufferResource RootConstantsResource => _rootConstantsResource;
+
+    internal void AbandonCommandList(VulkanCommandList list)
     {
-        ulong layout = _rootSetLayout;
-        ulong set = 0;
-        VulkanNative.VkDescriptorSetAllocateInfo allocateInfo = new()
+        if (_frameActive && list.FrameIndex == _frameIndex && list.FrameSlot == _currentFrameSlot)
         {
-            sType = VulkanNative.StructureDescriptorSetAllocateInfo,
-            descriptorPool = _descriptorPool,
-            descriptorSetCount = 1,
-            pSetLayouts = &layout
-        };
-        VulkanNative.Check(_vk.AllocateDescriptorSets(_vk.Device, &allocateInfo, &set), "vkAllocateDescriptorSets");
-        VulkanNative.VkDescriptorBufferInfo bufferInfo = new()
+            FrameSlot slot = _frameSlots[_currentFrameSlot];
+            slot.AbandonedCommandListOrders.Add(list.SubmissionOrder);
+            AdvancePastAbandonedCommandLists(slot);
+        }
+    }
+
+    private static void AdvancePastAbandonedCommandLists(FrameSlot slot)
+    {
+        while (slot.AbandonedCommandListOrders.Remove(slot.NextCommandListToSubmit))
         {
-            buffer = _rootConstantsResource.Buffer,
-            range = VulkanBindingAbi.RootConstantsSizeBytes
-        };
-        VulkanNative.VkWriteDescriptorSet write = new()
+            slot.NextCommandListToSubmit++;
+        }
+    }
+
+    internal static uint GetImageAspectMaskForCommand(RhiFormat format) => GetImageAspectMask(format);
+
+    internal static uint GetDefaultTextureLayout(TextureResource texture)
+    {
+        if ((texture.Usage & VulkanNative.ImageSampled) != 0)
         {
-            sType = VulkanNative.StructureWriteDescriptorSet,
-            dstSet = set,
-            dstBinding = VulkanBindingAbi.RootConstantsBinding,
-            descriptorCount = 1,
-            descriptorType = VulkanNative.DescriptorUniformBufferDynamic,
-            pBufferInfo = &bufferInfo
+            return VulkanNative.ImageLayoutShaderReadOnly;
+        }
+
+        if ((texture.Usage & VulkanNative.ImageDepthStencilAttachment) != 0)
+        {
+            return VulkanNative.ImageLayoutDepthStencilAttachment;
+        }
+
+        if ((texture.Usage & VulkanNative.ImageColorAttachment) != 0)
+        {
+            return VulkanNative.ImageLayoutColorAttachment;
+        }
+
+        return VulkanNative.ImageLayoutGeneral;
+    }
+
+    internal void RecordBufferTransition(
+        nint commandBuffer,
+        BufferResource buffer,
+        ulong sourceStage,
+        ulong sourceAccess,
+        ulong destinationStage,
+        ulong destinationAccess)
+    {
+        VulkanNative.VkBufferMemoryBarrier2 barrier = new()
+        {
+            sType = VulkanNative.StructureBufferMemoryBarrier2,
+            srcStageMask = sourceStage,
+            srcAccessMask = sourceAccess,
+            dstStageMask = destinationStage,
+            dstAccessMask = destinationAccess,
+            srcQueueFamilyIndex = uint.MaxValue,
+            dstQueueFamilyIndex = uint.MaxValue,
+            buffer = buffer.Buffer,
+            size = buffer.Size
         };
-        _vk.UpdateDescriptorSets(_vk.Device, 1, &write, 0, null);
-        return set;
+        VulkanNative.VkDependencyInfo dependency = new()
+        {
+            sType = VulkanNative.StructureDependencyInfo,
+            bufferMemoryBarrierCount = 1,
+            pBufferMemoryBarriers = &barrier
+        };
+        _vk.CmdPipelineBarrier2(commandBuffer, &dependency);
     }
 
     internal uint AllocateRootConstants(ReadOnlySpan<uint> values)
@@ -1070,6 +1561,7 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
         Span<byte> destination = new((byte*)_rootConstantsResource.Mapped + offset, VulkanBindingAbi.RootConstantsSizeBytes);
         destination.Clear();
         MemoryMarshal.AsBytes(values).CopyTo(destination);
+        FlushMappedMemory(_rootConstantsResource);
         slot.RootCursor = offset + (ulong)VulkanBindingAbi.RootConstantsSizeBytes;
         return checked((uint)offset);
     }
@@ -1079,28 +1571,11 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
         uint oldLayout = texture.Layout;
         if (oldLayout == newLayout)
         {
-            if (newLayout != VulkanNative.ImageLayoutColorAttachment)
-            {
-                return;
-            }
+            return;
         }
 
-        ulong sourceStage = oldLayout == VulkanNative.ImageLayoutColorAttachment
-            ? VulkanNative.PipelineStage2ColorOutput
-            : oldLayout == VulkanNative.ImageLayoutTransferSrc
-                ? VulkanNative.PipelineStage2Transfer
-                : VulkanNative.PipelineStage2AllCommands;
-        ulong sourceAccess = oldLayout == VulkanNative.ImageLayoutColorAttachment
-            ? VulkanNative.Access2ColorAttachmentWrite
-            : oldLayout == VulkanNative.ImageLayoutTransferSrc
-                ? VulkanNative.Access2TransferRead
-                : 0;
-        ulong destinationStage = newLayout == VulkanNative.ImageLayoutColorAttachment
-            ? VulkanNative.PipelineStage2ColorOutput
-            : VulkanNative.PipelineStage2Transfer;
-        ulong destinationAccess = newLayout == VulkanNative.ImageLayoutColorAttachment
-            ? VulkanNative.Access2ColorAttachmentWrite | VulkanNative.Access2ColorAttachmentRead
-            : VulkanNative.Access2TransferRead;
+        (ulong sourceStage, ulong sourceAccess) = GetImageState(oldLayout, texture.Format);
+        (ulong destinationStage, ulong destinationAccess) = GetImageState(newLayout, texture.Format);
         VulkanNative.VkImageMemoryBarrier2 imageBarrier = new()
         {
             sType = VulkanNative.StructureImageMemoryBarrier2,
@@ -1115,9 +1590,9 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
             image = texture.Image,
             subresourceRange = new VulkanNative.VkImageSubresourceRange
             {
-                aspectMask = VulkanNative.ImageAspectColor,
-                levelCount = 1,
-                layerCount = 1
+                aspectMask = GetImageAspectMask(texture.Format),
+                levelCount = texture.MipLevels,
+                layerCount = texture.ArraySize
             }
         };
         VulkanNative.VkDependencyInfo dependency = new()
@@ -1130,12 +1605,562 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
         texture.Layout = newLayout;
     }
 
-    internal void RecordBindRootSet(nint commandBuffer, uint dynamicOffset)
+    internal void RecordBindRootSet(nint commandBuffer, uint dynamicOffset, ulong descriptorSet, uint pipelineBindPoint)
     {
         ulong layout = _rootPipelineLayout;
-        ulong descriptorSet = _rootDescriptorSet;
-        _vk.CmdBindDescriptorSets(commandBuffer, VulkanNative.PipelineBindPointGraphics, layout, 0, 1, &descriptorSet, 1, &dynamicOffset);
+        ulong* descriptorSets = stackalloc ulong[3] { descriptorSet, _bindlessSampledDescriptorSet, _bindlessUavDescriptorSet };
+        _vk.CmdBindDescriptorSets(commandBuffer, pipelineBindPoint, layout, 0, 3, descriptorSets, 1, &dynamicOffset);
     }
+
+    internal ProfileQuery BeginProfileScope(nint commandBuffer, string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        FrameSlot slot = GetCurrentFrameSlot();
+        if (slot.QueryPool == 0)
+        {
+            return new ProfileQuery(name, uint.MaxValue);
+        }
+
+        if (slot.NextProfileQueryIndex >= MaxGpuPassScopes)
+        {
+            throw new InvalidOperationException($"A Vulkan frame supports at most {MaxGpuPassScopes} GPU profile scopes.");
+        }
+
+        uint startQuery = 2 + (uint)(slot.NextProfileQueryIndex * 2);
+        slot.NextProfileQueryIndex++;
+        _vk.CmdWriteTimestamp2(commandBuffer, VulkanNative.PipelineStage2AllCommands, slot.QueryPool, startQuery);
+        return new ProfileQuery(name, startQuery);
+    }
+
+    internal void EndProfileScope(nint commandBuffer, ProfileQuery query)
+    {
+        if (query.StartQuery != uint.MaxValue)
+        {
+            FrameSlot slot = GetCurrentFrameSlot();
+            _vk.CmdWriteTimestamp2(commandBuffer, VulkanNative.PipelineStage2AllCommands, slot.QueryPool, query.StartQuery + 1);
+        }
+    }
+
+    internal BindlessDescriptorIndex GetOrAssignBufferBindlessIndex(BufferResource buffer)
+    {
+        EnsureBindlessAvailable();
+        if (buffer.BindlessIndex == uint.MaxValue)
+        {
+            uint index = AllocateBindlessIndex();
+            buffer.BindlessIndex = index;
+            VulkanNative.VkDescriptorBufferInfo bufferInfo = new() { buffer = buffer.Buffer, range = buffer.Size };
+            VulkanNative.VkWriteDescriptorSet write = new()
+            {
+                sType = VulkanNative.StructureWriteDescriptorSet,
+                dstSet = _bindlessSampledDescriptorSet,
+                dstBinding = VulkanBindingAbi.BindlessStructuredBufferBinding,
+                dstArrayElement = index,
+                descriptorCount = 1,
+                descriptorType = VulkanNative.DescriptorStorageBuffer,
+                pBufferInfo = &bufferInfo
+            };
+            _vk.UpdateDescriptorSets(_vk.Device, 1, &write, 0, null);
+        }
+
+        return new BindlessDescriptorIndex(buffer.BindlessIndex);
+    }
+
+    internal BindlessDescriptorIndex GetOrAssignTextureBindlessIndex(TextureResource texture, bool unorderedAccess = false)
+    {
+        EnsureBindlessAvailable();
+        if (unorderedAccess)
+        {
+            if ((texture.Usage & VulkanNative.ImageStorage) == 0)
+            {
+                throw new InvalidOperationException("The texture was not created for unordered access.");
+            }
+
+            if (texture.BindlessUavIndex == uint.MaxValue)
+            {
+                uint index = AllocateBindlessIndex();
+                texture.BindlessUavIndex = index;
+                VulkanNative.VkDescriptorImageInfo imageInfo = new()
+                {
+                    imageView = texture.View,
+                    imageLayout = VulkanNative.ImageLayoutGeneral
+                };
+                VulkanNative.VkWriteDescriptorSet write = new()
+                {
+                    sType = VulkanNative.StructureWriteDescriptorSet,
+                    dstSet = _bindlessUavDescriptorSet,
+                    dstBinding = VulkanBindingAbi.BindlessUavBinding,
+                    dstArrayElement = index,
+                    descriptorCount = 1,
+                    descriptorType = VulkanNative.DescriptorStorageImage,
+                    pImageInfo = &imageInfo
+                };
+                _vk.UpdateDescriptorSets(_vk.Device, 1, &write, 0, null);
+            }
+
+            return new BindlessDescriptorIndex(texture.BindlessUavIndex);
+        }
+
+        if ((texture.Usage & VulkanNative.ImageSampled) == 0)
+        {
+            throw new InvalidOperationException("The texture was not created for shader-resource access.");
+        }
+
+        if (texture.BindlessIndex == uint.MaxValue)
+        {
+            uint index = AllocateBindlessIndex();
+            texture.BindlessIndex = index;
+            uint binding = IsUnsignedFormat(texture.Format)
+                ? VulkanBindingAbi.BindlessUintTextureBinding
+                : VulkanBindingAbi.BindlessFloatTextureBinding;
+            VulkanNative.VkDescriptorImageInfo imageInfo = new()
+            {
+                imageView = texture.View,
+                imageLayout = VulkanNative.ImageLayoutShaderReadOnly
+            };
+            VulkanNative.VkWriteDescriptorSet write = new()
+            {
+                sType = VulkanNative.StructureWriteDescriptorSet,
+                dstSet = _bindlessSampledDescriptorSet,
+                dstBinding = binding,
+                dstArrayElement = index,
+                descriptorCount = 1,
+                descriptorType = VulkanNative.DescriptorSampledImage,
+                pImageInfo = &imageInfo
+            };
+            _vk.UpdateDescriptorSets(_vk.Device, 1, &write, 0, null);
+        }
+
+        return new BindlessDescriptorIndex(texture.BindlessIndex);
+    }
+
+    private uint AllocateBindlessIndex()
+    {
+        if (_freeBindlessIndices.TryDequeue(out uint index))
+        {
+            return index;
+        }
+
+        if (_nextBindlessIndex >= _bindlessDescriptorCapacity)
+        {
+            throw new InvalidOperationException("The Vulkan bindless descriptor table is full.");
+        }
+
+        return _nextBindlessIndex++;
+    }
+
+    private void EnsureBindlessAvailable()
+    {
+        if (!SupportsDescriptorIndexing || _bindlessDescriptorCapacity == 0)
+        {
+            throw new NotSupportedException("The selected Vulkan device does not support ABI v1 bindless descriptor indexing.");
+        }
+    }
+
+    private void QueueBufferUpload(BufferResource target, ulong destinationOffset, ReadOnlySpan<byte> bytes)
+    {
+        if (_frameActive)
+        {
+            StageUpload(_frameSlots[_currentFrameSlot], new PendingUpload(target, null, bytes.ToArray(), destinationOffset, 0, 0, 0, 0, 0));
+        }
+        else
+        {
+            _uploadsBeforeFrame.Add(new PendingUpload(target, null, bytes.ToArray(), destinationOffset, 0, 0, 0, 0, 0));
+        }
+    }
+
+    private void QueueTextureUpload(TextureResource target, byte[] bytes, uint x, uint y, uint width, uint height, uint mipLevel)
+    {
+        PendingUpload upload = new(null, target, bytes, 0, x, y, width, height, mipLevel);
+        if (_frameActive)
+        {
+            StageUpload(_frameSlots[_currentFrameSlot], upload);
+        }
+        else
+        {
+            _uploadsBeforeFrame.Add(upload);
+        }
+    }
+
+    private void StageUpload(FrameSlot slot, PendingUpload upload)
+    {
+        BufferResource staging = slot.StagingBuffer
+            ?? throw new InvalidOperationException("The Vulkan frame staging ring is not initialized.");
+        ulong offset = AlignUp(slot.StagingCursor, 16);
+        ulong length = (ulong)upload.Data.Length;
+        if (length > staging.Size || offset > staging.Size - length)
+        {
+            throw new InvalidOperationException("The per-frame Vulkan staging upload ring is exhausted.");
+        }
+
+        upload.Data.AsSpan().CopyTo(new Span<byte>((byte*)staging.Mapped + offset, upload.Data.Length));
+        FlushMappedMemory(staging);
+        upload.StagingOffset = offset;
+        slot.StagingCursor = offset + length;
+        slot.Uploads.Add(upload);
+    }
+
+    private void SubmitCommandBuffer(nint commandBuffer, string operation)
+    {
+        VulkanNative.VkCommandBufferSubmitInfo commandInfo = new()
+        {
+            sType = VulkanNative.StructureCommandBufferSubmitInfo,
+            commandBuffer = commandBuffer
+        };
+        VulkanNative.VkSubmitInfo2 submitInfo = new()
+        {
+            sType = VulkanNative.StructureSubmitInfo2,
+            commandBufferInfoCount = 1,
+            pCommandBufferInfos = &commandInfo
+        };
+        VulkanNative.Check(_vk.QueueSubmit2(_queue, 1, &submitInfo, 0), operation);
+    }
+
+    private void FlushMappedMemory(BufferResource resource)
+    {
+        if (resource.Mapped == null || (resource.MemoryFlags & VulkanNative.MemoryHostCoherent) != 0)
+        {
+            return;
+        }
+
+        VulkanNative.VkMappedMemoryRange range = new()
+        {
+            sType = VulkanNative.StructureMappedMemoryRange,
+            memory = resource.Memory,
+            size = ulong.MaxValue
+        };
+        VulkanNative.Check(_vk.FlushMappedMemoryRanges(_vk.Device, 1, &range), "vkFlushMappedMemoryRanges");
+    }
+
+    private void InvalidateMappedMemory(BufferResource resource)
+    {
+        if (resource.Mapped == null || (resource.MemoryFlags & VulkanNative.MemoryHostCoherent) != 0)
+        {
+            return;
+        }
+
+        VulkanNative.VkMappedMemoryRange range = new()
+        {
+            sType = VulkanNative.StructureMappedMemoryRange,
+            memory = resource.Memory,
+            size = ulong.MaxValue
+        };
+        VulkanNative.Check(_vk.InvalidateMappedMemoryRanges(_vk.Device, 1, &range), "vkInvalidateMappedMemoryRanges");
+    }
+
+    private void SubmitPendingUploads(FrameSlot slot)
+    {
+        if (slot.Uploads.Count == 0)
+        {
+            return;
+        }
+
+        nint commandBuffer = AllocateFrameCommandBuffer(slot);
+        VulkanNative.VkCommandBufferBeginInfo beginInfo = CommandBufferBeginInfo;
+        VulkanNative.Check(_vk.BeginCommandBuffer(commandBuffer, &beginInfo), "vkBeginCommandBuffer(upload)");
+        VulkanNative.VkMemoryBarrier2 preCopyBarrier = new()
+        {
+            sType = VulkanNative.StructureMemoryBarrier2,
+            srcStageMask = VulkanNative.PipelineStage2AllCommands,
+            srcAccessMask = VulkanNative.Access2MemoryRead | VulkanNative.Access2MemoryWrite,
+            dstStageMask = VulkanNative.PipelineStage2Transfer,
+            dstAccessMask = VulkanNative.Access2TransferWrite
+        };
+        VulkanNative.VkDependencyInfo preCopyDependency = new()
+        {
+            sType = VulkanNative.StructureDependencyInfo,
+            memoryBarrierCount = 1,
+            pMemoryBarriers = &preCopyBarrier
+        };
+        _vk.CmdPipelineBarrier2(commandBuffer, &preCopyDependency);
+        bool hasPreviousBufferCopy = false;
+        foreach (PendingUpload upload in slot.Uploads)
+        {
+            if (upload.Buffer is { } buffer)
+            {
+                if (hasPreviousBufferCopy)
+                {
+                    VulkanNative.VkMemoryBarrier2 copyOrderingBarrier = new()
+                    {
+                        sType = VulkanNative.StructureMemoryBarrier2,
+                        srcStageMask = VulkanNative.PipelineStage2Transfer,
+                        srcAccessMask = VulkanNative.Access2TransferWrite,
+                        dstStageMask = VulkanNative.PipelineStage2Transfer,
+                        dstAccessMask = VulkanNative.Access2TransferWrite
+                    };
+                    VulkanNative.VkDependencyInfo copyOrderingDependency = new()
+                    {
+                        sType = VulkanNative.StructureDependencyInfo,
+                        memoryBarrierCount = 1,
+                        pMemoryBarriers = &copyOrderingBarrier
+                    };
+                    _vk.CmdPipelineBarrier2(commandBuffer, &copyOrderingDependency);
+                }
+
+                VulkanNative.VkBufferCopy copy = new()
+                {
+                    srcOffset = upload.StagingOffset,
+                    dstOffset = upload.DestinationOffset,
+                    size = (ulong)upload.Data.Length
+                };
+                _vk.CmdCopyBuffer(commandBuffer, slot.StagingBuffer!.Buffer, buffer.Buffer, 1, &copy);
+                RecordBufferBarrier(commandBuffer, buffer, VulkanNative.PipelineStage2Transfer, VulkanNative.Access2TransferWrite);
+                hasPreviousBufferCopy = true;
+            }
+            else if (upload.Texture is { } texture)
+            {
+                RecordImageBarrier(commandBuffer, texture, VulkanNative.ImageLayoutTransferDst);
+                VulkanNative.VkBufferImageCopy copy = new()
+                {
+                    bufferOffset = upload.StagingOffset,
+                    aspectMask = GetImageAspectMask(texture.Format),
+                    mipLevel = upload.MipLevel,
+                    layerCount = 1,
+                    imageOffsetX = checked((int)upload.X),
+                    imageOffsetY = checked((int)upload.Y),
+                    imageExtentWidth = upload.Width,
+                    imageExtentHeight = upload.Height,
+                    imageExtentDepth = 1
+                };
+                _vk.CmdCopyBufferToImage(
+                    commandBuffer,
+                    slot.StagingBuffer!.Buffer,
+                    texture.Image,
+                    VulkanNative.ImageLayoutTransferDst,
+                    1,
+                    &copy);
+                uint finalLayout = (texture.Usage & VulkanNative.ImageSampled) != 0
+                    ? VulkanNative.ImageLayoutShaderReadOnly
+                    : (texture.Usage & VulkanNative.ImageDepthStencilAttachment) != 0
+                        ? VulkanNative.ImageLayoutDepthStencilAttachment
+                        : (texture.Usage & VulkanNative.ImageColorAttachment) != 0
+                            ? VulkanNative.ImageLayoutColorAttachment
+                            : VulkanNative.ImageLayoutGeneral;
+                RecordImageBarrier(commandBuffer, texture, finalLayout);
+            }
+        }
+
+        VulkanNative.Check(_vk.EndCommandBuffer(commandBuffer), "vkEndCommandBuffer(upload)");
+        VulkanNative.VkCommandBufferSubmitInfo commandInfo = new()
+        {
+            sType = VulkanNative.StructureCommandBufferSubmitInfo,
+            commandBuffer = commandBuffer
+        };
+        VulkanNative.VkSubmitInfo2 submitInfo = new()
+        {
+            sType = VulkanNative.StructureSubmitInfo2,
+            commandBufferInfoCount = 1,
+            pCommandBufferInfos = &commandInfo
+        };
+        VulkanNative.Check(_vk.QueueSubmit2(_queue, 1, &submitInfo, 0), "vkQueueSubmit2(upload)");
+        slot.Uploads.Clear();
+    }
+
+    private nint AllocateFrameCommandBuffer(FrameSlot slot)
+    {
+        if (slot.CommandBuffersIssued >= MaxFrameCommandBuffers)
+        {
+            throw new InvalidOperationException("The per-frame Vulkan command-buffer pool is exhausted.");
+        }
+
+        if (slot.CommandBuffersIssued == slot.CommandBuffers.Count)
+        {
+            VulkanNative.VkCommandBufferAllocateInfo allocationInfo = new()
+            {
+                sType = VulkanNative.StructureCommandBufferAllocateInfo,
+                commandPool = slot.CommandPool,
+                level = VulkanNative.CommandBufferLevelPrimary,
+                commandBufferCount = 1
+            };
+            nint commandBuffer = 0;
+            VulkanNative.Check(_vk.AllocateCommandBuffers(_vk.Device, &allocationInfo, &commandBuffer), "vkAllocateCommandBuffers(frame)");
+            slot.CommandBuffers.Add(commandBuffer);
+        }
+
+        return slot.CommandBuffers[slot.CommandBuffersIssued++];
+    }
+
+    private void RecordBufferBarrier(nint commandBuffer, BufferResource buffer, ulong sourceStage, ulong sourceAccess)
+    {
+        VulkanNative.VkBufferMemoryBarrier2 barrier = new()
+        {
+            sType = VulkanNative.StructureBufferMemoryBarrier2,
+            srcStageMask = sourceStage,
+            srcAccessMask = sourceAccess,
+            dstStageMask = VulkanNative.PipelineStage2AllCommands,
+            dstAccessMask = VulkanNative.Access2MemoryRead | VulkanNative.Access2MemoryWrite,
+            srcQueueFamilyIndex = uint.MaxValue,
+            dstQueueFamilyIndex = uint.MaxValue,
+            buffer = buffer.Buffer,
+            size = buffer.Size
+        };
+        VulkanNative.VkDependencyInfo dependency = new()
+        {
+            sType = VulkanNative.StructureDependencyInfo,
+            bufferMemoryBarrierCount = 1,
+            pBufferMemoryBarriers = &barrier
+        };
+        _vk.CmdPipelineBarrier2(commandBuffer, &dependency);
+    }
+
+    private void DeferRelease(Action release)
+    {
+        int slotIndex = _frameActive ? _currentFrameSlot : _lastSubmittedFrameSlot;
+        if (slotIndex < 0 || _vk.Device == 0)
+        {
+            release();
+            return;
+        }
+
+        _frameSlots[slotIndex].DeferredReleases.Add(release);
+        Interlocked.Increment(ref _pendingDeferredReleaseCount);
+    }
+
+    private void DrainDeferredReleases(FrameSlot slot)
+    {
+        foreach (Action release in slot.DeferredReleases)
+        {
+            release();
+            Interlocked.Decrement(ref _pendingDeferredReleaseCount);
+        }
+
+        slot.DeferredReleases.Clear();
+    }
+
+    private void ReleaseBuffer(BufferResource resource)
+    {
+        if (resource.BindlessIndex != uint.MaxValue)
+        {
+            _freeBindlessIndices.Enqueue(resource.BindlessIndex);
+        }
+
+        if (resource.Mapped != null)
+        {
+            _vk.UnmapMemory(_vk.Device, resource.Memory);
+        }
+
+        _vk.DestroyBuffer(_vk.Device, resource.Buffer, null);
+        _vk.FreeMemory(_vk.Device, resource.Memory, null);
+    }
+
+    private void ReleaseTexture(TextureResource resource)
+    {
+        foreach (TextureViewResource view in resource.Views)
+        {
+            ReleaseTextureView(view);
+        }
+
+        resource.Views.Clear();
+        if (resource.BindlessIndex != uint.MaxValue)
+        {
+            _freeBindlessIndices.Enqueue(resource.BindlessIndex);
+        }
+
+        if (resource.BindlessUavIndex != uint.MaxValue)
+        {
+            _freeBindlessIndices.Enqueue(resource.BindlessUavIndex);
+        }
+
+        _vk.DestroyImageView(_vk.Device, resource.View, null);
+        _vk.DestroyImageView(_vk.Device, resource.AttachmentView, null);
+        _vk.DestroyImage(_vk.Device, resource.Image, null);
+        _vk.FreeMemory(_vk.Device, resource.Memory, null);
+    }
+
+    private void ReleaseTextureView(TextureViewResource resource)
+    {
+        if (resource.BindlessIndex != uint.MaxValue)
+        {
+            _freeBindlessIndices.Enqueue(resource.BindlessIndex);
+        }
+
+        _vk.DestroyImageView(_vk.Device, resource.View, null);
+    }
+
+    private void InitializeStagingRings()
+    {
+        foreach (FrameSlot slot in _frameSlots)
+        {
+            RhiBufferHandle handle = CreateBuffer(new RhiBufferDesc(
+                StagingRingBytesPerFrame,
+                RhiBufferUsage.CopySrc,
+                RhiHeapType.Upload,
+                DebugName: "VulkanFrameUploadRing"));
+            slot.StagingBuffer = GetBuffer(handle);
+        }
+    }
+
+    private void ReadCompletedGpuTime(FrameSlot slot)
+    {
+        LastGpuFrameTimeMs = 0;
+        _lastGpuPassTimings = [];
+        if (slot.QueryPool == 0 || _timestampValidBits == 0 || !(_timestampPeriodNanoseconds > 0))
+        {
+            return;
+        }
+
+        ulong* timestamps = stackalloc ulong[2];
+        int result = _vk.GetQueryPoolResults(
+            _vk.Device,
+            slot.QueryPool,
+            0,
+            2,
+            2 * sizeof(ulong),
+            timestamps,
+            sizeof(ulong),
+            VulkanNative.QueryResult64);
+        if (result != VulkanNative.Success)
+        {
+            return;
+        }
+
+        ulong validMask = _timestampValidBits >= 64 ? ulong.MaxValue : (1UL << (int)_timestampValidBits) - 1;
+        ulong elapsedTicks = (timestamps[1] - timestamps[0]) & validMask;
+        LastGpuFrameTimeMs = elapsedTicks * _timestampPeriodNanoseconds / 1_000_000.0;
+        if (slot.ProfileQueries.Count == 0)
+        {
+            return;
+        }
+
+        List<GpuPassTiming> passTimings = new(slot.ProfileQueries.Count);
+        ulong* passTimestamps = stackalloc ulong[2];
+        foreach (ProfileQuery query in slot.ProfileQueries)
+        {
+            result = _vk.GetQueryPoolResults(
+                _vk.Device,
+                slot.QueryPool,
+                query.StartQuery,
+                2,
+                2 * sizeof(ulong),
+                passTimestamps,
+                sizeof(ulong),
+                VulkanNative.QueryResult64);
+            if (result != VulkanNative.Success)
+            {
+                continue;
+            }
+
+            ulong startTicks = (passTimestamps[0] - timestamps[0]) & validMask;
+            ulong durationTicks = (passTimestamps[1] - passTimestamps[0]) & validMask;
+            passTimings.Add(new GpuPassTiming(
+                query.Name,
+                startTicks * _timestampPeriodNanoseconds / 1_000_000.0,
+                durationTicks * _timestampPeriodNanoseconds / 1_000_000.0));
+        }
+
+        _lastGpuPassTimings = passTimings.ToArray();
+    }
+
+    private static (ulong Stage, ulong Access) GetImageState(uint layout, RhiFormat format) => layout switch
+    {
+        VulkanNative.ImageLayoutColorAttachment => (VulkanNative.PipelineStage2ColorOutput, VulkanNative.Access2ColorAttachmentRead | VulkanNative.Access2ColorAttachmentWrite),
+        VulkanNative.ImageLayoutDepthStencilAttachment => (VulkanNative.PipelineStage2EarlyFragmentTests | VulkanNative.PipelineStage2LateFragmentTests, VulkanNative.Access2DepthStencilAttachmentRead | VulkanNative.Access2DepthStencilAttachmentWrite),
+        VulkanNative.ImageLayoutDepthStencilReadOnly => (VulkanNative.PipelineStage2EarlyFragmentTests | VulkanNative.PipelineStage2LateFragmentTests | VulkanNative.PipelineStage2FragmentShader, VulkanNative.Access2DepthStencilAttachmentRead | VulkanNative.Access2ShaderRead),
+        VulkanNative.ImageLayoutShaderReadOnly => (VulkanNative.PipelineStage2VertexShader | VulkanNative.PipelineStage2FragmentShader | VulkanNative.PipelineStage2ComputeShader, VulkanNative.Access2ShaderRead),
+        VulkanNative.ImageLayoutTransferSrc => (VulkanNative.PipelineStage2Transfer, VulkanNative.Access2TransferRead),
+        VulkanNative.ImageLayoutTransferDst => (VulkanNative.PipelineStage2Transfer, VulkanNative.Access2TransferWrite),
+        VulkanNative.ImageLayoutGeneral => (VulkanNative.PipelineStage2AllCommands, VulkanNative.Access2ShaderRead | VulkanNative.Access2ShaderWrite),
+        _ => (VulkanNative.PipelineStage2AllCommands, 0)
+    };
 
     private void CreateInstance(bool disableValidation = false)
     {
@@ -1396,6 +2421,7 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
 
     private void CreateLogicalDevice(
         uint queueFamilyIndex,
+        VulkanNative.VkPhysicalDeviceFeatures2 supportedCoreFeatures,
         VulkanNative.VkPhysicalDeviceVulkan11Features supported11,
         VulkanNative.VkPhysicalDeviceVulkan12Features supported12)
     {
@@ -1434,10 +2460,21 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
         };
         features11.pNext = &features12;
         features12.pNext = &features13;
+        VulkanNative.VkPhysicalDeviceFeatures2 coreFeatures = new()
+        {
+            sType = VulkanNative.StructurePhysicalDeviceFeatures2,
+            pNext = &features11
+        };
+        coreFeatures.features[3] = supportedCoreFeatures.features[3];
+        coreFeatures.features[9] = supportedCoreFeatures.features[9];
+        coreFeatures.features[10] = supportedCoreFeatures.features[10];
+        coreFeatures.features[26] = supportedCoreFeatures.features[26];
+        coreFeatures.features[31] = supportedCoreFeatures.features[31];
+        coreFeatures.features[32] = supportedCoreFeatures.features[32];
         VulkanNative.VkDeviceCreateInfo createInfo = new()
         {
             sType = VulkanNative.StructureDeviceCreateInfo,
-            pNext = &features11,
+            pNext = &coreFeatures,
             queueCreateInfoCount = 1,
             pQueueCreateInfos = &queueInfo
         };
@@ -1474,28 +2511,216 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
             };
             ulong fence = 0;
             VulkanNative.Check(_vk.CreateFence(_vk.Device, &fenceInfo, null, &fence), "vkCreateFence(frame)");
-            _frameSlots[index] = new FrameSlot(commandPool, commandBuffer, fence);
+            ulong queryPool = 0;
+            if (_timestampValidBits != 0 && _timestampPeriodNanoseconds > 0)
+            {
+                VulkanNative.VkQueryPoolCreateInfo queryInfo = new()
+                {
+                    sType = VulkanNative.StructureQueryPoolCreateInfo,
+                    queryType = VulkanNative.QueryTypeTimestamp,
+                    queryCount = (uint)(2 + MaxGpuPassScopes * 2)
+                };
+                VulkanNative.Check(_vk.CreateQueryPool(_vk.Device, &queryInfo, null, &queryPool), "vkCreateQueryPool(frame)");
+            }
+
+            _frameSlots[index] = new FrameSlot(commandPool, commandBuffer, fence, queryPool);
         }
+    }
+
+    private void CreateStaticSamplers()
+    {
+        for (uint index = 0; index < _staticSamplers.Length; index++)
+        {
+            bool linear = index is 0 or 1 or 4;
+            uint addressMode = index switch
+            {
+                0 or 3 => VulkanNative.SamplerAddressModeRepeat,
+                4 or 5 => VulkanNative.SamplerAddressModeMirroredRepeat,
+                _ => VulkanNative.SamplerAddressModeClampToEdge
+            };
+            VulkanNative.VkSamplerCreateInfo samplerInfo = new()
+            {
+                sType = VulkanNative.StructureSamplerCreateInfo,
+                magFilter = linear ? VulkanNative.FilterLinear : VulkanNative.FilterNearest,
+                minFilter = linear ? VulkanNative.FilterLinear : VulkanNative.FilterNearest,
+                mipmapMode = linear ? VulkanNative.SamplerMipmapModeLinear : VulkanNative.SamplerMipmapModeNearest,
+                addressModeU = addressMode,
+                addressModeV = addressMode,
+                addressModeW = addressMode,
+                compareOp = index == 1 ? 3u : VulkanNative.CompareOpNever,
+                maxAnisotropy = 1,
+                maxLod = float.MaxValue,
+                borderColor = 0
+            };
+            ulong sampler = 0;
+            VulkanNative.Check(_vk.CreateSampler(_vk.Device, &samplerInfo, null, &sampler), "vkCreateSampler(static)");
+            _staticSamplers[index] = sampler;
+        }
+    }
+
+    private void InitializeFrameDescriptorPools()
+    {
+        VulkanNative.VkDescriptorPoolSize* sizes = stackalloc VulkanNative.VkDescriptorPoolSize[4];
+        sizes[0] = new VulkanNative.VkDescriptorPoolSize { type = VulkanNative.DescriptorUniformBufferDynamic, descriptorCount = MaxDescriptorSetsPerFrameSlot };
+        sizes[1] = new VulkanNative.VkDescriptorPoolSize { type = VulkanNative.DescriptorUniformBuffer, descriptorCount = 2 * MaxDescriptorSetsPerFrameSlot };
+        sizes[2] = new VulkanNative.VkDescriptorPoolSize { type = VulkanNative.DescriptorStorageBuffer, descriptorCount = 7 * MaxDescriptorSetsPerFrameSlot };
+        sizes[3] = new VulkanNative.VkDescriptorPoolSize { type = VulkanNative.DescriptorSampler, descriptorCount = 6 * MaxDescriptorSetsPerFrameSlot };
+        foreach (FrameSlot slot in _frameSlots)
+        {
+            VulkanNative.VkDescriptorPoolCreateInfo poolInfo = new()
+            {
+                sType = VulkanNative.StructureDescriptorPoolCreateInfo,
+                maxSets = MaxDescriptorSetsPerFrameSlot,
+                poolSizeCount = 4,
+                pPoolSizes = sizes
+            };
+            ulong descriptorPool = 0;
+            VulkanNative.Check(_vk.CreateDescriptorPool(_vk.Device, &poolInfo, null, &descriptorPool), "vkCreateDescriptorPool(frame)");
+            slot.DescriptorPool = descriptorPool;
+        }
+    }
+
+    internal ulong AllocateCommandDescriptorSet(BufferResource?[] buffers, ulong[] offsets)
+    {
+        FrameSlot slot = GetCurrentFrameSlot();
+        if (buffers.Length != 10 || offsets.Length != buffers.Length)
+        {
+            throw new ArgumentException("The ABI v1 Set 0 binding state has an unexpected size.", nameof(buffers));
+        }
+
+        if (slot.DescriptorSetsAllocated >= MaxDescriptorSetsPerFrameSlot)
+        {
+            throw new InvalidOperationException("The per-frame Vulkan descriptor-set pool is exhausted.");
+        }
+
+        ulong layout = _rootSetLayout;
+        ulong set = 0;
+        VulkanNative.VkDescriptorSetAllocateInfo allocateInfo = new()
+        {
+            sType = VulkanNative.StructureDescriptorSetAllocateInfo,
+            descriptorPool = slot.DescriptorPool,
+            descriptorSetCount = 1,
+            pSetLayouts = &layout
+        };
+        VulkanNative.Check(_vk.AllocateDescriptorSets(_vk.Device, &allocateInfo, &set), "vkAllocateDescriptorSets(frame)");
+        slot.DescriptorSetsAllocated++;
+
+        for (int bindingIndex = 0; bindingIndex < buffers.Length; bindingIndex++)
+        {
+            BufferResource? buffer = buffers[bindingIndex];
+            if (buffer is null)
+            {
+                continue;
+            }
+
+            ulong offset = offsets[bindingIndex];
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(offset, buffer.Size);
+            uint descriptorType = bindingIndex switch
+            {
+                0 => VulkanNative.DescriptorUniformBufferDynamic,
+                1 or 2 => VulkanNative.DescriptorUniformBuffer,
+                _ => VulkanNative.DescriptorStorageBuffer
+            };
+            if (bindingIndex <= 2 && offset % _minimumUniformBufferOffsetAlignment != 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(offsets), "Uniform buffer offsets must satisfy the Vulkan device alignment.");
+            }
+
+            uint binding = bindingIndex switch
+            {
+                0 or 1 or 2 => (uint)bindingIndex,
+                >= 3 and <= 7 => VulkanBindingAbi.ShaderResourceBindingBase + (uint)(bindingIndex - 3),
+                _ => VulkanBindingAbi.UnorderedAccessBindingBase + (uint)(bindingIndex - 8)
+            };
+            ulong range = bindingIndex == 0 && ReferenceEquals(buffer, _rootConstantsResource)
+                ? VulkanBindingAbi.RootConstantsSizeBytes
+                : descriptorType is VulkanNative.DescriptorUniformBuffer or VulkanNative.DescriptorUniformBufferDynamic
+                    ? Math.Min(buffer.Size - offset, 65536UL)
+                    : buffer.Size - offset;
+            VulkanNative.VkDescriptorBufferInfo bufferInfo = new()
+            {
+                buffer = buffer.Buffer,
+                offset = offset,
+                range = range
+            };
+            VulkanNative.VkWriteDescriptorSet write = new()
+            {
+                sType = VulkanNative.StructureWriteDescriptorSet,
+                dstSet = set,
+                dstBinding = binding,
+                descriptorCount = 1,
+                descriptorType = descriptorType,
+                pBufferInfo = &bufferInfo
+            };
+            _vk.UpdateDescriptorSets(_vk.Device, 1, &write, 0, null);
+        }
+
+        return set;
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage(
         "Performance",
         "CA1508",
         Justification = "Vulkan initializes descriptor-set layout and pool handles through output pointers.")]
-    private (ulong RootLayout, ulong SampledLayout, ulong UavLayout, ulong PipelineLayout, ulong DescriptorPool) CreateRootDescriptorState()
+    private (ulong RootLayout, ulong SampledLayout, ulong UavLayout, ulong PipelineLayout, ulong DescriptorPool, ulong SampledSet, ulong UavSet) CreateRootDescriptorState()
     {
-        VulkanNative.VkDescriptorSetLayoutBinding rootBinding = new()
+        VulkanNative.VkDescriptorSetLayoutBinding* rootBindings = stackalloc VulkanNative.VkDescriptorSetLayoutBinding[16];
+        ulong* immutableSamplers = stackalloc ulong[_staticSamplers.Length];
+        for (int index = 0; index < _staticSamplers.Length; index++)
         {
-            binding = VulkanBindingAbi.RootConstantsBinding,
-            descriptorType = VulkanNative.DescriptorUniformBufferDynamic,
-            descriptorCount = 1,
-            stageFlags = 0x7fffffff
-        };
+            immutableSamplers[index] = _staticSamplers[index];
+        }
+
+        for (uint index = 0; index < 3; index++)
+        {
+            rootBindings[index] = new VulkanNative.VkDescriptorSetLayoutBinding
+            {
+                binding = index,
+                descriptorType = index == 0 ? VulkanNative.DescriptorUniformBufferDynamic : VulkanNative.DescriptorUniformBuffer,
+                descriptorCount = 1,
+                stageFlags = 0x7fffffff
+            };
+        }
+
+        for (uint index = 0; index < 5; index++)
+        {
+            rootBindings[3 + index] = new VulkanNative.VkDescriptorSetLayoutBinding
+            {
+                binding = VulkanBindingAbi.ShaderResourceBindingBase + index,
+                descriptorType = VulkanNative.DescriptorStorageBuffer,
+                descriptorCount = 1,
+                stageFlags = 0x7fffffff
+            };
+        }
+
+        for (uint index = 0; index < 2; index++)
+        {
+            rootBindings[8 + index] = new VulkanNative.VkDescriptorSetLayoutBinding
+            {
+                binding = VulkanBindingAbi.UnorderedAccessBindingBase + index,
+                descriptorType = VulkanNative.DescriptorStorageBuffer,
+                descriptorCount = 1,
+                stageFlags = 0x7fffffff
+            };
+        }
+
+        for (uint index = 0; index < 6; index++)
+        {
+            rootBindings[10 + index] = new VulkanNative.VkDescriptorSetLayoutBinding
+            {
+                binding = VulkanBindingAbi.SamplerBindingBase + index,
+                descriptorType = VulkanNative.DescriptorSampler,
+                descriptorCount = 1,
+                stageFlags = 0x7fffffff,
+                pImmutableSamplers = immutableSamplers + index
+            };
+        }
+
         VulkanNative.VkDescriptorSetLayoutCreateInfo setInfo = new()
         {
             sType = VulkanNative.StructureDescriptorSetLayoutCreateInfo,
-            bindingCount = 1,
-            pBindings = &rootBinding
+            bindingCount = 16,
+            pBindings = rootBindings
         };
         ulong setLayout = 0;
         VulkanNative.Check(_vk.CreateDescriptorSetLayout(_vk.Device, &setInfo, null, &setLayout), "vkCreateDescriptorSetLayout");
@@ -1594,20 +2819,48 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
             };
             VulkanNative.Check(_vk.CreatePipelineLayout(_vk.Device, &pipelineInfo, null, &pipelineLayout), "vkCreatePipelineLayout");
 
-            VulkanNative.VkDescriptorPoolSize poolSize = new()
+            VulkanNative.VkDescriptorPoolSize* poolSizes = stackalloc VulkanNative.VkDescriptorPoolSize[3];
+            uint poolSizeCount = 0;
+            if (SupportsDescriptorIndexing && _bindlessDescriptorCapacity > 0)
             {
-                type = VulkanNative.DescriptorUniformBufferDynamic,
-                descriptorCount = 1
-            };
+                poolSizes[0] = new VulkanNative.VkDescriptorPoolSize
+                {
+                    type = VulkanNative.DescriptorSampledImage,
+                    descriptorCount = checked(2 * _bindlessDescriptorCapacity)
+                };
+                poolSizes[1] = new VulkanNative.VkDescriptorPoolSize
+                {
+                    type = VulkanNative.DescriptorStorageBuffer,
+                    descriptorCount = _bindlessDescriptorCapacity
+                };
+                poolSizes[2] = new VulkanNative.VkDescriptorPoolSize
+                {
+                    type = VulkanNative.DescriptorStorageImage,
+                    descriptorCount = _bindlessDescriptorCapacity
+                };
+                poolSizeCount = 3;
+            }
+
             VulkanNative.VkDescriptorPoolCreateInfo poolInfo = new()
             {
                 sType = VulkanNative.StructureDescriptorPoolCreateInfo,
-                maxSets = 1,
-                poolSizeCount = 1,
-                pPoolSizes = &poolSize
+                flags = SupportsDescriptorIndexing ? VulkanNative.DescriptorSetLayoutUpdateAfterBindPool : 0,
+                maxSets = 2,
+                poolSizeCount = poolSizeCount,
+                pPoolSizes = poolSizeCount == 0 ? null : poolSizes
             };
             VulkanNative.Check(_vk.CreateDescriptorPool(_vk.Device, &poolInfo, null, &descriptorPool), "vkCreateDescriptorPool");
-            return (setLayout, sampledLayout, uavLayout, pipelineLayout, descriptorPool);
+            ulong* bindlessLayouts = stackalloc ulong[2] { sampledLayout, uavLayout };
+            VulkanNative.VkDescriptorSetAllocateInfo bindlessAllocateInfo = new()
+            {
+                sType = VulkanNative.StructureDescriptorSetAllocateInfo,
+                descriptorPool = descriptorPool,
+                descriptorSetCount = 2,
+                pSetLayouts = bindlessLayouts
+            };
+            ulong* bindlessSets = stackalloc ulong[2];
+            VulkanNative.Check(_vk.AllocateDescriptorSets(_vk.Device, &bindlessAllocateInfo, bindlessSets), "vkAllocateDescriptorSets(bindless)");
+            return (setLayout, sampledLayout, uavLayout, pipelineLayout, descriptorPool, bindlessSets[0], bindlessSets[1]);
         }
         catch
         {
@@ -1659,6 +2912,11 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
 
     private ulong CreateNativeGraphicsPipeline(RhiGraphicsPipelineDesc desc, ulong vertexModule, ulong fragmentModule)
     {
+        if (desc.Topology is not (RhiPrimitiveTopology.TriangleList or RhiPrimitiveTopology.LineList))
+        {
+            throw new NotSupportedException($"Vulkan does not support primitive topology {desc.Topology}.");
+        }
+
         byte* vertexEntry = Utf8(desc.VertexEntryPoint);
         byte* pixelEntry = Utf8(desc.PixelEntryPoint);
         VulkanNative.VkPipelineShaderStageCreateInfo* stages = stackalloc VulkanNative.VkPipelineShaderStageCreateInfo[2];
@@ -1728,29 +2986,62 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
             sType = VulkanNative.StructurePipelineMultisampleStateCreateInfo,
             rasterizationSamples = VulkanNative.SampleCount1
         };
-        VulkanNative.VkPipelineColorBlendAttachmentState colorAttachment = new()
+        VulkanNative.VkPipelineColorBlendAttachmentState* colorAttachments =
+            stackalloc VulkanNative.VkPipelineColorBlendAttachmentState[Math.Max(1, desc.ColorTargetFormats.Length)];
+        for (int index = 0; index < desc.ColorTargetFormats.Length; index++)
         {
-            colorWriteMask = desc.ColorWriteEnabled ? VulkanNative.ColorComponentAll : 0
-        };
+            RhiBlendDesc blend = desc.TargetBlends is { } targetBlends
+                ? targetBlends[index]
+                : desc.BlendState ?? RhiBlendDesc.FromMode(desc.BlendMode);
+            uint writeMask = desc.ColorWriteEnabled ? ToVkColorWriteMask(blend.WriteMask) : 0;
+            colorAttachments[index] = new VulkanNative.VkPipelineColorBlendAttachmentState
+            {
+                blendEnable = blend.Enabled ? 1u : 0u,
+                srcColorBlendFactor = ToVkBlendFactor(blend.SrcColor),
+                dstColorBlendFactor = ToVkBlendFactor(blend.DstColor),
+                colorBlendOp = ToVkBlendOp(blend.ColorOp),
+                srcAlphaBlendFactor = ToVkBlendFactor(blend.SrcAlpha),
+                dstAlphaBlendFactor = ToVkBlendFactor(blend.DstAlpha),
+                alphaBlendOp = ToVkBlendOp(blend.AlphaOp),
+                colorWriteMask = writeMask
+            };
+        }
+
         VulkanNative.VkPipelineColorBlendStateCreateInfo colorBlend = new()
         {
             sType = VulkanNative.StructurePipelineColorBlendStateCreateInfo,
-            attachmentCount = 1,
-            pAttachments = &colorAttachment
+            attachmentCount = (uint)desc.ColorTargetFormats.Length,
+            pAttachments = desc.ColorTargetFormats.Length == 0 ? null : colorAttachments
         };
-        uint* dynamicStates = stackalloc uint[2] { VulkanNative.DynamicViewport, VulkanNative.DynamicScissor };
+        uint* dynamicStates = stackalloc uint[4]
+        {
+            VulkanNative.DynamicViewport,
+            VulkanNative.DynamicScissor,
+            VulkanNative.DynamicStencilReference,
+            VulkanNative.DynamicBlendConstants
+        };
         VulkanNative.VkPipelineDynamicStateCreateInfo dynamicState = new()
         {
             sType = VulkanNative.StructurePipelineDynamicStateCreateInfo,
-            dynamicStateCount = 2,
+            dynamicStateCount = 4,
             pDynamicStates = dynamicStates
         };
-        uint colorFormat = ToVkFormat(desc.ColorTargetFormats[0]);
+        VulkanNative.VkPipelineDepthStencilStateCreateInfo depthStencil = CreateDepthStencilState(desc);
+        uint* colorFormats = stackalloc uint[Math.Max(1, desc.ColorTargetFormats.Length)];
+        for (int index = 0; index < desc.ColorTargetFormats.Length; index++)
+        {
+            colorFormats[index] = ToVkFormat(desc.ColorTargetFormats[index]);
+        }
+
         VulkanNative.VkPipelineRenderingCreateInfo rendering = new()
         {
             sType = 1000044002,
-            colorAttachmentCount = 1,
-            pColorAttachmentFormats = &colorFormat
+            colorAttachmentCount = (uint)desc.ColorTargetFormats.Length,
+            pColorAttachmentFormats = desc.ColorTargetFormats.Length == 0 ? null : colorFormats,
+            depthAttachmentFormat = desc.DepthTargetFormat == RhiFormat.Unknown ? 0 : ToVkFormat(desc.DepthTargetFormat),
+            stencilAttachmentFormat = desc.DepthTargetFormat == RhiFormat.D24_UNorm_S8_UInt
+                ? ToVkFormat(desc.DepthTargetFormat)
+                : 0
         };
         VulkanNative.VkGraphicsPipelineCreateInfo pipelineInfo = new()
         {
@@ -1763,6 +3054,7 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
             pViewportState = &viewport,
             pRasterizationState = &rasterization,
             pMultisampleState = &multisample,
+            pDepthStencilState = &depthStencil,
             pColorBlendState = &colorBlend,
             pDynamicState = &dynamicState,
             layout = _rootPipelineLayout,
@@ -1772,6 +3064,119 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
         ulong pipeline = 0;
         VulkanNative.Check(_vk.CreateGraphicsPipelines(_vk.Device, 0, 1, &pipelineInfo, null, &pipeline), "vkCreateGraphicsPipelines");
         return pipeline;
+    }
+
+    private static VulkanNative.VkPipelineDepthStencilStateCreateInfo CreateDepthStencilState(RhiGraphicsPipelineDesc desc)
+    {
+        bool depthTest = desc.DepthMode is RhiDepthMode.ReadWriteLessEqual or RhiDepthMode.ReadOnlyLessEqual or RhiDepthMode.WriteAlways;
+        bool depthWrite = desc.DepthMode is RhiDepthMode.ReadWriteLessEqual or RhiDepthMode.WriteAlways;
+        uint depthCompare = desc.DepthMode switch
+        {
+            RhiDepthMode.ReadWriteLessEqual or RhiDepthMode.ReadOnlyLessEqual => 3,
+            RhiDepthMode.WriteAlways => 7,
+            _ => 7
+        };
+        VulkanNative.VkStencilOpState stencil = new()
+        {
+            failOp = ToVkStencilOp(desc.Stencil.FailOp),
+            passOp = ToVkStencilOp(desc.Stencil.PassOp),
+            depthFailOp = ToVkStencilOp(desc.Stencil.DepthFailOp),
+            compareOp = ToVkCompareOp(desc.Stencil.Compare),
+            compareMask = desc.Stencil.ReadMask,
+            writeMask = desc.Stencil.WriteMask,
+            reference = 0
+        };
+        return new VulkanNative.VkPipelineDepthStencilStateCreateInfo
+        {
+            sType = VulkanNative.StructurePipelineDepthStencilStateCreateInfo,
+            depthTestEnable = depthTest ? 1u : 0u,
+            depthWriteEnable = depthWrite ? 1u : 0u,
+            depthCompareOp = depthCompare,
+            stencilTestEnable = desc.Stencil.Enabled ? 1u : 0u,
+            front = stencil,
+            back = stencil,
+            minDepthBounds = 0,
+            maxDepthBounds = 1
+        };
+    }
+
+    private static uint ToVkCompareOp(RhiCompareFunc compare) => compare switch
+    {
+        RhiCompareFunc.Never => 0,
+        RhiCompareFunc.Less => 1,
+        RhiCompareFunc.Equal => 2,
+        RhiCompareFunc.LessEqual => 3,
+        RhiCompareFunc.Greater => 4,
+        RhiCompareFunc.NotEqual => 5,
+        RhiCompareFunc.GreaterEqual => 6,
+        RhiCompareFunc.Always => 7,
+        _ => throw new ArgumentOutOfRangeException(nameof(compare))
+    };
+
+    private static uint ToVkStencilOp(RhiStencilOp operation) => operation switch
+    {
+        RhiStencilOp.Keep => 0,
+        RhiStencilOp.Zero => 1,
+        RhiStencilOp.Replace => 2,
+        RhiStencilOp.IncrementClamp => 3,
+        RhiStencilOp.DecrementClamp => 4,
+        RhiStencilOp.Invert => 5,
+        RhiStencilOp.IncrementWrap => 6,
+        RhiStencilOp.DecrementWrap => 7,
+        _ => throw new ArgumentOutOfRangeException(nameof(operation))
+    };
+
+    private static uint ToVkBlendFactor(RhiBlendFactor factor) => factor switch
+    {
+        RhiBlendFactor.Zero => 0,
+        RhiBlendFactor.One => 1,
+        RhiBlendFactor.SrcColor => 2,
+        RhiBlendFactor.InvSrcColor => 3,
+        RhiBlendFactor.DstColor => 4,
+        RhiBlendFactor.InvDstColor => 5,
+        RhiBlendFactor.SrcAlpha => 6,
+        RhiBlendFactor.InvSrcAlpha => 7,
+        RhiBlendFactor.DstAlpha => 8,
+        RhiBlendFactor.InvDstAlpha => 9,
+        RhiBlendFactor.BlendFactor => 10,
+        RhiBlendFactor.InvBlendFactor => 11,
+        _ => throw new ArgumentOutOfRangeException(nameof(factor))
+    };
+
+    private static uint ToVkBlendOp(RhiBlendOp operation) => operation switch
+    {
+        RhiBlendOp.Add => 0,
+        RhiBlendOp.Subtract => 1,
+        RhiBlendOp.RevSubtract => 2,
+        RhiBlendOp.Min => 3,
+        RhiBlendOp.Max => 4,
+        _ => throw new ArgumentOutOfRangeException(nameof(operation))
+    };
+
+    private static uint ToVkColorWriteMask(RhiColorWriteMask mask)
+    {
+        uint result = 0;
+        if ((mask & RhiColorWriteMask.Red) != 0)
+        {
+            result |= 1;
+        }
+
+        if ((mask & RhiColorWriteMask.Green) != 0)
+        {
+            result |= 2;
+        }
+
+        if ((mask & RhiColorWriteMask.Blue) != 0)
+        {
+            result |= 4;
+        }
+
+        if ((mask & RhiColorWriteMask.Alpha) != 0)
+        {
+            result |= 8;
+        }
+
+        return result;
     }
 
     private bool HasInstanceLayer(string layerName)
@@ -1821,11 +3226,56 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
         RhiFormat.R8G8B8A8_UNorm => VkFormatR8G8B8A8Unorm,
         RhiFormat.R8G8B8A8_UNorm_Srgb => VkFormatR8G8B8A8Srgb,
         RhiFormat.B8G8R8A8_UNorm => VkFormatB8G8R8A8Unorm,
+        RhiFormat.R16G16B16A16_Float => 97,
+        RhiFormat.R16G16_Float => 83,
+        RhiFormat.R32G32B32A32_Float => 109,
+        RhiFormat.R32_Float => 100,
+        RhiFormat.R16_UInt => 74,
+        RhiFormat.R32_UInt => 98,
+        RhiFormat.R8_UNorm => 9,
+        RhiFormat.R8_UInt => 13,
         RhiFormat.D32_Float => VkFormatD32Sfloat,
         RhiFormat.D24_UNorm_S8_UInt => VkFormatD24UnormS8Uint,
         RhiFormat.D16_UNorm => VkFormatD16Unorm,
-        _ => throw new NotSupportedException($"Vulkan Wave 1 does not support RHI format {format} for textures.")
+        _ => throw new NotSupportedException($"Vulkan does not support RHI format {format} for textures.")
     };
+
+    private static bool IsDepthFormat(RhiFormat format) =>
+        format is RhiFormat.D32_Float or RhiFormat.D24_UNorm_S8_UInt or RhiFormat.D16_UNorm;
+
+    private static bool IsUnsignedFormat(RhiFormat format) =>
+        format is RhiFormat.R8_UInt or RhiFormat.R16_UInt or RhiFormat.R32_UInt;
+
+    private static uint GetImageAspectMask(RhiFormat format) => format switch
+    {
+        RhiFormat.D24_UNorm_S8_UInt => VulkanNative.ImageAspectDepth | VulkanNative.ImageAspectStencil,
+        RhiFormat.D32_Float or RhiFormat.D16_UNorm => VulkanNative.ImageAspectDepth,
+        _ => VulkanNative.ImageAspectColor
+    };
+
+    private static uint GetSampledImageAspectMask(RhiFormat format) =>
+        format == RhiFormat.D24_UNorm_S8_UInt ? VulkanNative.ImageAspectDepth : GetImageAspectMask(format);
+
+    private static uint GetBytesPerPixel(RhiFormat format) => format switch
+    {
+        RhiFormat.R8_UNorm or RhiFormat.R8_UInt => 1,
+        RhiFormat.R16_UInt or RhiFormat.R16G16_Float or RhiFormat.D16_UNorm => 2,
+        RhiFormat.R8G8B8A8_UNorm or RhiFormat.R8G8B8A8_UNorm_Srgb or RhiFormat.B8G8R8A8_UNorm or
+            RhiFormat.R32_Float or RhiFormat.R32_UInt or RhiFormat.D32_Float or RhiFormat.D24_UNorm_S8_UInt => 4,
+        RhiFormat.R16G16B16A16_Float => 8,
+        RhiFormat.R32G32B32A32_Float => 16,
+        _ => throw new NotSupportedException($"Texture uploads do not support format {format}.")
+    };
+
+    private static void ValidateTextureUploadFormat(RhiFormat format)
+    {
+        if (IsDepthFormat(format))
+        {
+            throw new NotSupportedException("Depth/stencil texture uploads are not supported.");
+        }
+
+        _ = GetBytesPerPixel(format);
+    }
 
     private static uint ToVkVertexFormat(RhiVertexFormat format) => format switch
     {
@@ -1857,38 +3307,121 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
         ObjectDisposedException.ThrowIf(_disposed, this);
     }
 
-    internal sealed class BufferResource(ulong buffer, ulong memory, void* mapped, ulong size, RhiBufferUsage usage)
+    internal sealed class BufferResource(
+        ulong buffer,
+        ulong memory,
+        void* mapped,
+        ulong size,
+        RhiBufferUsage usage,
+        RhiHeapType heapType,
+        uint memoryFlags)
     {
         internal ulong Buffer { get; } = buffer;
         internal ulong Memory { get; } = memory;
         internal void* Mapped { get; } = mapped;
         internal ulong Size { get; } = size;
         internal RhiBufferUsage Usage { get; } = usage;
+        internal RhiHeapType HeapType { get; } = heapType;
+        internal uint MemoryFlags { get; } = memoryFlags;
+        internal uint BindlessIndex { get; set; } = uint.MaxValue;
     }
 
-    internal sealed class TextureResource(ulong image, ulong memory, ulong view, uint width, uint height, RhiFormat format, uint usage)
+    internal sealed class TextureResource(
+        ulong image,
+        ulong memory,
+        ulong view,
+        ulong attachmentView,
+        uint width,
+        uint height,
+        RhiFormat format,
+        uint usage,
+        uint mipLevels,
+        uint arraySize)
     {
         internal ulong Image { get; } = image;
         internal ulong Memory { get; } = memory;
         internal ulong View { get; } = view;
+        internal ulong AttachmentView { get; } = attachmentView;
         internal uint Width { get; } = width;
         internal uint Height { get; } = height;
         internal RhiFormat Format { get; } = format;
         internal uint Usage { get; } = usage;
+        internal uint MipLevels { get; } = mipLevels;
+        internal uint ArraySize { get; } = arraySize;
         internal uint Layout { get; set; }
+        internal uint BindlessIndex { get; set; } = uint.MaxValue;
+        internal uint BindlessUavIndex { get; set; } = uint.MaxValue;
+        internal List<TextureViewResource> Views { get; } = [];
     }
 
-    internal sealed class PipelineResource(ulong pipeline)
+    internal sealed class TextureViewResource(
+        uint id,
+        TextureResource parent,
+        ulong view,
+        uint width,
+        uint height,
+        RhiFormat format)
+    {
+        internal uint Id { get; } = id;
+        internal TextureResource Parent { get; } = parent;
+        internal ulong View { get; } = view;
+        internal uint Width { get; } = width;
+        internal uint Height { get; } = height;
+        internal RhiFormat Format { get; } = format;
+        internal uint BindlessIndex { get; set; } = uint.MaxValue;
+    }
+
+    internal sealed class PipelineResource(ulong pipeline, RhiPipelineKind kind)
     {
         internal ulong Pipeline { get; } = pipeline;
+        internal RhiPipelineKind Kind { get; } = kind;
     }
 
-    internal sealed class FrameSlot(ulong commandPool, nint commandBuffer, ulong fence)
+    internal sealed class FrameSlot(ulong commandPool, nint commandBuffer, ulong fence, ulong queryPool)
     {
         internal ulong CommandPool { get; } = commandPool;
-        internal nint CommandBuffer { get; } = commandBuffer;
+        internal List<nint> CommandBuffers { get; } = [commandBuffer];
         internal ulong Fence { get; } = fence;
+        internal ulong QueryPool { get; } = queryPool;
+        internal ulong DescriptorPool { get; set; }
+        internal int DescriptorSetsAllocated { get; set; }
+        internal int CommandBuffersIssued { get; set; }
+        internal BufferResource? StagingBuffer { get; set; }
+        internal ulong StagingCursor { get; set; }
+        internal List<PendingUpload> Uploads { get; } = [];
+        internal List<Action> DeferredReleases { get; } = [];
+        internal List<ProfileQuery> ProfileQueries { get; } = [];
+        internal HashSet<int> AbandonedCommandListOrders { get; } = [];
+        internal bool TimestampSubmitted { get; set; }
+        internal int NextProfileQueryIndex { get; set; }
+        internal int NextCommandListOrder { get; set; }
+        internal int NextCommandListToSubmit { get; set; }
         internal ulong RootCursor { get; set; }
         internal ulong RootEnd { get; set; }
+    }
+
+    internal readonly record struct ProfileQuery(string Name, uint StartQuery);
+
+    internal sealed class PendingUpload(
+        BufferResource? buffer,
+        TextureResource? texture,
+        byte[] data,
+        ulong destinationOffset,
+        uint x,
+        uint y,
+        uint width,
+        uint height,
+        uint mipLevel)
+    {
+        internal BufferResource? Buffer { get; } = buffer;
+        internal TextureResource? Texture { get; } = texture;
+        internal byte[] Data { get; } = data;
+        internal ulong DestinationOffset { get; } = destinationOffset;
+        internal uint X { get; } = x;
+        internal uint Y { get; } = y;
+        internal uint Width { get; } = width;
+        internal uint Height { get; } = height;
+        internal uint MipLevel { get; } = mipLevel;
+        internal ulong StagingOffset { get; set; }
     }
 }

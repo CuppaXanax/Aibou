@@ -66,16 +66,19 @@ Aibou.Rhi.Vulkan.VulkanRhiDevice.CreateComputePipeline(Aibou.Rhi.RhiComputePipel
 Aibou.Rhi.Vulkan.VulkanRhiDevice.CreateGraphicsPipeline(Aibou.Rhi.RhiGraphicsPipelineDesc! desc) -> Aibou.Rhi.RhiPipelineHandle
 Aibou.Rhi.Vulkan.VulkanRhiDevice.CreateMeshPipeline(Aibou.Rhi.RhiMeshPipelineDesc! desc) -> Aibou.Rhi.RhiPipelineHandle
 Aibou.Rhi.Vulkan.VulkanRhiDevice.CreateTexture(in Aibou.Rhi.RhiTextureDesc desc) -> Aibou.Rhi.RhiTextureHandle
+Aibou.Rhi.Vulkan.VulkanRhiDevice.CreateTextureView(Aibou.Rhi.RhiTextureHandle texture, uint mipLevel = 0, uint firstArraySlice = 0, uint arraySize = 1) -> Aibou.Rhi.Vulkan.VulkanTextureViewHandle
 Aibou.Rhi.Vulkan.VulkanRhiDevice.CurrentFrameIndex.get -> ulong
 Aibou.Rhi.Vulkan.VulkanRhiDevice.DestroyBuffer(Aibou.Rhi.RhiBufferHandle handle) -> void
 Aibou.Rhi.Vulkan.VulkanRhiDevice.DestroyPipeline(Aibou.Rhi.RhiPipelineHandle handle) -> void
 Aibou.Rhi.Vulkan.VulkanRhiDevice.DestroyTexture(Aibou.Rhi.RhiTextureHandle handle) -> void
+Aibou.Rhi.Vulkan.VulkanRhiDevice.DestroyTextureView(Aibou.Rhi.Vulkan.VulkanTextureViewHandle handle) -> void
 Aibou.Rhi.Vulkan.VulkanRhiDevice.Dispose() -> void
 Aibou.Rhi.Vulkan.VulkanRhiDevice.EndFrame() -> void
 Aibou.Rhi.Vulkan.VulkanRhiDevice.FrameLatency.get -> int
 Aibou.Rhi.Vulkan.VulkanRhiDevice.GetBackBufferTexture() -> Aibou.Rhi.RhiTextureHandle
 Aibou.Rhi.Vulkan.VulkanRhiDevice.GetBindlessIndex(Aibou.Rhi.RhiBufferHandle handle) -> Aibou.Rhi.BindlessDescriptorIndex
 Aibou.Rhi.Vulkan.VulkanRhiDevice.GetBindlessIndex(Aibou.Rhi.RhiTextureHandle handle) -> Aibou.Rhi.BindlessDescriptorIndex
+Aibou.Rhi.Vulkan.VulkanRhiDevice.GetBindlessIndex(Aibou.Rhi.Vulkan.VulkanTextureViewHandle handle) -> Aibou.Rhi.BindlessDescriptorIndex
 Aibou.Rhi.Vulkan.VulkanRhiDevice.GetBindlessUavIndex(Aibou.Rhi.RhiTextureHandle handle) -> Aibou.Rhi.BindlessDescriptorIndex
 Aibou.Rhi.Vulkan.VulkanRhiDevice.GetLastGpuPassTimings() -> System.ReadOnlySpan<Aibou.Rhi.GpuPassTiming>
 Aibou.Rhi.Vulkan.VulkanRhiDevice.HasSwapChain.get -> bool
@@ -87,6 +90,7 @@ Aibou.Rhi.Vulkan.VulkanRhiDevice.Present(bool vsync = true) -> void
 Aibou.Rhi.Vulkan.VulkanRhiDevice.ResizeSwapChain(uint width, uint height) -> void
 Aibou.Rhi.Vulkan.VulkanRhiDevice.Submit(Aibou.Rhi.IRhiCommandList! commandList) -> void
 Aibou.Rhi.Vulkan.VulkanRhiDevice.TryReadbackTexture2D(Aibou.Rhi.RhiTextureHandle texture, System.Span<byte> destinationRgba, out uint width, out uint height) -> bool
+Aibou.Rhi.Vulkan.VulkanRhiDevice.TryReadbackBuffer(Aibou.Rhi.RhiBufferHandle buffer, System.Span<byte> destination, ulong sourceOffsetBytes = 0) -> bool
 Aibou.Rhi.Vulkan.VulkanRhiDevice.UploadBufferData<T>(Aibou.Rhi.RhiBufferHandle handle, System.ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) -> void
 Aibou.Rhi.Vulkan.VulkanRhiDevice.UploadTexture2D(Aibou.Rhi.RhiTextureHandle handle, System.ReadOnlySpan<byte> rgbaPixels, uint width, uint height) -> void
 Aibou.Rhi.Vulkan.VulkanRhiDevice.UploadTextureMip(Aibou.Rhi.RhiTextureHandle handle, System.ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) -> void
@@ -112,3 +116,10 @@ Aibou.Rhi.Vulkan.VulkanRhiOptions.RequireValidation.set -> void
 Aibou.Rhi.Vulkan.VulkanRhiOptions.RootConstantRingBytes.get -> int
 Aibou.Rhi.Vulkan.VulkanRhiOptions.RootConstantRingBytes.set -> void
 Aibou.Rhi.Vulkan.VulkanRhiOptions.VulkanRhiOptions() -> void
+Aibou.Rhi.Vulkan.VulkanTextureViewHandle
+Aibou.Rhi.Vulkan.VulkanTextureViewHandle.IsValid.get -> bool
+Aibou.Rhi.Vulkan.VulkanTextureViewHandle.Value.get -> uint
+Aibou.Rhi.Vulkan.VulkanTextureViewHandle.Value.init -> void
+static Aibou.Rhi.Vulkan.VulkanTextureViewHandle.Invalid.get -> Aibou.Rhi.Vulkan.VulkanTextureViewHandle
+Aibou.Rhi.Vulkan.VulkanTextureViewHandle.VulkanTextureViewHandle() -> void
+Aibou.Rhi.Vulkan.VulkanTextureViewHandle.VulkanTextureViewHandle(uint Value) -> void
