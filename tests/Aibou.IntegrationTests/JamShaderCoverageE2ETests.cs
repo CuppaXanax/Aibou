@@ -19,6 +19,7 @@ using Xunit;
 
 namespace Aibou.IntegrationTests;
 
+[Trait(TestCategory.Name, TestCategory.Gpu)]
 public sealed class JamShaderCoverageE2ETests
 {
     [Fact]

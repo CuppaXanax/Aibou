@@ -11,6 +11,7 @@ using Xunit;
 
 namespace Aibou.IntegrationTests;
 
+[Trait(TestCategory.Name, TestCategory.Gpu)]
 [Collection("AllocationGate")]
 public sealed class LightingGiE2ETests
 {

@@ -49,6 +49,18 @@ test's result.
 | CI | Integration tests, the packaged build check per target, browser smoke, package API verification, AOT samples |
 | Release | All targets and store builds, every level and scenario, stress/soak, benchmark baselines, staging uploads |
 
+### Engine tests declare what they need
+
+Engine tests carry an xUnit trait from `tests/Shared/TestCategory.cs` when they
+need more than the CPU: `Gpu` (D3D12, WARP or Vulkan device), `Media` (ffmpeg),
+`Network` (OS sockets, including loopback) or `Slow` (several seconds on its
+own). Untagged tests must be fast and hermetic. The inner loop excludes every
+category; the outer loop and CI run everything. A unit-test guardrail rejects
+unknown categories and untagged tests that create a GPU device.
+
+Categories describe the machine a test needs, not its size. Unit versus
+integration is already expressed by the test project.
+
 ### The engine owns run modes
 
 The host recognizes a reserved launch argument (`--aibou-run <mode>`) before

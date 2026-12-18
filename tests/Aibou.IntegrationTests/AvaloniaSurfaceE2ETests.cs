@@ -16,6 +16,7 @@ namespace Aibou.IntegrationTests;
 /// End-to-end tests verifying real Avalonia Headless + Skia software rasterization with Cysharp R3 reactive state
 /// composited through <see cref="SurfaceCompositor"/> in both 2D screen space and 3D XR world space.
 /// </summary>
+[Trait(TestCategory.Name, TestCategory.Gpu)]
 public sealed class AvaloniaSurfaceE2ETests
 {
     [Fact]

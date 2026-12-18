@@ -34,6 +34,7 @@ public sealed class NetProductionAndFuzzingTests
     }
 
     [Fact]
+    [Trait(TestCategory.Name, TestCategory.Network)]
     public void ProtocolFuzzer_TenThousandMalformedPackets_ZeroExceptionsZeroCorruptionAndCleanConvergence()
     {
         NetComponentRegistry registry = CreateTransformRegistry();

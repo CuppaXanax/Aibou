@@ -13,6 +13,7 @@ namespace Aibou.IntegrationTests;
 /// <summary>
 /// Real D3D12 WARP integration tests for the Cinematic Post Suite (SSR, TAA + Temporal Upscaling, Bokeh DoF, Motion Blur, Bloom, PostProcess).
 /// </summary>
+[Trait(TestCategory.Name, TestCategory.Gpu)]
 [Collection("AllocationGate")]
 public sealed class CinematicPostE2ETests
 {

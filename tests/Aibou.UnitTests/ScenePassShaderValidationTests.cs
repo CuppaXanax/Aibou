@@ -46,6 +46,7 @@ public sealed class ScenePassShaderValidationTests
     ];
 
     [Fact]
+    [Trait(TestCategory.Name, TestCategory.Slow)]
     public void ScenePassTemplates_AllGraphsAndPermutations_CompileWithDxc()
     {
         string? dxc = TryResolveDxc();

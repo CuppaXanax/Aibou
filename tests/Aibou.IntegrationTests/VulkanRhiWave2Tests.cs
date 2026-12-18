@@ -5,6 +5,7 @@ using Xunit;
 
 namespace Aibou.IntegrationTests;
 
+[Trait(TestCategory.Name, TestCategory.Gpu)]
 public sealed class VulkanRhiWave2Tests
 {
     private const string BindlessTexturedQuadShader = """

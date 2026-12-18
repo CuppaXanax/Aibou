@@ -13,6 +13,7 @@ using static Aibou.IntegrationTests.MaterialShaderE2ETests;
 
 namespace Aibou.IntegrationTests;
 
+[Trait(TestCategory.Name, TestCategory.Gpu)]
 [Collection("AllocationGate")]
 public sealed class PostProcessAndMaterialDomainE2ETests
 {

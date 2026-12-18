@@ -15,6 +15,7 @@ using Xunit;
 namespace Aibou.IntegrationTests;
 
 /// <summary>Pixel-readback checks for ramp, cutout, sprite atlas, and PS1 mip policies.</summary>
+[Trait(TestCategory.Name, TestCategory.Gpu)]
 [Collection("AllocationGate")]
 public sealed class MipChainE2ETests
 {

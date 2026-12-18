@@ -11,6 +11,7 @@ using Xunit;
 
 namespace Aibou.IntegrationTests;
 
+[Trait(TestCategory.Name, TestCategory.Gpu)]
 public sealed class SkinningAndInstancingE2ETests
 {
     private sealed class SyntheticVrmProvider : IContentProvider

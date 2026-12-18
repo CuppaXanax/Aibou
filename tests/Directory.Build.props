@@ -1,6 +1,12 @@
 <Project>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
 
+  <!-- Items evaluate after properties, so IsTestProject from Microsoft.NET.Test.Sdk is visible here. -->
+  <ItemGroup Condition="'$(IsTestProject)' == 'true'">
+    <Compile Include="$(MSBuildThisFileDirectory)Shared\TestCategory.cs" Link="Shared\TestCategory.cs" />
+    <Using Include="Aibou.Testing" />
+  </ItemGroup>
+
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Aibou.Benchmarks'">
     <NoWarn>$(NoWarn);AIBOU001;AIBOU002</NoWarn>
   </PropertyGroup>

@@ -9,6 +9,7 @@ using Xunit;
 
 namespace Aibou.IntegrationTests;
 
+[Trait(TestCategory.Name, TestCategory.Gpu)]
 public sealed class RenderGraphE2ETests
 {
     private sealed class SolidColor2DPass(Color4 clearColor) : IRenderPass

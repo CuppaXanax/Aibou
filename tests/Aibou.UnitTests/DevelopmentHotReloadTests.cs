@@ -331,6 +331,7 @@ public sealed class DevelopmentHotReloadTests
     }
 
     [Fact]
+    [Trait(TestCategory.Name, TestCategory.Network)]
     public async Task RemoteAssetPushServer_ToRemoteChangeSource_EndToEndLoopback_ReloadsContentManager()
     {
         int port = GetFreeLoopbackPort();
@@ -418,6 +419,7 @@ public sealed class DevelopmentHotReloadTests
     }
 
     [Fact]
+    [Trait(TestCategory.Name, TestCategory.Network)]
     public async Task RemoteAssetPushServer_DisposeAsyncAwaitsServerLoops()
     {
         int port = GetFreeLoopbackPort();
@@ -440,6 +442,7 @@ public sealed class DevelopmentHotReloadTests
     }
 
     [Fact]
+    [Trait(TestCategory.Name, TestCategory.Network)]
     public async Task RemoteAssetPushServer_RecordsServerActivitiesForHandshakeOutcomes()
     {
         var activities = new ConcurrentQueue<(ActivityKind Kind, ActivityStatusCode Status, string? Outcome, int? HttpStatus)>();
@@ -517,6 +520,7 @@ public sealed class DevelopmentHotReloadTests
     }
 
     [Fact]
+    [Trait(TestCategory.Name, TestCategory.Network)]
     public void ReloadPumpMiddleware_IncursZeroSteadyStateAllocations_WhenIdle()
     {
         var sink = new RecordingChangeSink();

@@ -874,6 +874,7 @@ public sealed class AibouAnalyzersTests
     }
 
     [Fact]
+    [Trait(TestCategory.Name, TestCategory.Slow)]
     public void RepoSources_ContainNoHardcodedAbsoluteFilesystemPaths()
     {
         string root = FindRepoRoot();

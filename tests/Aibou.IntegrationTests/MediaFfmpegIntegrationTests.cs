@@ -7,6 +7,7 @@ using Xunit;
 
 namespace Aibou.IntegrationTests;
 
+[Trait(TestCategory.Name, TestCategory.Media)]
 public sealed class MediaFfmpegIntegrationTests
 {
     [Fact]

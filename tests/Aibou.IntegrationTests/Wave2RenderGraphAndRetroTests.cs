@@ -26,6 +26,7 @@ namespace Aibou.IntegrationTests;
 /// <item><see cref="RhiFormat.R8_UNorm"/>, <see cref="RhiFormat.R8_UInt"/>, and <see cref="RhiFormat.D16_UNorm"/> upload and sampling.</item>
 /// </list>
 /// </summary>
+[Trait(TestCategory.Name, TestCategory.Gpu)]
 [Collection("AllocationGate")]
 public sealed class Wave2RenderGraphAndRetroTests
 {

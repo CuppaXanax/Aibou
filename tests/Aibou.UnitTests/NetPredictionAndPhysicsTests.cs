@@ -471,6 +471,7 @@ public sealed class NetPredictionAndPhysicsTests
     }
 
     [Fact]
+    [Trait(TestCategory.Name, TestCategory.Network)]
     public void UdpNetTransport_RealLoopback_ServerAndClientReplicateAndDisconnectCleanly()
     {
         using var serverTransport = UdpNetTransport.CreateServer(IPAddress.Loopback, port: 0, maxConnections: 8);
@@ -844,6 +845,7 @@ public sealed class NetPredictionAndPhysicsTests
     }
 
     [Fact]
+    [Trait(TestCategory.Name, TestCategory.Network)]
     public void B3_UdpNetTransport_Oversized2048ByteGarbageDatagram_ServerStaysAliveAndContinuesReplicating()
     {
         using var serverTransport = UdpNetTransport.CreateServer(IPAddress.Loopback, port: 0, maxConnections: 8);
@@ -920,6 +922,7 @@ public sealed class NetPredictionAndPhysicsTests
     }
 
     [Fact]
+    [Trait(TestCategory.Name, TestCategory.Network)]
     public void B4_UdpNetTransport_StatelessChallengeCookie_AndPerSessionSaltRejectsSpoofedDisconnectAndConnectFlood()
     {
         const uint protocolMagic = 0xA1B0_5544u;

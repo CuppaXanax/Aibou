@@ -21,6 +21,7 @@ namespace Aibou.IntegrationTests;
 /// (<see cref="RhiVertexFormat.UNorm8x4"/> and <see cref="RhiVertexFormat.UNorm16x2"/>), and real
 /// <c>COLOR0</c> (including overbright HDR &gt; 1.0) + <c>TEXCOORD1</c> vertex streams.
 /// </summary>
+[Trait(TestCategory.Name, TestCategory.Gpu)]
 [Collection("AllocationGate")]
 public sealed class Wave1RhiAndVertexStreamTests
 {

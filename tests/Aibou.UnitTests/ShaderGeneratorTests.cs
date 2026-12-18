@@ -385,6 +385,7 @@ public sealed class ShaderGeneratorTests
     }
 
     [Fact]
+    [Trait(TestCategory.Name, TestCategory.Slow)]
     public void MigratedEngineShaders_AllEntriesCompileWithDxc()
     {
         string? dxc = TryResolveDxc();

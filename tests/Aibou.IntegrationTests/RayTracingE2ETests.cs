@@ -16,6 +16,7 @@ namespace Aibou.IntegrationTests;
 /// Real D3D12 WARP end-to-end tests for DXR 1.1 BLAS/TLAS construction, inline RayQuery shadows and reflections,
 /// pixel-level occlusion verification, and zero steady-state managed allocations.
 /// </summary>
+[Trait(TestCategory.Name, TestCategory.Gpu)]
 [Collection("AllocationGate")]
 public sealed class RayTracingE2ETests(ITestOutputHelper output)
 {

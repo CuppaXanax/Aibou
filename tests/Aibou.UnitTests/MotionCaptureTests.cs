@@ -126,6 +126,7 @@ public sealed class MotionCaptureTests
     }
 
     [Fact]
+    [Trait(TestCategory.Name, TestCategory.Network)]
     public async Task UdpReceiverCapturesLoopbackVmcIntoBoundedStorage()
     {
         byte[] root = MotionCaptureTestFixtures.CreateVmcMessage(
@@ -220,6 +221,7 @@ public sealed class MotionCaptureTests
     }
 
     [Fact]
+    [Trait(TestCategory.Name, TestCategory.Network)]
     public async Task BorrowedCaptureCallbackCanReenterBufferAndDoesNotBlockReceiverDisposal()
     {
         byte[] packet = MotionCaptureTestFixtures.CreateVmcBlendMessage("Joy", 0.5f);

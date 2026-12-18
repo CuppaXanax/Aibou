@@ -69,6 +69,7 @@ public sealed class NetSecurityAndLockstepTests
     }
 
     [Fact]
+    [Trait(TestCategory.Name, TestCategory.Network)]
     public void UdpAead_EncryptedLoopback_ReplicatesAndRejectsTamperedOrReplayedPacket()
     {
         byte[] key = new byte[32];
@@ -276,6 +277,7 @@ public sealed class NetSecurityAndLockstepTests
     }
 
     [Fact]
+    [Trait(TestCategory.Name, TestCategory.Network)]
     public void UdpAead_SteadyStateSendAndPoll_ZeroManagedAllocations()
     {
         byte[] key = new byte[32];
@@ -942,6 +944,7 @@ public sealed class NetSecurityAndLockstepTests
     }
 
     [Fact]
+    [Trait(TestCategory.Name, TestCategory.Network)]
     public void UdpNetTransport_Aead_ReconnectFreshKeys_SpoofedConnectAcceptIgnored_AndReplayRejection()
     {
         byte[] key = new byte[32];
@@ -1131,6 +1134,7 @@ public sealed class NetSecurityAndLockstepTests
     }
 
     [Fact]
+    [Trait(TestCategory.Name, TestCategory.Network)]
     public async Task WebSocketNetTransport_OversizedMessageClosesCleanly_AndSlotReuseDeliversZeroStalePackets()
     {
         // B4: Oversized message (> BufferSize) closes cleanly without framing injection.
