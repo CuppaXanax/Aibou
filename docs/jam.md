@@ -67,10 +67,12 @@ not invoke a shell script. For a headless one-frame run:
 dotnet run --project Windows\Moonlight.csproj -c Debug -- --headless
 ```
 
-DXC is carried by `Aibou.Sdk` as a build-time-only tool. The content cooker
-uses the SDK's compiler to generate DXIL or SPIR-V archives; DXC is never needed
-or included in a published payload. Normal development builds may stage the SDK
-compiler beside the output for local runtime shader development. Engine
+DXC is a build-time-only tool. `Aibou.Sdk` adds a private reference to
+Microsoft's `Microsoft.Direct3D.DXC` package, so `dotnet restore` fetches it;
+Aibou does not redistribute the compiler. The content cooker uses it to generate
+DXIL or SPIR-V archives; DXC is never needed or included in a published payload.
+Normal development builds may stage the compiler beside the output for local
+runtime shader development. Engine
 developers can set `AIBOU_DXC_PATH` for direct cooker use.
 
 The WebGPU, Web Audio and Web Platform bridge modules are packaged as static web

@@ -704,7 +704,7 @@ internal sealed class ShaderArchiveCooker :
         if (path is null || !File.Exists(path))
         {
             throw new ShaderCookConfigurationException(
-                $"DXC is required to cook the {format} shader archive but is not available from Aibou.Sdk. Restore Aibou.Sdk and ensure AibouSdkToolsDirectory points to its tools\\dxc package contents.",
+                $"DXC is required to cook the {format} shader archive but was not found at '{path}'. Run 'dotnet restore' to fetch the Microsoft.Direct3D.DXC package, or set AibouDxcExecutable.",
                 1,
                 1);
         }

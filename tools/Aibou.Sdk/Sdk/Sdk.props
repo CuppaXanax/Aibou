@@ -8,7 +8,9 @@
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(AibouPlatform)' == 'web'">browser-wasm</RuntimeIdentifier>
     <AibouSdkToolsDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', 'tools'))</AibouSdkToolsDirectory>
     <AibouCookerPath Condition="'$(AibouCookerPath)' == '' and '$(AibouSourceMode)' != 'true'">$(AibouSdkToolsDirectory)cooker\Aibou.Cooker.dll</AibouCookerPath>
-    <AibouDxcToolsDirectory Condition="'$(AibouDxcToolsDirectory)' == ''">$(AibouSdkToolsDirectory)dxc\</AibouDxcToolsDirectory>
+    <!-- DXC is restored from Microsoft's package rather than redistributed inside Aibou.Sdk. -->
+    <AibouDxcPackageVersion Condition="'$(AibouDxcPackageVersion)' == ''">1.10.2611.19</AibouDxcPackageVersion>
+    <AibouDxcToolsDirectory Condition="'$(AibouDxcToolsDirectory)' == '' and '$(PkgMicrosoft_Direct3D_DXC)' != ''">$(PkgMicrosoft_Direct3D_DXC)\build\native\bin\</AibouDxcToolsDirectory>
     <AibouDxcArchitecture Condition="'$(PROCESSOR_ARCHITECTURE)' == 'ARM64'">arm64</AibouDxcArchitecture>
     <AibouDxcArchitecture Condition="'$(AibouDxcArchitecture)' == ''">x64</AibouDxcArchitecture>
     <AibouDxcExecutable Condition="'$(AibouDxcExecutable)' == ''">$(AibouDxcToolsDirectory)$(AibouDxcArchitecture)\dxc.exe</AibouDxcExecutable>
@@ -25,6 +27,13 @@
     <AibouCookConfiguration Condition="'$(AibouCookConfiguration)' == ''">$(Configuration)</AibouCookConfiguration>
     <AibouPackagedProject Condition="'$(AibouPackagedProject)' == '' and '$(_IsPublishing)' == 'true'">$(MSBuildProjectName)</AibouPackagedProject>
   </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Direct3D.DXC"
+                      Version="$(AibouDxcPackageVersion)"
+                      GeneratePathProperty="true"
+                      PrivateAssets="all" />
+  </ItemGroup>
 
   <!-- The WebAssembly SDK props import first and read these during evaluation, before the project body sets RuntimeIdentifier. -->
   <PropertyGroup Condition="'$(UsingMicrosoftNETSdkWebAssembly)' == 'true'">

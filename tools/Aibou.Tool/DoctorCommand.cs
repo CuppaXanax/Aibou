@@ -100,9 +100,9 @@ internal static class DoctorCommand
         }
         if (missing.Count == 0)
         {
-            return (true, true, "found in the restored Aibou.Sdk tools directory.");
+            return (true, true, "found in the restored Microsoft.Direct3D.DXC package.");
         }
-        return (true, false, $"Missing SDK DXC: {string.Join(", ", missing)}. Restore Aibou.Sdk or set AibouDxcExecutable.");
+        return (true, false, $"Missing DXC: {string.Join(", ", missing)}. Run 'dotnet restore' to fetch Microsoft.Direct3D.DXC, or set AibouDxcExecutable.");
     }
 
     private static (bool Resolved, string Message) CheckAibouPackages()

@@ -22,8 +22,9 @@ targets are self-contained for `win-x64` and `win-arm64`, Linux RIDs cook for
 
 Pin SDK 11.0.101 and permit `latestFeature` roll-forward to receive fixes within
 that SDK feature band without silently changing feature or major versions.
-Keep `Microsoft.Direct3D.DXC` in the `Aibou.Sdk` package as a build-time-only
-tool. The SDK stages it into development build output but never into publish
+Reference `Microsoft.Direct3D.DXC` from the `Aibou.Sdk` props as a private,
+build-time-only package rather than redistributing Microsoft's binaries inside
+`Aibou.Sdk`; the game's own restore fetches it. The SDK stages it into development build output but never into publish
 output; the D3D12 runtime package does not contain compiler binaries.
 The SDK passes its DXC path to the content cooker. Windows and Linux content
 cooks emit DXIL and SPIR-V respectively; web cooking emits WGSL without DXC.
