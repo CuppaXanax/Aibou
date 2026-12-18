@@ -301,7 +301,7 @@ public static class AnimeCrowdBenchmarkRunner
         }
     }
 
-    private static void ConfigureAnimeMaterials(IContentManager content, RendererSubsystem renderer, AibouModel model)
+    internal static void ConfigureAnimeMaterials(IContentManager content, RendererSubsystem renderer, AibouModel model)
     {
         for (int m = 0; m < model.Materials.Length; m++)
         {
@@ -458,7 +458,7 @@ public static class AnimeCrowdBenchmarkRunner
         }
     }
 
-    private sealed class SyntheticVrmProvider : IContentProvider
+    internal sealed class SyntheticVrmProvider : IContentProvider
     {
         public string Name => "AnimeCrowdSynthetic";
         public bool CanHandle(string uri) => uri.StartsWith("crowd://", StringComparison.OrdinalIgnoreCase);

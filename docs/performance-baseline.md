@@ -86,7 +86,7 @@ pool operations and 240 velocity updates over 100,000 entities. Its elapsed
 time ceilings are conservative smoke limits, not performance regression
 budgets.
 
-## Twelve broader non-browser scenario entry points
+## Broader non-browser scenario entry points
 
 For subsystem-specific coverage beyond the portable contract profile, the
 benchmark executable exposes these fixed workload suites:
@@ -98,6 +98,8 @@ benchmark executable exposes these fixed workload suites:
 | Physics | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --physics` |
 | Network replication | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --netcode` |
 | Production networking / UDP | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --netcode-prod` |
+| 100-player MMO arena (Windows D3D12, 1080p) | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --mmo-arena` (optional `--capture arena.png` after measurement) |
+| Live MMO arena | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --mmo-arena-window` (WASD, Shift dash, Space fire, drag orbit, wheel zoom, F follow, Esc exit) |
 | Networking scale | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --netcode-scale` |
 | Mixed headless end-to-end | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --e2e` |
 | VFX | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --vfx` |
@@ -106,7 +108,25 @@ benchmark executable exposes these fixed workload suites:
 | Virtual geometry | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --vg-bench --ci` |
 | GPU stress | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --gpu` |
 
-All twelve are non-browser workloads. The virtual-geometry and GPU stress
+The MMO arena uses 101 OS UDP sockets on IPv4 loopback with 100 authenticated
+ChaCha20-Poly1305 sessions. A 60 Hz authority sends 20 Hz quantized snapshots
+and a 10 Hz coarse player feed for distant avatars and radar. Aibou's link
+conditioner runs **after** socket receive and authentication (25 ms per
+direction, ±10 ms jitter and 2% loss). Cyan blips are
+in the client's replicated set, gray blips are radar-only and orange dots
+are projectiles. The headless mode warms up for 150 frames, then measures
+60 frames including the HUD. FPS includes the GPU drain; client CPU excludes
+server, bots and fence waits. The table and HUD report bidirectional KB/s per
+client per simulated second for inputs, ACKs, snapshots and radar, including
+the 18-byte Aibou header and 16-byte authentication tag. Payload-only and
+estimated UDP/IPv4 (+28 bytes per datagram) rates are also printed, along
+with sent and authenticated data counts. Handshakes precede measurement.
+Lost counts all conditioner drops; recovered
+counts missing input datagrams restored before consumption via redundancy,
+not snapshot retries. Error compares prediction to the received pose at the
+same tick before reconciliation. Allocation is process-wide managed bytes.
+
+All are non-browser workloads. The virtual-geometry and GPU stress
 profiles require a compatible graphics device/driver and should run only on a
 designated hardware agent.
 The GPU, windowed, shader, WebGPU and browser cold-start profiles are not

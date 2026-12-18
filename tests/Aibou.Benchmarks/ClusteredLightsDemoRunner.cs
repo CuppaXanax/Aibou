@@ -396,7 +396,7 @@ public static class ClusteredLightsDemoRunner
         return rgb + new Vector3(m);
     }
 
-    private static AibouMesh CreateBoxMesh(string name, float sx, float sy, float sz)
+    internal static AibouMesh CreateBoxMesh(string name, float sx, float sy, float sz)
     {
         float hx = sx * 0.5f, hy = sy * 0.5f, hz = sz * 0.5f;
         var verts = new List<AibouVertex>(24);
@@ -419,7 +419,7 @@ public static class ClusteredLightsDemoRunner
         return GeometryPreprocessor.BuildLodsAndMeshlets(name, [.. verts], [.. idx]);
     }
 
-    private static AibouMesh CreateSphereMesh(string name, float r, int rings, int slices)
+    internal static AibouMesh CreateSphereMesh(string name, float r, int rings, int slices)
     {
         var verts = new List<AibouVertex>();
         var idx = new List<uint>();

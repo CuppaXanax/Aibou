@@ -38,6 +38,17 @@ public static class Program
             MathBenchmarkRunner.Run();
             return;
         }
+        if (args.Contains("--mmo-arena") || args.Contains("--mmo-arena-window"))
+        {
+            int capture = Array.IndexOf(args, "--capture");
+            if (capture >= 0 && (capture + 1 == args.Length || args.Contains("--mmo-arena-window")))
+            {
+                throw new ArgumentException("Use --mmo-arena --capture <output.png>.");
+            }
+
+            MmoArenaBenchmarkRunner.Run(args.Contains("--mmo-arena-window"), capture >= 0 ? args[capture + 1] : null);
+            return;
+        }
         if (args.Contains("--netcode-prod"))
         {
             NetcodeProductionBenchmarkRunner.Run();
