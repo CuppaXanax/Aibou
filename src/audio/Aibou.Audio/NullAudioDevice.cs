@@ -8,7 +8,8 @@ namespace Aibou.Audio;
 /// </summary>
 public sealed class NullAudioDevice : IAudioDevice
 {
-    private readonly List<Wav16PcmData> _sounds = [];
+    private readonly List<Wav16PcmData?> _sounds = [];
+    private int _loadedSoundCount;
     private readonly AudioVoicePool _voices;
     private float _masterVolume = 1.0f;
 
@@ -33,7 +34,7 @@ public sealed class NullAudioDevice : IAudioDevice
     /// <summary>
     /// Gets the number of sounds loaded into this device.
     /// </summary>
-    public int LoadedSoundCount => _sounds.Count;
+    public int LoadedSoundCount => _loadedSoundCount;
 
     /// <summary>
     /// Gets the number of currently active voices.
@@ -76,17 +77,46 @@ public sealed class NullAudioDevice : IAudioDevice
     }
 
     /// <inheritdoc />
-    public SoundHandle LoadSound(ReadOnlySpan<byte> wav16Pcm)
+    public SoundHandle LoadSound(ReadOnlySpan<byte> oggOpus)
     {
-        Wav16PcmData decoded = Wav16PcmDecoder.Decode(wav16Pcm);
-        _sounds.Add(decoded);
+        return LoadPcmSound(OpusOggDecoder.Decode(oggOpus));
+    }
+
+    /// <inheritdoc />
+    public SoundHandle LoadPcmSound(Wav16PcmData pcm)
+    {
+        ArgumentNullException.ThrowIfNull(pcm);
+        _sounds.Add(pcm);
+        _loadedSoundCount++;
         return new SoundHandle((uint)_sounds.Count);
+    }
+
+    /// <inheritdoc />
+    public bool UnloadSound(SoundHandle sound)
+    {
+        if (!sound.IsValid || sound.Value > (uint)_sounds.Count ||
+            _sounds[(int)sound.Value - 1] is null)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < _voices.Capacity; i++)
+        {
+            if (_voices.TryGetSlotState(i, out SoundHandle activeSound, out _, out _) && activeSound == sound)
+            {
+                _voices.ReleaseSlot(i);
+            }
+        }
+
+        _sounds[(int)sound.Value - 1] = null;
+        _loadedSoundCount--;
+        return true;
     }
 
     /// <inheritdoc />
     public VoiceHandle Play(SoundHandle sound, in AudioPlayParams parameters)
     {
-        if (!sound.IsValid || sound.Value > (uint)_sounds.Count)
+        if (!sound.IsValid || sound.Value > (uint)_sounds.Count || _sounds[(int)sound.Value - 1] is null)
         {
             return VoiceHandle.Invalid;
         }
@@ -129,5 +159,6 @@ public sealed class NullAudioDevice : IAudioDevice
     {
         Shutdown();
         _sounds.Clear();
+        _loadedSoundCount = 0;
     }
 }

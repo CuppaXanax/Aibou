@@ -101,6 +101,28 @@ public sealed class ContentTests
     }
 
     [Fact]
+    public void ReadMesh_RejectsNegativeVertexCount()
+    {
+        using var malformed = new MemoryStream();
+        using (var writer = new BinaryWriter(malformed, Encoding.UTF8, leaveOpen: true))
+        {
+            writer.Write(0x55424941u);
+            writer.Write((ushort)1);
+            writer.Write((byte)1);
+            writer.Write(string.Empty);
+            for (int i = 0; i < 6; i++)
+            {
+                writer.Write(0f);
+            }
+
+            writer.Write(-1);
+        }
+
+        malformed.Position = 0;
+        Assert.Throws<InvalidDataException>(() => AibouBinaryCodec.ReadMesh(malformed));
+    }
+
+    [Fact]
     public async Task ContentManager_InstancesSharedRigidPartsAtParentRelativePivots()
     {
         var mesh = new AibouMesh

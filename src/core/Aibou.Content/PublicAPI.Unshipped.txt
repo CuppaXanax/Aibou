@@ -129,10 +129,35 @@ Aibou.Content.Assets.AibouMesh.Lods.get -> Aibou.Content.Assets.MeshLod![]!
 Aibou.Content.Assets.AibouMesh.Lods.init -> void
 Aibou.Content.Assets.AibouMesh.MorphTargets.get -> Aibou.Content.Assets.AibouMorphTarget![]!
 Aibou.Content.Assets.AibouMesh.MorphTargets.init -> void
+Aibou.Content.Assets.AibouMesh.SmoothedNormals.get -> System.Numerics.Vector3[]!
+Aibou.Content.Assets.AibouMesh.SmoothedNormals.init -> void
 Aibou.Content.Assets.AibouMesh.Name.get -> string!
 Aibou.Content.Assets.AibouMesh.Name.init -> void
 Aibou.Content.Assets.AibouMesh.Vertices.get -> Aibou.Content.Assets.AibouVertex[]!
 Aibou.Content.Assets.AibouMesh.Vertices.init -> void
+Aibou.Content.Assets.AibouTexture.Format.get -> Aibou.Content.Assets.AibouTextureFormat
+Aibou.Content.Assets.AibouTexture.Format.init -> void
+Aibou.Content.Assets.AibouTexture.MipLevels.get -> Aibou.Content.Assets.AibouTextureMip![]!
+Aibou.Content.Assets.AibouTexture.MipLevels.init -> void
+Aibou.Content.Assets.AibouTextureFormat
+Aibou.Content.Assets.AibouTextureFormat.Astc = 7 -> Aibou.Content.Assets.AibouTextureFormat
+Aibou.Content.Assets.AibouTextureFormat.Bc4Unorm = 2 -> Aibou.Content.Assets.AibouTextureFormat
+Aibou.Content.Assets.AibouTextureFormat.Bc5Unorm = 3 -> Aibou.Content.Assets.AibouTextureFormat
+Aibou.Content.Assets.AibouTextureFormat.Bc7Srgb = 5 -> Aibou.Content.Assets.AibouTextureFormat
+Aibou.Content.Assets.AibouTextureFormat.Bc7Unorm = 4 -> Aibou.Content.Assets.AibouTextureFormat
+Aibou.Content.Assets.AibouTextureFormat.Etc2 = 6 -> Aibou.Content.Assets.AibouTextureFormat
+Aibou.Content.Assets.AibouTextureFormat.Rgba8Srgb = 1 -> Aibou.Content.Assets.AibouTextureFormat
+Aibou.Content.Assets.AibouTextureFormat.Rgba8Unorm = 0 -> Aibou.Content.Assets.AibouTextureFormat
+Aibou.Content.Assets.AibouTextureMip
+Aibou.Content.Assets.AibouTextureMip.AibouTextureMip() -> void
+Aibou.Content.Assets.AibouTextureMip.Data.get -> byte[]!
+Aibou.Content.Assets.AibouTextureMip.Data.init -> void
+Aibou.Content.Assets.AibouTextureMip.Height.get -> uint
+Aibou.Content.Assets.AibouTextureMip.Height.init -> void
+Aibou.Content.Assets.AibouTextureMip.Width.get -> uint
+Aibou.Content.Assets.AibouTextureMip.Width.init -> void
+Aibou.Content.Ktx2TextureReader
+static Aibou.Content.Ktx2TextureReader.Read(System.ReadOnlySpan<byte> data, string! name) -> Aibou.Content.Assets.AibouTexture!
 Aibou.Content.Assets.AibouModel
 Aibou.Content.Assets.AibouModel.AibouModel() -> void
 Aibou.Content.Assets.AibouModel.Animations.get -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouAnimationClip!>[]!
@@ -772,10 +797,12 @@ static Aibou.Content.Serialization.AibouBinaryCodec.ReadMesh(System.IO.Stream! s
 static Aibou.Content.Serialization.AibouBinaryCodec.ReadSkeleton(System.IO.Stream! stream) -> Aibou.Content.Assets.AibouSkeleton!
 static Aibou.Content.Serialization.AibouBinaryCodec.WriteMaterial(System.IO.Stream! stream, Aibou.Content.Assets.AibouMaterial! material) -> void
 static Aibou.Content.Serialization.AibouBinaryCodec.WriteMesh(System.IO.Stream! stream, Aibou.Content.Assets.AibouMesh! mesh) -> void
+static Aibou.Content.Serialization.AibouBinaryCodec.WriteModelPackage(System.IO.Stream! stream, Aibou.Content.Importers.AibouModelPackage! package) -> void
 static Aibou.Content.Serialization.AibouBinaryCodec.WriteSkeleton(System.IO.Stream! stream, Aibou.Content.Assets.AibouSkeleton! skeleton) -> void
 static Aibou.Content.VirtualGeometry.ClusterDagBuilder.Build(Aibou.Content.Assets.AibouMesh! sourceMesh, int maxLevels = 4) -> Aibou.Content.VirtualGeometry.VirtualGeometryMesh!
 static Aibou.Content.VirtualGeometry.ClusterDagBuilder.CountCutClusters(Aibou.Content.VirtualGeometry.VirtualGeometryMesh! mesh, float errorThreshold) -> int
 static Aibou.Content.VirtualGeometry.VirtualGeometryPageTable.Build(Aibou.Content.VirtualGeometry.VirtualGeometryMesh! mesh, int clustersPerPage = 64) -> Aibou.Content.VirtualGeometry.VirtualGeometryPageTable!
 Aibou.Content.Cooking.AssetCookingPipeline.CookReferencesAsync(System.ReadOnlyMemory<Aibou.ComponentModel.GeneratedAssetReference!> references, string! sourceRoot, string! outputRoot, string! targetPlatform = "default", bool forceRebuild = false, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Aibou.Content.Cooking.AssetCookResult>!>
 static Aibou.Content.Serialization.AibouBinaryCodec.ReadComponent<T>(System.IO.Stream! stream, Aibou.ComponentModel.IComponentCodec<T>! codec) -> T
+static Aibou.Content.Serialization.AibouBinaryCodec.ReadModelPackage(System.IO.Stream! stream) -> Aibou.Content.Importers.AibouModelPackage!
 static Aibou.Content.Serialization.AibouBinaryCodec.WriteComponent<T>(System.IO.Stream! stream, Aibou.ComponentModel.IComponentCodec<T>! codec, in T value) -> void

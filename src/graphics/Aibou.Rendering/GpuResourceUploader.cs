@@ -165,7 +165,9 @@ internal sealed class GpuResourceUploader : IDisposable
 
             if (normalBytes > 0)
             {
-                Vector3[] normals = GeometryPreprocessor.ComputeSmoothedNormals(mesh);
+                Vector3[] normals = mesh.SmoothedNormals.Length == mesh.Vertices.Length
+                    ? mesh.SmoothedNormals
+                    : GeometryPreprocessor.ComputeSmoothedNormals(mesh);
                 var packedNormals = new Vector4[normals.Length];
                 for (int i = 0; i < normals.Length; i++)
                 {
@@ -264,7 +266,7 @@ internal sealed class GpuResourceUploader : IDisposable
                 currentVersion = 1u;
             }
 
-            bool mips = generateMips && cpuTex.GenerateMips;
+            bool mips = generateMips && (cpuTex.GenerateMips || cpuTex.MipLevels.Length > 1);
             bool srgb = colorTexture && cpuTex.IsSrgb;
             var cacheKey = (texHandle.Id, mips, srgb);
             bool hasExisting = _textureCache.TryGetValue(cacheKey, out var cached);
@@ -273,14 +275,18 @@ internal sealed class GpuResourceUploader : IDisposable
                 return cached.Handle;
             }
 
-            uint mipLevels = mips ? (uint)(System.Numerics.BitOperations.Log2(System.Math.Max(cpuTex.Width, cpuTex.Height)) + 1) : 1u;
-            long textureResidentBytes = TextureResidentBytes(cpuTex.Width, cpuTex.Height, mipLevels);
+            uint mipLevels = cpuTex.MipLevels.Length > 0
+                ? (mips ? (uint)cpuTex.MipLevels.Length : 1u)
+                : mips ? (uint)(System.Numerics.BitOperations.Log2(System.Math.Max(cpuTex.Width, cpuTex.Height)) + 1) : 1u;
+            long textureResidentBytes = cpuTex.MipLevels.Length > 0
+                ? cpuTex.MipLevels.Take((int)mipLevels).Sum(static mip => (long)mip.Data.Length)
+                : TextureResidentBytes(cpuTex.Width, cpuTex.Height, mipLevels);
             RhiTextureHandle gpuTex = RhiTextureHandle.Invalid;
             ReadOnlySpan<byte> pixels = cpuTex.RgbaPixels;
             uint width = cpuTex.Width;
             uint height = cpuTex.Height;
             RetroTexturePolicy retroPolicy = (_content as ContentManager)?.RetroTexturePolicy ?? RetroTexturePolicy.None;
-            bool preserveCoverage = mipLevels > 1 && cpuTex.PreserveAlphaCoverage && cpuTex.AlphaCoverageCutoff > 0f &&
+            bool preserveCoverage = cpuTex.MipLevels.Length == 0 && mipLevels > 1 && cpuTex.PreserveAlphaCoverage && cpuTex.AlphaCoverageCutoff > 0f &&
                 cpuTex.AlphaCoverageCutoff <= 1f && HasNonOpaqueAlpha(pixels);
             float cutoff = cpuTex.AlphaCoverageCutoff * 255f;
             float baseCoverage = preserveCoverage ? AlphaCoverage(pixels, cutoff, 1f) : 0f;
@@ -288,10 +294,27 @@ internal sealed class GpuResourceUploader : IDisposable
             {
                 gpuTex = _device.CreateTexture(new RhiTextureDesc(
                     cpuTex.Width, cpuTex.Height,
-                    RhiFormat.R8G8B8A8_UNorm,
+                    ToRhiFormat(cpuTex.Format),
                     RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst,
                     MipLevels: mipLevels,
                     DebugName: cpuTex.Name));
+                if (cpuTex.MipLevels.Length > 0)
+                {
+                    for (uint mip = 0; mip < mipLevels; mip++)
+                    {
+                        AibouTextureMip level = cpuTex.MipLevels[mip];
+                        if (IsBlockCompressed(cpuTex.Format))
+                        {
+                            _device.UploadCompressedTextureMip(gpuTex, level.Data, level.Width, level.Height, mip);
+                        }
+                        else
+                        {
+                            _device.UploadTextureMip(gpuTex, level.Data, level.Width, level.Height, mip);
+                        }
+                    }
+                }
+                else
+                {
                 for (uint mip = 0; mip < mipLevels; mip++)
                 {
                     _device.UploadTextureMip(gpuTex, pixels, width, height, mip);
@@ -342,6 +365,7 @@ internal sealed class GpuResourceUploader : IDisposable
                     width = nextWidth;
                     height = nextHeight;
                 }
+                }
             }
             catch (Exception uploadFailure)
             {
@@ -379,6 +403,24 @@ internal sealed class GpuResourceUploader : IDisposable
         }
         return RhiTextureHandle.Invalid;
     }
+
+    private static RhiFormat ToRhiFormat(AibouTextureFormat format) => format switch
+    {
+        AibouTextureFormat.Rgba8Unorm => RhiFormat.R8G8B8A8_UNorm,
+        AibouTextureFormat.Rgba8Srgb => RhiFormat.R8G8B8A8_UNorm_Srgb,
+        AibouTextureFormat.Bc4Unorm => RhiFormat.BC4_UNorm,
+        AibouTextureFormat.Bc5Unorm => RhiFormat.BC5_UNorm,
+        AibouTextureFormat.Bc7Unorm => RhiFormat.BC7_UNorm,
+        AibouTextureFormat.Bc7Srgb => RhiFormat.BC7_UNorm_Srgb,
+        AibouTextureFormat.Etc2 => RhiFormat.ETC2_R8G8B8A8_UNorm,
+        AibouTextureFormat.Astc => RhiFormat.ASTC_4x4_UNorm,
+        _ => throw new ArgumentOutOfRangeException(nameof(format))
+    };
+
+    private static bool IsBlockCompressed(AibouTextureFormat format) =>
+        format is AibouTextureFormat.Bc4Unorm or AibouTextureFormat.Bc5Unorm or
+            AibouTextureFormat.Bc7Unorm or AibouTextureFormat.Bc7Srgb or
+            AibouTextureFormat.Etc2 or AibouTextureFormat.Astc;
 
     private static void AddFailure(ref List<Exception>? failures, Exception? failure)
     {

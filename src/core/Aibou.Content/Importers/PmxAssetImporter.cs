@@ -30,6 +30,53 @@ public sealed class PmxAssetImporter : IAssetImporter
     public bool CanImport(string uri) =>
         !string.IsNullOrEmpty(uri) && uri.EndsWith(".pmx", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Reads external texture paths declared in a binary PMX source for cooker dependency tracking.</summary>
+    internal static string[] GetExternalTexturePaths(ReadOnlySpan<byte> sourceBytes)
+    {
+        using var stream = new MemoryStream(sourceBytes.ToArray(), writable: false);
+        using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: true);
+        if (reader.ReadUInt32() != PmxMagic)
+        {
+            throw new InvalidDataException("PMX source does not start with the expected magic header.");
+        }
+
+        float version = reader.ReadSingle();
+        if (MathF.Abs(version - 2.0f) > 0.01f && MathF.Abs(version - 2.1f) > 0.01f)
+        {
+            throw new InvalidDataException($"Unsupported PMX version {version:F1}; only 2.0 and 2.1 are supported.");
+        }
+
+        byte globalsCount = reader.ReadByte();
+        if (globalsCount < 8)
+        {
+            throw new InvalidDataException($"PMX source declares {globalsCount} global bytes; at least 8 are required.");
+        }
+
+        byte[] globalBytes = reader.ReadBytes(globalsCount);
+        if (globalBytes.Length != globalsCount)
+        {
+            throw new EndOfStreamException("Unexpected end of stream while reading PMX globals.");
+        }
+
+        var globals = new PmxGlobals(
+            Encoding: globalBytes[0],
+            AdditionalVec4Count: globalBytes[1],
+            VertexIndexSize: globalBytes[2],
+            TextureIndexSize: globalBytes[3],
+            MaterialIndexSize: globalBytes[4],
+            BoneIndexSize: globalBytes[5],
+            MorphIndexSize: globalBytes[6],
+            RigidBodyIndexSize: globalBytes[7]);
+        ValidateGlobals(globals, "PMX source");
+        _ = ReadPmxString(reader, globals.Encoding);
+        _ = ReadPmxString(reader, globals.Encoding);
+        _ = ReadPmxString(reader, globals.Encoding);
+        _ = ReadPmxString(reader, globals.Encoding);
+        _ = ReadVertices(reader, globals);
+        _ = ReadSurfaceIndices(reader, globals);
+        return ReadTextureTable(reader, globals);
+    }
+
     /// <summary>
     /// Parses a binary PMX 2.0 or 2.1 stream into a runtime <see cref="AibouModelPackage"/>.
     /// </summary>

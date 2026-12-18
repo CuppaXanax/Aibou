@@ -45,6 +45,15 @@ export function loadSound(soundId, sampleRate, channels, interleavedFloat32) {
     }
     soundBuffers.set(soundId, audioBuffer);
 }
+
+export function unloadSound(soundId) {
+    for (const [slot, voice] of Array.from(activeVoices.entries())) {
+        if (voice.soundId === soundId) {
+            stopVoice(slot);
+        }
+    }
+    soundBuffers.delete(soundId);
+}
 export function playVoice(slot, soundId, volume, pitch, loop, spatial, x, y, z, minDistance, maxDistance, pan = 0.0) {
     const ctx = ensureContext();
     if (!ctx || !masterGain)
@@ -87,7 +96,7 @@ export function playVoice(slot, soundId, volume, pitch, loop, spatial, x, y, z, 
         source.connect(gain);
         gain.connect(masterGain);
     }
-    const record = { source, gain, panner };
+    const record = { soundId, source, gain, panner };
     activeVoices.set(slot, record);
     source.onended = () => {
         if (activeVoices.get(slot) === record) {

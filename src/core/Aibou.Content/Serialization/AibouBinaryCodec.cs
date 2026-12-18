@@ -1,7 +1,9 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Aibou.ComponentModel;
 using Aibou.Content.Assets;
+using Aibou.Content.Importers;
 using Aibou.Core.Math;
 
 namespace Aibou.Content.Serialization;
@@ -329,6 +331,17 @@ public static class AibouBinaryCodec
             bw.Write(MemoryMarshal.AsBytes(lod.Meshlets.AsSpan()));
         }
         bw.Write(mesh.HeadBoneIndex);
+        bw.Write(mesh.MorphTargets.Length);
+        foreach (AibouMorphTarget morph in mesh.MorphTargets)
+        {
+            bw.Write(morph.Name);
+            bw.Write(morph.PositionDeltas.Length);
+            bw.Write(MemoryMarshal.AsBytes(morph.PositionDeltas.AsSpan()));
+            bw.Write(morph.NormalDeltas.Length);
+            bw.Write(MemoryMarshal.AsBytes(morph.NormalDeltas.AsSpan()));
+        }
+        bw.Write(mesh.SmoothedNormals.Length);
+        bw.Write(MemoryMarshal.AsBytes(mesh.SmoothedNormals.AsSpan()));
     }
 
     /// <summary>Decodes a mesh record from the binary content stream.</summary>
@@ -357,15 +370,15 @@ public static class AibouBinaryCodec
         var min = new Vector3(br.ReadSingle(), br.ReadSingle(), br.ReadSingle());
         var max = new Vector3(br.ReadSingle(), br.ReadSingle(), br.ReadSingle());
 
-        int vCount = br.ReadInt32();
+        int vCount = ReadArrayCount<AibouVertex>(br, "vertex");
         var vertices = new AibouVertex[vCount];
         br.ReadExactly(MemoryMarshal.AsBytes(vertices.AsSpan()));
 
-        int iCount = br.ReadInt32();
+        int iCount = ReadArrayCount<uint>(br, "index");
         var indices = new uint[iCount];
         br.ReadExactly(MemoryMarshal.AsBytes(indices.AsSpan()));
 
-        int lodCount = br.ReadInt32();
+        int lodCount = ReadParameterCount(br);
         var lods = new MeshLod[lodCount];
         for (int i = 0; i < lodCount; i++)
         {
@@ -373,7 +386,7 @@ public static class AibouBinaryCodec
             float sse = br.ReadSingle();
             uint offset = br.ReadUInt32();
             uint count = br.ReadUInt32();
-            int mCount = br.ReadInt32();
+            int mCount = ReadArrayCount<MeshletCluster>(br, "meshlet");
             var meshlets = new MeshletCluster[mCount];
             if (mCount > 0)
             {
@@ -389,6 +402,31 @@ public static class AibouBinaryCodec
             };
         }
         int headBoneIndex = br.ReadInt32();
+        int morphCount = ReadParameterCount(br);
+        var morphTargets = new AibouMorphTarget[morphCount];
+        for (int i = 0; i < morphCount; i++)
+        {
+            string morphName = br.ReadString();
+            int positionCount = ReadArrayCount<Vector3>(br, "morph position");
+            var positions = new Vector3[positionCount];
+            br.ReadExactly(MemoryMarshal.AsBytes(positions.AsSpan()));
+            int normalCount = ReadArrayCount<Vector3>(br, "morph normal");
+            var normals = new Vector3[normalCount];
+            br.ReadExactly(MemoryMarshal.AsBytes(normals.AsSpan()));
+            morphTargets[i] = new AibouMorphTarget
+            {
+                Name = morphName,
+                PositionDeltas = positions,
+                NormalDeltas = normals
+            };
+        }
+        int smoothedNormalCount = ReadArrayCount<Vector3>(br, "smoothed normal");
+        var smoothedNormals = new Vector3[smoothedNormalCount];
+        br.ReadExactly(MemoryMarshal.AsBytes(smoothedNormals.AsSpan()));
+        if (stream.CanSeek && stream.Position != stream.Length)
+        {
+            throw new InvalidDataException("Cooked mesh contains trailing bytes.");
+        }
 
         return new AibouMesh
         {
@@ -397,7 +435,469 @@ public static class AibouBinaryCodec
             Vertices = vertices,
             Indices = indices,
             Lods = lods,
+            MorphTargets = morphTargets,
+            SmoothedNormals = smoothedNormals,
             Bounds = new BoundingBox(min, max)
         };
+    }
+
+    /// <summary>Writes an imported model package as one cooked .aiboubin asset.</summary>
+    public static void WriteModelPackage(Stream stream, AibouModelPackage package)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        ArgumentNullException.ThrowIfNull(package);
+        using var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true);
+        WriteHeader(writer, 4);
+        writer.Write(package.Name);
+        writer.Write(package.Meshes.Count);
+        foreach (AibouMesh mesh in package.Meshes)
+        {
+            using var nested = new MemoryStream();
+            WriteMesh(nested, mesh);
+            writer.Write(checked((int)nested.Length));
+            writer.Write(nested.GetBuffer().AsSpan(0, checked((int)nested.Length)));
+        }
+
+        writer.Write(package.MeshMaterialIndices.Count);
+        foreach (int index in package.MeshMaterialIndices)
+        {
+            writer.Write(index);
+        }
+
+        writer.Write(package.Nodes.Count);
+        foreach (ModelNode node in package.Nodes)
+        {
+            writer.Write(node.Name);
+            writer.Write(node.ParentIndex);
+            WriteVector3(writer, node.LocalTransform.Position);
+            WriteQuaternion(writer, node.LocalTransform.Rotation);
+            WriteVector3(writer, node.LocalTransform.Scale);
+            writer.Write(node.FirstPrimitive);
+            writer.Write(node.PrimitiveCount);
+        }
+
+        writer.Write(package.Materials.Count);
+        foreach (AibouMaterial material in package.Materials)
+        {
+            using var nested = new MemoryStream();
+            WriteMaterial(nested, material);
+            writer.Write(checked((int)nested.Length));
+            writer.Write(nested.GetBuffer().AsSpan(0, checked((int)nested.Length)));
+        }
+
+        writer.Write(package.MaterialTextureIndices.Count);
+        foreach (Dictionary<string, int> textures in package.MaterialTextureIndices)
+        {
+            KeyValuePair<string, int>[] ordered = textures.OrderBy(static pair => pair.Key, StringComparer.Ordinal).ToArray();
+            writer.Write(ordered.Length);
+            foreach ((string name, int index) in ordered)
+            {
+                writer.Write(name);
+                writer.Write(index);
+            }
+        }
+
+        writer.Write(package.Textures.Count);
+        foreach (AibouTexture texture in package.Textures)
+        {
+            writer.Write(texture.Name);
+            writer.Write(texture.Width);
+            writer.Write(texture.Height);
+            writer.Write((byte)texture.Format);
+            writer.Write(texture.IsSrgb);
+            writer.Write(texture.GenerateMips);
+            writer.Write(texture.AlphaCoverageCutoff);
+            writer.Write(texture.PreserveAlphaCoverage);
+            writer.Write(texture.MipLevels.Length);
+            foreach (AibouTextureMip mip in texture.MipLevels)
+            {
+                writer.Write(mip.Width);
+                writer.Write(mip.Height);
+                writer.Write(mip.Data.Length);
+                writer.Write(mip.Data);
+            }
+
+            writer.Write(texture.RgbaPixels.Length);
+            writer.Write(texture.RgbaPixels);
+        }
+
+        writer.Write(package.Skeleton is not null);
+        if (package.Skeleton is not null)
+        {
+            using var nested = new MemoryStream();
+            WriteSkeleton(nested, package.Skeleton);
+            writer.Write(checked((int)nested.Length));
+            writer.Write(nested.GetBuffer().AsSpan(0, checked((int)nested.Length)));
+        }
+
+        writer.Write(package.Animations.Count);
+        foreach (AibouAnimationClip animation in package.Animations)
+        {
+            writer.Write(animation.Name);
+            writer.Write(animation.DurationSeconds);
+            writer.Write(animation.JointChannels.Length);
+            foreach (JointAnimationChannel channel in animation.JointChannels)
+            {
+                writer.Write(channel.JointIndex);
+                WriteSingles(writer, channel.Times);
+                WriteVector3Array(writer, channel.Translations);
+                WriteQuaternionArray(writer, channel.Rotations);
+                WriteVector3Array(writer, channel.Scales);
+            }
+
+            writer.Write(animation.MorphChannels.Length);
+            foreach (MorphAnimationChannel channel in animation.MorphChannels)
+            {
+                writer.Write(channel.MorphTargetIndex);
+                WriteSingles(writer, channel.Times);
+                WriteSingles(writer, channel.Weights);
+            }
+        }
+
+        KeyValuePair<string, int>[] expressions = package.ExpressionMorphMap
+            .OrderBy(static pair => pair.Key, StringComparer.Ordinal)
+            .ToArray();
+        writer.Write(expressions.Length);
+        foreach ((string name, int target) in expressions)
+        {
+            writer.Write(name);
+            writer.Write(target);
+        }
+    }
+
+    /// <summary>Reads a cooked model package without invoking a source-format importer.</summary>
+    public static AibouModelPackage ReadModelPackage(Stream stream)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        using var reader = new BinaryReader(stream, System.Text.Encoding.UTF8, leaveOpen: true);
+        ReadHeader(reader, 4);
+        var package = new AibouModelPackage { Name = reader.ReadString() };
+        int meshCount = ReadParameterCount(reader);
+        for (int i = 0; i < meshCount; i++)
+        {
+            using MemoryStream nested = ReadNestedStream(reader);
+            package.Meshes.Add(ReadMesh(nested));
+        }
+
+        int materialIndexCount = ReadParameterCount(reader);
+        for (int i = 0; i < materialIndexCount; i++)
+        {
+            package.MeshMaterialIndices.Add(reader.ReadInt32());
+        }
+
+        int nodeCount = ReadParameterCount(reader);
+        for (int i = 0; i < nodeCount; i++)
+        {
+            string name = reader.ReadString();
+            int parent = reader.ReadInt32();
+            var position = ReadVector3(reader);
+            var rotation = ReadQuaternion(reader);
+            var scale = ReadVector3(reader);
+            package.Nodes.Add(new ModelNode(
+                name,
+                parent,
+                new Transform(position, rotation, scale),
+                reader.ReadInt32(),
+                reader.ReadInt32()));
+        }
+
+        int materialCount = ReadParameterCount(reader);
+        for (int i = 0; i < materialCount; i++)
+        {
+            using MemoryStream nested = ReadNestedStream(reader);
+            package.Materials.Add(ReadMaterial(nested));
+        }
+
+        int materialTextureCount = ReadParameterCount(reader);
+        for (int i = 0; i < materialTextureCount; i++)
+        {
+            int textureCount = ReadParameterCount(reader);
+            var textures = new Dictionary<string, int>(textureCount, StringComparer.OrdinalIgnoreCase);
+            for (int textureIndex = 0; textureIndex < textureCount; textureIndex++)
+            {
+                textures.Add(reader.ReadString(), reader.ReadInt32());
+            }
+
+            package.MaterialTextureIndices.Add(textures);
+        }
+
+        int textureCountTotal = ReadParameterCount(reader);
+        for (int i = 0; i < textureCountTotal; i++)
+        {
+            string name = reader.ReadString();
+            uint width = reader.ReadUInt32();
+            uint height = reader.ReadUInt32();
+            AibouTextureFormat format = (AibouTextureFormat)reader.ReadByte();
+            bool srgb = reader.ReadBoolean();
+            bool generateMips = reader.ReadBoolean();
+            float cutoff = reader.ReadSingle();
+            bool preserveCoverage = reader.ReadBoolean();
+            int mipCount = ReadParameterCount(reader);
+            var mips = new AibouTextureMip[mipCount];
+            for (int mip = 0; mip < mipCount; mip++)
+            {
+                uint mipWidth = reader.ReadUInt32();
+                uint mipHeight = reader.ReadUInt32();
+                int length = ReadByteLength(reader);
+                mips[mip] = new AibouTextureMip
+                {
+                    Width = mipWidth,
+                    Height = mipHeight,
+                    Data = reader.ReadBytes(length)
+                };
+                if (mips[mip].Data.Length != length)
+                {
+                    throw new EndOfStreamException("Truncated model texture mip payload.");
+                }
+            }
+
+            int rgbaLength = ReadByteLength(reader);
+            byte[] rgbaPixels = reader.ReadBytes(rgbaLength);
+            if (rgbaPixels.Length != rgbaLength)
+            {
+                throw new EndOfStreamException("Truncated model texture pixel payload.");
+            }
+
+            package.Textures.Add(new AibouTexture
+            {
+                Name = name,
+                Width = width,
+                Height = height,
+                Format = format,
+                IsSrgb = srgb,
+                GenerateMips = generateMips,
+                AlphaCoverageCutoff = cutoff,
+                PreserveAlphaCoverage = preserveCoverage,
+                MipLevels = mips,
+                RgbaPixels = rgbaPixels
+            });
+        }
+
+        if (reader.ReadBoolean())
+        {
+            using MemoryStream nested = ReadNestedStream(reader);
+            package.Skeleton = ReadSkeleton(nested);
+        }
+
+        int animationCount = ReadParameterCount(reader);
+        for (int i = 0; i < animationCount; i++)
+        {
+            string name = reader.ReadString();
+            float duration = reader.ReadSingle();
+            int jointChannelCount = ReadParameterCount(reader);
+            var jointChannels = new JointAnimationChannel[jointChannelCount];
+            for (int channelIndex = 0; channelIndex < jointChannelCount; channelIndex++)
+            {
+                jointChannels[channelIndex] = new JointAnimationChannel
+                {
+                    JointIndex = reader.ReadInt32(),
+                    Times = ReadSingles(reader),
+                    Translations = ReadVector3Array(reader),
+                    Rotations = ReadQuaternionArray(reader),
+                    Scales = ReadVector3Array(reader)
+                };
+            }
+
+            int morphChannelCount = ReadParameterCount(reader);
+            var morphChannels = new MorphAnimationChannel[morphChannelCount];
+            for (int channelIndex = 0; channelIndex < morphChannelCount; channelIndex++)
+            {
+                morphChannels[channelIndex] = new MorphAnimationChannel
+                {
+                    MorphTargetIndex = reader.ReadInt32(),
+                    Times = ReadSingles(reader),
+                    Weights = ReadSingles(reader)
+                };
+            }
+
+            package.Animations.Add(new AibouAnimationClip
+            {
+                Name = name,
+                DurationSeconds = duration,
+                JointChannels = jointChannels,
+                MorphChannels = morphChannels
+            });
+        }
+
+        int expressionCount = ReadParameterCount(reader);
+        for (int i = 0; i < expressionCount; i++)
+        {
+            package.ExpressionMorphMap.Add(reader.ReadString(), reader.ReadInt32());
+        }
+
+        if (stream.CanSeek && stream.Position != stream.Length)
+        {
+            throw new InvalidDataException("Cooked model package contains trailing bytes.");
+        }
+
+        return package;
+    }
+
+    private static void WriteHeader(BinaryWriter writer, byte assetType)
+    {
+        writer.Write(Magic);
+        writer.Write(CurrentSchemaVersion);
+        writer.Write(assetType);
+    }
+
+    private static void ReadHeader(BinaryReader reader, byte expectedType)
+    {
+        if (reader.ReadUInt32() != Magic || reader.ReadUInt16() != CurrentSchemaVersion ||
+            reader.ReadByte() != expectedType)
+        {
+            throw new InvalidDataException("Invalid or unsupported .aiboubin asset header.");
+        }
+    }
+
+    private static MemoryStream ReadNestedStream(BinaryReader reader)
+    {
+        int length = ReadByteLength(reader);
+        byte[] bytes = reader.ReadBytes(length);
+        if (bytes.Length != length)
+        {
+            throw new EndOfStreamException("Truncated nested cooked asset.");
+        }
+
+        return new MemoryStream(bytes, writable: false);
+    }
+
+    private static int ReadByteLength(BinaryReader reader)
+    {
+        int length = reader.ReadInt32();
+        if (length < 0 || length > 1_000_000_000)
+        {
+            throw new InvalidDataException("Invalid cooked byte payload length.");
+        }
+
+        EnsureRemainingBytes(reader, length, "cooked byte payload");
+        return length;
+    }
+
+    private static int ReadArrayCount<T>(BinaryReader reader, string label) where T : unmanaged
+    {
+        int count = reader.ReadInt32();
+        long byteLength = (long)count * Unsafe.SizeOf<T>();
+        if (count < 0 || byteLength > 1_000_000_000)
+        {
+            throw new InvalidDataException($"Invalid cooked {label} count.");
+        }
+
+        EnsureRemainingBytes(reader, byteLength, label);
+        return count;
+    }
+
+    private static void EnsureRemainingBytes(BinaryReader reader, long required, string label)
+    {
+        Stream stream = reader.BaseStream;
+        if (stream.CanSeek && required > stream.Length - stream.Position)
+        {
+            throw new InvalidDataException($"Truncated cooked {label} data.");
+        }
+    }
+
+    private static void WriteVector3(BinaryWriter writer, Vector3 value)
+    {
+        writer.Write(value.X);
+        writer.Write(value.Y);
+        writer.Write(value.Z);
+    }
+
+    private static Vector3 ReadVector3(BinaryReader reader) =>
+        new(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
+
+    private static void WriteQuaternion(BinaryWriter writer, Quaternion value)
+    {
+        writer.Write(value.X);
+        writer.Write(value.Y);
+        writer.Write(value.Z);
+        writer.Write(value.W);
+    }
+
+    private static Quaternion ReadQuaternion(BinaryReader reader) =>
+        new(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
+
+    private static void WriteSingles(BinaryWriter writer, float[] values)
+    {
+        writer.Write(values.Length);
+        foreach (float value in values)
+        {
+            writer.Write(value);
+        }
+    }
+
+    private static float[] ReadSingles(BinaryReader reader)
+    {
+        int count = ReadParameterCount(reader);
+        var values = new float[count];
+        for (int i = 0; i < count; i++)
+        {
+            values[i] = reader.ReadSingle();
+        }
+
+        return values;
+    }
+
+    private static void WriteVector3Array(BinaryWriter writer, Vector3[]? values)
+    {
+        writer.Write(values is not null);
+        if (values is null)
+        {
+            return;
+        }
+
+        writer.Write(values.Length);
+        foreach (Vector3 value in values)
+        {
+            WriteVector3(writer, value);
+        }
+    }
+
+    private static Vector3[]? ReadVector3Array(BinaryReader reader)
+    {
+        if (!reader.ReadBoolean())
+        {
+            return null;
+        }
+
+        int count = ReadParameterCount(reader);
+        var values = new Vector3[count];
+        for (int i = 0; i < count; i++)
+        {
+            values[i] = ReadVector3(reader);
+        }
+
+        return values;
+    }
+
+    private static void WriteQuaternionArray(BinaryWriter writer, Quaternion[]? values)
+    {
+        writer.Write(values is not null);
+        if (values is null)
+        {
+            return;
+        }
+
+        writer.Write(values.Length);
+        foreach (Quaternion value in values)
+        {
+            WriteQuaternion(writer, value);
+        }
+    }
+
+    private static Quaternion[]? ReadQuaternionArray(BinaryReader reader)
+    {
+        if (!reader.ReadBoolean())
+        {
+            return null;
+        }
+
+        int count = ReadParameterCount(reader);
+        var values = new Quaternion[count];
+        for (int i = 0; i < count; i++)
+        {
+            values[i] = ReadQuaternion(reader);
+        }
+
+        return values;
     }
 }

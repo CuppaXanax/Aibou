@@ -6,7 +6,9 @@ Aibou.Audio.Linux.LinuxAudioDevice.ExecutionOrder.get -> int
 Aibou.Audio.Linux.LinuxAudioDevice.HasAudioEndpoint.get -> bool
 Aibou.Audio.Linux.LinuxAudioDevice.Initialize(Aibou.Core.Hosting.IAibouServiceProvider! services) -> void
 Aibou.Audio.Linux.LinuxAudioDevice.LinuxAudioDevice(int maxVoices = 32) -> void
-Aibou.Audio.Linux.LinuxAudioDevice.LoadSound(System.ReadOnlySpan<byte> wav16Pcm) -> Aibou.Audio.SoundHandle
+Aibou.Audio.Linux.LinuxAudioDevice.LoadSound(System.ReadOnlySpan<byte> oggOpus) -> Aibou.Audio.SoundHandle
+Aibou.Audio.Linux.LinuxAudioDevice.LoadPcmSound(Aibou.Audio.Wav16PcmData! pcm) -> Aibou.Audio.SoundHandle
+Aibou.Audio.Linux.LinuxAudioDevice.UnloadSound(Aibou.Audio.SoundHandle sound) -> bool
 Aibou.Audio.Linux.LinuxAudioDevice.MasterVolume.get -> float
 Aibou.Audio.Linux.LinuxAudioDevice.MasterVolume.set -> void
 Aibou.Audio.Linux.LinuxAudioDevice.Name.get -> string!

@@ -225,6 +225,11 @@ public sealed class WebGpuRhiDevice : IRhiDevice
     /// <summary>Creates texture.</summary>
     public RhiTextureHandle CreateTexture(in RhiTextureDesc desc)
     {
+        if (desc.Format is RhiFormat.BC4_UNorm or RhiFormat.BC5_UNorm or RhiFormat.BC7_UNorm or RhiFormat.BC7_UNorm_Srgb)
+        {
+            throw new NotSupportedException("WebGPU BC texture compression is optional; cook web textures as RGBA8 KTX2.");
+        }
+
         uint id = _nextTextureId++;
         _bridge.CreateTexture(id, in desc);
         _textureDescs[id] = (desc.Width, desc.Height, desc.Format);

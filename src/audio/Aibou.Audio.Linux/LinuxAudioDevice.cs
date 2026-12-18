@@ -18,7 +18,7 @@ public sealed unsafe class LinuxAudioDevice : IAudioDevice
     private const int ChunkFrames = 2048;
     private readonly object _sync = new();
     private readonly AudioMixer _mixer;
-    private readonly List<SoundData> _sounds = [];
+    private readonly List<SoundData?> _sounds = [];
     private readonly float[] _mixBuffer = new float[ChunkFrames * OutputChannels];
     private readonly byte[] _pcmBuffer = new byte[ChunkFrames * OutputChannels * sizeof(short)];
     private Sdl3AudioNative? _sdl;
@@ -135,10 +135,16 @@ public sealed unsafe class LinuxAudioDevice : IAudioDevice
     public void Tick(FrameContext context) { }
 
     /// <inheritdoc />
-    public SoundHandle LoadSound(ReadOnlySpan<byte> wav16Pcm)
+    public SoundHandle LoadSound(ReadOnlySpan<byte> oggOpus)
     {
-        Wav16PcmData decoded = Wav16PcmDecoder.Decode(wav16Pcm);
-        var sound = new SoundData(decoded.ToInterleavedFloat32(), decoded.Channels, decoded.SampleRate);
+        return LoadPcmSound(OpusOggDecoder.Decode(oggOpus));
+    }
+
+    /// <inheritdoc />
+    public SoundHandle LoadPcmSound(Wav16PcmData pcm)
+    {
+        ArgumentNullException.ThrowIfNull(pcm);
+        var sound = new SoundData(pcm.ToInterleavedFloat32(), pcm.Channels, pcm.SampleRate);
         lock (_sync)
         {
             if (_disposed)
@@ -151,15 +157,32 @@ public sealed unsafe class LinuxAudioDevice : IAudioDevice
     }
 
     /// <inheritdoc />
+    public bool UnloadSound(SoundHandle sound)
+    {
+        lock (_sync)
+        {
+            if (!sound.IsValid || sound.Value > (uint)_sounds.Count ||
+                _sounds[(int)sound.Value - 1] is not SoundData data)
+            {
+                return false;
+            }
+
+            _mixer.StopPcmBuffer(data.Samples);
+            _sounds[(int)sound.Value - 1] = null;
+            return true;
+        }
+    }
+
+    /// <inheritdoc />
     public VoiceHandle Play(SoundHandle sound, in AudioPlayParams parameters)
     {
         lock (_sync)
         {
-            if (_disposed || !sound.IsValid || sound.Value > (uint)_sounds.Count)
+            if (_disposed || !sound.IsValid || sound.Value > (uint)_sounds.Count ||
+                _sounds[(int)sound.Value - 1] is not SoundData data)
             {
                 return VoiceHandle.Invalid;
             }
-            SoundData data = _sounds[(int)sound.Value - 1];
             var mixParameters = new AudioMixPlayParams(
                 Bus: AudioBusId.Sfx,
                 Volume: parameters.Volume,

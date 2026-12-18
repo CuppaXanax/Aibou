@@ -130,3 +130,4 @@ Aibou.Rhi.Vulkan.VulkanTextureViewHandle.Value.init -> void
 static Aibou.Rhi.Vulkan.VulkanTextureViewHandle.Invalid.get -> Aibou.Rhi.Vulkan.VulkanTextureViewHandle
 Aibou.Rhi.Vulkan.VulkanTextureViewHandle.VulkanTextureViewHandle() -> void
 Aibou.Rhi.Vulkan.VulkanTextureViewHandle.VulkanTextureViewHandle(uint Value) -> void
+Aibou.Rhi.Vulkan.VulkanRhiDevice.UploadCompressedTextureMip(Aibou.Rhi.RhiTextureHandle handle, System.ReadOnlySpan<byte> blocks, uint width, uint height, uint mipLevel) -> void

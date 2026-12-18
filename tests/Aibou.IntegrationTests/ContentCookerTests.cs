@@ -2,10 +2,12 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Aibou.Audio;
+using Aibou.Content;
 using Aibou.Content.Compression;
 using Aibou.Content.Cooking;
 using Aibou.Content.Importers;
 using Aibou.Content.Pak;
+using Aibou.Content.Serialization;
 using Aibou.Cooker;
 using Aibou.Levels;
 using Aibou.Levels.Prefabs;
@@ -74,7 +76,11 @@ public sealed class ContentCookerTests : IDisposable
         using var archive = AibouPakArchive.OpenFile(Pak, PakCompressionCodecs.CreateRegistry());
         Assert.Equal("Two", LevelLoader.Deserialize(archive.ReadBytes("Levels/start.aiboulvl")).Name);
         Assert.Equal("Hero", PrefabSerializer.Deserialize(archive.ReadBytes("hero.aibouprefab")).Name);
-        Assert.Equal(Wav16PcmDecoder.CreateSilentWav(), archive.ReadBytes("tone.wav"));
+        Wav16PcmData cookedAudio = OpusOggDecoder.Decode(archive.ReadBytes("tone.opus"));
+        Assert.Equal(48000, cookedAudio.SampleRate);
+        Assert.Equal(2, cookedAudio.Channels);
+        using var cookedModel = new MemoryStream(archive.ReadBytes("ball.aiboubin"), writable: false);
+        Assert.NotEmpty(AibouBinaryCodec.ReadModelPackage(cookedModel).Meshes);
         Assert.Equal(new[] { "content.pak", "manifest.json" }, Directory.GetFiles(Package).Select(Path.GetFileName).Order().ToArray());
     }
 
@@ -91,15 +97,39 @@ public sealed class ContentCookerTests : IDisposable
         Assert.Equal("Debug", manifest.RootElement.GetProperty("configuration").GetString());
     }
 
+    [Theory]
+    [InlineData("windows", Aibou.Content.Assets.AibouTextureFormat.Bc7Srgb)]
+    [InlineData("web", Aibou.Content.Assets.AibouTextureFormat.Rgba8Srgb)]
+    public async Task TextureCooker_EmitsTargetReadyKtx2(string target, Aibou.Content.Assets.AibouTextureFormat expectedFormat)
+    {
+        string textures = Path.Combine(Source, "textures");
+        Directory.CreateDirectory(textures);
+        File.WriteAllBytes(
+            Path.Combine(textures, "red.png"),
+            Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=="));
+
+        Assert.Equal((1, 0), await ContentCooker.BuildAsync(Source, Output, target));
+        using JsonDocument manifest = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(Output, "cook-manifest.json")));
+        JsonElement asset = Assert.Single(manifest.RootElement.GetProperty("assets").EnumerateArray());
+        Assert.Equal("textures/red.ktx2", asset.GetProperty("path").GetString());
+        string objectHash = asset.GetProperty("objectSha256").GetString()!;
+        byte[] objectBytes = File.ReadAllBytes(Path.Combine(Output, "objects", objectHash + ".object"));
+        var texture = Ktx2TextureReader.Read(objectBytes, "textures/red.ktx2");
+        Assert.Equal(expectedFormat, texture.Format);
+        Assert.Single(texture.MipLevels);
+    }
+
     [Fact]
     public async Task WebPackageUsesUncompressedEntriesForServerContentEncoding()
     {
         File.WriteAllBytes(Path.Combine(Source, "tone.wav"), Wav16PcmDecoder.CreateSilentWav());
         await ContentCooker.BuildAsync(Source, Output, "web");
         using var archive = AibouPakArchive.OpenFile(Pak);
-        Assert.True(archive.TryGetEntry("tone.wav", out PakEntry entry));
+        Assert.True(archive.TryGetEntry("tone.opus", out PakEntry entry));
         Assert.Equal(PakCodec.None, entry.Codec);
-        Assert.Equal(Wav16PcmDecoder.CreateSilentWav(), archive.ReadBytes("tone.wav"));
+        Wav16PcmData audio = OpusOggDecoder.Decode(archive.ReadBytes("tone.opus"));
+        Assert.Equal(48000, audio.SampleRate);
+        Assert.Equal(2, audio.Channels);
     }
 
     [Fact]

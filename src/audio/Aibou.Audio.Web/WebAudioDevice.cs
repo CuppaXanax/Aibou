@@ -11,7 +11,7 @@ public sealed class WebAudioDevice : IAudioDevice
 {
     private readonly IWebAudioBridge _bridge;
     private readonly AudioVoicePool _voices;
-    private readonly List<double> _soundDurations = [];
+    private readonly List<double?> _soundDurations = [];
     private readonly double[] _slotEndTimes;
     private double _elapsedSeconds;
     private int _soundCount;
@@ -76,20 +76,51 @@ public sealed class WebAudioDevice : IAudioDevice
     }
 
     /// <inheritdoc />
-    public SoundHandle LoadSound(ReadOnlySpan<byte> wav16Pcm)
+    public SoundHandle LoadSound(ReadOnlySpan<byte> oggOpus)
     {
-        Wav16PcmData decoded = Wav16PcmDecoder.Decode(wav16Pcm);
-        float[] floatPcm = decoded.ToInterleavedFloat32();
+        return LoadPcmSound(OpusOggDecoder.Decode(oggOpus));
+    }
+
+    /// <inheritdoc />
+    public SoundHandle LoadPcmSound(Wav16PcmData pcm)
+    {
+        ArgumentNullException.ThrowIfNull(pcm);
+        float[] floatPcm = pcm.ToInterleavedFloat32();
         int soundId = ++_soundCount;
-        _soundDurations.Add(decoded.DurationSeconds);
-        _bridge.LoadSound(soundId, decoded.SampleRate, decoded.Channels, floatPcm);
+        _soundDurations.Add(pcm.DurationSeconds);
+        _bridge.LoadSound(soundId, pcm.SampleRate, pcm.Channels, floatPcm);
         return new SoundHandle((uint)soundId);
+    }
+
+    /// <inheritdoc />
+    public bool UnloadSound(SoundHandle sound)
+    {
+        if (!sound.IsValid || sound.Value > (uint)_soundCount ||
+            _soundDurations[(int)sound.Value - 1] is null)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < _voices.Capacity; i++)
+        {
+            if (_voices.TryGetSlotState(i, out SoundHandle activeSound, out _, out _) && activeSound == sound)
+            {
+                _bridge.StopVoice(i);
+                _voices.ReleaseSlot(i);
+                _slotEndTimes[i] = 0.0;
+            }
+        }
+
+        _bridge.UnloadSound((int)sound.Value);
+        _soundDurations[(int)sound.Value - 1] = null;
+        return true;
     }
 
     /// <inheritdoc />
     public VoiceHandle Play(SoundHandle sound, in AudioPlayParams parameters)
     {
-        if (!sound.IsValid || sound.Value > (uint)_soundCount)
+        if (!sound.IsValid || sound.Value > (uint)_soundCount ||
+            _soundDurations[(int)sound.Value - 1] is not double duration)
         {
             return VoiceHandle.Invalid;
         }
@@ -102,7 +133,6 @@ public sealed class WebAudioDevice : IAudioDevice
         else
         {
             float pitch = System.Math.Clamp(parameters.Pitch, 0.05f, 16.0f);
-            double duration = _soundDurations[(int)(sound.Value - 1)];
             _slotEndTimes[slotIndex] = _elapsedSeconds + (duration / pitch);
         }
 

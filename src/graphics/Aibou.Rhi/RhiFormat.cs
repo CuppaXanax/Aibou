@@ -34,5 +34,17 @@ public enum RhiFormat : byte
     /// <summary>One 8-bit unsigned integer channel.</summary>
     R8_UInt = 13,
     /// <summary>16-bit unsigned normalized depth.</summary>
-    D16_UNorm = 14
+    D16_UNorm = 14,
+    /// <summary>BC4 single-channel block compression.</summary>
+    BC4_UNorm = 15,
+    /// <summary>BC5 two-channel block compression.</summary>
+    BC5_UNorm = 16,
+    /// <summary>BC7 block compression.</summary>
+    BC7_UNorm = 17,
+    /// <summary>BC7 block compression with sRGB conversion.</summary>
+    BC7_UNorm_Srgb = 18,
+    /// <summary>ETC2 block compression reserved for mobile backends.</summary>
+    ETC2_R8G8B8A8_UNorm = 19,
+    /// <summary>ASTC 4x4 block compression reserved for mobile backends.</summary>
+    ASTC_4x4_UNorm = 20
 }

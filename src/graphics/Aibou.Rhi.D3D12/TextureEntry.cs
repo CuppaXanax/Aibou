@@ -47,6 +47,7 @@ internal unsafe struct TextureEntry
     public ID3D12Resource* Resource;
     public uint Width;
     public uint Height;
+    public uint MipLevels;
     public RhiFormat Format;
     public RhiTextureUsage Usage;
     public int RtvIndex;

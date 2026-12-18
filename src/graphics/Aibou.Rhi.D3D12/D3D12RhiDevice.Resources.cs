@@ -309,6 +309,7 @@ public sealed unsafe partial class D3D12RhiDevice
             Resource = res,
             Width = desc.Width,
             Height = desc.Height,
+            MipLevels = desc.MipLevels,
             Format = desc.Format,
             Usage = desc.Usage,
             RtvIndex = rtvIdx,
@@ -561,5 +562,120 @@ public sealed unsafe partial class D3D12RhiDevice
 
         entry.CurrentState = srvState;
         staging->Release();
+    }
+
+    /// <summary>Uploads compressed BC blocks to a texture mip level.</summary>
+    public void UploadCompressedTextureMip(
+        RhiTextureHandle handle,
+        ReadOnlySpan<byte> blocks,
+        uint width,
+        uint height,
+        uint mipLevel)
+    {
+        if (!handle.IsValid || handle.Value >= MaxTextures)
+        {
+            throw new ArgumentOutOfRangeException(nameof(handle), "Invalid texture handle.");
+        }
+
+        ref var entry = ref _textures[handle.Value];
+        if (!entry.Active || entry.Resource == null ||
+            entry.Format is not (RhiFormat.BC4_UNorm or RhiFormat.BC5_UNorm or RhiFormat.BC7_UNorm or RhiFormat.BC7_UNorm_Srgb))
+        {
+            throw new ArgumentException("Compressed upload requires an active BC4, BC5, or BC7 texture.", nameof(handle));
+        }
+
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(mipLevel, entry.MipLevels);
+        uint expectedWidth = Math.Max(1, entry.Width >> (int)mipLevel);
+        uint expectedHeight = Math.Max(1, entry.Height >> (int)mipLevel);
+        uint blockBytes = entry.Format == RhiFormat.BC4_UNorm ? 8u : 16u;
+        uint blockColumns = (width + 3) / 4;
+        uint blockRows = (height + 3) / 4;
+        uint sourceRowBytes = blockColumns * blockBytes;
+        ulong expectedBytes = (ulong)sourceRowBytes * blockRows;
+        if (width != expectedWidth || height != expectedHeight || (ulong)blocks.Length != expectedBytes)
+        {
+            throw new ArgumentException("Compressed mip dimensions and block byte count must match the texture mip.", nameof(blocks));
+        }
+
+        _currentFrameUploadBytes += (ulong)blocks.Length;
+        uint rowPitch = (sourceRowBytes + 255u) & ~255u;
+        ulong uploadSize = (ulong)rowPitch * blockRows;
+        ID3D12Resource* staging = CreateRawBufferResource(
+            uploadSize,
+            D3D12_HEAP_TYPE_UPLOAD,
+            D3D12_RESOURCE_STATE_GENERIC_READ,
+            D3D12_RESOURCE_FLAG_NONE);
+        try
+        {
+            void* mapped = null;
+            var readRange = new D3D12_RANGE { Begin = 0, End = 0 };
+            Marshal.ThrowExceptionForHR(staging->Map(0, &readRange, &mapped));
+            fixed (byte* source = blocks)
+            {
+                for (uint row = 0; row < blockRows; row++)
+                {
+                    Buffer.MemoryCopy(
+                        source + row * sourceRowBytes,
+                        (byte*)mapped + row * rowPitch,
+                        rowPitch,
+                        sourceRowBytes);
+                }
+            }
+
+            staging->Unmap(0, null);
+            ID3D12Resource* texture = entry.Resource;
+            DXGI_FORMAT format = ToDxgiFormat(entry.Format);
+            D3D12_RESOURCE_STATES before = entry.CurrentState;
+            const D3D12_RESOURCE_STATES shaderResourceState =
+                D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+            ExecuteImmediateUpload(commandList =>
+            {
+                var toCopy = new D3D12_RESOURCE_BARRIER
+                {
+                    Type = D3D12_RESOURCE_BARRIER_TYPE.D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
+                    Transition = new D3D12_RESOURCE_TRANSITION_BARRIER
+                    {
+                        pResource = texture,
+                        Subresource = TerraFX.Interop.DirectX.D3D12.D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+                        StateBefore = before,
+                        StateAfter = D3D12_RESOURCE_STATE_COPY_DEST
+                    }
+                };
+                commandList->ResourceBarrier(1, &toCopy);
+                var destination = new D3D12_TEXTURE_COPY_LOCATION
+                {
+                    pResource = texture,
+                    Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
+                    SubresourceIndex = mipLevel
+                };
+                var source = new D3D12_TEXTURE_COPY_LOCATION
+                {
+                    pResource = staging,
+                    Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
+                    PlacedFootprint = new D3D12_PLACED_SUBRESOURCE_FOOTPRINT
+                    {
+                        Offset = 0,
+                        Footprint = new D3D12_SUBRESOURCE_FOOTPRINT
+                        {
+                            Format = format,
+                            Width = width,
+                            Height = height,
+                            Depth = 1,
+                            RowPitch = rowPitch
+                        }
+                    }
+                };
+                commandList->CopyTextureRegion(&destination, 0, 0, 0, &source, null);
+                var toShaderResource = toCopy;
+                toShaderResource.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST;
+                toShaderResource.Transition.StateAfter = shaderResourceState;
+                commandList->ResourceBarrier(1, &toShaderResource);
+            });
+            entry.CurrentState = shaderResourceState;
+        }
+        finally
+        {
+            staging->Release();
+        }
     }
 }

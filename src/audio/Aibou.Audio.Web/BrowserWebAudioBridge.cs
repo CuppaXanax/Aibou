@@ -35,6 +35,9 @@ public sealed partial class BrowserWebAudioBridge : IWebAudioBridge
         JsLoadSound(soundId, sampleRate, channels, interleavedFloat32);
 
     /// <inheritdoc />
+    public void UnloadSound(int soundId) => JsUnloadSound(soundId);
+
+    /// <inheritdoc />
     public void PlayVoice(
         int slot,
         int soundId,
@@ -71,6 +74,9 @@ public sealed partial class BrowserWebAudioBridge : IWebAudioBridge
 
     [JSImport("loadSound", "aibouAudio")]
     private static partial void JsLoadSound(int soundId, int sampleRate, int channels, [JSMarshalAs<JSType.Array<JSType.Number>>] float[] interleavedFloat32);
+
+    [JSImport("unloadSound", "aibouAudio")]
+    private static partial void JsUnloadSound(int soundId);
 
     [JSImport("playVoice", "aibouAudio")]
     private static partial void JsPlayVoice(

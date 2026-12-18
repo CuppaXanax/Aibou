@@ -15,6 +15,9 @@ public interface IWebAudioBridge
     /// </summary>
     void LoadSound(int soundId, int sampleRate, int channels, float[] interleavedFloat32);
 
+    /// <summary>Stops voices using a sound and releases its browser-side decoded buffer.</summary>
+    void UnloadSound(int soundId);
+
     /// <summary>
     /// Starts playback of <paramref name="soundId"/> on the specified voice pool slot.
     /// </summary>

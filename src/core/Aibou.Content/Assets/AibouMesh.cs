@@ -22,6 +22,8 @@ public sealed class AibouMesh
     public BoundingBox Bounds { get; init; }
     /// <summary>Gets or sets the morph targets.</summary>
     public AibouMorphTarget[] MorphTargets { get; init; } = [];
+    /// <summary>Gets precomputed outline normals used by cooked runtime meshes.</summary>
+    public Vector3[] SmoothedNormals { get; init; } = [];
     /// <summary>Gets the estimated CPU bytes.</summary>
     public long EstimatedCpuBytes => Vertices.Length * (long)Unsafe.SizeOf<AibouVertex>() + Indices.Length * 4L;
 }

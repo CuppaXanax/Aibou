@@ -1,5 +1,6 @@
 #nullable enable
 Aibou.Audio.Web.BrowserWebAudioBridge
+Aibou.Audio.Web.BrowserWebAudioBridge.UnloadSound(int soundId) -> void
 Aibou.Audio.Web.BrowserWebAudioBridge.BrowserWebAudioBridge() -> void
 Aibou.Audio.Web.BrowserWebAudioBridge.InitAudio() -> void
 Aibou.Audio.Web.BrowserWebAudioBridge.LoadSound(int soundId, int sampleRate, int channels, float[]! interleavedFloat32) -> void
@@ -10,6 +11,7 @@ Aibou.Audio.Web.BrowserWebAudioBridge.SetVoicePosition(int slot, float x, float 
 Aibou.Audio.Web.BrowserWebAudioBridge.ShutdownAudio() -> void
 Aibou.Audio.Web.BrowserWebAudioBridge.StopVoice(int slot) -> void
 Aibou.Audio.Web.IWebAudioBridge
+Aibou.Audio.Web.IWebAudioBridge.UnloadSound(int soundId) -> void
 Aibou.Audio.Web.IWebAudioBridge.InitAudio() -> void
 Aibou.Audio.Web.IWebAudioBridge.LoadSound(int soundId, int sampleRate, int channels, float[]! interleavedFloat32) -> void
 Aibou.Audio.Web.IWebAudioBridge.PlayVoice(int slot, int soundId, float volume, float pitch, bool loop, bool spatial, float x, float y, float z, float minDistance, float maxDistance, float pan = 0) -> void
@@ -19,6 +21,7 @@ Aibou.Audio.Web.IWebAudioBridge.SetVoicePosition(int slot, float x, float y, flo
 Aibou.Audio.Web.IWebAudioBridge.ShutdownAudio() -> void
 Aibou.Audio.Web.IWebAudioBridge.StopVoice(int slot) -> void
 Aibou.Audio.Web.NullWebAudioBridge
+Aibou.Audio.Web.NullWebAudioBridge.UnloadSound(int soundId) -> void
 Aibou.Audio.Web.NullWebAudioBridge.InitAudio() -> void
 Aibou.Audio.Web.NullWebAudioBridge.LoadSound(int soundId, int sampleRate, int channels, float[]! interleavedFloat32) -> void
 Aibou.Audio.Web.NullWebAudioBridge.NullWebAudioBridge() -> void
@@ -34,7 +37,9 @@ Aibou.Audio.Web.WebAudioDevice.Dispose() -> void
 Aibou.Audio.Web.WebAudioDevice.ExecutionOrder.get -> int
 Aibou.Audio.Web.WebAudioDevice.Initialize(Aibou.Core.Hosting.IAibouServiceProvider! services) -> void
 Aibou.Audio.Web.WebAudioDevice.IsVoiceActive(Aibou.Audio.VoiceHandle voice) -> bool
-Aibou.Audio.Web.WebAudioDevice.LoadSound(System.ReadOnlySpan<byte> wav16Pcm) -> Aibou.Audio.SoundHandle
+Aibou.Audio.Web.WebAudioDevice.LoadSound(System.ReadOnlySpan<byte> oggOpus) -> Aibou.Audio.SoundHandle
+Aibou.Audio.Web.WebAudioDevice.LoadPcmSound(Aibou.Audio.Wav16PcmData! pcm) -> Aibou.Audio.SoundHandle
+Aibou.Audio.Web.WebAudioDevice.UnloadSound(Aibou.Audio.SoundHandle sound) -> bool
 Aibou.Audio.Web.WebAudioDevice.MasterVolume.get -> float
 Aibou.Audio.Web.WebAudioDevice.MasterVolume.set -> void
 Aibou.Audio.Web.WebAudioDevice.Name.get -> string!

@@ -12,6 +12,9 @@ public sealed class NullWebAudioBridge : IWebAudioBridge
     public void LoadSound(int soundId, int sampleRate, int channels, float[] interleavedFloat32) { }
 
     /// <inheritdoc />
+    public void UnloadSound(int soundId) { }
+
+    /// <inheritdoc />
     public void PlayVoice(
         int slot,
         int soundId,

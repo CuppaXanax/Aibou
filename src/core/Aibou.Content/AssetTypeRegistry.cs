@@ -28,11 +28,23 @@ public sealed class AssetTypeRegistry
     public static AssetTypeRegistry CreateDefault()
     {
         return new AssetTypeRegistry()
-            .Register(new AssetTypeDescriptor("texture", AssetKind.Texture, [".png", ".jpg", ".jpeg", ".tga", ".bmp"]))
+            .Register(new AssetTypeDescriptor(
+                "texture",
+                AssetKind.Texture,
+                [".png", ".jpg", ".jpeg", ".tga", ".bmp", ".ktx2"],
+                cookedExtension: ".ktx2"))
             .Register(new AssetTypeDescriptor("level", AssetKind.Level, [".aiboulvl.json", ".aiboulvl"], cookedExtension: ".aiboulvl"))
             .Register(new AssetTypeDescriptor("material", AssetKind.Material, [".aiboumat", ".json"]))
-            .Register(new AssetTypeDescriptor("model", AssetKind.Model, [".glb", ".gltf", ".vrm", ".pmx"]))
-            .Register(new AssetTypeDescriptor("audio", AssetKind.Audio, [".wav", ".ogg"]));
+            .Register(new AssetTypeDescriptor(
+                "model",
+                AssetKind.Model,
+                [".glb", ".gltf", ".vrm", ".pmx", ".aiboubin"],
+                cookedExtension: ".aiboubin"))
+            .Register(new AssetTypeDescriptor(
+                "audio",
+                AssetKind.Audio,
+                [".wav", ".ogg", ".opus"],
+                cookedExtension: ".opus"));
     }
 
     /// <summary>

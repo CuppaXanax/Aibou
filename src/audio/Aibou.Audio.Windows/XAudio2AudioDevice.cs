@@ -11,7 +11,7 @@ namespace Aibou.Audio.Windows;
 public sealed unsafe class XAudio2AudioDevice : IAudioDevice
 {
     private readonly AudioVoicePool _voices;
-    private readonly List<PinnedSound> _sounds = [];
+    private readonly List<PinnedSound?> _sounds = [];
     private readonly NativeVoiceSlot[] _nativeVoices;
 
     private nint _libraryHandle;
@@ -148,19 +148,58 @@ public sealed unsafe class XAudio2AudioDevice : IAudioDevice
     }
 
     /// <inheritdoc />
-    public SoundHandle LoadSound(ReadOnlySpan<byte> wav16Pcm)
+    public SoundHandle LoadSound(ReadOnlySpan<byte> oggOpus)
     {
-        Wav16PcmData decoded = Wav16PcmDecoder.Decode(wav16Pcm);
-        GCHandle pin = GCHandle.Alloc(decoded.Pcm16Bytes, GCHandleType.Pinned);
+        return LoadPcmSound(OpusOggDecoder.Decode(oggOpus));
+    }
+
+    /// <inheritdoc />
+    public SoundHandle LoadPcmSound(Wav16PcmData pcm)
+    {
+        ArgumentNullException.ThrowIfNull(pcm);
+        GCHandle pin = GCHandle.Alloc(pcm.Pcm16Bytes, GCHandleType.Pinned);
         byte* ptr = (byte*)pin.AddrOfPinnedObject();
-        _sounds.Add(new PinnedSound(decoded, pin, ptr));
+        _sounds.Add(new PinnedSound(pcm, pin, ptr));
         return new SoundHandle((uint)_sounds.Count);
+    }
+
+    /// <inheritdoc />
+    public bool UnloadSound(SoundHandle sound)
+    {
+        if (!sound.IsValid || sound.Value > (uint)_sounds.Count ||
+            _sounds[(int)sound.Value - 1] is not PinnedSound pinned)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < _nativeVoices.Length; i++)
+        {
+            if (_voices.TryGetSlotState(i, out SoundHandle activeSound, out _, out _) && activeSound == sound)
+            {
+                if (_nativeVoices[i].SourceVoice != 0)
+                {
+                    XAudio2Native.StopSourceVoice(_nativeVoices[i].SourceVoice);
+                    XAudio2Native.FlushSourceBuffers(_nativeVoices[i].SourceVoice);
+                }
+
+                _voices.ReleaseSlot(i);
+            }
+        }
+
+        if (pinned.Pin.IsAllocated)
+        {
+            pinned.Pin.Free();
+        }
+
+        _sounds[(int)sound.Value - 1] = null;
+        return true;
     }
 
     /// <inheritdoc />
     public VoiceHandle Play(SoundHandle sound, in AudioPlayParams parameters)
     {
-        if (!sound.IsValid || sound.Value > (uint)_sounds.Count)
+        if (!sound.IsValid || sound.Value > (uint)_sounds.Count ||
+            _sounds[(int)sound.Value - 1] is not PinnedSound pinned)
         {
             return VoiceHandle.Invalid;
         }
@@ -171,7 +210,6 @@ public sealed unsafe class XAudio2AudioDevice : IAudioDevice
             return handle;
         }
 
-        PinnedSound pinned = _sounds[(int)(sound.Value - 1)];
         ref NativeVoiceSlot nativeSlot = ref _nativeVoices[slotIndex];
 
         if (nativeSlot.SourceVoice == 0 ||
@@ -323,9 +361,9 @@ public sealed unsafe class XAudio2AudioDevice : IAudioDevice
 
         for (int i = 0; i < _sounds.Count; i++)
         {
-            if (_sounds[i].Pin.IsAllocated)
+            if (_sounds[i] is PinnedSound sound && sound.Pin.IsAllocated)
             {
-                _sounds[i].Pin.Free();
+                sound.Pin.Free();
             }
         }
         _sounds.Clear();

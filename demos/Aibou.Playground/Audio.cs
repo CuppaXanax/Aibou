@@ -20,7 +20,7 @@ sealed class Audio
         var waves = cues.AsParallel().AsOrdered().Select(Synthesize).ToArray();
         for (int i = 0; i < cues.Length; i++)
         {
-            bank[cues[i]] = device.LoadSound(waves[i]);
+            bank[cues[i]] = device.LoadPcmSound(waves[i]);
         }
     }
 
@@ -56,7 +56,7 @@ sealed class Audio
         }
     }
 
-    static byte[] Synthesize(Sound sound)
+    static Wav16PcmData Synthesize(Sound sound)
     {
         // Peak levels in dBFS: generous headroom, frequent cues sit lowest.
         (float[] pcm, float peak, bool loop) = sound switch
@@ -475,29 +475,17 @@ sealed class Audio
         }
     }
 
-    static byte[] Encode(float[] pcm)
+    static Wav16PcmData Encode(float[] pcm)
     {
-        using var bytes = new MemoryStream(44 + pcm.Length * 2);
-        using var wav = new BinaryWriter(bytes);
-        wav.Write("RIFF"u8);
-        wav.Write(36 + pcm.Length * 2);
-        wav.Write("WAVEfmt "u8);
-        wav.Write(16);
-        wav.Write((short)1);
-        wav.Write((short)1);
-        wav.Write(Rate);
-        wav.Write(Rate * 2);
-        wav.Write((short)2);
-        wav.Write((short)16);
-        wav.Write("data"u8);
-        wav.Write(pcm.Length * 2);
+        using var bytes = new MemoryStream(pcm.Length * 2);
+        using var writer = new BinaryWriter(bytes);
         Random dither = new(107);
         foreach (float sample in pcm)
         {
             float tpdf = dither.NextSingle() - dither.NextSingle();
-            wav.Write((short)Math.Clamp(MathF.Round(sample * 32767 + tpdf), -32767, 32767));
+            writer.Write((short)Math.Clamp(MathF.Round(sample * 32767 + tpdf), -32767, 32767));
         }
-        return bytes.ToArray();
+        return new Wav16PcmData(Rate, 1, bytes.ToArray());
     }
 
     static float PeakOf(float[] pcm)
