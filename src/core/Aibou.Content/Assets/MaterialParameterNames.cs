@@ -70,6 +70,10 @@ public static class MaterialParameterNames
     /// </summary>
     public const string MetalRough = "metalRough";
     /// <summary>
+    /// Occlusion map texture.
+    /// </summary>
+    public const string Occlusion = "occlusion";
+    /// <summary>
     /// Toon ramp texture.
     /// </summary>
     public const string Ramp = "ramp";

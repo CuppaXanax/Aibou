@@ -333,6 +333,26 @@ public sealed class AudioMixer
         _activeVoiceCount--;
     }
 
+    /// <summary>Stops all voices that reference the specified decoded PCM sample buffer.</summary>
+    internal int StopPcmBuffer(float[] samples)
+    {
+        int stopped = 0;
+        for (int i = 0; i < _voices.Length; i++)
+        {
+            ref VoiceState voice = ref _voices[i];
+            if (voice.Active && ReferenceEquals(voice.PcmBuffer, samples))
+            {
+                voice.Active = false;
+                voice.PcmBuffer = null;
+                voice.Generation = NextGeneration(voice.Generation);
+                _activeVoiceCount--;
+                stopped++;
+            }
+        }
+
+        return stopped;
+    }
+
     /// <summary>
     /// Stops all active voices and resets all bus DSP effect chains.
     /// </summary>

@@ -1,6 +1,7 @@
 export const state = {
     gpuAdapter: null,
     gpuDevice: null,
+    supportsTextureCompressionBc: false,
     gpuContext: null,
     canvasFormat: 'bgra8unorm',
     fallbackDepthTexture: null,

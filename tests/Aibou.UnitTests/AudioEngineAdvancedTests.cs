@@ -266,9 +266,9 @@ public sealed class AudioEngineAdvancedTests
     public void DialogueManagerAndVoiceEnvelopeFollower_QueueInterruptAndLipSync()
     {
         using var device = new NullAudioDevice(maxVoices: 8);
-        SoundHandle soundA = device.LoadSound(Wav16PcmDecoder.CreateSilentWav(48000, 1, 512));
-        SoundHandle soundB = device.LoadSound(Wav16PcmDecoder.CreateSilentWav(48000, 1, 512));
-        SoundHandle soundUrgent = device.LoadSound(Wav16PcmDecoder.CreateSilentWav(48000, 1, 512));
+        SoundHandle soundA = device.LoadPcmSound(Wav16PcmDecoder.Decode(Wav16PcmDecoder.CreateSilentWav(48000, 1, 512)));
+        SoundHandle soundB = device.LoadPcmSound(Wav16PcmDecoder.Decode(Wav16PcmDecoder.CreateSilentWav(48000, 1, 512)));
+        SoundHandle soundUrgent = device.LoadPcmSound(Wav16PcmDecoder.Decode(Wav16PcmDecoder.CreateSilentWav(48000, 1, 512)));
 
         var manager = new DialogueManager(device);
         var cueA = new DialogueCue("line_a", soundA, Priority: 1, DialogueInterruptPolicy.Queue, DurationSeconds: 0.5f);

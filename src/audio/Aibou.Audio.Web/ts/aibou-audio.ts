@@ -7,6 +7,7 @@ let gestureHooked = false;
 
 const soundBuffers = new Map<number, AudioBuffer>();
 interface Voice {
+    soundId: number;
     source: AudioBufferSourceNode;
     gain: GainNode;
     panner: PannerNode | null;
@@ -58,6 +59,15 @@ export function loadSound(soundId: number, sampleRate: number, channels: number,
     soundBuffers.set(soundId, audioBuffer);
 }
 
+export function unloadSound(soundId: number) {
+    for (const [slot, voice] of Array.from(activeVoices.entries())) {
+        if (voice.soundId === soundId) {
+            stopVoice(slot);
+        }
+    }
+    soundBuffers.delete(soundId);
+}
+
 export function playVoice(slot: number, soundId: number, volume: number, pitch: number, loop: boolean, spatial: boolean, x: number, y: number, z: number, minDistance: number, maxDistance: number, pan = 0.0) {
     const ctx = ensureContext();
     if (!ctx || !masterGain) return;
@@ -104,7 +114,7 @@ export function playVoice(slot: number, soundId: number, volume: number, pitch: 
         gain.connect(masterGain);
     }
 
-    const record = { source, gain, panner };
+    const record: Voice = { soundId, source, gain, panner };
     activeVoices.set(slot, record);
     source.onended = () => {
         if (activeVoices.get(slot) === record) {

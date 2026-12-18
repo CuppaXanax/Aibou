@@ -85,7 +85,7 @@ public sealed partial class AudioAndLevelUnitTests
     {
         using var audio = new NullAudioDevice(maxVoices: 4);
         byte[] wav = Wav16PcmDecoder.CreateSilentWav(44100, 1, 64);
-        SoundHandle sound = audio.LoadSound(wav);
+        SoundHandle sound = audio.LoadPcmSound(Wav16PcmDecoder.Decode(wav));
         Assert.True(sound.IsValid);
         Assert.Equal(1, audio.LoadedSoundCount);
 
@@ -121,10 +121,25 @@ public sealed partial class AudioAndLevelUnitTests
     }
 
     [Fact]
+    public void NullAudioDevice_UnloadSoundStopsVoicesAndRejectsRepeatedUnload()
+    {
+        using var audio = new NullAudioDevice(maxVoices: 4);
+        SoundHandle sound = audio.LoadPcmSound(Wav16PcmDecoder.Decode(
+            Wav16PcmDecoder.CreateSilentWav(48000, 1, 128)));
+        VoiceHandle voice = audio.Play(sound, new AudioPlayParams(Loop: true));
+
+        Assert.True(audio.IsVoiceActive(voice));
+        Assert.True(audio.UnloadSound(sound));
+        Assert.False(audio.IsVoiceActive(voice));
+        Assert.Equal(0, audio.LoadedSoundCount);
+        Assert.False(audio.UnloadSound(sound));
+    }
+
+    [Fact]
     public void NullAudioDevice_SteadyStatePlay_AllocatesZeroBytes()
     {
         using var audio = new NullAudioDevice(maxVoices: 16);
-        SoundHandle sound = audio.LoadSound(Wav16PcmDecoder.CreateSilentWav(44100, 1, 64));
+        SoundHandle sound = audio.LoadPcmSound(Wav16PcmDecoder.Decode(Wav16PcmDecoder.CreateSilentWav(44100, 1, 64)));
         var playParams = new AudioPlayParams(Volume: 0.5f, Pitch: 1.0f, Spatial: true, Position: new Vector3(2, 1, 0));
 
         AllocationGate.AssertZeroTotalAllocations(() =>
@@ -140,7 +155,7 @@ public sealed partial class AudioAndLevelUnitTests
     public void WebAudioDevice_WithNullBridge_LoadsWavAndPlaysZeroAlloc()
     {
         using var audio = new WebAudioDevice(new NullWebAudioBridge(), maxVoices: 8);
-        SoundHandle sound = audio.LoadSound(Wav16PcmDecoder.CreateSilentWav(44100, 2, 128));
+        SoundHandle sound = audio.LoadPcmSound(Wav16PcmDecoder.Decode(Wav16PcmDecoder.CreateSilentWav(44100, 2, 128)));
         Assert.True(sound.IsValid);
 
         var playParams = new AudioPlayParams(Volume: 1.0f, Pitch: 1.0f, Spatial: true, Position: new Vector3(1, 0, 2));
@@ -163,8 +178,8 @@ public sealed partial class AudioAndLevelUnitTests
         host.Start();
 
         // 441 samples @ 44100 Hz = 0.01 seconds
-        SoundHandle oneShot = audio.LoadSound(Wav16PcmDecoder.CreateSilentWav(44100, 1, 441));
-        SoundHandle loopSound = audio.LoadSound(Wav16PcmDecoder.CreateSilentWav(44100, 1, 441));
+        SoundHandle oneShot = audio.LoadPcmSound(Wav16PcmDecoder.Decode(Wav16PcmDecoder.CreateSilentWav(44100, 1, 441)));
+        SoundHandle loopSound = audio.LoadPcmSound(Wav16PcmDecoder.Decode(Wav16PcmDecoder.CreateSilentWav(44100, 1, 441)));
 
         var loopParams = new AudioPlayParams(Volume: 0.8f, Pitch: 1.0f, Loop: true);
         var shotParams = new AudioPlayParams(Volume: 1.0f, Pitch: 1.0f, Loop: false);

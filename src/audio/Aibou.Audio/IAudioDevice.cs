@@ -4,15 +4,21 @@ using Aibou.Core.Hosting;
 namespace Aibou.Audio;
 
 /// <summary>
-/// Defines a platform-independent audio playback subsystem supporting 16-bit PCM WAV loading,
+/// Defines a platform-independent audio playback subsystem supporting cooked Ogg Opus loading,
 /// fixed-pool voice playback with zero steady-state allocations, and 3D listener/source spatialization.
 /// </summary>
 public interface IAudioDevice : IEngineSubsystem
 {
     /// <summary>
-    /// Decodes a 16-bit PCM WAV byte span and registers it for playback.
+    /// Decodes a cooked Ogg Opus byte span and registers it for playback.
     /// </summary>
-    SoundHandle LoadSound(ReadOnlySpan<byte> wav16Pcm);
+    SoundHandle LoadSound(ReadOnlySpan<byte> oggOpus);
+
+    /// <summary>Registers already-decoded PCM, for procedurally generated or streamed audio.</summary>
+    SoundHandle LoadPcmSound(Wav16PcmData pcm);
+
+    /// <summary>Stops voices using the sound and releases its decoded sample storage.</summary>
+    bool UnloadSound(SoundHandle sound);
 
     /// <summary>
     /// Starts playback of <paramref name="sound"/> using a fixed voice pool with steal-oldest eviction.

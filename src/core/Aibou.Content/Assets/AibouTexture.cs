@@ -15,6 +15,10 @@ public sealed class AibouTexture
     public uint Height { get; init; }
     /// <summary>Gets or sets the tightly packed red, green, blue, alpha pixel bytes.</summary>
     public byte[] RgbaPixels { get; init; } = [];
+    /// <summary>Gets the texture's cooked storage format.</summary>
+    public AibouTextureFormat Format { get; init; } = AibouTextureFormat.Rgba8Srgb;
+    /// <summary>Gets the tightly packed cooked mip chain, or an empty array for an authoring RGBA texture.</summary>
+    public AibouTextureMip[] MipLevels { get; init; } = [];
     /// <summary>Whether color channels use sRGB encoding rather than linear data values.</summary>
     public bool IsSrgb { get; set; } = true;
     /// <summary>Whether the renderer generates a complete mip chain for this texture.</summary>
@@ -24,5 +28,7 @@ public sealed class AibouTexture
     /// <summary>Whether generated alpha mips retain the base level's alpha-test coverage.</summary>
     public bool PreserveAlphaCoverage { get; set; } = true;
     /// <summary>Gets the estimated bytes.</summary>
-    public long EstimatedBytes => RgbaPixels.Length;
+    public long EstimatedBytes => MipLevels.Length == 0
+        ? RgbaPixels.LongLength
+        : MipLevels.Sum(static mip => (long)mip.Data.Length);
 }

@@ -3,6 +3,13 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Aibou.IntegrationTests" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="BCnEncoder.Net" Version="2.1.0" />
+    <PackageReference Include="Concentus" Version="2.2.2" />
+    <PackageReference Include="Concentus.Oggfile" Version="1.0.6" />
+    <PackageReference Include="NVorbis" Version="0.10.5" />
     <ProjectReference Include="..\..\src\core\Aibou.Core\Aibou.Core.csproj" />
     <ProjectReference Include="..\..\src\audio\Aibou.Audio\Aibou.Audio.csproj" />
     <ProjectReference Include="..\..\src\core\Aibou.Content\Aibou.Content.csproj" />

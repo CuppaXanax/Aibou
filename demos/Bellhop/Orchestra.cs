@@ -198,25 +198,13 @@ sealed class Orchestra
 
     SoundHandle Register(float[] pcm)
     {
-        using var stream = new MemoryStream(44 + pcm.Length * 2);
-        using var w = new BinaryWriter(stream);
-        w.Write("RIFF"u8);
-        w.Write(36 + pcm.Length * 2);
-        w.Write("WAVEfmt "u8);
-        w.Write(16);
-        w.Write((short)1);
-        w.Write((short)1);
-        w.Write(Rate);
-        w.Write(Rate * 2);
-        w.Write((short)2);
-        w.Write((short)16);
-        w.Write("data"u8);
-        w.Write(pcm.Length * 2);
-        foreach (float sample in pcm)
+        var pcm16 = new byte[pcm.Length * 2];
+        for (int i = 0; i < pcm.Length; i++)
         {
-            w.Write((short)(Math.Clamp(sample, -1, 1) * 32767));
+            short sample = (short)(Math.Clamp(pcm[i], -1, 1) * 32767);
+            System.Buffers.Binary.BinaryPrimitives.WriteInt16LittleEndian(pcm16.AsSpan(i * 2), sample);
         }
 
-        return audio.LoadSound(stream.GetBuffer().AsSpan(0, (int)stream.Length));
+        return audio.LoadPcmSound(new Wav16PcmData(Rate, 1, pcm16));
     }
 }

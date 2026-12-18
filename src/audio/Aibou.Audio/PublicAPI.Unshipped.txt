@@ -149,7 +149,9 @@ Aibou.Audio.Dsp.StereoDelayEffect.StereoDelayEffect(float delaySeconds = 0.25, f
 Aibou.Audio.Dsp.StereoDelayEffect.WetMix.get -> float
 Aibou.Audio.Dsp.StereoDelayEffect.WetMix.set -> void
 Aibou.Audio.IAudioDevice
-Aibou.Audio.IAudioDevice.LoadSound(System.ReadOnlySpan<byte> wav16Pcm) -> Aibou.Audio.SoundHandle
+Aibou.Audio.IAudioDevice.LoadSound(System.ReadOnlySpan<byte> oggOpus) -> Aibou.Audio.SoundHandle
+Aibou.Audio.IAudioDevice.LoadPcmSound(Aibou.Audio.Wav16PcmData! pcm) -> Aibou.Audio.SoundHandle
+Aibou.Audio.IAudioDevice.UnloadSound(Aibou.Audio.SoundHandle sound) -> bool
 Aibou.Audio.IAudioDevice.MasterVolume.get -> float
 Aibou.Audio.IAudioDevice.MasterVolume.set -> void
 Aibou.Audio.IAudioDevice.Play(Aibou.Audio.SoundHandle sound, in Aibou.Audio.AudioPlayParams parameters) -> Aibou.Audio.VoiceHandle
@@ -291,7 +293,9 @@ Aibou.Audio.NullAudioDevice.IsVoiceActive(Aibou.Audio.VoiceHandle voice) -> bool
 Aibou.Audio.NullAudioDevice.ListenerPosition.get -> System.Numerics.Vector3
 Aibou.Audio.NullAudioDevice.ListenerRotation.get -> System.Numerics.Quaternion
 Aibou.Audio.NullAudioDevice.LoadedSoundCount.get -> int
-Aibou.Audio.NullAudioDevice.LoadSound(System.ReadOnlySpan<byte> wav16Pcm) -> Aibou.Audio.SoundHandle
+Aibou.Audio.NullAudioDevice.LoadSound(System.ReadOnlySpan<byte> oggOpus) -> Aibou.Audio.SoundHandle
+Aibou.Audio.NullAudioDevice.LoadPcmSound(Aibou.Audio.Wav16PcmData! pcm) -> Aibou.Audio.SoundHandle
+Aibou.Audio.NullAudioDevice.UnloadSound(Aibou.Audio.SoundHandle sound) -> bool
 Aibou.Audio.NullAudioDevice.MasterVolume.get -> float
 Aibou.Audio.NullAudioDevice.MasterVolume.set -> void
 Aibou.Audio.NullAudioDevice.MaxVoices.get -> int
@@ -370,3 +374,5 @@ static Aibou.Audio.Spatial.SpatialAudioCalculator.ComputeOcclusionCutoffHz(float
 static Aibou.Audio.VoiceHandle.Invalid.get -> Aibou.Audio.VoiceHandle
 static Aibou.Audio.Wav16PcmDecoder.CreateSilentWav(int sampleRate = 44100, int channels = 1, int sampleFrames = 1024) -> byte[]!
 static Aibou.Audio.Wav16PcmDecoder.Decode(System.ReadOnlySpan<byte> wavBytes) -> Aibou.Audio.Wav16PcmData!
+Aibou.Audio.OpusOggDecoder
+static Aibou.Audio.OpusOggDecoder.Decode(System.ReadOnlySpan<byte> opusBytes) -> Aibou.Audio.Wav16PcmData!

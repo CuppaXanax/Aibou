@@ -2,6 +2,7 @@ using Aibou.Audio;
 using Aibou.Content;
 using Aibou.Content.Importers;
 using Aibou.Content.Materials;
+using Aibou.Content.Serialization;
 using Aibou.Core.Reload;
 using Aibou.Levels;
 using Aibou.Levels.Prefabs;
@@ -18,6 +19,15 @@ internal static class AssetValidation
     {
         switch (Path.GetExtension(path).ToLowerInvariant())
         {
+            case ".aiboubin":
+                using (var cookedModel = new MemoryStream(bytes, writable: false))
+                {
+                    AibouBinaryCodec.ReadModelPackage(cookedModel);
+                }
+                return;
+            case ".ktx2":
+                Ktx2TextureReader.Read(bytes, path);
+                return;
             case LevelCooker.CookedExtension:
                 LevelLoader.Deserialize(bytes);
                 return;
@@ -29,6 +39,9 @@ internal static class AssetValidation
                 return;
             case ".ogg":
                 ValidateOggHeader(bytes);
+                return;
+            case ".opus":
+                OpusOggDecoder.Decode(bytes);
                 return;
         }
 

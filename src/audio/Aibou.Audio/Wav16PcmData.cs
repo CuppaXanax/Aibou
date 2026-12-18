@@ -35,6 +35,18 @@ public sealed class Wav16PcmData
     /// </summary>
     public Wav16PcmData(int sampleRate, int channels, byte[] pcm16Bytes)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sampleRate);
+        if (channels is < 1 or > 2)
+        {
+            throw new ArgumentOutOfRangeException(nameof(channels), "PCM audio must have one or two channels.");
+        }
+
+        ArgumentNullException.ThrowIfNull(pcm16Bytes);
+        if (pcm16Bytes.Length == 0 || pcm16Bytes.Length % (channels * sizeof(short)) != 0)
+        {
+            throw new ArgumentException("PCM data must contain at least one complete sample frame.", nameof(pcm16Bytes));
+        }
+
         SampleRate = sampleRate;
         Channels = channels;
         Pcm16Bytes = pcm16Bytes;

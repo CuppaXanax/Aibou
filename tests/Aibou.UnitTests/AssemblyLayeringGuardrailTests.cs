@@ -68,7 +68,8 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.Levels"] = ["Aibou.Content", "Aibou.Core", "Aibou.World", "MemoryPack"],
         ["Aibou.Levels.Physics"] = ["Aibou.Content", "Aibou.Core", "Aibou.Levels", "Aibou.Physics", "Aibou.World"],
         ["Aibou.Levels.Rendering"] = ["Aibou.Content", "Aibou.Core", "Aibou.Levels", "Aibou.World", "Aibou.World.Rendering"],
-        ["Aibou.Audio"] = ["Aibou.Core"],
+        // Common audio owns the managed Opus decoder so desktop and browser devices share one runtime path without native codec bindings.
+        ["Aibou.Audio"] = ["Aibou.Core", "Concentus", "Concentus.Oggfile"],
         ["Aibou.Media"] = ["Aibou.Core"],
         ["Aibou.Cinematics.Movie"] = ["Aibou.Audio", "Aibou.Core"],
         ["Aibou.Cinematics.Vector.Movie"] = ["Aibou.Animation.Vector", "Aibou.Drawing.Software", "Aibou.Cinematics.Movie", "Aibou.Plugin.FFmpeg"],

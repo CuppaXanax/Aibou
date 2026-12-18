@@ -215,7 +215,7 @@ public sealed partial class LevelAudioUiIntegrationTests
         var audio = host.Services.GetRequiredService<XAudio2AudioDevice>();
         // Strictly zero-amplitude PCM so this test is completely silent even on machines with active speakers.
         byte[] silentWav = Wav16PcmDecoder.CreateSilentWav(sampleRate: 44100, channels: 1, sampleFrames: 2048);
-        SoundHandle sound = audio.LoadSound(silentWav);
+        SoundHandle sound = audio.LoadPcmSound(Wav16PcmDecoder.Decode(silentWav));
         Assert.True(sound.IsValid);
 
         audio.MasterVolume = 0.0f;

@@ -322,7 +322,8 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
             SupportsIndirectDraw: true,
             SupportsWaveOps: opt1.WaveOps != 0)
         {
-            ShaderTarget = new RhiShaderTarget(RhiShaderLanguage.Hlsl, $"{smMajor}_{smMinor}")
+            ShaderTarget = new RhiShaderTarget(RhiShaderLanguage.Hlsl, $"{smMajor}_{smMinor}"),
+            SupportsTextureCompressionBc = true
         };
     }
 
@@ -995,6 +996,10 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
         RhiFormat.R8_UNorm => DXGI_FORMAT_R8_UNORM,
         RhiFormat.R8_UInt => DXGI_FORMAT_R8_UINT,
         RhiFormat.D16_UNorm => DXGI_FORMAT_D16_UNORM,
+        RhiFormat.BC4_UNorm => DXGI_FORMAT_BC4_UNORM,
+        RhiFormat.BC5_UNorm => DXGI_FORMAT_BC5_UNORM,
+        RhiFormat.BC7_UNorm => DXGI_FORMAT_BC7_UNORM,
+        RhiFormat.BC7_UNorm_Srgb => DXGI_FORMAT_BC7_UNORM_SRGB,
         _ => DXGI_FORMAT_UNKNOWN
     };
 

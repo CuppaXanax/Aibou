@@ -64,6 +64,20 @@ public interface IRhiDevice : IDisposable
     /// <param name="mipLevel">Zero-based mip level.</param>
     void UploadTextureMip(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel);
 
+    /// <summary>Uploads tightly packed 4x4 block data to one mip of a BC-compressed 2D texture.</summary>
+    /// <param name="handle">Destination texture created with a BC format.</param>
+    /// <param name="blocks">Compressed block bytes in row-major block order.</param>
+    /// <param name="width">Mip width in texels.</param>
+    /// <param name="height">Mip height in texels.</param>
+    /// <param name="mipLevel">Zero-based mip level.</param>
+    void UploadCompressedTextureMip(
+        RhiTextureHandle handle,
+        ReadOnlySpan<byte> blocks,
+        uint width,
+        uint height,
+        uint mipLevel) =>
+        throw new NotSupportedException($"Backend '{BackendName}' does not support BC texture uploads.");
+
     /// <summary>Creates a graphics pipeline from shader bytecode and fixed-function state in <paramref name="desc"/>.</summary>
     RhiPipelineHandle CreateGraphicsPipeline(RhiGraphicsPipelineDesc desc);
     /// <summary>Creates a compute pipeline from shader bytecode and bindings in <paramref name="desc"/>.</summary>

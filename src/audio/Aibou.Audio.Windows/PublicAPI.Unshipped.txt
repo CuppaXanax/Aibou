@@ -6,7 +6,9 @@ Aibou.Audio.Windows.XAudio2AudioDevice.Dispose() -> void
 Aibou.Audio.Windows.XAudio2AudioDevice.ExecutionOrder.get -> int
 Aibou.Audio.Windows.XAudio2AudioDevice.HasAudioEndpoint.get -> bool
 Aibou.Audio.Windows.XAudio2AudioDevice.Initialize(Aibou.Core.Hosting.IAibouServiceProvider! services) -> void
-Aibou.Audio.Windows.XAudio2AudioDevice.LoadSound(System.ReadOnlySpan<byte> wav16Pcm) -> Aibou.Audio.SoundHandle
+Aibou.Audio.Windows.XAudio2AudioDevice.LoadSound(System.ReadOnlySpan<byte> oggOpus) -> Aibou.Audio.SoundHandle
+Aibou.Audio.Windows.XAudio2AudioDevice.LoadPcmSound(Aibou.Audio.Wav16PcmData! pcm) -> Aibou.Audio.SoundHandle
+Aibou.Audio.Windows.XAudio2AudioDevice.UnloadSound(Aibou.Audio.SoundHandle sound) -> bool
 Aibou.Audio.Windows.XAudio2AudioDevice.MasterVolume.get -> float
 Aibou.Audio.Windows.XAudio2AudioDevice.MasterVolume.set -> void
 Aibou.Audio.Windows.XAudio2AudioDevice.Name.get -> string!

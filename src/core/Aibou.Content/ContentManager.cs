@@ -591,7 +591,9 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         AibouModelPackage pkg = await _loadScheduler.RunAsync(priority, async token =>
         {
             IContentProvider provider = _uriResolver.ResolveProvider(normalizedUri);
-            IAssetImporter importer = _uriResolver.ResolveImporter(normalizedUri);
+            IAssetImporter? importer = Path.GetExtension(normalizedUri).Equals(".aiboubin", StringComparison.OrdinalIgnoreCase)
+                ? null
+                : _uriResolver.ResolveImporter(normalizedUri);
             await using Stream stream = await AssetReader.OpenAsync(provider, normalizedUri, _options.MaxAssetBytes, token).ConfigureAwait(false);
             return await ContentAssetDecoder.ImportModelAsync(importer, normalizedUri, stream, token).ConfigureAwait(false);
         }, linked.Token).ConfigureAwait(false);
@@ -815,11 +817,9 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         if (_uriCache.TryGetValue(normalizedUri, out var modelHandle) &&
             _models.TryGetValue(modelHandle.Id, out var existingModelSlot))
         {
-            IAssetImporter? importer = _uriResolver.FindImporter(normalizedUri);
-            if (importer is null)
-            {
-                return false;
-            }
+            IAssetImporter? importer = Path.GetExtension(normalizedUri).Equals(".aiboubin", StringComparison.OrdinalIgnoreCase)
+                ? null
+                : _uriResolver.FindImporter(normalizedUri);
 
             using MemoryStream ms = ContentAssetDecoder.CreateReadOnlyMemoryStream(data);
             AibouModelPackage pkg = await ContentAssetDecoder.ImportModelAsync(importer, normalizedUri, ms, cancellationToken).ConfigureAwait(false);

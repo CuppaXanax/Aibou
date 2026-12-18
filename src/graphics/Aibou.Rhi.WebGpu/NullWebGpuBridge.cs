@@ -12,6 +12,8 @@ public sealed class NullWebGpuBridge : IWebGpuNativeBridge
     public string AdapterName => "WebGPU Headless Null Bridge";
     /// <summary>Gets the is software adapter.</summary>
     public bool IsSoftwareAdapter => true;
+    /// <summary>Gets or sets the simulated BC-compression capability.</summary>
+    public bool SupportsTextureCompressionBc { get; set; }
     /// <summary>Gets or sets the preferred canvas format.</summary>
     public RhiFormat PreferredCanvasFormat { get; set; } = RhiFormat.B8G8R8A8_UNorm;
 

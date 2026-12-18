@@ -219,6 +219,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             SupportsDynamicRendering = physicalFeatures13.dynamicRendering != 0;
             SupportsSynchronization2 = physicalFeatures13.synchronization2 != 0;
             SupportsDescriptorIndexing = SupportsBindlessFeatures(physicalFeatures12) && _bindlessDescriptorCapacity != 0;
+            bool supportsBcTextures = physicalFeatures.features[22] != 0;
             if (!SupportsDynamicRendering || !SupportsSynchronization2)
             {
                 throw new NotSupportedException("The selected Vulkan 1.3 device must support dynamicRendering and synchronization2.");
@@ -262,7 +263,8 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                 SupportsIndirectDraw: true,
                 SupportsWaveOps: false)
             {
-                ShaderTarget = RhiShaderTarget.Hlsl6_6
+                ShaderTarget = RhiShaderTarget.Hlsl6_6,
+                SupportsTextureCompressionBc = supportsBcTextures
             };
             _offscreenTexture = CreateTexture(new RhiTextureDesc(
                 options.InitialWidth,
@@ -696,6 +698,38 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         }
 
         QueueTextureUpload(texture, rgbaPixels.ToArray(), 0, 0, width, height, mipLevel);
+    }
+
+    /// <inheritdoc />
+    public void UploadCompressedTextureMip(
+        RhiTextureHandle handle,
+        ReadOnlySpan<byte> blocks,
+        uint width,
+        uint height,
+        uint mipLevel)
+    {
+        TextureResource texture = GetTexture(handle);
+        if (!Capabilities.SupportsTextureCompressionBc)
+        {
+            throw new NotSupportedException("The selected Vulkan device does not support BC texture compression.");
+        }
+
+        if (texture.Format is not (RhiFormat.BC4_UNorm or RhiFormat.BC5_UNorm or RhiFormat.BC7_UNorm or RhiFormat.BC7_UNorm_Srgb))
+        {
+            throw new ArgumentException("Compressed upload requires a BC4, BC5, or BC7 texture.", nameof(handle));
+        }
+
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(mipLevel, texture.MipLevels);
+        uint mipWidth = Math.Max(1, texture.Width >> (int)mipLevel);
+        uint mipHeight = Math.Max(1, texture.Height >> (int)mipLevel);
+        uint blockBytes = texture.Format == RhiFormat.BC4_UNorm ? 8u : 16u;
+        ulong expectedLength = (ulong)((width + 3) / 4) * ((height + 3) / 4) * blockBytes;
+        if (width != mipWidth || height != mipHeight || (ulong)blocks.Length != expectedLength)
+        {
+            throw new ArgumentException("Compressed mip dimensions and block byte count must match the texture mip.", nameof(blocks));
+        }
+
+        QueueTextureUpload(texture, blocks.ToArray(), 0, 0, width, height, mipLevel);
     }
 
     /// <inheritdoc />
@@ -3270,6 +3304,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         coreFeatures.features[3] = supportedCoreFeatures.features[3];
         coreFeatures.features[9] = supportedCoreFeatures.features[9];
         coreFeatures.features[10] = supportedCoreFeatures.features[10];
+        coreFeatures.features[22] = supportedCoreFeatures.features[22];
         coreFeatures.features[26] = supportedCoreFeatures.features[26];
         coreFeatures.features[31] = supportedCoreFeatures.features[31];
         coreFeatures.features[32] = supportedCoreFeatures.features[32];
@@ -4082,6 +4117,10 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         RhiFormat.D32_Float => VkFormatD32Sfloat,
         RhiFormat.D24_UNorm_S8_UInt => VkFormatD24UnormS8Uint,
         RhiFormat.D16_UNorm => VkFormatD16Unorm,
+        RhiFormat.BC4_UNorm => 139,
+        RhiFormat.BC5_UNorm => 141,
+        RhiFormat.BC7_UNorm => 145,
+        RhiFormat.BC7_UNorm_Srgb => 146,
         _ => throw new NotSupportedException($"Vulkan does not support RHI format {format} for textures.")
     };
 

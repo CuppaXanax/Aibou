@@ -317,9 +317,9 @@ public static class ContentCooker
                 ".hlsli",
                 ".wgsl",
                 ".wgsli"))
-            .Register(new ValidatedPassthroughCooker("ImagePassthroughCooker", "texture", ".png", ".jpg", ".jpeg", ".tga", ".bmp"))
-            .Register(new ValidatedPassthroughCooker("ModelPassthroughCooker", "model", ".glb", ".vrm", ".pmx"))
-            .Register(new ValidatedPassthroughCooker("AudioPassthroughCooker", "audio", ".wav", ".ogg"));
+            .Register(new TextureCooker())
+            .Register(new ModelCooker())
+            .Register(new AudioCooker());
 
     private static SourceAsset[] DiscoverAssets(string source, AssetCookingPipeline pipeline)
     {
