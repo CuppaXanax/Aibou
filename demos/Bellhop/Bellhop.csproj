@@ -11,6 +11,7 @@
     <ProjectReference Include="..\..\src\graphics\Aibou.Drawing.Software\Aibou.Drawing.Software.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Rendering\Aibou.Rendering.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Rhi.D3D12\Aibou.Rhi.D3D12.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.Rhi.Vulkan\Aibou.Rhi.Vulkan.csproj" />
     <ProjectReference Include="..\..\src\platforms\Aibou.Input\Aibou.Input.csproj" />
     <ProjectReference Include="..\..\src\platforms\Aibou.Platform.Windows\Aibou.Platform.Windows.csproj" />
   </ItemGroup>

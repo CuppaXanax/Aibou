@@ -15,6 +15,7 @@ using Aibou.Rendering;
 using Aibou.Rendering.Passes;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
+using Aibou.Rhi.Vulkan;
 using Aibou.Surfaces;
 using static Aibou.Input.InputBinding;
 
@@ -43,17 +44,21 @@ static class Program
         }
         if (!OperatingSystem.IsWindowsVersionAtLeast(10))
         {
-            throw new PlatformNotSupportedException("Bellhop needs Windows 10 or later with Direct3D 12.");
+            throw new PlatformNotSupportedException("Bellhop needs Windows 10 or later.");
         }
 
         bool smoke = args.Contains("--smoke");
+        bool useVulkan = args.Contains("--vulkan");
         ShaderVariantArchive? shaders = null;
 #if AIBOU_PACKAGED
         string archivePath = Path.Combine(AppContext.BaseDirectory, "shaders.bin");
-        bool capture = smoke && args.Contains("--capture-shaders");
-        shaders = capture
-            ? ShaderVariantArchive.Capture("dxil", new DxcShaderCompiler())
-            : ShaderVariantArchive.Open("dxil", File.ReadAllBytes(archivePath));
+        bool capture = !useVulkan && smoke && args.Contains("--capture-shaders");
+        if (!useVulkan)
+        {
+            shaders = capture
+                ? ShaderVariantArchive.Capture("dxil", new DxcShaderCompiler())
+                : ShaderVariantArchive.Open("dxil", File.ReadAllBytes(archivePath));
+        }
 #endif
         bool windowed = !smoke || args.Contains("--window");
         const uint width = 1280, height = 720;
@@ -72,8 +77,21 @@ static class Program
             });
         }
 
-        using var host = builder
-            .UseD3D12Rhi(o =>
+        if (useVulkan)
+        {
+            builder.UseVulkanRhi(o =>
+            {
+                o.InitialWidth = width;
+                o.InitialHeight = height;
+                if (args.Contains("--software"))
+                {
+                    o.AdapterPreference = RhiAdapterPreference.Software;
+                }
+            });
+        }
+        else
+        {
+            builder.UseD3D12Rhi(o =>
             {
                 o.ShaderCompiler = shaders;
                 o.InitialWidth = width;
@@ -82,7 +100,10 @@ static class Program
                 {
                     o.AdapterPreference = RhiAdapterPreference.Software;
                 }
-            })
+            });
+        }
+
+        using var host = builder
             .UseWindowsAudio(48)
             .UseSoftwareDrawing()
             .AddContentSystem(o => o.ContentRoot = AppContext.BaseDirectory)
@@ -148,7 +169,7 @@ static class Program
                     if (!rhi.TryReadbackTexture2D(rhi.GetBackBufferTexture(), image, out uint w, out uint h) ||
                         w != width || h != height || image.Distinct().Count() < 32)
                     {
-                        throw new InvalidOperationException("Missing or flat D3D12 image.");
+                        throw new InvalidOperationException($"Missing or flat {rhi.BackendName} image.");
                     }
                 }
                 CheckImage();
@@ -167,7 +188,7 @@ static class Program
                     }
                 });
                 CheckImage();
-                Console.WriteLine($"D3D12 smoke passed, {frames + 1} frames. Final draws: {renderer.DrawCallsLastFrame} + {ui.QuadsDrawnLastFrame} UI quads.");
+                Console.WriteLine($"{rhi.BackendName} smoke passed, {frames + 1} frames. Final draws: {renderer.DrawCallsLastFrame} + {ui.QuadsDrawnLastFrame} UI quads.");
 #if AIBOU_PACKAGED
                 if (capture)
                 {

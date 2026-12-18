@@ -337,19 +337,16 @@ public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
     public void SetConstantBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0)
     {
         ThrowIfDisposed();
-        if (rootSlot > 2)
+        int bindingIndex = rootSlot switch
         {
-            throw new ArgumentOutOfRangeException(nameof(rootSlot), "ABI v1 exposes constant buffers b0 through b2 in set 0.");
-        }
+            1 => 1,
+            8 => 2,
+            _ => throw new ArgumentOutOfRangeException(nameof(rootSlot), "Vulkan ABI v1 maps root CBV slots 1 and 8 to b1 and b2.")
+        };
 
         VulkanRhiDevice.BufferResource resource = _owner.GetBuffer(buffer);
-        _set0Buffers[(int)rootSlot] = resource;
-        _set0Offsets[(int)rootSlot] = offsetBytes;
-        if (rootSlot == 0)
-        {
-            _rootOffset = 0;
-        }
-
+        _set0Buffers[bindingIndex] = resource;
+        _set0Offsets[bindingIndex] = offsetBytes;
         _set0Dirty = true;
     }
 
@@ -357,13 +354,18 @@ public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
     public void SetShaderResourceBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0)
     {
         ThrowIfDisposed();
-        if (rootSlot >= 5)
+        int bindingIndex = rootSlot switch
         {
-            throw new ArgumentOutOfRangeException(nameof(rootSlot), "ABI v1 exposes five explicit shader-resource slots.");
-        }
+            0 => 3,
+            2 => 3,
+            3 => 4,
+            9 => 5,
+            10 => 6,
+            12 => 7,
+            _ => throw new ArgumentOutOfRangeException(nameof(rootSlot), "Vulkan ABI v1 maps root SRV slots 2, 3, 9, 10, and 12 to t0 through t4.")
+        };
 
         VulkanRhiDevice.BufferResource resource = _owner.GetBuffer(buffer);
-        int bindingIndex = checked(3 + (int)rootSlot);
         _set0Buffers[bindingIndex] = resource;
         _set0Offsets[bindingIndex] = offsetBytes;
         _set0Dirty = true;
@@ -373,12 +375,14 @@ public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
     public void SetUnorderedAccessBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0)
     {
         ThrowIfDisposed();
-        if (rootSlot >= 2)
+        int bindingIndex = rootSlot switch
         {
-            throw new ArgumentOutOfRangeException(nameof(rootSlot), "ABI v1 exposes unordered-access slots u0 and u1.");
-        }
+            0 => 8,
+            5 => 8,
+            6 => 9,
+            _ => throw new ArgumentOutOfRangeException(nameof(rootSlot), "Vulkan ABI v1 maps root UAV slots 5 and 6 to u0 and u1.")
+        };
 
-        int bindingIndex = checked(8 + (int)rootSlot);
         _set0Buffers[bindingIndex] = _owner.GetBuffer(buffer);
         _set0Offsets[bindingIndex] = offsetBytes;
         _set0Dirty = true;
@@ -388,15 +392,29 @@ public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
     public void SetTexture(uint slot, RhiTextureHandle texture)
     {
         ThrowIfDisposed();
-        if (slot >= 5)
+        _ = slot;
+        if (!texture.IsValid)
         {
-            throw new ArgumentOutOfRangeException(nameof(slot), "ABI v1 exposes explicit texture slots t0 through t4.");
+            return;
         }
 
-        EndRenderingIfActive();
         VulkanRhiDevice.TextureResource resource = _owner.GetTexture(texture);
+        bool resumeRendering = _rendering;
+        int colorTargetCount = _colorTargets.Count;
+        Span<RhiTextureHandle> colorTargets = stackalloc RhiTextureHandle[4];
+        _colorTargets.CopyTo(colorTargets);
+        RhiTextureHandle depthTarget = _depthTarget;
+        if (resource.Layout != VulkanNative.ImageLayoutShaderReadOnly)
+        {
+            EndRenderingIfActive();
+        }
+
         _owner.RecordImageBarrier(_commandBuffer, resource, VulkanNative.ImageLayoutShaderReadOnly);
         _ = _owner.GetBindlessIndex(texture);
+        if (resumeRendering && (colorTargetCount > 0 || depthTarget.IsValid) && !_rendering)
+        {
+            SetRenderTargets(colorTargets[..colorTargetCount], depthTarget);
+        }
     }
 
     /// <inheritdoc />
@@ -764,6 +782,7 @@ public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
             RhiResourceState.IndexBuffer or RhiResourceState.IndirectArgument => VulkanNative.ImageLayoutGeneral,
         RhiResourceState.CopyDest => VulkanNative.ImageLayoutTransferDst,
         RhiResourceState.CopySource => VulkanNative.ImageLayoutTransferSrc,
+        RhiResourceState.Present => VulkanNative.ImageLayoutPresent,
         RhiResourceState.Undefined => VulkanNative.ImageLayoutUndefined,
         _ => throw new ArgumentOutOfRangeException(nameof(state))
     };

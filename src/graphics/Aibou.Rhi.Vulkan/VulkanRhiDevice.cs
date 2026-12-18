@@ -6,7 +6,7 @@ using Aibou.Core.Math;
 namespace Aibou.Rhi.Vulkan;
 
 /// <summary>Vulkan 1.3 implementation of the Aibou rendering hardware interface.</summary>
-public sealed unsafe class VulkanRhiDevice : IRhiDevice
+public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
 {
     private const int FrameSlotCount = 3;
     private const int MaxCommandListsPerFrameSlot = 1024;
@@ -24,6 +24,7 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
 
     private readonly VulkanRhiOptions _options;
     private readonly VulkanNative _vk;
+    private readonly bool _wsiEnabled;
     private readonly VulkanNative.VkPhysicalDeviceMemoryProperties _memoryProperties;
     private readonly ConcurrentQueue<string> _validationMessages = new();
     private readonly Dictionary<uint, BufferResource> _buffers = [];
@@ -48,7 +49,20 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
     private readonly BufferResource _rootConstantsResource;
     private readonly ulong _rootConstantsRingBytesPerFrame;
     private readonly ulong _minimumUniformBufferOffsetAlignment;
+    private readonly List<RhiTextureHandle> _swapchainTextures = [];
+    private readonly List<ulong> _renderFinishedSemaphores = [];
     private ulong _debugMessenger;
+    private ulong _surface;
+    private ulong _swapchain;
+    private RhiTextureHandle _acquiredBackBuffer;
+    private uint _acquiredImageIndex;
+    private uint _swapchainWidth;
+    private uint _swapchainHeight;
+    private uint _swapchainPreTransform;
+    private bool _swapchainNeedsRecreate;
+    private bool _swapchainNeedsBlit;
+    private bool _swapchainSuspended;
+    private bool _swapchainVsync = true;
     private bool _debugUtilsEnabled;
     private uint _bindlessDescriptorCapacity;
     private RhiTextureHandle _offscreenTexture;
@@ -81,7 +95,7 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
     public int FrameLatency => FrameSlotCount;
 
     /// <inheritdoc />
-    public bool HasSwapChain => false;
+    public bool HasSwapChain => _swapchain != 0;
 
     /// <inheritdoc />
     public RhiFormat BackBufferFormat => RhiFormat.R8G8B8A8_UNorm;
@@ -129,6 +143,19 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
         }
 
         _options = options;
+        if (options.AdditionalInstanceExtensions is null)
+        {
+            throw new ArgumentException("Additional instance extensions cannot be null.", nameof(options));
+        }
+
+        if (options.AdditionalInstanceExtensions.Any(string.IsNullOrWhiteSpace))
+        {
+            throw new ArgumentException("Additional instance extension names must be non-empty.", nameof(options));
+        }
+
+        _wsiEnabled = OperatingSystem.IsWindows()
+            || options.SurfaceFactory is not null
+            || options.AdditionalInstanceExtensions.Contains("VK_KHR_surface", StringComparer.Ordinal);
         _vk = new VulkanNative();
         _selfHandle = GCHandle.Alloc(this);
 
@@ -229,7 +256,7 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
                 IsSoftwareAdapter: deviceType == 4,
                 ShaderModelMajor: 6,
                 ShaderModelMinor: 6,
-                BindlessTier: SupportsDescriptorIndexing && _bindlessDescriptorCapacity > 0 ? 1 : 0,
+                BindlessTier: SupportsDescriptorIndexing && _bindlessDescriptorCapacity > 0 ? 2 : 0,
                 MeshShaderTier: 0,
                 RayTracingTier: 0,
                 SupportsIndirectDraw: true,
@@ -691,7 +718,11 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
         ulong pipeline = 0;
         try
         {
-            fragmentModule = CreateShaderModule(desc.PixelShaderBytecode.Span);
+            if (!desc.PixelShaderBytecode.IsEmpty)
+            {
+                fragmentModule = CreateShaderModule(desc.PixelShaderBytecode.Span);
+            }
+
             pipeline = CreateNativeGraphicsPipeline(desc, vertexModule, fragmentModule);
             uint id = _nextPipelineId++;
             _pipelines.Add(id, new PipelineResource(pipeline, RhiPipelineKind.Graphics));
@@ -851,6 +882,52 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
         long waitStart = System.Diagnostics.Stopwatch.GetTimestamp();
         VulkanNative.Check(_vk.WaitForFences(_vk.Device, 1, &fence, 1, InfiniteTimeout), "vkWaitForFences(frame)");
         LastFrameFenceWaitMs = System.Diagnostics.Stopwatch.GetElapsedTime(waitStart).TotalMilliseconds;
+
+        slot.ImageAcquired = false;
+        slot.AcquireWaitSubmitted = false;
+        if (_swapchainNeedsRecreate && _surface != 0)
+        {
+            RecreateSwapChain(_swapchainWidth, _swapchainHeight);
+        }
+
+        _acquiredBackBuffer = RhiTextureHandle.Invalid;
+        if (HasSwapChain && !_swapchainSuspended)
+        {
+            int acquireResult = AcquireSwapchainImage(slot, out uint imageIndex);
+            if (acquireResult == -1000001004)
+            {
+                _swapchainNeedsRecreate = true;
+                RecreateSwapChain(_swapchainWidth, _swapchainHeight);
+                if (HasSwapChain && !_swapchainSuspended)
+                {
+                    acquireResult = AcquireSwapchainImage(slot, out imageIndex);
+                }
+            }
+
+            if (acquireResult is VulkanNative.Success or 1000001003)
+            {
+                slot.ImageAcquired = true;
+                _acquiredImageIndex = imageIndex;
+                if (!_swapchainNeedsBlit)
+                {
+                    _acquiredBackBuffer = _swapchainTextures[(int)imageIndex];
+                }
+
+                if (acquireResult == 1000001003 && IsSurfaceConfigurationChanged())
+                {
+                    _swapchainNeedsRecreate = true;
+                }
+            }
+            else if (acquireResult == -1000001004)
+            {
+                _swapchainNeedsRecreate = true;
+            }
+            else
+            {
+                VulkanNative.Check(acquireResult, "vkAcquireNextImageKHR");
+            }
+        }
+
         if (slot.TimestampSubmitted)
         {
             ReadCompletedGpuTime(slot);
@@ -958,13 +1035,24 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
             sType = VulkanNative.StructureCommandBufferSubmitInfo,
             commandBuffer = list.CommandBuffer
         };
+        VulkanNative.VkSemaphoreSubmitInfo acquireWait = new()
+        {
+            sType = VulkanNative.StructureSemaphoreSubmitInfo,
+            semaphore = slot.AcquireSemaphore,
+            stageMask = _swapchainNeedsBlit
+                ? VulkanNative.PipelineStage2Transfer
+                : VulkanNative.PipelineStage2ColorOutput
+        };
         VulkanNative.VkSubmitInfo2 submitInfo = new()
         {
             sType = VulkanNative.StructureSubmitInfo2,
+            waitSemaphoreInfoCount = slot.ImageAcquired && !slot.AcquireWaitSubmitted ? 1u : 0u,
+            pWaitSemaphoreInfos = slot.ImageAcquired && !slot.AcquireWaitSubmitted ? &acquireWait : null,
             commandBufferInfoCount = 1,
             pCommandBufferInfos = &commandInfo
         };
         VulkanNative.Check(_vk.QueueSubmit2(_queue, 1, &submitInfo, 0), "vkQueueSubmit2");
+        slot.AcquireWaitSubmitted |= slot.ImageAcquired;
         list.MarkSubmitted();
         slot.NextCommandListToSubmit++;
         AdvancePastAbandonedCommandLists(slot);
@@ -994,6 +1082,18 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
             _vk.CmdWriteTimestamp2(finalCommandBuffer, VulkanNative.PipelineStage2AllCommands, slot.QueryPool, 1);
         }
 
+        if (slot.ImageAcquired)
+        {
+            if (_swapchainNeedsBlit)
+            {
+                RecordSwapchainBlit(finalCommandBuffer);
+            }
+            else
+            {
+                RecordImageBarrier(finalCommandBuffer, GetTexture(_acquiredBackBuffer), VulkanNative.ImageLayoutPresent);
+            }
+        }
+
         VulkanNative.Check(_vk.EndCommandBuffer(finalCommandBuffer), "vkEndCommandBuffer(frame-final)");
         ulong fence = slot.Fence;
         VulkanNative.Check(_vk.ResetFences(_vk.Device, 1, &fence), "vkResetFences(frame)");
@@ -1002,16 +1102,77 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
             sType = VulkanNative.StructureCommandBufferSubmitInfo,
             commandBuffer = finalCommandBuffer
         };
+        VulkanNative.VkSemaphoreSubmitInfo acquireWait = new()
+        {
+            sType = VulkanNative.StructureSemaphoreSubmitInfo,
+            semaphore = slot.AcquireSemaphore,
+            stageMask = _swapchainNeedsBlit
+                ? VulkanNative.PipelineStage2Transfer
+                : VulkanNative.PipelineStage2ColorOutput
+        };
+        ulong renderFinishedSemaphore = slot.ImageAcquired
+            ? _renderFinishedSemaphores[(int)_acquiredImageIndex]
+            : 0;
+        VulkanNative.VkSemaphoreSubmitInfo renderFinishedSignal = new()
+        {
+            sType = VulkanNative.StructureSemaphoreSubmitInfo,
+            semaphore = renderFinishedSemaphore,
+            stageMask = VulkanNative.PipelineStage2AllCommands
+        };
         VulkanNative.VkSubmitInfo2 submitInfo = new()
         {
             sType = VulkanNative.StructureSubmitInfo2,
+            waitSemaphoreInfoCount = slot.ImageAcquired && !slot.AcquireWaitSubmitted ? 1u : 0u,
+            pWaitSemaphoreInfos = slot.ImageAcquired && !slot.AcquireWaitSubmitted ? &acquireWait : null,
             commandBufferInfoCount = 1,
-            pCommandBufferInfos = &commandInfo
+            pCommandBufferInfos = &commandInfo,
+            signalSemaphoreInfoCount = slot.ImageAcquired ? 1u : 0u,
+            pSignalSemaphoreInfos = slot.ImageAcquired ? &renderFinishedSignal : null
         };
         VulkanNative.Check(_vk.QueueSubmit2(_queue, 1, &submitInfo, slot.Fence), "vkQueueSubmit2(frame-final)");
+        slot.AcquireWaitSubmitted |= slot.ImageAcquired;
         slot.TimestampSubmitted = slot.QueryPool != 0;
         _lastSubmittedFrameSlot = _currentFrameSlot;
         _frameActive = false;
+    }
+
+    private void RecordSwapchainBlit(nint commandBuffer)
+    {
+        TextureResource source = GetTexture(_offscreenTexture);
+        TextureResource destination = GetTexture(_swapchainTextures[(int)_acquiredImageIndex]);
+        RecordImageBarrier(commandBuffer, source, VulkanNative.ImageLayoutTransferSrc);
+        RecordImageBarrier(commandBuffer, destination, VulkanNative.ImageLayoutTransferDst);
+
+        VulkanNative.VkImageBlit blit = new()
+        {
+            srcSubresource = new VulkanNative.VkImageSubresourceLayers
+            {
+                aspectMask = VulkanNative.ImageAspectColor,
+                layerCount = 1
+            },
+            dstSubresource = new VulkanNative.VkImageSubresourceLayers
+            {
+                aspectMask = VulkanNative.ImageAspectColor,
+                layerCount = 1
+            }
+        };
+        blit.srcOffsets[3] = checked((int)source.Width);
+        blit.srcOffsets[4] = checked((int)source.Height);
+        blit.srcOffsets[5] = 1;
+        blit.dstOffsets[3] = checked((int)destination.Width);
+        blit.dstOffsets[4] = checked((int)destination.Height);
+        blit.dstOffsets[5] = 1;
+        _vk.CmdBlitImage(
+            commandBuffer,
+            source.Image,
+            VulkanNative.ImageLayoutTransferSrc,
+            destination.Image,
+            VulkanNative.ImageLayoutTransferDst,
+            1,
+            &blit,
+            VulkanNative.FilterNearest);
+        RecordImageBarrier(commandBuffer, source, GetDefaultTextureLayout(source));
+        RecordImageBarrier(commandBuffer, destination, VulkanNative.ImageLayoutPresent);
     }
 
     /// <inheritdoc />
@@ -1035,23 +1196,108 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
     }
 
     /// <inheritdoc />
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1508", Justification = "Vulkan writes surface support through an output pointer that the analyzer cannot infer.")]
     public void ConfigureSwapChain(nint windowHandle, uint width, uint height)
     {
-        _ = windowHandle;
-        _ = width;
-        _ = height;
-        throw new NotSupportedException("Vulkan window-system integration and presentation are deferred to Wave 2.");
+        ThrowIfDisposed();
+        ValidateSwapchainExtent(width, height);
+        if (!_wsiEnabled)
+        {
+            if (windowHandle == 0)
+            {
+                ResizeSwapChain(width, height);
+                return;
+            }
+
+            throw new NotSupportedException("Vulkan WSI was not enabled. Supply its instance extensions and a SurfaceFactory.");
+        }
+
+        WaitIdle();
+        DestroySwapChainResources();
+        if (_surface != 0)
+        {
+            _vk.DestroySurface(_vk.Instance, _surface, null);
+            _surface = 0;
+        }
+
+        if (_options.SurfaceFactory is not null)
+        {
+            _surface = unchecked((ulong)_options.SurfaceFactory(_vk.Instance));
+        }
+        else if (OperatingSystem.IsWindows() && windowHandle != 0)
+        {
+            if (_vk.CreateWin32Surface == null)
+            {
+                throw new NotSupportedException("VK_KHR_win32_surface is unavailable from the Vulkan loader.");
+            }
+
+            VulkanNative.VkWin32SurfaceCreateInfo surfaceInfo = new()
+            {
+                sType = VulkanNative.StructureWin32SurfaceCreateInfo,
+                hinstance = GetModuleHandleW(null),
+                hwnd = windowHandle
+            };
+            ulong surface = 0;
+            VulkanNative.Check(
+                _vk.CreateWin32Surface(_vk.Instance, &surfaceInfo, null, &surface),
+                "vkCreateWin32SurfaceKHR");
+            _surface = surface;
+        }
+        else if (windowHandle == 0)
+        {
+            ResizeSwapChain(width, height);
+            return;
+        }
+        else
+        {
+            throw new NotSupportedException("A SurfaceFactory is required to create a Vulkan surface on this platform.");
+        }
+
+        if (_surface == 0)
+        {
+            throw new InvalidOperationException("The Vulkan surface factory returned a null surface.");
+        }
+
+        if (_vk.GetPhysicalDeviceSurfaceSupport == null || _vk.GetPhysicalDeviceSurfaceCapabilities == null
+            || _vk.GetPhysicalDeviceSurfaceFormats == null || _vk.GetPhysicalDeviceSurfacePresentModes == null
+            || _vk.DestroySurface == null)
+        {
+            throw new NotSupportedException("The Vulkan loader does not expose the required VK_KHR_surface entry points.");
+        }
+
+        uint presentationSupported = uint.MaxValue;
+        VulkanNative.Check(
+            _vk.GetPhysicalDeviceSurfaceSupport(_vk.PhysicalDevice, _queueFamilyIndex, _surface, &presentationSupported),
+            "vkGetPhysicalDeviceSurfaceSupportKHR");
+        if (presentationSupported == 0)
+        {
+            throw new NotSupportedException("The selected Vulkan graphics queue cannot present to this surface.");
+        }
+
+        _swapchainWidth = width;
+        _swapchainHeight = height;
+        RecreateSwapChain(width, height);
     }
 
     /// <inheritdoc />
     public void ResizeSwapChain(uint width, uint height)
     {
-        if (width == 0 || height == 0)
+        ValidateSwapchainExtent(width, height);
+        if (_surface != 0)
         {
-            throw new ArgumentOutOfRangeException(nameof(width), "The offscreen target dimensions must be non-zero.");
+            _swapchainWidth = width;
+            _swapchainHeight = height;
+            _swapchainNeedsRecreate = true;
+            RecreateSwapChain(width, height);
+            return;
         }
 
         WaitIdle();
+        ResizeOffscreenTarget(width, height);
+    }
+
+    private void ResizeOffscreenTarget(uint width, uint height)
+    {
         if (_offscreenTexture.IsValid)
         {
             DestroyTexture(_offscreenTexture);
@@ -1066,13 +1312,65 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
     }
 
     /// <inheritdoc />
-    public RhiTextureHandle GetBackBufferTexture() => _offscreenTexture;
+    public RhiTextureHandle GetBackBufferTexture() => HasSwapChain && _acquiredBackBuffer.IsValid
+        ? _acquiredBackBuffer
+        : _offscreenTexture;
 
     /// <inheritdoc />
     public void Present(bool vsync = true)
     {
-        _ = vsync;
-        throw new NotSupportedException("Vulkan presentation is deferred to Wave 2.");
+        bool vsyncChanged = vsync != _swapchainVsync;
+        _swapchainVsync = vsync;
+        if (_lastSubmittedFrameSlot < 0)
+        {
+            if (vsyncChanged && _surface != 0)
+            {
+                _swapchainNeedsRecreate = true;
+            }
+
+            return;
+        }
+
+        FrameSlot slot = _frameSlots[_lastSubmittedFrameSlot];
+        if (!HasSwapChain || _swapchainSuspended || !slot.ImageAcquired)
+        {
+            if (vsyncChanged)
+            {
+                _swapchainNeedsRecreate = true;
+            }
+
+            return;
+        }
+
+        ulong swapchain = _swapchain;
+        ulong waitSemaphore = _renderFinishedSemaphores[(int)_acquiredImageIndex];
+        uint imageIndex = _acquiredImageIndex;
+        VulkanNative.VkPresentInfo presentInfo = new()
+        {
+            sType = VulkanNative.StructurePresentInfo,
+            waitSemaphoreCount = 1,
+            pWaitSemaphores = &waitSemaphore,
+            swapchainCount = 1,
+            pSwapchains = &swapchain,
+            pImageIndices = &imageIndex
+        };
+        int result = _vk.QueuePresent(_queue, &presentInfo);
+        slot.ImageAcquired = false;
+        slot.AcquireWaitSubmitted = false;
+        _acquiredBackBuffer = RhiTextureHandle.Invalid;
+        if (result is not (VulkanNative.Success or 1000001003 or -1000001004))
+        {
+            VulkanNative.Check(result, "vkQueuePresentKHR");
+        }
+
+        if (result == -1000001004 || vsyncChanged)
+        {
+            _swapchainNeedsRecreate = true;
+        }
+        else if (result == 1000001003 && IsSurfaceConfigurationChanged())
+        {
+            _swapchainNeedsRecreate = true;
+        }
     }
 
     /// <inheritdoc />
@@ -1322,6 +1620,7 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
                 }
             }
 
+            DestroySwapChainResources();
             if (_vk.DestroyPipeline != null)
             {
                 foreach (PipelineResource pipeline in _pipelines.Values)
@@ -1380,6 +1679,11 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
                     _vk.DestroyQueryPool(_vk.Device, slot.QueryPool, null);
                 }
 
+                if (slot.AcquireSemaphore != 0 && _vk.DestroySemaphore != null)
+                {
+                    _vk.DestroySemaphore(_vk.Device, slot.AcquireSemaphore, null);
+                }
+
                 if (slot.Fence != 0 && _vk.DestroyFence != null)
                 {
                     _vk.DestroyFence(_vk.Device, slot.Fence, null);
@@ -1407,6 +1711,12 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
 
         if (_vk.Instance != 0)
         {
+            if (_surface != 0 && _vk.DestroySurface != null)
+            {
+                _vk.DestroySurface(_vk.Instance, _surface, null);
+                _surface = 0;
+            }
+
             if (_vk.DestroyInstance != null)
             {
                 _vk.DestroyInstance(_vk.Instance, null);
@@ -1492,6 +1802,429 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
         }
     }
 
+    private static void ValidateSwapchainExtent(uint width, uint height)
+    {
+        if (width == 0 || height == 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(width), "Swapchain dimensions must be non-zero.");
+        }
+    }
+
+    private int AcquireSwapchainImage(FrameSlot slot, out uint imageIndex)
+    {
+        if (_vk.AcquireNextImage == null || slot.AcquireSemaphore == 0)
+        {
+            throw new NotSupportedException("The Vulkan device does not expose swapchain image acquisition.");
+        }
+
+        uint acquiredIndex = 0;
+        int result = _vk.AcquireNextImage(_vk.Device, _swapchain, InfiniteTimeout, slot.AcquireSemaphore, 0, &acquiredIndex);
+        imageIndex = acquiredIndex;
+        return result;
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1508", Justification = "Vulkan writes output values through native pointers, which the analyzer cannot infer.")]
+    private void RecreateSwapChain(uint requestedWidth, uint requestedHeight)
+    {
+        ValidateSwapchainExtent(requestedWidth, requestedHeight);
+        if (_surface == 0)
+        {
+            return;
+        }
+
+        if (_vk.CreateSwapchain == null || _vk.GetSwapchainImages == null || _vk.DestroySwapchain == null
+            || _vk.CreateSemaphore == null || _vk.DestroySemaphore == null || _vk.QueuePresent == null
+            || _vk.CreateImageView == null || _vk.DestroyImageView == null
+            || _vk.GetPhysicalDeviceSurfaceCapabilities == null)
+        {
+            throw new NotSupportedException("The Vulkan device does not expose the required VK_KHR_swapchain entry points.");
+        }
+
+        VulkanNative.VkSurfaceCapabilities capabilities = default;
+        VulkanNative.Check(
+            _vk.GetPhysicalDeviceSurfaceCapabilities(_vk.PhysicalDevice, _surface, &capabilities),
+            "vkGetPhysicalDeviceSurfaceCapabilitiesKHR");
+
+        uint formatCount = 0;
+        VulkanNative.Check(
+            _vk.GetPhysicalDeviceSurfaceFormats(_vk.PhysicalDevice, _surface, &formatCount, null),
+            "vkGetPhysicalDeviceSurfaceFormatsKHR(count)");
+        if (formatCount == 0)
+        {
+            throw new NotSupportedException("The Vulkan surface reports no compatible swapchain formats.");
+        }
+
+        VulkanNative.VkSurfaceFormat* formats = stackalloc VulkanNative.VkSurfaceFormat[(int)formatCount];
+        VulkanNative.Check(
+            _vk.GetPhysicalDeviceSurfaceFormats(_vk.PhysicalDevice, _surface, &formatCount, formats),
+            "vkGetPhysicalDeviceSurfaceFormatsKHR");
+        VulkanNative.VkSurfaceFormat selectedFormat = formats[0];
+        if (formatCount == 1 && selectedFormat.format == 0)
+        {
+            selectedFormat.format = VkFormatR8G8B8A8Unorm;
+        }
+        else
+        {
+            bool found = false;
+            for (uint index = 0; index < formatCount; index++)
+            {
+                if (formats[index].format == VkFormatR8G8B8A8Unorm)
+                {
+                    selectedFormat = formats[index];
+                    found = true;
+                    break;
+                }
+            }
+
+            if (!found)
+            {
+                for (uint index = 0; index < formatCount; index++)
+                {
+                    if (formats[index].format == VkFormatB8G8R8A8Unorm)
+                    {
+                        selectedFormat = formats[index];
+                        found = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!found)
+            {
+                for (uint index = 0; index < formatCount; index++)
+                {
+                    if (formats[index].format == VkFormatR8G8B8A8Srgb)
+                    {
+                        selectedFormat = formats[index];
+                        found = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!found)
+            {
+                throw new NotSupportedException("The Vulkan surface does not expose an RGBA8 or BGRA8 swapchain format.");
+            }
+        }
+        bool needsBlit = selectedFormat.format != VkFormatR8G8B8A8Unorm;
+        if (needsBlit && _vk.CmdBlitImage == null)
+        {
+            throw new NotSupportedException("The Vulkan device does not expose vkCmdBlitImage required by the selected swapchain format.");
+        }
+
+        uint imageUsage = needsBlit ? VulkanNative.ImageTransferDst : VulkanNative.ImageColorAttachment;
+        if ((capabilities.supportedUsageFlags & imageUsage) == 0)
+        {
+            throw new NotSupportedException(needsBlit
+                ? "The Vulkan surface does not support transfer-destination swapchain images."
+                : "The Vulkan surface does not support color-attachment swapchain images.");
+        }
+
+        uint presentModeCount = 0;
+        VulkanNative.Check(
+            _vk.GetPhysicalDeviceSurfacePresentModes(_vk.PhysicalDevice, _surface, &presentModeCount, null),
+            "vkGetPhysicalDeviceSurfacePresentModesKHR(count)");
+        uint* presentModes = stackalloc uint[(int)Math.Max(1, presentModeCount)];
+        VulkanNative.Check(
+            _vk.GetPhysicalDeviceSurfacePresentModes(_vk.PhysicalDevice, _surface, &presentModeCount, presentModes),
+            "vkGetPhysicalDeviceSurfacePresentModesKHR");
+        uint presentMode = 2;
+        if (!_swapchainVsync)
+        {
+            bool mailbox = false;
+            bool immediate = false;
+            for (uint index = 0; index < presentModeCount; index++)
+            {
+                mailbox |= presentModes[index] == 1;
+                immediate |= presentModes[index] == 0;
+            }
+
+            presentMode = mailbox ? 1u : immediate ? 0u : 2u;
+        }
+
+        VulkanNative.VkExtent2D extent = capabilities.currentExtent.width != uint.MaxValue
+            ? capabilities.currentExtent
+            : new VulkanNative.VkExtent2D
+            {
+                width = Math.Clamp(requestedWidth, capabilities.minImageExtent.width, capabilities.maxImageExtent.width),
+                height = Math.Clamp(requestedHeight, capabilities.minImageExtent.height, capabilities.maxImageExtent.height)
+            };
+        if (extent.width == 0 || extent.height == 0)
+        {
+            _swapchainSuspended = true;
+            _swapchainNeedsRecreate = true;
+            _acquiredBackBuffer = RhiTextureHandle.Invalid;
+            return;
+        }
+
+        WaitIdle();
+        uint imageCount = capabilities.minImageCount + 1;
+        if (capabilities.maxImageCount > 0)
+        {
+            imageCount = Math.Min(imageCount, capabilities.maxImageCount);
+        }
+
+        uint compositeAlpha = (capabilities.supportedCompositeAlpha & 1) != 0 ? 1u
+            : (capabilities.supportedCompositeAlpha & 2) != 0 ? 2u
+            : (capabilities.supportedCompositeAlpha & 4) != 0 ? 4u
+            : (capabilities.supportedCompositeAlpha & 8) != 0 ? 8u
+            : throw new NotSupportedException("The Vulkan surface reports no supported composite-alpha mode.");
+        VulkanNative.VkSwapchainCreateInfo createInfo = new()
+        {
+            sType = VulkanNative.StructureSwapchainCreateInfo,
+            surface = _surface,
+            minImageCount = imageCount,
+            imageFormat = selectedFormat.format,
+            imageColorSpace = selectedFormat.colorSpace,
+            imageExtent = extent,
+            imageArrayLayers = 1,
+            imageUsage = imageUsage,
+            imageSharingMode = VulkanNative.SharingExclusive,
+            preTransform = capabilities.currentTransform,
+            compositeAlpha = compositeAlpha,
+            presentMode = presentMode,
+            clipped = 1,
+            oldSwapchain = _swapchain
+        };
+        ulong newSwapchain = 0;
+        VulkanNative.Check(_vk.CreateSwapchain(_vk.Device, &createInfo, null, &newSwapchain), "vkCreateSwapchainKHR");
+        List<RhiTextureHandle> newTextures = [];
+        List<ulong> newRenderFinishedSemaphores = [];
+        try
+        {
+            uint swapchainImageCount = 0;
+            VulkanNative.Check(_vk.GetSwapchainImages(_vk.Device, newSwapchain, &swapchainImageCount, null), "vkGetSwapchainImagesKHR(count)");
+            if (swapchainImageCount == 0)
+            {
+                throw new InvalidOperationException("The Vulkan swapchain contains no images.");
+            }
+
+            for (uint index = 0; index < swapchainImageCount; index++)
+            {
+                VulkanNative.VkSemaphoreCreateInfo semaphoreInfo = new()
+                {
+                    sType = VulkanNative.StructureSemaphoreCreateInfo
+                };
+                ulong semaphore = 0;
+                VulkanNative.Check(
+                    _vk.CreateSemaphore(_vk.Device, &semaphoreInfo, null, &semaphore),
+                    "vkCreateSemaphore(render-finished)");
+                newRenderFinishedSemaphores.Add(semaphore);
+            }
+
+            ulong* images = stackalloc ulong[(int)swapchainImageCount];
+            VulkanNative.Check(_vk.GetSwapchainImages(_vk.Device, newSwapchain, &swapchainImageCount, images), "vkGetSwapchainImagesKHR");
+            for (uint index = 0; index < swapchainImageCount; index++)
+            {
+                VulkanNative.VkImageViewCreateInfo viewInfo = new()
+                {
+                    sType = VulkanNative.StructureImageViewCreateInfo,
+                    image = images[index],
+                    viewType = VulkanNative.ImageViewType2D,
+                    format = selectedFormat.format,
+                    componentR = VulkanNative.ComponentSwizzleIdentity,
+                    componentG = VulkanNative.ComponentSwizzleIdentity,
+                    componentB = VulkanNative.ComponentSwizzleIdentity,
+                    componentA = VulkanNative.ComponentSwizzleIdentity,
+                    subresourceRange = new VulkanNative.VkImageSubresourceRange
+                    {
+                        aspectMask = VulkanNative.ImageAspectColor,
+                        levelCount = 1,
+                        layerCount = 1
+                    }
+                };
+                ulong view = 0;
+                ulong attachmentView = 0;
+                VulkanNative.Check(_vk.CreateImageView(_vk.Device, &viewInfo, null, &view), "vkCreateImageView(swapchain)");
+                try
+                {
+                    VulkanNative.Check(_vk.CreateImageView(_vk.Device, &viewInfo, null, &attachmentView), "vkCreateImageView(swapchain-attachment)");
+                    uint id = _nextTextureId++;
+                    _textures.Add(id, new TextureResource(
+                        images[index],
+                        0,
+                        view,
+                        attachmentView,
+                        extent.width,
+                        extent.height,
+                        ToRhiFormat(selectedFormat.format),
+                        imageUsage,
+                        1,
+                        1,
+                        ownsImage: false));
+                    newTextures.Add(new RhiTextureHandle(id));
+                }
+                catch
+                {
+                    if (attachmentView != 0)
+                    {
+                        _vk.DestroyImageView(_vk.Device, attachmentView, null);
+                    }
+
+                    if (view != 0)
+                    {
+                        _vk.DestroyImageView(_vk.Device, view, null);
+                    }
+
+                    throw;
+                }
+            }
+        }
+        catch
+        {
+            foreach (RhiTextureHandle texture in newTextures)
+            {
+                if (_textures.Remove(texture.Value, out TextureResource? resource))
+                {
+                    ReleaseTexture(resource);
+                }
+            }
+
+            foreach (ulong semaphore in newRenderFinishedSemaphores)
+            {
+                _vk.DestroySemaphore(_vk.Device, semaphore, null);
+            }
+
+            _vk.DestroySwapchain(_vk.Device, newSwapchain, null);
+            throw;
+        }
+
+        foreach (RhiTextureHandle texture in _swapchainTextures)
+        {
+            if (_textures.Remove(texture.Value, out TextureResource? resource))
+            {
+                ReleaseTexture(resource);
+            }
+        }
+
+        if (_swapchain != 0)
+        {
+            _vk.DestroySwapchain(_vk.Device, _swapchain, null);
+        }
+
+        DestroyRenderFinishedSemaphores();
+        _swapchain = newSwapchain;
+        _swapchainTextures.Clear();
+        _swapchainTextures.AddRange(newTextures);
+        _renderFinishedSemaphores.AddRange(newRenderFinishedSemaphores);
+
+        _swapchainWidth = extent.width;
+        _swapchainHeight = extent.height;
+        _swapchainPreTransform = capabilities.currentTransform;
+        _swapchainNeedsBlit = needsBlit;
+        _swapchainSuspended = false;
+        _swapchainNeedsRecreate = false;
+        _acquiredBackBuffer = RhiTextureHandle.Invalid;
+        if (needsBlit)
+        {
+            TextureResource backBuffer = GetTexture(_offscreenTexture);
+            if (backBuffer.Width != extent.width || backBuffer.Height != extent.height)
+            {
+                ResizeOffscreenTarget(extent.width, extent.height);
+            }
+        }
+
+        EnsureFrameSemaphores();
+    }
+
+    private void EnsureFrameSemaphores()
+    {
+        if (!HasSwapChain)
+        {
+            return;
+        }
+
+        if (_vk.CreateSemaphore == null)
+        {
+            throw new NotSupportedException("The Vulkan device does not support semaphores required by VK_KHR_swapchain.");
+        }
+
+        foreach (FrameSlot slot in _frameSlots)
+        {
+            if (slot.AcquireSemaphore == 0)
+            {
+                VulkanNative.VkSemaphoreCreateInfo semaphoreInfo = new()
+                {
+                    sType = VulkanNative.StructureSemaphoreCreateInfo
+                };
+                ulong acquireSemaphore = 0;
+                VulkanNative.Check(_vk.CreateSemaphore(_vk.Device, &semaphoreInfo, null, &acquireSemaphore), "vkCreateSemaphore(acquire)");
+                slot.AcquireSemaphore = acquireSemaphore;
+            }
+        }
+    }
+
+    private void DestroyRenderFinishedSemaphores()
+    {
+        if (_vk.DestroySemaphore != null)
+        {
+            foreach (ulong semaphore in _renderFinishedSemaphores)
+            {
+                _vk.DestroySemaphore(_vk.Device, semaphore, null);
+            }
+        }
+
+        _renderFinishedSemaphores.Clear();
+    }
+
+    private bool IsSurfaceConfigurationChanged()
+    {
+        if (_surface == 0 || _vk.GetPhysicalDeviceSurfaceCapabilities == null)
+        {
+            return false;
+        }
+
+        VulkanNative.VkSurfaceCapabilities capabilities = default;
+        VulkanNative.Check(
+            _vk.GetPhysicalDeviceSurfaceCapabilities(_vk.PhysicalDevice, _surface, &capabilities),
+            "vkGetPhysicalDeviceSurfaceCapabilitiesKHR");
+        uint width = capabilities.currentExtent.width != uint.MaxValue
+            ? capabilities.currentExtent.width
+            : Math.Clamp(_swapchainWidth, capabilities.minImageExtent.width, capabilities.maxImageExtent.width);
+        uint height = capabilities.currentExtent.height != uint.MaxValue
+            ? capabilities.currentExtent.height
+            : Math.Clamp(_swapchainHeight, capabilities.minImageExtent.height, capabilities.maxImageExtent.height);
+        return width != _swapchainWidth || height != _swapchainHeight || capabilities.currentTransform != _swapchainPreTransform;
+    }
+
+    private void DestroySwapChainResources()
+    {
+        foreach (RhiTextureHandle texture in _swapchainTextures)
+        {
+            if (_textures.Remove(texture.Value, out TextureResource? resource))
+            {
+                ReleaseTexture(resource);
+            }
+        }
+
+        _swapchainTextures.Clear();
+        DestroyRenderFinishedSemaphores();
+        if (_swapchain != 0)
+        {
+            _vk.DestroySwapchain(_vk.Device, _swapchain, null);
+            _swapchain = 0;
+        }
+
+        _acquiredBackBuffer = RhiTextureHandle.Invalid;
+        foreach (FrameSlot slot in _frameSlots)
+        {
+            slot.ImageAcquired = false;
+            slot.AcquireWaitSubmitted = false;
+        }
+        _swapchainNeedsBlit = false;
+        _swapchainSuspended = false;
+        _swapchainNeedsRecreate = false;
+    }
+
+    private static RhiFormat ToRhiFormat(uint format) => format switch
+    {
+        VkFormatR8G8B8A8Unorm => RhiFormat.R8G8B8A8_UNorm,
+        VkFormatB8G8R8A8Unorm => RhiFormat.B8G8R8A8_UNorm,
+        VkFormatR8G8B8A8Srgb => RhiFormat.R8G8B8A8_UNorm_Srgb,
+        _ => throw new NotSupportedException($"Vulkan swapchain format {format} is not supported.")
+    };
+
     internal static uint GetImageAspectMaskForCommand(RhiFormat format) => GetImageAspectMask(format);
 
     internal static uint GetDefaultTextureLayout(TextureResource texture)
@@ -1576,6 +2309,16 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
 
         (ulong sourceStage, ulong sourceAccess) = GetImageState(oldLayout, texture.Format);
         (ulong destinationStage, ulong destinationAccess) = GetImageState(newLayout, texture.Format);
+        if (oldLayout == VulkanNative.ImageLayoutPresent)
+        {
+            sourceStage = VulkanNative.PipelineStage2ColorOutput;
+        }
+
+        if (newLayout == VulkanNative.ImageLayoutPresent)
+        {
+            destinationStage = VulkanNative.PipelineStage2BottomOfPipe;
+        }
+
         VulkanNative.VkImageMemoryBarrier2 imageBarrier = new()
         {
             sType = VulkanNative.StructureImageMemoryBarrier2,
@@ -2062,8 +2805,11 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
 
         _vk.DestroyImageView(_vk.Device, resource.View, null);
         _vk.DestroyImageView(_vk.Device, resource.AttachmentView, null);
-        _vk.DestroyImage(_vk.Device, resource.Image, null);
-        _vk.FreeMemory(_vk.Device, resource.Memory, null);
+        if (resource.OwnsImage)
+        {
+            _vk.DestroyImage(_vk.Device, resource.Image, null);
+            _vk.FreeMemory(_vk.Device, resource.Memory, null);
+        }
     }
 
     private void ReleaseTextureView(TextureViewResource resource)
@@ -2158,6 +2904,7 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
         VulkanNative.ImageLayoutShaderReadOnly => (VulkanNative.PipelineStage2VertexShader | VulkanNative.PipelineStage2FragmentShader | VulkanNative.PipelineStage2ComputeShader, VulkanNative.Access2ShaderRead),
         VulkanNative.ImageLayoutTransferSrc => (VulkanNative.PipelineStage2Transfer, VulkanNative.Access2TransferRead),
         VulkanNative.ImageLayoutTransferDst => (VulkanNative.PipelineStage2Transfer, VulkanNative.Access2TransferWrite),
+        VulkanNative.ImageLayoutPresent => (VulkanNative.PipelineStage2ColorOutput, 0),
         VulkanNative.ImageLayoutGeneral => (VulkanNative.PipelineStage2AllCommands, VulkanNative.Access2ShaderRead | VulkanNative.Access2ShaderWrite),
         _ => (VulkanNative.PipelineStage2AllCommands, 0)
     };
@@ -2177,16 +2924,28 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
             throw new NotSupportedException("VK_EXT_debug_utils was required but is not installed.");
         }
 
+        string[] requestedExtensions = GetRequestedInstanceExtensions(validationEnabled && debugUtilsAvailable);
+        foreach (string extension in requestedExtensions)
+        {
+            if (!HasInstanceExtension(extension))
+            {
+                throw new NotSupportedException($"The required Vulkan instance extension '{extension}' is not installed.");
+            }
+        }
+
         byte* appName = Utf8("Aibou");
         byte* engineName = Utf8("Aibou RHI");
         byte* validationName = Utf8("VK_LAYER_KHRONOS_validation");
-        byte* debugExtensionName = Utf8("VK_EXT_debug_utils");
         byte** layers = stackalloc byte*[1];
-        byte** extensions = stackalloc byte*[1];
+        byte** extensions = stackalloc byte*[Math.Max(1, requestedExtensions.Length)];
         uint layerCount = validationEnabled ? 1u : 0u;
-        uint extensionCount = validationEnabled && debugUtilsAvailable ? 1u : 0u;
+        uint extensionCount = (uint)requestedExtensions.Length;
         layers[0] = validationName;
-        extensions[0] = debugExtensionName;
+        for (int index = 0; index < requestedExtensions.Length; index++)
+        {
+            extensions[index] = Utf8(requestedExtensions[index]);
+        }
+
         VulkanNative.VkApplicationInfo appInfo = new()
         {
             sType = VulkanNative.StructureApplicationInfo,
@@ -2216,25 +2975,61 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
                 ClearValidationMessages();
                 createInfo.pNext = null;
                 createInfo.enabledLayerCount = 0;
-                createInfo.enabledExtensionCount = 0;
+                string[] extensionsWithoutDebugUtils = GetRequestedInstanceExtensions(includeDebugUtils: false);
+                for (int index = 0; index < requestedExtensions.Length; index++)
+                {
+                    NativeMemory.Free(extensions[index]);
+                }
+
+                requestedExtensions = extensionsWithoutDebugUtils;
+                extensionCount = (uint)requestedExtensions.Length;
+                for (int index = 0; index < requestedExtensions.Length; index++)
+                {
+                    extensions[index] = Utf8(requestedExtensions[index]);
+                }
+
+                createInfo.enabledExtensionCount = extensionCount;
                 createInfo.ppEnabledLayerNames = null;
-                createInfo.ppEnabledExtensionNames = null;
+                createInfo.ppEnabledExtensionNames = extensions;
                 result = _vk.CreateInstance(&createInfo, null, &instance);
                 validationEnabled = false;
-                extensionCount = 0;
             }
 
             VulkanNative.Check(result, "vkCreateInstance");
             _vk.Instance = instance;
-            _debugUtilsEnabled = validationEnabled && extensionCount != 0;
+            _debugUtilsEnabled = validationEnabled && debugUtilsAvailable;
         }
         finally
         {
             NativeMemory.Free(appName);
             NativeMemory.Free(engineName);
             NativeMemory.Free(validationName);
-            NativeMemory.Free(debugExtensionName);
+            for (int index = 0; index < requestedExtensions.Length; index++)
+            {
+                NativeMemory.Free(extensions[index]);
+            }
         }
+    }
+
+    private string[] GetRequestedInstanceExtensions(bool includeDebugUtils)
+    {
+        List<string> extensions = [];
+        extensions.AddRange(_options.AdditionalInstanceExtensions);
+        if (_wsiEnabled)
+        {
+            extensions.Add("VK_KHR_surface");
+            if (OperatingSystem.IsWindows())
+            {
+                extensions.Add("VK_KHR_win32_surface");
+            }
+        }
+
+        if (includeDebugUtils)
+        {
+            extensions.Add("VK_EXT_debug_utils");
+        }
+
+        return extensions.Distinct(StringComparer.Ordinal).ToArray();
     }
 
     private void ClearValidationMessages()
@@ -2321,6 +3116,11 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
                         continue;
                     }
 
+                    if (_wsiEnabled && !HasDeviceExtension(devices[index], "VK_KHR_swapchain"))
+                    {
+                        continue;
+                    }
+
                     uint type = *(uint*)(properties + 16);
                     string name = Marshal.PtrToStringUTF8((nint)(properties + 20))?.TrimEnd('\0') ?? "Vulkan device";
                     uint familyCount = 0;
@@ -2373,7 +3173,9 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
 
             if (selected == 0)
             {
-                throw new NotSupportedException("No Vulkan 1.3 physical device with a graphics queue was found.");
+                throw new NotSupportedException(_wsiEnabled
+                    ? "No Vulkan 1.3 physical device with a graphics queue and VK_KHR_swapchain support was found."
+                    : "No Vulkan 1.3 physical device with a graphics queue was found.");
             }
 
             return (selected, selectedName, selectedType, selectedQueue);
@@ -2478,9 +3280,49 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
             queueCreateInfoCount = 1,
             pQueueCreateInfos = &queueInfo
         };
+        byte* swapchainExtensionName = _wsiEnabled ? Utf8("VK_KHR_swapchain") : null;
+        byte** deviceExtensions = stackalloc byte*[1];
+        if (_wsiEnabled)
+        {
+            deviceExtensions[0] = swapchainExtensionName;
+            createInfo.enabledExtensionCount = 1;
+            createInfo.ppEnabledExtensionNames = deviceExtensions;
+        }
+
         nint device = 0;
-        VulkanNative.Check(_vk.CreateDevice(_vk.PhysicalDevice, &createInfo, null, &device), "vkCreateDevice");
-        _vk.Device = device;
+        try
+        {
+            VulkanNative.Check(_vk.CreateDevice(_vk.PhysicalDevice, &createInfo, null, &device), "vkCreateDevice");
+            _vk.Device = device;
+        }
+        finally
+        {
+            if (swapchainExtensionName != null)
+            {
+                NativeMemory.Free(swapchainExtensionName);
+            }
+        }
+    }
+
+    private bool HasDeviceExtension(nint physicalDevice, string extensionName)
+    {
+        uint count = 0;
+        VulkanNative.Check(
+            _vk.EnumerateDeviceExtensionProperties(physicalDevice, null, &count, null),
+            "vkEnumerateDeviceExtensionProperties(count)");
+        VulkanNative.VkExtensionProperties* properties = stackalloc VulkanNative.VkExtensionProperties[(int)Math.Max(1, count)];
+        VulkanNative.Check(
+            _vk.EnumerateDeviceExtensionProperties(physicalDevice, null, &count, properties),
+            "vkEnumerateDeviceExtensionProperties");
+        for (uint index = 0; index < count; index++)
+        {
+            if (string.Equals(Marshal.PtrToStringUTF8((nint)properties[index].extensionName), extensionName, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void InitializeFrameSlots()
@@ -2927,13 +3769,16 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
             module = vertexModule,
             pName = vertexEntry
         };
-        stages[1] = new VulkanNative.VkPipelineShaderStageCreateInfo
+        if (fragmentModule != 0)
         {
-            sType = VulkanNative.StructurePipelineShaderStageCreateInfo,
-            stage = 0x10,
-            module = fragmentModule,
-            pName = pixelEntry
-        };
+            stages[1] = new VulkanNative.VkPipelineShaderStageCreateInfo
+            {
+                sType = VulkanNative.StructurePipelineShaderStageCreateInfo,
+                stage = 0x10,
+                module = fragmentModule,
+                pName = pixelEntry
+            };
+        }
 
         VulkanNative.VkVertexInputAttributeDescription* attributes = stackalloc VulkanNative.VkVertexInputAttributeDescription[Math.Max(1, desc.VertexLayout.Length)];
         for (int index = 0; index < desc.VertexLayout.Length; index++)
@@ -3047,7 +3892,7 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
         {
             sType = VulkanNative.StructureGraphicsPipelineCreateInfo,
             pNext = &rendering,
-            stageCount = 2,
+            stageCount = fragmentModule == 0 ? 1u : 2u,
             pStages = stages,
             pVertexInputState = &vertexInput,
             pInputAssemblyState = &assembly,
@@ -3307,6 +4152,10 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
         ObjectDisposedException.ThrowIf(_disposed, this);
     }
 
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("kernel32.dll", EntryPoint = "GetModuleHandleW", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial nint GetModuleHandleW(string? moduleName);
+
     internal sealed class BufferResource(
         ulong buffer,
         ulong memory,
@@ -3336,7 +4185,8 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
         RhiFormat format,
         uint usage,
         uint mipLevels,
-        uint arraySize)
+        uint arraySize,
+        bool ownsImage = true)
     {
         internal ulong Image { get; } = image;
         internal ulong Memory { get; } = memory;
@@ -3348,6 +4198,7 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
         internal uint Usage { get; } = usage;
         internal uint MipLevels { get; } = mipLevels;
         internal uint ArraySize { get; } = arraySize;
+        internal bool OwnsImage { get; } = ownsImage;
         internal uint Layout { get; set; }
         internal uint BindlessIndex { get; set; } = uint.MaxValue;
         internal uint BindlessUavIndex { get; set; } = uint.MaxValue;
@@ -3383,6 +4234,9 @@ public sealed unsafe class VulkanRhiDevice : IRhiDevice
         internal List<nint> CommandBuffers { get; } = [commandBuffer];
         internal ulong Fence { get; } = fence;
         internal ulong QueryPool { get; } = queryPool;
+        internal ulong AcquireSemaphore { get; set; }
+        internal bool AcquireWaitSubmitted { get; set; }
+        internal bool ImageAcquired { get; set; }
         internal ulong DescriptorPool { get; set; }
         internal int DescriptorSetsAllocated { get; set; }
         internal int CommandBuffersIssued { get; set; }

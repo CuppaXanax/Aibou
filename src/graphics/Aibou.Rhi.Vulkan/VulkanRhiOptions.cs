@@ -3,6 +3,12 @@ namespace Aibou.Rhi.Vulkan;
 /// <summary>Configuration for a Vulkan RHI device.</summary>
 public sealed class VulkanRhiOptions
 {
+    /// <summary>Gets or sets the additional Vulkan instance extensions required by the windowing system.</summary>
+    public IReadOnlyList<string> AdditionalInstanceExtensions { get; set; } = Array.Empty<string>();
+
+    /// <summary>Gets or sets an optional factory that creates a platform surface from the Vulkan instance.</summary>
+    public Func<nint, nint>? SurfaceFactory { get; set; }
+
     /// <summary>Gets or sets whether to enable the Khronos validation layer when it is installed.</summary>
     public bool EnableValidation { get; set; }
 

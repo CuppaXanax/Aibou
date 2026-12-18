@@ -1,4 +1,5 @@
 using Aibou.Core.Hosting;
+using Aibou.Rhi.Shaders.Graph;
 
 namespace Aibou.Rhi.Vulkan;
 
@@ -16,6 +17,7 @@ public static class VulkanHostExtensions
         configure?.Invoke(options);
         builder.AddSingleton(options);
         builder.AddSingleton<IShaderCompiler>(_ => new SpirvDxcShaderCompiler());
+        builder.AddSingleton<IShaderGraphEmitter>(_ => new VulkanHlslGraphEmitter());
         builder.AddSingleton<IRhiDevice>(_ => new VulkanRhiDevice(options));
         return builder;
     }

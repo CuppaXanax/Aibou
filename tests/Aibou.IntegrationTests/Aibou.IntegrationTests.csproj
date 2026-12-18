@@ -18,6 +18,7 @@
     <Compile Include="..\Aibou.UnitTests\ShaderGraphTestEmitters.cs" Link="ShaderGraphTestEmitters.cs" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\src\dev\Aibou.GameTest.Rendering\Aibou.GameTest.Rendering.csproj" />
     <ProjectReference Include="..\..\src\core\Aibou.Abstractions\Aibou.Abstractions.csproj" />
     <ProjectReference Include="..\..\src\core\Aibou.Core\Aibou.Core.csproj" />
     <ProjectReference Include="..\..\src\production\Aibou.Media\Aibou.Media.csproj" />

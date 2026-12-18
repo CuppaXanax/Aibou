@@ -9,6 +9,11 @@ internal sealed unsafe class VulkanNative : IDisposable
     internal const uint StructureInstanceCreateInfo = 1;
     internal const uint StructureDeviceQueueCreateInfo = 2;
     internal const uint StructureDeviceCreateInfo = 3;
+    internal const uint StructureSemaphoreCreateInfo = 9;
+    internal const uint StructureSwapchainCreateInfo = 1000001000;
+    internal const uint StructurePresentInfo = 1000001001;
+    internal const uint StructureWin32SurfaceCreateInfo = 1000009000;
+    internal const uint StructureSemaphoreSubmitInfo = 1000314005;
     internal const uint StructureSubmitInfo2 = 1000314004;
     internal const uint StructureCommandBufferSubmitInfo = 1000314006;
     internal const uint StructurePhysicalDeviceFeatures2 = 1000059000;
@@ -85,11 +90,13 @@ internal sealed unsafe class VulkanNative : IDisposable
     internal const uint ImageLayoutShaderReadOnly = 5;
     internal const uint ImageLayoutTransferSrc = 6;
     internal const uint ImageLayoutTransferDst = 7;
+    internal const uint ImageLayoutPresent = 1000001002;
     internal const uint PipelineStageColorOutput = 0x00000400;
     internal const uint PipelineStageTransfer = 0x00001000;
     internal const ulong PipelineStage2ColorOutput = 0x0000000000000400;
     internal const ulong PipelineStage2Transfer = 0x0000000000001000;
     internal const ulong PipelineStage2AllCommands = 0x0000000000010000;
+    internal const ulong PipelineStage2BottomOfPipe = 0x0000000000002000;
     internal const ulong PipelineStage2DrawIndirect = 0x0000000000000002;
     internal const ulong PipelineStage2VertexInput = 0x0000000000000004;
     internal const ulong PipelineStage2VertexShader = 0x0000000000000008;
@@ -182,6 +189,13 @@ internal sealed unsafe class VulkanNative : IDisposable
     internal delegate* unmanaged<nint, void*, void> DestroyDevice;
     internal delegate* unmanaged<uint*, VkLayerProperties*, int> EnumerateInstanceLayerProperties;
     internal delegate* unmanaged<byte*, uint*, VkExtensionProperties*, int> EnumerateInstanceExtensionProperties;
+    internal delegate* unmanaged<nint, byte*, uint*, VkExtensionProperties*, int> EnumerateDeviceExtensionProperties;
+    internal delegate* unmanaged<nint, uint, ulong, uint*, int> GetPhysicalDeviceSurfaceSupport;
+    internal delegate* unmanaged<nint, ulong, VkSurfaceCapabilities*, int> GetPhysicalDeviceSurfaceCapabilities;
+    internal delegate* unmanaged<nint, ulong, uint*, VkSurfaceFormat*, int> GetPhysicalDeviceSurfaceFormats;
+    internal delegate* unmanaged<nint, ulong, uint*, uint*, int> GetPhysicalDeviceSurfacePresentModes;
+    internal delegate* unmanaged<nint, VkWin32SurfaceCreateInfo*, void*, ulong*, int> CreateWin32Surface;
+    internal delegate* unmanaged<nint, ulong, void*, void> DestroySurface;
     internal delegate* unmanaged<nint, uint, uint, nint*, void> GetDeviceQueue;
     internal delegate* unmanaged<nint, VkDebugUtilsMessengerCreateInfo*, void*, ulong*, int> CreateDebugMessenger;
     internal delegate* unmanaged<nint, ulong, void*, void> DestroyDebugMessenger;
@@ -198,6 +212,13 @@ internal sealed unsafe class VulkanNative : IDisposable
     internal delegate* unmanaged<nint, uint, VkSubmitInfo2*, ulong, int> QueueSubmit2;
     internal delegate* unmanaged<nint, int> QueueWaitIdle;
     internal delegate* unmanaged<nint, int> DeviceWaitIdle;
+    internal delegate* unmanaged<nint, VkSemaphoreCreateInfo*, void*, ulong*, int> CreateSemaphore;
+    internal delegate* unmanaged<nint, ulong, void*, void> DestroySemaphore;
+    internal delegate* unmanaged<nint, VkSwapchainCreateInfo*, void*, ulong*, int> CreateSwapchain;
+    internal delegate* unmanaged<nint, ulong, void*, void> DestroySwapchain;
+    internal delegate* unmanaged<nint, ulong, uint*, ulong*, int> GetSwapchainImages;
+    internal delegate* unmanaged<nint, ulong, ulong, ulong, ulong, uint*, int> AcquireNextImage;
+    internal delegate* unmanaged<nint, VkPresentInfo*, int> QueuePresent;
     internal delegate* unmanaged<nint, VkBufferCreateInfo*, void*, ulong*, int> CreateBuffer;
     internal delegate* unmanaged<nint, ulong, VkMemoryRequirements*, void> GetBufferMemoryRequirements;
     internal delegate* unmanaged<nint, VkMemoryAllocateInfo*, void*, ulong*, int> AllocateMemory;
@@ -324,6 +345,13 @@ internal sealed unsafe class VulkanNative : IDisposable
         _getDeviceProcAddr = (delegate* unmanaged<nint, byte*, nint>)GetInstance("vkGetDeviceProcAddr");
         CreateDebugMessenger = (delegate* unmanaged<nint, VkDebugUtilsMessengerCreateInfo*, void*, ulong*, int>)GetInstance("vkCreateDebugUtilsMessengerEXT", required: false);
         DestroyDebugMessenger = (delegate* unmanaged<nint, ulong, void*, void>)GetInstance("vkDestroyDebugUtilsMessengerEXT", required: false);
+        EnumerateDeviceExtensionProperties = (delegate* unmanaged<nint, byte*, uint*, VkExtensionProperties*, int>)GetInstance("vkEnumerateDeviceExtensionProperties");
+        GetPhysicalDeviceSurfaceSupport = (delegate* unmanaged<nint, uint, ulong, uint*, int>)GetInstance("vkGetPhysicalDeviceSurfaceSupportKHR", required: false);
+        GetPhysicalDeviceSurfaceCapabilities = (delegate* unmanaged<nint, ulong, VkSurfaceCapabilities*, int>)GetInstance("vkGetPhysicalDeviceSurfaceCapabilitiesKHR", required: false);
+        GetPhysicalDeviceSurfaceFormats = (delegate* unmanaged<nint, ulong, uint*, VkSurfaceFormat*, int>)GetInstance("vkGetPhysicalDeviceSurfaceFormatsKHR", required: false);
+        GetPhysicalDeviceSurfacePresentModes = (delegate* unmanaged<nint, ulong, uint*, uint*, int>)GetInstance("vkGetPhysicalDeviceSurfacePresentModesKHR", required: false);
+        DestroySurface = (delegate* unmanaged<nint, ulong, void*, void>)GetInstance("vkDestroySurfaceKHR", required: false);
+        CreateWin32Surface = (delegate* unmanaged<nint, VkWin32SurfaceCreateInfo*, void*, ulong*, int>)GetInstance("vkCreateWin32SurfaceKHR", required: false);
     }
 
     internal void LoadDeviceFunctions()
@@ -342,6 +370,13 @@ internal sealed unsafe class VulkanNative : IDisposable
         QueueSubmit2 = (delegate* unmanaged<nint, uint, VkSubmitInfo2*, ulong, int>)GetDevice("vkQueueSubmit2");
         QueueWaitIdle = (delegate* unmanaged<nint, int>)GetDevice("vkQueueWaitIdle");
         DeviceWaitIdle = (delegate* unmanaged<nint, int>)GetDevice("vkDeviceWaitIdle");
+        CreateSemaphore = (delegate* unmanaged<nint, VkSemaphoreCreateInfo*, void*, ulong*, int>)GetDevice("vkCreateSemaphore", required: false);
+        DestroySemaphore = (delegate* unmanaged<nint, ulong, void*, void>)GetDevice("vkDestroySemaphore", required: false);
+        CreateSwapchain = (delegate* unmanaged<nint, VkSwapchainCreateInfo*, void*, ulong*, int>)GetDevice("vkCreateSwapchainKHR", required: false);
+        DestroySwapchain = (delegate* unmanaged<nint, ulong, void*, void>)GetDevice("vkDestroySwapchainKHR", required: false);
+        GetSwapchainImages = (delegate* unmanaged<nint, ulong, uint*, ulong*, int>)GetDevice("vkGetSwapchainImagesKHR", required: false);
+        AcquireNextImage = (delegate* unmanaged<nint, ulong, ulong, ulong, ulong, uint*, int>)GetDevice("vkAcquireNextImageKHR", required: false);
+        QueuePresent = (delegate* unmanaged<nint, VkPresentInfo*, int>)GetDevice("vkQueuePresentKHR", required: false);
         CreateBuffer = (delegate* unmanaged<nint, VkBufferCreateInfo*, void*, ulong*, int>)GetDevice("vkCreateBuffer");
         GetBufferMemoryRequirements = (delegate* unmanaged<nint, ulong, VkMemoryRequirements*, void>)GetDevice("vkGetBufferMemoryRequirements");
         AllocateMemory = (delegate* unmanaged<nint, VkMemoryAllocateInfo*, void*, ulong*, int>)GetDevice("vkAllocateMemory");
@@ -465,12 +500,12 @@ internal sealed unsafe class VulkanNative : IDisposable
         }
     }
 
-    private nint GetDevice(string name)
+    private nint GetDevice(string name, bool required = true)
     {
         byte* symbol = NullTerminated(name);
         try
         {
-            return GetProc(_getDeviceProcAddr(Device, symbol), required: true, name);
+            return GetProc(_getDeviceProcAddr(Device, symbol), required, name);
         }
         finally
         {
@@ -530,6 +565,74 @@ internal sealed unsafe class VulkanNative : IDisposable
         internal byte** ppEnabledLayerNames;
         internal uint enabledExtensionCount;
         internal byte** ppEnabledExtensionNames;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct VkWin32SurfaceCreateInfo
+    {
+        internal uint sType;
+        internal void* pNext;
+        internal uint flags;
+        internal nint hinstance;
+        internal nint hwnd;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct VkSurfaceCapabilities
+    {
+        internal uint minImageCount;
+        internal uint maxImageCount;
+        internal VkExtent2D currentExtent;
+        internal VkExtent2D minImageExtent;
+        internal VkExtent2D maxImageExtent;
+        internal uint maxImageArrayLayers;
+        internal uint supportedTransforms;
+        internal uint currentTransform;
+        internal uint supportedCompositeAlpha;
+        internal uint supportedUsageFlags;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct VkSurfaceFormat
+    {
+        internal uint format;
+        internal uint colorSpace;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct VkSwapchainCreateInfo
+    {
+        internal uint sType;
+        internal void* pNext;
+        internal uint flags;
+        internal ulong surface;
+        internal uint minImageCount;
+        internal uint imageFormat;
+        internal uint imageColorSpace;
+        internal VkExtent2D imageExtent;
+        internal uint imageArrayLayers;
+        internal uint imageUsage;
+        internal uint imageSharingMode;
+        internal uint queueFamilyIndexCount;
+        internal uint* pQueueFamilyIndices;
+        internal uint preTransform;
+        internal uint compositeAlpha;
+        internal uint presentMode;
+        internal uint clipped;
+        internal ulong oldSwapchain;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct VkPresentInfo
+    {
+        internal uint sType;
+        internal void* pNext;
+        internal uint waitSemaphoreCount;
+        internal ulong* pWaitSemaphores;
+        internal uint swapchainCount;
+        internal ulong* pSwapchains;
+        internal uint* pImageIndices;
+        internal int* pResults;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -824,11 +927,22 @@ internal sealed unsafe class VulkanNative : IDisposable
         internal void* pNext;
         internal uint flags;
         internal uint waitSemaphoreInfoCount;
-        internal void* pWaitSemaphoreInfos;
+        internal VkSemaphoreSubmitInfo* pWaitSemaphoreInfos;
         internal uint commandBufferInfoCount;
         internal VkCommandBufferSubmitInfo* pCommandBufferInfos;
         internal uint signalSemaphoreInfoCount;
-        internal void* pSignalSemaphoreInfos;
+        internal VkSemaphoreSubmitInfo* pSignalSemaphoreInfos;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct VkSemaphoreSubmitInfo
+    {
+        internal uint sType;
+        internal void* pNext;
+        internal ulong semaphore;
+        internal ulong value;
+        internal ulong stageMask;
+        internal uint deviceIndex;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -838,6 +952,14 @@ internal sealed unsafe class VulkanNative : IDisposable
         internal void* pNext;
         internal nint commandBuffer;
         internal uint deviceMask;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct VkSemaphoreCreateInfo
+    {
+        internal uint sType;
+        internal void* pNext;
+        internal uint flags;
     }
 
     [StructLayout(LayoutKind.Sequential)]
