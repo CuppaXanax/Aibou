@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "isRoot": true,
+  "tools": {
+    "aibou.tool": {
+      "version": "0.1.0",
+      "commands": [
+        "aibou"
+      ]
+    },
+    "aibou.cooker": {
+      "version": "0.1.0",
+      "commands": [
+        "aibou-cooker"
+      ]
+    }
+  }
+}

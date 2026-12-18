@@ -9,6 +9,20 @@
     <ProjectReference Include="..\Aibou.Rhi\Aibou.Rhi.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Content Include="wwwroot\*.js" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="wwwroot\*.js" Link="wwwroot\%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest">
+      <Pack>true</Pack>
+      <PackagePath>contentFiles\any\net11.0\wwwroot\%(Filename)%(Extension)</PackagePath>
+      <PackageCopyToOutput>true</PackageCopyToOutput>
+    </Content>
   </ItemGroup>
+  <Target Name="AibouBuildWebBridgesForPack" BeforeTargets="Pack">
+    <PropertyGroup>
+      <AibouNodeExecutable Condition="'$(AibouNodeExecutable)' == ''">node</AibouNodeExecutable>
+      <AibouRepositoryRoot>$(MSBuildProjectDirectory)\..\..\..</AibouRepositoryRoot>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(AibouRepositoryRoot)\node_modules\typescript\bin\tsc')"
+           Text="Install engine TypeScript build dependencies with npm ci before packing Aibou.Rhi.WebGpu." />
+    <Exec Command="&quot;$(AibouNodeExecutable)&quot; &quot;$(AibouRepositoryRoot)\node_modules\typescript\bin\tsc&quot; -b &quot;$(AibouRepositoryRoot)\tsconfig.json&quot;" />
+  </Target>
 </Project>

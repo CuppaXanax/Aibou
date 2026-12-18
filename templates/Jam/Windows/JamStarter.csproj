@@ -1,17 +1,16 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Aibou.Sdk/0.1.0">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <RootNamespace>Jam</RootNamespace>
-    <Engine>$(MSBuildThisFileDirectory)..\..\..\src</Engine>
+    <AibouContentRoot>..\Content</AibouContentRoot>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\*.cs;..\Shared\**\*.cs" />
-    <Content Include="..\Content\Player.aiboumat" Link="Content\Player.aiboumat" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
-    <ProjectReference Include="$(Engine)\core\Aibou.GameApplication\Aibou.GameApplication.csproj" />
-    <ProjectReference Include="$(Engine)\dev\Aibou.Development\Aibou.Development.csproj" Condition="'$(Configuration)' == 'Debug'" />
-    <ProjectReference Include="$(Engine)\audio\Aibou.Audio.Windows\Aibou.Audio.Windows.csproj" />
-    <ProjectReference Include="$(Engine)\graphics\Aibou.Rendering\Aibou.Rendering.csproj" />
-    <ProjectReference Include="$(Engine)\graphics\Aibou.Rhi.D3D12\Aibou.Rhi.D3D12.csproj" />
-    <ProjectReference Include="$(Engine)\platforms\Aibou.Platform.Windows\Aibou.Platform.Windows.csproj" />
+    <PackageReference Include="Aibou.GameApplication" Version="0.1.0" />
+    <PackageReference Include="Aibou.Audio.Windows" Version="0.1.0" />
+    <PackageReference Include="Aibou.Rendering" Version="0.1.0" />
+    <PackageReference Include="Aibou.Rhi.D3D12" Version="0.1.0" />
+    <PackageReference Include="Aibou.Platform.Windows" Version="0.1.0" />
+    <PackageReference Include="Aibou.Development" Version="0.1.0" Condition="'$(Configuration)' == 'Debug'" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <PackageId>Aibou.Sdk</PackageId>
+    <Version>0.1.0</Version>
+    <Description>MSBuild SDK and content-cooking targets for Aibou games.</Description>
+    <PackageTags>aibou;game-engine;project-sdk</PackageTags>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <NoDefaultExcludes>true</NoDefaultExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="Sdk\**\*" Pack="true" PackagePath="Sdk\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Content Include="$(MSBuildProjectDirectory)\..\..\tools\Aibou.Cooker\bin\$(Configuration)\net11.0\Aibou.Cooker.dll;$(MSBuildProjectDirectory)\..\..\tools\Aibou.Cooker\bin\$(Configuration)\net11.0\Aibou.Cooker.deps.json;$(MSBuildProjectDirectory)\..\..\tools\Aibou.Cooker\bin\$(Configuration)\net11.0\Aibou.Cooker.runtimeconfig.json;$(MSBuildProjectDirectory)\..\..\tools\Aibou.Cooker\bin\$(Configuration)\net11.0\Aibou.Abstractions.dll;$(MSBuildProjectDirectory)\..\..\tools\Aibou.Cooker\bin\$(Configuration)\net11.0\Aibou.Audio.dll;$(MSBuildProjectDirectory)\..\..\tools\Aibou.Cooker\bin\$(Configuration)\net11.0\Aibou.ComponentModel.dll;$(MSBuildProjectDirectory)\..\..\tools\Aibou.Cooker\bin\$(Configuration)\net11.0\Aibou.Content.dll;$(MSBuildProjectDirectory)\..\..\tools\Aibou.Cooker\bin\$(Configuration)\net11.0\Aibou.Core.dll;$(MSBuildProjectDirectory)\..\..\tools\Aibou.Cooker\bin\$(Configuration)\net11.0\Aibou.Levels.dll;$(MSBuildProjectDirectory)\..\..\tools\Aibou.Cooker\bin\$(Configuration)\net11.0\Aibou.World.dll;$(MSBuildProjectDirectory)\..\..\tools\Aibou.Cooker\bin\$(Configuration)\net11.0\MemoryPack.Core.dll;$(MSBuildProjectDirectory)\..\..\tools\Aibou.Cooker\bin\$(Configuration)\net11.0\StbImageSharp.dll"
+             Pack="true" PackagePath="tools\cooker\%(Filename)%(Extension)" Visible="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\tools\Aibou.Cooker\Aibou.Cooker.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

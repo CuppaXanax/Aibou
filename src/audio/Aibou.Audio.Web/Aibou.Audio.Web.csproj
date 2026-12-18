@@ -8,6 +8,11 @@
     <ProjectReference Include="..\Aibou.Audio\Aibou.Audio.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Content Include="wwwroot\aibou-audio.js" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="wwwroot\aibou-audio.js" Link="wwwroot\aibou-audio.js"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest">
+      <Pack>true</Pack>
+      <PackagePath>contentFiles\any\net11.0\wwwroot\aibou-audio.js</PackagePath>
+      <PackageCopyToOutput>true</PackageCopyToOutput>
+    </Content>
   </ItemGroup>
 </Project>

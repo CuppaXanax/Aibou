@@ -1,11 +1,12 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 
 namespace Aibou.Rhi.D3D12;
 
 /// <summary>
-/// Compiles HLSL shaders to DXIL bytecode using <c>dxc.exe</c> with deterministic permutation hashing and on-disk caching.
+/// Compiles HLSL shaders to DXIL bytecode using the packaged DirectX Shader Compiler with deterministic permutation hashing and on-disk caching.
 /// </summary>
 public sealed class DxcShaderCompiler : IShaderCompiler
 {
@@ -30,18 +31,34 @@ public sealed class DxcShaderCompiler : IShaderCompiler
         Directory.CreateDirectory(_cacheDir);
     }
 
-    private static string ResolveDxcPath()
+    private static string ResolveDxcPath() =>
+        ResolveDxcPath(AppContext.BaseDirectory, RuntimeInformation.ProcessArchitecture, Environment.GetEnvironmentVariable("AIBOU_DXC_PATH"));
+
+    internal static string ResolveDxcPath(string baseDirectory, Architecture architecture, string? developmentCompiler)
     {
-        string? vulkanSdk = Environment.GetEnvironmentVariable("VULKAN_SDK");
-        if (!string.IsNullOrEmpty(vulkanSdk))
+        string architectureDirectory = architecture switch
         {
-            string candidate = Path.Combine(vulkanSdk, "Bin", "dxc.exe");
-            if (File.Exists(candidate))
+            Architecture.X64 => "x64",
+            Architecture.Arm64 => "arm64",
+            _ => string.Empty
+        };
+        if (architectureDirectory.Length != 0)
+        {
+            string packagedCompiler = Path.Combine(baseDirectory, "dxc", architectureDirectory, "dxc.exe");
+            if (File.Exists(packagedCompiler))
             {
-                return candidate;
+                return packagedCompiler;
             }
         }
-        return "dxc.exe";
+
+        if (!string.IsNullOrWhiteSpace(developmentCompiler) && File.Exists(developmentCompiler))
+        {
+            return Path.GetFullPath(developmentCompiler);
+        }
+
+        string packagedPath = Path.Combine(baseDirectory, "dxc", architectureDirectory, "dxc.exe");
+        throw new FileNotFoundException(
+            $"Packaged DXC was not found at '{packagedPath}'. Verify the Aibou.Rhi.D3D12 package content; engine developers may set AIBOU_DXC_PATH to an explicit compiler path.");
     }
 
     /// <summary>Compiles the supplied source into the requested shader stage.</summary>

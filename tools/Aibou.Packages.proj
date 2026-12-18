@@ -1,0 +1,19 @@
+<Project>
+  <PropertyGroup>
+    <Configuration Condition="'$(Configuration)' == ''">Release</Configuration>
+    <PackageOutputPath Condition="'$(PackageOutputPath)' == ''">$(MSBuildThisFileDirectory)..\artifacts\packages</PackageOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageProject Include="$(MSBuildThisFileDirectory)..\src\**\*.csproj" />
+    <PackageProject Include="$(MSBuildThisFileDirectory)Aibou.Cooker\Aibou.Cooker.csproj" />
+    <PackageProject Include="$(MSBuildThisFileDirectory)Aibou.Tool\Aibou.Tool.csproj" />
+    <PackageProject Include="$(MSBuildThisFileDirectory)..\templates\Aibou.Templates.csproj" />
+  </ItemGroup>
+  <Target Name="PackAll">
+    <MakeDir Directories="$(PackageOutputPath)" />
+    <MSBuild Projects="@(PackageProject)"
+             Targets="Pack"
+             Properties="Configuration=$(Configuration);PackageOutputPath=$(PackageOutputPath)"
+             BuildInParallel="false" />
+  </Target>
+</Project>

@@ -4,20 +4,23 @@ Aibou is a general-purpose, managed-first game engine written in modern C# and .
 
 ## Start a jam game
 
-From the repository root on Windows with PowerShell 7.2+, .NET 11 and `dxc.exe`:
+Install the template, generate a project anywhere, restore its local .NET tools
+and run it with the dotnet CLI. A game needs .NET 11; it does not need a source
+checkout, PowerShell, Node.js or `dxc.exe` on `PATH`.
 
-```powershell
-.\scripts\jam.ps1 new Moonlight
-.\scripts\jam.ps1 run Moonlight
-.\scripts\jam.ps1 publish Moonlight win-x64
-.\scripts\jam.ps1 publish Moonlight web
+```text
+dotnet new install Aibou.Templates
+dotnet new aibou-jam -n Moonlight -o C:\Games\Moonlight
+cd C:\Games\Moonlight
+dotnet tool restore
+dotnet restore
+dotnet build Windows\Moonlight.csproj -c Debug
+dotnet run --project Windows\Moonlight.csproj -c Debug
 ```
 
-Prefer `dotnet new`? Install the checkout's templates with `dotnet new install .\templates`,
-then use `dotnet new aibou-jam -n Moonlight -o demos\Moonlight` instead of `jam.ps1 new`.
-Edit `demos\Moonlight\Game.cs` or open `demos\Moonlight` in VS Code and press F5.
-The [jam workflow](docs/jam.md) covers browser prerequisites, cooking, offline shaders,
-itch.io and SteamPipe. Local publishing writes `artifacts\Moonlight` and never uploads.
+The [jam workflow](docs/jam.md) covers local package feeds, cooking, browser
+prerequisites, publishing and deployment. Use `dotnet tool run aibou -- publish`
+to create a local ZIP; publishing never uploads.
 
 ## Compose a host
 
@@ -140,7 +143,9 @@ arena reset/host frame execution are thread-affine. The ownership analyzer rule 
 
 The browser bridges are authored in strict TypeScript under the WebGPU, Web Platform,
 and Web Audio projects' `ts` directories. Run `npm ci` followed by
-`npm run build:ts` to emit their `wwwroot` ES modules; use
+`npm run build:ts` to emit their `wwwroot` ES modules when developing or packing
+the engine. Game projects receive these prebuilt modules from NuGet and do not
+need Node.js. Use
 `npm run typecheck:ts` to check without emitting. `scripts\bvt.ps1 -PublishWeb`
 builds the bridges before the Windows test suite and browser-wasm publish.
 The BVT locates Node/npm on `PATH` or in an installed .NET Emscripten pack.

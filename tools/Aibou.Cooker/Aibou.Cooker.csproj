@@ -1,6 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <PackageId>Aibou.Cooker</PackageId>
+    <Version>0.1.0</Version>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>aibou-cooker</ToolCommandName>
+    <PackageDescription>Aibou content cooker command-line tool.</PackageDescription>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\core\Aibou.Core\Aibou.Core.csproj" />

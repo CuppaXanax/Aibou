@@ -1,0 +1,18 @@
+<Project>
+  <Target Name="AibouCopyPackagedDxc"
+          BeforeTargets="CopyFilesToOutputDirectory;ComputeFilesToPublish">
+    <ItemGroup>
+      <_AibouDxcFile Include="$(MSBuildThisFileDirectory)..\tools\dxc\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_AibouDxcFile)"
+          DestinationFiles="@(_AibouDxcFile->'$(OutDir)dxc\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <ResolvedFileToPublish Include="@(_AibouDxcFile)">
+        <RelativePath>dxc\%(RecursiveDir)%(Filename)%(Extension)</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+        <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
+</Project>

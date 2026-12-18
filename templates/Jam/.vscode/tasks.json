@@ -4,24 +4,33 @@
     {
       "label": "Aibou: build",
       "type": "process",
-      "command": "pwsh",
-      "args": ["-NoProfile", "-File", "${workspaceFolder}\\..\\..\\scripts\\jam.ps1", "build", "JamStarter"],
+      "command": "dotnet",
+      "args": ["build", "${workspaceFolder}\\Windows\\JamStarter.csproj", "-c", "Debug"],
       "problemMatcher": "$msCompile",
       "group": { "kind": "build", "isDefault": true }
     },
     {
       "label": "Aibou: publish ZIP",
       "type": "process",
-      "command": "pwsh",
-      "args": ["-NoProfile", "-File", "${workspaceFolder}\\..\\..\\scripts\\jam.ps1", "publish", "JamStarter", "${input:target}"],
-      "problemMatcher": "$msCompile"
+      "command": "dotnet",
+      "args": ["tool", "run", "aibou", "--", "publish", "--project", "${workspaceFolder}\\Windows\\JamStarter.csproj", "--rid", "${input:target}"],
+      "problemMatcher": "$msCompile",
+      "dependsOn": "Aibou: restore tools"
     },
     {
       "label": "Aibou: deploy to itch.io",
       "type": "process",
-      "command": "pwsh",
-      "args": ["-NoProfile", "-File", "${workspaceFolder}\\..\\..\\scripts\\jam.ps1", "deploy", "JamStarter", "${input:target}", "-Itch", "${input:itch}"],
-      "problemMatcher": "$msCompile"
+      "command": "dotnet",
+      "args": ["tool", "run", "aibou", "--", "deploy", "itch", "--project", "${workspaceFolder}\\Windows\\JamStarter.csproj", "--rid", "${input:target}", "--itch", "${input:itch}"],
+      "problemMatcher": "$msCompile",
+      "dependsOn": "Aibou: restore tools"
+    },
+    {
+      "label": "Aibou: restore tools",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["tool", "restore"],
+      "problemMatcher": []
     }
   ],
   "inputs": [
