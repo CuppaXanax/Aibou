@@ -4,7 +4,8 @@ import { mkdir, stat, writeFile } from 'node:fs/promises';
 
 const root = resolve(process.argv[2]);
 const browser = await chromium.launch({
-    channel: process.env.AIBOU_BROWSER || 'msedge'
+    channel: process.env.AIBOU_BROWSER || 'msedge',
+    args: ['--enable-unsafe-webgpu', '--enable-unsafe-swiftshader']
 });
 async function verify() {
     const page = await browser.newPage();

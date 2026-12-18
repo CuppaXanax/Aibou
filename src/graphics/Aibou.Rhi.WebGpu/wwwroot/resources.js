@@ -21,6 +21,9 @@ export async function initWebGpu(canvas) {
         throw new Error('WebGPU is not supported in this browser. Try Chrome, Edge, or Chromium 113+.');
     }
     state.gpuAdapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+    if (!state.gpuAdapter) {
+        state.gpuAdapter = await navigator.gpu.requestAdapter({ forceFallbackAdapter: true });
+    }
     if (!state.gpuAdapter)
         throw new Error('No WebGPU adapter found.');
     state.gpuDevice = await state.gpuAdapter.requestDevice();
