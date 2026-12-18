@@ -1,4 +1,6 @@
 using Aibou.Content.Assets;
+using Aibou.Rendering;
+using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
 using Aibou.Rhi.WebGpu;
@@ -112,6 +114,45 @@ public sealed class ShaderSetCookerTests
         Assert.Equal(ShadingModelId.MToon, only.Permutation.ShadingModelId);
         Assert.True((only.Permutation.FeatureFlags & ShaderFeatureFlags.AlphaTest) != 0);
         Assert.True((only.Permutation.FeatureFlags & ShaderFeatureFlags.DoubleSided) != 0);
+
+        MaterialShaderMapping runtimeMapping = MaterialShaderMapping.FromTemplate(
+            material,
+            new Aibou.Rendering.Materials.MaterialTemplate("Test/Unlit", shader, ShadingModelId.Unlit));
+        Assert.Equal(fromTemplate.Features, runtimeMapping.Features);
+        Assert.Equal(fromTemplate.ShadingModel, runtimeMapping.ShadingModel);
+        Assert.Equal(fromTemplate.State, runtimeMapping.State);
+    }
+
+    [Fact]
+    public void ForRenderer_UsesRendererOwnedBareGraphRequirementsAndBuiltInRequests()
+    {
+        ShaderAsset shader = CreateShader();
+        var material = new AibouMaterial
+        {
+            Name = "surface",
+            FeatureOverrides = ["MetalRoughMap"],
+            BlendMode = MaterialBlendMode.AlphaBlend
+        };
+        RendererOptions options = new() { UseDefault3DPasses = false };
+        ShaderSet set = ShaderSet.ForRenderer(
+            [shader],
+            [ShaderSetMaterial.FromMaterial("surface", shader, material)],
+            options,
+            [new RendererShaderTier("webgpu")],
+            RhiShaderTarget.Wgsl);
+        IShaderSourceProvider sources = new MemoryShaderSourceProvider(new Dictionary<string, string>());
+        byte[] archiveBytes = ShaderSetCooker.Cook(
+            set,
+            "wgsl",
+            RhiShaderTarget.Wgsl,
+            sources,
+            new PrecompiledWgslShaderCompiler());
+        ShaderVariantArchive archive = ShaderVariantArchive.Open("wgsl", archiveBytes);
+
+        Assert.Empty(set.EnumeratePipelineVariants());
+        Assert.Contains(archive.VariantIdentities, identity => identity.Contains("AibouUiVS", StringComparison.Ordinal));
+        Assert.Contains(archive.VariantIdentities, identity => identity.Contains("AibouSpriteVS", StringComparison.Ordinal));
+        Assert.Contains(archive.VariantIdentities, identity => identity.Contains("AibouSpriteUIntPS", StringComparison.Ordinal));
     }
 
     [Fact]

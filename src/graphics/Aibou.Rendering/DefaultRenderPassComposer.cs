@@ -3,6 +3,7 @@ using Aibou.Rendering.Passes;
 using Aibou.Rendering.PostProcess;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rhi;
+using static Aibou.Rendering.RendererPassPlan;
 
 namespace Aibou.Rendering;
 
@@ -17,9 +18,17 @@ internal static class DefaultRenderPassComposer
     {
         var recipe = new RenderPassRecipe();
         RayTracingSceneCache? rayTracingScene = null;
+        var capabilities = device.Capabilities;
+        var tier = new RendererShaderTier(
+            "runtime",
+            capabilities.MeshShaderTier > 0,
+            capabilities.SupportsRayTracing && device is IRhiRayTracingCapability,
+            capabilities.ShaderModelMajor > 6 ||
+                capabilities.ShaderModelMajor == 6 && capabilities.ShaderModelMinor >= 6);
+        RendererPassPlan plan = RendererPassPlan.Create(options, tier, renderer.Compiler is not null, device.ShaderTarget);
         try
         {
-            if (options.EnableComputeSkinCache && renderer.Compiler is not null)
+            if (plan.Contains(RendererPassFlags.SkinCache))
             {
                 renderer.CreateSkinCache();
                 if (renderer.SkinCache?.IsEnabled == true)
@@ -28,102 +37,129 @@ internal static class DefaultRenderPassComposer
                 }
             }
 
-            if (options.EnableSky)
+            if (plan.Contains(RendererPassFlags.Sky))
             {
                 recipe.Add(new SkyIblBakePass());
             }
 
-            recipe.Add(new ShadowMapPass(options.ShadowMapSize));
-            if (options.MaxShadowedSpotLights > 0)
+            if (plan.Contains(RendererPassFlags.ShadowMap))
+            {
+                recipe.Add(new ShadowMapPass(options.ShadowMapSize));
+            }
+            if (plan.Contains(RendererPassFlags.LocalShadow))
             {
                 recipe.Add(new LocalShadowPass(options));
             }
 
-            recipe.Add(new ClusterLightCullPass(options));
-            if (options.EnableProbeGi)
+            if (plan.Contains(RendererPassFlags.ClusterLightCull))
+            {
+                recipe.Add(new ClusterLightCullPass(options));
+            }
+            if (plan.Contains(RendererPassFlags.ProbeGi))
             {
                 recipe.Add(new ReflectiveShadowMapPass(options.RsmSize));
                 recipe.Add(new ProbeGiUpdatePass(renderer));
             }
-            if (options.EnableHairShadow)
+            if (plan.Contains(RendererPassFlags.HairShadow))
             {
                 recipe.Add(new HairShadowPass(options));
             }
 
-            if (options.EnableDepthPrePass)
+            if (plan.Contains(RendererPassFlags.DepthPrePass))
             {
                 recipe.Add(new DepthPrePass(options));
             }
 
-            bool rayTracingEnabled = (options.EnableRayTracedShadows || options.EnableRayTracedReflections) &&
-                device.Capabilities.SupportsRayTracing && device is IRhiRayTracingCapability;
-            recipe.Add(new MainGeometryPass(options, enableHdrUav: rayTracingEnabled));
-            recipe.Add(new OutlinePass());
-            if (options.EnableSsao)
+            bool rayTracingEnabled =
+                plan.Contains(RendererPassFlags.RayTracedShadows) ||
+                plan.Contains(RendererPassFlags.RayTracedReflections);
+            if (plan.Contains(RendererPassFlags.MainGeometry))
+            {
+                recipe.Add(new MainGeometryPass(options, enableHdrUav: rayTracingEnabled));
+            }
+            if (plan.Contains(RendererPassFlags.Outline))
+            {
+                recipe.Add(new OutlinePass());
+            }
+            if (plan.Contains(RendererPassFlags.Ssao))
             {
                 recipe.Add(new AmbientOcclusionPass(options));
                 recipe.Add(new AoBlurPass(options));
             }
-            recipe.Add(new IndirectCompositePass(options));
-            if ((options.EnableRayTracedShadows || options.EnableRayTracedReflections) &&
-                device.Capabilities.SupportsRayTracing && device is IRhiRayTracingCapability rayTracing)
+            if (plan.Contains(RendererPassFlags.IndirectComposite))
+            {
+                recipe.Add(new IndirectCompositePass(options));
+            }
+            if (rayTracingEnabled && device is IRhiRayTracingCapability rayTracing)
             {
                 rayTracingScene = new RayTracingSceneCache(rayTracing, options.MaxSceneInstances);
-                if (options.EnableRayTracedShadows)
+                if (plan.Contains(RendererPassFlags.RayTracedShadows))
                 {
                     recipe.Add(new RayTracedShadowsPass(options));
                 }
 
-                if (options.EnableRayTracedReflections)
+                if (plan.Contains(RendererPassFlags.RayTracedReflections))
                 {
                     recipe.Add(new RayTracedReflectionsPass(options));
                 }
             }
-            recipe.Add(new EdgeOutlinePass());
-            recipe.Add(new TransparentForwardPass(options));
-            if (options.EnableSsr)
+            if (plan.Contains(RendererPassFlags.EdgeOutline))
+            {
+                recipe.Add(new EdgeOutlinePass());
+            }
+            if (plan.Contains(RendererPassFlags.TransparentForward))
+            {
+                recipe.Add(new TransparentForwardPass(options));
+            }
+            if (plan.Contains(RendererPassFlags.Ssr))
             {
                 recipe.Add(new SsrPass(options));
             }
 
-            if (options.EnableTaa)
+            if (plan.Contains(RendererPassFlags.Taa))
             {
                 recipe.Add(new TaaPass(options));
             }
 
-            if (options.EnableDepthOfField)
+            if (plan.Contains(RendererPassFlags.DepthOfField))
             {
                 recipe.Add(new DepthOfFieldPass(options));
             }
 
-            if (options.EnableMotionBlur)
+            if (plan.Contains(RendererPassFlags.MotionBlur))
             {
                 recipe.Add(new MotionBlurPass(options));
             }
 
-            if (options.EnableBloom)
+            if (plan.Contains(RendererPassFlags.Bloom))
             {
                 recipe.Add(new BloomPass(options));
             }
 
-            if (options.EnableRetroPost)
+            if (plan.Contains(RendererPassFlags.RetroPost))
             {
                 recipe.Add(new RetroPostPass(options, renderer.Scene));
                 recipe.Add(new RetroFeedbackHistoryPass(renderer.Scene));
             }
-            recipe.Add(new CustomPostProcessPass(options, renderer.Scene,
-                PostProcessStage.BeforeTemporal, RhiFormat.R16G16B16A16_Float));
-            recipe.Add(new CustomPostProcessPass(options, renderer.Scene,
-                PostProcessStage.BeforeTonemapping, RhiFormat.R16G16B16A16_Float));
-            recipe.Add(new PostProcessPass(options, device.BackBufferFormat, renderer.Scene));
-            recipe.Add(new CustomPostProcessPass(options, renderer.Scene,
-                PostProcessStage.AfterTonemapping, device.BackBufferFormat));
-            if (options.UseFxaaPass)
+            if (plan.Contains(RendererPassFlags.CustomPostProcessing))
+            {
+                recipe.Add(new CustomPostProcessPass(options, renderer.Scene,
+                    PostProcessStage.BeforeTemporal, RhiFormat.R16G16B16A16_Float));
+                recipe.Add(new CustomPostProcessPass(options, renderer.Scene,
+                    PostProcessStage.BeforeTonemapping, RhiFormat.R16G16B16A16_Float));
+            }
+            if (plan.Contains(RendererPassFlags.PostProcess))
+            {
+                recipe.Add(new PostProcessPass(options, device.BackBufferFormat, renderer.Scene));
+                recipe.Add(new CustomPostProcessPass(options, renderer.Scene,
+                    PostProcessStage.AfterTonemapping, device.BackBufferFormat));
+            }
+            if (plan.Contains(RendererPassFlags.Fxaa))
             {
                 recipe.Add(new FxaaPass(options, device.BackBufferFormat));
             }
 
-            if (options.UseInternalResolution && !options.UseTemporalUpscaling)
+            if (plan.Contains(RendererPassFlags.IntegerUpscale))
             {
                 recipe.Add(new IntegerUpscalePass(device, "PostTarget",
                     options.RenderWidth, options.RenderHeight, renderer.Compiler,

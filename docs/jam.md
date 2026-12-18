@@ -116,22 +116,29 @@ pipeline creation and caches modules by device and source.
 `AIBOU_PACKAGED` in that host only. Plain `dotnet run` and `dotnet publish` default
 to development compilers, regardless of files in the output directory.
 
-The intended package contract is **a declared shader set**, not the shaders observed
-in one smoke run. The current `jam.ps1 publish` runner still uses the legacy capture
-step; its pipeline integration is intentionally deferred. The set contains the
-game's registered `ShaderAsset`s and material definitions (template/shader, shading
-model, blend/cull state, feature flags), plus
-renderer tiers. Each tier names enabled pass/effect permutations, pass target-layout
-IDs and capability requirements. `ShaderSet.EnumeratePipelineVariants()` expands
-the material × pass × supported-tier cross product, normalizes features with the same
-`ShaderPermutationKey` rules used at runtime, and returns a stable ordered set.
-Dynamic/uninspectable cases must be declared as `ShaderSetExtraPipelineVariant`,
-`ShaderSetExtraShaderVariant` or an explicit `ShaderCompileRequest` with
-`ShaderSetExtraRequest`. Declare both software/fallback and hardware tiers; e.g.
-the `MeshShaders` tier must include `MeshletForward` even though WARP does not select
-it. Ray-tracing and other direct compiler requests belong in capability-gated
-explicit extras. Render-state and target-layout dimensions remain part of the
-enumerated pipeline keys even when they share the same compiled stage module.
+The package contract is **a declared shader set**, not the shaders observed in one
+smoke run. The game declares its registered `ShaderAsset`s and material content;
+`ShaderSetMaterial.FromMaterial` uses the renderer's public
+`MaterialShaderMapping` for shading model, feature and render-state derivation.
+`ShaderSet.ForRenderer(shaders, materials, options, tiers, target)` derives material
+passes and built-in compiler requests from `RendererOptions` and named capability
+tiers. The same renderer-owned pass plan decides which default passes are composed.
+For standard 3D options, pass the backend's `IShaderGraphEmitter` to
+`ShaderSet.ForRenderer`; the cooked generated scene requests must use the same
+emitter and source overrides as the runtime.
+`ShaderSet.EnumeratePipelineVariants()` expands the material × pass × supported-tier
+cross product, normalizes features with the runtime `ShaderPermutationKey` rules,
+and returns a stable ordered set.
+
+Declare both fallback and hardware capability tiers. For example, a tier with
+mesh shaders and Shader Model 6.6 includes `MeshletForward` even when WARP does
+not select it. Ray-tracing requirements are included only when the tier enables
+ray tracing and the corresponding renderer options are on. Use
+`ShaderSetExtraPipelineVariant`, `ShaderSetExtraShaderVariant` or
+`ShaderSetExtraRequest` only for genuinely dynamic shader paths that cannot be
+derived from material content or renderer options. Passes inserted manually into
+a custom render graph (for example `VirtualizedGeometryPass`, which is not selected
+by `RendererOptions`) must declare their direct requests as extras.
 
 The build-time-only `Aibou.Shaders.Cooker` library exposes
 `ShaderSetCooker.Cook(shaderSet, format, target, sources, compiler) -> byte[]`.
@@ -148,13 +155,21 @@ the existing AHS1 backend archive and deterministic manifest/module ordering.
 The host currently expects `shaders.bin` for DXIL and WGSL, and
 `shaders-spirv.bin` for Vulkan.
 
-For packaged smoke checks, use `--smoke --verify-shaders` (or
-`jam-browser.mjs ... --verify-shaders`). Verification opens the package archive
-without a compiler, records all missing identities, then fails with the complete
-sorted list and a declaration hint. This checks requested variants, not complete
-coverage by itself: game-specific startup must still instantiate/load the declared
-materials and exercise enabled effects. `--capture-shaders` remains available for
-the transition; it is not the source of truth for the cooked shader set.
+Capture the development run with the normal smoke checks enabled:
+`<name>.exe --smoke --software --capture-shaders [capture.ahs]`. It records the
+real DXC requests while still validating rendered pixels. For WebGPU, run
+`jam-browser.mjs <published-directory> --capture-shaders [capture.ahs]`; the
+browser performs its ordinary rendering and image checks before exporting the
+captured WGSL archive. The optional path defaults to `shaders.bin`.
+
+The tool/SDK compares that capture with the cooked backend archive via
+`ShaderVariantCoverage.VerifyCoverage(captureArchive, cookedArchive)`. It compares
+only sorted AHS1 manifest identities and throws one actionable error containing
+every requested-but-uncooked identity; the comparison itself needs no GPU. The
+final packaged smoke run uses strict `ShaderVariantArchive.Open` with no compiler
+fallback, so missing packaged shaders still fail immediately. Runtime frame
+dispatch has no special verification path and renders identically in capture and
+packaged runs.
 
 ## Deploy explicitly
 

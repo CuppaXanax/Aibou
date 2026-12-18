@@ -172,19 +172,11 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
     {
         if (!_shaderInitialized)
         {
-            string uiHlsl = (_sources is not null && _sources.TryReadSource(BuiltInShaders.UiOverlayHlslPath, out string overrideSrc))
-                ? overrideSrc
-                : (renderer.ShaderLibrary is not null && renderer.ShaderLibrary.SourceProvider.TryReadSource(BuiltInShaders.UiOverlayHlslPath, out string libSrc))
-                    ? libSrc
-                    : BuiltInShaders.UiOverlayHlsl;
-
-            _batcher.EnsureInitialized(
-                "AibouUiVS",
-                "AibouUiPS",
-                BuiltInShaders.SelectSource(_device, uiHlsl, BuiltInShaders.UiOverlayWgsl),
-                "UiVS",
-                "UiPS",
-                "UiOverlay");
+            IReadOnlyList<ShaderCompileRequest> requests = RendererBuiltInShaderRequests.UiOverlay(
+                _device.ShaderTarget,
+                _sources,
+                renderer.ShaderLibrary?.SourceProvider);
+            _batcher.EnsureInitialized(requests[0], requests[1], "UiOverlay");
             _shaderInitialized = true;
         }
     }
@@ -214,14 +206,7 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
 
         IRhiCommandList cmd = context.CommandList;
         _batcher.UploadAndBindFrame(cmd, context.FrameIndex, _vertices.AsSpan(0, quadCount * 4), backBuffer, width, height);
-        RhiPipelineHandle pipeline = _batcher.GetOrCreatePipeline(RhiBlendMode.AlphaBlend);
-        if (!pipeline.IsValid && context.Renderer.Compiler is ShaderVariantArchive { IsVerificationMode: true })
-        {
-            _quadCount = 0;
-            _batchCount = 0;
-            return;
-        }
-        cmd.SetPipeline(pipeline);
+        cmd.SetPipeline(_batcher.GetOrCreatePipeline(RhiBlendMode.AlphaBlend));
 
         uint invWidthBits = BitConverter.SingleToUInt32Bits(1.0f / width);
         uint invHeightBits = BitConverter.SingleToUInt32Bits(1.0f / height);

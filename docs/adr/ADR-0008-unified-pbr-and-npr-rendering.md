@@ -60,8 +60,11 @@ another single device. Dynamic permutations are explicit extras. The build-time
 `Aibou.Shaders.Cooker` API compiles each backend through its existing
 `IShaderCompiler` and emits the existing AHS1 archive. WGSL is flattened and
 encoded in managed code; browser execution is still required to validate the GPU
-pipeline. Packaged smoke verification aggregates missing lookups without adding a
-runtime compiler. The cooker is opt-in and is not referenced by player projects.
+pipeline. Smoke capture uses the development compiler and retains normal frame and
+image checks. A build-time manifest comparison reports every captured identity
+missing from the cooked archive; the final packaged run opens strictly with no
+compiler fallback. No verification-only branch exists in rendering hot paths. The
+cooker is opt-in and is not referenced by player projects.
 
 ## Wave 1 implementation
 - Material instances expose eight texture slots: `BaseColor`, `Normal`, `Emissive`, `MetalRough`, `Ramp`, `Ilm`, `SdfFace`, `Custom0`. `IlmChannelLayout.Genshin` uses ILM alpha as the ramp row; `GuiltyGear` uses it as a full-surface ink mask; `Custom` leaves alpha to shader graphs. Hair highlights use `HairSpecColor` and optional `Custom0` shift noise, independently of rim color. `ThresholdShadows`, `ToonLocalLights`, and `FlatAmbient` select toon-specific lighting behaviors.

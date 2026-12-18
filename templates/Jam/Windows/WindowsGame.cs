@@ -54,20 +54,11 @@ public static class WindowsGame
         bool smoke = args.Contains("--smoke");
         ShaderVariantArchive? shaders = null;
 #if AIBOU_PACKAGED
-        string archivePath = Path.Combine(AppContext.BaseDirectory, "shaders.bin");
+        string archivePath = CapturePath(args) ?? Path.Combine(AppContext.BaseDirectory, "shaders.bin");
         bool capture = smoke && args.Contains("--capture-shaders");
-        bool verifyShaders = smoke && args.Contains("--verify-shaders");
-        if (capture && verifyShaders)
-        {
-            throw new ArgumentException("Choose either --capture-shaders or --verify-shaders.");
-        }
         shaders = capture
             ? ShaderVariantArchive.Capture("dxil", new DxcShaderCompiler())
-            : verifyShaders
-                ? ShaderVariantArchive.OpenForVerification("dxil", File.ReadAllBytes(archivePath))
-                : ShaderVariantArchive.Open("dxil", File.ReadAllBytes(archivePath));
-#else
-        bool verifyShaders = false;
+            : ShaderVariantArchive.Open("dxil", File.ReadAllBytes(archivePath));
 #endif
         if (!smoke)
         {
@@ -154,46 +145,46 @@ public static class WindowsGame
             if (smoke)
             {
                 rhi.WaitIdle();
-                if (!verifyShaders)
+                byte[] pixels = new byte[renderer.Options.Width * renderer.Options.Height * 4];
+                if (!rhi.TryReadbackTexture2D(rhi.GetBackBufferTexture(), pixels, out _, out _) ||
+                    ui.QuadsDrawnLastFrame == 0 || ui.DroppedQuadsLastFrame != 0)
                 {
-                    byte[] pixels = new byte[renderer.Options.Width * renderer.Options.Height * 4];
-                    if (!rhi.TryReadbackTexture2D(rhi.GetBackBufferTexture(), pixels, out _, out _) ||
-                        ui.QuadsDrawnLastFrame == 0 || ui.DroppedQuadsLastFrame != 0)
-                    {
-                        throw new InvalidOperationException("Starter HUD did not render.");
-                    }
-
-                    string firstPixel = Convert.ToHexString(pixels.AsSpan(0, 4));
-                    if (Environment.GetEnvironmentVariable("AIBOU_STARTER_REPORT") is not null && firstPixel != "6495EDFF")
-                    {
-                        throw new InvalidOperationException($"Unexpected starter clear color: {firstPixel}.");
-                    }
-
-                    Console.WriteLine($"Smoke passed. First pixel: {firstPixel}");
+                    throw new InvalidOperationException("Starter HUD did not render.");
                 }
-                else
+
+                string firstPixel = Convert.ToHexString(pixels.AsSpan(0, 4));
+                if (Environment.GetEnvironmentVariable("AIBOU_STARTER_REPORT") is not null && firstPixel != "6495EDFF")
                 {
-                    shaders!.ThrowIfMissingVariants();
-                    Console.WriteLine("Shader archive verification passed.");
+                    throw new InvalidOperationException($"Unexpected starter clear color: {firstPixel}.");
                 }
+                Console.WriteLine($"Smoke passed. First pixel: {firstPixel}");
 #if AIBOU_PACKAGED
                 if (capture)
                 {
+                    Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(archivePath))!);
                     File.WriteAllBytes(archivePath, shaders.ToArray());
                 }
 #endif
             }
-        }
-        catch (Exception) when (verifyShaders && shaders is not null && shaders.MissingVariants.Count > 0)
-        {
-            shaders.ThrowIfMissingVariants();
-            throw;
         }
         finally
         {
             rhi.WaitIdle();
         }
     }
+
+#if AIBOU_PACKAGED
+    private static string? CapturePath(string[] args)
+    {
+        int index = Array.IndexOf(args, "--capture-shaders");
+        if (index < 0 || index + 1 >= args.Length || args[index + 1].StartsWith("--", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        return args[index + 1];
+    }
+#endif
 
 #if DEBUG && !AIBOU_PACKAGED
     private static string SourceContentRoot([System.Runtime.CompilerServices.CallerFilePath] string source = "")

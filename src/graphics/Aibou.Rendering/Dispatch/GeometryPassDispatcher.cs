@@ -370,10 +370,6 @@ internal sealed class GeometryPassDispatcher
                             matInst.GetPermutationKey(passId, drawFlags));
 
                         pipeline = ShaderLibrary.Pipelines.Get(in psoKey);
-                        if (!pipeline.IsValid && ShaderLibrary.Pipelines.IsVerificationMode)
-                        {
-                            continue;
-                        }
                         cachedPsoMeshId = inst.Mesh.Id;
                         cachedPsoMatId = inst.Material.Id;
                         cachedPsoFlags = drawFlags;
@@ -673,10 +669,6 @@ internal sealed class GeometryPassDispatcher
                 var key = new PipelineVariantKey(outlineAsset.Id, ShaderPassId.Outline,
                     PipelineVariantCache.TargetLayoutOutline, state, permutation);
                 RhiPipelineHandle pipeline = ShaderLibrary.Pipelines.Get(in key);
-                if (!pipeline.IsValid && ShaderLibrary.Pipelines.IsVerificationMode)
-                {
-                    continue;
-                }
 
                 bool canBatch = !preSkinned && _frameUploader.GetStagedStaticGroup(s) <= 1;
                 if (canBatch)
@@ -967,10 +959,6 @@ internal sealed class GeometryPassDispatcher
                 matInst.GetPermutationKey(ShaderPassId.Transparent, drawFlags));
 
             RhiPipelineHandle pipeline = ShaderLibrary.Pipelines.Get(in psoKey);
-            if (!pipeline.IsValid && ShaderLibrary.Pipelines.IsVerificationMode)
-            {
-                continue;
-            }
             if (pipeline != activePipeline)
             {
                 cmd.SetPipeline(pipeline);

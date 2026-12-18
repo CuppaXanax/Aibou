@@ -93,8 +93,6 @@ public sealed class PipelineVariantCache
     /// </summary>
     public int Generation { get; private set; }
 
-    internal bool IsVerificationMode => _shaderCache.IsVerificationMode;
-
     /// <summary>
     /// Gets the compilation errors recorded by the most recent <see cref="Reload"/> or <see cref="InvalidateShader"/> attempt, or empty if the reload succeeded.
     /// </summary>
@@ -325,13 +323,6 @@ public sealed class PipelineVariantCache
                 var meshPsKey = new ShaderVariantKey(key.ShaderId, key.Pass, ShaderStage.Pixel, key.Permutation);
                 meshPsBytes = useCache ? _shaderCache.GetOrCompile(in meshPsKey) : _shaderCache.CompileFresh(in meshPsKey);
             }
-            if (_shaderCache.IsVerificationMode &&
-                ((!string.IsNullOrEmpty(pass.AmplificationEntryPoint) && asBytes.Length == 0) || msBytes.Length == 0 ||
-                 (!string.IsNullOrEmpty(pass.PixelEntryPoint) && meshPsBytes.Length == 0)))
-            {
-                return default;
-            }
-
             var meshDesc = new RhiMeshPipelineDesc
             {
                 AmplificationShaderBytecode = asBytes,
@@ -368,11 +359,6 @@ public sealed class PipelineVariantCache
             psBytes = useCache ? _shaderCache.GetOrCompile(in psKey) : _shaderCache.CompileFresh(in psKey);
             psEntry = pass.PixelEntryPoint;
         }
-        if (_shaderCache.IsVerificationMode && (vsBytes.Length == 0 || (hasPixel && psBytes.Length == 0)))
-        {
-            return default;
-        }
-
         var desc = new RhiGraphicsPipelineDesc
         {
             VertexShaderBytecode = vsBytes,

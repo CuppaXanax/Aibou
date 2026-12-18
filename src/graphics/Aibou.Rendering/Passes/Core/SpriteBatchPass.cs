@@ -141,19 +141,11 @@ public sealed class SpriteBatchPass : IRenderPass, IDisposable
 
         if (!_shaderInitialized)
         {
-            string spriteHlsl = (_sources is not null && _sources.TryReadSource(BuiltInShaders.SpriteBatchHlslPath, out string overrideSrc))
-                ? overrideSrc
-                : (context.Renderer?.ShaderLibrary is not null && context.Renderer.ShaderLibrary.SourceProvider.TryReadSource(BuiltInShaders.SpriteBatchHlslPath, out string libSrc))
-                    ? libSrc
-                    : BuiltInShaders.SpriteBatchHlsl;
-
-            _batcher.EnsureInitialized(
-                "AibouSpriteVS",
-                "AibouSpritePS",
-                BuiltInShaders.SelectSource(_device, spriteHlsl, BuiltInShaders.SpriteBatchWgsl),
-                "SpriteVS",
-                "SpritePS",
-                "SpriteBatch");
+            IReadOnlyList<ShaderCompileRequest> requests = RendererBuiltInShaderRequests.SpriteBatch(
+                _device.ShaderTarget,
+                _sources,
+                context.Renderer?.ShaderLibrary?.SourceProvider);
+            _batcher.EnsureInitialized(requests[0], requests[1], "SpriteBatch");
             _shaderInitialized = true;
         }
 

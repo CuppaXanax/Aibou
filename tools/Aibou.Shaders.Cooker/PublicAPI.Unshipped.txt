@@ -4,6 +4,7 @@ Aibou.Shaders.Cooker.ShaderCapabilityFlags.MeshShaders = 1 -> Aibou.Shaders.Cook
 Aibou.Shaders.Cooker.ShaderCapabilityFlags.RayTracing = 2 -> Aibou.Shaders.Cooker.ShaderCapabilityFlags
 Aibou.Shaders.Cooker.ShaderCapabilityFlags.ShaderModel66 = 4 -> Aibou.Shaders.Cooker.ShaderCapabilityFlags
 Aibou.Shaders.Cooker.ShaderSet
+static Aibou.Shaders.Cooker.ShaderSet.ForRenderer(System.Collections.Generic.IEnumerable<Aibou.Rendering.Shaders.ShaderAsset!>! shaders, System.Collections.Generic.IEnumerable<Aibou.Shaders.Cooker.ShaderSetMaterial!>! materials, Aibou.Rendering.RendererOptions! options, System.Collections.Generic.IEnumerable<Aibou.Rendering.RendererShaderTier!>! tiers, Aibou.Rhi.RhiShaderTarget target, Aibou.Rendering.Shaders.IShaderSourceProvider? sourceOverrides = null, Aibou.Rendering.Shaders.IShaderSourceProvider? sourceFallback = null, Aibou.Rhi.Shaders.Graph.IShaderGraphEmitter? graphEmitter = null, System.Collections.Generic.IEnumerable<Aibou.Shaders.Cooker.ShaderSetExtraPipelineVariant!>? extraPipelines = null, System.Collections.Generic.IEnumerable<Aibou.Shaders.Cooker.ShaderSetExtraShaderVariant!>? extraShaderVariants = null, System.Collections.Generic.IEnumerable<Aibou.Shaders.Cooker.ShaderSetExtraRequest!>? extraRequests = null) -> Aibou.Shaders.Cooker.ShaderSet!
 Aibou.Shaders.Cooker.ShaderSet.ShaderSet(System.Collections.Generic.IEnumerable<Aibou.Rendering.Shaders.ShaderAsset> shaders, System.Collections.Generic.IEnumerable<Aibou.Shaders.Cooker.ShaderSetMaterial> materials, System.Collections.Generic.IEnumerable<Aibou.Shaders.Cooker.ShaderSetTier> tiers, System.Collections.Generic.IEnumerable<Aibou.Shaders.Cooker.ShaderSetExtraPipelineVariant>? extraPipelines = null, System.Collections.Generic.IEnumerable<Aibou.Shaders.Cooker.ShaderSetExtraShaderVariant>? extraShaderVariants = null, System.Collections.Generic.IEnumerable<Aibou.Shaders.Cooker.ShaderSetExtraRequest>? extraRequests = null) -> void
 Aibou.Shaders.Cooker.ShaderSet.EnumeratePipelineVariants() -> System.Collections.Generic.IReadOnlyList<Aibou.Rendering.Shaders.PipelineVariantKey>
 Aibou.Shaders.Cooker.ShaderSetExtraPipelineVariant
@@ -38,5 +39,8 @@ Aibou.Shaders.Cooker.ShaderSetTier.ShaderSetTier(string name, Aibou.Shaders.Cook
 Aibou.Shaders.Cooker.ShaderSetTier.Capabilities.get -> Aibou.Shaders.Cooker.ShaderCapabilityFlags
 Aibou.Shaders.Cooker.ShaderSetTier.Name.get -> string
 Aibou.Shaders.Cooker.ShaderSetTier.Passes.get -> System.Collections.Generic.IReadOnlyList<Aibou.Shaders.Cooker.ShaderSetPass>
+Aibou.Shaders.Cooker.ShaderVariantCoverage
+static Aibou.Shaders.Cooker.ShaderVariantCoverage.FindMissingVariants(System.Collections.Generic.IEnumerable<string!>! capturedIdentities, System.Collections.Generic.IEnumerable<string!>! cookedIdentities) -> System.Collections.Generic.IReadOnlyList<string!>!
+static Aibou.Shaders.Cooker.ShaderVariantCoverage.VerifyCoverage(Aibou.Rhi.ShaderVariantArchive! capture, Aibou.Rhi.ShaderVariantArchive! cooked) -> void
 Aibou.Shaders.Cooker.ShaderSetCooker
 Aibou.Shaders.Cooker.ShaderSetCooker.Cook(Aibou.Shaders.Cooker.ShaderSet shaderSet, string format, Aibou.Rhi.RhiShaderTarget target, Aibou.Rendering.Shaders.IShaderSourceProvider sources, Aibou.Rhi.IShaderCompiler compiler) -> byte[]

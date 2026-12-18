@@ -52,11 +52,8 @@ internal sealed class QuadBatcher : IDisposable
     }
 
     public void EnsureInitialized(
-        string vsShaderName,
-        string psShaderName,
-        string hlslSource,
-        string vsEntry,
-        string psEntry,
+        ShaderCompileRequest vertexRequest,
+        ShaderCompileRequest pixelRequest,
         string pipelinePrefix)
     {
         if (_initialized)
@@ -107,13 +104,13 @@ internal sealed class QuadBatcher : IDisposable
             DebugName: $"{pipelinePrefix}_FontAtlas8x8"));
         _device.UploadTexture2D(_fontTexture, BitmapFont8x8.BuildAtlasRgba(), BitmapFont8x8.AtlasWidth, BitmapFont8x8.AtlasHeight);
 
-        ShaderCompileResult vs = _compiler.Compile(new ShaderCompileRequest(vsShaderName, hlslSource, vsEntry, ShaderStage.Vertex));
-        ShaderCompileResult ps = _compiler.Compile(new ShaderCompileRequest(psShaderName, hlslSource, psEntry, ShaderStage.Pixel));
+        ShaderCompileResult vs = _compiler.Compile(vertexRequest);
+        ShaderCompileResult ps = _compiler.Compile(pixelRequest);
 
         _vsBytecode = vs.Bytecode;
         _psBytecode = ps.Bytecode;
-        _vsEntry = vsEntry;
-        _psEntry = psEntry;
+        _vsEntry = vertexRequest.EntryPoint;
+        _psEntry = pixelRequest.EntryPoint;
         _pipelinePrefix = pipelinePrefix;
         _initialized = true;
     }
@@ -136,23 +133,9 @@ internal sealed class QuadBatcher : IDisposable
 
         if (integerIndices && _uintPsBytecode is null)
         {
-            var sources = new GeneratedShaderSourceProvider();
-            if (!sources.TryReadSource("Hlsl/Passes/SpriteBatchUInt.hlsl", out string source))
-            {
-                throw new InvalidOperationException("The generated unsigned-index sprite shader is missing.");
-            }
-
-            _uintPsBytecode = _compiler.Compile(new ShaderCompileRequest(
-                "AibouSpriteUIntPS", BuiltInShaders.SelectSource(_device, source, global::Aibou.Rendering.Shaders.BuiltIn.SpriteBatchUIntShader.Wgsl),
-                "SpriteUIntPS", ShaderStage.Pixel)).Bytecode;
+            _uintPsBytecode = _compiler.Compile(
+                RendererBuiltInShaderRequests.SpriteBatchUInt(_device.ShaderTarget)).Bytecode;
         }
-        if (_compiler is ShaderVariantArchive archive && archive.IsVerificationMode &&
-            (_vsBytecode!.Length == 0 || (integerIndices ? _uintPsBytecode!.Length == 0 : _psBytecode!.Length == 0)))
-        {
-            _pipelines[key] = default;
-            return default;
-        }
-
         RhiVertexElement[] layout =
         [
             new("POSITION", 0, RhiVertexFormat.Float2, 0),

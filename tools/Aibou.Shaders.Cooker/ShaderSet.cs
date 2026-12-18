@@ -1,7 +1,9 @@
 using Aibou.Content.Assets;
+using Aibou.Rendering;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
+using Aibou.Rhi.Shaders.Graph;
 
 namespace Aibou.Shaders.Cooker;
 
@@ -59,87 +61,27 @@ public readonly record struct ShaderSetMaterial(
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(shader);
-        ArgumentNullException.ThrowIfNull(material);
-
-        ShaderFeatureFlags features = ShaderFeatureFlags.None;
-        if (material.AlphaCutoff > 0.001f)
-        {
-            features |= ShaderFeatureFlags.AlphaTest;
-        }
-        if (material.GetVector(MaterialParameterNames.Emissive).LengthSquared() > 1e-8f ||
-            material.GetTexture(MaterialParameterNames.Emissive).IsValid)
-        {
-            features |= ShaderFeatureFlags.Emissive;
-        }
-        if (material.GetTexture(MaterialParameterNames.Normal).IsValid)
-        {
-            features |= ShaderFeatureFlags.NormalMap;
-        }
-        if (material.GetTexture(MaterialParameterNames.MetalRough).IsValid)
-        {
-            features |= ShaderFeatureFlags.MetalRoughTex;
-        }
-        if (material.DoubleSided)
-        {
-            features |= ShaderFeatureFlags.DoubleSided;
-        }
-        if (material.FeatureOverrides is not null)
-        {
-            foreach (string feature in material.FeatureOverrides)
-            {
-                if (string.Equals(feature, "MetalRoughMap", StringComparison.OrdinalIgnoreCase))
-                {
-                    features |= ShaderFeatureFlags.MetalRoughTex;
-                }
-                else if (Enum.TryParse(feature, ignoreCase: true, out ShaderFeatureFlags parsed))
-                {
-                    features |= parsed;
-                }
-            }
-        }
-
-        RhiBlendMode blend = material.BlendMode switch
-        {
-            MaterialBlendMode.AlphaBlend => RhiBlendMode.AlphaBlend,
-            MaterialBlendMode.Additive => RhiBlendMode.Additive,
-            _ => RhiBlendMode.Opaque
-        };
-        RhiCullMode cull = material.CullMode switch
-        {
-            MaterialCullMode.Back => RhiCullMode.Back,
-            MaterialCullMode.Front => RhiCullMode.Front,
-            MaterialCullMode.None => RhiCullMode.None,
-            _ => RhiCullMode.None
-        };
-        RhiDepthMode depth = blend == RhiBlendMode.Opaque
-            ? RhiDepthMode.ReadWriteLessEqual
-            : RhiDepthMode.ReadOnlyLessEqual;
-        ShadingModelId shading = material.ShadingModel switch
-        {
-            MaterialShadingModel.MToon => ShadingModelId.MToon,
-            MaterialShadingModel.Unlit => ShadingModelId.Unlit,
-            MaterialShadingModel.Custom => ShadingModelId.Custom,
-            _ => ShadingModelId.Pbr
-        };
-        if (!string.IsNullOrWhiteSpace(material.ShaderTemplate))
-        {
-            shading = shader.DefaultShadingModel;
-        }
-
+        MaterialShaderMapping mapping = MaterialShaderMapping.FromMaterial(material, shader);
         return new ShaderSetMaterial(
             name,
             shader,
-            features,
-            shading,
-            RenderStateKey.Create(cull, blend, depth));
+            mapping.Features,
+            mapping.ShadingModel,
+            mapping.State);
     }
 
     /// <summary>Builds a shader-set entry using the selected material template's shading model and shader.</summary>
     public static ShaderSetMaterial FromTemplate(string name, MaterialTemplate template, AibouMaterial material)
     {
         ArgumentNullException.ThrowIfNull(template);
-        ShaderSetMaterial entry = FromMaterial(name, template.Shader, material);
-        return entry with { ShadingModel = template.ShadingModel };
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        MaterialShaderMapping mapping = MaterialShaderMapping.FromTemplate(material, template);
+        return new ShaderSetMaterial(
+            name,
+            template.Shader,
+            mapping.Features,
+            mapping.ShadingModel,
+            mapping.State);
     }
 }
 
@@ -169,6 +111,7 @@ public sealed class ShaderSet
     private readonly ShaderSetExtraPipelineVariant[] _extraPipelines;
     private readonly ShaderSetExtraShaderVariant[] _extraShaderVariants;
     private readonly ShaderSetExtraRequest[] _extraRequests;
+    private readonly ShaderCompileRequest[] _builtInRequests;
     private readonly Dictionary<ushort, ShaderAsset> _assetsById;
 
     /// <summary>Creates a shader set from game assets and renderer configuration.</summary>
@@ -179,6 +122,18 @@ public sealed class ShaderSet
         IEnumerable<ShaderSetExtraPipelineVariant>? extraPipelines = null,
         IEnumerable<ShaderSetExtraShaderVariant>? extraShaderVariants = null,
         IEnumerable<ShaderSetExtraRequest>? extraRequests = null)
+        : this(shaders, materials, tiers, extraPipelines, extraShaderVariants, extraRequests, builtInRequests: null)
+    {
+    }
+
+    private ShaderSet(
+        IEnumerable<ShaderAsset> shaders,
+        IEnumerable<ShaderSetMaterial> materials,
+        IEnumerable<ShaderSetTier> tiers,
+        IEnumerable<ShaderSetExtraPipelineVariant>? extraPipelines,
+        IEnumerable<ShaderSetExtraShaderVariant>? extraShaderVariants,
+        IEnumerable<ShaderSetExtraRequest>? extraRequests,
+        IEnumerable<ShaderCompileRequest>? builtInRequests)
     {
         ArgumentNullException.ThrowIfNull(shaders);
         ArgumentNullException.ThrowIfNull(materials);
@@ -190,6 +145,7 @@ public sealed class ShaderSet
         _extraPipelines = extraPipelines?.ToArray() ?? [];
         _extraShaderVariants = extraShaderVariants?.ToArray() ?? [];
         _extraRequests = extraRequests?.ToArray() ?? [];
+        _builtInRequests = builtInRequests?.ToArray() ?? [];
         if (_tiers.Length == 0)
         {
             throw new ArgumentException("At least one capability tier is required.", nameof(tiers));
@@ -205,7 +161,6 @@ public sealed class ShaderSet
                 throw new ArgumentException($"Shader ids and names must be unique; duplicate '{shader.Name}' ({shader.Id}).", nameof(shaders));
             }
         }
-
         HashSet<string> materialNames = new(StringComparer.Ordinal);
         foreach (ShaderSetMaterial material in _materials)
         {
@@ -221,6 +176,60 @@ public sealed class ShaderSet
                 throw new ArgumentException($"Duplicate shader-set material '{material.Name}'.", nameof(materials));
             }
         }
+    }
+
+    /// <summary>Creates a shader set using renderer-owned pass and built-in request requirements.</summary>
+    public static ShaderSet ForRenderer(
+        IEnumerable<ShaderAsset> shaders,
+        IEnumerable<ShaderSetMaterial> materials,
+        RendererOptions options,
+        IEnumerable<RendererShaderTier> tiers,
+        RhiShaderTarget target,
+        IShaderSourceProvider? sourceOverrides = null,
+        IShaderSourceProvider? sourceFallback = null,
+        IShaderGraphEmitter? graphEmitter = null,
+        IEnumerable<ShaderSetExtraPipelineVariant>? extraPipelines = null,
+        IEnumerable<ShaderSetExtraShaderVariant>? extraShaderVariants = null,
+        IEnumerable<ShaderSetExtraRequest>? extraRequests = null)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(tiers);
+        RendererShaderTier[] tierArray = tiers.OrderBy(static tier => tier.Name, StringComparer.Ordinal).ToArray();
+        if (tierArray.Length == 0)
+        {
+            throw new ArgumentException("At least one renderer capability tier is required.", nameof(tiers));
+        }
+
+        List<ShaderSetTier> shaderTiers = new(tierArray.Length);
+        List<ShaderCompileRequest> builtInRequests = [];
+        foreach (RendererShaderTier tier in tierArray)
+        {
+            RendererShaderRequirements requirements = RendererShaderRequirements.Create(
+                options,
+                tier,
+                target,
+                sourceOverrides,
+                sourceFallback,
+                graphEmitter);
+            ShaderCapabilityFlags capabilities =
+                (tier.MeshShaders ? ShaderCapabilityFlags.MeshShaders : ShaderCapabilityFlags.None) |
+                (tier.RayTracing ? ShaderCapabilityFlags.RayTracing : ShaderCapabilityFlags.None) |
+                (tier.ShaderModel66 ? ShaderCapabilityFlags.ShaderModel66 : ShaderCapabilityFlags.None);
+            ShaderSetPass[] passes = requirements.MaterialPasses
+                .Select(static pass => new ShaderSetPass(pass.Pass, pass.TargetLayoutId, BlendMode: pass.BlendMode))
+                .ToArray();
+            shaderTiers.Add(new ShaderSetTier(tier.Name, capabilities, passes));
+            builtInRequests.AddRange(requirements.BuiltInRequests);
+        }
+
+        return new ShaderSet(
+            shaders,
+            materials,
+            shaderTiers,
+            extraPipelines,
+            extraShaderVariants,
+            extraRequests,
+            builtInRequests);
     }
 
     /// <summary>Expands all declared material/pass/tier combinations into deterministic pipeline keys.</summary>
@@ -294,6 +303,8 @@ public sealed class ShaderSet
 
     internal IEnumerable<ShaderSetExtraRequest> DeclaredExtraRequests =>
         _extraRequests.Where(extra => IsDeclared(extra.RequiredCapabilities));
+
+    internal ReadOnlySpan<ShaderCompileRequest> BuiltInRequests => _builtInRequests;
 
     internal void ValidateShader(ushort shaderId, string source)
     {

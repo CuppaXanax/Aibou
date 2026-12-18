@@ -77,6 +77,10 @@ public static class ShaderSetCooker
             shaderSet.ValidateShader(extra.Key.ShaderId, "extra shader variant");
             _ = cache.GetOrCompile(extra.Key);
         }
+        foreach (ShaderCompileRequest request in shaderSet.BuiltInRequests)
+        {
+            _ = archive.Compile(request);
+        }
         foreach (ShaderSetExtraRequest extra in shaderSet.DeclaredExtraRequests)
         {
             _ = archive.Compile(extra.Request);
