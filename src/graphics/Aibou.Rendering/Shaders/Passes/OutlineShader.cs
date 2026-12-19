@@ -38,26 +38,11 @@ internal static partial class OutlineShader
 
         if (ShaderDefines.IsDefined("AIBOU_MORPH"))
         {
-            if (vertexId < drawConst.MorphVertexCount)
-            {
-                uint count = Min(obj.ActiveMorphCount, 8u);
-                for (uint t = 0u; t < count; t++)
-                {
-                    UInt4 indices = t < 4u ? obj.MorphIndices0 : obj.MorphIndices1;
-                    uint target = indices[(int)(t & 3u)];
-                    uint offset = (target * drawConst.MorphVertexCount + vertexId) * 2u;
-                    Float4 currWeights = t < 4u ? obj.MorphWeightsCurr0 : obj.MorphWeightsCurr1;
-                    Float4 prevWeights = t < 4u ? obj.MorphWeightsPrev0 : obj.MorphWeightsPrev1;
-                    float currWeight = currWeights[(int)(t & 3u)];
-                    float prevWeight = prevWeights[(int)(t & 3u)];
-                    Float3 posDelta = morphDeltas[offset].xyz;
-                    Float3 nrmDelta = morphDeltas[offset + 1u].xyz;
-                    localPos += posDelta * currWeight;
-                    prevLocalPos += posDelta * prevWeight;
-                    localNormal += nrmDelta * currWeight;
-                    prevLocalNormal += nrmDelta * prevWeight;
-                }
-            }
+            MorphDelta delta = EvaluateMorphs(obj, vertexId, drawConst.MorphVertexCount);
+            localPos += delta.Position;
+            prevLocalPos += delta.PreviousPosition;
+            localNormal += delta.Normal;
+            prevLocalNormal += delta.PreviousNormal;
         }
 
         Float3 skinnedPos = localPos;

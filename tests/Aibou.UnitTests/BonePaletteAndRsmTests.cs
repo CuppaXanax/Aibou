@@ -29,6 +29,8 @@ public sealed class BonePaletteAndRsmTests
 
         allocator.BeginFrame(0);
         ulong offA1 = allocator.GetBonePaletteOffset(new DeformationHandle(5), in data);
+        var stream = new DeformationFrameData(curr, prev, default, default, data.LocalBounds, 1UL, new DeformationHandle(5));
+        Assert.Equal(offA1, allocator.GetBonePaletteOffset(new DeformationHandle(6), in stream));
         ulong offB1 = allocator.GetBonePaletteOffset(new DeformationHandle(42), in data);
         ulong offA2 = allocator.GetBonePaletteOffset(new DeformationHandle(5), in data);
         ulong offOverflow1 = allocator.GetBonePaletteOffset(new DeformationHandle(2048), in data);

@@ -472,6 +472,7 @@ internal sealed class GeometryPassDispatcher
                         Morph0 = morph0,
                         DrawFlags = matInst.DrawFlags,
                         Reserved = preSkinned ? 0u : activeMorphCount,
+                        Padding1 = preSkinned ? 1u : 0u,
                         MorphTargetCount = effectiveMorphTargetCount,
                         MorphVertexCount = effectiveMorphVertexCount,
                         ObjectIndex = objIdx
@@ -619,11 +620,8 @@ internal sealed class GeometryPassDispatcher
 
                 _encoder.EnsureMaterialTexturesBound(mat);
 
-                bool preSkinned = _encoder.TryGetPreSkinnedVertexBuffer(in inst, out RhiBufferHandle cachedVb, out uint cachedVbOffset);
-                uint boneCount = 0;
-                ulong boneOffset = 0;
-                float morph0 = 0f;
-                if (!preSkinned && !_encoder.TryResolveDeformation(in inst, out boneCount, out boneOffset, out morph0))
+                // Hull extrusion needs the original smoothed normal and both skinned normal histories.
+                if (!_encoder.TryResolveDeformation(in inst, out uint boneCount, out _, out float morph0))
                 {
                     continue;
                 }
@@ -632,9 +630,6 @@ internal sealed class GeometryPassDispatcher
                 {
                     continue;
                 }
-
-                uint effectiveMorphTargetCount = preSkinned ? 0u : gpuMesh.MorphTargetCount;
-                uint effectiveMorphVertexCount = preSkinned ? 0u : gpuMesh.MorphVertexCount;
 
                 uint indexStart = 0;
                 uint indexCount = (uint)mesh.Indices.Length;
@@ -646,7 +641,7 @@ internal sealed class GeometryPassDispatcher
                 }
 
                 uint objIdx = _frameUploader.GetObjectIndex(i);
-                uint activeMorphCount = preSkinned ? 0u : _frameUploader.GetActiveMorphCount(objIdx);
+                uint activeMorphCount = _frameUploader.GetActiveMorphCount(objIdx);
 
                 ShaderFeatureFlags features = ShaderFeatureFlags.None;
                 if (boneCount > 0)
@@ -654,7 +649,7 @@ internal sealed class GeometryPassDispatcher
                     features |= ShaderFeatureFlags.Skinned;
                 }
 
-                if (effectiveMorphTargetCount > 0)
+                if (gpuMesh.MorphTargetCount > 0)
                 {
                     features |= ShaderFeatureFlags.Morph;
                 }
@@ -680,7 +675,7 @@ internal sealed class GeometryPassDispatcher
                     PipelineVariantCache.TargetLayoutOutline, state, permutation);
                 RhiPipelineHandle pipeline = ShaderLibrary.Pipelines.Get(in key);
 
-                bool canBatch = !preSkinned && _frameUploader.GetStagedStaticGroup(s) <= 1;
+                bool canBatch = _frameUploader.GetStagedStaticGroup(s) <= 1;
                 if (canBatch)
                 {
                     if (hasPendingBatch
@@ -741,15 +736,14 @@ internal sealed class GeometryPassDispatcher
                         Morph0 = morph0,
                         DrawFlags = mat.DrawFlags,
                         Reserved = activeMorphCount,
-                        MorphTargetCount = effectiveMorphTargetCount,
-                        MorphVertexCount = effectiveMorphVertexCount,
+                        MorphTargetCount = gpuMesh.MorphTargetCount,
+                        MorphVertexCount = gpuMesh.MorphVertexCount,
                         ObjectIndex = objIdx
                     }
                 });
                 DrawBatchEncoder.BindMaterialTextures(cmd, mat);
                 _encoder.BindSkinningAndGeometryAndDraw(
-                    cmd, in gpuMesh, boneByteOffset: 0UL, bindSmoothedNormals: true, indexStart, indexCount, instanceCount: 1,
-                    vertexBufferOverride: cachedVb, vertexBufferByteOffset: cachedVbOffset);
+                    cmd, in gpuMesh, boneByteOffset: 0UL, bindSmoothedNormals: true, indexStart, indexCount, instanceCount: 1);
                 _encoder.RecordDrawCall();
             }
 

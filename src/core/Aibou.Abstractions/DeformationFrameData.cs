@@ -21,6 +21,8 @@ public readonly ref struct DeformationFrameData
     public readonly BoundingSphere LocalBounds;
     /// <summary>The pose version.</summary>
     public readonly ulong PoseVersion;
+    /// <summary>Shared bone palette owner, or none when this deformation owns its bones.</summary>
+    public readonly DeformationHandle SharedPose;
 
     /// <summary>Initializes a new instance of <see cref="DeformationFrameData"/>.</summary>
     public DeformationFrameData(
@@ -30,6 +32,19 @@ public readonly ref struct DeformationFrameData
         ReadOnlySpan<float> previousMorphs,
         BoundingSphere localBounds,
         ulong poseVersion)
+        : this(currentBones, previousBones, currentMorphs, previousMorphs, localBounds, poseVersion, default)
+    {
+    }
+
+    /// <summary>Initializes a deformation sharing a bone palette with another instance.</summary>
+    public DeformationFrameData(
+        ReadOnlySpan<Matrix4x4> currentBones,
+        ReadOnlySpan<Matrix4x4> previousBones,
+        ReadOnlySpan<float> currentMorphs,
+        ReadOnlySpan<float> previousMorphs,
+        BoundingSphere localBounds,
+        ulong poseVersion,
+        DeformationHandle sharedPose)
     {
         CurrentBoneMatrices = currentBones;
         PreviousBoneMatrices = previousBones;
@@ -37,5 +52,6 @@ public readonly ref struct DeformationFrameData
         PreviousMorphWeights = previousMorphs;
         LocalBounds = localBounds;
         PoseVersion = poseVersion;
+        SharedPose = sharedPose;
     }
 }

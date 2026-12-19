@@ -11,6 +11,43 @@ namespace Aibou.Rendering.Shaders.Modules;
 [ShaderModule("Aibou/VertexFactory")]
 internal static partial class VertexFactoryModule
 {
+    internal struct MorphDelta
+    {
+        public Float3 Position;
+        public Float3 PreviousPosition;
+        public Float3 Normal;
+        public Float3 PreviousNormal;
+    }
+
+    internal static MorphDelta EvaluateMorphs(ObjectData obj, uint vertexId, uint vertexCount)
+    {
+        MorphDelta delta = default;
+        if (vertexId < vertexCount)
+        {
+            ObjectData page = obj;
+            for (uint t = 0u; t < obj.ActiveMorphCount; t++)
+            {
+                uint lane = t & 7u;
+                if (lane == 0u && t != 0u)
+                {
+                    page = objectData[obj.MorphPageBase + t / 8u - 1u];
+                }
+                UInt4 indices = lane < 4u ? page.MorphIndices0 : page.MorphIndices1;
+                Float4 currWeights = lane < 4u ? page.MorphWeightsCurr0 : page.MorphWeightsCurr1;
+                Float4 prevWeights = lane < 4u ? page.MorphWeightsPrev0 : page.MorphWeightsPrev1;
+                int channelIndex = (int)(lane & 3u);
+                uint offset = (indices[channelIndex] * vertexCount + vertexId) * 2u;
+                Float3 positionDelta = morphDeltas[offset].xyz;
+                Float3 normalDelta = morphDeltas[offset + 1u].xyz;
+                delta.Position += positionDelta * currWeights[channelIndex];
+                delta.PreviousPosition += positionDelta * prevWeights[channelIndex];
+                delta.Normal += normalDelta * currWeights[channelIndex];
+                delta.PreviousNormal += normalDelta * prevWeights[channelIndex];
+            }
+        }
+        return delta;
+    }
+
     /// <summary>
     /// Blends the current frame's skinning palette with up to four bone influences.
     /// </summary>
@@ -68,39 +105,27 @@ internal static partial class VertexFactoryModule
         uint objectIndex = drawConst.ObjectIndex + instanceId;
         ObjectData obj = objectData[objectIndex];
         Float3 localPos = input.Position;
-        Float3 prevLocalPos = localPos;
+        Float3 prevLocalPos = drawConst.Padding1 != 0u ? input.Weights.xyz : localPos;
         Float3 localNormal = input.Normal;
         if (ShaderDefines.IsDefined("AIBOU_MORPH"))
         {
-            if (vertexId < drawConst.MorphVertexCount)
-            {
-                uint count = Min(obj.ActiveMorphCount, 8u);
-                for (uint t = 0u; t < count; t++)
-                {
-                    UInt4 indices = t < 4u ? obj.MorphIndices0 : obj.MorphIndices1;
-                    uint morphIndex = indices[(int)(t & 3u)];
-                    uint offset = (morphIndex * drawConst.MorphVertexCount + vertexId) * 2u;
-                    Float4 currWeights = t < 4u ? obj.MorphWeightsCurr0 : obj.MorphWeightsCurr1;
-                    Float4 prevWeights = t < 4u ? obj.MorphWeightsPrev0 : obj.MorphWeightsPrev1;
-                    float currWeight = currWeights[(int)(t & 3u)];
-                    float prevWeight = prevWeights[(int)(t & 3u)];
-                    Float3 positionDelta = morphDeltas[offset].xyz;
-                    Float3 normalDelta = morphDeltas[offset + 1u].xyz;
-                    localPos += positionDelta * currWeight;
-                    prevLocalPos += positionDelta * prevWeight;
-                    localNormal += normalDelta * currWeight;
-                }
-            }
+            MorphDelta delta = EvaluateMorphs(obj, vertexId, drawConst.MorphVertexCount);
+            localPos += delta.Position;
+            prevLocalPos += delta.PreviousPosition;
+            localNormal += delta.Normal;
         }
 
         Float4x4 skinCurr = IdentityMatrix();
         Float4x4 skinPrev = IdentityMatrix();
         if (ShaderDefines.IsDefined("AIBOU_SKINNED"))
         {
-            uint boneCount = obj.BoneCount > 0u ? obj.BoneCount : drawConst.BoneCount;
-            uint boneBase = obj.BoneCount > 0u ? obj.BoneBaseIndex : 0u;
-            skinCurr = ComputeSkinCurr(input.Bones, input.Weights, boneBase, boneCount);
-            skinPrev = ComputeSkinPrev(input.Bones, input.Weights, boneBase, boneCount);
+            if (drawConst.Padding1 == 0u)
+            {
+                uint boneCount = obj.BoneCount > 0u ? obj.BoneCount : drawConst.BoneCount;
+                uint boneBase = obj.BoneCount > 0u ? obj.BoneBaseIndex : 0u;
+                skinCurr = ComputeSkinCurr(input.Bones, input.Weights, boneBase, boneCount);
+                skinPrev = ComputeSkinPrev(input.Bones, input.Weights, boneBase, boneCount);
+            }
         }
         Float4 worldPos = Mul(Mul(skinCurr, new Float4(localPos, 1.0f)), obj.World);
         Float4 prevWorldPos = Mul(Mul(skinPrev, new Float4(prevLocalPos, 1.0f)), obj.PrevWorld);

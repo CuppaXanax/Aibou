@@ -1,8 +1,8 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Aibou.Abstractions;
-using Aibou.Content;
 using Aibou.Content.Assets;
+using Aibou.Rendering.Dispatch;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Shaders.Passes;
 using Aibou.Rhi;
@@ -20,6 +20,7 @@ internal sealed class GpuSkinCache : IDisposable
     private const uint RootSlotSrcVertices = 2u;    // t0, space0
     private const uint RootSlotBoneMatrices = 3u;   // t1, space0
     private const uint RootSlotMorphDeltas = 9u;    // t2, space0
+    private const uint RootSlotPreviousBones = 10u; // t3, space0
     private const uint RootSlotDstVertices = 5u;    // u0, space0
 
     private struct CacheEntry
@@ -37,7 +38,6 @@ internal sealed class GpuSkinCache : IDisposable
     private readonly RhiBufferHandle[] _cacheBuffers = new RhiBufferHandle[3];
     private readonly RhiResourceState[] _bufferStates = new RhiResourceState[3];
     private readonly CacheEntry[] _entries = new CacheEntry[MaxEntriesPerFrame];
-    private readonly uint[] _rcScratch = new uint[24];
 
     private RhiPipelineHandle _pipeline;
     private int _currentSlot;
@@ -64,9 +64,7 @@ internal sealed class GpuSkinCache : IDisposable
             return;
         }
 
-        ShaderLanguage lang = _device.Capabilities.BindlessTier >= 2
-            ? ShaderLanguage.Hlsl
-            : ShaderLanguage.Wgsl;
+        ShaderLanguage lang = _device.ShaderTarget.IsWgsl ? ShaderLanguage.Wgsl : ShaderLanguage.Hlsl;
         if (!SkinCacheComputeShader.Module.TryGetArtifact(lang, out GeneratedShaderArtifact? artifact))
         {
             return;
@@ -117,12 +115,11 @@ internal sealed class GpuSkinCache : IDisposable
     internal void DispatchFrame(
         IRhiCommandList cmd,
         RenderScene scene,
-        IContentManager? content,
-        IDeformationProvider? deformationProvider,
+        FrameObjectUploader frame,
         BonePaletteAllocator bones,
         GpuResourceUploader uploader)
     {
-        if (!IsEnabled || content is null || deformationProvider is null)
+        if (!IsEnabled)
         {
             return;
         }
@@ -136,8 +133,9 @@ internal sealed class GpuSkinCache : IDisposable
         var instances = scene.GetInstancesSpan();
         bool transitionedToUav = false;
 
-        for (int i = 0; i < instances.Length; i++)
+        for (int s = 0; s < frame.StagedInstanceCount; s++)
         {
+            int i = frame.GetStagedInstanceIndex(s);
             ref readonly var inst = ref instances[i];
             if (!inst.Active || !inst.Deformation.IsValid)
             {
@@ -154,36 +152,15 @@ internal sealed class GpuSkinCache : IDisposable
                 continue;
             }
 
-            if (!content.TryGetMesh(inst.Mesh, out AibouMesh? mesh) || mesh is null)
+            ref readonly var obj = ref frame.GetStagedObject(s);
+            if (obj.BoneBaseIndex == uint.MaxValue || (obj.BoneCount == 0 && obj.ActiveMorphCount == 0))
             {
                 continue;
             }
 
-            if (!deformationProvider.TryGetDeformation(inst.Deformation, out DeformationFrameData defData))
-            {
-                continue;
-            }
-
+            AibouMesh mesh = frame.GetStagedResolved(i).Mesh;
             uint vertCount = (uint)mesh.Vertices.Length;
-            if (vertCount == 0 || _vertexCursor + vertCount > _vertexCapacity)
-            {
-                continue;
-            }
-
-            uint boneCount = (uint)System.Math.Min(defData.CurrentBoneMatrices.Length, BonePaletteAllocator.MaxBonesPerUpload);
-            uint boneBaseIndex = 0;
-            if (boneCount > 0)
-            {
-                ulong boneOffset = bones.GetBonePaletteOffset(inst.Deformation, in defData);
-                if (boneOffset == ulong.MaxValue)
-                {
-                    continue;
-                }
-
-                boneBaseIndex = (uint)(boneOffset / 64UL);
-            }
-
-            if (boneCount == 0 && (mesh.MorphTargets.Length == 0 || defData.CurrentMorphWeights.IsEmpty))
+            if (vertCount == 0 || vertCount > _vertexCapacity - _vertexCursor || vertCount > 65535u * 64u)
             {
                 continue;
             }
@@ -212,6 +189,8 @@ internal sealed class GpuSkinCache : IDisposable
                 }
                 cmd.SetPipeline(_pipeline);
                 cmd.SetShaderResourceBuffer(RootSlotBoneMatrices, bones.CurrentBuffer);
+                cmd.SetShaderResourceBuffer(RootSlotPreviousBones, bones.PreviousBuffer);
+                cmd.SetShaderResourceBuffer(RootSlots.ObjectData, frame.CurrentObjectBuffer);
                 cmd.SetUnorderedAccessBuffer(RootSlotDstVertices, dstBuf);
                 transitionedToUav = true;
             }
@@ -226,34 +205,14 @@ internal sealed class GpuSkinCache : IDisposable
                 VertexCount = vertCount,
             };
 
-            ObjectDataBlock morphPack = default;
-            if (gpuMesh.MorphTargetCount > 0)
-            {
-                float morph0 = !defData.CurrentMorphWeights.IsEmpty ? defData.CurrentMorphWeights[0] : 0f;
-                RendererSubsystem.SetMorphWeights(
-                    ref morphPack,
-                    defData.CurrentMorphWeights,
-                    defData.PreviousMorphWeights,
-                    morph0,
-                    gpuMesh.MorphTargetCount);
-            }
-
             var constants = new SkinCacheConstants
             {
                 VertexCount = vertCount,
-                BoneBaseIndex = boneBaseIndex,
-                BoneCount = boneCount,
+                ObjectIndex = (uint)s,
                 DstVertexOffset = dstOffset,
                 MorphVertexCount = gpuMesh.MorphVertexCount,
-                ActiveMorphCount = morphPack.ActiveMorphCount,
-                MorphIndices0 = new UInt4(morphPack.MorphIndices0.X, morphPack.MorphIndices0.Y, morphPack.MorphIndices0.Z, morphPack.MorphIndices0.W),
-                MorphIndices1 = new UInt4(morphPack.MorphIndices1.X, morphPack.MorphIndices1.Y, morphPack.MorphIndices1.Z, morphPack.MorphIndices1.W),
-                MorphWeights0 = new Float4(morphPack.MorphWeightsCurr0.X, morphPack.MorphWeightsCurr0.Y, morphPack.MorphWeightsCurr0.Z, morphPack.MorphWeightsCurr0.W),
-                MorphWeights1 = new Float4(morphPack.MorphWeightsCurr1.X, morphPack.MorphWeightsCurr1.Y, morphPack.MorphWeightsCurr1.Z, morphPack.MorphWeightsCurr1.W),
             };
-            MemoryMarshal.Cast<SkinCacheConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref constants, 1)).CopyTo(_rcScratch);
-
-            cmd.SetRootConstants(0, _rcScratch);
+            cmd.SetRootConstants(0, MemoryMarshal.Cast<SkinCacheConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref constants, 1)));
             cmd.SetShaderResourceBuffer(RootSlotSrcVertices, gpuMesh.VertexBuffer);
             cmd.SetShaderResourceBuffer(RootSlotMorphDeltas, gpuMesh.MorphDeltaBuffer);
             uint groups = (vertCount + 63u) / 64u;

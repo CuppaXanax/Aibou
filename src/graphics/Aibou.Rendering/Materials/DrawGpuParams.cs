@@ -44,7 +44,7 @@ public struct DrawGpuParams
     public uint ObjectIndex;
 
     /// <summary>
-    /// Padding for constant buffer alignment.
+    /// One for pre-deformed vertices with previous object-space position in the blend weights.
     /// </summary>
     public uint Padding1;
 }

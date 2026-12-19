@@ -126,6 +126,10 @@ internal sealed class GpuResourceUploader : IDisposable
         }
 
         uint morphTargetCount = (uint)mesh.MorphTargets.Length;
+        if (_device.ShaderTarget.IsWgsl && (long)morphTargetCount * mesh.Vertices.Length > (128 * 1024 * 1024) / 32)
+        {
+            throw new InvalidOperationException($"Mesh '{mesh.Name}' exceeds WebGPU's 128 MiB morph delta binding budget. Split the primitive before upload.");
+        }
         uint vertexStride = (uint)Unsafe.SizeOf<AibouVertex>();
         long vertexBytes = (long)mesh.Vertices.Length * vertexStride;
         long indexBytes = (long)mesh.Indices.Length * sizeof(uint);

@@ -15,6 +15,8 @@ public interface IAnimationSystem : IDeformationProvider
     AnimationUpdatePolicy UpdatePolicy { get; set; }
     /// <summary>Creates instance.</summary>
     DeformationHandle CreateInstance(AssetHandle<AibouSkeleton> skeletonHandle, int morphTargetCount = 0, float baseBoundRadius = 1.0f);
+    /// <summary>Creates an independent primitive morph stream sharing the pose's bone history. Destroying the pose also destroys its streams.</summary>
+    DeformationHandle CreateMorphStream(DeformationHandle pose, int morphTargetCount);
     /// <summary>Destroys instance.</summary>
     void DestroyInstance(DeformationHandle handle);
     /// <summary>Starts the specified animation clip on the target entity.</summary>

@@ -82,7 +82,7 @@ internal sealed class BonePaletteAllocator : IDisposable
     internal void DropDraw() => SkinnedDrawsDroppedLastFrame++;
 
     internal ulong GetBonePaletteOffset(DeformationHandle handle, in DeformationFrameData data) =>
-        GetBonePaletteOffsetCore(handle, in data);
+        GetBonePaletteOffsetCore(data.SharedPose.IsValid ? data.SharedPose : handle, in data);
 
     internal void FlushUploads()
     {

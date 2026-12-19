@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Numerics;
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Aibou.Abstractions;
 using Aibou.Content;
@@ -731,71 +730,6 @@ public sealed class RendererSubsystem : IEngineSubsystem
         }
     }
 
-    /// <summary>
-    /// Selects the eight strongest current or previous morph targets without allocating per object.
-    /// </summary>
-    /// <param name="block">The per-object record receiving selected indices and weights.</param>
-    /// <param name="current">Current target weights.</param>
-    /// <param name="previous">Previous target weights.</param>
-    /// <param name="morph0">Legacy first-target weight when no weight span is provided.</param>
-    /// <param name="targetCount">Number of morph targets stored in the mesh buffer.</param>
-    internal static void SetMorphWeights(ref ObjectDataBlock block, ReadOnlySpan<float> current,
-        ReadOnlySpan<float> previous, float morph0, uint targetCount)
-    {
-        ref float curr = ref Unsafe.As<Vector4, float>(ref block.MorphWeightsCurr0);
-        ref float prev = ref Unsafe.As<Vector4, float>(ref block.MorphWeightsPrev0);
-        ref uint selected = ref block.MorphIndices0.X;
-        uint count = 0;
-        for (uint target = 0; target < targetCount; target++)
-        {
-            float weight = target < (uint)current.Length ? current[(int)target] : (target == 0 ? morph0 : 0f);
-            float oldWeight = target < (uint)previous.Length ? previous[(int)target] : weight;
-            float strength = MathF.Max(MathF.Abs(weight), MathF.Abs(oldWeight));
-            if (strength <= 1e-5f)
-            {
-                continue;
-            }
-
-            uint slot = 0;
-            while (slot < count)
-            {
-                uint prior = Unsafe.Add(ref selected, (int)slot);
-                float priorCurr = prior < (uint)current.Length ? current[(int)prior] : (prior == 0 ? morph0 : 0f);
-                float priorPrev = prior < (uint)previous.Length ? previous[(int)prior] : priorCurr;
-                if (strength > MathF.Max(MathF.Abs(priorCurr), MathF.Abs(priorPrev)))
-                {
-                    break;
-                }
-
-                slot++;
-            }
-            if (slot >= 8)
-            {
-                continue;
-            }
-
-            if (count < 8)
-            {
-                count++;
-            }
-
-            for (uint j = count - 1; j > slot; j--)
-            {
-                Unsafe.Add(ref selected, (int)j) = Unsafe.Add(ref selected, (int)(j - 1));
-            }
-
-            Unsafe.Add(ref selected, (int)slot) = target;
-        }
-        block.ActiveMorphCount = count;
-        for (int i = 0; i < (int)count; i++)
-        {
-            uint target = Unsafe.Add(ref selected, i);
-            float weight = target < (uint)current.Length ? current[(int)target] : (target == 0 ? morph0 : 0f);
-            Unsafe.Add(ref curr, i) = weight;
-            Unsafe.Add(ref prev, i) = target < (uint)previous.Length ? previous[(int)target] : weight;
-        }
-    }
-
     /// <summary>Uploads a content texture to the GPU if necessary.</summary>
     public Sprites.SpriteTexture GetOrUploadTexture(AssetHandle<AibouTexture> handle, bool generateMips = false)
     {
@@ -808,7 +742,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
     {
         if (SkinCache is not null && _resources.Bones is not null)
         {
-            SkinCache.DispatchFrame(cmd, Scene, _content, _deformationProvider, _resources.Bones, _uploader);
+            SkinCache.DispatchFrame(cmd, Scene, Draws.FrameUploader, _resources.Bones, _uploader);
         }
     }
 
