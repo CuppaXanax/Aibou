@@ -13,7 +13,9 @@ public static class LinuxPlatformHostExtensions
         var options = new WindowOptions();
         configure?.Invoke(options);
         builder.AddSingleton(options);
-        builder.AddSubsystem(_ => new LinuxPlatformSubsystem(options));
+        builder.AddSubsystem(services => new LinuxPlatformSubsystem(
+            options,
+            services.GetService<AibouRunOptions>()?.Mode == AibouRunMode.Verify));
         builder.AddSingleton<IPlatformSubsystem>(services => services.GetRequiredService<LinuxPlatformSubsystem>());
         builder.AddSingleton<IWindow>(services => services.GetRequiredService<LinuxPlatformSubsystem>().Window);
         builder.AddSingleton<IInputState>(services => services.GetRequiredService<LinuxPlatformSubsystem>().Input);

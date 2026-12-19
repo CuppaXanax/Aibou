@@ -28,8 +28,8 @@ Use `AibouHostBuilder` directly for a platform-owned loop, or reference
 `Aibou.GameApplication` for layered configuration and a managed loop. The
 [GameApplication sample](samples/Aibou.Samples.GameApplication/Program.cs) runs
 the [jam starter](docs/jam.md) on Windows. Use `dotnet watch --project samples\Aibou.Samples.GameApplication run`
-for live editing, or `dotnet run --project samples\Aibou.Samples.GameApplication -- --headless`
-for one frame without a window or graphics backend. A deterministic run looks like this:
+for live editing, or `dotnet run --project samples\Aibou.Samples.GameApplication -- --aibou-run verify --aibou-software`
+for a fixed-frame offscreen build check without a window. A deterministic run looks like this:
 
 ```csharp
 using Aibou.GameApplication;

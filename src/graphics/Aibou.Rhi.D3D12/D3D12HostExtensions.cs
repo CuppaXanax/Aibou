@@ -20,7 +20,15 @@ public static class D3D12HostExtensions
         builder.AddSingleton(options);
         builder.AddSingleton<IShaderCompiler>(_ => options.ShaderCompiler ?? new DxcShaderCompiler(defaultTarget: options.ShaderTarget));
         builder.AddSingleton<IShaderGraphEmitter>(_ => new HlslGraphEmitter());
-        builder.AddSingleton<IRhiDevice>(sp => new D3D12RhiDevice(options, sp.GetService<MemoryBudgetTracker>()));
+        builder.AddSingleton<IRhiDevice>(sp =>
+        {
+            if (sp.GetService<AibouRunOptions>()?.SoftwareAdapter == true)
+            {
+                options.AdapterPreference = RhiAdapterPreference.Software;
+            }
+
+            return new D3D12RhiDevice(options, sp.GetService<MemoryBudgetTracker>());
+        });
         return builder;
     }
 }

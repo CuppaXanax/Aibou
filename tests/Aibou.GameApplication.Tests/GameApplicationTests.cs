@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Text.Json;
 using Aibou.Core.Diagnostics;
 using Aibou.Core.Hosting;
 using Aibou.Extensions.Hosting;
@@ -231,6 +232,94 @@ public sealed class GameApplicationTests
         Assert.Equal(3, subsystem!.Ticks);
         Assert.Equal(3, middlewareCalls);
         Assert.Equal((ulong)3, app.Host.FrameCount);
+    }
+
+    [Fact]
+    public void Run_main_verify_pass_writes_camel_case_result()
+    {
+        string resultPath = CreateResultPath();
+        try
+        {
+            using var app = GameApplicationBuilder.Create(
+                    ["--aibou-run", "verify", "--aibou-frames", "2", "--aibou-result", resultPath])
+                .ConfigureHost(host => host.AddSingleton<IAibouRunCheck>(
+                    new FixedRunCheck(new AibouRunCheckResult(true, "rendered", "6495EDFF"))))
+                .Build();
+
+            Assert.Equal(0, app.RunMain());
+            using JsonDocument result = JsonDocument.Parse(File.ReadAllText(resultPath));
+            Assert.Equal("verify", result.RootElement.GetProperty("mode").GetString());
+            Assert.True(result.RootElement.GetProperty("passed").GetBoolean());
+            Assert.Equal(2, result.RootElement.GetProperty("frames").GetInt32());
+            Assert.Equal("6495EDFF", result.RootElement.GetProperty("firstPixel").GetString());
+        }
+        finally
+        {
+            File.Delete(resultPath);
+        }
+    }
+
+    [Fact]
+    public void Run_main_verify_fails_without_checks_and_on_pixel_mismatch()
+    {
+        using var noChecks = GameApplicationBuilder.Create(["--aibou-run", "verify"]).Build();
+        Assert.Equal(1, noChecks.RunMain());
+
+        using var failedCheck = GameApplicationBuilder.Create(["--aibou-run", "verify"])
+            .ConfigureHost(host => host.AddSingleton<IAibouRunCheck>(
+                new FixedRunCheck(new AibouRunCheckResult(false, "verification failed"))))
+            .Build();
+        Assert.Equal(1, failedCheck.RunMain());
+
+        using var mismatch = GameApplicationBuilder.Create(
+                ["--aibou-run", "verify", "--aibou-expect-pixel", "000000FF"])
+            .ConfigureHost(host => host.AddSingleton<IAibouRunCheck>(
+                new FixedRunCheck(new AibouRunCheckResult(true, "rendered", "6495EDFF"))))
+            .Build();
+        Assert.Equal(1, mismatch.RunMain());
+    }
+
+    [Fact]
+    public void Run_main_verify_records_frame_exception_and_argument_errors_return_two()
+    {
+        string resultPath = CreateResultPath();
+        try
+        {
+            using var failingFrame = GameApplicationBuilder.Create(
+                    ["--aibou-run", "verify", "--aibou-result", resultPath])
+                .ConfigureHost(host => host.AddSubsystem(_ => new ThrowingSubsystem()))
+                .Build();
+
+            Assert.Equal(1, failingFrame.RunMain());
+            using JsonDocument result = JsonDocument.Parse(File.ReadAllText(resultPath));
+            Assert.False(result.RootElement.GetProperty("passed").GetBoolean());
+            Assert.Contains("frame failed", result.RootElement.GetProperty("error").GetString() ?? string.Empty);
+        }
+        finally
+        {
+            File.Delete(resultPath);
+        }
+
+        using var invalidArguments = GameApplicationBuilder.Create(["--aibou-frames", "0"]).Build();
+        Assert.Equal(2, invalidArguments.RunMain());
+    }
+
+    private static string CreateResultPath() =>
+        Path.Combine(AppContext.BaseDirectory, $"aibou-verify-{Guid.NewGuid():N}.json");
+
+    private sealed class FixedRunCheck(AibouRunCheckResult result) : IAibouRunCheck
+    {
+        public string Name => "test";
+        public AibouRunCheckResult Verify() => result;
+    }
+
+    private sealed class ThrowingSubsystem : IEngineSubsystem
+    {
+        public string Name => "throwing";
+        public void Initialize(IAibouServiceProvider services) { }
+        public void Tick(FrameContext context) => throw new InvalidOperationException("frame failed");
+        public void Shutdown() { }
+        public void Dispose() { }
     }
 
     private sealed class RecordingLoggerProvider(ConcurrentQueue<int> events) : ILoggerProvider

@@ -41,7 +41,9 @@ source-generated JSON, avoiding a separate browser driver package. Shader
 variants are cooked from a source-generated JSON configuration and discovered
 material content as part of the content cook. The AHS1 archive is an ordinary
 cooked object at `Shaders/shaders.bin` in the shared content package. Windows publish runs
-one strict software smoke pass; web publish runs one strict CDP smoke pass.
+one strict engine-owned verify pass on a software adapter; optional
+`--expect-pixel RRGGBBAA` compares its first readback pixel. Web publish runs
+one strict CDP smoke pass.
 Neither path captures shaders or stages DXC in the payload. Deployment uses
 butler or SteamCMD and stores no credentials.
 
@@ -74,9 +76,10 @@ compiler, and `aibou publish` does not stage DXC in the payload.
 
 The optional `AIBOU_STARTER_REPORT` timing, screenshot and color-sampling
 artifact was specific to the removed Node runner and had no consumer beyond
-that CI artifact upload. It is not a publish contract; retain deterministic
-starter pixel assertions in the Windows smoke and raster coverage in the
-production browser smoke, while dropping noisy browser timing artifacts.
+that CI artifact upload. It is not a publish contract; the engine's renderer
+run check now verifies readback and overflow, with an optional exact-pixel
+assertion, while the production browser smoke continues to verify raster
+coverage. Noisy browser timing artifacts remain dropped.
 
 The toolchain has more first-party packages and a defined package-consumer
 contract; package metadata, SDK targets and cooker output layout must therefore

@@ -48,7 +48,7 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.Rhi.D3D12"] = ["Aibou.Core", "Aibou.Rhi", "TerraFX.Interop.Windows"],
         ["Aibou.Rhi.Vulkan"] = ["Aibou.Core", "Aibou.Rhi"],
         ["Aibou.Rhi.WebGpu"] = ["Aibou.Core", "Aibou.Rhi"],
-        ["Aibou.Rendering"] = ["Aibou.Content", "Aibou.Core", "Aibou.Rhi", "Aibou.Shaders", "Aibou.Shaders.Generator", "Aibou.Surfaces"],
+        ["Aibou.Rendering"] = ["Aibou.Content", "Aibou.Core", "Aibou.Platform", "Aibou.Rhi", "Aibou.Shaders", "Aibou.Shaders.Generator", "Aibou.Surfaces"],
         ["Aibou.Drawing"] = ["Aibou.Abstractions", "Aibou.Core"],
         ["Aibou.Drawing.Gpu"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.Drawing", "Aibou.Rhi", "Aibou.Shaders", "Aibou.Shaders.Generator", "Aibou.Surfaces"],
         ["Aibou.Drawing.Software"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.Drawing", "Aibou.Surfaces"],

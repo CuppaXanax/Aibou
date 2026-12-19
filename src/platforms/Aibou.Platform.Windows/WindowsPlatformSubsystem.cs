@@ -7,7 +7,7 @@ namespace Aibou.Platform.Windows;
 /// </summary>
 public sealed class WindowsPlatformSubsystem : IPlatformSubsystem
 {
-    private readonly Win32Window _window;
+    private readonly IWindow _window;
     private readonly WindowsInputState _input;
 
     /// <inheritdoc />
@@ -22,9 +22,14 @@ public sealed class WindowsPlatformSubsystem : IPlatformSubsystem
 
     /// <summary>Initializes a new instance of <see cref="WindowsPlatformSubsystem"/>.</summary>
     public WindowsPlatformSubsystem(WindowOptions options)
+        : this(options, windowless: false)
+    {
+    }
+
+    internal WindowsPlatformSubsystem(WindowOptions options, bool windowless)
     {
         _input = new WindowsInputState();
-        _window = new Win32Window(options, _input);
+        _window = windowless ? new WindowlessWindow(options) : new Win32Window(options, _input);
     }
 
     /// <summary>Initializes this subsystem with the host services before its first tick.</summary>
@@ -43,4 +48,24 @@ public sealed class WindowsPlatformSubsystem : IPlatformSubsystem
     public void Shutdown() { }
     /// <summary>Releases all resources used by this instance.</summary>
     public void Dispose() => _window.Dispose();
+
+    private sealed class WindowlessWindow(WindowOptions options) : IWindow
+    {
+        public nint NativeHandle => nint.Zero;
+        public uint Width => options.Width;
+        public uint Height => options.Height;
+        public float DpiScale => 1;
+        public bool IsClosing => false;
+        public CursorMode CursorMode { get; set; }
+        public bool IsCursorCaptured => false;
+        public bool HasFocus => false;
+        public bool PumpEvents() => true;
+        public bool TryConsumeResize(out uint width, out uint height)
+        {
+            width = 0;
+            height = 0;
+            return false;
+        }
+        public void Dispose() { }
+    }
 }

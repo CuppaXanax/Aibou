@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using Aibou.Core.Diagnostics;
 using Aibou.Core.Hosting;
 
@@ -9,12 +10,17 @@ public sealed class GameApplication : IDisposable, IAsyncDisposable
 {
     private readonly GameApplicationConfiguration _configuration;
     private readonly IAibouHost _host;
+    private readonly AibouRunArgumentException? _runArgumentException;
     private bool _started;
 
-    internal GameApplication(GameApplicationConfiguration configuration, IAibouHost host)
+    internal GameApplication(
+        GameApplicationConfiguration configuration,
+        IAibouHost host,
+        AibouRunArgumentException? runArgumentException = null)
     {
         _configuration = configuration;
         _host = host;
+        _runArgumentException = runArgumentException;
     }
 
     /// <summary>Gets the effective application configuration.</summary>
@@ -61,8 +67,149 @@ public sealed class GameApplication : IDisposable, IAsyncDisposable
         {
             double delta = stopwatch.Elapsed.TotalSeconds;
             stopwatch.Restart();
-            _host.Tick(delta > 0 ? delta : _configuration.FixedDeltaTimeSeconds);
+            _host.Tick(delta > 0 ? Math.Min(delta, 0.25) : _configuration.FixedDeltaTimeSeconds);
         }
+    }
+
+    /// <summary>Runs the configured process mode and returns its process exit code.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Design",
+        "CA1031:Do not catch general exception types",
+        Justification = "RunMain is the process boundary and maps unhandled application exceptions to a nonzero exit code.")]
+    public int RunMain(CancellationToken cancellationToken = default)
+    {
+        if (_runArgumentException is not null)
+        {
+            Console.Error.WriteLine(_runArgumentException.Message);
+            return 2;
+        }
+
+        if (_host.Services.GetRequiredService<AibouRunOptions>().Mode == AibouRunMode.Verify)
+        {
+            return RunVerify();
+        }
+
+        try
+        {
+            Run(cancellationToken);
+            return 0;
+        }
+        catch (Exception exception)
+        {
+            Console.Error.WriteLine(exception);
+            return 1;
+        }
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Design",
+        "CA1031:Do not catch general exception types",
+        Justification = "Verify mode must record startup, frame, check, and result-file failures as its process result.")]
+    private int RunVerify()
+    {
+        AibouRunOptions options = _host.Services.GetRequiredService<AibouRunOptions>();
+        List<VerifyCheck> checks = [];
+        string? error = null;
+        string? firstPixel = null;
+        int frames = 0;
+        ulong initialFrame = _host.FrameCount;
+        Stopwatch stopwatch = Stopwatch.StartNew();
+
+        try
+        {
+            Start();
+            _host.RunFrames(options.Frames, _configuration.FixedDeltaTimeSeconds);
+            frames = checked((int)(_host.FrameCount - initialFrame));
+
+            IReadOnlyList<IAibouRunCheck> runChecks = _host.Services.GetServices<IAibouRunCheck>();
+            foreach (IAibouRunCheck check in runChecks)
+            {
+                try
+                {
+                    AibouRunCheckResult result = check.Verify();
+                    checks.Add(new VerifyCheck(check.Name, result.Passed, result.Detail));
+                    firstPixel ??= result.FirstPixel;
+                }
+                catch (Exception exception)
+                {
+                    checks.Add(new VerifyCheck(check.Name, false, exception.Message));
+                }
+            }
+
+            if (runChecks.Count == 0)
+            {
+                checks.Add(new VerifyCheck("run checks", false, "no run checks registered; add a renderer"));
+            }
+        }
+        catch (Exception exception)
+        {
+            frames = checked((int)(_host.FrameCount - initialFrame));
+            error = exception.Message;
+        }
+
+        if (options.ExpectedFirstPixel is not null &&
+            !string.Equals(options.ExpectedFirstPixel, firstPixel, StringComparison.Ordinal))
+        {
+            string actual = firstPixel ?? "unavailable";
+            checks.Add(new VerifyCheck(
+                "first pixel",
+                false,
+                $"expected first pixel {options.ExpectedFirstPixel}, actual {actual}"));
+        }
+
+        stopwatch.Stop();
+        VerifyResult resultFile = new(
+            "verify",
+            error is null && checks.Count > 0 && checks.All(static check => check.Passed),
+            frames,
+            stopwatch.Elapsed.TotalMilliseconds,
+            firstPixel,
+            checks,
+            error);
+
+        try
+        {
+            if (options.ResultPath is not null)
+            {
+                string path = Path.GetFullPath(options.ResultPath);
+                string? directory = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(directory))
+                {
+                    Directory.CreateDirectory(directory);
+                }
+                File.WriteAllText(path, JsonSerializer.Serialize(resultFile, VerifyResultJsonContext.Default.VerifyResult));
+            }
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            resultFile = resultFile with { Passed = false, Error = error };
+        }
+
+        if (!resultFile.Passed)
+        {
+            string failure;
+            if (error is not null)
+            {
+                failure = $"application: {error}";
+            }
+            else if (checks.FirstOrDefault(static check => !check.Passed) is { } failed)
+            {
+                failure = $"{failed.Name}: {failed.Detail}";
+            }
+            else
+            {
+                failure = "run checks: no run checks registered; add a renderer";
+            }
+
+            Console.Error.WriteLine($"Aibou verify FAILED: {failure.ReplaceLineEndings(" ")}");
+            return 1;
+        }
+
+        Console.WriteLine(firstPixel is null
+            ? "Aibou verify passed."
+            : $"Aibou verify passed. First pixel: {firstPixel}");
+        return 0;
     }
 
     /// <summary>Stops the application host.</summary>

@@ -9,7 +9,7 @@ public sealed unsafe class LinuxPlatformSubsystem : IPlatformSubsystem
     private readonly Sdl3Native? _sdl;
     private readonly bool _initializedVideoSubsystem;
     private readonly LinuxInputState _input;
-    private readonly LinuxWindow _window;
+    private readonly IWindow _window;
     private bool _disposed;
 
     /// <inheritdoc />
@@ -26,8 +26,20 @@ public sealed unsafe class LinuxPlatformSubsystem : IPlatformSubsystem
 
     /// <summary>Initializes a platform subsystem using SDL3's configured Linux video-driver selection.</summary>
     public LinuxPlatformSubsystem(WindowOptions options)
+        : this(options, windowless: false)
+    {
+    }
+
+    internal LinuxPlatformSubsystem(WindowOptions options, bool windowless)
     {
         ArgumentNullException.ThrowIfNull(options);
+        if (windowless)
+        {
+            _input = new LinuxInputState(null);
+            _window = new WindowlessWindow(options);
+            return;
+        }
+
         _sdl = Sdl3Native.TryLoad();
         _initializedVideoSubsystem = _sdl is not null && InitializeVideo(_sdl);
         _input = new LinuxInputState(_sdl);
@@ -86,5 +98,25 @@ public sealed unsafe class LinuxPlatformSubsystem : IPlatformSubsystem
             }
             _sdl.Dispose();
         }
+    }
+
+    private sealed class WindowlessWindow(WindowOptions options) : IWindow
+    {
+        public nint NativeHandle => nint.Zero;
+        public uint Width => options.Width;
+        public uint Height => options.Height;
+        public float DpiScale => 1;
+        public bool IsClosing => false;
+        public CursorMode CursorMode { get; set; }
+        public bool IsCursorCaptured => false;
+        public bool HasFocus => false;
+        public bool PumpEvents() => true;
+        public bool TryConsumeResize(out uint width, out uint height)
+        {
+            width = 0;
+            height = 0;
+            return false;
+        }
+        public void Dispose() { }
     }
 }

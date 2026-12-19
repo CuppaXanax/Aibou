@@ -12,14 +12,29 @@ public sealed class GameApplicationBuilder
             .Select(static _ => new List<Action<GameApplicationConfiguration>>())
             .ToArray();
     private GameApplicationConfiguration? _configurationSnapshot;
+    private readonly AibouRunArgumentException? _runArgumentException;
 
     private GameApplicationBuilder(string[] args)
     {
-        Args = args;
+        try
+        {
+            RunOptions = AibouRunOptions.Parse(args);
+        }
+        catch (AibouRunArgumentException exception)
+        {
+            _runArgumentException = exception;
+            RunOptions = new AibouRunOptions();
+        }
+
+        Args = args.Where(static argument =>
+            argument is null || !argument.StartsWith("--aibou-", StringComparison.Ordinal)).ToArray();
+        HostBuilder.AddSingleton(RunOptions);
     }
 
     /// <summary>Gets the command-line arguments supplied to the application.</summary>
     public string[] Args { get; }
+    /// <summary>Gets the parsed Aibou run options.</summary>
+    public AibouRunOptions RunOptions { get; }
     /// <summary>Gets the underlying Aibou host builder.</summary>
     public AibouHostBuilder HostBuilder { get; } = AibouHostBuilder.Create();
 
@@ -160,7 +175,7 @@ public sealed class GameApplicationBuilder
             FixedDeltaTime = (float)snapshot.FixedDeltaTimeSeconds,
             MaxDeltaTime = (float)snapshot.MaxDeltaTimeSeconds
         });
-        return new GameApplication(snapshot, HostBuilder.Build());
+        return new GameApplication(snapshot, HostBuilder.Build(), _runArgumentException);
     }
 
     private void EnsureConfigurationNotFrozen()

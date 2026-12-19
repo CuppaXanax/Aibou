@@ -61,11 +61,28 @@ content at the game root.
 
 Open the generated game folder in VS Code with the C# debugger installed.
 F5 builds the Windows project with `dotnet build` and launches it; the task does
-not invoke a shell script. For a headless one-frame run:
+not invoke a shell script. For a fixed-frame offscreen run:
 
 ```text
-dotnet run --project Windows\Moonlight.csproj -c Debug -- --headless
+dotnet run --project Windows\Moonlight.csproj -c Debug -- --aibou-run verify --aibou-software
 ```
+
+The engine consumes reserved `--aibou-*` arguments before game code sees them.
+`--aibou-run verify` renders three fixed-delta frames and runs registered
+`IAibouRunCheck`s. Add `--aibou-frames <1..10000>`,
+`--aibou-expect-pixel RRGGBBAA`, or `--aibou-result <path>` as needed;
+`--aibou-software` requests a software adapter. These options require verify
+mode. Normal runs use the engine-owned real-time loop; no environment-variable
+form is supported.
+
+For desktop code Hot Reload and Debug content hot reload:
+
+```text
+dotnet tool run aibou -- watch --project Windows\Moonlight.csproj
+```
+
+Ctrl+C stops the watched process. Browser watch is not supported yet; build the
+Web project and use `aibou serve <wwwroot>` instead.
 
 DXC is a build-time-only tool. `Aibou.Sdk` adds a private reference to
 Microsoft's `Microsoft.Direct3D.DXC` package, so `dotnet restore` fetches it;
@@ -93,6 +110,16 @@ during build. The SDK copies the complete cooker's `<output>\package\` tree
 into the app's output or publish `Content\` directory, including nested paks
 and precompressed web bundles. A clean no-op build skips cooking; changing or
 adding an input rebuilds the package.
+
+Use the tool for an explicit cook without building the game:
+
+```text
+dotnet tool run aibou -- cook --project Windows\Moonlight.csproj --configuration Debug
+dotnet tool run aibou -- cook --project Windows\Moonlight.csproj --rid win-x64 --force
+```
+
+`aibou cook` invokes the SDK's `AibouCookContent` target and prints its package
+directory. `--force` removes that target's `.cook.stamp` before invoking MSBuild.
 
 The MSBuild integration calls this cooker contract:
 
@@ -192,11 +219,14 @@ dotnet tool run aibou -- publish --project Web\Web.csproj --rid browser-wasm
 ```
 
 Windows publish is self-contained and Native AOT. The tool builds to a fresh
-staging folder, runs one strict `--smoke --software` pass against the cooked
-shader archive, then writes a ZIP. A missing variant fails that pass with the
-shader coverage diagnostic; the smoke device does not compile or capture
-variants.
-Set `AIBOU_SMOKE_EXPECT_PIXEL` to an eight-digit RGBA hex value (for example `6495EDFF`) to require an exact Windows smoke pixel; omit it to disable that optional comparison.
+staging folder, then runs the packaged host with
+`--aibou-run verify --aibou-software` for three frames before writing a ZIP.
+The renderer check waits for GPU work, reads back the first pixel, and fails
+on dropped draws or overlay quads. A missing shader variant fails with its
+shader coverage diagnostic; the software device does not compile or capture
+variants. Use `--expect-pixel 6495EDFF` to require an exact native first pixel.
+The verify result JSON is temporary publish output and includes the checks,
+frame count, duration and error, if any.
 
 The browser target requires `dotnet workload install wasm-tools`, a current
 Edge or Chrome with WebGPU enabled, and an HTTPS or localhost origin. Publish
@@ -272,7 +302,8 @@ coverage. Renderer startup compares these settings with the game's actual
 options and checks that the active device is covered; on drift it fails before
 shader use and names the option and configuration asset to edit.
 
-Windows publish runs exactly one strict `--smoke --software` pass; web publish
+Windows publish runs exactly one strict `--aibou-run verify --aibou-software`
+pass; web publish
 runs the existing strict CDP browser smoke. Both load the cooked archive from
 the package with no compiler fallback. A missing variant fails immediately
 with a `Shader coverage failed` diagnostic listing the requested identity and

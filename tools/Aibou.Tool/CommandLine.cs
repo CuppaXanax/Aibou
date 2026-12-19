@@ -28,6 +28,8 @@ internal static class CommandLine
         root.Subcommands.Add(DoctorCommand.Create());
         root.Subcommands.Add(ServeCommand.Create());
         root.Subcommands.Add(PublishCommand.Create());
+        root.Subcommands.Add(CookCommand.Create());
+        root.Subcommands.Add(WatchCommand.Create());
         root.Subcommands.Add(DeployCommand.Create());
         root.Subcommands.Add(BrowserSmokeCommand.Create());
         return root;

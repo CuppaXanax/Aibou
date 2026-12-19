@@ -26,9 +26,21 @@ internal static class ToolPaths
         return projects.Length switch
         {
             1 => projects[0],
-            0 => throw new FileNotFoundException("No .csproj in the current directory. Supply --project <game.csproj>."),
-            _ => throw new InvalidOperationException("More than one .csproj found. Supply --project <game.csproj>.")
+            0 => throw new FileNotFoundException("No .csproj in the current directory. Supply --project <game.csproj>. Candidates: (none)."),
+            _ => throw new InvalidOperationException(
+                $"More than one .csproj found in the current directory. Supply --project <game.csproj>. Candidates:{Environment.NewLine}{string.Join(Environment.NewLine, projects.Select(static path => $"  {Path.GetFileName(path)}"))}")
         };
+    }
+
+    public static string ResolveProject(string? projectArgument)
+    {
+        string project = Path.GetFullPath(projectArgument ?? FindProject());
+        if (!File.Exists(project))
+        {
+            throw new FileNotFoundException("Game project was not found.", project);
+        }
+
+        return project;
     }
 
     public static string? FindExecutable(string name)

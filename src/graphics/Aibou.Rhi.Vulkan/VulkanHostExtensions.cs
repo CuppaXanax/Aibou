@@ -24,6 +24,10 @@ public static class VulkanHostExtensions
         {
             VulkanRhiOptions options = new();
             configure?.Invoke(options, sp);
+            if (sp.GetService<AibouRunOptions>()?.SoftwareAdapter == true)
+            {
+                options.AdapterPreference = RhiAdapterPreference.Software;
+            }
             return options;
         });
         builder.AddSingleton<IShaderCompiler>(sp =>

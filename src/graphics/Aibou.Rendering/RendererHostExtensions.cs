@@ -7,6 +7,7 @@ using Aibou.Content.Assets;
 using Aibou.Core;
 using Aibou.Core.Hosting;
 using Aibou.Core.Math;
+using Aibou.Platform;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
@@ -54,6 +55,15 @@ public static class RendererHostExtensions
             sp.GetService<IDeformationProvider>(),
             sp.GetService<IShaderSourceProvider>(),
             sp.GetService<IShaderGraphEmitter>()));
+        builder.AddSubsystem(
+            sp => new RenderPresentationSubsystem(
+                sp.GetRequiredService<RendererSubsystem>(),
+                sp.GetService<IPlatformSubsystem>()),
+            "Default",
+            executionOrder: -99);
+        builder.AddSingleton<IAibouRunCheck>(sp => new RendererRunCheck(
+            sp.GetRequiredService<RendererSubsystem>(),
+            sp.GetService<Passes.UiOverlayPass>()));
         return builder;
     }
 

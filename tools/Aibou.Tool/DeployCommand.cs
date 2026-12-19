@@ -63,7 +63,7 @@ internal static class DeployCommand
             return publishResult;
         }
 
-        string projectPath = Path.GetFullPath(project ?? ToolPaths.FindProject());
+        string projectPath = ToolPaths.ResolveProject(project);
         string release = GetReleaseDirectory(projectPath, rid);
         string payload = rid == "browser-wasm"
             ? Path.Combine(release, "wwwroot")
@@ -103,7 +103,7 @@ internal static class DeployCommand
             return publishResult;
         }
 
-        string projectPath = Path.GetFullPath(project ?? ToolPaths.FindProject());
+        string projectPath = ToolPaths.ResolveProject(project);
         string name = Path.GetFileNameWithoutExtension(projectPath);
         string release = GetReleaseDirectory(projectPath, rid);
         string payload = Path.Combine(release, "build");

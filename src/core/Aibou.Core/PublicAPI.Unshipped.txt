@@ -590,6 +590,40 @@ Aibou.Core.Hosting.AibouHostBuilder.AddPhase(string! name, System.Action<Aibou.C
 Aibou.Core.Hosting.AibouHostBuilder.TryAddPhase(string! name, System.Action<Aibou.Core.Hosting.HostPhaseOptions!>? configure = null) -> bool
 Aibou.Core.Hosting.AibouHostBuilder.AddPhaseAlias(string! alias, string! phase) -> Aibou.Core.Hosting.AibouHostBuilder!
 Aibou.Core.Hosting.AibouHostBuilder.AddSubsystem<TSubsystem>(System.Func<Aibou.Core.Hosting.IAibouServiceProvider!, TSubsystem!>! factory, string! phase, int executionOrder = 0) -> Aibou.Core.Hosting.AibouHostBuilder!
+Aibou.Core.Hosting.AibouRunMode
+Aibou.Core.Hosting.AibouRunMode.Normal = 0 -> Aibou.Core.Hosting.AibouRunMode
+Aibou.Core.Hosting.AibouRunMode.Verify = 1 -> Aibou.Core.Hosting.AibouRunMode
+Aibou.Core.Hosting.AibouRunOptions
+Aibou.Core.Hosting.AibouRunOptions.AibouRunOptions() -> void
+Aibou.Core.Hosting.AibouRunOptions.ExpectedFirstPixel.get -> string?
+Aibou.Core.Hosting.AibouRunOptions.ExpectedFirstPixel.init -> void
+Aibou.Core.Hosting.AibouRunOptions.Frames.get -> int
+Aibou.Core.Hosting.AibouRunOptions.Frames.init -> void
+Aibou.Core.Hosting.AibouRunOptions.Mode.get -> Aibou.Core.Hosting.AibouRunMode
+Aibou.Core.Hosting.AibouRunOptions.Mode.init -> void
+static Aibou.Core.Hosting.AibouRunOptions.Parse(System.ReadOnlySpan<string!> args) -> Aibou.Core.Hosting.AibouRunOptions!
+Aibou.Core.Hosting.AibouRunOptions.ResultPath.get -> string?
+Aibou.Core.Hosting.AibouRunOptions.ResultPath.init -> void
+Aibou.Core.Hosting.AibouRunOptions.SoftwareAdapter.get -> bool
+Aibou.Core.Hosting.AibouRunOptions.SoftwareAdapter.init -> void
+Aibou.Core.Hosting.AibouRunArgumentException
+Aibou.Core.Hosting.AibouRunArgumentException.Argument.get -> string!
+Aibou.Core.Hosting.AibouRunArgumentException.AibouRunArgumentException() -> void
+Aibou.Core.Hosting.AibouRunArgumentException.AibouRunArgumentException(string! message) -> void
+Aibou.Core.Hosting.AibouRunArgumentException.AibouRunArgumentException(string! message, System.Exception! innerException) -> void
+Aibou.Core.Hosting.AibouRunArgumentException.AibouRunArgumentException(string! argument, string! message) -> void
+Aibou.Core.Hosting.AibouRunCheckResult
+Aibou.Core.Hosting.AibouRunCheckResult.AibouRunCheckResult() -> void
+Aibou.Core.Hosting.AibouRunCheckResult.AibouRunCheckResult(bool Passed, string! Detail, string? FirstPixel = null) -> void
+Aibou.Core.Hosting.AibouRunCheckResult.Detail.get -> string!
+Aibou.Core.Hosting.AibouRunCheckResult.Detail.init -> void
+Aibou.Core.Hosting.AibouRunCheckResult.FirstPixel.get -> string?
+Aibou.Core.Hosting.AibouRunCheckResult.FirstPixel.init -> void
+Aibou.Core.Hosting.AibouRunCheckResult.Passed.get -> bool
+Aibou.Core.Hosting.AibouRunCheckResult.Passed.init -> void
+Aibou.Core.Hosting.IAibouRunCheck
+Aibou.Core.Hosting.IAibouRunCheck.Name.get -> string!
+Aibou.Core.Hosting.IAibouRunCheck.Verify() -> Aibou.Core.Hosting.AibouRunCheckResult
 Aibou.Core.Hosting.FrameRecording
 Aibou.Core.Hosting.FrameRecording.Count.get -> int
 Aibou.Core.Hosting.FrameRecording.FrameRecording() -> void

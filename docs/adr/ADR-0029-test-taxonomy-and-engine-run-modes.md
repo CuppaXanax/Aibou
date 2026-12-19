@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed. Records decisions and a deliberately deferred backlog. Amends the
+Accepted for engine-owned run modes and the package tool workflow. Amends the
 publish smoke described in
 [ADR-0028 (package-first toolchain)](ADR-0028-package-first-game-toolchain.md)
 once implemented, and builds on
@@ -63,19 +63,36 @@ integration is already expressed by the test project.
 
 ### The engine owns run modes
 
-The host recognizes a reserved launch argument (`--aibou-run <mode>`) before
-game code runs, and reports through exit codes and a machine-readable result
-file. Game code cannot disable or reimplement it. The jam templates contain no
-test code: `--smoke`, `--headless`, `--software` and
-`AIBOU_SMOKE_EXPECT_PIXEL` are removed from them.
+`Aibou.Core.Hosting.AibouRunOptions` parses reserved `--aibou-*` process
+arguments before game code runs. `GameApplication.RunMain()` owns the normal
+real-time loop and finite `verify` mode, which advances a fixed number of
+frames, runs all `IAibouRunCheck` registrations, reports an exit code, and can
+write a camel-case JSON result. Reserved arguments are stripped from
+`GameApplicationBuilder.Args`; `--Aibou:Key=value` remains independent. V1 has
+no environment-variable form.
+
+The renderer registers the packaged check: it waits for GPU completion, reads
+the back buffer, reports its first RGBA pixel, and fails on dropped draws or
+overlay quads. Verify-mode Windows and Linux platform registrations use a
+windowless platform subsystem (zero native window handle), preserving an
+offscreen back buffer without creating an OS window. `--aibou-software`
+selects the software adapter for D3D12 and Vulkan when available.
+
+`Aibou.Rendering` references the low-level `Aibou.Platform` abstractions to
+own swap-chain setup, resize handling and close requests alongside render
+graph composition. This deliberate dependency does not reach a platform
+backend; it lets every app use the same presentation lifecycle. Jam templates
+contain no test flags, synthetic input, readback assertion or hand-written
+frame loop.
 
 ### The publish gate is a packaged build check
 
-`aibou publish` gates on a build verification mode in the packaged build. It
-boots, loads every level in the cooked level manifest and renders a fixed
-number of frames for each, on WARP on Windows and through the CDP browser smoke on web. Any
-missing shader variant, missing asset or unhandled exception fails the
-publish. This visits all cooked content rather than only the first screen.
+`aibou publish` runs the packaged native host in verify mode on software
+graphics for three fixed-delta frames. It prints the check summary from the
+result JSON and fails on a nonzero process exit code. `--expect-pixel` adds an
+optional exact first-pixel assertion. Web publish retains its strict CDP
+browser smoke. Verify does not claim to visit every cooked level; full content
+coverage remains a game-specific follow-up.
 
 ### GameTest is the runner
 
@@ -96,15 +113,17 @@ Each item gets its own ADR when a real game needs it:
 
 ## Follow-up work
 
-1. Implement `--aibou-run` in the host with a build verification mode, and
-   switch `aibou publish` to it.
-2. Remove test flags and pixel checks from the jam templates; update
+1. **Done:** Implement `--aibou-run` in the host with a build verification
+   mode, and switch `aibou publish` to it.
+2. **Done:** Remove test flags and pixel checks from the jam templates; update
    `docs\jam.md` and the CI generated-game steps.
 3. Implement `IGameTestHostFactory` and a minimal runner behind `aibou test`.
-4. Add `aibou cook [--target]` as a front end over the SDK's
+4. **Done:** Add `aibou cook` as a front end over the SDK's
    `AibouCookContent` target, not a second cook implementation.
-5. Add `aibou serve --watch`, hosting `RemoteAssetPushServer` for browser hot
-   reload; document `dotnet watch` for desktop.
+5. **Changed:** Add desktop `aibou watch` using `dotnet watch run` and the
+   template's Debug content hot reload. Browser watch and remote asset push
+   remain deferred; web watch fails with guidance to use `aibou serve` rather
+   than shipping an incomplete reload path.
 6. Later: hot reload of cooked rather than source content, so the inner loop
    exercises the shipped formats.
 
@@ -115,11 +134,10 @@ with `-t:Compile` and is unaffected.
 
 ## Consequences
 
-Publishing no longer depends on template code, and a game that rewrites
-`Main` keeps a working publish gate. Visiting every level makes publish slower
-for large games under WARP; the mode may need a frame budget per level. The
-run-mode argument becomes a public contract between the host and the tool and
-must be versioned with them.
+Publishing no longer depends on template test code, and a game that rewrites
+`Main` keeps a working native publish gate when it uses `GameApplication`.
+The fixed frame count and result JSON are shared contracts between the engine
+and tool. Full level traversal and browser hot reload remain future work.
 
 ## Open questions
 

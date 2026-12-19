@@ -13,7 +13,9 @@ public static class WindowsPlatformHostExtensions
         var opts = new WindowOptions();
         configure?.Invoke(opts);
         builder.AddSingleton(opts);
-        builder.AddSubsystem(_ => new WindowsPlatformSubsystem(opts));
+        builder.AddSubsystem(services => new WindowsPlatformSubsystem(
+            opts,
+            services.GetService<AibouRunOptions>()?.Mode == AibouRunMode.Verify));
         builder.AddSingleton<IPlatformSubsystem>(sp => sp.GetRequiredService<WindowsPlatformSubsystem>());
         builder.AddSingleton<IWindow>(sp => sp.GetRequiredService<WindowsPlatformSubsystem>().Window);
         builder.AddSingleton<IInputState>(sp => sp.GetRequiredService<WindowsPlatformSubsystem>().Input);

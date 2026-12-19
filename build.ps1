@@ -195,7 +195,7 @@ function Invoke-Aot {
     $rid = Get-HostRid
     $exe = if ($IsWindows) { '.exe' } else { '' }
     $smokes = @(
-        @{ Project = 'samples\Aibou.Samples.GameApplication'; Output = 'artifacts\aot'; Name = "Aibou.Samples.GameApplication$exe"; Arguments = @('--headless'); Aot = $true; Failure = 'Native AOT game loop failed' },
+        @{ Project = 'samples\Aibou.Samples.GameApplication'; Output = 'artifacts\aot'; Name = "Aibou.Samples.GameApplication$exe"; Arguments = @('--aibou-run', 'verify', '--aibou-software'); Aot = $true; Failure = 'Native AOT game verification failed' },
         @{ Project = 'samples\Aibou.Samples.Pencil'; Output = 'artifacts\aot-pencil'; Name = "Aibou.Samples.Pencil$exe"; Arguments = @('artifacts\pencil'); Aot = $true; Failure = 'Native AOT pencil replay failed' },
         @{ Project = 'tests\Aibou.ComponentModel.AotSmoke'; Output = 'artifacts\aot-components'; Name = "Aibou.ComponentModel.AotSmoke$exe"; Arguments = @(); Aot = $false; Failure = 'Generated codec smoke failed' },
         @{ Project = 'samples\Aibou.Samples.Hosting'; Output = 'artifacts\aot-hosting'; Name = "Aibou.Samples.Hosting$exe"; Arguments = @('--Aibou:Name=FrameworkSmoke'); Aot = $true; Failure = 'Native host did not run a frame with the command-line configuration' }
@@ -251,22 +251,12 @@ $upstream    <add key="aibou-packages" value="$escapedFeed" />
     $env:NUGET_PACKAGES = $packages
     try {
         Invoke-Native 'dotnet' @('tool', 'restore') $game
-        $env:AIBOU_SMOKE_EXPECT_PIXEL = '6495EDFF'
-        try {
-            Invoke-Native 'dotnet' @('tool', 'run', 'aibou', '--', 'publish', '--project', 'Windows\FrameworkSmoke.csproj', '--rid', 'win-x64') $game
-        } finally {
-            Remove-Item Env:AIBOU_SMOKE_EXPECT_PIXEL -ErrorAction SilentlyContinue
-        }
+        Invoke-Native 'dotnet' @('tool', 'run', 'aibou', '--', 'publish', '--project', 'Windows\FrameworkSmoke.csproj', '--rid', 'win-x64', '--expect-pixel', '6495EDFF') $game
         $workloads = Invoke-NativeCapture 'dotnet' @('workload', 'list')
         if ($workloads -notmatch '(?m)\bwasm-tools\b') {
             Invoke-Native 'dotnet' @('workload', 'install', 'wasm-tools')
         }
-        $env:AIBOU_SMOKE_EXPECT_PIXEL = '6495EDFF'
-        try {
-            Invoke-Native 'dotnet' @('tool', 'run', 'aibou', '--', 'publish', '--project', 'Web\Web.csproj', '--rid', 'browser-wasm') $game
-        } finally {
-            Remove-Item Env:AIBOU_SMOKE_EXPECT_PIXEL -ErrorAction SilentlyContinue
-        }
+        Invoke-Native 'dotnet' @('tool', 'run', 'aibou', '--', 'publish', '--project', 'Web\Web.csproj', '--rid', 'browser-wasm') $game
         Invoke-Native 'dotnet' @('tool', 'run', 'aibou', '--', 'browser', 'smoke', (Join-Path $root 'artifacts\vp-browser\wwwroot'), '--mode', 'production') $game
     } finally {
         $env:NUGET_PACKAGES = $previousPackages
