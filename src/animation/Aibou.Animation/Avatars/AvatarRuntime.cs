@@ -110,7 +110,7 @@ public sealed class AvatarRuntime
 
     /// <summary>Returns blended texture scale (XY) and offset (ZW) without modifying shared assets.</summary>
     public bool TryGetTextureTransform(int materialIndex, out Vector4 scaleOffset) =>
-        _body.Expressions.Textures.TryGetValue(materialIndex, out scaleOffset);
+        TryGetMaterialVector(materialIndex, AvatarExpressions.TextureTransform, out scaleOffset);
 
     /// <summary>Creates a shared pose and independent expression streams. Call <see cref="Detach"/> before shutdown.</summary>
     public void Attach(IAnimationSystem animation)

@@ -64,6 +64,7 @@ public sealed class AvatarRuntimeTests
         var skeleton = new AibouSkeleton { Joints = [new() { Name = "Head" }] };
         var material = new AibouMaterial();
         material.SetVector(MaterialParameterNames.BaseColor, new Vector4(0.5f));
+        material.SetVector("textureTransform", new Vector4(2f, 3f, 0.25f, 0.5f));
         var model = new AibouModel
         {
             Skeleton = content.RegisterSkeleton(skeleton),
@@ -91,7 +92,7 @@ public sealed class AvatarRuntimeTests
         Assert.Equal(0.5f, left.CurrentMorphWeights[37]);
         Assert.Equal(0.125f, right.CurrentMorphWeights[37]);
         Assert.True(runtime.TryGetTextureTransform(0, out var uv));
-        Assert.Equal(new Vector4(0.5f), uv);
+        Assert.Equal(new Vector4(1f, 1.5f, 0.625f, 0.75f), uv);
         Assert.True(runtime.TryGetMaterialVector(0, MaterialParameterNames.BaseColor, out var color));
         Assert.Equal(new Vector4(0.625f), color);
         Assert.Equal(new Vector4(0.5f), material.GetVector(MaterialParameterNames.BaseColor));

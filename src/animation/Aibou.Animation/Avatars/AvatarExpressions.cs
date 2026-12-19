@@ -7,13 +7,12 @@ namespace Aibou.Animation.Avatars;
 
 internal sealed class AvatarExpressions
 {
-    private static readonly Vector4 IdentityUv = new(1, 1, 0, 0);
+    internal const string TextureTransform = "textureTransform";
     private readonly AvatarExpression[] _expressions;
     private readonly Dictionary<(int, string), Vector4> _baselines = [];
 
     public Dictionary<string, float> Effective { get; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<(int, string), Vector4> Materials { get; } = [];
-    public Dictionary<int, Vector4> Textures { get; } = [];
     public float[][] Morphs { get; }
 
     public AvatarExpressions(AibouModel model, IContentManager? content)
@@ -38,19 +37,12 @@ internal sealed class AvatarExpressions
                     MaterialParameterNames.RimColor => new Vector4(0.9f, 0.95f, 1f, 0f),
                     _ => Vector4.Zero,
                 };
-                if (content is not null && content.TryGetMaterial(model.Materials[bind.MaterialIndex], out var material)
-                    && material is not null)
-                {
-                    baseline = material.GetVector(bind.Parameter, baseline);
-                }
-
-                _baselines[(bind.MaterialIndex, bind.Parameter)] = baseline;
-                Materials[(bind.MaterialIndex, bind.Parameter)] = baseline;
+                Register(bind.MaterialIndex, bind.Parameter, baseline);
             }
 
             foreach (AvatarTextureBind bind in expression.TextureBinds)
             {
-                Textures[bind.MaterialIndex] = IdentityUv;
+                Register(bind.MaterialIndex, TextureTransform, new Vector4(1, 1, 0, 0));
             }
         }
 
@@ -70,6 +62,18 @@ internal sealed class AvatarExpressions
             }
 
             Morphs[i] = count == 0 ? [] : new float[count];
+        }
+
+        void Register(int index, string parameter, Vector4 baseline)
+        {
+            if (content is not null && content.TryGetMaterial(model.Materials[index], out var material)
+                && material is not null)
+            {
+                baseline = material.GetVector(parameter, baseline);
+            }
+
+            _baselines[(index, parameter)] = baseline;
+            Materials[(index, parameter)] = baseline;
         }
     }
 
@@ -105,11 +109,6 @@ internal sealed class AvatarExpressions
         foreach (var (key, value) in _baselines)
         {
             Materials[key] = value;
-        }
-
-        foreach (int material in Textures.Keys)
-        {
-            Textures[material] = IdentityUv;
         }
 
         // Compute all suppression from the unattenuated binary/continuous inputs, independent of declaration order.
@@ -158,7 +157,8 @@ internal sealed class AvatarExpressions
         foreach (AvatarTextureBind bind in expression.TextureBinds)
         {
             var target = new Vector4(bind.Scale, bind.Offset.X, bind.Offset.Y);
-            Textures[bind.MaterialIndex] += (target - IdentityUv) * weight;
+            var key = (bind.MaterialIndex, TextureTransform);
+            Materials[key] += (target - _baselines[key]) * weight;
         }
 
         foreach (AvatarBoneBind bind in expression.BoneBinds)
