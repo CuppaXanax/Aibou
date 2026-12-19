@@ -23,8 +23,6 @@ public sealed unsafe class XAudio2AudioDevice : IAudioDevice
     private bool _disposed;
 
     private float _masterVolume = 1.0f;
-    private Vector3 _listenerPosition;
-    private Quaternion _listenerRotation = Quaternion.Identity;
 
     /// <inheritdoc />
     public string Name => "Aibou.Audio.Windows.XAudio2";
@@ -127,7 +125,7 @@ public sealed unsafe class XAudio2AudioDevice : IAudioDevice
                 continue;
             }
 
-            if (!_voices.TryGetSlotState(i, out _, out var parameters, out var pos))
+            if (!_voices.TryGetSlotState(i, out _, out var parameters, out _))
             {
                 continue;
             }
@@ -141,8 +139,10 @@ public sealed unsafe class XAudio2AudioDevice : IAudioDevice
 
             if (parameters.Spatial)
             {
-                float gain = ComputeSpatialGain(pos, parameters.Volume, parameters.MinDistance, parameters.MaxDistance);
+                _voices.TryGetListenerSpacePosition(i, out Vector3 listenerSpacePosition);
+                float gain = ComputeSpatialGain(listenerSpacePosition, parameters.Volume, parameters.MinDistance, parameters.MaxDistance);
                 XAudio2Native.SetVoiceVolume(voicePtr, gain);
+                SetSpatialOutputMatrix(voicePtr, listenerSpacePosition, _nativeVoices[i].Channels);
             }
         }
     }
@@ -249,9 +249,12 @@ public sealed unsafe class XAudio2AudioDevice : IAudioDevice
             XAudio2Native.FlushSourceBuffers(nativeSlot.SourceVoice);
         }
 
-        float gain = parameters.Spatial
-            ? ComputeSpatialGain(parameters.Position, parameters.Volume, parameters.MinDistance, parameters.MaxDistance)
-            : System.Math.Clamp(parameters.Volume, 0.0f, 4.0f);
+        float gain = System.Math.Clamp(parameters.Volume, 0.0f, 4.0f);
+        if (parameters.Spatial && _voices.TryGetListenerSpacePosition(slotIndex, out Vector3 listenerSpacePosition))
+        {
+            gain = ComputeSpatialGain(listenerSpacePosition, parameters.Volume, parameters.MinDistance, parameters.MaxDistance);
+            SetSpatialOutputMatrix(nativeSlot.SourceVoice, listenerSpacePosition, nativeSlot.Channels);
+        }
 
         float pitch = System.Math.Clamp(parameters.Pitch, 0.125f, 4.0f);
         XAudio2Native.SetVoiceVolume(nativeSlot.SourceVoice, gain);
@@ -315,18 +318,48 @@ public sealed unsafe class XAudio2AudioDevice : IAudioDevice
 
         if (HasAudioEndpoint &&
             _nativeVoices[slotIndex].SourceVoice != 0 &&
-            _voices.TryGetSlotState(slotIndex, out _, out var parameters, out _))
+            _voices.TryGetSlotState(slotIndex, out _, out var parameters, out _) &&
+            parameters.Spatial &&
+            _voices.TryGetListenerSpacePosition(slotIndex, out Vector3 listenerSpacePosition))
         {
-            float gain = ComputeSpatialGain(position, parameters.Volume, parameters.MinDistance, parameters.MaxDistance);
+            float gain = ComputeSpatialGain(listenerSpacePosition, parameters.Volume, parameters.MinDistance, parameters.MaxDistance);
             XAudio2Native.SetVoiceVolume(_nativeVoices[slotIndex].SourceVoice, gain);
+            SetSpatialOutputMatrix(_nativeVoices[slotIndex].SourceVoice, listenerSpacePosition, _nativeVoices[slotIndex].Channels);
         }
     }
 
     /// <inheritdoc />
     public void SetListener(Vector3 position, Quaternion rotation)
     {
-        _listenerPosition = position;
-        _listenerRotation = rotation.LengthSquared() > 1e-8f ? Quaternion.Normalize(rotation) : Quaternion.Identity;
+        Span<AudioListener> listeners = stackalloc AudioListener[1];
+        listeners[0] = new AudioListener(position, rotation);
+        SetListeners(listeners);
+    }
+
+    /// <inheritdoc />
+    public void SetListeners(ReadOnlySpan<AudioListener> listeners)
+    {
+        _voices.SetListeners(listeners);
+        if (!HasAudioEndpoint)
+        {
+            return;
+        }
+
+        for (int i = 0; i < _nativeVoices.Length; i++)
+        {
+            nint voicePtr = _nativeVoices[i].SourceVoice;
+            if (voicePtr == 0 ||
+                !_voices.TryGetSlotState(i, out _, out AudioPlayParams parameters, out _) ||
+                !parameters.Spatial ||
+                !_voices.TryGetListenerSpacePosition(i, out Vector3 listenerSpacePosition))
+            {
+                continue;
+            }
+
+            float gain = ComputeSpatialGain(listenerSpacePosition, parameters.Volume, parameters.MinDistance, parameters.MaxDistance);
+            XAudio2Native.SetVoiceVolume(voicePtr, gain);
+            SetSpatialOutputMatrix(voicePtr, listenerSpacePosition, _nativeVoices[i].Channels);
+        }
     }
 
     /// <inheritdoc />
@@ -375,9 +408,9 @@ public sealed unsafe class XAudio2AudioDevice : IAudioDevice
         }
     }
 
-    private float ComputeSpatialGain(Vector3 sourcePosition, float baseVolume, float minDistance, float maxDistance)
+    private static float ComputeSpatialGain(Vector3 sourcePosition, float baseVolume, float minDistance, float maxDistance)
     {
-        float dist = Vector3.Distance(_listenerPosition, sourcePosition);
+        float dist = sourcePosition.Length();
         float minD = System.Math.Max(0.01f, minDistance);
         float maxD = System.Math.Max(minD + 0.01f, maxDistance);
         float atten = dist <= minD
@@ -386,6 +419,31 @@ public sealed unsafe class XAudio2AudioDevice : IAudioDevice
                 ? 0.0f
                 : 1.0f - ((dist - minD) / (maxD - minD));
         return System.Math.Clamp(baseVolume * atten, 0.0f, 4.0f);
+    }
+
+    private void SetSpatialOutputMatrix(nint sourceVoice, Vector3 listenerSpacePosition, int sourceChannels)
+    {
+        if (_masteringChannels != 2 || sourceChannels is not (1 or 2))
+        {
+            return;
+        }
+
+        float distanceSquared = listenerSpacePosition.LengthSquared();
+        float pan = distanceSquared > 1e-8f
+            ? System.Math.Clamp(listenerSpacePosition.X / MathF.Sqrt(distanceSquared), -1.0f, 1.0f)
+            : 0.0f;
+        float left = System.Math.Min(1.0f, 1.0f - pan);
+        float right = System.Math.Min(1.0f, 1.0f + pan);
+        if (sourceChannels == 1)
+        {
+            float* matrix = stackalloc float[2] { left, right };
+            XAudio2Native.SetOutputMatrix(sourceVoice, _masteringVoice, 1, 2, matrix);
+        }
+        else
+        {
+            float* matrix = stackalloc float[4] { left, 0.0f, 0.0f, right };
+            XAudio2Native.SetOutputMatrix(sourceVoice, _masteringVoice, 2, 2, matrix);
+        }
     }
 
     private void ReleaseXAudio2Engine()

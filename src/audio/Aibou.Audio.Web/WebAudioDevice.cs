@@ -59,6 +59,7 @@ public sealed class WebAudioDevice : IAudioDevice
     {
         _bridge.InitAudio();
         _bridge.SetMasterVolume(_masterVolume);
+        _bridge.SetListener(0.0f, 0.0f, 0.0f, 0.0f, 0.0f, -1.0f, 0.0f, 1.0f, 0.0f);
     }
 
     /// <inheritdoc />
@@ -136,6 +137,12 @@ public sealed class WebAudioDevice : IAudioDevice
             _slotEndTimes[slotIndex] = _elapsedSeconds + (duration / pitch);
         }
 
+        Vector3 position = parameters.Position;
+        if (parameters.Spatial && _voices.TryGetListenerSpacePosition(slotIndex, out Vector3 listenerSpacePosition))
+        {
+            position = listenerSpacePosition;
+        }
+
         _bridge.PlayVoice(
             slotIndex,
             (int)sound.Value,
@@ -143,9 +150,9 @@ public sealed class WebAudioDevice : IAudioDevice
             parameters.Pitch,
             parameters.Loop,
             parameters.Spatial,
-            parameters.Position.X,
-            parameters.Position.Y,
-            parameters.Position.Z,
+            position.X,
+            position.Y,
+            position.Z,
             parameters.MinDistance,
             parameters.MaxDistance,
             parameters.Pan);
@@ -167,6 +174,11 @@ public sealed class WebAudioDevice : IAudioDevice
     {
         if (_voices.TrySetPosition(voice, position, out int slotIndex))
         {
+            if (_voices.TryGetListenerSpacePosition(slotIndex, out Vector3 listenerSpacePosition))
+            {
+                position = listenerSpacePosition;
+            }
+
             _bridge.SetVoicePosition(slotIndex, position.X, position.Y, position.Z);
         }
     }
@@ -174,10 +186,24 @@ public sealed class WebAudioDevice : IAudioDevice
     /// <inheritdoc />
     public void SetListener(Vector3 position, Quaternion rotation)
     {
-        Quaternion q = rotation.LengthSquared() > 1e-8f ? Quaternion.Normalize(rotation) : Quaternion.Identity;
-        Vector3 forward = Vector3.Transform(-Vector3.UnitZ, q);
-        Vector3 up = Vector3.Transform(Vector3.UnitY, q);
-        _bridge.SetListener(position.X, position.Y, position.Z, forward.X, forward.Y, forward.Z, up.X, up.Y, up.Z);
+        Span<AudioListener> listeners = stackalloc AudioListener[1];
+        listeners[0] = new AudioListener(position, rotation);
+        SetListeners(listeners);
+    }
+
+    /// <inheritdoc />
+    public void SetListeners(ReadOnlySpan<AudioListener> listeners)
+    {
+        _voices.SetListeners(listeners);
+        for (int i = 0; i < _voices.Capacity; i++)
+        {
+            if (_voices.TryGetSlotState(i, out _, out AudioPlayParams parameters, out _) &&
+                parameters.Spatial &&
+                _voices.TryGetListenerSpacePosition(i, out Vector3 listenerSpacePosition))
+            {
+                _bridge.SetVoicePosition(i, listenerSpacePosition.X, listenerSpacePosition.Y, listenerSpacePosition.Z);
+            }
+        }
     }
 
     /// <inheritdoc />

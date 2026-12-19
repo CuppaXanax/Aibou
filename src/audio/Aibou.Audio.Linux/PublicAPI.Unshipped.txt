@@ -14,6 +14,7 @@ Aibou.Audio.Linux.LinuxAudioDevice.MasterVolume.set -> void
 Aibou.Audio.Linux.LinuxAudioDevice.Name.get -> string!
 Aibou.Audio.Linux.LinuxAudioDevice.Play(Aibou.Audio.SoundHandle sound, in Aibou.Audio.AudioPlayParams parameters) -> Aibou.Audio.VoiceHandle
 Aibou.Audio.Linux.LinuxAudioDevice.SetListener(System.Numerics.Vector3 position, System.Numerics.Quaternion rotation) -> void
+Aibou.Audio.Linux.LinuxAudioDevice.SetListeners(System.ReadOnlySpan<Aibou.Audio.AudioListener> listeners) -> void
 Aibou.Audio.Linux.LinuxAudioDevice.SetVoicePosition(Aibou.Audio.VoiceHandle voice, System.Numerics.Vector3 position) -> void
 Aibou.Audio.Linux.LinuxAudioDevice.Shutdown() -> void
 Aibou.Audio.Linux.LinuxAudioDevice.Stop(Aibou.Audio.VoiceHandle voice) -> void

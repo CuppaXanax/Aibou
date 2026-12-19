@@ -224,6 +224,15 @@ public sealed unsafe class LinuxAudioDevice : IAudioDevice
     }
 
     /// <inheritdoc />
+    public void SetListeners(ReadOnlySpan<AudioListener> listeners)
+    {
+        lock (_sync)
+        {
+            _mixer.SetListeners(listeners);
+        }
+    }
+
+    /// <inheritdoc />
     public void Shutdown()
     {
         nint stream;

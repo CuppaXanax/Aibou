@@ -9,6 +9,8 @@ namespace Aibou.Audio;
 public sealed class AudioVoicePool
 {
     private readonly Slot[] _slots;
+    private readonly AudioListener[] _listeners = new AudioListener[AudioListenerSelector.MaxListeners];
+    private int _listenerCount = 1;
     private ulong _sequence;
 
     /// <summary>
@@ -37,6 +39,8 @@ public sealed class AudioVoicePool
         {
             _slots[i].Generation = 1;
         }
+
+        _listeners[0] = new AudioListener(Vector3.Zero, Quaternion.Identity);
     }
 
     /// <summary>
@@ -82,6 +86,9 @@ public sealed class AudioVoicePool
         slot.Sound = sound;
         slot.Params = parameters;
         slot.Position = parameters.Position;
+        slot.ListenerIndex = parameters.Spatial
+            ? AudioListenerSelector.SelectNearest(_listeners.AsSpan(0, _listenerCount), slot.Position)
+            : 0;
         slot.StartSequence = ++_sequence;
 
         slotIndex = chosen;
@@ -128,6 +135,58 @@ public sealed class AudioVoicePool
         }
 
         _slots[slotIndex].Position = position;
+        if (_slots[slotIndex].Params.Spatial)
+        {
+            _slots[slotIndex].ListenerIndex = AudioListenerSelector.SelectWithHysteresis(
+                _listeners.AsSpan(0, _listenerCount),
+                position,
+                _slots[slotIndex].ListenerIndex);
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Copies a validated listener set and updates listener selection for every active spatial voice without allocating.
+    /// </summary>
+    /// <exception cref="ArgumentException">The span does not contain between one and four listeners.</exception>
+    public void SetListeners(ReadOnlySpan<AudioListener> listeners)
+    {
+        AudioListenerSelector.ValidateListenerCount(listeners);
+        _listenerCount = listeners.Length;
+        for (int i = 0; i < listeners.Length; i++)
+        {
+            AudioListener listener = listeners[i];
+            _listeners[i] = listener with { Rotation = AudioListenerSelector.NormalizeRotation(listener.Rotation) };
+        }
+
+        for (int i = 0; i < _slots.Length; i++)
+        {
+            ref Slot slot = ref _slots[i];
+            if (slot.Active && slot.Params.Spatial)
+            {
+                slot.ListenerIndex = AudioListenerSelector.SelectWithHysteresis(
+                    _listeners.AsSpan(0, _listenerCount),
+                    slot.Position,
+                    slot.ListenerIndex);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets an active spatial voice's source position in its selected listener's local space.
+    /// </summary>
+    public bool TryGetListenerSpacePosition(int slotIndex, out Vector3 position)
+    {
+        if ((uint)slotIndex >= (uint)_slots.Length ||
+            !_slots[slotIndex].Active ||
+            !_slots[slotIndex].Params.Spatial)
+        {
+            position = default;
+            return false;
+        }
+
+        ref readonly Slot slot = ref _slots[slotIndex];
+        position = AudioListenerSelector.ToListenerSpace(_listeners[slot.ListenerIndex], slot.Position);
         return true;
     }
 
@@ -226,6 +285,7 @@ public sealed class AudioVoicePool
         public SoundHandle Sound;
         public AudioPlayParams Params;
         public Vector3 Position;
+        public int ListenerIndex;
         public ulong StartSequence;
     }
 }

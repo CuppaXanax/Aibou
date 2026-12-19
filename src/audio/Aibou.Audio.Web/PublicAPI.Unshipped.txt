@@ -45,6 +45,7 @@ Aibou.Audio.Web.WebAudioDevice.MasterVolume.set -> void
 Aibou.Audio.Web.WebAudioDevice.Name.get -> string!
 Aibou.Audio.Web.WebAudioDevice.Play(Aibou.Audio.SoundHandle sound, in Aibou.Audio.AudioPlayParams parameters) -> Aibou.Audio.VoiceHandle
 Aibou.Audio.Web.WebAudioDevice.SetListener(System.Numerics.Vector3 position, System.Numerics.Quaternion rotation) -> void
+Aibou.Audio.Web.WebAudioDevice.SetListeners(System.ReadOnlySpan<Aibou.Audio.AudioListener> listeners) -> void
 Aibou.Audio.Web.WebAudioDevice.SetVoicePosition(Aibou.Audio.VoiceHandle voice, System.Numerics.Vector3 position) -> void
 Aibou.Audio.Web.WebAudioDevice.Shutdown() -> void
 Aibou.Audio.Web.WebAudioDevice.Stop(Aibou.Audio.VoiceHandle voice) -> void

@@ -139,8 +139,18 @@ public sealed class NullAudioDevice : IAudioDevice
     /// <inheritdoc />
     public void SetListener(Vector3 position, Quaternion rotation)
     {
-        ListenerPosition = position;
-        ListenerRotation = rotation.LengthSquared() > 1e-8f ? Quaternion.Normalize(rotation) : Quaternion.Identity;
+        Span<AudioListener> listeners = stackalloc AudioListener[1];
+        listeners[0] = new AudioListener(position, rotation);
+        SetListeners(listeners);
+    }
+
+    /// <inheritdoc />
+    public void SetListeners(ReadOnlySpan<AudioListener> listeners)
+    {
+        _voices.SetListeners(listeners);
+        AudioListener listener = listeners[0];
+        ListenerPosition = listener.Position;
+        ListenerRotation = AudioListenerSelector.NormalizeRotation(listener.Rotation);
     }
 
     /// <summary>

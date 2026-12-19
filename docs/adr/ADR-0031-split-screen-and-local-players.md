@@ -31,7 +31,20 @@ TBD (input workstream).
 
 ### 3. Listeners
 
-TBD (audio workstream).
+`IAudioDevice` accepts one to four `AudioListener` values. Each spatial voice
+uses the nearest listener in world space; equal distances select the lowest
+listener index. The managed audio layer transforms the source into that
+listener's local space, and each backend spatializes from an identity listener
+at the origin. Non-spatial voices are unchanged. `SetListener(position,
+rotation)` is equivalent to setting a one-element listener set.
+
+A voice keeps its selected listener until another listener is closer by more
+than 0.5 meters. This fixed hysteresis prevents pan flicker near an equal-distance
+boundary. Listener changes and voice-position updates re-evaluate selection
+without allocating.
+
+Per-player output devices/headphone routing and listener-specific mixes are
+deferred; v1 mixes all local players into the shared output.
 
 ### 4. Players and sessions
 

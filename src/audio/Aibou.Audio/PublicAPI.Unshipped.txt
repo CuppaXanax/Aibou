@@ -1,5 +1,17 @@
 #nullable enable
 Aibou.Audio.AudioHostExtensions
+Aibou.Audio.AudioListener
+Aibou.Audio.AudioListener.AudioListener() -> void
+Aibou.Audio.AudioListener.AudioListener(System.Numerics.Vector3 Position, System.Numerics.Quaternion Rotation) -> void
+Aibou.Audio.AudioListener.Position.get -> System.Numerics.Vector3
+Aibou.Audio.AudioListener.Position.init -> void
+Aibou.Audio.AudioListener.Rotation.get -> System.Numerics.Quaternion
+Aibou.Audio.AudioListener.Rotation.init -> void
+Aibou.Audio.AudioListenerSelector
+const Aibou.Audio.AudioListenerSelector.ListenerSwitchHysteresisMeters = 0.5 -> float
+const Aibou.Audio.AudioListenerSelector.MaxListeners = 4 -> int
+static Aibou.Audio.AudioListenerSelector.SelectNearest(System.ReadOnlySpan<Aibou.Audio.AudioListener> listeners, System.Numerics.Vector3 sourcePosition) -> int
+static Aibou.Audio.AudioListenerSelector.ToListenerSpace(in Aibou.Audio.AudioListener listener, System.Numerics.Vector3 sourcePosition) -> System.Numerics.Vector3
 Aibou.Audio.AudioPlayParams
 Aibou.Audio.AudioPlayParams.AudioPlayParams() -> void
 Aibou.Audio.AudioPlayParams.AudioPlayParams(float Volume = 1, float Pitch = 1, bool Loop = false, bool Spatial = false, System.Numerics.Vector3 Position = default(System.Numerics.Vector3), float MinDistance = 1, float MaxDistance = 50, float Pan = 0) -> void
@@ -27,7 +39,9 @@ Aibou.Audio.AudioVoicePool.Capacity.get -> int
 Aibou.Audio.AudioVoicePool.Release(Aibou.Audio.VoiceHandle voice, out int slotIndex) -> bool
 Aibou.Audio.AudioVoicePool.ReleaseAll() -> void
 Aibou.Audio.AudioVoicePool.ReleaseSlot(int slotIndex) -> void
+Aibou.Audio.AudioVoicePool.SetListeners(System.ReadOnlySpan<Aibou.Audio.AudioListener> listeners) -> void
 Aibou.Audio.AudioVoicePool.StolenCount.get -> int
+Aibou.Audio.AudioVoicePool.TryGetListenerSpacePosition(int slotIndex, out System.Numerics.Vector3 position) -> bool
 Aibou.Audio.AudioVoicePool.TryGetPosition(Aibou.Audio.VoiceHandle voice, out System.Numerics.Vector3 position) -> bool
 Aibou.Audio.AudioVoicePool.TryGetSlot(Aibou.Audio.VoiceHandle voice, out int slotIndex) -> bool
 Aibou.Audio.AudioVoicePool.TryGetSlotState(int slotIndex, out Aibou.Audio.SoundHandle sound, out Aibou.Audio.AudioPlayParams parameters, out System.Numerics.Vector3 position) -> bool
@@ -156,6 +170,7 @@ Aibou.Audio.IAudioDevice.MasterVolume.get -> float
 Aibou.Audio.IAudioDevice.MasterVolume.set -> void
 Aibou.Audio.IAudioDevice.Play(Aibou.Audio.SoundHandle sound, in Aibou.Audio.AudioPlayParams parameters) -> Aibou.Audio.VoiceHandle
 Aibou.Audio.IAudioDevice.SetListener(System.Numerics.Vector3 position, System.Numerics.Quaternion rotation) -> void
+Aibou.Audio.IAudioDevice.SetListeners(System.ReadOnlySpan<Aibou.Audio.AudioListener> listeners) -> void
 Aibou.Audio.IAudioDevice.SetVoicePosition(Aibou.Audio.VoiceHandle voice, System.Numerics.Vector3 position) -> void
 Aibou.Audio.IAudioDevice.Stop(Aibou.Audio.VoiceHandle voice) -> void
 Aibou.Audio.Mixing.AudioBus
@@ -207,6 +222,7 @@ Aibou.Audio.Mixing.AudioMixer.MixFrame(System.Span<float> interleavedStereo, int
 Aibou.Audio.Mixing.AudioMixer.Play(System.ReadOnlySpan<float> stereoOrMonoPcm, int channels, int sampleRate, in Aibou.Audio.Mixing.AudioMixPlayParams parameters) -> Aibou.Audio.VoiceHandle
 Aibou.Audio.Mixing.AudioMixer.RegisterBus(Aibou.Audio.Mixing.AudioBusId id, string! name, Aibou.Audio.Mixing.AudioBusId parentId) -> Aibou.Audio.Mixing.AudioBus!
 Aibou.Audio.Mixing.AudioMixer.SetListener(System.Numerics.Vector3 position, System.Numerics.Quaternion rotation, System.Numerics.Vector3 velocity = default(System.Numerics.Vector3)) -> void
+Aibou.Audio.Mixing.AudioMixer.SetListeners(System.ReadOnlySpan<Aibou.Audio.AudioListener> listeners) -> void
 Aibou.Audio.Mixing.AudioMixer.SetVoiceOcclusion(Aibou.Audio.VoiceHandle voice, float occlusion) -> bool
 Aibou.Audio.Mixing.AudioMixer.SetVoicePosition(Aibou.Audio.VoiceHandle voice, System.Numerics.Vector3 position, System.Numerics.Vector3 velocity = default(System.Numerics.Vector3)) -> bool
 Aibou.Audio.Mixing.AudioMixer.StolenVoiceCount.get -> int
@@ -303,6 +319,7 @@ Aibou.Audio.NullAudioDevice.Name.get -> string!
 Aibou.Audio.NullAudioDevice.NullAudioDevice(int maxVoices = 32) -> void
 Aibou.Audio.NullAudioDevice.Play(Aibou.Audio.SoundHandle sound, in Aibou.Audio.AudioPlayParams parameters) -> Aibou.Audio.VoiceHandle
 Aibou.Audio.NullAudioDevice.SetListener(System.Numerics.Vector3 position, System.Numerics.Quaternion rotation) -> void
+Aibou.Audio.NullAudioDevice.SetListeners(System.ReadOnlySpan<Aibou.Audio.AudioListener> listeners) -> void
 Aibou.Audio.NullAudioDevice.SetVoicePosition(Aibou.Audio.VoiceHandle voice, System.Numerics.Vector3 position) -> void
 Aibou.Audio.NullAudioDevice.Shutdown() -> void
 Aibou.Audio.NullAudioDevice.StolenVoiceCount.get -> int

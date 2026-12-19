@@ -28,6 +28,7 @@ public sealed class AudioMixer
         public bool Spatial;
         public Vector3 Position;
         public Vector3 Velocity;
+        public int ListenerIndex;
         public float MinDistance;
         public float MaxDistance;
         public float Occlusion;
@@ -73,6 +74,8 @@ public sealed class AudioMixer
     private Vector3 _listenerPosition;
     private Quaternion _listenerRotation = Quaternion.Identity;
     private Vector3 _listenerVelocity;
+    private readonly AudioListener[] _listeners = new AudioListener[AudioListenerSelector.MaxListeners];
+    private int _listenerCount = 1;
 
     /// <summary>
     /// Gets the maximum number of simultaneous voices supported by this mixer.
@@ -119,6 +122,7 @@ public sealed class AudioMixer
             _voices[i].Generation = 1;
         }
 
+        _listeners[0] = new AudioListener(Vector3.Zero, Quaternion.Identity);
         RegisterBuiltInBus(AudioBusId.Master, "Master", AudioBusId.Master, parentSlot: -1, depth: 0);
         RegisterBus(AudioBusId.Music, "Music", AudioBusId.Master);
         RegisterBus(AudioBusId.Sfx, "Sfx", AudioBusId.Master);
@@ -229,11 +233,43 @@ public sealed class AudioMixer
     /// </summary>
     public void SetListener(Vector3 position, Quaternion rotation, Vector3 velocity = default)
     {
-        _listenerPosition = position;
-        _listenerRotation = rotation.LengthSquared() > 1e-8f
-            ? Quaternion.Normalize(rotation)
-            : Quaternion.Identity;
+        Span<AudioListener> listeners = stackalloc AudioListener[1];
+        listeners[0] = new AudioListener(position, rotation);
+        SetListeners(listeners);
         _listenerVelocity = velocity;
+    }
+
+    /// <summary>
+    /// Sets one to four listeners and re-evaluates active spatial voices without allocating.
+    /// A voice retains its current listener until another is closer by more than
+    /// <see cref="AudioListenerSelector.ListenerSwitchHysteresisMeters"/>.
+    /// </summary>
+    /// <exception cref="ArgumentException">The span does not contain between one and four listeners.</exception>
+    public void SetListeners(ReadOnlySpan<AudioListener> listeners)
+    {
+        AudioListenerSelector.ValidateListenerCount(listeners);
+        _listenerCount = listeners.Length;
+        for (int i = 0; i < listeners.Length; i++)
+        {
+            AudioListener listener = listeners[i];
+            _listeners[i] = listener with { Rotation = AudioListenerSelector.NormalizeRotation(listener.Rotation) };
+        }
+
+        _listenerPosition = _listeners[0].Position;
+        _listenerRotation = _listeners[0].Rotation;
+        _listenerVelocity = Vector3.Zero;
+
+        for (int i = 0; i < _voices.Length; i++)
+        {
+            ref VoiceState voice = ref _voices[i];
+            if (voice.Active && voice.Spatial)
+            {
+                voice.ListenerIndex = AudioListenerSelector.SelectWithHysteresis(
+                    _listeners.AsSpan(0, _listenerCount),
+                    voice.Position,
+                    voice.ListenerIndex);
+            }
+        }
     }
 
     /// <summary>
@@ -303,6 +339,9 @@ public sealed class AudioMixer
         slot.Spatial = parameters.Spatial;
         slot.Position = parameters.Position;
         slot.Velocity = parameters.Velocity;
+        slot.ListenerIndex = parameters.Spatial
+            ? AudioListenerSelector.SelectNearest(_listeners.AsSpan(0, _listenerCount), slot.Position)
+            : 0;
         slot.MinDistance = MathF.Max(0.001f, parameters.MinDistance);
         slot.MaxDistance = MathF.Max(slot.MinDistance + 0.001f, parameters.MaxDistance);
         slot.Occlusion = Math.Clamp(parameters.Occlusion, 0.0f, 1.0f);
@@ -398,6 +437,13 @@ public sealed class AudioMixer
 
         _voices[slotIndex].Position = position;
         _voices[slotIndex].Velocity = velocity;
+        if (_voices[slotIndex].Spatial)
+        {
+            _voices[slotIndex].ListenerIndex = AudioListenerSelector.SelectWithHysteresis(
+                _listeners.AsSpan(0, _listenerCount),
+                position,
+                _voices[slotIndex].ListenerIndex);
+        }
         return true;
     }
 
@@ -562,16 +608,37 @@ public sealed class AudioMixer
 
             if (voice.Spatial)
             {
-                SpatialAudioResult spatial = SpatialAudioCalculator.Compute(
-                    _listenerPosition,
-                    _listenerRotation,
-                    _listenerVelocity,
-                    voice.Position,
-                    voice.Velocity,
-                    voice.MinDistance,
-                    voice.MaxDistance,
-                    voice.Attenuation,
-                    voice.Occlusion);
+                SpatialAudioResult spatial;
+                if (_listenerCount == 1)
+                {
+                    spatial = SpatialAudioCalculator.Compute(
+                        _listenerPosition,
+                        _listenerRotation,
+                        _listenerVelocity,
+                        voice.Position,
+                        voice.Velocity,
+                        voice.MinDistance,
+                        voice.MaxDistance,
+                        voice.Attenuation,
+                        voice.Occlusion);
+                }
+                else
+                {
+                    AudioListener listener = _listeners[voice.ListenerIndex];
+                    Quaternion inverseRotation = Quaternion.Conjugate(listener.Rotation);
+                    Vector3 localPosition = AudioListenerSelector.ToListenerSpace(listener, voice.Position);
+                    Vector3 localVelocity = Vector3.Transform(voice.Velocity, inverseRotation);
+                    spatial = SpatialAudioCalculator.Compute(
+                        Vector3.Zero,
+                        Quaternion.Identity,
+                        Vector3.Zero,
+                        localPosition,
+                        localVelocity,
+                        voice.MinDistance,
+                        voice.MaxDistance,
+                        voice.Attenuation,
+                        voice.Occlusion);
+                }
 
                 leftGain = spatial.LeftGain * voice.Volume;
                 rightGain = spatial.RightGain * voice.Volume;

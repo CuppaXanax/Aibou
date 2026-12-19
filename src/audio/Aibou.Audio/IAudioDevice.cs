@@ -37,9 +37,17 @@ public interface IAudioDevice : IEngineSubsystem
     void SetVoicePosition(VoiceHandle voice, Vector3 position);
 
     /// <summary>
-    /// Updates the world-space position and orientation of the audio listener.
+    /// Sets the single listener, equivalent to passing one listener to <see cref="SetListeners"/>.
     /// </summary>
     void SetListener(Vector3 position, Quaternion rotation);
+
+    /// <summary>
+    /// Sets one to four world-space listeners. Spatial voices use the nearest listener and switch only when
+    /// another listener is closer by more than <see cref="AudioListenerSelector.ListenerSwitchHysteresisMeters"/>.
+    /// Changing listeners immediately re-evaluates active spatial voices without allocating.
+    /// </summary>
+    /// <exception cref="ArgumentException">The span does not contain between one and four listeners.</exception>
+    void SetListeners(ReadOnlySpan<AudioListener> listeners);
 
     /// <summary>
     /// Gets or sets the master output gain scalar in the range <c>[0, 4]</c>.
