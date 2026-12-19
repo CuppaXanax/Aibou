@@ -7,23 +7,22 @@ internal static class WatchCommand
 {
     public static Command Create()
     {
-        Command command = new("watch", "Watch a desktop game project and run it with .NET Hot Reload.");
+        Command command = new("watch", "Watch a desktop or browser game project.");
         Option<string?> project = ToolOptions.Project();
+        Option<int> port = ToolOptions.Port();
         command.Options.Add(project);
+        command.Options.Add(port);
         command.SetAction(async (parseResult, cancellationToken) =>
-            await RunAsync(parseResult.GetValue(project), cancellationToken));
+            await RunAsync(parseResult.GetValue(project), parseResult.GetValue(port), cancellationToken));
         return command;
     }
 
-    internal static async Task<int> RunAsync(string? projectArgument, CancellationToken cancellationToken = default)
+    internal static async Task<int> RunAsync(
+        string? projectArgument,
+        int port = 8080,
+        CancellationToken cancellationToken = default)
     {
         string project = ToolPaths.ResolveProject(projectArgument);
-        if (await IsWebProjectAsync(project, cancellationToken))
-        {
-            throw new NotSupportedException(
-                "Web watch is not supported yet; use 'aibou serve <wwwroot>' to serve a browser build.");
-        }
-
         using CancellationTokenSource watchCancellation = new();
         using CancellationTokenSource linkedCancellation =
             CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, watchCancellation.Token);
@@ -35,6 +34,11 @@ internal static class WatchCommand
         Console.CancelKeyPress += handler;
         try
         {
+            if (await IsWebProjectAsync(project, linkedCancellation.Token))
+            {
+                return await WebWatch.RunAsync(project, port, linkedCancellation.Token);
+            }
+
             return await ToolProcess.RunInteractiveAsync(
                 "dotnet",
                 ["watch", "run", "--project", project, "-c", "Debug"],
@@ -51,7 +55,7 @@ internal static class WatchCommand
         }
     }
 
-    private static async Task<bool> IsWebProjectAsync(string project, CancellationToken cancellationToken)
+    internal static async Task<bool> IsWebProjectAsync(string project, CancellationToken cancellationToken)
     {
         string output = await ToolProcess.CaptureAsync(
             "dotnet",

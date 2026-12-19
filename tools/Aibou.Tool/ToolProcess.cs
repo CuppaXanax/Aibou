@@ -66,6 +66,37 @@ internal static class ToolProcess
         return new ToolProcessResult(process.ExitCode, output, error);
     }
 
+    public static async Task<ToolProcessOutput> RunStreamingCaptureAsync(
+        string executable,
+        IEnumerable<string> arguments,
+        string? workingDirectory,
+        CancellationToken cancellationToken = default)
+    {
+        ProcessStartInfo startInfo = CreateStartInfo(executable, arguments, workingDirectory);
+        startInfo.RedirectStandardOutput = true;
+        startInfo.RedirectStandardError = true;
+        using Process process = Process.Start(startInfo)
+            ?? throw new InvalidOperationException($"Failed to start '{executable}'.");
+        List<string> lines = [];
+        object linesLock = new();
+        Task standardOutput = PumpLinesAsync(process.StandardOutput, Console.Out, lines, linesLock);
+        Task standardError = PumpLinesAsync(process.StandardError, Console.Error, lines, linesLock);
+        try
+        {
+            await process.WaitForExitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            KillProcessTree(process);
+            await process.WaitForExitAsync(CancellationToken.None);
+            await Task.WhenAll(standardOutput, standardError);
+            throw;
+        }
+
+        await Task.WhenAll(standardOutput, standardError);
+        return new ToolProcessOutput(process.ExitCode, lines);
+    }
+
     public static async Task RunAsync(
         string executable,
         IEnumerable<string> arguments,
@@ -138,6 +169,23 @@ internal static class ToolProcess
             }
         }
     }
+
+    private static async Task PumpLinesAsync(
+        StreamReader reader,
+        TextWriter writer,
+        List<string> lines,
+        object linesLock)
+    {
+        while (await reader.ReadLineAsync() is { } line)
+        {
+            writer.WriteLine(line);
+            lock (linesLock)
+            {
+                lines.Add(line);
+            }
+        }
+    }
 }
 
 internal readonly record struct ToolProcessResult(int ExitCode, string StandardOutput, string StandardError);
+internal readonly record struct ToolProcessOutput(int ExitCode, IReadOnlyList<string> Lines);
