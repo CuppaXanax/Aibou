@@ -101,6 +101,29 @@ public sealed class AvatarRuntimeTests
     }
 
     [Fact]
+    public void GazeUsesBindAxesWhenTheHeadPrecedesItsParent()
+    {
+        var skeleton = new AibouSkeleton
+        {
+            Joints = [new() { Name = "Head", ParentIndex = 1 }, new()
+            {
+                Name = "Root",
+                RestLocalTransform = new Transform(Vector3.Zero, Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2), Vector3.One)
+            }]
+        };
+        var runtime = new AvatarRuntime(new AibouModel
+        {
+            Avatar = new AvatarDefinition
+            {
+                LookAt = new AvatarLookAt { UseExpressions = true, HorizontalOuter = new(90f, 1f) },
+                Expressions = [new() { Name = "lookRight" }]
+            }
+        }, skeleton) { GazeTarget = Vector3.UnitX - Vector3.UnitZ };
+        runtime.Seek(new SkeletonPose(skeleton));
+        Assert.Equal(0.5f, runtime.GetExpression("lookRight"), precision: 5);
+    }
+
+    [Fact]
     public void ReplacementRebindsRoleOffsetsAndGazeUnderTransformedRoot()
     {
         var first = new AibouSkeleton { Joints = [new() { Name = "Head" }] };

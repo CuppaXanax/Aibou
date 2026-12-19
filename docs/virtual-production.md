@@ -102,8 +102,9 @@ dotnet run -c Release --project samples\Aibou.Samples.Production -- assets\Seed-
 This sample selects the software D3D12 adapter and standard 3D recipe explicitly.
 It writes `rest.png`, `turn.png` and `blink.png` at 480x270, rejects blank or
 unchanged poses, then compares the restored pose byte for byte. The backpack
-joint is sample pose data. A head and two blink bindings in the first eight
-GPU morph slots are required. One synchronous RGBA8 readback transfers
+joint is sample pose data. A head and either a combined blink morph or both
+eye blink morphs are required. The portrait uses a cold seek for each pose,
+not continuous spring simulation. One synchronous RGBA8 readback transfers
 518,400 payload bytes per pose, excluding row padding and driver staging.
 No window or screen capture is involved. This is not a browser rendering test.
 

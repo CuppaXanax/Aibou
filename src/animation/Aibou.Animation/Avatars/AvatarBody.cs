@@ -12,7 +12,6 @@ internal sealed class AvatarBody
 {
     private readonly Dictionary<string, int> _names = new(StringComparer.OrdinalIgnoreCase);
     private readonly AvatarConstraint[] _constraints;
-    private readonly Quaternion[] _rest;
     private readonly int _head;
     private readonly LookAtConstraint _fallbackGaze = new();
 
@@ -28,17 +27,13 @@ internal sealed class AvatarBody
         Profile = profile;
         AibouSkeleton skeleton = profile.Skeleton;
         Pose = new SkeletonPose(skeleton);
-        _rest = new Quaternion[Pose.JointCount];
         for (int i = 0; i < Pose.JointCount; i++)
         {
             SkeletonJoint joint = skeleton.Joints[i];
-            if (joint.PrimaryJointIndex < 0 && joint.Name.Length > 0)
+            if (joint.PrimaryJointIndex < 0 && !string.IsNullOrEmpty(joint.Name))
             {
                 _names.TryAdd(joint.Name, i);
             }
-
-            Quaternion parent = joint.ParentIndex < 0 ? Quaternion.Identity : _rest[joint.ParentIndex];
-            _rest[i] = SkeletonPose.NormalizeOrIdentity(parent * Pose.LocalRotations[i]);
         }
 
         _head = TryResolve("Head", out int head) ? head : skeleton.HeadBoneIndex;
@@ -73,7 +68,7 @@ internal sealed class AvatarBody
         if (Model.Avatar.LookAt is not { } look)
         {
             _fallbackGaze.Weight = Expressions.Apply(inputs, default, Pose);
-            _fallbackGaze.LocalForwardAxis = Vector3.Transform(-Vector3.UnitZ, Quaternion.Conjugate(_rest[_head]));
+            _fallbackGaze.LocalForwardAxis = Vector3.Transform(-Vector3.UnitZ, Quaternion.Conjugate(Profile.Bind.Globals[_head].Rotation));
             _fallbackGaze.Apply(Pose, Profile.Skeleton, _head, target, 0f, root);
             return;
         }
@@ -92,7 +87,7 @@ internal sealed class AvatarBody
         }
 
         // Measure in the model's neutral frame, not the DCC-specific local axes of the head.
-        direction = Vector3.Transform(direction, _rest[_head]);
+        direction = Vector3.Transform(direction, Profile.Bind.Globals[_head].Rotation);
         float yaw = MathF.Atan2(direction.X, -direction.Z) * (180f / MathF.PI);
         float pitch = MathF.Asin(Math.Clamp(direction.Y, -1f, 1f)) * (180f / MathF.PI);
         float outer = Map(look.HorizontalOuter, yaw);
@@ -118,7 +113,8 @@ internal sealed class AvatarBody
         {
             float radians = factor * (MathF.PI / 180f);
             Quaternion delta = Quaternion.CreateFromYawPitchRoll(-horizontal * radians, vertical * radians, 0f);
-            Quaternion localDelta = Quaternion.Conjugate(_rest[eye]) * delta * _rest[eye];
+            Quaternion rest = Profile.Bind.Globals[eye].Rotation;
+            Quaternion localDelta = Quaternion.Conjugate(rest) * delta * rest;
             Pose.LocalRotations[eye] = SkeletonPose.NormalizeOrIdentity(Pose.LocalRotations[eye] * localDelta);
         }
     }

@@ -3,13 +3,26 @@
 For offline VRM Animation 1.0, load a binary `.vrma` (or its cooked `.aiboubin`)
 with `IContentManager.LoadModelAsync`. Resolve the meshless model's skeleton and
 animation clip handles and construct `Aibou.Animation.Humanoid.VrmaPlayer`
-with that skeleton, clip and the destination `HumanoidAvatarMap`. Call
+with that skeleton, clip and the destination `SkeletonRoleProfile`. Call
 `Sample(timeSeconds, targetPose, loop: true)` on a destination bind pose. The
 player uses `VrmaRetargeter` for mapped joints and hips scaling. Read
 `Expressions` by name and `LookAtRotation` (+Z forward) for the avatar's
 facial controls. `SourcePose` also retains joints outside the retargeter's
 bone set. The importer accepts dense embedded float LINEAR and STEP tracks;
 sparse accessors and CUBICSPLINE are not supported.
+
+For an animated character, build the profile from the target skeleton and
+pass the same profile to `AvatarRuntime` and `VrmaPlayer`. Call `Attach` once
+and use `GetDeformation(i)` for each model primitive, not one handle for the
+entire character. Sample into a separate `SkeletonPose`, set named expressions,
+then `Evaluate` before the animation tick. `Seek` resets spring history; replay
+fixed steps from a known starting point when the shot needs inertia. Refresh
+the scene's mesh, material and deformation handles after `ReplaceAvatar`.
+Call `Detach` before shutting down animation.
+
+The profiles map exported skeletons, not native Unreal or Unity project files.
+Use explicit role overrides for custom rigs. Re-cook existing model packages
+before loading them with the shared avatar schema.
 
 `Aibou.Animation.MotionCapture.Core` is the portable data and transport boundary
 and references only `Aibou.Core`; `Aibou.Animation.MotionCapture` prepares
