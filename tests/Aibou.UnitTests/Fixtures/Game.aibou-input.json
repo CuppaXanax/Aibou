@@ -1,0 +1,13 @@
+{
+  "namespace": "Aibou.UnitTests.Generated",
+  "className": "GameActions",
+  "actions": [
+    { "name": "Jump", "kind": "Digital", "bindings": ["Space"] },
+    { "name": "Move", "kind": "Axis2D", "bindings": [
+      { "kind": "Composite2D", "upKey": "W", "downKey": "S", "leftKey": "A", "rightKey": "D" },
+      { "kind": "GamepadLeftStick", "controllerIndex": 1, "deadzone": 0.25 }
+    ] },
+    { "name": "Zoom", "kind": "Axis1D", "defaultBindings": [{ "kind": "Composite1D", "negativeKey": "Q", "positiveKey": "E" }] },
+    { "name": "Toss", "kind": "Digital" }
+  ]
+}

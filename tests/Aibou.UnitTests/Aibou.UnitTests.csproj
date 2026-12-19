@@ -63,6 +63,7 @@
     <ProjectReference Include="..\..\tools\Aibou.Analyzers.CodeFixes\Aibou.Analyzers.CodeFixes.csproj" />
     <ProjectReference Include="..\..\tools\Aibou.Shaders.Generator\Aibou.Shaders.Generator.csproj" />
     <ProjectReference Include="..\..\tools\Aibou.Components.Generator\Aibou.Components.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="true" />
+    <ProjectReference Include="..\..\tools\Aibou.Content.Generator\Aibou.Content.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="true" />
     <ProjectReference Include="..\..\src\core\Aibou.ComponentModel\Aibou.ComponentModel.csproj" />
     <ProjectReference Include="..\..\src\platforms\Aibou.Input\Aibou.Input.csproj" />
     <ProjectReference Include="..\..\src\platforms\Aibou.Platform\Aibou.Platform.csproj" />
@@ -78,6 +79,7 @@
   <ItemGroup>
     <None Update="assets\generated-feature.asset" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Fixtures\VectorLottieSubset.json" CopyToOutputDirectory="PreserveNewest" />
+    <AdditionalFiles Include="Fixtures\Game.aibou-content.json;Fixtures\Game.aibou-input.json" />
   </ItemGroup>
   <Target Name="CollectLayeringGraph" AfterTargets="Build">
     <ItemGroup>
