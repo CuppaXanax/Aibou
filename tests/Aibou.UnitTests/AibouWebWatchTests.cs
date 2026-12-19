@@ -59,8 +59,9 @@ public sealed class AibouWebWatchTests
         const string script = "<script src=\"/_aibou/reload.js\"></script>";
 
         Assert.Equal("<html><body>" + script + "</body></html>", WebServer.InjectReloadScript(html));
-        Assert.Equal(html + script, WebServer.InjectReloadScript("<html>"));
-        Assert.Equal(html, WebServer.InjectReloadScript(html.Replace("</body>", script + "</body>", StringComparison.Ordinal)));
+        Assert.Equal("<html>" + script, WebServer.InjectReloadScript("<html>"));
+        string injected = html.Replace("</body>", script + "</body>", StringComparison.Ordinal);
+        Assert.Equal(injected, WebServer.InjectReloadScript(injected));
         const string alternateScript = "<html><SCRIPT defer SRC='/_AIBOU/reload.js'></SCRIPT>";
         Assert.Equal(alternateScript, WebServer.InjectReloadScript(alternateScript));
     }
