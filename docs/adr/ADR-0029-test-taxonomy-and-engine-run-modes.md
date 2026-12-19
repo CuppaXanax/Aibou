@@ -120,10 +120,11 @@ Each item gets its own ADR when a real game needs it:
 3. Implement `IGameTestHostFactory` and a minimal runner behind `aibou test`.
 4. **Done:** Add `aibou cook` as a front end over the SDK's
    `AibouCookContent` target, not a second cook implementation.
-5. **Changed:** Add desktop `aibou watch` using `dotnet watch run` and the
-   template's Debug content hot reload. Browser watch and remote asset push
-   remain deferred; web watch fails with guidance to use `aibou serve` rather
-   than shipping an incomplete reload path.
+5. **Done:** Add desktop `aibou watch` using `dotnet watch run` and the
+   template's Debug content hot reload. Browser watch rebuilds the Web host,
+   serves the last successful output, and reloads the tab after a successful
+   build; it does not use .NET hot reload for WebAssembly. Remote asset push
+   remains deferred.
 6. Later: hot reload of cooked rather than source content, so the inner loop
    exercises the shipped formats.
 
@@ -137,7 +138,7 @@ with `-t:Compile` and is unaffected.
 Publishing no longer depends on template test code, and a game that rewrites
 `Main` keeps a working native publish gate when it uses `GameApplication`.
 The fixed frame count and result JSON are shared contracts between the engine
-and tool. Full level traversal and browser hot reload remain future work.
+and tool. Full level traversal and remote asset push remain future work.
 
 ## Open questions
 
