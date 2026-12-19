@@ -109,9 +109,6 @@
     <Project Path="samples/Aibou.Samples.Shared/Aibou.Samples.Shared.csproj" />
     <Project Path="samples/Aibou.Samples.ReferenceApp/Aibou.Samples.ReferenceApp.csproj" />
   </Folder>
-  <Folder Name="/demos/">
-    <Project Path="demos/Lamplighters/Lamplighters.csproj" />
-  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Aibou.GameApplication.Tests/Aibou.GameApplication.Tests.csproj" />
     <Project Path="tests/Aibou.UnitTests/Aibou.UnitTests.csproj" />
