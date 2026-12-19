@@ -775,27 +775,27 @@ public sealed class PmxAssetImporter : IAssetImporter
 
     private static string? HumanoidRole(string name)
     {
-        string key = name.Normalize(NormalizationForm.FormKC).Replace(" ", "").Replace("_", "").ToLowerInvariant();
-        string side = key.StartsWith('左') || key.StartsWith("left", StringComparison.Ordinal) ? "left"
-            : key.StartsWith('右') || key.StartsWith("right", StringComparison.Ordinal) ? "right" : "";
+        string key = name.Normalize(NormalizationForm.FormKC).Replace(" ", "", StringComparison.Ordinal).Replace("_", "", StringComparison.Ordinal).ToUpperInvariant();
+        string side = key is ['左', ..] || key.StartsWith("LEFT", StringComparison.Ordinal) ? "left"
+            : key is ['右', ..] || key.StartsWith("RIGHT", StringComparison.Ordinal) ? "right" : "";
         if (side.Length == 0)
         {
             return key switch
             {
-                "下半身" or "hips" or "pelvis" => "hips", "上半身" or "spine" => "spine",
-                "上半身2" or "chest" => "chest", "上半身3" or "upperchest" => "upperChest",
-                "首" or "neck" => "neck", "頭" or "head" => "head", "あご" or "jaw" => "jaw",
+                "下半身" or "HIPS" or "PELVIS" => "hips", "上半身" or "SPINE" => "spine",
+                "上半身2" or "CHEST" => "chest", "上半身3" or "UPPERCHEST" => "upperChest",
+                "首" or "NECK" => "neck", "頭" or "HEAD" => "head", "あご" or "JAW" => "jaw",
                 _ => null
             };
         }
         string part = key[(key[0] is '左' or '右' ? 1 : side.Length)..];
         string? role = part switch
         {
-            "目" or "eye" => "Eye", "肩" or "shoulder" => "Shoulder",
-            "腕" or "arm" or "upperarm" => "UpperArm", "ひじ" or "肘" or "elbow" or "lowerarm" => "LowerArm",
-            "手首" or "wrist" or "hand" => "Hand", "足" or "leg" or "upperleg" => "UpperLeg",
-            "ひざ" or "膝" or "knee" or "lowerleg" => "LowerLeg", "足首" or "ankle" or "foot" => "Foot",
-            "つま先" or "toes" => "Toes", "親指0" => "ThumbMetacarpal", "親指1" => "ThumbProximal", "親指2" => "ThumbDistal",
+            "目" or "EYE" => "Eye", "肩" or "SHOULDER" => "Shoulder",
+            "腕" or "ARM" or "UPPERARM" => "UpperArm", "ひじ" or "肘" or "ELBOW" or "LOWERARM" => "LowerArm",
+            "手首" or "WRIST" or "HAND" => "Hand", "足" or "LEG" or "UPPERLEG" => "UpperLeg",
+            "ひざ" or "膝" or "KNEE" or "LOWERLEG" => "LowerLeg", "足首" or "ANKLE" or "FOOT" => "Foot",
+            "つま先" or "TOES" => "Toes", "親指0" => "ThumbMetacarpal", "親指1" => "ThumbProximal", "親指2" => "ThumbDistal",
             _ => null
         };
         if (role is null && part.Length > 1)
@@ -938,13 +938,13 @@ public sealed class PmxAssetImporter : IAssetImporter
         return morphs;
     }
 
-    private static string? Preset(string name) => name.Normalize(NormalizationForm.FormKC).ToLowerInvariant() switch
+    private static string? Preset(string name) => name.Normalize(NormalizationForm.FormKC).ToUpperInvariant() switch
     {
-        "あ" or "a" or "aa" => "aa", "い" or "i" or "ih" => "ih", "う" or "u" or "ou" => "ou",
-        "え" or "e" or "ee" => "ee", "お" or "o" or "oh" => "oh",
-        "まばたき" or "瞬き" or "blink" => "blink", "ウィンク" or "blinkleft" => "blinkLeft",
-        "ウィンク右" or "blinkright" => "blinkRight", "笑い" or "笑顔" or "happy" => "happy",
-        "怒り" or "angry" => "angry", "悲しみ" or "sad" => "sad", "びっくり" or "surprised" => "surprised",
+        "あ" or "A" or "AA" => "aa", "い" or "I" or "IH" => "ih", "う" or "U" or "OU" => "ou",
+        "え" or "E" or "EE" => "ee", "お" or "O" or "OH" => "oh",
+        "まばたき" or "瞬き" or "BLINK" => "blink", "ウィンク" or "BLINKLEFT" => "blinkLeft",
+        "ウィンク右" or "BLINKRIGHT" => "blinkRight", "笑い" or "笑顔" or "HAPPY" => "happy",
+        "怒り" or "ANGRY" => "angry", "悲しみ" or "SAD" => "sad", "びっくり" or "SURPRISED" => "surprised",
         _ => null
     };
 

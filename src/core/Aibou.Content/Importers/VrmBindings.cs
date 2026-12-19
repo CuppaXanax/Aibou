@@ -56,10 +56,10 @@ internal sealed partial class VrmBindings
         value.ValueKind == JsonValueKind.Object && value.TryGetProperty(key, out var result) ? result : default;
 
     private static IEnumerable<JsonElement> Items(JsonElement parent, string key) =>
-        Get(parent, key) is { ValueKind: JsonValueKind.Array } array ? array.EnumerateArray() : [];
+        Get(parent, key) is { ValueKind: JsonValueKind.Array } array ? array.EnumerateArray() : Array.Empty<JsonElement>();
 
     private static IEnumerable<JsonProperty> Fields(JsonElement value) =>
-        value.ValueKind == JsonValueKind.Object ? value.EnumerateObject() : [];
+        value.ValueKind == JsonValueKind.Object ? value.EnumerateObject() : Array.Empty<JsonProperty>();
 
     private static string Text(JsonElement value, string key, string fallback = "") =>
         Get(value, key) is { ValueKind: JsonValueKind.String } text ? text.GetString()! : fallback;
@@ -163,17 +163,18 @@ internal sealed partial class VrmBindings
 
         foreach (var group in Items(Get(_vrm, "blendShapeMaster"), "blendShapeGroups"))
         {
-            string preset = Text(group, "presetName").ToLowerInvariant();
+            string preset = Text(group, "presetName").ToUpperInvariant();
             string name = preset switch
             {
-                "a" => "aa", "i" => "ih", "u" => "ou", "e" => "ee", "o" => "oh",
-                "joy" => "happy", "sorrow" => "sad", "fun" => "relaxed",
-                "blink_l" => "blinkLeft", "blink_r" => "blinkRight",
-                "lookup" => "lookUp", "lookdown" => "lookDown", "lookleft" => "lookLeft", "lookright" => "lookRight",
-                "" or "unknown" => Text(group, "name"),
-                _ => preset
+                "A" => "aa", "I" => "ih", "U" => "ou", "E" => "ee", "O" => "oh",
+                "JOY" => "happy", "SORROW" => "sad", "FUN" => "relaxed",
+                "ANGRY" => "angry", "NEUTRAL" => "neutral", "BLINK" => "blink",
+                "BLINK_L" => "blinkLeft", "BLINK_R" => "blinkRight",
+                "LOOKUP" => "lookUp", "LOOKDOWN" => "lookDown", "LOOKLEFT" => "lookLeft", "LOOKRIGHT" => "lookRight",
+                "" or "UNKNOWN" => Text(group, "name"),
+                _ => Text(group, "presetName")
             };
-            yield return Expression(group, name, preset is not ("" or "unknown"));
+            yield return Expression(group, name, preset is not ("" or "UNKNOWN"));
         }
     }
 
@@ -255,11 +256,11 @@ internal sealed partial class VrmBindings
         var annotations = new List<AvatarMeshAnnotation>();
         foreach (var entry in Items(first, "meshAnnotations"))
         {
-            var visibility = Text(entry, _legacy ? "firstPersonFlag" : "type").ToLowerInvariant() switch
+            var visibility = Text(entry, _legacy ? "firstPersonFlag" : "type").ToUpperInvariant() switch
             {
-                "both" => AvatarVisibility.Both,
-                "firstpersononly" => AvatarVisibility.FirstPersonOnly,
-                "thirdpersononly" => AvatarVisibility.ThirdPersonOnly,
+                "BOTH" => AvatarVisibility.Both,
+                "FIRSTPERSONONLY" => AvatarVisibility.FirstPersonOnly,
+                "THIRDPERSONONLY" => AvatarVisibility.ThirdPersonOnly,
                 _ => AvatarVisibility.Auto
             };
             foreach (int primitive in Primitives(entry))

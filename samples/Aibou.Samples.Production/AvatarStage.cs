@@ -1,6 +1,7 @@
 using System.Numerics;
 using Aibou.Abstractions;
 using Aibou.Animation;
+using Aibou.Animation.Avatars;
 using Aibou.Animation.Blending;
 using Aibou.Animation.MotionCapture;
 using Aibou.Content;
@@ -19,7 +20,8 @@ internal sealed class AvatarStage : IDisposable
     private readonly IAibouHost _host;
     private AnimationSubsystem Animation { get; }
     private IRhiDevice Device { get; }
-    private readonly DeformationHandle _pose;
+    private readonly AvatarRuntime _avatar;
+    private readonly SkeletonPose _pose;
     private readonly int _head;
     private readonly Transform _rest;
     private readonly AibouSkeleton _skeleton;
@@ -27,8 +29,7 @@ internal sealed class AvatarStage : IDisposable
     private SkeletonPose? _performancePose;
     private CaptureScalarChannel[] _expressions = [];
     private FrameRate _takeRate;
-    private readonly int _left;
-    private readonly int _right;
+    private readonly bool _independentBlinks;
     private readonly uint _width;
     private readonly uint _height;
     private readonly uint? _thread;
@@ -49,7 +50,7 @@ internal sealed class AvatarStage : IDisposable
                 o.AdapterPreference = RhiAdapterPreference.Software;
             })
             .AddContentSystem(o => o.ContentRoot = Path.GetDirectoryName(Path.GetFullPath(path))!)
-            .AddAnimationSystem(2)
+            .AddAnimationSystem()
             .AddStandard3DRenderer(o =>
             {
                 o.Width = width;
@@ -92,15 +93,18 @@ internal sealed class AvatarStage : IDisposable
 
             _skeleton = skeleton;
             _head = Array.FindIndex(skeleton.Joints, j => j.HumanoidBoneName == "head");
-            if (_head < 0 || !model.ExpressionMorphMap.TryGetValue("blinkLeft", out _left) ||
-                !model.ExpressionMorphMap.TryGetValue("blinkRight", out _right) ||
-                (uint)_left >= 8 || (uint)_right >= 8)
+            bool HasBlink(string name) => model.Avatar.Expressions.Any(e =>
+                e.Name.Equals(name, StringComparison.OrdinalIgnoreCase) && e.MorphBinds.Length != 0);
+            _independentBlinks = HasBlink("blinkLeft") && HasBlink("blinkRight");
+            if (_head < 0 || (!_independentBlinks && !HasBlink("blink")))
             {
-                throw new NotSupportedException("This shot requires a head and both blink targets in the first eight GPU morph slots.");
+                throw new NotSupportedException("This shot requires a head and either a combined blink or both eye blink morphs.");
             }
 
             _rest = skeleton.Joints[_head].RestLocalTransform;
-            _pose = Animation.CreateInstance(model.Skeleton, Math.Max(_left, _right) + 1);
+            _pose = new SkeletonPose(skeleton);
+            _avatar = new AvatarRuntime(model, skeleton, content);
+            _avatar.Attach(Animation);
             var restWorld = new Matrix4x4[skeleton.Joints.Length];
             for (int i = 0; i < skeleton.Joints.Length; i++)
             {
@@ -113,13 +117,14 @@ internal sealed class AvatarStage : IDisposable
                     Vector3 axis = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitZ, Matrix4x4.Transpose(parent)));
                     float angle = MathF.CopySign(1.3f, -restWorld[i].Translation.X);
                     local.Rotation = Quaternion.CreateFromAxisAngle(axis, angle) * local.Rotation;
-                    Animation.SetJointLocalOverride(_pose, i, local);
+                    _pose.LocalRotations[i] = local.Rotation;
                 }
             }
 
-            foreach (var primitive in model.Primitives)
+            for (int i = 0; i < model.Primitives.Length; i++)
             {
-                Scene.AddInstance(primitive.Mesh, primitive.Material, Matrix4x4.Identity, deformation: _pose);
+                var primitive = model.Primitives[i];
+                Scene.AddInstance(primitive.Mesh, primitive.Material, Matrix4x4.Identity, deformation: _avatar.GetDeformation(i));
             }
 
             if (cinematic)
@@ -213,9 +218,7 @@ internal sealed class AvatarStage : IDisposable
                 var joint = _skeleton.Joints[i];
                 if (joint.HumanoidBoneName is "spine" or "chest" or "upperChest" or "neck")
                 {
-                    Transform local = joint.RestLocalTransform;
-                    local.Rotation = _performancePose.LocalRotations[i];
-                    Animation.SetJointLocalOverride(_pose, i, local);
+                    _pose.LocalRotations[i] = _performancePose.LocalRotations[i];
                 }
             }
 
@@ -236,9 +239,19 @@ internal sealed class AvatarStage : IDisposable
         }
 
         head.Rotation *= Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw);
-        Animation.SetJointLocalOverride(_pose, _head, head);
-        Animation.SetMorphWeightOverride(_pose, _left, left);
-        Animation.SetMorphWeightOverride(_pose, _right, right);
+        _pose.LocalRotations[_head] = head.Rotation;
+        if (_independentBlinks)
+        {
+            _avatar.SetExpression("blinkLeft", left);
+            _avatar.SetExpression("blinkRight", right);
+        }
+        else
+        {
+            _avatar.SetExpression("blink", Math.Max(left, right));
+        }
+
+        // Movie samples may be requested out of order; never inherit inertia from the last render.
+        _avatar.Seek(_pose);
         if (_thread is uint thread)
         {
             float seconds = tick / (float)PortraitSequence.Clock.Numerator;
@@ -259,5 +272,9 @@ internal sealed class AvatarStage : IDisposable
         }
     }
 
-    public void Dispose() => _host.Dispose();
+    public void Dispose()
+    {
+        _avatar.Detach();
+        _host.Dispose();
+    }
 }

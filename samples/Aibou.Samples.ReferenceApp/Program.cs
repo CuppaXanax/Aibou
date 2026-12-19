@@ -115,9 +115,13 @@ public static class Program
         // Create VRM 1.0 humanoid skeletal + morph animation instance via independent AnimationSubsystem
         var vrmAnimHandle = animation.CreateInstance(vrmModel!.Skeleton, morphTargetCount: 3, baseBoundRadius: 0.7f);
         animation.PlayClip(vrmAnimHandle, vrmModel.Animations[0], loop: true);
-        if (vrmModel.ExpressionMorphMap.TryGetValue("happy", out int happyIdx))
+        var happy = vrmModel.Avatar.Expressions.FirstOrDefault(e => e.Name == "happy");
+        foreach (var bind in happy?.MorphBinds ?? [])
         {
-            animation.SetMorphWeightOverride(vrmAnimHandle, happyIdx, 0.75f);
+            if (bind.PrimitiveIndex == 0)
+            {
+                animation.SetMorphWeightOverride(vrmAnimHandle, bind.MorphIndex, bind.Weight * 0.75f);
+            }
         }
 
         uint vrmInstanceId = renderer.Scene.AddInstance(

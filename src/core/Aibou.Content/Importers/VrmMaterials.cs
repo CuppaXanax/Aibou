@@ -40,7 +40,9 @@ internal sealed partial class VrmBindings
                     {
                         Bind(field.Name == "shadeMultiplyTexture" ? ShadeColor : field.Name[..^7], Index(field.Value, "index"));
                     }
-                    else if (field.Value.ValueKind == JsonValueKind.Number)
+                    else if (field.Name is "renderQueueOffsetNumber" or "giEqualizationFactor" or
+                        "parametricRimLiftFactor" or "rimLightingMixFactor" or "outlineLightingMixFactor" or
+                        "uvAnimationScrollXSpeedFactor" or "uvAnimationScrollYSpeedFactor" or "uvAnimationRotationSpeedFactor")
                     {
                         material.SetScalar(field.Name, field.Value.GetSingle());
                     }
@@ -57,10 +59,13 @@ internal sealed partial class VrmBindings
             {
                 var properties = legacy[index];
                 var floats = Get(properties, "floatProperties");
-                foreach (var field in Fields(floats))
-                {
-                    material.SetScalar(field.Name, field.Value.GetSingle());
-                }
+                // Source property names are not shader parameters. Share slots with MToon 1 materials.
+                material.SetScalar("parametricRimLiftFactor", Number(floats, "_RimLift"));
+                material.SetScalar("rimLightingMixFactor", Number(floats, "_RimLightingMix"));
+                material.SetScalar("outlineLightingMixFactor", Number(floats, "_OutlineLightingMix"));
+                material.SetScalar("uvAnimationScrollXSpeedFactor", Number(floats, "_UvAnimScrollX"));
+                material.SetScalar("uvAnimationScrollYSpeedFactor", -Number(floats, "_UvAnimScrollY"));
+                material.SetScalar("uvAnimationRotationSpeedFactor", -Number(floats, "_UvAnimRotation"));
                 foreach (var field in Fields(Get(properties, "vectorProperties")))
                 {
                     if (field.Name == "_MainTex")
@@ -91,6 +96,7 @@ internal sealed partial class VrmBindings
                 material.SetScalar(RimPower, Number(floats, "_RimFresnelPower", 1));
                 material.SetScalar(NormalScale, Number(floats, "_BumpScale", 1));
                 float outlineMode = Number(floats, "_OutlineWidthMode");
+                material.SetScalar("outlineWidthMode", outlineMode);
                 material.SetScalar(OutlineWidth, outlineMode == 0 ? 0 : Number(floats, "_OutlineWidth") * (outlineMode == 2 ? 0.005f : 0.01f));
                 float cull = Number(floats, "_CullMode", 2);
                 float blend = Number(floats, "_BlendMode");

@@ -714,7 +714,8 @@ public sealed class ContentTests
             extensions["VRM"] = JsonNode.Parse("""
                 {
                   "meta":{"title":"Demo","author":"A","allowedUserName":"OnlyAuthor"},
-                  "materialProperties":[{"name":"Face","shader":"VRM/MToon","vectorProperties":{"_ShadeColor":[1,0,0,1]}}],
+                  "materialProperties":[{"name":"Face","shader":"VRM/MToon","vectorProperties":{"_ShadeColor":[1,0,0,1]},
+                    "floatProperties":{"_RimLift":0.3,"_SrcBlend":5,"_DstBlend":10}}],
                   "blendShapeMaster":{"blendShapeGroups":[{"presetName":"joy","isBinary":true,
                     "binds":[{"mesh":1,"index":2,"weight":25},{"mesh":0,"index":0,"weight":50}],
                     "materialValues":[{"materialName":"Face","propertyName":"_Color","targetValue":[0,1,0,1]}]}]},
@@ -776,6 +777,8 @@ public sealed class ContentTests
             Assert.Equal(-Vector3.UnitX, collider.Offset);
             Assert.Equal(collider.Offset, collider.Tail);
             Assert.Equal(MaterialShadingModel.MToon, model.Materials[0].ShadingModel);
+            Assert.Equal(0.3f, model.Materials[0].GetScalar("parametricRimLiftFactor"));
+            Assert.DoesNotContain("_SrcBlend", model.Materials[0].Scalars.Keys);
             Assert.Equal(new Vector4(1, 0, 0, 1), model.Materials[0].GetVector(MaterialParameterNames.ShadeColor));
         }
         else
