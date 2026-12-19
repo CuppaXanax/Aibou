@@ -50,7 +50,9 @@ internal sealed partial class VrmBindings
                 material.SetScalar("transparentWithZWrite", Get(mtoon, "transparentWithZWrite").ValueKind == JsonValueKind.True ? 1 : 0);
                 material.SetScalar("outlineWidthMode", Text(mtoon, "outlineWidthMode") switch
                 {
-                    "worldCoordinates" => 1, "screenCoordinates" => 2, _ => 0
+                    "worldCoordinates" => 1,
+                    "screenCoordinates" => 2,
+                    _ => 0
                 });
                 material.SetScalar("shadingShiftTextureScale", Number(Get(mtoon, "shadingShiftTexture"), "scale", 1));
                 material.SetVector("matcapColor", new Vector4(Vector(Get(mtoon, "matcapFactor"), Vector3.One), 1));
@@ -82,9 +84,15 @@ internal sealed partial class VrmBindings
                 {
                     Bind(field.Name switch
                     {
-                        "_MainTex" => BaseColor, "_ShadeTexture" => ShadeColor, "_BumpMap" => Normal,
-                        "_EmissionMap" => Emissive, "_SphereAdd" => "matcap", "_RimTexture" => "rimMultiply",
-                        "_OutlineWidthTexture" => OutlineWidth, "_UvAnimMaskTexture" => "uvAnimationMask", _ => field.Name
+                        "_MainTex" => BaseColor,
+                        "_ShadeTexture" => ShadeColor,
+                        "_BumpMap" => Normal,
+                        "_EmissionMap" => Emissive,
+                        "_SphereAdd" => "matcap",
+                        "_RimTexture" => "rimMultiply",
+                        "_OutlineWidthTexture" => OutlineWidth,
+                        "_UvAnimMaskTexture" => "uvAnimationMask",
+                        _ => field.Name
                     }, field.Value.GetInt32());
                 }
                 float shift = Number(floats, "_ShadeShift");
@@ -103,11 +111,15 @@ internal sealed partial class VrmBindings
                 material.SetScalar("transparentWithZWrite", blend == 3 ? 1 : 0);
                 _package.Materials[index] = new AibouMaterial
                 {
-                    Name = Text(properties, "name", material.Name), ShadingModel = MaterialShadingModel.MToon,
-                    DoubleSided = cull == 0, CullMode = cull switch { 0 => MaterialCullMode.None, 1 => MaterialCullMode.Front, _ => MaterialCullMode.Back },
+                    Name = Text(properties, "name", material.Name),
+                    ShadingModel = MaterialShadingModel.MToon,
+                    DoubleSided = cull == 0,
+                    CullMode = cull switch { 0 => MaterialCullMode.None, 1 => MaterialCullMode.Front, _ => MaterialCullMode.Back },
                     BlendMode = blend >= 2 ? MaterialBlendMode.AlphaBlend : material.BlendMode,
                     AlphaCutoff = blend == 1 ? Number(floats, "_Cutoff", 0.5f) : material.AlphaCutoff,
-                    Vectors = material.Vectors, Scalars = material.Scalars, Textures = material.Textures
+                    Vectors = material.Vectors,
+                    Scalars = material.Scalars,
+                    Textures = material.Textures
                 };
             }
             index++;

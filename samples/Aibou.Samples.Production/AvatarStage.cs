@@ -177,8 +177,10 @@ internal sealed class AvatarStage : IDisposable
                 int k = i * sides + j;
                 vertices[k] = new AibouVertex
                 {
-                    Position = center + .00165f * normal, Normal = normal,
-                    Tangent = new Vector4(tangent, 1), Color = Vector4.One
+                    Position = center + .00165f * normal,
+                    Normal = normal,
+                    Tangent = new Vector4(tangent, 1),
+                    Color = Vector4.One
                 };
                 if (i < segments)
                 {

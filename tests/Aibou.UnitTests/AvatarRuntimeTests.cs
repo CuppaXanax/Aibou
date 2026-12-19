@@ -118,7 +118,8 @@ public sealed class AvatarRuntimeTests
                 LookAt = new AvatarLookAt { UseExpressions = true, HorizontalOuter = new(90f, 1f) },
                 Expressions = [new() { Name = "lookRight" }]
             }
-        }, skeleton) { GazeTarget = Vector3.UnitX - Vector3.UnitZ };
+        }, skeleton)
+        { GazeTarget = Vector3.UnitX - Vector3.UnitZ };
         runtime.Seek(new SkeletonPose(skeleton));
         Assert.Equal(0.5f, runtime.GetExpression("lookRight"), precision: 5);
     }

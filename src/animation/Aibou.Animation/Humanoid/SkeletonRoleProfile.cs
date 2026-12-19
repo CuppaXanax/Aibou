@@ -343,7 +343,9 @@ public sealed class SkeletonRoleProfile
     {
         var roles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
-            ["Root"] = "Root", ["Jaw"] = "Jaw", ["Neck02"] = "UpperNeck",
+            ["Root"] = "Root",
+            ["Jaw"] = "Jaw",
+            ["Neck02"] = "UpperNeck",
         };
         foreach (string side in new[] { "Left", "Right" })
         {

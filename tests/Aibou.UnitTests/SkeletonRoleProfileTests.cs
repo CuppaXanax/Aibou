@@ -193,12 +193,12 @@ public sealed class SkeletonRoleProfileTests
 
     private static SkeletonJoint Joint(string name, int parent = -1, Vector3 position = default,
         Quaternion? rotation = null, string? metadata = null) => new()
-    {
-        Name = name,
-        ParentIndex = parent,
-        RestLocalTransform = new Transform(position, rotation ?? Quaternion.Identity, Vector3.One),
-        HumanoidBoneName = metadata,
-    };
+        {
+            Name = name,
+            ParentIndex = parent,
+            RestLocalTransform = new Transform(position, rotation ?? Quaternion.Identity, Vector3.One),
+            HumanoidBoneName = metadata,
+        };
 
     private static void SameRotation(Quaternion expected, Quaternion actual) =>
         Assert.InRange(MathF.Abs(Quaternion.Dot(expected, actual)), 0.99999f, 1.00001f);

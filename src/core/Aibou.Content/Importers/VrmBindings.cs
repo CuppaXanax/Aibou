@@ -166,11 +166,23 @@ internal sealed partial class VrmBindings
             string preset = Text(group, "presetName").ToUpperInvariant();
             string name = preset switch
             {
-                "A" => "aa", "I" => "ih", "U" => "ou", "E" => "ee", "O" => "oh",
-                "JOY" => "happy", "SORROW" => "sad", "FUN" => "relaxed",
-                "ANGRY" => "angry", "NEUTRAL" => "neutral", "BLINK" => "blink",
-                "BLINK_L" => "blinkLeft", "BLINK_R" => "blinkRight",
-                "LOOKUP" => "lookUp", "LOOKDOWN" => "lookDown", "LOOKLEFT" => "lookLeft", "LOOKRIGHT" => "lookRight",
+                "A" => "aa",
+                "I" => "ih",
+                "U" => "ou",
+                "E" => "ee",
+                "O" => "oh",
+                "JOY" => "happy",
+                "SORROW" => "sad",
+                "FUN" => "relaxed",
+                "ANGRY" => "angry",
+                "NEUTRAL" => "neutral",
+                "BLINK" => "blink",
+                "BLINK_L" => "blinkLeft",
+                "BLINK_R" => "blinkRight",
+                "LOOKUP" => "lookUp",
+                "LOOKDOWN" => "lookDown",
+                "LOOKLEFT" => "lookLeft",
+                "LOOKRIGHT" => "lookRight",
                 "" or "UNKNOWN" => Text(group, "name"),
                 _ => Text(group, "presetName")
             };
@@ -224,14 +236,21 @@ internal sealed partial class VrmBindings
         }
         AvatarOverride ReadOverride(string key) => Text(source, key) switch
         {
-            "block" => AvatarOverride.Block, "blend" => AvatarOverride.Blend, _ => AvatarOverride.None
+            "block" => AvatarOverride.Block,
+            "blend" => AvatarOverride.Blend,
+            _ => AvatarOverride.None
         };
         return new AvatarExpression
         {
-            Name = name, IsPreset = preset, IsBinary = Get(source, "isBinary").ValueKind == JsonValueKind.True,
-            OverrideBlink = ReadOverride("overrideBlink"), OverrideLookAt = ReadOverride("overrideLookAt"),
-            OverrideMouth = ReadOverride("overrideMouth"), MorphBinds = morphs.ToArray(),
-            MaterialBinds = materials.ToArray(), TextureBinds = textures.ToArray()
+            Name = name,
+            IsPreset = preset,
+            IsBinary = Get(source, "isBinary").ValueKind == JsonValueKind.True,
+            OverrideBlink = ReadOverride("overrideBlink"),
+            OverrideLookAt = ReadOverride("overrideLookAt"),
+            OverrideMouth = ReadOverride("overrideMouth"),
+            MorphBinds = morphs.ToArray(),
+            MaterialBinds = materials.ToArray(),
+            TextureBinds = textures.ToArray()
         };
     }
 
@@ -293,9 +312,12 @@ internal sealed partial class VrmBindings
         }
         return new AvatarLookAt
         {
-            UseExpressions = expressions, OffsetFromHead = Direction(Get(gaze, _legacy ? "firstPersonBoneOffset" : "offsetFromHeadBone")),
-            HorizontalInner = Range("HorizontalInner"), HorizontalOuter = Range("HorizontalOuter"),
-            VerticalUp = Range("VerticalUp"), VerticalDown = Range("VerticalDown")
+            UseExpressions = expressions,
+            OffsetFromHead = Direction(Get(gaze, _legacy ? "firstPersonBoneOffset" : "offsetFromHeadBone")),
+            HorizontalInner = Range("HorizontalInner"),
+            HorizontalOuter = Range("HorizontalOuter"),
+            VerticalUp = Range("VerticalUp"),
+            VerticalDown = Range("VerticalDown")
         };
     }
 }

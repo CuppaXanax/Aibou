@@ -319,56 +319,56 @@ internal sealed class GpuResourceUploader : IDisposable
                 }
                 else
                 {
-                for (uint mip = 0; mip < mipLevels; mip++)
-                {
-                    _device.UploadTextureMip(gpuTex, pixels, width, height, mip);
-                    if (mip + 1 == mipLevels)
+                    for (uint mip = 0; mip < mipLevels; mip++)
                     {
-                        break;
-                    }
-
-                    uint nextWidth = System.Math.Max(width >> 1, 1u);
-                    uint nextHeight = System.Math.Max(height >> 1, 1u);
-                    byte[] next = new byte[checked((int)(nextWidth * nextHeight * 4))];
-                    for (uint y = 0; y < nextHeight; y++)
-                    {
-                        for (uint x = 0; x < nextWidth; x++)
+                        _device.UploadTextureMip(gpuTex, pixels, width, height, mip);
+                        if (mip + 1 == mipLevels)
                         {
-                            for (int channel = 0; channel < 4; channel++)
-                            {
-                                float sum = 0f;
-                                for (uint dy = 0; dy < 2; dy++)
-                                {
-                                    for (uint dx = 0; dx < 2; dx++)
-                                    {
-                                        uint sx = System.Math.Min(x * 2 + dx, width - 1);
-                                        uint sy = System.Math.Min(y * 2 + dy, height - 1);
-                                        byte sample = pixels[checked((int)((sy * width + sx) * 4 + (uint)channel))];
-                                        sum += srgb && channel < 3 ? SrgbToLinear(sample) : sample;
-                                    }
-                                }
+                            break;
+                        }
 
-                                next[checked((int)((y * nextWidth + x) * 4 + (uint)channel))] =
-                                    srgb && channel < 3 ? LinearToSrgb(sum * 0.25f) : (byte)((sum + 2f) * 0.25f);
+                        uint nextWidth = System.Math.Max(width >> 1, 1u);
+                        uint nextHeight = System.Math.Max(height >> 1, 1u);
+                        byte[] next = new byte[checked((int)(nextWidth * nextHeight * 4))];
+                        for (uint y = 0; y < nextHeight; y++)
+                        {
+                            for (uint x = 0; x < nextWidth; x++)
+                            {
+                                for (int channel = 0; channel < 4; channel++)
+                                {
+                                    float sum = 0f;
+                                    for (uint dy = 0; dy < 2; dy++)
+                                    {
+                                        for (uint dx = 0; dx < 2; dx++)
+                                        {
+                                            uint sx = System.Math.Min(x * 2 + dx, width - 1);
+                                            uint sy = System.Math.Min(y * 2 + dy, height - 1);
+                                            byte sample = pixels[checked((int)((sy * width + sx) * 4 + (uint)channel))];
+                                            sum += srgb && channel < 3 ? SrgbToLinear(sample) : sample;
+                                        }
+                                    }
+
+                                    next[checked((int)((y * nextWidth + x) * 4 + (uint)channel))] =
+                                        srgb && channel < 3 ? LinearToSrgb(sum * 0.25f) : (byte)((sum + 2f) * 0.25f);
+                                }
                             }
                         }
-                    }
-                    if (preserveCoverage)
-                    {
-                        PreserveMipAlphaCoverage(next, cutoff, baseCoverage);
-                    }
+                        if (preserveCoverage)
+                        {
+                            PreserveMipAlphaCoverage(next, cutoff, baseCoverage);
+                        }
 
-                    if (retroPolicy != RetroTexturePolicy.None)
-                    {
-                        RetroTextureQuantizer.QuantizeRgb555(next, (int)nextWidth,
-                            retroPolicy == RetroTexturePolicy.Rgb555Dithered,
-                            retroPolicy is RetroTexturePolicy.Rgb555Stp1BitAlpha or RetroTexturePolicy.Rgb555Stp1BitAlphaNoMips);
-                    }
+                        if (retroPolicy != RetroTexturePolicy.None)
+                        {
+                            RetroTextureQuantizer.QuantizeRgb555(next, (int)nextWidth,
+                                retroPolicy == RetroTexturePolicy.Rgb555Dithered,
+                                retroPolicy is RetroTexturePolicy.Rgb555Stp1BitAlpha or RetroTexturePolicy.Rgb555Stp1BitAlphaNoMips);
+                        }
 
-                    pixels = next;
-                    width = nextWidth;
-                    height = nextHeight;
-                }
+                        pixels = next;
+                        width = nextWidth;
+                        height = nextHeight;
+                    }
                 }
             }
             catch (Exception uploadFailure)

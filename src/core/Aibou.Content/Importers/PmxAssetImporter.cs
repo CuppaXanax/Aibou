@@ -198,7 +198,8 @@ public sealed class PmxAssetImporter : IAssetImporter
         {
             Metadata = new AvatarMetadata
             {
-                Format = "PMX", Name = packageName,
+                Format = "PMX",
+                Name = packageName,
                 Version = version.ToString("F1", System.Globalization.CultureInfo.InvariantCulture),
                 References = new[] { comment, commentEnglish }.Where(s => s.Length > 0).ToArray()
             },
@@ -782,27 +783,42 @@ public sealed class PmxAssetImporter : IAssetImporter
         {
             return key switch
             {
-                "下半身" or "HIPS" or "PELVIS" => "hips", "上半身" or "SPINE" => "spine",
-                "上半身2" or "CHEST" => "chest", "上半身3" or "UPPERCHEST" => "upperChest",
-                "首" or "NECK" => "neck", "頭" or "HEAD" => "head", "あご" or "JAW" => "jaw",
+                "下半身" or "HIPS" or "PELVIS" => "hips",
+                "上半身" or "SPINE" => "spine",
+                "上半身2" or "CHEST" => "chest",
+                "上半身3" or "UPPERCHEST" => "upperChest",
+                "首" or "NECK" => "neck",
+                "頭" or "HEAD" => "head",
+                "あご" or "JAW" => "jaw",
                 _ => null
             };
         }
         string part = key[(key[0] is '左' or '右' ? 1 : side.Length)..];
         string? role = part switch
         {
-            "目" or "EYE" => "Eye", "肩" or "SHOULDER" => "Shoulder",
-            "腕" or "ARM" or "UPPERARM" => "UpperArm", "ひじ" or "肘" or "ELBOW" or "LOWERARM" => "LowerArm",
-            "手首" or "WRIST" or "HAND" => "Hand", "足" or "LEG" or "UPPERLEG" => "UpperLeg",
-            "ひざ" or "膝" or "KNEE" or "LOWERLEG" => "LowerLeg", "足首" or "ANKLE" or "FOOT" => "Foot",
-            "つま先" or "TOES" => "Toes", "親指0" => "ThumbMetacarpal", "親指1" => "ThumbProximal", "親指2" => "ThumbDistal",
+            "目" or "EYE" => "Eye",
+            "肩" or "SHOULDER" => "Shoulder",
+            "腕" or "ARM" or "UPPERARM" => "UpperArm",
+            "ひじ" or "肘" or "ELBOW" or "LOWERARM" => "LowerArm",
+            "手首" or "WRIST" or "HAND" => "Hand",
+            "足" or "LEG" or "UPPERLEG" => "UpperLeg",
+            "ひざ" or "膝" or "KNEE" or "LOWERLEG" => "LowerLeg",
+            "足首" or "ANKLE" or "FOOT" => "Foot",
+            "つま先" or "TOES" => "Toes",
+            "親指0" => "ThumbMetacarpal",
+            "親指1" => "ThumbProximal",
+            "親指2" => "ThumbDistal",
             _ => null
         };
         if (role is null && part.Length > 1)
         {
             string? finger = part[..^1] switch
             {
-                "人指" or "人差指" => "Index", "中指" => "Middle", "薬指" => "Ring", "小指" => "Little", _ => null
+                "人指" or "人差指" => "Index",
+                "中指" => "Middle",
+                "薬指" => "Ring",
+                "小指" => "Little",
+                _ => null
             };
             string? segment = part[^1] switch { '1' => "Proximal", '2' => "Intermediate", '3' => "Distal", _ => null };
             if (finger != null && segment != null)
@@ -940,11 +956,18 @@ public sealed class PmxAssetImporter : IAssetImporter
 
     private static string? Preset(string name) => name.Normalize(NormalizationForm.FormKC).ToUpperInvariant() switch
     {
-        "あ" or "A" or "AA" => "aa", "い" or "I" or "IH" => "ih", "う" or "U" or "OU" => "ou",
-        "え" or "E" or "EE" => "ee", "お" or "O" or "OH" => "oh",
-        "まばたき" or "瞬き" or "BLINK" => "blink", "ウィンク" or "BLINKLEFT" => "blinkLeft",
-        "ウィンク右" or "BLINKRIGHT" => "blinkRight", "笑い" or "笑顔" or "HAPPY" => "happy",
-        "怒り" or "ANGRY" => "angry", "悲しみ" or "SAD" => "sad", "びっくり" or "SURPRISED" => "surprised",
+        "あ" or "A" or "AA" => "aa",
+        "い" or "I" or "IH" => "ih",
+        "う" or "U" or "OU" => "ou",
+        "え" or "E" or "EE" => "ee",
+        "お" or "O" or "OH" => "oh",
+        "まばたき" or "瞬き" or "BLINK" => "blink",
+        "ウィンク" or "BLINKLEFT" => "blinkLeft",
+        "ウィンク右" or "BLINKRIGHT" => "blinkRight",
+        "笑い" or "笑顔" or "HAPPY" => "happy",
+        "怒り" or "ANGRY" => "angry",
+        "悲しみ" or "SAD" => "sad",
+        "びっくり" or "SURPRISED" => "surprised",
         _ => null
     };
 
@@ -1009,16 +1032,22 @@ public sealed class PmxAssetImporter : IAssetImporter
                 bool canonical = string.Equals(morph.Name, morph.Preset, StringComparison.OrdinalIgnoreCase);
                 var expression = new AvatarExpression
                 {
-                    Name = canonical ? morph.Preset! : morph.Name, IsPreset = canonical,
-                    MorphBinds = vertices.ToArray(), BoneBinds = bones.ToArray(), MaterialBinds = colors.ToArray()
+                    Name = canonical ? morph.Preset! : morph.Name,
+                    IsPreset = canonical,
+                    MorphBinds = vertices.ToArray(),
+                    BoneBinds = bones.ToArray(),
+                    MaterialBinds = colors.ToArray()
                 };
                 result.Add(expression);
                 if (morph.Preset is { } preset && names.Add(preset))
                 {
                     result.Add(new AvatarExpression
                     {
-                        Name = preset, IsPreset = true, MorphBinds = expression.MorphBinds,
-                        BoneBinds = expression.BoneBinds, MaterialBinds = expression.MaterialBinds
+                        Name = preset,
+                        IsPreset = true,
+                        MorphBinds = expression.MorphBinds,
+                        BoneBinds = expression.BoneBinds,
+                        MaterialBinds = expression.MaterialBinds
                     });
                 }
             }

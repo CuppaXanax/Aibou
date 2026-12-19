@@ -104,13 +104,18 @@ internal sealed partial class VrmBindings
         {
             AvatarConstraintKind kind = rule.Name switch
             {
-                "aim" => AvatarConstraintKind.Aim, "roll" => AvatarConstraintKind.Roll, _ => AvatarConstraintKind.Rotation
+                "aim" => AvatarConstraintKind.Aim,
+                "roll" => AvatarConstraintKind.Roll,
+                _ => AvatarConstraintKind.Rotation
             };
             Vector3 axis = Text(rule.Value, rule.Name + "Axis") switch
             {
-                "X" or "PositiveX" => Vector3.UnitX, "NegativeX" => -Vector3.UnitX,
-                "Y" or "PositiveY" => Vector3.UnitY, "NegativeY" => -Vector3.UnitY,
-                "Z" or "PositiveZ" => Vector3.UnitZ, "NegativeZ" => -Vector3.UnitZ,
+                "X" or "PositiveX" => Vector3.UnitX,
+                "NegativeX" => -Vector3.UnitX,
+                "Y" or "PositiveY" => Vector3.UnitY,
+                "NegativeY" => -Vector3.UnitY,
+                "Z" or "PositiveZ" => Vector3.UnitZ,
+                "NegativeZ" => -Vector3.UnitZ,
                 _ => Vector3.Zero
             };
             yield return new(Joint(node), Joint(Index(rule.Value, "source")), kind, axis, Number(rule.Value, "weight", 1));
@@ -160,8 +165,10 @@ internal sealed partial class VrmBindings
                 {
                     _springs.Add(new AvatarSpring
                     {
-                        Name = Text(spring, _legacy ? "comment" : "name"), CenterJointIndex = center < 0 ? -1 : Joint(center),
-                        ColliderIndices = colliders, Joints = chain
+                        Name = Text(spring, _legacy ? "comment" : "name"),
+                        CenterJointIndex = center < 0 ? -1 : Joint(center),
+                        ColliderIndices = colliders,
+                        Joints = chain
                     });
                 }
             }
@@ -221,7 +228,8 @@ internal sealed partial class VrmBindings
             path.Add(skeleton.Count);
             skeleton.Add(new SkeletonJoint
             {
-                Name = skeleton[joint].Name + "_tip", ParentIndex = joint,
+                Name = skeleton[joint].Name + "_tip",
+                ParentIndex = joint,
                 RestLocalTransform = new Transform(axis * 0.07f, Quaternion.Identity, Vector3.One)
             });
             yield return path.ToArray();

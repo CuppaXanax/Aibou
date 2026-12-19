@@ -36,10 +36,16 @@ public sealed class AvatarDefinition
             {
                 expressions[i] = new AvatarExpression
                 {
-                    Name = name, IsPreset = expression.IsPreset, IsBinary = expression.IsBinary, OverrideBlink = expression.OverrideBlink,
-                    OverrideLookAt = expression.OverrideLookAt, OverrideMouth = expression.OverrideMouth,
-                    MorphBinds = expression.MorphBinds, MaterialBinds = expression.MaterialBinds,
-                    TextureBinds = expression.TextureBinds, BoneBinds = expression.BoneBinds
+                    Name = name,
+                    IsPreset = expression.IsPreset,
+                    IsBinary = expression.IsBinary,
+                    OverrideBlink = expression.OverrideBlink,
+                    OverrideLookAt = expression.OverrideLookAt,
+                    OverrideMouth = expression.OverrideMouth,
+                    MorphBinds = expression.MorphBinds,
+                    MaterialBinds = expression.MaterialBinds,
+                    TextureBinds = expression.TextureBinds,
+                    BoneBinds = expression.BoneBinds
                 };
             }
         }

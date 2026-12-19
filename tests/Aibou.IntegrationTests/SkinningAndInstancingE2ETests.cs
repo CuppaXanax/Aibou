@@ -117,7 +117,10 @@ public sealed class SkinningAndInstancingE2ETests
             Array.Fill(targets, new AibouMorphTarget { PositionDeltas = displacement });
             var mesh = content.RegisterMesh(new AibouMesh
             {
-                Vertices = box.Vertices, Indices = box.Indices, Bounds = box.Bounds, MorphTargets = targets
+                Vertices = box.Vertices,
+                Indices = box.Indices,
+                Bounds = box.Bounds,
+                MorphTargets = targets
             });
             var material = content.RegisterMaterial(new AibouMaterial
             {
