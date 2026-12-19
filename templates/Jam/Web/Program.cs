@@ -22,7 +22,9 @@ public static partial class Program
     private static RendererSubsystem renderer = null!;
     private static GameLoop loop = null!;
     private static readonly Game game = new();
+#if AIBOU_PACKAGED
     private static ShaderVariantArchive? shaders;
+#endif
     private static WebBundleContentProvider? packages;
 
     public static void Main() { }
@@ -75,7 +77,9 @@ public static partial class Program
                 options.InitialWidth = (uint)width;
                 options.InitialHeight = (uint)height;
                 options.Bridge = new BrowserWebGpuBridge();
+#if AIBOU_PACKAGED
                 options.ShaderCompiler = shaders;
+#endif
             })
             .UseWebAudio(new BrowserWebAudioBridge())
             .AddContentSystem(options => options.ContentRoot = "/")
