@@ -14,7 +14,7 @@ internal sealed class WebServer : IAsyncDisposable
         document.documentElement.appendChild(badge);
         const events=new EventSource('/_aibou/events');
         events.addEventListener('building',()=>{badge.style.display='block'});
-        events.addEventListener('error',event=>{
+        events.addEventListener('build-error',event=>{
             if(typeof event.data!=='string'){return}
             badge.style.display='none';
             let overlay=document.getElementById('aibou-watch-error');
@@ -31,22 +31,18 @@ internal sealed class WebServer : IAsyncDisposable
     private readonly bool _development;
     private readonly ConcurrentDictionary<int, SseClient> _clients = new();
     private readonly CancellationTokenSource _disposeCancellation = new();
-    private readonly object _rootLock = new();
-    private string _root;
+    private readonly object _resolverLock = new();
+    private IWebFileResolver _resolver;
     private HttpListener? _listener;
     private int _nextClientId;
 
-    public WebServer(string root, int port, bool development)
+    public WebServer(IWebFileResolver resolver, int port, bool development)
     {
-        _root = Path.GetFullPath(root);
+        ArgumentNullException.ThrowIfNull(resolver);
+        _resolver = resolver;
         if (port is < 1 or > 65535)
         {
             throw new ArgumentOutOfRangeException(nameof(port), "The port must be between 1 and 65535.");
-        }
-
-        if (!Directory.Exists(_root))
-        {
-            throw new DirectoryNotFoundException($"Web output directory '{_root}' does not exist.");
         }
 
         Port = port;
@@ -55,18 +51,12 @@ internal sealed class WebServer : IAsyncDisposable
 
     private int Port { get; }
 
-    public void SetRoot(string root)
+    public void SetRoot(IWebFileResolver resolver)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(root);
-        string fullPath = Path.GetFullPath(root);
-        if (!Directory.Exists(fullPath))
+        ArgumentNullException.ThrowIfNull(resolver);
+        lock (_resolverLock)
         {
-            throw new DirectoryNotFoundException($"Web output directory '{fullPath}' does not exist.");
-        }
-
-        lock (_rootLock)
-        {
-            _root = fullPath;
+            _resolver = resolver;
         }
     }
 
@@ -263,8 +253,7 @@ internal sealed class WebServer : IAsyncDisposable
                 return;
             }
 
-            string root = GetRoot();
-            if (!ToolPaths.TryResolveUnderRoot(root, relativePath, out string fullPath) || !File.Exists(fullPath))
+            if (!GetResolver().TryResolve(relativePath, out string fullPath))
             {
                 context.Response.StatusCode = (int)HttpStatusCode.NotFound;
                 return;
@@ -273,7 +262,7 @@ internal sealed class WebServer : IAsyncDisposable
             string relativeNormalized = relativePath.Replace('\\', '/');
             string servedPath = fullPath;
             string? encoding = null;
-            if (!_development || !Path.GetFileName(fullPath).Equals("index.html", StringComparison.OrdinalIgnoreCase))
+            if (!_development)
             {
                 (string? compressedPath, string? contentEncoding) =
                     FindPrecompressedFile(fullPath, context.Request.Headers["Accept-Encoding"]);
@@ -383,11 +372,11 @@ internal sealed class WebServer : IAsyncDisposable
         string.Equals(request.HttpMethod, "GET", StringComparison.OrdinalIgnoreCase) &&
         string.Equals(request.Url?.AbsolutePath, "/_aibou/events", StringComparison.OrdinalIgnoreCase);
 
-    private string GetRoot()
+    private IWebFileResolver GetResolver()
     {
-        lock (_rootLock)
+        lock (_resolverLock)
         {
-            return _root;
+            return _resolver;
         }
     }
 

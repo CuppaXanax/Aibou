@@ -28,7 +28,7 @@ internal static class ServeCommand
         Console.CancelKeyPress += handler;
         try
         {
-            await using WebServer server = new(root, port, development: false);
+            await using WebServer server = new(new DirectoryResolver(root), port, development: false);
             Console.WriteLine($"Serving {root} at http://127.0.0.1:{port}/ (Ctrl+C to stop)");
             await server.RunAsync(cancellation.Token);
         }

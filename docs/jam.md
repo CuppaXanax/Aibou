@@ -84,7 +84,8 @@ dotnet tool run aibou -- watch --project Windows\Moonlight.csproj
 Ctrl+C stops the desktop watched process. For the browser host, use
 `aibou watch --project Web\Web.csproj --port 8081`. The tool serves on loopback,
 rebuilds after game or content changes and reloads the open browser tab. Build
-errors appear in an overlay while the last successful build keeps serving.
+errors arrive as `build-error` events and appear in an overlay while the last
+successful build keeps serving.
 
 DXC is a build-time-only tool. `Aibou.Sdk` adds a private reference to
 Microsoft's `Microsoft.Direct3D.DXC` package, so `dotnet restore` fetches it;

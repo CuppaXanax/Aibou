@@ -10,6 +10,9 @@ public sealed class AibouToolPathTests
     [InlineData("game.wasm", "application/wasm")]
     [InlineData("content.pak", "application/octet-stream")]
     [InlineData("main.js", "text/javascript; charset=utf-8")]
+    [InlineData("assets.dat", "application/octet-stream")]
+    [InlineData("symbols.pdb", "application/octet-stream")]
+    [InlineData("metadata.json", "application/json")]
     public void GetMimeType_UsesWebHostContentTypes(string path, string expected)
     {
         Assert.Equal(expected, ToolPaths.GetMimeType(path));

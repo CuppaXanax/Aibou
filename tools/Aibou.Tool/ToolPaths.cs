@@ -13,6 +13,8 @@ internal static class ToolPaths
             [".css"] = "text/css; charset=utf-8",
             [".json"] = "application/json",
             [".wasm"] = "application/wasm",
+            [".dat"] = "application/octet-stream",
+            [".pdb"] = "application/octet-stream",
             [".pak"] = "application/octet-stream",
             [".bin"] = "application/octet-stream",
             [".png"] = "image/png",

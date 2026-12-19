@@ -62,14 +62,14 @@ internal static class WebWatch
             return 1;
         }
 
-        string outputRoot = await GetOutputRootAsync(project, cancellationToken);
-        EnsureIndexExists(outputRoot);
+        WebBuildOutput output = await GetBuildOutputAsync(project, cancellationToken);
+        DevelopmentResolver resolver = LoadDevelopmentResolver(output);
         using CancellationTokenSource watchCancellation =
             CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        await using WebServer server = new(outputRoot, port, development: true);
+        await using WebServer server = new(resolver, port, development: true);
         Task serverTask = server.RunAsync(watchCancellation.Token);
         Console.WriteLine(
-            $"Serving {outputRoot} at http://127.0.0.1:{port}/ — watching {watchRoot} (Ctrl+C to stop)");
+            $"Serving {output.FallbackRoot} at http://127.0.0.1:{port}/ — watching {watchRoot} (Ctrl+C to stop)");
         Task rebuildTask = RunRebuildLoopAsync(
             project,
             server,
@@ -151,7 +151,7 @@ internal static class WebWatch
                 catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException or Win32Exception)
                 {
                     Console.WriteLine("Build failed");
-                    await server.NotifyAsync("error", exception.Message);
+                    await server.NotifyAsync("build-error", exception.Message);
                     continue;
                 }
 
@@ -159,20 +159,19 @@ internal static class WebWatch
                 if (build.ExitCode != 0)
                 {
                     Console.WriteLine("Build failed");
-                    await server.NotifyAsync("error", FormatBuildOutput(build.Lines));
+                    await server.NotifyAsync("build-error", FormatBuildOutput(build.Lines));
                     continue;
                 }
 
                 try
                 {
-                    string outputRoot = await GetOutputRootAsync(project, cancellationToken);
-                    EnsureIndexExists(outputRoot);
-                    server.SetRoot(outputRoot);
+                    WebBuildOutput output = await GetBuildOutputAsync(project, cancellationToken);
+                    server.SetRoot(LoadDevelopmentResolver(output));
                 }
                 catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException or JsonException or KeyNotFoundException or ArgumentException or NotSupportedException)
                 {
                     Console.WriteLine("Build failed");
-                    await server.NotifyAsync("error", exception.Message);
+                    await server.NotifyAsync("build-error", exception.Message);
                     continue;
                 }
 
@@ -221,31 +220,58 @@ internal static class WebWatch
             Path.GetDirectoryName(project),
             cancellationToken);
 
-    private static async Task<string> GetOutputRootAsync(string project, CancellationToken cancellationToken)
+    private static async Task<WebBuildOutput> GetBuildOutputAsync(string project, CancellationToken cancellationToken)
     {
         string output = await ToolProcess.CaptureAsync(
             "dotnet",
-            ["msbuild", project, "-c", "Debug", "-getProperty:OutDir", "-nologo"],
+            ["msbuild", project, "-p:Configuration=Debug", "-getProperty:OutDir,AssemblyName", "-nologo"],
             cancellationToken: cancellationToken);
         using JsonDocument document = JsonDocument.Parse(output);
-        string outputDirectory = document.RootElement
-            .GetProperty("Properties")
-            .GetProperty("OutDir")
-            .GetString()
+        JsonElement properties = document.RootElement.GetProperty("Properties");
+        string outputDirectory = properties.GetProperty("OutDir").GetString()
             ?? throw new InvalidOperationException($"MSBuild returned no OutDir for '{project}'.");
+        string assemblyName = properties.GetProperty("AssemblyName").GetString()
+            ?? throw new InvalidOperationException($"MSBuild returned no AssemblyName for '{project}'.");
         string projectDirectory = Path.GetDirectoryName(project)!;
         string absoluteOutputDirectory = Path.GetFullPath(outputDirectory.Trim(), projectDirectory);
-        return Path.Combine(absoluteOutputDirectory, "wwwroot");
+        string fallbackRoot = Path.Combine(absoluteOutputDirectory, "wwwroot");
+        string manifestPath = Path.Combine(
+            absoluteOutputDirectory,
+            $"{assemblyName}.staticwebassets.runtime.json");
+        return new WebBuildOutput(fallbackRoot, manifestPath);
     }
 
-    private static void EnsureIndexExists(string outputRoot)
+    private static DevelopmentResolver LoadDevelopmentResolver(WebBuildOutput output)
     {
-        string indexPath = Path.Combine(outputRoot, "index.html");
-        if (!File.Exists(indexPath))
+        if (!File.Exists(output.ManifestPath))
         {
-            throw new DirectoryNotFoundException(
-                $"The Web build output does not contain index.html at '{indexPath}'.");
+            throw new FileNotFoundException(
+                $"Static Web Assets manifest '{output.ManifestPath}' was not found.",
+                output.ManifestPath);
         }
+
+        StaticWebAssetsManifest manifest;
+        try
+        {
+            manifest = StaticWebAssetsManifest.Load(output.ManifestPath);
+            if (!manifest.TryResolve("index.html", out _))
+            {
+                throw new InvalidDataException(
+                    $"Static Web Assets manifest '{output.ManifestPath}' does not resolve 'index.html'.");
+            }
+        }
+        catch (InvalidDataException)
+        {
+            throw;
+        }
+        catch (Exception exception) when (exception is IOException or JsonException or InvalidOperationException or KeyNotFoundException or ArgumentException)
+        {
+            throw new InvalidDataException(
+                $"Could not load or resolve Static Web Assets manifest '{output.ManifestPath}'.",
+                exception);
+        }
+
+        return new DevelopmentResolver(manifest, output.FallbackRoot);
     }
 
     private static string FormatBuildOutput(IReadOnlyList<string> lines)
@@ -256,4 +282,6 @@ internal static class WebWatch
             .ToArray();
         return string.Join(Environment.NewLine, errors.Length > 0 ? errors : lines.TakeLast(40));
     }
+
+    private readonly record struct WebBuildOutput(string FallbackRoot, string ManifestPath);
 }

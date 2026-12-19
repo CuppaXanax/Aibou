@@ -69,7 +69,92 @@ public sealed class AibouWebWatchTests
     public void FormatEvent_EmitsEachDataLineSeparately()
     {
         Assert.Equal(
-            "event: error\ndata: first\ndata: second\n\n",
-            WebServer.FormatEvent("error", "first\r\nsecond"));
+            "event: build-error\ndata: first\ndata: second\n\n",
+            WebServer.FormatEvent("build-error", "first\r\nsecond"));
     }
+
+    [Fact]
+    public void StaticWebAssetsManifest_ResolvesAssetsPatternsAndRejectsTraversal()
+    {
+        string fixtureRoot = Path.Combine(Path.GetTempPath(), "AibouWebWatchTests", Guid.NewGuid().ToString("N"));
+        string webRoot = Path.Combine(fixtureRoot, "wwwroot");
+        string frameworkRoot = Path.Combine(fixtureRoot, "obj", "wasm");
+        Directory.CreateDirectory(Path.Combine(webRoot, "Assets"));
+        Directory.CreateDirectory(frameworkRoot);
+        string indexPath = Path.Combine(webRoot, "index.html");
+        string frameworkAssetPath = Path.Combine(frameworkRoot, "x.wasm");
+        string fallbackPath = Path.Combine(webRoot, "Assets", "fallback.js");
+        string singlePatternPath = Path.Combine(webRoot, "single.js");
+        string outsidePath = Path.Combine(fixtureRoot, "x");
+        File.WriteAllText(indexPath, "<html></html>");
+        File.WriteAllText(frameworkAssetPath, "wasm");
+        File.WriteAllText(fallbackPath, "fallback");
+        File.WriteAllText(singlePatternPath, "single");
+        File.WriteAllText(outsidePath, "outside");
+
+        string manifestPath = Path.Combine(fixtureRoot, "Web.staticwebassets.runtime.json");
+        string manifestJson = """
+            {
+              "ContentRoots": [__WEBROOT__, __FRAMEWORKROOT__],
+              "Root": {
+                "Children": {
+                  "index.html": {
+                    "Children": null,
+                    "Asset": { "ContentRootIndex": 0, "SubPath": "index.html" },
+                    "Patterns": null
+                  },
+                  "_framework": {
+                    "Children": {
+                      "x.wasm": {
+                        "Children": null,
+                        "Asset": { "ContentRootIndex": 1, "SubPath": "x.wasm" },
+                        "Patterns": null
+                      }
+                    },
+                    "Asset": null,
+                    "Patterns": null
+                  },
+                  "_single": {
+                    "Children": null,
+                    "Asset": null,
+                    "Patterns": [
+                      { "ContentRootIndex": 0, "Pattern": "*", "Depth": 1 }
+                    ]
+                  }
+                },
+                "Asset": null,
+                "Patterns": [
+                  { "ContentRootIndex": 0, "Pattern": "**", "Depth": 0 }
+                ]
+              }
+            }
+            """
+            .Replace("__WEBROOT__", QuoteJson(webRoot), StringComparison.Ordinal)
+            .Replace("__FRAMEWORKROOT__", QuoteJson(frameworkRoot), StringComparison.Ordinal);
+        File.WriteAllText(manifestPath, manifestJson);
+
+        try
+        {
+            StaticWebAssetsManifest manifest = StaticWebAssetsManifest.Load(manifestPath);
+
+            Assert.True(manifest.TryResolve("index.html", out string resolvedIndex));
+            Assert.Equal(indexPath, resolvedIndex);
+            Assert.True(manifest.TryResolve("_framework/x.wasm", out string resolvedFrameworkAsset));
+            Assert.Equal(frameworkAssetPath, resolvedFrameworkAsset);
+            Assert.True(manifest.TryResolve("Assets/fallback.js", out string resolvedFallback));
+            Assert.Equal(fallbackPath, resolvedFallback);
+            Assert.True(manifest.TryResolve("_single/single.js", out string resolvedSinglePattern));
+            Assert.Equal(singlePatternPath, resolvedSinglePattern);
+            Assert.False(manifest.TryResolve("../x", out _));
+            Assert.False(manifest.TryResolve("Assets/missing.js", out _));
+        }
+        finally
+        {
+            Directory.Delete(fixtureRoot, recursive: true);
+        }
+    }
+
+    private static string QuoteJson(string value) =>
+        "\"" + value.Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
 }
