@@ -249,6 +249,10 @@ $upstream    <add key="aibou-packages" value="$escapedFeed" />
     Invoke-Native 'dotnet' @('publish', 'tests\Aibou.Production.Browser', '-c', 'Release', '-warnaserror', '-o', 'artifacts\vp-browser')
     $previousPackages = $env:NUGET_PACKAGES
     $env:NUGET_PACKAGES = $packages
+    # The CLI's tool resolver cache maps aibou.tool 0.1.0 to whichever package
+    # folder restored it first, so a fixed version would otherwise skip this pack.
+    $cliHome = if ($env:DOTNET_CLI_HOME) { $env:DOTNET_CLI_HOME } else { [Environment]::GetFolderPath('UserProfile') }
+    Get-ChildItem (Join-Path $cliHome '.dotnet\toolResolverCache') -Recurse -File -Filter 'aibou.tool' -ErrorAction SilentlyContinue | Remove-Item -Force
     try {
         Invoke-Native 'dotnet' @('tool', 'restore') $game
         Invoke-Native 'dotnet' @('tool', 'run', 'aibou', '--', 'publish', '--project', 'Windows\FrameworkSmoke.csproj', '--rid', 'win-x64', '--expect-pixel', '6495EDFF') $game
