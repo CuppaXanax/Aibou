@@ -137,6 +137,10 @@ Aibou.Input.InputBindingRecord.Threshold.set -> void
 Aibou.Input.InputBindingRecord.ToBinding() -> Aibou.Input.InputBinding
 Aibou.Input.InputBindingRecord.UpKey.get -> Aibou.Platform.KeyCode?
 Aibou.Input.InputBindingRecord.UpKey.set -> void
+Aibou.Input.InputDeviceId
+Aibou.Input.InputDeviceId.InputDeviceId() -> void
+Aibou.Input.InputDeviceId.Index.get -> int
+Aibou.Input.InputDeviceId.Kind.get -> Aibou.Input.InputDeviceKind
 Aibou.Input.InputDeviceKind
 Aibou.Input.InputDeviceKind.Gamepad = 2 -> Aibou.Input.InputDeviceKind
 Aibou.Input.InputDeviceKind.KeyboardMouse = 1 -> Aibou.Input.InputDeviceKind
@@ -218,6 +222,39 @@ Aibou.Input.InputRecordingPlayer.WasKeyPressed(Aibou.Platform.KeyCode key) -> bo
 Aibou.Input.InputRecordingPlayer.WasKeyReleased(Aibou.Platform.KeyCode key) -> bool
 Aibou.Input.InputRecordingPlayer.WasMouseButtonPressed(Aibou.Platform.MouseButton button) -> bool
 Aibou.Input.InputRecordingPlayer.WasMouseButtonReleased(Aibou.Platform.MouseButton button) -> bool
+Aibou.Input.LocalInputUser
+Aibou.Input.LocalInputUser.Device.get -> Aibou.Input.InputDeviceId?
+Aibou.Input.LocalInputUser.Index.get -> int
+Aibou.Input.LocalInputUser.Input.get -> Aibou.Input.IInputManager!
+Aibou.Input.LocalInputUser.IsConnected.get -> bool
+Aibou.Input.LocalInputUser.State.get -> Aibou.Platform.IInputState!
+Aibou.Input.LocalInputUsers
+Aibou.Input.LocalInputUsers.AssignDevice(int index, Aibou.Input.InputDeviceId device) -> void
+Aibou.Input.LocalInputUsers.DeviceDisconnected -> System.Action<Aibou.Input.LocalInputUser!>?
+Aibou.Input.LocalInputUsers.DeviceReconnected -> System.Action<Aibou.Input.LocalInputUser!>?
+Aibou.Input.LocalInputUsers.GetUser(int index) -> Aibou.Input.LocalInputUser?
+Aibou.Input.LocalInputUsers.IsJoinOpen.get -> bool
+Aibou.Input.LocalInputUsers.IsJoinOpen.set -> void
+Aibou.Input.LocalInputUsers.Join(Aibou.Input.InputDeviceId device) -> Aibou.Input.LocalInputUser!
+Aibou.Input.LocalInputUsers.LocalInputUsers(Aibou.Input.LocalInputUsersOptions! options) -> void
+Aibou.Input.LocalInputUsers.Leave(int index) -> bool
+Aibou.Input.LocalInputUsers.Update(Aibou.Platform.IInputState! source, float deltaTimeSeconds) -> void
+Aibou.Input.LocalInputUsers.UserJoined -> System.Action<Aibou.Input.LocalInputUser!>?
+Aibou.Input.LocalInputUsers.UserLeft -> System.Action<Aibou.Input.LocalInputUser!>?
+Aibou.Input.LocalInputUsers.Users.get -> System.Collections.Generic.IReadOnlyList<Aibou.Input.LocalInputUser!>!
+Aibou.Input.LocalInputUsersOptions
+Aibou.Input.LocalInputUsersOptions.ConfigureActions.get -> System.Action<Aibou.Input.InputManager!>?
+Aibou.Input.LocalInputUsersOptions.ConfigureActions.set -> void
+Aibou.Input.LocalInputUsersOptions.KeyboardCanJoin.get -> bool
+Aibou.Input.LocalInputUsersOptions.KeyboardCanJoin.set -> void
+Aibou.Input.LocalInputUsersOptions.LocalInputUsersOptions() -> void
+Aibou.Input.LocalInputUsersOptions.MaxUsers.get -> int
+Aibou.Input.LocalInputUsersOptions.MaxUsers.set -> void
+Aibou.Input.LocalInputUsersOptions.JoinPolicy.get -> Aibou.Input.LocalJoinPolicy
+Aibou.Input.LocalInputUsersOptions.JoinPolicy.set -> void
+Aibou.Input.LocalJoinPolicy
+Aibou.Input.LocalJoinPolicy.Manual = 0 -> Aibou.Input.LocalJoinPolicy
+Aibou.Input.LocalJoinPolicy.PressToJoin = 1 -> Aibou.Input.LocalJoinPolicy
 Aibou.Input.SimulatedInputState
 Aibou.Input.SimulatedInputState.Clear() -> void
 Aibou.Input.SimulatedInputState.GetGamepad(int controllerIndex = 0) -> Aibou.Platform.GamepadState
@@ -252,8 +289,12 @@ static Aibou.Input.InputBinding.FromMouseButton(Aibou.Platform.MouseButton butto
 static Aibou.Input.InputBinding.FromMouseDelta(float scale = 1) -> Aibou.Input.InputBinding
 static Aibou.Input.InputBinding.FromMouseScroll(float scale = 1) -> Aibou.Input.InputBinding
 static Aibou.Input.InputBindingRecord.FromBinding(in Aibou.Input.InputBinding binding) -> Aibou.Input.InputBindingRecord!
+static Aibou.Input.InputDeviceId.Gamepad(int index) -> Aibou.Input.InputDeviceId
+static Aibou.Input.InputDeviceId.KeyboardMouse.get -> Aibou.Input.InputDeviceId
 static Aibou.Input.InputHostExtensions.AddInput(this Aibou.Core.Hosting.AibouHostBuilder! builder, System.Action<Aibou.Input.InputManager!>? configure = null) -> Aibou.Core.Hosting.AibouHostBuilder!
+static Aibou.Input.InputHostExtensions.AddLocalInputUsers(this Aibou.Core.Hosting.AibouHostBuilder! builder, System.Action<Aibou.Input.LocalInputUsersOptions!>? configure = null) -> Aibou.Core.Hosting.AibouHostBuilder!
 static Aibou.Input.InputProfileSerializer.ExportProfile(Aibou.Input.InputManager! manager) -> Aibou.Input.InputProfileDocument!
 static Aibou.Input.InputProfileSerializer.ExportProfileJson(Aibou.Input.InputManager! manager) -> string!
 static Aibou.Input.InputProfileSerializer.ImportProfile(Aibou.Input.InputManager! manager, Aibou.Input.InputProfileDocument! document) -> void
 static Aibou.Input.InputProfileSerializer.ImportProfileJson(Aibou.Input.InputManager! manager, string! json) -> void
+override Aibou.Input.InputDeviceId.ToString() -> string!

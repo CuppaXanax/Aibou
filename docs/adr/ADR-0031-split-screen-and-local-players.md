@@ -27,7 +27,34 @@ TBD (rendering workstream).
 
 ### 2. Input users
 
-TBD (input workstream).
+`Aibou.Input.LocalInputUsers` manages up to four local users. Each joined user
+has a stable slot index, one assigned device, an independent `InputManager`,
+and an `IInputState` view filtered to that device. Games explicitly call
+`Update(source, deltaTimeSeconds)`; host registration does not pump input.
+
+- A user may be assigned the shared keyboard/mouse or one of four platform
+  gamepad slots. A keyboard/mouse user sees keyboard and mouse only. A gamepad
+  user sees its gamepad remapped to controller index 0, with all other devices
+  hidden. This keeps default gamepad bindings identical for each user.
+- Users join explicitly through `Join` or, with `PressToJoin`, when an
+  unassigned connected gamepad presses Start/A or the keyboard presses
+  Enter/Space. `IsJoinOpen` gates automatic joining; `KeyboardCanJoin` can
+  disable keyboard joining. The joining press is consumed for that user's
+  first frame. Games choose when a user leaves through `Leave`.
+- `MaxUsers` is from one to four. Slots are stable: leaving frees a slot but
+  does not move other users. `AssignDevice` can move a joined user to an
+  unclaimed device.
+- A disconnected gamepad remains assigned to its user's slot. Its input reads
+  released until the same platform slot reconnects. Disconnect, reconnect, and
+  join notifications are raised after all user states are updated, in that
+  order. The platform slot number is the device identity in v1, so a different
+  physical pad occupying the same slot counts as the same device.
+- Each user's action maps, contexts, and rebinding state are independent.
+  `ConfigureActions` runs once for each created user manager. Stick deadzones
+  remain controlled by each action's `InputBinding`.
+
+Deferred for input users: split keyboard, stable physical-gamepad identity
+across platform slot changes, and persistence of per-user rebinding profiles.
 
 ### 3. Listeners
 

@@ -19,4 +19,17 @@ public static class InputHostExtensions
         builder.AddSingleton(manager);
         return builder;
     }
+
+    /// <summary>Registers a configured <see cref="LocalInputUsers"/> singleton without updating it automatically.</summary>
+    public static AibouHostBuilder AddLocalInputUsers(
+        this AibouHostBuilder builder,
+        Action<LocalInputUsersOptions>? configure = null)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        var options = new LocalInputUsersOptions();
+        configure?.Invoke(options);
+        var users = new LocalInputUsers(options);
+        builder.AddSingleton(users);
+        return builder;
+    }
 }
