@@ -151,23 +151,30 @@ public sealed class TwoBoneIKNode : IRigNode
         Transform midGlobal = hierarchy.GetBoneGlobalTransform(MidBoneIndex);
         Transform tipGlobal = hierarchy.GetBoneGlobalTransform(TipBoneIndex);
 
-        TwoBoneIKSolver.Solve(
-            rootGlobal.Position,
-            midGlobal.Position,
-            tipGlobal.Position,
-            targetGlobal.Position,
-            poleGlobal.Position,
-            effectiveWeight,
-            out Quaternion rootDeltaRot,
-            out Quaternion midDeltaRot);
+        // The analytic solver clamps away from full extension. Avoid introducing a
+        // bend when the effector is already exactly at a straight bind-pose tip.
+        Vector3 upper = (midGlobal.Position - rootGlobal.Position).NormalizeSafe();
+        Vector3 lower = (tipGlobal.Position - midGlobal.Position).NormalizeSafe();
+        if (tipGlobal.Position != targetGlobal.Position || Vector3.Dot(upper, lower) < 1f - 1e-6f)
+        {
+            TwoBoneIKSolver.Solve(
+                rootGlobal.Position,
+                midGlobal.Position,
+                tipGlobal.Position,
+                targetGlobal.Position,
+                poleGlobal.Position,
+                effectiveWeight,
+                out Quaternion rootDeltaRot,
+                out Quaternion midDeltaRot);
 
-        Quaternion newRootGlobalRot = RigTransformMath.NormalizeOrIdentity(rootDeltaRot * rootGlobal.Rotation);
-        hierarchy.SetBoneGlobalTransform(RootBoneIndex, new Transform(rootGlobal.Position, newRootGlobalRot, rootGlobal.Scale));
+            Quaternion newRootGlobalRot = RigTransformMath.NormalizeOrIdentity(rootDeltaRot * rootGlobal.Rotation);
+            hierarchy.SetBoneGlobalTransform(RootBoneIndex, new Transform(rootGlobal.Position, newRootGlobalRot, rootGlobal.Scale));
 
-        Transform updatedMidGlobal = hierarchy.GetBoneGlobalTransform(MidBoneIndex);
-        Quaternion midAfterRoot = RigTransformMath.NormalizeOrIdentity(rootDeltaRot * midGlobal.Rotation);
-        Quaternion newMidGlobalRot = RigTransformMath.NormalizeOrIdentity(midDeltaRot * midAfterRoot);
-        hierarchy.SetBoneGlobalTransform(MidBoneIndex, new Transform(updatedMidGlobal.Position, newMidGlobalRot, updatedMidGlobal.Scale));
+            Transform updatedMidGlobal = hierarchy.GetBoneGlobalTransform(MidBoneIndex);
+            Quaternion midAfterRoot = RigTransformMath.NormalizeOrIdentity(rootDeltaRot * midGlobal.Rotation);
+            Quaternion newMidGlobalRot = RigTransformMath.NormalizeOrIdentity(midDeltaRot * midAfterRoot);
+            hierarchy.SetBoneGlobalTransform(MidBoneIndex, new Transform(updatedMidGlobal.Position, newMidGlobalRot, updatedMidGlobal.Scale));
+        }
 
         if (MatchEffectorRotation)
         {

@@ -20,6 +20,8 @@ public sealed class SplineIKNode : IRigNode
     private readonly float[] _cumulativeLengths;
     private readonly Vector3[] _solvedPositions;
     private readonly float[] _restCumulativeLengths;
+    private Transform[]? _bindBones;
+    private Transform[]? _bindControls;
 
     /// <summary>
     /// Initializes a new <see cref="SplineIKNode"/>.
@@ -81,6 +83,12 @@ public sealed class SplineIKNode : IRigNode
     /// </summary>
     public string? StretchRatioOutputCurveName { get; set; }
 
+    internal void CaptureBindFrames(RigHierarchy hierarchy)
+    {
+        _bindBones = Array.ConvertAll(_boneIndices, hierarchy.GetBoneGlobalTransform);
+        _bindControls = Array.ConvertAll(_controlKeys, hierarchy.GetGlobalTransform);
+    }
+
     /// <inheritdoc />
     public void Evaluate(RigEvaluationContext context)
     {
@@ -102,9 +110,36 @@ public sealed class SplineIKNode : IRigNode
         }
 
         // Gather control positions and start/end rotations.
+        bool changed = false;
         for (int i = 0; i < _controlKeys.Length; i++)
         {
-            _controlPositions[i] = hierarchy.GetGlobalTransform(_controlKeys[i]).Position;
+            Transform control = hierarchy.GetGlobalTransform(_controlKeys[i]);
+            _controlPositions[i] = control.Position;
+            if (_bindControls is not null && (control.Position != _bindControls[i].Position ||
+                control.Rotation != _bindControls[i].Rotation))
+            {
+                changed = true;
+            }
+        }
+
+        if (_bindControls is not null && !changed)
+        {
+            // A sparse control spline is only an approximation of a curved bind chain.
+            // Restore the exact bind frames after the last edited control is reset.
+            for (int i = 0; i < chainLen; i++)
+            {
+                Transform bind = _bindBones![i];
+                hierarchy.SetBoneGlobalTransform(_boneIndices[i], weight >= 1f
+                    ? bind
+                    : RigTransformMath.Lerp(hierarchy.GetBoneGlobalTransform(_boneIndices[i]), bind, weight));
+            }
+
+            if (!string.IsNullOrEmpty(StretchRatioOutputCurveName))
+            {
+                hierarchy.SetCurve(StretchRatioOutputCurveName, 1f);
+            }
+
+            return;
         }
 
         Quaternion startCtrlRot = hierarchy.GetGlobalTransform(_controlKeys[0]).Rotation;
@@ -115,6 +150,11 @@ public sealed class SplineIKNode : IRigNode
         for (int i = 1; i < chainLen; i++)
         {
             float segLen = hierarchy.GetBoneInitialLocalTransform(_boneIndices[i]).Position.Length();
+            if (_bindBones is not null)
+            {
+                segLen = Vector3.Distance(_bindBones[i - 1].Position, _bindBones[i].Position);
+            }
+
             if (segLen <= MinLength)
             {
                 segLen = Vector3.Distance(
@@ -170,6 +210,11 @@ public sealed class SplineIKNode : IRigNode
         Vector3 localFwd = BoneForwardAxis.NormalizeSafe(Vector3.UnitY);
         float startTwist = ExtractTwistAngle(startCtrlRot, localFwd);
         float endTwist = ExtractTwistAngle(endCtrlRot, localFwd);
+        if (_bindControls is not null)
+        {
+            startTwist = ExtractTwistAngle(startCtrlRot * Quaternion.Conjugate(_bindControls[0].Rotation), BindDirection(0));
+            endTwist = ExtractTwistAngle(endCtrlRot * Quaternion.Conjugate(_bindControls[^1].Rotation), BindDirection(chainLen - 1));
+        }
 
         // Apply solved positions and twisted orientations from chain root to tip.
         for (int i = 0; i < chainLen; i++)
@@ -193,7 +238,9 @@ public sealed class SplineIKNode : IRigNode
             }
 
             // Build base orientation aligning localFwd -> dir with stable up reference.
-            Quaternion alignRot = BuildAxisAlignedRotation(localFwd, dir, WorldUpAxis);
+            Quaternion alignRot = _bindBones is null
+                ? BuildAxisAlignedRotation(localFwd, dir, WorldUpAxis)
+                : QuaternionMathExtensions.FromToRotation(BindDirection(i), dir) * _bindBones[i].Rotation;
 
             float t = i / (float)(chainLen - 1);
             float twistAngle = startTwist + ((endTwist - startTwist) * t);
@@ -207,6 +254,13 @@ public sealed class SplineIKNode : IRigNode
 
             hierarchy.SetBoneGlobalTransform(boneIdx, finalGlobal);
         }
+    }
+
+    private Vector3 BindDirection(int index)
+    {
+        Transform[] bind = _bindBones!;
+        int start = System.Math.Min(index, bind.Length - 2);
+        return (bind[start + 1].Position - bind[start].Position).NormalizeSafe(Vector3.UnitY);
     }
 
     private Vector3 EvaluateCurve(float u)

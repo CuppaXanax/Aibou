@@ -1,4 +1,6 @@
 #nullable enable
+Aibou.Animation.Rigging.ProfileRig
+static Aibou.Animation.Rigging.ProfileRig.Create(Aibou.Animation.Humanoid.SkeletonRoleProfile! profile, System.Numerics.Vector3 modelForward = default(System.Numerics.Vector3), System.Numerics.Vector3 modelUp = default(System.Numerics.Vector3)) -> Aibou.Animation.Rigging.ControlRig!
 Aibou.Animation.Rigging.ControlRig
 Aibou.Animation.Rigging.ControlRig.AddBackwardBinding(Aibou.Animation.Rigging.RigBackwardBinding binding) -> void
 Aibou.Animation.Rigging.ControlRig.AddModule(Aibou.Animation.Rigging.Modules.IRigModule! module) -> void
