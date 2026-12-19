@@ -40,53 +40,19 @@ public sealed class HumanoidAvatarMap
     /// </summary>
     /// <param name="skeleton">Skeleton to inspect.</param>
     /// <returns>A populated <see cref="HumanoidAvatarMap"/>.</returns>
-    public static HumanoidAvatarMap BuildFromSkeleton(AibouSkeleton skeleton)
-    {
-        var map = new HumanoidAvatarMap();
-        SkeletonJoint[] joints = skeleton.Joints;
-
-        for (int i = 0; i < joints.Length; i++)
-        {
-            string? candidate = !string.IsNullOrWhiteSpace(joints[i].HumanoidBoneName)
-                ? joints[i].HumanoidBoneName
-                : joints[i].Name;
-
-            if (TryParseHumanoidBone(candidate, out HumanoidBone bone) && map._boneToJoint[(int)bone] < 0)
-            {
-                map._boneToJoint[(int)bone] = i;
-            }
-        }
-
-        map.CaptureBindPose(skeleton);
-        return map;
-    }
+    public static HumanoidAvatarMap BuildFromSkeleton(AibouSkeleton skeleton) =>
+        SkeletonRoleProfile.Build(skeleton).HumanoidMap;
 
     /// <summary>
     /// Builds a <see cref="HumanoidAvatarMap"/> from a skeleton following Unreal Engine Mannequin / Manny / Quinn
-    /// naming conventions (<c>pelvis</c>, <c>spine_01..03</c>, <c>neck_01</c>, <c>clavicle_l/r</c>,
+    /// naming conventions (<c>pelvis</c>, <c>spine_01..03/05</c>, <c>neck_01</c>, <c>clavicle_l/r</c>,
     /// <c>upperarm_l/r</c>, <c>lowerarm_l/r</c>, <c>hand_l/r</c>, <c>thigh_l/r</c>, <c>calf_l/r</c>,
     /// <c>foot_l/r</c>, <c>ball_l/r</c>).
     /// </summary>
     /// <param name="skeleton">Skeleton to inspect.</param>
     /// <returns>A populated <see cref="HumanoidAvatarMap"/> with captured bind pose.</returns>
-    public static HumanoidAvatarMap FromUnrealMannequin(AibouSkeleton skeleton)
-    {
-        ArgumentNullException.ThrowIfNull(skeleton);
-
-        var map = new HumanoidAvatarMap();
-        SkeletonJoint[] joints = skeleton.Joints;
-
-        for (int i = 0; i < joints.Length; i++)
-        {
-            if (TryMapUnrealMannequinBone(joints[i].Name, out HumanoidBone bone) && map._boneToJoint[(int)bone] < 0)
-            {
-                map._boneToJoint[(int)bone] = i;
-            }
-        }
-
-        map.CaptureBindPose(skeleton);
-        return map;
-    }
+    public static HumanoidAvatarMap FromUnrealMannequin(AibouSkeleton skeleton) =>
+        SkeletonRoleProfile.Build(skeleton, SkeletonProfileKind.UnrealMannequin).HumanoidMap;
 
     /// <summary>
     /// Builds a <see cref="HumanoidAvatarMap"/> from a skeleton following Mixamo naming conventions
@@ -120,28 +86,8 @@ public sealed class HumanoidAvatarMap
     /// </summary>
     /// <param name="skeleton">Skeleton to inspect.</param>
     /// <returns>A populated <see cref="HumanoidAvatarMap"/> with captured bind pose.</returns>
-    public static HumanoidAvatarMap FromUnityHumanoid(AibouSkeleton skeleton)
-    {
-        ArgumentNullException.ThrowIfNull(skeleton);
-
-        var map = new HumanoidAvatarMap();
-        SkeletonJoint[] joints = skeleton.Joints;
-
-        for (int i = 0; i < joints.Length; i++)
-        {
-            string? candidate = !string.IsNullOrWhiteSpace(joints[i].HumanoidBoneName)
-                ? joints[i].HumanoidBoneName
-                : joints[i].Name;
-
-            if (TryMapUnityHumanoidBone(candidate, out HumanoidBone bone) && map._boneToJoint[(int)bone] < 0)
-            {
-                map._boneToJoint[(int)bone] = i;
-            }
-        }
-
-        map.CaptureBindPose(skeleton);
-        return map;
-    }
+    public static HumanoidAvatarMap FromUnityHumanoid(AibouSkeleton skeleton) =>
+        SkeletonRoleProfile.Build(skeleton, SkeletonProfileKind.UnityHumanoid).HumanoidMap;
 
     /// <summary>Manually maps a <see cref="HumanoidBone"/> to a skeleton joint index (or <c>-1</c> to unmap).</summary>
     /// <param name="bone">Humanoid bone identifier.</param>
@@ -180,18 +126,11 @@ public sealed class HumanoidAvatarMap
     /// Captures bind-pose local/global rotations and hips height from <paramref name="skeleton"/> for all currently mapped bones.
     /// </summary>
     /// <param name="skeleton">Skeleton providing bind-pose hierarchy and rest local transforms.</param>
-    public void CaptureBindPose(AibouSkeleton skeleton)
+    public void CaptureBindPose(AibouSkeleton skeleton) => CaptureBindPose(skeleton, new BindHierarchy(skeleton));
+
+    internal void CaptureBindPose(AibouSkeleton skeleton, BindHierarchy bind)
     {
         int jointCount = skeleton.Joints.Length;
-        if (jointCount == 0)
-        {
-            return;
-        }
-
-        var bindPose = new SkeletonPose(skeleton);
-        Vector3[] globalPositions = new Vector3[jointCount];
-        Quaternion[] globalRotations = new Quaternion[jointCount];
-        bindPose.ComputeGlobalPose(skeleton, globalPositions, globalRotations);
 
         for (int b = 0; b < BoneCount; b++)
         {
@@ -205,19 +144,31 @@ public sealed class HumanoidAvatarMap
             }
 
             int parentIdx = skeleton.Joints[jointIdx].ParentIndex;
-            _bindLocalRotations[b] = SkeletonPose.NormalizeOrIdentity(bindPose.LocalRotations[jointIdx]);
-            _bindParentGlobalRotations[b] = (parentIdx >= 0 && parentIdx < jointCount)
-                ? SkeletonPose.NormalizeOrIdentity(globalRotations[parentIdx])
-                : Quaternion.Identity;
-            _bindGlobalRotations[b] = SkeletonPose.NormalizeOrIdentity(globalRotations[jointIdx]);
+            _bindLocalRotations[b] = SkeletonPose.NormalizeOrIdentity(skeleton.Joints[jointIdx].RestLocalTransform.Rotation);
+            _bindParentGlobalRotations[b] = bind.Parent(parentIdx).Rotation;
+            _bindGlobalRotations[b] = bind.Globals[jointIdx].Rotation;
         }
 
         int hipsIdx = _boneToJoint[(int)HumanoidBone.Hips];
         if ((uint)hipsIdx < (uint)jointCount)
         {
-            BindHipsPosition = bindPose.LocalPositions[hipsIdx];
-            float height = globalPositions[hipsIdx].Y;
-            HipsHeight = height > 1e-4f ? height : 1f;
+            BindHipsPosition = skeleton.Joints[hipsIdx].RestLocalTransform.Position;
+            float height = MathF.Abs(bind.Globals[hipsIdx].Position.Y);
+            if (height <= 1e-4f)
+            {
+                int foot = GetJointIndex(HumanoidBone.LeftFoot);
+                if ((uint)foot >= (uint)jointCount)
+                {
+                    foot = GetJointIndex(HumanoidBone.RightFoot);
+                }
+
+                if ((uint)foot < (uint)jointCount)
+                {
+                    height = Vector3.Distance(bind.Globals[hipsIdx].Position, bind.Globals[foot].Position);
+                }
+            }
+
+            HipsHeight = height > 1e-4f && float.IsFinite(height) ? height : 1f;
         }
         else
         {
@@ -232,16 +183,16 @@ public sealed class HumanoidAvatarMap
 
     private static bool TryParseHumanoidBone(string? name, out HumanoidBone bone)
     {
-        if (string.IsNullOrWhiteSpace(name))
+        if (string.IsNullOrWhiteSpace(name) || !char.IsLetter(name.TrimStart()[0]))
         {
             bone = default;
             return false;
         }
 
-        return Enum.TryParse(name, ignoreCase: true, out bone);
+        return Enum.TryParse(name, ignoreCase: true, out bone) && Enum.IsDefined(bone);
     }
 
-    private static bool TryMapUnrealMannequinBone(string? name, out HumanoidBone bone)
+    internal static bool TryMapUnrealMannequinBone(string? name, out HumanoidBone bone)
     {
         if (string.IsNullOrWhiteSpace(name))
         {
@@ -324,7 +275,7 @@ public sealed class HumanoidAvatarMap
         }
     }
 
-    private static bool TryMapMixamoBone(string? name, out HumanoidBone bone)
+    internal static bool TryMapMixamoBone(string? name, out HumanoidBone bone)
     {
         if (string.IsNullOrWhiteSpace(name))
         {
@@ -418,7 +369,7 @@ public sealed class HumanoidAvatarMap
         }
     }
 
-    private static bool TryMapUnityHumanoidBone(string? name, out HumanoidBone bone)
+    internal static bool TryMapUnityHumanoidBone(string? name, out HumanoidBone bone)
     {
         if (TryParseHumanoidBone(name, out bone))
         {
@@ -432,7 +383,7 @@ public sealed class HumanoidAvatarMap
         }
 
         string key = name.Trim().Replace("_", string.Empty, StringComparison.Ordinal).Replace(" ", string.Empty, StringComparison.Ordinal).ToUpperInvariant();
-        if (Enum.TryParse(key, ignoreCase: true, out bone))
+        if (TryParseHumanoidBone(key, out bone))
         {
             return true;
         }

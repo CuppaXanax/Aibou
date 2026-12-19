@@ -293,7 +293,7 @@ public sealed class BipedRigModule : IRigModule
         }
     }
 
-    private static void AddLimbIK(
+    internal static void AddLimbIK(
         ControlRig rig,
         string limbName,
         int rootBone,

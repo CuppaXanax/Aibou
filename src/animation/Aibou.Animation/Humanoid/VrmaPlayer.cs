@@ -18,7 +18,7 @@ public sealed class VrmaPlayer
     private readonly int _lookAt = -1;
 
     /// <summary>Creates a player from a matching source skeleton and clip, with a target map containing its bind pose.</summary>
-    public VrmaPlayer(AibouSkeleton source, AibouAnimationClip clip, HumanoidAvatarMap targetMap)
+    public VrmaPlayer(AibouSkeleton source, AibouAnimationClip clip, SkeletonRoleProfile targetMap)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(clip);
@@ -27,7 +27,7 @@ public sealed class VrmaPlayer
         _clip = clip;
         _locals = new Transform[source.Joints.Length];
         SourcePose = new SkeletonPose(source);
-        _retargeter = new VrmaRetargeter(HumanoidAvatarMap.BuildFromSkeleton(source), targetMap);
+        _retargeter = new VrmaRetargeter(SkeletonRoleProfile.Build(source), targetMap);
         foreach (JointAnimationChannel channel in clip.JointChannels)
         {
             if ((uint)channel.JointIndex >= (uint)source.Joints.Length)

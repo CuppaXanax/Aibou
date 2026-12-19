@@ -323,11 +323,27 @@ Aibou.Animation.Humanoid.VrmaPlayer.LookAtOffsetFromHeadBone.get -> System.Numer
 Aibou.Animation.Humanoid.VrmaPlayer.LookAtRotation.get -> System.Numerics.Quaternion?
 Aibou.Animation.Humanoid.VrmaPlayer.Sample(float timeSeconds, Aibou.Animation.Blending.SkeletonPose! targetPose, bool loop = false) -> void
 Aibou.Animation.Humanoid.VrmaPlayer.SourcePose.get -> Aibou.Animation.Blending.SkeletonPose!
-Aibou.Animation.Humanoid.VrmaPlayer.VrmaPlayer(Aibou.Content.Assets.AibouSkeleton! source, Aibou.Content.Assets.AibouAnimationClip! clip, Aibou.Animation.Humanoid.HumanoidAvatarMap! targetMap) -> void
+Aibou.Animation.Humanoid.VrmaPlayer.VrmaPlayer(Aibou.Content.Assets.AibouSkeleton! source, Aibou.Content.Assets.AibouAnimationClip! clip, Aibou.Animation.Humanoid.SkeletonRoleProfile! targetMap) -> void
 Aibou.Animation.Humanoid.VrmaRetargeter
 Aibou.Animation.Humanoid.VrmaRetargeter.HipsScaleRatio.get -> float
 Aibou.Animation.Humanoid.VrmaRetargeter.Retarget(Aibou.Animation.Blending.SkeletonPose! sourcePose, Aibou.Animation.Blending.SkeletonPose! targetPose) -> void
 Aibou.Animation.Humanoid.VrmaRetargeter.VrmaRetargeter(Aibou.Animation.Humanoid.HumanoidAvatarMap! sourceMap, Aibou.Animation.Humanoid.HumanoidAvatarMap! targetMap) -> void
+Aibou.Animation.Humanoid.VrmaRetargeter.VrmaRetargeter(Aibou.Animation.Humanoid.SkeletonRoleProfile! source, Aibou.Animation.Humanoid.SkeletonRoleProfile! target) -> void
+Aibou.Animation.Humanoid.SkeletonProfileKind
+Aibou.Animation.Humanoid.SkeletonProfileKind.Auto = 0 -> Aibou.Animation.Humanoid.SkeletonProfileKind
+Aibou.Animation.Humanoid.SkeletonProfileKind.UnrealMannequin = 1 -> Aibou.Animation.Humanoid.SkeletonProfileKind
+Aibou.Animation.Humanoid.SkeletonProfileKind.MetaHuman = 2 -> Aibou.Animation.Humanoid.SkeletonProfileKind
+Aibou.Animation.Humanoid.SkeletonProfileKind.UnityHumanoid = 3 -> Aibou.Animation.Humanoid.SkeletonProfileKind
+Aibou.Animation.Humanoid.SkeletonProfileKind.Vrm = 4 -> Aibou.Animation.Humanoid.SkeletonProfileKind
+Aibou.Animation.Humanoid.SkeletonProfileKind.Quadruped = 5 -> Aibou.Animation.Humanoid.SkeletonProfileKind
+Aibou.Animation.Humanoid.SkeletonProfileKind.Custom = 6 -> Aibou.Animation.Humanoid.SkeletonProfileKind
+Aibou.Animation.Humanoid.SkeletonRoleProfile
+static Aibou.Animation.Humanoid.SkeletonRoleProfile.Build(Aibou.Content.Assets.AibouSkeleton! skeleton, Aibou.Animation.Humanoid.SkeletonProfileKind kind = Aibou.Animation.Humanoid.SkeletonProfileKind.Auto, System.Collections.Generic.IReadOnlyDictionary<string!, int>? overrides = null) -> Aibou.Animation.Humanoid.SkeletonRoleProfile!
+Aibou.Animation.Humanoid.SkeletonRoleProfile.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Aibou.Animation.Humanoid.SkeletonRoleProfile.HumanoidMap.get -> Aibou.Animation.Humanoid.HumanoidAvatarMap!
+Aibou.Animation.Humanoid.SkeletonRoleProfile.Kind.get -> Aibou.Animation.Humanoid.SkeletonProfileKind
+Aibou.Animation.Humanoid.SkeletonRoleProfile.Roles.get -> System.Collections.Generic.IReadOnlyDictionary<string!, int>!
+Aibou.Animation.Humanoid.SkeletonRoleProfile.Skeleton.get -> Aibou.Content.Assets.AibouSkeleton!
 Aibou.Animation.IK.FabrikIKSolver
 static Aibou.Animation.IK.FabrikIKSolver.Solve(System.Span<System.Numerics.Vector3> jointPositions, System.ReadOnlySpan<float> boneLengths, System.Numerics.Vector3 target, int maxIterations = 10, float tolerance = 0.0001, bool pinRoot = true, float maxConeAngleRadians = 3.1415927) -> int
 Aibou.Animation.IK.LookAtConstraint

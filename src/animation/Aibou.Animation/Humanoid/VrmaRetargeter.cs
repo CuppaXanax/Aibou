@@ -12,6 +12,7 @@ public sealed class VrmaRetargeter
 {
     private readonly HumanoidAvatarMap _sourceMap;
     private readonly HumanoidAvatarMap _targetMap;
+    private readonly RolePoseTransfer? _transfer;
 
     /// <summary>Gets the target-to-source hips height scale factor applied to root translation.</summary>
     public float HipsScaleRatio { get; }
@@ -29,6 +30,17 @@ public sealed class VrmaRetargeter
     }
 
     /// <summary>
+    /// Transfers all common roles in model space, including animated unmapped ancestors.
+    /// Hips and Root motion scale with hips height; custom profiles also transfer per-role
+    /// translations in bind axes. Use one instance per concurrently evaluated pose pair.
+    /// </summary>
+    public VrmaRetargeter(SkeletonRoleProfile source, SkeletonRoleProfile target)
+        : this(source.HumanoidMap, target.HumanoidMap)
+    {
+        _transfer = new RolePoseTransfer(source, target);
+    }
+
+    /// <summary>
     /// Retargets all mapped humanoid bone rotations and scaled hips translation from <paramref name="sourcePose"/>
     /// onto <paramref name="targetPose"/> without heap allocations.
     /// </summary>
@@ -36,6 +48,12 @@ public sealed class VrmaRetargeter
     /// <param name="targetPose">Destination humanoid pose modified in place.</param>
     public void Retarget(SkeletonPose sourcePose, SkeletonPose targetPose)
     {
+        if (_transfer is not null)
+        {
+            _transfer.Apply(sourcePose, targetPose, HipsScaleRatio);
+            return;
+        }
+
         Quaternion[] srcRots = sourcePose.LocalRotations;
         Quaternion[] tgtRots = targetPose.LocalRotations;
 
@@ -81,7 +99,9 @@ public sealed class VrmaRetargeter
             (uint)tgtHips < (uint)targetPose.LocalPositions.Length)
         {
             Vector3 srcDeltaPos = sourcePose.LocalPositions[srcHips] - _sourceMap.BindHipsPosition;
-            targetPose.LocalPositions[tgtHips] = _targetMap.BindHipsPosition + (srcDeltaPos * HipsScaleRatio);
+            Quaternion frame = Quaternion.Conjugate(_targetMap.GetBindParentGlobalRotation((int)HumanoidBone.Hips)) *
+                _sourceMap.GetBindParentGlobalRotation((int)HumanoidBone.Hips);
+            targetPose.LocalPositions[tgtHips] = _targetMap.BindHipsPosition + Vector3.Transform(srcDeltaPos, frame) * HipsScaleRatio;
         }
     }
 }

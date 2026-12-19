@@ -59,7 +59,7 @@ public sealed class VrmaTests
             ]
         };
         var pose = new SkeletonPose(target);
-        var player = new VrmaPlayer(sourceRig, clip, HumanoidAvatarMap.BuildFromSkeleton(target));
+        var player = new VrmaPlayer(sourceRig, clip, SkeletonRoleProfile.Build(target));
         player.Sample(1.5f, pose, loop: true);
         Assert.Equal(new Vector3(1, 2, 0), pose.LocalPositions[1]);
         Quaternion expected = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 4);
