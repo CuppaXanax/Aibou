@@ -123,7 +123,21 @@ internal sealed class AvatarStage : IDisposable
                 if (joint.HumanoidBoneName is "leftUpperArm" or "rightUpperArm" || joint.Name == "robo_upper_arm.L")
                 {
                     Vector3 axis = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitZ, Matrix4x4.Transpose(parent)));
-                    float angle = MathF.CopySign(1.3f, -restWorld[i].Translation.X);
+                    // A PMX bind pose can already have lowered arms. Measure the elbow rather than assuming a T-pose.
+                    float drop = 1.3f;
+                    if (!requireExpressions)
+                    {
+                        int elbow = Array.FindIndex(skeleton.Joints, j => j.ParentIndex == i &&
+                            j.HumanoidBoneName is "leftLowerArm" or "rightLowerArm");
+                        if (elbow < 0)
+                        {
+                            continue;
+                        }
+
+                        Vector3 arm = Vector3.TransformNormal(skeleton.Joints[elbow].RestLocalTransform.Position, restWorld[i]);
+                        drop = 1.04f + MathF.Atan2(arm.Y, MathF.Abs(arm.X));
+                    }
+                    float angle = -MathF.Sign(restWorld[i].Translation.X) * drop;
                     local.Rotation = Quaternion.CreateFromAxisAngle(axis, angle) * local.Rotation;
                     _pose.LocalRotations[i] = local.Rotation;
                 }
@@ -329,7 +343,10 @@ internal sealed class AvatarStage : IDisposable
             float halfHeight = MathF.Max(size.Y, size.X / MathF.Max(aspect, .01f)) * .5f * 1.08f;
             float distance = halfHeight / MathF.Tan(Scene.Camera.FovYRadians * .5f) + size.Z * .5f;
             Scene.Camera.Target = center;
-            Scene.Camera.Position = center + new Vector3(0, size.Y * .04f, distance);
+            Scene.Camera.Position = center + new Vector3(.35f * distance, size.Y * .08f, .94f * distance);
+            Scene.PointLights[0] = PointLight.Create(center + new Vector3(-.55f, .38f, .52f) * size.Y,
+                size.Y * 2, new Vector3(.58f, .72f, 1f), 3.5f * size.Y * size.Y);
+            Scene.PointLightCount = 1;
             return;
         }
 

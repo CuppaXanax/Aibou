@@ -892,7 +892,8 @@ public sealed class MaterialShaderTests
     [Fact]
     public void ToonLighting_UsesDrawFlagBits12To13_AndDefaultsToLit()
     {
-        var registry = new MaterialRegistry(new ShaderLibrary(new CountingFakeRhiDevice(), new FakeShaderCompiler(),
+        using var device = new CountingFakeRhiDevice();
+        var registry = new MaterialRegistry(new ShaderLibrary(device, new FakeShaderCompiler(),
             graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter()));
         MaterialInstance inst = registry.Resolve(new AssetHandle<AibouMaterial>(1),
             new AibouMaterial { Name = "Toon", ShadingModel = MaterialShadingModel.MToon });
@@ -909,7 +910,8 @@ public sealed class MaterialShaderTests
     [Fact]
     public void ToonSubsurfaceParameters_ApplyToInstance_WithoutConsumingCustomScalarSlots()
     {
-        var registry = new MaterialRegistry(new ShaderLibrary(new CountingFakeRhiDevice(), new FakeShaderCompiler(),
+        using var device = new CountingFakeRhiDevice();
+        var registry = new MaterialRegistry(new ShaderLibrary(device, new FakeShaderCompiler(),
             graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter()));
         var material = new AibouMaterial { Name = "Fur", ShadingModel = MaterialShadingModel.MToon, ShaderTemplate = "Aibou/MToon" };
         material.SetScalar(MaterialParameterNames.ToonLighting, 3f);
@@ -1025,6 +1027,19 @@ public sealed class MaterialShaderTests
     }
 
     [Fact]
+    public void ProfileOverrides_PreserveSourceUntilClearEvenUnderEviction()
+    {
+        using var harness = new ProfileHarness();
+        harness.Overrides.Apply(harness.AvatarA, MaterialRenderProfile.ToonSubsurface);
+        harness.Overrides.Apply(harness.AvatarA, MaterialRenderProfile.Pbr);
+        harness.Content.EvictUnused(long.MaxValue);
+        Assert.True(harness.Overrides.Clear(harness.AvatarA));
+        Assert.True(harness.Content.TryGetMaterial(harness.Source, out var original));
+        Assert.Same(harness.SourceMaterial, original);
+        Assert.False(harness.Content.Release(harness.Source));
+    }
+
+    [Fact]
     public void ProfileOverrides_CustomWithoutRegisteredTemplate_ThrowsWithoutChangingTheInstance()
     {
         using var harness = new ProfileHarness();
@@ -1041,10 +1056,12 @@ public sealed class MaterialShaderTests
 
     private sealed class ProfileHarness : IDisposable
     {
+        private readonly CountingFakeRhiDevice _device = new();
+
         public ProfileHarness()
         {
             Content = new ContentManager(new ContentSystemOptions(), new MemoryBudgetTracker());
-            var library = new ShaderLibrary(new CountingFakeRhiDevice(), new FakeShaderCompiler(),
+            var library = new ShaderLibrary(_device, new FakeShaderCompiler(),
                 graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
             Registry = new MaterialRegistry(library, Content);
             Registry.RegisterTemplate(new MaterialTemplate("Custom/ToonProbe", library.FindByName("Aibou/Unlit")!, ShadingModelId.Unlit));
@@ -1080,6 +1097,7 @@ public sealed class MaterialShaderTests
         {
             Overrides.Dispose();
             Content.Dispose();
+            _device.Dispose();
         }
     }
 }

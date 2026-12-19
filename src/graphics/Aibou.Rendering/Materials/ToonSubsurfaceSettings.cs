@@ -80,16 +80,16 @@ public struct ToonSubsurfaceSettings
 
     private static ToonSubsurfaceSettings Create(Vector3 scatter, float strength, float thickness, float wrap,
         float transmission, float focus, float distortion, float depth, Vector3 radius, float falloff) => new()
-    {
-        ScatterColor = scatter,
-        Strength = strength,
-        Thickness = thickness,
-        Wrap = wrap,
-        Transmission = transmission,
-        TransmissionFocus = focus,
-        TransmissionDistortion = distortion,
-        EntryDepth = depth,
-        RadiusMillimeters = radius,
-        Falloff = falloff
-    };
+        {
+            ScatterColor = scatter,
+            Strength = strength,
+            Thickness = thickness,
+            Wrap = wrap,
+            Transmission = transmission,
+            TransmissionFocus = focus,
+            TransmissionDistortion = distortion,
+            EntryDepth = depth,
+            RadiusMillimeters = radius,
+            Falloff = falloff
+        };
 }

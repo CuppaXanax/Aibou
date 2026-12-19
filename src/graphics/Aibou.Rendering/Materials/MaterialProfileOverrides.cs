@@ -34,7 +34,7 @@ public sealed class MaterialProfileOverrides : IDisposable
     private sealed class Entry
     {
         public required AssetHandle<AibouMaterial> Source;
-        public required AibouMaterial SourceMaterial;
+        public uint SourceVersion;
         public AssetHandle<AibouMaterial> Derived;
         public string DerivedKey = string.Empty;
         public MaterialRenderProfile Profile;
@@ -97,31 +97,52 @@ public sealed class MaterialProfileOverrides : IDisposable
             _ => ToonKey
         };
 
-        if (!_entries.TryGetValue(instanceId, out Entry? entry))
+        if (!_scene.TryGetInstance(instanceId, out RenderInstance renderInstance))
         {
-            if (!_scene.TryGetInstance(instanceId, out RenderInstance renderInstance))
-            {
-                throw new ArgumentException($"Scene instance {instanceId} does not exist.", nameof(instanceId));
-            }
-
-            if (!_content.TryGetMaterial(renderInstance.Material, out AibouMaterial? source) || source is null)
-            {
-                throw new ArgumentException(
-                    $"Scene instance {instanceId} has no resident material (handle {renderInstance.Material.Id}).", nameof(instanceId));
-            }
-
-            entry = new Entry { Source = renderInstance.Material, SourceMaterial = source };
+            throw new ArgumentException($"Scene instance {instanceId} does not exist.", nameof(instanceId));
         }
 
-        if (!string.Equals(entry.DerivedKey, derivedKey, StringComparison.Ordinal))
+        if (!_entries.TryGetValue(instanceId, out Entry? entry))
         {
-            AibouMaterial derived = CreateDerived(entry.SourceMaterial, profile, customTemplate);
-            AssetHandle<AibouMaterial> handle = _content.RegisterMaterial(derived);
-            _content.Retain(handle);
-            if (!_scene.SetMaterial(instanceId, handle))
+            entry = new Entry { Source = renderInstance.Material };
+        }
+
+        uint version = _content.GetMaterialVersion(entry.Source);
+        if (entry.SourceVersion != version || !string.Equals(entry.DerivedKey, derivedKey, StringComparison.Ordinal))
+        {
+            bool first = !entry.Derived.IsValid;
+            if (!_content.TryGetMaterial(entry.Source, out var source) || source is null ||
+                (first && !_content.Retain(entry.Source)))
             {
-                ReleaseDerived(handle);
-                throw new ArgumentException($"Scene instance {instanceId} does not exist.", nameof(instanceId));
+                throw new ArgumentException($"Scene instance {instanceId} has no resident source material.", nameof(instanceId));
+            }
+
+            AssetHandle<AibouMaterial> handle = default;
+            try
+            {
+                AibouMaterial derived = CreateDerived(source, profile, customTemplate);
+                handle = _content.RegisterMaterial(derived);
+                if (!_content.Retain(handle))
+                {
+                    throw new InvalidOperationException("Could not retain the profile material.");
+                }
+                _registry.Resolve(handle, derived);
+                if (!_scene.SetMaterial(instanceId, handle))
+                {
+                    throw new ArgumentException($"Scene instance {instanceId} does not exist.", nameof(instanceId));
+                }
+            }
+            catch
+            {
+                if (handle.IsValid)
+                {
+                    ReleaseDerived(handle);
+                }
+                if (first)
+                {
+                    _content.Release(entry.Source);
+                }
+                throw;
             }
 
             if (entry.Derived.IsValid)
@@ -130,6 +151,7 @@ public sealed class MaterialProfileOverrides : IDisposable
             }
 
             entry.Derived = handle;
+            entry.SourceVersion = version;
             entry.DerivedKey = derivedKey;
             _entries[instanceId] = entry;
         }
@@ -155,6 +177,7 @@ public sealed class MaterialProfileOverrides : IDisposable
         }
 
         _scene.SetMaterial(instanceId, entry.Source);
+        _content.Release(entry.Source);
         ReleaseDerived(entry.Derived);
         return true;
     }
